@@ -40,3 +40,8 @@ jobs:
         run: |
           sudo apt-get install -y --no-install-recommends dnsmasq-base busybox >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends dnsmasq-base busybox >/dev/null)
           sudo env "PATH=$PATH" python3 validate/dhcp/run_kernel_dhcp.py
+      - name: RIPv2 vs FRRouting ripd (tables and packets on every cable)
+        run: |
+          sudo apt-get install -y --no-install-recommends frr >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends frr >/dev/null)
+          sudo systemctl stop frr || true
+          sudo env "PATH=$PATH" python3 validate/rip/run_kernel_rip.py
