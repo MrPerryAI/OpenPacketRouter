@@ -212,7 +212,7 @@ Access and trunk ports, spanning tree. Common industry syntax.
 
 ### Services
 
-What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo and discard.
+What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo, discard and slow reader.
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
@@ -242,6 +242,8 @@ What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo and discar
 | `no service tcp-http PORT` | config | routers, hosts, servers | Stop the web service on a port |
 | `http page PATH TEXT` | config | routers, hosts, servers | Page text in one word (%20 is a space, %0A a line break) |
 | `no http page PATH` | config | routers, hosts, servers | URL path |
+| `service tcp-slow PORT` | config | routers, hosts, servers | TCP port |
+| `no service tcp-slow PORT` | config | routers, hosts, servers | Stop the TCP slow-reader service on a port |
 
 ### Rip
 
