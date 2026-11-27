@@ -218,4 +218,19 @@ test("SPF throttle: 50 ms delay, a run inside the hold waits for it and the hold
   poke(100.25); at(net, 100.5);  // inside the 200 ms hold: waits (100.40); the hold doubles to 400 ms
   poke(110);    at(net, 112);    // long quiet: back to the plain delay
   assert.deepEqual(runs, [100.05, 100.1, 100.2, 100.4, 110.05]);
+=======
+test("area range: the ABR advertises one summary for the prefix at the largest cost inside it, and withdraws it with the last route", () => {
+  const net = Network.fromSpec(load("ospf-ranges"));
+  at(net, 25);
+  const sums = () => net.node("R3").ospf.database().filter(l => l.type === "summary" && l.id.startsWith("10.1.")).map(l => `${l.id} ${l.metric}`);
+  assert.deepEqual(sums(), ["10.1.0.0 15"]);
+  assert.equal(ping(net, "H3", "10.1.2.10").ok, true);
+  net.setLink("R1:eth0", false); at(net, 50);
+  assert.deepEqual(net.node("R3").ospf.describe().map(r => r.network), []);
+});
+test("the spec check catches bad ospf ranges", () => {
+  const s = load("ospf-ranges"); s.nodes[1].ospf.ranges = [{network: "nope", x: 1}, {area: 1, network: "10.1.0.0/16", notAdvertise: 3}];
+  const paths = validateSpec(s).errors.map(e => e.path);
+  for (const p of ["[0].area", "[0].network", "[0].x", "[1].notAdvertise"]) assert.ok(paths.includes(`$.nodes[1].ospf.ranges${p}`), p);
+>>>>>>> 3bc7c57 (OSPF area ranges: an ABR summarizes an area's routes inside a prefix as one summary LSA (vs ospfd))
 });
