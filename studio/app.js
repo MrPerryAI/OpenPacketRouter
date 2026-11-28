@@ -468,7 +468,11 @@ function drawDevice() {
     const ports = S.spec.links.flat().filter(r => typeof r === "string" && r.startsWith(n.name + ":")).map(r => r.split(":")[1]);
     if (d.stp) {
       h += `<h4>Spanning tree</h4><div class="when">Bridge ${esc(d.stp.bridgeId)} · root ${esc(d.stp.root)}${d.stp.isRoot ? " (this switch is the root)" : ` · root port ${esc(d.stp.rootPort)}, cost ${d.stp.rootCost}`}</div>`;
-      h += table(["port", "role", "state", "cost"], Object.entries(d.stp.ports).map(([p, x]) => [p, x.role, x.state, x.cost]));
+      const bg = (n.stp && n.stp.bpduGuard) || {}, rg = (n.stp && n.stp.rootGuard) || {};
+      const guard = (p, x) => bg[p] ? (x.state === "disabled" ? "BPDU guard: port disabled" : "BPDU guard") : rg[p] ? (x.state === "listening" ? "root guard: blocked" : "root guard") : "";
+      const guarded = Object.keys(d.stp.ports).some(p => bg[p] || rg[p]);
+      h += table(guarded ? ["port", "role", "state", "cost", "guard"] : ["port", "role", "state", "cost"],
+        Object.entries(d.stp.ports).map(([p, x]) => guarded ? [p, x.role, x.state, x.cost, guard(p, x)] : [p, x.role, x.state, x.cost]));
     } else {
       h += `<h4>Ports</h4>` + table(n.vlans ? ["port", "state", "VLAN"] : ["port", "state"], ports.map(p => {
         const c = n.vlans && (n.vlans[p] || {access: 1});

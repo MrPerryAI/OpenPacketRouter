@@ -66,6 +66,12 @@ try {
   check(await page.$$eval(".port-dot.blocking", d => d.length) === 1, "loop-with-stp: one port drawn blocking after convergence");
   check(await page.getAttribute("#storm", "data-regime") === "TREE", "loop-with-stp: storm badge says no loop");
 
+  // STP guards: guard column in the spanning-tree panel
+  await page.goto(BASE + "?lab=stp-guards"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await page.click('#map .node[data-node="SW1"]');
+  const guardTxt = await page.textContent("#device");
+  check(/guard/.test(guardTxt) && /root guard: blocked/.test(guardTxt) && /BPDU guard: port disabled/.test(guardTxt), "stp-guards: panel shows root guard blocking and BPDU guard disabling a port", guardTxt.replace(/\s+/g, " ").slice(-200));
+
   // playback: step, reasons, play/pause
   await page.goto(BASE + "?lab=routed-lan-dns"); await page.waitForFunction(() => document.body.dataset.ready === "1");
   await page.click("#step");
