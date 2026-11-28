@@ -36,7 +36,7 @@ def apply(cmds):
     r = sh(["docker", "run", "--rm", "-i", IMAGE, "sh", "-c", script], stdin=cmds)
     if r.returncode: return None, r.stderr or r.stdout
     out, _, fw4 = r.stdout.partition("##FW4##\n")
-    if fw4.strip() and "=rule" in cmds: print("---- fw4 print ----\n" + fw4 + "---- end ----")
+    if fw4.strip() and "=rule" in cmds: (print("---- fw4 print ----\n" + fw4 + "---- end ----"), note("notice", "fw4 print", fw4))
     return out, ""
 
 def parse(show):
