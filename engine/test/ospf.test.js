@@ -233,19 +233,20 @@ test("the spec check catches bad ospf ranges", () => {
   const paths = validateSpec(s).errors.map(e => e.path);
   for (const p of ["[0].area", "[0].network", "[0].x", "[1].notAdvertise"]) assert.ok(paths.includes(`$.nodes[1].ospf.ranges${p}`), p);
 });
-test("ABR: a flushed summary LSA leaves the originator once acknowledged; its return waits for the ABR task tick", () => {
+test("ABR: the originator keeps its flushed summary LSA until the remover timer (ospfd held it 25 s later), so the new instance is #2; it returns on an ABR task tick", () => {
   const net = Network.fromSpec(load("ospf-areas"));
   at(net, 25);
-  const r2 = net.node("R2").ospf, has = (o, id) => [...o.lsdb.values()].some(l => l.type === 3 && l.id === id && l.adv === "2.2.2.2" && l.area === "0.0.0.1");
-  assert.equal(has(r2, "10.5.0.0"), true);
+  const r2 = net.node("R2").ospf, get = (o, id) => [...o.lsdb.values()].find(l => l.type === 3 && l.id === id && l.adv === "2.2.2.2" && l.area === "0.0.0.1");
+  assert.equal(get(r2, "10.5.0.0").maxAge, false);
   net.setLink("SW:p3", false); at(net, 40);
-  assert.equal(has(r2, "10.5.0.0"), false, "R2 flushed it and dropped its own copy after the acks");
+  assert.equal(get(r2, "10.5.0.0")?.maxAge, true, "R2 flushed it and still holds the MaxAge copy");
   net.setLink("SW:p3", true);
   at(net, 47);
   assert.equal(net.node("R2").ospf.describe().some(r => r.network === "10.5.0.0/24"), true, "R2 has the route again");
-  assert.equal(has(r2, "10.5.0.0"), false, "but the summary waits for the ABR task");
-  at(net, 60);
-  assert.equal(has(r2, "10.5.0.0"), true);
+  at(net, 70);
+  const l = get(r2, "10.5.0.0");
+  assert.equal(l.maxAge, false);
+  assert.equal(l.seq & 0xff, 2, "the new instance follows the flushed one");
 });
 test("ABR task: an ABR that loses and regains the backbone keeps one timer (no event storm)", () => {
   const net = Network.fromSpec(load("ospf-areas"));

@@ -401,7 +401,6 @@ export class Ospf {
       this._sendLsu(i, i.type === "point-to-point" || i.state === "DR" || i.state === "Backup" ? OSPF_ALL_SPF : OSPF_ALL_DR, [lsa]);
       if (here) back = true;
     }
-    if (lsa.self && lsa.maxAge) this._dropOwn(k);
     return back;
   }
   _armRxmt(i, n) {
@@ -424,22 +423,13 @@ export class Ospf {
   }
   _onAck(i, n, a) {
     if (ST[n.state] < ST.Exchange) return;
-    for (const h of a.headers) { const k = key(n.i.area, h.type, h.id, h.adv), l = n.rxmt.get(k); if (l && this._cmp(h, this._hdr(l)) === 0) { n.rxmt.delete(k); this._dropOwn(k); } }
+    for (const h of a.headers) { const k = key(n.i.area, h.type, h.id, h.adv), l = n.rxmt.get(k); if (l && this._cmp(h, this._hdr(l)) === 0) { n.rxmt.delete(k); } }
     this._gcMaxAge();
   }
   /** A MaxAge LSA waits for the router's remover timer (14): when the first one enters an empty list the router arms one timer of
    *  MAXAGE_KEEP seconds; MaxAge LSAs that arrive while it runs share it. When it fires, every MaxAge LSA that no neighbor still has to
    *  acknowledge leaves the database, unless a neighbor is in Exchange or Loading; if any is left, the timer is armed again. So how long
    *  a flushed LSA stays depends on when the router's first MaxAge LSA of that round arrived (ospfd's maxage-delay works like this). */
-  /** A flushed LSA of ours leaves the database as soon as no neighbor has it on a retransmission list (14): the originator does not wait for
-   *  the remover timer. (ospfd kept its own flushed summary LSAs for under 21 s, while a router that only received the flush kept them about
-   *  a minute; so when the originator re-originates, the new instance starts at the initial sequence number again.) */
-  _dropOwn(k) {
-    const l = this.lsdb.get(k);
-    if (!l || !l.self || !this._isMaxAge(l)) return;
-    if ([...this.ifs.values()].some(x => [...x.nbrs.values()].some(m => m.state === "Exchange" || m.state === "Loading" || m.rxmt.has(k)))) return;
-    this.lsdb.delete(k);
-  }
   _gcMaxAge() {
     if (this.tMaxAge || ![...this.lsdb.values()].some(l => this._isMaxAge(l))) return;
     this.tMaxAge = this._after(MAXAGE_KEEP, () => {
