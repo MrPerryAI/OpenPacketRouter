@@ -100,3 +100,4 @@ panels, cuts a cable and drives the console. For every lab it also checks that e
   opens that device's console tab and runs it. The device is the last one the text names ("On R: ...", `R`, **R**), else the first router.
 
 A walk-through with pictures for teachers and students is in [docs/studio-guide.md](../docs/studio-guide.md).
+- **Full guide and "checked against real Linux"**: the guide box shows the lab's full guide from `docs/labs/<lab>.md` when there is one (else the README next to `spec.json`). A badge above it lists, for each feature the open network uses, the real software it was compared with (OSPF: FRRouting ospfd, NAT: nftables with conntrack, and so on; the map is in `studio/validated.js`).

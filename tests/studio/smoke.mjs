@@ -234,6 +234,16 @@ try {
     }
   }
   check(labsWithGuide.length > 0 && guideBad.length === 0, `every lab guide opens and its command buttons reach the console (${labsWithGuide.length} labs, ${guideButtons} buttons)`, guideBad.join("; ").slice(0, 200));
+  // full guide from docs/labs and the "checked against real Linux" badge
+  for (const [lab, feat] of [["acl-lab", /Access lists: nftables/], ["loop-with-stp", /Spanning tree: the Linux kernel bridge/]]) {
+    await page.goto(BASE + "?lab=" + lab); await page.waitForFunction(() => document.body.dataset.ready === "1");
+    await page.waitForFunction(() => !document.querySelector("#guideBox").hidden, null, {timeout: 5000}).catch(() => {});
+    check(/What it shows/.test(await page.textContent("#guideBody")), `${lab}: the full docs/labs guide is in the guide box`);
+    const bt = await page.textContent("#badge");
+    check(await page.isVisible("#badge") && /Checked against real Linux/.test(bt) && feat.test(bt), `${lab}: badge names what it was checked against`, bt.slice(0, 120));
+  }
+  await page.goto(BASE + "?lab=bottleneck"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  check(!(await page.isVisible("#badge")), "a lab with no Linux-compared feature shows no badge");
   check(guideButtons > 0, "at least one guide has a run-in-console button");
 
   const ug = fs.readFileSync(path.join(root, "docs", "studio-guide.md"), "utf8");
