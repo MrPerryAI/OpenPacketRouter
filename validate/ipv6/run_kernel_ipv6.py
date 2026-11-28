@@ -10,7 +10,7 @@ that drops the link's own chatter on output (MLD reports, router solicitations, 
 discovery and the echo traffic are counted. Hosts and routers use global addresses and static routes via global addresses
 (link-local addresses are not modelled).
 """
-import ipaddress, json, os, shutil, struct, subprocess, sys, tempfile, time
+import ipaddress, json, os, shutil, socket, struct, subprocess, sys, tempfile, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -81,6 +81,10 @@ class Net6(l3.KernelNet):
                          ("net.ipv6.conf.all.accept_redirects", 0), ("net.ipv6.icmp.ratelimit", 0),
                          ("net.ipv6.conf.all.forwarding", 1 if n["kind"] == "router" else 0)]:
                 l3.sysctl(ns, k, v)
+            # Writing `all` does not reach interfaces that already exist (only `default` applies, to new ones): pin each interface that does not autoconfigure.
+            for ifn in [i for (node, i) in self.ifmap if node == n["name"] and i not in (n.get("slaac") or [])]:
+                for k, v in [("accept_ra", 0), ("router_solicitations", 0), ("accept_dad", 0), ("accept_redirects", 0)]:
+                    l3.sysctl(ns, f"net.ipv6.conf.{ifn}.{k}", v)
             # The engine does not model reachability re-confirmation (NUD): pin Linux so a used entry is not probed again within a run.
             for ifn in n.get("slaac") or []:   # a host that autoconfigures: one solicitation, then the advertisement decides
                 for k, v in [("accept_ra", 1), ("router_solicitations", 1), ("autoconf", 1), ("accept_ra_defrtr", 1), ("accept_ra_pinfo", 1), ("accept_dad", 0)]:
@@ -112,7 +116,7 @@ class Net6(l3.KernelNet):
 
     def types(self):
         """ICMPv6 types sent per cable direction since the last call, in capture order (read from the pcap files)."""
-        out = {}
+        out = {}; self.trace = {}
         for key, f in self.caps:
             try: data = open(f, "rb").read()
             except OSError: continue
@@ -124,7 +128,12 @@ class Net6(l3.KernelNet):
                 if pos + 16 + incl > len(data): break
                 pkt = data[pos + 16:pos + 16 + incl]; pos += 16 + incl; n += 1
                 if n <= self.seen.get(key, 0): continue
-                if len(pkt) > 54 and pkt[12:14] == b"\x86\xdd" and pkt[20] == 58: out.setdefault(key, []).append(pkt[54])
+                if len(pkt) > 54 and pkt[12:14] == b"\x86\xdd" and pkt[20] == 58:
+                    out.setdefault(key, []).append(pkt[54])
+                    # a readable trace of what Linux sent (time since the capture started, type, addresses, neighbor target), printed with any mismatch
+                    t = struct.unpack(end + "II", data[pos - 16 - incl:pos - 8 - incl]); ip = lambda b: socket.inet_ntop(socket.AF_INET6, b)
+                    tgt = f" target {ip(pkt[62:78])}" if pkt[54] in (135, 136) and len(pkt) >= 78 else ""
+                    self.trace.setdefault(key, []).append(f"{t[0] % 1000}.{t[1] // 1000:03d} type {pkt[54]} {ip(pkt[22:38])} > {ip(pkt[38:54])}{tgt}")
             self.seen[key] = n
         return out
 
@@ -173,7 +182,7 @@ def kernel_run(name):
     try:
         for a in actions:
             k.flush(); k.types(); before = k.counters(); r = k.act(a); time.sleep(a.get("settle", 1)); after = k.counters(); time.sleep(0.3)
-            out.append({"action": a, "result": r, "frames": {key: after[key] - before.get(key, 0) for key in after if after[key] - before.get(key, 0)}, "icmp6": k.types(), "slaac": k.slaac_state() or None})
+            out.append({"action": a, "result": r, "frames": {key: after[key] - before.get(key, 0) for key in after if after[key] - before.get(key, 0)}, "icmp6": k.types(), "trace": k.trace, "slaac": k.slaac_state() or None})
     finally:
         k.close()
     return out
@@ -217,7 +226,7 @@ def main():
             what = f'ping {a["src"]} → {a["dst"]}{ttl}' if a["do"] == "ping" else f'wait {a["seconds"]} s (hosts autoconfigure)'
             if a["do"] == "wait": summary = "; ".join(f'{n}: {", ".join(x["address"] for x in v["addresses"]) or "no address"}' + (f' via {v["routes"][0]["via"]}' if v["routes"] else "") for n, v in (e.get("slaac") or {}).items())
             rows.append((name, what, summary, f'{sum(e["frames"].values())} frames on {len(e["frames"])} cable directions, types checked', "✓" if ok else "✗"))
-            if not ok: detail[f'{name}: {what}'] = {"engine": comparable(e["result"]), "linux": comparable(k["result"]), "frame_diffs": diffs, "icmp6_type_diffs (engine, linux)": tdiffs, "autoconfig_diffs": sdiff}
+            if not ok: detail[f'{name}: {what}'] = {"engine": comparable(e["result"]), "linux": comparable(k["result"]), "frame_diffs": diffs, "icmp6_type_diffs (engine, linux)": tdiffs, "autoconfig_diffs": sdiff, "linux_trace": k.get("trace")}
     md = ["| Network | Action | Engine result (same in Linux?) | Frames and ICMPv6 types (engine = Linux, cable by cable?) | Match |", "|---|---|---|---|---|"]
     md += [f"| {a} | {b} | {c} | {d} | {e} |" for a, b, c, d, e in rows]
     (HERE / "results.md").write_text("\n".join(md) + "\n"); (HERE / "mismatches.json").write_text(json.dumps(detail, indent=1))
