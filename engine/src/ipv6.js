@@ -37,7 +37,12 @@ export class Ip6 {
   /** Start-up: a host asks for advertisements on every autoconfigured interface; a router schedules its periodic ones.
    *  Not modelled: the initial burst of unsolicited advertisements a router sends when its daemon starts. */
   start() {
-    for (const iface of this.slaac) this.sendRs(iface);
+    // Hosts do not boot in the same instant: each autoconfigured interface solicits one second after the previous one (in the order the nodes and
+    // interfaces are listed), so a router's answer to one host is on the wire before the next host's solicitation. (Linux's order depends on
+    // milliseconds otherwise; the validator enables the interfaces one second apart too.)
+    let slot = 0;
+    for (const n of this.node.net.nodes.values()) { if (n === this.node) break; slot += n.v6?.slaac.length || 0; }
+    this.slaac.forEach((iface, i) => { const at = (slot + i) * 1.0; if (at === 0) this.sendRs(iface); else this.node.net._after(at, () => this.sendRs(iface)); });
     for (const [iface, r] of Object.entries(this.ra)) this.node.net._after(r.interval, () => this.periodicRa(iface), true);
   }
   owns(ip) { return this.addrs.some(a => a.ip === ip); }

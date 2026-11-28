@@ -139,9 +139,11 @@ class Net6(l3.KernelNet):
 
     def enable_slaac(self):
         """The autoconfigured interfaces come up now (the engine's hosts send their router solicitation when the run starts)."""
-        self.enabled = True
+        self.enabled = True; first = True
         for n in self.spec["nodes"]:
             for ifn in n.get("slaac") or []:
+                if not first: time.sleep(1.0)   # one second apart, in spec order, like the engine (engine/src/ipv6.js start()): the router's answer to one host precedes the next host's solicitation
+                first = False
                 l3.nsx(self.ns[n["name"]], "sh", "-c", f"echo 3600 > /proc/sys/net/ipv6/neigh/{ifn}/delay_first_probe_time || true")
                 # Pin what makes the first solicitation random: no duplicate address detection and no random solicitation delay (the engine sends at once).
                 for k, v in (("accept_dad", 0), ("dad_transmits", 0), ("router_solicitation_delay", 0)):

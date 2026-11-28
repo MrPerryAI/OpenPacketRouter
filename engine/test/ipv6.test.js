@@ -67,7 +67,7 @@ const raActions = () => JSON.parse(fs.readFileSync(new URL("../../validate/ipv6/
 test("a host solicits at start, the router answers by unicast, the host builds an address from the prefix and its MAC and a default route via the router", () => {
   const out = runActions(raLab(), raActions());
   assert.deepEqual(out[0].icmp6["A:eth0>SW:p1"], [133]);
-  assert.deepEqual(out[0].icmp6["SW:p1>A:eth0"], [133, 134]);   // B's solicitation (flooded) and the advertisement for A
+  assert.deepEqual(out[0].icmp6["SW:p1>A:eth0"], [134, 133]);   // the advertisement for A, then B's solicitation (flooded) one second later: hosts solicit one second apart, as in Linux
   assert.deepEqual(out[0].slaac.A, {addresses: [{iface: "eth0", address: "2001:db8:1::ff:fe00:1", prefixLength: 64}], routes: [{iface: "eth0", destination: "::/0", via: "fe80::ff:fe00:3"}]});
   assert.equal(out[0].slaac.B.addresses[0].address, "2001:db8:1::ff:fe00:2");
   assert.ok(out.slice(1, 5).every(e => e.result.ok), JSON.stringify(out.slice(1, 5).map(e => e.result)));
