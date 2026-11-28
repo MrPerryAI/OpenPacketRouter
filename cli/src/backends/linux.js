@@ -21,9 +21,13 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
   const ifs = M.interfaces(model);
   // VLAN subinterfaces (eth0.10) and SVIs (vlan10) are created by the commands below; their sysctls follow the creation.
   const logical = p => /^(.+)\.(\d+)$/.test(p) || (kind === "switch" && /^vlan\d+$/.test(p));
-  const parity = p => { const d = p.replace(/\./g, "/"); return [`sysctl -w net.ipv6.conf.${d}.disable_ipv6=1`, `sysctl -w net.ipv4.conf.${d}.send_redirects=0`, `sysctl -w net.ipv4.conf.${d}.rp_filter=0`]; };
+  // A device with IPv6 configured keeps IPv6 on under labParity (and gets the IPv6 pins below); every other device has it off.
+  const v6 = kind !== "switch" && (Object.values(ifs).some(i => M.addressesOf6(i).length) || M.staticList6(model).length > 0);
+  const parity = p => { const d = p.replace(/\./g, "/"); return [...(v6 ? [] : [`sysctl -w net.ipv6.conf.${d}.disable_ipv6=1`]), `sysctl -w net.ipv4.conf.${d}.send_redirects=0`, `sysctl -w net.ipv4.conf.${d}.rp_filter=0`]; };
   if (labParity) {
-    out.push("sysctl -w net.ipv6.conf.all.disable_ipv6=1", "sysctl -w net.ipv6.conf.default.disable_ipv6=1",
+    if (!v6) out.push("sysctl -w net.ipv6.conf.all.disable_ipv6=1", "sysctl -w net.ipv6.conf.default.disable_ipv6=1");
+    else out.push(...v6Pins(ifs, kind));
+    out.push(
       "sysctl -w net.ipv4.conf.all.send_redirects=0", "sysctl -w net.ipv4.conf.default.send_redirects=0", "sysctl -w net.ipv4.icmp_ratelimit=0",
       "sysctl -w net.ipv4.conf.all.rp_filter=0", "sysctl -w net.ipv4.conf.default.rp_filter=0");
     for (const p of ports) if (!logical(p)) out.push(...parity(p));
@@ -96,6 +100,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
   }
 
   out.push(`sysctl -w net.ipv4.ip_forward=${kind === "router" ? 1 : 0}`);
+  if (v6) out.push(`sysctl -w net.ipv6.conf.all.forwarding=${kind === "router" ? 1 : 0}`);
   // eth0.10 is an 802.1Q subinterface of eth0 (VLAN 10): create it on its parent, parents first.
   const sub = p => /^(.+)\.(\d+)$/.exec(p);
   const upParents = new Set();
@@ -105,11 +110,13 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     if (m) { out.push(`ip link add link ${m[1]} name ${p} type vlan id ${m[2]}`); if (labParity) out.push(...parity(p)); }
     const ifc = ifs[p]; if (!ifc) continue;
     for (const a of M.addressesOf(ifc)) out.push(`ip addr add ${a.ip}/${a.prefixLength} dev ${p}`);
+    for (const a of M.addressesOf6(ifc)) out.push(`ip -6 addr add ${a.ip}/${a.prefixLength} dev ${p}${labParity ? " nodad" : ""}`);
     pushShaper(out, p, ifc);
     out.push(`ip link set ${p} ${ifc.config.enabled === false ? "down" : "up"}`);
     if (M.dhcpClientOf(ifc)) out.push(`busybox udhcpc -i ${p} -n -q`);
   }
   for (const r of M.staticList(model)) out.push(`ip route add ${r.prefix === "0.0.0.0/0" ? "default" : r.prefix} via ${r.nextHop}`);
+  for (const r of M.staticList6(model)) out.push(`ip -6 route add ${r.prefix === "::/0" ? "default" : r.prefix} via ${r.nextHop}`);
 
   pushAcl(out, model);
   pushNat(out, model);
@@ -213,6 +220,18 @@ function pushNat(out, model) {
 function pushShaper(out, p, ifc) {
   const sh = ifc && ifc["openpacketrouter:shaper"];
   if (sh) out.push(`tc qdisc add dev ${p} root tbf rate ${sh.rate} burst ${sh.burst} limit ${sh.limit}`);
+}
+/** What the validators pin so the kernel sends only the IPv6 frames the engine models: no duplicate address detection, no solicitations or
+ *  advertisements of its own, no redirects, no ICMPv6 rate limit, no re-probing of used neighbors, and an nftables output rule that drops
+ *  the interface's own chatter (packets from ::, router solicitations, MLD) so only neighbor discovery and echo are counted. */
+function v6Pins(ifs, kind) {
+  const out = ["accept_dad", "router_solicitations", "accept_ra", "accept_redirects"].flatMap(k => [`sysctl -w net.ipv6.conf.all.${k}=0`, `sysctl -w net.ipv6.conf.default.${k}=0`]);
+  out.push("sysctl -w net.ipv6.icmp.ratelimit=0");
+  for (const [p, i] of Object.entries(ifs)) if (M.addressesOf6(i).length && !/\./.test(p)) out.push(`sysctl -w net.ipv6.neigh.${p}.delay_first_probe_time=3600`);
+  out.push("nft add table ip6 opr_quiet", "nft add chain ip6 opr_quiet out '{ type filter hook output priority 0; policy accept; }'",
+    "nft add rule ip6 opr_quiet out ip6 saddr :: drop",
+    "nft add rule ip6 opr_quiet out icmpv6 type '{ nd-router-solicit, mld-listener-report, mld2-listener-report, mld-listener-done }' drop");
+  return out;
 }
 const prefixMask = p => { const n = p === 0 ? 0 : (0xffffffff << (32 - p)) >>> 0; return [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join("."); };
 

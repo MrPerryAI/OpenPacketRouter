@@ -32,3 +32,7 @@ A switch `SW` with hosts `A` and `B` in 2001:db8:1::/64 (default route via the r
 - Frames other than ICMPv6 (the capture filter is `icmp6`; the per-direction frame counters see all frames).
 
 Output: `results.md` and `mismatches.json` are written here (also printed as annotations in CI).
+
+## IPV6_RENDER=cli: configured only by the device CLI
+
+`IPV6_RENDER=cli validate/docker/run.sh ipv6` builds the same cabling, but every device is configured only by the commands `opr-cli SPEC DEVICE --render linux --lab-parity` prints for it (addresses with `nodad`, `ip -6 route`, IPv6 forwarding, and the pins listed above, including the nftables chatter rule). The comparison with the engine is unchanged; results go to `results-cli.md` and `mismatches-cli.json`. CI runs both modes.

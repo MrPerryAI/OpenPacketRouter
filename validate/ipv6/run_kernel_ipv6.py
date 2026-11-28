@@ -10,7 +10,7 @@ that drops the link's own chatter on output (MLD reports, router solicitations, 
 discovery and the echo traffic are counted. Hosts and routers use global addresses and static routes via global addresses
 (link-local addresses are not modelled).
 """
-import json, os, shutil, struct, subprocess, sys, tempfile, time
+import json, os, shlex, shutil, struct, subprocess, sys, tempfile, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -36,8 +36,18 @@ class Net6(l3.KernelNet):
             super().__init__(spec)
         finally:
             l3.no_ipv6 = keep
+        self.commands = {}
         for n in spec["nodes"]:
             ns = self.ns[n["name"]]
+            if os.environ.get("IPV6_RENDER") == "cli":
+                # IPV6_RENDER=cli: every device is configured only by the commands the device CLI renders for it (opr-cli --render linux --lab-parity),
+                # not by the settings below. The comparison with the engine is unchanged.
+                cmds = [c for c in l3.sh("node", str(ROOT / "cli" / "bin" / "opr-cli.mjs"), str(HERE / f"{spec['_file']}.json"), n["name"], "--render", "linux", "--lab-parity").splitlines() if c.strip()]
+                self.commands[n["name"]] = cmds
+                for c in cmds:
+                    r = subprocess.run(["ip", "netns", "exec", ns, *shlex.split(c)], capture_output=True, text=True)
+                    if r.returncode != 0: raise RuntimeError(f"{n['name']}: `{c}` failed: {r.stderr.strip()}")
+                continue
             if n["kind"] == "switch":
                 l3.nsx(ns, "sysctl", "-qw", "net.ipv6.conf.all.disable_ipv6=1", "net.ipv6.conf.default.disable_ipv6=1")
                 continue
@@ -135,7 +145,8 @@ def main():
             if not ok: detail[f'{name}: ping {a["src"]} → {a["dst"]}{ttl}'] = {"engine": comparable(e["result"]), "linux": comparable(k["result"]), "frame_diffs": diffs, "icmp6_type_diffs (engine, linux)": tdiffs}
     md = ["| Network | Action | Engine result (same in Linux?) | Frames and ICMPv6 types (engine = Linux, cable by cable?) | Match |", "|---|---|---|---|---|"]
     md += [f"| {a} | {b} | {c} | {d} | {e} |" for a, b, c, d, e in rows]
-    (HERE / "results.md").write_text("\n".join(md) + "\n"); (HERE / "mismatches.json").write_text(json.dumps(detail, indent=1))
+    sfx = "-cli" if os.environ.get("IPV6_RENDER") == "cli" else ""   # the CLI-rendered run keeps its own result files
+    (HERE / f"results{sfx}.md").write_text("\n".join(md) + "\n"); (HERE / f"mismatches{sfx}.json").write_text(json.dumps(detail, indent=1))
     print("\n".join(md))
     l3.gh_note("notice", "IPv6 results.md", "\n".join(md)); l3.gh_note("notice", "IPv6 mismatches.json", json.dumps(detail))
     if detail: print(json.dumps(detail, indent=1)[:5000]); l3.gh_note("error", "IPv6 engine vs Linux mismatch", json.dumps(detail))
