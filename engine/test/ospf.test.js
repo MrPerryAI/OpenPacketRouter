@@ -247,3 +247,8 @@ test("ABR: a flushed summary LSA leaves the originator once acknowledged; its re
   at(net, 60);
   assert.equal(has(r2, "10.5.0.0"), true);
 });
+test("ABR task: an ABR that loses and regains the backbone keeps one timer (no event storm)", () => {
+  const net = Network.fromSpec(load("ospf-areas"));
+  at(net, 25); net.setLink("SW:p3", false); at(net, 50); net.setLink("SW:p3", true); at(net, 75);
+  assert.ok(net.events < 200000, `events ${net.events}`);
+});

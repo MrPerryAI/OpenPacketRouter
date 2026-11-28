@@ -556,7 +556,7 @@ export class Ospf {
     let wait = false;
     for (const [k, body] of want) { const [area, id] = k.split("|"); if (late(3, k, body)) wait = true; else this._originate(3, id, body, false, area); }
     for (const [k, body] of wantAsbr) { const [area, id] = k.split("|"); if (late(4, k, body)) wait = true; else this._originate(4, id, body, false, area); }
-    if (!this.tAbr && this.isAbr()) { const tick = () => { this.tAbr = null; this._originateSummaries(true); if (this.isAbr()) this.tAbr = this._after(ABR_TASK_DELAY, tick); }; this.tAbr = this._after(ABR_TASK_DELAY, tick); }
+    if (!this.tAbr && this.isAbr()) { this.tAbr = this._after(ABR_TASK_DELAY, () => { this.tAbr = null; this._originateSummaries(true); }); }   // the pass re-arms it while the router is still an ABR
     for (const l of [...this.lsdb.values()]) if ((l.type === 3 || l.type === 4) && l.adv === this.routerId() && !l.maxAge && !(l.type === 3 ? want : wantAsbr).has(`${l.area}|${l.id}`)) {
       this.log("ospf-lsa", `${this._name(l)}: no longer reachable outside area ${l.area}: flushing it`);
       l.maxAge = true; if (l.tRefresh) l.tRefresh = this._off(l.tRefresh); this._flood(l, null); this._spf();
