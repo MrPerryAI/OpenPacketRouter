@@ -101,3 +101,4 @@ panels, cuts a cable and drives the console. For every lab it also checks that e
 
 A walk-through with pictures for teachers and students is in [docs/studio-guide.md](../docs/studio-guide.md).
 - **Full guide and "checked against real Linux"**: the guide box shows the lab's full guide from `docs/labs/<lab>.md` when there is one (else the README next to `spec.json`). A badge above it lists, for each feature the open network uses, the real software it was compared with (OSPF: FRRouting ospfd, NAT: nftables with conntrack, and so on; the map is in `studio/validated.js`).
+- **OSPF area ranges**: an ABR with `ospf.ranges` lists each active range in its OSPF routes as an "area range (discard)" route, the blackhole the router installs for the summary.

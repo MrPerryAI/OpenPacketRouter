@@ -400,6 +400,11 @@ try {
   await page.evaluate(() => window.studio.select("R2"));
   const osp = await page.textContent("#device");
   check(/Area border router/.test(osp) && /inter-area/.test(osp) && /0\.0\.0\.1/.test(osp), "OSPF panel marks the ABR, shows areas and inter-area routes");
+  const rg = await vload("ospf/ospf-ranges.net");
+  check(rg.ok && !/spec /.test(rg.errors), "OSPF ranges spec loads", rg.errors.slice(0, 120));
+  const abr = await page.evaluate(() => window.studio.S.spec.nodes.find(n => n.ospf && n.ospf.ranges && n.ospf.ranges.length).name);
+  await page.evaluate(n => window.studio.select(n), abr);
+  check(/area range \(discard\)/.test(await page.textContent("#device")), "OSPF panel shows the area range's discard route on the ABR");
   const rr = await page.evaluate(sp => { const ok = window.studio.load(sp, [{do: "wait", seconds: 60}], "t"); return {ok, errors: document.querySelector("#errors").hidden ? "" : document.querySelector("#errors").textContent}; }, vfile("ospf/ospf-redist.net"));
   check(rr.ok && !/spec /.test(rr.errors), "OSPF redistribution spec loads", rr.errors.slice(0, 120));
   await page.evaluate(() => { window.studio.goto(window.studio.S.sim.steps.length - 1); window.studio.select("R1"); });

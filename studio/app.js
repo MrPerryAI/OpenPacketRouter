@@ -432,7 +432,7 @@ function featurePanels(n, d) {
     h += `<h4>OSPF neighbors</h4>` + table(["router ID", "address", "iface", "state", "role"], d.ospf.neighbors.map(x => [x.routerId, x.address, x.iface, x.state, x.role]));
     h += `<h4>OSPF interfaces</h4>` + table(["iface", "area", "state", "type", "cost", "DR", "BDR"], d.ospf.interfaces.map(x => [x.iface, x.area, x.state, x.type, x.cost, x.dr, x.bdr]));
     if (d.ospf.asbr) h += `<div class="when">Autonomous system boundary router (ASBR): redistributes routes into OSPF.</div>`;
-    h += `<h4>OSPF routes</h4>` + table(["network", "kind", "cost", "via"], d.ospf.routes.map(x => [x.network, ({inter: "inter-area", intra: "intra-area", e1: "external E1", e2: "external E2"})[x.type] || x.type, x.cost, x.via.map(v => `${v.gw} (${v.iface})`).join(", ")]));
+    h += `<h4>OSPF routes</h4>` + table(["network", "kind", "cost", "via"], d.ospf.routes.map(x => [x.network, ({inter: "inter-area", intra: "intra-area", e1: "external E1", e2: "external E2", discard: "area range (discard)"})[x.type] || x.type, x.cost, x.type === "discard" ? "discard (blackhole for the summarised range)" : x.via.map(v => `${v.gw} (${v.iface})`).join(", ")]));
     const lsaDetail = l => l.type === "router" ? `${l.abr ? "ABR " : ""}${l.asbr ? "ASBR " : ""}${l.links.length} link(s)` : l.type === "network" ? `${l.mask}, attached ${l.attached.join(" ")}` : l.type === "external" ? `${l.mask}, metric ${l.metric} (E${l.eType})` : `${l.mask || ""} metric ${l.metric}`;
     const byArea = new Map();
     for (const l of d.ospf.lsdb || []) { const a = l.type === "external" ? "AS external" : "area " + (l.area || "0.0.0.0"); if (!byArea.has(a)) byArea.set(a, []); byArea.get(a).push(l); }
