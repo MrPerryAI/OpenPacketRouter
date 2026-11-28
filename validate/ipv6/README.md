@@ -14,6 +14,8 @@ CI step: **IPv6 vs Linux (neighbor discovery, ICMPv6 echo, static routes; frames
 
 Hosts and routers keep IPv6 on; switches have it off. On hosts and routers the script sets: duplicate address detection off (addresses added with `nodad`), no router solicitations, no router advertisements, redirects off, ICMP rate limit off, forwarding on for routers only, and a 3600 s `delay_first_probe_time` so used neighbor entries are not re-probed. An nftables output rule drops the interface's own chatter (packets from `::`, router solicitations, MLD reports and done) so only neighbor discovery and echo are counted. Addresses come from `ifaces6`, routes from `routes6` and `gw6` (all global addresses).
 
+For the router-advertisement case (`ipv6-ra`), autoconfiguring hosts additionally get `accept_dad=0`, `dad_transmits=0` and `router_solicitation_delay=0` when they come up. Linux otherwise waits a random time (up to 1 s) before a host's first router solicitation, so the order of two hosts' solicitations and the router's advertisement on a cable would differ from run to run. With the delay pinned to zero the engine, which sends its solicitation at once, can be compared in order.
+
 ## Cases (`ipv6-lab`, 9 pings)
 
 A switch `SW` with hosts `A` and `B` in 2001:db8:1::/64 (default route via the router), router `R` to host `C` in 2001:db8:2::/64 (C has a static route to subnet 1). Pings: A→B and B→A on one subnet; A→C and C→A routed; A→C with hop limit 1 (the router's error); A and C to the non-existent `::99` hosts (unanswered neighbor solicitation); and C and A to 2001:db8:3::1, which no device owns (no route / unreachable). The neighbor caches are flushed before every action.
