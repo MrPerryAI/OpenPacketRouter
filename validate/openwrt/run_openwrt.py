@@ -32,10 +32,12 @@ def render(spec, dev):
     return r.stdout
 
 def apply(cmds):
-    script = "mkdir -p /etc/config /var/lock; touch /etc/config/network /etc/config/dhcp /etc/config/firewall; uci batch || exit 3; uci show network; uci show dhcp; uci show firewall"
+    script = "mkdir -p /etc/config /var/lock; touch /etc/config/network /etc/config/dhcp /etc/config/firewall; uci batch || exit 3; uci show network; uci show dhcp; uci show firewall; echo '##FW4##'; fw4 print 2>&1"
     r = sh(["docker", "run", "--rm", "-i", IMAGE, "sh", "-c", script], stdin=cmds)
     if r.returncode: return None, r.stderr or r.stdout
-    return r.stdout, ""
+    out, _, fw4 = r.stdout.partition("##FW4##\n")
+    if fw4.strip() and "=rule" in cmds: print("---- fw4 print ----\n" + fw4 + "---- end ----")
+    return out, ""
 
 def parse(show):
     secs = {}

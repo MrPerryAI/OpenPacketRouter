@@ -81,9 +81,12 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
     const b = M.iface(model, p, false)?.["openpacketrouter:acl"]; if (!b || !acl) continue;
     for (const d of ["in", "out"]) {
       if (!b[d]) continue;
-      const rule = (r, last) => {
+      // fw4 puts a rule with src and dest in its forward chain, with only src in its input chain (and with neither in output, which no ACL means).
+      // An `in` list also applies to traffic for the router itself (the engine checks it before routing), so it gets the same rules a second time with only src.
+      const rule = (r, to) => {
         const n = `acl${nrule++}`, v = k => `set firewall.${n}.${k}`;
-        out.push(`set firewall.${n}=rule`, v(`name`) + `='${b[d]}-${sec(p)}-${d}'`, v("device") + `='${p}'`, v("direction") + `='${d}'`, v("family") + "='ipv4'");
+        out.push(`set firewall.${n}=rule`, v(`name`) + `='${b[d]}-${sec(p)}-${d}${to ? "" : "-local"}'`, v("device") + `='${p}'`, v("direction") + `='${d}'`, v("family") + "='ipv4'", v("src") + "='*'");
+        if (to) out.push(v("dest") + "='*'");
         if (r?.proto && r.proto !== "ip") out.push(v("proto") + `='${r.proto}'`);
         if (r?.src) out.push(v("src_ip") + `='${r.src}'`);
         if (r?.dst) out.push(v("dest_ip") + `='${r.dst}'`);
@@ -93,8 +96,7 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
         if (r?.established) out.push(v("extra") + "='tcp flags & (ack | rst) != 0'");
         out.push(v("target") + `='${r && r.action === "permit" ? "ACCEPT" : "REJECT"}'`);
       };
-      for (const r of acl.lists[b[d]] || []) rule(r);
-      rule(null);
+      for (const to of d === "in" ? [true, false] : [true]) { for (const r of acl.lists[b[d]] || []) rule(r, to); rule(null, to); }
       fw = true;
     }
   }
