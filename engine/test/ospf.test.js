@@ -219,3 +219,18 @@ test("SPF throttle: 50 ms delay, a run inside the hold waits for it and the hold
   poke(110);    at(net, 112);    // long quiet: back to the plain delay
   assert.deepEqual(runs, [100.05, 100.1, 100.2, 100.4, 110.05]);
 });
+
+test("ABR: a flushed summary LSA leaves the originator once acknowledged; its return waits for the ABR task (10 s)", () => {
+  const net = Network.fromSpec(load("ospf-areas"));
+  at(net, 25);
+  const r2 = net.node("R2").ospf, has = (o, id) => [...o.lsdb.values()].some(l => l.type === 3 && l.id === id && l.adv === "2.2.2.2" && l.area === "0.0.0.1");
+  assert.equal(has(r2, "10.5.0.0"), true);
+  net.setLink("SW:p3", false); at(net, 40);
+  assert.equal(has(r2, "10.5.0.0"), false, "R2 flushed it and dropped its own copy after the acks");
+  net.setLink("SW:p3", true);
+  at(net, 47);
+  assert.equal(net.node("R2").ospf.describe().some(r => r.network === "10.5.0.0/24"), true, "R2 has the route again");
+  assert.equal(has(r2, "10.5.0.0"), false, "but the summary waits for the ABR task");
+  at(net, 60);
+  assert.equal(has(r2, "10.5.0.0"), true);
+});
