@@ -119,3 +119,19 @@ test("openwrt renders NAT as firewall zones, masquerade and static redirects", (
   assert.match(u, /set firewall\.static0\.proto='all'/);
   assert.match(u, /commit firewall/);
 });
+
+test("openwrt renders ACLs as fw4 rules per bound interface and direction, with the implicit deny last", () => {
+  const b = engineBackend(spec("examples/acl-lab/spec.json"));
+  const u = uciCommands(b.getConfig("R"), {ports: b.ports("R")});
+  const j = u.join("\n");
+  assert.match(j, /set firewall\.acl0\.device='eth0'/);
+  assert.match(j, /set firewall\.acl0\.direction='in'/);
+  assert.match(j, /set firewall\.acl0\.dest_port='53'/);
+  assert.match(j, /set firewall\.acl1\.dest_port='8000-9100'/);
+  assert.match(j, /icmp_type='8'/);
+  assert.match(j, /extra='tcp flags & \(ack \| rst\) != 0'/);
+  assert.match(j, /direction='out'/);
+  assert.match(j, /set firewall\.acl\d+\.target='ACCEPT'/);
+  assert.match(j, /set firewall\.acl\d+\.target='REJECT'/);
+  assert.ok(u.includes("commit firewall"));
+});

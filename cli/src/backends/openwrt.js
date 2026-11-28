@@ -75,6 +75,29 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
       else out.push(`set firewall.static${i}.proto='all'`);
     });
   }
+  // ACLs as fw4 rules: one `rule` per entry with `device` + `direction` (no zone), then a closing REJECT per bound list (the implicit deny).
+  const acl = M.services(model).acl; let nrule = 0;
+  for (const p of ports) {
+    const b = M.iface(model, p, false)?.["openpacketrouter:acl"]; if (!b || !acl) continue;
+    for (const d of ["in", "out"]) {
+      if (!b[d]) continue;
+      const rule = (r, last) => {
+        const n = `acl${nrule++}`, v = k => `set firewall.${n}.${k}`;
+        out.push(`set firewall.${n}=rule`, v(`name`) + `='${b[d]}-${sec(p)}-${d}'`, v("device") + `='${p}'`, v("direction") + `='${d}'`, v("family") + "='ipv4'");
+        if (r?.proto && r.proto !== "ip") out.push(v("proto") + `='${r.proto}'`);
+        if (r?.src) out.push(v("src_ip") + `='${r.src}'`);
+        if (r?.dst) out.push(v("dest_ip") + `='${r.dst}'`);
+        if (r?.sport !== undefined) out.push(v("src_port") + `='${r.sport}'`);
+        if (r?.dport !== undefined) out.push(v("dest_port") + `='${r.dport}'`);
+        if (r?.icmpType !== undefined) out.push(v("icmp_type") + `='${r.icmpType}'`);
+        if (r?.established) out.push(v("extra") + "='tcp flags & (ack | rst) != 0'");
+        out.push(v("target") + `='${r && r.action === "permit" ? "ACCEPT" : "REJECT"}'`);
+      };
+      for (const r of acl.lists[b[d]] || []) rule(r);
+      rule(null);
+      fw = true;
+    }
+  }
   out.push("commit network");
   if (np) out.push("commit dhcp");
   if (fw) out.push("commit firewall");

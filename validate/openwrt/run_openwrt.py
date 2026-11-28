@@ -121,6 +121,19 @@ def check(spec, node, secs):
         for r in nat.get("static", []):
             w = (r["outside"], r["inside"], r.get("proto", "all"), str(r["outsidePort"]) if r.get("proto") else None, str(r["insidePort"]) if r.get("proto") else None)
             if w not in have: errs.append(f"redirect {w} missing (have {have})")
+    acl = (node.get("services") or {}).get("acl")
+    if acl:
+        key = lambda v: (v.get("proto"), v.get("src_ip"), v.get("dest_ip"), v.get("src_port"), v.get("dest_port"), v.get("icmp_type"), v.get("target"))
+        have = {}
+        for v in secs.values():
+            if v.get("_type") == "rule": have.setdefault((v.get("device"), v.get("direction")), []).append(key(v))
+        for ifn, b in (acl.get("bind") or {}).items():
+            for d, name in b.items():
+                want = [(r.get("proto") if r.get("proto") not in (None, "ip") else None, r.get("src"), r.get("dst"),
+                         None if r.get("sport") is None else str(r["sport"]), None if r.get("dport") is None else str(r["dport"]),
+                         None if r.get("icmpType") is None else str(r["icmpType"]), "ACCEPT" if r["action"] == "permit" else "REJECT") for r in acl["lists"][name]]
+                want.append((None, None, None, None, None, None, "REJECT"))
+                if have.get((ifn, d)) != want: errs.append(f"acl {name} on {ifn} {d}: want {want}, have {have.get((ifn, d))}")
     routes = [(v.get("target"), v.get("netmask"), v.get("gateway")) for v in secs.values() if v.get("_type") == "route"]
     wanted = list(node.get("routes") or [])
     if node.get("gw"): wanted.append(["0.0.0.0/0", node["gw"]])      # the default gateway is rendered as a 0.0.0.0/0 route
@@ -137,7 +150,7 @@ def main():
     for path in sorted(glob.glob(os.path.join(ROOT, "examples", "*", "spec.json"))) + [os.path.join(ROOT, "validate", "ipv6", "ipv6-lab.json")]:   # the lab specs, plus the IPv6 validator's own
         spec = os.path.relpath(path, ROOT)
         for node in json.load(open(path))["nodes"]:
-            if not (node.get("ifaces") or node.get("routes") or node.get("gw") or node.get("ifaces6") or node.get("routes6") or node.get("gw6") or node.get("vlans") or node.get("nat")): continue
+            if not (node.get("ifaces") or node.get("routes") or node.get("gw") or node.get("ifaces6") or node.get("routes6") or node.get("gw6") or node.get("vlans") or node.get("nat") or (node.get("services") or {}).get("acl")): continue
             if node["kind"] == "switch" and not any(isinstance(c, str) for c in (node.get("ifaces") or {}).values()) and not node.get("routes") and not node.get("vlans"): continue
             checked += 1
             try:
@@ -152,7 +165,7 @@ def main():
             else: print(f"ok   {tag}"); rows.append(f"ok   {tag}")
     summary = f"{checked} devices checked, {bad} failed"
     print(summary)
-    print("not covered here: OSPF/RIP/RIPng (UCI has no routing-protocol sections; they go through the FRR backend), STP/LACP/port security, ACL (no fw4 rule rendering yet), whether fw4 turns the zones/redirects into the engine's nftables (only `uci` is run); netifd is not booted")
+    print("not covered here: OSPF/RIP/RIPng (UCI has no routing-protocol sections; they go through the FRR backend), STP/LACP/port security, whether fw4 turns the zones/redirects into the engine's nftables (only `uci` is run); netifd is not booted")
     note("notice", "OpenWrt results", summary + "\n" + "\n".join(rows))
     sys.exit(1 if bad or not checked else 0)
 
