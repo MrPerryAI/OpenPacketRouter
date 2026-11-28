@@ -233,7 +233,7 @@ test("the spec check catches bad ospf ranges", () => {
   const paths = validateSpec(s).errors.map(e => e.path);
   for (const p of ["[0].area", "[0].network", "[0].x", "[1].notAdvertise"]) assert.ok(paths.includes(`$.nodes[1].ospf.ranges${p}`), p);
 });
-test("ABR: a flushed summary LSA leaves the originator once acknowledged; its return waits for the ABR task (10 s)", () => {
+test("ABR: a flushed summary LSA leaves the originator once acknowledged; its return waits for the ABR task tick", () => {
   const net = Network.fromSpec(load("ospf-areas"));
   at(net, 25);
   const r2 = net.node("R2").ospf, has = (o, id) => [...o.lsdb.values()].some(l => l.type === 3 && l.id === id && l.adv === "2.2.2.2" && l.area === "0.0.0.1");
