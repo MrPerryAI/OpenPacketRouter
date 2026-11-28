@@ -68,7 +68,25 @@ class OspfNet(l3.KernelNet):
             d = self.frr[n["name"]]; c = self.conf_dir(n["name"])
             r = subprocess.run(["ip", "netns", "exec", self.ns[n["name"]], "vtysh", "--vty_socket", d, "-f", f"{c}/ospfd.conf"], capture_output=True, text=True)
             if r.returncode: raise RuntimeError(f"vtysh -f failed on {n['name']}: {r.stdout[-800:]}{r.stderr[-800:]}")
+        for n in routers:   # diagnostics only: timestamped LSA debug log of each ospfd (read at the end, never compared); a failure here is ignored
+            try:
+                subprocess.run(["ip", "netns", "exec", self.ns[n["name"]], "vtysh", "--vty_socket", self.frr[n["name"]], "-c", "configure terminal",
+                                "-c", f"log file {self.frr[n['name']]}/ospfd-debug.log debugging", "-c", "log timestamp precision 3",
+                                "-c", "debug ospf lsa generate", "-c", "debug ospf lsa flooding", "-c", "debug ospf lsa refresh"], capture_output=True, text=True, timeout=20)
+            except Exception: pass
         self.t0 = time.time()
+
+    def debug_log(self, name):
+        """The ospfd LSA debug lines about origination and MaxAge/flush/removal, with the time in seconds after t0 (diagnostics only)."""
+        out = []
+        try:
+            for ln in Path(f"{self.frr[name]}/ospfd-debug.log").read_text(errors="replace").splitlines():
+                m = re.match(r"(\d{4})/(\d\d)/(\d\d) (\d\d):(\d\d):(\d\d)(?:\.(\d+))?", ln)
+                if not m or not re.search(r"max.?age|flush|remov|originat|generat|refresh|delete", ln, re.I): continue
+                t = time.mktime(tuple(int(x) for x in m.groups()[:6]) + (0, 0, -1)) + float("0." + (m.group(7) or "0")) - self.t0
+                out.append(f"{t:.3f} {ln[m.end():].strip()}")
+        except Exception as e: out.append(f"(no debug log: {e!r})")
+        return out[:400]
 
     def conf_dir(self, name): return f"{self.tmp}/frr-{name}"
 
@@ -144,6 +162,13 @@ class OspfNet(l3.KernelNet):
             elif isinstance(x, list):
                 for v in x: yield from aged(v, kind)
         dbg["maxage"] = sorted(set(aged(db)))
+        def lsas(x, kind=""):   # every LSA with its age and sequence number: origination time = snapshot time - age (diagnostics only)
+            if isinstance(x, dict):
+                if "lsaAge" in x: yield [kind, x.get("linkStateId"), x.get("advertisingRouter"), x.get("lsaAge"), x.get("lsaSeqNumber")]
+                for k, v in x.items(): yield from lsas(v, k if k in db else kind)
+            elif isinstance(x, list):
+                for v in x: yield from lsas(v, kind)
+        dbg["lsas"] = sorted({tuple(v) for v in lsas(db)}, key=str)   # not compared
         return {"neighbors": parse_neighbors(nb), "interfaces": parse_interfaces(ifs), "routes": self.routes(name), "database": parse_database(db), "debug": dbg}
 
     def routes(self, name):
@@ -311,11 +336,12 @@ def kernel_run(name):
                 out.append({"t": time.time() - k.t0, "ping": s["ping"], "result": r}); clock = max(clock, time.time() - k.t0)
             elif "snapshot" in s:
                 out.append({"t": time.time() - k.t0, "snapshot": s["snapshot"], "routers": {n["name"]: k.state(n["name"]) for n in spec["nodes"] if n.get("ospf")}})
+        dbglogs = {n['name']: k.debug_log(n['name']) for n in spec['nodes'] if n.get('ospf')}
         packets = k.packets()
         if os.environ.get("OSPF_RAW"): print(f"=== {name} packets", json.dumps([p for p in packets if p["type"] != "hello"]), file=open(os.environ["OSPF_RAW"], "a"))
     finally:
         k.close()
-    return {"steps": out, "packets": packets}
+    return {"steps": out, "packets": packets, "ospfd_debug_log": dbglogs}
 
 
 def inner():
@@ -431,6 +457,38 @@ def only_p2p_acks(detail, switches):
     return True
 
 
+def write_diagnostics(kern, names):
+    """Not compared, written every run (also uploaded as a CI artifact): for each snapshot and router, the summary, ASBR-summary and
+    external LSAs ospfd holds with their origination time (snapshot time - LSA age) and the MaxAge LSAs still held, to read the
+    timing of ospfd's MaxAge removal and of the ABR's summary origination when a run mismatches."""
+    diag, lines = {}, []
+    for name in names:
+        snaps = [x for x in kern[name]["steps"] if "snapshot" in x]
+        diag[name] = []
+        for x in snaps:
+            rt = {}
+            for r, v in x["routers"].items():
+                d = v["debug"]
+                rt[r] = {"maxage": d.get("maxage", []),
+                         "lsas": [{"type": k, "id": i, "adv": a, "age": age, "seq": q, "originated_at": round(x["t"] - age, 1)} for k, i, a, age, q in d.get("lsas", []) if k != "router" and k != "network"]}
+                for e in rt[r]["lsas"]:
+                    if e["type"] in ("summary", "asbr-summary"): lines.append(f'{name} @{x["t"]:.1f}s {r}: {e["type"]} {e["id"]} from {e["adv"]} seq {e["seq"]} originated at {e["originated_at"]}s')
+                if rt[r]["maxage"]: lines.append(f'{name} @{x["t"]:.1f}s {r}: MaxAge LSAs still held: {", ".join(rt[r]["maxage"])}')
+            diag[name].append({"snapshot": x["snapshot"], "t": round(x["t"], 1), "routers": rt})
+    for name in names:
+        if kern[name].get("ospfd_debug_log"):
+            diag[name].append({"ospfd_debug_log": kern[name]["ospfd_debug_log"]})
+            for r, ls in kern[name]["ospfd_debug_log"].items():
+                for ln in [x for x in ls if re.search(r"max.?age|flush|remov", x, re.I)][:40]: lines.append(f"{name} ospfd log {r}: {ln[:200]}")
+    (HERE / "diagnostics.json").write_text(json.dumps(diag, indent=1))
+    chunk = ""
+    for ln in lines + [None]:
+        if ln is None or len(chunk) + len(ln) > 3000:
+            if chunk: l3.gh_note("notice", "OSPF diagnostics (not compared)", chunk)
+            chunk = ""
+        if ln is not None: chunk += ln + "\n"
+
+
 def main():
     need = ["unshare", "ip", "tcpdump", "vtysh", f"{FRR}/ospfd", f"{FRR}/zebra"]
     if os.geteuid() != 0 or not all(shutil.which(x) or os.path.exists(x) for x in need):
@@ -457,6 +515,8 @@ def main():
     md += [f"| {a} | {b} | {c} | {d} | {e} |" for a, b, c, d, e in rows]
     (HERE / "results.md").write_text("\n".join(md) + "\n")
     (HERE / "mismatches.json").write_text(json.dumps(detail, indent=1))
+    try: write_diagnostics(kern, names)
+    except Exception as e: print(f"diagnostics not written: {e!r}", file=sys.stderr)   # diagnostics must never fail the comparison
     print("\n".join(md))
     chunk, part = [], 0   # the same table as annotations (the raw log can't be fetched): results.md is committed from a green run's
     for row in md + [None]:
