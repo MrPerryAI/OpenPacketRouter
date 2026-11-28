@@ -102,7 +102,7 @@ class Net6(l3.KernelNet):
 
 
 def kernel_run(name):
-    spec = json.loads((HERE / f"{name}.json").read_text()); actions = json.loads((HERE / f"{name}.actions.json").read_text())
+    spec = json.loads((HERE / f"{name}.json").read_text()); spec["_file"] = name; actions = json.loads((HERE / f"{name}.actions.json").read_text())
     k = Net6(spec); out = []
     try:
         for a in actions:
