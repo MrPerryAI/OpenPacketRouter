@@ -49,4 +49,11 @@ try {
   await page.click('[data-tool="select"]'); await page.click('[data-node="PC1"]');
   await page.waitForTimeout(300);
   await shot("5-editor");
+  await ready("stp-guards");                                           // 7: badge + guide; 8: STP guard column
+  await page.evaluate(() => document.querySelector("#badge").scrollIntoView());
+  await page.locator("#badge").screenshot({path: path.join(out, "7-badge.png")}); console.log("saved 7-badge");
+  await page.evaluate(() => { const S = window.studio.S; window.studio.select("SW1"); window.studio.goto(S.sim.steps.length - 1); });
+  await page.waitForTimeout(300);
+  await page.locator("#device").scrollIntoViewIfNeeded();
+  await page.locator("#device").screenshot({path: path.join(out, "8-stp-guard.png")}); console.log("saved 8-stp-guard");
 } finally { await browser.close(); server.close(); }
