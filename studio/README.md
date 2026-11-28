@@ -21,7 +21,7 @@ Serve the repository root (not `studio/`): the page loads `../engine/src/*.js` a
   then `settle`), so frame counts match the CLI. Every frame put on a cable is one step: play, pause, step
   back and forth (Space, ←, →, Home) and change the speed. Each step shows the frame and the engine's
   plain-English decisions that led to it. A loop that never ends is recorded up to 4000 frames.
-- **Device panel**: click a device. Switches: MAC address table, spanning-tree roles and states, VLAN per port.
+- **Device panel**: click a device. Switches: MAC address table, spanning-tree roles and states (a guard column appears when BPDU guard or root guard is set: "root guard: blocked", "BPDU guard: port disabled"), VLAN per port.
   Routers, hosts and servers: interfaces, routing table, ARP cache, and DHCP leases on a DHCP server. The tables
   show the moment of the current frame (or the network at rest, after spanning tree settles).
 - **Storm badge**: the engine's storm math (`stormAnalysis`) on the network as cabled now: no loop (ρ = 0),
