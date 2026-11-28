@@ -100,3 +100,4 @@ panels, cuts a cable and drives the console. For every lab it also checks that e
   opens that device's console tab and runs it. The device is the last one the text names ("On R: ...", `R`, **R**), else the first router.
 
 A walk-through with pictures for teachers and students is in [docs/studio-guide.md](../docs/studio-guide.md).
+- **OSPF area ranges**: an ABR with `ospf.ranges` lists each active range in its OSPF routes as an "area range (discard)" route, the blackhole the router installs for the summary.
