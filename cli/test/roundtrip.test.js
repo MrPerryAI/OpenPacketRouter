@@ -5,6 +5,19 @@ import {createSession} from "../src/index.js";
 import {engineBackend} from "../src/backends/engine.js";
 import {allSpecs, blankDevice} from "./helpers.js";
 
+// The CLI prints defaults away: an OSPF area written as 1 or "0.0.0.0", `preempt: true`. A hand-written spec may spell them out.
+const dotted = a => typeof a === "number" ? `0.0.0.${a}` : a;
+function canon(node) {
+  const n = structuredClone(node);
+  if (n.ospf?.networks) n.ospf.networks = n.ospf.networks.map(e => {
+    if (typeof e !== "object") return e;
+    const o = {...e}; if (o.area !== undefined) o.area = dotted(o.area); if (o.area === "0.0.0.0") delete o.area;
+    return Object.keys(o).length === 1 ? o.network : o;
+  });
+  for (const g of n.vrrp || []) if (g.preempt === true) delete g.preempt;
+  return n;
+}
+
 const specs = allSpecs();
 
 test("there are specs to round-trip", () => assert.ok(specs.length >= 15, `found ${specs.length}`));
@@ -25,7 +38,7 @@ for (const {file, spec} of specs) {
         if (!line.startsWith(" ") && r.mode === "config-if" && !line.startsWith("interface")) assert.fail(`${line} left the session in config-if`);
       }
       const rebuilt = b.spec();
-      assert.deepEqual(rebuilt.nodes.find(n => n.name === node.name), node, `${file} ${node.name}: node differs\n${text}`);
+      assert.deepEqual(canon(rebuilt.nodes.find(n => n.name === node.name)), canon(node), `${file} ${node.name}: node differs\n${text}`);
       assert.deepEqual(rebuilt.links, spec.links, `${file} ${node.name}: cables differ\n${text}`);
       // and printing it again gives the same text
       assert.equal(createSession(b, node.name, {mode: "priv"}).exec("show running-config").output, text);

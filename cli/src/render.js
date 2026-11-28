@@ -45,10 +45,10 @@ export function configLines(model, {kind, ports}) {
     out.push("router ospf");
     if (og.global.config["router-id"]) out.push(` router-id ${og.global.config["router-id"]}`);
     for (const e of ospfNets) {
-      const text = ` network ${/^\d/.test(e.network) ? "" : "interface "}${e.network}${e.area !== undefined ? ` area ${e.area}` : ""}`;
+      const text = ` network ${/^\d/.test(e.network) ? "" : "interface "}${e.network}${e.area !== undefined && !/^(0|0\.0\.0\.0)$/.test(String(e.area)) ? ` area ${typeof e.area === "number" ? `0.0.0.${e.area}` : e.area}` : ""}`;
       (lateNets ? ospfLate : out).push(text);
     }
-    for (const [p, e] of Object.entries(og.areas.area["0"].interfaces.interface)) if (e.config.passive) (lateNets ? ospfLate : out).push(` passive-interface ${p}`);
+    for (const [p, e] of Object.entries(og.areas.area["0"].interfaces.interface)) if (e.config.passive) ospfLate.push(` passive-interface ${p}`);
     for (const r of og["openpacketrouter:redistribute"] || []) out.push(` redistribute ${r.source}${r.metric !== undefined ? ` metric ${r.metric}` : ""}${r.metricType !== undefined ? ` metric-type ${r.metricType}` : ""}`);
     out.push("!");
   }
