@@ -184,3 +184,13 @@ jobs:
           validate/docker/run.sh vrrp
           # same comparison, but keepalived's config comes only from the device CLI's Linux rendering (opr-cli --render linux)
           VRRP_RENDER=cli validate/docker/run.sh vrrp
+      - name: Upload validator results and diagnostics
+        if: ${{ always() }}   # also when a validator failed: the files are for reading a mismatch
+        uses: actions/upload-artifact@v4
+        with:
+          name: validator-results
+          if-no-files-found: ignore
+          path: |
+            validate/*/results.md
+            validate/*/mismatches.json
+            validate/ospf/diagnostics.json

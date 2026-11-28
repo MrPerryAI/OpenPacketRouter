@@ -144,6 +144,13 @@ class OspfNet(l3.KernelNet):
             elif isinstance(x, list):
                 for v in x: yield from aged(v, kind)
         dbg["maxage"] = sorted(set(aged(db)))
+        def lsas(x, kind=""):   # every LSA with its age and sequence number: origination time = snapshot time - age (diagnostics only)
+            if isinstance(x, dict):
+                if "lsaAge" in x: yield [kind, x.get("linkStateId"), x.get("advertisingRouter"), x.get("lsaAge"), x.get("lsaSeqNumber")]
+                for k, v in x.items(): yield from lsas(v, k if k in db else kind)
+            elif isinstance(x, list):
+                for v in x: yield from lsas(v, kind)
+        dbg["lsas"] = sorted({tuple(v) for v in lsas(db)}, key=str)   # not compared
         return {"neighbors": parse_neighbors(nb), "interfaces": parse_interfaces(ifs), "routes": self.routes(name), "database": parse_database(db), "debug": dbg}
 
     def routes(self, name):
@@ -431,6 +438,33 @@ def only_p2p_acks(detail, switches):
     return True
 
 
+def write_diagnostics(kern, names):
+    """Not compared, written every run (also uploaded as a CI artifact): for each snapshot and router, the summary, ASBR-summary and
+    external LSAs ospfd holds with their origination time (snapshot time - LSA age) and the MaxAge LSAs still held, to read the
+    timing of ospfd's MaxAge removal and of the ABR's summary origination when a run mismatches."""
+    diag, lines = {}, []
+    for name in names:
+        snaps = [x for x in kern[name]["steps"] if "snapshot" in x]
+        diag[name] = []
+        for x in snaps:
+            rt = {}
+            for r, v in x["routers"].items():
+                d = v["debug"]
+                rt[r] = {"maxage": d.get("maxage", []),
+                         "lsas": [{"type": k, "id": i, "adv": a, "age": age, "seq": q, "originated_at": round(x["t"] - age, 1)} for k, i, a, age, q in d.get("lsas", []) if k != "router" and k != "network"]}
+                for e in rt[r]["lsas"]:
+                    if e["type"] in ("summary", "asbr-summary"): lines.append(f'{name} @{x["t"]:.1f}s {r}: {e["type"]} {e["id"]} from {e["adv"]} seq {e["seq"]} originated at {e["originated_at"]}s')
+                if rt[r]["maxage"]: lines.append(f'{name} @{x["t"]:.1f}s {r}: MaxAge LSAs still held: {", ".join(rt[r]["maxage"])}')
+            diag[name].append({"snapshot": x["snapshot"], "t": round(x["t"], 1), "routers": rt})
+    (HERE / "diagnostics.json").write_text(json.dumps(diag, indent=1))
+    chunk = ""
+    for ln in lines + [None]:
+        if ln is None or len(chunk) + len(ln) > 3000:
+            if chunk: l3.gh_note("notice", "OSPF diagnostics (not compared)", chunk)
+            chunk = ""
+        if ln is not None: chunk += ln + "\n"
+
+
 def main():
     need = ["unshare", "ip", "tcpdump", "vtysh", f"{FRR}/ospfd", f"{FRR}/zebra"]
     if os.geteuid() != 0 or not all(shutil.which(x) or os.path.exists(x) for x in need):
@@ -457,6 +491,8 @@ def main():
     md += [f"| {a} | {b} | {c} | {d} | {e} |" for a, b, c, d, e in rows]
     (HERE / "results.md").write_text("\n".join(md) + "\n")
     (HERE / "mismatches.json").write_text(json.dumps(detail, indent=1))
+    try: write_diagnostics(kern, names)
+    except Exception as e: print(f"diagnostics not written: {e!r}", file=sys.stderr)   # diagnostics must never fail the comparison
     print("\n".join(md))
     chunk, part = [], 0   # the same table as annotations (the raw log can't be fetched): results.md is committed from a green run's
     for row in md + [None]:
