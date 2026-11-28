@@ -365,11 +365,16 @@ def compare(name, eng, kr):
             if not checks["OPEN and NOTIFICATION counts"]:
                 ec_, kc_ = counts(ewin), counts(kwin)
                 d["counts"] = {c: {"engine": ec_.get(c), "linux": kc_.get(c)} for c in sorted(set(ec_) | set(kc_)) if ec_.get(c) != kc_.get(c)}
+                # both directions of the cable pair, every message but KEEPALIVE, with its time in the window: shows who opened which TCP connection first
+                tr = lambda win: sorted([[round(q["t"] - win[0]["t"], 2), q["cable"], q["type"]] for q in win if q["type"] != "keepalive"])[:16]
+                d["counts trace"] = {"engine": tr(ewin), "linux": tr(kwin)}
             if not checks["UPDATE count and order on every cable"]:
                 eu, ku = updates(ewin), updates(kwin)
                 d["updates"] = {c: {"engine": eu.get(c), "linux": ku.get(c)} for c in sorted(set(eu) | set(ku)) if eu.get(c) != ku.get(c)}
             if not checks["KEEPALIVE counts (aligned window)"]:
                 d["keepalives"] = {c: {"engine": eka.get(c), "linux": kka.get(c)} for c in sorted(set(eka) | set(kka)) if eka.get(c) != kka.get(c)}
+                kt_ = lambda win: {c: [round(q["t"] - win[0]["t"], 1) for q in win if q["cable"] == c and q["type"] == "keepalive"][:8] for c in sorted({q["cable"] for q in win})}
+                d["keepalive times"] = {"engine": kt_(ewin), "linux": kt_(kwin)}
             detail[f'{name}: {es["snapshot"]}'] = d
     for ep_, kp_ in zip([s for s in eng["steps"] if "ping" in s], [s for s in kr["steps"] if "ping" in s]):
         e, k = l3.comparable(ep_["result"]), l3.comparable(kp_["result"]); ok = e == k
