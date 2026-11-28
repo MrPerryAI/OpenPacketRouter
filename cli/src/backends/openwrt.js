@@ -1,5 +1,5 @@
 // OpenWrt backend (renderer stub): interface addresses (IPv4 and IPv6) and static routes (IPv4 and IPv6) as UCI batch commands (`uci batch`).
-// Switch VLANs (bridge-vlan sections) and DHCP pools (dhcp sections) are rendered; the rest follows with their working proof (docs/cli-design.md).
+// Switch VLANs (bridge-vlan sections) DHCP pools (dhcp sections) and NAT (firewall zones and redirects) are rendered; the rest follows with their working proof (docs/cli-design.md).
 
 import * as M from "../model.js";
 
@@ -57,8 +57,27 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
     if (pl["default-router"]) out.push(`add_list dhcp.${n}.dhcp_option='3,${pl["default-router"]}'`);
     if (pl["dns-server"]) out.push(`add_list dhcp.${n}.dhcp_option='6,${pl["dns-server"]}'`);
   }
+  // NAT as UCI firewall: one zone for the inside interfaces, one for the outside (masq when the spec has overload), and a
+  // `redirect` per static entry (DNAT of the outside address, with src_dip so the rule matches only that address).
+  const nat = M.services(model).nat;
+  const side = w => ports.filter(p => M.iface(model, p, false)?.["openpacketrouter:nat"] === w);
+  const ins = side("inside"), outs = side("outside");
+  let fw = false;
+  if (nat && ins.length && outs.length) {
+    fw = true;
+    out.push("set firewall.lan=zone", "set firewall.lan.name='lan'", ...ins.map(p => `add_list firewall.lan.network='${sec(p)}'`),
+      "set firewall.wan=zone", "set firewall.wan.name='wan'", ...outs.map(p => `add_list firewall.wan.network='${sec(p)}'`));
+    if (nat.overload) out.push("set firewall.wan.masq='1'", ...(nat.overload.src ? [`add_list firewall.wan.masq_src='${nat.overload.src}'`] : []));
+    (nat.static || []).forEach((r, i) => {
+      out.push(`set firewall.static${i}=redirect`, `set firewall.static${i}.target='DNAT'`, `set firewall.static${i}.src='wan'`, `set firewall.static${i}.dest='lan'`,
+        `set firewall.static${i}.src_dip='${r.outside}'`, `set firewall.static${i}.dest_ip='${r.inside}'`);
+      if (r.proto) out.push(`set firewall.static${i}.proto='${r.proto}'`, `set firewall.static${i}.src_dport='${r.outsidePort}'`, `set firewall.static${i}.dest_port='${r.insidePort}'`);
+      else out.push(`set firewall.static${i}.proto='all'`);
+    });
+  }
   out.push("commit network");
   if (np) out.push("commit dhcp");
+  if (fw) out.push("commit firewall");
   return out;
 }
 

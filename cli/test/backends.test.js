@@ -102,3 +102,14 @@ test("openwrt renders a DHCP pool on a local subnet as a dhcp section, and skips
   assert.doesNotMatch(u, /pool1/);
   assert.match(u, /commit dhcp/);
 });
+
+test("openwrt renders NAT as firewall zones, masquerade and static redirects", () => {
+  const b = engineBackend(spec("examples/nat-lab/spec.json"));
+  const u = uciCommands(b.getConfig("R"), {ports: b.ports("R")}).join("\n");
+  assert.match(u, /add_list firewall\.lan\.network='eth0'/);
+  assert.match(u, /add_list firewall\.wan\.network='eth1'/);
+  assert.match(u, /set firewall\.wan\.masq='1'/);
+  assert.match(u, /add_list firewall\.wan\.masq_src='10\.1\.0\.0\/24'/);
+  assert.match(u, /set firewall\.static1\.src_dport='8080'[\s\S]*set firewall\.static1\.dest_port='80'|set firewall\.static1\.proto='tcp'/);
+  assert.match(u, /commit firewall/);
+});
