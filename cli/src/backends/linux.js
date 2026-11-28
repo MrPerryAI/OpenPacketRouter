@@ -227,6 +227,8 @@ function pushShaper(out, p, ifc) {
 function v6Pins(ifs, kind) {
   const out = ["accept_dad", "router_solicitations", "accept_ra", "accept_redirects"].flatMap(k => [`sysctl -w net.ipv6.conf.all.${k}=0`, `sysctl -w net.ipv6.conf.default.${k}=0`]);
   out.push("sysctl -w net.ipv6.icmp.ratelimit=0");
+  // Writing `all` does not reach interfaces that already exist (only `default` applies, to new ones): pin each port itself.
+  for (const p of Object.keys(ifs)) if (!/\./.test(p)) for (const k of ["accept_dad", "router_solicitations", "accept_ra", "accept_redirects"]) out.push(`sysctl -w net.ipv6.conf.${p}.${k}=0`);
   for (const [p, i] of Object.entries(ifs)) if (M.addressesOf6(i).length && !/\./.test(p)) out.push(`sysctl -w net.ipv6.neigh.${p}.delay_first_probe_time=3600`);
   out.push("nft add table ip6 opr_quiet", "nft add chain ip6 opr_quiet out '{ type filter hook output priority 0; policy accept; }'",
     "nft add rule ip6 opr_quiet out ip6 saddr :: drop",
