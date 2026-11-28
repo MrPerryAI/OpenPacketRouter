@@ -237,7 +237,7 @@ def main():
             ok = all(checks.values())
             master = ", ".join(n for n, s in es["states"].items() if s == "master") or "none"
             rows.append((name, es["snapshot"], master, f'{"✓" if es.get("ping") else "✗"}', ", ".join(f'{c} {"✓" if v else "✗"}' for c, v in checks.items()) +
-                         f' · adverts {sum(len(v) for v in ef.values())} (Linux {sum(len(v) for v in kf.values())})' + (f' · Linux race replies left out: {len(skipped)}' if skipped else ''), "yes" if ok else "NO"))
+                         f' · adverts compared over whole intervals: {sum(aligned_counts([f for f in ewin if f.get("kind") != "arp"], *span).values())} (Linux {sum(aligned_counts([f for f in kwin if f.get("kind") != "arp"], *span).values())}); raw in window, not compared: {sum(len(v) for v in ef.values())} (Linux {sum(len(v) for v in kf.values())})' + (f' · Linux race replies left out: {len(skipped)}' if skipped else ''), "yes" if ok else "NO"))
             if not ok:
                 detail[f'{name}: {es["snapshot"]}'] = {"engine": {"states": es["states"], "ping": es.get("ping"), "adverts": {c: [len(v), sorted(set(v))] for c, v in ef.items()}, "arp": {c: [len(v), sorted(set(v))] for c, v in ea.items()}},
                                                     "linux": {"race replies left out": len(skipped), "states": ks["states"], "ping": ks.get("ping"), "adverts": {c: [len(v), sorted(set(v))] for c, v in kf.items()}, "arp": {c: [len(v), sorted(set(v))] for c, v in ka.items()}}}
