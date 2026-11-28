@@ -72,6 +72,23 @@ such as `show ip nat translations` gets a **run on R** button: it opens R's cons
 
 ![The guide with run buttons](img/studio/6-student-guide.png)
 
+## 7. "Checked against real Linux"
+
+Under the guide, a box lists which features of the open lab were compared with real Linux tools (the kernel bridge, `tc`, dnsmasq,
+`ntpdate`, FRRouting and so on). It only names features the lab actually uses, so a plain routing lab shows a short list.
+
+![The badge for the spanning tree guards lab](img/studio/7-badge.png)
+
+The guide box shows the whole lab guide from `docs/labs/`, not only the commands: read it from the top, then use the run buttons.
+
+## 8. Spanning tree guards
+
+A switch that has BPDU guard or root guard on a port gets an extra **guard** column in its spanning tree table. Here SW1's p1 has root
+guard and is held in *listening* because SW2 claims to be a better root, and p2 has BPDU guard and was shut down by the first BPDU from the
+rogue switch SW3.
+
+![SW1 with its guard column](img/studio/8-stp-guard.png)
+
 ## Keyboard and phones
 
 Tab moves between devices and cables (a skip link jumps to the map). On a device, Enter selects it, C opens its console and the arrow
