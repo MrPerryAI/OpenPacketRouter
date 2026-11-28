@@ -12,7 +12,7 @@ export function allSpecs() {
     for (const e of fs.readdirSync(dir, {withFileTypes: true})) {
       const p = path.join(dir, e.name);
       if (e.isDirectory()) walk(p);
-      else if (e.name.endsWith(".json")) {
+      else if ((e.name.endsWith(".json") || e.name.endsWith(".net"))) {
         let s; try { s = JSON.parse(fs.readFileSync(p, "utf8")); } catch { continue; }
         if (s && Array.isArray(s.nodes) && Array.isArray(s.links)) out.push({file: path.relative(ROOT, p), spec: s});
       }
