@@ -36,7 +36,7 @@ export const OSPF_ALL_SPF = "224.0.0.5", OSPF_ALL_SPF_MAC = "01:00:5e:00:00:05";
 export const OSPF_ALL_DR = "224.0.0.6", OSPF_ALL_DR_MAC = "01:00:5e:00:00:06";
 export const OSPF_DEFAULTS = {hello: 10, dead: 40, retransmit: 5, priority: 1, cost: 10};
 const TYPES = ["broadcast", "point-to-point"];
-const MAX_AGE = 3600, MAX_AGE_DIFF = 900, MIN_LS_INTERVAL = 5, MIN_LS_ARRIVAL = 1, MAXAGE_KEEP = 60, SPF_DELAY = 0.05, SPF_HOLD_INIT = 0.05, SPF_HOLD_MAX = 5, REFRESH = 1800, INITIAL_SEQ = 0x80000001;
+const MAX_AGE = 3600, MAX_AGE_DIFF = 900, MIN_LS_INTERVAL = 5, MIN_LS_ARRIVAL = 1, MAXAGE_KEEP = 60, ABR_TASK_DELAY = 10, SPF_DELAY = 0.05, SPF_HOLD_INIT = 0.05, SPF_HOLD_MAX = 5, REFRESH = 1800, INITIAL_SEQ = 0x80000001;
 const ST = {Down: 0, Init: 1, "2-Way": 2, ExStart: 3, Exchange: 4, Loading: 5, Full: 6};
 const MAX_DD_HEADERS = 72;                   // (1500 MTU - 20 IP - 24 OSPF header - 8 DD fields) / 20 bytes per LSA header
 const key = (area, type, id, adv) => `${type === 5 ? "-" : area}|${type}|${id}|${adv}`;       // type 5 (AS external) is flooded in every area; the rest belong to one
@@ -401,6 +401,7 @@ export class Ospf {
       this._sendLsu(i, i.type === "point-to-point" || i.state === "DR" || i.state === "Backup" ? OSPF_ALL_SPF : OSPF_ALL_DR, [lsa]);
       if (here) back = true;
     }
+    if (lsa.self && lsa.maxAge) this._dropOwn(k);
     return back;
   }
   _armRxmt(i, n) {
@@ -423,13 +424,22 @@ export class Ospf {
   }
   _onAck(i, n, a) {
     if (ST[n.state] < ST.Exchange) return;
-    for (const h of a.headers) { const k = key(n.i.area, h.type, h.id, h.adv), l = n.rxmt.get(k); if (l && this._cmp(h, this._hdr(l)) === 0) n.rxmt.delete(k); }
+    for (const h of a.headers) { const k = key(n.i.area, h.type, h.id, h.adv), l = n.rxmt.get(k); if (l && this._cmp(h, this._hdr(l)) === 0) { n.rxmt.delete(k); this._dropOwn(k); } }
     this._gcMaxAge();
   }
   /** A MaxAge LSA waits for the router's remover timer (14): when the first one enters an empty list the router arms one timer of
    *  MAXAGE_KEEP seconds; MaxAge LSAs that arrive while it runs share it. When it fires, every MaxAge LSA that no neighbor still has to
    *  acknowledge leaves the database, unless a neighbor is in Exchange or Loading; if any is left, the timer is armed again. So how long
    *  a flushed LSA stays depends on when the router's first MaxAge LSA of that round arrived (ospfd's maxage-delay works like this). */
+  /** A flushed LSA of ours leaves the database as soon as no neighbor has it on a retransmission list (14): the originator does not wait for
+   *  the remover timer. (ospfd kept its own flushed summary LSAs for under 21 s, while a router that only received the flush kept them about
+   *  a minute; so when the originator re-originates, the new instance starts at the initial sequence number again.) */
+  _dropOwn(k) {
+    const l = this.lsdb.get(k);
+    if (!l || !l.self || !this._isMaxAge(l)) return;
+    if ([...this.ifs.values()].some(x => [...x.nbrs.values()].some(m => m.state === "Exchange" || m.state === "Loading" || m.rxmt.has(k)))) return;
+    this.lsdb.delete(k);
+  }
   _gcMaxAge() {
     if (this.tMaxAge || ![...this.lsdb.values()].some(l => this._isMaxAge(l))) return;
     this.tMaxAge = this._after(MAXAGE_KEEP, () => {
@@ -507,7 +517,7 @@ export class Ospf {
     this._gcMaxAge();
   }
   /** As an ABR, one summary LSA (type 3) per prefix the table reaches outside the area, and one type 4 per ASBR, in every area (12.4.3). */
-  _originateSummaries() {
+  _originateSummaries(force = false) {
     this.discards = [];
     if (this.isAbr() && !this._backboneActive()) return;    // cut off from the backbone: not an ABR any more, nothing is originated or flushed
     const want = new Map(), wantAsbr = new Map();
@@ -535,8 +545,16 @@ export class Ospf {
     this.summaries = want; this.asbrSummaries = wantAsbr;
     // a summary LSA of ours that is flushed but still in the database is flooded again on every pass (ospfd flushes the ones no longer approved each time)
     for (const l of [...this.lsdb.values()]) if (l.type === 3 && l.adv === this.routerId() && l.maxAge && !want.has(`${l.area}|${l.id}`)) this._flood(l, null);
-    for (const [k, body] of want) { const [area, id] = k.split("|"); this._originate(3, id, body, false, area); }
-    for (const [k, body] of wantAsbr) { const [area, id] = k.split("|"); this._originate(4, id, body, false, area); }
+    // The ABR task: ospfd acts on a change of the routes ABR_TASK_DELAY seconds after the first one (Linux re-originated the summaries of
+    // a route 10.0 s after the LSA that made it reachable arrived). A new or changed summary LSA waits for it; flushes do not.
+    const late = (type, k, body) => {
+      const [area, id] = k.split("|"), lk = key(area, type, id, this.routerId()), cur = this.lsdb.get(lk), rec = this.originated.get(lk);
+      return !force && !(rec && rec.pending) && (!cur || cur.maxAge || JSON.stringify(cur.body) !== JSON.stringify(body));
+    };
+    let wait = false;
+    for (const [k, body] of want) { const [area, id] = k.split("|"); if (late(3, k, body)) wait = true; else this._originate(3, id, body, false, area); }
+    for (const [k, body] of wantAsbr) { const [area, id] = k.split("|"); if (late(4, k, body)) wait = true; else this._originate(4, id, body, false, area); }
+    if (wait && !this.tAbr) this.tAbr = this._after(ABR_TASK_DELAY, () => { this.tAbr = null; this._originateSummaries(true); });
     for (const l of [...this.lsdb.values()]) if ((l.type === 3 || l.type === 4) && l.adv === this.routerId() && !l.maxAge && !(l.type === 3 ? want : wantAsbr).has(`${l.area}|${l.id}`)) {
       this.log("ospf-lsa", `${this._name(l)}: no longer reachable outside area ${l.area}: flushing it`);
       l.maxAge = true; if (l.tRefresh) l.tRefresh = this._off(l.tRefresh); this._flood(l, null); this._spf();
