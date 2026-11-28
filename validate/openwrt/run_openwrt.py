@@ -9,7 +9,7 @@ For every device of every example lab that has addresses or static routes, this 
 
 feeds it to `uci batch` inside the official OpenWrt rootfs container (an empty /etc/config/network), then reads
 the result back with `uci show network` and compares it with the spec: every interface address and mask, and
-every static route (target, mask, gateway), for IPv4 and IPv6 (ip6addr lists and route6 sections). This proves OpenWrt itself accepts what the CLI renders and stores
+every static route (target, mask, gateway), for IPv4 and IPv6, and every DHCP pool on a local subnet (start, limit, lease) (ip6addr lists and route6 sections). This proves OpenWrt itself accepts what the CLI renders and stores
 exactly the engine's configuration. It does not boot netifd (no kernel configuration is applied here).
 """
 import glob, ipaddress, json, os, re, subprocess, sys
@@ -32,7 +32,7 @@ def render(spec, dev):
     return r.stdout
 
 def apply(cmds):
-    script = "mkdir -p /etc/config /var/lock; touch /etc/config/network; uci batch || exit 3; uci show network"
+    script = "mkdir -p /etc/config /var/lock; touch /etc/config/network /etc/config/dhcp; uci batch || exit 3; uci show network; uci show dhcp"
     r = sh(["docker", "run", "--rm", "-i", IMAGE, "sh", "-c", script], stdin=cmds)
     if r.returncode: return None, r.stderr or r.stdout
     return r.stdout, ""
@@ -40,14 +40,14 @@ def apply(cmds):
 def parse(show):
     secs = {}
     for line in show.splitlines():
-        m = re.match(r"network\.([^.=]+)(?:\.(\w+))?=(.*)$", line)
+        m = re.match(r"(?:network|dhcp)\.([^.=]+)(?:\.(\w+))?=(.*)$", line)
         if not m: continue
         name, opt, val = m.groups()
         d = secs.setdefault(name, {})
         if opt:
             vals = re.findall(r"'([^']*)'", val)
             d[opt] = val.strip("'") if len(vals) < 2 else vals      # a UCI list prints as 'a' 'b'
-            if opt in ("ip6addr", "ports"): d[opt] = vals
+            if opt in ("ip6addr", "ports", "dhcp_option"): d[opt] = vals
         else: d["_type"] = val.strip("'")
     return secs
 
@@ -97,6 +97,18 @@ def check(spec, node, secs):
                 for m in v.get("ports", []):
                     port, _, mode = m.partition(":"); have.add((int(v["vlan"]), port, mode))
         if want != have: errs.append(f"bridge-vlan: want {sorted(want)}, have {sorted(have)}")
+    pools = [v for v in secs.values() if v.get("_type") == "dhcp"]
+    d = (node.get("services") or {}).get("dhcp")
+    if d:
+        want = [(d["range"][0], d["range"][1], d.get("lease", 3600))] if d.get("range") else []
+        want += [(q["range"][0], q["range"][1], d.get("lease", 3600)) for q in d.get("pools", []) if q.get("range")]
+        ifaces = [ipaddress.ip_interface(c) for c in (node.get("ifaces") or {}).values() if isinstance(c, str) and c.lower() != "dhcp"]
+        for lo, hi, lease in want:
+            net = next((i.network for i in ifaces if ipaddress.ip_address(lo) in i.network), None)
+            if net is None: continue               # a remote subnet (relay): no local pool section
+            start, limit = int(ipaddress.ip_address(lo)) - int(net.network_address), int(ipaddress.ip_address(hi)) - int(ipaddress.ip_address(lo)) + 1
+            if not any(v.get("start") == str(start) and v.get("limit") == str(limit) and v.get("leasetime") == f"{lease}s" for v in pools):
+                errs.append(f"dhcp pool {lo}-{hi}: want start {start} limit {limit} lease {lease}s, have {[(v.get('start'), v.get('limit'), v.get('leasetime')) for v in pools]}")
     routes = [(v.get("target"), v.get("netmask"), v.get("gateway")) for v in secs.values() if v.get("_type") == "route"]
     wanted = list(node.get("routes") or [])
     if node.get("gw"): wanted.append(["0.0.0.0/0", node["gw"]])      # the default gateway is rendered as a 0.0.0.0/0 route
@@ -128,7 +140,7 @@ def main():
             else: print(f"ok   {tag}"); rows.append(f"ok   {tag}")
     summary = f"{checked} devices checked, {bad} failed"
     print(summary)
-    print("not covered here: OSPF/RIP/RIPng (UCI has no routing-protocol sections; they go through the FRR backend), STP/LACP/port security, ACL/NAT/firewall, DHCP pools (not rendered for OpenWrt yet); netifd is not booted")
+    print("not covered here: OSPF/RIP/RIPng (UCI has no routing-protocol sections; they go through the FRR backend), STP/LACP/port security, ACL/NAT/firewall; netifd is not booted")
     note("notice", "OpenWrt results", summary + "\n" + "\n".join(rows))
     sys.exit(1 if bad or not checked else 0)
 
