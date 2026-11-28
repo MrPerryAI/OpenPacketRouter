@@ -1,0 +1,7 @@
+[
+ {"do": "wait", "seconds": 12},
+ {"do": "lldpNeighbors", "src": "R2"},
+ {"do": "link", "end": "R1:eth0", "up": false},
+ {"do": "wait", "seconds": 2},
+ {"do": "lldpNeighbors", "src": "R2"}
+]
