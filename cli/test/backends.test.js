@@ -110,6 +110,12 @@ test("openwrt renders NAT as firewall zones, masquerade and static redirects", (
   assert.match(u, /add_list firewall\.wan\.network='eth1'/);
   assert.match(u, /set firewall\.wan\.masq='1'/);
   assert.match(u, /add_list firewall\.wan\.masq_src='10\.1\.0\.0\/24'/);
-  assert.match(u, /set firewall\.static1\.src_dport='8080'[\s\S]*set firewall\.static1\.dest_port='80'|set firewall\.static1\.proto='tcp'/);
+  assert.match(u, /set firewall\.static1\.src_dip='203\.0\.113\.1'/);
+  assert.match(u, /set firewall\.static1\.dest_ip='10\.1\.0\.20'/);
+  assert.match(u, /set firewall\.static1\.proto='tcp'/);
+  assert.match(u, /set firewall\.static1\.src_dport='8080'/);
+  assert.match(u, /set firewall\.static1\.dest_port='80'/);
+  assert.match(u, /set firewall\.static0\.dest_ip='10\.1\.0\.10'/);
+  assert.match(u, /set firewall\.static0\.proto='all'/);
   assert.match(u, /commit firewall/);
 });
