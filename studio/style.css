@@ -153,3 +153,4 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap:
 .guide code { background: rgba(127,127,127,.18); padding: 0 3px; border-radius: 3px; }
 .guide table { border-collapse: collapse; width: 100%; } .guide th, .guide td { border: 1px solid var(--line); padding: 3px 5px; text-align: left; vertical-align: top; }
 .run-cmd { font-size: 11px; padding: 0 6px; margin-left: 4px; cursor: pointer; }
+.badge { font-size: 12px; } .badge ul { margin: 4px 0 0; padding-left: 18px; color: var(--muted); }
