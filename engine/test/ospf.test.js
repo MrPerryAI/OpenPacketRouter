@@ -252,3 +252,16 @@ test("ABR task: an ABR that loses and regains the backbone keeps one timer (no e
   at(net, 25); net.setLink("SW:p3", false); at(net, 50); net.setLink("SW:p3", true); at(net, 75);
   assert.ok(net.events < 200000, `events ${net.events}`);
 });
+test("every validate/ospf steps file runs to the end without an event storm", () => {
+  for (const name of ["ospf-areas", "ospf-redist", "ospf-ranges", "ospf-lan", "ospf-p2p"]) {
+    const net = Network.fromSpec(load(name)), steps = JSON.parse(fs.readFileSync(new URL(`../../validate/ospf/${name}.steps.json`, import.meta.url)));
+    let clock = 0;
+    for (const s of steps) {
+      if (s.wait !== undefined) { clock += s.wait; net.run(clock); if (net.time < clock) net.time = clock; }
+      else if (s.linkDown) net.setLink(s.linkDown, false);
+      else if (s.linkUp) net.setLink(s.linkUp, true);
+      else if (s.ping) { net.flushCaches(); ping(net, s.ping[0], s.ping[1]); }
+    }
+    assert.ok(net.events < 3e6, `${name}: ${net.events} events`);
+  }
+});
