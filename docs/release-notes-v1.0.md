@@ -26,7 +26,7 @@ Get started with the [README quick start](../README.md). The full list of change
 | Links | capacity, queues and drops, delay, deterministic loss, broadcast storm math | `tbf`, `netem`, kernel bridges |
 | IPv4 | ARP, ICMP, static routes, inter-VLAN routing, ACLs, NAT | kernel, nftables, conntrack |
 | Services | DHCP and DHCP relay, TCP (retransmission, receive window), HTTP GET, syslog, NTP | dnsmasq, udhcpc, Linux sockets, util-linux `logger`, `ntpdate` |
-| Routing | RIPv2, RIPng, OSPFv2 (several areas, ABRs, redistribution), VRRP first-hop redundancy | FRRouting ripd, ripngd, ospfd, keepalived |
+| Routing | RIPv2, RIPng, OSPFv2 (several areas, ABRs, area ranges, redistribution), VRRP first-hop redundancy | FRRouting ripd, ripngd, ospfd, keepalived |
 | IPv6 | global addresses, neighbor discovery, ICMPv6 echo, static routes | kernel |
 
 ## Not validatable, so not built

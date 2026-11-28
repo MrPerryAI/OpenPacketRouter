@@ -44,6 +44,8 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
   remover timer as in ospfd, which fixed an intermittent mismatch when a router returns (#213).
   Redistribution: an ASBR announces static and connected routes as type 5 externals (E1 and E2), with type 4 ASBR summaries
   across areas (#230). SPF runs are throttled: a 50 ms delay, and a hold that doubles while changes keep coming (#261).
+  Area ranges: an ABR summarizes an area's routes inside a prefix into one type 3 LSA (or hides them with `not-advertise`) and installs a
+  discard route for the range; CLI `area A range PREFIX [not-advertise]` (#288).
 - VRRP v2 first-hop redundancy on routers against keepalived: master election, preemption on and off, takeover when the master fails, ping to the virtual address, advertisements counted exactly on every cable; CLI `vrrp` commands and `show vrrp` (#180). A Linux-only race reply (the old master answering the new master's gratuitous ARP) is left out and counted in the results (#216).
 - IPv6 basics against Linux: global addresses, neighbor discovery, ICMPv6 echo, static routes (#155).
 - RIPng (IPv6 RIP) on routers against FRRouting ripngd: routing tables, the last update and newly poisoned routes on every cable, requests, split horizon and timers; CLI `ipv6 ripng` commands (#198).
@@ -79,11 +81,14 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - The Studio smoke test plays every example lab and checks that every frame is described, has a filter, and that every device panel opens (#210).
 - A TCP connections table in the device panel (#248).
 - Opening an example lab shows its student guide beside the map, with buttons that run the guide's commands in the right device console (#221).
+- The guide box shows the lab's full guide, and a "checked against real Linux" box names what each feature in the open lab was compared with (#278).
+- A guard column in the spanning-tree table (BPDU guard, root guard) and OSPF area-range discard routes in the device panel (#274, #277).
+- The Studio user guide covers the new box and the guard column, with fresh screenshots (#294).
 
 ### Labs and docs
 
 - Example lab networks in `examples/`, each with actions, `commands.txt` and a student guide, plus a test that runs every guide's console commands (#31, #34, #101).
-- New labs with student guides: a VRRP gateway pair and a services lab (syslog, NTP) (#203); a RIPng chain (#235); spanning-tree guards (#272); LLDP neighbors and SPAN port mirroring (#285).
+- New labs with student guides: a VRRP gateway pair and a services lab (syslog, NTP) (#203); a RIPng chain (#235); spanning-tree guards (#272); LLDP neighbors and SPAN port mirroring (#285); OSPF with three areas and IPv6 basics (#289).
 - README quick start (#142); validation on a Mac via Docker (#2); mismatches reported as GitHub annotations (#40).
 - A release check in CI runs the README quick start commands and checks the npm package contents, without publishing (#218).
 - The CLI package depends on the engine package and works when installed from its tarball; the release check installs both tarballs and runs them (#239).
