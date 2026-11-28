@@ -44,6 +44,9 @@ export function ipv6(ifc, make = true) {
   const sub = own(own(own(ifc, "subinterfaces", {}), "subinterface", {}), "0", {config: {index: 0}});
   return own(sub, "ipv6", {addresses: {address: {}}});
 }
+/** Autoconfiguration (hosts) and router advertisement settings (routers) of an interface. */
+export const autoconfig6 = ifc => !!ipv6(ifc, false)?.config?.autoconfig;
+export const raOf = ifc => ipv6(ifc, false)?.["router-advertisement"]?.config || null;
 export const addressesOf6 = ifc => Object.values(ipv6(ifc, false)?.addresses.address || {}).map(a => ({ip: a.config.ip, prefixLength: a.config["prefix-length"]}));
 /** [{ip, prefixLength}] of an interface. */
 export const addressesOf = ifc => Object.values(ipv4(ifc, false)?.addresses.address || {}).map(a => ({ip: a.config.ip, prefixLength: a.config["prefix-length"]}));
