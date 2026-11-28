@@ -41,12 +41,12 @@ built unchecked:
 
 - IPv6: no link-local routing targets, DAD, MLD, router advertisements or SLAAC yet. The validator turns these off in Linux,
   so they are not part of the comparison.
-- OpenWrt backend: proves addresses and static/default routes through real `uci`. VLAN, firewall and DHCP-pool rendering
+- OpenWrt backend: proves IPv4 and IPv6 addresses and static/default routes through real `uci`. VLAN, firewall and DHCP-pool rendering
   are not proven yet, and netifd is not booted.
 
 ## Still open for v1.0
 
-The checklist in `docs/STATUS.md` is the source of truth. At the time of writing these items are still open: BGP basics, the remaining FRR backend protocols, and the Studio editor's finishing work.
+The checklist in `docs/STATUS.md` is the source of truth. At the time of writing these items are still open: BGP basics and the FRR backend proof for the protocols that are still landing.
 OSPFv3 is planned for after v1.0 (RIPng covers IPv6 dynamic routing).
 
 ## Later, not in v1.0
