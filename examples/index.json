@@ -201,14 +201,30 @@
    "spec": "ripng-chain/spec.json",
    "actions": "ripng-chain/actions.json",
    "readme": "ripng-chain/README.md"
-   },
-   {
+  },
+  {
    "id": "stp-guards",
    "name": "Spanning tree guards: BPDU guard and root guard",
    "about": "A provider switch refuses a customer switch's better root claim (root guard) and shuts the port where a rogue switch is plugged in (BPDU guard).",
    "spec": "stp-guards/spec.json",
    "actions": "stp-guards/actions.json",
    "readme": "stp-guards/README.md"
+  },
+  {
+   "id": "lldp-neighbors",
+   "name": "LLDP neighbors",
+   "about": "Three devices in a line each learn only their direct neighbors with LLDP; cutting a cable makes both ends drop the neighbor at once.",
+   "spec": "lldp-neighbors/spec.json",
+   "actions": "lldp-neighbors/actions.json",
+   "readme": "lldp-neighbors/README.md"
+  },
+  {
+   "id": "span-mirror",
+   "name": "Port mirroring (SPAN)",
+   "about": "A switch copies everything on one port to a monitor port: a sniffer there sees A's traffic but only the broadcasts of the others.",
+   "spec": "span-mirror/spec.json",
+   "actions": "span-mirror/actions.json",
+   "readme": "span-mirror/README.md"
   }
  ]
 }

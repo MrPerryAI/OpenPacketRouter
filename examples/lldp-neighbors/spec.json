@@ -1,0 +1,11 @@
+{
+ "version": 1,
+ "name": "LLDP neighbors",
+ "about": "Routers R1 and R2 and host H cabled in a line (R1 - R2 - H). Each runs LLDP (advertisement every 5 s, hold multiplier 2) and learns its direct neighbors; R1 and H are not neighbors. Cutting the R1-R2 cable makes both drop each other at once.",
+ "nodes": [
+  {"name": "R1", "kind": "router", "ifaces": {"eth0": "10.1.0.1/24"}, "lldp": {"txInterval": 5, "holdMultiplier": 2}},
+  {"name": "R2", "kind": "router", "ifaces": {"eth0": "10.1.0.2/24", "eth1": "10.2.0.2/24"}, "lldp": {"txInterval": 5, "holdMultiplier": 2}},
+  {"name": "H", "kind": "host", "ifaces": {"eth0": "10.2.0.3/24"}, "lldp": {"txInterval": 5, "holdMultiplier": 2}}
+ ],
+ "links": [["R1:eth0", "R2:eth0"], ["R2:eth1", "H:eth0"]]
+}

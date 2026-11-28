@@ -30,3 +30,5 @@ Each guide says what the lab shows, the commands to try and what you should see.
 | [VRRP gateway](vrrp-gateway.md) | Two routers sharing a virtual gateway address: cut the master's cable and the backup takes over. |
 | [Syslog and NTP services](services-lab.md) | A server with a log receiver and a time server, and a client using both. |
 | [RIPng on a chain of routers](ripng-chain.md) | RIP for IPv6: routers learn prefixes, a cut cable makes a route unreachable, and restoring it brings it back. |
+| [LLDP neighbors](lldp-neighbors.md) | Devices in a line learn their direct neighbors with LLDP; a cut cable removes the neighbor at once. |
+| [Port mirroring (SPAN)](span-mirror.md) | A switch copies one port's traffic to a monitor port so a sniffer sees it. |

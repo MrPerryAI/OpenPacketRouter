@@ -1,0 +1,13 @@
+{
+ "version": 1,
+ "name": "Port mirroring (SPAN)",
+ "about": "One switch, hosts A, B and C on p1-p3 and a monitoring host M on p4. Session 1 copies everything on p1 (both directions) to p4. Between B and C only the broadcast ARP request reaches p1 (so M gets one copy of it); the pings themselves never touch p1. A ping from A to B is copied in full.",
+ "nodes": [
+  {"name": "SW", "kind": "switch", "monitor": {"1": {"destination": "p4", "sources": {"p1": "both"}}}},
+  {"name": "A", "kind": "host", "ifaces": {"eth0": "10.0.0.1/24"}},
+  {"name": "B", "kind": "host", "ifaces": {"eth0": "10.0.0.2/24"}},
+  {"name": "C", "kind": "host", "ifaces": {"eth0": "10.0.0.3/24"}},
+  {"name": "M", "kind": "host", "ifaces": {"eth0": "10.0.0.8/24"}}
+ ],
+ "links": [["A:eth0", "SW:p1"], ["B:eth0", "SW:p2"], ["C:eth0", "SW:p3"], ["M:eth0", "SW:p4"]]
+}
