@@ -9,37 +9,53 @@
 //   - No ICMPv6 errors about ICMPv6 errors.
 //   - A solicitation for a forwarded packet is sent from the interface's link-local address (the packet's source is not ours), so the
 //     host that answers does not learn the router's global address and solicits it itself when it replies (Linux ndisc_solicit).
-// Not modelled (the validators pin Linux to match): duplicate address detection (nodad), router solicitations,
-// MLD reports, router advertisements, redirects, link-local addresses as routing targets (only as solicitation sources).
+// Router advertisements (radvd on Linux) and SLAAC (kernel accept_ra) are validated in validate/ipv6 `ipv6-ra`.
+// Not modelled (the validators pin Linux to match): duplicate address detection (nodad),
+// MLD reports, redirects, lifetimes that expire, the burst of advertisements a router daemon sends at start-up, link-local addresses as routing targets other than a default router learned from an advertisement (otherwise only as solicitation sources).
 import {RIPNG_GROUP, RIPNG_MAC, RIPNG_PORT} from "./ripng.js";
 import {ip6ToInt, intToIp6, parseCidr6, inSubnet6, solicitedNode, multicastMac} from "./addr6.js";
 
-export const ICMP6 = {unreach: 1, timeExceeded: 3, echoRequest: 128, echoReply: 129, ns: 135, na: 136};
+export const ICMP6 = {unreach: 1, timeExceeded: 3, echoRequest: 128, echoReply: 129, rs: 133, ra: 134, ns: 135, na: 136};
+const ALL_NODES_GROUP = "ff02::1", ALL_ROUTERS_GROUP = "ff02::2";
 const ERR_NAME = {1: {0: "no route", 1: "administratively prohibited", 3: "address unreachable"}, 3: "time exceeded"};
 export const errName6 = i => i.type === 3 ? ERR_NAME[3] : (ERR_NAME[1][i.code] || "unreachable");
 
 export class Ip6 {
   /** node: the IpNode; ifaces6: {eth0: "2001:db8::1/64"}; routes6: [["2001:db8:2::/64", "2001:db8::2"]]; gw6: default gateway. */
-  constructor(node, {ifaces6 = {}, routes6 = [], gw6 = null} = {}) {
+  constructor(node, {ifaces6 = {}, routes6 = [], gw6 = null, ra = null, slaac = null} = {}) {
     this.node = node;
+    this.ra = ra ? Object.fromEntries(Object.entries(ra).map(([iface, r]) => [iface, {interval: 600, routerLifetime: 1800, validLifetime: 86400, preferredLifetime: 14400, ...r}])) : {};   // router advertisements per interface
+    this.slaac = slaac || [];   // interfaces that build an address and a default route from router advertisements
     this.addrs = Object.entries(ifaces6).map(([iface, cidr]) => ({iface, ...parseCidr6(cidr)}));
     this.routes = routes6.map(([dst, via]) => ({...parseCidr6(dst), via}));
     if (gw6) this.routes.push({...parseCidr6("::/0"), via: gw6});
     this.cache = new Map();     // next-hop address -> {mac, iface}
     this.pending = new Map();   // next-hop address -> {iface, packets, tries, forwarded}
   }
+  /** Every interface this node uses IPv6 on (addresses, advertisements sent, or addresses learned from advertisements). */
+  ifaceNames() { return [...new Set([...this.addrs.map(a => a.iface), ...Object.keys(this.ra), ...this.slaac])]; }
+  /** Start-up: a host asks for advertisements on every autoconfigured interface; a router schedules its periodic ones.
+   *  Not modelled: the initial burst of unsolicited advertisements a router sends when its daemon starts. */
+  start() {
+    for (const iface of this.slaac) this.sendRs(iface);
+    for (const [iface, r] of Object.entries(this.ra)) this.node.net._after(r.interval, () => this.periodicRa(iface), true);
+  }
   owns(ip) { return this.addrs.some(a => a.ip === ip); }
   /** The interface's link-local address, built from its MAC like Linux (EUI-64): fe80::/64 with the U/L bit flipped. Used only as the
    *  source of solicitations for forwarded packets, and answered like any local address. */
-  linkLocal(iface) {
+  linkLocal(iface) { return intToIp6((0xfe80n << 112n) | this.eui64(iface)); }
+  /** The 64-bit interface identifier Linux derives from the MAC (EUI-64: ff:fe in the middle, universal/local bit flipped). */
+  eui64(iface) {
     const m = this.node.ifaces[iface].mac.split(":").map(x => parseInt(x, 16));
-    const g = [0xfe80, 0, 0, 0, ((m[0] ^ 2) << 8) | m[1], (m[2] << 8) | 0xff, (0xfe << 8) | m[3], (m[4] << 8) | m[5]];
-    return intToIp6(g.reduce((a, x) => (a << 16n) | BigInt(x), 0n));
+    const g = [((m[0] ^ 2) << 8) | m[1], (m[2] << 8) | 0xff, (0xfe << 8) | m[3], (m[4] << 8) | m[5]];
+    return g.reduce((a, x) => (a << 16n) | BigInt(x), 0n);
   }
   ownsOn(iface, ip) { return ip === this.linkLocal(iface) || this.addrs.some(a => a.iface === iface && a.ip === ip); }
   /** Does the NIC on `iface` accept frames to this multicast MAC (a solicited-node group we have joined)? */
   joined(iface, mac) {
     if (mac === RIPNG_MAC && this.node.ripng && this.node.ripng.joined(iface)) return true;
+    if (mac === multicastMac(ALL_NODES_GROUP)) return true;
+    if (mac === multicastMac(ALL_ROUTERS_GROUP) && this.node.forwarding) return true;
     return [...this.addrs.filter(a => a.iface === iface).map(a => a.ip), this.linkLocal(iface)].some(ip => multicastMac(solicitedNode(ip)) === mac);
   }
   flush() { this.cache.clear(); this.pending.clear(); }
@@ -51,7 +67,7 @@ export class Ip6 {
     for (const a of this.addrs) if ((v & a.mask) === a.net && (!best || a.prefix > best.prefix))
       best = {prefix: a.prefix, iface: a.iface, nextHop: dst, why: `connected ${intToIp6(a.net)}/${a.prefix} on ${a.iface}`};
     for (const r of this.routes) if ((v & r.mask) === r.net && (!best || r.prefix > best.prefix)) {
-      const out = this.addrs.find(a => inSubnet6(r.via, a.net, a.mask));
+      const out = r.iface ? {iface: r.iface} : this.addrs.find(a => inSubnet6(r.via, a.net, a.mask));   // a learned default route names its interface (its next hop is link-local)
       if (out) best = {prefix: r.prefix, iface: out.iface, nextHop: r.via, why: `route ${r.cidr} via ${r.via}`};
     }
     if (this.node.ripng) for (const r of this.node.ripng.fib()) if ((v & r.mask) === r.net && (!best || r.len > best.prefix))   // static beats RIPng on a tie
@@ -105,6 +121,8 @@ export class Ip6 {
 
   /** A frame of type "ipv6" arrived on `iface`. */
   receive(iface, p) {
+    if (p.proto === "icmp6" && p.icmp.type === ICMP6.rs) return this.onRs(iface, p);
+    if (p.proto === "icmp6" && p.icmp.type === ICMP6.ra) return this.onRa(iface, p);
     if (p.proto === "icmp6" && p.icmp.type === ICMP6.ns) return this.onNs(iface, p);
     if (p.proto === "icmp6" && p.icmp.type === ICMP6.na) return this.onNa(iface, p);
     if (this.owns(p.dst) || this.ownsOn(iface, p.dst)) return this.deliver(iface, p);
@@ -116,6 +134,48 @@ export class Ip6 {
     if (!r) { this.node.log("no-route", `no route to ${p.dst}`); return this.icmpError(p, ICMP6.unreach, 0); }
     this.node.log("route", `${p.src} → ${p.dst}: ${r.why} (hop limit ${p.hl} → ${p.hl - 1})`);
     this.out(r, {...p, hl: p.hl - 1}, true);
+  }
+  /** A host asks for advertisements: from its link-local address (it has no other yet) to all routers, with its MAC as the source link-layer option. */
+  sendRs(iface) {
+    const i = this.node.ifaces[iface];
+    this.node.log("rs", `asking for router advertisements on ${iface}`);
+    this.node.send(iface, {src: i.mac, dst: multicastMac(ALL_ROUTERS_GROUP), type: "ipv6",
+      ip6: {src: this.linkLocal(iface), dst: ALL_ROUTERS_GROUP, hl: 255, proto: "icmp6", icmp: {type: ICMP6.rs, code: 0, slla: i.mac}}});
+  }
+  /** A router advertisement for the interface's prefix: to `dst` (the asker's link-local address and MAC) or to all nodes. */
+  sendRa(iface, dst = null, dstMac = null) {
+    const r = this.ra[iface], i = this.node.ifaces[iface], pf = parseCidr6(r.prefix);
+    this.node.log("ra", `advertising ${pf.cidr} on ${iface}` + (dst ? ` to ${dst}` : ""));
+    this.node.send(iface, {src: i.mac, dst: dstMac || multicastMac(ALL_NODES_GROUP), type: "ipv6",
+      ip6: {src: this.linkLocal(iface), dst: dst || ALL_NODES_GROUP, hl: 255, proto: "icmp6", icmp: {type: ICMP6.ra, code: 0, curHopLimit: 64, routerLifetime: r.routerLifetime, slla: i.mac,
+        prefix: {cidr: pf.cidr, onLink: true, autonomous: true, validLifetime: r.validLifetime, preferredLifetime: r.preferredLifetime}}}});
+  }
+  periodicRa(iface) { this.sendRa(iface); this.node.net._after(this.ra[iface].interval, () => this.periodicRa(iface), true); }
+  onRs(iface, p) {
+    if (!this.ra[iface] || !this.node.forwarding) return;
+    // radvd answers a solicitation from a real address with a unicast advertisement; the engine does the same.
+    if (p.src === "::" || !p.icmp.slla) return this.sendRa(iface);
+    this.sendRa(iface, p.src, p.icmp.slla);
+  }
+  /** A router advertisement on an autoconfigured interface: remember the router (its link-layer address, from the source option), build an
+   *  address from the advertised /64 prefix and our interface identifier, and use the router as the default gateway.
+   *  Lifetimes are carried but never expire inside a run. */
+  onRa(iface, p) {
+    const c = p.icmp;
+    if (!this.slaac.includes(iface) || this.node.forwarding) return;
+    if (c.slla) this.cache.set(p.src, {mac: c.slla, iface});
+    const pf = c.prefix;
+    if (pf && pf.autonomous && pf.onLink) {
+      const net = parseCidr6(pf.cidr), a = {iface, ...parseCidr6(`${intToIp6(net.net | this.eui64(iface))}/64`), slaac: true};
+      if (!this.addrs.some(x => x.iface === iface && x.ip === a.ip)) { this.addrs.push(a); this.node.log("slaac", `built ${a.ip}/64 on ${iface} from ${pf.cidr}`); }
+    }
+    this.routes = this.routes.filter(r => !(r.learned && r.iface === iface && r.via === p.src));
+    if (c.routerLifetime > 0) { this.routes.push({...parseCidr6("::/0"), via: p.src, iface, learned: true}); this.node.log("slaac", `default route via ${p.src} on ${iface}`); }
+  }
+  /** What autoconfiguration built, for reports and the Linux comparison. */
+  learned() {
+    return {addresses: this.addrs.filter(a => a.slaac).map(a => ({iface: a.iface, address: a.ip, prefixLength: a.prefix})),
+            routes: this.routes.filter(r => r.learned).map(r => ({iface: r.iface, destination: "::/0", via: r.via}))};
   }
   onNs(iface, p) {
     const c = p.icmp;
