@@ -242,8 +242,11 @@ try {
     const bt = await page.textContent("#badge");
     check(await page.isVisible("#badge") && /Checked against real Linux/.test(bt) && feat.test(bt), `${lab}: badge names what it was checked against`, bt.slice(0, 120));
   }
-  await page.goto(BASE + "?lab=bottleneck"); await page.waitForFunction(() => document.body.dataset.ready === "1");
-  check(!(await page.isVisible("#badge")), "a lab with no Linux-compared feature shows no badge");
+  const badgeOf = async lab => { await page.goto(BASE + "?lab=" + lab); await page.waitForFunction(() => document.body.dataset.ready === "1"); return page.textContent("#badge"); };
+  check(/Link capacity and queues: tc tbf/.test(await badgeOf("bottleneck")), "bottleneck: badge names tbf");
+  check(/Link delay and loss: tc netem/.test(await badgeOf("link-loss")), "link-loss: badge names netem");
+  check(/Storm control: tc police/.test(await badgeOf("storm-control")), "storm-control: badge names tc police");
+  check(/Addresses, static routes, ARP, ICMP/.test(await badgeOf("routed-lan-dns")), "routed-lan-dns: badge names the Linux kernel stack");
   check(guideButtons > 0, "at least one guide has a run-in-console button");
 
   const ug = fs.readFileSync(path.join(root, "docs", "studio-guide.md"), "utf8");
