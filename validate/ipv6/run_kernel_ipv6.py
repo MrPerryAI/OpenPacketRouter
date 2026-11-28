@@ -134,6 +134,9 @@ class Net6(l3.KernelNet):
         for n in self.spec["nodes"]:
             for ifn in n.get("slaac") or []:
                 l3.nsx(self.ns[n["name"]], "sh", "-c", f"echo 3600 > /proc/sys/net/ipv6/neigh/{ifn}/delay_first_probe_time || true")
+                # Pin what makes the first solicitation random: no duplicate address detection and no random solicitation delay (the engine sends at once).
+                for k, v in (("accept_dad", 0), ("dad_transmits", 0), ("router_solicitation_delay", 0)):
+                    l3.sysctl(self.ns[n["name"]], f"net.ipv6.conf.{ifn}.{k}", v)
                 l3.sysctl(self.ns[n["name"]], f"net.ipv6.conf.{ifn}.disable_ipv6", 0)
 
     def slaac_state(self):
