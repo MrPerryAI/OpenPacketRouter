@@ -36,7 +36,7 @@ export const OSPF_ALL_SPF = "224.0.0.5", OSPF_ALL_SPF_MAC = "01:00:5e:00:00:05";
 export const OSPF_ALL_DR = "224.0.0.6", OSPF_ALL_DR_MAC = "01:00:5e:00:00:06";
 export const OSPF_DEFAULTS = {hello: 10, dead: 40, retransmit: 5, priority: 1, cost: 10};
 const TYPES = ["broadcast", "point-to-point"];
-const MAX_AGE = 3600, MAX_AGE_DIFF = 900, MIN_LS_INTERVAL = 5, MIN_LS_ARRIVAL = 1, MAXAGE_KEEP = 60, ABR_TASK_DELAY = 10, SPF_DELAY = 0.05, SPF_HOLD_INIT = 0.05, SPF_HOLD_MAX = 5, REFRESH = 1800, INITIAL_SEQ = 0x80000001;
+const MAX_AGE = 3600, MAX_AGE_DIFF = 900, MIN_LS_INTERVAL = 5, MIN_LS_ARRIVAL = 1, MAXAGE_KEEP = 60, ABR_TASK_DELAY = 5, SPF_DELAY = 0.05, SPF_HOLD_INIT = 0.05, SPF_HOLD_MAX = 5, REFRESH = 1800, INITIAL_SEQ = 0x80000001;
 const ST = {Down: 0, Init: 1, "2-Way": 2, ExStart: 3, Exchange: 4, Loading: 5, Full: 6};
 const MAX_DD_HEADERS = 72;                   // (1500 MTU - 20 IP - 24 OSPF header - 8 DD fields) / 20 bytes per LSA header
 const key = (area, type, id, adv) => `${type === 5 ? "-" : area}|${type}|${id}|${adv}`;       // type 5 (AS external) is flooded in every area; the rest belong to one
@@ -517,14 +517,14 @@ export class Ospf {
   /** As an ABR, one summary LSA (type 3) per prefix the table reaches outside the area, and one type 4 per ASBR, in every area (12.4.3). */
   _originateSummaries(force = false) {
     if (this.isAbr() && !this._backboneActive()) return;    // cut off from the backbone: not an ABR any more, nothing is originated or flushed
-    const want = new Map(), wantAsbr = new Map();
+    const want = new Map(), wantAsbr = new Map(), attached = new Set();
     // may route r (reached by `kind`/`area`, out of `hops`) be advertised into area t?
     const ok = (t, r) => (r.kind === "intra" ? r.area !== t : t !== AREA0 && r.kind === "inter") && !(r.hops?.length && !r.direct && r.hops.every(h => this.ifs.get(h.iface)?.area === t));
     if (this.isAbr()) for (const t of this.areas()) {
       for (const r of this.table || []) {
         if (r.cost >= LS_INFINITY || !ok(t, r)) continue;
         const k = `${t}|${r.net}`, cur = want.get(k);
-        if (!cur || r.cost < cur.metric) want.set(k, {mask: r.mask, metric: r.cost});
+        if (!cur || r.cost < cur.metric) { want.set(k, {mask: r.mask, metric: r.cost}); if (r.direct) attached.add(k); else attached.delete(k); }
       }
       for (const [rid, r] of this.asbrs) {
         if (r.cost >= LS_INFINITY || !ok(t, r)) continue;
@@ -534,16 +534,18 @@ export class Ospf {
     this.summaries = want; this.asbrSummaries = wantAsbr;
     // a summary LSA of ours that is flushed but still in the database is flooded again on every pass (ospfd flushes the ones no longer approved each time)
     for (const l of [...this.lsdb.values()]) if (l.type === 3 && l.adv === this.routerId() && l.maxAge && !want.has(`${l.area}|${l.id}`)) this._flood(l, null);
-    // The ABR task: ospfd acts on a change of the routes ABR_TASK_DELAY seconds after the first one (Linux re-originated the summaries of
-    // a route 10.0 s after the LSA that made it reachable arrived). A new or changed summary LSA waits for it; flushes do not.
+    // The ABR task: ospfd re-checks the routes on a 5 s timer that keeps running while the router is an ABR (its summary LSAs for learned
+    // routes left R2 and R4 on a 5 s grid, and one for a route learned 10 s after a cable came back left 10.0 s after the other). A new or
+    // changed summary waits for the next tick; flushes do not, and neither does the summary of a network attached to the ABR itself
+    // (ospfd originated 10.12.0.0, an ABR interface coming up, 1.3 s after the cable came back).
     const late = (type, k, body) => {
       const [area, id] = k.split("|"), lk = key(area, type, id, this.routerId()), cur = this.lsdb.get(lk), rec = this.originated.get(lk);
-      return !force && !(rec && rec.pending) && (!cur || cur.maxAge || JSON.stringify(cur.body) !== JSON.stringify(body));
+      return !force && !(type === 3 && attached.has(k)) && !(rec && rec.pending) && (!cur || cur.maxAge || JSON.stringify(cur.body) !== JSON.stringify(body));
     };
     let wait = false;
     for (const [k, body] of want) { const [area, id] = k.split("|"); if (late(3, k, body)) wait = true; else this._originate(3, id, body, false, area); }
     for (const [k, body] of wantAsbr) { const [area, id] = k.split("|"); if (late(4, k, body)) wait = true; else this._originate(4, id, body, false, area); }
-    if (wait && !this.tAbr) this.tAbr = this._after(ABR_TASK_DELAY, () => { this.tAbr = null; this._originateSummaries(true); });
+    if (!this.tAbr && this.isAbr()) { const tick = () => { this.tAbr = null; this._originateSummaries(true); if (this.isAbr()) this.tAbr = this._after(ABR_TASK_DELAY, tick); }; this.tAbr = this._after(ABR_TASK_DELAY, tick); }
     for (const l of [...this.lsdb.values()]) if ((l.type === 3 || l.type === 4) && l.adv === this.routerId() && !l.maxAge && !(l.type === 3 ? want : wantAsbr).has(`${l.area}|${l.id}`)) {
       this.log("ospf-lsa", `${this._name(l)}: no longer reachable outside area ${l.area}: flushing it`);
       l.maxAge = true; if (l.tRefresh) l.tRefresh = this._off(l.tRefresh); this._flood(l, null); this._spf();

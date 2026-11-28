@@ -220,7 +220,7 @@ test("SPF throttle: 50 ms delay, a run inside the hold waits for it and the hold
   assert.deepEqual(runs, [100.05, 100.1, 100.2, 100.4, 110.05]);
 });
 
-test("ABR: a flushed summary LSA leaves the originator once acknowledged; its return waits for the ABR task (10 s)", () => {
+test("ABR: a flushed summary LSA leaves the originator once acknowledged; its return waits for the ABR task tick", () => {
   const net = Network.fromSpec(load("ospf-areas"));
   at(net, 25);
   const r2 = net.node("R2").ospf, has = (o, id) => [...o.lsdb.values()].some(l => l.type === 3 && l.id === id && l.adv === "2.2.2.2" && l.area === "0.0.0.1");
