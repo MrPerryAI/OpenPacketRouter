@@ -14,6 +14,7 @@ function canon(node) {
     const o = {...e}; if (o.area !== undefined) o.area = dotted(o.area); if (o.area === "0.0.0.0") delete o.area;
     return Object.keys(o).length === 1 ? o.network : o;
   });
+  if (n.ospf?.ranges) n.ospf.ranges = n.ospf.ranges.map(r => ({...r, area: dotted(r.area)}));   // `area 1` and `area 0.0.0.1` name the same area
   for (const g of n.vrrp || []) if (g.preempt === true) delete g.preempt;
   return n;
 }
