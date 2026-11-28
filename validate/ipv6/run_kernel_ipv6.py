@@ -205,10 +205,7 @@ def main():
             keys = sorted(set(e["frames"]) | set(k["frames"]))
             diffs = {key: (e["frames"].get(key, 0), k["frames"].get(key, 0)) for key in keys if e["frames"].get(key, 0) != k["frames"].get(key, 0)}
             tkeys = sorted(set(e["icmp6"]) | set(k["icmp6"]))
-            # "unordered": two hosts send their solicitations after independent random delays (RFC 4861: up to 1 s), so the order in which a router's
-            # advertisement and the other host's solicitation cross a cable varies run to run in Linux. The packets are still compared, as a multiset.
-            norm = sorted if a.get("unordered") else list
-            tdiffs = {key: (e["icmp6"].get(key, []), k["icmp6"].get(key, [])) for key in tkeys if norm(e["icmp6"].get(key, [])) != norm(k["icmp6"].get(key, []))}
+            tdiffs = {key: (e["icmp6"].get(key, []), k["icmp6"].get(key, [])) for key in tkeys if e["icmp6"].get(key, []) != k["icmp6"].get(key, [])}
             sdiff = {"engine": norm_slaac(e.get("slaac")), "linux": norm_slaac(k.get("slaac"))} if norm_slaac(e.get("slaac")) != norm_slaac(k.get("slaac")) else None
             ok = same and not diffs and not tdiffs and not sdiff
             res = e["result"]
