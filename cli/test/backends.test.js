@@ -91,3 +91,31 @@ test("openwrt renders switch VLANs as a bridge with bridge-vlan sections", () =>
   assert.match(u, /set network\.br0\.type='bridge'/);
   assert.match(u, /set network\.bvlan10=bridge-vlan[\s\S]*add_list network\.bvlan10\.ports='p1:u\*'[\s\S]*add_list network\.bvlan10\.ports='trunk:t'/);
 });
+
+test("openwrt renders a DHCP pool on a local subnet as a dhcp section, and skips a relayed remote pool", () => {
+  const b = engineBackend(spec("examples/dhcp-relay/spec.json"));
+  const u = uciCommands(b.getConfig("DHCP"), {ports: b.ports("DHCP")}).join("\n");
+  assert.match(u, /set dhcp\.pool0\.interface='eth0'/);
+  assert.match(u, /set dhcp\.pool0\.start='100'/);
+  assert.match(u, /set dhcp\.pool0\.limit='11'/);
+  assert.match(u, /set dhcp\.pool0\.leasetime='3600s'/);
+  assert.doesNotMatch(u, /pool1/);
+  assert.match(u, /commit dhcp/);
+});
+
+test("openwrt renders NAT as firewall zones, masquerade and static redirects", () => {
+  const b = engineBackend(spec("examples/nat-lab/spec.json"));
+  const u = uciCommands(b.getConfig("R"), {ports: b.ports("R")}).join("\n");
+  assert.match(u, /add_list firewall\.lan\.network='eth0'/);
+  assert.match(u, /add_list firewall\.wan\.network='eth1'/);
+  assert.match(u, /set firewall\.wan\.masq='1'/);
+  assert.match(u, /add_list firewall\.wan\.masq_src='10\.1\.0\.0\/24'/);
+  assert.match(u, /set firewall\.static1\.src_dip='203\.0\.113\.1'/);
+  assert.match(u, /set firewall\.static1\.dest_ip='10\.1\.0\.20'/);
+  assert.match(u, /set firewall\.static1\.proto='tcp'/);
+  assert.match(u, /set firewall\.static1\.src_dport='8080'/);
+  assert.match(u, /set firewall\.static1\.dest_port='80'/);
+  assert.match(u, /set firewall\.static0\.dest_ip='10\.1\.0\.10'/);
+  assert.match(u, /set firewall\.static0\.proto='all'/);
+  assert.match(u, /commit firewall/);
+});

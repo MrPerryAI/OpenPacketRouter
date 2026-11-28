@@ -15,8 +15,8 @@ CI step: **Device CLI's OpenWrt rendering applied by real OpenWrt uci (official 
 For every device of every example lab that has addresses or static routes:
 
 1. Renders the UCI batch: `node cli/bin/opr-cli.mjs SPEC DEVICE --render openwrt`.
-2. Feeds it to `uci batch` in the container, with an empty `/etc/config/network`.
-3. Reads it back with `uci show network`.
+2. Feeds it to `uci batch` in the container, with empty `/etc/config/network`, `dhcp` and `firewall` files.
+3. Reads it back with `uci show network`, `uci show dhcp` and `uci show firewall`.
 4. Compares with the spec.
 
 ## Compared
@@ -25,11 +25,13 @@ For every device of every example lab that has addresses or static routes:
 - Every static route: target, mask, gateway.
 - IPv6: `ip6addr` lists and `route6` sections.
 - Bridge VLAN sections where the device has VLANs.
+- DHCP server pools on a local subnet (`dhcp` sections): start offset, limit, lease time. A pool for a remote subnet (served via relay) has no section and is skipped.
+- NAT (`firewall`): the inside and outside zones with their networks, `masq` and `masq_src` for overload, and one `redirect` per static entry (outside address, inside address, protocol, ports).
 
 ## Not compared
 
 - No kernel configuration is applied and netifd is not started; nothing here checks frames or actual traffic. This proves OpenWrt accepts and stores the configuration, not that it forwards correctly.
-- Firewall, wireless, DHCP server and other UCI files.
+- ACLs (not rendered for OpenWrt), that fw4 turns the zones and redirects into the engine's nftables rules (fw4 is not run), wireless and other UCI files.
 - Switches with no addresses, routes or VLANs are skipped.
 
 Output: a line per device (`ok` or the difference), printed to the log and as annotations in CI. No `results.md` is written.

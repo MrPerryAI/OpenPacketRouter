@@ -1,5 +1,5 @@
 // OpenWrt backend (renderer stub): interface addresses (IPv4 and IPv6) and static routes (IPv4 and IPv6) as UCI batch commands (`uci batch`).
-// Switch VLANs (bridge-vlan sections), DHCP pools and the rest follow with their working proof (docs/cli-design.md).
+// Switch VLANs (bridge-vlan sections) DHCP pools (dhcp sections) and NAT (firewall zones and redirects) are rendered; the rest follows with their working proof (docs/cli-design.md).
 
 import * as M from "../model.js";
 
@@ -41,7 +41,43 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
     }
     for (const [v, members] of Object.entries(byVlan)) out.push(`set network.bvlan${v}=bridge-vlan`, `set network.bvlan${v}.device='br0'`, `set network.bvlan${v}.vlan='${v}'`, ...members.map(m => `add_list network.bvlan${v}.ports='${m}'`));
   }
+  // DHCP server pools (dnsmasq's UCI `dhcp` sections): a pool is bound to the interface whose subnet holds its range.
+  // `start` is the offset of the first address from the subnet's network address, `limit` how many addresses.
+  const toNum = ip => ip.split(".").reduce((n, o) => n * 256 + +o, 0);
+  const pools = Object.values(M.services(model)["dhcp-server"]?.pools || {}).filter(p => p.range);
+  let np = 0;
+  for (const pl of pools) {
+    const host = ports.find(p => { const a = M.addressesOf(M.iface(model, p, false) || {})[0]; if (!a) return false;
+      const sh = 32 - a.prefixLength; return Math.floor(toNum(a.ip) / 2 ** sh) === Math.floor(toNum(pl.range[0]) / 2 ** sh); });
+    if (!host) continue;                                   // a pool for a remote subnet (served through a relay) has no local interface
+    const a = M.addressesOf(M.iface(model, host, false))[0], base = Math.floor(toNum(a.ip) / 2 ** (32 - a.prefixLength)) * 2 ** (32 - a.prefixLength);
+    const n = `pool${np++}`;
+    out.push(`set dhcp.${n}=dhcp`, `set dhcp.${n}.interface='${sec(host)}'`, `set dhcp.${n}.start='${toNum(pl.range[0]) - base}'`,
+      `set dhcp.${n}.limit='${toNum(pl.range[1]) - toNum(pl.range[0]) + 1}'`, `set dhcp.${n}.leasetime='${pl.lease ?? 3600}s'`);
+    if (pl["default-router"]) out.push(`add_list dhcp.${n}.dhcp_option='3,${pl["default-router"]}'`);
+    if (pl["dns-server"]) out.push(`add_list dhcp.${n}.dhcp_option='6,${pl["dns-server"]}'`);
+  }
+  // NAT as UCI firewall: one zone for the inside interfaces, one for the outside (masq when the spec has overload), and a
+  // `redirect` per static entry (DNAT of the outside address, with src_dip so the rule matches only that address).
+  const nat = M.services(model).nat;
+  const side = w => ports.filter(p => M.iface(model, p, false)?.["openpacketrouter:nat"] === w);
+  const ins = side("inside"), outs = side("outside");
+  let fw = false;
+  if (nat && ins.length && outs.length) {
+    fw = true;
+    out.push("set firewall.lan=zone", "set firewall.lan.name='lan'", ...ins.map(p => `add_list firewall.lan.network='${sec(p)}'`),
+      "set firewall.wan=zone", "set firewall.wan.name='wan'", ...outs.map(p => `add_list firewall.wan.network='${sec(p)}'`));
+    if (nat.overload) out.push("set firewall.wan.masq='1'", ...(nat.overload.src ? [`add_list firewall.wan.masq_src='${nat.overload.src}'`] : []));
+    (nat.static || []).forEach((r, i) => {
+      out.push(`set firewall.static${i}=redirect`, `set firewall.static${i}.target='DNAT'`, `set firewall.static${i}.src='wan'`, `set firewall.static${i}.dest='lan'`,
+        `set firewall.static${i}.src_dip='${r.outside}'`, `set firewall.static${i}.dest_ip='${r.inside}'`);
+      if (r.proto) out.push(`set firewall.static${i}.proto='${r.proto}'`, `set firewall.static${i}.src_dport='${r.outsidePort}'`, `set firewall.static${i}.dest_port='${r.insidePort}'`);
+      else out.push(`set firewall.static${i}.proto='all'`);
+    });
+  }
   out.push("commit network");
+  if (np) out.push("commit dhcp");
+  if (fw) out.push("commit firewall");
   return out;
 }
 
