@@ -44,3 +44,7 @@ engine on every row; the results table then says "matched on run N of 3". Any ot
 a cable on a switch, neighbors, routes, database, Hellos) fails at once with no retry.
 
 With `OSPF_RENDER=cli`, redistribution comes from the device CLI too (`redistribute connected|static [metric N] [metric-type 1|2]` under `router ospf`, rendered by the FRR backend). The only translation: `redistribute static` becomes `redistribute kernel`, because the namespace setup adds static routes with `ip route`.
+
+## Why `ospf-areas` waits 45 s before R4's cable returns
+
+R2 re-originates the summary LSAs for area 2 when R4 comes back. If R1 still holds the flushed (MaxAge) copy of the old instance at that moment, R1 answers the new instance with its MaxAge copy (RFC 2328 13.4, the stored copy is more recent); if R1 has already removed it, R1 only acknowledges. ospfd's MaxAge removal and its slow ABR re-origination (about 17 s after the cable returns) land within a second or two of each other, so with an immediate repair the Update from R1 to R2 appeared in some runs and not in others, and no engine behaviour matches both. The step now waits until the flushed copies are certainly gone on both sides (the 60 s remover delay has passed) before the cable returns. The comparison itself is unchanged.
