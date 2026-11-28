@@ -48,7 +48,7 @@ v1.0 is a free, CLI-first teaching simulator. An item is ticked only when its pu
 - [x] A student guide for every example lab (PR #101; a test makes every new lab ship one) [docs]
 
 **G. Studio**
-- [ ] Browser topology editor (PR #89) and visual features: save/export JSON and YAML (#105, #121), protocol panels (#98), console tabs (#125), playback filters (#131), keyboard and phone layout (#139) done [ui]
+- [x] Browser topology editor (PR #89) and visual features: save/export JSON and YAML (#105, #121), protocol panels (#98), console tabs (#125), playback filters (#131), keyboard and phone layout (#139) done [ui]
 
 **H. Release prep**
 - [ ] README quick start (done), CHANGELOG (`CHANGELOG.md`, kept current) and v1.0 release notes (`docs/release-notes-v1.0.md`, draft) (no tag, npm publish or GitHub release: the owner decides) [lead]
