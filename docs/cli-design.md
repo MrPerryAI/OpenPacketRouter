@@ -219,8 +219,14 @@ Renders routing configuration (static routes, RIP, later OSPF) as `frr.conf` tex
 
 ### (d) OpenWrt backend
 
-Renders `network`, `dhcp` and switch/bridge-VLAN sections as UCI batch commands (`uci set …`). Starts
-as a renderer; the proof is applying it in an OpenWrt container.
+Renders `network` (addresses, static routes, bridge-VLANs), `dhcp` (pools on a local subnet) and `firewall`
+(NAT: an inside and an outside zone, masquerade, static redirects) as UCI batch commands (`uci set …`). The proof
+(`validate/openwrt`) applies the batch with the real `uci` in an OpenWrt rootfs container and reads it back.
+
+Not proven, and said so: netifd is not booted, so nothing reaches a kernel; fw4 is not run, so we do not show that
+the zones and redirects become the engine's nftables rules; ACLs are not rendered for OpenWrt, because a UCI
+firewall rule matches zones, not single interfaces, so an interface-bound ACL has no faithful translation yet;
+routing protocols go through the FRR backend, since UCI has no sections for them.
 
 ## `show running-config` round trip
 
