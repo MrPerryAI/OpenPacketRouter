@@ -21,7 +21,7 @@
 //     peer or back to that peer. An eBGP route does go back to the eBGP peer it came from, and with that peer's own AS
 //     in the path: bgpd does this too (no split horizon, no sender-side loop check), and the receiver drops it as a
 //     loop. To an eBGP peer our AS is prepended, and the next hop becomes our address on that cable unless it already
-//     is on the peer's subnet (third-party next hop). To an iBGP peer the next hop and AS path stay, and the local
+//     is on the peer's subnet (third-party next hop), except when that next hop is the peer itself (a route sent back to its source carries our address). To an iBGP peer the next hop and AS path stay, and the local
 //     preference is carried. A received path that holds our own AS is a loop and is not accepted.
 //   - Installed in the forwarding table: the best path of each prefix that is not locally originated, with its next
 //     hop resolved through the other routes (distance 20 for eBGP, 200 for iBGP).
@@ -207,7 +207,7 @@ export class Bgp {
     const r = this.node.route(p.ip, true); if (!r) return null;
     const mine = this.node.ifaces[r.iface].ip, i = this.node.ifaces[r.iface];
     if (p.ebgp) {
-      const third = b.from !== null && !p.nextHopSelf && inSubnet(b.nextHop, i.net, i.mask);
+      const third = b.from !== null && !p.nextHopSelf && b.nextHop !== p.ip && inSubnet(b.nextHop, i.net, i.mask);
       return {origin: b.origin, asPath: [this.asn, ...b.asPath], nextHop: third ? b.nextHop : mine};
     }
     return {origin: b.origin, asPath: [...b.asPath], nextHop: b.from === null || p.nextHopSelf ? mine : b.nextHop, localPref: b.localPref};

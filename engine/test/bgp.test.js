@@ -62,3 +62,10 @@ test("eBGP: a route learned from a peer is also announced back to it (bgpd does;
   assert.deepEqual(sent, ["10.1.0.0/24", "10.2.0.0/24", "10.3.0.0/24"]);
   assert.ok(best(net, "R2").some(x => x.startsWith("10.2.0.0/24 from local")));
 });
+
+test("eBGP: a route sent back to its source carries our own address as next hop, not the peer's", () => {
+  const net = Network.fromSpec(load("bgp-chain"));
+  at(net, 40);
+  const adj = net.node("R1").bgp.peers.get("10.12.0.2").adjOut;
+  for (const c of ["10.2.0.0/24", "10.3.0.0/24"]) assert.equal(JSON.parse(adj.get(c)).nextHop, "10.12.0.1");
+});
