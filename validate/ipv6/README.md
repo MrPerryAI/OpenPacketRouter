@@ -34,3 +34,5 @@ A switch `SW` with hosts `A` and `B` in 2001:db8:1::/64 (default route via the r
 - Frames other than ICMPv6 (the capture filter is `icmp6`; the per-direction frame counters see all frames).
 
 Output: `results.md` and `mismatches.json` are written here (also printed as annotations in CI).
+
+Autoconfiguring interfaces come up one second apart, in the order the spec lists them, and the engine's hosts solicit one second apart in the same order. Both sides then see the router's (unicast) answer to one host before the next host's solicitation; with simultaneous starts the order of the two depended on a few milliseconds.
