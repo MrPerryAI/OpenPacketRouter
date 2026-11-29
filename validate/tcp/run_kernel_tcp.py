@@ -17,7 +17,7 @@ ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT / "validate" / "l3"))
 import run_kernel_l3 as l3  # noqa: E402
 
-SPECS = ["tcp-lan", "tcp-loss", "tcp-http", "tcp-http-big", "tcp-window", "tcp-close", "tcp-fastrx"]
+SPECS = ["tcp-lan", "tcp-loss", "tcp-http", "tcp-http-big", "tcp-window", "tcp-close", "tcp-fastrx", "tcp-cwnd"]
 
 
 class TcpNet(l3.KernelNet):
@@ -39,6 +39,14 @@ class TcpNet(l3.KernelNet):
                     l3.sh("ip", "-n", self.ns[node], "link", "set", ifn, "txqueuelen", "1000")
                     l3.sh("tc", "-n", self.ns[node], "qdisc", "replace", "dev", ifn, "root", "tbf",
                           "rate", str(sh["rate"]), "burst", str(sh["burst"]), "limit", str(sh["limit"]))
+        for a, b, *rest in spec["links"]:                 # a link delay (ms, third element) is netem delay on both ends
+            if rest and rest[0] and not (rest[1:] and "shape" in rest[1]):
+                for ref in (a, b):
+                    node, ifn = ref.split(":"); l3.sh("tc", "-n", self.ns[node], "qdisc", "replace", "dev", ifn, "root", "netem", "delay", f"{rest[0]}ms")
+        if spec["name"] == "TCP congestion window":
+            # Linux's default CUBIC grows by wall-clock time; the engine models Reno (RFC 5681), so pin it
+            for ns in self.ns.values():
+                l3.nsx(ns, "sh", "-c", "echo reno > /proc/sys/net/ipv4/tcp_congestion_control")
         if spec["name"] == "TCP fast retransmit":
             # Linux recovers losses with SACK and RACK; the engine models the classic duplicate-ACK rule (RFC 5681) that works without them
             for ns in self.ns.values():
@@ -66,7 +74,7 @@ class TcpNet(l3.KernelNet):
         ifn = next(iter(node["ifaces"]))
         p = subprocess.run(["ip", "netns", "exec", self.ns[a["src"]], sys.executable, str(HERE / "tcp_probe.py"), ifn, a["dst"], str(a["port"]),
                             str(a.get("size", 100)), str(a.get("timeout", 5)), "1" if a.get("discard") else "0", str(a.get("pause", 0))],
-                           capture_output=True, text=True, timeout=60, env={**os.environ, **({"OPR_HTTP_PATH": a["http"]} if "http" in a else {})})
+                           capture_output=True, text=True, timeout=60, env={**os.environ, **({"OPR_HTTP_PATH": a["http"]} if "http" in a else {}), **({"OPR_FLIGHTS": "1"} if a.get("flights") else {})})
         return json.loads(p.stdout)
 
 
@@ -91,7 +99,7 @@ def inner():
 # Linux over a zero-latency veth pair sends the first segment of a write, then handles its ACK (softirq) before the
 # rest of the write leaves; the engine sends the whole write at one instant. The segments and ACKs and their order
 # within each direction are identical, so for these specs the two directions are compared separately.
-PER_DIRECTION = {"tcp-loss", "tcp-close", "tcp-fastrx", "tcp-http", "tcp-http-big", "tcp-window"}
+PER_DIRECTION = {"tcp-cwnd", "tcp-loss", "tcp-close", "tcp-fastrx", "tcp-http", "tcp-http-big", "tcp-window"}
 
 
 def comparable(r, name=None):
