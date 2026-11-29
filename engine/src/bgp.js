@@ -167,7 +167,7 @@ export class Bgp {
     const had = p.state === "Established";
     for (const n of ["hold", "keepalive", "init"]) this._disarm(p, n);
     for (const c of [...p.cands]) this._kill(p, c, false);
-    if (p.conn) { const c = p.conn; p.conn = null; p.cur = null; const up = this._cableUp(p); if (close && up) tcpClose(c); else tcpAbort(c); }
+    if (p.conn) { const c = p.conn; p.conn = null; p.cur = null; if (close) tcpClose(c); else tcpAbort(c); }   // close() as bgpd does: with the cable down the NOTIFICATION and the last KEEPALIVEs stay in the send queue and go out again when it returns
     p.cur = null; p.initDone = false;
     p.adjOut.clear(); p.rid = null;
     const lost = [...p.adjIn.keys()]; p.adjIn.clear();

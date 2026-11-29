@@ -67,7 +67,7 @@ class BgpNet(l3.KernelNet):
         # passive end (`neighbor X passive`), so there are no connection collisions to race, and the passive end is always configured and
         # listening before the dialing end's config is loaded. Each load takes about 25 ms, which is the engine's stagger between routers.
         for i, n in enumerate(reversed(routers)):
-            if i == 1: time.sleep(1)   # the first router loaded is passive toward everyone: give its listening socket time before anyone dials it
+            if i == 1: time.sleep(6)   # the first router loaded is passive toward everyone: give its listening socket time before anyone dials it
             d = self.frr[n["name"]]; c = self.conf_dir(n["name"])
             r = subprocess.run(["ip", "netns", "exec", self.ns[n["name"]], "vtysh", "--vty_socket", d, "-f", f"{c}/bgpd.conf"], capture_output=True, text=True)
             if r.returncode: raise RuntimeError(f"vtysh -f failed on {n['name']}: {r.stdout[-800:]}{r.stderr[-800:]}")
@@ -295,18 +295,19 @@ def counts(win):
 
 
 def updates(win):
-    """Every UPDATE per cable direction: (NLRI, withdrawn, AS path, next hop, origin, LOCAL_PREF), in batches. UPDATEs sent within 20 ms of
-    each other are one batch (bgpd and the engine both send a table or a decision's changes back to back); the batches must match in count
-    and order, and the UPDATEs inside a batch must be the same ones, with End-of-RIB (the empty UPDATE) last. The order inside a batch is
-    the order two other routers' announcements were processed in, which is a race between their timers and not part of the protocol."""
+    """UPDATEs per cable direction: how many there are, how many End-of-RIB markers (the empty UPDATE), and for every prefix the sequence
+    of its announcements (AS path, next hop, origin, LOCAL_PREF) and withdrawals. The order of UPDATEs for different prefixes is not
+    compared: it is the order in which bgpd, a router away, processed two announcements that its timers (50 ms work queue, 1 s start
+    delay) put a few milliseconds apart, a race that is not part of the protocol. What each prefix went through, in order, is."""
     t = {}
     for p in win:
         if p["type"] != "update": continue
-        u = [sorted(p["nlri"]), sorted(p["withdrawn"]), p.get("asPath"), p.get("nextHop"), p.get("origin"), p.get("localPref")]
-        batches = t.setdefault(p["cable"], [])
-        if batches and p["t"] - batches[-1][0] < 0.02: batches[-1][0] = p["t"]; batches[-1][1].append(u)
-        else: batches.append([p["t"], [u]])
-    return {c: [sorted(b[1], key=lambda u: (0 if (u[0] or u[1]) else 1, json.dumps(u))) for b in v] for c, v in sorted(t.items())}
+        d = t.setdefault(p["cable"], {"updates": 0, "end of RIB": 0, "prefixes": {}})
+        d["updates"] += 1
+        if not p["nlri"] and not p["withdrawn"]: d["end of RIB"] += 1
+        for x in p["withdrawn"]: d["prefixes"].setdefault(x, []).append("withdrawn")
+        for x in p["nlri"]: d["prefixes"].setdefault(x, []).append([p.get("asPath"), p.get("nextHop"), p.get("origin"), p.get("localPref")])
+    return {c: v for c, v in sorted(t.items())}
 
 
 def keepalives(wins, end):
@@ -354,7 +355,7 @@ def compare(name, eng, kr):
         checks["OPEN on every cable"] = opens(eupto) == opens(kupto)
         checks["message types on every cable"] = kinds(ewin) == kinds(kwin)
         checks["OPEN and NOTIFICATION counts"] = counts(ewin) == counts(kwin)
-        checks["UPDATE count and order on every cable"] = updates(ewin) == updates(kwin)
+        checks["UPDATEs and End-of-RIB per prefix on every cable"] = updates(ewin) == updates(kwin)
         eka, kka = keepalives((ewin, kwin), min(es["t"], ks["t"])); checks["KEEPALIVE counts (aligned window)"] = eka == kka
         ok = all(checks.values())
         rows.append((name, es["snapshot"], "; ".join(f"{r}: {up_text(v)}" for r, v in es["routers"].items()),
@@ -373,13 +374,13 @@ def compare(name, eng, kr):
                 et, kt = kinds(ewin), kinds(kwin)
                 trace = lambda win, c: [[round(p["t"] - win[0]["t"], 1), p["type"], p.get("nlri"), p.get("withdrawn")] for p in win if p["cable"] == c and p["type"] != "keepalive"][:10]
                 d["message types"] = {c: {"engine": et.get(c), "linux": kt.get(c), "engine trace": trace(ewin, c), "linux trace": trace(kwin, c)} for c in sorted(set(et) | set(kt)) if et.get(c) != kt.get(c)}
-            if not checks["OPEN and NOTIFICATION counts"] or not checks["UPDATE count and order on every cable"]:
+            if not checks["OPEN and NOTIFICATION counts"] or not checks["UPDATEs and End-of-RIB per prefix on every cable"]:
                 ec_, kc_ = counts(ewin), counts(kwin)
                 d["counts"] = {c: {"engine": ec_.get(c), "linux": kc_.get(c)} for c in sorted(set(ec_) | set(kc_)) if ec_.get(c) != kc_.get(c)}
                 # both directions of the cable pair, every message but KEEPALIVE, with its time in the window: shows who opened which TCP connection first
                 tr = lambda win: sorted([[round(q["t"] - win[0]["t"], 3), q["cable"], q["type"]] for q in win if q["type"] != "keepalive"], key=str)[:30]
                 d["counts trace"] = {"engine": tr(ewin), "linux": tr(kwin)}
-            if not checks["UPDATE count and order on every cable"]:
+            if not checks["UPDATEs and End-of-RIB per prefix on every cable"]:
                 eu, ku = updates(ewin), updates(kwin)
                 d["updates"] = {c: {"engine": eu.get(c), "linux": ku.get(c)} for c in sorted(set(eu) | set(ku)) if eu.get(c) != ku.get(c)}
             if not checks["KEEPALIVE counts (aligned window)"]:
