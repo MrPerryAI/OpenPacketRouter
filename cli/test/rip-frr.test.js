@@ -28,3 +28,12 @@ test("frr rendering of IPv6 addresses, static routes and RIPng", () => {
   assert.match(f, /router ripng\n timers basic 5 15 10\n network eth0\n network eth1\n passive-interface eth1\nexit/);
   assert.doesNotMatch(frrConfig(engineBackend({nodes: [{name: "R1", kind: "router", ifaces6: {eth0: "2001:db8:1::1/64"}}], links: []}).getConfig("R1")), /router ripng/);
 });
+
+test("frr rendering of OSPFv3: interface lines and router ospf6 (cost always written)", () => {
+  const spec = {nodes: [{name: "R1", kind: "router", ifaces6: {eth0: "2001:db8:1::1/64", eth1: "2001:db8:2::1/64"},
+    ospf6: {routerId: "1.1.1.1", interfaces: {eth0: {passive: true, hello: 2, dead: 8}, eth1: {cost: 20, priority: 0, retransmit: 3}}}}], links: []};
+  const f = frrConfig(engineBackend(spec).getConfig("R1"));
+  assert.match(f, /interface eth0\n ipv6 address 2001:db8:1::1\/64\n ipv6 ospf6 area 0\.0\.0\.0\n ipv6 ospf6 cost 10\n ipv6 ospf6 hello-interval 2\n ipv6 ospf6 dead-interval 8\n ipv6 ospf6 passive\nexit/);
+  assert.match(f, /interface eth1\n[^]*ipv6 ospf6 cost 20\n ipv6 ospf6 priority 0\n ipv6 ospf6 retransmit-interval 3\nexit/);
+  assert.match(f, /router ospf6\n ospf6 router-id 1\.1\.1\.1\nexit/);
+});

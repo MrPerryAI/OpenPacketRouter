@@ -18,3 +18,5 @@ jobs:
           f=$(grep -lE '^ *profile +ospf6d\b' /etc/apparmor.d/* 2>/dev/null | head -1)
           if [ -n "$f" ]; then echo "unloading AppArmor profile $f"; sudo apparmor_parser -R "$f"; fi
           validate/docker/run.sh ospf6
+          # same comparison, but ospf6d's config comes only from the device CLI's FRR rendering
+          OSPF6_RENDER=cli validate/docker/run.sh ospf6
