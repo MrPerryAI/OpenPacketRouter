@@ -183,7 +183,7 @@ def kernel_run(name):
             elif "snapshot" in s:
                 snap = {"t": time.time() - k.t0, "snapshot": s["snapshot"], "vty": {}, "kernel": {}}
                 for r in k.frr:
-                    snap["vty"][r] = {c: k.vty(r, c) for c in ("show ipv6 ospf6 neighbor", "show ipv6 ospf6 interface", "show ipv6 ospf6 database detail")}
+                    snap["vty"][r] = {c: k.vty(r, c) for c in ("show ipv6 ospf6 neighbor", "show ipv6 ospf6 interface", "show ipv6 ospf6 database detail", "show ipv6 route ospf6")}
                     snap["kernel"][r] = l3.nsx(k.ns[r], "ip", "-6", "route", "show")
                 out.append(snap)
         packets = k.packets(); ll = k.ll
@@ -271,11 +271,20 @@ def parse_database(t):
     return [l for l in out if l["age"] < 3600]
 
 
+def parse_zebra(t):
+    """The OSPFv3 routes zebra holds (selected and installed): cost, next hop, interface. A route to a directly connected prefix is not a learned one."""
+    out = []
+    for l in t.splitlines():
+        m = re.match(r"^O>\*\s+(\S+) \[110/(\d+)\] via (\S+), (\S+),", l)
+        if m: out.append({"network": str(ipaddress.IPv6Network(m[1])), "gw": ipaddress.IPv6Address(m[3]).compressed, "iface": m[4], "cost": int(m[2])})
+    return sorted(out, key=lambda x: x["network"])
+
+
 def parse_kernel(t):
     out = []
     for l in t.splitlines():
-        m = re.match(r"^(\S+) .*?via (\S+) dev (\S+) proto ospf metric (\d+)", l)
-        if m: out.append({"network": str(ipaddress.IPv6Network(m[1])), "gw": ipaddress.IPv6Address(m[2]).compressed, "iface": m[3], "cost": int(m[4])})
+        m = re.match(r"^(\S+) .*?via (\S+) dev (\S+) proto ospf", l)
+        if m: out.append({"network": str(ipaddress.IPv6Network(m[1])), "gw": ipaddress.IPv6Address(m[2]).compressed, "iface": m[3]})
     return sorted(out, key=lambda x: x["network"])
 
 
@@ -347,12 +356,12 @@ def main():
                 if not ok: detail[f"{name}: {what}"] = {"engine": e, "linux": k}
                 continue
             # -- Linux side, parsed
-            kn, ki, kdb, kk, kids = {}, {}, {}, {}, {}
+            kn, ki, kdb, kk, kz, kids = {}, {}, {}, {}, {}
             for r, cmds in ks["vty"].items():
                 kn[r] = parse_neighbors(cmds["show ipv6 ospf6 neighbor"])
                 ki[r], ids = parse_interfaces(cmds["show ipv6 ospf6 interface"]); kids[r] = ids
                 kdb[r] = parse_database(cmds["show ipv6 ospf6 database detail"])
-                kk[r] = parse_kernel(ks["kernel"][r])
+                kk[r] = parse_kernel(ks["kernel"][r]); kz[r] = parse_zebra(cmds["show ipv6 route ospf6"])
             eids = {r: {i["ifid"]: i["iface"] for i in x["interfaces"]} for r, x in es["routers"].items()}
             fl = lambda a: kr["ll"].get(a, a); fe = lambda a: eng["ll"].get(a, a)
             checks = {}
@@ -362,8 +371,11 @@ def main():
             ldb = {r: canon_db(kdb[r], kids, kr["ll"], rid2name) for r in kdb}
             checks["database"] = edb == ldb
             ert = {r: sorted(({"network": v["network"], "gw": fe(v["via"][0]["gw"]), "iface": v["via"][0]["iface"], "cost": v["cost"]} for v in x["routes"]), key=lambda z: z["network"]) for r, x in es["routers"].items()}
-            krt = {r: sorted(({**z, "gw": fl(z["gw"])} for z in kk[r]), key=lambda z: z["network"]) for r in kk}
-            checks["routes"] = ert == krt
+            krt = {r: sorted(({**z, "gw": fl(z["gw"])} for z in kz[r]), key=lambda z: z["network"]) for r in kz}
+            checks["routes (zebra: cost, next hop, interface)"] = ert == krt
+            ekern = {r: [{k: z[k] for k in ("network", "gw", "iface")} for z in v] for r, v in ert.items()}
+            kkern = {r: sorted(({**z, "gw": fl(z["gw"])} for z in kk[r]), key=lambda z: z["network"]) for r in kk}
+            checks["kernel routes (prefix, next hop, interface)"] = ekern == kkern
             en = es["packets"]; kn_ = sum(1 for p in kr["packets"] if p["t"] <= ks["t"])
             ewin, kwin = eng["packets"][e_prev:en], kr["packets"][k_prev:kn_]
             ek, kk_ = kinds(ewin), kinds(kwin)
@@ -384,7 +396,8 @@ def main():
                     elif c == "interfaces": d[c] = {"engine": {r: x["interfaces"] for r, x in es["routers"].items()}, "linux": ki}
                     elif c == "database":
                         d[c] = {r: {"only engine": [x for x in edb[r] if x not in ldb[r]], "only Linux": [x for x in ldb[r] if x not in edb[r]]} for r in edb if edb[r] != ldb.get(r)}
-                    elif c == "routes": d[c] = {"engine": ert, "linux": krt}
+                    elif c.startswith("routes"): d[c] = {"engine": ert, "linux": krt}
+                    elif c.startswith("kernel"): d[c] = {"engine": ekern, "linux": kkern}
                     elif c == "packet types per cable": d[c] = {cb: {"engine": ek.get(cb), "linux": kk_.get(cb)} for cb in sorted(set(ek) | set(kk_)) if ek.get(cb) != kk_.get(cb)}
                     else: d[c] = {cb: {"engine": eh.get(cb), "linux": kh.get(cb)} for cb in sorted(set(eh) | set(kh)) if eh.get(cb) != kh.get(cb)}
                 detail[f'{name}: {es["snapshot"]}'] = d

@@ -105,7 +105,6 @@ export class Ospf6 {
     for (const n of [...i.nbrs.values()]) this._killNbr(i, n, false);
     i.tHello = this._off(i.tHello); i.tWait = this._off(i.tWait); i.tAck = this._off(i.tAck);
     i.running = false; i.state = "Down"; this.ifs.delete(i.name);
-    for (const [k, l] of [...this.lsdb]) if (l.iface === i.name) this.lsdb.delete(k);        // link LSAs of that link go with it
   }
 
   // ----- sending -----
@@ -619,7 +618,14 @@ export class Ospf6 {
       out.push({routerId: n.rid, iface: i.name, state: n.state, role: n.rid === i.dr ? "DR" : n.rid === i.bdr ? "BDR" : "DROther", ifState: i.state === "Backup" ? "BDR" : i.state});
     return out;
   }
-  interfaces() { return [...this.ifs.values()].sort((a, b) => a.name.localeCompare(b.name)).map(i => ({iface: i.name, ifid: i.ifid, state: i.state === "Backup" ? "BDR" : i.state, cost: i.cost, priority: i.priority, dr: i.dr, bdr: i.bdr, passive: i.passive})); }
+  /** Every interface OSPFv3 is enabled on, also those whose cable is out (ospf6d lists them as Down). */
+  interfaces() {
+    return Object.keys(this.node.ifaces).sort().filter(n => this.enabled(n)).map(n => {
+      const i = this.ifs.get(n);
+      return i ? {iface: n, ifid: i.ifid, state: i.state === "Backup" ? "BDR" : i.state, cost: i.cost, priority: i.priority, dr: i.dr, bdr: i.bdr, passive: i.passive}
+        : {iface: n, ifid: this.ifid(n), state: "Down", cost: (this.opts[n] || {}).cost ?? OSPF6_DEFAULTS.cost, priority: (this.opts[n] || {}).priority ?? OSPF6_DEFAULTS.priority, dr: "0.0.0.0", bdr: "0.0.0.0", passive: !!(this.opts[n] || {}).passive};
+    });
+  }
   /** [{network, cost, via: [{gw, iface}]}] */
   describe() { return this.routes.map(r => ({network: r.cidr, cost: r.cost, via: r.hops.map(h => ({gw: h.gw, iface: h.iface}))})); }
   /** The link state database without MaxAge entries: [{type, id, adv, iface?, ...contents}] with interface IDs as numbers. */
