@@ -22,11 +22,11 @@ Get started with the [README quick start](../README.md). The full list of change
 
 | Area | Features | Linux reference |
 |---|---|---|
-| Switching | STP, TCN, RSTP, VLANs and trunks, MAC aging, LACP, LLDP, port security, storm control, DHCP snooping, SPAN | kernel bridge, mstpd, bonding, lldpd, nftables, `tc police`, `tc mirred` |
+| Switching | STP (with BPDU guard and root guard), TCN, RSTP, VLANs and trunks, MAC aging, LACP, LLDP, port security, storm control, DHCP snooping, SPAN | kernel bridge, mstpd, bonding, lldpd, nftables, `tc police`, `tc mirred` |
 | Links | capacity, queues and drops, delay, deterministic loss, broadcast storm math | `tbf`, `netem`, kernel bridges |
 | IPv4 | ARP, ICMP, static routes, inter-VLAN routing, ACLs, NAT | kernel, nftables, conntrack |
 | Services | DHCP and DHCP relay, TCP (retransmission, receive window), HTTP GET, syslog, NTP | dnsmasq, udhcpc, Linux sockets, util-linux `logger`, `ntpdate` |
-| Routing | RIPv2, RIPng, OSPFv2 (several areas, ABRs, redistribution), VRRP first-hop redundancy | FRRouting ripd, ripngd, ospfd, keepalived |
+| Routing | RIPv2, RIPng, OSPFv2 (several areas, ABRs, area ranges, redistribution), VRRP first-hop redundancy | FRRouting ripd, ripngd, ospfd, keepalived |
 | IPv6 | global addresses, neighbor discovery, ICMPv6 echo, static routes | kernel |
 
 ## Not validatable, so not built
@@ -41,8 +41,9 @@ built unchecked:
 
 - IPv6: no link-local routing targets, DAD, MLD, router advertisements or SLAAC yet. The validator turns these off in Linux,
   so they are not part of the comparison.
-- OpenWrt backend: proves IPv4 and IPv6 addresses and static/default routes through real `uci`. VLAN, firewall and DHCP-pool rendering
-  are not proven yet, and netifd is not booted.
+- OpenWrt backend: real `uci` accepts and stores the rendered IPv4 and IPv6 addresses, static and default routes, bridge VLANs,
+  DHCP pools and NAT (zones, masquerade, static redirects). netifd is not booted and fw4 is not run, so this proves the stored
+  configuration, not OpenWrt's forwarding. ACLs are not rendered for OpenWrt yet.
 
 ## Still open for v1.0
 
