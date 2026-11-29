@@ -126,6 +126,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     if (n.ripng) { const {networks, passive, timers, splitHorizon, triggered} = n.ripng;
       out.ripng = {networks: [...networks], ...(passive ? {passive: [...passive]} : {}), ...(timers ? {timers: {...timers}} : {}),
         ...(splitHorizon !== undefined ? {splitHorizon} : {}), ...(triggered !== undefined ? {triggered} : {})}; }
+    if (n.ospf6) out.ospf6 = {...(n.ospf6.routerId ? {routerId: n.ospf6.routerId} : {}), interfaces: JSON.parse(JSON.stringify(n.ospf6.interfaces))};
     if (n.ospf) {
       const o = M.ospf(m, true);
       if (n.ospf.routerId) o.global.config["router-id"] = n.ospf.routerId;
@@ -165,7 +166,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const old = out.nodes[i], name = M.hostname(m);
   if (name !== device && out.nodes.some(x => x.name === name)) throw new Error(`${name} is already the name of another device`);
   const n = {name, kind: old.kind};
-  for (const [k, v] of Object.entries(old)) if (!["name", "kind", "ifaces", "ifaces6", "ra", "slaac", "gw", "gw6", "routes", "routes6", "services", "lldp", "vrrp", "rip", "ripng", "acl", "nat", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "stormControl", "monitor", "dhcpSnooping"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "kind", "ifaces", "ifaces6", "ra", "slaac", "gw", "gw6", "routes", "routes6", "services", "lldp", "vrrp", "rip", "ripng", "ospf6", "acl", "nat", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "stormControl", "monitor", "dhcpSnooping"].includes(k)) n[k] = v;
   const ports = portsOf(spec, device);
   const ifs = M.interfaces(m);
 
@@ -298,6 +299,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     if (s.lldp) n.lldp = {...s.lldp};
     if (s.vrrp?.some(g => g.ip)) n.vrrp = s.vrrp.filter(g => g.ip).map(g => ({...g}));
     if (s.rip && s.rip.networks.length) n.rip = JSON.parse(JSON.stringify(s.rip));
+    if (s.ospf6 && s.ospf6.routerId && Object.keys(s.ospf6.interfaces).length) n.ospf6 = JSON.parse(JSON.stringify(s.ospf6));
     if (s.ripng && s.ripng.networks.length) n.ripng = JSON.parse(JSON.stringify(s.ripng));
     if (s.acl) {
       const bind = {};

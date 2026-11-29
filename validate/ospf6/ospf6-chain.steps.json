@@ -1,0 +1,1 @@
+[{"wait": 14}, {"snapshot": "converged"}, {"ping": ["H1", "2001:db8:3::10"]}, {"linkDown": "R2:eth1"}, {"wait": 12}, {"snapshot": "R2-R3 cut"}, {"linkUp": "R2:eth1"}, {"wait": 14}, {"snapshot": "cable restored"}, {"ping": ["H1", "2001:db8:3::10"]}]
