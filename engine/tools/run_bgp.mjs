@@ -24,8 +24,8 @@ net.taps.add((n, i, f) => {
 });
 for (const s of steps) {
   if (s.wait !== undefined) { clock += s.wait; net.run(clock); if (net.time < clock) net.time = clock; }
-  else if (s.linkDown) net.setLink(s.linkDown, false);
-  else if (s.linkUp) net.setLink(s.linkUp, true);
+  else if (s.linkDown) { net.setLink(s.linkDown, false); out.push({t: net.time, link: s.linkDown}); }
+  else if (s.linkUp) { net.setLink(s.linkUp, true); out.push({t: net.time, link: s.linkUp}); }
   else if (s.ping) {
     net.flushCaches();
     const r = ping(net, s.ping[0], s.ping[1], {timeout: 2});

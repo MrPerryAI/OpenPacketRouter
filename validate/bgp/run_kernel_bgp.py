@@ -242,8 +242,8 @@ def kernel_run(name):
         for s in steps:
             if "wait" in s:
                 clock += s["wait"]; time.sleep(max(0.0, k.t0 + clock - time.time()))
-            elif "linkDown" in s: k.link(s["linkDown"], False)
-            elif "linkUp" in s: k.link(s["linkUp"], True)
+            elif "linkDown" in s: k.link(s["linkDown"], False); out.append({"t": time.time() - k.t0, "link": s["linkDown"]})
+            elif "linkUp" in s: k.link(s["linkUp"], True); out.append({"t": time.time() - k.t0, "link": s["linkUp"]})
             elif "ping" in s:
                 k.flush(); r = k.act({"do": "ping", "src": s["ping"][0], "dst": s["ping"][1], "timeout": 2})
                 out.append({"t": time.time() - k.t0, "ping": s["ping"], "result": r}); clock = max(clock, time.time() - k.t0)
@@ -320,6 +320,16 @@ def updates(win):
     return {c: v for c, v in sorted(t.items())}
 
 
+def since_link(run, snap, win):
+    """The packets of a snapshot's window that come after the last cable cut or restore in that window. KEEPALIVEs are counted from there:
+    before it the window still holds the steady state of the previous snapshot, whose timers are phased arbitrarily against the cut."""
+    steps = run["steps"]; i = steps.index(snap)
+    start = max([y["t"] for y in steps[:i] if "snapshot" in y] or [-1])
+    cuts = [x["t"] for x in steps[:i] if "link" in x and x["t"] >= start]
+    j = max(cuts) if cuts else None
+    return win if j is None else [p for p in win if p["t"] >= j]
+
+
 def keepalives(wins, end):
     """KEEPALIVEs per cable direction over a window aligned on both sides, as the VRRP validator counts adverts: from the first KEEPALIVE
     in the window, over a whole number of intervals that ends before `end` (mid-interval). The number of intervals is the same on both
@@ -368,7 +378,7 @@ def compare(name, eng, kr):
         checks["message types on every cable"] = kinds(ewin) == kinds(kwin)
         checks["OPEN and NOTIFICATION counts"] = counts(ewin) == counts(kwin)
         checks["UPDATEs and End-of-RIB per prefix on every cable"] = updates(ewin) == updates(kwin)
-        eka, kka = keepalives((ewin, kwin), min(es["t"], ks["t"])); checks["KEEPALIVE counts (aligned window)"] = eka == kka
+        eka, kka = keepalives((since_link(eng, es, ewin), since_link(kr, ks, kwin)), min(es["t"], ks["t"])); checks["KEEPALIVE counts (aligned window)"] = eka == kka
         ok = all(v is not False for v in checks.values())
         rows.append((name, es["snapshot"], "; ".join(f"{r}: {up_text(v)}" for r, v in es["routers"].items()),
                      ", ".join(f'{c} {"–" if v is None else "✓" if v else "✗"}' for c, v in checks.items()), "✓" if ok else "✗"))
