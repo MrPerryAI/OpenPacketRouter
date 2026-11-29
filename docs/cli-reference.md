@@ -130,6 +130,14 @@ Selecting an interface; turning it off and on; addresses; shaping.
 | `no loss` | interface | all devices | Stop dropping frames |
 | `ipv6 address PREFIX` | interface | routers, hosts, servers | IPv6 settings of this interface. With `address`: Set the interface's IPv6 address. |
 | `no ipv6 address` | interface | routers, hosts, servers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `address`: Remove the interface's IPv6 address. |
+| `ipv6 address autoconfig` | interface | hosts, servers | IPv6 settings of this interface. With `address`: Set the interface's IPv6 address; `autoconfig`: Build an address and a default gateway from router advertisements heard on this cable. |
+| `no ipv6 address autoconfig` | interface | hosts, servers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `address`: Remove the interface's IPv6 address. With `autoconfig`: Stop listening for router advertisements here. |
+| `ipv6 nd prefix PREFIX` | interface | routers | IPv6 settings of this interface. With `nd`: Neighbor discovery: the router advertisements this interface sends; `prefix`: Advertise this /64 network so hosts on the cable can build addresses in it. |
+| `ipv6 nd interval SECONDS` | interface | routers | IPv6 settings of this interface. With `nd`: Neighbor discovery: the router advertisements this interface sends; `interval`: Seconds between unsolicited advertisements. |
+| `ipv6 nd router-lifetime SECONDS` | interface | routers | IPv6 settings of this interface. With `nd`: Neighbor discovery: the router advertisements this interface sends; `router-lifetime`: How long hosts may use this router as their default gateway (0 = not a gateway). |
+| `ipv6 nd valid-lifetime SECONDS` | interface | routers | IPv6 settings of this interface. With `nd`: Neighbor discovery: the router advertisements this interface sends; `valid-lifetime`: How long an address built from the advertised network stays usable. |
+| `ipv6 nd preferred-lifetime SECONDS` | interface | routers | IPv6 settings of this interface. With `nd`: Neighbor discovery: the router advertisements this interface sends; `preferred-lifetime`: How long such an address is preferred for new connections. |
+| `no ipv6 nd` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `nd`: Stop sending router advertisements on this interface and forget their settings. |
 
 ### Ip-routing
 

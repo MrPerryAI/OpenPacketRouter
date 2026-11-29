@@ -39,6 +39,8 @@
         "ifaces": {"type": "object", "description": "name → address; \"eth0.10\" is an 802.1Q subinterface of eth0 in VLAN 10", "propertyNames": {"pattern": "^[^.:]+(\\.[0-9]{1,4})?$"}, "additionalProperties": {"oneOf": [{"$ref": "#/$defs/cidr"}, {"const": "dhcp"}]}},
         "ifaces6": {"type": "object", "description": "IPv6: name → address like 2001:db8::1/64 (one per interface)", "additionalProperties": {"$ref": "#/$defs/cidr6"}},
         "gw6": {"$ref": "#/$defs/ipv6"},
+        "slaac": {"type": "array", "description": "interfaces that build an address and a default gateway from router advertisements", "minItems": 1, "items": {"type": "string"}},
+        "ra": {"type": "object", "description": "router advertisements: interface name → {prefix (a /64), interval, routerLifetime, validLifetime, preferredLifetime} (routers only)", "additionalProperties": {"type": "object", "required": ["prefix"], "additionalProperties": false, "properties": {"prefix": {"$ref": "#/$defs/cidr6"}, "interval": {"type": "number", "minimum": 1}, "routerLifetime": {"type": "integer", "minimum": 0, "maximum": 9000}, "validLifetime": {"type": "integer", "minimum": 0}, "preferredLifetime": {"type": "integer", "minimum": 0}}}},
         "routes6": {"type": "array", "description": "[[prefix/len, next hop]]", "items": {"type": "array", "prefixItems": [{"$ref": "#/$defs/cidr6"}, {"$ref": "#/$defs/ipv6"}], "minItems": 2, "maxItems": 2}},
         "gw": {"$ref": "#/$defs/ipv4"},
         "routes": {"type": "array", "items": {"type": "array", "prefixItems": [{"$ref": "#/$defs/cidr"}, {"$ref": "#/$defs/ipv4"}], "minItems": 2, "maxItems": 2}},

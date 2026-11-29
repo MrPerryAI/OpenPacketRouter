@@ -83,6 +83,29 @@ export const HANDLERS = {
     need(v6 && Object.keys(v6.addresses.address).length, "This interface has no IPv6 address");
     v6.addresses.address = {};
   },
+  "ipv6.autoconfig": ctx => { const v6 = M.ipv6(curIface(ctx)); v6.config = {...v6.config, autoconfig: true}; },
+  "ipv6.no-autoconfig": ctx => {
+    const v6 = M.ipv6(curIface(ctx), false);
+    need(v6?.config?.autoconfig, "This interface is not autoconfigured");
+    delete v6.config.autoconfig;
+  },
+  "ipv6.nd.prefix": (ctx, [prefix]) => {
+    const c = parseCidr6(prefix);
+    need(c.prefix === 64, "Hosts build 64-bit interface identifiers, so the advertised network must be a /64");
+    const v6 = M.ipv6(curIface(ctx));
+    v6["router-advertisement"] = {config: {...(v6["router-advertisement"]?.config || {}), prefix: c.cidr}};
+  },
+  ...Object.fromEntries([["interval", "interval"], ["router-lifetime", "routerLifetime"], ["valid-lifetime", "validLifetime"], ["preferred-lifetime", "preferredLifetime"]].map(([cmd, key]) =>
+    [`ipv6.nd.${cmd}`, (ctx, [n]) => {
+      const ra = M.raOf(curIface(ctx));
+      need(ra, "Give the interface a network to advertise first: ipv6 nd prefix PREFIX");
+      ra[key] = +n;
+    }])),
+  "ipv6.nd.remove": ctx => {
+    const v6 = M.ipv6(curIface(ctx), false);
+    need(v6?.["router-advertisement"], "This interface sends no router advertisements");
+    delete v6["router-advertisement"];
+  },
   "static6.add": (ctx, [prefix, via]) => {
     const net = parseCidr6(prefix).cidr, nh = intToIp6(ip6ToInt(via));
     const r = M.statics(ctx.model)[net] ||= {prefix: net, config: {prefix: net}, "next-hops": {"next-hop": {}}};
