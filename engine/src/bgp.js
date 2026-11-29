@@ -3,7 +3,7 @@
 // copied from any implementation.
 //
 //   - cfg: {asn, routerId?, networks: ["10.1.0.0/24"], timers?: {keepalive, hold, connect},
-//           neighbors: [{ip, remoteAs, localPref?, nextHopSelf?, passive?, timers?}]}. A passive neighbor never dials, it only accepts. The router ID is `routerId`, or the
+//           neighbors: [{ip, remoteAs, localPref?, med?, nextHopSelf?, passive?, timers?}]}. A passive neighbor never dials, it only accepts. The router ID is `routerId`, or the
 //           highest interface address. A neighbor in another AS is an eBGP peer, in our AS an iBGP peer.
 //   - Messages (OPEN, KEEPALIVE, UPDATE, NOTIFICATION) ride the engine's TCP (tcp.js) as `tcp.data = {bgp: {...}}`.
 //     Router k of the topology (in spec order) opens its connections 1 + 0.1 k seconds after start (and retries 0.1 k s late), so the first
@@ -15,8 +15,8 @@
 //   - A `network` statement is advertised only while the router has that exact prefix in its table (connected,
 //     static, OSPF or RIP). Origin IGP.
 //   - Path selection (RFC 4271 9.1.2.2, with bgpd's tie-breaks): reachable next hop; highest local preference
-//     (default 100); shortest AS path; lowest origin; eBGP over iBGP; if both are eBGP the older path; lowest router
-//     ID; lowest peer address. MED, weight, communities and policy are not modeled.
+//     (default 100); shortest AS path; lowest origin; lowest MED; eBGP over iBGP; if both are eBGP the older path; lowest router
+//     ID; lowest peer address. MED (lower wins, compared only between paths from the same neighbor AS, a missing MED counts as 0; a neighbor's `med` sets it on everything sent to that peer, and a received MED goes to iBGP peers but not to other ASes), then as above. Weight, communities and other policy are not modeled.
 //   - Advertising: the best path goes to every peer. A route learned from an iBGP peer does not go to another iBGP
 //     peer or back to that peer. An eBGP route does go back to the eBGP peer it came from, and with that peer's own AS
 //     in the path: bgpd does this too (no split horizon, no sender-side loop check), and the receiver drops it as a
@@ -40,7 +40,7 @@ export class Bgp {
     this.peers = new Map();
     for (const n of cfg.neighbors || []) {
       const t = {...this.timers, ...(n.timers || {})}; if (t.keepalive == null) t.keepalive = Math.floor(t.hold / 3);
-      this.peers.set(n.ip, {ip: n.ip, remoteAs: n.remoteAs, ebgp: n.remoteAs !== cfg.asn, localPref: n.localPref ?? null, nextHopSelf: !!n.nextHopSelf, passive: !!n.passive, t,
+      this.peers.set(n.ip, {ip: n.ip, remoteAs: n.remoteAs, ebgp: n.remoteAs !== cfg.asn, localPref: n.localPref ?? null, med: n.med ?? null, nextHopSelf: !!n.nextHopSelf, passive: !!n.passive, t,
         state: "Idle", conn: null, cur: null, cands: [], initDone: false, connectAt: 0, rid: null, hold: null, keepalive: null, adjIn: new Map(), adjOut: new Map(), gen: 0, timers: {}});
     }
     this.paths = new Map();   // cidr -> [path]; path {cidr, net, mask, len, from: peer ip | null, ebgp, rid, t, origin, asPath, nextHop, localPref}
@@ -226,7 +226,7 @@ export class Bgp {
         }
         const c = parseCidr(cidr); p.adjIn.set(cidr, true); this.rank.set(cidr, ++this.rankN);
         this._addPath({cidr, net: c.net, mask: c.mask, len: c.prefix, from: p.ip, ebgp: p.ebgp, rid: p.rid, t: this.net.time, origin: a.origin, asPath: [...a.asPath],
-          nextHop: a.nextHop, localPref: p.ebgp ? (p.localPref ?? 100) : (a.localPref ?? 100)});
+          nextHop: a.nextHop, med: a.med ?? 0, localPref: p.ebgp ? (p.localPref ?? 100) : (a.localPref ?? 100)});
         changed = true;
       }
     }
@@ -234,7 +234,7 @@ export class Bgp {
   }
   /** RFC 4271 9.1.2.2 with bgpd's tie-breaks: negative when a is better than b. */
   _cmp(a, b) {
-    return (b.localPref - a.localPref) || (a.asPath.length - b.asPath.length) || (ORIGIN[a.origin] - ORIGIN[b.origin]) || ((a.ebgp ? 0 : 1) - (b.ebgp ? 0 : 1))
+    return (b.localPref - a.localPref) || (a.asPath.length - b.asPath.length) || (ORIGIN[a.origin] - ORIGIN[b.origin]) || (a.asPath[0] === b.asPath[0] ? (a.med ?? 0) - (b.med ?? 0) : 0) || ((a.ebgp ? 0 : 1) - (b.ebgp ? 0 : 1))
       || ((a.ebgp && b.ebgp) ? a.t - b.t : 0) || cmpIp(a.rid, b.rid) || (a.from === null ? -1 : b.from === null ? 1 : cmpIp(a.from, b.from));
   }
   /** bgpd runs best-path selection from a work queue that holds each batch for 50 ms; routes received (or lost) within that time are decided together. */
@@ -261,9 +261,9 @@ export class Bgp {
     const mine = this.node.ifaces[r.iface].ip, i = this.node.ifaces[r.iface];
     if (p.ebgp) {
       const third = b.from !== null && !p.nextHopSelf && b.nextHop !== p.ip && inSubnet(b.nextHop, i.net, i.mask);
-      return {origin: b.origin, asPath: [this.asn, ...b.asPath], nextHop: third ? b.nextHop : mine};
+      return {origin: b.origin, asPath: [this.asn, ...b.asPath], nextHop: third ? b.nextHop : mine, ...(p.med != null ? {med: p.med} : {})};   // MED is not passed on to another AS: only the one a peer's out policy sets
     }
-    return {origin: b.origin, asPath: [...b.asPath], nextHop: b.from === null || p.nextHopSelf ? mine : b.nextHop, localPref: b.localPref};
+    return {origin: b.origin, asPath: [...b.asPath], nextHop: b.from === null || p.nextHopSelf ? mine : b.nextHop, localPref: b.localPref, ...(p.med != null ? {med: p.med} : b.med ? {med: b.med} : {})};
   }
   _sendAll(p) {
     const want = new Map();
