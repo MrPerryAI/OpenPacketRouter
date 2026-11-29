@@ -6,6 +6,17 @@ import * as M from "../model.js";
 
 const netOf = (ip, len) => { const n = ip.split(".").reduce((a, o) => a * 256 + +o, 0), size = 2 ** (32 - len), b = Math.floor(n / size) * size;
   return [24, 16, 8, 0].map(s => Math.floor(b / 2 ** s) % 256).join("."); };
+/** One interface of the spec's ospf6 block as ospf6d lines. The engine's cost default is 10, so the cost is always written (ospf6d would derive one from the bandwidth). */
+function ospf6IfLines(c) {
+  if (!c) return [];
+  const l = [" ipv6 ospf6 area 0.0.0.0", ` ipv6 ospf6 cost ${c.cost ?? 10}`];
+  if (c.priority !== undefined) l.push(` ipv6 ospf6 priority ${c.priority}`);
+  if (c.hello !== undefined) l.push(` ipv6 ospf6 hello-interval ${c.hello}`);
+  if (c.dead !== undefined) l.push(` ipv6 ospf6 dead-interval ${c.dead}`);
+  if (c.retransmit !== undefined) l.push(` ipv6 ospf6 retransmit-interval ${c.retransmit}`);
+  if (c.passive) l.push(" ipv6 ospf6 passive");
+  return l;
+}
 function ospfIfLines(oi) {
   if (!oi) return [];
   const c = oi.config, t = oi.timers.config, l = [];
@@ -23,13 +34,13 @@ const RIP_SPLIT = {simple: " ip rip split-horizon", poisoned: " ip rip split-hor
 
 export function frrConfig(model, {ports = Object.keys(M.interfaces(model))} = {}) {
   const out = [`hostname ${M.hostname(model)}`, "!"];
-  const rip = M.services(model).rip, ripng = M.services(model).ripng;
+  const rip = M.services(model).rip, ripng = M.services(model).ripng, o6 = M.services(model).ospf6;
   for (const p of ports) {
     const ifc = M.iface(model, p, false); if (!ifc) continue;
     const addrs = M.addressesOf(ifc), addrs6 = M.addressesOf6(ifc);
     const oi = M.ospfIf(model, p, false);
     if (!addrs.length && !addrs6.length && ifc.config.enabled !== false && !oi) continue;
-    out.push(`interface ${p}`, ...addrs.map(a => ` ip address ${a.ip}/${a.prefixLength}`), ...addrs6.map(a => ` ipv6 address ${a.ip}/${a.prefixLength}`), ...(ifc.config.enabled === false ? [" shutdown"] : []), ...ospfIfLines(oi), ...(rip && rip.splitHorizon && RIP_SPLIT[rip.splitHorizon] ? [RIP_SPLIT[rip.splitHorizon]] : []), ...(ripng && addrs6.length && ripng.splitHorizon && RIPNG_SPLIT[ripng.splitHorizon] ? [RIPNG_SPLIT[ripng.splitHorizon]] : []), "exit", "!");
+    out.push(`interface ${p}`, ...addrs.map(a => ` ip address ${a.ip}/${a.prefixLength}`), ...addrs6.map(a => ` ipv6 address ${a.ip}/${a.prefixLength}`), ...(ifc.config.enabled === false ? [" shutdown"] : []), ...ospfIfLines(oi), ...ospf6IfLines(o6?.interfaces?.[p]), ...(rip && rip.splitHorizon && RIP_SPLIT[rip.splitHorizon] ? [RIP_SPLIT[rip.splitHorizon]] : []), ...(ripng && addrs6.length && ripng.splitHorizon && RIPNG_SPLIT[ripng.splitHorizon] ? [RIPNG_SPLIT[ripng.splitHorizon]] : []), "exit", "!");
   }
   for (const r of M.staticList(model)) out.push(`ip route ${r.prefix} ${r.nextHop}`);
   for (const r of M.staticList6(model)) out.push(`ipv6 route ${r.prefix} ${r.nextHop}`);
@@ -53,6 +64,11 @@ export function frrConfig(model, {ports = Object.keys(M.interfaces(model))} = {}
     if (rip.timers) out.push(` timers basic ${rip.timers.update} ${rip.timers.timeout} ${rip.timers.garbage}`);
     for (const n of rip.networks) out.push(` network ${n}`);
     for (const i of rip.passive || []) out.push(` passive-interface ${i}`);
+    out.push("exit");
+  }
+  if (o6) {
+    out.push("router ospf6");
+    if (o6.routerId) out.push(` ospf6 router-id ${o6.routerId}`);
     out.push("exit");
   }
   if (ripng) {   // `triggered: false` is a teaching switch of the engine; ripngd has no such setting, so it is not rendered
