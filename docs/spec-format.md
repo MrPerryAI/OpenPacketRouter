@@ -98,6 +98,7 @@ frame counts don't depend on the order of actions — the same rule the Linux va
 | `syslog` | `src`, `dst`, `message` | `tag` (default `user`), `facility` (default `user`), `severity` (default `notice`), `settle` s. Sends one RFC 3164 datagram to UDP 514 and returns `received`: the messages the destination's syslog service stored. Text: `<PRI>Mmm dd hh:mm:ss HOST TAG: MESSAGE` (the engine's clock is a fixed day). Validated against util-linux `logger` in `validate/services/`. |
 | `udp` | `src`, `dst`, `port` | |
 | `udpBurst` | `src`, `dst`, `port`, `count`, `size` | sends `count` UDP datagrams of `size` bytes back to back, to load a shaped link |
+| `dropOnce` | `cable`, `dataSegment` | arms one lost segment: the `dataSegment`-th TCP segment with payload leaving `cable` (`"C:eth0"`) reaches the far end of the cable and is lost there; ARP, SYN, ACK and FIN do not count; use before a `tcp` action to make fast retransmit visible |
 | `wait` | `seconds` | Pauses simulated time, so MAC entries age. Actions flush caches first unless `"keepCaches": true`; put it on the actions around a `wait`. |
 | `macTable` | `switch` | The switch's MAC table now: `{vlan, mac, port, age}` per entry. |
 | `dhcp` | `src` | `iface` (default: the first interface marked `"dhcp"`), `tries` (3), `interval` (1 s). Runs a DHCP client; the result is the address, server and lease. |

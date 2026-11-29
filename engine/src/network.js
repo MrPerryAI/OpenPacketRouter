@@ -513,6 +513,10 @@ export class Network {
     this.counters.set(key, (this.counters.get(key) || 0) + 1);
     const peer = i.peer;
     if (this.taps) for (const t of this.taps) t(node, ifname, frame);
+    if (this.dropOnce) {   // the `dropOnce` action: the cable carries the frame, the far end loses it (Linux: an nft ingress rule on the peer's device)
+      const r = this.dropOnce.find(x => !x.done && x.cable === `${node.name}:${ifname}`);
+      if (r && frame.type === "ipv4" && frame.ip.proto === "tcp" && frame.ip.tcp.len > 0 && ++r.seen === r.n) { r.done = true; this.log(i.peer.node.name, "drop-once", `TCP segment ${r.n} with payload from ${r.cable} dropped on arrival`); return; }
+    }
     this._after(l.delay, () => peer.node.receive(peer.name, frame));
   }
   /** daemon events (protocol timers) don't keep run() going when nothing else is pending. */
