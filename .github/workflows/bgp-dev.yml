@@ -1,0 +1,18 @@
+name: BGP dev (temporary, bgp validator only)
+on:
+  pull_request:
+    paths: [".github/workflows/bgp-dev.yml"]
+jobs:
+  bgp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: BGP vs bgpd
+        run: |
+          sudo aa-status 2>/dev/null | grep -iE 'frr|bgpd|zebra' || true
+          f=$(grep -lE '^ *profile +bgpd\b' /etc/apparmor.d/* 2>/dev/null | head -1)
+          if [ -n "$f" ]; then sudo apparmor_parser -R "$f"; fi
+          validate/docker/run.sh bgp

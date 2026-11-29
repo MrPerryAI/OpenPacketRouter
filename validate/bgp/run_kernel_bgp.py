@@ -366,7 +366,7 @@ def compare(name, eng, kr):
                 ec_, kc_ = counts(ewin), counts(kwin)
                 d["counts"] = {c: {"engine": ec_.get(c), "linux": kc_.get(c)} for c in sorted(set(ec_) | set(kc_)) if ec_.get(c) != kc_.get(c)}
                 # both directions of the cable pair, every message but KEEPALIVE, with its time in the window: shows who opened which TCP connection first
-                tr = lambda win: sorted([[round(q["t"] - win[0]["t"], 2), q["cable"], q["type"]] for q in win if q["type"] != "keepalive"])[:16]
+                tr = lambda win: sorted([[round(q["t"] - win[0]["t"], 2), q["cable"], q["type"]] for q in win if q["type"] != "keepalive"], key=lambda r: (r[0], str(r[1]), r[2]))[:16]
                 d["counts trace"] = {"engine": tr(ewin), "linux": tr(kwin)}
             if not checks["UPDATE count and order on every cable"]:
                 eu, ku = updates(ewin), updates(kwin)
