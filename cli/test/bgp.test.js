@@ -30,11 +30,12 @@ for (const name of NETS) test(`round trip: validate/bgp/${name}`, () => {
 test("configure BGP by hand, then read it back", () => {
   const spec = {format: "openpacketrouter.spec/1", name: "x", nodes: [{name: "R", kind: "router", ifaces: {eth0: "10.0.0.1/24"}}], links: []};
   const b = engineBackend(spec), s = createSession(b, "R", {mode: "config"});
-  for (const l of ["router bgp 65001", "bgp router-id 1.1.1.1", "neighbor 10.0.0.2 remote-as 65002", "neighbor 10.0.0.2 next-hop-self", "neighbor 10.0.0.2 local-preference 200",
+  for (const l of ["router bgp 65001", "bgp router-id 1.1.1.1", "neighbor 10.0.0.2 remote-as 65002", "neighbor 10.0.0.2 next-hop-self", "neighbor 10.0.0.2 passive", "neighbor 10.0.0.2 local-preference 200",
     "network 10.1.0.0/24", "timers bgp 1 3", "timers connect 5"]) assert.ok(!s.exec(l).output.startsWith("%"), l);
   assert.equal(s.prompt(), "R(config-router)#");
   assert.deepEqual(b.spec().nodes[0].bgp, {asn: 65001, routerId: "1.1.1.1", networks: ["10.1.0.0/24"], timers: {keepalive: 1, hold: 3, connect: 5},
-    neighbors: [{ip: "10.0.0.2", remoteAs: 65002, nextHopSelf: true, localPref: 200}]});
+    neighbors: [{ip: "10.0.0.2", remoteAs: 65002, nextHopSelf: true, passive: true, localPref: 200}]});
+  assert.match(frrConfig(b.getConfig("R")), / neighbor 10\.0\.0\.2 passive/);
   assert.match(s.exec("neighbor 10.0.0.9 next-hop-self").output, /^%.*No BGP neighbor/);
   assert.match(s.exec("timers bgp 1 2").output, /^%.*at least 3/);
   s.exec("no neighbor 10.0.0.2"); s.exec("no network 10.1.0.0/24"); s.exec("no timers bgp"); s.exec("no timers connect");

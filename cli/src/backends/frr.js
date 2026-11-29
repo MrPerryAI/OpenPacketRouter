@@ -71,6 +71,7 @@ export function frrConfig(model, {ports = Object.keys(M.interfaces(model))} = {}
     for (const x of bgp.neighbors) {
       out.push(` neighbor ${x.ip} remote-as ${x.remoteAs}`);
       if (t.connect !== undefined) out.push(` neighbor ${x.ip} timers connect ${t.connect}`);
+      if (x.passive) out.push(` neighbor ${x.ip} passive`);
     }
     out.push(" address-family ipv4 unicast");
     for (const n of bgp.networks) out.push(`  network ${n}`);

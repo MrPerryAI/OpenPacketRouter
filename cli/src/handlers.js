@@ -321,6 +321,8 @@ export const HANDLERS = {
   "bgp.no-neighbor": (ctx, [ip]) => { const b = bgp(ctx); bgpPeer(ctx, ip); b.neighbors = b.neighbors.filter(x => x.ip !== ip); },
   "bgp.next-hop-self": (ctx, [ip]) => { bgpPeer(ctx, ip).nextHopSelf = true; },
   "bgp.no-next-hop-self": (ctx, [ip]) => { delete bgpPeer(ctx, ip).nextHopSelf; },
+  "bgp.passive": (ctx, [ip]) => { bgpPeer(ctx, ip).passive = true; },
+  "bgp.no-passive": (ctx, [ip]) => { delete bgpPeer(ctx, ip).passive; },
   "bgp.local-preference": (ctx, [ip, n]) => { bgpPeer(ctx, ip).localPref = +n; },
   "bgp.no-local-preference": (ctx, [ip]) => { delete bgpPeer(ctx, ip).localPref; },
   "bgp.network": (ctx, [n]) => { const b = bgp(ctx); if (!b.networks.includes(n)) b.networks.push(n); },

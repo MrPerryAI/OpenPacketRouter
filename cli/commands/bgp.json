@@ -151,6 +151,43 @@
    "kinds": [
     "router"
    ],
+   "syntax": "neighbor ADDRESS passive",
+   "args": {
+    "ADDRESS": "ipv4-address"
+   },
+   "handler": "bgp.passive",
+   "help": {
+    "neighbor": "A BGP peer",
+    "ADDRESS": "The peer's address",
+    "passive": "Wait for the peer to connect, never dial it ourselves"
+   }
+  },
+  {
+   "modes": [
+    "config-bgp"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no neighbor ADDRESS passive",
+   "args": {
+    "ADDRESS": "ipv4-address"
+   },
+   "handler": "bgp.no-passive",
+   "help": {
+    "no": "Undo a setting",
+    "neighbor": "A BGP peer",
+    "ADDRESS": "The peer's address",
+    "passive": "Dial the peer again (the default)"
+   }
+  },
+  {
+   "modes": [
+    "config-bgp"
+   ],
+   "kinds": [
+    "router"
+   ],
    "syntax": "neighbor ADDRESS local-preference N",
    "args": {
     "ADDRESS": "ipv4-address",

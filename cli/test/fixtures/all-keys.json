@@ -193,6 +193,7 @@
       "ip": "10.0.10.2",
       "remoteAs": 65002,
       "nextHopSelf": true,
+      "passive": true,
       "localPref": 200
      }
     ]

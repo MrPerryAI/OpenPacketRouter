@@ -170,6 +170,7 @@ export function configLines(model, {kind, ports}) {
     for (const x of b.neighbors) {
       out.push(` neighbor ${x.ip} remote-as ${x.remoteAs}`);
       if (x.nextHopSelf) out.push(` neighbor ${x.ip} next-hop-self`);
+      if (x.passive) out.push(` neighbor ${x.ip} passive`);
       if (x.localPref !== undefined) out.push(` neighbor ${x.ip} local-preference ${x.localPref}`);
     }
     for (const n of b.networks) out.push(` network ${n}`);
