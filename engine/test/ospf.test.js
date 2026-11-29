@@ -304,3 +304,10 @@ test("remover phase: whether the remover was armed at start-up decides if R2 sti
   assert.ok(!a.back.some(t => t.includes("3:10.5.0.0#1")), "nothing comes back: " + a.back);
   assert.ok(a.passes.length === 1 && a.passes[0] >= 63 && a.passes[0] <= 64, "passes: " + a.passes);
 });
+
+test("run_ospf tool: the ospf-areas run records OSPF packets per cable (the validator compares them)", async () => {
+  const {execFileSync} = await import("node:child_process"), d = new URL("../../validate/ospf/", import.meta.url).pathname;
+  const out = JSON.parse(execFileSync("node", [new URL("../tools/run_ospf.mjs", import.meta.url).pathname, d + "ospf-areas.net", d + "ospf-areas.steps.json"], {maxBuffer: 1 << 28}));
+  assert.ok(out.packets.length > 100, "packets: " + out.packets.length);
+  for (const t of ["hello", "dd", "lsr", "lsu", "ack"]) assert.ok(out.packets.some(p => p.type === t), "has " + t);
+});

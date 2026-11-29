@@ -13,6 +13,17 @@ const net = Network.fromSpec(JSON.parse(fs.readFileSync(specFile, "utf8")));
 const steps = JSON.parse(fs.readFileSync(stepsFile, "utf8"));
 const packets = [], out = [];
 let clock = 0, linkN = -1;
+net.taps.add((n, i, f) => {
+  const cable = `${n.name}:${i}>${n.ifaces[i].peer.node.name}:${n.ifaces[i].peer.name}`, t = net.time;
+  const o = f.type === "ipv4" && f.ip.ospf;
+  if (!o) return;
+  const p = {t, cable, src: f.ip.src, dst: f.ip.dst, ttl: f.ip.ttl, type: o.type, routerId: o.routerId};
+  if (o.type === "hello") Object.assign(p, {mask: o.mask, helloInterval: o.helloInterval, deadInterval: o.deadInterval, options: o.options,
+    priority: o.priority, dr: o.dr, bdr: o.bdr, neighbors: [...o.neighbors].sort()});
+  if (o.type === "lsu") p.lsas = o.lsas.map(l => `${l.type}:${l.id}/${l.adv}#${(l.seq & 0xff).toString(16)}`);   // for debugging a mismatch; only `type` is compared
+  if (o.type === "ack") p.lsas = o.headers.map(l => `${l.type}:${l.id}/${l.adv}#${(l.seq & 0xff).toString(16)}`);
+  packets.push(p);
+});
 // Optional third argument: {router: start-up arming time of ospfd's MaxAge remover in seconds after the start, or null for "not armed at start-up"}.
 // ospfd arms that timer on its first MaxAge LSA; whether that happens during start-up is a race of its own, so the validator reads it from ospfd's debug log
 // (every later pass is the engine's own 60 s rule). Output "removerPasses": {router: [pass times]}, and "linkTimes" for event-relative comparison.
