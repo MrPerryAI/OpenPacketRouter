@@ -65,7 +65,7 @@ class BgpNet(l3.KernelNet):
         self.t0 = time.time()
         # Load the config through vtysh, last router first. A neighbor pair has one dialing end (the earlier router in the spec) and one
         # passive end (`neighbor X passive`), so there are no connection collisions to race, and the passive end is always configured and
-        # listening before the dialing end's config is loaded. Each load takes about 25 ms, which is the engine's stagger between routers.
+        # listening before the dialing end's config is loaded. Each load takes about 35 ms (33-37 ms in five CI runs), which is the engine's stagger between routers.
         for i, n in enumerate(reversed(routers)):
             if i == 1: time.sleep(6)   # the first router loaded is passive toward everyone: give its listening socket time before anyone dials it
             d = self.frr[n["name"]]; c = self.conf_dir(n["name"])
