@@ -65,6 +65,7 @@ export class Ospf {
     this.ifs = new Map();                    // ifname -> interface state
     this.lsdb = new Map();                   // "type|id|adv" -> LSA {type, id, adv, seq, age0, t0, body, maxAge}
     this.originated = new Map();             // key -> {t, pending}
+    this.removerPasses = [];                 // when the MaxAge remover ran (for the validator)
     this.routes = []; this.started = false; this.spfTimer = null; this.ddCounter = 0;
   }
 
@@ -431,8 +432,11 @@ export class Ospf {
    *  acknowledge leaves the database, unless a neighbor is in Exchange or Loading; if any is left, the timer is armed again. So how long
    *  a flushed LSA stays depends on when the router's first MaxAge LSA of that round arrived (ospfd's maxage-delay works like this). */
   _gcMaxAge() {
-    if (this.removerFixed || this.tMaxAge || ![...this.lsdb.values()].some(l => this._isMaxAge(l))) return;
-    this.tMaxAge = this._after(MAXAGE_KEEP, () => { this.tMaxAge = null; this._sweepMaxAge(); this._gcMaxAge(); });
+    if (this.removerHold || this.tMaxAge || ![...this.lsdb].some(([k, l]) => this._isMaxAge(l) && !(this.removerIgnore && this.removerIgnore.has(k)))) return;
+    this._armRemover();
+  }
+  _armRemover() {
+    this.tMaxAge = this._after(MAXAGE_KEEP, () => { this.tMaxAge = null; this.removerPasses.push(this.net.time); this._sweepMaxAge(); this._gcMaxAge(); });
   }
   /** The remover's pass: every MaxAge LSA that no neighbor still has to acknowledge leaves the database, unless a neighbor is in Exchange or Loading. */
   _sweepMaxAge() {
@@ -443,10 +447,17 @@ export class Ospf {
       if (![...this.ifs.values()].some(x => [...x.nbrs.values()].some(m => m.rxmt.has(k)))) { this.lsdb.delete(k); this._spf(); }
     }
   }
-  /** Validation only: the remover no longer arms itself; the caller says when ospfd's remover ran (the times come from ospfd's debug log, because whether
-   *  ospfd's timer was already armed at start-up depends on a start-up race of its own), and `removerRuns(dt)` runs one pass dt seconds from now. */
-  fixRemover() { this.removerFixed = true; this.tMaxAge = this._off(this.tMaxAge); }
-  removerRuns(dt) { this._after(dt, () => this._sweepMaxAge()); }
+  /** Validation only. Whether ospfd's remover timer was armed during start-up (a MaxAge LSA flushed within the first seconds) is a race of ospfd's own, so the
+   *  validator reads it from ospfd's debug log and says it here: `removerStartup(t)` arms the timer t seconds after the start, `removerStartup(null)` keeps the
+   *  router from arming it on MaxAge LSAs that exist before `removerRelease()` (the first cable event); after that the rule above decides every pass. */
+  removerStartup(t) {
+    this.removerHold = true;
+    if (t != null) this._after(t, () => { this.removerHold = false; if (!this.tMaxAge) this._armRemover(); });
+  }
+  removerRelease() {
+    if (!this.removerHold) return;
+    this.removerHold = false; this.removerIgnore = new Set([...this.lsdb].filter(([, l]) => this._isMaxAge(l)).map(([k]) => k)); this._gcMaxAge();
+  }
 
   // ----- the database -----
   _age(l) { return l.maxAge ? MAX_AGE : Math.min(MAX_AGE, Math.floor(l.age0 + (this.net.time - l.t0))); }

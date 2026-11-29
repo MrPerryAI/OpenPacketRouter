@@ -324,19 +324,48 @@ def read_pcap(path):
     return out
 
 
+REMOVER_DELAY = 60.0       # ospfd runs its MaxAge remover this long after it armed the timer (first MaxAge LSA)
+REMOVER_TOL = 1.0          # s: a pass armed by a dead timer follows the Hello phase, which differs between ospfd and the engine
+
+
+def remover_starts(ls):
+    """The times of ospfd's "remover Start" debug lines (None when the router has no usable debug log)."""
+    if not ls or ls[0].startswith("(no debug log"): return None
+    return [float(ln.split(" ")[0]) for ln in ls if "remover Start" in ln]
+
+
 def remover_phase(kr):
-    """When each ospfd's MaxAge remover ran (the debug log's "remover Start" lines), as [anchor, dt]: dt seconds after the anchor, which is the last cable cut or
-    restore before it (index into kr["links"]) or -1 for the start. The engine runs its remover at the same moments (see engine/tools/run_ospf.mjs)."""
-    links = kr.get("links") or []; out = {}
+    """What the engine run needs to know about the start-up race of ospfd's MaxAge remover: per router, the time (seconds after the start) at which ospfd armed
+    the timer during start-up (the first pass minus 60 s, when that is well before the first cable event), else None. Every later pass is the engine's own rule."""
+    links = kr.get("links") or []; first = links[0] if links else float("inf"); out = {}
     for r, ls in (kr.get("ospfd_debug_log") or {}).items():
-        if not ls or ls[0].startswith("(no debug log"): continue   # no log for this router: the engine keeps its own remover timer
-        fires = []
-        for ln in ls:
-            if "remover Start" not in ln: continue
-            t = float(ln.split(" ")[0]); a = max([i for i, x in enumerate(links) if x <= t] or [-1])
-            fires.append([a, round(t - (links[a] if a >= 0 else 0.0), 3)])
-        out[r] = fires
+        starts = remover_starts(ls)
+        if starts is None: continue   # no log for this router: the engine keeps its own timer
+        arm = starts[0] - REMOVER_DELAY if starts else None
+        out[r] = arm if arm is not None and arm < first - 1.0 else None
     return out
+
+
+def remover_check(eng, kr):
+    """The engine's own remover passes against ospfd's "remover Start" times. Each pass is turned back into the moment the timer was armed (60 s before it) and
+    given as seconds after the last cable event before that moment (the start when none): the same number of passes, armed after the same cable event, within
+    REMOVER_TOL. (The cable events themselves are not at the same second in both runs: ospfd's run is stretched by the pings.) Only passes up to the last
+    snapshot. Returns (number of ospfd passes, mismatch or None)."""
+    ek = [x["t"] for x in eng["steps"] if "snapshot" in x]; kk = [x["t"] for x in kr["steps"] if "snapshot" in x]
+    elinks, klinks = eng.get("linkTimes") or [], kr.get("links") or []
+    def rel(times, links, end):
+        out = []
+        for t in times:
+            if t > end: continue
+            arm = t - REMOVER_DELAY; a = max([i for i, x in enumerate(links) if x <= arm + 0.5] or [-1]); out.append([a, round(arm - (links[a] if a >= 0 else 0.0), 3)])
+        return out
+    bad, n = {}, 0
+    for r, ls in (kr.get("ospfd_debug_log") or {}).items():
+        starts = remover_starts(ls)
+        if starts is None or r not in (eng.get("removerPasses") or {}): continue
+        e, k = rel(eng["removerPasses"][r], elinks, ek[-1]), rel(starts, klinks, kk[-1]); n += len(k)
+        if len(e) != len(k) or any(x[0] != y[0] or abs(x[1] - y[1]) > REMOVER_TOL for x, y in zip(e, k)): bad[r] = {"engine": e, "ospfd": k}
+    return n, (bad or None)
 
 
 def kernel_run(name):
@@ -521,13 +550,15 @@ def main():
                                      capture_output=True, text=True, timeout=1800).stdout)
     rows, detail = [], {}
     for name in names:
-        phase_file = Path(tempfile.mkdtemp(prefix="ospf-phase-")) / "phase.json"
-        phase_file.write_text(json.dumps(remover_phase(kern[name])))
-        eng = json.loads(l3.sh("node", str(ROOT / "engine" / "tools" / "run_ospf.mjs"), str(netfile(name)), str(HERE / f"{name}.steps.json"), str(phase_file)))
         switches = [n["name"] for n in json.loads(netfile(name).read_text())["nodes"] if n.get("kind") == "switch"]
         kr = kern[name]
         for attempt in range(1, ATTEMPTS + 1):
+            phase_file = Path(tempfile.mkdtemp(prefix="ospf-phase-")) / "phase.json"; phase_file.write_text(json.dumps(remover_phase(kr)))
+            eng = json.loads(l3.sh("node", str(ROOT / "engine" / "tools" / "run_ospf.mjs"), str(netfile(name)), str(HERE / f"{name}.steps.json"), str(phase_file)))   # the start-up race of ospfd's remover is told to the engine, per ospfd run
             nrows, ndetail = compare(name, eng, kr)
+            npass, rbad = remover_check(eng, kr)
+            if rbad: ndetail[f"{name}: MaxAge remover passes (seconds after the last cable event; engine vs ospfd)"] = rbad
+            nrows.append((name, "(whole run)", "-", f"MaxAge remover passes: {npass} in ospfd, engine's own 60 s rule", "✓" if not rbad else "✗"))
             if not ndetail or attempt == ATTEMPTS or not only_p2p_acks(ndetail, switches): break
             print(f"{name}: only ack differences on point-to-point cables, running ospfd again (run {attempt + 1} of {ATTEMPTS})", file=sys.stderr)
             kr = json.loads(subprocess.run(["unshare", "-n", "-m", sys.executable, __file__, "--inner", name], check=True,

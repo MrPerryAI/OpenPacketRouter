@@ -285,18 +285,13 @@ test("the log says an external LSA is AS-wide, never 'in area null'", () => {
   assert.ok(net.trace.filter(e => e.event === "ospf-lsa" && /originate (router|network|summary)/.test(e.detail)).every(e => / in area \d/.test(e.detail)));
 });
 
-test("remover phase: when R2's MaxAge copies are gone before it re-originates, it restarts at seq 1 and R1, still holding the MaxAge seq 1, sends it back (13.1)", () => {
-  const run = removerAt => {
-    const net = Network.fromSpec(load("ospf-areas")), types = [];
-    for (const [r, f] of Object.entries(removerAt)) { net.node(r).ospf.fixRemover(); for (const t of f) net.node(r).ospf.removerRuns(t); }
-    net.taps.add((n, i, f) => { const o = f.type === "ipv4" && f.ip.ospf; if (o && o.type === "lsu" && n.name === "R1" && i === "eth0" && net.time > 100) types.push(o.lsas.map(l => `${l.type}:${l.id}#${l.seq & 255}`).join(" ")); });
-    at(net, 75); net.setLink("SW:p3", false); at(net, 100); net.setLink("SW:p3", true); at(net, 125);
-    return {types, seq: net.node("R2").ospf.database().filter(l => l.type === "summary" && l.id === "10.5.0.0").map(l => l.seq & 255)};
   };
-  // remover ran 7 s after the cut (R2's flush of 10.5 and 10.45 was 4 s after it): the copies are gone
-  const gone = run({R2: [82.3], R1: [138.7]});
-  assert.ok(gone.types.some(t => t.includes("3:10.5.0.0#1")), "R1 sends the MaxAge seq 1 copy back: " + gone.types);
-  // remover idle (ran long before): R2 still holds its MaxAge copy and continues at seq 2, nothing comes back
-  const held = run({R2: [63.8], R1: [63.8]});
-  assert.ok(!held.types.some(t => t.includes("3:10.5.0.0#1")), "nothing is sent back: " + held.types);
+  // not armed at start-up: the first flush (cable cut at 25 s) arms it, it runs at ~85 s, six seconds after R4's cut flushed 10.5 and 10.45: R2 has lost them
+  const b = run(null);
+  assert.ok(b.back.some(t => t.includes("3:10.5.0.0#1")), "R1 sends the MaxAge seq 1 copy back: " + b.back);
+  assert.ok(b.passes.some(t => t >= 84 && t <= 86), "pass at ~85 s: " + b.passes);
+  // armed at start-up (3.7 s): ran at 63.7 s, re-armed by R4's flush at 79 s (runs at ~139 s, after the scenario): R2 still holds its copy and continues at seq 2
+  const a = run(3.7);
+  assert.ok(!a.back.some(t => t.includes("3:10.5.0.0#1")), "nothing comes back: " + a.back);
+  assert.ok(a.passes.length === 1 && a.passes[0] >= 63 && a.passes[0] <= 64, "passes: " + a.passes);
 });

@@ -51,8 +51,11 @@ With `OSPF_RENDER=cli`, redistribution comes from the device CLI too (`redistrib
 ospfd arms one MaxAge-remover timer per router when its first MaxAge LSA arrives (60 s later it deletes every MaxAge LSA not on a retransmission list).
 Whether that timer is already armed after start-up depends on a start-up race of ospfd's own (some runs flush a transient summary at about 3.7 s,
 others do not), and the timer's phase decides whether a router still holds its MaxAge copy when it re-originates (sequence number 2) or has lost it
-(sequence number 1, and a neighbor that still holds the MaxAge copy then sends it back). The validator therefore reads the times of ospfd's
-`remover Start` debug lines, expresses each as seconds after the last cable cut or restore before it, and gives them to the engine run
-(`engine/tools/run_ospf.mjs`, third argument), which runs its remover pass at those moments (`fixRemover`/`removerRuns` in `engine/src/ospf.js`).
-Everything else, including what happens when the copies are gone, is still compared. A router without a debug log keeps the engine's own timer.
-Unit test: "remover phase" in `engine/test/ospf.test.js`.
+(sequence number 1, and a neighbor that still holds the MaxAge copy then sends it back).
+
+The validator reads from ospfd's debug log (`remover Start` lines) only that start-up fact: per router, the time at which ospfd armed the timer during
+start-up, or none (`removerStartup` in `engine/src/ospf.js`, third argument of `engine/tools/run_ospf.mjs`). Every later pass is the engine's own 60 s rule,
+and it is compared: the engine's passes against ospfd's `remover Start` times, each turned back into the moment of arming and given as seconds after the
+last cable event before it (the two runs' cable events are not at the same second, ospfd's is stretched by the pings): the same number of passes, armed
+after the same cable event, within 1 s (a pass armed by a dead timer follows the Hello phase). A difference is a mismatch ("MaxAge remover passes"), not
+something to absorb. A router without a debug log keeps the engine's own timer and is not compared. Unit test: "remover phase" in `engine/test/ospf.test.js`.

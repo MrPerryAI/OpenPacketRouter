@@ -13,26 +13,16 @@ const net = Network.fromSpec(JSON.parse(fs.readFileSync(specFile, "utf8")));
 const steps = JSON.parse(fs.readFileSync(stepsFile, "utf8"));
 const packets = [], out = [];
 let clock = 0, linkN = -1;
-// Optional third argument: when each ospfd ran its MaxAge remover, {router: [[anchor, dt], ...]}; anchor -1 = dt seconds after start, anchor i = dt seconds after the i-th cable cut or restore.
-// ospfd arms that timer on its first MaxAge LSA, and whether it was already armed at start-up depends on a start-up race of its own, so the validator reads the times from ospfd's debug log.
-const phase = phaseFile ? JSON.parse(fs.readFileSync(phaseFile, "utf8")) : null;
-const removerRuns = anchor => { if (phase) for (const [r, fires] of Object.entries(phase)) for (const [a, dt] of fires) if (a === anchor) net.node(r).ospf.removerRuns(anchor < 0 ? dt - net.time : dt); };
-if (phase) { for (const r of Object.keys(phase)) net.node(r).ospf.fixRemover(); removerRuns(-1); }
-net.taps.add((n, i, f) => {
-  const cable = `${n.name}:${i}>${n.ifaces[i].peer.node.name}:${n.ifaces[i].peer.name}`, t = net.time;
-  const o = f.type === "ipv4" && f.ip.ospf;
-  if (!o) return;
-  const p = {t, cable, src: f.ip.src, dst: f.ip.dst, ttl: f.ip.ttl, type: o.type, routerId: o.routerId};
-  if (o.type === "hello") Object.assign(p, {mask: o.mask, helloInterval: o.helloInterval, deadInterval: o.deadInterval, options: o.options,
-    priority: o.priority, dr: o.dr, bdr: o.bdr, neighbors: [...o.neighbors].sort()});
-  if (o.type === "lsu") p.lsas = o.lsas.map(l => `${l.type}:${l.id}/${l.adv}#${(l.seq & 0xff).toString(16)}`);   // for debugging a mismatch; only `type` is compared
-  if (o.type === "ack") p.lsas = o.headers.map(l => `${l.type}:${l.id}/${l.adv}#${(l.seq & 0xff).toString(16)}`);
-  packets.push(p);
-});
+// Optional third argument: {router: start-up arming time of ospfd's MaxAge remover in seconds after the start, or null for "not armed at start-up"}.
+// ospfd arms that timer on its first MaxAge LSA; whether that happens during start-up is a race of its own, so the validator reads it from ospfd's debug log
+// (every later pass is the engine's own 60 s rule). Output "removerPasses": {router: [pass times]}, and "linkTimes" for event-relative comparison.
+const phase = phaseFile ? JSON.parse(fs.readFileSync(phaseFile, "utf8")) : null, linkTimes = [];
+if (phase) for (const [r, t] of Object.entries(phase)) net.node(r).ospf.removerStartup(t);
+const cableEvent = () => { linkTimes.push(net.time); if (phase && linkN === 0) for (const r of Object.keys(phase)) net.node(r).ospf.removerRelease(); };
 for (const s of steps) {
   if (s.wait !== undefined) { clock += s.wait; net.run(clock); if (net.time < clock) net.time = clock; }
-  else if (s.linkDown) { net.setLink(s.linkDown, false); removerRuns(++linkN); }
-  else if (s.linkUp) { net.setLink(s.linkUp, true); removerRuns(++linkN); }
+  else if (s.linkDown) { net.setLink(s.linkDown, false); linkN++; cableEvent(); }
+  else if (s.linkUp) { net.setLink(s.linkUp, true); linkN++; cableEvent(); }
   else if (s.ping) {
     net.flushCaches();
     const r = ping(net, s.ping[0], s.ping[1], {timeout: 2});
@@ -44,4 +34,5 @@ for (const s of steps) {
     out.push({t: net.time, snapshot: s.snapshot, routers, packets: packets.length});
   }
 }
-process.stdout.write(JSON.stringify({steps: out, packets}, null, 1));
+const removerPasses = {}; for (const n of net.nodes.values()) if (n.ospf) removerPasses[n.name] = n.ospf.removerPasses;
+process.stdout.write(JSON.stringify({steps: out, packets, removerPasses, linkTimes}, null, 1));
