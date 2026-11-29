@@ -38,6 +38,8 @@ def ip4(b): return ".".join(str(x) for x in b)
 def ip2int(s): return struct.unpack("!I", bytes(int(x) for x in s.split(".")))[0]
 
 
+STAGGER = 0.1   # seconds between router config loads; the engine's start-up stagger (engine/src/bgp.js) is the same
+
 class BgpNet(l3.KernelNet):
     def __init__(self, spec):
         super().__init__(spec)
@@ -65,12 +67,20 @@ class BgpNet(l3.KernelNet):
         self.t0 = time.time()
         # Load the config through vtysh, last router first. A neighbor pair has one dialing end (the earlier router in the spec) and one
         # passive end (`neighbor X passive`), so there are no connection collisions to race, and the passive end is always configured and
-        # listening before the dialing end's config is loaded. Each load takes about 35 ms (33-37 ms in five CI runs), which is the engine's stagger between routers.
+        # listening before the dialing end's config is loaded. A load takes 33-37 ms on the CI runner, which depends on the runner's speed, so
+        # the loads do not follow each other as fast as they can: the load of router k (after the first two) starts at base + (k-1) * STAGGER
+        # (STAGGER is well above a load), and the engine's start-up stagger between routers is the same STAGGER. The offsets actually
+        # reached are printed ("bgp load offsets").
+        base, offs = None, []
         for i, n in enumerate(reversed(routers)):
             if i == 1: time.sleep(6)   # the first router loaded is passive toward everyone: give its listening socket time before anyone dials it
+            if i >= 1:
+                if base is None: base = time.time()
+                time.sleep(max(0.0, base + (i - 1) * STAGGER - time.time())); offs.append(round(time.time() - base - (i - 1) * STAGGER, 4))
             d = self.frr[n["name"]]; c = self.conf_dir(n["name"])
             r = subprocess.run(["ip", "netns", "exec", self.ns[n["name"]], "vtysh", "--vty_socket", d, "-f", f"{c}/bgpd.conf"], capture_output=True, text=True)
             if r.returncode: raise RuntimeError(f"vtysh -f failed on {n['name']}: {r.stdout[-800:]}{r.stderr[-800:]}")
+        print(f"bgp load offsets (s late against the {STAGGER} s schedule): {offs}", flush=True)
         self.t0 = time.time()
 
     def conf_dir(self, name): return f"{self.tmp}/frr-{name}"
