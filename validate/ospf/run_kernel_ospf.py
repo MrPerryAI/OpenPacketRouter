@@ -82,7 +82,7 @@ class OspfNet(l3.KernelNet):
         try:
             for ln in Path(f"{self.frr[name]}/ospfd-debug.log").read_text(errors="replace").splitlines():
                 m = re.match(r"(\d{4})/(\d\d)/(\d\d) (\d\d):(\d\d):(\d\d)(?:\.(\d+))?", ln)
-                if not m or not re.search(r"max.?age|flush|remov|originat|generat|refresh|delete|ISM|NSM", ln, re.I) or re.search(r"refresh_walker|initial seqence|refresher_register|added to index", ln): continue
+                if not m or not re.search(r"max.?age|flush|remov|originat|generat|refresh|delete|ISM|NSM", ln, re.I) or re.search(r"refresh_walker|initial seqence|refresher_register|added to index|HelloReceived|2-WayReceived", ln): continue
                 t = time.mktime(tuple(int(x) for x in m.groups()[:6]) + (0, 0, -1)) + float("0." + (m.group(7) or "0")) - self.t0
                 out.append(f"{t:.3f} {ln[m.end():].strip()}")
         except Exception as e: out.append(f"(no debug log: {e!r})")
