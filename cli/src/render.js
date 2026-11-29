@@ -19,6 +19,7 @@ export function configLines(model, {kind, ports}) {
     for (const [p, d] of Object.entries(s.sources)) out.push(`monitor session ${n} source interface ${p} ${d}`);
     out.push("!");
   }
+  if (!sw && M.services(model).dad) out.push("ipv6 dad", "!");
   if (sw && M.services(model).dhcpSnooping) out.push("ip dhcp snooping", "!");
   if (sw && M.stpEnabled(model)) {
     out.push("spanning-tree");

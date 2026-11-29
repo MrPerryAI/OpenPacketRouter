@@ -57,6 +57,26 @@ export function describeFrame(f) {
   return `IPv4 ${p.src} → ${p.dst} ${l4}, TTL ${p.ttl}${tag}`;
 }
 
+/**
+ * Loss recovery, read off the frames: a data segment (or FIN) whose sequence number is behind the highest one this
+ * direction already sent is a retransmission; an empty ACK repeating the previous ACK number is a duplicate ACK (the
+ * third one asks the sender to resend at once). `st` is one Map per run and `where` names the cable end (the tap fires on every hop, so state is kept per cable direction); returns a note or "".
+ */
+export function tcpRecovery(st, f, where = "") {
+  if (f.type !== "ipv4" && !f.ip) return "";
+  const p = f.ip; if (!p || p.proto !== "tcp") return "";
+  const t = p.tcp, key = `${where}|${p.src}:${t.sport}>${p.dst}:${t.dport}`, s = st.get(key) || {end: -1, ack: -1, dups: 0, win: undefined};
+  let note = "";
+  const carries = t.len > 0 || (t.flags || "").includes("F");
+  const end = t.seq + (t.len || 0) + ((t.flags || "").includes("F") ? 1 : 0);
+  if (carries) { if (t.seq < s.end) note = " — retransmission: this sequence number was already sent (lost or not acknowledged in time)"; s.end = Math.max(s.end, end); s.dups = 0; }
+  else if (t.flags === "A" && t.ack === s.ack && t.win === s.win && t.win !== 0 && t.seq >= (s.seq ?? 0)) {
+    s.dups++; note = ` — duplicate ACK #${s.dups}: the receiver is still waiting for byte ${t.ack}${s.dups === 3 ? "; three in a row make the sender fast-retransmit" : ""}`;
+  } else if (t.flags === "A") s.dups = 0;
+  if (!carries && t.flags === "A") { s.ack = t.ack; s.win = t.win; s.seq = t.seq; }
+  st.set(key, s); return note;
+}
+
 /** Seconds the network needs to settle at rest: spanning tree (0 without STP), then OSPF, RIP and LLDP: blocking → listening → learning → forwarding, plus max age. */
 export function convergeTime(spec) {
   let t = 0;
@@ -103,7 +123,7 @@ export function snapshotDevices(net) {
       const sv = n.services || {};
       if (sv.syslog || sv.ntp) out[n.name].services = {...(sv.syslog ? {syslog: [...(n.syslogLog || [])]} : {}), ...(sv.ntp ? {ntp: {stratum: sv.ntp, queries: (n.ntpLog || []).length}} : {})};
       if (n.vrrp) out[n.name].vrrp = n.vrrp.describe();
-      if (n.tcpConns && n.tcpConns.size) out[n.name].tcp = [...n.tcpConns.values()].map(c => ({local: `${c.laddr}:${c.lport}`, remote: `${c.raddr}:${c.rport}`, state: c.state, unacked: (c.unacked || []).length, pending: c.pend || 0, peerWindow: c.pwnd === undefined ? "" : c.pwnd, retransmits: c.retransmits || 0}));
+      if (n.tcpConns && n.tcpConns.size) out[n.name].tcp = [...n.tcpConns.values()].map(c => ({local: `${c.laddr}:${c.lport}`, remote: `${c.raddr}:${c.rport}`, state: c.state, unacked: (c.unacked || []).length, pending: c.pend || 0, peerWindow: c.pwnd === undefined ? "" : c.pwnd, retransmits: c.retransmits || 0, fastRetransmits: c.fastRetransmits || 0}));
       if (n.nat) out[n.name].nat = n.nat.translations();
       if (n.aclHits) out[n.name].aclHits = {...n.aclHits};
     }
@@ -155,15 +175,17 @@ export function simulate(spec, actions, {cut = [], maxSteps = MAX_STEPS} = {}) {
   const net = loadSpec(spec); cutLinks(net, cut); countAclHits(net);
   const va = validateActions(actions, spec);
   if (!va.ok) throw new SpecError("actions", va.errors);
-  const steps = []; let traceAt = 0, current = 0, truncated = false;
+  const steps = [], tcpState = new Map(); let traceAt = 0, current = 0, truncated = false;
   const notes = () => { const n = net.trace.slice(traceAt); traceAt = net.trace.length; return n; };
   net.taps = new Set([(node, ifname, f) => {
     if (steps.length >= maxSteps) { truncated = true; return; }
     const i = node.ifaces[ifname], peer = i.peer;
     steps.push({i: steps.length, action: current, t: net.time, arrive: net.time + i.link.delay, link: i.link.id,
-      from: node.name, fromIf: ifname, to: peer.node.name, toIf: peer.name, desc: describeFrame(f), kind: frameKind(f),
+      from: node.name, fromIf: ifname, to: peer.node.name, toIf: peer.name, desc: describeFrame(f) + tcpRecovery(tcpState, f, `${node.name}/${ifname}`), kind: frameKind(f),
       vlan: f.vlan, notes: notes(), state: snapshotDevices(net)});   // tables as they are when the frame leaves
   }]);
+  const origLog = net.log.bind(net);   // the frame a `dropOnce` loses was just recorded: mark it
+  net.log = (node, event, detail) => { if (event === "drop-once" && steps.length) steps[steps.length - 1].lost = true; origLog(node, event, detail); };
   const out = [];
   for (let k = 0; k < actions.length; k++) {
     current = k; const a = actions[k];

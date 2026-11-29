@@ -81,6 +81,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
       if (a === "dhcp") v4.config["dhcp-client"] = true;
       else { const [ip, p] = a.split("/"); v4.addresses.address[ip] = {config: {ip, "prefix-length": +p}}; }
     }
+    if (n.dad) M.services(m).dad = true;
     for (const name of n.slaac || []) { const v6 = M.ipv6(M.iface(m, name)); v6.config = {...v6.config, autoconfig: true}; }
     for (const [name, r] of Object.entries(n.ra || {})) M.ipv6(M.iface(m, name))["router-advertisement"] = {config: {...r, prefix: parseCidr6(r.prefix).cidr}};
     for (const [name, a] of Object.entries(n.ifaces6 || {})) { const c = parseCidr6(a); M.ipv6(M.iface(m, name)).addresses.address[c.ip] = {config: {ip: c.ip, "prefix-length": c.prefix}}; }
@@ -164,7 +165,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const old = out.nodes[i], name = M.hostname(m);
   if (name !== device && out.nodes.some(x => x.name === name)) throw new Error(`${name} is already the name of another device`);
   const n = {name, kind: old.kind};
-  for (const [k, v] of Object.entries(old)) if (!["name", "kind", "ifaces", "ifaces6", "ra", "slaac", "gw", "gw6", "routes", "routes6", "services", "lldp", "vrrp", "rip", "ripng", "acl", "nat", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "vlanNames", "channels", "portSecurity", "stormControl", "monitor", "dhcpSnooping"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "kind", "ifaces", "ifaces6", "ra", "slaac", "gw", "gw6", "routes", "routes6", "services", "lldp", "vrrp", "rip", "ripng", "acl", "nat", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "stormControl", "monitor", "dhcpSnooping"].includes(k)) n[k] = v;
   const ports = portsOf(spec, device);
   const ifs = M.interfaces(m);
 
@@ -253,6 +254,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     for (const [p, ifc] of Object.entries(ifs)) { const r = M.raOf(ifc); if (r) ra[p] = {...r}; }
     for (const p of old.slaac || []) if (!slaac.includes(p) && !(p in ifaces) && !(p in ifaces6) && linkIndex(spec, device, p) >= 0)
       throw new Error(`${p} has a cable, and the engine needs an address on every cabled interface: give it one (ipv6 address, or ip address) instead of only removing autoconfiguration`);
+    if (M.services(m).dad) n.dad = true;
     if (slaac.length) n.slaac = slaac;
     if (Object.keys(ra).length) n.ra = ra;
     const routes6 = [];
@@ -366,6 +368,7 @@ function convergeTime(spec) {
     t = Math.max(t, Math.ceil(1.5 * dead) + 10);
   }
   for (const n of spec.nodes || []) for (const g of n.vrrp || []) t = Math.max(t, 3 * (g.interval ?? 1) + (g.interval ?? 1) + 1);   // the master-down timer runs 3 intervals + skew, then the winner speaks
+  { const h = (spec.nodes || []).filter(n => n.slaac).length; if (h) t = Math.max(t, h + 2); }   // the hosts ask for a router advertisement 1 s apart and build their address on the answer
   if ((spec.nodes || []).some(n => n.lldp)) t = Math.max(t, 3);   // the first LLDPDU leaves 1 s after start
   // RIP learns routes over a few update periods
   for (const n of spec.nodes || []) if (n.rip) t = Math.max(t, 3 * (n.rip.timers?.update ?? 30));

@@ -24,9 +24,9 @@ const KINDS = ["switch", "router", "host", "server"];
 const NODE_KEYS = {
   common: ["name", "kind", "about"],
   switch: ["blocked", "stp", "vlans", "vlanNames", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "stormControl", "monitor", "dhcpSnooping"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
-  router: ["ifaces", "ifaces6", "routes6", "gw6", "ra", "routes", "gw", "services", "ospf", "rip", "ripng", "acl", "nat", "lldp", "vrrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
-  host: ["ifaces", "ifaces6", "routes6", "gw6", "slaac", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
-  server: ["ifaces", "ifaces6", "routes6", "gw6", "slaac", "routes", "gw", "services", "lldp"],
+  router: ["ifaces", "ifaces6", "routes6", "gw6", "ra", "dad", "routes", "gw", "services", "ospf", "rip", "ripng", "acl", "nat", "lldp", "vrrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
+  host: ["ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
+  server: ["ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],
 };
 /** Features add their node keys here: registerNodeKeys("switch", ["stp", "vlans"]). */
 /** Every node key the format accepts for a kind (the CLI coverage test reads this). */
@@ -67,6 +67,7 @@ function checkRa(n, p, err) {
 
 /** IPv6 (ipv6.js): ifaces6 {eth0: "2001:db8::1/64"}, routes6 [["dst/len", "via"]], gw6. */
 function checkIpv6(n, p, err) {
+  if (n.dad !== undefined && typeof n.dad !== "boolean") err(`${p}.dad`, `node "${n.name}": dad is true or false`);
   if (n.ifaces6 === undefined && n.routes6 === undefined && n.gw6 === undefined) return;
   if (n.ifaces6 !== undefined && !isObj(n.ifaces6)) return err(`${p}.ifaces6`, `node "${n.name}": ifaces6 must map interface name to "2001:db8::1/64"`);
   const nets = [];
@@ -508,6 +509,12 @@ export function validateSpec(spec) {
 /** Actions: each entry runs on a cold network (caches flushed). Features register theirs here. */
 export const ACTIONS = {
   ping: {required: ["src", "dst"], run: (net, a) => ping(net, a.src, a.dst, {ttl: a.ttl ?? 64, timeout: a.timeout ?? 2})},
+  // Give a running node one more IPv6 address (like `ip addr add`); with `dad` on it is probed first and a duplicate is not used.
+  addr6: {required: ["src", "iface", "address"], run: (net, a) => {
+    const n = net.node(a.src); if (!n.v6) throw new Error(`${a.src} has no IPv6`);
+    if (!n.ifaces[a.iface]) throw new Error(`${a.src} has no interface ${a.iface}`);
+    return {added: n.v6.addAddress(a.iface, a.address), address: a.address};
+  }},
   traceroute: {required: ["src", "dst"], run: (net, a) => traceroute(net, a.src, a.dst, {maxHops: a.maxHops ?? 8})},
   dns: {required: ["src", "server", "name"], run: (net, a) => dns(net, a.src, a.server, a.name)},
   dhcp: {required: ["src"], run: (net, a) => dhcp(net, a.src, {iface: a.iface, tries: a.tries ?? 3, interval: a.interval ?? 1})},

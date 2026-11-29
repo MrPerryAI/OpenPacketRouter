@@ -1,0 +1,22 @@
+[
+ {
+  "do": "wait",
+  "seconds": 25,
+  "settle": 1
+ },
+ {
+  "do": "ping",
+  "src": "H1",
+  "dst": "10.30.0.2"
+ },
+ {
+  "do": "traceroute",
+  "src": "H1",
+  "dst": "10.30.0.2"
+ },
+ {
+  "do": "ping",
+  "src": "H1",
+  "dst": "10.99.0.1"
+ }
+]

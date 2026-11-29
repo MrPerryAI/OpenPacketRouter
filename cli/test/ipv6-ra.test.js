@@ -7,7 +7,8 @@ import {createSession} from "../src/index.js";
 import {engineBackend} from "../src/backends/engine.js";
 import {ROOT} from "./helpers.js";
 
-const lab = () => JSON.parse(fs.readFileSync(path.join(ROOT, "validate/ipv6/ipv6-ra.json"), "utf8"));
+// (the validator spec has duplicate address detection on, which delays the first solicitation by a second: these tests are about the commands)
+const lab = () => { const s = JSON.parse(fs.readFileSync(path.join(ROOT, "validate/ipv6/ipv6-ra.json"), "utf8")); for (const n of s.nodes) delete n.dad; return s; };
 const node = (b, n) => b.spec().nodes.find(x => x.name === n);
 
 test("ipv6 nd on a router builds the ra key; ipv6 address autoconfig on a host builds slaac; undo removes them", () => {
@@ -40,8 +41,7 @@ test("show ipv6 nd (router) and show ipv6 autoconfig (host) have a JSON form", (
   const nd = JSON.parse(r.exec("show ipv6 nd | json").output);
   assert.ok(nd.some(x => x.interface === "eth0" && x.prefix === "2001:db8:1::/64"), JSON.stringify(nd));
   assert.match(r.exec("show ipv6 nd").output, /Interface +Prefix/);
-  assert.deepEqual(JSON.parse(a.exec("show ipv6 autoconfig | json").output), [{interface: "eth0", addresses: [], gateways: []}]);   // nothing heard yet
-  a.exec("ping 2001:db8:1::1");
+  assert.deepEqual(JSON.parse(a.exec("show ipv6 autoconfig | json").output), [{interface: "eth0", addresses: ["2001:db8:1::ff:fe00:1/64"], gateways: ["fe80::ff:fe00:3"]}]);   // the console lets the advertisement arrive first; the values validate/ipv6 matched against Linux
   const rows = JSON.parse(a.exec("show ipv6 autoconfig | json").output);
   assert.equal(rows[0].addresses.length, 1); assert.match(rows[0].addresses[0], /^2001:db8:1:.*\/64$/); assert.match(rows[0].gateways[0], /^fe80::/);
   assert.match(a.exec("show ipv6 autoconfig").output, /Built addresses/);
