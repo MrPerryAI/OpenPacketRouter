@@ -25,11 +25,13 @@
 // Servers: services.tcp = {"7": "echo"} listens on port 7 and echoes what it receives, then closes when
 // the client does; {"9": "discard"} reads and acknowledges but never answers.
 
-const seg = (conn, flags, len = 0, extra = {}) => conn.node.sendIp({src: conn.laddr, dst: conn.raddr, ttl: 64, proto: "tcp",
-  tcp: {sport: conn.lport, dport: conn.rport, flags, seq: conn.snd, ack: conn.rcv, len, ...(conn.rcap ? {win: advWindow(conn)} : {}), ...extra}});
+const seg = (conn, flags, len = 0, extra = {}) => (conn.pendAck = 0, conn.node.sendIp({src: conn.laddr, dst: conn.raddr, ttl: 64, proto: "tcp",
+  tcp: {sport: conn.lport, dport: conn.rport, flags, seq: conn.snd, ack: conn.rcv, len, ...(conn.rcap ? {win: advWindow(conn)} : {}), ...extra}}));
 
 /** Segments sent less than this many seconds apart belong to one flight (validate/tcp compares flight sizes where a cable has a delay). */
 export const FLIGHT_GAP = 0.01;
+/** The window in a Linux SYN+ACK (45 segments of 1448): a sender that has seen no larger window forces PSH after half of it. */
+const SA_WINDOW = 65160;
 export const MSS = 1448, RTO = 0.2, IW = 10;   // IW: Linux's initial congestion window, in segments
 /** The "slow" service reads nothing for SLOW_DELAY seconds after the connection opens (its receive buffer holds SLOW_BUF bytes), then everything at once. */
 export const SLOW_BUF = 4344, SLOW_WND = 2896, SLOW_DELAY = 1, DELAYED_ACK = 0.04, DUPACK_LIMIT = 0.5;
@@ -199,6 +201,16 @@ function newConn(node, laddr, lport, raddr, rport, state) {
   table(node).set(key(lport, raddr, rport), c); return c;
 }
 
+/** Acknowledging in-order data (Linux): the first QUICKACKS segments of a connection are acknowledged at once (quick-ack mode);
+ *  after that an ACK goes out for every second segment, and a lone segment is acknowledged when the delayed-ACK timer (40 ms) fires. */
+const QUICKACKS = 16;
+function ackData(conn) {
+  conn.nData = (conn.nData || 0) + 1;
+  if (conn.nData <= QUICKACKS) { seg(conn, "A"); return; }
+  if (++conn.pendAck >= 2) { seg(conn, "A"); return; }
+  const gen = conn.ackGen = (conn.ackGen || 0) + 1;
+  conn.node.net._after(DELAYED_ACK, () => { if (!conn.dead && conn.ackGen === gen && conn.pendAck) seg(conn, "A"); });
+}
 /** Data that arrived in order reaches the application (or the built-in server). */
 function deliver(conn, t) {
   if (conn.server === "echo") { conn.node.log("tcp", `echo ${t.len} bytes`); sendData(conn, t.len); }
@@ -218,7 +230,7 @@ function onSegment(conn, t) {
     return conn.onEvent && conn.onEvent(was === "SYN_SENT" ? "refused" : "reset"); }
   switch (conn.state) {
     case "SYN_SENT":
-      if (f === "SA") { conn.pwnd = t.win; conn.maxw = t.win; conn.rcv = t.seq + 1; conn.snd += 1; conn.rtoGen = (conn.rtoGen || 0) + 1; setState(conn, "ESTABLISHED"); seg(conn, "A"); conn.onEvent && conn.onEvent("connected"); }
+      if (f === "SA") { conn.pwnd = t.win; conn.maxw = t.win ?? SA_WINDOW; conn.rcv = t.seq + 1; conn.snd += 1; conn.rtoGen = (conn.rtoGen || 0) + 1; setState(conn, "ESTABLISHED"); seg(conn, "A"); conn.onEvent && conn.onEvent("connected"); }
       return;
     case "SYN_RCVD":
       if (f === "A") { conn.snd += 1; setState(conn, "ESTABLISHED"); if (conn.server === "slow") slowReader(conn); }
@@ -253,7 +265,7 @@ function onSegment(conn, t) {
       }
       if (t.len > 0) {
         conn.rcv += t.len;
-        if (conn.rcap) receiveLimited(conn, t.len); else seg(conn, "A");                // quick ack
+        if (conn.rcap) receiveLimited(conn, t.len); else ackData(conn);
         deliver(conn, t);
       }
       if (f.includes("F")) { conn.rcv += 1; if (conn.onEvent) conn.onEvent("eof"); finish(conn); }
