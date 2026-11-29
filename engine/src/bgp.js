@@ -45,7 +45,7 @@ export class Bgp {
     }
     this.paths = new Map();   // cidr -> [path]; path {cidr, net, mask, len, from: peer ip | null, ebgp, rid, t, origin, asPath, nextHop, localPref}
     this.best = new Map();    // cidr -> best path
-    this.started = false; this.advTimer = null;
+    this.started = false; this.advTimer = null; this.decTimer = null; this.rank = new Map(); this.rankN = 0;
   }
   log(ev, d) { this.node.log(ev, d); }
   _after(dt, fn) { const tok = {}; this.net._after(dt, () => { if (!tok.off) fn(); }, true); return tok; }
@@ -84,8 +84,9 @@ export class Bgp {
   // higher BGP identifier; the other is closed quietly. A router that has not dialed yet parks an incoming connection: it sends no OPEN on it
   // and holds what arrives until its own dial, as bgpd does (its first OPEN goes out on the connection it opened itself).
   _setState(p, s) { if (p.state !== s) { this.log("bgp", `neighbor ${p.ip} (AS ${p.remoteAs}): ${p.state} → ${s}`); p.state = s; } }
-  _kill(p, c, orderly) {
-    if (c.dead) return; c.dead = true; p.cands = p.cands.filter(x => x !== c);
+  _kill(p, c, orderly, notify) {
+    if (c.dead) return; if (notify && c.sent) this._sendOn(p, c, {type: "notification", code: 6, sub: 7});
+    c.dead = true; p.cands = p.cands.filter(x => x !== c);
     if (c.conn) { if (orderly && this._cableUp(p)) tcpClose(c.conn); else tcpAbort(c.conn); }
   }
   _retry(p, dt) { this._arm(p, "connect", dt, () => { if (p.state !== "Established" && !p.cur) { for (const c of [...p.cands]) this._kill(p, c, false); this._connect(p); } }); }
@@ -93,9 +94,9 @@ export class Bgp {
     if (p.state === "Established" || p.cur || p.cands.some(c => c.role === "out")) return;
     const c = {role: "out", conn: null, sent: false, parked: false, queue: [], dead: false};
     c.conn = tcpConnect(this.node, p.ip, PORT, (ev, n, data) => this._cevent(p, c, ev, data));
-    if (!c.conn) { if (!p.cands.length) this._setState(p, "Active"); this._retry(p, p.t.connect + this._stagger()); return; }
+    if (!c.conn) { if (!p.cands.length) this._setState(p, "Active"); this._retry(p, p.t.connect); return; }
     p.cands.push(c); if (p.state === "Idle" || p.state === "Active") this._setState(p, "Connect");
-    this._retry(p, p.t.connect + this._stagger());
+    this._retry(p, p.t.connect);
     for (const o of [...p.cands]) if (o.parked) { o.parked = false; this._replay(p, o); }
   }
   _replay(p, c) { const q = c.queue; c.queue = []; for (const [ev, data] of q) { if (c.dead) break; this._cevent(p, c, ev, data); } }
@@ -121,7 +122,7 @@ export class Bgp {
   }
   _gone(p, c) {
     this._kill(p, c, false);
-    if (!p.cur && !p.cands.length && p.state !== "Established") { this._setState(p, "Active"); this._retry(p, p.t.connect + this._stagger()); }
+    if (!p.cur && !p.cands.length && p.state !== "Established") { this._setState(p, "Active"); this._retry(p, p.t.connect); }
   }
   _openOn(p, c) { if (c.sent) return; c.sent = true; this._sendOn(p, c, {type: "open", as: this.asn, hold: p.t.hold, routerId: this.routerId()}); if (p.state !== "OpenConfirm") this._setState(p, "OpenSent"); }
   _sendOn(p, c, m) { if (!c || !c.conn) return; this.log("bgp", `to ${p.ip}: ${m.type}${m.nlri && m.nlri.length ? " " + m.nlri.join(",") : ""}${m.withdrawn && m.withdrawn.length ? " withdraw " + m.withdrawn.join(",") : ""}`); tcpWrite(c.conn, MSG_LEN(m), {bgp: m}); }
@@ -135,8 +136,8 @@ export class Bgp {
       const other = p.cands.find(o => o !== c);
       if (other) {
         const winner = ipToInt(this.routerId()) > ipToInt(m.routerId) ? "out" : "in";
-        if (c.role !== winner) { this._kill(p, c, true); return; }
-        this._kill(p, other, true);
+        if (c.role !== winner) { this._kill(p, c, true, true); return; }
+        this._kill(p, other, true, true);
       }
       this._openOn(p, c); p.cur = c; p.conn = c.conn; p.cands = [];
       p.rid = m.routerId; p.hold = Math.min(p.t.hold, m.hold); p.keepalive = Math.min(p.t.keepalive, Math.floor(p.hold / 3)) || 0;
@@ -172,7 +173,7 @@ export class Bgp {
     const lost = [...p.adjIn.keys()]; p.adjIn.clear();
     for (const cidr of lost) this._removePath(cidr, p.ip);
     this._setState(p, "Idle");
-    this._retry(p, p.t.connect + this._stagger());
+    this._retry(p, p.t.connect);
     if (had || lost.length) this._decide();
   }
   _cableUp(p) { const r = this.node.route(p.ip, true); const i = r && this.node.ifaces[r.iface]; return !!(i && i.link && i.link.up); }
@@ -215,7 +216,7 @@ export class Bgp {
         if (a.asPath.includes(this.asn)) {                  // our own AS in the path: a loop, treated as a withdrawal
           if (p.adjIn.delete(cidr)) { this._removePath(cidr, p.ip); changed = true; } continue;
         }
-        const c = parseCidr(cidr); p.adjIn.set(cidr, true);
+        const c = parseCidr(cidr); p.adjIn.set(cidr, true); this.rank.set(cidr, ++this.rankN);
         this._addPath({cidr, net: c.net, mask: c.mask, len: c.prefix, from: p.ip, ebgp: p.ebgp, rid: p.rid, t: this.net.time, origin: a.origin, asPath: [...a.asPath],
           nextHop: a.nextHop, localPref: p.ebgp ? (p.localPref ?? 100) : (a.localPref ?? 100)});
         changed = true;
@@ -228,7 +229,9 @@ export class Bgp {
     return (b.localPref - a.localPref) || (a.asPath.length - b.asPath.length) || (ORIGIN[a.origin] - ORIGIN[b.origin]) || ((a.ebgp ? 0 : 1) - (b.ebgp ? 0 : 1))
       || ((a.ebgp && b.ebgp) ? a.t - b.t : 0) || cmpIp(a.rid, b.rid) || (a.from === null ? -1 : b.from === null ? 1 : cmpIp(a.from, b.from));
   }
-  _decide() {
+  /** bgpd runs best-path selection from a work queue that holds each batch for 50 ms; routes received (or lost) within that time are decided together. */
+  _decide() { if (this.decTimer) return; this.decTimer = this._after(0.05, () => { this.decTimer = null; this._decideNow(); }); }
+  _decideNow() {
     const before = new Map(this.best); this.best = new Map();
     for (const [cidr, l] of this.paths) {
       for (const p of l) p.valid = this._reachable(p);
@@ -260,7 +263,7 @@ export class Bgp {
     const withdrawn = [...p.adjOut.keys()].filter(c => !want.has(c)).sort();
     if (withdrawn.length) { for (const c of withdrawn) p.adjOut.delete(c); this._send(p, {type: "update", withdrawn, nlri: []}); }
     const groups = new Map();
-    for (const [cidr, sig] of [...want].sort()) if (p.adjOut.get(cidr) !== sig) { p.adjOut.set(cidr, sig); (groups.get(sig) || groups.set(sig, []).get(sig)).push(cidr); }
+    for (const [cidr, sig] of [...want].sort((a, b) => ((this.rank.get(a[0]) || 0) - (this.rank.get(b[0]) || 0)) || (a[0] < b[0] ? -1 : 1))) if (p.adjOut.get(cidr) !== sig) { p.adjOut.set(cidr, sig); (groups.get(sig) || groups.set(sig, []).get(sig)).push(cidr); }
     for (const [sig, nlri] of groups) this._send(p, {type: "update", withdrawn: [], attrs: JSON.parse(sig), nlri});
   }
 

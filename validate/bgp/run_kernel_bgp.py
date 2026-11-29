@@ -321,7 +321,7 @@ def keepalives(wins, end):
             for k in (0, 1): out[k][c] = len(ts[k])
             continue
         n = max(0, int((end - max(x[0] for x in ts)) / iv) - 1)
-        for k in (0, 1): out[k][c] = sum(1 for x in ts[k] if x < ts[k][0] + n * iv)
+        for k in (0, 1): out[k][c] = sum(1 for x in ts[k] if x < ts[k][0] + (n + 0.5) * iv)
     return out
 
 
