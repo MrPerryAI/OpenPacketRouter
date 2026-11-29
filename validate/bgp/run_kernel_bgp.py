@@ -63,7 +63,10 @@ class BgpNet(l3.KernelNet):
                                                stdout=open(f"{self.tmp}/bgpd-{n['name']}.log", "w"), stderr=subprocess.STDOUT))
         time.sleep(1)
         self.t0 = time.time()
-        for n in routers:   # load the config through vtysh, in spec order (the engine's routers start 0.1 s apart in the same order)
+        # Load the config through vtysh, last router first. A neighbor pair has one dialing end (the earlier router in the spec) and one
+        # passive end (`neighbor X passive`), so there are no connection collisions to race, and the passive end is always configured and
+        # listening before the dialing end's config is loaded. Each load takes about 25 ms, which is the engine's stagger between routers.
+        for n in reversed(routers):
             d = self.frr[n["name"]]; c = self.conf_dir(n["name"])
             r = subprocess.run(["ip", "netns", "exec", self.ns[n["name"]], "vtysh", "--vty_socket", d, "-f", f"{c}/bgpd.conf"], capture_output=True, text=True)
             if r.returncode: raise RuntimeError(f"vtysh -f failed on {n['name']}: {r.stdout[-800:]}{r.stderr[-800:]}")
@@ -88,6 +91,7 @@ class BgpNet(l3.KernelNet):
             if nt.get("keepalive") or nt.get("hold"):
                 hold = nt.get("hold", 180); conf += [f" neighbor {ip} timers {nt.get('keepalive', hold // 3)} {hold}"]
             conf += [f" neighbor {ip} timers connect {nt.get('connect', 120)}"]
+            if x.get("passive"): conf += [f" neighbor {ip} passive"]
         conf += [" !", " address-family ipv4 unicast"]
         conf += [f"  network {x}" for x in b.get("networks", [])]
         for x in b["neighbors"]:

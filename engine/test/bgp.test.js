@@ -27,7 +27,7 @@ test("eBGP chain: sessions come up, every AS learns every prefix with the AS pat
   assert.deepEqual(best(net, "R1"), ["10.1.0.0/24 from local path [] nh 0.0.0.0", "10.2.0.0/24 from 10.12.0.2 path [65002] nh 10.12.0.2", "10.3.0.0/24 from 10.12.0.2 path [65002 65003] nh 10.12.0.2"]);
   assert.ok(ping(net, "H1", "10.3.0.10", {timeout: 2}).ok);
   net.setLink("R2:eth1", false); at(net, 50);                                  // eBGP ends with the carrier; the far prefixes go
-  assert.deepEqual(up(net, "R3"), ["10.23.0.2 Connect"]);
+  assert.deepEqual(up(net, "R3"), ["10.23.0.2 Active"]);
   assert.deepEqual(best(net, "R1"), ["10.1.0.0/24 from local path [] nh 0.0.0.0", "10.2.0.0/24 from 10.12.0.2 path [65002] nh 10.12.0.2"]);
   net.setLink("R2:eth1", true); at(net, 90);
   assert.equal(best(net, "R1").length, 3);
@@ -42,7 +42,7 @@ test("iBGP: next hop stays unless next-hop-self; an iBGP session ends on the hol
   net.setLink("R1:eth0", false); at(net, 26);
   assert.deepEqual(up(net, "R2"), ["10.12.0.1 Established", "10.23.0.3 Established"]);   // still up: no hold timer expiry yet
   at(net, 40);
-  assert.deepEqual(up(net, "R2")[0], "10.12.0.1 Connect");
+  assert.deepEqual(up(net, "R2")[0], "10.12.0.1 Active");
 });
 
 test("path selection: the shorter AS path wins; a higher local preference beats a shorter AS path", () => {

@@ -49,7 +49,8 @@
      {
       "ip": "10.12.0.1",
       "remoteAs": 65001,
-      "nextHopSelf": true
+      "nextHopSelf": true,
+      "passive": true
      },
      {
       "ip": "10.23.0.3",
@@ -79,7 +80,8 @@
     "neighbors": [
      {
       "ip": "10.23.0.2",
-      "remoteAs": 65001
+      "remoteAs": 65001,
+      "passive": true
      }
     ]
    }
