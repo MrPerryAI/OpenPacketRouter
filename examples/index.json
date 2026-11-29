@@ -249,6 +249,14 @@
    "spec": "ospf-areas/spec.json",
    "actions": "ospf-areas/actions.json",
    "readme": "ospf-areas/README.md"
+  },
+  {
+   "id": "tcp-recovery",
+   "name": "TCP loss recovery",
+   "about": "A lost segment is recovered by fast retransmit (duplicate ACKs) or, if it is the last one, by the 200 ms timer.",
+   "spec": "tcp-recovery/spec.json",
+   "actions": "tcp-recovery/actions.json",
+   "readme": "tcp-recovery/README.md"
   }
  ]
 }
