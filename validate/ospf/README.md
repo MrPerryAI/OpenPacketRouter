@@ -57,5 +57,5 @@ The validator reads from ospfd's debug log (`remover Start` lines) only that sta
 start-up, or none (`removerStartup` in `engine/src/ospf.js`, third argument of `engine/tools/run_ospf.mjs`). Every later pass is the engine's own 60 s rule,
 and it is compared: the engine's passes against ospfd's `remover Start` times, each turned back into the moment of arming and given as seconds after the
 last cable event before it (the two runs' cable events are not at the same second, ospfd's is stretched by the pings): the same number of passes, armed
-after the same cable event, within 1 s (a pass armed by a dead timer follows the Hello phase). A difference is a mismatch ("MaxAge remover passes"), not
+after the same cable event, within 1 s. The window applies only to this check (never compared before); the packet comparisons stay exact. It exists because a pass armed by a dead timer follows the Hello phase: R2 saw R4 die 3.7 s after the cut in ospfd, 4.0 s in the engine. A difference is a mismatch ("MaxAge remover passes"), not
 something to absorb. A router without a debug log keeps the engine's own timer and is not compared. Unit test: "remover phase" in `engine/test/ospf.test.js`.
