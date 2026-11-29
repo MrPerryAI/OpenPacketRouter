@@ -26,6 +26,7 @@ Each guide says what the lab shows, the commands to try and what you should see.
 | [OSPF with three areas](ospf-areas.md) | How OSPF splits a network into areas, how ABRs pass summaries between areas. |
 | [OSPF external routes](ospf-external.md) | How an ASBR brings a connected LAN and a static route into OSPF, and how E1 and E2 count cost. |
 | [IPv6 autoconfiguration](ipv6-autoconfig.md) | A router announces a network; hosts build their own addresses and default route from it. |
+| [BGP basics](bgp-basics.md) | BGP sessions between routers in different ASes, prefixes spreading, and the shortest AS path winning until a cable is cut. |
 | [IPv6 basics](ipv6-basics.md) | IPv6 addresses, neighbor discovery instead of ARP, ping, and a static route. |
 | [RIP on a chain of routers](rip-chain.md) | How routers learn routes from each other with RIPv2, and how a cut cable poisons them. |
 | [Count to infinity](count-to-infinity.md) | A classic routing failure: bad news and stale news chase each other around a loop of routers. |
