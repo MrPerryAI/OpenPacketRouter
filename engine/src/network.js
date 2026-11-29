@@ -309,15 +309,22 @@ export class IpNode extends Device {
   owns(ip) { return Object.values(this.ifaces).some(i => i.ip === ip) || !!(this.vrrp && this.vrrp.owns(ip)); }
   flush() { this.arp.clear(); this.pending.clear(); if (this.v6) this.v6.flush(); }   // conntrack (nat.js) survives, like Linux
 
+  /** An interface whose cable is down (administratively, on both ends) has no connected route, and the static routes through it are not installed (zebra
+   *  withdraws them, they are back with the cable). */
+  linkUp(i) { return !i.link || i.link.up !== false; }
+  /** The static routes that are installed now, with the interface they leave by: their next hop is on a connected subnet of an interface that is up. */
+  activeStatic() {
+    const out = [];
+    for (const r of this.routes) { const i = Object.values(this.ifaces).find(i => i.ip && this.linkUp(i) && inSubnet(r.via, i.net, i.mask)); if (i) out.push({route: r, iface: i}); }
+    return out;
+  }
   /** Longest-prefix match over connected subnets and static routes. */
   route(dst) {
     let best = null;
-    for (const i of Object.values(this.ifaces)) if (i.ip && inSubnet(dst, i.net, i.mask) && (!best || i.prefix > best.prefix))
+    for (const i of Object.values(this.ifaces)) if (i.ip && this.linkUp(i) && inSubnet(dst, i.net, i.mask) && (!best || i.prefix > best.prefix))
       best = {prefix: i.prefix, iface: i.name, nextHop: dst, why: `connected ${intToIp(i.net)}/${i.prefix} on ${i.name}`};
-    for (const r of this.routes) if (inSubnet(dst, r.net, r.mask) && (!best || r.prefix > best.prefix)) {
-      const out = Object.values(this.ifaces).find(i => i.ip && inSubnet(r.via, i.net, i.mask));
-      if (out) best = {prefix: r.prefix, iface: out.name, nextHop: r.via, why: `route ${r.cidr} via ${r.via}`};
-    }
+    for (const {route: r, iface: out} of this.activeStatic()) if (inSubnet(dst, r.net, r.mask) && (!best || r.prefix > best.prefix))
+      best = {prefix: r.prefix, iface: out.name, nextHop: r.via, why: `route ${r.cidr} via ${r.via}`};
     if (this.ospf) for (const r of this.ospf.fib()) if (inSubnet(dst, r.net, r.mask) && (!best || r.len > best.prefix))   // connected and static win a tie
       best = {prefix: r.len, iface: r.iface, nextHop: r.gw, why: `OSPF route ${r.cidr} via ${r.gw} (cost ${r.metric})`};
     if (this.rip) for (const r of this.rip.fib()) if (inSubnet(dst, r.net, r.mask) && (!best || r.len > best.prefix))   // static beats RIP on a tie
