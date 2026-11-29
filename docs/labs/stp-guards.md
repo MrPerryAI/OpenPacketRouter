@@ -31,7 +31,7 @@ SW1> show interfaces p1 | json
 
 ## What to expect
 
-- SW1 stays the root; SW2 is not its root and `p1` never forwards, so the ping A to B fails.
+- SW1 stays the root. Root guard keeps `p1` in listening, so it never forwards; SW2 hears nothing better and keeps believing it is the root itself (priority 0). The ping A to B fails.
 - `p2` is disabled the moment SW3's first BPDU arrives. Cut and restore the cable: it shuts again.
 
 ## Change something

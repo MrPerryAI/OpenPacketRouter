@@ -42,3 +42,15 @@ test("a YAML spec works: opr-cli reads it and write saves YAML back", async () =
   assert.ok(parseYaml(fs.readFileSync(f, "utf8")).nodes.some(n => n.name === "CORE"));
   fs.rmSync(dir, {recursive: true});
 });
+
+test("--render openwrt names every part it does not render, on stderr, and keeps stdout a clean UCI batch", () => {
+  const run = (spec, dev) => spawnSync("node", [BIN, path.join(ROOT, spec), dev, "--render", "openwrt"], {encoding: "utf8"});
+  const acl = run("examples/acl-lab/spec.json", "R");
+  assert.equal(acl.status, 0);
+  assert.match(acl.stderr, /not rendered: ACLs/);
+  assert.ok(!/not rendered|opr-cli/.test(acl.stdout), "notes must not end up in the UCI batch");
+  assert.match(run("examples/ospf-areas/spec.json", "R1").stderr, /not rendered: OSPF \(render it with --render frr\)/);
+  assert.match(run("examples/port-security/spec.json", "SW1").stderr, /not rendered: port security/);
+  assert.equal(run("examples/nat-lab/spec.json", "R").stderr, "", "a fully rendered device prints no note");
+  assert.equal(spawnSync("node", [BIN, SPEC, "R1", "--render", "linux"], {encoding: "utf8"}).stderr, "", "other backends are unchanged");
+});

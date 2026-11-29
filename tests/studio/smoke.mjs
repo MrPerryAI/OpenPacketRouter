@@ -66,6 +66,12 @@ try {
   check(await page.$$eval(".port-dot.blocking", d => d.length) === 1, "loop-with-stp: one port drawn blocking after convergence");
   check(await page.getAttribute("#storm", "data-regime") === "TREE", "loop-with-stp: storm badge says no loop");
 
+  // STP guards: guard column in the spanning-tree panel
+  await page.goto(BASE + "?lab=stp-guards"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await page.click('#map .node[data-node="SW1"]');
+  const guardTxt = await page.textContent("#device");
+  check(/guard/.test(guardTxt) && /root guard: blocked/.test(guardTxt) && /BPDU guard: port disabled/.test(guardTxt), "stp-guards: panel shows root guard blocking and BPDU guard disabling a port", guardTxt.replace(/\s+/g, " ").slice(-200));
+
   // playback: step, reasons, play/pause
   await page.goto(BASE + "?lab=routed-lan-dns"); await page.waitForFunction(() => document.body.dataset.ready === "1");
   await page.click("#step");
@@ -234,6 +240,19 @@ try {
     }
   }
   check(labsWithGuide.length > 0 && guideBad.length === 0, `every lab guide opens and its command buttons reach the console (${labsWithGuide.length} labs, ${guideButtons} buttons)`, guideBad.join("; ").slice(0, 200));
+  // full guide from docs/labs and the "checked against real Linux" badge
+  for (const [lab, feat] of [["acl-lab", /Access lists: nftables/], ["loop-with-stp", /Spanning tree: the Linux kernel bridge/]]) {
+    await page.goto(BASE + "?lab=" + lab); await page.waitForFunction(() => document.body.dataset.ready === "1");
+    await page.waitForFunction(() => !document.querySelector("#guideBox").hidden, null, {timeout: 5000}).catch(() => {});
+    check(/What it shows/.test(await page.textContent("#guideBody")), `${lab}: the full docs/labs guide is in the guide box`);
+    const bt = await page.textContent("#badge");
+    check(await page.isVisible("#badge") && /Checked against real Linux/.test(bt) && feat.test(bt), `${lab}: badge names what it was checked against`, bt.slice(0, 120));
+  }
+  const badgeOf = async lab => { await page.goto(BASE + "?lab=" + lab); await page.waitForFunction(() => document.body.dataset.ready === "1"); return page.textContent("#badge"); };
+  check(/Link capacity and queues: tc tbf/.test(await badgeOf("bottleneck")), "bottleneck: badge names tbf");
+  check(/Link delay and loss: tc netem/.test(await badgeOf("link-loss")), "link-loss: badge names netem");
+  check(/Storm control: tc police/.test(await badgeOf("storm-control")), "storm-control: badge names tc police");
+  check(/Addresses, static routes, ARP, ICMP/.test(await badgeOf("routed-lan-dns")), "routed-lan-dns: badge names the Linux kernel stack");
   check(guideButtons > 0, "at least one guide has a run-in-console button");
 
   const ug = fs.readFileSync(path.join(root, "docs", "studio-guide.md"), "utf8");
@@ -381,6 +400,11 @@ try {
   await page.evaluate(() => window.studio.select("R2"));
   const osp = await page.textContent("#device");
   check(/Area border router/.test(osp) && /inter-area/.test(osp) && /0\.0\.0\.1/.test(osp), "OSPF panel marks the ABR, shows areas and inter-area routes");
+  const rg = await vload("ospf/ospf-ranges.net");
+  check(rg.ok && !/spec /.test(rg.errors), "OSPF ranges spec loads", rg.errors.slice(0, 120));
+  const abr = await page.evaluate(() => window.studio.S.spec.nodes.find(n => n.ospf && n.ospf.ranges && n.ospf.ranges.length).name);
+  await page.evaluate(n => window.studio.select(n), abr);
+  check(/area range \(discard\)/.test(await page.textContent("#device")), "OSPF panel shows the area range's discard route on the ABR");
   const rr = await page.evaluate(sp => { const ok = window.studio.load(sp, [{do: "wait", seconds: 60}], "t"); return {ok, errors: document.querySelector("#errors").hidden ? "" : document.querySelector("#errors").textContent}; }, vfile("ospf/ospf-redist.net"));
   check(rr.ok && !/spec /.test(rr.errors), "OSPF redistribution spec loads", rr.errors.slice(0, 120));
   await page.evaluate(() => { window.studio.goto(window.studio.S.sim.steps.length - 1); window.studio.select("R1"); });

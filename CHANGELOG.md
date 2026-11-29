@@ -21,6 +21,7 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - SPAN port mirroring against `tc mirred` (#144).
 - DHCP snooping (server messages dropped on untrusted ports) against nftables bridge rules with dnsmasq and udhcpc (#164).
 - Inter-VLAN routing: router on a stick and Layer 3 switch SVIs (#55).
+- BPDU guard and root guard per port, against the kernel bridge port flags `guard` and `root_block`; CLI `spanning-tree bpdu-guard` and `root-guard` (#272).
 
 ### Engine: links
 
@@ -43,6 +44,8 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
   remover timer as in ospfd, which fixed an intermittent mismatch when a router returns (#213).
   Redistribution: an ASBR announces static and connected routes as type 5 externals (E1 and E2), with type 4 ASBR summaries
   across areas (#230). SPF runs are throttled: a 50 ms delay, and a hold that doubles while changes keep coming (#261).
+  Area ranges: an ABR summarizes an area's routes inside a prefix into one type 3 LSA (or hides them with `not-advertise`) and installs a
+  discard route for the range; CLI `area A range PREFIX [not-advertise]` (#288).
 - VRRP v2 first-hop redundancy on routers against keepalived: master election, preemption on and off, takeover when the master fails, ping to the virtual address, advertisements counted exactly on every cable; CLI `vrrp` commands and `show vrrp` (#180). A Linux-only race reply (the old master answering the new master's gratuitous ARP) is left out and counted in the results (#216).
 - IPv6 basics against Linux: global addresses, neighbor discovery, ICMPv6 echo, static routes (#155).
 - RIPng (IPv6 RIP) on routers against FRRouting ripngd: routing tables, the last update and newly poisoned routes on every cable, requests, split horizon and timers; CLI `ipv6 ripng` commands (#198).
@@ -56,12 +59,13 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 - Our own device CLI: modes, `?` and Tab help, `| json` on show commands, an OpenConfig-shaped model and a running-config round trip (#46, #84).
 - Commands for VLANs, inter-VLAN routing, LLDP, RIP, OSPF (including areas), VRRP, NAT, ACLs, port security, storm control, DHCP snooping, SPAN, HTTP pages, IPv6 and MAC aging (#62, #64, #65, #68, #109, #114, #116, #152, and the feature PRs above).
-- Backends: engine, Linux (devices configured only by the CLI match the engine frame for frame, #56), FRR (rendered `frr.conf` runs in real ospfd/ripd/ripngd, a CLI-rendered `keepalived.conf` runs in real keepalived for every VRRP case (#236), and static routes in zebra + staticd with kernel tables compared to the engine, #68, #134, #225, #240) and OpenWrt (rendered UCI applied by real `uci` in the OpenWrt rootfs container, #156; IPv6 addresses and static routes, #259).
+- Backends: engine, Linux (devices configured only by the CLI match the engine frame for frame, #56), FRR (rendered `frr.conf` runs in real ospfd/ripd/ripngd, a CLI-rendered `keepalived.conf` runs in real keepalived for every VRRP case (#236), and static routes in zebra + staticd with kernel tables compared to the engine, #68, #134, #225, #240) and OpenWrt (rendered UCI applied by real `uci` in the OpenWrt rootfs container, #156; IPv6 addresses and static routes, #259; DHCP pools and NAT zones, masquerade and static redirects, #275).
 - Generated CLI reference with a freshness check (#54).
 - The engine's `--text` report has a plain line for every action, including VRRP state and LLDP neighbours (#206).
 - Every node key of the spec format has a CLI command, checked by a test over a fixture that uses each key (#175).
 - `show ipv6 route`, `show ipv6 neighbors` and `show ipv6 ripng`, each with `| json` (#212).
 - `redistribute connected|static [metric N] [metric-type 1|2]` under `router ospf`; the FRR rendering runs in real ospfd for the redistribution cases (`OSPF_RENDER=cli`, #233).
+- The running-config round trip now also covers the `.net` validator specs (OSPF, VRRP); it found and fixed two running-config bugs (#286).
 
 ### Studio (browser)
 
@@ -77,15 +81,20 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - The Studio smoke test plays every example lab and checks that every frame is described, has a filter, and that every device panel opens (#210).
 - A TCP connections table in the device panel (#248).
 - Opening an example lab shows its student guide beside the map, with buttons that run the guide's commands in the right device console (#221).
+- The guide box shows the lab's full guide, and a "checked against real Linux" box names what each feature in the open lab was compared with (#278).
+- A guard column in the spanning-tree table (BPDU guard, root guard) and OSPF area-range discard routes in the device panel (#274, #277).
+- The Studio user guide covers the new box and the guard column, with fresh screenshots (#294).
 
 ### Labs and docs
 
 - Example lab networks in `examples/`, each with actions, `commands.txt` and a student guide, plus a test that runs every guide's console commands (#31, #34, #101).
-- New labs with student guides: a VRRP gateway pair and a services lab (syslog, NTP) (#203); a RIPng chain (#235).
+- New labs with student guides: a VRRP gateway pair and a services lab (syslog, NTP) (#203); a RIPng chain (#235); spanning-tree guards (#272); LLDP neighbors and SPAN port mirroring (#285); OSPF with three areas and IPv6 basics (#289).
 - README quick start (#142); validation on a Mac via Docker (#2); mismatches reported as GitHub annotations (#40).
 - A release check in CI runs the README quick start commands and checks the npm package contents, without publishing (#218).
 - The CLI package depends on the engine package and works when installed from its tarball; the release check installs both tarballs and runs them (#239).
 - A Studio user guide with real screenshots (`docs/studio-guide.md`, #238).
 - CI runs every validator step even after an earlier one fails, so one mismatch no longer hides the rest; the job still fails (#242).
 - The OSPF validator lists the MaxAge LSAs ospfd still holds when packet types differ, to diagnose mismatches (#244).
+- The OSPF validator writes LSA origination times, held MaxAge LSAs and ospfd's LSA debug log on every run; CI uploads all validator results as an artifact (#283).
+- A README for every validator directory: what is compared and what is not (#270, #273).
 - Licensed under Apache-2.0 (#42).

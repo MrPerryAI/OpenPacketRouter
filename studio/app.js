@@ -6,6 +6,7 @@ import * as ed from "./editor.js";
 import {parseData, dumpYaml} from "../engine/src/yaml.js";
 import {EXAMPLES} from "./examples.js";
 import {renderGuide} from "./guide.js";
+import {validatedAgainst} from "./validated.js";
 import {createSession} from "../cli/src/index.js";
 import {engineBackend} from "../cli/src/backends/engine.js";
 
@@ -46,15 +47,28 @@ async function loadExample(ex) {
   showGuide(ex, spec);
 }
 
-/** The lab's student guide (README.md next to spec.json) in the side panel; hidden when there is none. */
+/** The lab's student guide in the side panel: the full guide docs/labs/<id>.md when there is one, else the README next to
+ *  spec.json; hidden when there is neither. A badge under it names what each feature was checked against. */
 async function showGuide(ex, spec) {
   const box = $("#guideBox"); box.hidden = true; $("#guideBody").innerHTML = "";
+  showBadge(spec);
   try {
-    const r = await fetch(new URL("README.md", new URL(ex.spec, location.href))); if (!r.ok) return;
+    const urls = [new URL(`../docs/labs/${ex.id}.md`, new URL("../examples/", location.href)), new URL("README.md", new URL(ex.spec, location.href))];
+    let text = null;
+    for (const u of urls) { const r = await fetch(u).catch(() => null); if (r && r.ok) { text = await r.text(); break; } }
+    if (text === null) return;
     const names = spec.nodes.map(n => n.name), first = (spec.nodes.find(n => n.kind === "router") || spec.nodes.find(n => n.kind !== "switch") || {}).name || null;
-    $("#guideBody").innerHTML = renderGuide(await r.text(), names, first); box.hidden = false;
+    $("#guideBody").innerHTML = renderGuide(text, names, first); box.hidden = false;
     for (const b of $("#guideBody").querySelectorAll(".run-cmd")) b.addEventListener("click", () => runInConsole(b.dataset.device, b.dataset.cmd));
   } catch { /* no guide: nothing to show */ }
+}
+
+/** "Checked against real Linux": one line per feature of the open network that was compared with real software. */
+function showBadge(spec) {
+  const box = $("#badge"); if (!box) return;
+  const v = validatedAgainst(spec);
+  box.hidden = !v.length;
+  box.innerHTML = v.length ? `<strong>Checked against real Linux</strong><ul>${v.map(x => `<li>${esc(x.feature)}: ${esc(x.against)}</li>`).join("")}</ul>` : "";
 }
 
 /** Type a guide command into a device's console tab and press Enter. */
@@ -74,7 +88,7 @@ export function load(spec, actions = [], name = "") {
   if (!v.ok) return false;
   S.spec = spec; S.actions = errs.length ? [] : actions; S.name = name; S.cut = new Set(); S.selected = null;
   S.sessions = new Map(); closeConsole();
-  { const g = $("#guideBox"); if (g) g.hidden = true; }   // a guide belongs to the example it came with; loadExample shows it again
+  { const g = $("#guideBox"); if (g) g.hidden = true; showBadge(spec); }   // a guide belongs to the example it came with; loadExample shows it again
   S.loading = true;
   S.pos = savedLayout(spec) || autoLayout(spec);
   $("#title").innerHTML = `${esc(spec.name || name || "Untitled network")}${spec.about ? `<small>${esc(spec.about)}</small>` : ""}`;
@@ -418,7 +432,7 @@ function featurePanels(n, d) {
     h += `<h4>OSPF neighbors</h4>` + table(["router ID", "address", "iface", "state", "role"], d.ospf.neighbors.map(x => [x.routerId, x.address, x.iface, x.state, x.role]));
     h += `<h4>OSPF interfaces</h4>` + table(["iface", "area", "state", "type", "cost", "DR", "BDR"], d.ospf.interfaces.map(x => [x.iface, x.area, x.state, x.type, x.cost, x.dr, x.bdr]));
     if (d.ospf.asbr) h += `<div class="when">Autonomous system boundary router (ASBR): redistributes routes into OSPF.</div>`;
-    h += `<h4>OSPF routes</h4>` + table(["network", "kind", "cost", "via"], d.ospf.routes.map(x => [x.network, ({inter: "inter-area", intra: "intra-area", e1: "external E1", e2: "external E2"})[x.type] || x.type, x.cost, x.via.map(v => `${v.gw} (${v.iface})`).join(", ")]));
+    h += `<h4>OSPF routes</h4>` + table(["network", "kind", "cost", "via"], d.ospf.routes.map(x => [x.network, ({inter: "inter-area", intra: "intra-area", e1: "external E1", e2: "external E2", discard: "area range (discard)"})[x.type] || x.type, x.cost, x.type === "discard" ? "discard (blackhole for the summarised range)" : x.via.map(v => `${v.gw} (${v.iface})`).join(", ")]));
     const lsaDetail = l => l.type === "router" ? `${l.abr ? "ABR " : ""}${l.asbr ? "ASBR " : ""}${l.links.length} link(s)` : l.type === "network" ? `${l.mask}, attached ${l.attached.join(" ")}` : l.type === "external" ? `${l.mask}, metric ${l.metric} (E${l.eType})` : `${l.mask || ""} metric ${l.metric}`;
     const byArea = new Map();
     for (const l of d.ospf.lsdb || []) { const a = l.type === "external" ? "AS external" : "area " + (l.area || "0.0.0.0"); if (!byArea.has(a)) byArea.set(a, []); byArea.get(a).push(l); }
@@ -468,7 +482,11 @@ function drawDevice() {
     const ports = S.spec.links.flat().filter(r => typeof r === "string" && r.startsWith(n.name + ":")).map(r => r.split(":")[1]);
     if (d.stp) {
       h += `<h4>Spanning tree</h4><div class="when">Bridge ${esc(d.stp.bridgeId)} · root ${esc(d.stp.root)}${d.stp.isRoot ? " (this switch is the root)" : ` · root port ${esc(d.stp.rootPort)}, cost ${d.stp.rootCost}`}</div>`;
-      h += table(["port", "role", "state", "cost"], Object.entries(d.stp.ports).map(([p, x]) => [p, x.role, x.state, x.cost]));
+      const bg = (n.stp && n.stp.bpduGuard) || {}, rg = (n.stp && n.stp.rootGuard) || {};
+      const guard = (p, x) => bg[p] ? (x.state === "disabled" ? "BPDU guard: port disabled" : "BPDU guard") : rg[p] ? (x.state === "listening" ? "root guard: blocked" : "root guard") : "";
+      const guarded = Object.keys(d.stp.ports).some(p => bg[p] || rg[p]);
+      h += table(guarded ? ["port", "role", "state", "cost", "guard"] : ["port", "role", "state", "cost"],
+        Object.entries(d.stp.ports).map(([p, x]) => guarded ? [p, x.role, x.state, x.cost, guard(p, x)] : [p, x.role, x.state, x.cost]));
     } else {
       h += `<h4>Ports</h4>` + table(n.vlans ? ["port", "state", "VLAN"] : ["port", "state"], ports.map(p => {
         const c = n.vlans && (n.vlans[p] || {access: 1});

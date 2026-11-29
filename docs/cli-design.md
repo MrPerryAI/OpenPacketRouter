@@ -224,9 +224,7 @@ Renders `network` (addresses, static routes, bridge-VLANs), `dhcp` (pools on a l
 (`validate/openwrt`) applies the batch with the real `uci` in an OpenWrt rootfs container and reads it back.
 
 Not proven, and said so: netifd is not booted, so nothing reaches a kernel; fw4 is not run, so we do not show that
-the zones and redirects become the engine's nftables rules; ACLs are not rendered for OpenWrt, because a UCI
-firewall rule matches zones, not single interfaces, so an interface-bound ACL has no faithful translation yet;
-routing protocols go through the FRR backend, since UCI has no sections for them.
+the zones and redirects become the engine's nftables rules; ACLs are not rendered for OpenWrt, and neither are OSPF/RIP/BGP, spanning tree and the other switch features; `opr-cli --render openwrt` names each skipped part on stderr (stdout stays a clean UCI batch), so a student is never left thinking it was included. ACLs were tried: fw4 rules with src/dest `*` (so they land in the forward chain, plus an input copy for `in` lists) loaded into real `uci` fine, and `fw4 print` in the OpenWrt 23.05 container showed what they become, which is not the engine's ACL: (1) fw4's chains start with `ct state established,related accept`, but the engine's ACLs are stateless; (2) fw4 has no way to say `reject with icmp type admin-prohibited`: a REJECT target becomes `jump handle_reject` for TCP and UDP only (TCP reset or port-unreachable), and other protocols fall through; (3) fw4 rejects the `extra` option on a rule, so `established` entries cannot be written; (4) the forward and input chains have `policy drop` and end in `handle_reject`, so traffic on interfaces with no ACL is refused too, where the engine forwards it; (5) a UCI rule matches by zone, so the order of `in` and `out` lists across interfaces is not the engine's order (before routing, then after). So ACLs stay out of the OpenWrt backend; the `validate/acl` nftables reference remains the proof for the engine's ACL. routing protocols go through the FRR backend, since UCI has no sections for them.
 
 ## `show running-config` round trip
 

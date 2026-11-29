@@ -2,6 +2,7 @@
 // Switch VLANs (bridge-vlan sections) DHCP pools (dhcp sections) and NAT (firewall zones and redirects) are rendered; the rest follows with their working proof (docs/cli-design.md).
 
 import * as M from "../model.js";
+import {configLines} from "../render.js";
 
 const mask = p => { const n = p === 0 ? 0 : (0xffffffff << (32 - p)) >>> 0; return [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join("."); };
 const sec = p => p.replace(/[^A-Za-z0-9_]/g, "_");
@@ -83,4 +84,37 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
 
 export function openwrtBackend(source) {
   return {name: "openwrt", render: device => uciCommands(source.getConfig(device), {ports: source.ports(device)})};
+}
+
+// What the device has configured that the OpenWrt rendering does not carry, so the CLI can say so instead of dropping it silently.
+// Each rule matches a line of the device's running-config. The labels are for students; "via" names where it goes instead, if anywhere.
+const SKIPPED = [
+  [/^ip (access-list|access-group)\b/, "ACLs (access lists)", "OpenWrt's fw4 has no faithful equivalent of the engine's rules; see docs/cli-design.md"],
+  [/^router ospf\b|^ospf /, "OSPF", "render it with --render frr"],
+  [/^router ripng\b/, "RIPng", "render it with --render frr"],
+  [/^router rip\b/, "RIP", "render it with --render frr"],
+  [/^router bgp\b/, "BGP", "render it with --render frr"],
+  [/^spanning-tree\b/, "spanning tree"],
+  [/^(channel-group|lacp)\b/, "link aggregation (LACP)"],
+  [/^vrrp\b/, "VRRP"],
+  [/^lldp\b/, "LLDP"],
+  [/^switchport port-security\b/, "port security"],
+  [/^storm-control\b/, "storm control"],
+  [/^monitor session\b/, "port mirroring (SPAN)"],
+  [/^mac address-table\b/, "MAC address table settings"],
+  [/^ip dhcp snooping\b/, "DHCP snooping"],
+  [/^ip helper-address\b/, "DHCP relay"],
+  [/^ip (dns|host)\b/, "DNS names and servers"],
+  [/^service (?!tcp-echo)(ntp|syslog)\b/, "NTP and syslog services"],
+  [/^service tcp-echo\b/, "TCP echo service"],
+  [/^(shape rate|delay|loss pattern)\b/, "link shaping (rate, delay, loss)"],
+];
+
+export function uciNotRendered(model, opts) {
+  const found = new Map();
+  for (const raw of configLines(model, opts)) {
+    const line = raw.trim();
+    for (const [re, what, via] of SKIPPED) if (re.test(line) && !found.has(what)) found.set(what, via);
+  }
+  return [...found].map(([what, via]) => ({what, via}));
 }
