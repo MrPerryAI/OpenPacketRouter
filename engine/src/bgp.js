@@ -291,7 +291,7 @@ export class Bgp {
   describe() {
     const out = [];
     for (const [cidr, l] of this.paths) for (const p of l)
-      out.push({prefix: cidr, from: p.from || "local", best: this.best.get(cidr) === p, valid: p.valid !== false, nextHop: p.nextHop, asPath: p.asPath.join(" "), origin: p.origin, localPref: p.localPref});
+      out.push({prefix: cidr, from: p.from || "local", best: this.best.get(cidr) === p, valid: p.valid !== false, nextHop: p.nextHop, asPath: p.asPath.join(" "), origin: p.origin, localPref: p.localPref, med: p.med ?? 0});
     return out.sort((a, b) => ipToInt(a.prefix.split("/")[0]) - ipToInt(b.prefix.split("/")[0]) || (a.prefix < b.prefix ? -1 : a.prefix > b.prefix ? 1 : 0) || (a.from < b.from ? -1 : 1));
   }
 }

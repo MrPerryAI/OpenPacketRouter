@@ -79,6 +79,7 @@ test("path selection: the lower MED from the same neighbor AS wins over a lower 
   assert.deepEqual(r4(), ["10.1.0.0/24 from 10.24.0.2 path [65002 65001] nh 10.24.0.2"]);
   a.setLink("R3:eth1", true); at(a, 90);
   assert.deepEqual(r4(), ["10.1.0.0/24 from 10.34.0.3 path [65002 65001] nh 10.34.0.3"]);
-  // MED is not passed to another AS: R1 learns the prefixes of R4 without one
-  assert.ok(a.node("R1").bgp.describe().every(x => x.from === "local" || x.med === undefined));
+  // MED is not passed to another AS: R1 sees every path with MED 0
+  assert.ok(a.node("R1").bgp.describe().every(x => x.med === 0));
+  assert.deepEqual(a.node("R4").bgp.describe().filter(x => x.prefix === "10.1.0.0/24").map(x => `${x.from} med ${x.med}`), ["10.24.0.2 med 50", "10.34.0.3 med 10"]);;
 });
