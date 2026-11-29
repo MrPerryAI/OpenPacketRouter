@@ -278,7 +278,25 @@ function drawStorm() {
 
 // ---------------------------------------------------------------- actions + playback
 
+/** Cable ends of the current spec for the "lose one segment" control. */
+function drawLossControl() {
+  const sel = $("#lossCable"); if (!sel || !S.spec) return;
+  const keep = sel.value; sel.innerHTML = "";
+  for (const l of S.spec.links) for (const r of l.slice(0, 2)) { const o = document.createElement("option"); o.value = o.textContent = r; sel.appendChild(o); }
+  if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+}
+function addLoss() {
+  const cable = $("#lossCable").value, n = parseInt($("#lossN").value, 10);
+  if (!cable) return showErrors(["Cable the network first: there is no cable end to lose a segment on."]);
+  if (!(n >= 1 && n <= 999)) return showErrors(["Data segment is a whole number from 1 to 999."]);
+  const acts = S.actions.filter(a => !(a.do === "dropOnce" && a.cable === cable));
+  const at = acts.findIndex(a => a.do === "tcp");
+  acts.splice(at < 0 ? acts.length : at, 0, {do: "dropOnce", cable, dataSegment: n});
+  S.actions = acts; showErrors([]); rerun();
+}
+
 function drawActions() {
+  drawLossControl();
   const ol = $("#actions"); ol.innerHTML = "";
   if (!S.sim.actions.length) { ol.innerHTML = `<li class="hint">No actions: open an actions file to run something.</li>`; return; }
   S.sim.actions.forEach((a, k) => {
@@ -376,7 +394,7 @@ function showStep() {
   const tail = (!S.sim.steps[S.step + 1] || S.sim.steps[S.step + 1].action !== st.action) ? a.tail : [];
   const notes = st.notes.concat(tail);
   r.innerHTML = `<div class="where">Action ${st.action + 1}: ${esc(a.summary)} · t = ${ms(st.t - (S.sim.steps[a.first]?.t ?? st.t))}</div>
-    <div class="frame"><span style="color:var(--${st.kind})">●</span> ${esc(st.from)}:${esc(st.fromIf)} → ${esc(st.to)}:${esc(st.toIf)} &nbsp; ${esc(st.desc)}</div>
+    <div class="frame"><span style="color:var(--${st.kind})">●</span> ${esc(st.from)}:${esc(st.fromIf)} → ${esc(st.to)}:${esc(st.toIf)} &nbsp; ${esc(st.desc)}${st.lost ? ` <b class="lostmark">✘ lost on arrival (drop once)</b>` : ""}</div>
     ${notes.length ? `<ul>${notes.map(e => `<li class="${e.node === st.from ? "mine" : ""}"><span class="node">${esc(e.node)}</span> ${esc(e.detail)}</li>`).join("")}</ul>`
       : prev && prev.t === st.t && prev.from === st.from ? `<ul><li>(same decision as the frame before)</li></ul>` : ""}`;
   const cable = S.cableEls[st.link]; if (cable) cable.classList.add("active");
@@ -423,7 +441,7 @@ const ruleText = r => `${r.action} ${r.proto || "ip"} ${r.src || "any"}${r.sport
 /** Tables for the routing, NAT, ACL and LLDP features a device has, from the snapshot at the current frame. */
 function featurePanels(n, d) {
   let h = "";
-  if (d.tcp && d.tcp.length) h += `<h4>TCP connections</h4>` + table(["local", "remote", "state", "unacked", "queued B", "window", "retx"], d.tcp.map(c => [c.local, c.remote, c.state, c.unacked, c.pending, c.peerWindow, c.retransmits]));
+  if (d.tcp && d.tcp.length) h += `<h4>TCP connections</h4>` + table(["local", "remote", "state", "unacked", "queued B", "window", "retx", "fast retx"], d.tcp.map(c => [c.local, c.remote, c.state, c.unacked, c.pending, c.peerWindow, c.retransmits, c.fastRetransmits]));
   if (d.vrrp && d.vrrp.length) h += `<h4>VRRP</h4>` + table(["iface", "vrid", "virtual IP", "priority", "state", "master"], d.vrrp.map(g => [g.iface, g.vrid, g.ip, g.priority + (g.preempt ? "" : " (no preempt)"), g.state.toUpperCase(), g.masterIp || ""]));
   if (d.ripng) h += `<h4>RIPng routes</h4>` + table(["prefix", "next hop", "metric", "type", "iface"], d.ripng.map(r => [r.network, r.nextHop, r.metric, r.type, r.iface]));
   if (d.rip) h += `<h4>RIP routes</h4>` + table(["network", "next hop", "metric", "type", "iface"], d.rip.map(r => [r.network, r.nextHop, r.metric, r.type, r.iface]));
@@ -611,6 +629,7 @@ async function init() {
   });
   $("#saveSpec").addEventListener("click", () => S.spec && download(`${fileBase()}.spec.json`, specJson()));
   $("#saveYaml").addEventListener("click", () => S.spec && download(`${fileBase()}.spec.yaml`, dumpYaml(S.spec), "text/yaml"));
+  $("#lossAdd").addEventListener("click", addLoss);
   $("#saveActions").addEventListener("click", () => S.spec && download(`${fileBase()}.actions.json`, JSON.stringify(S.actions, null, 2) + "\n"));
   $("#restore").addEventListener("click", restoreAutosave); showRestore();
   for (const l of document.querySelectorAll("label.file")) { l.tabIndex = 0; l.setAttribute("role", "button");
