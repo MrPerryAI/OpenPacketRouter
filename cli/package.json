@@ -23,9 +23,14 @@
     "bin",
     "src",
     "commands",
-    "README.md"
+    "README.md",
+    "LICENSE",
+    "NOTICE"
   ],
   "dependencies": {
     "@openpacketrouter/engine": "0.1.0"
+  },
+  "engines": {
+    "node": ">=18"
   }
 }

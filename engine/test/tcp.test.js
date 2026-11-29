@@ -58,3 +58,14 @@ test("TCP: the retransmission timer doubles while nothing is acknowledged", () =
   assert.equal(r.ok, true);
   assert.deepEqual(t.map(x => +(x - t[0]).toFixed(1)), [0, 0.2, 0.6, 1.4]);
 });
+test("TCP: a FIN dropped on the way is retransmitted like data (close() with the queue full)", () => {
+  const net = lossy(1560), t = [];
+  net.taps = new Set([(n, i, f) => { if (n.name === "C" && f.ip?.proto === "tcp" && f.ip.tcp.flags === "FA") t.push(net.time); }]);
+  const r = act(net, {port: 9, size: 2896, discard: true});
+  assert.deepEqual(r.wire, ["out S", "in SA", "out A", "out A 1448", "out PA 1448", "out FA", "in A", "in A", "out FA", "in FA", "out A"]);
+  assert.ok(t[1] - t[0] > 0.19 && t[1] - t[0] < 0.22, `FIN again after ${t[1] - t[0]} s`);
+});
+test("TCP: the FIN waits behind data the window does not yet allow", () => {
+  const net = lossy(), r = act(net, {port: 7, size: 100});
+  assert.equal(r.ok, true); assert.deepEqual(r.wire.slice(-3), ["out FA", "in FA", "out A"]);
+});

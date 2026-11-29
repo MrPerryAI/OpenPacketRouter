@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "name": "TCP close with the FIN lost",
+  "about": "C writes 2896 bytes to a discard service on S and closes at once, through a switch whose port toward S queues 1560 bytes: both data segments get through (one on the wire, one queued), the FIN finds the queue full and is dropped. Linux keeps the FIN in the send queue and sends it again after the 200 ms retransmission timeout; S then acknowledges it and closes.",
+  "nodes": [
+    {
+      "name": "SW",
+      "kind": "switch"
+    },
+    {
+      "name": "C",
+      "kind": "host",
+      "ifaces": {
+        "eth0": "10.0.0.1/24"
+      }
+    },
+    {
+      "name": "S",
+      "kind": "server",
+      "ifaces": {
+        "eth0": "10.0.0.2/24"
+      },
+      "services": {
+        "tcp": {
+          "9": "discard",
+          "7": "echo"
+        }
+      }
+    }
+  ],
+  "links": [
+    [
+      "C:eth0",
+      "SW:p1",
+      0
+    ],
+    [
+      "SW:p2",
+      "S:eth0",
+      0,
+      {
+        "shape": {
+          "rate": "10mbit",
+          "burst": 1700,
+          "limit": 1560
+        }
+      }
+    ]
+  ]
+}

@@ -22,6 +22,7 @@ Namespaces and veth pairs as in `validate/l3`. A node with `services.tcp = {"7":
 | `tcp-loss` | A shaped cable (10 Mbit, a 1600-byte queue) drops segments of a 3000-byte and a 1000-byte upload; retransmissions |
 | `tcp-http` | GET `/`, `/about`, `/missing` (404) and a closed port 81 |
 | `tcp-http-big` | GET `/big`, a multi-segment response |
+| `tcp-close` | A 2896-byte upload closed at once while the shaped cable drops the FIN: the FIN is retransmitted after the 200 ms RTO (`unacked` is not compared at pause 0: the ACKs race the read) |
 | `tcp-window` | A 10000-byte upload to a discard server whose receive buffer is pinned, so window sizes and the zero-window handling are visible |
 
 ## Compared, per action
