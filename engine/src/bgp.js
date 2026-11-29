@@ -64,8 +64,8 @@ export class Bgp {
     for (const p of this.peers.values()) if (p.passive) this._setState(p, "Active"); else this._arm(p, "connect", 1 + this._stagger(), () => this._connect(p));
     this._scan();
   }
-  /** Router k from the end of the topology waits 0.035 k s: the harness loads the routers one after another, and the OPENs of consecutive routers were 33, 36, 36, 37 and 35 ms apart in five CI runs. Two routers never open their connections at the same instant. */
-  _stagger() { const r = [...this.net.nodes.values()].filter(n => n.bgp); return 0.035 * (r.length - 1 - r.indexOf(this.node)); }
+  /** Router k from the end of the topology waits 0.1 k s: the harness (validate/bgp/run_kernel_bgp.py, STAGGER) starts the config load of each router 0.1 s after the previous one, well above a load (33-37 ms on CI), so the OPENs of consecutive routers are 0.1 s apart. Two routers never open their connections at the same instant. */
+  _stagger() { const r = [...this.net.nodes.values()].filter(n => n.bgp); return 0.1 * (r.length - 1 - r.indexOf(this.node)); }
   _arm(p, name, dt, fn) { if (name === "connect") p.connectAt = this.net.time + dt; this._off(p.timers[name]); p.timers[name] = this._after(dt, fn); }
   _disarm(p, name) { p.timers[name] = this._off(p.timers[name]); }
   /** Every second: does a `network` prefix come or go, does a next hop become reachable or not. */
