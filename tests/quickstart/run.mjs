@@ -58,13 +58,17 @@ for (const m of qs.matchAll(/\]\(((?!https?:)[^)#]+)/g)) {
 }
 
 // 2. npm pack contents (dry run, no publish).
-for (const [pkg, must] of [["engine", ["bin/openpacketrouter.mjs", "spec.schema.json", "src/index.js", "package.json"]], ["cli", ["bin/opr-cli.mjs", "src/index.js", "commands/index.js", "commands/base.json", "package.json"]]]) {
+for (const [pkg, must] of [["engine", ["bin/openpacketrouter.mjs", "spec.schema.json", "src/index.js", "package.json", "LICENSE", "NOTICE", "README.md"]], ["cli", ["bin/opr-cli.mjs", "src/index.js", "commands/index.js", "commands/base.json", "package.json", "LICENSE", "NOTICE", "README.md"]]]) {
   const r = spawnSync("npm", ["pack", "--dry-run", "--json"], {cwd: path.join(root, pkg), encoding: "utf8"});
   if (r.status !== 0) { fail(`npm pack ${pkg}: ${r.stderr.slice(0, 300)}`); continue; }
   const files = JSON.parse(r.stdout)[0].files.map((f) => f.path);
   for (const m of must) files.includes(m) ? ok(`${pkg} tarball has ${m}`) : fail(`${pkg} tarball lacks ${m}`);
   const bad = files.filter((f) => /^(test|tests|validate|node_modules|tools)\//.test(f));
   bad.length ? fail(`${pkg} tarball leaks ${bad.slice(0, 5).join(", ")}`) : ok(`${pkg} tarball has no tests/validate/tools/node_modules`);
+  // Apache-2.0 needs the license text to travel with the code, and the copies must match the repository's.
+  for (const f of ["LICENSE", "NOTICE"]) readFileSync(path.join(root, pkg, f), "utf8") === readFileSync(path.join(root, f), "utf8") ? ok(`${pkg}/${f} matches the repository's ${f}`) : fail(`${pkg}/${f} differs from the repository's ${f}`);
+  const meta = JSON.parse(readFileSync(path.join(root, pkg, "package.json"), "utf8"));
+  meta.engines?.node === ">=18" ? ok(`${pkg} declares node >=18 (as the README says)`) : fail(`${pkg} package.json has no engines.node ">=18"`);
 }
 
 // 3. Install both tarballs into an empty directory (as a user would) and run the commands from there.
@@ -85,6 +89,12 @@ for (const [pkg, must] of [["engine", ["bin/openpacketrouter.mjs", "spec.schema.
     const spec = path.join(root, "examples/routed-lan-dns/spec.json");
     const c = spawnSync("npx", ["--no-install", "opr-cli", spec, "R1", "-c", "show ip route | json"], {cwd: inst, encoding: "utf8"});
     try { JSON.parse(c.stdout.slice(c.stdout.search(/^[[{]/m))); ok("installed opr-cli prints JSON"); } catch { fail("installed opr-cli: " + (c.stderr || c.stdout).slice(0, 400)); }
+    for (const render of ["linux", "frr", "openwrt"]) {
+      const x = spawnSync("npx", ["--no-install", "opr-cli", spec, "R1", "--render", render], {cwd: inst, encoding: "utf8"});
+      x.status === 0 && /10\.0\.0\.1/.test(x.stdout) ? ok(`installed opr-cli --render ${render}`) : fail(`installed opr-cli --render ${render}: ` + (x.stderr || x.stdout).slice(0, 300));
+    }
+    const k = spawnSync("npx", ["--no-install", "openpacketrouter", "check", spec], {cwd: inst, encoding: "utf8"});
+    k.status === 0 ? ok("installed openpacketrouter check") : fail("installed openpacketrouter check: " + (k.stderr || k.stdout).slice(0, 300));
     const e = spawnSync("npx", ["--no-install", "openpacketrouter", "run", path.join(root, "examples/loop-with-stp/spec.json"), path.join(root, "examples/loop-with-stp/actions.json"), "--text"], {cwd: inst, encoding: "utf8"});
     /frame/i.test(e.stdout) ? ok("installed openpacketrouter runs a lab") : fail("installed openpacketrouter: " + (e.stderr || e.stdout).slice(0, 400));
   }
