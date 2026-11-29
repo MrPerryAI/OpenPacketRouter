@@ -9,6 +9,8 @@
 //   - No ICMPv6 errors about ICMPv6 errors.
 //   - A solicitation for a forwarded packet is sent from the interface's link-local address (the packet's source is not ours), so the
 //     host that answers does not learn the router's global address and solicits it itself when it replies (Linux ndisc_solicit).
+//   - A host that uses a gateway route older than 60 s whose next hop has no valid neighbor entry sends one multicast solicitation from its
+//     link-local address to that gateway (Linux rt6_probe), then at most once per 60 s per route.
 // Router advertisements (radvd on Linux) and SLAAC (kernel accept_ra) are validated in validate/ipv6 `ipv6-ra`.
 // Not modelled (the validators pin Linux to match): duplicate address detection (nodad),
 // MLD reports, redirects, lifetimes that expire, the burst of advertisements a router daemon sends at start-up, link-local addresses as routing targets other than a default router learned from an advertisement (otherwise only as solicitation sources).
@@ -16,6 +18,7 @@ import {RIPNG_GROUP, RIPNG_MAC, RIPNG_PORT} from "./ripng.js";
 import {ip6ToInt, intToIp6, parseCidr6, inSubnet6, solicitedNode, multicastMac} from "./addr6.js";
 
 export const ICMP6 = {unreach: 1, timeExceeded: 3, echoRequest: 128, echoReply: 129, rs: 133, ra: 134, ns: 135, na: 136};
+const PROBE_INTERVAL = 60;   // seconds: Linux rtr_probe_interval
 const ALL_NODES_GROUP = "ff02::1", ALL_ROUTERS_GROUP = "ff02::2";
 const ERR_NAME = {1: {0: "no route", 1: "administratively prohibited", 3: "address unreachable"}, 3: "time exceeded"};
 export const errName6 = i => i.type === 3 ? ERR_NAME[3] : (ERR_NAME[1][i.code] || "unreachable");
@@ -27,8 +30,8 @@ export class Ip6 {
     this.ra = ra ? Object.fromEntries(Object.entries(ra).map(([iface, r]) => [iface, {interval: 600, routerLifetime: 1800, validLifetime: 86400, preferredLifetime: 14400, ...r}])) : {};   // router advertisements per interface
     this.slaac = slaac || [];   // interfaces that build an address and a default route from router advertisements
     this.addrs = Object.entries(ifaces6).map(([iface, cidr]) => ({iface, ...parseCidr6(cidr)}));
-    this.routes = routes6.map(([dst, via]) => ({...parseCidr6(dst), via}));
-    if (gw6) this.routes.push({...parseCidr6("::/0"), via: gw6});
+    this.routes = routes6.map(([dst, via]) => ({...parseCidr6(dst), via, born: 0}));
+    if (gw6) this.routes.push({...parseCidr6("::/0"), via: gw6, born: 0});
     this.cache = new Map();     // next-hop address -> {mac, iface}
     this.pending = new Map();   // next-hop address -> {iface, packets, tries, forwarded}
   }
@@ -73,7 +76,7 @@ export class Ip6 {
       best = {prefix: a.prefix, iface: a.iface, nextHop: dst, why: `connected ${intToIp6(a.net)}/${a.prefix} on ${a.iface}`};
     for (const r of this.routes) if ((v & r.mask) === r.net && (!best || r.prefix > best.prefix)) {
       const out = r.iface ? {iface: r.iface} : this.addrs.find(a => inSubnet6(r.via, a.net, a.mask));   // a learned default route names its interface (its next hop is link-local)
-      if (out) best = {prefix: r.prefix, iface: out.iface, nextHop: r.via, why: `route ${r.cidr} via ${r.via}`};
+      if (out) best = {prefix: r.prefix, iface: out.iface, nextHop: r.via, route: r, why: `route ${r.cidr} via ${r.via}`};
     }
     if (this.node.ripng) for (const r of this.node.ripng.fib()) if ((v & r.mask) === r.net && (!best || r.len > best.prefix))   // static beats RIPng on a tie
       best = {prefix: r.len, iface: r.iface, nextHop: r.gw, why: `RIPng route ${r.cidr} via ${r.gw} (metric ${r.metric})`};
@@ -95,9 +98,32 @@ export class Ip6 {
     if (e && e.iface === r.iface) return this.frameOut(r.iface, e.mac, p);
     let q = this.pending.get(r.nextHop);
     if (q) { q.packets.push(p); return; }
-    q = {iface: r.iface, packets: [p], tries: 0, forwarded};
+    q = {iface: r.iface, packets: [p], tries: 0, forwarded, probe: this.routeProbeDue(r, p) ? r.nextHop : null};
     this.pending.set(r.nextHop, q);
     this.solicit(r.nextHop, q);
+  }
+  /** Router reachability probing (Linux rt6_probe, hosts only: a node that forwards does not do it). Using a route through a gateway whose
+   *  neighbor entry is not valid sends one multicast solicitation from the link-local address to the gateway, once the route is older than
+   *  PROBE_INTERVAL (a route that was never probed counts from the moment it was added) and then at most once per interval. An entry learned
+   *  from a received solicitation or advertisement is valid, so it needs no probe. Sent right after the packet that triggered it
+   *  (the kernel does it from a work queue, so on the wire it follows the first packet). */
+  routeProbeDue(r, p) {
+    const rt = r.route, now = this.node.net.time;
+    if (this.node.forwarding || !rt || r.nextHop === p.dst || this.cache.has(r.nextHop)) return false;
+    if (now - (rt.probedAt ?? rt.born ?? 0) < PROBE_INTERVAL) return false;
+    rt.probedAt = now;
+    return true;
+  }
+  sendProbe(iface, target) {
+    // Linux sends it from a work queue, after the whole synchronous veth exchange the triggering packet starts (request, answer and all):
+    // so it follows the answer on the wire, not just the request. Deferred past any round trip here.
+    this.node.net._after(0.05, () => this.sendProbeNow(iface, target));
+  }
+  sendProbeNow(iface, target) {
+    const i = this.node.ifaces[iface], group = solicitedNode(target);
+    this.node.log("ns", `probing gateway ${target}`);
+    this.node.send(iface, {src: i.mac, dst: multicastMac(group), type: "ipv6",
+      ip6: {src: this.linkLocal(iface), dst: group, hl: 255, proto: "icmp6", icmp: {type: ICMP6.ns, code: 0, target, slla: i.mac}}});
   }
   solicit(target, q) {
     if (this.pending.get(target) !== q) return;
@@ -105,6 +131,7 @@ export class Ip6 {
       this.pending.delete(target);
       this.node.log("ndp-failed", `no neighbor advertisement from ${target} after 3 tries: dropping ${q.packets.length} packet(s)`);
       for (const p of q.packets) if (q.forwarded) this.icmpError(p, ICMP6.unreach, 3);
+      if (q.probe) this.sendProbe(q.iface, q.probe);
       return;
     }
     q.tries++;
@@ -121,7 +148,7 @@ export class Ip6 {
   learn(ip, mac, iface) {
     this.cache.set(ip, {mac, iface});
     const q = this.pending.get(ip);
-    if (q) { this.pending.delete(ip); for (const p of q.packets) this.frameOut(iface, mac, p); }
+    if (q) { this.pending.delete(ip); for (const p of q.packets) this.frameOut(iface, mac, p); if (q.probe) this.sendProbe(iface, q.probe); }
   }
 
   /** A frame of type "ipv6" arrived on `iface`. */
@@ -175,7 +202,7 @@ export class Ip6 {
       if (!this.addrs.some(x => x.iface === iface && x.ip === a.ip)) { this.addrs.push(a); this.node.log("slaac", `built ${a.ip}/64 on ${iface} from ${pf.cidr}`); }
     }
     this.routes = this.routes.filter(r => !(r.learned && r.iface === iface && r.via === p.src));
-    if (c.routerLifetime > 0) { this.routes.push({...parseCidr6("::/0"), via: p.src, iface, learned: true}); this.node.log("slaac", `default route via ${p.src} on ${iface}`); }
+    if (c.routerLifetime > 0) { this.routes.push({...parseCidr6("::/0"), via: p.src, iface, learned: true, born: this.node.net.time}); this.node.log("slaac", `default route via ${p.src} on ${iface}`); }
   }
   /** What autoconfiguration built, for reports and the Linux comparison. */
   learned() {
