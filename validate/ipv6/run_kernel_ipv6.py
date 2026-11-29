@@ -90,7 +90,7 @@ class Net6(l3.KernelNet):
                 for k, v in [("accept_ra", 1), ("router_solicitations", 1), ("autoconf", 1), ("accept_ra_defrtr", 1), ("accept_ra_pinfo", 1), ("accept_dad", 0)]:
                     l3.sysctl(ns, f"net.ipv6.conf.{ifn}.{k}", v)
             for ifn in set(n.get("ifaces6") or {}) | set(n.get("slaac") or []):   # (an autoconfigured interface is switched off here, so its table may not exist yet: tolerated)
-                l3.nsx(ns, "sh", "-c", f"echo 3600 > /proc/sys/net/ipv6/neigh/{ifn}/delay_first_probe_time || true; echo 86400 > /proc/sys/net/ipv6/conf/{ifn}/rtr_probe_interval || true; ls -d /proc/sys/net/ipv6/neigh/{ifn}/ 1>&2")
+                l3.nsx(ns, "sh", "-c", f"echo 3600 > /proc/sys/net/ipv6/neigh/{ifn}/delay_first_probe_time || true; ls -d /proc/sys/net/ipv6/neigh/{ifn}/ 1>&2")
             subprocess.run(["ip", "netns", "exec", ns, "nft", "-f", "-"], input=CHATTER_RA if self.auto else CHATTER, text=True, check=True)
             for ifn, cidr in (n.get("ifaces6") or {}).items(): l3.sh("ip", "-n", ns, "-6", "addr", "add", cidr, "dev", ifn, "nodad")
             for dst, via in n.get("routes6", []): l3.sh("ip", "-n", ns, "-6", "route", "add", dst, "via", via)

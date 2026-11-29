@@ -70,8 +70,9 @@ test("a host solicits at start, the router answers by unicast, the host builds a
   assert.deepEqual(out[0].icmp6["SW:p1>A:eth0"], [134, 133]);   // the advertisement for A, then B's solicitation (flooded) one second later: hosts solicit one second apart, as in Linux
   assert.deepEqual(out[0].slaac.A, {addresses: [{iface: "eth0", address: "2001:db8:1::ff:fe00:1", prefixLength: 64}], routes: [{iface: "eth0", destination: "::/0", via: "fe80::ff:fe00:3"}]});
   assert.equal(out[0].slaac.B.addresses[0].address, "2001:db8:1::ff:fe00:2");
-  assert.ok(out.slice(1, 5).every(e => e.result.ok), JSON.stringify(out.slice(1, 5).map(e => e.result)));
-  assert.equal(out[5].result.error, "no route");   // an address nobody owns: the router answers "no route" through the learned gateway
+  const pings = out.filter(e => e.action.do === "ping");   // (one action is a 62 s wait: the gateway routes get older than the probe interval)
+  assert.ok(pings.slice(0, 4).every(e => e.result.ok), JSON.stringify(pings.map(e => e.result)));
+  assert.equal(pings[4].result.error, "no route");   // an address nobody owns: the router answers "no route" through the learned gateway
 });
 
 test("router advertisements: periodic ones go out every interval; keys are checked", () => {
@@ -81,4 +82,23 @@ test("router advertisements: periodic ones go out every interval; keys are check
   const bad = raLab(); bad.nodes[3].ra.eth0.prefix = "2001:db8:1::/48"; bad.nodes[3].ra.eth1 = {prefix: "2001:db8:2::/64"}; delete bad.nodes[3].ifaces6.eth1;
   const v = validateSpec(bad, []);
   assert.ok(!v.ok && v.errors.some(e => /64/.test(e.message)) && v.errors.some(e => /IPv6 address/.test(e.message)), JSON.stringify(v.errors));
+});
+
+test("router reachability probe (Linux rt6_probe): a host's first use of a gateway route older than 60 s sends one multicast solicitation from its link-local address, once per 60 s; younger routes and on-link destinations do not", () => {
+  const types = (r, cable) => r.icmp6[cable];
+  // Young route: the lab's C replies to A through R right away, no probe.
+  const [young] = runActions(lab(), [{do: "ping", src: "A", dst: "2001:db8:2::c"}]);
+  assert.deepEqual(types(young, "C:eth0>R:eth1"), [136, 135, 129]);
+  // After 70 s the same ping makes A and C each probe their gateway once, after the packet that needed it (NS, echo, probe).
+  const out = runActions(lab(), [{do: "wait", seconds: 70}, {do: "ping", src: "A", dst: "2001:db8:2::c"}, {do: "ping", src: "A", dst: "2001:db8:2::c"}, {do: "wait", seconds: 61}, {do: "ping", src: "A", dst: "2001:db8:2::c"}]);
+  const [, old1, old2, , old3] = out;
+  assert.deepEqual(types(old1, "C:eth0>R:eth1"), [136, 135, 129, 135]);
+  assert.deepEqual(types(old1, "R:eth1>C:eth0"), [135, 128, 136, 136]);
+  assert.deepEqual(types(old1, "A:eth0>SW:p1"), [135, 128, 135]);
+  assert.deepEqual(types(old2, "C:eth0>R:eth1"), [136, 135, 129]);   // probed a moment ago: not again
+  assert.deepEqual(types(old2, "A:eth0>SW:p1"), [135, 128]);
+  assert.deepEqual(types(old3, "C:eth0>R:eth1"), [136, 135, 129, 135]);   // 61 s later: due again
+  // On-link destination: no gateway, no probe, however old the node is.
+  const [, link] = runActions(lab(), [{do: "wait", seconds: 70}, {do: "ping", src: "A", dst: "2001:db8:1::b"}]);
+  assert.deepEqual(types(link, "A:eth0>SW:p1"), [135, 128]);
 });
