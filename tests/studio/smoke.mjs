@@ -368,6 +368,13 @@ try {
   check(rw.ok && !/spec /.test(rw.errors), "TCP window spec loads", rw.errors.slice(0, 120));
   check(await page.evaluate(() => window.studio.S.sim.steps.some(st => /window \d+ B/.test(st.desc))), "TCP segments name the receiver's advertised window");
   check(await page.evaluate(() => window.studio.S.sim.steps.some(st => /window 0 B \(full/.test(st.desc))), "a zero window is called out in the frame description");
+  const rec = await page.evaluate(async () => {
+    const {tcpRecovery} = await import("./sim.js"); const st = new Map();
+    const fr = (flags, seq, ack, len) => ({type: "ipv4", ip: {src: "a", dst: "b", proto: "tcp", tcp: {sport: 1, dport: 2, flags, seq, ack, len, win: 100}}});
+    return [fr("PA", 1, 1, 10), fr("PA", 11, 1, 10), fr("PA", 1, 1, 10), fr("A", 1, 11, 0), fr("A", 1, 11, 0), fr("A", 1, 11, 0), fr("A", 1, 11, 0)].map(f => tcpRecovery(st, f));
+  });
+  check(rec[0] === "" && rec[1] === "" && /retransmission/.test(rec[2]), "a repeated sequence number is flagged as a retransmission", rec[2].slice(0, 40));
+  check(rec[3] === "" && /duplicate ACK #1/.test(rec[4]) && /duplicate ACK #3.*fast-retransmit/.test(rec[6]), "repeated ACK numbers are numbered duplicate ACKs, the third names fast retransmit");
   const tcpDev = await page.evaluate(() => { const st = window.studio.S.sim.steps.find(x => Object.values(x.state).some(d => d.tcp && d.tcp.length)); return st ? Object.keys(st.state).find(n => st.state[n].tcp) : null; });
   check(!!tcpDev, "a host with a TCP connection has it in its snapshot", String(tcpDev));
   if (tcpDev) {
