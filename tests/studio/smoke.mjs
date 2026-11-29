@@ -385,6 +385,13 @@ try {
     check(/TCP connections/.test(tp) && /ESTABLISHED|SYN|FIN/.test(tp), "the device panel shows a TCP connections table", tp.slice(0, 120));
   }
 
+  const rc = await vload("tcp/tcp-cwnd.json", "tcp/tcp-cwnd.actions.json");
+  check(rc.ok && !/spec /.test(rc.errors), "TCP congestion-window spec loads", rc.errors.slice(0, 120));
+  const cw = await page.evaluate(() => { const S = window.studio.S; let best = null; S.sim.steps.forEach((st, i) => Object.entries(st.state).forEach(([n, d]) => (d.tcp || []).forEach(c => { if (c.cwnd !== "" && (!best || c.cwnd > best.cwnd)) best = {n, i, cwnd: c.cwnd}; }))); if (best) { S.step = best.i; window.studio.select(best.n); } return best; });
+  check(cw && cw.cwnd > 1, "a TCP connection's snapshot carries its congestion window", JSON.stringify(cw));
+  const cwPanel = await page.textContent("#device");
+  check(/cwnd/.test(cwPanel) && /ssthresh/.test(cwPanel), "the TCP table has cwnd and ssthresh columns", cwPanel.slice(0, 120));
+
   const rv = await page.evaluate(([sp, ac]) => { const ok = window.studio.load(sp, ac, "t"); return {ok, errors: document.querySelector("#errors").hidden ? "" : document.querySelector("#errors").textContent}; },
     [vfile("vrrp/vrrp-preempt.net"), [{do: "wait", seconds: 8}, {do: "ping", src: "H1", dst: "10.0.0.254"}, {do: "link", end: "R1:eth0", up: false}, {do: "wait", seconds: 8}, {do: "ping", src: "H1", dst: "10.0.0.254"}]]);
   check(rv.ok && !/spec /.test(rv.errors), "VRRP spec loads", rv.errors.slice(0, 120));
