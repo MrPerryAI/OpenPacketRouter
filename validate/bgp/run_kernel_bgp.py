@@ -27,7 +27,7 @@ ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT / "validate" / "l3"))
 import run_kernel_l3 as l3  # noqa: E402
 
-SPECS = ["bgp-chain", "bgp-ibgp", "bgp-paths", "bgp-localpref"]
+SPECS = ["bgp-chain", "bgp-ibgp", "bgp-paths", "bgp-localpref", "bgp-med"]
 FRR = "/usr/lib/frr"
 MSG = {1: "open", 2: "update", 3: "notification", 4: "keepalive"}
 ORIGINS = {1: "igp", 2: "egp", 3: "incomplete", 0: "igp"}
@@ -92,6 +92,8 @@ class BgpNet(l3.KernelNet):
         conf = [f"hostname {n['name']}", "!"]
         for v in sorted({x["localPref"] for x in b["neighbors"] if x.get("localPref") is not None}):   # route maps first: defining one later makes bgpd re-evaluate its sessions
             conf += [f"route-map LP{v} permit 10", f" set local-preference {v}", "!"]
+        for v in sorted({x["med"] for x in b["neighbors"] if x.get("med") is not None}):
+            conf += [f"route-map MED{v} permit 10", f" set metric {v}", "!"]
         lp = any(x.get("localPref") is not None for x in b["neighbors"])
         conf += ["router bgp %d" % b["asn"]]
         if b.get("routerId"): conf += [f" bgp router-id {b['routerId']}"]
@@ -110,6 +112,7 @@ class BgpNet(l3.KernelNet):
         for x in b["neighbors"]:
             if x.get("nextHopSelf"): conf += [f"  neighbor {x['ip']} next-hop-self"]
             if x.get("localPref") is not None: conf += [f"  neighbor {x['ip']} route-map LP{x['localPref']} in"]
+            if x.get("med") is not None: conf += [f"  neighbor {x['ip']} route-map MED{x['med']} out"]
         conf += [" exit-address-family", "!"]
         Path(f"{d}/bgpd.conf").write_text("\n".join(conf) + "\n")
         Path(f"{d}/zebra.conf").write_text(f"hostname {n['name']}\n")
