@@ -41,7 +41,7 @@ export class Bgp {
     for (const n of cfg.neighbors || []) {
       const t = {...this.timers, ...(n.timers || {})}; if (t.keepalive == null) t.keepalive = Math.floor(t.hold / 3);
       this.peers.set(n.ip, {ip: n.ip, remoteAs: n.remoteAs, ebgp: n.remoteAs !== cfg.asn, localPref: n.localPref ?? null, nextHopSelf: !!n.nextHopSelf, t,
-        state: "Idle", conn: null, rid: null, hold: null, keepalive: null, adjIn: new Map(), adjOut: new Map(), gen: 0, timers: {}});
+        state: "Idle", conn: null, cur: null, cands: [], initDone: false, connectAt: 0, rid: null, hold: null, keepalive: null, adjIn: new Map(), adjOut: new Map(), gen: 0, timers: {}});
     }
     this.paths = new Map();   // cidr -> [path]; path {cidr, net, mask, len, from: peer ip | null, ebgp, rid, t, origin, asPath, nextHop, localPref}
     this.best = new Map();    // cidr -> best path
@@ -65,8 +65,8 @@ export class Bgp {
     this._scan();
   }
   /** Router k of the topology waits 0.1 k s longer than the first, for every connection attempt: two routers never open their connections at the same instant. */
-  _stagger() { return 0.1 * [...this.net.nodes.values()].filter(n => n.bgp).indexOf(this.node); }
-  _arm(p, name, dt, fn) { this._off(p.timers[name]); p.timers[name] = this._after(dt, fn); }
+  _stagger() { return 0.025 * [...this.net.nodes.values()].filter(n => n.bgp).indexOf(this.node); }
+  _arm(p, name, dt, fn) { if (name === "connect") p.connectAt = this.net.time + dt; this._off(p.timers[name]); p.timers[name] = this._after(dt, fn); }
   _disarm(p, name) { p.timers[name] = this._off(p.timers[name]); }
   /** Every second: does a `network` prefix come or go, does a next hop become reachable or not. */
   _scan() { if (!this.started) return; this._originate(); this._after(1, () => this._scan()); }
@@ -78,59 +78,101 @@ export class Bgp {
   }
 
   // ----- sessions -----
+  // Both ends dial (each router's connect timer fires 0.025 s later than the previous router's, like bgpd processes starting in turn), so a
+  // pair usually opens two TCP connections: a connection collision (RFC 4271 6.8). Until an OPEN picks the survivor, a peer holds up to two
+  // candidate connections in p.cands ({role: "out"|"in", conn, sent, parked, queue}). The survivor is the one opened by the router with the
+  // higher BGP identifier; the other is closed quietly. A router that has not dialed yet parks an incoming connection: it sends no OPEN on it
+  // and holds what arrives until its own dial, as bgpd does (its first OPEN goes out on the connection it opened itself).
   _setState(p, s) { if (p.state !== s) { this.log("bgp", `neighbor ${p.ip} (AS ${p.remoteAs}): ${p.state} → ${s}`); p.state = s; } }
-  _connect(p) {
-    if (p.state === "Established" || p.conn) return;
-    p.gen++; const gen = p.gen;
-    const conn = tcpConnect(this.node, p.ip, PORT, (ev, n, data) => { if (p.conn === conn && gen === p.gen) this._event(p, conn, ev, data); });
-    if (!conn) { this._setState(p, "Active"); this._arm(p, "connect", p.t.connect + this._stagger(), () => this._connect(p)); return; }
-    p.conn = conn; this._setState(p, "Connect");
-    this._arm(p, "connect", p.t.connect + this._stagger(), () => { if (p.state === "Connect" || p.state === "Active") { tcpAbort(p.conn); p.conn = null; this._connect(p); } });
+  _kill(p, c, orderly) {
+    if (c.dead) return; c.dead = true; p.cands = p.cands.filter(x => x !== c);
+    if (c.conn) { if (orderly && this._cableUp(p)) tcpClose(c.conn); else tcpAbort(c.conn); }
   }
+  _retry(p, dt) { this._arm(p, "connect", dt, () => { if (p.state !== "Established" && !p.cur) { for (const c of [...p.cands]) this._kill(p, c, false); this._connect(p); } }); }
+  _connect(p) {
+    if (p.state === "Established" || p.cur || p.cands.some(c => c.role === "out")) return;
+    const c = {role: "out", conn: null, sent: false, parked: false, queue: [], dead: false};
+    c.conn = tcpConnect(this.node, p.ip, PORT, (ev, n, data) => this._cevent(p, c, ev, data));
+    if (!c.conn) { if (!p.cands.length) this._setState(p, "Active"); this._retry(p, p.t.connect + this._stagger()); return; }
+    p.cands.push(c); if (p.state === "Idle" || p.state === "Active") this._setState(p, "Connect");
+    this._retry(p, p.t.connect + this._stagger());
+    for (const o of [...p.cands]) if (o.parked) { o.parked = false; this._replay(p, o); }
+  }
+  _replay(p, c) { const q = c.queue; c.queue = []; for (const [ev, data] of q) { if (c.dead) break; this._cevent(p, c, ev, data); } }
   _accept(conn) {
     const p = this.peers.get(conn.raddr);
-    if (!p || p.state === "Established" || p.state === "OpenSent" || p.state === "OpenConfirm") return false;
-    if (p.conn) tcpAbort(p.conn);                 // our own attempt gives way to the incoming connection
-    p.gen++; const gen = p.gen; p.conn = conn; this._disarm(p, "connect");
-    conn.onEvent = (ev, n, data) => { if (p.conn === conn && gen === p.gen) this._event(p, conn, ev, data); };
-    this._setState(p, "Connect");
+    if (!p || p.cur || p.state === "Established" || p.cands.some(c => c.role === "in")) return false;
+    const c = {role: "in", conn, sent: false, parked: !p.cands.some(x => x.role === "out") && p.state === "Idle" && p.connectAt - this.net.time <= 2, queue: [], dead: false};
+    conn.onEvent = (ev, n, data) => this._cevent(p, c, ev, data);
+    p.cands.push(c); if (p.state === "Idle" || p.state === "Active") this._setState(p, "Connect");
     return true;
   }
-  _event(p, conn, ev, data) {
-    if (ev === "connected") { this._disarm(p, "connect"); this._send(p, {type: "open", as: this.asn, hold: p.t.hold, routerId: this.routerId()}); this._setState(p, "OpenSent"); }
-    else if (ev === "data") { if (data && data.bgp) this._recv(p, data.bgp); }
-    else if (ev === "eof" || ev === "reset") this._down(p, false);
-    else if (ev === "refused" || ev === "icmp") { p.conn = null; this._setState(p, "Active"); this._arm(p, "connect", p.t.connect + this._stagger(), () => this._connect(p)); }
+  _cevent(p, c, ev, data) {
+    if (c.dead) return;
+    if (c.parked && ev !== "connected") { c.queue.push([ev, data]); return; }
+    if (ev === "connected") {
+      if (c.parked) return;
+      if (c.role === "out" || !p.cands.some(x => x.role === "out")) this._disarm(p, "connect");
+      this._openOn(p, c);
+    }
+    else if (ev === "data") { if (data && data.bgp) this._recv(p, c, data.bgp); }
+    else if (ev === "eof" || ev === "reset") { if (p.cur === c) this._down(p, false); else this._gone(p, c); }
+    else if (ev === "refused" || ev === "icmp") { if (p.cur === c) return; this._gone(p, c); }
   }
-  _send(p, m) { if (!p.conn) return; this.log("bgp", `to ${p.ip}: ${m.type}${m.nlri && m.nlri.length ? " " + m.nlri.join(",") : ""}${m.withdrawn && m.withdrawn.length ? " withdraw " + m.withdrawn.join(",") : ""}`); tcpWrite(p.conn, MSG_LEN(m), {bgp: m}); }
-  _recv(p, m) {
+  _gone(p, c) {
+    this._kill(p, c, false);
+    if (!p.cur && !p.cands.length && p.state !== "Established") { this._setState(p, "Active"); this._retry(p, p.t.connect + this._stagger()); }
+  }
+  _openOn(p, c) { if (c.sent) return; c.sent = true; this._sendOn(p, c, {type: "open", as: this.asn, hold: p.t.hold, routerId: this.routerId()}); if (p.state !== "OpenConfirm") this._setState(p, "OpenSent"); }
+  _sendOn(p, c, m) { if (!c || !c.conn) return; this.log("bgp", `to ${p.ip}: ${m.type}${m.nlri && m.nlri.length ? " " + m.nlri.join(",") : ""}${m.withdrawn && m.withdrawn.length ? " withdraw " + m.withdrawn.join(",") : ""}`); tcpWrite(c.conn, MSG_LEN(m), {bgp: m}); }
+  _send(p, m) { this._sendOn(p, p.cur, m); }
+  _recv(p, c, m) {
     this.log("bgp", `from ${p.ip}: ${m.type}`);
-    if (m.type === "notification") return this._down(p, false);
     if (m.type === "open") {
-      if (p.state !== "OpenSent") return;
-      if (m.as !== p.remoteAs) { this._send(p, {type: "notification", code: 2, sub: 2}); return this._down(p, true); }
+      if (p.cur && p.cur !== c) return;
+      if (p.cur && p.state !== "OpenSent") return;
+      if (m.as !== p.remoteAs) { this._openOn(p, c); this._sendOn(p, c, {type: "notification", code: 2, sub: 2}); p.cur = c; p.conn = c.conn; return this._down(p, true); }
+      const other = p.cands.find(o => o !== c);
+      if (other) {
+        const winner = ipToInt(this.routerId()) > ipToInt(m.routerId) ? "out" : "in";
+        if (c.role !== winner) { this._kill(p, c, true); return; }
+        this._kill(p, other, true);
+      }
+      this._openOn(p, c); p.cur = c; p.conn = c.conn; p.cands = [];
       p.rid = m.routerId; p.hold = Math.min(p.t.hold, m.hold); p.keepalive = Math.min(p.t.keepalive, Math.floor(p.hold / 3)) || 0;
+      this._disarm(p, "connect");
       this._send(p, {type: "keepalive"}); this._setState(p, "OpenConfirm"); this._armHold(p); this._armKeepalive(p);
-    } else if (m.type === "keepalive") {
-      if (p.state === "OpenConfirm") { this._setState(p, "Established"); this._armHold(p); this._sendAll(p); }
+      return;
+    }
+    if (c !== p.cur) return;
+    if (m.type === "notification") return this._down(p, false);
+    if (m.type === "keepalive") {
+      if (p.state === "OpenConfirm") { this._setState(p, "Established"); this._armHold(p); this._initial(p); }
       else if (p.state === "Established") this._armHold(p);
     } else if (m.type === "update") {
       if (p.state !== "Established") return;
       this._armHold(p); this._update(p, m);
     }
   }
+  /** bgpd waits one second after a session is up before it sends its table (BGP_INIT_START_TIMER), then ends it with an empty UPDATE (End-of-RIB). */
+  _initial(p) {
+    p.initDone = false; const cur = p.cur;
+    this._arm(p, "init", 1, () => { if (p.cur !== cur || p.state !== "Established") return; this._sendAll(p); this._send(p, {type: "update", withdrawn: [], nlri: [], eor: true}); p.initDone = true; });
+  }
   _armHold(p) { if (p.hold) this._arm(p, "hold", p.hold, () => { this.log("bgp", `neighbor ${p.ip}: hold timer expired`); this._send(p, {type: "notification", code: 4, sub: 0}); this._down(p, true); }); }
   _armKeepalive(p) { if (p.keepalive) this._arm(p, "keepalive", p.keepalive, () => { this._send(p, {type: "keepalive"}); this._armKeepalive(p); }); }
   /** End a session: forget its routes, close the connection (FIN if the cable lets it out), retry later. */
   _down(p, close) {
     const had = p.state === "Established";
-    for (const n of ["hold", "keepalive"]) this._disarm(p, n);
-    if (p.conn) { const c = p.conn; p.conn = null; const up = this._cableUp(p); if (close && up) tcpClose(c); else tcpAbort(c); }
+    for (const n of ["hold", "keepalive", "init"]) this._disarm(p, n);
+    for (const c of [...p.cands]) this._kill(p, c, false);
+    if (p.conn) { const c = p.conn; p.conn = null; p.cur = null; const up = this._cableUp(p); if (close && up) tcpClose(c); else tcpAbort(c); }
+    p.cur = null; p.initDone = false;
     p.adjOut.clear(); p.rid = null;
     const lost = [...p.adjIn.keys()]; p.adjIn.clear();
     for (const cidr of lost) this._removePath(cidr, p.ip);
     this._setState(p, "Idle");
-    this._arm(p, "connect", p.t.connect + this._stagger(), () => this._connect(p));
+    this._retry(p, p.t.connect + this._stagger());
     if (had || lost.length) this._decide();
   }
   _cableUp(p) { const r = this.node.route(p.ip, true); const i = r && this.node.ifaces[r.iface]; return !!(i && i.link && i.link.up); }
@@ -200,7 +242,7 @@ export class Bgp {
 
   // ----- advertising -----
   // Updates go out 0.01 s after the best paths change (batching, and so every route changed in the same event is sent together). The advertisement interval itself is 0, as in recent FRR for eBGP and iBGP.
-  _scheduleAdv() { if (this.advTimer) return; this.advTimer = this._after(0.01, () => { this.advTimer = null; for (const p of this.peers.values()) if (p.state === "Established") this._sendAll(p); }); }
+  _scheduleAdv() { if (this.advTimer) return; this.advTimer = this._after(0.01, () => { this.advTimer = null; for (const p of this.peers.values()) if (p.state === "Established" && p.initDone) this._sendAll(p); }); }
   _export(p, b) {
     if (b.from === p.ip && !p.ebgp) return null;       // iBGP: never back to the peer it came from. eBGP: ospf-style split horizon is not applied (bgpd sends it back, with the peer's own AS in the path; the peer drops it as a loop)
     if (!p.ebgp && b.from !== null && !b.ebgp && this.peers.get(b.from) && !this.peers.get(b.from).ebgp) return null;   // iBGP to iBGP: no
