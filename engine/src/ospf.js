@@ -534,8 +534,8 @@ export class Ospf {
     }
     this.summaries = want; this.asbrSummaries = wantAsbr;
     // a summary LSA of ours that is flushed but still in the database is flooded once more by the pass that finds it (ospfd flushes the ones no longer approved),
-    // not on every 5 s tick: ospfd sent no repeat while the flush waited for its remover timer
-    for (const l of [...this.lsdb.values()]) if (l.type === 3 && l.adv === this.routerId() && l.maxAge && !l.reflushed && !want.has(`${l.area}|${l.id}`)) { l.reflushed = true; this._flood(l, null); }
+    // not by the 5 s ABR tick: ospfd sent no repeat on the tick (area 1 cut off), but did when a later event pass found it (R1-R2 restored)
+    for (const l of [...this.lsdb.values()]) if (l.type === 3 && l.adv === this.routerId() && l.maxAge && !force && !l.reflushed && !want.has(`${l.area}|${l.id}`)) { l.reflushed = true; this._flood(l, null); }
     // The ABR task: ospfd re-checks the routes on a 5 s timer that keeps running while the router is an ABR (its summary LSAs for learned
     // routes left R2 and R4 on a 5 s grid, and one for a route learned 10 s after a cable came back left 10.0 s after the other). A new or
     // changed summary waits for the next tick; flushes do not, and neither does the summary of a network attached to the ABR itself
@@ -550,7 +550,7 @@ export class Ospf {
     if (!this.tAbr && this.isAbr()) { this.tAbr = this._after(ABR_TASK_DELAY, () => { this.tAbr = null; this._originateSummaries(true); }); }   // the pass re-arms it while the router is still an ABR
     for (const l of [...this.lsdb.values()]) if ((l.type === 3 || l.type === 4) && l.adv === this.routerId() && !l.maxAge && !(l.type === 3 ? want : wantAsbr).has(`${l.area}|${l.id}`)) {
       this.log("ospf-lsa", `${this._name(l)}: no longer reachable outside area ${l.area}: flushing it`);
-      l.maxAge = true; l.reflushed = true; if (l.tRefresh) l.tRefresh = this._off(l.tRefresh); this._flood(l, null); this._spf();
+      l.maxAge = true; if (l.tRefresh) l.tRefresh = this._off(l.tRefresh); this._flood(l, null); this._spf();
     }
   }
   /** As an ASBR, one type 5 LSA per redistributed prefix: connected subnets of interfaces that do not run OSPF, and static routes

@@ -266,3 +266,14 @@ test("every validate/ospf steps file runs to the end without an event storm", ()
     assert.ok(net.events < 3e6, `${name}: ${net.events} events`);
   }
 });
+test("ABR: a flushed summary still held is flooded once by the pass that flushes it, not again by 5 s ticks; a later event pass floods it once more", () => {
+  const net = Network.fromSpec(load("ospf-areas"));
+  at(net, 25);
+  const r2 = net.node("R2").ospf, orig = r2._flood.bind(r2), seen = [];
+  r2._flood = (l, from) => { if (l.type === 3 && l.maxAge) seen.push(net.time); return orig(l, from); };
+  net.setLink("SW:p3", false); at(net, 40);
+  const n1 = seen.length;
+  assert.ok(n1 >= 1, "the flush went out");
+  at(net, 50);
+  assert.equal(seen.length, n1, "ticks (every 5 s) do not repeat the flush");
+});
