@@ -7,7 +7,7 @@ import {shape} from "../src/link.js";
 function lan() {
   const net = new Network(); net.addSwitch("SW");
   net.addHost("C", {ifaces: {eth0: "10.0.0.1/24"}});
-  net.addServer("S", {ifaces: {eth0: "10.0.0.2/24"}, services: {tcp: {7: "echo"}}});
+  net.addServer("S", {ifaces: {eth0: "10.0.0.2/24"}, services: {tcp: {7: "echo", 9: "discard"}}});
   net.link("C:eth0", "SW:p1"); net.link("S:eth0", "SW:p2"); return net;
 }
 const act = (net, a) => tcpAction(net, {src: "C", dst: "10.0.0.2", port: 7, ...a});
@@ -56,7 +56,7 @@ test("TCP: the retransmission timer doubles while nothing is acknowledged", () =
   const net = lossy(100), t = dataTimes(net);               // every data segment is dropped
   const r = act(net, {port: 9, size: 100, discard: true, pause: 2});
   assert.equal(r.ok, true);
-  assert.deepEqual(t.map(x => +(x - t[0]).toFixed(1)), [0, 0.2, 0.6, 1.4]);
+  assert.deepEqual(t.map(x => +(x - t[0]).toFixed(1)), [0, 0.2, 0.6, 1.4, 3]);   // the close at 2 s neither restarts the timer nor ends the connection: a FIN behind a gap is kept, not accepted
 });
 test("TCP: a FIN dropped on the way is retransmitted like data (close() with the queue full)", () => {
   const net = lossy(1560), t = [];
@@ -68,4 +68,18 @@ test("TCP: a FIN dropped on the way is retransmitted like data (close() with the
 test("TCP: the FIN waits behind data the window does not yet allow", () => {
   const net = lossy(), r = act(net, {port: 7, size: 100});
   assert.equal(r.ok, true); assert.deepEqual(r.wire.slice(-3), ["out FA", "in FA", "out A"]);
+});
+
+/** Drop the n-th (1-based) data segment the client sends, once, with a custom queue on the switch port toward S. */
+function dropData(net, n) {
+  let seen = 0; const sw = net.node("SW").ifaces.p2;
+  sw.shaper = {flush() {}, enqueue(_net, frame, wire) { if (frame.ip?.proto === "tcp" && frame.ip.tcp.len > 0 && ++seen === n) return; wire(frame); }};
+}
+test("TCP: the third duplicate ACK resends a dropped middle segment before the timer (fast retransmit)", () => {
+  const net = lan(); dropData(net, 2);
+  const t = []; net.taps = new Set([(n, i, f) => { if (n.name === "C" && f.ip?.proto === "tcp" && f.ip.tcp.len) t.push(+net.time.toFixed(4)); }]);
+  const r = act(net, {port: 9, size: 7240, discard: true, pause: 1});
+  assert.equal(r.unacked, 0); assert.equal(r.retransmits, 1);
+  assert.deepEqual(r.wire, ["out S", "in SA", "out A", "out A 1448", "out A 1448", "out A 1448", "out A 1448", "out PA 1448", "in A", "in A", "in A", "in A", "out A 1448", "in A", "out FA", "in FA", "out A"]);
+  assert.ok(t[5] - t[4] < 0.01, "resent at once, not after 200 ms");
 });
