@@ -21,7 +21,7 @@ import run_kernel_l3 as l3  # noqa: E402
 SPECS = ["ipv6-lab", "ipv6-ra", "ipv6-dad"]
 # IPV6_RENDER=cli covers the statically addressed network only: the Linux renderer does not yet write router-advertisement/SLAAC or duplicate-detection settings.
 if os.environ.get("IPV6_RENDER") == "cli": SPECS = [x for x in SPECS if x not in ("ipv6-ra", "ipv6-dad")]
->>>>>>> 3cb7106 (Linux backend renders IPv6 (addresses, static routes, forwarding, validator pins); validate/ipv6 IPV6_RENDER=cli proof and CI step)
+
 CHATTER = """table ip6 opr_quiet {
   chain out { type filter hook output priority 0; policy accept;
     icmpv6 type { nd-router-solicit, mld-listener-report, mld2-listener-report, mld-listener-done } drop

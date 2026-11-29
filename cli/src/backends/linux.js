@@ -223,7 +223,7 @@ function pushShaper(out, p, ifc) {
 }
 /** What the validators pin so the kernel sends only the IPv6 frames the engine models: no duplicate address detection, no solicitations or
  *  advertisements of its own, no redirects, no ICMPv6 rate limit, no re-probing of used neighbors, and an nftables output rule that drops
- *  the interface's own chatter (packets from ::, router solicitations, MLD) so only neighbor discovery and echo are counted. */
+ *  the interface's own chatter (router solicitations, MLD) so only neighbor discovery and echo are counted. */
 function v6Pins(ifs, kind) {
   const out = ["accept_dad", "router_solicitations", "accept_ra", "accept_redirects"].flatMap(k => [`sysctl -w net.ipv6.conf.all.${k}=0`, `sysctl -w net.ipv6.conf.default.${k}=0`]);
   out.push("sysctl -w net.ipv6.icmp.ratelimit=0");
@@ -231,7 +231,6 @@ function v6Pins(ifs, kind) {
   for (const p of Object.keys(ifs)) if (!/\./.test(p)) for (const k of ["accept_dad", "router_solicitations", "accept_ra", "accept_redirects"]) out.push(`sysctl -w net.ipv6.conf.${p}.${k}=0`);
   for (const [p, i] of Object.entries(ifs)) if (M.addressesOf6(i).length && !/\./.test(p)) out.push(`sysctl -w net.ipv6.neigh.${p}.delay_first_probe_time=3600`);
   out.push("nft add table ip6 opr_quiet", "nft add chain ip6 opr_quiet out '{ type filter hook output priority 0; policy accept; }'",
-    "nft add rule ip6 opr_quiet out ip6 saddr :: drop",
     "nft add rule ip6 opr_quiet out icmpv6 type '{ nd-router-solicit, mld-listener-report, mld2-listener-report, mld-listener-done }' drop");
   return out;
 }
