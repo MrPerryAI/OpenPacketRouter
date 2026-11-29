@@ -45,7 +45,7 @@ export class Bgp {
     }
     this.paths = new Map();   // cidr -> [path]; path {cidr, net, mask, len, from: peer ip | null, ebgp, rid, t, origin, asPath, nextHop, localPref}
     this.best = new Map();    // cidr -> best path
-    this.started = false; this.advTimer = null; this.decTimer = null; this.rank = new Map(); this.rankN = 0;
+    this.started = false; this.advTimer = null; this.decTimer = null; this.rank = new Map(); this.rankN = 0; this.initTimer = null; this.initPending = new Map();
   }
   log(ev, d) { this.node.log(ev, d); }
   _after(dt, fn) { const tok = {}; this.net._after(dt, () => { if (!tok.off) fn(); }, true); return tok; }
@@ -155,17 +155,25 @@ export class Bgp {
       this._armHold(p); this._update(p, m);
     }
   }
-  /** bgpd waits one second after a session is up before it sends its table (BGP_INIT_START_TIMER), then ends it with an empty UPDATE (End-of-RIB). */
+  /** bgpd sends its table 1.1 s after the router's first session is up (a 1 s coalescing timer plus two 50 ms work-queue passes; one more pass when
+   *  a neighbor has an inbound policy), to every session that is up by then, each ended by an empty UPDATE (End-of-RIB). A session that comes up
+   *  later has its own timer. */
   _initial(p) {
-    p.initDone = false; const cur = p.cur;
-    this._arm(p, "init", 1, () => { if (p.cur !== cur || p.state !== "Established") return; this._sendAll(p); this._send(p, {type: "update", withdrawn: [], nlri: [], eor: true}); p.initDone = true; });
+    p.initDone = false; this.initPending.set(p, p.cur);
+    if (this.initTimer) return;
+    const extra = [...this.peers.values()].some(x => x.localPref != null) ? 0.05 : 0;
+    this.initTimer = this._after(1.1 + extra, () => {
+      this.initTimer = null; const todo = [...this.initPending]; this.initPending.clear();
+      for (const [q, cur] of todo) { if (q.cur !== cur || q.state !== "Established") continue; this._sendAll(q); this._send(q, {type: "update", withdrawn: [], nlri: [], eor: true}); q.initDone = true; }
+    });
   }
   _armHold(p) { if (p.hold) this._arm(p, "hold", p.hold, () => { this.log("bgp", `neighbor ${p.ip}: hold timer expired`); this._send(p, {type: "notification", code: 4, sub: 0}); this._down(p, true); }); }
   _armKeepalive(p) { if (p.keepalive) this._arm(p, "keepalive", p.keepalive, () => { this._send(p, {type: "keepalive"}); this._armKeepalive(p); }); }
   /** End a session: forget its routes, close the connection (FIN if the cable lets it out), retry later. */
   _down(p, close) {
     const had = p.state === "Established";
-    for (const n of ["hold", "keepalive", "init"]) this._disarm(p, n);
+    for (const n of ["hold", "keepalive"]) this._disarm(p, n);
+    this.initPending.delete(p);
     for (const c of [...p.cands]) this._kill(p, c, false);
     if (p.conn) { const c = p.conn; p.conn = null; p.cur = null; if (close) tcpClose(c); else tcpAbort(c); }
     p.cur = null; p.initDone = false;
