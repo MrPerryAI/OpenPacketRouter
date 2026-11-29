@@ -82,11 +82,11 @@ class OspfNet(l3.KernelNet):
         try:
             for ln in Path(f"{self.frr[name]}/ospfd-debug.log").read_text(errors="replace").splitlines():
                 m = re.match(r"(\d{4})/(\d\d)/(\d\d) (\d\d):(\d\d):(\d\d)(?:\.(\d+))?", ln)
-                if not m or not re.search(r"max.?age|flush|remov|originat|generat|refresh|delete", ln, re.I): continue
+                if not m or not re.search(r"max.?age|flush|remov|originat|generat|refresh|delete", ln, re.I) or re.search(r"refresh_walker|initial seqence|refresher_register|added to index", ln): continue
                 t = time.mktime(tuple(int(x) for x in m.groups()[:6]) + (0, 0, -1)) + float("0." + (m.group(7) or "0")) - self.t0
                 out.append(f"{t:.3f} {ln[m.end():].strip()}")
         except Exception as e: out.append(f"(no debug log: {e!r})")
-        return out[:400]
+        return out[:1500]
 
     def conf_dir(self, name): return f"{self.tmp}/frr-{name}"
 
@@ -483,7 +483,7 @@ def write_diagnostics(kern, names):
             for r, ls in kern[name]["ospfd_debug_log"].items():
                 for ln in [x for x in ls if re.search(r"max.?age|flush|remov", x, re.I)][:40]: lines.append(f"{name} ospfd log {r}: {ln[:200]}")
                 if name in ("ospf-p2p", "ospf-areas"):   # when ospfd originates its LSAs (router LSA, ABR summaries) after a cable comes back (diagnosis only): every origination line, with its time after t0
-                    for ln in [x for x in ls if re.search(r"originat|generat|refresh|schedul|timer", x, re.I)][:60]: lines.append(f"{name} ospfd origination {r}: {ln[:160]}")
+                    for ln in [x for x in ls if re.search(r"originat|generat|refresh|schedul|timer", x, re.I)][:150]: lines.append(f"{name} ospfd origination {r}: {ln[:160]}")
     (HERE / "diagnostics.json").write_text(json.dumps(diag, indent=1))
     chunk = ""
     for ln in lines + [None]:
