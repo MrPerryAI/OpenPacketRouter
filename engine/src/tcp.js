@@ -18,15 +18,19 @@
 //     timeout the unacknowledged segments count as lost: each advancing ACK sends the next two at once (slow start);
 //   - a segment that is not the next in sequence (a gap, or data already received) is answered with an ACK of what
 //     was received so far (a duplicate ACK) and is not delivered.
-// Not modeled: fast retransmit and SACK, congestion windows (a write is limited to ten segments, Linux's initial
-// window), reordering, out-of-order buffering, simultaneous open/close.
+//   - congestion window (Reno, as Linux with tcp_congestion_control=reno): it starts at ten segments (IW), grows by one per segment
+//     acknowledged (slow start) and a new segment goes out only while fewer than cwnd are unacknowledged; a timeout sets the
+//     threshold to half the flight and the window to one segment;
+// Not modeled: SACK, congestion avoidance, the window cut on fast retransmit, reordering, out-of-order buffering, simultaneous open/close.
 // Servers: services.tcp = {"7": "echo"} listens on port 7 and echoes what it receives, then closes when
 // the client does; {"9": "discard"} reads and acknowledges but never answers.
 
 const seg = (conn, flags, len = 0, extra = {}) => conn.node.sendIp({src: conn.laddr, dst: conn.raddr, ttl: 64, proto: "tcp",
   tcp: {sport: conn.lport, dport: conn.rport, flags, seq: conn.snd, ack: conn.rcv, len, ...(conn.rcap ? {win: advWindow(conn)} : {}), ...extra}});
 
-export const MSS = 1448, RTO = 0.2, MAX_WRITE = 10 * MSS;
+/** Segments sent less than this many seconds apart belong to one flight (validate/tcp compares flight sizes where a cable has a delay). */
+export const FLIGHT_GAP = 0.01;
+export const MSS = 1448, RTO = 0.2, IW = 10;   // IW: Linux's initial congestion window, in segments
 /** The "slow" service reads nothing for SLOW_DELAY seconds after the connection opens (its receive buffer holds SLOW_BUF bytes), then everything at once. */
 export const SLOW_BUF = 4344, SLOW_WND = 2896, SLOW_DELAY = 1, DELAYED_ACK = 0.04, DUPACK_LIMIT = 0.5;
 /** The window a receiver with a limited buffer advertises: free space in whole segments (Linux's receiver silly-window avoidance). */
@@ -40,6 +44,7 @@ function pump(conn) {
   while (conn.pend > 0) {
     const n = Math.min(MSS, conn.pend);
     if (conn.pwnd !== undefined && conn.snd - conn.una + n > conn.pwnd) break;   // the window is full: wait for an update
+    if (conn.unacked.length >= (conn.cwnd ??= IW)) break;                          // the congestion window is full: the next ACKs open it
     conn.pend -= n;
     // Linux sets PSH on the last segment of a write and, while the peer's largest window is known, whenever more than half of
     // that window has been written since the last PSH (tcp_sendmsg's forced_push).
@@ -75,6 +80,7 @@ function armRto(conn, rto) {
     const h = conn.unacked[0];
     conn.node.log("tcp", `no ACK for seq ${h.seq} within ${rto} s: retransmitting ${h.len} bytes`);
     conn.retransmits = (conn.retransmits || 0) + 1; h.resent = true;
+    conn.ssthresh = Math.max(Math.floor(conn.unacked.length / 2), 2); conn.cwnd = 1;   // a timeout: half the flight becomes the threshold, slow start from one segment
     conn.lostTo = conn.snd;   // Linux marks everything in flight lost on a timeout and resends it in slow start as ACKs arrive
     seg(conn, h.flags, h.len, h.data === undefined ? {seq: h.seq} : {seq: h.seq, data: h.data}); armRto(conn, rto * 2);
   });
@@ -97,6 +103,7 @@ function onAck(conn, ack, win, pure) {
   if (conn.unacked && conn.unacked.length) {
     const n = conn.unacked.length; conn.unacked = conn.unacked.filter(u => u.end > ack);
     if (conn.unacked.length !== n) {
+      if (conn.recover === undefined) conn.cwnd = Math.min((conn.cwnd ?? IW) + (n - conn.unacked.length), conn.ssthresh ?? Infinity);   // slow start: one segment per segment acknowledged
       armRto(conn, RTO);
       if (conn.recover !== undefined) {
         if (ack >= conn.recover) conn.recover = undefined;
@@ -270,7 +277,6 @@ function httpServe(conn, t) {
 export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, discard = false, pause = 0, http = null} = {}) {
   const node = net.node(srcName);
   const req = http === null ? null : httpRequest(http, dst); if (req) size = req.length;
-  if (size > MAX_WRITE) return {ok: false, error: `a write is limited to ${MAX_WRITE} bytes (ten segments)`};
   const route = node.route(dst); if (!route) return {ok: false, error: "no route"};
   const laddr = node.ifaces[route.iface].ip, lport = node.nextPort++;
   const conn = newConn(node, laddr, lport, dst, port, "SYN_SENT");
@@ -304,15 +310,19 @@ export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, di
 
 /** The `tcp` action: connect, send `size` bytes, read the echo, close (against a `discard` service: wait `pause` s after the write, then close). `wire` lists the TCP segments on the client's cable. */
 export function tcpAction(net, a) {
-  const client = net.node(a.src), wire = [], inWin = [];
+  const client = net.node(a.src), wire = [], inWin = [], flights = [];
   const tap = (node, ifname, f) => {
     if (f.type !== "ipv4" || f.ip.proto !== "tcp") return;
     const out = node === client, inn = node.ifaces[ifname].peer.node === client;
+    if (out && f.ip.tcp.len) {                       // flights: data segments leaving the client; a gap over FLIGHT_GAP s starts a new one
+      if (flights.length && net.time - flights.t <= FLIGHT_GAP) flights[flights.length - 1]++; else flights.push(1);
+      flights.t = net.time;
+    }
     if (out || inn) wire.push(`${out ? "out" : "in"} ${f.ip.tcp.flags}${f.ip.tcp.len ? " " + f.ip.tcp.len : ""}`);
     if (inn && f.ip.tcp.win !== undefined) inWin.push(f.ip.tcp.win);   // the receiver's advertised window, only on a limited-buffer service
   };
   (net.taps ||= new Set()).add(tap);
   const r = tcpRequest(net, a.src, a.dst, a.port, {size: a.size ?? 100, timeout: a.timeout ?? 5, discard: a.discard === true, pause: a.pause ?? 0, http: a.http ?? null});
   net.settle(a.settle ?? 1); net.taps.delete(tap);
-  return {...r, wire, ...(inWin.length ? {win: inWin} : {})};   // `win`: advertised windows of the segments arriving at the client
+  return {...r, wire, ...(inWin.length ? {win: inWin} : {}), ...(a.flights ? {flights: [...flights]} : {})};   // `win`: advertised windows of the segments arriving at the client
 }

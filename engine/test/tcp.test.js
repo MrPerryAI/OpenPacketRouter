@@ -80,3 +80,13 @@ test("TCP: the third duplicate ACK resends a dropped middle segment before the t
   assert.deepEqual(r.wire, ["out S", "in SA", "out A", "out A 1448", "out A 1448", "out A 1448", "out A 1448", "out PA 1448", "in A", "in A", "in A", "in A", "out A 1448", "in A", "out FA", "in FA", "out A"]);
   assert.ok(t[5] - t[4] < 0.01, "resent at once, not after 200 ms");
 });
+
+test("TCP: the congestion window starts at ten segments and a delayed cable shows it as flights", () => {
+  const net = new Network(); net.addSwitch("SW");
+  net.addHost("C", {ifaces: {eth0: "10.0.0.1/24"}});
+  net.addServer("S", {ifaces: {eth0: "10.0.0.2/24"}, services: {tcp: {9: "discard"}}});
+  net.link("C:eth0", "SW:p1", {delay: 0}); net.link("SW:p2", "S:eth0", {delay: 0.02});
+  const r = tcpAction(net, {src: "C", dst: "10.0.0.2", port: 9, size: 16 * 1448, discard: true, pause: 1, flights: true});
+  assert.deepEqual(r.flights, [10, 6]);                     // ten at once, the rest one round trip later when the ACKs open the window
+  assert.equal(r.wire.filter(w => w.startsWith("out") && / \d+$/.test(w)).length, 16);
+});

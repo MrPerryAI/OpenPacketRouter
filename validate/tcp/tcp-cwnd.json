@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "name": "TCP congestion window",
+  "about": "C writes 23168 bytes (sixteen segments) to a discard service on S over a cable with a 20 ms delay each way. Linux (Reno) sends the initial window of ten segments, waits one round trip for the ACKs, and sends the other six: the engine must show the same flights (10, then 6), not all sixteen at once.",
+  "nodes": [
+    {
+      "name": "SW",
+      "kind": "switch"
+    },
+    {
+      "name": "C",
+      "kind": "host",
+      "ifaces": {
+        "eth0": "10.0.0.1/24"
+      }
+    },
+    {
+      "name": "S",
+      "kind": "server",
+      "ifaces": {
+        "eth0": "10.0.0.2/24"
+      },
+      "services": {
+        "tcp": {
+          "9": "discard"
+        }
+      }
+    }
+  ],
+  "links": [
+    [
+      "C:eth0",
+      "SW:p1",
+      0
+    ],
+    [
+      "SW:p2",
+      "S:eth0",
+      20
+    ]
+  ]
+}
