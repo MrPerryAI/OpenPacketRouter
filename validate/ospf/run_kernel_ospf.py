@@ -482,6 +482,8 @@ def write_diagnostics(kern, names):
             diag[name].append({"ospfd_debug_log": kern[name]["ospfd_debug_log"]})
             for r, ls in kern[name]["ospfd_debug_log"].items():
                 for ln in [x for x in ls if re.search(r"max.?age|flush|remov", x, re.I)][:40]: lines.append(f"{name} ospfd log {r}: {ln[:200]}")
+                if name == "ospf-p2p":   # when ospfd originates its router LSA after a cable comes back (diagnosis only): every origination line, with its time after t0
+                    for ln in [x for x in ls if re.search(r"originat|generat|refresh|schedul|timer", x, re.I)][:60]: lines.append(f"{name} ospfd origination {r}: {ln[:160]}")
     (HERE / "diagnostics.json").write_text(json.dumps(diag, indent=1))
     chunk = ""
     for ln in lines + [None]:
