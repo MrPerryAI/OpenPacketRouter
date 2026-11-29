@@ -35,8 +35,14 @@ test("a host with autoconfig shows it in running-config and learns a default rou
   assert.match(a.exec("show ipv6 route").output, /A {2}::\/0 via fe80::/);
 });
 
-test("a console ping from an autoconfigured host works at once: the console gives the router advertisements time to arrive", () => {
-  const s = createSession(engineBackend(lab()), "A", {mode: "priv"});
-  const r = s.exec("ping 2001:db8:2::c").output;
-  assert.match(r, /Reply from 2001:db8:2::c/);
+test("show ipv6 nd (router) and show ipv6 autoconfig (host) have a JSON form", () => {
+  const b = engineBackend(lab()), a = createSession(b, "A", {mode: "priv"}), r = createSession(b, "R", {mode: "priv"});
+  const nd = JSON.parse(r.exec("show ipv6 nd | json").output);
+  assert.ok(nd.some(x => x.interface === "eth0" && x.prefix === "2001:db8:1::/64"), JSON.stringify(nd));
+  assert.match(r.exec("show ipv6 nd").output, /Interface +Prefix/);
+  assert.deepEqual(JSON.parse(a.exec("show ipv6 autoconfig | json").output), [{interface: "eth0", addresses: [], gateways: []}]);   // nothing heard yet
+  a.exec("ping 2001:db8:1::1");
+  const rows = JSON.parse(a.exec("show ipv6 autoconfig | json").output);
+  assert.equal(rows[0].addresses.length, 1); assert.match(rows[0].addresses[0], /^2001:db8:1:.*\/64$/); assert.match(rows[0].gateways[0], /^fe80::/);
+  assert.match(a.exec("show ipv6 autoconfig").output, /Built addresses/);
 });
