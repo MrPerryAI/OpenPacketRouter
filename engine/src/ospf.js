@@ -533,8 +533,9 @@ export class Ospf {
       }
     }
     this.summaries = want; this.asbrSummaries = wantAsbr;
-    // a summary LSA of ours that is flushed but still in the database is flooded again on every pass (ospfd flushes the ones no longer approved each time)
-    for (const l of [...this.lsdb.values()]) if (l.type === 3 && l.adv === this.routerId() && l.maxAge && !want.has(`${l.area}|${l.id}`)) this._flood(l, null);
+    // a summary LSA of ours that is flushed but still in the database is flooded once more by the pass that finds it (ospfd flushes the ones no longer approved),
+    // not on every 5 s tick: ospfd sent no repeat while the flush waited for its remover timer
+    for (const l of [...this.lsdb.values()]) if (l.type === 3 && l.adv === this.routerId() && l.maxAge && !l.reflushed && !want.has(`${l.area}|${l.id}`)) { l.reflushed = true; this._flood(l, null); }
     // The ABR task: ospfd re-checks the routes on a 5 s timer that keeps running while the router is an ABR (its summary LSAs for learned
     // routes left R2 and R4 on a 5 s grid, and one for a route learned 10 s after a cable came back left 10.0 s after the other). A new or
     // changed summary waits for the next tick; flushes do not, and neither does the summary of a network attached to the ABR itself
