@@ -348,6 +348,8 @@ export const HANDLERS = {
   "bgp.no-passive": (ctx, [ip]) => { delete bgpPeer(ctx, ip).passive; },
   "bgp.local-preference": (ctx, [ip, n]) => { bgpPeer(ctx, ip).localPref = +n; },
   "bgp.no-local-preference": (ctx, [ip]) => { delete bgpPeer(ctx, ip).localPref; },
+  "bgp.med": (ctx, [ip, n]) => { bgpPeer(ctx, ip).med = +n; },
+  "bgp.no-med": (ctx, [ip]) => { delete bgpPeer(ctx, ip).med; },
   "bgp.network": (ctx, [n]) => { const b = bgp(ctx); if (!b.networks.includes(n)) b.networks.push(n); },
   "bgp.no-network": (ctx, [n]) => { const b = bgp(ctx); need(b.networks.includes(n), `BGP does not advertise ${n}`); b.networks = b.networks.filter(x => x !== n); },
   "bgp.timers": (ctx, [k, h]) => { need(+h >= 3, "The hold time is at least 3 seconds"); need(+k <= +h, "The keepalive time must not exceed the hold time"); const b = bgp(ctx); b.timers = {...(b.timers || {}), keepalive: +k, hold: +h}; },

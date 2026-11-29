@@ -227,6 +227,45 @@
    "kinds": [
     "router"
    ],
+   "syntax": "neighbor ADDRESS med N",
+   "args": {
+    "ADDRESS": "ipv4-address",
+    "N": "uint:0-4294967295"
+   },
+   "handler": "bgp.med",
+   "help": {
+    "neighbor": "A BGP peer",
+    "ADDRESS": "The peer's address",
+    "med": "Attach this metric (MED) to the routes sent to this peer, as a hint about which of our links to prefer",
+    "N": "Metric value (lower is preferred by the peer's AS; a missing MED counts as 0)"
+   }
+  },
+  {
+   "modes": [
+    "config-bgp"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no neighbor ADDRESS med",
+   "args": {
+    "ADDRESS": "ipv4-address"
+   },
+   "handler": "bgp.no-med",
+   "help": {
+    "no": "Undo a setting",
+    "neighbor": "A BGP peer",
+    "ADDRESS": "The peer's address",
+    "med": "Stop attaching a metric to routes sent to this peer"
+   }
+  },
+  {
+   "modes": [
+    "config-bgp"
+   ],
+   "kinds": [
+    "router"
+   ],
    "syntax": "network PREFIX",
    "args": {
     "PREFIX": "ipv4-prefix"

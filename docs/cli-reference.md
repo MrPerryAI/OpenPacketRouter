@@ -506,6 +506,8 @@ BGP-4 in FRRouting's style: router bgp ASN, then bgp router-id, neighbor ADDRESS
 | `no neighbor ADDRESS passive` | BGP routing | routers | Undo a setting. With `neighbor`: A BGP peer. With `passive`: Dial the peer again (the default). |
 | `neighbor ADDRESS local-preference N` | BGP routing | routers | A BGP peer. With `local-preference`: Give the routes this peer sends this local preference. |
 | `no neighbor ADDRESS local-preference` | BGP routing | routers | Undo a setting. With `neighbor`: A BGP peer. With `local-preference`: Back to the default (100). |
+| `neighbor ADDRESS med N` | BGP routing | routers | A BGP peer. With `med`: Attach this metric (MED) to the routes sent to this peer, as a hint about which of our links to prefer. |
+| `no neighbor ADDRESS med` | BGP routing | routers | Undo a setting. With `neighbor`: A BGP peer. With `med`: Stop attaching a metric to routes sent to this peer. |
 | `network PREFIX` | BGP routing | routers | Advertise this prefix while the router has it in its table |
 | `no network PREFIX` | BGP routing | routers | Undo a setting. With `network`: Stop advertising this prefix. |
 | `timers bgp KEEPALIVE HOLD` | BGP routing | routers | BGP timers. With `bgp`: Keepalive and hold time. |

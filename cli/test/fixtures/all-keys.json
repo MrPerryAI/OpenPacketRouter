@@ -203,7 +203,8 @@
       "remoteAs": 65002,
       "nextHopSelf": true,
       "passive": true,
-      "localPref": 200
+      "localPref": 200,
+      "med": 50
      }
     ]
    }

@@ -9,7 +9,7 @@ import {frrConfig} from "../src/backends/frr.js";
 import {ROOT, blankDevice} from "./helpers.js";
 
 const load = n => JSON.parse(fs.readFileSync(path.join(ROOT, "validate/bgp", `${n}.net`), "utf8"));
-const NETS = ["bgp-chain", "bgp-ibgp", "bgp-paths", "bgp-localpref"];
+const NETS = ["bgp-chain", "bgp-ibgp", "bgp-paths", "bgp-localpref", "bgp-med"];
 
 for (const name of NETS) test(`round trip: validate/bgp/${name}`, () => {
   const spec = load(name);
@@ -30,11 +30,11 @@ for (const name of NETS) test(`round trip: validate/bgp/${name}`, () => {
 test("configure BGP by hand, then read it back", () => {
   const spec = {format: "openpacketrouter.spec/1", name: "x", nodes: [{name: "R", kind: "router", ifaces: {eth0: "10.0.0.1/24"}}], links: []};
   const b = engineBackend(spec), s = createSession(b, "R", {mode: "config"});
-  for (const l of ["router bgp 65001", "bgp router-id 1.1.1.1", "neighbor 10.0.0.2 remote-as 65002", "neighbor 10.0.0.2 next-hop-self", "neighbor 10.0.0.2 passive", "neighbor 10.0.0.2 local-preference 200",
+  for (const l of ["router bgp 65001", "bgp router-id 1.1.1.1", "neighbor 10.0.0.2 remote-as 65002", "neighbor 10.0.0.2 next-hop-self", "neighbor 10.0.0.2 passive", "neighbor 10.0.0.2 local-preference 200", "neighbor 10.0.0.2 med 50",
     "network 10.1.0.0/24", "timers bgp 1 3", "timers connect 5"]) assert.ok(!s.exec(l).output.startsWith("%"), l);
   assert.equal(s.prompt(), "R(config-router)#");
   assert.deepEqual(b.spec().nodes[0].bgp, {asn: 65001, routerId: "1.1.1.1", networks: ["10.1.0.0/24"], timers: {keepalive: 1, hold: 3, connect: 5},
-    neighbors: [{ip: "10.0.0.2", remoteAs: 65002, nextHopSelf: true, passive: true, localPref: 200}]});
+    neighbors: [{ip: "10.0.0.2", remoteAs: 65002, nextHopSelf: true, passive: true, localPref: 200, med: 50}]});
   assert.match(frrConfig(b.getConfig("R")), / neighbor 10\.0\.0\.2 passive/);
   assert.match(s.exec("neighbor 10.0.0.9 next-hop-self").output, /^%.*No BGP neighbor/);
   assert.match(s.exec("timers bgp 1 2").output, /^%.*at least 3/);
@@ -49,6 +49,13 @@ test("FRR rendering: router bgp, address family, route-map for the local prefere
   assert.match(f, / address-family ipv4 unicast\n  network 10\.4\.0\.0\/24\n  neighbor 10\.45\.0\.5 route-map LP200 in\n exit-address-family\nexit/);
   assert.ok(f.indexOf("route-map LP200 permit 10\n set local-preference 200\nexit") < f.indexOf("router bgp"), "route maps come before router bgp");
   assert.match(frrConfig(engineBackend(load("bgp-ibgp")).getConfig("R2")), /  neighbor 10\.12\.0\.1 next-hop-self/);
+});
+
+test("FRR rendering: a neighbor's med is an outbound route-map that sets the metric", () => {
+  const f = frrConfig(engineBackend(load("bgp-med")).getConfig("R2"));
+  assert.match(f, /neighbor 10\.24\.0\.4 route-map MED50 out/);
+  assert.ok(f.indexOf("route-map MED50 permit 10\n set metric 50\nexit") < f.indexOf("router bgp"), "route maps come before router bgp");
+  assert.ok(!/MED/.test(frrConfig(engineBackend(load("bgp-med")).getConfig("R1"))), "no med, no route-map");
 });
 
 test("show ip bgp, show ip bgp summary and BGP routes in show ip route", () => {
