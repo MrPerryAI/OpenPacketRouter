@@ -12,8 +12,11 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
   for (const p of ports) {
     const ifc = M.iface(model, p, false); if (!ifc) continue;
     const a = M.addressesOf(ifc)[0], dhcp = M.dhcpClientOf(ifc), a6 = M.addressesOf6(ifc);
-    if (!a && !dhcp && !a6.length) continue;
+    const auto6 = M.autoconfig6(ifc);
+    if (!a && !dhcp && !a6.length && !auto6) continue;
     out.push(`set network.${sec(p)}=interface`, `set network.${sec(p)}.device='${p}'`);
+    // An interface that builds its IPv6 address and gateway from router advertisements: odhcp6c in its advertisement-only form (no DHCPv6 address, no prefix request).
+    if (auto6 && !a && !dhcp && !a6.length) { out.push(`set network.${sec(p)}.proto='dhcpv6'`, `set network.${sec(p)}.reqaddress='none'`, `set network.${sec(p)}.reqprefix='no'`); continue; }
     if (dhcp) out.push(`set network.${sec(p)}.proto='dhcp'`);
     else out.push(`set network.${sec(p)}.proto='static'`);
     if (a && !dhcp) out.push(`set network.${sec(p)}.ipaddr='${a.ip}'`, `set network.${sec(p)}.netmask='${mask(a.prefixLength)}'`);
@@ -58,6 +61,16 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
     if (pl["default-router"]) out.push(`add_list dhcp.${n}.dhcp_option='3,${pl["default-router"]}'`);
     if (pl["dns-server"]) out.push(`add_list dhcp.${n}.dhcp_option='6,${pl["dns-server"]}'`);
   }
+  // A router that sends advertisements: odhcpd's per-interface section in /etc/config/dhcp (ra server). `ignore` keeps odhcpd from also serving DHCPv4 there.
+  // The advertised prefix is the interface's own IPv6 prefix; the spec's interval is the maximum, the minimum a third of it (at least 3 s).
+  let nra = 0;
+  for (const p of ports) {
+    const r = M.raOf(M.iface(model, p, false) || {}); if (!r) continue;
+    const mx = r.interval ?? 600, n = `ra_${sec(p)}`;
+    out.push(`set dhcp.${n}=dhcp`, `set dhcp.${n}.interface='${sec(p)}'`, `set dhcp.${n}.ra='server'`, `set dhcp.${n}.ra_default='1'`, `set dhcp.${n}.ra_lifetime='${r.routerLifetime ?? 1800}'`,
+      `set dhcp.${n}.ra_maxinterval='${mx}'`, `set dhcp.${n}.ra_mininterval='${Math.max(3, Math.floor(mx / 3))}'`, `set dhcp.${n}.ignore='1'`);
+    nra++;
+  }
   // NAT as UCI firewall: one zone for the inside interfaces, one for the outside (masq when the spec has overload), and a
   // `redirect` per static entry (DNAT of the outside address, with src_dip so the rule matches only that address).
   const nat = M.services(model).nat;
@@ -77,7 +90,7 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
     });
   }
   out.push("commit network");
-  if (np) out.push("commit dhcp");
+  if (np || nra) out.push("commit dhcp");
   if (fw) out.push("commit firewall");
   return out;
 }
@@ -90,6 +103,7 @@ export function openwrtBackend(source) {
 // Each rule matches a line of the device's running-config. The labels are for students; "via" names where it goes instead, if anywhere.
 const SKIPPED = [
   [/^ip (access-list|access-group)\b/, "ACLs (access lists)", "OpenWrt's fw4 has no faithful equivalent of the engine's rules; see docs/cli-design.md"],
+  [/^ipv6 nd (valid-lifetime|preferred-lifetime)\b/, "the advertised prefix's valid and preferred lifetimes", "UCI has the router lifetime and the advertisement interval; the advertised prefix is the interface's own IPv6 prefix"],
   [/^router ospf\b|^ospf /, "OSPF", "render it with --render frr"],
   [/^router ripng\b/, "RIPng", "render it with --render frr"],
   [/^router rip\b/, "RIP", "render it with --render frr"],

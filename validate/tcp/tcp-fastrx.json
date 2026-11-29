@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "name": "TCP fast retransmit",
+  "about": "C writes 7240 bytes (five segments) to a discard service on S through a switch; the second segment is lost at the far end of C's cable (action dropOnce). S keeps the three segments behind the gap and sends a duplicate ACK for each; on the third C resends the missing segment at once, without waiting for the 200 ms timer, and S acknowledges everything.",
+  "nodes": [
+    {
+      "name": "SW",
+      "kind": "switch"
+    },
+    {
+      "name": "C",
+      "kind": "host",
+      "ifaces": {
+        "eth0": "10.0.0.1/24"
+      }
+    },
+    {
+      "name": "S",
+      "kind": "server",
+      "ifaces": {
+        "eth0": "10.0.0.2/24"
+      },
+      "services": {
+        "tcp": {
+          "9": "discard"
+        }
+      }
+    }
+  ],
+  "links": [
+    [
+      "C:eth0",
+      "SW:p1",
+      0
+    ],
+    [
+      "SW:p2",
+      "S:eth0",
+      0
+    ]
+  ]
+}

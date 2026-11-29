@@ -17,7 +17,7 @@ ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT / "validate" / "l3"))
 import run_kernel_l3 as l3  # noqa: E402
 
-SPECS = ["tcp-lan", "tcp-loss", "tcp-http", "tcp-http-big", "tcp-window", "tcp-close"]
+SPECS = ["tcp-lan", "tcp-loss", "tcp-http", "tcp-http-big", "tcp-window", "tcp-close", "tcp-fastrx"]
 
 
 class TcpNet(l3.KernelNet):
@@ -39,6 +39,10 @@ class TcpNet(l3.KernelNet):
                     l3.sh("ip", "-n", self.ns[node], "link", "set", ifn, "txqueuelen", "1000")
                     l3.sh("tc", "-n", self.ns[node], "qdisc", "replace", "dev", ifn, "root", "tbf",
                           "rate", str(sh["rate"]), "burst", str(sh["burst"]), "limit", str(sh["limit"]))
+        if spec["name"] == "TCP fast retransmit":
+            # Linux recovers losses with SACK and RACK; the engine models the classic duplicate-ACK rule (RFC 5681) that works without them
+            for ns in self.ns.values():
+                l3.nsx(ns, "sh", "-c", "echo 0 > /proc/sys/net/ipv4/tcp_sack; echo 0 > /proc/sys/net/ipv4/tcp_recovery")
         for n in spec["nodes"]:
             ports = (n.get("services") or {}).get("tcp")
             if ports:
@@ -47,6 +51,15 @@ class TcpNet(l3.KernelNet):
         time.sleep(0.5)
 
     def act(self, a):
+        if a["do"] == "dropOnce":
+            # Lose the Nth payload-carrying TCP segment after it crossed the cable: an nft ingress rule on the far end's device.
+            # `ip length > 52` is a segment with payload (20 IP + 32 TCP with timestamps); numgen counts only packets that matched
+            # everything before it, so the retransmission (a later count) passes.
+            node, ifn = a["cable"].split(":"); peer_node, peer_if = self.ifmap[(node, ifn)].split(":")
+            rule = (f'table netdev dropOnce {{ chain c {{ type filter hook ingress device "{peer_if}" priority 0; policy accept; '
+                    f'meta protocol ip ip protocol tcp ip length > 52 numgen inc mod 1000 == {a["dataSegment"] - 1} drop; }}; }}')
+            subprocess.run(["ip", "netns", "exec", self.ns[peer_node], "nft", "-f", "-"], input=rule, text=True, check=True)
+            return {"cable": a["cable"], "dataSegment": a["dataSegment"], "armed": True}
         if a["do"] != "tcp":
             return super().act(a)
         node = next(n for n in self.spec["nodes"] if n["name"] == a["src"])
@@ -78,7 +91,7 @@ def inner():
 # Linux over a zero-latency veth pair sends the first segment of a write, then handles its ACK (softirq) before the
 # rest of the write leaves; the engine sends the whole write at one instant. The segments and ACKs and their order
 # within each direction are identical, so for these specs the two directions are compared separately.
-PER_DIRECTION = {"tcp-loss", "tcp-close", "tcp-http", "tcp-http-big", "tcp-window"}
+PER_DIRECTION = {"tcp-loss", "tcp-close", "tcp-fastrx", "tcp-http", "tcp-http-big", "tcp-window"}
 
 
 def comparable(r, name=None):
@@ -105,6 +118,10 @@ def main():
             fd = {key: (e["frames"].get(key, 0), k["frames"].get(key, 0)) for key in keys if e["frames"].get(key, 0) != k["frames"].get(key, 0)}
             ok = same and not fd
             res = e["result"]
+            if a["do"] == "dropOnce":      # not a TCP action: arms one lost segment (see act)
+                rows.append((name, f'drop segment {a["dataSegment"]} on {a["cable"]}', "armed", "0 frames", "✓" if ok else "✗"))
+                if not ok: detail[f"{name}: dropOnce"] = {"engine": e["result"], "kernel": k["result"], "frame_diffs": fd}
+                continue
             what = f'tcp {a["src"]} → {a["dst"]}:{a["port"]}' + (f' (GET {a["http"]})' if "http" in a and res.get("ok") else f' ({a.get("size", 100)} bytes)' if res.get("ok") else "")
             summary = ((f'HTTP {res["status"]}, {res["bytes"]} body bytes' if "status" in res else f'echo of {res["bytes"]} bytes') if res.get("ok") else res.get("error")) + " · " + " ".join(w.replace("out ", ">").replace("in ", "<") for w in res["wire"])
             rows.append((name, what, summary, f'{sum(e["frames"].values())} frames on {len(e["frames"])} cable directions', "✓" if ok else "✗"))

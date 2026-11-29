@@ -120,6 +120,15 @@ test("openwrt renders NAT as firewall zones, masquerade and static redirects", (
   assert.match(u, /commit firewall/);
 });
 
+test("openwrt renders router advertisements as odhcpd's ra server and SLAAC hosts as advertisement-only dhcpv6; lifetimes UCI lacks are named", () => {
+  const b = engineBackend(spec("validate/ipv6/ipv6-ra.json"));
+  const r = uciCommands(b.getConfig("R"), {ports: b.ports("R")});
+  for (const l of ["set dhcp.ra_eth0=dhcp", "set dhcp.ra_eth0.interface='eth0'", "set dhcp.ra_eth0.ra='server'", "set dhcp.ra_eth0.ra_lifetime='1800'",
+    "set dhcp.ra_eth0.ra_maxinterval='600'", "set dhcp.ra_eth0.ra_mininterval='200'", "commit dhcp"]) assert.ok(r.includes(l), l + "\n" + r.join("\n"));
+  const h = uciCommands(b.getConfig("A"), {ports: b.ports("A")});
+  for (const l of ["set network.eth0.proto='dhcpv6'", "set network.eth0.reqaddress='none'", "set network.eth0.reqprefix='no'"]) assert.ok(h.includes(l), l + "\n" + h.join("\n"));
+});
+
 test("linux: a device with IPv6 renders addresses (nodad under lab parity), routes, forwarding and the IPv6 pins; IPv4-only devices still switch IPv6 off", () => {
   const b = engineBackend(spec("validate/ipv6/ipv6-lab.json"));
   const r = linuxCommands(b.getConfig("R"), {kind: "router", ports: b.ports("R"), labParity: true}).join("\n");

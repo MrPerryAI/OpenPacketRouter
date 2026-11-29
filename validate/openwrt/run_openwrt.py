@@ -109,6 +109,14 @@ def check(spec, node, secs):
             start, limit = int(ipaddress.ip_address(lo)) - int(net.network_address), int(ipaddress.ip_address(hi)) - int(ipaddress.ip_address(lo)) + 1
             if not any(v.get("start") == str(start) and v.get("limit") == str(limit) and v.get("leasetime") == f"{lease}s" for v in pools):
                 errs.append(f"dhcp pool {lo}-{hi}: want start {start} limit {limit} lease {lease}s, have {[(v.get('start'), v.get('limit'), v.get('leasetime')) for v in pools]}")
+    for name, r in (node.get("ra") or {}).items():
+        mx = r.get("interval", 600); g = next((v for k, v in secs.items() if v.get("_type") == "dhcp" and v.get("interface") == name and v.get("ra") == "server"), None)
+        if g is None: errs.append(f"{name}: no odhcpd ra server section"); continue
+        for opt, want in (("ra_lifetime", r.get("routerLifetime", 1800)), ("ra_maxinterval", mx), ("ra_mininterval", max(3, mx // 3))):
+            if g.get(opt) != str(want): errs.append(f"{name}: {opt} want {want}, have {g.get(opt)}")
+    for name in node.get("slaac") or []:
+        g = secs.get(f"network.{name}") or {}
+        if (g.get("proto"), g.get("reqaddress"), g.get("reqprefix")) != ("dhcpv6", "none", "no"): errs.append(f"{name}: want advertisement-only dhcpv6, have {(g.get('proto'), g.get('reqaddress'), g.get('reqprefix'))}")
     nat = node.get("nat")
     if nat:
         zones = {v.get("name"): v for k, v in secs.items() if v.get("_type") == "zone"}
@@ -134,10 +142,10 @@ def main():
     pull()
     bad = checked = 0
     rows = []
-    for path in sorted(glob.glob(os.path.join(ROOT, "examples", "*", "spec.json"))) + [os.path.join(ROOT, "validate", "ipv6", "ipv6-lab.json")]:   # the lab specs, plus the IPv6 validator's own
+    for path in sorted(glob.glob(os.path.join(ROOT, "examples", "*", "spec.json"))) + [os.path.join(ROOT, "validate", "ipv6", "ipv6-lab.json"), os.path.join(ROOT, "validate", "ipv6", "ipv6-ra.json")]:   # the lab specs, plus the IPv6 validator's own
         spec = os.path.relpath(path, ROOT)
         for node in json.load(open(path))["nodes"]:
-            if not (node.get("ifaces") or node.get("routes") or node.get("gw") or node.get("ifaces6") or node.get("routes6") or node.get("gw6") or node.get("vlans") or node.get("nat")): continue
+            if not (node.get("ifaces") or node.get("routes") or node.get("gw") or node.get("ifaces6") or node.get("routes6") or node.get("gw6") or node.get("slaac") or node.get("ra") or node.get("vlans") or node.get("nat")): continue
             if node["kind"] == "switch" and not any(isinstance(c, str) for c in (node.get("ifaces") or {}).values()) and not node.get("routes") and not node.get("vlans"): continue
             checked += 1
             try:
