@@ -80,7 +80,7 @@ class BgpNet(l3.KernelNet):
             d = self.frr[n["name"]]; c = self.conf_dir(n["name"])
             r = subprocess.run(["ip", "netns", "exec", self.ns[n["name"]], "vtysh", "--vty_socket", d, "-f", f"{c}/bgpd.conf"], capture_output=True, text=True)
             if r.returncode: raise RuntimeError(f"vtysh -f failed on {n['name']}: {r.stdout[-800:]}{r.stderr[-800:]}")
-        print(f"bgp load offsets (s late against the {STAGGER} s schedule): {offs}", flush=True)
+        print(f"bgp load offsets (s late against the {STAGGER} s schedule): {offs}", file=sys.stderr, flush=True)
         self.t0 = time.time()
 
     def conf_dir(self, name): return f"{self.tmp}/frr-{name}"
@@ -438,6 +438,8 @@ def main():
         print(msg + " Skipping."); return 0
     names = sys.argv[1:] or SPECS
     res = subprocess.run(["unshare", "-n", "-m", sys.executable, __file__, "--inner", *names], capture_output=True, text=True, timeout=1800)
+    for ln in res.stderr.splitlines():
+        if "load offsets" in ln: print(ln)   # diagnostic: how late bgpd was loaded against its schedule
     try: kern = json.loads(res.stdout)
     except ValueError:
         why = (f"inner run exit {res.returncode}, stdout {len(res.stdout)} bytes that are not JSON; stdout head: {res.stdout[:500]!r}; stdout tail: {res.stdout[-500:]!r}; "
