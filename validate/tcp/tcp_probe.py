@@ -49,7 +49,8 @@ try:
     if discard:     # nothing comes back: what the kernel says about the data it sent (struct tcp_info)
         ti = c.getsockopt(socket.IPPROTO_TCP, socket.TCP_INFO, 192)
         unacked, total_retrans = struct.unpack_from("I", ti, 8 + 4 * 4)[0], struct.unpack_from("I", ti, 8 + 23 * 4)[0]
-        c.close(); out = {"ok": True, "from": dst, "bytes": size, "unacked": unacked, "retransmits": total_retrans}
+        c.close(); out = {"ok": True, "from": dst, "bytes": size, "retransmits": total_retrans}
+        if pause > 0: out["unacked"] = unacked   # right after the write the ACKs race the read: not comparable at pause 0
     elif path:
         c.close(); head, _, body = got.partition(b"\r\n\r\n"); out = {"ok": True, "from": dst, "status": int(head.split(b" ")[1]), "bytes": len(body)}
     else:
