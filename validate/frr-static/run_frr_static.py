@@ -18,6 +18,8 @@ sys.path.insert(0, str(ROOT / "validate" / "l3"))
 import run_kernel_l3 as l3  # noqa: E402
 
 SPECS = [str(Path("validate/l3/fti-routed.json"))]
+CUTS = {"validate/l3/fti-routed.json": ("R-ZME:to-eld", "R-ELD:to-zme")}   # the cable cut and restored after the first comparison (static routes behind it must go and come back)
+SETTLE = 4   # seconds for zebra to withdraw / reinstall after a link change
 FRR = "/usr/lib/frr"
 STATIC_PROTOS = {"static", "196"}
 
@@ -69,6 +71,11 @@ class StaticNet(l3.KernelNet):
             out[n["name"]] = [{"dst": r["dst"], "via": r.get("gateway"), "dev": r["dev"], "protocol": r.get("protocol")} for r in rows]
         return out
 
+    def cable(self, ends, up):
+        for e in ends:
+            node, ifn = e.split(":"); l3.sh("ip", "-n", self.ns[node], "link", "set", ifn, "up" if up else "down")   # administratively, on both ends
+        time.sleep(SETTLE)
+
     def close(self):
         super().close()
 
@@ -78,7 +85,11 @@ def inner():
     res = {}
     for path in sys.argv[2:] or SPECS:
         k = StaticNet(json.loads((ROOT / path).read_text()))
-        try: res[path] = k.tables()
+        try:
+            res[path] = {"base": k.tables()}
+            if path in CUTS:
+                k.cable(CUTS[path], False); res[path]["cut"] = k.tables()
+                k.cable(CUTS[path], True); res[path]["restored"] = k.tables()
         except Exception: raise
         finally:
             try: logs = {f: (Path(k.tmp) / f).read_text()[-1500:] for f in os.listdir(k.tmp) if f.endswith(".log")}
@@ -98,19 +109,22 @@ def main():
     kern = json.loads(subprocess.run(["unshare", "-n", "-m", sys.executable, __file__, "--inner", *paths], check=True, capture_output=True, text=True, timeout=600).stdout)
     rows, detail = [], {}
     for path in paths:
-        eng = json.loads(l3.sh("node", str(ROOT / "engine" / "tools" / "dump_routes.mjs"), str(ROOT / path)))
-        spec = json.loads((ROOT / path).read_text()); kt = kern[path]
-        for n in spec["nodes"]:
-            name = n["name"]
-            if n["kind"] == "switch": continue
-            k = sorted(({"dst": r["dst"], "via": r["via"], "dev": r["dev"]} for r in kt[name]), key=lambda r: (r["dst"], str(r["via"])))
-            e = eng[name]
-            ok = e == k
-            if n["kind"] == "router":   # the static routes must be zebra's, not the harness's
-                bad = [r for r in kt[name] if r["via"] and r["protocol"] not in STATIC_PROTOS]
-                if bad: ok = False; detail[f"{path}: {name} protocol"] = {"not from staticd": bad}
-            rows.append((path, name, f'{sum(1 for r in e if r["via"])} static + {sum(1 for r in e if not r["via"])} connected', "✓" if ok else "✗"))
-            if e != k: detail[f"{path}: {name}"] = {"engine": e, "linux": k, "logs": kern.get(path + " logs", {})}
+        spec = json.loads((ROOT / path).read_text())
+        eng_all = json.loads(l3.sh("node", str(ROOT / "engine" / "tools" / "dump_routes.mjs"), str(ROOT / path), CUTS[path][0])) if path in CUTS else {"base": json.loads(l3.sh("node", str(ROOT / "engine" / "tools" / "dump_routes.mjs"), str(ROOT / path)))}
+        for phase, eng in eng_all.items():
+            kt = kern[path][phase]
+            for n in spec["nodes"]:
+                name = n["name"]
+                if n["kind"] == "switch": continue
+                k = sorted(({"dst": r["dst"], "via": r["via"], "dev": r["dev"]} for r in kt[name]), key=lambda r: (r["dst"], str(r["via"])))
+                e = eng[name]
+                ok = e == k
+                if n["kind"] == "router":   # the static routes must be zebra's, not the harness's
+                    bad = [r for r in kt[name] if r["via"] and r["protocol"] not in STATIC_PROTOS]
+                    if bad: ok = False; detail[f"{path}: {phase}: {name} protocol"] = {"not from staticd": bad}
+                label = {"base": "", "cut": f" (cable {CUTS.get(path, ('',))[0]} cut)", "restored": " (cable restored)"}[phase]
+                rows.append((path, name + label, f'{sum(1 for r in e if r["via"])} static + {sum(1 for r in e if not r["via"])} connected', "✓" if ok else "✗"))
+                if e != k: detail[f"{path}: {phase}: {name}"] = {"engine": e, "linux": k, "logs": kern.get(path + " logs", {})}
     md = ["| Network | Device | Engine routes (same in Linux with FRR staticd?) | Match |", "|---|---|---|---|"]
     md += [f"| {a} | {b} | {c} | {d} |" for a, b, c, d in rows]
     (HERE / "results.md").write_text("\n".join(md) + "\n")
