@@ -1,0 +1,98 @@
+{
+ "version": 1,
+ "name": "OSPFv3 on a chain of three routers",
+ "about": "R1 \u2014 R2 \u2014 R3, a host LAN at each end, as validate/ripng. Single area 0.0.0.0, hello 2 s / dead 8 s. The R2\u2013R3 cable is cut and restored.",
+ "nodes": [
+  {
+   "name": "H1",
+   "kind": "host",
+   "ifaces6": {
+    "eth0": "2001:db8:1::10/64"
+   },
+   "gw6": "2001:db8:1::1"
+  },
+  {
+   "name": "R1",
+   "kind": "router",
+   "ifaces6": {
+    "eth0": "2001:db8:1::1/64",
+    "eth1": "2001:db8:12::1/64"
+   },
+   "ospf6": {
+    "routerId": "1.1.1.1",
+    "hello": 2,
+    "dead": 8,
+    "interfaces": {
+     "eth0": {
+      "passive": true
+     },
+     "eth1": {}
+    }
+   }
+  },
+  {
+   "name": "R2",
+   "kind": "router",
+   "ifaces6": {
+    "eth0": "2001:db8:12::2/64",
+    "eth1": "2001:db8:23::1/64"
+   },
+   "ospf6": {
+    "routerId": "2.2.2.2",
+    "hello": 2,
+    "dead": 8,
+    "interfaces": {
+     "eth0": {},
+     "eth1": {}
+    }
+   }
+  },
+  {
+   "name": "R3",
+   "kind": "router",
+   "ifaces6": {
+    "eth0": "2001:db8:23::2/64",
+    "eth1": "2001:db8:3::1/64"
+   },
+   "ospf6": {
+    "routerId": "3.3.3.3",
+    "hello": 2,
+    "dead": 8,
+    "interfaces": {
+     "eth0": {},
+     "eth1": {}
+    }
+   }
+  },
+  {
+   "name": "H3",
+   "kind": "host",
+   "ifaces6": {
+    "eth0": "2001:db8:3::10/64"
+   },
+   "gw6": "2001:db8:3::1"
+  }
+ ],
+ "links": [
+  [
+   "H1:eth0",
+   "R1:eth0",
+   1
+  ],
+  [
+   "R1:eth1",
+   "R2:eth0",
+   1
+  ],
+  [
+   "R2:eth1",
+   "R3:eth0",
+   1
+  ],
+  [
+   "R3:eth1",
+   "H3:eth0",
+   1
+  ]
+ ]
+}
