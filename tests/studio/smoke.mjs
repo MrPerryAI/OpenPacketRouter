@@ -423,6 +423,20 @@ try {
   await page.evaluate(() => window.studio.select("R3"));
   check(/ASBR/.test(await page.textContent("#device")), "a redistributing router is marked ASBR");
 
+  // lose one segment: the control arms a dropOnce before the first tcp action, the lost frame is marked, retransmission is counted
+  await page.goto(BASE + "?lab=tcp"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await page.click("#lossBox summary");
+  await page.selectOption("#lossCable", "CLIENT:eth0"); await page.fill("#lossN", "1"); await page.click("#lossAdd");
+  const acts = await page.evaluate(() => window.studio.S.actions);
+  check(acts[0].do === "dropOnce" && acts[0].cable === "CLIENT:eth0" && acts[0].dataSegment === 1, "the loss control puts a dropOnce before the first tcp action");
+  const lostAt = await page.evaluate(() => window.studio.S.sim.steps.findIndex(s => s.lost));
+  check(lostAt >= 0, "playback marks the lost segment");
+  await page.evaluate(i => window.studio.goto(i), lostAt);
+  check(/lost on arrival/.test(await page.textContent("#reason")), "the frame description says the segment was lost");
+  await page.evaluate(() => { window.studio.select("CLIENT"); window.studio.goto(window.studio.S.sim.steps.length - 1); });
+  const tcpTable = await page.textContent("#device");
+  check(/fast retx/.test(tcpTable), "the TCP table has a fast retransmit column");
+
   // a spec with an error is reported, not thrown
   const bad = await page.evaluate(() => { const ok = window.studio.load({nodes: [{name: "X", kind: "toaster"}], links: []});
     return {ok, text: document.querySelector("#errors").textContent}; });
