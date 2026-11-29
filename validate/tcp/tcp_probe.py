@@ -38,6 +38,8 @@ try:
     c.connect((dst, port)); got = b""
     path = os.environ.get("OPR_HTTP_PATH")
     c.sendall(f"GET {path} HTTP/1.0\r\nHost: {dst}\r\n\r\n".encode() if path else b"x" * size)
+    size2 = int(os.environ.get("OPR_SIZE2", "0"))
+    if size2: time.sleep(float(os.environ.get("OPR_GAP", "0.5"))); c.sendall(b"x" * size2); size += size2     # a second write on the same connection
     if discard: time.sleep(pause)
     while path and True:             # HTTP: read until the server closes
         d = c.recv(65535)
@@ -51,6 +53,7 @@ try:
         ti = c.getsockopt(socket.IPPROTO_TCP, socket.TCP_INFO, 192)
         unacked, total_retrans = struct.unpack_from("I", ti, 8 + 4 * 4)[0], struct.unpack_from("I", ti, 8 + 23 * 4)[0]
         c.close(); out = {"ok": True, "from": dst, "bytes": size, "retransmits": total_retrans}
+        if os.environ.get("OPR_CWND"): out["cwnd"], out["ssthresh"] = struct.unpack_from("I", ti, 80)[0], struct.unpack_from("I", ti, 76)[0]   # tcpi_snd_cwnd, tcpi_snd_ssthresh
         if pause > 0: out["unacked"] = unacked   # right after the write the ACKs race the read: not comparable at pause 0
     elif path:
         c.close(); head, _, body = got.partition(b"\r\n\r\n"); out = {"ok": True, "from": dst, "status": int(head.split(b" ")[1]), "bytes": len(body)}

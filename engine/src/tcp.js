@@ -105,7 +105,9 @@ function onAck(conn, ack, win, pure) {
   if (pure && conn.unacked && conn.unacked.length && conn.una !== undefined && ack === conn.una && (win === undefined || win === conn.pwnd) && conn.recover === undefined) {
     conn.dup = (conn.dup || 0) + 1;
     if (conn.dup === 3) {
-      const h = conn.unacked[0]; conn.recover = conn.snd; h.resent = true; conn.retransmits = (conn.retransmits || 0) + 1; conn.fastRetransmits = (conn.fastRetransmits || 0) + 1;
+      const h = conn.unacked[0]; conn.recover = conn.snd;
+      conn.ssthresh = Math.max(Math.floor((conn.cwnd ??= IW) / 2), 2); conn.cwndCnt = 0;   // Reno: entering recovery halves the window (the threshold; the window drops to it when recovery ends)
+      h.resent = true; conn.retransmits = (conn.retransmits || 0) + 1; conn.fastRetransmits = (conn.fastRetransmits || 0) + 1;
       conn.node.log("tcp", `three duplicate ACKs for ${ack}: fast retransmit of seq ${h.seq}`);
       seg(conn, h.flags, h.len, h.data === undefined ? {seq: h.seq} : {seq: h.seq, data: h.data});
     }
@@ -118,7 +120,7 @@ function onAck(conn, ack, win, pure) {
       if (conn.recover === undefined) growCwnd(conn, n - conn.unacked.length);
       armRto(conn, RTO);
       if (conn.recover !== undefined) {
-        if (ack >= conn.recover) conn.recover = undefined;
+        if (ack >= conn.recover) { conn.recover = undefined; conn.cwnd = Math.min(conn.cwnd, conn.ssthresh); growCwnd(conn, n - conn.unacked.length); }   // recovery over: window = threshold, then this ACK counts as congestion avoidance
         else { const u = conn.unacked[0]; if (u && !u.resent) { u.resent = true; conn.retransmits++; conn.node.log("tcp", `partial ACK ${ack}: resending seq ${u.seq}`); seg(conn, u.flags, u.len, u.data === undefined ? {seq: u.seq} : {seq: u.seq, data: u.data}); } }
       }
       if (conn.lostTo !== undefined && ack >= conn.lostTo) conn.lostTo = undefined;
@@ -296,7 +298,7 @@ function httpServe(conn, t) {
 }
 
 /** Client side: connect, send `size` bytes, read the echo, close. Returns the result object. */
-export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, discard = false, pause = 0, http = null} = {}) {
+export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, discard = false, pause = 0, http = null, size2 = 0, gap = 0.5, cwnd = false} = {}) {
   const node = net.node(srcName);
   const req = http === null ? null : httpRequest(http, dst); if (req) size = req.length;
   const route = node.route(dst); if (!route) return {ok: false, error: "no route"};
@@ -307,9 +309,10 @@ export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, di
   conn.onEvent = (ev, n, d) => {
     if (ev === "connected") {
       sendData(conn, size, req === null ? undefined : req);
-      if (discard) net._after(pause, () => {         // nothing comes back: write, wait `pause` seconds, close
+      if (size2) net._after(gap, () => { if (!conn.dead && !res) sendData(conn, size2); });   // a second write on the same connection after `gap` seconds
+      if (discard) net._after((size2 ? gap : 0) + pause, () => {         // nothing comes back: write, wait `pause` seconds, close
         if (conn.dead || res) return;
-        done({ok: true, from: dst, bytes: size, ...(pause > 0 ? {unacked: conn.unacked.length} : {}), retransmits: conn.retransmits || 0}); closeConn(conn); });
+        done({ok: true, from: dst, bytes: size + size2, ...(pause > 0 ? {unacked: conn.unacked.length} : {}), retransmits: conn.retransmits || 0, ...(cwnd ? {cwnd: conn.cwnd ?? IW, ssthresh: conn.ssthresh ?? 2147483647} : {})}); closeConn(conn); });
     }
     else if (req !== null && ev === "data") conn.rx = (conn.rx || "") + (d || "");
     else if (req !== null && ev === "eof") { const i = (conn.rx || "").indexOf("\r\n\r\n"); done({ok: true, from: dst, status: +(conn.rx.split(" ")[1]), bytes: i < 0 ? 0 : conn.rx.length - i - 4}); }
@@ -344,7 +347,7 @@ export function tcpAction(net, a) {
     if (inn && f.ip.tcp.win !== undefined) inWin.push(f.ip.tcp.win);   // the receiver's advertised window, only on a limited-buffer service
   };
   (net.taps ||= new Set()).add(tap);
-  const r = tcpRequest(net, a.src, a.dst, a.port, {size: a.size ?? 100, timeout: a.timeout ?? 5, discard: a.discard === true, pause: a.pause ?? 0, http: a.http ?? null});
+  const r = tcpRequest(net, a.src, a.dst, a.port, {size: a.size ?? 100, timeout: a.timeout ?? 5, discard: a.discard === true, pause: a.pause ?? 0, http: a.http ?? null, size2: a.size2 ?? 0, gap: a.gap ?? 0.5, cwnd: a.cwnd === true});
   net.settle(a.settle ?? 1); net.taps.delete(tap);
   return {...r, wire, ...(inWin.length ? {win: inWin} : {}), ...(a.flights ? {flights: [...flights]} : {})};   // `win`: advertised windows of the segments arriving at the client
 }
