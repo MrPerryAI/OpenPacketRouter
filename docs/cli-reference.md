@@ -413,6 +413,8 @@ Show commands. Every one also takes | json, | include WORD and | exclude WORD.
 | `show ipv6 nd` | user, privileged | routers | The router advertisements each interface sends: network, interval and lifetimes |
 | `show ipv6 neighbors` | user, privileged | routers, hosts, servers | IPv6 address to MAC address table (neighbor discovery cache) |
 | `show ipv6 ripng` | user, privileged | routers | The RIPng table: connected and learned prefixes with metric and next hop |
+| `show ip bgp` | user, privileged | routers | IPv4 status. With `bgp`: The BGP table: every path with next hop, local preference and AS path (* valid, > best). |
+| `show ip bgp summary` | user, privileged | routers | IPv4 status. With `bgp`: The BGP table: every path with next hop, local preference and AS path (* valid, > best). With `summary`: One line per neighbor: AS, session state, router ID, prefixes received. |
 | `show arp` | user, privileged | routers, hosts, servers, switches | IPv4 address to MAC address table |
 | `show access-lists` | user, privileged | routers | Packet filters, their rules and where they are applied |
 | `show access-lists NAME` | user, privileged | routers | Packet filters, their rules and where they are applied |
@@ -489,6 +491,31 @@ OSPFv2 (several areas, ABRs): router ospf, network (optionally with an area), pe
 | `area AREA range PREFIX` | OSPF routing | routers | Settings for one OSPF area. With `range`: Summarize this area's routes inside a prefix into one route (this router is the ABR). |
 | `area AREA range PREFIX not-advertise` | OSPF routing | routers | Settings for one OSPF area. With `range`: Summarize this area's routes inside a prefix into one route (this router is the ABR). With `not-advertise`: Do not announce anything for this prefix. |
 | `no area AREA range PREFIX` | OSPF routing | routers | Remove it. With `area`: Settings for one OSPF area; `range`: Summarize this area's routes inside a prefix into one route (this router is the ABR). |
+
+### Bgp
+
+BGP-4 in FRRouting's style: router bgp ASN, then bgp router-id, neighbor ADDRESS remote-as ASN, network PREFIX and timers bgp. A neighbor in our own AS is an iBGP peer, in another AS an eBGP peer. neighbor ... local-preference is this CLI's short form of an inbound route-map that sets the local preference (the FRR rendering writes the route-map).
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `router bgp ASN` | config | routers | Routing protocols. With `bgp`: Border Gateway Protocol (BGP-4). |
+| `no router bgp` | config | routers | Undo a setting. With `router`: Routing protocols; `bgp`: Turn BGP off. |
+| `bgp router-id ADDRESS` | BGP routing | routers | BGP settings. With `router-id`: Router ID. |
+| `no bgp router-id` | BGP routing | routers | Undo a setting. With `bgp`: BGP settings; `router-id`: Go back to the default router ID. |
+| `neighbor ADDRESS remote-as ASN` | BGP routing | routers | A BGP peer. With `remote-as`: The peer's AS number. |
+| `no neighbor ADDRESS` | BGP routing | routers | Undo a setting. With `neighbor`: A BGP peer. |
+| `neighbor ADDRESS next-hop-self` | BGP routing | routers | A BGP peer. With `next-hop-self`: Advertise ourselves as the next hop to this peer. |
+| `no neighbor ADDRESS next-hop-self` | BGP routing | routers | Undo a setting. With `neighbor`: A BGP peer. With `next-hop-self`: Keep the next hop of routes we pass on. |
+| `neighbor ADDRESS passive` | BGP routing | routers | A BGP peer. With `passive`: Wait for the peer to connect, never dial it ourselves. |
+| `no neighbor ADDRESS passive` | BGP routing | routers | Undo a setting. With `neighbor`: A BGP peer. With `passive`: Dial the peer again (the default). |
+| `neighbor ADDRESS local-preference N` | BGP routing | routers | A BGP peer. With `local-preference`: Give the routes this peer sends this local preference. |
+| `no neighbor ADDRESS local-preference` | BGP routing | routers | Undo a setting. With `neighbor`: A BGP peer. With `local-preference`: Back to the default (100). |
+| `network PREFIX` | BGP routing | routers | Advertise this prefix while the router has it in its table |
+| `no network PREFIX` | BGP routing | routers | Undo a setting. With `network`: Stop advertising this prefix. |
+| `timers bgp KEEPALIVE HOLD` | BGP routing | routers | BGP timers. With `bgp`: Keepalive and hold time. |
+| `no timers bgp` | BGP routing | routers | Undo a setting. With `timers`: BGP timers; `bgp`: Back to 60 s keepalive, 180 s hold. |
+| `timers connect SECONDS` | BGP routing | routers | BGP timers. With `connect`: Seconds before a failed connection is tried again (default 120). |
+| `no timers connect` | BGP routing | routers | Undo a setting. With `timers`: BGP timers; `connect`: Back to 120 s. |
 
 ## Examples
 
