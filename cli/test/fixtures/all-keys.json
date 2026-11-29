@@ -131,6 +131,19 @@
     },
     "triggered": false
    },
+   "ospf6": {
+    "routerId": "6.6.6.6",
+    "interfaces": {
+     "e0": {
+      "passive": true,
+      "priority": 2,
+      "cost": 20,
+      "hello": 5,
+      "dead": 20,
+      "retransmit": 3
+     }
+    }
+   },
    "nat": {
     "inside": [
      "e1"
