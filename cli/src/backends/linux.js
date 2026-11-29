@@ -22,11 +22,11 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
   // VLAN subinterfaces (eth0.10) and SVIs (vlan10) are created by the commands below; their sysctls follow the creation.
   const logical = p => /^(.+)\.(\d+)$/.test(p) || (kind === "switch" && /^vlan\d+$/.test(p));
   // A device with IPv6 configured keeps IPv6 on under labParity (and gets the IPv6 pins below); every other device has it off.
-  const v6 = kind !== "switch" && (Object.values(ifs).some(i => M.addressesOf6(i).length) || M.staticList6(model).length > 0);
+  const v6 = kind !== "switch" && (Object.values(ifs).some(i => M.addressesOf6(i).length || M.autoconfig6(i)) || M.staticList6(model).length > 0);
   const parity = p => { const d = p.replace(/\./g, "/"); return [...(v6 ? [] : [`sysctl -w net.ipv6.conf.${d}.disable_ipv6=1`]), `sysctl -w net.ipv4.conf.${d}.send_redirects=0`, `sysctl -w net.ipv4.conf.${d}.rp_filter=0`]; };
   if (labParity) {
     if (!v6) out.push("sysctl -w net.ipv6.conf.all.disable_ipv6=1", "sysctl -w net.ipv6.conf.default.disable_ipv6=1");
-    else out.push(...v6Pins(ifs, kind, !!M.services(model).dad));
+    else out.push(...v6Pins(ifs, kind, !!M.services(model).dad), ...(v6 ? v6Autoconf(ifs, !!M.services(model).dad) : []));
     out.push(
       "sysctl -w net.ipv4.conf.all.send_redirects=0", "sysctl -w net.ipv4.conf.default.send_redirects=0", "sysctl -w net.ipv4.icmp_ratelimit=0",
       "sysctl -w net.ipv4.conf.all.rp_filter=0", "sysctl -w net.ipv4.conf.default.rp_filter=0");
@@ -133,6 +133,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     if (first["dns-server"]) args.push(`--dhcp-option=6,${first["dns-server"]}`);
     out.push(args.join(" "));
   }
+  pushRa(out, ifs);
   const relay = Object.entries(M.relayInterfaces(model)).filter(([, e]) => e.config["helper-address"].length);
   if (relay.length) {
     const args = ["dnsmasq --port=0 --no-resolv --no-hosts"];
@@ -226,14 +227,39 @@ function pushShaper(out, p, ifc) {
  *  the interface's own chatter (router solicitations, MLD) so only neighbor discovery and echo are counted. */
 function v6Pins(ifs, kind, dad = false) {
   const val = k => k === "accept_dad" && dad ? 1 : 0;   // a `dad` device keeps duplicate address detection on (one probe, Linux's default)
+  const autoOrRa = Object.values(ifs).some(i => M.autoconfig6(i) || M.raOf(i));
   const out = ["accept_dad", "router_solicitations", "accept_ra", "accept_redirects"].flatMap(k => [`sysctl -w net.ipv6.conf.all.${k}=${val(k)}`, `sysctl -w net.ipv6.conf.default.${k}=${val(k)}`]);
   out.push("sysctl -w net.ipv6.icmp.ratelimit=0");
   // Writing `all` does not reach interfaces that already exist (only `default` applies, to new ones): pin each port itself.
-  for (const p of Object.keys(ifs)) if (!/\./.test(p)) for (const k of ["accept_dad", "router_solicitations", "accept_ra", "accept_redirects"]) out.push(`sysctl -w net.ipv6.conf.${p}.${k}=${val(k)}`);
+  for (const p of Object.keys(ifs)) if (!/\./.test(p) && !M.autoconfig6(ifs[p])) for (const k of ["accept_dad", "router_solicitations", "accept_ra", "accept_redirects"]) out.push(`sysctl -w net.ipv6.conf.${p}.${k}=${val(k)}`);
   for (const [p, i] of Object.entries(ifs)) if (M.addressesOf6(i).length && !/\./.test(p)) out.push(`sysctl -w net.ipv6.neigh.${p}.delay_first_probe_time=3600`);
   out.push("nft add table ip6 opr_quiet", "nft add chain ip6 opr_quiet out '{ type filter hook output priority 0; policy accept; }'",
-    "nft add rule ip6 opr_quiet out icmpv6 type '{ nd-router-solicit, mld-listener-report, mld2-listener-report, mld-listener-done }' drop");
+    `nft add rule ip6 opr_quiet out icmpv6 type '{ ${autoOrRa ? "" : "nd-router-solicit, "}mld-listener-report, mld2-listener-report, mld-listener-done }' drop`);
   return out;
+}
+
+/** Interfaces that autoconfigure keep the kernel's own router solicitation and advertisement handling: one solicitation, no random delay,
+ *  no duplicate address detection, so the first frames match the engine's host. They stay down until the validator brings them up. */
+function v6Autoconf(ifs, dad = false) {
+  const out = [];
+  for (const [p, i] of Object.entries(ifs)) {
+    if (!M.autoconfig6(i) || /\./.test(p)) continue;
+    for (const [k, v] of [["accept_ra", 1], ["router_solicitations", 1], ["autoconf", 1], ["accept_ra_defrtr", 1], ["accept_ra_pinfo", 1], ["accept_dad", dad ? 1 : 0]]) out.push(`sysctl -w net.ipv6.conf.${p}.${k}=${v}`);
+  }
+  return out;
+}
+
+/** A router that advertises: write radvd's configuration and start it. The spec's interval is the maximum; the minimum is a third of it (at least 3 s). */
+function pushRa(out, ifs) {
+  const blocks = [];
+  for (const [p, i] of Object.entries(ifs)) {
+    const r = M.raOf(i); if (!r) continue;
+    const mx = r.interval ?? 600, mn = Math.max(3, Math.floor(mx / 3));
+    blocks.push(`interface ${p} {\\n  AdvSendAdvert on;\\n  MinRtrAdvInterval ${mn};\\n  MaxRtrAdvInterval ${mx};\\n  AdvDefaultLifetime ${r.routerLifetime ?? 1800};\\n`
+      + `  prefix ${r.prefix} {\\n    AdvOnLink on;\\n    AdvAutonomous on;\\n    AdvValidLifetime ${r.validLifetime ?? 86400};\\n    AdvPreferredLifetime ${r.preferredLifetime ?? 14400};\\n  };\\n};\\n`);
+  }
+  if (!blocks.length) return;
+  out.push(`sh -c 'printf "%b" "${blocks.join("")}" > /etc/radvd.conf'`, "radvd -C /etc/radvd.conf -u root");
 }
 const prefixMask = p => { const n = p === 0 ? 0 : (0xffffffff << (32 - p)) >>> 0; return [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join("."); };
 

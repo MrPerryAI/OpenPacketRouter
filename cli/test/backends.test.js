@@ -152,3 +152,15 @@ test("linux: without `dad`, lab parity adds the address with nodad and turns det
   assert.match(r, /ip -6 addr add 2001:db8:1::1\/64 dev eth0 nodad/);
   assert.match(r, /sysctl -w net\.ipv6\.conf\.eth0\.accept_dad=0/);
 });
+
+test("linux: an advertising router gets radvd's configuration and a start command; autoconfiguring hosts keep the kernel's solicitation and advertisement handling", () => {
+  const b = engineBackend(spec("validate/ipv6/ipv6-ra.json"));
+  const r = linuxCommands(b.getConfig("R"), {kind: "router", ports: b.ports("R"), labParity: true}).join("\n");
+  assert.match(r, /printf "%b" "interface eth0 \{\\n  AdvSendAdvert on;/);
+  assert.match(r, /prefix 2001:db8:1::\/64 \{/);
+  assert.match(r, /^radvd -C \/etc\/radvd\.conf -u root$/m);
+  const h = linuxCommands(b.getConfig("A"), {kind: "host", ports: b.ports("A"), labParity: true}).join("\n");
+  assert.match(h, /sysctl -w net\.ipv6\.conf\.eth0\.accept_ra=1/);
+  assert.match(h, /sysctl -w net\.ipv6\.conf\.eth0\.router_solicitations=1/);
+  assert.doesNotMatch(h, /conf\.eth0\.accept_ra=0|nd-router-solicit|radvd|disable_ipv6/);
+});
