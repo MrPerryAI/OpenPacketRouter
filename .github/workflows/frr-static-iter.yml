@@ -1,0 +1,21 @@
+name: frr-static-iter
+on:
+  pull_request:
+jobs:
+  frrstatic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Static routes
+        run: |
+          for d in zebra staticd; do
+            f=$(grep -lE "^ *profile +$d\b" /etc/apparmor.d/* 2>/dev/null | head -1)
+            if [ -n "$f" ]; then echo "unloading AppArmor profile $f"; sudo apparmor_parser -R "$f"; fi
+          done
+          validate/docker/run.sh frrstatic
