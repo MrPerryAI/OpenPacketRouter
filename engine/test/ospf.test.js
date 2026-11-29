@@ -277,3 +277,14 @@ test("ABR: a flushed summary still held is flooded once by the pass that flushes
   at(net, 50);
   assert.equal(seen.length, n1, "ticks (every 5 s) do not repeat the flush");
 });
+
+test("p2p cable restored: one router LSA, originated when the adjacency is Full, not a stub first and the Full update 5 s later", () => {
+  const net = Network.fromSpec(load("ospf-p2p"));
+  at(net, 22); net.setLink("R1:eth0", false); at(net, 47); net.setLink("R1:eth0", true);
+  const seqs = [];
+  const o = net.node("R1").ospf, orig = o.log.bind(o);
+  o.log = (c, m) => { if (/^originate router LSA/.test(m)) seqs.push([+(net.time - 47).toFixed(2), /p2p 2\.2\.2\.2/.test(m)]); return orig(c, m); };
+  at(net, 56);
+  assert.deepEqual(seqs.map(x => x[1]), [true]);
+  assert.ok(seqs[0][0] < 2, `originated at ${seqs[0][0]} s after the cable came back`);
+});

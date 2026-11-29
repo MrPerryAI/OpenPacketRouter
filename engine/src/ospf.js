@@ -107,7 +107,12 @@ export class Ospf {
   linkChange(ifname, up) {
     if (this.started && this.redist.length && !this.enabled(ifname)) this._after(0, () => { this._originateExternals(); this._gcMaxAge(); });   // a redistributed connected or static route may come or go
     if (!this.started || !this.enabled(ifname)) return;
-    if (up) { if (!this.ifs.has(ifname)) { this.log("ospf", `${ifname} is up: OSPF starts on it again`); this._ifUp(ifname); this._lsas(); } return; }
+    if (up) { if (!this.ifs.has(ifname)) { this.log("ospf", `${ifname} is up: OSPF starts on it again`); this._ifUp(ifname);
+      // A point-to-point cable coming back: ospfd's one new router LSA comes when the adjacency is Full (0.8 s on the wire), not at carrier.
+      // Originating the stub now would put the Full update behind MinLSInterval (5 s), so hold it; a fallback covers a neighbor that never answers.
+      const i = this.ifs.get(ifname);
+      if (i && i.type === "point-to-point") this._after(MIN_LS_INTERVAL, () => { if (this.started) this._originateAll(false); }); else this._lsas();
+    } return; }
     const i = this.ifs.get(ifname); if (!i) return;
     this.log("ospf", `${ifname} lost carrier: its neighbors are gone and its link leaves our router LSA`);
     this._ifDown(i); this._lsas();
