@@ -147,9 +147,19 @@ test("linux: an advertising router gets radvd's configuration and a start comman
   const r = linuxCommands(b.getConfig("R"), {kind: "router", ports: b.ports("R"), labParity: true}).join("\n");
   assert.match(r, /printf "%b" "interface eth0 \{\\n  AdvSendAdvert on;/);
   assert.match(r, /prefix 2001:db8:1::\/64 \{/);
-  assert.match(r, /^radvd -C \/etc\/radvd\.conf -u root$/m);
+  assert.match(r, /^radvd -C \/run\/opr-radvd-R\.conf -p \/run\/opr-radvd-R\.pid -u root$/m);
   const h = linuxCommands(b.getConfig("A"), {kind: "host", ports: b.ports("A"), labParity: true}).join("\n");
   assert.match(h, /sysctl -w net\.ipv6\.conf\.eth0\.accept_ra=1/);
   assert.match(h, /sysctl -w net\.ipv6\.conf\.eth0\.router_solicitations=1/);
   assert.doesNotMatch(h, /conf\.eth0\.accept_ra=0|nd-router-solicit|radvd|disable_ipv6/);
+});
+
+test("linux: two advertising routers get separate radvd configuration and pid files", () => {
+  const s = spec("validate/ipv6/ipv6-ra.json"), b = engineBackend(s);
+  const cmds = n => linuxCommands(b.getConfig(n), {kind: "router", ports: b.ports(n), labParity: true}).filter(l => /radvd/.test(l));
+  const r = cmds("R");
+  assert.ok(r.every(l => !l.includes("/etc/radvd")), r.join("\n"));
+  const other = spec("validate/ipv6/ipv6-ra.json"); other.nodes.find(n => n.name === "R").name = "R2";
+  const b2 = engineBackend(other), r2 = linuxCommands(b2.getConfig("R2"), {kind: "router", ports: b2.ports("R2"), labParity: true}).filter(l => /radvd/.test(l));
+  assert.ok(r2.some(l => l.includes("/run/opr-radvd-R2.pid")) && !r2.some(l => l.includes("opr-radvd-R.")), r2.join("\n"));
 });
