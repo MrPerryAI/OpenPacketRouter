@@ -66,6 +66,7 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - `show ipv6 route`, `show ipv6 neighbors` and `show ipv6 ripng`, each with `| json` (#212).
 - `redistribute connected|static [metric N] [metric-type 1|2]` under `router ospf`; the FRR rendering runs in real ospfd for the redistribution cases (`OSPF_RENDER=cli`, #233).
 - The running-config round trip now also covers the `.net` validator specs (OSPF, VRRP); it found and fixed two running-config bugs (#286).
+- ACLs are not rendered for OpenWrt: rendered as fw4 rules and run through `fw4 print` in the OpenWrt container, they did not match the engine's stateless ACLs, so they stay out; `docs/cli-design.md` records why (#300).
 
 ### Studio (browser)
 
@@ -92,6 +93,8 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - README quick start (#142); validation on a Mac via Docker (#2); mismatches reported as GitHub annotations (#40).
 - A release check in CI runs the README quick start commands and checks the npm package contents, without publishing (#218).
 - The CLI package depends on the engine package and works when installed from its tarball; the release check installs both tarballs and runs them (#239).
+- The engine and CLI tarballs carry LICENSE and NOTICE and declare Node >=18; the release check also runs the renders and the spec check from the installed copy (#306).
+- Release QA from a fresh clone: README quick start, all 30 lab guides and all 30 examples run cleanly; one broken link fixed (#302). Every guide's "what to expect" text checked against real output, two guides corrected (#303).
 - A Studio user guide with real screenshots (`docs/studio-guide.md`, #238).
 - CI runs every validator step even after an earlier one fails, so one mismatch no longer hides the rest; the job still fails (#242).
 - The OSPF validator lists the MaxAge LSAs ospfd still holds when packet types differ, to diagnose mismatches (#244).
