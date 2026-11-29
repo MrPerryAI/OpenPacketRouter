@@ -141,3 +141,15 @@ test("linux: a device with IPv6 renders addresses (nodad under lab parity), rout
   assert.match(h, /ip -6 route add default via 2001:db8:1::1/);
   assert.doesNotMatch(h, /nodad|nft/);
 });
+
+test("linux: an advertising router gets radvd's configuration and a start command; autoconfiguring hosts keep the kernel's solicitation and advertisement handling", () => {
+  const b = engineBackend(spec("validate/ipv6/ipv6-ra.json"));
+  const r = linuxCommands(b.getConfig("R"), {kind: "router", ports: b.ports("R"), labParity: true}).join("\n");
+  assert.match(r, /printf "%b" "interface eth0 \{\\n  AdvSendAdvert on;/);
+  assert.match(r, /prefix 2001:db8:1::\/64 \{/);
+  assert.match(r, /^radvd -C \/etc\/radvd\.conf -u root$/m);
+  const h = linuxCommands(b.getConfig("A"), {kind: "host", ports: b.ports("A"), labParity: true}).join("\n");
+  assert.match(h, /sysctl -w net\.ipv6\.conf\.eth0\.accept_ra=1/);
+  assert.match(h, /sysctl -w net\.ipv6\.conf\.eth0\.router_solicitations=1/);
+  assert.doesNotMatch(h, /conf\.eth0\.accept_ra=0|nd-router-solicit|radvd|disable_ipv6/);
+});

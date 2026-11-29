@@ -19,9 +19,8 @@ sys.path.insert(0, str(ROOT / "validate" / "l3"))
 import run_kernel_l3 as l3  # noqa: E402
 
 SPECS = ["ipv6-lab", "ipv6-ra", "ipv6-dad"]
-# IPV6_RENDER=cli covers the statically addressed network only: the Linux renderer does not yet write router-advertisement/SLAAC or duplicate-detection settings.
-if os.environ.get("IPV6_RENDER") == "cli": SPECS = [x for x in SPECS if x not in ("ipv6-ra", "ipv6-dad")]
-
+# IPV6_RENDER=cli does not cover duplicate-detection networks: the Linux renderer does not write those settings yet.
+if os.environ.get("IPV6_RENDER") == "cli": SPECS = [x for x in SPECS if x != "ipv6-dad"]
 CHATTER = """table ip6 opr_quiet {
   chain out { type filter hook output priority 0; policy accept;
     icmpv6 type { nd-router-solicit, mld-listener-report, mld2-listener-report, mld-listener-done } drop
@@ -116,14 +115,14 @@ class Net6(l3.KernelNet):
             self.procs.append(p); self.caps.append((f"{node}:{ifn}>{peer}", f))
         self.radvd = []
         for n in spec["nodes"]:
-            if not n.get("ra"): continue
+            if not n.get("ra") or os.environ.get("IPV6_RENDER") == "cli": continue   # (the CLI-rendered run starts radvd from the rendered commands)
             conf = f"{self.tmp}/{n['name']}.radvd.conf"; open(conf, "w").write(radvd_conf(n)); os.chmod(conf, 0o644)
             log = open(f"{self.tmp}/{n['name']}.radvd.log", "w"); self.radvd.append(log.name)
             self.procs.append(subprocess.Popen(["ip", "netns", "exec", self.ns[n["name"]], "radvd", "-n", "-C", conf, "-p", f"{self.tmp}/{n['name']}.radvd.pid", "-u", "root", "-m", "stderr"],
                                                stdout=log, stderr=log))
         # radvd sends up to three unsolicited advertisements when it starts (at most 16 s apart): wait them out, so the first action sees only what a
         # solicitation causes. Its next unsolicited one is at least a third of the interval away. Otherwise just let the start-up chatter (MLD, DAD) pass.
-        time.sleep(55 if self.radvd else 3)
+        time.sleep(55 if (self.radvd or any(n.get("ra") for n in self.spec["nodes"])) else 3)
         self.types()    # remember how much each capture holds now: only later packets belong to an action
 
     def configure(self, n):
