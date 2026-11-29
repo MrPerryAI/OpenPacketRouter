@@ -483,7 +483,7 @@ def write_diagnostics(kern, names):
             for r, ls in kern[name]["ospfd_debug_log"].items():
                 for ln in [x for x in ls if re.search(r"max.?age|flush|remov", x, re.I)][:40]: lines.append(f"{name} ospfd log {r}: {ln[:200]}")
                 if name == "ospf-areas":   # R4's interface and neighbor state changes after the first cable cut (who is DR, when): diagnosis only
-                    for ln in [x for x in ls if re.search(r"ISM|NSM", x) and float(x.split(" ")[0]) > 70][:60]: lines.append(f"{name} ospfd state {r}: {ln[:150]}")
+                    for ln in [x for x in ls if re.search(r"ISM|NSM", x) and not re.search(r"HelloReceived|2-WayReceived", x) and float(x.split(" ")[0]) > 70][:80]: lines.append(f"{name} ospfd state {r}: {ln[:150]}")
                 if name in ("ospf-p2p", "ospf-areas"):   # when ospfd originates its LSAs (router LSA, ABR summaries) after a cable comes back (diagnosis only): every origination line, with its time after t0
                     for ln in [x for x in ls if re.search(r"originat|generat|refresh|schedul|timer", x, re.I)][:150]: lines.append(f"{name} ospfd origination {r}: {ln[:160]}")
     (HERE / "diagnostics.json").write_text(json.dumps(diag, indent=1))
