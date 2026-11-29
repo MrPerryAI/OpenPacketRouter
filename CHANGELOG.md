@@ -50,6 +50,7 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
   discard route for the range; CLI `area A range PREFIX [not-advertise]` (#288).
 - VRRP v2 first-hop redundancy on routers against keepalived: master election, preemption on and off, takeover when the master fails, ping to the virtual address, advertisements counted exactly on every cable; CLI `vrrp` commands and `show vrrp` (#180). A Linux-only race reply (the old master answering the new master's gratuitous ARP) is left out and counted in the results (#216).
 - IPv6 basics against Linux: global addresses, neighbor discovery, ICMPv6 echo, static routes (#155).
+- IPv6 router advertisements and SLAAC against radvd and the kernel's `accept_ra`: solicitations, advertisements, EUI-64 addresses and the default route via the router's link-local address (#307).
 - RIPng (IPv6 RIP) on routers against FRRouting ripngd: routing tables, the last update and newly poisoned routes on every cable, requests, split horizon and timers; CLI `ipv6 ripng` commands (#198).
 
 ### Spec format
