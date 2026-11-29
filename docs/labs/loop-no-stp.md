@@ -27,7 +27,7 @@ PC1> ping 10.0.0.2
 ## What to expect
 
 - The ping fails. The run output shows the ring cables carrying more than 100,000 frames each in about a second and a half: one ARP broadcast was copied round the ring over and over (a broadcast storm).
-- In the text report, look at the switches' MAC-table lines: each switch keeps hearing PC1 on two different ports at once, so its table flaps back and forth.
+- In the text report, look at the `learned on` lines: the same switch learns PC1's address on one port, then on another, because copies of the same frame arrive from both directions round the ring, so its table flaps back and forth.
 
 ## Change something
 
