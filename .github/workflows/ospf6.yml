@@ -2,7 +2,7 @@ name: OSPFv3 vs ospf6d
 # Kept apart from ci.yml while the engine side is written: runs only this validator, so a result comes back in minutes.
 on:
   push:
-    branches: [ospf6/probe]
+    branches: [main]
   pull_request:
     paths: ["validate/ospf6/**", "engine/src/ospf6.js", "engine/tools/run_ospf6.mjs", ".github/workflows/ospf6.yml"]
 concurrency:
