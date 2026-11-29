@@ -383,6 +383,9 @@ def compare(name, eng, kr):
                 tr = lambda win: sorted([[round(q["t"] - win[0]["t"], 3), q["cable"], q["type"]] for q in win if q["type"] != "keepalive"], key=str)[:30]
                 d["counts trace"] = {"engine": tr(ewin), "linux": tr(kwin)}
             if not checks["UPDATEs and End-of-RIB per prefix on every cable"]:
+                # every UPDATE with its time, to see the hop-by-hop timing of a path (diagnostic only; the comparison above is unchanged)
+                hops = lambda win: [[round(q["t"] - win[0]["t"], 3), q["cable"], q.get("nlri"), q.get("withdrawn"), q.get("asPath")] for q in win if q["type"] == "update" and (q.get("nlri") or q.get("withdrawn"))][:80]
+                d["update hops"] = {"engine": hops(ewin), "linux": hops(kwin)}
                 eu, ku = updates(ewin), updates(kwin)
                 d["updates"] = {c: {"engine": eu.get(c), "linux": ku.get(c)} for c in sorted(set(eu) | set(ku)) if eu.get(c) != ku.get(c)}
             if not checks["KEEPALIVE counts (aligned window)"]:
