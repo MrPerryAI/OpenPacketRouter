@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {Network} from "../src/index.js";
-import {tcpAction} from "../src/tcp.js";
+import {tcpAction, growCwnd} from "../src/tcp.js";
 import {shape} from "../src/link.js";
 
 function lan() {
@@ -89,4 +89,13 @@ test("TCP: the congestion window starts at ten segments and a delayed cable show
   const r = tcpAction(net, {src: "C", dst: "10.0.0.2", port: 9, size: 16 * 1448, discard: true, pause: 1, flights: true});
   assert.deepEqual(r.flights, [10, 6]);                     // ten at once, the rest one round trip later when the ACKs open the window
   assert.equal(r.wire.filter(w => w.startsWith("out") && / \d+$/.test(w)).length, 16);
+});
+
+test("TCP: Reno growth: slow start up to ssthresh, then one segment per window acknowledged", () => {
+  const c = {cwnd: 4, ssthresh: 6};
+  growCwnd(c, 1); assert.equal(c.cwnd, 5);
+  growCwnd(c, 3); assert.equal(c.cwnd, 6);            // 1 of the 3 reaches ssthresh, 2 count toward congestion avoidance
+  assert.equal(c.cwndCnt, 2);
+  growCwnd(c, 4); assert.equal(c.cwnd, 7);            // 2 + 4 = 6 acknowledged = one full window
+  assert.equal(c.cwndCnt, 0);
 });

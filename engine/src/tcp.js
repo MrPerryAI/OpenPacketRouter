@@ -20,8 +20,8 @@
 //     was received so far (a duplicate ACK) and is not delivered.
 //   - congestion window (Reno, as Linux with tcp_congestion_control=reno): it starts at ten segments (IW), grows by one per segment
 //     acknowledged (slow start) and a new segment goes out only while fewer than cwnd are unacknowledged; a timeout sets the
-//     threshold to half the flight and the window to one segment;
-// Not modeled: SACK, congestion avoidance, the window cut on fast retransmit, reordering, out-of-order buffering, simultaneous open/close.
+//     threshold to half the flight and the window to one segment; past the threshold it grows one segment per round trip;
+// Not modeled: SACK, the window cut on fast retransmit, reordering, out-of-order buffering, simultaneous open/close.
 // Servers: services.tcp = {"7": "echo"} listens on port 7 and echoes what it receives, then closes when
 // the client does; {"9": "discard"} reads and acknowledges but never answers.
 
@@ -85,6 +85,16 @@ function armRto(conn, rto) {
     seg(conn, h.flags, h.len, h.data === undefined ? {seq: h.seq} : {seq: h.seq, data: h.data}); armRto(conn, rto * 2);
   });
 }
+/** Reno growth (Linux tcp_slow_start and tcp_reno_cong_avoid): one segment per segment acknowledged up to ssthresh; beyond it
+ *  (congestion avoidance) one segment per cwnd segments acknowledged, i.e. one per round trip. */
+export function growCwnd(conn, acked) {
+  conn.cwnd ??= IW; const ss = conn.ssthresh ?? Infinity;
+  if (conn.cwnd < ss) { const room = ss - conn.cwnd; conn.cwnd += Math.min(acked, room); acked -= Math.min(acked, room); }
+  if (conn.cwnd >= ss && acked > 0) {
+    conn.cwndCnt = (conn.cwndCnt || 0) + acked;
+    while (conn.cwndCnt >= conn.cwnd) { conn.cwndCnt -= conn.cwnd; conn.cwnd++; }
+  }
+}
 /** An ACK number and the window it carries: forget what is covered, restart the timer, send what now fits. */
 function onAck(conn, ack, win, pure) {
   // Fast retransmit (Linux without SACK): the third duplicate ACK (same ack number, no data, no window change) resends the oldest
@@ -103,7 +113,7 @@ function onAck(conn, ack, win, pure) {
   if (conn.unacked && conn.unacked.length) {
     const n = conn.unacked.length; conn.unacked = conn.unacked.filter(u => u.end > ack);
     if (conn.unacked.length !== n) {
-      if (conn.recover === undefined) conn.cwnd = Math.min((conn.cwnd ?? IW) + (n - conn.unacked.length), conn.ssthresh ?? Infinity);   // slow start: one segment per segment acknowledged
+      if (conn.recover === undefined) growCwnd(conn, n - conn.unacked.length);
       armRto(conn, RTO);
       if (conn.recover !== undefined) {
         if (ack >= conn.recover) conn.recover = undefined;
