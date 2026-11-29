@@ -26,7 +26,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
   const parity = p => { const d = p.replace(/\./g, "/"); return [...(v6 ? [] : [`sysctl -w net.ipv6.conf.${d}.disable_ipv6=1`]), `sysctl -w net.ipv4.conf.${d}.send_redirects=0`, `sysctl -w net.ipv4.conf.${d}.rp_filter=0`]; };
   if (labParity) {
     if (!v6) out.push("sysctl -w net.ipv6.conf.all.disable_ipv6=1", "sysctl -w net.ipv6.conf.default.disable_ipv6=1");
-    else out.push(...v6Pins(ifs, kind));
+    else out.push(...v6Pins(ifs, kind, !!M.services(model).dad));
     out.push(
       "sysctl -w net.ipv4.conf.all.send_redirects=0", "sysctl -w net.ipv4.conf.default.send_redirects=0", "sysctl -w net.ipv4.icmp_ratelimit=0",
       "sysctl -w net.ipv4.conf.all.rp_filter=0", "sysctl -w net.ipv4.conf.default.rp_filter=0");
@@ -110,7 +110,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     if (m) { out.push(`ip link add link ${m[1]} name ${p} type vlan id ${m[2]}`); if (labParity) out.push(...parity(p)); }
     const ifc = ifs[p]; if (!ifc) continue;
     for (const a of M.addressesOf(ifc)) out.push(`ip addr add ${a.ip}/${a.prefixLength} dev ${p}`);
-    for (const a of M.addressesOf6(ifc)) out.push(`ip -6 addr add ${a.ip}/${a.prefixLength} dev ${p}${labParity ? " nodad" : ""}`);
+    for (const a of M.addressesOf6(ifc)) out.push(`ip -6 addr add ${a.ip}/${a.prefixLength} dev ${p}${labParity && !M.services(model).dad ? " nodad" : ""}`);
     pushShaper(out, p, ifc);
     out.push(`ip link set ${p} ${ifc.config.enabled === false ? "down" : "up"}`);
     if (M.dhcpClientOf(ifc)) out.push(`busybox udhcpc -i ${p} -n -q`);
@@ -224,11 +224,12 @@ function pushShaper(out, p, ifc) {
 /** What the validators pin so the kernel sends only the IPv6 frames the engine models: no duplicate address detection, no solicitations or
  *  advertisements of its own, no redirects, no ICMPv6 rate limit, no re-probing of used neighbors, and an nftables output rule that drops
  *  the interface's own chatter (router solicitations, MLD) so only neighbor discovery and echo are counted. */
-function v6Pins(ifs, kind) {
-  const out = ["accept_dad", "router_solicitations", "accept_ra", "accept_redirects"].flatMap(k => [`sysctl -w net.ipv6.conf.all.${k}=0`, `sysctl -w net.ipv6.conf.default.${k}=0`]);
+function v6Pins(ifs, kind, dad = false) {
+  const val = k => k === "accept_dad" && dad ? 1 : 0;   // a `dad` device keeps duplicate address detection on (one probe, Linux's default)
+  const out = ["accept_dad", "router_solicitations", "accept_ra", "accept_redirects"].flatMap(k => [`sysctl -w net.ipv6.conf.all.${k}=${val(k)}`, `sysctl -w net.ipv6.conf.default.${k}=${val(k)}`]);
   out.push("sysctl -w net.ipv6.icmp.ratelimit=0");
   // Writing `all` does not reach interfaces that already exist (only `default` applies, to new ones): pin each port itself.
-  for (const p of Object.keys(ifs)) if (!/\./.test(p)) for (const k of ["accept_dad", "router_solicitations", "accept_ra", "accept_redirects"]) out.push(`sysctl -w net.ipv6.conf.${p}.${k}=0`);
+  for (const p of Object.keys(ifs)) if (!/\./.test(p)) for (const k of ["accept_dad", "router_solicitations", "accept_ra", "accept_redirects"]) out.push(`sysctl -w net.ipv6.conf.${p}.${k}=${val(k)}`);
   for (const [p, i] of Object.entries(ifs)) if (M.addressesOf6(i).length && !/\./.test(p)) out.push(`sysctl -w net.ipv6.neigh.${p}.delay_first_probe_time=3600`);
   out.push("nft add table ip6 opr_quiet", "nft add chain ip6 opr_quiet out '{ type filter hook output priority 0; policy accept; }'",
     "nft add rule ip6 opr_quiet out icmpv6 type '{ nd-router-solicit, mld-listener-report, mld2-listener-report, mld-listener-done }' drop");

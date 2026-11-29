@@ -82,9 +82,12 @@ class Net6(l3.KernelNet):
                 cmds = [c for c in l3.sh("node", str(ROOT / "cli" / "bin" / "opr-cli.mjs"), str(HERE / f"{spec['_file']}.json"), n["name"], "--render", "linux", "--lab-parity").splitlines() if c.strip()]
                 self.commands[n["name"]] = cmds
                 if n["kind"] == "switch": l3.sh("ip", "-n", ns, "link", "del", "br0")   # the base setup made br0; the rendered commands create it themselves
+                # A `dad` node's interfaces stay off until the first action: its addresses and routes (`ip -6 ...`) are applied then, by enable().
+                self.later = getattr(self, "later", {})
+                self.later[n["name"]] = [c for c in cmds if n.get("dad") and c.startswith("ip -6 ")]
                 for c in cmds:
-                    r = subprocess.run(["ip", "netns", "exec", ns, *shlex.split(c)], capture_output=True, text=True)
-                    if r.returncode != 0: raise RuntimeError(f"{n['name']}: `{c}` failed: {r.stderr.strip()}")
+                    if c in self.later[n["name"]]: continue
+                    self.run_cmd(n["name"], c)
                 continue
             if n["kind"] == "switch":
                 l3.nsx(ns, "sysctl", "-qw", "net.ipv6.conf.all.disable_ipv6=1", "net.ipv6.conf.default.disable_ipv6=1")
@@ -126,6 +129,10 @@ class Net6(l3.KernelNet):
         time.sleep(55 if self.radvd else 3)
         self.types()    # remember how much each capture holds now: only later packets belong to an action
 
+    def run_cmd(self, name, c):
+        r = subprocess.run(["ip", "netns", "exec", self.ns[name], *shlex.split(c)], capture_output=True, text=True)
+        if r.returncode != 0: raise RuntimeError(f"{name}: `{c}` failed: {r.stderr.strip()}")
+
     def configure(self, n):
         """Addresses and routes of one node. A `dad` node gets them at the first action, so its probes are part of what is compared."""
         ns = self.ns[n["name"]]
@@ -139,7 +146,9 @@ class Net6(l3.KernelNet):
         for n in self.spec["nodes"]:
             if n["kind"] == "switch" or not n.get("dad"): continue
             for ifn in (n.get("ifaces6") or {}): l3.sysctl(self.ns[n["name"]], f"net.ipv6.conf.{ifn}.disable_ipv6", 0)
-            self.configure(n)
+            if os.environ.get("IPV6_RENDER") == "cli":
+                for c in self.later.get(n["name"], []): self.run_cmd(n["name"], c)
+            else: self.configure(n)
         if self.auto: self.enable_slaac()
 
     def types(self):
