@@ -316,6 +316,15 @@ try {
   await page.evaluate(() => window.studio.select("A"));
   const dev6 = await page.textContent("#device");
   check(/IPv6 addresses/.test(dev6) && /2001:db8:1::a/.test(dev6) && /IPv6 neighbors/.test(dev6), "device panel lists IPv6 addresses and neighbors");
+  // IPv6 router advertisements and SLAAC (validate/ipv6/ipv6-ra)
+  r6 = await vload("ipv6/ipv6-ra.json", "ipv6/ipv6-ra.actions.json");
+  check(r6.ok && !/spec /.test(r6.errors), "IPv6 RA/SLAAC lab loads and runs", r6.errors.slice(0, 120));
+  check((await page.$$eval("#filters input[data-kind]", i => i.map(x => x.dataset.kind))).includes("ra"), "RS/RA frames get their own filter");
+  check(await page.evaluate(() => window.studio.S.sim.steps.some(st => /router advertisement: prefix/.test(st.desc)) && window.studio.S.sim.steps.some(st => /router solicitation/.test(st.desc))), "router solicitation and advertisement are named in playback");
+  const slaacHost = await page.evaluate(() => { const S = window.studio.S; return S.spec.nodes.find(n => n.slaac).name; });
+  await page.evaluate(n => { window.studio.select(n); window.studio.goto(window.studio.S.sim.steps.length - 1); }, slaacHost);
+  const devRa = await page.textContent("#device");
+  check(/from a router advertisement/.test(devRa) && /learned from a router advertisement/.test(devRa), "the SLAAC host shows its learned address and default router", devRa.slice(0, 80));
 
   await page.goto(BASE + "?lab=dhcp-snooping"); await page.waitForFunction(() => document.body.dataset.ready === "1");
   const swName = await page.evaluate(() => window.studio.S.spec.nodes.find(n => n.dhcpSnooping).name);

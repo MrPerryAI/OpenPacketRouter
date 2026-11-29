@@ -14,8 +14,8 @@ const SVG = "http://www.w3.org/2000/svg";
 const el = (tag, attrs = {}, parent = null) => { const e = document.createElementNS(SVG, tag);
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (parent) parent.appendChild(e); return e; };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
-const KINDS = ["arp", "icmp", "tcp", "udp", "dhcp", "dns", "ntp", "syslog", "http", "bpdu", "lacp", "rip", "ripng", "ospf", "lldp", "icmp6", "ndp", "vrrp"];
-const KIND_LABEL = {bpdu: "STP", icmp6: "ICMPv6", ndp: "IPv6 ND"};   // the filter and the list say STP for spanning-tree BPDUs
+const KINDS = ["arp", "icmp", "tcp", "udp", "dhcp", "dns", "ntp", "syslog", "http", "bpdu", "lacp", "rip", "ripng", "ospf", "lldp", "icmp6", "ndp", "ra", "vrrp"];
+const KIND_LABEL = {bpdu: "STP", icmp6: "ICMPv6", ndp: "IPv6 ND", ra: "IPv6 RA/RS"};   // the filter and the list say STP for spanning-tree BPDUs
 const kindName = k => KIND_LABEL[k] || k.toUpperCase();
 const VLAN_COLORS = ["#2563eb", "#dc2626", "#16a34a", "#9333ea", "#ea580c", "#0891b2", "#ca8a04", "#db2777"];
 const vlanColor = v => v === 1 ? "#98a2b3" : VLAN_COLORS[(v * 7) % VLAN_COLORS.length];
@@ -434,8 +434,10 @@ function featurePanels(n, d) {
     }
   }
   if (d.v6) {
-    h += `<h4>IPv6 addresses</h4>` + table(["iface", "address"], d.v6.addrs.map(a => [a.iface, a.ip]));
-    if (d.v6.routes.length) h += `<h4>IPv6 routes</h4>` + table(["destination", "via"], d.v6.routes.map(r => [r.dst, r.via]));
+    h += `<h4>IPv6 addresses</h4>` + table(["iface", "address"], d.v6.addrs.map(a => [a.iface, a.ip + (a.slaac ? " (from a router advertisement)" : "")]));
+    if (d.v6.ra.length) h += `<h4>Router advertisements sent</h4>` + table(["iface", "prefix", "every (s)", "default router for (s)"], d.v6.ra.map(r => [r.iface, r.prefix, r.interval, r.routerLifetime]));
+    if (d.v6.slaac.length) h += `<p class="hint">Builds its address and default route from router advertisements on ${d.v6.slaac.join(", ")}.</p>`;
+    if (d.v6.routes.length) h += `<h4>IPv6 routes</h4>` + table(["destination", "via"], d.v6.routes.map(r => [r.dst, r.via + (r.learned ? " (learned from a router advertisement)" : "")]));
     h += `<h4>IPv6 neighbors</h4>` + table(["address", "MAC", "iface"], d.v6.neighbors.map(x => [x.ip, x.mac, x.iface]));
   }
   if (d.services) {
