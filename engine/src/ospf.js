@@ -550,7 +550,7 @@ export class Ospf {
     if (!this.tAbr && this.isAbr()) { this.tAbr = this._after(ABR_TASK_DELAY, () => { this.tAbr = null; this._originateSummaries(true); }); }   // the pass re-arms it while the router is still an ABR
     for (const l of [...this.lsdb.values()]) if ((l.type === 3 || l.type === 4) && l.adv === this.routerId() && !l.maxAge && !(l.type === 3 ? want : wantAsbr).has(`${l.area}|${l.id}`)) {
       this.log("ospf-lsa", `${this._name(l)}: no longer reachable outside area ${l.area}: flushing it`);
-      l.maxAge = true; if (l.tRefresh) l.tRefresh = this._off(l.tRefresh); this._flood(l, null); this._spf();
+      l.maxAge = true; l.reflushed = true; if (l.tRefresh) l.tRefresh = this._off(l.tRefresh); this._flood(l, null); this._spf();
     }
   }
   /** As an ASBR, one type 5 LSA per redistributed prefix: connected subnets of interfaces that do not run OSPF, and static routes
