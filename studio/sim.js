@@ -15,9 +15,10 @@ export const MAX_STEPS = 4000;
 const tcpName = t => ({S: "SYN", SA: "SYN+ACK", A: "ACK", PA: "PSH+ACK", FA: "FIN+ACK", R: "RST", RA: "RST+ACK"})[t.flags] || t.flags;
 const icmpName = i => ({0: "echo reply", 8: "echo request", 11: "time exceeded", 3: ["net unreachable", "host unreachable", "protocol unreachable", "port unreachable"][i.code] || "unreachable"})[i.type] || `icmp ${i.type}`;
 
-/** Short kind used for colors and filters: arp, icmp, tcp, udp, dhcp, dns, bpdu, lacp, rip, ospf, lldp. */
+/** Short kind used for colors and filters: arp, icmp, tcp, udp, dhcp, dns, bpdu, lacp, rip, ospf, ospf6, lldp. */
 export function frameKind(f) {
   if (f.type === "ipv6" && f.ip6.proto === "udp" && [f.ip6.udp.sport, f.ip6.udp.dport].includes(521)) return "ripng";
+  if (f.type === "ipv6" && f.ip6.proto === "ospf6") return "ospf6";
   if (f.type === "ipv6") return f.ip6.icmp && (f.ip6.icmp.type === 133 || f.ip6.icmp.type === 134) ? "ra" : f.ip6.icmp && (f.ip6.icmp.type === 135 || f.ip6.icmp.type === 136) ? "ndp" : f.ip6.proto === "icmp6" ? "icmp6" : f.ip6.proto;
   if (f.type === "bpdu") return "bpdu";
   if (f.type === "lacpdu") return "lacp";
@@ -41,6 +42,7 @@ export function describeFrame(f) {
   if (f.type === "ipv6") {
     const p = f.ip6, i = p.icmp || {};
     if (frameKind(f) === "ripng") { const r = (p.udp.payload || {}).ripng || {}; return `RIPng ${r.command || "message"}${r.entries ? `, ${r.entries.length} route(s)` : ""}: ${p.src} → ${p.dst}, hop limit ${p.hl}${tag}`; }
+    if (p.proto === "ospf6") return `OSPFv3 ${p.ospf6.type} from ${p.ospf6.routerId}: ${p.src} → ${p.dst}${p.ospf6.neighbors ? `, ${p.ospf6.neighbors.length} neighbor(s) listed` : ""}${tag}`;
     if (p.proto === "udp") return `IPv6 ${p.src} → ${p.dst} UDP ${p.udp.sport}→${p.udp.dport}, hop limit ${p.hl}${tag}`;
     const what = i.type === 133 ? "router solicitation: is there a router here?" : i.type === 134 ? `router advertisement: prefix ${i.prefix ? i.prefix.cidr : "none"}${i.routerLifetime > 0 ? `, default router for ${i.routerLifetime} s` : ", not a default router"}`
       : i.type === 135 ? `neighbor solicitation: who has ${i.target || "?"}?` : i.type === 136 ? `neighbor advertisement: ${i.target || "?"} is at ${i.tlla || "its MAC"}`
@@ -82,7 +84,7 @@ export function convergeTime(spec) {
   let t = 0;
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.stp) t = Math.max(t, 2 * (n.stp.forwardDelay ?? 15) + (n.stp.maxAge ?? 20) + 1);
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.channels) t = Math.max(t, 6);   // LACP bundles the cables about 3 s after the switches start
-  for (const n of spec.nodes || []) { if (n.ospf) t = Math.max(t, 50); if (n.rip || n.ripng) t = Math.max(t, 40); if (n.lldp) t = Math.max(t, 3); }   // adjacencies, first RIP updates, first LLDPDUs
+  for (const n of spec.nodes || []) { if (n.ospf || n.ospf6) t = Math.max(t, 50); if (n.rip || n.ripng) t = Math.max(t, 40); if (n.lldp) t = Math.max(t, 3); }   // adjacencies, first RIP updates, first LLDPDUs
   return t;
 }
 
@@ -120,6 +122,7 @@ export function snapshotDevices(net) {
       if (n.ripng && n.ripng.started) out[n.name].ripng = n.ripng.describe();
       if (n.rip && n.rip.started) out[n.name].rip = n.rip.describe();
       if (n.ospf && n.ospf.started) out[n.name].ospf = {neighbors: n.ospf.neighbors(), interfaces: n.ospf.interfaces(), routes: n.ospf.describe(), areas: n.ospf.areas(), abr: n.ospf.isAbr(), asbr: n.ospf.redist ? n.ospf.redist.length > 0 : false, lsdb: n.ospf.database()};
+      if (n.ospf6 && n.ospf6.started) out[n.name].ospf6 = {neighbors: n.ospf6.neighbors(), interfaces: n.ospf6.interfaces(), routes: n.ospf6.describe(), lsdb: n.ospf6.database()};
       const sv = n.services || {};
       if (sv.syslog || sv.ntp) out[n.name].services = {...(sv.syslog ? {syslog: [...(n.syslogLog || [])]} : {}), ...(sv.ntp ? {ntp: {stratum: sv.ntp, queries: (n.ntpLog || []).length}} : {})};
       if (n.vrrp) out[n.name].vrrp = n.vrrp.describe();
