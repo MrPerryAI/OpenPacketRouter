@@ -115,6 +115,11 @@ export class Ip6 {
     return true;
   }
   sendProbe(iface, target) {
+    // Linux sends it from a work queue, after the whole synchronous veth exchange the triggering packet starts (request, answer and all):
+    // so it follows the answer on the wire, not just the request. Deferred past any round trip here.
+    this.node.net._after(0.05, () => this.sendProbeNow(iface, target));
+  }
+  sendProbeNow(iface, target) {
     const i = this.node.ifaces[iface], group = solicitedNode(target);
     this.node.log("ns", `probing gateway ${target}`);
     this.node.send(iface, {src: i.mac, dst: multicastMac(group), type: "ipv6",
