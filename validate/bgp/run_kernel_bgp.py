@@ -181,7 +181,7 @@ def parse_table(js):
             path = p.get("path", ""); path = " ".join(str(x) for x in path) if isinstance(path, list) else str(path)
             out.append({"prefix": prefix, "from": (lambda q: "local" if q in (None, "", "(unspec)") else q)(p.get("peerId")),   # bgpd names a locally originated path "(unspec)"
                          "best": best, "valid": bool(p.get("valid", False)), "nextHop": nh,
-                        "asPath": path, "origin": str(p.get("origin", "IGP")).lower().replace("incomplete", "incomplete"), "localPref": p.get("locPrf", 100)})
+                        "asPath": path, "origin": str(p.get("origin", "IGP")).lower().replace("incomplete", "incomplete"), "localPref": p.get("locPrf", 100), "med": p.get("metric", 0)})
     return sorted(out, key=lambda r: (ip2int(r["prefix"].split("/")[0]), r["prefix"], r["from"]))
 
 
