@@ -106,7 +106,7 @@ PER_DIRECTION = {"tcp-cwnd", "tcp-loss", "tcp-close", "tcp-fastrx", "tcp-http", 
 
 
 def comparable(r, name=None):
-    r = {k: v for k, v in r.items() if k not in ("rtt_ms", "times_s")}
+    r = {k: v for k, v in r.items() if k not in ("rtt_ms", "times_s", "ack_log")}
     if name != "tcp-window": r.pop("win", None)   # advertised windows are compared where a receive buffer is pinned (SO_RCVBUF)
     if name in PER_DIRECTION and "wire" in r:
         r["wire"] = {d: [w for w in r["wire"] if w.startswith(d + " ")] for d in ("out", "in")}
@@ -136,7 +136,7 @@ def main():
             what = f'tcp {a["src"]} → {a["dst"]}:{a["port"]}' + (f' (GET {a["http"]})' if "http" in a and res.get("ok") else f' ({a.get("size", 100)} bytes)' if res.get("ok") else "")
             summary = ((f'HTTP {res["status"]}, {res["bytes"]} body bytes' if "status" in res else f'echo of {res["bytes"]} bytes') if res.get("ok") else res.get("error")) + " · " + " ".join(w.replace("out ", ">").replace("in ", "<") for w in res["wire"])
             rows.append((name, what, summary, f'{sum(e["frames"].values())} frames on {len(e["frames"])} cable directions', "✓" if ok else "✗"))
-            if not ok: detail[f"{name}: {what}"] = {"engine": comparable(e["result"], name), "kernel": comparable(k["result"], name), "kernel_times_s": k["result"].get("times_s"), "frame_diffs": fd}
+            if not ok: detail[f"{name}: {what}"] = {"engine": comparable(e["result"], name), "kernel": comparable(k["result"], name), "kernel_times_s": k["result"].get("times_s"), "kernel_ack_log": k["result"].get("ack_log"), "frame_diffs": fd}
     md = ["| Network | Action | Engine result and client-side segments (same in Linux?) | Frames (engine = Linux, cable by cable?) | Match |", "|---|---|---|---|---|"]
     md += [f"| {a} | {b} | {c} | {d} | {e} |" for a, b, c, d, e in rows]
     (HERE / "results.md").write_text("\n".join(md) + "\n")

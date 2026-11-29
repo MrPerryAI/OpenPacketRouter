@@ -7,7 +7,7 @@ import json, os, select, socket, struct, sys, threading, time
 
 iface, dst, port, size, timeout = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), float(sys.argv[5])
 discard, pause = (sys.argv[6] == "1", float(sys.argv[7])) if len(sys.argv) > 7 else (False, 0)
-wire, times, ftimes, wins, stop = [], [], [], [], threading.Event()
+wire, times, ftimes, wins, acks, stop = [], [], [], [], [], threading.Event()
 t0 = time.time()
 
 
@@ -27,7 +27,7 @@ def sniff(s):
         if d[12:14] != b"\x08\x00" or d[23] != 6: continue
         ihl = (d[14] & 15) * 4; total = struct.unpack("!H", d[16:18])[0]; t = 14 + ihl
         plen = total - ihl - (d[t + 12] >> 4) * 4
-        wire.append(("out " if pkttype == 4 else "in ") + flag_name(d[t + 13], plen) + (f" {plen}" if plen else "")); times.append(round(time.time() - t0, 2)); ftimes.append(time.time()); wins.append(struct.unpack("!H", d[t + 14:t + 16])[0])
+        wire.append(("out " if pkttype == 4 else "in ") + flag_name(d[t + 13], plen) + (f" {plen}" if plen else "")); times.append(round(time.time() - t0, 2)); ftimes.append(time.time()); wins.append(struct.unpack("!H", d[t + 14:t + 16])[0]); acks.append(struct.unpack("!I", d[t + 8:t + 12])[0] if pkttype != 4 else None)
 
 
 s = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(3)); s.bind((iface, 0))
@@ -68,5 +68,7 @@ if os.environ.get("OPR_FLIGHTS"):    # data segments leaving the client, grouped
         else: fl.append(1)
         last = x
     out["flights"] = fl
+base = next((a for a in acks if a), 0)
+out["ack_log"] = [[tm, (a - base) // 1448] for a, tm, w in zip(acks, times, wire) if w.startswith("in ")]   # informational
 out["wire"] = wire; out["times_s"] = times; out["win"] = [w for w, x in zip(wins, wire) if x.startswith("in ")]   # timing is informational, not compared
 print(json.dumps(out))
