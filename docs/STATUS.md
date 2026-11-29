@@ -106,7 +106,7 @@ The last four commands need root, iproute2 and `unshare`, and the DHCP check als
 
 ## Not modeled yet (engine)
 
-RSTP, per-VLAN spanning tree, BGP, multi-area OSPF, IPv6, stateful firewalls (NAT is supported: see step 11), multi-vendor CLI. Link shaping covers only the token-bucket queue (no netem delay or loss).
+Per-VLAN spanning tree (PVST+), BGP communities, route reflectors and other advanced BGP (basic BGP is in review, see section B), OSPFv3, stateful firewalls beyond NAT (NAT is supported: see step 11). RSTP, multi-area OSPF and IPv6 are done (see sections B, D and step 9). Link shaping has the token-bucket queue plus netem delay and deterministic loss (`validate/netem/`); random loss is not modelled.
 
 ## Roadmap (engine)
 
@@ -114,7 +114,7 @@ RSTP, per-VLAN spanning tree, BGP, multi-area OSPF, IPv6, stateful firewalls (NA
 
 - **Spanning tree + VLANs in `engine/`: done** (PR #11). Real BPDUs, port roles and states checked against kernel bridges, VLAN trunks checked against VLAN-aware kernel bridges. Not yet: per-VLAN spanning tree; RSTP followed (see step 9).
 - **Storm math inside the engine: done** (`engine/src/storm.js`: ρ, regime, growth rate, reach, from the live topology; matches `poc/storm-math` exactly; steady per-cable rates added in PR #19). Not yet: feeding the score into a detail-level scheduler.
-- **Link capacity, queues, drops: done** (PR #13): token-bucket shaping per interface, checked against Linux `tbf`. `netem` (delay and loss) is not modeled; the cloud kernel lacks it.
+- **Link capacity, queues, drops: done** (PR #13): token-bucket shaping per interface, checked against Linux `tbf`. `netem` delay and deterministic loss were added later (`validate/netem/`, section C); the cloud kernel itself still lacks netem, so that check runs in CI.
 - **DHCP: done** (PR #17): server and client checked against dnsmasq and udhcpc.
 - **Spec format and CLI: done** (spec v1 in JSON, `openpacketrouter check|run|actions|schema`, `--trace`, `--text`). Still open: YAML input, and a version-2 spec when the new features need new fields.
 
@@ -149,6 +149,6 @@ Each step counts as done only when it matches real Linux (or real FRRouting) fra
 ## Environment notes (cloud sessions)
 
 - Root works; `unshare -n -m` gives an isolated network namespace. `ip netns` needs a private `/run` (`mount -t tmpfs none /run` inside the unshare).
-- The cloud kernel has no IPv6 and no `netem`. `tbf`, `htb` and `pfifo` exist.
+- The old cloud kernel had no IPv6 and no `netem` (they are validated in CI instead). `tbf`, `htb` and `pfifo` exist.
 - Global Playwright is available in Node via `createRequire` (see `tests/web/smoke.mjs`). Chromium 153 locally; HTML-in-Canvas needs the `--enable-blink-features=CanvasDrawElement` flag there (Edge/Chrome 157+ have it by default).
 - The session can push to `MrPerryAI/OpenPacketRouter` only (no new repos).
