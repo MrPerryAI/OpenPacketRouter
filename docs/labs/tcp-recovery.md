@@ -10,7 +10,7 @@
 node engine/bin/openpacketrouter.mjs run examples/tcp-recovery/spec.json examples/tcp-recovery/actions.json --text
 ```
 
-The report has four steps. Steps 1 and 3 only arm the loss (the text of those two lines is not meaningful); steps 2 and 4 are the two transfers.
+The report has four steps. Steps 1 and 3 read `drop data segment 2 on C:eth0: armed` and `drop data segment 5 on C:eth0: armed`: they tell the network to lose that data segment once, on that cable, and send nothing themselves. Steps 2 and 4 are the two transfers.
 
 ## Try it on a device console
 
