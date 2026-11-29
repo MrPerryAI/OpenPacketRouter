@@ -356,7 +356,7 @@ def main():
                 if not ok: detail[f"{name}: {what}"] = {"engine": e, "linux": k}
                 continue
             # -- Linux side, parsed
-            kn, ki, kdb, kk, kz, kids = {}, {}, {}, {}, {}
+            kn, ki, kdb, kk, kz, kids = {}, {}, {}, {}, {}, {}
             for r, cmds in ks["vty"].items():
                 kn[r] = parse_neighbors(cmds["show ipv6 ospf6 neighbor"])
                 ki[r], ids = parse_interfaces(cmds["show ipv6 ospf6 interface"]); kids[r] = ids
