@@ -24,7 +24,7 @@ const KINDS = ["switch", "router", "host", "server"];
 const NODE_KEYS = {
   common: ["name", "kind", "about"],
   switch: ["blocked", "stp", "vlans", "vlanNames", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "stormControl", "monitor", "dhcpSnooping"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
-  router: ["ifaces", "ifaces6", "routes6", "gw6", "ra", "routes", "gw", "services", "ospf", "rip", "ripng", "acl", "nat", "lldp", "vrrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
+  router: ["ifaces", "ifaces6", "routes6", "gw6", "ra", "routes", "gw", "services", "ospf", "rip", "ripng", "ospf6", "acl", "nat", "lldp", "vrrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
   host: ["ifaces", "ifaces6", "routes6", "gw6", "slaac", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
   server: ["ifaces", "ifaces6", "routes6", "gw6", "slaac", "routes", "gw", "services", "lldp"],
 };
@@ -262,6 +262,22 @@ function checkRipng(n, p, err) {
   }
   if (r.triggered !== undefined && typeof r.triggered !== "boolean") err(`${p}.ripng.triggered`, `node "${n.name}": triggered is true or false`);
 }
+function checkOspf6(n, p, err) {
+  const o = n.ospf6, names = Object.keys(isObj(n.ifaces6) ? n.ifaces6 : {});
+  if (!isObj(o)) return err(`${p}.ospf6`, `node "${n.name}": ospf6 must be an object like {"routerId": "1.1.1.1", "interfaces": {"eth0": {}}}`);
+  for (const k of Object.keys(o)) if (!["routerId", "interfaces"].includes(k)) err(`${p}.ospf6.${k}`, `node "${n.name}": unknown ospf6 key "${k}" (routerId, interfaces)`);
+  if (!isIp(o.routerId)) err(`${p}.ospf6.routerId`, `node "${n.name}": ospf6 needs a routerId like 1.1.1.1 (an IPv4-style number, even on an IPv6-only router)`);
+  if (!isObj(o.interfaces) || !Object.keys(o.interfaces).length) return err(`${p}.ospf6.interfaces`, `node "${n.name}": ospf6.interfaces maps IPv6 interface names to {passive, priority, cost, hello, dead, retransmit}`);
+  const KEYS = {passive: v => typeof v === "boolean", priority: v => Number.isInteger(v) && v >= 0 && v <= 255, cost: v => Number.isInteger(v) && v >= 1 && v <= 65535,
+    hello: v => Number.isInteger(v) && v >= 1, dead: v => Number.isInteger(v) && v >= 1, retransmit: v => Number.isInteger(v) && v >= 1};
+  for (const [ifn, c] of Object.entries(o.interfaces)) {
+    if (!names.includes(ifn)) { err(`${p}.ospf6.interfaces.${ifn}`, `node "${n.name}": ${ifn} is not one of its IPv6 interfaces (${names.join(", ")})`); continue; }
+    if (!isObj(c)) { err(`${p}.ospf6.interfaces.${ifn}`, `node "${n.name}": ${ifn}: expected an object`); continue; }
+    for (const [k, v] of Object.entries(c)) if (!KEYS[k]) err(`${p}.ospf6.interfaces.${ifn}.${k}`, `node "${n.name}": unknown key "${k}" (${Object.keys(KEYS).join(", ")})`);
+      else if (!KEYS[k](v)) err(`${p}.ospf6.interfaces.${ifn}.${k}`, `node "${n.name}": ${ifn}: bad ${k} ${JSON.stringify(v)}`);
+    if (c.hello !== undefined && c.dead !== undefined && c.dead <= c.hello) err(`${p}.ospf6.interfaces.${ifn}.dead`, `node "${n.name}": ${ifn}: dead must be larger than hello`);
+  }
+}
 function checkRip(n, p, err) {
   const r = n.rip, names = Object.keys(isObj(n.ifaces) ? n.ifaces : {});
   if (!isObj(r)) return err(`${p}.rip`, `node "${n.name}": rip must be an object like {"networks": ["10.0.0.0/8"]}`);
@@ -441,6 +457,7 @@ export function validateSpec(spec) {
     if (n.ospf !== undefined) checkOspf(n, p, err);
     if (n.rip !== undefined) checkRip(n, p, err);
     if (n.ripng !== undefined) checkRipng(n, p, err);
+    if (n.ospf6 !== undefined) checkOspf6(n, p, err);
     if (n.lldp !== undefined) checkLldp(n, p, err);
     if (n.vrrp !== undefined) checkVrrp(n, p, err);
     if (n.acl !== undefined) checkAcl(n, p, err);
