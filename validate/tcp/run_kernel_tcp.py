@@ -56,6 +56,13 @@ class TcpNet(l3.KernelNet):
                 l3.nsx(ns, "sh", "-c", "echo 0 > /proc/sys/net/ipv4/tcp_sack; echo 0 > /proc/sys/net/ipv4/tcp_recovery")
         for n in spec["nodes"]:
             ports = (n.get("services") or {}).get("tcp")
+            if ports and "quickack" in ports.values():
+                # A quickack service: the kernel acknowledges every segment at once when the route to the peer carries `quickack 1`
+                # (tcp_in_quickack_mode checks RTAX_QUICKACK; the TCP_QUICKACK socket option only lasts until the next ACK and does not do this)
+                ifn = next(iter(n["ifaces"]))
+                for o in spec["nodes"]:
+                    for oip in ((o.get("ifaces") or {}).values() if o is not n else []):
+                        l3.nsx(self.ns[n["name"]], "ip", "route", "replace", oip.split("/")[0] + "/32", "dev", ifn, "quickack", "1")
             if ports:
                 env = {**os.environ, "OPR_KINDS": json.dumps(ports), "OPR_PAGES": json.dumps((n.get("services") or {}).get("http") or {})}
                 self.procs.append(subprocess.Popen(["ip", "netns", "exec", self.ns[n["name"]], sys.executable, str(HERE / "tcp_server.py"), *ports.keys()], env=env))
