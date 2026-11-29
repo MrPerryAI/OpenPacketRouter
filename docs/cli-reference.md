@@ -494,6 +494,8 @@ BGP-4 in FRRouting's style: router bgp ASN, then bgp router-id, neighbor ADDRESS
 | `no neighbor ADDRESS` | BGP routing | routers | Undo a setting. With `neighbor`: A BGP peer. |
 | `neighbor ADDRESS next-hop-self` | BGP routing | routers | A BGP peer. With `next-hop-self`: Advertise ourselves as the next hop to this peer. |
 | `no neighbor ADDRESS next-hop-self` | BGP routing | routers | Undo a setting. With `neighbor`: A BGP peer. With `next-hop-self`: Keep the next hop of routes we pass on. |
+| `neighbor ADDRESS passive` | BGP routing | routers | A BGP peer. With `passive`: Wait for the peer to connect, never dial it ourselves. |
+| `no neighbor ADDRESS passive` | BGP routing | routers | Undo a setting. With `neighbor`: A BGP peer. With `passive`: Dial the peer again (the default). |
 | `neighbor ADDRESS local-preference N` | BGP routing | routers | A BGP peer. With `local-preference`: Give the routes this peer sends this local preference. |
 | `no neighbor ADDRESS local-preference` | BGP routing | routers | Undo a setting. With `neighbor`: A BGP peer. With `local-preference`: Back to the default (100). |
 | `network PREFIX` | BGP routing | routers | Advertise this prefix while the router has it in its table |
