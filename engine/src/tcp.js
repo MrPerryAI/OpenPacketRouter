@@ -34,7 +34,7 @@ const advWindow = conn => { const free = Math.min(conn.rcap - conn.rbuf, SLOW_WN
 /** Queue `total` bytes and send what the peer's advertised window allows. */
 function sendData(conn, total, payload) { conn.pend = (conn.pend || 0) + total; if (payload !== undefined) { conn.ppay = payload; conn.poff = 0; } pump(conn); }
 function pump(conn) {
-  conn.unacked ||= []; conn.una ??= conn.snd; const wasEmpty = !conn.unacked.length;
+  conn.unacked ||= []; conn.una ??= conn.snd;
   while (conn.pend > 0) {
     const n = Math.min(MSS, conn.pend);
     if (conn.pwnd !== undefined && conn.snd - conn.una + n > conn.pwnd) break;   // the window is full: wait for an update
@@ -48,8 +48,7 @@ function pump(conn) {
     const data = conn.ppay === undefined ? undefined : typeof conn.ppay === "string" ? conn.ppay.slice(conn.poff, conn.poff + n) : conn.pend ? undefined : conn.ppay; conn.poff += n; if (!conn.pend && typeof conn.ppay !== "string") conn.ppay = undefined;
     seg(conn, flags, n, data === undefined ? {} : {data}); conn.unacked.push({seq: conn.snd, len: n, flags, data}); conn.snd += n;
   }
-  // Linux arms the retransmission timer only when nothing was in flight: a write into a dead cable does not restart the backoff
-  if (conn.unacked.length) { conn.persist = (conn.persist || 0) + 1; if (wasEmpty || !conn.rtoTimer) armRto(conn, conn.rto0 || RTO); }
+  if (conn.unacked.length) { conn.persist = (conn.persist || 0) + 1; armRto(conn, conn.rto0 || RTO); }
   else if (conn.pend > 0) armPersist(conn, conn.persistRto || RTO);
 }
 /** Window closed and nothing in flight: probe it (an empty ACK with an old sequence number) with doubling timeouts. */
@@ -69,14 +68,7 @@ function armRto(conn, rto) {
     const h = conn.unacked[0];
     conn.node.log("tcp", `no ACK for seq ${h.seq} within ${rto} s: retransmitting ${h.len} bytes`);
     conn.retransmits = (conn.retransmits || 0) + 1;
-    // Linux collapses the queued small writes behind the head into one retransmitted segment (up to one MSS); a FIN is never merged here
-    let len = h.len, data = h.data;
-    if (h.flags !== "FA" && conn.collapse && data !== undefined) {
-      const all = [data];
-      for (const u of conn.unacked.slice(1)) { if (u.flags === "FA" || u.data === undefined || len + u.len > MSS) break; len += u.len; all.push(u.data); }
-      if (all.length > 1) data = {multi: all};
-    }
-    seg(conn, h.flags, len, data === undefined ? {seq: h.seq} : {seq: h.seq, data}); armRto(conn, rto * 2);
+    seg(conn, h.flags, h.len, h.data === undefined ? {seq: h.seq} : {seq: h.seq, data: h.data}); armRto(conn, rto * 2);
   });
 }
 /** An ACK number and the window it carries: forget what is covered, restart the timer, send what now fits. */
@@ -104,7 +96,7 @@ export function tcpInput(node, p) {
   const app = node.tcpApps && node.tcpApps.get(t.dport);
   if (t.flags === "S" && app) {                                      // an in-engine application (BGP): it decides whether to accept
     const c = newConn(node, p.dst, t.dport, p.src, t.sport, "SYN_RCVD");
-    c.rcv = t.seq + 1; c.collapse = true;
+    c.rcv = t.seq + 1;
     if (app(c)) { node.log("tcp", `SYN to port ${t.dport}: answering SYN+ACK`); return seg(c, "SA"); }
     drop(c);
   }
@@ -182,7 +174,7 @@ function onSegment(conn, t) {
       return;
     case "ESTABLISHED": case "FIN_WAIT_1": case "FIN_WAIT_2": {
       if (f.includes("A") && t.ack !== undefined) onAck(conn, t.ack, t.win);
-      if (f === "A" && conn.state === "FIN_WAIT_1" && (conn.finSeq === undefined || t.ack >= conn.finSeq)) { setState(conn, "FIN_WAIT_2"); return; }
+      if (f === "A" && conn.state === "FIN_WAIT_1") { setState(conn, "FIN_WAIT_2"); return; }
       if (t.len === 0 && f === "A" && t.seq < conn.rcv) {                        // a window probe: answer with the current window
         conn.node.log("tcp", `window probe: ACK ${conn.rcv}, window ${conn.rcap ? advWindow(conn) : "open"}`);
         const now = conn.node.net.time;                                           // Linux rate-limits these ACKs (tcp_invalid_ratelimit, 500 ms)
@@ -294,7 +286,7 @@ export function tcpListen(node, port, accept) { (node.tcpApps ||= new Map()).set
 export function tcpConnect(node, dst, port, onEvent) {
   const route = node.route(dst); if (!route) return null;
   const conn = newConn(node, node.ifaces[route.iface].ip, node.nextPort++, dst, port, "SYN_SENT");
-  conn.onEvent = onEvent; conn.collapse = true;
+  conn.onEvent = onEvent;
   const syn = (rto, gen) => {
     if (conn.dead || conn.state !== "SYN_SENT" || gen !== conn.rtoGen) return;
     seg(conn, "S", 0, {seq: 1000}); conn.snd = 1000;
@@ -305,15 +297,13 @@ export function tcpConnect(node, dst, port, onEvent) {
 }
 /** Write one application message of `len` bytes (carried as `data` on the last segment). */
 export function tcpWrite(conn, len, data) { if (!conn.dead && conn.state === "ESTABLISHED") sendData(conn, len, data); }
-/** Close: queue a FIN behind whatever is unacknowledged; both are retransmitted with the running RTO backoff, as Linux does for a closed socket. */
+/** Close from our side: FIN, nothing more is retransmitted. */
+/** Close: send FIN and stop retransmitting anything. Known limit: a FIN that is lost is not retransmitted (Linux retransmits it on the normal RTO); not validated, so it is not claimed. */
 export function tcpClose(conn) {
   if (conn.dead) return;
-  if (conn.state !== "ESTABLISHED") { conn.unacked = []; conn.rtoGen = -1; return drop(conn); }
-  // like Linux's close(): what was written stays queued and is retransmitted (with the backoff already running), the FIN goes out behind it
-  conn.pend = 0; setState(conn, "FIN_WAIT_1"); conn.unacked ||= [];
-  const wasEmpty = !conn.unacked.length;
-  seg(conn, "FA"); conn.unacked.push({seq: conn.snd, len: 1, flags: "FA"}); conn.snd += 1; conn.finSeq = conn.snd;
-  if (wasEmpty || !conn.rtoTimer) armRto(conn, conn.rto0 || RTO);
+  conn.unacked = []; conn.rtoGen = -1;
+  if (conn.state === "ESTABLISHED") { setState(conn, "FIN_WAIT_1"); seg(conn, "FA"); conn.snd += 1; }
+  else drop(conn);
 }
 /** Forget the connection without a word (the cable is down). */
 export function tcpAbort(conn) { if (!conn.dead) { conn.unacked = []; conn.rtoGen = -1; drop(conn); } }
