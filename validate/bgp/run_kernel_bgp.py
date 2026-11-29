@@ -66,7 +66,8 @@ class BgpNet(l3.KernelNet):
         # Load the config through vtysh, last router first. A neighbor pair has one dialing end (the earlier router in the spec) and one
         # passive end (`neighbor X passive`), so there are no connection collisions to race, and the passive end is always configured and
         # listening before the dialing end's config is loaded. Each load takes about 25 ms, which is the engine's stagger between routers.
-        for n in reversed(routers):
+        for i, n in enumerate(reversed(routers)):
+            if i == 1: time.sleep(1)   # the first router loaded is passive toward everyone: give its listening socket time before anyone dials it
             d = self.frr[n["name"]]; c = self.conf_dir(n["name"])
             r = subprocess.run(["ip", "netns", "exec", self.ns[n["name"]], "vtysh", "--vty_socket", d, "-f", f"{c}/bgpd.conf"], capture_output=True, text=True)
             if r.returncode: raise RuntimeError(f"vtysh -f failed on {n['name']}: {r.stdout[-800:]}{r.stderr[-800:]}")
@@ -366,7 +367,7 @@ def compare(name, eng, kr):
                 et, kt = kinds(ewin), kinds(kwin)
                 trace = lambda win, c: [[round(p["t"] - win[0]["t"], 1), p["type"], p.get("nlri"), p.get("withdrawn")] for p in win if p["cable"] == c and p["type"] != "keepalive"][:10]
                 d["message types"] = {c: {"engine": et.get(c), "linux": kt.get(c), "engine trace": trace(ewin, c), "linux trace": trace(kwin, c)} for c in sorted(set(et) | set(kt)) if et.get(c) != kt.get(c)}
-            if not checks["OPEN and NOTIFICATION counts"]:
+            if not checks["OPEN and NOTIFICATION counts"] or not checks["UPDATE count and order on every cable"]:
                 ec_, kc_ = counts(ewin), counts(kwin)
                 d["counts"] = {c: {"engine": ec_.get(c), "linux": kc_.get(c)} for c in sorted(set(ec_) | set(kc_)) if ec_.get(c) != kc_.get(c)}
                 # both directions of the cable pair, every message but KEEPALIVE, with its time in the window: shows who opened which TCP connection first
