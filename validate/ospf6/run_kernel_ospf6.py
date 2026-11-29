@@ -310,6 +310,11 @@ def canon_db(db, idmap, ll, rid2name):
 KIND = {"hello": "hello", "dbdesc": "dd", "lsreq": "lsr", "lsupd": "lsu", "lsack": "ack", "dd": "dd", "lsr": "lsr", "lsu": "lsu", "ack": "ack"}
 
 
+def pk_line(p):
+    lsas = p.get("lsas") or p.get("reqs") or []
+    return f'{p["t"]:.2f} {p["cable"]} {KIND.get(p["type"], p["type"])} ' + ",".join(f'{x["type"]}/{x["id"]}/{x["adv"]}' + (f'#{x["seq"]}' if "seq" in x else "") for x in lsas)
+
+
 def window(pkts, lo, hi):
     return pkts[lo:hi]
 
@@ -400,6 +405,7 @@ def main():
                     elif c.startswith("kernel"): d[c] = {"engine": ekern, "linux": kkern}
                     elif c == "packet types per cable": d[c] = {cb: {"engine": ek.get(cb), "linux": kk_.get(cb)} for cb in sorted(set(ek) | set(kk_)) if ek.get(cb) != kk_.get(cb)}
                     else: d[c] = {cb: {"engine": eh.get(cb), "linux": kh.get(cb)} for cb in sorted(set(eh) | set(kh)) if eh.get(cb) != kh.get(cb)}
+                d["packets since the previous snapshot"] = {"engine": [pk_line(p) for p in ewin if p["type"] != "hello"][:80], "linux": [pk_line(p) for p in kwin if KIND.get(p["type"]) != "hello"][:80]}
                 detail[f'{name}: {es["snapshot"]}'] = d
     md = ["| Network | Snapshot | What the engine shows | Checks | Match |", "|---|---|---|---|---|"]
     md += [f"| {a} | {b} | {c} | {d} | {e} |" for a, b, c, d, e in rows]

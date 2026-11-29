@@ -105,6 +105,7 @@ export class Ospf6 {
     for (const n of [...i.nbrs.values()]) this._killNbr(i, n, false);
     i.tHello = this._off(i.tHello); i.tWait = this._off(i.tWait); i.tAck = this._off(i.tAck);
     i.running = false; i.state = "Down"; this.ifs.delete(i.name);
+    for (const [k, l] of [...this.lsdb]) if (l.iface === i.name && l.adv === this.rid) this.lsdb.delete(k);        // our own link LSA goes with the interface (ospf6d keeps the neighbors' copies)
   }
 
   // ----- sending -----
