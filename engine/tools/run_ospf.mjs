@@ -8,11 +8,16 @@
 import fs from "node:fs";
 import {Network, ping} from "../src/index.js";
 
-const [specFile, stepsFile] = process.argv.slice(2);
+const [specFile, stepsFile, phaseFile] = process.argv.slice(2);
 const net = Network.fromSpec(JSON.parse(fs.readFileSync(specFile, "utf8")));
 const steps = JSON.parse(fs.readFileSync(stepsFile, "utf8"));
 const packets = [], out = [];
-let clock = 0;
+let clock = 0, linkN = -1;
+// Optional third argument: when each ospfd ran its MaxAge remover, {router: [[anchor, dt], ...]}; anchor -1 = dt seconds after start, anchor i = dt seconds after the i-th cable cut or restore.
+// ospfd arms that timer on its first MaxAge LSA, and whether it was already armed at start-up depends on a start-up race of its own, so the validator reads the times from ospfd's debug log.
+const phase = phaseFile ? JSON.parse(fs.readFileSync(phaseFile, "utf8")) : null;
+const removerRuns = anchor => { if (phase) for (const [r, fires] of Object.entries(phase)) for (const [a, dt] of fires) if (a === anchor) net.node(r).ospf.removerRuns(anchor < 0 ? dt - net.time : dt); };
+if (phase) { for (const r of Object.keys(phase)) net.node(r).ospf.fixRemover(); removerRuns(-1); }
 net.taps.add((n, i, f) => {
   const cable = `${n.name}:${i}>${n.ifaces[i].peer.node.name}:${n.ifaces[i].peer.name}`, t = net.time;
   const o = f.type === "ipv4" && f.ip.ospf;
@@ -26,8 +31,8 @@ net.taps.add((n, i, f) => {
 });
 for (const s of steps) {
   if (s.wait !== undefined) { clock += s.wait; net.run(clock); if (net.time < clock) net.time = clock; }
-  else if (s.linkDown) net.setLink(s.linkDown, false);
-  else if (s.linkUp) net.setLink(s.linkUp, true);
+  else if (s.linkDown) { net.setLink(s.linkDown, false); removerRuns(++linkN); }
+  else if (s.linkUp) { net.setLink(s.linkUp, true); removerRuns(++linkN); }
   else if (s.ping) {
     net.flushCaches();
     const r = ping(net, s.ping[0], s.ping[1], {timeout: 2});

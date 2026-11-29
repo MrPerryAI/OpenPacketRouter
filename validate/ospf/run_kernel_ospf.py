@@ -324,15 +324,30 @@ def read_pcap(path):
     return out
 
 
+def remover_phase(kr):
+    """When each ospfd's MaxAge remover ran (the debug log's "remover Start" lines), as [anchor, dt]: dt seconds after the anchor, which is the last cable cut or
+    restore before it (index into kr["links"]) or -1 for the start. The engine runs its remover at the same moments (see engine/tools/run_ospf.mjs)."""
+    links = kr.get("links") or []; out = {}
+    for r, ls in (kr.get("ospfd_debug_log") or {}).items():
+        if not ls or ls[0].startswith("(no debug log"): continue   # no log for this router: the engine keeps its own remover timer
+        fires = []
+        for ln in ls:
+            if "remover Start" not in ln: continue
+            t = float(ln.split(" ")[0]); a = max([i for i, x in enumerate(links) if x <= t] or [-1])
+            fires.append([a, round(t - (links[a] if a >= 0 else 0.0), 3)])
+        out[r] = fires
+    return out
+
+
 def kernel_run(name):
     spec = json.loads(netfile(name).read_text()); steps = json.loads((HERE / f"{name}.steps.json").read_text())
-    k = OspfNet(spec); out = []; clock = 0.0
+    k = OspfNet(spec); out = []; clock = 0.0; links = []
     try:
         for s in steps:
             if "wait" in s:
                 clock += s["wait"]; time.sleep(max(0.0, k.t0 + clock - time.time()))
-            elif "linkDown" in s: k.link(s["linkDown"], False)
-            elif "linkUp" in s: k.link(s["linkUp"], True)
+            elif "linkDown" in s: k.link(s["linkDown"], False); links.append(time.time() - k.t0)
+            elif "linkUp" in s: k.link(s["linkUp"], True); links.append(time.time() - k.t0)
             elif "ping" in s:
                 k.flush(); r = k.act({"do": "ping", "src": s["ping"][0], "dst": s["ping"][1], "timeout": 2})
                 out.append({"t": time.time() - k.t0, "ping": s["ping"], "result": r}); clock = max(clock, time.time() - k.t0)
@@ -343,7 +358,7 @@ def kernel_run(name):
         if os.environ.get("OSPF_RAW"): print(f"=== {name} packets", json.dumps([p for p in packets if p["type"] != "hello"]), file=open(os.environ["OSPF_RAW"], "a"))
     finally:
         k.close()
-    return {"steps": out, "packets": packets, "ospfd_debug_log": dbglogs}
+    return {"steps": out, "packets": packets, "ospfd_debug_log": dbglogs, "links": links}
 
 
 def inner():
@@ -506,7 +521,9 @@ def main():
                                      capture_output=True, text=True, timeout=1800).stdout)
     rows, detail = [], {}
     for name in names:
-        eng = json.loads(l3.sh("node", str(ROOT / "engine" / "tools" / "run_ospf.mjs"), str(netfile(name)), str(HERE / f"{name}.steps.json")))
+        phase_file = Path(tempfile.mkdtemp(prefix="ospf-phase-")) / "phase.json"
+        phase_file.write_text(json.dumps(remover_phase(kern[name])))
+        eng = json.loads(l3.sh("node", str(ROOT / "engine" / "tools" / "run_ospf.mjs"), str(netfile(name)), str(HERE / f"{name}.steps.json"), str(phase_file)))
         switches = [n["name"] for n in json.loads(netfile(name).read_text())["nodes"] if n.get("kind") == "switch"]
         kr = kern[name]
         for attempt in range(1, ATTEMPTS + 1):

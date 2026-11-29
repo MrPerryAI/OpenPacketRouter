@@ -45,3 +45,14 @@ engine on every row; the results table then says "matched on run N of 3". Any ot
 a cable on a switch, neighbors, routes, database, Hellos) fails at once with no retry.
 
 With `OSPF_RENDER=cli`, redistribution comes from the device CLI too (`redistribute connected|static [metric N] [metric-type 1|2]` under `router ospf`, rendered by the FRR backend). The only translation: `redistribute static` becomes `redistribute kernel`, because the namespace setup adds static routes with `ip route`.
+
+## MaxAge remover phase
+
+ospfd arms one MaxAge-remover timer per router when its first MaxAge LSA arrives (60 s later it deletes every MaxAge LSA not on a retransmission list).
+Whether that timer is already armed after start-up depends on a start-up race of ospfd's own (some runs flush a transient summary at about 3.7 s,
+others do not), and the timer's phase decides whether a router still holds its MaxAge copy when it re-originates (sequence number 2) or has lost it
+(sequence number 1, and a neighbor that still holds the MaxAge copy then sends it back). The validator therefore reads the times of ospfd's
+`remover Start` debug lines, expresses each as seconds after the last cable cut or restore before it, and gives them to the engine run
+(`engine/tools/run_ospf.mjs`, third argument), which runs its remover pass at those moments (`fixRemover`/`removerRuns` in `engine/src/ospf.js`).
+Everything else, including what happens when the copies are gone, is still compared. A router without a debug log keeps the engine's own timer.
+Unit test: "remover phase" in `engine/test/ospf.test.js`.

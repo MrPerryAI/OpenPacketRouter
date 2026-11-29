@@ -431,17 +431,22 @@ export class Ospf {
    *  acknowledge leaves the database, unless a neighbor is in Exchange or Loading; if any is left, the timer is armed again. So how long
    *  a flushed LSA stays depends on when the router's first MaxAge LSA of that round arrived (ospfd's maxage-delay works like this). */
   _gcMaxAge() {
-    if (this.tMaxAge || ![...this.lsdb.values()].some(l => this._isMaxAge(l))) return;
-    this.tMaxAge = this._after(MAXAGE_KEEP, () => {
-      this.tMaxAge = null;
-      const busy = [...this.ifs.values()].some(x => [...x.nbrs.values()].some(m => m.state === "Exchange" || m.state === "Loading"));
-      if (!busy) for (const [k, l] of this.lsdb) {
-        if (!this._isMaxAge(l)) continue;
-        if (![...this.ifs.values()].some(x => [...x.nbrs.values()].some(m => m.rxmt.has(k)))) { this.lsdb.delete(k); this._spf(); }
-      }
-      this._gcMaxAge();
-    });
+    if (this.removerFixed || this.tMaxAge || ![...this.lsdb.values()].some(l => this._isMaxAge(l))) return;
+    this.tMaxAge = this._after(MAXAGE_KEEP, () => { this.tMaxAge = null; this._sweepMaxAge(); this._gcMaxAge(); });
   }
+  /** The remover's pass: every MaxAge LSA that no neighbor still has to acknowledge leaves the database, unless a neighbor is in Exchange or Loading. */
+  _sweepMaxAge() {
+    const busy = [...this.ifs.values()].some(x => [...x.nbrs.values()].some(m => m.state === "Exchange" || m.state === "Loading"));
+    if (busy) return;
+    for (const [k, l] of this.lsdb) {
+      if (!this._isMaxAge(l)) continue;
+      if (![...this.ifs.values()].some(x => [...x.nbrs.values()].some(m => m.rxmt.has(k)))) { this.lsdb.delete(k); this._spf(); }
+    }
+  }
+  /** Validation only: the remover no longer arms itself; the caller says when ospfd's remover ran (the times come from ospfd's debug log, because whether
+   *  ospfd's timer was already armed at start-up depends on a start-up race of its own), and `removerRuns(dt)` runs one pass dt seconds from now. */
+  fixRemover() { this.removerFixed = true; this.tMaxAge = this._off(this.tMaxAge); }
+  removerRuns(dt) { this._after(dt, () => this._sweepMaxAge()); }
 
   // ----- the database -----
   _age(l) { return l.maxAge ? MAX_AGE : Math.min(MAX_AGE, Math.floor(l.age0 + (this.net.time - l.t0))); }
