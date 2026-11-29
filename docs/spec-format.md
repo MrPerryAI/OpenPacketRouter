@@ -22,6 +22,16 @@ node engine/bin/openpacketrouter.mjs run   examples/vlans/spec.json examples/vla
 (`npm link` in `engine/` installs it as `openpacketrouter`.) Exit codes: `0` ok, `1` the spec or actions
 are invalid (every problem is printed to stderr as `error: spec $.path: message`), `2` usage or file error.
 
+### YAML input
+
+Spec and actions files can be YAML as well as JSON; the schema is the same, and the file extension (`.yaml`, `.yml`
+or `.json`) picks the reader. A missing actions file is looked up next to the spec as `NAME.actions.json`,
+`NAME.actions.yaml` or `NAME.actions.yml`. The reader is small and has no dependencies, so it covers what a spec needs:
+indented mappings and lists, short `[a, b]` and `{k: v}` forms on one line, plain and quoted text, numbers, booleans,
+`null`, `#` comments and a leading `---`. It rejects anchors, tags, several documents in one file, `|` and `>` text
+blocks, flow collections that span lines and tab indentation, and says which line is wrong. Studio opens and saves
+YAML too.
+
 ## Spec
 
 ```json
