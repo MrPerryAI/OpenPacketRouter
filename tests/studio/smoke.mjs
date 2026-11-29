@@ -404,6 +404,14 @@ try {
   check(await page.$$eval("#filters input[data-kind]", i => i.some(x => x.dataset.kind === "ripng")), "RIPng frames get a filter checkbox");
   check(/RIPng routes/.test(await page.textContent("#device")), "RIPng routes panel on a RIPng router");
 
+  const o6 = await page.evaluate(sp => { const ok = window.studio.load(sp, [{do: "wait", seconds: 45}], "t"); return {ok, errors: document.querySelector("#errors").hidden ? "" : document.querySelector("#errors").textContent}; }, vfile("ospf6/ospf6-chain.net"));
+  check(o6.ok && !/spec /.test(o6.errors), "OSPFv3 spec loads", o6.errors.slice(0, 120));
+  await page.evaluate(() => { window.studio.select("R2"); window.studio.goto(window.studio.S.sim.steps.length - 1); });
+  check(await page.evaluate(() => window.studio.S.sim.steps.some(st => /OSPFv3 hello from 1\.1\.1\.1/.test(st.desc))), "OSPFv3 packets are named in playback");
+  check(await page.$$eval("#filters input[data-kind]", i => i.some(x => x.dataset.kind === "ospf6")), "OSPFv3 frames get a filter checkbox");
+  const o6p = await page.textContent("#device");
+  check(/OSPFv3 neighbors/.test(o6p) && /Full/.test(o6p) && /2001:db8:1::\/64/.test(o6p), "OSPFv3 panel shows neighbors and routes", o6p.slice(0, 150));
+
   const ro = await vload("ospf/ospf-areas.net");
   check(ro.ok && !/spec /.test(ro.errors), "OSPF areas spec loads", ro.errors.slice(0, 120));
   await page.evaluate(() => window.studio.select("R2"));
