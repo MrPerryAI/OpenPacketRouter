@@ -63,6 +63,8 @@ export function frrConfig(model, {ports = Object.keys(M.interfaces(model))} = {}
     out.push("exit");
   }
   if (bgp) {   // neighbor ... local-preference is a short form of an inbound route-map that sets it
+    // route maps first: one defined after `router bgp` makes bgpd re-evaluate its sessions
+    for (const v of [...new Set(bgp.neighbors.filter(x => x.localPref !== undefined).map(x => x.localPref))].sort((a, b) => a - b)) out.push(`route-map LP${v} permit 10`, ` set local-preference ${v}`, "exit");
     const t = bgp.timers || {};
     out.push(`router bgp ${bgp.asn}`);
     if (bgp.routerId) out.push(` bgp router-id ${bgp.routerId}`);
@@ -80,7 +82,6 @@ export function frrConfig(model, {ports = Object.keys(M.interfaces(model))} = {}
       if (x.localPref !== undefined) out.push(`  neighbor ${x.ip} route-map LP${x.localPref} in`);
     }
     out.push(" exit-address-family", "exit");
-    for (const v of [...new Set(bgp.neighbors.filter(x => x.localPref !== undefined).map(x => x.localPref))].sort((a, b) => a - b)) out.push(`route-map LP${v} permit 10`, ` set local-preference ${v}`, "exit");
   }
   out.push("!", "end");
   return out.join("\n");

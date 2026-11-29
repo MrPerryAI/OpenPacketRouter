@@ -46,7 +46,8 @@ test("configure BGP by hand, then read it back", () => {
 test("FRR rendering: router bgp, address family, route-map for the local preference", () => {
   const f = frrConfig(engineBackend(load("bgp-localpref")).getConfig("R4"));
   assert.match(f, /router bgp 65004\n bgp router-id 4\.4\.4\.4\n no bgp ebgp-requires-policy\n timers bgp 1 3\n neighbor 10\.24\.0\.2 remote-as 65002\n neighbor 10\.24\.0\.2 timers connect 5\n/);
-  assert.match(f, / address-family ipv4 unicast\n  network 10\.4\.0\.0\/24\n  neighbor 10\.45\.0\.5 route-map LP200 in\n exit-address-family\nexit\nroute-map LP200 permit 10\n set local-preference 200\nexit/);
+  assert.match(f, / address-family ipv4 unicast\n  network 10\.4\.0\.0\/24\n  neighbor 10\.45\.0\.5 route-map LP200 in\n exit-address-family\nexit/);
+  assert.ok(f.indexOf("route-map LP200 permit 10\n set local-preference 200\nexit") < f.indexOf("router bgp"), "route maps come before router bgp");
   assert.match(frrConfig(engineBackend(load("bgp-ibgp")).getConfig("R2")), /  neighbor 10\.12\.0\.1 next-hop-self/);
 });
 
