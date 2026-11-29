@@ -3,7 +3,7 @@
 // copied from any implementation.
 //
 //   - cfg: {asn, routerId?, networks: ["10.1.0.0/24"], timers?: {keepalive, hold, connect},
-//           neighbors: [{ip, remoteAs, localPref?, nextHopSelf?, timers?}]}. The router ID is `routerId`, or the
+//           neighbors: [{ip, remoteAs, localPref?, nextHopSelf?, passive?, timers?}]}. A passive neighbor never dials, it only accepts. The router ID is `routerId`, or the
 //           highest interface address. A neighbor in another AS is an eBGP peer, in our AS an iBGP peer.
 //   - Messages (OPEN, KEEPALIVE, UPDATE, NOTIFICATION) ride the engine's TCP (tcp.js) as `tcp.data = {bgp: {...}}`.
 //     Router k of the topology (in spec order) opens its connections 1 + 0.1 k seconds after start (and retries 0.1 k s late), so the first
@@ -40,7 +40,7 @@ export class Bgp {
     this.peers = new Map();
     for (const n of cfg.neighbors || []) {
       const t = {...this.timers, ...(n.timers || {})}; if (t.keepalive == null) t.keepalive = Math.floor(t.hold / 3);
-      this.peers.set(n.ip, {ip: n.ip, remoteAs: n.remoteAs, ebgp: n.remoteAs !== cfg.asn, localPref: n.localPref ?? null, nextHopSelf: !!n.nextHopSelf, t,
+      this.peers.set(n.ip, {ip: n.ip, remoteAs: n.remoteAs, ebgp: n.remoteAs !== cfg.asn, localPref: n.localPref ?? null, nextHopSelf: !!n.nextHopSelf, passive: !!n.passive, t,
         state: "Idle", conn: null, cur: null, cands: [], initDone: false, connectAt: 0, rid: null, hold: null, keepalive: null, adjIn: new Map(), adjOut: new Map(), gen: 0, timers: {}});
     }
     this.paths = new Map();   // cidr -> [path]; path {cidr, net, mask, len, from: peer ip | null, ebgp, rid, t, origin, asPath, nextHop, localPref}
@@ -61,11 +61,11 @@ export class Bgp {
   start() {
     if (this.started) return; this.started = true; this.routerId();
     tcpListen(this.node, PORT, conn => this._accept(conn));
-    for (const p of this.peers.values()) this._arm(p, "connect", 1 + this._stagger(), () => this._connect(p));
+    for (const p of this.peers.values()) if (p.passive) this._setState(p, "Active"); else this._arm(p, "connect", 1 + this._stagger(), () => this._connect(p));
     this._scan();
   }
   /** Router k of the topology waits 0.1 k s longer than the first, for every connection attempt: two routers never open their connections at the same instant. */
-  _stagger() { return 0.025 * [...this.net.nodes.values()].filter(n => n.bgp).indexOf(this.node); }
+  _stagger() { const r = [...this.net.nodes.values()].filter(n => n.bgp); return 0.025 * (r.length - 1 - r.indexOf(this.node)); }
   _arm(p, name, dt, fn) { if (name === "connect") p.connectAt = this.net.time + dt; this._off(p.timers[name]); p.timers[name] = this._after(dt, fn); }
   _disarm(p, name) { p.timers[name] = this._off(p.timers[name]); }
   /** Every second: does a `network` prefix come or go, does a next hop become reachable or not. */
@@ -89,7 +89,7 @@ export class Bgp {
     c.dead = true; p.cands = p.cands.filter(x => x !== c);
     if (c.conn) { if (orderly && this._cableUp(p)) tcpClose(c.conn); else tcpAbort(c.conn); }
   }
-  _retry(p, dt) { this._arm(p, "connect", dt, () => { if (p.state !== "Established" && !p.cur) { for (const c of [...p.cands]) this._kill(p, c, false); this._connect(p); } }); }
+  _retry(p, dt) { if (p.passive) return; this._arm(p, "connect", dt, () => { if (p.state !== "Established" && !p.cur) { for (const c of [...p.cands]) this._kill(p, c, false); this._connect(p); } }); }
   _connect(p) {
     if (p.state === "Established" || p.cur || p.cands.some(c => c.role === "out")) return;
     const c = {role: "out", conn: null, sent: false, parked: false, queue: [], dead: false};
@@ -103,7 +103,7 @@ export class Bgp {
   _accept(conn) {
     const p = this.peers.get(conn.raddr);
     if (!p || p.cur || p.state === "Established" || p.cands.some(c => c.role === "in")) return false;
-    const c = {role: "in", conn, sent: false, parked: !p.cands.some(x => x.role === "out") && p.state === "Idle" && p.connectAt - this.net.time <= 2, queue: [], dead: false};
+    const c = {role: "in", conn, sent: false, parked: !p.passive && !p.cands.some(x => x.role === "out") && (p.state === "Idle") && p.connectAt - this.net.time <= 2, queue: [], dead: false};
     conn.onEvent = (ev, n, data) => this._cevent(p, c, ev, data);
     p.cands.push(c); if (p.state === "Idle" || p.state === "Active") this._setState(p, "Connect");
     return true;
@@ -172,7 +172,7 @@ export class Bgp {
     p.adjOut.clear(); p.rid = null;
     const lost = [...p.adjIn.keys()]; p.adjIn.clear();
     for (const cidr of lost) this._removePath(cidr, p.ip);
-    this._setState(p, "Idle");
+    this._setState(p, p.passive ? "Active" : "Idle");
     this._retry(p, p.t.connect);
     if (had || lost.length) this._decide();
   }
