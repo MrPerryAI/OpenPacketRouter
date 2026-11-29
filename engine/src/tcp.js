@@ -25,7 +25,7 @@
 // Servers: services.tcp = {"7": "echo"} listens on port 7 and echoes what it receives, then closes when
 // the client does; {"9": "discard"} reads and acknowledges but never answers.
 
-const seg = (conn, flags, len = 0, extra = {}) => (conn.pendAck = 0, conn.node.sendIp({src: conn.laddr, dst: conn.raddr, ttl: 64, proto: "tcp",
+const seg = (conn, flags, len = 0, extra = {}) => (conn.node.sendIp({src: conn.laddr, dst: conn.raddr, ttl: 64, proto: "tcp",
   tcp: {sport: conn.lport, dport: conn.rport, flags, seq: conn.snd, ack: conn.rcv, len, ...(conn.rcap ? {win: advWindow(conn)} : {}), ...extra}}));
 
 /** Segments sent less than this many seconds apart belong to one flight (validate/tcp compares flight sizes where a cable has a delay). */
@@ -203,20 +203,14 @@ function newConn(node, laddr, lport, raddr, rport, state) {
   table(node).set(key(lport, raddr, rport), c); return c;
 }
 
-/** Acknowledging in-order data (Linux): the first QUICKACKS segments of a connection are acknowledged at once (quick-ack mode);
- *  after that an ACK goes out for every second segment, and a lone segment is acknowledged when the delayed-ACK timer (40 ms) fires. */
-const QUICKACKS = 16;
-function ackData(conn) {
-  conn.nData = (conn.nData || 0) + 1;
-  if (conn.nData <= QUICKACKS || conn.server === "quickack") { seg(conn, "A"); return; }
-  if (++conn.pendAck >= 2) { seg(conn, "A"); return; }
-  const gen = conn.ackGen = (conn.ackGen || 0) + 1;
-  conn.node.net._after(DELAYED_ACK, () => { if (!conn.dead && conn.ackGen === gen && conn.pendAck) seg(conn, "A"); });
-}
+/** Acknowledging in-order data: every segment is acknowledged at once, which is what Linux does in quick-ack mode (its first segments of a
+ *  connection, or always for a receiver that sets TCP_QUICKACK: the `quickack` service). Linux's default receiver later stretches its ACKs
+ *  (delayed ACK, one per two segments or per burst, depending on the receive window and how fast the reader drains); that is not modelled. */
+function ackData(conn) { seg(conn, "A"); }
 /** Data that arrived in order reaches the application (or the built-in server). */
 function deliver(conn, t) {
   if (conn.server === "echo") { conn.node.log("tcp", `echo ${t.len} bytes`); sendData(conn, t.len); }
-  else if (conn.server === "discard" || conn.server === "slow" || conn.server === "quickack") conn.node.log("tcp", `discard ${t.len} bytes`);
+  else if (conn.server === "discard" || conn.server === "slow") conn.node.log("tcp", `discard ${t.len} bytes`);
   else if (conn.server === "http") httpServe(conn, t);
   else if (conn.onEvent) conn.onEvent("data", t.len, t.data);
 }
