@@ -368,7 +368,7 @@ def main():
             ewin, kwin = eng["packets"][e_prev:en], kr["packets"][k_prev:kn_]
             ek, kk_ = kinds(ewin), kinds(kwin)
             checks["packet types per cable"] = ek == kk_
-            eh = last_hellos([{**p, "src": fe(p["src"]), "ifid": p["ifid"]} for p in eng["packets"][:en]], {}, {r: v for r, v in eids.items()})
+            eh = last_hellos([{**p, "src": fe(p["src"])} for p in eng["packets"][:en]], {}, {r: v for r, v in eids.items()})
             kh = last_hellos([{**p, "src": fl(p["src"])} for p in kr["packets"][:kn_]], {}, kids)
             checks["last Hello on every cable"] = eh == kh
             e_prev, k_prev = en, kn_
