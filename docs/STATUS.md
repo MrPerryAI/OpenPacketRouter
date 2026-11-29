@@ -21,7 +21,7 @@ v1.0 is a free, CLI-first teaching simulator. An item is ticked only when its pu
 **B. Routing**
 - [x] OSPF multi-area (ABR, summary LSAs) vs ospfd [checker] (PR #90)
 - [x] OSPF redistribution (ASBR, external LSAs) vs ospfd [checker] (PR #230; CLI and `OSPF_RENDER=cli` in real ospfd, PR #233)
-- [ ] BGP basics (eBGP, iBGP, prefixes, basic path selection) vs bgpd [checker]
+- [ ] BGP basics (eBGP, iBGP, prefixes, basic path selection) vs bgpd [checker]. The validator makes one end of each pair `passive`, so the connection-collision path (RFC 4271 6.8) is not compared against bgpd (engine unit tests cover it). The message-level checks are skipped in the two iBGP cable-cut windows until the engine's TCP close retransmits queued data (TCP_NOISE in validate/bgp/run_kernel_bgp.py).
 - [x] VRRP first-hop redundancy vs keepalived, CLI in our own words (CLI, validator, labs: #203, #216) [docs]
 
 **C. Switching**
