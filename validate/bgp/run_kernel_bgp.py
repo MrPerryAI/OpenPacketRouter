@@ -413,6 +413,15 @@ def compare(name, eng, kr):
     return rows, detail
 
 
+def update_order(run):
+    """Diagnostic only (never compared): per snapshot and cable, the prefixes of the UPDATEs in the order they were sent."""
+    out = {}
+    for sn, win, _ in phases(run):
+        for c in sorted({p["cable"] for p in win if p["type"] == "update"}):
+            out.setdefault(sn["snapshot"], {})[c] = [" ".join(p["nlri"]) or ("withdraw " + " ".join(p["withdrawn"]) if p["withdrawn"] else "End-of-RIB") for p in win if p["type"] == "update" and p["cable"] == c]
+    return out
+
+
 def main():
     need = ["unshare", "ip", "tcpdump", "vtysh", f"{FRR}/bgpd", f"{FRR}/zebra"]
     if os.geteuid() != 0 or not all(shutil.which(x) or os.path.exists(x) for x in need):
@@ -426,6 +435,7 @@ def main():
     for name in names:
         eng = json.loads(l3.sh("node", str(ROOT / "engine" / "tools" / "run_bgp.mjs"), str(netfile(name)), str(HERE / f"{name}.steps.json")))
         nrows, ndetail = compare(name, eng, kern[name])
+        print(f"UPDATE order {name} (diagnostic, not compared): " + json.dumps({"linux": update_order(kern[name]), "engine": update_order(eng)}, separators=(",", ":")))
         rows += nrows; detail.update(ndetail)
     md = ["| Network | Snapshot | Engine sessions (same in bgpd?) | Checks | Match |", "|---|---|---|---|---|"]
     md += [f"| {a} | {b} | {c} | {d} | {e} |" for a, b, c, d, e in rows]
