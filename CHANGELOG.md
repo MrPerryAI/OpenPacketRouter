@@ -34,7 +34,7 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 - Routers, clients and servers (ARP, ICMP, static routes) frame for frame against Linux.
 - DHCP against dnsmasq and udhcpc (#17); DHCP relay (#38).
-- TCP against Linux sockets: handshake, data, close (#30); segments and data retransmission over a lossy hop (#133); the receive window: a full receiver stalls the sender, which probes until a window update (#176).
+- TCP against Linux sockets: handshake, data, close (#30); segments and data retransmission over a lossy hop (#133); the receive window: a full receiver stalls the sender, which probes until a window update (#176); on close the FIN waits behind queued data and is retransmitted like data, and after a timeout the unacknowledged segments are resent as ACKs return (#311).
 - HTTP GET (HTTP/1.0 server and client) over the engine's TCP (#168).
 - Syslog: a UDP 514 receiver and a `syslog` action, against util-linux `logger` (#173).
 - NTP: a UDP 123 server (`service ntp STRATUM`, `show ntp`) and an `ntp` query action, against the real `ntpdate` client; NTP timestamps (wall clock vs simulated time) are not compared (#185).
