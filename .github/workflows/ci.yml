@@ -90,7 +90,7 @@ jobs:
       - name: DHCP vs real Linux (dnsmasq + udhcpc, frame for frame)
         if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
         run: |
-          sudo apt-get install -y --no-install-recommends dnsmasq-base busybox >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends dnsmasq-base busybox >/dev/null)
+          sudo apt-get install -y --no-install-recommends dnsmasq-base busybox ethtool >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends dnsmasq-base busybox ethtool >/dev/null)
           sudo env "PATH=$PATH" GITHUB_ACTIONS=true python3 validate/dhcp/run_kernel_dhcp.py
       - name: Link delay and loss vs Linux tc netem (RTTs, frames, drops)
         if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
