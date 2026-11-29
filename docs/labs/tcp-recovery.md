@@ -12,6 +12,17 @@ node engine/bin/openpacketrouter.mjs run examples/tcp-recovery/spec.json example
 
 The report has four steps. Steps 1 and 3 only arm the loss (the text of those two lines is not meaningful); steps 2 and 4 are the two transfers.
 
+## Try it on a device console
+
+Open a console with `node cli/bin/opr-cli.mjs examples/tcp-recovery/spec.json S`, or use the Studio. The console shows configuration; the loss and the recovery happen while a run's clock advances, so use the run command for those.
+
+```console
+S> enable
+S> show running-config
+```
+
+- `show running-config` on S: the address on `eth0` and the discard service on port 9 that C sends to. Nothing here mentions loss; the loss is added by the `dropOnce` action in `actions.json`, not by any device.
+
 ## What to expect
 
 **Transfer 1: the second segment is lost.**
