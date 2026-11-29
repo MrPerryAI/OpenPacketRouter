@@ -202,7 +202,7 @@ function newConn(node, laddr, lport, raddr, rport, state) {
 }
 
 /** Acknowledging in-order data: every segment is acknowledged at once, which is what Linux does in quick-ack mode (its first segments of a
- *  connection, or always for a receiver that sets TCP_QUICKACK: the `quickack` service). Linux's default receiver later stretches its ACKs
+ *  connection, or always for a receiver whose route has `quickack 1`: the `quickack` service). Linux's default receiver later stretches its ACKs
  *  (delayed ACK, one per two segments or per burst, depending on the receive window and how fast the reader drains); that is not modelled. */
 function ackData(conn) { seg(conn, "A"); }
 /** Data that arrived in order reaches the application (or the built-in server). */
