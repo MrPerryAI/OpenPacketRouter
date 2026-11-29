@@ -34,3 +34,9 @@ test("a host with autoconfig shows it in running-config and learns a default rou
   assert.ok(rows.some(x => x.protocol === "connected" && x.prefix === "2001:db8:1::/64"));
   assert.match(a.exec("show ipv6 route").output, /A {2}::\/0 via fe80::/);
 });
+
+test("a console ping from an autoconfigured host works at once: the console gives the router advertisements time to arrive", () => {
+  const s = createSession(engineBackend(lab()), "A", {mode: "priv"});
+  const r = s.exec("ping 2001:db8:2::c").output;
+  assert.match(r, /Reply from 2001:db8:2::c/);
+});
