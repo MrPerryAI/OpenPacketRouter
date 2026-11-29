@@ -44,6 +44,7 @@ class Net6(l3.KernelNet):
                 # not by the settings below. The comparison with the engine is unchanged.
                 cmds = [c for c in l3.sh("node", str(ROOT / "cli" / "bin" / "opr-cli.mjs"), str(HERE / f"{spec['_file']}.json"), n["name"], "--render", "linux", "--lab-parity").splitlines() if c.strip()]
                 self.commands[n["name"]] = cmds
+                if n["kind"] == "switch": l3.sh("ip", "-n", ns, "link", "del", "br0")   # the base setup made br0; the rendered commands create it themselves
                 for c in cmds:
                     r = subprocess.run(["ip", "netns", "exec", ns, *shlex.split(c)], capture_output=True, text=True)
                     if r.returncode != 0: raise RuntimeError(f"{n['name']}: `{c}` failed: {r.stderr.strip()}")
