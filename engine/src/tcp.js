@@ -21,7 +21,7 @@
 //   - congestion window (Reno, as Linux with tcp_congestion_control=reno): it starts at ten segments (IW), grows by one per segment
 //     acknowledged (slow start) and a new segment goes out only while fewer than cwnd are unacknowledged; a timeout sets the
 //     threshold to half the flight and the window to one segment; past the threshold it grows one segment per round trip;
-// Not modeled: SACK, the window cut on fast retransmit, reordering, out-of-order buffering, simultaneous open/close.
+// Not modeled: SACK, proportional rate reduction during recovery, reordering, out-of-order buffering, simultaneous open/close.
 // Servers: services.tcp = {"7": "echo"} listens on port 7 and echoes what it receives, then closes when
 // the client does; {"9": "discard"} reads and acknowledges but never answers.
 
