@@ -1,7 +1,7 @@
 {
   "version": 1,
   "name": "TCP congestion window",
-  "about": "C writes 101360 bytes (seventy segments) to a discard service on S over a cable with a 20 ms delay each way. Linux (Reno) sends the initial window of ten segments and waits one round trip; each ACK then opens the window by the segments it acknowledges (slow start), so the next flights are twenty and forty segments. The receiver acknowledges the first sixteen segments one by one and every second segment after that.",
+  "about": "C writes 101360 bytes (seventy segments) to a discard service on S over a cable with a 20 ms delay each way. Linux (Reno) sends the initial window of ten segments and waits one round trip; each ACK then opens the window by the segments it acknowledges (slow start), so the next flights are twenty and forty segments. The receiver is a discard service that sets TCP_QUICKACK before every read, so it acknowledges every segment at once; without it Linux stretches its ACKs by the receive window and how fast the reader drains, which a model cannot predict frame for frame.",
   "nodes": [
     {
       "name": "SW",
@@ -22,7 +22,7 @@
       },
       "services": {
         "tcp": {
-          "9": "discard"
+          "9": "quickack"
         }
       }
     }

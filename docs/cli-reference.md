@@ -264,6 +264,8 @@ What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo, discard a
 | `no service syslog` | config | routers, hosts, servers | Stop a program. With `syslog`: Stop collecting log messages. |
 | `service tcp-slow PORT` | config | routers, hosts, servers | Programs this device runs. With `tcp-slow`: Listen on a TCP port with a small receive buffer; the application reads nothing for one second. |
 | `no service tcp-slow PORT` | config | routers, hosts, servers | Stop a program. With `tcp-slow`: Stop the TCP slow-reader service on a port. |
+| `service tcp-quickack PORT` | config | routers, hosts, servers | Programs this device runs. With `tcp-quickack`: Listen on a TCP port and read everything; the receiver acknowledges every segment at once (TCP_QUICKACK). |
+| `no service tcp-quickack PORT` | config | routers, hosts, servers | Stop a program. With `tcp-quickack`: Stop the TCP quick-ack service on a port. |
 
 ### Rip
 

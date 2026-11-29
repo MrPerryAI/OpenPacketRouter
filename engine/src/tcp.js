@@ -206,7 +206,7 @@ function newConn(node, laddr, lport, raddr, rport, state) {
 const QUICKACKS = 16;
 function ackData(conn) {
   conn.nData = (conn.nData || 0) + 1;
-  if (conn.nData <= QUICKACKS) { seg(conn, "A"); return; }
+  if (conn.nData <= QUICKACKS || conn.server === "quickack") { seg(conn, "A"); return; }
   if (++conn.pendAck >= 2) { seg(conn, "A"); return; }
   const gen = conn.ackGen = (conn.ackGen || 0) + 1;
   conn.node.net._after(DELAYED_ACK, () => { if (!conn.dead && conn.ackGen === gen && conn.pendAck) seg(conn, "A"); });
@@ -214,7 +214,7 @@ function ackData(conn) {
 /** Data that arrived in order reaches the application (or the built-in server). */
 function deliver(conn, t) {
   if (conn.server === "echo") { conn.node.log("tcp", `echo ${t.len} bytes`); sendData(conn, t.len); }
-  else if (conn.server === "discard" || conn.server === "slow") conn.node.log("tcp", `discard ${t.len} bytes`);
+  else if (conn.server === "discard" || conn.server === "slow" || conn.server === "quickack") conn.node.log("tcp", `discard ${t.len} bytes`);
   else if (conn.server === "http") httpServe(conn, t);
   else if (conn.onEvent) conn.onEvent("data", t.len, t.data);
 }

@@ -21,9 +21,10 @@ def http(c):
     c.close()
 
 
-def serve(c, discard=False, delay=0):
+def serve(c, discard=False, delay=0, quickack=False):
     time.sleep(delay)      # "slow": a reader that reads nothing for one second (small receive buffer)
     while True:
+        if quickack: c.setsockopt(socket.IPPROTO_TCP, socket.TCP_QUICKACK, 1)    # not sticky in Linux: set again before every read
         d = c.recv(65535)
         if not d: break
         if not discard: c.sendall(d)
@@ -35,7 +36,7 @@ def listen(port):
     if KINDS.get(str(port)) == "slow": s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
     s.bind(("0.0.0.0", port)); s.listen(16)
     while True:
-        c, _ = s.accept(); threading.Thread(target=http if KINDS.get(str(port)) == "http" else serve, args=(c,) if KINDS.get(str(port)) == "http" else (c, port == 9 or KINDS.get(str(port)) in ("discard", "slow"), 1.0 if KINDS.get(str(port)) == "slow" else 0), daemon=True).start()
+        c, _ = s.accept(); threading.Thread(target=http if KINDS.get(str(port)) == "http" else serve, args=(c,) if KINDS.get(str(port)) == "http" else (c, port == 9 or KINDS.get(str(port)) in ("discard", "slow", "quickack"), 1.0 if KINDS.get(str(port)) == "slow" else 0, KINDS.get(str(port)) == "quickack"), daemon=True).start()
 
 
 for p in sys.argv[1:]: threading.Thread(target=listen, args=(int(p),), daemon=True).start()
