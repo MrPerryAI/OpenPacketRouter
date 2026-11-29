@@ -26,7 +26,7 @@ export function portsOf(spec, device) {
   const n = spec.nodes.find(x => x.name === device); if (!n) return [];
   const cabled = [];
   for (const l of spec.links) for (const r of l.slice(0, 2)) if (typeof r === "string" && r.startsWith(device + ":")) cabled.push(r.slice(device.length + 1));
-  return n.kind === "switch" ? [...new Set([...cabled, ...Object.keys(n.ifaces || {})])] : [...new Set([...cabled, ...Object.keys(n.ifaces || {}), ...Object.keys(n.ifaces6 || {})])];   // cable order: stable
+  return n.kind === "switch" ? [...new Set([...cabled, ...Object.keys(n.ifaces || {})])] : [...new Set([...cabled, ...Object.keys(n.ifaces || {}), ...Object.keys(n.ifaces6 || {}), ...(n.slaac || []), ...Object.keys(n.ra || {})])];   // cable order: stable
 }
 const linkIndex = (spec, device, port) => spec.links.findIndex(l => l[0] === ref(device, port) || l[1] === ref(device, port));
 
@@ -81,6 +81,8 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
       if (a === "dhcp") v4.config["dhcp-client"] = true;
       else { const [ip, p] = a.split("/"); v4.addresses.address[ip] = {config: {ip, "prefix-length": +p}}; }
     }
+    for (const name of n.slaac || []) { const v6 = M.ipv6(M.iface(m, name)); v6.config = {...v6.config, autoconfig: true}; }
+    for (const [name, r] of Object.entries(n.ra || {})) M.ipv6(M.iface(m, name))["router-advertisement"] = {config: {...r, prefix: parseCidr6(r.prefix).cidr}};
     for (const [name, a] of Object.entries(n.ifaces6 || {})) { const c = parseCidr6(a); M.ipv6(M.iface(m, name)).addresses.address[c.ip] = {config: {ip: c.ip, "prefix-length": c.prefix}}; }
     for (const p of ports) { const i = linkIndex(spec, device, p); if (i >= 0 && cut.has(i)) M.iface(m, p).config.enabled = false; }
     const st = M.statics(m);
@@ -162,7 +164,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const old = out.nodes[i], name = M.hostname(m);
   if (name !== device && out.nodes.some(x => x.name === name)) throw new Error(`${name} is already the name of another device`);
   const n = {name, kind: old.kind};
-  for (const [k, v] of Object.entries(old)) if (!["name", "kind", "ifaces", "ifaces6", "gw", "gw6", "routes", "routes6", "services", "lldp", "vrrp", "rip", "ripng", "acl", "nat", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "vlanNames", "channels", "portSecurity", "stormControl", "monitor", "dhcpSnooping"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "kind", "ifaces", "ifaces6", "ra", "slaac", "gw", "gw6", "routes", "routes6", "services", "lldp", "vrrp", "rip", "ripng", "acl", "nat", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "vlanNames", "channels", "portSecurity", "stormControl", "monitor", "dhcpSnooping"].includes(k)) n[k] = v;
   const ports = portsOf(spec, device);
   const ifs = M.interfaces(m);
 
@@ -247,6 +249,12 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     for (const p of Object.keys(old.ifaces6 || {})) if (!(p in ifaces6) && !(p in ifaces) && linkIndex(spec, device, p) >= 0)
       throw new Error(`${p} has a cable, and the engine needs an address on every cabled interface: change it with ipv6 address instead of removing it`);
     if (Object.keys(ifaces6).length) n.ifaces6 = ifaces6;
+    const slaac = Object.entries(ifs).filter(([, ifc]) => M.autoconfig6(ifc)).map(([p]) => p), ra = {};
+    for (const [p, ifc] of Object.entries(ifs)) { const r = M.raOf(ifc); if (r) ra[p] = {...r}; }
+    for (const p of old.slaac || []) if (!slaac.includes(p) && !(p in ifaces) && !(p in ifaces6) && linkIndex(spec, device, p) >= 0)
+      throw new Error(`${p} has a cable, and the engine needs an address on every cabled interface: give it one (ipv6 address, or ip address) instead of only removing autoconfiguration`);
+    if (slaac.length) n.slaac = slaac;
+    if (Object.keys(ra).length) n.ra = ra;
     const routes6 = [];
     for (const r of M.staticList6(m)) {
       if (r.prefix === "::/0") { if (n.gw6) throw new Error("The engine keeps one IPv6 default route"); n.gw6 = r.nextHop; }
@@ -358,6 +366,7 @@ function convergeTime(spec) {
     t = Math.max(t, Math.ceil(1.5 * dead) + 10);
   }
   for (const n of spec.nodes || []) for (const g of n.vrrp || []) t = Math.max(t, 3 * (g.interval ?? 1) + (g.interval ?? 1) + 1);   // the master-down timer runs 3 intervals + skew, then the winner speaks
+  { const h = (spec.nodes || []).filter(n => n.slaac).length; if (h) t = Math.max(t, h + 2); }   // the hosts ask for a router advertisement 1 s apart and build their address on the answer
   if ((spec.nodes || []).some(n => n.lldp)) t = Math.max(t, 3);   // the first LLDPDU leaves 1 s after start
   // RIP learns routes over a few update periods
   for (const n of spec.nodes || []) if (n.rip) t = Math.max(t, 3 * (n.rip.timers?.update ?? 30));
@@ -388,8 +397,8 @@ function routes6Of(n) {
   const v = n.v6, routes = [];
   for (const a of v.addrs) routes.push({prefix: `${intToIp6(a.net)}/${a.prefix}`, protocol: "connected", interface: a.iface});
   for (const r of v.routes) {
-    const out = v.addrs.find(a => inSubnet6(r.via, a.net, a.mask));
-    routes.push({prefix: r.cidr, protocol: "static", nextHop: r.via, interface: out ? out.iface : null});
+    const out = r.iface ? {iface: r.iface} : v.addrs.find(a => inSubnet6(r.via, a.net, a.mask));
+    routes.push({prefix: r.cidr, protocol: r.learned ? "ra" : "static", nextHop: r.via, interface: out ? out.iface : null});
   }
   if (n.ripng) for (const r of n.ripng.fib()) routes.push({prefix: r.cidr, protocol: "ripng", nextHop: r.gw, interface: r.iface ?? null, metric: r.metric});
   return routes;
@@ -427,7 +436,7 @@ export function stateOf(net, device, spec) {
     ...(n.lldp ? {lldp: {txInterval: n.lldp.txInterval, holdMultiplier: n.lldp.holdMultiplier, description: n.lldp.description, neighbors: n.lldp.neighbors()}} : {}),
     ...(n.rip ? {rip: n.rip.describe()} : {}),
     ...(n.ripng ? {ripng: n.ripng.describe()} : {}),
-    ...(n.v6 ? {routes6: routes6Of(n), neighbors6: [...n.v6.cache].map(([ip, e]) => ({address: ip, mac: e.mac, interface: e.iface}))} : {}),
+    ...(n.v6 ? {routes6: routes6Of(n), slaac: n.v6.learned(), neighbors6: [...n.v6.cache].map(([ip, e]) => ({address: ip, mac: e.mac, interface: e.iface}))} : {}),
     ...(n.services.ntp ? {ntp: {stratum: n.services.ntp, requests: [...(n.ntpLog || [])]}} : {}),
     ...(n.services.syslog ? {syslog: [...(n.syslogLog || [])]} : {}),
     leases: n.dhcpLeases ? [...n.dhcpLeases].map(([mac, ip]) => ({mac, ip})) : [],

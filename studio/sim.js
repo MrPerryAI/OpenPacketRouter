@@ -18,7 +18,7 @@ const icmpName = i => ({0: "echo reply", 8: "echo request", 11: "time exceeded",
 /** Short kind used for colors and filters: arp, icmp, tcp, udp, dhcp, dns, bpdu, lacp, rip, ospf, lldp. */
 export function frameKind(f) {
   if (f.type === "ipv6" && f.ip6.proto === "udp" && [f.ip6.udp.sport, f.ip6.udp.dport].includes(521)) return "ripng";
-  if (f.type === "ipv6") return f.ip6.icmp && (f.ip6.icmp.type === 135 || f.ip6.icmp.type === 136) ? "ndp" : f.ip6.proto === "icmp6" ? "icmp6" : f.ip6.proto;
+  if (f.type === "ipv6") return f.ip6.icmp && (f.ip6.icmp.type === 133 || f.ip6.icmp.type === 134) ? "ra" : f.ip6.icmp && (f.ip6.icmp.type === 135 || f.ip6.icmp.type === 136) ? "ndp" : f.ip6.proto === "icmp6" ? "icmp6" : f.ip6.proto;
   if (f.type === "bpdu") return "bpdu";
   if (f.type === "lacpdu") return "lacp";
   if (f.type === "arp") return "arp";
@@ -42,7 +42,8 @@ export function describeFrame(f) {
     const p = f.ip6, i = p.icmp || {};
     if (frameKind(f) === "ripng") { const r = (p.udp.payload || {}).ripng || {}; return `RIPng ${r.command || "message"}${r.entries ? `, ${r.entries.length} route(s)` : ""}: ${p.src} → ${p.dst}, hop limit ${p.hl}${tag}`; }
     if (p.proto === "udp") return `IPv6 ${p.src} → ${p.dst} UDP ${p.udp.sport}→${p.udp.dport}, hop limit ${p.hl}${tag}`;
-    const what = i.type === 135 ? `neighbor solicitation: who has ${i.target || "?"}?` : i.type === 136 ? `neighbor advertisement: ${i.target || "?"} is at ${i.tlla || "its MAC"}`
+    const what = i.type === 133 ? "router solicitation: is there a router here?" : i.type === 134 ? `router advertisement: prefix ${i.prefix ? i.prefix.cidr : "none"}${i.routerLifetime > 0 ? `, default router for ${i.routerLifetime} s` : ", not a default router"}`
+      : i.type === 135 ? `neighbor solicitation: who has ${i.target || "?"}?` : i.type === 136 ? `neighbor advertisement: ${i.target || "?"} is at ${i.tlla || "its MAC"}`
       : i.type === 128 ? "echo request" : i.type === 129 ? "echo reply" : i.type === 1 ? "destination unreachable" : i.type === 3 ? "time exceeded" : `type ${i.type}`;
     return `IPv6 ${p.src} → ${p.dst} ICMPv6 ${what}, hop limit ${p.hl}${tag}`;
   }
@@ -113,7 +114,8 @@ export function snapshotDevices(net) {
         leases: n.dhcpLeases ? [...n.dhcpLeases].map(([mac, ip]) => ({mac, ip})) : [],
         ifaces: Object.values(n.ifaces).map(i => ({name: i.name, ip: i.ip ? `${i.ip}/${i.prefix}` : i.dhcp ? "dhcp (none yet)" : "", mac: i.mac})),
       };
-      if (n.v6) out[n.name].v6 = {addrs: n.v6.addrs.map(a => ({iface: a.iface, ip: `${a.ip}/${a.prefix}`})), routes: n.v6.routes.map(r => ({dst: r.cidr, via: r.via})),
+      if (n.v6) out[n.name].v6 = {addrs: n.v6.addrs.map(a => ({iface: a.iface, ip: `${a.ip}/${a.prefix}`, slaac: !!a.slaac})), routes: n.v6.routes.map(r => ({dst: r.cidr, via: r.via, learned: !!r.learned})),
+        ra: Object.entries(n.v6.ra || {}).map(([iface, r]) => ({iface, prefix: r.prefix, interval: r.interval, routerLifetime: r.routerLifetime})), slaac: n.v6.slaac || [],
         neighbors: [...n.v6.cache].map(([ip, e]) => ({ip, mac: e.mac, iface: e.iface}))};
       if (n.ripng && n.ripng.started) out[n.name].ripng = n.ripng.describe();
       if (n.rip && n.rip.started) out[n.name].rip = n.rip.describe();

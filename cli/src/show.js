@@ -85,14 +85,28 @@ export const SHOWS = {
   "show.ipv6-route": ctx => {
     const rows = ctx.state().routes6;
     if (!rows) return {json: [], text: "IPv6 is not configured on this device (give an interface an address with ipv6 address)"};
-    const legend = [rows.some(r => r.protocol === "ripng") && ", R = learned by RIPng"].filter(Boolean).join("");
+    const legend = [rows.some(r => r.protocol === "ra") && ", A = learned from a router advertisement", rows.some(r => r.protocol === "ripng") && ", R = learned by RIPng"].filter(Boolean).join("");
     const lines = [`Legend: C = connected network, S = static route${legend}`, ""];
     for (const r of rows) lines.push(r.protocol === "connected"
       ? `C  ${r.prefix} on ${r.interface} (directly connected)`
-      : `${r.protocol === "ripng" ? "R" : "S"}  ${r.prefix} via ${r.nextHop}${r.interface ? `, out ${r.interface}` : ", next hop not on any connected network"}${r.protocol === "ripng" ? ` [metric ${r.metric}]` : ""}`);
+      : `${r.protocol === "ripng" ? "R" : r.protocol === "ra" ? "A" : "S"}  ${r.prefix} via ${r.nextHop}${r.interface ? `, out ${r.interface}` : ", next hop not on any connected network"}${r.protocol === "ripng" ? ` [metric ${r.metric}]` : ""}`);
     return {json: rows, text: lines.join("\n")};
   },
 
+  "show.ipv6-autoconfig": ctx => {
+    const live = ctx.state().slaac || {addresses: [], routes: []};
+    const listening = ctx.ports().filter(p => { const ifc = M.iface(ctx.model, p, false); return ifc && M.autoconfig6(ifc); });
+    const rows = listening.map(p => ({interface: p, addresses: live.addresses.filter(a => a.iface === p).map(a => `${a.address}/${a.prefixLength}`),
+      gateways: live.routes.filter(r => r.iface === p).map(r => r.via)}));
+    return {json: rows, text: rows.length ? table(["Interface", "Built addresses", "Gateways"], rows.map(r => [r.interface, r.addresses.join(", ") || "none yet", r.gateways.join(", ") || "none yet"]))
+      : "No interface listens for router advertisements (turn it on with ipv6 address autoconfig)"};
+  },
+  "show.ipv6-nd": ctx => {
+    const rows = ctx.ports().map(p => [p, M.iface(ctx.model, p, false)]).filter(([, ifc]) => ifc && M.raOf(ifc))
+      .map(([p, ifc]) => ({interface: p, ...M.raOf(ifc)}));
+    return {json: rows, text: rows.length ? table(["Interface", "Prefix", "Interval", "Router lifetime", "Valid", "Preferred"], rows.map(r => [r.interface, r.prefix, r.interval ?? "default", r.routerLifetime ?? "default", r.validLifetime ?? "default", r.preferredLifetime ?? "default"]))
+      : "No interface sends router advertisements (start with ipv6 nd prefix PREFIX)"};
+  },
   "show.ipv6-neighbors": ctx => {
     const rows = ctx.state().neighbors6;
     if (!rows) return {json: [], text: "IPv6 is not configured on this device (give an interface an address with ipv6 address)"};

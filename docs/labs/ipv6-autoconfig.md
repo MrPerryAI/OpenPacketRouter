@@ -1,0 +1,69 @@
+# IPv6 autoconfiguration
+
+**What it shows:** how a host gets an IPv6 address and a default gateway with nothing typed on it: the router announces a network, and the host builds its own address inside it.
+
+**The network:** router R sits between a LAN and C. A and B are hosts on the LAN (2001:db8:1::/64) behind a switch. C is on 2001:db8:2::/64 and has a static route back to the LAN. R is set to advertise 2001:db8:1::/64 on the LAN. A and B are set to listen for advertisements.
+
+## Run it
+
+```bash
+node engine/bin/openpacketrouter.mjs run examples/ipv6-autoconfig/spec.json examples/ipv6-autoconfig/actions.json --text
+```
+
+`--text` prints what every device did, step by step. The first step shows the whole story in about four milliseconds per host: the host asks "is there a router here?", R answers with the network, and the host reports the address it built.
+
+## Try it on a device console
+
+Open a console with `node cli/bin/opr-cli.mjs examples/ipv6-autoconfig/spec.json DEVICE`, or use the Studio. Type `?` at any point to see what is allowed.
+
+On **R**, look at what it announces:
+
+```console
+R> enable
+R> show running-config
+R> show ipv6 nd
+```
+
+- `ipv6 nd prefix 2001:db8:1::/64` on eth0 is the whole announcement. Without it, R stays silent.
+- `show ipv6 nd`: one row per interface that announces, with the network and its timers (`default` means R uses the standard value).
+
+On **A**, look at what it built:
+
+```console
+A> enable
+A> show running-config
+A> show ipv6 route
+A> show ipv6 autoconfig
+A> show ipv6 neighbors
+A> ping 2001:db8:2::c
+```
+
+- `show running-config`: the only IPv6 line is `ipv6 address autoconfig`. No address was typed.
+- `show ipv6 route`: a connected route for the LAN, and a default route marked `A` (learned from an advertisement). Its next hop is R's *link-local* address (it starts with fe80::), not the 2001:db8 one.
+- `show ipv6 autoconfig`: the address A built and the gateway it chose, in one place. Add `| json` for a form scripts can read.
+- `show ipv6 neighbors`: R's link-local address with its hardware address.
+- `ping`: the reply from C comes back, so the default route works.
+
+## What to expect
+
+- A and B each build an address from the announced network plus a value derived from their own hardware address. That is why their addresses end in `ff:fe00:1` and `ff:fe00:2`: you get a different address on every host without anyone choosing one.
+- The default gateway is a link-local address. It does not depend on which global network is in use.
+- C has no autoconfiguration: it uses typed addresses and a static route. Both ways of configuring a host live side by side.
+
+## Change something
+
+Stop R from acting as a gateway while still announcing the network. On R:
+
+```text
+enable
+configure terminal
+interface eth0
+ipv6 nd router-lifetime 0
+end
+```
+
+Now open a console on a host (a fresh one, since the console starts the network from scratch) and look at `show ipv6 route`. The hosts still build addresses in 2001:db8:1::/64, but the default route is gone, so a ping to C answers "no route". A lifetime of 0 tells hosts "do not use me as a gateway".
+
+Or remove the announcement entirely: `no ipv6 nd` on R's eth0. The hosts then build no address at all and the route table stays empty.
+
+Or give A a typed address instead: on A, `interface eth0`, `ipv6 address 2001:db8:1::50/64`, then `no ipv6 address autoconfig`. A can reach R on the LAN, but with no default route it cannot reach C.
