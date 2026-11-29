@@ -228,7 +228,9 @@ def main():
             what = f'ping {a["src"]} → {a["dst"]}{ttl}' if a["do"] == "ping" else f'wait {a["seconds"]} s (hosts autoconfigure)'
             if a["do"] == "wait": summary = "; ".join(f'{n}: {", ".join(x["address"] for x in v["addresses"]) or "no address"}' + (f' via {v["routes"][0]["via"]}' if v["routes"] else "") for n, v in (e.get("slaac") or {}).items())
             rows.append((name, what, summary, f'{sum(e["frames"].values())} frames on {len(e["frames"])} cable directions, types checked', "✓" if ok else "✗"))
+            traces[f'{name}: {what}'] = k.get("trace")
             if not ok: detail[f'{name}: {what}'] = {"engine": comparable(e["result"]), "linux": comparable(k["result"]), "frame_diffs": diffs, "icmp6_type_diffs (engine, linux)": tdiffs, "autoconfig_diffs": sdiff, "linux_trace": k.get("trace")}
+    print("Linux traces (every action, passing or not):\n" + json.dumps(traces, indent=1)); l3.gh_note("notice", "IPv6 Linux traces", json.dumps(traces))
     md = ["| Network | Action | Engine result (same in Linux?) | Frames and ICMPv6 types (engine = Linux, cable by cable?) | Match |", "|---|---|---|---|---|"]
     md += [f"| {a} | {b} | {c} | {d} | {e} |" for a, b, c, d, e in rows]
     (HERE / "results.md").write_text("\n".join(md) + "\n"); (HERE / "mismatches.json").write_text(json.dumps(detail, indent=1))
