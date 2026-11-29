@@ -45,7 +45,7 @@ v1.0 is a free, CLI-first teaching simulator. An item is ticked only when its pu
 - [x] Every spec key has a configure command and a show with `| json` [stp-vlan]: the last gaps were closed here (cable `delay N`, `loss pattern`, a Layer 3 switch's default route as `ip route 0.0.0.0/0`, and `network interface` under `router ospf` replaying in order); `cli/test/allkeys.test.js` fails when a node key of the spec format has no command in `cli/test/fixtures/all-keys.json`; lab `examples/link-loss`.
 - [x] YAML spec input (PR #93; Studio opens and saves YAML, PR #121) [docs]
 - [ ] FRR backend proof: rendered frr.conf in real FRR gives the engine's tables (OSPF PR #68 and RIP PR #134 done; static routes and new protocols as they land) [docs]
-- [x] OpenWrt backend proof: OpenWrt rootfs container in CI applies the rendered UCI [docs] (`validate/openwrt/`, PR #156). Covers addresses, static and default routes; `uci` accepts and stores them. netifd is not booted; VLAN/firewall rendering not yet proven.
+- [x] OpenWrt backend proof: OpenWrt rootfs container in CI applies the rendered UCI [docs] (`validate/openwrt/`, PR #156). Covers addresses, static and default routes, IPv6 router advertisements (odhcpd ra server) and SLAAC interfaces; `uci` accepts and stores them. netifd is not booted; VLAN/firewall rendering not yet proven.
 - [x] A student guide for every example lab (PR #101; a test makes every new lab ship one) [docs]
 
 **G. Studio**
