@@ -83,6 +83,8 @@ export const HANDLERS = {
     need(v6 && Object.keys(v6.addresses.address).length, "This interface has no IPv6 address");
     v6.addresses.address = {};
   },
+  "ipv6.dad": ctx => { M.services(ctx.model).dad = true; },
+  "ipv6.no-dad": ctx => { delete M.services(ctx.model).dad; },
   "ipv6.autoconfig": ctx => { const v6 = M.ipv6(curIface(ctx)); v6.config = {...v6.config, autoconfig: true}; },
   "ipv6.no-autoconfig": ctx => {
     const v6 = M.ipv6(curIface(ctx), false);

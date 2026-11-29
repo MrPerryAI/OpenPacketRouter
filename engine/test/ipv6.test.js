@@ -4,8 +4,11 @@ import fs from "node:fs";
 import {runActions, validateSpec} from "../src/index.js";
 import {ip6ToInt, intToIp6, parseCidr6, solicitedNode, multicastMac} from "../src/addr6.js";
 
-const lab = () => JSON.parse(fs.readFileSync(new URL("../../validate/ipv6/ipv6-lab.json", import.meta.url)));
-const actions = () => JSON.parse(fs.readFileSync(new URL("../../validate/ipv6/ipv6-lab.actions.json", import.meta.url)));
+// The validator specs turn duplicate address detection on; these tests are about addressing and routing, so they run the same networks with it off
+// (the dad tests at the end turn it on). The lab's leading wait is for the probes: dropped here.
+const nodad = s => { for (const n of s.nodes) delete n.dad; return s; };
+const lab = () => nodad(JSON.parse(fs.readFileSync(new URL("../../validate/ipv6/ipv6-lab.json", import.meta.url))));
+const actions = () => JSON.parse(fs.readFileSync(new URL("../../validate/ipv6/ipv6-lab.actions.json", import.meta.url))).filter(a => a.do !== "wait");
 
 test("address helpers: parse, compress, solicited-node group and its MAC", () => {
   assert.equal(intToIp6(ip6ToInt("2001:0db8:0000:0000:0000:0000:0000:0001")), "2001:db8::1");
@@ -61,7 +64,7 @@ test("a router solicits from its link-local address, so the host solicits the ro
 });
 
 // ---- router advertisements and SLAAC (validate/ipv6 ipv6-ra compares them with radvd and the kernel)
-const raLab = () => JSON.parse(fs.readFileSync(new URL("../../validate/ipv6/ipv6-ra.json", import.meta.url)));
+const raLab = () => nodad(JSON.parse(fs.readFileSync(new URL("../../validate/ipv6/ipv6-ra.json", import.meta.url))));
 const raActions = () => JSON.parse(fs.readFileSync(new URL("../../validate/ipv6/ipv6-ra.actions.json", import.meta.url)));
 
 test("a host solicits at start, the router answers by unicast, the host builds an address from the prefix and its MAC and a default route via the router", () => {
@@ -101,4 +104,36 @@ test("router reachability probe (Linux rt6_probe): a host's first use of a gatew
   // On-link destination: no gateway, no probe, however old the node is.
   const [, link] = runActions(lab(), [{do: "wait", seconds: 70}, {do: "ping", src: "A", dst: "2001:db8:1::b"}]);
   assert.deepEqual(types(link, "A:eth0>SW:p1"), [135, 128]);
+});
+
+// Duplicate address detection (the node key `dad`): one solicitation from :: per address, a second node adding the same address loses.
+const dadNet = on => ({version: 1, nodes: [
+  {name: "SW", kind: "switch"},
+  {name: "A", kind: "host", dad: on, ifaces6: {eth0: "2001:db8:1::a/64"}},
+  {name: "B", kind: "host", dad: on, ifaces6: {eth0: "2001:db8:1::b/64"}},
+  {name: "C", kind: "host", dad: on, ifaces6: {eth0: "2001:db8:1::c/64"}}],
+  links: [["A:eth0", "SW:p1"], ["B:eth0", "SW:p2"], ["C:eth0", "SW:p3"]]});
+
+test("dad: every address is probed once from ::, nothing answers, then pings work", () => {
+  const out = runActions(dadNet(true), [{do: "wait", seconds: 3}, {do: "ping", src: "A", dst: "2001:db8:1::b"}]);
+  assert.deepEqual(out[0].icmp6["A:eth0>SW:p1"], [135, 135]);   // link-local and global
+  assert.equal(out[0].icmp6["SW:p2>B:eth0"].length, 4);          // A's and C's probes flooded to B
+  assert.equal(out[1].result.ok, true);
+});
+
+test("dad off: no probes at all (the default, as with Linux nodad)", () => {
+  const out = runActions(dadNet(false), [{do: "wait", seconds: 3}]);
+  assert.deepEqual(out[0].icmp6, {});
+});
+
+test("dad: a second node adding a used address is answered for, and does not use it", () => {
+  const out = runActions(dadNet(true), [{do: "wait", seconds: 3},
+    {do: "addr6", src: "B", iface: "eth0", address: "2001:db8:1::a/64"},
+    {do: "ping", src: "C", dst: "2001:db8:1::a"}]);
+  assert.equal(out[1].icmp6["B:eth0>SW:p2"][0], 135);   // B probes the address
+  assert.deepEqual(out[1].icmp6["A:eth0>SW:p1"], [136]); // A defends it, to all nodes
+  assert.equal(out[2].result.ok, true);
+  // only A answers: B's copy is failed, so the echo reply came from A's MAC (one reply on A's cable, none on B's)
+  assert.equal(out[2].icmp6["B:eth0>SW:p2"]?.includes(129) ?? false, false);
+  assert.ok(out[2].icmp6["A:eth0>SW:p1"].includes(129));
 });

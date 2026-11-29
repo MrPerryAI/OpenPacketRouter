@@ -12,12 +12,15 @@
 //   - A host that uses a gateway route older than 60 s whose next hop has no valid neighbor entry sends one multicast solicitation from its
 //     link-local address to that gateway (Linux rt6_probe), then at most once per 60 s per route.
 // Router advertisements (radvd on Linux) and SLAAC (kernel accept_ra) are validated in validate/ipv6 `ipv6-ra`.
-// Not modelled (the validators pin Linux to match): duplicate address detection (nodad),
+// Duplicate address detection is modelled when the node's `dad` key is true (validate/ipv6); otherwise addresses are used at once (nodad).
+// Not modelled (the validators pin Linux to match):
 // MLD reports, redirects, lifetimes that expire, the burst of advertisements a router daemon sends at start-up, link-local addresses as routing targets other than a default router learned from an advertisement (otherwise only as solicitation sources).
 import {RIPNG_GROUP, RIPNG_MAC, RIPNG_PORT} from "./ripng.js";
 import {ip6ToInt, intToIp6, parseCidr6, inSubnet6, solicitedNode, multicastMac} from "./addr6.js";
 
 export const ICMP6 = {unreach: 1, timeExceeded: 3, echoRequest: 128, echoReply: 129, rs: 133, ra: 134, ns: 135, na: 136};
+const SLOT = 3.0;       // seconds between autoconfigured hosts coming up (the kernel's probe timing varies by about a second, so the next host must be clear of it)
+const DAD_WAIT = 1.0;   // seconds: Linux retrans_time, one probe then one second
 const PROBE_INTERVAL = 60;   // seconds: Linux rtr_probe_interval
 const ALL_NODES_GROUP = "ff02::1", ALL_ROUTERS_GROUP = "ff02::2";
 const ERR_NAME = {1: {0: "no route", 1: "administratively prohibited", 3: "address unreachable"}, 3: "time exceeded"};
@@ -25,8 +28,10 @@ export const errName6 = i => i.type === 3 ? ERR_NAME[3] : (ERR_NAME[1][i.code] |
 
 export class Ip6 {
   /** node: the IpNode; ifaces6: {eth0: "2001:db8::1/64"}; routes6: [["2001:db8:2::/64", "2001:db8::2"]]; gw6: default gateway. */
-  constructor(node, {ifaces6 = {}, routes6 = [], gw6 = null, ra = null, slaac = null} = {}) {
+  constructor(node, {ifaces6 = {}, routes6 = [], gw6 = null, ra = null, slaac = null, dad = false} = {}) {
     this.node = node;
+    this.dad = !!dad;           // model duplicate address detection (Linux accept_dad=1, dad_transmits=1)
+    this.dadState = new Map();  // "iface|address" -> "tentative" | "failed"; an address with no entry is usable
     this.ra = ra ? Object.fromEntries(Object.entries(ra).map(([iface, r]) => [iface, {interval: 600, routerLifetime: 1800, validLifetime: 86400, preferredLifetime: 14400, ...r}])) : {};   // router advertisements per interface
     this.slaac = slaac || [];   // interfaces that build an address and a default route from router advertisements
     this.addrs = Object.entries(ifaces6).map(([iface, cidr]) => ({iface, ...parseCidr6(cidr)}));
@@ -40,15 +45,53 @@ export class Ip6 {
   /** Start-up: a host asks for advertisements on every autoconfigured interface; a router schedules its periodic ones.
    *  Not modelled: the initial burst of unsolicited advertisements a router sends when its daemon starts. */
   start() {
-    // Hosts do not boot in the same instant: each autoconfigured interface solicits one second after the previous one (in the order the nodes and
+    // Hosts do not boot in the same instant: each autoconfigured interface comes up three seconds after the previous one (in the order the nodes and
     // interfaces are listed), so a router's answer to one host is on the wire before the next host's solicitation. (Linux's order depends on
     // milliseconds otherwise; the validator enables the interfaces one second apart too.)
     let slot = 0;
     for (const n of this.node.net.nodes.values()) { if (n === this.node) break; slot += n.v6?.slaac.length || 0; }
-    this.slaac.forEach((iface, i) => { const at = (slot + i) * 1.0; if (at === 0) this.sendRs(iface); else this.node.net._after(at, () => this.sendRs(iface)); });
+    this.slaac.forEach((iface, i) => { const at = (slot + i) * SLOT; if (at === 0) this.bringUp(iface); else this.node.net._after(at, () => this.bringUp(iface)); });
+    if (this.dad) for (const iface of this.ifaceNames()) if (!this.slaac.includes(iface)) {
+      this.startDad(iface, this.linkLocal(iface));
+      for (const a of this.addrs) if (a.iface === iface) this.startDad(iface, a.ip);
+    }
     for (const [iface, r] of Object.entries(this.ra)) this.node.net._after(r.interval, () => this.periodicRa(iface), true);
   }
-  owns(ip) { return this.addrs.some(a => a.ip === ip); }
+  /** An autoconfigured interface comes up: its link-local address is probed first (when DAD is on), and the first router solicitation follows once
+   *  that address is usable (Linux sends it when the probe completes). */
+  bringUp(iface) {
+    if (!this.dad) return this.sendRs(iface);
+    const ll = this.linkLocal(iface);
+    this.startDad(iface, ll);
+    this.node.net._after(DAD_WAIT, () => { if (this.usable(iface, ll)) this.sendRs(iface); });
+  }
+  /** Duplicate address detection (Linux ndisc DAD, dad_transmits=1, retrans 1 s, no random delay because router_solicitation_delay is 0 here):
+   *  the address is tentative, one neighbor solicitation from :: goes to its solicited-node group, and after a second without an advertisement
+   *  for it (or a solicitation for it from another node probing the same address) it is usable. Otherwise it is marked failed and never used. */
+  startDad(iface, ip) {
+    if (!this.dad) return;
+    const key = `${iface}|${ip}`, i = this.node.ifaces[iface], group = solicitedNode(ip);
+    this.dadState.set(key, "tentative");
+    this.node.log("dad", `probing ${ip} on ${iface}`);
+    this.node.send(iface, {src: i.mac, dst: multicastMac(group), type: "ipv6",
+      ip6: {src: "::", dst: group, hl: 255, proto: "icmp6", icmp: {type: ICMP6.ns, code: 0, target: ip}}});
+    this.node.net._after(DAD_WAIT, () => { if (this.dadState.get(key) === "tentative") this.dadState.delete(key); });
+  }
+  dadFail(iface, ip) {
+    this.dadState.set(`${iface}|${ip}`, "failed");
+    this.node.log("dad-failed", `${ip} on ${iface} is already in use: duplicate address, not using it`);
+  }
+  usable(iface, ip) { return !this.dadState.has(`${iface}|${ip}`); }
+  /** Add an address to a running node (like `ip addr add`); it goes through duplicate address detection when that is on. */
+  addAddress(iface, cidr) {
+    const a = {iface, ...parseCidr6(cidr)};
+    if (this.addrs.some(x => x.iface === iface && x.ip === a.ip)) return false;
+    this.addrs.push(a); this.startDad(iface, a.ip);
+    return true;
+  }
+  /** Is the address ours on this interface, tentative or failed ones included (DAD needs to see those)? */
+  holds(iface, ip) { return ip === this.linkLocal(iface) || this.addrs.some(a => a.iface === iface && a.ip === ip); }
+  owns(ip) { return this.addrs.some(a => a.ip === ip && this.usable(a.iface, a.ip)); }
   /** The interface's link-local address, built from its MAC like Linux (EUI-64): fe80::/64 with the U/L bit flipped. Used only as the
    *  source of solicitations for forwarded packets, and answered like any local address. */
   linkLocal(iface) { return intToIp6((0xfe80n << 112n) | this.eui64(iface)); }
@@ -58,7 +101,7 @@ export class Ip6 {
     const g = [((m[0] ^ 2) << 8) | m[1], (m[2] << 8) | 0xff, (0xfe << 8) | m[3], (m[4] << 8) | m[5]];
     return g.reduce((a, x) => (a << 16n) | BigInt(x), 0n);
   }
-  ownsOn(iface, ip) { return ip === this.linkLocal(iface) || this.addrs.some(a => a.iface === iface && a.ip === ip); }
+  ownsOn(iface, ip) { return this.holds(iface, ip) && this.usable(iface, ip); }
   /** Does the NIC on `iface` accept frames to this multicast MAC (a solicited-node group we have joined)? */
   joined(iface, mac) {
     if (mac === RIPNG_MAC && this.node.ripng && this.node.ripng.joined(iface)) return true;
@@ -199,7 +242,7 @@ export class Ip6 {
     const pf = c.prefix;
     if (pf && pf.autonomous && pf.onLink) {
       const net = parseCidr6(pf.cidr), a = {iface, ...parseCidr6(`${intToIp6(net.net | this.eui64(iface))}/64`), slaac: true};
-      if (!this.addrs.some(x => x.iface === iface && x.ip === a.ip)) { this.addrs.push(a); this.node.log("slaac", `built ${a.ip}/64 on ${iface} from ${pf.cidr}`); }
+      if (!this.addrs.some(x => x.iface === iface && x.ip === a.ip)) { this.addrs.push(a); this.node.log("slaac", `built ${a.ip}/64 on ${iface} from ${pf.cidr}`); this.startDad(iface, a.ip); }
     }
     this.routes = this.routes.filter(r => !(r.learned && r.iface === iface && r.via === p.src));
     if (c.routerLifetime > 0) { this.routes.push({...parseCidr6("::/0"), via: p.src, iface, learned: true, born: this.node.net.time}); this.node.log("slaac", `default route via ${p.src} on ${iface}`); }
@@ -211,8 +254,16 @@ export class Ip6 {
   }
   onNs(iface, p) {
     const c = p.icmp;
-    if (!this.ownsOn(iface, c.target)) return;
-    const i = this.node.ifaces[iface];
+    if (!this.holds(iface, c.target)) return;
+    const i = this.node.ifaces[iface], state = this.dadState.get(`${iface}|${c.target}`);
+    if (p.src === "::") {   // another node probing an address (duplicate address detection)
+      if (state === "tentative") return this.dadFail(iface, c.target);   // we are probing the same one: both lose
+      if (state) return;
+      this.node.log("na", `${c.target} is being probed by another node: defending it`);
+      return this.node.send(iface, {src: i.mac, dst: multicastMac(ALL_NODES_GROUP), type: "ipv6",
+        ip6: {src: c.target, dst: ALL_NODES_GROUP, hl: 255, proto: "icmp6", icmp: {type: ICMP6.na, code: 0, target: c.target, tlla: i.mac, flags: {R: this.node.forwarding, S: false, O: true}}}});
+    }
+    if (state) return;   // a tentative or failed address answers nothing
     if (c.slla && p.src !== "::") this.cache.set(p.src, {mac: c.slla, iface});   // the asker is learned from the solicitation
     this.node.log("na", `${p.src} asked who has ${c.target}: answering with ${i.mac}`);
     this.node.send(iface, {src: i.mac, dst: c.slla, type: "ipv6",
@@ -220,6 +271,7 @@ export class Ip6 {
   }
   onNa(iface, p) {
     const c = p.icmp;
+    if (this.dadState.get(`${iface}|${c.target}`) === "tentative") return this.dadFail(iface, c.target);   // someone answers for the address we are probing
     if (!this.ownsOn(iface, p.dst) || !c.tlla) return;
     if (this.pending.has(c.target) || this.cache.has(c.target)) this.learn(c.target, c.tlla, iface);
   }

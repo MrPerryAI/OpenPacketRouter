@@ -1,5 +1,9 @@
 [
  {
+  "do": "wait",
+  "seconds": 4
+ },
+ {
   "do": "ping",
   "src": "A",
   "dst": "2001:db8:1::b"

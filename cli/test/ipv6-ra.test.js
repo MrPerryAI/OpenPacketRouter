@@ -7,7 +7,8 @@ import {createSession} from "../src/index.js";
 import {engineBackend} from "../src/backends/engine.js";
 import {ROOT} from "./helpers.js";
 
-const lab = () => JSON.parse(fs.readFileSync(path.join(ROOT, "validate/ipv6/ipv6-ra.json"), "utf8"));
+// (the validator spec has duplicate address detection on, which delays the first solicitation by a second: these tests are about the commands)
+const lab = () => { const s = JSON.parse(fs.readFileSync(path.join(ROOT, "validate/ipv6/ipv6-ra.json"), "utf8")); for (const n of s.nodes) delete n.dad; return s; };
 const node = (b, n) => b.spec().nodes.find(x => x.name === n);
 
 test("ipv6 nd on a router builds the ra key; ipv6 address autoconfig on a host builds slaac; undo removes them", () => {
