@@ -40,7 +40,7 @@ test("show ipv6 nd (router) and show ipv6 autoconfig (host) have a JSON form", (
   const nd = JSON.parse(r.exec("show ipv6 nd | json").output);
   assert.ok(nd.some(x => x.interface === "eth0" && x.prefix === "2001:db8:1::/64"), JSON.stringify(nd));
   assert.match(r.exec("show ipv6 nd").output, /Interface +Prefix/);
-  assert.deepEqual(JSON.parse(a.exec("show ipv6 autoconfig | json").output).map(x => x.interface), ["eth0"]);   // the console lets the advertisement arrive first
+  assert.deepEqual(JSON.parse(a.exec("show ipv6 autoconfig | json").output), [{interface: "eth0", addresses: ["2001:db8:1::ff:fe00:1/64"], gateways: ["fe80::ff:fe00:3"]}]);   // the console lets the advertisement arrive first; the values validate/ipv6 matched against Linux
   const rows = JSON.parse(a.exec("show ipv6 autoconfig | json").output);
   assert.equal(rows[0].addresses.length, 1); assert.match(rows[0].addresses[0], /^2001:db8:1:.*\/64$/); assert.match(rows[0].gateways[0], /^fe80::/);
   assert.match(a.exec("show ipv6 autoconfig").output, /Built addresses/);
