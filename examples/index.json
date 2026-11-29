@@ -249,6 +249,14 @@
    "spec": "ospf-areas/spec.json",
    "actions": "ospf-areas/actions.json",
    "readme": "ospf-areas/README.md"
+  },
+  {
+   "id": "ospf-external",
+   "name": "OSPF external routes",
+   "about": "R3 redistributes a connected LAN (E1) and a static route (E2) into OSPF as type 5 LSAs.",
+   "spec": "ospf-external/spec.json",
+   "actions": "ospf-external/actions.json",
+   "readme": "ospf-external/README.md"
   }
  ]
 }
