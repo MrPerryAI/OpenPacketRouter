@@ -86,9 +86,11 @@ test("TCP: the congestion window starts at ten segments and a delayed cable show
   net.addHost("C", {ifaces: {eth0: "10.0.0.1/24"}});
   net.addServer("S", {ifaces: {eth0: "10.0.0.2/24"}, services: {tcp: {9: "discard"}}});
   net.link("C:eth0", "SW:p1", {delay: 0}); net.link("SW:p2", "S:eth0", {delay: 0.02});
-  const r = tcpAction(net, {src: "C", dst: "10.0.0.2", port: 9, size: 16 * 1448, discard: true, pause: 1, flights: true});
-  assert.deepEqual(r.flights, [10, 6]);                     // ten at once, the rest one round trip later when the ACKs open the window
-  assert.equal(r.wire.filter(w => w.startsWith("out") && / \d+$/.test(w)).length, 16);
+  const r = tcpAction(net, {src: "C", dst: "10.0.0.2", port: 9, size: 70 * 1448, discard: true, pause: 1, flights: true});
+  assert.deepEqual(r.flights, [10, 20, 40]);                // ten at once; each round trip the ACKs double the window
+  assert.equal(r.wire.filter(w => w.startsWith("out") && / \d+$/.test(w)).length, 70);
+  assert.equal(r.wire.filter(w => w === "in A").length, 16 + 27);   // sixteen quick ACKs, then one per two segments
+  assert.deepEqual(r.wire.map((w, i) => w === "out PA 1448" ? i : -1).filter(i => i >= 0).length, 4);   // PSH on the 23rd, 46th, 69th (half the SYN+ACK window written) and last segment
 });
 
 test("TCP: Reno growth: slow start up to ssthresh, then one segment per window acknowledged", () => {

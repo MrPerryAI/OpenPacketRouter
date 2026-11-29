@@ -1,7 +1,7 @@
 {
   "version": 1,
   "name": "TCP congestion window",
-  "about": "C writes 23168 bytes (sixteen segments) to a discard service on S over a cable with a 20 ms delay each way. Linux (Reno) sends the initial window of ten segments, waits one round trip for the ACKs, and sends the other six: the engine must show the same flights (10, then 6), not all sixteen at once.",
+  "about": "C writes 101360 bytes (seventy segments) to a discard service on S over a cable with a 20 ms delay each way. Linux (Reno) sends the initial window of ten segments and waits one round trip; each ACK then opens the window by the segments it acknowledges (slow start), so the next flights are twenty and forty segments. The receiver acknowledges the first sixteen segments one by one and every second segment after that.",
   "nodes": [
     {
       "name": "SW",
