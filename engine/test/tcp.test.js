@@ -70,11 +70,8 @@ test("TCP: the FIN waits behind data the window does not yet allow", () => {
   assert.equal(r.ok, true); assert.deepEqual(r.wire.slice(-3), ["out FA", "in FA", "out A"]);
 });
 
-/** Drop the n-th (1-based) data segment the client sends, once, with a custom queue on the switch port toward S. */
-function dropData(net, n) {
-  let seen = 0; const sw = net.node("SW").ifaces.p2;
-  sw.shaper = {flush() {}, enqueue(_net, frame, wire) { if (frame.ip?.proto === "tcp" && frame.ip.tcp.len > 0 && ++seen === n) return; wire(frame); }};
-}
+/** Drop the n-th (1-based) data segment the client sends, once (what the `dropOnce` action arms). */
+function dropData(net, n) { (net.dropOnce ||= []).push({cable: "C:eth0", n, seen: 0, done: false}); }
 test("TCP: the third duplicate ACK resends a dropped middle segment before the timer (fast retransmit)", () => {
   const net = lan(); dropData(net, 2);
   const t = []; net.taps = new Set([(n, i, f) => { if (n.name === "C" && f.ip?.proto === "tcp" && f.ip.tcp.len) t.push(+net.time.toFixed(4)); }]);
