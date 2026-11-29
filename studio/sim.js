@@ -103,7 +103,7 @@ export function snapshotDevices(net) {
       const sv = n.services || {};
       if (sv.syslog || sv.ntp) out[n.name].services = {...(sv.syslog ? {syslog: [...(n.syslogLog || [])]} : {}), ...(sv.ntp ? {ntp: {stratum: sv.ntp, queries: (n.ntpLog || []).length}} : {})};
       if (n.vrrp) out[n.name].vrrp = n.vrrp.describe();
-      if (n.tcpConns && n.tcpConns.size) out[n.name].tcp = [...n.tcpConns.values()].map(c => ({local: `${c.laddr}:${c.lport}`, remote: `${c.raddr}:${c.rport}`, state: c.state, unacked: (c.unacked || []).length, pending: c.pend || 0, peerWindow: c.pwnd === undefined ? "" : c.pwnd, retransmits: c.retransmits || 0}));
+      if (n.tcpConns && n.tcpConns.size) out[n.name].tcp = [...n.tcpConns.values()].map(c => ({local: `${c.laddr}:${c.lport}`, remote: `${c.raddr}:${c.rport}`, state: c.state, unacked: (c.unacked || []).length, pending: c.pend || 0, peerWindow: c.pwnd === undefined ? "" : c.pwnd, retransmits: c.retransmits || 0, fastRetransmits: c.fastRetransmits || 0}));
       if (n.nat) out[n.name].nat = n.nat.translations();
       if (n.aclHits) out[n.name].aclHits = {...n.aclHits};
     }
@@ -164,6 +164,8 @@ export function simulate(spec, actions, {cut = [], maxSteps = MAX_STEPS} = {}) {
       from: node.name, fromIf: ifname, to: peer.node.name, toIf: peer.name, desc: describeFrame(f), kind: frameKind(f),
       vlan: f.vlan, notes: notes(), state: snapshotDevices(net)});   // tables as they are when the frame leaves
   }]);
+  const origLog = net.log.bind(net);   // the frame a `dropOnce` loses was just recorded: mark it
+  net.log = (node, event, detail) => { if (event === "drop-once" && steps.length) steps[steps.length - 1].lost = true; origLog(node, event, detail); };
   const out = [];
   for (let k = 0; k < actions.length; k++) {
     current = k; const a = actions[k];

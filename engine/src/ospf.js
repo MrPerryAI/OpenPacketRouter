@@ -614,7 +614,7 @@ export class Ospf {
   }
   _emit(type, id, body, seq, area) {
     const l = this._install({type, area, id, adv: this.routerId(), seq, age: 0, body}, true);
-    this.log("ospf-lsa", `originate ${this._name(l)} in area ${area}, seq ${seq.toString(16)}: ${type === 1 ? l.body.links.map(x => `${x.type} ${x.id}${x.type === "stub" ? "/" + x.data : ""} cost ${x.metric}`).join(", ") : type === 2 ? "attached " + l.body.attached.join(", ") : `${l.body.mask} metric ${l.body.metric}${l.type === 5 ? " E" + l.body.eType : ""}`}`);
+    this.log("ospf-lsa", `originate ${this._name(l)} ${area == null ? "AS-wide" : `in area ${area}`}, seq ${seq.toString(16)}: ${type === 1 ? l.body.links.map(x => `${x.type} ${x.id}${x.type === "stub" ? "/" + x.data : ""} cost ${x.metric}`).join(", ") : type === 2 ? "attached " + l.body.attached.join(", ") : `${l.body.mask} metric ${l.body.metric}${l.type === 5 ? " E" + l.body.eType : ""}`}`);
     this._flood(l, null);
   }
   _reoriginate(l, force, seq) {
