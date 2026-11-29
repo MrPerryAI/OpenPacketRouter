@@ -133,7 +133,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     if (first["dns-server"]) args.push(`--dhcp-option=6,${first["dns-server"]}`);
     out.push(args.join(" "));
   }
-  pushRa(out, ifs);
+  pushRa(out, ifs, M.hostname(model));
   const relay = Object.entries(M.relayInterfaces(model)).filter(([, e]) => e.config["helper-address"].length);
   if (relay.length) {
     const args = ["dnsmasq --port=0 --no-resolv --no-hosts"];
@@ -250,7 +250,7 @@ function v6Autoconf(ifs, dad = false) {
 }
 
 /** A router that advertises: write radvd's configuration and start it. The spec's interval is the maximum; the minimum is a third of it (at least 3 s). */
-function pushRa(out, ifs) {
+function pushRa(out, ifs, host) {
   const blocks = [];
   for (const [p, i] of Object.entries(ifs)) {
     const r = M.raOf(i); if (!r) continue;
@@ -259,7 +259,9 @@ function pushRa(out, ifs) {
       + `  prefix ${r.prefix} {\\n    AdvOnLink on;\\n    AdvAutonomous on;\\n    AdvValidLifetime ${r.validLifetime ?? 86400};\\n    AdvPreferredLifetime ${r.preferredLifetime ?? 14400};\\n  };\\n};\\n`);
   }
   if (!blocks.length) return;
-  out.push(`sh -c 'printf "%b" "${blocks.join("")}" > /etc/radvd.conf'`, "radvd -C /etc/radvd.conf -u root");
+  // Per-device file names: devices in namespaces share one filesystem, so two advertising routers must not share a configuration or pid file.
+  const f = `/run/opr-radvd-${host.replace(/[^A-Za-z0-9_.-]/g, "_")}`;
+  out.push(`sh -c 'printf "%b" "${blocks.join("")}" > ${f}.conf'`, `radvd -C ${f}.conf -p ${f}.pid -u root`);
 }
 const prefixMask = p => { const n = p === 0 ? 0 : (0xffffffff << (32 - p)) >>> 0; return [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join("."); };
 
