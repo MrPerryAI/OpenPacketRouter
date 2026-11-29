@@ -15,12 +15,14 @@ const packets = [], out = [];
 let clock = 0;
 net.taps.add((n, i, f) => {
   const cable = `${n.name}:${i}>${n.ifaces[i].peer.node.name}:${n.ifaces[i].peer.name}`, t = net.time;
-  const m = f.type === "ipv4" && f.ip.tcp && f.ip.tcp.data && f.ip.tcp.data.bgp;
-  if (!m) return;
+  const d = f.type === "ipv4" && f.ip.tcp && f.ip.tcp.data;
+  for (const m of !d ? [] : d.multi ? d.multi.map(x => x.bgp) : [d.bgp]) {   // a retransmission can hold several messages
+  if (!m) continue;
   const p = {t, cable, src: f.ip.src, dst: f.ip.dst, type: m.type};
   if (m.type === "open") Object.assign(p, {as: m.as, hold: m.hold, routerId: m.routerId});
   if (m.type === "update") Object.assign(p, {nlri: [...m.nlri].sort(), withdrawn: [...m.withdrawn].sort(), ...(m.attrs ? {asPath: m.attrs.asPath.join(" "), nextHop: m.attrs.nextHop, origin: m.attrs.origin, ...(m.attrs.localPref !== undefined ? {localPref: m.attrs.localPref} : {})} : {})});
   packets.push(p);
+  }
 });
 for (const s of steps) {
   if (s.wait !== undefined) { clock += s.wait; net.run(clock); if (net.time < clock) net.time = clock; }

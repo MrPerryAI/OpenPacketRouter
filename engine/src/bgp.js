@@ -116,7 +116,7 @@ export class Bgp {
       if (c.role === "out" || !p.cands.some(x => x.role === "out")) this._disarm(p, "connect");
       this._openOn(p, c);
     }
-    else if (ev === "data") { if (data && data.bgp) this._recv(p, c, data.bgp); }
+    else if (ev === "data") { if (data && data.multi) { for (const d of data.multi) { if (c.dead) break; if (d && d.bgp) this._recv(p, c, d.bgp); } } else if (data && data.bgp) this._recv(p, c, data.bgp); }
     else if (ev === "eof" || ev === "reset") { if (p.cur === c) this._down(p, false); else this._gone(p, c); }
     else if (ev === "refused" || ev === "icmp") { if (p.cur === c) return; this._gone(p, c); }
   }
