@@ -41,7 +41,9 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - IPv4 access lists against nftables (#74). NAT (overload, static 1:1, port forwarding) against nftables, with the translation table compared to conntrack (#79, #83).
 - RIPv2 against FRRouting ripd (#70).
 - OSPFv2 against FRRouting ospfd: point-to-point and broadcast, DR election, passive interfaces, timers (#59, #71, #75, #77); several areas with ABRs, type 3 summary LSAs and inter-area routes (#90). Flushed (MaxAge) LSAs leave on one shared
-  remover timer as in ospfd, which fixed an intermittent mismatch when a router returns (#213).
+  remover timer as in ospfd, which fixed an intermittent mismatch when a router returns (#213). The ABR re-checks its
+  summaries on a 5 s timer as ospfd does (summaries of its own attached networks go out at once), which targets the
+  intermittent "R4 back" mismatch (#295).
   Redistribution: an ASBR announces static and connected routes as type 5 externals (E1 and E2), with type 4 ASBR summaries
   across areas (#230). SPF runs are throttled: a 50 ms delay, and a hold that doubles while changes keep coming (#261).
   Area ranges: an ABR summarizes an area's routes inside a prefix into one type 3 LSA (or hides them with `not-advertise`) and installs a
@@ -67,6 +69,7 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - `redistribute connected|static [metric N] [metric-type 1|2]` under `router ospf`; the FRR rendering runs in real ospfd for the redistribution cases (`OSPF_RENDER=cli`, #233).
 - The running-config round trip now also covers the `.net` validator specs (OSPF, VRRP); it found and fixed two running-config bugs (#286).
 - ACLs are not rendered for OpenWrt: rendered as fw4 rules and run through `fw4 print` in the OpenWrt container, they did not match the engine's stateless ACLs, so they stay out; `docs/cli-design.md` records why (#300).
+- `opr-cli --render openwrt` names each configured part it does not render (ACLs, routing protocols, spanning tree and other switch features) on stderr, so nothing is dropped silently (#304).
 
 ### Studio (browser)
 
