@@ -121,9 +121,9 @@ export const SHOWS = {
   "show.ip-bgp": ctx => {
     const b = ctx.state().bgp;
     if (!b) return {json: [], text: "BGP is not running on this device"};
-    const rows = b.routes.map(r => ({prefix: r.prefix, status: r.best ? "best" : r.valid ? "valid" : "invalid", from: r.from, nextHop: r.nextHop, localPref: r.localPref, asPath: r.asPath, origin: r.origin}));
+    const rows = b.routes.map(r => ({prefix: r.prefix, status: r.best ? "best" : r.valid ? "valid" : "invalid", from: r.from, nextHop: r.nextHop, localPref: r.localPref, med: r.med, asPath: r.asPath, origin: r.origin}));
     const mark = r => (r.status === "invalid" ? " " : "*") + (r.status === "best" ? ">" : " ");
-    return {json: rows, text: rows.length ? "Status: * valid, > best path\n" + table(["", "Network", "Next hop", "Local pref", "Path"], rows.map(r => [mark(r), r.prefix, r.nextHop, r.localPref, `${r.asPath ? r.asPath + " " : ""}${r.origin === "igp" ? "i" : r.origin === "egp" ? "e" : "?"}`]))
+    return {json: rows, text: rows.length ? "Status: * valid, > best path\n" + table(["", "Network", "Next hop", "MED", "Local pref", "Path"], rows.map(r => [mark(r), r.prefix, r.nextHop, r.med, r.localPref, `${r.asPath ? r.asPath + " " : ""}${r.origin === "igp" ? "i" : r.origin === "egp" ? "e" : "?"}`]))
       : "The BGP table is empty"};
   },
 
