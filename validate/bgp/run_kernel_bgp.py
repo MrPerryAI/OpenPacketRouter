@@ -437,8 +437,10 @@ def main():
         if os.environ.get("GITHUB_ACTIONS"): print(msg + " Missing on the runner: failing.", file=sys.stderr); return 1
         print(msg + " Skipping."); return 0
     names = sys.argv[1:] or SPECS
-    kern = json.loads(subprocess.run(["unshare", "-n", "-m", sys.executable, __file__, "--inner", *names], check=True,
-                                     capture_output=True, text=True, timeout=1800).stdout)
+    res = subprocess.run(["unshare", "-n", "-m", sys.executable, __file__, "--inner", *names], capture_output=True, text=True, timeout=1800)
+    try: kern = json.loads(res.stdout)
+    except ValueError:
+        print(f"inner run exit {res.returncode}, stdout {len(res.stdout)} bytes; stderr (last 4000):\n{res.stderr[-4000:]}", file=sys.stderr); return 1
     rows, detail = [], {}
     for name in names:
         eng = json.loads(l3.sh("node", str(ROOT / "engine" / "tools" / "run_bgp.mjs"), str(netfile(name)), str(HERE / f"{name}.steps.json")))
