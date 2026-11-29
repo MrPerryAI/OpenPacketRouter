@@ -21,9 +21,11 @@ On **R**, look at what it announces:
 ```console
 R> enable
 R> show running-config
+R> show ipv6 nd
 ```
 
 - `ipv6 nd prefix 2001:db8:1::/64` on eth0 is the whole announcement. Without it, R stays silent.
+- `show ipv6 nd`: one row per interface that announces, with the network and its timers (`default` means R uses the standard value).
 
 On **A**, look at what it built:
 
@@ -31,12 +33,14 @@ On **A**, look at what it built:
 A> enable
 A> show running-config
 A> show ipv6 route
+A> show ipv6 autoconfig
 A> show ipv6 neighbors
 A> ping 2001:db8:2::c
 ```
 
 - `show running-config`: the only IPv6 line is `ipv6 address autoconfig`. No address was typed.
 - `show ipv6 route`: a connected route for the LAN, and a default route marked `A` (learned from an advertisement). Its next hop is R's *link-local* address (it starts with fe80::), not the 2001:db8 one.
+- `show ipv6 autoconfig`: the address A built and the gateway it chose, in one place. Add `| json` for a form scripts can read.
 - `show ipv6 neighbors`: R's link-local address with its hardware address.
 - `ping`: the reply from C comes back, so the default route works.
 
