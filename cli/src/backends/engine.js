@@ -366,6 +366,7 @@ function convergeTime(spec) {
     t = Math.max(t, Math.ceil(1.5 * dead) + 10);
   }
   for (const n of spec.nodes || []) for (const g of n.vrrp || []) t = Math.max(t, 3 * (g.interval ?? 1) + (g.interval ?? 1) + 1);   // the master-down timer runs 3 intervals + skew, then the winner speaks
+  { const h = (spec.nodes || []).filter(n => n.slaac).length; if (h) t = Math.max(t, h + 2); }   // the hosts ask for a router advertisement 1 s apart and build their address on the answer
   if ((spec.nodes || []).some(n => n.lldp)) t = Math.max(t, 3);   // the first LLDPDU leaves 1 s after start
   // RIP learns routes over a few update periods
   for (const n of spec.nodes || []) if (n.rip) t = Math.max(t, 3 * (n.rip.timers?.update ?? 30));
