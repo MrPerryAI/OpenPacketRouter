@@ -59,12 +59,12 @@ export function describeFrame(f) {
 /**
  * Loss recovery, read off the frames: a data segment (or FIN) whose sequence number is behind the highest one this
  * direction already sent is a retransmission; an empty ACK repeating the previous ACK number is a duplicate ACK (the
- * third one asks the sender to resend at once). `st` is one Map per run; returns a note or "".
+ * third one asks the sender to resend at once). `st` is one Map per run and `where` names the cable end (the tap fires on every hop, so state is kept per cable direction); returns a note or "".
  */
-export function tcpRecovery(st, f) {
+export function tcpRecovery(st, f, where = "") {
   if (f.type !== "ipv4" && !f.ip) return "";
   const p = f.ip; if (!p || p.proto !== "tcp") return "";
-  const t = p.tcp, key = `${p.src}:${t.sport}>${p.dst}:${t.dport}`, s = st.get(key) || {end: -1, ack: -1, dups: 0, win: undefined};
+  const t = p.tcp, key = `${where}|${p.src}:${t.sport}>${p.dst}:${t.dport}`, s = st.get(key) || {end: -1, ack: -1, dups: 0, win: undefined};
   let note = "";
   const carries = t.len > 0 || (t.flags || "").includes("F");
   const end = t.seq + (t.len || 0) + ((t.flags || "").includes("F") ? 1 : 0);
@@ -179,7 +179,7 @@ export function simulate(spec, actions, {cut = [], maxSteps = MAX_STEPS} = {}) {
     if (steps.length >= maxSteps) { truncated = true; return; }
     const i = node.ifaces[ifname], peer = i.peer;
     steps.push({i: steps.length, action: current, t: net.time, arrive: net.time + i.link.delay, link: i.link.id,
-      from: node.name, fromIf: ifname, to: peer.node.name, toIf: peer.name, desc: describeFrame(f) + tcpRecovery(tcpState, f), kind: frameKind(f),
+      from: node.name, fromIf: ifname, to: peer.node.name, toIf: peer.name, desc: describeFrame(f) + tcpRecovery(tcpState, f, `${node.name}/${ifname}`), kind: frameKind(f),
       vlan: f.vlan, notes: notes(), state: snapshotDevices(net)});   // tables as they are when the frame leaves
   }]);
   const out = [];
