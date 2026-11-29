@@ -57,3 +57,12 @@ test("router ripng: networks, passive interfaces and timers reach the spec, and 
   assert.match(cfg, /router ripng\n network eth1\n network 2001:db8::\/32\n passive-interface eth0\n timers basic 5 15 10\n split-horizon poisoned-reverse/);
   assert.match(createSession(b, "R1", {mode: "config"}).exec("router ripng").output + "", /^$/);
 });
+
+test("ipv6 dad turns duplicate address detection on for the device: the dad key, running-config, and undo", () => {
+  const b = engineBackend(lab()), s = createSession(b, "A", {mode: "config"});
+  assert.equal(s.exec("ipv6 dad").output, "");
+  assert.equal(b.spec().nodes.find(n => n.name === "A").dad, true);
+  assert.match(createSession(b, "A", {mode: "priv"}).exec("show running-config").output, /^ipv6 dad$/m);
+  assert.equal(s.exec("no ipv6 dad").output, "");
+  assert.equal(b.spec().nodes.find(n => n.name === "A").dad, undefined);
+});
