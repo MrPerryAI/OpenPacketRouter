@@ -65,7 +65,7 @@ class TcpNet(l3.KernelNet):
             # everything before it, so the retransmission (a later count) passes.
             node, ifn = a["cable"].split(":"); peer_node, peer_if = self.ifmap[(node, ifn)].split(":")
             rule = (f'table netdev dropOnce {{ chain c {{ type filter hook ingress device "{peer_if}" priority 0; policy accept; '
-                    f'meta protocol ip ip protocol tcp ip length > 52 numgen inc mod 1000 == {a["dataSegment"] - 1} drop; }} }}')
+                    f'meta protocol ip ip protocol tcp ip length > 52 numgen inc mod 1000 == {a["dataSegment"] - 1} drop; }}; }}')
             subprocess.run(["ip", "netns", "exec", self.ns[peer_node], "nft", "-f", "-"], input=rule, text=True, check=True)
             return {"cable": a["cable"], "dataSegment": a["dataSegment"], "armed": True}
         if a["do"] != "tcp":
