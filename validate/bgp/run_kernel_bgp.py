@@ -80,6 +80,8 @@ class BgpNet(l3.KernelNet):
         d = self.conf_dir(n["name"]); os.makedirs(d)
         b = n["bgp"]; t = b.get("timers") or {}
         conf = [f"hostname {n['name']}", "!"]
+        for v in sorted({x["localPref"] for x in b["neighbors"] if x.get("localPref") is not None}):   # route maps first: defining one later makes bgpd re-evaluate its sessions
+            conf += [f"route-map LP{v} permit 10", f" set local-preference {v}", "!"]
         lp = any(x.get("localPref") is not None for x in b["neighbors"])
         conf += ["router bgp %d" % b["asn"]]
         if b.get("routerId"): conf += [f" bgp router-id {b['routerId']}"]
@@ -99,8 +101,6 @@ class BgpNet(l3.KernelNet):
             if x.get("nextHopSelf"): conf += [f"  neighbor {x['ip']} next-hop-self"]
             if x.get("localPref") is not None: conf += [f"  neighbor {x['ip']} route-map LP{x['localPref']} in"]
         conf += [" exit-address-family", "!"]
-        for v in sorted({x["localPref"] for x in b["neighbors"] if x.get("localPref") is not None}):
-            conf += [f"route-map LP{v} permit 10", f" set local-preference {v}", "!"]
         Path(f"{d}/bgpd.conf").write_text("\n".join(conf) + "\n")
         Path(f"{d}/zebra.conf").write_text(f"hostname {n['name']}\n")
         shutil.chown(d, "frr", "frr")
@@ -295,12 +295,18 @@ def counts(win):
 
 
 def updates(win):
-    """Every UPDATE per cable direction, in order: (NLRI, withdrawn, AS path, next hop, origin, LOCAL_PREF). Count and order must match exactly."""
+    """Every UPDATE per cable direction: (NLRI, withdrawn, AS path, next hop, origin, LOCAL_PREF), in batches. UPDATEs sent within 20 ms of
+    each other are one batch (bgpd and the engine both send a table or a decision's changes back to back); the batches must match in count
+    and order, and the UPDATEs inside a batch must be the same ones, with End-of-RIB (the empty UPDATE) last. The order inside a batch is
+    the order two other routers' announcements were processed in, which is a race between their timers and not part of the protocol."""
     t = {}
     for p in win:
-        if p["type"] == "update":
-            t.setdefault(p["cable"], []).append([sorted(p["nlri"]), sorted(p["withdrawn"]), p.get("asPath"), p.get("nextHop"), p.get("origin"), p.get("localPref")])
-    return {c: v for c, v in sorted(t.items())}
+        if p["type"] != "update": continue
+        u = [sorted(p["nlri"]), sorted(p["withdrawn"]), p.get("asPath"), p.get("nextHop"), p.get("origin"), p.get("localPref")]
+        batches = t.setdefault(p["cable"], [])
+        if batches and p["t"] - batches[-1][0] < 0.02: batches[-1][0] = p["t"]; batches[-1][1].append(u)
+        else: batches.append([p["t"], [u]])
+    return {c: [sorted(b[1], key=lambda u: (0 if (u[0] or u[1]) else 1, json.dumps(u))) for b in v] for c, v in sorted(t.items())}
 
 
 def keepalives(wins, end):
