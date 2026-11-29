@@ -233,3 +233,47 @@ test("the spec check catches bad ospf ranges", () => {
   const paths = validateSpec(s).errors.map(e => e.path);
   for (const p of ["[0].area", "[0].network", "[0].x", "[1].notAdvertise"]) assert.ok(paths.includes(`$.nodes[1].ospf.ranges${p}`), p);
 });
+test("ABR: the originator keeps its flushed summary LSA until the remover timer (ospfd held it 25 s later), so the new instance is #2; it returns on an ABR task tick", () => {
+  const net = Network.fromSpec(load("ospf-areas"));
+  at(net, 25);
+  const r2 = net.node("R2").ospf, get = (o, id) => [...o.lsdb.values()].find(l => l.type === 3 && l.id === id && l.adv === "2.2.2.2" && l.area === "0.0.0.1");
+  assert.equal(get(r2, "10.5.0.0").maxAge, false);
+  net.setLink("SW:p3", false); at(net, 40);
+  assert.equal(get(r2, "10.5.0.0")?.maxAge, true, "R2 flushed it and still holds the MaxAge copy");
+  net.setLink("SW:p3", true);
+  at(net, 47);
+  assert.equal(net.node("R2").ospf.describe().some(r => r.network === "10.5.0.0/24"), true, "R2 has the route again");
+  at(net, 70);
+  const l = get(r2, "10.5.0.0");
+  assert.equal(l.maxAge, false);
+  assert.equal(l.seq & 0xff, 2, "the new instance follows the flushed one");
+});
+test("ABR task: an ABR that loses and regains the backbone keeps one timer (no event storm)", () => {
+  const net = Network.fromSpec(load("ospf-areas"));
+  at(net, 25); net.setLink("SW:p3", false); at(net, 50); net.setLink("SW:p3", true); at(net, 75);
+  assert.ok(net.events < 200000, `events ${net.events}`);
+});
+test("every validate/ospf steps file runs to the end without an event storm", () => {
+  for (const name of ["ospf-areas", "ospf-redist", "ospf-ranges", "ospf-lan", "ospf-p2p"]) {
+    const net = Network.fromSpec(load(name)), steps = JSON.parse(fs.readFileSync(new URL(`../../validate/ospf/${name}.steps.json`, import.meta.url)));
+    let clock = 0;
+    for (const s of steps) {
+      if (s.wait !== undefined) { clock += s.wait; net.run(clock); if (net.time < clock) net.time = clock; }
+      else if (s.linkDown) net.setLink(s.linkDown, false);
+      else if (s.linkUp) net.setLink(s.linkUp, true);
+      else if (s.ping) { net.flushCaches(); ping(net, s.ping[0], s.ping[1]); }
+    }
+    assert.ok(net.events < 3e6, `${name}: ${net.events} events`);
+  }
+});
+test("ABR: a flushed summary still held is flooded once by the pass that flushes it, not again by 5 s ticks; a later event pass floods it once more", () => {
+  const net = Network.fromSpec(load("ospf-areas"));
+  at(net, 25);
+  const r2 = net.node("R2").ospf, orig = r2._flood.bind(r2), seen = [];
+  r2._flood = (l, from) => { if (l.type === 3 && l.maxAge) seen.push(net.time); return orig(l, from); };
+  net.setLink("SW:p3", false); at(net, 40);
+  const n1 = seen.length;
+  assert.ok(n1 >= 1, "the flush went out");
+  at(net, 50);
+  assert.equal(seen.length, n1, "ticks (every 5 s) do not repeat the flush");
+});
