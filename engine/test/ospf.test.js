@@ -277,3 +277,10 @@ test("ABR: a flushed summary still held is flooded once by the pass that flushes
   at(net, 50);
   assert.equal(seen.length, n1, "ticks (every 5 s) do not repeat the flush");
 });
+
+test("the log says an external LSA is AS-wide, never 'in area null'", () => {
+  const net = Network.fromSpec(load("ospf-redist")); at(net, 25);
+  const origin = net.trace.filter(e => e.event === "ospf-lsa" && /originate external/.test(e.detail)).map(e => e.detail);
+  assert.ok(origin.length > 0 && origin.every(d => d.includes("AS-wide") && !d.includes("null")), origin[0]);
+  assert.ok(net.trace.filter(e => e.event === "ospf-lsa" && /originate (router|network|summary)/.test(e.detail)).every(e => / in area \d/.test(e.detail)));
+});

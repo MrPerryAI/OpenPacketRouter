@@ -56,6 +56,12 @@
     <section>
       <h2>Actions</h2>
       <ol id="actions" class="actions"></ol>
+      <details id="lossBox" class="lossbox"><summary>Lose one segment</summary>
+        <p class="hint">Arms a one-time loss before the first TCP action: the Nth data segment leaving this cable end is lost on arrival.</p>
+        <label>Cable end <select id="lossCable"></select></label>
+        <label>Data segment <input id="lossN" type="number" min="1" max="999" value="3"></label>
+        <button id="lossAdd" type="button">Add to actions</button>
+      </details>
     </section>
     <section>
       <h2>Event list <small id="evCount"></small></h2>

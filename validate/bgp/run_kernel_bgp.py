@@ -440,7 +440,9 @@ def main():
     res = subprocess.run(["unshare", "-n", "-m", sys.executable, __file__, "--inner", *names], capture_output=True, text=True, timeout=1800)
     try: kern = json.loads(res.stdout)
     except ValueError:
-        print(f"inner run exit {res.returncode}, stdout {len(res.stdout)} bytes; stderr (last 4000):\n{res.stderr[-4000:]}", file=sys.stderr); return 1
+        why = (f"inner run exit {res.returncode}, stdout {len(res.stdout)} bytes that are not JSON; stdout head: {res.stdout[:500]!r}; stdout tail: {res.stdout[-500:]!r}; "
+               f"stderr (last 4000):\n{res.stderr[-4000:]}")
+        print(why, file=sys.stderr); l3.gh_note("error", "BGP inner run produced no results", why); return 1
     rows, detail = [], {}
     for name in names:
         eng = json.loads(l3.sh("node", str(ROOT / "engine" / "tools" / "run_bgp.mjs"), str(netfile(name)), str(HERE / f"{name}.steps.json")))
