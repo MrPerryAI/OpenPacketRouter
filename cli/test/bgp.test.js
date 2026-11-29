@@ -63,7 +63,7 @@ test("show ip bgp, show ip bgp summary and BGP routes in show ip route", () => {
   const rows = s.exec("show ip bgp | json").json;
   const best = rows.filter(r => r.prefix === "10.1.0.0/24");
   assert.deepEqual(best.map(r => [r.status, r.nextHop, r.asPath]), [["best", "10.24.0.2", "65002 65001"], ["valid", "10.45.0.5", "65005 65003 65001"]]);
-  assert.match(s.exec("show ip bgp").output, /^\*> +10\.1\.0\.0\/24 +10\.24\.0\.2 +100 +65002 65001 i$/m);
+  assert.match(s.exec("show ip bgp").output, /^\*> +10\.1\.0\.0\/24 +10\.24\.0\.2 +0 +100 +65002 65001 i$/m);
   const sum = s.exec("show ip bgp summary | json").json;
   assert.deepEqual(sum.neighbors.map(n => [n.neighbor, n.remoteAs, n.state]), [["10.24.0.2", 65002, "Established"], ["10.45.0.5", 65005, "Established"]]);
   assert.match(s.exec("show ip bgp summary").output, /local AS number 65004/);
