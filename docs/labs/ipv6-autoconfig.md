@@ -62,7 +62,13 @@ ipv6 nd router-lifetime 0
 end
 ```
 
-Now open a console on a host (a fresh one, since the console starts the network from scratch) and look at `show ipv6 route`. The hosts still build addresses in 2001:db8:1::/64, but the default route is gone, so a ping to C answers "no route". A lifetime of 0 tells hosts "do not use me as a gateway".
+Now open a console on a host (a fresh one, since the console starts the network from scratch) and check three things:
+
+- `show ipv6 route` on A lists only `2001:db8:1::/64 (directly connected)`. There is no default route.
+- `show ipv6 autoconfig` still lists A's own address `2001:db8:1::ff:fe00:1/64`, with Gateways `none yet`. The router still announces the network, so the host still builds an address from it. Only the gateway is withheld.
+- `ping 2001:db8:2::c` on A fails at once with "no route": A has nowhere to send traffic for a network that is not on its own LAN.
+
+A lifetime of 0 tells hosts "build an address from this network, but do not use me as a gateway". Put the lifetime back (`ipv6 nd router-lifetime 1800` on R's eth0) and open a fresh console to see the default route return.
 
 Or remove the announcement entirely: `no ipv6 nd` on R's eth0. The hosts then build no address at all and the route table stays empty.
 
