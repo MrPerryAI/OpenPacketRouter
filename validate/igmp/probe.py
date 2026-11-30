@@ -28,7 +28,7 @@ def inner():
         for k in ("force_igmp_version=2", "igmpv2_unsolicited_report_interval=1", "igmpv3_unsolicited_report_interval=1"):
             sh("ip", "netns", "exec", h, "sysctl", "-w", f"net.ipv4.conf.all.{k}", f"net.ipv4.conf.eth0.{k}".replace(" ", "")).strip()[:200]
     sh("sysctl", "-qw", "net.ipv6.conf.all.disable_ipv6=1", "net.ipv6.conf.default.disable_ipv6=1")
-    for k, v in (("mcast_snooping", "1"), ("mcast_querier", os.environ.get("QUERIER", "0")), ("mcast_query_response_interval", "100"), ("mcast_query_interval", "1000"), ("mcast_startup_query_interval", "1000"), ("mcast_startup_query_count", "1"), ("mcast_last_member_interval", "100"), ("mcast_last_member_count", "1")):
+    for k, v in (("mcast_snooping", "1"), ("mcast_querier", os.environ.get("QUERIER", "1")), ("mcast_query_response_interval", "100"), ("mcast_query_interval", "1000"), ("mcast_startup_query_interval", "1000"), ("mcast_startup_query_count", "1"), ("mcast_last_member_interval", "100"), ("mcast_last_member_count", "1")):
         sh("ip", "link", "set", "br0", "type", "bridge", k, v)
     for p in ("br0", "pa", "pb", "pc"): sh("ip", "link", "set", p, "up")
     print(sh("ip", "-d", "link", "show", "br0").strip().split("bridge")[1][:400])
