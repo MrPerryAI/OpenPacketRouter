@@ -265,6 +265,14 @@
    "spec": "tcp-recovery/spec.json",
    "actions": "tcp-recovery/actions.json",
    "readme": "tcp-recovery/README.md"
+  },
+  {
+   "id": "bgp-basics",
+   "name": "BGP basics: four paths between two ASes",
+   "about": "Five routers in five autonomous systems: BGP sessions come up, prefixes spread, and the shortest AS path wins until a cable is cut.",
+   "spec": "bgp-basics/spec.json",
+   "actions": "bgp-basics/actions.json",
+   "readme": "bgp-basics/README.md"
   }
  ]
 }
