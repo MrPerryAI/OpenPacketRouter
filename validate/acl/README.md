@@ -36,4 +36,6 @@ Host `A` (10.1.0.0/24) – router `R` – server `S` (10.2.0.0/24), two cables, 
 - Rule counters, logging, and list syntax: the spec's lists are translated to nft, not parsed from device text.
 - Stateful tracking beyond the `established` flag test; Linux conntrack is not enabled in the table.
 
+On a mismatch, `mismatches.json` (and the log) also carry `linux_frames`: the decoded `tcpdump -nn -e` lines Linux sent on each differing cable direction during that action (needs `tcpdump`, present in the validate Docker image; the capture is skipped if it is missing). This is how an unexpected extra Linux frame is identified.
+
 Output: `results.md` and `mismatches.json` here. Copy them from the log; never hand-edit.
