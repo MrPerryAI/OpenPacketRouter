@@ -18,4 +18,18 @@ jobs:
           sudo sh -c 'echo 0 > /sys/kernel/tracing/tracing_on; echo > /sys/kernel/tracing/trace; echo 1 > /sys/kernel/tracing/events/tcp/tcp_probe/enable; echo 1 > /sys/kernel/tracing/tracing_on'
           sudo env "PATH=$PATH" GITHUB_ACTIONS=true python3 validate/tcp/run_kernel_tcp.py > /dev/null 2>&1 || true
           sudo sh -c 'echo 0 > /sys/kernel/tracing/tracing_on'
-          sudo cat /sys/kernel/tracing/trace | grep tcp_probe | sed -n '100p;300p' | cut -c1-400 | sed 's/^/RAW /'
+          sudo cat /sys/kernel/tracing/trace | grep tcp_probe | grep "dest=10.0.0.2:9 " > /tmp/tp.txt || true
+          python3 - <<'PY'
+          import re
+          L = [l for l in open("/tmp/tp.txt")]
+          ck = re.search(r"sock_cookie=(\d+)", L[-1]).group(1)
+          rows = []
+          for l in L:
+              if "sock_cookie=" + ck + " " not in l: continue
+              m = re.search(r"data_len=(\d+) snd_nxt=0x([0-9a-f]+) snd_una=0x([0-9a-f]+) snd_cwnd=(\d+) ssthresh=(\d+)", l)
+              rows.append((int(m.group(3), 16), int(m.group(2), 16), int(m.group(4)), int(m.group(5))))
+          u0 = rows[0][0]
+          out = [f"{(u - u0) // 1448}/{(n - u0) // 1448}/{c}/{s if s < 10**6 else 'inf'}" for u, n, c, s in rows]
+          print("TPROWS una/nxt/cwnd/ssthresh in segments", len(out))
+          for i in range(0, len(out), 12): print("TPROWS", " ".join(out[i:i + 12]))
+          PY
