@@ -284,3 +284,30 @@ test("the log says an external LSA is AS-wide, never 'in area null'", () => {
   assert.ok(origin.length > 0 && origin.every(d => d.includes("AS-wide") && !d.includes("null")), origin[0]);
   assert.ok(net.trace.filter(e => e.event === "ospf-lsa" && /originate (router|network|summary)/.test(e.detail)).every(e => / in area \d/.test(e.detail)));
 });
+
+test("remover phase: whether the remover was armed at start-up decides if R2 still holds its MaxAge copy when it re-originates (seq 2) or restarts at seq 1 and R1 returns the MaxAge copy (13.1)", () => {
+  const run = startup => {
+    const net = Network.fromSpec(load("ospf-areas")), back = [];
+    for (const r of ["R1", "R2"]) net.node(r).ospf.removerStartup(startup);
+    net.taps.add((n, i, f) => { const o = f.type === "ipv4" && f.ip.ospf; if (o && o.type === "lsu" && n.name === "R1" && i === "eth0" && net.time > 100) back.push(o.lsas.map(l => `${l.type}:${l.id}#${l.seq & 255}`).join(" ")); });
+    at(net, 25); for (const r of ["R1", "R2"]) net.node(r).ospf.removerRelease();   // the first cable event
+    net.setLink("R1:eth0", false); at(net, 50); net.setLink("R1:eth0", true); at(net, 75);
+    net.setLink("SW:p3", false); at(net, 100); net.setLink("SW:p3", true); at(net, 125);
+    return {back, passes: net.node("R2").ospf.removerPasses.map(t => Math.round(t))};
+  };
+  // not armed at start-up: the first flush (cable cut at 25 s) arms it, it runs at ~85 s, six seconds after R4's cut flushed 10.5 and 10.45: R2 has lost them
+  const b = run(null);
+  assert.ok(b.back.some(t => t.includes("3:10.5.0.0#1")), "R1 sends the MaxAge seq 1 copy back: " + b.back);
+  assert.ok(b.passes.some(t => t >= 84 && t <= 86), "pass at ~85 s: " + b.passes);
+  // armed at start-up (3.7 s): ran at 63.7 s, re-armed by R4's flush at 79 s (runs at ~139 s, after the scenario): R2 still holds its copy and continues at seq 2
+  const a = run(3.7);
+  assert.ok(!a.back.some(t => t.includes("3:10.5.0.0#1")), "nothing comes back: " + a.back);
+  assert.ok(a.passes.length === 1 && a.passes[0] >= 63 && a.passes[0] <= 64, "passes: " + a.passes);
+});
+
+test("run_ospf tool: the ospf-areas run records OSPF packets per cable (the validator compares them)", async () => {
+  const {execFileSync} = await import("node:child_process"), d = new URL("../../validate/ospf/", import.meta.url).pathname;
+  const out = JSON.parse(execFileSync("node", [new URL("../tools/run_ospf.mjs", import.meta.url).pathname, d + "ospf-areas.net", d + "ospf-areas.steps.json"], {maxBuffer: 1 << 28}));
+  assert.ok(out.packets.length > 100, "packets: " + out.packets.length);
+  for (const t of ["hello", "dd", "lsr", "lsu", "ack"]) assert.ok(out.packets.some(p => p.type === t), "has " + t);
+});

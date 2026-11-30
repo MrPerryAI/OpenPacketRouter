@@ -16,7 +16,7 @@ A short look at what the Studio does. Start it with `npm run studio` from the re
 
 ![Protocol filters and the event list](img/studio/9-filters.png)
 
-**Filters and the event list.** One checkbox per protocol that appears in the run, with its frame count (ARP 25, ICMP 18 and DNS 6 here). Unchecked protocols are skipped when you play, and the event list at the right has one row per frame; click a row to jump to it.
+**Filters and the event list.** One checkbox per protocol that appears in the run, with its frame count (ARP 25, ICMP 18 and DNS 6 here). Unchecked protocols are skipped when you play, and the event list (bottom right) has one row per frame; click a row to jump to it.
 
 ![The console on router R](img/studio/4-console.png)
 

@@ -76,6 +76,7 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 ### Studio (browser)
 
+- Studio: a "lose one segment" (dropOnce) control, the lost frame marked in playback and fast retransmits counted in the TCP connections table (#351).
 - Map, playback, panels, storm badge and cable cut (#35); consoles that use the real CLI, in tabs (#50, #125).
 - Topology editor with palette, cable and delete tools, and edits checked by the spec validator (#89).
 - Save and reopen as JSON or YAML, with autosave (#105, #121).
@@ -99,6 +100,7 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - Example lab networks in `examples/`, each with actions, `commands.txt` and a student guide, plus a test that runs every guide's console commands (#31, #34, #101).
 - New labs with student guides: a VRRP gateway pair and a services lab (syslog, NTP) (#203); a RIPng chain (#235); spanning-tree guards (#272); LLDP neighbors and SPAN port mirroring (#285); OSPF with three areas and IPv6 basics (#289).
 - New lab with a student guide: IPv6 autoconfiguration (router advertisements, SLAAC, EUI-64 addresses) (#338).
+- New labs with student guides: OSPF external routes (an ASBR redistributes a connected LAN and a static route; E1 vs E2) (#343) and TCP loss recovery (fast retransmit vs the timer) (#353). The ipv6-autoconfig guide now says what router-lifetime 0 does, checked against a run (#341).
 - `docs/STATUS.md` refreshed: stale not-modeled and netem lines corrected (#334).
 - README quick start (#142); validation on a Mac via Docker (#2); mismatches reported as GitHub annotations (#40).
 - A release check in CI runs the README quick start commands and checks the npm package contents, without publishing (#218).
@@ -110,5 +112,6 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - The OSPF validator lists the MaxAge LSAs ospfd still holds when packet types differ, to diagnose mismatches (#244).
 - The OSPF validator writes LSA origination times, held MaxAge LSAs and ospfd's LSA debug log on every run; CI uploads all validator results as an artifact (#283).
 - The OSPF validator prints ospfd's LSA origination debug lines for the ospf-p2p and ospf-areas cases, to diagnose timing differences (diagnosis only, nothing is compared) (#321).
+- The OSPF log says an external LSA origination is AS-wide instead of "in area null" (#347). `engine --text` describes the dropOnce action (#342).
 - A README for every validator directory: what is compared and what is not (#270, #273).
 - Licensed under Apache-2.0 (#42).
