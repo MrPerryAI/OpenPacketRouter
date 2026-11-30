@@ -12,7 +12,7 @@ admin-prohibited`. Multicast and the limited broadcast are accepted first (the e
 The same actions run in the engine (engine/tools/run_spec.mjs); results and the frame count on every cable
 direction are compared.
 """
-import json, os, shutil, subprocess, sys, time
+import json, os, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -64,14 +64,37 @@ class AclNet(tcpv.TcpNet):
                 subprocess.run(["ip", "netns", "exec", self.ns[n["name"]], "nft", "-f", "-"], input=ruleset(n["acl"]), text=True, check=True)
 
 
+def start_captures(k):
+    """One `tcpdump -Q out` per cable end, writing decoded lines to a file, so a mismatch can show what the frames were."""
+    caps = {}
+    if not shutil.which("tcpdump"): return caps
+    for (node, ifn), peer in k.ifmap.items():
+        f = tempfile.NamedTemporaryFile("w+", suffix=".txt", delete=False)
+        p = subprocess.Popen(["ip", "netns", "exec", k.ns[node], "tcpdump", "-nn", "-e", "-l", "-Q", "out", "-i", ifn], stdout=f, stderr=subprocess.DEVNULL)
+        caps[f"{node}:{ifn}>{peer}"] = (p, f)
+    time.sleep(0.5)
+    return caps
+
+
+def read_caps(caps):
+    """Current length of every capture file (tcpdump -l flushes per packet)."""
+    return {key: os.path.getsize(f.name) for key, (p, f) in caps.items()}
+
+
 def kernel_run(name):
     spec = json.loads((HERE / f"{name}.json").read_text()); actions = json.loads((HERE / f"{name}.actions.json").read_text())
-    k = AclNet(spec); out = []
+    k = AclNet(spec); out = []; caps = {}
     try:
+        caps = start_captures(k)
         for a in actions:
-            k.flush(); before = k.counters(); r = k.act(a); time.sleep(a.get("settle", 1)); after = k.counters()
-            out.append({"action": a, "result": r, "frames": {key: after[key] - before.get(key, 0) for key in after if after[key] - before.get(key, 0)}})
+            k.flush(); before = k.counters(); mark = read_caps(caps); r = k.act(a); time.sleep(a.get("settle", 1)); after = k.counters(); end = read_caps(caps)
+            lines = {}
+            for key, (p, f) in caps.items():
+                if end[key] > mark[key]:
+                    f.seek(mark[key]); lines[key] = f.read(end[key] - mark[key]).splitlines()
+            out.append({"action": a, "result": r, "frames": {key: after[key] - before.get(key, 0) for key in after if after[key] - before.get(key, 0)}, "decoded": lines})
     finally:
+        for p, f in caps.values(): p.kill(); os.unlink(f.name)
         k.close()
     return out
 
@@ -103,7 +126,8 @@ def main():
             summary = ("reached" if res.get("reached") else "not reached") + " · " + " → ".join(h["from"] or "*" for h in res["hops"]) if "hops" in res else \
                 ("ok" if res.get("ok") else res.get("error", "?")) + (f' from {res["from"]}' if res.get("from") else "")
             rows.append((name, what, summary, f'{sum(e["frames"].values())} frames on {len(e["frames"])} cable directions', "✓" if ok else "✗"))
-            if not ok: detail[f"{name}: {what}"] = {"engine": comparable(e["result"]), "linux": comparable(k["result"]), "frame_diffs": diffs}
+            if not ok: detail[f"{name}: {what}"] = {"engine": comparable(e["result"]), "linux": comparable(k["result"]), "frame_diffs": diffs,
+                                                           "linux_frames": {key: k.get("decoded", {}).get(key, []) for key in diffs}}
     md = ["| Network | Action | Engine result (same in Linux?) | Frames (engine = Linux, cable by cable?) | Match |", "|---|---|---|---|---|"]
     md += [f"| {a} | {b} | {c} | {d} | {e} |" for a, b, c, d, e in rows]
     (HERE / "results.md").write_text("\n".join(md) + "\n"); (HERE / "mismatches.json").write_text(json.dumps(detail, indent=1))
