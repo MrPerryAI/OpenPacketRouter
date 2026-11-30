@@ -103,6 +103,10 @@ def kernel_run(name):
 
 def inner():
     l3.sh("mount", "-t", "tmpfs", "none", "/run")
+    # One CPU for every process of the kernel side. veth delivers a burst of segments in the sender's softirq; if the receiving
+    # application runs on another CPU at that moment it owns the socket, the segments queue in the backlog and are coalesced, and the
+    # receiver sends fewer ACKs than `quickack 1` asks for (measured: 27 ACKs for 70 segments unpinned, 74 pinned).
+    if hasattr(os, "sched_setaffinity"): os.sched_setaffinity(0, {sorted(os.sched_getaffinity(0))[0]})
     print(json.dumps({name: kernel_run(name) for name in SPECS}))
 
 
