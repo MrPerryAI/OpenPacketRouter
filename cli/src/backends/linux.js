@@ -13,6 +13,9 @@
 
 import * as M from "../model.js";
 
+const IGMP_ATTRS = [["queryInterval", "mcast_query_interval", 1], ["queryResponseInterval", "mcast_query_response_interval", 1], ["membershipInterval", "mcast_membership_interval", 1],
+  ["querierInterval", "mcast_querier_interval", 1], ["lastMemberInterval", "mcast_last_member_interval", 1], ["lastMemberCount", "mcast_last_member_count", 0],
+  ["startupQueryCount", "mcast_startup_query_count", 0], ["startupQueryInterval", "mcast_startup_query_interval", 1]];
 const centis = s => String(Math.round(s * 100));
 
 export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(model)), labParity = false} = {}) {
@@ -42,11 +45,16 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     if (stp && !rstp) br.push(`priority ${g["bridge-priority"] ?? 32768}`, `hello_time ${centis(g["hello-time"] ?? 2)}`,
       `max_age ${centis(g["max-age"] ?? 20)}`, `forward_delay ${centis(g["forwarding-delay"] ?? 15)}`);
     if (M.fdb(model)["mac-aging-time"] !== undefined) br.push(`ageing_time ${centis(M.fdb(model)["mac-aging-time"])}`);
+    const ig = M.services(model).igmp;   // IGMP snooping (engine/src/igmp.js): the bridge's multicast settings; seconds become centiseconds, counts stay
+    if (ig) br.push("mcast_snooping 1", `mcast_querier ${ig.querier ? 1 : 0}`, ...IGMP_ATTRS.filter(([k]) => ig[k] !== undefined).map(([k, a, unit]) => `${a} ${unit ? centis(ig[k]) : ig[k]}`));
+    else if (labParity) br.push("mcast_snooping 0");   // the engine floods multicast on a switch without snooping; a kernel bridge snoops by default
     if (M.services(model).forwardLldp) br.push("group_fwd_mask 0x4000");   // let 01:80:c2:00:00:0e through the bridge
     if (vlanAware) br.push("vlan_filtering 1");
     out.push(br.join(" "));
     if (stp && g["openpacketrouter:bridge-address"]) out.push(`ip link set br0 address ${g["openpacketrouter:bridge-address"]}`);
-    out.push("ip link set br0 up");
+    // A querier starts its startup queries when the bridge comes up and again when a port is enabled; coming up after the ports are in gives one start (as the engine models it)
+    const lateUp = !!(ig && ig.querier && !stp);
+    if (!lateUp) out.push("ip link set br0 up");
     if (rstp) out.push("mstpctl setforcevers br0 rstp", `mstpctl settreeprio br0 0 ${(g["bridge-priority"] ?? 32768) >> 12}`, `mstpctl sethello br0 ${g["hello-time"] ?? 2}`,
       `mstpctl setmaxage br0 ${g["max-age"] ?? 20}`, `mstpctl setfdelay br0 ${g["forwarding-delay"] ?? 15}`);
     // port-channels: a bond in 802.3ad mode is the bridge port; its member cables are enslaved to it (their MAC becomes the bond's)
@@ -79,6 +87,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
       pushShaper(out, p, ifc);
       if (!bonds.includes(p)) out.push(`ip link set ${p} ${ifc && ifc.config.enabled === false ? "down" : "up"}`);
     }
+    if (lateUp) out.push("ip link set br0 up");
     // port mirroring: a clsact qdisc on each source port, a matchall filter per direction with `mirred egress mirror` to the destination
     for (const s of Object.values(M.monitor(model, false))) for (const [p, d] of Object.entries(s.sources)) {
       if (!hooks.has(p)) { out.push(`tc qdisc add dev ${p} clsact`); hooks.add(p); }

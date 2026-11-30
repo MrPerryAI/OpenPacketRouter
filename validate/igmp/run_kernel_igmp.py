@@ -15,7 +15,7 @@ Compared: the frames sent on every cable direction in every action, and S's mult
 bridges' own reports for 224.0.0.106 leave after a random delay. Not compared: the timing of a frame inside an action, and who answers a
 general query when several hosts could (the kernel picks a random delay).
 """
-import json, os, re, shutil, subprocess, sys, time
+import json, os, re, shlex, shutil, subprocess, sys, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -31,9 +31,14 @@ TUNABLES = {"queryInterval": ("mcast_query_interval", 100), "queryResponseInterv
             "startupQueryCount": ("mcast_startup_query_count", 1), "startupQueryInterval": ("mcast_startup_query_interval", 100)}
 
 
+RENDER = os.environ.get("IGMP_RENDER") == "cli"   # the bridges (and hosts) are configured only from `opr-cli SPEC DEVICE --render linux --lab-parity`
+CLI = ROOT / "cli" / "bin" / "opr-cli.mjs"
+
+
 class IgmpNet(l3.KernelNet):
-    def __init__(self, spec):
-        super().__init__(spec)
+    def __init__(self, spec, spec_file):
+        if RENDER: self._cabled(spec, spec_file)
+        else: super().__init__(spec)
         self.members = {}
         for n in spec["nodes"]:
             ns = self.ns[n["name"]]
@@ -42,6 +47,7 @@ class IgmpNet(l3.KernelNet):
                     for k, v in (("force_igmp_version", 2), ("igmpv2_unsolicited_report_interval", 1)):
                         l3.sysctl(ns, f"net.ipv4.conf.all.{k}", v); l3.sysctl(ns, f"net.ipv4.conf.{ifn}.{k}", v)
                 continue
+            if RENDER: continue
             g = n.get("igmp")
             l3.sh("ip", "-n", ns, "link", "set", "br0", "down")   # configure while down, so the startup queries use the settings (the bridge starts its querier when it comes up)
             br = lambda k, v: l3.sh("ip", "-n", ns, "link", "set", "br0", "type", "bridge", k, str(v))
@@ -53,10 +59,40 @@ class IgmpNet(l3.KernelNet):
             l3.sh("ip", "-n", ns, "link", "set", "br0", "up")
         time.sleep(0.2)
 
+    def _cabled(self, spec, spec_file):
+        """IGMP_RENDER=cli: veth cabling from the spec, every device's configuration only from the CLI's Linux rendering."""
+        self.spec = spec; self.procs = []; self.ifmap = {}
+        os.makedirs("/run/netns", exist_ok=True)
+        l3.no_ipv6()
+        self.ns = {n["name"]: "n-" + n["name"] for n in spec["nodes"]}
+        for n in spec["nodes"]:
+            ns = self.ns[n["name"]]; l3.sh("ip", "netns", "add", ns); l3.sh("ip", "-n", ns, "link", "set", "lo", "up")
+        for k, (a, b, *_rest) in enumerate(spec["links"]):
+            ta, tb = f"va{k}", f"vb{k}"
+            l3.sh("ip", "link", "add", ta, "type", "veth", "peer", "name", tb)
+            for tmp, ref in ((ta, a), (tb, b)):
+                node, ifn = ref.split(":"); l3.sh("ip", "link", "set", tmp, "netns", self.ns[node], "name", ifn)
+            self.ifmap[tuple(a.split(":"))] = b; self.ifmap[tuple(b.split(":"))] = a
+        for n in spec["nodes"]:
+            ns = self.ns[n["name"]]
+            cmds = [l for l in l3.sh("node", str(CLI), str(spec_file), n["name"], "--render", "linux", "--lab-parity").splitlines() if l.strip()]
+            for c in cmds:
+                r = subprocess.run(["ip", "netns", "exec", ns, *shlex.split(c)], capture_output=True, text=True)
+                if r.returncode != 0: raise RuntimeError(f"{n['name']}: `{c}` failed: {r.stderr.strip()}")
+
     def ip_of(self, host, iface=None):
         n = next(x for x in self.spec["nodes"] if x["name"] == host)
         ifn = iface or next(iter(n["ifaces"]))
         return n["ifaces"][ifn].split("/")[0]
+
+    def bridge_info(self):
+        """Diagnostic only (shown with a mismatch): each bridge's multicast settings as the kernel holds them."""
+        out = {}
+        for n in self.spec["nodes"]:
+            if n["kind"] == "switch":
+                d = json.loads(l3.sh("ip", "-n", self.ns[n["name"]], "-d", "-j", "link", "show", "br0"))[0]["linkinfo"]["info_data"]
+                out[n["name"]] = {k: v for k, v in d.items() if k.startswith("mcast_") and not isinstance(v, dict)}
+        return out
 
     def mdb(self, sw):
         n = next(x for x in self.spec["nodes"] if x["name"] == sw)
@@ -93,11 +129,11 @@ class IgmpNet(l3.KernelNet):
 
 def kernel_run(name):
     spec = json.loads((HERE / f"{name}.json").read_text()); actions = json.loads((HERE / f"{name}.actions.json").read_text())
-    k = IgmpNet(spec); out = []
+    k = IgmpNet(spec, HERE / f"{name}.json"); out = []
     try:
         for a in actions:
             before = k.counters()
-            if a["do"] == "wait": time.sleep(a["seconds"]); r = {}
+            if a["do"] == "wait": time.sleep(a["seconds"]); r = {"bridges": k.bridge_info()}
             else:
                 r = k.act(a)
                 if a["do"] != "igmpSnooping": time.sleep(SETTLE)
@@ -140,9 +176,10 @@ def main():
                     "multicast": lambda: f'{a["src"]} sends {a.get("count", 1)} to {a["group"]}', "igmpSnooping": lambda: f'{a["switch"]} groups and router ports'}[a["do"]]()
             res = (json.dumps(e["result"]["groups"]) + " routers " + ",".join(e["result"]["routers"])) if a["do"] == "igmpSnooping" else f'{sum(e["frames"].values())} frames on {len(e["frames"])} cable directions'
             rows.append((name, f"{i}. {what}", res, "✓" if ok else "✗"))
-            if not ok: detail[f"{name} step {i}: {what}"] = {"engine": comparable(a, e["result"]), "kernel": comparable(a, k["result"]), "kernel_mdb": k["result"].get("raw"), "frame_diffs (engine, kernel)": fd}
+            if not ok: detail[f"{name} step {i}: {what}"] = {"engine": comparable(a, e["result"]), "kernel": comparable(a, k["result"]), "kernel_bridges": k["result"].get("bridges"), "kernel_mdb": k["result"].get("raw"), "frame_diffs (engine, kernel)": fd}
     md = ["| Case | Step | Result (engine = Linux) | Match |", "|---|---|---|---|"] + [f"| {a} | {b} | {c} | {d} |" for a, b, c, d in rows]
-    (HERE / "results.md").write_text("\n".join(md) + "\n"); (HERE / "mismatches.json").write_text(json.dumps(detail, indent=1))
+    suffix = "-cli" if RENDER else ""
+    (HERE / f"results{suffix}.md").write_text("\n".join(md) + "\n"); (HERE / f"mismatches{suffix}.json").write_text(json.dumps(detail, indent=1))
     print("\n".join(md)); l3.gh_note("notice", "IGMP snooping results", "\n".join(md))
     if detail: print(json.dumps(detail, indent=1)[:6000]); l3.gh_note("error", "IGMP snooping engine vs Linux mismatch", json.dumps(detail)[:3500])
     return 0 if not detail else 1

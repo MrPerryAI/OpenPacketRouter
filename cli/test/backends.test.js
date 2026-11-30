@@ -42,6 +42,19 @@ test("linux: shaping and the DHCP relay", () => {
   assert.match(render("examples/dhcp-relay/spec.json", "R1", linuxCommands).join("\n"), /--dhcp-relay=10\.1\.0\.1,10\.0\.0\.1/);
 });
 
+test("linux: IGMP snooping settings become bridge mcast_* attributes (seconds as centiseconds); a switch without it gets snooping off under lab parity", () => {
+  const f = "examples/igmp-snooping/spec.json", b = engineBackend(spec(f));
+  const q = linuxCommands(b.getConfig("Q"), {kind: "switch", ports: b.ports("Q")}).find(l => l.startsWith("ip link add br0"));
+  assert.match(q, /mcast_snooping 1 mcast_querier 1 mcast_query_interval 360000 mcast_query_response_interval 100 /);
+  assert.match(q, /mcast_last_member_count 1 mcast_startup_query_count 1 mcast_startup_query_interval 100$/);
+  const s = linuxCommands(b.getConfig("S"), {kind: "switch", ports: b.ports("S")}).find(l => l.startsWith("ip link add br0"));
+  assert.match(s, /mcast_querier 0 /);
+  const plain = engineBackend(spec("examples/span-mirror/spec.json"));
+  const off = linuxCommands(plain.getConfig("SW"), {kind: "switch", ports: plain.ports("SW"), labParity: true}).find(l => l.startsWith("ip link add br0"));
+  assert.match(off, /mcast_snooping 0/);
+  assert.doesNotMatch(linuxCommands(plain.getConfig("SW"), {kind: "switch", ports: plain.ports("SW")}).find(l => l.startsWith("ip link add br0")), /mcast/);
+});
+
 test("frr and openwrt stubs render addresses and static routes", () => {
   const f = render("validate/l3/fti-routed.json", "R-NOC", frrConfig);
   assert.match(f, /^hostname R-NOC/); assert.match(f, /interface lan\n ip address 10\.0\.0\.1\/24/); assert.match(f, /\nip route /);

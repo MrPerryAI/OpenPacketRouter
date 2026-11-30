@@ -18,3 +18,5 @@ The kernel's tunables follow the spec (`queryInterval` → `mcast_query_interval
 - The first action of each case (the bridges start, Q's startup query and each bridge's report for 224.0.0.106, which waits a random time).
 - When inside an action a frame is sent; which of several members answers a general query first (the kernel picks a random delay, the engine uses half the maximum).
 - IGMPv3, querier election between two queriers, fast leave, static router and group entries, VLAN-aware bridges.
+
+**`IGMP_RENDER=cli`**: the same comparison, but each device is configured only from `opr-cli SPEC DEVICE --render linux --lab-parity` (the bridge's `mcast_snooping`, `mcast_querier` and timer settings come from the CLI model, not from this runner); only the hosts' IGMPv2 pins are added by the harness. Results go to `results-cli.md` and `mismatches-cli.json`.
