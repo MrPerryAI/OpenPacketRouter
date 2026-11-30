@@ -114,6 +114,7 @@ const SKIPPED = [
   [/^lldp\b/, "LLDP"],
   [/^switchport port-security\b/, "port security"],
   [/^storm-control\b/, "storm control"],
+  [/^ip igmp snooping\b/, "IGMP snooping"],
   [/^monitor session\b/, "port mirroring (SPAN)"],
   [/^mac address-table\b/, "MAC address table settings"],
   [/^ip dhcp snooping\b/, "DHCP snooping"],

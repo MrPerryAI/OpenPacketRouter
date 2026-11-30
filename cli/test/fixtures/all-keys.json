@@ -283,6 +283,17 @@
     "hello": 1,
     "maxAge": 6,
     "forwardDelay": 4
+   },
+   "igmp": {
+    "querier": true,
+    "queryInterval": 60,
+    "queryResponseInterval": 5,
+    "membershipInterval": 130,
+    "querierInterval": 125,
+    "lastMemberInterval": 2,
+    "lastMemberCount": 3,
+    "startupQueryCount": 3,
+    "startupQueryInterval": 15
    }
   }
  ],

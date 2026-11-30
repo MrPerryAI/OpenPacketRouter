@@ -25,6 +25,14 @@ export const SHOWS = {
     if (!s) return {json: {enabled: false}, text: "DHCP snooping is off (ip dhcp snooping)."};
     return {json: {enabled: true, trusted: s.trusted, dropped: s.dropped}, text: ["DHCP snooping is on.", "Trusted ports: " + (s.trusted.join(", ") || "none"), "Server messages dropped on untrusted ports: " + (Object.entries(s.dropped).map(([p, c]) => `${p} ${c}`).join(", ") || "none")].join("\n")};
   },
+  "show.igmp-snooping": ctx => {
+    const g = ctx.state().igmp, cfg = M.services(ctx.model).igmp;
+    if (!g) return {json: {enabled: false}, text: "IGMP snooping is off (ip igmp snooping)."};
+    const groups = Object.entries(g.groups);
+    return {json: {enabled: true, querier: g.querier, querierPresent: g.querierExists, routerPorts: g.routers, groups: g.groups, settings: cfg || {}},
+      text: ["IGMP snooping is on" + (g.querier ? ", this switch is the querier." : "."), "A querier is " + (g.querierExists ? "present." : "not known yet: multicast is flooded."), "Router ports: " + (g.routers.join(", ") || "none"),
+        ...(groups.length ? ["Group  Ports", ...groups.map(([a, p]) => `${a}  ${p.join(", ")}`)] : ["No groups joined."])].join("\n")};
+  },
   "show.vrrp": ctx => {
     const cfg = M.services(ctx.model).vrrp || [], live = ctx.state().vrrp || [];
     const rows = cfg.map(g => {

@@ -227,6 +227,14 @@
    "readme": "span-mirror/README.md"
   },
   {
+   "id": "igmp-snooping",
+   "name": "IGMP snooping and the querier",
+   "about": "A switch sends multicast only to the ports that joined the group (and to the router port) once a querier is on the segment; a leave takes the port out a second later.",
+   "spec": "igmp-snooping/spec.json",
+   "actions": "igmp-snooping/actions.json",
+   "readme": "igmp-snooping/README.md"
+  },
+  {
    "id": "ipv6-autoconfig",
    "name": "IPv6 autoconfiguration: router advertisements and SLAAC",
    "about": "A router announces a network; hosts build their own addresses and default route from it.",

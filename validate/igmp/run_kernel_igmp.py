@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""IGMP snooping and the querier: the engine vs real Linux bridges (mcast_snooping, mcast_querier), frame for frame.
+
+    sudo python3 validate/igmp/run_kernel_igmp.py      # on a Mac: inside a privileged Linux container
+
+Each case is a network (hosts A, B, C on a snooping bridge S, whose port pq leads to a second bridge Q, the querier) and a list of actions run on the
+engine and on kernel bridges in network namespaces: a host joins or leaves a group (a process holding IP_ADD_MEMBERSHIP, killed to leave), a host
+sends multicast datagrams, time passes. The kernel's tunables are pinned to the values the spec gives (centiseconds: mcast_query_interval,
+mcast_query_response_interval, mcast_membership_interval, mcast_querier_interval, mcast_last_member_interval, mcast_last_member_count,
+mcast_startup_query_count, mcast_startup_query_interval), and the hosts to IGMPv2 with a 1 ms unsolicited report interval
+(force_igmp_version=2, igmpv2_unsolicited_report_interval=1).
+
+Compared: the frames sent on every cable direction in every action, and S's multicast database (group -> member ports) and router ports at each
+`igmpSnooping` step, exactly. The first action of every case (a wait while the bridges start up and the querier is found) is not compared: the
+bridges' own reports for 224.0.0.106 leave after a random delay. Not compared: the timing of a frame inside an action, and who answers a
+general query when several hosts could (the kernel picks a random delay).
+"""
+import json, os, re, shutil, subprocess, sys, time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+sys.path.insert(0, str(ROOT / "validate" / "l3"))
+import run_kernel_l3 as l3  # noqa: E402
+
+CASES = ["igmp", "two", "noquerier", "query"]
+SETTLE = 0.5   # seconds the kernel gets after a join, leave or send: the engine stops when nothing but the bridges' own timers is left, so
+               # the window must be long enough for a host's answer and short enough to end before a timer a second away (the query after a leave)
+TUNABLES = {"queryInterval": ("mcast_query_interval", 100), "queryResponseInterval": ("mcast_query_response_interval", 100), "membershipInterval": ("mcast_membership_interval", 100),
+            "querierInterval": ("mcast_querier_interval", 100), "lastMemberInterval": ("mcast_last_member_interval", 100), "lastMemberCount": ("mcast_last_member_count", 1),
+            "startupQueryCount": ("mcast_startup_query_count", 1), "startupQueryInterval": ("mcast_startup_query_interval", 100)}
+
+
+class IgmpNet(l3.KernelNet):
+    def __init__(self, spec):
+        super().__init__(spec)
+        self.members = {}
+        for n in spec["nodes"]:
+            ns = self.ns[n["name"]]
+            if n["kind"] != "switch":
+                for ifn in (n.get("ifaces") or {}):
+                    for k, v in (("force_igmp_version", 2), ("igmpv2_unsolicited_report_interval", 1)):
+                        l3.sysctl(ns, f"net.ipv4.conf.all.{k}", v); l3.sysctl(ns, f"net.ipv4.conf.{ifn}.{k}", v)
+                continue
+            g = n.get("igmp")
+            l3.sh("ip", "-n", ns, "link", "set", "br0", "down")   # configure while down, so the startup queries use the settings (the bridge starts its querier when it comes up)
+            br = lambda k, v: l3.sh("ip", "-n", ns, "link", "set", "br0", "type", "bridge", k, str(v))
+            br("mcast_snooping", 1 if g else 0)
+            if g:
+                br("mcast_querier", 1 if g.get("querier") else 0)
+                for key, (attr, scale) in TUNABLES.items():
+                    if key in g: br(attr, int(round(g[key] * scale)))
+            l3.sh("ip", "-n", ns, "link", "set", "br0", "up")
+        time.sleep(0.2)
+
+    def ip_of(self, host, iface=None):
+        n = next(x for x in self.spec["nodes"] if x["name"] == host)
+        ifn = iface or next(iter(n["ifaces"]))
+        return n["ifaces"][ifn].split("/")[0]
+
+    def mdb(self, sw):
+        n = next(x for x in self.spec["nodes"] if x["name"] == sw)
+        ports = {l["ifname"] for l in json.loads(l3.sh("ip", "-n", self.ns[sw], "-j", "link", "show")) if l["ifname"] not in ("lo", "br0")}
+        groups, routers = {}, []
+        for line in l3.nsx(self.ns[sw], "bridge", "-d", "mdb", "show").splitlines():
+            m = re.match(r"dev (\S+) port (\S+) grp (\S+)", line)
+            if m:
+                if m[2] in ports and not m[3].startswith("224.0.0."): groups.setdefault(m[3], []).append(m[2])
+                continue
+            m = re.match(r"router ports on \S+: (.*)", line)
+            if m: routers = sorted(t for t in m[1].split() if t in ports)
+        return {"groups": {g: sorted(p) for g, p in sorted(groups.items())}, "routers": routers, "raw": l3.nsx(self.ns[sw], "bridge", "-d", "mdb", "show")}
+
+    def act(self, a):
+        d = a["do"]
+        if d == "igmpJoin":
+            p = subprocess.Popen(["ip", "netns", "exec", self.ns[a["src"]], sys.executable, str(HERE / "join.py"), a["group"], self.ip_of(a["src"], a.get("iface"))], stdout=subprocess.PIPE, text=True)
+            p.stdout.readline(); self.members[(a["src"], a["group"])] = p
+            return {"joined": True}
+        if d == "igmpLeave":
+            p = self.members.pop((a["src"], a["group"])); p.terminate(); p.wait()
+            return {"left": True}
+        if d == "multicast":
+            return json.loads(l3.nsx(self.ns[a["src"]], sys.executable, str(HERE / "mcast.py"), a["group"], str(a["port"]), str(a.get("count", 1)), str(a.get("size", 20)), self.ip_of(a["src"], a.get("iface"))))
+        if d == "igmpSnooping":
+            s = self.mdb(a["switch"]); return {"groups": s["groups"], "routers": s["routers"], "raw": s["raw"]}
+        return super().act(a)
+
+    def close(self):
+        for p in self.members.values(): p.kill()
+        super().close()
+
+
+def kernel_run(name):
+    spec = json.loads((HERE / f"{name}.json").read_text()); actions = json.loads((HERE / f"{name}.actions.json").read_text())
+    k = IgmpNet(spec); out = []
+    try:
+        for a in actions:
+            before = k.counters()
+            if a["do"] == "wait": time.sleep(a["seconds"]); r = {}
+            else:
+                r = k.act(a)
+                if a["do"] != "igmpSnooping": time.sleep(SETTLE)
+            after = k.counters()
+            out.append({"action": a, "result": r, "frames": {key: after[key] - before.get(key, 0) for key in after if after[key] - before.get(key, 0)}})
+    finally:
+        k.close()
+    return out
+
+
+def inner():
+    l3.sh("mount", "-t", "tmpfs", "none", "/run")
+    print(json.dumps({name: kernel_run(name) for name in CASES}))
+
+
+def comparable(a, r):
+    if a["do"] == "igmpSnooping": return {"groups": r["groups"], "routers": r["routers"]}
+    return None if a["do"] == "wait" else r
+
+
+def main():
+    if os.geteuid() != 0 or not shutil.which("unshare") or not shutil.which("ip") or not shutil.which("bridge"):
+        print("Needs root, `unshare`, iproute2 (ip, bridge)."); return 1 if os.environ.get("GITHUB_ACTIONS") else 0   # in CI a missing tool is an error, not a skip
+    proc = subprocess.run(["unshare", "-n", "-m", sys.executable, __file__, "--inner"], capture_output=True, text=True, timeout=900)
+    if proc.returncode:
+        print("kernel side failed:\n" + proc.stderr[-3000:]); l3.gh_note("error", "IGMP kernel side failed", proc.stderr[-6000:]); return 1
+    kern = json.loads(proc.stdout)
+    rows, detail = [], {}
+    for name in CASES:
+        eng = json.loads(l3.sh("node", str(ROOT / "engine" / "tools" / "run_spec.mjs"), str(HERE / f"{name}.json"), str(HERE / f"{name}.actions.json")))
+        if len(eng) != len(kern[name]): detail[f"{name}: step count"] = {"engine": len(eng), "kernel": len(kern[name])}
+        for i, (e, k) in enumerate(zip(eng, kern[name])):
+            a = e["action"]
+            if i == 0: continue   # start-up: see the module comment
+            same = comparable(a, e["result"]) == comparable(a, k["result"])
+            keys = sorted(set(e["frames"]) | set(k["frames"]))
+            fd = {key: (e["frames"].get(key, 0), k["frames"].get(key, 0)) for key in keys if e["frames"].get(key, 0) != k["frames"].get(key, 0)}
+            ok = same and not fd
+            what = {"wait": lambda: f'wait {a["seconds"]} s', "igmpJoin": lambda: f'{a["src"]} joins {a["group"]}', "igmpLeave": lambda: f'{a["src"]} leaves {a["group"]}',
+                    "multicast": lambda: f'{a["src"]} sends {a.get("count", 1)} to {a["group"]}', "igmpSnooping": lambda: f'{a["switch"]} groups and router ports'}[a["do"]]()
+            res = (json.dumps(e["result"]["groups"]) + " routers " + ",".join(e["result"]["routers"])) if a["do"] == "igmpSnooping" else f'{sum(e["frames"].values())} frames on {len(e["frames"])} cable directions'
+            rows.append((name, f"{i}. {what}", res, "✓" if ok else "✗"))
+            if not ok: detail[f"{name} step {i}: {what}"] = {"engine": comparable(a, e["result"]), "kernel": comparable(a, k["result"]), "kernel_mdb": k["result"].get("raw"), "frame_diffs (engine, kernel)": fd}
+    md = ["| Case | Step | Result (engine = Linux) | Match |", "|---|---|---|---|"] + [f"| {a} | {b} | {c} | {d} |" for a, b, c, d in rows]
+    (HERE / "results.md").write_text("\n".join(md) + "\n"); (HERE / "mismatches.json").write_text(json.dumps(detail, indent=1))
+    print("\n".join(md)); l3.gh_note("notice", "IGMP snooping results", "\n".join(md))
+    if detail: print(json.dumps(detail, indent=1)[:6000]); l3.gh_note("error", "IGMP snooping engine vs Linux mismatch", json.dumps(detail)[:3500])
+    return 0 if not detail else 1
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--inner"]: inner()
+    else: sys.exit(main())

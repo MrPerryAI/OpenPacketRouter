@@ -7,6 +7,7 @@ import {formatVlanList} from "./types.js";
 const STP_GLOBAL = [["bridge-priority", "priority"], ["hello-time", "hello-time"], ["max-age", "max-age"],
   ["forwarding-delay", "forward-time"], ["openpacketrouter:bridge-address", "bridge-address"]];
 
+const IGMP_TIMERS = [["queryInterval", "query-interval"], ["queryResponseInterval", "query-response-interval"], ["membershipInterval", "membership-interval"], ["querierInterval", "querier-interval"], ["lastMemberInterval", "last-member-interval"], ["lastMemberCount", "last-member-count"], ["startupQueryCount", "startup-query-count"], ["startupQueryInterval", "startup-query-interval"]];
 /** Lines of configuration (no "!" separators); `ports` lists every interface to print, in order. */
 export function configLines(model, {kind, ports}) {
   const out = [`hostname ${M.hostname(model)}`, "!"];
@@ -21,6 +22,12 @@ export function configLines(model, {kind, ports}) {
   }
   if (!sw && M.services(model).dad) out.push("ipv6 dad", "!");
   if (sw && M.services(model).dhcpSnooping) out.push("ip dhcp snooping", "!");
+  if (sw && M.services(model).igmp) {
+    const g = M.services(model).igmp; out.push("ip igmp snooping");
+    if (g.querier) out.push("ip igmp snooping querier");
+    for (const [k, c] of IGMP_TIMERS) if (g[k] !== undefined) out.push(`ip igmp snooping ${c} ${g[k]}`);
+    out.push("!");
+  }
   if (sw && M.stpEnabled(model)) {
     out.push("spanning-tree");
     const g = M.stpGlobal(model);
