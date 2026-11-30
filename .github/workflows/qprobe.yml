@@ -1,0 +1,10 @@
+name: qprobe
+on:
+  push:
+    branches: [stp-vlan-tcpprobe]
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo env "PATH=$PATH" python3 validate/tcp/qprobe.py
