@@ -37,6 +37,8 @@ export function configLines(model, {kind, ports}) {
   // access lists come before the interfaces that apply them, so replaying the text finds each list
   const acls = M.services(model).acl;
   if (acls) for (const [name, rules] of Object.entries(acls.lists)) out.push(`ip access-list ${name}`, ...rules.map(r => ` ${ruleText(r)}`), "!");
+  const o6 = M.services(model).ospf6;   // before the interfaces: their `ospf6 enable` lines need the process
+  if (o6) out.push("router ospf6", ...(o6.routerId ? [` router-id ${o6.routerId}`] : []), "!");
   const og = M.ospf(model);
   // Networks and passive interfaces that name an interface come after the interface blocks: replaying the text, the
   // interface must have its address before the router process can refer to it.
@@ -117,6 +119,12 @@ export function configLines(model, {kind, ports}) {
         if (t["hello-interval"] !== undefined) out.push(` ospf hello-interval ${t["hello-interval"]}`);
         if (t["dead-interval"] !== undefined) out.push(` ospf dead-interval ${t["dead-interval"]}`);
         if (t["retransmission-interval"] !== undefined) out.push(` ospf retransmit-interval ${t["retransmission-interval"]}`);
+      }
+      const o6i = M.services(model).ospf6?.interfaces?.[name];
+      if (o6i) {
+        out.push(" ospf6 enable");
+        if (o6i.passive) out.push(" ospf6 passive");
+        for (const [leaf, kw] of [["cost", "cost"], ["priority", "priority"], ["hello", "hello-interval"], ["dead", "dead-interval"], ["retransmit", "retransmit-interval"]]) if (o6i[leaf] !== undefined) out.push(` ospf6 ${kw} ${o6i[leaf]}`);
       }
       const sh = ifc["openpacketrouter:shaper"];
       if (sh) out.push(` shape rate ${sh.rate} burst ${sh.burst} limit ${sh.limit}`);
