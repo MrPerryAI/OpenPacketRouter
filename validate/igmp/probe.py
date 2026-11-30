@@ -27,12 +27,23 @@ def inner():
         sh("ip", "netns", "exec", h, "sysctl", "-qw", "net.ipv6.conf.all.disable_ipv6=1", "net.ipv6.conf.default.disable_ipv6=1")
         for k in ("force_igmp_version=2", "igmpv2_unsolicited_report_interval=1", "igmpv3_unsolicited_report_interval=1"):
             sh("ip", "netns", "exec", h, "sysctl", "-w", f"net.ipv4.conf.all.{k}", f"net.ipv4.conf.eth0.{k}".replace(" ", "")).strip()[:200]
+    sh("ip", "netns", "add", "q")
+    sh("ip", "link", "add", "pq", "type", "veth", "peer", "name", "q0", "netns", "q")
+    sh("ip", "-n", "q", "link", "add", "brq", "type", "bridge", "stp_state", "0")
+    sh("ip", "-n", "q", "link", "set", "brq", "address", "02:00:00:00:00:77")
+    sh("ip", "-n", "q", "link", "set", "q0", "address", "02:00:00:00:00:78"); sh("ip", "-n", "q", "link", "set", "q0", "master", "brq")
+    sh("ip", "link", "set", "pq", "master", "br0")
+    sh("ip", "netns", "exec", "q", "sysctl", "-qw", "net.ipv6.conf.all.disable_ipv6=1", "net.ipv6.conf.default.disable_ipv6=1")
     sh("sysctl", "-qw", "net.ipv6.conf.all.disable_ipv6=1", "net.ipv6.conf.default.disable_ipv6=1")
-    for k, v in (("mcast_snooping", "1"), ("mcast_querier", os.environ.get("QUERIER", "1")), ("mcast_query_response_interval", "100"), ("mcast_query_interval", "1000"), ("mcast_startup_query_interval", "1000"), ("mcast_startup_query_count", "1"), ("mcast_last_member_interval", "100"), ("mcast_last_member_count", "1")):
+    for k, v in (("mcast_snooping", "1"), ("mcast_querier", "0"), ("mcast_query_response_interval", "100"), ("mcast_query_interval", "1000"), ("mcast_startup_query_interval", "1000"), ("mcast_startup_query_count", "1"), ("mcast_last_member_interval", "100"), ("mcast_last_member_count", "1")):
         sh("ip", "link", "set", "br0", "type", "bridge", k, v)
-    for p in ("br0", "pa", "pb", "pc"): sh("ip", "link", "set", p, "up")
+    for k, v in (("mcast_snooping", "1"), ("mcast_querier", "1"), ("mcast_startup_query_count", "1"), ("mcast_startup_query_interval", "100"), ("mcast_query_interval", "360000"), ("mcast_querier_interval", "360000"), ("mcast_membership_interval", "360000"), ("mcast_last_member_interval", "100"), ("mcast_last_member_count", "1")):
+        sh("ip", "-n", "q", "link", "set", "brq", "type", "bridge", k, v)
+    for k, v in (("mcast_querier_interval", "360000"), ("mcast_membership_interval", "360000"), ("mcast_last_member_interval", "100"), ("mcast_last_member_count", "1")): sh("ip", "link", "set", "br0", "type", "bridge", k, v)
+    for p in ("br0", "pa", "pb", "pc", "pq"): sh("ip", "link", "set", p, "up")
+    sh("ip", "-n", "q", "link", "set", "q0", "up"); sh("ip", "-n", "q", "link", "set", "brq", "up")
     print(sh("ip", "-d", "link", "show", "br0").strip().split("bridge")[1][:400])
-    caps = {p: subprocess.Popen(["tcpdump", "-l", "-n", "-e", "-tt", "-Q", "inout", "-i", p, "not", "ip6"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) for p in ("pa", "pb", "pc")}
+    caps = {p: subprocess.Popen(["tcpdump", "-l", "-n", "-e", "-tt", "-Q", "inout", "-i", p, "not", "ip6"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) for p in ("pa", "pb", "pc", "pq")}
     time.sleep(1.5)
     joiner = '''
 import socket, struct, sys, time
@@ -49,8 +60,8 @@ for i in range(3): s.sendto(b"x" * 20, ("239.1.1.1", 9000))
 '''
     def send(tag):
         print("--- send", tag, flush=True); sh("ip", "netns", "exec", "a", sys.executable, "-c", sender); time.sleep(1)
-    def mdb(): print("mdb:", sh("bridge", "mdb", "show").strip() or "(empty)", flush=True)
-    send("no members"); mdb()
+    def mdb(): print("mdb:", sh("bridge", "mdb", "show").strip() or "(empty)", "| S:", sh("bridge", "-d", "link", "show", "dev", "pq").strip().split("mcast_router")[1][:3], "| Q:", sh("bridge", "-n", "q", "mdb", "show").strip() if False else sh("ip", "netns", "exec", "q", "bridge", "mdb", "show").strip() or "(empty)", flush=True)
+    time.sleep(3); mdb(); send("no members"); mdb()
     j = subprocess.Popen(["ip", "netns", "exec", "b", sys.executable, "-c", joiner, "6"]); time.sleep(1)
     print("--- b joined"); mdb(); send("b is a member"); send("b is a member again")
     j.wait(); time.sleep(1); print("--- b left"); mdb(); send("after leave")
