@@ -23,8 +23,9 @@ def http(c):
 
 def serve(c, discard=False, delay=0):
     time.sleep(delay)      # "slow": a reader that reads nothing for one second (small receive buffer)
+    size = max(65535, c.getsockopt(socket.SOL_SOCKET, socket.SO_RCVLOWAT))   # recv() waits for min(SO_RCVLOWAT, size) bytes
     while True:
-        d = c.recv(65535)
+        d = c.recv(size)
         if not d: break
         if not discard: c.sendall(d)
     c.close()
@@ -33,9 +34,17 @@ def serve(c, discard=False, delay=0):
 def listen(port):
     s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     if KINDS.get(str(port)) == "slow": s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+    # quickack: with every process on one CPU the reader cannot run during a burst, so a default 128 KB buffer fills and the last segment of a
+    # 40-segment flight waits for a window update (measured: flights 10 20 39 1); a big buffer keeps the window out of the comparison
+    if KINDS.get(str(port)) == "quickack": s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4 << 20)
     s.bind(("0.0.0.0", port)); s.listen(16)
     while True:
-        c, _ = s.accept(); threading.Thread(target=http if KINDS.get(str(port)) == "http" else serve, args=(c,) if KINDS.get(str(port)) == "http" else (c, port == 9 or KINDS.get(str(port)) in ("discard", "slow"), 1.0 if KINDS.get(str(port)) == "slow" else 0), daemon=True).start()
+        c, _ = s.accept()
+        # quickack: the reader must not touch the socket while segments arrive. A reader inside recv() owns the socket, the softirq queues
+        # the segments in the backlog and coalesces them, and Linux sends fewer ACKs than `quickack 1` asks for (a race: 38 to 74 ACKs for
+        # 70 segments). With SO_RCVLOWAT above everything the client sends, recv() sleeps until the FIN.
+        if KINDS.get(str(port)) == "quickack": c.setsockopt(socket.SOL_SOCKET, socket.SO_RCVLOWAT, 1 << 22)
+        threading.Thread(target=http if KINDS.get(str(port)) == "http" else serve, args=(c,) if KINDS.get(str(port)) == "http" else (c, port == 9 or KINDS.get(str(port)) in ("discard", "slow", "quickack"), 1.0 if KINDS.get(str(port)) == "slow" else 0), daemon=True).start()
 
 
 for p in sys.argv[1:]: threading.Thread(target=listen, args=(int(p),), daemon=True).start()

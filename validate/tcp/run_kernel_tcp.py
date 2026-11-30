@@ -17,7 +17,7 @@ ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT / "validate" / "l3"))
 import run_kernel_l3 as l3  # noqa: E402
 
-SPECS = ["tcp-lan", "tcp-loss", "tcp-http", "tcp-http-big", "tcp-window", "tcp-close", "tcp-fastrx"]
+SPECS = ["tcp-lan", "tcp-loss", "tcp-http", "tcp-http-big", "tcp-window", "tcp-close", "tcp-fastrx", "tcp-cwnd"]
 
 
 class TcpNet(l3.KernelNet):
@@ -39,12 +39,30 @@ class TcpNet(l3.KernelNet):
                     l3.sh("ip", "-n", self.ns[node], "link", "set", ifn, "txqueuelen", "1000")
                     l3.sh("tc", "-n", self.ns[node], "qdisc", "replace", "dev", ifn, "root", "tbf",
                           "rate", str(sh["rate"]), "burst", str(sh["burst"]), "limit", str(sh["limit"]))
+        for a, b, *rest in spec["links"]:                 # a link delay (ms, third element) is netem delay on both ends
+            if rest and rest[0] and not (rest[1:] and "shape" in rest[1]):
+                for ref in (a, b):
+                    node, ifn = ref.split(":"); l3.sh("tc", "-n", self.ns[node], "qdisc", "replace", "dev", ifn, "root", "netem", "delay", f"{rest[0]}ms")
+        if spec["name"] == "TCP congestion window":
+            # Linux's default CUBIC grows by wall-clock time; the engine models Reno (RFC 5681), so pin it
+            for ns in self.ns.values():
+                l3.nsx(ns, "sh", "-c", "echo reno > /proc/sys/net/ipv4/tcp_congestion_control")
+                # GRO would merge the segments of a burst into one before TCP sees them, so Linux would acknowledge fewer
+                # segments than the engine's one-ACK-per-two-segments model; pin it off like the other receive offloads
+                l3.nsx(ns, "sh", "-c", "for i in $(ls /sys/class/net); do ethtool -K $i gro off lro off tso off gso off 2>/dev/null; done; true")
         if spec["name"] == "TCP fast retransmit":
             # Linux recovers losses with SACK and RACK; the engine models the classic duplicate-ACK rule (RFC 5681) that works without them
             for ns in self.ns.values():
                 l3.nsx(ns, "sh", "-c", "echo 0 > /proc/sys/net/ipv4/tcp_sack; echo 0 > /proc/sys/net/ipv4/tcp_recovery")
         for n in spec["nodes"]:
             ports = (n.get("services") or {}).get("tcp")
+            if ports and "quickack" in ports.values():
+                # A quickack service: the kernel acknowledges every segment at once when the route to the peer carries `quickack 1`
+                # (tcp_in_quickack_mode checks RTAX_QUICKACK; the TCP_QUICKACK socket option only lasts until the next ACK and does not do this)
+                ifn = next(iter(n["ifaces"]))
+                for o in spec["nodes"]:
+                    for oip in ((o.get("ifaces") or {}).values() if o is not n else []):
+                        l3.nsx(self.ns[n["name"]], "ip", "route", "replace", oip.split("/")[0] + "/32", "dev", ifn, "quickack", "1")
             if ports:
                 env = {**os.environ, "OPR_KINDS": json.dumps(ports), "OPR_PAGES": json.dumps((n.get("services") or {}).get("http") or {})}
                 self.procs.append(subprocess.Popen(["ip", "netns", "exec", self.ns[n["name"]], sys.executable, str(HERE / "tcp_server.py"), *ports.keys()], env=env))
@@ -66,7 +84,7 @@ class TcpNet(l3.KernelNet):
         ifn = next(iter(node["ifaces"]))
         p = subprocess.run(["ip", "netns", "exec", self.ns[a["src"]], sys.executable, str(HERE / "tcp_probe.py"), ifn, a["dst"], str(a["port"]),
                             str(a.get("size", 100)), str(a.get("timeout", 5)), "1" if a.get("discard") else "0", str(a.get("pause", 0))],
-                           capture_output=True, text=True, timeout=60, env={**os.environ, **({"OPR_HTTP_PATH": a["http"]} if "http" in a else {})})
+                           capture_output=True, text=True, timeout=60, env={**os.environ, **({"OPR_HTTP_PATH": a["http"]} if "http" in a else {}), **({"OPR_FLIGHTS": "1"} if a.get("flights") else {})})
         return json.loads(p.stdout)
 
 
@@ -85,17 +103,21 @@ def kernel_run(name):
 
 def inner():
     l3.sh("mount", "-t", "tmpfs", "none", "/run")
+    # One CPU for every process of the kernel side. veth delivers a burst of segments in the sender's softirq; if the receiving
+    # application runs on another CPU at that moment it owns the socket, the segments queue in the backlog and are coalesced, and the
+    # receiver sends fewer ACKs than `quickack 1` asks for (measured: 27 ACKs for 70 segments unpinned, 74 pinned).
+    if hasattr(os, "sched_setaffinity"): os.sched_setaffinity(0, {sorted(os.sched_getaffinity(0))[0]})
     print(json.dumps({name: kernel_run(name) for name in SPECS}))
 
 
 # Linux over a zero-latency veth pair sends the first segment of a write, then handles its ACK (softirq) before the
 # rest of the write leaves; the engine sends the whole write at one instant. The segments and ACKs and their order
 # within each direction are identical, so for these specs the two directions are compared separately.
-PER_DIRECTION = {"tcp-loss", "tcp-close", "tcp-fastrx", "tcp-http", "tcp-http-big", "tcp-window"}
+PER_DIRECTION = {"tcp-cwnd", "tcp-loss", "tcp-close", "tcp-fastrx", "tcp-http", "tcp-http-big", "tcp-window"}
 
 
 def comparable(r, name=None):
-    r = {k: v for k, v in r.items() if k not in ("rtt_ms", "times_s")}
+    r = {k: v for k, v in r.items() if k not in ("rtt_ms", "times_s", "ack_log")}
     if name != "tcp-window": r.pop("win", None)   # advertised windows are compared where a receive buffer is pinned (SO_RCVBUF)
     if name in PER_DIRECTION and "wire" in r:
         r["wire"] = {d: [w for w in r["wire"] if w.startswith(d + " ")] for d in ("out", "in")}
@@ -125,12 +147,22 @@ def main():
             what = f'tcp {a["src"]} → {a["dst"]}:{a["port"]}' + (f' (GET {a["http"]})' if "http" in a and res.get("ok") else f' ({a.get("size", 100)} bytes)' if res.get("ok") else "")
             summary = ((f'HTTP {res["status"]}, {res["bytes"]} body bytes' if "status" in res else f'echo of {res["bytes"]} bytes') if res.get("ok") else res.get("error")) + " · " + " ".join(w.replace("out ", ">").replace("in ", "<") for w in res["wire"])
             rows.append((name, what, summary, f'{sum(e["frames"].values())} frames on {len(e["frames"])} cable directions', "✓" if ok else "✗"))
-            if not ok: detail[f"{name}: {what}"] = {"engine": comparable(e["result"], name), "kernel": comparable(k["result"], name), "kernel_times_s": k["result"].get("times_s"), "frame_diffs": fd}
+            if not ok: detail[f"{name}: {what}"] = {"engine": comparable(e["result"], name), "kernel": comparable(k["result"], name), "kernel_times_s": k["result"].get("times_s"), "kernel_ack_log": k["result"].get("ack_log"), "frame_diffs": fd}
     md = ["| Network | Action | Engine result and client-side segments (same in Linux?) | Frames (engine = Linux, cable by cable?) | Match |", "|---|---|---|---|---|"]
     md += [f"| {a} | {b} | {c} | {d} | {e} |" for a, b, c, d, e in rows]
     (HERE / "results.md").write_text("\n".join(md) + "\n")
     (HERE / "mismatches.json").write_text(json.dumps(detail, indent=1))
     print("\n".join(md))
+    for key, d in detail.items():      # a short summary first: the full dump below is cut off in the log
+        e, k = d.get("engine"), d.get("kernel")
+        if not isinstance(e, dict) or not isinstance(k, dict): continue
+        print(f"MISMATCH {key}")
+        for f in sorted(set(e) | set(k)):
+            if f != "wire" and e.get(f) != k.get(f): print(f"  {f}: engine {str(e.get(f))[:200]} | linux {str(k.get(f))[:200]}")
+        for side in ("out", "in"):
+            a, b = (e.get("wire") or {}).get(side, []), (k.get("wire") or {}).get(side, [])
+            i = next((n for n, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+            if a != b: print(f"  wire {side}: engine {len(a)} frames, linux {len(b)}; first difference at {i}: engine {a[max(0, i - 2):i + 3]} | linux {b[max(0, i - 2):i + 3]}")
     if detail: print(json.dumps(detail, indent=1)[:6000]); l3.gh_note("error", "TCP engine vs Linux mismatch", json.dumps(detail))
     return 0 if not detail else 1
 

@@ -1,0 +1,12 @@
+[
+  {
+    "do": "tcp",
+    "src": "C",
+    "dst": "10.0.0.2",
+    "port": 9,
+    "size": 101360,
+    "discard": true,
+    "pause": 1,
+    "flights": true
+  }
+]

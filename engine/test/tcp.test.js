@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {Network} from "../src/index.js";
-import {tcpAction} from "../src/tcp.js";
+import {tcpAction, growCwnd} from "../src/tcp.js";
 import {shape} from "../src/link.js";
 
 function lan() {
@@ -79,4 +79,25 @@ test("TCP: the third duplicate ACK resends a dropped middle segment before the t
   assert.equal(r.unacked, 0); assert.equal(r.retransmits, 1);
   assert.deepEqual(r.wire, ["out S", "in SA", "out A", "out A 1448", "out A 1448", "out A 1448", "out A 1448", "out PA 1448", "in A", "in A", "in A", "in A", "out A 1448", "in A", "out FA", "in FA", "out A"]);
   assert.ok(t[5] - t[4] < 0.01, "resent at once, not after 200 ms");
+});
+
+test("TCP: the congestion window starts at ten segments and a delayed cable shows it as flights", () => {
+  const net = new Network(); net.addSwitch("SW");
+  net.addHost("C", {ifaces: {eth0: "10.0.0.1/24"}});
+  net.addServer("S", {ifaces: {eth0: "10.0.0.2/24"}, services: {tcp: {9: "discard"}}});
+  net.link("C:eth0", "SW:p1", {delay: 0}); net.link("SW:p2", "S:eth0", {delay: 0.02});
+  const r = tcpAction(net, {src: "C", dst: "10.0.0.2", port: 9, size: 70 * 1448, discard: true, pause: 1, flights: true});
+  assert.deepEqual(r.flights, [10, 20, 40]);                // ten at once; each round trip the ACKs double the window
+  assert.equal(r.wire.filter(w => w.startsWith("out") && / \d+$/.test(w)).length, 70);
+  assert.equal(r.wire.filter(w => w === "in A").length, 70);   // every segment is acknowledged at once
+  assert.deepEqual(r.wire.map((w, i) => w === "out PA 1448" ? i : -1).filter(i => i >= 0).length, 4);   // PSH on the 23rd, 46th, 69th (half the SYN+ACK window written) and last segment
+});
+
+test("TCP: Reno growth: slow start up to ssthresh, then one segment per window acknowledged", () => {
+  const c = {cwnd: 4, ssthresh: 6};
+  growCwnd(c, 1); assert.equal(c.cwnd, 5);
+  growCwnd(c, 3); assert.equal(c.cwnd, 6);            // 1 of the 3 reaches ssthresh, 2 count toward congestion avoidance
+  assert.equal(c.cwndCnt, 2);
+  growCwnd(c, 4); assert.equal(c.cwnd, 7);            // 2 + 4 = 6 acknowledged = one full window
+  assert.equal(c.cwndCnt, 0);
 });

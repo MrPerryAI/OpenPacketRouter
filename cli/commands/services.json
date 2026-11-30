@@ -64,6 +64,10 @@
     {"modes": ["config"], "kinds": ["router", "host", "server"], "syntax": "service tcp-slow PORT", "args": {"PORT": "port"}, "handler": "tcp.slow",
      "help": {"service": "Programs this device runs", "tcp-slow": "Listen on a TCP port with a small receive buffer; the application reads nothing for one second", "PORT": "TCP port"}},
     {"modes": ["config"], "kinds": ["router", "host", "server"], "syntax": "no service tcp-slow PORT", "args": {"PORT": "port"}, "handler": "tcp.no-echo",
-     "help": {"service": "Stop a program", "tcp-slow": "Stop the TCP slow-reader service on a port"}}
+     "help": {"service": "Stop a program", "tcp-slow": "Stop the TCP slow-reader service on a port"}},
+    {"modes": ["config"], "kinds": ["router", "host", "server"], "syntax": "service tcp-quickack PORT", "args": {"PORT": "port"}, "handler": "tcp.quickack",
+     "help": {"service": "Programs this device runs", "tcp-quickack": "Listen on a TCP port and read everything; the receiver acknowledges every segment at once (a route with quickack 1)", "PORT": "TCP port"}},
+    {"modes": ["config"], "kinds": ["router", "host", "server"], "syntax": "no service tcp-quickack PORT", "args": {"PORT": "port"}, "handler": "tcp.no-echo",
+     "help": {"service": "Stop a program", "tcp-quickack": "Stop the TCP quick-ack service on a port"}}
   ]
 }
