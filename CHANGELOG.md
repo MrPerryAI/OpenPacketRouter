@@ -32,7 +32,8 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 ### Engine: routing and services
 
-- Routers, clients and servers (ARP, ICMP, static routes) frame for frame against Linux.
+- Routers, clients and servers (ARP, ICMP, static routes) frame for frame against Linux. A cable that is down takes its
+  connected route and the static routes through it out of the table, as zebra does, and they return with the cable (#365).
 - DHCP against dnsmasq and udhcpc (#17); DHCP relay (#38).
 - TCP against Linux sockets: handshake, data, close (#30); segments and data retransmission over a lossy hop (#133); the receive window: a full receiver stalls the sender, which probes until a window update (#176); on close the FIN waits behind queued data and is retransmitted like data, and after a timeout the unacknowledged segments are resent as ACKs return (#311).
 - HTTP GET (HTTP/1.0 server and client) over the engine's TCP (#168).
@@ -58,13 +59,13 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 ### Spec format
 
 - Spec format v1 with a JSON Schema and a checker (#3, #21, #26, #28).
-- YAML input for specs and actions, using the same schema (#93).
+- YAML input for specs and actions, using the same schema (#93); documented in `docs/spec-format.md` (#364).
 
 ### Device CLI (`cli/`, `opr-cli`)
 
 - Our own device CLI: modes, `?` and Tab help, `| json` on show commands, an OpenConfig-shaped model and a running-config round trip (#46, #84).
 - Commands for VLANs, inter-VLAN routing, LLDP, RIP, OSPF (including areas), VRRP, NAT, ACLs, port security, storm control, DHCP snooping, SPAN, HTTP pages, IPv6 and MAC aging (#62, #64, #65, #68, #109, #114, #116, #152, and the feature PRs above).
-- Backends: engine, Linux (devices configured only by the CLI match the engine frame for frame, #56), FRR (rendered `frr.conf` runs in real ospfd/ripd/ripngd, a CLI-rendered `keepalived.conf` runs in real keepalived for every VRRP case (#236), and static routes in zebra + staticd with kernel tables compared to the engine, #68, #134, #225, #240) and OpenWrt (rendered UCI applied by real `uci` in the OpenWrt rootfs container, #156; IPv6 addresses and static routes, #259; DHCP pools and NAT zones, masquerade and static redirects, #275).
+- Backends: engine, Linux (devices configured only by the CLI match the engine frame for frame, #56; the IPv6 cases too, `IPV6_RENDER=cli`, #329), FRR (rendered `frr.conf` runs in real ospfd/ripd/ripngd, a CLI-rendered `keepalived.conf` runs in real keepalived for every VRRP case (#236), and static routes in zebra + staticd with kernel tables compared to the engine, also across a cable cut and restore, #68, #134, #225, #240, #365) and OpenWrt (rendered UCI applied by real `uci` in the OpenWrt rootfs container, #156; IPv6 addresses and static routes, #259; DHCP pools and NAT zones, masquerade and static redirects, #275).
 - Generated CLI reference with a freshness check (#54).
 - The engine's `--text` report has a plain line for every action, including VRRP state and LLDP neighbours (#206).
 - Every node key of the spec format has a CLI command, checked by a test over a fixture that uses each key (#175).
@@ -107,7 +108,7 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - The CLI package depends on the engine package and works when installed from its tarball; the release check installs both tarballs and runs them (#239).
 - The engine and CLI tarballs carry LICENSE and NOTICE and declare Node >=18; the release check also runs the renders and the spec check from the installed copy (#306).
 - Release QA from a fresh clone: README quick start, all 30 lab guides and all 30 examples run cleanly; one broken link fixed (#302). Every guide's "what to expect" text checked against real output, two guides corrected (#303).
-- A Studio user guide with real screenshots (`docs/studio-guide.md`, #238).
+- A Studio user guide with real screenshots (`docs/studio-guide.md`, #238); the Studio tour screenshots regenerated from current main (#345).
 - CI runs every validator step even after an earlier one fails, so one mismatch no longer hides the rest; the job still fails (#242).
 - The OSPF validator lists the MaxAge LSAs ospfd still holds when packet types differ, to diagnose mismatches (#244).
 - The OSPF validator writes LSA origination times, held MaxAge LSAs and ospfd's LSA debug log on every run; CI uploads all validator results as an artifact (#283).
