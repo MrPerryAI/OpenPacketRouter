@@ -17,7 +17,7 @@ ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT / "validate" / "l3"))
 import run_kernel_l3 as l3  # noqa: E402
 
-SPECS = ["tcp-lan", "tcp-loss", "tcp-http", "tcp-http-big", "tcp-window", "tcp-close", "tcp-fastrx", "tcp-cwnd"]
+SPECS = ["tcp-lan", "tcp-loss", "tcp-http", "tcp-http-big", "tcp-window", "tcp-close", "tcp-fastrx", "tcp-cwnd", "tcp-cwndcut"]
 
 
 class TcpNet(l3.KernelNet):
@@ -43,14 +43,14 @@ class TcpNet(l3.KernelNet):
             if rest and rest[0] and not (rest[1:] and "shape" in rest[1]):
                 for ref in (a, b):
                     node, ifn = ref.split(":"); l3.sh("tc", "-n", self.ns[node], "qdisc", "replace", "dev", ifn, "root", "netem", "delay", f"{rest[0]}ms")
-        if spec["name"] == "TCP congestion window":
+        if spec["name"] in ("TCP congestion window", "TCP window cut on loss"):
             # Linux's default CUBIC grows by wall-clock time; the engine models Reno (RFC 5681), so pin it
             for ns in self.ns.values():
-                l3.nsx(ns, "sh", "-c", "echo reno > /proc/sys/net/ipv4/tcp_congestion_control")
+                l3.nsx(ns, "sh", "-c", "echo reno > /proc/sys/net/ipv4/tcp_congestion_control; echo 0 > /proc/sys/net/ipv4/tcp_slow_start_after_idle")   # no window restart after the idle gap between writes (the engine has none)
                 # GRO would merge the segments of a burst into one before TCP sees them, so Linux would acknowledge fewer
                 # segments than the engine's one-ACK-per-two-segments model; pin it off like the other receive offloads
                 l3.nsx(ns, "sh", "-c", "for i in $(ls /sys/class/net); do ethtool -K $i gro off lro off 2>/dev/null; done; true")
-        if spec["name"] == "TCP fast retransmit":
+        if spec["name"] in ("TCP fast retransmit", "TCP window cut on loss"):
             # Linux recovers losses with SACK and RACK; the engine models the classic duplicate-ACK rule (RFC 5681) that works without them
             for ns in self.ns.values():
                 l3.nsx(ns, "sh", "-c", "echo 0 > /proc/sys/net/ipv4/tcp_sack; echo 0 > /proc/sys/net/ipv4/tcp_recovery")
@@ -84,7 +84,7 @@ class TcpNet(l3.KernelNet):
         ifn = next(iter(node["ifaces"]))
         p = subprocess.run(["ip", "netns", "exec", self.ns[a["src"]], sys.executable, str(HERE / "tcp_probe.py"), ifn, a["dst"], str(a["port"]),
                             str(a.get("size", 100)), str(a.get("timeout", 5)), "1" if a.get("discard") else "0", str(a.get("pause", 0))],
-                           capture_output=True, text=True, timeout=60, env={**os.environ, **({"OPR_HTTP_PATH": a["http"]} if "http" in a else {}), **({"OPR_FLIGHTS": "1"} if a.get("flights") else {})})
+                           capture_output=True, text=True, timeout=60, env={**os.environ, **({"OPR_HTTP_PATH": a["http"]} if "http" in a else {}), **({"OPR_FLIGHTS": "1"} if a.get("flights") else {}), **({"OPR_SIZE2": str(a["size2"]), "OPR_GAP": str(a.get("gap", 0.5))} if a.get("size2") else {}), **({"OPR_CWND": "1"} if a.get("cwnd") else {})})
         return json.loads(p.stdout)
 
 
@@ -113,7 +113,7 @@ def inner():
 # Linux over a zero-latency veth pair sends the first segment of a write, then handles its ACK (softirq) before the
 # rest of the write leaves; the engine sends the whole write at one instant. The segments and ACKs and their order
 # within each direction are identical, so for these specs the two directions are compared separately.
-PER_DIRECTION = {"tcp-cwnd", "tcp-loss", "tcp-close", "tcp-fastrx", "tcp-http", "tcp-http-big", "tcp-window"}
+PER_DIRECTION = {"tcp-cwnd", "tcp-cwndcut", "tcp-loss", "tcp-close", "tcp-fastrx", "tcp-http", "tcp-http-big", "tcp-window"}
 
 
 def comparable(r, name=None):

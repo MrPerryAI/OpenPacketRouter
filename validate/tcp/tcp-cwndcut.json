@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "name": "TCP window cut on loss",
+  "about": "C writes 101360 bytes (seventy segments) to a quickack discard service on S over a cable with a 20 ms delay each way; the 35th data segment is lost (dropOnce). The cumulative ACK stalls, S sends a duplicate ACK for each later segment, and on the third C resends the lost segment (fast retransmit). Reno halves the window on entering recovery: ssthresh = cwnd/2 (cwnd was 44 after 34 segments were acknowledged in slow start, so 22), and when the resent segment is acknowledged cwnd = ssthresh and the window then grows in congestion avoidance. One second later C writes 144600 more bytes (100 segments) on the same connection, with Linux's slow start after idle switched off (the engine has no idle restart); the first flight of that write is the window after the cut. The case compares the window and threshold Linux reports (tcp_info) and the flights, exactly.",
+  "nodes": [
+    {
+      "name": "SW",
+      "kind": "switch"
+    },
+    {
+      "name": "C",
+      "kind": "host",
+      "ifaces": {
+        "eth0": "10.0.0.1/24"
+      }
+    },
+    {
+      "name": "S",
+      "kind": "server",
+      "ifaces": {
+        "eth0": "10.0.0.2/24"
+      },
+      "services": {
+        "tcp": {
+          "9": "quickack"
+        }
+      }
+    }
+  ],
+  "links": [
+    [
+      "C:eth0",
+      "SW:p1",
+      0
+    ],
+    [
+      "SW:p2",
+      "S:eth0",
+      20
+    ]
+  ]
+}

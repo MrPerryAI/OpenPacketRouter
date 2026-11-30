@@ -1,0 +1,20 @@
+[
+  {
+    "do": "dropOnce",
+    "cable": "C:eth0",
+    "dataSegment": 35
+  },
+  {
+    "do": "tcp",
+    "src": "C",
+    "dst": "10.0.0.2",
+    "port": 9,
+    "size": 101360,
+    "size2": 144600,
+    "gap": 1,
+    "discard": true,
+    "pause": 1,
+    "flights": true,
+    "cwnd": true
+  }
+]

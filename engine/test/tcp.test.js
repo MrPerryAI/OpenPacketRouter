@@ -101,3 +101,11 @@ test("TCP: Reno growth: slow start up to ssthresh, then one segment per window a
   growCwnd(c, 4); assert.equal(c.cwnd, 7);            // 2 + 4 = 6 acknowledged = one full window
   assert.equal(c.cwndCnt, 0);
 });
+
+test("TCP: fast retransmit halves the window (ssthresh = cwnd/2) and recovery ends with cwnd = ssthresh", () => {
+  const net = lan(); dropData(net, 35);
+  const r = tcpAction(net, {src: "C", dst: "10.0.0.2", port: 9, size: 101360, size2: 144600, gap: 1, discard: true, pause: 1, cwnd: true, flights: true});
+  assert.equal(r.retransmits, 1);
+  assert.equal(r.ssthresh, 22);                       // cwnd was 10 + 34 acknowledged segments = 44
+  assert.ok(r.cwnd > 22 && r.cwnd < 44, `window grows from the threshold in congestion avoidance, got ${r.cwnd}`);
+});
