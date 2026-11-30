@@ -84,10 +84,14 @@ function checkIpv6(n, p, err) {
     if (!Array.isArray(n.routes6)) return err(`${p}.routes6`, `node "${n.name}": routes6 must be a list of ["prefix/len", "via"]`);
     n.routes6.forEach((r, j) => {
       const rp = `${p}.routes6[${j}]`;
-      if (!Array.isArray(r) || r.length !== 2) return err(rp, `node "${n.name}": a route is ["prefix/len", "via"]`);
+      if (!Array.isArray(r) || r.length < 2 || r.length > 3) return err(rp, `node "${n.name}": a route is ["prefix/len", "via"], or ["prefix/len", "fe80::1", "iface"] for a link-local next hop`);
       if (!isCidr6(r[0])) err(rp, `node "${n.name}": route destination "${r[0]}" is not like 2001:db8:2::/64`);
-      if (!isIp6(r[1])) err(rp, `node "${n.name}": route next hop "${r[1]}" is not an IPv6 address`);
-      else if (!reachable(r[1])) err(rp, `node "${n.name}": next hop ${r[1]} is not on any of its IPv6 prefixes`);
+      if (!isIp6(r[1])) return err(rp, `node "${n.name}": route next hop "${r[1]}" is not an IPv6 address`);
+      const linkLocal = inSubnet6(r[1], parseCidr6("fe80::/10").net, parseCidr6("fe80::/10").mask);
+      if (r.length === 3 || linkLocal) {
+        if (typeof r[2] !== "string" || !(r[2] in (isObj(n.ifaces6) ? n.ifaces6 : {}) || r[2] in (isObj(n.ifaces) ? n.ifaces : {}))) err(rp, `node "${n.name}": a route via ${r[1]} needs the interface it leaves by as its third item, one of the node's interfaces`);
+        else if (!linkLocal && !reachable(r[1])) err(rp, `node "${n.name}": next hop ${r[1]} is not on any of its IPv6 prefixes`);
+      } else if (!reachable(r[1])) err(rp, `node "${n.name}": next hop ${r[1]} is not on any of its IPv6 prefixes`);
     });
   }
 }

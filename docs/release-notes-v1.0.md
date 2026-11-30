@@ -39,7 +39,7 @@ built unchecked:
 
 ## Known limits
 
-- IPv6: no link-local routing targets or MLD yet; router advertisements leave out the start-up burst, interval jitter,
+- IPv6: no MLD yet (static routes may name a link-local next hop with its interface); router advertisements leave out the start-up burst, interval jitter,
   expiring lifetimes and DHCPv6 flags. The validator turns these off in Linux or waits them out,
   so they are not part of the comparison.
 - OpenWrt backend: real `uci` accepts and stores the rendered IPv4 and IPv6 addresses, static and default routes, bridge VLANs,

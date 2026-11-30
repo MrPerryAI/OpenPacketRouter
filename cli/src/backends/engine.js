@@ -87,13 +87,13 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     for (const [name, a] of Object.entries(n.ifaces6 || {})) { const c = parseCidr6(a); M.ipv6(M.iface(m, name)).addresses.address[c.ip] = {config: {ip: c.ip, "prefix-length": c.prefix}}; }
     for (const p of ports) { const i = linkIndex(spec, device, p); if (i >= 0 && cut.has(i)) M.iface(m, p).config.enabled = false; }
     const st = M.statics(m);
-    const addRoute = (prefix, via) => {
-      const r = st[prefix] ||= {prefix, config: {prefix}, "next-hops": {"next-hop": {}}};
-      r["next-hops"]["next-hop"][via] = {index: via, config: {index: via, "next-hop": via}};
+    const addRoute = (prefix, via, iface) => {
+      const r = st[prefix] ||= {prefix, config: {prefix}, "next-hops": {"next-hop": {}}}, key = iface ? `${via}%${iface}` : via;
+      r["next-hops"]["next-hop"][key] = {index: key, config: {index: key, "next-hop": via, ...(iface ? {interface: iface} : {})}};
     };
     for (const [dst, via] of n.routes || []) addRoute(dst, via);
     if (n.gw) addRoute("0.0.0.0/0", n.gw);
-    for (const [dst, via] of n.routes6 || []) addRoute(parseCidr6(dst).cidr, intToIp6(ip6ToInt(via)));
+    for (const [dst, via, iface] of n.routes6 || []) addRoute(parseCidr6(dst).cidr, intToIp6(ip6ToInt(via)), iface);
     if (n.gw6) addRoute("::/0", intToIp6(ip6ToInt(n.gw6)));
     const sv = n.services || {}, out = M.services(m);
     if (sv.dns) out.dns = {enabled: true, hosts: {...sv.dns}};
@@ -259,8 +259,8 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     if (Object.keys(ra).length) n.ra = ra;
     const routes6 = [];
     for (const r of M.staticList6(m)) {
-      if (r.prefix === "::/0") { if (n.gw6) throw new Error("The engine keeps one IPv6 default route"); n.gw6 = r.nextHop; }
-      else routes6.push([r.prefix, r.nextHop]);
+      if (r.prefix === "::/0" && !r.iface) { if (n.gw6) throw new Error("The engine keeps one IPv6 default route"); n.gw6 = r.nextHop; }
+      else routes6.push(r.iface ? [r.prefix, r.nextHop, r.iface] : [r.prefix, r.nextHop]);
     }
     if (routes6.length) n.routes6 = routes6;
     const routes = [];

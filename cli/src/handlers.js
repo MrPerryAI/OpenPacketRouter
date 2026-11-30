@@ -108,15 +108,18 @@ export const HANDLERS = {
     need(v6?.["router-advertisement"], "This interface sends no router advertisements");
     delete v6["router-advertisement"];
   },
-  "static6.add": (ctx, [prefix, via]) => {
+  "static6.add": (ctx, [prefix, via, iface]) => {
     const net = parseCidr6(prefix).cidr, nh = intToIp6(ip6ToInt(via));
+    need(iface || !M.isLinkLocal6(nh), `${nh} is a link-local address: say which interface it is on (ipv6 route ${net} ${nh} IFNAME)`);
+    const key = iface ? `${nh}%${iface}` : nh;
     const r = M.statics(ctx.model)[net] ||= {prefix: net, config: {prefix: net}, "next-hops": {"next-hop": {}}};
-    r["next-hops"]["next-hop"][nh] = {index: nh, config: {index: nh, "next-hop": nh}};
+    r["next-hops"]["next-hop"][key] = {index: key, config: {index: key, "next-hop": nh, ...(iface ? {interface: iface} : {})}};
   },
-  "static6.remove": (ctx, [prefix, via]) => {
+  "static6.remove": (ctx, [prefix, via, iface]) => {
     const net = parseCidr6(prefix).cidr, all = M.statics(ctx.model), r = all[net], nh = via && intToIp6(ip6ToInt(via));
-    need(r && (!nh || r["next-hops"]["next-hop"][nh]), `There is no static route to ${net}${nh ? ` via ${nh}` : ""}`);
-    if (nh) delete r["next-hops"]["next-hop"][nh]; else delete all[net];
+    const hops = r ? r["next-hops"]["next-hop"] : {}, match = Object.entries(hops).filter(([, h]) => h.config["next-hop"] === nh && (!iface || h.config.interface === iface));
+    need(r && (!nh || match.length), `There is no static route to ${net}${nh ? ` via ${nh}${iface ? ` on ${iface}` : ""}` : ""}`);
+    if (nh) for (const [k] of match) delete hops[k]; else delete all[net];
     if (all[net] && !Object.keys(all[net]["next-hops"]["next-hop"]).length) delete all[net];
   },
   "ipv4.address.dhcp": ctx => { const v4 = M.ipv4(curIface(ctx)); v4.addresses.address = {}; v4.config["dhcp-client"] = true; },

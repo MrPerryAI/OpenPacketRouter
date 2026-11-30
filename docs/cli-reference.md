@@ -155,6 +155,8 @@ Static routes in FRRouting's style (ip route PREFIX NEXTHOP); the mask form and 
 | `ip default-gateway GATEWAY` | config | routers, hosts, servers | Send traffic for unknown networks to this router (same as ip route 0.0.0.0/0) |
 | `no ip default-gateway` | config | routers, hosts, servers | Remove the default route |
 | `ipv6 route PREFIX NEXTHOP` | config | routers, hosts, servers | IPv6 settings. With `route`: Add an IPv6 static route. |
+| `ipv6 route PREFIX NEXTHOP IFNAME` | config | routers, hosts, servers | IPv6 settings. With `route`: Add an IPv6 static route |
+| `no ipv6 route PREFIX NEXTHOP IFNAME` | config | routers, hosts, servers | Remove an IPv6 static route |
 | `no ipv6 route PREFIX NEXTHOP` | config | routers, hosts, servers | Remove an IPv6 static route |
 | `no ipv6 route PREFIX` | config | routers, hosts, servers | Remove an IPv6 static route |
 

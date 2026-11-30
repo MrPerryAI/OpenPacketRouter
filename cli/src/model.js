@@ -58,7 +58,9 @@ const ni = m => m["network-instances"]["network-instance"].default;
 export const statics = m => ni(m).protocols.protocol.STATIC["static-routes"].static;
 const isV6 = prefix => prefix.includes(":");   // IPv6 and IPv4 static routes share one table, told apart by the prefix
 export const staticList = m => Object.entries(statics(m)).filter(([prefix]) => !isV6(prefix)).flatMap(([prefix, r]) => Object.values(r["next-hops"]["next-hop"]).map(h => ({prefix, nextHop: h.config["next-hop"]})));
-export const staticList6 = m => Object.entries(statics(m)).filter(([prefix]) => isV6(prefix)).flatMap(([prefix, r]) => Object.values(r["next-hops"]["next-hop"]).map(h => ({prefix, nextHop: h.config["next-hop"]})));
+export const staticList6 = m => Object.entries(statics(m)).filter(([prefix]) => isV6(prefix)).flatMap(([prefix, r]) => Object.values(r["next-hops"]["next-hop"]).map(h => ({prefix, nextHop: h.config["next-hop"], ...(h.config.interface ? {iface: h.config.interface} : {})})));
+/** fe80::/10: addresses that mean something only on one link. */
+export const isLinkLocal6 = ip => /^fe[89ab][0-9a-f]:/i.test(ip);
 /** OSPFv2 (openconfig-ospfv2): null until `router ospf`. Its networks are under "openpacketrouter:networks" (OpenConfig selects interfaces per area instead). */
 export const ospf = (m, make = false) => {
   const all = ni(m).protocols.protocol;

@@ -32,7 +32,7 @@ export function frrConfig(model, {ports = Object.keys(M.interfaces(model))} = {}
     out.push(`interface ${p}`, ...addrs.map(a => ` ip address ${a.ip}/${a.prefixLength}`), ...addrs6.map(a => ` ipv6 address ${a.ip}/${a.prefixLength}`), ...(ifc.config.enabled === false ? [" shutdown"] : []), ...ospfIfLines(oi), ...(rip && rip.splitHorizon && RIP_SPLIT[rip.splitHorizon] ? [RIP_SPLIT[rip.splitHorizon]] : []), ...(ripng && addrs6.length && ripng.splitHorizon && RIPNG_SPLIT[ripng.splitHorizon] ? [RIPNG_SPLIT[ripng.splitHorizon]] : []), "exit", "!");
   }
   for (const r of M.staticList(model)) out.push(`ip route ${r.prefix} ${r.nextHop}`);
-  for (const r of M.staticList6(model)) out.push(`ipv6 route ${r.prefix} ${r.nextHop}`);
+  for (const r of M.staticList6(model)) out.push(`ipv6 route ${r.prefix} ${r.nextHop}${r.iface ? " " + r.iface : ""}`);
   const og = M.ospf(model);
   if (og && og["openpacketrouter:networks"].length) {
     out.push("router ospf");
