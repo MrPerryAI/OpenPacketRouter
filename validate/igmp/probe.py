@@ -45,6 +45,7 @@ def inner():
         sh("ip", "-n", "q", "link", "set", "brq", "type", "bridge", k, v)
     for k, v in (("mcast_querier_interval", "360000"), ("mcast_membership_interval", "360000"), ("mcast_last_member_interval", "100"), ("mcast_last_member_count", "1")): sh("ip", "link", "set", "br0", "type", "bridge", k, v)
     for p in ("br0", "pa", "pb", "pc", "pq"): sh("ip", "link", "set", p, "up")
+    sh("bridge", "link", "set", "dev", "pc", "mcast_flood", "off")
     sh("ip", "-n", "q", "link", "set", "q0", "up"); sh("ip", "-n", "q", "link", "set", "brq", "up")
     print(sh("ip", "-d", "link", "show", "br0").strip().split("bridge")[1][:400])
     caps = {p: subprocess.Popen(["tcpdump", "-l", "-n", "-e", "-tt", "-Q", "inout", "-i", p, "not", "ip6"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) for p in ("pa", "pb", "pc", "pq")}
