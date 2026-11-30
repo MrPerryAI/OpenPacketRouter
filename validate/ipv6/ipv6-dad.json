@@ -1,0 +1,11 @@
+{
+ "name": "IPv6 duplicate address detection",
+ "about": "Three hosts on one switch probe their addresses when they come up. Later B is given A's address: A answers for it, so B does not use it and a ping to that address is answered by A.",
+ "nodes": [
+  {"name": "SW", "kind": "switch"},
+  {"name": "A", "kind": "host", "dad": true, "ifaces6": {"eth0": "2001:db8:1::a/64"}},
+  {"name": "B", "kind": "host", "dad": true, "ifaces6": {"eth0": "2001:db8:1::b/64"}},
+  {"name": "C", "kind": "host", "dad": true, "ifaces6": {"eth0": "2001:db8:1::c/64"}}
+ ],
+ "links": [["A:eth0", "SW:p1"], ["B:eth0", "SW:p2"], ["C:eth0", "SW:p3"]]
+}

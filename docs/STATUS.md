@@ -32,8 +32,8 @@ v1.0 is a free, CLI-first teaching simulator. An item is ticked only when its pu
 
 **D. Mirroring and IPv6**
 - [x] SPAN port mirroring vs tc mirred [dhcp-tcp] (PR #144: frame counts and the ordered frames each monitor port sends)
-- [x] IPv6: addresses, NDP, ICMPv6, static routes vs Linux [dhcp-tcp] (PR #155). Modelled = global addresses, NS/NA, echo, static routes. Not modelled yet = link-local addresses as routing targets (they are used only as solicitation sources), NUD re-probing of used neighbors (the validator pins Linux's delay_first_probe_time high), DAD, MLD (the validator pins Linux with nodad and drops MLD/DAD chatter on output, so those are simply absent from the comparison).
-- [ ] IPv6 router advertisements + SLAAC vs Linux [dhcp-tcp] (spec keys `ra` on routers and `slaac` on hosts, CLI `ipv6 nd ...` and `ipv6 address autoconfig`; `validate/ipv6` case `ipv6-ra` against radvd and the kernel's accept_ra, with Linux's MACs set to the engine's so the EUI-64 addresses are compared). Validated: solicitation, unicast advertisement, built address, default route via the router's link-local address, pings on and off the LAN. Not modelled / not validatable: the burst of unsolicited advertisements radvd sends at start (the validator waits it out), jitter between min and max interval (the engine is exact; no window is longer than the minimum interval), lifetimes that expire, DHCPv6 flags (M/O), RDNSS/route-information options, privacy addresses. Marked done when CI is green.
+- [x] IPv6 router advertisements + SLAAC vs Linux [dhcp-tcp] (PR #307) (spec keys `ra` on routers and `slaac` on hosts, CLI `ipv6 nd ...` and `ipv6 address autoconfig`; `validate/ipv6` case `ipv6-ra` against radvd and the kernel's accept_ra, with Linux's MACs set to the engine's so the EUI-64 addresses are compared). Validated: solicitation, unicast advertisement, built address, default route via the router's link-local address, pings on and off the LAN. Not modelled / not validatable: the burst of unsolicited advertisements radvd sends at start (the validator waits it out), jitter between min and max interval (the engine is exact; no window is longer than the minimum interval), lifetimes that expire, DHCPv6 flags (M/O), RDNSS/route-information options, privacy addresses.
+- [x] IPv6: addresses, NDP, ICMPv6, static routes vs Linux [dhcp-tcp] (PR #155). Modelled = global addresses, NS/NA, echo, static routes. Not modelled yet = link-local addresses as routing targets (they are used only as solicitation sources), NUD re-probing of used neighbors (the validator pins Linux's delay_first_probe_time high), MLD (the validator drops MLD chatter on output, so it is absent from the comparison). Duplicate address detection is modelled behind the node key `dad` (CLI `ipv6 dad`; PR on top of #307): the probes from `::`, the defending advertisement and a failed duplicate are compared frame for frame in validate/ipv6 (`ipv6-lab`, `ipv6-ra` hosts and the new `ipv6-dad` case). It is off by default so the other validators, which pin Linux with nodad, are unchanged.
 - [x] RIPng vs FRRouting ripngd [dhcp-tcp] (tables and packets on every cable; link-local next hops). Not modelled: next-hop entries naming another router, route maps, redistribution. OSPFv3 is still open.
 
 **E. Transport and links**
@@ -44,8 +44,8 @@ v1.0 is a free, CLI-first teaching simulator. An item is ticked only when its pu
 **F. CLI**
 - [x] Every spec key has a configure command and a show with `| json` [stp-vlan]: the last gaps were closed here (cable `delay N`, `loss pattern`, a Layer 3 switch's default route as `ip route 0.0.0.0/0`, and `network interface` under `router ospf` replaying in order); `cli/test/allkeys.test.js` fails when a node key of the spec format has no command in `cli/test/fixtures/all-keys.json`; lab `examples/link-loss`.
 - [x] YAML spec input (PR #93; Studio opens and saves YAML, PR #121) [docs]
-- [ ] FRR backend proof: rendered frr.conf in real FRR gives the engine's tables (OSPF PR #68 and RIP PR #134 done; static routes and new protocols as they land) [docs]
-- [x] OpenWrt backend proof: OpenWrt rootfs container in CI applies the rendered UCI [docs] (`validate/openwrt/`, PR #156). Covers addresses, static and default routes; `uci` accepts and stores them. netifd is not booted; VLAN/firewall rendering not yet proven.
+- [ ] FRR backend proof: rendered frr.conf in real FRR gives the engine's tables (OSPF PR #68, RIP PR #134 and IPv4 static routes done, the static proof including a cable cut and restore; BGP and new protocols as they land) [docs]
+- [x] OpenWrt backend proof: OpenWrt rootfs container in CI applies the rendered UCI [docs] (`validate/openwrt/`, PR #156). Covers addresses, static and default routes, IPv6 router advertisements (odhcpd ra server) and SLAAC interfaces; `uci` accepts and stores them. netifd is not booted; VLAN/firewall rendering not yet proven.
 - [x] A student guide for every example lab (PR #101; a test makes every new lab ship one) [docs]
 
 **G. Studio**
@@ -106,7 +106,7 @@ The last four commands need root, iproute2 and `unshare`, and the DHCP check als
 
 ## Not modeled yet (engine)
 
-RSTP, per-VLAN spanning tree, BGP, multi-area OSPF, IPv6, stateful firewalls (NAT is supported: see step 11), multi-vendor CLI. Link shaping covers only the token-bucket queue (no netem delay or loss).
+Per-VLAN spanning tree (PVST+), BGP communities, route reflectors and other advanced BGP (basic BGP is in review, see section B), OSPFv3, stateful firewalls beyond NAT (NAT is supported: see step 11). RSTP, multi-area OSPF and IPv6 are done (see sections B, D and step 9). Link shaping has the token-bucket queue plus netem delay and deterministic loss (`validate/netem/`); random loss is rejected by the engine.
 
 ## Roadmap (engine)
 
@@ -114,15 +114,15 @@ RSTP, per-VLAN spanning tree, BGP, multi-area OSPF, IPv6, stateful firewalls (NA
 
 - **Spanning tree + VLANs in `engine/`: done** (PR #11). Real BPDUs, port roles and states checked against kernel bridges, VLAN trunks checked against VLAN-aware kernel bridges. Not yet: per-VLAN spanning tree; RSTP followed (see step 9).
 - **Storm math inside the engine: done** (`engine/src/storm.js`: ρ, regime, growth rate, reach, from the live topology; matches `poc/storm-math` exactly; steady per-cable rates added in PR #19). Not yet: feeding the score into a detail-level scheduler.
-- **Link capacity, queues, drops: done** (PR #13): token-bucket shaping per interface, checked against Linux `tbf`. `netem` (delay and loss) is not modeled; the cloud kernel lacks it.
+- **Link capacity, queues, drops: done** (PR #13): token-bucket shaping per interface, checked against Linux `tbf`. `netem` delay and deterministic loss were added later (`validate/netem/`); the cloud kernel itself still lacks netem, so that check runs in CI.
 - **DHCP: done** (PR #17): server and client checked against dnsmasq and udhcpc.
-- **Spec format and CLI: done** (spec v1 in JSON, `openpacketrouter check|run|actions|schema`, `--trace`, `--text`). Still open: YAML input, and a version-2 spec when the new features need new fields.
+- **Spec format and CLI: done** (spec v1 in JSON, `openpacketrouter check|run|actions|schema`, `--trace`, `--text`). YAML input is done (PR #93). Still open: a version-2 spec when the new features need new fields.
 
 ### Next, in this order (approved 19 Nov 2026)
 
 Each step counts as done only when it matches real Linux (or real FRRouting) frame for frame.
 
-1. **TCP: done** (PR #30): handshake, data echo, close, SYN retransmission, RST, validated against Linux sockets (`validate/tcp/`). Data segmentation (MSS 1448) and retransmission on a 200 ms timer that doubles: done (PR #133, `validate/tcp/tcp-loss`: a dropped segment, the 200 ms retransmission, TCP_INFO unacked and retransmit counts). Receive windows (zero window, probes, updates): done (PR #176, `tcp-window`). Close: the FIN waits behind queued data and is retransmitted like data, and after a timeout the unacknowledged segments are resent as ACKs arrive (`tcp-close`, validated in CI). Not yet: congestion control.
+1. **TCP: done** (PR #30): handshake, data echo, close, SYN retransmission, RST, validated against Linux sockets (`validate/tcp/`). Data segmentation (MSS 1448) and retransmission on a 200 ms timer that doubles: done (PR #133, `validate/tcp/tcp-loss`: a dropped segment, the 200 ms retransmission, TCP_INFO unacked and retransmit counts). Receive windows (zero window, probes, updates): done (PR #176, `tcp-window`). Close: the FIN waits behind queued data and is retransmitted like data, and after a timeout the unacknowledged segments are resent as ACKs arrive (`tcp-close`, validated in CI). Fast retransmit: the receiver keeps out-of-order segments and sends a duplicate ACK for each, the sender resends the oldest segment on the third duplicate ACK (NewReno partial ACKs for further holes), validated with the `dropOnce` action and an nft ingress rule (`tcp-fastrx`; Linux pinned to SACK and RACK off for that case). Not yet: congestion control.
 2. **DHCP relay: done:** a router relays DHCP for a subnet without a server, with server pools for relayed subnets (`services.dhcpRelay`, `services.dhcp.pools`). Modeled on and validated against dnsmasq relay mode (`validate/dhcp/`); Debian/Ubuntu busybox has no `dhcprelay`.
 3. **Inter-VLAN routing: done** (PR #55): router-on-a-stick (802.1Q subinterfaces on one router port) and Layer 3 switch SVIs, validated against Linux 802.1Q subinterfaces and a vlan_filtering bridge with VLAN SVIs, 19/19 actions frame for frame (`validate/intervlan/`, in CI).
 4. **MAC address aging: done** (PR #58): learned entries expire after a per-switch `agingTime` (default 300 s, like a Linux bridge's `ageing_time`). New actions `wait`, `macTable` and `keepCaches` let a lab watch entries expire. Validated against kernel bridges with two different aging times: pings (flooding vs unicast, frames per cable) and learned MAC tables, 6/6 steps matching (`validate/aging/`, in CI, `validate/docker/run.sh aging`). Lab: `examples/mac-aging`. CLI: `mac address-table aging-time SECONDS` (rendered for Linux as the bridge `ageing_time`). Not yet: the shortened aging after a topology change (step 5).
@@ -149,6 +149,6 @@ Each step counts as done only when it matches real Linux (or real FRRouting) fra
 ## Environment notes (cloud sessions)
 
 - Root works; `unshare -n -m` gives an isolated network namespace. `ip netns` needs a private `/run` (`mount -t tmpfs none /run` inside the unshare).
-- The cloud kernel has no IPv6 and no `netem`. `tbf`, `htb` and `pfifo` exist.
+- The old cloud kernel had no IPv6 and no `netem` (they are validated in CI instead). `tbf`, `htb` and `pfifo` exist.
 - Global Playwright is available in Node via `createRequire` (see `tests/web/smoke.mjs`). Chromium 153 locally; HTML-in-Canvas needs the `--enable-blink-features=CanvasDrawElement` flag there (Edge/Chrome 157+ have it by default).
 - The session can push to `MrPerryAI/OpenPacketRouter` only (no new repos).

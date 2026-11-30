@@ -130,6 +130,8 @@ Selecting an interface; turning it off and on; addresses; shaping.
 | `no loss` | interface | all devices | Stop dropping frames |
 | `ipv6 address PREFIX` | interface | routers, hosts, servers | IPv6 settings of this interface. With `address`: Set the interface's IPv6 address. |
 | `no ipv6 address` | interface | routers, hosts, servers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `address`: Remove the interface's IPv6 address. |
+| `ipv6 dad` | config | routers, hosts, servers | IPv6 settings of this device. With `dad`: Check every address on the cable before using it: one probe from ::, and an address someone answers for is not used. |
+| `no ipv6 dad` | config | routers, hosts, servers | Undo a setting. With `ipv6`: IPv6 settings of this device; `dad`: Use addresses at once without probing for a duplicate (the default). |
 | `ipv6 address autoconfig` | interface | hosts, servers | IPv6 settings of this interface. With `address`: Set the interface's IPv6 address; `autoconfig`: Build an address and a default gateway from router advertisements heard on this cable. |
 | `no ipv6 address autoconfig` | interface | hosts, servers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `address`: Remove the interface's IPv6 address. With `autoconfig`: Stop listening for router advertisements here. |
 | `ipv6 nd prefix PREFIX` | interface | routers | IPv6 settings of this interface. With `nd`: Neighbor discovery: the router advertisements this interface sends; `prefix`: Advertise this /64 network so hosts on the cable can build addresses in it. |
@@ -407,6 +409,8 @@ Show commands. Every one also takes | json, | include WORD and | exclude WORD.
 | `show syslog` | user, privileged | routers, hosts, servers | Log messages this device has collected (needs service syslog) |
 | `show ip rip` | user, privileged | routers | IPv4 status. With `rip`: The RIP table: connected and learned networks with metric and next hop. |
 | `show ipv6 route` | user, privileged | routers, hosts, servers | IPv6 status. With `route`: IPv6 routes: connected, static and learned by RIPng. |
+| `show ipv6 autoconfig` | user, privileged | hosts, servers | Addresses and default gateways built from router advertisements, per interface |
+| `show ipv6 nd` | user, privileged | routers | The router advertisements each interface sends: network, interval and lifetimes |
 | `show ipv6 neighbors` | user, privileged | routers, hosts, servers | IPv6 address to MAC address table (neighbor discovery cache) |
 | `show ipv6 ripng` | user, privileged | routers | The RIPng table: connected and learned prefixes with metric and next hop |
 | `show ip bgp` | user, privileged | routers | IPv4 status. With `bgp`: The BGP table: every path with next hop, local preference and AS path (* valid, > best). |
