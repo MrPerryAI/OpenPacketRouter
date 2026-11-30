@@ -27,7 +27,7 @@ const ERR_NAME = {1: {0: "no route", 1: "administratively prohibited", 3: "addre
 export const errName6 = i => i.type === 3 ? ERR_NAME[3] : (ERR_NAME[1][i.code] || "unreachable");
 
 export class Ip6 {
-  /** node: the IpNode; ifaces6: {eth0: "2001:db8::1/64"}; routes6: [["2001:db8:2::/64", "2001:db8::2"]]; gw6: default gateway. */
+  /** node: the IpNode; ifaces6: {eth0: "2001:db8::1/64"}; routes6: [["2001:db8:2::/64", "2001:db8::2"]] (a link-local next hop needs the interface as a third item: ["2001:db8:2::/64", "fe80::2", "eth0"]); gw6: default gateway. */
   constructor(node, {ifaces6 = {}, routes6 = [], gw6 = null, ra = null, slaac = null, dad = false} = {}) {
     this.node = node;
     this.dad = !!dad;           // model duplicate address detection (Linux accept_dad=1, dad_transmits=1)
@@ -35,7 +35,7 @@ export class Ip6 {
     this.ra = ra ? Object.fromEntries(Object.entries(ra).map(([iface, r]) => [iface, {interval: 600, routerLifetime: 1800, validLifetime: 86400, preferredLifetime: 14400, ...r}])) : {};   // router advertisements per interface
     this.slaac = slaac || [];   // interfaces that build an address and a default route from router advertisements
     this.addrs = Object.entries(ifaces6).map(([iface, cidr]) => ({iface, ...parseCidr6(cidr)}));
-    this.routes = routes6.map(([dst, via]) => ({...parseCidr6(dst), via, born: 0}));
+    this.routes = routes6.map(([dst, via, iface]) => ({...parseCidr6(dst), via, ...(iface ? {iface} : {}), born: 0}));
     if (gw6) this.routes.push({...parseCidr6("::/0"), via: gw6, born: 0});
     this.cache = new Map();     // next-hop address -> {mac, iface}
     this.pending = new Map();   // next-hop address -> {iface, packets, tries, forwarded}
@@ -119,7 +119,7 @@ export class Ip6 {
       best = {prefix: a.prefix, iface: a.iface, nextHop: dst, why: `connected ${intToIp6(a.net)}/${a.prefix} on ${a.iface}`};
     for (const r of this.routes) if ((v & r.mask) === r.net && (!best || r.prefix > best.prefix)) {
       const out = r.iface ? {iface: r.iface} : this.addrs.find(a => inSubnet6(r.via, a.net, a.mask));   // a learned default route names its interface (its next hop is link-local)
-      if (out) best = {prefix: r.prefix, iface: out.iface, nextHop: r.via, route: r, why: `route ${r.cidr} via ${r.via}`};
+      if (out) best = {prefix: r.prefix, iface: out.iface, nextHop: r.via, route: r, why: `route ${r.cidr} via ${r.via}${r.iface ? " dev " + r.iface : ""}`};
     }
     if (this.node.ripng) for (const r of this.node.ripng.fib()) if ((v & r.mask) === r.net && (!best || r.len > best.prefix))   // static beats RIPng on a tie
       best = {prefix: r.len, iface: r.iface, nextHop: r.gw, why: `RIPng route ${r.cidr} via ${r.gw} (metric ${r.metric})`};

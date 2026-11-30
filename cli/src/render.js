@@ -134,7 +134,7 @@ export function configLines(model, {kind, ports}) {
   for (const r of routes) out.push(`ip route ${r.prefix} ${r.nextHop}`);
   if (routes.length) out.push("!");
   const routes6 = M.staticList6(model);
-  for (const r of routes6) out.push(`ipv6 route ${r.prefix} ${r.nextHop}`);
+  for (const r of routes6) out.push(`ipv6 route ${r.prefix} ${r.nextHop}${r.iface ? " " + r.iface : ""}`);
   if (routes6.length) out.push("!");
 
   const s = M.services(model);

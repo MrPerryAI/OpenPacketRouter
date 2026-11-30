@@ -42,3 +42,5 @@ Autoconfiguring interfaces come up one second apart, in the order the spec lists
 ## IPV6_RENDER=cli: configured only by the device CLI
 
 `IPV6_RENDER=cli validate/docker/run.sh ipv6` builds the same cabling, but every device is configured only by the commands `opr-cli SPEC DEVICE --render linux --lab-parity` prints for it (addresses with `nodad`, `ip -6 route`, IPv6 forwarding, and the pins listed above, including the nftables chatter rule). The comparison with the engine is unchanged; results go to `results-cli.md` and `mismatches-cli.json`. CI runs both modes. (The router-advertisement/SLAAC network `ipv6-ra` is not part of the CLI-rendered run: the Linux renderer does not write those settings yet.)
+
+The `ipv6-ll` case: a chain A - R1 - R2 - C where every static route (one of them a default route) names a neighbour's link-local address and the interface to reach it on. Pings both ways, to a router's far address, to an unrouted destination from a host (no route) and from a router (unreachable) are compared frame for frame, as in the other cases. The engine's MACs are set on the Linux interfaces so both sides use the same link-local addresses.

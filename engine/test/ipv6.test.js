@@ -137,3 +137,17 @@ test("dad: a second node adding a used address is answered for, and does not use
   assert.equal(out[2].icmp6["B:eth0>SW:p2"]?.includes(129) ?? false, false);
   assert.ok(out[2].icmp6["A:eth0>SW:p1"].includes(129));
 });
+
+test("static routes via a link-local next hop: the interface names the exit, pings cross the chain, errors come from the right router", () => {
+  const spec = JSON.parse(fs.readFileSync(new URL("../../validate/ipv6/ipv6-ll.json", import.meta.url)));
+  const acts = JSON.parse(fs.readFileSync(new URL("../../validate/ipv6/ipv6-ll.actions.json", import.meta.url)));
+  assert.ok(validateSpec(spec, acts).ok);
+  const r = runActions(spec, acts);
+  assert.deepEqual(r.map(x => x.result.ok), [true, true, true, true, false, false]);
+  assert.equal(r[5].result.from, "2001:db8:3::2");        // R2 has no route to 2001:db8:9::/64
+  const bad = JSON.parse(JSON.stringify(spec));
+  bad.nodes[0].routes6 = [["2001:db8:3::/64", "fe80::2"]];                // link-local without an interface
+  bad.nodes[1].routes6 = [["2001:db8:3::/64", "fe80::2", "eth9"]];        // an interface the node does not have
+  const paths = validateSpec(bad).errors.map(e => e.path);
+  for (const p of ["$.nodes[0].routes6[0]", "$.nodes[1].routes6[0]"]) assert.ok(paths.includes(p), p);
+});

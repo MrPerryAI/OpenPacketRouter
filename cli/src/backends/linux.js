@@ -116,7 +116,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     if (M.dhcpClientOf(ifc)) out.push(`busybox udhcpc -i ${p} -n -q`);
   }
   for (const r of M.staticList(model)) out.push(`ip route add ${r.prefix === "0.0.0.0/0" ? "default" : r.prefix} via ${r.nextHop}`);
-  for (const r of M.staticList6(model)) out.push(`ip -6 route add ${r.prefix === "::/0" ? "default" : r.prefix} via ${r.nextHop}`);
+  for (const r of M.staticList6(model)) out.push(`ip -6 route add ${r.prefix === "::/0" ? "default" : r.prefix} via ${r.nextHop}${r.iface ? ` dev ${r.iface}` : ""}`);
 
   pushAcl(out, model);
   pushNat(out, model);

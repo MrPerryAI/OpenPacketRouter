@@ -1,0 +1,78 @@
+{
+ "name": "ipv6-ll",
+ "about": "A chain A - R1 - R2 - C where every static route names a link-local next hop (the neighbour's fe80:: address) and the interface it leaves by. Checks that the engine forwards, resolves the link-local neighbour and answers errors like the kernel.",
+ "nodes": [
+  {
+   "name": "A",
+   "kind": "host",
+   "ifaces6": {
+    "eth0": "2001:db8:1::a/64"
+   },
+   "routes6": [
+    [
+     "2001:db8:3::/64",
+     "fe80::ff:fe00:2",
+     "eth0"
+    ]
+   ]
+  },
+  {
+   "name": "R1",
+   "kind": "router",
+   "ifaces6": {
+    "eth0": "2001:db8:1::1/64",
+    "eth1": "2001:db8:2::1/64"
+   },
+   "routes6": [
+    [
+     "2001:db8:3::/64",
+     "fe80::ff:fe00:4",
+     "eth1"
+    ]
+   ]
+  },
+  {
+   "name": "R2",
+   "kind": "router",
+   "ifaces6": {
+    "eth0": "2001:db8:2::2/64",
+    "eth1": "2001:db8:3::2/64"
+   },
+   "routes6": [
+    [
+     "2001:db8:1::/64",
+     "fe80::ff:fe00:3",
+     "eth0"
+    ]
+   ]
+  },
+  {
+   "name": "C",
+   "kind": "host",
+   "ifaces6": {
+    "eth0": "2001:db8:3::c/64"
+   },
+   "routes6": [
+    [
+     "::/0",
+     "fe80::ff:fe00:5",
+     "eth0"
+    ]
+   ]
+  }
+ ],
+ "links": [
+  [
+   "A:eth0",
+   "R1:eth0"
+  ],
+  [
+   "R1:eth1",
+   "R2:eth0"
+  ],
+  [
+   "R2:eth1",
+   "C:eth0"
+  ]
+ ]
+}
