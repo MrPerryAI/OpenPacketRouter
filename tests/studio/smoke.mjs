@@ -465,6 +465,10 @@ try {
   await page.goto(BASE + "#share=garbage"); await page.reload(); await page.waitForFunction(() => document.body.dataset.ready === "1");
   check(/could not be opened/.test(await page.textContent("#errors")), "a broken share link is reported, not thrown");
   await page.goto(BASE + "?lab=dhcp-router"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  const bigHash = await page.evaluate(() => { const st = window.studio, keep = st.S.spec.nodes[0].name;   // a huge spec still gives a hash (chunked base64), not a RangeError
+    const big = JSON.parse(JSON.stringify(st.S.spec)); big.note = Array.from({length: 400000}, (_, i) => (i * 2654435761 >>> 0).toString(36)).join(" "); const was = st.S.spec; st.S.spec = big;
+    return st.shareHash().then(h => { st.S.spec = was; return h.length; }, e => String(e)); });
+  check(typeof bigHash === "number" && bigHash > 32000, "a very large network still makes a hash (so the size message can show)", String(bigHash));
   await page.click("#share"); await page.waitForFunction(() => document.querySelector("#shareMsg").textContent);
   check(/Link copied|Copy the link/.test(await page.textContent("#shareMsg")) && (await page.evaluate(() => location.hash)).startsWith("#share="), "the Share link button puts the link in the address bar");
 

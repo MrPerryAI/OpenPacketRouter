@@ -117,7 +117,7 @@ export function restoreAutosave() {
 // ---------------------------------------------------------------- share link: the network and its actions in the URL hash (no server)
 
 const SHARE_PREFIX = "#share=", SHARE_MAX = 32000;   // characters of link; longer links are refused with a message
-const b64url = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const b64url = bytes => btoa(Array.from({length: Math.ceil(bytes.length / 8192)}, (_, i) => String.fromCharCode(...bytes.subarray(i * 8192, (i + 1) * 8192))).join("")).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const unb64url = t => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
 async function pipe(bytes, stream) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()); }
 /** The hash that restores this network: deflated JSON of the spec, actions and map positions. */
@@ -137,7 +137,7 @@ export async function loadShareHash(hash) {
 }
 async function shareLink() {
   const msg = $("#shareMsg"); if (!S.spec) return;
-  const link = location.href.split("#")[0] + await shareHash();
+  let link; try { link = location.href.split("#")[0] + await shareHash(); } catch (e) { msg.textContent = `The link could not be made: ${e.message || e}`; return; }
   if (link.length > SHARE_MAX) { msg.textContent = `This network is too large for a link (${link.length} characters, the limit is ${SHARE_MAX}). Use Save spec and send the file.`; return; }
   history.replaceState(null, "", link.slice(link.indexOf("#")));
   try { await navigator.clipboard.writeText(link); msg.textContent = "Link copied."; } catch { msg.textContent = "Copy the link from the address bar."; }
