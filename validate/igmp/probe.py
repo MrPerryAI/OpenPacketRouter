@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""Feasibility probe for IGMP snooping validation (CI only, prints what the kernel does; compares nothing).
+
+Bridge br0 (snooping + querier) with ports pa, pb to host namespaces a, b. Host b joins a group several times with the
+unsolicited report intervals pinned; we print the frames on each bridge port and the mdb table, to see whether the
+frames and their order are deterministic.
+"""
+import os, subprocess, sys, time, shutil
+
+def sh(*a, check=True):
+    r = subprocess.run(a, capture_output=True, text=True)
+    if check and r.returncode: print("FAILED:", a, r.stderr, file=sys.stderr)
+    return r.stdout + r.stderr
+
+def inner():
+    sh("mount", "-t", "tmpfs", "none", "/run")
+    print("kernel", sh("uname", "-r").strip())
+    sh("ip", "link", "add", "br0", "type", "bridge", "vlan_filtering", "0", "stp_state", "0")
+    sh("ip", "link", "set", "br0", "address", "02:00:00:00:00:99")
+    for h, mac in (("a", "02:00:00:00:00:0a"), ("b", "02:00:00:00:00:0b")):
+        sh("ip", "netns", "add", h)
+        sh("ip", "link", "add", "p" + h, "type", "veth", "peer", "name", "eth0", "netns", h)
+        sh("ip", "-n", h, "link", "set", "eth0", "address", mac)
+        sh("ip", "-n", h, "addr", "add", f"10.0.0.{1 if h == 'a' else 2}/24", "dev", "eth0")
+        sh("ip", "link", "set", "p" + h, "master", "br0")
+        sh("ip", "-n", h, "link", "set", "eth0", "up"); sh("ip", "-n", h, "link", "set", "lo", "up")
+        sh("ip", "netns", "exec", h, "sysctl", "-qw", "net.ipv6.conf.all.disable_ipv6=1", "net.ipv6.conf.default.disable_ipv6=1")
+        for k in ("force_igmp_version=2", "igmpv2_unsolicited_report_interval=1", "igmpv3_unsolicited_report_interval=1"):
+            print(h, k, sh("ip", "netns", "exec", h, "sysctl", "-w", f"net.ipv4.conf.all.{k}", f"net.ipv4.conf.eth0.{k}".replace(" ", "")).strip()[:200])
+    sh("sysctl", "-qw", "net.ipv6.conf.all.disable_ipv6=1", "net.ipv6.conf.default.disable_ipv6=1")
+    for k, v in (("multicast_snooping", "1"), ("multicast_querier", "1"), ("multicast_query_response_interval", "100"), ("multicast_query_interval", "1000"), ("multicast_startup_query_interval", "1000"), ("multicast_startup_query_count", "1")):
+        sh("ip", "link", "set", "br0", "type", "bridge", k, v)
+    for p in ("br0", "pa", "pb"): sh("ip", "link", "set", p, "up")
+    print(sh("ip", "-d", "link", "show", "br0").strip()[:600])
+    caps = {p: subprocess.Popen(["tcpdump", "-l", "-n", "-e", "-tt", "-Q", "inout", "-i", p, "not", "ip6"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) for p in ("pa", "pb")}
+    time.sleep(1.5)
+    joiner = '''
+import socket, struct, sys, time
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, struct.pack("4s4s", socket.inet_aton("239.1.1.1"), socket.inet_aton("10.0.0.2")))
+time.sleep(float(sys.argv[1]))
+'''
+    for i in range(3):
+        print(f"--- join {i}", flush=True)
+        t0 = time.time(); sh("ip", "netns", "exec", "b", sys.executable, "-c", joiner, "3")   # join, hold 3 s, leave on exit
+        print("mdb after leave:", sh("bridge", "mdb", "show").strip())
+        time.sleep(1)
+    time.sleep(1)
+    for c in caps.values(): c.terminate()
+    for p, c in caps.items():
+        out = c.communicate()[0]
+        print(f"===== frames on {p}\n{out}")
+
+def main():
+    if os.geteuid() != 0: print("needs root"); return 0
+    r = subprocess.run(["unshare", "-n", "-m", sys.executable, __file__, "--inner"], capture_output=True, text=True, timeout=300)
+    print(r.stdout[-9000:]); print(r.stderr[-3000:]); return r.returncode
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--inner"]: inner()
+    else: sys.exit(main())
