@@ -259,6 +259,14 @@
    "readme": "ospf-external/README.md"
   },
   {
+   "id": "tcp-recovery",
+   "name": "TCP loss recovery",
+   "about": "A lost segment is recovered by fast retransmit (duplicate ACKs) or, if it is the last one, by the 200 ms timer.",
+   "spec": "tcp-recovery/spec.json",
+   "actions": "tcp-recovery/actions.json",
+   "readme": "tcp-recovery/README.md"
+  },
+  {
    "id": "bgp-basics",
    "name": "BGP basics: four paths between two ASes",
    "about": "Five routers in five autonomous systems: BGP sessions come up, prefixes spread, and the shortest AS path wins until a cable is cut.",

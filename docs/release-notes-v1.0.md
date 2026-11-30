@@ -27,7 +27,7 @@ Get started with the [README quick start](../README.md). The full list of change
 | IPv4 | ARP, ICMP, static routes, inter-VLAN routing, ACLs, NAT | kernel, nftables, conntrack |
 | Services | DHCP and DHCP relay, TCP (retransmission, fast retransmit, receive window, FIN retransmission on close), HTTP GET, syslog, NTP | dnsmasq, udhcpc, Linux sockets, util-linux `logger`, `ntpdate` |
 | Routing | RIPv2, RIPng, OSPFv2 (several areas, ABRs, area ranges, redistribution), VRRP first-hop redundancy | FRRouting ripd, ripngd, ospfd, keepalived |
-| IPv6 | global addresses, neighbor discovery, ICMPv6 echo, static routes, router advertisements and SLAAC | kernel, radvd |
+| IPv6 | global addresses, neighbor discovery, ICMPv6 echo, static routes, router advertisements, SLAAC and duplicate address detection | kernel, radvd |
 
 ## Not validatable, so not built
 
@@ -39,7 +39,7 @@ built unchecked:
 
 ## Known limits
 
-- IPv6: no link-local routing targets, DAD or MLD yet; router advertisements leave out the start-up burst, interval jitter,
+- IPv6: no link-local routing targets or MLD yet; router advertisements leave out the start-up burst, interval jitter,
   expiring lifetimes and DHCPv6 flags. The validator turns these off in Linux or waits them out,
   so they are not part of the comparison.
 - OpenWrt backend: real `uci` accepts and stores the rendered IPv4 and IPv6 addresses, static and default routes, bridge VLANs,
