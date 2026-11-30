@@ -45,7 +45,7 @@ Serve the repository root (not `studio/`): the page loads `../engine/src/*.js` a
   The pure edit functions live in `editor.js`.
 - **Save and export**: *Save spec* downloads the network as spec JSON (what the editor and the console changed),
   *Save actions* the actions; *Open spec…* reads such a file back. Every change is also autosaved in the browser's
-  storage (a failure to save is ignored); *Restore autosave* appears in the header when one exists. *Save YAML* downloads the spec as YAML;
+  storage (a failure to save is ignored); *Restore autosave* appears in the header when one exists. *Share link* copies a link with the network, its actions and the map layout deflated into the URL hash (no server; opening it restores everything, a link over 32,000 characters is refused with a message). *Save YAML* downloads the spec as YAML;
   *Open spec…* and *Open actions…* read `.yaml`/`.yml` as well as JSON.
 
 - **Feature panels** (in the device panel, at the current frame): RIP and RIPng routes (RIPng frames get their own filter); OSPF neighbors, interfaces and routes;
