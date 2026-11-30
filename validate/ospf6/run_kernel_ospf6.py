@@ -83,14 +83,22 @@ class Ospf6Net(v6.Net6):
     def write_conf(self, n):
         d = self.conf_dir(n["name"]); os.makedirs(d)
         o = n["ospf6"]
-        conf = [f"hostname {n['name']}"]
+        cli = os.environ.get("OSPF6_RENDER") == "cli"
+        if cli:   # ospf6d's config comes only from the device CLI: the model -> FRR rendering
+            sf = f"{self.tmp2}/spec.json"; Path(sf).write_text(json.dumps(self.spec))
+            out = subprocess.run(["node", str(ROOT / "cli/bin/opr-cli.mjs"), sf, n["name"], "--render", "frr"], capture_output=True, text=True, check=True).stdout
+            # addresses, routes and "end" belong to the namespace setup, not to ospf6d's own config
+            keep = [l for l in out.splitlines() if not l.strip().startswith(("ip address", "ipv6 address", "ip route", "ipv6 route", "end", "shutdown")) and l.strip()]
+            assert any(l.strip() == "router ospf6" for l in keep), f"{n['name']}: the rendering has no router ospf6:\n{out}"
+        conf = keep if cli else [f"hostname {n['name']}"]
+        if cli: o = {"interfaces": {}}
         for ifn, c in o["interfaces"].items():
             h = c.get("hello", 10)
             conf += [f"interface {ifn}", " ipv6 ospf6 area 0.0.0.0", f" ipv6 ospf6 hello-interval {h}", f" ipv6 ospf6 dead-interval {c.get('dead', 4 * h)}",
                      f" ipv6 ospf6 cost {c.get('cost', 10)}", f" ipv6 ospf6 priority {c.get('priority', 1)}", f" ipv6 ospf6 retransmit-interval {c.get('retransmit', 5)}"]
             if c.get("passive"): conf += [" ipv6 ospf6 passive"]
             conf += ["!"]
-        conf += ["router ospf6", f" ospf6 router-id {o['routerId']}", "!"]
+        if not cli: conf += ["router ospf6", f" ospf6 router-id {o['routerId']}", "!"]
         Path(f"{d}/ospf6d.conf").write_text("\n".join(conf) + "\n")
         Path(f"{d}/zebra.conf").write_text(f"hostname {n['name']}\n")
         shutil.chown(d, "frr", "frr")
