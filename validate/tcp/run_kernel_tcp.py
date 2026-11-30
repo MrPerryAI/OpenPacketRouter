@@ -49,7 +49,7 @@ class TcpNet(l3.KernelNet):
                 l3.nsx(ns, "sh", "-c", "echo reno > /proc/sys/net/ipv4/tcp_congestion_control")
                 # GRO would merge the segments of a burst into one before TCP sees them, so Linux would acknowledge fewer
                 # segments than the engine's one-ACK-per-two-segments model; pin it off like the other receive offloads
-                l3.nsx(ns, "sh", "-c", "for i in $(ls /sys/class/net); do ethtool -K $i gro off lro off 2>/dev/null; done; true")
+                l3.nsx(ns, "sh", "-c", "for i in $(ls /sys/class/net); do ethtool -K $i gro off lro off tso off gso off 2>/dev/null; done; true")
         if spec["name"] == "TCP fast retransmit":
             # Linux recovers losses with SACK and RACK; the engine models the classic duplicate-ACK rule (RFC 5681) that works without them
             for ns in self.ns.values():
