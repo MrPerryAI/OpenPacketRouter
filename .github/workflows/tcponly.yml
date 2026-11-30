@@ -14,5 +14,9 @@ jobs:
         with:
           node-version: "22"
       - run: |
-          nproc
-          for i in 1 2 3 4 5 6; do sudo env "PATH=$PATH" GITHUB_ACTIONS=true python3 validate/tcp/run_kernel_tcp.py 2>&1 | grep -E "^MISMATCH|^  (wire|cwnd|flights)" | cut -c1-160 | sed "s/^/run$i: /"; done
+          sudo mount -t tracefs nodev /sys/kernel/tracing 2>/dev/null || true
+          sudo sh -c 'echo 0 > /sys/kernel/tracing/tracing_on; echo > /sys/kernel/tracing/trace; echo 1 > /sys/kernel/tracing/events/tcp/tcp_probe/enable; echo 1 > /sys/kernel/tracing/tracing_on'
+          sudo env "PATH=$PATH" GITHUB_ACTIONS=true python3 validate/tcp/run_kernel_tcp.py > /dev/null 2>&1 || true
+          sudo sh -c 'echo 0 > /sys/kernel/tracing/tracing_on'
+          sudo cat /sys/kernel/tracing/trace | grep -c tcp_probe
+          sudo cat /sys/kernel/tracing/trace | grep "dport=9 " | tail -400 | sed -E 's/.*snd_nxt=([0-9a-fx]+) snd_una=([0-9a-fx]+) snd_cwnd=([0-9]+) ssthresh=([0-9]+).*/\2 \3 \4/' | awk 'BEGIN{p=""} {print NR": "$0}' | head -400 | sed 's/^/TP /'
