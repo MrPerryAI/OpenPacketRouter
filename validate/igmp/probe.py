@@ -12,6 +12,10 @@ def sh(*a, check=True):
     if check and r.returncode: print("FAILED:", a, r.stderr, file=sys.stderr)
     return r.stdout + r.stderr
 
+def txp(d):
+    l = sh("ip", "-s", "link", "show", "dev", d).splitlines()
+    return l[l.index([x for x in l if x.strip().startswith("TX:")][0]) + 1].split()[1]
+
 def inner():
     sh("mount", "-t", "tmpfs", "none", "/run")
     print("kernel", sh("uname", "-r").strip())
@@ -62,9 +66,9 @@ for i in range(3): s.sendto(b"x" * 20, ("239.1.1.1", 9000))
         print("--- send", tag, flush=True); sh("ip", "netns", "exec", "a", sys.executable, "-c", sender); time.sleep(1)
     def mdb(): print("mdb:", sh("bridge", "mdb", "show").strip() or "(empty)", "| S:", sh("bridge", "-d", "link", "show", "dev", "pq").strip().split("mcast_router")[1][:3], "| Q:", sh("bridge", "-n", "q", "mdb", "show").strip() if False else sh("ip", "netns", "exec", "q", "bridge", "mdb", "show").strip() or "(empty)", flush=True)
     time.sleep(3); mdb(); send("no members"); mdb()
-    print("tx pc before:", sh("cat", "/sys/class/net/pc/statistics/tx_packets").strip(), "pb:", sh("cat", "/sys/class/net/pb/statistics/tx_packets").strip())
+    print("tx pc before:", txp("pc"), "pb:", txp("pb"))
     j = subprocess.Popen(["ip", "netns", "exec", "b", sys.executable, "-c", joiner, "6"]); time.sleep(1)
-    print("--- b joined"); mdb(); send("b is a member"); send("b is a member again"); print("tx pc after:", sh("cat", "/sys/class/net/pc/statistics/tx_packets").strip(), "pb:", sh("cat", "/sys/class/net/pb/statistics/tx_packets").strip())
+    print("--- b joined"); mdb(); send("b is a member"); send("b is a member again"); print("tx pc after:", txp("pc"), "pb:", txp("pb"))
     j.wait(); time.sleep(1); print("--- b left"); mdb(); send("after leave")
     time.sleep(1)
     for c in caps.values(): c.terminate()
