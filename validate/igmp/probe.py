@@ -72,6 +72,9 @@ for i in range(3): s.sendto(b"x" * 20, ("239.1.1.1", 9000))
     print("--- b joined"); mdb(); send("b is a member"); print("MDB-D", " ; ".join(sh("bridge", "-d", "mdb", "show").split("\n")), "| BRQ", {k: v for k, v in json.loads(sh("ip", "-d", "-j", "link", "show", "br0"))[0]["linkinfo"]["info_data"].items() if k.startswith("mcast") or k.startswith("multicast")}); send("b is a member again"); print("tx pc after:", txp("pc"), "pb:", txp("pb"))
     j.wait(); time.sleep(1); print("--- b left"); mdb(); send("after leave")
     time.sleep(1)
+    for n, ns in (("S", None), ("Q", "q")):
+        j = json.loads(sh(*(["ip", "-n", ns] if ns else ["ip"]), "-d", "-j", "link", "show", "br0" if n == "S" else "brq"))[0]["linkinfo"]["info_data"]
+        print("FINAL", n, {k: v for k, v in j.items() if k in ("mcast_querier_state_ipv4", "mcast_query_intvl", "mcast_startup_query_intvl", "mcast_startup_query_cnt", "mcast_querier_intvl", "mcast_querier")})
     for c in caps.values(): c.terminate()
     for p, c in caps.items():
         out = c.communicate()[0]
