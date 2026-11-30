@@ -61,7 +61,13 @@ for i in range(3): s.sendto(b"x" * 20, ("239.1.1.1", 9000))
         lines = [l for l in out.splitlines() if l.strip()]
         t0 = float(lines[0].split()[0]) if lines else 0
         print(f"===== frames on {p}")
-        for l in lines: print(f"{float(l.split()[0]) - t0:8.3f} " + l.split(" ", 1)[1][:150])
+        prev = None
+        for l in lines:
+            kind = "UDP" if "UDP" in l else l.split(": ", 2)[-1][:70]; t = float(l.split()[0]) - t0
+            if prev and prev[0] == kind and abs(t - prev[1]) < 0.05: prev[2] += 1; continue
+            if prev: print(f"{prev[1]:8.3f} {prev[0]} x{prev[2]}")
+            prev = [kind, t, 1]
+        if prev: print(f"{prev[1]:8.3f} {prev[0]} x{prev[2]}")
 
 def main():
     if os.geteuid() != 0: print("needs root"); return 0
