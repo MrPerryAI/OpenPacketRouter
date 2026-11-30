@@ -17,22 +17,22 @@ def inner():
     print("kernel", sh("uname", "-r").strip())
     sh("ip", "link", "add", "br0", "type", "bridge", "vlan_filtering", "0", "stp_state", "0")
     sh("ip", "link", "set", "br0", "address", "02:00:00:00:00:99")
-    for h, mac in (("a", "02:00:00:00:00:0a"), ("b", "02:00:00:00:00:0b")):
+    for h, mac in (("a", "02:00:00:00:00:0a"), ("b", "02:00:00:00:00:0b"), ("c", "02:00:00:00:00:0c")):
         sh("ip", "netns", "add", h)
         sh("ip", "link", "add", "p" + h, "type", "veth", "peer", "name", "eth0", "netns", h)
         sh("ip", "-n", h, "link", "set", "eth0", "address", mac)
-        sh("ip", "-n", h, "addr", "add", f"10.0.0.{1 if h == 'a' else 2}/24", "dev", "eth0")
+        sh("ip", "-n", h, "addr", "add", f"10.0.0.{ord(h) - 96}/24", "dev", "eth0")
         sh("ip", "link", "set", "p" + h, "master", "br0")
         sh("ip", "-n", h, "link", "set", "eth0", "up"); sh("ip", "-n", h, "link", "set", "lo", "up")
         sh("ip", "netns", "exec", h, "sysctl", "-qw", "net.ipv6.conf.all.disable_ipv6=1", "net.ipv6.conf.default.disable_ipv6=1")
         for k in ("force_igmp_version=2", "igmpv2_unsolicited_report_interval=1", "igmpv3_unsolicited_report_interval=1"):
             sh("ip", "netns", "exec", h, "sysctl", "-w", f"net.ipv4.conf.all.{k}", f"net.ipv4.conf.eth0.{k}".replace(" ", "")).strip()[:200]
     sh("sysctl", "-qw", "net.ipv6.conf.all.disable_ipv6=1", "net.ipv6.conf.default.disable_ipv6=1")
-    for k, v in (("mcast_snooping", "1"), ("mcast_querier", "1"), ("mcast_query_response_interval", "100"), ("mcast_query_interval", "1000"), ("mcast_startup_query_interval", "1000"), ("mcast_startup_query_count", "1"), ("mcast_last_member_interval", "100"), ("mcast_last_member_count", "1")):
+    for k, v in (("mcast_snooping", "1"), ("mcast_querier", os.environ.get("QUERIER", "0")), ("mcast_query_response_interval", "100"), ("mcast_query_interval", "1000"), ("mcast_startup_query_interval", "1000"), ("mcast_startup_query_count", "1"), ("mcast_last_member_interval", "100"), ("mcast_last_member_count", "1")):
         sh("ip", "link", "set", "br0", "type", "bridge", k, v)
-    for p in ("br0", "pa", "pb"): sh("ip", "link", "set", p, "up")
+    for p in ("br0", "pa", "pb", "pc"): sh("ip", "link", "set", p, "up")
     print(sh("ip", "-d", "link", "show", "br0").strip().split("bridge")[1][:400])
-    caps = {p: subprocess.Popen(["tcpdump", "-l", "-n", "-e", "-tt", "-Q", "inout", "-i", p, "not", "ip6"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) for p in ("pa", "pb")}
+    caps = {p: subprocess.Popen(["tcpdump", "-l", "-n", "-e", "-tt", "-Q", "inout", "-i", p, "not", "ip6"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) for p in ("pa", "pb", "pc")}
     time.sleep(1.5)
     joiner = '''
 import socket, struct, sys, time
@@ -40,11 +40,20 @@ s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 s.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, struct.pack("4s4s", socket.inet_aton("239.1.1.1"), socket.inet_aton("10.0.0.2")))
 time.sleep(float(sys.argv[1]))
 '''
-    for i in range(3):
-        print(f"--- join {i}", flush=True)
-        t0 = time.time(); sh("ip", "netns", "exec", "b", sys.executable, "-c", joiner, "3")   # join, hold 3 s, leave on exit
-        print("mdb after leave:", sh("bridge", "mdb", "show").strip())
-        time.sleep(1)
+    sender = '''
+import socket
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 4)
+s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton("10.0.0.1"))
+for i in range(3): s.sendto(b"x" * 20, ("239.1.1.1", 9000))
+'''
+    def send(tag):
+        print("--- send", tag, flush=True); sh("ip", "netns", "exec", "a", sys.executable, "-c", sender); time.sleep(1)
+    def mdb(): print("mdb:", sh("bridge", "mdb", "show").strip() or "(empty)", flush=True)
+    send("no members"); mdb()
+    j = subprocess.Popen(["ip", "netns", "exec", "b", sys.executable, "-c", joiner, "6"]); time.sleep(1)
+    print("--- b joined"); mdb(); send("b is a member"); send("b is a member again")
+    j.wait(); time.sleep(1); print("--- b left"); mdb(); send("after leave")
     time.sleep(1)
     for c in caps.values(): c.terminate()
     for p, c in caps.items():
