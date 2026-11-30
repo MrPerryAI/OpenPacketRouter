@@ -116,7 +116,7 @@ Per-VLAN spanning tree (PVST+), BGP communities, route reflectors and other adva
 - **Storm math inside the engine: done** (`engine/src/storm.js`: ρ, regime, growth rate, reach, from the live topology; matches `poc/storm-math` exactly; steady per-cable rates added in PR #19). Not yet: feeding the score into a detail-level scheduler.
 - **Link capacity, queues, drops: done** (PR #13): token-bucket shaping per interface, checked against Linux `tbf`. `netem` delay and deterministic loss were added later (`validate/netem/`); the cloud kernel itself still lacks netem, so that check runs in CI.
 - **DHCP: done** (PR #17): server and client checked against dnsmasq and udhcpc.
-- **Spec format and CLI: done** (spec v1 in JSON, `openpacketrouter check|run|actions|schema`, `--trace`, `--text`). Still open: YAML input, and a version-2 spec when the new features need new fields.
+- **Spec format and CLI: done** (spec v1 in JSON, `openpacketrouter check|run|actions|schema`, `--trace`, `--text`). YAML input is done (PR #93). Still open: a version-2 spec when the new features need new fields.
 
 ### Next, in this order (approved 19 Nov 2026)
 
