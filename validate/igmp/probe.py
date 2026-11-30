@@ -26,12 +26,12 @@ def inner():
         sh("ip", "-n", h, "link", "set", "eth0", "up"); sh("ip", "-n", h, "link", "set", "lo", "up")
         sh("ip", "netns", "exec", h, "sysctl", "-qw", "net.ipv6.conf.all.disable_ipv6=1", "net.ipv6.conf.default.disable_ipv6=1")
         for k in ("force_igmp_version=2", "igmpv2_unsolicited_report_interval=1", "igmpv3_unsolicited_report_interval=1"):
-            print(h, k, sh("ip", "netns", "exec", h, "sysctl", "-w", f"net.ipv4.conf.all.{k}", f"net.ipv4.conf.eth0.{k}".replace(" ", "")).strip()[:200])
+            sh("ip", "netns", "exec", h, "sysctl", "-w", f"net.ipv4.conf.all.{k}", f"net.ipv4.conf.eth0.{k}".replace(" ", "")).strip()[:200]
     sh("sysctl", "-qw", "net.ipv6.conf.all.disable_ipv6=1", "net.ipv6.conf.default.disable_ipv6=1")
-    for k, v in (("multicast_snooping", "1"), ("multicast_querier", "1"), ("multicast_query_response_interval", "100"), ("multicast_query_interval", "1000"), ("multicast_startup_query_interval", "1000"), ("multicast_startup_query_count", "1")):
+    for k, v in (("mcast_snooping", "1"), ("mcast_querier", "1"), ("mcast_query_response_interval", "100"), ("mcast_query_interval", "1000"), ("mcast_startup_query_interval", "1000"), ("mcast_startup_query_count", "1"), ("mcast_last_member_interval", "100"), ("mcast_last_member_count", "1")):
         sh("ip", "link", "set", "br0", "type", "bridge", k, v)
     for p in ("br0", "pa", "pb"): sh("ip", "link", "set", p, "up")
-    print(sh("ip", "-d", "link", "show", "br0").strip()[:600])
+    print(sh("ip", "-d", "link", "show", "br0").strip().split("bridge")[1][:400])
     caps = {p: subprocess.Popen(["tcpdump", "-l", "-n", "-e", "-tt", "-Q", "inout", "-i", p, "not", "ip6"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) for p in ("pa", "pb")}
     time.sleep(1.5)
     joiner = '''
@@ -49,12 +49,15 @@ time.sleep(float(sys.argv[1]))
     for c in caps.values(): c.terminate()
     for p, c in caps.items():
         out = c.communicate()[0]
-        print(f"===== frames on {p}\n{out}")
+        lines = [l for l in out.splitlines() if l.strip()]
+        t0 = float(lines[0].split()[0]) if lines else 0
+        print(f"===== frames on {p}")
+        for l in lines: print(f"{float(l.split()[0]) - t0:8.3f} " + l.split(" ", 1)[1][:150])
 
 def main():
     if os.geteuid() != 0: print("needs root"); return 0
     r = subprocess.run(["unshare", "-n", "-m", sys.executable, __file__, "--inner"], capture_output=True, text=True, timeout=300)
-    print(r.stdout[-9000:]); print(r.stderr[-3000:]); return r.returncode
+    print(r.stdout[-7000:]); print(r.stderr[-1500:]); return r.returncode
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--inner"]: inner()
