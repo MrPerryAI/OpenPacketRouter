@@ -119,3 +119,36 @@ test("openwrt renders NAT as firewall zones, masquerade and static redirects", (
   assert.match(u, /set firewall\.static0\.proto='all'/);
   assert.match(u, /commit firewall/);
 });
+
+test("openwrt renders router advertisements as odhcpd's ra server and SLAAC hosts as advertisement-only dhcpv6; lifetimes UCI lacks are named", () => {
+  const b = engineBackend(spec("validate/ipv6/ipv6-ra.json"));
+  const r = uciCommands(b.getConfig("R"), {ports: b.ports("R")});
+  for (const l of ["set dhcp.ra_eth0=dhcp", "set dhcp.ra_eth0.interface='eth0'", "set dhcp.ra_eth0.ra='server'", "set dhcp.ra_eth0.ra_lifetime='1800'",
+    "set dhcp.ra_eth0.ra_maxinterval='600'", "set dhcp.ra_eth0.ra_mininterval='200'", "commit dhcp"]) assert.ok(r.includes(l), l + "\n" + r.join("\n"));
+  const h = uciCommands(b.getConfig("A"), {ports: b.ports("A")});
+  for (const l of ["set network.eth0.proto='dhcpv6'", "set network.eth0.reqaddress='none'", "set network.eth0.reqprefix='no'"]) assert.ok(h.includes(l), l + "\n" + h.join("\n"));
+});
+
+test("linux: a device with IPv6 renders addresses (nodad under lab parity), routes, forwarding and the IPv6 pins; IPv4-only devices still switch IPv6 off", () => {
+  const b = engineBackend(spec("validate/ipv6/ipv6-lab.json"));
+  const r = linuxCommands(b.getConfig("R"), {kind: "router", ports: b.ports("R"), labParity: true}).join("\n");
+  assert.match(r, /ip -6 addr add 2001:db8:1::1\/64 dev eth0$/m);   // ipv6-lab's devices have `dad`: the address is probed
+  assert.match(r, /sysctl -w net\.ipv6\.conf\.eth0\.accept_dad=1/);
+  assert.match(r, /sysctl -w net\.ipv6\.conf\.all\.accept_dad=1/);
+  assert.match(r, /sysctl -w net\.ipv6\.conf\.all\.forwarding=1/);
+  assert.match(r, /nft add rule ip6 opr_quiet out icmpv6 type/);
+  assert.doesNotMatch(r, /disable_ipv6/);
+  const h = linuxCommands(b.getConfig("A"), {kind: "host", ports: b.ports("A")}).join("\n");
+  assert.match(h, /ip -6 addr add 2001:db8:1::a\/64 dev eth0$/m);
+  assert.match(h, /ip -6 route add default via 2001:db8:1::1/);
+  assert.doesNotMatch(h, /nodad|nft/);
+});
+
+test("linux: without `dad`, lab parity adds the address with nodad and turns detection off", () => {
+  const sp = JSON.parse(JSON.stringify(spec("validate/ipv6/ipv6-lab.json")));
+  for (const n of sp.nodes) delete n.dad;
+  const b = engineBackend(sp);
+  const r = linuxCommands(b.getConfig("R"), {kind: "router", ports: b.ports("R"), labParity: true}).join("\n");
+  assert.match(r, /ip -6 addr add 2001:db8:1::1\/64 dev eth0 nodad/);
+  assert.match(r, /sysctl -w net\.ipv6\.conf\.eth0\.accept_dad=0/);
+});

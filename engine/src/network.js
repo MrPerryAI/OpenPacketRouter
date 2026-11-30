@@ -248,7 +248,7 @@ export class Switch extends Device {
 }
 
 export class IpNode extends Device {
-  constructor(net, name, kind, {ifaces = {}, gw = null, routes = [], services = {}, ospf = null, rip = null, bgp = null, ripng = null, acl = null, nat = null, lldp = null, vrrp = null, ifaces6 = null, routes6 = [], gw6 = null} = {}) {
+  constructor(net, name, kind, {ifaces = {}, gw = null, routes = [], services = {}, ospf = null, rip = null, bgp = null, ripng = null, acl = null, nat = null, lldp = null, vrrp = null, ifaces6 = null, routes6 = [], gw6 = null, ra = null, slaac = null, dad = false} = {}) {
     super(net, name, kind);
     this.forwarding = kind === "router";
     for (const [n, cidr] of Object.entries(ifaces)) this.addAddr(n, cidr);
@@ -265,12 +265,12 @@ export class IpNode extends Device {
     this.acl = acl ? new Acl(acl) : null;         // access lists (acl.js)
     this.nat = nat ? new Nat(this, nat) : null;   // address translation (nat.js)
     this.lldp = lldp ? new Lldp(this, lldp) : null;   // LLDP (lldp.js)
-    this.v6 = ifaces6 ? new Ip6(this, {ifaces6, routes6, gw6}) : null;   // IPv6 (ipv6.js)
-    if (this.v6) for (const a of this.v6.addrs) if (!this.ifaces[a.iface]) this.addIface(a.iface);
+    this.v6 = ifaces6 || slaac ? new Ip6(this, {ifaces6: ifaces6 || {}, routes6, gw6, ra, slaac, dad}) : null;   // IPv6 (ipv6.js)
+    if (this.v6) for (const name of this.v6.ifaceNames()) if (!this.ifaces[name]) this.addIface(name);
     this.vrrp = vrrp ? new Vrrp(this, vrrp) : null;   // VRRP (vrrp.js)
     this.ripng = ripng && this.v6 ? new RipNg(this, ripng) : null;   // RIPng (ripng.js)
   }
-  start() { if (this.ospf) this.ospf.start(); if (this.bgp) this.bgp.start(); if (this.rip) this.rip.start(); if (this.ripng) this.ripng.start(); if (this.lldp) this.lldp.start(); if (this.vrrp) this.vrrp.start(); }
+  start() { if (this.ospf) this.ospf.start(); if (this.bgp) this.bgp.start(); if (this.rip) this.rip.start(); if (this.ripng) this.ripng.start(); if (this.lldp) this.lldp.start(); if (this.vrrp) this.vrrp.start(); if (this.v6) this.v6.start(); }
   linkChange(ifname, up) {
     // The Linux kernel deletes the static routes whose next hop is on an interface that loses carrier, and does not bring them back with it.
     // Only routers running OSPF model this so far: it is what the ospf-redist validation against ospfd covers, and hosts, RIP and static-only
@@ -311,15 +311,22 @@ export class IpNode extends Device {
   owns(ip) { return Object.values(this.ifaces).some(i => i.ip === ip) || !!(this.vrrp && this.vrrp.owns(ip)); }
   flush() { this.arp.clear(); this.pending.clear(); if (this.v6) this.v6.flush(); }   // conntrack (nat.js) survives, like Linux
 
+  /** An interface whose cable is down (administratively, on both ends) has no connected route, and the static routes through it are not installed (zebra
+   *  withdraws them, they are back with the cable). */
+  linkUp(i) { return !i.link || i.link.up !== false; }
+  /** The static routes that are installed now, with the interface they leave by: their next hop is on a connected subnet of an interface that is up. */
+  activeStatic() {
+    const out = [];
+    for (const r of this.routes) { const i = Object.values(this.ifaces).find(i => i.ip && this.linkUp(i) && inSubnet(r.via, i.net, i.mask)); if (i) out.push({route: r, iface: i}); }
+    return out;
+  }
   /** Longest-prefix match over connected subnets and static routes. */
   route(dst, noBgp = false) {
     let best = null;
-    for (const i of Object.values(this.ifaces)) if (i.ip && inSubnet(dst, i.net, i.mask) && (!best || i.prefix > best.prefix))
+    for (const i of Object.values(this.ifaces)) if (i.ip && this.linkUp(i) && inSubnet(dst, i.net, i.mask) && (!best || i.prefix > best.prefix))
       best = {prefix: i.prefix, iface: i.name, nextHop: dst, why: `connected ${intToIp(i.net)}/${i.prefix} on ${i.name}`};
-    for (const r of this.routes) if (inSubnet(dst, r.net, r.mask) && (!best || r.prefix > best.prefix)) {
-      const out = Object.values(this.ifaces).find(i => i.ip && inSubnet(r.via, i.net, i.mask));
-      if (out) best = {prefix: r.prefix, iface: out.name, nextHop: r.via, why: `route ${r.cidr} via ${r.via}`};
-    }
+    for (const {route: r, iface: out} of this.activeStatic()) if (inSubnet(dst, r.net, r.mask) && (!best || r.prefix > best.prefix))
+      best = {prefix: r.prefix, iface: out.name, nextHop: r.via, why: `route ${r.cidr} via ${r.via}`};
     if (this.bgp && !noBgp) for (const r of this.bgp.fib()) if (r.ebgp && inSubnet(dst, r.net, r.mask) && (!best || r.len > best.prefix))   // eBGP (distance 20) beats OSPF and RIP on a tie
       best = {prefix: r.len, iface: r.iface, nextHop: r.gw, why: `BGP route ${r.cidr} via ${r.gw} (AS path ${r.asPath.join(" ") || "-"})`};
     if (this.ospf) for (const r of this.ospf.fib()) if (inSubnet(dst, r.net, r.mask) && (!best || r.len > best.prefix))   // connected and static win a tie
@@ -519,6 +526,10 @@ export class Network {
     this.counters.set(key, (this.counters.get(key) || 0) + 1);
     const peer = i.peer;
     if (this.taps) for (const t of this.taps) t(node, ifname, frame);
+    if (this.dropOnce) {   // the `dropOnce` action: the cable carries the frame, the far end loses it (Linux: an nft ingress rule on the peer's device)
+      const r = this.dropOnce.find(x => !x.done && x.cable === `${node.name}:${ifname}`);
+      if (r && frame.type === "ipv4" && frame.ip.proto === "tcp" && frame.ip.tcp.len > 0 && ++r.seen === r.n) { r.done = true; this.log(i.peer.node.name, "drop-once", `TCP segment ${r.n} with payload from ${r.cable} dropped on arrival`); return; }
+    }
     this._after(l.delay, () => peer.node.receive(peer.name, frame));
   }
   /** daemon events (protocol timers) don't keep run() going when nothing else is pending. */
@@ -548,7 +559,7 @@ export class Network {
   static fromSpec(spec) {
     const net = new Network();
     for (const n of spec.nodes) {
-      const opts = {ifaces: n.ifaces, channels: n.channels, gw: n.gw, routes: n.routes || [], services: n.services || {}, ospf: n.ospf, rip: n.rip, bgp: n.bgp, ripng: n.ripng, acl: n.acl, nat: n.nat, vrrp: n.vrrp, ifaces6: n.ifaces6, routes6: n.routes6 || [], gw6: n.gw6, lldp: n.lldp, forwardLldp: n.forwardLldp, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, agingTime: n.agingTime, portSecurity: n.portSecurity, stormControl: n.stormControl, dhcpSnooping: n.dhcpSnooping};
+      const opts = {ifaces: n.ifaces, channels: n.channels, gw: n.gw, routes: n.routes || [], services: n.services || {}, ospf: n.ospf, rip: n.rip, bgp: n.bgp, ripng: n.ripng, acl: n.acl, nat: n.nat, vrrp: n.vrrp, ifaces6: n.ifaces6, routes6: n.routes6 || [], gw6: n.gw6, ra: n.ra, slaac: n.slaac, dad: n.dad, lldp: n.lldp, forwardLldp: n.forwardLldp, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, agingTime: n.agingTime, portSecurity: n.portSecurity, stormControl: n.stormControl, dhcpSnooping: n.dhcpSnooping};
       ({switch: () => net.addSwitch(n.name, opts), router: () => net.addRouter(n.name, opts), host: () => net.addHost(n.name, opts), server: () => net.addServer(n.name, opts)})[n.kind]();
     }
     for (const [a, b, ms, opts] of spec.links) {

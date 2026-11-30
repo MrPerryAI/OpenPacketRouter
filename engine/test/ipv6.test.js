@@ -4,8 +4,11 @@ import fs from "node:fs";
 import {runActions, validateSpec} from "../src/index.js";
 import {ip6ToInt, intToIp6, parseCidr6, solicitedNode, multicastMac} from "../src/addr6.js";
 
-const lab = () => JSON.parse(fs.readFileSync(new URL("../../validate/ipv6/ipv6-lab.json", import.meta.url)));
-const actions = () => JSON.parse(fs.readFileSync(new URL("../../validate/ipv6/ipv6-lab.actions.json", import.meta.url)));
+// The validator specs turn duplicate address detection on; these tests are about addressing and routing, so they run the same networks with it off
+// (the dad tests at the end turn it on). The lab's leading wait is for the probes: dropped here.
+const nodad = s => { for (const n of s.nodes) delete n.dad; return s; };
+const lab = () => nodad(JSON.parse(fs.readFileSync(new URL("../../validate/ipv6/ipv6-lab.json", import.meta.url))));
+const actions = () => JSON.parse(fs.readFileSync(new URL("../../validate/ipv6/ipv6-lab.actions.json", import.meta.url))).filter(a => a.do !== "wait");
 
 test("address helpers: parse, compress, solicited-node group and its MAC", () => {
   assert.equal(intToIp6(ip6ToInt("2001:0db8:0000:0000:0000:0000:0000:0001")), "2001:db8::1");
@@ -58,4 +61,79 @@ test("a router solicits from its link-local address, so the host solicits the ro
   assert.deepEqual(r.icmp6["R:eth1>C:eth0"], [135, 128, 136]);   // NS for C, the forwarded echo, and the NA for C's own solicitation
   assert.deepEqual(r.icmp6["C:eth0>R:eth1"], [136, 135, 129]);   // NA, the reply, and C's solicitation for the gateway
   assert.deepEqual(r.icmp6["A:eth0>SW:p1"], [135, 128]);         // on A's own link nothing extra: A's solicitation came from its global address
+});
+
+// ---- router advertisements and SLAAC (validate/ipv6 ipv6-ra compares them with radvd and the kernel)
+const raLab = () => nodad(JSON.parse(fs.readFileSync(new URL("../../validate/ipv6/ipv6-ra.json", import.meta.url))));
+const raActions = () => JSON.parse(fs.readFileSync(new URL("../../validate/ipv6/ipv6-ra.actions.json", import.meta.url)));
+
+test("a host solicits at start, the router answers by unicast, the host builds an address from the prefix and its MAC and a default route via the router", () => {
+  const out = runActions(raLab(), raActions());
+  assert.deepEqual(out[0].icmp6["A:eth0>SW:p1"], [133]);
+  assert.deepEqual(out[0].icmp6["SW:p1>A:eth0"], [134, 133]);   // the advertisement for A, then B's solicitation (flooded) one second later: hosts solicit one second apart, as in Linux
+  assert.deepEqual(out[0].slaac.A, {addresses: [{iface: "eth0", address: "2001:db8:1::ff:fe00:1", prefixLength: 64}], routes: [{iface: "eth0", destination: "::/0", via: "fe80::ff:fe00:3"}]});
+  assert.equal(out[0].slaac.B.addresses[0].address, "2001:db8:1::ff:fe00:2");
+  const pings = out.filter(e => e.action.do === "ping");   // (one action is a 62 s wait: the gateway routes get older than the probe interval)
+  assert.ok(pings.slice(0, 4).every(e => e.result.ok), JSON.stringify(pings.map(e => e.result)));
+  assert.equal(pings[4].result.error, "no route");   // an address nobody owns: the router answers "no route" through the learned gateway
+});
+
+test("router advertisements: periodic ones go out every interval; keys are checked", () => {
+  const s = raLab(); s.nodes[3].ra.eth0.interval = 5;
+  const out = runActions(s, [{do: "wait", seconds: 12}]);
+  assert.equal(out[0].icmp6["R:eth0>SW:p3"].filter(t => t === 134).length, 4);   // answers to the two hosts' solicitations, then the periodic ones at 5 s and 10 s
+  const bad = raLab(); bad.nodes[3].ra.eth0.prefix = "2001:db8:1::/48"; bad.nodes[3].ra.eth1 = {prefix: "2001:db8:2::/64"}; delete bad.nodes[3].ifaces6.eth1;
+  const v = validateSpec(bad, []);
+  assert.ok(!v.ok && v.errors.some(e => /64/.test(e.message)) && v.errors.some(e => /IPv6 address/.test(e.message)), JSON.stringify(v.errors));
+});
+
+test("router reachability probe (Linux rt6_probe): a host's first use of a gateway route older than 60 s sends one multicast solicitation from its link-local address, once per 60 s; younger routes and on-link destinations do not", () => {
+  const types = (r, cable) => r.icmp6[cable];
+  // Young route: the lab's C replies to A through R right away, no probe.
+  const [young] = runActions(lab(), [{do: "ping", src: "A", dst: "2001:db8:2::c"}]);
+  assert.deepEqual(types(young, "C:eth0>R:eth1"), [136, 135, 129]);
+  // After 70 s the same ping makes A and C each probe their gateway once, after the packet that needed it (NS, echo, probe).
+  const out = runActions(lab(), [{do: "wait", seconds: 70}, {do: "ping", src: "A", dst: "2001:db8:2::c"}, {do: "ping", src: "A", dst: "2001:db8:2::c"}, {do: "wait", seconds: 61}, {do: "ping", src: "A", dst: "2001:db8:2::c"}]);
+  const [, old1, old2, , old3] = out;
+  assert.deepEqual(types(old1, "C:eth0>R:eth1"), [136, 135, 129, 135]);
+  assert.deepEqual(types(old1, "R:eth1>C:eth0"), [135, 128, 136, 136]);
+  assert.deepEqual(types(old1, "A:eth0>SW:p1"), [135, 128, 135]);
+  assert.deepEqual(types(old2, "C:eth0>R:eth1"), [136, 135, 129]);   // probed a moment ago: not again
+  assert.deepEqual(types(old2, "A:eth0>SW:p1"), [135, 128]);
+  assert.deepEqual(types(old3, "C:eth0>R:eth1"), [136, 135, 129, 135]);   // 61 s later: due again
+  // On-link destination: no gateway, no probe, however old the node is.
+  const [, link] = runActions(lab(), [{do: "wait", seconds: 70}, {do: "ping", src: "A", dst: "2001:db8:1::b"}]);
+  assert.deepEqual(types(link, "A:eth0>SW:p1"), [135, 128]);
+});
+
+// Duplicate address detection (the node key `dad`): one solicitation from :: per address, a second node adding the same address loses.
+const dadNet = on => ({version: 1, nodes: [
+  {name: "SW", kind: "switch"},
+  {name: "A", kind: "host", dad: on, ifaces6: {eth0: "2001:db8:1::a/64"}},
+  {name: "B", kind: "host", dad: on, ifaces6: {eth0: "2001:db8:1::b/64"}},
+  {name: "C", kind: "host", dad: on, ifaces6: {eth0: "2001:db8:1::c/64"}}],
+  links: [["A:eth0", "SW:p1"], ["B:eth0", "SW:p2"], ["C:eth0", "SW:p3"]]});
+
+test("dad: every address is probed once from ::, nothing answers, then pings work", () => {
+  const out = runActions(dadNet(true), [{do: "wait", seconds: 3}, {do: "ping", src: "A", dst: "2001:db8:1::b"}]);
+  assert.deepEqual(out[0].icmp6["A:eth0>SW:p1"], [135, 135]);   // link-local and global
+  assert.equal(out[0].icmp6["SW:p2>B:eth0"].length, 4);          // A's and C's probes flooded to B
+  assert.equal(out[1].result.ok, true);
+});
+
+test("dad off: no probes at all (the default, as with Linux nodad)", () => {
+  const out = runActions(dadNet(false), [{do: "wait", seconds: 3}]);
+  assert.deepEqual(out[0].icmp6, {});
+});
+
+test("dad: a second node adding a used address is answered for, and does not use it", () => {
+  const out = runActions(dadNet(true), [{do: "wait", seconds: 3},
+    {do: "addr6", src: "B", iface: "eth0", address: "2001:db8:1::a/64"},
+    {do: "ping", src: "C", dst: "2001:db8:1::a"}]);
+  assert.equal(out[1].icmp6["B:eth0>SW:p2"][0], 135);   // B probes the address
+  assert.deepEqual(out[1].icmp6["A:eth0>SW:p1"], [136]); // A defends it, to all nodes
+  assert.equal(out[2].result.ok, true);
+  // only A answers: B's copy is failed, so the echo reply came from A's MAC (one reply on A's cable, none on B's)
+  assert.equal(out[2].icmp6["B:eth0>SW:p2"]?.includes(129) ?? false, false);
+  assert.ok(out[2].icmp6["A:eth0>SW:p1"].includes(129));
 });

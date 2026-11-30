@@ -19,6 +19,7 @@ export function configLines(model, {kind, ports}) {
     for (const [p, d] of Object.entries(s.sources)) out.push(`monitor session ${n} source interface ${p} ${d}`);
     out.push("!");
   }
+  if (!sw && M.services(model).dad) out.push("ipv6 dad", "!");
   if (sw && M.services(model).dhcpSnooping) out.push("ip dhcp snooping", "!");
   if (sw && M.stpEnabled(model)) {
     out.push("spanning-tree");
@@ -70,6 +71,12 @@ export function configLines(model, {kind, ports}) {
       for (const a of M.addressesOf(ifc)) out.push(` ip address ${a.ip}/${a.prefixLength}`);
       if (M.dhcpClientOf(ifc)) out.push(" ip address dhcp");
       for (const a of M.addressesOf6(ifc)) out.push(` ipv6 address ${a.ip}/${a.prefixLength}`);
+      if (M.autoconfig6(ifc)) out.push(" ipv6 address autoconfig");
+      const ra = M.raOf(ifc);
+      if (ra) {
+        out.push(` ipv6 nd prefix ${ra.prefix}`);
+        for (const [cmd, key] of [["interval", "interval"], ["router-lifetime", "routerLifetime"], ["valid-lifetime", "validLifetime"], ["preferred-lifetime", "preferredLifetime"]]) if (ra[key] !== undefined) out.push(` ipv6 nd ${cmd} ${ra[key]}`);
+      }
       for (const h of M.relayHelpers(model, name, false)) out.push(` ip helper-address ${h}`);
       if (M.lagOf(ifc)) out.push(` channel-group ${M.lagOf(ifc).slice(2)} mode active`);
       if (M.lacpInterval(model, name, false)?.interval === "FAST") out.push(" lacp rate fast");

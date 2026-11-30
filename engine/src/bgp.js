@@ -64,8 +64,8 @@ export class Bgp {
     for (const p of this.peers.values()) if (p.passive) this._setState(p, "Active"); else this._arm(p, "connect", 1 + this._stagger(), () => this._connect(p));
     this._scan();
   }
-  /** Router k of the topology waits 0.1 k s longer than the first, for every connection attempt: two routers never open their connections at the same instant. */
-  _stagger() { const r = [...this.net.nodes.values()].filter(n => n.bgp); return 0.025 * (r.length - 1 - r.indexOf(this.node)); }
+  /** Router k from the end of the topology waits 0.1 k s: the harness (validate/bgp/run_kernel_bgp.py, STAGGER) starts the config load of each router 0.1 s after the previous one, well above a load (33-37 ms on CI), so the OPENs of consecutive routers are 0.1 s apart. Two routers never open their connections at the same instant. */
+  _stagger() { const r = [...this.net.nodes.values()].filter(n => n.bgp); return 0.1 * (r.length - 1 - r.indexOf(this.node)); }
   _arm(p, name, dt, fn) { if (name === "connect") p.connectAt = this.net.time + dt; this._off(p.timers[name]); p.timers[name] = this._after(dt, fn); }
   _disarm(p, name) { p.timers[name] = this._off(p.timers[name]); }
   /** Every second: does a `network` prefix come or go, does a next hop become reachable or not. */
@@ -78,7 +78,7 @@ export class Bgp {
   }
 
   // ----- sessions -----
-  // Both ends dial (each router's connect timer fires 0.025 s later than the previous router's, like bgpd processes starting in turn), so a
+  // Both ends dial (each router's connect timer fires 0.035 s later than the previous router's, like bgpd processes starting in turn), so a
   // pair usually opens two TCP connections: a connection collision (RFC 4271 6.8). Until an OPEN picks the survivor, a peer holds up to two
   // candidate connections in p.cands ({role: "out"|"in", conn, sent, parked, queue}). The survivor is the one opened by the router with the
   // higher BGP identifier; the other is closed quietly. A router that has not dialed yet parks an incoming connection: it sends no OPEN on it

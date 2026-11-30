@@ -40,6 +40,26 @@
     {"modes": ["config-if"], "kinds": ["router", "host", "server"], "syntax": "ipv6 address PREFIX", "args": {"PREFIX": "ipv6-prefix"}, "handler": "ipv6.address.set",
      "help": {"ipv6": "IPv6 settings of this interface", "address": "Set the interface's IPv6 address", "PREFIX": "Address and prefix length, like 2001:db8:1::a/64"}},
     {"modes": ["config-if"], "kinds": ["router", "host", "server"], "syntax": "no ipv6 address", "handler": "ipv6.address.remove",
-     "help": {"no": "Undo a setting", "ipv6": "IPv6 settings of this interface", "address": "Remove the interface's IPv6 address"}}
+     "help": {"no": "Undo a setting", "ipv6": "IPv6 settings of this interface", "address": "Remove the interface's IPv6 address"}},
+    {"modes": ["config"], "kinds": ["router", "host", "server"], "syntax": "ipv6 dad", "handler": "ipv6.dad",
+     "help": {"ipv6": "IPv6 settings of this device", "dad": "Check every address on the cable before using it: one probe from ::, and an address someone answers for is not used"}},
+    {"modes": ["config"], "kinds": ["router", "host", "server"], "syntax": "no ipv6 dad", "handler": "ipv6.no-dad",
+     "help": {"no": "Undo a setting", "ipv6": "IPv6 settings of this device", "dad": "Use addresses at once without probing for a duplicate (the default)"}},
+    {"modes": ["config-if"], "kinds": ["host", "server"], "syntax": "ipv6 address autoconfig", "handler": "ipv6.autoconfig",
+     "help": {"ipv6": "IPv6 settings of this interface", "address": "Set the interface's IPv6 address", "autoconfig": "Build an address and a default gateway from router advertisements heard on this cable"}},
+    {"modes": ["config-if"], "kinds": ["host", "server"], "syntax": "no ipv6 address autoconfig", "handler": "ipv6.no-autoconfig",
+     "help": {"no": "Undo a setting", "ipv6": "IPv6 settings of this interface", "address": "Remove the interface's IPv6 address", "autoconfig": "Stop listening for router advertisements here"}},
+    {"modes": ["config-if"], "kinds": ["router"], "syntax": "ipv6 nd prefix PREFIX", "args": {"PREFIX": "ipv6-prefix"}, "handler": "ipv6.nd.prefix",
+     "help": {"ipv6": "IPv6 settings of this interface", "nd": "Neighbor discovery: the router advertisements this interface sends", "prefix": "Advertise this /64 network so hosts on the cable can build addresses in it", "PREFIX": "The network to advertise, like 2001:db8:1::/64"}},
+    {"modes": ["config-if"], "kinds": ["router"], "syntax": "ipv6 nd interval SECONDS", "args": {"SECONDS": "uint:1-1800"}, "handler": "ipv6.nd.interval",
+     "help": {"ipv6": "IPv6 settings of this interface", "nd": "Neighbor discovery: the router advertisements this interface sends", "interval": "Seconds between unsolicited advertisements", "SECONDS": "Seconds (default 600)"}},
+    {"modes": ["config-if"], "kinds": ["router"], "syntax": "ipv6 nd router-lifetime SECONDS", "args": {"SECONDS": "uint:0-9000"}, "handler": "ipv6.nd.router-lifetime",
+     "help": {"ipv6": "IPv6 settings of this interface", "nd": "Neighbor discovery: the router advertisements this interface sends", "router-lifetime": "How long hosts may use this router as their default gateway (0 = not a gateway)", "SECONDS": "Seconds (default 1800)"}},
+    {"modes": ["config-if"], "kinds": ["router"], "syntax": "ipv6 nd valid-lifetime SECONDS", "args": {"SECONDS": "uint:0-4294967295"}, "handler": "ipv6.nd.valid-lifetime",
+     "help": {"ipv6": "IPv6 settings of this interface", "nd": "Neighbor discovery: the router advertisements this interface sends", "valid-lifetime": "How long an address built from the advertised network stays usable", "SECONDS": "Seconds (default 86400)"}},
+    {"modes": ["config-if"], "kinds": ["router"], "syntax": "ipv6 nd preferred-lifetime SECONDS", "args": {"SECONDS": "uint:0-4294967295"}, "handler": "ipv6.nd.preferred-lifetime",
+     "help": {"ipv6": "IPv6 settings of this interface", "nd": "Neighbor discovery: the router advertisements this interface sends", "preferred-lifetime": "How long such an address is preferred for new connections", "SECONDS": "Seconds (default 14400)"}},
+    {"modes": ["config-if"], "kinds": ["router"], "syntax": "no ipv6 nd", "handler": "ipv6.nd.remove",
+     "help": {"no": "Undo a setting", "ipv6": "IPv6 settings of this interface", "nd": "Stop sending router advertisements on this interface and forget their settings"}}
   ]
 }

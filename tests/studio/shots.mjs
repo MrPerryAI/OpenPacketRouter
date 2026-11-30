@@ -56,4 +56,23 @@ try {
   await page.waitForTimeout(300);
   await page.locator("#device").scrollIntoViewIfNeeded();
   await page.locator("#device").screenshot({path: path.join(out, "8-stp-guard.png")}); console.log("saved 8-stp-guard");
+  await ready("routed-lan-dns");                                       // 9: protocol filters and the event list
+  await page.evaluate(() => window.studio.goto(window.studio.S.sim.steps.length - 1));
+  await page.waitForTimeout(300);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.setViewportSize({width: 1200, height: 1150});             // tall enough to show the Show checkboxes and the event list
+  await page.waitForTimeout(300);
+  await shot("9-filters");
+  await page.setViewportSize({width: 1200, height: 800});
+  await ready("ospf-areas");                                           // 10: a routing protocol's panel
+  await page.evaluate(() => { const S = window.studio.S; window.studio.select("R2"); window.studio.goto(S.sim.steps.length - 1); });
+  await page.waitForTimeout(300);
+  await page.locator("#device").scrollIntoViewIfNeeded();
+  await page.locator("#device").screenshot({path: path.join(out, "10-ospf-panel.png")}); console.log("saved 10-ospf-panel");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await ready("vrrp-gateway");                                         // 11: the hero: a map with a frame on the wire
+  await page.evaluate(() => window.studio.goto(Math.floor(window.studio.S.sim.steps.length / 2)));
+  await page.waitForTimeout(300);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot("11-hero");
 } finally { await browser.close(); server.close(); }
