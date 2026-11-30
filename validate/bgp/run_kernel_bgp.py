@@ -157,7 +157,12 @@ class BgpNet(l3.KernelNet):
         for _, _, p in self.caps: p.terminate()
         for _, _, p in self.caps: p.wait()
         out = []
-        for cable, f, _ in self.caps: out += [{**pkt, "cable": cable, "t": pkt["t"] - self.t0} for pkt in read_pcap(f)]
+        self.segs = []
+        for cable, f, _ in self.caps:
+            sg = []
+            out += [{**pkt, "cable": cable, "t": pkt["t"] - self.t0} for pkt in read_pcap(f, sg)]
+            self.segs += [[round(x[0] - self.t0, 3), cable, *x[1:]] for x in sg]
+        self.segs.sort(key=str)
         return sorted(out, key=lambda p: p["t"])
 
 
@@ -182,7 +187,7 @@ def parse_table(js):
     return sorted(out, key=lambda r: (ip2int(r["prefix"].split("/")[0]), r["prefix"], r["from"]))
 
 
-def read_pcap(path):
+def read_pcap(path, segs=None):
     data = Path(path).read_bytes() if Path(path).exists() else b""
     if len(data) < 24: return []
     magic = struct.unpack("<I", data[:4])[0]
@@ -197,6 +202,7 @@ def read_pcap(path):
         if ip[9] != 6: continue
         tcp = ip[ihl:]; payload = tcp[(tcp[12] >> 4) * 4:]
         t = sec + frac * scale; src, dst = ip4(ip[12:16]), ip4(ip[16:20])
+        if segs is not None: segs.append([t, src, dst, "".join(c for c, b in zip("FSRPA", (1, 2, 4, 8, 16)) if tcp[13] & b), len(payload)])   # diagnostic only
         while len(payload) >= 19 and payload[:16] == b"\xff" * 16:
             ln = struct.unpack("!H", payload[16:18])[0]
             if ln < 19 or ln > len(payload): break
@@ -254,7 +260,7 @@ def kernel_run(name):
         if os.environ.get("BGP_RAW"): print(f"=== {name} packets", json.dumps([p for p in packets if p["type"] != "keepalive"]), file=open(os.environ["BGP_RAW"], "a"))
     finally:
         k.close()
-    return {"steps": out, "packets": packets}
+    return {"steps": out, "packets": packets, "segs": k.segs}
 
 
 def inner():
@@ -448,6 +454,9 @@ def main():
     for name in names:
         eng = json.loads(l3.sh("node", str(ROOT / "engine" / "tools" / "run_bgp.mjs"), str(netfile(name)), str(HERE / f"{name}.steps.json")))
         nrows, ndetail = compare(name, eng, kern[name])
+        if ndetail:   # diagnostic: every TCP segment of the Linux run around the cable events (time since the run started)
+            ev = [x["t"] for x in kern[name]["steps"] if "link" in x]
+            if ev: print(f"LINUX TCP {name} link events {[round(x, 2) for x in ev]}: " + json.dumps([x for x in kern[name]["segs"] if ev[0] - 0.5 <= x[0] <= ev[-1] + 12 and x[1] in ("R1:eth0>R2:eth0", "R2:eth0>R1:eth0")], separators=(",", ":"))[:30000])
         print(f"UPDATE order {name} (diagnostic, not compared): " + json.dumps({"linux": update_order(kern[name]), "engine": update_order(eng)}, separators=(",", ":")))
         rows += nrows; detail.update(ndetail)
     md = ["| Network | Snapshot | Engine sessions (same in bgpd?) | Checks | Match |", "|---|---|---|---|---|"]
