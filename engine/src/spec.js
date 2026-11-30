@@ -161,10 +161,11 @@ function checkBgp(n, p, err) {
   b.neighbors.forEach((x, j) => {
     const q = `${p}.bgp.neighbors[${j}]`;
     if (!isObj(x)) return err(q, `node "${n.name}": a neighbor is an object {ip, remoteAs}`);
-    for (const k of Object.keys(x)) if (!["ip", "remoteAs", "localPref", "nextHopSelf", "passive", "timers"].includes(k)) err(`${q}.${k}`, `node "${n.name}": unknown neighbor key "${k}" (ip, remoteAs, localPref, nextHopSelf, passive, timers)`);
+    for (const k of Object.keys(x)) if (!["ip", "remoteAs", "localPref", "med", "nextHopSelf", "passive", "timers"].includes(k)) err(`${q}.${k}`, `node "${n.name}": unknown neighbor key "${k}" (ip, remoteAs, localPref, med, nextHopSelf, passive, timers)`);
     if (x.passive !== undefined && typeof x.passive !== "boolean") err(`${q}.passive`, `node "${n.name}": passive is true or false`);
     if (!isIp(x.ip)) err(`${q}.ip`, `node "${n.name}": neighbor ip "${x.ip}" is not like 10.0.0.2`);
     if (!Number.isInteger(x.remoteAs) || x.remoteAs < 1 || x.remoteAs > 65535) err(`${q}.remoteAs`, `node "${n.name}": remoteAs must be a 16-bit AS number`);
+    if (x.med !== undefined && !(Number.isInteger(x.med) && x.med >= 0)) err(`${q}.med`, `node "${n.name}": med must be a whole number of 0 or more`);
     if (x.localPref !== undefined && !Number.isInteger(x.localPref)) err(`${q}.localPref`, `node "${n.name}": localPref must be a whole number`);
     if (x.timers !== undefined) timers(x.timers, `${q}.timers`);
   });
