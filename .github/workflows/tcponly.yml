@@ -13,4 +13,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: sudo env "PATH=$PATH" GITHUB_ACTIONS=true python3 validate/tcp/run_kernel_tcp.py
+      - run: |
+          nproc
+          for i in 1 2 3 4; do sudo env "PATH=$PATH" GITHUB_ACTIONS=true python3 validate/tcp/run_kernel_tcp.py 2>&1 | grep -E "^MISMATCH|^  (wire|cwnd|flights)" | cut -c1-160 | sed "s/^/run$i: /"; done
