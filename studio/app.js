@@ -15,7 +15,7 @@ const SVG = "http://www.w3.org/2000/svg";
 const el = (tag, attrs = {}, parent = null) => { const e = document.createElementNS(SVG, tag);
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (parent) parent.appendChild(e); return e; };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
-const KINDS = ["arp", "icmp", "tcp", "udp", "dhcp", "dns", "ntp", "syslog", "http", "bpdu", "lacp", "rip", "ripng", "ospf", "lldp", "icmp6", "ndp", "ra", "vrrp"];
+const KINDS = ["arp", "icmp", "tcp", "udp", "dhcp", "dns", "ntp", "syslog", "http", "bpdu", "lacp", "rip", "ripng", "ospf", "ospf6", "lldp", "icmp6", "ndp", "ra", "vrrp"];
 const KIND_LABEL = {bpdu: "STP", icmp6: "ICMPv6", ndp: "IPv6 ND", ra: "IPv6 RA/RS"};   // the filter and the list say STP for spanning-tree BPDUs
 const kindName = k => KIND_LABEL[k] || k.toUpperCase();
 const VLAN_COLORS = ["#2563eb", "#dc2626", "#16a34a", "#9333ea", "#ea580c", "#0891b2", "#ca8a04", "#db2777"];
@@ -474,6 +474,13 @@ function featurePanels(n, d) {
   if (d.vrrp && d.vrrp.length) h += `<h4>VRRP</h4>` + table(["iface", "vrid", "virtual IP", "priority", "state", "master"], d.vrrp.map(g => [g.iface, g.vrid, g.ip, g.priority + (g.preempt ? "" : " (no preempt)"), g.state.toUpperCase(), g.masterIp || ""]));
   if (d.ripng) h += `<h4>RIPng routes</h4>` + table(["prefix", "next hop", "metric", "type", "iface"], d.ripng.map(r => [r.network, r.nextHop, r.metric, r.type, r.iface]));
   if (d.rip) h += `<h4>RIP routes</h4>` + table(["network", "next hop", "metric", "type", "iface"], d.rip.map(r => [r.network, r.nextHop, r.metric, r.type, r.iface]));
+  if (d.ospf6) {
+    h += `<h4>OSPFv3 neighbors</h4>` + table(["router ID", "iface", "state", "role"], d.ospf6.neighbors.map(x => [x.routerId, x.iface, x.state, x.role]));
+    h += `<h4>OSPFv3 interfaces</h4>` + table(["iface", "state", "cost", "priority", "DR", "BDR", "passive"], d.ospf6.interfaces.map(x => [x.iface, x.state, x.cost, x.priority, x.dr, x.bdr, x.passive ? "yes" : ""]));
+    h += `<h4>OSPFv3 routes</h4>` + table(["prefix", "cost", "via"], d.ospf6.routes.map(x => [x.network, x.cost, x.via.map(v => `${v.gw} (${v.iface})`).join(", ")]));
+    const lsaDetail6 = l => l.type === "router" ? `${l.links.length} link(s)` : l.type === "network" ? `attached ${l.attached.join(" ")}` : `${(l.prefixes || []).map(x => x.prefix).join(" ")}`;
+    h += `<h4>OSPFv3 database</h4>` + table(["type", "ID", "advertised by", "seq", "detail"], d.ospf6.lsdb.map(l => [l.type, l.id, l.adv, l.seq.toString(16), lsaDetail6(l)]));
+  }
   if (d.ospf) {
     h += `<div class="when">${d.ospf.areas.length > 1 ? `Area border router (ABR) between areas ${esc(d.ospf.areas.join(", "))}.` : `Area ${esc(d.ospf.areas.join(", ") || "none")}.`}</div>`;
     h += `<h4>OSPF neighbors</h4>` + table(["router ID", "address", "iface", "state", "role"], d.ospf.neighbors.map(x => [x.routerId, x.address, x.iface, x.state, x.role]));
