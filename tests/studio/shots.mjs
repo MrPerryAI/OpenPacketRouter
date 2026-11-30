@@ -60,7 +60,10 @@ try {
   await page.evaluate(() => window.studio.goto(window.studio.S.sim.steps.length - 1));
   await page.waitForTimeout(300);
   await page.evaluate(() => window.scrollTo(0, 0));
+  await page.setViewportSize({width: 1200, height: 1150});             // tall enough to show the Show checkboxes and the event list
+  await page.waitForTimeout(300);
   await shot("9-filters");
+  await page.setViewportSize({width: 1200, height: 800});
   await ready("ospf-areas");                                           // 10: a routing protocol's panel
   await page.evaluate(() => { const S = window.studio.S; window.studio.select("R2"); window.studio.goto(S.sim.steps.length - 1); });
   await page.waitForTimeout(300);

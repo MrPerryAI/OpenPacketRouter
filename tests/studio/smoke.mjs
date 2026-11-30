@@ -377,6 +377,23 @@ try {
   check(rw.ok && !/spec /.test(rw.errors), "TCP window spec loads", rw.errors.slice(0, 120));
   check(await page.evaluate(() => window.studio.S.sim.steps.some(st => /window \d+ B/.test(st.desc))), "TCP segments name the receiver's advertised window");
   check(await page.evaluate(() => window.studio.S.sim.steps.some(st => /window 0 B \(full/.test(st.desc))), "a zero window is called out in the frame description");
+  const tcpSpec = JSON.parse(fs.readFileSync(path.join(root, "examples/tcp/spec.json"), "utf8"));
+  const recRuns = await page.evaluate(async spec => {
+    const {simulate} = await import("./sim.js"), acts = [{do: "tcp", src: "CLIENT", dst: "10.2.0.10", port: 7, size: 3000}];
+    const n = r => r.steps.filter(s => /retransmission|duplicate ACK/.test(s.desc)).length;
+    const clean = simulate(spec, acts);
+    spec.links[0].push(5, {loss: {toBad: 1, toGood: 1, inBad: 1, inGood: 0}});
+    return {hops: clean.steps.length, clean: n(clean), lossy: n(simulate(spec, acts))};
+  }, tcpSpec);
+  check(recRuns.hops > 20 && recRuns.clean === 0, "a multi-hop TCP transfer without loss has no retransmission or duplicate-ACK flags", JSON.stringify(recRuns));
+  check(recRuns.lossy > 0, "the same transfer over a lossy cable is flagged", JSON.stringify(recRuns));
+  const rec = await page.evaluate(async () => {
+    const {tcpRecovery} = await import("./sim.js"); const st = new Map();
+    const fr = (flags, seq, ack, len) => ({type: "ipv4", ip: {src: "a", dst: "b", proto: "tcp", tcp: {sport: 1, dport: 2, flags, seq, ack, len, win: 100}}});
+    return [fr("PA", 1, 1, 10), fr("PA", 11, 1, 10), fr("PA", 1, 1, 10), fr("A", 1, 11, 0), fr("A", 1, 11, 0), fr("A", 1, 11, 0), fr("A", 1, 11, 0)].map(f => tcpRecovery(st, f));
+  });
+  check(rec[0] === "" && rec[1] === "" && /retransmission/.test(rec[2]), "a repeated sequence number is flagged as a retransmission", rec[2].slice(0, 40));
+  check(rec[3] === "" && /duplicate ACK #1/.test(rec[4]) && /duplicate ACK #3.*fast-retransmit/.test(rec[6]), "repeated ACK numbers are numbered duplicate ACKs, the third names fast retransmit");
   const tcpDev = await page.evaluate(() => { const st = window.studio.S.sim.steps.find(x => Object.values(x.state).some(d => d.tcp && d.tcp.length)); return st ? Object.keys(st.state).find(n => st.state[n].tcp) : null; });
   check(!!tcpDev, "a host with a TCP connection has it in its snapshot", String(tcpDev));
   if (tcpDev) {
