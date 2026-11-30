@@ -24,6 +24,9 @@ Each guide says what the lab shows, the commands to try and what you should see.
 | [A 1 Mbit bottleneck](bottleneck.md) | What happens when a fast sender meets a slow link with a small queue: frames get dropped. |
 | [TCP across a router](tcp.md) | The TCP handshake, an echo, a clean close, and what a refused port and a silent host look like. |
 | [OSPF with three areas](ospf-areas.md) | How OSPF splits a network into areas, how ABRs pass summaries between areas. |
+| [OSPF external routes](ospf-external.md) | How an ASBR brings a connected LAN and a static route into OSPF, and how E1 and E2 count cost. |
+| [TCP loss recovery](tcp-recovery.md) | A lost segment is recovered by fast retransmit (three duplicate ACKs) or, when it is the last one, by the 200 ms timer. |
+| [IPv6 autoconfiguration](ipv6-autoconfig.md) | A router announces a network; hosts build their own addresses and default route from it. |
 | [IPv6 basics](ipv6-basics.md) | IPv6 addresses, neighbor discovery instead of ARP, ping, and a static route. |
 | [RIP on a chain of routers](rip-chain.md) | How routers learn routes from each other with RIPv2, and how a cut cable poisons them. |
 | [Count to infinity](count-to-infinity.md) | A classic routing failure: bad news and stale news chase each other around a loop of routers. |

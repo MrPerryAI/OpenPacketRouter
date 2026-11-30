@@ -9,6 +9,7 @@
   {
    "name": "A",
    "kind": "host",
+   "dad": true,
    "slaac": [
     "eth0"
    ]
@@ -16,6 +17,7 @@
   {
    "name": "B",
    "kind": "host",
+   "dad": true,
    "slaac": [
     "eth0"
    ]
@@ -36,6 +38,7 @@
   {
    "name": "C",
    "kind": "host",
+   "dad": true,
    "ifaces6": {
     "eth0": "2001:db8:2::c/64"
    },

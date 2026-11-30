@@ -227,6 +227,14 @@
    "readme": "span-mirror/README.md"
   },
   {
+   "id": "ipv6-autoconfig",
+   "name": "IPv6 autoconfiguration: router advertisements and SLAAC",
+   "about": "A router announces a network; hosts build their own addresses and default route from it.",
+   "spec": "ipv6-autoconfig/spec.json",
+   "actions": "ipv6-autoconfig/actions.json",
+   "readme": "ipv6-autoconfig/README.md"
+  },
+  {
    "id": "ipv6-basics",
    "name": "IPv6 basics: addresses, neighbor discovery, static routes",
    "about": "Addresses, neighbor discovery, echo and a static route across a router, all in IPv6.",
@@ -241,6 +249,22 @@
    "spec": "ospf-areas/spec.json",
    "actions": "ospf-areas/actions.json",
    "readme": "ospf-areas/README.md"
+  },
+  {
+   "id": "ospf-external",
+   "name": "OSPF external routes",
+   "about": "R3 redistributes a connected LAN (E1) and a static route (E2) into OSPF as type 5 LSAs.",
+   "spec": "ospf-external/spec.json",
+   "actions": "ospf-external/actions.json",
+   "readme": "ospf-external/README.md"
+  },
+  {
+   "id": "tcp-recovery",
+   "name": "TCP loss recovery",
+   "about": "A lost segment is recovered by fast retransmit (duplicate ACKs) or, if it is the last one, by the 200 ms timer.",
+   "spec": "tcp-recovery/spec.json",
+   "actions": "tcp-recovery/actions.json",
+   "readme": "tcp-recovery/README.md"
   }
  ]
 }

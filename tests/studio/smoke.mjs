@@ -335,6 +335,15 @@ try {
   await page.evaluate(() => window.studio.select("A"));
   const dev6 = await page.textContent("#device");
   check(/IPv6 addresses/.test(dev6) && /2001:db8:1::a/.test(dev6) && /IPv6 neighbors/.test(dev6), "device panel lists IPv6 addresses and neighbors");
+  // IPv6 router advertisements and SLAAC (validate/ipv6/ipv6-ra)
+  r6 = await vload("ipv6/ipv6-ra.json", "ipv6/ipv6-ra.actions.json");
+  check(r6.ok && !/spec /.test(r6.errors), "IPv6 RA/SLAAC lab loads and runs", r6.errors.slice(0, 120));
+  check((await page.$$eval("#filters input[data-kind]", i => i.map(x => x.dataset.kind))).includes("ra"), "RS/RA frames get their own filter");
+  check(await page.evaluate(() => window.studio.S.sim.steps.some(st => /router advertisement: prefix/.test(st.desc)) && window.studio.S.sim.steps.some(st => /router solicitation/.test(st.desc))), "router solicitation and advertisement are named in playback");
+  const slaacHost = await page.evaluate(() => { const S = window.studio.S; return S.spec.nodes.find(n => n.slaac).name; });
+  await page.evaluate(n => { window.studio.select(n); window.studio.goto(window.studio.S.sim.steps.length - 1); }, slaacHost);
+  const devRa = await page.textContent("#device");
+  check(/from a router advertisement/.test(devRa) && /learned from a router advertisement/.test(devRa), "the SLAAC host shows its learned address and default router", devRa.slice(0, 80));
 
   await page.goto(BASE + "?lab=dhcp-snooping"); await page.waitForFunction(() => document.body.dataset.ready === "1");
   const swName = await page.evaluate(() => window.studio.S.spec.nodes.find(n => n.dhcpSnooping).name);
@@ -368,6 +377,23 @@ try {
   check(rw.ok && !/spec /.test(rw.errors), "TCP window spec loads", rw.errors.slice(0, 120));
   check(await page.evaluate(() => window.studio.S.sim.steps.some(st => /window \d+ B/.test(st.desc))), "TCP segments name the receiver's advertised window");
   check(await page.evaluate(() => window.studio.S.sim.steps.some(st => /window 0 B \(full/.test(st.desc))), "a zero window is called out in the frame description");
+  const tcpSpec = JSON.parse(fs.readFileSync(path.join(root, "examples/tcp/spec.json"), "utf8"));
+  const recRuns = await page.evaluate(async spec => {
+    const {simulate} = await import("./sim.js"), acts = [{do: "tcp", src: "CLIENT", dst: "10.2.0.10", port: 7, size: 3000}];
+    const n = r => r.steps.filter(s => /retransmission|duplicate ACK/.test(s.desc)).length;
+    const clean = simulate(spec, acts);
+    spec.links[0].push(5, {loss: {toBad: 1, toGood: 1, inBad: 1, inGood: 0}});
+    return {hops: clean.steps.length, clean: n(clean), lossy: n(simulate(spec, acts))};
+  }, tcpSpec);
+  check(recRuns.hops > 20 && recRuns.clean === 0, "a multi-hop TCP transfer without loss has no retransmission or duplicate-ACK flags", JSON.stringify(recRuns));
+  check(recRuns.lossy > 0, "the same transfer over a lossy cable is flagged", JSON.stringify(recRuns));
+  const rec = await page.evaluate(async () => {
+    const {tcpRecovery} = await import("./sim.js"); const st = new Map();
+    const fr = (flags, seq, ack, len) => ({type: "ipv4", ip: {src: "a", dst: "b", proto: "tcp", tcp: {sport: 1, dport: 2, flags, seq, ack, len, win: 100}}});
+    return [fr("PA", 1, 1, 10), fr("PA", 11, 1, 10), fr("PA", 1, 1, 10), fr("A", 1, 11, 0), fr("A", 1, 11, 0), fr("A", 1, 11, 0), fr("A", 1, 11, 0)].map(f => tcpRecovery(st, f));
+  });
+  check(rec[0] === "" && rec[1] === "" && /retransmission/.test(rec[2]), "a repeated sequence number is flagged as a retransmission", rec[2].slice(0, 40));
+  check(rec[3] === "" && /duplicate ACK #1/.test(rec[4]) && /duplicate ACK #3.*fast-retransmit/.test(rec[6]), "repeated ACK numbers are numbered duplicate ACKs, the third names fast retransmit");
   const tcpDev = await page.evaluate(() => { const st = window.studio.S.sim.steps.find(x => Object.values(x.state).some(d => d.tcp && d.tcp.length)); return st ? Object.keys(st.state).find(n => st.state[n].tcp) : null; });
   check(!!tcpDev, "a host with a TCP connection has it in its snapshot", String(tcpDev));
   if (tcpDev) {
@@ -413,6 +439,20 @@ try {
   check(/asbr-summary/.test(o1) && /summary/.test(o1) && /external E[12]/.test(o1), "the database has summary and ASBR-summary LSAs and routes show their external type");
   await page.evaluate(() => window.studio.select("R3"));
   check(/ASBR/.test(await page.textContent("#device")), "a redistributing router is marked ASBR");
+
+  // lose one segment: the control arms a dropOnce before the first tcp action, the lost frame is marked, retransmission is counted
+  await page.goto(BASE + "?lab=tcp"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await page.click("#lossBox summary");
+  await page.selectOption("#lossCable", "CLIENT:eth0"); await page.fill("#lossN", "1"); await page.click("#lossAdd");
+  const acts = await page.evaluate(() => window.studio.S.actions);
+  check(acts[0].do === "dropOnce" && acts[0].cable === "CLIENT:eth0" && acts[0].dataSegment === 1, "the loss control puts a dropOnce before the first tcp action");
+  const lostAt = await page.evaluate(() => window.studio.S.sim.steps.findIndex(s => s.lost));
+  check(lostAt >= 0, "playback marks the lost segment");
+  await page.evaluate(i => window.studio.goto(i), lostAt);
+  check(/lost on arrival/.test(await page.textContent("#reason")), "the frame description says the segment was lost");
+  await page.evaluate(() => { window.studio.select("CLIENT"); window.studio.goto(window.studio.S.sim.steps.length - 1); });
+  const tcpTable = await page.textContent("#device");
+  check(/fast retx/.test(tcpTable), "the TCP table has a fast retransmit column");
 
   // a spec with an error is reported, not thrown
   const bad = await page.evaluate(() => { const ok = window.studio.load({nodes: [{name: "X", kind: "toaster"}], links: []});

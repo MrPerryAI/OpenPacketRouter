@@ -18,7 +18,7 @@ const icmpName = i => ({0: "echo reply", 8: "echo request", 11: "time exceeded",
 /** Short kind used for colors and filters: arp, icmp, tcp, udp, dhcp, dns, bpdu, lacp, rip, ospf, lldp. */
 export function frameKind(f) {
   if (f.type === "ipv6" && f.ip6.proto === "udp" && [f.ip6.udp.sport, f.ip6.udp.dport].includes(521)) return "ripng";
-  if (f.type === "ipv6") return f.ip6.icmp && (f.ip6.icmp.type === 135 || f.ip6.icmp.type === 136) ? "ndp" : f.ip6.proto === "icmp6" ? "icmp6" : f.ip6.proto;
+  if (f.type === "ipv6") return f.ip6.icmp && (f.ip6.icmp.type === 133 || f.ip6.icmp.type === 134) ? "ra" : f.ip6.icmp && (f.ip6.icmp.type === 135 || f.ip6.icmp.type === 136) ? "ndp" : f.ip6.proto === "icmp6" ? "icmp6" : f.ip6.proto;
   if (f.type === "bpdu") return "bpdu";
   if (f.type === "lacpdu") return "lacp";
   if (f.type === "arp") return "arp";
@@ -42,7 +42,8 @@ export function describeFrame(f) {
     const p = f.ip6, i = p.icmp || {};
     if (frameKind(f) === "ripng") { const r = (p.udp.payload || {}).ripng || {}; return `RIPng ${r.command || "message"}${r.entries ? `, ${r.entries.length} route(s)` : ""}: ${p.src} → ${p.dst}, hop limit ${p.hl}${tag}`; }
     if (p.proto === "udp") return `IPv6 ${p.src} → ${p.dst} UDP ${p.udp.sport}→${p.udp.dport}, hop limit ${p.hl}${tag}`;
-    const what = i.type === 135 ? `neighbor solicitation: who has ${i.target || "?"}?` : i.type === 136 ? `neighbor advertisement: ${i.target || "?"} is at ${i.tlla || "its MAC"}`
+    const what = i.type === 133 ? "router solicitation: is there a router here?" : i.type === 134 ? `router advertisement: prefix ${i.prefix ? i.prefix.cidr : "none"}${i.routerLifetime > 0 ? `, default router for ${i.routerLifetime} s` : ", not a default router"}`
+      : i.type === 135 ? `neighbor solicitation: who has ${i.target || "?"}?` : i.type === 136 ? `neighbor advertisement: ${i.target || "?"} is at ${i.tlla || "its MAC"}`
       : i.type === 128 ? "echo request" : i.type === 129 ? "echo reply" : i.type === 1 ? "destination unreachable" : i.type === 3 ? "time exceeded" : `type ${i.type}`;
     return `IPv6 ${p.src} → ${p.dst} ICMPv6 ${what}, hop limit ${p.hl}${tag}`;
   }
@@ -54,6 +55,26 @@ export function describeFrame(f) {
   const l4 = p.proto === "icmp" ? `ICMP ${icmpName(p.icmp)}` : p.proto === "tcp" ? `TCP ${p.tcp.sport}→${p.tcp.dport} ${tcpName(p.tcp)}${p.tcp.len ? ` ${p.tcp.len} B` : ""}${p.tcp.win !== undefined ? `, window ${p.tcp.win} B${p.tcp.win === 0 ? " (full: the sender must wait)" : ""}` : ""}${http}`
     : `UDP ${p.udp.sport}→${p.udp.dport}${frameKind(f) === "dhcp" ? " (DHCP)" : frameKind(f) === "dns" ? " (DNS)" : frameKind(f) === "ntp" ? " (NTP)" : frameKind(f) === "syslog" ? " (syslog)" : ""}`;
   return `IPv4 ${p.src} → ${p.dst} ${l4}, TTL ${p.ttl}${tag}`;
+}
+
+/**
+ * Loss recovery, read off the frames: a data segment (or FIN) whose sequence number is behind the highest one this
+ * direction already sent is a retransmission; an empty ACK repeating the previous ACK number is a duplicate ACK (the
+ * third one asks the sender to resend at once). `st` is one Map per run and `where` names the cable end (the tap fires on every hop, so state is kept per cable direction); returns a note or "".
+ */
+export function tcpRecovery(st, f, where = "") {
+  if (f.type !== "ipv4" && !f.ip) return "";
+  const p = f.ip; if (!p || p.proto !== "tcp") return "";
+  const t = p.tcp, key = `${where}|${p.src}:${t.sport}>${p.dst}:${t.dport}`, s = st.get(key) || {end: -1, ack: -1, dups: 0, win: undefined};
+  let note = "";
+  const carries = t.len > 0 || (t.flags || "").includes("F");
+  const end = t.seq + (t.len || 0) + ((t.flags || "").includes("F") ? 1 : 0);
+  if (carries) { if (t.seq < s.end) note = " — retransmission: this sequence number was already sent (lost or not acknowledged in time)"; s.end = Math.max(s.end, end); s.dups = 0; }
+  else if (t.flags === "A" && t.ack === s.ack && t.win === s.win && t.win !== 0 && t.seq >= (s.seq ?? 0)) {
+    s.dups++; note = ` — duplicate ACK #${s.dups}: the receiver is still waiting for byte ${t.ack}${s.dups === 3 ? "; three in a row make the sender fast-retransmit" : ""}`;
+  } else if (t.flags === "A") s.dups = 0;
+  if (!carries && t.flags === "A") { s.ack = t.ack; s.win = t.win; s.seq = t.seq; }
+  st.set(key, s); return note;
 }
 
 /** Seconds the network needs to settle at rest: spanning tree (0 without STP), then OSPF, RIP and LLDP: blocking → listening → learning → forwarding, plus max age. */
@@ -93,7 +114,8 @@ export function snapshotDevices(net) {
         leases: n.dhcpLeases ? [...n.dhcpLeases].map(([mac, ip]) => ({mac, ip})) : [],
         ifaces: Object.values(n.ifaces).map(i => ({name: i.name, ip: i.ip ? `${i.ip}/${i.prefix}` : i.dhcp ? "dhcp (none yet)" : "", mac: i.mac})),
       };
-      if (n.v6) out[n.name].v6 = {addrs: n.v6.addrs.map(a => ({iface: a.iface, ip: `${a.ip}/${a.prefix}`})), routes: n.v6.routes.map(r => ({dst: r.cidr, via: r.via})),
+      if (n.v6) out[n.name].v6 = {addrs: n.v6.addrs.map(a => ({iface: a.iface, ip: `${a.ip}/${a.prefix}`, slaac: !!a.slaac})), routes: n.v6.routes.map(r => ({dst: r.cidr, via: r.via, learned: !!r.learned})),
+        ra: Object.entries(n.v6.ra || {}).map(([iface, r]) => ({iface, prefix: r.prefix, interval: r.interval, routerLifetime: r.routerLifetime})), slaac: n.v6.slaac || [],
         neighbors: [...n.v6.cache].map(([ip, e]) => ({ip, mac: e.mac, iface: e.iface}))};
       if (n.ripng && n.ripng.started) out[n.name].ripng = n.ripng.describe();
       if (n.rip && n.rip.started) out[n.name].rip = n.rip.describe();
@@ -101,7 +123,7 @@ export function snapshotDevices(net) {
       const sv = n.services || {};
       if (sv.syslog || sv.ntp) out[n.name].services = {...(sv.syslog ? {syslog: [...(n.syslogLog || [])]} : {}), ...(sv.ntp ? {ntp: {stratum: sv.ntp, queries: (n.ntpLog || []).length}} : {})};
       if (n.vrrp) out[n.name].vrrp = n.vrrp.describe();
-      if (n.tcpConns && n.tcpConns.size) out[n.name].tcp = [...n.tcpConns.values()].map(c => ({local: `${c.laddr}:${c.lport}`, remote: `${c.raddr}:${c.rport}`, state: c.state, unacked: (c.unacked || []).length, pending: c.pend || 0, peerWindow: c.pwnd === undefined ? "" : c.pwnd, retransmits: c.retransmits || 0}));
+      if (n.tcpConns && n.tcpConns.size) out[n.name].tcp = [...n.tcpConns.values()].map(c => ({local: `${c.laddr}:${c.lport}`, remote: `${c.raddr}:${c.rport}`, state: c.state, unacked: (c.unacked || []).length, pending: c.pend || 0, peerWindow: c.pwnd === undefined ? "" : c.pwnd, retransmits: c.retransmits || 0, fastRetransmits: c.fastRetransmits || 0}));
       if (n.nat) out[n.name].nat = n.nat.translations();
       if (n.aclHits) out[n.name].aclHits = {...n.aclHits};
     }
@@ -153,15 +175,17 @@ export function simulate(spec, actions, {cut = [], maxSteps = MAX_STEPS} = {}) {
   const net = loadSpec(spec); cutLinks(net, cut); countAclHits(net);
   const va = validateActions(actions, spec);
   if (!va.ok) throw new SpecError("actions", va.errors);
-  const steps = []; let traceAt = 0, current = 0, truncated = false;
+  const steps = [], tcpState = new Map(); let traceAt = 0, current = 0, truncated = false;
   const notes = () => { const n = net.trace.slice(traceAt); traceAt = net.trace.length; return n; };
   net.taps = new Set([(node, ifname, f) => {
     if (steps.length >= maxSteps) { truncated = true; return; }
     const i = node.ifaces[ifname], peer = i.peer;
     steps.push({i: steps.length, action: current, t: net.time, arrive: net.time + i.link.delay, link: i.link.id,
-      from: node.name, fromIf: ifname, to: peer.node.name, toIf: peer.name, desc: describeFrame(f), kind: frameKind(f),
+      from: node.name, fromIf: ifname, to: peer.node.name, toIf: peer.name, desc: describeFrame(f) + tcpRecovery(tcpState, f, `${node.name}/${ifname}`), kind: frameKind(f),
       vlan: f.vlan, notes: notes(), state: snapshotDevices(net)});   // tables as they are when the frame leaves
   }]);
+  const origLog = net.log.bind(net);   // the frame a `dropOnce` loses was just recorded: mark it
+  net.log = (node, event, detail) => { if (event === "drop-once" && steps.length) steps[steps.length - 1].lost = true; origLog(node, event, detail); };
   const out = [];
   for (let k = 0; k < actions.length; k++) {
     current = k; const a = actions[k];

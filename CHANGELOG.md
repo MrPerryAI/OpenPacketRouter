@@ -34,8 +34,9 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 - Routers, clients and servers (ARP, ICMP, static routes) frame for frame against Linux.
 - DHCP against dnsmasq and udhcpc (#17); DHCP relay (#38).
-- TCP against Linux sockets: handshake, data, close (#30); segments and data retransmission over a lossy hop (#133); the receive window: a full receiver stalls the sender, which probes until a window update (#176).
+- TCP against Linux sockets: handshake, data, close (#30); segments and data retransmission over a lossy hop (#133); the receive window: a full receiver stalls the sender, which probes until a window update (#176); on close the FIN waits behind queued data and is retransmitted like data, and after a timeout the unacknowledged segments are resent as ACKs return (#311).
 - HTTP GET (HTTP/1.0 server and client) over the engine's TCP (#168).
+- TCP fast retransmit and an out-of-order queue: after three duplicate ACKs the sender resends the missing segment at once, against Linux (case `tcp-fastrx`; Linux is pinned to SACK and RACK off for that case only) (#324).
 - Syslog: a UDP 514 receiver and a `syslog` action, against util-linux `logger` (#173).
 - NTP: a UDP 123 server (`service ntp STRATUM`, `show ntp`) and an `ntp` query action, against the real `ntpdate` client; NTP timestamps (wall clock vs simulated time) are not compared (#185).
 - IPv4 access lists against nftables (#74). NAT (overload, static 1:1, port forwarding) against nftables, with the translation table compared to conntrack (#79, #83).
@@ -50,6 +51,8 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
   discard route for the range; CLI `area A range PREFIX [not-advertise]` (#288).
 - VRRP v2 first-hop redundancy on routers against keepalived: master election, preemption on and off, takeover when the master fails, ping to the virtual address, advertisements counted exactly on every cable; CLI `vrrp` commands and `show vrrp` (#180). A Linux-only race reply (the old master answering the new master's gratuitous ARP) is left out and counted in the results (#216).
 - IPv6 basics against Linux: global addresses, neighbor discovery, ICMPv6 echo, static routes (#155).
+- IPv6 router advertisements and SLAAC against radvd and the kernel's `accept_ra`: solicitations, advertisements, EUI-64 addresses and the default route via the router's link-local address (#307).
+- IPv6 duplicate address detection: probes from `::`, the defending advertisement and a failed duplicate, compared frame for frame with the kernel (spec key `dad`, CLI `ipv6 dad`) (#327).
 - RIPng (IPv6 RIP) on routers against FRRouting ripngd: routing tables, the last update and newly poisoned routes on every cable, requests, split horizon and timers; CLI `ipv6 ripng` commands (#198).
 
 ### Spec format
@@ -73,6 +76,7 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 ### Studio (browser)
 
+- Studio: a "lose one segment" (dropOnce) control, the lost frame marked in playback and fast retransmits counted in the TCP connections table (#351).
 - Map, playback, panels, storm badge and cable cut (#35); consoles that use the real CLI, in tabs (#50, #125).
 - Topology editor with palette, cable and delete tools, and edits checked by the spec validator (#89).
 - Save and reopen as JSON or YAML, with autosave (#105, #121).
@@ -84,6 +88,8 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - A RIPng routes table in the device panel; RIPng messages named in playback with their own filter (#234).
 - The Studio smoke test plays every example lab and checks that every frame is described, has a filter, and that every device panel opens (#210).
 - A TCP connections table in the device panel (#248).
+- IPv6 router advertisements and SLAAC in the Studio: RA/RS frames described and filterable, and the built addresses and default gateway in the device panel (#308).
+- The CLI console waits for SLAAC to finish before `ping` and `show`, so a fresh console on a host shows its built address (#337).
 - Opening an example lab shows its student guide beside the map, with buttons that run the guide's commands in the right device console (#221).
 - The guide box shows the lab's full guide, and a "checked against real Linux" box names what each feature in the open lab was compared with (#278).
 - A guard column in the spanning-tree table (BPDU guard, root guard) and OSPF area-range discard routes in the device panel (#274, #277).
@@ -93,6 +99,9 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 - Example lab networks in `examples/`, each with actions, `commands.txt` and a student guide, plus a test that runs every guide's console commands (#31, #34, #101).
 - New labs with student guides: a VRRP gateway pair and a services lab (syslog, NTP) (#203); a RIPng chain (#235); spanning-tree guards (#272); LLDP neighbors and SPAN port mirroring (#285); OSPF with three areas and IPv6 basics (#289).
+- New lab with a student guide: IPv6 autoconfiguration (router advertisements, SLAAC, EUI-64 addresses) (#338).
+- New labs with student guides: OSPF external routes (an ASBR redistributes a connected LAN and a static route; E1 vs E2) (#343) and TCP loss recovery (fast retransmit vs the timer) (#353). The ipv6-autoconfig guide now says what router-lifetime 0 does, checked against a run (#341).
+- `docs/STATUS.md` refreshed: stale not-modeled and netem lines corrected (#334).
 - README quick start (#142); validation on a Mac via Docker (#2); mismatches reported as GitHub annotations (#40).
 - A release check in CI runs the README quick start commands and checks the npm package contents, without publishing (#218).
 - The CLI package depends on the engine package and works when installed from its tarball; the release check installs both tarballs and runs them (#239).
@@ -102,5 +111,7 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - CI runs every validator step even after an earlier one fails, so one mismatch no longer hides the rest; the job still fails (#242).
 - The OSPF validator lists the MaxAge LSAs ospfd still holds when packet types differ, to diagnose mismatches (#244).
 - The OSPF validator writes LSA origination times, held MaxAge LSAs and ospfd's LSA debug log on every run; CI uploads all validator results as an artifact (#283).
+- The OSPF validator prints ospfd's LSA origination debug lines for the ospf-p2p and ospf-areas cases, to diagnose timing differences (diagnosis only, nothing is compared) (#321).
+- The OSPF log says an external LSA origination is AS-wide instead of "in area null" (#347). `engine --text` describes the dropOnce action (#342).
 - A README for every validator directory: what is compared and what is not (#270, #273).
 - Licensed under Apache-2.0 (#42).
