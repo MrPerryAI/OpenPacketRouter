@@ -84,4 +84,4 @@ sudo python3 ../validate/l2/run_kernel_l2.py   # spanning tree roles + VLAN trun
 
 ## Examples
 
-[examples/](../examples/) has ready-to-run lab networks (spec plus actions plus a README each) for teachers: a loop with and without spanning tree, VLANs, DHCP across a router, a shaped bottleneck, and routed ping/traceroute/DNS. `test/examples.test.js` runs each through the CLI.
+[examples/](../examples/) has ready-to-run lab networks (spec plus actions plus a README each) for teachers: switching and spanning tree, VLANs, routing (static, RIP, OSPF), DHCP, NAT, ACLs, LLDP, link loss and TCP recovery, and more. `examples/index.json` lists them all, and `docs/labs/` has a student guide for each. `test/examples.test.js` runs each through the CLI.
