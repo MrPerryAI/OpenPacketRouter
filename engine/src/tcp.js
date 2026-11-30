@@ -215,7 +215,8 @@ function deliver(conn, t) {
 /** The peer's FIN was accepted in order (rcv already counts it). */
 function finish(conn) {
   if (conn.state === "ESTABLISHED") {          // the peer closed first: the app sees EOF and closes at once, so our ACK
-    setState(conn, "LAST_ACK"); seg(conn, "FA"); conn.snd += 1;                 // rides on our own FIN (Linux does not ACK a FIN on its own here)
+    if (conn.server === "quickack") seg(conn, "A");   // a receiver whose route has `quickack 1` ACKs the FIN at once, before its own FIN
+    setState(conn, "LAST_ACK"); seg(conn, "FA"); conn.snd += 1;                 // otherwise the ACK rides on our own FIN (Linux does not ACK a FIN on its own here)
   } else { seg(conn, "A"); setState(conn, "TIME_WAIT"); drop(conn); }       // our FIN was already out
 }
 function onSegment(conn, t) {
