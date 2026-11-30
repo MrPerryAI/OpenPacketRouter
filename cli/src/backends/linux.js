@@ -52,7 +52,9 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     if (vlanAware) br.push("vlan_filtering 1");
     out.push(br.join(" "));
     if (stp && g["openpacketrouter:bridge-address"]) out.push(`ip link set br0 address ${g["openpacketrouter:bridge-address"]}`);
-    out.push("ip link set br0 up");
+    // A querier starts its startup queries when the bridge comes up and again when a port is enabled; coming up after the ports are in gives one start (as the engine models it)
+    const lateUp = !!(ig && ig.querier && !stp);
+    if (!lateUp) out.push("ip link set br0 up");
     if (rstp) out.push("mstpctl setforcevers br0 rstp", `mstpctl settreeprio br0 0 ${(g["bridge-priority"] ?? 32768) >> 12}`, `mstpctl sethello br0 ${g["hello-time"] ?? 2}`,
       `mstpctl setmaxage br0 ${g["max-age"] ?? 20}`, `mstpctl setfdelay br0 ${g["forwarding-delay"] ?? 15}`);
     // port-channels: a bond in 802.3ad mode is the bridge port; its member cables are enslaved to it (their MAC becomes the bond's)
@@ -85,6 +87,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
       pushShaper(out, p, ifc);
       if (!bonds.includes(p)) out.push(`ip link set ${p} ${ifc && ifc.config.enabled === false ? "down" : "up"}`);
     }
+    if (lateUp) out.push("ip link set br0 up");
     // port mirroring: a clsact qdisc on each source port, a matchall filter per direction with `mirred egress mirror` to the destination
     for (const s of Object.values(M.monitor(model, false))) for (const [p, d] of Object.entries(s.sources)) {
       if (!hooks.has(p)) { out.push(`tc qdisc add dev ${p} clsact`); hooks.add(p); }
