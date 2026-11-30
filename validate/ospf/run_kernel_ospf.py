@@ -72,7 +72,7 @@ class OspfNet(l3.KernelNet):
             try:
                 subprocess.run(["ip", "netns", "exec", self.ns[n["name"]], "vtysh", "--vty_socket", self.frr[n["name"]], "-c", "configure terminal",
                                 "-c", f"log file {self.frr[n['name']]}/ospfd-debug.log debugging", "-c", "log timestamp precision 3",
-                                "-c", "debug ospf lsa generate", "-c", "debug ospf lsa flooding", "-c", "debug ospf lsa refresh", "-c", "debug ospf ism events", "-c", "debug ospf nsm events"], capture_output=True, text=True, timeout=20)
+                                "-c", "debug ospf lsa generate", "-c", "debug ospf lsa flooding", "-c", "debug ospf lsa refresh", "-c", "debug ospf ism events", "-c", "debug ospf nsm events", "-c", "debug ospf event"], capture_output=True, text=True, timeout=20)
             except Exception: pass
         self.t0 = time.time()
 
@@ -529,7 +529,7 @@ def write_diagnostics(kern, names):
                 if name == "ospf-areas":   # R4's interface and neighbor state changes after the first cable cut (who is DR, when): diagnosis only
                     for ln in [x for x in ls if re.search(r"ISM|NSM", x) and not re.search(r"HelloReceived|2-WayReceived", x) and float(x.split(" ")[0]) > 70][:80]: lines.append(f"{name} ospfd state {r}: {ln[:150]}")
                 if name in ("ospf-p2p", "ospf-areas"):   # when ospfd originates its LSAs (router LSA, ABR summaries) after a cable comes back (diagnosis only): every origination line, with its time after t0
-                    for ln in [x for x in ls if re.search(r"originat|generat|refresh|schedul|timer", x, re.I)][:150]: lines.append(f"{name} ospfd origination {r}: {ln[:160]}")
+                    for ln in [x for x in ls if re.search(r"originat|generat|refresh|schedul|timer|spf", x, re.I)][:300]: lines.append(f"{name} ospfd origination {r}: {ln[:160]}")
     (HERE / "diagnostics.json").write_text(json.dumps(diag, indent=1))
     chunk = ""
     for ln in lines + [None]:
