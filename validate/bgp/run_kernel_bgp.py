@@ -210,6 +210,7 @@ def read_pcap(path):
             pk = {"t": t, "src": src, "dst": dst, "type": typ}
             if typ == "open": pk.update({"as": struct.unpack("!H", body[1:3])[0], "hold": struct.unpack("!H", body[3:5])[0], "routerId": ip4(body[5:9])})
             if typ == "update": pk.update(parse_update(body))
+            if typ == "notification" and len(body) >= 2: pk.update({"code": body[0], "sub": body[1]})
             out.append(pk); payload = payload[ln:]
     return out
 
@@ -400,13 +401,13 @@ def compare(name, eng, kr):
                 d["open"] = {c: {"engine": eo.get(c), "linux": ko.get(c)} for c in sorted(set(eo) | set(ko)) if eo.get(c) != ko.get(c)}
             if not checks["message types on every cable"]:
                 et, kt = kinds(ewin), kinds(kwin)
-                trace = lambda win, c: [[round(p["t"] - win[0]["t"], 1), p["type"], p.get("nlri"), p.get("withdrawn")] for p in win if p["cable"] == c and p["type"] != "keepalive"][:10]
+                trace = lambda win, c: [[round(p["t"] - win[0]["t"], 1), p["type"], p.get("nlri"), p.get("withdrawn"), p.get("code"), p.get("sub")] for p in win if p["cable"] == c and p["type"] != "keepalive"][:10]
                 d["message types"] = {c: {"engine": et.get(c), "linux": kt.get(c), "engine trace": trace(ewin, c), "linux trace": trace(kwin, c)} for c in sorted(set(et) | set(kt)) if et.get(c) != kt.get(c)}
             if not checks["OPEN and NOTIFICATION counts"] or not checks["UPDATEs and End-of-RIB per prefix on every cable"]:
                 ec_, kc_ = counts(ewin), counts(kwin)
                 d["counts"] = {c: {"engine": ec_.get(c), "linux": kc_.get(c)} for c in sorted(set(ec_) | set(kc_)) if ec_.get(c) != kc_.get(c)}
                 # both directions of the cable pair, every message but KEEPALIVE, with its time in the window: shows who opened which TCP connection first
-                tr = lambda win: sorted([[round(q["t"] - win[0]["t"], 3), q["cable"], q["type"]] for q in win if q["type"] != "keepalive"], key=str)[:30]
+                tr = lambda win: sorted([[round(q["t"] - win[0]["t"], 3), q["cable"], q["type"], q.get("code"), q.get("sub")] for q in win if q["type"] != "keepalive"], key=str)[:30]
                 d["counts trace"] = {"engine": tr(ewin), "linux": tr(kwin)}
             if not checks["UPDATEs and End-of-RIB per prefix on every cable"]:
                 # every UPDATE with its time, to see the hop-by-hop timing of a path (diagnostic only; the comparison above is unchanged)
