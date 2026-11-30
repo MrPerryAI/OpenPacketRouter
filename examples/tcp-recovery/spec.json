@@ -1,0 +1,42 @@
+{
+ "version": 1,
+ "name": "TCP loss recovery",
+ "about": "C sends 7240 bytes (five segments) to a discard service on S through a switch, twice. The first time the second segment is lost: S answers each later segment with a duplicate ACK and C resends the gap after the third one. The second time the last segment is lost: nothing follows it, so there are no duplicate ACKs and C has to wait for its 200 ms retransmission timer.",
+ "nodes": [
+  {
+   "name": "SW",
+   "kind": "switch"
+  },
+  {
+   "name": "C",
+   "kind": "host",
+   "ifaces": {
+    "eth0": "10.0.0.1/24"
+   }
+  },
+  {
+   "name": "S",
+   "kind": "server",
+   "ifaces": {
+    "eth0": "10.0.0.2/24"
+   },
+   "services": {
+    "tcp": {
+     "9": "discard"
+    }
+   }
+  }
+ ],
+ "links": [
+  [
+   "C:eth0",
+   "SW:p1",
+   0
+  ],
+  [
+   "SW:p2",
+   "S:eth0",
+   0
+  ]
+ ]
+}
