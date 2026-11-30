@@ -38,3 +38,7 @@ A switch `SW` with hosts `A` and `B` in 2001:db8:1::/64 (default route via the r
 Output: `results.md` and `mismatches.json` are written here (also printed as annotations in CI).
 
 Autoconfiguring interfaces come up one second apart, in the order the spec lists them, and the engine's hosts solicit one second apart in the same order. Both sides then see the router's (unicast) answer to one host before the next host's solicitation; with simultaneous starts the order of the two depended on a few milliseconds.
+
+## IPV6_RENDER=cli: configured only by the device CLI
+
+`IPV6_RENDER=cli validate/docker/run.sh ipv6` builds the same cabling, but every device is configured only by the commands `opr-cli SPEC DEVICE --render linux --lab-parity` prints for it (addresses with `nodad`, `ip -6 route`, IPv6 forwarding, and the pins listed above, including the nftables chatter rule). The comparison with the engine is unchanged; results go to `results-cli.md` and `mismatches-cli.json`. CI runs both modes. (The router-advertisement/SLAAC network `ipv6-ra` is not part of the CLI-rendered run: the Linux renderer does not write those settings yet.)

@@ -45,3 +45,17 @@ engine on every row; the results table then says "matched on run N of 3". Any ot
 a cable on a switch, neighbors, routes, database, Hellos) fails at once with no retry.
 
 With `OSPF_RENDER=cli`, redistribution comes from the device CLI too (`redistribute connected|static [metric N] [metric-type 1|2]` under `router ospf`, rendered by the FRR backend). The only translation: `redistribute static` becomes `redistribute kernel`, because the namespace setup adds static routes with `ip route`.
+
+## MaxAge remover phase
+
+ospfd arms one MaxAge-remover timer per router when its first MaxAge LSA arrives (60 s later it deletes every MaxAge LSA not on a retransmission list).
+Whether that timer is already armed after start-up depends on a start-up race of ospfd's own (some runs flush a transient summary at about 3.7 s,
+others do not), and the timer's phase decides whether a router still holds its MaxAge copy when it re-originates (sequence number 2) or has lost it
+(sequence number 1, and a neighbor that still holds the MaxAge copy then sends it back).
+
+The validator reads from ospfd's debug log (`remover Start` lines) only that start-up fact: per router, the time at which ospfd armed the timer during
+start-up, or none (`removerStartup` in `engine/src/ospf.js`, third argument of `engine/tools/run_ospf.mjs`). Every later pass is the engine's own 60 s rule,
+and it is compared: the engine's passes against ospfd's `remover Start` times, each turned back into the moment of arming and given as seconds after the
+last cable event before it (the two runs' cable events are not at the same second, ospfd's is stretched by the pings): the same number of passes, armed
+after the same cable event, within 1 s. The window applies only to this check (never compared before); the packet comparisons stay exact. It exists because a pass armed by a dead timer follows the Hello phase: R2 saw R4 die 3.7 s after the cut in ospfd, 4.0 s in the engine. A difference is a mismatch ("MaxAge remover passes"), not
+something to absorb. A router without a debug log keeps the engine's own timer and is not compared. Unit test: "remover phase" in `engine/test/ospf.test.js`.

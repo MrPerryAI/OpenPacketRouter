@@ -112,7 +112,10 @@ jobs:
         run: validate/docker/run.sh nat
       - name: IPv6 vs Linux (neighbor discovery, ICMPv6 echo, static routes; frames on every cable)
         if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
-        run: validate/docker/run.sh ipv6
+        run: |
+          validate/docker/run.sh ipv6
+          # same comparison, but every device is configured only by the device CLI's Linux rendering (opr-cli --render linux)
+          IPV6_RENDER=cli validate/docker/run.sh ipv6
       - name: RIPv2 vs FRRouting ripd (tables and packets on every cable)
         if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
         # Runs in the project's privileged container (validate/docker/Dockerfile has frr), like `run.sh rip` locally.

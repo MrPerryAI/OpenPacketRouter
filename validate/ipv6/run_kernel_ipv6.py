@@ -10,7 +10,7 @@ that drops the link's own chatter on output (MLD reports, router solicitations) 
 discovery and the echo traffic are counted. Hosts and routers use global addresses and static routes via global addresses
 (link-local addresses are not modelled).
 """
-import ipaddress, json, os, shutil, socket, struct, subprocess, sys, tempfile, time
+import ipaddress, json, os, shlex, shutil, socket, struct, subprocess, sys, tempfile, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -19,6 +19,9 @@ sys.path.insert(0, str(ROOT / "validate" / "l3"))
 import run_kernel_l3 as l3  # noqa: E402
 
 SPECS = ["ipv6-lab", "ipv6-ra", "ipv6-dad"]
+# IPV6_RENDER=cli covers the statically addressed network only: the Linux renderer does not yet write router-advertisement/SLAAC or duplicate-detection settings.
+if os.environ.get("IPV6_RENDER") == "cli": SPECS = [x for x in SPECS if x not in ("ipv6-ra", "ipv6-dad")]
+
 CHATTER = """table ip6 opr_quiet {
   chain out { type filter hook output priority 0; policy accept;
     icmpv6 type { nd-router-solicit, mld-listener-report, mld2-listener-report, mld-listener-done } drop
@@ -56,6 +59,7 @@ class Net6(l3.KernelNet):
             super().__init__(spec)
         finally:
             l3.no_ipv6 = keep
+        self.commands = {}
         self.auto = any(n.get("slaac") or n.get("ra") for n in spec["nodes"])
         self.pin = self.auto or any(n.get("dad") for n in spec["nodes"])   # engine MACs, and interfaces of `dad` nodes stay off until the first action
         self.tmp = tempfile.mkdtemp(); self.enabled = False
@@ -72,6 +76,19 @@ class Net6(l3.KernelNet):
         for n in spec["nodes"]:
             ns = self.ns[n["name"]]
             dadv = 1 if n.get("dad") else 0   # duplicate address detection: on for `dad` nodes (one probe, Linux's default), off (nodad) for the rest
+            if os.environ.get("IPV6_RENDER") == "cli":
+                # IPV6_RENDER=cli: every device is configured only by the commands the device CLI renders for it (opr-cli --render linux --lab-parity),
+                # not by the settings below. The comparison with the engine is unchanged.
+                cmds = [c for c in l3.sh("node", str(ROOT / "cli" / "bin" / "opr-cli.mjs"), str(HERE / f"{spec['_file']}.json"), n["name"], "--render", "linux", "--lab-parity").splitlines() if c.strip()]
+                self.commands[n["name"]] = cmds
+                if n["kind"] == "switch": l3.sh("ip", "-n", ns, "link", "del", "br0")   # the base setup made br0; the rendered commands create it themselves
+                # A `dad` node's interfaces stay off until the first action: its addresses and routes (`ip -6 ...`) are applied then, by enable().
+                self.later = getattr(self, "later", {})
+                self.later[n["name"]] = [c for c in cmds if n.get("dad") and c.startswith("ip -6 ")]
+                for c in cmds:
+                    if c in self.later[n["name"]]: continue
+                    self.run_cmd(n["name"], c)
+                continue
             if n["kind"] == "switch":
                 l3.nsx(ns, "sysctl", "-qw", "net.ipv6.conf.all.disable_ipv6=1", "net.ipv6.conf.default.disable_ipv6=1")
                 continue
@@ -112,6 +129,10 @@ class Net6(l3.KernelNet):
         time.sleep(55 if self.radvd else 3)
         self.types()    # remember how much each capture holds now: only later packets belong to an action
 
+    def run_cmd(self, name, c):
+        r = subprocess.run(["ip", "netns", "exec", self.ns[name], *shlex.split(c)], capture_output=True, text=True)
+        if r.returncode != 0: raise RuntimeError(f"{name}: `{c}` failed: {r.stderr.strip()}")
+
     def configure(self, n):
         """Addresses and routes of one node. A `dad` node gets them at the first action, so its probes are part of what is compared."""
         ns = self.ns[n["name"]]
@@ -125,7 +146,9 @@ class Net6(l3.KernelNet):
         for n in self.spec["nodes"]:
             if n["kind"] == "switch" or not n.get("dad"): continue
             for ifn in (n.get("ifaces6") or {}): l3.sysctl(self.ns[n["name"]], f"net.ipv6.conf.{ifn}.disable_ipv6", 0)
-            self.configure(n)
+            if os.environ.get("IPV6_RENDER") == "cli":
+                for c in self.later.get(n["name"], []): self.run_cmd(n["name"], c)
+            else: self.configure(n)
         if self.auto: self.enable_slaac()
 
     def types(self):
@@ -251,7 +274,8 @@ def main():
             if not ok: detail[f'{name}: {what}'] = {"engine": comparable(e["result"]), "linux": comparable(k["result"]), "frame_diffs": diffs, "icmp6_type_diffs (engine, linux)": tdiffs, "autoconfig_diffs": sdiff, "linux_trace": k.get("trace")}
     md = ["| Network | Action | Engine result (same in Linux?) | Frames and ICMPv6 types (engine = Linux, cable by cable?) | Match |", "|---|---|---|---|---|"]
     md += [f"| {a} | {b} | {c} | {d} | {e} |" for a, b, c, d, e in rows]
-    (HERE / "results.md").write_text("\n".join(md) + "\n"); (HERE / "mismatches.json").write_text(json.dumps(detail, indent=1))
+    sfx = "-cli" if os.environ.get("IPV6_RENDER") == "cli" else ""   # the CLI-rendered run keeps its own result files
+    (HERE / f"results{sfx}.md").write_text("\n".join(md) + "\n"); (HERE / f"mismatches{sfx}.json").write_text(json.dumps(detail, indent=1))
     print("\n".join(md))
     l3.gh_note("notice", "IPv6 results.md", "\n".join(md)); l3.gh_note("notice", "IPv6 mismatches.json", json.dumps(detail))
     if detail: print(json.dumps(detail, indent=1)[:5000]); l3.gh_note("error", "IPv6 engine vs Linux mismatch", json.dumps(detail))

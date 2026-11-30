@@ -45,7 +45,7 @@ v1.0 is a free, CLI-first teaching simulator. An item is ticked only when its pu
 **F. CLI**
 - [x] Every spec key has a configure command and a show with `| json` [stp-vlan]: the last gaps were closed here (cable `delay N`, `loss pattern`, a Layer 3 switch's default route as `ip route 0.0.0.0/0`, and `network interface` under `router ospf` replaying in order); `cli/test/allkeys.test.js` fails when a node key of the spec format has no command in `cli/test/fixtures/all-keys.json`; lab `examples/link-loss`.
 - [x] YAML spec input (PR #93; Studio opens and saves YAML, PR #121) [docs]
-- [ ] FRR backend proof: rendered frr.conf in real FRR gives the engine's tables (OSPF PR #68 and RIP PR #134 done; static routes and new protocols as they land) [docs]
+- [ ] FRR backend proof: rendered frr.conf in real FRR gives the engine's tables (OSPF PR #68, RIP PR #134 and IPv4 static routes done, the static proof including a cable cut and restore; BGP and new protocols as they land) [docs]
 - [x] OpenWrt backend proof: OpenWrt rootfs container in CI applies the rendered UCI [docs] (`validate/openwrt/`, PR #156). Covers addresses, static and default routes, IPv6 router advertisements (odhcpd ra server) and SLAAC interfaces; `uci` accepts and stores them. netifd is not booted; VLAN/firewall rendering not yet proven.
 - [x] A student guide for every example lab (PR #101; a test makes every new lab ship one) [docs]
 
@@ -117,7 +117,7 @@ Per-VLAN spanning tree (PVST+), BGP communities, route reflectors and other adva
 - **Storm math inside the engine: done** (`engine/src/storm.js`: ρ, regime, growth rate, reach, from the live topology; matches `poc/storm-math` exactly; steady per-cable rates added in PR #19). Not yet: feeding the score into a detail-level scheduler.
 - **Link capacity, queues, drops: done** (PR #13): token-bucket shaping per interface, checked against Linux `tbf`. `netem` delay and deterministic loss were added later (`validate/netem/`); the cloud kernel itself still lacks netem, so that check runs in CI.
 - **DHCP: done** (PR #17): server and client checked against dnsmasq and udhcpc.
-- **Spec format and CLI: done** (spec v1 in JSON, `openpacketrouter check|run|actions|schema`, `--trace`, `--text`). Still open: YAML input, and a version-2 spec when the new features need new fields.
+- **Spec format and CLI: done** (spec v1 in JSON, `openpacketrouter check|run|actions|schema`, `--trace`, `--text`). YAML input is done (PR #93). Still open: a version-2 spec when the new features need new fields.
 
 ### Next, in this order (approved 19 Nov 2026)
 
