@@ -5,7 +5,7 @@ Bridge br0 (snooping + querier) with ports pa, pb to host namespaces a, b. Host 
 unsolicited report intervals pinned; we print the frames on each bridge port and the mdb table, to see whether the
 frames and their order are deterministic.
 """
-import os, subprocess, sys, time, shutil
+import json, os, subprocess, sys, time, shutil
 
 def sh(*a, check=True):
     r = subprocess.run(a, capture_output=True, text=True)
@@ -68,7 +68,7 @@ for i in range(3): s.sendto(b"x" * 20, ("239.1.1.1", 9000))
     time.sleep(3); mdb(); send("no members"); mdb()
     print("tx pc before:", txp("pc"), "pb:", txp("pb"))
     j = subprocess.Popen(["ip", "netns", "exec", "b", sys.executable, "-c", joiner, "6"]); time.sleep(1)
-    print("--- b joined"); mdb(); send("b is a member"); print("MDB-D", " ; ".join(sh("bridge", "-d", "mdb", "show").split("\n")), "| QUERIER?", " ".join(sh("ip", "-d", "link", "show", "br0").split())[-400:]); send("b is a member again"); print("tx pc after:", txp("pc"), "pb:", txp("pb"))
+    print("--- b joined"); mdb(); send("b is a member"); print("MDB-D", " ; ".join(sh("bridge", "-d", "mdb", "show").split("\n")), "| BRQ", {k: v for k, v in json.loads(sh("ip", "-d", "-j", "link", "show", "br0"))[0]["linkinfo"]["info_data"].items() if k.startswith("mcast") or k.startswith("multicast")}); send("b is a member again"); print("tx pc after:", txp("pc"), "pb:", txp("pb"))
     j.wait(); time.sleep(1); print("--- b left"); mdb(); send("after leave")
     time.sleep(1)
     for c in caps.values(): c.terminate()
