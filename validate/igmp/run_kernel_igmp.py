@@ -85,6 +85,15 @@ class IgmpNet(l3.KernelNet):
         ifn = iface or next(iter(n["ifaces"]))
         return n["ifaces"][ifn].split("/")[0]
 
+    def bridge_info(self):
+        """Diagnostic only (shown with a mismatch): each bridge's multicast settings as the kernel holds them."""
+        out = {}
+        for n in self.spec["nodes"]:
+            if n["kind"] == "switch":
+                d = json.loads(l3.sh("ip", "-n", self.ns[n["name"]], "-d", "-j", "link", "show", "br0"))[0]["linkinfo"]["info_data"]
+                out[n["name"]] = {k: v for k, v in d.items() if k.startswith("mcast_") and not isinstance(v, dict)}
+        return out
+
     def mdb(self, sw):
         n = next(x for x in self.spec["nodes"] if x["name"] == sw)
         ports = {l["ifname"] for l in json.loads(l3.sh("ip", "-n", self.ns[sw], "-j", "link", "show")) if l["ifname"] not in ("lo", "br0")}
@@ -124,7 +133,7 @@ def kernel_run(name):
     try:
         for a in actions:
             before = k.counters()
-            if a["do"] == "wait": time.sleep(a["seconds"]); r = {}
+            if a["do"] == "wait": time.sleep(a["seconds"]); r = {"bridges": k.bridge_info()}
             else:
                 r = k.act(a)
                 if a["do"] != "igmpSnooping": time.sleep(SETTLE)
@@ -167,7 +176,7 @@ def main():
                     "multicast": lambda: f'{a["src"]} sends {a.get("count", 1)} to {a["group"]}', "igmpSnooping": lambda: f'{a["switch"]} groups and router ports'}[a["do"]]()
             res = (json.dumps(e["result"]["groups"]) + " routers " + ",".join(e["result"]["routers"])) if a["do"] == "igmpSnooping" else f'{sum(e["frames"].values())} frames on {len(e["frames"])} cable directions'
             rows.append((name, f"{i}. {what}", res, "✓" if ok else "✗"))
-            if not ok: detail[f"{name} step {i}: {what}"] = {"engine": comparable(a, e["result"]), "kernel": comparable(a, k["result"]), "kernel_mdb": k["result"].get("raw"), "frame_diffs (engine, kernel)": fd}
+            if not ok: detail[f"{name} step {i}: {what}"] = {"engine": comparable(a, e["result"]), "kernel": comparable(a, k["result"]), "kernel_bridges": k["result"].get("bridges"), "kernel_mdb": k["result"].get("raw"), "frame_diffs (engine, kernel)": fd}
     md = ["| Case | Step | Result (engine = Linux) | Match |", "|---|---|---|---|"] + [f"| {a} | {b} | {c} | {d} |" for a, b, c, d in rows]
     suffix = "-cli" if RENDER else ""
     (HERE / f"results{suffix}.md").write_text("\n".join(md) + "\n"); (HERE / f"mismatches{suffix}.json").write_text(json.dumps(detail, indent=1))
