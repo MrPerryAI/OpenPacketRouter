@@ -454,6 +454,20 @@ try {
   const tcpTable = await page.textContent("#device");
   check(/fast retx/.test(tcpTable), "the TCP table has a fast retransmit column");
 
+  // share link: the network and actions travel in the URL hash and open again on a fresh page load
+  await page.goto(BASE + "?lab=dhcp-router"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  const shHash = await page.evaluate(() => window.studio.shareHash());
+  const shBefore = await page.evaluate(() => ({nodes: window.studio.S.spec.nodes.length, actions: window.studio.S.actions.length, steps: window.studio.S.sim.steps.length}));
+  check(shHash.startsWith("#share=") && shHash.length < 32000, "a share hash is made and is short enough", String(shHash.length));
+  await page.goto(BASE + shHash); await page.reload(); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  const shAfter = await page.evaluate(() => ({nodes: window.studio.S.spec.nodes.length, actions: window.studio.S.actions.length, steps: window.studio.S.sim.steps.length, errors: document.querySelector("#errors").hidden}));
+  check(shAfter.nodes === shBefore.nodes && shAfter.actions === shBefore.actions && shAfter.steps === shBefore.steps && shAfter.errors, "opening the share link restores the network, its actions and the run", JSON.stringify([shBefore, shAfter]));
+  await page.goto(BASE + "#share=garbage"); await page.reload(); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  check(/could not be opened/.test(await page.textContent("#errors")), "a broken share link is reported, not thrown");
+  await page.goto(BASE + "?lab=dhcp-router"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await page.click("#share"); await page.waitForFunction(() => document.querySelector("#shareMsg").textContent);
+  check(/Link copied|Copy the link/.test(await page.textContent("#shareMsg")) && (await page.evaluate(() => location.hash)).startsWith("#share="), "the Share link button puts the link in the address bar");
+
   // a spec with an error is reported, not thrown
   const bad = await page.evaluate(() => { const ok = window.studio.load({nodes: [{name: "X", kind: "toaster"}], links: []});
     return {ok, text: document.querySelector("#errors").textContent}; });

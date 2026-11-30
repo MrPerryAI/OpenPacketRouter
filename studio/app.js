@@ -114,6 +114,35 @@ export function restoreAutosave() {
   $("#examples").value = ""; return true;
 }
 
+// ---------------------------------------------------------------- share link: the network and its actions in the URL hash (no server)
+
+const SHARE_PREFIX = "#share=", SHARE_MAX = 32000;   // characters of link; longer links are refused with a message
+const b64url = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64url = t => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+async function pipe(bytes, stream) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()); }
+/** The hash that restores this network: deflated JSON of the spec, actions and map positions. */
+export async function shareHash() {
+  const raw = new TextEncoder().encode(JSON.stringify({v: 1, spec: S.spec, actions: S.actions, name: S.name, pos: S.pos}));
+  return SHARE_PREFIX + b64url(await pipe(raw, new CompressionStream("deflate-raw")));
+}
+/** Load what a share hash holds. Returns false (and shows why) when it is not a valid share link. */
+export async function loadShareHash(hash) {
+  try {
+    const a = JSON.parse(new TextDecoder().decode(await pipe(unb64url(hash.slice(SHARE_PREFIX.length)), new DecompressionStream("deflate-raw"))));
+    if (!a || !a.spec || !Array.isArray(a.spec.nodes)) throw new Error("no network in it");
+    const ok = load(a.spec, Array.isArray(a.actions) ? a.actions : [], a.name || "shared");
+    if (ok && a.pos && a.spec.nodes.every(n => a.pos[n.name])) { S.pos = a.pos; drawMap(); }
+    $("#examples").value = ""; return ok;
+  } catch (e) { showErrors([`The share link could not be opened: ${e.message || e}`]); return false; }
+}
+async function shareLink() {
+  const msg = $("#shareMsg"); if (!S.spec) return;
+  const link = location.href.split("#")[0] + await shareHash();
+  if (link.length > SHARE_MAX) { msg.textContent = `This network is too large for a link (${link.length} characters, the limit is ${SHARE_MAX}). Use Save spec and send the file.`; return; }
+  history.replaceState(null, "", link.slice(link.indexOf("#")));
+  try { await navigator.clipboard.writeText(link); msg.textContent = "Link copied."; } catch { msg.textContent = "Copy the link from the address bar."; }
+}
+
 /** The spec as the JSON a file would hold (two-space indent, trailing newline). */
 export const specJson = () => JSON.stringify(S.spec, null, 2) + "\n";
 function download(filename, text, type = "application/json") {
@@ -632,6 +661,7 @@ async function init() {
   $("#lossAdd").addEventListener("click", addLoss);
   $("#saveActions").addEventListener("click", () => S.spec && download(`${fileBase()}.actions.json`, JSON.stringify(S.actions, null, 2) + "\n"));
   $("#restore").addEventListener("click", restoreAutosave); showRestore();
+  $("#share").addEventListener("click", shareLink);
   for (const l of document.querySelectorAll("label.file")) { l.tabIndex = 0; l.setAttribute("role", "button");
     l.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); l.querySelector("input").click(); } }); }
   $("#consoleInput").addEventListener("keydown", consoleKey);
@@ -662,7 +692,7 @@ async function init() {
   for (const b of document.querySelectorAll("[data-tool]")) b.addEventListener("click", () => setTool(b.dataset.tool));
   const want = new URLSearchParams(location.search).get("lab");
   const i = Math.max(0, list.findIndex(e => e.id === want)); sel.value = String(i);
-  await loadExample(list[i]);
+  if (location.hash.startsWith(SHARE_PREFIX)) await loadShareHash(location.hash); else await loadExample(list[i]);
   document.body.dataset.ready = "1";
 }
 
@@ -760,5 +790,5 @@ function consoleKey(e) {
   }
 }
 
-window.studio = {S, dumpYaml, edit, addDevice, setTool, restoreAutosave, specJson, closeTab, load, rerun, goto, play, stop, select, toggleCut, openConsole, runInConsole};
+window.studio = {S, dumpYaml, edit, addDevice, setTool, restoreAutosave, shareHash, loadShareHash, specJson, closeTab, load, rerun, goto, play, stop, select, toggleCut, openConsole, runInConsole};
 init().catch(e => { showErrors([String(e.stack || e)]); document.body.dataset.ready = "error"; });
