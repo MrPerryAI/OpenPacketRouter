@@ -1,0 +1,80 @@
+{
+ "version": 1,
+ "name": "IGMP snooping and the querier",
+ "about": "Hosts A, B, C on a snooping switch S whose port pq leads to a querier switch Q. A sends to a group B joins: S sends it only to B and to the router port, not to C. When B leaves, a group-specific query and a second later the port is dropped. The timers are shortened so the lab runs in seconds.",
+ "nodes": [
+  {
+   "name": "A",
+   "kind": "host",
+   "about": "sends the multicast stream",
+   "ifaces": {
+    "eth0": "10.0.0.1/24"
+   }
+  },
+  {
+   "name": "B",
+   "kind": "host",
+   "about": "joins the group",
+   "ifaces": {
+    "eth0": "10.0.0.2/24"
+   }
+  },
+  {
+   "name": "C",
+   "kind": "host",
+   "about": "never joins",
+   "ifaces": {
+    "eth0": "10.0.0.3/24"
+   }
+  },
+  {
+   "name": "S",
+   "kind": "switch",
+   "about": "snooping switch",
+   "igmp": {
+    "queryInterval": 3600,
+    "queryResponseInterval": 1,
+    "membershipInterval": 3600,
+    "querierInterval": 3600,
+    "lastMemberInterval": 1,
+    "lastMemberCount": 1,
+    "startupQueryCount": 1,
+    "startupQueryInterval": 1
+   }
+  },
+  {
+   "name": "Q",
+   "kind": "switch",
+   "about": "the querier",
+   "igmp": {
+    "querier": true,
+    "queryInterval": 3600,
+    "queryResponseInterval": 1,
+    "membershipInterval": 3600,
+    "querierInterval": 3600,
+    "lastMemberInterval": 1,
+    "lastMemberCount": 1,
+    "startupQueryCount": 1,
+    "startupQueryInterval": 1
+   }
+  }
+ ],
+ "links": [
+  [
+   "A:eth0",
+   "S:pa"
+  ],
+  [
+   "B:eth0",
+   "S:pb"
+  ],
+  [
+   "C:eth0",
+   "S:pc"
+  ],
+  [
+   "S:pq",
+   "Q:q0"
+  ]
+ ]
+}

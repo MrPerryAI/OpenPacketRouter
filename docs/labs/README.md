@@ -37,3 +37,4 @@ Each guide says what the lab shows, the commands to try and what you should see.
 | [RIPng on a chain of routers](ripng-chain.md) | RIP for IPv6: routers learn prefixes, a cut cable makes a route unreachable, and restoring it brings it back. |
 | [LLDP neighbors](lldp-neighbors.md) | Devices in a line learn their direct neighbors with LLDP; a cut cable removes the neighbor at once. |
 | [Port mirroring (SPAN)](span-mirror.md) | A switch copies one port's traffic to a monitor port so a sniffer sees it. |
+| [IGMP snooping](igmp-snooping.md) | A switch sends multicast only to the ports that joined the group, once a querier is on the segment. |

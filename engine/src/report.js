@@ -11,6 +11,10 @@ export function describeResult(a, r) {
   if (a.do === "stp") return `spanning tree on ${r.switch}: root ${r.root}${r.isRoot ? " (this switch)" : ""}, ` + Object.entries(r.ports).map(([n, p]) => `${n} ${p.role}/${p.state}`).join(" ") + (r.topologyChange ? ", topology change in progress" : "");
   if (a.do === "lacp") return `port-channels on ${r.switch}: ` + (r.channels.map(c => `${c.name} (${c.rate}) ` + c.members.map(m => `${m.port} ${!m.up ? "down" : m.aggregated ? "bundled" : "waiting"}`).join(", ")).join("; ") || "none");
   if (a.do === "dhcpSnooping") return `DHCP snooping on ${r.switch}: trusted ${r.trusted.join(", ") || "none"}; server messages dropped: ` + (Object.entries(r.dropped).map(([p, c]) => `${p} ${c}`).join(", ") || "none");
+  if (a.do === "igmpSnooping") return `IGMP snooping on ${r.switch}: ` + (r.snooping ? `querier ${r.querierExists ? "present" : "not known"}, router ports ${r.routers.join(", ") || "none"}; ` + (Object.entries(r.groups).map(([g, p]) => `${g} on ${p.join(", ")}`).join("; ") || "no groups") : "off");
+  if (a.do === "igmpJoin") return `${a.src} ${r.joined ? "joins" : "was already in"} ${a.group}`;
+  if (a.do === "igmpLeave") return `${a.src} ${r.left ? "leaves" : "was not in"} ${a.group}`;
+  if (a.do === "multicast") return `${r.sent} UDP datagram(s) ${a.src} → ${a.group}:${a.port}`;
   if (a.do === "dropOnce") return `drop data segment ${r.dataSegment} on ${r.cable}: armed`;
   if (a.do === "addr6") return `${a.src} adds ${a.address} on ${a.iface}: ` + (r.added ? "in use" : "not used (duplicate address detected)");
   if (a.do === "link") return `cable at ${a.end} ${r.up ? "restored" : "cut"}`;

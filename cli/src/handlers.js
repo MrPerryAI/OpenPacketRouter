@@ -198,6 +198,27 @@ export const HANDLERS = {
     if (rate === "fast") M.lacpInterval(ctx.model, ifc.config.name).interval = "FAST"; else { const c = M.lacpInterval(ctx.model, ifc.config.name, false); if (c) delete c.interval; }
   },
   // ---- LLDP passes through a switch (bridge group_fwd_mask bit 14)
+  // ---- IGMP snooping (engine/src/igmp.js; the switch's `igmp` spec key, kept in services)
+  "igmp.on": ctx => { M.services(ctx.model).igmp ||= {}; },
+  "igmp.off": ctx => { delete M.services(ctx.model).igmp; },
+  "igmp.querier": ctx => { need(M.services(ctx.model).igmp, "Turn IGMP snooping on first (ip igmp snooping)"); M.services(ctx.model).igmp.querier = true; },
+  "igmp.no-querier": ctx => { const g = M.services(ctx.model).igmp; if (g) delete g.querier; },
+  "igmp.timer.queryInterval": (ctx, [v]) => { need(M.services(ctx.model).igmp, "Turn IGMP snooping on first (ip igmp snooping)"); M.services(ctx.model).igmp.queryInterval = v; },
+  "igmp.timer-unset.queryInterval": ctx => { const g = M.services(ctx.model).igmp; if (g) delete g.queryInterval; },
+  "igmp.timer.queryResponseInterval": (ctx, [v]) => { need(M.services(ctx.model).igmp, "Turn IGMP snooping on first (ip igmp snooping)"); M.services(ctx.model).igmp.queryResponseInterval = v; },
+  "igmp.timer-unset.queryResponseInterval": ctx => { const g = M.services(ctx.model).igmp; if (g) delete g.queryResponseInterval; },
+  "igmp.timer.membershipInterval": (ctx, [v]) => { need(M.services(ctx.model).igmp, "Turn IGMP snooping on first (ip igmp snooping)"); M.services(ctx.model).igmp.membershipInterval = v; },
+  "igmp.timer-unset.membershipInterval": ctx => { const g = M.services(ctx.model).igmp; if (g) delete g.membershipInterval; },
+  "igmp.timer.querierInterval": (ctx, [v]) => { need(M.services(ctx.model).igmp, "Turn IGMP snooping on first (ip igmp snooping)"); M.services(ctx.model).igmp.querierInterval = v; },
+  "igmp.timer-unset.querierInterval": ctx => { const g = M.services(ctx.model).igmp; if (g) delete g.querierInterval; },
+  "igmp.timer.lastMemberInterval": (ctx, [v]) => { need(M.services(ctx.model).igmp, "Turn IGMP snooping on first (ip igmp snooping)"); M.services(ctx.model).igmp.lastMemberInterval = v; },
+  "igmp.timer-unset.lastMemberInterval": ctx => { const g = M.services(ctx.model).igmp; if (g) delete g.lastMemberInterval; },
+  "igmp.timer.lastMemberCount": (ctx, [v]) => { need(M.services(ctx.model).igmp, "Turn IGMP snooping on first (ip igmp snooping)"); M.services(ctx.model).igmp.lastMemberCount = v; },
+  "igmp.timer-unset.lastMemberCount": ctx => { const g = M.services(ctx.model).igmp; if (g) delete g.lastMemberCount; },
+  "igmp.timer.startupQueryCount": (ctx, [v]) => { need(M.services(ctx.model).igmp, "Turn IGMP snooping on first (ip igmp snooping)"); M.services(ctx.model).igmp.startupQueryCount = v; },
+  "igmp.timer-unset.startupQueryCount": ctx => { const g = M.services(ctx.model).igmp; if (g) delete g.startupQueryCount; },
+  "igmp.timer.startupQueryInterval": (ctx, [v]) => { need(M.services(ctx.model).igmp, "Turn IGMP snooping on first (ip igmp snooping)"); M.services(ctx.model).igmp.startupQueryInterval = v; },
+  "igmp.timer-unset.startupQueryInterval": ctx => { const g = M.services(ctx.model).igmp; if (g) delete g.startupQueryInterval; },
   // ---- DHCP snooping (engine/src/network.js dhcpSnooping; the trust flag is an extension on the interface)
   "snoop.on": ctx => { M.services(ctx.model).dhcpSnooping = true; },
   "snoop.off": ctx => { delete M.services(ctx.model).dhcpSnooping; },

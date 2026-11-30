@@ -11,6 +11,7 @@
 
 import {Network} from "./network.js";
 import {tcpAction} from "./tcp.js";
+import {hostIgmp, sendMulticast, isMulticastIp} from "./igmp.js";
 import {dhcp} from "./dhcp.js";
 import {ping, traceroute, dns, udpRequest, syslogSend, ntpQuery, FACILITIES, SEVERITIES, stackOf} from "./apps.js";
 import {parseCidr, inSubnet} from "./addr.js";
@@ -23,7 +24,7 @@ export const RESULT_FORMAT = "openpacketrouter.result/1";
 const KINDS = ["switch", "router", "host", "server"];
 const NODE_KEYS = {
   common: ["name", "kind", "about"],
-  switch: ["blocked", "stp", "vlans", "vlanNames", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "stormControl", "monitor", "dhcpSnooping"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
+  switch: ["blocked", "stp", "vlans", "vlanNames", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "stormControl", "monitor", "dhcpSnooping", "igmp"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
   router: ["ifaces", "ifaces6", "routes6", "gw6", "ra", "dad", "routes", "gw", "services", "ospf", "rip", "ripng", "acl", "nat", "lldp", "vrrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
   host: ["ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
   server: ["ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],
@@ -323,6 +324,16 @@ export function validateSpec(spec) {
         if (!isObj(ds) || (ds.trusted !== undefined && !Array.isArray(ds.trusted))) err(q, `node "${n.name}": dhcpSnooping must be an object like {"trusted": ["p1"]}`);
         else for (const pn of ds.trusted || []) if (!(Array.isArray(spec.links) ? spec.links : []).some(l => Array.isArray(l) && l.slice(0, 2).includes(`${n.name}:${pn}`))) err(`${q}.trusted`, `node "${n.name}": dhcpSnooping trusts port "${pn}", which has no cable in the links`);
       }
+      if (n.igmp !== undefined) {   // {"snooping": true, "querier": false, "queryInterval": 125, ...}: IGMP snooping (engine/src/igmp.js)
+        const q = `${p}.igmp`, g = n.igmp, nums = ["queryInterval", "queryResponseInterval", "membershipInterval", "querierInterval", "lastMemberInterval", "lastMemberCount", "startupQueryCount", "startupQueryInterval"];
+        if (!isObj(g)) err(q, `node "${n.name}": igmp must be an object like {"querier": true}`);
+        else {
+          for (const k of Object.keys(g)) if (!["querier", ...nums].includes(k)) err(`${q}.${k}`, `node "${n.name}": unknown igmp key "${k}" (known: querier, ${nums.join(", ")})`);
+          if (g.querier !== undefined && typeof g.querier !== "boolean") err(`${q}.querier`, `node "${n.name}": igmp.querier is true or false`);
+          for (const k of nums) if (g[k] !== undefined && !(typeof g[k] === "number" && g[k] > 0)) err(`${q}.${k}`, `node "${n.name}": igmp.${k} must be a positive number (seconds, or a count)`);
+          if (n.vlans) err(q, `node "${n.name}": IGMP snooping needs a VLAN-unaware switch (remove vlans)`);
+        }
+      }
       if (n.forwardLldp !== undefined && typeof n.forwardLldp !== "boolean") err(`${p}.forwardLldp`, `node "${n.name}": forwardLldp is true or false`);
       if (n.vlanNames !== undefined && !(isObj(n.vlanNames) && Object.entries(n.vlanNames).every(([id, v]) => /^\d+$/.test(id) && +id >= 1 && +id <= 4094 && typeof v === "string" && v)))
         err(`${p}.vlanNames`, `node "${n.name}": vlanNames must map VLAN numbers (1-4094) to non-empty names, like {"10": "sales"}`);
@@ -507,6 +518,12 @@ export function validateSpec(spec) {
 }
 
 /** Actions: each entry runs on a cold network (caches flushed). Features register theirs here. */
+export /** The interface an IGMP action uses: `iface` if given, else the host's only addressed one. */
+function igmpIface(n, a) {
+  if (!isIp(a.group) || !isMulticastIp(a.group)) throw new Error(`${a.group} is not a multicast group (224.0.0.0/4)`);
+  if (a.iface) { if (!n.ifaces[a.iface]) throw new Error(`${n.name} has no interface ${a.iface}`); return a.iface; }
+  const c = Object.values(n.ifaces).filter(i => i.ip && !i.parent); if (c.length !== 1) throw new Error(`${n.name} has ${c.length} addressed interfaces: say which one with "iface"`); return c[0].name;
+}
 export const ACTIONS = {
   ping: {required: ["src", "dst"], run: (net, a) => ping(net, a.src, a.dst, {ttl: a.ttl ?? 64, timeout: a.timeout ?? 2})},
   // Give a running node one more IPv6 address (like `ip addr add`); with `dad` on it is probed first and a duplicate is not used.
@@ -538,6 +555,14 @@ export const ACTIONS = {
   dhcpSnooping: {required: ["switch"], run: (net, a) => {
     const n = net.nodes.get(a.switch); if (!n || n.kind !== "switch") throw new Error(`no switch named ${a.switch}`);
     return {switch: a.switch, ...(n.dhcpSnoopingState() || {trusted: [], dropped: {}})};
+  }},
+  // IGMP (engine/src/igmp.js): a host joins or leaves a multicast group (IGMPv2 reports and leaves), sends multicast datagrams, and a switch's snooping table is read
+  igmpJoin: {required: ["src", "group"], run: (net, a) => { const n = stackOf(net, a.src), i = igmpIface(n, a); return {joined: hostIgmp(n).join(i, a.group)}; }},
+  igmpLeave: {required: ["src", "group"], run: (net, a) => { const n = stackOf(net, a.src), i = igmpIface(n, a); return {left: hostIgmp(n).leave(i, a.group)}; }},
+  multicast: {required: ["src", "group", "port"], run: (net, a) => { const n = stackOf(net, a.src); return {sent: sendMulticast(n, igmpIface(n, a), a.group, {port: a.port, count: a.count ?? 1, size: a.size ?? 20, ttl: a.ttl ?? 1})}; }},
+  igmpSnooping: {required: ["switch"], run: (net, a) => {
+    const n = net.nodes.get(a.switch); if (!n || n.kind !== "switch") throw new Error(`no switch named ${a.switch}`);
+    return {switch: a.switch, ...(n.igmp ? n.igmp.describe() : {snooping: false, querier: false, querierExists: false, groups: {}, routers: []})};
   }},
   macTable: {required: ["switch"], run: (net, a) => {
     const n = net.nodes.get(a.switch); if (!n || n.kind !== "switch") throw new Error(`no switch named ${a.switch}`);

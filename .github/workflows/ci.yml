@@ -81,6 +81,9 @@ jobs:
       - name: Storm control vs real Linux (tc police on bridge ports, frame for frame)
         if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
         run: sudo env "PATH=$PATH" GITHUB_ACTIONS=true python3 validate/storm-control/run_kernel_storm.py
+      - name: IGMP snooping vs real Linux bridges (mcast_snooping and mcast_querier, frame for frame)
+        if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
+        run: sudo env "PATH=$PATH" GITHUB_ACTIONS=true python3 validate/igmp/run_kernel_igmp.py
       - name: Port mirroring (SPAN) vs Linux tc mirred (frame for frame, monitor cables included)
         if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
         run: sudo env "PATH=$PATH" GITHUB_ACTIONS=true python3 validate/span/run_kernel_span.py
