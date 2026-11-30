@@ -153,6 +153,16 @@ def main():
     (HERE / "results.md").write_text("\n".join(md) + "\n")
     (HERE / "mismatches.json").write_text(json.dumps(detail, indent=1))
     print("\n".join(md))
+    for key, d in detail.items():      # a short summary first: the full dump below is cut off in the log
+        e, k = d.get("engine"), d.get("kernel")
+        if not isinstance(e, dict) or not isinstance(k, dict): continue
+        print(f"MISMATCH {key}")
+        for f in sorted(set(e) | set(k)):
+            if f != "wire" and e.get(f) != k.get(f): print(f"  {f}: engine {str(e.get(f))[:200]} | linux {str(k.get(f))[:200]}")
+        for side in ("out", "in"):
+            a, b = (e.get("wire") or {}).get(side, []), (k.get("wire") or {}).get(side, [])
+            i = next((n for n, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+            if a != b: print(f"  wire {side}: engine {len(a)} frames, linux {len(b)}; first difference at {i}: engine {a[max(0, i - 2):i + 3]} | linux {b[max(0, i - 2):i + 3]}")
     if detail: print(json.dumps(detail, indent=1)[:6000]); l3.gh_note("error", "TCP engine vs Linux mismatch", json.dumps(detail))
     return 0 if not detail else 1
 
