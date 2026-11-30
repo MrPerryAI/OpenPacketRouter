@@ -20,7 +20,9 @@ test("addr6 is described, and no action of any validate/ scenario prints undefin
   const {runActions} = await import("../src/spec.js");
   const fs = await import("node:fs"), path = await import("node:path");
   assert.equal(describeResult({do: "addr6", src: "B", iface: "eth0", address: "2001:db8:1::a/64"}, {added: false, address: "2001:db8:1::a/64"}),
-    "B adds 2001:db8:1::a/64 on eth0: not used (duplicate address detected)");
+    "B adds 2001:db8:1::a/64 on eth0: already on this interface");
+  assert.equal(describeResult({do: "addr6", src: "B", iface: "eth0", address: "2001:db8:1::a/64"}, {added: true, address: "2001:db8:1::a/64"}),
+    "B adds 2001:db8:1::a/64 on eth0: added (duplicate address detection running)");
   const root = new URL("../../validate/", import.meta.url).pathname;
   let seen = 0;
   for (const dir of fs.readdirSync(root)) for (const f of fs.existsSync(path.join(root, dir)) ? fs.readdirSync(path.join(root, dir)) : []) {
