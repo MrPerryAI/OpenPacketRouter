@@ -24,9 +24,9 @@ const KINDS = ["switch", "router", "host", "server"];
 const NODE_KEYS = {
   common: ["name", "kind", "about"],
   switch: ["blocked", "stp", "vlans", "vlanNames", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "stormControl", "monitor", "dhcpSnooping"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
-  router: ["ifaces", "ifaces6", "routes6", "gw6", "routes", "gw", "services", "ospf", "rip", "bgp", "ripng", "acl", "nat", "lldp", "vrrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
-  host: ["ifaces", "ifaces6", "routes6", "gw6", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
-  server: ["ifaces", "ifaces6", "routes6", "gw6", "routes", "gw", "services", "lldp"],
+  router: ["ifaces", "ifaces6", "routes6", "gw6", "ra", "dad", "routes", "gw", "services", "ospf", "rip", "bgp", "ripng", "acl", "nat", "lldp", "vrrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
+  host: ["ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
+  server: ["ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],
 };
 /** Features add their node keys here: registerNodeKeys("switch", ["stp", "vlans"]). */
 /** Every node key the format accepts for a kind (the CLI coverage test reads this). */
@@ -46,8 +46,28 @@ const IP_LINK_KEYWORDS = ["address", "broadcast", "mtu", "name", "netns", "maste
 const SUBIF_RE = /^([^.]+)\.(\d+)$/;
 const ambiguousIfname = n => IP_LINK_KEYWORDS.find(k => k.startsWith(n));
 
+const RA_KEYS = {prefix: v => isCidr6(v) && parseCidr6(v).prefix === 64, interval: v => typeof v === "number" && v >= 1, routerLifetime: v => Number.isInteger(v) && v >= 0 && v <= 9000,
+  validLifetime: v => Number.isInteger(v) && v >= 0, preferredLifetime: v => Number.isInteger(v) && v >= 0};
+/** Router advertisements and SLAAC (ipv6.js): ra {eth0: {prefix: "2001:db8:1::/64", interval, routerLifetime, validLifetime, preferredLifetime}} on a router, slaac ["eth0"] on a host. */
+function checkRa(n, p, err) {
+  if (n.slaac !== undefined && (!Array.isArray(n.slaac) || !n.slaac.length || n.slaac.some(x => typeof x !== "string" || !x))) err(`${p}.slaac`, `node "${n.name}": slaac is a list of interface names like ["eth0"]`);
+  if (n.ra === undefined) return;
+  if (!isObj(n.ra)) return err(`${p}.ra`, `node "${n.name}": ra maps an interface name to {"prefix": "2001:db8:1::/64"}`);
+  for (const [ifn, r] of Object.entries(n.ra)) {
+    const rp = `${p}.ra.${ifn}`;
+    if (!isObj(r)) { err(rp, `node "${n.name}": ra.${ifn} must be an object like {"prefix": "2001:db8:1::/64"}`); continue; }
+    if (!isObj(n.ifaces6) || !(ifn in n.ifaces6)) err(rp, `node "${n.name}": ra.${ifn}: the router needs an IPv6 address (ifaces6) on ${ifn}`);
+    if (r.prefix === undefined) err(`${rp}.prefix`, `node "${n.name}": ra.${ifn} needs a prefix like 2001:db8:1::/64`);
+    for (const [k, v] of Object.entries(r)) {
+      if (!(k in RA_KEYS)) err(`${rp}.${k}`, `node "${n.name}": unknown router advertisement setting "${k}" (${Object.keys(RA_KEYS).join(", ")})`);
+      else if (!RA_KEYS[k](v)) err(`${rp}.${k}`, `node "${n.name}": ra.${ifn}.${k} is not valid` + (k === "prefix" ? " (a /64 prefix, since hosts build 64-bit interface identifiers)" : ""));
+    }
+  }
+}
+
 /** IPv6 (ipv6.js): ifaces6 {eth0: "2001:db8::1/64"}, routes6 [["dst/len", "via"]], gw6. */
 function checkIpv6(n, p, err) {
+  if (n.dad !== undefined && typeof n.dad !== "boolean") err(`${p}.dad`, `node "${n.name}": dad is true or false`);
   if (n.ifaces6 === undefined && n.routes6 === undefined && n.gw6 === undefined) return;
   if (n.ifaces6 !== undefined && !isObj(n.ifaces6)) return err(`${p}.ifaces6`, `node "${n.name}": ifaces6 must map interface name to "2001:db8::1/64"`);
   const nets = [];
@@ -308,7 +328,7 @@ export function validateSpec(spec) {
     const dup = ifaces.has(n.name);
     if (dup) err(`${p}.name`, `duplicate node name "${n.name}"`);
     if (!KINDS.includes(n.kind)) return err(`${p}.kind`, `node "${n.name}": kind must be one of ${KINDS.join(", ")}`);
-    const names = [...new Set([...Object.keys(isObj(n.ifaces) ? n.ifaces : {}), ...(n.kind !== "switch" ? Object.keys(isObj(n.ifaces6) ? n.ifaces6 : {}) : [])])];   // ifaces6 names count too
+    const names = [...new Set([...Object.keys(isObj(n.ifaces) ? n.ifaces : {}), ...(n.kind !== "switch" ? [...Object.keys(isObj(n.ifaces6) ? n.ifaces6 : {}), ...(Array.isArray(n.slaac) ? n.slaac.filter(x => typeof x === "string") : []), ...Object.keys(isObj(n.ra) ? n.ra : {})] : [])])];   // ifaces6 names count too
     // "eth0.10" is an 802.1Q subinterface of eth0: eth0 exists (and is what gets cabled) even if it has no address
     const subifs = new Set(n.kind === "switch" ? [] : names.filter(x => SUBIF_RE.test(x)));
     const parents = [...subifs].map(x => x.match(SUBIF_RE)[1]);
@@ -443,6 +463,7 @@ export function validateSpec(spec) {
       });
     }
     checkIpv6(n, p, err);
+    checkRa(n, p, err);
     if (n.ospf !== undefined) checkOspf(n, p, err);
     if (n.bgp !== undefined) checkBgp(n, p, err);
     if (n.rip !== undefined) checkRip(n, p, err);
@@ -514,10 +535,23 @@ export function validateSpec(spec) {
 /** Actions: each entry runs on a cold network (caches flushed). Features register theirs here. */
 export const ACTIONS = {
   ping: {required: ["src", "dst"], run: (net, a) => ping(net, a.src, a.dst, {ttl: a.ttl ?? 64, timeout: a.timeout ?? 2})},
+  // Give a running node one more IPv6 address (like `ip addr add`); with `dad` on it is probed first and a duplicate is not used.
+  addr6: {required: ["src", "iface", "address"], run: (net, a) => {
+    const n = net.node(a.src); if (!n.v6) throw new Error(`${a.src} has no IPv6`);
+    if (!n.ifaces[a.iface]) throw new Error(`${a.src} has no interface ${a.iface}`);
+    return {added: n.v6.addAddress(a.iface, a.address), address: a.address};
+  }},
   traceroute: {required: ["src", "dst"], run: (net, a) => traceroute(net, a.src, a.dst, {maxHops: a.maxHops ?? 8})},
   dns: {required: ["src", "server", "name"], run: (net, a) => dns(net, a.src, a.server, a.name)},
   dhcp: {required: ["src"], run: (net, a) => dhcp(net, a.src, {iface: a.iface, tries: a.tries ?? 3, interval: a.interval ?? 1})},
   tcp: {required: ["src", "dst", "port"], run: (net, a) => tcpAction(net, a)},
+  // Arm a one-time loss: the `dataSegment`-th TCP segment that carries payload and leaves `cable` ("C:eth0") is lost at the far end
+  // of the cable (counted on the cable, never received). ARP, SYNs, ACKs and FINs do not count; a retransmission is a new segment.
+  dropOnce: {required: ["cable", "dataSegment"], run: (net, a) => {
+    const [n, i] = String(a.cable).split(":"); if (!net.nodes.has(n) || !net.node(n).ifaces[i]) throw new Error(`no such cable end: ${a.cable}`);
+    if (!Number.isInteger(a.dataSegment) || a.dataSegment < 1 || a.dataSegment > 999) throw new Error("dataSegment is a whole number from 1 to 999");
+    (net.dropOnce ||= []).push({cable: a.cable, n: a.dataSegment, seen: 0, done: false}); return {cable: a.cable, dataSegment: a.dataSegment, armed: true};
+  }},
   // Pause `seconds` of simulated time (MAC entries age; use "keepCaches": true on the actions around it).
   wait: {required: ["seconds"], run: (net, a) => { const until = net.time + a.seconds; net.run(until); if (net.time < until) net.time = until; return {waited: a.seconds, time: net.time}; }},   // the clock advances even when no event is due (RIP timers)
   // The spanning-tree state of a switch right now (root, port roles and states, topology-change flag).
@@ -655,6 +689,8 @@ export function runActions(spec, actions, {trace = false} = {}) {
     const q = queueStats(net);
     if (Object.keys(q).length) { entry.drops = {}; for (const [k, v] of Object.entries(q)) { const d = v.dropped - (qBefore[k]?.dropped ?? 0); if (d) entry.drops[k] = d; } }
     if (withV6) entry.icmp6 = icmp6;
+    const autoconf = [...net.nodes.values()].filter(n => n.v6 && n.v6.slaac.length);
+    if (autoconf.length) entry.slaac = Object.fromEntries(autoconf.map(n => [n.name, n.v6.learned()]));   // what autoconfiguration built (validate/ipv6 compares it with the kernel)
     const nats = [...net.nodes.values()].filter(n => n.nat);
     if (nats.length) entry.nat = Object.fromEntries(nats.map(n => [n.name, n.nat.conntrack()]));   // live tracking entries, in conntrack's shape (validate/nat compares them)
     if (trace) entry.trace = net.trace.slice(t0);

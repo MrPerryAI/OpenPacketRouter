@@ -38,6 +38,8 @@ def ip4(b): return ".".join(str(x) for x in b)
 def ip2int(s): return struct.unpack("!I", bytes(int(x) for x in s.split(".")))[0]
 
 
+STAGGER = 0.1   # seconds between router config loads; the engine's start-up stagger (engine/src/bgp.js) is the same
+
 class BgpNet(l3.KernelNet):
     def __init__(self, spec):
         super().__init__(spec)
@@ -65,12 +67,20 @@ class BgpNet(l3.KernelNet):
         self.t0 = time.time()
         # Load the config through vtysh, last router first. A neighbor pair has one dialing end (the earlier router in the spec) and one
         # passive end (`neighbor X passive`), so there are no connection collisions to race, and the passive end is always configured and
-        # listening before the dialing end's config is loaded. Each load takes about 25 ms, which is the engine's stagger between routers.
+        # listening before the dialing end's config is loaded. A load takes 33-37 ms on the CI runner, which depends on the runner's speed, so
+        # the loads do not follow each other as fast as they can: the load of router k (after the first two) starts at base + (k-1) * STAGGER
+        # (STAGGER is well above a load), and the engine's start-up stagger between routers is the same STAGGER. The offsets actually
+        # reached are printed ("bgp load offsets").
+        base, offs = None, []
         for i, n in enumerate(reversed(routers)):
             if i == 1: time.sleep(6)   # the first router loaded is passive toward everyone: give its listening socket time before anyone dials it
+            if i >= 1:
+                if base is None: base = time.time()
+                time.sleep(max(0.0, base + (i - 1) * STAGGER - time.time())); offs.append(round(time.time() - base - (i - 1) * STAGGER, 4))
             d = self.frr[n["name"]]; c = self.conf_dir(n["name"])
             r = subprocess.run(["ip", "netns", "exec", self.ns[n["name"]], "vtysh", "--vty_socket", d, "-f", f"{c}/bgpd.conf"], capture_output=True, text=True)
             if r.returncode: raise RuntimeError(f"vtysh -f failed on {n['name']}: {r.stdout[-800:]}{r.stderr[-800:]}")
+        print(f"bgp load offsets (s late against the {STAGGER} s schedule): {offs}", file=sys.stderr, flush=True)
         self.t0 = time.time()
 
     def conf_dir(self, name): return f"{self.tmp}/frr-{name}"
@@ -238,8 +248,8 @@ def kernel_run(name):
         for s in steps:
             if "wait" in s:
                 clock += s["wait"]; time.sleep(max(0.0, k.t0 + clock - time.time()))
-            elif "linkDown" in s: k.link(s["linkDown"], False)
-            elif "linkUp" in s: k.link(s["linkUp"], True)
+            elif "linkDown" in s: k.link(s["linkDown"], False); out.append({"t": time.time() - k.t0, "link": s["linkDown"]})
+            elif "linkUp" in s: k.link(s["linkUp"], True); out.append({"t": time.time() - k.t0, "link": s["linkUp"]})
             elif "ping" in s:
                 k.flush(); r = k.act({"do": "ping", "src": s["ping"][0], "dst": s["ping"][1], "timeout": 2})
                 out.append({"t": time.time() - k.t0, "ping": s["ping"], "result": r}); clock = max(clock, time.time() - k.t0)
@@ -316,6 +326,16 @@ def updates(win):
     return {c: v for c, v in sorted(t.items())}
 
 
+def since_link(run, snap, win):
+    """The packets of a snapshot's window that come after the last cable cut or restore in that window. KEEPALIVEs are counted from there:
+    before it the window still holds the steady state of the previous snapshot, whose timers are phased arbitrarily against the cut."""
+    steps = run["steps"]; i = steps.index(snap)
+    start = max([y["t"] for y in steps[:i] if "snapshot" in y] or [-1])
+    cuts = [x["t"] for x in steps[:i] if "link" in x and x["t"] >= start]
+    j = max(cuts) if cuts else None
+    return win if j is None else [p for p in win if p["t"] >= j]
+
+
 def keepalives(wins, end):
     """KEEPALIVEs per cable direction over a window aligned on both sides, as the VRRP validator counts adverts: from the first KEEPALIVE
     in the window, over a whole number of intervals that ends before `end` (mid-interval). The number of intervals is the same on both
@@ -343,13 +363,6 @@ def keepalives(wins, end):
     return out
 
 
-# An iBGP session does not end when its cable is cut: it ends on the hold timer, and until then each side keeps writing KEEPALIVEs into the dead
-# cable. Linux keeps that unsent data in the TCP send queue and puts it on the wire in retransmissions (one segment holding several messages,
-# the NOTIFICATION after the hold timer among them) when the cable returns; the engine's TCP drops unsent data when the session closes. These
-# windows therefore hold TCP retransmissions, which validate/tcp covers, so only the BGP facts are compared in them (neighbors, routes, FIB,
-# announcements): the message-level checks are skipped.
-TCP_NOISE = {("bgp-ibgp", "iBGP cable cut: both sides lose the other's prefixes"): ["KEEPALIVE counts (aligned window)"],
-             ("bgp-ibgp", "cable restored"): ["message types on every cable", "OPEN and NOTIFICATION counts", "KEEPALIVE counts (aligned window)"]}
 
 
 def up_text(r): return ", ".join(f'{n["ip"]} {"Established" if n["up"] else "down"}' for n in r["neighbors"]) or "no neighbors"
@@ -371,9 +384,7 @@ def compare(name, eng, kr):
         checks["message types on every cable"] = kinds(ewin) == kinds(kwin)
         checks["OPEN and NOTIFICATION counts"] = counts(ewin) == counts(kwin)
         checks["UPDATEs and End-of-RIB per prefix on every cable"] = updates(ewin) == updates(kwin)
-        eka, kka = keepalives((ewin, kwin), min(es["t"], ks["t"])); checks["KEEPALIVE counts (aligned window)"] = eka == kka
-        if (name, es["snapshot"]) in TCP_NOISE:
-            for k in TCP_NOISE[(name, es["snapshot"])]: checks[k] = None   # not compared, shown as "–"
+        eka, kka = keepalives((since_link(eng, es, ewin), since_link(kr, ks, kwin)), min(es["t"], ks["t"])); checks["KEEPALIVE counts (aligned window)"] = eka == kka
         ok = all(v is not False for v in checks.values())
         rows.append((name, es["snapshot"], "; ".join(f"{r}: {up_text(v)}" for r, v in es["routers"].items()),
                      ", ".join(f'{c} {"–" if v is None else "✓" if v else "✗"}' for c, v in checks.items()), "✓" if ok else "✗"))
@@ -398,6 +409,9 @@ def compare(name, eng, kr):
                 tr = lambda win: sorted([[round(q["t"] - win[0]["t"], 3), q["cable"], q["type"]] for q in win if q["type"] != "keepalive"], key=str)[:30]
                 d["counts trace"] = {"engine": tr(ewin), "linux": tr(kwin)}
             if not checks["UPDATEs and End-of-RIB per prefix on every cable"]:
+                # every UPDATE with its time, to see the hop-by-hop timing of a path (diagnostic only; the comparison above is unchanged)
+                hops = lambda win: [[round(q["t"] - win[0]["t"], 3), q["cable"], q.get("nlri"), q.get("withdrawn"), q.get("asPath")] for q in win if q["type"] == "update" and (q.get("nlri") or q.get("withdrawn"))][:80]
+                d["update hops"] = {"engine": hops(ewin), "linux": hops(kwin)}
                 eu, ku = updates(ewin), updates(kwin)
                 d["updates"] = {c: {"engine": eu.get(c), "linux": ku.get(c)} for c in sorted(set(eu) | set(ku)) if eu.get(c) != ku.get(c)}
             if not checks["KEEPALIVE counts (aligned window)"]:
@@ -429,8 +443,14 @@ def main():
         if os.environ.get("GITHUB_ACTIONS"): print(msg + " Missing on the runner: failing.", file=sys.stderr); return 1
         print(msg + " Skipping."); return 0
     names = sys.argv[1:] or SPECS
-    kern = json.loads(subprocess.run(["unshare", "-n", "-m", sys.executable, __file__, "--inner", *names], check=True,
-                                     capture_output=True, text=True, timeout=1800).stdout)
+    res = subprocess.run(["unshare", "-n", "-m", sys.executable, __file__, "--inner", *names], capture_output=True, text=True, timeout=1800)
+    for ln in res.stderr.splitlines():
+        if "load offsets" in ln: print(ln)   # diagnostic: how late bgpd was loaded against its schedule
+    try: kern = json.loads(res.stdout)
+    except ValueError:
+        why = (f"inner run exit {res.returncode}, stdout {len(res.stdout)} bytes that are not JSON; stdout head: {res.stdout[:500]!r}; stdout tail: {res.stdout[-500:]!r}; "
+               f"stderr (last 4000):\n{res.stderr[-4000:]}")
+        print(why, file=sys.stderr); l3.gh_note("error", "BGP inner run produced no results", why); return 1
     rows, detail = [], {}
     for name in names:
         eng = json.loads(l3.sh("node", str(ROOT / "engine" / "tools" / "run_bgp.mjs"), str(netfile(name)), str(HERE / f"{name}.steps.json")))

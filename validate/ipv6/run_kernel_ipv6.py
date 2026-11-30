@@ -5,12 +5,12 @@
 
 The network is built from namespaces like validate/l3 (it reuses that harness with IPv6 left on for hosts and routers, off for
 switches). Linux settings that change which frames appear are pinned to what the engine models: duplicate address detection
-off (addresses are added with nodad), no router solicitations or advertisements, ICMP rate limit off, no neighbor reachability re-probing, and an nftables rule
-that drops the link's own chatter on output (MLD reports, router solicitations, DAD probes from ::) so only neighbor
+where the node has no `dad` key (nodad; with `dad` the probes are compared like any other frame: interfaces come up at the first action), no router solicitations or advertisements, ICMP rate limit off, no neighbor reachability re-probing, and an nftables rule
+that drops the link's own chatter on output (MLD reports, router solicitations) so only neighbor
 discovery and the echo traffic are counted. Hosts and routers use global addresses and static routes via global addresses
 (link-local addresses are not modelled).
 """
-import json, os, shutil, struct, subprocess, sys, tempfile, time
+import ipaddress, json, os, shutil, socket, struct, subprocess, sys, tempfile, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -18,14 +18,34 @@ ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT / "validate" / "l3"))
 import run_kernel_l3 as l3  # noqa: E402
 
-SPECS = ["ipv6-lab"]
+SPECS = ["ipv6-lab", "ipv6-ra", "ipv6-dad"]
 CHATTER = """table ip6 opr_quiet {
   chain out { type filter hook output priority 0; policy accept;
-    ip6 saddr :: drop
     icmpv6 type { nd-router-solicit, mld-listener-report, mld2-listener-report, mld-listener-done } drop
   }
 }
 """
+
+
+# Router advertisements: the host's own router solicitation is wanted here, so only MLD and DAD chatter is dropped.
+CHATTER_RA = """table ip6 opr_quiet {
+  chain out { type filter hook output priority 0; policy accept;
+    icmpv6 type { mld-listener-report, mld2-listener-report, mld-listener-done } drop
+  }
+}
+"""
+
+
+def radvd_conf(n):
+    """radvd.conf for a router's `ra` key. Linux needs MaxRtrAdvInterval >= 4 s and a default lifetime of 0 or at least that; the spec's interval
+    is the maximum, the minimum is a third of it (radvd's default). The validator never waits as long as the minimum, so the jitter between them
+    does not show; the start-up burst of unsolicited advertisements (up to three, at most 16 s apart) is waited out before the first action."""
+    out = []
+    for ifn, r in n["ra"].items():
+        mx = r.get("interval", 600); mn = max(3, int(mx / 3))
+        out.append(f"interface {ifn} {{\n  AdvSendAdvert on;\n  MinRtrAdvInterval {mn};\n  MaxRtrAdvInterval {mx};\n  AdvDefaultLifetime {r.get('routerLifetime', 1800)};\n"
+                   f"  prefix {r['prefix']} {{\n    AdvOnLink on;\n    AdvAutonomous on;\n    AdvValidLifetime {r.get('validLifetime', 86400)};\n    AdvPreferredLifetime {r.get('preferredLifetime', 14400)};\n  }};\n}};\n")
+    return "\n".join(out)
 
 
 class Net6(l3.KernelNet):
@@ -36,23 +56,43 @@ class Net6(l3.KernelNet):
             super().__init__(spec)
         finally:
             l3.no_ipv6 = keep
+        self.auto = any(n.get("slaac") or n.get("ra") for n in spec["nodes"])
+        self.pin = self.auto or any(n.get("dad") for n in spec["nodes"])   # engine MACs, and interfaces of `dad` nodes stay off until the first action
+        self.tmp = tempfile.mkdtemp(); self.enabled = False
+        if self.pin:
+            # Addresses built from a MAC (link-local, SLAAC) must be the engine's: give every interface the engine's MAC. The kernel made the
+            # link-local address from the old one, so IPv6 is switched off on the interface around the change and comes back with the new one.
+            macs = json.loads(l3.sh("node", str(ROOT / "engine" / "tools" / "macs.mjs"), str(HERE / f"{spec['_file']}.json")))
+            for n in spec["nodes"]:
+                if n["kind"] == "switch": continue
+                for ifn in [i for (node, i) in self.ifmap if node == n["name"]]:
+                    p = f"net.ipv6.conf.{ifn}.disable_ipv6"
+                    l3.sysctl(self.ns[n["name"]], p, 1); l3.sh("ip", "-n", self.ns[n["name"]], "link", "set", ifn, "address", macs[f"{n['name']}:{ifn}"])
+                    if ifn not in (n.get("slaac") or []) and not n.get("dad"): l3.sysctl(self.ns[n["name"]], p, 0)   # autoconfigured interfaces, and every interface of a `dad` node, stay off until the first action
         for n in spec["nodes"]:
             ns = self.ns[n["name"]]
+            dadv = 1 if n.get("dad") else 0   # duplicate address detection: on for `dad` nodes (one probe, Linux's default), off (nodad) for the rest
             if n["kind"] == "switch":
                 l3.nsx(ns, "sysctl", "-qw", "net.ipv6.conf.all.disable_ipv6=1", "net.ipv6.conf.default.disable_ipv6=1")
                 continue
-            for k, v in [("net.ipv6.conf.all.accept_dad", 0), ("net.ipv6.conf.default.accept_dad", 0), ("net.ipv6.conf.all.router_solicitations", 0),
+            for k, v in [("net.ipv6.conf.all.accept_dad", dadv), ("net.ipv6.conf.default.accept_dad", dadv), ("net.ipv6.conf.all.router_solicitations", 0),
                          ("net.ipv6.conf.default.router_solicitations", 0), ("net.ipv6.conf.all.accept_ra", 0), ("net.ipv6.conf.default.accept_ra", 0),
+                         ("net.ipv6.conf.all.use_tempaddr", 0), ("net.ipv6.conf.default.use_tempaddr", 0), ("net.ipv6.conf.all.addr_gen_mode", 0), ("net.ipv6.conf.default.addr_gen_mode", 0),
                          ("net.ipv6.conf.all.accept_redirects", 0), ("net.ipv6.icmp.ratelimit", 0),
                          ("net.ipv6.conf.all.forwarding", 1 if n["kind"] == "router" else 0)]:
                 l3.sysctl(ns, k, v)
+            # Writing `all` does not reach interfaces that already exist (only `default` applies, to new ones): pin each interface that does not autoconfigure.
+            for ifn in [i for (node, i) in self.ifmap if node == n["name"] and i not in (n.get("slaac") or [])]:
+                for k, v in [("accept_ra", 0), ("router_solicitations", 0), ("accept_dad", dadv), ("router_solicitation_delay", 0), ("accept_redirects", 0)]:
+                    l3.sysctl(ns, f"net.ipv6.conf.{ifn}.{k}", v)
             # The engine does not model reachability re-confirmation (NUD): pin Linux so a used entry is not probed again within a run.
-            for ifn in (n.get("ifaces6") or {}):
-                l3.nsx(ns, "sh", "-c", f"echo 3600 > /proc/sys/net/ipv6/neigh/{ifn}/delay_first_probe_time; ls -d /proc/sys/net/ipv6/neigh/{ifn}/ 1>&2")
-            subprocess.run(["ip", "netns", "exec", ns, "nft", "-f", "-"], input=CHATTER, text=True, check=True)
-            for ifn, cidr in (n.get("ifaces6") or {}).items(): l3.sh("ip", "-n", ns, "-6", "addr", "add", cidr, "dev", ifn, "nodad")
-            for dst, via in n.get("routes6", []): l3.sh("ip", "-n", ns, "-6", "route", "add", dst, "via", via)
-            if n.get("gw6"): l3.sh("ip", "-n", ns, "-6", "route", "add", "default", "via", n["gw6"])
+            for ifn in n.get("slaac") or []:   # a host that autoconfigures: one solicitation, then the advertisement decides
+                for k, v in [("accept_ra", 1), ("router_solicitations", 1), ("autoconf", 1), ("accept_ra_defrtr", 1), ("accept_ra_pinfo", 1), ("accept_dad", dadv), ("router_solicitation_delay", 0)]:
+                    l3.sysctl(ns, f"net.ipv6.conf.{ifn}.{k}", v)
+            for ifn in set(n.get("ifaces6") or {}) | set(n.get("slaac") or []):   # (an autoconfigured interface is switched off here, so its table may not exist yet: tolerated)
+                l3.nsx(ns, "sh", "-c", f"echo 3600 > /proc/sys/net/ipv6/neigh/{ifn}/delay_first_probe_time || true; ls -d /proc/sys/net/ipv6/neigh/{ifn}/ 1>&2")
+            subprocess.run(["ip", "netns", "exec", ns, "nft", "-f", "-"], input=CHATTER_RA if self.auto else CHATTER, text=True, check=True)
+            if not n.get("dad"): self.configure(n)
         # tcpdump on every cable end, outgoing frames only: the ICMPv6 message type of each one, so a wrong solicitation or advertisement shows up
         self.tmp = tempfile.mkdtemp(); self.caps = []; self.seen = {}
         for (node, ifn), peer in self.ifmap.items():
@@ -60,12 +100,37 @@ class Net6(l3.KernelNet):
             p = subprocess.Popen(["ip", "netns", "exec", self.ns[node], "tcpdump", "-i", ifn, "-Q", "out", "-U", "-n", "-s", "0", "-Z", "root", "-w", f, "icmp6"],
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             self.procs.append(p); self.caps.append((f"{node}:{ifn}>{peer}", f))
-        time.sleep(3)   # let the interfaces' start-up chatter (MLD, DAD) pass before the first measurement
+        self.radvd = []
+        for n in spec["nodes"]:
+            if not n.get("ra"): continue
+            conf = f"{self.tmp}/{n['name']}.radvd.conf"; open(conf, "w").write(radvd_conf(n)); os.chmod(conf, 0o644)
+            log = open(f"{self.tmp}/{n['name']}.radvd.log", "w"); self.radvd.append(log.name)
+            self.procs.append(subprocess.Popen(["ip", "netns", "exec", self.ns[n["name"]], "radvd", "-n", "-C", conf, "-p", f"{self.tmp}/{n['name']}.radvd.pid", "-u", "root", "-m", "stderr"],
+                                               stdout=log, stderr=log))
+        # radvd sends up to three unsolicited advertisements when it starts (at most 16 s apart): wait them out, so the first action sees only what a
+        # solicitation causes. Its next unsolicited one is at least a third of the interval away. Otherwise just let the start-up chatter (MLD, DAD) pass.
+        time.sleep(55 if self.radvd else 3)
         self.types()    # remember how much each capture holds now: only later packets belong to an action
+
+    def configure(self, n):
+        """Addresses and routes of one node. A `dad` node gets them at the first action, so its probes are part of what is compared."""
+        ns = self.ns[n["name"]]
+        for ifn, cidr in (n.get("ifaces6") or {}).items(): l3.sh("ip", "-n", ns, "-6", "addr", "add", cidr, "dev", ifn, *([] if n.get("dad") else ["nodad"]))
+        for dst, via in n.get("routes6", []): l3.sh("ip", "-n", ns, "-6", "route", "add", dst, "via", via)
+        if n.get("gw6"): l3.sh("ip", "-n", ns, "-6", "route", "add", "default", "via", n["gw6"])
+
+    def enable(self):
+        """First action: the interfaces of `dad` nodes come up with their addresses (each is probed once), autoconfigured ones one after another."""
+        self.enabled = True
+        for n in self.spec["nodes"]:
+            if n["kind"] == "switch" or not n.get("dad"): continue
+            for ifn in (n.get("ifaces6") or {}): l3.sysctl(self.ns[n["name"]], f"net.ipv6.conf.{ifn}.disable_ipv6", 0)
+            self.configure(n)
+        if self.auto: self.enable_slaac()
 
     def types(self):
         """ICMPv6 types sent per cable direction since the last call, in capture order (read from the pcap files)."""
-        out = {}
+        out = {}; self.trace = {}
         for key, f in self.caps:
             try: data = open(f, "rb").read()
             except OSError: continue
@@ -77,8 +142,43 @@ class Net6(l3.KernelNet):
                 if pos + 16 + incl > len(data): break
                 pkt = data[pos + 16:pos + 16 + incl]; pos += 16 + incl; n += 1
                 if n <= self.seen.get(key, 0): continue
-                if len(pkt) > 54 and pkt[12:14] == b"\x86\xdd" and pkt[20] == 58: out.setdefault(key, []).append(pkt[54])
+                if len(pkt) > 54 and pkt[12:14] == b"\x86\xdd" and pkt[20] == 58:
+                    out.setdefault(key, []).append(pkt[54])
+                    # a readable trace of what Linux sent (time since the capture started, type, addresses, neighbor target), printed with any mismatch
+                    t = struct.unpack(end + "II", data[pos - 16 - incl:pos - 8 - incl]); ip = lambda b: socket.inet_ntop(socket.AF_INET6, b)
+                    tgt = f" target {ip(pkt[62:78])}" if pkt[54] in (135, 136) and len(pkt) >= 78 else ""
+                    self.trace.setdefault(key, []).append(f"{t[0] % 1000}.{t[1] // 1000:03d} type {pkt[54]} {ip(pkt[22:38])} > {ip(pkt[38:54])}{tgt}")
             self.seen[key] = n
+        return out
+
+    def enable_slaac(self):
+        """The autoconfigured interfaces come up now (the engine's hosts send their router solicitation when the run starts)."""
+        first = True
+        for n in self.spec["nodes"]:
+            for ifn in n.get("slaac") or []:
+                if not first: time.sleep(3.0)   # three seconds apart, in spec order, like the engine (engine/src/ipv6.js start()): the kernel's probe timing varies by about a second, so one host's solicitation and the router's answer are clear of the next host's
+                first = False
+                l3.nsx(self.ns[n["name"]], "sh", "-c", f"echo 3600 > /proc/sys/net/ipv6/neigh/{ifn}/delay_first_probe_time || true")
+                # Pin what makes the first solicitation random: no random solicitation delay (the engine sends at once; the delay also staggers the probe).
+                # Duplicate address detection is on for a `dad` node (one probe, then the solicitation) and off otherwise.
+                dadv = 1 if n.get("dad") else 0
+                for k, v in (("accept_dad", dadv), ("dad_transmits", dadv), ("router_solicitation_delay", 0)):
+                    l3.sysctl(self.ns[n["name"]], f"net.ipv6.conf.{ifn}.{k}", v)
+                l3.sysctl(self.ns[n["name"]], f"net.ipv6.conf.{ifn}.disable_ipv6", 0)
+
+    def slaac_state(self):
+        """What autoconfiguration built on each autoconfigured interface: global addresses and default routes (the engine's `slaac` entry)."""
+        out = {}
+        for n in self.spec["nodes"]:
+            if not n.get("slaac"): continue
+            addrs, routes = [], []
+            for ifn in n["slaac"]:
+                for a in json.loads(l3.nsx(self.ns[n["name"]], "ip", "-6", "-j", "addr", "show", "dev", ifn, "scope", "global") or "[]"):
+                    for ai in a.get("addr_info", []):
+                        if ai.get("family") == "inet6": addrs.append({"iface": ifn, "address": str(ipaddress.ip_address(ai["local"])), "prefixLength": ai["prefixlen"]})
+                for r in json.loads(l3.nsx(self.ns[n["name"]], "ip", "-6", "-j", "route", "show", "default", "dev", ifn) or "[]"):
+                    routes.append({"iface": ifn, "destination": "::/0", "via": str(ipaddress.ip_address(r["gateway"]))})
+            out[n["name"]] = {"addresses": addrs, "routes": routes}
         return out
 
     def flush(self):
@@ -87,17 +187,23 @@ class Net6(l3.KernelNet):
             if n["kind"] != "switch": l3.nsx(self.ns[n["name"]], "ip", "-6", "neigh", "flush", "all", check=False)
 
     def act(self, a):
+        if self.pin and not self.enabled: self.enable()
+        if a["do"] == "wait":
+            time.sleep(a["seconds"]); return {"waited": a["seconds"]}
+        if a["do"] == "addr6":
+            l3.sh("ip", "-n", self.ns[a["src"]], "-6", "addr", "add", a["address"], "dev", a["iface"])
+            return {"added": True, "address": a["address"]}
         ns = self.ns[a["src"]]
         return json.loads(l3.nsx(ns, sys.executable, str(HERE / "probe6.py"), "ping", a["dst"], str(a.get("ttl", 64)), str(a.get("timeout", 2))))
 
 
 def kernel_run(name):
-    spec = json.loads((HERE / f"{name}.json").read_text()); actions = json.loads((HERE / f"{name}.actions.json").read_text())
+    spec = json.loads((HERE / f"{name}.json").read_text()); spec["_file"] = name; actions = json.loads((HERE / f"{name}.actions.json").read_text())
     k = Net6(spec); out = []
     try:
         for a in actions:
             k.flush(); k.types(); before = k.counters(); r = k.act(a); time.sleep(a.get("settle", 1)); after = k.counters(); time.sleep(0.3)
-            out.append({"action": a, "result": r, "frames": {key: after[key] - before.get(key, 0) for key in after if after[key] - before.get(key, 0)}, "icmp6": k.types()})
+            out.append({"action": a, "result": r, "frames": {key: after[key] - before.get(key, 0) for key in after if after[key] - before.get(key, 0)}, "icmp6": k.types(), "trace": k.trace, "slaac": k.slaac_state() or None})
     finally:
         k.close()
     return out
@@ -108,7 +214,13 @@ def inner():
     print(json.dumps({name: kernel_run(name) for name in SPECS}))
 
 
-def comparable(r): return {k: v for k, v in r.items() if k != "rtt_ms"}
+def comparable(r): return {k: v for k, v in r.items() if k not in ("rtt_ms", "time")}   # time: the engine's clock after a wait; Linux has no such number
+
+
+def norm_slaac(s):
+    """Autoconfigured addresses and routes, in a fixed order (None when the spec has no autoconfiguration)."""
+    if s is None: return None
+    return {name: {"addresses": sorted(v["addresses"], key=json.dumps), "routes": sorted(v["routes"], key=json.dumps)} for name, v in s.items()}
 
 
 def main():
@@ -127,12 +239,16 @@ def main():
             diffs = {key: (e["frames"].get(key, 0), k["frames"].get(key, 0)) for key in keys if e["frames"].get(key, 0) != k["frames"].get(key, 0)}
             tkeys = sorted(set(e["icmp6"]) | set(k["icmp6"]))
             tdiffs = {key: (e["icmp6"].get(key, []), k["icmp6"].get(key, [])) for key in tkeys if e["icmp6"].get(key, []) != k["icmp6"].get(key, [])}
-            ok = same and not diffs and not tdiffs
+            sdiff = {"engine": norm_slaac(e.get("slaac")), "linux": norm_slaac(k.get("slaac"))} if norm_slaac(e.get("slaac")) != norm_slaac(k.get("slaac")) else None
+            ok = same and not diffs and not tdiffs and not sdiff
             res = e["result"]
             summary = ("ok" if res.get("ok") else res.get("error", "?")) + (f' from {res["from"]}' if res.get("from") else "")
             ttl = f' (hop limit {a["ttl"]})' if "ttl" in a else ""
-            rows.append((name, f'ping {a["src"]} → {a["dst"]}{ttl}', summary, f'{sum(e["frames"].values())} frames on {len(e["frames"])} cable directions, types checked', "✓" if ok else "✗"))
-            if not ok: detail[f'{name}: ping {a["src"]} → {a["dst"]}{ttl}'] = {"engine": comparable(e["result"]), "linux": comparable(k["result"]), "frame_diffs": diffs, "icmp6_type_diffs (engine, linux)": tdiffs}
+            what = f'ping {a["src"]} → {a["dst"]}{ttl}' if a["do"] == "ping" else f'{a["src"]} adds {a["address"]} on {a["iface"]}' if a["do"] == "addr6" else f'wait {a["seconds"]} s (interfaces come up, addresses are probed, hosts autoconfigure)'
+            if a["do"] == "addr6": summary = "added: " + ("yes" if res.get("added") else "no")
+            if a["do"] == "wait": summary = "; ".join(f'{n}: {", ".join(x["address"] for x in v["addresses"]) or "no address"}' + (f' via {v["routes"][0]["via"]}' if v["routes"] else "") for n, v in (e.get("slaac") or {}).items())
+            rows.append((name, what, summary, f'{sum(e["frames"].values())} frames on {len(e["frames"])} cable directions, types checked', "✓" if ok else "✗"))
+            if not ok: detail[f'{name}: {what}'] = {"engine": comparable(e["result"]), "linux": comparable(k["result"]), "frame_diffs": diffs, "icmp6_type_diffs (engine, linux)": tdiffs, "autoconfig_diffs": sdiff, "linux_trace": k.get("trace")}
     md = ["| Network | Action | Engine result (same in Linux?) | Frames and ICMPv6 types (engine = Linux, cable by cable?) | Match |", "|---|---|---|---|---|"]
     md += [f"| {a} | {b} | {c} | {d} | {e} |" for a, b, c, d, e in rows]
     (HERE / "results.md").write_text("\n".join(md) + "\n"); (HERE / "mismatches.json").write_text(json.dumps(detail, indent=1))

@@ -1,0 +1,71 @@
+{
+ "name": "IPv6 router advertisements",
+ "about": "Router R advertises 2001:db8:1::/64 on the LAN; hosts A and B build addresses and a default gateway from it. C is on another subnet behind R.",
+ "nodes": [
+  {
+   "name": "SW",
+   "kind": "switch"
+  },
+  {
+   "name": "A",
+   "kind": "host",
+   "dad": true,
+   "slaac": [
+    "eth0"
+   ]
+  },
+  {
+   "name": "B",
+   "kind": "host",
+   "dad": true,
+   "slaac": [
+    "eth0"
+   ]
+  },
+  {
+   "name": "R",
+   "kind": "router",
+   "ifaces6": {
+    "eth0": "2001:db8:1::1/64",
+    "eth1": "2001:db8:2::1/64"
+   },
+   "ra": {
+    "eth0": {
+     "prefix": "2001:db8:1::/64"
+    }
+   }
+  },
+  {
+   "name": "C",
+   "kind": "host",
+   "dad": true,
+   "ifaces6": {
+    "eth0": "2001:db8:2::c/64"
+   },
+   "routes6": [
+    [
+     "2001:db8:1::/64",
+     "2001:db8:2::1"
+    ]
+   ]
+  }
+ ],
+ "links": [
+  [
+   "A:eth0",
+   "SW:p1"
+  ],
+  [
+   "B:eth0",
+   "SW:p2"
+  ],
+  [
+   "R:eth0",
+   "SW:p3"
+  ],
+  [
+   "R:eth1",
+   "C:eth0"
+  ]
+ ]
+}

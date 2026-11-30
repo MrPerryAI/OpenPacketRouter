@@ -10,3 +10,8 @@ test("the text report describes vrrpState and lldpNeighbors instead of printing 
   assert.equal(l, "LLDP neighbors of S1 at 31 s: p1 sees S2 (p3)");
   assert.ok(!/undefined/.test(describeResult({do: "lldpNeighbors", src: "S1"}, {t: 0, neighbors: []})));
 });
+
+test("the text report describes dropOnce instead of printing undefined", () => {
+  const d = describeResult({do: "dropOnce", cable: "R1:eth0", dataSegment: 3}, {cable: "R1:eth0", dataSegment: 3, armed: true});
+  assert.equal(d, "drop data segment 3 on R1:eth0: armed");
+});
