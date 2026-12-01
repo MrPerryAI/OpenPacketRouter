@@ -1,4 +1,4 @@
-// RIP version 2 (RFC 2453) on a router, modeled on FRRouting's ripd (ripd/ripd.c, rip_interface.c), which
+// RIP version 1 (RFC 1058) and version 2 (RFC 2453) on a router, modeled on FRRouting's ripd (ripd/ripd.c, rip_interface.c), which
 // is what validate/rip/ runs in Linux namespaces to check it.
 //
 //   - A router runs RIP on the interfaces its `networks` list names (an interface name, or a prefix that
@@ -16,13 +16,14 @@
 //     next 1-5 s (FRR picks at random; the engine uses `holdoff`, default 3 s) wait and go out together.
 //   - Carrier loss: routes through that interface, and its own subnet, get metric 16 at once.
 //
-// Not modeled: RIPv1, authentication, ECMP, offset lists, distribute lists, route maps, redistribution,
+// Not modeled: authentication, ECMP, offset lists, distribute lists, route maps, redistribution,
 // the update jitter (FRR moves each periodic update by up to ±update/4 at random; the engine is exact).
 // Teaching knob, not in FRR: `triggered: false` turns triggered updates off (see count-to-infinity).
 
-import {intToIp, ipToInt, maskOf, parseCidr, inSubnet} from "./addr.js";
+import {BROADCAST_MAC, intToIp, ipToInt, maskOf, parseCidr, inSubnet} from "./addr.js";
 
 export const RIP_GROUP = "224.0.0.9", RIP_MAC = "01:00:5e:00:00:09", RIP_PORT = 520, INFINITY = 16, MAX_RTE = 25;
+const RIP_BROADCAST = "255.255.255.255";
 export const RIP_DEFAULTS = {update: 30, timeout: 180, garbage: 120, holdoff: 3};
 const SPLIT = ["simple", "poisoned", "off"];
 
@@ -31,11 +32,21 @@ const key = (net, len) => `${intToIp(net)}/${len}`;
 /** Valid RIP destinations (FRR rip_destination_check): class A/B/C, not net 127, not net 0 except 0.0.0.0. */
 const destOk = n => { const a = n >>> 24; if (a === 127) return false; if (a === 0) return n === 0; return a < 224; };
 
+const majorLength = n => n === 0 ? 0 : n < 0x80000000 ? 8 : n < 0xc0000000 ? 16 : 24;
+const aligned = (n, len) => ((n & maskOf(len)) >>> 0) === n;
+const sameMajor = (n, ip, len) => ((ipToInt(ip) & maskOf(len)) >>> 0) === ((n & maskOf(len)) >>> 0);
+function rip1Length(n, iface) {
+  const major = majorLength(n);
+  const len = major && sameMajor(n, iface.ip, major) ? Math.max(major, iface.prefix) : major;
+  return aligned(n, len) ? len : 32;
+}
+
 export class Rip {
   /** cfg: {networks: [ifname | "a.b.c.d/len"], passive?: [ifname], splitHorizon?: "simple"|"poisoned"|"off",
    *        timers?: {update, timeout, garbage, holdoff}, triggered?: true} */
   constructor(node, cfg = {}) {
     this.node = node; this.net = node.net;
+    this.version = cfg.version ?? 2;
     this.networks = (cfg.networks || []).map(x => x.includes("/") || /^\d+\.\d+\.\d+\.\d+$/.test(x) ? parseCidr(x) : x);
     this.passive = new Set(cfg.passive || []);
     this.split = cfg.splitHorizon ?? "simple";
@@ -145,44 +156,58 @@ export class Rip {
   }
   /** The routes to send out of `ifname`, after split horizon (rip_output_process). */
   entries(ifname, kind = "all") {
-    const i = this.node.ifaces[ifname], out = [];
+    const i = this.node.ifaces[ifname], out = [], summaries = new Map();
     const ownSubnet = r => r.type === "connected" && inSubnet(i.ip, r.net, r.mask);
     for (const r of this.sorted()) {
-      if (kind === "changed" && !r.changed) continue;
+      if (kind === "changed" && !r.changed && this.version === 2) continue;
       const back = r.type === "rip" && r.iface === ifname;
       if (this.split === "simple" && (back || ownSubnet(r))) continue;
       let metric = r.metric;
       if (this.split === "poisoned" && (back || ownSubnet(r))) metric = INFINITY;
+      if (this.version === 1) {
+        const major = majorLength(r.net);
+        if (!destOk(r.net) || r.len < major) continue;
+        const acrossBoundary = major > 0 && !sameMajor(r.net, i.ip, major);
+        if (acrossBoundary && r.len === 32) continue;
+        const net = acrossBoundary ? (r.net & maskOf(major)) >>> 0 : r.net;
+        if (!acrossBoundary && rip1Length(net, i) !== r.len) continue;
+        const prev = summaries.get(net);
+        if (!prev || metric < prev.metric) summaries.set(net, {net: intToIp(net), mask: "0.0.0.0", nextHop: "0.0.0.0", metric, tag: 0});
+        continue;
+      }
       out.push({net: intToIp(r.net), mask: intToIp(r.mask), nextHop: r.iface === ifname && r.gw ? r.gw : "0.0.0.0", metric, tag: 0});
     }
-    return out;
+    return this.version === 1 ? [...summaries.values()] : out;
   }
   _output(ifname, to, kind) {
     const all = this.entries(ifname, kind);
-    for (let k = 0; k < all.length; k += MAX_RTE) this._send(ifname, to, {command: "response", version: 2, entries: all.slice(k, k + MAX_RTE)});
+    for (let k = 0; k < all.length; k += MAX_RTE) this._send(ifname, to, {command: "response", version: this.version, entries: all.slice(k, k + MAX_RTE)});
   }
   _send(ifname, to, rip) {
     const i = this.node.ifaces[ifname];
     const udp = {sport: RIP_PORT, dport: to ? to.port : RIP_PORT, payload: {rip}, size: 4 + 20 * rip.entries.length};
     const what = rip.command === "request" ? "Request (send me your whole table)"
-      : `${rip.entries.length} route(s): ${rip.entries.map(e => `${e.net}/${maskLen(e.mask)} m${e.metric}`).join(", ")}`;
+      : `${rip.entries.length} route(s): ${rip.entries.map(e => `${e.net}${this.version === 2 ? "/" + maskLen(e.mask) : ""} m${e.metric}`).join(", ")}`;
     if (!to) {
-      this.log("rip-send", `${ifname} → ${RIP_GROUP}: ${what}`);
-      return this.node.send(ifname, {src: i.mac, dst: RIP_MAC, type: "ipv4", ip: {src: i.ip, dst: RIP_GROUP, ttl: 1, proto: "udp", udp}});
+      const dst = this.version === 1 ? RIP_BROADCAST : RIP_GROUP;
+      const mac = this.version === 1 ? BROADCAST_MAC : RIP_MAC;
+      this.log("rip-send", `${ifname} → ${dst}: ${what}`);
+      return this.node.send(ifname, {src: i.mac, dst: mac, type: "ipv4", ip: {src: i.ip, dst, ttl: 1, proto: "udp", udp}});
     }
     this.log("rip-send", `${ifname} → ${to.ip}: ${what}`);
     this.node.out({iface: ifname, nextHop: to.ip}, {src: i.ip, dst: to.ip, ttl: 64, proto: "udp", udp}, false);
   }
   _request(ifname) {
-    this.log("rip", `${ifname} joins ${RIP_GROUP} and asks the neighbours for their routes`);
-    this._send(ifname, null, {command: "request", version: 2, entries: [{family: 0, net: "0.0.0.0", mask: "0.0.0.0", nextHop: "0.0.0.0", metric: INFINITY, tag: 0}]});
+    if (this.version === 2) this.log("rip", `${ifname} joins ${RIP_GROUP} and asks the neighbours for their routes`);
+    else this.log("rip", `${ifname} broadcasts a request for its neighbors’ routes`);
+    this._send(ifname, null, {command: "request", version: this.version, entries: [{family: 0, net: "0.0.0.0", mask: "0.0.0.0", nextHop: "0.0.0.0", metric: INFINITY, tag: 0}]});
   }
 
   // ----- receiving -----
   /** A RIP datagram for this router (multicast or unicast to UDP 520). */
   receive(ifname, p) {
     const rip = p.udp.payload && p.udp.payload.rip;
-    if (!rip || this.node.owns(p.src)) return;
+    if (!rip || rip.version !== this.version || this.node.owns(p.src)) return;
     if (!this.joined(ifname)) { this.log("rip-drop", `RIP from ${p.src} on ${ifname}: RIP is not running there`); return; }
     if (rip.command === "request") return this._onRequest(ifname, p, rip);
     if (rip.command !== "response") return;
@@ -197,14 +222,16 @@ export class Rip {
       this.log("rip", `${p.src} asked for the whole table: answering on ${ifname}`);
       return this._output(ifname, {ip: p.src, port: p.udp.sport}, "all");
     }
-    const ans = e.map(x => { const r = this.table.get(key(ipToInt(x.net) & ipToInt(x.mask), maskLen(x.mask))); return {...x, metric: r ? r.metric : INFINITY}; });
-    this._send(ifname, {ip: p.src, port: p.udp.sport}, {command: "response", version: 2, entries: ans});
+    const ans = e.map(x => { const len = this.version === 1 ? rip1Length(ipToInt(x.net), this.node.ifaces[ifname]) : maskLen(x.mask); const r = this.table.get(key(ipToInt(x.net) & maskOf(len), len)); return {...x, metric: r ? r.metric : INFINITY}; });
+    this._send(ifname, {ip: p.src, port: p.udp.sport}, {command: "response", version: this.version, entries: ans});
   }
   /** One route entry (rip_response_process + rip_rte_process). */
   _rte(ifname, from, e) {
-    const len = maskLen(e.mask), net = (ipToInt(e.net) & maskOf(len)) >>> 0;
+    const advertised = ipToInt(e.net);
+    const len = this.version === 1 ? rip1Length(advertised, this.node.ifaces[ifname]) : maskLen(e.mask);
+    const net = (advertised & maskOf(len)) >>> 0;
     if (!destOk(ipToInt(e.net)) || !(e.metric >= 1 && e.metric <= INFINITY)) return;
-    let nh = e.nextHop && e.nextHop !== "0.0.0.0" ? e.nextHop : null;
+    let nh = this.version === 2 && e.nextHop && e.nextHop !== "0.0.0.0" ? e.nextHop : null;
     if (nh && !Object.values(this.node.ifaces).some(i => i.ip && inSubnet(nh, i.net, i.mask))) nh = null;   // not on-link: use the sender
     const gw = nh || from;
     if (this.node.owns(gw)) return;                        // "next hop is myself" (e.g. a poisoned-reverse entry naming us)

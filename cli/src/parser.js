@@ -24,6 +24,7 @@ export function compile(files) {
         if (!/^[a-z0-9][a-z0-9.-]*$/.test(w)) problems.push(`${where}: "${w}" is neither a keyword nor an ARGUMENT`);
         return {lit: w};
       });
+      if (tokens.slice(0, -1).some(t => t.type?.rest)) problems.push(`${where}: a rest argument must be last`);
       commands.push({feature: file.feature, syntax: d.syntax.trim(), modes: d.modes || [], kinds: d.kinds || null,
         tokens, help: d.help || {}, handler: d.handler, enter: d.enter || null});
     }
@@ -66,6 +67,10 @@ export function walk(cmds, words, ctx) {
     if (!next.length) next = here.filter(x => x.c.tokens[i].arg && x.c.tokens[i].type.test(w, ctx))
       .map(x => { const t = x.c.tokens[i].type; return {c: x.c, values: [...x.values, t.normalize ? t.normalize(w, ctx) : w]}; });
     if (!next.length) return {error: "unknown", at: i};
+    if (next.some(x => x.c.tokens[i].type?.rest)) {
+      return {live: next.filter(x => x.c.tokens[i].type?.rest)
+        .map(x => ({c: x.c, values: [...x.values.slice(0, -1), words.slice(i).join(" ")], complete: true}))};
+    }
     live = next;
   }
   return {live};
@@ -76,8 +81,8 @@ export function nextChoices(table, mode, cmds, words, ctx) {
   const r = walk(cmds, words, ctx);
   if (r.error) return r;
   const rows = new Map();
-  for (const {c} of r.live) {
-    if (c.tokens.length === words.length) { rows.set("<cr>", {word: "<cr>", help: ""}); continue; }
+  for (const {c, complete} of r.live) {
+    if (complete || c.tokens.length === words.length) { rows.set("<cr>", {word: "<cr>", help: ""}); continue; }
     const t = c.tokens[words.length];
     if (t.lit) { if (!rows.has(t.lit)) rows.set(t.lit, {word: t.lit, help: words.length === 0 ? table.helpFor(mode, t.lit) : c.help[t.lit] || table.helpFor(mode, t.lit)}); }
     else if (t.type.complete) for (const p of t.type.complete(ctx)) rows.set(p, rows.get(p) || {word: p, help: c.help[t.arg] || t.type.help, arg: true});
@@ -93,7 +98,8 @@ export function completions(cmds, words, partial, ctx) {
   const r = walk(cmds, words, ctx);
   if (r.error) return [];
   const out = new Set(), lp = partial.toLowerCase();
-  for (const {c} of r.live) {
+  for (const {c, complete} of r.live) {
+    if (complete) continue;
     const t = c.tokens[words.length]; if (!t) continue;
     if (t.lit) { if (t.lit.startsWith(lp)) out.add(t.lit); }
     else if (t.type.complete) for (const p of t.type.complete(ctx)) if (p.toLowerCase().startsWith(lp)) out.add(p);

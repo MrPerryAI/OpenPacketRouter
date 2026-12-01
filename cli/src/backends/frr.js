@@ -2,10 +2,9 @@
 // Today: interface addresses and static routes. RIP and OSPF are added with their commands (see docs/cli-design.md).
 // Written from the model; no FRRouting code or text is used.
 
+import {networkOf} from "../types.js";
 import * as M from "../model.js";
 
-const netOf = (ip, len) => { const n = ip.split(".").reduce((a, o) => a * 256 + +o, 0), size = 2 ** (32 - len), b = Math.floor(n / size) * size;
-  return [24, 16, 8, 0].map(s => Math.floor(b / 2 ** s) % 256).join("."); };
 function ospfIfLines(oi) {
   if (!oi) return [];
   const c = oi.config, t = oi.timers.config, l = [];
@@ -23,25 +22,42 @@ const RIP_SPLIT = {simple: " ip rip split-horizon", poisoned: " ip rip split-hor
 
 export function frrConfig(model, {ports = Object.keys(M.interfaces(model))} = {}) {
   const out = [`hostname ${M.hostname(model)}`, "!"];
+  const og = M.ospf(model), reference = og?.global.config["openpacketrouter:reference-bandwidth"];
+  const ospfNets = (og?.["openpacketrouter:networks"] || []).map(e => typeof e === "string" ? {network: e} : e);
+  const prefixCovers = (prefix, ip) => {
+    const [network, len] = prefix.split("/");
+    return len !== undefined && networkOf(network, +len) === networkOf(ip, +len);
+  };
+  const ospfAddresses = ports.flatMap(port => M.addressesOf(M.iface(model, port, false) || {}));
+  // FRR network statements also check the interface mask. Use interface areas
+  // when the classic match relies on a narrower prefix than the interface has.
+  const ospfPerInterface = ospfAddresses.some(a => ospfNets.some(e =>
+    prefixCovers(e.network, a.ip) && +e.network.split("/")[1] > a.prefixLength));
   const rip = M.services(model).rip, ripng = M.services(model).ripng;
   for (const p of ports) {
     const ifc = M.iface(model, p, false); if (!ifc) continue;
     const addrs = M.addressesOf(ifc), addrs6 = M.addressesOf6(ifc);
     const oi = M.ospfIf(model, p, false);
     if (!addrs.length && !addrs6.length && ifc.config.enabled !== false && !oi) continue;
-    out.push(`interface ${p}`, ...addrs.map(a => ` ip address ${a.ip}/${a.prefixLength}`), ...addrs6.map(a => ` ipv6 address ${a.ip}/${a.prefixLength}`), ...(ifc.config.enabled === false ? [" shutdown"] : []), ...ospfIfLines(oi), ...(rip && rip.splitHorizon && RIP_SPLIT[rip.splitHorizon] ? [RIP_SPLIT[rip.splitHorizon]] : []), ...(ripng && addrs6.length && ripng.splitHorizon && RIPNG_SPLIT[ripng.splitHorizon] ? [RIPNG_SPLIT[ripng.splitHorizon]] : []), "exit", "!");
+    const areas = ospfPerInterface ? addrs.flatMap(a => {
+      const match = ospfNets.find(e => e.network === p || prefixCovers(e.network, a.ip));
+      return match ? [" ip ospf area " + (match.area ?? 0) + " " + a.ip] : [];
+    }) : [];
+    out.push(`interface ${p}`, ...addrs.map(a => ` ip address ${a.ip}/${a.prefixLength}`), ...addrs6.map(a => ` ipv6 address ${a.ip}/${a.prefixLength}`), ...(ifc.config.enabled === false ? [" shutdown"] : []), ...(reference && addrs.length ? [" bandwidth " + (ifc["openpacketrouter:ethernet"]?.speed ?? 1000)] : []), ...ospfIfLines(oi), ...areas, ...(rip && rip.splitHorizon && RIP_SPLIT[rip.splitHorizon] ? [RIP_SPLIT[rip.splitHorizon]] : []), ...(ripng && addrs6.length && ripng.splitHorizon && RIPNG_SPLIT[ripng.splitHorizon] ? [RIPNG_SPLIT[ripng.splitHorizon]] : []), "exit", "!");
   }
-  for (const r of M.staticList(model)) out.push(`ip route ${r.prefix} ${r.nextHop}`);
+  for (const r of M.staticList(model)) out.push(`ip route ${r.prefix} ${r.nextHop}${r.distance !== undefined ? " " + r.distance : ""}`);
   for (const r of M.staticList6(model)) out.push(`ipv6 route ${r.prefix} ${r.nextHop}`);
-  const og = M.ospf(model);
   if (og && og["openpacketrouter:networks"].length) {
     out.push("router ospf");
     if (og.global.config["router-id"]) out.push(` ospf router-id ${og.global.config["router-id"]}`);
-    for (const e of og["openpacketrouter:networks"]) {
-      const x = typeof e === "object" ? e.network : e, area = typeof e === "object" ? e.area : "0";
+    if (reference) out.push(" auto-cost reference-bandwidth " + reference);
+    const def = og.global.config["openpacketrouter:default-originate"];
+    if (def) out.push(" default-information originate" + (def === "always" ? " always" : ""));
+    for (const e of ospfPerInterface ? [] : og["openpacketrouter:networks"]) {
+      const x = typeof e === "object" ? e.network : e, area = typeof e === "object" ? e.area ?? 0 : 0;
       if (x.includes("/")) { out.push(` network ${x} area ${area}`); continue; }       // an interface name: its own network
       const ifc = M.iface(model, x, false);
-      for (const a of ifc ? M.addressesOf(ifc) : []) out.push(` network ${netOf(a.ip, a.prefixLength)}/${a.prefixLength} area ${area}`);
+      for (const a of ifc ? M.addressesOf(ifc) : []) out.push(` network ${networkOf(a.ip, a.prefixLength)}/${a.prefixLength} area ${area}`);
     }
     for (const [p, e] of Object.entries(og.areas.area["0"].interfaces.interface)) if (e.config.passive) out.push(` passive-interface ${p}`);
     for (const r of og["openpacketrouter:ranges"] || []) out.push(` area ${r.area} range ${r.network}${r.notAdvertise ? " not-advertise" : ""}`);
@@ -49,7 +65,7 @@ export function frrConfig(model, {ports = Object.keys(M.interfaces(model))} = {}
     out.push("exit");
   }
   if (rip) {   // `triggered: false` is a teaching switch of the engine; ripd has no such setting, so it is not rendered
-    out.push("router rip", " version 2");
+    out.push("router rip", " version " + (rip.version ?? 2));
     if (rip.timers) out.push(` timers basic ${rip.timers.update} ${rip.timers.timeout} ${rip.timers.garbage}`);
     for (const n of rip.networks) out.push(` network ${n}`);
     for (const i of rip.passive || []) out.push(` passive-interface ${i}`);

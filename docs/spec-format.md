@@ -83,7 +83,7 @@ YAML too.
 | `vlans` | Switches: makes the switch VLAN-aware. Per port: `{"access": 10}` or `{"trunk": [10, 20], "native": 1}`. Ports not listed are access VLAN 1. |
 | `vlanNames` | Switches: labels for VLANs, `{"10": "sales", "20": "lab"}` (VLAN number 1-4094 → name). Labels only: they show in `show vlan` and the CLI `vlan N` / `name` commands and change no forwarding. |
 | `links[]` | Cables: `["node:iface", "node:iface", delayMs?, {shape?, shapeBack?, cable?, dce?}?]` (see [Cable types](#cable-types)). Delay defaults to 1 ms. Each end may be cabled once. `shape` limits the egress of the first end and `shapeBack` the second: `{"rate": "1mbit", "burst": 3000, "limit": 4000}` (bytes for burst and queue). Modeled on the Linux `tbf` qdisc: rate is the link's capacity, burst is how much may leave back to back, limit is the queue; frames that overflow it are dropped. |
-| `ospf` | (routers) OSPFv2, single area 0: `{"routerId": "1.1.1.1", "networks": ["10.0.0.0/8" or interface names], "passive": [ifaces], "interfaces": {"eth0": {"type": "point-to-point", "priority": 1, "cost": 10, "hello": 10, "dead": 40, "retransmit": 5}}}`. Only `networks` is required; the router ID defaults to the highest interface address and `dead` to four times `hello`. Interfaces are broadcast networks unless `type` says `point-to-point`. Neighbor states, DR/BDR election, router and network LSAs and SPF routes match FRRouting ospfd: [validate/ospf/results.md](../validate/ospf/results.md). Not modeled: other areas, external routes, authentication, ECMP forwarding. |
+| `ospf` | (routers) OSPFv2: `{"routerId": "1.1.1.1", "networks": ["10.0.0.0/8" or interface names], "passive": [ifaces], "interfaces": {"eth0": {"type": "point-to-point", "priority": 1, "cost": 10, "hello": 10, "dead": 40, "retransmit": 5}}}`. Only `networks` is required; the router ID defaults to the highest interface address and `dead` to four times `hello`. Interfaces are broadcast networks unless `type` says `point-to-point`. Neighbor states, DR/BDR election, router and network LSAs and SPF routes match FRRouting ospfd: [validate/ospf/results.md](../validate/ospf/results.md). Areas and external routes are supported. Authentication and ECMP forwarding remain outside the model. |
 
 | `autoMdix`, `media`, `clockRate`, `encapsulation`, `consoles` | Cable types: see [Cable types](#cable-types). |
 
@@ -94,6 +94,21 @@ silences the warning.
 `check` also warns about interface and port names that read as an `ip link` keyword, such as `a` (address),
 `m` (mtu) or `up`. The Linux validators build interfaces with `ip link`, so those names can't be built there.
 Use names like `eth0` for hosts and routers, and `p1` for switch ports.
+
+### Classic CLI fields
+
+| Field | Engine behavior |
+|---|---|
+| `ospf.defaultOriginate` | `"conditional"` advertises an installed non-OSPF default as an E2 external route with metric 1. `"always"` advertises even without a local default. |
+| `ospf.referenceBandwidth` | Integer Mb/s. When set, default interface costs use the reference divided by the local interface rate, rounded and bounded to 1–65535. Explicit interface costs take precedence. Without this key the fixed default stays 10. |
+| `rip.version` | `1` selects the classful protocol with IPv4 broadcast updates, mask inference and major-network summaries. Omit for RIPv2, which includes subnet masks. |
+| `acl.lists.NUMBER[].remark` | A one-line note in a numbered list (1–199). It has no effect on matches. |
+| `services.dhcpExcluded` | Inclusive `[first, last]` IPv4 ranges to reserve from every DHCP pool. May be set before a pool exists. |
+| `nat.overload.acl`, `nat.overload.interface` | Together select the ACL that permits translation and the outside interface that supplies the overload address. Denied or unmatched packets continue untranslated. |
+| `routes` | Each IPv4 route is `[prefix, nextHopOrInterface, distance?]`. An exit interface sends directly to the destination. Omitted distance defaults to 1. A higher-distance route waits until the prefix has no usable lower-distance route. |
+| `vlans.PORT.strictAllowed` | `true` makes the trunk list authoritative for both tagged and native VLAN membership. Older specs with a separate `native` carry the native VLAN implicitly. |
+| `ipRouting` | On switches, `false` disables forwarding between SVIs. Omit to enable. The switch still bridges frames and responds at its own SVI addresses. |
+| `ethernet.PORT.speed`, `ethernet.PORT.duplex` | Physical Ethernet port settings for the teaching model. Choose 10, 100 or 1000 Mb/s and `"half"` or `"full"`. Omit a setting for auto. The CLI reports duplex mismatches without simulating collisions. |
 
 ## Cable types
 

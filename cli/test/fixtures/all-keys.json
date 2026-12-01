@@ -6,6 +6,8 @@
   {
    "name": "SW",
    "kind": "switch",
+   "ipRouting": false,
+   "ethernet": {"p1": {"speed": 100}},
    "about": "access switch",
    "vlans": {
     "p1": {
@@ -75,6 +77,7 @@
   {
    "name": "R",
    "kind": "router",
+   "ethernet": {"e0": {"duplex": "half"}},
    "about": "edge router",
    "ifaces": {
     "e0": "10.0.10.1/24",
@@ -209,6 +212,7 @@
    "name": "H",
    "kind": "host",
    "about": "a host",
+   "ethernet": {"eth0": {"speed": 1000}},
    "ifaces": {
     "eth0": "10.0.10.20/24"
    },
@@ -250,6 +254,7 @@
    "name": "S",
    "kind": "server",
    "about": "a server",
+   "ethernet": {"eth0": {"speed": 1000}},
    "ifaces": {
     "eth0": "10.0.10.30/24"
    },

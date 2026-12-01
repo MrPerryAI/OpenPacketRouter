@@ -58,3 +58,22 @@ test("the lab's actions all work through the engine", () => {
 test("tuple() describes TCP, UDP and ICMP echo", () => {
   assert.deepEqual(tuple({src: "a", dst: "b", proto: "icmp", icmp: {type: 8, id: 7}}), {proto: "icmp", src: "a", sport: 7, dst: "b", dport: 7});
 });
+
+test("interface overload checks ACL order while keeping untranslated traffic permitted", () => {
+  const spec = lab(), router = spec.nodes.find(n => n.name === "R");
+  router.ifaces.eth2 = "198.18.0.1/24";
+  router.nat = {inside: ["eth0"], outside: ["eth1", "eth2"], overload: {acl: "101", interface: "eth1"}};
+  router.acl = {lists: {"101": [
+    {remark: "Translation selectors are independent of interface filters"},
+    {action: "deny", src: "10.1.0.11"},
+    {action: "permit", proto: "udp", dport: 53},
+  ]}};
+  assert.ok(validateSpec(spec).ok);
+  const nat = R(Network.fromSpec(spec));
+  const blocked = udp("10.1.0.11", 5000, "203.0.113.50", 53);
+  const allowed = udp("10.1.0.12", 5000, "203.0.113.50", 53);
+  assert.equal(nat.post(null, "eth0", "eth1", blocked), blocked);
+  assert.equal(nat.post(null, "eth0", "eth2", allowed), allowed);
+  assert.equal(nat.post(null, "eth0", "eth1", allowed).src, router.ifaces.eth1.split("/")[0]);
+  assert.equal(nat.translations().length, 1);
+});

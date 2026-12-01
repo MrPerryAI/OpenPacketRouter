@@ -47,7 +47,7 @@ export class Acl {
   constructor(cfg) {
     this.lists = {};
     for (const [name, rules] of Object.entries(cfg.lists || {})) {
-      this.lists[name] = rules.map(r => ({
+      this.lists[name] = rules.map(r => r.remark !== undefined ? null : ({
         permit: r.action === "permit", proto: r.proto || "ip", src: parseAddr(r.src), dst: parseAddr(r.dst),
         sport: parsePort(r.sport), dport: parsePort(r.dport), icmpType: r.icmpType, established: !!r.established,
       }));
@@ -70,8 +70,13 @@ export class Acl {
     const name = this.bind[ifname]?.[dir];
     if (!name || !this.lists[name]) return {permit: true, list: null, rule: null};
     if (p.dst === "255.255.255.255" || (ipToInt(p.dst) >>> 28) === 14) return {permit: true, list: name, rule: null};
-    const rules = this.lists[name];
-    for (let i = 0; i < rules.length; i++) if (this.matches(rules[i], p)) return {permit: rules[i].permit, list: name, rule: i};
+    return this.checkList(name, p);
+  }
+
+  /** Match a list without binding it to an interface (for NAT selection). */
+  checkList(name, p) {
+    const rules = this.lists[name] || [];
+    for (let i = 0; i < rules.length; i++) if (rules[i] && this.matches(rules[i], p)) return {permit: rules[i].permit, list: name, rule: i};
     return {permit: false, list: name, rule: -1};
   }
 }

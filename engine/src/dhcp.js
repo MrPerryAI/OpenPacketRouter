@@ -15,7 +15,8 @@ const BCAST_IP = "255.255.255.255";
  * The DHCP server service on a node: services.dhcp = {range: [first, last], lease?: s, router?, dns?} for its own
  * subnet, plus optional `pools: [{range, mask, router?, dns?}]` for subnets reached through a relay (giaddr).
  */
-export function dhcpServer(node, cfg) {
+export function dhcpServer(node, cfg, excluded = []) {
+  const ranges = excluded.map(([lo, hi]) => [ipToInt(lo), ipToInt(hi)]);
   const iface = Object.values(node.ifaces).find(i => i.ip && inSubnet(cfg.range[0], i.net, i.mask));
   if (!iface) throw new Error(`${node.name}: DHCP range ${cfg.range.join("-")} is on none of its subnets`);
   const pools = [{range: cfg.range, mask: iface.mask, router: cfg.router, dns: cfg.dns},
@@ -25,9 +26,15 @@ export function dhcpServer(node, cfg) {
     ? pools.slice(1).find(q => inSubnet(q.range[0], (ipToInt(req.giaddr) & q.mask) >>> 0, q.mask))
     : pools[0];
   const pick = (mac, q) => {
-    if (leases.has(mac)) return leases.get(mac);
+    const start = ipToInt(q.range[0]), end = ipToInt(q.range[1]);
+    const previous = leases.get(mac), number = previous === undefined ? null : ipToInt(previous);
+    if (number !== null && number >= start && number <= end && !ranges.some(([lo, hi]) => number >= lo && number <= hi)) return previous;
     const used = new Set(leases.values());
-    for (let a = ipToInt(q.range[0]); a <= ipToInt(q.range[1]); a++) if (!used.has(intToIp(a))) return intToIp(a);
+    for (let a = start; a <= end; a++) {
+      const excludedEnd = ranges.reduce((last, [lo, hi]) => a >= lo && a <= hi ? Math.max(last, hi) : last, a - 1);
+      if (excludedEnd >= a) a = excludedEnd;
+      else if (!used.has(intToIp(a)) && !node.owns(intToIp(a))) return intToIp(a);
+    }
     return null;
   };
   const reply = (kind, req, yiaddr, q) => {

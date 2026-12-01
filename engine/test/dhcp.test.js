@@ -33,3 +33,19 @@ test("through a relay: unicast to the server from giaddr, answers unicast to the
   assert.equal(r.frames["SWC:p3>CORE-B:eth0"], 2);      // router ARPs "tell 10.1.0.1", so the server ARPs for its gateway too
   assert.equal(r.frames["R:core>SWC:p1"], 4);           // ARP request, ARP reply, two relayed requests
 });
+
+test("DHCP skips inclusive exclusions for both local and relayed pools", () => {
+  const relay = JSON.parse(fs.readFileSync(new URL("../../validate/dhcp/dhcp-relay.json", import.meta.url)));
+  const server = relay.nodes.find(n => n.services?.dhcp);
+  server.services.dhcp.pools[0].range = ["10.1.0.100", "10.1.0.104"];
+  server.services.dhcpExcluded = [["10.1.0.99", "10.1.0.102"], ["10.1.0.103", "10.1.0.103"]];
+  const [remote] = runActions(relay, [{do: "dhcp", src: "PC1"}]);
+  assert.equal(remote.result.ip, "10.1.0.104");
+
+  const local = structuredClone(spec), own = local.nodes.find(n => n.services?.dhcp);
+  own.services.dhcp.range = ["10.0.0.100", "10.0.0.104"];
+  own.services.dhcpExcluded = [["10.0.0.100", "10.0.0.101"], ["10.0.0.103", "10.0.0.104"]];
+  const [first, second] = runActions(local, [{do: "dhcp", src: "PC1"}, {do: "dhcp", src: "PC2"}]);
+  assert.equal(first.result.ip, "10.0.0.102");
+  assert.deepEqual(second.result, {ok: false, error: "no offer"});
+});

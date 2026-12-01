@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "name": "OSPF reference bandwidth and default origination",
+  "nodes": [
+    {
+      "name": "R1", "kind": "router", "ifaces": {"eth0": "10.12.0.1/24"},
+      "ethernet": {"eth0": {"speed": 100}},
+      "ospf": {
+        "routerId": "1.1.1.1", "networks": ["10.12.0.0/24"],
+        "referenceBandwidth": 1050, "defaultOriginate": "always",
+        "interfaces": {"eth0": {"type": "point-to-point", "hello": 1, "dead": 4}}
+      }
+    },
+    {
+      "name": "R2", "kind": "router", "ifaces": {"eth0": "10.12.0.2/24"},
+      "ospf": {
+        "routerId": "2.2.2.2", "networks": ["10.12.0.0/24"],
+        "referenceBandwidth": 1050,
+        "interfaces": {"eth0": {"type": "point-to-point", "hello": 1, "dead": 4, "cost": 30}}
+      }
+    }
+  ],
+  "links": [["R1:eth0", "R2:eth0"]]
+}

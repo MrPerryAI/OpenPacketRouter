@@ -53,6 +53,8 @@ export class Ospf {
     // networks: an interface name or prefix (area 0), or {network, area}
     this.networks = (cfg.networks || []).map(x => { const m = typeof x === "object" ? x.network : x; return {m: m.includes("/") ? parseCidr(m) : m, area: typeof x === "object" && x.area !== undefined ? normArea(x.area) : AREA0}; });
     this.opts = cfg.interfaces || {};
+    this.defaultOriginate = cfg.defaultOriginate;
+    this.referenceBandwidth = cfg.referenceBandwidth;
     this.passive = new Set(cfg.passive || []);
     // ranges: [{area, network: "10.1.0.0/16", notAdvertise?}]: an ABR summarizes the intra-area routes of `area` inside the prefix as one summary LSA (12.4.3)
     this.ranges = (cfg.ranges || []).map(r => { const c = parseCidr(r.network); return {area: normArea(r.area), net: c.net, mask: c.mask, notAdvertise: !!r.notAdvertise}; });
@@ -77,7 +79,7 @@ export class Ospf {
   /** The area an interface runs OSPF in (the first matching `networks` entry), or null. */
   areaOf(ifname) {
     const i = this.node.ifaces[ifname]; if (!i || !i.ip) return null;
-    const n = this.networks.find(n => typeof n.m === "string" ? n.m === ifname : i.prefix >= n.m.prefix && inSubnet(i.ip, n.m.net, n.m.mask));
+    const n = this.networks.find(n => typeof n.m === "string" ? n.m === ifname : inSubnet(i.ip, n.m.net, n.m.mask));
     return n ? n.area : null;
   }
   enabled(ifname) { return this.areaOf(ifname) !== null; }
@@ -106,7 +108,8 @@ export class Ospf {
     this._lsas();
   }
   linkChange(ifname, up) {
-    if (this.started && this.redist.length && !this.enabled(ifname)) this._after(0, () => { this._originateExternals(); this._gcMaxAge(); });   // a redistributed connected or static route may come or go
+    if (this.started && this.node.routes.some(r => r.distance !== undefined || r.exit)) this._spf();
+    if (this.started && (this.defaultOriginate || this.redist.length) && !this.enabled(ifname)) this._after(0, () => { this._originateExternals(); this._gcMaxAge(); });   // a redistributed connected or static route may come or go
     if (!this.started || !this.enabled(ifname)) return;
     if (up) { if (!this.ifs.has(ifname)) { this.log("ospf", `${ifname} is up: OSPF starts on it again`); this._ifUp(ifname); this._lsas(); } return; }
     const i = this.ifs.get(ifname); if (!i) return;
@@ -115,8 +118,11 @@ export class Ospf {
   }
   _ifUp(ifname) {
     const a = this.node.ifaces[ifname], o = this.opts[ifname] || {};
+    const parent = a.parent ? this.node.ifaces[a.parent] : a;
+    const bandwidth = a.serial ? (a.link?.serial?.clockRate ?? a.serial.clockRate ?? 1544000) / 1e6 : parent.ethernet?.speed ?? 1000;
+    const cost = this.referenceBandwidth ? Math.min(65535, Math.max(1, Math.round(this.referenceBandwidth / bandwidth))) : OSPF_DEFAULTS.cost;
     const i = {name: ifname, area: this.areaOf(ifname), ip: a.ip, mask: intToIp(a.mask), net: a.net, prefix: a.prefix, type: o.type || (a.serial ? "point-to-point" : "broadcast"),   // a serial line is point-to-point (cable.js)
-      priority: o.priority ?? OSPF_DEFAULTS.priority, cost: o.cost ?? OSPF_DEFAULTS.cost,
+      priority: o.priority ?? OSPF_DEFAULTS.priority, cost: o.cost ?? cost,
       hello: o.hello ?? OSPF_DEFAULTS.hello, dead: o.dead ?? (o.hello ? o.hello * 4 : OSPF_DEFAULTS.dead), rxmt: o.retransmit ?? OSPF_DEFAULTS.retransmit,
       passive: this.passive.has(ifname), state: "Down", dr: "0.0.0.0", bdr: "0.0.0.0", nbrs: new Map(), running: true, tHello: null, tWait: null, tAck: null, acks: [], changed: false};
     this.ifs.set(ifname, i);
@@ -519,7 +525,7 @@ export class Ospf {
       l.maxAge = true; if (l.tRefresh) l.tRefresh = this._off(l.tRefresh); this._flood(l, null); this._spf();
     }
     this._originateSummaries();
-    if (this.redist.length || this.externals.size) this._originateExternals();
+    if (this.defaultOriginate || this.redist.length || this.externals.size) this._originateExternals();
     this._gcMaxAge();
   }
   /** As an ABR, one summary LSA (type 3) per prefix the table reaches outside the area, and one type 4 per ASBR, in every area (12.4.3). */
@@ -571,17 +577,17 @@ export class Ospf {
   }
   /** As an ASBR, one type 5 LSA per redistributed prefix: connected subnets of interfaces that do not run OSPF, and static routes
    *  (other than the default route). The forwarding address is always 0.0.0.0: traffic comes to this router. */
-  /** Is a static route's next hop on a connected subnet whose cable is up? (A static route through a dead interface leaves the table.) */
-  _viaUp(via) { return Object.entries(this.node.ifaces).some(([n, i]) => i.ip && this._linkUp(n) && inSubnet(via, i.net, i.mask)); }
   _originateExternals() {
     const want = new Map();
+    if (this.defaultOriginate === "always" || (this.defaultOriginate && this.node.routingTable().some(route => route.prefix === 0 && route.protocol !== "ospf")))
+      want.set("0.0.0.0", {mask: "0.0.0.0", eType: 2, metric: 1, fwd: "0.0.0.0", tag: 0});
     for (const r of this.redist) {
       if (r.source === "connected") {
         for (const [name, i] of Object.entries(this.node.ifaces)) if (i.ip && this._linkUp(name) && !this.enabled(name)) {
           const id = intToIp(i.net); if (!want.has(id)) want.set(id, {mask: intToIp(i.mask), eType: r.eType, metric: r.metric, fwd: "0.0.0.0", tag: 0});
         }
       } else if (r.source === "static") {
-        for (const x of this.node.routes) if (x.prefix > 0 && this._viaUp(x.via)) { const id = intToIp(x.net); if (!want.has(id)) want.set(id, {mask: intToIp(x.mask), eType: r.eType, metric: r.metric, fwd: "0.0.0.0", tag: 0}); }
+        for (const x of this.node.routingTable()) if (x.prefix > 0 && x.protocol === "static" && this._linkUp(x.iface)) { const id = intToIp(x.net); if (!want.has(id)) want.set(id, {mask: intToIp(x.mask), eType: r.eType, metric: r.metric, fwd: "0.0.0.0", tag: 0}); }
       }
     }
     this.externals = want;
@@ -607,7 +613,7 @@ export class Ospf {
       if (transit) links.push({type: "transit", id: i.dr, data: i.ip, metric: i.cost});
       else links.push({type: "stub", id: intToIp(i.net), data: i.mask, metric: i.cost});
     }
-    return {abr: this.isAbr() && this._backboneActive(), asbr: this.redist.length > 0, links};
+    return {abr: this.isAbr() && this._backboneActive(), asbr: !!this.defaultOriginate || this.redist.length > 0, links};
   }
   /** Body of the network LSA we'd originate for interface address `id`, or null (not the DR, or alone). */
   _networkBody(id) {
@@ -746,7 +752,7 @@ export class Ospf {
     }
     const all = [...table.values()];
     // a static or connected route to the very same prefix has the better administrative distance: OSPF's route is not installed
-    const local = new Set([...this.node.routes.filter(x => this._viaUp(x.via)).map(x => `${x.net}/${x.prefix}`), ...Object.entries(this.node.ifaces).filter(([n, i]) => i.ip && this._linkUp(n)).map(([, i]) => `${i.net}/${i.prefix}`)]);
+    const local = new Set([...this.node.activeStatic().map(({route}) => route).filter(x => (x.distance ?? 1) <= 110).map(x => `${x.net}/${x.prefix}`), ...Object.entries(this.node.ifaces).filter(([n, i]) => i.ip && this._linkUp(n)).map(([, i]) => `${i.net}/${i.prefix}`)]);
     const maskLen = m => [...m.split(".")].reduce((n, o) => n + (+o).toString(2).replace(/0/g, "").length, 0);
     const out = all.filter(r => !r.direct && r.hops.length && !local.has(`${ipToInt(r.net)}/${maskLen(r.mask)}`)).map(r => {
       r.hops.sort((a, b) => cmpIp(a.gw || "0.0.0.0", b.gw || "0.0.0.0") || a.iface.localeCompare(b.iface));

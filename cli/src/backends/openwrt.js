@@ -1,6 +1,7 @@
 // OpenWrt backend (renderer stub): interface addresses (IPv4 and IPv6) and static routes (IPv4 and IPv6) as UCI batch commands (`uci batch`).
 // Switch VLANs (bridge-vlan sections) DHCP pools (dhcp sections) and NAT (firewall zones and redirects) are rendered; the rest follows with their working proof (docs/cli-design.md).
 
+import {isIp} from "../types.js";
 import * as M from "../model.js";
 import {configLines} from "../render.js";
 
@@ -25,7 +26,8 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
   }
   M.staticList(model).forEach((r, i) => {
     const [net, len] = r.prefix.split("/");
-    out.push(`set network.route${i}=route`, `set network.route${i}.target='${net}'`, `set network.route${i}.netmask='${mask(+len)}'`, `set network.route${i}.gateway='${r.nextHop}'`);
+    out.push(`set network.route${i}=route`, `set network.route${i}.target='${net}'`, `set network.route${i}.netmask='${mask(+len)}'`, isIp(r.nextHop) ? `set network.route${i}.gateway='${r.nextHop}'` : `set network.route${i}.interface='${sec(r.nextHop)}'`);
+    if (r.distance !== undefined) out.push(`set network.route${i}.metric='${r.distance}'`);
   });
   M.staticList6(model).forEach((r, i) => {
     out.push(`set network.route6_${i}=route6`, `set network.route6_${i}.target='${r.prefix}'`, `set network.route6_${i}.gateway='${r.nextHop}'`);
@@ -40,7 +42,7 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
       if (c["interface-mode"] === "ACCESS") (byVlan[c["access-vlan"] ?? 1] ||= []).push(`${p}:u*`);
       else {
         for (const v of c["trunk-vlans"]) if (v !== c["native-vlan"]) (byVlan[v] ||= []).push(`${p}:t`);
-        if (c["native-vlan"] !== undefined) (byVlan[c["native-vlan"]] ||= []).push(`${p}:u*`);
+        if (c["native-vlan"] !== undefined && (!c["strict-allowed"] || c["trunk-vlans"].includes(c["native-vlan"]))) (byVlan[c["native-vlan"]] ||= []).push(`${p}:u*`);
       }
     }
     for (const [v, members] of Object.entries(byVlan)) out.push(`set network.bvlan${v}=bridge-vlan`, `set network.bvlan${v}.device='br0'`, `set network.bvlan${v}.vlan='${v}'`, ...members.map(m => `add_list network.bvlan${v}.ports='${m}'`));
@@ -48,7 +50,8 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
   // DHCP server pools (dnsmasq's UCI `dhcp` sections): a pool is bound to the interface whose subnet holds its range.
   // `start` is the offset of the first address from the subnet's network address, `limit` how many addresses.
   const toNum = ip => ip.split(".").reduce((n, o) => n * 256 + +o, 0);
-  const pools = Object.values(M.services(model)["dhcp-server"]?.pools || {}).filter(p => p.range);
+  const service = M.services(model);
+  const pools = service.dhcpExcluded?.length ? [] : Object.values(service["dhcp-server"]?.pools || {}).filter(p => p.range);
   let np = 0;
   for (const pl of pools) {
     const host = ports.find(p => { const a = M.addressesOf(M.iface(model, p, false) || {})[0]; if (!a) return false;
@@ -81,7 +84,7 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
     fw = true;
     out.push("set firewall.lan=zone", "set firewall.lan.name='lan'", ...ins.map(p => `add_list firewall.lan.network='${sec(p)}'`),
       "set firewall.wan=zone", "set firewall.wan.name='wan'", ...outs.map(p => `add_list firewall.wan.network='${sec(p)}'`));
-    if (nat.overload) out.push("set firewall.wan.masq='1'", ...(nat.overload.src ? [`add_list firewall.wan.masq_src='${nat.overload.src}'`] : []));
+    if (nat.overload && !nat.overload.acl) out.push("set firewall.wan.masq='1'", ...(nat.overload.src ? [`add_list firewall.wan.masq_src='${nat.overload.src}'`] : []));
     (nat.static || []).forEach((r, i) => {
       out.push(`set firewall.static${i}=redirect`, `set firewall.static${i}.target='DNAT'`, `set firewall.static${i}.src='wan'`, `set firewall.static${i}.dest='lan'`,
         `set firewall.static${i}.src_dip='${r.outside}'`, `set firewall.static${i}.dest_ip='${r.inside}'`);
@@ -108,7 +111,10 @@ export const CABLE_SKIPPED = [
   [/^mdix\b/, "auto-MDIX", "teaching model: a Linux link is always plugged in the right way"],
 ];
 const SKIPPED = [
-  [/^ip (access-list|access-group)\b/, "ACLs (access lists)", "OpenWrt's fw4 has no faithful equivalent of the engine's rules; see docs/cli-design.md"],
+  [/^ip nat inside source list\b/, "ACL-selected NAT overload", "render it with --render linux"],
+  [/^no ip routing$/, "disabled IPv4 forwarding between SVIs"],
+  [/^ip dhcp excluded-address\b/, "DHCP pools with address exclusions", "render them with --render linux"],
+  [/^(?:access-list|ip (?:access-list|access-group))\b/, "ACLs (access lists)", "OpenWrt's fw4 has no faithful equivalent of the engine's rules; see docs/cli-design.md"],
   [/^ipv6 nd (valid-lifetime|preferred-lifetime)\b/, "the advertised prefix's valid and preferred lifetimes", "UCI has the router lifetime and the advertisement interval; the advertised prefix is the interface's own IPv6 prefix"],
   [/^router ospf\b|^ospf /, "OSPF", "render it with --render frr"],
   [/^router ripng\b/, "RIPng", "render it with --render frr"],

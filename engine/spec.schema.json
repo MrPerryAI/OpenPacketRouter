@@ -47,10 +47,12 @@
         "ra": {"type": "object", "description": "router advertisements: interface name → {prefix (a /64), interval, routerLifetime, validLifetime, preferredLifetime} (routers only)", "additionalProperties": {"type": "object", "required": ["prefix"], "additionalProperties": false, "properties": {"prefix": {"$ref": "#/$defs/cidr6"}, "interval": {"type": "number", "minimum": 1}, "routerLifetime": {"type": "integer", "minimum": 0, "maximum": 9000}, "validLifetime": {"type": "integer", "minimum": 0}, "preferredLifetime": {"type": "integer", "minimum": 0}}}},
         "routes6": {"type": "array", "description": "[[prefix/len, next hop]]", "items": {"type": "array", "prefixItems": [{"$ref": "#/$defs/cidr6"}, {"$ref": "#/$defs/ipv6"}], "minItems": 2, "maxItems": 2}},
         "gw": {"$ref": "#/$defs/ipv4"},
-        "routes": {"type": "array", "items": {"type": "array", "prefixItems": [{"$ref": "#/$defs/cidr"}, {"$ref": "#/$defs/ipv4"}], "minItems": 2, "maxItems": 2}},
-        "ospf": {"type": "object", "description": "OSPFv2, single area 0 (engine/src/ospf.js)", "required": ["networks"], "properties": {
+        "routes": {"type": "array", "items": {"type": "array", "prefixItems": [{"$ref": "#/$defs/cidr"}, {"anyOf": [{"$ref": "#/$defs/ipv4"}, {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_./-]*$"}]}, {"type": "integer", "minimum": 1, "maximum": 254}], "minItems": 2, "maxItems": 3}},
+        "ospf": {"type": "object", "description": "OSPFv2 (engine/src/ospf.js)", "required": ["networks"], "properties": {
           "routerId": {"$ref": "#/$defs/ipv4"},
-          "networks": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "interface names or prefixes like 10.0.0.0/8"},
+          "defaultOriginate": {"enum": ["conditional", "always"]},
+          "referenceBandwidth": {"type": "integer", "minimum": 1, "maximum": 4294967},
+          "networks": {"type": "array", "minItems": 1, "items": {"oneOf": [{"type": "string"}, {"type": "object", "required": ["network"], "properties": {"network": {"type": "string"}, "area": {"type": ["integer", "string"]}}}]}, "description": "interface names or prefixes with an optional area"},
           "passive": {"type": "array", "items": {"type": "string"}, "description": "interfaces whose subnet is advertised but that send and accept no OSPF packets"},
           "interfaces": {"type": "object", "additionalProperties": {"type": "object", "properties": {
             "type": {"enum": ["broadcast", "point-to-point"]}, "priority": {"type": "integer", "minimum": 0, "maximum": 255},
@@ -65,6 +67,7 @@
             "http": {"type": "object", "propertyNames": {"pattern": "^/"}, "additionalProperties": {"type": "string"}, "description": "path → page text, served by an \"http\" tcp listener (HTTP/1.0, closes after the response)"},
             "ntp": {"type": "integer", "minimum": 1, "maximum": 15, "description": "an NTP server on UDP 123 that answers client queries at this stratum"},
             "syslog": {"type": "boolean", "description": "true: a UDP 514 log receiver that stores every message"},
+            "dhcpExcluded": {"type": "array", "minItems": 1, "items": {"type": "array", "prefixItems": [{"$ref": "#/$defs/ipv4"}, {"$ref": "#/$defs/ipv4"}], "minItems": 2, "maxItems": 2}},
             "dhcp": {"type": "object", "required": ["range"], "properties": {
               "range": {"type": "array", "prefixItems": [{"$ref": "#/$defs/ipv4"}, {"$ref": "#/$defs/ipv4"}], "minItems": 2, "maxItems": 2},
               "lease": {"type": "integer", "minimum": 1}, "router": {"$ref": "#/$defs/ipv4"}, "dns": {"$ref": "#/$defs/ipv4"}}}
@@ -74,11 +77,12 @@
     },
     "vlanPort": {"oneOf": [
       {"type": "object", "required": ["access"], "properties": {"access": {"type": "integer", "minimum": 1, "maximum": 4094}}},
-      {"type": "object", "required": ["trunk"], "properties": {"trunk": {"type": "array", "items": {"type": "integer", "minimum": 1, "maximum": 4094}}, "native": {"type": "integer", "minimum": 1, "maximum": 4094}}}
+      {"type": "object", "required": ["trunk"], "properties": {"trunk": {"type": "array", "items": {"type": "integer", "minimum": 1, "maximum": 4094}}, "native": {"type": "integer", "minimum": 1, "maximum": 4094}, "strictAllowed": {"const": true}}}
     ]},
     "rip": {
-      "type": "object", "required": ["networks"], "description": "RIPv2 on a router (engine/src/rip.js)",
+      "type": "object", "required": ["networks"], "description": "RIPv1 or RIPv2 on a router (engine/src/rip.js)",
       "properties": {
+        "version": {"const": 1},
         "networks": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "interface names, or prefixes that hold interface addresses"},
         "passive": {"type": "array", "items": {"type": "string"}},
         "splitHorizon": {"enum": ["simple", "poisoned", "off"]},
@@ -104,9 +108,10 @@
       "type": "object", "description": "IPv4 access lists on a router (engine/src/acl.js)", "additionalProperties": false,
       "properties": {
         "lists": {"type": "object", "additionalProperties": {"type": "array", "items": {
-          "type": "object", "additionalProperties": false, "required": ["action"],
+          "type": "object", "additionalProperties": false,
+          "oneOf": [{"required": ["action"], "not": {"required": ["remark"]}}, {"required": ["remark"], "maxProperties": 1}],
           "properties": {
-            "action": {"enum": ["permit", "deny"]}, "proto": {"enum": ["ip", "icmp", "tcp", "udp"]},
+            "remark": {"type": "string", "minLength": 1}, "action": {"enum": ["permit", "deny"]}, "proto": {"enum": ["ip", "icmp", "tcp", "udp"]},
             "src": {"type": "string"}, "dst": {"type": "string"},
             "sport": {"type": ["integer", "string"]}, "dport": {"type": ["integer", "string"]},
             "icmpType": {"type": "integer", "minimum": 0, "maximum": 255}, "established": {"type": "boolean"}}}}},
@@ -121,10 +126,13 @@
         "kind": {"enum": ["switch", "router", "host", "server"]},
         "about": {"type": "string"},
         "autoMdix": {"type": "boolean", "description": "true: this device's ports adapt to the cable, so a straight or crossover copper cable works either way (default false)"},
+        "ethernet": {"type": "object", "additionalProperties": {"type": "object", "minProperties": 1, "additionalProperties": false,
+          "properties": {"speed": {"enum": [10, 100, 1000]}, "duplex": {"enum": ["half", "full"]}}}},
         "media": {"type": "object", "description": "port -> copper (default), fiber or serial. A cable needs ports of its own media at both ends; serial ports exist on routers only", "additionalProperties": {"enum": ["copper", "fiber", "serial"]}}
       },
       "allOf": [
         {"if": {"properties": {"kind": {"const": "switch"}}}, "then": {"properties": {
+          "ipRouting": {"const": false},
           "blocked": {"type": "array", "items": {"type": "string"}},
           "forwardLldp": {"type": "boolean", "description": "true: the switch forwards LLDP frames (bridge group_fwd_mask 0x4000); default false, as in Linux"},
           "monitor": {"type": "object", "description": "Port mirroring (SPAN): session number -> {destination: port, sources: {port: rx|tx|both}}", "additionalProperties": {"type": "object", "required": ["destination", "sources"], "properties": {"destination": {"type": "string"}, "sources": {"type": "object", "additionalProperties": {"enum": ["rx", "tx", "both"]}}}}},
@@ -143,6 +151,9 @@
         {"if": {"properties": {"kind": {"enum": ["router", "host", "server"]}}}, "then": {"$ref": "#/$defs/ipNode"}},
         {"if": {"properties": {"kind": {"const": "router"}}}, "then": {"properties": {"clockRate": {"type": "object", "description": "serial port -> bits per second, 1200 to 100000000; needed on the DCE end, and it is the line speed", "additionalProperties": {"type": "integer", "minimum": 1200, "maximum": 100000000}},
           "encapsulation": {"type": "object", "description": "serial port -> hdlc (default) or ppp; both ends must match", "additionalProperties": {"enum": ["hdlc", "ppp"]}},
+          "nat": {"type": "object", "properties": {"overload": {"oneOf": [{"const": true},
+            {"type": "object", "additionalProperties": false, "properties": {"src": {"type": "string"}}},
+            {"type": "object", "required": ["acl", "interface"], "additionalProperties": false, "properties": {"acl": {"type": "string"}, "interface": {"type": "string"}}}]}}},
           "rip": {"$ref": "#/$defs/rip"}, "ripng": {"$ref": "#/$defs/ripng"}, "acl": {"$ref": "#/$defs/acl"}}}}
       ]
     }

@@ -3,11 +3,11 @@
   "about": "RIPv2 in FRRouting's style: router rip, then network, passive-interface and timers basic. Split horizon and triggered updates are per router here (FRR sets them per interface).",
   "commands": [
     {"modes": ["config"], "kinds": ["router"], "syntax": "router rip", "handler": "rip.enter", "enter": "config-router",
-     "help": {"router": "Routing protocols", "rip": "Routing Information Protocol (version 2)"}},
+     "help": {"router": "Routing protocols", "rip": "Routing Information Protocol (version 1 or 2)"}},
     {"modes": ["config"], "kinds": ["router"], "syntax": "no router rip", "handler": "rip.remove",
      "help": {"no": "Undo a setting", "router": "Routing protocols", "rip": "Turn RIP off"}},
     {"modes": ["config-router"], "kinds": ["router"], "syntax": "version 2", "handler": "rip.version",
-     "help": {"version": "RIP version", "2": "RIPv2 (the only version)"}},
+     "help": {"version": "RIP version", "2": "Use classless RIP with multicast updates"}},
     {"modes": ["config-router"], "kinds": ["router"], "syntax": "network PREFIX", "args": {"PREFIX": "ipv4-prefix"}, "handler": "rip.network",
      "help": {"network": "Run RIP on interfaces inside this network", "PREFIX": "Network and prefix length"}},
     {"modes": ["config-router"], "kinds": ["router"], "syntax": "network IFNAME", "args": {"IFNAME": "word"}, "handler": "rip.network",
