@@ -131,7 +131,14 @@ has help, and no two definitions in one mode have the same syntax.
 - **Tab** completes the current word when only one keyword fits; otherwise it extends to the longest
   common prefix and lists the choices. Interface names complete from the backend.
 - **Abbreviations:** any unique prefix of a keyword is accepted (`conf t`, `sh ip ro`, `int eth0`).
-  Interface names accept a unique prefix too.
+  Interface names accept a unique prefix too, and the short form of a standard name, in any case: the letters that start the
+  interface type, then the number (`fa0/1` is FastEthernet0/1, `gi0/1` and `g1/0/24` GigabitEthernet, `s0/1/0` Serial0/1/0). Tables
+  print the short form (`Fa0/1`), everything else the full name; `| json` always has the full name. A hardware model's ports
+  (`engine/src/models.js`) all exist, so these names resolve whether or not a cable is plugged in.
+- **`interface range`:** `interface range fa0/1 - 12` and `interface range g0/1 - 2, fa0/5` enter `config-if-range`; the spaces
+  around the dash are optional. Each interface command that follows runs once per port on one copy of the model, so it applies
+  to all of them or, if one port refuses, to none. A range counts the last number of the name (`g1/0/1-4` is 1/0/1 to 1/0/4).
+  The session joins the words after `range` into one argument (type `ifrange`), so the command definition stays an ordinary one.
 - **Errors** point at the word: `% Unknown word at '^'`, `% Command is incomplete`,
   `% Ambiguous: "s" could be show, shutdown`. Messages are our own wording.
 

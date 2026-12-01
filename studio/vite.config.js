@@ -33,15 +33,15 @@ function labData() {
 }
 
 /** cli/src/engine-modules.js finds the engine with a computed dynamic import and a top-level await, which a bundler cannot follow.
- *  Here the engine is always the sibling directory, so give the bundle the same four modules as static imports (cli/ stays untouched). */
+ *  Here the engine is always the sibling directory, so give the bundle the same modules as static imports (cli/ stays untouched). */
 function cliEngineModules() {
   const file = path.join(repo, "cli/src/engine-modules.js");
   return {
     name: "opr-cli-engine-modules", enforce: "pre",
     load(id) {
       if (path.resolve(id.split("?")[0]) !== file) return null;
-      const mods = ["addr", "addr6", "spec", "yaml"].map(m => path.join(repo, "engine/src", m + ".js"));
-      return mods.map((f, i) => `import * as m${i} from ${JSON.stringify(f)};`).join("\n") + "\nexport const [addr, addr6, spec, yaml] = [m0, m1, m2, m3];\n";
+      const mods = ["addr", "addr6", "spec", "yaml", "models"].map(m => path.join(repo, "engine/src", m + ".js"));
+      return mods.map((f, i) => `import * as m${i} from ${JSON.stringify(f)};`).join("\n") + "\nexport const [addr, addr6, spec, yaml, models] = [m0, m1, m2, m3, m4];\n";
     },
   };
 }

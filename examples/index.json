@@ -281,6 +281,14 @@
    "spec": "serial-wan/spec.json",
    "actions": "serial-wan/actions.json",
    "readme": "serial-wan/README.md"
+  },
+  {
+   "id": "switch-hardware",
+   "name": "A real switch: 24 ports, most of them empty",
+   "about": "An S24 switch has 26 fixed ports, three cabled (two PCs and a router on the uplink). The other 23 are notconnect: no frames, disabled for spanning tree. Read show interfaces status, use short names and interface range.",
+   "spec": "switch-hardware/spec.json",
+   "actions": "switch-hardware/actions.json",
+   "readme": "switch-hardware/README.md"
   }
  ]
 }

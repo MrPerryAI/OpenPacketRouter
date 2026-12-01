@@ -52,7 +52,7 @@ export function PortPicker() {
     className={`pp-row${r.disabled ? " off" : ""}${r.peer ? " used" : ""}`} title={r.reason || `Plug the cable into ${r.name}`}
     onClick={() => !r.disabled && pickPort(r.name)} onMouseEnter={() => setTip(r.reason)} onFocus={() => setTip(r.reason)} onMouseLeave={() => setTip("")}>
     <i className={`pp-light ${r.peer ? "used" : "free"}`} aria-hidden="true" />
-    <b>{r.name}</b><em className={`pp-media ${r.media}`}>{r.media}</em>
+    <b title={r.name}>{r.short || r.name}</b><em className={`pp-media ${r.media}`}>{r.media}</em>
     <span className="pp-peer">{r.peer ? `→ ${r.peer}` : r.disabled ? "" : "free"}</span>{extra}</button></li>;
   return <div ref={ref} className="portpick" role="menu" aria-label={`Ports of ${pk.node}`} style={pos ? {left: pos.left, top: pos.top} : {left: -9999, top: 0}} onKeyDown={key}>
     <header><img src={cableIcon(cable.id)} alt="" width={30} height={20} /><div><b>{pk.node}</b><small>{kindWord(n.kind)} · {cable.label} · end {pk.end} of 2</small></div></header>

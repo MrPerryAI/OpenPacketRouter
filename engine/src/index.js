@@ -9,3 +9,4 @@ export {tcpRequest, tcpAction} from "./tcp.js";
 export {Ospf, OSPF_DEFAULTS} from "./ospf.js";
 export {analyzeCable, copperNeeds, mediaOf, CABLES, MEDIA, ENCAPSULATIONS, FIBER_SHAPE} from "./cable.js";
 export {LineRate} from "./link.js";
+export {MODELS, modelNames, modelPorts, nodeModelPorts, modelOf, shortName, resolvePortName, autoMdixOf, ratingOf, linkSpeed} from "./models.js";

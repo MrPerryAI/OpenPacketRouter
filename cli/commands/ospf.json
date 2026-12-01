@@ -262,7 +262,7 @@
    ],
    "syntax": "passive-interface IFNAME",
    "args": {
-    "IFNAME": "word"
+    "IFNAME": "ifname"
    },
    "handler": "ospf.passive",
    "help": {
@@ -279,7 +279,7 @@
    ],
    "syntax": "no passive-interface IFNAME",
    "args": {
-    "IFNAME": "word"
+    "IFNAME": "ifname"
    },
    "handler": "ospf.no-passive",
    "help": {

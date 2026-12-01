@@ -1,0 +1,16 @@
+{
+ "version": 1,
+ "name": "A real switch: 24 ports, most of them empty",
+ "about": "SW1 is an S24 switch with 26 fixed ports. Only three are cabled: PC1 on Fa0/1, PC2 on Fa0/2 and the router R1 (an R2) on the uplink Gi0/1. The other 23 ports exist and show as notconnect. Teaching model (no Linux equivalent for a port with no cable).",
+ "nodes": [
+  {"name": "SW1", "kind": "switch", "model": "S24", "stp": {}, "media": {"GigabitEthernet0/1": "copper"}},
+  {"name": "PC1", "kind": "host", "model": "PC", "ifaces": {"FastEthernet0": "10.0.0.11/24"}, "gw": "10.0.0.1"},
+  {"name": "PC2", "kind": "host", "model": "PC", "ifaces": {"FastEthernet0": "10.0.0.12/24"}, "gw": "10.0.0.1"},
+  {"name": "R1", "kind": "router", "model": "R2", "ifaces": {"GigabitEthernet0/1": "10.0.0.1/24", "GigabitEthernet0/0": "10.0.1.1/24"}}
+ ],
+ "links": [
+  ["PC1:FastEthernet0", "SW1:FastEthernet0/1", 1, {"cable": "straight"}],
+  ["PC2:FastEthernet0", "SW1:FastEthernet0/2", 1, {"cable": "straight"}],
+  ["R1:GigabitEthernet0/1", "SW1:GigabitEthernet0/1", 1, {"cable": "straight"}]
+ ]
+}

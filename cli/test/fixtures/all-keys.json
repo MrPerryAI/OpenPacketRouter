@@ -325,6 +325,88 @@
    "encapsulation": {
     "s0": "ppp"
    }
+  },
+  {
+   "name": "HSW",
+   "kind": "switch",
+   "model": "S24",
+   "about": "a hardware model with fixed ports",
+   "autoMdix": false,
+   "vlans": {
+    "FastEthernet0/3": {
+     "access": 20
+    },
+    "GigabitEthernet0/1": {
+     "trunk": [
+      10,
+      20
+     ],
+     "native": 1
+    }
+   },
+   "portSecurity": {
+    "FastEthernet0/4": {
+     "max": 2,
+     "violation": "restrict"
+    }
+   },
+   "blocked": [
+    "FastEthernet0/9"
+   ],
+   "stp": {
+    "priority": 4096,
+    "cost": {
+     "GigabitEthernet0/1": 4
+    },
+    "edge": {
+     "FastEthernet0/3": true
+    }
+   }
+  },
+  {
+   "name": "HL3",
+   "kind": "switch",
+   "model": "L3-24",
+   "vlans": {
+    "GigabitEthernet1/0/1": {
+     "access": 10
+    }
+   },
+   "ifaces": {
+    "vlan10": "10.10.0.1/24"
+   }
+  },
+  {
+   "name": "HR",
+   "kind": "router",
+   "model": "R2",
+   "ifaces": {
+    "GigabitEthernet0/0": "192.168.7.1/24",
+    "Serial0/1/0": "10.9.9.1/30"
+   },
+   "clockRate": {
+    "Serial0/1/0": 64000
+   },
+   "encapsulation": {
+    "Serial0/1/0": "ppp"
+   }
+  },
+  {
+   "name": "HH",
+   "kind": "host",
+   "model": "PC",
+   "ifaces": {
+    "FastEthernet0": "dhcp"
+   }
+  },
+  {
+   "name": "HS",
+   "kind": "server",
+   "model": "SERVER",
+   "autoMdix": true,
+   "ifaces": {
+    "GigabitEthernet0": "192.168.8.5/24"
+   }
   }
  ],
  "links": [

@@ -4,6 +4,7 @@
 import * as M from "./model.js";
 import {runningConfig, ruleText} from "./render.js";
 import {formatVlanList} from "./types.js";
+import {models} from "./engine-modules.js";
 
 const pad = (s, n) => String(s ?? "").padEnd(n);
 const table = (head, rows) => {
@@ -67,7 +68,25 @@ export const SHOWS = {
     });
     const serial = rows.some(r => r.protocol !== undefined), why = rows.filter(r => r.reason);
     const cols = ["Interface", "Address", "Method", "Admin", "Link", ...(serial ? ["Protocol"] : [])];
-    return {json: rows, text: [table(cols, rows.map(r => [r.name, r.address || "-", r.method, r.admin, r.link, ...(serial ? [r.protocol ?? r.link] : [])])), ...why.map(r => `${r.name} is down: ${r.reason}`)].join("\n")};
+    return {json: rows, text: [table(cols, rows.map(r => [models.shortName(r.name), r.address || "-", r.method, r.admin, r.link, ...(serial ? [r.protocol ?? r.link] : [])])), ...why.map(r => `${r.name} is down: ${r.reason}`)].join("\n")};
+  },
+
+  // One line per physical port, the way a student reads a switch: is a cable plugged in and working, which VLAN, how fast, what kind of port.
+  // status: connected (carrier), notconnect (no cable, or a cable that cannot work: the reason follows the table), disabled (shutdown), err-disabled (port security shut it).
+  "show.interfaces-status": ctx => {
+    const st = ctx.state(), live = st.interfaces || [], psec = st.portSecurity || [];
+    const names = ctx.ports().filter(p => !/^vlan\d+$/.test(p) && !/^Po\d+$/.test(p) && !(ctx.kind !== "switch" && /\.\d+$/.test(p)));
+    const rows = names.map(p => {
+      const ifc = M.iface(ctx.model, p, false), l = live.find(x => x.name === p) || {}, sv = ifc && M.switchedVlan(ifc, false);
+      const status = psec.find(x => x.port === p)?.errdisabled ? "err-disabled" : ifc && ifc.config.enabled === false ? "disabled" : l.status === "up" ? "connected" : "notconnect";
+      const type = ifc?.["openpacketrouter:media"] ?? l.media ?? "copper";
+      const speed = type === "serial" ? (status === "connected" ? (l.serial?.clockRate ?? ifc?.["openpacketrouter:clock-rate"] ?? null) : null) : status === "connected" ? l.speed ?? null : null;
+      return {port: p, short: models.shortName(p), description: ifc?.config.description ?? "", status, vlan: ctx.kind !== "switch" ? "routed" : sv?.["interface-mode"] === "TRUNK" ? "trunk" : String(sv?.["access-vlan"] ?? 1),
+        speed, type, ...(l.reason ? {reason: l.reason} : {})};
+    });
+    const cell = r => r.speed ? String(r.speed) : r.status === "connected" ? "-" : r.type === "serial" ? "-" : "auto";
+    return {json: rows, text: [table(["Port", "Name", "Status", "VLAN", "Speed", "Type"], rows.map(r => [r.short, r.description, r.status, r.vlan, cell(r), r.type])),
+      ...rows.filter(r => r.reason).map(r => `${r.short} is notconnect: ${r.reason}`)].join("\n")};
   },
 
   "show.ip-route": ctx => {

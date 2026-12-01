@@ -4,6 +4,8 @@
   "commands": [
     {"modes": ["config"], "syntax": "interface IFNAME", "args": {"IFNAME": "ifname"}, "handler": "interface.select", "enter": "config-if",
      "help": {"interface": "Configure one interface", "IFNAME": "Interface name"}},
+    {"modes": ["config"], "syntax": "interface range RANGE", "args": {"RANGE": "ifrange"}, "handler": "interface.range", "enter": "config-if",
+     "help": {"interface": "Configure one interface", "range": "Configure several interfaces at once: the commands that follow apply to every port of the range", "RANGE": "Ports, like fa0/1 - 12 or g0/1 - 2, fa0/5 (spaces around the dash are fine)"}},
     {"modes": ["config-if"], "syntax": "shutdown", "handler": "interface.shutdown",
      "help": {"shutdown": "Turn this interface off"}},
     {"modes": ["config-if"], "syntax": "no shutdown", "handler": "interface.no-shutdown",

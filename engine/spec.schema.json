@@ -120,7 +120,8 @@
         "name": {"type": "string", "pattern": "^[^:]+$"},
         "kind": {"enum": ["switch", "router", "host", "server"]},
         "about": {"type": "string"},
-        "autoMdix": {"type": "boolean", "description": "true: this device's ports adapt to the cable, so a straight or crossover copper cable works either way (default false)"},
+        "model": {"type": "string", "description": "A hardware model with fixed ports (S8, S24, L3-24, R2, R4, PC, LAPTOP, SERVER; engine/src/models.js). Its ports exist from the start, cabled or not, with the standard names (FastEthernet0/1, GigabitEthernet0/1, Serial0/1/0); an uncabled port is notconnect. Its autoMdix default applies unless the node says otherwise"},
+        "autoMdix": {"type": "boolean", "description": "true: this device's ports adapt to the cable, so a straight or crossover copper cable works either way (default false; for a node with a model, the model's default: true on switches and routers)"},
         "media": {"type": "object", "description": "port -> copper (default), fiber or serial. A cable needs ports of its own media at both ends; serial ports exist on routers only", "additionalProperties": {"enum": ["copper", "fiber", "serial"]}}
       },
       "allOf": [

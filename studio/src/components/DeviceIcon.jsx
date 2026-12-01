@@ -32,6 +32,8 @@ const ART = {
 export function iconKind(n) {
   if (!n) return "pc";
   const k = typeof n === "string" ? n : n.kind;
+  if (typeof n === "object" && n.model === "L3-24") return "l3switch";   // hardware models (engine/src/models.js) pick their own art
+  if (typeof n === "object" && n.model === "LAPTOP") return "laptop";
   if (k === "switch") return typeof n === "object" && ((n.ifaces && Object.keys(n.ifaces).length >= 2) || (n.routes && n.routes.length)) ? "l3switch" : "switch";
   if (k === "host") return typeof n === "object" && /laptop/i.test(`${n.name} ${n.about || ""}`) ? "laptop" : "pc";
   return ART[k] ? k : "pc";

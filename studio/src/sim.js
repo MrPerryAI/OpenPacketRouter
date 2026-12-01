@@ -110,7 +110,8 @@ export function snapshotDevices(net) {
     if (n.kind === "switch") {
       const mac = n.macTable().map(({vlan, mac: m, port, age, stale}) => ({vlan, mac: m, port, age, stale}));
       out[n.name] = {mac, stp: n.stp && n.stp.started ? n.stp.describe() : null, aging: {time: n.agingTime, hold: n.holdTime()},
-        channels: [...n.channels.values()].map(c => c.describe()), snooping: n.dhcpSnoopingState ? n.dhcpSnoopingState() : null};
+        channels: [...n.channels.values()].map(c => c.describe()), snooping: n.dhcpSnoopingState ? n.dhcpSnoopingState() : null,
+        ...(n.portSec.size ? {secure: n.portSecurity()} : {})};   // port security: which ports it shut down (the front panel's err-disabled light)
     } else {
       out[n.name] = {
         arp: [...n.arp].map(([ip, e]) => ({ip, mac: e.mac, iface: e.iface})),

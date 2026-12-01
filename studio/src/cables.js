@@ -3,6 +3,10 @@
 //   links[i] = [a, b, delayMs?, {cable: "straight"|"crossover"|"fiber"|"serial"|"auto", dce: "R1:s0/0/0"}]
 //   node.media {port: "copper"|"fiber"|"serial"}, node.clockRate {port: bps}, node.autoMdix, top-level consoles [[pc, device]].
 
+import {mediaOf as engineMediaOf} from "../../engine/src/cable.js";
+import {nodeModelPorts, shortName} from "../../engine/src/models.js";
+import {portsOf} from "./ports.js";
+
 /** The palette. `media` is the port media the cable plugs into; `hint` is the one-line help under the palette. */
 export const CABLES = [
   {id: "auto", label: "Auto", short: "Auto", media: "copper", hint: "Picks the right cable and the next free ports for you"},
@@ -26,7 +30,7 @@ export const splitRef = ref => { const i = ref.indexOf(":"); return {node: ref.s
 
 /** Which copper cable two kinds of device need: "straight" (unlike devices) or "crossover" (like devices). */
 export const copperNeeds = (kindA, kindB) => GROUP[kindA] === GROUP[kindB] ? "crossover" : "straight";
-export const mediaOf = (n, port) => (n && n.media && n.media[port]) || "copper";
+export const mediaOf = engineMediaOf;   // explicit node.media first, then the hardware model's port, else copper
 /** The cable Auto uses between two kinds of device: the copper one that fits them. */
 export const autoCable = (kindA, kindB) => copperNeeds(kindA, kindB);
 
@@ -63,25 +67,25 @@ export function mediaProblem(cable, media, port) {
  * A switch makes ports when they are cabled (p1, p2…), so it lists p1…p8 and then an "add port" row.
  */
 export function portChoices(spec, name, cable) {
-  const n = nodeOf(spec, name), used = cabledMap(spec), need = cableInfo(cable).media || "copper";
-  const names = new Set();
-  const cabled = spec.links.flatMap(l => l.slice(0, 2)).filter(r => r.startsWith(name + ":")).map(r => r.slice(name.length + 1));
-  cabled.forEach(p => names.add(p)); Object.keys(n.media || {}).forEach(p => names.add(p));
+  const n = nodeOf(spec, name), used = cabledMap(spec), need = cableInfo(cable).media || "copper", model = nodeModelPorts(n).length > 0;
+  // the ports come from portsOf (ports.js): a hardware model lists ALL its fixed ports, cabled or not, with the model's media
+  const listed = portsOf(n, spec).filter(r => isRealPort(r.name));
+  const names = new Map(listed.map(r => [r.name, r]));
   let note = "";
-  if (n.kind === "switch") {
-    let top = 0; for (const p of names) { const m = /^p(\d+)$/.exec(p); if (m) top = Math.max(top, +m[1]); }
-    for (let i = 1; i <= Math.max(8, top + 1); i++) names.add("p" + i);
-  } else Object.keys(n.ifaces || {}).filter(isRealPort).forEach(p => names.add(p));
+  if (!model && n.kind === "switch") {   // a generic switch makes ports when they are cabled (p1, p2…), so it lists p1…p8 and then an "add port" row
+    let top = 0; for (const p of names.keys()) { const m = /^p(\d+)$/.exec(p); if (m) top = Math.max(top, +m[1]); }
+    for (let i = 1; i <= Math.max(8, top + 1); i++) if (!names.has("p" + i)) names.set("p" + i, null);
+  }
   const serialOk = cable !== "serial" || n.kind === "router";
   if (!serialOk) note = `Serial cables connect routers; ${name} is a ${kindWord(n.kind)}.`;
-  const rows = [...names].sort(naturalPort).map(p => {
-    const media = mediaOf(n, p), u = used.get(`${name}:${p}`);
+  const rows = [...names.keys()].sort(model ? () => 0 : naturalPort).map(p => {
+    const media = names.get(p) ? names.get(p).media : mediaOf(n, p), u = used.get(`${name}:${p}`);
     const reason = u ? `${p} is cabled to ${u.peer}` : !serialOk ? note : mediaProblem(cable, media, p);
-    return {name: p, media, peer: u ? u.peer : null, index: u ? u.index : -1, disabled: !!reason, reason: reason || ""};
+    return {name: p, short: shortName(p), media, peer: u ? u.peer : null, index: u ? u.index : -1, disabled: !!reason, reason: reason || ""};
   });
-  // a new port: switches make them on demand; other devices get a new interface (fiber/serial ones with the right media)
-  let addName = serialOk ? nextPortName(spec, name, need) : null;
-  if (addName && n.kind === "switch" && need !== "serial") { let top = 0; for (const p of names) { const m = /^p(\d+)$/.exec(p); if (m) top = Math.max(top, +m[1]); } addName = "p" + (top + 1); }   // beyond the ports listed
+  // a new port: only a device without a hardware model makes them (switches on demand, others get a new interface, fiber/serial ones with the right media)
+  let addName = serialOk && !model ? nextPortName(spec, name, need) : null;
+  if (addName && n.kind === "switch" && need !== "serial") { let top = 0; for (const p of names.keys()) { const m = /^p(\d+)$/.exec(p); if (m) top = Math.max(top, +m[1]); } addName = "p" + (top + 1); }   // beyond the ports listed
   const add = addName ? {name: addName, media: need} : null;
   return {rows, add, note};
 }
@@ -89,6 +93,11 @@ export function portChoices(spec, name, cable) {
 /** The next free port of a given media, for Auto: the first uncabled interface, else a new one. */
 export function autoPort(spec, name, media = "copper") {
   const n = nodeOf(spec, name), used = cabledMap(spec);
+  if (nodeModelPorts(n).length) {   // a hardware model has its ports: the first free one of this media, never a new one
+    const p = nodeModelPorts(n).find(x => !used.has(`${name}:${x.name}`) && mediaOf(n, x.name) === media);
+    if (!p) throw new Error(`${name} has no free ${media} port left`);
+    return p.name;
+  }
   const names = n.kind === "switch" ? Array.from({length: 64}, (_, i) => "p" + (i + 1)) : Object.keys(n.ifaces || {}).filter(isRealPort);
   for (const p of names) if (!used.has(`${name}:${p}`) && mediaOf(n, p) === media) return p;
   return nextPortName(spec, name, media);

@@ -2,24 +2,49 @@
 // Every function returns a new spec and leaves its argument alone. Callers validate the result with validateSpec.
 
 import {autoPort, mediaOf, mediaProblem} from "./cables.js";
+import {nodeModelPorts, MODELS} from "../../engine/src/models.js";
 
 const clone = x => JSON.parse(JSON.stringify(x));
 const PREFIX = {switch: "SW", router: "R", host: "PC", server: "SRV"};
+const MODEL_PREFIX = {LAPTOP: "LT"};
 
-/** A node name not used yet: SW1, SW2, … */
-export function freeName(spec, kind) {
-  const used = new Set(spec.nodes.map(n => n.name));
-  for (let i = 1; ; i++) if (!used.has(PREFIX[kind] + i)) return PREFIX[kind] + i;
+/** A node name not used yet: SW1, SW2, … (a laptop model gets LT1, LT2, …) */
+export function freeName(spec, kind, model) {
+  const used = new Set(spec.nodes.map(n => n.name)), prefix = MODEL_PREFIX[model] || PREFIX[kind];
+  for (let i = 1; ; i++) if (!used.has(prefix + i)) return prefix + i;
 }
 
 /** Ports and interfaces already cabled on a node. */
 export const cabledPorts = (spec, node) => spec.links.flatMap(l => l.slice(0, 2)).filter(r => r.startsWith(node + ":")).map(r => r.slice(node.length + 1));
 
-/** The next unused copper port (Auto uses it): p1, p2… on a switch, the first uncabled interface (or a new ethN) elsewhere. Fiber and serial ports are skipped. */
-export function freePort(spec, node) { return autoPort(spec, node, "copper"); }
+/** The next unused port: the first uncabled port of a hardware model (models.js), or p1, p2… on a switch, the first uncabled interface (or a new ethN) elsewhere.
+ *  `media` limits the choice to ports of that media ("copper", "fiber", "serial"); a model with no such free port gives null. */
+export function freePort(spec, node, media) {
+  const n = spec.nodes.find(x => x.name === node), used = new Set(cabledPorts(spec, node));
+  const own = nodeModelPorts(n);
+  if (own.length) { const p = own.find(x => !used.has(x.name) && (!media || mediaOf(n, x.name) === media)); if (p) return p.name; if (media) return null; throw new Error(`${node} has no free port left`); }
+  return autoPort(spec, node, media || "copper");
+}
+ 
+/** The ports a new cable between a and b should use: the first free ones, of a media both ends have (copper first), so S24 to R2 picks two copper ports.
+ *  `media` fixes the media (a fiber or serial cable); without it a model device tries copper, then fiber, then serial. */
+export function freePortPair(spec, a, b, media) {
+  const na = spec.nodes.find(x => x.name === a), nb = spec.nodes.find(x => x.name === b);
+  if (nodeModelPorts(na).length || nodeModelPorts(nb).length) {
+    for (const m of media ? [media] : ["copper", "fiber", "serial"]) {
+      const pa = freePort(spec, a, m), pb = freePort(spec, b, m);
+      if (pa && pb) return [pa, pb];
+    }
+    throw new Error(`${a} and ${b} have no free ${media || "matching"} ports left`);
+  }
+  return [autoPort(spec, a, media || "copper"), autoPort(spec, b, media || "copper")];
+}
 
-export function addNode(spec, kind, name = freeName(spec, kind)) {
-  const s = clone(spec), n = {name, kind};
+/** A new device; `model` (engine/src/models.js: "S24", "R2", "PC" ...) gives it that hardware's fixed ports, none gives the old dynamic ports. */
+export function addNode(spec, kind, name, model) {
+  name = name || freeName(spec, kind, model);
+  if (model && (!MODELS[model] || MODELS[model].kind !== kind)) throw new Error(`${model} is not a ${kind} model`);
+  const s = clone(spec), n = {name, kind, ...(model ? {model} : {})};
   if (kind !== "switch") n.ifaces = {};
   s.nodes.push(n); return s;
 }
@@ -33,12 +58,12 @@ export function addNode(spec, kind, name = freeName(spec, kind)) {
 export function addLink(spec, a, b, pa, pb, opts = {}) {
   if (a === b) throw new Error("A cable needs two different devices");
   const s = clone(spec), cable = opts.cable && opts.cable !== "auto" ? opts.cable : null, media = cable === "fiber" ? "fiber" : cable === "serial" ? "serial" : "copper";
-  pa = pa || autoPort(s, a, media); pb = pb || autoPort(s, b, media);
+  if (!pa && !pb) [pa, pb] = freePortPair(s, a, b, cable ? media : undefined); else { pa = pa || freePort(s, a, media); pb = pb || freePort(s, b, media); }
   for (const [node, port] of [[a, pa], [b, pb]]) {
     const n = s.nodes.find(x => x.name === node);
     if (cabledPorts(s, node).includes(port)) throw new Error(`${node}:${port} is already cabled`);
     if (cable === "serial" && n.kind !== "router") throw new Error("Serial cables connect routers");
-    const have = n.media && n.media[port];
+    const fixed = nodeModelPorts(n).find(x => x.name === port), have = fixed ? fixed.media : n.media && n.media[port];
     if (have && have !== media) throw new Error(mediaProblem(cable, have, `${node}:${port}`));
     if (!have && media !== "copper") {
       if (n.kind !== "switch" && n.ifaces && port in n.ifaces) throw new Error(`${node}:${port} is a copper port; a ${cable} cable needs a ${media} port.`);

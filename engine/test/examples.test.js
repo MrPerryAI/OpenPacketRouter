@@ -167,3 +167,14 @@ test("serial-wan: OSPF converges over the serial line and the ping crosses it (a
   assert.equal(p.result.ok, true); assert.ok(p.result.rtt_ms > 20 && p.result.rtt_ms < 25, `${p.result.rtt_ms}`);
   assert.deepEqual(t.result.hops.map(h => h.from), ["10.1.0.1", "10.0.0.2", "10.2.0.10"]);
 });
+
+test("switch-hardware: the cabled ports of the S24 work, the other 23 are disabled for spanning tree and carry nothing", () => {
+  const r = run("switch-hardware");
+  assert.deepEqual(r.slice(1, 3).map(a => a.result.ok), [true, true]);
+  const ports = r[3].result.ports;
+  assert.equal(Object.keys(ports).length, 26);
+  assert.deepEqual(Object.entries(ports).filter(([, p]) => p.state === "forwarding").map(([n]) => n), ["FastEthernet0/1", "FastEthernet0/2", "GigabitEthernet0/1"]);
+  assert.ok(Object.entries(ports).filter(([n]) => !["FastEthernet0/1", "FastEthernet0/2", "GigabitEthernet0/1"].includes(n)).every(([, p]) => p.state === "disabled"));
+  const used = new Set(r.flatMap(a => Object.keys(a.frames)).flatMap(k => k.split(">")).filter(e => e.startsWith("SW1:")).map(e => e.slice(4)));
+  assert.deepEqual([...used].sort(), ["FastEthernet0/1", "FastEthernet0/2", "GigabitEthernet0/1"], "no frame leaves an empty port");
+});

@@ -1,18 +1,21 @@
 // Topology editor: the palette above the map (add / cable / delete) and the per-device edit form used by the device panel.
 import {useEffect, useRef} from "react";
-import {useStore, addDevice, setTool, toolHint, editField, deleteNode, showErrors} from "../store.js";
+import {useStore, addDevice, setDeviceModel, setTool, toolHint, editField, deleteNode, showErrors} from "../store.js";
 import {cabledPorts} from "../editor.js";
 import {CablePalette} from "./Cables.jsx";
+import {MODELS, modelNames} from "../../../engine/src/models.js";
 
 export function Toolbar() {
   const S = useStore();
   const tool = (t, title, label) => <button data-tool={t} className={S.tool === t ? "on" : ""} title={title} onClick={() => setTool(t)}>{label}</button>;
   return <div id="tools" className="tools" role="toolbar" aria-label="Topology editor">
     <div className="tool-group"><span className="tl">Add</span>
-      <button data-add="switch" title="Add a switch" onClick={() => addDevice("switch")}>+ Switch</button>
-      <button data-add="router" title="Add a router" onClick={() => addDevice("router")}>+ Router</button>
-      <button data-add="host" title="Add a host" onClick={() => addDevice("host")}>+ Host</button>
-      <button data-add="server" title="Add a server" onClick={() => addDevice("server")}>+ Server</button></div>
+      {[["switch", "Switch"], ["router", "Router"], ["host", "Host"], ["server", "Server"]].map(([kind, label]) => <span className="add-group" key={kind}>
+        <button data-add={kind} title={`Add a ${label.toLowerCase()}${S.models[kind] ? ": " + MODELS[S.models[kind]].about : ""}`} onClick={() => addDevice(kind)}>+ {label}</button>
+        <select className="model-menu" data-model={kind} aria-label={`${label} model`} title={`Which ${label.toLowerCase()} the + ${label} button adds: its model decides the ports`} value={S.models[kind]} onChange={e => setDeviceModel(kind, e.target.value)}>
+          {modelNames(kind).map(m => <option key={m} value={m}>{m}</option>)}
+          <option value="">Generic</option>
+        </select></span>)}</div>
     <CablePalette />
     <div className="tool-group"><span className="tl">Tool</span>
       {tool("select", "Select: click a device to edit it, a cable to see its details", "Select")}

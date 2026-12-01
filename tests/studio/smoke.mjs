@@ -207,19 +207,19 @@ try {
   await page.click('[data-cable="auto"]');
   await page.dispatchEvent('#map .node[data-node="PC1"]', "pointerdown"); await page.dispatchEvent('#map .node[data-node="SW1"]', "pointerdown");
   await page.dispatchEvent('#map .node[data-node="PC2"]', "pointerdown"); await page.dispatchEvent('#map .node[data-node="SW1"]', "pointerdown");
-  check(await page.evaluate(() => JSON.stringify(window.studio.S.spec.links)) === '[["PC1:eth0","SW1:p1"],["PC2:eth0","SW1:p2"]]', "Auto cabling joins two devices on the next free ports");
+  check(await page.evaluate(() => JSON.stringify(window.studio.S.spec.links)) === '[["PC1:FastEthernet0","SW1:FastEthernet0/1"],["PC2:FastEthernet0","SW1:FastEthernet0/2"]]', "Auto cabling joins two model devices (S24 and PC, the palette's defaults) on the next free ports");
   await page.click('[data-tool="select"]'); await page.evaluate(() => window.studio.select("PC1"));
-  await page.fill('[data-f=addr][data-iface=eth0]', "10.0.0.1/24"); await page.press('[data-f=addr][data-iface=eth0]', "Enter");
+  await page.fill('[data-f=addr][data-iface=FastEthernet0]', "10.0.0.1/24"); await page.press('[data-f=addr][data-iface=FastEthernet0]', "Enter");
   await page.evaluate(() => window.studio.select("PC2"));
-  await page.fill('[data-f=addr][data-iface=eth0]', "10.0.0.2/24"); await page.press('[data-f=addr][data-iface=eth0]', "Enter");
-  check(await page.evaluate(() => window.studio.S.spec.nodes[2].ifaces.eth0) === "10.0.0.2/24", "interface address edited in the form");
-  await page.fill('[data-f=addr][data-iface=eth0]', "banana"); await page.press('[data-f=addr][data-iface=eth0]', "Enter");
-  check(/not an address/.test(await page.textContent("#errors")) && await page.evaluate(() => window.studio.S.spec.nodes[2].ifaces.eth0) === "10.0.0.2/24", "an invalid address is refused with the validator's message");
+  await page.fill('[data-f=addr][data-iface=FastEthernet0]', "10.0.0.2/24"); await page.press('[data-f=addr][data-iface=FastEthernet0]', "Enter");
+  check(await page.evaluate(() => window.studio.S.spec.nodes[2].ifaces.FastEthernet0) === "10.0.0.2/24", "interface address edited in the form");
+  await page.fill('[data-f=addr][data-iface=FastEthernet0]', "banana"); await page.press('[data-f=addr][data-iface=FastEthernet0]', "Enter");
+  check(/not an address/.test(await page.textContent("#errors")) && await page.evaluate(() => window.studio.S.spec.nodes[2].ifaces.FastEthernet0) === "10.0.0.2/24", "an invalid address is refused with the validator's message");
   await page.evaluate(() => window.studio.select("SW1"));
-  await page.fill('[data-f=vlan][data-port=p1]', "10"); await page.press('[data-f=vlan][data-port=p1]', "Enter");
-  check(await page.evaluate(() => JSON.stringify(window.studio.S.spec.nodes[0].vlans)) === '{"p1":{"access":10}}', "switch port VLAN edited in the form");
+  await page.fill('[data-f=vlan][data-port="FastEthernet0/1"]', "10"); await page.press('[data-f=vlan][data-port="FastEthernet0/1"]', "Enter");
+  check(await page.evaluate(() => JSON.stringify(window.studio.S.spec.nodes[0].vlans)) === '{"FastEthernet0/1":{"access":10}}', "switch port VLAN edited in the form");
   await page.fill('[data-f=name]', "CORE"); await page.press('[data-f=name]', "Enter");
-  check(await page.evaluate(() => window.studio.S.spec.links[0][1]) === "CORE:p1", "renaming a device renames its cable ends");
+  check(await page.evaluate(() => window.studio.S.spec.links[0][1]) === "CORE:FastEthernet0/1", "renaming a device renames its cable ends");
   await page.evaluate(() => window.studio.S.actions = []);
   check(await page.evaluate(() => { const S = window.studio.S; return window.studio.edit({...S.spec, nodes: S.spec.nodes.map(n => ({...n}))}); }), "edit accepts a valid spec");
   await page.click('[data-tool="delete"]');
@@ -333,6 +333,35 @@ try {
   const ps = {version: 1, nodes: [{name: "PC1", kind: "host", ifaces: {eth0: "dhcp"}}, {name: "SW1", kind: "switch"}], links: [["PC1:eth0", "SW1:p1", 1, {cable: "crossover"}]]};
   const w = lk(ps, {up: false, reason: "wrong cable: PC1:eth0–SW1:p1 needs straight-through (host to switch); crossover used"});
   check(!w.up && w.state === "wrong-cable" && /needs straight-through/.test(w.reason) && lk(ps, {up: true, reason: null}).up && lk(ps, {up: true}, true).state === "cut", "linkState: a link the engine reports down carries its reason; unplugged and up are told apart");
+  // hardware models: the palette's model menus (S24 and R2 by default, "Generic" for the old dynamic ports), and the front panel of the Physical tab
+  await page.evaluate(() => window.studio.load({version: 1, name: "Empty", nodes: [], links: []}));
+  check(await page.$eval('[data-model=switch]', e => e.value) === "S24" && await page.$eval('[data-model=router]', e => e.value) === "R2", "the palette offers S24 and R2 by default");
+  await page.click('[data-add="switch"]');
+  await page.selectOption('[data-model=switch]', "S8"); await page.click('[data-add="switch"]');
+  await page.selectOption('[data-model=router]', ""); await page.click('[data-add="router"]');
+  check(await page.evaluate(() => JSON.stringify(window.studio.S.spec.nodes.map(n => [n.name, n.model ?? null]))) === '[["SW1","S24"],["SW2","S8"],["R1",null]]', "the model menu decides what the + button adds; Generic adds a device with no model");
+  await page.evaluate(() => window.studio.load({version: 1, name: "Panel", stp: {}, nodes: [{name: "SW1", kind: "switch", model: "S24", stp: {}, autoMdix: false, blocked: ["FastEthernet0/7"]},
+    {name: "PC1", kind: "host", model: "PC", ifaces: {FastEthernet0: "10.0.0.1/24"}}, {name: "PC2", kind: "host", model: "PC", ifaces: {FastEthernet0: "10.0.0.2/24"}},
+    {name: "R1", kind: "router", model: "R2", ifaces: {"GigabitEthernet0/1": "10.0.0.254/24"}}],
+    links: [["PC1:FastEthernet0", "SW1:FastEthernet0/1"], ["PC2:FastEthernet0", "SW1:FastEthernet0/5", 1, {cable: "crossover"}], ["R1:GigabitEthernet0/1", "SW1:FastEthernet0/24"]]}));
+  await page.evaluate(() => window.studio.openDeviceWindow("SW1", "Physical"));
+  const fpanel = page.locator('.dw-window[aria-label="SW1 device window"] .fp');
+  await fpanel.waitFor();
+  check(await fpanel.locator("[data-port]").count() === 26, "the S24's front panel draws all 26 ports");
+  const led = name => fpanel.locator(`[data-port="${name}"]`).getAttribute("data-led");
+  check(await led("FastEthernet0/1") === "green" && await led("FastEthernet0/24") === "green" && await led("FastEthernet0/2") === "off" && await led("FastEthernet0/7") === "off", "connected ports are green, empty and shut-down ports are off");
+  check(await led("FastEthernet0/5") === "red" && await fpanel.locator('[data-port="FastEthernet0/5"]').getAttribute("data-status") === "notconnect", "a wrong cable is a red light on a notconnect port");
+  await fpanel.locator('[data-port="FastEthernet0/24"]').hover();
+  check(/Plugged into R1 Gi0\/1/.test(await page.locator(".fp-tip").innerText()) && /100 Mbit\/s/.test(await page.locator(".fp-tip").innerText()), "hovering a port says what is plugged in and the speed");
+  await fpanel.locator('[data-port="FastEthernet0/5"]').click();
+  check(/wrong cable.*needs straight-through/.test(await page.locator(".fp-details").innerText()), "clicking a port shows its details and why it is down");
+  await fpanel.locator('[data-port="FastEthernet0/9"]').click();
+  check(/nothing/.test(await page.locator(".fp-details").innerText()), "an empty port says nothing is plugged in");
+  await page.evaluate(() => window.studio.closeDeviceWindow("SW1"));
+  await page.evaluate(() => window.studio.runInConsole("SW1", "show interfaces status"));
+  await page.waitForFunction(() => /Fa0\/24\s+connected/.test(document.querySelector("#consoleOut")?.textContent || ""));
+  check(/Fa0\/5\s+notconnect[\s\S]*Fa0\/7\s+disabled/.test(await page.textContent("#consoleOut")), "show interfaces status in the Studio console lists all the ports with their state");
+  await page.click("#console .console-head button, #console button[aria-label='Close']").catch(() => {});
   // save and export: download the spec, reopen it, autosave and restore
   await page.evaluate(() => { localStorage.removeItem("studio-autosave"); window.studio.load({version: 1, name: "Saved net", nodes: [{name: "SW1", kind: "switch"}, {name: "PC1", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}], links: [["PC1:eth0", "SW1:p1"]]}); });
   check(await page.evaluate(() => !localStorage.getItem("studio-autosave")), "a plain load does not autosave");

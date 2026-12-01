@@ -14,7 +14,11 @@ import {HANDLERS} from "./handlers.js";
 import {SHOWS} from "./show.js";
 import {DEFINITIONS} from "../commands/index.js";
 import {clone} from "./model.js";
-import {TYPES} from "./types.js";
+import {TYPES, parseRange} from "./types.js";
+
+/** `interface range fa0/1 - 12` and `interface range g0/1 - 2, fa0/5`: the ranges are typed with spaces, so join everything after "range" into one word. */
+const abbrOf = (w, full, min) => w.length >= min && full.startsWith(w.toLowerCase());
+const joinRange = words => words.length > 3 && abbrOf(words[0], "interface", 2) && abbrOf(words[1], "range", 1) ? [words[0], words[1], words.slice(2).join("")] : words;
 
 export const PROMPTS = {user: ">", priv: "#", config: "(config)#", "config-if": "(config-if)#", "config-router": "(config-router)#", "config-ospf": "(config-router)#", "config-ripng": "(config-router)#",
   "config-vlan": "(config-vlan)#", "config-dhcp": "(config-dhcp)#", "config-acl": "(config-acl)#"};
@@ -25,7 +29,7 @@ const tableFor = defs => { if (!compiled.has(defs)) compiled.set(defs, compile(d
 
 export function createSession(backend, device, {definitions = DEFINITIONS, mode = "user"} = {}) {
   const table = tableFor(definitions);
-  const s = {device, mode, iface: null, pool: null, vlan: null, router: null, closed: false, history: []};
+  const s = {device, mode, iface: null, range: null, pool: null, vlan: null, router: null, closed: false, history: []};
   const kind = () => backend.kind(s.device);
   const ctx = () => ({ports: () => backend.ports(s.device), canCreatePorts: backend.canCreatePorts ? backend.canCreatePorts(s.device) : false});
 
@@ -35,8 +39,11 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   const errorText = (r, words, text, cmds) => {
     if (r.error === "ambiguous") return `% Ambiguous: "${words[r.at]}" could be ${r.options.join(", ")}`;
     const before = walk(cmds, words.slice(0, r.at), ctx());
+    const ports = backend.ports(s.device);
     if (!before.error && before.live.some(x => x.c.tokens[r.at]?.type === TYPES.ifname))
-      return `% No interface ${words[r.at]} on ${s.device} (it has ${backend.ports(s.device).join(", ") || "none"})`;
+      return `% No interface ${words[r.at]} on ${s.device} (it has ${ports.length > 12 ? `${ports.length} ports, ${ports[0]} to ${ports[ports.length - 1]}` : ports.join(", ") || "none"})`;
+    if (!before.error && before.live.some(x => x.c.tokens[r.at]?.type === TYPES.ifrange))
+      return `% Not a range of interfaces on ${s.device}: ${parseRange(words[r.at], ctx()).error}`;
     const col = text.indexOf(words[r.at], words.slice(0, r.at).join(" ").length);
     return `${" ".repeat(prompt().length + Math.max(0, col))}^\n% Unknown word at '^'`;
   };
@@ -51,8 +58,14 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     const h = HANDLERS[name];
     if (!h) return {out: `% No handler ${name} (a bug in the command definitions)`};
     const before = backend.getConfig(s.device), model = clone(before);
-    const sel = {iface: s.iface, pool: s.pool, vlan: s.vlan, router: s.router, acl: s.acl};
-    try { h({model, s: sel, kind: kind()}, values, param); } catch (e) { return {out: `% ${e.message}`}; }
+    const sel = {iface: s.iface, range: s.range, pool: s.pool, vlan: s.vlan, router: s.router, acl: s.acl};
+    // In `interface range`, every interface command runs once per port, on the same copy of the model: all of them or none.
+    const each = m === "config-if" && s.range ? s.range : [null];
+    for (const port of each) {
+      if (port) sel.iface = port;
+      try { h({model, s: sel, kind: kind()}, values, param); } catch (e) { return {out: `% ${port ? port + ": " : ""}${e.message}`}; }
+    }
+    if (each[0]) sel.iface = s.iface;
     let changed = null;
     if (JSON.stringify(model) !== JSON.stringify(before)) {
       const errs = backend.setConfig(s.device, model);
@@ -71,10 +84,10 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     "session.configure": () => { s.mode = "config"; return {out: "Configuring from the terminal. Type end or press Ctrl-Z to finish."}; },
     "session.exit": () => {
       if (s.mode === "user" || s.mode === "priv") { s.closed = true; return {out: "Session closed."}; }
-      if (s.mode === "config") s.mode = "priv"; else { s.mode = "config"; s.iface = s.pool = s.vlan = s.router = s.acl = null; }
+      if (s.mode === "config") s.mode = "priv"; else { s.mode = "config"; s.iface = s.range = s.pool = s.vlan = s.router = s.acl = null; }
       return {};
     },
-    "session.end": () => { s.mode = "priv"; s.iface = s.pool = s.vlan = s.router = s.acl = null; return {}; },
+    "session.end": () => { s.mode = "priv"; s.iface = s.range = s.pool = s.vlan = s.router = s.acl = null; return {}; },
     "session.write": () => {
       if (!backend.save) return {out: "% Nowhere to save to: this console was started without a file"};
       return {out: backend.save() === false ? "% Saving failed" : "Configuration saved."};
@@ -100,7 +113,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     s.history.push(text);
     if (text.endsWith("?")) return {output: help(text), changed: null};
     const [cmdText, ...pipes] = text.split(/\s+\|\s*/);
-    const {mode, words} = split(cmdText.trim().split(/\s+/));
+    const sp = split(cmdText.trim().split(/\s+/)), mode = sp.mode, words = joinRange(sp.words);
     if (!words.length) return {output: "% Command is incomplete", changed: null};
     let use = mode, r = walk(cmdsFor(mode), words, ctx());
     // A config-mode command typed in a sub-mode runs in config mode (and leaves the sub-mode).
@@ -115,7 +128,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     if (pipes.length && !c.handler.startsWith("show.") && !c.handler.startsWith("tools.")) return {output: "% Only show commands take | json, | include or | exclude", changed: null};
 
     const saved = s.mode;
-    if (use === "config" && mode !== "config") { s.mode = "config"; s.iface = s.pool = s.vlan = s.router = s.acl = null; }
+    if (use === "config" && mode !== "config") { s.mode = "config"; s.iface = s.range = s.pool = s.vlan = s.router = s.acl = null; }
     let res = run(c, values, use);
     // ping and traceroute take the same pipes as show commands: their text and their JSON result.
     const changedByTool = c.handler.startsWith("tools.") ? res.changed : null;
@@ -138,7 +151,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     const body = String(text).replace(/\?$/, ""), trailing = !body.trim() || /\s$/.test(body);
     if (/\|/.test(body)) return ["  json      The same data as JSON", "  include   Only lines that contain a word", "  exclude   Lines that do not contain a word"].join("\n");
     const all = body.trim() ? body.trim().split(/\s+/) : [];
-    const {mode, words} = split(all);
+    const sp = split(all), mode = sp.mode, words = joinRange(sp.words);
     const cmds = cmdsFor(mode);
     if (trailing) {
       const r = nextChoices(table, mode, cmds, words, ctx());
@@ -163,10 +176,10 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     return {line: head + (common.length > word.length ? common : word), options: opts};
   }
 
-  const prompt = () => s.device + PROMPTS[s.mode];
+  const prompt = () => s.device + (s.range && s.mode === "config-if" ? "(config-if-range)#" : PROMPTS[s.mode]);
   return {
     exec, help, complete, prompt,
     get mode() { return s.mode; }, get device() { return s.device; }, get closed() { return s.closed; },
-    get history() { return s.history; }, get selection() { return {iface: s.iface, pool: s.pool, vlan: s.vlan, router: s.router}; },
+    get history() { return s.history; }, get selection() { return {iface: s.iface, range: s.range, pool: s.pool, vlan: s.vlan, router: s.router}; },
   };
 }
