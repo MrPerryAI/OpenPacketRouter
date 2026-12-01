@@ -12,10 +12,12 @@ import * as ed from "./editor.js";
 import {EXAMPLES} from "./examples.js";
 import {renderGuide} from "./guide.js";
 import {validatedAgainst} from "./validated.js";
+import {portsOf} from "./ports.js";
 
 let state = {hidden: new Set(), sessions: new Map(), console: null, focusTick: 0, tick: 0, spec: null, actions: [], name: "", cut: new Set(), sim: null, an: null, pos: {},
   step: -1, playing: false, speedExp: 0, speed: 1, selected: null, errors: [], tool: "select", pending: null, examples: [], labValue: "", guide: null, badge: [],
   shareMsg: "", hasAutosave: false, ready: false,
+  models: {switch: "S24", router: "R2", host: "PC", server: "SERVER"},   // the hardware model the palette gives a new device of each kind ("" = generic: ports appear as you cable)
   ...simInit()};   // simulation mode: mode, simMs, inspect
 const listeners = new Set();
 export const getState = () => state;
@@ -272,10 +274,13 @@ function freeSpot() {
   return {x: 450, y: 280};
 }
 
-export function addDevice(kind) {
-  const name = ed.freeName(state.spec, kind), oldPos = state.pos;
+/** Choose the model the palette gives new devices of a kind ("S24", "R2" ...; "" for a generic device whose ports appear as it is cabled). */
+export const setDeviceModel = (kind, model) => set({models: {...state.models, [kind]: model}});
+
+export function addDevice(kind, model = state.models[kind]) {
+  const name = ed.freeName(state.spec, kind, model || undefined), oldPos = state.pos;
   set({pos: {...state.pos, [name]: freeSpot()}});
-  if (edit(ed.addNode(state.spec, kind, name), state.actions, true)) { set({selected: name}); return name; }
+  if (edit(ed.addNode(state.spec, kind, name, model || undefined), state.actions, true)) { set({selected: name}); return name; }
   set({pos: oldPos}); return null;
 }
 
@@ -316,13 +321,17 @@ function cliState(dev) {
   if (!nd) return {};
   const status = port => { const i = S.spec.links.findIndex(l => l[0] === `${dev}:${port}` || l[1] === `${dev}:${port}`);
     return i < 0 ? "down" : S.cut.has(i) ? "admin-down" : "up"; };
+  // media, rated speed and the wrong-cable reason of every port (ports.js: the same rows the front panel shows)
+  const rows = new Map(portsOf(nd, S.spec, {cut: S.cut}).map(r => [r.name, r]));
+  const extra = p => { const r = rows.get(p); return r ? {media: r.media, ...(r.speed ? {speed: r.speed} : {}), ...(r.reason && r.fault ? {reason: r.reason} : {})} : {}; };
   if (nd.kind === "switch") {
-    const ports = S.spec.links.flatMap(l => l.slice(0, 2)).filter(r => typeof r === "string" && r.startsWith(dev + ":")).map(r => r.slice(dev.length + 1));
-    return {interfaces: ports.map(p => ({name: p, status: (nd.blocked || []).includes(p) ? "admin-down" : status(p)})),
-      mac: (d.mac || []).map(m => ({vlan: m.vlan || 1, mac: m.mac, port: m.port})), stp: d.stp || null};
+    // a hardware model has all its ports, cabled or not (they show as notconnect); a generic switch only the cabled ones
+    const ports = [...rows.keys()];
+    return {interfaces: ports.map(p => ({name: p, status: (nd.blocked || []).includes(p) ? "admin-down" : rows.get(p)?.fault ? "down" : status(p), ...extra(p)})),
+      mac: (d.mac || []).map(m => ({vlan: m.vlan || 1, mac: m.mac, port: m.port})), stp: d.stp || null, portSecurity: d.secure || []};
   }
   return {
-    interfaces: (d.ifaces || []).map(i => ({name: i.name, address: /^\d/.test(i.ip) ? i.ip : null, dhcp: nd.ifaces?.[i.name] === "dhcp", mac: i.mac, status: status(i.name)})),
+    interfaces: (d.ifaces || []).map(i => ({name: i.name, address: /^\d/.test(i.ip) ? i.ip : null, dhcp: nd.ifaces?.[i.name] === "dhcp", mac: i.mac, status: rows.get(i.name)?.fault ? "down" : status(i.name), ...extra(i.name)})),
     routes: ((S.sim.routes || {})[dev] || []).map(r => r.via === "connected" ? {prefix: r.dst, protocol: "connected", interface: r.iface}
       : {prefix: r.dst, protocol: "static", nextHop: r.via, interface: r.iface === "?" ? null : r.iface}),
     arp: (d.arp || []).map(a => ({ip: a.ip, mac: a.mac, interface: a.iface})),
@@ -506,7 +515,7 @@ export async function init() {
 /** The page's test and scripting seam: window.studio. `S` always reads the current state; assigning to it patches the state. */
 export const api = {
   S: new Proxy({}, {get: (_, k) => state[k], set: (_, k, v) => { set({[k]: v}); return true; }, has: (_, k) => k in state, ownKeys: () => Object.keys(state), getOwnPropertyDescriptor: (_, k) => ({value: state[k], enumerable: true, configurable: true})}),
-  dumpYaml, edit, addDevice, setTool, restoreAutosave, shareHash, loadShareHash, specJson, closeTab, load, rerun, goto, play, stop, setMode, inspectStep, jumpToKind, setAllFilters, setSimInterval, select, toggleCut, openConsole, runInConsole, openDeviceWindow, closeDeviceWindow, openDeviceDefault,
+  dumpYaml, edit, addDevice, setDeviceModel, setTool, restoreAutosave, shareHash, loadShareHash, specJson, closeTab, load, rerun, goto, play, stop, setMode, inspectStep, jumpToKind, setAllFilters, setSimInterval, select, toggleCut, openConsole, runInConsole, openDeviceWindow, closeDeviceWindow, openDeviceDefault,
 };
 
 // === map visuals === (PDU inspector state: `inspect` is null when closed, else {pin}: pin is a step index, or null to follow playback)

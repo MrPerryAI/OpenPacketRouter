@@ -53,7 +53,7 @@ playback.
 
 The row above the map is the editor.
 
-1. **+ Switch, + Router, + Host, + Server** add a device.
+1. **+ Switch, + Router, + Host, + Server** add a device. The small menu beside each button chooses its hardware model: a switch is an **S24** (24 Fast Ethernet ports and two fiber uplinks) unless you pick an S8 or an L3-24, a router an **R2**, a host a PC or a laptop, a server a SERVER. A model device has all its ports from the start; **Generic** gives the old kind whose ports appear as you cable it. Double-click a model device and open its **Physical** tab: the front panel has a link light on every port (green connected, amber blocked by spanning tree, red err-disabled or a wrong cable, off notconnect). Hover a port to see what is plugged into it, click it for its details.
 2. **Cable**: click two devices to connect them. **Delete**: click a cable or a device to remove it.
 3. **Select**: click a device and edit its hostname, addresses and gateway in the form in the Device box. Studio checks every change
    with the same validator as `openpacketrouter check` and shows the problem instead of applying a bad change.

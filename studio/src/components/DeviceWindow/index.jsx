@@ -1,14 +1,17 @@
 import {useEffect, useRef, useState} from "react";
-import {useStore, portState, toggleCut, openDeviceWindow, closeDeviceWindow} from "../../store.js";
+import {useStore, portState, currentState, toggleCut, openDeviceWindow, closeDeviceWindow} from "../../store.js";
 import Config from "./Config.jsx";
 import Desktop, {Terminal} from "./Desktop.jsx";
+import FrontPanel from "./FrontPanel.jsx";
+import {portsOf} from "../../ports.js";
+import {MODELS, nodeModelPorts} from "../../../../engine/src/models.js";
 
 const icons = import.meta.glob("../../assets/icons/*.svg", {eager: true, import: "default"});
 function DeviceImage({n}) {
   return <img alt="" src={icons[`../../assets/icons/${n.kind === "host" ? "pc" : n.kind}.svg`]} />;
 }
 function portsFor(S, n) {
-  const ports = new Map(Object.keys({...n.ifaces, ...n.vlans}).map(name => [name, {name, state: "down"}]));
+  const ports = new Map([...nodeModelPorts(n).map(p => p.name), ...Object.keys({...n.ifaces, ...n.vlans})].map(name => [name, {name, state: "down"}]));   // a hardware model's ports exist cabled or not
   S.spec.links.forEach((link, index) => link.slice(0, 2).forEach((end, side) => {
     if (!end.startsWith(n.name + ":")) return;
     const name = end.slice(n.name.length + 1), live = portState(S, n.name, name);
@@ -17,7 +20,40 @@ function portsFor(S, n) {
   }));
   return [...ports.values()];
 }
-function Physical({n, ports}) {
+const SPEED = (s, bits) => bits ? (bits >= 1e6 ? `${bits / 1e6} Mbit/s` : `${bits / 1000} kbit/s`) + " (clock rate)" : s ? (s >= 1000 ? `${s / 1000} Gbit/s` : `${s} Mbit/s`) : "-";
+/** Details of the selected port of a hardware model: what `show interfaces status` would say, and what it is plugged into. */
+function PortDetails({n, row}) {
+  if (!row) return <p className="fp-hint">Click a port to see its details. Hover to see what is plugged in.</p>;
+  const v = n.vlans?.[row.name];
+  return <div className="fp-details" data-port={row.name}>
+    <h3>{row.name} <small>{row.short}</small><span className={`fp-state ${row.led}`}>{row.status}</span></h3>
+    <dl>
+      <dt>Plugged into</dt><dd>{row.linkedTo ? <code>{row.linkedTo}</code> : "nothing"}</dd>
+      <dt>Cable</dt><dd>{row.linkedTo ? row.cable : "-"}</dd>
+      <dt>Port type</dt><dd>{row.media}{row.role ? `, ${row.role}` : ""}</dd>
+      <dt>Speed</dt><dd>{SPEED(row.speed, row.bitrate)}</dd>{row.dce !== undefined && <><dt>Serial end</dt><dd>{row.dce ? "DCE: supplies the clock" : "DTE: follows the clock"}</dd></>}
+      {n.kind === "switch" && <><dt>VLAN</dt><dd>{v?.trunk ? `Trunk, VLANs ${v.trunk.join(", ")}${v.native ? `, native ${v.native}` : ""}` : `Access, VLAN ${v?.access ?? 1}`}</dd></>}
+      {row.reason && <><dt>Why</dt><dd className={row.fault || row.status === "err-disabled" ? "bad" : ""}>{row.reason}</dd></>}
+    </dl>
+    {row.linkedTo && <button onClick={() => toggleCut(row.linkIndex)}>{row.cut ? "Restore cable" : "Cut cable"}</button>}
+  </div>;
+}
+function ModelPhysical({S, n}) {
+  const m = MODELS[n.model];
+  const d = (currentState(S) || {})[n.name], bad = new Set((d?.secure || []).filter(x => x.errdisabled).map(x => x.port));
+  const rows = portsOf(n, S.spec, {cut: S.cut, portState: p => portState(S, n.name, p), errDisabled: bad});
+  const [sel, setSel] = useState(() => (rows.find(r => r.linkedTo) || {}).name ?? null);   // opens on the first cabled port, so the details are never empty
+  const row = rows.find(r => r.name === sel) ?? null;
+  const up = rows.filter(r => r.status === "connected").length;
+  return <>
+    <div className="dw-device compact"><DeviceImage n={n}/><div><small>{m.title}</small><h2>{n.name}</h2>{up} of {rows.length} port{rows.length === 1 ? "" : "s"} connected</div><p>{m.about}</p></div>
+    <FrontPanel node={n} ports={rows} selected={sel} onSelect={name => setSel(sel === name ? null : name)} />
+    <ul className="fp-legend" aria-label="Port lights"><li><i className="led green"/>connected</li><li><i className="led amber"/>blocked (spanning tree)</li><li><i className="led red"/>err-disabled or wrong cable</li><li><i className="led off"/>notconnect</li></ul>
+    <PortDetails n={n} row={row}/>
+  </>;
+}
+function Physical({n, ports, S}) {
+  if (MODELS[n.model]) return <ModelPhysical S={S} n={n}/>;
   return <><div className="dw-device"><DeviceImage n={n}/><div><small>{n.kind}</small><h2>{n.name}</h2>{ports.filter(p => p.peer).length} connected · {ports.length} ports</div></div>
     <h3>Ports</h3><div className="dw-ports">{ports.map(p => {
       const vlan = n.vlans?.[p.name];
@@ -28,17 +64,17 @@ function Physical({n, ports}) {
 }
 // A new window starts centred-ish and steps down and right by its cascade slot (the store hands out the first free one), and is
 // clamped so the whole window starts inside the viewport.
-function startPos(slot) {
-  const w = Math.min(720, innerWidth * .98), h = Math.min(520, innerHeight * .94), off = (slot % 8) * 28;
+function startPos(slot, big) {
+  const w = Math.min(big ? 900 : 720, innerWidth * .98), h = Math.min(big ? 640 : 520, innerHeight * .94), off = (slot % 8) * 28;
   return {left: Math.round(Math.max(4, Math.min(innerWidth - w - 4, (innerWidth - w) / 2 - 60 + off))), top: Math.round(Math.max(4, Math.min(innerHeight - h - 4, (innerHeight - h) * .3 + off)))};
 }
 function DeviceWindow({S, n, w, depth, front}) {
   const tabs = ["Physical", ...(n.kind === "host" ? [] : ["Config"]), "CLI", ...(n.kind === "switch" ? [] : ["Desktop"])];
   const [tab, setTab] = useState(tabs.includes(w.tab) ? w.tab : "Physical"), box = useRef(null), drag = useRef(null);
   useEffect(() => { if (w.req && tabs.includes(w.tab)) setTab(w.tab); }, [w.req]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const [start] = useState(() => startPos(w.slot || 0));
+  const [start] = useState(() => startPos(w.slot || 0, !!MODELS[n.model]));
   const ports = portsFor(S, n);
-  return <section ref={box} role="dialog" aria-label={n.name+' device window'} className={'dw-window'+(front?' active':'')} style={{...start,zIndex:20+depth}}
+  return <section ref={box} role="dialog" aria-label={n.name+' device window'} className={'dw-window'+(front?' active':'')+(MODELS[n.model]?' dw-model':'')} style={{...start,zIndex:20+depth}}
     onPointerDownCapture={() => openDeviceWindow(n.name)} onFocusCapture={() => openDeviceWindow(n.name)}>
     <header className="dw-title" onPointerDown={e => {
       if (e.target.closest("button") || e.button !== 0) return;
@@ -51,7 +87,7 @@ function DeviceWindow({S, n, w, depth, front}) {
     }}><DeviceImage n={n}/><strong>{n.name}</strong><small>{n.kind}</small><button aria-label={'Close '+n.name} onClick={() => closeDeviceWindow(n.name)}>×</button></header>
     <nav role="tablist">{tabs.map(t => <button role="tab" aria-selected={tab===t} key={t} disabled={t==="Desktop" && n.kind==="router"} title={t==="Desktop" && n.kind==="router" ? "Desktop tools are available on hosts and servers" : undefined} onClick={() => setTab(t)}>{t}</button>)}</nav>
     <div className="dw-body" role="tabpanel">
-      <div hidden={tab!=="Physical"}><Physical n={n} ports={ports}/></div>
+      <div hidden={tab!=="Physical"}><Physical S={S} n={n} ports={ports}/></div>
       {tabs.includes("Config") && <div hidden={tab!=="Config"}><Config n={n} ports={ports}/></div>}
       {tab==="CLI" && <Terminal n={n} cli/>}
       {["host","server"].includes(n.kind) && <div hidden={tab!=="Desktop"}><Desktop n={n} S={S}/></div>}
