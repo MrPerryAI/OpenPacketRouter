@@ -78,4 +78,37 @@ try {
   await page.waitForTimeout(300);
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot("11-hero");
+  await ready("routed-lan-dns");                                       // 12: a Device window (Desktop > Command Prompt after a ping)
+  await page.evaluate(() => { window.studio.openDeviceDefault("PC1"); });
+  await page.getByRole("button", {name: "Command Prompt"}).click();
+  await page.getByLabel("Prompt command").fill("ping 10.0.0.1"); await page.getByLabel("Prompt command").press("Enter");
+  await page.waitForTimeout(300);
+  await shot("12-device-window");
+  await ready("nat-lab");                                              // 13: Simulation mode, the inspector open on a frame
+  await page.evaluate(() => window.studio.setMode("sim"));
+  await page.reload(); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await page.evaluate(() => { const S = window.studio.S, i = S.sim.steps.findIndex(x => x.kind === "tcp" || x.kind === "http"); window.studio.goto(Math.max(i, 0)); window.studio.inspectStep(Math.max(i, 0)); });
+  await page.waitForTimeout(400);
+  await shot("13-simulation-inspector");
+  await page.evaluate(() => window.studio.setMode("realtime"));
+  if (process.env.FINAL_DIR) {                                         // 1600x1000 set for review
+    const fin = process.env.FINAL_DIR; fs.mkdirSync(fin, {recursive: true});
+    const fshot = async name => { await page.screenshot({path: path.join(fin, name)}); console.log("saved final", name); };
+    await page.setViewportSize({width: 1600, height: 1000});
+    await page.evaluate(() => window.studio.setMode("realtime"));
+    await ready("ospf-areas"); await page.waitForTimeout(300); await fshot("1-ospf-areas-at-rest.png");
+    await page.evaluate(() => window.studio.setMode("sim"));
+    await ready("nat-lab");
+    await page.evaluate(() => { const S = window.studio.S, steps = S.sim.steps, i = steps.findIndex(x => x.kind === "http" || x.kind === "tcp");
+      const mid = i >= 0 ? i : Math.floor(steps.length / 2); window.studio.goto(mid); window.studio.inspectStep(mid); });
+    await page.waitForTimeout(500); await fshot("2-nat-lab-simulation-inspector.png");
+    await page.evaluate(() => { window.studio.closeInspector(); window.studio.setMode("sim"); });
+    await ready("routed-lan-dns");
+    await page.evaluate(() => window.studio.openDeviceDefault("PC1"));
+    await page.getByRole("button", {name: "Command Prompt"}).click();
+    await page.getByLabel("Prompt command").fill("ping 10.0.0.1"); await page.getByLabel("Prompt command").press("Enter");
+    await page.evaluate(() => { const w = document.querySelector(".dw-window"); w.style.left = (innerWidth - w.offsetWidth - 14) + "px"; w.style.top = "112px"; });   // over the side column, map and event list stay visible
+    await page.waitForTimeout(500); await fshot("3-routed-lan-dns-desktop-ping.png");
+    await page.evaluate(() => window.studio.setMode("realtime"));
+  }
 } finally { await browser.close(); server.close(); }

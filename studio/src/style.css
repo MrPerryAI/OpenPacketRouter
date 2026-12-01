@@ -399,4 +399,6 @@ main { gap: var(--opr-gap); padding: var(--opr-gap); }
 .console { border-radius: var(--opr-radius-lg); }
 .guide pre, .dw-log pre, .dw-page { border-radius: var(--opr-radius); }
 :focus-visible { outline-color: #439e9a; }
+/* the inspector sits over the side column (same 400 px width and 14 px margin), below the toolbar, so it leaves the map uncovered */
+.pdu { top: 104px; right: 14px; width: 400px; max-height: calc(100vh - 124px); }
 /* === end theme === */
