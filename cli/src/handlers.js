@@ -16,6 +16,8 @@ const cidrOf = (args) => {   // [prefix] or [ip, mask]
 const ospfG = ctx => { need(M.ospf(ctx.model), "OSPF is not running: use router ospf first"); return M.ospf(ctx.model); };
 const TIMERS = new Set(["hello-interval", "dead-interval", "retransmission-interval"]);
 const ospfIfCtx = ctx => { need(M.ospf(ctx.model), "OSPF is not running: use router ospf first"); return M.ospfIf(ctx.model, curIface(ctx).config.name); };
+/** Is the selected port serial: by its own `media serial`, or because the hardware model made it a serial port (services.hardware.media). */
+const isSerial = ctx => (curIface(ctx)["openpacketrouter:media"] ?? M.services(ctx.model).hardware?.media?.[ctx.s.iface]) === "serial";
 const curIface = ctx => { need(ctx.s.iface, "No interface selected"); return M.iface(ctx.model, ctx.s.iface); };
 const ripng = ctx => { need(ctx.s.router === "ripng" && M.services(ctx.model).ripng, "Not in RIPng configuration"); return M.services(ctx.model).ripng; };
 const rip = ctx => { need(ctx.s.router === "rip" && M.services(ctx.model).rip, "Not in RIP configuration"); return M.services(ctx.model).rip; };
@@ -59,7 +61,9 @@ export const HANDLERS = {
   "system.hostname": (ctx, [name]) => { ctx.model.system.config.hostname = name; },
 
   // ---- interfaces
-  "interface.select": (ctx, [name]) => { M.iface(ctx.model, name); ctx.s.iface = name; },
+  "interface.select": (ctx, [name]) => { M.iface(ctx.model, name); ctx.s.iface = name; ctx.s.range = null; },
+  // `interface range fa0/1 - 12`: the session then runs each interface command on every port of the range (cli/src/session.js)
+  "interface.range": (ctx, [names]) => { need(names.length, "That range has no interfaces"); for (const n of names) M.iface(ctx.model, n); ctx.s.iface = names[0]; ctx.s.range = names.length > 1 ? names : null; },
   "interface.shutdown": ctx => { curIface(ctx).config.enabled = false; },
   "interface.no-shutdown": ctx => { curIface(ctx).config.enabled = true; },
   "interface.description": (ctx, [text]) => { curIface(ctx).config.description = text; },
@@ -240,9 +244,9 @@ export const HANDLERS = {
   // ---- cables (a teaching model, engine/src/cable.js): media of a port, clock rate and encapsulation of a serial port, mdix for the device
   "media.set": (ctx, args, media) => { curIface(ctx)["openpacketrouter:media"] = media; },
   "media.remove": ctx => { const i = curIface(ctx); delete i["openpacketrouter:media"]; delete i["openpacketrouter:clock-rate"]; delete i["openpacketrouter:encapsulation"]; },
-  "serial.clock-rate": (ctx, [bps]) => { need(curIface(ctx)["openpacketrouter:media"] === "serial", "That is not a serial port: use \"media serial\" on it first"); curIface(ctx)["openpacketrouter:clock-rate"] = bps; },
+  "serial.clock-rate": (ctx, [bps]) => { need(isSerial(ctx), "That is not a serial port: use \"media serial\" on it first"); curIface(ctx)["openpacketrouter:clock-rate"] = bps; },
   "serial.no-clock-rate": ctx => { delete curIface(ctx)["openpacketrouter:clock-rate"]; },
-  "serial.encapsulation": (ctx, args, enc) => { need(curIface(ctx)["openpacketrouter:media"] === "serial", "That is not a serial port: use \"media serial\" on it first"); curIface(ctx)["openpacketrouter:encapsulation"] = enc; },
+  "serial.encapsulation": (ctx, args, enc) => { need(isSerial(ctx), "That is not a serial port: use \"media serial\" on it first"); curIface(ctx)["openpacketrouter:encapsulation"] = enc; },
   "serial.no-encapsulation": ctx => { delete curIface(ctx)["openpacketrouter:encapsulation"]; },
   "mdix.auto": ctx => { M.services(ctx.model).autoMdix = true; },
   "mdix.no-auto": ctx => { delete M.services(ctx.model).autoMdix; },

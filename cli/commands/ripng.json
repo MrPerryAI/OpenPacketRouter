@@ -58,7 +58,7 @@
    ],
    "syntax": "network IFNAME",
    "args": {
-    "IFNAME": "word"
+    "IFNAME": "ifname"
    },
    "handler": "ripng.network",
    "help": {
@@ -92,7 +92,7 @@
    ],
    "syntax": "no network IFNAME",
    "args": {
-    "IFNAME": "word"
+    "IFNAME": "ifname"
    },
    "handler": "ripng.no-network",
    "help": {
@@ -108,7 +108,7 @@
    ],
    "syntax": "passive-interface IFNAME",
    "args": {
-    "IFNAME": "word"
+    "IFNAME": "ifname"
    },
    "handler": "ripng.passive",
    "help": {
@@ -125,7 +125,7 @@
    ],
    "syntax": "no passive-interface IFNAME",
    "args": {
-    "IFNAME": "word"
+    "IFNAME": "ifname"
    },
    "handler": "ripng.no-passive",
    "help": {

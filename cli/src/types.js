@@ -2,7 +2,7 @@
 // Each type: {hint, help, test(word, ctx) -> boolean, normalize?(word, ctx) -> value, complete?(ctx) -> [words]}.
 // `hint` is what `?` shows in place of the argument; `help` is the default help line for it.
 
-import {addr6} from "./engine-modules.js";
+import {addr6, models} from "./engine-modules.js";
 const {isIp6, isCidr6} = addr6;
 const IP_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 export const isIp = s => IP_RE.test(s) && s.split(".").every(o => +o <= 255);
@@ -58,11 +58,32 @@ const uint = (lo, hi) => ({hint: `<${lo}-${hi}>`, help: "Number", test: s => /^\
 // VLAN interfaces (SVI vlan10) and subinterfaces (eth0.10) may be created by naming them
 const VIFNAME_RE = /^(vlan\d+|Po\d+|[A-Za-z][A-Za-z0-9_-]*\.\d+)$/;
 const IFNAME_RE = /^[A-Za-z][\w./-]*$/;
-function matchPort(word, ctx) {
-  const ports = ctx.ports();
-  if (ports.includes(word)) return word;
-  const hits = ports.filter(p => p.toLowerCase().startsWith(word.toLowerCase()));
-  return hits.length === 1 ? hits[0] : null;
+// An exact name, a unique prefix, or the short form of a standard name: fa0/1, Gi0/2, g1/0/24, s0/1/0 (see resolvePortName in engine/src/models.js).
+const matchPort = (word, ctx) => models.resolvePortName(ctx.ports(), word);
+
+/**
+ * "fa0/1-12", "g0/1-2,fa0/5", "fa0/1-fa0/4" (the session joins `interface range fa0/1 - 12` into one word) -> the full port names, or {error}.
+ * A range runs over the LAST number of a name: fa0/1-12 is FastEthernet0/1 to FastEthernet0/12, g1/0/1-4 is GigabitEthernet1/0/1 to 1/0/4.
+ */
+export function parseRange(word, ctx) {
+  const ports = ctx.ports(), out = [];
+  const lastNum = n => /^(.*?)(\d+)$/.exec(n);
+  for (const item of word.split(",")) {
+    if (!item) return {error: "an empty item (a comma with nothing after it)"};
+    const single = matchPort(item, ctx);
+    if (single) { out.push(single); continue; }
+    const cut = item.indexOf("-");
+    if (cut <= 0 || cut === item.length - 1) return {error: `no interface ${item}`};
+    const a = matchPort(item.slice(0, cut), ctx); if (!a) return {error: `no interface ${item.slice(0, cut)}`};
+    const from = lastNum(a); if (!from) return {error: `${a} has no number to range over`};
+    const endWord = item.slice(cut + 1);
+    let to;
+    if (/^\d+$/.test(endWord)) to = +endWord;
+    else { const b = matchPort(endWord, ctx); const t = b && lastNum(b); if (!t || t[1] !== from[1]) return {error: `${endWord} is not on the same card as ${a}`}; to = +t[2]; }
+    if (to < +from[2]) return {error: `${item}: the range runs backwards`};
+    for (let k = +from[2]; k <= to; k++) { const name = from[1] + k; if (!ports.includes(name)) return {error: `no interface ${name}`}; out.push(name); }
+  }
+  return {ports: [...new Set(out)]};
 }
 
 export const TYPES = {
@@ -82,6 +103,12 @@ export const TYPES = {
     hint: "IFNAME", help: "Interface name",
     test: (s, ctx) => matchPort(s, ctx) !== null || (ctx.canCreatePorts && IFNAME_RE.test(s)) || VIFNAME_RE.test(s),
     normalize: (s, ctx) => matchPort(s, ctx) ?? s,
+    complete: ctx => ctx.ports(),
+  },
+  "ifrange": {
+    hint: "RANGE", help: "Interfaces: fa0/1 - 12, or g0/1 - 2, fa0/5",
+    test: (s, ctx) => !!parseRange(s, ctx).ports,
+    normalize: (s, ctx) => parseRange(s, ctx).ports,
     complete: ctx => ctx.ports(),
   },
   "acl-endpoint": {hint: "any|HOST|PREFIX[:PORT]", help: "who: any, one address, or a prefix; tcp/udp may add :PORT or :LOW-HIGH", test: s => aclEndpoint(s) !== null},

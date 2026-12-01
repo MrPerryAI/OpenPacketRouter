@@ -11,7 +11,7 @@
 // vlans, spanning tree <-> stp, shutdown on a switch port <-> blocked, shaping <-> the cable's shape/shapeBack,
 // helper addresses <-> services.dhcpRelay, DNS / DHCP pools / TCP echo <-> services.*.
 
-import {addr, addr6, spec as specMod} from "../engine-modules.js";
+import {addr, addr6, spec as specMod, models} from "../engine-modules.js";
 const {validateSpec, loadSpec, ACTIONS} = specMod;
 const {intToIp, inSubnet} = addr;
 const {parseCidr6, intToIp6, ip6ToInt, inSubnet6} = addr6;
@@ -26,7 +26,8 @@ export function portsOf(spec, device) {
   const n = spec.nodes.find(x => x.name === device); if (!n) return [];
   const cabled = [];
   for (const l of spec.links) for (const r of l.slice(0, 2)) if (typeof r === "string" && r.startsWith(device + ":")) cabled.push(r.slice(device.length + 1));
-  return n.kind === "switch" ? [...new Set([...cabled, ...Object.keys(n.ifaces || {})])] : [...new Set([...cabled, ...Object.keys(n.ifaces || {}), ...Object.keys(n.ifaces6 || {}), ...(n.slaac || []), ...Object.keys(n.ra || {})])];   // cable order: stable
+  const own = models.nodeModelPorts(n).map(p => p.name);   // a hardware model's fixed ports come first, in the model's order, cabled or not
+  return [...new Set([...own, ...(n.kind === "switch" ? [...cabled, ...Object.keys(n.ifaces || {})] : [...cabled, ...Object.keys(n.ifaces || {}), ...Object.keys(n.ifaces6 || {}), ...(n.slaac || []), ...Object.keys(n.ra || {})])])];   // then cable order: stable
 }
 const linkIndex = (spec, device, port) => spec.links.findIndex(l => l[0] === ref(device, port) || l[1] === ref(device, port));
 
@@ -144,7 +145,8 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
       }
     }
   }
-  if (n.autoMdix) M.services(m).autoMdix = true;   // cables (engine/src/cable.js): the port media, and a serial port's clock rate and framing
+  if (models.autoMdixOf(n)) M.services(m).autoMdix = true;   // (a hardware model has a default, models.js) cables (engine/src/cable.js): the port media, and a serial port's clock rate and framing
+  if (models.modelOf(n)) M.services(m).hardware = {model: n.model, autoMdix: models.modelOf(n).autoMdix, media: Object.fromEntries(models.nodeModelPorts(n).map(p => [p.name, p.media]))};   // fixed hardware: not a setting (cli/src/render.js prints it as a comment)
   for (const [p, v] of Object.entries(n.media || {})) M.iface(m, p)["openpacketrouter:media"] = v;
   for (const [p, v] of Object.entries(n.clockRate || {})) M.iface(m, p)["openpacketrouter:clock-rate"] = v;
   for (const [p, v] of Object.entries(n.encapsulation || {})) M.iface(m, p)["openpacketrouter:encapsulation"] = v;
@@ -337,7 +339,10 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     }
   }
 
-  if (M.services(m).autoMdix) n.autoMdix = true;
+  {   // a hardware model's own default autoMdix is not written; a different choice is, as an explicit true/false
+    const eff = !!M.services(m).autoMdix, mdl = models.modelOf(old);
+    if (mdl) { if (eff !== mdl.autoMdix || old.autoMdix === eff) n.autoMdix = eff; } else if (eff) n.autoMdix = true;
+  }
   for (const [key, leaf] of [["media", "openpacketrouter:media"], ["clockRate", "openpacketrouter:clock-rate"], ["encapsulation", "openpacketrouter:encapsulation"]]) {
     const v = {}; for (const p of Object.keys(ifs)) if (ifs[p][leaf] !== undefined) v[p] = ifs[p][leaf];
     if (Object.keys(v).length) n[key] = v;
@@ -418,12 +423,17 @@ function routes6Of(n) {
 export function stateOf(net, device, spec) {
   const n = net.node(device); if (!n) return {};
   const cabledUp = p => { const i = n.ifaces[p]; return !!(i && i.link && i.link.up !== false); };
+  // the port's media and rated speed (a hardware model says both, models.js): `show interfaces status` reads them
+  // (a link runs at the slower of its two ports: a Gigabit port on a Fast Ethernet one gives 100)
+  const rate = (dev, port) => models.nodeModelPorts((spec?.nodes || []).find(x => x.name === dev)).find(x => x.name === port)?.speed ?? null;
+  const portInfo = p => { const peer = n.ifaces[p]?.peer, own = rate(device, p), other = peer ? rate(peer.node.name, peer.name) : null;
+    return {media: n.ifaces[p]?.media ?? "copper", ...(own ? {speed: other ? Math.min(own, other) : own} : {})}; };
   if (n.kind === "switch") {
     const svis = n.l3 ? Object.values(n.l3.ifaces) : [];
     // An SVI is up while some cabled, forwarding port carries its VLAN (as a Linux vlan device on a bridge follows its ports).
     const sviUp = i => Object.keys(n.ifaces).some(p => cabledUp(p) && !n.blocked.has(p) && n.vcfg(p).member.has(i.vid));
     const base = {
-      interfaces: [...Object.keys(n.ifaces).map(p => ({name: p, status: !cabledUp(p) ? "down" : n.blocked.has(p) ? "admin-down" : "up", ...(n.ifaces[p].link?.reason ? {reason: n.ifaces[p].link.reason} : {})})),
+      interfaces: [...Object.keys(n.ifaces).map(p => ({name: p, status: !cabledUp(p) ? "down" : n.blocked.has(p) ? "admin-down" : "up", ...(n.ifaces[p].link?.reason ? {reason: n.ifaces[p].link.reason} : {}), ...portInfo(p)})),
         ...svis.map(i => ({name: i.name, address: i.ip ? `${i.ip}/${i.prefix}` : null, mac: i.mac, status: sviUp(i) ? "up" : "down"}))],
       portSecurity: n.portSecurity(),
       stormControl: n.stormControl(),
@@ -437,7 +447,7 @@ export function stateOf(net, device, spec) {
   }
   const routes = routesOf(n);
   return {
-    interfaces: Object.values(n.ifaces).map(i => ({name: i.name, address: i.ip ? `${i.ip}/${i.prefix}` : null, dhcp: !!i.dhcp, mac: i.mac,
+    interfaces: Object.values(n.ifaces).map(i => ({name: i.name, address: i.ip ? `${i.ip}/${i.prefix}` : null, dhcp: !!i.dhcp, mac: i.mac, ...portInfo(i.name),
       status: !i.link ? "down" : i.link.reason ? "down" : i.link.up === false ? "admin-down" : "up",
       ...(i.link && i.link.reason ? {reason: i.link.reason} : {}),
       ...(i.serial ? {media: "serial", serial: {line: i.link && (i.link.up !== false || i.link.reason) ? "up" : "down", protocol: i.link && i.link.up !== false ? "up" : "down", encapsulation: i.serial.encap, clockRate: i.serial.clockRate, dce: !!i.serial.dce}} : {})})),

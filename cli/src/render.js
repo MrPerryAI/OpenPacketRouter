@@ -19,7 +19,11 @@ export function configLines(model, {kind, ports}) {
     for (const [p, d] of Object.entries(s.sources)) out.push(`monitor session ${n} source interface ${p} ${d}`);
     out.push("!");
   }
-  if (M.services(model).autoMdix) out.push("mdix auto", "!");
+  {   // a hardware model (engine/src/models.js) is fixed: a comment names it; its own autoMdix default is not a setting, a different choice is
+    const hw = M.services(model).hardware, mdix = !!M.services(model).autoMdix;
+    if (hw) out.splice(1, 0, `! hardware model ${hw.model} (fixed ports; not a command)`);
+    if (hw ? mdix !== hw.autoMdix : mdix) out.push(mdix ? "mdix auto" : "no mdix auto", "!");
+  }
   if (!sw && M.services(model).dad) out.push("ipv6 dad", "!");
   if (sw && M.services(model).dhcpSnooping) out.push("ip dhcp snooping", "!");
   if (sw && M.stpEnabled(model)) {

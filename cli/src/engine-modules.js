@@ -5,4 +5,4 @@
 
 const load = (name) => import("../../engine/src/" + name).catch(() => import("@openpacketrouter/engine/src/" + name));
 
-export const [addr, addr6, spec, yaml] = await Promise.all(["addr.js", "addr6.js", "spec.js", "yaml.js"].map(load));
+export const [addr, addr6, spec, yaml, models] = await Promise.all(["addr.js", "addr6.js", "spec.js", "yaml.js", "models.js"].map(load));

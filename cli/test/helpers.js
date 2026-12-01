@@ -26,8 +26,9 @@ export function allSpecs() {
 export function blankDevice(spec, device) {
   const s = JSON.parse(JSON.stringify(spec));
   const i = s.nodes.findIndex(n => n.name === device);
-  const {kind, about} = s.nodes[i];
-  s.nodes[i] = {name: "NEW", kind, ...(about !== undefined ? {about} : {})};
+  const {kind, about, model} = s.nodes[i];
+  // a hardware model is fixed hardware, not configuration: the blank device is the same box with nothing configured (engine/src/models.js)
+  s.nodes[i] = {name: "NEW", kind, ...(about !== undefined ? {about} : {}), ...(model !== undefined ? {model} : {})};
   s.links = s.links.map(l => {
     const out = l.map(x => typeof x === "string" && x.startsWith(device + ":") ? "NEW" + x.slice(device.length) : x);
     if (out[3]) {

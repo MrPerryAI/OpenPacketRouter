@@ -114,6 +114,7 @@ Selecting an interface; turning it off and on; addresses; shaping.
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
 | `interface IFNAME` | config | all devices | Configure one interface |
+| `interface range RANGE` | config | all devices | Configure one interface. With `range`: Configure several interfaces at once: the commands that follow apply to every port of the range. |
 | `shutdown` | interface | all devices | Turn this interface off |
 | `no shutdown` | interface | all devices | Undo a setting. With `shutdown`: Turn this interface back on. |
 | `description TEXT` | interface | all devices | A note about this interface (one word) |
@@ -401,6 +402,7 @@ Show commands. Every one also takes | json, | include WORD and | exclude WORD.
 | `show version` | user, privileged | all devices | Show status and settings. With `version`: Software, device kind and backend. |
 | `show interfaces` | user, privileged | all devices | Details of every interface: state, MAC, addresses, VLANs, shaping |
 | `show interfaces IFNAME` | user, privileged | all devices | Details of every interface: state, MAC, addresses, VLANs, shaping |
+| `show interfaces status` | user, privileged | all devices | Details of every interface: state, MAC, addresses, VLANs, shaping. With `status`: One line per port: description, connected or not, VLAN, speed and port type. |
 | `show interface brief` | user, privileged | all devices | Interfaces. With `brief`: One line per interface. |
 | `show ip interface brief` | user, privileged | all devices | IPv4 status. With `interface`: Interfaces; `brief`: One line per interface. |
 | `show ip route` | user, privileged | routers, hosts, servers, switches | Routing table: where each network is sent |
