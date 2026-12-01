@@ -21,20 +21,36 @@ let failures = 0;
 const check = (ok, what, detail = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${what}${detail ? "  (" + detail + ")" : ""}`); if (!ok) failures++; };
 
 const TYPES = {".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".md": "text/markdown"};
+function asset(url) {
+  const pathname = decodeURIComponent(new URL(url, "http://localhost").pathname);
+  const file = path.resolve(dist, "." + pathname + (pathname.endsWith("/") ? "index.html" : ""));
+  return file.startsWith(dist + path.sep) && fs.existsSync(file) && fs.statSync(file).isFile() ? file : null;
+}
 const server = http.createServer((req, res) => {
-  const p = path.join(dist, decodeURIComponent(new URL(req.url, "http://x").pathname));
-  const f = p.endsWith("/") ? path.join(p, "index.html") : p;
-  if (!f.startsWith(dist) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end(); }
-  res.writeHead(200, {"content-type": TYPES[path.extname(f)] || "application/octet-stream"}); fs.createReadStream(f).pipe(res);
+  const file = asset(req.url);
+  if (!file) { res.writeHead(404); return res.end(); }
+  res.writeHead(200, {"content-type": TYPES[path.extname(file)] || "application/octet-stream"});
+  fs.createReadStream(file).pipe(res);
 });
-await new Promise(r => server.listen(0, "127.0.0.1", r));
-const BASE = `http://127.0.0.1:${server.address().port}/`;   // the built app: studio/dist, with examples/ and docs/labs/ copied beside it
+// Some classroom and CI sandboxes prohibit listening even on localhost. In that case Playwright
+// fulfills requests from the same dist files, retaining the browser origin and real navigation.
+try {
+  await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+} catch (error) {
+  if (error.code !== "EPERM") throw error;
+}
+const BASE = server.listening ? `http://127.0.0.1:${server.address().port}/` : "http://127.0.0.1/";
 
 const labs = fs.readdirSync(path.join(root, "examples")).filter(d => fs.existsSync(path.join(root, "examples", d, "spec.json"))).sort();
 const shots = process.env.SCREENSHOT;
 const browser = await chromium.launch({args: process.platform === "darwin" ? ["--single-process"] : []});
 try {
   const page = await (await browser.newContext({viewport: {width: 1440, height: 950}})).newPage();
+  if (!server.listening) await page.route(BASE + "**", route => {
+    const file = asset(route.request().url());
+    return file ? route.fulfill({path: file, contentType: TYPES[path.extname(file)] || "application/octet-stream"})
+      : route.fulfill({status: 404, body: ""});
+  });
   const errors = [];
   page.on("pageerror", e => errors.push(String(e)));
   page.on("console", m => { if (m.type() === "error" && !/favicon|404/.test(m.text())) errors.push(m.text()); });
@@ -491,6 +507,55 @@ try {
   await page.click("#share"); await page.waitForFunction(() => document.querySelector("#shareMsg").textContent);
   check(/Link copied|Copy the link/.test(await page.textContent("#shareMsg")) && (await page.evaluate(() => location.hash)).startsWith("#share="), "the Share link button puts the link in the address bar");
 
+  await page.goto(BASE + "?lab=routed-lan-dns");
+  await page.waitForFunction(() => document.body.dataset.ready === "1");
+  const openDevice = async name => {
+    await page.evaluate(name => window.studio.select(name), name);
+    await page.getByRole("button", {name: "Open device", exact: true}).click();
+    return page.getByRole("dialog", {name: name + " device window"});
+  };
+  const captureWindow = async file => {
+    if (!process.env.DEVICE_SHOTS) return;
+    fs.mkdirSync(process.env.DEVICE_SHOTS, {recursive:true});
+    await page.evaluate(() => window.scrollTo(0,0));
+    await page.screenshot({path:path.join(process.env.DEVICE_SHOTS,file)});
+  };
+  await page.setViewportSize({width:1600,height:1000});
+  const router = await openDevice("R1");
+  check(await router.getByRole("tab").count() === 4, "router has four device tabs");
+  await router.getByRole("tab", {name:"Config"}).click();
+  await router.getByRole("button", {name:"Interfaces",exact:true}).click();
+  await router.getByLabel("IPv4 address / prefix").fill("10.0.0.1/25");
+  await router.getByRole("button",{name:"Apply",exact:true}).click();
+  check((await router.locator(".dw-log").innerText()).includes("ip address 10.0.0.1/25") &&
+    await page.evaluate(() => window.studio.S.spec.nodes.find(n=>n.name==="R1").ifaces.eth0==="10.0.0.1/25"), "Equivalent commands show the applied CLI change");
+  await captureWindow("router-config.png");
+  await router.getByRole("button",{name:"Close R1"}).click();
+  const host = await openDevice("PC1");
+  await host.getByRole("tab",{name:"Desktop"}).click();
+  await host.getByLabel("IPv4 address / prefix").fill("10.0.0.11/24");
+  await host.getByRole("button",{name:"Apply settings"}).click();
+  check((await page.locator("#device").innerText()).includes("10.0.0.11"), "Desktop address change updates device panel");
+  await host.getByRole("button",{name:"Command Prompt"}).click();
+  await host.getByLabel("Prompt command").fill("ping 10.0.0.1");
+  await host.getByLabel("Prompt command").press("Enter");
+  check((await host.innerText()).includes("Reply from 10.0.0.1"), "Desktop ping prints the engine reply");
+  await captureWindow("host-command-prompt.png");
+  await host.getByRole("button",{name:"Close PC1"}).click();
+  await page.goto(BASE + "?lab=vlans");
+  await page.waitForFunction(() => document.body.dataset.ready === "1");
+  const swWindow = await openDevice("SW1");
+  check(await swWindow.getByRole("tab").count() === 3, "switch has three device tabs");
+  await captureWindow("switch-physical.png");
+
+  const httpSpec = JSON.parse(fs.readFileSync(path.join(root,"validate/tcp/tcp-http.json"),"utf8"));
+  await page.evaluate(spec => window.studio.load(spec),httpSpec);
+  const client = await openDevice("C");
+  await client.getByRole("tab",{name:"Desktop"}).click();
+  await client.getByRole("button",{name:"Web Browser"}).click();
+  await client.getByLabel("Address",{exact:true}).fill("http://10.0.0.2/");
+  await client.getByRole("button",{name:"Fetch"}).click();
+  check((await client.innerText()).includes("HTTP 200") && (await client.innerText()).includes("hello from S"),"browser receives the simulated HTTP page");
   // a spec with an error is reported, not thrown
   const bad = await page.evaluate(() => { const ok = window.studio.load({nodes: [{name: "X", kind: "toaster"}], links: []});
     return {ok, text: document.querySelector("#errors").textContent}; });
