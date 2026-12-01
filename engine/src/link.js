@@ -13,6 +13,7 @@
 
 /** Bytes a frame occupies at the qdisc (Ethernet header + payload, no FCS), as Linux counts skb->len. */
 export function frameBytes(f) {
+  if (f.type === "hdlc" || f.type === "ppp") return frameBytes({type: f.proto, ip: f.ip}) - 14 + 6;   // serial framing (a teaching model, network.js): 4 header bytes + the IP packet + 2 FCS, no Ethernet header
   if (f.type === "arp") return 42;
   const tag = f.vlan !== undefined ? 4 : 0;
   // Non-IP protocols. Linux hands the qdisc an skb of Ethernet header + (802.3 LLC for spanning tree) + PDU, no FCS.
@@ -91,6 +92,33 @@ export class TokenBucket {
       wire(frame);
     }
   }
+}
+
+/** A serial line's transmitter (a teaching model: Linux has no HDLC): frames leave one at a time, each taking its length / rate
+ *  to serialize, in order, with a queue of `limit` bytes in front (frames that would overflow it are dropped). Unlike the token
+ *  bucket there is no burst allowance, so even the first frame after a pause takes its full serialization time. It sits in
+ *  `iface.shaper` like the other egress models, so queue drops and stats work the same way. */
+export class LineRate {
+  constructor({rate, limit}) { this.rate = parseRate(rate); this.limit = limit; this.queue = []; this.backlog = 0; this.busy = false; this.sent = 0; this.dropped = 0; }
+  flush() {}
+  enqueue(net, frame, wire, who) {
+    const len = frameBytes(frame);
+    if (this.backlog + len > this.limit) { this.dropped++; net.log(who, "queue-drop", `queue full (${this.backlog}+${len} > ${this.limit} bytes): dropped a frame`); return; }
+    this.queue.push({frame, len}); this.backlog += len;
+    this.pump(net, wire);
+  }
+  pump(net, wire) {
+    if (this.busy || !this.queue.length) return;
+    const {frame, len} = this.queue[0]; this.busy = true;
+    net._after(len * 8 / this.rate, () => { this.queue.shift(); this.backlog -= len; this.sent++; this.busy = false; wire(frame); this.pump(net, wire); });
+  }
+}
+/** Put a serial line's transmitter on the egress of `ref` ("node:iface"). */
+export function lineRate(net, ref, params) {
+  const [n, i] = ref.split(":"); const iface = net.node(n).ifaces[i];
+  if (!iface) throw new Error(`${ref}: no such interface`);
+  iface.shaper = new LineRate(params);
+  return iface.shaper;
 }
 
 /** Shape the egress of `ref` ("node:iface"): {rate, burst, limit}. */

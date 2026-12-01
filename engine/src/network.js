@@ -28,7 +28,8 @@ import {Channel, LACP_MAC} from "./lacp.js";
 import {dhcpServer, dhcpRelay} from "./dhcp.js";
 import {tcpInput, tcpIcmpError} from "./tcp.js";
 import {BROADCAST_MAC, ipToInt, intToIp, parseCidr, inSubnet, macFor} from "./addr.js";
-import {shape, Police, lossModel} from "./link.js";
+import {shape, lineRate, parseRate, Police, lossModel} from "./link.js";
+import {analyzeCable, FIBER_SHAPE, SERIAL_QUEUE} from "./cable.js";
 import {Ospf, OSPF_ALL_SPF, OSPF_ALL_SPF_MAC, OSPF_ALL_DR, OSPF_ALL_DR_MAC} from "./ospf.js";
 import {Acl, ACL_REJECT} from "./acl.js";
 import {Nat} from "./nat.js";
@@ -55,14 +56,15 @@ class Heap {
 }
 
 const tcpName = t => ({S: "SYN", SA: "SYN+ACK", A: "ACK", PA: "PSH+ACK", FA: "FIN+ACK", R: "RST", RA: "RST+ACK"})[t.flags] || t.flags;
-const describe = f => f.type === "ipv6" ? `IPv6 ${f.ip6.src} → ${f.ip6.dst} ${f.ip6.proto === "icmp6" ? `ICMPv6 type ${f.ip6.icmp.type}` : f.ip6.proto}` : f.type === "lldp" ? `LLDP from ${f.lldp.sysName} (${f.lldp.portDescr})` : f.type === "bpdu" ? (f.bpdu.tcn ? "STP TCN" : `STP BPDU root ${f.bpdu.root[1]} cost ${f.bpdu.cost}${f.bpdu.tc ? " [topology change]" : ""}${f.bpdu.tca ? " [TC ack]" : ""}`) : f.ip?.udp?.payload?.rip ? `RIP ${f.ip.udp.payload.rip.command} ${f.ip.src} → ${f.ip.dst}` : f.ip?.vrrp ? `VRRP vrid ${f.ip.vrrp.vrid} priority ${f.ip.vrrp.priority} ${f.ip.src}` : f.ip?.ospf ? `OSPF ${f.ip.ospf.type} ${f.ip.src} → ${f.ip.dst}` : f.type === "arp"
+const describe = f => f.type === "hdlc" || f.type === "ppp" ? `${f.type.toUpperCase()} frame carrying ${describe({type: f.proto, ip: f.ip})}` : f.type === "ipv6" ? `IPv6 ${f.ip6.src} → ${f.ip6.dst} ${f.ip6.proto === "icmp6" ? `ICMPv6 type ${f.ip6.icmp.type}` : f.ip6.proto}` : f.type === "lldp" ? `LLDP from ${f.lldp.sysName} (${f.lldp.portDescr})` : f.type === "bpdu" ? (f.bpdu.tcn ? "STP TCN" : `STP BPDU root ${f.bpdu.root[1]} cost ${f.bpdu.cost}${f.bpdu.tc ? " [topology change]" : ""}${f.bpdu.tca ? " [TC ack]" : ""}`) : f.ip?.udp?.payload?.rip ? `RIP ${f.ip.udp.payload.rip.command} ${f.ip.src} → ${f.ip.dst}` : f.ip?.vrrp ? `VRRP vrid ${f.ip.vrrp.vrid} priority ${f.ip.vrrp.priority} ${f.ip.src}` : f.ip?.ospf ? `OSPF ${f.ip.ospf.type} ${f.ip.src} → ${f.ip.dst}` : f.type === "arp"
   ? (f.arp.op === "request" ? `ARP who-has ${f.arp.tpa} tell ${f.arp.spa}` : `ARP ${f.arp.spa} is-at ${f.arp.sha}`)
   : `IPv4 ${f.ip.src} → ${f.ip.dst} ttl ${f.ip.ttl} ${f.ip.proto === "icmp" ? icmpName(f.ip.icmp) : f.ip.proto === "tcp" ? `TCP ${f.ip.tcp.sport}→${f.ip.tcp.dport} ${tcpName(f.ip.tcp)}${f.ip.tcp.len ? ` ${f.ip.tcp.len}B` : ""}` : `UDP ${f.ip.udp.sport}→${f.ip.udp.dport}`}`;
 const icmpName = i => ({0: "echo reply", 8: "echo request", 11: "time exceeded", 3: {0: "net unreachable", 1: "host unreachable", 2: "protocol unreachable", 3: "port unreachable", 13: "administratively prohibited"}[i.code] || "unreachable"})[i.type] || `icmp ${i.type}`;
 
 class Device {
   constructor(net, name, kind) { this.net = net; this.name = name; this.kind = kind; this.ifaces = {}; }
-  addIface(name, extra = {}) { const i = {name, node: this, link: null, ...extra, mac: extra.mac ?? this.net._mac()}; this.ifaces[name] = i; return i; }
+  /** (an interface with `serial` is point-to-point and gets no MAC) */
+  addIface(name, extra = {}) { const i = {name, node: this, link: null, ...extra, mac: extra.mac ?? (extra.serial ? null : this.net._mac())}; this.ifaces[name] = i; return i; }
   send(ifname, frame) { this.net._transmit(this, ifname, frame); }
   log(event, detail) { this.net.log(this.name, event, detail); }
   flush() {}
@@ -247,10 +249,11 @@ export class Switch extends Device {
 }
 
 export class IpNode extends Device {
-  constructor(net, name, kind, {ifaces = {}, gw = null, routes = [], services = {}, ospf = null, rip = null, ripng = null, acl = null, nat = null, lldp = null, vrrp = null, ifaces6 = null, routes6 = [], gw6 = null, ra = null, slaac = null, dad = false} = {}) {
+  constructor(net, name, kind, {ifaces = {}, gw = null, routes = [], services = {}, ospf = null, rip = null, ripng = null, acl = null, nat = null, lldp = null, vrrp = null, ifaces6 = null, routes6 = [], gw6 = null, ra = null, slaac = null, dad = false, media = null, encapsulation = null, clockRate = null} = {}) {
     super(net, name, kind);
     this.forwarding = kind === "router";
-    for (const [n, cidr] of Object.entries(ifaces)) this.addAddr(n, cidr);
+    // media {"s0/0": "serial"}, encapsulation {"s0/0": "ppp"}, clockRate {"s0/0": 64000}: serial interfaces (cable.js, teaching model)
+    for (const [n, cidr] of Object.entries(ifaces)) this.addAddr(n, cidr, media && media[n] === "serial" ? {serial: {encap: encapsulation?.[n] ?? "hdlc", clockRate: clockRate?.[n] ?? null, dce: false}} : {});
     this.routes = routes.map(([dst, via]) => ({...parseCidr(dst), via}));
     if (gw) this.routes.push({...parseCidr("0.0.0.0/0"), via: gw});
     this.services = services;          // {dns: {"name": "ip"}, udp: {port: fn(payload) -> reply}}
@@ -304,7 +307,17 @@ export class IpNode extends Device {
     const i = this.ifaces[ifname];
     if (i.svi) return i.svi.fromStack(i.vid, f);
     if (i.parent) return super.send(i.parent, {...f, vlan: i.vid});
+    if (i.serial) return this.serialOut(i, f);
     super.send(ifname, f);
+  }
+  /** A serial interface (a teaching model: Linux has no HDLC on veth): only IPv4 goes out, wrapped in the interface's framing, with no MAC and no ARP.
+   *  The frame on the cable is {type: "hdlc" | "ppp", proto: "ipv4", header, ip}; the receiver unwraps it. */
+  serialOut(i, f) {
+    if (f.type !== "ipv4") return;   // no ARP on a point-to-point line, and no LLDP or IPv6 yet
+    const enc = i.serial.encap, dst = f.ip.dst, multi = dst === "255.255.255.255" || /^2(2[4-9]|3\d)\./.test(dst);
+    const header = enc === "ppp" ? {address: "0xff", control: "0x03", protocol: "0x0021"} : {address: multi ? "0x8f" : "0x0f", control: "0x00", protocol: "0x0800"};
+    this.log(enc, `${enc.toUpperCase()} frame out ${i.name}: ${describe(f)}`);
+    super.send(i.name, {type: enc, proto: "ipv4", header, ip: f.ip});
   }
   owns(ip) { return Object.values(this.ifaces).some(i => i.ip === ip) || !!(this.vrrp && this.vrrp.owns(ip)); }
   flush() { this.arp.clear(); this.pending.clear(); if (this.v6) this.v6.flush(); }   // conntrack (nat.js) survives, like Linux
@@ -334,6 +347,11 @@ export class IpNode extends Device {
   }
 
   receive(ifname, f) {
+    if (f.type === "hdlc" || f.type === "ppp") {   // a serial frame: no NIC filter (there is no MAC), unwrap and hand the IP packet up
+      const i = this.ifaces[ifname];
+      if (!i.serial || i.serial.encap !== f.type) { this.log("serial-drop", `${describe(f)}: ${ifname} speaks ${i.serial ? i.serial.encap.toUpperCase() : "Ethernet"}, dropped`); return; }
+      return this.onIp(ifname, f.ip);
+    }
     if (f.type === "lldp") { if (this.lldp && f.vlan === undefined) this.lldp.receive(ifname, f); return; }   // link-local, untagged only
     if (f.vlan !== undefined) {                       // 802.1Q tagged: only a subinterface for that VLAN takes it
       const sub = Object.values(this.ifaces).find(s => s.parent === ifname && s.vid === f.vlan);
@@ -453,6 +471,7 @@ export class IpNode extends Device {
     return true;
   }
   out(r, p, forwarded) {
+    if (this.ifaces[r.iface].serial) return this.send(r.iface, {type: "ipv4", ip: p});   // point-to-point: no ARP, the other end is the next hop
     const e = this.arp.get(r.nextHop);
     if (e && e.iface === r.iface) return this.frameOut(r.iface, e.mac, p);
     let q = this.pending.get(r.nextHop);
@@ -482,9 +501,10 @@ export class IpNode extends Device {
 
 export class Network {
   constructor() {
-    this.nodes = new Map(); this.links = []; this.time = 0; this.q = new Heap(); this.seq = 0; this.macN = 0;
+    this.nodes = new Map(); this.links = []; this.consoles = []; this.time = 0; this.q = new Heap(); this.seq = 0; this.macN = 0;
     this.live = 0; this.started = false; this.counters = new Map(); this.trace = []; this.traceLimit = 50000; this.events = 0; this.listeners = new Set(); this.taps = new Set();
   }
+  /** this.consoles: [{from, to}], the spec's console cables (they carry no frames) */
   _mac() { return macFor(++this.macN); }
   _add(node) { if (this.nodes.has(node.name)) throw new Error(`duplicate device ${node.name}`); this.nodes.set(node.name, node); return node; }
   addSwitch(name, opts) { return this._add(new Switch(this, name, opts)); }
@@ -499,13 +519,18 @@ export class Network {
       const iface = node.ifaces[i] || (node.kind === "switch" ? node.addIface(i) : null);
       if (!iface) throw new Error(`${n} has no interface ${i}`); if (iface.link) throw new Error(`${ref} is already cabled`); return iface; };
     const a = end(aRef), b = end(bRef);
-    const l = {id: this.links.length, a, b, delay, up: true, name: `${aRef}—${bRef}`};
+    // cable: what the spec says ("auto" by default); media: copper | fiber | serial; reason: why the link is down from the start (wrong cable, serial line protocol), else null; serial/speed: cable.js
+    const l = {id: this.links.length, a, b, delay, up: true, name: `${aRef}—${bRef}`, cable: "auto", media: "copper", reason: null, serial: null, speed: null};
     a.link = b.link = l; a.peer = b; b.peer = a; this.links.push(l); return l;
   }
   setLink(aRef, up) {
-    const [n, i] = aRef.split(":"); const iface = this.node(n).ifaces[i]; iface.link.up = up;
-    for (const e of [iface, iface.peer]) e.node.linkChange(e.name, up);   // switches running STP react to carrier
+    const [n, i] = aRef.split(":"); const iface = this.node(n).ifaces[i]; const l = iface.link;
+    l.up = l.reason ? false : up;   // a link that is down because of its cable or its serial line stays down until the spec changes
+    for (const e of [iface, iface.peer]) e.node.linkChange(e.name, l.up);   // switches running STP react to carrier
   }
+  /** Every cable's state for a front end: [{index, name, a, b, cable, media, up, reason, speed, serial}]. `up` is false for a cut cable and for a
+   *  wrong cable (then `reason` says why); `speed` is bits/s when the cable limits it (fiber, serial), else null. */
+  linkStatus() { return this.links.map(l => ({index: l.id, name: l.name, a: `${l.a.node.name}:${l.a.name}`, b: `${l.b.node.name}:${l.b.name}`, cable: l.cable, media: l.media, up: l.up !== false, reason: l.reason, speed: l.speed, serial: l.serial})); }
 
   _transmit(node, ifname, frame) {
     const i = node.ifaces[ifname]; const l = i.link;
@@ -522,7 +547,7 @@ export class Network {
     if (this.taps) for (const t of this.taps) t(node, ifname, frame);
     if (this.dropOnce) {   // the `dropOnce` action: the cable carries the frame, the far end loses it (Linux: an nft ingress rule on the peer's device)
       const r = this.dropOnce.find(x => !x.done && x.cable === `${node.name}:${ifname}`);
-      if (r && frame.type === "ipv4" && frame.ip.proto === "tcp" && frame.ip.tcp.len > 0 && ++r.seen === r.n) { r.done = true; this.log(i.peer.node.name, "drop-once", `TCP segment ${r.n} with payload from ${r.cable} dropped on arrival`); return; }
+      if (r && (frame.type === "ipv4" || frame.proto === "ipv4") && frame.ip.proto === "tcp" && frame.ip.tcp.len > 0 && ++r.seen === r.n) { r.done = true; this.log(i.peer.node.name, "drop-once", `TCP segment ${r.n} with payload from ${r.cable} dropped on arrival`); return; }
     }
     this._after(l.delay, () => peer.node.receive(peer.name, frame));
   }
@@ -553,16 +578,31 @@ export class Network {
   static fromSpec(spec) {
     const net = new Network();
     for (const n of spec.nodes) {
-      const opts = {ifaces: n.ifaces, channels: n.channels, gw: n.gw, routes: n.routes || [], services: n.services || {}, ospf: n.ospf, rip: n.rip, ripng: n.ripng, acl: n.acl, nat: n.nat, vrrp: n.vrrp, ifaces6: n.ifaces6, routes6: n.routes6 || [], gw6: n.gw6, ra: n.ra, slaac: n.slaac, dad: n.dad, lldp: n.lldp, forwardLldp: n.forwardLldp, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, agingTime: n.agingTime, portSecurity: n.portSecurity, stormControl: n.stormControl, dhcpSnooping: n.dhcpSnooping};
+      const opts = {ifaces: n.ifaces, channels: n.channels, gw: n.gw, routes: n.routes || [], services: n.services || {}, ospf: n.ospf, rip: n.rip, ripng: n.ripng, acl: n.acl, nat: n.nat, vrrp: n.vrrp, ifaces6: n.ifaces6, routes6: n.routes6 || [], gw6: n.gw6, ra: n.ra, slaac: n.slaac, dad: n.dad, lldp: n.lldp, forwardLldp: n.forwardLldp, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, agingTime: n.agingTime, portSecurity: n.portSecurity, stormControl: n.stormControl, dhcpSnooping: n.dhcpSnooping, media: n.media, encapsulation: n.encapsulation, clockRate: n.clockRate};
       ({switch: () => net.addSwitch(n.name, opts), router: () => net.addRouter(n.name, opts), host: () => net.addHost(n.name, opts), server: () => net.addServer(n.name, opts)})[n.kind]();
     }
+    const specNode = new Map(spec.nodes.map(n => [n.name, n]));
+    for (const n of spec.nodes) for (const [port, m] of Object.entries(n.media || {})) { const i = net.node(n.name).ifaces[port]; if (i) i.media = m; }
     for (const [a, b, ms, opts] of spec.links) {
-      net.link(a, b, {delay: (ms ?? 1) / 1000});
+      const l = net.link(a, b, {delay: (ms ?? 1) / 1000});
+      // cable type (cable.js, a teaching model): a wrong copper cable or a serial line that cannot come up leaves the link down from the start, with a reason
+      const info = analyzeCable({ref: a, node: specNode.get(a.split(":")[0])}, {ref: b, node: specNode.get(b.split(":")[0])}, opts || {});
+      if (info.errors.length) throw new Error(`link ${a}—${b}: ${info.errors[0]}`);
+      l.cable = info.cable; l.media = info.media; l.reason = info.reason; l.serial = info.serial;
+      if (l.reason) l.up = false;
+      let dflt = null;   // the speed the cable itself sets (an explicit shape on that end wins; so does a loss model, which takes the one root qdisc)
+      if (info.media === "fiber") dflt = {rate: FIBER_SHAPE.rate, make: ref => shape(net, ref, FIBER_SHAPE)};
+      else if (info.media === "serial" && info.serial?.clockRate && !l.reason) dflt = {rate: info.serial.clockRate, make: ref => lineRate(net, ref, {rate: info.serial.clockRate, limit: SERIAL_QUEUE})};
+      l.speed = opts && opts.shape ? parseRate(opts.shape.rate) : dflt ? dflt.rate : null;
+      if (info.serial) for (const [e, ref] of [[l.a, a], [l.b, b]]) if (e.serial) { e.serial.dce = info.serial.dce === ref; e.serial.line = l.reason ? "down" : "up"; }
       if (opts && opts.shape) shape(net, a, opts.shape);                      // egress of the first end (link.js)
+      else if (dflt && !(opts && opts.loss)) dflt.make(a);
       if (opts && opts.shapeBack) shape(net, b, opts.shapeBack);              // egress of the second end
+      else if (dflt && !(opts && opts.lossBack)) dflt.make(b);
       if (opts && opts.loss) lossModel(net, a, opts.loss);                     // deterministic loss (link.js LossModel)
       if (opts && opts.lossBack) lossModel(net, b, opts.lossBack);
     }
+    for (const [from, to] of spec.consoles || []) net.consoles.push({from, to});
     for (const n of spec.nodes) if (n.kind === "switch") for (const [name, c] of Object.entries(n.channels || {})) net.node(n.name).addChannel(name, c.ports, {rate: c.rate});
     return net;
   }

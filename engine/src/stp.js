@@ -208,7 +208,7 @@ export class Stp {
     this._timer("hold:" + p.name, this._holdTime(), () => { p.hold = false; if (p.state !== DISABLED && p.configPending) this._transmit(p); });
   }
   _configGeneration() {
-    for (const p of this.ports.values()) if (this._isDesignated(p) && p.state !== DISABLED) this._transmit(p);
+    for (const p of this.ports.values()) if (p.state !== DISABLED && this._isDesignated(p)) this._transmit(p);   // (a port that was down from the start has no designated bridge yet: check it is enabled first)
   }
   _supersedes(p, b) {
     let t = cmpId(b.root, p.desRoot); if (t) return t < 0;
