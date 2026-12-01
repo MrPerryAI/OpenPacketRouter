@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Access switch">
+  <g stroke="var(--opr-line, #1f4e5a)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M3 29l7-8h44l7 8v13H3z" fill="var(--opr-body, #f3efe6)"/>
+    <rect x="3" y="29" width="58" height="13" rx="1.5" fill="var(--opr-face, #57858a)"/>
+    <rect x="13" y="31" width="45" height="9" rx="1" fill="var(--opr-body, #f3efe6)"/>
+    <path class="port" d="M15 34h2v-2h2v2h2v5h-6z" fill="var(--opr-port, #193c45)" stroke="none"/>
+    <path class="port" d="M22 34h2v-2h2v2h2v5h-6z" fill="var(--opr-port, #193c45)" stroke="none"/>
+    <path class="port" d="M29 34h2v-2h2v2h2v5h-6z" fill="var(--opr-port, #193c45)" stroke="none"/>
+    <path class="port" d="M36 34h2v-2h2v2h2v5h-6z" fill="var(--opr-port, #193c45)" stroke="none"/>
+    <path class="port" d="M43 34h2v-2h2v2h2v5h-6z" fill="var(--opr-port, #193c45)" stroke="none"/>
+    <path class="port" d="M50 34h2v-2h2v2h2v5h-6z" fill="var(--opr-port, #193c45)" stroke="none"/>
+    <circle class="led" cx="8" cy="35" r="2" stroke-width="1" fill="var(--opr-up, #86d65d)"/>
+    <path d="M23 25h18" fill="none"/>
+  </g>
+</svg>

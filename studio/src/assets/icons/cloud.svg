@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 64" role="img" aria-label="Internet cloud">
+  <g stroke="var(--opr-line, #1f4e5a)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M19 51C0 51 0 27 17 26c2-9 9-13 17-10 8-18 32-12 33 6 16 4 15 29-2 29z" fill="var(--opr-body, #f3efe6)"/>
+  </g>
+</svg>

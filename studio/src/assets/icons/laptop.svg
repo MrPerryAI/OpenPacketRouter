@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Laptop">
+  <g stroke="var(--opr-line, #1f4e5a)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="9" y="10" width="46" height="33" rx="2" fill="var(--opr-face, #57858a)"/>
+    <rect x="12" y="13" width="40" height="26" rx="1" fill="var(--opr-screen, #94c9c6)"/>
+    <path d="M9 43h46l7 10-2 3H4l-2-3z" fill="var(--opr-body, #f3efe6)"/>
+    <path d="M3 53h58M15 47h34m-22 3h10" fill="none"/>
+  </g>
+</svg>

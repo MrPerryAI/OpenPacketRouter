@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Server">
+  <g stroke="var(--opr-line, #1f4e5a)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M13 11l6-6h27l5 6v48H13z" fill="var(--opr-body, #f3efe6)"/>
+    <rect x="13" y="11" width="38" height="48" rx="2" fill="var(--opr-body, #f3efe6)"/>
+    <rect x="17" y="16" width="30" height="11" rx="1" fill="var(--opr-face, #57858a)"/>
+    <path d="M22 20v3m4-3v3m4-3v3" fill="none"/>
+    <circle class="led" cx="41" cy="21.5" r="2" stroke-width="1" fill="var(--opr-up, #86d65d)"/>
+    <rect x="17" y="29" width="30" height="11" rx="1" fill="var(--opr-face, #57858a)"/>
+    <path d="M22 33v3m4-3v3m4-3v3" fill="none"/>
+    <circle class="led" cx="41" cy="34.5" r="2" stroke-width="1" fill="var(--opr-up, #86d65d)"/>
+    <rect x="17" y="42" width="30" height="11" rx="1" fill="var(--opr-face, #57858a)"/>
+    <path d="M22 46v3m4-3v3m4-3v3" fill="none"/>
+    <circle class="led" cx="41" cy="47.5" r="2" stroke-width="1" fill="var(--opr-up, #86d65d)"/>
+  </g>
+</svg>

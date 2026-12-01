@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" role="img" aria-label="Port blocked">
+  <g stroke="var(--opr-line, #1f4e5a)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <rect class="port" x=".6" y=".6" width="8.8" height="8.8" rx="2" stroke-width="1.2" fill="var(--opr-blocked, #f3b752)"/>
+    <path d="m3.1 6.9 3.8-3.8" fill="none" stroke-width="1.35"/>
+  </g>
+</svg>

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Router">
+  <g stroke="var(--opr-line, #1f4e5a)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M3 39 10 22q1-3 4-3h36q3 0 4 3l7 17-4 7H7z" fill="var(--opr-body, #f3efe6)"/>
+    <path d="M3 39l5-9h48l5 9-4 7H7z" fill="var(--opr-face, #57858a)"/>
+    <path d="M22 24h8m4 0h8" fill="none"/>
+    <rect x="15" y="33" width="39" height="10" rx="1" fill="var(--opr-body, #f3efe6)"/>
+    <path class="port" d="M18 36h2v-2h2v2h2v5h-6z" fill="var(--opr-port, #193c45)" stroke="none"/>
+    <path class="port" d="M27 36h2v-2h2v2h2v5h-6z" fill="var(--opr-port, #193c45)" stroke="none"/>
+    <path class="port" d="M36 36h2v-2h2v2h2v5h-6z" fill="var(--opr-port, #193c45)" stroke="none"/>
+    <path class="port" d="M45 36h2v-2h2v2h2v5h-6z" fill="var(--opr-port, #193c45)" stroke="none"/>
+    <circle class="led" cx="10" cy="37" r="2" stroke-width="1" fill="var(--opr-up, #86d65d)"/>
+  </g>
+</svg>
