@@ -1,0 +1,21 @@
+{
+ "version": 1,
+ "name": "Two routers over a serial WAN line",
+ "about": "R1 and R2 are joined by a serial line: R1 is the DCE and clocks it at 64 kbit/s, HDLC framing, no MAC and no ARP. OSPF runs across it. PC1 has a console cable to R1. Teaching model (Linux has no HDLC).",
+ "nodes": [
+  {"name": "PC1", "kind": "host", "ifaces": {"eth0": "10.1.0.10/24"}, "gw": "10.1.0.1"},
+  {"name": "R1", "kind": "router", "ifaces": {"eth0": "10.1.0.1/24", "s0/0/0": "10.0.0.1/30"},
+   "media": {"s0/0/0": "serial"}, "clockRate": {"s0/0/0": 64000},
+   "ospf": {"networks": ["10.0.0.0/8"], "passive": ["eth0"]}},
+  {"name": "R2", "kind": "router", "ifaces": {"eth0": "10.2.0.1/24", "s0/0/0": "10.0.0.2/30"},
+   "media": {"s0/0/0": "serial"},
+   "ospf": {"networks": ["10.0.0.0/8"], "passive": ["eth0"]}},
+  {"name": "SRV", "kind": "server", "ifaces": {"eth0": "10.2.0.10/24"}, "gw": "10.2.0.1"}
+ ],
+ "links": [
+  ["PC1:eth0", "R1:eth0", 1, {"cable": "crossover"}],
+  ["R1:s0/0/0", "R2:s0/0/0", 1, {"cable": "serial", "dce": "R1:s0/0/0"}],
+  ["R2:eth0", "SRV:eth0", 1, {"cable": "crossover"}]
+ ],
+ "consoles": [["PC1", "R1"]]
+}

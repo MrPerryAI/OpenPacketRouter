@@ -1,0 +1,18 @@
+{
+ "version": 1,
+ "name": "Cables: a wrong cable and a fiber uplink",
+ "about": "PC2 is plugged into SW1 with a crossover cable, but a PC-to-switch link needs a straight-through cable: the link stays down. SW1 and SW2 are joined by a fiber uplink (1 Gbit/s). Teaching model (no Linux equivalent).",
+ "nodes": [
+  {"name": "PC1", "kind": "host", "ifaces": {"eth0": "10.0.0.11/24"}},
+  {"name": "PC2", "kind": "host", "ifaces": {"eth0": "10.0.0.12/24"}},
+  {"name": "SW1", "kind": "switch", "media": {"p9": "fiber"}},
+  {"name": "SW2", "kind": "switch", "media": {"p9": "fiber"}},
+  {"name": "SRV", "kind": "server", "ifaces": {"eth0": "10.0.0.50/24"}}
+ ],
+ "links": [
+  ["PC1:eth0", "SW1:p1", 1, {"cable": "straight"}],
+  ["PC2:eth0", "SW1:p2", 1, {"cable": "crossover"}],
+  ["SW1:p9", "SW2:p9", 1, {"cable": "fiber"}],
+  ["SRV:eth0", "SW2:p1", 1, {"cable": "straight"}]
+ ]
+}

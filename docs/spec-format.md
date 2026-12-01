@@ -82,8 +82,10 @@ YAML too.
 | `stp` | Switches: turns on spanning tree. Optional fields: `priority` (default 32768), `mac`, `hello` (2 s), `maxAge` (20 s), `forwardDelay` (15 s), `cost` (`{"p1": n}`), `portPriority` (`{"p1": n}`), `bpduGuard` and `rootGuard` (`{"p1": true}`, classic spanning tree only: a BPDU arriving on a `bpduGuard` port shuts it down until the link flaps, the Linux bridge port flag `guard`; a `rootGuard` port may never become the root port and sits in listening while it hears a better root, `root_block`). Timers are in seconds, the 802.1D defaults in brackets. Topology changes are automatic: TCN BPDUs go up to the root, the root sets a flag in its BPDUs for `forwardDelay + maxAge` seconds, and while a switch has the flag its MAC entries expire after `forwardDelay` instead of `agingTime`. |
 | `vlans` | Switches: makes the switch VLAN-aware. Per port: `{"access": 10}` or `{"trunk": [10, 20], "native": 1}`. Ports not listed are access VLAN 1. |
 | `vlanNames` | Switches: labels for VLANs, `{"10": "sales", "20": "lab"}` (VLAN number 1-4094 → name). Labels only: they show in `show vlan` and the CLI `vlan N` / `name` commands and change no forwarding. |
-| `links[]` | Cables: `["node:iface", "node:iface", delayMs?, {shape?, shapeBack?}?]`. Delay defaults to 1 ms. Each end may be cabled once. `shape` limits the egress of the first end and `shapeBack` the second: `{"rate": "1mbit", "burst": 3000, "limit": 4000}` (bytes for burst and queue). Modeled on the Linux `tbf` qdisc: rate is the link's capacity, burst is how much may leave back to back, limit is the queue; frames that overflow it are dropped. |
+| `links[]` | Cables: `["node:iface", "node:iface", delayMs?, {shape?, shapeBack?, cable?, dce?}?]` (see [Cable types](#cable-types)). Delay defaults to 1 ms. Each end may be cabled once. `shape` limits the egress of the first end and `shapeBack` the second: `{"rate": "1mbit", "burst": 3000, "limit": 4000}` (bytes for burst and queue). Modeled on the Linux `tbf` qdisc: rate is the link's capacity, burst is how much may leave back to back, limit is the queue; frames that overflow it are dropped. |
 | `ospf` | (routers) OSPFv2, single area 0: `{"routerId": "1.1.1.1", "networks": ["10.0.0.0/8" or interface names], "passive": [ifaces], "interfaces": {"eth0": {"type": "point-to-point", "priority": 1, "cost": 10, "hello": 10, "dead": 40, "retransmit": 5}}}`. Only `networks` is required; the router ID defaults to the highest interface address and `dead` to four times `hello`. Interfaces are broadcast networks unless `type` says `point-to-point`. Neighbor states, DR/BDR election, router and network LSAs and SPF routes match FRRouting ospfd: [validate/ospf/results.md](../validate/ospf/results.md). Not modeled: other areas, external routes, authentication, ECMP forwarding. |
+
+| `autoMdix`, `media`, `clockRate`, `encapsulation`, `consoles` | Cable types: see [Cable types](#cable-types). |
 
 Unknown keys are **warnings**, not errors, so a spec written for a newer feature still loads (the key is
 ignored). Features that add keys register them with `registerNodeKeys(kind, keys)` in `spec.js`, which
@@ -92,6 +94,26 @@ silences the warning.
 `check` also warns about interface and port names that read as an `ip link` keyword, such as `a` (address),
 `m` (mtu) or `up`. The Linux validators build interfaces with `ip link`, so those names can't be built there.
 Use names like `eth0` for hosts and routers, and `p1` for switch ports.
+
+## Cable types
+
+**Teaching model.** Linux has no equivalent (a veth pair is always plugged in the right way, has no media and no HDLC), so none of this is validated against Linux. Its tests are `engine/test/cables.test.js`. A link with no `cable` key and ports with no `media` behave exactly as before.
+
+| Key | Meaning |
+|---|---|
+| link `cable` | In the link's options: `"auto"` (default: the right cable for the ends), `"straight"`, `"crossover"`, `"fiber"`, `"serial"`. |
+| link `dce` | Serial cables: which end is the DCE, like `"R1:s0/0/0"`. Without it the line protocol stays down (a warning). |
+| node `autoMdix` | `true`: this device's copper ports adapt to the cable. Default `false`. |
+| node `media` | `{"port": "copper" \| "fiber" \| "serial"}`; ports not listed are copper. Serial ports exist on routers only (and need an IPv4 address; IPv6 over serial is not modeled). |
+| router `clockRate` | `{"s0/0/0": 64000}`: bits per second (1200 to 100000000) the port clocks the line at. Needed on the DCE end; it is the line speed. |
+| router `encapsulation` | `{"s0/0/0": "ppp"}`: `"hdlc"` (default) or `"ppp"`. Both ends must match. |
+| `consoles` | Top-level: `[["PC1", "R1"]]`, a PC (host or server) to a router or switch. Carries no frames; one cable per console port. |
+
+- **Copper rule.** Hosts, servers and routers are one group, switches the other. Different groups need `straight`, the same group `crossover`. `autoMdix: true` on either end makes any copper cable work. A wrong copper cable is **not an error**: the link loads and is down from the start (no frames, port down). `check` warns, and the engine gives the reason in `net.links[i].reason` / `net.linkStatus()`: `wrong cable: R1:eth0–SW1:p1 needs straight-through (router to switch); crossover used`. A cut cable can be restored; a wrong one stays down until the spec changes.
+- **Media.** `straight`/`crossover` need copper ports at both ends, `fiber` fiber ports, `serial` serial ports. A mismatch cannot be plugged in: **spec error**. `auto` needs both ports to have the same media.
+- **Fiber** runs at 1 Gbit/s through the link shaper; an explicit `shape`/`shapeBack` on that end wins (so does a `loss` model).
+- **Serial.** Point-to-point: no MAC, no ARP. The DCE end needs a `clockRate`; HDLC or PPP framing must match, or the line protocol is down (`reason`: `line protocol down: ...`). IPv4, static routes, ping/traceroute, RIP and OSPF work across it; OSPF runs point-to-point by default (no DR election, hello 10 s, dead 40 s as on Ethernet point-to-point; `type: broadcast` on a serial port is an error). Frames on the cable are `{type: "hdlc" | "ppp", proto: "ipv4", header, ip}` (the trace has `HDLC frame out s0/0/0: ...`); a frame costs its IP packet plus 6 bytes of framing, and the line transmits one frame at a time, so serialization delay = bytes x 8 / clockRate.
+- **For a front end** (`Network`): `links[i]` has `cable`, `media`, `up`, `reason` (null when fine), `speed` (bits/s or null) and `serial` (`{dce, dte, clockRate, encapsulation: {a, b}}`); `linkStatus()` lists them; `consoles` is `[{from, to}]`; a serial interface has `serial: {encap, clockRate, dce, line}`.
 
 ## Actions
 

@@ -22,6 +22,8 @@ add `--compact` for one line. Spec keys are in [docs/spec-format.md](../docs/spe
 | [bottleneck](bottleneck/) | A 1 Mbit link with a small queue: a long burst is dropped | Raise `rate` or `limit` |
 | [tcp](tcp/) | TCP handshake, echo, close; a refused port; a SYN with no answer | Give BROKEN a gateway |
 | [routed-lan-dns](routed-lan-dns/) | Ping, traceroute and DNS across a router, plus a ping to an address nobody has | Remove `gw` from PC1 |
+| [cables-lab](cables-lab/) | A wrong copper cable leaves a link down; a fiber uplink (teaching model) | Change PC2's cable to `straight` |
+| [serial-wan](serial-wan/) | Two routers over a serial line with a clock rate, OSPF across it, a console cable (teaching model) | Remove `clockRate` |
 
 Student guides (what to try, what to expect) are in [docs/labs/](../docs/labs/README.md).
 
