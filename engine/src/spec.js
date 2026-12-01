@@ -16,6 +16,7 @@ import {ping, traceroute, dns, udpRequest, syslogSend, ntpQuery, FACILITIES, SEV
 import {parseCidr, inSubnet} from "./addr.js";
 import {isIp6, isCidr6, parseCidr6, inSubnet6} from "./addr6.js";
 import {parseRate, queueStats} from "./link.js";
+import {analyzeCable, CABLES, MEDIA, ENCAPSULATIONS, CLOCK_RATE_RANGE} from "./cable.js";
 
 export const SPEC_VERSION = 1;
 export const RESULT_FORMAT = "openpacketrouter.result/1";
@@ -23,10 +24,10 @@ export const RESULT_FORMAT = "openpacketrouter.result/1";
 const KINDS = ["switch", "router", "host", "server"];
 const NODE_KEYS = {
   common: ["name", "kind", "about"],
-  switch: ["blocked", "stp", "vlans", "vlanNames", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "stormControl", "monitor", "dhcpSnooping"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
-  router: ["ifaces", "ifaces6", "routes6", "gw6", "ra", "dad", "routes", "gw", "services", "ospf", "rip", "ripng", "acl", "nat", "lldp", "vrrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
-  host: ["ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
-  server: ["ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],
+  switch: ["autoMdix", "media", "blocked", "stp", "vlans", "vlanNames", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "stormControl", "monitor", "dhcpSnooping"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
+  router: ["autoMdix", "media", "clockRate", "encapsulation", "ifaces", "ifaces6", "routes6", "gw6", "ra", "dad", "routes", "gw", "services", "ospf", "rip", "ripng", "acl", "nat", "lldp", "vrrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
+  host: ["autoMdix", "media", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
+  server: ["autoMdix", "media", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],
 };
 /** Features add their node keys here: registerNodeKeys("switch", ["stp", "vlans"]). */
 /** Every node key the format accepts for a kind (the CLI coverage test reads this). */
@@ -282,6 +283,60 @@ function checkRip(n, p, err) {
   if (r.triggered !== undefined && typeof r.triggered !== "boolean") err(`${p}.rip.triggered`, `node "${n.name}": triggered is true or false`);
 }
 
+/** Cable keys of a node (cable.js, a teaching model): autoMdix, media, and on routers clockRate and encapsulation. `ports` are the names `media` etc. may mention. */
+function checkCableKeys(n, p, err, warn, ports) {
+  if (n.autoMdix !== undefined && typeof n.autoMdix !== "boolean") err(`${p}.autoMdix`, `node "${n.name}": autoMdix is true or false`);
+  const portList = [...ports].join(", ") || "none";
+  const media = isObj(n.media) ? n.media : {};
+  if (n.media !== undefined) {
+    if (!isObj(n.media)) err(`${p}.media`, `node "${n.name}": media maps a port to ${MEDIA.map(m => `"${m}"`).join(", ")}, like {"gi0": "fiber"}`);
+    else for (const [port, m] of Object.entries(n.media)) {
+      const q = `${p}.media.${port}`;
+      if (!MEDIA.includes(m)) { err(q, `node "${n.name}": media of ${port} is ${MEDIA.map(x => `"${x}"`).join(", ")}, not ${JSON.stringify(m)}`); continue; }
+      if (!ports.has(port)) err(q, `node "${n.name}": media names ${port}, which is not one of its ports (${portList})`);
+      if (m === "serial") {
+        if (n.kind !== "router") err(q, `node "${n.name}": ${port} cannot be serial: serial ports exist on routers only`);
+        else {
+          if (isObj(n.ifaces6) && port in n.ifaces6) err(q, `node "${n.name}": ${port} is serial, and IPv6 over a serial line is not modeled yet (remove its ifaces6 entry)`);
+          if (isObj(n.ifaces) && n.ifaces[port] === "dhcp") err(q, `node "${n.name}": ${port} is serial: a DHCP address needs Ethernet, give it a fixed address`);
+          if (/\./.test(port)) err(q, `node "${n.name}": ${port} is serial: a serial line carries no VLAN subinterfaces`);
+        }
+      }
+    }
+  }
+  const serialPort = port => media[port] === "serial";
+  for (const key of ["clockRate", "encapsulation"]) {
+    if (n[key] === undefined) continue;
+    if (!isObj(n[key])) { err(`${p}.${key}`, `node "${n.name}": ${key} maps a serial port to ${key === "clockRate" ? "bits per second, like {\"s0/0\": 64000}" : "\"hdlc\" or \"ppp\", like {\"s0/0\": \"ppp\"}"}`); continue; }
+    for (const [port, v] of Object.entries(n[key])) {
+      const q = `${p}.${key}.${port}`;
+      if (!serialPort(port)) err(q, `node "${n.name}": ${key} is for serial ports, and ${port} is not (set "media": {"${port}": "serial"})`);
+      if (key === "clockRate" && !(Number.isInteger(v) && v >= CLOCK_RATE_RANGE[0] && v <= CLOCK_RATE_RANGE[1])) err(q, `node "${n.name}": clockRate of ${port} is a whole number of bits per second, ${CLOCK_RATE_RANGE[0]} to ${CLOCK_RATE_RANGE[1]}`);
+      if (key === "encapsulation" && !ENCAPSULATIONS.includes(v)) err(q, `node "${n.name}": encapsulation of ${port} is "hdlc" or "ppp", not ${JSON.stringify(v)}`);
+    }
+  }
+  if (isObj(n.ospf) && isObj(n.ospf.interfaces)) for (const [port, c] of Object.entries(n.ospf.interfaces))
+    if (serialPort(port) && isObj(c) && c.type === "broadcast") err(`${p}.ospf.interfaces.${port}.type`, `node "${n.name}": ${port} is serial, a point-to-point line: OSPF cannot run it as a broadcast network`);
+}
+
+/** The console cables: top-level "consoles": [["PC1", "R1"], ...], a PC (host or server) to a router or switch. They carry no frames. */
+function checkConsoles(spec, err) {
+  if (spec.consoles === undefined) return;
+  if (!Array.isArray(spec.consoles)) return err("$.consoles", `consoles is a list of [from, to] pairs, like [["PC1", "R1"]]`);
+  const kinds = new Map((Array.isArray(spec.nodes) ? spec.nodes : []).filter(n => isObj(n) && typeof n.name === "string").map(n => [n.name, n.kind]));
+  const targets = new Map();
+  spec.consoles.forEach((c, i) => {
+    const p = `$.consoles[${i}]`;
+    if (!Array.isArray(c) || c.length !== 2 || c.some(x => typeof x !== "string")) return err(p, `a console cable is ["PC1", "R1"]: a device name, then the router or switch it plugs into`);
+    const [from, to] = c;
+    if (!kinds.has(from)) err(p, `no node named "${from}"`);
+    else if (!["host", "server"].includes(kinds.get(from))) err(p, `a console cable starts at a PC (host or server), not at ${kinds.get(from)} "${from}"`);
+    if (!kinds.has(to)) err(p, `no node named "${to}"`);
+    else if (!["router", "switch"].includes(kinds.get(to))) err(p, `a console cable ends at a router or switch, not at ${kinds.get(to)} "${to}"`);
+    if (kinds.has(to)) { if (targets.has(to)) err(p, `${to} has one console port, and ${targets.get(to)} is already plugged into it`); else targets.set(to, from); }
+  });
+}
+
 /** Check a spec. Returns {ok, errors: [{path, message}], warnings: [...]}; never throws. */
 export function validateSpec(spec) {
   const errors = [], warnings = [];
@@ -290,7 +345,7 @@ export function validateSpec(spec) {
   if (!isObj(spec)) { err("$", "a spec must be a JSON object"); return {ok: false, errors, warnings}; }
   if (spec.version !== undefined && spec.version !== SPEC_VERSION)
     err("$.version", `unsupported spec version ${JSON.stringify(spec.version)} (this engine reads version ${SPEC_VERSION})`);
-  for (const k of Object.keys(spec)) if (!["version", "name", "about", "nodes", "links"].includes(k)) warn(`$.${k}`, `unknown top-level key "${k}" (ignored)`);
+  for (const k of Object.keys(spec)) if (!["version", "name", "about", "nodes", "links", "consoles"].includes(k)) warn(`$.${k}`, `unknown top-level key "${k}" (ignored)`);
   if (!Array.isArray(spec.nodes)) err("$.nodes", "nodes must be an array");
   if (!Array.isArray(spec.links)) err("$.links", "links must be an array");
 
@@ -317,6 +372,9 @@ export function validateSpec(spec) {
       err(`${p}.ifaces.${x}`, `node "${n.name}": "${x}": a name with a dot is a VLAN subinterface, written parent.vid like eth0.10`);
     for (const k of Object.keys(n)) if (![...NODE_KEYS.common, ...NODE_KEYS[n.kind]].includes(k))
       warn(`${p}.${k}`, `node "${n.name}" (${n.kind}): unknown key "${k}" (ignored)`);
+    checkCableKeys(n, p, err, warn, n.kind === "switch"
+      ? new Set((Array.isArray(spec.links) ? spec.links : []).flatMap(l => Array.isArray(l) ? l.slice(0, 2) : []).filter(e => typeof e === "string" && e.startsWith(n.name + ":")).map(e => e.slice(n.name.length + 1)))
+      : new Set(names.filter(x => !subifs.has(x)).concat(parents)));
     if (n.kind === "switch") {
       if (n.dhcpSnooping !== undefined) {   // {"trusted": ["p1"]}: DHCP snooping on, only the listed ports may carry DHCP server messages (see Switch in network.js)
         const q = `${p}.dhcpSnooping`, ds = n.dhcpSnooping;
@@ -486,6 +544,8 @@ export function validateSpec(spec) {
           else if (l[3][k === "loss" ? "shape" : "shapeBack"]) err(`${p}[3].${k}`, `${k} and ${k === "loss" ? "shape" : "shapeBack"} are on the same link end: Linux has one root qdisc there`);
           continue;
         }
+        if (k === "cable") { if (!CABLES.includes(v)) err(`${p}[3].cable`, `cable must be one of ${CABLES.map(c => `"${c}"`).join(", ")}, not ${JSON.stringify(v)}`); continue; }
+        if (k === "dce") { if (typeof v !== "string" || v.split(":").length !== 2) err(`${p}[3].dce`, `dce names the DCE end of a serial cable, like "R1:s0/0/0"`); continue; }
         if (!["shape", "shapeBack"].includes(k)) { warn(`${p}[3].${k}`, `unknown link option "${k}" (ignored)`); continue; }
         if (!isObj(v)) { err(`${p}[3].${k}`, `${k} is {rate, burst, limit}`); continue; }
         try { parseRate(v.rate); } catch (e) { err(`${p}[3].${k}.rate`, e.message); }
@@ -502,7 +562,17 @@ export function validateSpec(spec) {
       if (cabled.has(ref)) err(p, `${ref} is cabled twice`);
       cabled.add(ref);
     }
+    // the cable against its two ports (cable.js): media that do not fit are errors; a wrong copper cable or a serial line that cannot come up is a warning (the link loads, down)
+    const nodeOf = ref => typeof ref === "string" ? (Array.isArray(spec.nodes) ? spec.nodes : []).find(x => isObj(x) && x.name === ref.split(":")[0]) : null;
+    const [na, nb] = [nodeOf(l[0]), nodeOf(l[1])];
+    if (na && nb && typeof l[0] === "string" && typeof l[1] === "string" && (l[3] === undefined || isObj(l[3])) && CABLES.includes(l[3]?.cable ?? "auto")) {
+      const info = analyzeCable({ref: l[0], node: na}, {ref: l[1], node: nb}, l[3] || {});
+      for (const m of info.errors) err(l[3]?.cable !== undefined ? `${p}[3].cable` : p, m);
+      for (const m of info.warnings) warn(p, m);
+      if (info.reason) warn(l[3]?.cable !== undefined ? `${p}[3].cable` : p, `${info.reason} (the link loads and stays down)`);
+    }
   });
+  checkConsoles(spec, err);
   return {ok: !errors.length, errors, warnings};
 }
 

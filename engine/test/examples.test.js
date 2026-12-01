@@ -20,7 +20,8 @@ test("there are at least five labs, each with a README and checking clean", () =
     assert.ok(fs.existsSync(`${dir}${l}/README.md`), `${l} README`);
     const r = spawnSync("node", [CLI, "check", `${dir}${l}/spec.json`, `${dir}${l}/actions.json`], {encoding: "utf8"});
     assert.equal(r.status, 0, `${l}: ${r.stderr}`);
-    assert.equal(r.stderr, "", `${l} has warnings`);
+    if (l === "cables-lab") assert.match(r.stderr, /^warning: spec \$\.links\[1\]\[3\]\.cable: wrong cable: PC2:eth0–SW1:p2 needs straight-through/, "the lab ships one wrong cable, on purpose");
+    else assert.equal(r.stderr, "", `${l} has warnings`);
   }
 });
 
@@ -155,4 +156,14 @@ test("stp-guards: root guard leaves p1 listening and SW1 root; BPDU guard disabl
   assert.equal(sw1.isRoot, true); assert.equal(sw1.ports.p1.state, "listening"); assert.equal(sw1.ports.p2.state, "disabled");
   assert.equal(sw2.isRoot, true, "the customer switch stays its own root");
   assert.equal(r[3].result.ok, false);
+});
+
+test("cables-lab: the fiber path works, the wrong cable's PC cannot reach anyone", () => {
+  assert.deepEqual(run("cables-lab").map(a => a.result.ok), [true, false]);
+});
+
+test("serial-wan: OSPF converges over the serial line and the ping crosses it (about 22 ms at 64 kbit/s)", () => {
+  const [, p, t] = run("serial-wan");
+  assert.equal(p.result.ok, true); assert.ok(p.result.rtt_ms > 20 && p.result.rtt_ms < 25, `${p.result.rtt_ms}`);
+  assert.deepEqual(t.result.hops.map(h => h.from), ["10.1.0.1", "10.0.0.2", "10.2.0.10"]);
 });

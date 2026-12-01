@@ -265,6 +265,22 @@
    "spec": "tcp-recovery/spec.json",
    "actions": "tcp-recovery/actions.json",
    "readme": "tcp-recovery/README.md"
+  },
+  {
+   "id": "cables-lab",
+   "name": "Cables: a wrong cable and a fiber uplink",
+   "about": "PC2 is plugged into SW1 with a crossover cable where a straight-through one is needed, so its link stays down with a reason. SW1 and SW2 are joined by a fiber uplink at 1 Gbit/s. Fix the cable, or turn on autoMdix.",
+   "spec": "cables-lab/spec.json",
+   "actions": "cables-lab/actions.json",
+   "readme": "cables-lab/README.md"
+  },
+  {
+   "id": "serial-wan",
+   "name": "Two routers over a serial WAN line",
+   "about": "R1 (the DCE) clocks a serial line to R2 at 64 kbit/s with HDLC framing: no MAC, no ARP. OSPF runs across it, and PC1 has a console cable to R1.",
+   "spec": "serial-wan/spec.json",
+   "actions": "serial-wan/actions.json",
+   "readme": "serial-wan/README.md"
   }
  ]
 }

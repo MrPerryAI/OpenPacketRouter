@@ -1,0 +1,5 @@
+[
+ {"do": "wait", "seconds": 25},
+ {"do": "ping", "src": "PC1", "dst": "10.2.0.10"},
+ {"do": "traceroute", "src": "PC1", "dst": "10.2.0.10"}
+]

@@ -10,7 +10,8 @@
     "name": {"type": "string"},
     "about": {"type": "string"},
     "nodes": {"type": "array", "items": {"$ref": "#/$defs/node"}},
-    "links": {"type": "array", "items": {"$ref": "#/$defs/link"}}
+    "links": {"type": "array", "items": {"$ref": "#/$defs/link"}},
+    "consoles": {"type": "array", "description": "Console cables, [from, to]: a PC (host or server) to a router or switch. They carry no frames (engine/src/cable.js).", "items": {"type": "array", "prefixItems": [{"type": "string"}, {"type": "string"}], "minItems": 2, "maxItems": 2}}
   },
   "$defs": {
     "ipv4": {"type": "string", "pattern": "^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])$"},
@@ -31,7 +32,9 @@
       "prefixItems": [
         {"$ref": "#/$defs/ref"}, {"$ref": "#/$defs/ref"},
         {"type": "number", "minimum": 0, "description": "one-way delay, ms (default 1)"},
-        {"type": "object", "properties": {"shape": {"$ref": "#/$defs/shape"}, "shapeBack": {"$ref": "#/$defs/shape"}}}
+        {"type": "object", "properties": {"shape": {"$ref": "#/$defs/shape"}, "shapeBack": {"$ref": "#/$defs/shape"},
+          "cable": {"enum": ["auto", "straight", "crossover", "fiber", "serial"], "description": "the cable type (default auto, the right cable for the ends). Teaching model, engine/src/cable.js: a wrong copper cable leaves the link down, a fiber link runs at 1 Gbit/s unless shape says otherwise"},
+          "dce": {"$ref": "#/$defs/ref", "description": "serial cables: which end is the DCE (it needs a clockRate, which is the line speed)"}}}
       ]
     },
     "ipNode": {
@@ -116,7 +119,9 @@
       "properties": {
         "name": {"type": "string", "pattern": "^[^:]+$"},
         "kind": {"enum": ["switch", "router", "host", "server"]},
-        "about": {"type": "string"}
+        "about": {"type": "string"},
+        "autoMdix": {"type": "boolean", "description": "true: this device's ports adapt to the cable, so a straight or crossover copper cable works either way (default false)"},
+        "media": {"type": "object", "description": "port -> copper (default), fiber or serial. A cable needs ports of its own media at both ends; serial ports exist on routers only", "additionalProperties": {"enum": ["copper", "fiber", "serial"]}}
       },
       "allOf": [
         {"if": {"properties": {"kind": {"const": "switch"}}}, "then": {"properties": {
@@ -136,7 +141,9 @@
           "routes": {"$ref": "#/$defs/ipNode/properties/routes"}
         }}},
         {"if": {"properties": {"kind": {"enum": ["router", "host", "server"]}}}, "then": {"$ref": "#/$defs/ipNode"}},
-        {"if": {"properties": {"kind": {"const": "router"}}}, "then": {"properties": {"rip": {"$ref": "#/$defs/rip"}, "ripng": {"$ref": "#/$defs/ripng"}, "acl": {"$ref": "#/$defs/acl"}}}}
+        {"if": {"properties": {"kind": {"const": "router"}}}, "then": {"properties": {"clockRate": {"type": "object", "description": "serial port -> bits per second, 1200 to 100000000; needed on the DCE end, and it is the line speed", "additionalProperties": {"type": "integer", "minimum": 1200, "maximum": 100000000}},
+          "encapsulation": {"type": "object", "description": "serial port -> hdlc (default) or ppp; both ends must match", "additionalProperties": {"enum": ["hdlc", "ppp"]}},
+          "rip": {"$ref": "#/$defs/rip"}, "ripng": {"$ref": "#/$defs/ripng"}, "acl": {"$ref": "#/$defs/acl"}}}}
       ]
     }
   }

@@ -65,6 +65,11 @@
     "trusted": [
      "p2"
     ]
+   },
+   "autoMdix": true,
+   "media": {
+    "p1": "copper",
+    "p9": "fiber"
    }
   },
   {
@@ -73,7 +78,8 @@
    "about": "edge router",
    "ifaces": {
     "e0": "10.0.10.1/24",
-    "e1": "10.1.0.1/24"
+    "e1": "10.1.0.1/24",
+    "s0": "10.99.0.1/30"
    },
    "dad": true,
    "ifaces6": {
@@ -186,6 +192,17 @@
      "validLifetime": 7200,
      "preferredLifetime": 3600
     }
+   },
+   "autoMdix": true,
+   "media": {
+    "e1": "copper",
+    "s0": "serial"
+   },
+   "clockRate": {
+    "s0": 64000
+   },
+   "encapsulation": {
+    "s0": "ppp"
    }
   },
   {
@@ -223,7 +240,11 @@
    "gw6": "2001:db8:10::1",
    "slaac": [
     "eth0"
-   ]
+   ],
+   "autoMdix": true,
+   "media": {
+    "eth0": "copper"
+   }
   },
   {
    "name": "S",
@@ -260,7 +281,11 @@
    },
    "slaac": [
     "eth0"
-   ]
+   ],
+   "media": {
+    "eth0": "copper"
+   },
+   "autoMdix": true
   },
   {
    "name": "SW2",
@@ -273,6 +298,9 @@
       "p2"
      ]
     }
+   },
+   "media": {
+    "p9": "fiber"
    }
   },
   {
@@ -283,6 +311,19 @@
     "hello": 1,
     "maxAge": 6,
     "forwardDelay": 4
+   }
+  },
+  {
+   "name": "R2",
+   "kind": "router",
+   "ifaces": {
+    "s0": "10.99.0.2/30"
+   },
+   "media": {
+    "s0": "serial"
+   },
+   "encapsulation": {
+    "s0": "ppp"
    }
   }
  ],
@@ -332,6 +373,29 @@
   [
    "SW3:p1",
    "SW:p7"
+  ],
+  [
+   "R:s0",
+   "R2:s0",
+   1,
+   {
+    "cable": "serial",
+    "dce": "R:s0"
+   }
+  ],
+  [
+   "SW2:p9",
+   "SW:p9",
+   1,
+   {
+    "cable": "fiber"
+   }
+  ]
+ ],
+ "consoles": [
+  [
+   "H",
+   "SW"
   ]
  ]
 }

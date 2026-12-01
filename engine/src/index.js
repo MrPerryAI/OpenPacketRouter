@@ -7,3 +7,5 @@ export * from "./spec.js";
 export {dhcp, dhcpServer, dhcpRelay} from "./dhcp.js";
 export {tcpRequest, tcpAction} from "./tcp.js";
 export {Ospf, OSPF_DEFAULTS} from "./ospf.js";
+export {analyzeCable, copperNeeds, mediaOf, CABLES, MEDIA, ENCAPSULATIONS, FIBER_SHAPE} from "./cable.js";
+export {LineRate} from "./link.js";

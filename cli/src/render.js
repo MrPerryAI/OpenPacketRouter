@@ -19,6 +19,7 @@ export function configLines(model, {kind, ports}) {
     for (const [p, d] of Object.entries(s.sources)) out.push(`monitor session ${n} source interface ${p} ${d}`);
     out.push("!");
   }
+  if (M.services(model).autoMdix) out.push("mdix auto", "!");
   if (!sw && M.services(model).dad) out.push("ipv6 dad", "!");
   if (sw && M.services(model).dhcpSnooping) out.push("ip dhcp snooping", "!");
   if (sw && M.stpEnabled(model)) {
@@ -77,6 +78,10 @@ export function configLines(model, {kind, ports}) {
         out.push(` ipv6 nd prefix ${ra.prefix}`);
         for (const [cmd, key] of [["interval", "interval"], ["router-lifetime", "routerLifetime"], ["valid-lifetime", "validLifetime"], ["preferred-lifetime", "preferredLifetime"]]) if (ra[key] !== undefined) out.push(` ipv6 nd ${cmd} ${ra[key]}`);
       }
+      // media comes after the address (a serial port needs its address before the spec can name it), then its serial settings
+      if (ifc["openpacketrouter:media"]) out.push(` media ${ifc["openpacketrouter:media"]}`);
+      if (ifc["openpacketrouter:clock-rate"] !== undefined) out.push(` clock rate ${ifc["openpacketrouter:clock-rate"]}`);
+      if (ifc["openpacketrouter:encapsulation"]) out.push(` encapsulation ${ifc["openpacketrouter:encapsulation"]}`);
       for (const h of M.relayHelpers(model, name, false)) out.push(` ip helper-address ${h}`);
       if (M.lagOf(ifc)) out.push(` channel-group ${M.lagOf(ifc).slice(2)} mode active`);
       if (M.lacpInterval(model, name, false)?.interval === "FAST") out.push(" lacp rate fast");

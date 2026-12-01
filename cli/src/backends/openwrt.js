@@ -101,6 +101,12 @@ export function openwrtBackend(source) {
 
 // What the device has configured that the OpenWrt rendering does not carry, so the CLI can say so instead of dropping it silently.
 // Each rule matches a line of the device's running-config. The labels are for students; "via" names where it goes instead, if anywhere.
+// Cable settings (engine/src/cable.js, a teaching model): Linux, FRRouting and OpenWrt have no port media, no HDLC serial line and no MDIX, so every renderer leaves them out.
+export const CABLE_SKIPPED = [
+  [/^media\b/, "port media (copper, fiber, serial)", "a veth pair or a real port has no such setting; teaching model"],
+  [/^(clock rate|encapsulation)\b/, "serial line settings (clock rate, HDLC/PPP encapsulation)", "Linux has no HDLC serial line here; teaching model"],
+  [/^mdix\b/, "auto-MDIX", "teaching model: a Linux link is always plugged in the right way"],
+];
 const SKIPPED = [
   [/^ip (access-list|access-group)\b/, "ACLs (access lists)", "OpenWrt's fw4 has no faithful equivalent of the engine's rules; see docs/cli-design.md"],
   [/^ipv6 nd (valid-lifetime|preferred-lifetime)\b/, "the advertised prefix's valid and preferred lifetimes", "UCI has the router lifetime and the advertisement interval; the advertised prefix is the interface's own IPv6 prefix"],
@@ -122,6 +128,7 @@ const SKIPPED = [
   [/^service (?!tcp-echo)(ntp|syslog)\b/, "NTP and syslog services"],
   [/^service tcp-echo\b/, "TCP echo service"],
   [/^(shape rate|delay|loss pattern)\b/, "link shaping (rate, delay, loss)"],
+  ...CABLE_SKIPPED,
 ];
 
 export function uciNotRendered(model, opts) {
@@ -130,5 +137,12 @@ export function uciNotRendered(model, opts) {
     const line = raw.trim();
     for (const [re, what, via] of SKIPPED) if (re.test(line) && !found.has(what)) found.set(what, via);
   }
+  return [...found].map(([what, via]) => ({what, via}));
+}
+
+/** Only the cable settings, for the Linux and FRR renderers (which have no other list of skipped parts yet). */
+export function cableNotRendered(model, opts) {
+  const found = new Map();
+  for (const raw of configLines(model, opts)) { const line = raw.trim(); for (const [re, what, via] of CABLE_SKIPPED) if (re.test(line) && !found.has(what)) found.set(what, via); }
   return [...found].map(([what, via]) => ({what, via}));
 }

@@ -37,3 +37,5 @@ Each guide says what the lab shows, the commands to try and what you should see.
 | [RIPng on a chain of routers](ripng-chain.md) | RIP for IPv6: routers learn prefixes, a cut cable makes a route unreachable, and restoring it brings it back. |
 | [LLDP neighbors](lldp-neighbors.md) | Devices in a line learn their direct neighbors with LLDP; a cut cable removes the neighbor at once. |
 | [Port mirroring (SPAN)](span-mirror.md) | A switch copies one port's traffic to a monitor port so a sniffer sees it. |
+| [Cables](cables-lab.md) | Straight vs crossover, what a wrong cable does, and a fiber uplink (teaching model). |
+| [Serial WAN](serial-wan.md) | Two routers over a serial line: clock rate, HDLC/PPP, OSPF, a console cable (teaching model). |

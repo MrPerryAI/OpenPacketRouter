@@ -59,9 +59,15 @@ export const SHOWS = {
       const method = ifc && M.dhcpClientOf(ifc) ? "dhcp" : cfg ? "manual" : "none";
       const address = live.address || (cfg ? `${cfg.ip}/${cfg.prefixLength}` : null);
       const admin = ifc && ifc.config.enabled === false ? "down" : "up";
-      return {name: p, address, method, admin, link: live.status ? (live.status === "up" ? "up" : "down") : "unknown"};
+      const row = {name: p, address, method, admin, link: live.status ? (live.status === "up" ? "up" : "down") : "unknown"};
+      // a serial port has a line protocol of its own (cable.js, teaching model); a link that is down from its cable says why
+      if (live.serial) { row.line = live.serial.line; row.protocol = live.serial.protocol; row.link = live.serial.line; }
+      if (live.reason) row.reason = live.reason;
+      return row;
     });
-    return {json: rows, text: table(["Interface", "Address", "Method", "Admin", "Link"], rows.map(r => [r.name, r.address || "-", r.method, r.admin, r.link]))};
+    const serial = rows.some(r => r.protocol !== undefined), why = rows.filter(r => r.reason);
+    const cols = ["Interface", "Address", "Method", "Admin", "Link", ...(serial ? ["Protocol"] : [])];
+    return {json: rows, text: [table(cols, rows.map(r => [r.name, r.address || "-", r.method, r.admin, r.link, ...(serial ? [r.protocol ?? r.link] : [])])), ...why.map(r => `${r.name} is down: ${r.reason}`)].join("\n")};
   },
 
   "show.ip-route": ctx => {
@@ -294,10 +300,20 @@ export const SHOWS = {
       if (ifc?.["openpacketrouter:loss"]) row.loss = {...ifc["openpacketrouter:loss"]};
       const helpers = relay[p]?.config["helper-address"];
       if (helpers && helpers.length) row.helperAddresses = helpers;
+      const media = ifc?.["openpacketrouter:media"];
+      if (media) row.media = media;
+      if (media === "serial") {
+        const ser = live.serial || {};
+        row.serial = {line: ser.line ?? "down", protocol: ser.protocol ?? "down", encapsulation: ifc["openpacketrouter:encapsulation"] ?? "hdlc",
+          clockRate: ifc["openpacketrouter:clock-rate"] ?? null, dce: ser.dce ?? false};
+        row.link = row.serial.line;
+      }
+      if (live.reason) row.reason = live.reason;
       return row;
     });
     const text = rows.map(r => [
-      `${r.name} is ${r.admin === "down" ? "administratively down" : r.link}${r.description ? `, ${r.description}` : ""}`,
+      `${r.name} is ${r.admin === "down" ? "administratively down" : r.link}${r.serial && r.admin !== "down" ? `, line protocol is ${r.serial.protocol}` : ""}${r.description ? `, ${r.description}` : ""}`,
+      ...(r.serial ? [`  Serial line, point-to-point: no MAC address, no ARP`] : []),
       ...(r.mac ? [`  MAC address ${r.mac}`] : []),
       ...(r.parent ? [`  802.1Q subinterface of ${r.parent}, VLAN ${r.vlan}`] : r.vlan && !r.vlanMode ? [`  Layer 3 interface for VLAN ${r.vlan}`] : []),
       ...r.addresses.map(a => `  IPv4 address ${a}`),
@@ -308,6 +324,9 @@ export const SHOWS = {
       ...(r.loss ? [`  Loss pattern: to-bad ${r.loss.toBad}, to-good ${r.loss.toGood}, in-bad ${r.loss.inBad}, in-good ${r.loss.inGood}`] : []),
       ...(r.shaper ? [`  Shaper: rate ${r.shaper.rate}, burst ${r.shaper.burst}, queue limit ${r.shaper.limit}`] : []),
       ...(r.helperAddresses ? [`  DHCP relay to ${r.helperAddresses.join(", ")}`] : []),
+      ...(r.media && r.media !== "serial" ? [`  Port media: ${r.media}`] : []),
+      ...(r.serial ? [`  Encapsulation ${r.serial.encapsulation.toUpperCase()}, ${r.serial.clockRate === null ? "no clock rate set" : `clock rate ${r.serial.clockRate} bit/s`}${r.serial.dce ? " (this end is the DCE: it supplies the clock)" : ""}`] : []),
+      ...(r.reason ? [`  Down because: ${r.reason}`] : []),
     ].join("\n")).join("\n\n");
     return {json: values && values[0] ? rows[0] : rows, text};
   },

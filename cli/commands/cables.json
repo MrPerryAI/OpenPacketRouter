@@ -1,0 +1,30 @@
+{
+  "feature": "cables",
+  "about": "What a port is made for and how it connects: the media of a port (copper, fiber, serial), whether the device's ports adapt to the cable (mdix auto), and the settings of a serial WAN port (clock rate, encapsulation). The cable itself (straight, crossover, fiber, serial) belongs to the link, not to a device: it is chosen where the cable is plugged in (Studio's cable palette, or the spec's links). A teaching model: Linux has no equivalent, so none of this is validated against it.",
+  "commands": [
+    {"modes": ["config-if"], "syntax": "media copper", "handler": "media.set:copper",
+     "help": {"media": "What kind of port this is (a cable must match it)", "copper": "A copper port (the default): straight or crossover cables plug into it"}},
+    {"modes": ["config-if"], "syntax": "media fiber", "handler": "media.set:fiber",
+     "help": {"fiber": "A fiber port: only a fiber cable plugs into it (the link runs at 1 Gbit/s unless it is shaped)"}},
+    {"modes": ["config-if"], "kinds": ["router"], "syntax": "media serial", "handler": "media.set:serial",
+     "help": {"serial": "A serial WAN port: point-to-point, no MAC address and no ARP; routers only"}},
+    {"modes": ["config-if"], "syntax": "no media", "handler": "media.remove",
+     "help": {"no": "Undo a setting", "media": "Back to a copper port"}},
+
+    {"modes": ["config-if"], "kinds": ["router"], "syntax": "clock rate BPS", "args": {"BPS": "uint:1200-100000000"}, "handler": "serial.clock-rate",
+     "help": {"clock": "Timing of a serial line", "rate": "Bits per second this port clocks the line at: it is also the line's speed. Needed on the DCE end of the cable", "BPS": "Bits per second, like 64000"}},
+    {"modes": ["config-if"], "kinds": ["router"], "syntax": "no clock rate", "handler": "serial.no-clock-rate",
+     "help": {"no": "Undo a setting", "clock": "Timing of a serial line", "rate": "Stop clocking the line (without a clock the line protocol stays down)"}},
+    {"modes": ["config-if"], "kinds": ["router"], "syntax": "encapsulation hdlc", "handler": "serial.encapsulation:hdlc",
+     "help": {"encapsulation": "How a serial line frames its packets (both ends must match)", "hdlc": "HDLC framing (the default)"}},
+    {"modes": ["config-if"], "kinds": ["router"], "syntax": "encapsulation ppp", "handler": "serial.encapsulation:ppp",
+     "help": {"ppp": "PPP framing"}},
+    {"modes": ["config-if"], "kinds": ["router"], "syntax": "no encapsulation", "handler": "serial.no-encapsulation",
+     "help": {"no": "Undo a setting", "encapsulation": "Back to the default, HDLC"}},
+
+    {"modes": ["config"], "syntax": "mdix auto", "handler": "mdix.auto",
+     "help": {"mdix": "Whether this device's ports adapt to the cable", "auto": "Every copper port senses the cable and swaps its pairs if need be, so a straight or a crossover cable works either way (for the whole device)"}},
+    {"modes": ["config"], "syntax": "no mdix auto", "handler": "mdix.no-auto",
+     "help": {"no": "Undo a setting", "mdix": "Whether this device's ports adapt to the cable", "auto": "Ports do not adapt: the cable must be the right type (the default)"}}
+  ]
+}

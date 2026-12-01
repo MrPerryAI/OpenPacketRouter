@@ -115,7 +115,7 @@ export class Ospf {
   }
   _ifUp(ifname) {
     const a = this.node.ifaces[ifname], o = this.opts[ifname] || {};
-    const i = {name: ifname, area: this.areaOf(ifname), ip: a.ip, mask: intToIp(a.mask), net: a.net, prefix: a.prefix, type: o.type || "broadcast",
+    const i = {name: ifname, area: this.areaOf(ifname), ip: a.ip, mask: intToIp(a.mask), net: a.net, prefix: a.prefix, type: o.type || (a.serial ? "point-to-point" : "broadcast"),   // a serial line is point-to-point (cable.js)
       priority: o.priority ?? OSPF_DEFAULTS.priority, cost: o.cost ?? OSPF_DEFAULTS.cost,
       hello: o.hello ?? OSPF_DEFAULTS.hello, dead: o.dead ?? (o.hello ? o.hello * 4 : OSPF_DEFAULTS.dead), rxmt: o.retransmit ?? OSPF_DEFAULTS.retransmit,
       passive: this.passive.has(ifname), state: "Down", dr: "0.0.0.0", bdr: "0.0.0.0", nbrs: new Map(), running: true, tHello: null, tWait: null, tAck: null, acks: [], changed: false};

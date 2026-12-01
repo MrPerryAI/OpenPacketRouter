@@ -237,6 +237,15 @@ export const HANDLERS = {
   "fdb.aging.unset": ctx => { delete M.fdb(ctx.model)["mac-aging-time"]; },
 
   // ---- link shaping (token bucket on the interface's egress)
+  // ---- cables (a teaching model, engine/src/cable.js): media of a port, clock rate and encapsulation of a serial port, mdix for the device
+  "media.set": (ctx, args, media) => { curIface(ctx)["openpacketrouter:media"] = media; },
+  "media.remove": ctx => { const i = curIface(ctx); delete i["openpacketrouter:media"]; delete i["openpacketrouter:clock-rate"]; delete i["openpacketrouter:encapsulation"]; },
+  "serial.clock-rate": (ctx, [bps]) => { need(curIface(ctx)["openpacketrouter:media"] === "serial", "That is not a serial port: use \"media serial\" on it first"); curIface(ctx)["openpacketrouter:clock-rate"] = bps; },
+  "serial.no-clock-rate": ctx => { delete curIface(ctx)["openpacketrouter:clock-rate"]; },
+  "serial.encapsulation": (ctx, args, enc) => { need(curIface(ctx)["openpacketrouter:media"] === "serial", "That is not a serial port: use \"media serial\" on it first"); curIface(ctx)["openpacketrouter:encapsulation"] = enc; },
+  "serial.no-encapsulation": ctx => { delete curIface(ctx)["openpacketrouter:encapsulation"]; },
+  "mdix.auto": ctx => { M.services(ctx.model).autoMdix = true; },
+  "mdix.no-auto": ctx => { delete M.services(ctx.model).autoMdix; },
   "shaper.set": (ctx, [rate, burst, limit]) => { curIface(ctx)["openpacketrouter:shaper"] = {rate, burst, limit}; },
   "shaper.remove": ctx => { delete curIface(ctx)["openpacketrouter:shaper"]; },
   "linkdelay.set": (ctx, [ms]) => { curIface(ctx)["openpacketrouter:delay"] = ms; },
