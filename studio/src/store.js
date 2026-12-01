@@ -12,7 +12,7 @@ import * as ed from "./editor.js";
 import {EXAMPLES} from "./examples.js";
 import {renderGuide} from "./guide.js";
 import {validatedAgainst} from "./validated.js";
-import {forEngine, cableInfo, linkCable, portChoices} from "./cables.js";
+import {cableInfo, linkCable, portChoices} from "./cables.js";
 
 let state = {hidden: new Set(), sessions: new Map(), console: null, focusTick: 0, tick: 0, spec: null, actions: [], name: "", cut: new Set(), sim: null, an: null, pos: {},
   step: -1, playing: false, speedExp: 0, speed: 1, selected: null, errors: [], tool: "select", pending: null, cableType: "auto", picker: null, serialAsk: null, selCable: null, cableMsg: "", examples: [], labValue: "", guide: null, badge: [],
@@ -94,7 +94,7 @@ let loading = false;
 /** Show a spec. Problems with the spec or the actions are listed instead of thrown. */
 export function load(spec, actions = [], name = "") {
   stop();
-  const v = validateSpec(forEngine(spec));
+  const v = validateSpec(spec);
   const errs = v.errors.map(e => `spec ${e.path}: ${e.message}`);
   if (v.ok) for (const e of validateActions(actions, spec).errors) errs.push(`actions ${e.path}: ${e.message}`);
   showErrors(errs.concat(v.warnings.map(w => `warning: spec ${w.path}: ${w.message}`)));
@@ -254,7 +254,7 @@ export function moveNode(name, p, save = true) {
 
 /** Apply an edited spec if the spec validator accepts it; otherwise show why and change nothing. Actions that no longer fit are dropped. */
 export function edit(spec, actions = state.actions, keepSessions = false, cut) {
-  const v = validateSpec(forEngine(spec));
+  const v = validateSpec(spec);
   if (!v.ok) { showErrors(v.errors.map(e => `spec ${e.path}: ${e.message}`)); return false; }
   const kept = actions.filter(a => validateActions([a], spec).ok), dropped = actions.length - kept.length;
   showErrors(v.warnings.map(w => `warning: spec ${w.path}: ${w.message}`).concat(dropped ? [`${dropped} action(s) no longer fit this network and were removed`] : []));
@@ -425,11 +425,22 @@ function cliState(dev) {
   };
 }
 
+/** The CLI's `hostname` renames a node and its link ends but knows nothing of console cables, so the CLI is handed the spec without them
+ *  (spec() below) and setSpec puts them back, following any rename. (A serial link's `dce` is not handled: the CLI refuses to rename the DCE
+ *  router, with its own message, and nothing changes. Fixing that needs the CLI to carry `dce` along.) */
+function followRenames(old, spec) {
+  if (!old || !old.consoles) return spec;
+  const map = new Map(); if (old.nodes.length === spec.nodes.length) old.nodes.forEach((n, i) => { if (n.name !== spec.nodes[i].name) map.set(n.name, spec.nodes[i].name); });
+  return {...spec, consoles: old.consoles.map(c => c.map(x => map.get(x) || x))};
+}
+const withoutConsoles = spec => { if (!spec || !spec.consoles) return spec; const {consoles, ...rest} = spec; return rest; };   // eslint-disable-line no-unused-vars
+
 const backend = engineBackend({
-  spec: () => state.spec,
+  spec: () => withoutConsoles(state.spec),
   /** Keep a changed spec if it is still valid; returns the problems otherwise. Devices keep their place (also when renamed). */
   setSpec(spec) {
-    const v = validateSpec(forEngine(spec)); if (!v.ok) return v.errors.map(e => `${e.path}: ${e.message}`);
+    spec = followRenames(state.spec, spec);
+    const v = validateSpec(spec); if (!v.ok) return v.errors.map(e => `${e.path}: ${e.message}`);
     const pos = {}; spec.nodes.forEach((n, i) => { pos[n.name] = state.pos[state.spec.nodes[i]?.name] || state.pos[n.name] || {x: 450, y: 280}; });
     let selected = state.selected;
     if (selected) { const i = state.spec.nodes.findIndex(n => n.name === selected); if (i >= 0) selected = spec.nodes[i].name; }

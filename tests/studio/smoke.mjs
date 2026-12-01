@@ -69,7 +69,8 @@ try {
       nodes: document.querySelectorAll("#map .node").length, cables: document.querySelectorAll("#map path.cable").length,
       specNodes: S.spec.nodes.length, specLinks: S.spec.links.length, steps: S.sim.steps.length, actions: document.querySelectorAll("#actions li[data-action]").length,
       wantActions: S.actions.length, errors: document.querySelector("#errors").hidden ? "" : document.querySelector("#errors").textContent}; });
-    check(r.nodes === r.specNodes && r.cables === r.specLinks && r.actions === r.wantActions && r.steps > 0 && !r.errors,
+    check(r.nodes === r.specNodes && r.cables === r.specLinks && r.actions === r.wantActions && r.steps > 0 && (!r.errors || (lab === "cables-lab" && /^warning: .*stays down\)$/.test(r.errors))),   // the cables lab deliberately has a wrong cable: a warning, shown
+     
       `${lab}: draws ${r.nodes} devices, ${r.cables} cables, runs ${r.actions} actions`, `${r.steps} frames${r.errors ? "; " + r.errors : ""}`);
     const q = await page.evaluate(() => { const st = window.studio.S.sim.steps; const filt = [...document.querySelectorAll("#filters input[data-kind]")].map(x => x.dataset.kind);
       return {badDesc: st.filter(x => /undefined|NaN|\[object|\?\?/.test(x.desc || "")).map(x => x.desc).slice(0, 2), noDesc: st.filter(x => !x.desc).length,
@@ -298,13 +299,13 @@ try {
   check(await page.$eval('.serial-ask input[value="a"]', r => r.checked), "the serial question defaults the DCE to the first end clicked");
   await page.click('.serial-ask input[value="b"]'); await page.fill('.serial-ask input[name="clock"]', "128000"); await page.click('.serial-ask [data-act="connect"]');
   const wan = await page.evaluate(() => window.studio.S.spec);
-  check(JSON.stringify(wan.links) === '[["R1:s0/0/0","R2:s0/0/0",1,{"cable":"serial","dce":"R2:s0/0/0"}]]' && wan.nodes[1].clockRate["s0/0/0"] === 128000 && wan.nodes[0].media["s0/0/0"] === "serial", "a serial cable records dce, the clock rate and the serial media", JSON.stringify(wan.links));
+  check(JSON.stringify(wan.links) === '[["R1:s0/0/0","R2:s0/0/0",1,{"cable":"serial","dce":"R2:s0/0/0"}]]' && wan.nodes[1].clockRate["s0/0/0"] === 128000 && wan.nodes[0].media["s0/0/0"] === "serial" && wan.nodes[0].ifaces["s0/0/0"] === "10.255.0.1/30" && wan.nodes[1].ifaces["s0/0/0"] === "10.255.0.2/30" && await page.evaluate(() => !window.studio.S.errors.length && window.studio.S.an.links[0].up), "a serial cable records dce, the clock rate and the serial media", JSON.stringify(wan.links));
   check(await page.$$eval("path.cable.t-serial", p => p.length) === 1 && await page.$$eval(".serial-mark", p => p.length) === 1, "a serial cable is drawn red with a zig-zag mark");
   await page.keyboard.press("Escape");
   // console cables and the Terminal tool
   await page.evaluate(() => window.studio.load({version: 1, name: "Console", nodes: [{name: "R1", kind: "router", ifaces: {eth0: "10.0.0.1/24"}}, {name: "PC1", kind: "host", ifaces: {eth0: "10.0.0.2/24"}}, {name: "PC2", kind: "host", ifaces: {eth0: "10.0.0.3/24"}}], links: []}));
   await page.click('[data-cable="console"]'); await page.click('#map .node[data-node="PC1"]'); await page.click('#map .node[data-node="R1"]');
-  check(await page.evaluate(() => JSON.stringify(window.studio.S.spec.consoles)) === '[["PC1","R1"]]' && await page.$$eval("path.cable.t-console", p => p.length) === 1 && await page.evaluate(() => window.studio.S.spec.links.length) === 0, "a console cable goes into consoles, drawn as a console line, and is not a link");
+  check(await page.evaluate(() => JSON.stringify(window.studio.S.spec.consoles)) === '[["PC1","R1"]]' && await page.$$eval("path.cable-console", p => p.length) === 1 && await page.evaluate(() => window.studio.S.spec.links.length) === 0, "a console cable goes into consoles, drawn as a console line, and is not a link");
   await page.keyboard.press("Escape");
   const winOf = async name => { await page.evaluate(n => window.studio.openDeviceWindow(n, "Desktop"), name); return page.getByRole("dialog", {name: name + " device window"}); };
   const pc = await winOf("PC1");
@@ -318,19 +319,20 @@ try {
   const pc2 = await winOf("PC2");
   check(await pc2.getByRole("button", {name: "Terminal"}).getAttribute("aria-disabled") === "true" && /console cable/.test(await pc2.getByRole("button", {name: "Terminal"}).getAttribute("title")), "Terminal is disabled with a tooltip when the PC has no console cable");
   await pc2.getByRole("button", {name: "Close PC2"}).click();
-  // the cable rules (pure): what the adapter says, and the spec kept from an engine that does not know the fields yet
+  // engine labs: a wrong cable shows red port lights with the engine's reason; the serial line is drawn with its DCE mark
+  await page.goto(BASE + "?lab=cables-lab"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  check(await page.$$eval(".port-dot.fault", d => d.length) === 2 && /wrong cable: .*needs straight-through/.test(await page.$eval(".port-dot.fault title", t => t.textContent)), "a link down for a wrong cable has red port lights with the engine's reason");
+  await page.goto(BASE + "?lab=serial-wan"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  check(await page.$$eval(".serial-mark", d => d.length) === 1 && await page.$$eval(".dce-mark", d => d.length) === 1 && await page.$$eval("path.cable-console", d => d.length) === 1 && await page.$$eval(".port-dot.fault", d => d.length) === 0, "serial-wan: serial cable with zig-zag and DCE mark, a console line, no faults");
+  const hd = await page.evaluate(() => { const i = window.studio.S.sim.steps.findIndex(x => x.frame && x.frame.type === "hdlc"); if (i >= 0) { window.studio.goto(i); window.studio.openInspector(); } return i; });
+  check(hd >= 0 && /HDLC frame/.test(await page.textContent('.pdu .layer[data-layer="2"]')) && /no MAC/.test(await page.textContent('.pdu .layer[data-layer="2"]')), "the inspector shows an HDLC card for a frame on the serial line", String(hd));
+  await page.click(".pdu-close");
+  // the adapter: linkState reads the engine's own report of each link
   const cab = await import("../../studio/src/cables.js");
-  const wrongSpec = {version: 1, nodes: [{name: "PC1", kind: "host", ifaces: {eth0: "dhcp"}}, {name: "PC2", kind: "host", ifaces: {eth0: "dhcp"}}, {name: "SW1", kind: "switch"}],
-    links: [["PC1:eth0", "PC2:eth0", 1, {cable: "straight"}], ["PC1:eth0", "SW1:p1", 1, {cable: "crossover"}]]};
-  cab._resetSupportForTests(true);
-  const st = i => cab.linkState(cab.linkView({spec: wrongSpec, cut: new Set()}, i));
-  check(!st(0).up && /wrong cable: PC1:eth0–PC2:eth0 needs crossover \(PC to PC\); straight-through used/.test(st(0).reason) && !st(1).up, "linkState: a wrong copper cable is down with the reason");
-  wrongSpec.nodes[0].autoMdix = true;
-  check(st(0).up, "linkState: auto-MDIX makes any copper cable work");
-  cab._resetSupportForTests(false);
-  const stripped = cab.forEngine({...wrongSpec, consoles: [["PC1", "SW1"]]});
-  check(!stripped.consoles && stripped.links.every(l => !l[3]) && stripped.nodes[0].autoMdix === undefined && wrongSpec.links[0][3].cable === "straight", "until the engine supports cable types, they are kept out of the spec sent to it");
-  cab._resetSupportForTests(null);
+  const lk = (spec, status, cut = false) => cab.linkState(cab.linkView({spec, cut: new Set(cut ? [0] : []), an: {links: [status]}}, 0));
+  const ps = {version: 1, nodes: [{name: "PC1", kind: "host", ifaces: {eth0: "dhcp"}}, {name: "SW1", kind: "switch"}], links: [["PC1:eth0", "SW1:p1", 1, {cable: "crossover"}]]};
+  const w = lk(ps, {up: false, reason: "wrong cable: PC1:eth0–SW1:p1 needs straight-through (host to switch); crossover used"});
+  check(!w.up && w.state === "wrong-cable" && /needs straight-through/.test(w.reason) && lk(ps, {up: true, reason: null}).up && lk(ps, {up: true}, true).state === "cut", "linkState: a link the engine reports down carries its reason; unplugged and up are told apart");
   // save and export: download the spec, reopen it, autosave and restore
   await page.evaluate(() => { localStorage.removeItem("studio-autosave"); window.studio.load({version: 1, name: "Saved net", nodes: [{name: "SW1", kind: "switch"}, {name: "PC1", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}], links: [["PC1:eth0", "SW1:p1"]]}); });
   check(await page.evaluate(() => !localStorage.getItem("studio-autosave")), "a plain load does not autosave");

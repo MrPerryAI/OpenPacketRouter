@@ -98,7 +98,7 @@ function Cable({S, g, l, i, flight}) {
   // serial: a zig-zag at mid-cable, and a clock mark ("DCE") on the end that supplies the clock
   const dce = type === "serial" && l[3] && l[3].dce ? splitRef(l[3].dce) : null, dceSide = dce && (dce.node === info.a.node && dce.port === info.a.iface ? "a" : "b");
   const dEnd = dceSide === "a" ? info.a : info.b, dOff = (dceSide === "a" ? g.exA : g.exB) + 12 + (dEnd ? dEnd.iface.length * 5.6 + 9 : 0) + 30;   // beyond the port tag
-  const dt = dce && g.d > dOff + g.exA + g.exB + 40 ? (dceSide === "a" ? dOff / g.d : 1 - dOff / g.d) : null, dp = dt !== null ? g.at(dt) : null;
+  const dPos = Math.min(dOff, g.d * 0.3), dt = dce && g.d > 90 ? (dceSide === "a" ? dPos / g.d : 1 - dPos / g.d) : null, dq = dt !== null ? g.at(dt) : null, rad = g.angle * Math.PI / 180, side = dPos < dOff ? 17 : 0, dp = dq && {x: dq.x - Math.sin(rad) * side, y: dq.y + Math.cos(rad) * side};   // a short cable: the mark sits beside the cable, clear of the port light
   return <g className={`cable-group${selected ? " selected" : ""}`} data-link={i} data-cable={type}>
     {selected && <path className="cable-sel" d={path} />}
     <path className="cable-case" d={path} />
@@ -125,7 +125,7 @@ function ConsoleCable({S, g, c, i}) {
   const onClick = () => S.tool === "delete" ? deleteConsole(i) : S.tool === "select" ? selectCable({kind: "console", i}) : undefined;
   return <g className={`cable-group console${selected ? " selected" : ""}`} data-console={i} data-cable="console">
     {selected && <path className="cable-sel" d={g.path} />}
-    <path className="cable t-console" d={g.path} />
+    <path className="cable-console" d={g.path} />
     <path className="cable-hit" d={g.path} tabIndex={0} role="button" aria-label={`Console cable from ${c[0]} to ${c[1]}${selected ? ", selected" : ""}. Enter shows its details.`}
       onClick={onClick} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); onClick(); } }} />
     <title>{`Console cable ${c[0]} to ${c[1]}: carries no packets (${S.tool === "delete" ? "click to delete" : "click for details"})`}</title>

@@ -44,7 +44,12 @@ export function addLink(spec, a, b, pa, pb, opts = {}) {
       if (n.kind !== "switch" && n.ifaces && port in n.ifaces) throw new Error(`${node}:${port} is a copper port; a ${cable} cable needs a ${media} port.`);
       n.media = {...n.media, [port]: media};
     }
-    if (n.kind !== "switch") { n.ifaces = n.ifaces || {}; if (!(port in n.ifaces)) n.ifaces[port] = "dhcp"; }
+    if (n.kind !== "switch") { n.ifaces = n.ifaces || {}; if (!(port in n.ifaces)) n.ifaces[port] = media === "serial" ? "" : "dhcp"; }
+  }
+  if (cable === "serial") {   // a serial line has no DHCP: a new serial interface starts on a free 10.255.k.0/30 (edit it in Config)
+    const taken = new Set(s.nodes.flatMap(n => Object.values(n.ifaces || {})).filter(v => typeof v === "string").map(v => v.split(".").slice(0, 3).join(".")));
+    let k = 0; while (taken.has(`10.255.${k}`)) k++;
+    [[a, pa, 1], [b, pb, 2]].forEach(([node, port, host]) => { const n = s.nodes.find(x => x.name === node); if (n.ifaces[port] === "") n.ifaces[port] = `10.255.${k}.${host}/30`; });
   }
   const o = {};
   if (cable) o.cable = cable;
@@ -85,6 +90,8 @@ export function addConsole(spec, a, b) {
   if (!["host", "server"].includes(kind(host)) || !["router", "switch"].includes(kind(dev))) throw new Error("A console cable runs from a PC or laptop to a router or switch");
   const old = (spec.consoles || []).find(c => c[0] === host);
   if (old) throw new Error(`${host} already has a console cable to ${old[1]}. Delete it first.`);
+  const taken = (spec.consoles || []).find(c => c[1] === dev);
+  if (taken) throw new Error(`${dev} already has a console cable from ${taken[0]}. A console port takes one cable: delete that one first.`);
   const s = clone(spec); s.consoles = [...(s.consoles || []), [host, dev]]; return s;
 }
 export function removeConsole(spec, i) { const s = clone(spec); s.consoles.splice(i, 1); if (!s.consoles.length) delete s.consoles; return s; }

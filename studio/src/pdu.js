@@ -36,15 +36,17 @@ export function decodeStep(st, spec) {
   if (link && link[3]) l1.push(["Link shaping", flatText(link[3])]);
   out.push({layer: 1, id: "l1", title: "Layer 1 · Cable and port", rows: l1});
   if (!f) return out;
+  const serial = f.type === "hdlc" || f.type === "ppp";   // a serial line: point-to-point framing, no MAC and no ARP
   const eth = [["Source MAC", f.src], ["Destination MAC", `${f.dst}${macNote(f.dst)}`], ["VLAN tag", f.vlan !== undefined ? `802.1Q, VLAN ${f.vlan}` : "untagged"], ["EtherType", ETHERTYPE[f.type] || String(f.type)]];
-  if (f.type === "bpdu") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, spanning tree BPDU", rows: [...eth, ...rowsOf(f.bpdu)]});
+  if (serial) out.push({layer: 2, id: "l2", title: `Layer 2 · ${f.type === "ppp" ? "PPP" : "HDLC"} frame (serial line)`, rows: [["Addressing", "none: a point-to-point line has no MAC"], ...rowsOf(f.header || {}), ["Carries", f.proto === "ipv4" ? "IPv4" : String(f.proto)]]});
+  else if (f.type === "bpdu") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, spanning tree BPDU", rows: [...eth, ...rowsOf(f.bpdu)]});
   else if (f.type === "lacpdu") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, LACPDU", rows: [...eth, ...rowsOf(f.lacpdu).map(([k, v]) => [k, /state$/.test(k) && /^\d+$/.test(v) ? `${v} (0x${(+v).toString(16)})` : v])]});
   else if (f.type === "lldp") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, LLDPDU", rows: [...eth, ...rowsOf(f.lldp)]});
   else out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet II", rows: eth});
 
   if (f.type === "arp") { const a = f.arp, names = {op: "Operation", sha: "Sender MAC", spa: "Sender IP", tha: "Target MAC", tpa: "Target IP"};
     out.push({layer: 3, id: "l3", title: "Layer 3 · ARP", rows: Object.entries(a).filter(([, v]) => v !== undefined).map(([k, v]) => [names[k] || k, fmt(v)])}); }
-  const ip = f.type === "ipv4" ? f.ip : f.type === "ipv6" ? f.ip6 : null, v6 = f.type === "ipv6";
+  const ip = f.type === "ipv4" || serial ? f.ip : f.type === "ipv6" ? f.ip6 : null, v6 = f.type === "ipv6";
   if (ip) {
     const names = v6 ? {src: "Source IPv6", dst: "Destination IPv6", hl: "Hop limit", proto: "Next header"} : {src: "Source IP", dst: "Destination IP", ttl: "TTL", proto: "Protocol"};
     const sub = ["tcp", "udp", "icmp", "ospf", "vrrp"];

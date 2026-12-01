@@ -2,7 +2,6 @@
 // Pure functions (no DOM), so Node can import them. The spec fields follow the shared contract:
 //   links[i] = [a, b, delayMs?, {cable: "straight"|"crossover"|"fiber"|"serial"|"auto", dce: "R1:s0/0/0"}]
 //   node.media {port: "copper"|"fiber"|"serial"}, node.clockRate {port: bps}, node.autoMdix, top-level consoles [[pc, device]].
-import {validateSpec} from "../../engine/src/spec.js";
 
 /** The palette. `media` is the port media the cable plugs into; `hint` is the one-line help under the palette. */
 export const CABLES = [
@@ -16,40 +15,6 @@ export const CABLES = [
 export const cableInfo = id => CABLES.find(c => c.id === id) || CABLES[0];
 /** The cable written on a link ("auto" when the spec has none). */
 export const linkCable = l => (l[3] && l[3].cable) || "auto";
-
-// ---------------------------------------------------------------- does the engine understand the new keys yet?
-
-let supported = null;
-/** True when the engine's spec validator knows `opts.cable` and `consoles`. Until then Studio keeps those keys out of what it sends the engine. */
-export function engineSupportsCables() {
-  if (supported === null) {
-    try {
-      const v = validateSpec({version: 1, nodes: [{name: "A", kind: "host", ifaces: {eth0: "dhcp"}}, {name: "B", kind: "switch"}],
-        links: [["A:eth0", "B:p1", 1, {cable: "straight"}]], consoles: [["A", "B"]]});
-      supported = v.ok && !v.warnings.some(w => /cable|console/i.test(`${w.path} ${w.message}`));
-    } catch { supported = false; }
-  }
-  return supported;
-}
-export function _resetSupportForTests(v = null) { supported = v; }
-
-const NODE_KEYS = ["media", "clockRate", "encapsulation", "autoMdix"];
-/** The spec as the engine can take it: with the cable fields removed when the engine does not support them yet (link order is kept). */
-export function forEngine(spec) {
-  if (!spec || engineSupportsCables()) return spec;
-  const needs = spec.consoles !== undefined || (spec.links || []).some(l => Array.isArray(l) && l[3] && (l[3].cable !== undefined || l[3].dce !== undefined)) ||
-    spec.nodes.some(n => NODE_KEYS.some(k => n[k] !== undefined));
-  if (!needs) return spec;
-  const out = {...spec};
-  delete out.consoles;
-  out.links = spec.links.map(l => {
-    if (!Array.isArray(l) || !l[3]) return l;
-    const {cable, dce, ...rest} = l[3];   // eslint-disable-line no-unused-vars
-    return Object.keys(rest).length ? [l[0], l[1], l[2] ?? 1, rest] : [l[0], l[1], l[2] ?? 1];
-  });
-  out.nodes = spec.nodes.map(n => { if (!NODE_KEYS.some(k => n[k] !== undefined)) return n; const c = {...n}; for (const k of NODE_KEYS) delete c[k]; return c; });
-  return out;
-}
 
 // ---------------------------------------------------------------- devices and ports
 
@@ -132,43 +97,27 @@ export function autoPort(spec, name, media = "copper") {
 // ---------------------------------------------------------------- what the link is doing
 
 /**
- * A link as the map and the info card see it: the spec entry plus what is needed to judge it.
- * S is the store's state (spec, cut).
+ * A link as the map and the info card see it: the spec entry plus the engine's own report for it (`status`, from net.linkStatus()
+ * at rest, kept in the store as `an.links`).
  */
 export function linkView(S, index) {
   const l = S.spec.links[index], a = splitRef(l[0]), b = splitRef(l[1]);
-  return {index, a, b, refs: [l[0], l[1]], cable: linkCable(l), dce: l[3] && l[3].dce, delay: l[2] ?? 1, shape: l[3], spec: S.spec, cut: S.cut.has(index)};
+  return {index, a, b, refs: [l[0], l[1]], cable: linkCable(l), dce: l[3] && l[3].dce, delay: l[2] ?? 1, shape: l[3], spec: S.spec, cut: S.cut.has(index),
+    status: S.an && S.an.links ? S.an.links[index] : null};
 }
 
 /**
- * THE ADAPTER: is this link up, and if not, why? Returns {state: "up"|"cut"|"wrong-cable"|"no-clock"|"mismatch", up, reason}.
- * Hook-up after the engine merge: if the engine reports the reason itself (check / the link's state), return it from
- * engineLinkReason(link) below; until then Studio judges the link from the contract's rules (copper rule, auto-MDIX, DCE clock rate, framing).
+ * THE ADAPTER: is this link up, and if not, why? Returns {state: "up"|"cut"|"wrong-cable"|"line-down"|"down", up, reason}.
+ * The reason is the engine's own (net.linkStatus(): "wrong cable: R1:eth0–SW1:p1 needs straight-through (router to switch); crossover used",
+ * "line protocol down: no clock rate on the DCE end R1:s0/0/0", ...). An unplugged cable is Studio's own state.
  */
 export function linkState(link) {
   if (link.cut) return {state: "cut", up: false, reason: "Unplugged. Replug it to bring the link back."};
-  const fromEngine = engineLinkReason(link);
-  if (fromEngine) return fromEngine;
-  if (!engineSupportsCables() || link.cable === "auto") return {state: "up", up: true, reason: ""};
-  const A = nodeOf(link.spec, link.a.node), B = nodeOf(link.spec, link.b.node);
-  if (!A || !B) return {state: "up", up: true, reason: ""};
-  if (link.cable === "straight" || link.cable === "crossover") {
-    const need = copperNeeds(A.kind, B.kind), word = `${kindWord(A.kind)} to ${kindWord(B.kind)}`;
-    if (need !== link.cable && !A.autoMdix && !B.autoMdix)
-      return {state: "wrong-cable", up: false, reason: `wrong cable: ${link.refs[0]}–${link.refs[1]} needs ${need === "straight" ? "straight-through" : "crossover"} (${word}); ${link.cable === "straight" ? "straight-through" : "crossover"} used`};
-  }
-  if (link.cable === "serial" && link.dce) {
-    const d = splitRef(link.dce), dn = nodeOf(link.spec, d.node);
-    if (dn && !(dn.clockRate && dn.clockRate[d.port])) return {state: "no-clock", up: false, reason: `no clock rate: ${link.dce} is the DCE end and has no clock rate, so the line protocol stays down`};
-    const enc = n => (n.encapsulation && n.encapsulation[n.port]) || "hdlc", ea = enc({encapsulation: A.encapsulation, port: link.a.port}), eb = enc({encapsulation: B.encapsulation, port: link.b.port});
-    if (ea !== eb) return {state: "mismatch", up: false, reason: `framing mismatch: ${link.refs[0]} uses ${ea.toUpperCase()}, ${link.refs[1]} uses ${eb.toUpperCase()}`};
-  }
-  return {state: "up", up: true, reason: ""};
+  const st = link.status;
+  if (!st || st.up) return {state: "up", up: true, reason: ""};
+  const reason = st.reason || "the link is down";
+  return {state: /^wrong cable/.test(reason) ? "wrong-cable" : /^line protocol/.test(reason) ? "line-down" : "down", up: false, reason};
 }
-
-/** AFTER THE ENGINE MERGE: return {state, up: false, reason} straight from the engine's own report for this link (null while it has none). */
-// eslint-disable-next-line no-unused-vars
-function engineLinkReason(link) { return null; }
 
 /** "Auto (straight-through)", "Fiber", … for the info card. */
 export function cableName(link) {
