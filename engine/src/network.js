@@ -30,7 +30,7 @@ import {tcpInput, tcpIcmpError} from "./tcp.js";
 import {BROADCAST_MAC, ipToInt, intToIp, parseCidr, inSubnet, macFor} from "./addr.js";
 import {shape, lineRate, parseRate, Police, lossModel} from "./link.js";
 import {analyzeCable, mediaOf, FIBER_SHAPE, SERIAL_QUEUE} from "./cable.js";
-import {nodeModelPorts} from "./models.js";
+import {nodeModelPorts, linkSpeed} from "./models.js";
 import {Ospf, OSPF_ALL_SPF, OSPF_ALL_SPF_MAC, OSPF_ALL_DR, OSPF_ALL_DR_MAC} from "./ospf.js";
 import {Acl, ACL_REJECT} from "./acl.js";
 import {Nat} from "./nat.js";
@@ -80,7 +80,7 @@ export class Switch extends Device {
    *  ifaces: {"vlan10": "10.0.10.1/24"} gives a VLAN-aware switch switched virtual interfaces (SVIs) and makes it
    *  a Layer 3 switch: an IPv4 router whose interfaces sit inside the switch, like Linux vlan devices on a
    *  vlan_filtering bridge (`ip link add link br0 name vlan10 type vlan id 10`). routes/gw as for a router. */
-  constructor(net, name, {blocked = [], stp = null, vlans = null, ifaces = null, routes = [], gw = null, agingTime = 300, forwardLldp = false, portSecurity = null, stormControl = null, monitor = null, dhcpSnooping = null, ports = []} = {}) {
+  constructor(net, name, {blocked = [], stp = null, vlans = null, ifaces = null, routes = [], gw = null, agingTime = 300, forwardLldp = false, portSecurity = null, stormControl = null, monitor = null, dhcpSnooping = null, ports = [], ipRouting = true} = {}) {
     super(net, name, "switch");
     /** portSecurity: {port: {max: N, violation: "protect"|"restrict"|"shutdown"}}. The first N source MACs heard on the port are secured for good
      *  (they never age); a frame from any other MAC is a violation: dropped before the switch learns it (protect, restrict) and counted;
@@ -100,6 +100,7 @@ export class Switch extends Device {
     if (ifaces && Object.keys(ifaces).length) {
       const mac = net._mac();                       // every SVI uses the bridge's own MAC, as Linux vlan devices on br0 do
       this.l3 = new IpNode(net, name, "router", {routes, gw});
+      this.l3.forwarding = ipRouting;
       for (const [n, cidr] of Object.entries(ifaces)) this.l3.addAddr(n, cidr, {svi: this, vid: +n.slice(4), mac});
       this.l3mac = mac;
     }
@@ -137,7 +138,7 @@ export class Switch extends Device {
   vcfg(port) {
     const c = (this.vlans && this.vlans[port]) || {access: 1};
     if (c.access !== undefined) return {pvid: c.access, member: new Set([c.access]), untagged: new Set([c.access])};
-    const native = c.native ?? null, member = new Set(c.trunk); if (native !== null) member.add(native);
+    const native = c.native ?? null, member = new Set(c.trunk); if (native !== null && !c.strictAllowed) member.add(native);
     return {pvid: native, member, untagged: new Set(native !== null ? [native] : [])};
   }
   _fwd(p) { return !this.blocked.has(p) && (!this.stp || !this.stp.ports.get(p) || this.stp.ports.get(p).state === "forwarding"); }
@@ -259,7 +260,7 @@ export class IpNode extends Device {
     for (const p of ports) this.addIface(p.name, {fixed: true, media: p.media, ...(p.media === "serial" ? {serial: {encap: encapsulation?.[p.name] ?? "hdlc", clockRate: clockRate?.[p.name] ?? null, dce: false}} : {})});
     // media {"s0/0": "serial"}, encapsulation {"s0/0": "ppp"}, clockRate {"s0/0": 64000}: serial interfaces (cable.js, teaching model)
     for (const [n, cidr] of Object.entries(ifaces)) this.addAddr(n, cidr, media && media[n] === "serial" ? {serial: {encap: encapsulation?.[n] ?? "hdlc", clockRate: clockRate?.[n] ?? null, dce: false}} : {});
-    this.routes = routes.map(([dst, via]) => ({...parseCidr(dst), via}));
+    this.routes = routes.map(([dst, target, distance]) => ({...parseCidr(dst), ...(/^\d+\.\d+\.\d+\.\d+$/.test(target) ? {via: target} : {exit: target}), distance}));
     if (gw) this.routes.push({...parseCidr("0.0.0.0/0"), via: gw});
     this.services = services;          // {dns: {"name": "ip"}, udp: {port: fn(payload) -> reply}}
     this.arp = new Map();              // ip -> {mac, iface}
@@ -287,7 +288,9 @@ export class IpNode extends Device {
     if (this.ospf) {
       const i = this.ifaces[ifname];
       if (!up && i && i.ip) {
-        const dead = this.routes.filter(r => r.via && inSubnet(r.via, i.net, i.mask));
+        const dead = this.routes.filter(r => r.via && inSubnet(r.via, i.net, i.mask) &&
+          !(r.prefix === 0 && this.ospf.defaultOriginate) &&
+          !this.routes.some(x => x.net === r.net && x.prefix === r.prefix && (x.distance !== undefined || x.exit)));
         this.routes = this.routes.filter(r => !dead.includes(r));
         this.parkedStatic = [...(this.parkedStatic || []), ...dead.filter(r => (this.ospf.table || []).some(o => ipToInt(o.net) === r.net && ipToInt(o.mask) === r.mask))];
       } else if (up && i && i.ip && this.parkedStatic) {
@@ -329,26 +332,51 @@ export class IpNode extends Device {
 
   /** An interface whose cable is down (administratively, on both ends) has no connected route, and the static routes through it are not installed (zebra
    *  withdraws them, they are back with the cable). */
-  linkUp(i) { return i.link ? i.link.up !== false : !i.fixed; }   // a fixed (model) port with no cable has no carrier; a dynamic interface with no cable counts as up, as it always did
-  /** The static routes that are installed now, with the interface they leave by: their next hop is on a connected subnet of an interface that is up. */
+  linkUp(i) {
+    if (!i) return false;
+    if (i.svi) return i.svi.bridgePorts().some(p => i.svi.ifaces[p].link?.up && i.svi._fwd(p) && i.svi.vcfg(p).member.has(i.vid));
+    const port = i.parent ? this.ifaces[i.parent] : i;
+    return port.link ? port.link.up !== false : !port.fixed;   // a fixed (model) port with no cable has no carrier; a dynamic interface with no cable counts as up, as it always did
+  }
+  /** Static candidates whose exit interface is up. Next-hop routes also require a connected subnet to the gateway. */
   activeStatic() {
     const out = [];
-    for (const r of this.routes) { const i = Object.values(this.ifaces).find(i => i.ip && this.linkUp(i) && inSubnet(r.via, i.net, i.mask)); if (i) out.push({route: r, iface: i}); }
+    for (const r of this.routes) {
+      const i = r.exit ? this.ifaces[r.exit] : Object.values(this.ifaces).find(i => i.ip && this.linkUp(i) && inSubnet(r.via, i.net, i.mask));
+      if (i?.ip && this.linkUp(i)) out.push({route: r, iface: i});
+    }
     return out;
   }
-  /** Longest-prefix match over connected subnets and static routes. */
+  /** One installed route per prefix. Administrative distance breaks ties between route sources. */
+  routingTable() {
+    const routes = new Map();
+    const add = r => {
+      if (!routes.has(r.cidr) || r.distance < routes.get(r.cidr).distance) routes.set(r.cidr, r);
+    };
+    for (const i of Object.values(this.ifaces)) if (i.ip && this.linkUp(i)) {
+      const cidr = `${intToIp(i.net)}/${i.prefix}`;
+      add({cidr, net: i.net, mask: i.mask, prefix: i.prefix, iface: i.name, protocol: "connected", distance: 0,
+        why: `connected ${cidr} on ${i.name}`});
+    }
+    for (const {route: r, iface: i} of this.activeStatic()) {
+      add({...r, iface: i.name, nextHop: r.via, protocol: "static", distance: r.distance ?? 1,
+        why: r.exit ? `route ${r.cidr} out ${r.exit}` : `route ${r.cidr} via ${r.via}`});
+    }
+    for (const r of this.ospf?.fib() || []) add({...r, prefix: r.len, nextHop: r.gw, protocol: "ospf", distance: 110,
+      why: `OSPF route ${r.cidr} via ${r.gw} (cost ${r.metric})`});
+    for (const r of this.rip?.fib() || []) {
+      if (!this.linkUp(this.ifaces[r.iface])) continue;
+      add({...r, prefix: r.len, nextHop: r.gw, protocol: "rip", distance: 120,
+        why: `RIP route ${r.cidr} via ${r.gw} (metric ${r.metric})`});
+    }
+    return [...routes.values()];
+  }
+  /** Longest-prefix match over the installed routes. */
   route(dst) {
     let best = null;
-    for (const i of Object.values(this.ifaces)) if (i.ip && this.linkUp(i) && inSubnet(dst, i.net, i.mask) && (!best || i.prefix > best.prefix))
-      best = {prefix: i.prefix, iface: i.name, nextHop: dst, why: `connected ${intToIp(i.net)}/${i.prefix} on ${i.name}`};
-    for (const {route: r, iface: out} of this.activeStatic()) if (inSubnet(dst, r.net, r.mask) && (!best || r.prefix > best.prefix))
-      best = {prefix: r.prefix, iface: out.name, nextHop: r.via, why: `route ${r.cidr} via ${r.via}`};
-    if (this.ospf) for (const r of this.ospf.fib()) if (inSubnet(dst, r.net, r.mask) && (!best || r.len > best.prefix))   // connected and static win a tie
-      best = {prefix: r.len, iface: r.iface, nextHop: r.gw, why: `OSPF route ${r.cidr} via ${r.gw} (cost ${r.metric})`};
-    if (this.rip) for (const r of this.rip.fib()) if (inSubnet(dst, r.net, r.mask) && (!best || r.len > best.prefix))   // static beats RIP on a tie
-      best = {prefix: r.len, iface: r.iface, nextHop: r.gw, why: `RIP route ${r.cidr} via ${r.gw} (metric ${r.metric})`};
-    if (this.ospf) for (const r of this.ospf.discardRoutes()) if (inSubnet(dst, r.net, r.mask) && (!best || r.len > best.prefix)) return null;   // an area range's discard route is the longest match: no route
-    return best;
+    for (const r of this.routingTable()) if (inSubnet(dst, r.net, r.mask) && (!best || r.prefix > best.prefix)) best = r;
+    if (this.ospf) for (const r of this.ospf.discardRoutes()) if (inSubnet(dst, r.net, r.mask) && (!best || r.len > best.prefix)) return null;
+    return best ? {prefix: best.prefix, iface: best.iface, nextHop: best.nextHop ?? dst, why: best.why} : null;
   }
 
   receive(ifname, f) {
@@ -446,7 +474,7 @@ export class IpNode extends Device {
     }
   }
   udpService(port) {
-    if (port === 67 && this.services.dhcp) return this._dhcpd ||= dhcpServer(this, this.services.dhcp);
+    if (port === 67 && this.services.dhcp) return this._dhcpd ||= dhcpServer(this, this.services.dhcp, this.services.dhcpExcluded);
     if (port === 67 && this.services.dhcpRelay) return this._dhcpRelay ||= dhcpRelay(this, this.services.dhcpRelay);
     if (port === 53 && this.services.dns) return payload => { const a = this.services.dns[payload.q] ?? null;
       this.log("dns", `query ${payload.q} → ${a ?? "not found"}`); return {q: payload.q, a}; };
@@ -583,7 +611,7 @@ export class Network {
   static fromSpec(spec) {
     const net = new Network();
     for (const n of spec.nodes) {
-      const opts = {ifaces: n.ifaces, channels: n.channels, gw: n.gw, routes: n.routes || [], services: n.services || {}, ospf: n.ospf, rip: n.rip, ripng: n.ripng, acl: n.acl, nat: n.nat, vrrp: n.vrrp, ifaces6: n.ifaces6, routes6: n.routes6 || [], gw6: n.gw6, ra: n.ra, slaac: n.slaac, dad: n.dad, lldp: n.lldp, forwardLldp: n.forwardLldp, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, agingTime: n.agingTime, portSecurity: n.portSecurity, stormControl: n.stormControl, dhcpSnooping: n.dhcpSnooping, media: n.media, encapsulation: n.encapsulation, clockRate: n.clockRate,
+      const opts = {ifaces: n.ifaces, ipRouting: n.ipRouting, channels: n.channels, gw: n.gw, routes: n.routes || [], services: n.services || {}, ospf: n.ospf, rip: n.rip, ripng: n.ripng, acl: n.acl, nat: n.nat, vrrp: n.vrrp, ifaces6: n.ifaces6, routes6: n.routes6 || [], gw6: n.gw6, ra: n.ra, slaac: n.slaac, dad: n.dad, lldp: n.lldp, forwardLldp: n.forwardLldp, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, agingTime: n.agingTime, portSecurity: n.portSecurity, stormControl: n.stormControl, dhcpSnooping: n.dhcpSnooping, media: n.media, encapsulation: n.encapsulation, clockRate: n.clockRate,
         ports: nodeModelPorts(n).map(x => ({name: x.name, media: mediaOf(n, x.name)}))};
       ({switch: () => net.addSwitch(n.name, opts), router: () => net.addRouter(n.name, opts), host: () => net.addHost(n.name, opts), server: () => net.addServer(n.name, opts)})[n.kind]();
     }
@@ -596,6 +624,15 @@ export class Network {
       if (info.errors.length) throw new Error(`link ${a}—${b}: ${info.errors[0]}`);
       l.cable = info.cable; l.media = info.media; l.reason = info.reason; l.serial = info.serial;
       if (l.reason) l.up = false;
+      if (info.media !== "serial") {
+        for (const end of [l.a, l.b]) {
+          end.ethernet = specNode.get(end.node.name).ethernet?.[end.name];
+        }
+        const speed = Math.min(l.a.ethernet?.speed ?? Infinity, l.b.ethernet?.speed ?? Infinity, linkSpeed(spec, a, b) ?? Infinity);   // the configured speeds and the hardware's rating (models.js)
+        l.ethernetSpeed = Number.isFinite(speed) ? speed : 1000;
+        const aDuplex = l.a.ethernet?.duplex ?? "full", bDuplex = l.b.ethernet?.duplex ?? "full";
+        l.duplexMismatch = aDuplex !== bDuplex;
+      }
       let dflt = null;   // the speed the cable itself sets (an explicit shape on that end wins; so does a loss model, which takes the one root qdisc)
       if (info.media === "fiber") dflt = {rate: FIBER_SHAPE.rate, make: ref => shape(net, ref, FIBER_SHAPE)};
       else if (info.media === "serial" && info.serial?.clockRate && !l.reason) dflt = {rate: info.serial.clockRate, make: ref => lineRate(net, ref, {rate: info.serial.clockRate, limit: SERIAL_QUEUE})};
@@ -607,6 +644,10 @@ export class Network {
       else if (dflt && !(opts && opts.lossBack)) dflt.make(b);
       if (opts && opts.loss) lossModel(net, a, opts.loss);                     // deterministic loss (link.js LossModel)
       if (opts && opts.lossBack) lossModel(net, b, opts.lossBack);
+    }
+    for (const n of spec.nodes) for (const [port, settings] of Object.entries(n.ethernet || {})) {
+      const iface = net.node(n.name).ifaces[port];
+      if (iface && !iface.link) iface.ethernet = settings;
     }
     for (const [from, to] of spec.consoles || []) net.consoles.push({from, to});
     for (const n of spec.nodes) if (n.kind === "switch") for (const [name, c] of Object.entries(n.channels || {})) net.node(n.name).addChannel(name, c.ports, {rate: c.rate});

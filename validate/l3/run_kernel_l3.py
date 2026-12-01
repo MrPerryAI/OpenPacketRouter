@@ -3,7 +3,7 @@
 
     sudo python3 validate/l3/run_kernel_l3.py
 
-For each network spec (fti-routed, fti-loop, fti-noreturn) this builds the same
+For each network spec (fti-routed, fti-loop, fti-noreturn, classic-static) this builds the same
 network from Linux network namespaces: every client, server and router is its
 own Linux network stack (routers forward with the kernel's IP routing), every
 switch is a kernel bridge, every cable a veth pair. It runs the same actions as
@@ -12,12 +12,12 @@ before each, and compares the results and the frame count on every cable
 direction. Linux settings that change which frames appear are pinned to what
 the engine models: ICMP redirects off, ICMP rate limiting off, rp_filter off.
 """
-import json, os, re, shutil, subprocess, sys, time
+import ipaddress, json, os, re, shutil, subprocess, sys, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-SPECS = ["fti-routed", "fti-loop", "fti-noreturn"]
+SPECS = ["fti-routed", "fti-loop", "fti-noreturn", "classic-static"]
 
 
 def sh(*a, check=True):
@@ -70,7 +70,16 @@ class KernelNet:
         for n in spec["nodes"]:
             ns = self.ns[n["name"]]
             for ifn, cidr in (n.get("ifaces") or {}).items(): sh("ip", "-n", ns, "addr", "add", cidr, "dev", ifn)
-            for dst, via in n.get("routes", []): sh("ip", "-n", ns, "route", "add", dst, "via", via)
+            for dst, target, *distance in n.get("routes", []):
+                try:
+                    ipaddress.IPv4Address(target)
+                    mode = "via"
+                except ValueError:
+                    mode = "dev"
+                metric = ["metric", str(distance[0])] if distance else []
+                sh("ip", "-n", ns, "route", "add", dst, mode, target, *metric)
+            if any(len(r) == 3 for r in n.get("routes", [])):
+                sysctl(ns, "net.ipv4.conf.all.ignore_routes_with_linkdown", 1)
             if n.get("gw"): sh("ip", "-n", ns, "route", "add", "default", "via", n["gw"])
             if n.get("services", {}).get("dns"):
                 self.procs.append(subprocess.Popen(["ip", "netns", "exec", ns, sys.executable, str(HERE / "dns_server.py"), json.dumps(n["services"]["dns"])]))
@@ -91,6 +100,13 @@ class KernelNet:
         return c
 
     def act(self, a):
+        if a["do"] == "link":
+            # Lower the peer's administrative state so the router loses carrier while
+            # retaining its configured routes. Linux ignores that path until carrier returns.
+            node, port = a["end"].split(":")
+            peer, iface = self.ifmap[node, port].split(":")
+            sh("ip", "-n", self.ns[peer], "link", "set", iface, "up" if a["up"] else "down")
+            return {"end": a["end"], "up": a["up"]}
         probe = [sys.executable, str(HERE / "probe.py")]
         ns = self.ns[a["src"]]
         if a["do"] == "ping": args = ["ping", a["dst"], str(a.get("ttl", 64)), str(a.get("timeout", 2))]
@@ -148,6 +164,11 @@ def main():
             keys = sorted(set(e["frames"]) | set(k["frames"]))
             diffs = {key: (e["frames"].get(key, 0), k["frames"].get(key, 0)) for key in keys if e["frames"].get(key, 0) != k["frames"].get(key, 0)}
             ok = same_result and not diffs; ok_all &= ok
+            if a["do"] == "link":
+                ok = e["result"] == k["result"]
+                ok_all &= ok
+                rows.append((name, a["end"], "carrier up" if a["up"] else "carrier down", "link operation", "✓" if ok else "✗"))
+                continue
             what = f'{a["do"]} {a["src"]} → {a.get("dst", a.get("server"))}' + (f' ({a["name"]})' if "name" in a else "") + (f' port {a["port"]}' if "port" in a else "")
             res = e["result"]
             summary = ("reached" if res.get("reached") else "not reached") + " · " + " → ".join(h["from"] or "*" for h in res["hops"]) if "hops" in res else \

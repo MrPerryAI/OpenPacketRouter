@@ -6,7 +6,9 @@
 import * as M from "./model.js";
 import {addr6} from "./engine-modules.js";
 const {parseCidr6, intToIp6, ip6ToInt} = addr6;
-import {maskToPrefix, networkOf, isPrefix, prefixToMask, aclEndpoint} from "./types.js";
+import {maskToPrefix, networkOf, isPrefix, prefixToMask, aclEndpoint, ipToInt, intToIp} from "./types.js";
+
+import {extendedRule, wildcardPrefix} from "./classic.js";
 
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
 const cidrOf = (args) => {   // [prefix] or [ip, mask]
@@ -57,7 +59,107 @@ function ospfNoNet(ctx, p) {
   const g = ospfG(ctx), l = g["openpacketrouter:networks"]; need(l.some(x => netName(x) === p), `OSPF is not running on ${p}`);
   g["openpacketrouter:networks"] = l.filter(x => netName(x) !== p);
 }
+const numberedList = (ctx, number) => {
+  const service = M.services(ctx.model);
+  return ((service.acl ||= {lists: {}}).lists[number] ||= []);
+};
+
 export const HANDLERS = {
+  "classic.ospf-network": (ctx, [address, wildcard, area], mode) => {
+    const prefix = wildcardPrefix(address, wildcard);
+    if (mode === "remove") {
+      const match = ospfG(ctx)["openpacketrouter:networks"].find(x => netName(x) === prefix);
+      need(match && areaKey(match.area ?? 0) === area, "No matching OSPF network in that area");
+      ospfNoNet(ctx, prefix);
+    } else ospfNet(ctx, prefix, area);
+  },
+  "classic.ospf-default": (ctx, args, mode) => {
+    const config = ospfG(ctx).global.config;
+    if (mode) config["openpacketrouter:default-originate"] = mode;
+    else delete config["openpacketrouter:default-originate"];
+  },
+  "classic.ospf-bandwidth": (ctx, [mbps]) => {
+    const config = ospfG(ctx).global.config;
+    if (mbps) config["openpacketrouter:reference-bandwidth"] = mbps;
+    else delete config["openpacketrouter:reference-bandwidth"];
+  },
+  "classic.rip-network": (ctx, [address], mode) => {
+    const octet = ipToInt(address) >>> 24;
+    need(octet > 0 && octet !== 127 && octet < 224, "Expected a class A, B or C major network for RIP");
+    const length = octet < 128 ? 8 : octet < 192 ? 16 : 24;
+    HANDLERS[mode === "remove" ? "rip.no-network" : "rip.network"](ctx, [networkOf(address, length) + "/" + length]);
+  },
+  "classic.rip-no-summary": ctx => {
+    need(rip(ctx).version !== 1, "RIPv1 uses classful summaries. Select version 2 to send subnet masks.");
+  },
+  "classic.acl-standard": (ctx, [number, address, wildcard], form) => {
+    const [action, mode] = form.split("/");
+    const match = mode === "wildcard" ? wildcardPrefix(address, wildcard) : address;
+    const src = match?.endsWith("/32") ? match.split("/")[0] : match;
+    numberedList(ctx, number).push({action, ...(src && !src.endsWith("/0") ? {src} : {})});
+  },
+  "classic.acl-extended": (ctx, [number, match], form) => {
+    const [action, proto] = form.split("/");
+    numberedList(ctx, number).push(extendedRule(action, proto, match));
+  },
+  "classic.acl-remark": (ctx, [number, remark]) => { numberedList(ctx, number).push({remark}); },
+  "classic.dhcp-exclusion": (ctx, [low, high = low], mode) => {
+    need(ipToInt(low) <= ipToInt(high), "The last excluded address must be at or above the first");
+    const service = M.services(ctx.model), ranges = service.dhcpExcluded ||= [];
+    const found = ranges.findIndex(([a, b]) => a === low && b === high);
+    if (mode === "remove") {
+      need(found !== -1, "No DHCP exclusion matches that range");
+      ranges.splice(found, 1);
+      if (!ranges.length) delete service.dhcpExcluded;
+    } else if (found === -1) ranges.push([low, high]);
+  },
+  "classic.dhcp-network": (ctx, [address, mask]) => {
+    const length = maskToPrefix(mask), start = ipToInt(networkOf(address, length));
+    need(length <= 30, "The DHCP network needs usable addresses between the network and broadcast addresses");
+    const p = pool(ctx);
+    p.range = [intToIp(start + 1), intToIp(start + 2 ** (32 - length) - 2)];
+    const first = Object.keys(M.services(ctx.model)["dhcp-server"].pools)[0] === ctx.s.pool;
+    if (!first) p.netmask = mask;
+    else {
+      const sameSubnet = Object.values(M.interfaces(ctx.model)).flatMap(M.addressesOf)
+        .some(a => a.prefixLength === length && ipToInt(networkOf(a.ip, length)) === start);
+      need(sameSubnet, "Configure an interface on this subnet with the same mask before setting the first DHCP pool");
+    }
+  },
+  "classic.nat-overload": (ctx, [acl, iface]) => {
+    const service = M.services(ctx.model), target = M.iface(ctx.model, iface, false);
+    need(service.acl?.lists[acl], "Create access list " + acl + " before using it for overload");
+    need(target && (M.addressesOf(target).length || M.dhcpClientOf(target)), iface + " needs an IPv4 address before it can supply the overload address");
+    (service.nat ||= {}).overload = {acl, interface: iface};
+  },
+  "classic.nat-no-overload": (ctx, [acl, iface]) => {
+    const rule = M.services(ctx.model).nat?.overload;
+    need(rule?.acl === acl && rule.interface === iface, "No matching interface overload rule");
+    HANDLERS["nat.no-overload"](ctx);
+  },
+  "classic.routing": (ctx, args, mode) => {
+    if (mode === "off") M.services(ctx.model).ipRouting = false;
+    else delete M.services(ctx.model).ipRouting;
+  },
+  "classic.ethernet": (ctx, args, setting) => {
+    const [key, value] = setting.split("/"), iface = curIface(ctx);
+    need(iface["openpacketrouter:media"] !== "serial" && !/^(?:vlan\d+|Po\d+)|\./.test(iface.config.name), "Speed and duplex settings require a physical Ethernet port");
+    const config = iface["openpacketrouter:ethernet"] ||= {};
+    if (!value || value === "auto") delete config[key];
+    else config[key] = key === "speed" ? +value : value;
+    if (!Object.keys(config).length) delete iface["openpacketrouter:ethernet"];
+  },
+  "classic.noop": () => {},
+  "classic.refuse": (ctx, args, feature) => {
+    if (feature === "rip-summary" && rip(ctx).version === 1) return;
+    const message = {
+      "rip-summary": "RIPv2 automatic classful summarization is unavailable. This engine advertises the subnet masks.",
+      "nat-pool": "Dynamic NAT address pools are unavailable. Overload can use one outside interface address.",
+      "routed-port": "This switch routes through VLAN interfaces. Physical ports stay in the bridge.",
+      secondary: "This engine supports one IPv4 address per interface.",
+    }[feature];
+    throw new Error(message);
+  },
   "system.hostname": (ctx, [name]) => { ctx.model.system.config.hostname = name; },
 
   // ---- interfaces
@@ -132,16 +234,16 @@ export const HANDLERS = {
 
   // ---- static routes (FRRouting style: ip route PREFIX NEXTHOP; the mask form is accepted too)
   "static.add": (ctx, args) => {
-    const {ip, p, rest: [via]} = cidrOf(args);
+    const {ip, p, rest: [via, distance]} = cidrOf(args);
     need(p !== null, "That is not a valid network mask");
     const prefix = `${networkOf(ip, p)}/${p}`;
     const r = M.statics(ctx.model)[prefix] ||= {prefix, config: {prefix}, "next-hops": {"next-hop": {}}};
-    r["next-hops"]["next-hop"][via] = {index: via, config: {index: via, "next-hop": via}};
+    r["next-hops"]["next-hop"][via] = {index: via, config: {index: via, "next-hop": via, ...(distance !== undefined ? {distance} : {})}};
   },
   "static.remove": (ctx, args) => {
-    const {ip, p, rest: [via]} = cidrOf(args);
+    const {ip, p, rest: [via, distance]} = cidrOf(args);
     const prefix = `${networkOf(ip, p)}/${p}`, all = M.statics(ctx.model), r = all[prefix];
-    need(r && (!via || r["next-hops"]["next-hop"][via]), `There is no static route to ${prefix}${via ? ` via ${via}` : ""}`);
+    need(r && (!via || (r["next-hops"]["next-hop"][via] && (!distance || (r["next-hops"]["next-hop"][via].config.distance ?? 1) === distance))), `There is no static route to ${prefix}${via ? ` via ${via}` : ""}`);
     if (via) delete r["next-hops"]["next-hop"][via]; else delete all[prefix];
     if (all[prefix] && !Object.keys(all[prefix]["next-hops"]["next-hop"]).length) delete all[prefix];
   },
@@ -151,7 +253,7 @@ export const HANDLERS = {
   // ---- switch ports (openconfig-vlan switched-vlan)
   "switchport.mode": (ctx, args, mode) => {
     const c = M.switchedVlan(curIface(ctx));
-    if (mode === "access") { c["interface-mode"] = "ACCESS"; c["access-vlan"] ??= 1; delete c["trunk-vlans"]; delete c["native-vlan"]; }
+    if (mode === "access") { c["interface-mode"] = "ACCESS"; c["access-vlan"] ??= 1; delete c["trunk-vlans"]; delete c["native-vlan"]; delete c["strict-allowed"]; }
     else { c["interface-mode"] = "TRUNK"; c["trunk-vlans"] ??= [1]; delete c["access-vlan"]; }
   },
   "switchport.access-vlan": (ctx, [v]) => {
@@ -160,10 +262,21 @@ export const HANDLERS = {
     c["interface-mode"] = "ACCESS"; c["access-vlan"] = v;
   },
   "switchport.no-access-vlan": ctx => { const c = M.switchedVlan(curIface(ctx)); if (c["interface-mode"] === "ACCESS") c["access-vlan"] = 1; },
-  "switchport.trunk-allowed": (ctx, [list]) => {
+  "switchport.trunk-allowed": (ctx, [list], op) => {
     const c = M.switchedVlan(curIface(ctx));
     need(c["interface-mode"] === "TRUNK", "Set switchport mode trunk first");
-    c["trunk-vlans"] = list;
+    const current = c["trunk-vlans"];
+    const wasStrict = c["strict-allowed"];
+    const native = c["native-vlan"];
+    if (op || (native !== undefined && !list.includes(native))) c["strict-allowed"] = true;
+    const allowed = op && !wasStrict && native !== undefined ? [...new Set([...current, native])].sort((a, b) => a - b) : current;
+    if (op === "all") c["trunk-vlans"] = Array.from({length: 4094}, (_, index) => index + 1);
+    else if (op === "none") c["trunk-vlans"] = [];
+    else if (op === "add") c["trunk-vlans"] = [...new Set([...allowed, ...list])].sort((a, b) => a - b);
+    else if (op === "remove") {
+      const removed = new Set(list);
+      c["trunk-vlans"] = allowed.filter(id => !removed.has(id));
+    } else c["trunk-vlans"] = list;
   },
   "switchport.trunk-native": (ctx, [v]) => {
     const c = M.switchedVlan(curIface(ctx));
@@ -352,7 +465,7 @@ export const HANDLERS = {
   // ---- RIPv2 (kept under services.rip, shaped like the spec's rip block)
   "rip.enter": ctx => { const s = M.services(ctx.model); s.rip ||= {networks: []}; ctx.s.router = "rip"; },
   "rip.remove": ctx => { const s = M.services(ctx.model); need(s.rip, "RIP is not running"); delete s.rip; },
-  "rip.version": () => {},
+  "rip.version": (ctx, args, version) => { const r = rip(ctx); if (version === "1") r.version = 1; else delete r.version; },
   "rip.network": (ctx, [n]) => { const r = rip(ctx); if (!r.networks.includes(n)) r.networks.push(n); },
   "rip.no-network": (ctx, [n]) => { const r = rip(ctx); need(r.networks.includes(n), `RIP does not run on ${n}`); r.networks = r.networks.filter(x => x !== n); },
   "rip.passive": (ctx, [i]) => { const r = rip(ctx); r.passive ||= []; if (!r.passive.includes(i)) r.passive.push(i); },
@@ -367,6 +480,7 @@ export const HANDLERS = {
   "acl.remove": (ctx, [name]) => {
     const a = M.services(ctx.model).acl; need(a && a.lists[name], `No access list named ${name}`);
     for (const [ifn, ifc] of Object.entries(M.interfaces(ctx.model))) for (const d of ["in", "out"]) need(ifc["openpacketrouter:acl"]?.[d] !== name, `${name} is still applied ${d} on ${ifn}: remove it there first`);
+    need(M.services(ctx.model).nat?.overload?.acl !== name, name + " is still referenced by NAT overload");
     delete a.lists[name]; if (!Object.keys(a.lists).length) delete M.services(ctx.model).acl;
   },
   "acl.rule": (ctx, [src, dst, type], leaf) => {

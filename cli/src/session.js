@@ -111,20 +111,26 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     const raw = String(line ?? ""); const text = raw.trim();
     if (!text || text.startsWith("!")) return {output: "", changed: null};
     s.history.push(text);
-    if (text.endsWith("?")) return {output: help(text), changed: null};
-    const [cmdText, ...pipes] = text.split(/\s+\|\s*/);
+    let [cmdText, ...pipes] = text.split(/\s+\|\s*/);
+    // A literal tail keeps spaces and punctuation, including pipe characters.
+    const lookup = CONFIG_MODES.has(s.mode) && walk(cmdsFor("config"), cmdText.trim().split(/\s+/), ctx());
+    const literal = lookup?.live?.find(({c}) => c.tokens.at(-1)?.type?.literal);
+    const rawTail = literal && [...text.matchAll(/\S+/g)][literal.c.tokens.length - 1];
+    if (text.endsWith("?") && (!rawTail || /\s\?$/.test(text))) return {output: help(text), changed: null};
+    if (rawTail) { cmdText = text; pipes = []; }
     const sp = split(cmdText.trim().split(/\s+/)), mode = sp.mode, words = joinRange(sp.words);
     if (!words.length) return {output: "% Command is incomplete", changed: null};
     let use = mode, r = walk(cmdsFor(mode), words, ctx());
     // A config-mode command typed in a sub-mode runs in config mode (and leaves the sub-mode).
-    if ((r.error || !r.live.some(x => x.c.tokens.length === words.length)) && mode !== "config" && mode !== "priv" && CONFIG_MODES.has(mode)) {
+    if ((r.error || !r.live.some(x => x.complete || x.c.tokens.length === words.length)) && mode !== "config" && mode !== "priv" && CONFIG_MODES.has(mode)) {
       const r2 = walk(cmdsFor("config"), words, ctx());
-      if (!r2.error && r2.live.some(x => x.c.tokens.length === words.length)) { r = r2; use = "config"; }
+      if (!r2.error && r2.live.some(x => x.complete || x.c.tokens.length === words.length)) { r = r2; use = "config"; }
     }
     if (r.error) return {output: errorText(r, words, cmdText, cmdsFor(use)), changed: null};
-    const full = r.live.filter(x => x.c.tokens.length === words.length);
+    const full = r.live.filter(x => x.complete || x.c.tokens.length === words.length);
     if (!full.length) return {output: "% Command is incomplete (type ? to see what comes next)", changed: null};
     const {c, values} = full[0];
+    if (rawTail && c === literal.c) values[values.length - 1] = text.slice(rawTail.index);
     if (pipes.length && !c.handler.startsWith("show.") && !c.handler.startsWith("tools.")) return {output: "% Only show commands take | json, | include or | exclude", changed: null};
 
     const saved = s.mode;

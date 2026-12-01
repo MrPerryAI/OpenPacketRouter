@@ -1,0 +1,157 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import {createSession} from "../src/index.js";
+import {engineBackend} from "../src/backends/engine.js";
+import {frrConfig} from "../src/backends/frr.js";
+import {linuxCommands} from "../src/backends/linux.js";
+import {blankDevice} from "./helpers.js";
+
+const lab = name => JSON.parse(fs.readFileSync(new URL("../../examples/" + name + "/spec.json", import.meta.url), "utf8"));
+const router = () => engineBackend({nodes: [{name: "R", kind: "router", ifaces: {lan: "10.0.1.1/24", wan: "192.0.2.1/24"}},
+  {name: "A", kind: "host", ifaces: {eth0: "10.0.1.2/24"}},
+  {name: "B", kind: "host", ifaces: {eth0: "192.0.2.2/24"}}], links: [["R:lan", "A:eth0"], ["R:wan", "B:eth0"]]});
+const config = (b, device = "R") => createSession(b, device, {mode: "config"});
+function apply(s, ...commands) {
+  for (const line of commands) assert.doesNotMatch(s.exec(line).output, /(?:^|\n)%/, line);
+}
+function roundTrip(b, name) {
+  const before = b.spec(), show = createSession(b, name, {mode: "priv"}).exec("show running-config").output;
+  const copy = engineBackend(blankDevice(before, name));
+  apply(config(copy, "NEW"), ...show.split("\n"));
+  assert.deepEqual(copy.spec().nodes.find(n => n.name === name), before.nodes.find(n => n.name === name), show);
+  return show;
+}
+
+test("classic OSPF network, default origin, cost and process show", () => {
+  const b = router(), s = config(b);
+  apply(s, "router ospf");
+  assert.match(s.exec("network 10.0.1.2 0.255.0.255 area 2").output, /inverse of a contiguous/);
+  apply(s, "network 10.0.1.1 0.0.0.0 area 0", "network 192.0.2.19 0.0.0.255 area 2",
+    "default-information originate", "auto-cost reference-bandwidth 10000");
+  const json = s.exec("do show ip ospf | json").json;
+  assert.equal(json.referenceBandwidth, 10000);
+  assert.equal(json.defaultOriginate, "conditional");
+  const frr = frrConfig(b.getConfig("R"));
+  assert.match(frr, /ip ospf area 0 10\.0\.1\.1/);
+  assert.match(frr, /auto-cost reference-bandwidth 10000/);
+  assert.deepEqual(s.exec("do show ip protocols | json").json.ospf.networks, ["10.0.1.1/32", {network: "192.0.2.0/24", area: "0.0.0.2"}]);
+  apply(s, "no network 192.0.2.7 0.0.0.255 area 2", "default-information originate always");
+  assert.match(roundTrip(b, "R"), /default-information originate always/);
+  apply(s, "no default-information originate", "no auto-cost reference-bandwidth");
+  assert.equal(b.spec().nodes[0].ospf.defaultOriginate, undefined);
+});
+
+test("classic RIP classful network normalizes and both versions replay", () => {
+  const b = router(), s = config(b);
+  apply(s, "router rip", "version 1", "network 10.0.1.44", "network 192.0.2.0", "auto-summary");
+  assert.match(s.exec("no auto-summary").output, /Select version 2/);
+  assert.deepEqual(b.spec().nodes[0].rip, {networks: ["10.0.0.0/8", "192.0.2.0/24"], version: 1});
+  assert.equal(s.exec("do show ip protocols | json").json.rip.autoSummary, true);
+  assert.match(roundTrip(b, "R"), /version 1/);
+  apply(s, "version 2", "no auto-summary", "no network 192.0.2.51");
+  assert.match(s.exec("auto-summary").output, /RIPv2 automatic classful summarization is unavailable/);
+  assert.equal(s.exec("do show ip protocols | json").json.rip.version, 2);
+  assert.match(roundTrip(b, "R"), /version 2/);
+});
+
+test("numbered ACLs replay hosts, wildcards, operators, remarks and bindings", () => {
+  const b = router(), s = config(b);
+  apply(s, "access-list 10 remark Campus guests | review?", "access-list 10 deny host 10.0.1.10",
+    "access-list 10 permit 10.0.1.7 0.0.0.255", "access-list 10 deny 192.0.2.25",
+    "access-list 101 permit tcp any gt 1023 host 192.0.2.2 eq 443",
+    "access-list 101 deny udp 10.0.1.0 0.0.0.255 range 100 200 any lt 53",
+    "access-list 101 permit icmp any any", "interface lan", "ip access-group 10 in", "ip access-group 101 out");
+  for (const cmd of ["access-list 10 deny 10.0.1.1 0.255.0.255", "access-list 101 deny ip any 10.0.1.0 0.0.255.0"]) {
+    assert.match(s.exec(cmd).output, /inverse of a contiguous/);
+  }
+  assert.match(s.exec("access-list 101 deny icmp any any eq 80").output, /require TCP or UDP/);
+  assert.match(s.exec("access-list 101 permit udp any any range 8 2").output, /matches no ports/);
+  const std = s.exec("do show access-lists 10 | json").json.accessLists[0];
+  assert.equal(std.rules[0].remark, "Campus guests | review?");
+  assert.equal(std.rules[2].src, "10.0.1.0/24");
+  const ext = b.spec().nodes[0].acl.lists["101"];
+  assert.equal(ext[0].sport, "1024-65535");
+  assert.equal(ext[0].dport, 443);
+  assert.equal(ext[1].dport, "0-52");
+  assert.match(roundTrip(b, "R"), /^access-list 101 permit tcp/m);
+});
+
+test("DHCP exclusions can precede DHCP pool configuration", () => {
+  const b = router(), s = config(b);
+  apply(s, "ip dhcp excluded-address 10.0.1.1 10.0.1.9", "ip dhcp excluded-address 10.0.1.255",
+    "ip dhcp pool LAN", "network 10.0.1.7 255.255.255.0", "default-router 10.0.1.1");
+  const service = b.spec().nodes[0].services;
+  assert.deepEqual(service.dhcp.range, ["10.0.1.1", "10.0.1.254"]);
+  assert.deepEqual(service.dhcpExcluded, [["10.0.1.1", "10.0.1.9"], ["10.0.1.255", "10.0.1.255"]]);
+  assert.ok(linuxCommands(b.getConfig("R"), {kind: "router"}).some(line => line.includes("--dhcp-range=10.0.1.10,10.0.1.254")));
+  assert.match(s.exec("ip dhcp excluded-address 10.0.1.30 10.0.1.10").output, /at or above/);
+  assert.match(roundTrip(b, "R"), /ip dhcp excluded-address 10.0.1.1 10.0.1.9/);
+  apply(s, "no ip dhcp excluded-address 10.0.1.255");
+  assert.equal(b.spec().nodes[0].services.dhcpExcluded.length, 1);
+});
+
+test("NAT interface overload keeps its ordered ACL selector and pool forms refuse", () => {
+  const b = router(), s = config(b);
+  apply(s, "access-list 10 deny host 10.0.1.5", "access-list 10 permit any", "interface lan", "ip nat inside",
+    "interface wan", "ip nat outside", "ip nat inside source list 10 interface wan overload");
+  assert.deepEqual(s.exec("do show ip nat statistics | json").json.overload, {acl: "10", interface: "wan"});
+  assert.match(roundTrip(b, "R"), /ip nat inside source list 10 interface wan overload/);
+  for (const cmd of ["ip nat pool PUBLIC 192.0.2.8 192.0.2.9 netmask 255.255.255.0",
+    "ip nat pool PUBLIC 192.0.2.8 192.0.2.9 prefix-length 24",
+    "ip nat inside source list 10 pool PUBLIC", "ip nat inside source list 10 pool PUBLIC overload"])
+    assert.match(s.exec(cmd).output, /Dynamic NAT address pools are unavailable/);
+  assert.match(s.exec("no access-list 10").output, /still referenced/);
+  apply(s, "no ip nat inside source list 10 interface wan overload", "no access-list 10");
+});
+
+test("classic static exits, defaults and distances show only the best installed route", () => {
+  const b = router(), s = config(b);
+  apply(s, "ip route 198.51.100.0 255.255.255.0 wan", "ip route 198.51.100.0 255.255.255.0 10.0.1.2 200",
+    "ip route 0.0.0.0 0.0.0.0 192.0.2.2", "ip route 0.0.0.0 0.0.0.0 10.0.1.3 200");
+  const rows = () => s.exec("do show ip route | json").json;
+  assert.equal(rows().find(r => r.prefix === "198.51.100.0/24").interface, "wan");
+  assert.equal(rows().filter(r => r.prefix === "0.0.0.0/0").length, 1);
+  assert.match(roundTrip(b, "R"), /ip route 198.51.100.0\/24 10.0.1.2 200/);
+  apply(s, "no ip route 198.51.100.0 255.255.255.0 wan");
+  assert.equal(rows().find(r => r.prefix === "198.51.100.0/24").distance, 200);
+});
+
+test("trunk edits and show, VLAN names, and forwarding on the existing L3 switch", () => {
+  const spec = lab("l3-switch"), device = spec.nodes.find(n => n.kind === "switch").name;
+  const b = engineBackend(spec), s = config(b, device);
+  const p = "tr0";
+  apply(s, "no ip routing", "vlan 123", "name LAB", "interface " + p, "switchport mode trunk", "switchport trunk native vlan 10",
+    "switchport trunk allowed vlan 10,20", "switchport trunk allowed vlan add 20,30-31",
+    "switchport trunk allowed vlan remove 10,30", "switchport nonegotiate");
+  const row = s.exec("do show interfaces trunk | json").json.find(r => r.port === p);
+  assert.deepEqual(row.allowed, [20,31]);
+  assert.equal(row.nativeAllowed, false);
+  assert.equal(s.exec("do show interfaces switchport " + p + " | json").json[0].mode, "trunk");
+  assert.match(s.exec("no switchport").output, /routes through VLAN interfaces/);
+  assert.equal(b.spec().nodes.find(n => n.name === device).ipRouting, false);
+  assert.match(roundTrip(b, device), /no ip routing/);
+  apply(s, "switchport trunk allowed vlan all");
+  assert.equal(s.exec("do show interfaces trunk | json").json.find(r => r.port === p).allowed.length, 4094);
+  apply(s, "switchport trunk allowed vlan none", "ip routing");
+  assert.equal(b.spec().nodes.find(n => n.name === device).ipRouting, undefined);
+  assert.deepEqual(s.exec("do show interfaces trunk | json").json.find(r => r.port === p).allowed, []);
+  assert.match(roundTrip(b, device), /switchport trunk allowed vlan none/);
+});
+
+test("interfaces report Ethernet settings and deterministic duplex mismatch", () => {
+  const b = engineBackend({nodes: [{name: "R", kind: "router", ifaces: {lan: "10.0.1.1/24"}},
+    {name: "H", kind: "host", ifaces: {eth0: "10.0.1.2/24"}}], links: [["R:lan", "H:eth0"]]});
+  const s = config(b);
+  apply(s, "interface lan", "speed 100", "duplex half");
+  assert.match(s.exec("do show interfaces lan").output, /Warning: duplex mismatch/);
+  const row = s.exec("do show interfaces lan | json").json;
+  assert.equal(row.speed, 100);
+  assert.equal(row.duplex, "half");
+  assert.equal(row.operationalSpeed, 100);
+  assert.equal(row.duplexMismatch, true);
+  assert.match(s.exec("ip address 10.0.1.3 255.255.255.0 secondary").output, /one IPv4 address/);
+  assert.match(roundTrip(b, "R"), / speed 100/);
+  apply(s, "duplex auto", "speed auto");
+  assert.equal(s.exec("do show interfaces lan | json").json.duplexMismatch, false);
+});

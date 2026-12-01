@@ -1,0 +1,7 @@
+[
+  {"do": "ping", "src": "R", "dst": "203.0.113.9"},
+  {"do": "link", "end": "R:eth0", "up": false},
+  {"do": "ping", "src": "R", "dst": "203.0.113.9"},
+  {"do": "link", "end": "R:eth0", "up": true},
+  {"do": "ping", "src": "R", "dst": "203.0.113.9"}
+]

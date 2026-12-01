@@ -11,9 +11,13 @@
 // Assumes the interfaces already exist (cabled: veth pairs, or real ports) under the names in the model. A switch
 // becomes one bridge, br0. Reading a configuration back from Linux is not done yet (see docs/cli-design.md).
 
+import {isIp, intToIp, ipToInt, networkOf} from "../types.js";
 import * as M from "../model.js";
 
 const centis = s => String(Math.round(s * 100));
+
+const staticRoute = r => "ip route add " + (r.prefix === "0.0.0.0/0" ? "default" : r.prefix) +
+  (isIp(r.nextHop) ? " via " : " dev ") + r.nextHop + (r.distance !== undefined ? " metric " + r.distance : "");
 
 export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(model)), labParity = false} = {}) {
   ports = [...ports];
@@ -72,8 +76,8 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
         out.push(`bridge vlan del dev ${p} vid 1`);
         if (mode === "ACCESS") out.push(`bridge vlan add dev ${p} vid ${sv?.["access-vlan"] ?? 1} pvid untagged`);
         else {
-          for (const v of sv["trunk-vlans"]) out.push(`bridge vlan add dev ${p} vid ${v}`);
-          if (sv["native-vlan"] !== undefined) out.push(`bridge vlan add dev ${p} vid ${sv["native-vlan"]} pvid untagged`);
+          for (const v of sv["trunk-vlans"]) if (v !== sv["native-vlan"]) out.push(`bridge vlan add dev ${p} vid ${v}`);
+          if (sv["native-vlan"] !== undefined && (!sv["strict-allowed"] || sv["trunk-vlans"].includes(sv["native-vlan"]))) out.push(`bridge vlan add dev ${p} vid ${sv["native-vlan"]} pvid untagged`);
         }
       }
       pushShaper(out, p, ifc);
@@ -87,7 +91,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     }
     for (const p of ports) if (ifs[p] && M.lagOf(ifs[p])) out.push(`ip link set ${p} master ${M.lagOf(ifs[p])}`, `ip link set ${p} up`);
     // Layer 3 switch: each SVI is a VLAN device on the bridge itself (the bridge must carry that VLAN "self").
-    if (svis.length) out.push("sysctl -w net.ipv4.ip_forward=1");
+    if (svis.length) out.push("sysctl -w net.ipv4.ip_forward=" + (M.services(model).ipRouting === false ? 0 : 1));
     for (const p of svis) {
       const v = p.slice(4), ifc = ifs[p];
       out.push(`bridge vlan add dev br0 vid ${v} self`, `ip link add link br0 name ${p} type vlan id ${v}`);
@@ -95,7 +99,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
       out.push(`ip link set ${p} ${ifc && ifc.config.enabled === false ? "down" : "up"}`);
       if (labParity) out.push(...parity(p));
     }
-    for (const r of M.staticList(model)) out.push(`ip route add ${r.prefix === "0.0.0.0/0" ? "default" : r.prefix} via ${r.nextHop}`);
+    out.push(...M.staticList(model).map(staticRoute));
     return out;
   }
 
@@ -115,7 +119,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     out.push(`ip link set ${p} ${ifc.config.enabled === false ? "down" : "up"}`);
     if (M.dhcpClientOf(ifc)) out.push(`busybox udhcpc -i ${p} -n -q`);
   }
-  for (const r of M.staticList(model)) out.push(`ip route add ${r.prefix === "0.0.0.0/0" ? "default" : r.prefix} via ${r.nextHop}`);
+  out.push(...M.staticList(model).map(staticRoute));
   for (const r of M.staticList6(model)) out.push(`ip -6 route add ${r.prefix === "::/0" ? "default" : r.prefix} via ${r.nextHop}`);
 
   pushAcl(out, model);
@@ -124,14 +128,17 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
   if (s.dns?.enabled) out.push(["dnsmasq --no-resolv --no-hosts", ...Object.entries(s.dns.hosts).map(([n, ip]) => `--host-record=${n},${ip}`)].join(" "));
   const pools = Object.values(s["dhcp-server"]?.pools || {}).filter(p => p.range);
   if (pools.length) {
-    const own = Object.entries(ifs).map(([p, i]) => [p, M.addressesOf(i)[0]]).find(([, a]) => a);
+    const first = pools[0], own = Object.entries(ifs).map(([p, i]) => [p, M.addressesOf(i)[0]])
+      .find(([, a]) => a && networkOf(a.ip, a.prefixLength) === networkOf(first.range[0], a.prefixLength));
     const mask = p => p.netmask || (own ? prefixMask(own[1].prefixLength) : "255.255.255.0");
-    const args = ["dnsmasq --port=0 --no-resolv --no-hosts", ...(own ? [`--interface=${own[0]}`] : []),
-      ...pools.map(p => `--dhcp-range=${p.range[0]},${p.range[1]},${mask(p)},${p.lease ?? 3600}`)];
-    const first = pools[0];
-    args.push(first["default-router"] ? `--dhcp-option=3,${first["default-router"]}` : "--dhcp-option=3");
-    if (first["dns-server"]) args.push(`--dhcp-option=6,${first["dns-server"]}`);
-    out.push(args.join(" "));
+    const ranges = pools.flatMap(p => dhcpRanges(p.range, s.dhcpExcluded)
+      .map(([lo, hi]) => `--dhcp-range=${lo},${hi},${mask(p)},${p.lease ?? 3600}`));
+    if (ranges.length) {
+      const args = ["dnsmasq --port=0 --no-resolv --no-hosts", ...(own ? [`--interface=${own[0]}`] : []), ...ranges];
+      args.push(first["default-router"] ? `--dhcp-option=3,${first["default-router"]}` : "--dhcp-option=3");
+      if (first["dns-server"]) args.push(`--dhcp-option=6,${first["dns-server"]}`);
+      out.push(args.join(" "));
+    }
   }
   const relay = Object.entries(M.relayInterfaces(model)).filter(([, e]) => e.config["helper-address"].length);
   if (relay.length) {
@@ -164,6 +171,27 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
   return out;
 }
 
+function dhcpRanges(range, exclusions = []) {
+  let ranges = [range.map(ipToInt)];
+  for (const [first, last] of exclusions.map(r => r.map(ipToInt))) {
+    ranges = ranges.flatMap(([lo, hi]) => {
+      if (hi < first || lo > last) return [[lo, hi]];
+      return [...(lo < first ? [[lo, first - 1]] : []), ...(hi > last ? [[last + 1, hi]] : [])];
+    });
+  }
+  return ranges.map(r => r.map(intToIp));
+}
+
+function aclMatch(r) {
+  const w = [], proto = r.proto || "ip";
+  if (r.src && r.src !== "any") w.push(`ip saddr ${r.src}`); if (r.dst && r.dst !== "any") w.push(`ip daddr ${r.dst}`);
+  if (proto === "tcp" || proto === "udp") {
+    if (r.sport !== undefined) w.push(`${proto} sport ${r.sport}`); if (r.dport !== undefined) w.push(`${proto} dport ${r.dport}`);
+    if (!w.some(x => x.startsWith(proto))) w.unshift(`meta l4proto ${proto}`);
+    if (r.established) w.push("tcp flags & (ack | rst) != 0");
+  } else if (proto === "icmp") w.unshift(r.icmpType !== undefined ? `icmp type ${r.icmpType}` : "meta l4proto icmp");
+  return w.join(" ");
+}
 /** nftables commands for the access lists (same translation validate/acl/run_kernel_acl.py checks against the engine):
  *  in lists -> prerouting (iifname), out lists -> forward (oifname); permit = accept, deny and the implicit deny = reject admin-prohibited. */
 function pushAcl(out, model) {
@@ -171,20 +199,10 @@ function pushAcl(out, model) {
   const bound = Object.entries(M.interfaces(model)).filter(([, i]) => i["openpacketrouter:acl"]);
   if (!bound.length) return;
   const REJECT = "reject with icmp type admin-prohibited";
-  const match = r => {
-    const w = [], proto = r.proto || "ip";
-    if (r.src) w.push(`ip saddr ${r.src}`); if (r.dst) w.push(`ip daddr ${r.dst}`);
-    if (proto === "tcp" || proto === "udp") {
-      if (r.sport !== undefined) w.push(`${proto} sport ${r.sport}`); if (r.dport !== undefined) w.push(`${proto} dport ${r.dport}`);
-      if (!w.some(x => x.startsWith(proto))) w.unshift(`meta l4proto ${proto}`);
-      if (r.established) w.push("tcp flags & (ack | rst) != 0");
-    } else if (proto === "icmp") w.unshift(r.icmpType !== undefined ? `icmp type ${r.icmpType}` : "meta l4proto icmp");
-    return w.join(" ");
-  };
   const chains = {acl_in: [], acl_out: []};
   for (const [ifn, ifc] of bound) for (const [d, chain, sel] of [["in", "acl_in", "iifname"], ["out", "acl_out", "oifname"]]) {
     const name = ifc["openpacketrouter:acl"][d]; if (!name) continue;
-    for (const r of acl.lists[name] || []) chains[chain].push(`${sel} "${ifn}" ${match(r)} ${r.action === "permit" ? "accept" : REJECT}`.replace(/  +/g, " "));
+    for (const r of acl.lists[name] || []) if (r.remark === undefined) chains[chain].push(`${sel} "${ifn}" ${aclMatch(r)} ${r.action === "permit" ? "accept" : REJECT}`.replace(/  +/g, " "));
     chains[chain].push(`${sel} "${ifn}" ${REJECT}`);
   }
   out.push("nft add table ip opr_acl",
@@ -206,7 +224,14 @@ function pushNat(out, model) {
     if (s.proto) pre.push(`iifname ${set(outs)} ip daddr ${s.outside} ${s.proto} dport ${s.outsidePort} dnat to ${s.inside}:${s.insidePort}`);
     else { pre.push(`iifname ${set(outs)} ip daddr ${s.outside} dnat to ${s.inside}`); post.push(`iifname ${set(ins)} oifname ${set(outs)} ip saddr ${s.inside} snat to ${s.outside}`); }
   }
-  if (nat.overload) post.push(`iifname ${set(ins)} oifname ${set(outs)} ${nat.overload.src ? `ip saddr ${nat.overload.src} ` : ""}masquerade`);
+  if (nat.overload?.acl) {
+    if (outs.includes(nat.overload.interface)) {
+      const match = `iifname ${set(ins)} oifname "${nat.overload.interface}"`;
+      for (const r of M.services(model).acl.lists[nat.overload.acl]) {
+        if (r.remark === undefined) post.push([match, aclMatch(r), r.action === "permit" ? "masquerade" : "return"].filter(Boolean).join(" "));
+      }
+    }
+  } else if (nat.overload) post.push(`iifname ${set(ins)} oifname ${set(outs)} ${nat.overload.src ? `ip saddr ${nat.overload.src} ` : ""}masquerade`);
   out.push("nft add table ip opr_nat",
     "nft 'add chain ip opr_nat pre { type nat hook prerouting priority -100; policy accept; }'",
     "nft 'add chain ip opr_nat post { type nat hook postrouting priority 100; policy accept; }'");

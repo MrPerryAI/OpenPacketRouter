@@ -174,9 +174,9 @@ Access and trunk ports, spanning tree. Common industry syntax.
 | `switchport access vlan VLAN` | interface | switches | Settings for an access port. With `vlan`: The VLAN this port belongs to. |
 | `switchport trunk allowed vlan VLANS` | interface | switches | Settings for a trunk port. With `allowed`: Which VLANs the trunk carries; `vlan`: VLAN list. |
 | `switchport trunk native vlan VLAN` | interface | switches | The VLAN sent untagged on this trunk |
-| `no switchport access vlan` | interface | switches | Undo a setting. With `switchport`: VLAN settings of this switch port; `access`: Put the port back in VLAN 1. |
-| `no switchport trunk native vlan` | interface | switches | Use the default native VLAN again |
-| `no switchport mode` | interface | switches | Forget this port's VLAN settings |
+| `no switchport access vlan` | interface | switches | Convert to a routed port (unsupported on this switch model). With `access`: Put the port back in VLAN 1. |
+| `no switchport trunk native vlan` | interface | switches | Convert to a routed port (unsupported on this switch model). With `native`: Use the default native VLAN again. |
+| `no switchport mode` | interface | switches | Convert to a routed port (unsupported on this switch model). With `mode`: Forget this port's VLAN settings. |
 | `channel-group NUMBER mode active` | interface | switches | Bundle this port with others into a port-channel (LACP, 802.3ad). With `mode`: How the channel is negotiated; `active`: Send LACPDUs (the only mode the engine models). |
 | `no channel-group` | interface | switches | Undo a setting. With `channel-group`: Take this port out of its port-channel. |
 | `lacp rate fast` | interface | switches | LACP settings of a port-channel. With `rate`: How often the peer should send LACPDUs; `fast`: Every second (default: every 30 seconds). |
@@ -193,7 +193,7 @@ Access and trunk ports, spanning tree. Common industry syntax.
 | `switchport port-security violation protect` | interface | switches | What happens to a frame from an address over the limit. With `protect`: Drop it and keep counting. |
 | `switchport port-security violation restrict` | interface | switches | Drop it, count it and log it |
 | `switchport port-security violation shutdown` | interface | switches | Drop it and take the port down (err-disabled) |
-| `no switchport port-security` | interface | switches | Undo a setting. With `switchport`: VLAN and security settings of this switch port; `port-security`: Remove the address limit from this port. |
+| `no switchport port-security` | interface | switches | Convert to a routed port (unsupported on this switch model). With `port-security`: Remove the address limit from this port. |
 | `storm-control broadcast rate RATE burst BYTES` | interface | switches | Limit the traffic this port accepts from the host. With `broadcast`: Broadcast frames (sent to every host); `rate`: How fast the port refills its allowance; `burst`: How much may arrive at once. |
 | `no storm-control broadcast` | interface | switches | Undo a setting. With `storm-control`: Remove the broadcast limit from this port; `broadcast`: Broadcast frames. |
 | `mac address-table aging-time SECONDS` | config | switches | MAC address table settings. With `address-table`: The table of which port each MAC address lives on; `aging-time`: Seconds an unused entry is kept (default 300). |
@@ -274,9 +274,9 @@ RIPv2 in FRRouting's style: router rip, then network, passive-interface and time
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
-| `router rip` | config | routers | Routing protocols. With `rip`: Routing Information Protocol (version 2). |
+| `router rip` | config | routers | Routing protocols. With `rip`: Routing Information Protocol (version 1 or 2). |
 | `no router rip` | config | routers | Undo a setting. With `router`: Routing protocols; `rip`: Turn RIP off. |
-| `version 2` | routing | routers | RIP version. With `2`: RIPv2 (the only version). |
+| `version 2` | routing | routers | RIP version. With `2`: Use classless RIP with multicast updates. |
 | `network PREFIX` | routing | routers | Run RIP on interfaces inside this network |
 | `network IFNAME` | routing | routers | Run RIP on this interface |
 | `no network PREFIX` | routing | routers | Undo a setting. With `network`: Stop RIP on this network. |
@@ -484,10 +484,10 @@ OSPFv2 (several areas, ABRs): router ospf, network (optionally with an area), pe
 | `ospf network point-to-point` | interface | routers | OSPF settings of this interface. With `network`: What kind of cable this interface is on; `point-to-point`: Exactly one neighbor: no designated router election. |
 | `ospf network broadcast` | interface | routers | OSPF settings of this interface. With `network`: What kind of cable this interface is on; `broadcast`: Several routers: elect a designated router. |
 | `no ospf network` | interface | routers | OSPF settings of this interface. With `network`: Go back to the default (broadcast). |
-| `show ip ospf neighbor` | user, privileged | routers | IPv4 status. With `ospf`: OSPF; `neighbor`: Routers this one has met through OSPF. |
-| `show ip ospf interface` | user, privileged | routers | IPv4 status. With `ospf`: OSPF; `interface`: OSPF state of each interface. |
-| `show ip ospf database` | user, privileged | routers | IPv4 status. With `ospf`: OSPF; `database`: The link-state database: what every router announced. |
-| `show ip ospf route` | user, privileged | routers | IPv4 status. With `ospf`: OSPF; `route`: Networks OSPF has computed. |
+| `show ip ospf neighbor` | user, privileged | routers | OSPF process and area summary. With `neighbor`: Routers this one has met through OSPF. |
+| `show ip ospf interface` | user, privileged | routers | OSPF process and area summary. With `interface`: OSPF state of each interface. |
+| `show ip ospf database` | user, privileged | routers | OSPF process and area summary. With `database`: The link-state database: what every router announced. |
+| `show ip ospf route` | user, privileged | routers | OSPF process and area summary. With `route`: Networks OSPF has computed. |
 | `area AREA range PREFIX` | OSPF routing | routers | Settings for one OSPF area. With `range`: Summarize this area's routes inside a prefix into one route (this router is the ABR). |
 | `area AREA range PREFIX not-advertise` | OSPF routing | routers | Settings for one OSPF area. With `range`: Summarize this area's routes inside a prefix into one route (this router is the ABR). With `not-advertise`: Do not announce anything for this prefix. |
 | `no area AREA range PREFIX` | OSPF routing | routers | Remove it. With `area`: Settings for one OSPF area; `range`: Summarize this area's routes inside a prefix into one route (this router is the ABR). |
@@ -509,6 +509,94 @@ What a port is made for and how it connects: the media of a port (copper, fiber,
 | `no encapsulation` | interface | routers | Undo a setting. With `encapsulation`: Back to the default, HDLC. |
 | `mdix auto` | config | all devices | Whether this device's ports adapt to the cable. With `auto`: Every copper port senses the cable and swaps its pairs if need be, so a straight or a crossover cable works either way (for the whole device). |
 | `no mdix auto` | config | all devices | Undo a setting. With `mdix`: Whether this device's ports adapt to the cable; `auto`: Ports do not adapt: the cable must be the right type (the default). |
+
+### Classic
+
+Classic configuration syntax for routing, filtering, switching and interface settings.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `network ADDRESS WILDCARD area AREA` | OSPF routing | routers | Inverse of a contiguous IPv4 network mask |
+| `network ADDRESS` | routing | routers | IPv4 class A, B or C major network |
+| `no network ADDRESS WILDCARD area AREA` | OSPF routing | routers | Inverse of a contiguous IPv4 network mask |
+| `no network ADDRESS` | routing | routers | IPv4 class A, B or C major network |
+| `default-information originate` | OSPF routing | routers | Advertise a default route. With `originate`: Advertise while a local default route is installed. |
+| `default-information originate always` | OSPF routing | routers | Advertise a default route. With `originate`: Advertise while a local default route is installed. With `always`: Advertise even without a local default route. |
+| `no default-information originate` | OSPF routing | routers | Stop advertising a default route |
+| `auto-cost reference-bandwidth MBPS` | OSPF routing | routers | Set how OSPF derives interface cost. With `reference-bandwidth`: Bandwidth corresponding to a cost of one. |
+| `no auto-cost reference-bandwidth` | OSPF routing | routers | Restore fixed default interface costs |
+| `show ip ospf` | user, privileged | routers | OSPF process and area summary |
+| `show ip protocols` | user, privileged | routers | Configured IPv4 routing processes and their settings |
+| `version 1` | routing | routers | Use classful RIP with broadcast updates |
+| `no auto-summary` | routing | routers | Send subnet masks with RIPv2 updates |
+| `auto-summary` | routing | routers | Summarize at major-network boundaries (built into RIPv1 only) |
+| `access-list NUMBER permit any` | config | routers | Create an empty numbered list (1–199). With `permit`: Allow matching traffic; `any`: Match all addresses. |
+| `access-list NUMBER permit host ADDRESS` | config | routers | Create an empty numbered list (1–199). With `permit`: Allow matching traffic; `host`: Match one address. |
+| `access-list NUMBER permit ADDRESS` | config | routers | Create an empty numbered list (1–199). With `permit`: Allow matching traffic. |
+| `access-list NUMBER permit ADDRESS WILDCARD` | config | routers | Create an empty numbered list (1–199). With `permit`: Allow matching traffic |
+| `access-list NUMBER permit ip MATCH` | config | routers | Create an empty numbered list (1–199). With `ip`: Match IP packets. |
+| `access-list NUMBER permit icmp MATCH` | config | routers | Create an empty numbered list (1–199). With `icmp`: Match ICMP packets. |
+| `access-list NUMBER permit tcp MATCH` | config | routers | Create an empty numbered list (1–199). With `tcp`: Match TCP packets. |
+| `access-list NUMBER permit udp MATCH` | config | routers | Create an empty numbered list (1–199). With `udp`: Match UDP packets. |
+| `access-list NUMBER deny any` | config | routers | Create an empty numbered list (1–199). With `deny`: Deny matching traffic; `any`: Match all addresses. |
+| `access-list NUMBER deny host ADDRESS` | config | routers | Create an empty numbered list (1–199). With `deny`: Deny matching traffic; `host`: Match one address. |
+| `access-list NUMBER deny ADDRESS` | config | routers | Create an empty numbered list (1–199). With `deny`: Deny matching traffic. |
+| `access-list NUMBER deny ADDRESS WILDCARD` | config | routers | Create an empty numbered list (1–199). With `deny`: Deny matching traffic |
+| `access-list NUMBER deny ip MATCH` | config | routers | Create an empty numbered list (1–199). With `ip`: Match IP packets. |
+| `access-list NUMBER deny icmp MATCH` | config | routers | Create an empty numbered list (1–199). With `icmp`: Match ICMP packets. |
+| `access-list NUMBER deny tcp MATCH` | config | routers | Create an empty numbered list (1–199). With `tcp`: Match TCP packets. |
+| `access-list NUMBER deny udp MATCH` | config | routers | Create an empty numbered list (1–199). With `udp`: Match UDP packets. |
+| `access-list NUMBER remark TEXT` | config | routers | Create an empty numbered list (1–199). With `remark`: Add a note to the list. |
+| `access-list NUMBER` | config | routers | Create an empty numbered list (1–199) |
+| `no access-list NUMBER` | config | routers | Remove a numbered list |
+| `ip access-group NUMBER in` | interface | routers | Numbered access list (1–199) |
+| `ip access-group NUMBER out` | interface | routers | Numbered access list (1–199) |
+| `show access-lists NUMBER` | user, privileged | routers | Packet filters, their rules and where they are applied |
+| `ip dhcp excluded-address LOW` | config | routers, hosts, servers | Reserve addresses across every DHCP pool |
+| `ip dhcp excluded-address LOW HIGH` | config | routers, hosts, servers | Reserve addresses across every DHCP pool |
+| `no ip dhcp excluded-address LOW` | config | routers, hosts, servers | Reserve addresses across every DHCP pool |
+| `no ip dhcp excluded-address LOW HIGH` | config | routers, hosts, servers | Reserve addresses across every DHCP pool |
+| `network ADDRESS MASK` | DHCP pool | routers, hosts, servers | Use the usable host addresses of a subnet |
+| `ip nat pool NAME START END netmask VALUE` | config | routers | Public address pool (unsupported by this engine). With `netmask`: Subnet for the pool. |
+| `ip nat pool NAME START END prefix-length VALUE` | config | routers | Public address pool (unsupported by this engine). With `prefix-length`: Subnet for the pool. |
+| `ip nat inside source list ACL pool NAME` | config | routers | Select traffic with an access list. With `pool`: Translate through an address pool (unsupported). |
+| `ip nat inside source list ACL pool NAME overload` | config | routers | Select traffic with an access list. With `pool`: Translate through an address pool (unsupported) |
+| `ip nat inside source list ACL interface IFNAME overload` | config | routers | Select traffic with an access list. With `interface`: Use the named outside interface address. |
+| `no ip nat inside source list ACL interface IFNAME overload` | config | routers | Remove this interface overload rule |
+| `ip route NETWORK MASK IFNAME DISTANCE` | config | routers, switches, hosts, servers | Send directly to the destination on this interface |
+| `ip route NETWORK MASK IFNAME` | config | routers, switches, hosts, servers | Send directly to the destination on this interface |
+| `ip route PREFIX IFNAME DISTANCE` | config | routers, switches, hosts, servers | Send directly to the destination on this interface |
+| `ip route PREFIX IFNAME` | config | routers, switches, hosts, servers | Send directly to the destination on this interface |
+| `ip route NETWORK MASK NEXTHOP DISTANCE` | config | routers, switches, hosts, servers | Address of the next router |
+| `ip route PREFIX NEXTHOP DISTANCE` | config | routers, switches, hosts, servers | IPv4 settings. With `route`: Add a static route |
+| `no ip route NETWORK MASK IFNAME DISTANCE` | config | routers, switches, hosts, servers | Send directly to the destination on this interface |
+| `no ip route NETWORK MASK IFNAME` | config | routers, switches, hosts, servers | Send directly to the destination on this interface |
+| `no ip route PREFIX IFNAME DISTANCE` | config | routers, switches, hosts, servers | Remove a static route |
+| `no ip route PREFIX IFNAME` | config | routers, switches, hosts, servers | Remove a static route |
+| `no ip route NETWORK MASK NEXTHOP DISTANCE` | config | routers, switches, hosts, servers | Remove a static route |
+| `no ip route PREFIX NEXTHOP DISTANCE` | config | routers, switches, hosts, servers | Remove a static route |
+| `switchport trunk allowed vlan add LIST` | interface | switches | Add VLANs in the allowed set |
+| `switchport trunk allowed vlan remove LIST` | interface | switches | Remove VLANs in the allowed set |
+| `switchport trunk allowed vlan all` | interface | switches | All VLANs in the allowed set |
+| `switchport trunk allowed vlan none` | interface | switches | None VLANs in the allowed set |
+| `switchport nonegotiate` | interface | switches | Disable trunk negotiation (trunks are always configured manually) |
+| `ip routing` | config | switches | Control IPv4 forwarding between VLAN interfaces |
+| `no switchport nonegotiate` | interface | switches | Convert to a routed port (unsupported on this switch model). With `nonegotiate`: Disable trunk negotiation (trunks are always configured manually). |
+| `no ip routing` | config | switches | Control IPv4 forwarding between VLAN interfaces |
+| `no switchport` | interface | switches | Convert to a routed port (unsupported on this switch model) |
+| `show interfaces trunk` | user, privileged | switches | Details of every interface: state, MAC, addresses, VLANs, shaping. With `trunk`: List trunk state and allowed VLANs. |
+| `show interfaces switchport` | user, privileged | switches | Details of every interface: state, MAC, addresses, VLANs, shaping. With `switchport`: Show access and trunk settings. |
+| `show interfaces switchport IFNAME` | user, privileged | switches | Details of every interface: state, MAC, addresses, VLANs, shaping. With `switchport`: Show access and trunk settings |
+| `speed 10` | interface | all devices | Set Ethernet speed in Mb/s. With `10`: 10. |
+| `speed 100` | interface | all devices | Set Ethernet speed in Mb/s. With `100`: 100. |
+| `speed 1000` | interface | all devices | Set Ethernet speed in Mb/s. With `1000`: 1000. |
+| `speed auto` | interface | all devices | Set Ethernet speed in Mb/s. With `auto`: Use the automatic setting. |
+| `no speed` | interface | all devices | Restore the automatic setting |
+| `duplex half` | interface | all devices | Set the Ethernet duplex mode. With `half`: half. |
+| `duplex full` | interface | all devices | Set the Ethernet duplex mode. With `full`: full. |
+| `duplex auto` | interface | all devices | Set the Ethernet duplex mode. With `auto`: Use the automatic setting. |
+| `no duplex` | interface | all devices | Restore the automatic setting |
+| `ip address ADDRESS MASK secondary` | interface | all devices | Network mask, like 255.255.255.0. With `secondary`: Add a second IPv4 address (unsupported by this engine). |
 
 ## Examples
 

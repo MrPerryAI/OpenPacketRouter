@@ -59,3 +59,8 @@ and it is compared: the engine's passes against ospfd's `remover Start` times, e
 last cable event before it (the two runs' cable events are not at the same second, ospfd's is stretched by the pings): the same number of passes, armed
 after the same cable event, within 1 s. The window applies only to this check (never compared before); the packet comparisons stay exact. It exists because a pass armed by a dead timer follows the Hello phase: R2 saw R4 die 3.7 s after the cut in ospfd, 4.0 s in the engine. A difference is a mismatch ("MaxAge remover passes"), not
 something to absorb. A router without a debug log keeps the engine's own timer and is not compared. Unit test: "remover phase" in `engine/test/ospf.test.js`.
+
+Run the classic OSPF scenario with `validate/docker/run.sh -- python3 validate/ospf/run_kernel_ospf.py ospf-classic`.
+It compares interface and LSA costs using the configured reference bandwidth and checks the external
+default originated by a router without an installed default. The namespace config sets the port
+bandwidth in zebra so ospfd derives the cost from the same rate the engine uses.

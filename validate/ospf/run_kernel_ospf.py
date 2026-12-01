@@ -98,21 +98,34 @@ class OspfNet(l3.KernelNet):
             sf = f"{self.tmp}/spec.json"; Path(sf).write_text(json.dumps(self.spec))
             out = subprocess.run(["node", str(Path(__file__).resolve().parents[2] / "cli/bin/opr-cli.mjs"), sf, n["name"], "--render", "frr"], capture_output=True, text=True, check=True).stdout
             # addresses, routes and "end" belong to zebra/the namespace setup, not to ospfd's own config
-            keep = [l for l in out.splitlines() if not l.strip().startswith(("ip address", "ip route", "end", "shutdown")) and l.strip()]
+            keep = [l for l in out.splitlines() if not l.strip().startswith(("ip address", "ip route", "bandwidth", "end", "shutdown")) and l.strip()]
+            zebra = [f"hostname {n['name']}"]
+            for line in out.splitlines():
+                if line.startswith("interface "): interface = line
+                elif line.startswith(" bandwidth "): zebra.extend([interface, line, "!"])
             # the CLI says `redistribute static`; here the static routes are `ip route` kernel routes to zebra (as in the direct config below)
             keep = [l.replace("redistribute static", "redistribute kernel") for l in keep]
             Path(f"{d}/ospfd.conf").write_text("\n".join(keep) + "\n")
-            Path(f"{d}/zebra.conf").write_text(f"hostname {n['name']}\n")
+            Path(f"{d}/zebra.conf").write_text("\n".join(zebra) + "\n")
             return self._finish_conf(n, d)
         o = n["ospf"]; ifc = o.get("interfaces") or {}
-        conf = [f"hostname {n['name']}"]
+        conf = [f"hostname {n['name']}"]; zebra = list(conf)
         for ifn in n["ifaces"]:
             c = {**DEFAULTS, **ifc.get(ifn, {})}
             hello = c["hello"]; dead = c.get("dead", hello * 4)
             conf += [f"interface {ifn}", f" ip ospf network {'point-to-point' if c['type'] == 'point-to-point' else 'broadcast'}",
-                     f" ip ospf cost {c['cost']}", f" ip ospf hello-interval {hello}", f" ip ospf dead-interval {dead}",
-                     f" ip ospf priority {c['priority']}", f" ip ospf retransmit-interval {c['retransmit']}", "!"]
+                     f" ip ospf hello-interval {hello}", f" ip ospf dead-interval {dead}",
+                     f" ip ospf priority {c['priority']}", f" ip ospf retransmit-interval {c['retransmit']}"]
+            if not o.get("referenceBandwidth") or "cost" in ifc.get(ifn, {}):
+                conf.append(f" ip ospf cost {c['cost']}")
+            else:
+                bandwidth = n.get("ethernet", {}).get(ifn, {}).get("speed", 1000)
+                zebra += [f"interface {ifn}", f" bandwidth {bandwidth}", "!"]
+            conf.append("!")
         conf += ["router ospf"]
+        if o.get("referenceBandwidth"): conf.append(f" auto-cost reference-bandwidth {o['referenceBandwidth']}")
+        if o.get("defaultOriginate"):
+            conf.append(" default-information originate" + (" always" if o["defaultOriginate"] == "always" else ""))
         if o.get("routerId"): conf += [f" ospf router-id {o['routerId']}"]
         for r in o.get("redistribute", []):   # routes added with `ip route` are "kernel" routes to zebra, which is what the engine calls static
             conf += [f" redistribute {'kernel' if r['source'] == 'static' else r['source']} metric {r.get('metric', 20)} metric-type {r.get('metricType', 2)}"]
@@ -126,7 +139,7 @@ class OspfNet(l3.KernelNet):
             conf += [f" area {area_id(x['area'])} range {x['network']}" + (" not-advertise" if x.get("notAdvertise") else "")]
         conf += ["!"]
         Path(f"{d}/ospfd.conf").write_text("\n".join(conf) + "\n")
-        Path(f"{d}/zebra.conf").write_text(f"hostname {n['name']}\n")
+        Path(f"{d}/zebra.conf").write_text("\n".join(zebra) + "\n")
         return self._finish_conf(n, d)
 
     def _finish_conf(self, n, d):
@@ -182,7 +195,8 @@ class OspfNet(l3.KernelNet):
         for r in json.loads(l3.nsx(self.ns[name], "ip", "-j", "route", "show")):
             if r.get("protocol") not in ("ospf", "188"): continue
             via = r.get("nexthops") or [r]
-            out.append({"network": r["dst"], "cost": cost.get(r["dst"]), "via": sorted([{"gw": v.get("gateway"), "iface": v.get("dev")} for v in via], key=lambda v: (v["gw"] or "", v["iface"]))})
+            prefix = "0.0.0.0/0" if r["dst"] == "default" else r["dst"]
+            out.append({"network": prefix, "cost": cost.get(prefix), "via": sorted([{"gw": v.get("gateway"), "iface": v.get("dev")} for v in via], key=lambda v: (v["gw"] or "", v["iface"]))})
         return sorted(out, key=lambda r: (ip2int(r["network"].split("/")[0]), r["network"]))
 
     def link(self, ref, up):

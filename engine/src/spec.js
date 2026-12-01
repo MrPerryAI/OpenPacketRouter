@@ -13,7 +13,7 @@ import {Network} from "./network.js";
 import {tcpAction} from "./tcp.js";
 import {dhcp} from "./dhcp.js";
 import {ping, traceroute, dns, udpRequest, syslogSend, ntpQuery, FACILITIES, SEVERITIES, stackOf} from "./apps.js";
-import {parseCidr, inSubnet} from "./addr.js";
+import {parseCidr, inSubnet, ipToInt} from "./addr.js";
 import {isIp6, isCidr6, parseCidr6, inSubnet6} from "./addr6.js";
 import {parseRate, queueStats} from "./link.js";
 import {analyzeCable, mediaOf, CABLES, MEDIA, ENCAPSULATIONS, CLOCK_RATE_RANGE} from "./cable.js";
@@ -25,10 +25,10 @@ export const RESULT_FORMAT = "openpacketrouter.result/1";
 const KINDS = ["switch", "router", "host", "server"];
 const NODE_KEYS = {
   common: ["name", "kind", "about", "model"],   // model: a hardware model with fixed ports (engine/src/models.js)
-  switch: ["autoMdix", "media", "blocked", "stp", "vlans", "vlanNames", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "stormControl", "monitor", "dhcpSnooping"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
-  router: ["autoMdix", "media", "clockRate", "encapsulation", "ifaces", "ifaces6", "routes6", "gw6", "ra", "dad", "routes", "gw", "services", "ospf", "rip", "ripng", "acl", "nat", "lldp", "vrrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
-  host: ["autoMdix", "media", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
-  server: ["autoMdix", "media", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],
+  switch: ["ipRouting", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "stormControl", "monitor", "dhcpSnooping"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
+  router: ["autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "routes6", "gw6", "ra", "dad", "routes", "gw", "services", "ospf", "rip", "ripng", "acl", "nat", "lldp", "vrrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
+  host: ["autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
+  server: ["autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],
 };
 /** Features add their node keys here: registerNodeKeys("switch", ["stp", "vlans"]). */
 /** Every node key the format accepts for a kind (the CLI coverage test reads this). */
@@ -101,7 +101,7 @@ const OSPF_IF_KEYS = {type: v => ["broadcast", "point-to-point"].includes(v), pr
 function checkOspf(n, p, err) {
   const o = n.ospf, names = Object.keys(isObj(n.ifaces) ? n.ifaces : {});
   if (!isObj(o)) return err(`${p}.ospf`, `node "${n.name}": ospf must be an object like {"networks": ["10.0.0.0/8"]}`);
-  for (const k of Object.keys(o)) if (!["routerId", "networks", "passive", "interfaces", "redistribute", "ranges"].includes(k)) err(`${p}.ospf.${k}`, `node "${n.name}": unknown ospf key "${k}" (routerId, networks, passive, interfaces, redistribute, ranges)`);
+  for (const k of Object.keys(o)) if (!["routerId", "networks", "passive", "interfaces", "redistribute", "ranges", "defaultOriginate", "referenceBandwidth"].includes(k)) err(`${p}.ospf.${k}`, `node "${n.name}": unknown ospf key "${k}" (routerId, networks, passive, interfaces, redistribute, ranges, defaultOriginate, referenceBandwidth)`);
   if (o.ranges !== undefined) {
     if (!Array.isArray(o.ranges)) err(`${p}.ospf.ranges`, `node "${n.name}": ospf.ranges is a list like [{"area": 1, "network": "10.1.0.0/16"}]`);
     else o.ranges.forEach((x, j) => {
@@ -124,6 +124,10 @@ function checkOspf(n, p, err) {
       if (x.metricType !== undefined && ![1, 2].includes(x.metricType)) err(`${q}.metricType`, `node "${n.name}": metricType is 1 or 2`);
     });
   }
+  if (o.defaultOriginate !== undefined && !["conditional", "always"].includes(o.defaultOriginate))
+    err(p + ".ospf.defaultOriginate", 'OSPF defaultOriginate is "conditional" or "always"');
+  if (o.referenceBandwidth !== undefined && !(Number.isInteger(o.referenceBandwidth) && o.referenceBandwidth >= 1 && o.referenceBandwidth <= 4294967))
+    err(p + ".ospf.referenceBandwidth", "OSPF reference bandwidth must be 1 to 4294967 Mb/s");
   if (o.routerId !== undefined && !isIp(o.routerId)) err(`${p}.ospf.routerId`, `node "${n.name}": routerId "${o.routerId}" is not like 1.1.1.1`);
   if (!Array.isArray(o.networks) || !o.networks.length) err(`${p}.ospf.networks`, `node "${n.name}": ospf needs networks: interface names or prefixes like 10.0.0.0/8`);
   else o.networks.forEach((x, j) => {
@@ -160,10 +164,19 @@ function checkAcl(n, p, err) {
   if (a.lists !== undefined && !isObj(a.lists)) err(`${p}.acl.lists`, `node "${n.name}": acl.lists maps a list name to an array of rules`);
   for (const [name, rules] of Object.entries(lists)) {
     const lp = `${p}.acl.lists.${name}`;
+    const numbered = /^(?:[1-9]\d?|1\d\d)$/.test(name);
+    if (/^\d+$/.test(name) && !numbered) err(lp, "Numbered access lists run from 1 to 199");
     if (!Array.isArray(rules)) { err(lp, `node "${n.name}": list ${name} must be an array of rules`); continue; }
     rules.forEach((r, j) => {
       const rp = `${lp}[${j}]`;
       if (!isObj(r)) return err(rp, `node "${n.name}": ${name}: a rule is an object like {"action": "permit", "proto": "tcp", "dport": 80}`);
+      if (r.remark !== undefined) {
+        if (!numbered || typeof r.remark !== "string" || !r.remark.trim() || /[\r\n]/.test(r.remark) || Object.keys(r).length !== 1)
+          err(rp, "A numbered ACL remark contains only one line of text");
+        return;
+      }
+      if (numbered && (+name < 100 ? Object.keys(r).some(k => !["action", "src"].includes(k)) : r.icmpType !== undefined || r.established !== undefined))
+        err(rp, "This rule uses fields outside the numbered ACL syntax");
       for (const k of Object.keys(r)) if (!ACL_RULE_KEYS.includes(k)) err(`${rp}.${k}`, `node "${n.name}": ${name}: unknown rule key "${k}" (${ACL_RULE_KEYS.join(", ")})`);
       if (!["permit", "deny"].includes(r.action)) err(`${rp}.action`, `node "${n.name}": ${name}: action is "permit" or "deny"`);
       const proto = r.proto ?? "ip";
@@ -185,7 +198,7 @@ function checkAcl(n, p, err) {
       if (!isObj(b)) { err(bp, `node "${n.name}": ${ifn}: expected {"in": list, "out": list}`); continue; }
       for (const [d, l] of Object.entries(b)) {
         if (!["in", "out"].includes(d)) err(`${bp}.${d}`, `node "${n.name}": ${ifn}: direction is "in" or "out"`);
-        else if (!(l in lists)) err(`${bp}.${d}`, `node "${n.name}": ${ifn} ${d}: no list named "${l}"`);
+        else if (!Object.hasOwn(lists, l)) err(`${bp}.${d}`, `node "${n.name}": ${ifn} ${d}: no list named "${l}"`);
       }
     }
   }
@@ -200,8 +213,14 @@ function checkNat(n, p, err) {
     if (!Array.isArray(a[side]) || !a[side].every(x => names.includes(x))) err(`${p}.nat.${side}`, `node "${n.name}": nat.${side} lists some of its interfaces (it may be empty) (${names.join(", ")})`);
   }
   if (Array.isArray(a.inside) && Array.isArray(a.outside) && a.inside.some(x => a.outside.includes(x))) err(`${p}.nat`, `node "${n.name}": an interface cannot be both inside and outside`);
-  if (a.overload !== undefined && a.overload !== true && !(isObj(a.overload) && Object.keys(a.overload).every(k => k === "src") && (a.overload.src === undefined || isAddrOrAny(a.overload.src))))
-    err(`${p}.nat.overload`, `node "${n.name}": overload is true or {"src": "10.1.0.0/24"}`);
+  const ov = a.overload;
+  if (isObj(ov) && (ov.acl !== undefined || ov.interface !== undefined)) {
+    if (typeof ov.acl !== "string" || !Object.hasOwn(n.acl?.lists || {}, ov.acl)) err(p + ".nat.overload.acl", "Overload needs the name of a configured ACL");
+    if (typeof ov.interface !== "string" || !names.includes(ov.interface)) err(p + ".nat.overload.interface", "Overload needs an IPv4 interface");
+    if (Object.keys(ov).some(k => k !== "acl" && k !== "interface")) err(p + ".nat.overload", "Interface overload takes only acl and interface");
+  } else if (ov !== undefined && ov !== true && !(isObj(ov) && Object.keys(ov).every(k => k === "src") && (ov.src === undefined || isAddrOrAny(ov.src)))) {
+    err(p + ".nat.overload", 'Overload takes true, {"src": prefix}, or {"acl": name, "interface": port}');
+  }
   if (a.static !== undefined) {
     if (!Array.isArray(a.static)) return err(`${p}.nat.static`, `node "${n.name}": nat.static is an array of {"inside": ip, "outside": ip}`);
     a.static.forEach((s, j) => {
@@ -270,6 +289,7 @@ function checkRipng(n, p, err) {
 function checkRip(n, p, err) {
   const r = n.rip, names = Object.keys(isObj(n.ifaces) ? n.ifaces : {});
   if (!isObj(r)) return err(`${p}.rip`, `node "${n.name}": rip must be an object like {"networks": ["10.0.0.0/8"]}`);
+  if (r.version !== undefined && r.version !== 1) err(p + ".rip.version", "Use version 1 for classful RIP. Omit version for RIPv2.");
   if (!Array.isArray(r.networks) || !r.networks.length) err(`${p}.rip.networks`, `node "${n.name}": rip needs networks: interface names or prefixes like 10.0.0.0/8`);
   else r.networks.forEach((x, j) => { if (!(isCidr(x) || names.includes(x))) err(`${p}.rip.networks[${j}]`, `node "${n.name}": "${x}" is neither one of its interfaces nor a prefix like 10.0.0.0/8`); });
   if (r.passive !== undefined && !(Array.isArray(r.passive) && r.passive.every(x => names.includes(x))))
@@ -288,6 +308,17 @@ function checkRip(n, p, err) {
 
 /** Cable keys of a node (cable.js, a teaching model): autoMdix, media, and on routers clockRate and encapsulation. `ports` are the names `media` etc. may mention. */
 function checkCableKeys(n, p, err, warn, ports) {
+  if (n.ethernet !== undefined && !isObj(n.ethernet)) err(p + ".ethernet", "Ethernet settings must map port names to speed and duplex");
+  for (const [port, settings] of Object.entries(isObj(n.ethernet) ? n.ethernet : {})) {
+    const path = p + ".ethernet." + port;
+    if (!ports.has(port) || n.media?.[port] === "serial" || port.includes(".") || /^(?:vlan|Po)\d+$/.test(port)) err(path, "Speed and duplex require a physical Ethernet port");
+    if (!isObj(settings) || !Object.keys(settings).length || Object.keys(settings).some(k => k !== "speed" && k !== "duplex"))
+      err(path, "Use speed, duplex, or both");
+    else {
+      if (settings.speed !== undefined && ![10, 100, 1000].includes(settings.speed)) err(path + ".speed", "Speed is 10, 100 or 1000 Mb/s");
+      if (settings.duplex !== undefined && !["half", "full"].includes(settings.duplex)) err(path + ".duplex", 'Duplex is "half" or "full"');
+    }
+  }
   if (n.autoMdix !== undefined && typeof n.autoMdix !== "boolean") err(`${p}.autoMdix`, `node "${n.name}": autoMdix is true or false`);
   const portList = [...ports].join(", ") || "none";
   const media = isObj(n.media) ? n.media : {};
@@ -394,6 +425,11 @@ export function validateSpec(spec) {
       ? new Set([...mp, ...(Array.isArray(spec.links) ? spec.links : []).flatMap(l => Array.isArray(l) ? l.slice(0, 2) : []).filter(e => typeof e === "string" && e.startsWith(n.name + ":")).map(e => e.slice(n.name.length + 1))])
       : new Set(names.filter(x => !subifs.has(x)).concat(parents, mp)));
     if (n.kind === "switch") {
+      for (const [port, vlan] of Object.entries(isObj(n.vlans) ? n.vlans : {})) {
+        if (vlan?.strictAllowed !== undefined && (vlan.strictAllowed !== true || !Array.isArray(vlan.trunk)))
+          err(p + ".vlans." + port + ".strictAllowed", "Use true with a trunk VLAN list to prune the native VLAN when absent");
+      }
+      if (n.ipRouting !== undefined && n.ipRouting !== false) err(p + ".ipRouting", "Use false to disable IPv4 forwarding. Omit ipRouting to enable it.");
       if (n.dhcpSnooping !== undefined) {   // {"trusted": ["p1"]}: DHCP snooping on, only the listed ports may carry DHCP server messages (see Switch in network.js)
         const q = `${p}.dhcpSnooping`, ds = n.dhcpSnooping;
         if (!isObj(ds) || (ds.trusted !== undefined && !Array.isArray(ds.trusted))) err(q, `node "${n.name}": dhcpSnooping must be an object like {"trusted": ["p1"]}`);
@@ -478,9 +514,10 @@ export function validateSpec(spec) {
         for (const k of ["routes", "gw"]) if (n[k] !== undefined) err(`${p}.${k}`, `node "${n.name}": a switch needs SVIs ("ifaces": {"vlan10": ...}) before it can have ${k}`);
         return;
       }
-      // Layer 3 switch: every interface is an SVI named vlanN for a VLAN the switch carries
+      // Layer 3 switch: check SVI names and VLAN membership.
+
       const carried = new Set(); for (const c of Object.values(isObj(n.vlans) ? n.vlans : {})) if (isObj(c))
-        for (const v of [c.access, ...(Array.isArray(c.trunk) ? c.trunk : []), c.native]) if (v !== undefined && v !== null) carried.add(v);
+        for (const v of [c.access, ...(Array.isArray(c.trunk) ? c.trunk : []), ...(c.strictAllowed ? [] : [c.native])]) if (v !== undefined && v !== null) carried.add(v);
       for (const x of names) {
         const m = x.match(/^vlan(\d+)$/);
         if (!m) { err(`${p}.ifaces.${x}`, `node "${n.name}": a switch's interfaces are SVIs named vlanN (like vlan10), not "${x}"`); continue; }
@@ -507,10 +544,13 @@ export function validateSpec(spec) {
       if (!Array.isArray(n.routes)) err(`${p}.routes`, `node "${n.name}": routes must be a list of ["dst/len", "via"]`);
       else n.routes.forEach((r, j) => {
         const rp = `${p}.routes[${j}]`;
-        if (!Array.isArray(r) || r.length !== 2) return err(rp, `node "${n.name}": a route is ["dst/len", "via"]`);
+        if (!Array.isArray(r) || r.length < 2 || r.length > 3) return err(rp, "A route has a prefix, next hop or exit interface, and optional distance");
+        if (r.length === 3 && !(Number.isInteger(r[2]) && r[2] >= 1 && r[2] <= 254)) err(rp, "Route distance must be 1 to 254");
         if (!isCidr(r[0])) err(rp, `node "${n.name}": route destination "${r[0]}" is not like 10.1.0.0/24`);
-        if (!isIp(r[1])) err(rp, `node "${n.name}": route next hop "${r[1]}" is not an IPv4 address`);
-        else if (nets.length && !reachable(r[1])) err(rp, `node "${n.name}": next hop ${r[1]} is not on any of its subnets`);
+        if (!isIp(r[1])) {
+          if (typeof r[1] !== "string" || !Object.hasOwn(n.ifaces || {}, r[1]) ||
+            (n.kind === "switch" && !/^vlan\d+$/.test(r[1]))) err(rp, "An exit route needs a configured IPv4 interface");
+        } else if (nets.length && !reachable(r[1])) err(rp, `node "${n.name}": next hop ${r[1]} is not on any of its subnets`);
       });
     }
     checkIpv6(n, p, err);
@@ -535,6 +575,10 @@ export function validateSpec(spec) {
         err(`${p}.services.http`, `node "${n.name}": http maps a path starting with / to the page text`);
       if (isObj(n.services) && n.services.ntp !== undefined && !(Number.isInteger(n.services.ntp) && n.services.ntp >= 1 && n.services.ntp <= 15)) err(`${p}.services.ntp`, `node "${n.name}": ntp is a stratum from 1 to 15`);
       if (isObj(n.services) && n.services.syslog !== undefined && typeof n.services.syslog !== "boolean") err(`${p}.services.syslog`, `node "${n.name}": syslog is true or false`);
+      const excluded = n.services?.dhcpExcluded;
+      if (excluded !== undefined && (!Array.isArray(excluded) || !excluded.length || !excluded.every(r =>
+        Array.isArray(r) && r.length === 2 && r.every(isIp) && ipToInt(r[0]) <= ipToInt(r[1]))))
+        err(p + ".services.dhcpExcluded", "DHCP exclusions list inclusive [first, last] IPv4 ranges in ascending order");
       if (isObj(n.services) && n.services.dhcp !== undefined) {
         const d = n.services.dhcp;
         if (!isObj(d) || !Array.isArray(d.range) || d.range.length !== 2 || !d.range.every(isIp)) err(`${p}.services.dhcp`, `node "${n.name}": dhcp needs range: ["first", "last"]`);

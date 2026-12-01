@@ -1,6 +1,6 @@
 # Project status and hand-off
 
-*Last updated 19 Nov 2026. Read this first in a new session. CLAUDE.md has the rules; this file has the state.*
+*Last updated 1 Dec 2026. Read this first in a new session. CLAUDE.md has the rules; this file has the state.*
 
 ## Direction
 
@@ -55,6 +55,20 @@ v1.0 is a free, CLI-first teaching simulator. An item is ticked only when its pu
 - [ ] README quick start (done), CHANGELOG (`CHANGELOG.md`, kept current) and v1.0 release notes (`docs/release-notes-v1.0.md`, draft) (no tag, npm publish or GitHub release: the owner decides) [lead]
 
 **Later, not in v1.0:** the research ideas in `docs/vision.md` (mixed detail levels, device handoff, git-style state, quirk layers), vendor images, wireless.
+
+## Classic CLI syntax
+
+The CLI now accepts classic OSPF and RIP network statements, numbered ACLs, DHCP exclusions and
+subnet-based pools, interface overload selected by an ACL, exit-interface and floating routes, trunk
+VLAN edits, and IPv4 forwarding control on the SVI switch model. It reports routing processes, trunk
+and switchport settings, and Ethernet duplex mismatches. See [the CLI guide](../cli/README.md#classic-configuration).
+
+RIPv2 automatic classful summarization, dynamic NAT pools, physical routed switch ports and secondary
+IPv4 addresses have explicit refusal messages. The engine test suite covers new forwarding behavior,
+including OSPF default withdrawal, floating-route failover, and DHCP exclusions on local and relayed
+pools. The Linux L3 validator has a link-cut case for classic static routes. The FRR OSPF harness has
+an opt-in `ospf-classic` case for reference bandwidth and default origination. Local Docker runs
+for L3, OSPF, NAT, DHCP, RIP and inter-VLAN routing were blocked by access to the daemon socket.
 
 ## What exists
 

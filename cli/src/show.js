@@ -3,6 +3,7 @@
 
 import * as M from "./model.js";
 import {runningConfig, ruleText} from "./render.js";
+import {numberedRuleText} from "./classic.js";
 import {formatVlanList} from "./types.js";
 import {models} from "./engine-modules.js";
 
@@ -12,7 +13,62 @@ const table = (head, rows) => {
   return [head.map((h, i) => pad(h, w[i])).join("").trimEnd(), ...rows.map(r => r.map((c, i) => pad(c, w[i])).join("").trimEnd())].join("\n");
 };
 
+function switchports(ctx) {
+  const state = new Map((ctx.state().interfaces || []).map(i => [i.name, i.status]));
+  return ctx.ports().filter(p => !/^vlan\d+$/.test(p)).map(port => {
+    const iface = M.iface(ctx.model, port, false);
+    const vlan = iface && M.switchedVlan(iface, false);
+    const status = state.get(port) ?? "unknown";
+    return vlan?.["interface-mode"] === "TRUNK"
+      ? {port, status, mode: "trunk", native: vlan["native-vlan"] ?? null, allowed: vlan["trunk-vlans"],
+        ...(vlan["strict-allowed"] ? {nativeAllowed: vlan["trunk-vlans"].includes(vlan["native-vlan"])} : {})}
+      : {port, status, mode: "access", access: vlan?.["access-vlan"] ?? 1};
+  });
+}
+
 export const SHOWS = {
+  "show.trunks": ctx => {
+    const json = switchports(ctx).filter(p => p.mode === "trunk");
+    return {json, text: json.length ? table(["Port", "Link", "Native VLAN", "Allowed VLANs"],
+      json.map(p => [p.port, p.status, p.native === null ? "-" : p.native + (p.nativeAllowed === false ? " (pruned)" : ""), formatVlanList(p.allowed) || "none"])) : "No trunk ports configured"};
+  },
+  "show.switchports": (ctx, [port]) => {
+    const json = switchports(ctx).filter(p => !port || port === p.port);
+    return {json, text: json.length ? table(["Port", "Link", "Mode", "Access VLAN", "Native VLAN", "Allowed VLANs"],
+      json.map(p => [p.port, p.status, p.mode, p.access ?? "-", p.native == null ? "-" : p.native + (p.nativeAllowed === false ? " (pruned)" : ""),
+        p.allowed ? formatVlanList(p.allowed) || "none" : "-"])) : "No matching switch ports"};
+  },
+  "show.ospf": ctx => {
+    const state = ctx.state().ospf;
+    const config = M.ospf(ctx.model)?.global.config;
+    if (!state) return {json: null, text: "OSPF has no active process"};
+    const areas = [...new Set(state.interfaces.map(i => i.area))].sort();
+    const json = {routerId: state.routerId, areas, interfaces: state.interfaces.length, neighbors: state.neighbors.length,
+      referenceBandwidth: config?.["openpacketrouter:reference-bandwidth"] ?? null,
+      defaultOriginate: config?.["openpacketrouter:default-originate"] ?? null};
+    return {json, text: [
+      "OSPF router ID " + json.routerId,
+      "Areas: " + (areas.join(", ") || "none"),
+      json.interfaces + " interfaces, " + json.neighbors + " neighbors",
+      "Interface costs: " + (json.referenceBandwidth === null ? "fixed defaults" : json.referenceBandwidth + " Mb/s reference"),
+      "Default advertisement: " + (json.defaultOriginate ?? "off"),
+    ].join("\n")};
+  },
+  "show.protocols": ctx => {
+    const ospf = M.ospf(ctx.model), rip = M.services(ctx.model).rip;
+    const json = {
+      ...(ospf ? {ospf: {distance: 110, networks: ospf["openpacketrouter:networks"],
+        passive: Object.entries(ospf.areas.area["0"].interfaces.interface).filter(([, i]) => i.config.passive).map(([name]) => name)}} : {}),
+      ...(rip ? {rip: {...rip, distance: 120, version: rip.version ?? 2, autoSummary: rip.version === 1}} : {}),
+    };
+    const text = Object.entries(json).map(([name, p]) => [
+      name.toUpperCase() + (name === "rip" ? " version " + p.version : "") + ", distance " + p.distance,
+      "  Networks: " + (p.networks.map(n => typeof n === "string" ? n : n.network + " (area " + n.area + ")").join(", ") || "none"),
+      "  Passive interfaces: " + (p.passive?.join(", ") || "none"),
+      ...(name === "rip" ? ["  Automatic classful summaries: " + (p.autoSummary ? "on" : "off")] : []),
+    ].map(line => line.trimEnd()).join("\n")).join("\n");
+    return {json, text: text || "No IPv4 routing processes configured"};
+  },
   "show.running-config": ctx => ({text: runningConfig(ctx.model, {kind: ctx.kind, ports: ctx.ports()}), json: ctx.model}),
   "show.running-config-openconfig": ctx => ({text: JSON.stringify(M.toOpenConfig(ctx.model), null, 2), json: M.toOpenConfig(ctx.model)}),
 
@@ -80,7 +136,7 @@ export const SHOWS = {
       const ifc = M.iface(ctx.model, p, false), l = live.find(x => x.name === p) || {}, sv = ifc && M.switchedVlan(ifc, false);
       const status = psec.find(x => x.port === p)?.errdisabled ? "err-disabled" : ifc && ifc.config.enabled === false ? "disabled" : l.status === "up" ? "connected" : "notconnect";
       const type = ifc?.["openpacketrouter:media"] ?? l.media ?? "copper";
-      const speed = type === "serial" ? (status === "connected" ? (l.serial?.clockRate ?? ifc?.["openpacketrouter:clock-rate"] ?? null) : null) : status === "connected" ? l.speed ?? null : null;
+      const speed = type === "serial" ? (status === "connected" ? (l.serial?.clockRate ?? ifc?.["openpacketrouter:clock-rate"] ?? null) : null) : status === "connected" ? (Number.isFinite(l.speed) ? Math.min(l.speed, l.ratedSpeed ?? Infinity) : l.ratedSpeed ?? null) : null;
       return {port: p, short: models.shortName(p), description: ifc?.config.description ?? "", status, vlan: ctx.kind !== "switch" ? "routed" : sv?.["interface-mode"] === "TRUNK" ? "trunk" : String(sv?.["access-vlan"] ?? 1),
         speed, type, ...(l.reason ? {reason: l.reason} : {})};
     });
@@ -96,7 +152,7 @@ export const SHOWS = {
     const lines = [`Legend: C = connected network, S = static route${legend}`, ""];
     for (const r of rows) lines.push(r.protocol === "connected"
       ? `C  ${r.prefix} on ${r.interface} (directly connected)`
-      : `${code(r)}  ${r.prefix} via ${r.nextHop}${r.protocol === "ospf" && r.metric !== undefined ? ` (cost ${r.metric})` : ""}${r.interface ? `, out ${r.interface}` : ", next hop not on any connected network"}${r.protocol === "rip" ? ` [metric ${r.metric}]` : ""}`);
+      : `${code(r)}  ${r.prefix} ${r.nextHop ? "via " + r.nextHop : "directly attached"}${r.protocol === "ospf" && r.metric !== undefined ? ` (cost ${r.metric})` : ""}${r.interface ? `, out ${r.interface}` : ", next hop not on any connected network"}${r.protocol === "rip" ? ` [metric ${r.metric}]` : ""}${r.distance !== undefined ? " [distance " + r.distance + "]" : ""}`);
     if (!rows.length) lines.push("(no routes)");
     return {json: rows, text: lines.join("\n")};
   },
@@ -250,7 +306,7 @@ export const SHOWS = {
       const n = ifc["openpacketrouter:acl"]?.[d]; if (n) (applied[n] ||= []).push({interface: ifn, direction: d});
     }
     const lists = Object.entries(acl ? acl.lists : {}).filter(([n]) => !only || n === only).map(([name, rules]) => ({
-      name, applied: applied[name] || [], rules: rules.map((r, i) => ({number: i + 1, ...r, text: ruleText(r)})), implicitDeny: true}));
+      name, applied: applied[name] || [], rules: rules.map((r, i) => ({number: i + 1, ...r, text: /^\d+$/.test(name) ? numberedRuleText(name, r) : ruleText(r)})), implicitDeny: true}));
     const text = lists.length ? lists.map(l => [`Access list ${l.name}${l.applied.length ? ` (applied ${l.applied.map(a => `${a.direction} on ${a.interface}`).join(", ")})` : " (not applied)"}`,
       ...l.rules.map(r => `  ${r.number}  ${r.text}`), "  (implicit deny: anything else is dropped)"].join("\n")).join("\n\n") : "No access lists";
     return {json: {accessLists: lists}, text};
@@ -268,10 +324,10 @@ export const SHOWS = {
   "show.nat-statistics": ctx => {
     const nat = M.services(ctx.model).nat, ifs = M.interfaces(ctx.model), st = ctx.state().nat || {};
     const side = s => Object.entries(ifs).filter(([, i]) => i["openpacketrouter:nat"] === s).map(([n]) => n);
-    const json = {inside: side("inside"), outside: side("outside"), overload: nat?.overload ? (nat.overload === true ? "any" : nat.overload.src) : null,
+    const json = {inside: side("inside"), outside: side("outside"), overload: nat?.overload ? (nat.overload === true ? "any" : nat.overload.acl ? {acl: nat.overload.acl, interface: nat.overload.interface} : nat.overload.src) : null,
       static: (nat?.static || []).length, translations: (st.translations || []).filter(r => !r.static).length, hits: st.hits ?? 0, misses: st.misses ?? 0};
     const text = [`Inside interfaces:  ${json.inside.join(", ") || "none"}`, `Outside interfaces: ${json.outside.join(", ") || "none"}`,
-      `Overload: ${json.overload ?? "off"}   Fixed mappings: ${json.static}`,
+      `Overload: ${json.overload?.acl ? "list " + json.overload.acl + " via " + json.overload.interface : json.overload ?? "off"}   Fixed mappings: ${json.static}`,
       `Flows being translated: ${json.translations}   Table hits: ${json.hits}   Misses: ${json.misses}`].join("\n");
     return {json, text};
   },
@@ -327,12 +383,19 @@ export const SHOWS = {
           clockRate: ifc["openpacketrouter:clock-rate"] ?? null, dce: ser.dce ?? false};
         row.link = row.serial.line;
       }
+      if (!row.serial && !sub && !svi && !M.isLagName(p)) Object.assign(row, {
+        speed: live.speed ?? ifc?.["openpacketrouter:ethernet"]?.speed ?? "auto",
+        duplex: live.duplex ?? ifc?.["openpacketrouter:ethernet"]?.duplex ?? "auto",
+        ...(live.operationalSpeed !== undefined ? {operationalSpeed: live.operationalSpeed, duplexMismatch: live.duplexMismatch} : {}),
+      });
       if (live.reason) row.reason = live.reason;
       return row;
     });
     const text = rows.map(r => [
       `${r.name} is ${r.admin === "down" ? "administratively down" : r.link}${r.serial && r.admin !== "down" ? `, line protocol is ${r.serial.protocol}` : ""}${r.description ? `, ${r.description}` : ""}`,
       ...(r.serial ? [`  Serial line, point-to-point: no MAC address, no ARP`] : []),
+      ...(r.speed !== undefined ? [`  Speed ${r.speed === "auto" ? "auto" : r.speed + " Mb/s"}, duplex ${r.duplex}${r.operationalSpeed ? ", link rate " + r.operationalSpeed + " Mb/s" : ""}`] : []),
+      ...(r.duplexMismatch ? ["  Warning: duplex mismatch with the port at the other end of the cable"] : []),
       ...(r.mac ? [`  MAC address ${r.mac}`] : []),
       ...(r.parent ? [`  802.1Q subinterface of ${r.parent}, VLAN ${r.vlan}`] : r.vlan && !r.vlanMode ? [`  Layer 3 interface for VLAN ${r.vlan}`] : []),
       ...r.addresses.map(a => `  IPv4 address ${a}`),

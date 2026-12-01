@@ -61,7 +61,7 @@ export class Nat {
     this.inside = new Set(cfg.inside || []);
     this.outside = new Set(cfg.outside || []);
     const ov = cfg.overload === true ? {} : cfg.overload;
-    this.overload = ov ? {src: ov.src && ov.src !== "any" ? (c => ({net: c.net, mask: c.mask}))(parseCidr(String(ov.src).includes("/") ? ov.src : `${ov.src}/32`)) : null} : null;
+    this.overload = ov ? {acl: ov.acl, interface: ov.interface, src: ov.src && ov.src !== "any" ? (c => ({net: c.net, mask: c.mask}))(parseCidr(String(ov.src).includes("/") ? ov.src : `${ov.src}/32`)) : null} : null;
     this.static = (cfg.static || []).map(s => ({proto: s.proto || null, inside: s.inside, outside: s.outside,
       insidePort: s.insidePort ?? null, outsidePort: s.outsidePort ?? null}));
     this.conns = [];
@@ -141,7 +141,9 @@ export class Nat {
     let to = null;
     const st = this.static.find(x => !x.proto && x.inside === p.src);
     if (st) to = st.outside;
-    else if (this.overload && (!this.overload.src || inSubnet(p.src, this.overload.src.net, this.overload.src.mask))) to = this.node.ifaces[out].ip;
+    else if (this.overload && (!this.overload.src || inSubnet(p.src, this.overload.src.net, this.overload.src.mask)) &&
+      (!this.overload.acl || this.node.acl?.checkList(this.overload.acl, p).permit) &&
+      (!this.overload.interface || this.overload.interface === out)) to = this.node.ifaces[out].ip;
     if (!to) return p;
     const gp = this.freePort(t, to);
     const reply = {proto: t.proto, src: t.dst, sport: t.dport, dst: to, dport: gp};

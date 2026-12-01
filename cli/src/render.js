@@ -1,6 +1,7 @@
 // show running-config: the commands that rebuild the model when replayed in configuration mode.
 // cli/test/roundtrip.test.js replays this for every device of every spec in the repository.
 
+import {numberedRuleText} from "./classic.js";
 import * as M from "./model.js";
 import {formatVlanList} from "./types.js";
 
@@ -25,6 +26,7 @@ export function configLines(model, {kind, ports}) {
     if (hw ? mdix !== hw.autoMdix : mdix) out.push(mdix ? "mdix auto" : "no mdix auto", "!");
   }
   if (!sw && M.services(model).dad) out.push("ipv6 dad", "!");
+  if (sw && M.services(model).ipRouting !== undefined) out.push(M.services(model).ipRouting ? "ip routing" : "no ip routing", "!");
   if (sw && M.services(model).dhcpSnooping) out.push("ip dhcp snooping", "!");
   if (sw && M.stpEnabled(model)) {
     out.push("spanning-tree");
@@ -41,7 +43,10 @@ export function configLines(model, {kind, ports}) {
 
   // access lists come before the interfaces that apply them, so replaying the text finds each list
   const acls = M.services(model).acl;
-  if (acls) for (const [name, rules] of Object.entries(acls.lists)) out.push(`ip access-list ${name}`, ...rules.map(r => ` ${ruleText(r)}`), "!");
+  if (acls) for (const [name, rules] of Object.entries(acls.lists)) {
+    if (/^\d+$/.test(name)) out.push(...(rules.length ? rules.map(r => `access-list ${name} ${numberedRuleText(name, r)}`) : [`access-list ${name}`]), "!");
+    else out.push(`ip access-list ${name}`, ...rules.map(r => ` ${ruleText(r)}`), "!");
+  }
   const og = M.ospf(model);
   // Networks and passive interfaces that name an interface come after the interface blocks: replaying the text, the
   // interface must have its address before the router process can refer to it.
@@ -50,6 +55,10 @@ export function configLines(model, {kind, ports}) {
   if (og) {
     out.push("router ospf");
     if (og.global.config["router-id"]) out.push(` router-id ${og.global.config["router-id"]}`);
+    const def = og.global.config["openpacketrouter:default-originate"];
+    const ref = og.global.config["openpacketrouter:reference-bandwidth"];
+    if (def) out.push(" default-information originate" + (def === "always" ? " always" : ""));
+    if (ref) out.push(" auto-cost reference-bandwidth " + ref);
     for (const e of ospfNets) {
       const text = ` network ${/^\d/.test(e.network) ? "" : "interface "}${e.network}${e.area !== undefined && !/^(0|0\.0\.0\.0)$/.test(String(e.area)) ? ` area ${typeof e.area === "number" ? `0.0.0.${e.area}` : e.area}` : ""}`;
       (lateNets ? ospfLate : out).push(text);
@@ -62,7 +71,7 @@ export function configLines(model, {kind, ports}) {
 
   const nat = M.services(model).nat;
   if (nat) {
-    if (nat.overload) out.push(`ip nat inside source overload${nat.overload.src ? " " + nat.overload.src : ""}`);
+    if (nat.overload && !nat.overload.acl) out.push(`ip nat inside source overload${nat.overload.src ? " " + nat.overload.src : ""}`);
     for (const s of nat.static || []) out.push(`ip nat inside source static ${s.proto ? `${s.proto} ${s.inside} ${s.insidePort} ${s.outside} ${s.outsidePort}` : `${s.inside} ${s.outside}`}`);
     out.push("!");
   }
@@ -88,6 +97,7 @@ export function configLines(model, {kind, ports}) {
       if (ifc["openpacketrouter:media"]) out.push(` media ${ifc["openpacketrouter:media"]}`);
       if (ifc["openpacketrouter:clock-rate"] !== undefined) out.push(` clock rate ${ifc["openpacketrouter:clock-rate"]}`);
       if (ifc["openpacketrouter:encapsulation"]) out.push(` encapsulation ${ifc["openpacketrouter:encapsulation"]}`);
+      for (const [key, value] of Object.entries(ifc["openpacketrouter:ethernet"] || {})) out.push(` ${key} ${value}`);
       for (const h of M.relayHelpers(model, name, false)) out.push(` ip helper-address ${h}`);
       if (M.lagOf(ifc)) out.push(` channel-group ${M.lagOf(ifc).slice(2)} mode active`);
       if (M.lacpInterval(model, name, false)?.interval === "FAST") out.push(" lacp rate fast");
@@ -97,7 +107,12 @@ export function configLines(model, {kind, ports}) {
         out.push(" switchport mode access");
         if (sv["access-vlan"] !== 1) out.push(` switchport access vlan ${sv["access-vlan"]}`);
       } else if (sv && sv["interface-mode"] === "TRUNK") {
-        out.push(" switchport mode trunk", ` switchport trunk allowed vlan ${formatVlanList(sv["trunk-vlans"])}`);
+        out.push(" switchport mode trunk");
+        const allowed = sv["trunk-vlans"];
+        if (sv["strict-allowed"] && allowed.length < 4094) {
+          out.push(" switchport trunk allowed vlan none");
+          if (allowed.length) out.push(" switchport trunk allowed vlan add " + formatVlanList(allowed));
+        } else out.push(" switchport trunk allowed vlan " + (allowed.length === 4094 && sv["strict-allowed"] ? "all" : formatVlanList(allowed) || "none"));
         if (sv["native-vlan"] !== undefined) out.push(` switchport trunk native vlan ${sv["native-vlan"]}`);
       }
       const ps = ifc["openpacketrouter:port-security"];
@@ -142,8 +157,9 @@ export function configLines(model, {kind, ports}) {
 
   if (ospfLate.length) out.push("router ospf", ...ospfLate, "!");
 
+  if (nat?.overload?.acl) out.push(`ip nat inside source list ${nat.overload.acl} interface ${nat.overload.interface} overload`, "!");
   const routes = M.staticList(model);
-  for (const r of routes) out.push(`ip route ${r.prefix} ${r.nextHop}`);
+  for (const r of routes) out.push(`ip route ${r.prefix} ${r.nextHop}${r.distance !== undefined ? " " + r.distance : ""}`);
   if (routes.length) out.push("!");
   const routes6 = M.staticList6(model);
   for (const r of routes6) out.push(`ipv6 route ${r.prefix} ${r.nextHop}`);
@@ -155,6 +171,7 @@ export function configLines(model, {kind, ports}) {
     for (const [name, ip] of Object.entries(s.dns.hosts)) out.push(`ip host ${name} ${ip}`);
     out.push("!");
   }
+  for (const [low, high] of s.dhcpExcluded || []) out.push("ip dhcp excluded-address " + low + (low === high ? "" : " " + high));
   if (s["dhcp-server"]) for (const [name, p] of Object.entries(s["dhcp-server"].pools)) {
     out.push(`ip dhcp pool ${name}`);
     if (p.range) out.push(` range ${p.range[0]} ${p.range[1]}`);
@@ -174,7 +191,7 @@ export function configLines(model, {kind, ports}) {
     out.push("!");
   }
   if (s.rip) {
-    out.push("router rip", " version 2");
+    out.push("router rip", " version " + (s.rip.version ?? 2));
     for (const n of s.rip.networks) out.push(` network ${n}`);
     for (const i of s.rip.passive || []) out.push(` passive-interface ${i}`);
     const t = s.rip.timers; if (t) out.push(` timers basic ${t.update} ${t.timeout} ${t.garbage}`);
