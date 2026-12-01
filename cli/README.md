@@ -41,7 +41,21 @@ node cli/bin/opr-cli.mjs lab.json R1 --render linux                             
 node cli/bin/opr-cli.mjs lab.json R1 --render linux --lab-parity                   # plus what makes Linux's frames match the engine's
 ```
 
-`write` saves the changed spec back to the file. Exit code 1 means a command was refused (the reason starts with `%`).
+`write`, `write memory`, and `copy running-config startup-config` save the selected device's startup
+configuration. The terminal CLI writes the updated spec back to the file. Exit code 1 means a
+command was refused or a sign-in was left incomplete.
+
+In a script, supply each answer as the next `-c` argument or stdin line. For example, a console
+using `login local` followed by privileged-mode authentication can be driven with:
+
+```bash
+node cli/bin/opr-cli.mjs lab.json R1 --json \
+  -c student -c "$CONSOLE_PASSWORD" -c enable -c "$ENABLE_SECRET" -c 'show users'
+```
+
+Password replies are omitted from the transcript and session history. In JSON output a password
+reply has `"command": null`. For scripts where process arguments are visible to other users,
+supply replies on stdin.
 
 ## Commands
 
@@ -51,6 +65,7 @@ node cli/bin/opr-cli.mjs lab.json R1 --render linux --lab-parity                
 | privileged | `R1#` | every `show` (`running-config`, `running-config openconfig`, `version`, `interfaces [IFNAME]`, `interfaces status` (one line per port: connected, notconnect, disabled or err-disabled, VLAN, speed, type), `ip interface brief`, `ip route`, `arp`, `ip dhcp binding`, `mac address-table`, `spanning-tree`, `vlan brief`), `configure terminal`, `write`, `ping`, `traceroute` (both take `| json`; a switch needs SVIs), `disable` |
 | config | `R1(config)#` | `hostname`, `interface IFNAME`, `ip route PREFIX NEXTHOP` (or `NETWORK MASK NEXTHOP`), `ip default-gateway`, `spanning-tree` and its `priority / hello-time / max-age / forward-time / bridge-address`, `ip dns server`, `ip host NAME ADDRESS`, `ip dhcp pool NAME`, `service tcp-echo PORT` |
 | interface | `R1(config-if)#` | (`interface range fa0/1 - 12` makes the next commands apply to every port of the range: `R1(config-if-range)#`) `ip address A.B.C.D/M` (or `A.B.C.D MASK`, or `dhcp`), `shutdown`, `description`, `ip helper-address`, `shape rate R burst B limit L`, `switchport mode access/trunk`, `switchport access vlan N`, `switchport trunk allowed vlan LIST`, `switchport trunk native vlan N`, `spanning-tree cost / port-priority` |
+| line | `R1(config-line)#` | `line console 0` or `line vty 0 4` / `line vty 0 15` selects a group. Set `password`, `login`, `login local`, `exec-timeout`, and `logging synchronous`. VTY lines also take `transport input` and `access-class`. |
 | cables | `R1(config-if)#` / `R1(config)#` | `media copper/fiber/serial`, `clock rate BPS`, `encapsulation hdlc/ppp` (interface); `mdix auto` (whole device). A teaching model: see docs/spec-format.md |
 | DHCP pool | `R1(config-dhcp)#` | `range FIRST LAST`, `default-router`, `dns-server`, `lease SECONDS`, `netmask` (for a relayed network's pool) |
 
@@ -100,6 +115,13 @@ switching commands on switches, IP commands on routers, hosts and servers. The f
   modes at its ends. Frame delivery and timing are independent of these settings.
   Each interface has one IPv4 address, so the CLI refuses `ip address ADDRESS MASK secondary`.
 
+## Device management
+
+Use `show startup-config` to inspect what will load at boot. Use `reload` to test the saved
+configuration, including console sign-in. From exec mode, use `telnet ADDRESS` or
+`ssh -l USER ADDRESS` to open another device's CLI in the same console. Use `exit` to return.
+See the [device security lab](../docs/labs/device-security.md) for a complete exercise.
+
 ## Embed it
 
 ```js
@@ -140,7 +162,9 @@ visible in `show running-config` until the spec is changed from elsewhere.
 ## Add a backend
 
 Implement `kind(device)`, `ports(device)`, `getConfig(device)` → model, `setConfig(device, model)` → `[]` or
-reasons, and optionally `state(device)`, `run(device, action)`, `save()`, `canCreatePorts(device)`. The model is
+reasons, and optionally `state(device)`, `run(device, action)`, and `canCreatePorts(device)`.
+The management commands use `saveStartup(device)`, `eraseStartup(device)`, `showStartup(device)`,
+`reload(device)`, and `clock(device, setting)`. The model is
 described in [docs/cli-design.md](../docs/cli-design.md); `model.toOpenConfig()` gives the standard OpenConfig JSON.
 `src/backends/linux.js`, `frr.js` and `openwrt.js` are renderers today (model → iproute2/bridge/tc/dnsmasq
 commands, `frr.conf`, UCI); each gets one working proof against a real system. The Linux one has it:

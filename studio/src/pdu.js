@@ -70,6 +70,8 @@ export function decodeStep(st, spec) {
     else if (ip.tcp && ip.tcp.data !== undefined) { const d = ip.tcp.data;
       if (typeof d === "string") { const lines = d.split("\r\n"), http = /^(GET |POST |HEAD |HTTP\/1\.)/.test(d);
         out.push({layer: 7, id: "l7", title: http ? "Application · HTTP" : "Application · data", rows: http ? [[/^HTTP/.test(d) ? "Status line" : "Request line", lines[0]]] : [], text: http ? lines.slice(1).join("\n").trim() : d}); }
+      else if (Array.isArray(d)) out.push({layer: 7, id: "l7", title: "Application · SSH teaching payload", rows: [],
+        text: d.map(byte => byte.toString(16).padStart(2, "0")).join(" ")});
       else out.push({layer: 7, id: "l7", title: "Application · data", rows: rowsOf(d)}); }
   }
   return out;

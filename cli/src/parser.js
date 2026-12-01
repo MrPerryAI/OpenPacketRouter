@@ -21,7 +21,7 @@ export function compile(files) {
           if (!type) problems.push(`${where}: argument ${w} has unknown type "${tname}"`);
           return {arg: w, type: type || {test: () => false, hint: w, help: ""}};
         }
-        if (!/^[a-z0-9][a-z0-9.-]*$/.test(w)) problems.push(`${where}: "${w}" is neither a keyword nor an ARGUMENT`);
+        if (!/^-?[a-z0-9][a-z0-9.-]*$/.test(w)) problems.push(`${where}: "${w}" is neither a keyword nor an ARGUMENT`);
         return {lit: w};
       });
       if (tokens.slice(0, -1).some(t => t.type?.rest)) problems.push(`${where}: a rest argument must be last`);
@@ -64,8 +64,11 @@ export function walk(cmds, words, ctx) {
       if (distinct.length > 1) return {error: "ambiguous", at: i, options: distinct.sort()};
       next = pre;
     }
-    if (!next.length) next = here.filter(x => x.c.tokens[i].arg && x.c.tokens[i].type.test(w, ctx))
+    if (!next.length || (i === words.length - 1 && next.every(x => x.c.tokens.length > words.length))) {
+      const args = here.filter(x => x.c.tokens[i].arg && x.c.tokens[i].type.test(w, ctx))
       .map(x => { const t = x.c.tokens[i].type; return {c: x.c, values: [...x.values, t.normalize ? t.normalize(w, ctx) : w]}; });
+      next = next.length ? [...next, ...args.filter(x => x.c.tokens.length === words.length && x.c.tokens[i].type.allowKeywordAtEnd)] : args;
+    }
     if (!next.length) return {error: "unknown", at: i};
     if (next.some(x => x.c.tokens[i].type?.rest)) {
       return {live: next.filter(x => x.c.tokens[i].type?.rest)

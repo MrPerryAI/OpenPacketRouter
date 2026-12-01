@@ -14,6 +14,8 @@ import {HANDLERS} from "./handlers.js";
 import {SHOWS} from "./show.js";
 import {DEFINITIONS} from "../commands/index.js";
 import {clone} from "./model.js";
+import {management} from "./management.js";
+import {management as wire} from "./engine-modules.js";
 import {TYPES, parseRange} from "./types.js";
 
 /** `interface range fa0/1 - 12` and `interface range g0/1 - 2, fa0/5`: the ranges are typed with spaces, so join everything after "range" into one word. */
@@ -21,15 +23,73 @@ const abbrOf = (w, full, min) => w.length >= min && full.startsWith(w.toLowerCas
 const joinRange = words => words.length > 3 && abbrOf(words[0], "interface", 2) && abbrOf(words[1], "range", 1) ? [words[0], words[1], words.slice(2).join("")] : words;
 
 export const PROMPTS = {user: ">", priv: "#", config: "(config)#", "config-if": "(config-if)#", "config-router": "(config-router)#", "config-ospf": "(config-router)#", "config-ripng": "(config-router)#",
-  "config-vlan": "(config-vlan)#", "config-dhcp": "(config-dhcp)#", "config-acl": "(config-acl)#"};
-const CONFIG_MODES = new Set(["config", "config-if", "config-router", "config-ospf", "config-ripng", "config-vlan", "config-dhcp", "config-acl"]);
+  "config-vlan": "(config-vlan)#", "config-dhcp": "(config-dhcp)#", "config-acl": "(config-acl)#", "config-line": "(config-line)#"};
+const CONFIG_MODES = new Set(["config", "config-if", "config-router", "config-ospf", "config-ripng", "config-vlan", "config-dhcp", "config-acl", "config-line"]);
 
 const compiled = new WeakMap();
 const tableFor = defs => { if (!compiled.has(defs)) compiled.set(defs, compile(defs)); return compiled.get(defs); };
 
-export function createSession(backend, device, {definitions = DEFINITIONS, mode = "user"} = {}) {
-  const table = tableFor(definitions);
-  const s = {device, mode, iface: null, range: null, pool: null, vlan: null, router: null, closed: false, history: []};
+const registries = new WeakMap();
+
+export function createSession(backend, device, {definitions = DEFINITIONS, mode = "user", authenticate = mode === "user"} = {}) {
+  const table = tableFor(definitions), now = backend.now || Date.now;
+  if (!registries.has(backend)) registries.set(backend, new Set());
+  const registry = registries.get(backend);
+  const frame = (name, mode, line, parent = null) => ({
+    device: name, mode, lineType: line, parent, history: [], lastInput: now(), auth: null, invalidate,
+  });
+  const root = frame(device, mode, "console");
+  let s = root, closed = false;
+  const settings = () => management(backend.getConfig(s.device));
+  const initialSettings = settings();
+  const greeting = initialSettings.banner || "";
+  backend.clock?.(device, initialSettings.clock);
+  const line = () => settings()[s.lineType];
+  const clearSelection = () => { s.iface = s.range = s.pool = s.vlan = s.router = s.acl = s.line = null; };
+  const close = () => {
+    for (let current = s; current; current = current.parent) registry.delete(current);
+    closed = true;
+  };
+  function invalidate(entry) {
+    if (entry === root) { close(); return; }
+    for (; s && s !== entry.parent; s = s.parent) registry.delete(s);
+    s.lastInput = now();
+  }
+  const disconnect = () => {
+    if (!s.parent) { close(); return "Session closed."; }
+    registry.delete(s);
+    const name = s.device;
+    s = s.parent;
+    s.lastInput = now();
+    return `Returned from ${name}.`;
+  };
+  const idleAt = current => {
+    if (!backend.kind(current.device)) return Infinity;
+    const timeout = management(backend.getConfig(current.device))[current.lineType]?.execTimeout;
+    return timeout ? current.lastInput + timeout * 1000 : Infinity;
+  };
+  const expire = () => {
+    if (closed || now() < idleAt(s)) return "";
+    return `Session expired after being idle. ${disconnect()}`;
+  };
+  const startConsole = enforce => {
+    const cfg = line();
+    s.auth = null;
+    if (enforce && (cfg?.login === "local" || (cfg?.login === "password" && cfg.password))) {
+      s.auth = {type: "console", login: cfg.login, step: cfg.login === "local" ? "username" : "password", tries: 0};
+    } else registry.add(s);
+  };
+  startConsole(authenticate);
+  function renamed(old, name) {
+    for (const current of registry) if (current.device === old) current.device = name;
+    s.device = name;
+  }
+  const sessionView = {
+    history: () => [...s.history],
+    users: name => [...registry].filter(entry => entry.device === name && now() < idleAt(entry)).map(entry => ({
+      line: entry.lineType, username: entry.username ?? null,
+    })),
+  };
   const kind = () => backend.kind(s.device);
   const ctx = () => ({ports: () => backend.ports(s.device), canCreatePorts: backend.canCreatePorts ? backend.canCreatePorts(s.device) : false});
 
@@ -52,13 +112,13 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     const cut = c.handler.indexOf(":"), name = cut < 0 ? c.handler : c.handler.slice(0, cut), param = cut < 0 ? undefined : c.handler.slice(cut + 1);
     if (name.startsWith("show.")) {
       const model = backend.getConfig(s.device);
-      return {kind: "show", ...SHOWS[name]({model, kind: kind(), device: s.device, backend, ports: () => backend.ports(s.device), state: () => backend.state(s.device) || {}}, values, param)};
+      return {kind: "show", ...SHOWS[name]({model, session: sessionView, kind: kind(), device: s.device, backend, ports: () => backend.ports(s.device), state: () => backend.state(s.device) || {}}, values, param)};
     }
     if (name.startsWith("session.") || name.startsWith("tools.")) return SESSION[name](values, param, m);
     const h = HANDLERS[name];
     if (!h) return {out: `% No handler ${name} (a bug in the command definitions)`};
     const before = backend.getConfig(s.device), model = clone(before);
-    const sel = {iface: s.iface, range: s.range, pool: s.pool, vlan: s.vlan, router: s.router, acl: s.acl};
+    const sel = {iface: s.iface, range: s.range, pool: s.pool, vlan: s.vlan, router: s.router, acl: s.acl, line: s.line};
     // In `interface range`, every interface command runs once per port, on the same copy of the model: all of them or none.
     const each = m === "config-if" && s.range ? s.range : [null];
     for (const port of each) {
@@ -71,26 +131,60 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       const errs = backend.setConfig(s.device, model);
       if (errs.length) return {out: errs.map(e => `% ${e}`).join("\n")};
       changed = "spec";
-      if (model.system.config.hostname !== s.device) s.device = model.system.config.hostname;
+      if (model.system.config.hostname !== s.device) renamed(s.device, model.system.config.hostname);
     }
+    if (name === "management.clock") backend.resetClock?.(s.device);
     Object.assign(s, sel);
     if (c.enter) s.mode = c.enter;
     return {changed};
   }
 
   const SESSION = {
-    "session.enable": () => { s.mode = "priv"; return {}; },
+    "session.enable": () => {
+      const credential = settings().enable;
+      if (!credential) { s.mode = "priv"; return {}; }
+      s.auth = {type: "enable", step: "password", tries: 0};
+      return {};
+    },
     "session.disable": () => { s.mode = "user"; return {}; },
     "session.configure": () => { s.mode = "config"; return {out: "Configuring from the terminal. Type end or press Ctrl-Z to finish."}; },
     "session.exit": () => {
-      if (s.mode === "user" || s.mode === "priv") { s.closed = true; return {out: "Session closed."}; }
-      if (s.mode === "config") s.mode = "priv"; else { s.mode = "config"; s.iface = s.range = s.pool = s.vlan = s.router = s.acl = null; }
+      if (s.mode === "user" || s.mode === "priv") return {out: disconnect()};
+      if (s.mode === "config") s.mode = "priv"; else { s.mode = "config"; clearSelection(); }
       return {};
     },
-    "session.end": () => { s.mode = "priv"; s.iface = s.range = s.pool = s.vlan = s.router = s.acl = null; return {}; },
+    "session.end": () => { s.mode = "priv"; clearSelection(); return {}; },
     "session.write": () => {
-      if (!backend.save) return {out: "% Nowhere to save to: this console was started without a file"};
-      return {out: backend.save() === false ? "% Saving failed" : "Configuration saved."};
+      if (backend.saveStartup) {
+        backend.saveStartup(s.device);
+        return {out: "Configuration saved.", changed: "spec"};
+      }
+      if (!backend.save) return {out: "% There is no startup store on this backend."};
+      return {out: backend.save() === false ? "% Saving failed." : "Configuration saved."};
+    },
+    "session.erase-startup": () => {
+      backend.eraseStartup(s.device);
+      return {out: "Startup configuration erased.", changed: "spec"};
+    },
+    "session.reload": () => {
+      const old = s.device;
+      const name = backend.reload(old);
+      if (old !== name) renamed(old, name);
+      const rebooting = s;
+      for (const entry of [...registry]) if (entry !== rebooting && entry.device === name && entry.invalidate !== invalidate && registry.has(entry))
+        entry.invalidate(entry);
+      if (s.parent) return {out: `Reloaded ${name}. ${disconnect()}`, changed: "reload"};
+      s.mode = "user"; s.lastInput = now(); s.username = null; s.history.length = 0; registry.delete(s); clearSelection();
+      startConsole(true);
+      return {out: [`Reloaded ${name}.`, settings().banner].filter(Boolean).join("\n"), changed: "reload"};
+    },
+    "session.remote": (values, protocol) => {
+      const [username, dst] = protocol === "ssh" ? values : [undefined, values[0]];
+      const result = backend.run(s.device, {do: "management", stage: "probe", protocol, dst});
+      if (!result.ok) return {out: `% ${protocol.toUpperCase()} connection failed: ${result.error}.`, changed: "actions"};
+      const step = protocol === "telnet" && result.login === "local" ? "username" : "password";
+      s.auth = {type: "remote", protocol, dst, step, username, tries: 0, login: result.login};
+      return {changed: "actions"};
     },
     "tools.ping": ([ip]) => {
       let r; try { r = backend.run ? backend.run(s.device, {do: "ping", dst: ip}) : null; } catch (e) { return {out: `% ${e.message}`}; }
@@ -107,18 +201,74 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     },
   };
 
-  function exec(line) {
-    const raw = String(line ?? ""); const text = raw.trim();
+  function respond(raw) {
+    const auth = s.auth;
+    if (auth.step === "username") {
+      auth.username = raw.trim();
+      auth.step = "password";
+      return {output: "", changed: null};
+    }
+    const digest = wire.credentialDigest(raw);
+    let accepted = false, changed = null;
+    if (auth.type === "remote") {
+      const {dst, protocol, username} = auth;
+      if (/^[ -~]{0,128}$/.test(raw) && (username === undefined || TYPES.word.test(username))) {
+        const credentials = protocol === "ssh" ? {digest, length: raw.length} : {password: raw};
+        const result = backend.run(s.device, {do: "management", stage: "authenticate", protocol, dst, ...(username === undefined ? {} : {username}), ...credentials});
+        changed = "actions";
+        if (result.ok) {
+          s.auth = null;
+          s = frame(result.device, "user", "vty", s);
+          s.username = username;
+          backend.clock?.(s.device, settings().clock);
+          registry.add(s);
+          return {output: [`Connected to ${s.device}.`, settings().banner].filter(Boolean).join("\n"), changed};
+        }
+      }
+    } else {
+      const m = settings();
+      const credential = auth.type === "enable" ? m.enable : wire.lineCredential(m, m.console, auth.username);
+      accepted = wire.matchesCredential(credential, digest);
+    }
+    if (accepted) {
+      s.auth = null;
+      if (auth.type === "enable") s.mode = "priv";
+      else { s.username = auth.username; registry.add(s); }
+      return {output: "", changed};
+    }
+    if (++auth.tries >= 3) {
+      s.auth = null;
+      if (auth.type === "console") close();
+      return {output: "% Sign-in stopped after three incorrect attempts.", changed};
+    }
+    if (auth.login === "local" && auth.protocol !== "ssh") auth.step = "username";
+    return {output: "% Credentials did not match. Try again.", changed};
+  }
+
+  function exec(input) {
+    const expired = expire();
+    if (expired) return {output: expired, changed: null};
+    if (closed) return {output: "% Session closed.", changed: null};
+    const raw = String(input ?? ""), text = raw.trim();
+    s.lastInput = now();
+    if (s.auth) {
+      try { return respond(raw); } catch (e) { return {output: `% ${e.message}`, changed: null}; }
+    }
     if (!text || text.startsWith("!")) return {output: "", changed: null};
-    s.history.push(text);
-    let [cmdText, ...pipes] = text.split(/\s+\|\s*/);
-    // A literal tail keeps spaces and punctuation, including pipe characters.
-    const lookup = CONFIG_MODES.has(s.mode) && walk(cmdsFor("config"), cmdText.trim().split(/\s+/), ctx());
+    const tail = CONFIG_MODES.has(s.mode) && text.match(/^(\S+)\s+(\S+)\s+([\s\S]+)$/);
+    const prefix = tail && walk(cmdsFor("config"), tail.slice(1, 3), ctx());
+    const isTail = prefix?.live?.some(({c}) => c.tokens[2]?.type?.tail);
+    const rawWords = text.split(/\s+/);
+    const literalPipe = rawWords.at(-1) === "|" && rawWords.length >= 2 &&
+      walk(cmdsFor(s.mode), rawWords, ctx()).live?.some(({c}) => c.tokens.length === rawWords.length && c.tokens.at(-1).type?.allowKeywordAtEnd);
+    let [cmdText, ...pipes] = isTail || literalPipe ? [text] : text.split(/\s+\|\s*/);
+    // A literal tail (classic: access-list remark TEXT) keeps spaces and punctuation, including pipe characters.
+    const lookup = CONFIG_MODES.has(s.mode) && !isTail && walk(cmdsFor("config"), cmdText.trim().split(/\s+/), ctx());
     const literal = lookup?.live?.find(({c}) => c.tokens.at(-1)?.type?.literal);
     const rawTail = literal && [...text.matchAll(/\S+/g)][literal.c.tokens.length - 1];
-    if (text.endsWith("?") && (!rawTail || /\s\?$/.test(text))) return {output: help(text), changed: null};
     if (rawTail) { cmdText = text; pipes = []; }
-    const sp = split(cmdText.trim().split(/\s+/)), mode = sp.mode, words = joinRange(sp.words);
+    const wordsOf = isTail ? tail.slice(1) : cmdText.trim().split(/\s+/);
+    const sp = split(wordsOf), mode = sp.mode, words = joinRange(sp.words);
     if (!words.length) return {output: "% Command is incomplete", changed: null};
     let use = mode, r = walk(cmdsFor(mode), words, ctx());
     // A config-mode command typed in a sub-mode runs in config mode (and leaves the sub-mode).
@@ -126,20 +276,32 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       const r2 = walk(cmdsFor("config"), words, ctx());
       if (!r2.error && r2.live.some(x => x.complete || x.c.tokens.length === words.length)) { r = r2; use = "config"; }
     }
-    if (r.error) return {output: errorText(r, words, cmdText, cmdsFor(use)), changed: null};
-    const full = r.live.filter(x => x.complete || x.c.tokens.length === words.length);
+    const full = r.error ? [] : r.live.filter(x => x.complete || x.c.tokens.length === words.length);
+    const credential = full[0]?.c.handler === "management.credential" || full[0]?.c.handler.startsWith("management.credential:");
+    if (text.endsWith("?") && !credential && !(isTail && full.length) && (!rawTail || /\s\?$/.test(text))) return {output: help(text), changed: null};
+    if (!credential && !/^startup-config\s/i.test(text)) s.history.push(text);
+    if (r.error) {
+      if (r.error === "unknown" && r.at === 0 && words.length === 1 &&
+          (mode === "user" || mode === "priv") && !settings().noDomainLookup && /^[a-z0-9][a-z0-9.-]*$/i.test(words[0])) {
+        const domain = settings().domainName;
+        const host = domain && !words[0].includes(".") ? `${words[0]}.${domain}` : words[0];
+        return {output: `% Unknown word. Trying ${host} as a host name… No name server is configured.`, delayMs: 250, changed: null};
+      }
+      return {output: errorText(r, words, cmdText, cmdsFor(use)), changed: null};
+    }
     if (!full.length) return {output: "% Command is incomplete (type ? to see what comes next)", changed: null};
     const {c, values} = full[0];
     if (rawTail && c === literal.c) values[values.length - 1] = text.slice(rawTail.index);
     if (pipes.length && !c.handler.startsWith("show.") && !c.handler.startsWith("tools.")) return {output: "% Only show commands take | json, | include or | exclude", changed: null};
 
-    const saved = s.mode;
-    if (use === "config" && mode !== "config") { s.mode = "config"; s.iface = s.range = s.pool = s.vlan = s.router = s.acl = null; }
-    let res = run(c, values, use);
+    const context = s, saved = s.mode;
+    if (use === "config" && mode !== "config") { s.mode = "config"; clearSelection(); }
+    let res;
+    try { res = run(c, values, use); } catch (e) { return {output: `% ${e.message}`, changed: null}; }
     // ping and traceroute take the same pipes as show commands: their text and their JSON result.
     const changedByTool = c.handler.startsWith("tools.") ? res.changed : null;
     if (changedByTool && pipes.length) res = {kind: "show", text: res.out, json: res.json};
-    if (mode === "priv" && saved !== "priv" && !s.closed && CONFIG_MODES.has(saved)) s.mode = saved;   // `do`: back where we were
+    if (mode === "priv" && saved !== "priv" && !closed && s === context && res.changed !== "reload" && CONFIG_MODES.has(saved)) s.mode = saved;   // `do`: back where we were
 
     if (res.kind !== "show") return {output: res.out || "", changed: res.changed || null, ...(res.json ? {json: res.json} : {})};
     let out = res.text, json = res.json;
@@ -154,6 +316,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   }
 
   function help(text) {
+    if (closed || s.auth) return "";
     const body = String(text).replace(/\?$/, ""), trailing = !body.trim() || /\s$/.test(body);
     if (/\|/.test(body)) return ["  json      The same data as JSON", "  include   Only lines that contain a word", "  exclude   Lines that do not contain a word"].join("\n");
     const all = body.trim() ? body.trim().split(/\s+/) : [];
@@ -171,6 +334,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   }
 
   function complete(line) {
+    if (closed || s.auth) return {line, options: []};
     const m = /^(.*?)(\S*)$/.exec(String(line)); const head = m[1], word = m[2];
     if (!word) return {line, options: []};
     const all = head.trim() ? head.trim().split(/\s+/) : [];
@@ -182,10 +346,13 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     return {line: head + (common.length > word.length ? common : word), options: opts};
   }
 
-  const prompt = () => s.device + (s.range && s.mode === "config-if" ? "(config-if-range)#" : PROMPTS[s.mode]);
+  const prompt = () => closed ? "" : s.auth ? (s.auth.step === "username" ? "Username: " : "Password: ") : s.device + (s.range && s.mode === "config-if" ? "(config-if-range)#" : PROMPTS[s.mode]);
   return {
-    exec, help, complete, prompt,
-    get mode() { return s.mode; }, get device() { return s.device; }, get closed() { return s.closed; },
-    get history() { return s.history; }, get selection() { return {iface: s.iface, range: s.range, pool: s.pool, vlan: s.vlan, router: s.router}; },
+    exec, help, complete, prompt, close, expire, greeting,
+    get mode() { return s.mode; }, get device() { return s.device; }, get rootDevice() { return root.device; }, get closed() { return closed; },
+    get authenticating() { return !!s.auth; }, get hiddenInput() { return s.auth?.step === "password"; },
+    get idleRemaining() { return closed ? Infinity : idleAt(s) - now(); },
+    get loggingSynchronous() { return !closed && !!line()?.loggingSynchronous; },
+    get history() { return s.history; }, get selection() { return {iface: s.iface ?? null, range: s.range ?? null, pool: s.pool ?? null, vlan: s.vlan ?? null, router: s.router ?? null}; },
   };
 }

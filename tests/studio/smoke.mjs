@@ -70,7 +70,6 @@ try {
       specNodes: S.spec.nodes.length, specLinks: S.spec.links.length, steps: S.sim.steps.length, actions: document.querySelectorAll("#actions li[data-action]").length,
       wantActions: S.actions.length, errors: document.querySelector("#errors").hidden ? "" : document.querySelector("#errors").textContent}; });
     check(r.nodes === r.specNodes && r.cables === r.specLinks && r.actions === r.wantActions && r.steps > 0 && (!r.errors || (lab === "cables-lab" && /^warning: .*stays down\)$/.test(r.errors))),   // the cables lab deliberately has a wrong cable: a warning, shown
-     
       `${lab}: draws ${r.nodes} devices, ${r.cables} cables, runs ${r.actions} actions`, `${r.steps} frames${r.errors ? "; " + r.errors : ""}`);
     const q = await page.evaluate(() => { const st = window.studio.S.sim.steps; const filt = [...document.querySelectorAll("#filters input[data-kind]")].map(x => x.dataset.kind);
       return {badDesc: st.filter(x => /undefined|NaN|\[object|\?\?/.test(x.desc || "")).map(x => x.desc).slice(0, 2), noDesc: st.filter(x => !x.desc).length,
@@ -200,6 +199,31 @@ try {
   check(await page.$$eval("#consoleTabs .tab", t => t.length) === 1 && await page.isVisible("#console"), "closing a tab leaves the others open");
   await page.click("#consoleTabs .tab button");
   check(!(await page.isVisible("#console")), "closing the last tab closes the console window");
+  await page.goto(BASE + "?lab=device-security"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await page.evaluate(() => window.studio.openConsole("SW1"));
+  for (const command of ["enable", "conf t", "banner motd ^Training sign-in^", "enable secret elevate-lab",
+    "username student secret remote-lab", "line console 0", "password console-lab", "login", "exit",
+    "ip domain-name lab.test", "crypto key generate rsa", "ip ssh version 2", "line vty 0 4", "login local",
+    "transport input ssh", "end", "write", "conf t", "banner motd ^Unsaved banner^", "end", "reload"]) await type(command);
+  check(await page.getAttribute("#consoleInput", "type") === "password" &&
+    (await page.textContent("#consolePrompt")).trim() === "Password:" &&
+    /Reloaded SW1.\nTraining sign-in/.test(await page.textContent("#consoleOut")), "reload restores the saved banner and masks console sign-in");
+  await page.click('#consoleTabs .tab[data-tab="SW1"] button');
+  await page.evaluate(() => window.studio.openConsole("SW1"));
+  await type("console-lab"); await type("enable"); await type("elevate-lab");
+  check(await page.textContent("#consolePrompt") === "SW1#" &&
+    !/console-lab|elevate-lab/.test(await page.textContent("#consoleOut")), "console and enable passwords stay out of the transcript");
+  await page.evaluate(() => window.studio.openConsole("PC1"));
+  await type("ssh -l student 192.0.2.2");
+  check(await page.getAttribute("#consoleInput", "type") === "password", "SSH prompts for a masked password");
+  await type("remote-lab");
+  check(await page.textContent("#consolePrompt") === "SW1>" &&
+    !/remote-lab/.test(await page.textContent("#consoleOut")) &&
+    await page.evaluate(() => window.studio.S.sim.steps.some(s => s.frame.ip?.tcp?.dport === 22 && Array.isArray(s.frame.ip.tcp.data))),
+    "SSH opens the remote CLI after TCP carries opaque bytes");
+  await type("exit");
+  check(await page.textContent("#consolePrompt") === "PC1>", "exiting the remote CLI returns to the originating console");
+
   // topology editor: build a small network from the palette, validate, edit, delete
   await page.evaluate(() => window.studio.load({version: 1, name: "Empty", nodes: [], links: []}));
   await page.click('[data-add="switch"]'); await page.click('[data-add="host"]'); await page.click('[data-add="host"]');

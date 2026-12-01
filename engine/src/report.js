@@ -4,6 +4,11 @@ const ms = t => `${(t * 1000).toFixed(t < 0.01 ? 2 : 1).padStart(8)} ms`;
 
 /** One line describing an action's outcome. */
 export function describeResult(a, r) {
+  if (a.do === "reload") return `${r.device} restarted`;
+  if (a.do === "management") {
+    const activity = a.stage === "probe" ? "connect" : "sign in";
+    return `${a.protocol.toUpperCase()} ${activity} from ${a.src} to ${a.dst}: ${r.ok ? "ok" : r.error}`;
+  }
   if (a.do === "wait") return `wait ${a.seconds} s (now ${+r.time.toFixed(3)} s)`;
   if (a.do === "macTable") return `MAC table of ${r.switch}: ` + (r.entries.map(e => `vlan ${e.vlan} ${e.mac} on ${e.port} (age ${e.age} s)`).join("; ") || "empty");
   if (a.do === "portSecurity") return `port security on ${r.switch}: ` + (r.ports.map(p => `${p.port} ${p.secured.length}/${p.max} secured, ${p.violations} violation(s), ${p.violation}${p.errdisabled ? ", err-disabled" : ""}`).join("; ") || "off");

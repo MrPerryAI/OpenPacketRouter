@@ -5,12 +5,14 @@ import {numberedRuleText} from "./classic.js";
 import * as M from "./model.js";
 import {formatVlanList} from "./types.js";
 
+import {managementLines, managementLineSections, startupLines} from "./management.js";
+
 const STP_GLOBAL = [["bridge-priority", "priority"], ["hello-time", "hello-time"], ["max-age", "max-age"],
   ["forwarding-delay", "forward-time"], ["openpacketrouter:bridge-address", "bridge-address"]];
 
 /** Lines of configuration (no "!" separators); `ports` lists every interface to print, in order. */
 export function configLines(model, {kind, ports}) {
-  const out = [`hostname ${M.hostname(model)}`, "!"];
+  const out = [`hostname ${M.hostname(model)}`, "!", ...managementLines(model)];
   const sw = kind === "switch";
 
   if (sw && M.fdb(model)["mac-aging-time"] !== undefined) out.push(`mac address-table aging-time ${M.fdb(model)["mac-aging-time"]}`, "!");
@@ -209,7 +211,7 @@ export function configLines(model, {kind, ports}) {
   if (s.tcp) { for (const [port, app] of Object.entries(s.tcp)) if (["echo", "discard", "http", "slow"].includes(app)) out.push(`service tcp-${app} ${port}`); for (const [path, text] of Object.entries(s.http || {})) out.push(`http page ${path} ${encodeURIComponent(text)}`); out.push("!"); }
   if (s.ntp) out.push(`service ntp ${s.ntp}`, "!");
   if (s.syslog) out.push("service syslog", "!");
-  out.push("end");
+  out.push(...managementLineSections(model), ...startupLines(model), "end");
   return out;
 }
 

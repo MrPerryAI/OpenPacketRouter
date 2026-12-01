@@ -111,6 +111,22 @@ Use names like `eth0` for hosts and routers, and `p1` for switch ports.
 | `ipRouting` | On switches, `false` disables forwarding between SVIs. Omit to enable. The switch still bridges frames and responds at its own SVI addresses. |
 | `ethernet.PORT.speed`, `ethernet.PORT.duplex` | Physical Ethernet port settings for the teaching model. Choose 10, 100 or 1000 Mb/s and `"half"` or `"full"`. Omit a setting for auto. The CLI reports duplex mismatches without simulating collisions. |
 
+## Device management
+
+All devices may have these keys:
+
+| Key | Shape and meaning |
+|---|---|
+| `management` | Optional object with `banner` (one line), `domainName`, `noDomainLookup: true`, `passwordEncryption: true`, `rsa` (modulus bits, 512–4096), `sshVersion: 2`, and `clock` (UTC, e.g. `2026-12-01T12:00:00Z`). |
+| `management.enable` | `{secret, password}`, with either or both fields. A secret is a lowercase 64-digit SHA-256 digest. The enable secret takes precedence. Password values in the spec are printable words. |
+| `management.users` | Map of local account names to `{secret}` or `{password}`. |
+| `management.console` | Line object with optional `password`, `login` (`password` or `local`), `execTimeout` in seconds, and `loggingSynchronous: true`. |
+| `management.vty` | The same line fields plus `last` (4 or 15, first line is 0), `transport` (`ssh`, `telnet`, `all`, or `none`), and `accessClass` (an ACL name). The selected VTY range shares one configuration. Omitted transport leaves remote access closed. |
+| `startupConfig` | `{node, ports?}`. The saved node omits its own `startupConfig`. Each optional `ports` entry contains the link's `delay` in milliseconds and the device's outbound `shape` and/or `loss`. Omitting `startupConfig` uses the lab's initial configuration as the saved baseline. `null` represents an erased snapshot. |
+
+Switches may define `acl.lists` for VTY access classes. Interface ACL bindings are available on routers.
+See [the CLI design](cli-design.md#device-management) for the reboot and remote-access teaching models.
+
 ## Cable types
 
 **Teaching model.** Linux has no equivalent (a veth pair is always plugged in the right way, has no media and no HDLC), so none of this is validated against Linux. Its tests are `engine/test/cables.test.js`. A link with no `cable` key and ports with no `media` behave exactly as before.
@@ -165,6 +181,8 @@ frame counts don't depend on the order of actions — the same rule the Linux va
 | `ping` | `src`, `dst` | `ttl` (64), `timeout` s (2) |
 | `traceroute` | `src`, `dst` | `maxHops` (8) |
 | `dns` | `src`, `server`, `name` | |
+| `reload` | `src` | Flaps the device's connected cables for one simulated second and boots the saved configuration. `current: true` reboots the configuration already applied by Studio. |
+| `management` | `src`, IPv4 `dst`, `protocol` (`ssh` or `telnet`), `stage` (`probe` or `authenticate`) | Authenticated actions take a `username` for local login. Telnet uses `password`, and SSH uses `digest` and the typed password's `length`. `readyAt` is the simulated time to wait until before connecting. |
 | `tcp` | `src`, `dst`, `port` | `http` (a path like `"/"`: send a GET for it instead of `size` bytes, read until the server closes; the result has `status` and `bytes` of body), `size` (bytes to send and get echoed; none by default), `timeout` s. Opens a connection, sends the data, closes. The result is `ok` or `error` (`refused`, `timeout`) plus the `wire` list of segments the client sent and received. |
 | `ntp` | `src`, `dst` | `version` (default 4), `timeout` | One NTP client query to UDP 123 on `dst`; returns `{ok, from, stratum, version, received}` (`received` is what each server logged for this query: `vn=4 mode=3 len=48`). |
 | `syslog` | `src`, `dst`, `message` | `tag` (default `user`), `facility` (default `user`), `severity` (default `notice`), `settle` s. Sends one RFC 3164 datagram to UDP 514 and returns `received`: the messages the destination's syslog service stored. Text: `<PRI>Mmm dd hh:mm:ss HOST TAG: MESSAGE` (the engine's clock is a fixed day). Validated against util-linux `logger` in `validate/services/`. |

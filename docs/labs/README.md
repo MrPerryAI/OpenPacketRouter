@@ -10,6 +10,7 @@ Each guide says what the lab shows, the commands to try and what you should see.
 | [Spanning tree guards: BPDU guard and root guard](stp-guards.md) | How a switch refuses a better root from a customer port (root guard) and shuts a port where a rogue switch is plugged in (BPDU guard). |
 | [Rapid spanning tree: fast failover](rstp-fast-failover.md) | How rapid spanning tree replaces a failed link in a moment, using a blocked alternate port, with no timers. |
 | [MAC address aging](mac-aging.md) | A switch forgets a host that has been silent for the aging time, and floods traffic to it until it learns again. |
+| [Device security](device-security.md) | Protect the switch and router consoles, set up SSH, and test what survives a reload. |
 | [Port security](port-security.md) | A switch port that accepts only a limited number of source MAC addresses; the others are dropped and counted. |
 | [Storm control](storm-control.md) | A switch port that rate-limits broadcasts: a burst gets only its first frames through and the rest are dropped. |
 | [A lossy, slow cable](link-loss.md) | A cable with 40 ms delay whose one end drops every second frame: pings time out and the drops are counted. |
