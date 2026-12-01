@@ -15,6 +15,8 @@
 //   serial        One end is the DCE (the link's `dce`) and must have a `clockRate`; both ends must use the same
 //                 `encapsulation` (hdlc by default, or ppp). Otherwise the line protocol is down, with a reason.
 
+import {nodeModelPorts, autoMdixOf} from "./models.js";
+
 export const CABLES = ["auto", "straight", "crossover", "fiber", "serial"];
 export const MEDIA = ["copper", "fiber", "serial"];
 export const ENCAPSULATIONS = ["hdlc", "ppp"];
@@ -28,8 +30,8 @@ const GROUP = {host: "end", server: "end", router: "end", switch: "network"};
 const LABEL = {straight: "straight-through", crossover: "crossover"};
 const isObj = x => x !== null && typeof x === "object" && !Array.isArray(x);
 
-/** The port's media: "copper" unless the node lists it. */
-export const mediaOf = (node, port) => (isObj(node?.media) && MEDIA.includes(node.media[port]) ? node.media[port] : "copper");
+/** The port's media: what the node's `media` says, else what its hardware model says (models.js), else "copper". */
+export const mediaOf = (node, port) => (isObj(node?.media) && MEDIA.includes(node.media[port]) ? node.media[port] : nodeModelPorts(node).find(p => p.name === port)?.media ?? "copper");
 
 /** Which copper cable two kinds of device need. */
 export const copperNeeds = (kindA, kindB) => GROUP[kindA] === GROUP[kindB] ? "crossover" : "straight";
@@ -62,7 +64,7 @@ export function analyzeCable(a, b, opts = {}) {
 
   if (out.media === "copper" && (cable === "straight" || cable === "crossover")) {
     const needs = copperNeeds(a.node?.kind, b.node?.kind);
-    if (cable !== needs && !a.node?.autoMdix && !b.node?.autoMdix)
+    if (cable !== needs && !autoMdixOf(a.node) && !autoMdixOf(b.node))
       out.reason = `wrong cable: ${a.ref}–${b.ref} needs ${LABEL[needs]} (${a.node?.kind} to ${b.node?.kind}); ${LABEL[cable]} used`;
   }
 

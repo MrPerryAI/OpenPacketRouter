@@ -1,0 +1,131 @@
+// Hardware models: devices with a fixed set of ports (docs/spec-format.md, "Hardware models").
+//
+// A node with `"model": "S24"` has every port of that model from the moment the network loads, cabled or not. An uncabled port
+// is "notconnect": no carrier, no frames, and spanning tree treats it as disabled. A node without a model keeps the old
+// behaviour: its ports exist only when a cable or an address creates them (p1, p2 ... on a switch, eth0 ... elsewhere).
+//
+// THIS IS THE ONE PLACE THAT LISTS THE MODELS. To add a model, add an entry to MODELS below: nothing else needs to change
+// (the engine, the CLI and Studio read this table). All names and texts here are our own; interface names such as
+// FastEthernet0/1, GigabitEthernet0/1 and Serial0/1/0 are the industry-standard ones.
+//
+// A model is {kind, title, about, autoMdix, groups}. `groups` lists the ports in order, each group being
+//   {type, prefix, first, count, media, speed, role}
+//   type    interface type: "FastEthernet", "GigabitEthernet", "Serial"
+//   prefix  what comes between the type and the port number: "0/" gives FastEthernet0/1 ... FastEthernet0/24; "" gives FastEthernet0
+//   first   number of the first port in the group (default 1)
+//   count   how many ports (a "first": 0 group of 2 is 0 and 1)
+//   media   "copper" | "fiber" | "serial"
+//   speed   the port's rated speed in Mbit/s (null for serial: that is the clock rate). Shown by the CLI; the engine does not
+//           limit a copper link to it (a fiber link does run at 1 Gbit/s, see cable.js)
+//   role    "access" (a switch port for hosts), "uplink", "routed" (a router or Layer 3 port), "wan" (serial), "nic" (a host's own port)
+// `autoMdix` is the model's default for the whole device (cable.js): modern switches and routers sense the cable, PCs do not, so
+// "PC to PC with a straight cable stays down" remains a lesson. A node's own `autoMdix` key overrides it.
+
+export const MODELS = {
+  S8: {
+    kind: "switch", title: "S8 access switch", autoMdix: true,
+    about: "Eight Fast Ethernet access ports and one Gigabit uplink. A small-office or classroom-bench switch: the uplink is a copper port.",
+    groups: [
+      {type: "FastEthernet", prefix: "0/", count: 8, media: "copper", speed: 100, role: "access"},
+      {type: "GigabitEthernet", prefix: "0/", count: 1, media: "copper", speed: 1000, role: "uplink"},
+    ],
+  },
+  S24: {
+    kind: "switch", title: "S24 access switch", autoMdix: true,
+    about: "Twenty-four Fast Ethernet access ports and two Gigabit fiber uplinks (SFP cages). The wiring-closet switch of a small campus.",
+    groups: [
+      {type: "FastEthernet", prefix: "0/", count: 24, media: "copper", speed: 100, role: "access"},
+      {type: "GigabitEthernet", prefix: "0/", count: 2, media: "fiber", speed: 1000, role: "uplink"},
+    ],
+  },
+  "L3-24": {
+    kind: "switch", title: "L3-24 multilayer switch", autoMdix: true,
+    about: "Twenty-four Gigabit copper ports and four Gigabit fiber uplinks. It routes between VLANs: give it SVIs (interface vlan10) and it acts as a Layer 3 switch.",
+    groups: [
+      {type: "GigabitEthernet", prefix: "1/0/", count: 24, media: "copper", speed: 1000, role: "access"},
+      {type: "GigabitEthernet", prefix: "1/1/", count: 4, media: "fiber", speed: 1000, role: "uplink"},
+    ],
+  },
+  R2: {
+    kind: "router", title: "R2 branch router", autoMdix: true,
+    about: "Two Gigabit copper ports (LAN and uplink) and two serial WAN ports. The small router of a branch office.",
+    groups: [
+      {type: "GigabitEthernet", prefix: "0/", first: 0, count: 2, media: "copper", speed: 1000, role: "routed"},
+      {type: "Serial", prefix: "0/1/", first: 0, count: 2, media: "serial", speed: null, role: "wan"},
+    ],
+  },
+  R4: {
+    kind: "router", title: "R4 edge router", autoMdix: true,
+    about: "Four Gigabit copper ports and two serial WAN ports. A router with room for several LANs and two WAN lines.",
+    groups: [
+      {type: "GigabitEthernet", prefix: "0/", first: 0, count: 4, media: "copper", speed: 1000, role: "routed"},
+      {type: "Serial", prefix: "0/1/", first: 0, count: 2, media: "serial", speed: null, role: "wan"},
+    ],
+  },
+  PC: {
+    kind: "host", title: "Desktop PC", autoMdix: false,
+    about: "One Fast Ethernet network card. It does not sense the cable: plugged straight into another PC it needs a crossover cable.",
+    groups: [{type: "FastEthernet", prefix: "", first: 0, count: 1, media: "copper", speed: 100, role: "nic"}],
+  },
+  LAPTOP: {
+    kind: "host", title: "Laptop", autoMdix: false,
+    about: "One Fast Ethernet network port, like the desktop PC.",
+    groups: [{type: "FastEthernet", prefix: "", first: 0, count: 1, media: "copper", speed: 100, role: "nic"}],
+  },
+  SERVER: {
+    kind: "server", title: "Server", autoMdix: false,
+    about: "One Gigabit Ethernet network card.",
+    groups: [{type: "GigabitEthernet", prefix: "", first: 0, count: 1, media: "copper", speed: 1000, role: "nic"}],
+  },
+};
+
+/** Interface type -> the short form shown in tables, and the letters a student may type. */
+const SHORT = {FastEthernet: "Fa", GigabitEthernet: "Gi", Serial: "Se"};
+
+const isObj = x => x !== null && typeof x === "object" && !Array.isArray(x);
+
+/** The model names, optionally only those of one device kind. */
+export const modelNames = kind => Object.keys(MODELS).filter(m => !kind || MODELS[m].kind === kind);
+
+/** "FastEthernet0/1" -> "Fa0/1", "GigabitEthernet1/0/24" -> "Gi1/0/24". Names of other kinds (eth0, p1, vlan10) come back as they are. */
+export function shortName(name) {
+  const m = /^([A-Za-z]+)(\d.*)$/.exec(String(name));
+  return m && SHORT[m[1]] ? SHORT[m[1]] + m[2] : String(name);
+}
+
+/** The ports of a model, in order: [{name, short, media, speed, type, role, index}]. [] for an unknown model. */
+export function modelPorts(model) {
+  const m = MODELS[model]; if (!m) return [];
+  const out = [];
+  for (const g of m.groups) for (let k = 0; k < g.count; k++) {
+    const name = `${g.type}${g.prefix}${(g.first ?? 1) + k}`;
+    out.push({name, short: shortName(name), media: g.media, speed: g.speed, type: g.type, role: g.role, index: out.length});
+  }
+  return out;
+}
+
+/** The model of a spec node, or null. */
+export const modelOf = node => (isObj(node) && typeof node.model === "string" && MODELS[node.model] ? MODELS[node.model] : null);
+
+/** The model's ports of a spec node ([] without a model). */
+export const nodeModelPorts = node => (modelOf(node) ? modelPorts(node.model) : []);
+
+/** Does this node's autoMdix apply? Its own key wins, then the model's default, then false (cable.js). */
+export const autoMdixOf = node => (typeof node?.autoMdix === "boolean" ? node.autoMdix : modelOf(node)?.autoMdix ?? false);
+
+/**
+ * Which of `names` does `word` mean? An exact name wins (any case); otherwise a unique prefix of one; otherwise the abbreviation
+ * form: letters that start the interface type, then the number: fa0/1, Gi1/0/24, g0/1, s0/1/0, se0/1/0. Returns the name, or null
+ * when nothing or more than one name fits.
+ */
+export function resolvePortName(names, word) {
+  const w = String(word), lw = w.toLowerCase();
+  const exact = names.find(n => n === w) ?? names.find(n => n.toLowerCase() === lw);
+  if (exact) return exact;
+  const pre = names.filter(n => n.toLowerCase().startsWith(lw));
+  if (pre.length === 1) return pre[0];
+  const m = /^([A-Za-z]+)(\d[\d/]*)$/.exec(w);
+  if (!m) return null;
+  const hits = names.filter(n => { const p = /^([A-Za-z]+)(\d[\d/]*)$/.exec(n); return p && p[2] === m[2] && p[1].toLowerCase().startsWith(m[1].toLowerCase()); });
+  return hits.length === 1 ? hits[0] : null;
+}
