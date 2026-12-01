@@ -425,9 +425,8 @@ export function stateOf(net, device, spec) {
   const cabledUp = p => { const i = n.ifaces[p]; return !!(i && i.link && i.link.up !== false); };
   // the port's media and rated speed (a hardware model says both, models.js): `show interfaces status` reads them
   // (a link runs at the slower of its two ports: a Gigabit port on a Fast Ethernet one gives 100)
-  const rate = (dev, port) => models.nodeModelPorts((spec?.nodes || []).find(x => x.name === dev)).find(x => x.name === port)?.speed ?? null;
-  const portInfo = p => { const peer = n.ifaces[p]?.peer, own = rate(device, p), other = peer ? rate(peer.node.name, peer.name) : null;
-    return {media: n.ifaces[p]?.media ?? "copper", ...(own ? {speed: other ? Math.min(own, other) : own} : {})}; };
+  const portInfo = p => { const peer = n.ifaces[p]?.peer, speed = peer ? models.linkSpeed(spec, `${device}:${p}`, `${peer.node.name}:${peer.name}`) : models.ratingOf(spec, `${device}:${p}`);
+    return {media: n.ifaces[p]?.media ?? "copper", ...(speed ? {speed} : {})}; };
   if (n.kind === "switch") {
     const svis = n.l3 ? Object.values(n.l3.ifaces) : [];
     // An SVI is up while some cabled, forwarding port carries its VLAN (as a Linux vlan device on a bridge follows its ports).

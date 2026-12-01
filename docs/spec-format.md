@@ -86,6 +86,7 @@ YAML too.
 | `ospf` | (routers) OSPFv2, single area 0: `{"routerId": "1.1.1.1", "networks": ["10.0.0.0/8" or interface names], "passive": [ifaces], "interfaces": {"eth0": {"type": "point-to-point", "priority": 1, "cost": 10, "hello": 10, "dead": 40, "retransmit": 5}}}`. Only `networks` is required; the router ID defaults to the highest interface address and `dead` to four times `hello`. Interfaces are broadcast networks unless `type` says `point-to-point`. Neighbor states, DR/BDR election, router and network LSAs and SPF routes match FRRouting ospfd: [validate/ospf/results.md](../validate/ospf/results.md). Not modeled: other areas, external routes, authentication, ECMP forwarding. |
 
 | `autoMdix`, `media`, `clockRate`, `encapsulation`, `consoles` | Cable types: see [Cable types](#cable-types). |
+| `model` | A hardware model with fixed ports (`"S24"`, `"R2"`, `"PC"` ...): see [Hardware models](#hardware-models). |
 
 Unknown keys are **warnings**, not errors, so a spec written for a newer feature still loads (the key is
 ignored). Features that add keys register them with `registerNodeKeys(kind, keys)` in `spec.js`, which
@@ -114,6 +115,30 @@ Use names like `eth0` for hosts and routers, and `p1` for switch ports.
 - **Fiber** runs at 1 Gbit/s through the link shaper; an explicit `shape`/`shapeBack` on that end wins (so does a `loss` model).
 - **Serial.** Point-to-point: no MAC, no ARP. The DCE end needs a `clockRate`; HDLC or PPP framing must match, or the line protocol is down (`reason`: `line protocol down: ...`). IPv4, static routes, ping/traceroute, RIP and OSPF work across it; OSPF runs point-to-point by default (no DR election, hello 10 s, dead 40 s as on Ethernet point-to-point; `type: broadcast` on a serial port is an error). Frames on the cable are `{type: "hdlc" | "ppp", proto: "ipv4", header, ip}` (the trace has `HDLC frame out s0/0/0: ...`); a frame costs its IP packet plus 6 bytes of framing, and the line transmits one frame at a time, so serialization delay = bytes x 8 / clockRate.
 - **For a front end** (`Network`): `links[i]` has `cable`, `media`, `up`, `reason` (null when fine), `speed` (bits/s or null) and `serial` (`{dce, dte, clockRate, encapsulation: {a, b}}`); `linkStatus()` lists them; `consoles` is `[{from, to}]`; a serial interface has `serial: {encap, clockRate, dce, line}`.
+
+## Hardware models
+
+**Teaching model.** Linux has no port that exists with no cable, so this is not validated against Linux. Its tests are `engine/test/models.test.js` (engine), `cli/test/hardware.test.js` (CLI) and `tests/studio/ports.test.mjs` (Studio). A node **without** `model` behaves exactly as before: its ports appear when a cable or an address needs them (`p1`, `p2`... on a switch, `eth0`... elsewhere), and every older example gives byte-identical output.
+
+A node key `"model"` gives a device a real box's fixed set of ports, with industry-standard names, from the moment the network loads, cabled or not. The whole table is one file, [`engine/src/models.js`](../engine/src/models.js): add a model there and the engine, the CLI and the Studio know it. Names and descriptions are our own.
+
+| Model | Kind | Ports | autoMdix |
+|---|---|---|---|
+| `S8` | switch | `FastEthernet0/1-8` copper, `GigabitEthernet0/1` copper uplink | true |
+| `S24` | switch | `FastEthernet0/1-24` copper, `GigabitEthernet0/1-2` fiber (SFP) | true |
+| `L3-24` | switch | `GigabitEthernet1/0/1-24` copper, `GigabitEthernet1/1/1-4` fiber; give it SVIs (`ifaces`) and it routes between VLANs | true |
+| `R2` | router | `GigabitEthernet0/0-0/1` copper, `Serial0/1/0-0/1/1` serial | true |
+| `R4` | router | `GigabitEthernet0/0-0/3` copper, `Serial0/1/0-0/1/1` serial | true |
+| `PC`, `LAPTOP` | host | `FastEthernet0` copper | false |
+| `SERVER` | server | `GigabitEthernet0` copper | false |
+
+- **Ports.** Links and per-port keys (`vlans`, `blocked`, `stp`, `portSecurity`...) name the full port names; a link to a port the model does not have is an error that says what it has. On a router or host, `ifaces` may only name the model's ports (and VLAN subinterfaces of them, `GigabitEthernet0/0.10`). The model must match the node's `kind`.
+- **notconnect.** A port with no cable is down, with no carrier: no frames leave it, an interface address on it has no connected route, and spanning tree treats it as `disabled`. Cable it and it comes up; STP then moves it through listening and learning.
+- **Media** comes from the model (a fiber port needs a fiber cable, a serial port a serial cable). An explicit `media` still overrides it per port: the lab `switch-hardware` fits a copper module in an S24's SFP cage so a router, which has only copper ports, can use the uplink.
+- **autoMdix** defaults to the model's: modern switches and routers sense the cable (`true`), PCs and servers do not (`false`), so a PC straight into a PC with a straight-through cable is the classic wrong-cable lesson. A node's own `autoMdix` wins either way.
+- **Speed.** The ports' rated speed (Fast Ethernet 100, Gigabit 1000 Mbit/s) is shown by the CLI (`show interfaces status`: the slower end of a link) and the Studio; the engine does not limit a copper link to it (fiber does run at 1 Gbit/s, see above). Serial speed is the clock rate.
+- **CLI.** `model` is fixed hardware, not configuration, so it has no command (and `cli/test/roundtrip.test.js` replays a model device onto a blank device of the same model). `show running-config` names it in a comment line (`! hardware model S24 (fixed ports; not a command)`), leaves out the empty blocks of ports nobody configured, and prints `mdix auto` / `no mdix auto` only when the device differs from its model's default. The CLI accepts `fa0/1`, `Gi0/1`, `g1/0/24`, `s0/1/0` for the full names, and `interface range fa0/1 - 12`; `show interfaces status` lists every port.
+- **Not covered:** Linux validators and the Linux/FRR/OpenWrt renderers do not support model port names (they contain `/`; Linux interface names cannot).
 
 ## Actions
 

@@ -68,8 +68,10 @@ export function configLines(model, {kind, ports}) {
   }
 
   const names = [...new Set([...ports, ...Object.keys(M.interfaces(model))])];
+  const hw = M.services(model).hardware;
   for (const name of names) {
     const ifc = M.iface(model, name, false);
+    const start = out.length;
     out.push(`interface ${name}`);
     if (ifc) {
       if (ifc.config.description) out.push(` description ${ifc.config.description}`);
@@ -134,6 +136,7 @@ export function configLines(model, {kind, ports}) {
       if (ls) out.push(` loss pattern ${ls.toBad} ${ls.toGood} ${ls.inBad} ${ls.inGood}`);
       if (ifc.config.enabled === false) out.push(" shutdown");
     }
+    if (hw && out.length === start + 1) { out.length = start; continue; }   // a fixed port nobody configured: its empty block says nothing
     out.push("!");
   }
 

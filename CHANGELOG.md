@@ -60,6 +60,7 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 - Spec format v1 with a JSON Schema and a checker (#3, #21, #26, #28).
 - YAML input for specs and actions, using the same schema (#93); documented in `docs/spec-format.md` (#364).
+- Hardware models: node key `model` (S8, S24, L3-24, R2, R4, PC, LAPTOP, SERVER) gives a device all its fixed ports at load time, cabled or not, with industry-standard names; an uncabled port is notconnect. One table in `engine/src/models.js`. A teaching model; nodes without a model are unchanged. Lab `switch-hardware`.
 
 ### Device CLI (`cli/`, `opr-cli`)
 
@@ -95,6 +96,7 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - The guide box shows the lab's full guide, and a "checked against real Linux" box names what each feature in the open lab was compared with (#278).
 - A guard column in the spanning-tree table (BPDU guard, root guard) and OSPF area-range discard routes in the device panel (#274, #277).
 - The Studio user guide covers the new box and the guard column, with fresh screenshots (#294).
+- Hardware models in the Studio: a model menu per device kind in the palette (S24 and R2 by default, Generic for the old ports) and a front panel with a link light on every port in the device window's Physical tab; `studio/src/ports.js` lists a device's ports.
 
 ### Labs and docs
 

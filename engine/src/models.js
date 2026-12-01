@@ -110,6 +110,12 @@ export const modelOf = node => (isObj(node) && typeof node.model === "string" &&
 /** The model's ports of a spec node ([] without a model). */
 export const nodeModelPorts = node => (modelOf(node) ? modelPorts(node.model) : []);
 
+/** The rated speed (Mbit/s) of "NODE:PORT" in a spec, or null (no model, serial, unknown port). */
+export const ratingOf = (spec, ref) => { const [n, p] = String(ref).split(":"); return nodeModelPorts((spec?.nodes || []).find(x => x.name === n)).find(x => x.name === p)?.speed ?? null; };
+
+/** What a cable between two ports runs at: the slower of the two ratings (a Gigabit port on a Fast Ethernet one gives 100); null when neither end says. */
+export const linkSpeed = (spec, a, b) => { const r = [ratingOf(spec, a), ratingOf(spec, b)].filter(Boolean); return r.length ? Math.min(...r) : null; };
+
 /** Does this node's autoMdix apply? Its own key wins, then the model's default, then false (cable.js). */
 export const autoMdixOf = node => (typeof node?.autoMdix === "boolean" ? node.autoMdix : modelOf(node)?.autoMdix ?? false);
 
