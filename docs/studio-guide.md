@@ -62,7 +62,7 @@ The row above the map is the editor.
 ![Three devices, cabled, with the edit form open](img/studio/5-editor.png)
 
 **Save spec** and **Save YAML** download the network, **Open spec...** loads one again (JSON or YAML). **Save actions** and
-**Open actions...** do the same for the list of actions. Studio also keeps an autosave in the browser; **Restore autosave** brings it
+**Open actions...** do the same for the list of actions. **Share link** copies a link that holds the whole network and its actions, so a teacher can send a lab to students without a file (big networks are refused with a message; send a saved spec instead). Studio also keeps an autosave in the browser; **Restore autosave** brings it
 back. If the browser blocks storage, everything else still works.
 
 ## 6. The student guide

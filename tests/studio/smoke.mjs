@@ -320,6 +320,18 @@ try {
   await page.evaluate(() => window.studio.openConsole("SW1"));
   const c = await page.evaluate(() => { const r = document.querySelector("#console").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; });
   check(c, "the console fits a phone screen");
+  // every lab at phone width: no sideways scrolling, every device's console prints its running-config, a console rename reaches the map
+  const audit = [];
+  for (const id of await page.evaluate(() => window.studio.S.examples.map(e => e.id))) {
+    await page.goto(BASE + "?lab=" + id); await page.waitForFunction(() => document.body.dataset.ready === "1");
+    const r = await page.evaluate(() => { const st = window.studio, bad = [];
+      for (const nd of st.S.spec.nodes) { st.runInConsole(nd.name, "enable"); st.runInConsole(nd.name, "show running-config");
+        const tail = document.querySelector("#consoleOut").textContent.split("show running-config").pop(); if (!tail.trim() || /% /.test(tail)) bad.push(nd.name); }
+      const n0 = st.S.spec.nodes[0].name; st.runInConsole(n0, "conf t"); st.runInConsole(n0, "hostname ZZ9");
+      return {over: document.documentElement.scrollWidth > innerWidth, bad, renamed: !!document.querySelector('#map .node[data-node="ZZ9"]')}; });
+    if (r.over || r.bad.length || !r.renamed) audit.push(id + ": " + JSON.stringify(r));
+  }
+  check(!audit.length, "every lab at phone width: no sideways scroll, consoles work on every device, rename reaches the map", audit.join("; "));
   await page.setViewportSize({width: 1440, height: 950});
 
   // features merged later: IPv6, DHCP snooping, lossy cables, HTTP, OSPF areas (the engine's own validation specs and examples)
@@ -453,6 +465,24 @@ try {
   await page.evaluate(() => { window.studio.select("CLIENT"); window.studio.goto(window.studio.S.sim.steps.length - 1); });
   const tcpTable = await page.textContent("#device");
   check(/fast retx/.test(tcpTable), "the TCP table has a fast retransmit column");
+
+  // share link: the network and actions travel in the URL hash and open again on a fresh page load
+  await page.goto(BASE + "?lab=dhcp-router"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  const shHash = await page.evaluate(() => window.studio.shareHash());
+  const shBefore = await page.evaluate(() => ({nodes: window.studio.S.spec.nodes.length, actions: window.studio.S.actions.length, steps: window.studio.S.sim.steps.length}));
+  check(shHash.startsWith("#share=") && shHash.length < 32000, "a share hash is made and is short enough", String(shHash.length));
+  await page.goto(BASE + shHash); await page.reload(); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  const shAfter = await page.evaluate(() => ({nodes: window.studio.S.spec.nodes.length, actions: window.studio.S.actions.length, steps: window.studio.S.sim.steps.length, errors: document.querySelector("#errors").hidden}));
+  check(shAfter.nodes === shBefore.nodes && shAfter.actions === shBefore.actions && shAfter.steps === shBefore.steps && shAfter.errors, "opening the share link restores the network, its actions and the run", JSON.stringify([shBefore, shAfter]));
+  await page.goto(BASE + "#share=garbage"); await page.reload(); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  check(/could not be opened/.test(await page.textContent("#errors")), "a broken share link is reported, not thrown");
+  await page.goto(BASE + "?lab=dhcp-router"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  const bigHash = await page.evaluate(() => { const st = window.studio, keep = st.S.spec.nodes[0].name;   // a huge spec still gives a hash (chunked base64), not a RangeError
+    const big = JSON.parse(JSON.stringify(st.S.spec)); big.note = Array.from({length: 400000}, (_, i) => (i * 2654435761 >>> 0).toString(36)).join(" "); const was = st.S.spec; st.S.spec = big;
+    return st.shareHash().then(h => { st.S.spec = was; return h.length; }, e => String(e)); });
+  check(typeof bigHash === "number" && bigHash > 32000, "a very large network still makes a hash (so the size message can show)", String(bigHash));
+  await page.click("#share"); await page.waitForFunction(() => document.querySelector("#shareMsg").textContent);
+  check(/Link copied|Copy the link/.test(await page.textContent("#shareMsg")) && (await page.evaluate(() => location.hash)).startsWith("#share="), "the Share link button puts the link in the address bar");
 
   // a spec with an error is reported, not thrown
   const bad = await page.evaluate(() => { const ok = window.studio.load({nodes: [{name: "X", kind: "toaster"}], links: []});
