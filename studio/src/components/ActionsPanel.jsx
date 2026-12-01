@@ -53,6 +53,7 @@ export function EventList() {
   const S = useStore(), box = useRef(null), steps = S.sim ? S.sim.steps : [];
   useEffect(() => { box.current?.querySelector(".ev.current")?.scrollIntoView({block: "nearest"}); }, [S.step]);
   const count = steps.filter(st => shown(S, st)).length;
+  if (S.mode === "sim") return null;   // Simulation mode docks its own (virtualized) event table under the map
   return <section>
     <h2>Event list <small id="evCount">{steps.length ? `${count} of ${steps.length}` : ""}</small></h2>
     <div id="events" className="events" role="listbox" aria-label="Frames on the wire" ref={box}>

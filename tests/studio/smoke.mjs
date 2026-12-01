@@ -300,6 +300,36 @@ try {
   check(await page.evaluate(() => window.studio.S.step) === +(await page.getAttribute("#events .ev >> nth=1", "data-step")) && await page.$$eval("#events .ev.current", r => r.length) === 1, "clicking an event jumps to that frame");
   await page.check('#filters input[data-kind="ospf"]');
   check(/OSPF/.test(await page.textContent("#events")), "checking a protocol brings its frames back");
+  // Simulation mode: event table, jump, filters that hide rows and make stepping skip them, persisted choice
+  await page.goto(BASE + "?lab=dhcp-router"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  check(await page.evaluate(() => window.studio.S.mode) === "realtime" && await page.$("#simEvents") === null, "Realtime is the default mode and has no simulation panel");
+  await page.click("#modeSim"); await page.waitForSelector("#simEvents");
+  const nSteps = await page.evaluate(() => window.studio.S.sim.steps.length);
+  check(await page.getAttribute("#simEvents", "data-rows") === String(nSteps) && await page.$("#events") === null, "Simulation shows the event list: one row per recorded step", `${nSteps} steps`);
+  check(await page.evaluate(() => !!localStorage.getItem("studio-mode")) && (await page.reload(), await page.waitForSelector("#simEvents"), true), "the mode choice persists across a reload");
+  await page.click("#first");
+  await page.click("#simEvents .sim-ev >> nth=2");
+  check(await page.evaluate(() => window.studio.S.step) === 2 && /frame 3 \/ \d+/i.test(await page.textContent("#counter")), "clicking a row moves the frame counter", await page.textContent("#counter"));
+  check(await page.$$eval("#simEvents .sim-ev.current", r => r.length) === 1 && /At device/.test(await page.textContent("#simDetail")), "the current row is highlighted and the step card names the device");
+  await page.click("#inspectBtn");
+  check(await page.evaluate(() => window.studio.S.inspect) === 2, "Inspect PDU sets state.inspect to the step index");
+  const arpN = await page.evaluate(() => window.studio.S.sim.steps.filter(x => x.kind === "arp").length);
+  check(arpN > 0 && await page.$$eval("#simEvents .sim-ev .proto", r => r.some(x => /ARP/.test(x.textContent))), "ARP rows are listed before filtering", `${arpN} ARP frames`);
+  await page.uncheck('#simFilters input[data-kind="arp"]');
+  check(await page.getAttribute("#simEvents", "data-rows") === String(nSteps - arpN) && await page.$$eval("#simEvents .sim-ev .proto", r => !r.some(x => /ARP/.test(x.textContent))), "unchecking ARP removes its rows", `${nSteps - arpN} left`);
+  check(await page.$eval('#filters input[data-kind="arp"], #simFilters input[data-kind="arp"]', i => !i.checked), "the chip is the same filter state as the Show checkbox");
+  await page.click("#first"); let skipped = true;
+  for (let i = 0; i < nSteps - arpN; i++) { await page.click("#step"); if (await page.evaluate(() => window.studio.S.sim.steps[window.studio.S.step].kind) === "arp") skipped = false; }
+  check(skipped && await page.evaluate(() => window.studio.S.step) >= 0, "Forward skips the hidden protocol");
+  await page.click("#showNone");
+  check(await page.getAttribute("#simEvents", "data-rows") === "0", "Show none hides every row");
+  await page.click("#showAll");
+  check(await page.getAttribute("#simEvents", "data-rows") === String(nSteps), "Show all brings them back");
+  await page.click("#first"); await page.selectOption("#jumpKind", "icmp"); await page.click("#jumpNext");
+  check(await page.evaluate(() => window.studio.S.sim.steps[window.studio.S.step].kind) === "icmp", "Jump to the next frame of a protocol");
+  await page.click("#modeRealtime"); await page.waitForSelector("#events");
+  check(await page.$("#simEvents") === null, "switching back to Realtime restores the classic event list");
+
   // keyboard and accessibility basics
   await page.goto(BASE + "?lab=routed-lan-dns"); await page.waitForFunction(() => document.body.dataset.ready === "1");
   await page.focus('.node[data-node="R1"]');
