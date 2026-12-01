@@ -386,6 +386,19 @@ try {
   await page.waitForFunction(() => /Fa0\/24\s+connected/.test(document.querySelector("#consoleOut")?.textContent || ""));
   check(/Fa0\/5\s+notconnect[\s\S]*Fa0\/7\s+disabled/.test(await page.textContent("#consoleOut")), "show interfaces status in the Studio console lists all the ports with their state");
   await page.click("#console .console-head button, #console button[aria-label='Close']").catch(() => {});
+  // the cable palette on model devices: the picker lists every fixed port from the model, and Auto uses the first free compatible one
+  await page.evaluate(() => window.studio.load({version: 1, name: "Models", nodes: [], links: []}));
+  await page.selectOption("[data-model=switch]", "S24"); await page.selectOption("[data-model=router]", "R2");   // (an earlier check left the menus on S8 and Generic)
+  for (const k of ["switch", "router", "host", "host"]) await page.click(`[data-add="${k}"]`);
+  await page.click('[data-cable="straight"]'); await page.click('#map .node[data-node="SW1"]'); await page.waitForSelector(".portpick");
+  const s24 = await page.$$eval(".portpick [data-port]", r => r.map(x => [x.dataset.port, x.querySelector(".pp-media").textContent]));
+  check(s24.length === 26 && s24[0].join() === "FastEthernet0/1,copper" && s24[24].join() === "GigabitEthernet0/1,fiber" && await page.$$eval(".portpick .pp-row.add", a => a.length) === 0 && /Fa0\/1/.test(await page.textContent(".portpick")),
+    "a model switch's picker lists all 26 fixed ports (24 Fa + 2 Gi SFP) and has no add-port row", JSON.stringify([s24.length, s24.slice(23)]));
+  await page.keyboard.press("Escape"); await page.keyboard.press("Escape");
+  await page.click('[data-cable="auto"]');
+  for (const [a, b] of [["PC1", "SW1"], ["SW1", "R1"]]) { await page.click(`#map .node[data-node="${a}"]`); await page.click(`#map .node[data-node="${b}"]`); }
+  check(await page.evaluate(() => JSON.stringify(window.studio.S.spec.links)) === '[["PC1:FastEthernet0","SW1:FastEthernet0/1"],["SW1:FastEthernet0/2","R1:GigabitEthernet0/0"]]', "Auto picks the first free compatible port on a model device (PC-switch, switch-router)");
+  await page.keyboard.press("Escape");
   // save and export: download the spec, reopen it, autosave and restore
   await page.evaluate(() => { localStorage.removeItem("studio-autosave"); window.studio.load({version: 1, name: "Saved net", nodes: [{name: "SW1", kind: "switch"}, {name: "PC1", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}], links: [["PC1:eth0", "SW1:p1"]]}); });
   check(await page.evaluate(() => !localStorage.getItem("studio-autosave")), "a plain load does not autosave");

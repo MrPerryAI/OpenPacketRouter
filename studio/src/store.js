@@ -437,21 +437,10 @@ function cliState(dev) {
   };
 }
 
-/** The CLI's `hostname` renames a node and its link ends but knows nothing of console cables, so the CLI is handed the spec without them
- *  (spec() below) and setSpec puts them back, following any rename. (A serial link's `dce` is not handled: the CLI refuses to rename the DCE
- *  router, with its own message, and nothing changes. Fixing that needs the CLI to carry `dce` along.) */
-function followRenames(old, spec) {
-  if (!old || !old.consoles) return spec;
-  const map = new Map(); if (old.nodes.length === spec.nodes.length) old.nodes.forEach((n, i) => { if (n.name !== spec.nodes[i].name) map.set(n.name, spec.nodes[i].name); });
-  return {...spec, consoles: old.consoles.map(c => c.map(x => map.get(x) || x))};
-}
-const withoutConsoles = spec => { if (!spec || !spec.consoles) return spec; const {consoles, ...rest} = spec; return rest; };   // eslint-disable-line no-unused-vars
-
 const backend = engineBackend({
-  spec: () => withoutConsoles(state.spec),
+  spec: () => state.spec,
   /** Keep a changed spec if it is still valid; returns the problems otherwise. Devices keep their place (also when renamed). */
   setSpec(spec) {
-    spec = followRenames(state.spec, spec);
     const v = validateSpec(spec); if (!v.ok) return v.errors.map(e => `${e.path}: ${e.message}`);
     const pos = {}; spec.nodes.forEach((n, i) => { pos[n.name] = state.pos[state.spec.nodes[i]?.name] || state.pos[n.name] || {x: 450, y: 280}; });
     let selected = state.selected;
