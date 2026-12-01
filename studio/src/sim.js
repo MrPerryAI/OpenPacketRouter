@@ -31,6 +31,9 @@ export function frameKind(f) {
   return p.proto;
 }
 
+/* === map visuals === the PDU inspector decodes the frame itself: keep a plain copy (the engine reuses and edits frame objects as they travel) */
+const cloneFrame = f => { try { return JSON.parse(JSON.stringify(f)); } catch { return null; } };
+
 /** One line for a frame, in the engine's trace wording. */
 export function describeFrame(f) {
   const tag = f.vlan !== undefined ? ` [VLAN ${f.vlan}]` : "";
@@ -182,7 +185,8 @@ export function simulate(spec, actions, {cut = [], maxSteps = MAX_STEPS} = {}) {
     const i = node.ifaces[ifname], peer = i.peer;
     steps.push({i: steps.length, action: current, t: net.time, arrive: net.time + i.link.delay, link: i.link.id,
       from: node.name, fromIf: ifname, to: peer.node.name, toIf: peer.name, desc: describeFrame(f) + tcpRecovery(tcpState, f, `${node.name}/${ifname}`), kind: frameKind(f),
-      vlan: f.vlan, notes: notes(), state: snapshotDevices(net)});   // tables as they are when the frame leaves
+      vlan: f.vlan, notes: notes(), state: snapshotDevices(net),
+      /* === map visuals === */ frame: cloneFrame(f)});   // tables as they are when the frame leaves
   }]);
   const origLog = net.log.bind(net);   // the frame a `dropOnce` loses was just recorded: mark it
   net.log = (node, event, detail) => { if (event === "drop-once" && steps.length) steps[steps.length - 1].lost = true; origLog(node, event, detail); };

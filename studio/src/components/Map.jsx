@@ -1,8 +1,11 @@
-import {useEffect, useState} from "react";
-import {useStore, select, clearSelection, moveNode, saveLayout, toggleCut, deleteLink, toolClick, openConsole, portState, playbackInterval} from "../store.js";
+import {useEffect, useMemo, useRef, useState} from "react";
+import {useStore, select, clearSelection, moveNode, saveLayout, toggleCut, deleteLink, toolClick, openConsole, portState, playbackInterval, shown} from "../store.js";
 import {vlanColor} from "../constants.js";
 import DeviceIcon, {iconHalf} from "./DeviceIcon.jsx";
 import PacketToken from "./PacketToken.jsx";
+import Inspector from "./Inspector.jsx";
+
+const W = 900, H = 560;
 
 function linkInfo(spec, l, idx) {
   const [a, b] = [l[0], l[1]].map(r => { const [node, iface] = r.split(":"); return {node, iface}; });
@@ -13,41 +16,100 @@ function linkInfo(spec, l, idx) {
   return {idx, a, b, trunk, access, delay: l[2] ?? 1, shape: l[3]};
 }
 
-function Cable({S, l, i}) {
-  const info = linkInfo(S.spec, l, i), p = S.pos[info.a.node], q = S.pos[info.b.node];
-  if (!p || !q) return null;
+// ---------------------------------------------------------------- device caption and footprint
+
+/** The key address under the device name: its first address (and how many more), or what a switch runs. */
+function caption(n) {
+  const ips = n.ifaces ? Object.values(n.ifaces).filter(v => typeof v === "string") : [];
+  if (n.kind === "switch") {
+    const l3 = ips[0] ? ips[0] + (ips.length > 1 ? ` +${ips.length - 1}` : "") : "";
+    return l3 || (n.stp ? (n.stp.mode === "rstp" ? "RSTP" : "STP") : n.vlans ? "VLANs" : "");
+  }
+  return ips[0] ? ips[0] + (ips.length > 1 ? ` +${ips.length - 1}` : "") : "";
+}
+
+/** The footprint of a device: its icon and the label block under it. Used to find where a cable leaves it. */
+function footprint(n) {
+  const [hw, hh] = iconHalf(n), cap = caption(n), lw = Math.max(n.name.length * 7.2, cap.length * 5.6) / 2 + 4;
+  return {hw, hh, lw, labelH: cap ? 30 : 18};
+}
+/** Distance from the device center to where the ray (ux, uy) leaves its icon + label, plus a small margin. */
+function exitDist(fp, ux, uy) {
+  const inside = (x, y) => (Math.abs(x) <= fp.hw + 3 && Math.abs(y) <= fp.hh + 3) || (Math.abs(x) <= fp.lw && y >= fp.hh && y <= fp.hh + fp.labelH + 2);
+  let r = 8; while (r < 140 && inside(ux * r, uy * r)) r += 1; return r + 2;
+}
+
+// ---------------------------------------------------------------- cable geometry (shared by cables, port ends and packets)
+
+/** For each link: end points, a quadratic control point (parallel cables between two devices fan out), where it leaves each icon, and point(t). */
+function useGeometry(S) {
+  return useMemo(() => {
+    if (!S.spec) return [];
+    const byName = Object.fromEntries(S.spec.nodes.map(n => [n.name, n])), fps = {}, pairs = new Map(), out = [];
+    const fp = name => fps[name] ||= footprint(byName[name]);
+    S.spec.links.forEach((l, i) => { const [a, b] = [l[0], l[1]].map(r => r.split(":")[0]); const k = [a, b].sort().join("|"); pairs.set(k, [...(pairs.get(k) || []), i]); });
+    S.spec.links.forEach((l, i) => {
+      const info = linkInfo(S.spec, l, i), A = S.pos[info.a.node], B = S.pos[info.b.node];
+      if (!A || !B || !byName[info.a.node] || !byName[info.b.node]) { out.push(null); return; }
+      const group = pairs.get([info.a.node, info.b.node].sort().join("|")), k = group.indexOf(i);
+      const sign = info.a.node <= info.b.node ? 1 : -1, d = Math.hypot(B.x - A.x, B.y - A.y) || 1, nx = -(B.y - A.y) / d * sign, ny = (B.x - A.x) / d * sign;
+      const off = group.length > 1 ? (k - (group.length - 1) / 2) * 44 : 0, C = {x: (A.x + B.x) / 2 + nx * off, y: (A.y + B.y) / 2 + ny * off};
+      const u = (P, Q) => { const dd = Math.hypot(Q.x - P.x, Q.y - P.y) || 1; return {x: (Q.x - P.x) / dd, y: (Q.y - P.y) / dd}; };
+      const uA = u(A, C), uB = u(B, C), exA = exitDist(fp(info.a.node), uA.x, uA.y), exB = exitDist(fp(info.b.node), uB.x, uB.y);
+      const at = t => ({x: (1 - t) ** 2 * A.x + 2 * (1 - t) * t * C.x + t * t * B.x, y: (1 - t) ** 2 * A.y + 2 * (1 - t) * t * C.y + t * t * B.y});
+      out.push({info, A, B, C, uA, uB, exA, exB, d, at, path: `M${A.x} ${A.y}Q${C.x} ${C.y} ${B.x} ${B.y}`, off});
+    });
+    return out;
+  }, [S.spec, S.pos]);
+}
+
+function Cable({S, g, l, i, flight}) {
+  const {info, path} = g, at = g.at(0.5);
   const cut = S.cut.has(i), st = S.sim.steps[S.step], active = !!st && st.link === i;
-  const cls = ["cable"]; if (info.trunk) cls.push("trunk"); if (cut) cls.push("cut"); if (info.shape && (info.shape.loss || info.shape.lossBack)) cls.push("lossy"); if (active) cls.push("active");
   const lossy = info.shape && (info.shape.loss || info.shape.lossBack);
+  const cls = ["cable"]; if (info.trunk) cls.push("trunk"); if (cut) cls.push("cut"); if (lossy) cls.push("lossy"); if (active) cls.push("active"); else if (flight) cls.push("flight");
   const style = cut ? undefined : info.access ? {stroke: vlanColor(info.access)} : info.trunk ? {stroke: "var(--opr-trunk)"} : undefined;
   const title = `${l[0]} — ${l[1]}, ${info.delay} ms` + (info.trunk ? `, trunk VLANs ${info.trunk.join(", ")}` : info.access ? `, VLAN ${info.access}` : "") +
     (info.shape ? `, shaped ${info.shape.shape?.rate ?? ""}` : "") + (lossy ? ", lossy (frames can be dropped)" : "") + (cut ? " (unplugged: click to plug back in)" : " (click to unplug)");
   const onClick = () => S.tool === "delete" ? deleteLink(i) : S.tool === "select" ? toggleCut(i) : undefined;
-  const mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2;
+  const label = info.trunk ? `trunk ${info.trunk.join(",")}` : info.access > 1 ? `VLAN ${info.access}` : null;
+  const lw = label ? label.length * 5.4 + 10 : 0, nx0 = -(g.B.y - g.A.y) / g.d, ny0 = (g.B.x - g.A.x) / g.d, flip = ny0 > 1e-6 || (Math.abs(ny0) <= 1e-6 && nx0 < 0) ? -1 : 1;
+  const lx = at.x + nx0 * flip * 13, ly = at.y + ny0 * flip * 13;   // the VLAN tag sits just above the middle of the cable (the paused envelope sits on it)
   return <g className="cable-group" data-link={i}>
-    <line className={cls.join(" ")} x1={p.x} y1={p.y} x2={q.x} y2={q.y} data-link={i} style={style} />
+    <path className="cable-case" d={path} />
+    <path className={cls.join(" ")} d={path} data-link={i} style={style} />
     {/* wide, invisible, on top: easy to click */}
-    <line className="cable-hit" x1={p.x} y1={p.y} x2={q.x} y2={q.y} tabIndex={0} role="button"
+    <path className="cable-hit" d={path} tabIndex={0} role="button"
       aria-label={`Cable ${l[0]} to ${l[1]}, ${cut ? "unplugged. Enter plugs it back in" : "plugged in. Enter unplugs it"}`}
       onClick={onClick} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); toggleCut(i); } }} />
     <title>{title}</title>
-    {cut ? <text className="cutmark" x={mx} y={my + 5} textAnchor="middle">✂</text>
-      : (info.trunk || info.access > 1) ? <text className="vlan-label" x={mx + 6} y={my - 6}>{info.trunk ? `trunk ${info.trunk.join(",")}` : `VLAN ${info.access}`}</text> : null}
+    {cut ? <g className="cutmark" transform={`translate(${at.x},${at.y})`}>
+        <circle r={13} className="cut-gap" /><path d="M-5 -5L5 5M5 -5L-5 5" className="cut-x" />
+        <path d="M-17 -9l6 5-5 4 6 5" className="cut-zig" transform="translate(0,0)" /><path d="M17 9l-6-5 5-4-6-5" className="cut-zig" />
+        <text y={26} textAnchor="middle" className="cut-label">unplugged</text></g>
+      : label ? <g className="vlan-tag" transform={`translate(${lx},${ly})`}><rect x={-lw / 2} y={-7} width={lw} height={14} rx={7} style={info.access ? {stroke: vlanColor(info.access)} : undefined} /><text y={3.5} textAnchor="middle">{label}</text></g> : null}
   </g>;
 }
 
-/** Port label and (on a switch) the spanning-tree state dot, near one end of a cable. */
-function PortEnd({S, end, from, to}) {
-  const d = Math.hypot(to.x - from.x, to.y - from.y) || 1, ux = (to.x - from.x) / d, uy = (to.y - from.y) / d;
-  const n = S.spec.nodes.find(z => z.name === end.node);
-  const [hw, hh] = iconHalf(n ? n.kind : "host"), edge = Math.min(hw / (Math.abs(ux) || 1e-9), hh / (Math.abs(uy) || 1e-9)) + 8;
-  const x = from.x + ux * edge, y = from.y + uy * edge, lx = from.x + ux * (edge + 16), ly = from.y + uy * (edge + 16);
-  const st = n && n.kind === "switch" ? portState(S, end.node, end.iface) : null;
+/** The port light and name tag at one end of a cable, just outside the device. */
+function PortEnd({S, g, end, side}) {
+  const u = side === "a" ? g.uA : g.uB, ex = side === "a" ? g.exA : g.exB, P = side === "a" ? g.A : g.B;
+  const n = S.spec.nodes.find(z => z.name === end.node), cut = S.cut.has(g.info.idx);
+  const st = cut ? "down" : n && n.kind === "switch" ? portState(S, end.node, end.iface) : "forwarding";
+  const tw = end.iface.length * 5.6 + 9, lightD = ex + 5;
+  const tagD = ex + 12 + (tw / 2) * Math.abs(u.x) + 6 * Math.abs(u.y);
+  const show = g.d > ex * 2 + tw * 1.2 + 24;   // a short cable has no room for tags
+  const label = {forwarding: "forwarding", learning: "learning", listening: "listening", blocking: "blocked", blocked: "blocked", disabled: "disabled", down: "down (cable unplugged)"}[st] || st;
+  const stc = st === "forwarding" && n && n.kind !== "switch" ? "up" : st;
   return <>
-    <text className="port" x={lx - uy * 9} y={ly + ux * 9 + 3} textAnchor="middle">{end.iface}</text>
-    {st && <circle className={`port-dot ${st}`} cx={x} cy={y} r={5} data-port={`${end.node}:${end.iface}`}><title>{`${end.node} ${end.iface}: ${st}`}</title></circle>}
+    <circle className={`port-dot port-light ${st}`} cx={P.x + u.x * lightD} cy={P.y + u.y * lightD} r={4.6} data-port={`${end.node}:${end.iface}`} data-state={stc}>
+      <title>{`${end.node} ${end.iface}: ${n && n.kind !== "switch" && !cut ? "up" : label}`}</title></circle>
+    {show && <g className="port-tag" transform={`translate(${P.x + u.x * tagD},${P.y + u.y * tagD})`}>
+      <rect x={-tw / 2} y={-6.5} width={tw} height={13} rx={4} /><text y={3.2} textAnchor="middle">{end.iface}</text></g>}
   </>;
 }
+
+// ---------------------------------------------------------------- devices
 
 /** Keyboard on a focused device: Enter/Space select, C opens its console, arrows move it (Shift: bigger steps), Escape clears the selection. */
 function nodeKey(e, S, name) {
@@ -60,8 +122,8 @@ function nodeKey(e, S, name) {
 }
 
 function startDrag(e, name) {
-  const svg = e.currentTarget.ownerSVGElement, pt = svg.createSVGPoint(), start = {x: e.clientX, y: e.clientY}; let moved = false;
-  const toSvg = ev => { pt.x = ev.clientX; pt.y = ev.clientY; return pt.matrixTransform(svg.getScreenCTM().inverse()); };
+  const svg = e.currentTarget.ownerSVGElement, vp = svg.querySelector(".viewport"), pt = svg.createSVGPoint(), start = {x: e.clientX, y: e.clientY}; let moved = false;
+  const toSvg = ev => { pt.x = ev.clientX; pt.y = ev.clientY; return pt.matrixTransform(vp.getScreenCTM().inverse()); };
   const move = ev => { if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 4) moved = true;
     if (!moved) return; const q = toSvg(ev); moveNode(name, {x: Math.round(q.x), y: Math.round(q.y)}, false); };
   const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
@@ -69,58 +131,114 @@ function startDrag(e, name) {
   window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
 }
 
-/** Device caption under the icon: its kind and first address. */
-function caption(n) {
-  const ip = n.ifaces ? Object.values(n.ifaces)[0] : null;
-  return n.kind === "switch" ? (n.stp ? "switch · STP" : n.vlans ? "switch · VLANs" : "switch") : ip ? `${n.kind} · ${ip}` : n.kind;
-}
-
 function Device({S, n}) {
   const p = S.pos[n.name]; if (!p) return null;
-  const st = S.sim.steps[S.step], busy = !!st && st.to === n.name;
+  const st = S.sim.steps[S.step], busy = !!st && st.to === n.name, fp = footprint(n), cap = caption(n);
   const cls = `node ${n.kind}${S.selected === n.name ? " selected" : ""}${S.pending === n.name ? " pending" : ""}${busy ? " busy" : ""}`;
   return <g className={cls} data-node={n.name} transform={`translate(${p.x},${p.y})`} tabIndex={0} role="button"
     aria-label={`${n.kind} ${n.name}${S.selected === n.name ? ", selected" : ""}. Enter selects, C opens the console, arrow keys move it.`}
     onPointerDown={e => S.tool === "select" ? startDrag(e, n.name) : toolClick(n.name)}
     onDoubleClick={() => openConsole(n.name)} onKeyDown={e => nodeKey(e, S, n.name)}>
-    <DeviceIcon kind={n.kind} />
-    <text className="name" y={n.kind === "router" ? 4 : 2}>{n.name}</text>
-    <text className="sub" y={n.kind === "router" ? 38 : 32}>{caption(n)}</text>
+    <rect className="halo" x={-fp.hw - 9} y={-fp.hh - 9} width={fp.hw * 2 + 18} height={fp.hh * 2 + 18} rx={14} />
+    <DeviceIcon node={n} />
+    <text className="name" y={fp.hh + 15}>{n.name}</text>
+    {cap && <text className="sub" y={fp.hh + 28}>{cap}</text>}
   </g>;
 }
 
+// ---------------------------------------------------------------- packets
+
 const ease = f => f < .5 ? 2 * f * f : 1 - (-2 * f + 2) ** 2 / 2;
-/** Progress 0..1 of the current frame along its cable: eases over most of the step interval (instant under reduce motion). */
-function useProgress(key, dur) {
-  const [cur, setCur] = useState({key, p: 0});
+/** Progress 0..1 of the frames of this step along their cables. Playing: eases over most of the step interval (repeating per step). Paused or reduced motion: mid-cable. */
+function useProgress(key, dur, playing) {
+  const [cur, setCur] = useState({key, p: 0.5});
   useEffect(() => {
-    if (!dur) { setCur({key, p: 1}); return; }
+    if (!playing || !dur) { setCur({key, p: 0.5}); return; }
     let raf; const t0 = performance.now();
     const frame = now => { const f = Math.min(1, (now - t0) / dur); setCur({key, p: ease(f)}); if (f < 1) raf = requestAnimationFrame(frame); };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [key, dur]);
-  return cur.key === key ? cur.p : 0;
+  }, [key, dur, playing]);
+  return cur.key === key ? cur.p : playing && dur ? 0 : 0.5;
 }
 
-function PacketLayer({S}) {
-  const st = S.sim.steps[S.step];
+/** The frames in flight at the current step: it and its neighbours put on the wire at the same instant (a broadcast flooded out of several ports), minus hidden protocols. */
+function flightOf(S) {
+  const steps = S.sim.steps, cur = steps[S.step]; if (!cur) return [];
+  let a = S.step, b = S.step;
+  while (a > 0 && steps[a - 1].t === cur.t) a--;
+  while (b < steps.length - 1 && steps[b + 1].t === cur.t) b++;
+  const out = []; for (let i = a; i <= b; i++) if (i === S.step || shown(S, steps[i])) out.push(steps[i]);
+  return out;
+}
+
+function PacketLayer({S, G}) {
+  const flight = flightOf(S), cur = S.sim.steps[S.step];
   const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const progress = useProgress(st ? st.i : "", reduced ? 0 : Math.min(700, playbackInterval() * 0.85));
-  const p = st && S.pos[st.from], q = st && S.pos[st.to];
-  return <g className="packets">{p && q && <PacketToken kind={st.kind} from={p} to={q} progress={progress} />}</g>;
+  const dur = reduced ? 0 : playbackInterval() * 0.85;
+  const p = useProgress(cur ? cur.i : "", dur, S.playing);
+  const seen = {}, nOf = new Map(flight.map(st => [st.i, seen[st.link] = (seen[st.link] ?? -1) + 1])), ordered = [...flight].sort((x, y) => (x.i === S.step) - (y.i === S.step));   // the current frame is drawn last, on top
+  return <g className="packets">{ordered.map(st => {
+    const g = G[st.link]; if (!g) return null;
+    const n = nOf.get(st.i);   // frames on one cable at the same moment trail each other a little
+    const fwd = g.info.a.node === st.from && g.info.a.iface === st.fromIf, t0 = g.exA / g.d, t1 = 1 - g.exB / g.d;
+    const point = q => { const f = Math.max(0, Math.min(1, q - n * .1)), u = fwd ? f : 1 - f, c = g.at(t0 + (t1 - t0) * u); return {x: c.x, y: c.y}; };
+    return <PacketToken key={st.i} kind={st.kind} point={point} progress={p} step={st.i} current={st.i === S.step} lost={st.lost}
+      opacity={S.playing && p > .94 ? Math.max(0, (1 - p) * 16) : 1} />;
+  })}</g>;
+}
+
+// ---------------------------------------------------------------- zoom and pan
+
+function fitView(S) {
+  const pts = S.spec.nodes.map(n => ({n, p: S.pos[n.name]})).filter(x => x.p); if (!pts.length) return {k: 1, x: 0, y: 0};
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const {n, p} of pts) { const f = footprint(n); x0 = Math.min(x0, p.x - Math.max(f.hw, f.lw)); x1 = Math.max(x1, p.x + Math.max(f.hw, f.lw)); y0 = Math.min(y0, p.y - f.hh); y1 = Math.max(y1, p.y + f.hh + f.labelH + 6); }
+  const m = 28, w = x1 - x0 + 2 * m, h = y1 - y0 + 2 * m, k = Math.max(.4, Math.min(1.7, W / w, H / h));
+  return {k, x: W / 2 - (x0 + x1) / 2 * k, y: H / 2 - (y0 + y1) / 2 * k};
 }
 
 export default function NetMap() {
-  const S = useStore();
-  if (!S.spec || !S.sim) return <svg id="map" viewBox="0 0 900 560" />;
-  return <svg id="map" viewBox="0 0 900 560" className={`tool-${S.tool}`} role="group" aria-label="Network map: Tab moves between devices and cables">
-    <g className="links">{S.spec.links.map((l, i) => <Cable key={i} S={S} l={l} i={i} />)}</g>
-    <g className="ports">{S.spec.links.map((l, i) => {
-      const info = linkInfo(S.spec, l, i), p = S.pos[info.a.node], q = S.pos[info.b.node];
-      return p && q ? <g key={i}><PortEnd S={S} end={info.a} from={p} to={q} /><PortEnd S={S} end={info.b} from={q} to={p} /></g> : null;
-    })}</g>
-    <g className="nodes">{S.spec.nodes.map(n => <Device key={n.name} S={S} n={n} />)}</g>
-    <PacketLayer S={S} />
-  </svg>;
+  const S = useStore(), svgRef = useRef(null), [tf, setTf] = useState({k: 1, x: 0, y: 0}), tfRef = useRef(tf); tfRef.current = tf;
+  const ok = !!(S.spec && S.sim);
+  useEffect(() => {   // wheel zooms around the pointer (React's onWheel is passive, so it is attached by hand)
+    const svg = svgRef.current; if (!svg) return;
+    const wheel = e => {
+      e.preventDefault(); const r = svg.getBoundingClientRect(), s = Math.min(r.width / W, r.height / H) || 1;
+      const px = (e.clientX - r.left - (r.width - W * s) / 2) / s, py = (e.clientY - r.top - (r.height - H * s) / 2) / s, t = tfRef.current;
+      const k = Math.max(.35, Math.min(3.5, t.k * Math.exp(-e.deltaY * 0.0015)));
+      setTf({k, x: px - (px - t.x) * (k / t.k), y: py - (py - t.y) * (k / t.k)});
+    };
+    svg.addEventListener("wheel", wheel, {passive: false}); return () => svg.removeEventListener("wheel", wheel);
+  }, [ok]);
+  const G = useGeometry(S), loadKey = `${S.name}|${S.labValue}`;
+  useEffect(() => { if (S.spec && Object.keys(S.pos).length) setTf(fitView(S)); }, [loadKey, ok]);   // a newly opened network is fitted to the view
+  if (!ok) return <svg id="map" viewBox={`0 0 ${W} ${H}`} />;
+  const zoomBy = f => setTf(t => { const k = Math.max(.35, Math.min(3.5, t.k * f)); return {k, x: W / 2 - (W / 2 - t.x) * (k / t.k), y: H / 2 - (H / 2 - t.y) * (k / t.k)}; });
+  const pan = e => {   // drag on empty space moves the view
+    if (e.button !== 0 || e.target.closest(".node, .cable-hit, .packet-token")) return;
+    const svg = svgRef.current, r = svg.getBoundingClientRect(), s = Math.min(r.width / W, r.height / H) || 1, t0 = tfRef.current, sx = e.clientX, sy = e.clientY; let moved = false;
+    const move = ev => { moved ||= Math.hypot(ev.clientX - sx, ev.clientY - sy) > 3; if (moved) setTf({...t0, x: t0.x + (ev.clientX - sx) / s, y: t0.y + (ev.clientY - sy) / s}); };
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); svg.classList.remove("panning"); };
+    svg.classList.add("panning"); window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+  };
+  const flight = new Set(flightOf(S).map(s => s.link));
+  return <div className="map-wrap">
+    <svg id="map" ref={svgRef} viewBox={`0 0 ${W} ${H}`} className={`tool-${S.tool}`} role="group" aria-label="Network map: Tab moves between devices and cables. Wheel zooms, drag empty space pans." onPointerDown={pan}>
+      <defs><pattern id="mapgrid" width={24} height={24} patternUnits="userSpaceOnUse"><circle cx={1} cy={1} r={1} className="grid-dot" /></pattern></defs>
+      <g className="viewport" transform={`translate(${tf.x} ${tf.y}) scale(${tf.k})`}>
+        <rect className="canvas" x={-4000} y={-4000} width={8000} height={8000} fill="url(#mapgrid)" />
+        <g className="links">{S.spec.links.map((l, i) => G[i] ? <Cable key={i} S={S} g={G[i]} l={l} i={i} flight={flight.has(i)} /> : null)}</g>
+        <g className="ports">{S.spec.links.map((l, i) => G[i] ? <g key={i}><PortEnd S={S} g={G[i]} end={G[i].info.a} side="a" /><PortEnd S={S} g={G[i]} end={G[i].info.b} side="b" /></g> : null)}</g>
+        <g className="nodes">{S.spec.nodes.map(n => <Device key={n.name} S={S} n={n} />)}</g>
+        <PacketLayer S={S} G={G} />
+      </g>
+    </svg>
+    <div className="map-controls" role="group" aria-label="Map view">
+      <button id="zoomIn" title="Zoom in" aria-label="Zoom in" onClick={() => zoomBy(1.25)}>+</button>
+      <button id="zoomOut" title="Zoom out" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.25)}>−</button>
+      <button id="fit" title="Fit the network to the view" aria-label="Fit to screen" onClick={() => setTf(fitView(S))}>Fit</button>
+    </div>
+    <Inspector />
+  </div>;
 }

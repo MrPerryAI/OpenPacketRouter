@@ -412,3 +412,9 @@ export const api = {
   S: new Proxy({}, {get: (_, k) => state[k], set: (_, k, v) => { set({[k]: v}); return true; }, has: (_, k) => k in state, ownKeys: () => Object.keys(state), getOwnPropertyDescriptor: (_, k) => ({value: state[k], enumerable: true, configurable: true})}),
   dumpYaml, edit, addDevice, setTool, restoreAutosave, shareHash, loadShareHash, specJson, closeTab, load, rerun, goto, play, stop, select, toggleCut, openConsole, runInConsole,
 };
+
+// === map visuals === (PDU inspector state: `inspect` is null when closed, else {pin}: pin is a step index, or null to follow playback)
+export const openInspector = pin => set({inspect: {pin: pin === undefined || pin === state.step ? null : pin}});
+export const closeInspector = () => set({inspect: null});
+export const followInspector = () => set({inspect: {pin: null}});
+// === end map visuals ===

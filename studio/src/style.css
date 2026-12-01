@@ -172,3 +172,98 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap:
   table { display: block; overflow-x: auto; }
   .console { left: 6px; right: 6px; bottom: 6px; width: auto; height: 55vh; min-width: 0; }
 }
+
+/* === map visuals === */
+/* Everything below belongs to Map.jsx, DeviceIcon.jsx, PacketToken.jsx and Inspector.jsx. Later rules win over the older map rules above. */
+:root {
+  --map-bg: #f6f8f7; --map-grid: #d5dedb; --map-cable: #7d8f94; --map-case: #f6f8f7; --map-ink: #1c3a41; --map-sub: #5b7076;
+  --map-tag-bg: #ffffff; --map-tag-line: #c5d2d0;
+}
+.map-wrap { position: relative; }
+#map { display: block; max-height: 68vh; background: var(--map-bg); border-color: var(--map-tag-line); cursor: grab; touch-action: none; }
+#map.panning { cursor: grabbing; }
+#map.tool-cable, #map.tool-delete { cursor: default; }
+.grid-dot { fill: var(--map-grid); }
+.canvas { pointer-events: all; }
+.map-controls { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 4px; }
+.map-controls button { min-width: 30px; height: 28px; padding: 0 8px; background: rgba(255,255,255,.92); border-color: var(--map-tag-line); color: var(--map-ink); font-weight: 600; box-shadow: 0 1px 2px rgba(28,58,65,.12); }
+
+/* cables: a light casing under a solid copper core */
+.cable-case { stroke: var(--map-case); stroke-width: 6.5; fill: none; stroke-linecap: round; pointer-events: none; }
+.cable { stroke: var(--map-cable); stroke-width: 2.6; fill: none; stroke-linecap: round; stroke-dasharray: none; transition: stroke-width .15s; }
+.cable.trunk { stroke-width: 3.6; stroke-dasharray: 9 5; stroke-linecap: butt; }
+.cable.lossy { stroke-dasharray: 1.5 5.5; stroke-linecap: round; stroke-width: 3; }
+.cable.flight { stroke-width: 3.2; }
+.cable.active { stroke-width: 4; filter: drop-shadow(0 0 3px var(--opr-glow)); }
+.cable.cut { stroke: var(--opr-cut); stroke-dasharray: 3 6; stroke-width: 2; opacity: .55; filter: none; }
+.cable-hit { fill: none; stroke: transparent; stroke-width: 18; cursor: pointer; pointer-events: stroke; }
+.cable-group:hover .cable { stroke-opacity: .75; stroke-width: 3.4; }
+.cutmark { pointer-events: none; }
+.cut-gap { fill: var(--map-bg); stroke: var(--opr-cut); stroke-width: 1.6; }
+.cut-x { stroke: var(--opr-cut); stroke-width: 2.4; stroke-linecap: round; fill: none; }
+.cut-zig { stroke: var(--opr-cut); stroke-width: 1.8; fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: .8; }
+.cut-label { font: 600 9.5px system-ui; fill: var(--opr-cut); letter-spacing: .03em; paint-order: stroke; stroke: var(--map-bg); stroke-width: 3px; }
+.vlan-tag rect { fill: var(--map-tag-bg); stroke: var(--map-tag-line); stroke-width: 1.2; }
+.vlan-tag text { font: 600 9.5px system-ui; fill: var(--map-ink); pointer-events: none; }
+
+/* port lights and name tags */
+.port-dot { stroke: #fff; stroke-width: 1.6; filter: drop-shadow(0 0 1.5px rgba(20,50,56,.45)); }
+.port-dot.forwarding { fill: var(--opr-forwarding); }
+.port-dot.blocking, .port-dot.blocked { fill: var(--opr-blocked); }
+.port-dot.listening, .port-dot.learning { fill: var(--opr-learning); }
+.port-dot.disabled, .port-dot.down { fill: #aebcba; }
+.port-tag { pointer-events: none; }
+.port-tag rect { fill: var(--map-tag-bg); stroke: var(--map-tag-line); stroke-width: 1; }
+.port-tag text { font: 600 9px ui-monospace, Menlo, "Segoe UI Mono", monospace; fill: var(--map-sub); }
+
+/* devices: the SVG icons, recolored through the art's own variables (scoped, so the page's --opr-line stays a border color) */
+.device-icon { --opr-line: #1f4e5a; --opr-body: #f3efe6; --opr-face: #57858a; --opr-port: #193c45; --opr-up: #86d65d; --opr-screen: #94c9c6; overflow: visible; pointer-events: none; }
+.node .icon .lift { transition: transform .15s ease; }
+.node:hover .icon .lift { transform: translateY(-2px); }
+.icon-shadow { fill: rgba(28,58,65,.14); }
+.node .halo { fill: transparent; stroke: transparent; stroke-width: 2; transition: fill .15s, stroke .15s; }
+.node:hover .halo { fill: rgba(67,158,154,.08); }
+.node.selected .halo { fill: rgba(67,158,154,.16); stroke: #439e9a; }
+.node.pending .halo { fill: rgba(37,99,235,.12); stroke: var(--opr-accent); stroke-dasharray: 4 3; }
+.node.busy .halo { fill: rgba(250,204,21,.18); stroke: rgba(234,179,8,.7); }
+.node:focus-visible .halo { stroke: var(--opr-focus); stroke-width: 3; }
+.node text { text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: var(--map-bg); stroke-width: 6px; stroke-linejoin: round; }
+.node .name { font: 600 12.5px system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--map-ink); }
+.node .sub { font: 10px ui-monospace, Menlo, "Segoe UI Mono", monospace; fill: var(--map-sub); }
+.node .port, .node .led { pointer-events: none; }
+
+/* packets */
+.packet-token { cursor: pointer; pointer-events: all; }
+.packet-token .packet-hit { fill: transparent; pointer-events: all; }
+.packet-token .envelope { pointer-events: none; }
+.packet-token .envelope { overflow: visible; filter: drop-shadow(0 1px 1.5px rgba(20,50,56,.35)); }
+.packet-token:hover .envelope { filter: drop-shadow(0 0 4px var(--pkt)); }
+.packet-token.lost { opacity: .6; }
+
+/* PDU inspector */
+.pdu { position: fixed; top: 88px; right: 20px; width: 440px; max-width: calc(100vw - 24px); max-height: calc(100vh - 110px); display: flex; flex-direction: column;
+  background: #fff; border: 1px solid var(--map-tag-line); border-radius: 12px; box-shadow: 0 14px 40px rgba(20,50,56,.28); z-index: 12; overflow: hidden; }
+.pdu header { padding: 10px 12px 8px; background: #eef4f3; border-bottom: 1px solid var(--map-tag-line); cursor: move; position: relative; padding-right: 40px; }
+.pdu-kind { display: inline-block; color: #fff; font-weight: 700; font-size: 11px; padding: 1px 8px; border-radius: 999px; margin-right: 8px; letter-spacing: .03em; }
+.pdu-route { font-size: 14px; } .pdu-route i { font-style: normal; color: var(--map-sub); margin: 0 2px; }
+.pdu-meta { color: var(--map-sub); font-size: 12px; margin-top: 3px; }
+.pdu-follow { margin-left: 8px; font-size: 11px; padding: 0 8px; }
+.pdu-close { position: absolute; right: 8px; top: 8px; border: 0; background: transparent; font-size: 16px; line-height: 1; padding: 4px 6px; }
+.pdu-body { overflow: auto; padding: 10px 12px 14px; }
+.pdu-body h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--map-sub); margin: 14px 0 6px; }
+.pdu-desc { font-weight: 600; font-size: 13px; line-height: 1.4; }
+.layers { display: flex; flex-direction: column; gap: 6px; }
+.layer { border: 1px solid var(--map-tag-line); border-left-width: 4px; border-radius: 8px; padding: 6px 10px 7px; background: #fbfdfc; }
+.layer.l1 { border-left-color: #8aa4a0; } .layer.l2 { border-left-color: #439e9a; } .layer.l3 { border-left-color: #3b82c4; } .layer.l4 { border-left-color: #7c6bd6; } .layer.l7 { border-left-color: #d9892b; }
+.layer h4 { margin: 0 0 4px; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+.layer .lno { font: 700 10px ui-monospace, Menlo, monospace; background: #e3ecea; color: var(--map-ink); padding: 1px 5px; border-radius: 4px; }
+.layer dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 1px 12px; font-size: 12px; }
+.layer dl > div { display: contents; }
+.layer dt { color: var(--map-sub); } .layer dd { margin: 0; font-family: ui-monospace, Menlo, "Segoe UI Mono", monospace; overflow-wrap: anywhere; }
+.layer-text { margin: 4px 0 0; font: 12px/1.4 ui-monospace, Menlo, monospace; white-space: pre-wrap; background: #f2f6f5; padding: 4px 6px; border-radius: 5px; }
+.pdu-why ul { margin: 0; padding-left: 18px; font-size: 13px; } .pdu-why li.mine { font-weight: 600; } .pdu-why .who { font-weight: 600; color: var(--opr-accent); } .pdu-why p, .pdu-empty { margin: 0; font-size: 13px; color: var(--map-sub); }
+.pdu-empty { padding: 14px; }
+.pdu-raw { margin-top: 12px; } .pdu-raw summary { cursor: pointer; font-size: 12px; color: var(--map-sub); }
+.pdu-raw pre { margin: 6px 0 0; font: 11.5px/1.4 ui-monospace, Menlo, monospace; background: #f2f6f5; border: 1px solid var(--map-tag-line); border-radius: 6px; padding: 8px; overflow: auto; max-height: 260px; }
+#reason .frame { cursor: pointer; } #reason .frame:hover { text-decoration: underline; }
+/* === end map visuals === */

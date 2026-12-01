@@ -1,28 +1,56 @@
-// One device on the map, drawn by this one component. Today it draws simple shapes; the next step swaps in the SVG icons from
-// assets/icons/{router,switch,l3switch,pc,laptop,server,ap,cloud,firewall,hub}.svg without touching the Map.
-// The caller supplies the <g> (position, class, events); this draws what is inside it. Shapes carry class "shape" for styling.
+// One device on the map: the inline SVG from assets/icons/, so the CSS variables (--opr-body, --opr-line, --opr-face, --opr-port,
+// --opr-up) and the .led / .port classes can recolor it. The caller supplies the <g> (position, class, events).
+import router from "../assets/icons/router.svg?raw";
+import switchSvg from "../assets/icons/switch.svg?raw";
+import l3switch from "../assets/icons/l3switch.svg?raw";
+import pc from "../assets/icons/pc.svg?raw";
+import laptop from "../assets/icons/laptop.svg?raw";
+import server from "../assets/icons/server.svg?raw";
+import ap from "../assets/icons/ap.svg?raw";
+import cloud from "../assets/icons/cloud.svg?raw";
+import firewall from "../assets/icons/firewall.svg?raw";
+import hub from "../assets/icons/hub.svg?raw";
 
-/** Half width and half height of each icon: where a cable meets the device and where port dots sit. */
-export const ICON_HALF = {switch: [34, 16], router: [24, 24], server: [24, 22], host: [28, 18]};
-export const iconHalf = kind => ICON_HALF[kind] || ICON_HALF.host;
+const inner = raw => raw.replace(/^[\s\S]*?<svg[^>]*>/, "").replace(/<\/svg>\s*$/, "");
+const SCALE = 0.94;   // 64 art units → about 60 px
 
-export default function DeviceIcon({kind}) {
-  switch (kind) {
-    case "switch":
-      return <g className="icon icon-switch">
-        <rect className="shape" x={-34} y={-16} width={68} height={32} rx={4} />
-        <path className="glyph" d="M-22 -5h44M-22 5h44" /></g>;
-    case "router":
-      return <g className="icon icon-router">
-        <circle className="shape" r={24} />
-        <path className="glyph" d="M-13 -5h26M-13 5h26M8 -9l5 4-5 4M-8 1l-5 4 5 4" /></g>;
-    case "server":
-      return <g className="icon icon-server">
-        <rect className="shape" x={-24} y={-22} width={48} height={44} rx={3} />
-        <path className="glyph" d="M-16 -9h32M-16 3h32M-16 15h32" /></g>;
-    default:   // host (pc, laptop, ...)
-      return <g className="icon icon-host">
-        <rect className="shape" x={-28} y={-18} width={56} height={36} rx={10} />
-        <rect className="glyph" x={-14} y={-9} width={28} height={16} rx={2} /></g>;
-  }
+/** viewBox size and the drawn part of the art (art units), so icons center on what you see, not on the empty margins. */
+const ART = {
+  router: {svg: router, vb: [64, 64], box: [3, 19, 61, 46]},
+  switch: {svg: switchSvg, vb: [64, 64], box: [3, 21, 61, 42]},
+  l3switch: {svg: l3switch, vb: [64, 64], box: [3, 9, 61, 53]},
+  pc: {svg: pc, vb: [64, 64], box: [3, 12, 61, 54]},
+  laptop: {svg: laptop, vb: [64, 64], box: [2, 10, 62, 56]},
+  server: {svg: server, vb: [64, 64], box: [13, 5, 51, 59]},
+  ap: {svg: ap, vb: [64, 64], box: [4, 14, 60, 54]},
+  cloud: {svg: cloud, vb: [80, 64], box: [2, 6, 78, 56]},
+  firewall: {svg: firewall, vb: [64, 64], box: [5, 14, 59, 49]},
+  hub: {svg: hub, vb: [64, 64], box: [8, 23, 56, 46]},
+};
+
+/** Which art a spec node gets: host → pc (laptop when its name or description says so), a switch with its own addresses or routes → l3switch. */
+export function iconKind(n) {
+  if (!n) return "pc";
+  const k = typeof n === "string" ? n : n.kind;
+  if (k === "switch") return typeof n === "object" && ((n.ifaces && Object.keys(n.ifaces).length >= 2) || (n.routes && n.routes.length)) ? "l3switch" : "switch";
+  if (k === "host") return typeof n === "object" && /laptop/i.test(`${n.name} ${n.about || ""}`) ? "laptop" : "pc";
+  return ART[k] ? k : "pc";
+}
+
+/** Half width and half height of the drawn icon, in map units: where a cable meets the device and where tags and labels sit. */
+export function iconHalf(n) {
+  const a = ART[iconKind(n)], [x0, y0, x1, y1] = a.box;
+  return [Math.round((x1 - x0) / 2 * SCALE), Math.round((y1 - y0) / 2 * SCALE)];
+}
+
+export default function DeviceIcon({node, kind}) {
+  const k = iconKind(node || kind), a = ART[k], [x0, y0, x1, y1] = a.box;
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, w = a.vb[0] * SCALE, h = a.vb[1] * SCALE;
+  return <g className={`icon icon-${k}`}>
+    <ellipse className="icon-shadow" cx={0} cy={((y1 - y0) / 2) * SCALE + 1} rx={((x1 - x0) / 2) * SCALE * .8} ry={3} />
+    <g className="lift">
+      <svg className="device-icon" data-icon={k} x={-cx * SCALE} y={-cy * SCALE} width={w} height={h} viewBox={`0 0 ${a.vb[0]} ${a.vb[1]}`}
+        aria-hidden="true" dangerouslySetInnerHTML={{__html: inner(a.svg)}} />
+    </g>
+  </g>;
 }

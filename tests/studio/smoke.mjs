@@ -50,7 +50,7 @@ try {
     await page.selectOption("#examples", String(i));
     await page.waitForFunction(id => window.studio.S.name === id, lab);
     const r = await page.evaluate(() => { const S = window.studio.S; return {
-      nodes: document.querySelectorAll("#map .node").length, cables: document.querySelectorAll("#map line.cable").length,
+      nodes: document.querySelectorAll("#map .node").length, cables: document.querySelectorAll("#map path.cable").length,
       specNodes: S.spec.nodes.length, specLinks: S.spec.links.length, steps: S.sim.steps.length, actions: document.querySelectorAll("#actions li[data-action]").length,
       wantActions: S.actions.length, errors: document.querySelector("#errors").hidden ? "" : document.querySelector("#errors").textContent}; });
     check(r.nodes === r.specNodes && r.cables === r.specLinks && r.actions === r.wantActions && r.steps > 0 && !r.errors,
@@ -85,7 +85,7 @@ try {
   await page.click("#step");
   const reason = await page.textContent("#reason");
   check(/PC1:eth0 → SW1:p1/.test(reason) && /who has 10\.0\.0\.1/.test(reason), "step 1: the first frame and the engine's reason", reason.replace(/\s+/g, " ").slice(0, 120));
-  check(await page.$$eval("line.cable.active", l => l.length) === 1 && await page.$$eval("circle.packet", c => c.length) === 1, "step 1: the cable lights up and a packet moves");
+  check(await page.$$eval("path.cable.active", l => l.length) === 1 && await page.$$eval(".packet-token", c => c.length) === 1, "step 1: the cable lights up and a packet moves");
   await page.click("#step"); await page.click("#back");
   check(await page.evaluate(() => window.studio.S.step) === 0, "step back");
   await page.fill("#speed", "4"); await page.dispatchEvent("#speed", "input");
@@ -107,12 +107,12 @@ try {
   await page.goto(BASE + "?lab=loop-no-stp"); await page.waitForFunction(() => document.body.dataset.ready === "1");
   check(await page.getAttribute("#storm", "data-regime") === "CIRCULATING", "loop-no-stp: badge says broadcasts circulate", await page.textContent("#storm"));
   const before = await page.evaluate(() => window.studio.S.sim.steps.length);
-  await page.click('g.cable-group[data-link="0"] line.cable-hit');
+  await page.click('g.cable-group[data-link="0"] path.cable-hit');
   await page.waitForFunction(() => window.studio.S.cut.has(0));
   const after = await page.evaluate(() => window.studio.S.sim.steps.length);
-  check(await page.getAttribute("#storm", "data-regime") === "TREE" && after < before && await page.$$eval("line.cable.cut", l => l.length) === 1,
+  check(await page.getAttribute("#storm", "data-regime") === "TREE" && after < before && await page.$$eval("path.cable.cut", l => l.length) === 1,
     "cutting a ring cable ends the loop and re-runs", `${before} → ${after} frames`);
-  await page.click('g.cable-group[data-link="0"] line.cable-hit');
+  await page.click('g.cable-group[data-link="0"] path.cable-hit');
   await page.waitForFunction(() => !window.studio.S.cut.has(0));
   check(await page.getAttribute("#storm", "data-regime") === "CIRCULATING", "plugging it back in brings the loop back");
 
@@ -136,7 +136,7 @@ try {
   check(await page.inputValue("#consoleInput") === "shutdown ", "Tab completes a word");
   await page.press("#consoleInput", "Enter");
   const failed = await page.evaluate(() => window.studio.S.sim.actions.map(a => !!a.result.ok));
-  check(await page.$$eval("line.cable.cut", l => l.length) === 1 && failed[0] === false, "shutdown unplugs the cable and the ping fails", failed.join(","));
+  check(await page.$$eval("path.cable.cut", l => l.length) === 1 && failed[0] === false, "shutdown unplugs the cable and the ping fails", failed.join(","));
   await type("no shutdown"); await type("end"); await type("ping 10.1.0.53");
   check(/1 sent, 1 answered/.test(await page.textContent("#consoleOut")) && await page.evaluate(() => window.studio.S.actions.length) === 5,
     "ping from the console succeeds and joins the playback");
@@ -315,9 +315,9 @@ try {
   await page.focus('#console input'); await page.keyboard.press("Escape");
   check(!(await page.isVisible("#console")), "Escape closes the console");
   await page.focus('.cable-hit >> nth=0'); await page.keyboard.press("Enter");
-  check(await page.$$eval("line.cable.cut", l => l.length) === 1, "Enter on a focused cable unplugs it");
+  check(await page.$$eval("path.cable.cut", l => l.length) === 1, "Enter on a focused cable unplugs it");
   await page.focus('.cable-hit >> nth=0'); await page.keyboard.press("Enter");
-  check(await page.$$eval("line.cable.cut", l => l.length) === 0, "… and plugs it back in");
+  check(await page.$$eval("path.cable.cut", l => l.length) === 0, "… and plugs it back in");
   check(await page.getAttribute("#play", "aria-label") === "Play or pause" && await page.$("a.skip") !== null, "player buttons are labelled; skip link present");
   // a phone-width screen
   await page.setViewportSize({width: 390, height: 800});
@@ -372,7 +372,7 @@ try {
 
   const rl = await vload("netem/loss.json", "netem/loss.actions.json");
   check(rl.ok && !/spec /.test(rl.errors), "lossy-cable spec loads", rl.errors.slice(0, 120));
-  check(await page.$$eval("#map line.cable.lossy", l => l.length) >= 1, "a lossy cable is drawn dotted");
+  check(await page.$$eval("#map path.cable.lossy", l => l.length) >= 1, "a lossy cable is drawn dotted");
   check((await page.$$eval("#actions li small", l => l.map(x => x.textContent))).some(t => /lost on a lossy cable/.test(t)), "the action list counts frames a lossy cable dropped");
 
   const rh = await vload("tcp/tcp-http.json", "tcp/tcp-http.actions.json");
@@ -490,6 +490,22 @@ try {
   check(typeof bigHash === "number" && bigHash > 32000, "a very large network still makes a hash (so the size message can show)", String(bigHash));
   await page.click("#share"); await page.waitForFunction(() => document.querySelector("#shareMsg").textContent);
   check(/Link copied|Copy the link/.test(await page.textContent("#shareMsg")) && (await page.evaluate(() => location.hash)).startsWith("#share="), "the Share link button puts the link in the address bar");
+
+  // map visuals: icons, port lights, envelopes and the PDU inspector
+  await page.goto(BASE + "?lab=routed-lan-dns"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  const mv = await page.evaluate(() => ({nodes: document.querySelectorAll("#map .node").length, icons: document.querySelectorAll("#map .node svg.device-icon").length, lights: document.querySelectorAll("#map .port-light").length, links: window.studio.S.spec.links.length}));
+  check(mv.icons === mv.nodes && mv.nodes > 0, "every device draws its SVG icon", `${mv.icons}/${mv.nodes}`);
+  check(mv.lights === 2 * mv.links, "every cable end has a port light", `${mv.lights} lights for ${mv.links} cables`);
+  await page.click("#step");
+  await page.click(".packet-token.current", {force: true});
+  check(await page.$$eval(".pdu", d => d.length) === 1 && /Ethernet/.test(await page.textContent('.pdu .layer[data-layer="2"]')), "clicking an envelope opens the inspector with an Ethernet layer card");
+  check(await page.$$eval(".pdu .layer", d => d.length) >= 3 && /Raw fields/.test(await page.textContent(".pdu")), "the inspector shows its layers and the raw fields");
+  await page.click(".pdu-close");
+  check(await page.$$eval(".pdu", d => d.length) === 0, "the inspector closes");
+  await page.click("#reason .frame");
+  check(await page.$$eval(".pdu", d => d.length) === 1, "the frame line in the step text opens the inspector");
+  await page.click(".pdu-close");
+  await page.click("#fit");
 
   // a spec with an error is reported, not thrown
   const bad = await page.evaluate(() => { const ok = window.studio.load({nodes: [{name: "X", kind: "toaster"}], links: []});

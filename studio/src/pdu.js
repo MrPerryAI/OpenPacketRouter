@@ -1,0 +1,80 @@
+// Decodes a recorded frame (the plain copy sim.js keeps in step.frame) into the layer cards of the PDU inspector.
+// Every field shown comes from the frame object; the only derived things are labels (EtherType of the frame type, the name of an
+// ICMP type or TCP flag set, broadcast/multicast of a destination MAC), each marked as such by being plain captions.
+import {frameKind} from "./sim.js";
+import {kindName} from "./constants.js";
+
+const TCP_FLAGS = {S: "SYN", SA: "SYN+ACK", A: "ACK", PA: "PSH+ACK", FA: "FIN+ACK", R: "RST", RA: "RST+ACK"};
+const ICMP4 = {0: "echo reply", 3: "destination unreachable", 8: "echo request", 11: "time exceeded"};
+const ICMP4_CODE3 = ["net unreachable", "host unreachable", "protocol unreachable", "port unreachable"];
+const ICMP6 = {1: "destination unreachable", 3: "time exceeded", 128: "echo request", 129: "echo reply", 133: "router solicitation", 134: "router advertisement", 135: "neighbor solicitation", 136: "neighbor advertisement"};
+const ETHERTYPE = {ipv4: "0x0800 (IPv4)", ipv6: "0x86DD (IPv6)", arp: "0x0806 (ARP)", lacpdu: "0x8809 (slow protocols: LACP)", lldp: "0x88CC (LLDP)", bpdu: "802.3 length + LLC (STP BPDU)"};
+
+const prim = v => v === null || ["string", "number", "boolean"].includes(typeof v);
+const fmt = v => Array.isArray(v) ? (v.every(prim) ? v.join(" / ") : v.map(x => prim(x) ? String(x) : flatText(x)).join("; ")) : String(v);
+const flatText = o => Object.entries(o).map(([k, v]) => `${k} ${prim(v) ? v : Array.isArray(v) && v.every(prim) ? v.join("/") : JSON.stringify(v)}`).join(", ");
+
+/** [label, value] rows for every field of an object (nested objects get dotted names; arrays of objects one row per entry). */
+export function rowsOf(o, skip = [], prefix = "") {
+  const rows = [];
+  for (const [k, v] of Object.entries(o || {})) {
+    if (skip.includes(k) || v === undefined) continue;
+    if (prim(v) || (Array.isArray(v) && v.every(prim))) rows.push([prefix + k, fmt(v)]);
+    else if (Array.isArray(v)) v.forEach((x, i) => rows.push([`${prefix}${k}[${i}]`, prim(x) ? String(x) : flatText(x)]));
+    else rows.push(...rowsOf(v, [], `${prefix}${k}.`));
+  }
+  return rows;
+}
+
+const macNote = m => typeof m !== "string" ? "" : m.toLowerCase() === "ff:ff:ff:ff:ff:ff" ? " (broadcast)" : parseInt(m.slice(0, 2), 16) & 1 ? " (multicast)" : "";
+
+/** The layer cards of a step: [{layer: 1..7, id, title, rows, text?}] — only the layers the frame has. */
+export function decodeStep(st, spec) {
+  const f = st.frame, out = [], link = spec && spec.links[st.link];
+  const l1 = [["Sent on", `${st.from}:${st.fromIf}`], ["Received on", `${st.to}:${st.toIf}`], ["Cable", link ? `${link[0]} — ${link[1]}` : `cable ${st.link}`],
+    ["Propagation delay", link ? `${link[2] ?? 1} ms` : `${((st.arrive - st.t) * 1000).toFixed(1)} ms`]];
+  if (link && link[3]) l1.push(["Link shaping", flatText(link[3])]);
+  out.push({layer: 1, id: "l1", title: "Layer 1 · Cable and port", rows: l1});
+  if (!f) return out;
+  const eth = [["Source MAC", f.src], ["Destination MAC", `${f.dst}${macNote(f.dst)}`], ["VLAN tag", f.vlan !== undefined ? `802.1Q, VLAN ${f.vlan}` : "untagged"], ["EtherType", ETHERTYPE[f.type] || String(f.type)]];
+  if (f.type === "bpdu") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, spanning tree BPDU", rows: [...eth, ...rowsOf(f.bpdu)]});
+  else if (f.type === "lacpdu") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, LACPDU", rows: [...eth, ...rowsOf(f.lacpdu).map(([k, v]) => [k, /state$/.test(k) && /^\d+$/.test(v) ? `${v} (0x${(+v).toString(16)})` : v])]});
+  else if (f.type === "lldp") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, LLDPDU", rows: [...eth, ...rowsOf(f.lldp)]});
+  else out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet II", rows: eth});
+
+  if (f.type === "arp") { const a = f.arp, names = {op: "Operation", sha: "Sender MAC", spa: "Sender IP", tha: "Target MAC", tpa: "Target IP"};
+    out.push({layer: 3, id: "l3", title: "Layer 3 · ARP", rows: Object.entries(a).filter(([, v]) => v !== undefined).map(([k, v]) => [names[k] || k, fmt(v)])}); }
+  const ip = f.type === "ipv4" ? f.ip : f.type === "ipv6" ? f.ip6 : null, v6 = f.type === "ipv6";
+  if (ip) {
+    const names = v6 ? {src: "Source IPv6", dst: "Destination IPv6", hl: "Hop limit", proto: "Next header"} : {src: "Source IP", dst: "Destination IP", ttl: "TTL", proto: "Protocol"};
+    const sub = ["tcp", "udp", "icmp", "ospf", "vrrp"];
+    const order = (v6 ? ["src", "dst", "hl", "proto"] : ["src", "dst", "ttl", "proto"]).filter(k => ip[k] !== undefined);
+    const rest = Object.keys(ip).filter(k => !order.includes(k) && !sub.includes(k) && prim(ip[k]));
+    out.push({layer: 3, id: "l3", title: v6 ? "Layer 3 · IPv6" : "Layer 3 · IPv4", rows: [...order, ...rest].map(k => [names[k] || k, fmt(ip[k])])});
+    if (ip.tcp) { const t = ip.tcp, rows = rowsOf(t, ["data", "flags"]);
+      rows.unshift(["flags", t.flags === undefined ? "" : `${t.flags}${TCP_FLAGS[t.flags] ? ` (${TCP_FLAGS[t.flags]})` : ""}`]); const rank = k => { const i = ["sport", "dport", "flags", "seq", "ack"].indexOf(k); return i < 0 ? 9 : i; }; rows.sort((a, b) => rank(a[0]) - rank(b[0]));
+      out.push({layer: 4, id: "l4", title: "Layer 4 · TCP", rows: rows.filter(r => r[1] !== "")}); }
+    else if (ip.udp) out.push({layer: 4, id: "l4", title: "Layer 4 · UDP", rows: rowsOf(ip.udp, ["payload"])});
+    else if (ip.icmp) { const i = ip.icmp, nm = v6 ? ICMP6[i.type] : i.type === 3 && ICMP4_CODE3[i.code] ? `${ICMP4[3]}: ${ICMP4_CODE3[i.code]}` : ICMP4[i.type];
+      out.push({layer: 4, id: "l4", title: v6 ? "Layer 4 · ICMPv6" : "Layer 4 · ICMP", rows: rowsOf(i).map(([k, v]) => k === "type" && nm ? [k, `${v} (${nm})`] : [k, v])}); }
+    // application layer
+    const kind = frameKind(f), name = kindName(kind);
+    if (ip.ospf) out.push({layer: 7, id: "l7", title: `Application · OSPF ${ip.ospf.type || ""}`.trim(), rows: rowsOf(ip.ospf)});
+    else if (ip.vrrp) out.push({layer: 7, id: "l7", title: "Application · VRRP advertisement", rows: rowsOf(ip.vrrp)});
+    else if (ip.udp && ip.udp.payload !== undefined) { const pl = ip.udp.payload;
+      if (typeof pl === "string") out.push({layer: 7, id: "l7", title: `Application · ${name}`, rows: [], text: pl});
+      else if (pl && pl.dhcp !== undefined) out.push({layer: 7, id: "l7", title: "Application · DHCP", rows: [["Message type", String(pl.dhcp)], ...rowsOf(pl, ["dhcp"])]});
+      else out.push({layer: 7, id: "l7", title: `Application · ${name}`, rows: rowsOf(pl)}); }
+    else if (ip.tcp && ip.tcp.data !== undefined) { const d = ip.tcp.data;
+      if (typeof d === "string") { const lines = d.split("\r\n"), http = /^(GET |POST |HEAD |HTTP\/1\.)/.test(d);
+        out.push({layer: 7, id: "l7", title: http ? "Application · HTTP" : "Application · data", rows: http ? [[/^HTTP/.test(d) ? "Status line" : "Request line", lines[0]]] : [], text: http ? lines.slice(1).join("\n").trim() : d}); }
+      else out.push({layer: 7, id: "l7", title: "Application · data", rows: rowsOf(d)}); }
+  }
+  return out;
+}
+
+/** The engine's decisions for this step, as the playback text shows them: [{node, detail}]. */
+export function decisions(sim, i) {
+  const st = sim.steps[i], a = sim.actions[st.action], next = sim.steps[i + 1];
+  return st.notes.concat(!next || next.action !== st.action ? a.tail : []);
+}
