@@ -141,7 +141,16 @@ try {
   // console: the project's CLI (cli/) per device; config changes re-run the network
   await page.goto(BASE + "?lab=routed-lan-dns"); await page.waitForFunction(() => document.body.dataset.ready === "1");
   await page.dblclick('#map .node[data-node="R1"]');
-  check(await page.isVisible("#console") && await page.textContent("#consolePrompt") === "R1>", "double-click opens the console at R1>");
+  check(await page.isVisible('[role=dialog][aria-label="R1 device window"]') && await page.$eval('[aria-label="R1 device window"] [role=tab][aria-selected=true]', t => t.textContent) === "CLI", "double-clicking a router opens its device window on the CLI tab");
+  await page.dblclick('#map .node[data-node="PC1"]');
+  check(await page.$eval('[aria-label="PC1 device window"] [role=tab][aria-selected=true]', t => t.textContent) === "Desktop", "double-clicking a host opens its device window on the Desktop tab");
+  const wins = await page.$$eval(".dw-window", w => w.map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight]; }));
+  check(wins.length === 2 && wins.every(w => w[2]) && (wins[0][0] !== wins[1][0] || wins[0][1] !== wins[1][1]), "device windows open on screen and cascade instead of stacking", JSON.stringify(wins));
+  await page.click('[aria-label="Close PC1"]'); await page.click('[aria-label="Close R1"]');
+  // the console stays reachable: from the device window's CLI tab (above) and from the device panel
+  await page.evaluate(() => window.studio.select("R1"));
+  await page.click(".open-console");
+  check(await page.isVisible("#console") && await page.textContent("#consolePrompt") === "R1>", "the device panel opens the console at R1>");
   const type = async line => { await page.fill("#consoleInput", line); await page.press("#consoleInput", "Enter"); };
   await type("en"); await type("conf t");
   await page.fill("#consoleInput", "int eth"); await page.press("#consoleInput", "?");
@@ -174,7 +183,7 @@ try {
 
 
   // several consoles in tabs
-  await page.dblclick('#map .node[data-node="CORE"]');
+  await page.evaluate(() => window.studio.openConsole("CORE"));
   const other = await page.evaluate(() => window.studio.S.spec.nodes.find(n => n.name !== "CORE" && n.kind !== "switch").name);
   await page.evaluate(n => window.studio.openConsole(n), other);
   check(await page.$$eval("#consoleTabs .tab", t => t.length) >= 2 && await page.$eval("#consoleTabs .tab.on", t => t.dataset.tab) === other, "each opened device gets a console tab");
@@ -328,7 +337,9 @@ try {
   check(await page.evaluate(() => window.studio.S.step) === 2 && /frame 3 \/ \d+/i.test(await page.textContent("#counter")), "clicking a row moves the frame counter", await page.textContent("#counter"));
   check(await page.$$eval("#simEvents .sim-ev.current", r => r.length) === 1 && /At device/.test(await page.textContent("#simDetail")), "the current row is highlighted and the step card names the device");
   await page.click("#inspectBtn");
-  check(await page.evaluate(() => window.studio.S.inspect) === 2, "Inspect PDU sets state.inspect to the step index");
+  check(await page.$$eval(".pdu", d => d.length) === 1 && await page.getAttribute(".pdu", "data-step") === "2" && await page.evaluate(() => !!window.studio.S.inspect), "Inspect PDU opens the map's inspector on the current step (one state.inspect)");
+  await page.click(".pdu-close");
+  check(await page.evaluate(() => window.studio.S.inspect) === null && await page.$$eval(".pdu", d => d.length) === 0, "closing the inspector clears state.inspect");
   const arpN = await page.evaluate(() => window.studio.S.sim.steps.filter(x => x.kind === "arp").length);
   check(arpN > 0 && await page.$$eval("#simEvents .sim-ev .proto", r => r.some(x => /ARP/.test(x.textContent))), "ARP rows are listed before filtering", `${arpN} ARP frames`);
   await page.uncheck('#simFilters input[data-kind="arp"]');
@@ -587,6 +598,15 @@ try {
   await host.getByLabel("Prompt command").fill("ping 10.0.0.1");
   await host.getByLabel("Prompt command").press("Enter");
   check((await host.innerText()).includes("Reply from 10.0.0.1"), "Desktop ping prints the engine reply");
+  {
+    const sim = await page.evaluate(() => { const S = window.studio.S, a = S.sim.actions[S.sim.actions.length - 1];
+      return {n: S.actions.length, ping: a && /ping/.test(a.title || a.do || JSON.stringify(a)), frames: a ? a.last - a.first + 1 : 0, step: S.step, kinds: S.sim.steps.slice(a.first, a.last + 1).map(x => x.kind), first: a.first}; });
+    check(sim.frames >= 2 && sim.kinds.includes("icmp") && sim.step >= sim.first, "a Desktop ping adds its frames to the simulation and selects the first", JSON.stringify(sim));
+    check(await page.$$eval("#map .packet-token", t => t.length) >= 1, "the Desktop ping's frame animates on the map (envelope on a cable)");
+    await page.click("#modeSim"); await page.waitForSelector("#simEvents");
+    check(await page.$$eval("#simEvents .sim-ev .proto", r => r.filter(x => /ICMP/i.test(x.textContent)).length) >= 2, "the Simulation event list shows the Desktop ping's ICMP frames");
+    await page.click("#modeRealtime");
+  }
   await captureWindow("host-command-prompt.png");
   await host.getByRole("button",{name:"Close PC1"}).click();
   await page.goto(BASE + "?lab=vlans");

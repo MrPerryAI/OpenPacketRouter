@@ -92,7 +92,7 @@ function SwitchPanel({S, n, d}) {
 export default function DevicePanel() {
   const S = useStore();
   const n = S.spec && S.spec.nodes.find(x => x.name === S.selected);
-  if (!n) return <section id="device" className="device"><h2>Device</h2><p className="hint">Click a device to see its tables, double-click it for its console. Drag to move it. Click a cable to unplug it (or plug it back in).</p></section>;
+  if (!n) return <section id="device" className="device"><h2>Device</h2><p className="hint">Click a device to see its tables, double-click it for its device window (CLI or Desktop). Drag to move it. Click a cable to unplug it (or plug it back in).</p></section>;
   const st = currentState(S), d = (st && st[n.name]) || {};
   const when = S.step >= 0 ? `As frame ${S.step + 1} leaves (each action starts with empty caches).` :
     S.an && S.an.converged ? `At rest, after the network settles (${S.an.converged} s: spanning tree, LACP, routing protocols, LLDP).` : "At rest, before any action.";

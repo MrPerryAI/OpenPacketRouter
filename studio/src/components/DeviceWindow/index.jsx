@@ -1,4 +1,4 @@
-import {useRef, useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import {useStore, portState, toggleCut, openDeviceWindow, closeDeviceWindow} from "../../store.js";
 import Config from "./Config.jsx";
 import Desktop, {Terminal} from "./Desktop.jsx";
@@ -26,11 +26,18 @@ function Physical({n, ports}) {
         {n.kind === "switch" && <small>{vlan?.trunk ? 'Trunk · '+vlan.trunk.join(", ")+(vlan.native ? ' · native '+vlan.native : '') : 'Access · VLAN '+(vlan?.access ?? 1)}</small>}</button>;
     })}</div>{!ports.length && <p>No ports configured.</p>}</>;
 }
-function DeviceWindow({S, n, depth, front}) {
-  const [tab, setTab] = useState("Physical"), box = useRef(null), drag = useRef(null);
-  const [start] = useState(() => ({left: Math.max(4,(innerWidth-720)/2 + (depth%5)*24), top: Math.max(4,(innerHeight-520)*0.36 + (depth%5)*24)}));
-  const ports = portsFor(S, n);
+// A new window starts centred-ish and steps down and right by its cascade slot (the store hands out the first free one), and is
+// clamped so the whole window starts inside the viewport.
+function startPos(slot) {
+  const w = Math.min(720, innerWidth * .98), h = Math.min(520, innerHeight * .94), off = (slot % 8) * 28;
+  return {left: Math.round(Math.max(4, Math.min(innerWidth - w - 4, (innerWidth - w) / 2 - 60 + off))), top: Math.round(Math.max(4, Math.min(innerHeight - h - 4, (innerHeight - h) * .3 + off)))};
+}
+function DeviceWindow({S, n, w, depth, front}) {
   const tabs = ["Physical", ...(n.kind === "host" ? [] : ["Config"]), "CLI", ...(n.kind === "switch" ? [] : ["Desktop"])];
+  const [tab, setTab] = useState(tabs.includes(w.tab) ? w.tab : "Physical"), box = useRef(null), drag = useRef(null);
+  useEffect(() => { if (w.req && tabs.includes(w.tab)) setTab(w.tab); }, [w.req]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const [start] = useState(() => startPos(w.slot || 0));
+  const ports = portsFor(S, n);
   return <section ref={box} role="dialog" aria-label={n.name+' device window'} className={'dw-window'+(front?' active':'')} style={{...start,zIndex:20+depth}}
     onPointerDownCapture={() => openDeviceWindow(n.name)} onFocusCapture={() => openDeviceWindow(n.name)}>
     <header className="dw-title" onPointerDown={e => {
@@ -55,6 +62,6 @@ export default function DeviceWindows() {
   return [...S.deviceWindows].sort((a,b) => a.id-b.id).map(w => {
     const i=S.deviceWindows.indexOf(w);
     const n=S.spec.nodes.find(n => n.name===w.name);
-    return n && <DeviceWindow key={w.id} S={S} n={n} depth={i} front={i===S.deviceWindows.length-1}/>;
+    return n && <DeviceWindow key={w.id} S={S} n={n} w={w} depth={i} front={i===S.deviceWindows.length-1}/>;
   });
 }

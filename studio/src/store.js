@@ -351,12 +351,21 @@ const backend = engineBackend({
 // === device windows ===
 let nextWindowId = 0;
 state.deviceWindows = [];
-export function openDeviceWindow(name) {
+/** Open (or raise) a device window. `tab` picks the tab to show ("CLI", "Desktop", ...); a new window takes the first free cascade slot. */
+export function openDeviceWindow(name, tab) {
   if (!node(name)) return;
   const windows = state.deviceWindows;
   const existing = windows.find(w => w.name === name);
-  if (existing && windows.at(-1) === existing) return;
-  set({deviceWindows: [...windows.filter(w => w !== existing), existing || {id: ++nextWindowId, name}]});
+  if (existing && windows.at(-1) === existing && !tab) return;
+  let slot = 0; if (!existing) while (windows.some(w => w.slot === slot)) slot++;
+  const w = existing ? (tab ? {...existing, tab, req: (existing.req || 0) + 1} : existing) : {id: ++nextWindowId, name, slot, tab, req: 0};
+  set({deviceWindows: [...windows.filter(x => x !== existing), w]});
+}
+/** The map's double-click: routers and switches open on their CLI tab, hosts and servers on the Desktop tab. */
+export function openDeviceDefault(name) {
+  const n = node(name); if (!n) return;
+  set({selected: name});
+  openDeviceWindow(name, n.kind === "router" || n.kind === "switch" ? "CLI" : "Desktop");
 }
 export function closeDeviceWindow(name) {
   set({deviceWindows: state.deviceWindows.filter(w => w.name !== name)});
@@ -461,8 +470,8 @@ function simInit() {
 const remember = (k, v) => { try { localStorage.setItem(k, String(v)); } catch { /* ignore */ } };
 export function setMode(mode) { if (mode !== "sim" && mode !== "realtime") return; stop(); remember("studio-mode", mode); set({mode}); }
 export function setSimInterval(ms) { const v = Math.max(100, Math.min(3000, +ms || 800)); remember("studio-sim-ms", v); set({simMs: v}); }
-/** The PDU inspector (another component) reads state.inspect: a step index, or null when closed. */
-export const inspectStep = i => set({inspect: i === null || i === undefined ? null : i});
+/** "Inspect PDU" in the Simulation panel: the same inspector as a click on an envelope (state.inspect is {pin} or null, see openInspector). */
+export const inspectStep = i => i === null || i === undefined ? closeInspector() : openInspector(i);
 /** Show every protocol (on) or none (off): the same `hidden` set the Show checkboxes edit. */
 export function setAllFilters(on) {
   const hidden = on ? new Set() : new Set(state.sim ? state.sim.steps.map(st => st.kind) : []);
@@ -497,11 +506,12 @@ export async function init() {
 /** The page's test and scripting seam: window.studio. `S` always reads the current state; assigning to it patches the state. */
 export const api = {
   S: new Proxy({}, {get: (_, k) => state[k], set: (_, k, v) => { set({[k]: v}); return true; }, has: (_, k) => k in state, ownKeys: () => Object.keys(state), getOwnPropertyDescriptor: (_, k) => ({value: state[k], enumerable: true, configurable: true})}),
-  dumpYaml, edit, addDevice, setTool, restoreAutosave, shareHash, loadShareHash, specJson, closeTab, load, rerun, goto, play, stop, setMode, inspectStep, jumpToKind, setAllFilters, setSimInterval, select, toggleCut, openConsole, runInConsole,
+  dumpYaml, edit, addDevice, setTool, restoreAutosave, shareHash, loadShareHash, specJson, closeTab, load, rerun, goto, play, stop, setMode, inspectStep, jumpToKind, setAllFilters, setSimInterval, select, toggleCut, openConsole, runInConsole, openDeviceWindow, closeDeviceWindow, openDeviceDefault,
 };
 
 // === map visuals === (PDU inspector state: `inspect` is null when closed, else {pin}: pin is a step index, or null to follow playback)
 export const openInspector = pin => set({inspect: {pin: pin === undefined || pin === state.step ? null : pin}});
 export const closeInspector = () => set({inspect: null});
 export const followInspector = () => set({inspect: {pin: null}});
+Object.assign(api, {openInspector, closeInspector});
 // === end map visuals ===

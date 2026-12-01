@@ -1,5 +1,5 @@
 import {useEffect, useMemo, useRef, useState} from "react";
-import {useStore, select, clearSelection, moveNode, saveLayout, toggleCut, deleteLink, toolClick, openConsole, portState, playbackInterval, shown} from "../store.js";
+import {useStore, select, clearSelection, moveNode, saveLayout, toggleCut, deleteLink, toolClick, openConsole, openDeviceDefault, portState, playbackInterval, shown} from "../store.js";
 import {vlanColor} from "../constants.js";
 import DeviceIcon, {iconHalf} from "./DeviceIcon.jsx";
 import PacketToken from "./PacketToken.jsx";
@@ -136,9 +136,9 @@ function Device({S, n}) {
   const st = S.sim.steps[S.step], busy = !!st && st.to === n.name, fp = footprint(n), cap = caption(n);
   const cls = `node ${n.kind}${S.selected === n.name ? " selected" : ""}${S.pending === n.name ? " pending" : ""}${busy ? " busy" : ""}`;
   return <g className={cls} data-node={n.name} transform={`translate(${p.x},${p.y})`} tabIndex={0} role="button"
-    aria-label={`${n.kind} ${n.name}${S.selected === n.name ? ", selected" : ""}. Enter selects, C opens the console, arrow keys move it.`}
+    aria-label={`${n.kind} ${n.name}${S.selected === n.name ? ", selected" : ""}. Enter selects, double-click opens its device window, C opens the console, arrow keys move it.`}
     onPointerDown={e => S.tool === "select" ? startDrag(e, n.name) : toolClick(n.name)}
-    onDoubleClick={() => openConsole(n.name)} onKeyDown={e => nodeKey(e, S, n.name)}>
+    onDoubleClick={() => openDeviceDefault(n.name)} onKeyDown={e => nodeKey(e, S, n.name)}>
     <rect className="halo" x={-fp.hw - 9} y={-fp.hh - 9} width={fp.hw * 2 + 18} height={fp.hh * 2 + 18} rx={14} />
     <DeviceIcon node={n} />
     <text className="name" y={fp.hh + 15}>{n.name}</text>
