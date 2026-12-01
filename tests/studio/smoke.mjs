@@ -1,26 +1,34 @@
-// Browser smoke test for the Studio (studio/), served as static files from the repository root.
+// Browser smoke test for the Studio (studio/, React + Vite), run against the BUILT app in studio/dist.
 //   node tests/studio/smoke.mjs            (SCREENSHOT=dir to save a picture of each lab)
-// Needs the `playwright` package and a Chromium it can launch.
+// Builds first (npm run studio:build) unless STUDIO_PREBUILT=1 says dist/ is already fresh (CI builds in its own step).
+// Needs the `playwright` package, a Chromium it can launch, and `npm ci --prefix studio` done once.
 import {createRequire} from "node:module";
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
+import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 
 const {chromium} = createRequire(import.meta.url)("playwright");
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const dist = path.join(root, "studio", "dist");
+if (process.env.STUDIO_PREBUILT !== "1") {
+  const b = spawnSync("npm", ["run", "studio:build"], {cwd: root, stdio: "inherit"});
+  if (b.status !== 0) { console.log("FAIL the Studio build"); process.exit(1); }
+}
+if (!fs.existsSync(path.join(dist, "index.html"))) { console.log("FAIL studio/dist/index.html is missing: run npm run studio:build"); process.exit(1); }
 let failures = 0;
 const check = (ok, what, detail = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${what}${detail ? "  (" + detail + ")" : ""}`); if (!ok) failures++; };
 
 const TYPES = {".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".md": "text/markdown"};
 const server = http.createServer((req, res) => {
-  const p = path.join(root, decodeURIComponent(new URL(req.url, "http://x").pathname));
+  const p = path.join(dist, decodeURIComponent(new URL(req.url, "http://x").pathname));
   const f = p.endsWith("/") ? path.join(p, "index.html") : p;
-  if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end(); }
+  if (!f.startsWith(dist) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end(); }
   res.writeHead(200, {"content-type": TYPES[path.extname(f)] || "application/octet-stream"}); fs.createReadStream(f).pipe(res);
 });
 await new Promise(r => server.listen(0, "127.0.0.1", r));
-const BASE = `http://127.0.0.1:${server.address().port}/studio/`;
+const BASE = `http://127.0.0.1:${server.address().port}/`;   // the built app: studio/dist, with examples/ and docs/labs/ copied beside it
 
 const labs = fs.readdirSync(path.join(root, "examples")).filter(d => fs.existsSync(path.join(root, "examples", d, "spec.json"))).sort();
 const shots = process.env.SCREENSHOT;
@@ -223,8 +231,7 @@ try {
 
   // panels for newer engine features
   // student guides: every lab with a README shows it, commands get run buttons that reach the console
-  const {renderGuide} = await import(path.join(root, "studio", "guide.js"));
-  const safe = renderGuide("<script>x</script> [a](javascript:alert(1)) [b](https://x.test) [ok](other.md) `show ip route`", ["R"], "R");
+  const safe = await page.evaluate(() => window.studio.renderGuide("<script>x</script> [a](javascript:alert(1)) [b](https://x.test) [ok](other.md) `show ip route`", ["R"], "R"));
   check(!/<script|href="javascript|href="https/.test(safe) && /href="other.md"/.test(safe) && /data-device="R"/.test(safe), "the guide renderer escapes HTML and keeps only relative links");
   const labsWithGuide = fs.readdirSync(path.join(root, "examples")).filter(d => fs.existsSync(path.join(root, "examples", d, "README.md")) && fs.existsSync(path.join(root, "examples", d, "spec.json")));
   let guideButtons = 0, guideBad = [];
@@ -391,7 +398,7 @@ try {
   check(await page.evaluate(() => window.studio.S.sim.steps.some(st => /window 0 B \(full/.test(st.desc))), "a zero window is called out in the frame description");
   const tcpSpec = JSON.parse(fs.readFileSync(path.join(root, "examples/tcp/spec.json"), "utf8"));
   const recRuns = await page.evaluate(async spec => {
-    const {simulate} = await import("./sim.js"), acts = [{do: "tcp", src: "CLIENT", dst: "10.2.0.10", port: 7, size: 3000}];
+    const {simulate} = window.studio.sim, acts = [{do: "tcp", src: "CLIENT", dst: "10.2.0.10", port: 7, size: 3000}];
     const n = r => r.steps.filter(s => /retransmission|duplicate ACK/.test(s.desc)).length;
     const clean = simulate(spec, acts);
     spec.links[0].push(5, {loss: {toBad: 1, toGood: 1, inBad: 1, inGood: 0}});
@@ -400,7 +407,7 @@ try {
   check(recRuns.hops > 20 && recRuns.clean === 0, "a multi-hop TCP transfer without loss has no retransmission or duplicate-ACK flags", JSON.stringify(recRuns));
   check(recRuns.lossy > 0, "the same transfer over a lossy cable is flagged", JSON.stringify(recRuns));
   const rec = await page.evaluate(async () => {
-    const {tcpRecovery} = await import("./sim.js"); const st = new Map();
+    const {tcpRecovery} = window.studio.sim; const st = new Map();
     const fr = (flags, seq, ack, len) => ({type: "ipv4", ip: {src: "a", dst: "b", proto: "tcp", tcp: {sport: 1, dport: 2, flags, seq, ack, len, win: 100}}});
     return [fr("PA", 1, 1, 10), fr("PA", 11, 1, 10), fr("PA", 1, 1, 10), fr("A", 1, 11, 0), fr("A", 1, 11, 0), fr("A", 1, 11, 0), fr("A", 1, 11, 0)].map(f => tcpRecovery(st, f));
   });

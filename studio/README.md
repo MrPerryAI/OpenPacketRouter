@@ -1,14 +1,18 @@
 # OpenPacketRouter Studio
 
-A browser front end for the engine. Plain HTML, CSS and ES modules: no build step, no dependencies. The page
-imports `engine/src` directly, so it always runs the same engine as the CLI and the Linux validators.
+A browser front end for the engine, written in React 18 with Vite (plain JavaScript, no UI kit). The page imports `engine/src`
+and `cli/src` directly, so it always runs the same engine as the CLI and the Linux validators.
 
 ```bash
-npm run studio                 # = python3 -m http.server 8640, from the repository root
-open http://localhost:8640/studio/            # or ?lab=loop-no-stp to start on a lab
+npm ci --prefix studio         # once: React, Vite and its React plugin (lockfile: studio/package-lock.json)
+npm run studio                 # Vite dev server from the repository root, http://127.0.0.1:8640/  (or ?lab=loop-no-stp)
+npm run studio:build           # production build into studio/dist (static files; serve them with any web server)
+node tests/studio/smoke.mjs    # builds, serves studio/dist and drives it with Playwright
 ```
 
-Serve the repository root (not `studio/`): the page loads `../engine/src/*.js` and `../examples/*/`.
+`vite.config.js` lets Vite read outside `studio/` (`server.fs.allow`), serves `examples/` and `docs/labs/` in development, copies
+them into `dist/` for a build, and gives the bundle `cli/src/engine-modules.js` as static imports (the CLI itself is untouched).
+Use `base: "./"` paths, so `dist/` works from any folder or URL.
 
 ## What it does
 
@@ -42,7 +46,7 @@ Serve the repository root (not `studio/`): the page loads `../engine/src/*.js` a
   interface addresses (`10.0.0.1/24` or `dhcp`), default gateway, and for a switch the VLAN of each port (`10` for
   access, `trunk 10,20 native 1`). Every edit goes through the same spec validator as `openpacketrouter check`; one it
   refuses is reported with its path and nothing changes. Actions that no longer fit the network are dropped.
-  The pure edit functions live in `editor.js`.
+  The pure edit functions live in `src/editor.js`.
 - **Save and export**: *Save spec* downloads the network as spec JSON (what the editor and the console changed),
   *Save actions* the actions; *Open spec…* reads such a file back. Every change is also autosaved in the browser's
   storage (a failure to save is ignored); *Restore autosave* appears in the header when one exists. *Share link* copies a link with the network, its actions and the map layout deflated into the URL hash (no server; opening it restores everything, a link over 32,000 characters is refused with a message). *Save YAML* downloads the spec as YAML;
@@ -87,22 +91,24 @@ Serve the repository root (not `studio/`): the page loads `../engine/src/*.js` a
 
 | File | What |
 |---|---|
-| `index.html`, `style.css` | The page |
-| `app.js` | Drawing, playback, panels, file loading |
-| `sim.js` | Runs a spec + actions and records frames, reasons and device tables per step (no DOM; Node can import it) |
-| `editor.js` | Pure spec edits behind the topology editor (add/remove devices and cables, rename, addresses, VLANs) |
-| `layout.js` | Automatic placement of devices |
-| `examples.js` | Built-in list of labs (used until `examples/index.json` exists) |
+| `index.html`, `vite.config.js`, `package.json` | Vite entry, build configuration, dependencies |
+| `src/main.jsx` | Mounts the app and defines `window.studio` (the seam the tests use) |
+| `src/store.js` | All state and the actions that change it (a small external store, `useStore()`); the old `app.js` logic |
+| `src/components/` | `Toolbar` (top bar, storm badge), `Editor` (topology palette, device edit form), `Map` (SVG map, cables, ports, `PacketToken` layer), `DeviceIcon` (the one component that draws a device), `PacketToken`, `Playback` (player, legend, filters, decision text), `ActionsPanel` (actions, lose-one-segment, event list), `DevicePanel` (all the tables), `Console` (tabs, draggable window), `Guide` (guide and "checked against" badge) |
+| `src/sim.js` | Runs a spec + actions and records frames, reasons and device tables per step (no DOM; Node can import it) |
+| `src/editor.js`, `src/layout.js`, `src/guide.js`, `src/validated.js`, `src/examples.js` | Pure spec edits, automatic placement, the guide's Markdown subset, the "checked against" table, the built-in lab list |
+| `src/style.css` | Light theme: `--opr-*` surface variables and one `--pkt-<kind>` color per protocol |
+| `src/assets/icons/` | Where the SVG device icons go (the map draws simple shapes until then) |
 
-Tests: `node tests/studio/smoke.mjs` (Playwright, headless Chromium) loads every lab, plays, steps, opens the
+Tests: `node tests/studio/smoke.mjs` (Playwright, headless Chromium, against the built `studio/dist`) loads every lab, plays, steps, opens the
 panels, cuts a cable and drives the console. For every lab it also checks that each frame has a description without
 `undefined`/`NaN`, that each frame kind has a filter checkbox, and that every device panel opens at the last frame. It runs in CI.
 
 - **Student guide**: choosing an example lab shows its `README.md` in a "Student guide" box at the top of the side column (hidden when
-  the lab has none). It is rendered by `guide.js`, a small Markdown subset: raw HTML never reaches the page and only relative links
+  the lab has none). It is rendered by `src/guide.js`, a small Markdown subset: raw HTML never reaches the page and only relative links
   stay links. A command in backticks or a code block that starts with `show`, `ping` or `traceroute` gets a "▶ run on R" button that
   opens that device's console tab and runs it. The device is the last one the text names ("On R: ...", `R`, **R**), else the first router.
 
 A walk-through with pictures for teachers and students is in [docs/studio-guide.md](../docs/studio-guide.md).
-- **Full guide and "checked against real Linux"**: the guide box shows the lab's full guide from `docs/labs/<lab>.md` when there is one (else the README next to `spec.json`). A badge above it lists, for each feature the open network uses, the real software it was compared with (OSPF: FRRouting ospfd, NAT: nftables with conntrack, and so on; the map is in `studio/validated.js`).
+- **Full guide and "checked against real Linux"**: the guide box shows the lab's full guide from `docs/labs/<lab>.md` when there is one (else the README next to `spec.json`). A badge above it lists, for each feature the open network uses, the real software it was compared with (OSPF: FRRouting ospfd, NAT: nftables with conntrack, and so on; the map is in `studio/src/validated.js`).
 - **OSPF area ranges**: an ABR with `ospf.ranges` lists each active range in its OSPF routes as an "area range (discard)" route, the blackhole the router installs for the summary.

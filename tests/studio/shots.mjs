@@ -1,26 +1,29 @@
-// Captures the screenshots used by docs/studio-guide.md into docs/img/studio/.
-//   node tests/studio/shots.mjs        (needs the `playwright` package and a Chromium it can launch)
+// Captures the screenshots used by docs/studio-guide.md into docs/img/studio/ (or into $SHOTS_DIR), from the built app in studio/dist.
+//   node tests/studio/shots.mjs        (builds first unless STUDIO_PREBUILT=1; needs `playwright` and a Chromium it can launch)
 import {createRequire} from "node:module";
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
+import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 
 const {chromium} = createRequire(import.meta.url)("playwright");
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const out = path.join(root, "docs", "img", "studio"); fs.mkdirSync(out, {recursive: true});
+const dist = path.join(root, "studio", "dist");
+if (process.env.STUDIO_PREBUILT !== "1" && spawnSync("npm", ["run", "studio:build"], {cwd: root, stdio: "inherit"}).status !== 0) process.exit(1);
+const out = process.env.SHOTS_DIR || path.join(root, "docs", "img", "studio"); fs.mkdirSync(out, {recursive: true});
 const TYPES = {".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".md": "text/markdown"};
 const server = http.createServer((req, res) => {
-  const p = path.join(root, decodeURIComponent(new URL(req.url, "http://x").pathname));
+  const p = path.join(dist, decodeURIComponent(new URL(req.url, "http://x").pathname));
   const f = p.endsWith("/") ? path.join(p, "index.html") : p;
-  if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end(); }
+  if (!f.startsWith(dist) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end(); }
   res.writeHead(200, {"content-type": TYPES[path.extname(f)] || "application/octet-stream"}); fs.createReadStream(f).pipe(res);
 });
 await new Promise(r => server.listen(0, "127.0.0.1", r));
-const BASE = `http://127.0.0.1:${server.address().port}/studio/`;
+const BASE = `http://127.0.0.1:${server.address().port}/`;
 const browser = await chromium.launch({args: process.platform === "darwin" ? ["--single-process"] : []});
 try {
-  const page = await (await browser.newContext({viewport: {width: 1200, height: 800}})).newPage();
+  const page = await (await browser.newContext({viewport: {width: 1440, height: 900}})).newPage();
   const ready = async lab => { await page.goto(BASE + "?lab=" + lab); await page.waitForFunction(() => document.body.dataset.ready === "1"); await page.waitForTimeout(400); };
   const shot = async (name, clip) => { await page.screenshot({path: path.join(out, name + ".png"), ...(clip ? {clip} : {})}); console.log("saved", name); };
 
@@ -40,7 +43,7 @@ try {
   await ready("nat-lab");                                              // 6: the student guide with its run buttons
   await page.evaluate(() => window.studio.select("R"));
   await page.evaluate(() => document.querySelector("#guideBody").scrollTo(0, 99999));
-  await shot("6-student-guide", {x: 820, y: 100, width: 370, height: 420});
+  await page.locator("#guideBox").screenshot({path: path.join(out, "6-student-guide.png")}); console.log("saved 6-student-guide");
   await ready("routed-lan-dns");                                       // 5: the editor
   await page.evaluate(() => window.studio.load({version: 1, name: "My network", nodes: [], links: []}, [], "mine"));
   await page.click('[data-add="switch"]'); await page.click('[data-add="host"]'); await page.click('[data-add="host"]');
@@ -60,10 +63,10 @@ try {
   await page.evaluate(() => window.studio.goto(window.studio.S.sim.steps.length - 1));
   await page.waitForTimeout(300);
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.setViewportSize({width: 1200, height: 1150});             // tall enough to show the Show checkboxes and the event list
+  await page.setViewportSize({width: 1440, height: 1250});             // tall enough to show the Show checkboxes and the event list
   await page.waitForTimeout(300);
   await shot("9-filters");
-  await page.setViewportSize({width: 1200, height: 800});
+  await page.setViewportSize({width: 1440, height: 900});
   await ready("ospf-areas");                                           // 10: a routing protocol's panel
   await page.evaluate(() => { const S = window.studio.S; window.studio.select("R2"); window.studio.goto(S.sim.steps.length - 1); });
   await page.waitForTimeout(300);

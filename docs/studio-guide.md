@@ -3,8 +3,8 @@
 Studio is the browser workspace for OpenPacketRouter: you build or open a network, run actions on it, and watch every frame travel
 across the cables. It runs the same engine as the command line, so what you see is what `openpacketrouter run` would print.
 
-Start it from the repository root with any static file server, for example `python3 -m http.server 8000`, then open
-`http://localhost:8000/studio/`. Nothing is installed and nothing leaves your computer.
+Start it from the repository root with `npm run studio` (after `npm ci --prefix studio` once), then open
+`http://127.0.0.1:8640/`. Nothing leaves your computer.
 
 ## 1. Open a lab
 

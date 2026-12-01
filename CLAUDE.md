@@ -20,8 +20,8 @@ roadmap). Vision: docs/vision.md.
 - `cli/` — the device CLI (modes, `?`, Tab, `| json`, data-driven command files, OpenConfig-shaped model, engine
   backend; Linux/FRR/OpenWrt renderers). Design: `docs/cli-design.md`. Help text is our own: never copy Cisco IOS
   or FRRouting (GPL) code or text. A new spec key needs a command, or `cli/test/roundtrip.test.js` fails.
-- `studio/` — the browser front end for the engine (plain ES modules, no build step): serve the repository root
-  (`npm run studio`) and open http://localhost:8640/studio/. Smoke test: `tests/studio/smoke.mjs`.
+- `studio/` — the browser front end for the engine (React + Vite): start the dev server
+  (`npm run studio`) and open http://127.0.0.1:8640/ (`npm run studio:build` makes studio/dist). Smoke test: `tests/studio/smoke.mjs`.
 - `server/` + `Dockerfile` + `compose.yaml` — class server (lab + shared scoreboard), no dependencies.
 
 ## Checks (all must pass before pushing)

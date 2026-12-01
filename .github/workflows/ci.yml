@@ -38,7 +38,10 @@ jobs:
           node tests/web/smoke.mjs
       - name: Studio smoke test
         if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
-        run: node tests/studio/smoke.mjs
+        run: |
+          npm ci --prefix studio
+          npm run studio:build
+          STUDIO_PREBUILT=1 node tests/studio/smoke.mjs
       - name: Release check (README quick start commands run; npm pack contents)
         if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
         run: node tests/quickstart/run.mjs

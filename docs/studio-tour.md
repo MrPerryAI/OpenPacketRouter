@@ -1,6 +1,6 @@
 # Studio tour
 
-A short look at what the Studio does. Start it with `npm run studio` from the repository root and browse to `localhost:8640/studio/`. The longer walk-through is [studio-guide.md](studio-guide.md). Every picture here is produced by `node tests/studio/shots.mjs`.
+A short look at what the Studio does. Start it with `npm run studio` from the repository root and browse to `http://127.0.0.1:8640/`. The longer walk-through is [studio-guide.md](studio-guide.md). Every picture here is produced by `node tests/studio/shots.mjs`.
 
 ![The VRRP gateway lab mid-run](img/studio/11-hero.png)
 
