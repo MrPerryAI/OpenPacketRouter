@@ -413,6 +413,7 @@ def compare(name, eng, kr):
                 d["keepalives"] = {c: {"engine": eka.get(c), "linux": kka.get(c)} for c in sorted(set(eka) | set(kka)) if eka.get(c) != kka.get(c)}
                 kt_ = lambda win: {c: [round(q["t"] - win[0]["t"], 3) for q in win if q["cable"] == c and q["type"] == "keepalive"][:5] + [q["t"] - win[0]["t"] for q in win if q["cable"] == c and q["type"] == "keepalive"][-1:] for c in sorted({q["cable"] for q in win})}
                 d["keepalive times"] = {"engine": kt_(ewin), "linux": kt_(kwin)}
+                if os.environ.get("BGP_DIAG"): d["keepalive all"] = {"snapshot t": [es["t"], ks["t"]], "engine": {c: [round(q["t"], 3) for q in ewin if q["cable"] == c and q["type"] == "keepalive"] for c in d["keepalives"]}, "linux": {c: [round(q["t"], 3) for q in kwin if q["cable"] == c and q["type"] == "keepalive"] for c in d["keepalives"]}}
             detail[f'{name}: {es["snapshot"]}'] = d
     for ep_, kp_ in zip([s for s in eng["steps"] if "ping" in s], [s for s in kr["steps"] if "ping" in s]):
         e, k = l3.comparable(ep_["result"]), l3.comparable(kp_["result"]); ok = e == k
@@ -420,6 +421,33 @@ def compare(name, eng, kr):
         rows.append((name, what, ("ok" if e.get("ok") else e.get("error", "?")) + (f' from {e["from"]}' if e.get("from") else ""), "result", "✓" if ok else "✗"))
         if not ok: detail[f"{name}: {what}"] = {"engine": e, "linux": k}
     return rows, detail
+
+
+def keepalive_phase(spec, kr):
+    """How bgpd's keepalive timers really ran in this Linux run: {router: {neighbor ip: {"period", "last"}}}. Two arbitrary facts decide how many KEEPALIVEs
+    cross a cable in a window and how many a router has queued when its cable is cut, so the engine must have the ones this run had:
+      - period: bgpd's timer ticks a few milliseconds late (an interval of 1.003 to 1.010 s for a 1 s keepalive, depending on the host) and over tens of
+        seconds the lateness decides whether one more KEEPALIVE fits a window. It is the median gap between consecutive KEEPALIVEs one router sent to one
+        neighbor over the whole run (gaps of half to one and a half configured intervals, which leaves out the queued ones sent together at a cable's return);
+      - last: when it last fired before the first cable cut (the instant is arbitrary against the other end's hold timer), relative to the cut (the engine's
+        cut happens at its own time, a ping or so after the step's wait, so only the distance to the cut carries over); None when the run has no cut.
+    Read from the capture, never guessed; a session with no KEEPALIVE gets nothing (the engine keeps the configured interval)."""
+    owner = {i.split("/")[0]: n["name"] for n in spec["nodes"] for i in n["ifaces"].values()}
+    cfg = {n["name"]: n["bgp"] for n in spec["nodes"] if n.get("bgp")}
+    cuts = [s["t"] for s in kr["steps"] if "link" in s]; end = min(cuts) if cuts else None
+    ts = {}
+    for p in kr["packets"]:
+        if p["type"] == "keepalive": ts.setdefault((p["src"], p["dst"]), []).append(p["t"])
+    out = {}
+    for (src, dst), x in ts.items():
+        r = owner.get(src); b = cfg.get(r); nb = next((n for n in (b or {}).get("neighbors", []) if n["ip"] == dst), None)
+        if not nb: continue
+        tm = {**(b.get("timers") or {}), **(nb.get("timers") or {})}; iv = tm.get("keepalive") or tm.get("hold", 180) // 3
+        gaps = sorted(q - p for p, q in zip(x, x[1:]) if iv / 2 < q - p < iv * 1.5)
+        if not gaps: continue
+        before = [t for t in x if end is None or t < end]
+        out.setdefault(r, {})[dst] = {"period": round(gaps[len(gaps) // 2], 4), "last": round(before[-1] - end, 4) if end is not None and before else None}
+    return out
 
 
 def update_order(run):
@@ -446,7 +474,10 @@ def main():
         print(f"inner run exit {res.returncode}, stdout {len(res.stdout)} bytes; stderr (last 4000):\n{res.stderr[-4000:]}", file=sys.stderr); return 1
     rows, detail = [], {}
     for name in names:
-        eng = json.loads(l3.sh("node", str(ROOT / "engine" / "tools" / "run_bgp.mjs"), str(netfile(name)), str(HERE / f"{name}.steps.json")))
+        phase = keepalive_phase(json.loads(netfile(name).read_text()), kern[name])
+        phase_file = Path(tempfile.mkdtemp(prefix="bgp-phase-")) / "phase.json"; phase_file.write_text(json.dumps(phase))
+        print(f"keepalive timer phase {name} (read from bgpd's capture, given to the engine): " + json.dumps(phase, separators=(",", ":")))
+        eng = json.loads(l3.sh("node", str(ROOT / "engine" / "tools" / "run_bgp.mjs"), str(netfile(name)), str(HERE / f"{name}.steps.json"), str(phase_file)))   # bgpd's keepalive timer phase is told to the engine, per bgpd run
         nrows, ndetail = compare(name, eng, kern[name])
         print(f"UPDATE order {name} (diagnostic, not compared): " + json.dumps({"linux": update_order(kern[name]), "engine": update_order(eng)}, separators=(",", ":")))
         rows += nrows; detail.update(ndetail)

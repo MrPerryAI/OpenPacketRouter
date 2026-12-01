@@ -26,7 +26,7 @@ import {Stp} from "./stp.js";
 import {Rstp} from "./rstp.js";
 import {Channel, LACP_MAC} from "./lacp.js";
 import {dhcpServer, dhcpRelay} from "./dhcp.js";
-import {tcpInput, tcpIcmpError} from "./tcp.js";
+import {tcpInput, tcpIcmpError, tcpLinkUp} from "./tcp.js";
 import {BROADCAST_MAC, ipToInt, intToIp, parseCidr, inSubnet, macFor} from "./addr.js";
 import {shape, Police, lossModel} from "./link.js";
 import {Bgp} from "./bgp.js";
@@ -291,6 +291,7 @@ export class IpNode extends Device {
       }
     }
     if (this.ospf) this.ospf.linkChange(ifname, up); if (this.bgp) this.bgp.linkChange(ifname, up); if (this.rip) this.rip.linkChange(ifname, up); if (this.ripng) this.ripng.linkChange(ifname, up); if (this.lldp) this.lldp.linkChange(ifname, up); if (this.vrrp) this.vrrp.linkChange(ifname, up);
+    if (up) tcpLinkUp(this, ifname);
   }
   /** Add interface n with address cidr ("dhcp": the address comes from DHCP, dhcp.js). "eth0.10" is an
    *  802.1Q subinterface: it shares eth0's MAC and cable, and sends and receives VLAN 10 tagged frames. */
@@ -509,8 +510,9 @@ export class Network {
     a.link = b.link = l; a.peer = b; b.peer = a; this.links.push(l); return l;
   }
   setLink(aRef, up) {
-    const [n, i] = aRef.split(":"); const iface = this.node(n).ifaces[i]; iface.link.up = up;
+    const [n, i] = aRef.split(":"); const iface = this.node(n).ifaces[i]; if (!up && iface.link.up) iface.link.downEnd = iface; iface.link.up = up;   // downEnd: the end that was set down (the other end only lost carrier)
     for (const e of [iface, iface.peer]) e.node.linkChange(e.name, up);   // switches running STP react to carrier
+    if (up) iface.link.downEnd = null;
   }
 
   _transmit(node, ifname, frame) {

@@ -28,6 +28,7 @@
 import {ipToInt, parseCidr, inSubnet} from "./addr.js";
 import {tcpListen, tcpConnect, tcpWrite, tcpClose, tcpAbort} from "./tcp.js";
 
+const LINK_UP_DIAL = 0.015;   // seconds from carrier to SYN in bgpd (14-17 ms on Linux)
 const PORT = 179, ORIGIN = {igp: 0, egp: 1, incomplete: 2};
 const cmpIp = (a, b) => ipToInt(a) - ipToInt(b);
 const MSG_LEN = m => ({open: 29 + 20, keepalive: 19, notification: 21, update: 23 + 4 * (m.nlri || []).length + 4 * (m.withdrawn || []).length + (m.attrs ? 20 + 4 * m.attrs.asPath.length : 0)})[m.type];
@@ -71,8 +72,12 @@ export class Bgp {
   /** Every second: does a `network` prefix come or go, does a next hop become reachable or not. */
   _scan() { if (!this.started) return; this._originate(); this._after(1, () => this._scan()); }
   linkChange(ifname, up) {
-    if (!this.started || up) return;
+    if (!this.started) return;
     const i = this.node.ifaces[ifname]; if (!i || !i.ip) return;
+    if (up) {   // bgpd hears of the connected route coming back and dials a neighbor on that subnet at once, without waiting for its ConnectRetry timer (a passive neighbor still only listens)
+      for (const p of this.peers.values()) if (!p.passive && p.state !== "Established" && !p.cur && inSubnet(p.ip, i.net, i.mask)) this._arm(p, "connect", LINK_UP_DIAL, () => this._connect(p));
+      return;
+    }
     for (const p of this.peers.values()) if (p.ebgp && p.state !== "Idle" && inSubnet(p.ip, i.net, i.mask)) { this.log("bgp", `${ifname} lost carrier: session with ${p.ip} ends`); this._down(p, false); }
     this._originate();
   }
@@ -116,7 +121,7 @@ export class Bgp {
       if (c.role === "out" || !p.cands.some(x => x.role === "out")) this._disarm(p, "connect");
       this._openOn(p, c);
     }
-    else if (ev === "data") { if (data && data.bgp) this._recv(p, c, data.bgp); }
+    else if (ev === "data") { if (data && data.bgp) for (const m of [data.bgp, ...(data.then || [])]) { if (c.dead) break; this._recv(p, c, m); } }   // one segment can carry several messages (a retransmission merges them)
     else if (ev === "eof" || ev === "reset") { if (p.cur === c) this._down(p, false); else this._gone(p, c); }
     else if (ev === "refused" || ev === "icmp") { if (p.cur === c) return; this._gone(p, c); }
   }
@@ -168,11 +173,25 @@ export class Bgp {
     });
   }
   _armHold(p) { if (p.hold) this._arm(p, "hold", p.hold, () => { this.log("bgp", `neighbor ${p.ip}: hold timer expired`); this._send(p, {type: "notification", code: 4, sub: 0}); this._down(p, true); }); }
-  _armKeepalive(p) { if (p.keepalive) this._arm(p, "keepalive", p.keepalive, () => { this._send(p, {type: "keepalive"}); this._armKeepalive(p); }); }
+  /** bgpd's keepalive timer does not run at exactly the configured interval: each tick is a few milliseconds late (an interval is 1.003 to 1.010 s for a 1 s
+   *  keepalive, depending on the host) and the lateness adds up over a window of tens of seconds, so no fixed phase holds for a whole run. Two facts about a run
+   *  decide how many KEEPALIVEs are sent in a window and how many a router has queued when its cable is cut (see the cable-cut note in validate/bgp/README.md),
+   *  and both are arbitrary against everything else, so the validator reads them from the Linux capture and says them here:
+   *  `keepalivePhase(ip, period, t)` makes the keepalive timer of the session with neighbor `ip` tick every `period` seconds instead of the configured interval
+   *  (null keeps it), and, when t is not null, send one KEEPALIVE at t seconds on the network clock (the one in the interval before t is moved to t) and the next
+   *  ones t + k * period, until that session ends. Ticks before that run on their own schedule. */
+  keepalivePhase(ip, period, t) { const p = this.peers.get(ip); if (p) { p.kaPeriod = period; p.kaAnchor = t; } }
+  _armKeepalive(p) {
+    if (!p.keepalive) return;
+    const iv = p.kaPeriod || p.keepalive, now = this.net.time; let dt = iv;
+    if (p.kaAnchor != null && now >= p.kaAnchor - 1.5 * iv) dt = p.kaAnchor + Math.ceil((now + 0.5 * iv - p.kaAnchor) / iv - 1e-9) * iv - now;
+    this._arm(p, "keepalive", dt, () => { this._send(p, {type: "keepalive"}); this._armKeepalive(p); });
+  }
   /** End a session: forget its routes, close the connection (FIN if the cable lets it out), retry later. */
   _down(p, close) {
     const had = p.state === "Established";
     for (const n of ["hold", "keepalive"]) this._disarm(p, n);
+    p.kaAnchor = null;
     this.initPending.delete(p);
     for (const c of [...p.cands]) this._kill(p, c, false);
     if (p.conn) { const c = p.conn; p.conn = null; p.cur = null; if (close) tcpClose(c); else tcpAbort(c); }
@@ -266,6 +285,7 @@ export class Bgp {
     return {origin: b.origin, asPath: [...b.asPath], nextHop: b.from === null || p.nextHopSelf ? mine : b.nextHop, localPref: b.localPref};
   }
   _sendAll(p) {
+    if (!this.node.route(p.ip, true)) return;   // no route to the neighbor (cable cut, the session still waits for its hold timer): nothing is said, nothing is withdrawn
     const want = new Map();
     for (const [cidr, b] of this.best) { const a = this._export(p, b); if (a) want.set(cidr, JSON.stringify(a)); }
     const withdrawn = [...p.adjOut.keys()].filter(c => !want.has(c)).sort();
