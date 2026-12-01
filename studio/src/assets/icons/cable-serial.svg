@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 32" role="img" aria-label="Serial WAN cable">
+  <g stroke="var(--opr-line, #1f4e5a)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M12 16h6l2-5 4 10 4-10 2 5h6" stroke="var(--opr-line, #1f4e5a)" stroke-width="6" fill="none"/>
+    <path d="M12 16h6l2-5 4 10 4-10 2 5h6" stroke="#d92d20" stroke-width="2.8" fill="none"/>
+    <path d="M2 9h10l-2 14h-6z" fill="var(--opr-body, #f3efe6)"/><circle cx="5.4" cy="13" r=".9" fill="var(--opr-line, #1f4e5a)" stroke="none"/><circle cx="8.6" cy="13" r=".9" fill="var(--opr-line, #1f4e5a)" stroke="none"/><circle cx="7" cy="18" r=".9" fill="var(--opr-line, #1f4e5a)" stroke="none"/>
+    <path d="M36 9h10l-2 14h-6z" fill="var(--opr-body, #f3efe6)"/><circle cx="39.4" cy="13" r=".9" fill="var(--opr-line, #1f4e5a)" stroke="none"/><circle cx="42.6" cy="13" r=".9" fill="var(--opr-line, #1f4e5a)" stroke="none"/><circle cx="41" cy="18" r=".9" fill="var(--opr-line, #1f4e5a)" stroke="none"/>
+  </g>
+</svg>

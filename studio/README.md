@@ -30,7 +30,7 @@ Use `base: "./"` paths, so `dist/` works from any folder or URL.
   show the moment of the current frame (or the network at rest, after spanning tree settles).
 - **Storm badge**: the engine's storm math (`stormAnalysis`) on the network as cabled now: no loop (ρ = 0),
   broadcasts circulate (ρ = 1), or a storm (ρ > 1) with its growth rate and doubling time. A teaching model.
-- **Cut a cable**: click it to unplug it (✂) and run everything again; click again to plug it back in.
+- **Cables**: the *Cables* palette (Auto, Straight, Crossover, Fiber, Serial, Console) enters cable mode (Esc leaves it). Clicking a device opens a port picker listing all its ports (used ones greyed with what they connect to, ports of the wrong media disabled with a tooltip, plus an add-port row); after the first pick a rubber band follows the mouse. Auto skips the pickers and takes the right cable and next free ports. Serial asks which end is DCE (and a clock rate). Console joins a PC to a router or switch (no packets; the PC's Desktop gets a Terminal tool). Clicking a cable only selects it: an info card shows its ends, type, delay and state (with the reason when it is down) and offers Unplug/Replug, Change cable type and Delete. Spec fields follow the cable contract (`opts.cable`, `dce`, `consoles`, `media`, `clockRate`); until the engine accepts them, `src/cables.js` `forEngine()` keeps them out of what is sent to the engine. Parallel cables fan out by link index, so they never jump.
 - **Console**: double-click a device (or "Open console" in its panel) for the project's CLI (`cli/`, Apache-2.0) on
   that device: `R1>`, `enable`, `configure terminal`, `interface eth1`, `R1(config-if)#`. Words abbreviate to any
   unique prefix, `?` lists what can come next, Tab completes, ↑/↓ recall history, Ctrl+Z ends configuration, `do`
@@ -40,8 +40,7 @@ Use `base: "./"` paths, so `dist/` works from any folder or URL.
   unplugs its cable, and `ping` and `traceroute` add their frames to the player. Each device you open gets its own tab (own history and mode); ✕ on a tab closes it. Commands: see `cli/README.md` and
   `docs/cli-design.md`.
 
-- **Topology editor**: the toolbar above the map adds a switch, router, host or server. The *Cable* tool joins two
-  devices (click one, then the other) on the next free ports; the *Delete* tool removes a cable or a device (with its
+- **Topology editor**: the toolbar above the map adds a switch, router, host or server. The *Cables* palette joins two devices; the *Delete* tool removes a cable or a device (with its
   cables); *Select* is the usual mode. The device panel has an *Edit* form: hostname (cables follow a rename),
   interface addresses (`10.0.0.1/24` or `dhcp`), default gateway, and for a switch the VLAN of each port (`10` for
   access, `trunk 10,20 native 1`). Every edit goes through the same spec validator as `openpacketrouter check`; one it

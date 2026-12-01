@@ -1,6 +1,8 @@
 // Pure spec edits for the Studio topology editor (no DOM; Node can import it).
 // Every function returns a new spec and leaves its argument alone. Callers validate the result with validateSpec.
 
+import {autoPort, mediaOf, mediaProblem} from "./cables.js";
+
 const clone = x => JSON.parse(JSON.stringify(x));
 const PREFIX = {switch: "SW", router: "R", host: "PC", server: "SRV"};
 
@@ -13,13 +15,8 @@ export function freeName(spec, kind) {
 /** Ports and interfaces already cabled on a node. */
 export const cabledPorts = (spec, node) => spec.links.flatMap(l => l.slice(0, 2)).filter(r => r.startsWith(node + ":")).map(r => r.slice(node.length + 1));
 
-/** The next unused port: p1, p2… on a switch, the first uncabled interface (or a new ethN) elsewhere. */
-export function freePort(spec, node) {
-  const n = spec.nodes.find(x => x.name === node), used = new Set(cabledPorts(spec, node));
-  if (n.kind === "switch") { for (let i = 1; ; i++) if (!used.has("p" + i)) return "p" + i; }
-  for (const i of Object.keys(n.ifaces || {})) if (!used.has(i) && !i.startsWith("vlan") && !i.includes(".")) return i;
-  for (let i = 0; ; i++) if (!(n.ifaces || {})[`eth${i}`]) return `eth${i}`;
-}
+/** The next unused copper port (Auto uses it): p1, p2… on a switch, the first uncabled interface (or a new ethN) elsewhere. Fiber and serial ports are skipped. */
+export function freePort(spec, node) { return autoPort(spec, node, "copper"); }
 
 export function addNode(spec, kind, name = freeName(spec, kind)) {
   const s = clone(spec), n = {name, kind};
@@ -27,18 +24,70 @@ export function addNode(spec, kind, name = freeName(spec, kind)) {
   s.nodes.push(n); return s;
 }
 
-/** Cable a:pa to b:pb (ports default to the next free ones). A new interface on a host, router or server starts as "dhcp". */
-export function addLink(spec, a, b, pa, pb) {
+/**
+ * Cable a:pa to b:pb (ports default to the next free copper ones). `opts` = {cable, dce, clockRate}: the cable type written on the link
+ * (nothing for Auto), the DCE end of a serial cable ("R1:s0/0/0"), and a clock rate to give that end if it has none.
+ * A port that does not exist yet is made: a new interface on a host, router or server starts as "dhcp"; a fiber or serial one also gets its `media`.
+ * Never touches another cable or port.
+ */
+export function addLink(spec, a, b, pa, pb, opts = {}) {
   if (a === b) throw new Error("A cable needs two different devices");
-  const s = clone(spec);
-  pa = pa || freePort(s, a); pb = pb || freePort(s, b);
+  const s = clone(spec), cable = opts.cable && opts.cable !== "auto" ? opts.cable : null, media = cable === "fiber" ? "fiber" : cable === "serial" ? "serial" : "copper";
+  pa = pa || autoPort(s, a, media); pb = pb || autoPort(s, b, media);
   for (const [node, port] of [[a, pa], [b, pb]]) {
     const n = s.nodes.find(x => x.name === node);
     if (cabledPorts(s, node).includes(port)) throw new Error(`${node}:${port} is already cabled`);
+    if (cable === "serial" && n.kind !== "router") throw new Error("Serial cables connect routers");
+    const have = n.media && n.media[port];
+    if (have && have !== media) throw new Error(mediaProblem(cable, have, `${node}:${port}`));
+    if (!have && media !== "copper") {
+      if (n.kind !== "switch" && n.ifaces && port in n.ifaces) throw new Error(`${node}:${port} is a copper port; a ${cable} cable needs a ${media} port.`);
+      n.media = {...n.media, [port]: media};
+    }
     if (n.kind !== "switch") { n.ifaces = n.ifaces || {}; if (!(port in n.ifaces)) n.ifaces[port] = "dhcp"; }
   }
-  s.links.push([`${a}:${pa}`, `${b}:${pb}`]); return s;
+  const o = {};
+  if (cable) o.cable = cable;
+  if (cable === "serial") {
+    const dce = opts.dce || `${a}:${pa}`; o.dce = dce;
+    const [dn, dp] = [dce.slice(0, dce.indexOf(":")), dce.slice(dce.indexOf(":") + 1)], d = s.nodes.find(x => x.name === dn);
+    if (opts.clockRate && d && !(d.clockRate && d.clockRate[dp])) d.clockRate = {...d.clockRate, [dp]: opts.clockRate};
+  }
+  s.links.push(Object.keys(o).length ? [`${a}:${pa}`, `${b}:${pb}`, 1, o] : [`${a}:${pa}`, `${b}:${pb}`]); return s;
 }
+
+/** Change the type written on link i (the ports stay). A fiber or serial cable needs ports of that media at both ends. */
+export function setCable(spec, i, cable, opts = {}) {
+  const s = clone(spec), l = s.links[i], ends = l.slice(0, 2).map(r => ({node: r.slice(0, r.indexOf(":")), port: r.slice(r.indexOf(":") + 1)}));
+  for (const e of ends) {
+    const n = s.nodes.find(x => x.name === e.node);
+    if (cable === "serial" && n.kind !== "router") throw new Error("Serial cables connect routers");
+    const m = mediaProblem(cable, mediaOf(n, e.port), `${e.node}:${e.port}`); if (m && cable !== "auto") throw new Error(m);
+  }
+  const o = {...(l[3] || {})};
+  delete o.cable; delete o.dce;
+  if (cable !== "auto") o.cable = cable;
+  if (cable === "serial") {
+    o.dce = opts.dce || l[0];
+    const dn = o.dce.slice(0, o.dce.indexOf(":")), dp = o.dce.slice(o.dce.indexOf(":") + 1), d = s.nodes.find(x => x.name === dn);
+    if (opts.clockRate && d && !(d.clockRate && d.clockRate[dp])) d.clockRate = {...d.clockRate, [dp]: opts.clockRate};
+  }
+  s.links[i] = Object.keys(o).length ? [l[0], l[1], l[2] ?? 1, o] : l[2] === undefined ? [l[0], l[1]] : [l[0], l[1], l[2]];
+  return s;
+}
+
+/** A console cable: host (PC, laptop, server) → router or switch. One console cable per host. */
+export function addConsole(spec, a, b) {
+  const kind = n => (spec.nodes.find(x => x.name === n) || {}).kind;
+  if (a === b) throw new Error("A cable needs two different devices");
+  let host = a, dev = b;
+  if (["router", "switch"].includes(kind(a)) && ["host", "server"].includes(kind(b))) [host, dev] = [b, a];
+  if (!["host", "server"].includes(kind(host)) || !["router", "switch"].includes(kind(dev))) throw new Error("A console cable runs from a PC or laptop to a router or switch");
+  const old = (spec.consoles || []).find(c => c[0] === host);
+  if (old) throw new Error(`${host} already has a console cable to ${old[1]}. Delete it first.`);
+  const s = clone(spec); s.consoles = [...(s.consoles || []), [host, dev]]; return s;
+}
+export function removeConsole(spec, i) { const s = clone(spec); s.consoles.splice(i, 1); if (!s.consoles.length) delete s.consoles; return s; }
 
 export function removeLink(spec, i) { const s = clone(spec); s.links.splice(i, 1); return s; }
 
@@ -47,6 +96,7 @@ export function removeNode(spec, name, actions = []) {
   const s = clone(spec);
   s.nodes = s.nodes.filter(n => n.name !== name);
   s.links = s.links.filter(l => !l.slice(0, 2).some(r => r.startsWith(name + ":")));
+  if (s.consoles) { s.consoles = s.consoles.filter(c => !c.includes(name)); if (!s.consoles.length) delete s.consoles; }
   return {spec: s, actions: actions.filter(a => !Object.values(a).includes(name))};
 }
 
@@ -55,7 +105,8 @@ export function renameNode(spec, old, name, actions = []) {
   if (name !== old && spec.nodes.some(n => n.name === name)) throw new Error(`There is already a device named ${name}`);
   const s = clone(spec);
   s.nodes.find(n => n.name === old).name = name;
-  s.links = s.links.map(l => l.map((x, i) => i < 2 && x.startsWith(old + ":") ? name + x.slice(old.length) : x));
+  s.links = s.links.map(l => l.map((x, i) => i < 2 && x.startsWith(old + ":") ? name + x.slice(old.length) : i === 3 && x && x.dce && x.dce.startsWith(old + ":") ? {...x, dce: name + x.dce.slice(old.length)} : x));
+  if (s.consoles) s.consoles = s.consoles.map(c => c.map(x => x === old ? name : x));
   return {spec: s, actions: actions.map(a => Object.fromEntries(Object.entries(a).map(([k, v]) => [k, v === old ? name : v])))};
 }
 

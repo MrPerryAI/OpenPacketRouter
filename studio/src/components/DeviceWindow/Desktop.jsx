@@ -10,12 +10,12 @@ function desktopCommand(name,line) {
   if (!cmd) return "Commands: ping <ip>, traceroute <ip>, tracert <ip>, ipconfig, arp -a";
   return deviceCli(name).exec(cmd).output;
 }
-export function Terminal({n,cli=false}) {
+export function Terminal({n,cli=false,label}) {
   const [value,setValue]=useState(""),[history,setHistory]=useState("");
   const c=cli && windowConsole(n.name), output=cli?c.log:history, out=useRef(null);
   useEffect(()=>{out.current.scrollTop=out.current.scrollHeight;},[output]);
   const issue=()=>{if(cli) consoleEnter(value,n.name); else {const output=desktopCommand(n.name,value);setHistory(old=>old+n.name+"> "+value+"\n"+output+"\n\n");}setValue("");};
-  return <div className="dw-terminal"><header>{cli?"Device CLI":"Command Prompt"}<span>{n.name}</span></header>
+  return <div className="dw-terminal"><header>{label||(cli?"Device CLI":"Command Prompt")}<span>{n.name}</span></header>
     <pre ref={out}>{output || "ping <ip>   traceroute <ip>   ipconfig   arp -a"}</pre>
     <form onSubmit={e=>{e.preventDefault();issue();}}><b>{cli?c.cli.prompt():n.name+">"}</b><input autoComplete="off" spellCheck={false} aria-label={cli?"CLI command":"Prompt command"} value={value} onChange={e=>setValue(e.target.value)} onKeyDown={e=>{
       if(!cli) return;
@@ -61,8 +61,11 @@ export default function Desktop({n,S}) {
   const [tool,select]=useState("IP Configuration"),[choice,choose]=useState("");
   const names=Object.keys(n.ifaces||{}), iface=names.includes(choice)?choice:names[0];
   const http=S.spec.nodes.some(d=>d.services?.tcp?.[80]==="http");
-  return <div className="dw-layout"><aside>{["IP Configuration","Command Prompt","Web Browser"].map(t=><button key={t} disabled={t==="Web Browser"&&!http} title={t==="Web Browser"&&!http?"This lab has no HTTP listener on port 80":undefined} aria-pressed={t===tool} onClick={()=>select(t)}>{t}</button>)}</aside>
+  const consoleTo=(S.spec.consoles||[]).find(c=>c[0]===n.name)?.[1], target=consoleTo&&S.spec.nodes.find(d=>d.name===consoleTo);
+  const off=t=>t==="Web Browser"&&!http?"This lab has no HTTP listener on port 80":t==="Terminal"&&!target?"Connect a console cable from this device to a router or switch to use the Terminal":undefined;
+  return <div className="dw-layout"><aside>{["IP Configuration","Command Prompt","Web Browser","Terminal"].map(t=><button key={t} data-tool={t} aria-disabled={off(t)?true:undefined} title={off(t)||(t==="Terminal"?`Open ${consoleTo}'s command line over the console cable`:undefined)} aria-pressed={t===tool} onClick={()=>{if(!off(t))select(t);}}>{t}</button>)}</aside>
     <div className="dw-content"><div hidden={tool!=="IP Configuration"}><h3>IP Configuration</h3>{iface ? <><label>Interface<select value={iface} onChange={e=>choose(e.target.value)}>{names.map(i=><option key={i}>{i}</option>)}</select></label><IpConfig key={[iface,n.ifaces[iface],n.gw].join("/")} n={n} S={S} iface={iface}/></> : <p>No interfaces configured.</p>}</div>
     <div hidden={tool!=="Command Prompt"}><Terminal n={n}/></div>
+    {tool==="Terminal"&&target&&<div><h3>Terminal</h3><Terminal key={target.name} n={target} cli label={`Console cable to ${target.name}`}/></div>}
     <div hidden={tool!=="Web Browser"}><h3>Web Browser</h3>{http && <Browser n={n}/>}</div></div></div>;
 }

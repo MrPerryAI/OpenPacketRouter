@@ -8,6 +8,7 @@
 import {loadSpec, validateActions, SpecError, ACTIONS} from "../../engine/src/spec.js";
 import {stormAnalysis} from "../../engine/src/storm.js";
 import {describeResult} from "../../engine/src/report.js";
+import {forEngine} from "./cables.js";
 import {intToIp, inSubnet} from "../../engine/src/addr.js";
 
 export const MAX_STEPS = 4000;
@@ -164,7 +165,7 @@ function cutLinks(net, cut) {
  * cut: link indexes (order of spec.links) that are unplugged.
  */
 export function analyse(spec, {cut = []} = {}) {
-  const net = loadSpec(spec); cutLinks(net, cut); countAclHits(net);
+  const net = loadSpec(forEngine(spec)); cutLinks(net, cut); countAclHits(net);
   const t = convergeTime(spec); net._start(); if (t) net.run(t);
   return {ports: portStates(net), storm: stormAnalysis(net), converged: t, devices: snapshotDevices(net)};
 }
@@ -175,7 +176,7 @@ export function analyse(spec, {cut = []} = {}) {
  * A step: {i, action, t, arrive, link, from, fromIf, to, toIf, desc, kind, notes: [{t, node, event, detail}], state}.
  */
 export function simulate(spec, actions, {cut = [], maxSteps = MAX_STEPS} = {}) {
-  const net = loadSpec(spec); cutLinks(net, cut); countAclHits(net);
+  const net = loadSpec(forEngine(spec)); cutLinks(net, cut); countAclHits(net);
   const va = validateActions(actions, spec);
   if (!va.ok) throw new SpecError("actions", va.errors);
   const steps = [], tcpState = new Map(); let traceAt = 0, current = 0, truncated = false;

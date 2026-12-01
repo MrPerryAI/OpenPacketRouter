@@ -1,5 +1,5 @@
 import {useEffect} from "react";
-import {useStore, getState, closeConsole, togglePlay, stepForward, stepBack, toStart} from "./store.js";
+import {useStore, getState, closeConsole, escape as escapeCable, togglePlay, stepForward, stepBack, toStart} from "./store.js";
 import Toolbar from "./components/Toolbar.jsx";
 import {Toolbar as EditorBar} from "./components/Editor.jsx";
 import NetMap from "./components/Map.jsx";
@@ -8,12 +8,15 @@ import {Actions, EventList} from "./components/ActionsPanel.jsx";
 import DevicePanel from "./components/DevicePanel.jsx";
 import Console from "./components/Console.jsx";
 import {Guide, Badge} from "./components/Guide.jsx";
+import {PortPicker, SerialDialog} from "./components/Cables.jsx";
 
 /** Space, arrows and Home drive playback unless the keystroke belongs to a field, button, device or cable. Escape closes the console. */
 function useShortcuts() {
   useEffect(() => {
     const on = e => {
+      if (e.key === "Escape" && (getState().tool === "cable" || getState().picker || getState().serialAsk) && escapeCable()) return;   // cable mode: Esc closes the picker, then leaves the mode
       if (e.key === "Escape" && getState().console !== null) { closeConsole(); return; }
+      if (e.key === "Escape" && getState().selCable && !(e.target.closest && e.target.closest("input, select, textarea")) && escapeCable()) return;
       if (e.target.closest && e.target.closest("input, select, textarea, button, label.file, .node, .cable-hit")) return;
       if (!getState().sim) return;
       if (e.key === " ") { e.preventDefault(); togglePlay(); }
@@ -51,5 +54,7 @@ export default function App() {
       </aside>
     </main>
     <Console />
+    <PortPicker />
+    <SerialDialog />
   </>;
 }

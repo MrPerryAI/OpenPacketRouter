@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState} from "react";
 import {useStore, portState, toggleCut, openDeviceWindow, closeDeviceWindow} from "../../store.js";
+import {linkCable, cableInfo, mediaOf} from "../../cables.js";
 import Config from "./Config.jsx";
 import Desktop, {Terminal} from "./Desktop.jsx";
 
@@ -8,23 +9,27 @@ function DeviceImage({n}) {
   return <img alt="" src={icons[`../../assets/icons/${n.kind === "host" ? "pc" : n.kind}.svg`]} />;
 }
 function portsFor(S, n) {
-  const ports = new Map(Object.keys({...n.ifaces, ...n.vlans}).map(name => [name, {name, state: "down"}]));
+  const ports = new Map(Object.keys({...n.ifaces, ...n.vlans, ...n.media}).map(name => [name, {name, state: "down", media: mediaOf(n, name)}]));
   S.spec.links.forEach((link, index) => link.slice(0, 2).forEach((end, side) => {
     if (!end.startsWith(n.name + ":")) return;
     const name = end.slice(n.name.length + 1), live = portState(S, n.name, name);
     const state = S.cut.has(index) ? "cut" : live === "disabled" ? "down" : live === "forwarding" || live === "up" ? "up" : "blocked";
-    ports.set(name, {name, peer: link[1-side], index, state});
+    ports.set(name, {name, peer: link[1-side], index, state, media: mediaOf(n, name), cable: linkCable(link)});
   }));
   return [...ports.values()];
 }
-function Physical({n, ports}) {
+const MEDIA_TEXT = {copper: "Copper", fiber: "Fiber", serial: "Serial"};
+function Physical({n, ports, S}) {
+  const consoles = (S.spec.consoles || []).filter(c => c.includes(n.name));
   return <><div className="dw-device"><DeviceImage n={n}/><div><small>{n.kind}</small><h2>{n.name}</h2>{ports.filter(p => p.peer).length} connected · {ports.length} ports</div></div>
     <h3>Ports</h3><div className="dw-ports">{ports.map(p => {
       const vlan = n.vlans?.[p.name];
       return <button key={p.name} disabled={!p.peer} title={p.peer ? (p.state === "cut" ? "Restore cable" : "Cut cable") : "No cable connected"} onClick={() => toggleCut(p.index)}>
         <strong>{p.name}</strong><span className={'dw-state '+p.state}>{p.state}</span><code>{p.peer || "Unconnected"}</code>
+        <small className="dw-media" data-media={p.media}>{MEDIA_TEXT[p.media]}{p.cable ? " · " + (p.cable === "auto" ? "Auto cable" : cableInfo(p.cable).label + " cable") : ""}</small>
         {n.kind === "switch" && <small>{vlan?.trunk ? 'Trunk · '+vlan.trunk.join(", ")+(vlan.native ? ' · native '+vlan.native : '') : 'Access · VLAN '+(vlan?.access ?? 1)}</small>}</button>;
-    })}</div>{!ports.length && <p>No ports configured.</p>}</>;
+    })}{consoles.map(c => <div key={c.join()} className="dw-console-port" data-console={c.join(">")}><strong>console</strong><span className="dw-state up">up</span><code>{c[0] === n.name ? c[1] : c[0]}</code>
+      <small className="dw-media" data-media="console">Console cable · {c[0] === n.name ? "to" : "from"} {c[0] === n.name ? c[1] : c[0]}</small></div>)}</div>{!ports.length && !consoles.length && <p>No ports configured.</p>}</>;
 }
 // A new window starts centred-ish and steps down and right by its cascade slot (the store hands out the first free one), and is
 // clamped so the whole window starts inside the viewport.
@@ -51,7 +56,7 @@ function DeviceWindow({S, n, w, depth, front}) {
     }}><DeviceImage n={n}/><strong>{n.name}</strong><small>{n.kind}</small><button aria-label={'Close '+n.name} onClick={() => closeDeviceWindow(n.name)}>×</button></header>
     <nav role="tablist">{tabs.map(t => <button role="tab" aria-selected={tab===t} key={t} disabled={t==="Desktop" && n.kind==="router"} title={t==="Desktop" && n.kind==="router" ? "Desktop tools are available on hosts and servers" : undefined} onClick={() => setTab(t)}>{t}</button>)}</nav>
     <div className="dw-body" role="tabpanel">
-      <div hidden={tab!=="Physical"}><Physical n={n} ports={ports}/></div>
+      <div hidden={tab!=="Physical"}><Physical n={n} ports={ports} S={S}/></div>
       {tabs.includes("Config") && <div hidden={tab!=="Config"}><Config n={n} ports={ports}/></div>}
       {tab==="CLI" && <Terminal n={n} cli/>}
       {["host","server"].includes(n.kind) && <div hidden={tab!=="Desktop"}><Desktop n={n} S={S}/></div>}

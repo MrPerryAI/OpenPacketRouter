@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 32" role="img" aria-label="Fiber optic cable">
+  <g stroke="var(--opr-line, #1f4e5a)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M12 16h24" stroke="var(--opr-line, #1f4e5a)" stroke-width="6.4" fill="none"/>
+    <path d="M12 16h24" stroke="#f59e0b" stroke-width="3" fill="none" />
+    <rect x="2" y="8" width="10" height="16" rx="3" fill="var(--opr-body, #f3efe6)"/><rect x="5" y="13" width="4" height="6" rx="1" fill="#fff" stroke-width="1.4"/>
+    <rect x="36" y="8" width="10" height="16" rx="3" fill="var(--opr-body, #f3efe6)"/><rect x="39" y="13" width="4" height="6" rx="1" fill="#fff" stroke-width="1.4"/>
+    <path d="M24 9v-4M18 11l-2-3.2M30 11l2-3.2" stroke="#f59e0b" stroke-width="1.8" fill="none"/>
+  </g>
+</svg>

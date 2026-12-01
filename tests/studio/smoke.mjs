@@ -123,12 +123,16 @@ try {
   await page.goto(BASE + "?lab=loop-no-stp"); await page.waitForFunction(() => document.body.dataset.ready === "1");
   check(await page.getAttribute("#storm", "data-regime") === "CIRCULATING", "loop-no-stp: badge says broadcasts circulate", await page.textContent("#storm"));
   const before = await page.evaluate(() => window.studio.S.sim.steps.length);
-  await page.click('g.cable-group[data-link="0"] path.cable-hit');
+  await page.click('g.cable-group[data-link="0"] path.cable-hit');   // a click only selects the cable...
+  await page.waitForSelector(".cable-card");
+  check(await page.evaluate(() => window.studio.S.cut.size) === 0 && await page.evaluate(() => window.studio.S.sim.steps.length) === before, "clicking a cable selects it and unplugs nothing");
+  await page.click('.cable-card [data-act="unplug"]');   // ...Unplug on its card cuts it
   await page.waitForFunction(() => window.studio.S.cut.has(0));
   const after = await page.evaluate(() => window.studio.S.sim.steps.length);
   check(await page.getAttribute("#storm", "data-regime") === "TREE" && after < before && await page.$$eval("path.cable.cut", l => l.length) === 1,
     "cutting a ring cable ends the loop and re-runs", `${before} → ${after} frames`);
-  await page.click('g.cable-group[data-link="0"] path.cable-hit');
+  check((await page.textContent('.cable-card [data-act="unplug"]')) === "Replug", "the info card of an unplugged cable offers Replug");
+  await page.click('.cable-card [data-act="unplug"]');
   await page.waitForFunction(() => !window.studio.S.cut.has(0));
   check(await page.getAttribute("#storm", "data-regime") === "CIRCULATING", "plugging it back in brings the loop back");
 
@@ -199,10 +203,10 @@ try {
   await page.evaluate(() => window.studio.load({version: 1, name: "Empty", nodes: [], links: []}));
   await page.click('[data-add="switch"]'); await page.click('[data-add="host"]'); await page.click('[data-add="host"]');
   check(await page.$$eval("#map .node", n => n.length) === 3, "palette adds a switch and two hosts");
-  await page.click('[data-tool="cable"]');
+  await page.click('[data-cable="auto"]');
   await page.dispatchEvent('#map .node[data-node="PC1"]', "pointerdown"); await page.dispatchEvent('#map .node[data-node="SW1"]', "pointerdown");
   await page.dispatchEvent('#map .node[data-node="PC2"]', "pointerdown"); await page.dispatchEvent('#map .node[data-node="SW1"]', "pointerdown");
-  check(await page.evaluate(() => JSON.stringify(window.studio.S.spec.links)) === '[["PC1:eth0","SW1:p1"],["PC2:eth0","SW1:p2"]]', "cable tool joins two devices on the next free ports");
+  check(await page.evaluate(() => JSON.stringify(window.studio.S.spec.links)) === '[["PC1:eth0","SW1:p1"],["PC2:eth0","SW1:p2"]]', "Auto cabling joins two devices on the next free ports");
   await page.click('[data-tool="select"]'); await page.evaluate(() => window.studio.select("PC1"));
   await page.fill('[data-f=addr][data-iface=eth0]', "10.0.0.1/24"); await page.press('[data-f=addr][data-iface=eth0]', "Enter");
   await page.evaluate(() => window.studio.select("PC2"));
@@ -223,6 +227,110 @@ try {
   await page.dispatchEvent('#map .node[data-node="PC2"]', "pointerdown");
   check(await page.evaluate(() => window.studio.S.spec.nodes.length + "/" + window.studio.S.spec.links.length) === "2/0", "delete tool removes a device and its cables");
   await page.click('[data-tool="select"]');
+  // cable palette, port picker, cable selection (no surprise rewiring)
+  const net = {version: 1, name: "Cables", nodes: [{name: "SW1", kind: "switch"}, {name: "R1", kind: "router", ifaces: {eth0: "10.0.0.1/24"}},
+    {name: "PC1", kind: "host", ifaces: {eth0: "10.0.0.2/24"}}, {name: "PC2", kind: "host", ifaces: {eth0: "10.0.0.3/24"}}], links: [["PC2:eth0", "SW1:p1"]]};
+  await page.evaluate(n => window.studio.load(n), net);
+  const links = () => page.evaluate(() => JSON.stringify(window.studio.S.spec.links));
+  check(await page.$$eval("#tools [data-cable]", b => b.map(x => x.dataset.cable).join()) === "auto,straight,crossover,fiber,serial,console" && await page.$$eval("#tools .cable-btn img", i => i.length) === 6, "the palette offers Auto, Straight, Crossover, Fiber, Serial and Console, each with an icon");
+  await page.click('[data-cable="straight"]');
+  check(await page.evaluate(() => window.studio.S.tool + "/" + window.studio.S.cableType) === "cable/straight" && await page.$$eval("#map.cabling", m => m.length) === 1, "choosing Straight enters cable mode");
+  await page.keyboard.press("Escape");
+  check(await page.evaluate(() => window.studio.S.tool) === "select" && await page.$$eval(".cable-btn.on", b => b.length) === 0, "Esc cancels cable mode");
+  await page.click('[data-cable="straight"]');
+  await page.click('#map .node[data-node="PC1"]');
+  await page.waitForSelector(".portpick");
+  check(await page.$$eval(".portpick [role=menuitem][data-port]", r => r.map(x => x.dataset.port).join()) === "eth0", "the picker lists every port of a PC");
+  await page.click('.portpick [data-port="eth0"]');
+  check(await page.$$eval(".portpick", p => p.length) === 0 && await page.evaluate(() => JSON.stringify(window.studio.S.pending)) === '{"node":"PC1","port":"eth0"}', "picking the first port starts the cable");
+  await page.mouse.move(600, 300); await page.mouse.move(640, 320);
+  check(await page.$$eval("#map .rubber-line", l => l.length) === 1, "a rubber-band line follows the mouse from the first port");
+  await page.click('#map .node[data-node="SW1"]');
+  await page.waitForSelector(".portpick");
+  const sw = await page.$$eval(".portpick [data-port]", r => r.map(x => [x.dataset.port, x.getAttribute("aria-disabled"), x.dataset.peer || ""]));
+  check(sw.length >= 8 && sw[0].join("|") === "p1|true|PC2:eth0" && sw[1][1] === null && await page.$$eval(".portpick .pp-row.add", a => a.length) === 1, "a switch picker lists p1-p8 (the used one greyed with its peer) and an add-port row", JSON.stringify(sw.slice(0, 2)));
+  check(/PC2:eth0/.test(await page.textContent('.portpick [data-port="p1"]')), "a used port shows what it connects to");
+  await page.click('.portpick [data-port="p3"]');
+  check(await links() === '[["PC2:eth0","SW1:p1"],["PC1:eth0","SW1:p3",1,{"cable":"straight"}]]', "Straight, picked from both pickers: the exact ports and cable: straight in the spec", await links());
+  check(await page.evaluate(() => window.studio.S.tool) === "cable" && await page.evaluate(() => window.studio.S.pending) === null, "cable mode stays on for the next cable, with nothing pending");
+  // wrong media: a fiber cable cannot take copper ports
+  await page.click('[data-cable="fiber"]'); await page.click('#map .node[data-node="R1"]'); await page.waitForSelector(".portpick");
+  check(await page.getAttribute('.portpick [data-port="eth0"]', "aria-disabled") === "true" && /copper/.test(await page.getAttribute('.portpick [data-port="eth0"]', "title")) && /Add fiber interface/.test(await page.textContent(".portpick .pp-row.add")),
+    "a copper port is disabled for a fiber cable (with a tooltip) and there is an add-fiber-port row");
+  await page.keyboard.press("Escape");
+  check(await page.$$eval(".portpick", p => p.length) === 0 && await page.evaluate(() => window.studio.S.tool) === "cable", "Esc closes an open picker first");
+  await page.keyboard.press("Escape");
+  check(await page.evaluate(() => window.studio.S.tool) === "select", "… and a second Esc leaves cable mode");
+  // clicking a cable selects it: nothing is unplugged, nothing moves
+  const snap = await links();
+  await page.click('g.cable-group[data-link="1"] path.cable-hit');
+  await page.waitForSelector(".cable-card");
+  check(await page.evaluate(() => window.studio.S.cut.size) === 0 && await links() === snap && await page.$$eval(".cable-group.selected", g => g.length) === 1 && /PC1:eth0/.test(await page.textContent(".cable-card")) && /Straight-through/.test(await page.textContent(".cable-card")),
+    "clicking a cable selects it and shows its card (ends, type, state) without unplugging it");
+  check(await page.$$eval(".cable-card [data-act]", b => b.map(x => x.dataset.act).join()) === "unplug,change,delete", "the card has Unplug, Change cable type and Delete");
+  await page.click('.cable-card [data-act="unplug"]');
+  check(await page.evaluate(() => [...window.studio.S.cut].join()) === "1" && await page.$$eval("path.cable.cut", c => c.length) === 1 && await links() === snap, "Unplug on the card cuts the cable (and nothing else changes)");
+  await page.click('.cable-card [data-act="unplug"]');
+  await page.click('.cable-card [data-act="change"]'); await page.click('.cable-card [data-type="crossover"]');
+  check(await links() === '[["PC2:eth0","SW1:p1"],["PC1:eth0","SW1:p3",1,{"cable":"crossover"}]]', "Change cable type rewrites only that cable's type");
+  await page.click('.cable-card [data-act="change"]');
+  check(await page.getAttribute('.cable-card [data-type="fiber"]', "aria-disabled") === "true", "Change cable type disables a type the ports can't take");
+  await page.click('.cable-card .cc-x'); check(await page.$$eval(".cable-card", c => c.length) === 0, "the card closes");
+  // no surprise rewiring: dragging a device and adding cables leave other cables alone; parallel cables don't jump
+  const keep = await links();
+  const pb = await (await page.$('#map .node[data-node="PC1"]')).boundingBox();
+  await page.mouse.move(pb.x + pb.width / 2, pb.y + pb.height / 2); await page.mouse.down(); await page.mouse.move(pb.x + 90, pb.y + 60, {steps: 5}); await page.mouse.up();
+  check(await links() === keep, "dragging a device changes no cable and no port");
+  await page.click('[data-cable="auto"]');
+  const dOf = i => page.getAttribute(`g.cable-group[data-link="${i}"] path.cable`, "d");
+  for (const _ of [0, 1]) { await page.click('#map .node[data-node="R1"]'); await page.click('#map .node[data-node="SW1"]'); }
+  const d3 = await dOf(3);
+  await page.click('#map .node[data-node="R1"]'); await page.click('#map .node[data-node="SW1"]');
+  check(await dOf(3) === d3 && await dOf(2) !== d3, "a new parallel cable does not move the ones already drawn", `${await page.evaluate(() => window.studio.S.spec.links.length)} links`);
+  check((await links()).startsWith(keep.slice(0, -1)) && await page.evaluate(() => window.studio.S.spec.links.slice(2).map(l => l.length).join()) === "2,2,2", "Auto leaves the cable out of the spec and picks the next free ports without touching the rest");
+  await page.keyboard.press("Escape");
+  // serial: pick the DCE end and a clock rate
+  await page.evaluate(() => window.studio.load({version: 1, name: "WAN", nodes: [{name: "R1", kind: "router", ifaces: {eth0: "10.0.0.1/24"}}, {name: "R2", kind: "router", ifaces: {eth0: "10.0.1.1/24"}}], links: []}));
+  await page.click('[data-cable="serial"]'); await page.click('#map .node[data-node="R1"]');
+  check(await page.getAttribute('.portpick [data-port="eth0"]', "aria-disabled") === "true" && /Add serial interface/.test(await page.textContent(".portpick .pp-row.add")), "a serial cable disables a router's copper port and offers a new serial one");
+  await page.click(".portpick .pp-row.add"); await page.click('#map .node[data-node="R2"]'); await page.click(".portpick .pp-row.add");
+  await page.waitForSelector(".serial-ask");
+  check(await page.$eval('.serial-ask input[value="a"]', r => r.checked), "the serial question defaults the DCE to the first end clicked");
+  await page.click('.serial-ask input[value="b"]'); await page.fill('.serial-ask input[name="clock"]', "128000"); await page.click('.serial-ask [data-act="connect"]');
+  const wan = await page.evaluate(() => window.studio.S.spec);
+  check(JSON.stringify(wan.links) === '[["R1:s0/0/0","R2:s0/0/0",1,{"cable":"serial","dce":"R2:s0/0/0"}]]' && wan.nodes[1].clockRate["s0/0/0"] === 128000 && wan.nodes[0].media["s0/0/0"] === "serial", "a serial cable records dce, the clock rate and the serial media", JSON.stringify(wan.links));
+  check(await page.$$eval("path.cable.t-serial", p => p.length) === 1 && await page.$$eval(".serial-mark", p => p.length) === 1, "a serial cable is drawn red with a zig-zag mark");
+  await page.keyboard.press("Escape");
+  // console cables and the Terminal tool
+  await page.evaluate(() => window.studio.load({version: 1, name: "Console", nodes: [{name: "R1", kind: "router", ifaces: {eth0: "10.0.0.1/24"}}, {name: "PC1", kind: "host", ifaces: {eth0: "10.0.0.2/24"}}, {name: "PC2", kind: "host", ifaces: {eth0: "10.0.0.3/24"}}], links: []}));
+  await page.click('[data-cable="console"]'); await page.click('#map .node[data-node="PC1"]'); await page.click('#map .node[data-node="R1"]');
+  check(await page.evaluate(() => JSON.stringify(window.studio.S.spec.consoles)) === '[["PC1","R1"]]' && await page.$$eval("path.cable.t-console", p => p.length) === 1 && await page.evaluate(() => window.studio.S.spec.links.length) === 0, "a console cable goes into consoles, drawn as a console line, and is not a link");
+  await page.keyboard.press("Escape");
+  const winOf = async name => { await page.evaluate(n => window.studio.openDeviceWindow(n, "Desktop"), name); return page.getByRole("dialog", {name: name + " device window"}); };
+  const pc = await winOf("PC1");
+  check(await pc.getByRole("button", {name: "Terminal"}).getAttribute("aria-disabled") === null, "a PC with a console cable has an enabled Terminal tool");
+  await pc.getByRole("button", {name: "Terminal"}).click();
+  const tm = pc.locator(".dw-terminal", {hasText: "Console cable to R1"});
+  check(/R1>/.test(await tm.locator("b").innerText()), "the Terminal opens the target device's CLI");
+  await pc.getByRole("tab", {name: "Physical"}).click();
+  check(/Console cable/.test(await pc.innerText()), "the Physical tab shows the console cable");
+  await pc.getByRole("button", {name: "Close PC1"}).click();
+  const pc2 = await winOf("PC2");
+  check(await pc2.getByRole("button", {name: "Terminal"}).getAttribute("aria-disabled") === "true" && /console cable/.test(await pc2.getByRole("button", {name: "Terminal"}).getAttribute("title")), "Terminal is disabled with a tooltip when the PC has no console cable");
+  await pc2.getByRole("button", {name: "Close PC2"}).click();
+  // the cable rules (pure): what the adapter says, and the spec kept from an engine that does not know the fields yet
+  const cab = await import("../../studio/src/cables.js");
+  const wrongSpec = {version: 1, nodes: [{name: "PC1", kind: "host", ifaces: {eth0: "dhcp"}}, {name: "PC2", kind: "host", ifaces: {eth0: "dhcp"}}, {name: "SW1", kind: "switch"}],
+    links: [["PC1:eth0", "PC2:eth0", 1, {cable: "straight"}], ["PC1:eth0", "SW1:p1", 1, {cable: "crossover"}]]};
+  cab._resetSupportForTests(true);
+  const st = i => cab.linkState(cab.linkView({spec: wrongSpec, cut: new Set()}, i));
+  check(!st(0).up && /wrong cable: PC1:eth0–PC2:eth0 needs crossover \(PC to PC\); straight-through used/.test(st(0).reason) && !st(1).up, "linkState: a wrong copper cable is down with the reason");
+  wrongSpec.nodes[0].autoMdix = true;
+  check(st(0).up, "linkState: auto-MDIX makes any copper cable work");
+  cab._resetSupportForTests(false);
+  const stripped = cab.forEngine({...wrongSpec, consoles: [["PC1", "SW1"]]});
+  check(!stripped.consoles && stripped.links.every(l => !l[3]) && stripped.nodes[0].autoMdix === undefined && wrongSpec.links[0][3].cable === "straight", "until the engine supports cable types, they are kept out of the spec sent to it");
+  cab._resetSupportForTests(null);
   // save and export: download the spec, reopen it, autosave and restore
   await page.evaluate(() => { localStorage.removeItem("studio-autosave"); window.studio.load({version: 1, name: "Saved net", nodes: [{name: "SW1", kind: "switch"}, {name: "PC1", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}], links: [["PC1:eth0", "SW1:p1"]]}); });
   check(await page.evaluate(() => !localStorage.getItem("studio-autosave")), "a plain load does not autosave");
@@ -372,9 +480,12 @@ try {
   await page.focus('#console input'); await page.keyboard.press("Escape");
   check(!(await page.isVisible("#console")), "Escape closes the console");
   await page.focus('.cable-hit >> nth=0'); await page.keyboard.press("Enter");
-  check(await page.$$eval("path.cable.cut", l => l.length) === 1, "Enter on a focused cable unplugs it");
-  await page.focus('.cable-hit >> nth=0'); await page.keyboard.press("Enter");
-  check(await page.$$eval("path.cable.cut", l => l.length) === 0, "… and plugs it back in");
+  check(await page.$$eval("path.cable.cut", l => l.length) === 0 && await page.isVisible(".cable-card"), "Enter on a focused cable selects it (shows its card) and unplugs nothing");
+  await page.click('.cable-card [data-act="unplug"]');
+  check(await page.$$eval("path.cable.cut", l => l.length) === 1, "the card's Unplug cuts it");
+  await page.click('.cable-card [data-act="unplug"]');
+  check(await page.$$eval("path.cable.cut", l => l.length) === 0, "… and Replug plugs it back in");
+  await page.keyboard.press("Escape");
   check(await page.getAttribute("#play", "aria-label") === "Play or pause" && await page.$("a.skip") !== null, "player buttons are labelled; skip link present");
   // a phone-width screen
   await page.setViewportSize({width: 390, height: 800});

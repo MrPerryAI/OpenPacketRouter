@@ -2,21 +2,22 @@
 import {useEffect, useRef} from "react";
 import {useStore, addDevice, setTool, toolHint, editField, deleteNode, showErrors} from "../store.js";
 import {cabledPorts} from "../editor.js";
+import {CablePalette} from "./Cables.jsx";
 
 export function Toolbar() {
   const S = useStore();
   const tool = (t, title, label) => <button data-tool={t} className={S.tool === t ? "on" : ""} title={title} onClick={() => setTool(t)}>{label}</button>;
   return <div id="tools" className="tools" role="toolbar" aria-label="Topology editor">
-    <span className="tl">Add</span>
-    <button data-add="switch" title="Add a switch" onClick={() => addDevice("switch")}>+ Switch</button>
-    <button data-add="router" title="Add a router" onClick={() => addDevice("router")}>+ Router</button>
-    <button data-add="host" title="Add a host" onClick={() => addDevice("host")}>+ Host</button>
-    <button data-add="server" title="Add a server" onClick={() => addDevice("server")}>+ Server</button>
-    <span className="tl">Tool</span>
-    {tool("select", "Click a device to edit it; click a cable to unplug it", "Select")}
-    {tool("cable", "Click two devices to cable them together", "Cable")}
-    {tool("delete", "Click a cable or a device to delete it", "Delete")}
-    <span id="toolHint" className="tl">{toolHint(S)}</span>
+    <div className="tool-group"><span className="tl">Add</span>
+      <button data-add="switch" title="Add a switch" onClick={() => addDevice("switch")}>+ Switch</button>
+      <button data-add="router" title="Add a router" onClick={() => addDevice("router")}>+ Router</button>
+      <button data-add="host" title="Add a host" onClick={() => addDevice("host")}>+ Host</button>
+      <button data-add="server" title="Add a server" onClick={() => addDevice("server")}>+ Server</button></div>
+    <CablePalette />
+    <div className="tool-group"><span className="tl">Tool</span>
+      {tool("select", "Select: click a device to edit it, a cable to see its details", "Select")}
+      {tool("delete", "Click a cable or a device to delete it", "Delete")}</div>
+    <span id="toolHint" className={`toolhint${S.tool === "cable" ? " cabling" : ""}`} role="status">{toolHint(S)}</span>
   </div>;
 }
 

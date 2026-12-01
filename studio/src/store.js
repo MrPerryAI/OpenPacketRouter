@@ -12,9 +12,10 @@ import * as ed from "./editor.js";
 import {EXAMPLES} from "./examples.js";
 import {renderGuide} from "./guide.js";
 import {validatedAgainst} from "./validated.js";
+import {forEngine, cableInfo, linkCable, portChoices} from "./cables.js";
 
 let state = {hidden: new Set(), sessions: new Map(), console: null, focusTick: 0, tick: 0, spec: null, actions: [], name: "", cut: new Set(), sim: null, an: null, pos: {},
-  step: -1, playing: false, speedExp: 0, speed: 1, selected: null, errors: [], tool: "select", pending: null, examples: [], labValue: "", guide: null, badge: [],
+  step: -1, playing: false, speedExp: 0, speed: 1, selected: null, errors: [], tool: "select", pending: null, cableType: "auto", picker: null, serialAsk: null, selCable: null, cableMsg: "", examples: [], labValue: "", guide: null, badge: [],
   shareMsg: "", hasAutosave: false, ready: false,
   ...simInit()};   // simulation mode: mode, simMs, inspect
 const listeners = new Set();
@@ -93,13 +94,13 @@ let loading = false;
 /** Show a spec. Problems with the spec or the actions are listed instead of thrown. */
 export function load(spec, actions = [], name = "") {
   stop();
-  const v = validateSpec(spec);
+  const v = validateSpec(forEngine(spec));
   const errs = v.errors.map(e => `spec ${e.path}: ${e.message}`);
   if (v.ok) for (const e of validateActions(actions, spec).errors) errs.push(`actions ${e.path}: ${e.message}`);
   showErrors(errs.concat(v.warnings.map(w => `warning: spec ${w.path}: ${w.message}`)));
   if (!v.ok) return false;
   loading = true;
-  set({spec, actions: errs.length ? [] : actions, name, cut: new Set(), selected: null, sessions: new Map(), console: null, guide: null, badge: validatedAgainst(spec),
+  set({spec, actions: errs.length ? [] : actions, name, cut: new Set(), selected: null, selCable: null, pending: null, picker: null, serialAsk: null, cableMsg: "", sessions: new Map(), console: null, guide: null, badge: validatedAgainst(spec),
     pos: savedLayout(spec) || autoLayout(spec)});   // a guide belongs to the example it came with; loadExample shows it again
   rerun(); loading = false;
   return true;
@@ -244,7 +245,7 @@ export const playbackInterval = interval;
 
 // ---------------------------------------------------------------- selection, dragging, editing
 
-export function select(name) { set({selected: state.selected === name ? null : name}); }
+export function select(name) { set({selected: state.selected === name ? null : name, selCable: null}); }
 export const clearSelection = () => set({selected: null});
 
 export function moveNode(name, p, save = true) {
@@ -252,16 +253,31 @@ export function moveNode(name, p, save = true) {
 }
 
 /** Apply an edited spec if the spec validator accepts it; otherwise show why and change nothing. Actions that no longer fit are dropped. */
-export function edit(spec, actions = state.actions, keepSessions = false) {
-  const v = validateSpec(spec);
+export function edit(spec, actions = state.actions, keepSessions = false, cut) {
+  const v = validateSpec(forEngine(spec));
   if (!v.ok) { showErrors(v.errors.map(e => `spec ${e.path}: ${e.message}`)); return false; }
   const kept = actions.filter(a => validateActions([a], spec).ok), dropped = actions.length - kept.length;
   showErrors(v.warnings.map(w => `warning: spec ${w.path}: ${w.message}`).concat(dropped ? [`${dropped} action(s) no longer fit this network and were removed`] : []));
   const pos = {}; for (const n of spec.nodes) pos[n.name] = state.pos[n.name] || freeSpot();
-  set({pos, spec, actions: kept, cut: new Set(), pending: null, selected: spec.nodes.some(n => n.name === state.selected) ? state.selected : null,
+  const old = state.spec, sel = state.selCable;
+  set({pos, spec, actions: kept, cut: cut || remapCut(old, spec, state.cut), pending: null, picker: null, serialAsk: null, selCable: remapSel(old, spec, sel), selected: spec.nodes.some(n => n.name === state.selected) ? state.selected : null,
     ...(keepSessions ? {} : {sessions: new Map(), console: null})});
   saveLayout();
   rerun(); return true;
+}
+
+/** Unplugged cables stay unplugged across an edit: match them to the new spec by their two ends (a rename passes its own set). */
+function remapCut(oldSpec, spec, cut) {
+  const key = l => `${l[0]}|${l[1]}`, at = new Map(spec.links.map((l, i) => [key(l), i])), out = new Set();
+  if (oldSpec) for (const i of cut) { const l = oldSpec.links[i], j = l && at.get(key(l)); if (j !== undefined) out.add(j); }
+  return out;
+}
+/** The selected cable keeps its selection while its place in the list moves; it is dropped when the cable is gone. */
+function remapSel(oldSpec, spec, sel) {
+  if (!sel || !oldSpec) return null;
+  if (sel.kind === "console") { const c = (oldSpec.consoles || [])[sel.i], j = c && (spec.consoles || []).findIndex(x => x[0] === c[0] && x[1] === c[1]); return j >= 0 ? {kind: "console", i: j} : null; }
+  const l = oldSpec.links[sel.i], j = l ? spec.links.findIndex(x => x[0] === l[0] && x[1] === l[1]) : -1;
+  return j >= 0 ? {kind: "link", i: j} : null;
 }
 
 function freeSpot() {
@@ -279,18 +295,97 @@ export function addDevice(kind) {
   set({pos: oldPos}); return null;
 }
 
-export function deleteNode(name) { const r = ed.removeNode(state.spec, name, state.actions); edit(r.spec, r.actions); }
 export function deleteLink(i) { edit(ed.removeLink(state.spec, i)); }
+export function deleteConsole(i) { edit(ed.removeConsole(state.spec, i)); }
 
-export function toolClick(name) {
+// ---------------------------------------------------------------- cable mode: palette, port picker, rubber band, cable selection
+// A cable is only ever made, changed or removed by an explicit choice: a click on a device in cable mode opens its port picker,
+// a click on a cable selects it. Nothing here moves another cable or changes a port the user did not pick.
+
+const say = cableMsg => set({cableMsg});
+const reset = () => ({pending: null, picker: null, serialAsk: null, cableMsg: ""});
+
+/** The palette: pick a cable type and enter cable mode (Esc leaves it). */
+export function chooseCable(type) { set({tool: "cable", cableType: cableInfo(type).id, selCable: null, ...reset()}); }
+export const cancelCable = () => set({tool: "select", ...reset()});
+export const setTool = t => set({tool: t, ...reset(), ...(t === "delete" ? {selCable: null} : {})});
+export const closePicker = () => set({picker: null, serialAsk: null});
+/** Escape, one layer at a time: an open picker or serial question, then cable mode, then a selected cable. True when it did something. */
+export function escape() {
+  if (state.picker || state.serialAsk) { closePicker(); return true; }
+  if (state.tool === "cable") { cancelCable(); return true; }
+  if (state.selCable) { set({selCable: null}); return true; }
+  return false;
+}
+
+export function deleteNode(name) { const r = ed.removeNode(state.spec, name, state.actions); edit(r.spec, r.actions); }
+
+/** A click (or Enter) on a device with the Delete or Cable tool. `anchor` is the device's box on screen: where the picker opens. */
+export function toolClick(name, anchor) {
   if (state.tool === "delete") return deleteNode(name);
   if (state.tool !== "cable") return;
-  if (!state.pending) return set({pending: name});
-  const a = state.pending; set({pending: null});
-  try { edit(ed.addLink(state.spec, a, name)); } catch (e) { showErrors([e.message]); }
+  const t = state.cableType, p = state.pending;
+  set({picker: null, serialAsk: null});
+  if (p && p.node === name) return say("Pick a different device for the other end.");
+  if (t === "auto" || t === "console") {
+    if (!p) return set({pending: {node: name}, cableMsg: ""});
+    return t === "auto" ? connect({node: p.node}, {node: name}, {}) : connectConsole(p.node, name);
+  }
+  set({picker: {node: name, end: p ? 2 : 1, anchor}, cableMsg: ""});
 }
-export const setTool = t => set({tool: t, pending: null});
-export const toolHint = S => S.tool === "cable" ? (S.pending ? `Cable from ${S.pending}: click the other device` : "Click the first device") : S.tool === "delete" ? "Click a cable or a device" : "";
+
+/** A row of the port picker: the first pick starts the cable (the rubber band follows the mouse), the second one makes it. */
+export function pickPort(port) {
+  const pk = state.picker; if (!pk) return;
+  const c = portChoices(state.spec, pk.node, state.cableType), isAdd = !!c.add && c.add.name === port, row = isAdd ? null : c.rows.find(r => r.name === port);
+  if (isAdd ? false : !row || row.disabled) return;
+  const end = {node: pk.node, port}, a = state.pending;
+  if (!a) return set({pending: end, picker: null, cableMsg: ""});
+  if (state.cableType === "serial") return set({picker: null, serialAsk: {a, b: end, anchor: pk.anchor}});
+  connect(a, end, {cable: state.cableType});
+}
+
+/** The serial question: which end is DCE, and a clock rate when that end has none. */
+export function confirmSerial(dce, clock) {
+  const q = state.serialAsk; if (!q) return;
+  const d = dce === "b" ? q.b : q.a, n = node(d.node), has = n.clockRate && n.clockRate[d.port], rate = has ? undefined : Number(clock);
+  if (!has && !(Number.isInteger(rate) && rate > 0)) return say("Clock rate is a whole number of bits per second, like 64000.");
+  connect(q.a, q.b, {cable: "serial", dce: `${d.node}:${d.port}`, clockRate: rate});
+}
+
+/** Make the link. Ports left out (Auto) are the next free ones. Stays in cable mode, ready for the next cable. */
+function connect(a, b, opts) {
+  try {
+    const spec = ed.addLink(state.spec, a.node, b.node, a.port, b.port, opts);
+    if (!edit(spec)) return set(reset());
+    const l = state.spec.links[state.spec.links.length - 1], c = linkCable(l);
+    set({cableMsg: `Connected ${l[0]} to ${l[1]}` + (c !== "auto" ? ` (${cableInfo(c).label.toLowerCase()})` : "") + ". Pick the next device, or press Esc."});
+  } catch (e) { showErrors([e.message]); set(reset()); }
+}
+function connectConsole(a, b) {
+  try {
+    if (!edit(ed.addConsole(state.spec, a, b))) return set(reset());
+    const c = state.spec.consoles[state.spec.consoles.length - 1];
+    set({cableMsg: `Console cable from ${c[0]} to ${c[1]}. Open ${c[0]}'s Desktop and choose Terminal.`});
+  } catch (e) { showErrors([e.message]); set(reset()); }
+}
+
+export const selectCable = sel => set({selCable: sel, selected: null});
+export const clearCable = () => state.selCable && set({selCable: null});
+/** Change the type of one cable (its ports stay). Serial makes its first end the DCE (a clock rate of 64000 if it has none). */
+export function changeCable(i, type) {
+  try { edit(ed.setCable(state.spec, i, type, {clockRate: 64000}), state.actions, true); } catch (e) { showErrors([e.message]); }
+}
+
+export function toolHint(S) {
+  if (S.tool === "delete") return "Click a cable or a device to delete it";
+  if (S.tool !== "cable") return S.cableMsg || "";
+  const t = cableInfo(S.cableType).label, p = S.pending;
+  if (S.serialAsk) return "Serial cable: choose which end is the DCE";
+  if (S.picker) return `${t}: choose a port on ${S.picker.node}`;
+  if (p) return `${t} from ${p.port ? `${p.node}:${p.port}` : p.node}: click the other device (Esc cancels)`;
+  return S.cableMsg || (S.cableType === "auto" ? "Auto: click the first device (Esc cancels)" : S.cableType === "console" ? "Console: click a PC, then a router or switch (Esc cancels)" : `${t}: click a device, then choose a port (Esc cancels)`);
+}
 
 /** The device edit form: one field changed. Returns false when the validator (or the edit itself) refused it, so the form can reset. */
 export function editField(n, field, value, key) {
@@ -298,7 +393,7 @@ export function editField(n, field, value, key) {
     if (field === "name") {
       const name = value.trim(), r = ed.renameNode(state.spec, n.name, name, state.actions);
       set({pos: {...state.pos, [name]: state.pos[n.name]}, selected: name});
-      if (!edit(r.spec, r.actions)) { set({selected: n.name}); return false; }
+      if (!edit(r.spec, r.actions, false, state.cut)) { set({selected: n.name}); return false; }
       return true;
     }
     if (field === "addr") return edit(ed.setAddress(state.spec, n.name, key, value), state.actions, true);
@@ -334,7 +429,7 @@ const backend = engineBackend({
   spec: () => state.spec,
   /** Keep a changed spec if it is still valid; returns the problems otherwise. Devices keep their place (also when renamed). */
   setSpec(spec) {
-    const v = validateSpec(spec); if (!v.ok) return v.errors.map(e => `${e.path}: ${e.message}`);
+    const v = validateSpec(forEngine(spec)); if (!v.ok) return v.errors.map(e => `${e.path}: ${e.message}`);
     const pos = {}; spec.nodes.forEach((n, i) => { pos[n.name] = state.pos[state.spec.nodes[i]?.name] || state.pos[n.name] || {x: 450, y: 280}; });
     let selected = state.selected;
     if (selected) { const i = state.spec.nodes.findIndex(n => n.name === selected); if (i >= 0) selected = spec.nodes[i].name; }
@@ -506,7 +601,7 @@ export async function init() {
 /** The page's test and scripting seam: window.studio. `S` always reads the current state; assigning to it patches the state. */
 export const api = {
   S: new Proxy({}, {get: (_, k) => state[k], set: (_, k, v) => { set({[k]: v}); return true; }, has: (_, k) => k in state, ownKeys: () => Object.keys(state), getOwnPropertyDescriptor: (_, k) => ({value: state[k], enumerable: true, configurable: true})}),
-  dumpYaml, edit, addDevice, setTool, restoreAutosave, shareHash, loadShareHash, specJson, closeTab, load, rerun, goto, play, stop, setMode, inspectStep, jumpToKind, setAllFilters, setSimInterval, select, toggleCut, openConsole, runInConsole, openDeviceWindow, closeDeviceWindow, openDeviceDefault,
+  dumpYaml, edit, addDevice, setTool, restoreAutosave, shareHash, loadShareHash, specJson, closeTab, load, rerun, goto, play, stop, setMode, inspectStep, jumpToKind, setAllFilters, setSimInterval, select, toggleCut, chooseCable, cancelCable, toolClick, pickPort, selectCable, changeCable, deleteLink, deleteConsole, openConsole, runInConsole, openDeviceWindow, closeDeviceWindow, openDeviceDefault,
 };
 
 // === map visuals === (PDU inspector state: `inspect` is null when closed, else {pin}: pin is a step index, or null to follow playback)

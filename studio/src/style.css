@@ -402,3 +402,107 @@ main { gap: var(--opr-gap); padding: var(--opr-gap); }
 /* the inspector sits over the side column (same 400 px width and 14 px margin), below the toolbar, so it leaves the map uncovered */
 .pdu { top: 104px; right: 14px; width: 400px; max-height: calc(100vh - 124px); }
 /* === end theme === */
+
+/* ---------------------------------------------------------------- cabling: palette, cable looks, port picker, info card */
+:root { --cab-copper: #7b4a2b; --cab-copper-2: #b9733f; --cab-fiber: #f59e0b; --cab-serial: #d92d20; --cab-console: #62b0e6; --cab-ink: #1f4e5a; }
+.tools { gap: 8px 10px; align-items: stretch; }
+.tool-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 8px 4px 10px; border: 1px solid #d3dedd; border-radius: 10px; background: var(--opr-soft); }
+.tool-group .tl { margin-left: 0; font-weight: 600; letter-spacing: .06em; font-size: 11px; }
+.toolhint { flex: 1 0 100%; min-height: 1.5em; line-height: 1.5; margin: 0 2px; color: var(--opr-muted); font-size: 12.5px; text-transform: none; letter-spacing: 0; }
+.toolhint.cabling { color: var(--opr-accent); font-weight: 600; }
+button[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+button[aria-disabled="true"]:hover { background: inherit; border-color: var(--opr-line); }
+.cable-btn { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; padding: 3px 6px 2px; min-width: 62px; line-height: 1.1; font-size: 11px; box-shadow: none; background: var(--opr-body); }
+.cable-btn img { display: block; width: 36px; height: 24px; }
+.cable-btn.on { background: var(--opr-accent); color: #fff; border-color: var(--opr-accent); }
+.cable-btn.on img { background: #f3efe6; border-radius: 5px; }
+
+/* the mouse becomes a plug-and-crosshair while a cable is chosen */
+#map.cabling, #map.cabling .node, #map.cabling .cable-hit { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cg fill='none' stroke='%231f4e5a' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M14 3v6M14 19v6M3 14h6M19 14h6'/%3E%3Ccircle cx='14' cy='14' r='3' fill='%23facc15'/%3E%3C/g%3E%3C/svg%3E") 14 14, crosshair; }
+
+/* one look per cable type */
+.cable.t-straight { stroke: var(--cab-copper); stroke-width: 2.8; stroke-dasharray: none; }
+.cable.t-crossover { stroke: var(--cab-copper-2); stroke-width: 2.8; stroke-dasharray: 8 4; stroke-linecap: butt; }
+.cable.t-fiber { stroke: var(--cab-fiber); stroke-width: 2.6; }
+.cable.t-serial { stroke: var(--cab-serial); stroke-width: 2.6; }
+.cable.t-console { stroke: var(--cab-console); stroke-width: 1.6; stroke-dasharray: 5 4; stroke-linecap: butt; opacity: .95; }
+.cable.cut.t-straight, .cable.cut.t-crossover, .cable.cut.t-fiber, .cable.cut.t-serial { stroke: var(--opr-cut); }
+.cable-group:hover .cable.t-console { stroke-width: 2.2; }
+.cable-sel { fill: none; stroke: #439e9a; stroke-opacity: .38; stroke-width: 12; stroke-linecap: round; pointer-events: none; }
+.cable-group.selected .cable { stroke-width: 3.6; }
+.cable-group.selected .cable.t-console { stroke-width: 2.4; }
+.zig-case { fill: none; stroke: var(--map-bg); stroke-width: 6.5; stroke-linecap: round; stroke-linejoin: round; }
+.zig { fill: none; stroke: var(--cab-serial); stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+.serial-mark, .dce-mark, .console-tag { pointer-events: none; }
+.dce-mark rect { fill: #fff; stroke: var(--cab-serial); stroke-width: 1.2; }
+.dce-mark text { font: 700 8.5px system-ui, sans-serif; fill: #b42318; letter-spacing: .04em; }
+.dce-face { fill: #fff; stroke: var(--cab-serial); stroke-width: 1.2; }
+.dce-hands { fill: none; stroke: var(--cab-serial); stroke-width: 1.2; stroke-linecap: round; }
+.console-tag rect { fill: #eaf5fd; stroke: var(--cab-console); stroke-width: 1; }
+.console-tag text { font: 600 8.5px system-ui, sans-serif; fill: #2d6a94; letter-spacing: .03em; }
+.port-dot.fault { fill: var(--opr-blocked); stroke: #fff; filter: drop-shadow(0 0 3px rgba(240,68,56,.85)); }
+
+/* the cable being made */
+.rubber-case { stroke: var(--map-bg); stroke-width: 6.5; stroke-linecap: round; }
+.rubber-line { stroke: var(--cab-ink); stroke-width: 2.6; stroke-dasharray: 7 5; stroke-linecap: round; }
+.rubber-dot, .rubber-end { fill: var(--cab-ink); stroke: #fff; stroke-width: 1.4; }
+.rubber.t-straight .rubber-line { stroke: var(--cab-copper); } .rubber.t-crossover .rubber-line { stroke: var(--cab-copper-2); }
+.rubber.t-fiber .rubber-line { stroke: var(--cab-fiber); } .rubber.t-serial .rubber-line { stroke: var(--cab-serial); } .rubber.t-console .rubber-line { stroke: var(--cab-console); stroke-width: 1.8; }
+.rubber.t-straight .rubber-dot, .rubber.t-straight .rubber-end { fill: var(--cab-copper); } .rubber.t-crossover .rubber-dot, .rubber.t-crossover .rubber-end { fill: var(--cab-copper-2); }
+.rubber.t-fiber .rubber-dot, .rubber.t-fiber .rubber-end { fill: var(--cab-fiber); } .rubber.t-serial .rubber-dot, .rubber.t-serial .rubber-end { fill: var(--cab-serial); } .rubber.t-console .rubber-dot, .rubber.t-console .rubber-end { fill: var(--cab-console); }
+
+/* port picker (a popover at the device) and the serial question */
+.portpick { position: fixed; z-index: 60; width: 272px; background: var(--opr-body); border: 1px solid #b8cbc9; border-radius: var(--opr-radius-lg); box-shadow: var(--opr-shadow-lg); overflow: hidden; font-size: 13px; }
+.portpick header { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--opr-tint); border-bottom: 1px solid #d3dedd; }
+.portpick header img { flex: none; }
+.portpick header b { display: block; color: var(--opr-accent); font-size: 14px; }
+.portpick header small { color: var(--opr-muted); font-size: 11.5px; }
+.portpick ul { list-style: none; margin: 0; padding: 4px; max-height: 236px; overflow: auto; }
+.pp-row { display: grid; grid-template-columns: 11px auto auto 1fr; align-items: center; gap: 8px; width: 100%; text-align: left; border: 0; background: transparent; box-shadow: none; padding: 5px 8px; border-radius: 7px; }
+.pp-row:hover:not(.off), .pp-row:focus-visible { background: var(--opr-accent-soft); border: 0; outline: none; }
+.pp-row:focus-visible { box-shadow: inset 0 0 0 2px var(--opr-focus); }
+.pp-row.off, .pp-row.off:hover { color: #98a2b3; cursor: not-allowed; background: transparent; border: 0; opacity: 1; }
+.pp-row b { font: 600 12.5px ui-monospace, Menlo, "Segoe UI Mono", monospace; }
+.pp-row.off b { font-weight: 500; }
+.pp-light { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid #1f4e5a; box-sizing: border-box; }
+.pp-light.free { background: #86d65d; } .pp-light.used { background: #d0d5dd; border-color: #aab4bd; }
+.pp-media { font-style: normal; font-size: 9.5px; text-transform: uppercase; letter-spacing: .05em; padding: 1px 5px; border-radius: 5px; background: #eef3f2; color: #4d6a70; }
+.pp-media.fiber { background: #fff3d6; color: #9a5b00; } .pp-media.serial { background: #fde4e1; color: #b42318; }
+.pp-row.off .pp-media { opacity: .65; }
+.pp-peer { justify-self: end; font: 11.5px ui-monospace, Menlo, monospace; color: var(--opr-muted); white-space: nowrap; }
+.pp-addwrap { padding: 3px 4px 4px; border-top: 1px dashed #c9dad7; }
+.pp-row.add { border-radius: 7px; color: var(--opr-accent); grid-template-columns: 11px auto 1fr; }
+.pp-row.add b { font: 600 12.5px system-ui, sans-serif; }
+.pp-plus { font-style: normal; font-weight: 700; text-align: center; line-height: 1; }
+.portpick footer { padding: 6px 12px; min-height: 2.6em; border-top: 1px solid #d3dedd; background: var(--opr-soft); color: var(--opr-muted); font-size: 12px; }
+.serial-ask { width: 300px; }
+.sa-body { padding: 8px 12px 2px; display: grid; gap: 4px; }
+.sa-opt { display: flex !important; align-items: center; gap: 8px; margin: 0 !important; font-weight: 500 !important; color: var(--opr-ink) !important; }
+.sa-opt b { font: 600 12.5px ui-monospace, Menlo, monospace; }
+.sa-clock { display: grid; gap: 4px; margin: 6px 0 4px !important; font-size: 12px !important; }
+.sa-clock input { font: inherit; padding: 4px 7px; border: 1px solid var(--opr-line); border-radius: 6px; }
+.sa-note { margin: 4px 0; color: var(--opr-muted); font-size: 12px; }
+.sa-actions { display: flex; gap: 6px; padding: 8px 12px 10px; }
+
+/* the selected cable's info card */
+.cable-card { position: absolute; z-index: 8; width: 296px; background: var(--opr-body); border: 1px solid #b8cbc9; border-radius: var(--opr-radius-lg); box-shadow: var(--opr-shadow); font-size: 13px; overflow: hidden; }
+.cable-card header { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; background: var(--opr-tint); border-bottom: 1px solid #d3dedd; }
+.cable-card header div { flex: 1; min-width: 0; } .cable-card header b { display: block; color: var(--opr-accent); font: 600 13px ui-monospace, Menlo, monospace; } .cable-card header small { color: var(--opr-muted); font-size: 11.5px; }
+.cc-x { border: 0; box-shadow: none; background: transparent; font-size: 18px; line-height: 1; padding: 2px 7px; color: var(--opr-muted); }
+.cable-card dl { display: grid; grid-template-columns: 52px 1fr; gap: 5px 8px; margin: 0; padding: 9px 12px 4px; }
+.cable-card dt { color: var(--opr-muted); font-size: 11.5px; padding-top: 1px; } .cable-card dd { margin: 0; }
+.cable-card dd code { font: 600 11.5px ui-monospace, Menlo, monospace; background: #eef3f2; border-radius: 4px; padding: 0 4px; }
+.cable-card dd.ok { color: #067647; font-weight: 600; } .cable-card dd.bad { color: #b42318; font-weight: 600; }
+.cable-card .why { display: block; font-weight: 400; font-size: 12px; margin-top: 2px; color: #7a271a; }
+.cable-card.wrong-cable header, .cable-card.no-clock header, .cable-card.mismatch header { background: #fef3f2; border-bottom-color: #fecdca; }
+.cc-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px 10px; }
+.cc-actions button { font-size: 12.5px; padding: 3px 9px; } .cc-actions .del { color: var(--opr-danger, #b42318); margin-left: auto; }
+.cc-types { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; padding: 0 12px 10px; }
+.cc-types button { display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 11px; padding: 3px 2px 2px; box-shadow: none; }
+.cc-types button.on { background: var(--opr-accent); color: #fff; border-color: var(--opr-accent); } .cc-types button.on img { background: #f3efe6; border-radius: 5px; }
+
+/* device window: media and cable on the port cards */
+.dw-ports .dw-media { font-weight: 600; } .dw-ports .dw-media[data-media="fiber"] { color: #9a5b00; } .dw-ports .dw-media[data-media="serial"] { color: #b42318; } .dw-ports .dw-media[data-media="console"] { color: #2d6a94; }
+.dw-console-port { padding: 13px; display: grid; grid-template-columns: 1fr auto; gap: 7px; text-align: left; border: 1px dashed var(--cab-console); border-radius: 8px; background: #f3f9fd; }
+.dw-console-port code, .dw-console-port small { grid-column: 1 / -1; }
+@media (max-width: 700px) { .portpick { width: min(272px, calc(100vw - 16px)); } }

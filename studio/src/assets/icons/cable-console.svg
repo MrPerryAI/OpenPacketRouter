@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 32" role="img" aria-label="Console cable">
+  <g stroke="var(--opr-line, #1f4e5a)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M12 16h24" stroke="var(--opr-line, #1f4e5a)" stroke-width="6.4" fill="none"/>
+    <path d="M12 16h24" stroke="#6cb4e8" stroke-width="3" fill="none" stroke-dasharray="3.2 2.8" stroke-linecap="butt"/>
+    <rect x="2" y="8" width="10" height="16" rx="2.5" fill="var(--opr-body, #f3efe6)"/><path d="M4.5 12v4M7 12v4M9.5 12v4" stroke-width="1.4" fill="none"/>
+    <rect x="31" y="6" width="15" height="20" rx="2.5" fill="var(--opr-face, #57858a)"/>
+    <path d="M34.5 12l3.5 3-3.5 3" stroke="#fff" stroke-width="1.8" fill="none"/><path d="M39.5 19h4" stroke="#fff" stroke-width="1.8"/>
+  </g>
+</svg>
