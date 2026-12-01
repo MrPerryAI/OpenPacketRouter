@@ -1,0 +1,60 @@
+import {useRef, useState} from "react";
+import {useStore, portState, toggleCut, openDeviceWindow, closeDeviceWindow} from "../../store.js";
+import Config from "./Config.jsx";
+import Desktop, {Terminal} from "./Desktop.jsx";
+
+const icons = import.meta.glob("../../assets/icons/*.svg", {eager: true, import: "default"});
+function DeviceImage({n}) {
+  return <img alt="" src={icons[`../../assets/icons/${n.kind === "host" ? "pc" : n.kind}.svg`]} />;
+}
+function portsFor(S, n) {
+  const ports = new Map(Object.keys({...n.ifaces, ...n.vlans}).map(name => [name, {name, state: "down"}]));
+  S.spec.links.forEach((link, index) => link.slice(0, 2).forEach((end, side) => {
+    if (!end.startsWith(n.name + ":")) return;
+    const name = end.slice(n.name.length + 1), live = portState(S, n.name, name);
+    const state = S.cut.has(index) ? "cut" : live === "disabled" ? "down" : live === "forwarding" || live === "up" ? "up" : "blocked";
+    ports.set(name, {name, peer: link[1-side], index, state});
+  }));
+  return [...ports.values()];
+}
+function Physical({n, ports}) {
+  return <><div className="dw-device"><DeviceImage n={n}/><div><small>{n.kind}</small><h2>{n.name}</h2>{ports.filter(p => p.peer).length} connected · {ports.length} ports</div></div>
+    <h3>Ports</h3><div className="dw-ports">{ports.map(p => {
+      const vlan = n.vlans?.[p.name];
+      return <button key={p.name} disabled={!p.peer} title={p.peer ? (p.state === "cut" ? "Restore cable" : "Cut cable") : "No cable connected"} onClick={() => toggleCut(p.index)}>
+        <strong>{p.name}</strong><span className={'dw-state '+p.state}>{p.state}</span><code>{p.peer || "Unconnected"}</code>
+        {n.kind === "switch" && <small>{vlan?.trunk ? 'Trunk · '+vlan.trunk.join(", ")+(vlan.native ? ' · native '+vlan.native : '') : 'Access · VLAN '+(vlan?.access ?? 1)}</small>}</button>;
+    })}</div>{!ports.length && <p>No ports configured.</p>}</>;
+}
+function DeviceWindow({S, n, depth, front}) {
+  const [tab, setTab] = useState("Physical"), box = useRef(null), drag = useRef(null);
+  const [start] = useState(() => ({left: Math.max(4,(innerWidth-720)/2 + (depth%5)*24), top: Math.max(4,(innerHeight-520)*0.36 + (depth%5)*24)}));
+  const ports = portsFor(S, n);
+  const tabs = ["Physical", ...(n.kind === "host" ? [] : ["Config"]), "CLI", ...(n.kind === "switch" ? [] : ["Desktop"])];
+  return <section ref={box} role="dialog" aria-label={n.name+' device window'} className={'dw-window'+(front?' active':'')} style={{...start,zIndex:20+depth}}
+    onPointerDownCapture={() => openDeviceWindow(n.name)} onFocusCapture={() => openDeviceWindow(n.name)}>
+    <header className="dw-title" onPointerDown={e => {
+      if (e.target.closest("button") || e.button !== 0) return;
+      const r = box.current.getBoundingClientRect(); drag.current = [e.clientX-r.left,e.clientY-r.top]; e.currentTarget.setPointerCapture(e.pointerId);
+    }} onLostPointerCapture={() => drag.current=null} onPointerMove={e => {
+      if (!drag.current) return;
+      const el=box.current;
+      el.style.left=Math.max(0,Math.min(innerWidth-el.offsetWidth,e.clientX-drag.current[0]))+'px';
+      el.style.top=Math.max(0,Math.min(innerHeight-48,e.clientY-drag.current[1]))+'px';
+    }}><DeviceImage n={n}/><strong>{n.name}</strong><small>{n.kind}</small><button aria-label={'Close '+n.name} onClick={() => closeDeviceWindow(n.name)}>×</button></header>
+    <nav role="tablist">{tabs.map(t => <button role="tab" aria-selected={tab===t} key={t} disabled={t==="Desktop" && n.kind==="router"} title={t==="Desktop" && n.kind==="router" ? "Desktop tools are available on hosts and servers" : undefined} onClick={() => setTab(t)}>{t}</button>)}</nav>
+    <div className="dw-body" role="tabpanel">
+      <div hidden={tab!=="Physical"}><Physical n={n} ports={ports}/></div>
+      {tabs.includes("Config") && <div hidden={tab!=="Config"}><Config n={n} ports={ports}/></div>}
+      {tab==="CLI" && <Terminal n={n} cli/>}
+      {["host","server"].includes(n.kind) && <div hidden={tab!=="Desktop"}><Desktop n={n} S={S}/></div>}
+    </div></section>;
+}
+export default function DeviceWindows() {
+  const S=useStore();
+  return [...S.deviceWindows].sort((a,b) => a.id-b.id).map(w => {
+    const i=S.deviceWindows.indexOf(w);
+    const n=S.spec.nodes.find(n => n.name===w.name);
+    return n && <DeviceWindow key={w.id} S={S} n={n} depth={i} front={i===S.deviceWindows.length-1}/>;
+  });
+}

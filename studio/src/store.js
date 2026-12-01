@@ -348,8 +348,60 @@ const backend = engineBackend({
     if (a.last >= a.first) goto(a.first); return a.result; },
 });
 
-export function openConsole(name) {
+// === device windows ===
+let nextWindowId = 0;
+state.deviceWindows = [];
+export function openDeviceWindow(name) {
+  if (!node(name)) return;
+  const windows = state.deviceWindows;
+  const existing = windows.find(w => w.name === name);
+  if (existing && windows.at(-1) === existing) return;
+  set({deviceWindows: [...windows.filter(w => w !== existing), existing || {id: ++nextWindowId, name}]});
+}
+export function closeDeviceWindow(name) {
+  set({deviceWindows: state.deviceWindows.filter(w => w.name !== name)});
+}
+// A load starts a new workspace. CLI hostname changes preserve node order.
+let previousSpec = state.spec;
+subscribe(() => {
+  if (state.spec === previousSpec) return;
+  const old = previousSpec;
+  previousSpec = state.spec;
+  if (!state.deviceWindows.length) return;
+  const windows = loading ? [] : state.deviceWindows.flatMap(w => {
+    if (node(w.name)) return [w];
+    const i = old.nodes.findIndex(n => n.name === w.name);
+    return old.nodes.length === state.spec.nodes.length && i >= 0 ? [{...w, name: state.spec.nodes[i].name}] : [];
+  });
+  set({deviceWindows: windows});
+});
+export const deviceCli = name => createSession(backend, name);
+export const runDeviceAction = (name, action) => backend.run(name, action);
+export function configureDevice(name, commands) {
+  const cli = deviceCli(name), sent = [];
+  for (const line of ["enable", "configure terminal", ...commands, "end"]) {
+    sent.push(line);
+    const r = cli.exec(line);
+    if (r.changed === "spec" || r.changed === "cut") rerun();
+    if (cli.device !== name && state.sessions.has(name)) {
+      const session = state.sessions.get(name);
+      state.sessions.delete(name);
+      session.cli = deviceCli(cli.device);
+      session.log += `Hostname changed to ${cli.device}.\n`;
+      state.sessions.set(cli.device, session);
+      if (state.console === name) set({console: cli.device});
+      name = cli.device;
+    }
+    if (/^%/m.test(r.output)) return {sent, error: r.output};
+  }
+  return {sent, error: ""};
+}
+export function windowConsole(name) {
   if (!state.sessions.has(name)) state.sessions.set(name, {cli: createSession(backend, name), log: `${name} console: the OpenPacketRouter CLI. Type ? for help, Tab to complete, | json after a show command. Drag the title bar to move this window.\n\n`, hist: [], at: 0});
+  return state.sessions.get(name);
+}
+export function openConsole(name) {
+  windowConsole(name);
   set({selected: name, console: name, focusTick: state.focusTick + 1});
 }
 export const closeConsole = () => set({console: null});
@@ -364,33 +416,34 @@ export function closeTab(name) {
 export const consoleSession = () => state.sessions.get(state.console);
 
 /** Enter on a console line: run it, log it, and re-run the network when it changed the spec or a cable. */
-export function consoleEnter(line) {
-  const c = consoleSession(); if (!c) return;
+export function consoleEnter(line, name = state.console) {
+  const c = state.sessions.get(name); if (!c) return;
   c.log += `${c.cli.prompt()}${line}\n`;
   if (line.trim()) { c.hist.push(line); c.at = c.hist.length; }
   const before = c.cli.device, r = c.cli.exec(line);
   if (r.output) c.log += r.output + "\n";
   if (r.changed === "spec" || r.changed === "cut") rerun();
-  if (before !== c.cli.device) { state.sessions.delete(before); state.sessions.set(c.cli.device, c); set({console: c.cli.device}); }
-  if (c.cli.closed) { closeTab(state.console); return; }
+  if (before !== c.cli.device) { state.sessions.delete(before); state.sessions.set(c.cli.device, c); if (state.console === before) set({console: c.cli.device}); }
+  if (c.cli.closed) { closeTab(c.cli.device); return; }
   touch();
 }
 /** Tab: the completed line (lists the options in the log when there are several). */
-export function consoleComplete(value) {
-  const c = consoleSession(); if (!c) return value;
+export function consoleComplete(value, name = state.console) {
+  const c = state.sessions.get(name); if (!c) return value;
   const r = c.cli.complete(value);
   if (r.options.length > 1 && r.line === value) { c.log += `${c.cli.prompt()}${value}\n${r.options.join("  ")}\n`; touch(); }
   return r.line;
 }
-export function consoleHelp(value) {
-  const c = consoleSession(); if (!c) return;
+export function consoleHelp(value, name = state.console) {
+  const c = state.sessions.get(name); if (!c) return;
   c.log += `${c.cli.prompt()}${value}?\n${c.cli.help(value + "?")}\n`; touch();
 }
 /** ↑ / ↓: the history entry to show. */
-export function consoleHistory(dir) {
-  const c = consoleSession(); if (!c) return "";
+export function consoleHistory(dir, name = state.console) {
+  const c = state.sessions.get(name); if (!c) return "";
   c.at = Math.max(0, Math.min(c.hist.length, c.at + dir)); return c.hist[c.at] ?? "";
 }
+// === end device windows ===
 /** Type a guide command into a device's console tab and press Enter. */
 export function runInConsole(device, cmd) {
   if (!state.spec || !state.spec.nodes.some(n => n.name === device)) return false;
