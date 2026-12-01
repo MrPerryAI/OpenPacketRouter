@@ -1,0 +1,113 @@
+// The device panel: every table a device has, at the current frame (or at rest). Tables are plain data -> <Table>.
+import {useStore, currentState, portState, openConsole} from "../store.js";
+import {EditForm} from "./Editor.jsx";
+
+const Table = ({head, rows}) => rows.length
+  ? <table><thead><tr>{head.map(h => <th key={h}>{h}</th>)}</tr></thead>
+    <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c ?? ""}</td>)}</tr>)}</tbody></table>
+  : <div className="empty">empty</div>;
+const Section = ({title, head, rows}) => <><h4>{title}</h4><Table head={head} rows={rows} /></>;
+const When = ({children}) => <div className="when">{children}</div>;
+
+const ruleText = r => `${r.action} ${r.proto || "ip"} ${r.src || "any"}${r.sport !== undefined ? ":" + r.sport : ""} → ${r.dst || "any"}${r.dport !== undefined ? ":" + r.dport : ""}${r.icmpType !== undefined ? " type " + r.icmpType : ""}${r.established ? " established" : ""}`;
+const OSPF_KIND = {inter: "inter-area", intra: "intra-area", e1: "external E1", e2: "external E2", discard: "area range (discard)"};
+const lsaDetail = l => l.type === "router" ? `${l.abr ? "ABR " : ""}${l.asbr ? "ASBR " : ""}${l.links.length} link(s)` : l.type === "network" ? `${l.mask}, attached ${l.attached.join(" ")}` : l.type === "external" ? `${l.mask}, metric ${l.metric} (E${l.eType})` : `${l.mask || ""} metric ${l.metric}`;
+
+function OspfPanel({d}) {
+  const o = d.ospf, byArea = new Map();
+  for (const l of o.lsdb || []) { const a = l.type === "external" ? "AS external" : "area " + (l.area || "0.0.0.0"); if (!byArea.has(a)) byArea.set(a, []); byArea.get(a).push(l); }
+  return <>
+    <When>{o.areas.length > 1 ? `Area border router (ABR) between areas ${o.areas.join(", ")}.` : `Area ${o.areas.join(", ") || "none"}.`}</When>
+    <Section title="OSPF neighbors" head={["router ID", "address", "iface", "state", "role"]} rows={o.neighbors.map(x => [x.routerId, x.address, x.iface, x.state, x.role])} />
+    <Section title="OSPF interfaces" head={["iface", "area", "state", "type", "cost", "DR", "BDR"]} rows={o.interfaces.map(x => [x.iface, x.area, x.state, x.type, x.cost, x.dr, x.bdr])} />
+    {o.asbr && <When>Autonomous system boundary router (ASBR): redistributes routes into OSPF.</When>}
+    <Section title="OSPF routes" head={["network", "kind", "cost", "via"]}
+      rows={o.routes.map(x => [x.network, OSPF_KIND[x.type] || x.type, x.cost, x.type === "discard" ? "discard (blackhole for the summarised range)" : x.via.map(v => `${v.gw} (${v.iface})`).join(", ")])} />
+    {[...byArea].map(([a, ls]) => <Section key={a} title={`OSPF database, ${a}`} head={["type", "ID", "advertised by", "seq", "detail"]} rows={ls.map(l => [l.type, l.id, l.adv, l.seq, lsaDetail(l)])} />)}
+  </>;
+}
+
+/** Tables for the routing, NAT, ACL and LLDP features a device has, from the snapshot at the current frame. */
+function FeaturePanels({n, d}) {
+  return <>
+    {d.tcp && d.tcp.length > 0 && <Section title="TCP connections" head={["local", "remote", "state", "unacked", "queued B", "window", "retx", "fast retx"]}
+      rows={d.tcp.map(c => [c.local, c.remote, c.state, c.unacked, c.pending, c.peerWindow, c.retransmits, c.fastRetransmits])} />}
+    {d.vrrp && d.vrrp.length > 0 && <Section title="VRRP" head={["iface", "vrid", "virtual IP", "priority", "state", "master"]}
+      rows={d.vrrp.map(g => [g.iface, g.vrid, g.ip, g.priority + (g.preempt ? "" : " (no preempt)"), g.state.toUpperCase(), g.masterIp || ""])} />}
+    {d.ripng && <Section title="RIPng routes" head={["prefix", "next hop", "metric", "type", "iface"]} rows={d.ripng.map(r => [r.network, r.nextHop, r.metric, r.type, r.iface])} />}
+    {d.rip && <Section title="RIP routes" head={["network", "next hop", "metric", "type", "iface"]} rows={d.rip.map(r => [r.network, r.nextHop, r.metric, r.type, r.iface])} />}
+    {d.ospf && <OspfPanel d={d} />}
+    {d.nat && <Section title="NAT translations" head={["proto", "inside global", "inside local", "outside global", "left"]}
+      rows={d.nat.map(x => [x.proto, x.insideGlobal, x.insideLocal, x.outsideGlobal, x.static ? "static" : x.secondsLeft === undefined ? "" : `${x.secondsLeft} s`])} />}
+    {n.acl && n.acl.lists && Object.entries(n.acl.lists).map(([name, rules]) => {
+      const hits = d.aclHits || {};
+      const binds = Object.entries(n.acl.bind || {}).flatMap(([i, b]) => Object.entries(b).filter(([, l]) => l === name).map(([dir]) => `${i} ${dir}`));
+      return <div key={name}><h4>ACL {name}{binds.length > 0 && <> <small>({binds.join(", ")})</small></>}</h4>
+        <Table head={["#", "rule", "hits"]} rows={rules.map((r, i) => [i + 1, ruleText(r), hits[`${name}:${i}`] || 0]).concat([["", "implicit deny", hits[`${name}:deny`] || 0]])} /></div>;
+    })}
+    {d.v6 && <>
+      <Section title="IPv6 addresses" head={["iface", "address"]} rows={d.v6.addrs.map(a => [a.iface, a.ip + (a.slaac ? " (from a router advertisement)" : "")])} />
+      {d.v6.ra.length > 0 && <Section title="Router advertisements sent" head={["iface", "prefix", "every (s)", "default router for (s)"]} rows={d.v6.ra.map(r => [r.iface, r.prefix, r.interval, r.routerLifetime])} />}
+      {d.v6.slaac.length > 0 && <p className="hint">Builds its address and default route from router advertisements on {d.v6.slaac.join(", ")}.</p>}
+      {d.v6.routes.length > 0 && <Section title="IPv6 routes" head={["destination", "via"]} rows={d.v6.routes.map(r => [r.dst, r.via + (r.learned ? " (learned from a router advertisement)" : "")])} />}
+      <Section title="IPv6 neighbors" head={["address", "MAC", "iface"]} rows={d.v6.neighbors.map(x => [x.ip, x.mac, x.iface])} />
+    </>}
+    {d.services && <>
+      <h4>Services</h4>
+      {d.services.ntp && <When>{`NTP server (UDP 123) at stratum ${d.services.ntp.stratum}: ${d.services.ntp.queries} client ${d.services.ntp.queries === 1 ? "query" : "queries"} answered so far.`}</When>}
+      {d.services.syslog && <><When>{`Syslog receiver (UDP 514): ${d.services.syslog.length} message${d.services.syslog.length === 1 ? "" : "s"} stored.`}</When>
+        <Table head={["message"]} rows={d.services.syslog.map(m => [m])} /></>}
+    </>}
+    {d.lldp && <Section title="LLDP neighbors" head={["iface", "system", "port", "description"]} rows={d.lldp.map(x => [x.iface, x.sysName, x.portId, x.portDescr])} />}
+  </>;
+}
+
+function SwitchPanel({S, n, d}) {
+  const left = m => m.stale ? "aged out (waiting for the collector)" : `${Math.max(0, Math.round(((d.aging ? d.aging.hold : 300) - m.age) * 10) / 10)} s`;
+  const ports = [...new Set(S.spec.links.flat().filter(r => typeof r === "string" && r.startsWith(n.name + ":")).map(r => r.split(":")[1]))];
+  const ports0 = S.spec.links.flat().filter(r => typeof r === "string" && r.startsWith(n.name + ":")).map(r => r.split(":")[1]);
+  const vlanCell = p => { const c = n.vlans[p] || {access: 1}; return c.access !== undefined ? `access ${c.access}` : `trunk ${c.trunk.join(",")}${c.native !== undefined ? ` native ${c.native}` : ""}`; };
+  const bg = (n.stp && n.stp.bpduGuard) || {}, rg = (n.stp && n.stp.rootGuard) || {};
+  const guard = (p, x) => bg[p] ? (x.state === "disabled" ? "BPDU guard: port disabled" : "BPDU guard") : rg[p] ? (x.state === "listening" ? "root guard: blocked" : "root guard") : "";
+  const guarded = d.stp && Object.keys(d.stp.ports).some(p => bg[p] || rg[p]);
+  return <>
+    <h4>MAC address table</h4>
+    {d.aging && <When>{`Aging time ${d.aging.time} s${d.aging.hold !== d.aging.time ? ` (shortened to ${d.aging.hold} s by a topology change)` : ""}.`}</When>}
+    <Table head={n.vlans ? ["VLAN", "MAC", "port", "age", "expires in"] : ["MAC", "port", "age", "expires in"]}
+      rows={(d.mac || []).map(m => (n.vlans ? [m.vlan, m.mac, m.port] : [m.mac, m.port]).concat([`${m.age} s`, left(m)]))} />
+    {d.snooping && <><h4>DHCP snooping</h4><When>{`DHCP server messages are accepted only on trusted ports: ${d.snooping.trusted.join(", ") || "none"}.`}</When>
+      <Table head={["port", "trusted", "server messages dropped"]} rows={ports0.map(p => [p, d.snooping.trusted.includes(p) ? "yes" : "no", d.snooping.dropped[p] || 0])} /></>}
+    {(d.channels || []).length > 0 && <Section title="Port-channels (LACP)" head={["channel", "member", "link", "mux", "partner state", "bundled"]}
+      rows={d.channels.flatMap(c => c.members.map(m => [`${c.name} (${c.rate})`, m.port, m.up ? "up" : "down", m.mux, `0x${(m.partner.state || 0).toString(16)}`, m.aggregated ? "yes" : "no"]))} />}
+    {d.stp ? <>
+      <h4>Spanning tree</h4>
+      <When>{`Bridge ${d.stp.bridgeId} · root ${d.stp.root}${d.stp.isRoot ? " (this switch is the root)" : ` · root port ${d.stp.rootPort}, cost ${d.stp.rootCost}`}`}</When>
+      <Table head={guarded ? ["port", "role", "state", "cost", "guard"] : ["port", "role", "state", "cost"]}
+        rows={Object.entries(d.stp.ports).map(([p, x]) => guarded ? [p, x.role, x.state, x.cost, guard(p, x)] : [p, x.role, x.state, x.cost])} />
+    </> : <Section title="Ports" head={n.vlans ? ["port", "state", "VLAN"] : ["port", "state"]}
+      rows={ports.map(p => n.vlans ? [p, portState(S, n.name, p), vlanCell(p)] : [p, portState(S, n.name, p)])} />}
+  </>;
+}
+
+export default function DevicePanel() {
+  const S = useStore();
+  const n = S.spec && S.spec.nodes.find(x => x.name === S.selected);
+  if (!n) return <section id="device" className="device"><h2>Device</h2><p className="hint">Click a device to see its tables, double-click it for its console. Drag to move it. Click a cable to unplug it (or plug it back in).</p></section>;
+  const st = currentState(S), d = (st && st[n.name]) || {};
+  const when = S.step >= 0 ? `As frame ${S.step + 1} leaves (each action starts with empty caches).` :
+    S.an && S.an.converged ? `At rest, after the network settles (${S.an.converged} s: spanning tree, LACP, routing protocols, LLDP).` : "At rest, before any action.";
+  return <section id="device" className="device">
+    <h2>Device</h2>
+    <h3>{n.name} <small>{n.kind}</small></h3>
+    <When>{when}</When>
+    {n.kind === "switch" ? <SwitchPanel S={S} n={n} d={d} /> : <>
+      <Section title="Interfaces" head={["iface", "address", "MAC"]} rows={(d.ifaces || []).map(i => [i.name, i.ip, i.mac])} />
+      <Section title="Routing table" head={["destination", "via", "iface"]} rows={(S.sim.routes[n.name] || []).map(r => [r.dst, r.via, r.iface])} />
+      <Section title="ARP cache" head={["IP", "MAC", "iface"]} rows={(d.arp || []).map(a => [a.ip, a.mac, a.iface])} />
+      {n.services && n.services.dhcp && <Section title="DHCP leases" head={["MAC", "IP"]} rows={(d.leases || []).map(l => [l.mac, l.ip])} />}
+    </>}
+    <FeaturePanels n={n} d={d} />
+    <EditForm n={n} spec={S.spec} />
+    <button className="open-console" data-console={n.name} onClick={() => openConsole(n.name)}>Open console on {n.name}</button>
+  </section>;
+}

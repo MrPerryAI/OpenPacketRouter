@@ -4,84 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OpenPacketRouter Studio</title>
-<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<a class="skip" href="#map">Skip to the network map</a>
-<header class="bar">
-  <h1>OpenPacketRouter <span>Studio</span></h1>
-  <label>Lab <select id="examples" aria-label="Example lab"></select></label>
-  <label class="file">Open spec… <input type="file" id="specFile" accept=".json,.yaml,.yml,application/json"></label>
-  <button id="saveSpec" title="Download this network as spec JSON">Save spec</button>
-  <button id="saveYaml" title="Download this network as spec YAML">Save YAML</button>
-  <button id="saveActions" title="Download the actions as JSON">Save actions</button>
-  <button id="share" title="Copy a link that opens this network and its actions (no server involved)">Share link</button> <span id="shareMsg" role="status"></span>
-  <button id="restore" title="Reload the network autosaved in this browser" hidden>Restore autosave</button>
-  <label class="file">Open actions… <input type="file" id="actionsFile" accept=".json,.yaml,.yml,application/json"></label>
-  <div id="storm" class="storm" title="Storm math: what one broadcast would do on this network as cabled now (a teaching model)"></div>
-</header>
-
-<main>
-  <section class="stage">
-    <div id="title" class="title"></div>
-    <div id="errors" class="errors" hidden></div>
-    <div id="tools" class="tools" role="toolbar" aria-label="Topology editor">
-      <span class="tl">Add</span>
-      <button data-add="switch" title="Add a switch">+ Switch</button><button data-add="router" title="Add a router">+ Router</button>
-      <button data-add="host" title="Add a host">+ Host</button><button data-add="server" title="Add a server">+ Server</button>
-      <span class="tl">Tool</span>
-      <button data-tool="select" class="on" title="Click a device to edit it; click a cable to unplug it">Select</button>
-      <button data-tool="cable" title="Click two devices to cable them together">Cable</button>
-      <button data-tool="delete" title="Click a cable or a device to delete it">Delete</button>
-      <span id="toolHint" class="tl"></span>
-    </div>
-        <svg id="map" viewBox="0 0 900 560" role="group" aria-label="Network map: Tab moves between devices and cables"></svg>
-    <div class="legend" id="legend"></div>
-    <div class="player">
-      <button id="first" aria-label="Back to the start" title="Back to the start (Home)">⏮</button>
-      <button id="back" aria-label="Step back" title="Step back (←)">◀</button>
-      <button id="play" aria-label="Play or pause" title="Play / pause (Space)">▶</button>
-      <button id="step" aria-label="Step forward" title="Step forward (→)">▶|</button>
-      <label class="speed">Speed <input type="range" id="speed" aria-label="Playback speed" min="-2" max="4" step="0.25" value="0"><output id="speedOut">1×</output></label>
-      <span id="counter" class="counter" aria-live="polite"></span>
-    </div>
-    <div id="filters" class="filters" role="group" aria-label="Show these protocols"></div>
-    <div id="reason" class="reason" aria-live="polite"></div>
-  </section>
-
-  <aside class="side">
-    <section id="badge" class="badge" hidden></section>
-    <section id="guideBox" hidden>
-      <details id="guide" open><summary>Student guide</summary><div id="guideBody" class="guide"></div></details>
-    </section>
-    <section>
-      <h2>Actions</h2>
-      <ol id="actions" class="actions"></ol>
-      <details id="lossBox" class="lossbox"><summary>Lose one segment</summary>
-        <p class="hint">Arms a one-time loss before the first TCP action: the Nth data segment leaving this cable end is lost on arrival.</p>
-        <label>Cable end <select id="lossCable"></select></label>
-        <label>Data segment <input id="lossN" type="number" min="1" max="999" value="3"></label>
-        <button id="lossAdd" type="button">Add to actions</button>
-      </details>
-    </section>
-    <section>
-      <h2>Event list <small id="evCount"></small></h2>
-      <div id="events" class="events" role="listbox" aria-label="Frames on the wire"></div>
-    </section>
-    <section id="device" class="device">
-      <h2>Device</h2>
-      <p class="hint">Click a device to see its tables. Click a cable to unplug it (or plug it back in).</p>
-    </section>
-  </aside>
-</main>
-
-<section id="console" class="console" hidden>
-  <div class="console-head"><span id="consoleTitle">Console</span><button id="consoleClose" title="Close the console">✕</button></div>
-  <div id="consoleTabs" class="console-tabs" role="tablist" aria-label="Open consoles"></div>
-  <pre id="consoleOut" class="console-out"></pre>
-  <div class="console-in"><span id="consolePrompt"></span><input id="consoleInput" autocomplete="off" spellcheck="false" aria-label="Command"></div>
-</section>
-
-<script type="module" src="app.js"></script>
+<div id="root"></div>
+<script type="module" src="/src/main.jsx"></script>
 </body>
 </html>

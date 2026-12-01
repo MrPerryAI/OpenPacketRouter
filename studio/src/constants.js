@@ -1,0 +1,10 @@
+// Shared names and small helpers for the Studio front end.
+export const KINDS = ["arp", "icmp", "tcp", "udp", "dhcp", "dns", "ntp", "syslog", "http", "bpdu", "lacp", "rip", "ripng", "ospf", "lldp", "icmp6", "ndp", "ra", "vrrp"];
+const KIND_LABEL = {bpdu: "STP", icmp6: "ICMPv6", ndp: "IPv6 ND", ra: "IPv6 RA/RS"};   // the filter and the list say STP for spanning-tree BPDUs
+export const kindName = k => KIND_LABEL[k] || k.toUpperCase();
+export const pktVar = k => `var(--pkt-${k})`;   // the CSS color of a protocol (see style.css)
+
+const VLAN_COLORS = ["#2563eb", "#dc2626", "#16a34a", "#9333ea", "#ea580c", "#0891b2", "#ca8a04", "#db2777"];
+export const vlanColor = v => v === 1 ? "#98a2b3" : VLAN_COLORS[(v * 7) % VLAN_COLORS.length];
+
+export const ms = t => `${(t * 1000).toFixed(t < 0.01 ? 3 : 1)} ms`;

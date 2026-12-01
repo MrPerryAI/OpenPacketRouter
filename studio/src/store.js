@@ -1,0 +1,414 @@
+// The Studio's state and everything that changes it: one small external store (no library), read in components with
+// useStore(). The logic is the old app.js, unchanged in behaviour: load a spec, run it on the engine (sim.js), play the
+// frames, edit the topology, drive the console. State field names match the old `S` so tests can read window.studio.S.
+import {useSyncExternalStore} from "react";
+import {validateSpec, validateActions} from "../../engine/src/spec.js";
+import {parseData, dumpYaml} from "../../engine/src/yaml.js";
+import {createSession} from "../../cli/src/index.js";
+import {engineBackend} from "../../cli/src/backends/engine.js";
+import {simulate, analyse} from "./sim.js";
+import {autoLayout} from "./layout.js";
+import * as ed from "./editor.js";
+import {EXAMPLES} from "./examples.js";
+import {renderGuide} from "./guide.js";
+import {validatedAgainst} from "./validated.js";
+
+let state = {hidden: new Set(), sessions: new Map(), console: null, focusTick: 0, tick: 0, spec: null, actions: [], name: "", cut: new Set(), sim: null, an: null, pos: {},
+  step: -1, playing: false, speedExp: 0, speed: 1, selected: null, errors: [], tool: "select", pending: null, examples: [], labValue: "", guide: null, badge: [],
+  shareMsg: "", hasAutosave: false, ready: false};
+const listeners = new Set();
+export const getState = () => state;
+export function set(patch) { state = {...state, ...patch}; for (const l of [...listeners]) l(); }
+const subscribe = l => { listeners.add(l); return () => listeners.delete(l); };
+export const useStore = () => useSyncExternalStore(subscribe, getState);
+const touch = () => set({tick: state.tick + 1});
+const node = name => state.spec && state.spec.nodes.find(n => n.name === name);
+
+// ---------------------------------------------------------------- derived values (pure, shared with the components)
+
+/** The device tables at the current frame, or at rest when no frame is selected. */
+export function currentState(S = state) {
+  if (!S.sim) return null;
+  if (S.step >= 0 && S.sim.steps[S.step]) return S.sim.steps[S.step].state;
+  return S.an ? S.an.devices : null;
+}
+
+export function portState(S, sw, port) {
+  const n = S.spec.nodes.find(x => x.name === sw);
+  if (n && n.blocked && n.blocked.includes(port)) return "blocked";
+  const st = currentState(S), d = st && st[sw];
+  if (d && d.stp && d.stp.ports[port]) return d.stp.ports[port].state;
+  return S.an ? S.an.ports[`${sw}:${port}`] || "forwarding" : "forwarding";
+}
+
+export const shown = (S, st) => !S.hidden.has(st.kind);
+
+/** The nearest frame after (dir 1) or before (dir -1) the current one whose protocol is not filtered out; -1 / null at the ends. */
+export function nextShown(dir) {
+  const steps = state.sim.steps;
+  for (let i = state.step + dir; i >= 0 && i < steps.length; i += dir) if (shown(state, steps[i])) return i;
+  return dir < 0 ? -1 : null;
+}
+
+// ---------------------------------------------------------------- loading
+
+async function fetchJson(url) { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`); return r.json(); }
+const dataBase = () => new URL("examples/", document.baseURI);   // examples/ and docs/labs/ sit next to index.html (see vite.config.js)
+
+/** The example list: examples/index.json when it exists, else the built-in list. */
+async function exampleList() {
+  try {
+    const idx = await fetchJson(new URL("index.json", dataBase()));
+    if (Array.isArray(idx.labs)) return idx.labs.map(l => ({id: l.id, title: l.name || l.id,
+      spec: new URL(l.spec, dataBase()).href, actions: l.actions && new URL(l.actions, dataBase()).href}));
+  } catch { /* not there yet */ }
+  return EXAMPLES.map(e => ({...e, spec: new URL(`${e.id}/spec.json`, dataBase()).href, actions: new URL(`${e.id}/actions.json`, dataBase()).href}));
+}
+
+async function loadExample(ex) {
+  const spec = await fetchJson(ex.spec);
+  const actions = ex.actions ? await fetchJson(ex.actions).catch(() => []) : [];
+  load(spec, actions, ex.id);
+  await showGuide(ex, spec);
+}
+
+/** The lab's student guide in the side panel: the full guide docs/labs/<id>.md when there is one, else the README next to
+ *  spec.json; hidden when there is neither. */
+async function showGuide(ex, spec) {
+  set({guide: null, badge: validatedAgainst(spec)});
+  try {
+    const urls = [new URL(`../docs/labs/${ex.id}.md`, dataBase()), new URL("README.md", new URL(ex.spec, document.baseURI))];
+    let text = null;
+    for (const u of urls) { const r = await fetch(u).catch(() => null); if (r && r.ok && !/^text\/html/.test(r.headers.get("content-type") || "")) { text = await r.text(); break; } }
+    if (text === null) return;
+    const names = spec.nodes.map(n => n.name), first = (spec.nodes.find(n => n.kind === "router") || spec.nodes.find(n => n.kind !== "switch") || {}).name || null;
+    set({guide: renderGuide(text, names, first)});
+  } catch { /* no guide: nothing to show */ }
+}
+
+export const showErrors = list => set({errors: list});
+
+let loading = false;
+/** Show a spec. Problems with the spec or the actions are listed instead of thrown. */
+export function load(spec, actions = [], name = "") {
+  stop();
+  const v = validateSpec(spec);
+  const errs = v.errors.map(e => `spec ${e.path}: ${e.message}`);
+  if (v.ok) for (const e of validateActions(actions, spec).errors) errs.push(`actions ${e.path}: ${e.message}`);
+  showErrors(errs.concat(v.warnings.map(w => `warning: spec ${w.path}: ${w.message}`)));
+  if (!v.ok) return false;
+  loading = true;
+  set({spec, actions: errs.length ? [] : actions, name, cut: new Set(), selected: null, sessions: new Map(), console: null, guide: null, badge: validatedAgainst(spec),
+    pos: savedLayout(spec) || autoLayout(spec)});   // a guide belongs to the example it came with; loadExample shows it again
+  rerun(); loading = false;
+  return true;
+}
+
+// ---------------------------------------------------------------- save, export, autosave
+
+const AUTOSAVE = "studio-autosave";
+/** Remember the network in this browser after every change (not after a plain load). Storage may be full or off: never throw. */
+function autosave() {
+  try { localStorage.setItem(AUTOSAVE, JSON.stringify({spec: state.spec, actions: state.actions, name: state.name, pos: state.pos})); set({hasAutosave: !!readAutosave()}); } catch { /* ignore */ }
+}
+function readAutosave() {
+  try { const a = JSON.parse(localStorage.getItem(AUTOSAVE)); return a && a.spec && Array.isArray(a.spec.nodes) ? a : null; } catch { return null; }
+}
+export function restoreAutosave() {
+  const a = readAutosave(); if (!a) return false;
+  if (!load(a.spec, a.actions || [], a.name || "")) return false;
+  if (a.pos && a.spec.nodes.every(n => a.pos[n.name])) set({pos: a.pos});
+  set({labValue: ""}); return true;
+}
+
+const layoutKey = spec => "studio-layout:" + (spec.name || "") + ":" + spec.nodes.map(n => n.name).join(",");
+function savedLayout(spec) {
+  try { const p = JSON.parse(localStorage.getItem(layoutKey(spec)));
+    return p && spec.nodes.every(n => p[n.name]) ? p : null; } catch { return null; }
+}
+export const saveLayout = () => { try { localStorage.setItem(layoutKey(state.spec), JSON.stringify(state.pos)); } catch { /* ignore */ } };
+
+// ---------------------------------------------------------------- share link: the network and its actions in the URL hash (no server)
+
+const SHARE_PREFIX = "#share=", SHARE_MAX = 32000;   // characters of link; longer links are refused with a message
+const b64url = bytes => btoa(Array.from({length: Math.ceil(bytes.length / 8192)}, (_, i) => String.fromCharCode(...bytes.subarray(i * 8192, (i + 1) * 8192))).join("")).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64url = t => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+async function pipe(bytes, stream) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()); }
+/** The hash that restores this network: deflated JSON of the spec, actions and map positions. */
+export async function shareHash() {
+  const raw = new TextEncoder().encode(JSON.stringify({v: 1, spec: state.spec, actions: state.actions, name: state.name, pos: state.pos}));
+  return SHARE_PREFIX + b64url(await pipe(raw, new CompressionStream("deflate-raw")));
+}
+/** Load what a share hash holds. Returns false (and shows why) when it is not a valid share link. */
+export async function loadShareHash(hash) {
+  try {
+    const a = JSON.parse(new TextDecoder().decode(await pipe(unb64url(hash.slice(SHARE_PREFIX.length)), new DecompressionStream("deflate-raw"))));
+    if (!a || !a.spec || !Array.isArray(a.spec.nodes)) throw new Error("no network in it");
+    const ok = load(a.spec, Array.isArray(a.actions) ? a.actions : [], a.name || "shared");
+    if (ok && a.pos && a.spec.nodes.every(n => a.pos[n.name])) set({pos: a.pos});
+    set({labValue: ""}); return ok;
+  } catch (e) { showErrors([`The share link could not be opened: ${e.message || e}`]); return false; }
+}
+export async function shareLink() {
+  if (!state.spec) return;
+  let link; try { link = location.href.split("#")[0] + await shareHash(); } catch (e) { set({shareMsg: `The link could not be made: ${e.message || e}`}); return; }
+  if (link.length > SHARE_MAX) { set({shareMsg: `This network is too large for a link (${link.length} characters, the limit is ${SHARE_MAX}). Use Save spec and send the file.`}); return; }
+  history.replaceState(null, "", link.slice(link.indexOf("#")));
+  try { await navigator.clipboard.writeText(link); set({shareMsg: "Link copied."}); } catch { set({shareMsg: "Copy the link from the address bar."}); }
+}
+
+/** The spec as the JSON a file would hold (two-space indent, trailing newline). */
+export const specJson = () => JSON.stringify(state.spec, null, 2) + "\n";
+function download(filename, text, type = "application/json") {
+  const url = URL.createObjectURL(new Blob([text], {type}));
+  const a = document.createElement("a"); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+const fileBase = () => ((state.spec && state.spec.name) || state.name || "network").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "network";
+export const saveSpec = () => state.spec && download(`${fileBase()}.spec.json`, specJson());
+export const saveYaml = () => state.spec && download(`${fileBase()}.spec.yaml`, dumpYaml(state.spec), "text/yaml");
+export const saveActions = () => state.spec && download(`${fileBase()}.actions.json`, JSON.stringify(state.actions, null, 2) + "\n");
+
+const readFile = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsText(f); });
+export async function openSpecFile(file) {
+  try { const spec = parseData(await readFile(file), file.name); set({labValue: ""}); load(spec, [], file.name); }
+  catch (err) { showErrors([`${file.name}: ${err.message}`]); }
+}
+export async function openActionsFile(file) {
+  try { const a = parseData(await readFile(file), file.name); if (state.spec) { const vs = validateActions(a, state.spec);
+    if (!vs.ok) showErrors(vs.errors.map(x => `actions ${x.path}: ${x.message}`)); else { showErrors([]); set({actions: a}); rerun(); } } }
+  catch (err) { showErrors([`${file.name}: ${err.message}`]); }
+}
+export const chooseLab = i => { const ex = state.examples[+i]; if (!ex) return; set({labValue: String(i)}); loadExample(ex).catch(e => showErrors([String(e)])); };
+
+// ---------------------------------------------------------------- running the engine
+
+/** Run the engine again (after loading, or when a cable is cut or restored). */
+export function rerun() {
+  stop();
+  const cut = [...state.cut];
+  let an = null, sim;
+  try {
+    an = analyse(state.spec, {cut});
+    sim = simulate(state.spec, state.actions, {cut});
+  } catch (e) { showErrors([String(e.message || e)]); sim = {actions: [], steps: [], routes: {}, final: {}}; }
+  set({an, sim, step: -1});
+  if (!loading) autosave();
+}
+
+export function toggleCut(i) {
+  const cut = new Set(state.cut); if (cut.has(i)) cut.delete(i); else cut.add(i);
+  set({cut}); rerun();
+}
+
+/** Arm a one-time loss before the first TCP action: the Nth data segment leaving `cable` is lost on arrival. */
+export function addLoss(cable, nText) {
+  const n = parseInt(nText, 10);
+  if (!cable) return showErrors(["Cable the network first: there is no cable end to lose a segment on."]);
+  if (!(n >= 1 && n <= 999)) return showErrors(["Data segment is a whole number from 1 to 999."]);
+  const acts = state.actions.filter(a => !(a.do === "dropOnce" && a.cable === cable));
+  const at = acts.findIndex(a => a.do === "tcp");
+  acts.splice(at < 0 ? acts.length : at, 0, {do: "dropOnce", cable, dataSegment: n});
+  set({actions: acts}); showErrors([]); rerun();
+}
+
+// ---------------------------------------------------------------- playback
+
+export function goto(k) {
+  const n = state.sim.steps.length;
+  set({step: Math.max(-1, Math.min(n - 1, k))});
+}
+export function setFilter(kind, on) {
+  const hidden = new Set(state.hidden); if (on) hidden.delete(kind); else hidden.add(kind);
+  set({hidden});
+  const st = state.sim.steps[state.step];
+  if (state.step >= 0 && st && !shown(state, st)) { stop(); goto(nextShown(-1)); }
+}
+export const setSpeed = exp => set({speedExp: +exp, speed: 2 ** +exp});
+const interval = () => 900 / state.speed;
+let timer = null;
+export function play() {
+  if (!state.sim.steps.length) return;
+  if (nextShown(1) === null) goto(-1);
+  set({playing: true});
+  const tick = () => { if (!state.playing) return; const nx = nextShown(1); if (nx === null) return stop(); goto(nx); timer = setTimeout(tick, interval()); };
+  tick();
+}
+export function stop() { clearTimeout(timer); if (state.playing) set({playing: false}); }
+export const togglePlay = () => state.playing ? stop() : play();
+export const stepForward = () => { stop(); const n = nextShown(1); if (n !== null) goto(n); };
+export const stepBack = () => { stop(); goto(nextShown(-1)); };
+export const toStart = () => { stop(); goto(-1); };
+export const playbackInterval = interval;
+
+// ---------------------------------------------------------------- selection, dragging, editing
+
+export function select(name) { set({selected: state.selected === name ? null : name}); }
+export const clearSelection = () => set({selected: null});
+
+export function moveNode(name, p, save = true) {
+  set({pos: {...state.pos, [name]: p}}); if (save) saveLayout();
+}
+
+/** Apply an edited spec if the spec validator accepts it; otherwise show why and change nothing. Actions that no longer fit are dropped. */
+export function edit(spec, actions = state.actions, keepSessions = false) {
+  const v = validateSpec(spec);
+  if (!v.ok) { showErrors(v.errors.map(e => `spec ${e.path}: ${e.message}`)); return false; }
+  const kept = actions.filter(a => validateActions([a], spec).ok), dropped = actions.length - kept.length;
+  showErrors(v.warnings.map(w => `warning: spec ${w.path}: ${w.message}`).concat(dropped ? [`${dropped} action(s) no longer fit this network and were removed`] : []));
+  const pos = {}; for (const n of spec.nodes) pos[n.name] = state.pos[n.name] || freeSpot();
+  set({pos, spec, actions: kept, cut: new Set(), pending: null, selected: spec.nodes.some(n => n.name === state.selected) ? state.selected : null,
+    ...(keepSessions ? {} : {sessions: new Map(), console: null})});
+  saveLayout();
+  rerun(); return true;
+}
+
+function freeSpot() {
+  for (let r = 0; r < 20; r++) for (let a = 0; a < 12; a++) {
+    const x = 450 + r * 40 * Math.cos(a * Math.PI / 6), y = 280 + r * 25 * Math.sin(a * Math.PI / 6);
+    if (x > 60 && x < 840 && y > 50 && y < 510 && !Object.values(state.pos).some(p => Math.hypot(p.x - x, p.y - y) < 90)) return {x: Math.round(x), y: Math.round(y)};
+  }
+  return {x: 450, y: 280};
+}
+
+export function addDevice(kind) {
+  const name = ed.freeName(state.spec, kind), oldPos = state.pos;
+  set({pos: {...state.pos, [name]: freeSpot()}});
+  if (edit(ed.addNode(state.spec, kind, name), state.actions, true)) { set({selected: name}); return name; }
+  set({pos: oldPos}); return null;
+}
+
+export function deleteNode(name) { const r = ed.removeNode(state.spec, name, state.actions); edit(r.spec, r.actions); }
+export function deleteLink(i) { edit(ed.removeLink(state.spec, i)); }
+
+export function toolClick(name) {
+  if (state.tool === "delete") return deleteNode(name);
+  if (state.tool !== "cable") return;
+  if (!state.pending) return set({pending: name});
+  const a = state.pending; set({pending: null});
+  try { edit(ed.addLink(state.spec, a, name)); } catch (e) { showErrors([e.message]); }
+}
+export const setTool = t => set({tool: t, pending: null});
+export const toolHint = S => S.tool === "cable" ? (S.pending ? `Cable from ${S.pending}: click the other device` : "Click the first device") : S.tool === "delete" ? "Click a cable or a device" : "";
+
+/** The device edit form: one field changed. Returns false when the validator (or the edit itself) refused it, so the form can reset. */
+export function editField(n, field, value, key) {
+  try {
+    if (field === "name") {
+      const name = value.trim(), r = ed.renameNode(state.spec, n.name, name, state.actions);
+      set({pos: {...state.pos, [name]: state.pos[n.name]}, selected: name});
+      if (!edit(r.spec, r.actions)) { set({selected: n.name}); return false; }
+      return true;
+    }
+    if (field === "addr") return edit(ed.setAddress(state.spec, n.name, key, value), state.actions, true);
+    if (field === "gw") return edit(ed.setGateway(state.spec, n.name, value), state.actions, true);
+    if (field === "vlan") return edit(ed.setVlan(state.spec, n.name, key, value), state.actions, true);
+  } catch (e) { showErrors([e.message]); return false; }
+  return false;
+}
+
+// ---------------------------------------------------------------- console: the project's CLI (cli/) on the engine backend
+
+/** Studio's tables at the current frame, in the shape cli/ show commands read (see stateOf in cli/src/backends/engine.js). */
+function cliState(dev) {
+  const S = state, d = (currentState() || {})[dev] || {}, nd = node(dev);
+  if (!nd) return {};
+  const status = port => { const i = S.spec.links.findIndex(l => l[0] === `${dev}:${port}` || l[1] === `${dev}:${port}`);
+    return i < 0 ? "down" : S.cut.has(i) ? "admin-down" : "up"; };
+  if (nd.kind === "switch") {
+    const ports = S.spec.links.flatMap(l => l.slice(0, 2)).filter(r => typeof r === "string" && r.startsWith(dev + ":")).map(r => r.slice(dev.length + 1));
+    return {interfaces: ports.map(p => ({name: p, status: (nd.blocked || []).includes(p) ? "admin-down" : status(p)})),
+      mac: (d.mac || []).map(m => ({vlan: m.vlan || 1, mac: m.mac, port: m.port})), stp: d.stp || null};
+  }
+  return {
+    interfaces: (d.ifaces || []).map(i => ({name: i.name, address: /^\d/.test(i.ip) ? i.ip : null, dhcp: nd.ifaces?.[i.name] === "dhcp", mac: i.mac, status: status(i.name)})),
+    routes: ((S.sim.routes || {})[dev] || []).map(r => r.via === "connected" ? {prefix: r.dst, protocol: "connected", interface: r.iface}
+      : {prefix: r.dst, protocol: "static", nextHop: r.via, interface: r.iface === "?" ? null : r.iface}),
+    arp: (d.arp || []).map(a => ({ip: a.ip, mac: a.mac, interface: a.iface})),
+    leases: d.leases || [],
+  };
+}
+
+const backend = engineBackend({
+  spec: () => state.spec,
+  /** Keep a changed spec if it is still valid; returns the problems otherwise. Devices keep their place (also when renamed). */
+  setSpec(spec) {
+    const v = validateSpec(spec); if (!v.ok) return v.errors.map(e => `${e.path}: ${e.message}`);
+    const pos = {}; spec.nodes.forEach((n, i) => { pos[n.name] = state.pos[state.spec.nodes[i]?.name] || state.pos[n.name] || {x: 450, y: 280}; });
+    let selected = state.selected;
+    if (selected) { const i = state.spec.nodes.findIndex(n => n.name === selected); if (i >= 0) selected = spec.nodes[i].name; }
+    set({pos, spec, selected}); return [];
+  },
+  get cut() { return state.cut; }, setCut(c) { set({cut: new Set(c)}); },
+  onRename(old, name) { set({actions: state.actions.map(a => a.src === old ? {...a, src: name} : a)}); },
+  state: cliState,
+  /** ping / traceroute from the console: added to the actions, so its frames play like any other. */
+  run(action) { set({actions: [...state.actions, action]}); rerun(); const a = state.sim.actions[state.sim.actions.length - 1];
+    if (a.last >= a.first) goto(a.first); return a.result; },
+});
+
+export function openConsole(name) {
+  if (!state.sessions.has(name)) state.sessions.set(name, {cli: createSession(backend, name), log: `${name} console: the OpenPacketRouter CLI. Type ? for help, Tab to complete, | json after a show command. Drag the title bar to move this window.\n\n`, hist: [], at: 0});
+  set({selected: name, console: name, focusTick: state.focusTick + 1});
+}
+export const closeConsole = () => set({console: null});
+export function switchTab(name) { set({console: name, focusTick: state.focusTick + 1}); }
+/** Close one console tab (its history goes with it); the window closes with the last tab. */
+export function closeTab(name) {
+  const names = [...state.sessions.keys()], i = names.indexOf(name); state.sessions.delete(name);
+  if (state.console !== name) return touch();
+  const next = [...state.sessions.keys()][Math.min(i, state.sessions.size - 1)];
+  if (next) switchTab(next); else closeConsole();
+}
+export const consoleSession = () => state.sessions.get(state.console);
+
+/** Enter on a console line: run it, log it, and re-run the network when it changed the spec or a cable. */
+export function consoleEnter(line) {
+  const c = consoleSession(); if (!c) return;
+  c.log += `${c.cli.prompt()}${line}\n`;
+  if (line.trim()) { c.hist.push(line); c.at = c.hist.length; }
+  const before = c.cli.device, r = c.cli.exec(line);
+  if (r.output) c.log += r.output + "\n";
+  if (r.changed === "spec" || r.changed === "cut") rerun();
+  if (before !== c.cli.device) { state.sessions.delete(before); state.sessions.set(c.cli.device, c); set({console: c.cli.device}); }
+  if (c.cli.closed) { closeTab(state.console); return; }
+  touch();
+}
+/** Tab: the completed line (lists the options in the log when there are several). */
+export function consoleComplete(value) {
+  const c = consoleSession(); if (!c) return value;
+  const r = c.cli.complete(value);
+  if (r.options.length > 1 && r.line === value) { c.log += `${c.cli.prompt()}${value}\n${r.options.join("  ")}\n`; touch(); }
+  return r.line;
+}
+export function consoleHelp(value) {
+  const c = consoleSession(); if (!c) return;
+  c.log += `${c.cli.prompt()}${value}?\n${c.cli.help(value + "?")}\n`; touch();
+}
+/** ↑ / ↓: the history entry to show. */
+export function consoleHistory(dir) {
+  const c = consoleSession(); if (!c) return "";
+  c.at = Math.max(0, Math.min(c.hist.length, c.at + dir)); return c.hist[c.at] ?? "";
+}
+/** Type a guide command into a device's console tab and press Enter. */
+export function runInConsole(device, cmd) {
+  if (!state.spec || !state.spec.nodes.some(n => n.name === device)) return false;
+  openConsole(device); consoleEnter(cmd); return true;
+}
+
+// ---------------------------------------------------------------- start
+
+export async function init() {
+  const list = await exampleList();
+  const want = new URLSearchParams(location.search).get("lab");
+  const i = Math.max(0, list.findIndex(e => e.id === want));
+  set({examples: list, labValue: String(i), hasAutosave: !!readAutosave()});
+  if (location.hash.startsWith(SHARE_PREFIX)) await loadShareHash(location.hash); else await loadExample(list[i]);
+  set({ready: true});
+}
+
+/** The page's test and scripting seam: window.studio. `S` always reads the current state; assigning to it patches the state. */
+export const api = {
+  S: new Proxy({}, {get: (_, k) => state[k], set: (_, k, v) => { set({[k]: v}); return true; }, has: (_, k) => k in state, ownKeys: () => Object.keys(state), getOwnPropertyDescriptor: (_, k) => ({value: state[k], enumerable: true, configurable: true})}),
+  dumpYaml, edit, addDevice, setTool, restoreAutosave, shareHash, loadShareHash, specJson, closeTab, load, rerun, goto, play, stop, select, toggleCut, openConsole, runInConsole,
+};

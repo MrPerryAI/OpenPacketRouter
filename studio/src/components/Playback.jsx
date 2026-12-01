@@ -1,0 +1,64 @@
+// Player controls, protocol filters (with the legend) and the per-step decision text.
+import {useStore, shown, setFilter, setSpeed, togglePlay, stepForward, stepBack, toStart} from "../store.js";
+import {KINDS, kindName, pktVar, ms} from "../constants.js";
+
+export function Legend() {
+  return <div className="legend" id="legend">
+    {KINDS.map(k => <span key={k}><i style={{background: pktVar(k)}} />{kindName(k)}</span>)}
+    <span><i style={{background: "var(--opr-forwarding)"}} />forwarding port</span>
+    <span><i style={{background: "var(--opr-blocked)"}} />blocked port</span>
+    <span><i style={{background: "var(--opr-learning)"}} />listening / learning</span>
+  </div>;
+}
+
+function Player({S}) {
+  const n = S.sim ? S.sim.steps.length : 0, vis = n ? S.sim.steps.filter(st => shown(S, st)).length : 0;
+  const counter = n ? `frame ${S.step + 1} / ${n}${S.sim.truncated ? "+" : ""}${vis < n ? ` (${vis} shown)` : ""}` : "no frames";
+  return <div className="player">
+    <button id="first" aria-label="Back to the start" title="Back to the start (Home)" onClick={toStart}>⏮</button>
+    <button id="back" aria-label="Step back" title="Step back (←)" onClick={stepBack}>◀</button>
+    <button id="play" aria-label="Play or pause" title="Play / pause (Space)" onClick={togglePlay}>{S.playing ? "⏸" : "▶"}</button>
+    <button id="step" aria-label="Step forward" title="Step forward (→)" onClick={stepForward}>▶|</button>
+    <label className="speed">Speed <input type="range" id="speed" aria-label="Playback speed" min="-2" max="4" step="0.25" value={S.speedExp}
+      onChange={e => setSpeed(e.target.value)} /><output id="speedOut">{`${+S.speed.toFixed(2)}×`}</output></label>
+    <span id="counter" className="counter" aria-live="polite">{counter}</span>
+  </div>;
+}
+
+function Filters({S}) {
+  const count = {};
+  for (const st of S.sim ? S.sim.steps : []) count[st.kind] = (count[st.kind] || 0) + 1;
+  return <div id="filters" className="filters" role="group" aria-label="Show these protocols">
+    {Object.keys(count).length > 0 && <b>Show</b>}
+    {KINDS.filter(k => count[k]).map(k => <label key={k}>
+      <input type="checkbox" data-kind={k} checked={!S.hidden.has(k)} onChange={e => setFilter(k, e.target.checked)} />
+      <span style={{color: pktVar(k)}}>●</span> {kindName(k)} <span className="n">{count[k]}</span>
+    </label>)}
+  </div>;
+}
+
+/** What happened at the current frame: the action, the frame, and the engine's plain-English decisions that led to it. */
+function Reason({S}) {
+  if (!S.sim) return <div id="reason" className="reason" aria-live="polite" />;
+  const n = S.sim.steps.length, st = S.sim.steps[S.step];
+  if (!st) return <div id="reason" className="reason" aria-live="polite"><span className="where">{n ? `Press ▶ to play the ${n} frames the actions put on the wire, or → to step through them.` : "Nothing to play."}</span></div>;
+  const a = S.sim.actions[st.action], prev = S.sim.steps[S.step - 1], next = S.sim.steps[S.step + 1];
+  const tail = (!next || next.action !== st.action) ? a.tail : [];
+  const notes = st.notes.concat(tail);
+  return <div id="reason" className="reason" aria-live="polite">
+    <div className="where">{`Action ${st.action + 1}: ${a.summary} · t = ${ms(st.t - (S.sim.steps[a.first]?.t ?? st.t))}`}</div>
+    <div className="frame"><span style={{color: pktVar(st.kind)}}>●</span> {`${st.from}:${st.fromIf} → ${st.to}:${st.toIf}`} &nbsp; {st.desc}{st.lost && <> <b className="lostmark">✘ lost on arrival (drop once)</b></>}</div>
+    {notes.length ? <ul>{notes.map((e, i) => <li key={i} className={e.node === st.from ? "mine" : ""}><span className="who">{e.node}</span> {e.detail}</li>)}</ul>
+      : prev && prev.t === st.t && prev.from === st.from ? <ul><li>(same decision as the frame before)</li></ul> : null}
+  </div>;
+}
+
+export default function Playback() {
+  const S = useStore();
+  return <>
+    <Legend />
+    <Player S={S} />
+    <Filters S={S} />
+    <Reason S={S} />
+  </>;
+}

@@ -1,0 +1,55 @@
+import {useEffect} from "react";
+import {useStore, getState, closeConsole, togglePlay, stepForward, stepBack, toStart} from "./store.js";
+import Toolbar from "./components/Toolbar.jsx";
+import {Toolbar as EditorBar} from "./components/Editor.jsx";
+import NetMap from "./components/Map.jsx";
+import Playback from "./components/Playback.jsx";
+import {Actions, EventList} from "./components/ActionsPanel.jsx";
+import DevicePanel from "./components/DevicePanel.jsx";
+import Console from "./components/Console.jsx";
+import {Guide, Badge} from "./components/Guide.jsx";
+
+/** Space, arrows and Home drive playback unless the keystroke belongs to a field, button, device or cable. Escape closes the console. */
+function useShortcuts() {
+  useEffect(() => {
+    const on = e => {
+      if (e.key === "Escape" && getState().console !== null) { closeConsole(); return; }
+      if (e.target.closest && e.target.closest("input, select, textarea, button, label.file, .node, .cable-hit")) return;
+      if (!getState().sim) return;
+      if (e.key === " ") { e.preventDefault(); togglePlay(); }
+      else if (e.key === "ArrowRight") stepForward();
+      else if (e.key === "ArrowLeft") stepBack();
+      else if (e.key === "Home") toStart();
+    };
+    document.addEventListener("keydown", on);
+    return () => document.removeEventListener("keydown", on);
+  }, []);
+}
+
+export default function App() {
+  const S = useStore();
+  useShortcuts();
+  useEffect(() => { document.body.dataset.ready = S.ready ? "1" : ""; }, [S.ready]);
+  const spec = S.spec;
+  return <>
+    <a className="skip" href="#map">Skip to the network map</a>
+    <Toolbar />
+    <main>
+      <section className="stage">
+        <div id="title" className="title">{spec ? (spec.name || S.name || "Untitled network") : ""}{spec && spec.about && <small>{spec.about}</small>}</div>
+        <div id="errors" className="errors" hidden={!S.errors.length}>{S.errors.join("\n")}</div>
+        <EditorBar />
+        <NetMap />
+        <Playback />
+      </section>
+      <aside className="side">
+        <Badge />
+        <Guide />
+        <Actions />
+        <EventList />
+        <DevicePanel />
+      </aside>
+    </main>
+    <Console />
+  </>;
+}

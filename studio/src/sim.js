@@ -5,10 +5,10 @@
 // and a snapshot of every device's tables at that moment. The run follows engine/src/spec.js runActions
 // exactly (caches flushed before each action, `settle` after), so frame counts match the CLI.
 
-import {loadSpec, validateActions, SpecError, ACTIONS} from "../engine/src/spec.js";
-import {stormAnalysis} from "../engine/src/storm.js";
-import {describeResult} from "../engine/src/report.js";
-import {intToIp, inSubnet} from "../engine/src/addr.js";
+import {loadSpec, validateActions, SpecError, ACTIONS} from "../../engine/src/spec.js";
+import {stormAnalysis} from "../../engine/src/storm.js";
+import {describeResult} from "../../engine/src/report.js";
+import {intToIp, inSubnet} from "../../engine/src/addr.js";
 
 export const MAX_STEPS = 4000;
 

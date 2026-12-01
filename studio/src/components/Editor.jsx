@@ -1,0 +1,51 @@
+// Topology editor: the palette above the map (add / cable / delete) and the per-device edit form used by the device panel.
+import {useEffect, useRef} from "react";
+import {useStore, addDevice, setTool, toolHint, editField, deleteNode, showErrors} from "../store.js";
+import {cabledPorts} from "../editor.js";
+
+export function Toolbar() {
+  const S = useStore();
+  const tool = (t, title, label) => <button data-tool={t} className={S.tool === t ? "on" : ""} title={title} onClick={() => setTool(t)}>{label}</button>;
+  return <div id="tools" className="tools" role="toolbar" aria-label="Topology editor">
+    <span className="tl">Add</span>
+    <button data-add="switch" title="Add a switch" onClick={() => addDevice("switch")}>+ Switch</button>
+    <button data-add="router" title="Add a router" onClick={() => addDevice("router")}>+ Router</button>
+    <button data-add="host" title="Add a host" onClick={() => addDevice("host")}>+ Host</button>
+    <button data-add="server" title="Add a server" onClick={() => addDevice("server")}>+ Server</button>
+    <span className="tl">Tool</span>
+    {tool("select", "Click a device to edit it; click a cable to unplug it", "Select")}
+    {tool("cable", "Click two devices to cable them together", "Cable")}
+    {tool("delete", "Click a cable or a device to delete it", "Delete")}
+    <span id="toolHint" className="tl">{toolHint(S)}</span>
+  </div>;
+}
+
+/** A text field that commits on the browser's native `change` (Enter or leaving the field). A refused edit puts the old text back. */
+function Field({field, name, value, onCommit, ...rest}) {
+  const ref = useRef(null), commit = useRef(onCommit); commit.current = onCommit;
+  useEffect(() => {
+    const el = ref.current;
+    const on = () => { try { if (commit.current(el.value) === false) el.value = value; } catch (e) { showErrors([e.message]); el.value = value; } };
+    el.addEventListener("change", on); return () => el.removeEventListener("change", on);
+  });   // every render: the input element is replaced when its key changes
+  return <input ref={ref} defaultValue={value} data-f={field} {...rest} key={`${name}:${value}`} />;
+}
+
+export function EditForm({n, spec}) {
+  const vlanText = p => { const c = n.vlans && n.vlans[p]; return !c ? "" : c.access !== undefined ? String(c.access) : `trunk ${c.trunk.join(",")}${c.native !== undefined ? ` native ${c.native}` : ""}`; };
+  return <>
+    <h4>Edit</h4>
+    <div className="edit">
+      <label><span>Hostname</span><Field field="name" name={n.name} value={n.name} aria-label="Hostname" onCommit={v => editField(n, "name", v)} /></label>
+      {n.kind === "switch"
+        ? [...new Set(cabledPorts(spec, n.name))].map(p => <label key={p}><span>{p}</span>
+          <Field field="vlan" name={n.name + p} value={vlanText(p)} data-port={p} placeholder="VLAN 1 (access)" aria-label={`VLAN of ${p}`} onCommit={v => editField(n, "vlan", v, p)} /></label>)
+        : <>
+          {Object.entries(n.ifaces || {}).map(([i, ip]) => <label key={i}><span>{i}</span>
+            <Field field="addr" name={n.name + i} value={ip} data-iface={i} placeholder="10.0.0.1/24 or dhcp" aria-label={`Address of ${i}`} onCommit={v => editField(n, "addr", v, i)} /></label>)}
+          <label><span>Gateway</span><Field field="gw" name={n.name} value={n.gw || ""} placeholder="10.0.0.1" aria-label="Default gateway" onCommit={v => editField(n, "gw", v)} /></label>
+        </>}
+      <button className="del" data-f="delete" onClick={() => deleteNode(n.name)}>Delete {n.name}</button>
+    </div>
+  </>;
+}

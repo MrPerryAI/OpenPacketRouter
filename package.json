@@ -9,7 +9,8 @@
     "serve": "node server/server.js",
     "test:web": "node tests/web/smoke.mjs",
     "test:studio": "node tests/studio/smoke.mjs",
-    "studio": "python3 -m http.server 8640"
+    "studio": "npm --prefix studio run dev",
+    "studio:build": "npm --prefix studio run build"
   },
   "devDependencies": {
     "playwright": "1.63.0"
