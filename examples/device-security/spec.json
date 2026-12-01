@@ -1,0 +1,12 @@
+{
+ "version": 1,
+ "name": "Device security",
+ "about": "Use a management VLAN to sign in to a switch and router, then test what survives a reload.",
+ "nodes": [
+  {"name": "PC1", "kind": "host", "ifaces": {"eth0": "192.0.2.10/24"}},
+  {"name": "SW1", "kind": "switch", "ifaces": {"vlan10": "192.0.2.2/24"},
+   "vlans": {"p1": {"access": 10}, "p2": {"access": 10}}},
+  {"name": "R1", "kind": "router", "ifaces": {"eth0": "192.0.2.1/24"}, "lldp": {}}
+ ],
+ "links": [["PC1:eth0", "SW1:p1"], ["R1:eth0", "SW1:p2"]]
+}

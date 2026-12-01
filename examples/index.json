@@ -19,6 +19,14 @@
    "readme": "count-to-infinity/README.md"
   },
   {
+   "id": "device-security",
+   "name": "Device security",
+   "about": "Protect console access, compare SSH and Telnet, and verify startup settings after a reload.",
+   "spec": "device-security/spec.json",
+   "actions": "device-security/actions.json",
+   "readme": "device-security/README.md"
+  },
+  {
    "id": "dhcp-relay",
    "name": "DHCP through a relay",
    "about": "The only DHCP server sits in the server room. Student PCs are on another network, behind router R1. DHCP broadcasts cannot cross a router, so R1 relays them to the server, which picks an address from the pool for the PC's network.",

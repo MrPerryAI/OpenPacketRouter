@@ -7,11 +7,13 @@ export default function Console() {
   const [value, setValue] = useState("");
   const input = useRef(null), out = useRef(null), box = useRef(null);
   useEffect(() => { if (open) input.current?.focus(); }, [S.focusTick, open]);
+  useEffect(() => { setValue(""); }, [S.console, c?.cli.closed]);
   useEffect(() => { if (out.current) out.current.scrollTop = out.current.scrollHeight; }, [c && c.log, S.console]);
 
   const key = e => {
     if (!c) return;
     if (e.key === "Enter") { const line = value; setValue(""); consoleEnter(line); }
+    else if (c.cli.authenticating || c.cli.closed || c.lookupTimer) return;
     else if (e.key === "Tab") { e.preventDefault(); setValue(consoleComplete(value)); }
     else if (e.key === "?") { e.preventDefault(); consoleHelp(value); }
     else if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); setValue(consoleHistory(e.key === "ArrowUp" ? -1 : 1)); }
@@ -34,6 +36,6 @@ export default function Console() {
     </div>
     <pre id="consoleOut" className="console-out" ref={out}>{c ? c.log : ""}</pre>
     <div className="console-in"><span id="consolePrompt">{c ? c.cli.prompt() : ""}</span>
-      <input id="consoleInput" ref={input} autoComplete="off" spellCheck={false} aria-label="Command" value={value} onChange={e => setValue(e.target.value)} onKeyDown={key} /></div>
+      <input id="consoleInput" ref={input} type={c?.cli.hiddenInput ? "password" : "text"} readOnly={!!(c?.cli.closed || c?.lookupTimer)} placeholder={c?.cli.closed ? "Press Enter to start a session" : undefined} autoComplete="off" spellCheck={false} aria-label="Command" value={value} onChange={e => setValue(e.target.value)} onKeyDown={key} /></div>
   </section>;
 }

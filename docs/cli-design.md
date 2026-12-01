@@ -279,3 +279,47 @@ printf 'conf t\ninterface p3\nswitchport access vlan 20\nend\nwrite\n' | node cl
 ## VRRP wording
 
 The commands live on the interface and keep to our own vocabulary: `vrrp <group> address <ip>`, `priority`, `interval <seconds>`, `virtual-mac`, and `no vrrp <group> preempt` to stop a recovered higher-priority router taking over again. We chose `address` (it is the virtual address clients use as their gateway) and spelled-out `virtual-mac` rather than copying vendor keywords. The protocol terms (group, priority, master, backup, preempt) stay because they come from RFC 3768, not from any one vendor. `show vrrp` prints one row per group with the live state taken from the engine; `| json` gives the same rows.
+
+
+## Device management
+
+The CLI session owns the prompt and the current authentication attempt. Front ends display `greeting`
+once and render a password control while `hiddenInput` is set. Console login and privileged mode each
+allow three tries. An exhausted console login closes the session. An exhausted attempt to enable or
+connect remotely returns control to the originating prompt. `exec-timeout` counts idle time since the
+last submitted line, with zero disabling it. `logging synchronous` moves idle notices onto their own line.
+The date set by `clock set` is UTC and advances with elapsed console time. It restarts at the configured
+value after reload. Unknown single exec words trigger a simulated 250 ms lookup when domain lookup
+is enabled. The domain name supplies the suffix, and the lookup ends with a message because the CLI
+has no configured resolver.
+
+Configuration uses the `openpacketrouter:management` model extension. Plain password fields can be
+obscured in configuration displays by XORing each byte at index `i` with `(0x59 + 37*i) & 255`
+and printing hex after `7`. The scheme is reversible and provides no security. `secret` commands
+store a deterministic, unsalted SHA-256 digest so the original text never needs to appear in a config
+export. The spec can hold plaintext settings for the password commands. Use classroom credentials
+in these fields and in Telnet exercises.
+
+The CLI keeps the original node and its configurable cable settings as the implicit startup snapshot.
+Saving writes a separate snapshot. Erasing sets it to null, so reload uses the current configuration
+when no saved settings exist. `show running-config` can replay an explicit startup snapshot separately
+from the active settings. The startup snapshot's text export is hexadecimal JSON.
+
+A reload takes the affected device's links down with the engine's carrier-change machinery. One
+simulated second later, the engine boots a fresh device and starts its protocols, then restores the
+links that were connected. The device retains its interface MAC addresses where possible. Other
+devices keep their protocol state and respond to the carrier transitions. Configurable cable
+settings are restored from startup. Physical cables and manual cut state belong to the lab.
+The CLI opens a fresh console on the rebooted local device. Reloading from a VTY returns the user
+to the originating console.
+
+Remote access uses a TCP setup exchange followed by one TCP exchange per submitted credential.
+The destination selects the VTY group, checks its transport and first matching `access-class` rule
+against the incoming SYN, and validates the login at the receiving application. A missing or
+unmatched ACL denies access when an access class is set. Telnet sends the username and password
+as readable data. SSH requires the simulated RSA identity, version 2 and `login local`.
+Its TCP data is deterministic opaque bytes. Authentication uses the credential digest in simulator
+metadata. The RSA command records the chosen modulus and requires a non-default hostname and a
+domain. These are teaching models for the application layer. After a successful exchange, the
+session runs the remote CLI locally until `exit`, an idle timeout, or reload. Studio replays those
+exchanges so their frames and payloads are available in the inspector.

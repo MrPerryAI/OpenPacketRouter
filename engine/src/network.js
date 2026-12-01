@@ -38,6 +38,7 @@ import {RipNg} from "./ripng.js";
 import {Rip, RIP_GROUP, RIP_MAC, RIP_PORT} from "./rip.js";
 import {Vrrp, VRRP_GROUP} from "./vrrp.js";
 import {Lldp, LLDP_MAC} from "./lldp.js";
+import {attachManagement, bootSpec, captureStartup} from "./management.js";
 import {Ip6} from "./ipv6.js";
 
 class Heap {
@@ -511,7 +512,7 @@ export class Network {
   addRouter(name, opts) { return this._add(new IpNode(this, name, "router", opts)); }
   addHost(name, opts) { return this._add(new IpNode(this, name, "host", opts)); }
   addServer(name, opts) { return this._add(new IpNode(this, name, "server", opts)); }
-  node(name) { const n = this.nodes.get(name); if (!n) throw new Error(`no device ${name}`); return n; }
+  node(name) { const n = this.nodes.get(name) || this.aliases?.get(name); if (!n) throw new Error(`no device ${name}`); return n; }
 
   /** link("R1:eth0", "SW1:p1", {delay}) — switch ports are created on demand. */
   link(aRef, bRef, {delay = 0.001} = {}) {
@@ -525,8 +526,9 @@ export class Network {
   }
   setLink(aRef, up) {
     const [n, i] = aRef.split(":"); const iface = this.node(n).ifaces[i]; const l = iface.link;
-    l.up = l.reason ? false : up;   // a link that is down because of its cable or its serial line stays down until the spec changes
-    for (const e of [iface, iface.peer]) e.node.linkChange(e.name, l.up);   // switches running STP react to carrier
+    const next = l.reason ? false : up;
+    l.requestedUp = up; l.up = next;   // a link that is down because of its cable or its serial line stays down until the spec changes
+    for (const e of [iface, iface.peer]) this._forDevice(e.node, () => e.node.linkChange(e.name, l.up));   // switches running STP react to carrier
   }
   /** Every cable's state for a front end: [{index, name, a, b, cable, media, up, reason, speed, serial}]. `up` is false for a cut cable and for a
    *  wrong cable (then `reason` says why); `speed` is bits/s when the cable limits it (fiber, serial), else null. */
@@ -534,8 +536,11 @@ export class Network {
 
   _transmit(node, ifname, frame) {
     const i = node.ifaces[ifname]; const l = i.link;
-    if (!l || !l.up) return;
-    if (i.shaper) return i.shaper.enqueue(this, frame, f => this._wire(node, ifname, f), node.name);   // link.js
+    if (node.retired || !l || !l.up) return;
+    const generation = l.generation;
+    if (i.shaper) return i.shaper.enqueue(this, frame, f => {
+      if (l.generation === generation) this._wire(node, ifname, f);
+    }, node.name);   // link.js
     this._wire(node, ifname, frame);
   }
   _wire(node, ifname, frame) {
@@ -549,11 +554,23 @@ export class Network {
       const r = this.dropOnce.find(x => !x.done && x.cable === `${node.name}:${ifname}`);
       if (r && (frame.type === "ipv4" || frame.proto === "ipv4") && frame.ip.proto === "tcp" && frame.ip.tcp.len > 0 && ++r.seen === r.n) { r.done = true; this.log(i.peer.node.name, "drop-once", `TCP segment ${r.n} with payload from ${r.cable} dropped on arrival`); return; }
     }
-    this._after(l.delay, () => peer.node.receive(peer.name, frame));
+    const generation = l.generation;
+    this._after(l.delay, () => {
+      if (l.generation === generation && !peer.node.retired)
+        this._forDevice(peer.node, () => peer.node.receive(peer.name, frame));
+    });
   }
   /** daemon events (protocol timers) don't keep run() going when nothing else is pending. */
-  _after(dt, fn, daemon = false) { if (!daemon) this.live++; this.q.push({t: this.time + dt, seq: ++this.seq, fn, daemon}); }
-  _start() { if (this.started) return; this.started = true; for (const n of this.nodes.values()) n.start(); }
+  _forDevice(node, fn) {
+    const previous = this.timerOwner; this.timerOwner = node;
+    try { return fn(); } finally { this.timerOwner = previous; }
+  }
+  _after(dt, fn, daemon = false) {
+    if (!daemon) this.live++;
+    this.q.push({t: this.time + dt, seq: ++this.seq, fn, daemon, owner: this.timerOwner});
+  }
+  _start() { if (this.started) return; this.started = true; for (const n of this.nodes.values()) this._forDevice(n, () => n.start()); }
+
   _local(node, p) { for (const fn of this.listeners) fn(node, p); }
   log(node, event, detail) { if (this.trace.length < this.traceLimit) this.trace.push({t: this.time, node, event, detail}); }
 
@@ -561,7 +578,7 @@ export class Network {
   run(until = Infinity, stop = null, maxEvents = 5e6, pad = true) {
     let n = 0; this._start();
     while (this.q.size && this.q.peek().t <= until && (until !== Infinity || this.live > 0)) {
-      const e = this.q.pop(); this.time = e.t; if (!e.daemon) this.live--; e.fn(); this.events++;
+      const e = this.q.pop(); this.time = e.t; if (!e.daemon) this.live--; if (!e.owner?.retired) this._forDevice(e.owner, e.fn); this.events++;
       if (++n >= maxEvents) throw new Error("event limit reached (a loop that never ends?)");
       if (stop && stop()) return true;
     }
@@ -574,12 +591,83 @@ export class Network {
   snapshot() { return new Map(this.counters); }
   diff(before) { const d = {}; for (const [k, v] of this.counters) { const x = v - (before.get(k) || 0); if (x) d[k] = x; } return d; }
 
+  /** Rebuild only the rebooting device. The rest of the event queue and topology keep running. */
+  reload(name, startup, validate) {
+    const old = this.node(name);
+    name = old.name;
+    const index = this.spec.nodes.findIndex(n => n.name === name), running = this.spec.nodes[index];
+    const saved = startup !== undefined ? startup : Object.hasOwn(running, "startupConfig") ?
+      running.startupConfig : captureStartup(this.spec, name);
+    const boot = bootSpec(this.spec, name, saved);
+    const problems = validate?.(boot).errors;
+    if (problems?.length) throw new Error(`Cannot boot the saved configuration: ${problems[0].message}`);
+    const template = Network.fromSpec(boot);
+    const config = boot.nodes[index], next = template.node(config.name);
+    const links = [...new Map(Object.values(old.ifaces).filter(i => i.link).map(i => [i.link.id, i])).values()];
+    const up = new Set(links.filter(i => i.link.requestedUp !== false).map(i => i.link.id));
+
+    this._start();
+    for (const iface of links) {
+      const wasUp = iface.link.up;
+      iface.link.generation = (iface.link.generation || 0) + 1;
+      this.setLink(`${name}:${iface.name}`, false);
+      if (wasUp) this.log(name, "link-down", `${iface.name} lost carrier for reload`);
+    }
+    this.run(this.time + 1);
+    old.retired = true;
+    if (old.l3) old.l3.retired = true;
+
+    next.net = this;
+    for (const unit of [next.stp, next.ospf, next.rip, next.ripng, next.vrrp, next.lldp, ...(next.channels?.values() || [])])
+      if (unit) unit.net = this;
+    for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent)
+      iface.mac = old.ifaces[iface.name]?.mac || this._mac();
+    for (const iface of Object.values(next.ifaces)) if (iface.parent) iface.mac = next.ifaces[iface.parent].mac;
+    if (next.stp && !config.stp.mac) next.stp.mac = old.stp && !running.stp.mac ? old.stp.mac : this._mac();
+    if (next.l3) {
+      next.l3.net = this;
+      next.l3mac = old.l3mac || this._mac();
+      for (const iface of Object.values(next.l3.ifaces)) iface.mac = next.l3mac;
+    }
+    this.nodes = new Map([...this.nodes].map(([key, node]) => node === old ? [next.name, next] : [key, node]));
+    this.aliases ||= new Map();
+    for (const [alias, node] of this.aliases) if (node === old) this.aliases.set(alias, next);
+    if (name !== next.name) this.aliases.set(name, next);
+    for (const iface of links) {
+      const link = iface.link, planned = template.links[link.id], replacement = next.ifaces[iface.name];
+      const end = link.a === iface ? "a" : "b", other = end === "a" ? "b" : "a";
+      const peer = link[other];
+      if (peer.node === old) {
+        const localPeer = next.ifaces[peer.name];
+        localPeer.link = link; localPeer.peer = replacement; link[other] = localPeer;
+        replacement.peer = localPeer;
+      } else {
+        peer.peer = replacement; peer.shaper = planned[other].shaper;
+        replacement.peer = peer;
+      }
+      link[end] = replacement; replacement.link = link;
+      for (const k of ["name", "delay", "cable", "media", "reason", "serial", "speed"]) link[k] = planned[k];
+      if (peer.node !== old && peer.serial && planned[other].serial) Object.assign(peer.serial, planned[other].serial);
+    }
+    this.spec = boot;
+    this.consoles = template.consoles;
+    this._forDevice(next, () => next.start());
+    for (const iface of links) if (up.delete(iface.link.id)) {
+      this.setLink(`${next.name}:${iface.name}`, true);
+      if (iface.link.up) this.log(next.name, "link-up", `${iface.name} has carrier after reload`);
+    }
+    this.log(next.name, "reload", "The device restarted");
+    return {ok: true, device: next.name};
+  }
+
   /** Build from a plain spec (see validate/l3/fti-routed.json). */
   static fromSpec(spec) {
     const net = new Network();
+    net.spec = spec;
     for (const n of spec.nodes) {
       const opts = {ifaces: n.ifaces, channels: n.channels, gw: n.gw, routes: n.routes || [], services: n.services || {}, ospf: n.ospf, rip: n.rip, ripng: n.ripng, acl: n.acl, nat: n.nat, vrrp: n.vrrp, ifaces6: n.ifaces6, routes6: n.routes6 || [], gw6: n.gw6, ra: n.ra, slaac: n.slaac, dad: n.dad, lldp: n.lldp, forwardLldp: n.forwardLldp, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, agingTime: n.agingTime, portSecurity: n.portSecurity, stormControl: n.stormControl, dhcpSnooping: n.dhcpSnooping, media: n.media, encapsulation: n.encapsulation, clockRate: n.clockRate};
-      ({switch: () => net.addSwitch(n.name, opts), router: () => net.addRouter(n.name, opts), host: () => net.addHost(n.name, opts), server: () => net.addServer(n.name, opts)})[n.kind]();
+      const device = ({switch: () => net.addSwitch(n.name, opts), router: () => net.addRouter(n.name, opts), host: () => net.addHost(n.name, opts), server: () => net.addServer(n.name, opts)})[n.kind]();
+      attachManagement(device.l3 || device, n.management, n.acl);
     }
     const specNode = new Map(spec.nodes.map(n => [n.name, n]));
     for (const n of spec.nodes) for (const [port, m] of Object.entries(n.media || {})) { const i = net.node(n.name).ifaces[port]; if (i) i.media = m; }

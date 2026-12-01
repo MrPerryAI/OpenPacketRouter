@@ -16,4 +16,6 @@ import exec from "./exec.json" with {type: "json"};
 import ospf from "./ospf.json" with {type: "json"};
 import cables from "./cables.json" with {type: "json"};
 
-export const DEFINITIONS = [base, interfaces, ipRouting, switching, services, rip, ripng, acl, nat, lldp, vrrp, show, exec, ospf, cables];
+import management from "./management.json" with {type: "json"};
+
+export const DEFINITIONS = [base, interfaces, ipRouting, switching, services, rip, ripng, acl, nat, lldp, vrrp, show, exec, ospf, cables, management];

@@ -7,11 +7,12 @@
         "config"
       ],
       "kinds": [
-        "router"
+        "router",
+        "switch"
       ],
       "syntax": "ip access-list NAME",
       "args": {
-        "NAME": "word"
+        "NAME": "acl-name"
       },
       "handler": "acl.enter",
       "enter": "config-acl",
@@ -26,11 +27,12 @@
         "config"
       ],
       "kinds": [
-        "router"
+        "router",
+        "switch"
       ],
       "syntax": "no ip access-list NAME",
       "args": {
-        "NAME": "word"
+        "NAME": "acl-name"
       },
       "handler": "acl.remove",
       "help": {
@@ -45,7 +47,8 @@
         "config-acl"
       ],
       "kinds": [
-        "router"
+        "router",
+        "switch"
       ],
       "syntax": "no rule NUMBER",
       "args": {
@@ -67,7 +70,7 @@
       ],
       "syntax": "ip access-group NAME in",
       "args": {
-        "NAME": "word"
+        "NAME": "acl-name"
       },
       "handler": "acl.group:in",
       "help": {
@@ -86,7 +89,7 @@
       ],
       "syntax": "ip access-group NAME out",
       "args": {
-        "NAME": "word"
+        "NAME": "acl-name"
       },
       "handler": "acl.group:out",
       "help": {
@@ -127,7 +130,8 @@
         "config-acl"
       ],
       "kinds": [
-        "router"
+        "router",
+        "switch"
       ],
       "args": {
         "SRC": "acl-endpoint",
@@ -147,7 +151,8 @@
         "config-acl"
       ],
       "kinds": [
-        "router"
+        "router",
+        "switch"
       ],
       "args": {
         "SRC": "acl-endpoint",
@@ -167,7 +172,8 @@
         "config-acl"
       ],
       "kinds": [
-        "router"
+        "router",
+        "switch"
       ],
       "args": {
         "SRC": "acl-endpoint",
@@ -189,7 +195,8 @@
         "config-acl"
       ],
       "kinds": [
-        "router"
+        "router",
+        "switch"
       ],
       "args": {
         "SRC": "acl-endpoint",
@@ -209,7 +216,8 @@
         "config-acl"
       ],
       "kinds": [
-        "router"
+        "router",
+        "switch"
       ],
       "args": {
         "SRC": "acl-endpoint",
@@ -229,7 +237,8 @@
         "config-acl"
       ],
       "kinds": [
-        "router"
+        "router",
+        "switch"
       ],
       "args": {
         "SRC": "acl-endpoint",
@@ -249,7 +258,8 @@
         "config-acl"
       ],
       "kinds": [
-        "router"
+        "router",
+        "switch"
       ],
       "args": {
         "SRC": "acl-endpoint",
@@ -269,7 +279,8 @@
         "config-acl"
       ],
       "kinds": [
-        "router"
+        "router",
+        "switch"
       ],
       "args": {
         "SRC": "acl-endpoint",
@@ -289,7 +300,8 @@
         "config-acl"
       ],
       "kinds": [
-        "router"
+        "router",
+        "switch"
       ],
       "args": {
         "SRC": "acl-endpoint",
@@ -311,7 +323,8 @@
         "config-acl"
       ],
       "kinds": [
-        "router"
+        "router",
+        "switch"
       ],
       "args": {
         "SRC": "acl-endpoint",
@@ -331,7 +344,8 @@
         "config-acl"
       ],
       "kinds": [
-        "router"
+        "router",
+        "switch"
       ],
       "args": {
         "SRC": "acl-endpoint",
@@ -351,7 +365,8 @@
         "config-acl"
       ],
       "kinds": [
-        "router"
+        "router",
+        "switch"
       ],
       "args": {
         "SRC": "acl-endpoint",

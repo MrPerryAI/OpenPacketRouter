@@ -114,18 +114,57 @@
           "properties": {"in": {"type": "string"}, "out": {"type": "string"}}}}
       }
     },
+    "credential": {
+      "type": "object", "additionalProperties": false, "minProperties": 1,
+      "properties": {"password": {"type": "string", "pattern": "^[!-~]{1,128}$"}, "secret": {"type": "string", "pattern": "^[a-f0-9]{64}$"}}
+    },
+    "managementLine": {
+      "type": "object", "properties": {
+        "password": {"$ref": "#/$defs/credential/properties/password"},
+        "login": {"enum": ["password", "local"]},
+        "execTimeout": {"type": "integer", "minimum": 0, "maximum": 2147519},
+        "loggingSynchronous": {"const": true}
+      }
+    },
+    "management": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "banner": {"type": "string", "minLength": 1, "pattern": "^[^\\r\\n]+$"}, "clock": {"type": "string", "format": "date-time"},
+        "domainName": {"type": "string", "pattern": "^[A-Za-z][\\w.-]*$"},
+        "noDomainLookup": {"const": true}, "passwordEncryption": {"const": true},
+        "rsa": {"type": "integer", "minimum": 512, "maximum": 4096}, "sshVersion": {"const": 2},
+        "enable": {"$ref": "#/$defs/credential"},
+        "users": {"type": "object", "propertyNames": {"pattern": "^[A-Za-z][\\w.-]*$"}, "additionalProperties": {"allOf": [{"$ref": "#/$defs/credential"}, {"maxProperties": 1}]}},
+        "console": {"$ref": "#/$defs/managementLine", "unevaluatedProperties": false},
+        "vty": {"allOf": [{"$ref": "#/$defs/managementLine"}], "required": ["last"], "unevaluatedProperties": false,
+          "properties": {"last": {"enum": [4, 15]}, "transport": {"enum": ["ssh", "telnet", "all", "none"]}, "accessClass": {"type": "string"}}}
+      }
+    },
+    "startupConfig": {
+      "description": "Explicit startup snapshot. Null means erased.",
+      "oneOf": [{"type": "null"}, {"type": "object", "required": ["node"], "additionalProperties": false,
+        "properties": {
+          "node": {"allOf": [{"$ref": "#/$defs/node"}, {"not": {"required": ["startupConfig"]}}]},
+          "ports": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": false,
+            "properties": {"delay": {"type": "number", "minimum": 0}, "shape": {"$ref": "#/$defs/shape"}, "loss": {"type": "object"}}}}
+        }
+      }]
+    },
     "node": {
       "type": "object", "required": ["name", "kind"],
       "properties": {
         "name": {"type": "string", "pattern": "^[^:]+$"},
         "kind": {"enum": ["switch", "router", "host", "server"]},
         "about": {"type": "string"},
+        "management": {"$ref": "#/$defs/management"},
+        "startupConfig": {"$ref": "#/$defs/startupConfig"},
         "autoMdix": {"type": "boolean", "description": "true: this device's ports adapt to the cable, so a straight or crossover copper cable works either way (default false)"},
         "media": {"type": "object", "description": "port -> copper (default), fiber or serial. A cable needs ports of its own media at both ends; serial ports exist on routers only", "additionalProperties": {"enum": ["copper", "fiber", "serial"]}}
       },
       "allOf": [
         {"if": {"properties": {"kind": {"const": "switch"}}}, "then": {"properties": {
           "blocked": {"type": "array", "items": {"type": "string"}},
+          "acl": {"$ref": "#/$defs/acl"},
           "forwardLldp": {"type": "boolean", "description": "true: the switch forwards LLDP frames (bridge group_fwd_mask 0x4000); default false, as in Linux"},
           "monitor": {"type": "object", "description": "Port mirroring (SPAN): session number -> {destination: port, sources: {port: rx|tx|both}}", "additionalProperties": {"type": "object", "required": ["destination", "sources"], "properties": {"destination": {"type": "string"}, "sources": {"type": "object", "additionalProperties": {"enum": ["rx", "tx", "both"]}}}}},
           "agingTime": {"type": "number", "exclusiveMinimum": 0, "description": "MAC table aging time in seconds (default 300). Like a Linux bridge's ageing_time."},

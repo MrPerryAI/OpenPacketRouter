@@ -156,7 +156,7 @@ export function portStates(net) {
 }
 
 function cutLinks(net, cut) {
-  for (const id of cut || []) if (net.links[id]) net.links[id].up = false;   // before start: STP sees the carrier down
+  for (const id of cut || []) if (net.links[id]) net.links[id].up = net.links[id].requestedUp = false;   // before start: STP sees the carrier down
 }
 
 /**

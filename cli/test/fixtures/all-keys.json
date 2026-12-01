@@ -6,6 +6,9 @@
   {
    "name": "SW",
    "kind": "switch",
+   "acl": {"lists": {"VTY": [{"action": "permit", "src": "10.0.10.0/24"}]}},
+   "management": {"vty": {"last": 4, "login": "local", "transport": "ssh", "accessClass": "VTY"}},
+   "startupConfig": {"node": {"name": "SW", "kind": "switch"}},
    "about": "access switch",
    "vlans": {
     "p1": {
@@ -75,6 +78,8 @@
   {
    "name": "R",
    "kind": "router",
+   "startupConfig": null,
+   "management": {"domainName": "lab.test", "rsa": 2048, "sshVersion": 2, "noDomainLookup": true, "passwordEncryption": true, "banner": "Training | console", "enable": {"password": "practice"}, "console": {"login": "password", "password": "console-one", "execTimeout": 600, "loggingSynchronous": true}},
    "about": "edge router",
    "ifaces": {
     "e0": "10.0.10.1/24",
@@ -208,6 +213,8 @@
   {
    "name": "H",
    "kind": "host",
+   "startupConfig": null,
+   "management": {"banner": "Training host"},
    "about": "a host",
    "ifaces": {
     "eth0": "10.0.10.20/24"
@@ -249,6 +256,8 @@
   {
    "name": "S",
    "kind": "server",
+   "startupConfig": null,
+   "management": {"clock": "2026-12-01T12:00:00Z"},
    "about": "a server",
    "ifaces": {
     "eth0": "10.0.10.30/24"

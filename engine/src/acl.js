@@ -45,7 +45,7 @@ const inNet = (n, ip) => n === null || inSubnet(ip, n.net, n.mask);
 
 export class Acl {
   constructor(cfg) {
-    this.lists = {};
+    this.lists = Object.create(null);
     for (const [name, rules] of Object.entries(cfg.lists || {})) {
       this.lists[name] = rules.map(r => ({
         permit: r.action === "permit", proto: r.proto || "ip", src: parseAddr(r.src), dst: parseAddr(r.dst),

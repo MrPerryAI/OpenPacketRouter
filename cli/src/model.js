@@ -132,5 +132,6 @@ export function toOpenConfig(m) {
     "openconfig-spanning-tree:stp": o.stp,
     "openconfig-relay-agent:relay-agent": o["relay-agent"],
     "openpacketrouter:services": o["openpacketrouter:services"],
+    ...Object.fromEntries(Object.entries(o).filter(([key]) => ["openpacketrouter:management", "openpacketrouter:startup-config"].includes(key))),
   };
 }

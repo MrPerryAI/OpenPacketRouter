@@ -12,6 +12,7 @@
 // `write` saves the changed spec back to SPEC. Exit code: 0 ok, 1 a command was refused, 2 usage or file error.
 import fs from "node:fs";
 import readline from "node:readline";
+import {setTimeout as wait} from "node:timers/promises";
 import {createSession} from "../src/index.js";
 import {yaml} from "../src/engine-modules.js";
 const {parseData, dumpYaml} = yaml;
@@ -52,39 +53,74 @@ if (render) {
 const session = createSession(backend, device);
 
 async function batch(lines) {
-  const results = []; let refused = false;
+  const results = [];
+  let refused = false;
+  if (session.greeting) {
+    if (json) results.push({command: null, prompt: "", output: session.greeting});
+    else console.log(session.greeting);
+  }
   for (const line of lines) {
-    const p = session.prompt(), r = session.exec(line);
+    const prompt = session.prompt(), command = session.hiddenInput ? null : line;
+    const r = session.exec(line);
+    if (r.delayMs) await wait(r.delayMs);
     if (/^%|\n%/.test(r.output)) refused = true;
-    if (json) results.push({command: line, prompt: p, output: r.output, ...(r.json !== undefined ? {json: r.json} : {})});
-    else console.log(`${p}${line}${r.output ? "\n" + r.output : ""}`);
+    if (json) results.push({command, prompt, output: r.output, ...(r.json !== undefined ? {json: r.json} : {})});
+    else console.log(`${prompt}${command ?? ""}${r.output ? "\n" + r.output : ""}`);
     if (session.closed) break;
   }
+  if (session.authenticating && !session.closed) {
+    refused = true;
+    if (json) results.push({command: null, prompt: session.prompt(), output: ""});
+    else console.log(session.prompt());
+  }
   if (json) console.log(JSON.stringify(results, null, 2));
-  process.exit(refused ? 1 : 0);
+  process.exitCode = refused ? 1 : 0;
 }
 
-if (cmds.length) batch(cmds);
+if (cmds.length) await batch(cmds);
 else if (!process.stdin.isTTY) {
   let buf = ""; process.stdin.setEncoding("utf8");
   process.stdin.on("data", d => { buf += d; });
-  process.stdin.on("end", () => batch(buf.split(/\r?\n/).filter(l => l.trim())));
+  process.stdin.on("end", () => batch(buf.replace(/\r?\n$/, "").split(/\r?\n/)));
 } else {
   console.log(`${device}: OpenPacketRouter CLI. Type ? for help, Tab to complete, exit to leave.\n`);
+  if (session.greeting) console.log(session.greeting);
   const rl = readline.createInterface({input: process.stdin, output: process.stdout, prompt: session.prompt(),
     completer: line => { const word = line.match(/\S*$/)[0]; return [word ? session.complete(line).options : [], word]; }});
-  const tty = rl._ttyWrite.bind(rl);
-  rl._ttyWrite = (s, key) => {
-    if (s === "?") { process.stdout.write("?\n" + session.help(rl.line + "?") + "\n"); rl.prompt(true); return; }
-    if (key && key.ctrl && key.name === "z") { rl.write(null, {ctrl: true, name: "u"}); rl.write("end\n"); return; }
-    tty(s, key);
+  const tty = rl._ttyWrite.bind(rl), write = rl._writeToOutput.bind(rl);
+  let muted = false, idleTimer, waiting = false;
+  rl.on("history", history => { if (session.authenticating) history.shift(); });
+  rl._writeToOutput = text => { if (!muted) write(text); };
+  rl._ttyWrite = (text, key) => {
+    if (waiting) return;
+    if (session.authenticating) {
+      if (key && (["up", "down", "tab"].includes(key.name) || (key.ctrl && ["p", "n", "r"].includes(key.name)))) return;
+      tty(text, key); return;
+    }
+    if (text === "?") { process.stdout.write("?\n" + session.help(rl.line + "?") + "\n"); rl.prompt(true); return; }
+    if (key?.ctrl && key.name === "z") { rl.write(null, {ctrl: true, name: "u"}); rl.write("end\n"); return; }
+    tty(text, key);
   };
-  rl.prompt();
-  rl.on("line", line => {
+  function showPrompt() {
+    clearTimeout(idleTimer);
+    muted = false;
+    rl.setPrompt(session.prompt()); rl.prompt();
+    muted = session.hiddenInput;
+    if (Number.isFinite(session.idleRemaining)) idleTimer = setTimeout(() => {
+      const synchronous = session.loggingSynchronous, notice = session.expire();
+      if (notice) console.log(`${synchronous ? "\n" : ""}${notice}`);
+      if (session.closed) rl.close(); else showPrompt();
+    }, Math.min(0x7fffffff, Math.max(0, session.idleRemaining)));
+  }
+  showPrompt();
+  rl.on("line", async line => {
+    clearTimeout(idleTimer);
+    if (muted) process.stdout.write("\n");
     const r = session.exec(line);
+    if (r.delayMs) { waiting = true; await wait(r.delayMs); waiting = false; }
     if (r.output) console.log(r.output);
     if (session.closed) { rl.close(); return; }
-    rl.setPrompt(session.prompt()); rl.prompt();
+    showPrompt();
   });
-  rl.on("close", () => process.exit(0));
+  rl.on("close", () => { clearTimeout(idleTimer); session.close(); });
 }

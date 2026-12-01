@@ -55,7 +55,10 @@ function ospfNoNet(ctx, p) {
   const g = ospfG(ctx), l = g["openpacketrouter:networks"]; need(l.some(x => netName(x) === p), `OSPF is not running on ${p}`);
   g["openpacketrouter:networks"] = l.filter(x => netName(x) !== p);
 }
+import {MANAGEMENT_HANDLERS} from "./management.js";
+
 export const HANDLERS = {
+  ...MANAGEMENT_HANDLERS,
   "system.hostname": (ctx, [name]) => { ctx.model.system.config.hostname = name; },
 
   // ---- interfaces
@@ -359,7 +362,7 @@ export const HANDLERS = {
   "rip.triggered": (ctx, args, v) => { const r = rip(ctx); if (v === "true") delete r.triggered; else r.triggered = false; },
 
   // ---- IPv4 access lists (services.acl.lists, shaped like the spec's acl.lists; the binding is on the interface)
-  "acl.enter": (ctx, [name]) => { const s = M.services(ctx.model); s.acl ||= {lists: {}}; s.acl.lists[name] ||= []; ctx.s.acl = name; },
+  "acl.enter": (ctx, [name]) => { const s = M.services(ctx.model); s.acl ||= {lists: {}}; if (!Object.hasOwn(s.acl.lists, name)) Object.defineProperty(s.acl.lists, name, {value: [], enumerable: true, configurable: true}); ctx.s.acl = name; },
   "acl.remove": (ctx, [name]) => {
     const a = M.services(ctx.model).acl; need(a && a.lists[name], `No access list named ${name}`);
     for (const [ifn, ifc] of Object.entries(M.interfaces(ctx.model))) for (const d of ["in", "out"]) need(ifc["openpacketrouter:acl"]?.[d] !== name, `${name} is still applied ${d} on ${ifn}: remove it there first`);

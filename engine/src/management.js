@@ -1,0 +1,178 @@
+// Shared configuration and authentication primitives for the simulator's management plane.
+import {Acl} from "./acl.js";
+
+export const toHex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+export const fromHex = text => Uint8Array.from(text.match(/../g) || [], s => parseInt(s, 16));
+const encoder = new TextEncoder();
+const decoder = new TextDecoder("utf-8", {fatal: true});
+export const encodeText = text => toHex(encoder.encode(text));
+export const decodeText = text => decoder.decode(fromHex(text));
+
+// Reversible type-7-style display, using a project-specific XOR stream. It provides no security.
+const passwordMask = (b, i) => b ^ ((0x59 + 37 * i) & 255);
+export const obscurePassword = text => toHex(encoder.encode(text).map(passwordMask));
+export const revealPassword = text => decoder.decode(fromHex(text).map(passwordMask));
+
+// SHA-256 for deterministic, synchronous CLI replay in Node and the browser.
+// The simulator deliberately uses an unsalted digest, including for the SSH teaching exchange.
+const K = [
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+];
+const rotate = (n, bits) => (n >>> bits) | (n << (32 - bits));
+export function credentialDigest(text) {
+  const data = encoder.encode(text), bytes = new Uint8Array(Math.ceil((data.length + 9) / 64) * 64);
+  bytes.set(data); bytes[data.length] = 0x80;
+  const padded = new DataView(bytes.buffer);
+  padded.setBigUint64(bytes.length - 8, BigInt(data.length) * 8n);
+  const hash = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
+  const w = new Uint32Array(64);
+  for (let block = 0; block < bytes.length; block += 64) {
+    for (let i = 0; i < 16; i++) w[i] = padded.getUint32(block + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const x = w[i - 15], y = w[i - 2];
+      const s0 = rotate(x, 7) ^ rotate(x, 18) ^ (x >>> 3), s1 = rotate(y, 17) ^ rotate(y, 19) ^ (y >>> 10);
+      w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+    }
+    let [a, b, c, d, e, f, g, h] = hash;
+    for (let i = 0; i < 64; i++) {
+      const s1 = rotate(e, 6) ^ rotate(e, 11) ^ rotate(e, 25);
+      const t1 = h + s1 + ((e & f) ^ (~e & g)) + K[i] + w[i];
+      const s0 = rotate(a, 2) ^ rotate(a, 13) ^ rotate(a, 22);
+      const t2 = s0 + ((a & b) ^ (a & c) ^ (b & c));
+      h = g; g = f; f = e; e = (d + t1) >>> 0;
+      d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    [a, b, c, d, e, f, g, h].forEach((value, i) => { hash[i] += value; });
+  }
+  return Array.from(hash, n => n.toString(16).padStart(8, "0")).join("");
+}
+
+export function lineCredential(management, line, username) {
+  if (line?.login === "local") return Object.hasOwn(management.users || {}, username) ? management.users[username] : null;
+  return line?.login === "password" && line.password ? {password: line.password} : null;
+}
+export function matchesCredential(credential, digest) {
+  return !!credential && (credential.secret ?? credentialDigest(credential.password)) === digest;
+}
+
+export const defaultHostname = name => /^(router|switch|host|server|new)$/i.test(name);
+export const sshReady = m => m?.sshVersion === 2 && !!m.rsa;
+export const managementPort = protocol => protocol === "ssh" ? 22 : 23;
+
+/** The listening line is selected using the TCP SYN's actual source and destination. */
+export function remoteLine(node, protocol, packet) {
+  const m = node.management;
+  const line = m?.vty;
+  if (!line?.login || (line.login === "password" && !line.password)) return null;
+  if (line.transport !== protocol && line.transport !== "all") return null;
+  if (protocol === "ssh" && (!sshReady(m) || line.login !== "local")) return null;
+  if (line.accessClass) {
+    const rules = node.managementAcl?.lists[line.accessClass];
+    if (!rules?.find(rule => node.managementAcl.matches(rule, packet))?.permit) return null;
+  }
+  return line;
+}
+
+export function attachManagement(node, cfg, acl) {
+  node.management = cfg;
+  node.managementAcl = cfg?.vty?.accessClass && acl ? node.acl || new Acl(acl) : null;
+}
+
+// The snapshot contains one node, the device's directions of cable settings, and the shared delay.
+// Cable endpoints and physical cable options live in the lab topology.
+const clone = value => JSON.parse(JSON.stringify(value));
+const localEnd = (ref, name) => ref.startsWith(name + ":");
+const direction = [["shape", "loss"], ["shapeBack", "lossBack"]];
+export function captureStartup(spec, name) {
+  const {startupConfig, ...node} = spec.nodes.find(n => n.name === name);
+  const ports = {};
+  for (const link of spec.links) for (const end of [0, 1]) {
+    if (!localEnd(link[end], name)) continue;
+    const [shape, loss] = direction[end];
+    const cfg = {...(link.length > 2 ? {delay: link[2]} : {}),
+      ...(link[3]?.[shape] ? {shape: link[3][shape]} : {}), ...(link[3]?.[loss] ? {loss: link[3][loss]} : {})};
+    if (Object.keys(cfg).length) Object.defineProperty(ports, link[end].slice(name.length + 1), {value: cfg, enumerable: true});
+  }
+  return clone({node, ...(Object.keys(ports).length ? {ports} : {})});
+}
+
+export function bootSpec(spec, name, startup) {
+  if (!startup) return spec;
+  const saved = clone(startup);
+  const next = clone(spec), index = next.nodes.findIndex(n => n.name === name);
+  const old = next.nodes[index];
+  if (saved.node.kind !== old.kind) throw new Error("The saved configuration is for a different device kind");
+  if (saved.node.name !== name && next.nodes.some(n => n.name === saved.node.name))
+    throw new Error(`${saved.node.name} is already the name of another device`);
+  next.nodes[index] = {...saved.node, ...(Object.hasOwn(old, "startupConfig") ? {startupConfig: old.startupConfig} : {})};
+  const rename = ref => localEnd(ref, name) ? saved.node.name + ref.slice(name.length) : ref;
+  next.links = next.links.map(link => {
+    const ends = [0, 1].filter(end => localEnd(link[end], name));
+    if (!ends.length) return link;
+    const opts = {...link[3]};
+    if (opts.dce) opts.dce = rename(opts.dce);
+    let delay;
+    for (const end of ends) {
+      const port = link[end].slice(name.length + 1);
+      const cfg = Object.hasOwn(saved.ports || {}, port) ? saved.ports[port] : {};
+      [opts[direction[end][0]], opts[direction[end][1]]] = [cfg.shape, cfg.loss];
+      for (const option of direction[end]) if (!opts[option]) delete opts[option];
+      delay = cfg.delay;
+    }
+    const refs = [rename(link[0]), rename(link[1])];
+    if (Object.keys(opts).length) return [...refs, delay ?? 1, opts];
+    return delay === undefined ? refs : [...refs, delay];
+  });
+  if (next.consoles) next.consoles = next.consoles.map(cable => cable.map(ref => ref === name ? saved.node.name : rename(ref)));
+  return next;
+}
+
+const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
+const word = value => typeof value === "string" && /^[A-Za-z][\w.-]*$/.test(value);
+const password = value => typeof value === "string" && /^[!-~]{1,128}$/.test(value);
+const digest = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+const integer = (value, lo, hi) => Number.isInteger(value) && value >= lo && value <= hi;
+const date = value => typeof value === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(value) &&
+  Number.isFinite(Date.parse(value)) && new Date(value).toISOString().replace(".000", "") === value;
+
+function objectProblems(value, checks, prefix = "") {
+  if (!object(value)) return [[prefix, "expected an object"]];
+  return Object.entries(value).flatMap(([key, data]) => Object.hasOwn(checks, key) && checks[key](data) ? [] : [[prefix + key, "invalid or unknown setting"]]);
+}
+export function managementProblems(value, name) {
+  const credential = data => !objectProblems(data, {password, secret: digest}).length && Object.keys(data).length > 0;
+  const line = {password, login: v => ["local", "password"].includes(v),
+    execTimeout: v => integer(v, 0, 35791 * 60 + 59), loggingSynchronous: v => v === true};
+  const out = objectProblems(value, {
+    domainName: word, noDomainLookup: v => v === true, passwordEncryption: v => v === true,
+    banner: v => typeof v === "string" && !!v && !/[\r\n]/.test(v), clock: date,
+    enable: credential, users: v => object(v) && Object.entries(v).every(([k, c]) => word(k) && credential(c) && Object.keys(c).length === 1),
+    rsa: v => integer(v, 512, 4096) && word(value.domainName) && !defaultHostname(name), sshVersion: v => v === 2,
+    console: v => !objectProblems(v, line).length,
+    vty: v => object(v) && [4, 15].includes(v.last) && !objectProblems(v, {...line,
+      last: v => [4, 15].includes(v), transport: v => ["ssh", "telnet", "all", "none"].includes(v),
+      accessClass: v => typeof v === "string" && /^[a-z0-9][\w.-]*$/i.test(v)}).length,
+  });
+  return out;
+}
+
+export function startupProblems(value, kind) {
+  if (value === null) return [];
+  if (!object(value) || !object(value.node) || Object.hasOwn(value.node, "startupConfig") ||
+      typeof value.node.name !== "string" || !value.node.name || value.node.name.includes(":") ||
+      !["switch", "router", "host", "server"].includes(value.node.kind) || (kind && value.node.kind !== kind))
+    return [["node", "expected a saved node of the same kind without a nested startupConfig"]];
+  const out = objectProblems(value, {node: () => true, ports: object});
+  if (value.node.management !== undefined) out.push(...managementProblems(value.node.management, value.node.name).map(([key, msg]) => [`node.management.${key}`, msg]));
+  if (object(value.ports)) for (const [port, cfg] of Object.entries(value.ports)) {
+    out.push(...objectProblems(cfg, {delay: v => Number.isFinite(v) && v >= 0, shape: object, loss: object}, `ports.${port}.`));
+  }
+  return out;
+}

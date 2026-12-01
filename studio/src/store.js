@@ -99,6 +99,8 @@ export function load(spec, actions = [], name = "") {
   showErrors(errs.concat(v.warnings.map(w => `warning: spec ${w.path}: ${w.message}`)));
   if (!v.ok) return false;
   loading = true;
+  for (const console of state.sessions.values()) disposeConsole(console);
+  backend.resetManagement();
   set({spec, actions: errs.length ? [] : actions, name, cut: new Set(), selected: null, sessions: new Map(), console: null, guide: null, badge: validatedAgainst(spec),
     pos: savedLayout(spec) || autoLayout(spec)});   // a guide belongs to the example it came with; loadExample shows it again
   rerun(); loading = false;
@@ -110,7 +112,7 @@ export function load(spec, actions = [], name = "") {
 const AUTOSAVE = "studio-autosave";
 /** Remember the network in this browser after every change (not after a plain load). Storage may be full or off: never throw. */
 function autosave() {
-  try { localStorage.setItem(AUTOSAVE, JSON.stringify({spec: state.spec, actions: state.actions, name: state.name, pos: state.pos})); set({hasAutosave: !!readAutosave()}); } catch { /* ignore */ }
+  try { localStorage.setItem(AUTOSAVE, JSON.stringify({spec: backend.exportSpec(), actions: state.actions, name: state.name, pos: state.pos})); set({hasAutosave: !!readAutosave()}); } catch { /* ignore */ }
 }
 function readAutosave() {
   try { const a = JSON.parse(localStorage.getItem(AUTOSAVE)); return a && a.spec && Array.isArray(a.spec.nodes) ? a : null; } catch { return null; }
@@ -137,7 +139,7 @@ const unb64url = t => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/
 async function pipe(bytes, stream) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()); }
 /** The hash that restores this network: deflated JSON of the spec, actions and map positions. */
 export async function shareHash() {
-  const raw = new TextEncoder().encode(JSON.stringify({v: 1, spec: state.spec, actions: state.actions, name: state.name, pos: state.pos}));
+  const raw = new TextEncoder().encode(JSON.stringify({v: 1, spec: backend.exportSpec(), actions: state.actions, name: state.name, pos: state.pos}));
   return SHARE_PREFIX + b64url(await pipe(raw, new CompressionStream("deflate-raw")));
 }
 /** Load what a share hash holds. Returns false (and shows why) when it is not a valid share link. */
@@ -159,7 +161,7 @@ export async function shareLink() {
 }
 
 /** The spec as the JSON a file would hold (two-space indent, trailing newline). */
-export const specJson = () => JSON.stringify(state.spec, null, 2) + "\n";
+export const specJson = () => JSON.stringify(backend.exportSpec(), null, 2) + "\n";
 function download(filename, text, type = "application/json") {
   const url = URL.createObjectURL(new Blob([text], {type}));
   const a = document.createElement("a"); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
@@ -167,7 +169,7 @@ function download(filename, text, type = "application/json") {
 }
 const fileBase = () => ((state.spec && state.spec.name) || state.name || "network").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "network";
 export const saveSpec = () => state.spec && download(`${fileBase()}.spec.json`, specJson());
-export const saveYaml = () => state.spec && download(`${fileBase()}.spec.yaml`, dumpYaml(state.spec), "text/yaml");
+export const saveYaml = () => state.spec && download(`${fileBase()}.spec.yaml`, dumpYaml(backend.exportSpec()), "text/yaml");
 export const saveActions = () => state.spec && download(`${fileBase()}.actions.json`, JSON.stringify(state.actions, null, 2) + "\n");
 
 const readFile = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsText(f); });
@@ -258,6 +260,7 @@ export function edit(spec, actions = state.actions, keepSessions = false) {
   const kept = actions.filter(a => validateActions([a], spec).ok), dropped = actions.length - kept.length;
   showErrors(v.warnings.map(w => `warning: spec ${w.path}: ${w.message}`).concat(dropped ? [`${dropped} action(s) no longer fit this network and were removed`] : []));
   const pos = {}; for (const n of spec.nodes) pos[n.name] = state.pos[n.name] || freeSpot();
+  if (!keepSessions) for (const console of state.sessions.values()) disposeConsole(console);
   set({pos, spec, actions: kept, cut: new Set(), pending: null, selected: spec.nodes.some(n => n.name === state.selected) ? state.selected : null,
     ...(keepSessions ? {} : {sessions: new Map(), console: null})});
   saveLayout();
@@ -341,11 +344,29 @@ const backend = engineBackend({
     set({pos, spec, selected}); return [];
   },
   get cut() { return state.cut; }, setCut(c) { set({cut: new Set(c)}); },
-  onRename(old, name) { set({actions: state.actions.map(a => a.src === old ? {...a, src: name} : a)}); },
+  onRename(old, name) {
+    if (state.sessions.has(old)) {
+      const session = state.sessions.get(old);
+      state.sessions.delete(old);
+      state.sessions.set(name, session);
+    }
+    set({console: state.console === old ? name : state.console,
+      actions: state.actions.map(a => a.src === old ? {...a, src: name} : a)});
+  },
+  onReload(name) {
+    set({actions: [...state.actions, {do: "reload", src: name, current: true}]});
+    rerun();
+  },
   state: cliState,
   /** ping / traceroute from the console: added to the actions, so its frames play like any other. */
-  run(action) { set({actions: [...state.actions, action]}); rerun(); const a = state.sim.actions[state.sim.actions.length - 1];
-    if (a.last >= a.first) goto(a.first); return a.result; },
+  run(action) {
+    if (action.do === "management" && state.an?.converged) action = {...action, readyAt: state.an.converged};
+    set({actions: [...state.actions, action]}); rerun();
+    const a = state.sim.actions.at(-1);
+    if (!a) return {ok: false, error: "simulation could not run"};
+    if (a.last >= a.first) goto(a.first);
+    return a.result;
+  },
 });
 
 // === device windows ===
@@ -388,25 +409,43 @@ export const deviceCli = name => createSession(backend, name);
 export const runDeviceAction = (name, action) => backend.run(name, action);
 export function configureDevice(name, commands) {
   const cli = deviceCli(name), sent = [];
-  for (const line of ["enable", "configure terminal", ...commands, "end"]) {
-    sent.push(line);
-    const r = cli.exec(line);
-    if (r.changed === "spec" || r.changed === "cut") rerun();
-    if (cli.device !== name && state.sessions.has(name)) {
-      const session = state.sessions.get(name);
-      state.sessions.delete(name);
-      session.cli = deviceCli(cli.device);
-      session.log += `Hostname changed to ${cli.device}.\n`;
-      state.sessions.set(cli.device, session);
-      if (state.console === name) set({console: cli.device});
-      name = cli.device;
+  try {
+    for (const line of ["enable", "configure terminal", ...commands, "end"]) {
+      if (cli.authenticating) return {sent, error: "Sign in through the device console to configure this device."};
+      sent.push(line);
+      const r = cli.exec(line);
+      if (r.changed === "spec" || r.changed === "cut") rerun();
+      if (/^%/m.test(r.output)) return {sent, error: r.output};
     }
-    if (/^%/m.test(r.output)) return {sent, error: r.output};
-  }
-  return {sent, error: ""};
+    return {sent, error: ""};
+  } finally { cli.close(); }
 }
+function disposeConsole(c) {
+  c.cli.close();
+  clearTimeout(c.idleTimer);
+  clearTimeout(c.lookupTimer);
+}
+function armConsoleIdle(c) {
+  clearTimeout(c.idleTimer);
+  if (!Number.isFinite(c.cli.idleRemaining)) return;
+  c.idleTimer = setTimeout(() => {
+    const redraw = c.cli.loggingSynchronous, notice = c.cli.expire();
+    if (notice) {
+      c.log += `${redraw ? "\n" : ""}${notice}\n`;
+      c.at = c.cli.history.length;
+      touch();
+    }
+    armConsoleIdle(c);
+  }, Math.min(0x7fffffff, Math.max(0, c.cli.idleRemaining)));
+}
+function greet(c) { if (c.cli.greeting) c.log += c.cli.greeting + "\n"; }
 export function windowConsole(name) {
-  if (!state.sessions.has(name)) state.sessions.set(name, {cli: createSession(backend, name), log: `${name} console: the OpenPacketRouter CLI. Type ? for help, Tab to complete, | json after a show command. Drag the title bar to move this window.\n\n`, hist: [], at: 0});
+  if (!state.sessions.has(name)) {
+    const c = {cli: deviceCli(name), log: `${name} console: the OpenPacketRouter CLI. Type ? for help, Tab to complete, | json after a show command. Drag the title bar to move this window.\n\n`, at: 0};
+    greet(c);
+    state.sessions.set(name, c);
+    armConsoleIdle(c);
+  }
   return state.sessions.get(name);
 }
 export function openConsole(name) {
@@ -417,7 +456,10 @@ export const closeConsole = () => set({console: null});
 export function switchTab(name) { set({console: name, focusTick: state.focusTick + 1}); }
 /** Close one console tab (its history goes with it); the window closes with the last tab. */
 export function closeTab(name) {
-  const names = [...state.sessions.keys()], i = names.indexOf(name); state.sessions.delete(name);
+  const names = [...state.sessions.keys()], i = names.indexOf(name);
+  const c = state.sessions.get(name);
+  if (c) disposeConsole(c);
+  state.sessions.delete(name);
   if (state.console !== name) return touch();
   const next = [...state.sessions.keys()][Math.min(i, state.sessions.size - 1)];
   if (next) switchTab(next); else closeConsole();
@@ -427,30 +469,41 @@ export const consoleSession = () => state.sessions.get(state.console);
 /** Enter on a console line: run it, log it, and re-run the network when it changed the spec or a cable. */
 export function consoleEnter(line, name = state.console) {
   const c = state.sessions.get(name); if (!c) return;
-  c.log += `${c.cli.prompt()}${line}\n`;
-  if (line.trim()) { c.hist.push(line); c.at = c.hist.length; }
-  const before = c.cli.device, r = c.cli.exec(line);
-  if (r.output) c.log += r.output + "\n";
+  if (c.lookupTimer) return;
+  if (c.cli.closed) {
+    c.cli = deviceCli(name);
+    greet(c); armConsoleIdle(c); touch();
+    return;
+  }
+  c.log += `${c.cli.prompt()}${c.cli.hiddenInput ? "" : line}\n`;
+  const r = c.cli.exec(line);
+  c.at = c.cli.history.length;
+  if (r.delayMs) {
+    c.lookupTimer = setTimeout(() => {
+      c.lookupTimer = null; c.log += r.output + "\n"; touch();
+    }, r.delayMs);
+  } else if (r.output) c.log += r.output + "\n";
   if (r.changed === "spec" || r.changed === "cut") rerun();
-  if (before !== c.cli.device) { state.sessions.delete(before); state.sessions.set(c.cli.device, c); if (state.console === before) set({console: c.cli.device}); }
-  if (c.cli.closed) { closeTab(c.cli.device); return; }
+  if (c.cli.closed && r.output === "Session closed.") { closeTab(c.cli.rootDevice); return; }
+  for (const entry of state.sessions.values()) armConsoleIdle(entry);
   touch();
 }
 /** Tab: the completed line (lists the options in the log when there are several). */
 export function consoleComplete(value, name = state.console) {
-  const c = state.sessions.get(name); if (!c) return value;
+  const c = state.sessions.get(name); if (!c || c.cli.authenticating) return value;
   const r = c.cli.complete(value);
   if (r.options.length > 1 && r.line === value) { c.log += `${c.cli.prompt()}${value}\n${r.options.join("  ")}\n`; touch(); }
   return r.line;
 }
 export function consoleHelp(value, name = state.console) {
-  const c = state.sessions.get(name); if (!c) return;
+  const c = state.sessions.get(name); if (!c || c.cli.authenticating || c.cli.closed) return;
   c.log += `${c.cli.prompt()}${value}?\n${c.cli.help(value + "?")}\n`; touch();
 }
 /** ↑ / ↓: the history entry to show. */
 export function consoleHistory(dir, name = state.console) {
-  const c = state.sessions.get(name); if (!c) return "";
-  c.at = Math.max(0, Math.min(c.hist.length, c.at + dir)); return c.hist[c.at] ?? "";
+  const c = state.sessions.get(name); if (!c || c.cli.authenticating) return "";
+  const history = c.cli.history;
+  c.at = Math.max(0, Math.min(history.length, c.at + dir)); return history[c.at] ?? "";
 }
 // === end device windows ===
 /** Type a guide command into a device's console tab and press Enter. */

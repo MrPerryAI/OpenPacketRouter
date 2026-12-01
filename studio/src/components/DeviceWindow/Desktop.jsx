@@ -8,17 +8,18 @@ function desktopCommand(name,line) {
   const aliases={"ipconfig":"show ip interface brief","arp -a":"show arp"};
   const cmd=aliases[command] || (/^(ping|tracert|traceroute)\s+\S+$/.test(command) && command.replace(/^tracert\s/,"traceroute "));
   if (!cmd) return "Commands: ping <ip>, traceroute <ip>, tracert <ip>, ipconfig, arp -a";
-  return deviceCli(name).exec(cmd).output;
+  const session = deviceCli(name);
+  try { return session.authenticating ? "Sign in through the device console first." : session.exec(cmd).output; } finally { session.close(); }
 }
 export function Terminal({n,cli=false}) {
   const [value,setValue]=useState(""),[history,setHistory]=useState("");
-  const c=cli && windowConsole(n.name), output=cli?c.log:history, out=useRef(null);
+  const c=cli ? windowConsole(n.name) : null, output=c?c.log:history, out=useRef(null);
   useEffect(()=>{out.current.scrollTop=out.current.scrollHeight;},[output]);
   const issue=()=>{if(cli) consoleEnter(value,n.name); else {const output=desktopCommand(n.name,value);setHistory(old=>old+n.name+"> "+value+"\n"+output+"\n\n");}setValue("");};
   return <div className="dw-terminal"><header>{cli?"Device CLI":"Command Prompt"}<span>{n.name}</span></header>
     <pre ref={out}>{output || "ping <ip>   traceroute <ip>   ipconfig   arp -a"}</pre>
-    <form onSubmit={e=>{e.preventDefault();issue();}}><b>{cli?c.cli.prompt():n.name+">"}</b><input autoComplete="off" spellCheck={false} aria-label={cli?"CLI command":"Prompt command"} value={value} onChange={e=>setValue(e.target.value)} onKeyDown={e=>{
-      if(!cli) return;
+    <form onSubmit={e=>{e.preventDefault();issue();}}><b>{cli?c.cli.prompt():n.name+">"}</b><input type={c?.cli.hiddenInput ? "password" : "text"} readOnly={!!(c?.cli.closed || c?.lookupTimer)} placeholder={c?.cli.closed ? "Press Enter to start a session" : undefined} autoComplete="off" spellCheck={false} aria-label={cli?"CLI command":"Prompt command"} value={value} onChange={e=>setValue(e.target.value)} onKeyDown={e=>{
+      if(!cli || c.cli.authenticating || c.cli.closed || c.lookupTimer) return;
       if(e.key==="Tab"){e.preventDefault();setValue(consoleComplete(value,n.name));}
       if(e.key==="?"){e.preventDefault();consoleHelp(value,n.name);}
       if(["ArrowUp","ArrowDown"].includes(e.key)){e.preventDefault();setValue(consoleHistory(e.key==="ArrowUp"?-1:1,n.name));}

@@ -101,8 +101,8 @@ Moving between modes, the device name, saving.
 | `enable` | user | all devices | Go to privileged mode (configuration and every show command) |
 | `disable` | privileged | all devices | Go back to user mode |
 | `configure terminal` | privileged | all devices | Change the configuration. With `terminal`: Type the changes here, one command per line. |
-| `exit` | user, privileged, config, interface, routing, OSPF routing, vlan, DHCP pool, config-acl | all devices | Leave this mode (in user or privileged mode: close the session) |
-| `end` | config, interface, routing, OSPF routing, vlan, DHCP pool, config-acl | all devices | Finish configuring and go back to privileged mode |
+| `exit` | user, privileged, config, interface, routing, OSPF routing, vlan, DHCP pool, config-acl, line | all devices | Leave this mode (in user or privileged mode: close the session) |
+| `end` | config, interface, routing, OSPF routing, vlan, DHCP pool, config-acl, line | all devices | Finish configuring and go back to privileged mode |
 | `write` | privileged | all devices | Save the configuration |
 | `write memory` | privileged | all devices | Save the configuration. With `memory`: Save it where it is loaded from at start. |
 | `hostname NAME` | config | all devices | Rename this device |
@@ -318,25 +318,25 @@ IPv4 access lists on routers: ip access-list NAME with permit/deny rules, applie
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
-| `ip access-list NAME` | config | routers | IPv4 settings. With `access-list`: A packet filter: rules checked top to bottom, then an implicit deny. |
-| `no ip access-list NAME` | config | routers | Undo a setting. With `ip`: IPv4 settings; `access-list`: Delete a list (it must not be applied to an interface). |
-| `no rule NUMBER` | config-acl | routers | Undo a setting. With `rule`: Delete one rule of this list. |
+| `ip access-list NAME` | config | routers, switches | IPv4 settings. With `access-list`: A packet filter: rules checked top to bottom, then an implicit deny. |
+| `no ip access-list NAME` | config | routers, switches | Undo a setting. With `ip`: IPv4 settings; `access-list`: Delete a list (it must not be applied to an interface). |
+| `no rule NUMBER` | config-acl | routers, switches | Undo a setting. With `rule`: Delete one rule of this list. |
 | `ip access-group NAME in` | interface | routers | IPv4 settings of this interface. With `access-group`: Filter packets with an access list; `in`: Packets arriving on this interface (checked before routing). |
 | `ip access-group NAME out` | interface | routers | Packets this router forwards out of this interface |
 | `no ip access-group in` | interface | routers | Undo a setting. With `ip`: IPv4 settings of this interface; `access-group`: Stop filtering with an access list; `in`: The inbound list. |
 | `no ip access-group out` | interface | routers | The outbound list |
-| `permit ip SRC DST` | config-acl | routers | Let matching packets through. With `ip`: Any IPv4 packet. |
-| `permit icmp SRC DST` | config-acl | routers | Let matching packets through. With `icmp`: ICMP (ping and errors). |
-| `permit icmp SRC DST type TYPE` | config-acl | routers | Let matching packets through. With `icmp`: ICMP (ping and errors). With `type`: Only this ICMP type. |
-| `permit tcp SRC DST` | config-acl | routers | Let matching packets through. With `tcp`: TCP. |
-| `permit tcp SRC DST established` | config-acl | routers | Let matching packets through. With `tcp`: TCP. With `established`: Only segments with ACK or RST set (not the first SYN). |
-| `permit udp SRC DST` | config-acl | routers | Let matching packets through. With `udp`: UDP. |
-| `deny ip SRC DST` | config-acl | routers | Drop matching packets and tell the sender (ICMP administratively prohibited). With `ip`: Any IPv4 packet. |
-| `deny icmp SRC DST` | config-acl | routers | Drop matching packets and tell the sender (ICMP administratively prohibited). With `icmp`: ICMP (ping and errors). |
-| `deny icmp SRC DST type TYPE` | config-acl | routers | Drop matching packets and tell the sender (ICMP administratively prohibited). With `icmp`: ICMP (ping and errors). With `type`: Only this ICMP type. |
-| `deny tcp SRC DST` | config-acl | routers | Drop matching packets and tell the sender (ICMP administratively prohibited). With `tcp`: TCP. |
-| `deny tcp SRC DST established` | config-acl | routers | Drop matching packets and tell the sender (ICMP administratively prohibited). With `tcp`: TCP. With `established`: Only segments with ACK or RST set (not the first SYN). |
-| `deny udp SRC DST` | config-acl | routers | Drop matching packets and tell the sender (ICMP administratively prohibited). With `udp`: UDP. |
+| `permit ip SRC DST` | config-acl | routers, switches | Let matching packets through. With `ip`: Any IPv4 packet. |
+| `permit icmp SRC DST` | config-acl | routers, switches | Let matching packets through. With `icmp`: ICMP (ping and errors). |
+| `permit icmp SRC DST type TYPE` | config-acl | routers, switches | Let matching packets through. With `icmp`: ICMP (ping and errors). With `type`: Only this ICMP type. |
+| `permit tcp SRC DST` | config-acl | routers, switches | Let matching packets through. With `tcp`: TCP. |
+| `permit tcp SRC DST established` | config-acl | routers, switches | Let matching packets through. With `tcp`: TCP. With `established`: Only segments with ACK or RST set (not the first SYN). |
+| `permit udp SRC DST` | config-acl | routers, switches | Let matching packets through. With `udp`: UDP. |
+| `deny ip SRC DST` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `ip`: Any IPv4 packet. |
+| `deny icmp SRC DST` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `icmp`: ICMP (ping and errors). |
+| `deny icmp SRC DST type TYPE` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `icmp`: ICMP (ping and errors). With `type`: Only this ICMP type. |
+| `deny tcp SRC DST` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `tcp`: TCP. |
+| `deny tcp SRC DST established` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `tcp`: TCP. With `established`: Only segments with ACK or RST set (not the first SYN). |
+| `deny udp SRC DST` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `udp`: UDP. |
 
 ### Nat
 
@@ -414,8 +414,8 @@ Show commands. Every one also takes | json, | include WORD and | exclude WORD.
 | `show ipv6 neighbors` | user, privileged | routers, hosts, servers | IPv6 address to MAC address table (neighbor discovery cache) |
 | `show ipv6 ripng` | user, privileged | routers | The RIPng table: connected and learned prefixes with metric and next hop |
 | `show arp` | user, privileged | routers, hosts, servers, switches | IPv4 address to MAC address table |
-| `show access-lists` | user, privileged | routers | Packet filters, their rules and where they are applied |
-| `show access-lists NAME` | user, privileged | routers | Packet filters, their rules and where they are applied |
+| `show access-lists` | user, privileged | routers, switches | Packet filters, their rules and where they are applied |
+| `show access-lists NAME` | user, privileged | routers, switches | Packet filters, their rules and where they are applied |
 | `show ip nat translations` | user, privileged | routers | Address translation. With `translations`: The fixed mappings and the flows being translated now. |
 | `show ip nat statistics` | user, privileged | routers | Interfaces, rules and how often the table was used |
 | `show ip dhcp binding` | user, privileged | routers, hosts, servers | DHCP server. With `binding`: Addresses this server has handed out. |
@@ -507,6 +507,60 @@ What a port is made for and how it connects: the media of a port (copper, fiber,
 | `no encapsulation` | interface | routers | Undo a setting. With `encapsulation`: Back to the default, HDLC. |
 | `mdix auto` | config | all devices | Whether this device's ports adapt to the cable. With `auto`: Every copper port senses the cable and swaps its pairs if need be, so a straight or a crossover cable works either way (for the whole device). |
 | `no mdix auto` | config | all devices | Undo a setting. With `mdix`: Whether this device's ports adapt to the cable; `auto`: Ports do not adapt: the cable must be the right type (the default). |
+
+### Management
+
+Startup configuration, line authentication, device identity, time and remote terminals.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `copy running-config startup-config` | privileged | all devices | Copy a configuration. With `running-config`: Use the current settings; `startup-config`: Keep a copy for the next boot. |
+| `show startup-config` | privileged | all devices | Show the saved settings used at boot |
+| `erase startup-config` | privileged | all devices | Remove a stored configuration. With `startup-config`: Discard the saved settings. |
+| `reload` | privileged | all devices | Restart this device and load its saved settings |
+| `startup-config snapshot DATA` | config | all devices | Restore a saved configuration from exported commands. With `snapshot`: Import a saved snapshot. |
+| `enable secret WORD` | config | all devices | Set a credential for privileged mode. With `secret`: Protect privileged mode. |
+| `enable secret digest VALUE` | config | all devices | Use the exported representation |
+| `username NAME secret WORD` | config | all devices | Create or change a local account. With `secret`: Set the account credential. |
+| `username NAME secret digest VALUE` | config | all devices | Use the exported representation |
+| `enable password WORD` | config | all devices | Set a credential for privileged mode. With `password`: Protect privileged mode. |
+| `enable password 7 VALUE` | config | all devices | Use the exported representation |
+| `username NAME password WORD` | config | all devices | Create or change a local account. With `password`: Set the account credential. |
+| `username NAME password 7 VALUE` | config | all devices | Use the exported representation |
+| `service password-encryption` | config | all devices | Device-wide services. With `password-encryption`: Obscure plain passwords in configuration displays. |
+| `no service password-encryption` | config | all devices | Undo a setting. With `password-encryption`: Show plain passwords in command exports. |
+| `banner motd MESSAGE` | config | all devices | Set a sign-in message. With `motd`: Message displayed at the start of a session. |
+| `no banner motd` | config | all devices | Undo a setting. With `motd`: Remove the sign-in message. |
+| `line console 0` | config | all devices | Configure a console or remote-access line. With `console`: Local console; `0`: The local console line. |
+| `line vty 0 4` | config | all devices | Configure a console or remote-access line. With `vty`: Remote terminal lines; `0`: First line; `4`: Last line. |
+| `line vty 0 15` | config | all devices | Configure a console or remote-access line. With `vty`: Remote terminal lines; `0`: First line; `15`: Last line. |
+| `password WORD` | line | all devices | Set the shared password for this line |
+| `password 7 VALUE` | line | all devices | Use the exported representation |
+| `login` | line | all devices | Ask for the line password at sign-in |
+| `login local` | line | all devices | Ask for the line password at sign-in. With `local`: Ask for credentials from the local account list. |
+| `no login` | line | all devices | Undo a setting. With `login`: Clear the sign-in method. |
+| `exec-timeout MIN` | line | all devices | End an idle session after this long |
+| `exec-timeout MIN SEC` | line | all devices | End an idle session after this long |
+| `logging synchronous` | line | all devices | Set console message display. With `synchronous`: Redraw the prompt after a line notice. |
+| `transport input ssh` | line | all devices | Choose remote login protocols. With `input`: Accept incoming sessions; `ssh`: Accept SSH. |
+| `transport input telnet` | line | all devices | Choose remote login protocols. With `input`: Accept incoming sessions; `telnet`: Accept Telnet. |
+| `transport input all` | line | all devices | Choose remote login protocols. With `input`: Accept incoming sessions; `all`: Accept SSH and Telnet. |
+| `transport input none` | line | all devices | Choose remote login protocols. With `input`: Accept incoming sessions; `none`: Refuse both protocols. |
+| `access-class ACL in` | line | all devices | Filter inbound remote clients using an access list. With `in`: Check incoming sessions. |
+| `no access-class` | line | all devices | Undo a setting. With `access-class`: Remove the line access list. |
+| `ip domain-name NAME` | config | all devices | IPv4 settings. With `domain-name`: Set the domain used for this device’s SSH identity. |
+| `no ip domain-lookup` | config | all devices | Undo a setting. With `domain-lookup`: Stop trying to resolve unrecognized exec words. |
+| `ip domain-lookup` | config | all devices | Try resolving unrecognized exec words |
+| `crypto key generate rsa` | config | all devices | Set up the simulated SSH identity. With `key`: Manage identity keys; `generate`: Create a simulated key; `rsa`: Use the default modulus of 2048 bits. |
+| `crypto key generate rsa modulus N` | config | all devices | Set up the simulated SSH identity. With `key`: Manage identity keys; `generate`: Create a simulated key; `rsa`: Use the default modulus of 2048 bits. With `modulus`: Choose the modulus size in bits. |
+| `ip ssh version 2` | config | all devices | Configure the SSH teaching service. With `version`: Choose a protocol version; `2`: Use version 2. |
+| `show ip ssh` | user, privileged | all devices | Show SSH readiness and the configured identity |
+| `show users` | user, privileged | all devices | List signed-in sessions on this device |
+| `show history` | user, privileged | all devices | List commands from this session |
+| `clock set TIME DAY MONTH YEAR` | privileged, config | all devices | Adjust the device clock. With `set`: Set the date and time in UTC. |
+| `show clock` | user, privileged | all devices | Read the current device time in UTC |
+| `telnet ADDRESS` | user, privileged | all devices | Open a remote terminal over TCP port 23 |
+| `ssh -l USER ADDRESS` | user, privileged | all devices | Open a simulated SSH terminal over TCP port 22. With `-l`: Use a local account on the remote device. |
 
 ## Examples
 

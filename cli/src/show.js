@@ -5,6 +5,8 @@ import * as M from "./model.js";
 import {runningConfig, ruleText} from "./render.js";
 import {formatVlanList} from "./types.js";
 
+import {MANAGEMENT_SHOWS, publicConfig} from "./management.js";
+
 const pad = (s, n) => String(s ?? "").padEnd(n);
 const table = (head, rows) => {
   const w = head.map((h, i) => Math.max(h.length, ...rows.map(r => String(r[i] ?? "").length)) + 2);
@@ -12,8 +14,9 @@ const table = (head, rows) => {
 };
 
 export const SHOWS = {
-  "show.running-config": ctx => ({text: runningConfig(ctx.model, {kind: ctx.kind, ports: ctx.ports()}), json: ctx.model}),
-  "show.running-config-openconfig": ctx => ({text: JSON.stringify(M.toOpenConfig(ctx.model), null, 2), json: M.toOpenConfig(ctx.model)}),
+  ...MANAGEMENT_SHOWS,
+  "show.running-config": ctx => ({text: runningConfig(ctx.model, {kind: ctx.kind, ports: ctx.ports()}), json: publicConfig(ctx.model)}),
+  "show.running-config-openconfig": ctx => ({text: JSON.stringify(M.toOpenConfig(publicConfig(ctx.model)), null, 2), json: M.toOpenConfig(publicConfig(ctx.model))}),
 
   "show.version": ctx => {
     const json = {software: "OpenPacketRouter CLI", license: "Apache-2.0", backend: ctx.backend.name, hostname: ctx.device, kind: ctx.kind};
@@ -168,7 +171,7 @@ export const SHOWS = {
     const all = Object.entries(ctx.model.monitor || {});
     if (!all.length) return {json: {}, text: "No monitor sessions (monitor session 1 destination interface p3, monitor session 1 source interface p1 creates one)"};
     const rows = all.map(([n, s]) => [n, s.destination || "(none)", Object.entries(s.sources).map(([p, d]) => `${p}(${d})`).join(" ") || "(none)"]);
-    return {json: ctx.model.monitor, text: table(["Session", "Destination", "Sources"], rows)};
+    return {json: publicConfig(ctx.model).monitor, text: table(["Session", "Destination", "Sources"], rows)};
   },
   "show.etherchannel": ctx => {
     const ch = ctx.state().lacp || [];

@@ -10,7 +10,9 @@
 // capacity, DHCP …) are reported as warnings, not errors, until they are registered here.
 
 import {Network} from "./network.js";
-import {tcpAction} from "./tcp.js";
+import {managementProblems, startupProblems} from "./management.js";
+export {startupProblems} from "./management.js";
+import {tcpAction, managementAction} from "./tcp.js";
 import {dhcp} from "./dhcp.js";
 import {ping, traceroute, dns, udpRequest, syslogSend, ntpQuery, FACILITIES, SEVERITIES, stackOf} from "./apps.js";
 import {parseCidr, inSubnet} from "./addr.js";
@@ -23,8 +25,8 @@ export const RESULT_FORMAT = "openpacketrouter.result/1";
 
 const KINDS = ["switch", "router", "host", "server"];
 const NODE_KEYS = {
-  common: ["name", "kind", "about"],
-  switch: ["autoMdix", "media", "blocked", "stp", "vlans", "vlanNames", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "stormControl", "monitor", "dhcpSnooping"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
+  common: ["name", "kind", "about", "startupConfig", "management"],
+  switch: ["acl", "autoMdix", "media", "blocked", "stp", "vlans", "vlanNames", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "stormControl", "monitor", "dhcpSnooping"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
   router: ["autoMdix", "media", "clockRate", "encapsulation", "ifaces", "ifaces6", "routes6", "gw6", "ra", "dad", "routes", "gw", "services", "ospf", "rip", "ripng", "acl", "nat", "lldp", "vrrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
   host: ["autoMdix", "media", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
   server: ["autoMdix", "media", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],
@@ -175,6 +177,7 @@ function checkAcl(n, p, err) {
     });
   }
   if (a.bind !== undefined) {
+    if (n.kind !== "router") return err(`${p}.acl.bind`, "interface access lists are available on routers");
     if (!isObj(a.bind)) return err(`${p}.acl.bind`, `node "${n.name}": acl.bind maps interface names to {"in": list, "out": list}`);
     for (const [ifn, b] of Object.entries(a.bind)) {
       const bp = `${p}.acl.bind.${ifn}`;
@@ -355,6 +358,10 @@ export function validateSpec(spec) {
     if (!isObj(n)) return err(p, "a node must be an object");
     if (typeof n.name !== "string" || !n.name) return err(`${p}.name`, "every node needs a name");
     if (n.name.includes(":")) err(`${p}.name`, `node name "${n.name}" may not contain ":" (links use "node:iface")`);
+    if (n.management !== undefined) for (const [key, msg] of managementProblems(n.management, n.name))
+      err(`${p}.management${key ? "." + key : ""}`, msg);
+    if (n.startupConfig !== undefined) for (const [key, msg] of startupProblems(n.startupConfig, n.kind))
+      err(`${p}.startupConfig${key ? "." + key : ""}`, msg);
     const dup = ifaces.has(n.name);
     if (dup) err(`${p}.name`, `duplicate node name "${n.name}"`);
     if (!KINDS.includes(n.kind)) return err(`${p}.kind`, `node "${n.name}": kind must be one of ${KINDS.join(", ")}`);
@@ -646,6 +653,8 @@ export const ACTIONS = {
 };
 // Time and cables, for protocols that need them (RIP): advance the clock; cut or restore a cable (both ends lose
 // carrier); read a router's RIP table.
+ACTIONS.management = {required: ["src", "dst", "protocol", "stage"], run: managementAction};
+ACTIONS.reload = {required: ["src"], run: (net, a) => net.reload(a.src, a.current ? null : undefined, validateSpec)};
 ACTIONS.link = {required: ["end", "up"], run: (net, a) => { net.setLink(a.end, !!a.up); return {end: a.end, up: !!a.up}; }};
 // A node's LLDP neighbor table: {t, neighbors: [{iface, chassisId, portId, portDescr, sysName, sysDescr, caps, ttl}]}
 ACTIONS.vrrpState = {required: ["src"], run: (net, a) => { const n = net.node(a.src); return {t: net.time, groups: n.vrrp ? n.vrrp.describe() : []}; }};
@@ -671,7 +680,19 @@ export function validateActions(actions, spec = null) {
     for (const k of def.required) if (a[k] === undefined) errors.push({path: `${p}.${k}`, message: `${a.do} needs "${k}"`});
     if (spec && a.src !== undefined && !names.has(a.src)) errors.push({path: `${p}.src`, message: `no node named "${a.src}"`});
     const sn = spec && Array.isArray(spec.nodes) && spec.nodes.find(n => n && n.name === a.src);
-    if (sn && sn.kind === "switch" && !isObj(sn.ifaces)) errors.push({path: `${p}.src`, message: `${a.src} is a switch with no IP interfaces (give it SVIs: "ifaces": {"vlan10": ...})`});
+    if (sn && sn.kind === "switch" && !isObj(sn.ifaces) && a.do !== "reload") errors.push({path: `${p}.src`, message: `${a.src} is a switch with no IP interfaces (give it SVIs: "ifaces": {"vlan10": ...})`});
+    if (a.do === "management" && (!["ssh", "telnet"].includes(a.protocol) || !["probe", "authenticate"].includes(a.stage) || !isIp(a.dst)))
+      errors.push({path: p, message: "management needs an IPv4 destination, protocol ssh or telnet, and stage probe or authenticate"});
+    if (a.do === "management" && a.readyAt !== undefined && !(Number.isFinite(a.readyAt) && a.readyAt >= 0))
+      errors.push({path: p + ".readyAt", message: "expected a nonnegative simulation time"});
+    if (a.do === "management" && a.stage === "authenticate") {
+      if (a.username !== undefined && !(typeof a.username === "string" && /^[A-Za-z][\w.-]*$/.test(a.username)))
+        errors.push({path: p + ".username", message: "expected a local account name"});
+      if (a.protocol === "ssh" && !(typeof a.digest === "string" && /^[a-f0-9]{64}$/.test(a.digest) && Number.isInteger(a.length) && a.length >= 0 && a.length <= 128))
+        errors.push({path: p, message: "SSH authentication needs a credential digest and length"});
+      if (a.protocol === "telnet" && !(typeof a.password === "string" && /^[ -~]{0,128}$/.test(a.password)))
+        errors.push({path: p, message: "Telnet authentication needs a password of at most 128 printable characters"});
+    }
     if (a.do === "wait" && !(typeof a.seconds === "number" && a.seconds >= 0)) errors.push({path: `${p}.seconds`, message: "seconds must be a number ≥ 0"});
     if (a.switch !== undefined && !(spec && Array.isArray(spec.nodes) ? spec.nodes.some(n => n && n.name === a.switch && n.kind === "switch") : typeof a.switch === "string")) errors.push({path: `${p}.switch`, message: `no switch named "${a.switch}"`});
     if (a.keepCaches !== undefined && typeof a.keepCaches !== "boolean") errors.push({path: `${p}.keepCaches`, message: "keepCaches must be true or false"});

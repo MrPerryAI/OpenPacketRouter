@@ -23,6 +23,8 @@
 // Servers: services.tcp = {"7": "echo"} listens on port 7 and echoes what it receives, then closes when
 // the client does; {"9": "discard"} reads and acknowledges but never answers.
 
+import {credentialDigest, lineCredential, managementPort, matchesCredential, remoteLine} from "./management.js";
+
 const seg = (conn, flags, len = 0, extra = {}) => conn.node.sendIp({src: conn.laddr, dst: conn.raddr, ttl: 64, proto: "tcp",
   tcp: {sport: conn.lport, dport: conn.rport, flags, seq: conn.snd, ack: conn.rcv, len, ...(conn.rcap ? {win: advWindow(conn)} : {}), ...extra}});
 
@@ -121,10 +123,14 @@ function drop(conn) { conn.dead = true; table(conn.node).delete(key(conn.lport, 
 export function tcpInput(node, p) {
   const t = p.tcp, conn = table(node).get(key(t.dport, p.src, t.sport));
   if (conn) return onSegment(conn, t);
-  const listener = node.services.tcp && node.services.tcp[t.dport];
+  const request = node.net.managementRequests?.get(key(t.sport, p.dst, t.dport));
+  const protocol = t.dport === 22 ? "ssh" : t.dport === 23 ? "telnet" : null;
+  const line = protocol && remoteLine(node, protocol, p);
+  const listener = line ? protocol : (request ? null : node.services.tcp?.[t.dport]);
   if (t.flags === "S" && listener) {
     const c = newConn(node, p.dst, t.dport, p.src, t.sport, "SYN_RCVD");
     c.rcv = t.seq + 1; c.server = listener; if (listener === "slow") { c.rcap = SLOW_BUF; c.rbuf = 0; }
+    if (line && request) c.onEvent = managementServer(c, request, line);
     node.log("tcp", `SYN to port ${t.dport} (${listener}): answering SYN+ACK`);
     return seg(c, "SA");
   }
@@ -267,13 +273,17 @@ function httpServe(conn, t) {
 }
 
 /** Client side: connect, send `size` bytes, read the echo, close. Returns the result object. */
-export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, discard = false, pause = 0, http = null} = {}) {
-  const node = net.node(srcName);
-  const req = http === null ? null : httpRequest(http, dst); if (req) size = req.length;
+export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, discard = false, pause = 0, http = null, exchange = null} = {}) {
+  const device = net.node(srcName), node = device.kind === "switch" ? device.l3 : device;
+  if (!node) return {ok: false, error: "no IP interface"};
+  const req = exchange?.wire ?? (http === null ? null : httpRequest(http, dst)); if (req) size = req.length;
   if (size > MAX_WRITE) return {ok: false, error: `a write is limited to ${MAX_WRITE} bytes (ten segments)`};
   const route = node.route(dst); if (!route) return {ok: false, error: "no route"};
   const laddr = node.ifaces[route.iface].ip, lport = node.nextPort++;
   const conn = newConn(node, laddr, lport, dst, port, "SYN_SENT");
+  const requestKey = key(lport, dst, port);
+  if (exchange) (net.managementRequests ||= new Map()).set(requestKey, exchange);
+  let received = 0;
   let res = null; const t0 = net.time;
   const done = r => { if (!res) res = {...r, rtt_ms: +((net.time - t0) * 1000).toFixed(3)}; };
   conn.onEvent = (ev, n, d) => {
@@ -283,8 +293,12 @@ export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, di
         if (conn.dead || res) return;
         done({ok: true, from: dst, bytes: size, ...(pause > 0 ? {unacked: conn.unacked.length} : {}), retransmits: conn.retransmits || 0}); closeConn(conn); });
     }
-    else if (req !== null && ev === "data") conn.rx = (conn.rx || "") + (d || "");
-    else if (req !== null && ev === "eof") { const i = (conn.rx || "").indexOf("\r\n\r\n"); done({ok: true, from: dst, status: +(conn.rx.split(" ")[1]), bytes: i < 0 ? 0 : conn.rx.length - i - 4}); }
+    else if (exchange && ev === "data") {
+      received += n;
+      if (received >= exchange.responseLength) { done(exchange.result); closeConn(conn); }
+    }
+    else if (!exchange && req !== null && ev === "data") conn.rx = (conn.rx || "") + (d || "");
+    else if (!exchange && req !== null && ev === "eof") { const i = (conn.rx || "").indexOf("\r\n\r\n"); done({ok: true, from: dst, status: +(conn.rx.split(" ")[1]), bytes: i < 0 ? 0 : conn.rx.length - i - 4}); }
     else if (ev === "data") { done({ok: true, from: dst, bytes: n}); closeConn(conn); }
     else if (ev === "refused") done({ok: false, error: "refused", from: dst});
     else if (ev === "reset") done({ok: false, error: "reset", from: dst});
@@ -297,9 +311,13 @@ export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, di
     net._after(rto, () => syn(rto * 2, gen));
   };
   conn.rtoGen = 1; syn(1, 1);
-  net.run(net.time + timeout, () => res);
-  if (!res) { done({ok: false, error: "timeout"}); conn.rtoGen = -1; drop(conn); }
-  return res;
+  try {
+    net.run(net.time + timeout, () => res);
+    if (!res) { done({ok: false, error: "timeout"}); conn.rtoGen = -1; drop(conn); }
+    return res;
+  } finally {
+    if (exchange) net.managementRequests.delete(requestKey);
+  }
 }
 
 /** The `tcp` action: connect, send `size` bytes, read the echo, close (against a `discard` service: wait `pause` s after the write, then close). `wire` lists the TCP segments on the client's cable. */
@@ -315,4 +333,53 @@ export function tcpAction(net, a) {
   const r = tcpRequest(net, a.src, a.dst, a.port, {size: a.size ?? 100, timeout: a.timeout ?? 5, discard: a.discard === true, pause: a.pause ?? 0, http: a.http ?? null});
   net.settle(a.settle ?? 1); net.taps.delete(tap);
   return {...r, wire, ...(inWin.length ? {win: inWin} : {})};   // `win`: advertised windows of the segments arriving at the client
+}
+
+
+// SSH wire bytes are independent of the typed credential. Its digest is passed to the application in simulator
+// metadata. Telnet delivers the actual typed lines, and the target checks the credential after TCP reassembly.
+function opaqueBytes(count, seed) {
+  let state = (seed ^ 0x9e3779b9) >>> 0;
+  return Array.from({length: count}, () => {
+    state ^= state << 13; state ^= state >>> 17; state ^= state << 5;
+    return state & 255;
+  });
+}
+
+function managementServer(conn, request, line) {
+  const {action, wire} = request;
+  let received = 0, text = "";
+  return (event, count, data) => {
+    if (event !== "data") return;
+    received += count;
+    if (action.protocol === "telnet") text += data;
+    if (received < wire.length) return;
+    const m = conn.node.management;
+    let result = {ok: true, device: conn.node.name, login: line.login};
+    let reply = line.login === "local" && action.protocol === "telnet" ? "Username: " : "Password: ";
+    if (action.stage === "authenticate") {
+      const [first, second] = text.split("\r\n");
+      const username = action.protocol === "ssh" ? action.username : (line.login === "local" ? first : undefined);
+      const digest = action.protocol === "ssh" ? action.digest : credentialDigest(line.login === "local" ? second ?? "" : first);
+      if (!matchesCredential(lineCredential(m, line, username), digest)) {
+        result = {ok: false, error: "credentials refused"};
+        reply = "Credentials refused.\r\n";
+      } else {
+        reply = "Signed in.\r\n";
+      }
+    }
+    const payload = action.protocol === "ssh" ? opaqueBytes(32, conn.rport + 1) : reply;
+    request.result = result;
+    request.responseLength = payload.length;
+    sendData(conn, payload.length, payload);
+  };
+}
+
+export function managementAction(net, a) {
+  if (a.readyAt > net.time) net.run(a.readyAt);
+  const device = net.node(a.src), stack = device.kind === "switch" ? device.l3 : device;
+  if (!stack) return {ok: false, error: "no IP interface"};
+  const wire = a.protocol === "ssh" ? opaqueBytes(32 + (a.length ?? 0), stack.nextPort) :
+    a.stage === "probe" ? "\r\n" : `${a.username === undefined ? "" : a.username + "\r\n"}${a.password}\r\n`;
+  return tcpRequest(net, a.src, a.dst, managementPort(a.protocol), {exchange: {action: a, wire}});
 }
