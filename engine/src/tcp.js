@@ -46,7 +46,8 @@ function pump(conn) {
     conn.pushed ??= conn.snd;
     const forced = conn.maxw !== undefined && conn.snd + n - conn.pushed > Math.floor(conn.maxw / 2);
     const flags = conn.pend && !forced ? "A" : "PA"; if (flags === "PA") conn.pushed = conn.snd + n;
-    const data = conn.ppay === undefined ? undefined : conn.ppay.slice(conn.poff, conn.poff + n); conn.poff += n;
+    // a string is cut into the segments' bytes; any other payload (a BGP message) rides on the last segment
+    const data = conn.ppay === undefined ? undefined : typeof conn.ppay === "string" ? conn.ppay.slice(conn.poff, conn.poff + n) : conn.pend ? undefined : conn.ppay; conn.poff += n; if (!conn.pend && typeof conn.ppay !== "string") conn.ppay = undefined;
     seg(conn, flags, n, data === undefined ? {} : {data}); conn.unacked.push({seq: conn.snd, len: n, end: conn.snd + n, flags, data}); conn.snd += n;
   }
   if (conn.finQueued && !conn.finSent && conn.pend <= 0) {        // close(): the FIN goes out behind the last data and is retransmitted like data
@@ -76,8 +77,21 @@ function armRto(conn, rto) {
     conn.node.log("tcp", `no ACK for seq ${h.seq} within ${rto} s: retransmitting ${h.len} bytes`);
     conn.retransmits = (conn.retransmits || 0) + 1; h.resent = true;
     conn.lostTo = conn.snd;   // Linux marks everything in flight lost on a timeout and resends it in slow start as ACKs arrive
-    seg(conn, h.flags, h.len, h.data === undefined ? {seq: h.seq} : {seq: h.seq, data: h.data}); armRto(conn, rto * 2);
+    resend(conn, h); armRto(conn, rto * 2);
   });
+}
+/** Send an unacknowledged segment again. Linux first merges the small segments queued behind it into one while the result fits an MSS and none carries a
+ *  FIN (tcp_retrans_try_collapse): BGP messages written one by one into a dead cable go out together as one segment (`data.then` holds the later messages). */
+function resend(conn, h) {
+  if (h.data && h.data.bgp && !h.flags.includes("F")) {
+    const i = conn.unacked.indexOf(h); let n = 0, len = h.len, more = [...(h.data.then || [])];
+    for (const u of conn.unacked.slice(i + 1)) {
+      if (u.flags.includes("F") || !u.data || !u.data.bgp || len + u.len > MSS) break;
+      len += u.len; more.push(u.data.bgp, ...(u.data.then || [])); h.flags = u.flags; h.end = u.end; n++;
+    }
+    if (n) { conn.unacked.splice(i + 1, n); h.len = len; h.data = {bgp: h.data.bgp, then: more}; }
+  }
+  seg(conn, h.flags, h.len, h.data === undefined ? {seq: h.seq} : {seq: h.seq, data: h.data});
 }
 /** An ACK number and the window it carries: forget what is covered, restart the timer, send what now fits. */
 function onAck(conn, ack, win, pure) {
@@ -89,7 +103,7 @@ function onAck(conn, ack, win, pure) {
     if (conn.dup === 3) {
       const h = conn.unacked[0]; conn.recover = conn.snd; h.resent = true; conn.retransmits = (conn.retransmits || 0) + 1; conn.fastRetransmits = (conn.fastRetransmits || 0) + 1;
       conn.node.log("tcp", `three duplicate ACKs for ${ack}: fast retransmit of seq ${h.seq}`);
-      seg(conn, h.flags, h.len, h.data === undefined ? {seq: h.seq} : {seq: h.seq, data: h.data});
+      resend(conn, h);
     }
   } else if (ack > (conn.una ?? ack)) conn.dup = 0;
   if (win !== undefined) { conn.pwnd = win; conn.maxw = Math.max(conn.maxw || 0, win); if (win > 0) conn.persistRto = RTO; }
@@ -100,11 +114,11 @@ function onAck(conn, ack, win, pure) {
       armRto(conn, RTO);
       if (conn.recover !== undefined) {
         if (ack >= conn.recover) conn.recover = undefined;
-        else { const u = conn.unacked[0]; if (u && !u.resent) { u.resent = true; conn.retransmits++; conn.node.log("tcp", `partial ACK ${ack}: resending seq ${u.seq}`); seg(conn, u.flags, u.len, u.data === undefined ? {seq: u.seq} : {seq: u.seq, data: u.data}); } }
+        else { const u = conn.unacked[0]; if (u && !u.resent) { u.resent = true; conn.retransmits++; conn.node.log("tcp", `partial ACK ${ack}: resending seq ${u.seq}`); resend(conn, u); } }
       }
       if (conn.lostTo !== undefined && ack >= conn.lostTo) conn.lostTo = undefined;
       else if (conn.lostTo !== undefined)       // after a timeout the congestion window is 1 and doubles per ACK: the next two lost segments go now
-        for (const u of conn.unacked.filter(x => !x.resent).slice(0, 2)) { u.resent = true; conn.retransmits++; seg(conn, u.flags, u.len, u.data === undefined ? {seq: u.seq} : {seq: u.seq, data: u.data}); }
+        for (const u of conn.unacked.filter(x => !x.resent).slice(0, 2)) { u.resent = true; conn.retransmits++; resend(conn, u); }
     }
   }
   if (conn.pend > 0) pump(conn);
@@ -121,6 +135,13 @@ function drop(conn) { conn.dead = true; table(conn.node).delete(key(conn.lport, 
 export function tcpInput(node, p) {
   const t = p.tcp, conn = table(node).get(key(t.dport, p.src, t.sport));
   if (conn) return onSegment(conn, t);
+  const app = node.tcpApps && node.tcpApps.get(t.dport);
+  if (t.flags === "S" && app) {                                      // an in-engine application (BGP): it decides whether to accept
+    const c = newConn(node, p.dst, t.dport, p.src, t.sport, "SYN_RCVD");
+    c.rcv = t.seq + 1;
+    if (app(c)) { node.log("tcp", `SYN to port ${t.dport}: answering SYN+ACK`); return seg(c, "SA"); }
+    drop(c);
+  }
   const listener = node.services.tcp && node.services.tcp[t.dport];
   if (t.flags === "S" && listener) {
     const c = newConn(node, p.dst, t.dport, p.src, t.sport, "SYN_RCVD");
@@ -204,9 +225,13 @@ function onSegment(conn, t) {
       if (f === "SA") { conn.pwnd = t.win; conn.maxw = t.win; conn.rcv = t.seq + 1; conn.snd += 1; conn.rtoGen = (conn.rtoGen || 0) + 1; setState(conn, "ESTABLISHED"); seg(conn, "A"); conn.onEvent && conn.onEvent("connected"); }
       return;
     case "SYN_RCVD":
-      if (f === "A") { conn.snd += 1; setState(conn, "ESTABLISHED"); if (conn.server === "slow") slowReader(conn); }
+      if (f === "A") { conn.snd += 1; setState(conn, "ESTABLISHED"); if (conn.server === "slow") slowReader(conn); if (conn.onEvent) conn.onEvent("connected"); }
       return;
     case "ESTABLISHED": case "FIN_WAIT_1": case "FIN_WAIT_2": {
+      if (conn.state !== "ESTABLISHED" && t.len > 0 && t.seq >= conn.rcv) {      // our app already closed (an orphaned socket): new data from the peer is answered with a reset, like Linux
+        conn.node.log("tcp", `data in ${conn.state} after close: RST`);
+        seg(conn, "R", 0, {seq: t.ack ?? conn.snd}); conn.unacked = []; drop(conn); return;
+      }
       if (f.includes("A") && t.ack !== undefined) onAck(conn, t.ack, t.win, t.len === 0 && f === "A");
       if (f === "A" && conn.state === "FIN_WAIT_1" && conn.finSent && !conn.unacked.length) { setState(conn, "FIN_WAIT_2"); return; }
       if (t.len === 0 && f === "A" && t.seq < conn.rcv) {                        // a window probe: answer with the current window
@@ -316,3 +341,44 @@ export function tcpAction(net, a) {
   net.settle(a.settle ?? 1); net.taps.delete(tap);
   return {...r, wire, ...(inWin.length ? {win: inWin} : {})};   // `win`: advertised windows of the segments arriving at the client
 }
+
+
+// ---- API for in-engine applications that keep a connection (BGP) -------------------------------------------------
+/** Listen on `port`: accept(conn) is called for every SYN, sets conn.onEvent and returns true to answer SYN+ACK (false: RST). */
+export function tcpListen(node, port, accept) { (node.tcpApps ||= new Map()).set(port, accept); }
+/** Open a connection from `laddr` (or the route's address) to dst:port; returns the connection, or null without a route.
+ *  conn.onEvent(ev, n, data): "connected", "data", "eof", "reset", "refused", "icmp". SYN retransmits like Linux (1, 2, 4 s). */
+export function tcpConnect(node, dst, port, onEvent) {
+  const route = node.route(dst); if (!route) return null;
+  const conn = newConn(node, node.ifaces[route.iface].ip, node.nextPort++, dst, port, "SYN_SENT");
+  conn.onEvent = onEvent;
+  const syn = (rto, gen) => {
+    if (conn.dead || conn.state !== "SYN_SENT" || gen !== conn.rtoGen) return;
+    seg(conn, "S", 0, {seq: 1000}); conn.snd = 1000;
+    node.net._after(rto, () => syn(rto * 2, gen));
+  };
+  conn.rtoGen = 1; syn(1, 1);
+  return conn;
+}
+/** Write one application message of `len` bytes (carried as `data` on the last segment). */
+export function tcpWrite(conn, len, data) { if (!conn.dead && conn.state === "ESTABLISHED") sendData(conn, len, data); }
+/** Close from our side: data still unacknowledged (or not yet sent) stays queued and is retransmitted like any data, then the FIN follows and is retransmitted too, as Linux's close() does. */
+export function tcpClose(conn) {
+  if (conn.dead) return;
+  if (conn.state === "ESTABLISHED") closeConn(conn); else drop(conn);
+}
+/** An interface regained carrier. Linux holds the packets a connection sent into a dead cable on the unresolved neighbour entry and sends them as
+ *  soon as the neighbour answers, which is when the other end (set down, so it had no route and sent nothing) dials and asks for our address: the oldest
+ *  unacknowledged segment goes out at once instead of when the backed-off timer fires. The end that was set down sent nothing into the dead cable and has nothing to flush. */
+export function tcpLinkUp(node, ifname) {
+  const i = node.ifaces[ifname]; if (!i || !i.link || i.link.downEnd === i) return;
+  for (const conn of [...table(node).values()]) {
+    if (conn.dead || !conn.unacked || !conn.unacked.length || conn.state === "SYN_SENT") continue;
+    const r = node.route(conn.raddr, true); if (!r || r.iface !== ifname) continue;
+    const h = conn.unacked[0]; h.resent = true; conn.retransmits = (conn.retransmits || 0) + 1;
+    node.log("tcp", `${ifname} regained carrier: retransmitting seq ${h.seq} (${h.len} bytes) at once`);
+    resend(conn, h);
+  }
+}
+/** Forget the connection without a word (the cable is down). */
+export function tcpAbort(conn) { if (!conn.dead) { conn.unacked = []; conn.rtoGen = -1; drop(conn); } }

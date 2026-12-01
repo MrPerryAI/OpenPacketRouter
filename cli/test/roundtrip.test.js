@@ -19,7 +19,8 @@ function canon(node) {
   return n;
 }
 
-const specs = allSpecs();
+// TEMPORARY: the BGP specs have no CLI commands until PR #266 (BGP commands and `show ip bgp`) lands; #266 removes this exclusion.
+const specs = allSpecs().filter(({file}) => !file.startsWith("validate/bgp/"));
 
 test("there are specs to round-trip", () => assert.ok(specs.length >= 15, `found ${specs.length}`));
 
