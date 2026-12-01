@@ -144,6 +144,10 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
       }
     }
   }
+  if (n.autoMdix) M.services(m).autoMdix = true;   // cables (engine/src/cable.js): the port media, and a serial port's clock rate and framing
+  for (const [p, v] of Object.entries(n.media || {})) M.iface(m, p)["openpacketrouter:media"] = v;
+  for (const [p, v] of Object.entries(n.clockRate || {})) M.iface(m, p)["openpacketrouter:clock-rate"] = v;
+  for (const [p, v] of Object.entries(n.encapsulation || {})) M.iface(m, p)["openpacketrouter:encapsulation"] = v;
   spec.links.forEach(l => {
     const o = l[3] || {};
     if (typeof l[0] === "string" && l[0].startsWith(device + ":") && o.shape) M.iface(m, l[0].split(":")[1])["openpacketrouter:shaper"] = {...o.shape};
@@ -165,7 +169,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const old = out.nodes[i], name = M.hostname(m);
   if (name !== device && out.nodes.some(x => x.name === name)) throw new Error(`${name} is already the name of another device`);
   const n = {name, kind: old.kind};
-  for (const [k, v] of Object.entries(old)) if (!["name", "kind", "ifaces", "ifaces6", "ra", "slaac", "gw", "gw6", "routes", "routes6", "services", "lldp", "vrrp", "rip", "ripng", "acl", "nat", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "stormControl", "monitor", "dhcpSnooping"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "kind", "ifaces", "ifaces6", "ra", "slaac", "gw", "gw6", "routes", "routes6", "services", "lldp", "vrrp", "rip", "ripng", "acl", "nat", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "encapsulation"].includes(k)) n[k] = v;
   const ports = portsOf(spec, device);
   const ifs = M.interfaces(m);
 
@@ -333,6 +337,11 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     }
   }
 
+  if (M.services(m).autoMdix) n.autoMdix = true;
+  for (const [key, leaf] of [["media", "openpacketrouter:media"], ["clockRate", "openpacketrouter:clock-rate"], ["encapsulation", "openpacketrouter:encapsulation"]]) {
+    const v = {}; for (const p of Object.keys(ifs)) if (ifs[p][leaf] !== undefined) v[p] = ifs[p][leaf];
+    if (Object.keys(v).length) n[key] = v;
+  }
   out.nodes[i] = n;
   // shaping on this device's ends of its cables
   out.links = out.links.map(l => {
@@ -414,7 +423,7 @@ export function stateOf(net, device, spec) {
     // An SVI is up while some cabled, forwarding port carries its VLAN (as a Linux vlan device on a bridge follows its ports).
     const sviUp = i => Object.keys(n.ifaces).some(p => cabledUp(p) && !n.blocked.has(p) && n.vcfg(p).member.has(i.vid));
     const base = {
-      interfaces: [...Object.keys(n.ifaces).map(p => ({name: p, status: !cabledUp(p) ? "down" : n.blocked.has(p) ? "admin-down" : "up"})),
+      interfaces: [...Object.keys(n.ifaces).map(p => ({name: p, status: !cabledUp(p) ? "down" : n.blocked.has(p) ? "admin-down" : "up", ...(n.ifaces[p].link?.reason ? {reason: n.ifaces[p].link.reason} : {})})),
         ...svis.map(i => ({name: i.name, address: i.ip ? `${i.ip}/${i.prefix}` : null, mac: i.mac, status: sviUp(i) ? "up" : "down"}))],
       portSecurity: n.portSecurity(),
       stormControl: n.stormControl(),
@@ -429,7 +438,9 @@ export function stateOf(net, device, spec) {
   const routes = routesOf(n);
   return {
     interfaces: Object.values(n.ifaces).map(i => ({name: i.name, address: i.ip ? `${i.ip}/${i.prefix}` : null, dhcp: !!i.dhcp, mac: i.mac,
-      status: !i.link ? "down" : i.link.up === false ? "admin-down" : "up"})),
+      status: !i.link ? "down" : i.link.reason ? "down" : i.link.up === false ? "admin-down" : "up",
+      ...(i.link && i.link.reason ? {reason: i.link.reason} : {}),
+      ...(i.serial ? {media: "serial", serial: {line: i.link && (i.link.up !== false || i.link.reason) ? "up" : "down", protocol: i.link && i.link.up !== false ? "up" : "down", encapsulation: i.serial.encap, clockRate: i.serial.clockRate, dce: !!i.serial.dce}} : {})})),
     routes,
     arp: [...n.arp].map(([ip, e]) => ({ip, mac: e.mac, interface: e.iface})),
     ...(n.nat ? {nat: {translations: n.nat.translations(), hits: n.nat.hits, misses: n.nat.misses}} : {}),

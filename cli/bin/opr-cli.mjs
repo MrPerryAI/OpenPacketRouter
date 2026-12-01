@@ -18,7 +18,7 @@ const {parseData, dumpYaml} = yaml;
 import {engineBackend} from "../src/backends/engine.js";
 import {linuxCommands} from "../src/backends/linux.js";
 import {frrConfig} from "../src/backends/frr.js";
-import {uciCommands, uciNotRendered} from "../src/backends/openwrt.js";
+import {uciCommands, uciNotRendered, cableNotRendered} from "../src/backends/openwrt.js";
 
 const USAGE = "usage: opr-cli SPEC DEVICE [-c COMMAND]... [--json] [--render linux|frr|openwrt [--lab-parity]]";
 const argv = process.argv.slice(2), cmds = [], pos = [];
@@ -44,6 +44,7 @@ if (render) {
   const out = {linux: () => linuxCommands(model, opts).join("\n"), frr: () => frrConfig(model, opts), openwrt: () => uciCommands(model, opts).join("\n")}[render];
   if (!out) { console.error(USAGE); process.exit(2); }
   console.log(out());
+  if (render !== "openwrt") for (const n of cableNotRendered(model, opts)) console.error(`opr-cli: --render ${render}: not rendered: ${n.what}${n.via ? ` (${n.via})` : ""}`);
   if (render === "openwrt") for (const n of uciNotRendered(model, opts)) console.error(`opr-cli: --render openwrt: not rendered: ${n.what}${n.via ? ` (${n.via})` : ""}`);
   process.exit(0);
 }

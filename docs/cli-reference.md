@@ -490,6 +490,24 @@ OSPFv2 (several areas, ABRs): router ospf, network (optionally with an area), pe
 | `area AREA range PREFIX not-advertise` | OSPF routing | routers | Settings for one OSPF area. With `range`: Summarize this area's routes inside a prefix into one route (this router is the ABR). With `not-advertise`: Do not announce anything for this prefix. |
 | `no area AREA range PREFIX` | OSPF routing | routers | Remove it. With `area`: Settings for one OSPF area; `range`: Summarize this area's routes inside a prefix into one route (this router is the ABR). |
 
+### Cables
+
+What a port is made for and how it connects: the media of a port (copper, fiber, serial), whether the device's ports adapt to the cable (mdix auto), and the settings of a serial WAN port (clock rate, encapsulation). The cable itself (straight, crossover, fiber, serial) belongs to the link, not to a device: it is chosen where the cable is plugged in (Studio's cable palette, or the spec's links). A teaching model: Linux has no equivalent, so none of this is validated against it.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `media copper` | interface | all devices | What kind of port this is (a cable must match it). With `copper`: A copper port (the default): straight or crossover cables plug into it. |
+| `media fiber` | interface | all devices | A fiber port: only a fiber cable plugs into it (the link runs at 1 Gbit/s unless it is shaped) |
+| `media serial` | interface | routers | A serial WAN port: point-to-point, no MAC address and no ARP; routers only |
+| `no media` | interface | all devices | Undo a setting. With `media`: Back to a copper port. |
+| `clock rate BPS` | interface | routers | Timing of a serial line. With `rate`: Bits per second this port clocks the line at: it is also the line's speed. Needed on the DCE end of the cable. |
+| `no clock rate` | interface | routers | Undo a setting. With `clock`: Timing of a serial line; `rate`: Stop clocking the line (without a clock the line protocol stays down). |
+| `encapsulation hdlc` | interface | routers | How a serial line frames its packets (both ends must match). With `hdlc`: HDLC framing (the default). |
+| `encapsulation ppp` | interface | routers | PPP framing |
+| `no encapsulation` | interface | routers | Undo a setting. With `encapsulation`: Back to the default, HDLC. |
+| `mdix auto` | config | all devices | Whether this device's ports adapt to the cable. With `auto`: Every copper port senses the cable and swaps its pairs if need be, so a straight or a crossover cable works either way (for the whole device). |
+| `no mdix auto` | config | all devices | Undo a setting. With `mdix`: Whether this device's ports adapt to the cable; `auto`: Ports do not adapt: the cable must be the right type (the default). |
+
 ## Examples
 
 ### Look at a router: addresses, routes, neighbours, `| json`
