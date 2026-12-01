@@ -1,6 +1,16 @@
 // Player controls, protocol filters (with the legend) and the per-step decision text.
-import {useStore, shown, setFilter, setSpeed, togglePlay, stepForward, stepBack, toStart} from "../store.js";
+import {useEffect} from "react";
+import {useStore, shown, setFilter, setSpeed, setMode, togglePlay, stepForward, stepBack, toStart} from "../store.js";
 import {KINDS, kindName, pktVar, ms} from "../constants.js";
+import {SimControls, SimFilters, SimDock} from "./SimPanel.jsx";
+
+/** Realtime (play the recording at a speed) or Simulation (step event by event). The choice persists. */
+export function ModeSwitch({mode}) {
+  return <span className="mode-switch" role="radiogroup" aria-label="Playback mode">
+    <button type="button" id="modeRealtime" role="radio" aria-checked={mode !== "sim"} className={mode !== "sim" ? "on" : ""} onClick={() => setMode("realtime")}>Realtime</button>
+    <button type="button" id="modeSim" role="radio" aria-checked={mode === "sim"} className={mode === "sim" ? "on" : ""} onClick={() => setMode("sim")}>Simulation</button>
+  </span>;
+}
 
 export function Legend() {
   return <div className="legend" id="legend">
@@ -15,6 +25,7 @@ function Player({S}) {
   const n = S.sim ? S.sim.steps.length : 0, vis = n ? S.sim.steps.filter(st => shown(S, st)).length : 0;
   const counter = n ? `frame ${S.step + 1} / ${n}${S.sim.truncated ? "+" : ""}${vis < n ? ` (${vis} shown)` : ""}` : "no frames";
   return <div className="player">
+    <ModeSwitch mode={S.mode} />
     <button id="first" aria-label="Back to the start" title="Back to the start (Home)" onClick={toStart}>⏮</button>
     <button id="back" aria-label="Step back" title="Step back (←)" onClick={stepBack}>◀</button>
     <button id="play" aria-label="Play or pause" title="Play / pause (Space)" onClick={togglePlay}>{S.playing ? "⏸" : "▶"}</button>
@@ -55,6 +66,12 @@ function Reason({S}) {
 
 export default function Playback() {
   const S = useStore();
+  useEffect(() => { document.body.dataset.mode = S.mode; }, [S.mode]);   // CSS hook: Simulation mode shrinks the map and docks the event table below it
+  if (S.mode === "sim") return <>
+    <SimControls S={S} lead={<ModeSwitch mode={S.mode} />} />
+    <SimFilters S={S} />
+    <SimDock S={S} />
+  </>;
   return <>
     <Legend />
     <Player S={S} />

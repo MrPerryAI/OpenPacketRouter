@@ -15,7 +15,8 @@ import {validatedAgainst} from "./validated.js";
 
 let state = {hidden: new Set(), sessions: new Map(), console: null, focusTick: 0, tick: 0, spec: null, actions: [], name: "", cut: new Set(), sim: null, an: null, pos: {},
   step: -1, playing: false, speedExp: 0, speed: 1, selected: null, errors: [], tool: "select", pending: null, examples: [], labValue: "", guide: null, badge: [],
-  shareMsg: "", hasAutosave: false, ready: false};
+  shareMsg: "", hasAutosave: false, ready: false,
+  ...simInit()};   // simulation mode: mode, simMs, inspect
 const listeners = new Set();
 export const getState = () => state;
 export function set(patch) { state = {...state, ...patch}; for (const l of [...listeners]) l(); }
@@ -192,7 +193,7 @@ export function rerun() {
     an = analyse(state.spec, {cut});
     sim = simulate(state.spec, state.actions, {cut});
   } catch (e) { showErrors([String(e.message || e)]); sim = {actions: [], steps: [], routes: {}, final: {}}; }
-  set({an, sim, step: -1});
+  set({an, sim, step: -1, inspect: null});
   if (!loading) autosave();
 }
 
@@ -225,7 +226,7 @@ export function setFilter(kind, on) {
   if (state.step >= 0 && st && !shown(state, st)) { stop(); goto(nextShown(-1)); }
 }
 export const setSpeed = exp => set({speedExp: +exp, speed: 2 ** +exp});
-const interval = () => 900 / state.speed;
+const interval = () => state.mode === "sim" ? state.simMs : 900 / state.speed;   // Simulation mode steps at its own interval
 let timer = null;
 export function play() {
   if (!state.sim.steps.length) return;
@@ -396,6 +397,39 @@ export function runInConsole(device, cmd) {
   openConsole(device); consoleEnter(cmd); return true;
 }
 
+// === simulation mode (store) =================================================================================================
+// Mode ("realtime" | "sim") and the Simulation step interval persist in localStorage. Stepping and auto-play already skip
+// filtered-out protocols (nextShown), and `hidden` stays the one filter state shared with the map and the Show checkboxes.
+function simInit() {
+  let mode = "realtime", simMs = 800;
+  try { if (localStorage.getItem("studio-mode") === "sim") mode = "sim"; const m = +localStorage.getItem("studio-sim-ms"); if (m >= 100 && m <= 3000) simMs = m; } catch { /* storage may be blocked */ }
+  return {mode, simMs, inspect: null};
+}
+const remember = (k, v) => { try { localStorage.setItem(k, String(v)); } catch { /* ignore */ } };
+export function setMode(mode) { if (mode !== "sim" && mode !== "realtime") return; stop(); remember("studio-mode", mode); set({mode}); }
+export function setSimInterval(ms) { const v = Math.max(100, Math.min(3000, +ms || 800)); remember("studio-sim-ms", v); set({simMs: v}); }
+/** The PDU inspector (another component) reads state.inspect: a step index, or null when closed. */
+export const inspectStep = i => set({inspect: i === null || i === undefined ? null : i});
+/** Show every protocol (on) or none (off): the same `hidden` set the Show checkboxes edit. */
+export function setAllFilters(on) {
+  const hidden = on ? new Set() : new Set(state.sim ? state.sim.steps.map(st => st.kind) : []);
+  set({hidden});
+  const st = state.sim && state.sim.steps[state.step];
+  if (state.step >= 0 && st && !shown(state, st)) { stop(); goto(nextShown(-1)); }
+}
+/** Jump to the next (dir 1) or previous (dir -1) frame of one protocol; a hidden protocol is shown again first. Returns false when there is none. */
+export function jumpToKind(kind, dir = 1) {
+  if (!state.sim) return false;
+  stop();
+  const steps = state.sim.steps;
+  for (let i = state.step + dir; i >= 0 && i < steps.length; i += dir) if (steps[i].kind === kind) {
+    if (state.hidden.has(kind)) { const hidden = new Set(state.hidden); hidden.delete(kind); set({hidden}); }
+    goto(i); return true;
+  }
+  return false;
+}
+// === end simulation mode (store) =============================================================================================
+
 // ---------------------------------------------------------------- start
 
 export async function init() {
@@ -410,5 +444,5 @@ export async function init() {
 /** The page's test and scripting seam: window.studio. `S` always reads the current state; assigning to it patches the state. */
 export const api = {
   S: new Proxy({}, {get: (_, k) => state[k], set: (_, k, v) => { set({[k]: v}); return true; }, has: (_, k) => k in state, ownKeys: () => Object.keys(state), getOwnPropertyDescriptor: (_, k) => ({value: state[k], enumerable: true, configurable: true})}),
-  dumpYaml, edit, addDevice, setTool, restoreAutosave, shareHash, loadShareHash, specJson, closeTab, load, rerun, goto, play, stop, select, toggleCut, openConsole, runInConsole,
+  dumpYaml, edit, addDevice, setTool, restoreAutosave, shareHash, loadShareHash, specJson, closeTab, load, rerun, goto, play, stop, setMode, inspectStep, jumpToKind, setAllFilters, setSimInterval, select, toggleCut, openConsole, runInConsole,
 };
