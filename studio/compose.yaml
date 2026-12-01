@@ -1,0 +1,11 @@
+# OpenPacketRouter Studio. From the repository root:
+#   docker compose -f studio/compose.yaml up --build -d
+# then open http://localhost:8640/ (or http://<this machine's address>:8640/ from another computer).
+services:
+  studio:
+    build:
+      context: ..
+      dockerfile: studio/Dockerfile
+    ports:
+      - "8640:8640"
+    restart: unless-stopped
