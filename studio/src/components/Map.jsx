@@ -3,6 +3,7 @@ import {useStore, select, clearSelection, moveNode, saveLayout, toggleCut, delet
 import {vlanColor} from "../constants.js";
 import DeviceIcon, {iconHalf} from "./DeviceIcon.jsx";
 import PacketToken from "./PacketToken.jsx";
+import {shortName} from "../../../engine/src/models.js";
 import Inspector from "./Inspector.jsx";
 
 const W = 900, H = 560;
@@ -96,7 +97,7 @@ function PortEnd({S, g, end, side}) {
   const u = side === "a" ? g.uA : g.uB, ex = side === "a" ? g.exA : g.exB, P = side === "a" ? g.A : g.B;
   const n = S.spec.nodes.find(z => z.name === end.node), cut = S.cut.has(g.info.idx);
   const st = cut ? "down" : n && n.kind === "switch" ? portState(S, end.node, end.iface) : "forwarding";
-  const tw = end.iface.length * 5.6 + 9, lightD = ex + 5;
+  const tag = shortName(end.iface), tw = tag.length * 5.6 + 9, lightD = ex + 5;   // Fa0/1, not FastEthernet0/1 (the tag has little room)
   const tagD = ex + 12 + (tw / 2) * Math.abs(u.x) + 6 * Math.abs(u.y);
   const show = g.d > ex * 2 + tw * 1.2 + 24;   // a short cable has no room for tags
   const label = {forwarding: "forwarding", learning: "learning", listening: "listening", blocking: "blocked", blocked: "blocked", disabled: "disabled", down: "down (cable unplugged)"}[st] || st;
@@ -105,7 +106,7 @@ function PortEnd({S, g, end, side}) {
     <circle className={`port-dot port-light ${st}`} cx={P.x + u.x * lightD} cy={P.y + u.y * lightD} r={4.6} data-port={`${end.node}:${end.iface}`} data-state={stc}>
       <title>{`${end.node} ${end.iface}: ${n && n.kind !== "switch" && !cut ? "up" : label}`}</title></circle>
     {show && <g className="port-tag" transform={`translate(${P.x + u.x * tagD},${P.y + u.y * tagD})`}>
-      <rect x={-tw / 2} y={-6.5} width={tw} height={13} rx={4} /><text y={3.2} textAnchor="middle">{end.iface}</text></g>}
+      <rect x={-tw / 2} y={-6.5} width={tw} height={13} rx={4} /><text y={3.2} textAnchor="middle">{tag}</text></g>}
   </>;
 }
 
