@@ -359,6 +359,7 @@ export class Rstp {
     const s = !p.portEnabled && p.role === "disabled" ? DISABLED : p.forwarding ? FORWARDING : p.learning ? LEARNING : BLOCKING;
     if (s === p.state) return;
     this.sw.log("stp", `port ${p.name}: ${p.state} → ${s} (${p.role})`); p.state = s;
+    this.sw.refreshFirstHop();
     if (s === DISABLED) this.sw.flushPort(p.name);
   }
 

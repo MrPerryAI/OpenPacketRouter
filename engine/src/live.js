@@ -55,11 +55,13 @@ function swap(net, template, name, spec) {
   if (next.stp && !config.stp.mac) next.stp.mac = old.stp && !net.spec.nodes[index].stp?.mac ? old.stp.mac : net._mac();
   if (next.l3) {
     next.l3.net = net;
+    if (next.l3.vrrp) next.l3.vrrp.net = net;
     next.l3mac = old.l3mac || net._mac();
     for (const iface of Object.values(next.l3.ifaces)) iface.mac = next.l3mac;
   }
   carry(old, next, net.spec.nodes[index]);
 
+  (old.l3 || old).hsrp?.stop();
   old.retired = true;
   if (old.l3) old.l3.retired = true;
   net.nodes = new Map([...net.nodes].map(([key, node]) => node === old ? [next.name, next] : [key, node]));

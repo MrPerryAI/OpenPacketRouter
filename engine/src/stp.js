@@ -91,6 +91,7 @@ export class Stp {
     if (p.state === state) return;
     this.sw.log("stp", `port ${p.name}: ${p.state} → ${state}`);
     p.state = state;
+    this.sw.refreshFirstHop();
     if (state === DISABLED) this.sw.flushPort(p.name);    // Linux deletes a port's learned entries only when the port goes down
   }
 

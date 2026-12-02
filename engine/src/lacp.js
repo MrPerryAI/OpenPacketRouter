@@ -160,6 +160,7 @@ export class Channel {
         else if (!(m.partner.state & SYNC)) { m.mux = "attached"; m.actor &= ~(COLL | DIST); m.ntt = true; }
         break;
     }
+    this.sw.refreshFirstHop();
   }
   _actorInfo(m) { return info(SYS_PRIO, this.mac, KEY, PORT_PRIO, m.no, m.actor); }
   _tx(m) {
