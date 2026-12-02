@@ -13,8 +13,8 @@
 // vlans, spanning tree <-> stp, shutdown on a switch port <-> blocked, shutdown elsewhere (SVI, port-channel, router/host interface) <-> shutdown, description <-> descriptions, shaping <-> the cable's shape/shapeBack,
 // helper addresses <-> services.dhcpRelay, DNS / DHCP pools / TCP echo <-> services.*.
 
-import {addr6, spec as specMod, models, management as wire, live} from "../engine-modules.js";
-const {validateSpec, loadSpec, ACTIONS} = specMod;
+import {addr6, spec as specMod, models, management as wire} from "../engine-modules.js";
+const {validateSpec, loadSpec, ACTIONS, applySpec} = specMod;   // (applySpec: engine/src/live.js, re-exported by spec.js so a bundler needs no extra module)
 const {parseCidr6, intToIp6, ip6ToInt, inSubnet6} = addr6;
 import {runningConfig} from "../render.js";
 import {publicConfig} from "../management.js";
@@ -525,6 +525,13 @@ export function stateOf(net, device, spec, baseline = new Map()) {
 
 // ---------------------------------------------------------------- the backend
 
+/** Link indexes (order of spec.links) that have a `shutdown` interface at one end. A host that draws unplugged cables can draw these the same way:
+ *  `shutdown` is a setting in the spec, not an unplugged cable, so it is not in the host's `cut` set. */
+export function shutdownLinks(spec) {
+  const down = new Set(spec.nodes.flatMap(n => (n.shutdown || []).map(p => `${n.name}:${p}`)));
+  return new Set(spec.links.flatMap((l, i) => (down.has(l[0]) || down.has(l[1]) ? [i] : [])));
+}
+
 /** What an erased startup configuration boots: the device with no settings, in its place (name, kind, hardware and cables stay). */
 const defaultsOf = (n, spec) => {
   const node = {name: n.name, kind: n.kind, ...(n.about !== undefined ? {about: n.about} : {}), ...(n.model !== undefined ? {model: n.model} : {})};
@@ -566,7 +573,7 @@ export function engineBackend(init, opts = {}) {
     };
     if (!net) rebuild();
     else {
-      const r = live.applySpec(net, clone(sp), {cut: cut()});
+      const r = applySpec(net, clone(sp), {cut: cut()});
       if (r.ok && r.swapped.length) pendingSettle = Math.max(pendingSettle, reconvergeTime(sp));   // a restarted device is watched by its neighbours too: run as long as a fresh network would
       else rebuild(r.reason);
     }

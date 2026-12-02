@@ -849,3 +849,6 @@ export function runActions(spec, actions, {trace = false} = {}) {
   }
   return out;
 }
+
+// Applying a changed spec to a running network (engine/src/live.js); re-exported here so the CLI, which loads only spec.js, can use it.
+export {applySpec} from "./live.js";

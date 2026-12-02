@@ -5,7 +5,6 @@ export {TokenBucket, shape, queueStats, frameBytes, parseRate} from "./link.js";
 export * from "./addr.js";
 export * from "./spec.js";
 export {dhcp, dhcpServer, dhcpRelay} from "./dhcp.js";
-export {applySpec} from "./live.js";
 export {tcpRequest, tcpAction} from "./tcp.js";
 export {Ospf, OSPF_DEFAULTS} from "./ospf.js";
 export {analyzeCable, copperNeeds, mediaOf, CABLES, MEDIA, ENCAPSULATIONS, FIBER_SHAPE} from "./cable.js";
