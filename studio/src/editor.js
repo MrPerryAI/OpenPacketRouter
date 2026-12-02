@@ -169,3 +169,34 @@ export function setVlan(spec, node, port, text) {
   else { n.vlans = n.vlans || {}; n.vlans[port] = cfg; }
   return s;
 }
+
+/** Set the propagation delay (ms) of link i; the cable's other settings stay. */
+export function setLinkDelay(spec, i, ms) {
+  const s = clone(spec), l = s.links[i];
+  if (!l) throw new Error("No such cable");
+  if (!(Number.isFinite(ms) && ms >= 0 && ms <= 100000)) throw new Error("Delay is a number of milliseconds from 0 to 100000.");
+  l[2] = ms;
+  if (l.length === 3 && ms === 1) l.length = 2;   // 1 ms is the default: the short form
+  return s;
+}
+
+/** The IPv4 address of interface `port` as [ip, prefix], or null (a static address; a "dhcp" or empty value has none). */
+const ipOf = v => { const m = typeof v === "string" && /^(\d+\.\d+\.\d+\.\d+)\/(\d+)$/.exec(v); return m ? [m[1], +m[2]] : null; };
+const toInt = ip => ip.split(".").reduce((a, o) => a * 256 + +o, 0);
+const inPrefix = (ip, cidr) => { const m = /^(\d+\.\d+\.\d+\.\d+)\/(\d+)$/.exec(cidr); if (!m) return false; const len = +m[2], sh = 2 ** (32 - len); return Math.floor(toInt(ip) / sh) === Math.floor(toInt(m[1]) / sh); };
+
+/**
+ * Is a routing protocol (`proto` is "rip" or "ospf") running on interface `port`? A `network` statement names an interface or a prefix; a prefix
+ * covers every interface whose address is inside it. Returns {on, how: "interface" | "prefix" | null, entry: the statement text, area} so the form can say which
+ * statement does it (and remove that one).
+ */
+export function protocolOn(node, proto, port) {
+  const cfg = node[proto]; if (!cfg || !Array.isArray(cfg.networks)) return {on: false, how: null, entry: null, area: null};
+  const ip = ipOf(node.ifaces && node.ifaces[port]);
+  for (const x of cfg.networks) {
+    const entry = typeof x === "string" ? x : x.network, area = typeof x === "string" ? null : x.area || null;
+    if (entry === port) return {on: true, how: "interface", entry, area};
+    if (ip && /\//.test(entry) && inPrefix(ip[0], entry)) return {on: true, how: "prefix", entry, area};
+  }
+  return {on: false, how: null, entry: null, area: null};
+}
