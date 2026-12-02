@@ -138,6 +138,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     if (n.ospf) {
       const o = M.ospf(m, true);
       if (n.ospf.routerId) o.global.config["router-id"] = n.ospf.routerId;
+      if (n.ospf.processId !== undefined) o.global.config["openpacketrouter:process-id"] = n.ospf.processId;
       if (n.ospf.defaultOriginate) o.global.config["openpacketrouter:default-originate"] = n.ospf.defaultOriginate;
       if (n.ospf.referenceBandwidth) o.global.config["openpacketrouter:reference-bandwidth"] = n.ospf.referenceBandwidth;
       o["openpacketrouter:networks"].push(...n.ospf.networks);
@@ -339,6 +340,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     if (o && o["openpacketrouter:networks"].length) {
       const sp = {networks: [...o["openpacketrouter:networks"]]};
       if (o.global.config["router-id"]) sp.routerId = o.global.config["router-id"];
+      if (o.global.config["openpacketrouter:process-id"] !== undefined) sp.processId = o.global.config["openpacketrouter:process-id"];
       if (o.global.config["openpacketrouter:default-originate"]) sp.defaultOriginate = o.global.config["openpacketrouter:default-originate"];
       if (o.global.config["openpacketrouter:reference-bandwidth"]) sp.referenceBandwidth = o.global.config["openpacketrouter:reference-bandwidth"];
       const ifc = {}, pas = [];
@@ -468,8 +470,14 @@ function addresses6Of(n) {
     addresses: v.addrs.filter(a => a.iface === name).map(a => ({address: `${a.ip}/${a.prefix}`, state: state(a), ...(a.slaac ? {slaac: true} : {})}))}));
 }
 
-export function stateOf(net, device, spec) {
+export function stateOf(net, device, spec, baseline = new Map()) {
   const n = net.node(device); if (!n) return {};
+  // frames each cable end sent and received (the network's own counters, less what `clear counters` last zeroed)
+  const frames = i => {
+    if (!i.link || !i.peer) return {};
+    const out = `${n.name}:${i.name}>${i.peer.node.name}:${i.peer.name}`, back = `${i.peer.node.name}:${i.peer.name}>${n.name}:${i.name}`;
+    return {frames: {sent: (net.counters.get(out) || 0) - (baseline.get(out) || 0), received: (net.counters.get(back) || 0) - (baseline.get(back) || 0)}};
+  };
   const cabledUp = p => { const i = n.ifaces[p]; return !!(i && i.link && i.link.up !== false); };
   // the port's media and rated speed (a hardware model says both, models.js): `show interfaces status` reads them
   // (a link runs at the slower of its two ports: a Gigabit port on a Fast Ethernet one gives 100)
@@ -480,7 +488,7 @@ export function stateOf(net, device, spec) {
     // An SVI is up while some cabled, forwarding port carries its VLAN (as a Linux vlan device on a bridge follows its ports).
     const sviUp = i => n.l3.linkUp(i);
     const base = {
-      interfaces: [...Object.keys(n.ifaces).map(p => ({name: p, status: !cabledUp(p) ? "down" : n.blocked.has(p) ? "admin-down" : "up", ...(n.ifaces[p].link?.reason ? {reason: n.ifaces[p].link.reason} : {}), ...portInfo(p), ...ethernetState(n.ifaces[p])})),
+      interfaces: [...Object.keys(n.ifaces).map(p => ({name: p, status: !cabledUp(p) ? "down" : n.blocked.has(p) ? "admin-down" : "up", ...(n.ifaces[p].link?.reason ? {reason: n.ifaces[p].link.reason} : {}), ...portInfo(p), ...ethernetState(n.ifaces[p]), ...frames(n.ifaces[p])})),
         ...svis.map(i => ({name: i.name, address: i.ip ? `${i.ip}/${i.prefix}` : null, mac: i.mac, status: i.adminDown ? "admin-down" : sviUp(i) ? "up" : "down"}))],
       portSecurity: n.portSecurity(),
       stormControl: n.stormControl(),
@@ -494,7 +502,7 @@ export function stateOf(net, device, spec) {
   }
   const routes = routesOf(n);
   return {
-    interfaces: Object.values(n.ifaces).map(i => ({name: i.name, address: i.ip ? `${i.ip}/${i.prefix}` : null, dhcp: !!i.dhcp, mac: i.mac, ...portInfo(i.name),
+    interfaces: Object.values(n.ifaces).map(i => ({name: i.name, address: i.ip ? `${i.ip}/${i.prefix}` : null, dhcp: !!i.dhcp, mac: i.mac, ...portInfo(i.name), ...frames(i),
       status: i.adminDown || (i.parent && n.ifaces[i.parent]?.adminDown) ? "admin-down" : i.parent ? (n.linkUp(i) ? "up" : "down") : !i.link ? "down" : i.link.reason ? "down" : i.link.up === false ? "down" : "up",   // a subinterface follows its parent's cable
       ...(i.link && i.link.reason ? {reason: i.link.reason} : {}), ...ethernetState(i),
       ...(i.serial ? {media: "serial", serial: {line: i.link && (i.link.up !== false || i.link.reason) ? "up" : "down", protocol: i.link && i.link.up !== false ? "up" : "down", encapsulation: i.serial.encap, clockRate: i.serial.clockRate, dce: !!i.serial.dce}} : {})})),
@@ -544,7 +552,7 @@ export function engineBackend(init, opts = {}) {
   // are swapped in place (engine/src/live.js) and run on until their protocols have settled; if the shape of the network changed (a
   // device or cable added or moved) there is no way to keep the state, so the network is rebuilt and a note says so (see notes()).
   let net = null, appliedKey = null, pendingSettle = 0;
-  const notes = [];
+  const notes = [], baseline = new Map();   // baseline: frame counts at the last `clear counters`, per cable direction
   function network() {
     if (o.network) return o.network();
     const sp = spec(), key = JSON.stringify(sp);
@@ -611,7 +619,7 @@ export function engineBackend(init, opts = {}) {
     name: "engine",
     now,
     exportSpec: exportedSpec,
-    resetManagement() { initial.clear(); clocks.clear(); cache.clear(); dropNetwork(); },
+    resetManagement() { initial.clear(); clocks.clear(); cache.clear(); baseline.clear(); dropNetwork(); },
     saveStartup(device) { storeStartup(device, captureStartup(spec(), device)); },
     eraseStartup(device) { storeStartup(device, null); },
     showStartup(device) {
@@ -697,7 +705,7 @@ export function engineBackend(init, opts = {}) {
     state(device) {
       if (o.state) return o.state(device);
       const running = network();
-      return running ? stateOf(running, device, spec()) : {};
+      return running ? stateOf(running, device, spec(), baseline) : {};
     },
     /** Run an action (ping, traceroute, dhcp, tcp, dns, ntp, syslog ... see ACTIONS in engine/src/spec.js) from `device` on the live network
      *  and let the traffic it started settle. Nothing is flushed: ARP caches, MAC tables, NAT translations and counters are the running ones. */
@@ -730,7 +738,11 @@ export function engineBackend(init, opts = {}) {
       if (what === "arp") { const k = stack.arp?.size || 0; stack.arp?.clear(); stack.pending?.clear(); n.v6?.cache?.clear(); return k; }
       if (what === "mac") { if (n.kind !== "switch") throw new Error("Only a switch has a MAC address table"); const k = n.table.size; n.table.clear(); n.seen.clear(); return k; }
       if (what === "nat") { if (!n.nat) throw new Error("NAT is not configured on this device"); const k = n.nat.table().length; n.nat.clear(); return k; }
-      if (what === "counters") { const k = running.counters.size; running.counters.clear(); for (const x of running.nodes.values()) { if (x.nat) x.nat.hits = x.nat.misses = 0; } return k; }
+      if (what === "counters") {   // the counters are the network's (the peer's "received" is this device's "sent"): remember where they stood instead of changing them
+        let k = 0; for (const [key, v] of running.counters) if (key.startsWith(device + ":") || key.includes(">" + device + ":")) { baseline.set(key, v); k++; }
+        if (n.nat) n.nat.hits = n.nat.misses = 0;
+        return k;
+      }
       throw new Error(`cannot clear ${what}`);
     },
     /** What the backend did on its own since the last call (the network was rebuilt, and why): lines to show the user. */

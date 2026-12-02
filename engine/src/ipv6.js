@@ -291,7 +291,7 @@ export class Ip6 {
     if (p.proto === "udp") { if (p.udp.dport === RIPNG_PORT && this.node.ripng) this.node.ripng.receive(iface, p); return; }
     if (p.proto === "icmp6" && p.icmp.type === ICMP6.echoRequest) {
       this.node.log("echo-reply", `answering ping from ${p.src}`);
-      this.sendIp({src: p.dst, dst: p.src, hl: 64, proto: "icmp6", icmp: {type: ICMP6.echoReply, code: 0, id: p.icmp.id, seq: p.icmp.seq}});
+      this.sendIp({src: p.dst, dst: p.src, hl: 64, proto: "icmp6", icmp: {type: ICMP6.echoReply, code: 0, id: p.icmp.id, seq: p.icmp.seq, ...(p.icmp.size !== undefined ? {size: p.icmp.size} : {})}});
     }
   }
   icmpError(orig, type, code) {

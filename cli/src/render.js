@@ -71,7 +71,7 @@ export function configLines(model, {kind, ports}) {
   const ospfNets = og ? og["openpacketrouter:networks"].map(e => typeof e === "object" ? e : {network: e}) : [];
   const ospfLate = [], lateNets = ospfNets.some(e => !/^\d/.test(e.network));   // all networks stay together, so their order survives
   if (og) {
-    out.push("router ospf");
+    out.push(`router ospf${og.global.config["openpacketrouter:process-id"] !== undefined ? " " + og.global.config["openpacketrouter:process-id"] : ""}`);
     if (og.global.config["router-id"]) out.push(` router-id ${og.global.config["router-id"]}`);
     const def = og.global.config["openpacketrouter:default-originate"];
     const ref = og.global.config["openpacketrouter:reference-bandwidth"];
@@ -101,6 +101,7 @@ export function configLines(model, {kind, ports}) {
     const start = out.length;
     out.push(`interface ${name}`);
     if (ifc) {
+      if (kind !== "switch" && /^.+\.\d+$/.test(name)) out.push(` encapsulation dot1q ${name.split(".").pop()}`);   // the VLAN is in the name here; the line is what a student trained on IOS looks for
       for (const a of M.addressesOf(ifc)) out.push(` ip address ${a.ip}/${a.prefixLength}`);
       if (M.dhcpClientOf(ifc)) out.push(" ip address dhcp");
       for (const a of M.addressesOf6(ifc)) out.push(` ipv6 address ${a.ip}/${a.prefixLength}`);
@@ -173,7 +174,7 @@ export function configLines(model, {kind, ports}) {
     out.push("!");
   }
 
-  if (ospfLate.length) out.push("router ospf", ...ospfLate, "!");
+  if (ospfLate.length) out.push(`router ospf${og?.global.config["openpacketrouter:process-id"] !== undefined ? " " + og.global.config["openpacketrouter:process-id"] : ""}`, ...ospfLate, "!");
 
   if (nat?.overload?.acl) out.push(`ip nat inside source list ${nat.overload.acl} interface ${nat.overload.interface} overload`, "!");
   const routes = M.staticList(model);

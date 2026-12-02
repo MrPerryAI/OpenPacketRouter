@@ -18,6 +18,8 @@
      "help": {"IFNAME": "Interface name"}},
     {"modes": ["config-router"], "kinds": ["router"], "syntax": "passive-interface IFNAME", "args": {"IFNAME": "ifname"}, "handler": "rip.passive",
      "help": {"passive-interface": "Hear RIP on this interface but do not send updates", "IFNAME": "Interface name"}},
+    {"modes": ["config-router"], "kinds": ["router"], "syntax": "passive-interface default", "handler": "rip.passive-default",
+     "help": {"default": "Make every interface that has an address passive now (interfaces added later are not); undo one with no passive-interface IFNAME"}},
     {"modes": ["config-router"], "kinds": ["router"], "syntax": "no passive-interface IFNAME", "args": {"IFNAME": "ifname"}, "handler": "rip.no-passive",
      "help": {"no": "Undo a setting", "passive-interface": "Send updates on this interface again", "IFNAME": "Interface name"}},
     {"modes": ["config-router"], "kinds": ["router"], "syntax": "timers basic UPDATE TIMEOUT GARBAGE", "args": {"UPDATE": "seconds", "TIMEOUT": "seconds", "GARBAGE": "seconds"}, "handler": "rip.timers",

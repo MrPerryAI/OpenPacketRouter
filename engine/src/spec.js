@@ -103,7 +103,8 @@ const OSPF_IF_KEYS = {type: v => ["broadcast", "point-to-point"].includes(v), pr
 function checkOspf(n, p, err) {
   const o = n.ospf, names = Object.keys(isObj(n.ifaces) ? n.ifaces : {});
   if (!isObj(o)) return err(`${p}.ospf`, `node "${n.name}": ospf must be an object like {"networks": ["10.0.0.0/8"]}`);
-  for (const k of Object.keys(o)) if (!["routerId", "networks", "passive", "interfaces", "redistribute", "ranges", "defaultOriginate", "referenceBandwidth"].includes(k)) err(`${p}.ospf.${k}`, `node "${n.name}": unknown ospf key "${k}" (routerId, networks, passive, interfaces, redistribute, ranges, defaultOriginate, referenceBandwidth)`);
+  for (const k of Object.keys(o)) if (!["routerId", "processId", "networks", "passive", "interfaces", "redistribute", "ranges", "defaultOriginate", "referenceBandwidth"].includes(k)) err(`${p}.ospf.${k}`, `node "${n.name}": unknown ospf key "${k}" (routerId, processId, networks, passive, interfaces, redistribute, ranges, defaultOriginate, referenceBandwidth)`);
+  if (o.processId !== undefined && !(Number.isInteger(o.processId) && o.processId >= 1 && o.processId <= 65535)) err(`${p}.ospf.processId`, `node "${n.name}": processId is a whole number from 1 to 65535 (a label: a router runs one OSPF process)`);
   if (o.ranges !== undefined) {
     if (!Array.isArray(o.ranges)) err(`${p}.ospf.ranges`, `node "${n.name}": ospf.ranges is a list like [{"area": 1, "network": "10.1.0.0/16"}]`);
     else o.ranges.forEach((x, j) => {
@@ -668,7 +669,7 @@ export function validateSpec(spec) {
 
 /** Actions: each entry runs on a cold network (caches flushed). Features register theirs here. */
 export const ACTIONS = {
-  ping: {required: ["src", "dst"], run: (net, a) => ping(net, a.src, a.dst, {ttl: a.ttl ?? 64, timeout: a.timeout ?? 2})},
+  ping: {required: ["src", "dst"], run: (net, a) => ping(net, a.src, a.dst, {ttl: a.ttl ?? 64, timeout: a.timeout ?? 2, size: a.size, source: a.source})},
   // Give a running node one more IPv6 address (like `ip addr add`); with `dad` on it is probed first and a duplicate is not used.
   addr6: {required: ["src", "iface", "address"], run: (net, a) => {
     const n = net.node(a.src); if (!n.v6) throw new Error(`${a.src} has no IPv6`);
@@ -776,6 +777,8 @@ export function validateActions(actions, spec = null) {
       if (a.protocol === "telnet" && !(typeof a.password === "string" && /^[ -~]{0,128}$/.test(a.password)))
         errors.push({path: p, message: "Telnet authentication needs a password of at most 128 printable characters"});
     }
+    if (a.do === "ping" && a.size !== undefined && !(Number.isInteger(a.size) && a.size >= 0 && a.size <= 65000)) errors.push({path: `${p}.size`, message: "size is a whole number of payload bytes, 0 to 65000"});
+    if (a.do === "ping" && a.source !== undefined && !isIp(a.source)) errors.push({path: `${p}.source`, message: "source is an IPv4 address of the sending device"});
     if (a.do === "wait" && !(typeof a.seconds === "number" && a.seconds >= 0)) errors.push({path: `${p}.seconds`, message: "seconds must be a number ≥ 0"});
     if (a.switch !== undefined && !(spec && Array.isArray(spec.nodes) ? spec.nodes.some(n => n && n.name === a.switch && n.kind === "switch") : typeof a.switch === "string")) errors.push({path: `${p}.switch`, message: `no switch named "${a.switch}"`});
     if (a.keepCaches !== undefined && typeof a.keepCaches !== "boolean") errors.push({path: `${p}.keepCaches`, message: "keepCaches must be true or false"});

@@ -460,7 +460,7 @@ export class IpNode extends Device {
     this.net._local(this, p);
     if (p.proto === "icmp" && p.icmp.type === 8) {
       this.log("echo-reply", `answering ping from ${p.src}`);
-      return this.sendIp({src: p.dst, dst: p.src, ttl: 64, proto: "icmp", icmp: {type: 0, code: 0, id: p.icmp.id, seq: p.icmp.seq}});
+      return this.sendIp({src: p.dst, dst: p.src, ttl: 64, proto: "icmp", icmp: {type: 0, code: 0, id: p.icmp.id, seq: p.icmp.seq, ...(p.icmp.size !== undefined ? {size: p.icmp.size} : {})}});   // the answer is as long as the question
     }
     if (p.proto === "icmp" && p.icmp.type === 3) tcpIcmpError(this, p);
     if (p.proto === "vrrp") { if (this.vrrp) this.vrrp.receive(ifname, p); return; }

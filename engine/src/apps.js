@@ -19,10 +19,13 @@ export function await_(net, srcName, send, match, timeout) {
   } finally { net.listeners.delete(fn); }
 }
 
-export function ping(net, src, dst, {ttl = 64, timeout = 2} = {}) {
-  if (dst.includes(":")) return ping6(net, src, dst, {ttl, timeout});
+/** One echo request and its answer. Options: ttl, timeout (s), `size` (payload bytes, default 16: it only changes how many bytes the frames occupy on the cables, so shaping
+ *  sees it; there is no MTU or fragmentation) and `source` (an IPv4 address of this device to send from; the reply comes back to it). */
+export function ping(net, src, dst, {ttl = 64, timeout = 2, size, source} = {}) {
+  if (dst.includes(":")) return ping6(net, src, dst, {ttl, timeout, size});
+  if (source !== undefined && !stackOf(net, src).owns(source)) return {ok: false, error: `${source} is not an address of ${src}`};
   const id = net._pingId = ((net._pingId || 0) + 1) & 0xffff;
-  return await_(net, src, n => n.sendIp({dst, ttl, proto: "icmp", icmp: {type: 8, code: 0, id, seq: 1}}), p => {
+  return await_(net, src, n => n.sendIp({dst, ttl, proto: "icmp", ...(source !== undefined ? {src: source} : {}), icmp: {type: 8, code: 0, id, seq: 1, ...(size !== undefined ? {size} : {})}}), p => {
     if (p.proto !== "icmp") return null;
     if (p.icmp.type === 0 && p.icmp.id === id) return {ok: true, from: p.src};
     if ((p.icmp.type === 3 || p.icmp.type === 11) && p.icmp.orig && p.icmp.orig.id === id) return {ok: false, from: p.src, error: errName(p.icmp)};
@@ -57,9 +60,9 @@ export function dns(net, src, server, name, opts) {
 }
 
 /** ICMPv6 echo (ipv6.js): same result shape as ping(); errors are named "no route", "address unreachable", "time exceeded". */
-function ping6(net, src, dst, {ttl, timeout}) {
+function ping6(net, src, dst, {ttl, timeout, size}) {
   const id = net._pingId = ((net._pingId || 0) + 1) & 0xffff;
-  return await_(net, src, n => n.v6 && n.v6.sendIp({dst, hl: ttl, proto: "icmp6", icmp: {type: ICMP6.echoRequest, code: 0, id, seq: 1}}), p => {
+  return await_(net, src, n => n.v6 && n.v6.sendIp({dst, hl: ttl, proto: "icmp6", icmp: {type: ICMP6.echoRequest, code: 0, id, seq: 1, ...(size !== undefined ? {size} : {})}}), p => {
     if (p.proto !== "icmp6") return null;
     if (p.icmp.type === ICMP6.echoReply && p.icmp.id === id) return {ok: true, from: p.src};
     if (p.icmp.type < 128 && p.icmp.orig && p.icmp.orig.id === id) return {ok: false, from: p.src, error: errName6(p.icmp)};

@@ -711,6 +711,101 @@
     "PREFIX": "Prefix, like 10.1.0.0/16",
     "no": "Remove it"
    }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "router ospf PID",
+   "args": {
+    "PID": "uint:1-65535"
+   },
+   "handler": "ospf.enter-id",
+   "enter": "config-ospf",
+   "help": {
+    "router": "Routing protocols",
+    "ospf": "OSPF: routers learn each other's networks automatically",
+    "PID": "Process number: a label that is kept (a router runs one OSPF process)"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no router ospf PID",
+   "args": {
+    "PID": "uint:1-65535"
+   },
+   "handler": "ospf.remove-id",
+   "help": {
+    "no": "Undo a setting",
+    "router": "Routing protocols",
+    "ospf": "Turn OSPF off and forget its settings",
+    "PID": "The process number it was started with"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "ip ospf PID area AREA",
+   "args": {
+    "PID": "uint:1-65535",
+    "AREA": "ospf-area"
+   },
+   "handler": "ospf.if-area",
+   "help": {
+    "ip": "IPv4 settings of this interface",
+    "ospf": "Run OSPF on this interface",
+    "PID": "The OSPF process number",
+    "area": "Put this interface in an area (the same as network interface NAME area AREA under router ospf)",
+    "AREA": "Area, as a number or like 0.0.0.1"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no ip ospf PID area AREA",
+   "args": {
+    "PID": "uint:1-65535",
+    "AREA": "ospf-area"
+   },
+   "handler": "ospf.no-if-area",
+   "help": {
+    "no": "Undo a setting",
+    "ip": "IPv4 settings of this interface",
+    "ospf": "OSPF on this interface",
+    "PID": "The OSPF process number",
+    "area": "Stop running OSPF on this interface",
+    "AREA": "The area it was in"
+   }
+  },
+  {
+   "modes": [
+    "config-ospf"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "passive-interface default",
+   "handler": "ospf.passive-default",
+   "help": {
+    "passive-interface": "Hear OSPF on an interface but send no hellos there",
+    "default": "Make every interface that has an address passive now (interfaces added later are not); undo one with no passive-interface IFNAME"
+   }
   }
  ]
 }

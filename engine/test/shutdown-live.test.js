@@ -83,3 +83,30 @@ test("applySpec refuses a changed shape and a rename is followed", () => {
   assert.ok(applySpec(net, named).ok);
   assert.ok(net.node("AA") && net.node("A") === net.node("AA"));
 });
+
+test("ping options: size changes the frame bytes (both ways), source picks the address the reply comes back to", async () => {
+  const {frameBytes} = await import("../src/link.js");
+  const s = load("nat-lab"), net = start(s);
+  const sizes = [];
+  net.taps.add((node, ifname, f) => { if (f.type === "ipv4" && f.ip.proto === "icmp" && [0, 8].includes(f.ip.icmp.type)) sizes.push(frameBytes(f)); });
+  net.flushCaches();
+  assert.ok(ping(net, "B", "203.0.113.50", {size: 500}).ok);
+  assert.ok(sizes.length >= 2 && sizes.every(x => x >= 500 + 8 + 20 + 14), sizes.join(","));
+  const own = s.nodes.find(n => n.name === "B").ifaces.eth0.split("/")[0];
+  assert.ok(ping(net, "B", "203.0.113.50", {source: own}).ok);
+  assert.equal(ping(net, "B", "203.0.113.50", {source: "10.9.9.9"}).ok, false);
+  assert.match(ping(net, "B", "203.0.113.50", {source: "10.9.9.9"}).error, /is not an address of B/);
+});
+
+test("router advertisement lifetimes expire: the learned address and default route go away without a newer advertisement", () => {
+  const s = load("ipv6-autoconfig"), r = s.nodes.find(n => n.kind === "router");
+  for (const x of Object.values(r.ra)) { x.routerLifetime = 30; x.validLifetime = 40; x.preferredLifetime = 20; x.interval = 1000; }
+  const net = loadSpec(s); net._start(); net.run(15);
+  const host = s.nodes.find(n => n.slaac).name, learned = () => net.node(host).v6.learned();
+  assert.ok(learned().addresses.length && learned().routes.length, "learned at first");
+  net.run(net.time + 25);   // past the router lifetime (30 s after the advertisement), before the valid lifetime (40 s)
+  assert.equal(learned().routes.length, 0, "default router gone");
+  assert.ok(learned().addresses.length, "address still valid");
+  net.run(net.time + 30);
+  assert.equal(learned().addresses.length, 0, "address gone after its valid lifetime");
+});

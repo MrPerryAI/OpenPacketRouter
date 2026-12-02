@@ -375,7 +375,7 @@ export const SHOWS = {
       for (const a of v6?.addresses || []) if (!a6.includes(a.address)) a6.push(a.address);   // addresses built from router advertisements are not in the configuration
       const row = {name: p, description: ifc?.config.description ?? null, admin: ifc && ifc.config.enabled === false ? "down" : "up",
         link: live.status ? (live.status === "up" ? "up" : "down") : "unknown", mac: live.mac ?? null,
-        addresses: addrs, dhcpClient: !!(ifc && M.dhcpClientOf(ifc)), ...(a6.length || v6 ? {addresses6: a6, ...(v6 ? {linkLocal6: v6.linkLocal} : {})} : {})};
+        ...(live.frames ? {frames: live.frames} : {}), addresses: addrs, dhcpClient: !!(ifc && M.dhcpClientOf(ifc)), ...(a6.length || v6 ? {addresses6: a6, ...(v6 ? {linkLocal6: v6.linkLocal} : {})} : {})};
       if (sub && ctx.kind !== "switch") Object.assign(row, {parent: sub[1], vlan: +sub[2]});
       if (svi && ctx.kind === "switch") row.vlan = +svi[1];
       if (sv && sv["interface-mode"]) Object.assign(row, {vlanMode: sv["interface-mode"].toLowerCase(),
@@ -409,6 +409,7 @@ export const SHOWS = {
       ...(r.speed !== undefined ? [`  Speed ${r.speed === "auto" ? "auto" : r.speed + " Mb/s"}, duplex ${r.duplex}${r.operationalSpeed ? ", link rate " + r.operationalSpeed + " Mb/s" : ""}`] : []),
       ...(r.duplexMismatch ? ["  Warning: duplex mismatch with the port at the other end of the cable"] : []),
       ...(r.mac ? [`  MAC address ${r.mac}`] : []),
+      ...(r.frames ? [`  Frames on the cable: ${r.frames.sent} sent, ${r.frames.received} received`] : []),
       ...(r.parent ? [`  802.1Q subinterface of ${r.parent}, VLAN ${r.vlan}`] : r.vlan && !r.vlanMode ? [`  Layer 3 interface for VLAN ${r.vlan}`] : []),
       ...r.addresses.map(a => `  IPv4 address ${a}`),
       ...(r.addresses6 || []).map(a => `  IPv6 address ${a}`),

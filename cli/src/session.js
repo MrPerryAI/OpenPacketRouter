@@ -17,6 +17,7 @@ import {clone} from "./model.js";
 import {management} from "./management.js";
 import {management as wire} from "./engine-modules.js";
 import {TYPES, parseRange} from "./types.js";
+import {models} from "./engine-modules.js";
 
 /** `interface range fa0/1 - 12` and `interface range g0/1 - 2, fa0/5`: the ranges are typed with spaces, so join everything after "range" into one word. */
 const abbrOf = (w, full, min) => w.length >= min && full.startsWith(w.toLowerCase());
@@ -193,12 +194,52 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       s.auth = {type: "remote", protocol, dst, step, username, tries: 0, login: result.login};
       return {changed: "actions"};
     },
-    "tools.ping": ([ip]) => {
-      let r; try { r = backend.run ? backend.run(s.device, {do: "ping", dst: ip}) : null; } catch (e) { return {out: `% ${e.message}`}; }
-      if (!r) return {out: "% This backend cannot run ping"};
-      const text = r.ok ? `Reply from ${r.from}: time ${r.rtt_ms} ms\nping ${ip}: 1 sent, 1 answered`
-        : `${r.from ? `${r.from} says: ${r.error}` : `No answer (${r.error})`}\nping ${ip}: 1 sent, 0 answered`;
-      return {out: text, changed: "actions", json: r};
+    "session.wait": ([seconds]) => {
+      if (!backend.advance) return {out: "% This backend does not own the clock: use its own controls."};
+      const t = backend.advance(seconds);
+      return {out: `Simulated time is now ${(+t).toFixed(1)} s.`, changed: "actions"};
+    },
+    "session.clear": (values, what) => {
+      if (!backend.clear) return {out: "% This backend keeps no live tables to clear."};
+      const n = backend.clear(s.device, what);
+      const words = {nat: ["NAT translation", "NAT translations"], arp: ["neighbor entry", "neighbor entries"], mac: ["MAC address entry", "MAC address entries"], counters: ["counter", "counters"]}[what];
+      return {out: `Cleared ${n} ${words[n === 1 ? 0 : 1]}.`, changed: "actions"};
+    },
+    "tools.ping": ([ip, options = ""]) => {
+      const opt = {repeat: 1}, seen = new Set(), w = options.split(/\s+/).filter(Boolean);
+      for (let k = 0; k < w.length; k += 2) {
+        const key = ["repeat", "size", "source"].find(x => x.startsWith(w[k].toLowerCase())), val = w[k + 1];
+        if (!key) return {out: `% Unknown ping option "${w[k]}": use repeat COUNT, size BYTES, source ADDRESS|INTERFACE`};
+        if (val === undefined) return {out: `% ${key} needs a value`};
+        if (seen.has(key)) return {out: `% ${key} was given twice`};
+        seen.add(key);
+        if (key === "source") opt.source = val;
+        else {
+          const n = /^\d+$/.test(val) ? +val : NaN, [lo, hi] = key === "repeat" ? [1, 100] : [1, 1472];
+          if (!(n >= lo && n <= hi)) return {out: `% ${key} is a whole number from ${lo} to ${hi}`};
+          opt[key] = n;
+        }
+      }
+      if (opt.source !== undefined) {   // an interface name stands for its address
+        if (ip.includes(":")) return {out: "% source is for IPv4 pings"};
+        if (!/^\d+\.\d+\.\d+\.\d+$/.test(opt.source)) {
+          const name = models.resolvePortName(backend.ports(s.device), opt.source), live = (backend.state(s.device).interfaces || []).find(i => i.name === name);
+          if (!name) return {out: `% ${opt.source} is neither an IPv4 address nor an interface of ${s.device}`};
+          if (!live?.address) return {out: `% ${name} has no IPv4 address to send from`};
+          opt.source = live.address.split("/")[0];
+        }
+      }
+      const results = [];
+      for (let k = 0; k < opt.repeat; k++) {
+        let r; try { r = backend.run ? backend.run(s.device, {do: "ping", dst: ip, ...(opt.size !== undefined ? {size: opt.size} : {}), ...(opt.source !== undefined ? {source: opt.source} : {})}) : null; } catch (e) { return {out: `% ${e.message}`}; }
+        if (!r) return {out: "% This backend cannot run ping"};
+        if (r.error && !r.from && /is not an address of/.test(r.error)) return {out: `% ${r.error}`};
+        results.push(r);
+      }
+      const line = r => r.ok ? `Reply from ${r.from}: time ${r.rtt_ms} ms` : r.from ? `${r.from} says: ${r.error}` : `No answer (${r.error})`;
+      const answered = results.filter(r => r.ok).length;
+      const text = `${results.map(line).join("\n")}\nping ${ip}: ${results.length} sent, ${answered} answered`;
+      return {out: text, changed: "actions", json: results.length === 1 ? results[0] : {ok: answered === results.length, sent: results.length, answered, results}};
     },
     "tools.traceroute": ([ip]) => {
       let r; try { r = backend.run ? backend.run(s.device, {do: "traceroute", dst: ip}) : null; } catch (e) { return {out: `% ${e.message}`}; }

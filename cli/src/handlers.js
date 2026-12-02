@@ -20,6 +20,12 @@ const TIMERS = new Set(["hello-interval", "dead-interval", "retransmission-inter
 const ospfIfCtx = ctx => { need(M.ospf(ctx.model), "OSPF is not running: use router ospf first"); return M.ospfIf(ctx.model, curIface(ctx).config.name); };
 /** Is the selected port serial: by its own `media serial`, or because the hardware model made it a serial port (services.hardware.media). */
 const isSerial = ctx => (curIface(ctx)["openpacketrouter:media"] ?? M.services(ctx.model).hardware?.media?.[ctx.s.iface]) === "serial";
+/** Cable settings (shape, delay, loss) go on a physical port. A subinterface rides its parent's cable; an SVI or port-channel has none. */
+const cabled = (ctx, what) => {
+  const name = need(ctx.s.iface, "No interface selected") ?? ctx.s.iface, sub = /^(.+)\.\d+$/.exec(name);
+  need(!/^vlan\d+$/.test(name) && !M.isLagName(name), `${name} is a logical interface with no cable of its own: ${what} is a property of a cable. Set it on a physical port.`);
+  need(!sub || ctx.kind === "switch", `${name} is a subinterface: it shares the cable of ${sub?.[1]}, and ${what} would change every VLAN on it. Set it on ${sub?.[1]} instead.`);
+};
 const curIface = ctx => { need(ctx.s.iface, "No interface selected"); return M.iface(ctx.model, ctx.s.iface); };
 const ripng = ctx => { need(ctx.s.router === "ripng" && M.services(ctx.model).ripng, "Not in RIPng configuration"); return M.services(ctx.model).ripng; };
 const rip = ctx => { need(ctx.s.router === "rip" && M.services(ctx.model).rip, "Not in RIP configuration"); return M.services(ctx.model).rip; };
@@ -151,7 +157,6 @@ export const HANDLERS = {
     else config[key] = key === "speed" ? +value : value;
     if (!Object.keys(config).length) delete iface["openpacketrouter:ethernet"];
   },
-  "classic.noop": () => {},
   "classic.refuse": (ctx, args, feature) => {
     if (feature === "rip-summary" && rip(ctx).version === 1) return;
     const message = {
@@ -159,6 +164,7 @@ export const HANDLERS = {
       "nat-pool": "Dynamic NAT address pools are unavailable. Overload can use one outside interface address.",
       "routed-port": "This switch routes through VLAN interfaces. Physical ports stay in the bridge.",
       secondary: "This engine supports one IPv4 address per interface.",
+      nonegotiate: "Dynamic trunking is not modelled: trunks are always static (switchport mode trunk), so there is nothing to negotiate or disable.",
     }[feature];
     throw new Error(message);
   },
@@ -168,6 +174,11 @@ export const HANDLERS = {
   "interface.select": (ctx, [name]) => { M.iface(ctx.model, name); ctx.s.iface = name; ctx.s.range = null; },
   // `interface range fa0/1 - 12`: the session then runs each interface command on every port of the range (cli/src/session.js)
   "interface.range": (ctx, [names]) => { need(names.length, "That range has no interfaces"); for (const n of names) M.iface(ctx.model, n); ctx.s.iface = names[0]; ctx.s.range = names.length > 1 ? names : null; },
+  "subif.dot1q": (ctx, [vid]) => {
+    const name = curIface(ctx).config.name, m = /^(.+)\.(\d+)$/.exec(name);
+    need(m, `encapsulation dot1q belongs on a subinterface: select one first (interface ${name}.10 makes VLAN 10's subinterface of ${name})`);
+    need(+m[2] === +vid, `Here the subinterface's name carries its VLAN: ${name} is VLAN ${m[2]}. Select interface ${m[1]}.${vid} for VLAN ${vid}.`);
+  },
   "interface.shutdown": ctx => { curIface(ctx).config.enabled = false; },
   "interface.no-shutdown": ctx => { curIface(ctx).config.enabled = true; },
   "interface.description": (ctx, [text]) => { curIface(ctx).config.description = text; },
@@ -369,16 +380,36 @@ export const HANDLERS = {
   "serial.no-encapsulation": ctx => { delete curIface(ctx)["openpacketrouter:encapsulation"]; },
   "mdix.auto": ctx => { M.services(ctx.model).autoMdix = true; },
   "mdix.no-auto": ctx => { delete M.services(ctx.model).autoMdix; },
-  "shaper.set": (ctx, [rate, burst, limit]) => { curIface(ctx)["openpacketrouter:shaper"] = {rate, burst, limit}; },
+  // shaping, delay and loss belong to the cable: an interface with no cable of its own (a subinterface, an SVI, a port-channel) has none to change
+  "shaper.set": (ctx, [rate, burst, limit]) => { cabled(ctx, "shape"); curIface(ctx)["openpacketrouter:shaper"] = {rate, burst, limit}; },
   "shaper.remove": ctx => { delete curIface(ctx)["openpacketrouter:shaper"]; },
-  "linkdelay.set": (ctx, [ms]) => { curIface(ctx)["openpacketrouter:delay"] = ms; },
+  "linkdelay.set": (ctx, [ms]) => { cabled(ctx, "delay"); curIface(ctx)["openpacketrouter:delay"] = ms; },
   "linkdelay.remove": ctx => { delete curIface(ctx)["openpacketrouter:delay"]; },
-  "linkloss.set": (ctx, [toBad, toGood, inBad, inGood]) => { curIface(ctx)["openpacketrouter:loss"] = {toBad, toGood, inBad, inGood}; },
+  "linkloss.set": (ctx, [toBad, toGood, inBad, inGood]) => { cabled(ctx, "loss"); curIface(ctx)["openpacketrouter:loss"] = {toBad, toGood, inBad, inGood}; },
   "linkloss.remove": ctx => { delete curIface(ctx)["openpacketrouter:loss"]; },
 
   // ---- OSPFv2 (openconfig-ospfv2: global router-id, one area 0, per-interface metric/timers)
   "ospf.enter": ctx => { M.ospf(ctx.model, true); ctx.s.router = "ospf"; },
+  // `router ospf 1`: the number is a label that is kept (spec ospf.processId); a router runs one process, so a second number is refused
+  "ospf.enter-id": (ctx, [pid]) => {
+    const existing = M.ospf(ctx.model), had = existing?.global.config["openpacketrouter:process-id"];
+    need(had === undefined || had === +pid, `This router already runs OSPF process ${had}: it runs one process, so use router ospf ${had} (or no router ospf first)`);
+    M.ospf(ctx.model, true).global.config["openpacketrouter:process-id"] = +pid; ctx.s.router = "ospf";
+  },
+  "ospf.remove-id": (ctx, [pid]) => {
+    const had = M.ospf(ctx.model)?.global.config["openpacketrouter:process-id"];
+    need(M.ospf(ctx.model) && (had === undefined || had === +pid), `OSPF process ${pid} is not running on this router`);
+    M.ospfDelete(ctx.model);
+  },
   "ospf.remove": ctx => { M.ospfDelete(ctx.model); },
+  // `ip ospf 1 area 0` on an interface: the engine picks interfaces by `network` entries, which may name an interface, so this is `network interface IF area A`
+  "ospf.if-area": (ctx, [pid, area]) => {
+    const g = ospfG(ctx), had = g.global.config["openpacketrouter:process-id"];
+    need(had === undefined || had === +pid, `OSPF process ${pid} is not running on this router (it runs process ${had})`);
+    ospfNet(ctx, curIface(ctx).config.name, area);
+  },
+  "ospf.no-if-area": (ctx, [pid]) => { ospfG(ctx); ospfNoNet(ctx, curIface(ctx).config.name); },
+  "ospf.passive-default": ctx => { ospfG(ctx); for (const [name, ifc] of Object.entries(M.interfaces(ctx.model))) if (M.addressesOf(ifc).length || M.dhcpClientOf(ifc)) M.ospfIf(ctx.model, name).config.passive = true; },
   "ospf.router-id": (ctx, [id]) => { ospfG(ctx).global.config["router-id"] = id; },
   "ospf.no-router-id": ctx => { delete ospfG(ctx).global.config["router-id"]; },
   "ospf.redist": (ctx, args, param) => {   // param: source, then :m (metric), :t (metric type) or :mt (both)
@@ -469,6 +500,7 @@ export const HANDLERS = {
   "ripng.remove": ctx => { const s = M.services(ctx.model); need(s.ripng, "RIPng is not running"); delete s.ripng; },
   "ripng.network": (ctx, [n]) => { const r = ripng(ctx); if (!r.networks.includes(n)) r.networks.push(n); },
   "ripng.no-network": (ctx, [n]) => { const r = ripng(ctx); need(r.networks.includes(n), `RIPng does not run on ${n}`); r.networks = r.networks.filter(x => x !== n); },
+  "ripng.passive-default": ctx => { const r = ripng(ctx); r.passive = [...new Set([...(r.passive || []), ...Object.entries(M.interfaces(ctx.model)).filter(([, ifc]) => M.addressesOf6(ifc).length).map(([n]) => n)])]; },
   "ripng.passive": (ctx, [i]) => { const r = ripng(ctx); r.passive ||= []; if (!r.passive.includes(i)) r.passive.push(i); },
   "ripng.no-passive": (ctx, [i]) => { const r = ripng(ctx); need(r.passive?.includes(i), `${i} is not passive`); r.passive = r.passive.filter(x => x !== i); if (!r.passive.length) delete r.passive; },
   "ripng.timers": (ctx, [update, timeout, garbage]) => { const r = ripng(ctx); r.timers = {...r.timers, update: +update, timeout: +timeout, garbage: +garbage}; },
@@ -484,6 +516,7 @@ export const HANDLERS = {
   "rip.version": (ctx, args, version) => { const r = rip(ctx); if (version === "1") r.version = 1; else delete r.version; },
   "rip.network": (ctx, [n]) => { const r = rip(ctx); if (!r.networks.includes(n)) r.networks.push(n); },
   "rip.no-network": (ctx, [n]) => { const r = rip(ctx); need(r.networks.includes(n), `RIP does not run on ${n}`); r.networks = r.networks.filter(x => x !== n); },
+  "rip.passive-default": ctx => { const r = rip(ctx); r.passive = [...new Set([...(r.passive || []), ...Object.entries(M.interfaces(ctx.model)).filter(([, ifc]) => M.addressesOf(ifc).length || M.dhcpClientOf(ifc)).map(([n]) => n)])]; },
   "rip.passive": (ctx, [i]) => { const r = rip(ctx); r.passive ||= []; if (!r.passive.includes(i)) r.passive.push(i); },
   "rip.no-passive": (ctx, [i]) => { const r = rip(ctx); need(r.passive?.includes(i), `${i} is not passive`); r.passive = r.passive.filter(x => x !== i); if (!r.passive.length) delete r.passive; },
   "rip.timers": (ctx, [update, timeout, garbage]) => { const r = rip(ctx); r.timers = {...r.timers, update: +update, timeout: +timeout, garbage: +garbage}; },

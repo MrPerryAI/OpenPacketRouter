@@ -370,6 +370,20 @@
     "timers": "RIPng timers",
     "holdoff": "Back to the default for this timer"
    }
+  },
+  {
+   "modes": [
+    "config-ripng"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "passive-interface default",
+   "handler": "ripng.passive-default",
+   "help": {
+    "passive-interface": "Hear RIPng on this interface but do not send updates",
+    "default": "Make every interface that has an IPv6 address passive now (interfaces added later are not); undo one with no passive-interface IFNAME"
+   }
   }
  ]
 }

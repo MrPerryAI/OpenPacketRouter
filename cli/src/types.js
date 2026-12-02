@@ -96,6 +96,8 @@ export const TYPES = {
   "ipv6-prefix": {hint: "X:X::X/M", help: "IPv6 network and prefix length", test: isCidr6},
   "vlan-id": {...uint(1, 4094), help: "VLAN number"},
   "vlan-list": {hint: "VLAN-LIST", help: "VLANs, like 10,20,30-35", test: s => parseVlanList(s) !== null, normalize: parseVlanList},
+  "star": {hint: "*", help: "Everything (type *)", test: s => s === "*"},
+  "ping-options": {hint: "OPTIONS", help: "repeat COUNT, size BYTES, source ADDRESS|INTERFACE, in any order", test: () => true, rest: true},
   "rest": {hint: "TEXT", help: "Text through the end of the command", test: () => true, rest: true},
   "line-text": {hint: "TEXT", help: "Text through the end of the command", test: () => true, rest: true, literal: true},
   "acl-standard": {hint: "<1-99>", help: "Standard access list number", test: s => /^[1-9]\d?$/.test(s)},
