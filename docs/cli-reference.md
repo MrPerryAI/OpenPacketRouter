@@ -139,7 +139,7 @@ Selecting an interface; turning it off and on; addresses; shaping.
 | `ipv6 nd interval SECONDS` | interface | routers | IPv6 settings of this interface. With `nd`: Neighbor discovery: the router advertisements this interface sends; `interval`: Seconds between unsolicited advertisements. |
 | `ipv6 nd router-lifetime SECONDS` | interface | routers | IPv6 settings of this interface. With `nd`: Neighbor discovery: the router advertisements this interface sends; `router-lifetime`: How long hosts may use this router as their default gateway (0 = not a gateway). |
 | `ipv6 nd valid-lifetime SECONDS` | interface | routers | IPv6 settings of this interface. With `nd`: Neighbor discovery: the router advertisements this interface sends; `valid-lifetime`: How long an address built from the advertised network stays usable. |
-| `ipv6 nd preferred-lifetime SECONDS` | interface | routers | IPv6 settings of this interface. With `nd`: Neighbor discovery: the router advertisements this interface sends; `preferred-lifetime`: How long such an address is preferred for new connections. |
+| `ipv6 nd preferred-lifetime SECONDS` | interface | routers | IPv6 settings of this interface. With `nd`: Neighbor discovery: the router advertisements this interface sends; `preferred-lifetime`: Carried in the advertisement; hosts do not model the deprecated state it leads to (the valid lifetime does expire addresses). |
 | `no ipv6 nd` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `nd`: Stop sending router advertisements on this interface and forget their settings. |
 
 ### Ip-routing
@@ -684,9 +684,9 @@ Startup configuration, line authentication, device identity, time and remote ter
 | `ip domain-name NAME` | config | all devices | IPv4 settings. With `domain-name`: Set the domain used for this device’s SSH identity. |
 | `no ip domain-lookup` | config | all devices | Undo a setting. With `domain-lookup`: Stop trying to resolve unrecognized exec words. |
 | `ip domain-lookup` | config | all devices | Try resolving unrecognized exec words |
-| `crypto key generate rsa` | config | all devices | Set up the simulated SSH identity. With `key`: Manage identity keys; `generate`: Create a simulated key; `rsa`: Use the default modulus of 2048 bits. |
-| `crypto key generate rsa modulus N` | config | all devices | Set up the simulated SSH identity. With `key`: Manage identity keys; `generate`: Create a simulated key; `rsa`: Use the default modulus of 2048 bits. With `modulus`: Choose the modulus size in bits. |
-| `ip ssh version 2` | config | all devices | Configure the SSH teaching service. With `version`: Choose a protocol version; `2`: Use version 2. |
+| `crypto key generate rsa` | config | all devices | Set up the simulated SSH identity. With `key`: Manage identity keys; `generate`: Record a simulated key: no key material is generated and nothing is encrypted; this simulator only checks the login; `rsa`: Use the default modulus of 2048 bits (a number that is kept and shown, not a real key). |
+| `crypto key generate rsa modulus N` | config | all devices | Set up the simulated SSH identity. With `key`: Manage identity keys; `generate`: Record a simulated key: no key material is generated and nothing is encrypted; this simulator only checks the login; `rsa`: Use the default modulus of 2048 bits (a number that is kept and shown, not a real key). With `modulus`: Choose the modulus size in bits (recorded; no real key is made). |
+| `ip ssh version 2` | config | all devices | Configure the SSH teaching service (a login simulation, not the SSH protocol). With `version`: Choose a protocol version; `2`: Use version 2. |
 | `show ip ssh` | user, privileged | all devices | Show SSH readiness and the configured identity |
 | `show users` | user, privileged | all devices | List signed-in sessions on this device |
 | `show history` | user, privileged | all devices | List commands from this session |

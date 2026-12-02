@@ -60,7 +60,7 @@
     {"modes": ["config-if"], "kinds": ["router"], "syntax": "ipv6 nd valid-lifetime SECONDS", "args": {"SECONDS": "uint:0-4294967295"}, "handler": "ipv6.nd.valid-lifetime",
      "help": {"ipv6": "IPv6 settings of this interface", "nd": "Neighbor discovery: the router advertisements this interface sends", "valid-lifetime": "How long an address built from the advertised network stays usable", "SECONDS": "Seconds (default 86400)"}},
     {"modes": ["config-if"], "kinds": ["router"], "syntax": "ipv6 nd preferred-lifetime SECONDS", "args": {"SECONDS": "uint:0-4294967295"}, "handler": "ipv6.nd.preferred-lifetime",
-     "help": {"ipv6": "IPv6 settings of this interface", "nd": "Neighbor discovery: the router advertisements this interface sends", "preferred-lifetime": "How long such an address is preferred for new connections", "SECONDS": "Seconds (default 14400)"}},
+     "help": {"ipv6": "IPv6 settings of this interface", "nd": "Neighbor discovery: the router advertisements this interface sends", "preferred-lifetime": "Carried in the advertisement; hosts do not model the deprecated state it leads to (the valid lifetime does expire addresses)", "SECONDS": "Seconds (default 14400)"}},
     {"modes": ["config-if"], "kinds": ["router"], "syntax": "no ipv6 nd", "handler": "ipv6.nd.remove",
      "help": {"no": "Undo a setting", "ipv6": "IPv6 settings of this interface", "nd": "Stop sending router advertisements on this interface and forget their settings"}}
   ]
