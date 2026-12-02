@@ -5,6 +5,7 @@
  "nodes": [
   {
    "name": "SW",
+   "hostname": "Access-A",
    "kind": "switch",
    "vlanIds": [30, 40],
    "shutdown": ["vlan10"],
@@ -83,6 +84,7 @@
   },
   {
    "name": "R",
+   "hostname": "Edge-R",
    "kind": "router",
    "shutdown": ["e1"],
    "descriptions": {"e0": "to the switch", "s0": "serial line to R2"},
@@ -223,6 +225,7 @@
   },
   {
    "name": "H",
+   "hostname": "Desk-H",
    "kind": "host",
    "shutdown": ["eth0"],
    "descriptions": {"eth0": "the student PC"},
@@ -270,6 +273,7 @@
   },
   {
    "name": "S",
+   "hostname": "Srv-S",
    "kind": "server",
    "shutdown": ["eth0"],
    "descriptions": {"eth0": "the web server"},

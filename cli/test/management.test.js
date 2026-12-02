@@ -94,7 +94,7 @@ test("running config masks passwords in text and JSON and replays both VTY range
   assert.match(running.output, /enable password 7 /);
   assert.match(running.output, /line vty 0 15/);
   assert.match(execute(s, "show startup-config").output, /line vty 0 4/);
-  const replay = engineBackend(blankDevice(lab, "SW1")), target = createSession(replay, "NEW", {mode: "config"});
+  const replay = engineBackend(blankDevice(lab, "SW1")), target = createSession(replay, "SW1", {mode: "config"});
   execute(target, ...running.output.split("\n").filter(l => l !== "end"));
   assert.deepEqual(replay.spec().nodes.find(n => n.name === "SW1"), b.spec().nodes.find(n => n.name === "SW1"));
 });
@@ -111,14 +111,14 @@ test("copy, write, erase and reload restore the saved node and cable settings", 
   assert.match(execute(s, "show startup-config").output, /hostname GATEWAY/);
   assert.match(execute(s, "reload").output, /Reloaded GATEWAY\.\nSaved banner/);
   assert.equal(s.prompt(), "GATEWAY>");
-  assert.deepEqual(b.spec().links[1], ["GATEWAY:eth0", "SW1:p2", 8]);
+  assert.deepEqual(b.spec().links[1], ["R1:eth0", "SW1:p2", 8]);
   execute(s, "enable", "write", "erase startup-config");
   assert.equal(execute(s, "show startup-config | json").json, null);
   execute(s, "configure terminal", "banner motd ^Still running^", "end");
-  assert.equal(execute(s, "reload").output, "Reloaded GATEWAY.", "an erased startup configuration boots with no settings: the banner is gone");
+  assert.equal(execute(s, "reload").output, "Reloaded Router.", "an erased startup configuration boots with no settings: the banner is gone");
   assert.doesNotMatch(execute(s, "enable", "show running-config").output, /Still running|banner/);
-  assert.deepEqual(b.spec().nodes.find(n => n.name === "GATEWAY").ifaces, {eth0: null}, "the cabled interfaces stay, without addresses");
-  assert.deepEqual(b.spec().links[1], ["GATEWAY:eth0", "SW1:p2"], "and the cable settings are gone");
+  assert.deepEqual(b.spec().nodes.find(n => n.name === "R1").ifaces, {eth0: null}, "the cabled interfaces stay, without addresses");
+  assert.deepEqual(b.spec().links[1], ["R1:eth0", "SW1:p2"], "and the cable settings are gone");
 });
 
 test("remote sessions honor VTY transport, ACL, passwords and login local", () => {
@@ -204,6 +204,8 @@ test("startup: write saves what show running-config shows (descriptions, shutdow
   execute(s, "write erase");
   assert.equal(execute(s, "show startup-config | json").json, null);
   assert.match(execute(s, "copy startup-config running-config").output, /No startup configuration is saved/);
-  assert.equal(execute(s, "reload").output, "Reloaded R1.");
-  assert.doesNotMatch(execute(s, "enable", "show running-config").output, /uplink|shutdown/);
+  assert.equal(execute(s, "reload").output, "Reloaded Router.");
+  const afterErase = execute(s, "enable", "show running-config").output;
+  assert.doesNotMatch(afterErase, /uplink/);
+  assert.match(afterErase, /interface eth0\n shutdown/, "an erased router boots with its cabled interfaces administratively down");
 });

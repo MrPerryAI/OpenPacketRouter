@@ -22,22 +22,19 @@ export function allSpecs() {
   return out.sort((a, b) => a.file.localeCompare(b.file));
 }
 
-/** The spec with `device` replaced by an unconfigured device of the same kind called NEW, on the same cables. */
+/** Clear one device's configuration on the same topology ID for replay.
+ * Pin the hostname to that ID so a blank modeled device does not load its factory startup settings.
+ */
 export function blankDevice(spec, device) {
-  const s = JSON.parse(JSON.stringify(spec));
+  const s = structuredClone(spec);
   const i = s.nodes.findIndex(n => n.name === device);
   const {kind, about, model} = s.nodes[i];
-  // a hardware model is fixed hardware, not configuration: the blank device is the same box with nothing configured (engine/src/models.js)
-  s.nodes[i] = {name: "NEW", kind, ...(about !== undefined ? {about} : {}), ...(model !== undefined ? {model} : {})};
-  s.links = s.links.map(l => {
-    const out = l.map(x => typeof x === "string" && x.startsWith(device + ":") ? "NEW" + x.slice(device.length) : x);
-    if (out[3]) {
-      const o = {...out[3]};
-      if (out[0].startsWith("NEW:")) delete o.shape;
-      if (out[1].startsWith("NEW:")) delete o.shapeBack;
-      if (Object.keys(o).length) out[3] = o; else out.length = 3;
-    }
-    return out;
+  s.nodes[i] = {name: device, kind, ...(about !== undefined ? {about} : {}), ...(model !== undefined ? {model, hostname: device} : {})};
+  s.links = s.links.map(([a, b, delay, settings]) => {
+    if (!settings) return delay === undefined ? [a, b] : [a, b, delay];
+    if (a.startsWith(device + ":")) delete settings.shape;
+    if (b.startsWith(device + ":")) delete settings.shapeBack;
+    return Object.keys(settings).length ? [a, b, delay, settings] : [a, b, delay];
   });
   return s;
 }

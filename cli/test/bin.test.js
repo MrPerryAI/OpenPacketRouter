@@ -20,8 +20,8 @@ test("stdin script, write saves the spec, a refused command exits 1", () => {
   fs.copyFileSync(SPEC, f);
   const r = spawnSync("node", [BIN, f, "R1"], {input: "enable\nconf t\nhostname CORE\nend\nwrite\n", encoding: "utf8"});
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.ok(JSON.parse(fs.readFileSync(f, "utf8")).nodes.some(n => n.name === "CORE"));
-  const bad = spawnSync("node", [BIN, f, "CORE", "-c", "enable", "-c", "conf t", "-c", "ip route 10.9.0.0/16 192.168.1.1"], {encoding: "utf8"});
+  assert.ok(JSON.parse(fs.readFileSync(f, "utf8")).nodes.some(n => n.name === "R1" && n.hostname === "CORE"));
+  const bad = spawnSync("node", [BIN, f, "R1", "-c", "enable", "-c", "conf t", "-c", "ip route 10.9.0.0/16 192.168.1.1"], {encoding: "utf8"});
   assert.equal(bad.status, 1);
   fs.rmSync(dir, {recursive: true});
 });
@@ -39,7 +39,7 @@ test("a YAML spec works: opr-cli reads it and write saves YAML back", async () =
   const r = spawnSync("node", [BIN, f, "R1"], {input: "enable\nshow ip route\nconf t\nhostname CORE\nend\nwrite\n", encoding: "utf8"});
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /10\.0\.0\.0\/24/);
-  assert.ok(parseYaml(fs.readFileSync(f, "utf8")).nodes.some(n => n.name === "CORE"));
+  assert.ok(parseYaml(fs.readFileSync(f, "utf8")).nodes.some(n => n.name === "R1" && n.hostname === "CORE"));
   fs.rmSync(dir, {recursive: true});
 });
 

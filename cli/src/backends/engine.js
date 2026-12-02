@@ -6,7 +6,7 @@
 // Options (all optional): spec() / setSpec(newSpec) -> errors[] (host-owned spec), cut: Set of link indexes that are unplugged (or a function
 // returning it) and setCut(set) (the host's cable cut: held down, shown as `down`, never written to the spec), network() -> the host's live Network
 // (the CLI then reads all state from it and runs ping/traceroute/dhcp... on it), state(device) and run(action) (older hooks that replace
-// network()), save(spec), onRename(old, new), onReload(name). Without network/state/run the backend keeps its own live Network (see network() below).
+// network()), save(spec), onReload(device). Without network/state/run the backend keeps its own live Network (see network() below).
 // The full contract is in docs/cli-design.md ("Host contract").
 //
 // The mapping: interface addresses <-> ifaces, static routes <-> routes (0.0.0.0/0 <-> gw), switchport settings <->
@@ -18,7 +18,7 @@ const {validateSpec, loadSpec, ACTIONS, applySpec} = specMod;   // (applySpec: e
 const {parseCidr6, intToIp6, ip6ToInt, inSubnet6} = addr6;
 import {runningConfig} from "../render.js";
 import {publicConfig} from "../management.js";
-const {captureStartup, bootSpec} = wire;
+const {captureStartup, bootSpec, factoryNode, hostnameOf, isBareModel, withFactoryDefaults} = wire;
 const managementKey = "openpacketrouter:management", startupKey = "openpacketrouter:startup-config";
 import * as M from "../model.js";
 import {maskToPrefix, prefixToMask, isIp} from "../types.js";
@@ -54,9 +54,9 @@ const linkIndex = (spec, device, port) => spec.links.findIndex(l => l[0] === ref
 // ---------------------------------------------------------------- spec node -> model
 
 export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
-  const n = spec.nodes.find(x => x.name === device);
+  const n = withFactoryDefaults(spec).nodes.find(x => x.name === device);
   if (!n) throw new Error(`No device named ${device}`);
-  const m = M.emptyModel(n.name);
+  const m = M.emptyModel(hostnameOf(n));
   if (n.management !== undefined) m[managementKey] = clone(n.management);
   if (Object.hasOwn(n, "startupConfig")) m[startupKey] = clone(n.startupConfig);
   const ports = portsOf(spec, device);
@@ -209,9 +209,9 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const i = out.nodes.findIndex(x => x.name === device);
   if (i < 0) throw new Error(`No device named ${device}`);
   const old = out.nodes[i], name = M.hostname(m);
-  if (name !== device && out.nodes.some(x => x.name === name)) throw new Error(`${name} is already the name of another device`);
-  const n = {name, kind: old.kind};
-  for (const [k, v] of Object.entries(old)) if (!["name", "kind", "management", "startupConfig", "ifaces", "ifaces6", "ra", "slaac", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "acl", "nat", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds"].includes(k)) n[k] = v;
+  const n = {name: device, kind: old.kind};
+  if (name !== device) n.hostname = name;
+  for (const [k, v] of Object.entries(old)) if (!["name", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "ra", "slaac", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "acl", "nat", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds"].includes(k)) n[k] = v;
   if (Object.keys(m[managementKey] || {}).length) n.management = clone(m[managementKey]);
   if (Object.hasOwn(m, startupKey)) n.startupConfig = clone(m[startupKey]);
   const ports = portsOf(spec, device), isPhysical = p => ports.includes(p) && !/^vlan\d+$/.test(p);   // (a switch's `ports` also lists its SVIs)
@@ -401,6 +401,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     const v = {}; for (const p of Object.keys(ifs)) if (ifs[p][leaf] !== undefined) v[p] = ifs[p][leaf];
     if (Object.keys(v).length) n[key] = v;
   }
+  if (isBareModel(n)) n.hostname = name;   // an explicitly configured device must not boot as a bare model
   out.nodes[i] = n;
   // shaping on this device's ends of its cables
   out.links = out.links.map(l => {
@@ -420,15 +421,6 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     const base = [l[0], l[1], delay];
     return Object.keys(o).length ? [...base, o] : (delay !== 1 || l.length >= 3 ? base : [l[0], l[1]]);
   });
-  if (name !== device) {
-    const rename = ref => ref === device ? name : ref.startsWith(device + ":") ? name + ref.slice(device.length) : ref;
-    out.links = out.links.map(l => {
-      const [a, b, ...settings] = l;
-      if (settings[1]?.dce) settings[1].dce = rename(settings[1].dce);
-      return [rename(a), rename(b), ...settings];
-    });
-    if (out.consoles) out.consoles = out.consoles.map(cable => cable.map(rename));
-  }
   return {spec: out, cut: newCut};
 }
 
@@ -559,27 +551,17 @@ export function shutdownLinks(spec) {
   return new Set(spec.links.flatMap((l, i) => (down.has(l[0]) || down.has(l[1]) ? [i] : [])));
 }
 
-/** What an erased startup configuration boots: the device with no settings, in its place (name, kind, hardware and cables stay). */
-const defaultsOf = (n, spec) => {
-  const node = {name: n.name, kind: n.kind, ...(n.about !== undefined ? {about: n.about} : {}), ...(n.model !== undefined ? {model: n.model} : {})};
-  if (n.kind !== "switch" && n.model === undefined) {   // a generic router or PC keeps its cabled interfaces, with no address
-    const cabled = portsOf(spec, n.name).filter(p => linkIndex(spec, n.name, p) >= 0 && !/\./.test(p));
-    if (cabled.length) node.ifaces = Object.fromEntries(cabled.map(p => [p, null]));
-  }
-  return {node};
-};
-
 export function engineBackend(init, opts = {}) {
   const hosted = typeof init === "object" && typeof init.spec === "function";
   const o = hosted ? init : opts;
-  let mine = hosted ? null : clone(init);
+  let mine = hosted ? null : withFactoryDefaults(clone(init));
   let myCut = new Set();
   // The last model applied per device, with the spec it produced: settings the spec can't hold yet (a DHCP pool
   // still without its range, an interface with no address) stay visible until the spec is changed from elsewhere.
   const cache = new Map(), initial = new Map(), clocks = new Map();
   const now = o.now || Date.now;
   const keyOf = () => JSON.stringify(spec()) + "|" + [...cut()].sort().join(",");
-  const spec = () => hosted ? o.spec() : mine;
+  const spec = () => hosted ? withFactoryDefaults(o.spec()) : mine;
   const cut = () => o.cut ? new Set(typeof o.cut === "function" ? o.cut() : o.cut) : myCut;   // a Set, or a function returning one
 
   // ---- the live simulation (the standalone CLI's own; a host that owns one passes `network` instead)
@@ -601,8 +583,8 @@ export function engineBackend(init, opts = {}) {
     if (!net) rebuild();
     else {
       const r = applySpec(net, clone(sp), {cut: cut()});
-      if (r.ok && r.swapped.length) pendingSettle = Math.max(pendingSettle, reconvergeTime(sp));   // a restarted device is watched by its neighbours too: run as long as a fresh network would
-      else rebuild(r.reason);
+      if (!r.ok) rebuild(r.reason);
+      else if (r.swapped.length) pendingSettle = Math.max(pendingSettle, reconvergeTime(sp));
     }
     appliedKey = key;
     return settleLive();
@@ -626,12 +608,6 @@ export function engineBackend(init, opts = {}) {
     if (hosted && o.setSpec) return o.setSpec(next) || [];
     mine = next;
     return [];
-  }
-  function rename(old, name) {
-    if (old === name) return;
-    if (initial.has(old)) { initial.set(name, initial.get(old)); initial.delete(old); }
-    if (clocks.has(old)) { clocks.set(name, clocks.get(old)); clocks.delete(old); }
-    o.onRename?.(old, name);
   }
   function exportedSpec(current = spec()) {
     if (!current || !initial.size) return current;
@@ -662,9 +638,9 @@ export function engineBackend(init, opts = {}) {
       const saved = startup(device);
       if (!saved) return {text: "No startup configuration is saved.", json: null};
       const boot = bootSpec(spec(), device, saved);
-      const name = saved.node.name, model = modelFromSpec(boot, name);
+      const model = modelFromSpec(boot, device);
       delete model[startupKey];
-      return {text: runningConfig(model, {kind: saved.node.kind, ports: portsOf(boot, name)}), json: publicConfig(model)};
+      return {text: runningConfig(model, {kind: saved.node.kind, ports: portsOf(boot, device)}), json: publicConfig(model)};
     },
     /** `copy startup-config running-config`: the saved settings become the running ones (the device does not restart). False when nothing is saved. */
     loadStartup(device) {
@@ -672,23 +648,19 @@ export function engineBackend(init, opts = {}) {
       if (!saved) return false;
       const next = bootSpec(spec(), device, saved), errors = validateSpec(next).errors;
       if (errors.length) throw new Error(`Cannot load the saved configuration: ${errors[0].message}`);
-      const name = saved.node.name, errs = install(next);
+      const errs = install(next);
       if (errs.length) throw new Error(errs.join("\n"));
-      rename(device, name);
-      cache.delete(device); cache.delete(name);
-      return name;
+      cache.delete(device);
+      return true;
     },
     reload(device) {
-      // an erased startup configuration boots a device with no settings (its place in the network, name and hardware stay)
-      const saved = startup(device) ?? defaultsOf(node(device), spec()), next = bootSpec(spec(), device, saved);
+      const saved = startup(device) ?? {node: factoryNode(node(device), spec().links)}, next = bootSpec(spec(), device, saved);
       const errors = validateSpec(next).errors;
       if (errors.length) throw new Error(`Cannot boot the saved configuration: ${errors[0].message}`);
-      const name = saved?.node.name ?? device;
       if (o.onReload) {
         const errs = install(next);
         if (errs.length) throw new Error(errs.join("\n"));
-        rename(device, name);
-        o.onReload(name);
+        o.onReload(device);
       } else {
         const running = network();
         if (running) {
@@ -697,11 +669,10 @@ export function engineBackend(init, opts = {}) {
           appliedKey = JSON.stringify(spec());
           pendingSettle = Math.max(pendingSettle, reconvergeTime(next));
         } else install(next);
-        rename(device, name);
       }
-      this.resetClock(name);
-      cache.delete(device); cache.delete(name);
-      return name;
+      this.resetClock(device);
+      cache.delete(device);
+      return hostnameOf(node(device));
     },
     clock(device, setting) {
       const stamp = setting ?? "2000-01-01T00:00:00Z";
@@ -721,21 +692,29 @@ export function engineBackend(init, opts = {}) {
       return c && c.key === keyOf() ? clone(c.model) : modelFromSpec(spec(), device, {cut: cut()});
     },
     /** Apply a model. Refuses (returns the reasons) when the spec would gain a problem it did not have. */
-    setConfig(device, model) {
+    setConfig(device, model, {hostnameOnly = false} = {}) {
       let next;
-      try { next = specWithModel(spec(), device, model, {cut: cut()}); } catch (e) { return [e.message]; }
+      try {
+        const current = spec(), old = node(device), name = M.hostname(model);
+        if (hostnameOnly) {
+          const revised = {...old, hostname: name};
+          if (name === device) {
+            delete revised.hostname;
+            if (isBareModel(revised)) revised.hostname = name;
+          }
+          next = {spec: {...current, nodes: current.nodes.map(n => n.name === device ? revised : n)}, cut: cut()};
+        } else next = specWithModel(current, device, model, {cut: cut()});
+      } catch (e) { return [e.message]; }
       // Refuse only problems the spec did not have before (a half-built device may already have some).
-      const newName = M.hostname(model), esc = device.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const sig = e => `${e.path} ${e.message.replace(/\s*\(.*\)$/, "")}`;   // "(it has eth0)" changes as interfaces are added
-      const before = new Set(validateSpec(spec()).errors.map(e => sig({...e, message: e.message.replace(new RegExp(`\\b${esc}\\b`, "g"), newName)})));
+      const before = new Set(validateSpec(spec()).errors.map(sig));
       const fresh = validateSpec(next.spec).errors.filter(e => !before.has(sig(e))).map(e => e.message);
       if (fresh.length) return fresh;
       remember(device);
       const errs = install(next.spec);
       if (errs.length) return errs;
       if (o.setCut) o.setCut(next.cut); else myCut = next.cut;
-      cache.delete(device); cache.set(newName, {key: keyOf(), model: clone(model)});
-      rename(device, newName);
+      cache.set(device, {key: keyOf(), model: clone(model)});
       return [];
     },
     state(device) {

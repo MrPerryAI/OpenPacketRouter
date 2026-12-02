@@ -7,7 +7,7 @@ import {Network, runActions, validateSpec, MODELS, modelNames, modelPorts, short
 
 const lan = (extra = {}) => ({
   nodes: [
-    {name: "SW1", kind: "switch", model: "S24", ...extra},
+    {name: "SW1", kind: "switch", model: "S24", hostname: "SW1", ...extra},
     {name: "PC1", kind: "host", model: "PC", ifaces: {FastEthernet0: "10.0.0.1/24"}},
     {name: "PC2", kind: "host", model: "PC", ifaces: {FastEthernet0: "10.0.0.2/24"}},
   ],

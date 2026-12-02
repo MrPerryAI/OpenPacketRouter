@@ -15,33 +15,34 @@ const run = (s, ...lines) => {
 const node = (b, name) => b.spec().nodes.find(n => n.name === name);
 const sorted = x => Array.isArray(x) ? x.map(sorted) : x && typeof x === "object" ? Object.fromEntries(Object.keys(x).sort().map(k => [k, sorted(x[k])])) : x;
 
-test("hostname on the DCE router of a serial line renames its link ends, its dce and its console cable", () => {
+test("hostname on the DCE router of a serial line is only a label: cables, dce and console keep the device id", () => {
   const spec = example("serial-wan");
   assert.deepEqual(spec.consoles, [["PC1", "R1"]]);
-  assert.ok(spec.links.some(l => l[3]?.dce === "R1:s0/0/0"));
   const b = engineBackend(spec), s = createSession(b, "R1", {mode: "config"});
   assert.equal(s.exec("hostname EDGE").output, "");
   const now = b.spec();
-  assert.ok(now.links.some(l => l[0] === "EDGE:s0/0/0" && l[3].dce === "EDGE:s0/0/0"), JSON.stringify(now.links));
-  assert.deepEqual(now.consoles, [["PC1", "EDGE"]]);
-  assert.ok(!JSON.stringify([now.links, now.consoles, now.nodes.map(n => n.name)]).includes('"R1'), "no cable or console refers to the old name");
-  assert.equal(s.device, "EDGE");
+  assert.ok(now.links.some(l => l[0] === "R1:s0/0/0" && l[3].dce === "R1:s0/0/0"), JSON.stringify(now.links));
+  assert.deepEqual(now.consoles, [["PC1", "R1"]]);
+  assert.equal(node(b, "R1").hostname, "EDGE");
+  assert.equal(s.prompt(), "EDGE(config)#");
+  assert.equal(s.device, "R1");
 });
 
-test("hostname on the other end of a serial line, and on the PC end of a console cable, keeps the dce and consoles consistent", () => {
+test("hostname on the other end of a serial line, and on the PC end of a console cable, leaves the dce and consoles alone", () => {
   const b = engineBackend(example("serial-wan"));
   run(createSession(b, "R2", {mode: "config"}), "hostname FAR");
-  assert.ok(b.spec().links.some(l => l[1] === "FAR:s0/0/0" && l[3].dce === "R1:s0/0/0"));
+  assert.ok(b.spec().links.some(l => l[1] === "R2:s0/0/0" && l[3].dce === "R1:s0/0/0"));
   const pc = createSession(b, "PC1", {mode: "config"});
   run(pc, "hostname LAPTOP");
-  assert.deepEqual(b.spec().consoles, [["LAPTOP", "R1"]]);
+  assert.deepEqual(b.spec().consoles, [["PC1", "R1"]]);
+  assert.equal(pc.prompt(), "LAPTOP(config)#");
 });
 
 test("a renamed model router keeps its hardware, its cables and what was saved to startup", () => {
   const b = engineBackend(example("switch-hardware")), s = createSession(b, "R1", {mode: "config"});
   run(s, "hostname EDGE", "banner motd #hi#", "end", "write memory");
-  assert.equal(node(b, "EDGE").model, "R2");
-  assert.ok(b.spec().links.every(l => !/^R1:|^R1$/.test(l[0]) && !/^R1:/.test(l[1])));
+  assert.equal(node(b, "R1").model, "R2");
+  assert.ok(b.spec().links.some(l => l[0].startsWith("R1:") || l[1].startsWith("R1:")), "cables still name the device id");
   assert.match(run(s, "show startup-config").output, /hostname EDGE/);
 });
 
@@ -84,7 +85,7 @@ test("show running-config prints classic and management settings on a model rout
   assert.match(text, /^ip nat inside source list 10 interface Serial0\/1\/0 overload$/m);
   assert.match(text, /^ip route 0\.0\.0\.0\/0 10\.0\.12\.2 200$/m);
   assert.match(text, /^ip dhcp excluded-address 192\.168\.1\.1 192\.168\.1\.10$/m);
-  const replay = engineBackend(blankDevice(b.spec(), "EDGE")), t = createSession(replay, "NEW", {mode: "config"});
+  const replay = engineBackend(blankDevice(b.spec(), "R1")), t = createSession(replay, "R1", {mode: "config"});
   run(t, ...text.split("\n").filter(l => l !== "end"));
-  assert.deepEqual(sorted(node(replay, "EDGE")), sorted(node(b, "EDGE")));
+  assert.deepEqual(sorted(node(replay, "R1")), sorted(node(b, "R1")));
 });

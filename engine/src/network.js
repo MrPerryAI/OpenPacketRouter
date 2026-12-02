@@ -39,7 +39,7 @@ import {RipNg} from "./ripng.js";
 import {Rip, RIP_GROUP, RIP_MAC, RIP_PORT} from "./rip.js";
 import {Vrrp, VRRP_GROUP} from "./vrrp.js";
 import {Lldp, LLDP_MAC} from "./lldp.js";
-import {attachManagement, bootSpec, captureStartup} from "./management.js";
+import {attachManagement, bootSpec, captureStartup, factoryNode, withFactoryDefaults} from "./management.js";
 import {Ip6} from "./ipv6.js";
 
 class Heap {
@@ -658,7 +658,7 @@ export class Network {
     const index = this.spec.nodes.findIndex(n => n.name === name), running = this.spec.nodes[index];
     const saved = startup !== undefined ? startup : Object.hasOwn(running, "startupConfig") ?
       running.startupConfig : captureStartup(this.spec, name);
-    const boot = bootSpec(this.spec, name, saved);
+    const boot = bootSpec(this.spec, name, saved ?? {node: factoryNode(running, this.spec.links)});
     const problems = validate?.(boot).errors;
     if (problems?.length) throw new Error(`Cannot boot the saved configuration: ${problems[0].message}`);
     const template = Network.fromSpec(boot);
@@ -722,6 +722,7 @@ export class Network {
 
   /** Build from a plain spec (see validate/l3/fti-routed.json). */
   static fromSpec(spec, {autoDhcp = true} = {}) {
+    spec = withFactoryDefaults(spec);
     const net = new Network();
     net.spec = spec;
     net.autoDhcp = autoDhcp;   // interfaces in DHCP mode start their client by themselves when the network starts and when carrier returns (dhcp.js)

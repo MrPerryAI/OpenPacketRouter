@@ -13,7 +13,7 @@ import {compile, available, walk, nextChoices, completions} from "./parser.js";
 import {HANDLERS} from "./handlers.js";
 import {SHOWS} from "./show.js";
 import {DEFINITIONS} from "../commands/index.js";
-import {clone} from "./model.js";
+import {clone, hostname} from "./model.js";
 import {management} from "./management.js";
 import {management as wire} from "./engine-modules.js";
 import {TYPES, parseRange} from "./types.js";
@@ -81,10 +81,6 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     } else registry.add(s);
   };
   startConsole(authenticate);
-  function renamed(old, name) {
-    for (const current of registry) if (current.device === old) current.device = name;
-    s.device = name;
-  }
   const sessionView = {
     history: () => [...s.history],
     users: name => [...registry].filter(entry => entry.device === name && now() < idleAt(entry)).map(entry => ({
@@ -129,10 +125,9 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     if (each[0]) sel.iface = s.iface;
     let changed = null;
     if (JSON.stringify(model) !== JSON.stringify(before)) {
-      const errs = backend.setConfig(s.device, model);
+      const errs = backend.setConfig(s.device, model, {hostnameOnly: name === "system.hostname"});
       if (errs.length) return {out: errs.map(e => `% ${e}`).join("\n")};
       changed = "spec";
-      if (model.system.config.hostname !== s.device) renamed(s.device, model.system.config.hostname);
     }
     if (name === "management.clock") backend.resetClock?.(s.device);
     Object.assign(s, sel);
@@ -165,9 +160,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     },
     "session.load-startup": () => {
       if (!backend.loadStartup) return {out: "% There is no startup store on this backend."};
-      const old = s.device, name = backend.loadStartup(old);
-      if (name === false) return {out: "No startup configuration is saved."};
-      if (name !== old) renamed(old, name);
+      if (!backend.loadStartup(s.device)) return {out: "No startup configuration is saved."};
       return {out: "Running configuration replaced by the saved one.", changed: "spec"};
     },
     "session.erase-startup": () => {
@@ -175,11 +168,9 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       return {out: "Startup configuration erased.", changed: "spec"};
     },
     "session.reload": () => {
-      const old = s.device;
-      const name = backend.reload(old);
-      if (old !== name) renamed(old, name);
+      const name = backend.reload(s.device);
       const rebooting = s;
-      for (const entry of [...registry]) if (entry !== rebooting && entry.device === name && entry.invalidate !== invalidate && registry.has(entry))
+      for (const entry of [...registry]) if (entry !== rebooting && entry.device === s.device && entry.invalidate !== invalidate && registry.has(entry))
         entry.invalidate(entry);
       if (s.parent) return {out: `Reloaded ${name}. ${disconnect()}`, changed: "reload"};
       s.mode = "user"; s.lastInput = now(); s.username = null; s.history.length = 0; registry.delete(s); clearSelection();
@@ -433,7 +424,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     return {line: head + (common.length > word.length ? common : word), options: opts};
   }
 
-  const prompt = () => closed ? "" : s.auth ? (s.auth.step === "username" ? "Username: " : "Password: ") : s.device + (s.range && s.mode === "config-if" ? "(config-if-range)#" : PROMPTS[s.mode]);
+  const prompt = () => closed ? "" : s.auth ? (s.auth.step === "username" ? "Username: " : "Password: ") : hostname(backend.getConfig(s.device)) + (s.range && s.mode === "config-if" ? "(config-if-range)#" : PROMPTS[s.mode]);
   return {
     exec, help, complete, prompt, close, expire, greeting,
     get mode() { return s.mode; }, get device() { return s.device; }, get rootDevice() { return root.device; }, get closed() { return closed; },

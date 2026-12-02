@@ -72,15 +72,17 @@ test("a refused change keeps the old configuration and says why", () => {
   const r = s.exec("ip route 10.9.0.0/16 192.168.77.1");     // next hop on none of its networks
   assert.match(r.output, /^% .*192\.168\.77\.1/);
   assert.equal(JSON.stringify(b.spec()), before);
-  assert.match(s.exec("hostname PC1").output, /already the name/);
+  assert.equal(s.exec("hostname PC1").output, "", "a hostname is a label: two devices may share one, as on real gear");
 });
 
-test("hostname renames the device and its cables", () => {
+test("hostname is a label: the device keeps its id and its cables", () => {
   const b = routed(), s = createSession(b, "R1", {mode: "config"});
   ok(s, "hostname CORE");
   assert.equal(s.prompt(), "CORE(config)#");
-  assert.ok(b.spec().nodes.some(n => n.name === "CORE"));
-  assert.ok(b.spec().links.flat().some(x => typeof x === "string" && x.startsWith("CORE:")));
+  assert.equal(b.spec().nodes.find(n => n.name === "R1").hostname, "CORE");
+  assert.ok(!b.spec().nodes.some(n => n.name === "CORE"));
+  assert.ok(b.spec().links.flat().some(x => typeof x === "string" && x.startsWith("R1:")), "cables still name the id");
+  assert.equal(s.device, "R1");
 });
 
 test("a DHCP pool stays visible while it is incomplete, and reaches the spec when it has a range", () => {

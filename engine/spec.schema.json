@@ -159,6 +159,7 @@
       "type": "object", "required": ["name", "kind"],
       "properties": {
         "name": {"type": "string", "pattern": "^[^:]+$"},
+        "hostname": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]*$", "description": "Configurable CLI hostname. The node name remains its topology identifier."},
         "kind": {"enum": ["switch", "router", "host", "server"]},
         "about": {"type": "string"},
         "management": {"$ref": "#/$defs/management"},

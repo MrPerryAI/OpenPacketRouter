@@ -6,8 +6,8 @@ import {engineBackend, stateOf} from "../src/backends/engine.js";
 import {loadSpec, ping} from "../../engine/src/index.js";
 
 const lab = () => ({name: "hw", nodes: [
-  {name: "SW1", kind: "switch", model: "S24"},
-  {name: "SW2", kind: "switch", model: "S8"},
+  {name: "SW1", kind: "switch", model: "S24", hostname: "SW1"},
+  {name: "SW2", kind: "switch", model: "S8", hostname: "SW2"},
   {name: "L3", kind: "switch", model: "L3-24"},
   {name: "R1", kind: "router", model: "R2", ifaces: {"GigabitEthernet0/1": "10.0.0.254/24"}},
   {name: "PC1", kind: "host", model: "PC", ifaces: {FastEthernet0: "10.0.0.1/24"}, gw: "10.0.0.254"},
@@ -102,7 +102,7 @@ test("show interfaces status on a router and a trunk", () => {
 });
 
 test("err-disabled: a port-security shutdown shows in the status", () => {
-  const spec = {nodes: [{name: "SW1", kind: "switch", model: "S8", portSecurity: {"FastEthernet0/1": {max: 1, violation: "shutdown"}}}, {name: "SW2", kind: "switch", model: "S8"},
+  const spec = {nodes: [{name: "SW1", kind: "switch", model: "S8", hostname: "SW1", portSecurity: {"FastEthernet0/1": {max: 1, violation: "shutdown"}}}, {name: "SW2", kind: "switch", model: "S8", hostname: "SW2"},
     {name: "PC1", kind: "host", model: "PC", ifaces: {FastEthernet0: "10.0.0.1/24"}}, {name: "PC2", kind: "host", model: "PC", ifaces: {FastEthernet0: "10.0.0.2/24"}}, {name: "PC3", kind: "host", model: "PC", ifaces: {FastEthernet0: "10.0.0.3/24"}}],
     links: [["SW1:FastEthernet0/1", "SW2:FastEthernet0/1"], ["PC1:FastEthernet0", "SW2:FastEthernet0/2"], ["PC2:FastEthernet0", "SW2:FastEthernet0/3"], ["PC3:FastEthernet0", "SW1:FastEthernet0/2"]]};
   const net = loadSpec(spec);

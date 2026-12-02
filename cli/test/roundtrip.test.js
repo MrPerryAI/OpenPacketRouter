@@ -30,10 +30,10 @@ for (const {file, spec} of specs) {
     for (const node of spec.nodes) {
       const s = createSession(engineBackend(spec), node.name, {mode: "priv"});
       const text = s.exec("show running-config").output;
-      assert.ok(text.startsWith(`hostname ${node.name}`), text);
+      assert.ok(text.startsWith(`hostname ${node.hostname ?? node.name}`), text);
 
       const b = engineBackend(blankDevice(spec, node.name));
-      const r = createSession(b, "NEW", {mode: "config"});
+      const r = createSession(b, node.name, {mode: "config"});
       for (const line of text.split("\n")) {
         if (/^\s*(!|end$)/.test(line)) continue;
         const out = r.exec(line.trim());

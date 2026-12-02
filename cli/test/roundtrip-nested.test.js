@@ -8,7 +8,7 @@ import {blankDevice, dotted} from "./helpers.js";
 
 function replay(spec, device) {
   const text = createSession(engineBackend(spec), device, {mode: "priv"}).exec("show running-config").output;
-  const b = engineBackend(blankDevice(spec, device)), r = createSession(b, "NEW", {mode: "config"});
+  const b = engineBackend(blankDevice(spec, device)), r = createSession(b, device, {mode: "config"});
   for (const line of text.split("\n")) {
     if (/^\s*(!|end$)/.test(line)) continue;
     const out = r.exec(line.trim());
