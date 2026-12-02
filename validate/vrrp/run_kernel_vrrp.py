@@ -15,8 +15,12 @@ pairs, the switch is a Linux bridge), configured from the spec: state BACKUP, pr
   - the gratuitous ARPs on every cable direction (exact frames and exact counts). keepalived is pinned to one ARP
     per takeover (garp_master_repeat 1, no delayed second burst, no refresh), which is what the engine sends.
 
-Snapshots sit on plateaus (several seconds after each change), because the instant of a takeover differs by a
-fraction of a second between a real kernel under load and the engine.
+Phase alignment. The engine's clock starts when its routers start; keepalived needs a few hundred ms from exec to arming its
+first timers (more under load), so time zero on Linux is the moment every instance has logged "Entering BACKUP STATE", and after a
+cable comes back the steps run from the moment the daemon logs that again (it notices the interface a moment after the engine does).
+Snapshots then sit half an advert interval from every advert the engine sends (the first wait is 5.72 s: adverts at x.22, takeover
+adverts at x.83), the furthest from either edge, and the windows are short, because a keepalived timer under Docker on a Mac fires
+up to a few hundred ms late now and then (the VM is descheduled; seen up to 0.35 s) and the lateness adds up over a window.
 
 Needs root, unshare, iproute2, tcpdump and keepalived; on a Mac run validate/docker/run.sh vrrp.
 """
@@ -73,7 +77,7 @@ class VrrpNet(l3.KernelNet):
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 self.caps.append((f"{n['name']}:{ifn}>{self.ifmap[(n['name'], ifn)]}", f, p))
         time.sleep(1.5)
-        self.t0 = time.time()
+        self.logs = {}
         for n in self.talkers:
             g = n["vrrp"][0]; conf = f"{self.tmp}/{n['name']}.conf"
             if os.environ.get("VRRP_RENDER") == "cli": Path(conf).write_text(self.cli_conf(n))
@@ -94,9 +98,22 @@ vrrp_instance VI_1 {{
   }}
 }}
 """)
+            self.logs[n["name"]] = f"{self.tmp}/{n['name']}.log"
             self.procs.append(subprocess.Popen(["ip", "netns", "exec", self.ns[n["name"]], "keepalived", "-f", conf, "-n", "-l", "-P",
                                                 "-p", f"{self.tmp}/{n['name']}.pid", "-r", f"{self.tmp}/{n['name']}.vrrp.pid"],
-                                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+                                               stdout=open(self.logs[n["name"]], "w"), stderr=subprocess.STDOUT))
+        # The engine's clock starts when its routers do; keepalived takes a few hundred ms (more under load) from exec to arming its
+        # first timers, so time zero is the moment every instance has logged that it entered BACKUP, which is what an operator sees.
+        self.shifts = []; self.t0 = self.wait_ready()
+
+    def wait_ready(self):
+        ready = {}; end = time.time() + 20
+        while len(ready) < len(self.logs) and time.time() < end:
+            for name, f in self.logs.items():
+                if name not in ready and "Entering BACKUP STATE" in Path(f).read_text(errors="replace"): ready[name] = time.time()
+            time.sleep(0.002)
+        if len(ready) < len(self.logs): raise RuntimeError(f"keepalived did not start: {sorted(set(self.logs) - set(ready))}")
+        return max(ready.values())
 
     def cli_conf(self, n):
         """VRRP_RENDER=cli: the keepalived config comes only from the device CLI's Linux backend (opr-cli --render linux), not from this
@@ -124,13 +141,26 @@ vrrp_instance VI_1 {{
 
     def link(self, ref, up):
         node, ifn = ref.split(":")
+        seen = Path(self.logs[node]).read_text(errors="replace").count("Entering BACKUP STATE") if node in self.logs else 0
         l3.sh("ip", "-n", self.ns[node], "link", "set", ifn, "up" if up else "down")
+        if up and node in self.logs:
+            # Like the start: the engine restarts the router's timers at the instant the cable comes back, keepalived a moment later (its
+            # netlink reflector reports the interface up, then the instance enters BACKUP and arms its timers). The steps after this run
+            # on the daemon's clock, i.e. from that moment, as they did from the start.
+            t_up = time.time(); end = t_up + 5
+            while time.time() < end and Path(self.logs[node]).read_text(errors="replace").count("Entering BACKUP STATE") <= seen: time.sleep(0.002)
+            self.shifts.append((t_up, time.time() - t_up))
+
+    def clock(self, wall=None):
+        """Seconds on the daemons' clock at wall time `wall` (now): since every instance was ready, less each link-up reaction delay."""
+        wall = time.time() if wall is None else wall
+        return wall - self.t0 - sum(d for w, d in self.shifts if w <= wall)
 
     def packets(self):
         for _, _, p in self.caps: p.terminate()
         for _, _, p in self.caps: p.wait()
         out = []
-        for cable, f, _ in self.caps: out += [{**pkt, "cable": cable, "t": pkt["t"] - self.t0} for pkt in read_pcap(f) if pkt["t"] >= self.t0]
+        for cable, f, _ in self.caps: out += [{**pkt, "cable": cable, "t": self.clock(pkt["t"])} for pkt in read_pcap(f) if pkt["t"] >= self.t0]
         return sorted(out, key=lambda p: p["t"])
 
     def close(self):
@@ -146,11 +176,11 @@ def kernel_run(name):
     try:
         for s in steps:
             if "wait" in s:
-                clock += s["wait"]; time.sleep(max(0.0, k.t0 + clock - time.time()))
+                clock += s["wait"]; time.sleep(max(0.0, clock - k.clock()))
             elif "linkDown" in s: k.link(s["linkDown"], False)
             elif "linkUp" in s: k.link(s["linkUp"], True)
             elif "snapshot" in s:
-                e = {"t": time.time() - k.t0, "snapshot": s["snapshot"], "states": {n["name"]: "master" if k.is_master(n) else "not master" for n in k.talkers}}
+                e = {"t": k.clock(), "snapshot": s["snapshot"], "states": {n["name"]: "master" if k.is_master(n) else "not master" for n in k.talkers}}
                 if s.get("ping"): e["ping"] = k.ping(*s["ping"])
                 out.append(e)
         frames = k.packets()
