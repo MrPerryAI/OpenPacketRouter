@@ -27,6 +27,14 @@
    "readme": "device-security/README.md"
   },
   {
+   "id": "dhcp-dns-web",
+   "name": "DHCP, then DNS, then a web page by name",
+   "about": "PC1 gets an address, a gateway and a DNS server from DHCP, looks up www.school.lan with a real DNS query, then pings and fetches the page by name. A name nobody knows fails with an honest message.",
+   "spec": "dhcp-dns-web/spec.json",
+   "actions": "dhcp-dns-web/actions.json",
+   "readme": "dhcp-dns-web/README.md"
+  },
+  {
    "id": "dhcp-relay",
    "name": "DHCP through a relay",
    "about": "The only DHCP server sits in the server room. Student PCs are on another network, behind router R1. DHCP broadcasts cannot cross a router, so R1 relays them to the server, which picks an address from the pool for the PC's network.",
@@ -41,6 +49,14 @@
    "spec": "dhcp-router/spec.json",
    "actions": "dhcp-router/actions.json",
    "readme": "dhcp-router/README.md"
+  },
+  {
+   "id": "dhcp-two-lans",
+   "name": "A router as DHCP server for two LANs",
+   "about": "One router is the gateway of two LANs and their DHCP server, with one pool per LAN (own gateway and lease time). No relay and no separate server.",
+   "spec": "dhcp-two-lans/spec.json",
+   "actions": "dhcp-two-lans/actions.json",
+   "readme": "dhcp-two-lans/README.md"
   },
   {
    "id": "intervlan-roas",

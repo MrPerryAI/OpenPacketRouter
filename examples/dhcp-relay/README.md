@@ -8,4 +8,6 @@ node engine/bin/openpacketrouter.mjs run examples/dhcp-relay/spec.json examples/
 
 **Look for:** the PC's broadcast stops at R1; the server's offer comes back to R1, which hands it to the PC with a normal unicast frame. PC1 gets 10.1.0.100 and PC2 gets 10.1.0.101 (from the `pools` entry, not the server's own range), and the last ping shows PC1 can now reach the server using the router the server handed out.
 
-**Compare:** [dhcp-router](../dhcp-router/) puts the server on the PC's own network, so no relay is needed. This engine's relay is modeled on, and checked frame for frame against, dnsmasq's relay mode (see validate/dhcp/results.md).
+**Details:** the relay applies only to the interfaces it is set on (`ip helper-address` under the interface, `clients` in the spec): R1's `core` side is not relayed. An interface can have several helper addresses (`helpers` in the spec); the PC takes the first offer that comes back. The server picks the pool by the relay's address (`giaddr`) and gives that pool's own lease time.
+
+**Compare:** [dhcp-router](../dhcp-router/) puts the server on the PC's own network, so no relay is needed; [dhcp-two-lans](../dhcp-two-lans/) has the router serve two LANs itself. The first exchange through the relay (the four messages, one client) is checked frame for frame against dnsmasq's relay mode (see validate/dhcp/results.md); lease renewal, expiry, release and several helpers are a teaching model that is not compared with Linux.

@@ -7,6 +7,14 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 ## Unreleased (v1.0 candidate)
 
+### DHCP and DNS end to end (teaching model; the first DHCP exchange stays validated against dnsmasq and udhcpc)
+
+- An interface in DHCP mode starts its client by itself when the network comes up and when carrier returns; the `dhcp` action still works and, when a run scripts it, no client starts on its own (so the validated exchanges are unchanged).
+- Leases: the client keeps lease time, router and DNS server, renews at T1, rebinds at T2, drops the address at expiry, and supports release and NAK; the server expires bindings, honours a lease per pool and keeps pool names.
+- A router serves one pool per directly attached LAN (chosen by the receiving interface, or giaddr when relayed), can serve one LAN and relay another, and relays to several helper addresses per interface; a Layer 3 switch can relay on SVIs and take an SVI address from DHCP.
+- Name resolution: node key `nameServer` (`ip name-server`), and ping, traceroute, tcp and `nslookup` by host name send a real DNS query first; the fake lookup delay is gone.
+- CLI: `ipconfig [/all|/renew|/release]`, `nslookup`, `tracert`, `show ip dhcp pool`, `show ip dhcp binding` details, `clear ip dhcp binding`, `show hosts`. New labs `dhcp-two-lans` and `dhcp-dns-web`.
+
 ### Engine: switching (validated vs Linux bridges and tools)
 
 - Spanning tree with real BPDUs, VLANs and trunks (#11); tie-breaks on parallel cables and equal-cost paths (#15).

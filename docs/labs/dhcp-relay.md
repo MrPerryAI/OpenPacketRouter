@@ -30,13 +30,16 @@ On **DHCP**:
 
 ```console
 DHCP> show ip dhcp binding
+DHCP> show ip dhcp pool
 ```
 
-- `show ip dhcp binding`: What the server has handed out.
+- `show ip dhcp binding`: What the server has handed out, with the pool and lease time (the PCs ask by themselves when the network comes up, so the list is already filled).
+- `show ip dhcp pool`: The pools, which network each serves and whether it is directly attached or reached through a relay.
 
 ## What to expect
 
 - The PC's broadcast stops at R1. R1 forwards it as a unicast to the server, then passes the reply back to the PC. PC1 gets 10.1.0.100 and PC2 gets 10.1.0.101 from the server's second pool.
+- The server chose the pool by the relay's address and gave that pool's lease time; `show ip dhcp pool` on DHCP lists both pools.
 - Without the relay setting, the PCs never get an address.
 
 ## Change something

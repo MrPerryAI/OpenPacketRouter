@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "name": "A router as DHCP server for two LANs",
+  "about": "One router is the default gateway of two LANs and also their DHCP server. It has one pool per LAN: a client is given an address from the pool of the network its request arrived on, with that network's gateway and lease time. No relay and no separate server.",
+  "nodes": [
+    {"name": "R1", "kind": "router", "ifaces": {"lan-a": "192.168.10.1/24", "lan-b": "192.168.20.1/24"},
+     "services": {
+       "dhcp": {"name": "STAFF", "range": ["192.168.10.100", "192.168.10.110"], "router": "192.168.10.1", "dns": "192.168.10.1", "lease": 3600,
+                "pools": [{"name": "LAB", "range": ["192.168.20.100", "192.168.20.110"], "router": "192.168.20.1", "dns": "192.168.20.1", "lease": 600}]},
+       "dns": {"gateway.school.lan": "192.168.10.1"}}},
+    {"name": "SW-A", "kind": "switch"},
+    {"name": "SW-B", "kind": "switch"},
+    {"name": "PCA1", "kind": "host", "ifaces": {"eth0": "dhcp"}},
+    {"name": "PCA2", "kind": "host", "ifaces": {"eth0": "dhcp"}},
+    {"name": "PCB1", "kind": "host", "ifaces": {"eth0": "dhcp"}},
+    {"name": "PCB2", "kind": "host", "ifaces": {"eth0": "dhcp"}}
+  ],
+  "links": [
+    ["R1:lan-a", "SW-A:p1"], ["PCA1:eth0", "SW-A:p2"], ["PCA2:eth0", "SW-A:p3"],
+    ["R1:lan-b", "SW-B:p1"], ["PCB1:eth0", "SW-B:p2"], ["PCB2:eth0", "SW-B:p3"]
+  ]
+}

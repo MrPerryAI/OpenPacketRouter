@@ -8,6 +8,7 @@
 import {loadSpec, validateActions, SpecError, ACTIONS} from "../../engine/src/spec.js";
 import {stormAnalysis} from "../../engine/src/storm.js";
 import {describeResult} from "../../engine/src/report.js";
+import {dhcpWarmup} from "../../engine/src/dhcp.js";
 import {intToIp, inSubnet} from "../../engine/src/addr.js";
 
 export const MAX_STEPS = 4000;
@@ -167,6 +168,7 @@ function cutLinks(net, cut) {
 export function analyse(spec, {cut = []} = {}) {
   const net = loadSpec(spec); cutLinks(net, cut); countAclHits(net);
   const t = convergeTime(spec); net._start(); if (t) net.run(t);
+  dhcpWarmup(net, {max: t ? 70 : 10});   // interfaces in DHCP mode get their leases by themselves (engine/src/dhcp.js)
   return {ports: portStates(net), links: net.linkStatus(), storm: stormAnalysis(net), converged: t, devices: snapshotDevices(net)};
 }
 
@@ -176,9 +178,11 @@ export function analyse(spec, {cut = []} = {}) {
  * A step: {i, action, t, arrive, link, from, fromIf, to, toIf, desc, kind, notes: [{t, node, event, detail}], state}.
  */
 export function simulate(spec, actions, {cut = [], maxSteps = MAX_STEPS} = {}) {
-  const net = loadSpec(spec); cutLinks(net, cut); countAclHits(net);
+  // Scripted `dhcp` actions are the client (as in runActions); with none, interfaces in DHCP mode get their leases first, before the first action.
+  const net = loadSpec(spec, {autoDhcp: !actions.some(a => a && a.do === "dhcp")}); cutLinks(net, cut); countAclHits(net);
   const va = validateActions(actions, spec);
   if (!va.ok) throw new SpecError("actions", va.errors);
+  dhcpWarmup(net);
   const steps = [], tcpState = new Map(); let traceAt = 0, current = 0, truncated = false;
   const notes = () => { const n = net.trace.slice(traceAt); traceAt = net.trace.length; return n; };
   net.taps = new Set([(node, ifname, f) => {

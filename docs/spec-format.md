@@ -59,9 +59,10 @@ YAML too.
 | `gw` | Default gateway. Must be on one of the node's subnets. |
 | `routes` | Static routes: `[["10.2.0.0/24", "10.0.0.2"], …]`. The next hop must be on one of the node's subnets. |
 | `services.dns` | A DNS server on UDP 53: name → IPv4 address. |
-| `services.dhcp` | A DHCP server on the node's subnet: `{"range": ["first", "last"], "lease": 3600, "router": "ip", "dns": "ip"}`. `lease` is seconds (default 3600); `router` and `dns` are optional. The first address of the range must be on one of the node's subnets. |
-| `services.dhcp.pools` | Extra pools for relayed subnets: `[{"range": ["first", "last"], "mask": "255.255.255.0", "router": "ip"}]`. The server picks the pool that contains the relay's address. |
-| `services.dhcpRelay` | A router that relays DHCP broadcasts on some interfaces to a server elsewhere: `{"server": "10.0.0.1", "clients": ["lan"]}`. `clients` lists the router's own interfaces to listen on. |
+| `services.dhcp` | A DHCP server: `{"range": ["first", "last"], "lease": 3600, "router": "ip", "dns": "ip", "name": "STAFF", "mask": "255.255.255.0"}`. `lease` is seconds (default 3600); `router`, `dns`, `name` and `mask` are optional. The first pool's range must be on one of the node's subnets; `mask` defaults to that subnet's. Leases are kept (the server expires them, honours RELEASE and answers NAK); clients renew at half the lease, rebind at 7/8 and drop the address at the end (a teaching model, see engine/src/dhcp.js). |
+| `services.dhcp.pools` | More pools: `[{"range": ["first", "last"], "mask": "255.255.255.0", "router": "ip", "dns": "ip", "lease": 600, "name": "LAB"}]`. A pool serves the subnet its range is in: a request that arrives on a directly attached interface of that subnet (a router can serve several LANs, one pool each), or a relayed one (the pool containing the relay's `giaddr`). `lease` of its own, else the first pool's, else 3600. `mask` defaults to the attached interface's mask, or 255.255.255.0 for a relayed network. |
+| `services.dhcpRelay` | Relays DHCP broadcasts heard on some interfaces to a server elsewhere: `{"server": "10.0.0.1", "clients": ["lan"]}`, or, for several servers per interface, `{"helpers": {"lan": ["10.0.0.1", "10.0.0.2"]}}`. It applies only to the interfaces it names, so one router (or Layer 3 switch, on its SVIs) can serve one LAN with `services.dhcp` and relay another; a node that has both must name them (`clients` or `helpers`). |
+| `nameServer` | Routers/hosts/servers: the IPv4 address of the DNS server this node asks to turn host names into addresses (CLI: `ip name-server`). It wins over a DNS server learned from DHCP. With neither, a lookup says so and sends nothing. |
 | `services.ntp` | A stratum from 1 to 15: an NTP server on UDP 123 that answers each client query (mode 3) with a 48-byte server packet (mode 4) at that stratum. |
 | `services.syslog` | `true`: a log receiver on UDP 514 that stores each datagram (the `syslog` action sends one and returns what was stored). |
 | `services.tcp` | A TCP server: `{"7": "echo"}` listens on port 7 and echoes what it receives; `"discard"` reads and never answers; `"slow"` reads nothing for one second with a small receive buffer (a zero-window stall, see `validate/tcp`); `"http"` answers a GET with a page from `services.http`. |
@@ -178,9 +179,10 @@ frame counts don't depend on the order of actions — the same rule the Linux va
 
 | `do` | Required | Optional |
 |---|---|---|
-| `ping` | `src`, `dst` | `ttl` (64), `timeout` s (2) |
+| `ping` | `src`, `dst` | `ttl` (64), `timeout` s (2). `dst` may be a host name: the client asks its name server first (a real DNS query on UDP 53), and the result adds `name`, `address` and `server`; a failed lookup is the result (`error`). `traceroute` and `tcp` take names the same way. |
 | `traceroute` | `src`, `dst` | `maxHops` (8) |
-| `dns` | `src`, `server`, `name` | |
+| `dns` | `src`, `name` | `server` (default: the client's own name server) | One DNS query on UDP 53; returns `{ok, from, answer}`. |
+| `nslookup` | `src`, `name` | `server` | A lookup result `{ok, name, address, server, error}`; without `server` it asks the client's name servers (`nameServer`, then DHCP's). Unknown names and a missing name server are reported, not guessed. |
 | `reload` | `src` | Flaps the device's connected cables for one simulated second and boots the saved configuration. `current: true` reboots the configuration already applied by Studio. |
 | `management` | `src`, IPv4 `dst`, `protocol` (`ssh` or `telnet`), `stage` (`probe` or `authenticate`) | Authenticated actions take a `username` for local login. Telnet uses `password`, and SSH uses `digest` and the typed password's `length`. `readyAt` is the simulated time to wait until before connecting. |
 | `tcp` | `src`, `dst`, `port` | `http` (a path like `"/"`: send a GET for it instead of `size` bytes, read until the server closes; the result has `status` and `bytes` of body), `size` (bytes to send and get echoed; none by default), `timeout` s. Opens a connection, sends the data, closes. The result is `ok` or `error` (`refused`, `timeout`) plus the `wire` list of segments the client sent and received. |
@@ -191,7 +193,9 @@ frame counts don't depend on the order of actions — the same rule the Linux va
 | `dropOnce` | `cable`, `dataSegment` | arms one lost segment: the `dataSegment`-th TCP segment with payload leaving `cable` (`"C:eth0"`) reaches the far end of the cable and is lost there; ARP, SYN, ACK and FIN do not count; use before a `tcp` action to make fast retransmit visible |
 | `wait` | `seconds` | Pauses simulated time, so MAC entries age. Actions flush caches first unless `"keepCaches": true`; put it on the actions around a `wait`. |
 | `macTable` | `switch` | The switch's MAC table now: `{vlan, mac, port, age}` per entry. |
-| `dhcp` | `src` | `iface` (default: the first interface marked `"dhcp"`), `tries` (3), `interval` (1 s). Runs a DHCP client; the result is the address, server and lease. |
+| `dhcp` | `src` | `iface` (default: the first interface marked `"dhcp"`), `tries` (3), `interval` (1 s). Runs a DHCP client (like `udhcpc -n -q`); the result is the address, server and lease. A run that scripts `dhcp` actions starts no client on its own (the validators compare these exchanges with Linux frame for frame); a run with none starts every interface in DHCP mode by itself and lets it get its lease first. |
+| `dhcpRenew`, `dhcpRelease` | `src` | `iface` | `ipconfig /renew` and `/release`: renew the lease with its server (or ask for one when there is none); or send RELEASE and drop the address. Teaching model, not compared with Linux. |
+| `dhcpClear` | `src` | `ip` | `clear ip dhcp binding`: the server forgets its bindings (all, or the one for `ip`). |
 
 Every action also takes `settle` (seconds to let frames in flight land after the answer, default 1; 0 for `wait` and `macTable`) and `keepCaches` (true: do not flush ARP caches and MAC tables before this action).
 Features add action types with `registerAction(name, {required, run})`.
