@@ -7,6 +7,24 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 ## Unreleased (v1.0 candidate)
 
+### CLI: a console that tells the truth, and a configuration that round-trips
+
+- The standalone CLI keeps one running simulation: traffic, ARP/MAC/NAT tables, frame counters and the clock accumulate across
+  commands; a configuration change swaps only the devices that changed (`applySpec`, `engine/src/live.js`) and carries their
+  learned state over; a rebuild (devices or cables changed) is announced. Runtime API and the Studio host contract: `docs/cli-design.md`.
+- `shutdown` is a saved administrative state (spec keys `shutdown`, `descriptions`, `vlanIds`) on SVIs, port-channels and router, host
+  and server interfaces, separate from an unplugged cable; subinterfaces follow their parent.
+- `write`, `write erase`, `copy startup-config running-config`; `erase startup-config` + `reload` boots with no settings; multi-word
+  `description`, VLAN names and LLDP text; bare `vlan N` persists, `no vlan N` is refused while ports use it.
+- Running-config replay keeps OSPF areas (256 is 0.0.1.0), RIP/RIPng split horizon and partial timers (`timers update|timeout|garbage|holdoff`),
+  RSTP auto-edge, fractional VRRP intervals, NAT selector forms. `cli/test/roundtrip-nested.test.js` compares the replayed engine spec.
+- Output: subinterfaces are up with their parent, `show vlan` follows the engine's trunk membership, serial `show interfaces` on fixed
+  models, IPv6 addresses (`show ipv6 interface brief`), traceroute says what each hop did, frame counts per interface.
+- New or no longer silent: `ping ... repeat/size/source`, `wait`, `clear ip nat translation *` / `arp` / `mac address-table dynamic` /
+  `counters`, `router ospf N`, `ip ospf N area A`, `passive-interface default`, `encapsulation dot1q N`, `ip default-gateway` on switches.
+  Refused with a reason: `switchport nonegotiate`, shape/delay/loss on subinterfaces, SVIs and port-channels.
+- Engine: router-advertisement lifetimes expire SLAAC addresses and default routers.
+
 ### Engine: switching (validated vs Linux bridges and tools)
 
 - Spanning tree with real BPDUs, VLANs and trunks (#11); tie-breaks on parallel cables and equal-cost paths (#15).
