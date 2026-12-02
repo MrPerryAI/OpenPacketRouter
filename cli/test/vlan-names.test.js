@@ -21,9 +21,26 @@ test("no name / no vlan remove the label; name needs a selected VLAN", () => {
   const {s} = sess();
   assert.match(s.exec("name x").output, /%/, "name outside config-vlan is rejected");
   s.exec("vlan 20"); s.exec("name lab"); s.exec("no name"); s.exec("end");
-  assert.ok(!/vlan 20/.test(s.exec("show running-config").output));
+  assert.match(s.exec("show running-config").output, /^vlan 20\n!/m, "a VLAN without a name still exists");
   s.exec("configure terminal"); s.exec("vlan 20"); s.exec("name lab"); s.exec("exit"); s.exec("no vlan 20"); s.exec("end");
   assert.ok(!/vlan 20/.test(s.exec("show running-config").output));
+});
+
+test("bare vlan N persists in the spec (vlanIds) and survives write and reload; no vlan refuses while ports use it", () => {
+  const {s, b} = sess();
+  s.exec("vlan 30"); s.exec("exit"); s.exec("vlan 40"); s.exec("name Sales Team"); s.exec("exit");
+  assert.deepEqual(b.spec().nodes[0].vlanIds, [30]);
+  assert.deepEqual(b.spec().nodes[0].vlanNames, {40: "Sales Team"}, "a name with spaces");
+  s.exec("end"); s.exec("write"); s.exec("configure terminal"); s.exec("no vlan 30"); s.exec("end");
+  assert.equal(b.spec().nodes[0].vlanIds, undefined);
+  s.exec("reload"); s.exec("enable");
+  assert.deepEqual(b.spec().nodes[0].vlanIds, [30], "saved");
+  assert.match(s.exec("show vlan brief").output, /30\s+VLAN0030|^30\b/m, "a named-less, unused VLAN is listed");
+  assert.match(s.exec("show vlan brief").output, /40\s+Sales Team/);
+  s.exec("configure terminal");
+  const refused = s.exec("no vlan 10"); assert.match(refused.output, /^% VLAN 10 still has ports \(p1\)/);
+  assert.match(s.exec("no vlan 1").output, /^% VLAN 1 is the default/);
+  assert.match(s.exec("no vlan 99").output, /^% VLAN 99 is not defined/);
 });
 
 test("vlanNames in a spec is read back", () => {

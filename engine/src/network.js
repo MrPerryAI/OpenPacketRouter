@@ -305,7 +305,7 @@ export class IpNode extends Device {
   /** Add interface n with address cidr ("dhcp": the address comes from DHCP, dhcp.js). "eth0.10" is an
    *  802.1Q subinterface: it shares eth0's MAC and cable, and sends and receives VLAN 10 tagged frames. */
   addAddr(n, cidr, extra = {}) {
-    const addr = cidr === "dhcp" ? {dhcp: true} : (c => ({ip: c.ip, prefix: c.prefix, net: c.net, mask: c.mask}))(parseCidr(cidr));
+    const addr = cidr === null ? {} : cidr === "dhcp" ? {dhcp: true} : (c => ({ip: c.ip, prefix: c.prefix, net: c.net, mask: c.mask}))(parseCidr(cidr));
     const m = !extra.svi && n.match(/^([^.]+)\.(\d+)$/);
     if (m) { const parent = this.ifaces[m[1]] || this.addIface(m[1]); extra = {...extra, parent: m[1], vid: +m[2], mac: parent.mac}; }
     else if (this.ifaces[n]) return Object.assign(this.ifaces[n], addr);   // a parent created earlier for its subinterface

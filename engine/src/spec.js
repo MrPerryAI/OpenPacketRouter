@@ -557,7 +557,7 @@ export function validateSpec(spec) {
     const nets = [];
     for (const [ifn, cidr] of Object.entries(isObj(n.ifaces) ? n.ifaces : {})) {
       if (ambiguousIfname(ifn)) warn(`${p}.ifaces.${ifn}`, `node "${n.name}": interface name "${ifn}" reads as \`ip link\` keyword "${ambiguousIfname(ifn)}": the Linux validators can't build it (use e.g. eth0)`);
-      if (cidr === "dhcp") continue;
+      if (cidr === "dhcp" || cidr === null) continue;   // null: the interface exists (it is cabled) and has no address
       if (!isCidr(cidr)) { err(`${p}.ifaces.${ifn}`, `node "${n.name}": "${cidr}" is not an address like 10.0.0.1/24`); continue; }
       nets.push(parseCidr(cidr));
     }

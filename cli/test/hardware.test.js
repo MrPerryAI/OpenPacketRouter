@@ -67,7 +67,8 @@ test("interface range: shutdown and description reach every port; a bad range is
     assert.match(sess("SW1").s.exec(bad).output, /% Not a range of interfaces on SW1/, bad);
   assert.match(sess("SW1").s.exec("interface range fa0/20 - 30").output, /no interface FastEthernet0\/25/);
   const r = sess("R1"); r.s.exec("interface range g0/0 - 1");
-  assert.match(r.s.exec("shutdown").output, /GigabitEthernet0\/0 has no cable to turn off/, "a router port that has no cable cannot be turned off; the whole command is refused");
+  assert.equal(r.s.exec("shutdown").output, "", "an administrative shutdown needs no cable");
+  assert.deepEqual(r.b.spec().nodes.find(n => n.name === "R1").shutdown, ["GigabitEthernet0/0", "GigabitEthernet0/1"]);
 });
 
 test("show interfaces status: connected, notconnect, disabled, with VLAN, speed and type", () => {

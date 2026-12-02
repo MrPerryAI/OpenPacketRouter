@@ -147,19 +147,25 @@ test("hosted backend: the host owns the spec and the unplugged cables (Studio's 
   const s = createSession(b, "R1", {mode: "config"});
   ok(s, "interface eth1"); ok(s, "shutdown");
   const i = host.spec.links.findIndex(l => l.includes("R1:eth1"));
-  assert.ok(host.cut.has(i));
+  assert.deepEqual(host.spec.nodes.find(n => n.name === "R1").shutdown, ["eth1"], "shutdown is a setting in the spec, not a cut cable");
+  assert.equal(host.cut.size, 0);
   assert.match(s.exec("do show running-config").output, /interface eth1\n ip address 10\.1\.0\.1\/24\n delay 2\n shutdown/);
-  host.cut = new Set();                                   // the user plugs the cable back in on the map
+  host.cut = new Set([i]);                                // the user unplugs the cable on the map: not a `shutdown`
+  assert.match(s.exec("do show running-config").output, /interface eth1\n ip address 10\.1\.0\.1\/24\n delay 2\n shutdown/);
+  ok(s, "no shutdown");
   assert.doesNotMatch(s.exec("do show running-config").output, /shutdown/);
+  assert.ok(host.cut.has(i), "no shutdown does not plug a cable back in");
   ok(s, "end"); ok(s, "ping 10.1.0.53");
   assert.deepEqual(host.runs, [{do: "ping", dst: "10.1.0.53", src: "R1"}]);
 });
 
-test("interfaces are the device's own; removing a cabled interface's address says why it is refused", () => {
+test("interfaces are the device's own; a cabled interface can lose its address and stays in the spec", () => {
   const b = routed(), s = createSession(b, "R1", {mode: "config"});
   assert.match(s.exec("interface eth9").output, /No interface eth9 on R1 \(it has eth0, eth1\)/);
   ok(s, "interface eth0");
-  assert.match(s.exec("no ip address").output, /^% eth0 has a cable, and the engine needs an address/);
+  assert.equal(s.exec("no ip address").output, "");
+  assert.equal(b.spec().nodes.find(n => n.name === "R1").ifaces.eth0, null);
+  assert.equal(s.exec("ip address 10.0.0.1/24").output, "");
   assert.equal(b.spec().nodes.find(n => n.name === "R1").ifaces.eth0, "10.0.0.1/24");
 });
 

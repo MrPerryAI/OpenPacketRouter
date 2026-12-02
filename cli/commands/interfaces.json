@@ -10,8 +10,8 @@
      "help": {"shutdown": "Turn this interface off"}},
     {"modes": ["config-if"], "syntax": "no shutdown", "handler": "interface.no-shutdown",
      "help": {"no": "Undo a setting", "shutdown": "Turn this interface back on"}},
-    {"modes": ["config-if"], "syntax": "description TEXT", "args": {"TEXT": "word"}, "handler": "interface.description",
-     "help": {"description": "A note about this interface (one word)", "TEXT": "The note"}},
+    {"modes": ["config-if"], "syntax": "description TEXT", "args": {"TEXT": "line-text"}, "handler": "interface.description",
+     "help": {"description": "A note about this interface (kept in the saved configuration)", "TEXT": "The note: any text on one line"}},
     {"modes": ["config-if"], "syntax": "no description", "handler": "interface.no-description",
      "help": {"description": "Remove the note"}},
 

@@ -115,7 +115,10 @@ test("copy, write, erase and reload restore the saved node and cable settings", 
   execute(s, "enable", "write", "erase startup-config");
   assert.equal(execute(s, "show startup-config | json").json, null);
   execute(s, "configure terminal", "banner motd ^Still running^", "end");
-  assert.match(execute(s, "reload").output, /Still running/);
+  assert.equal(execute(s, "reload").output, "Reloaded GATEWAY.", "an erased startup configuration boots with no settings: the banner is gone");
+  assert.doesNotMatch(execute(s, "enable", "show running-config").output, /Still running|banner/);
+  assert.deepEqual(b.spec().nodes.find(n => n.name === "GATEWAY").ifaces, {eth0: null}, "the cabled interfaces stay, without addresses");
+  assert.deepEqual(b.spec().links[1], ["GATEWAY:eth0", "SW1:p2"], "and the cable settings are gone");
 });
 
 test("remote sessions honor VTY transport, ACL, passwords and login local", () => {

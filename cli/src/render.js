@@ -39,8 +39,8 @@ export function configLines(model, {kind, ports}) {
   }
 
   if (sw) {
-    const vl = M.vlans(model), ids = Object.keys(vl).filter(i => vl[i].config?.name).sort((a, b) => a - b);
-    for (const id of ids) out.push(`vlan ${id}`, ` name ${vl[id].config.name}`, "!");
+    const vl = M.vlans(model), ids = Object.keys(vl).sort((a, b) => a - b);
+    for (const id of ids) out.push(`vlan ${id}`, ...(vl[id].config?.name ? [` name ${vl[id].config.name}`] : []), "!");
   }
 
   // access lists come before the interfaces that apply them, so replaying the text finds each list
@@ -85,7 +85,6 @@ export function configLines(model, {kind, ports}) {
     const start = out.length;
     out.push(`interface ${name}`);
     if (ifc) {
-      if (ifc.config.description) out.push(` description ${ifc.config.description}`);
       for (const a of M.addressesOf(ifc)) out.push(` ip address ${a.ip}/${a.prefixLength}`);
       if (M.dhcpClientOf(ifc)) out.push(" ip address dhcp");
       for (const a of M.addressesOf6(ifc)) out.push(` ipv6 address ${a.ip}/${a.prefixLength}`);
@@ -151,6 +150,7 @@ export function configLines(model, {kind, ports}) {
       if (ifc["openpacketrouter:delay"] !== undefined) out.push(` delay ${ifc["openpacketrouter:delay"]}`);
       const ls = ifc["openpacketrouter:loss"];
       if (ls) out.push(` loss pattern ${ls.toBad} ${ls.toGood} ${ls.inBad} ${ls.inGood}`);
+      if (ifc.config.description) out.push(` description ${ifc.config.description}`);   // after the settings that create a logical interface (an SVI, a port-channel), so replaying finds it
       if (ifc.config.enabled === false) out.push(" shutdown");
     }
     if (hw && out.length === start + 1) { out.length = start; continue; }   // a fixed port nobody configured: its empty block says nothing
@@ -205,7 +205,7 @@ export function configLines(model, {kind, ports}) {
     out.push("lldp run");
     if (s.lldp.txInterval !== undefined) out.push(`lldp timer ${s.lldp.txInterval}`);
     if (s.lldp.holdMultiplier !== undefined) out.push(`lldp hold-multiplier ${s.lldp.holdMultiplier}`);
-    if (typeof s.lldp.description === "string" && /^[A-Za-z][\w.-]*$/.test(s.lldp.description)) out.push(`lldp description ${s.lldp.description}`);
+    if (typeof s.lldp.description === "string" && /^[^\s\r\n](?:[^\r\n]*[^\s\r\n])?$/.test(s.lldp.description)) out.push(`lldp description ${s.lldp.description}`);
     out.push("!");
   }
   if (s.tcp) { for (const [port, app] of Object.entries(s.tcp)) if (["echo", "discard", "http", "slow"].includes(app)) out.push(`service tcp-${app} ${port}`); for (const [path, text] of Object.entries(s.http || {})) out.push(`http page ${path} ${encodeURIComponent(text)}`); out.push("!"); }

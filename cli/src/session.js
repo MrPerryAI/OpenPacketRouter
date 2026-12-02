@@ -196,7 +196,11 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     "tools.traceroute": ([ip]) => {
       let r; try { r = backend.run ? backend.run(s.device, {do: "traceroute", dst: ip}) : null; } catch (e) { return {out: `% ${e.message}`}; }
       if (!r) return {out: "% This backend cannot run traceroute"};
-      const lines = [`Route to ${ip}:`, ...(r.hops || []).map((h, i) => `${String(i + 1).padStart(3)}  ${h.from ?? "*"}${h.rtt_ms !== undefined ? `  ${h.rtt_ms} ms` : ""}`)];
+      // a hop is a router that answered "time exceeded" (a normal hop), the destination, or something that refused or could not forward: say which
+      const note = h => h.kind === "time exceeded" ? "" : h.kind === "reached" ? "  (destination reached)" : h.kind === "no answer" ? "  (no answer)" : `  (stopped here: ${h.kind})`;
+      const last = (r.hops || []).at(-1);
+      const lines = [`Route to ${ip}:`, ...(r.hops || []).map((h, i) => `${String(i + 1).padStart(3)}  ${h.from ?? "*"}${note(h)}`),
+        r.reached ? `Destination ${ip} reached.` : `Destination ${ip} was not reached${last?.from && !["time exceeded", "no answer"].includes(last.kind) ? `: ${last.from} said ${last.kind}` : ""}.`];
       return {out: lines.join("\n"), changed: "actions", json: r};
     },
   };
@@ -245,7 +249,14 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     return {output: "% Credentials did not match. Try again.", changed};
   }
 
+  /** Run one line. After it, anything the backend did on its own (rebuilt the simulated network) is added to the output as a note. */
   function exec(input) {
+    const result = execLine(input), notes = backend.notes?.() || [];
+    if (notes.length) result.output = [result.output, ...notes.map(n => `Note: ${n}`)].filter(Boolean).join("\n");
+    return result;
+  }
+
+  function execLine(input) {
     const expired = expire();
     if (expired) return {output: expired, changed: null};
     if (closed) return {output: "% Session closed.", changed: null};
@@ -263,8 +274,9 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       walk(cmdsFor(s.mode), rawWords, ctx()).live?.some(({c}) => c.tokens.length === rawWords.length && c.tokens.at(-1).type?.allowKeywordAtEnd);
     let [cmdText, ...pipes] = isTail || literalPipe ? [text] : text.split(/\s+\|\s*/);
     // A literal tail (classic: access-list remark TEXT) keeps spaces and punctuation, including pipe characters.
-    const lookup = CONFIG_MODES.has(s.mode) && !isTail && walk(cmdsFor("config"), cmdText.trim().split(/\s+/), ctx());
-    const literal = lookup?.live?.find(({c}) => c.tokens.at(-1)?.type?.literal);
+    const words0 = cmdText.trim().split(/\s+/);
+    const literalIn = m => CONFIG_MODES.has(s.mode) && !isTail && walk(cmdsFor(m), words0, ctx()).live?.find(({c}) => c.tokens.at(-1)?.type?.literal);
+    const literal = literalIn(s.mode) || (s.mode !== "config" && literalIn("config"));
     const rawTail = literal && [...text.matchAll(/\S+/g)][literal.c.tokens.length - 1];
     if (rawTail) { cmdText = text; pipes = []; }
     const wordsOf = isTail ? tail.slice(1) : cmdText.trim().split(/\s+/);

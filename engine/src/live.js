@@ -14,6 +14,7 @@ import {Network} from "./network.js";
 import {inSubnet, parseCidr} from "./addr.js";
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const bare = n => { const {startupConfig, ...rest} = n; return rest; };   // saving the startup configuration changes no running behaviour
 
 export function applySpec(net, spec, {cut = new Set()} = {}) {
   const before = net.spec;
@@ -24,18 +25,18 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
   if (renames.size > 1) return {ok: false, reason: "more than one device was renamed"};
   const rn = ref => { const [d, ...rest] = String(ref).split(":"); return renames.has(d) ? [renames.get(d), ...rest].join(":") : ref; };
   const changed = new Set();
-  before.nodes.forEach((n, i) => { if (!same(n, spec.nodes[i])) changed.add(n.name); });
+  before.nodes.forEach((n, i) => { if (!same(bare(n), bare(spec.nodes[i]))) changed.add(n.name); });
   for (let j = 0; j < before.links.length; j++) {
     const [a, b, ...rest] = before.links[j], now = spec.links[j];
     if (rn(a) !== now[0] || rn(b) !== now[1]) return {ok: false, reason: "a cable was moved"};
     const mapped = rest.map(x => x && x.dce ? {...x, dce: rn(x.dce)} : x);
     if (!same([rn(a), rn(b), ...mapped], now)) for (const ref of [a, b]) changed.add(ref.split(":")[0]);
   }
-  const template = Network.fromSpec(spec);
   const swapped = [];
+  const template = changed.size ? Network.fromSpec(spec) : null;
   for (const name of changed) { swap(net, template, name, spec); swapped.push(renames.get(name) ?? name); }
   net.spec = spec;
-  net.consoles = template.consoles;
+  if (template) net.consoles = template.consoles;
   net.syncAdmin(cut, true);
   return {ok: true, swapped};
 }

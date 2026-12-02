@@ -6,6 +6,9 @@
   {
    "name": "SW",
    "kind": "switch",
+   "vlanIds": [30, 40],
+   "shutdown": ["vlan10"],
+   "descriptions": {"p1": "uplink to the router, east side", "vlan10": "management"},
    "ipRouting": false,
    "ethernet": {"p1": {"speed": 100}},
    "acl": {"lists": {"VTY": [{"action": "permit", "src": "10.0.10.0/24"}]}},
@@ -80,6 +83,8 @@
   {
    "name": "R",
    "kind": "router",
+   "shutdown": ["e1"],
+   "descriptions": {"e0": "to the switch", "s0": "serial line to R2"},
    "ethernet": {"e0": {"duplex": "half"}},
    "startupConfig": null,
    "management": {"domainName": "lab.test", "rsa": 2048, "sshVersion": 2, "noDomainLookup": true, "passwordEncryption": true, "banner": "Training | console", "enable": {"password": "practice"}, "console": {"login": "password", "password": "console-one", "execTimeout": 600, "loggingSynchronous": true}},
@@ -216,6 +221,8 @@
   {
    "name": "H",
    "kind": "host",
+   "shutdown": ["eth0"],
+   "descriptions": {"eth0": "the student PC"},
    "startupConfig": null,
    "management": {"banner": "Training host"},
    "about": "a host",
@@ -260,6 +267,8 @@
   {
    "name": "S",
    "kind": "server",
+   "shutdown": ["eth0"],
+   "descriptions": {"eth0": "the web server"},
    "startupConfig": null,
    "management": {"clock": "2026-12-01T12:00:00Z"},
    "about": "a server",
@@ -304,6 +313,7 @@
   {
    "name": "SW2",
    "kind": "switch",
+   "shutdown": ["Po1"],
    "agingTime": 5,
    "channels": {
     "Po1": {

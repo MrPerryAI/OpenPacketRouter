@@ -14,7 +14,7 @@
      "help": {"hold-multiplier": "How many timer periods a neighbor stays listed after its last advertisement (default 4)", "COUNT": "1 to 100"}},
     {"modes": ["config"], "kinds": ["router", "host", "server"], "syntax": "no lldp hold-multiplier", "handler": "lldp.no-hold",
      "help": {"no": "Undo a setting", "lldp": "Link Layer Discovery Protocol", "hold-multiplier": "Back to the default of 4"}},
-    {"modes": ["config"], "kinds": ["router", "host", "server"], "syntax": "lldp description TEXT", "args": {"TEXT": "word"}, "handler": "lldp.description",
+    {"modes": ["config"], "kinds": ["router", "host", "server"], "syntax": "lldp description TEXT", "args": {"TEXT": "line-text"}, "handler": "lldp.description",
      "help": {"description": "The system description neighbors see (one word)", "TEXT": "The text"}},
     {"modes": ["config"], "kinds": ["router", "host", "server"], "syntax": "no lldp description", "handler": "lldp.no-description",
      "help": {"no": "Undo a setting", "lldp": "Link Layer Discovery Protocol", "description": "Back to the default description"}},

@@ -30,6 +30,8 @@
      "help": {"ip": "IPv4 status", "rip": "The RIP table: connected and learned networks with metric and next hop"}},
     {"modes": ["user", "priv"], "kinds": ["router", "host", "server"], "syntax": "show ipv6 route", "handler": "show.ipv6-route",
      "help": {"ipv6": "IPv6 status", "route": "IPv6 routes: connected, static and learned by RIPng"}},
+    {"modes": ["user", "priv"], "kinds": ["router", "host", "server"], "syntax": "show ipv6 interface brief", "handler": "show.ipv6-interface-brief",
+     "help": {"ipv6": "IPv6 status", "interface": "Interfaces", "brief": "One block per interface: link-local and global addresses, and whether each is usable (duplicate address detection)"}},
     {"modes": ["user", "priv"], "kinds": ["host", "server"], "syntax": "show ipv6 autoconfig", "handler": "show.ipv6-autoconfig",
      "help": {"autoconfig": "Addresses and default gateways built from router advertisements, per interface"}},
     {"modes": ["user", "priv"], "kinds": ["router"], "syntax": "show ipv6 nd", "handler": "show.ipv6-nd",

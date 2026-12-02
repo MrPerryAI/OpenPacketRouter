@@ -14,7 +14,7 @@
 // Router advertisements (radvd on Linux) and SLAAC (kernel accept_ra) are validated in validate/ipv6 `ipv6-ra`.
 // Duplicate address detection is modelled when the node's `dad` key is true (validate/ipv6); otherwise addresses are used at once (nodad).
 // Not modelled (the validators pin Linux to match):
-// MLD reports, redirects, lifetimes that expire, the burst of advertisements a router daemon sends at start-up, link-local addresses as routing targets other than a default router learned from an advertisement (otherwise only as solicitation sources).
+// MLD reports, redirects, the deprecated (preferred lifetime) address state, the burst of advertisements a router daemon sends at start-up, link-local addresses as routing targets other than a default router learned from an advertisement (otherwise only as solicitation sources).
 import {RIPNG_GROUP, RIPNG_MAC, RIPNG_PORT} from "./ripng.js";
 import {ip6ToInt, intToIp6, parseCidr6, inSubnet6, solicitedNode, multicastMac} from "./addr6.js";
 
@@ -234,7 +234,9 @@ export class Ip6 {
   }
   /** A router advertisement on an autoconfigured interface: remember the router (its link-layer address, from the source option), build an
    *  address from the advertised /64 prefix and our interface identifier, and use the router as the default gateway.
-   *  Lifetimes are carried but never expire inside a run. */
+   *  Lifetimes expire: an address built from a prefix is dropped when its valid lifetime runs out without a newer advertisement, and a default
+   *  router when its router lifetime does (Linux does both; a lifetime of 0 in an advertisement removes the router at once). The preferred
+   *  lifetime is carried but not modelled (no deprecated state). */
   onRa(iface, p) {
     const c = p.icmp;
     if (!this.slaac.includes(iface) || this.node.forwarding) return;
@@ -242,10 +244,19 @@ export class Ip6 {
     const pf = c.prefix;
     if (pf && pf.autonomous && pf.onLink) {
       const net = parseCidr6(pf.cidr), a = {iface, ...parseCidr6(`${intToIp6(net.net | this.eui64(iface))}/64`), slaac: true};
-      if (!this.addrs.some(x => x.iface === iface && x.ip === a.ip)) { this.addrs.push(a); this.node.log("slaac", `built ${a.ip}/64 on ${iface} from ${pf.cidr}`); this.startDad(iface, a.ip); }
+      let own = this.addrs.find(x => x.iface === iface && x.ip === a.ip);
+      if (!own) { own = a; this.addrs.push(a); this.node.log("slaac", `built ${a.ip}/64 on ${iface} from ${pf.cidr}`); this.startDad(iface, a.ip); }
+      if (own.slaac && Number.isFinite(pf.validLifetime)) {
+        const until = own.validUntil = this.node.net.time + pf.validLifetime;
+        this.node.net._after(pf.validLifetime, () => { if (own.validUntil === until && this.addrs.includes(own)) { this.addrs = this.addrs.filter(x => x !== own); this.node.log("slaac", `${own.ip}/64 on ${iface}: valid lifetime over, address removed`); } }, true);
+      }
     }
     this.routes = this.routes.filter(r => !(r.learned && r.iface === iface && r.via === p.src));
-    if (c.routerLifetime > 0) { this.routes.push({...parseCidr6("::/0"), via: p.src, iface, learned: true, born: this.node.net.time}); this.node.log("slaac", `default route via ${p.src} on ${iface}`); }
+    if (c.routerLifetime > 0) {
+      const route = {...parseCidr6("::/0"), via: p.src, iface, learned: true, born: this.node.net.time};
+      this.routes.push(route); this.node.log("slaac", `default route via ${p.src} on ${iface}`);
+      this.node.net._after(c.routerLifetime, () => { if (this.routes.includes(route)) { this.routes = this.routes.filter(r => r !== route); this.node.log("slaac", `default router ${p.src} on ${iface}: router lifetime over, route removed`); } }, true);
+    }
   }
   /** What autoconfiguration built, for reports and the Linux comparison. */
   learned() {

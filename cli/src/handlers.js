@@ -416,7 +416,15 @@ export const HANDLERS = {
 
   // ---- VLAN names (openconfig-network-instance vlans)
   "vlan.select": (ctx, [id]) => { const v = M.vlans(ctx.model); v[id] ||= {"vlan-id": +id, config: {"vlan-id": +id}}; ctx.s.vlan = +id; },
-  "vlan.no-vlan": (ctx, [id]) => { delete M.vlans(ctx.model)[id]; },
+  // The engine does not model a VLAN database that ports depend on (a port in VLAN 10 forwards whether or not VLAN 10 is defined), so a
+  // VLAN that still has ports cannot be deleted "inactive": it is refused until they are moved.
+  "vlan.no-vlan": (ctx, [id]) => {
+    need(+id !== 1, "VLAN 1 is the default VLAN and cannot be deleted");
+    const users = Object.entries(M.interfaces(ctx.model)).filter(([, i]) => { const sv = M.switchedVlan(i, false); return sv && (sv["interface-mode"] === "ACCESS" ? sv["access-vlan"] === +id : sv["native-vlan"] === +id); }).map(([n]) => n);
+    need(!users.length, `VLAN ${id} still has ports (${users.join(", ")}): move them to another VLAN first (this simulator does not model inactive VLANs)`);
+    need(M.vlans(ctx.model)[id], `VLAN ${id} is not defined`);
+    delete M.vlans(ctx.model)[id];
+  },
   "vlan.name": (ctx, [name]) => { need(ctx.s.vlan, "No VLAN selected"); M.vlans(ctx.model)[ctx.s.vlan].config.name = name; },
   "vlan.no-name": ctx => { need(ctx.s.vlan, "No VLAN selected"); delete M.vlans(ctx.model)[ctx.s.vlan].config.name; },
 
