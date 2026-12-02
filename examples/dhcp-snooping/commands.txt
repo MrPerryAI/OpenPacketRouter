@@ -22,7 +22,7 @@ end
 hostname SRV
 !
 interface eth0
- ip address 10.0.0.1/24
+ ip address 10.0.0.1 255.255.255.0
 !
 ip dhcp pool POOL1
  range 10.0.0.100 10.0.0.100
@@ -35,7 +35,7 @@ end
 hostname ROGUE
 !
 interface eth0
- ip address 10.0.0.66/24
+ ip address 10.0.0.66 255.255.255.0
 !
 ip dhcp pool POOL1
  range 10.0.0.200 10.0.0.210

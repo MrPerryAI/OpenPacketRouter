@@ -6,9 +6,9 @@
 hostname H1
 !
 interface eth0
- ip address 10.1.0.10/24
+ ip address 10.1.0.10 255.255.255.0
 !
-ip route 0.0.0.0/0 10.1.0.1
+ip route 0.0.0.0 0.0.0.0 10.1.0.1
 !
 end
 
@@ -20,12 +20,12 @@ router ospf
  network 10.0.0.0/8
 !
 interface eth1
- ip address 10.1.0.1/24
+ ip address 10.1.0.1 255.255.255.0
  ospf hello-interval 1
  ospf dead-interval 4
 !
 interface eth0
- ip address 10.12.0.1/24
+ ip address 10.12.0.1 255.255.255.0
  ospf network point-to-point
  ospf cost 5
  ospf hello-interval 1
@@ -44,14 +44,14 @@ router ospf
  network 10.0.0.0/8
 !
 interface eth0
- ip address 10.12.0.2/24
+ ip address 10.12.0.2 255.255.255.0
  ospf network point-to-point
  ospf cost 5
  ospf hello-interval 1
  ospf dead-interval 4
 !
 interface eth1
- ip address 10.23.0.2/24
+ ip address 10.23.0.2 255.255.255.0
  ospf network point-to-point
  ospf cost 10
  ospf hello-interval 1
@@ -68,19 +68,19 @@ router ospf
  redistribute static metric 20 metric-type 2
 !
 interface eth0
- ip address 10.23.0.3/24
+ ip address 10.23.0.3 255.255.255.0
  ospf network point-to-point
  ospf cost 10
  ospf hello-interval 1
  ospf dead-interval 4
 !
 interface eth1
- ip address 10.30.0.1/24
+ ip address 10.30.0.1 255.255.255.0
 !
 router ospf
  network interface eth0
 !
-ip route 10.99.0.0/24 10.30.0.2
+ip route 10.99.0.0 255.255.255.0 10.30.0.2
 !
 end
 
@@ -88,8 +88,8 @@ end
 hostname H3
 !
 interface eth0
- ip address 10.30.0.2/24
+ ip address 10.30.0.2 255.255.255.0
 !
-ip route 0.0.0.0/0 10.30.0.1
+ip route 0.0.0.0 0.0.0.0 10.30.0.1
 !
 end

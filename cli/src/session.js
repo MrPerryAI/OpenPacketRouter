@@ -15,6 +15,7 @@ import {SHOWS} from "./show.js";
 import {DEFINITIONS} from "../commands/index.js";
 import {clone} from "./model.js";
 import {management} from "./management.js";
+import {markBoot} from "./inventory.js";
 import {management as wire} from "./engine-modules.js";
 import {TYPES, parseRange} from "./types.js";
 import {models} from "./engine-modules.js";
@@ -272,6 +273,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       const old = s.device;
       const name = backend.reload(old);
       if (old !== name) renamed(old, name);
+      markBoot(backend, name);
       const rebooting = s;
       for (const entry of [...registry]) if (entry !== rebooting && entry.device === name && entry.invalidate !== invalidate && registry.has(entry))
         entry.invalidate(entry);

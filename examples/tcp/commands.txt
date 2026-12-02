@@ -26,10 +26,10 @@ end
 hostname R1
 !
 interface eth0
- ip address 10.1.0.1/24
+ ip address 10.1.0.1 255.255.255.0
 !
 interface eth1
- ip address 10.2.0.1/24
+ ip address 10.2.0.1 255.255.255.0
 !
 end
 
@@ -37,9 +37,9 @@ end
 hostname CLIENT
 !
 interface eth0
- ip address 10.1.0.10/24
+ ip address 10.1.0.10 255.255.255.0
 !
-ip route 0.0.0.0/0 10.1.0.1
+ip route 0.0.0.0 0.0.0.0 10.1.0.1
 !
 end
 
@@ -47,9 +47,9 @@ end
 hostname SERVER
 !
 interface eth0
- ip address 10.2.0.10/24
+ ip address 10.2.0.10 255.255.255.0
 !
-ip route 0.0.0.0/0 10.2.0.1
+ip route 0.0.0.0 0.0.0.0 10.2.0.1
 !
 service tcp-echo 7
 !
@@ -59,7 +59,7 @@ end
 hostname BROKEN
 !
 interface eth0
- ip address 10.2.0.20/24
+ ip address 10.2.0.20 255.255.255.0
 !
 service tcp-echo 7
 !

@@ -79,6 +79,10 @@
     {"modes": ["user", "priv"], "kinds": ["router", "host", "server"], "syntax": "show ip dhcp pool", "handler": "show.dhcp-pool",
      "help": {"pool": "Each pool: its network, range, options, lease time and how many addresses are in use"}},
     {"modes": ["user", "priv"], "kinds": ["router", "host", "server"], "syntax": "show hosts", "handler": "show.hosts",
-     "help": {"hosts": "The name servers this device asks (configured, and from DHCP) and the names its own DNS service answers"}}
-  ]
+     "help": {"hosts": "The name servers this device asks (configured, and from DHCP) and the names its own DNS service answers"}},
+    {"modes": ["user", "priv"], "syntax": "show flash:", "handler": "show.flash:flash", "help": {"flash:": "Files in the simulated flash memory"}},
+    {"modes": ["user", "priv"], "syntax": "show inventory", "handler": "show.inventory", "help": {"inventory": "The device model and its fixed ports"}},
+    {"modes": ["priv"], "syntax": "dir", "handler": "show.flash:flash", "help": {"dir": "List the files of a file system (flash: unless you name another)"}},
+    {"modes": ["priv"], "syntax": "dir flash:", "handler": "show.flash:flash", "help": {"flash:": "The simulated flash memory"}},
+    {"modes": ["priv"], "syntax": "dir nvram:", "handler": "show.flash:nvram", "help": {"nvram:": "Non-volatile memory: holds the saved startup-config"}}]
 }

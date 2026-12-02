@@ -17,9 +17,9 @@ end
 hostname DHCP
 !
 interface eth0
- ip address 10.0.0.2/24
+ ip address 10.0.0.2 255.255.255.0
 !
-ip route 0.0.0.0/0 10.0.0.1
+ip route 0.0.0.0 0.0.0.0 10.0.0.1
 !
 ip dhcp pool POOL1
  range 10.0.0.100 10.0.0.110
@@ -41,10 +41,10 @@ end
 hostname R1
 !
 interface eth0
- ip address 10.0.0.1/24
+ ip address 10.0.0.1 255.255.255.0
 !
 interface eth1
- ip address 10.1.0.1/24
+ ip address 10.1.0.1 255.255.255.0
 !
 end
 
@@ -63,9 +63,9 @@ end
 hostname DNS
 !
 interface eth0
- ip address 10.1.0.53/24
+ ip address 10.1.0.53 255.255.255.0
 !
-ip route 0.0.0.0/0 10.1.0.1
+ip route 0.0.0.0 0.0.0.0 10.1.0.1
 !
 ip dns server
 ip host www.school.lan 10.1.0.80
@@ -77,9 +77,9 @@ end
 hostname WEB
 !
 interface eth0
- ip address 10.1.0.80/24
+ ip address 10.1.0.80 255.255.255.0
 !
-ip route 0.0.0.0/0 10.1.0.1
+ip route 0.0.0.0 0.0.0.0 10.1.0.1
 !
 service tcp-http 80
 http page / Welcome%20to%20the%20school%20web%20server.%0A

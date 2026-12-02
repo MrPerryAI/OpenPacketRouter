@@ -6,7 +6,7 @@
 hostname R1
 !
 interface eth0
- ip address 10.1.0.1/24
+ ip address 10.1.0.1 255.255.255.0
 !
 lldp run
 lldp timer 5
@@ -18,10 +18,10 @@ end
 hostname R2
 !
 interface eth0
- ip address 10.1.0.2/24
+ ip address 10.1.0.2 255.255.255.0
 !
 interface eth1
- ip address 10.2.0.2/24
+ ip address 10.2.0.2 255.255.255.0
 !
 lldp run
 lldp timer 5
@@ -33,7 +33,7 @@ end
 hostname H
 !
 interface eth0
- ip address 10.2.0.3/24
+ ip address 10.2.0.3 255.255.255.0
 !
 lldp run
 lldp timer 5

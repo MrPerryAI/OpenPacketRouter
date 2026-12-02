@@ -6,11 +6,11 @@
 hostname R1
 !
 interface eth0
- ip address 10.0.12.1/30
+ ip address 10.0.12.1 255.255.255.252
  delay 5
 !
 interface eth1
- ip address 10.0.13.1/30
+ ip address 10.0.13.1 255.255.255.252
 !
 router rip
  version 2
@@ -24,11 +24,11 @@ end
 hostname R2
 !
 interface eth0
- ip address 10.0.12.2/30
+ ip address 10.0.12.2 255.255.255.252
  delay 5
 !
 interface eth1
- ip address 10.0.23.1/30
+ ip address 10.0.23.1 255.255.255.252
 !
 router rip
  version 2
@@ -42,13 +42,13 @@ end
 hostname R3
 !
 interface eth0
- ip address 10.0.13.2/30
+ ip address 10.0.13.2 255.255.255.252
 !
 interface eth1
- ip address 10.0.23.2/30
+ ip address 10.0.23.2 255.255.255.252
 !
 interface eth2
- ip address 10.3.0.1/24
+ ip address 10.3.0.1 255.255.255.0
 !
 router rip
  version 2
@@ -62,8 +62,8 @@ end
 hostname H3
 !
 interface eth0
- ip address 10.3.0.10/24
+ ip address 10.3.0.10 255.255.255.0
 !
-ip route 0.0.0.0/0 10.3.0.1
+ip route 0.0.0.0 0.0.0.0 10.3.0.1
 !
 end

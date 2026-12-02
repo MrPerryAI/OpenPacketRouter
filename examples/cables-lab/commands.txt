@@ -6,7 +6,7 @@
 hostname PC1
 !
 interface eth0
- ip address 10.0.0.11/24
+ ip address 10.0.0.11 255.255.255.0
 !
 end
 
@@ -14,7 +14,7 @@ end
 hostname PC2
 !
 interface eth0
- ip address 10.0.0.12/24
+ ip address 10.0.0.12 255.255.255.0
 !
 end
 
@@ -44,6 +44,6 @@ end
 hostname SRV
 !
 interface eth0
- ip address 10.0.0.50/24
+ ip address 10.0.0.50 255.255.255.0
 !
 end

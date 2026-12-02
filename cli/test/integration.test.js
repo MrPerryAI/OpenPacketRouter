@@ -82,7 +82,7 @@ test("show running-config prints classic and management settings on a model rout
   assert.ok(at(/^banner motd/m) < at(/^access-list 10/m) && at(/^access-list 10/m) < at(/^router ospf/m) && at(/^router ospf/m) < at(/^interface GigabitEthernet0\/0/m) && at(/^interface Serial0\/1\/0/m) < at(/^line vty 0 4/m));
   assert.match(text, /^access-list 101 remark web only$/m);
   assert.match(text, /^ip nat inside source list 10 interface Serial0\/1\/0 overload$/m);
-  assert.match(text, /^ip route 0\.0\.0\.0\/0 10\.0\.12\.2 200$/m);
+  assert.match(text, /^ip route 0\.0\.0\.0 0\.0\.0\.0 10\.0\.12\.2 200$/m);
   assert.match(text, /^ip dhcp excluded-address 192\.168\.1\.1 192\.168\.1\.10$/m);
   const replay = engineBackend(blankDevice(b.spec(), "EDGE")), t = createSession(replay, "NEW", {mode: "config"});
   run(t, ...text.split("\n").filter(l => l !== "end"));

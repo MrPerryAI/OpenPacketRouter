@@ -8,6 +8,7 @@ import {formatVlanList, prefixToMask as prefixMask} from "./types.js";
 import {models} from "./engine-modules.js";
 
 import {MANAGEMENT_SHOWS, publicConfig} from "./management.js";
+import {INVENTORY_SHOWS} from "./inventory.js";
 
 const pad = (s, n) => String(s ?? "").padEnd(n);
 const table = (head, rows) => {
@@ -34,6 +35,7 @@ function switchports(ctx) {
 
 export const SHOWS = {
   ...MANAGEMENT_SHOWS,
+  ...INVENTORY_SHOWS,
   "show.trunks": ctx => {
     const json = switchports(ctx).filter(p => p.mode === "trunk");
     return {json, text: json.length ? table(["Port", "Link", "Native VLAN", "Allowed VLANs"],
@@ -79,11 +81,6 @@ export const SHOWS = {
 
   "show.running-config": ctx => ({text: runningConfig(ctx.model, {kind: ctx.kind, ports: ctx.ports()}), json: publicConfig(ctx.model)}),
   "show.running-config-openconfig": ctx => ({text: JSON.stringify(M.toOpenConfig(publicConfig(ctx.model)), null, 2), json: M.toOpenConfig(publicConfig(ctx.model))}),
-
-  "show.version": ctx => {
-    const json = {software: "OpenPacketRouter CLI", license: "Apache-2.0", backend: ctx.backend.name, hostname: ctx.device, kind: ctx.kind};
-    return {json, text: `OpenPacketRouter CLI (Apache-2.0)\nDevice ${ctx.device}, a ${ctx.kind}, running on the ${ctx.backend.name} backend`};
-  },
 
   "show.dhcp-snooping": ctx => {
     const s = ctx.state().dhcpSnooping;

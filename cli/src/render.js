@@ -3,7 +3,7 @@
 
 import {numberedRuleText} from "./classic.js";
 import * as M from "./model.js";
-import {formatVlanList} from "./types.js";
+import {formatVlanList, prefixToMask} from "./types.js";
 
 import {managementLines, managementLineSections, startupLines} from "./management.js";
 
@@ -102,7 +102,7 @@ export function configLines(model, {kind, ports}) {
     out.push(`interface ${name}`);
     if (ifc) {
       if (kind !== "switch" && /^.+\.\d+$/.test(name)) out.push(` encapsulation dot1q ${name.split(".").pop()}`);   // the VLAN is in the name here; the line is what a student trained on IOS looks for
-      for (const a of M.addressesOf(ifc)) out.push(` ip address ${a.ip}/${a.prefixLength}`);
+      for (const a of M.addressesOf(ifc)) out.push(` ip address ${a.ip} ${prefixToMask(a.prefixLength)}`);   // address and mask, as students type it
       if (M.dhcpClientOf(ifc)) out.push(" ip address dhcp");
       for (const a of M.addressesOf6(ifc)) out.push(` ipv6 address ${a.ip}/${a.prefixLength}`);
       if (M.autoconfig6(ifc)) out.push(" ipv6 address autoconfig");
@@ -178,7 +178,7 @@ export function configLines(model, {kind, ports}) {
 
   if (nat?.overload?.acl) out.push(`ip nat inside source list ${nat.overload.acl} interface ${nat.overload.interface} overload`, "!");
   const routes = M.staticList(model);
-  for (const r of routes) out.push(`ip route ${r.prefix} ${r.nextHop}${r.distance !== undefined ? " " + r.distance : ""}`);
+  for (const r of routes) out.push(`ip route ${r.prefix.split("/")[0]} ${prefixToMask(+r.prefix.split("/")[1])} ${r.nextHop}${r.distance !== undefined ? " " + r.distance : ""}`);
   if (routes.length) out.push("!");
   const routes6 = M.staticList6(model);
   for (const r of routes6) out.push(`ipv6 route ${r.prefix} ${r.nextHop}`);

@@ -87,7 +87,7 @@ test("output filters: include, exclude, begin, section, chained, regular express
   assert.match(run("show running-config | begin interface eth1"), /^interface eth1/);
   assert.equal(run("show running-config | include (ETH|Eth)"), "", "case sensitive");
   assert.equal(run("show running-config | include (eth0|eth1)").split("\n").length >= 2, true);
-  assert.deepEqual(run("show running-config | section ^interface eth0").split("\n"), ["interface eth0", " ip address 10.0.0.1/24"]);
+  assert.deepEqual(run("show running-config | section ^interface eth0").split("\n"), ["interface eth0", " ip address 10.0.0.1 255.255.255.0"]);
   assert.deepEqual(run("show running-config | include ^interface | exclude eth1").split("\n"), ["interface eth0"]);
   assert.match(run("show running-config | include ["), /^% Invalid regular expression/);
   assert.match(run("show running-config | include"), /^% Incomplete command/);
