@@ -94,6 +94,7 @@ export class Rip {
     if (up) { if (!this.joined(ifname)) { this.log("rip", `${ifname} is up: RIP starts on it again`); this._ifUp(ifname); } return; }
     const s = this.ifs.get(ifname); if (!s) return;
     this.log("rip", `${ifname} lost carrier: routes through it and its own subnet now have metric 16`);
+    if (this.heard) for (const [gw, at] of [...this.heard]) if (at === ifname) { this.heard.delete(gw); this.net.logbus?.ripNeighbor(this.node, gw, false, ifname); }
     s.wake = this._off(s.wake);
     for (const r of this.sorted()) if (r.iface === ifname && r.metric < INFINITY) this._delete(r);
     s.running = false;
@@ -214,7 +215,7 @@ export class Rip {
     if (rip.command !== "response") return;
     if (p.udp.sport !== RIP_PORT) { this.log("rip-drop", `response from ${p.src} not from port 520`); return; }
     if (!Object.values(this.node.ifaces).some(i => i.ip && inSubnet(p.src, i.net, i.mask))) { this.log("rip-drop", `${p.src} is not a neighbour`); return; }
-    if (this.net.logbus) { this.heard ||= new Set(); if (!this.heard.has(p.src)) { this.heard.add(p.src); this.net.logbus.ripNeighbor(this.node, p.src, true, ifname); } }   // logbus.js
+    if (this.net.logbus) { this.heard ||= new Map(); if (!this.heard.has(p.src)) { this.heard.set(p.src, ifname); this.net.logbus.ripNeighbor(this.node, p.src, true, ifname); } }   // logbus.js
     for (const e of rip.entries) this._rte(ifname, p.src, e);
   }
   _onRequest(ifname, p, rip) {

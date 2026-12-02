@@ -153,3 +153,54 @@ test("applySpec: shutdown, banner and logging changes are applied in place: noth
   net.run(net.time + 30);
   assert.equal(device.ifaces[eth].link.up, true); assert.ok(device.ospf.neighbors().some(n => n.iface === eth && n.state === "Full"), "the adjacency forms again");
 });
+
+const example = n => JSON.parse(fs.readFileSync(new URL(`../../examples/${n}/spec.json`, import.meta.url)));
+const collect = (net, bus, device) => { const out = []; bus.listen(device, m => out.push(m)); return out; };
+
+test("messages: port-security violation (restrict and shutdown), err-disable and recovery", () => {
+  for (const [violation, sev, mnemonic] of [["restrict", 5, "PSECURE_VIOLATION"], ["shutdown", 2, "PSECURE_VIOLATION"]]) {
+    const spec = example("port-security"); spec.nodes.find(n => n.name === "SW1").portSecurity.p1.violation = violation;
+    const net = Network.fromSpec(spec), bus = new LogBus().attach(net), got = collect(net, bus, "SW1");
+    ping(net, "A", "10.0.0.3"); ping(net, "B", "10.0.0.3");
+    const v = got.find(m => m.facility === "PORT_SECURITY");
+    assert.ok(v && v.severity === sev && v.mnemonic === mnemonic, `${violation}: ${JSON.stringify(got.map(m => m.line))}`);
+    if (violation === "shutdown") {
+      assert.ok(got.some(m => m.facility === "PM" && m.mnemonic === "ERR_DISABLE" && m.severity === 4), "err-disable is reported");
+      assert.ok(got.some(m => m.facility === "LINK" && /err-disabled/.test(m.text)), "the port's link goes down with the cause named");
+      net.node("SW1").errdisableRecover("p1", "psecure-violation");
+      assert.ok(got.some(m => m.mnemonic === "ERR_RECOVER"), "recovery is reported");
+    }
+  }
+});
+
+test("messages: RIP neighbours are heard and time out", () => {
+  const net = Network.fromSpec(example("rip-chain")), bus = new LogBus().attach(net), got = collect(net, bus, "R2");
+  net.run(60);
+  assert.ok(got.filter(m => m.facility === "RIP" && m.mnemonic === "NEIGHBOR" && /up/.test(m.text)).length >= 2, JSON.stringify(got.map(m => m.line)));
+  const link = net.links.find(l => [l.a.node.name, l.b.node.name].includes("R1") && [l.a.node.name, l.b.node.name].includes("R2"));
+  net.setLink(`${link.a.node.name}:${link.a.name}`, false);
+  net.run(net.time + 400);
+  assert.ok(got.some(m => m.facility === "RIP" && /down/.test(m.text)), "the neighbour behind the cut cable timed out");
+});
+
+test("messages: spanning tree port states and topology changes", () => {
+  const net = Network.fromSpec(example("loop-with-stp")), bus = new LogBus().attach(net);
+  const sw = net.spec.nodes.filter(n => n.kind === "switch").map(n => n.name), seen = sw.flatMap(n => collect(net, bus, n));
+  net.run(60);
+  const all = sw.flatMap(n => bus.history(n));
+  assert.ok(all.some(m => m.facility === "SPANTREE" && m.mnemonic === "PORTSTATE" && /to forwarding/.test(m.text)), "ports reach forwarding");
+  assert.ok(all.some(m => m.facility === "SPANTREE" && m.mnemonic === "TOPOTRAP"), "a topology change is seen");
+  void seen;
+});
+
+test("messages: a router's DHCP server that cannot honour a request says so", () => {
+  const spec = {version: 1, nodes: [
+    {name: "R", kind: "router", ifaces: {eth0: "10.0.0.1/24"}, services: {dhcp: {range: ["10.0.0.100", "10.0.0.100"], lease: 3600, router: "10.0.0.1"}}},
+    {name: "SW", kind: "switch"}, {name: "A", kind: "host", ifaces: {eth0: "dhcp"}}, {name: "B", kind: "host", ifaces: {eth0: "dhcp"}}],
+    links: [["R:eth0", "SW:p1"], ["A:eth0", "SW:p2"], ["B:eth0", "SW:p3"]]};
+  assert.deepEqual(validateSpec(spec).errors, []);
+  const net = Network.fromSpec(spec), bus = new LogBus().attach(net);
+  net.run(40);
+  const got = bus.history("R");
+  assert.ok(got.some(m => m.facility === "DHCPD" && m.severity === 4 && /no address available/.test(m.text)), JSON.stringify(got.map(m => m.line)));
+});
