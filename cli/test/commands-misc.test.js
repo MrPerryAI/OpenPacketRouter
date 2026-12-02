@@ -52,7 +52,7 @@ test("ip default-gateway works on a switch that has VLAN interfaces", () => {
   const before = node(b, "SW1").gw, svi = Object.values(node(b, "SW1").ifaces)[0].split("/")[0].split(".").slice(0, 3).join("."), gw = `${svi}.250`;
   ok(s, `ip default-gateway ${gw}`);
   assert.equal(node(b, "SW1").gw, gw);
-  assert.match(s.exec("ip default-gateway 192.0.2.1").output, /^% node "SW1": gateway 192\.0\.2\.1 is not on any of its subnets/);
+  assert.match(s.exec("ip default-gateway 192.0.2.1").output, /^% node "SW1": next hop 192\.0\.2\.1 is not on any of its subnets/);
   ok(s, "no ip default-gateway");
   assert.equal(node(b, "SW1").gw, undefined);
   assert.ok(before === undefined || before);
