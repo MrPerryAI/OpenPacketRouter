@@ -4,7 +4,7 @@
 //   - A router runs OSPF on the interfaces its `networks` list names (an interface name, or a prefix that holds
 //     the interface's address). Its router ID is `routerId`, or its highest interface address.
 //   - Every interface is a broadcast network (Ethernet) or, with `interfaces.<if>.type: "point-to-point"`, a
-//     point-to-point one. Defaults: hello 10 s, dead 40 s, retransmit 5 s, priority 1, cost 10.
+//     point-to-point one. Defaults: hello 10 s, dead 40 s, retransmit 5 s, priority 1, cost derived from interface bandwidth.
 //   - Packets are IP protocol 89 with TTL 1. Hellos go to 224.0.0.5 (MAC 01:00:5e:00:00:05). On a broadcast
 //     network Database Description, Link State Request and direct acknowledgments are unicast to the neighbor,
 //     flooded updates go to 224.0.0.5 (from the DR and BDR) or to 224.0.0.6, the DR/BDR group (from the others);
@@ -26,15 +26,16 @@
 //     outside that area (12.4.3: into the backbone only intra-area routes; not for a route whose way out is through
 //     the target area) and computes inter-area routes (16.2) from the backbone's summaries.
 //
-// Not modeled: stub areas, virtual links, authentication, 
+// Not modeled: virtual links,
 // demand circuits, non-broadcast and point-to-multipoint networks, LSA aging out of the database (only the
 // 30 minute refresh of our own LSAs), checksums (LSAs carry none), multi-packet LSUs, ECMP forwarding.
 
 import {intToIp, ipToInt, parseCidr, inSubnet} from "./addr.js";
+import {lsaLength, signOspf, verifyOspf} from "./ospf-auth.js";
 
 export const OSPF_ALL_SPF = "224.0.0.5", OSPF_ALL_SPF_MAC = "01:00:5e:00:00:05";
 export const OSPF_ALL_DR = "224.0.0.6", OSPF_ALL_DR_MAC = "01:00:5e:00:00:06";
-export const OSPF_DEFAULTS = {hello: 10, dead: 40, retransmit: 5, priority: 1, cost: 10};
+export const OSPF_DEFAULTS = {hello: 10, dead: 40, retransmit: 5, priority: 1, referenceBandwidth: 100};
 const TYPES = ["broadcast", "point-to-point"];
 const MAX_AGE = 3600, MAX_AGE_DIFF = 900, MIN_LS_INTERVAL = 5, MIN_LS_ARRIVAL = 1, MAXAGE_KEEP = 60, ABR_TASK_DELAY = 5, SPF_DELAY = 0.05, SPF_HOLD_INIT = 0.05, SPF_HOLD_MAX = 5, REFRESH = 1800, INITIAL_SEQ = 0x80000001;
 const ST = {Down: 0, Init: 1, "2-Way": 2, ExStart: 3, Exchange: 4, Loading: 5, Full: 6};
@@ -44,7 +45,17 @@ const AREA0 = "0.0.0.0", LS_INFINITY = 0xffffff;
 const normArea = a => { if (typeof a === "number" || /^\d+$/.test(String(a))) { const n = +a; return [n >>> 24, (n >> 16) & 255, (n >> 8) & 255, n & 255].join("."); } return String(a); };
 const ipLt = (a, b) => ipToInt(a) < ipToInt(b);
 const cmpIp = (a, b) => ipToInt(a) - ipToInt(b);
-const lsaSize = l => 20 + (l.type === 1 ? 4 + 12 * l.body.links.length : l.type === 2 ? 4 + 4 * l.body.attached.length : l.type === 3 || l.type === 4 ? 8 : 16);
+const E_BIT = 0x02, N_BIT = 0x08;
+
+// Stub/NSSA are a teaching model: follows the published standard / documented behaviour, not compared frame-for-frame with real equipment.
+const areaOptions = type => type === "stub" ? 0 : type === "nssa" ? N_BIT : E_BIT;
+
+export function interfaceBandwidth(node, name) {
+  const port = node.ifaces[name], physical = port.parent ? node.ifaces[port.parent] : port;
+  if (port.serial) return node.bandwidth[name] ?? (port.link?.serial?.clockRate ?? port.serial.clockRate ?? 1544000) / 1000;
+  return node.bandwidth[name] ?? node.bandwidth[physical.name] ??
+    1000 * (physical.link?.ethernetSpeed ?? physical.ethernet?.speed ?? physical.ratedSpeed ?? 1000);
+}
 
 export class Ospf {
   /** cfg: {routerId?, networks: [ifname | "a.b.c.d/len"], passive?: [ifname], interfaces?: {ifname: {type, priority, cost, hello, dead, retransmit}}} */
@@ -54,14 +65,16 @@ export class Ospf {
     this.networks = (cfg.networks || []).map(x => { const m = typeof x === "object" ? x.network : x; return {m: m.includes("/") ? parseCidr(m) : m, area: typeof x === "object" && x.area !== undefined ? normArea(x.area) : AREA0}; });
     this.opts = cfg.interfaces || {};
     this.defaultOriginate = cfg.defaultOriginate;
-    this.referenceBandwidth = cfg.referenceBandwidth;
+    this.referenceBandwidth = cfg.referenceBandwidth ?? OSPF_DEFAULTS.referenceBandwidth;
+    this.areaConfig = new Map(Object.entries(cfg.areas || {}).map(([a, settings]) => [normArea(a), settings]));
+    this.authConfigured = [...this.areaConfig.values(), ...Object.values(this.opts)].some(o => o.authentication && o.authentication !== "null");
     this.passive = new Set(cfg.passive || []);
     // ranges: [{area, network: "10.1.0.0/16", notAdvertise?}]: an ABR summarizes the intra-area routes of `area` inside the prefix as one summary LSA (12.4.3)
     this.ranges = (cfg.ranges || []).map(r => { const c = parseCidr(r.network); return {area: normArea(r.area), net: c.net, mask: c.mask, notAdvertise: !!r.notAdvertise}; });
     for (const [n, o] of Object.entries(this.opts)) if (o.type !== undefined && !TYPES.includes(o.type)) throw new Error(`${node.name}: ${n} type must be one of ${TYPES.join(", ")}`);
     // redistribute: [{source: "connected" | "static", metric?: 20, metricType?: 2}] makes this router an ASBR (type 5 LSAs)
     this.redist = (cfg.redistribute || []).map(r => ({source: r.source, metric: r.metric ?? 20, eType: r.metricType ?? 2}));
-    this.externals = new Map(); this.asbrSummaries = new Map(); this.asbrs = new Map();
+    this.externals = new Map(); this.summaries = new Map(); this.asbrSummaries = new Map(); this.asbrs = new Map();
     this.cfgRouterId = cfg.routerId || null;
     this.rid = null;
     this.ifs = new Map();                    // ifname -> interface state
@@ -118,10 +131,14 @@ export class Ospf {
   }
   _ifUp(ifname) {
     const a = this.node.ifaces[ifname], o = this.opts[ifname] || {};
-    const parent = a.parent ? this.node.ifaces[a.parent] : a;
-    const bandwidth = a.serial ? (a.link?.serial?.clockRate ?? a.serial.clockRate ?? 1544000) / 1e6 : parent.ethernet?.speed ?? 1000;
-    const cost = this.referenceBandwidth ? Math.min(65535, Math.max(1, Math.round(this.referenceBandwidth / bandwidth))) : OSPF_DEFAULTS.cost;
-    const i = {name: ifname, area: this.areaOf(ifname), ip: a.ip, mask: intToIp(a.mask), net: a.net, prefix: a.prefix, type: o.type || (a.serial ? "point-to-point" : "broadcast"),   // a serial line is point-to-point (cable.js)
+    const area = this.areaOf(ifname), areaConfig = this.areaConfig.get(area);
+    const bandwidth = interfaceBandwidth(this.node, ifname);
+    const cost = Math.min(65535, Math.max(1, Math.floor(this.referenceBandwidth * 1000 / bandwidth)));
+    const md5Keys = o.messageDigestKeys || {};
+    const i = {name: ifname, area, areaType: areaConfig?.type ?? "normal", bandwidth,
+      authType: o.authentication ?? areaConfig?.authentication ?? "null", authKey: o.authenticationKey, md5Keys,
+      txKeyId: Object.keys(md5Keys).map(Number).sort((a, b) => b - a)[0],
+      ip: a.ip, mask: intToIp(a.mask), net: a.net, prefix: a.prefix, type: o.type || (a.serial ? "point-to-point" : "broadcast"),
       priority: o.priority ?? OSPF_DEFAULTS.priority, cost: o.cost ?? cost,
       hello: o.hello ?? OSPF_DEFAULTS.hello, dead: o.dead ?? (o.hello ? o.hello * 4 : OSPF_DEFAULTS.dead), rxmt: o.retransmit ?? OSPF_DEFAULTS.retransmit,
       passive: this.passive.has(ifname), state: "Down", dr: "0.0.0.0", bdr: "0.0.0.0", nbrs: new Map(), running: true, tHello: null, tWait: null, tAck: null, acks: [], changed: false};
@@ -148,11 +165,13 @@ export class Ospf {
   }
   _sendHello(i) {
     const nb = [...i.nbrs.values()].filter(n => ST[n.state] >= ST.Init).map(n => n.rid).sort(cmpIp);
-    this._send(i, OSPF_ALL_SPF, {type: "hello", mask: i.mask, helloInterval: i.hello, options: 2, priority: i.priority, deadInterval: i.dead,
+    this._send(i, OSPF_ALL_SPF, {type: "hello", mask: i.mask, helloInterval: i.hello, options: areaOptions(i.areaType), priority: i.priority, deadInterval: i.dead,
       dr: i.dr, bdr: i.bdr, neighbors: nb}, 24 + 20 + 4 * nb.length);
   }
   _send(i, dst, body, size) {
     const a = this.node.ifaces[i.name], ospf = {version: 2, routerId: this.routerId(), area: i.area, ...body, size};
+    const failure = signOspf(ospf, i, this.net.time);
+    if (failure) { this.log("ospf-drop", `${body.type} on ${i.name}: ${failure}`); return; }
     const ip = {src: i.ip, dst, ttl: 1, proto: "ospf", ospf};
     if (dst === OSPF_ALL_SPF || dst === OSPF_ALL_DR)
       return this.node.send(i.name, {src: a.mac, dst: dst === OSPF_ALL_SPF ? OSPF_ALL_SPF_MAC : OSPF_ALL_DR_MAC, type: "ipv4", ip});
@@ -171,8 +190,11 @@ export class Ospf {
     if (o.area !== i.area) { this.log("ospf-drop", `${o.type} from ${p.src}: area ${o.area}, ${ifname} is in area ${i.area}`); return; }
     if (i.type === "broadcast" && !inSubnet(p.src, i.net, ipToInt(i.mask))) { this.log("ospf-drop", `${o.type} from ${p.src}: not on ${ifname}'s subnet`); return; }
     if (o.routerId === this.routerId()) { this.log("ospf-drop", `${o.type} from ${p.src}: same router ID ${o.routerId} as mine`); return; }
-    if (o.type === "hello") return this._onHello(i, p, o);
     const n = i.nbrs.get(p.src);
+    const failure = verifyOspf(o, i, n?.authSequence);
+    if (failure) { this.log("ospf-drop", `${o.type} from ${p.src} on ${ifname}: ${failure}`); return; }
+    if (n && i.authType === "md5") n.authSequence = o.auth.sequence;
+    if (o.type === "hello") return this._onHello(i, p, o);
     if (!n) { this.log("ospf-drop", `${o.type} from ${p.src}: not a known neighbor`); return; }
     if (o.type === "dd") this._onDD(i, n, o);
     else if (o.type === "lsr") this._onLsr(i, n, o);
@@ -181,12 +203,17 @@ export class Ospf {
     this._settle(i);
   }
   _onHello(i, p, h) {
+    if ((h.options & (E_BIT | N_BIT)) !== areaOptions(i.areaType)) {
+      this.log("ospf-drop", `hello from ${p.src} on ${i.name}: E/N area options do not match ${i.areaType} area ${i.area}`);
+      return;
+    }
     if (i.type === "broadcast" && h.mask !== i.mask) { this.log("ospf-drop", `hello from ${p.src}: mask ${h.mask} ≠ ${i.mask}`); return; }
     if (h.helloInterval !== i.hello || h.deadInterval !== i.dead) { this.log("ospf-drop", `hello from ${p.src}: timers ${h.helloInterval}/${h.deadInterval} ≠ ${i.hello}/${i.dead}`); return; }
     let n = i.nbrs.get(p.src);
     if (!n) {
       n = {ip: p.src, rid: h.routerId, prio: h.priority, dr: h.dr, bdr: h.bdr, state: "Down", i, tInact: null, tRxmt: null, tDD: null,
         reqList: new Map(), rxmt: new Map(), summary: [], iAmMaster: false, ddSeq: 0, lastDD: null, lastRecv: null};
+      if (i.authType === "md5") n.authSequence = h.auth.sequence;
       i.nbrs.set(p.src, n);
     }
     const old = {prio: n.prio, isDr: n.dr === n.ip, isBdr: n.bdr === n.ip};
@@ -270,7 +297,7 @@ export class Ospf {
   }
   _emitDD(i, n) {
     const d = n.lastDD;
-    this._send(i, this._to(i, n), {type: "dd", mtu: 1500, options: 2, flags: {...d.flags}, seq: d.seq, headers: d.headers.map(h => ({...h}))}, 24 + 8 + 20 * d.headers.length);
+    this._send(i, this._to(i, n), {type: "dd", mtu: 1500, options: areaOptions(i.areaType), flags: {...d.flags}, seq: d.seq, headers: d.headers.map(h => ({...h}))}, 24 + 8 + 20 * d.headers.length);
   }
   /** Until the neighbor answers, the initial DD (ExStart) and, on the master, every DD (Exchange) is resent each retransmit interval. */
   _armDD(i, n) {
@@ -280,9 +307,10 @@ export class Ospf {
       if (n.state === "ExStart" || (n.state === "Exchange" && n.iAmMaster)) { this._emitDD(i, n); this._armDD(i, n); }
     });
   }
-  _hdr(l) { return {type: l.type, id: l.id, adv: l.adv, seq: l.seq, age: l.age ?? this._age(l)}; }   // a received LSA carries its age; a database entry computes it
+  _hdr(l) { return {type: l.type, id: l.id, adv: l.adv, seq: l.seq, age: l.age ?? this._age(l),
+    ...(this.authConfigured && l.body ? {length: lsaLength(l), options: this._lsaOptions(l)} : {})}; }   // a received LSA carries its age; a database entry computes it
   _nextDD(i, n, ms) {
-    const chunk = n.summary.splice(0, MAX_DD_HEADERS);
+    const chunk = n.summary.splice(0, MAX_DD_HEADERS - (i.authType === "md5" ? 1 : 0));
     n.lastDD = {flags: {i: false, m: n.summary.length > 0, ms}, seq: n.ddSeq, headers: chunk};
     this._emitDD(i, n);
     if (ms) this._armDD(i, n);
@@ -317,6 +345,7 @@ export class Ospf {
     }
     n.lastRecv = {seq: d.seq, i: f.i, m: f.m, ms: f.ms};
     for (const h of d.headers) {
+      if (!this._allowsLsa(h.type, i)) return this._seqMismatch(i, n, "LSA type is not allowed in this area");
       const k = key(i.area, h.type, h.id, h.adv), mine = this.lsdb.get(k);
       if (!mine || this._cmp(h, this._hdr(mine)) > 0) n.reqList.set(k, h);
     }
@@ -344,21 +373,23 @@ export class Ospf {
     const out = [];
     for (const q of r.requests) {
       const l = this.lsdb.get(key(i.area, q.type, q.id, q.adv));
-      if (!l) { this.log("ospf-nbr", `${n.rid} asks for an LSA we don't have`); return this._seqMismatch(i, n, "bad LS request"); }
+      if (!l || !this._inScope(l, i)) { this.log("ospf-nbr", `${n.rid} asks for an LSA we don't have`); return this._seqMismatch(i, n, "bad LS request"); }
       out.push(l);
     }
     this._sendLsu(i, this._to(i, n), out);
   }
   _sendLsu(i, dst, lsas) {
     if (!lsas.length) return;
-    this._send(i, dst, {type: "lsu", lsas: lsas.map(l => ({type: l.type, id: l.id, adv: l.adv, seq: l.seq, age: Math.min(MAX_AGE, this._age(l) + 1), body: l.body}))},
-      24 + 4 + lsas.reduce((s, l) => s + lsaSize(l), 0));
+    this._send(i, dst, {type: "lsu", lsas: lsas.map(l => ({type: l.type, id: l.id, adv: l.adv, seq: l.seq, age: Math.min(MAX_AGE, this._age(l) + 1), body: l.body,
+      ...(i.authType !== "null" ? {options: this._lsaOptions(l)} : {})}))},
+      24 + 4 + lsas.reduce((s, l) => s + lsaLength(l), 0));
   }
 
   // ----- flooding (13) -----
   _onLsu(i, n, u) {
     if (ST[n.state] < ST.Exchange) return;
     for (const rl of u.lsas) {
+      if (!this._allowsLsa(rl.type, i)) continue;
       const k = key(i.area, rl.type, rl.id, rl.adv), mine = this.lsdb.get(k);
       const rMax = rl.age >= MAX_AGE;
       if (rMax && !mine && ![...this.ifs.values()].some(x => [...x.nbrs.values()].some(m => m.state === "Exchange" || m.state === "Loading"))) { this._ack(i, n, rl); continue; }
@@ -390,7 +421,7 @@ export class Ospf {
   _flood(lsa, from) {
     const k = key(lsa.area, lsa.type, lsa.id, lsa.adv); let back = false;
     for (const i of this.ifs.values()) {
-      if (lsa.type !== 5 && i.area !== lsa.area) continue;
+      if (!this._inScope(lsa, i)) continue;
       let added = false;
       for (const n of i.nbrs.values()) {
         if (ST[n.state] < ST.Exchange) continue;
@@ -470,7 +501,16 @@ export class Ospf {
   _isMaxAge(l) { return l.maxAge || this._age(l) >= MAX_AGE; }
   _name(l) { return l.type === 1 ? `router LSA of ${l.adv}` : l.type === 2 ? `network LSA ${l.id} (DR ${l.adv})` : l.type === 3 ? `summary LSA ${l.id} of ${l.adv}` : l.type === 4 ? `ASBR summary LSA for ${l.id} of ${l.adv}` : `external LSA ${l.id} of ${l.adv}`; }
   /** Does an LSA belong in the database exchange with a neighbor on interface i? */
-  _inScope(l, i) { return l.type === 5 || l.area === i.area; }
+  _inScope(l, i) { return this._allowsLsa(l.type, i) && (l.type === 5 || l.area === i.area); }
+  _allowsLsa(type, i) {
+    if (type === 4 || type === 5) return i.areaType === "normal";
+    if (type === 7) return i.areaType === "nssa";
+    return type >= 1 && type <= 3;
+  }
+  _lsaOptions(l) {
+    if (l.type === 7) return l.body.propagate ? N_BIT : 0;    // the same bit is P in a Type-7 LSA
+    return areaOptions(this.areaConfig.get(l.area)?.type) & E_BIT;
+  }
   /** >0 if a is the more recent instance (13.1). Both need seq and age. */
   _cmp(a, b) {
     if (a.seq !== b.seq) return a.seq > b.seq ? 1 : -1;
@@ -531,13 +571,24 @@ export class Ospf {
   /** As an ABR, one summary LSA (type 3) per prefix the table reaches outside the area, and one type 4 per ASBR, in every area (12.4.3). */
   _originateSummaries(force = false) {
     this.discards = [];
-    if (this.isAbr() && !this._backboneActive()) return;    // cut off from the backbone: not an ABR any more, nothing is originated or flushed
+    if (this.isAbr() && !this._backboneActive()) {
+      for (const l of this.lsdb.values()) if (l.type === 3 && l.id === "0.0.0.0" && l.self && !l.maxAge && this.areaConfig.get(l.area)?.type) {
+        this.summaries.delete(`${l.area}|${l.id}`);
+        l.maxAge = true; l.tRefresh = this._off(l.tRefresh); this._flood(l, null); this._spf();
+      }
+      return;
+    }    // cut off from the backbone: not an ABR any more, nothing is originated or flushed
     const want = new Map(), wantAsbr = new Map(), attached = new Set();
     // may route r (reached by `kind`/`area`, out of `hops`) be advertised into area t?
     const ok = (t, r) => (r.kind === "intra" ? r.area !== t : t !== AREA0 && r.kind === "inter") && !(r.hops?.length && !r.direct && r.hops.every(h => this.ifs.get(h.iface)?.area === t));
     if (this.isAbr()) for (const t of this.areas()) {
-      for (const r of this.table || []) {
-        if (r.cost >= LS_INFINITY || !ok(t, r)) continue;
+      const area = this.areaConfig.get(t);
+      if (area?.type === "stub" || (area?.type === "nssa" && area.noSummary)) {
+        const k = `${t}|0.0.0.0`;
+        want.set(k, {mask: "0.0.0.0", metric: area.defaultCost ?? 1}); attached.add(k);
+      }
+      if (!area?.noSummary) for (const r of this.table || []) {
+        if (r.cost >= LS_INFINITY || (area?.type && r.mask === "0.0.0.0") || !ok(t, r)) continue;
         const rng = r.kind === "intra" && this.ranges.find(g => g.area === r.area && (ipToInt(r.net) & g.mask) >>> 0 === g.net >>> 0 && ipToInt(r.mask) >>> 0 >= g.mask >>> 0);
         if (rng) {   // covered by a range: only the range is advertised, at the largest cost of the routes inside it; notAdvertise hides them all
           if (rng.notAdvertise) continue;
@@ -549,7 +600,7 @@ export class Ospf {
         const k = `${t}|${r.net}`, cur = want.get(k);
         if (!cur || r.cost < cur.metric) { want.set(k, {mask: r.mask, metric: r.cost}); if (r.direct) attached.add(k); else attached.delete(k); }
       }
-      for (const [rid, r] of this.asbrs) {
+      if (!area?.type) for (const [rid, r] of this.asbrs) {
         if (r.cost >= LS_INFINITY || !ok(t, r)) continue;
         wantAsbr.set(`${t}|${rid}`, {mask: "0.0.0.0", metric: r.cost});
       }
@@ -613,7 +664,8 @@ export class Ospf {
       if (transit) links.push({type: "transit", id: i.dr, data: i.ip, metric: i.cost});
       else links.push({type: "stub", id: intToIp(i.net), data: i.mask, metric: i.cost});
     }
-    return {abr: this.isAbr() && this._backboneActive(), asbr: !!this.defaultOriginate || this.redist.length > 0, links};
+    return {abr: this.isAbr() && this._backboneActive(),
+      asbr: this.areaConfig.get(area)?.type !== "stub" && (!!this.defaultOriginate || this.redist.length > 0 || !!this.translating), links};
   }
   /** Body of the network LSA we'd originate for interface address `id`, or null (not the DR, or alone). */
   _networkBody(id) {
@@ -782,7 +834,8 @@ export class Ospf {
   }
   /** [{iface, area, state, type, cost, priority, dr, bdr, passive}]  (dr, bdr: addresses, "0.0.0.0" when none) */
   interfaces() {
-    return [...this.ifs.values()].sort((a, b) => a.name.localeCompare(b.name)).map(i => ({iface: i.name, area: i.area, state: i.state, type: i.type, cost: i.cost, priority: i.priority, dr: i.dr, bdr: i.bdr, passive: i.passive}));
+    return [...this.ifs.values()].sort((a, b) => a.name.localeCompare(b.name)).map(i => ({iface: i.name, area: i.area, areaType: i.areaType, state: i.state, type: i.type, cost: i.cost, bandwidth: i.bandwidth,
+      authentication: i.authType, ...(i.authType === "md5" ? {keyIds: Object.keys(i.md5Keys).map(Number)} : {}), priority: i.priority, dr: i.dr, bdr: i.bdr, passive: i.passive}));
   }
   /** [{network, cost, via: [{gw, iface}], type: "intra" | "inter" | "e1" | "e2"}]; an E2 route's cost is its external metric */
   describe() {

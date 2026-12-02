@@ -254,12 +254,12 @@ export class Switch extends Device {
 }
 
 export class IpNode extends Device {
-  constructor(net, name, kind, {ifaces = {}, gw = null, routes = [], services = {}, ospf = null, rip = null, ripng = null, acl = null, nat = null, lldp = null, vrrp = null, ifaces6 = null, routes6 = [], gw6 = null, ra = null, slaac = null, dad = false, media = null, encapsulation = null, clockRate = null, ports = [], nameServer = null} = {}) {
+  constructor(net, name, kind, {ifaces = {}, gw = null, routes = [], services = {}, ospf = null, rip = null, ripng = null, acl = null, nat = null, lldp = null, vrrp = null, ifaces6 = null, routes6 = [], gw6 = null, ra = null, slaac = null, dad = false, media = null, encapsulation = null, clockRate = null, ports = [], nameServer = null, bandwidth = {}} = {}) {
     super(net, name, kind);
     this.nameServer = nameServer;      // the resolver (spec key nameServer; `ip name-server`): asked first, before a DNS server learned from DHCP
     this.forwarding = kind === "router";
     // ports: a hardware model's fixed ports (models.js [{name, media}]): they exist cabled or not, in the model's order; a serial one is point-to-point
-    for (const p of ports) this.addIface(p.name, {fixed: true, media: p.media, ...(p.media === "serial" ? {serial: {encap: encapsulation?.[p.name] ?? "hdlc", clockRate: clockRate?.[p.name] ?? null, dce: false}} : {})});
+    for (const p of ports) this.addIface(p.name, {fixed: true, media: p.media, ratedSpeed: p.speed, ...(p.media === "serial" ? {serial: {encap: encapsulation?.[p.name] ?? "hdlc", clockRate: clockRate?.[p.name] ?? null, dce: false}} : {})});
     // media {"s0/0": "serial"}, encapsulation {"s0/0": "ppp"}, clockRate {"s0/0": 64000}: serial interfaces (cable.js, teaching model)
     for (const [n, cidr] of Object.entries(ifaces)) this.addAddr(n, cidr, media && media[n] === "serial" ? {serial: {encap: encapsulation?.[n] ?? "hdlc", clockRate: clockRate?.[n] ?? null, dce: false}} : {});
     this.routes = routes.map(([dst, target, distance]) => ({...parseCidr(dst), ...(/^\d+\.\d+\.\d+\.\d+$/.test(target) ? {via: target} : {exit: target}), distance}));
@@ -269,6 +269,7 @@ export class IpNode extends Device {
     this.pending = new Map();          // next-hop ip -> {iface, frames: [ip packets], tries}
     this.nextPort = 33000;
     this.sockets = new Set();         // UDP ports a client app has open (no "port unreachable" for these)
+    this.bandwidth = bandwidth;
     this.ospf = ospf ? new Ospf(this, ospf) : null;   // OSPFv2 (ospf.js)
     this.rip = rip ? new Rip(this, rip) : null;   // RIPv2 (rip.js)
     this.acl = acl ? new Acl(acl) : null;         // access lists (acl.js)
@@ -726,8 +727,8 @@ export class Network {
     net.spec = spec;
     net.autoDhcp = autoDhcp;   // interfaces in DHCP mode start their client by themselves when the network starts and when carrier returns (dhcp.js)
     for (const n of spec.nodes) {
-      const opts = {ifaces: n.ifaces, ipRouting: n.ipRouting, channels: n.channels, gw: n.gw, routes: n.routes || [], services: n.services || {}, ospf: n.ospf, rip: n.rip, ripng: n.ripng, acl: n.acl, nat: n.nat, vrrp: n.vrrp, ifaces6: n.ifaces6, routes6: n.routes6 || [], gw6: n.gw6, ra: n.ra, slaac: n.slaac, dad: n.dad, lldp: n.lldp, forwardLldp: n.forwardLldp, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, agingTime: n.agingTime, portSecurity: n.portSecurity, stormControl: n.stormControl, dhcpSnooping: n.dhcpSnooping, media: n.media, encapsulation: n.encapsulation, clockRate: n.clockRate, nameServer: n.nameServer,
-        ports: nodeModelPorts(n).map(x => ({name: x.name, media: mediaOf(n, x.name)}))};
+      const opts = {ifaces: n.ifaces, ipRouting: n.ipRouting, channels: n.channels, gw: n.gw, routes: n.routes || [], services: n.services || {}, ospf: n.ospf, rip: n.rip, ripng: n.ripng, acl: n.acl, nat: n.nat, vrrp: n.vrrp, ifaces6: n.ifaces6, routes6: n.routes6 || [], gw6: n.gw6, ra: n.ra, slaac: n.slaac, dad: n.dad, lldp: n.lldp, forwardLldp: n.forwardLldp, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, agingTime: n.agingTime, portSecurity: n.portSecurity, stormControl: n.stormControl, dhcpSnooping: n.dhcpSnooping, media: n.media, encapsulation: n.encapsulation, clockRate: n.clockRate, nameServer: n.nameServer, bandwidth: n.bandwidth,
+        ports: nodeModelPorts(n).map(x => ({name: x.name, media: mediaOf(n, x.name), speed: x.speed}))};
       const device = ({switch: () => net.addSwitch(n.name, opts), router: () => net.addRouter(n.name, opts), host: () => net.addHost(n.name, opts), server: () => net.addServer(n.name, opts)})[n.kind]();
       attachManagement(device.l3 || device, n.management, n.acl);
     }
