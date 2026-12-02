@@ -6,6 +6,8 @@ export const EXAMPLES = [
   {id: "loop-with-stp", title: "Switch triangle, with spanning tree"},
   {id: "vlans", title: "Two VLANs across a trunk"},
   {id: "dhcp-router", title: "DHCP, then a router"},
+  {id: "dhcp-dns-web", title: "DHCP, then DNS, then a web page by name"},
+  {id: "dhcp-two-lans", title: "A router as DHCP server for two LANs"},
   {id: "bottleneck", title: "A 1 Mbit bottleneck"},
   {id: "tcp", title: "TCP across a router"},
 ];

@@ -22,6 +22,8 @@ Each guide says what the lab shows, the commands to try and what you should see.
 | [Two LANs, a router and DNS](routed-lan-dns.md) | The basics of routing: ARP for the gateway, forwarding between subnets, traceroute, and DNS. |
 | [DHCP on the same LAN, then a router](dhcp-router.md) | A host with no address gets one automatically, then uses the router DHCP told it about. |
 | [DHCP through a relay](dhcp-relay.md) | Why a router does not forward DHCP broadcasts, and how a relay hands them to a server on another network. |
+| [DHCP, then DNS, then a web page by name](dhcp-dns-web.md) | The chain a client follows to open a page by name: DHCP gives an address and a DNS server, a real DNS query answers the name, then the connection. |
+| [A router as DHCP server for two LANs](dhcp-two-lans.md) | One router serving two LANs with one pool each, chosen by the interface a request arrives on. |
 | [A 1 Mbit bottleneck](bottleneck.md) | What happens when a fast sender meets a slow link with a small queue: frames get dropped. |
 | [TCP across a router](tcp.md) | The TCP handshake, an echo, a clean close, and what a refused port and a silent host look like. |
 | [OSPF with three areas](ospf-areas.md) | How OSPF splits a network into areas, how ABRs pass summaries between areas. |

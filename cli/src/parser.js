@@ -21,7 +21,7 @@ export function compile(files) {
           if (!type) problems.push(`${where}: argument ${w} has unknown type "${tname}"`);
           return {arg: w, type: type || {test: () => false, hint: w, help: ""}};
         }
-        if (!/^-?[a-z0-9][a-z0-9.-]*$/.test(w)) problems.push(`${where}: "${w}" is neither a keyword nor an ARGUMENT`);
+        if (!/^[/-]?[a-z0-9][a-z0-9.-]*$/.test(w)) problems.push(`${where}: "${w}" is neither a keyword nor an ARGUMENT`);
         return {lit: w};
       });
       if (tokens.slice(0, -1).some(t => t.type?.rest)) problems.push(`${where}: a rest argument must be last`);

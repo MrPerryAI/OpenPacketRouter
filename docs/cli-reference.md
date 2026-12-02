@@ -121,7 +121,7 @@ Selecting an interface; turning it off and on; addresses; shaping.
 | `no description` | interface | all devices | Remove the note |
 | `ip address PREFIX` | interface | routers, hosts, servers, switches | IPv4 settings of this interface. With `address`: Set the interface's IPv4 address. |
 | `ip address ADDRESS MASK` | interface | routers, hosts, servers, switches | Network mask, like 255.255.255.0 |
-| `ip address dhcp` | interface | routers, hosts, servers | Ask a DHCP server for an address |
+| `ip address dhcp` | interface | routers, hosts, servers, switches | Ask a DHCP server for an address |
 | `no ip address` | interface | routers, hosts, servers, switches | Remove the interface's address |
 | `shape rate RATE burst BYTES limit QUEUE` | interface | all devices | Limit how fast this interface sends (token bucket). With `rate`: Sending rate; `burst`: Bytes that may leave back to back; `limit`: Queue size in bytes: more waiting than this is dropped. |
 | `no shape` | interface | all devices | Send at full speed again |
@@ -237,6 +237,8 @@ What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo, discard a
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
+| `ip name-server ADDRESS` | config | routers, hosts, servers | IPv4 settings. With `name-server`: The DNS server this device asks to turn host names into addresses (it overrides one learned from DHCP). |
+| `no ip name-server` | config | routers, hosts, servers | Undo a setting. With `name-server`: Stop using a configured DNS server (one learned from DHCP still applies). |
 | `ip dns server` | config | routers, hosts, servers | IPv4 settings. With `dns`: DNS service; `server`: Answer DNS questions for the names set with ip host. |
 | `no ip dns server` | config | routers, hosts, servers | Undo a setting. With `server`: Stop answering DNS questions (and forget the names). |
 | `ip host NAME ADDRESS` | config | routers, hosts, servers | A name this device's DNS server answers |
@@ -244,7 +246,7 @@ What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo, discard a
 | `ip dhcp pool NAME` | config | routers, hosts, servers | DHCP server. With `pool`: Create or change a pool of addresses to hand out (the first pool serves this device's own network). |
 | `no ip dhcp pool NAME` | config | routers, hosts, servers | Delete a pool |
 | `range FIRST LAST` | DHCP pool | all devices | Addresses to hand out |
-| `netmask MASK` | DHCP pool | all devices | Mask for a relayed network's pool |
+| `netmask MASK` | DHCP pool | all devices | Mask of this pool's network (default: the mask of the interface it is on; 255.255.255.0 for a relayed network) |
 | `default-router ADDRESS` | DHCP pool | all devices | Gateway to tell clients about |
 | `dns-server ADDRESS` | DHCP pool | all devices | DNS server to tell clients about |
 | `lease SECONDS` | DHCP pool | all devices | How long a client may keep its address |
@@ -252,9 +254,9 @@ What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo, discard a
 | `no default-router` | DHCP pool | all devices | Tell clients no gateway |
 | `no dns-server` | DHCP pool | all devices | Tell clients no DNS server |
 | `no lease` | DHCP pool | all devices | Default lease time |
-| `ip helper-address ADDRESS` | interface | routers | IPv4 settings of this interface. With `helper-address`: Relay DHCP requests heard on this interface to a server. |
-| `no ip helper-address` | interface | routers | Undo a setting. With `helper-address`: Stop relaying DHCP on this interface. |
-| `no ip helper-address ADDRESS` | interface | routers | Undo a setting. With `helper-address`: Stop relaying DHCP on this interface |
+| `ip helper-address ADDRESS` | interface | routers, switches | IPv4 settings of this interface. With `helper-address`: Relay DHCP requests heard on this interface to a server (repeat for more servers; other interfaces are served locally if a pool matches). |
+| `no ip helper-address` | interface | routers, switches | Undo a setting. With `helper-address`: Stop relaying DHCP on this interface. |
+| `no ip helper-address ADDRESS` | interface | routers, switches | Undo a setting. With `helper-address`: Stop relaying DHCP on this interface |
 | `service tcp-echo PORT` | config | routers, hosts, servers | Programs this device runs. With `tcp-echo`: Listen on a TCP port and send back what arrives. |
 | `no service tcp-echo PORT` | config | routers, hosts, servers | Stop a program. With `tcp-echo`: Stop the TCP echo service on a port. |
 | `service tcp-discard PORT` | config | routers, hosts, servers | Programs this device runs. With `tcp-discard`: Listen on a TCP port and read what arrives without answering. |
@@ -269,6 +271,7 @@ What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo, discard a
 | `no service syslog` | config | routers, hosts, servers | Stop a program. With `syslog`: Stop collecting log messages. |
 | `service tcp-slow PORT` | config | routers, hosts, servers | Programs this device runs. With `tcp-slow`: Listen on a TCP port with a small receive buffer; the application reads nothing for one second. |
 | `no service tcp-slow PORT` | config | routers, hosts, servers | Stop a program. With `tcp-slow`: Stop the TCP slow-reader service on a port. |
+| `clear ip dhcp binding TARGET` | privileged | routers, hosts, servers | Reset a table. With `ip`: IPv4; `dhcp`: DHCP server; `binding`: Forget what this server has handed out (clients keep their address until they renew). |
 
 ### Rip
 
@@ -447,7 +450,7 @@ Show commands. Every one also takes | json, | include WORD and | exclude WORD.
 | `show access-lists NAME` | user, privileged | routers, switches | Packet filters, their rules and where they are applied |
 | `show ip nat translations` | user, privileged | routers | Address translation. With `translations`: The fixed mappings and the flows being translated now. |
 | `show ip nat statistics` | user, privileged | routers | Interfaces, rules and how often the table was used |
-| `show ip dhcp binding` | user, privileged | routers, hosts, servers | DHCP server. With `binding`: Addresses this server has handed out. |
+| `show ip dhcp binding` | user, privileged | routers, hosts, servers | DHCP server. With `binding`: Addresses this server has handed out: client, pool, lease time and time left. |
 | `show mac address-table` | user, privileged | switches | MAC addresses. With `address-table`: Which port each MAC address was seen on. |
 | `show mac address-table aging-time` | user, privileged | switches | MAC addresses. With `address-table`: Which port each MAC address was seen on. With `aging-time`: How long an unused entry is kept before it is forgotten. |
 | `show port-security` | user, privileged | switches | Limits on how many hosts a switch port accepts, and the violations so far |
@@ -459,16 +462,17 @@ Show commands. Every one also takes | json, | include WORD and | exclude WORD.
 | `show vlan id VLAN` | user, privileged | switches | VLANs. With `id`: One VLAN. |
 | `show vlan brief` | user, privileged | switches | VLANs. With `brief`: VLANs with their access ports, and the trunks. |
 | `show vlan` | user, privileged | switches | VLANs |
+| `show ip dhcp pool` | user, privileged | routers, hosts, servers | Each pool: its network, range, options, lease time and how many addresses are in use |
+| `show hosts` | user, privileged | routers, hosts, servers | The name servers this device asks (configured, and from DHCP) and the names its own DNS service answers |
 
 ### Exec
 
-Commands that run something on the device now (ping, traceroute) instead of reading or changing configuration. Each takes | json like a show command.
+Commands that run something on the device now instead of reading or changing configuration: ping and traceroute (by address or by host name), and on a PC or server the command-prompt tools ipconfig, nslookup and tracert. Each takes | json like a show command.
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
-| `ping ADDRESS` | user, privileged | routers, hosts, servers, switches | Send one echo request from this device and wait for the reply |
+| `ping HOST` | user, privileged | routers, hosts, servers, switches | Send one echo request from this device and wait for the reply |
 | `ping ADDRESS` | user, privileged | routers, hosts, servers | Send one echo request from this device and wait for the reply |
-| `traceroute ADDRESS` | user, privileged | routers, hosts, servers, switches | List the routers on the way to an address, one probe per hop |
 | `ping ADDRESS OPTIONS` | user, privileged | routers, hosts, servers, switches | Send one echo request from this device and wait for the reply |
 | `ping ADDRESS OPTIONS` | user, privileged | routers, hosts, servers | Send one echo request from this device and wait for the reply |
 | `wait SECONDS` | user, privileged | routers, hosts, servers, switches | Let simulated time pass (timers fire, MAC entries age, protocols converge) |
@@ -477,6 +481,14 @@ Commands that run something on the device now (ping, traceroute) instead of read
 | `clear arp` | privileged | routers, hosts, servers, switches | Empty a table or counter. With `arp`: Forget every learned IPv4 / IPv6 neighbor address (they are learned again as traffic needs them). |
 | `clear mac address-table dynamic` | privileged | switches | Empty a table or counter. With `mac`: MAC addresses; `address-table`: The switch's table of which port each MAC address was seen on; `dynamic`: Every learned entry (they are learned again from the next frames). |
 | `clear counters` | privileged | routers, hosts, servers, switches | Empty a table or counter. With `counters`: Start the frame counts of this device's interfaces (show interfaces) from zero. |
+| `traceroute HOST` | user, privileged | routers, hosts, servers, switches | List the routers on the way to an address, one probe per hop |
+| `tracert HOST` | user, privileged | hosts, servers | Same as traceroute: list the routers on the way to an address |
+| `ipconfig` | user, privileged | hosts, servers | Show this computer's IP settings: address, mask, gateway |
+| `ipconfig /all` | user, privileged | hosts, servers | Show this computer's IP settings: address, mask, gateway. With `/all`: Everything: MAC address, DHCP lease and its timers, DNS servers. |
+| `ipconfig /renew` | user, privileged | hosts, servers | Show this computer's IP settings: address, mask, gateway. With `/renew`: Renew the DHCP lease (ask for a new one when there is none). |
+| `ipconfig /release` | user, privileged | hosts, servers | Show this computer's IP settings: address, mask, gateway. With `/release`: Give the DHCP lease back and drop the address. |
+| `nslookup NAME` | user, privileged | routers, hosts, servers | Ask the name server for a host name's address (a real DNS query on the wire) |
+| `nslookup NAME SERVER` | user, privileged | routers, hosts, servers | Ask the name server for a host name's address (a real DNS query on the wire) |
 
 ### Ospf
 
@@ -879,7 +891,17 @@ ip dhcp pool POOL1
 !
 end
 DHCP#show ip dhcp binding | json
-[]
+[
+  {
+    "mac": "02:00:00:00:00:02",
+    "ip": "10.0.0.100",
+    "pool": "POOL1",
+    "lease": 3600,
+    "bound": 0.006,
+    "expires": 3600.006,
+    "remaining": 3599.998
+  }
+]
 ```
 
 ### Refused commands

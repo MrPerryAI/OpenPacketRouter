@@ -65,8 +65,8 @@ test("password-only enable, line idle timer, clock, DNS lookup and SSH prerequis
   const ssh = execute(s, "show ip ssh | json").json;
   assert.deepEqual(ssh, {enabled: true, version: 2, modulus: 2048, identity: "R1.training.example", transport: "none"});
   const lookup = s.exec("missing");
-  assert.ok(lookup.delayMs > 0);
-  assert.match(lookup.output, /Trying missing.training.example/);
+  assert.equal(lookup.delayMs, undefined, "no fake lookup delay: the answer is the real lookup's");
+  assert.match(lookup.output, /Unknown command "missing"[^]*missing\.training\.example[^]*no name server configured/);
   execute(s, "configure terminal", "no ip domain-lookup", "line console 0", "exec-timeout 0 2", "end");
   assert.equal(s.exec("missing").delayMs, undefined);
   assert.match(s.exec("missing").output, /Unknown word at/);
@@ -154,7 +154,7 @@ test("management settings can be cleared and domain lookup can be re-enabled", (
     "no ip domain-lookup", "ip domain-lookup", "line vty 0 4", "login local", "no login",
     "access-class 9 in", "no access-class", "end");
   assert.deepEqual(b.spec().nodes.find(n => n.name === "SW1").management, {vty: {last: 4}});
-  assert.equal(s.exec("missing").delayMs, 250);
+  assert.match(s.exec("missing").output, /Unknown command "missing"/);   // lookups are on again: it is asked of the name server (none here), with no fake delay
 });
 
 test("reloading a device disconnects its other local and remote sessions", () => {

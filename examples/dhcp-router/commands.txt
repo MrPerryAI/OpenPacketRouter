@@ -61,4 +61,7 @@ ip route 0.0.0.0/0 10.1.0.1
 ip dns server
 ip host www.school.lan 10.1.0.53
 !
+service tcp-http 80
+http page / Welcome%20to%20the%20school%20web%20server.%0A
+!
 end

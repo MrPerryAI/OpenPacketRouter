@@ -1,0 +1,7 @@
+[
+  {"do": "dhcp", "src": "PC1"},
+  {"do": "nslookup", "src": "PC1", "name": "www.school.lan"},
+  {"do": "ping", "src": "PC1", "dst": "www.school.lan"},
+  {"do": "tcp", "src": "PC1", "dst": "www.school.lan", "port": 80, "http": "/about"},
+  {"do": "ping", "src": "PC1", "dst": "nope.school.lan"}
+]

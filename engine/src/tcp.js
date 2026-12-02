@@ -23,6 +23,7 @@
 // Servers: services.tcp = {"7": "echo"} listens on port 7 and echoes what it receives, then closes when
 // the client does; {"9": "discard"} reads and acknowledges but never answers.
 
+import {resolve} from "./apps.js";
 import {credentialDigest, lineCredential, managementPort, matchesCredential, remoteLine} from "./management.js";
 
 const seg = (conn, flags, len = 0, extra = {}) => conn.node.sendIp({src: conn.laddr, dst: conn.raddr, ttl: 64, proto: "tcp",
@@ -273,10 +274,10 @@ function httpServe(conn, t) {
 }
 
 /** Client side: connect, send `size` bytes, read the echo, close. Returns the result object. */
-export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, discard = false, pause = 0, http = null, exchange = null} = {}) {
+export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, discard = false, pause = 0, http = null, exchange = null, host = null, body = false} = {}) {
   const device = net.node(srcName), node = device.kind === "switch" ? device.l3 : device;
   if (!node) return {ok: false, error: "no IP interface"};
-  const req = exchange?.wire ?? (http === null ? null : httpRequest(http, dst)); if (req) size = req.length;
+  const req = exchange?.wire ?? (http === null ? null : httpRequest(http, host ?? dst)); if (req) size = req.length;
   if (size > MAX_WRITE) return {ok: false, error: `a write is limited to ${MAX_WRITE} bytes (ten segments)`};
   const route = node.route(dst); if (!route) return {ok: false, error: "no route"};
   const laddr = node.ifaces[route.iface].ip, lport = node.nextPort++;
@@ -298,7 +299,7 @@ export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, di
       if (received >= exchange.responseLength) { done(exchange.result); closeConn(conn); }
     }
     else if (!exchange && req !== null && ev === "data") conn.rx = (conn.rx || "") + (d || "");
-    else if (!exchange && req !== null && ev === "eof") { const i = (conn.rx || "").indexOf("\r\n\r\n"); done({ok: true, from: dst, status: +(conn.rx.split(" ")[1]), bytes: i < 0 ? 0 : conn.rx.length - i - 4}); }
+    else if (!exchange && req !== null && ev === "eof") { const i = (conn.rx || "").indexOf("\r\n\r\n"); done({ok: true, from: dst, status: +(conn.rx.split(" ")[1]), bytes: i < 0 ? 0 : conn.rx.length - i - 4, ...(body ? {body: i < 0 ? "" : conn.rx.slice(i + 4)} : {})}); }
     else if (ev === "data") { done({ok: true, from: dst, bytes: n}); closeConn(conn); }
     else if (ev === "refused") done({ok: false, error: "refused", from: dst});
     else if (ev === "reset") done({ok: false, error: "reset", from: dst});
@@ -323,6 +324,12 @@ export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, di
 /** The `tcp` action: connect, send `size` bytes, read the echo, close (against a `discard` service: wait `pause` s after the write, then close). `wire` lists the TCP segments on the client's cable. */
 export function tcpAction(net, a) {
   const client = net.node(a.src), wire = [], inWin = [];
+  let dst = a.dst, named = {};
+  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(dst) && !String(dst).includes(":")) {   // a host name: a DNS query first (UDP 53), then the connection to what it answered
+    const r = resolve(net, a.src, dst);
+    if (!r.ok) { net.settle(a.settle ?? 1); return {ok: false, error: r.error, wire: [], name: dst, ...(r.server ? {server: r.server} : {})}; }
+    named = {name: dst, address: r.address, server: r.server}; dst = r.address;
+  }
   const tap = (node, ifname, f) => {
     if (f.type !== "ipv4" || f.ip.proto !== "tcp") return;
     const out = node === client, inn = node.ifaces[ifname].peer.node === client;
@@ -330,9 +337,9 @@ export function tcpAction(net, a) {
     if (inn && f.ip.tcp.win !== undefined) inWin.push(f.ip.tcp.win);   // the receiver's advertised window, only on a limited-buffer service
   };
   (net.taps ||= new Set()).add(tap);
-  const r = tcpRequest(net, a.src, a.dst, a.port, {size: a.size ?? 100, timeout: a.timeout ?? 5, discard: a.discard === true, pause: a.pause ?? 0, http: a.http ?? null});
+  const r = tcpRequest(net, a.src, dst, a.port, {host: named.name, size: a.size ?? 100, timeout: a.timeout ?? 5, discard: a.discard === true, pause: a.pause ?? 0, http: a.http ?? null, body: a.body === true});
   net.settle(a.settle ?? 1); net.taps.delete(tap);
-  return {...r, wire, ...(inWin.length ? {win: inWin} : {})};   // `win`: advertised windows of the segments arriving at the client
+  return {...r, ...named, wire, ...(inWin.length ? {win: inWin} : {})};   // `win`: advertised windows of the segments arriving at the client
 }
 
 

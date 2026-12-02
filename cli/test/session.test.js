@@ -89,7 +89,7 @@ test("a DHCP pool stays visible while it is incomplete, and reaches the spec whe
   assert.equal(b.spec().nodes.find(n => n.name === "DNS").services.dhcp, undefined);
   assert.match(s.exec("do show running-config").output, /ip dhcp pool LAN/);
   ok(s, "range 10.1.0.100 10.1.0.120"); ok(s, "lease 600");
-  assert.deepEqual(b.spec().nodes.find(n => n.name === "DNS").services.dhcp, {range: ["10.1.0.100", "10.1.0.120"], lease: 600});
+  assert.deepEqual(b.spec().nodes.find(n => n.name === "DNS").services.dhcp, {name: "LAN", range: ["10.1.0.100", "10.1.0.120"], lease: 600});   // the pool keeps its name through the spec
 });
 
 test("switch ports: access, trunk, spanning tree, shutdown", () => {

@@ -9,9 +9,11 @@ interface eth0
  ip address 10.0.1.1/24
 !
 interface eth0.10
+ encapsulation dot1q 10
  ip address 10.0.10.1/24
 !
 interface eth0.20
+ encapsulation dot1q 20
  ip address 10.0.20.1/24
 !
 end

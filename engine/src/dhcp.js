@@ -6,66 +6,136 @@
 //   - no answer: the client sends up to `tries` DISCOVERs, `interval` seconds apart, then gives up;
 //   - broadcasts nobody listens to are dropped silently (no ICMP for broadcast, like Linux).
 // Leases outlive cache flushes: they are server state, not caches.
+//
+// Beyond that validated first exchange the engine also models, as a TEACHING MODEL that validate/dhcp does not compare with
+// Linux frame for frame: lease time and expiry on the server, renewal at T1 (unicast REQUEST), rebinding at T2 (broadcast
+// REQUEST) and expiry on the client, RELEASE, NAK, one pool per directly attached subnet (chosen by the interface the request
+// arrived on, or by giaddr when relayed), several relay targets per interface, and a client that starts by itself when its
+// interface has carrier (the "dhcp" mode of an interface). The timers follow RFC 2131 (T1 = 1/2, T2 = 7/8 of the lease).
 
 import {BROADCAST_MAC, ipToInt, intToIp, parseCidr, inSubnet} from "./addr.js";
 
 const BCAST_IP = "255.255.255.255";
+const OFFER_HOLD = 10;            // seconds a server keeps an offered address for the client that was offered it
+const INFINITE = 0xffffffff;      // a lease time that never expires
+const maskLen = m => ipToInt(m).toString(2).replace(/0/g, "").length;
 
 /**
- * The DHCP server service on a node: services.dhcp = {range: [first, last], lease?: s, router?, dns?} for its own
- * subnet, plus optional `pools: [{range, mask, router?, dns?}]` for subnets reached through a relay (giaddr).
+ * The DHCP server service on a node: services.dhcp = {range: [first, last], lease?: s, router?, dns?, name?, mask?} for the
+ * first pool, plus optional `pools: [{range, mask?, router?, dns?, lease?, name?}]`. A pool serves the subnet its range is in:
+ * a request that arrives on an interface of that subnet, or a relayed one (giaddr) from it. A router can therefore serve several
+ * directly attached networks with one pool each. Per-pool `lease` wins over the first pool's, which wins over 3600 s.
+ * Replies are (offer | ack | nak); the binding table is node.dhcpBindings (see dhcpBindings()).
  */
 export function dhcpServer(node, cfg, excluded = []) {
   const ranges = excluded.map(([lo, hi]) => [ipToInt(lo), ipToInt(hi)]);
-  const iface = Object.values(node.ifaces).find(i => i.ip && inSubnet(cfg.range[0], i.net, i.mask));
-  if (!iface) throw new Error(`${node.name}: DHCP range ${cfg.range.join("-")} is on none of its subnets`);
-  const pools = [{range: cfg.range, mask: iface.mask, router: cfg.router, dns: cfg.dns},
-    ...(cfg.pools || []).map(q => ({...q, mask: ipToInt(q.mask ?? "255.255.255.0")}))];
-  const leases = node.dhcpLeases || (node.dhcpLeases = new Map());   // chaddr -> ip
-  const poolFor = req => req.giaddr
-    ? pools.slice(1).find(q => inSubnet(q.range[0], (ipToInt(req.giaddr) & q.mask) >>> 0, q.mask))
-    : pools[0];
+  const home = r => Object.values(node.ifaces).find(i => i.ip && inSubnet(r[0], i.net, i.mask) && inSubnet(r[1], i.net, i.mask));
+  if (!home(cfg.range)) throw new Error(`${node.name}: DHCP range ${cfg.range.join("-")} is on none of its subnets`);
+  const pools = [cfg, ...(cfg.pools || [])].map((q, i) => ({...q, name: q.name ?? `POOL${i + 1}`, lease: q.lease ?? (i ? cfg.lease : undefined) ?? 3600,
+    mask: q.mask !== undefined ? ipToInt(q.mask) : (home(q.range)?.mask ?? ipToInt("255.255.255.0"))}));
+  const leases = node.dhcpLeases || (node.dhcpLeases = new Map());         // chaddr -> ip (active leases)
+  const bindings = node.dhcpBindings || (node.dhcpBindings = new Map());   // chaddr -> {mac, ip, pool, lease, bound, expires}
+  const offers = node.dhcpOffers || (node.dhcpOffers = new Map());         // chaddr -> {ip, until}: an address held for a client between OFFER and REQUEST
+  const now = () => node.net.time;
+  const taken = (ip, mac) => [...leases].some(([m, a]) => a === ip && m !== mac) || [...offers].some(([m, o]) => m !== mac && o.ip === ip && o.until > now());
+  const usable = (q, number) => number >= ipToInt(q.range[0]) && number <= ipToInt(q.range[1]) && !ranges.some(([lo, hi]) => number >= lo && number <= hi);
   const pick = (mac, q) => {
     const start = ipToInt(q.range[0]), end = ipToInt(q.range[1]);
-    const previous = leases.get(mac), number = previous === undefined ? null : ipToInt(previous);
-    if (number !== null && number >= start && number <= end && !ranges.some(([lo, hi]) => number >= lo && number <= hi)) return previous;
-    const used = new Set(leases.values());
+    const previous = leases.get(mac), held = offers.get(mac);
+    for (const keep of [previous, held && held.until > now() ? held.ip : undefined])
+      if (keep !== undefined && usable(q, ipToInt(keep)) && !taken(keep, mac)) return keep;
     for (let a = start; a <= end; a++) {
       const excludedEnd = ranges.reduce((last, [lo, hi]) => a >= lo && a <= hi ? Math.max(last, hi) : last, a - 1);
       if (excludedEnd >= a) a = excludedEnd;
-      else if (!used.has(intToIp(a)) && !node.owns(intToIp(a))) return intToIp(a);
+      else if (!taken(intToIp(a), mac) && !node.owns(intToIp(a))) return intToIp(a);
     }
     return null;
   };
-  const reply = (kind, req, yiaddr, q) => {
-    const payload = {dhcp: kind, xid: req.xid, chaddr: req.chaddr, yiaddr, server: iface.ip, giaddr: req.giaddr ?? null,
-      mask: intToIp(q.mask), router: q.router ?? null, dns: q.dns ?? null, lease: cfg.lease ?? 3600};
-    node.log("dhcp", `${kind.toUpperCase()} ${yiaddr} to ${req.chaddr}${req.giaddr ? ` via relay ${req.giaddr}` : ""}`);
+  const poolFor = (req, iface) => req.giaddr
+    ? pools.find(q => inSubnet(q.range[0], (ipToInt(req.giaddr) & q.mask) >>> 0, q.mask))
+    : pools.find(q => iface && iface.ip && inSubnet(q.range[0], iface.net, iface.mask) && inSubnet(q.range[1], iface.net, iface.mask));
+  const grant = (mac, ip, q) => {
+    const t = now(), b = {mac, ip, pool: q.name, lease: q.lease, bound: t, expires: q.lease >= INFINITE ? Infinity : t + q.lease};
+    leases.set(mac, ip); bindings.set(mac, b); offers.delete(mac);
+    if (b.expires !== Infinity) node.net._after(q.lease, () => {
+      if (bindings.get(mac) !== b) return;
+      bindings.delete(mac); leases.delete(mac); node.log("dhcp", `lease of ${ip} to ${mac} expired: the address is free again`);
+    }, true);
+  };
+  const reply = (kind, req, yiaddr, q, srv, iface) => {
+    const nak = kind === "nak";
+    const payload = {dhcp: kind, xid: req.xid, chaddr: req.chaddr, yiaddr, server: srv, giaddr: req.giaddr ?? null,
+      mask: nak ? null : intToIp(q.mask), router: nak ? null : q.router ?? null, dns: nak ? null : q.dns ?? null, lease: nak ? null : q.lease};
+    node.log("dhcp", `${kind.toUpperCase()} ${nak ? "to" : yiaddr + " to"} ${req.chaddr}${q.name ? ` (pool ${q.name})` : ""}${req.giaddr ? ` via relay ${req.giaddr}` : ""}`);
     if (req.giaddr) return node.sendIp({dst: req.giaddr, ttl: 64, proto: "udp", udp: {sport: 67, dport: 67, payload}});
-    node.send(iface.name, {src: iface.mac, dst: req.chaddr, type: "ipv4", ip: {src: iface.ip, dst: yiaddr, ttl: 64, proto: "udp",
+    node.send(iface.name, {src: iface.mac, dst: req.chaddr, type: "ipv4", ip: {src: srv, dst: nak ? BCAST_IP : yiaddr, ttl: 64, proto: "udp",
       udp: {sport: 67, dport: 68, payload}}});
   };
-  return payload => {
+  return (payload, p, ifname) => {
     if (!payload || !payload.dhcp) return undefined;
-    const q = poolFor(payload);
-    if (!q) { node.log("dhcp", `${payload.dhcp.toUpperCase()} via ${payload.giaddr}: no pool for that subnet`); return undefined; }
+    if (["offer", "ack", "nak"].includes(payload.dhcp)) return undefined;   // server-to-client messages are not for a server
+    const iface = ifname ? node.ifaces[ifname] : home(cfg.range);
+    const q = poolFor(payload, iface);
+    if (!q) { node.log("dhcp", `${payload.dhcp.toUpperCase()} ${payload.giaddr ? "via " + payload.giaddr : "on " + ifname}: no pool for that subnet`); return undefined; }
+    const srv = payload.giaddr && p && node.owns(p.dst) ? p.dst : iface.ip;
     if (payload.dhcp === "discover") {
       const ip = pick(payload.chaddr, q);
       if (!ip) { node.log("dhcp", `DISCOVER from ${payload.chaddr}: no address available`); return undefined; }
-      reply("offer", payload, ip, q);
-    } else if (payload.dhcp === "request" && payload.server === iface.ip) {
-      const ip = pick(payload.chaddr, q);
-      if (ip !== payload.requested) { node.log("dhcp", `REQUEST for ${payload.requested} from ${payload.chaddr}: not offered`); return undefined; }
-      leases.set(payload.chaddr, ip); reply("ack", payload, ip, q);
+      offers.set(payload.chaddr, {ip, until: now() + OFFER_HOLD});
+      reply("offer", payload, ip, q, srv, iface);
+    } else if (payload.dhcp === "request") {
+      if (payload.server && !node.owns(payload.server)) { offers.delete(payload.chaddr); return undefined; }   // the client took another server's offer
+      const wanted = payload.requested ?? payload.ciaddr, ip = pick(payload.chaddr, q);
+      if (ip !== wanted) {
+        node.log("dhcp", `REQUEST for ${wanted} from ${payload.chaddr}: not available`);
+        if (wanted && usable(q, ipToInt(wanted))) reply("nak", payload, "0.0.0.0", q, srv, iface);   // ours to refuse: the client starts over
+        return undefined;
+      }
+      grant(payload.chaddr, ip, q); reply("ack", payload, ip, q, srv, iface);
+    } else if (payload.dhcp === "release") {
+      if (leases.get(payload.chaddr) === payload.ciaddr) {
+        leases.delete(payload.chaddr); bindings.delete(payload.chaddr); offers.delete(payload.chaddr);
+        node.log("dhcp", `RELEASE of ${payload.ciaddr} from ${payload.chaddr}: the address is free again`);
+      }
     }
     return undefined;
   };
 }
 
+/** The server's active bindings: [{mac, ip, pool, lease, bound, expires, remaining}] (simulated seconds; expires and remaining are null for an infinite lease). */
+export function dhcpBindings(node) {
+  const t = node.net.time;
+  return [...(node.dhcpBindings || new Map()).values()].filter(b => b.expires > t).map(b =>
+    ({mac: b.mac, ip: b.ip, pool: b.pool, lease: b.lease, bound: b.bound, expires: b.expires === Infinity ? null : b.expires, remaining: b.expires === Infinity ? null : +(b.expires - t).toFixed(3)}));
+}
+
+/** The server's pools: [{name, interface, network, range, mask, router, dns, lease, size, leased}] (`interface` is null for a pool only reachable through a relay). */
+export function dhcpPoolInfo(node) {
+  const cfg = node.services && node.services.dhcp; if (!cfg) return [];
+  const active = dhcpBindings(node), ex = (node.services.dhcpExcluded || []).map(([a, b]) => [ipToInt(a), ipToInt(b)]);
+  return [cfg, ...(cfg.pools || [])].map((q, i) => {
+    const name = q.name ?? `POOL${i + 1}`, lo = ipToInt(q.range[0]), hi = ipToInt(q.range[1]);
+    const home = Object.values(node.ifaces).find(x => x.ip && inSubnet(q.range[0], x.net, x.mask) && inSubnet(q.range[1], x.net, x.mask));
+    const mask = q.mask ?? (home ? intToIp(home.mask) : "255.255.255.0"), prefix = maskLen(mask);
+    let size = 0; for (let a = lo; a <= hi; a++) if (!ex.some(([x, y]) => a >= x && a <= y)) size++;
+    return {name, interface: home ? home.name : null, network: `${intToIp((lo & ipToInt(mask)) >>> 0)}/${prefix}`, range: [...q.range], mask, router: q.router ?? null, dns: q.dns ?? null,
+      lease: q.lease ?? (i ? cfg.lease : undefined) ?? 3600, size, leased: active.filter(b => b.pool === name).length};
+  });
+}
+
+/** Forget every binding (`clear ip dhcp binding *`), or only the one for an address. Returns how many went. */
+export function dhcpClearBindings(node, ip = null) {
+  let n = 0;
+  for (const [mac, b] of [...(node.dhcpBindings || new Map())]) if (!ip || b.ip === ip) { node.dhcpBindings.delete(mac); node.dhcpLeases?.delete(mac); node.dhcpOffers?.delete(mac); n++; }
+  return n;
+}
+
 /**
  * A DHCP relay on a router, modeled on dnsmasq's relay mode (`--dhcp-relay=CLIENT_SIDE_ADDR,SERVER`; Debian and
  * Ubuntu busybox builds leave out `dhcprelay`): services.dhcpRelay = {server: "a.b.c.d", clients?: ["lan", ...]}
- * (default: every interface but the one toward the server).
+ * (default: every interface but the one toward the server), or {helpers: {"lan": ["a.b.c.d", "e.f.g.h"], ...}}: each listed
+ * interface relays to its own list of servers. A relay applies only to the interfaces it is configured on, so a router can
+ * serve one LAN itself and relay another.
  *   - requests from clients go to the server by unicast, 67 → 67, from the client-side address, which is also giaddr;
  *     so the router's ARP request on the server side says "tell <client-side address>", and the server, which can't
  *     learn its gateway from that, ARPs for it before answering;
@@ -73,64 +143,240 @@ export function dhcpServer(node, cfg, excluded = []) {
  */
 export function dhcpRelay(node, cfg) {
   const pending = new Map();                                // xid -> client interface
-  const towardServer = () => node.route(cfg.server)?.iface;
-  return (payload, p, ifname) => {
+  const towardServer = () => cfg.server && node.route(cfg.server)?.iface;
+  const targets = ifname => cfg.helpers ? (cfg.helpers[ifname] || [])
+    : cfg.server && !(ifname === towardServer() || (cfg.clients && !cfg.clients.includes(ifname))) ? [cfg.server] : [];
+  const relay = (payload, p, ifname) => {
     if (!payload || !payload.dhcp) return undefined;
     if (["discover", "request"].includes(payload.dhcp)) {
-      if (ifname === towardServer() || (cfg.clients && !cfg.clients.includes(ifname))) return undefined;
+      const to = targets(ifname);
+      if (!to.length) return undefined;
       const giaddr = payload.giaddr || node.ifaces[ifname].ip;
       pending.set(payload.xid, ifname);
-      node.log("dhcp-relay", `${payload.dhcp.toUpperCase()} from ${payload.chaddr} on ${ifname} → server ${cfg.server} (giaddr ${giaddr})`);
-      node.sendIp({src: giaddr, dst: cfg.server, ttl: 64, proto: "udp", udp: {sport: 67, dport: 67, payload: {...payload, giaddr}}});
-    } else if (["offer", "ack"].includes(payload.dhcp) && pending.has(payload.xid)) {
+      for (const server of to) {
+        node.log("dhcp-relay", `${payload.dhcp.toUpperCase()} from ${payload.chaddr} on ${ifname} → server ${server} (giaddr ${giaddr})`);
+        node.sendIp({src: giaddr, dst: server, ttl: 64, proto: "udp", udp: {sport: 67, dport: 67, payload: {...payload, giaddr}}});
+      }
+    } else if (["offer", "ack", "nak"].includes(payload.dhcp) && pending.has(payload.xid)) {
       const out = node.ifaces[pending.get(payload.xid)];
-      if (payload.dhcp === "ack") pending.delete(payload.xid);
+      if (payload.dhcp !== "offer") pending.delete(payload.xid);
       node.log("dhcp-relay", `${payload.dhcp.toUpperCase()} ${payload.yiaddr} for ${payload.chaddr} → unicast on ${out.name}`);
-      node.send(out.name, {src: out.mac, dst: payload.chaddr, type: "ipv4", ip: {src: out.ip, dst: payload.yiaddr, ttl: 64, proto: "udp",
+      node.send(out.name, {src: out.mac, dst: payload.chaddr, type: "ipv4", ip: {src: out.ip, dst: payload.dhcp === "nak" ? BCAST_IP : payload.yiaddr, ttl: 64, proto: "udp",
         udp: {sport: 67, dport: 68, payload}}});
     }
     return undefined;
   };
+  /** Does this message belong to the relay (a client's request heard on a relayed interface, or an answer to one it forwarded)? */
+  relay.handles = (payload, ifname) => !!payload && (["discover", "request"].includes(payload.dhcp) ? targets(ifname).length > 0 : pending.has(payload.xid));
+  return relay;
+}
+
+/** What answers on UDP 67 for a node: its relay for the interfaces it relays, its server for the rest (a router can do both). */
+export function dhcpPort67(node) {
+  const sv = node.services, server = sv.dhcp ? (node._dhcpd ||= dhcpServer(node, sv.dhcp, sv.dhcpExcluded)) : null;
+  const relay = sv.dhcpRelay ? (node._dhcpRelay ||= dhcpRelay(node, sv.dhcpRelay)) : null;
+  if (!server) return relay;
+  if (!relay) return server;
+  return (payload, p, ifname) => relay.handles(payload, ifname) ? relay(payload, p, ifname) : server(payload, p, ifname);
+}
+
+// ---------------------------------------------------------------- the client
+
+/** The client of one interface (node.dhcpClients: ifname → Client). States: discovering, requesting, bound, renewing, rebinding, failed, released. */
+class Client {
+  constructor(node, i, {tries = 3, interval = 1, persistent = false} = {}) {
+    Object.assign(this, {node, i, net: node.net, tries, interval, persistent, state: "init", gen: 0, leaseGen: 0, sent: 0, xid: 0, res: null});
+  }
+  after(dt, fn) { const g = this.gen; this.net._after(dt, () => { if (g === this.gen) fn(); }, true); }
+  raw(payload, src = "0.0.0.0") {
+    this.node.send(this.i.name, {src: this.i.mac, dst: BROADCAST_MAC, type: "ipv4", ip: {src, dst: BCAST_IP, ttl: 64, proto: "udp", udp: {sport: 68, dport: 67, payload}}});
+  }
+  newXid() { return this.xid = this.net._dhcpXid = ((this.net._dhcpXid || 0x1000) + 1); }
+  /** (Re)start from INIT: a new transaction, DISCOVER now, more after `interval` (explicit: `tries` of them; automatic: with growing gaps, for ever). */
+  start() {
+    this.gen++; this.state = "discovering"; this.sent = 0; this.res = null; this.newXid();
+    this.discover();
+  }
+  discover() {
+    if (this.state !== "discovering") return;
+    if (this.sent >= this.tries) { this.state = "failed"; this.node.log("dhcp", `no offer after ${this.tries} DISCOVERs`); return; }
+    this.sent++; this.node.log("dhcp", `DISCOVER (try ${this.sent})`);
+    this.raw({dhcp: "discover", xid: this.xid, chaddr: this.i.mac});
+    this.after(this.persistent ? Math.min(2 ** (this.sent - 1), 64) : this.interval, () => this.discover());
+  }
+  /** The frame hook: true when the frame was ours (an answer to the transaction this client has open). */
+  handle(ifname, f) {
+    const p = f.type === "ipv4" && f.ip.proto === "udp" && f.ip.udp.dport === 68 && f.ip.udp.payload, i = this.i;
+    if (ifname !== i.name || !p || !p.dhcp || p.xid !== this.xid || f.dst !== i.mac && f.dst !== BROADCAST_MAC) return false;
+    if (p.dhcp === "offer" && this.state === "discovering") {
+      this.state = "requesting"; this.node.log("dhcp", `OFFER ${p.yiaddr} from ${p.server}: requesting it`);
+      this.raw({dhcp: "request", xid: this.xid, chaddr: i.mac, requested: p.yiaddr, server: p.server});
+      if (this.persistent) this.after(2, () => { if (this.state === "requesting") { this.node.log("dhcp", "no ACK: starting over"); this.start(); } });
+    } else if (p.dhcp === "ack" && ["requesting", "renewing", "rebinding"].includes(this.state)) this.bind(p);
+    else if (p.dhcp === "nak" && ["requesting", "renewing", "rebinding"].includes(this.state)) {
+      this.node.log("dhcp", `NAK from ${p.server}: the server refused the address`);
+      if (this.state !== "requesting") { this.deconfigure("refused"); this.persistent = true; this.start(); }
+      else if (this.persistent) this.start();
+      else this.state = "failed";
+    }
+    return true;
+  }
+  bind(p) {
+    const i = this.i, node = this.node, t = this.net.time, prefix = parseCidr(`${p.yiaddr}/${maskLen(p.mask)}`);
+    const renewed = this.state !== "requesting";
+    this.state = "bound"; this.gen++; this.leaseGen++;
+    Object.assign(i, {ip: p.yiaddr, prefix: prefix.prefix, net: prefix.net, mask: prefix.mask});
+    node.routes = node.routes.filter(r => r.dhcp !== i.name);
+    if (p.router) node.routes.push({...parseCidr("0.0.0.0/0"), via: p.router, dhcp: i.name});
+    const lease = p.lease ?? 3600, finite = lease < INFINITE;
+    i.dhcpLease = {state: "bound", server: p.server, ip: p.yiaddr, mask: p.mask, router: p.router ?? null, dns: p.dns ?? null, lease, bound: t,
+      t1: finite ? t + lease / 2 : null, t2: finite ? t + lease * 0.875 : null, expires: finite ? t + lease : null};
+    node.log("dhcp", `ACK: ${p.yiaddr}/${prefix.prefix} from ${p.server}, lease ${p.lease} s${renewed ? " (renewed)" : ""}`);
+    this.res = {ok: true, ip: p.yiaddr, server: p.server, lease: p.lease};
+    this.persistent = true;
+    if (finite) this.timers(lease);
+  }
+  /** The lease clocks: renew at T1, rebind at T2, give up at the end. */
+  timers(lease) {
+    const g = this.leaseGen, at = (dt, fn) => this.net._after(dt, () => { if (g === this.leaseGen) fn(); }, true);
+    at(lease / 2, () => { if (this.state === "bound") { this.state = "renewing"; this.mark("renewing"); this.renew(); } });
+    at(lease * 0.875, () => { if (["bound", "renewing"].includes(this.state)) { this.state = "rebinding"; this.mark("rebinding"); this.rebind(); } });
+    at(lease, () => { if (this.state !== "released") { this.deconfigure("lease expired"); this.start(); } });
+  }
+  mark(state) { if (this.i.dhcpLease) this.i.dhcpLease.state = state; }
+  /** Renewing: unicast REQUEST to the server that gave the lease, again after half the time left until T2. */
+  renew() {
+    const l = this.i.dhcpLease, g = this.leaseGen; if (!l || this.state !== "renewing") return;
+    this.newXid();
+    this.node.log("dhcp", `renewing ${l.ip} with ${l.server} (REQUEST, unicast)`);
+    this.node.sendIp({src: l.ip, dst: l.server, ttl: 64, proto: "udp", udp: {sport: 68, dport: 67, payload: {dhcp: "request", xid: this.xid, chaddr: this.i.mac, ciaddr: l.ip}}});
+    const gap = Math.max(1, (l.t2 - this.net.time) / 2);
+    if (l.t2 !== null && this.net.time + gap < l.t2) this.net._after(gap, () => { if (g === this.leaseGen) this.renew(); }, true);
+  }
+  /** Rebinding: broadcast REQUEST from our address to any server, again after half the time left. */
+  rebind() {
+    const l = this.i.dhcpLease, g = this.leaseGen; if (!l || this.state !== "rebinding") return;
+    this.newXid();
+    this.node.log("dhcp", `rebinding ${l.ip} (REQUEST, broadcast)`);
+    this.raw({dhcp: "request", xid: this.xid, chaddr: this.i.mac, ciaddr: l.ip}, l.ip);
+    const gap = Math.max(1, ((l.expires ?? Infinity) - this.net.time) / 2);
+    if (l.expires !== null && this.net.time + gap < l.expires) this.net._after(gap, () => { if (g === this.leaseGen) this.rebind(); }, true);
+  }
+  /** Drop the address, its default route and the DNS server it came with. */
+  deconfigure(why) {
+    const i = this.i, node = this.node;
+    this.leaseGen++;
+    if (i.ip) node.log("dhcp", `${i.ip} removed from ${i.name} (${why})`);
+    for (const k of ["ip", "prefix", "net", "mask"]) delete i[k];
+    node.routes = node.routes.filter(r => r.dhcp !== i.name);
+    i.dhcpLease = null;
+  }
+  /** Carrier came back: ask to keep the lease we hold (rebinding), or start over. */
+  linkUp() {
+    if (this.state === "released") return;
+    const l = this.i.dhcpLease;
+    if (l && (l.expires === null || l.expires > this.net.time) && ["bound", "renewing", "rebinding"].includes(this.state)) {
+      this.state = "rebinding"; this.mark("rebinding"); this.rebind();
+    } else if (this.state !== "bound") { this.persistent = true; this.start(); }
+  }
+  release() {
+    const l = this.i.dhcpLease, node = this.node;
+    this.gen++; this.leaseGen++; this.state = "released";
+    if (!l) return false;
+    node.log("dhcp", `releasing ${l.ip} to ${l.server}`);
+    node.sendIp({src: l.ip, dst: l.server, ttl: 64, proto: "udp", udp: {sport: 68, dport: 67, payload: {dhcp: "release", xid: this.xid, chaddr: this.i.mac, ciaddr: l.ip}}});
+    this.net._after(0.2, () => this.deconfigure("released"), true);   // the RELEASE needs its ARP exchange first
+    return true;
+  }
+}
+
+/** The frame hook of a node's DHCP clients, called for every frame it receives: true when a client took the frame. */
+export function dhcpClientFrame(node, ifname, f) {
+  const c = node.dhcpClients && node.dhcpClients.get(ifname);
+  return !!c && c.handle(ifname, f);
+}
+/** Carrier change on an interface in DHCP mode (called by the node). */
+export function dhcpLinkChange(node, ifname, up) {
+  const c = node.dhcpClients && node.dhcpClients.get(ifname);
+  if (c && up && node.net.autoDhcp !== false) c.linkUp();
+}
+
+/** Start a client on every interface in DHCP mode (called when the node starts, if the network runs its clients by itself). */
+export function startDhcpClients(node) {
+  for (const i of Object.values(node.ifaces)) if (i.dhcp && !i.serial && i.mac) {
+    const map = node.dhcpClients ||= new Map();
+    if (!map.has(i.name)) map.set(i.name, new Client(node, i, {tries: Infinity, persistent: true}));
+    const c = map.get(i.name);
+    if (c.state === "init") c.start();
+  }
+}
+
+/** Every interface in DHCP mode with its lease: [{iface, state, ip, server, mask, router, dns, lease, bound, t1, t2, expires, remaining}]. */
+export function dhcpClientInfo(node) {
+  const t = node.net.time;
+  return Object.values(node.ifaces).filter(i => i.dhcp).map(i => {
+    const c = node.dhcpClients?.get(i.name), l = i.dhcpLease;
+    return {iface: i.name, state: l ? l.state : c ? (c.state === "init" ? "discovering" : c.state) : "idle", ip: i.ip ?? null,
+      ...(l ? {server: l.server, mask: l.mask, router: l.router, dns: l.dns, lease: l.lease, bound: l.bound, t1: l.t1, t2: l.t2, expires: l.expires,
+        remaining: l.expires === null ? null : +Math.max(0, l.expires - t).toFixed(3)} : {})};
+  });
+}
+
+/** True when no cabled client is still working toward an address (all bound, failed or released): warm-up loops stop on it. */
+export function dhcpSettled(net) {
+  for (const node of net.nodes.values()) for (const n of [node.l3 || node]) for (const c of n.dhcpClients?.values() || [])
+    if (["discovering", "requesting", "init"].includes(c.state) && (c.i.svi ? c.node.linkUp(c.i) : c.i.link && c.i.link.up !== false)) return false;
+  return true;
+}
+
+/** Let the clients that start by themselves finish (or run out of `max` simulated seconds). */
+export function dhcpWarmup(net, {max = 10} = {}) {
+  if (!net.autoDhcp || ![...net.nodes.values()].some(n => Object.values((n.l3 || n).ifaces).some(i => i.dhcp))) return;   // (nothing starts a clock on a network that has no client)
+  net._start();
+  net.run(net.time + max, () => dhcpSettled(net));
 }
 
 /**
- * Client action: get an address for `src`'s interface (default the first one marked "dhcp").
- * Returns {ok, ip, server, lease} and configures the interface, or {ok: false, error: "no offer"}.
+ * Client action: get an address for `src`'s interface (default the first one marked "dhcp"), the way `udhcpc -n -q -t TRIES -T INTERVAL` does.
+ * Returns {ok, ip, server, lease} and configures the interface, or {ok: false, error: "no offer"}. Scripting this on a network that has not
+ * started turns the automatic clients off (the script is the DHCP client); the lease then lives on, renewing and expiring like any other.
  */
 export function dhcp(net, src, {iface, tries = 3, interval = 1} = {}) {
+  if (!net.started) net.autoDhcp = false;
   const node = net.node(src);
   const i = iface ? node.ifaces[iface] : Object.values(node.ifaces).find(x => x.dhcp) || Object.values(node.ifaces)[0];
-  const xid = net._dhcpXid = ((net._dhcpXid || 0x1000) + 1);
-  let state = "discovering", res = null, sent = 0;
-  const bcast = payload => node.send(i.name, {src: i.mac, dst: BROADCAST_MAC, type: "ipv4",
-    ip: {src: "0.0.0.0", dst: BCAST_IP, ttl: 64, proto: "udp", udp: {sport: 68, dport: 67, payload}}});
-  const discover = () => {
-    if (state !== "discovering") return;
-    if (sent >= tries) { state = "failed"; node.log("dhcp", `no offer after ${tries} DISCOVERs`); return; }
-    sent++; node.log("dhcp", `DISCOVER (try ${sent})`);
-    bcast({dhcp: "discover", xid, chaddr: i.mac});
-    net._after(interval, discover);
-  };
-  node.rawHook = (ifname, f) => {
-    const p = f.type === "ipv4" && f.ip.proto === "udp" && f.ip.udp.dport === 68 && f.ip.udp.payload;
-    if (ifname !== i.name || !p || p.xid !== xid || f.dst !== i.mac && f.dst !== BROADCAST_MAC) return false;
-    if (p.dhcp === "offer" && state === "discovering") {
-      state = "requesting"; node.log("dhcp", `OFFER ${p.yiaddr} from ${p.server}: requesting it`);
-      bcast({dhcp: "request", xid, chaddr: i.mac, requested: p.yiaddr, server: p.server});
-    } else if (p.dhcp === "ack" && state === "requesting") {
-      state = "bound"; const prefix = parseCidr(`${p.yiaddr}/${maskLen(p.mask)}`);
-      Object.assign(i, {ip: p.yiaddr, prefix: prefix.prefix, net: prefix.net, mask: prefix.mask});
-      if (p.router) node.routes.push({...parseCidr("0.0.0.0/0"), via: p.router});
-      node.log("dhcp", `ACK: ${p.yiaddr}/${prefix.prefix} from ${p.server}, lease ${p.lease} s`);
-      res = {ok: true, ip: p.yiaddr, server: p.server, lease: p.lease};
-    }
-    return true;
-  };
-  try {
-    discover();
-    net.run(net.time + tries * interval + 0.5, () => res);
-    return res || {ok: false, error: "no offer"};
-  } finally { node.rawHook = null; }
+  const map = node.dhcpClients ||= new Map(), old = map.get(i.name);
+  if (old) { old.gen++; old.leaseGen++; }
+  const c = new Client(node, i, {tries, interval});
+  map.set(i.name, c);
+  c.start();
+  net.run(net.time + tries * interval + 0.5, () => c.res);
+  return c.res || {ok: false, error: "no offer"};
 }
 
-const maskLen = m => ipToInt(m).toString(2).replace(/0/g, "").length;
+/** Client action: send RELEASE for the interface's lease and drop the address (`ipconfig /release`). */
+export function dhcpRelease(net, src, {iface} = {}) {
+  const node = net.node(src), i = iface ? node.ifaces[iface] : Object.values(node.ifaces).find(x => x.dhcp);
+  if (!i || !i.dhcp) return {ok: false, error: "no interface in DHCP mode"};
+  const c = node.dhcpClients?.get(i.name);
+  if (!c || !i.dhcpLease) return {ok: false, error: "no lease to release", iface: i.name};
+  const released = i.dhcpLease.ip, server = i.dhcpLease.server;
+  c.release();
+  net.run(net.time + 0.5);
+  return {ok: true, iface: i.name, released, server};
+}
+
+/** Client action: renew the lease with its server (`ipconfig /renew`); with no lease, ask for one like `dhcp`. */
+export function dhcpRenew(net, src, {iface, timeout = 3} = {}) {
+  net._start();
+  const node = net.node(src), i = iface ? node.ifaces[iface] : Object.values(node.ifaces).find(x => x.dhcp);
+  if (!i || !i.dhcp) return {ok: false, error: "no interface in DHCP mode"};
+  const c = node.dhcpClients?.get(i.name);
+  if (!c || !i.dhcpLease || c.state === "released") return dhcp(net, src, {iface: i.name, tries: 3, interval: 1});
+  const before = i.dhcpLease.bound;
+  c.state = "renewing"; c.mark("renewing"); c.renew();
+  const done = () => c.state === "bound" && i.dhcpLease && i.dhcpLease.bound > before;
+  net.run(net.time + timeout, done);
+  if (done()) return {ok: true, ip: i.ip, server: i.dhcpLease.server, lease: i.dhcpLease.lease, renewed: true};
+  return {ok: false, error: "no answer from the DHCP server", iface: i.name};
+}

@@ -11,7 +11,7 @@ test("show ip dhcp snooping: trusted ports and drops, with a JSON form; round-tr
   const s = createSession(engineBackend(spec()), "SW");
   s.exec("enable");
   assert.match(s.exec("show ip dhcp snooping").output, /Trusted ports: p1/);
-  assert.deepEqual(JSON.parse(s.exec("show ip dhcp snooping | json").output), {enabled: true, trusted: ["p1"], dropped: {}});
+  assert.deepEqual(JSON.parse(s.exec("show ip dhcp snooping | json").output), {enabled: true, trusted: ["p1"], dropped: {p3: 5}});   // the clients start by themselves: the rogue server's answers (5 messages) are dropped on its untrusted port
   const cfg = s.exec("show running-config").output;
   assert.match(cfg, /^ip dhcp snooping$/m); assert.match(cfg, /interface p1\n ip dhcp snooping trust/);
 });

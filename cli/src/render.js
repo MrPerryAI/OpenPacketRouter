@@ -185,6 +185,7 @@ export function configLines(model, {kind, ports}) {
   if (routes6.length) out.push("!");
 
   const s = M.services(model);
+  if (s.nameServer) out.push(`ip name-server ${s.nameServer}`, "!");
   if (s.dns) {
     if (s.dns.enabled) out.push("ip dns server");
     for (const [name, ip] of Object.entries(s.dns.hosts)) out.push(`ip host ${name} ${ip}`);

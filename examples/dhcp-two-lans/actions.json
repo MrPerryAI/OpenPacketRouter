@@ -1,0 +1,8 @@
+[
+  {"do": "dhcp", "src": "PCA1"},
+  {"do": "dhcp", "src": "PCA2"},
+  {"do": "dhcp", "src": "PCB1"},
+  {"do": "dhcp", "src": "PCB2"},
+  {"do": "ping", "src": "PCA1", "dst": "192.168.20.100"},
+  {"do": "dns", "src": "PCB2", "name": "gateway.school.lan"}
+]
