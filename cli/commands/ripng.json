@@ -238,6 +238,138 @@
     "no": "Undo a setting",
     "triggered-updates": "Wait for the update timer (a teaching setting, not in FRR)"
    }
+  },
+  {
+   "modes": [
+    "config-ripng"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "timers update SECONDS",
+   "args": {
+    "SECONDS": "seconds"
+   },
+   "handler": "ripng.timer:update",
+   "help": {
+    "timers": "RIPng timers",
+    "update": "Seconds between updates (this one timer; timers basic sets the three together)",
+    "SECONDS": "Seconds (default 30)"
+   }
+  },
+  {
+   "modes": [
+    "config-ripng"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "timers timeout SECONDS",
+   "args": {
+    "SECONDS": "seconds"
+   },
+   "handler": "ripng.timer:timeout",
+   "help": {
+    "timers": "RIPng timers",
+    "timeout": "Seconds before a silent route is invalid (this one timer; timers basic sets the three together)",
+    "SECONDS": "Seconds (default 180)"
+   }
+  },
+  {
+   "modes": [
+    "config-ripng"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "timers garbage SECONDS",
+   "args": {
+    "SECONDS": "seconds"
+   },
+   "handler": "ripng.timer:garbage",
+   "help": {
+    "timers": "RIPng timers",
+    "garbage": "Seconds an invalid route is kept (this one timer; timers basic sets the three together)",
+    "SECONDS": "Seconds (default 120)"
+   }
+  },
+  {
+   "modes": [
+    "config-ripng"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "timers holdoff SECONDS",
+   "args": {
+    "SECONDS": "decimal:0-60"
+   },
+   "handler": "ripng.timer:holdoff",
+   "help": {
+    "timers": "RIPng timers",
+    "holdoff": "Minimum time between triggered updates (a teaching setting; the engine's default is 3 s)",
+    "SECONDS": "Seconds, fractions allowed"
+   }
+  },
+  {
+   "modes": [
+    "config-ripng"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no timers update",
+   "handler": "ripng.no-timer:update",
+   "help": {
+    "no": "Undo a setting",
+    "timers": "RIPng timers",
+    "update": "Back to the default for this timer"
+   }
+  },
+  {
+   "modes": [
+    "config-ripng"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no timers timeout",
+   "handler": "ripng.no-timer:timeout",
+   "help": {
+    "no": "Undo a setting",
+    "timers": "RIPng timers",
+    "timeout": "Back to the default for this timer"
+   }
+  },
+  {
+   "modes": [
+    "config-ripng"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no timers garbage",
+   "handler": "ripng.no-timer:garbage",
+   "help": {
+    "no": "Undo a setting",
+    "timers": "RIPng timers",
+    "garbage": "Back to the default for this timer"
+   }
+  },
+  {
+   "modes": [
+    "config-ripng"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no timers holdoff",
+   "handler": "ripng.no-timer:holdoff",
+   "help": {
+    "no": "Undo a setting",
+    "timers": "RIPng timers",
+    "holdoff": "Back to the default for this timer"
+   }
   }
  ]
 }

@@ -244,6 +244,134 @@
     "static": "Remove a fixed mapping",
     "udp": "UDP port forward"
    }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "ip nat inside source overload any",
+   "handler": "nat.overload-src",
+   "help": {
+    "ip": "IPv4 settings",
+    "nat": "Address translation",
+    "inside": "Traffic from inside hosts",
+    "source": "Rewrite the source address of that traffic",
+    "overload": "Share the outside address",
+    "any": "Translate every inside host (written out; the same as no selector)"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "ip nat inside source overload ADDRESS",
+   "args": {
+    "ADDRESS": "ipv4-address"
+   },
+   "handler": "nat.overload-src",
+   "help": {
+    "ADDRESS": "Only this one inside host is translated"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "ip nat inside source static tcp INSIDE OUTSIDE",
+   "args": {
+    "INSIDE": "ipv4-address",
+    "OUTSIDE": "ipv4-address"
+   },
+   "handler": "nat.static-proto:tcp",
+   "help": {
+    "ip": "IPv4 settings",
+    "nat": "Address translation",
+    "inside": "Traffic from inside hosts",
+    "source": "Rewrite the source address of that traffic",
+    "static": "Fixed mapping",
+    "tcp": "Map TCP only (every port), not other protocols",
+    "INSIDE": "The inside host's real address",
+    "OUTSIDE": "The address the outside world uses for it"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "ip nat inside source static udp INSIDE OUTSIDE",
+   "args": {
+    "INSIDE": "ipv4-address",
+    "OUTSIDE": "ipv4-address"
+   },
+   "handler": "nat.static-proto:udp",
+   "help": {
+    "ip": "IPv4 settings",
+    "nat": "Address translation",
+    "inside": "Traffic from inside hosts",
+    "source": "Rewrite the source address of that traffic",
+    "static": "Fixed mapping",
+    "udp": "Map UDP only (every port), not other protocols",
+    "INSIDE": "The inside host's real address",
+    "OUTSIDE": "The address the outside world uses for it"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no ip nat inside source static tcp INSIDE OUTSIDE",
+   "args": {
+    "INSIDE": "ipv4-address",
+    "OUTSIDE": "ipv4-address"
+   },
+   "handler": "nat.no-static-proto:tcp",
+   "help": {
+    "ip": "IPv4 settings",
+    "nat": "Address translation",
+    "inside": "Traffic from inside hosts",
+    "source": "Rewrite the source address of that traffic",
+    "no": "Undo a setting",
+    "static": "Remove a fixed mapping",
+    "tcp": "TCP-only mapping"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no ip nat inside source static udp INSIDE OUTSIDE",
+   "args": {
+    "INSIDE": "ipv4-address",
+    "OUTSIDE": "ipv4-address"
+   },
+   "handler": "nat.no-static-proto:udp",
+   "help": {
+    "ip": "IPv4 settings",
+    "nat": "Address translation",
+    "inside": "Traffic from inside hosts",
+    "source": "Rewrite the source address of that traffic",
+    "no": "Undo a setting",
+    "static": "Remove a fixed mapping",
+    "udp": "UDP-only mapping"
+   }
   }
  ]
 }

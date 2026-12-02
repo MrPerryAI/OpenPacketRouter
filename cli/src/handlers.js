@@ -296,6 +296,10 @@ export const HANDLERS = {
   "stp.portfast.unset": ctx => { const c = M.stpPort(ctx.model, curIface(ctx).config.name, false); if (c) delete c["edge-port"]; },
   "stp.guard": (ctx, args, leaf) => { need(M.stpEnabled(ctx.model), "Turn spanning tree on first (spanning-tree)"); need(M.stpGlobal(ctx.model)["enabled-protocol"][0] === "STP", `${leaf} is for classic spanning tree (not modeled with rapid spanning tree)`); M.stpPort(ctx.model, curIface(ctx).config.name)["openpacketrouter:" + leaf] = true; },
   "stp.guard.unset": (ctx, args, leaf) => { const c = M.stpPort(ctx.model, curIface(ctx).config.name, false); if (c) delete c["openpacketrouter:" + leaf]; },
+  "stp.auto-edge": (ctx, args, on) => {
+    need(M.stpEnabled(ctx.model) && M.stpGlobal(ctx.model)["enabled-protocol"][0] === "RSTP", "Automatic edge detection belongs to rapid spanning tree: use spanning-tree mode rstp first");
+    if (on === "on") delete M.stpGlobal(ctx.model)["openpacketrouter:auto-edge"]; else M.stpGlobal(ctx.model)["openpacketrouter:auto-edge"] = false;
+  },
   "stp.disable": ctx => { ctx.model.stp = M.emptyModel("").stp; },
   "stp.set": (ctx, [v], leaf) => { need(STP_LEAVES[leaf], `unknown setting ${leaf}`); M.stpGlobal(ctx.model)[leaf] = v; },
   "stp.unset": (ctx, args, leaf) => { delete M.stpGlobal(ctx.model)[leaf]; },
@@ -444,7 +448,7 @@ export const HANDLERS = {
   // ---- VRRP (kept under services.vrrp, a list shaped like the spec's vrrp groups; "interface" is the spec's iface)
   "vrrp.address": (ctx, [id, ip]) => { vrrpGroup(ctx, id, true).ip = ip; },
   "vrrp.priority": (ctx, [id, n]) => { vrrpGroup(ctx, id, true).priority = +n; },
-  "vrrp.interval": (ctx, [id, n]) => { vrrpGroup(ctx, id, true).interval = +n; },
+  "vrrp.interval": (ctx, [id, n]) => { need(+n > 0, "The interval must be more than 0 seconds"); vrrpGroup(ctx, id, true).interval = +n; },
   "vrrp.preempt": (ctx, [id]) => { delete vrrpGroup(ctx, id, true).preempt; },
   "vrrp.no-preempt": (ctx, [id]) => { vrrpGroup(ctx, id, true).preempt = false; },
   "vrrp.virtual-mac": (ctx, [id]) => { vrrpGroup(ctx, id, true).virtualMac = true; },
@@ -467,8 +471,10 @@ export const HANDLERS = {
   "ripng.no-network": (ctx, [n]) => { const r = ripng(ctx); need(r.networks.includes(n), `RIPng does not run on ${n}`); r.networks = r.networks.filter(x => x !== n); },
   "ripng.passive": (ctx, [i]) => { const r = ripng(ctx); r.passive ||= []; if (!r.passive.includes(i)) r.passive.push(i); },
   "ripng.no-passive": (ctx, [i]) => { const r = ripng(ctx); need(r.passive?.includes(i), `${i} is not passive`); r.passive = r.passive.filter(x => x !== i); if (!r.passive.length) delete r.passive; },
-  "ripng.timers": (ctx, [update, timeout, garbage]) => { ripng(ctx).timers = {update: +update, timeout: +timeout, garbage: +garbage}; },
-  "ripng.no-timers": ctx => { delete ripng(ctx).timers; },
+  "ripng.timers": (ctx, [update, timeout, garbage]) => { const r = ripng(ctx); r.timers = {...r.timers, update: +update, timeout: +timeout, garbage: +garbage}; },
+  "ripng.no-timers": ctx => { const r = ripng(ctx); for (const k of ["update", "timeout", "garbage"]) delete r.timers?.[k]; if (r.timers && !Object.keys(r.timers).length) delete r.timers; },
+  "ripng.timer": (ctx, [v], key) => { const r = ripng(ctx); (r.timers ||= {})[key] = +v; },
+  "ripng.no-timer": (ctx, args, key) => { const r = ripng(ctx); need(r.timers && r.timers[key] !== undefined, `The ${key} timer is not set`); delete r.timers[key]; if (!Object.keys(r.timers).length) delete r.timers; },
   "ripng.split": (ctx, args, v) => { const r = ripng(ctx); if (v === "simple") delete r.splitHorizon; else r.splitHorizon = v; },
   "ripng.triggered": (ctx, args, v) => { const r = ripng(ctx); if (v === "true") delete r.triggered; else r.triggered = false; },
 
@@ -480,8 +486,10 @@ export const HANDLERS = {
   "rip.no-network": (ctx, [n]) => { const r = rip(ctx); need(r.networks.includes(n), `RIP does not run on ${n}`); r.networks = r.networks.filter(x => x !== n); },
   "rip.passive": (ctx, [i]) => { const r = rip(ctx); r.passive ||= []; if (!r.passive.includes(i)) r.passive.push(i); },
   "rip.no-passive": (ctx, [i]) => { const r = rip(ctx); need(r.passive?.includes(i), `${i} is not passive`); r.passive = r.passive.filter(x => x !== i); if (!r.passive.length) delete r.passive; },
-  "rip.timers": (ctx, [update, timeout, garbage]) => { rip(ctx).timers = {update: +update, timeout: +timeout, garbage: +garbage}; },
-  "rip.no-timers": ctx => { delete rip(ctx).timers; },
+  "rip.timers": (ctx, [update, timeout, garbage]) => { const r = rip(ctx); r.timers = {...r.timers, update: +update, timeout: +timeout, garbage: +garbage}; },
+  "rip.no-timers": ctx => { const r = rip(ctx); for (const k of ["update", "timeout", "garbage"]) delete r.timers?.[k]; if (r.timers && !Object.keys(r.timers).length) delete r.timers; },
+  "rip.timer": (ctx, [v], key) => { const r = rip(ctx); (r.timers ||= {})[key] = +v; },
+  "rip.no-timer": (ctx, args, key) => { const r = rip(ctx); need(r.timers && r.timers[key] !== undefined, `The ${key} timer is not set`); delete r.timers[key]; if (!Object.keys(r.timers).length) delete r.timers; },
   "rip.split": (ctx, args, v) => { const r = rip(ctx); if (v === "simple") delete r.splitHorizon; else r.splitHorizon = v; },
   "rip.triggered": (ctx, args, v) => { const r = rip(ctx); if (v === "true") delete r.triggered; else r.triggered = false; },
 
@@ -518,6 +526,9 @@ export const HANDLERS = {
   "nat.overload": (ctx, [prefix]) => { const s = M.services(ctx.model); (s.nat ||= {}).overload = prefix ? {src: prefix} : true; },
   "nat.no-overload": ctx => { const n = M.services(ctx.model).nat; need(n && n.overload, "Overload is not configured"); delete n.overload; if (!n.static) delete M.services(ctx.model).nat; },
   "nat.static": (ctx, [inside, outside]) => { natStatic(ctx, {inside, outside}); },
+  "nat.overload-src": (ctx, [src]) => { const s = M.services(ctx.model); (s.nat ||= {}).overload = {src: src ?? "any"}; },
+  "nat.static-proto": (ctx, [inside, outside], proto) => { natStatic(ctx, {proto, inside, outside}); },
+  "nat.no-static-proto": (ctx, [inside, outside], proto) => { natUnstatic(ctx, {proto, inside, outside}); },
   "nat.static-port": (ctx, [inside, insidePort, outside, outsidePort], proto) => { natStatic(ctx, {proto, inside, insidePort, outside, outsidePort}); },
   "nat.no-static": (ctx, [inside, outside]) => { natUnstatic(ctx, {inside, outside}); },
   "nat.no-static-port": (ctx, [inside, insidePort, outside, outsidePort], proto) => { natUnstatic(ctx, {proto, inside, insidePort, outside, outsidePort}); },

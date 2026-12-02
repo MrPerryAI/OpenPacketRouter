@@ -80,6 +80,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
       const g = M.stpGlobal(m); g["enabled-protocol"] = [n.stp.mode === "rstp" ? "RSTP" : "STP"];
       const map = {priority: "bridge-priority", hello: "hello-time", maxAge: "max-age", forwardDelay: "forwarding-delay", mac: "openpacketrouter:bridge-address"};
       for (const [k, leaf] of Object.entries(map)) if (n.stp[k] !== undefined) g[leaf] = n.stp[k];
+      if (n.stp.autoEdge === false) g["openpacketrouter:auto-edge"] = false;
       for (const [p, v] of Object.entries(n.stp.cost || {})) M.stpPort(m, p).cost = v;
       for (const [p, v] of Object.entries(n.stp.portPriority || {})) M.stpPort(m, p)["port-priority"] = v;
       for (const [p, v] of Object.entries(n.stp.edge || {})) if (v) M.stpPort(m, p)["edge-port"] = "EDGE_ENABLE";
@@ -247,6 +248,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
       if (g["enabled-protocol"][0] === "RSTP") s.mode = "rstp";
       const map = {"bridge-priority": "priority", "hello-time": "hello", "max-age": "maxAge", "forwarding-delay": "forwardDelay", "openpacketrouter:bridge-address": "mac"};
       for (const [leaf, k] of Object.entries(map)) if (g[leaf] !== undefined) s[k] = g[leaf];
+      if (g["openpacketrouter:auto-edge"] === false) s.autoEdge = false;
       for (const [p, e] of Object.entries(portCfg)) {
         if (e.config.cost !== undefined) (s.cost ||= {})[p] = e.config.cost;
         if (e.config["port-priority"] !== undefined) (s.portPriority ||= {})[p] = e.config["port-priority"];

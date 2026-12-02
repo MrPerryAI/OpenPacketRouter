@@ -468,6 +468,7 @@ export function validateSpec(spec) {
         err(`${p}.blocked`, `node "${n.name}": blocked must be a list of port names`);
       if (n.agingTime !== undefined && !(typeof n.agingTime === "number" && Number.isFinite(n.agingTime) && n.agingTime > 0))
         err(`${p}.agingTime`, `node "${n.name}": agingTime must be a number of seconds above 0 (default 300; Linux bridges treat 0 as "expire at once", which is not modeled)`);
+      if (isObj(n.stp) && n.stp.autoEdge !== undefined && (typeof n.stp.autoEdge !== "boolean" || n.stp.mode !== "rstp")) err(`${p}.stp.autoEdge`, `node "${n.name}": stp.autoEdge is true or false, and is for rapid spanning tree ("mode": "rstp")`);
       for (const k of ["bpduGuard", "rootGuard"]) if (isObj(n.stp) && n.stp[k] !== undefined) {   // stp.bpduGuard / stp.rootGuard: {"p1": true}; the bridge port flags guard and root_block (stp.js)
         const q = `${p}.stp.${k}`;
         if (!isObj(n.stp[k]) || !Object.values(n.stp[k]).every(v => typeof v === "boolean")) err(q, `node "${n.name}": stp.${k} must be an object like {"p1": true}`);
