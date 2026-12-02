@@ -3,12 +3,14 @@
 //   engineBackend(spec)                        keeps the spec in memory (terminal program, tests)
 //   engineBackend({spec: () => s, setSpec})    a host that owns the spec (Studio); see the options below
 //
-// Options (all optional): spec() / setSpec(newSpec) -> errors[] (host-owned spec), cut: Set of link indexes that
-// are unplugged (or a function returning it) and setCut(set) (Studio's cable cut; `shutdown` on a router or host interface uses it), state(device),
-// run(action) -> result (a host that animates the run), save(spec), onRename(old, new).
+// Options (all optional): spec() / setSpec(newSpec) -> errors[] (host-owned spec), cut: Set of link indexes that are unplugged (or a function
+// returning it) and setCut(set) (the host's cable cut: held down, shown as `down`, never written to the spec), network() -> the host's live Network
+// (the CLI then reads all state from it and runs ping/traceroute/dhcp... on it), state(device) and run(action) (older hooks that replace
+// network()), save(spec), onRename(old, new), onReload(name). Without network/state/run the backend keeps its own live Network (see liveNetwork).
+// The full contract is in docs/cli-design.md ("Host contract").
 //
 // The mapping: interface addresses <-> ifaces, static routes <-> routes (0.0.0.0/0 <-> gw), switchport settings <->
-// vlans, spanning tree <-> stp, shutdown on a switch port <-> blocked, shaping <-> the cable's shape/shapeBack,
+// vlans, spanning tree <-> stp, shutdown on a switch port <-> blocked, shutdown elsewhere (SVI, port-channel, router/host interface) <-> shutdown, description <-> descriptions, shaping <-> the cable's shape/shapeBack,
 // helper addresses <-> services.dhcpRelay, DNS / DHCP pools / TCP echo <-> services.*.
 
 import {addr6, spec as specMod, models, management as wire, live} from "../engine-modules.js";

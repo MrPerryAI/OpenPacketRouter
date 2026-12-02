@@ -418,7 +418,7 @@ function cliState(dev) {
   const S = state, d = (currentState() || {})[dev] || {}, nd = node(dev);
   if (!nd) return {};
   const status = port => { const i = S.spec.links.findIndex(l => l[0] === `${dev}:${port}` || l[1] === `${dev}:${port}`);
-    return i < 0 ? "down" : S.cut.has(i) ? "admin-down" : "up"; };
+    return (nd.shutdown || []).includes(port) ? "admin-down" : i < 0 ? "down" : S.cut.has(i) ? "down" : "up"; };   // shutdown is in the spec; an unplugged cable is only down
   // media, rated speed and the wrong-cable reason of every port (ports.js: the same rows the front panel shows)
   const rows = new Map(portsOf(nd, S.spec, {cut: S.cut}).map(r => [r.name, r]));
   const extra = p => { const r = rows.get(p); return r ? {media: r.media, ...(r.speed ? {speed: r.speed} : {}), ...(r.reason && r.fault ? {reason: r.reason} : {})} : {}; };

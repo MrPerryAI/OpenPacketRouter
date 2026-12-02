@@ -212,6 +212,45 @@ grows a key through the usual `registerNodeKeys` route, documented in `docs/spec
 
 Running the engine needs no root, so this backend is what Studio's console and the tests use.
 
+**Administrative state.** `shutdown` is a setting, stored in the spec and saved with it: a switch's physical port goes to
+`blocked`; an SVI, a port-channel and every router, host or server interface (subinterfaces included) go to the node's
+`shutdown` list. It is separate from an unplugged cable (`cut`, below), which is the host's runtime state and is never
+written to the spec. A subinterface is down while its parent is.
+
+**One live simulation.** The standalone backend keeps one running `Network` for as long as it lives: traffic, ARP and MAC
+tables, NAT translations, frame counters and the simulated clock accumulate across commands. A configuration change is
+applied when the network is next looked at (a `show`, a `ping`): the devices whose settings changed are swapped in place
+(`applySpec`, `engine/src/live.js`) and run on until their protocols have settled; everything they had learned that a restart
+would not lose (ARP, MAC table, NAT, DHCP leases, addresses a DHCP client got) is carried over. If the *shape* of the
+network changed (a device or cable added, removed or moved) nothing can be kept: the network is rebuilt and the console
+prints one `Note:` line saying so.
+
+Runtime API of the engine backend, for commands that act on the running network (the DHCP/host commands use it too):
+
+```js
+backend.network()                 // the live Network, reconciled with the spec (null if the spec is invalid)
+backend.run(device, action)       // an engine ACTION (ping, traceroute, dhcp, tcp, dns, ntp, syslog ...) on the live network, then settle
+backend.advance(seconds)          // let simulated time pass; returns the clock
+backend.clear(device, what)       // "arp" | "mac" | "nat" | "counters"; returns how many entries went
+backend.notes()                   // lines the backend wants the user to see (it rebuilt the network); the session prints them as "Note: ..."
+backend.loadStartup(device)       // copy startup-config running-config
+```
+
+**Host contract (Studio).** A host that owns the spec passes `engineBackend({spec, setSpec, ...})`. The pieces, all optional
+except `spec`:
+
+| option | meaning |
+|---|---|
+| `spec()` / `setSpec(next)` | the host's spec, and where an edited spec goes; `setSpec` returns an array of problems (empty = accepted) |
+| `cut` / `setCut(set)` | link indexes the user unplugged on the map: they hold the cables down and show the ports as `down`. They are not `shutdown` |
+| `network()` | **the live `Network` the host is showing.** With it the CLI reads every table with `stateOf` (routes, ARP, MAC, NAT, OSPF/RIP/RIPng, VRRP, LLDP, IPv6, NTP, syslog, leases, STP, LACP, port security ...) and runs ping, traceroute, DHCP, TCP, DNS ... on it, so the console always agrees with the device panel. Prefer this to the two hooks below |
+| `state(device)` | legacy: the operational state as plain JSON, same shape as `stateOf` returns. A host that passes less makes `show` say a feature is off, so pass `network` instead. `status` must be `admin-down` for a port in `spec.nodes[].shutdown` (or a switch's `blocked`), and `down` for a cut cable |
+| `run(action)` | legacy: run an action (the action carries `src`) and return the engine's result |
+| `onRename(old, new)`, `onReload(name)`, `save(spec)` | notifications: a device was renamed, reloaded (host re-runs from the new spec), the startup configuration was saved |
+
+Without `network`, `state` and `run`, a hosted backend falls back to building its own live network from `spec()`, exactly as the
+standalone one does.
+
 ### (b) Linux backend — iproute2 and bridge
 
 Renders the model as the commands that build it on a Linux box: `ip link`, `ip addr`, `ip route`,

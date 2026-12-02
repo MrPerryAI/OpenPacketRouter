@@ -101,8 +101,8 @@ Moving between modes, the device name, saving.
 | `enable` | user | all devices | Go to privileged mode (configuration and every show command) |
 | `disable` | privileged | all devices | Go back to user mode |
 | `configure terminal` | privileged | all devices | Change the configuration. With `terminal`: Type the changes here, one command per line. |
-| `exit` | user, privileged, config, interface, routing, OSPF routing, vlan, DHCP pool, config-acl, line | all devices | Leave this mode (in user or privileged mode: close the session) |
-| `end` | config, interface, routing, OSPF routing, vlan, DHCP pool, config-acl, line | all devices | Finish configuring and go back to privileged mode |
+| `exit` | user, privileged, config, interface, routing, OSPF routing, config-ripng, vlan, DHCP pool, config-acl, line | all devices | Leave this mode (in user or privileged mode: close the session) |
+| `end` | config, interface, routing, OSPF routing, config-ripng, vlan, DHCP pool, config-acl, line | all devices | Finish configuring and go back to privileged mode |
 | `write` | privileged | all devices | Save the configuration |
 | `write memory` | privileged | all devices | Save the configuration. With `memory`: Save it where it is loaded from at start. |
 | `hostname NAME` | config | all devices | Rename this device |
@@ -117,7 +117,7 @@ Selecting an interface; turning it off and on; addresses; shaping.
 | `interface range RANGE` | config | all devices | Configure one interface. With `range`: Configure several interfaces at once: the commands that follow apply to every port of the range. |
 | `shutdown` | interface | all devices | Turn this interface off |
 | `no shutdown` | interface | all devices | Undo a setting. With `shutdown`: Turn this interface back on. |
-| `description TEXT` | interface | all devices | A note about this interface (one word) |
+| `description TEXT` | interface | all devices | A note about this interface (kept in the saved configuration) |
 | `no description` | interface | all devices | Remove the note |
 | `ip address PREFIX` | interface | routers, hosts, servers, switches | IPv4 settings of this interface. With `address`: Set the interface's IPv4 address. |
 | `ip address ADDRESS MASK` | interface | routers, hosts, servers, switches | Network mask, like 255.255.255.0 |
@@ -153,8 +153,8 @@ Static routes in FRRouting's style (ip route PREFIX NEXTHOP); the mask form and 
 | `no ip route PREFIX NEXTHOP` | config | routers, hosts, servers, switches | Remove a static route |
 | `no ip route PREFIX` | config | routers, hosts, servers, switches | Remove a static route |
 | `no ip route NETWORK MASK NEXTHOP` | config | routers, hosts, servers, switches | Remove a static route |
-| `ip default-gateway GATEWAY` | config | routers, hosts, servers | Send traffic for unknown networks to this router (same as ip route 0.0.0.0/0) |
-| `no ip default-gateway` | config | routers, hosts, servers | Remove the default route |
+| `ip default-gateway GATEWAY` | config | routers, hosts, servers, switches | Send traffic for unknown networks to this router (same as ip route 0.0.0.0/0; a switch uses it for its own VLAN interfaces, so it needs one first) |
+| `no ip default-gateway` | config | routers, hosts, servers, switches | Remove the default route |
 | `ipv6 route PREFIX NEXTHOP` | config | routers, hosts, servers | IPv6 settings. With `route`: Add an IPv6 static route. |
 | `no ipv6 route PREFIX NEXTHOP` | config | routers, hosts, servers | Remove an IPv6 static route |
 | `no ipv6 route PREFIX` | config | routers, hosts, servers | Remove an IPv6 static route |
@@ -206,6 +206,8 @@ Access and trunk ports, spanning tree. Common industry syntax.
 | `spanning-tree max-age SECONDS` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `max-age`: Seconds before a silent root is forgotten (default 20). |
 | `spanning-tree forward-time SECONDS` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `forward-time`: Seconds spent listening, then learning, before forwarding (default 15). |
 | `spanning-tree bridge-address MAC` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `bridge-address`: MAC address used in the bridge ID. |
+| `spanning-tree auto-edge` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `auto-edge`: Rapid spanning tree decides by itself that a port with no switch behind it is an edge port (the default). |
+| `no spanning-tree auto-edge` | config | switches | Undo a setting. With `spanning-tree`: Turn spanning tree off (and forget its settings). With `auto-edge`: Only ports marked portfast are edge ports. |
 | `no spanning-tree priority` | config | switches | Undo a setting. With `spanning-tree`: Turn spanning tree off (and forget its settings). With `priority`: Default priority. |
 | `no spanning-tree hello-time` | config | switches | Undo a setting. With `spanning-tree`: Turn spanning tree off (and forget its settings). With `hello-time`: Default hello time. |
 | `no spanning-tree max-age` | config | switches | Undo a setting. With `spanning-tree`: Turn spanning tree off (and forget its settings). With `max-age`: Default max age. |
@@ -282,9 +284,18 @@ RIPv2 in FRRouting's style: router rip, then network, passive-interface and time
 | `no network PREFIX` | routing | routers | Undo a setting. With `network`: Stop RIP on this network. |
 | `no network IFNAME` | routing | routers | Interface name |
 | `passive-interface IFNAME` | routing | routers | Hear RIP on this interface but do not send updates |
+| `passive-interface default` | routing | routers | Make every interface that has an address passive now (interfaces added later are not); undo one with no passive-interface IFNAME |
 | `no passive-interface IFNAME` | routing | routers | Undo a setting. With `passive-interface`: Send updates on this interface again. |
 | `timers basic UPDATE TIMEOUT GARBAGE` | routing | routers | RIP timers. With `basic`: Update, timeout and garbage-collection timers. |
 | `no timers basic` | routing | routers | Undo a setting. With `timers`: RIP timers; `basic`: Back to the default timers. |
+| `timers update SECONDS` | routing | routers | RIP timers. With `update`: Seconds between updates (this one timer; timers basic sets the three together). |
+| `timers timeout SECONDS` | routing | routers | RIP timers. With `timeout`: Seconds before a silent route is invalid (this one timer; timers basic sets the three together). |
+| `timers garbage SECONDS` | routing | routers | RIP timers. With `garbage`: Seconds an invalid route is kept (this one timer; timers basic sets the three together). |
+| `timers holdoff SECONDS` | routing | routers | RIP timers. With `holdoff`: Minimum time between triggered updates (a teaching setting; the engine's default is 3 s). |
+| `no timers update` | routing | routers | Undo a setting. With `timers`: RIP timers; `update`: Back to the default for this timer. |
+| `no timers timeout` | routing | routers | Undo a setting. With `timers`: RIP timers; `timeout`: Back to the default for this timer. |
+| `no timers garbage` | routing | routers | Undo a setting. With `timers`: RIP timers; `garbage`: Back to the default for this timer. |
+| `no timers holdoff` | routing | routers | Undo a setting. With `timers`: RIP timers; `holdoff`: Back to the default for this timer. |
 | `split-horizon simple` | routing | routers | How routes learned on an interface are advertised back out of it. With `simple`: Leave them out (the default). |
 | `split-horizon poisoned-reverse` | routing | routers | Advertise them with metric 16 |
 | `no split-horizon` | routing | routers | Undo a setting. With `split-horizon`: Advertise everything everywhere. |
@@ -312,6 +323,15 @@ RIPng, RIP for IPv6: router ripng, then network, passive-interface and timers ba
 | `no split-horizon` | config-ripng | routers | Undo a setting. With `split-horizon`: Advertise everything everywhere. |
 | `triggered-updates` | config-ripng | routers | Send changes at once (the default) |
 | `no triggered-updates` | config-ripng | routers | Undo a setting. With `triggered-updates`: Wait for the update timer (a teaching setting, not in FRR). |
+| `timers update SECONDS` | config-ripng | routers | RIPng timers. With `update`: Seconds between updates (this one timer; timers basic sets the three together). |
+| `timers timeout SECONDS` | config-ripng | routers | RIPng timers. With `timeout`: Seconds before a silent route is invalid (this one timer; timers basic sets the three together). |
+| `timers garbage SECONDS` | config-ripng | routers | RIPng timers. With `garbage`: Seconds an invalid route is kept (this one timer; timers basic sets the three together). |
+| `timers holdoff SECONDS` | config-ripng | routers | RIPng timers. With `holdoff`: Minimum time between triggered updates (a teaching setting; the engine's default is 3 s). |
+| `no timers update` | config-ripng | routers | Undo a setting. With `timers`: RIPng timers; `update`: Back to the default for this timer. |
+| `no timers timeout` | config-ripng | routers | Undo a setting. With `timers`: RIPng timers; `timeout`: Back to the default for this timer. |
+| `no timers garbage` | config-ripng | routers | Undo a setting. With `timers`: RIPng timers; `garbage`: Back to the default for this timer. |
+| `no timers holdoff` | config-ripng | routers | Undo a setting. With `timers`: RIPng timers; `holdoff`: Back to the default for this timer. |
+| `passive-interface default` | config-ripng | routers | Hear RIPng on this interface but do not send updates. With `default`: Make every interface that has an IPv6 address passive now (interfaces added later are not); undo one with no passive-interface IFNAME. |
 
 ### Acl
 
@@ -357,6 +377,12 @@ Address translation on routers: mark interfaces ip nat inside / ip nat outside; 
 | `no ip nat inside source static INSIDE OUTSIDE` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `inside`: Traffic from inside hosts; `source`: Rewrite the source address of that traffic; `static`: Remove a fixed mapping. |
 | `no ip nat inside source static tcp INSIDE INPORT OUTSIDE OUTPORT` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `inside`: Traffic from inside hosts; `source`: Rewrite the source address of that traffic; `static`: Remove a fixed mapping; `tcp`: TCP port forward. |
 | `no ip nat inside source static udp INSIDE INPORT OUTSIDE OUTPORT` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `inside`: Traffic from inside hosts; `source`: Rewrite the source address of that traffic; `static`: Remove a fixed mapping; `udp`: UDP port forward. |
+| `ip nat inside source overload any` | config | routers | IPv4 settings. With `nat`: Address translation; `inside`: Traffic from inside hosts; `source`: Rewrite the source address of that traffic; `overload`: Let all inside hosts share the address of the outside interface (ports tell them apart). With `any`: Translate every inside host (written out; the same as no selector). |
+| `ip nat inside source overload ADDRESS` | config | routers | IPv4 settings. With `nat`: Address translation; `inside`: Traffic from inside hosts; `source`: Rewrite the source address of that traffic; `overload`: Let all inside hosts share the address of the outside interface (ports tell them apart) |
+| `ip nat inside source static tcp INSIDE OUTSIDE` | config | routers | IPv4 settings. With `nat`: Address translation; `inside`: Traffic from inside hosts; `source`: Rewrite the source address of that traffic; `static`: Fixed mapping; `tcp`: Map TCP only (every port), not other protocols. |
+| `ip nat inside source static udp INSIDE OUTSIDE` | config | routers | IPv4 settings. With `nat`: Address translation; `inside`: Traffic from inside hosts; `source`: Rewrite the source address of that traffic; `static`: Fixed mapping; `udp`: Map UDP only (every port), not other protocols. |
+| `no ip nat inside source static tcp INSIDE OUTSIDE` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `inside`: Traffic from inside hosts; `source`: Rewrite the source address of that traffic; `static`: Remove a fixed mapping; `tcp`: TCP-only mapping. |
+| `no ip nat inside source static udp INSIDE OUTSIDE` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `inside`: Traffic from inside hosts; `source`: Rewrite the source address of that traffic; `static`: Remove a fixed mapping; `udp`: UDP-only mapping. |
 
 ### Lldp
 
@@ -411,6 +437,7 @@ Show commands. Every one also takes | json, | include WORD and | exclude WORD.
 | `show syslog` | user, privileged | routers, hosts, servers | Log messages this device has collected (needs service syslog) |
 | `show ip rip` | user, privileged | routers | IPv4 status. With `rip`: The RIP table: connected and learned networks with metric and next hop. |
 | `show ipv6 route` | user, privileged | routers, hosts, servers | IPv6 status. With `route`: IPv6 routes: connected, static and learned by RIPng. |
+| `show ipv6 interface brief` | user, privileged | routers, hosts, servers | IPv6 status. With `interface`: Interfaces; `brief`: One block per interface: link-local and global addresses, and whether each is usable (duplicate address detection). |
 | `show ipv6 autoconfig` | user, privileged | hosts, servers | Addresses and default gateways built from router advertisements, per interface |
 | `show ipv6 nd` | user, privileged | routers | The router advertisements each interface sends: network, interval and lifetimes |
 | `show ipv6 neighbors` | user, privileged | routers, hosts, servers | IPv6 address to MAC address table (neighbor discovery cache) |
@@ -442,6 +469,14 @@ Commands that run something on the device now (ping, traceroute) instead of read
 | `ping ADDRESS` | user, privileged | routers, hosts, servers, switches | Send one echo request from this device and wait for the reply |
 | `ping ADDRESS` | user, privileged | routers, hosts, servers | Send one echo request from this device and wait for the reply |
 | `traceroute ADDRESS` | user, privileged | routers, hosts, servers, switches | List the routers on the way to an address, one probe per hop |
+| `ping ADDRESS OPTIONS` | user, privileged | routers, hosts, servers, switches | Send one echo request from this device and wait for the reply |
+| `ping ADDRESS OPTIONS` | user, privileged | routers, hosts, servers | Send one echo request from this device and wait for the reply |
+| `wait SECONDS` | user, privileged | routers, hosts, servers, switches | Let simulated time pass (timers fire, MAC entries age, protocols converge) |
+| `clear ip nat translation ALL` | privileged | routers | Empty a table or counter. With `ip`: IPv4 tables; `nat`: Address translation; `translation`: The flows being translated (fixed mappings stay). |
+| `clear ip nat translations ALL` | privileged | routers | The flows being translated (fixed mappings stay) |
+| `clear arp` | privileged | routers, hosts, servers, switches | Empty a table or counter. With `arp`: Forget every learned IPv4 / IPv6 neighbor address (they are learned again as traffic needs them). |
+| `clear mac address-table dynamic` | privileged | switches | Empty a table or counter. With `mac`: MAC addresses; `address-table`: The switch's table of which port each MAC address was seen on; `dynamic`: Every learned entry (they are learned again from the next frames). |
+| `clear counters` | privileged | routers, hosts, servers, switches | Empty a table or counter. With `counters`: Start the frame counts of this device's interfaces (show interfaces) from zero. |
 
 ### Ospf
 
@@ -491,6 +526,11 @@ OSPFv2 (several areas, ABRs): router ospf, network (optionally with an area), pe
 | `area AREA range PREFIX` | OSPF routing | routers | Settings for one OSPF area. With `range`: Summarize this area's routes inside a prefix into one route (this router is the ABR). |
 | `area AREA range PREFIX not-advertise` | OSPF routing | routers | Settings for one OSPF area. With `range`: Summarize this area's routes inside a prefix into one route (this router is the ABR). With `not-advertise`: Do not announce anything for this prefix. |
 | `no area AREA range PREFIX` | OSPF routing | routers | Remove it. With `area`: Settings for one OSPF area; `range`: Summarize this area's routes inside a prefix into one route (this router is the ABR). |
+| `router ospf PID` | config | routers | Routing protocols. With `ospf`: OSPF: routers learn each other's networks automatically |
+| `no router ospf PID` | config | routers | Turn OSPF off and forget its settings |
+| `ip ospf PID area AREA` | interface | routers | IPv4 settings of this interface. With `ospf`: Run OSPF on this interface; `area`: Put this interface in an area (the same as network interface NAME area AREA under router ospf). |
+| `no ip ospf PID area AREA` | interface | routers | Undo a setting. With `ip`: IPv4 settings of this interface; `ospf`: OSPF on this interface; `area`: Stop running OSPF on this interface. |
+| `passive-interface default` | OSPF routing | routers | Hear OSPF on an interface but send no hellos there. With `default`: Make every interface that has an address passive now (interfaces added later are not); undo one with no passive-interface IFNAME. |
 
 ### Cables
 
@@ -504,6 +544,7 @@ What a port is made for and how it connects: the media of a port (copper, fiber,
 | `no media` | interface | all devices | Undo a setting. With `media`: Back to a copper port. |
 | `clock rate BPS` | interface | routers | Timing of a serial line. With `rate`: Bits per second this port clocks the line at: it is also the line's speed. Needed on the DCE end of the cable. |
 | `no clock rate` | interface | routers | Undo a setting. With `clock`: Timing of a serial line; `rate`: Stop clocking the line (without a clock the line protocol stays down). |
+| `encapsulation dot1q VLAN` | interface | routers, hosts, servers | How this interface frames its packets. With `dot1q`: 802.1Q VLAN tagging, on a subinterface (router on a stick). |
 | `encapsulation hdlc` | interface | routers | How a serial line frames its packets (both ends must match). With `hdlc`: HDLC framing (the default). |
 | `encapsulation ppp` | interface | routers | PPP framing |
 | `no encapsulation` | interface | routers | Undo a setting. With `encapsulation`: Back to the default, HDLC. |
@@ -579,9 +620,9 @@ Classic configuration syntax for routing, filtering, switching and interface set
 | `switchport trunk allowed vlan remove LIST` | interface | switches | Remove VLANs in the allowed set |
 | `switchport trunk allowed vlan all` | interface | switches | All VLANs in the allowed set |
 | `switchport trunk allowed vlan none` | interface | switches | None VLANs in the allowed set |
-| `switchport nonegotiate` | interface | switches | Disable trunk negotiation (trunks are always configured manually) |
+| `switchport nonegotiate` | interface | switches | Not available: dynamic trunking (DTP) is not modelled, so every trunk is already static |
 | `ip routing` | config | switches | Control IPv4 forwarding between VLAN interfaces |
-| `no switchport nonegotiate` | interface | switches | Convert to a routed port (unsupported on this switch model). With `nonegotiate`: Disable trunk negotiation (trunks are always configured manually). |
+| `no switchport nonegotiate` | interface | switches | Convert to a routed port (unsupported on this switch model). With `nonegotiate`: Not available: dynamic trunking (DTP) is not modelled, so every trunk is already static. |
 | `no ip routing` | config | switches | Control IPv4 forwarding between VLAN interfaces |
 | `no switchport` | interface | switches | Convert to a routed port (unsupported on this switch model) |
 | `show interfaces trunk` | user, privileged | switches | Details of every interface: state, MAC, addresses, VLANs, shaping. With `trunk`: List trunk state and allowed VLANs. |
@@ -605,6 +646,8 @@ Startup configuration, line authentication, device identity, time and remote ter
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
 | `copy running-config startup-config` | privileged | all devices | Copy a configuration. With `running-config`: Use the current settings; `startup-config`: Keep a copy for the next boot. |
+| `copy startup-config running-config` | privileged | all devices | Copy a configuration. With `startup-config`: The saved settings; `running-config`: Load the saved settings as the running ones (replacing them; the device does not restart). |
+| `write erase` | privileged | all devices | Save the configuration. With `erase`: Discard the saved settings (the device keeps running as it is; the next reload boots with no settings). |
 | `show startup-config` | privileged | all devices | Show the saved settings used at boot |
 | `erase startup-config` | privileged | all devices | Remove a stored configuration. With `startup-config`: Discard the saved settings. |
 | `reload` | privileged | all devices | Restart this device and load its saved settings |
@@ -683,7 +726,8 @@ R1#show arp | json
 ]
 R1#traceroute 10.1.0.53
 Route to 10.1.0.53:
-  1  10.1.0.53
+  1  10.1.0.53  (destination reached)
+Destination 10.1.0.53 reached.
 ```
 
 Shapes of the `| json` output of each show command:
@@ -745,7 +789,7 @@ VLAN  Name      Access ports
 20    VLAN0020  p2
 
 Trunk  Allowed VLANs  Native
-trunk  10,20          1
+trunk  10,20          none
 SW1#configure terminal
 Configuring from the terminal. Type end or press Ctrl-Z to finish.
 SW1(config)#interface p1
@@ -757,7 +801,7 @@ VLAN  Name      Access ports
 20    VLAN0020  p1, p2
 
 Trunk  Allowed VLANs  Native
-trunk  10,20          1
+trunk  10,20          none
 SW1#show vlan brief | json
 {
   "vlans": [
@@ -782,7 +826,7 @@ SW1#show vlan brief | json
         10,
         20
       ],
-      "native": 1
+      "native": null
     }
   ]
 }
