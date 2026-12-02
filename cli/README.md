@@ -122,6 +122,23 @@ configuration, including console sign-in. From exec mode, use `telnet ADDRESS` o
 `ssh -l USER ADDRESS` to open another device's CLI in the same console. Use `exit` to return.
 See the [device security lab](../docs/labs/device-security.md) for a complete exercise.
 
+## Live console: logging and debug
+
+At a terminal the network runs in real time while you type (`--speed 10` for ten times faster, `--no-clock` to keep it still between
+commands, as `-c` and piped runs do), and a router or switch prints its event messages on the screen as they happen:
+
+```text
+R1(config-if)#shutdown
+00:01:11.880: %LINK-5-CHANGED: Interface eth0 is now administratively down
+00:01:11.880: %OSPF-5-ADJCHG: Neighbor 2.2.2.2 (10.12.0.2) on eth0 went from Full to Down: the interface or the neighbor went away
+```
+
+`logging console [LEVEL]`, `no logging console`, `logging buffered [SIZE] [LEVEL]`, `logging host A.B.C.D`, `logging trap LEVEL`,
+`service timestamps log uptime|datetime`, `show logging`, `clear logging`, `terminal monitor`, and `logging synchronous` under `line console 0`
+(the prompt and what you typed are drawn again after a message). `debug ip icmp|packet|ospf adj|ospf events|rip|dhcp server events`,
+`debug spanning-tree events` (switches), `debug arp`, `undebug all`, `show debugging`. Teaching model: message identifiers follow the usual
+`%FACILITY-SEVERITY-MNEMONIC` convention, the texts are ours.
+
 ## Embed it
 
 ```js
