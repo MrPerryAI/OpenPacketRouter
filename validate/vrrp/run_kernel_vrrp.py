@@ -22,6 +22,9 @@ Snapshots then sit half an advert interval from every advert the engine sends (t
 adverts at x.83), the furthest from either edge, and the windows are short, because a keepalived timer under Docker on a Mac fires
 up to a few hundred ms late now and then (the VM is descheduled; seen up to 0.35 s) and the lateness adds up over a window.
 
+Capture. tcpdump runs with --immediate-mode: libpcap's TPACKET_V3 otherwise hands packets over in blocks after a 1 s timeout, so
+stopping the capture right after the last snapshot lost up to its last second of adverts (Linux "one advert fewer" in that window).
+
 Needs root, unshare, iproute2, tcpdump and keepalived; on a Mac run validate/docker/run.sh vrrp.
 """
 import json, os, shlex, shutil, struct, subprocess, sys, tempfile, time
@@ -73,7 +76,7 @@ class VrrpNet(l3.KernelNet):
         for n in self.talkers:
             for ifn in self.ifaces(n):
                 f = f"{self.tmp}/{n['name']}-{ifn}.pcap"
-                p = subprocess.Popen(["ip", "netns", "exec", self.ns[n["name"]], "tcpdump", "-i", ifn, "-Q", "out", "-U", "-n", "-s", "0", "-Z", "root", "-w", f, "ip proto 112 or arp"],
+                p = subprocess.Popen(["ip", "netns", "exec", self.ns[n["name"]], "tcpdump", "--immediate-mode", "-i", ifn, "-Q", "out", "-U", "-n", "-s", "0", "-Z", "root", "-w", f, "ip proto 112 or arp"],
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 self.caps.append((f"{n['name']}:{ifn}>{self.ifmap[(n['name'], ifn)]}", f, p))
         time.sleep(1.5)
@@ -252,6 +255,10 @@ def main():
         eng = json.loads(l3.sh("node", str(ROOT / "engine" / "tools" / "run_vrrp.mjs"), str(netfile(name)), str(HERE / f"{name}.steps.json")))
         kr = kern[name]
         pe, pk = phases(eng), phases(kr)
+        if os.environ.get("VRRP_DEBUG"):   # every advert's time per cable, both sides, and the snapshot times
+            for side, run in (("engine", eng), ("linux", kr)):
+                print(name, side, "snapshots", [round(x["t"], 3) for x in run["steps"]], "shifts", run.get("shifts"))
+                for c in sorted({f["cable"] for f in run["frames"]}): print("  ", c, [round(f["t"], 3) for f in run["frames"] if f["cable"] == c and f.get("kind") != "arp"])
         assert len(pe) == len(pk), f"{name}: engine has {len(pe)} snapshots, keepalived run {len(pk)}"
         prev_t = 0.0; prev_masters = set()
         for (es, ewin), (ks, kwin) in zip(pe, pk):

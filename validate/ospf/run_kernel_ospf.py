@@ -46,7 +46,7 @@ class OspfNet(l3.KernelNet):
         self.tmp = tempfile.mkdtemp(); os.chmod(self.tmp, 0o755); self.caps = []; self.frr = {}
         for (node, ifn), peer in sorted(self.ifmap.items()):
             f = f"{self.tmp}/{node}-{ifn}.pcap"
-            p = subprocess.Popen(["ip", "netns", "exec", self.ns[node], "tcpdump", "-i", ifn, "-Q", "out", "-U", "-n", "-s", "0",
+            p = subprocess.Popen(["ip", "netns", "exec", self.ns[node], "tcpdump", "--immediate-mode", "-i", ifn, "-Q", "out", "-U", "-n", "-s", "0",
                                   "-Z", "root", "-w", f, "ip proto 89"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             self.caps.append((f"{node}:{ifn}>{peer}", f, p))
         time.sleep(1.5)

@@ -114,7 +114,7 @@ class Net6(l3.KernelNet):
         self.tmp = tempfile.mkdtemp(); self.caps = []; self.seen = {}
         for (node, ifn), peer in self.ifmap.items():
             f = f"{self.tmp}/{node}-{ifn}.pcap"
-            p = subprocess.Popen(["ip", "netns", "exec", self.ns[node], "tcpdump", "-i", ifn, "-Q", "out", "-U", "-n", "-s", "0", "-Z", "root", "-w", f, "icmp6"],
+            p = subprocess.Popen(["ip", "netns", "exec", self.ns[node], "tcpdump", "--immediate-mode", "-i", ifn, "-Q", "out", "-U", "-n", "-s", "0", "-Z", "root", "-w", f, "icmp6"],
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             self.procs.append(p); self.caps.append((f"{node}:{ifn}>{peer}", f))
         self.radvd = []
