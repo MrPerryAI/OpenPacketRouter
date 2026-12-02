@@ -12,3 +12,4 @@ export {LineRate} from "./link.js";
 export {MODELS, modelNames, modelPorts, nodeModelPorts, modelOf, shortName, resolvePortName, autoMdixOf, ratingOf, linkSpeed} from "./models.js";
 export {LogBus, LEVELS, DEBUGS, levelNumber, levelName, loggingOf, LOGGING_DEFAULTS} from "./logbus.js";
 export {Clock} from "./clock.js";
+export {processing} from "./layers.js";

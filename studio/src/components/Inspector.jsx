@@ -4,6 +4,16 @@ import {useEffect, useRef, useState} from "react";
 import {useStore, getState, closeInspector, followInspector, openInspector} from "../store.js";
 import {kindName, pktVar, ms} from "../constants.js";
 import {decodeStep, decisions} from "../pdu.js";
+import {processing} from "../../../engine/src/layers.js";
+
+/** What a device does with the frame, layer by layer (engine/src/layers.js): at the sender (out) and at the receiver (in). */
+function Processing({st, spec}) {
+  if (!st.frame) return <p className="hint">Details of this frame were not kept: it is an older frame, or it was part of a burst of traffic (the newest frames keep them).</p>;
+  const kind = name => (spec.nodes.find(n => n.name === name) || {}).kind;
+  const p = processing(st.frame, {from: st.from, to: st.to, fromKind: kind(st.from), toKind: kind(st.to), lost: !!st.lost, fromIf: st.fromIf, toIf: st.toIf});
+  const side = (title, layers, id) => <div className="osi-side" data-side={id}><h4>{title}</h4>{layers.map(l => <section key={l.layer} className="osi-step" data-layer={l.layer}><b>{l.layer === 7 ? "L7" : `L${l.layer}`} · {l.title.replace(/^Layer \d · /, "")}</b><ul>{l.lines.map((t, i) => <li key={i}>{t}</li>)}</ul></section>)}</div>;
+  return <div className="osi-proc">{side(`Out at ${st.from}`, p.out, "out")}{side(`In at ${st.to}`, p.in, "in")}</div>;
+}
 
 function Card({c}) {
   return <section className={`layer ${c.id}`} data-layer={c.layer}>
@@ -41,7 +51,7 @@ export default function Inspector() {
       <span className="pdu-kind" style={{background: pktVar(st.kind)}}>{kindName(st.kind)}</span>
       <b className="pdu-route">{st.from}:{st.fromIf} <i>→</i> {st.to}:{st.toIf}</b>
       <button className="pdu-close" aria-label="Close the inspector" onClick={closeInspector}>✕</button>
-      <div className="pdu-meta">step {idx + 1} of {S.sim.steps.length}{S.sim.truncated ? "+" : ""} · action {st.action + 1} · t = {ms(st.t - (S.sim.steps[a.first]?.t ?? st.t))}
+      <div className="pdu-meta">step {idx + 1} of {S.sim.steps.length}{S.sim.dropped ? ` (+${S.sim.dropped} dropped)` : ""} · {a ? `action ${st.action + 1} · t = ${ms(st.t - (S.sim.steps[a.first]?.t ?? st.t))}` : `network activity · t = ${st.t.toFixed(3)} s`}
         {pinned !== null && pinned !== S.step && <button className="pdu-follow" onClick={followInspector}>follow playback</button>}
         {st.lost && <b className="lostmark"> · lost on arrival</b>}</div>
     </header>
@@ -49,6 +59,8 @@ export default function Inspector() {
       <div className="pdu-desc">{st.desc}</div>
       <h3>OSI layers</h3>
       <div className="layers">{layers.map(c => <Card key={c.id} c={c} />)}</div>
+      <h3>What the devices did with it</h3>
+      <Processing st={st} spec={S.spec} />
       <h3>Why this frame was sent</h3>
       <div className="pdu-why">{notes.length ? <ul>{notes.map((e, i) => <li key={i} className={e.node === st.from ? "mine" : ""}><span className="who">{e.node}</span> {e.detail}</li>)}</ul>
         : <p>{prev && prev.t === st.t && prev.from === st.from ? "Same decision as the frame before: the device sent it out of another port at the same moment." : "The engine recorded no decision text for this frame."}</p>}</div>

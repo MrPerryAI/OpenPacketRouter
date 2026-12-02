@@ -10,10 +10,10 @@
 // enters, and it is optional, so every validated `run` path stays byte-identical. Tests pass their own `now` / `setTimer`.
 
 export class Clock {
-  constructor(net, {scale = 1, tickMs = 100, now = () => Date.now(), setTimer = (f, ms) => setTimeout(f, ms), clearTimer = t => clearTimeout(t), maxWallStep = 2, onTick = null} = {}) {
+  constructor(net, {scale = 1, tickMs = 100, now = () => Date.now(), setTimer = (f, ms) => setTimeout(f, ms), clearTimer = t => clearTimeout(t), maxWallStep = 2, onTick = null, budgetMs = 60, maxEvents = 200000} = {}) {
     this.net = net; this.scale = scale; this.tickMs = tickMs; this.now = now; this.setTimer = setTimer; this.clearTimer = clearTimer;
     this.maxWallStep = maxWallStep;   // seconds of wall time one tick may account for (a throttled background tab must not leap far ahead)
-    this.onTick = onTick; this.running = false; this._timer = null; this._last = 0;
+    this.onTick = onTick; this.budgetMs = budgetMs; this.maxEvents = maxEvents; this.lagging = false; this.running = false; this._timer = null; this._last = 0;
   }
   /** Point the clock at another network (the project was rebuilt). */
   setNet(net) { this.net = net; this._last = this.now(); }
@@ -30,12 +30,23 @@ export class Clock {
     if (this._timer !== null) { this.clearTimer(this._timer); this._timer = null; }
   }
   _arm() { this._timer = this.setTimer(() => { this._timer = null; if (!this.running) return; this.tick(); if (this.running) this._arm(); }, this.tickMs); }
-  /** Account for the wall time since the last tick: run the network that many (scaled) simulated seconds. Returns the seconds advanced. */
+  /** Account for the wall time since the last tick: run the network that many (scaled) simulated seconds. Heavy traffic (a storm) is cut
+   *  off after `budgetMs` of real time: the simulation then runs slower than real time (`lagging`) instead of freezing the page. Returns the seconds advanced. */
   tick() {
     if (!this.running) return 0;
     const t = this.now(), wall = Math.min(this.maxWallStep, Math.max(0, (t - this._last) / 1000)); this._last = t;
-    const dt = wall * this.scale;
-    if (dt > 0) this.net.run(this.net.time + dt);
+    const net = this.net, from = net.time, target = from + wall * this.scale;
+    if (target > from) {
+      net._start(); this.lagging = false;
+      for (let n = 0; ; n++) {
+        const next = net.nextEventTime();
+        if (next === null || next > target) break;
+        net.stepEvent();
+        if (n >= this.maxEvents || ((n & 31) === 31 && this.now() - t > this.budgetMs)) { this.lagging = true; break; }
+      }
+      if (!this.lagging && net.time < target) net.time = target;
+    }
+    const dt = net.time - from;
     if (this.onTick) this.onTick(dt);
     return dt;
   }

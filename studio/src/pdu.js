@@ -80,5 +80,5 @@ export function decodeStep(st, spec) {
 /** The engine's decisions for this step, as the playback text shows them: [{node, detail}]. */
 export function decisions(sim, i) {
   const st = sim.steps[i], a = sim.actions[st.action], next = sim.steps[i + 1];
-  return st.notes.concat(!next || next.action !== st.action ? a.tail : []);
+  return st.notes.concat(a && (!next || next.action !== st.action) ? a.tail : []);
 }

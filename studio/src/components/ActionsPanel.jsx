@@ -1,6 +1,6 @@
 // The actions the run is made of, the "lose one segment" control, and the Packet Tracer style event list.
 import {memo, useEffect, useRef, useState} from "react";
-import {useStore, stop, goto, shown, addLoss, addPdu, addEvent, addressesOf, hasTcpAction, lastActionEnd} from "../store.js";
+import {useStore, browse, shown, addLoss, addPdu, addEvent, addressesOf, hasTcpAction, lastActionEnd} from "../store.js";
 import {kindName, pktVar, ms} from "../constants.js";
 
 function LossControl({S}) {
@@ -65,12 +65,12 @@ export function Actions() {
         const ok = a.result && (a.result.ok || a.result.reached || a.action.do === "udpBurst");
         const neutral = !["ping", "traceroute", "dns", "dhcp", "tcp"].includes(a.action.do);   // wait, link, reads: nothing that can fail
         const n = a.last - a.first + 1;
-        return <li key={k} data-action={k} className={st && st.action === k ? "current" : ""} onClick={() => { stop(); goto(a.last >= a.first ? a.first : -1); }}>
+        return <li key={k} data-action={k} className={st && st.action === k ? "current" : ""} onClick={() => browse(a.last >= a.first ? a.first : -1)}>
           <span className={neutral ? "ok" : ok ? "ok" : "bad"}>{neutral ? "•" : ok ? "✔" : "✘"}</span> {a.summary}
           <small>{`${n > 0 ? `${n} frame${n === 1 ? "" : "s"}` : "no frames"}${a.lost ? `, ${a.lost} lost on a lossy cable` : ""}`}</small>
         </li>;
       })}
-      {sim && sim.truncated && <li className="hint">Recording stopped at {sim.steps.length.toLocaleString("en-US")} frames (the cap): the rest was not captured. Usually a loop that never ends.</li>}
+      {sim && sim.dropped > 0 && <li className="hint">{sim.dropped.toLocaleString("en-US")} older frames were dropped from the ring buffer (it keeps the newest {sim.steps.length.toLocaleString("en-US")}).</li>}
     </ol>
     <PduControl S={S} />
     <EventControl S={S} />
@@ -82,12 +82,12 @@ const EVENT_CAP = 1500;
 const Rows = memo(function Rows({steps, hidden, current}) {
   const rows = steps.filter(st => !hidden.has(st.kind));
   return <>
-    {rows.slice(0, EVENT_CAP).map(st => <div key={st.i} className={`ev${st.i === current ? " current" : ""}`} data-step={st.i} role="option" aria-selected={st.i === current}
-      onClick={() => { stop(); goto(st.i); }}>
+    {rows.slice(-EVENT_CAP).map(st => <div key={st.i} className={`ev${st.i === current ? " current" : ""}`} data-step={st.i} role="option" aria-selected={st.i === current}
+      onClick={() => browse(st.i)}>
       <span>{st.i + 1}</span><span>{ms(st.t)}</span>
       <span><span className="k" style={{color: pktVar(st.kind)}}>{kindName(st.kind)}</span> {`${st.from} → ${st.to}: ${st.desc}`}</span>
     </div>)}
-    {rows.length > EVENT_CAP && <p className="hint">Showing the first {EVENT_CAP}; hide some protocols to see the rest.</p>}
+    {rows.length > EVENT_CAP && <p className="hint">Showing the newest {EVENT_CAP}; hide some protocols to see the rest.</p>}
   </>;
 });
 

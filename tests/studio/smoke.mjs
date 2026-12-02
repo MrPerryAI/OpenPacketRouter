@@ -45,7 +45,9 @@ const labs = fs.readdirSync(path.join(root, "examples")).filter(d => fs.existsSy
 const shots = process.env.SCREENSHOT;
 const browser = await chromium.launch({args: process.platform === "darwin" ? ["--single-process"] : []});
 try {
-  const page = await (await browser.newContext({viewport: {width: 1440, height: 950}})).newPage();
+  const context = await browser.newContext({viewport: {width: 1440, height: 950}});
+  await context.addInitScript(() => { if (!/[?&]realclock/.test(location.search)) window.__oprManualClock = true; });   // the live network moves only when a check advances it: deterministic (the realtime clock has its own checks at the end)
+  const page = await context.newPage();
   let placedCount = 0;   // palette devices go where the map is clicked: spread the clicks over empty canvas
   const addDev = async kind => { await page.click(`[data-add="${kind}"]`); const i = placedCount++; await page.click("#map", {position: {x: 70 + 110 * (i % 6), y: 40 + 90 * Math.floor(i / 6)}}); };
   if (!server.listening) await page.route(BASE + "**", route => {
@@ -106,12 +108,14 @@ try {
   check(await page.$$eval("path.cable.active", l => l.length) === 1 && await page.$$eval(".packet-token", c => c.length) === 1, "step 1: the cable lights up and a packet moves");
   await page.click("#step"); await page.click("#back");
   check(await page.evaluate(() => window.studio.S.step) === 0, "step back");
-  await page.fill("#speed", "4"); await page.dispatchEvent("#speed", "input");
+  await page.click("#modeSim");   // Simulation mode auto-plays the captured frames at its own interval (Realtime's play button runs and freezes the network clock)
+  await page.fill("#simInterval", "100"); await page.dispatchEvent("#simInterval", "input");
   await page.click("#play"); await page.waitForTimeout(600); await page.click("#play");
   const at = await page.evaluate(() => window.studio.S.step);
   check(at > 2, "play advances and pause stops", `at frame ${at + 1}`);
   await page.waitForTimeout(300);
   check(await page.evaluate(() => window.studio.S.step) === at, "paused stays put");
+  await page.click("#modeRealtime");
 
   // device panel
   await page.evaluate(() => window.studio.goto(window.studio.S.sim.actions[0].last));
@@ -131,8 +135,10 @@ try {
   await page.click('.cable-card [data-act="unplug"]');   // ...Unplug on its card cuts it
   await page.waitForFunction(() => window.studio.S.cut.has(0));
   const after = await page.evaluate(() => window.studio.S.sim.steps.length);
-  check(await page.getAttribute("#storm", "data-regime") === "TREE" && after < before && await page.$$eval("path.cable.cut", l => l.length) === 1,
-    "cutting a ring cable ends the loop and re-runs", `${before} → ${after} frames`);
+  await page.evaluate(() => window.studio.advance(5));
+  const later = await page.evaluate(() => window.studio.S.sim.steps.length + window.studio.S.sim.dropped);
+  check(await page.getAttribute("#storm", "data-regime") === "TREE" && after >= before && later - after - await page.evaluate(() => window.studio.S.sim.dropped) < 200 && await page.$$eval("path.cable.cut", l => l.length) === 1,
+    "cutting a ring cable is applied to the running network: the loop ends and the frame count stops growing", `${before} → ${after} frames, +${later - after} in the next 5 s`);
   check((await page.textContent('.cable-card [data-act="unplug"]')) === "Replug", "the info card of an unplugged cable offers Replug");
   await page.click('.cable-card [data-act="unplug"]');
   await page.waitForFunction(() => !window.studio.S.cut.has(0));
@@ -166,12 +172,13 @@ try {
   await page.fill("#consoleInput", "shut"); await page.press("#consoleInput", "Tab");
   check(await page.inputValue("#consoleInput") === "shutdown ", "Tab completes a word");
   await page.press("#consoleInput", "Enter");
+  await type("do ping 10.1.0.53");   // the network is live: a ping now shows the effect of the shutdown (the earlier results stay as they were)
   const failed = await page.evaluate(() => window.studio.S.sim.actions.map(a => !!a.result.ok));
   const shutState = await page.evaluate(() => ({spec: window.studio.S.spec.nodes.find(n => n.name === "R1").shutdown, cut: window.studio.S.cut.size, shut: window.studio.S.shut.size}));
-  check(await page.$$eval("path.cable.admin", l => l.length) === 1 && await page.$$eval("path.cable.cut", l => l.length) === 0 && await page.$$eval("#map .shutmark", l => l.length) === 1 && failed[0] === false && shutState.spec?.join() === "eth1" && shutState.cut === 0 && shutState.shut === 1,
+  check(await page.$$eval("path.cable.admin", l => l.length) === 1 && await page.$$eval("path.cable.cut", l => l.length) === 0 && await page.$$eval("#map .shutmark", l => l.length) === 1 && failed.at(-1) === false && failed[0] === true && shutState.spec?.join() === "eth1" && shutState.cut === 0 && shutState.shut === 1,
     "shutdown is saved in the spec and drawn as shut down (not unplugged), and the ping fails", JSON.stringify({failed, shutState}));
   await type("no shutdown"); await type("end"); await type("ping 10.1.0.53");
-  check(/1 sent, 1 answered/.test(await page.textContent("#consoleOut")) && await page.evaluate(() => window.studio.S.actions.length) === 5,
+  check(/1 sent, 1 answered/.test(await page.textContent("#consoleOut")) && await page.evaluate(() => window.studio.S.actions.length) === 6,
     "ping from the console succeeds and joins the playback");
   await page.press("#consoleInput", "ArrowUp");
   check(await page.inputValue("#consoleInput") === "ping 10.1.0.53", "↑ recalls history");
@@ -186,9 +193,9 @@ try {
   await type("do show ip interface brief | json");
   check(/"address": "10\.0\.0\.1\/24"/.test(await page.textContent("#consoleOut")), "| json prints the show output as JSON");
   await page.evaluate(() => window.studio.goto(window.studio.S.sim.actions[0].last)); await type("do show arp");
-  check(/10\.0\.0\.10/.test((await page.textContent("#consoleOut")).split("show arp").pop()), "show arp reads the tables at the current frame");
+  check(/10\.0\.0\.10/.test((await page.textContent("#consoleOut")).split("show arp").pop()), "show arp reads the live tables");
   await page.evaluate(() => window.studio.goto(-1)); await type("do show arp");
-  check(/empty/.test((await page.textContent("#consoleOut")).split("show arp").pop()), "… and they are empty before the first frame");
+  check(/10\.0\.0\.10/.test((await page.textContent("#consoleOut")).split("show arp").pop()), "… and rewinding the frame list does not empty them: the console reads the running network, not a snapshot");
   await page.click("#consoleClose");
 
 
@@ -601,7 +608,7 @@ try {
   await page.click('.cable-card [data-act="unplug"]');
   check(await page.$$eval("path.cable.cut", l => l.length) === 0, "… and Replug plugs it back in");
   await page.keyboard.press("Escape");
-  check(await page.getAttribute("#play", "aria-label") === "Play or pause" && await page.$("a.skip") !== null, "player buttons are labelled; skip link present");
+  check(await page.getAttribute("#play", "aria-label") === "Run or freeze the network" && await page.$("a.skip") !== null, "player buttons are labelled; skip link present");
   // a phone-width screen
   await page.setViewportSize({width: 390, height: 800});
   await page.goto(BASE + "?lab=vlans"); await page.waitForFunction(() => document.body.dataset.ready === "1");
@@ -867,7 +874,7 @@ try {
   check(/stratum 2/.test(ntp) && /1 client quer/.test(ntp) && !/not running|off/i.test(ntp), "console: show ntp on services-lab agrees with the traffic (NTP on, one query)", ntp.trim().split("\n")[1] || ntp);
   check(/netmon|<13>/.test(sysl), "console: show syslog on services-lab lists the received message", sysl.trim().split("\n")[1] || sysl);
   await page.evaluate(() => window.studio.goto(-1));
-  check(/0 client quer/.test(await consoleLog("SRV", "show ntp")), "console: show ntp at the start of the run (no frame selected) shows no queries yet");
+  check(/1 client quer/.test(await consoleLog("SRV", "show ntp")), "console: show ntp reads the running network: rewinding the frame list does not unsend the query");
   await fxLab("l3-switch");
   const route4 = await consoleLog("SW1", "show ip route");
   check(/vlan10/.test(route4) && /vlan30/.test(route4) && /10\.9\.0\.0\/24/.test(route4), "console: show ip route on the L3 switch lists its SVI and static routes");
@@ -974,7 +981,7 @@ try {
   w = await fxWin("PC1");
   await w.getByRole("tab", {name: "Desktop"}).click();
   const st0 = await w.getByRole("status", {name: "DHCP status"}).innerText();
-  check(/no address/i.test(st0) && /No lease yet/.test(st0), "Desktop: this lab scripts its own dhcp action, so at rest there is no lease and the status says so", st0.replace(/\s+/g, " ").slice(0, 160));
+  check(/address acquired/i.test(st0) && /10\.0\.0\.100/.test(st0), "Desktop: this lab scripts its own dhcp action; the network is live, so the lease it obtained is shown", st0.replace(/\s+/g, " ").slice(0, 160));
   await fxShot("desktop-dhcp-status-none.png");
   await w.getByRole("button", {name: "Renew"}).click();
   const bound = await w.locator(".dw-status").innerText();
@@ -1073,16 +1080,47 @@ try {
   check(/Lost on arrival at/.test(await page.locator(".pdu").innerText()) && !/Received on/.test(await page.locator(".pdu").innerText()), "Capture: a lost frame says Lost on arrival, not Received on");
   await page.click(".pdu-close");
   await fxLab("loop-no-stp");
-  check(await page.evaluate(() => window.studio.S.sim.truncated) && await page.locator("#capNotice").isVisible() && /4,000 frames/.test(await page.locator("#capNotice").innerText()), "Capture: hitting the 4,000-frame cap shows a visible notice");
+  await page.evaluate(() => window.studio.advance(4));   // the storm keeps going: the ring buffer drops its oldest frames and says so
+  check(await page.evaluate(() => window.studio.S.sim.dropped > 0 && window.studio.S.sim.steps.length <= 10000) && await page.locator("#capNotice").isVisible() && /older frames were dropped/.test(await page.locator("#capNotice").innerText()), "Capture: when the ring buffer drops older frames a visible notice says so");
   await fxShot("capture-cap-notice.png");
-  await fxLab("routed-lan-dns");
-  await page.evaluate(() => { window.studio.addEvent({kind: "wait", seconds: 3}); window.studio.setMode("sim"); });
+  // a tiny quiet network: after a successful ping nothing is pending, so a very short wait puts no frame on a cable
+  // (a longer wait, or one after a failed ping, would catch the network's own frames: it keeps running while it waits)
+  await page.evaluate(() => window.studio.load({version: 1, name: "Quiet pair", nodes: [{name: "H1", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}, {name: "H2", kind: "host", ifaces: {eth0: "10.0.0.2/24"}}], links: [["H1:eth0", "H2:eth0"]]}, [{do: "ping", src: "H1", dst: "10.0.0.2"}]));
+  await page.evaluate(() => { window.studio.addEvent({kind: "wait", seconds: 0.001}); window.studio.setMode("sim"); });
   await page.waitForSelector("#simEvents");
   await page.evaluate(() => { const b = document.querySelector("#simEvents"); b.scrollTop = b.scrollHeight; b.dispatchEvent(new Event("scroll")); });
-  await page.waitForSelector('#simEvents .sim-group[data-action="4"]');
-  check(await page.locator('#simEvents .sim-group[data-action]').last().innerText().then(t => /wait 3 s/.test(t) && /no frames/.test(t)), "Capture: an action with zero frames still has a row in the Simulation table");
+  await page.waitForSelector('#simEvents .sim-group[data-action="1"]');
+  check(await page.locator('#simEvents .sim-group[data-action]').last().innerText().then(t => /wait 0\.001 s/.test(t) && /no frames/.test(t)), "Capture: an action with zero frames still has a row in the Simulation table");
   await page.evaluate(() => window.studio.setMode("realtime"));
 
+  }
+  // the live network: the real clock (this page has no manual-clock flag), pause / step in Simulation, state across a mode switch
+  {
+    const live = page;
+    await live.goto(BASE + "?lab=loop-with-stp&realclock=1"); await live.waitForFunction(() => document.body.dataset.ready === "1");
+    await live.evaluate(() => window.studio.setSpeed(3));   // 8x, so a short wait covers several spanning-tree hellos
+    const t0 = await live.evaluate(() => ({t: window.studio.S.clock.t, steps: window.studio.S.sim.steps.length, running: window.studio.S.clock.running}));
+    await live.waitForTimeout(1500);
+    const t1 = await live.evaluate(() => ({t: window.studio.S.clock.t, steps: window.studio.S.sim.steps.length}));
+    check(t0.running && t1.t - t0.t > 5 && t1.steps > t0.steps, "Realtime: the network keeps running on the wall clock (timers advance, BPDUs and other background frames keep arriving)", `t ${t0.t.toFixed(1)} → ${t1.t.toFixed(1)}, frames ${t0.steps} → ${t1.steps}`);
+    check(await live.evaluate(() => window.studio.S.sim.steps.slice(t0 => 0).some(x => x.action === -1)) && /t = \d/.test(await live.textContent("#netClock")), "Realtime: background frames belong to no action and the clock readout shows the network's time");
+    await live.click("#play");   // freeze
+    const f1 = await live.evaluate(() => window.studio.S.clock.t); await live.waitForTimeout(500);
+    check(!await live.evaluate(() => window.studio.S.clock.running) && await live.evaluate(() => window.studio.S.clock.t) === f1, "Realtime: pause freezes the network clock");
+    await live.click("#play");
+    await live.click("#modeSim");
+    const frozen = await live.evaluate(() => ({t: window.studio.S.clock.t, n: window.studio.S.sim.steps.length, running: window.studio.S.clock.running, mode: window.studio.S.mode}));
+    await live.waitForTimeout(400);
+    check(!frozen.running && frozen.mode === "sim" && await live.evaluate(() => window.studio.S.sim.steps.length) === frozen.n, "Simulation: the same network is paused (nothing arrives on its own)");
+    await live.evaluate(() => window.studio.S.step = window.studio.S.sim.steps.length - 1);
+    await live.click("#step");
+    check(await live.evaluate(() => window.studio.S.sim.steps.length) > frozen.n && await live.evaluate(() => window.studio.S.clock.t) >= frozen.t, "Simulation: Forward at the newest frame moves the paused network to its next event and shows it", `${frozen.n} → ${await live.evaluate(() => window.studio.S.sim.steps.length)} frames`);
+    await live.click("#modeRealtime");
+    const after = await live.evaluate(() => ({n: window.studio.S.sim.steps.length, t: window.studio.S.clock.t, running: window.studio.S.clock.running}));
+    check(after.running && after.n >= frozen.n && after.t >= frozen.t, "switching back to Realtime keeps the history and the network's time and resumes the clock");
+    await live.evaluate(() => { window.studio.goto(window.studio.S.sim.steps.findIndex(s => s.frame)); window.studio.openInspector(); });
+    await live.waitForSelector(".pdu");
+    check(await live.locator('.pdu [data-side="out"]').count() === 1 && await live.locator('.pdu [data-side="in"] [data-layer="2"]').count() === 1 && /Layer 1|L1/.test(await live.locator(".pdu .osi-proc").innerText()), "the inspector shows what the sender and the receiver do at each layer");
   }
   // a spec with an error is reported, not thrown
   const bad = await page.evaluate(() => { const ok = window.studio.load({nodes: [{name: "X", kind: "toaster"}], links: []});

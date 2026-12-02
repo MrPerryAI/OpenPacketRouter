@@ -606,3 +606,16 @@ svg .led.admin, .led.admin { fill: none; stroke: #b54708; stroke-width: 1.4; }
 .dw-form.row .why-off { flex-basis: 100%; grid-column: 1 / -1; }
 .dw-list { padding-left: 18px; margin: 4px 0 8px; } .dw-actions { display: flex; gap: 6px; margin-top: 6px; } .dw-pre { white-space: pre-wrap; font: 12px ui-monospace, Menlo, monospace; background: #eef3f2; border-radius: 6px; padding: 6px 8px; margin: 6px 0; }
 .dw-content textarea { width: 100%; box-sizing: border-box; font: inherit; }
+
+/* live network controls: the clock readout and the fast-forward buttons wrap on a phone instead of widening the page */
+#netClock { margin-left: 0; min-width: 0; overflow-wrap: anywhere; }
+.player { max-width: 100%; }
+@media (max-width: 700px) { .player .seg-group, .player #liveBtn { flex: 0 0 auto; } .player .counter { flex: 1 1 100%; margin-left: 0; } }
+.stage, .side, .side > section { min-width: 0; }
+.device table { max-width: 100%; }
+
+/* the inspector's per-layer processing at the sender and the receiver */
+.osi-proc { display: grid; gap: 8px; }
+.osi-side h4 { margin: 4px 0; font-size: 12px; color: var(--opr-accent); }
+.osi-step { border-left: 3px solid var(--opr-line); padding: 2px 8px; margin: 3px 0; font-size: 12px; }
+.osi-step ul { margin: 2px 0 0; padding-left: 16px; } .osi-step li { margin: 1px 0; }
