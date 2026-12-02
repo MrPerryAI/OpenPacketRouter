@@ -6,10 +6,58 @@
 hostname SW1
 ! hardware model S24 (fixed ports; not a command)
 !
-spanning-tree
+interface FastEthernet0/1
+!
+interface FastEthernet0/2
+!
+interface FastEthernet0/3
+!
+interface FastEthernet0/4
+!
+interface FastEthernet0/5
+!
+interface FastEthernet0/6
+!
+interface FastEthernet0/7
+!
+interface FastEthernet0/8
+!
+interface FastEthernet0/9
+!
+interface FastEthernet0/10
+!
+interface FastEthernet0/11
+!
+interface FastEthernet0/12
+!
+interface FastEthernet0/13
+!
+interface FastEthernet0/14
+!
+interface FastEthernet0/15
+!
+interface FastEthernet0/16
+!
+interface FastEthernet0/17
+!
+interface FastEthernet0/18
+!
+interface FastEthernet0/19
+!
+interface FastEthernet0/20
+!
+interface FastEthernet0/21
+!
+interface FastEthernet0/22
+!
+interface FastEthernet0/23
+!
+interface FastEthernet0/24
 !
 interface GigabitEthernet0/1
  media copper
+!
+interface GigabitEthernet0/2
 !
 end
 
@@ -41,8 +89,16 @@ hostname R1
 !
 interface GigabitEthernet0/0
  ip address 10.0.1.1 255.255.255.0
+ no shutdown
 !
 interface GigabitEthernet0/1
  ip address 10.0.0.1 255.255.255.0
+ no shutdown
+!
+interface Serial0/1/0
+ no shutdown
+!
+interface Serial0/1/1
+ no shutdown
 !
 end
