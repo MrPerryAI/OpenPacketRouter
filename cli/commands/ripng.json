@@ -384,6 +384,6 @@
     "passive-interface": "Hear RIPng on this interface but do not send updates",
     "default": "Make every interface that has an IPv6 address passive now (interfaces added later are not); undo one with no passive-interface IFNAME"
    }
-  }
- ]
+  },
+    {"modes": ["config-ripng"], "syntax": "no passive-interface default", "handler": "undo.passive-default:ripng", "help": {"no": "Undo a setting", "passive-interface": "Passive interfaces", "default": "Make every interface send updates again"}}]
 }

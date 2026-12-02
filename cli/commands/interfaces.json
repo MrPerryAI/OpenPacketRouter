@@ -62,6 +62,7 @@
     {"modes": ["config-if"], "kinds": ["router"], "syntax": "ipv6 nd preferred-lifetime SECONDS", "args": {"SECONDS": "uint:0-4294967295"}, "handler": "ipv6.nd.preferred-lifetime",
      "help": {"ipv6": "IPv6 settings of this interface", "nd": "Neighbor discovery: the router advertisements this interface sends", "preferred-lifetime": "Carried in the advertisement; hosts do not model the deprecated state it leads to (the valid lifetime does expire addresses)", "SECONDS": "Seconds (default 14400)"}},
     {"modes": ["config-if"], "kinds": ["router"], "syntax": "no ipv6 nd", "handler": "ipv6.nd.remove",
-     "help": {"no": "Undo a setting", "ipv6": "IPv6 settings of this interface", "nd": "Stop sending router advertisements on this interface and forget their settings"}}
-  ]
+     "help": {"no": "Undo a setting", "ipv6": "IPv6 settings of this interface", "nd": "Stop sending router advertisements on this interface and forget their settings"}},
+    {"modes": ["config"], "syntax": "no interface IFNAME", "args": {"IFNAME": "ifname"}, "handler": "interface.delete", "help": {"no": "Undo a setting", "interface": "Delete a logical interface (VLAN, port-channel, loopback, subinterface)", "IFNAME": "Interface name"}},
+    {"modes": ["config"], "syntax": "default interface IFNAME", "args": {"IFNAME": "ifname"}, "handler": "interface.default", "help": {"default": "Return something to its default", "interface": "Clear every setting of one interface", "IFNAME": "Interface name"}}]
 }
