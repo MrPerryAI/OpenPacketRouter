@@ -45,15 +45,22 @@ export function addNode(spec, kind, name, model) {
   name = name || freeName(spec, kind, model);
   if (model && (!MODELS[model] || MODELS[model].kind !== kind)) throw new Error(`${model} is not a ${kind} model`);
   const s = clone(spec), n = {name, kind, ...(model ? {model} : {})};
-  if (kind !== "switch") n.ifaces = {};
+  const ports = nodeModelPorts(n).map(p => p.name);
+  // Teaching model: factory router ports have no IP address and require explicit activation.
+  if (kind === "router") {
+    n.ifaces = Object.fromEntries(ports.map(port => [port, null]));
+    if (ports.length) n.shutdown = ports;
+  }
+  if (kind === "host" || kind === "server") {
+    n.ifaces = Object.fromEntries((model ? ports : ["eth0"]).map(port => [port, "dhcp"]));
+  }
   s.nodes.push(n); return s;
 }
 
 /**
  * Cable a:pa to b:pb (ports default to the next free copper ones). `opts` = {cable, dce, clockRate}: the cable type written on the link
- * (nothing for Auto), the DCE end of a serial cable ("R1:s0/0/0"), and a clock rate to give that end if it has none.
- * A port that does not exist yet is made: a new interface on a host, router or server starts as "dhcp"; a fiber or serial one also gets its `media`.
- * Never touches another cable or port.
+ * (nothing for Auto), the DCE end of a serial cable ("R1:s0/0/0"), and an explicitly requested clock rate.
+ * Generic devices can gain a port here. New interfaces have no address; new router ports start shut down.
  */
 export function addLink(spec, a, b, pa, pb, opts = {}) {
   if (a === b) throw new Error("A cable needs two different devices");
@@ -64,17 +71,16 @@ export function addLink(spec, a, b, pa, pb, opts = {}) {
     if (cabledPorts(s, node).includes(port)) throw new Error(`${node}:${port} is already cabled`);
     if (cable === "serial" && n.kind !== "router") throw new Error("Serial cables connect routers");
     const fixed = nodeModelPorts(n).find(x => x.name === port), have = fixed ? fixed.media : n.media && n.media[port];
+    const existing = fixed || [n.ifaces, n.ifaces6, n.ra].some(ifaces => Object.hasOwn(ifaces || {}, port)) || n.slaac?.includes(port);
     if (have && have !== media) throw new Error(mediaProblem(cable, have, `${node}:${port}`));
     if (!have && media !== "copper") {
-      if (n.kind !== "switch" && n.ifaces && port in n.ifaces) throw new Error(`${node}:${port} is a copper port; a ${cable} cable needs a ${media} port.`);
+      if (existing) throw new Error(`${node}:${port} is a copper port; a ${cable} cable needs a ${media} port.`);
       n.media = {...n.media, [port]: media};
     }
-    if (n.kind !== "switch") { n.ifaces = n.ifaces || {}; if (!(port in n.ifaces)) n.ifaces[port] = media === "serial" ? "" : "dhcp"; }
-  }
-  if (cable === "serial") {   // a serial line has no DHCP: a new serial interface starts on a free 10.255.k.0/30 (edit it in Config)
-    const taken = new Set(s.nodes.flatMap(n => Object.values(n.ifaces || {})).filter(v => typeof v === "string").map(v => v.split(".").slice(0, 3).join(".")));
-    let k = 0; while (taken.has(`10.255.${k}`)) k++;
-    [[a, pa, 1], [b, pb, 2]].forEach(([node, port, host]) => { const n = s.nodes.find(x => x.name === node); if (n.ifaces[port] === "") n.ifaces[port] = `10.255.${k}.${host}/30`; });
+    if (n.kind !== "switch" && !existing) {
+      n.ifaces = {...n.ifaces, [port]: null};
+      if (n.kind === "router") n.shutdown = [...(n.shutdown || []), port];
+    }
   }
   const o = {};
   if (cable) o.cable = cable;
@@ -142,11 +148,14 @@ export function renameNode(spec, old, name, actions = []) {
   return {spec: s, actions: actions.map(a => Object.fromEntries(Object.entries(a).map(([k, v]) => [k, v === old ? name : v])))};
 }
 
-/** Set an interface address ("10.0.0.1/24", "dhcp"); empty text removes an uncabled interface. */
+/** Set or clear an interface's address while keeping ports that still need a spec entry. */
 export function setAddress(spec, node, iface, text) {
   const s = clone(spec), n = s.nodes.find(x => x.name === node);
   n.ifaces = n.ifaces || {};
-  if (text.trim() === "") delete n.ifaces[iface]; else n.ifaces[iface] = text.trim();
+  const address = text.trim();
+  if (address || cabledPorts(s, node).includes(iface) || n.shutdown?.includes(iface) ||
+      nodeModelPorts(n).some(p => p.name === iface)) n.ifaces[iface] = address || null;
+  else delete n.ifaces[iface];
   return s;
 }
 

@@ -190,7 +190,7 @@ function Device({S, n}) {
     onDoubleClick={() => openDeviceDefault(n.name)} onKeyDown={e => nodeKey(e, S, n.name)}>
     <rect className="halo" x={-fp.hw - 9} y={-fp.hh - 9} width={fp.hw * 2 + 18} height={fp.hh * 2 + 18} rx={14} />
     <DeviceIcon node={n} />
-    <text className="name" y={fp.hh + 15}>{n.name}</text>
+    <text className="name" y={fp.hh + 15}>{n.hostname || n.name}</text>
     {cap && <text className="sub" y={fp.hh + 28}>{cap}</text>}
   </g>;
 }

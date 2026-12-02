@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {portsOf, linkAt, cableFault} from "../../studio/src/ports.js";
 import * as ed from "../../studio/src/editor.js";
-import {validateSpec} from "../../engine/src/spec.js";
+import {loadSpec, validateSpec} from "../../engine/src/spec.js";
 
 const spec = () => ({version: 1, nodes: [
   {name: "SW1", kind: "switch", model: "S24", autoMdix: false, blocked: ["FastEthernet0/7"]},
@@ -63,12 +63,69 @@ test("editor: addNode with a model, the next free port of a model, and a port pa
   assert.throws(() => ed.addNode(s, "router", undefined, "S24"), /not a router model/);
   s = ed.addLink(s, "PC2", "SW1"); s = ed.addLink(s, "LT1", "SW1"); s = ed.addLink(s, "R1", "SW1");
   assert.deepEqual(s.links, [["PC2:FastEthernet0", "SW1:FastEthernet0/1"], ["LT1:FastEthernet0", "SW1:FastEthernet0/2"], ["R1:GigabitEthernet0/0", "SW1:FastEthernet0/3"]]);
-  assert.equal(s.nodes[1].ifaces["GigabitEthernet0/0"], "dhcp");
+  assert.equal(s.nodes[1].ifaces["GigabitEthernet0/0"], null);
+  assert.equal(loadSpec(s).linkStatus()[2].up, false);
   assert.equal(validateSpec(s).ok, true, JSON.stringify(validateSpec(s).errors));
   assert.equal(ed.freePort(s, "SW1", "fiber"), "GigabitEthernet0/1");
   assert.equal(ed.freePort(s, "R1", "serial"), "Serial0/1/0");
   s = ed.addLink(s, "R1", "SW1");   // R1 again to SW1: the next copper port of each
   assert.equal(s.links.at(-1)[0], "R1:GigabitEthernet0/1");
+});
+
+test("palette device defaults exist before any cable is attached", () => {
+  let s = {version: 1, nodes: [], links: []};
+  for (const [kind, model] of [["router", "R2"], ["switch", "S24"], ["host", "LAPTOP"], ["server", "SERVER"], ["host"]]) {
+    s = ed.addNode(s, kind, undefined, model);
+  }
+  const [router, sw, laptop, server, pc] = s.nodes;
+  const ports = ["GigabitEthernet0/0", "GigabitEthernet0/1", "Serial0/1/0", "Serial0/1/1"];
+  assert.deepEqual(router, {name: "R1", kind: "router", model: "R2", shutdown: ports,
+    ifaces: Object.fromEntries(ports.map(port => [port, null]))});
+  assert.deepEqual(sw, {name: "SW1", kind: "switch", model: "S24"});
+  assert.deepEqual(laptop.ifaces, {FastEthernet0: "dhcp"});
+  assert.deepEqual(server.ifaces, {GigabitEthernet0: "dhcp"});
+  assert.deepEqual(pc.ifaces, {eth0: "dhcp"});
+  const cabled = ed.addLink(ed.addLink(s, "R1", "SW1"), "PC1", "SW1");
+  assert.deepEqual(cabled.nodes, s.nodes);
+  assert.equal(loadSpec(cabled).linkStatus()[1].up, true);
+});
+
+test("new generic ports are unaddressed and preserve existing configuration", () => {
+  let s = {version: 1, nodes: [{name: "PC1", kind: "host", ifaces: {eth0: "192.0.2.2/24"}}], links: []};
+  s = ed.addNode(s, "router");
+  const cabled = ed.addLink(s, "R1", "PC1");
+  assert.deepEqual(cabled.nodes[0], s.nodes[0]);
+  assert.deepEqual(cabled.nodes[1], {name: "R1", kind: "router", ifaces: {eth0: null}, shutdown: ["eth0"]});
+  const addressed = ed.setAddress(cabled, "R1", "eth0", "192.0.2.1/24");
+  const cleared = ed.setAddress(addressed, "R1", "eth0", "");
+  assert.deepEqual(cleared, cabled);
+  assert.equal(loadSpec(cleared).linkStatus()[0].up, false);
+  const withNewPcPort = ed.addLink(ed.addNode(cabled, "switch"), "PC1", "SW1");
+  assert.deepEqual(withNewPcPort.nodes[0].ifaces, {eth0: "192.0.2.2/24", eth1: null});
+  assert.equal(validateSpec(withNewPcPort).ok, true);
+});
+
+test("serial needs a DCE clock even after both router ports are enabled", () => {
+  let s = {version: 1, nodes: [], links: []};
+  s = ed.addNode(ed.addNode(s, "router"), "router");
+  const options = {cable: "serial", dce: "R2:s0/0/0"};
+  const plugged = ed.addLink(s, "R1", "R2", undefined, undefined, options);
+  for (const n of plugged.nodes) {
+    assert.deepEqual(n.ifaces, {"s0/0/0": null});
+    assert.deepEqual(n.shutdown, ["s0/0/0"]);
+    assert.equal(n.clockRate, undefined);
+    delete n.shutdown;
+  }
+  const state = loadSpec(plugged).linkStatus()[0];
+  assert.equal(state.up, false);
+  assert.match(state.reason, /no clock rate.*R2:s0\/0\/0/);
+  const clocked = ed.addLink(s, "R1", "R2", undefined, undefined, {...options, clockRate: 128000});
+  assert.equal(clocked.nodes[0].clockRate, undefined);
+  assert.deepEqual(clocked.nodes[1].clockRate, {"s0/0/0": 128000});
+  assert.deepEqual(clocked.nodes.map(n => n.ifaces), plugged.nodes.map(n => n.ifaces));
+  assert.equal(loadSpec(clocked).linkStatus()[0].up, false);
+  for (const n of clocked.nodes) delete n.shutdown;
+  assert.equal(loadSpec(clocked).linkStatus()[0].up, true);
 });
 
 test("a shut-down cable (router, host, server) is admin down, not unplugged", () => {

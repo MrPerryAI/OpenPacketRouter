@@ -46,7 +46,7 @@ export function EditForm({n, spec}) {
           <Field field="vlan" name={n.name + p} value={vlanText(p)} data-port={p} placeholder="VLAN 1 (access)" aria-label={`VLAN of ${p}`} onCommit={v => editField(n, "vlan", v, p)} /></label>)
         : <>
           {Object.entries(n.ifaces || {}).map(([i, ip]) => <label key={i}><span>{i}</span>
-            <Field field="addr" name={n.name + i} value={ip} data-iface={i} placeholder="10.0.0.1/24 or dhcp" aria-label={`Address of ${i}`} onCommit={v => editField(n, "addr", v, i)} /></label>)}
+            <Field field="addr" name={n.name + i} value={ip ?? ""} data-iface={i} placeholder="10.0.0.1/24 or dhcp" aria-label={`Address of ${i}`} onCommit={v => editField(n, "addr", v, i)} /></label>)}
           <label><span>Gateway</span><Field field="gw" name={n.name} value={n.gw || ""} placeholder="10.0.0.1" aria-label="Default gateway" onCommit={v => editField(n, "gw", v)} /></label>
         </>}
       <button className="del" data-f="delete" onClick={() => deleteNode(n.name)}>Delete {n.name}</button>

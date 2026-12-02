@@ -173,8 +173,10 @@ try {
     "ping from the console succeeds and joins the playback");
   await page.press("#consoleInput", "ArrowUp");
   check(await page.inputValue("#consoleInput") === "ping 10.1.0.53", "↑ recalls history");
-  await page.fill("#consoleInput", ""); await type("conf t"); await type("hostname CORE");
-  check(await page.textContent("#consolePrompt") === "CORE(config)#" && await page.$$eval('#map .node[data-node="CORE"]', n => n.length) === 1, "hostname renames the device on the map");
+  await page.fill("#consoleInput", ""); const coreId = await page.evaluate(() => window.studio.S.console);
+  await type("conf t"); await type("hostname CORE");
+  check(await page.textContent("#consolePrompt") === "CORE(config)#" && await page.$$eval(`#map .node[data-node="${coreId}"] text.name`, n => n.map(t => t.textContent).join()) === "CORE" &&
+    await page.evaluate(id => window.studio.S.spec.nodes.some(n => n.name === id && n.hostname === "CORE"), coreId), "hostname relabels the device on the map and keeps its id");
   await type("ip route 10.9.0.0 255.255.255.0 10.1.0.99"); await type("do show ip route");
   check(/S  10\.9\.0\.0\/24 via 10\.1\.0\.99/.test(await page.textContent("#consoleOut")), "static route added and shown");
   await type("ip route 10.9.0.0 255.255.255.0 10.7.7.7");
@@ -189,14 +191,14 @@ try {
 
 
   // several consoles in tabs
-  await page.evaluate(() => window.studio.openConsole("CORE"));
-  const other = await page.evaluate(() => window.studio.S.spec.nodes.find(n => n.name !== "CORE" && n.kind !== "switch").name);
+  await page.evaluate(id => window.studio.openConsole(id), coreId);
+  const other = await page.evaluate(id => window.studio.S.spec.nodes.find(n => n.name !== id && n.kind !== "switch").name, coreId);
   await page.evaluate(n => window.studio.openConsole(n), other);
   check(await page.$$eval("#consoleTabs .tab", t => t.length) >= 2 && await page.$eval("#consoleTabs .tab.on", t => t.dataset.tab) === other, "each opened device gets a console tab");
-  await page.click('#consoleTabs .tab[data-tab="CORE"] span');
+  await page.click(`#consoleTabs .tab[data-tab="${coreId}"] span`);
   check(/^CORE/.test(await page.textContent("#consolePrompt")) && /hostname CORE/.test(await page.textContent("#consoleOut")), "clicking a tab switches to that console and keeps its history");
   await type("conf t"); await type("hostname EDGE");
-  check(await page.$$eval('#consoleTabs .tab[data-tab="EDGE"]', t => t.length) === 1 && await page.$$eval('#map .node[data-node="EDGE"]', n => n.length) === 1, "configuring in a tab updates the map and the tab name");
+  check(await page.$$eval(`#consoleTabs .tab[data-tab="${coreId}"]`, t => t.length) === 1 && await page.$$eval(`#map .node[data-node="${coreId}"] text.name`, n => n.map(t => t.textContent).join()) === "EDGE", "configuring in a tab relabels the device; the tab and the cables keep its id");
   await page.click(`#consoleTabs .tab[data-tab="${other}"] button`);
   check(await page.$$eval("#consoleTabs .tab", t => t.length) === 1 && await page.isVisible("#console"), "closing a tab leaves the others open");
   await page.click("#consoleTabs .tab button");
@@ -230,6 +232,9 @@ try {
   await page.evaluate(() => window.studio.load({version: 1, name: "Empty", nodes: [], links: []}));
   await page.click('[data-add="switch"]'); await page.click('[data-add="host"]'); await page.click('[data-add="host"]');
   check(await page.$$eval("#map .node", n => n.length) === 3, "palette adds a switch and two hosts");
+  check(/PC2 starts at factory defaults/.test(await page.textContent("#toolHint")) &&
+    await page.evaluate(() => window.studio.S.spec.nodes[2].ifaces.FastEthernet0 === "dhcp"),
+    "the palette explains factory defaults and the PC starts in DHCP mode before cabling");
   await page.click('[data-cable="auto"]');
   await page.dispatchEvent('#map .node[data-node="PC1"]', "pointerdown"); await page.dispatchEvent('#map .node[data-node="SW1"]', "pointerdown");
   await page.dispatchEvent('#map .node[data-node="PC2"]', "pointerdown"); await page.dispatchEvent('#map .node[data-node="SW1"]', "pointerdown");
@@ -316,17 +321,33 @@ try {
   check(await dOf(3) === d3 && await dOf(2) !== d3, "a new parallel cable does not move the ones already drawn", `${await page.evaluate(() => window.studio.S.spec.links.length)} links`);
   check((await links()).startsWith(keep.slice(0, -1)) && await page.evaluate(() => window.studio.S.spec.links.slice(2).map(l => l.length).join()) === "2,2,2", "Auto leaves the cable out of the spec and picks the next free ports without touching the rest");
   await page.keyboard.press("Escape");
-  // serial: pick the DCE end and a clock rate
+  // serial: pick the DCE end and optionally set its clock rate
   await page.evaluate(() => window.studio.load({version: 1, name: "WAN", nodes: [{name: "R1", kind: "router", ifaces: {eth0: "10.0.0.1/24"}}, {name: "R2", kind: "router", ifaces: {eth0: "10.0.1.1/24"}}], links: []}));
   await page.click('[data-cable="serial"]'); await page.click('#map .node[data-node="R1"]');
   check(await page.getAttribute('.portpick [data-port="eth0"]', "aria-disabled") === "true" && /Add serial interface/.test(await page.textContent(".portpick .pp-row.add")), "a serial cable disables a router's copper port and offers a new serial one");
   await page.click(".portpick .pp-row.add"); await page.click('#map .node[data-node="R2"]'); await page.click(".portpick .pp-row.add");
   await page.waitForSelector(".serial-ask");
   check(await page.$eval('.serial-ask input[value="a"]', r => r.checked), "the serial question defaults the DCE to the first end clicked");
+  check(await page.inputValue('.serial-ask input[name="clock"]') === "", "the serial question starts with no clock rate");
   await page.click('.serial-ask input[value="b"]'); await page.fill('.serial-ask input[name="clock"]', "128000"); await page.click('.serial-ask [data-act="connect"]');
   const wan = await page.evaluate(() => window.studio.S.spec);
-  check(JSON.stringify(wan.links) === '[["R1:s0/0/0","R2:s0/0/0",1,{"cable":"serial","dce":"R2:s0/0/0"}]]' && wan.nodes[1].clockRate["s0/0/0"] === 128000 && wan.nodes[0].media["s0/0/0"] === "serial" && wan.nodes[0].ifaces["s0/0/0"] === "10.255.0.1/30" && wan.nodes[1].ifaces["s0/0/0"] === "10.255.0.2/30" && await page.evaluate(() => !window.studio.S.errors.length && window.studio.S.an.links[0].up), "a serial cable records dce, the clock rate and the serial media", JSON.stringify(wan.links));
-  check(await page.$$eval("path.cable.t-serial", p => p.length) === 1 && await page.$$eval(".serial-mark", p => p.length) === 1, "a serial cable is drawn red with a zig-zag mark");
+  check(JSON.stringify(wan.links) === '[["R1:s0/0/0","R2:s0/0/0",1,{"cable":"serial","dce":"R2:s0/0/0"}]]' &&
+    wan.nodes[1].clockRate["s0/0/0"] === 128000 && !wan.nodes[0].clockRate &&
+    wan.nodes.every(n => n.media["s0/0/0"] === "serial" && n.ifaces["s0/0/0"] === null && n.shutdown.includes("s0/0/0")) &&
+    await page.evaluate(() => !window.studio.S.errors.length && !window.studio.S.an.links[0].up),
+    "a serial cable records its DCE and the entered clock rate while leaving new interfaces shut down and unaddressed", JSON.stringify(wan.links));
+  check(await page.$$eval("path.cable.t-serial", p => p.length) === 1 && await page.$$eval(".shutmark", p => p.length) === 1, "a serial cable is drawn red; with its ports shut down it shows the shut-down mark instead of the zig-zag");
+  await page.click('#map .node[data-node="R1"]'); await page.click(".portpick .pp-row.add");
+  await page.click('#map .node[data-node="R2"]'); await page.click(".portpick .pp-row.add");
+  check(await page.inputValue('.serial-ask input[name="clock"]') === "", "a later serial dialog clears the previously entered rate");
+  await page.click('.serial-ask [data-act="connect"]');
+  check(await page.evaluate(() => {
+    const {spec, an} = window.studio.S;
+    return spec.links[1]?.[3]?.dce === "R1:s0/0/1" && !spec.nodes[0].clockRate && !an.links[1].up;
+  }), "a blank rate attaches a down serial cable without configuring a clock");
+  await page.evaluate(() => { window.studio.changeCable(1, "auto"); window.studio.changeCable(1, "serial"); });
+  check(await page.evaluate(() => window.studio.S.spec.links[1][3].cable === "serial" && !window.studio.S.spec.nodes[0].clockRate),
+    "changing the cable type back to serial leaves its clock unset");
   await page.keyboard.press("Escape");
   // console cables and the Terminal tool
   await page.evaluate(() => window.studio.load({version: 1, name: "Console", nodes: [{name: "R1", kind: "router", ifaces: {eth0: "10.0.0.1/24"}}, {name: "PC1", kind: "host", ifaces: {eth0: "10.0.0.2/24"}}, {name: "PC2", kind: "host", ifaces: {eth0: "10.0.0.3/24"}}], links: []}));
@@ -573,7 +594,7 @@ try {
       for (const nd of st.S.spec.nodes) { st.runInConsole(nd.name, "enable"); st.runInConsole(nd.name, "show running-config");
         const tail = document.querySelector("#consoleOut").textContent.split("show running-config").pop(); if (!tail.trim() || /% /.test(tail)) bad.push(nd.name); }
       const n0 = st.S.spec.nodes[0].name; st.runInConsole(n0, "conf t"); st.runInConsole(n0, "hostname ZZ9");
-      return {over: document.documentElement.scrollWidth > innerWidth, bad, renamed: !!document.querySelector('#map .node[data-node="ZZ9"]')}; });
+      return {over: document.documentElement.scrollWidth > innerWidth, bad, renamed: [...document.querySelectorAll('#map .node[data-node="' + n0 + '"] text.name')].map(t => t.textContent).join() === "ZZ9"}; });
     if (r.over || r.bad.length || !r.renamed) audit.push(id + ": " + JSON.stringify(r));
   }
   check(!audit.length, "every lab at phone width: no sideways scroll, consoles work on every device, rename reaches the map", audit.join("; "));

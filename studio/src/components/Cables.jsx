@@ -65,12 +65,12 @@ export function PortPicker() {
   </div>;
 }
 
-/** Serial cables: which end is DCE (it supplies the clock; the first end clicked by default), and a clock rate if that end has none. */
+/** Serial cables: pick the DCE end and optionally configure its clock rate. */
 export function SerialDialog() {
-  const S = useStore(), q = S.serialAsk, ref = useRef(null), [pos, setPos] = useState(null), [dce, setDce] = useState("a"), [clock, setClock] = useState("64000");
+  const S = useStore(), q = S.serialAsk, ref = useRef(null), [pos, setPos] = useState(null), [dce, setDce] = useState("a"), [clock, setClock] = useState("");
   useOutside(ref, closePicker);
   useLayoutEffect(() => { if (q && ref.current) setPos(place(q.anchor, ref.current.offsetWidth, ref.current.offsetHeight)); }, [q]);
-  useEffect(() => { setDce("a"); setClock("64000"); }, [q]);
+  useEffect(() => { setDce("a"); setClock(""); }, [q]);
   if (!q) return null;
   const end = d => d === "a" ? q.a : q.b, node = n => S.spec.nodes.find(x => x.name === n), d = end(dce), has = (node(d.node).clockRate || {})[d.port];
   const submit = e => { e.preventDefault(); confirmSerial(dce, clock); };
@@ -80,7 +80,9 @@ export function SerialDialog() {
       {["a", "b"].map(k => <label key={k} className="sa-opt"><input type="radio" name="dce" value={k} checked={dce === k} onChange={() => setDce(k)} />
         <span><b>{end(k).node}:{end(k).port}</b>{k === "a" ? " (first end)" : ""}</span></label>)}
       {has ? <p className="sa-note">{d.node}:{d.port} already has a clock rate of {has} bit/s.</p>
-        : <label className="sa-clock">Clock rate for {d.node}:{d.port} (bit/s)<input name="clock" inputMode="numeric" value={clock} onChange={e => setClock(e.target.value)} aria-label="Clock rate in bits per second" /></label>}
+        : <><label className="sa-clock">Optional clock rate for {d.node}:{d.port} (bit/s)<input name="clock" inputMode="numeric" value={clock} onChange={e => setClock(e.target.value)} aria-label="Clock rate in bits per second" /></label>
+          <p className="sa-note">Teaching model: the serial link stays down until the DCE end has a clock rate.</p></>}
+      <p className="sa-note">Configure addresses on the devices after cabling.</p>
     </div>
     <div className="sa-actions"><button type="submit" className="on" data-act="connect">Connect</button><button type="button" onClick={closePicker}>Cancel</button></div>
   </form>;
