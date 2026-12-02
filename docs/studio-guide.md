@@ -16,7 +16,26 @@ lab does (pings, TCP connections, DNS lookups and so on), and the **Student guid
 A green mark beside an action means it worked, a red cross means it failed (a failure can be the point of the lab), and a small dot
 means a step that only waits or changes a cable.
 
-## 2. Play and step through the frames
+## 2. One live network: Realtime and Simulation
+
+Studio runs **one live network** for the project. It starts when you open a lab (spanning tree, DHCP and routing protocols settle first,
+and those frames are in the event list: they are marked "the network running on its own").
+
+- **Realtime**: the network keeps running while you work. ▶ / ⏸ runs or freezes its clock, the slider is its speed (1x is real time), **+10 s**
+  and **+60 s** fast forward, and **Live** follows the newest frame. MAC and ARP tables age by themselves and are not emptied between actions;
+  a change you make (a form, the console, the Desktop) is applied to the running devices: a shut-down interface goes down and its neighbour sees
+  the carrier change, a new route appears, a changed device restarts its protocols. Only adding, removing or moving a device or cable rebuilds the
+  network, and the lab's scripted actions then run again.
+- **Simulation**: the **same** network, paused. **Forward** at the newest frame moves it exactly one event (control traffic such as spanning-tree
+  hellos is an event too); **Auto-play** steps at an interval; **Back** revisits frames that were already captured without running anything again.
+  Ping and Add PDU inject traffic into the paused network. Switching modes keeps the network, its time and its history.
+- The event list keeps the newest 10,000 frames and says how many older ones were dropped. Frames older than the newest 1,500, and frames in a
+  burst such as a broadcast storm, keep their line but not their device tables. The **Inspector** shows, for the frame you selected, what the
+  sender and the receiver do at each layer (Ethernet, ARP, IPv4, ICMP, UDP, TCP, DHCP, DNS, spanning tree ...).
+- The console, the Config tab, the Desktop and the device panel read this one network, so `show` always reflects the current time. Routers and
+  switches log events to their console as they happen (`logging console`, `show logging`, `terminal monitor`, `debug ...`).
+
+## 2b. Play and step through the frames
 
 Use the buttons under the map: ⏮ back to the start, ◀ one frame back, ▶ play or pause, ▶| one frame forward. The slider changes the
 speed. The keyboard works too: Space plays or pauses, the arrow keys step, Home goes to the start.

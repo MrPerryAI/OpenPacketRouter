@@ -38,3 +38,11 @@ test("a lost frame stops at layer 1 on the receiving side", () => {
   const p = processing(f, {from: "A", to: "B", fromKind: "host", toKind: "host", lost: true});
   assert.equal(p.in.length, 1); assert.match(text(p.in), /lost on the cable/);
 });
+
+test("a switch relays a frame (layer 2 only) and a routing protocol's link-local multicast is never routed", () => {
+  const hello = {src: mac(3), dst: "01:00:5e:00:00:05", type: "ipv4", ip: {src: "10.0.0.3", dst: "224.0.0.5", ttl: 1, proto: "ospf", ospf: {type: "hello"}}};
+  const relay = processing(hello, {from: "SW", to: "R2", fromKind: "switch", toKind: "router"});
+  assert.deepEqual(relay.out.map(l => l.layer), [1, 2], "a switch has nothing to say about layers 3 to 7");
+  assert.match(text(relay.out), /sends the frame on unchanged/);
+  assert.match(text(relay.in), /link-local multicast group: it is never routed/);
+});

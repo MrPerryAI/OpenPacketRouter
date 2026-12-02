@@ -70,12 +70,17 @@ export function processing(f, {from = "?", to = "?", fromKind = "host", toKind =
     const q = f.arp.op === "request";
     out.push(L(2, "Layer 2 · Data link", [q ? `ARP request: ${from} does not know the MAC address of ${f.arp.tpa}, so it asks everyone on this LAN (destination ${BCAST}).` : `ARP reply: ${from} tells ${f.arp.tha} that ${f.arp.spa} is at ${f.arp.sha} (sent straight back, not broadcast).`,
       `Source MAC ${f.src}.`, f.vlan !== undefined ? `Tagged for VLAN ${f.vlan} (802.1Q).` : ""]));
+  } else if (eth && fromKind === "switch" && f.type !== "arp") {
+    // a switch passes frames on: it does not build the IP packet inside, so it has nothing to say about layers 3 to 7
+    out.push(L(2, "Layer 2 · Data link", [`The switch sends the frame on unchanged (source ${f.src}, destination ${f.dst}${f.dst === BCAST ? ", broadcast" : isMulticast(f.dst) ? ", multicast" : ""}).`,
+      f.dst === BCAST || isMulticast(f.dst) ? "A broadcast or multicast is flooded out every other forwarding port in the VLAN." : "The port was chosen from the MAC table (destination learned there), or the frame is being flooded because the destination is unknown.",
+      f.vlan !== undefined ? `Tagged for VLAN ${f.vlan} (802.1Q).` : ""]));
   } else if (eth) {
     out.push(L(2, "Layer 2 · Data link", [`Ethernet header: source ${f.src}, destination ${f.dst}${f.dst === BCAST ? " (broadcast)" : isMulticast(f.dst) ? " (multicast)" : ""}.`,
       f.dst === BCAST ? "" : fromKind === "switch" ? "The switch looked this destination up in its MAC table." : "The destination MAC is the next hop's, found with ARP (the cache already had it, or ARP ran just before).",
       f.vlan !== undefined ? `Tagged for VLAN ${f.vlan} (802.1Q).` : ""]));
   } else out.push(L(2, "Layer 2 · Data link", [`${f.type.toUpperCase()} framing on a point-to-point serial line: no MAC addresses, no ARP.`]));
-  if (f.type === "ipv4" || f.type === "hdlc" || f.type === "ppp") {
+  if ((f.type === "ipv4" || f.type === "hdlc" || f.type === "ppp") && fromKind !== "switch") {
     const p = f.ip;
     out.push(L(3, "Layer 3 · Network", [`IPv4 ${p.src} → ${p.dst}, TTL ${p.ttl}.`, fromKind === "router" ? "The router chose the outgoing interface by longest-prefix match in its routing table." : fromKind === "switch" ? "" : "The host sends directly if the destination is on its subnet, otherwise to its default gateway."]));
     out.push(L(4, "Layer 4 · Transport", l4Lines(i, "out")));
@@ -100,7 +105,9 @@ export function processing(f, {from = "?", to = "?", fromKind = "host", toKind =
   } else inn.push(L(2, "Layer 2 · Data link", ["The serial interface strips the framing and hands the IP packet up."]));
   if ((f.type === "ipv4" || f.type === "hdlc" || f.type === "ppp") && toKind !== "switch") {
     const p = f.ip;
-    inn.push(L(3, "Layer 3 · Network", toKind === "router" ? [`The router checks ${p.dst}: if it is one of its own addresses the packet goes up, otherwise it looks the destination up in the routing table, decrements TTL (${p.ttl} → ${p.ttl - 1}) and forwards it; at TTL 1 it answers ICMP time exceeded; with no route, ICMP destination unreachable.`]
+    const group = /^224\.0\.0\./.test(p.dst);
+    inn.push(L(3, "Layer 3 · Network", group ? [`${p.dst} is a link-local multicast group: it is never routed (TTL ${p.ttl}). A ${toKind} that runs a protocol listening to that group hands it up, any other device ignores it.`]
+      : toKind === "router" ? [`The router checks ${p.dst}: if it is one of its own addresses the packet goes up, otherwise it looks the destination up in the routing table, decrements TTL (${p.ttl} → ${p.ttl - 1}) and forwards it; at TTL 1 it answers ICMP time exceeded; with no route, ICMP destination unreachable.`]
       : [`The host checks that ${p.dst} is its own address${p.dst === "255.255.255.255" ? " or the limited broadcast" : ""}: if so, the packet goes up; otherwise a host drops it.`]));
     inn.push(L(4, "Layer 4 · Transport", toKind === "router" && !["ospf", "rip"].includes(i?.app || i?.l4) ? ["A router that only forwards does not open the layer 4 header (unless it is the destination, or applies an ACL or NAT)."] : l4Lines(i, "in")));
     const app = toKind === "router" ? [] : appLines(i, "in"); if (app.length) inn.push(L(7, "Layer 7 · Application", app));
