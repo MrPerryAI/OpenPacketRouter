@@ -155,7 +155,10 @@ def run(topo: Topology, ports: dict[tuple[int, str], Port], host: str, duration:
                 p.sock.send(ARP_FRAME)  # into the bridge port
             else:
                 res.deliveries[head] = res.deliveries.get(head, 0) + 1
-        timeout = max(0.0, min(heap[0][0] - now if heap else 0.005, 0.005))
+        # Poll, never sleep: a process that sleeps in select() is woken ~1 ms late on a loaded or virtualised host (the Docker VM on a
+        # Mac), a lateness the quiet loop-free calibration run pays on every hop but a storm, where the relay is never idle, does not.
+        # Spinning makes the per-hop cost the same in both regimes, so the overhead measured on the baseline applies to the storm.
+        timeout = 0.0
         ready, _, _ = select.select(list(by_fd), [], [], timeout)
         now = time.perf_counter()
         for fd in ready:
