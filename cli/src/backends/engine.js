@@ -691,6 +691,15 @@ export function engineBackend(init, opts = {}) {
       }
     },
     eraseStartup(device) { storeStartup(device, null); },
+    /** Do the running settings differ from the saved ones (what `reload` offers to save)? With nothing saved, from a factory boot. */
+    unsaved(device) {
+      const saved = startup(device);
+      const base = saved ?? captureStartup(bootSpec(spec(), device, {node: factoryNode(node(device), spec().links)}), device);
+      const now = captureStartup(spec(), device), pending = pendingOf(device);
+      if (Object.keys(pending).length) now.pending = pending;
+      const canon = v => Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canon(v[k])])) : v;
+      return JSON.stringify(canon(now)) !== JSON.stringify(canon(base));
+    },
     showStartup(device) {
       const saved = startup(device);
       if (!saved) return {text: "No startup configuration is saved.", json: null};

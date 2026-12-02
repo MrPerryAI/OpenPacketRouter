@@ -1,5 +1,6 @@
 // VLAN names: `vlan N` / `name`, the vlanNames spec key, show vlan and the running-config round trip.
 import test from "node:test";
+import {reload} from "./helpers.js";
 import assert from "node:assert/strict";
 import {createSession} from "../src/index.js";
 import {engineBackend} from "../src/backends/engine.js";
@@ -33,7 +34,7 @@ test("bare vlan N persists in the spec (vlanIds) and survives write and reload; 
   assert.deepEqual(b.spec().nodes[0].vlanNames, {40: "Sales Team"}, "a name with spaces");
   s.exec("end"); s.exec("write"); s.exec("configure terminal"); s.exec("no vlan 30"); s.exec("end");
   assert.equal(b.spec().nodes[0].vlanIds, undefined);
-  s.exec("reload"); s.exec("enable");
+  reload(s); s.exec("enable");
   assert.deepEqual(b.spec().nodes[0].vlanIds, [30], "saved");
   assert.match(s.exec("show vlan brief").output, /30\s+VLAN0030|^30\b/m, "a named-less, unused VLAN is listed");
   assert.match(s.exec("show vlan brief").output, /40\s+Sales Team/);

@@ -52,13 +52,16 @@ export function configLines(model, {kind, ports}) {
     if (e.interval !== undefined) out.push(`errdisable recovery interval ${e.interval}`);
     out.push("!");
   }
+  // A hardware switch boots with spanning tree on (engine/src/management.js factoryNode): only turning it off is printed. A generic switch has it off.
+  if (sw && M.services(model).hardware && !M.stpEnabled(model)) out.push("no spanning-tree", "!");
   if (sw && M.stpEnabled(model)) {
-    out.push("spanning-tree");
+    const stpStart = out.length;
+    if (!M.services(model).hardware) out.push("spanning-tree");
     const g = M.stpGlobal(model);
     if (g["enabled-protocol"][0] === "RSTP") out.push("spanning-tree mode rstp");
     for (const [leaf, word] of STP_GLOBAL) if (g[leaf] !== undefined) out.push(`spanning-tree ${word} ${g[leaf]}`);
     if (g["openpacketrouter:auto-edge"] === false) out.push("no spanning-tree auto-edge");
-    out.push("!");
+    if (out.length > stpStart) out.push("!");
   }
 
   if (sw) {
@@ -170,8 +173,9 @@ export function configLines(model, {kind, ports}) {
       if (ls) out.push(` loss pattern ${ls.toBad} ${ls.toGood} ${ls.inBad} ${ls.inGood}`);
       if (ifc.config.description) out.push(` description ${ifc.config.description}`);   // after the settings that create a logical interface (an SVI, a port-channel), so replaying finds it
       if (ifc.config.enabled === false) out.push(" shutdown");
+      else if (hw && kind === "router" && !sw && !/^.+\.\d+$/.test(name) && ports.includes(name)) out.push(" no shutdown");   // a router's own ports boot shut: an enabled one says so
     }
-    if (hw && out.length === start + 1) { out.length = start; continue; }   // a fixed port nobody configured: its empty block says nothing
+    // A fixed port nobody configured still prints, as bare `interface NAME` (a router's boots with `shutdown`), as on real gear.
     out.push("!");
   }
 

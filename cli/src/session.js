@@ -262,7 +262,14 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       backend.eraseStartup(s.device);
       return {out: "Startup configuration erased.", changed: "spec"};
     },
+    // reload asks first, as real gear does: offer to save when the running settings differ from the saved ones, then confirm the restart.
+    // The questions are answered on the next lines (like a password), so a batch or a test confirms by sending the answer line.
     "session.reload": () => {
+      const modified = backend.unsaved?.(s.device) === true;
+      s.auth = {type: "confirm", step: modified ? "save" : "proceed", tries: 0};
+      return {out: modified ? "System configuration has been modified." : ""};
+    },
+    "session.reload-now": () => {
       const name = backend.reload(s.device);
       markBoot(backend, s.device);
       const rebooting = s;
@@ -363,8 +370,26 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     },
   };
 
+  function respondConfirm(raw) {
+    const auth = s.auth, answer = raw.trim().toLowerCase();
+    if (auth.step === "save") {
+      if (!["y", "yes", "n", "no"].includes(answer)) return {output: "% Please answer yes or no.", changed: null};
+      auth.step = "proceed";
+      if (answer[0] === "n") return {output: "", changed: null};
+      const r = SESSION["session.write"]();
+      return {output: r.out || "", changed: r.changed || null};
+    }
+    s.auth = null;
+    if (answer !== "" && !["y", "yes", "confirm"].includes(answer)) return {output: "Reload cancelled.", changed: null};
+    try {
+      const r = SESSION["session.reload-now"]();
+      return {output: r.out || "", changed: r.changed || null};
+    } catch (e) { return {output: `% ${e.message}`, changed: null}; }
+  }
+
   function respond(raw) {
     const auth = s.auth;
+    if (auth.type === "confirm") return respondConfirm(raw);
     if (auth.step === "username") {
       auth.username = raw.trim();
       auth.step = "password";
@@ -527,7 +552,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     return {line: head + (common.length > word.length ? common : word), options: opts};
   }
 
-  const prompt = () => closed ? "" : s.auth ? (s.auth.step === "username" ? "Username: " : "Password: ") : hostname(backend.getConfig(s.device)) + (s.range && s.mode === "config-if" ? "(config-if-range)#" : PROMPTS[s.mode]);
+  const prompt = () => closed ? "" : s.auth ? (s.auth.type === "confirm" ? (s.auth.step === "save" ? "Save? [yes/no]: " : "Proceed with reload? [confirm]") : s.auth.step === "username" ? "Username: " : "Password: ") : hostname(backend.getConfig(s.device)) + (s.range && s.mode === "config-if" ? "(config-if-range)#" : PROMPTS[s.mode]);
   return {
     exec, help, complete, prompt, close, expire, greeting, endConfig,
     get mode() { return s.mode; }, get device() { return s.device; }, get rootDevice() { return root.device; }, get closed() { return closed; },

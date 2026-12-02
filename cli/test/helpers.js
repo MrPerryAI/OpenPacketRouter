@@ -29,7 +29,7 @@ export function blankDevice(spec, device) {
   const s = structuredClone(spec);
   const i = s.nodes.findIndex(n => n.name === device);
   const {kind, about, model} = s.nodes[i];
-  s.nodes[i] = {name: device, kind, ...(about !== undefined ? {about} : {}), ...(model !== undefined ? {model, hostname: device} : {})};
+  s.nodes[i] = {name: device, kind, ...(about !== undefined ? {about} : {}), ...(model !== undefined ? {model} : {})};
   s.links = s.links.map(([a, b, delay, settings]) => {
     if (!settings) return delay === undefined ? [a, b] : [a, b, delay];
     if (a.startsWith(device + ":")) delete settings.shape;
@@ -41,3 +41,11 @@ export function blankDevice(spec, device) {
 
 /** An OSPF area in the engine's own spelling (engine/src/ospf.js normArea): 256 and "0.0.1.0" are the same area. */
 export const dotted = a => typeof a === "number" || /^\d+$/.test(String(a)) ? [24, 16, 8, 0].map(b => (+a >>> b) & 255).join(".") : a;
+
+/** `reload`, answering its questions: no to saving (a test saves with write), yes to proceeding. Returns what the restart printed. */
+export function reload(s, {save = false} = {}) {
+  s.exec("reload");
+  if (s.prompt().startsWith("Save?")) s.exec(save ? "yes" : "no");
+  if (!s.prompt().startsWith("Proceed")) throw new Error(`reload did not ask to proceed: ${s.prompt()}`);
+  return s.exec("").output;
+}

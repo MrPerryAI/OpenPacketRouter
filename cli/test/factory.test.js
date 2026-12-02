@@ -1,5 +1,6 @@
 // Factory defaults, device identity versus hostname, erase and reload (teaching model: documented default settings, not compared frame for frame with real gear).
 import test from "node:test";
+import {reload} from "./helpers.js";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createSession} from "../src/index.js";
@@ -11,7 +12,7 @@ const run = (s, ...lines) => { let r; for (const l of lines) { r = s.exec(l); as
 test("rename, save, erase, reload: a router boots as Router with its cabled ports down and no addresses, cables intact", () => {
   const b = engineBackend(example("switch-hardware")), s = createSession(b, "R1", {mode: "priv"});
   const links = JSON.stringify(b.spec().links);
-  run(s, "configure terminal", "hostname MYROUTER", "end", "write memory", "write erase", "reload");
+  run(s, "configure terminal", "hostname MYROUTER", "end", "write memory", "write erase"); reload(s);
   assert.equal(s.prompt(), "Router>");
   assert.equal(JSON.stringify(b.spec().links), links, "the cables are untouched");
   const text = run(s, "enable", "show running-config").output;
@@ -25,7 +26,7 @@ test("an erased switch boots as Switch: ports up in VLAN 1, spanning tree on, me
   const spec = example("switch-hardware");
   spec.nodes[0].media = {"GigabitEthernet0/1": "copper"};
   const b = engineBackend(spec), s = createSession(b, "SW1", {mode: "priv"});
-  run(s, "configure terminal", "hostname LAB-SW", "vlan 20", "end", "write memory", "write erase", "reload");
+  run(s, "configure terminal", "hostname LAB-SW", "vlan 20", "end", "write memory", "write erase"); reload(s);
   assert.equal(s.prompt(), "Switch>");
   run(s, "enable");
   assert.match(run(s, "show spanning-tree").output, /root|bridge|forwarding/i);
@@ -38,7 +39,7 @@ test("a fiber port survives erase and reload", () => {
     {name: "SW2", kind: "switch", model: "S24", media: {"GigabitEthernet0/1": "fiber"}}],
     links: [["SW1:GigabitEthernet0/1", "SW2:GigabitEthernet0/1", 1, {cable: "fiber"}]]};
   const b = engineBackend(spec), s = createSession(b, "SW1", {mode: "priv"});
-  run(s, "write erase", "reload");
+  run(s, "write erase"); reload(s);
   assert.equal(b.spec().nodes.find(n => n.name === "SW1").media["GigabitEthernet0/1"], "fiber");
   assert.match(run(s, "show interfaces status").output, /Gi0\/1\s+connected\s+1\s+.*fiber/);
 });
@@ -72,7 +73,7 @@ test("save never loses an accepted empty DHCP pool: write, show startup-config a
   run(s, "write memory");
   assert.match(run(s, "show running-config").output, /ip dhcp pool LABPOOL/, "running keeps it after the save");
   assert.match(run(s, "show startup-config").output, /ip dhcp pool LABPOOL/, "the saved configuration has it");
-  run(s, "reload");
+  reload(s);
   run(s, "enable");
   assert.match(run(s, "show running-config").output, /ip dhcp pool LABPOOL/, "a reload boots it back");
 });

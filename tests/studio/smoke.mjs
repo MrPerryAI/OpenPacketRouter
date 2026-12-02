@@ -211,6 +211,10 @@ try {
     "username student secret remote-lab", "line console 0", "password console-lab", "login", "exit",
     "ip domain-name lab.test", "crypto key generate rsa", "ip ssh version 2", "line vty 0 4", "login local",
     "transport input ssh", "end", "write", "conf t", "banner motd ^Unsaved banner^", "end", "reload"]) await type(command);
+  check((await page.textContent("#consolePrompt")).trim() === "Save? [yes/no]:" && /System configuration has been modified/.test(await page.textContent("#consoleOut")), "reload offers to save changed settings in the console");
+  await type("no");
+  check((await page.textContent("#consolePrompt")).trim() === "Proceed with reload? [confirm]", "reload then asks to confirm");
+  await type("");
   check(await page.getAttribute("#consoleInput", "type") === "password" &&
     (await page.textContent("#consolePrompt")).trim() === "Password:" &&
     /Reloaded SW1.\nTraining sign-in/.test(await page.textContent("#consoleOut")), "reload restores the saved banner and masks console sign-in");

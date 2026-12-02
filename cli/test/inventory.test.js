@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {createSession} from "../src/index.js";
 import {engineBackend} from "../src/backends/engine.js";
-import {ROOT} from "./helpers.js";
+import {ROOT, reload} from "./helpers.js";
 
 const load = name => JSON.parse(fs.readFileSync(path.join(ROOT, "examples", name, "spec.json"), "utf8"));
 
@@ -20,7 +20,7 @@ test("show version names the platform, uptime, interfaces and config register", 
   assert.match(first.output, /Configuration register is 0x2102/);
   t += 3 * 60_000 + 5_000;
   assert.match(s.exec("show version").output, /uptime is 3 minutes, 5 seconds/);
-  s.exec("reload");
+  reload(s);
   assert.match(s.exec("enable").output + s.exec("show version").output, /uptime is 0 seconds/, "reload restarts the uptime");
   assert.equal(s.exec("show version | json").json.configRegister, "0x2102");
 });

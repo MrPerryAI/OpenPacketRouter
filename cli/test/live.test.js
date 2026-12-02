@@ -1,6 +1,7 @@
 // The standalone backend keeps ONE running simulation: traffic, tables, counters and the clock accumulate across commands, and a configuration
 // change reaches the running network instead of rebuilding it. Shutdown is a real administrative state and survives write and reload.
 import test from "node:test";
+import {reload} from "./helpers.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {createSession} from "../src/index.js";
@@ -67,7 +68,7 @@ test("shutdown on an SVI stops routing, shows in the config, and survives write 
   ok(at(b, "SW1"), "write");
   ok(at(b, "SW1", "config"), "interface vlan20", "no shutdown", "end");
   assert.match(ping("A", "10.0.20.12"), /1 answered/, "no shutdown brings it back");
-  ok(at(b, "SW1"), "reload");
+  reload(at(b, "SW1"));
   assert.equal(b.spec().nodes.find(n => n.name === "SW1").shutdown[0], "vlan20", "the saved shutdown came back");
   assert.match(ping("A", "10.0.20.12"), /0 answered/);
 });
@@ -79,7 +80,7 @@ test("shutdown on a router interface is an administrative state: separate from t
   assert.deepEqual(b.spec().nodes.find(n => n.name === "R").shutdown, [out]);
   assert.equal(b.network().node("R").ifaces[out].link.up, false);
   assert.match(run(at(b, "R"), "show ip interface brief"), new RegExp(`${out}\\s+\\S+\\s+\\S+\\s+down\\s+down`));
-  ok(at(b, "R"), "write", "reload");
+  ok(at(b, "R"), "write"); reload(at(b, "R"));
   assert.match(run(at(b, "R"), "show running-config"), /interface \S+\n[^!]*shutdown/);
   assert.match(run(at(b, "B"), "ping 203.0.113.50"), /0 answered/);
   ok(at(b, "R", "config"), `interface ${out}`, "no shutdown", "end");

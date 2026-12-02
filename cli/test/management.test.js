@@ -6,7 +6,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createSession} from "../src/index.js";
 import {engineBackend} from "../src/backends/engine.js";
-import {blankDevice, ROOT} from "./helpers.js";
+import {blankDevice, ROOT, reload} from "./helpers.js";
 
 const lab = JSON.parse(readFileSync(new URL("../../examples/device-security/spec.json", import.meta.url)));
 const execute = (s, ...lines) => {
@@ -105,20 +105,20 @@ test("running config masks passwords in text and JSON and replays both VTY range
 test("copy, write, erase and reload restore the saved node and cable settings", () => {
   const b = engineBackend(lab), s = createSession(b, "R1", {mode: "priv"});
   assert.match(execute(s, "show startup-config").output, /192\.0\.2\.1/);
-  execute(s, "configure terminal", "banner motd ^First change^", "end", "reload");
+  execute(s, "configure terminal", "banner motd ^First change^", "end"); reload(s);
   assert.doesNotMatch(execute(s, "enable", "show running-config").output, /First change/);
 
   execute(s, "configure terminal", "hostname GATEWAY", "banner motd ^Saved banner^", "interface eth0", "delay 8", "end",
     "copy running-config startup-config", "configure terminal", "hostname UNSAVED", "banner motd ^Unsaved banner^",
     "interface eth0", "delay 20", "end");
   assert.match(execute(s, "show startup-config").output, /hostname GATEWAY/);
-  assert.match(execute(s, "reload").output, /Reloaded GATEWAY\.\nSaved banner/);
+  assert.match(reload(s), /Reloaded GATEWAY\.\nSaved banner/);
   assert.equal(s.prompt(), "GATEWAY>");
   assert.deepEqual(b.spec().links[1], ["R1:eth0", "SW1:p2", 8]);
   execute(s, "enable", "write", "erase startup-config");
   assert.equal(execute(s, "show startup-config | json").json, null);
   execute(s, "configure terminal", "banner motd ^Still running^", "end");
-  assert.equal(execute(s, "reload").output, "Reloaded Router.", "an erased startup configuration boots with no settings: the banner is gone");
+  assert.equal(reload(s), "Reloaded Router.", "an erased startup configuration boots with no settings: the banner is gone");
   assert.doesNotMatch(execute(s, "enable", "show running-config").output, /Still running|banner/);
   assert.deepEqual(b.spec().nodes.find(n => n.name === "R1").ifaces, {eth0: null}, "the cabled interfaces stay, without addresses");
   assert.deepEqual(b.spec().links[1], ["R1:eth0", "SW1:p2"], "and the cable settings are gone");
@@ -166,7 +166,7 @@ test("reloading a device disconnects its other local and remote sessions", () =>
   const observer = createSession(b, "SW1");
   execute(pc, "telnet 192.0.2.2", "class");
   assert.equal(pc.prompt(), "SW1>");
-  execute(sw, "reload");
+  reload(sw);
   assert.equal(observer.closed, true);
   assert.equal(pc.prompt(), "PC1>");
 });
@@ -207,7 +207,7 @@ test("startup: write saves what show running-config shows (descriptions, shutdow
   execute(s, "write erase");
   assert.equal(execute(s, "show startup-config | json").json, null);
   assert.match(execute(s, "copy startup-config running-config").output, /No startup configuration is saved/);
-  assert.equal(execute(s, "reload").output, "Reloaded Router.");
+  assert.equal(reload(s), "Reloaded Router.");
   const afterErase = execute(s, "enable", "show running-config").output;
   assert.doesNotMatch(afterErase, /uplink/);
   assert.match(afterErase, /interface eth0\n shutdown/, "an erased router boots with its cabled interfaces administratively down");

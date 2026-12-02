@@ -712,7 +712,7 @@ Startup configuration, line authentication, device identity, time and remote ter
 | `write erase` | privileged | all devices | Save the configuration. With `erase`: Discard the saved settings (the device keeps running as it is; the next reload boots with no settings). |
 | `show startup-config` | privileged | all devices | Show the saved settings used at boot |
 | `erase startup-config` | privileged | all devices | Remove a stored configuration. With `startup-config`: Discard the saved settings. |
-| `reload` | privileged | all devices | Restart this device and load its saved settings |
+| `reload` | privileged | all devices | Restart this device and load its saved settings (offers to save changes, then asks to confirm) |
 | `startup-config snapshot DATA` | config | all devices | Restore a saved configuration from exported commands. With `snapshot`: Import a saved snapshot. |
 | `enable secret WORD` | config | all devices | Set a credential for privileged mode. With `secret`: Protect privileged mode. |
 | `enable secret digest VALUE` | config | all devices | Use the exported representation |
