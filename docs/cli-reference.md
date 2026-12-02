@@ -191,11 +191,10 @@ Access and trunk ports, spanning tree. Common industry syntax.
 | `no ip dhcp snooping trust` | interface | switches | Undo a setting. With `ip`: IP settings; `dhcp`: DHCP; `snooping`: DHCP snooping; `trust`: Stop trusting this port. |
 | `lldp forward` | config | switches | Link Layer Discovery Protocol. With `forward`: Pass LLDP frames through this switch instead of dropping them (the switch itself does not speak LLDP). |
 | `no lldp forward` | config | switches | Undo a setting. With `lldp`: Link Layer Discovery Protocol; `forward`: Drop LLDP frames again (the default). |
-| `switchport port-security maximum COUNT` | interface | switches | Limit which hosts may send through this port. With `maximum`: How many different source MAC addresses the port accepts (the first ones heard stay secured). |
-| `switchport port-security violation protect` | interface | switches | What happens to a frame from an address over the limit. With `protect`: Drop it and keep counting. |
-| `switchport port-security violation restrict` | interface | switches | Drop it, count it and log it |
-| `switchport port-security violation shutdown` | interface | switches | Drop it and take the port down (err-disabled) |
-| `no switchport port-security` | interface | switches | Convert to a routed port (unsupported on this switch model). With `port-security`: Remove the address limit from this port. |
+| `switchport port-security maximum COUNT` | interface | switches | Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `maximum`: How many different source MAC addresses the port accepts (the first ones heard stay secured). |
+| `switchport port-security violation protect` | interface | switches | Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `violation`: What happens to a frame from an address over the limit; `protect`: Drop it and keep counting. |
+| `switchport port-security violation restrict` | interface | switches | Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `restrict`: Drop it, count it and log it. |
+| `switchport port-security violation shutdown` | interface | switches | Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `shutdown`: Drop it and take the port down (err-disabled). |
 | `storm-control broadcast rate RATE burst BYTES` | interface | switches | Limit the traffic this port accepts from the host. With `broadcast`: Broadcast frames (sent to every host); `rate`: How fast the port refills its allowance; `burst`: How much may arrive at once. |
 | `no storm-control broadcast` | interface | switches | Undo a setting. With `storm-control`: Remove the broadcast limit from this port; `broadcast`: Broadcast frames. |
 | `mac address-table aging-time SECONDS` | config | switches | MAC address table settings. With `address-table`: The table of which port each MAC address lives on; `aging-time`: Seconds an unused entry is kept (default 300). |
@@ -233,6 +232,22 @@ Access and trunk ports, spanning tree. Common industry syntax.
 | `no monitor session N source interface IF` | config | switches | Undo a setting. With `monitor`: Copy traffic from some ports to a port where an analyzer listens; `session`: A numbered mirroring session. With `source`: Stop copying this port; `interface`: A switch port. |
 | `no monitor session N` | config | switches | Undo a setting. With `monitor`: Copy traffic from some ports to a port where an analyzer listens; `session`: A numbered mirroring session. |
 | `no lacp rate` | interface | switches | Undo a setting. With `lacp`: LACP settings; `rate`: Go back to the slow (30 s) LACP rate. |
+| `switchport port-security` | interface | switches | Limit which hosts may send through this port (turns the feature on; until then no limit applies) |
+| `no switchport port-security` | interface | switches | Convert to a routed port (unsupported on this switch model). With `port-security`: Turn port security off and forget this port's limits and secure addresses. |
+| `no switchport port-security maximum` | interface | switches | Convert to a routed port (unsupported on this switch model). With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `maximum`: Back to one secure address. |
+| `no switchport port-security violation` | interface | switches | Convert to a routed port (unsupported on this switch model). With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `violation`: Back to shutdown (the default). |
+| `switchport port-security mac-address MAC` | interface | switches | Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `mac-address`: Secure one fixed address on this port (it counts toward the maximum). |
+| `no switchport port-security mac-address MAC` | interface | switches | Convert to a routed port (unsupported on this switch model). With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `mac-address`: Remove one secure address. |
+| `switchport port-security mac-address sticky` | interface | switches | Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `sticky`: Keep the addresses this port learns, show them in the configuration and save them with write. |
+| `switchport port-security mac-address sticky MAC` | interface | switches | Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `sticky`: Keep the addresses this port learns, show them in the configuration and save them with write |
+| `no switchport port-security mac-address sticky` | interface | switches | Convert to a routed port (unsupported on this switch model). With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `sticky`: Stop keeping learned addresses (the ones already kept are forgotten). |
+| `no switchport port-security mac-address sticky MAC` | interface | switches | Convert to a routed port (unsupported on this switch model). With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `sticky`: Stop keeping learned addresses (the ones already kept are forgotten) |
+| `errdisable recovery cause psecure-violation` | config | switches | Ports a switch feature has taken down (err-disabled). With `recovery`: Bring such ports back by themselves; `cause`: Which cause; `psecure-violation`: A port-security violation in shutdown mode. |
+| `errdisable recovery cause all` | config | switches | Every cause this switch knows |
+| `no errdisable recovery cause psecure-violation` | config | switches | Undo a setting. With `errdisable`: Ports a switch feature has taken down; `recovery`: Automatic recovery; `cause`: Which cause; `psecure-violation`: Stop recovering port-security violations by themselves. |
+| `no errdisable recovery cause all` | config | switches | Every cause |
+| `errdisable recovery interval SECONDS` | config | switches | Ports a switch feature has taken down (err-disabled). With `recovery`: Bring such ports back by themselves; `interval`: How long a port stays down first. |
+| `no errdisable recovery interval` | config | switches | Undo a setting. With `interval`: Back to 300 seconds. |
 
 ### Services
 
@@ -490,6 +505,10 @@ Show commands. Use | json or filter output with | include, | exclude, | begin an
 | `dir` | privileged | all devices | List the files of a file system (flash: unless you name another) |
 | `dir flash:` | privileged | all devices | List the files of a file system (flash: unless you name another). With `flash:`: The simulated flash memory. |
 | `dir nvram:` | privileged | all devices | List the files of a file system (flash: unless you name another). With `nvram:`: Non-volatile memory: holds the saved startup-config. |
+| `show port-security interface IFNAME` | user, privileged | switches | Limits on how many hosts a switch port accepts, and the violations so far. With `interface`: One port in detail. |
+| `show port-security address` | user, privileged | switches | Limits on how many hosts a switch port accepts, and the violations so far. With `address`: Every secured address and how it got there (configured, sticky or dynamic). |
+| `show interfaces status err-disabled` | user, privileged | all devices | Details of every interface: state, MAC, addresses, VLANs, shaping. With `status`: One line per port: description, connected or not, VLAN, speed and port type. With `err-disabled`: Only the ports a switch feature has taken down, with the reason and when they recover. |
+| `show errdisable recovery` | user, privileged | switches | Err-disable settings. With `recovery`: Which causes recover by themselves, and after how long. |
 
 ### Exec
 

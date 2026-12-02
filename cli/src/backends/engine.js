@@ -19,6 +19,11 @@ const {parseCidr6, intToIp6, ip6ToInt, inSubnet6} = addr6;
 import {runningConfig} from "../render.js";
 import {publicConfig} from "../management.js";
 const {captureStartup, bootSpec} = wire;
+// Port security in the CLI model: {enabled, max, violation, sticky, addresses: [mac], stickyAddresses: [mac]}; in the spec the same keys, with
+// `enabled` only written when false (a spec written before the feature existed has no `enabled`: it is on), and a violation mode only when it is not the
+// engine's own default ("protect" in a spec; the CLI default for a port that enables the feature is "shutdown", written out).
+const portSecModel = c => ({enabled: c.enabled !== false, max: c.max, violation: c.violation ?? "protect", ...(c.sticky ? {sticky: true} : {}), ...(c.addresses?.length ? {addresses: [...c.addresses]} : {}), ...(c.stickyAddresses?.length ? {stickyAddresses: [...c.stickyAddresses]} : {})});
+const portSecSpec = c => ({max: c.max ?? 1, violation: c.violation ?? "shutdown", ...(c.enabled === false ? {enabled: false} : {}), ...(c.sticky ? {sticky: true} : {}), ...(c.addresses?.length ? {addresses: [...c.addresses]} : {}), ...(c.stickyAddresses?.length ? {stickyAddresses: [...c.stickyAddresses]} : {})});
 const managementKey = "openpacketrouter:management", startupKey = "openpacketrouter:startup-config";
 import * as M from "../model.js";
 import {maskToPrefix, prefixToMask, isIp} from "../types.js";
@@ -90,7 +95,8 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
       if (c.trunk) { sv["interface-mode"] = "TRUNK"; sv["trunk-vlans"] = [...c.trunk]; if (c.strictAllowed) sv["strict-allowed"] = true; if (c.native !== undefined) sv["native-vlan"] = c.native; }
       else { sv["interface-mode"] = "ACCESS"; sv["access-vlan"] = c.access ?? 1; }
     }
-    for (const [p, c] of Object.entries(n.portSecurity || {})) M.iface(m, p)["openpacketrouter:port-security"] = {max: c.max, ...(c.violation ? {violation: c.violation} : {})};
+    for (const [p, c] of Object.entries(n.portSecurity || {})) M.iface(m, p)["openpacketrouter:port-security"] = portSecModel(c);
+    if (n.errdisable) M.services(m).errdisable = JSON.parse(JSON.stringify(n.errdisable));
     for (const [p, c] of Object.entries(n.stormControl || {})) M.iface(m, p)["openpacketrouter:storm-control"] = {broadcast: {...c.broadcast}};
     for (const [cn, c] of Object.entries(n.channels || {})) {   // port-channels: members point at the channel, the channel is an interface (Po1)
       const po = M.iface(m, cn); po.config.type = "ieee8023adLag"; po.aggregation = {config: {"lag-type": "LACP"}};
@@ -211,7 +217,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const old = out.nodes[i], name = M.hostname(m);
   if (name !== device && out.nodes.some(x => x.name === name)) throw new Error(`${name} is already the name of another device`);
   const n = {name, kind: old.kind};
-  for (const [k, v] of Object.entries(old)) if (!["name", "kind", "management", "startupConfig", "ifaces", "ifaces6", "ra", "slaac", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "acl", "nat", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "kind", "management", "startupConfig", "ifaces", "ifaces6", "ra", "slaac", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "acl", "nat", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds"].includes(k)) n[k] = v;
   if (Object.keys(m[managementKey] || {}).length) n.management = clone(m[managementKey]);
   if (Object.hasOwn(m, startupKey)) n.startupConfig = clone(m[startupKey]);
   const ports = portsOf(spec, device), isPhysical = p => ports.includes(p) && !/^vlan\d+$/.test(p);   // (a switch's `ports` also lists its SVIs)
@@ -262,8 +268,9 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
       vl[p] = sv["interface-mode"] === "TRUNK" ? {trunk: [...sv["trunk-vlans"]], ...(sv["strict-allowed"] ? {strictAllowed: true} : {}), ...(sv["native-vlan"] !== undefined ? {native: sv["native-vlan"]} : {})} : {access: sv["access-vlan"]};
     }
     if (Object.keys(vl).length) n.vlans = vl;
-    const psec = {}; for (const p of ports) { const c = ifs[p]?.["openpacketrouter:port-security"]; if (c) psec[p] = {max: c.max, ...(c.violation ? {violation: c.violation} : {})}; }
+    const psec = {}; for (const p of ports) { const c = ifs[p]?.["openpacketrouter:port-security"]; if (c) psec[p] = portSecSpec(c); }
     if (Object.keys(psec).length) n.portSecurity = psec;
+    if (M.services(m).errdisable) n.errdisable = JSON.parse(JSON.stringify(M.services(m).errdisable));
     const storm = {}; for (const p of ports) { const c = ifs[p]?.["openpacketrouter:storm-control"]; if (c) storm[p] = {broadcast: {...c.broadcast}}; }
     if (Object.keys(storm).length) n.stormControl = storm;
     const vn = {}, bare = []; for (const [id, v] of Object.entries(M.vlans(m))) { if (v.config?.name) vn[id] = v.config.name; else bare.push(+id); }
@@ -517,6 +524,7 @@ export function stateOf(net, device, spec, baseline = new Map()) {
       interfaces: [...Object.keys(n.ifaces).map(p => ({name: p, status: !cabledUp(p) ? "down" : n.blocked.has(p) ? "admin-down" : "up", ...(n.ifaces[p].link?.reason ? {reason: n.ifaces[p].link.reason} : {}), ...portInfo(p), ...ethernetState(n.ifaces[p]), ...frames(n.ifaces[p])})),
         ...svis.map(i => ({name: i.name, address: i.ip ? `${i.ip}/${i.prefix}` : null, dhcp: !!i.dhcp, ...(i.dhcp ? {lease: dhcpMod.dhcpClientInfo(n.l3).find(c => c.iface === i.name) ?? null} : {}), mac: i.mac, status: i.adminDown ? "admin-down" : sviUp(i) ? "up" : "down"}))],
       portSecurity: n.portSecurity(),
+      errdisabled: n.errdisabledPorts(),
       stormControl: n.stormControl(),
       mac: n.macTable().map(e => ({...e, vlan: e.vlan || 1})),
       stp: n.stp && n.stp.started ? n.stp.describe() : null,
@@ -641,6 +649,19 @@ export function engineBackend(init, opts = {}) {
       return {...n, startupConfig: clone(saved)};
     })};
   }
+  /** Sticky secure addresses are learned while the network runs; saving the configuration writes them into it, as `write memory` does on a switch. */
+  function absorbSticky(device) {
+    if (node(device)?.kind !== "switch" || !node(device).portSecurity) return;
+    const live = network()?.node(device)?.portSecurity?.() || [];
+    const next = clone(spec()), ports = next.nodes.find(n => n.name === device).portSecurity;
+    let changed = false;
+    for (const p of live) {
+      const c = ports[p.port]; if (!c || !c.sticky) continue;
+      const all = [...new Set([...(c.stickyAddresses || []), ...p.sticky])];
+      if (all.length !== (c.stickyAddresses || []).length) { c.stickyAddresses = all; changed = true; }
+    }
+    if (changed) { const errs = install(next); if (errs.length) throw new Error(errs.join("\n")); cache.delete(device); }
+  }
   function storeStartup(device, value) {
     const next = clone(spec());
     next.nodes.find(n => n.name === device).startupConfig = value;
@@ -656,7 +677,7 @@ export function engineBackend(init, opts = {}) {
     now,
     exportSpec: exportedSpec,
     resetManagement() { initial.clear(); clocks.clear(); cache.clear(); baseline.clear(); dropNetwork(); },
-    saveStartup(device) { storeStartup(device, captureStartup(spec(), device)); },
+    saveStartup(device) { absorbSticky(device); storeStartup(device, captureStartup(spec(), device)); },
     eraseStartup(device) { storeStartup(device, null); },
     showStartup(device) {
       const saved = startup(device);
@@ -736,6 +757,9 @@ export function engineBackend(init, opts = {}) {
       if (o.setCut) o.setCut(next.cut); else myCut = next.cut;
       cache.delete(device); cache.set(newName, {key: keyOf(), model: clone(model)});
       rename(device, newName);
+      // A switch running port security or holding err-disabled ports sees each change at once: `shutdown` then `no shutdown` typed back to back is a
+      // recovery (the port forgets what it learned dynamically), and the network must see both.
+      { const sw = net?.nodes.get(newName); if (sw?.errdisabled?.size || sw?.portSec?.size) network(); }
       return [];
     },
     state(device) {

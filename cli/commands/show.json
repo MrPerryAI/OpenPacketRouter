@@ -84,5 +84,9 @@
     {"modes": ["user", "priv"], "syntax": "show inventory", "handler": "show.inventory", "help": {"inventory": "The device model and its fixed ports"}},
     {"modes": ["priv"], "syntax": "dir", "handler": "show.flash:flash", "help": {"dir": "List the files of a file system (flash: unless you name another)"}},
     {"modes": ["priv"], "syntax": "dir flash:", "handler": "show.flash:flash", "help": {"flash:": "The simulated flash memory"}},
-    {"modes": ["priv"], "syntax": "dir nvram:", "handler": "show.flash:nvram", "help": {"nvram:": "Non-volatile memory: holds the saved startup-config"}}]
+    {"modes": ["priv"], "syntax": "dir nvram:", "handler": "show.flash:nvram", "help": {"nvram:": "Non-volatile memory: holds the saved startup-config"}},
+    {"modes": ["user", "priv"], "kinds": ["switch"], "syntax": "show port-security interface IFNAME", "args": {"IFNAME": "ifname"}, "handler": "show.port-security-interface", "help": {"port-security": "Port security", "interface": "One port in detail", "IFNAME": "The port"}},
+    {"modes": ["user", "priv"], "kinds": ["switch"], "syntax": "show port-security address", "handler": "show.port-security-address", "help": {"address": "Every secured address and how it got there (configured, sticky or dynamic)"}},
+    {"modes": ["user", "priv"], "syntax": "show interfaces status err-disabled", "handler": "show.interfaces-err-disabled", "help": {"err-disabled": "Only the ports a switch feature has taken down, with the reason and when they recover"}},
+    {"modes": ["user", "priv"], "kinds": ["switch"], "syntax": "show errdisable recovery", "handler": "show.errdisable-recovery", "help": {"errdisable": "Err-disable settings", "recovery": "Which causes recover by themselves, and after how long"}}]
 }

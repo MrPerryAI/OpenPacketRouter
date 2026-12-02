@@ -86,6 +86,7 @@ function swap(net, template, name, spec) {
     if (!!hadReason !== !!link.reason) cableChanged.push(link);
   }
   net._forDevice(next, () => next.start());
+  for (const port of next.errdisableCleared || []) net.setLink(`${next.name}:${port}`, true);   // the cable was held down by the err-disable; now only the shutdown holds the port
   for (const link of cableChanged) net.setLink(`${link.a.node.name}:${link.a.name}`, link.requestedUp !== false);
   net.log(next.name, "reconfigured", "The device took a new configuration");
 }
@@ -115,8 +116,17 @@ function carry(old, next, oldConfig) {
   if (old.table && next.table) {   // a switch: the MAC table, for the ports it still has
     for (const [k, port] of old.table) if (next.ifaces[port] || next.channels?.has(port)) { next.table.set(k, port); next.seen.set(k, old.seen.get(k)); }
     for (const [port, c] of old.portSec || []) {
-      const n = next.portSec.get(port);
-      if (n) { n.secure = new Set([...c.secure].slice(0, n.max)); n.violations = c.violations; n.errdisabled = c.errdisabled; }
+      const n = next.portSec.get(port), shut = next.blocked.has(port) && !old.blocked.has(port);   // shutdown by hand: the port goes down, so what it learned dynamically is forgotten
+      if (n) {   // what the port learned stays secured (up to the new limit); a configured or saved address comes from the new settings
+        n.dynamic = shut ? new Set() : new Set([...c.dynamic]); n.sticky = new Set([...n.sticky, ...(n.stickyOn ? c.sticky : [])]);
+        n.secure = new Set([...n.configured, ...n.sticky, ...n.dynamic].slice(0, n.max)); n.violations = c.violations; n.last = c.last;
+      }
+    }
+    next.errdisableCleared = [];
+    for (const [port, e] of old.errdisabled || []) {
+      if (next.blocked.has(port) && !old.blocked.has(port)) { next.errdisableCleared.push(port); continue; }   // `shutdown` ends an err-disable: the port is now administratively down, and `no shutdown` starts clean
+      const entry = {cause: e.cause, since: e.since}; next.errdisabled.set(port, entry);   // otherwise it stays err-disabled, and its recovery timer keeps its remaining time
+      if (e.recoverAt !== undefined) next._armErrdisable(port, entry, Math.max(0, e.recoverAt - next.net.time));
     }
   }
 }

@@ -5,6 +5,7 @@ import {numberedRuleText} from "./classic.js";
 import * as M from "./model.js";
 import {formatVlanList, prefixToMask} from "./types.js";
 
+import {portSecurityLines} from "./portsec.js";
 import {managementLines, managementLineSections, startupLines} from "./management.js";
 
 const STP_GLOBAL = [["bridge-priority", "priority"], ["hello-time", "hello-time"], ["max-age", "max-age"],
@@ -45,6 +46,12 @@ export function configLines(model, {kind, ports}) {
   if (!sw && M.services(model).dad) out.push("ipv6 dad", "!");
   if (sw && M.services(model).ipRouting !== undefined) out.push(M.services(model).ipRouting ? "ip routing" : "no ip routing", "!");
   if (sw && M.services(model).dhcpSnooping) out.push("ip dhcp snooping", "!");
+  if (sw && M.services(model).errdisable) {
+    const e = M.services(model).errdisable;
+    for (const c of e.recovery || []) out.push(`errdisable recovery cause ${c}`);
+    if (e.interval !== undefined) out.push(`errdisable recovery interval ${e.interval}`);
+    out.push("!");
+  }
   if (sw && M.stpEnabled(model)) {
     out.push("spanning-tree");
     const g = M.stpGlobal(model);
@@ -134,7 +141,7 @@ export function configLines(model, {kind, ports}) {
         if (sv["native-vlan"] !== undefined) out.push(` switchport trunk native vlan ${sv["native-vlan"]}`);
       }
       const ps = ifc["openpacketrouter:port-security"];
-      if (ps) { out.push(` switchport port-security maximum ${ps.max}`); if (ps.violation) out.push(` switchport port-security violation ${ps.violation}`); }
+      if (ps) out.push(...portSecurityLines(ps));
       const sc = ifc["openpacketrouter:storm-control"]?.broadcast;
       if (sc) out.push(` storm-control broadcast rate ${sc.rate} burst ${sc.burst}`);
       const sp = M.stpPort(model, name, false);

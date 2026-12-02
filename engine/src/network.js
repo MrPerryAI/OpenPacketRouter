@@ -81,12 +81,22 @@ export class Switch extends Device {
    *  ifaces: {"vlan10": "10.0.10.1/24"} gives a VLAN-aware switch switched virtual interfaces (SVIs) and makes it
    *  a Layer 3 switch: an IPv4 router whose interfaces sit inside the switch, like Linux vlan devices on a
    *  vlan_filtering bridge (`ip link add link br0 name vlan10 type vlan id 10`). routes/gw as for a router. */
-  constructor(net, name, {blocked = [], stp = null, vlans = null, ifaces = null, routes = [], gw = null, agingTime = 300, forwardLldp = false, portSecurity = null, stormControl = null, monitor = null, dhcpSnooping = null, ports = [], ipRouting = true, services = {}} = {}) {
+  constructor(net, name, {blocked = [], stp = null, vlans = null, ifaces = null, routes = [], gw = null, agingTime = 300, forwardLldp = false, portSecurity = null, errdisable = null, stormControl = null, monitor = null, dhcpSnooping = null, ports = [], ipRouting = true, services = {}} = {}) {
     super(net, name, "switch");
     /** portSecurity: {port: {max: N, violation: "protect"|"restrict"|"shutdown"}}. The first N source MACs heard on the port are secured for good
      *  (they never age); a frame from any other MAC is a violation: dropped before the switch learns it (protect, restrict) and counted;
      *  shutdown also takes the port down (err-disabled) until `clearPortSecurity`. Linux reference: nftables bridge prerouting + dynamic set (validate/portsec). */
-    this.portSec = new Map(Object.entries(portSecurity || {}).map(([p, c]) => [p, {max: c.max, violation: c.violation || "protect", secure: new Set(), violations: 0, errdisabled: false}]));
+    this.portSec = new Map(Object.entries(portSecurity || {}).filter(([, c]) => c.enabled !== false).map(([p, c]) => {
+      // configured = static secure addresses (`mac-address MAC`), sticky = addresses learned and kept (`mac-address sticky`); both are secured from the start and count toward max.
+      const configured = new Set(c.addresses || []), sticky = new Set(c.stickyAddresses || []);
+      return [p, {max: c.max, violation: c.violation || "protect", configured, sticky, stickyOn: !!c.sticky, dynamic: new Set(), secure: new Set([...configured, ...sticky]), violations: 0, last: null}];
+    }));
+    /** Err-disable: one mechanism for every cause that takes a port down on its own (teaching model: follows the documented behaviour, not compared with real
+     *  equipment; the port-security cause is also in the Linux-validated scenario). errdisabled: port -> {cause, since}. `errdisable` (spec) is {recovery: [cause...], interval: seconds}:
+     *  a cause listed in `recovery` brings the port back after the interval (default 300 s); without it the port stays down until the administrator does
+     *  shutdown then no shutdown. Causes so far: "psecure-violation"; a later cause (BPDU guard, loop guard...) calls errdisable(port, cause) the same way. */
+    this.errdisableConfig = {recovery: new Set(errdisable?.recovery || []), interval: errdisable?.interval ?? 300};
+    this.errdisabled = new Map();
     /** stormControl: {port: {broadcast: {rate: "100kbit", burst: 400}}}: a policer on the port's ingress for broadcast frames (a Linux
      *  `tc filter ... flower dst_mac ff:ff:ff:ff:ff:ff action police`, which runs before the bridge sees the frame). Frames over the rate are dropped. */
     this.storm = new Map(Object.entries(stormControl || {}).map(([p, c]) => [p, {broadcast: c.broadcast ? new Police(c.broadcast) : null}]));
@@ -214,10 +224,11 @@ export class Switch extends Device {
     if (st === "disabled" || st === "listening" || st === "blocking") return;
     const ps = this.portSec.get(ifname);
     if (ps && !ps.secure.has(f.src)) {   // (a broadcast source is never legal; kernel: the set is keyed on the source address as is)
-      if (ps.secure.size < ps.max && f.src !== BROADCAST_MAC) ps.secure.add(f.src);
+      if (ps.secure.size < ps.max && f.src !== BROADCAST_MAC) { ps.secure.add(f.src); (ps.stickyOn ? ps.sticky : ps.dynamic).add(f.src); }
       else {
-        ps.violations++; this.log("port-security", `${describe(f)}: ${f.src} is not one of the ${ps.max} secured address(es) on ${ifname} (${ps.violation})`);
-        if (ps.violation === "shutdown" && !ps.errdisabled) { ps.errdisabled = true; this.net.setLink(`${this.name}:${ifname}`, false); }
+        ps.violations++; ps.last = {mac: f.src, vlan: f.vlan ?? (this.vlans ? this.vcfg(ifname).pvid : 1)};
+        this.log("port-security", `${describe(f)}: ${f.src} is not one of the ${ps.max} secured address(es) on ${ifname} (${ps.violation})`);
+        if (ps.violation === "shutdown") this.errdisable(ifname, "psecure-violation");
         return;
       }
     }
@@ -245,9 +256,38 @@ export class Switch extends Device {
     if (svi && f.dst === BROADCAST_MAC) { const g = {...f}; delete g.vlan; this.l3.receive(svi.name, g); }   // and up to the SVI
   }
   /** Port-security state per port: [{port, max, violation, secured: [mac], violations, errdisabled}]. */
-  portSecurity() { return [...this.portSec].map(([port, c]) => ({port, max: c.max, violation: c.violation, secured: [...c.secure], violations: c.violations, errdisabled: c.errdisabled})); }
-  /** Forget a port's secured addresses and violation count; bring an err-disabled port back up. */
-  clearPortSecurity(port) { const c = this.portSec.get(port); if (!c) return; c.secure.clear(); c.violations = 0; if (c.errdisabled) { c.errdisabled = false; this.net.setLink(`${this.name}:${port}`, true); } }
+  portSecurity() { return [...this.portSec].map(([port, c]) => ({port, max: c.max, violation: c.violation, secured: [...c.secure], configured: [...c.configured], sticky: [...c.sticky], stickyOn: c.stickyOn, violations: c.violations, lastViolation: c.last, errdisabled: this.errdisabled.has(port)})); }
+  /** Forget a port's secured addresses (the configured ones stay) and violation count; bring an err-disabled port back up. */
+  clearPortSecurity(port) {
+    const c = this.portSec.get(port); if (!c) return;
+    c.secure = new Set([...c.configured, ...c.sticky]); c.dynamic.clear(); c.violations = 0; c.last = null;
+    this.errdisableRecover(port, "psecure-violation");
+  }
+  /** Take a port down for `cause` (generic err-disable). The cable goes down; `shutdown` then `no shutdown` brings it back, or the cause's auto-recovery timer does. */
+  errdisable(port, cause) {
+    if (this.errdisabled.has(port)) return;
+    const entry = {cause, since: this.net.time}; this.errdisabled.set(port, entry);
+    this.net.setLink(`${this.name}:${port}`, false);
+    this._armErrdisable(port, entry, this.errdisableConfig.interval);
+  }
+  _armErrdisable(port, entry, delay) {
+    if (!this.errdisableConfig.recovery.has(entry.cause)) return;
+    entry.recoverAt = this.net.time + delay;
+    this.net._after(delay, () => { if (this.errdisabled.get(port) === entry) this.errdisableRecover(port, entry.cause); }, true);
+  }
+  /** Bring an err-disabled port back (administrator or timer). A cause with state of its own cleans it up here. The port goes up again unless it is shut down by hand. */
+  errdisableRecover(port, cause) {
+    const entry = this.errdisabled.get(port); if (!entry || (cause && entry.cause !== cause)) return false;
+    this.errdisabled.delete(port);
+    if (entry.cause === "psecure-violation") { const c = this.portSec.get(port); if (c) { c.secure = new Set([...c.configured, ...c.sticky]); c.dynamic.clear(); } }   // dynamic secured addresses are forgotten when the port goes down
+    const l = this.ifaces[port]?.link;
+    if (l && !l.held) this.net.setLink(`${this.name}:${port}`, true);
+    return true;
+  }
+  /** `shutdown` by the administrator: clears an err-disable (the port is now administratively down, no longer err-disabled), so `no shutdown` gives a fresh start. */
+  adminShutdown(port) { const entry = this.errdisabled.get(port); if (entry) { this.errdisabled.delete(port); if (entry.cause === "psecure-violation") { const c = this.portSec.get(port); if (c) { c.secure = new Set([...c.configured, ...c.sticky]); c.dynamic.clear(); } } } }
+  /** Err-disabled ports: [{port, cause, since, recoversIn}] (recoversIn: seconds, or null when the cause has no auto-recovery). */
+  errdisabledPorts() { return [...this.errdisabled].map(([port, e]) => ({port, cause: e.cause, since: e.since, recoversIn: e.recoverAt === undefined ? null : Math.max(0, e.recoverAt - this.net.time)})); }
   /** Storm control per port: [{port, broadcast: {rate, burst, passed, dropped}}]. */
   stormControl() { return [...this.storm].map(([port, c]) => ({port, ...(c.broadcast ? {broadcast: {rate: c.broadcast.rateSpec, burst: c.broadcast.burstBytes, passed: c.broadcast.passed, dropped: c.broadcast.dropped}} : {})})); }
   flush() { this.table.clear(); this.seen.clear(); if (this.l3) this.l3.flush(); }
@@ -586,6 +626,7 @@ export class Network {
       const held = cut.has(l.id) || !!l.a.adminDown || !!l.b.adminDown;
       if (!!l.held === held) continue;
       l.held = held;
+      if (held) for (const e of [l.a, l.b]) if (e.adminDown) e.node.adminShutdown?.(e.name);   // shutdown clears an err-disable: no shutdown then starts clean
       if (notify) this.setLink(`${l.a.node.name}:${l.a.name}`, !held);
       else if (held) { l.requestedUp = false; l.up = false; } else { l.requestedUp = true; l.up = !l.reason; }
     }
@@ -726,7 +767,7 @@ export class Network {
     net.spec = spec;
     net.autoDhcp = autoDhcp;   // interfaces in DHCP mode start their client by themselves when the network starts and when carrier returns (dhcp.js)
     for (const n of spec.nodes) {
-      const opts = {ifaces: n.ifaces, ipRouting: n.ipRouting, channels: n.channels, gw: n.gw, routes: n.routes || [], services: n.services || {}, ospf: n.ospf, rip: n.rip, ripng: n.ripng, acl: n.acl, nat: n.nat, vrrp: n.vrrp, ifaces6: n.ifaces6, routes6: n.routes6 || [], gw6: n.gw6, ra: n.ra, slaac: n.slaac, dad: n.dad, lldp: n.lldp, forwardLldp: n.forwardLldp, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, agingTime: n.agingTime, portSecurity: n.portSecurity, stormControl: n.stormControl, dhcpSnooping: n.dhcpSnooping, media: n.media, encapsulation: n.encapsulation, clockRate: n.clockRate, nameServer: n.nameServer,
+      const opts = {ifaces: n.ifaces, ipRouting: n.ipRouting, channels: n.channels, gw: n.gw, routes: n.routes || [], services: n.services || {}, ospf: n.ospf, rip: n.rip, ripng: n.ripng, acl: n.acl, nat: n.nat, vrrp: n.vrrp, ifaces6: n.ifaces6, routes6: n.routes6 || [], gw6: n.gw6, ra: n.ra, slaac: n.slaac, dad: n.dad, lldp: n.lldp, forwardLldp: n.forwardLldp, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, agingTime: n.agingTime, portSecurity: n.portSecurity, errdisable: n.errdisable, stormControl: n.stormControl, dhcpSnooping: n.dhcpSnooping, media: n.media, encapsulation: n.encapsulation, clockRate: n.clockRate, nameServer: n.nameServer,
         ports: nodeModelPorts(n).map(x => ({name: x.name, media: mediaOf(n, x.name)}))};
       const device = ({switch: () => net.addSwitch(n.name, opts), router: () => net.addRouter(n.name, opts), host: () => net.addHost(n.name, opts), server: () => net.addServer(n.name, opts)})[n.kind]();
       attachManagement(device.l3 || device, n.management, n.acl);

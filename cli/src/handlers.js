@@ -67,6 +67,7 @@ function ospfNoNet(ctx, p) {
 }
 import {MANAGEMENT_HANDLERS} from "./management.js";
 import {UNDO_HANDLERS, aclRule} from "./undo.js";
+import {PORTSEC_HANDLERS} from "./portsec.js";
 const numberedList = (ctx, number) => {
   const service = M.services(ctx.model);
   return ((service.acl ||= {lists: {}}).lists[number] ||= []);
@@ -75,6 +76,7 @@ const numberedList = (ctx, number) => {
 export const HANDLERS = {
   ...MANAGEMENT_HANDLERS,
   ...UNDO_HANDLERS,
+  ...PORTSEC_HANDLERS,
   "classic.ospf-network": (ctx, [address, wildcard, area], mode) => {
     const prefix = wildcardPrefix(address, wildcard);
     if (mode === "remove") {
@@ -342,10 +344,6 @@ export const HANDLERS = {
   "bridge.lldp-forward": ctx => { M.services(ctx.model).forwardLldp = true; },
   "bridge.no-lldp-forward": ctx => { delete M.services(ctx.model).forwardLldp; },
 
-  // ---- port security (engine/src/network.js portSecurity; stored as an extension on the interface)
-  "portsec.max": (ctx, [n]) => { const c = (curIface(ctx)["openpacketrouter:port-security"] ||= {}); c.max = n; },
-  "portsec.violation": (ctx, args, mode) => { const c = curIface(ctx)["openpacketrouter:port-security"]; need(c, "Set switchport port-security maximum first"); c.violation = mode; },
-  "portsec.off": ctx => { const i = curIface(ctx); need(i["openpacketrouter:port-security"], "Port security is not on for this port"); delete i["openpacketrouter:port-security"]; },
   // ---- storm control (engine/src/link.js Police; stored as an extension on the interface)
   "storm.broadcast": (ctx, [rate, burst]) => {
     curIface(ctx)["openpacketrouter:storm-control"] = {broadcast: {rate, burst}};
