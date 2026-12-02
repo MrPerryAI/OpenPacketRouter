@@ -9,7 +9,7 @@
    "vlanIds": [30, 40],
    "shutdown": ["vlan10"],
    "descriptions": {"p1": "uplink to the router, east side", "vlan10": "management"},
-   "services": {"dhcpRelay": {"server": "10.0.10.30", "clients": ["vlan10"]}},
+   "services": {"dhcpRelay": {"helpers": {"vlan10": ["10.0.10.30", "10.0.10.31"]}}},
    "ipRouting": false,
    "ethernet": {"p1": {"speed": 100}},
    "acl": {"lists": {"VTY": [{"action": "permit", "src": "10.0.10.0/24"}]}},
@@ -121,6 +121,7 @@
    },
    "ospf": {
     "routerId": "1.1.1.1",
+    "processId": 7,
     "networks": [
      "e0",
      "e1"
@@ -302,6 +303,7 @@
     "holdMultiplier": 4
    },
    "services": {
+    "dhcp": {"name": "STAFF", "range": ["10.0.10.100", "10.0.10.110"], "lease": 600, "router": "10.0.10.1", "dns": "10.0.10.30"},
     "tcp": {
      "80": "http"
     }
