@@ -11,7 +11,7 @@
 // vlans, spanning tree <-> stp, shutdown on a switch port <-> blocked, shaping <-> the cable's shape/shapeBack,
 // helper addresses <-> services.dhcpRelay, DNS / DHCP pools / TCP echo <-> services.*.
 
-import {addr6, spec as specMod, models, management as wire} from "../engine-modules.js";
+import {addr6, spec as specMod, models, management as wire, dhcp as dhcpMod} from "../engine-modules.js";
 const {validateSpec, loadSpec, ACTIONS} = specMod;
 const {parseCidr6, intToIp6, ip6ToInt, inSubnet6} = addr6;
 import {runningConfig} from "../render.js";
@@ -106,14 +106,21 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     const sv = n.services || {}, out = M.services(m);
     if (sv.dns) out.dns = {enabled: true, hosts: {...sv.dns}};
     if (sv.dhcpExcluded) out.dhcpExcluded = clone(sv.dhcpExcluded);
+    if (n.nameServer) out.nameServer = n.nameServer;
     if (sv.dhcp) {
-      const pool = (p, extra) => ({...(p.range ? {range: [...p.range]} : {}), ...(extra && p.mask ? {netmask: p.mask} : {}),
+      const pool = p => ({...(p.range ? {range: [...p.range]} : {}), ...(p.mask ? {netmask: p.mask} : {}),
         ...(p.router ? {"default-router": p.router} : {}), ...(p.dns ? {"dns-server": p.dns} : {}), ...(p.lease !== undefined ? {lease: p.lease} : {})});
-      const pools = {POOL1: pool(sv.dhcp, false)};
-      (sv.dhcp.pools || []).forEach((p, i) => { pools[`POOL${i + 2}`] = pool(p, true); });
+      const pools = {}, all = [sv.dhcp, ...(sv.dhcp.pools || [])];
+      all.forEach((p, i) => {   // a pool without a name is POOL<position>; a given name that another pool's default would take makes that one POOL<position>-<n>
+        let name = p.name ?? `POOL${i + 1}`; for (let k = 2; name in pools; k++) name = `${p.name ?? `POOL${i + 1}`}-${k}`;
+        pools[name] = pool(p);
+      });
       out["dhcp-server"] = {pools};
     }
-    if (sv.dhcpRelay) for (const c of sv.dhcpRelay.clients || Object.keys(n.ifaces || {})) M.relayHelpers(m, c).push(sv.dhcpRelay.server);
+    if (sv.dhcpRelay) {
+      if (sv.dhcpRelay.helpers) for (const [c, list] of Object.entries(sv.dhcpRelay.helpers)) for (const s of list) M.relayHelpers(m, c).push(s);
+      else for (const c of sv.dhcpRelay.clients || Object.keys(n.ifaces || {})) M.relayHelpers(m, c).push(sv.dhcpRelay.server);
+    }
     if (sv.tcp) out.tcp = {...sv.tcp};
     if (sv.http) out.http = {...sv.http};
     if (sv.ntp) out.ntp = sv.ntp;
@@ -181,7 +188,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const old = out.nodes[i], name = M.hostname(m);
   if (name !== device && out.nodes.some(x => x.name === name)) throw new Error(`${name} is already the name of another device`);
   const n = {name, kind: old.kind};
-  for (const [k, v] of Object.entries(old)) if (!["name", "kind", "management", "startupConfig", "ifaces", "ifaces6", "ra", "slaac", "gw", "gw6", "routes", "routes6", "services", "lldp", "vrrp", "rip", "ripng", "acl", "nat", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "encapsulation", "ethernet", "ipRouting"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "kind", "management", "startupConfig", "ifaces", "ifaces6", "ra", "slaac", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "acl", "nat", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "encapsulation", "ethernet", "ipRouting"].includes(k)) n[k] = v;
   if (Object.keys(m[managementKey] || {}).length) n.management = clone(m[managementKey]);
   if (Object.hasOwn(m, startupKey)) n.startupConfig = clone(m[startupKey]);
   const ports = portsOf(spec, device);
@@ -292,6 +299,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     }
     if (routes.length) n.routes = routes;
     const s = M.services(m), svc = {};
+    if (s.nameServer) n.nameServer = s.nameServer;
     if (s.dns) {
       if (s.dns.enabled) svc.dns = {...s.dns.hosts};   // names without the server stay pending in the model
     }
@@ -299,20 +307,24 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     if (s["dhcp-server"]) {
       const pools = Object.entries(s["dhcp-server"].pools);
       // A pool reaches the spec once it is complete (a range; a netmask for the extra pools); until then it is pending.
-      const conv = ([, p], extra) => ({range: [...p.range], ...(extra ? {mask: p.netmask} : {}), ...(p.lease !== undefined ? {lease: p.lease} : {}),
+      // The spec keeps a pool's name only when it is not the default for its position (POOL1, POOL2 ...): `ip dhcp pool LAN-A` survives a rebuild.
+      const complete = pools.filter(([, p]) => p.range);
+      const conv = ([name, p], at) => ({...(name !== `POOL${at + 1}` ? {name} : {}), range: [...p.range], ...(p.netmask ? {mask: p.netmask} : {}), ...(p.lease !== undefined ? {lease: p.lease} : {}),
           ...(p["default-router"] ? {router: p["default-router"]} : {}), ...(p["dns-server"] ? {dns: p["dns-server"]} : {})});
-      if (pools.length && pools[0][1].netmask) throw new Error(`DHCP pool ${pools[0][0]} serves this device's own network: leave out its netmask (only the extra, relayed pools have one)`);
-      if (pools.length && pools[0][1].range) {
-        svc.dhcp = conv(pools[0], false);
-        const extra = pools.slice(1).filter(([, p]) => p.range && p.netmask);
-        if (extra.length) svc.dhcp.pools = extra.map(p => conv(p, true));
+      // A pool reaches the spec once it has a range (the mask is optional: the attached interface's, or /24 for a relayed network); until then it is pending.
+      if (complete.length) {
+        const [first, ...rest] = complete.map(conv);
+        svc.dhcp = first;
+        if (rest.length) svc.dhcp.pools = rest;
       }
     }
     const relay = Object.entries(M.relayInterfaces(m)).filter(([, e]) => e.config["helper-address"].length);
     if (relay.length) {
-      const servers = new Set(relay.flatMap(([, e]) => e.config["helper-address"]));
-      if (servers.size > 1) throw new Error("The engine relays to one DHCP server: use the same helper address everywhere");
-      svc.dhcpRelay = {server: [...servers][0], clients: relay.map(([p]) => p)};
+      const sets = new Set(relay.map(([, e]) => JSON.stringify([...e.config["helper-address"]].sort())));
+      // One server on every relayed interface keeps the plain form; anything else lists each interface's servers.
+      svc.dhcpRelay = sets.size === 1 && relay[0][1].config["helper-address"].length === 1
+        ? {server: relay[0][1].config["helper-address"][0], clients: relay.map(([p]) => p)}
+        : {helpers: Object.fromEntries(relay.map(([p, e]) => [p, [...e.config["helper-address"]]]))};
     }
     if (s.tcp) svc.tcp = {...s.tcp};
     if (s.http) svc.http = {...s.http};
@@ -420,6 +432,7 @@ function freshNet(spec, cut) {
   const net = loadSpec(spec);
   for (const i of cut) if (net.links[i]) net.links[i].up = net.links[i].requestedUp = false;
   const t = convergeTime(spec); net._start(); if (t) net.run(t);
+  dhcpMod.dhcpWarmup(net, {max: t ? 70 : 10});   // interfaces in DHCP mode start their client by themselves: let them get their leases
   return net;
 }
 
@@ -473,9 +486,12 @@ export function stateOf(net, device, spec) {
     if (!n.l3) return base;
     return {...base, routes: routesOf(n.l3), arp: [...n.l3.arp].map(([ip, e]) => ({ip, mac: e.mac, interface: e.iface}))};
   }
-  const routes = routesOf(n);
+  const routes = routesOf(n), clients = dhcpMod.dhcpClientInfo(n);
   return {
-    interfaces: Object.values(n.ifaces).map(i => ({name: i.name, address: i.ip ? `${i.ip}/${i.prefix}` : null, dhcp: !!i.dhcp, mac: i.mac, ...portInfo(i.name),
+    time: net.time,
+    nameServers: n.nameServers().map(address => ({address, source: address === n.nameServer ? "configured" : "dhcp"})),
+    dhcpBindings: dhcpMod.dhcpBindings(n), dhcpPools: dhcpMod.dhcpPoolInfo(n),
+    interfaces: Object.values(n.ifaces).map(i => ({name: i.name, address: i.ip ? `${i.ip}/${i.prefix}` : null, dhcp: !!i.dhcp, ...(i.dhcp ? {lease: clients.find(c => c.iface === i.name) ?? null} : {}), mac: i.mac, ...portInfo(i.name),
       status: !i.link ? "down" : i.link.reason ? "down" : i.link.up === false ? "admin-down" : "up",
       ...(i.link && i.link.reason ? {reason: i.link.reason} : {}), ...ethernetState(i),
       ...(i.serial ? {media: "serial", serial: {line: i.link && (i.link.up !== false || i.link.reason) ? "up" : "down", protocol: i.link && i.link.up !== false ? "up" : "down", encapsulation: i.serial.encap, clockRate: i.serial.clockRate, dce: !!i.serial.dce}} : {})})),

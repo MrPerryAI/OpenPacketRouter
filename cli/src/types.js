@@ -86,7 +86,11 @@ export function parseRange(word, ctx) {
   return {ports: [...new Set(out)]};
 }
 
+const DNS_NAME = s => !isIp(s) && !/^[\d.]+$/.test(s) && /^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?\.?$/.test(s);
 export const TYPES = {
+  "host-or-ipv4": {hint: "HOST|A.B.C.D", help: "Host name (looked up with the name server) or IPv4 address", test: s => isIp(s) || DNS_NAME(s)},
+  "dns-name": {hint: "NAME", help: "Host name, like web.lan", test: DNS_NAME},
+  "dhcp-target": {hint: "*|A.B.C.D", help: "Every binding (*), or the one for an address", test: s => s === "*" || isIp(s)},
   "ipv4-address": {hint: "A.B.C.D", help: "IPv4 address", test: isIp},
   "ospf-area": {hint: "A.B.C.D|N", help: "OSPF area, as a number or like 0.0.0.1", test: s => isIp(s) || (/^\d+$/.test(s) && +s <= 0xffffffff), normalize: s => isIp(s) ? s : [24, 16, 8, 0].map(b => (+s >>> b) & 255).join(".")},
   "ipv4-mask": {hint: "A.B.C.D", help: "Network mask", test: s => maskToPrefix(s) !== null},

@@ -31,7 +31,7 @@ export function dhcpServer(node, cfg, excluded = []) {
   const ranges = excluded.map(([lo, hi]) => [ipToInt(lo), ipToInt(hi)]);
   const home = r => Object.values(node.ifaces).find(i => i.ip && inSubnet(r[0], i.net, i.mask) && inSubnet(r[1], i.net, i.mask));
   if (!home(cfg.range)) throw new Error(`${node.name}: DHCP range ${cfg.range.join("-")} is on none of its subnets`);
-  const pools = [cfg, ...(cfg.pools || [])].map((q, i) => ({...q, lease: q.lease ?? (i ? cfg.lease : undefined) ?? 3600,
+  const pools = [cfg, ...(cfg.pools || [])].map((q, i) => ({...q, name: q.name ?? `POOL${i + 1}`, lease: q.lease ?? (i ? cfg.lease : undefined) ?? 3600,
     mask: q.mask !== undefined ? ipToInt(q.mask) : (home(q.range)?.mask ?? ipToInt("255.255.255.0"))}));
   const leases = node.dhcpLeases || (node.dhcpLeases = new Map());         // chaddr -> ip (active leases)
   const bindings = node.dhcpBindings || (node.dhcpBindings = new Map());   // chaddr -> {mac, ip, pool, lease, bound, expires}
@@ -55,7 +55,7 @@ export function dhcpServer(node, cfg, excluded = []) {
     ? pools.find(q => inSubnet(q.range[0], (ipToInt(req.giaddr) & q.mask) >>> 0, q.mask))
     : pools.find(q => iface && iface.ip && inSubnet(q.range[0], iface.net, iface.mask) && inSubnet(q.range[1], iface.net, iface.mask));
   const grant = (mac, ip, q) => {
-    const t = now(), b = {mac, ip, pool: q.name ?? null, lease: q.lease, bound: t, expires: q.lease >= INFINITE ? Infinity : t + q.lease};
+    const t = now(), b = {mac, ip, pool: q.name, lease: q.lease, bound: t, expires: q.lease >= INFINITE ? Infinity : t + q.lease};
     leases.set(mac, ip); bindings.set(mac, b); offers.delete(mac);
     if (b.expires !== Infinity) node.net._after(q.lease, () => {
       if (bindings.get(mac) !== b) return;
@@ -107,6 +107,20 @@ export function dhcpBindings(node) {
   const t = node.net.time;
   return [...(node.dhcpBindings || new Map()).values()].filter(b => b.expires > t).map(b =>
     ({mac: b.mac, ip: b.ip, pool: b.pool, lease: b.lease, bound: b.bound, expires: b.expires === Infinity ? null : b.expires, remaining: b.expires === Infinity ? null : +(b.expires - t).toFixed(3)}));
+}
+
+/** The server's pools: [{name, interface, network, range, mask, router, dns, lease, size, leased}] (`interface` is null for a pool only reachable through a relay). */
+export function dhcpPoolInfo(node) {
+  const cfg = node.services && node.services.dhcp; if (!cfg) return [];
+  const active = dhcpBindings(node), ex = (node.services.dhcpExcluded || []).map(([a, b]) => [ipToInt(a), ipToInt(b)]);
+  return [cfg, ...(cfg.pools || [])].map((q, i) => {
+    const name = q.name ?? `POOL${i + 1}`, lo = ipToInt(q.range[0]), hi = ipToInt(q.range[1]);
+    const home = Object.values(node.ifaces).find(x => x.ip && inSubnet(q.range[0], x.net, x.mask) && inSubnet(q.range[1], x.net, x.mask));
+    const mask = q.mask ?? (home ? intToIp(home.mask) : "255.255.255.0"), prefix = maskLen(mask);
+    let size = 0; for (let a = lo; a <= hi; a++) if (!ex.some(([x, y]) => a >= x && a <= y)) size++;
+    return {name, interface: home ? home.name : null, network: `${intToIp((lo & ipToInt(mask)) >>> 0)}/${prefix}`, range: [...q.range], mask, router: q.router ?? null, dns: q.dns ?? null,
+      lease: q.lease ?? (i ? cfg.lease : undefined) ?? 3600, size, leased: active.filter(b => b.pool === name).length};
+  });
 }
 
 /** Forget every binding (`clear ip dhcp binding *`), or only the one for an address. Returns how many went. */

@@ -186,18 +186,41 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       s.auth = {type: "remote", protocol, dst, step, username, tries: 0, login: result.login};
       return {changed: "actions"};
     },
+    // ping and traceroute take an address or a host name: a name is asked of the name server first (a real DNS query), and a lookup that fails says why.
     "tools.ping": ([ip]) => {
       let r; try { r = backend.run ? backend.run(s.device, {do: "ping", dst: ip}) : null; } catch (e) { return {out: `% ${e.message}`}; }
       if (!r) return {out: "% This backend cannot run ping"};
-      const text = r.ok ? `Reply from ${r.from}: time ${r.rtt_ms} ms\nping ${ip}: 1 sent, 1 answered`
-        : `${r.from ? `${r.from} says: ${r.error}` : `No answer (${r.error})`}\nping ${ip}: 1 sent, 0 answered`;
+      if (r.resolved === false) return {out: `ping ${ip}: ${r.error}`, changed: "actions", json: r};
+      const named = r.name ? `${r.name} is ${r.address} (name server ${r.server} answered)\n` : "";
+      const text = r.ok ? `${named}Reply from ${r.from}: time ${r.rtt_ms} ms\nping ${ip}: 1 sent, 1 answered`
+        : `${named}${r.from ? `${r.from} says: ${r.error}` : `No answer (${r.error})`}\nping ${ip}: 1 sent, 0 answered`;
       return {out: text, changed: "actions", json: r};
     },
     "tools.traceroute": ([ip]) => {
       let r; try { r = backend.run ? backend.run(s.device, {do: "traceroute", dst: ip}) : null; } catch (e) { return {out: `% ${e.message}`}; }
       if (!r) return {out: "% This backend cannot run traceroute"};
-      const lines = [`Route to ${ip}:`, ...(r.hops || []).map((h, i) => `${String(i + 1).padStart(3)}  ${h.from ?? "*"}${h.rtt_ms !== undefined ? `  ${h.rtt_ms} ms` : ""}`)];
+      if (r.resolved === false) return {out: `traceroute ${ip}: ${r.error}`, changed: "actions", json: r};
+      const lines = [`Route to ${ip}${r.name ? ` (${r.address}, from name server ${r.server})` : ""}:`, ...(r.hops || []).map((h, i) => `${String(i + 1).padStart(3)}  ${h.from ?? "*"}${h.rtt_ms !== undefined ? `  ${h.rtt_ms} ms` : ""}`)];
       return {out: lines.join("\n"), changed: "actions", json: r};
+    },
+    "tools.nslookup": ([name, server]) => {
+      let r; try { r = backend.run ? backend.run(s.device, {do: "nslookup", name, ...(server ? {server} : {})}) : null; } catch (e) { return {out: `% ${e.message}`}; }
+      if (!r) return {out: "% This backend cannot run nslookup"};
+      const out = r.ok ? [`Server:  ${r.server}`, `Name:    ${r.name}`, `Address: ${r.address}`] : [...(r.server ? [`Server:  ${r.server}`] : []), `*** ${r.error}`];
+      return {out: out.join("\n"), changed: "actions", json: r};
+    },
+    // ipconfig /renew and /release: the DHCP client of the first interface in DHCP mode
+    "tools.ipconfig": (values, what) => {
+      let r; try { r = backend.run ? backend.run(s.device, {do: what === "renew" ? "dhcpRenew" : "dhcpRelease"}) : null; } catch (e) { return {out: `% ${e.message}`}; }
+      if (!r) return {out: "% This backend cannot run DHCP"};
+      const out = what === "renew" ? (r.ok ? `Renewed: ${r.ip} from DHCP server ${r.server}, lease ${r.lease} s` : `Renew failed: ${r.error}`)
+        : (r.ok ? `Released ${r.released} on ${r.iface} (the DHCP server at ${r.server} was told)` : `Release failed: ${r.error}`);
+      return {out, changed: "actions", json: r};
+    },
+    "tools.dhcp-clear": ([target]) => {
+      let r; try { r = backend.run ? backend.run(s.device, {do: "dhcpClear", ...(target === "*" ? {} : {ip: target})}) : null; } catch (e) { return {out: `% ${e.message}`}; }
+      if (!r) return {out: "% This backend cannot clear bindings"};
+      return {out: r.cleared ? `Cleared ${r.cleared} binding${r.cleared === 1 ? "" : "s"}` : "No matching binding", changed: "actions", json: r};
     },
   };
 
@@ -283,9 +306,13 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     if (r.error) {
       if (r.error === "unknown" && r.at === 0 && words.length === 1 &&
           (mode === "user" || mode === "priv") && !settings().noDomainLookup && /^[a-z0-9][a-z0-9.-]*$/i.test(words[0])) {
+        // A word that is not a command might be a host name: ask the name server for real (a DNS query on the wire), or say that there is none to ask.
         const domain = settings().domainName;
         const host = domain && !words[0].includes(".") ? `${words[0]}.${domain}` : words[0];
-        return {output: `% Unknown word. Trying ${host} as a host name… No name server is configured.`, delayMs: 250, changed: null};
+        let look = null; try { look = backend.run ? backend.run(s.device, {do: "nslookup", name: host}) : null; } catch { look = {ok: false, error: "this device has no IP stack to ask a name server with"}; }
+        const head = `% Unknown command "${words[0]}".`;
+        return {output: !look ? head : look.ok ? `${head} It is a host name (${host} = ${look.address}, name server ${look.server}), but this CLI does not open sessions to hosts by name: try ping ${words[0]}`
+          : `${head} Looked up as a host name ${host}: ${look.error}`, changed: look ? "actions" : null};
       }
       return {output: errorText(r, words, cmdText, cmdsFor(use)), changed: null};
     }

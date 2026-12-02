@@ -1,12 +1,26 @@
 {
   "feature": "exec",
-  "about": "Commands that run something on the device now (ping, traceroute) instead of reading or changing configuration. Each takes | json like a show command.",
+  "about": "Commands that run something on the device now instead of reading or changing configuration: ping and traceroute (by address or by host name), and on a PC or server the command-prompt tools ipconfig, nslookup and tracert. Each takes | json like a show command.",
   "commands": [
-    {"modes": ["user", "priv"], "kinds": ["router", "host", "server", "switch"], "syntax": "ping ADDRESS", "args": {"ADDRESS": "ipv4-address"}, "handler": "tools.ping",
-     "help": {"ping": "Send one echo request from this device and wait for the reply", "ADDRESS": "Address to ping"}},
+    {"modes": ["user", "priv"], "kinds": ["router", "host", "server", "switch"], "syntax": "ping HOST", "args": {"HOST": "host-or-ipv4"}, "handler": "tools.ping",
+     "help": {"ping": "Send one echo request from this device and wait for the reply", "HOST": "Address, or a host name (the name server is asked first, with a real DNS query)"}},
     {"modes": ["user", "priv"], "kinds": ["router", "host", "server"], "syntax": "ping ADDRESS", "args": {"ADDRESS": "ipv6-address"}, "handler": "tools.ping",
      "help": {"ping": "Send one echo request from this device and wait for the reply", "ADDRESS": "IPv6 address to ping"}},
-    {"modes": ["user", "priv"], "kinds": ["router", "host", "server", "switch"], "syntax": "traceroute ADDRESS", "args": {"ADDRESS": "ipv4-address"}, "handler": "tools.traceroute",
-     "help": {"traceroute": "List the routers on the way to an address, one probe per hop", "ADDRESS": "Destination address"}}
+    {"modes": ["user", "priv"], "kinds": ["router", "host", "server", "switch"], "syntax": "traceroute HOST", "args": {"HOST": "host-or-ipv4"}, "handler": "tools.traceroute",
+     "help": {"traceroute": "List the routers on the way to an address, one probe per hop", "HOST": "Destination address, or a host name (looked up first)"}},
+    {"modes": ["user", "priv"], "kinds": ["host", "server"], "syntax": "tracert HOST", "args": {"HOST": "host-or-ipv4"}, "handler": "tools.traceroute",
+     "help": {"tracert": "Same as traceroute: list the routers on the way to an address", "HOST": "Destination address, or a host name (looked up first)"}},
+    {"modes": ["user", "priv"], "kinds": ["host", "server"], "syntax": "ipconfig", "handler": "show.ipconfig",
+     "help": {"ipconfig": "Show this computer's IP settings: address, mask, gateway"}},
+    {"modes": ["user", "priv"], "kinds": ["host", "server"], "syntax": "ipconfig /all", "handler": "show.ipconfig:all",
+     "help": {"/all": "Everything: MAC address, DHCP lease and its timers, DNS servers"}},
+    {"modes": ["user", "priv"], "kinds": ["host", "server"], "syntax": "ipconfig /renew", "handler": "tools.ipconfig:renew",
+     "help": {"/renew": "Renew the DHCP lease (ask for a new one when there is none)"}},
+    {"modes": ["user", "priv"], "kinds": ["host", "server"], "syntax": "ipconfig /release", "handler": "tools.ipconfig:release",
+     "help": {"/release": "Give the DHCP lease back and drop the address"}},
+    {"modes": ["user", "priv"], "kinds": ["router", "host", "server"], "syntax": "nslookup NAME", "args": {"NAME": "dns-name"}, "handler": "tools.nslookup",
+     "help": {"nslookup": "Ask the name server for a host name's address (a real DNS query on the wire)", "NAME": "Host name, like web.lan"}},
+    {"modes": ["user", "priv"], "kinds": ["router", "host", "server"], "syntax": "nslookup NAME SERVER", "args": {"NAME": "dns-name", "SERVER": "ipv4-address"}, "handler": "tools.nslookup",
+     "help": {"SERVER": "Ask this DNS server instead of the configured one"}}
   ]
 }

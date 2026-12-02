@@ -4,7 +4,7 @@
 import * as M from "./model.js";
 import {runningConfig, ruleText} from "./render.js";
 import {numberedRuleText} from "./classic.js";
-import {formatVlanList} from "./types.js";
+import {formatVlanList, prefixToMask as prefixMask} from "./types.js";
 import {models} from "./engine-modules.js";
 
 import {MANAGEMENT_SHOWS, publicConfig} from "./management.js";
@@ -435,7 +435,47 @@ export const SHOWS = {
   },
 
   "show.dhcp-binding": ctx => {
-    const rows = ctx.state().leases || [];
-    return {json: rows, text: rows.length ? table(["Address", "Client MAC"], rows.map(r => [r.ip, r.mac])) : "No addresses handed out yet"};
+    const st = ctx.state(), rows = st.dhcpBindings || (st.leases || []).map(r => ({...r, pool: null, lease: null, remaining: null}));
+    const left = r => r.remaining === null ? "infinite" : `${Math.round(r.remaining)} s`;
+    return {json: rows, text: rows.length ? table(["Address", "Client MAC", "Pool", "Lease", "Time left"], rows.map(r => [r.ip, r.mac, r.pool ?? "-", r.lease ?? "-", r.lease === null ? "-" : left(r)])) : "No addresses handed out yet"};
+  },
+  "show.dhcp-pool": ctx => {
+    const rows = ctx.state().dhcpPools || [];
+    if (!rows.length) return {json: [], text: "This device serves no DHCP pools (ip dhcp pool NAME)"};
+    const text = rows.map(p => [`Pool ${p.name}`,
+      `  Network ${p.network}${p.interface ? ` (directly attached: ${p.interface})` : " (reached through a relay)"}, range ${p.range[0]} - ${p.range[1]}`,
+      `  Default router ${p.router ?? "none"}, DNS server ${p.dns ?? "none"}, lease ${p.lease} s`,
+      `  Addresses: ${p.size} in the range, ${p.leased} leased, ${p.size - p.leased} free`].join("\n")).join("\n\n");
+    return {json: rows, text};
+  },
+  "show.hosts": ctx => {
+    const st = ctx.state(), dns = M.services(ctx.model).dns, servers = st.nameServers || [];
+    const names = dns && dns.enabled ? {...dns.hosts} : {};
+    const json = {nameServers: servers, dnsService: !!(dns && dns.enabled), names};
+    const text = [servers.length ? "Name servers: " + servers.map(s => `${s.address} (${s.source === "dhcp" ? "from DHCP" : "configured"})`).join(", ")
+      : "Name servers: none (ip name-server A.B.C.D, or take one from DHCP)",
+      ...(json.dnsService ? ["This device answers DNS queries for:", ...(Object.keys(names).length ? Object.entries(names).map(([n, a]) => `  ${n}  ${a}`) : ["  (no names yet: ip host NAME ADDRESS)"])] : [])].join("\n");
+    return {json, text};
+  },
+  // The Windows-style IP settings of a PC or server (`ipconfig`, `ipconfig /all`): one block per interface.
+  "show.ipconfig": (ctx, values, all) => {
+    const st = ctx.state(), routes = st.routes || [], servers = st.nameServers || [], now = st.time ?? 0;
+    const left = s => s === null || s === undefined ? "never" : `${Math.max(0, Math.round(s))} s`;
+    const adapters = (st.interfaces || []).filter(i => !/\.\d+$/.test(i.name) || i.address).map(i => {
+      const [ip, prefix] = i.address ? i.address.split("/") : [null, null], gw = routes.find(r => r.prefix === "0.0.0.0/0" && r.interface === i.name);
+      const l = i.lease ?? null;
+      return {name: i.name, status: i.status, mac: i.mac ?? null, source: i.dhcp ? "dhcp" : "static", address: ip, mask: prefix === null ? null : prefixMask(+prefix), gateway: gw ? gw.nextHop : null,
+        ...(i.dhcp ? {dhcp: l ? {state: l.state, server: l.server ?? null, leaseSeconds: l.lease ?? null, obtained: l.bound ?? null, renewIn: l.t1 === undefined || l.t1 === null ? null : l.t1 - now, rebindIn: l.t2 === undefined || l.t2 === null ? null : l.t2 - now, expiresIn: l.remaining ?? null} : {state: "idle"}} : {})};
+    });
+    const json = {host: ctx.device, adapters, dnsServers: servers};
+    const text = [`IP configuration for ${ctx.device}`, ...adapters.flatMap(a => {
+      const d = a.dhcp, row = (k, v) => `  ${k.padEnd(18, ".")} ${v}`;
+      return ["", `Adapter ${a.name}${a.status === "up" ? "" : ` (${a.status})`}`,
+        ...(all ? [row("Address source ", a.source === "dhcp" ? "DHCP" : "static"), ...(a.mac ? [row("MAC address ", a.mac)] : [])] : []),
+        row("IPv4 address ", a.address ?? (d ? `none yet (DHCP ${d.state})` : "none")), ...(a.mask ? [row("Subnet mask ", a.mask)] : []), row("Default gateway ", a.gateway ?? ""),
+        ...(all && d && d.state !== "idle" && d.server ? [row("DHCP state ", d.state), row("DHCP server ", d.server), row("Lease time ", d.leaseSeconds === null ? "" : `${d.leaseSeconds} s`),
+          row("Lease expires in ", left(d.expiresIn)), row("Renew in (T1) ", left(d.renewIn)), row("Rebind in (T2) ", left(d.rebindIn))] : all && d ? [row("DHCP state ", d.state)] : [])];
+    }), ...(all ? ["", `DNS servers: ${servers.length ? servers.map(s => `${s.address} (${s.source === "dhcp" ? "from DHCP" : "configured"})`).join(", ") : "none"}`] : [])].join("\n");
+    return {json, text};
   },
 };

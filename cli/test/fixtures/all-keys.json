@@ -80,6 +80,7 @@
   {
    "name": "R",
    "kind": "router",
+   "nameServer": "10.0.10.30",
    "ethernet": {"e0": {"duplex": "half"}},
    "startupConfig": null,
    "management": {"domainName": "lab.test", "rsa": 2048, "sshVersion": 2, "noDomainLookup": true, "passwordEncryption": true, "banner": "Training | console", "enable": {"password": "practice"}, "console": {"login": "password", "password": "console-one", "execTimeout": 600, "loggingSynchronous": true}},
@@ -216,6 +217,7 @@
   {
    "name": "H",
    "kind": "host",
+   "nameServer": "10.0.10.30",
    "startupConfig": null,
    "management": {"banner": "Training host"},
    "about": "a host",
@@ -260,6 +262,7 @@
   {
    "name": "S",
    "kind": "server",
+   "nameServer": "10.0.10.30",
    "startupConfig": null,
    "management": {"clock": "2026-12-01T12:00:00Z"},
    "about": "a server",

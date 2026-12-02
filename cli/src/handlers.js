@@ -409,6 +409,8 @@ export const HANDLERS = {
   },
 
   // ---- DNS server: ip dns server + ip host NAME ADDRESS (the names the server answers)
+  "dns.name-server": (ctx, [ip]) => { M.services(ctx.model).nameServer = ip; },
+  "dns.no-name-server": ctx => { const s = M.services(ctx.model); need(s.nameServer, "No name server is configured"); delete s.nameServer; },
   "dns.server": ctx => { const s = M.services(ctx.model); s.dns ||= {enabled: true, hosts: {}}; s.dns.enabled = true; },
   "dns.no-server": ctx => { const s = M.services(ctx.model); need(s.dns, "There is no DNS server here"); delete s.dns; },
   "dns.host": (ctx, [name, ip]) => { const s = M.services(ctx.model); s.dns ||= {enabled: false, hosts: {}}; s.dns.hosts[name] = ip; },

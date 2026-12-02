@@ -13,7 +13,7 @@ import {Network} from "./network.js";
 import {managementProblems, startupProblems} from "./management.js";
 export {startupProblems} from "./management.js";
 import {tcpAction, managementAction} from "./tcp.js";
-import {dhcp, dhcpRelease, dhcpRenew, dhcpWarmup} from "./dhcp.js";
+import {dhcp, dhcpRelease, dhcpRenew, dhcpWarmup, dhcpClearBindings} from "./dhcp.js";
 import {ping, traceroute, dns, resolve, byName, udpRequest, syslogSend, ntpQuery, FACILITIES, SEVERITIES, stackOf} from "./apps.js";
 import {parseCidr, inSubnet, ipToInt} from "./addr.js";
 import {isIp6, isCidr6, parseCidr6, inSubnet6} from "./addr6.js";
@@ -693,6 +693,8 @@ export const ACTIONS = {
     return r.ok ? (r.answer ? {ok: true, name: a.name, address: r.answer, server: a.server} : {ok: false, name: a.name, server: a.server, error: `${a.name}: unknown host (name server ${a.server} has no such name)`})
       : {ok: false, name: a.name, server: a.server, error: `name server ${a.server} did not answer${r.error && r.error !== "timeout" ? ` (${r.error})` : ""}`};
   }},
+  // `clear ip dhcp binding`: the server forgets its bindings (all, or the one for `ip`); the clients keep using their addresses until they renew
+  dhcpClear: {required: ["src"], run: (net, a) => ({ok: true, cleared: dhcpClearBindings(net.node(a.src), a.ip ?? null)})},
   dhcpRelease: {required: ["src"], run: (net, a) => dhcpRelease(net, a.src, {iface: a.iface})},
   dhcpRenew: {required: ["src"], run: (net, a) => dhcpRenew(net, a.src, {iface: a.iface})},
   dhcp: {required: ["src"], run: (net, a) => dhcp(net, a.src, {iface: a.iface, tries: a.tries ?? 3, interval: a.interval ?? 1})},

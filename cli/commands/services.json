@@ -2,6 +2,10 @@
   "feature": "services",
   "about": "What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo, discard and slow reader.",
   "commands": [
+    {"modes": ["config"], "kinds": ["router", "host", "server"], "syntax": "ip name-server ADDRESS", "args": {"ADDRESS": "ipv4-address"}, "handler": "dns.name-server",
+     "help": {"ip": "IPv4 settings", "name-server": "The DNS server this device asks to turn host names into addresses (it overrides one learned from DHCP)", "ADDRESS": "DNS server address"}},
+    {"modes": ["config"], "kinds": ["router", "host", "server"], "syntax": "no ip name-server", "handler": "dns.no-name-server",
+     "help": {"no": "Undo a setting", "name-server": "Stop using a configured DNS server (one learned from DHCP still applies)"}},
     {"modes": ["config"], "kinds": ["router", "host", "server"], "syntax": "ip dns server", "handler": "dns.server",
      "help": {"ip": "IPv4 settings", "dns": "DNS service", "server": "Answer DNS questions for the names set with ip host"}},
     {"modes": ["config"], "kinds": ["router", "host", "server"], "syntax": "no ip dns server", "handler": "dns.no-server",
@@ -18,7 +22,7 @@
     {"modes": ["config-dhcp"], "syntax": "range FIRST LAST", "args": {"FIRST": "ipv4-address", "LAST": "ipv4-address"}, "handler": "dhcp.range",
      "help": {"range": "Addresses to hand out", "FIRST": "First address", "LAST": "Last address"}},
     {"modes": ["config-dhcp"], "syntax": "netmask MASK", "args": {"MASK": "ipv4-mask"}, "handler": "dhcp.set:netmask",
-     "help": {"netmask": "Mask for a relayed network's pool", "MASK": "Network mask"}},
+     "help": {"netmask": "Mask of this pool's network (default: the mask of the interface it is on; 255.255.255.0 for a relayed network)", "MASK": "Network mask"}},
     {"modes": ["config-dhcp"], "syntax": "default-router ADDRESS", "args": {"ADDRESS": "ipv4-address"}, "handler": "dhcp.set:default-router",
      "help": {"default-router": "Gateway to tell clients about", "ADDRESS": "Router address"}},
     {"modes": ["config-dhcp"], "syntax": "dns-server ADDRESS", "args": {"ADDRESS": "ipv4-address"}, "handler": "dhcp.set:dns-server",
@@ -31,7 +35,7 @@
     {"modes": ["config-dhcp"], "syntax": "no lease", "handler": "dhcp.unset:lease", "help": {"lease": "Default lease time"}},
 
     {"modes": ["config-if"], "kinds": ["router"], "syntax": "ip helper-address ADDRESS", "args": {"ADDRESS": "ipv4-address"}, "handler": "relay.add",
-     "help": {"ip": "IPv4 settings of this interface", "helper-address": "Relay DHCP requests heard on this interface to a server", "ADDRESS": "DHCP server address"}},
+     "help": {"ip": "IPv4 settings of this interface", "helper-address": "Relay DHCP requests heard on this interface to a server (repeat for more servers; other interfaces are served locally if a pool matches)", "ADDRESS": "DHCP server address"}},
     {"modes": ["config-if"], "kinds": ["router"], "syntax": "no ip helper-address", "handler": "relay.remove",
      "help": {"no": "Undo a setting", "helper-address": "Stop relaying DHCP on this interface"}},
     {"modes": ["config-if"], "kinds": ["router"], "syntax": "no ip helper-address ADDRESS", "args": {"ADDRESS": "ipv4-address"}, "handler": "relay.remove",
@@ -64,6 +68,9 @@
     {"modes": ["config"], "kinds": ["router", "host", "server"], "syntax": "service tcp-slow PORT", "args": {"PORT": "port"}, "handler": "tcp.slow",
      "help": {"service": "Programs this device runs", "tcp-slow": "Listen on a TCP port with a small receive buffer; the application reads nothing for one second", "PORT": "TCP port"}},
     {"modes": ["config"], "kinds": ["router", "host", "server"], "syntax": "no service tcp-slow PORT", "args": {"PORT": "port"}, "handler": "tcp.no-echo",
-     "help": {"service": "Stop a program", "tcp-slow": "Stop the TCP slow-reader service on a port"}}
+     "help": {"service": "Stop a program", "tcp-slow": "Stop the TCP slow-reader service on a port"}},
+
+    {"modes": ["priv"], "kinds": ["router", "host", "server"], "syntax": "clear ip dhcp binding TARGET", "args": {"TARGET": "dhcp-target"}, "handler": "tools.dhcp-clear",
+     "help": {"clear": "Reset a table", "ip": "IPv4", "dhcp": "DHCP server", "binding": "Forget what this server has handed out (clients keep their address until they renew)", "TARGET": "* for every binding, or one address"}}
   ]
 }
