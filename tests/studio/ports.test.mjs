@@ -70,3 +70,24 @@ test("editor: addNode with a model, the next free port of a model, and a port pa
   s = ed.addLink(s, "R1", "SW1");   // R1 again to SW1: the next copper port of each
   assert.equal(s.links.at(-1)[0], "R1:GigabitEthernet0/1");
 });
+
+test("a shut-down cable (router, host, server) is admin down, not unplugged", () => {
+  const s = spec(), idx = s.links.findIndex(l => l[0].startsWith("PC1:")), pc = s.nodes[1];
+  const shut = portsOf(pc, s, {cut: new Set([idx]), shut: new Set([idx])})[0], plug = portsOf(pc, s, {cut: new Set([idx])})[0];
+  assert.equal(shut.admin, true); assert.equal(shut.cut, false); assert.equal(shut.status, "disabled");
+  assert.equal(plug.admin, false); assert.equal(plug.cut, true); assert.equal(plug.status, "notconnect");
+});
+
+test("protocolOn: a network statement by interface or by prefix both count", () => {
+  const n = {name: "R", kind: "router", ifaces: {eth0: "10.12.0.1/24", eth1: "192.168.1.1/24"}, ospf: {networks: [{network: "10.0.0.0/8", area: "0.0.0.1"}, "eth1"]}, rip: {networks: ["10.0.0.0/8"]}};
+  assert.deepEqual(ed.protocolOn(n, "ospf", "eth0"), {on: true, how: "prefix", entry: "10.0.0.0/8", area: "0.0.0.1"});
+  assert.deepEqual(ed.protocolOn(n, "ospf", "eth1"), {on: true, how: "interface", entry: "eth1", area: null});
+  assert.equal(ed.protocolOn(n, "rip", "eth1").on, false);
+  assert.equal(ed.protocolOn({ifaces: {}}, "ospf", "eth0").on, false);
+});
+
+test("setLinkDelay changes only the delay and keeps the cable's other settings", () => {
+  const s = spec(), i = s.links.findIndex(l => l[3] && l[3].cable === "serial"), out = ed.setLinkDelay(s, i, 12);
+  assert.equal(out.links[i][2], 12); assert.equal(out.links[i][3].cable, "serial"); assert.equal(s.links[i][2], 1);
+  assert.throws(() => ed.setLinkDelay(s, 0, -3), /Delay/);
+});
