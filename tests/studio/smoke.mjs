@@ -939,7 +939,8 @@ try {
   const actsBefore = await page.evaluate(() => window.studio.S.sim.actions.map(a => a.action.do));
   check(actsBefore.filter(d => d === "dhcp").length === 1 && actsBefore.filter(d => d === "dhcpRenew").length === 1, "Desktop: Renew uses ipconfig /renew (one dhcpRenew action; the lab's own dhcp action is the only DORA)", actsBefore.join(","));
   await w.getByRole("button", {name: "Details"}).click();
-  check(/Lease expires in/.test(await w.locator(".dw-pre").innerText()) && /DNS servers: 10\.1\.0\.53/.test(await w.locator(".dw-pre").innerText()), "Desktop: Details (ipconfig /all) shows the lease timers and the DNS server");
+  const details = await w.locator(".dw-pre").last().innerText();
+  check(/Lease expires in/.test(details) && /DNS servers: 10\.1\.0\.53/.test(details), "Desktop: Details (ipconfig /all) shows the lease timers and the DNS server");
   await w.getByRole("button", {name: "Release"}).click();
   await page.evaluate(() => window.studio.goto(window.studio.S.sim.steps.length - 1));
   const relPing = await page.evaluate(() => window.studio.runCli("PC1", "ping 10.1.0.53").output);
