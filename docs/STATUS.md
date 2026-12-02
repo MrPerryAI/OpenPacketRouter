@@ -56,6 +56,13 @@ v1.0 is a free, CLI-first teaching simulator. An item is ticked only when its pu
 
 **Later, not in v1.0:** the research ideas in `docs/vision.md` (mixed detail levels, device handoff, git-style state, quirk layers), vendor images, wireless.
 
+## Phase 2: one live network (branch parity/p2-live)
+
+- **Studio is live.** `studio/src/live/project.js` owns one `Network` per project: Realtime runs it on a (scaled) wall clock, Simulation pauses the same network and steps it event by event, config edits apply in place (`applySpec`; shutdown, management and note changes without a restart), mode switches keep state, frames go into a 10,000-frame ring buffer with a visible "N older frames were dropped" notice. Frames older than the newest 1,500 (and frames in a burst, such as a storm) keep their line but not their device tables. The console, Config tab, inspector device panel and Desktop read the live network (`backend.network()`); `show` reflects now.
+- **Known differences from before:** a lab loads converged (spanning tree, routing protocols and DHCP settle first, recorded on the timeline) and its scripted actions then run once on the live network, without flushing ARP/MAC between them; changing a cable or device rebuilds the network and runs the script again. Past actions are history: a later `shutdown` does not rewrite an earlier ping's result. Simulation mode's "Forward" at the newest frame moves the network one event; an injected PDU runs to completion (its frames are then stepped through), it does not pause mid-flight.
+- **Logging and debug:** `engine/src/logbus.js`, commands in `cli/commands/logging.json`, `docs/cli-design.md` (Logging and debug). Teaching model: message identifiers follow `%FACILITY-SEVERITY-MNEMONIC`, texts are our own. RIP neighbours are "heard first / all routes timed out"; STP messages are port-state, topology and root changes (not per-role); DHCP "conflict" messages cover requests the server cannot honour (there is no ping-before-offer conflict detection yet).
+- **Not done:** header-based event filters, receive-only/device-only event rows, a cold-restart button, in-flight pause of an injected PDU, real-device timestamps from the NTP clock.
+
 ## Classic CLI syntax
 
 The CLI now accepts classic OSPF and RIP network statements, numbered ACLs, DHCP exclusions and

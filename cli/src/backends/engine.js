@@ -578,7 +578,7 @@ export function engineBackend(init, opts = {}) {
   // A configuration change is not applied when it is typed but when the network is next looked at: the devices whose settings changed
   // are swapped in place (engine/src/live.js) and run on until their protocols have settled; if the shape of the network changed (a
   // device or cable added or moved) there is no way to keep the state, so the network is rebuilt and a note says so (see notes()).
-  let net = null, appliedKey = null, pendingSettle = 0;
+  let net = null, appliedKey = null, pendingSettle = 0, realtime = false;   // realtime: simulated time follows a clock (opr-cli interactive), so a changed device is not fast-forwarded to its settled state
   // Event and debug messages (engine/src/logbus.js): a host that owns a live network passes its bus as `logbus`; otherwise the backend's own bus
   // follows the network it keeps. Sessions subscribe to `backend.logbus`, so it is one stable object.
   const bus = o.logbus || new logMod.LogBus();
@@ -596,7 +596,7 @@ export function engineBackend(init, opts = {}) {
     else {
       const r = applySpec(net, clone(sp), {cut: cut()});
       if (!r.ok) rebuild(r.reason);
-      else if (r.swapped.length || r.patched.length) pendingSettle = Math.max(pendingSettle, reconvergeTime(sp));
+      else if ((r.swapped.length || r.patched.length) && !realtime) pendingSettle = Math.max(pendingSettle, reconvergeTime(sp));
     }
     appliedKey = key;
     return settleLive();
@@ -682,6 +682,8 @@ export function engineBackend(init, opts = {}) {
     name: "engine",
     now,
     logbus: bus,
+    /** A host that moves simulated time itself (a clock) turns this on: configuration changes are then applied as they are, and the protocols take their real time. */
+    setRealtime(on) { realtime = !!on; },
     exportSpec: exportedSpec,
     resetManagement() { initial.clear(); clocks.clear(); cache.clear(); baseline.clear(); dropNetwork(); },
     saveStartup(device) {

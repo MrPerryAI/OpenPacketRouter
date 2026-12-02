@@ -767,6 +767,51 @@ Startup configuration, line authentication, device identity, time and remote ter
 | `crypto key zeroize rsa` | config | all devices | Manage the simulated identity key. With `key`: Manage identity keys; `zeroize`: Delete a key; `rsa`: Remove the recorded RSA key. |
 | `no ip ssh version` | config | all devices | Undo a setting. With `ssh`: The SSH teaching service; `version`: Forget the chosen version. |
 
+### Logging
+
+Event messages on the console, the message buffer, syslog servers, and per-subsystem debug output (a teaching model: the same facts a real device reports, in our own words).
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `logging console` | config | routers, switches | Where this device sends its event messages. With `console`: The console line (what you see on the screen): every severity until you pick one. |
+| `logging console LEVEL` | config | routers, switches | Where this device sends its event messages. With `console`: The console line (what you see on the screen): every severity until you pick one |
+| `no logging console` | config | routers, switches | Undo a setting. With `logging`: Event messages; `console`: Stop showing messages on the console. |
+| `logging buffered` | config | routers, switches | Keep messages in memory for show logging (default 4096 bytes, every severity) |
+| `logging buffered SIZE` | config | routers, switches | Keep messages in memory for show logging (default 4096 bytes, every severity) |
+| `logging buffered SIZE LEVEL` | config | routers, switches | Keep messages in memory for show logging (default 4096 bytes, every severity) |
+| `logging buffered LEVEL` | config | routers, switches | Keep messages in memory for show logging (default 4096 bytes, every severity) |
+| `no logging buffered` | config | routers, switches | Undo a setting. With `buffered`: Stop keeping messages in memory. |
+| `logging host ADDRESS` | config | routers, switches | Send messages to a syslog server (UDP port 514) |
+| `no logging host ADDRESS` | config | routers, switches | Stop sending messages to a syslog server |
+| `logging trap LEVEL` | config | routers, switches | Severity sent to syslog servers (default informational) |
+| `no logging trap` | config | routers, switches | Undo a setting. With `trap`: Back to the default syslog severity (informational). |
+| `service timestamps log uptime` | config | routers, switches | Device-wide services. With `timestamps`: Stamp output with the time; `log`: Event messages; `uptime`: Time since the device started (default). |
+| `service timestamps log datetime` | config | routers, switches | The device's date and time |
+| `no service timestamps log` | config | routers, switches | Undo a setting. With `service`: Device-wide services; `timestamps`: Stamp output with the time; `log`: Stop stamping event messages. |
+| `show logging` | user, privileged | routers, switches | Logging settings, counters and the message buffer |
+| `clear logging` | privileged | routers, switches | Reset a table or counter. With `logging`: Empty the message buffer. |
+| `terminal monitor` | user, privileged | routers, switches | Set options for this session (teaching model). With `monitor`: Show event and debug messages in this remote session, like the console does. |
+| `terminal no monitor` | user, privileged | routers, switches | Undo a setting. With `monitor`: Stop showing event and debug messages in this session. |
+| `show debugging` | privileged | routers, switches | Which debug outputs are on |
+| `undebug all` | privileged | routers, switches | Turn debug output off. With `all`: Every debug output on this device. |
+| `no debug all` | privileged | routers, switches | Undo a setting. With `debug`: Debug output; `all`: Every debug output on this device. |
+| `debug ip icmp` | privileged | routers | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `ip`: IPv4; `icmp`: ICMP messages this router sends and receives (teaching model). |
+| `no debug ip icmp` | privileged | routers | Undo a setting. With `debug`: Debug output; `ip`: IPv4; `icmp`: ICMP messages this router sends and receives (teaching model). |
+| `debug ip packet` | privileged | routers | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `ip`: IPv4; `packet`: Every IPv4 packet this router receives, sends or forwards (teaching model; busy). |
+| `no debug ip packet` | privileged | routers | Undo a setting. With `debug`: Debug output; `ip`: IPv4; `packet`: Every IPv4 packet this router receives, sends or forwards (teaching model; busy). |
+| `debug ip ospf adj` | privileged | routers | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `ip`: IPv4; `ospf`: OSPF; `adj`: Neighbor state changes and DR elections (teaching model). |
+| `no debug ip ospf adj` | privileged | routers | Undo a setting. With `debug`: Debug output; `ip`: IPv4; `ospf`: OSPF; `adj`: Neighbor state changes and DR elections (teaching model). |
+| `debug ip ospf events` | privileged | routers | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `ip`: IPv4; `ospf`: OSPF; `events`: OSPF events: hellos refused, LSAs, SPF runs (teaching model). |
+| `no debug ip ospf events` | privileged | routers | Undo a setting. With `debug`: Debug output; `ip`: IPv4; `ospf`: OSPF; `events`: OSPF events: hellos refused, LSAs, SPF runs (teaching model). |
+| `debug ip rip` | privileged | routers | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `ip`: IPv4; `rip`: RIP updates sent, routes learned and timed out (teaching model). |
+| `no debug ip rip` | privileged | routers | Undo a setting. With `debug`: Debug output; `ip`: IPv4; `rip`: RIP updates sent, routes learned and timed out (teaching model). |
+| `debug ip dhcp server events` | privileged | routers | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `ip`: IPv4; `dhcp`: DHCP; `server`: The DHCP server; `events`: Offers, acknowledgements, relay and lease events (teaching model). |
+| `no debug ip dhcp server events` | privileged | routers | Undo a setting. With `debug`: Debug output; `ip`: IPv4; `dhcp`: DHCP; `server`: The DHCP server; `events`: Offers, acknowledgements, relay and lease events (teaching model). |
+| `debug spanning-tree events` | privileged | switches | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `spanning-tree`: Spanning tree; `events`: Port state changes, topology changes, BPDU decisions (teaching model). |
+| `no debug spanning-tree events` | privileged | switches | Undo a setting. With `debug`: Debug output; `spanning-tree`: Spanning tree; `events`: Port state changes, topology changes, BPDU decisions (teaching model). |
+| `debug arp` | privileged | routers | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `arp`: ARP requests, replies and failures (teaching model). |
+| `no debug arp` | privileged | routers | Undo a setting. With `debug`: Debug output; `arp`: ARP requests, replies and failures (teaching model). |
+
 ## Examples
 
 ### Look at a router: addresses, routes, neighbours, `| json`

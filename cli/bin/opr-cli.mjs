@@ -5,6 +5,8 @@
 //   opr-cli SPEC DEVICE -c "enable" -c "show ip route | json"     run commands, print each with its output
 //   printf 'enable\nconf t\nhostname CORE\nend\nwrite\n' | opr-cli SPEC DEVICE                   commands from stdin
 //   opr-cli SPEC DEVICE --json -c ...           one JSON array: [{command, output, json?}], for scripts
+//   (interactive: the network runs in real time while you type, and the device's event and debug messages appear on the screen;
+//    --speed N runs it N times faster, --no-clock keeps it still between commands, as in -c runs)
 //   opr-cli SPEC DEVICE --render linux|frr|openwrt   what the device's configuration looks like on that system
 //                                               (--lab-parity with linux: also the settings that make the kernel's
 //                                               frames match the engine's, as the validators use)
@@ -15,6 +17,7 @@ import readline from "node:readline";
 import {setTimeout as wait} from "node:timers/promises";
 import {createSession} from "../src/index.js";
 import {paged} from "../src/pager.js";
+import {startLive} from "../src/liveconsole.js";
 import {yaml} from "../src/engine-modules.js";
 const {parseData, dumpYaml} = yaml;
 import {engineBackend} from "../src/backends/engine.js";
@@ -22,15 +25,17 @@ import {linuxCommands} from "../src/backends/linux.js";
 import {frrConfig} from "../src/backends/frr.js";
 import {uciCommands, uciNotRendered, cableNotRendered} from "../src/backends/openwrt.js";
 
-const USAGE = "usage: opr-cli SPEC DEVICE [-c COMMAND]... [--json] [--render linux|frr|openwrt [--lab-parity]]";
+const USAGE = "usage: opr-cli SPEC DEVICE [-c COMMAND]... [--json] [--render linux|frr|openwrt [--lab-parity]] [--speed N] [--no-clock]";
 const argv = process.argv.slice(2), cmds = [], pos = [];
-let json = false, render = null, labParity = false;
+let json = false, render = null, labParity = false, speed = 1, clock = true;
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a === "-c") cmds.push(argv[++i] ?? "");
   else if (a === "--json") json = true;
   else if (a === "--render") render = argv[++i];
   else if (a === "--lab-parity") labParity = true;
+  else if (a === "--speed") { speed = Number(argv[++i]); if (!(speed > 0)) { console.error("opr-cli: --speed needs a number above 0 (1 is real time)"); process.exit(2); } }
+  else if (a === "--no-clock") clock = false;
   else if (a === "-h" || a === "--help") { console.log(USAGE); process.exit(0); }
   else pos.push(a);
 }
@@ -124,10 +129,13 @@ else if (!process.stdin.isTTY) {
     }, Math.min(0x7fffffff, Math.max(0, session.idleRemaining)));
   }
   showPrompt();
+  const live = clock ? startLive({backend, session, rl, out: process.stdout, speed}) : null;
   rl.on("line", async line => {
     clearTimeout(idleTimer);
     if (muted) process.stdout.write("\n");
-    const r = session.exec(line);
+    live?.executing(true);
+    let r;
+    try { r = session.exec(line); } finally { live?.executing(false); }
     if (r.delayMs) { waiting = true; await wait(r.delayMs); waiting = false; }
     if (r.output) await paged(r.output, session.terminal, text => process.stdout.write(text), more);
     syncHistorySize();
@@ -135,5 +143,5 @@ else if (!process.stdin.isTTY) {
     if (session.closed) { rl.close(); return; }
     showPrompt();
   });
-  rl.on("close", () => { clearTimeout(idleTimer); session.close(); });
+  rl.on("close", () => { clearTimeout(idleTimer); live?.stop(); session.close(); });
 }

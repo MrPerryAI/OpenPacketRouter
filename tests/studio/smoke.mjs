@@ -1094,6 +1094,30 @@ try {
   await page.evaluate(() => window.studio.setMode("realtime"));
 
   }
+  // console logging and debug in the Studio console: messages appear as the live network runs
+  {
+    await page.goto(BASE + "?lab=ospf-areas"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+    const R = await page.evaluate(() => window.studio.S.spec.nodes.find(n => n.kind === "router" && n.ospf).name);
+    const eth = await page.evaluate(r => Object.keys(window.studio.S.spec.nodes.find(n => n.name === r).ifaces)[0], R);
+    await page.evaluate(r => window.studio.openConsole(r), R);
+    const say = async line => { await page.fill("#consoleInput", line); await page.press("#consoleInput", "Enter"); };
+    for (const l of ["enable", "debug ip ospf adj", "show debugging", "configure terminal", `interface ${eth}`, "shutdown", "end"]) await say(l);
+    const out1 = await page.textContent("#consoleOut");
+    check(/%LINK-5-CHANGED: Interface \S+ is now administratively down/.test(out1) && /%LINEPROTO-5-UPDOWN/.test(out1) && /%SYS-5-CONFIG_I: Configured from console by console/.test(out1), "console: link, line-protocol and configuration messages appear as the change is made");
+    check(/OSPF adjacency events debugging is on/.test(out1) && /OSPF-ADJ: neighbor .* Full → Down/.test(out1) && /%OSPF-5-ADJCHG: Neighbor .* went from Full to Down/.test(out1), "console: debug ip ospf adj and the OSPF neighbour change message show up while the interface is shut");
+    await say("configure terminal"); await say(`interface ${eth}`); await say("no shutdown"); await say("end");
+    await page.evaluate(() => window.studio.advance(40));
+    const out2 = await page.textContent("#consoleOut");
+    check(/%OSPF-5-ADJCHG: Neighbor .* to Full/.test(out2.split("no shutdown").pop()), "console: the adjacency coming back is reported as the network runs (advanced 40 s)");
+    await say("undebug all"); await say("show logging");
+    const out3 = await page.textContent("#consoleOut");
+    check(/Log buffer, oldest first:/.test(out3) && /%LINK-5-CHANGED/.test(out3.split("show logging").pop()), "console: show logging lists the buffered messages");
+    await say("configure terminal"); await say("no logging console"); await say("interface " + eth); await say("shutdown"); await say("end");
+    const len = (await page.textContent("#consoleOut")).length;
+    await page.evaluate(() => window.studio.advance(5));
+    check((await page.textContent("#consoleOut")).length === len && !/administratively down/.test((await page.textContent("#consoleOut")).split("no logging console").pop()), "console: no logging console silences the messages");
+    await page.evaluate(r => window.studio.closeTab(r), R);
+  }
   // the live network: the real clock (this page has no manual-clock flag), pause / step in Simulation, state across a mode switch
   {
     const live = page;

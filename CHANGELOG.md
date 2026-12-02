@@ -7,6 +7,24 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 ## Unreleased (v1.0 candidate)
 
+### Phase 2: one live network for both modes, console logging and debug
+
+- Studio keeps ONE running engine network per project. Realtime: the network runs in scaled real time (speed slider; 1x is real time, plus
+  +10 s / +60 s fast forward), timers fire, MAC and ARP tables age naturally and are not flushed between actions, startup traffic (DHCP, spanning
+  tree, ARP) is on the timeline. Simulation: the same network is paused; Forward at the newest frame moves it one event, Auto-play steps at an
+  interval, injected PDUs and actions run on it. Switching modes keeps the network, its time and its history. Configuration edits (forms, console,
+  Desktop) apply to the running network; only a change in the shape of the network rebuilds it. The event list is a ring buffer of 10,000
+  frames and says how many older frames were dropped; the inspector explains what the sender and the receiver do at each OSI layer
+  (`engine/src/layers.js`: Ethernet, ARP, IPv4, ICMP, UDP, TCP, DHCP, DNS, spanning tree and more). `simulate()` and the validated `run` path are untouched.
+- Engine: `Clock` (`engine/src/clock.js`, wall-clock driver with a work budget), `Network.stepEvent`, `LogBus` (`engine/src/logbus.js`),
+  and `applySpec` now applies interface `shutdown`, management/logging and note-only (`about`, `descriptions`) changes in place instead of restarting the device.
+- Console logging on routers and switches: link and line-protocol changes, OSPF and RIP neighbour changes, spanning-tree state, topology and root
+  changes, port-security violations, err-disable and recovery, DHCP trouble, restarts and configuration changes (`Configured from console`), with
+  severities. `logging console [level]`, `no logging console`, `logging buffered [size] [level]`, `logging host`, `logging trap`, `service timestamps log`,
+  `show logging`, `clear logging`, `terminal monitor`, `logging synchronous` (prompt redraw in `opr-cli`). New spec key `management.logging`.
+- `debug ip icmp | ip packet | ip ospf adj | ip ospf events | ip rip | ip dhcp server events | spanning-tree events | arp`, `no debug ...`, `undebug all`,
+  `show debugging` (teaching model); `opr-cli` interactive runs the network in real time (`--speed`, `--no-clock`).
+
 ### CLI: a console that tells the truth, and a configuration that round-trips
 
 - The standalone CLI keeps one running simulation: traffic, ARP/MAC/NAT tables, frame counters and the clock accumulate across
