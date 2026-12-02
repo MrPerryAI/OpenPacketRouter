@@ -192,7 +192,7 @@ export class Ospf {
     const old = {prio: n.prio, isDr: n.dr === n.ip, isBdr: n.bdr === n.ip};
     n.rid = h.routerId; n.prio = h.priority; n.dr = h.dr; n.bdr = h.bdr;
     n.tInact = this._off(n.tInact);
-    n.tInact = this._after(i.dead, () => { n.tInact = null; this.log("ospf-dead", `${n.rid} (${n.ip}) on ${i.name}: no hello for ${i.dead} s, neighbor is down`); this._killNbr(i, n, true); this._settle(i); });
+    n.tInact = this._after(i.dead, () => { n.tInact = null; this.log("ospf-dead", `${n.rid} (${n.ip}) on ${i.name}: no hello for ${i.dead} s, neighbor is down`); this._killNbr(i, n, true, `no hello for ${i.dead} s (dead timer expired)`); this._settle(i); });
     if (n.state === "Down") this._setState(n, "Init");
     if (h.neighbors.includes(this.routerId())) {
       if (n.state === "Init") { this._setState(n, "2-Way"); this._adjOk(i, n); }
@@ -212,12 +212,15 @@ export class Ospf {
     const old = n.state; if (old === s) return;
     n.state = s;
     this.log("ospf-nbr", `${n.rid} (${n.ip}) on ${n.i.name}: ${old} → ${s}`);
+    if (this.node.net.logbus) this.node.net.logbus.ospfNeighbor(this.node, n, old, s, s === "Full" ? "databases are in sync" : "");
     if (n.i.type === "broadcast" && (ST[old] >= 2) !== (ST[s] >= 2)) n.i.changed = true;
     if ((old === "Full") !== (s === "Full")) this._lsas();
   }
-  _killNbr(i, n, notify) {
+  _killNbr(i, n, notify, why = "the interface or the neighbor went away") {
     this._resetAdj(n); n.tInact = this._off(n.tInact);
-    n.state = "Down"; i.nbrs.delete(n.ip);
+    const was = n.state;
+    n.state = "Down";
+    if (was !== "Down" && this.node.net.logbus) this.node.net.logbus.ospfNeighbor(this.node, n, was, "Down", why); i.nbrs.delete(n.ip);
     if (notify) { if (i.type === "broadcast") i.changed = true; this._lsas(); }
   }
   _resetAdj(n) { n.reqList.clear(); n.rxmt.clear(); n.summary = []; n.tRxmt = this._off(n.tRxmt); n.tDD = this._off(n.tDD); n.lastDD = null; n.lastRecv = null; }

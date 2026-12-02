@@ -118,6 +118,7 @@ export class Rip {
     r.tTimeout = this._off(r.tTimeout);
     r.tTimeout = this._after(this.timers.timeout, () => {
       r.tTimeout = null; this.log("rip-timeout", `${r.cidr} via ${r.gw}: nothing heard for ${this.timers.timeout} s, metric → 16`); this._delete(r);
+      if (this.heard && this.heard.has(r.gw) && ![...this.table.values()].some(x => x.type === "rip" && x.gw === r.gw && x.metric < INFINITY)) { this.heard.delete(r.gw); this.net.logbus?.ripNeighbor(this.node, r.gw, false, r.iface); }
     });
   }
   _delete(r) {                                             // rip_ecmp_delete: keep it at 16 until garbage collection
@@ -213,6 +214,7 @@ export class Rip {
     if (rip.command !== "response") return;
     if (p.udp.sport !== RIP_PORT) { this.log("rip-drop", `response from ${p.src} not from port 520`); return; }
     if (!Object.values(this.node.ifaces).some(i => i.ip && inSubnet(p.src, i.net, i.mask))) { this.log("rip-drop", `${p.src} is not a neighbour`); return; }
+    if (this.net.logbus) { this.heard ||= new Set(); if (!this.heard.has(p.src)) { this.heard.add(p.src); this.net.logbus.ripNeighbor(this.node, p.src, true, ifname); } }   // logbus.js
     for (const e of rip.entries) this._rte(ifname, p.src, e);
   }
   _onRequest(ifname, p, rip) {

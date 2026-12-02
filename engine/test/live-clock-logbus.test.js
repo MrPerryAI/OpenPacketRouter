@@ -1,0 +1,135 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import {Network, Clock, LogBus, ping, applySpec, validateSpec, levelNumber, loggingOf} from "../src/index.js";
+
+const load = n => JSON.parse(fs.readFileSync(new URL(`../../validate/ospf/${n}.net`, import.meta.url)));
+const clone = o => JSON.parse(JSON.stringify(o));
+// a pretend wall clock and timer so the realtime path is deterministic
+function fake() {
+  const f = {t: 0, timers: [], now: () => f.t, setTimer: (fn, ms) => { f.timers.push({fn, at: f.t + ms}); return f.timers.length; }, clearTimer: () => {}};
+  f.wall = ms => { const end = f.t + ms; for (;;) { const due = f.timers.filter(x => !x.done && x.at <= end).sort((a, b) => a.at - b.at)[0]; if (!due) break; due.done = true; f.t = due.at; due.fn(); } f.t = end; };
+  return f;
+}
+
+test("Clock: network time follows the wall clock at the chosen scale, stops when paused, and advance() is deterministic", () => {
+  const net = Network.fromSpec(load("ospf-p2p")), w = fake();
+  const clock = new Clock(net, {scale: 10, now: w.now, setTimer: w.setTimer, clearTimer: w.clearTimer});
+  clock.start(); w.wall(1000);
+  assert.ok(Math.abs(net.time - 10) < 0.5, `1 s of wall time at 10x is about 10 s, got ${net.time}`);
+  clock.pause(); const frozen = net.time; w.wall(5000);
+  assert.equal(net.time, frozen, "paused: nothing happens");
+  clock.advance(30);
+  assert.ok(Math.abs(net.time - (frozen + 30)) < 1e-9);
+  assert.ok(net.node("R1").ospf.neighbors().length > 0, "protocols ran while the clock moved");
+});
+
+test("Network.stepEvent processes one event at a time and reports when nothing is pending", () => {
+  const net = Network.fromSpec(load("ospf-p2p"));
+  const t = net.stepEvent(); assert.equal(typeof t, "number");
+  const before = net.events; net.stepEvent(); assert.equal(net.events, before + 1);
+  assert.ok(net.nextEventTime() >= net.time);
+});
+
+test("the engine's validated run path is unchanged without a bus: no logbus, same trace", () => {
+  const a = Network.fromSpec(load("ospf-p2p")), b = Network.fromSpec(load("ospf-p2p"));
+  new LogBus().attach(b);
+  a.run(30); b.run(30);
+  assert.equal(JSON.stringify(a.trace), JSON.stringify(b.trace), "a bus only listens: the trace is byte-identical");
+  assert.deepEqual([...a.counters], [...b.counters]);
+});
+
+test("log messages: link down and up, line protocol, OSPF adjacency changes, with severities", () => {
+  const net = Network.fromSpec(load("ospf-p2p")), bus = new LogBus().attach(net), seen = [];
+  const R1 = net.spec.nodes.find(n => n.kind === "router").name;
+  bus.listen(R1, m => seen.push(m));
+  net.run(25);
+  assert.ok(seen.some(m => m.facility === "OSPF" && m.mnemonic === "ADJCHG" && /to Full/.test(m.text) && m.severity === 5), "adjacency reached Full");
+  seen.length = 0;
+  const link = net.links.find(l => l.a.node.name === R1 || l.b.node.name === R1);
+  const ref = `${link.a.node.name}:${link.a.name}`;
+  net.setLink(ref, false);
+  const down = seen.filter(m => m.facility === "LINK" || m.facility === "LINEPROTO");
+  assert.ok(down.some(m => m.facility === "LINK" && m.severity === 3 && /down/.test(m.text)));
+  assert.ok(down.some(m => m.facility === "LINEPROTO" && m.severity === 5 && /down/.test(m.text)));
+  assert.match(bus.format(down[0]), /^\d\d:\d\d:\d\d\.\d{3}: %LINK-3-UPDOWN: /);
+  net.run(net.time + 60);
+  assert.ok(seen.some(m => m.mnemonic === "ADJCHG" && /Down/.test(m.text)), "the OSPF neighbour went down");
+  seen.length = 0; net.setLink(ref, true);
+  assert.ok(seen.some(m => m.facility === "LINK" && /now up/.test(m.text)));
+});
+
+test("settings: console level filters the console, buffered keeps what show logging reads, hosts get the same message over the network", () => {
+  const spec = load("ospf-p2p"), R1 = spec.nodes.find(n => n.kind === "router").name;
+  spec.nodes.find(n => n.name === R1).management = {logging: {console: 3, buffered: {size: 4096, level: 6}, timestamps: "none"}};
+  assert.deepEqual(validateSpec(spec).errors, []);
+  const net = Network.fromSpec(spec), bus = new LogBus().attach(net), shown = [];
+  bus.listen(R1, m => { if (m.toConsole) shown.push(m); });
+  net.run(1);
+  const link = net.links.find(l => l.a.node.name === R1 || l.b.node.name === R1);
+  net.setLink(`${link.a.node.name}:${link.a.name}`, false);
+  assert.ok(shown.length && shown.every(m => m.severity <= 3), "only errors and worse reach the console");
+  assert.ok(bus.history(R1).some(m => m.severity === 5), "the buffer (informational) kept the notice that the console skipped");
+  assert.doesNotMatch(bus.format(shown[0]), /^\d\d:/, "timestamps none");
+  assert.deepEqual(loggingOf(undefined).console, 7);
+  assert.equal(levelNumber("warn"), 4); assert.equal(levelNumber("inform"), 6); assert.equal(levelNumber("9"), null);
+});
+
+test("logging host sends the same message as a UDP 514 syslog datagram on the live network", () => {
+  const spec = clone(load("ospf-p2p"));
+  const R1 = spec.nodes.find(n => n.kind === "router").name;
+  const server = spec.nodes.find(n => n.kind === "host" || n.kind === "server");
+  const addr = Object.values(server.ifaces)[0].split("/")[0];
+  server.services = {...(server.services || {}), syslog: true};
+  spec.nodes.find(n => n.name === R1).management = {logging: {hosts: [addr], trap: 7}};
+  const net = Network.fromSpec(spec); new LogBus().attach(net);
+  net.run(30);
+  const link = net.links.find(l => l.a.node.name === R1 || l.b.node.name === R1);
+  assert.ok(link);
+  const before = (net.node(server.name).syslogLog || []).length;
+  // the router sends from its own address: it needs a route to the server, which OSPF has by now when the server is on a routed LAN
+  net.logbus.emit(R1, {facility: "SYS", severity: 5, mnemonic: "TEST", text: "hello"});
+  net.run(net.time + 2);
+  const got = (net.node(server.name).syslogLog || []).slice(before);
+  assert.ok(net.node(R1).route(addr), "the router has a route to the syslog host");
+  assert.ok(got.some(x => /%SYS-5-TEST: hello/.test(x)), JSON.stringify(got));
+});
+
+test("debug flags turn the engine's trace of one subsystem into console output, and undebug turns it off", () => {
+  const net = Network.fromSpec(load("ospf-p2p")), bus = new LogBus().attach(net), out = [];
+  const R1 = net.spec.nodes.find(n => n.kind === "router").name;
+  bus.listen(R1, m => { if (m.debug) out.push(m.text); });
+  bus.setDebug(R1, "ip-ospf-adj", true);
+  net.run(25);
+  assert.ok(out.length && out.every(t => /^OSPF-ADJ: /.test(t)), "adjacency debug only");
+  assert.ok(out.some(t => /→ Full/.test(t)));
+  const n = out.length; bus.clearDebug(R1); net.run(net.time + 30);
+  assert.equal(out.length, n, "nothing after undebug");
+  assert.deepEqual(bus.debugFlags(R1), []);
+});
+
+test("debug ip icmp and debug ip packet show the pings a router handles", () => {
+  const net = Network.fromSpec(load("ospf-p2p")), bus = new LogBus().attach(net), icmp = [], ip = [];
+  net.run(25);
+  const R1 = net.spec.nodes.find(n => n.kind === "router").name;
+  bus.listen(R1, m => { if (m.debug) (m.mnemonic === "ip-icmp" ? icmp : ip).push(m.text); });
+  bus.setDebug(R1, "ip-icmp", true); bus.setDebug(R1, "ip-packet", true);
+  const dst = Object.values(net.spec.nodes.find(n => n.kind === "host").ifaces)[0].split("/")[0];
+  const src = net.spec.nodes.find(n => n.kind === "host" && !Object.values(n.ifaces).some(a => a.startsWith(dst))).name;
+  assert.equal(ping(net, src, dst).ok, true);
+  assert.ok(ip.some(t => /forwarded/.test(t)), "the router forwarded the echo");
+});
+
+test("applySpec on a running network: a config change flaps only what changed, ARP/MAC state and the clock survive, no rebuild", () => {
+  const spec = load("ospf-p2p"), net = Network.fromSpec(spec);
+  net.run(25);
+  const host = spec.nodes.find(n => n.kind === "host"), dst = Object.values(spec.nodes.filter(n => n.kind === "host")[1].ifaces)[0].split("/")[0];
+  assert.equal(ping(net, host.name, dst).ok, true);
+  const arp = net.node(host.name).arp.size, t = net.time, same = net.node(host.name);
+  const next = clone(spec); const r = next.nodes.find(n => n.kind === "router");
+  r.descriptions = {...(r.descriptions || {}), [Object.keys(r.ifaces)[0]]: "changed"};
+  const res = applySpec(net, next);
+  assert.equal(res.ok, true); assert.deepEqual(res.swapped, [r.name]);
+  assert.equal(net.time, t, "the clock did not restart"); assert.equal(net.node(host.name), same, "an unchanged device is the same object");
+  assert.equal(net.node(host.name).arp.size, arp, "ARP cache not flushed");
+});
