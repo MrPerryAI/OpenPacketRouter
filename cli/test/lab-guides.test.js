@@ -26,7 +26,7 @@ for (const f of guides) test(`guide ${f}: console commands work and relative lin
     const s = sessions[m[1]] ||= createSession(backend, m[1]);
     const out = s.exec(m[2]).output;
     assert.ok(!/^\s*\^?\s*$/.test(out) || m[2] === "enable", `${f}: ${m[1]}> ${m[2]} printed nothing`);
-    assert.ok(!/% (Unknown|Invalid|Command is incomplete|Only)/.test(out), `${f}: ${m[1]}> ${m[2]} was refused: ${out}`);
+    assert.ok(!/% (Unknown|Invalid|Incomplete|Ambiguous|Command is incomplete|Only)/.test(out), `${f}: ${m[1]}> ${m[2]} was refused: ${out}`);
     n++;
   }
   assert.ok(n > 0, "has console commands");

@@ -66,6 +66,8 @@ function ospfNoNet(ctx, p) {
   g["openpacketrouter:networks"] = l.filter(x => netName(x) !== p);
 }
 import {MANAGEMENT_HANDLERS} from "./management.js";
+import {UNDO_HANDLERS, aclRule} from "./undo.js";
+import {PORTSEC_HANDLERS} from "./portsec.js";
 const numberedList = (ctx, number) => {
   const service = M.services(ctx.model);
   return ((service.acl ||= {lists: {}}).lists[number] ||= []);
@@ -73,6 +75,8 @@ const numberedList = (ctx, number) => {
 
 export const HANDLERS = {
   ...MANAGEMENT_HANDLERS,
+  ...UNDO_HANDLERS,
+  ...PORTSEC_HANDLERS,
   "classic.ospf-network": (ctx, [address, wildcard, area], mode) => {
     const prefix = wildcardPrefix(address, wildcard);
     if (mode === "remove") {
@@ -340,10 +344,6 @@ export const HANDLERS = {
   "bridge.lldp-forward": ctx => { M.services(ctx.model).forwardLldp = true; },
   "bridge.no-lldp-forward": ctx => { delete M.services(ctx.model).forwardLldp; },
 
-  // ---- port security (engine/src/network.js portSecurity; stored as an extension on the interface)
-  "portsec.max": (ctx, [n]) => { const c = (curIface(ctx)["openpacketrouter:port-security"] ||= {}); c.max = n; },
-  "portsec.violation": (ctx, args, mode) => { const c = curIface(ctx)["openpacketrouter:port-security"]; need(c, "Set switchport port-security maximum first"); c.violation = mode; },
-  "portsec.off": ctx => { const i = curIface(ctx); need(i["openpacketrouter:port-security"], "Port security is not on for this port"); delete i["openpacketrouter:port-security"]; },
   // ---- storm control (engine/src/link.js Police; stored as an extension on the interface)
   "storm.broadcast": (ctx, [rate, burst]) => {
     curIface(ctx)["openpacketrouter:storm-control"] = {broadcast: {rate, burst}};
@@ -536,15 +536,7 @@ export const HANDLERS = {
     need(M.services(ctx.model).nat?.overload?.acl !== name, name + " is still referenced by NAT overload");
     delete a.lists[name]; if (!Object.keys(a.lists).length) delete M.services(ctx.model).acl;
   },
-  "acl.rule": (ctx, [src, dst, type], leaf) => {
-    const [action, shape] = leaf.split("/"), proto = shape.split("-")[0], list = acl(ctx);
-    const s = aclEndpoint(src), d = aclEndpoint(dst);
-    need(proto === "tcp" || proto === "udp" || (s.port === undefined && d.port === undefined), `Ports (:PORT) only work with tcp and udp`);
-    const rule = {action, ...(proto !== "ip" ? {proto} : {}), ...(s.addr ? {src: s.addr} : {}), ...(d.addr ? {dst: d.addr} : {}),
-      ...(s.port !== undefined ? {sport: s.port} : {}), ...(d.port !== undefined ? {dport: d.port} : {}),
-      ...(shape === "icmp-type" ? {icmpType: +type} : {}), ...(shape === "tcp-est" ? {established: true} : {})};
-    list.push(rule);
-  },
+  "acl.rule": (ctx, [src, dst, type], leaf) => { acl(ctx).push(aclRule(src, dst, type, leaf)); },
   "acl.no-rule": (ctx, [n]) => { const list = acl(ctx); need(n >= 1 && n <= list.length, `This list has ${list.length} rule${list.length === 1 ? "" : "s"}`); list.splice(n - 1, 1); },
   "acl.group": (ctx, [name], dir) => {
     need(M.services(ctx.model).acl?.lists[name], `No access list named ${name}: create it with ip access-list ${name}`);

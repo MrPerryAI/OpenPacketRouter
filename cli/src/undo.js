@@ -1,0 +1,80 @@
+// Undo and "default" forms: `no ...` handlers that need more than deleting one key, `no interface`, `default interface`.
+// Each undo returns the setting to what a device without that command has, and refuses (with the reason) when
+// there is nothing to undo, as real gear complains about some of these.
+import * as M from "./model.js";
+import {management} from "./management.js";
+import {aclEndpoint} from "./types.js";
+
+const need = (cond, msg) => { if (!cond) throw new Error(msg); };
+const mgmt = model => model["openpacketrouter:management"];
+
+/** The rule an `acl.rule` line makes: one shape for adding and for deleting by text. */
+export function aclRule(src, dst, type, leaf) {
+  const [action, shape] = leaf.split("/"), proto = shape.split("-")[0];
+  const s = aclEndpoint(src), d = aclEndpoint(dst);
+  need(proto === "tcp" || proto === "udp" || (s.port === undefined && d.port === undefined), "Ports (:PORT) only work with tcp and udp");
+  return {action, ...(proto !== "ip" ? {proto} : {}), ...(s.addr ? {src: s.addr} : {}), ...(d.addr ? {dst: d.addr} : {}),
+    ...(s.port !== undefined ? {sport: s.port} : {}), ...(d.port !== undefined ? {dport: d.port} : {}),
+    ...(shape === "icmp-type" ? {icmpType: +type} : {}), ...(shape === "tcp-est" ? {established: true} : {})};
+}
+
+const logical = name => /^(vlan\d+|Po\d+|lo\d*|loopback\d*|.+\.\d+)$/i.test(name);
+
+/** Forget everything configured on one interface except what the hardware gives it (its media), and every table keyed by its name. */
+function resetInterface(model, name) {
+  const all = M.interfaces(model), ifc = all[name];
+  if (!ifc) return;
+  const lag = M.lagOf(ifc), media = ifc["openpacketrouter:media"];
+  all[name] = {config: {name, enabled: true}, ...(media ? {"openpacketrouter:media": media} : {})};
+  if (lag && !Object.values(all).some(i => M.lagOf(i) === lag)) { delete all[lag]; if (model.lacp) delete model.lacp.interfaces.interface[lag]; }
+  delete model.stp?.interfaces?.interface?.[name];
+  delete model["relay-agent"]?.dhcp?.interfaces?.interface?.[name];
+  if (model.lacp) delete model.lacp.interfaces.interface[name];
+  const ospf = M.ospf(model); if (ospf) delete ospf.areas.area["0"].interfaces.interface[name];
+  const s = M.services(model);
+  if (s.vrrp) { s.vrrp = s.vrrp.filter(g => g.iface !== name); if (!s.vrrp.length) delete s.vrrp; }
+  for (const key of ["rip", "ripng"]) if (s[key]?.passive) { s[key].passive = s[key].passive.filter(x => x !== name); if (!s[key].passive.length) delete s[key].passive; }
+}
+
+export const UNDO_HANDLERS = {
+  "undo.enable": ({model}, args, kind) => {
+    const e = mgmt(model)?.enable; need(e?.[kind], `There is no enable ${kind} to remove`);
+    delete e[kind]; if (!Object.keys(e).length) delete mgmt(model).enable;
+  },
+  "undo.user": ({model}, [name]) => {
+    const u = mgmt(model)?.users; need(u && Object.hasOwn(u, name), `There is no local user ${name}`);
+    delete u[name]; if (!Object.keys(u).length) delete mgmt(model).users;
+  },
+  // Removing the domain name also drops the SSH key that was bound to it: a key made for host.domain is no longer valid without it.
+  "undo.domain": ({model}) => { const m = management(model); need(m.domainName, "No domain name is set"); delete m.domainName; delete m.rsa; },
+  "undo.zeroize": ({model}) => { const m = management(model); need(m.rsa, "There is no RSA key to remove"); delete mgmt(model).rsa; },
+  "undo.ssh-version": ({model}) => { need(management(model).sshVersion, "No SSH version is set"); delete mgmt(model).sshVersion; },
+  "undo.dhcp-network": (ctx) => {
+    const p = ctx.s.pool && M.services(ctx.model)["dhcp-server"]?.pools[ctx.s.pool]; need(p, "No DHCP pool selected");
+    need(p.range, "This pool has no network"); delete p.range; delete p.netmask;
+  },
+  "undo.passive-default": (ctx, args, proto) => {
+    if (proto === "ospf") {
+      const o = M.ospf(ctx.model); need(o, "OSPF is not running");
+      for (const ifc of Object.values(o.areas.area["0"].interfaces.interface)) delete ifc.config.passive;
+      return;
+    }
+    const r = M.services(ctx.model)[proto]; need(r, "Not in routing configuration");
+    delete r.passive;
+  },
+  "undo.acl-rule": (ctx, [src, dst, type], leaf) => {
+    need(ctx.s.acl, "Not in access-list configuration");
+    const list = M.services(ctx.model).acl?.lists[ctx.s.acl] || [], rule = JSON.stringify(aclRule(src, dst, type, leaf));
+    const at = list.findIndex(r => JSON.stringify(r) === rule);
+    need(at >= 0, "No rule like that in this list");
+    list.splice(at, 1);
+  },
+  "interface.delete": (ctx, [name]) => {
+    need(logical(name), `${name} is a physical port and cannot be deleted. "default interface ${name}" clears its settings instead.`);
+    const all = M.interfaces(ctx.model); need(all[name], `${name} is not configured`);
+    for (const ifc of Object.values(all)) if (M.lagOf(ifc) === name) M.clearLag(ifc);
+    resetInterface(ctx.model, name); delete all[name];
+    if (ctx.s.iface === name) ctx.s.iface = null;
+  },
+  "interface.default": (ctx, [name]) => { M.iface(ctx.model, name); resetInterface(ctx.model, name); },
+};

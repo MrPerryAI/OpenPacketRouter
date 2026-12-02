@@ -6,9 +6,9 @@
 hostname A
 !
 interface eth0
- ip address 10.1.0.10/24
+ ip address 10.1.0.10 255.255.255.0
 !
-ip route 0.0.0.0/0 10.1.0.1
+ip route 0.0.0.0 0.0.0.0 10.1.0.1
 !
 service tcp-echo 7
 !
@@ -18,9 +18,9 @@ end
 hostname B
 !
 interface eth0
- ip address 10.1.0.11/24
+ ip address 10.1.0.11 255.255.255.0
 !
-ip route 0.0.0.0/0 10.1.0.1
+ip route 0.0.0.0 0.0.0.0 10.1.0.1
 !
 end
 
@@ -28,9 +28,9 @@ end
 hostname W
 !
 interface eth0
- ip address 10.1.0.20/24
+ ip address 10.1.0.20 255.255.255.0
 !
-ip route 0.0.0.0/0 10.1.0.1
+ip route 0.0.0.0 0.0.0.0 10.1.0.1
 !
 service tcp-echo 80
 !
@@ -57,11 +57,11 @@ ip nat inside source static 10.1.0.10 203.0.113.10
 ip nat inside source static tcp 10.1.0.20 80 203.0.113.1 8080
 !
 interface eth0
- ip address 10.1.0.1/24
+ ip address 10.1.0.1 255.255.255.0
  ip nat inside
 !
 interface eth1
- ip address 203.0.113.1/24
+ ip address 203.0.113.1 255.255.255.0
  ip nat outside
 !
 end
@@ -70,7 +70,7 @@ end
 hostname S
 !
 interface eth0
- ip address 203.0.113.50/24
+ ip address 203.0.113.50 255.255.255.0
 !
 ip dns server
 ip host srv.lab 203.0.113.50

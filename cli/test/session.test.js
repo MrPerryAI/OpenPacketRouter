@@ -27,12 +27,12 @@ test("modes and prompts", () => {
 test("abbreviations, and errors that say what is wrong", () => {
   const s = createSession(routed(), "R1");
   ok(s, "en"); ok(s, "conf t"); ok(s, "int eth1"); ok(s, "ip add 10.1.0.2 255.255.255.0");
-  assert.match(s.exec("sh").output, /Ambiguous: "sh" could be shape, shutdown/);
-  assert.match(s.exec("bogus").output, /Unknown word/);
-  assert.match(s.exec("ip").output, /incomplete/);
-  assert.match(s.exec("interface 9bad").output, /Unknown word|No interface/);
+  assert.match(s.exec("sh").output, /Ambiguous command at "sh" \(shape, shutdown\)/);
+  assert.match(s.exec("bogus").output, /Invalid input/);
+  assert.match(s.exec("ip").output, /Incomplete command/);
+  assert.match(s.exec("interface 9bad").output, /Invalid input/);
   ok(s, "end");
-  assert.match(s.exec("show running-config").output, /interface eth1\n ip address 10\.1\.0\.2\/24/);
+  assert.match(s.exec("show running-config").output, /interface eth1\n ip address 10\.1\.0\.2 255\.255\.255\.0/);
 });
 
 test("? lists what comes next with help; Tab completes", () => {
@@ -52,7 +52,7 @@ test("? lists what comes next with help; Tab completes", () => {
 
 test("user mode cannot see the configuration; do runs privileged commands from config", () => {
   const s = createSession(routed(), "R1");
-  assert.match(s.exec("show running-config").output, /Unknown word/);
+  assert.match(s.exec("show running-config").output, /Invalid input/);
   ok(s, "enable"); ok(s, "conf t"); ok(s, "int eth0");
   assert.match(ok(s, "do show ip route").output, /10\.0\.0\.0\/24/);
   assert.equal(s.prompt(), "R1(config-if)#");
@@ -124,7 +124,7 @@ test("every show command answers | json with JSON", () => {
 
 test("pipes: include and exclude; pipes only on show", () => {
   const s = createSession(routed(), "R1", {mode: "priv"});
-  assert.equal(s.exec("show running-config | include address").output, " ip address 10.0.0.1/24\n ip address 10.1.0.1/24");
+  assert.equal(s.exec("show running-config | include address").output, " ip address 10.0.0.1 255.255.255.0\n ip address 10.1.0.1 255.255.255.0");
   assert.ok(!s.exec("show running-config | exclude !").output.includes("!"));
   assert.match(s.exec("configure terminal | json").output, /Only show commands/);
   assert.equal(s.exec("ping 10.1.0.53 | json").json.ok, true);
@@ -151,9 +151,9 @@ test("hosted backend: the host owns the spec and the unplugged cables (Studio's 
   const i = host.spec.links.findIndex(l => l.includes("R1:eth1"));
   assert.deepEqual(host.spec.nodes.find(n => n.name === "R1").shutdown, ["eth1"], "shutdown is a setting in the spec, not a cut cable");
   assert.equal(host.cut.size, 0);
-  assert.match(s.exec("do show running-config").output, /interface eth1\n ip address 10\.1\.0\.1\/24\n delay 2\n shutdown/);
+  assert.match(s.exec("do show running-config").output, /interface eth1\n ip address 10\.1\.0\.1 255\.255\.255\.0\n delay 2\n shutdown/);
   host.cut = new Set([i]);                                // the user unplugs the cable on the map: not a `shutdown`
-  assert.match(s.exec("do show running-config").output, /interface eth1\n ip address 10\.1\.0\.1\/24\n delay 2\n shutdown/);
+  assert.match(s.exec("do show running-config").output, /interface eth1\n ip address 10\.1\.0\.1 255\.255\.255\.0\n delay 2\n shutdown/);
   ok(s, "no shutdown");
   assert.doesNotMatch(s.exec("do show running-config").output, /shutdown/);
   assert.ok(host.cut.has(i), "no shutdown does not plug a cable back in");

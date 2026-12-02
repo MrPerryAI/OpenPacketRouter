@@ -14,6 +14,7 @@ import fs from "node:fs";
 import readline from "node:readline";
 import {setTimeout as wait} from "node:timers/promises";
 import {createSession} from "../src/index.js";
+import {paged} from "../src/pager.js";
 import {yaml} from "../src/engine-modules.js";
 const {parseData, dumpYaml} = yaml;
 import {engineBackend} from "../src/backends/engine.js";
@@ -50,7 +51,8 @@ if (render) {
   process.exit(0);
 }
 
-const session = createSession(backend, device);
+// Only a person at a terminal gets paging (terminal length defaults to 24 there); scripts and -c runs are never paged.
+const session = createSession(backend, device, {interactive: !cmds.length && !!process.stdin.isTTY});
 
 async function batch(lines) {
   const results = [];
@@ -85,20 +87,29 @@ else if (!process.stdin.isTTY) {
 } else {
   console.log(`${device}: OpenPacketRouter CLI. Type ? for help, Tab to complete, exit to leave.\n`);
   if (session.greeting) console.log(session.greeting);
-  const rl = readline.createInterface({input: process.stdin, output: process.stdout, prompt: session.prompt(),
+  const rl = readline.createInterface({input: process.stdin, output: process.stdout, historySize: 256, prompt: session.prompt(),
     completer: line => { const word = line.match(/\S*$/)[0]; return [word ? session.complete(line).options : [], word]; }});
   const tty = rl._ttyWrite.bind(rl), write = rl._writeToOutput.bind(rl);
-  let muted = false, idleTimer, waiting = false;
+  let muted = false, idleTimer, waiting = false, moreKey = null, leaveConfig = false;
+  const more = () => new Promise(resolve => { moreKey = resolve; });
+  // the keyboard recall list follows `terminal history size` (the interface is created with the largest size, 256)
+  const syncHistorySize = () => { if (rl.history.length > session.terminal.historySize) rl.history.length = session.terminal.historySize; };
   rl.on("history", history => { if (session.authenticating) history.shift(); });
   rl._writeToOutput = text => { if (!muted) write(text); };
   rl._ttyWrite = (text, key) => {
+    if (moreKey) {   // at a --More-- prompt: space = next screen, enter = next line, q / Ctrl-C = stop
+      const answer = key?.name === "return" || key?.name === "enter" ? "line" : text === " " ? "page" : text === "q" || key?.name === "escape" || (key?.ctrl && key.name === "c") ? "quit" : null;
+      if (answer) { const done = moreKey; moreKey = null; done(answer); }
+      return;
+    }
     if (waiting) return;
     if (session.authenticating) {
       if (key && (["up", "down", "tab"].includes(key.name) || (key.ctrl && ["p", "n", "r"].includes(key.name)))) return;
       tty(text, key); return;
     }
     if (text === "?") { process.stdout.write("?\n" + session.help(rl.line + "?") + "\n"); rl.prompt(true); return; }
-    if (key?.ctrl && key.name === "z") { rl.write(null, {ctrl: true, name: "u"}); rl.write("end\n"); return; }
+    // Ctrl-Z: a complete pending command runs first, then configuration mode is left (an empty line just leaves it).
+    if (key?.ctrl && key.name === "z") { leaveConfig = true; rl.write("\n"); return; }
     tty(text, key);
   };
   function showPrompt() {
@@ -118,7 +129,9 @@ else if (!process.stdin.isTTY) {
     if (muted) process.stdout.write("\n");
     const r = session.exec(line);
     if (r.delayMs) { waiting = true; await wait(r.delayMs); waiting = false; }
-    if (r.output) console.log(r.output);
+    if (r.output) await paged(r.output, session.terminal, text => process.stdout.write(text), more);
+    syncHistorySize();
+    if (leaveConfig) { leaveConfig = false; session.endConfig(); }
     if (session.closed) { rl.close(); return; }
     showPrompt();
   });

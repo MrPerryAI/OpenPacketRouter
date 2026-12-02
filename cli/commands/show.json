@@ -1,6 +1,6 @@
 {
   "feature": "show",
-  "about": "Show commands. Every one also takes | json, | include WORD and | exclude WORD.",
+  "about": "Show commands. Use | json or filter output with | include, | exclude, | begin and | section.",
   "commands": [
     {"modes": ["priv"], "syntax": "show running-config", "handler": "show.running-config",
      "help": {"show": "Show status and settings", "running-config": "The configuration, as commands that rebuild it"}},
@@ -14,10 +14,12 @@
      "help": {"IFNAME": "The interface to describe"}},
     {"modes": ["user", "priv"], "syntax": "show interfaces status", "handler": "show.interfaces-status",
      "help": {"status": "One line per port: description, connected or not, VLAN, speed and port type"}},
-    {"modes": ["user", "priv"], "syntax": "show interface brief", "handler": "show.interface-brief",
-     "help": {"interface": "Interfaces", "brief": "One line per interface"}},
+    {"modes": ["user", "priv"], "syntax": "show interfaces brief", "handler": "show.interface-brief",
+     "help": {"brief": "One line per interface"}},
     {"modes": ["user", "priv"], "syntax": "show ip interface brief", "handler": "show.interface-brief",
      "help": {"ip": "IPv4 status", "interface": "Interfaces", "brief": "One line per interface"}},
+    {"modes": ["user", "priv"], "syntax": "show terminal", "handler": "show.terminal",
+     "help": {"terminal": "Current screen and history settings (teaching model)"}},
     {"modes": ["user", "priv"], "kinds": ["router", "host", "server", "switch"], "syntax": "show ip route", "handler": "show.ip-route",
      "help": {"route": "Routing table: where each network is sent"}},
     {"modes": ["user", "priv"], "kinds": ["switch"], "syntax": "show ip dhcp snooping", "handler": "show.dhcp-snooping",
@@ -77,6 +79,14 @@
     {"modes": ["user", "priv"], "kinds": ["router", "host", "server"], "syntax": "show ip dhcp pool", "handler": "show.dhcp-pool",
      "help": {"pool": "Each pool: its network, range, options, lease time and how many addresses are in use"}},
     {"modes": ["user", "priv"], "kinds": ["router", "host", "server"], "syntax": "show hosts", "handler": "show.hosts",
-     "help": {"hosts": "The name servers this device asks (configured, and from DHCP) and the names its own DNS service answers"}}
-  ]
+     "help": {"hosts": "The name servers this device asks (configured, and from DHCP) and the names its own DNS service answers"}},
+    {"modes": ["user", "priv"], "syntax": "show flash:", "handler": "show.flash:flash", "help": {"flash:": "Files in the simulated flash memory"}},
+    {"modes": ["user", "priv"], "syntax": "show inventory", "handler": "show.inventory", "help": {"inventory": "The device model and its fixed ports"}},
+    {"modes": ["priv"], "syntax": "dir", "handler": "show.flash:flash", "help": {"dir": "List the files of a file system (flash: unless you name another)"}},
+    {"modes": ["priv"], "syntax": "dir flash:", "handler": "show.flash:flash", "help": {"flash:": "The simulated flash memory"}},
+    {"modes": ["priv"], "syntax": "dir nvram:", "handler": "show.flash:nvram", "help": {"nvram:": "Non-volatile memory: holds the saved startup-config"}},
+    {"modes": ["user", "priv"], "kinds": ["switch"], "syntax": "show port-security interface IFNAME", "args": {"IFNAME": "ifname"}, "handler": "show.port-security-interface", "help": {"port-security": "Port security", "interface": "One port in detail", "IFNAME": "The port"}},
+    {"modes": ["user", "priv"], "kinds": ["switch"], "syntax": "show port-security address", "handler": "show.port-security-address", "help": {"address": "Every secured address and how it got there (configured, sticky or dynamic)"}},
+    {"modes": ["user", "priv"], "syntax": "show interfaces status err-disabled", "handler": "show.interfaces-err-disabled", "help": {"err-disabled": "Only the ports a switch feature has taken down, with the reason and when they recover"}},
+    {"modes": ["user", "priv"], "kinds": ["switch"], "syntax": "show errdisable recovery", "handler": "show.errdisable-recovery", "help": {"errdisable": "Err-disable settings", "recovery": "Which causes recover by themselves, and after how long"}}]
 }

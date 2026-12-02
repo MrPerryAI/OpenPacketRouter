@@ -16,7 +16,7 @@ test("show spanning-tree: timers, and one port in detail", () => {
   assert.match(s.exec("show spanning-tree").output, /hello 1 s, max age 6 s, forward delay 4 s/);
   const p = s.exec("show spanning-tree interface p1 | json").json;
   assert.deepEqual([p.name, p.role, p.state], ["p1", "designated", "forwarding"]);
-  assert.match(s.exec("show spanning-tree interface zz").output, /^% No interface zz on SW1/);
+  assert.match(s.exec("show spanning-tree interface zz").output, /% Invalid input: No interface zz on SW1/);
 });
 
 test("show vlan id: access ports, trunks and the SVI", () => {

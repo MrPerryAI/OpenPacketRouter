@@ -27,7 +27,7 @@ export const RESULT_FORMAT = "openpacketrouter.result/1";
 const KINDS = ["switch", "router", "host", "server"];
 const NODE_KEYS = {
   common: ["name", "hostname", "kind", "about", "model", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
-  switch: ["services", "ipRouting", "acl", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "stormControl", "monitor", "dhcpSnooping"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
+  switch: ["services", "ipRouting", "acl", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
   router: ["nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "routes6", "gw6", "ra", "dad", "routes", "gw", "services", "ospf", "rip", "ripng", "acl", "nat", "lldp", "vrrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
   host: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
   server: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],
@@ -35,6 +35,8 @@ const NODE_KEYS = {
 /** Features add their node keys here: registerNodeKeys("switch", ["stp", "vlans"]). */
 /** Every node key the format accepts for a kind (the CLI coverage test reads this). */
 export const nodeKeys = kind => [...NODE_KEYS.common, ...(NODE_KEYS[kind] || [])];
+/** Causes that can err-disable a port (and be listed in a node's errdisable.recovery). A feature that err-disables ports adds its cause here. */
+export const ERRDISABLE_CAUSES = ["psecure-violation"];
 export function registerNodeKeys(kind, keys) { (NODE_KEYS[kind] ||= []).push(...keys); }
 
 /** "FastEthernet0/1-FastEthernet0/24, GigabitEthernet0/1-GigabitEthernet0/2" style summary of a model's ports, for messages. */
@@ -486,6 +488,23 @@ export function validateSpec(spec) {
           if (!hasPort(pn)) err(q, `node "${n.name}": portSecurity names port "${pn}", which has no cable in the spec`);
           if (!isObj(c) || !Number.isInteger(c.max) || c.max < 1) err(q, `node "${n.name}": port ${pn} needs "max": a whole number of secured addresses, 1 or more`);
           else if (c.violation !== undefined && !["protect", "restrict", "shutdown"].includes(c.violation)) err(q, `node "${n.name}": port ${pn}: violation is "protect", "restrict" or "shutdown"`);
+          if (isObj(c)) {   // enabled: false keeps the settings but turns the feature off; addresses: static secure MACs; sticky/stickyAddresses: learned and kept
+            const macs = v => Array.isArray(v) && v.every(m => typeof m === "string" && /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(m)) && new Set(v).size === v.length;
+            if (c.enabled !== undefined && typeof c.enabled !== "boolean") err(q, `node "${n.name}": port ${pn}: enabled is true or false`);
+            if (c.sticky !== undefined && typeof c.sticky !== "boolean") err(q, `node "${n.name}": port ${pn}: sticky is true or false`);
+            for (const k of ["addresses", "stickyAddresses"]) if (c[k] !== undefined && !macs(c[k])) err(q, `node "${n.name}": port ${pn}: ${k} is a list of different lower-case MAC addresses like "02:00:00:00:00:01"`);
+            if (c.stickyAddresses !== undefined && !c.sticky) err(q, `node "${n.name}": port ${pn}: stickyAddresses needs "sticky": true`);
+            const held = new Set([...(c.addresses || []), ...(c.stickyAddresses || [])]);
+            if (Number.isInteger(c.max) && held.size > c.max) err(q, `node "${n.name}": port ${pn}: ${held.size} secured addresses are named but max is ${c.max}`);
+          }
+        }
+      }
+      if (n.errdisable !== undefined) {   // {"recovery": ["psecure-violation"], "interval": 300}: causes that come back by themselves (Switch.errdisable in network.js)
+        const q = `${p}.errdisable`, e = n.errdisable;
+        if (!isObj(e)) err(q, `node "${n.name}": errdisable must be an object like {"recovery": ["psecure-violation"], "interval": 300}`);
+        else {
+          if (e.recovery !== undefined && !(Array.isArray(e.recovery) && e.recovery.every(c => ERRDISABLE_CAUSES.includes(c)))) err(q, `node "${n.name}": errdisable.recovery lists causes from: ${ERRDISABLE_CAUSES.join(", ")}`);
+          if (e.interval !== undefined && !(Number.isInteger(e.interval) && e.interval >= 30 && e.interval <= 86400)) err(q, `node "${n.name}": errdisable.interval is a whole number of seconds from 30 to 86400`);
         }
       }
       if (n.stormControl !== undefined) {   // {"p1": {"broadcast": {"rate": "100kbit", "burst": 400}}}; Police in link.js

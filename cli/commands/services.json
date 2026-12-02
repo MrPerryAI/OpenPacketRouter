@@ -71,6 +71,7 @@
      "help": {"service": "Stop a program", "tcp-slow": "Stop the TCP slow-reader service on a port"}},
 
     {"modes": ["priv"], "kinds": ["router", "host", "server"], "syntax": "clear ip dhcp binding TARGET", "args": {"TARGET": "dhcp-target"}, "handler": "tools.dhcp-clear",
-     "help": {"clear": "Reset a table", "ip": "IPv4", "dhcp": "DHCP server", "binding": "Forget what this server has handed out (clients keep their address until they renew)", "TARGET": "* for every binding, or one address"}}
-  ]
+     "help": {"clear": "Reset a table", "ip": "IPv4", "dhcp": "DHCP server", "binding": "Forget what this server has handed out (clients keep their address until they renew)", "TARGET": "* for every binding, or one address"}},
+    {"modes": ["config-dhcp"], "syntax": "no network", "handler": "undo.dhcp-network", "help": {"no": "Undo a setting", "network": "Remove the pool's address range"}},
+    {"modes": ["config-dhcp"], "syntax": "no range", "handler": "undo.dhcp-network", "help": {"no": "Undo a setting", "range": "Remove the pool's address range"}}]
 }

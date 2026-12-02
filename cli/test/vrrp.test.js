@@ -42,7 +42,7 @@ test("the second router joins the group and the CLI sees the election", () => {
 
 test("only routers, and a group needs an address; linux rendering writes a keepalived config", () => {
   const b = engineBackend(spec());
-  assert.match(run(b, "H1", "conf t", "interface eth0", "vrrp 1 address 10.0.0.254")[2].output, /% Unknown/);
+  assert.match(run(b, "H1", "conf t", "interface eth0", "vrrp 1 address 10.0.0.254")[2].output, /% Invalid input/);
   assert.match(run(b, "R2", "conf t", "interface eth0", "no vrrp 7")[2].output, /not set up/);
   const lines = linuxCommands(b.getConfig("R1"), {kind: "router", ports: b.ports("R1")});
   const conf = lines.find(l => l.includes("/etc/keepalived/keepalived.conf") && l.startsWith("printf"));

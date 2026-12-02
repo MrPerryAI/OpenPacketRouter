@@ -120,7 +120,10 @@ export function publicConfig(model) {
 }
 
 export const MANAGEMENT_SHOWS = {
-  "show.startup-config": ({backend, device}) => backend.showStartup(device),
+  "show.startup-config": ({backend, device}) => {
+    const r = backend.showStartup(device);
+    return r.json === null ? {...r, text: "startup-config is not present: nothing has been saved yet (write memory, or copy running-config startup-config)."} : r;
+  },
   "show.ip-ssh": ({model}) => {
     const m = management(model);
     const json = {enabled: sshReady(m), version: m.sshVersion ?? null, modulus: m.rsa ?? null,
@@ -135,6 +138,11 @@ export const MANAGEMENT_SHOWS = {
   "show.history": ({session}) => {
     const json = session.history();
     return {json, text: json.join("\n")};
+  },
+  "show.terminal": ({session}) => {
+    const t = session.terminal();
+    return {json: t, text: [`Length: ${t.length === 0 ? "0 lines (paging off)" : t.length + " lines"}, width: ${t.width} columns`,
+      `History size: ${t.historySize} commands`, "Terminal settings belong to this session only (teaching model)."].join("\n")};
   },
   "show.clock": ({backend, device, model}) => {
     const time = backend.clock(device, management(model).clock);

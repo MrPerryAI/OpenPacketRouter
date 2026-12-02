@@ -3,8 +3,9 @@
 
 import {numberedRuleText} from "./classic.js";
 import * as M from "./model.js";
-import {formatVlanList} from "./types.js";
+import {formatVlanList, prefixToMask} from "./types.js";
 
+import {portSecurityLines} from "./portsec.js";
 import {managementLines, managementLineSections, startupLines} from "./management.js";
 
 const STP_GLOBAL = [["bridge-priority", "priority"], ["hello-time", "hello-time"], ["max-age", "max-age"],
@@ -45,6 +46,12 @@ export function configLines(model, {kind, ports}) {
   if (!sw && M.services(model).dad) out.push("ipv6 dad", "!");
   if (sw && M.services(model).ipRouting !== undefined) out.push(M.services(model).ipRouting ? "ip routing" : "no ip routing", "!");
   if (sw && M.services(model).dhcpSnooping) out.push("ip dhcp snooping", "!");
+  if (sw && M.services(model).errdisable) {
+    const e = M.services(model).errdisable;
+    for (const c of e.recovery || []) out.push(`errdisable recovery cause ${c}`);
+    if (e.interval !== undefined) out.push(`errdisable recovery interval ${e.interval}`);
+    out.push("!");
+  }
   if (sw && M.stpEnabled(model)) {
     out.push("spanning-tree");
     const g = M.stpGlobal(model);
@@ -102,7 +109,7 @@ export function configLines(model, {kind, ports}) {
     out.push(`interface ${name}`);
     if (ifc) {
       if (kind !== "switch" && /^.+\.\d+$/.test(name)) out.push(` encapsulation dot1q ${name.split(".").pop()}`);   // the VLAN is in the name here; the line is what a student trained on IOS looks for
-      for (const a of M.addressesOf(ifc)) out.push(` ip address ${a.ip}/${a.prefixLength}`);
+      for (const a of M.addressesOf(ifc)) out.push(` ip address ${a.ip} ${prefixToMask(a.prefixLength)}`);   // address and mask, as students type it
       if (M.dhcpClientOf(ifc)) out.push(" ip address dhcp");
       for (const a of M.addressesOf6(ifc)) out.push(` ipv6 address ${a.ip}/${a.prefixLength}`);
       if (M.autoconfig6(ifc)) out.push(" ipv6 address autoconfig");
@@ -134,7 +141,7 @@ export function configLines(model, {kind, ports}) {
         if (sv["native-vlan"] !== undefined) out.push(` switchport trunk native vlan ${sv["native-vlan"]}`);
       }
       const ps = ifc["openpacketrouter:port-security"];
-      if (ps) { out.push(` switchport port-security maximum ${ps.max}`); if (ps.violation) out.push(` switchport port-security violation ${ps.violation}`); }
+      if (ps) out.push(...portSecurityLines(ps));
       const sc = ifc["openpacketrouter:storm-control"]?.broadcast;
       if (sc) out.push(` storm-control broadcast rate ${sc.rate} burst ${sc.burst}`);
       const sp = M.stpPort(model, name, false);
@@ -178,7 +185,7 @@ export function configLines(model, {kind, ports}) {
 
   if (nat?.overload?.acl) out.push(`ip nat inside source list ${nat.overload.acl} interface ${nat.overload.interface} overload`, "!");
   const routes = M.staticList(model);
-  for (const r of routes) out.push(`ip route ${r.prefix} ${r.nextHop}${r.distance !== undefined ? " " + r.distance : ""}`);
+  for (const r of routes) out.push(`ip route ${r.prefix.split("/")[0]} ${prefixToMask(+r.prefix.split("/")[1])} ${r.nextHop}${r.distance !== undefined ? " " + r.distance : ""}`);
   if (routes.length) out.push("!");
   const routes6 = M.staticList6(model);
   for (const r of routes6) out.push(`ipv6 route ${r.prefix} ${r.nextHop}`);

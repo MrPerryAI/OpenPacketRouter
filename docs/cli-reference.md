@@ -141,6 +141,8 @@ Selecting an interface; turning it off and on; addresses; shaping.
 | `ipv6 nd valid-lifetime SECONDS` | interface | routers | IPv6 settings of this interface. With `nd`: Neighbor discovery: the router advertisements this interface sends; `valid-lifetime`: How long an address built from the advertised network stays usable. |
 | `ipv6 nd preferred-lifetime SECONDS` | interface | routers | IPv6 settings of this interface. With `nd`: Neighbor discovery: the router advertisements this interface sends; `preferred-lifetime`: Carried in the advertisement; hosts do not model the deprecated state it leads to (the valid lifetime does expire addresses). |
 | `no ipv6 nd` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `nd`: Stop sending router advertisements on this interface and forget their settings. |
+| `no interface IFNAME` | config | all devices | Undo a setting. With `interface`: Delete a logical interface (VLAN, port-channel, loopback, subinterface). |
+| `default interface IFNAME` | config | all devices | Return something to its default. With `interface`: Clear every setting of one interface. |
 
 ### Ip-routing
 
@@ -189,11 +191,10 @@ Access and trunk ports, spanning tree. Common industry syntax.
 | `no ip dhcp snooping trust` | interface | switches | Undo a setting. With `ip`: IP settings; `dhcp`: DHCP; `snooping`: DHCP snooping; `trust`: Stop trusting this port. |
 | `lldp forward` | config | switches | Link Layer Discovery Protocol. With `forward`: Pass LLDP frames through this switch instead of dropping them (the switch itself does not speak LLDP). |
 | `no lldp forward` | config | switches | Undo a setting. With `lldp`: Link Layer Discovery Protocol; `forward`: Drop LLDP frames again (the default). |
-| `switchport port-security maximum COUNT` | interface | switches | Limit which hosts may send through this port. With `maximum`: How many different source MAC addresses the port accepts (the first ones heard stay secured). |
-| `switchport port-security violation protect` | interface | switches | What happens to a frame from an address over the limit. With `protect`: Drop it and keep counting. |
-| `switchport port-security violation restrict` | interface | switches | Drop it, count it and log it |
-| `switchport port-security violation shutdown` | interface | switches | Drop it and take the port down (err-disabled) |
-| `no switchport port-security` | interface | switches | Convert to a routed port (unsupported on this switch model). With `port-security`: Remove the address limit from this port. |
+| `switchport port-security maximum COUNT` | interface | switches | Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `maximum`: How many different source MAC addresses the port accepts (the first ones heard stay secured). |
+| `switchport port-security violation protect` | interface | switches | Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `violation`: What happens to a frame from an address over the limit; `protect`: Drop it and keep counting. |
+| `switchport port-security violation restrict` | interface | switches | Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `restrict`: Drop it, count it and log it. |
+| `switchport port-security violation shutdown` | interface | switches | Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `shutdown`: Drop it and take the port down (err-disabled). |
 | `storm-control broadcast rate RATE burst BYTES` | interface | switches | Limit the traffic this port accepts from the host. With `broadcast`: Broadcast frames (sent to every host); `rate`: How fast the port refills its allowance; `burst`: How much may arrive at once. |
 | `no storm-control broadcast` | interface | switches | Undo a setting. With `storm-control`: Remove the broadcast limit from this port; `broadcast`: Broadcast frames. |
 | `mac address-table aging-time SECONDS` | config | switches | MAC address table settings. With `address-table`: The table of which port each MAC address lives on; `aging-time`: Seconds an unused entry is kept (default 300). |
@@ -230,6 +231,23 @@ Access and trunk ports, spanning tree. Common industry syntax.
 | `monitor session N source interface IF` | config | switches | Copy traffic from some ports to a port where an analyzer listens. With `session`: A numbered mirroring session; `source`: A port whose traffic is copied (both directions); `interface`: A switch port. |
 | `no monitor session N source interface IF` | config | switches | Undo a setting. With `monitor`: Copy traffic from some ports to a port where an analyzer listens; `session`: A numbered mirroring session. With `source`: Stop copying this port; `interface`: A switch port. |
 | `no monitor session N` | config | switches | Undo a setting. With `monitor`: Copy traffic from some ports to a port where an analyzer listens; `session`: A numbered mirroring session. |
+| `no lacp rate` | interface | switches | Undo a setting. With `lacp`: LACP settings; `rate`: Go back to the slow (30 s) LACP rate. |
+| `switchport port-security` | interface | switches | Limit which hosts may send through this port (turns the feature on; until then no limit applies) |
+| `no switchport port-security` | interface | switches | Convert to a routed port (unsupported on this switch model). With `port-security`: Turn port security off and forget this port's limits and secure addresses. |
+| `no switchport port-security maximum` | interface | switches | Convert to a routed port (unsupported on this switch model). With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `maximum`: Back to one secure address. |
+| `no switchport port-security violation` | interface | switches | Convert to a routed port (unsupported on this switch model). With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `violation`: Back to shutdown (the default). |
+| `switchport port-security mac-address MAC` | interface | switches | Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `mac-address`: Secure one fixed address on this port (it counts toward the maximum). |
+| `no switchport port-security mac-address MAC` | interface | switches | Convert to a routed port (unsupported on this switch model). With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `mac-address`: Remove one secure address. |
+| `switchport port-security mac-address sticky` | interface | switches | Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `sticky`: Keep the addresses this port learns, show them in the configuration and save them with write. |
+| `switchport port-security mac-address sticky MAC` | interface | switches | Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `sticky`: Keep the addresses this port learns, show them in the configuration and save them with write |
+| `no switchport port-security mac-address sticky` | interface | switches | Convert to a routed port (unsupported on this switch model). With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `sticky`: Stop keeping learned addresses (the ones already kept are forgotten). |
+| `no switchport port-security mac-address sticky MAC` | interface | switches | Convert to a routed port (unsupported on this switch model). With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `sticky`: Stop keeping learned addresses (the ones already kept are forgotten) |
+| `errdisable recovery cause psecure-violation` | config | switches | Ports a switch feature has taken down (err-disabled). With `recovery`: Bring such ports back by themselves; `cause`: Which cause; `psecure-violation`: A port-security violation in shutdown mode. |
+| `errdisable recovery cause all` | config | switches | Every cause this switch knows |
+| `no errdisable recovery cause psecure-violation` | config | switches | Undo a setting. With `errdisable`: Ports a switch feature has taken down; `recovery`: Automatic recovery; `cause`: Which cause; `psecure-violation`: Stop recovering port-security violations by themselves. |
+| `no errdisable recovery cause all` | config | switches | Every cause |
+| `errdisable recovery interval SECONDS` | config | switches | Ports a switch feature has taken down (err-disabled). With `recovery`: Bring such ports back by themselves; `interval`: How long a port stays down first. |
+| `no errdisable recovery interval` | config | switches | Undo a setting. With `interval`: Back to 300 seconds. |
 
 ### Services
 
@@ -272,6 +290,8 @@ What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo, discard a
 | `service tcp-slow PORT` | config | routers, hosts, servers | Programs this device runs. With `tcp-slow`: Listen on a TCP port with a small receive buffer; the application reads nothing for one second. |
 | `no service tcp-slow PORT` | config | routers, hosts, servers | Stop a program. With `tcp-slow`: Stop the TCP slow-reader service on a port. |
 | `clear ip dhcp binding TARGET` | privileged | routers, hosts, servers | Reset a table. With `ip`: IPv4; `dhcp`: DHCP server; `binding`: Forget what this server has handed out (clients keep their address until they renew). |
+| `no network` | DHCP pool | all devices | Undo a setting. With `network`: Remove the pool's address range. |
+| `no range` | DHCP pool | all devices | Undo a setting. With `range`: Remove the pool's address range. |
 
 ### Rip
 
@@ -304,6 +324,8 @@ RIPv2 in FRRouting's style: router rip, then network, passive-interface and time
 | `no split-horizon` | routing | routers | Undo a setting. With `split-horizon`: Advertise everything everywhere. |
 | `triggered-updates` | routing | routers | Send changes at once (the default) |
 | `no triggered-updates` | routing | routers | Undo a setting. With `triggered-updates`: Wait for the update timer (a teaching setting, not in FRR). |
+| `no version` | routing | all devices | Undo a setting. With `version`: Go back to RIP version 2. |
+| `no passive-interface default` | routing | all devices | Undo a setting. With `passive-interface`: Passive interfaces; `default`: Make every interface send updates again. |
 
 ### Ripng
 
@@ -335,6 +357,7 @@ RIPng, RIP for IPv6: router ripng, then network, passive-interface and timers ba
 | `no timers garbage` | config-ripng | routers | Undo a setting. With `timers`: RIPng timers; `garbage`: Back to the default for this timer. |
 | `no timers holdoff` | config-ripng | routers | Undo a setting. With `timers`: RIPng timers; `holdoff`: Back to the default for this timer. |
 | `passive-interface default` | config-ripng | routers | Hear RIPng on this interface but do not send updates. With `default`: Make every interface that has an IPv6 address passive now (interfaces added later are not); undo one with no passive-interface IFNAME. |
+| `no passive-interface default` | config-ripng | all devices | Undo a setting. With `passive-interface`: Passive interfaces; `default`: Make every interface send updates again. |
 
 ### Acl
 
@@ -361,6 +384,18 @@ IPv4 access lists on routers: ip access-list NAME with permit/deny rules, applie
 | `deny tcp SRC DST` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `tcp`: TCP. |
 | `deny tcp SRC DST established` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `tcp`: TCP. With `established`: Only segments with ACK or RST set (not the first SYN). |
 | `deny udp SRC DST` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `udp`: UDP. |
+| `no permit ip SRC DST` | config-acl | routers, switches | Undo a setting. With `permit`: Delete the first rule written exactly like this. |
+| `no permit icmp SRC DST` | config-acl | routers, switches | Undo a setting. With `permit`: Delete the first rule written exactly like this. |
+| `no permit icmp SRC DST type TYPE` | config-acl | routers, switches | Undo a setting. With `permit`: Delete the first rule written exactly like this |
+| `no permit tcp SRC DST` | config-acl | routers, switches | Undo a setting. With `permit`: Delete the first rule written exactly like this. |
+| `no permit tcp SRC DST established` | config-acl | routers, switches | Undo a setting. With `permit`: Delete the first rule written exactly like this |
+| `no permit udp SRC DST` | config-acl | routers, switches | Undo a setting. With `permit`: Delete the first rule written exactly like this. |
+| `no deny ip SRC DST` | config-acl | routers, switches | Undo a setting. With `deny`: Delete the first rule written exactly like this. |
+| `no deny icmp SRC DST` | config-acl | routers, switches | Undo a setting. With `deny`: Delete the first rule written exactly like this. |
+| `no deny icmp SRC DST type TYPE` | config-acl | routers, switches | Undo a setting. With `deny`: Delete the first rule written exactly like this |
+| `no deny tcp SRC DST` | config-acl | routers, switches | Undo a setting. With `deny`: Delete the first rule written exactly like this. |
+| `no deny tcp SRC DST established` | config-acl | routers, switches | Undo a setting. With `deny`: Delete the first rule written exactly like this |
+| `no deny udp SRC DST` | config-acl | routers, switches | Undo a setting. With `deny`: Delete the first rule written exactly like this. |
 
 ### Nat
 
@@ -422,7 +457,7 @@ First-hop redundancy on routers: two or more routers on one LAN share a virtual 
 
 ### Show
 
-Show commands. Every one also takes | json, | include WORD and | exclude WORD.
+Show commands. Use | json or filter output with | include, | exclude, | begin and | section.
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
@@ -432,8 +467,9 @@ Show commands. Every one also takes | json, | include WORD and | exclude WORD.
 | `show interfaces` | user, privileged | all devices | Details of every interface: state, MAC, addresses, VLANs, shaping |
 | `show interfaces IFNAME` | user, privileged | all devices | Details of every interface: state, MAC, addresses, VLANs, shaping |
 | `show interfaces status` | user, privileged | all devices | Details of every interface: state, MAC, addresses, VLANs, shaping. With `status`: One line per port: description, connected or not, VLAN, speed and port type. |
-| `show interface brief` | user, privileged | all devices | Interfaces. With `brief`: One line per interface. |
+| `show interfaces brief` | user, privileged | all devices | Details of every interface: state, MAC, addresses, VLANs, shaping. With `brief`: One line per interface. |
 | `show ip interface brief` | user, privileged | all devices | IPv4 status. With `interface`: Interfaces; `brief`: One line per interface. |
+| `show terminal` | user, privileged | all devices | Current screen and history settings (teaching model) |
 | `show ip route` | user, privileged | routers, hosts, servers, switches | Routing table: where each network is sent |
 | `show ip dhcp snooping` | user, privileged | switches | DHCP. With `snooping`: Whether DHCP snooping is on, which ports are trusted and what was dropped. |
 | `show ntp` | user, privileged | routers, hosts, servers | The NTP service's stratum and how many queries it has answered |
@@ -464,6 +500,15 @@ Show commands. Every one also takes | json, | include WORD and | exclude WORD.
 | `show vlan` | user, privileged | switches | VLANs |
 | `show ip dhcp pool` | user, privileged | routers, hosts, servers | Each pool: its network, range, options, lease time and how many addresses are in use |
 | `show hosts` | user, privileged | routers, hosts, servers | The name servers this device asks (configured, and from DHCP) and the names its own DNS service answers |
+| `show flash:` | user, privileged | all devices | Files in the simulated flash memory |
+| `show inventory` | user, privileged | all devices | The device model and its fixed ports |
+| `dir` | privileged | all devices | List the files of a file system (flash: unless you name another) |
+| `dir flash:` | privileged | all devices | List the files of a file system (flash: unless you name another). With `flash:`: The simulated flash memory. |
+| `dir nvram:` | privileged | all devices | List the files of a file system (flash: unless you name another). With `nvram:`: Non-volatile memory: holds the saved startup-config. |
+| `show port-security interface IFNAME` | user, privileged | switches | Limits on how many hosts a switch port accepts, and the violations so far. With `interface`: One port in detail. |
+| `show port-security address` | user, privileged | switches | Limits on how many hosts a switch port accepts, and the violations so far. With `address`: Every secured address and how it got there (configured, sticky or dynamic). |
+| `show interfaces status err-disabled` | user, privileged | all devices | Details of every interface: state, MAC, addresses, VLANs, shaping. With `status`: One line per port: description, connected or not, VLAN, speed and port type. With `err-disabled`: Only the ports a switch feature has taken down, with the reason and when they recover. |
+| `show errdisable recovery` | user, privileged | switches | Err-disable settings. With `recovery`: Which causes recover by themselves, and after how long. |
 
 ### Exec
 
@@ -471,6 +516,9 @@ Commands that run something on the device now instead of reading or changing con
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
+| `terminal length LINES` | user, privileged | all devices | Set options for this session (teaching model). With `length`: Lines per output page. |
+| `terminal width COLUMNS` | user, privileged | all devices | Columns per output line |
+| `terminal history size COUNT` | user, privileged | all devices | Set command recall options. With `size`: Set the number of saved commands. |
 | `ping HOST` | user, privileged | routers, hosts, servers, switches | Send one echo request from this device and wait for the reply |
 | `ping ADDRESS` | user, privileged | routers, hosts, servers | Send one echo request from this device and wait for the reply |
 | `ping ADDRESS OPTIONS` | user, privileged | routers, hosts, servers, switches | Send one echo request from this device and wait for the reply |
@@ -543,6 +591,7 @@ OSPFv2 (several areas, ABRs): router ospf, network (optionally with an area), pe
 | `ip ospf PID area AREA` | interface | routers | IPv4 settings of this interface. With `ospf`: Run OSPF on this interface; `area`: Put this interface in an area (the same as network interface NAME area AREA under router ospf). |
 | `no ip ospf PID area AREA` | interface | routers | Undo a setting. With `ip`: IPv4 settings of this interface; `ospf`: OSPF on this interface; `area`: Stop running OSPF on this interface. |
 | `passive-interface default` | OSPF routing | routers | Hear OSPF on an interface but send no hellos there. With `default`: Make every interface that has an address passive now (interfaces added later are not); undo one with no passive-interface IFNAME. |
+| `no passive-interface default` | OSPF routing | all devices | Undo a setting. With `passive-interface`: Passive interfaces; `default`: Make every interface send hellos again. |
 
 ### Cables
 
@@ -706,6 +755,16 @@ Startup configuration, line authentication, device identity, time and remote ter
 | `show clock` | user, privileged | all devices | Read the current device time in UTC |
 | `telnet ADDRESS` | user, privileged | all devices | Open a remote terminal over TCP port 23 |
 | `ssh -l USER ADDRESS` | user, privileged | all devices | Open a simulated SSH terminal over TCP port 22. With `-l`: Use a local account on the remote device. |
+| `no enable secret` | config | all devices | Undo a setting. With `enable`: Enable-mode password; `secret`: Remove the hashed enable password. |
+| `no enable password` | config | all devices | Undo a setting. With `enable`: Enable-mode password; `password`: Remove the plain enable password. |
+| `no username NAME` | config | all devices | Undo a setting. With `username`: A local account. |
+| `no password` | line | all devices | Undo a setting. With `password`: Remove this line's password. |
+| `no exec-timeout` | line | all devices | Undo a setting. With `exec-timeout`: Go back to the default idle timeout. |
+| `no logging synchronous` | line | all devices | Undo a setting. With `logging`: Console message display; `synchronous`: Stop redrawing the prompt after notices. |
+| `no transport input` | line | all devices | Undo a setting. With `transport`: Remote login protocols; `input`: Go back to the default (telnet and ssh both accepted). |
+| `no ip domain-name` | config | all devices | Undo a setting. With `ip`: IPv4 settings; `domain-name`: Remove the domain name (the SSH key made for it goes too). |
+| `crypto key zeroize rsa` | config | all devices | Manage the simulated identity key. With `key`: Manage identity keys; `zeroize`: Delete a key; `rsa`: Remove the recorded RSA key. |
+| `no ip ssh version` | config | all devices | Undo a setting. With `ssh`: The SSH teaching service; `version`: Forget the chosen version. |
 
 ## Examples
 
@@ -716,8 +775,13 @@ Lab `routed-lan-dns`, device `R1`:
 ```text
 R1>enable
 R1#show version
-OpenPacketRouter CLI (Apache-2.0)
-Device R1, a router, running on the engine backend
+OpenPacketRouter CLI (Apache-2.0), a teaching simulator
+Platform: Generic router, a router, on the engine backend
+R1 uptime is 0 seconds
+System image: none (the simulator has no operating-system image file)
+2 eth interfaces
+130 bytes startup-config in NVRAM; 64 MB of simulated flash
+Configuration register is 0x2102 (teaching model: the register is shown, not changeable)
 R1#show ip interface brief
 Interface  Address      Method  Admin  Link
 eth0       10.0.0.1/24  manual  up     up
@@ -778,13 +842,13 @@ R1#show running-config
 hostname R1
 !
 interface eth0
- ip address 10.0.0.1/24
+ ip address 10.0.0.1 255.255.255.0
 !
 interface eth1
- ip address 10.1.0.1/24
+ ip address 10.1.0.1 255.255.255.0
  delay 2
 !
-ip route 10.9.0.0/16 10.1.0.53
+ip route 10.9.0.0 255.255.0.0 10.1.0.53
 !
 end
 ```
@@ -879,9 +943,9 @@ DHCP#show running-config
 hostname DHCP
 !
 interface eth0
- ip address 10.0.0.2/24
+ ip address 10.0.0.2 255.255.255.0
 !
-ip route 0.0.0.0/0 10.0.0.1
+ip route 0.0.0.0 0.0.0.0 10.0.0.1
 !
 ip dhcp pool POOL1
  range 10.0.0.100 10.0.0.110
@@ -916,10 +980,10 @@ R1(config)#ip route 10.9.0.0/16 192.168.77.1
 % node "R1": next hop 192.168.77.1 is not on any of its subnets
 R1(config)#hostname bad name
                         ^
-% Unknown word at '^'
+% Invalid input: unrecognized word
 R1(config)#show ip route
            ^
-% Unknown word at '^'
+% Invalid input: unrecognized word
 ```
 
 ## One configuration, other systems

@@ -17,7 +17,7 @@ end
 hostname C
 !
 interface eth0
- ip address 10.0.0.1/24
+ ip address 10.0.0.1 255.255.255.0
  delay 0
 !
 end
@@ -26,7 +26,7 @@ end
 hostname S
 !
 interface eth0
- ip address 10.0.0.2/24
+ ip address 10.0.0.2 255.255.255.0
  delay 0
 !
 service tcp-discard 9

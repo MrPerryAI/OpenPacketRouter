@@ -36,7 +36,13 @@ export function Terminal({n, cli = false, label}) {
       if (e.key === "Tab") { e.preventDefault(); setValue(consoleComplete(value, n.name)); }
       if (e.key === "?") { e.preventDefault(); consoleHelp(value, n.name); }
       if (["ArrowUp", "ArrowDown"].includes(e.key)) { e.preventDefault(); setValue(consoleHistory(e.key === "ArrowUp" ? -1 : 1, n.name)); }
-      if (e.ctrlKey && e.key === "z") { e.preventDefault(); consoleEnter("end", n.name); setValue(""); }
+      if (e.ctrlKey && e.key === "z") {   // Ctrl-Z: run a complete pending command first, then leave configuration mode (an empty line just leaves)
+        e.preventDefault();
+        if (value.trim()) consoleEnter(value, n.name);
+        const now = windowConsole(n.name).cli;
+        if (!now.closed && !now.authenticating && now.mode.startsWith("config")) consoleEnter("end", n.name);
+        setValue("");
+      }
     }} /></form></div>;
 }
 

@@ -27,9 +27,9 @@ test("abbreviations resolve to the full names, in any case", () => {
 });
 
 test("an interface the device does not have is refused, and a long port list is summarised", () => {
-  assert.match(sess("SW2").s.exec("interface fa0/9").output, /% No interface fa0\/9 on SW2 \(it has FastEthernet0\/1, .*, GigabitEthernet0\/1\)/);
-  assert.match(sess("SW1").s.exec("interface fa0/25").output, /% No interface fa0\/25 on SW1 \(it has 26 ports, FastEthernet0\/1 to GigabitEthernet0\/2\)/);
-  assert.match(sess("R1").s.exec("interface fa0/1").output, /% No interface fa0\/1 on R1 \(it has GigabitEthernet0\/0, GigabitEthernet0\/1, Serial0\/1\/0, Serial0\/1\/1\)/);
+  assert.match(sess("SW2").s.exec("interface fa0/9").output, /Invalid input: No interface fa0\/9 on SW2 \(it has FastEthernet0\/1, .*, GigabitEthernet0\/1\)/);
+  assert.match(sess("SW1").s.exec("interface fa0/25").output, /Invalid input: No interface fa0\/25 on SW1 \(it has 26 ports, FastEthernet0\/1 to GigabitEthernet0\/2\)/);
+  assert.match(sess("R1").s.exec("interface fa0/1").output, /Invalid input: No interface fa0\/1 on R1 \(it has GigabitEthernet0\/0, GigabitEthernet0\/1, Serial0\/1\/0, Serial0\/1\/1\)/);
 });
 
 test("interface range: fa0/1 - 12, with spaces or without, applies each command to every port", () => {
@@ -64,7 +64,7 @@ test("interface range: shutdown and description reach every port; a bad range is
   assert.equal(s.exec("no shutdown").output, "");
   assert.equal(b.spec().nodes.find(n => n.name === "SW1").blocked, undefined);
   for (const bad of ["interface range fa0/20 - 30", "interface range fa0/5 - 2", "interface range fa0/1 - 3, bogus", "interface range fa0/1 - 3,"])
-    assert.match(sess("SW1").s.exec(bad).output, /% Not a range of interfaces on SW1/, bad);
+    assert.match(sess("SW1").s.exec(bad).output, /Invalid input: Not a range of interfaces on SW1/, bad);
   assert.match(sess("SW1").s.exec("interface range fa0/20 - 30").output, /no interface FastEthernet0\/25/);
   const r = sess("R1"); r.s.exec("interface range g0/0 - 1");
   assert.equal(r.s.exec("shutdown").output, "", "an administrative shutdown needs no cable");

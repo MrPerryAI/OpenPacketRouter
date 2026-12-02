@@ -8,6 +8,8 @@ import {formatVlanList, prefixToMask as prefixMask} from "./types.js";
 import {models} from "./engine-modules.js";
 
 import {MANAGEMENT_SHOWS, publicConfig} from "./management.js";
+import {INVENTORY_SHOWS} from "./inventory.js";
+import {PORTSEC_SHOWS, withLearnedSticky} from "./portsec.js";
 
 const pad = (s, n) => String(s ?? "").padEnd(n);
 const table = (head, rows) => {
@@ -34,6 +36,8 @@ function switchports(ctx) {
 
 export const SHOWS = {
   ...MANAGEMENT_SHOWS,
+  ...INVENTORY_SHOWS,
+  ...PORTSEC_SHOWS,
   "show.trunks": ctx => {
     const json = switchports(ctx).filter(p => p.mode === "trunk");
     return {json, text: json.length ? table(["Port", "Link", "Native VLAN", "Allowed VLANs"],
@@ -77,13 +81,8 @@ export const SHOWS = {
     return {json, text: text || "No IPv4 routing processes configured"};
   },
 
-  "show.running-config": ctx => ({text: runningConfig(ctx.model, {kind: ctx.kind, ports: ctx.ports()}), json: publicConfig(ctx.model)}),
+  "show.running-config": ctx => { const model = withLearnedSticky(ctx.model, ctx.state().portSecurity); return {text: runningConfig(model, {kind: ctx.kind, ports: ctx.ports()}), json: publicConfig(model)}; },
   "show.running-config-openconfig": ctx => ({text: JSON.stringify(M.toOpenConfig(publicConfig(ctx.model)), null, 2), json: M.toOpenConfig(publicConfig(ctx.model))}),
-
-  "show.version": ctx => {
-    const json = {software: "OpenPacketRouter CLI", license: "Apache-2.0", backend: ctx.backend.name, hostname: ctx.device, kind: ctx.kind};
-    return {json, text: `OpenPacketRouter CLI (Apache-2.0)\nDevice ${ctx.device}, a ${ctx.kind}, running on the ${ctx.backend.name} backend`};
-  },
 
   "show.dhcp-snooping": ctx => {
     const s = ctx.state().dhcpSnooping;
@@ -136,13 +135,13 @@ export const SHOWS = {
   },
 
   // One line per physical port, the way a student reads a switch: is a cable plugged in and working, which VLAN, how fast, what kind of port.
-  // status: connected (carrier), notconnect (no cable, or a cable that cannot work: the reason follows the table), disabled (shutdown), err-disabled (port security shut it).
+  // status: connected (carrier), notconnect (no cable, or a cable that cannot work: the reason follows the table), disabled (shutdown), err-disabled (a switch feature such as port security took it down).
   "show.interfaces-status": ctx => {
-    const st = ctx.state(), live = st.interfaces || [], psec = st.portSecurity || [];
+    const st = ctx.state(), live = st.interfaces || [], errdisabled = st.errdisabled || [];
     const names = ctx.ports().filter(p => !/^vlan\d+$/.test(p) && !/^Po\d+$/.test(p) && !(ctx.kind !== "switch" && /\.\d+$/.test(p)));
     const rows = names.map(p => {
       const ifc = M.iface(ctx.model, p, false), l = live.find(x => x.name === p) || {}, sv = ifc && M.switchedVlan(ifc, false);
-      const status = psec.find(x => x.port === p)?.errdisabled ? "err-disabled" : ifc && ifc.config.enabled === false ? "disabled" : l.status === "up" ? "connected" : "notconnect";
+      const status = errdisabled.some(x => x.port === p) ? "err-disabled" : ifc && ifc.config.enabled === false ? "disabled" : l.status === "up" ? "connected" : "notconnect";
       const type = ifc?.["openpacketrouter:media"] ?? l.media ?? "copper";
       const speed = type === "serial" ? (status === "connected" ? (l.serial?.clockRate ?? ifc?.["openpacketrouter:clock-rate"] ?? null) : null) : status === "connected" ? (Number.isFinite(l.speed) ? Math.min(l.speed, l.ratedSpeed ?? Infinity) : l.ratedSpeed ?? null) : null;
       return {port: p, short: models.shortName(p), description: ifc?.config.description ?? "", status, vlan: ctx.kind !== "switch" ? "routed" : sv?.["interface-mode"] === "TRUNK" ? "trunk" : String(sv?.["access-vlan"] ?? 1),
@@ -237,10 +236,6 @@ export const SHOWS = {
     const configured = M.fdb(ctx.model)["mac-aging-time"], seconds = configured ?? 300;
     return {json: {seconds, default: configured === undefined}, text: `MAC address aging time: ${seconds} seconds${configured === undefined ? " (default)" : ""}`};
   },
-
-  "show.port-security": ctx => {
-    const rows = ctx.state().portSecurity || [];
-    return {json: rows, text: rows.length ? table(["Port", "Max", "Secured", "Violation", "Violations", "State"], rows.map(r => [r.port, r.max, r.secured.length, r.violation, r.violations, r.errdisabled ? "err-disabled" : "secure-up"])) : "Port security is not on for any port (switchport port-security maximum N, on an access port)"};  },
 
   "show.storm-control": ctx => {
     const rows = ctx.state().stormControl || [];

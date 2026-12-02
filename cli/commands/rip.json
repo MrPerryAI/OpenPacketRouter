@@ -51,6 +51,7 @@
     {"modes": ["config-router"], "kinds": ["router"], "syntax": "triggered-updates", "handler": "rip.triggered:true",
      "help": {"triggered-updates": "Send changes at once (the default)"}},
     {"modes": ["config-router"], "kinds": ["router"], "syntax": "no triggered-updates", "handler": "rip.triggered:false",
-     "help": {"no": "Undo a setting", "triggered-updates": "Wait for the update timer (a teaching setting, not in FRR)"}}
-  ]
+     "help": {"no": "Undo a setting", "triggered-updates": "Wait for the update timer (a teaching setting, not in FRR)"}},
+    {"modes": ["config-router"], "syntax": "no version", "handler": "rip.version:2", "help": {"no": "Undo a setting", "version": "Go back to RIP version 2"}},
+    {"modes": ["config-router"], "syntax": "no passive-interface default", "handler": "undo.passive-default:rip", "help": {"no": "Undo a setting", "passive-interface": "Passive interfaces", "default": "Make every interface send updates again"}}]
 }

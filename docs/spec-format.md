@@ -222,3 +222,10 @@ Features add action types with `registerAction(name, {required, run})`.
 
 Version 1 is stable: new optional keys and action types may be added; nothing is renamed or removed and no
 default changes without bumping `version` (and `format`).
+
+### Port security and err-disable (switch)
+
+`portSecurity` is `{port: {max, violation, enabled?, sticky?, addresses?, stickyAddresses?}}`: `violation` is `protect`, `restrict` or `shutdown`;
+`enabled: false` keeps the settings but limits nothing; `addresses` are fixed secure MACs, `sticky: true` keeps learned addresses and `stickyAddresses`
+lists the ones already kept; fixed and sticky addresses together may not exceed `max`. `errdisable` is `{recovery: [cause...], interval: seconds}`
+(causes: `psecure-violation`; interval 30 to 86400, default 300): a listed cause brings its port back by itself. See `docs/errdisable.md`.

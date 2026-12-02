@@ -21,14 +21,14 @@ router ospf
  network 10.0.0.0/8 area 0.0.0.1
 !
 interface eth0
- ip address 10.12.0.1/24
+ ip address 10.12.0.1 255.255.255.0
  ospf network point-to-point
  ospf cost 5
  ospf hello-interval 1
  ospf dead-interval 4
 !
 interface eth1
- ip address 10.1.0.1/24
+ ip address 10.1.0.1 255.255.255.0
  ospf hello-interval 1
  ospf dead-interval 4
 !
@@ -44,14 +44,14 @@ router ospf
  router-id 2.2.2.2
 !
 interface eth0
- ip address 10.12.0.2/24
+ ip address 10.12.0.2 255.255.255.0
  ospf network point-to-point
  ospf cost 5
  ospf hello-interval 1
  ospf dead-interval 4
 !
 interface eth1
- ip address 10.0.0.2/24
+ ip address 10.0.0.2 255.255.255.0
  ospf cost 20
  ospf hello-interval 1
  ospf dead-interval 4
@@ -70,14 +70,14 @@ router ospf
  network 10.0.0.0/8
 !
 interface eth0
- ip address 10.0.0.3/24
+ ip address 10.0.0.3 255.255.255.0
  ospf cost 15
  ospf priority 5
  ospf hello-interval 1
  ospf dead-interval 4
 !
 interface eth1
- ip address 10.3.0.1/24
+ ip address 10.3.0.1 255.255.255.0
  ospf hello-interval 1
  ospf dead-interval 4
 !
@@ -93,14 +93,14 @@ router ospf
  router-id 4.4.4.4
 !
 interface eth0
- ip address 10.0.0.4/24
+ ip address 10.0.0.4 255.255.255.0
  ospf cost 10
  ospf priority 3
  ospf hello-interval 1
  ospf dead-interval 4
 !
 interface eth1
- ip address 10.45.0.4/24
+ ip address 10.45.0.4 255.255.255.0
  ospf network point-to-point
  ospf cost 7
  ospf hello-interval 1
@@ -120,14 +120,14 @@ router ospf
  network 10.0.0.0/8 area 0.0.0.2
 !
 interface eth0
- ip address 10.45.0.5/24
+ ip address 10.45.0.5 255.255.255.0
  ospf network point-to-point
  ospf cost 7
  ospf hello-interval 1
  ospf dead-interval 4
 !
 interface eth1
- ip address 10.5.0.1/24
+ ip address 10.5.0.1 255.255.255.0
  ospf hello-interval 1
  ospf dead-interval 4
 !
@@ -140,9 +140,9 @@ end
 hostname H1
 !
 interface eth0
- ip address 10.1.0.10/24
+ ip address 10.1.0.10 255.255.255.0
 !
-ip route 0.0.0.0/0 10.1.0.1
+ip route 0.0.0.0 0.0.0.0 10.1.0.1
 !
 end
 
@@ -150,9 +150,9 @@ end
 hostname H3
 !
 interface eth0
- ip address 10.3.0.10/24
+ ip address 10.3.0.10 255.255.255.0
 !
-ip route 0.0.0.0/0 10.3.0.1
+ip route 0.0.0.0 0.0.0.0 10.3.0.1
 !
 end
 
@@ -160,8 +160,8 @@ end
 hostname H5
 !
 interface eth0
- ip address 10.5.0.10/24
+ ip address 10.5.0.10 255.255.255.0
 !
-ip route 0.0.0.0/0 10.5.0.1
+ip route 0.0.0.0 0.0.0.0 10.5.0.1
 !
 end

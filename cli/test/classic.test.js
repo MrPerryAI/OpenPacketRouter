@@ -112,7 +112,7 @@ test("classic static exits, defaults and distances show only the best installed 
   const rows = () => s.exec("do show ip route | json").json;
   assert.equal(rows().find(r => r.prefix === "198.51.100.0/24").interface, "wan");
   assert.equal(rows().filter(r => r.prefix === "0.0.0.0/0").length, 1);
-  assert.match(roundTrip(b, "R"), /ip route 198.51.100.0\/24 10.0.1.2 200/);
+  assert.match(roundTrip(b, "R"), /ip route 198.51.100.0 255.255.255.0 10.0.1.2 200/);
   apply(s, "no ip route 198.51.100.0 255.255.255.0 wan");
   assert.equal(rows().find(r => r.prefix === "198.51.100.0/24").distance, 200);
 });

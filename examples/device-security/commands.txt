@@ -6,7 +6,7 @@
 hostname PC1
 !
 interface eth0
- ip address 192.0.2.10/24
+ ip address 192.0.2.10 255.255.255.0
 !
 end
 
@@ -22,7 +22,7 @@ interface p2
  switchport access vlan 10
 !
 interface vlan10
- ip address 192.0.2.2/24
+ ip address 192.0.2.2 255.255.255.0
 !
 end
 
@@ -30,7 +30,7 @@ end
 hostname R1
 !
 interface eth0
- ip address 192.0.2.1/24
+ ip address 192.0.2.1 255.255.255.0
 !
 lldp run
 !

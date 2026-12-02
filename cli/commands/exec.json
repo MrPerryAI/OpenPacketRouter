@@ -2,6 +2,12 @@
   "feature": "exec",
   "about": "Commands that run something on the device now instead of reading or changing configuration: ping and traceroute (by address or by host name), and on a PC or server the command-prompt tools ipconfig, nslookup and tracert. Each takes | json like a show command.",
   "commands": [
+    {"modes": ["user", "priv"], "syntax": "terminal length LINES", "args": {"LINES": "uint:0-512"}, "handler": "session.terminal:length",
+     "help": {"terminal": "Set options for this session (teaching model)", "length": "Lines per output page", "LINES": "0 disables paging"}},
+    {"modes": ["user", "priv"], "syntax": "terminal width COLUMNS", "args": {"COLUMNS": "uint:0-512"}, "handler": "session.terminal:width",
+     "help": {"width": "Columns per output line", "COLUMNS": "0 uses the terminal's width"}},
+    {"modes": ["user", "priv"], "syntax": "terminal history size COUNT", "args": {"COUNT": "uint:0-256"}, "handler": "session.terminal:historySize",
+     "help": {"history": "Set command recall options", "size": "Set the number of saved commands", "COUNT": "0 disables command recall"}},
     {"modes": ["user", "priv"], "kinds": ["router", "host", "server", "switch"], "syntax": "ping HOST", "args": {"HOST": "host-or-ipv4"}, "handler": "tools.ping",
      "help": {"ping": "Send one echo request from this device and wait for the reply", "HOST": "Address, or a host name (the name server is asked first, with a real DNS query)"}},
     {"modes": ["user", "priv"], "kinds": ["router", "host", "server"], "syntax": "ping ADDRESS", "args": {"ADDRESS": "ipv6-address"}, "handler": "tools.ping",

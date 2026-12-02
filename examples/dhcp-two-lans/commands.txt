@@ -6,10 +6,10 @@
 hostname R1
 !
 interface lan-a
- ip address 192.168.10.1/24
+ ip address 192.168.10.1 255.255.255.0
 !
 interface lan-b
- ip address 192.168.20.1/24
+ ip address 192.168.20.1 255.255.255.0
 !
 ip dns server
 ip host gateway.school.lan 192.168.10.1

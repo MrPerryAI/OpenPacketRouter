@@ -11,14 +11,22 @@ const spec = () => JSON.parse(fs.readFileSync(path.join(ROOT, "examples/port-sec
 
 test("port security commands build the spec and print in running-config", () => {
   const b = engineBackend(spec()), s = createSession(b, "SW1", {mode: "config"});
+  const portSec = () => b.spec().nodes.find(n => n.name === "SW1").portSecurity;
   s.exec("interface p2");
   assert.equal(s.exec("switchport port-security maximum 3").output, "");
   assert.equal(s.exec("switchport port-security violation shutdown").output, "");
-  assert.deepEqual(b.spec().nodes.find(n => n.name === "SW1").portSecurity, {p1: {max: 1, violation: "restrict"}, p2: {max: 3, violation: "shutdown"}});
-  assert.match(createSession(b, "SW1", {mode: "priv"}).exec("show running-config").output, /^ switchport port-security maximum 3$/m);
+  // typed before the feature is on: kept, but switched off (real gear: nothing is limited until `switchport port-security`)
+  assert.deepEqual(portSec(), {p1: {max: 1, violation: "restrict"}, p2: {max: 3, violation: "shutdown", enabled: false}});
+  assert.equal(s.exec("switchport port-security").output, "");
+  assert.deepEqual(portSec().p2, {max: 3, violation: "shutdown"});
+  const text = createSession(b, "SW1", {mode: "priv"}).exec("show running-config").output;
+  assert.match(text, /^ switchport port-security$/m);
+  assert.match(text, /^ switchport port-security maximum 3$/m);
+  assert.doesNotMatch(text.split("interface p2")[1].split("!")[0], /violation/, "shutdown is the default and is not printed");
   s.exec("no switchport port-security");
-  assert.equal(b.spec().nodes.find(n => n.name === "SW1").portSecurity.p2, undefined);
-  assert.match(s.exec("switchport port-security violation protect").output, /%/);   // no limit set on p2 any more
+  assert.equal(portSec().p2, undefined);
+  assert.equal(s.exec("switchport port-security violation protect").output, "", "settings can come before the feature");
+  assert.equal(portSec().p2.enabled, false);
 });
 
 test("show port-security: a table, and data with | json", () => {

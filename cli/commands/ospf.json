@@ -806,6 +806,6 @@
     "passive-interface": "Hear OSPF on an interface but send no hellos there",
     "default": "Make every interface that has an address passive now (interfaces added later are not); undo one with no passive-interface IFNAME"
    }
-  }
- ]
+  },
+    {"modes": ["config-ospf"], "syntax": "no passive-interface default", "handler": "undo.passive-default:ospf", "help": {"no": "Undo a setting", "passive-interface": "Passive interfaces", "default": "Make every interface send hellos again"}}]
 }
