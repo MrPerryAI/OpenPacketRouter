@@ -18,9 +18,3 @@
 | stp-tiebreak | ping A → 10.0.0.2 | reachable | ✓ |
 | stp-tiebreak | both cables cut | roles, states, costs | ✓ |
 | stp-tiebreak | ping A → 10.0.0.2 | reachable | ✓ |
-| stp-bpduguard | guard tripped | roles, states, costs | ✓ |
-| stp-bpduguard | cable cut | roles, states, costs | ✓ |
-| stp-bpduguard | cable back, guard trips again | roles, states, costs | ✓ |
-| stp-rootguard | converged | roles, states, costs | ✓ |
-| stp-rootguard | cable cut | roles, states, costs | ✓ |
-| stp-rootguard | cable back | roles, states, costs | ✓ |

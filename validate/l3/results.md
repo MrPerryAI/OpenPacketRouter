@@ -12,8 +12,3 @@
 | fti-loop | traceroute ZFW-VOICE → 172.16.20.10 | not reached · 10.1.0.1 → 10.255.1.1 → 10.255.2.2 → 10.255.1.1 → 10.255.2.2 → 10.255.1.1 | 55 frames on 9 cable directions | ✓ |
 | fti-noreturn | ping ZFW-VOICE → 172.16.20.10 | timeout | 26 frames on 15 cable directions | ✓ |
 | fti-noreturn | traceroute ZFW-VOICE → 172.16.20.10 | not reached · 10.1.0.1 → 10.255.1.1 → 10.255.2.2 → * → * | 49 frames on 15 cable directions | ✓ |
-| classic-static | ping R → 203.0.113.9 | ok from 203.0.113.9 | 4 frames on 2 cable directions | ✓ |
-| classic-static | R:eth0 | carrier down | link operation | ✓ |
-| classic-static | ping R → 203.0.113.9 | ok from 203.0.113.9 | 8 frames on 4 cable directions | ✓ |
-| classic-static | R:eth0 | carrier up | link operation | ✓ |
-| classic-static | ping R → 203.0.113.9 | ok from 203.0.113.9 | 4 frames on 2 cable directions | ✓ |
