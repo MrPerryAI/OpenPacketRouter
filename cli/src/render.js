@@ -11,6 +11,21 @@ const STP_GLOBAL = [["bridge-priority", "priority"], ["hello-time", "hello-time"
   ["forwarding-delay", "forward-time"], ["openpacketrouter:bridge-address", "bridge-address"]];
 
 /** Lines of configuration (no "!" separators); `ports` lists every interface to print, in order. */
+/** An OSPF area as the commands write it: a number is dotted (256 is 0.0.1.0), an address stays as it is. */
+const areaText = a => /^\d+$/.test(String(a)) ? [24, 16, 8, 0].map(b => (+a >>> b) & 255).join(".") : String(a);
+
+/** RIP and RIPng timers and split horizon, as commands that rebuild exactly what is set (the three basic timers together, the others one by one). */
+function ripTimerLines(t, split) {
+  const out = [];
+  if (t) {
+    if (["update", "timeout", "garbage"].every(k => t[k] !== undefined)) out.push(` timers basic ${t.update} ${t.timeout} ${t.garbage}`);
+    else for (const k of ["update", "timeout", "garbage"]) if (t[k] !== undefined) out.push(` timers ${k} ${t[k]}`);
+    if (t.holdoff !== undefined) out.push(` timers holdoff ${t.holdoff}`);
+  }
+  if (split === "off") out.push(" no split-horizon"); else if (split === "poisoned") out.push(" split-horizon poisoned-reverse");   // "simple" is the default: nothing to say
+  return out;
+}
+
 export function configLines(model, {kind, ports}) {
   const out = [`hostname ${M.hostname(model)}`, "!", ...managementLines(model)];
   const sw = kind === "switch";
@@ -35,12 +50,13 @@ export function configLines(model, {kind, ports}) {
     const g = M.stpGlobal(model);
     if (g["enabled-protocol"][0] === "RSTP") out.push("spanning-tree mode rstp");
     for (const [leaf, word] of STP_GLOBAL) if (g[leaf] !== undefined) out.push(`spanning-tree ${word} ${g[leaf]}`);
+    if (g["openpacketrouter:auto-edge"] === false) out.push("no spanning-tree auto-edge");
     out.push("!");
   }
 
   if (sw) {
-    const vl = M.vlans(model), ids = Object.keys(vl).filter(i => vl[i].config?.name).sort((a, b) => a - b);
-    for (const id of ids) out.push(`vlan ${id}`, ` name ${vl[id].config.name}`, "!");
+    const vl = M.vlans(model), ids = Object.keys(vl).sort((a, b) => a - b);
+    for (const id of ids) out.push(`vlan ${id}`, ...(vl[id].config?.name ? [` name ${vl[id].config.name}`] : []), "!");
   }
 
   // access lists come before the interfaces that apply them, so replaying the text finds each list
@@ -55,18 +71,18 @@ export function configLines(model, {kind, ports}) {
   const ospfNets = og ? og["openpacketrouter:networks"].map(e => typeof e === "object" ? e : {network: e}) : [];
   const ospfLate = [], lateNets = ospfNets.some(e => !/^\d/.test(e.network));   // all networks stay together, so their order survives
   if (og) {
-    out.push("router ospf");
+    out.push(`router ospf${og.global.config["openpacketrouter:process-id"] !== undefined ? " " + og.global.config["openpacketrouter:process-id"] : ""}`);
     if (og.global.config["router-id"]) out.push(` router-id ${og.global.config["router-id"]}`);
     const def = og.global.config["openpacketrouter:default-originate"];
     const ref = og.global.config["openpacketrouter:reference-bandwidth"];
     if (def) out.push(" default-information originate" + (def === "always" ? " always" : ""));
     if (ref) out.push(" auto-cost reference-bandwidth " + ref);
     for (const e of ospfNets) {
-      const text = ` network ${/^\d/.test(e.network) ? "" : "interface "}${e.network}${e.area !== undefined && !/^(0|0\.0\.0\.0)$/.test(String(e.area)) ? ` area ${typeof e.area === "number" ? `0.0.0.${e.area}` : e.area}` : ""}`;
+      const text = ` network ${/^\d/.test(e.network) ? "" : "interface "}${e.network}${e.area !== undefined && !/^(0|0\.0\.0\.0)$/.test(String(e.area)) ? ` area ${areaText(e.area)}` : ""}`;
       (lateNets ? ospfLate : out).push(text);
     }
     for (const [p, e] of Object.entries(og.areas.area["0"].interfaces.interface)) if (e.config.passive) ospfLate.push(` passive-interface ${p}`);
-    for (const r of og["openpacketrouter:ranges"] || []) out.push(` area ${/^\d+$/.test(String(r.area)) ? [24, 16, 8, 0].map(b => (+r.area >>> b) & 255).join(".") : r.area} range ${r.network}${r.notAdvertise ? " not-advertise" : ""}`);
+    for (const r of og["openpacketrouter:ranges"] || []) out.push(` area ${areaText(r.area)} range ${r.network}${r.notAdvertise ? " not-advertise" : ""}`);
     for (const r of og["openpacketrouter:redistribute"] || []) out.push(` redistribute ${r.source}${r.metric !== undefined ? ` metric ${r.metric}` : ""}${r.metricType !== undefined ? ` metric-type ${r.metricType}` : ""}`);
     out.push("!");
   }
@@ -74,7 +90,7 @@ export function configLines(model, {kind, ports}) {
   const nat = M.services(model).nat;
   if (nat) {
     if (nat.overload && !nat.overload.acl) out.push(`ip nat inside source overload${nat.overload.src ? " " + nat.overload.src : ""}`);
-    for (const s of nat.static || []) out.push(`ip nat inside source static ${s.proto ? `${s.proto} ${s.inside} ${s.insidePort} ${s.outside} ${s.outsidePort}` : `${s.inside} ${s.outside}`}`);
+    for (const s of nat.static || []) out.push(`ip nat inside source static ${s.proto ? `${s.proto} ${s.inside} ${s.insidePort !== undefined ? `${s.insidePort} ` : ""}${s.outside}${s.outsidePort !== undefined ? ` ${s.outsidePort}` : ""}` : `${s.inside} ${s.outside}`}`);
     out.push("!");
   }
 
@@ -85,7 +101,7 @@ export function configLines(model, {kind, ports}) {
     const start = out.length;
     out.push(`interface ${name}`);
     if (ifc) {
-      if (ifc.config.description) out.push(` description ${ifc.config.description}`);
+      if (kind !== "switch" && /^.+\.\d+$/.test(name)) out.push(` encapsulation dot1q ${name.split(".").pop()}`);   // the VLAN is in the name here; the line is what a student trained on IOS looks for
       for (const a of M.addressesOf(ifc)) out.push(` ip address ${a.ip}/${a.prefixLength}`);
       if (M.dhcpClientOf(ifc)) out.push(" ip address dhcp");
       for (const a of M.addressesOf6(ifc)) out.push(` ipv6 address ${a.ip}/${a.prefixLength}`);
@@ -151,13 +167,14 @@ export function configLines(model, {kind, ports}) {
       if (ifc["openpacketrouter:delay"] !== undefined) out.push(` delay ${ifc["openpacketrouter:delay"]}`);
       const ls = ifc["openpacketrouter:loss"];
       if (ls) out.push(` loss pattern ${ls.toBad} ${ls.toGood} ${ls.inBad} ${ls.inGood}`);
+      if (ifc.config.description) out.push(` description ${ifc.config.description}`);   // after the settings that create a logical interface (an SVI, a port-channel), so replaying finds it
       if (ifc.config.enabled === false) out.push(" shutdown");
     }
     if (hw && out.length === start + 1) { out.length = start; continue; }   // a fixed port nobody configured: its empty block says nothing
     out.push("!");
   }
 
-  if (ospfLate.length) out.push("router ospf", ...ospfLate, "!");
+  if (ospfLate.length) out.push(`router ospf${og?.global.config["openpacketrouter:process-id"] !== undefined ? " " + og.global.config["openpacketrouter:process-id"] : ""}`, ...ospfLate, "!");
 
   if (nat?.overload?.acl) out.push(`ip nat inside source list ${nat.overload.acl} interface ${nat.overload.interface} overload`, "!");
   const routes = M.staticList(model);
@@ -187,8 +204,7 @@ export function configLines(model, {kind, ports}) {
     out.push("router ripng");
     for (const n of s.ripng.networks) out.push(` network ${n}`);
     for (const i of s.ripng.passive || []) out.push(` passive-interface ${i}`);
-    const t = s.ripng.timers; if (t) out.push(` timers basic ${t.update} ${t.timeout} ${t.garbage}`);
-    if (s.ripng.splitHorizon) out.push(s.ripng.splitHorizon === "off" ? " no split-horizon" : " split-horizon poisoned-reverse");
+    out.push(...ripTimerLines(s.ripng.timers, s.ripng.splitHorizon));
     if (s.ripng.triggered === false) out.push(" no triggered-updates");
     out.push("!");
   }
@@ -196,8 +212,7 @@ export function configLines(model, {kind, ports}) {
     out.push("router rip", " version " + (s.rip.version ?? 2));
     for (const n of s.rip.networks) out.push(` network ${n}`);
     for (const i of s.rip.passive || []) out.push(` passive-interface ${i}`);
-    const t = s.rip.timers; if (t) out.push(` timers basic ${t.update} ${t.timeout} ${t.garbage}`);
-    if (s.rip.splitHorizon) out.push(s.rip.splitHorizon === "off" ? " no split-horizon" : " split-horizon poisoned-reverse");
+    out.push(...ripTimerLines(s.rip.timers, s.rip.splitHorizon));
     if (s.rip.triggered === false) out.push(" no triggered-updates");
     out.push("!");
   }
@@ -205,7 +220,7 @@ export function configLines(model, {kind, ports}) {
     out.push("lldp run");
     if (s.lldp.txInterval !== undefined) out.push(`lldp timer ${s.lldp.txInterval}`);
     if (s.lldp.holdMultiplier !== undefined) out.push(`lldp hold-multiplier ${s.lldp.holdMultiplier}`);
-    if (typeof s.lldp.description === "string" && /^[A-Za-z][\w.-]*$/.test(s.lldp.description)) out.push(`lldp description ${s.lldp.description}`);
+    if (typeof s.lldp.description === "string" && /^[^\s\r\n](?:[^\r\n]*[^\s\r\n])?$/.test(s.lldp.description)) out.push(`lldp description ${s.lldp.description}`);
     out.push("!");
   }
   if (s.tcp) { for (const [port, app] of Object.entries(s.tcp)) if (["echo", "discard", "http", "slow"].includes(app)) out.push(`service tcp-${app} ${port}`); for (const [path, text] of Object.entries(s.http || {})) out.push(`http page ${path} ${encodeURIComponent(text)}`); out.push("!"); }

@@ -41,3 +41,6 @@ export function blankDevice(spec, device) {
   });
   return s;
 }
+
+/** An OSPF area in the engine's own spelling (engine/src/ospf.js normArea): 256 and "0.0.1.0" are the same area. */
+export const dotted = a => typeof a === "number" || /^\d+$/.test(String(a)) ? [24, 16, 8, 0].map(b => (+a >>> b) & 255).join(".") : a;

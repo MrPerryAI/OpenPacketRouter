@@ -47,7 +47,7 @@ test("router on a stick: subinterfaces show in the interface list and are config
   assert.ok(!/^%/.test(s.exec("ip address 10.0.30.1/24").output));
   s.exec("end");
   assert.ok(s.exec("show ip route | json").json.some(r => r.interface === "eth0.30"));
-  assert.match(s.exec("show running-config").output, /interface eth0\.30\n ip address 10\.0\.30\.1\/24/);
+  assert.match(s.exec("show running-config").output, /interface eth0\.30\n encapsulation dot1q 30\n ip address 10\.0\.30\.1\/24/);
 });
 
 test("linux: subinterfaces are created on their parent, SVIs on the bridge itself", () => {

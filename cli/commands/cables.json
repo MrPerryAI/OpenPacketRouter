@@ -15,6 +15,8 @@
      "help": {"clock": "Timing of a serial line", "rate": "Bits per second this port clocks the line at: it is also the line's speed. Needed on the DCE end of the cable", "BPS": "Bits per second, like 64000"}},
     {"modes": ["config-if"], "kinds": ["router"], "syntax": "no clock rate", "handler": "serial.no-clock-rate",
      "help": {"no": "Undo a setting", "clock": "Timing of a serial line", "rate": "Stop clocking the line (without a clock the line protocol stays down)"}},
+    {"modes": ["config-if"], "kinds": ["router", "host", "server"], "syntax": "encapsulation dot1q VLAN", "args": {"VLAN": "vlan-id"}, "handler": "subif.dot1q",
+     "help": {"encapsulation": "How this interface frames its packets", "dot1q": "802.1Q VLAN tagging, on a subinterface (router on a stick)", "VLAN": "The VLAN: must be the number in the subinterface's name (eth0.10 is VLAN 10), which is what sets it here"}},
     {"modes": ["config-if"], "kinds": ["router"], "syntax": "encapsulation hdlc", "handler": "serial.encapsulation:hdlc",
      "help": {"encapsulation": "How a serial line frames its packets (both ends must match)", "hdlc": "HDLC framing (the default)"}},
     {"modes": ["config-if"], "kinds": ["router"], "syntax": "encapsulation ppp", "handler": "serial.encapsulation:ppp",

@@ -15,6 +15,10 @@ const table = (head, rows) => {
   return [head.map((h, i) => pad(h, w[i])).join("").trimEnd(), ...rows.map(r => r.map((c, i) => pad(c, w[i])).join("").trimEnd())].join("\n");
 };
 
+/** The VLANs a trunk carries, as the engine reads it: the allowed list, plus the native VLAN unless the list is strict (vcfg in engine/src/network.js).
+ *  A trunk with no native VLAN has none: its untagged frames are dropped (the engine does not default to VLAN 1). */
+const trunkMembers = sv => new Set([...(sv["trunk-vlans"] || []), ...(sv["native-vlan"] !== undefined && !sv["strict-allowed"] ? [sv["native-vlan"]] : [])]);
+
 function switchports(ctx) {
   const state = new Map((ctx.state().interfaces || []).map(i => [i.name, i.status]));
   return ctx.ports().filter(p => !/^vlan\d+$/.test(p)).map(port => {
@@ -288,12 +292,13 @@ export const SHOWS = {
     for (const p of ctx.ports()) {
       if (/^vlan\d+$/.test(p)) continue;
       const ifc = M.iface(ctx.model, p, false), sv = ifc && M.switchedVlan(ifc, false);
-      if (sv && sv["interface-mode"] === "TRUNK") { if (sv["trunk-vlans"].includes(vid)) trunks.push({port: p, native: (sv["native-vlan"] ?? 1) === vid}); }
+      if (sv && sv["interface-mode"] === "TRUNK") { if (trunkMembers(sv).has(vid)) trunks.push({port: p, native: sv["native-vlan"] === vid}); }
       else if ((sv && sv["access-vlan"] || 1) === vid) access.push(p);
     }
     const svi = (ctx.state().interfaces || []).find(i => i.name === `vlan${vid}`);
-    const name = M.vlans(ctx.model)[vid]?.config?.name || (vid === 1 ? "default" : `VLAN${String(vid).padStart(4, "0")}`);
+    const defined = M.vlans(ctx.model)[vid], name = defined?.config?.name || (vid === 1 ? "default" : `VLAN${String(vid).padStart(4, "0")}`);
     const json = {vlan: vid, name, accessPorts: access, trunkPorts: trunks, ...(svi ? {svi: svi.name, address: svi.address ?? null, link: svi.status} : {})};
+    if (!access.length && !trunks.length && !svi && defined) return {json, text: `VLAN ${vid} (${name}) is defined and has no ports on ${ctx.device}`};
     if (!access.length && !trunks.length && !svi) return {json, text: `VLAN ${vid} has no ports on ${ctx.device}`};
     const text = [`VLAN ${vid} (${name})`, `  Access ports: ${access.join(", ") || "none"}`,
       `  Trunk ports:  ${trunks.map(x => x.port + (x.native ? " (native)" : "")).join(", ") || "none"}`,
@@ -328,7 +333,7 @@ export const SHOWS = {
   "show.nat-statistics": ctx => {
     const nat = M.services(ctx.model).nat, ifs = M.interfaces(ctx.model), st = ctx.state().nat || {};
     const side = s => Object.entries(ifs).filter(([, i]) => i["openpacketrouter:nat"] === s).map(([n]) => n);
-    const json = {inside: side("inside"), outside: side("outside"), overload: nat?.overload ? (nat.overload === true ? "any" : nat.overload.acl ? {acl: nat.overload.acl, interface: nat.overload.interface} : nat.overload.src) : null,
+    const json = {inside: side("inside"), outside: side("outside"), overload: nat?.overload ? (nat.overload === true ? "any" : nat.overload.acl ? {acl: nat.overload.acl, interface: nat.overload.interface} : nat.overload.src ?? "any") : null,
       static: (nat?.static || []).length, translations: (st.translations || []).filter(r => !r.static).length, hits: st.hits ?? 0, misses: st.misses ?? 0};
     const text = [`Inside interfaces:  ${json.inside.join(", ") || "none"}`, `Outside interfaces: ${json.outside.join(", ") || "none"}`,
       `Overload: ${json.overload?.acl ? "list " + json.overload.acl + " via " + json.overload.interface : json.overload ?? "off"}   Fixed mappings: ${json.static}`,
@@ -342,16 +347,17 @@ export const SHOWS = {
     for (const p of ctx.ports()) {
       if (/^vlan\d+$/.test(p)) { svis.push(p); continue; }       // an SVI is a Layer 3 interface, not a switch port
       const ifc = M.iface(ctx.model, p, false), sv = ifc && M.switchedVlan(ifc, false);
-      if (sv && sv["interface-mode"] === "TRUNK") { trunks.push({port: p, allowed: sv["trunk-vlans"], native: sv["native-vlan"] ?? 1}); for (const v of sv["trunk-vlans"]) if (!by.has(v)) by.set(v, []); continue; }
+      if (sv && sv["interface-mode"] === "TRUNK") { trunks.push({port: p, allowed: sv["trunk-vlans"], native: sv["native-vlan"] ?? null}); for (const v of trunkMembers(sv)) if (!by.has(v)) by.set(v, []); continue; }
       const v = sv && sv["access-vlan"] || 1; if (!by.has(v)) by.set(v, []); by.get(v).push(p);
     }
     for (const s of svis) { const v = +s.slice(4); if (!by.has(v)) by.set(v, []); }
     const names = M.vlans(ctx.model);
+    for (const id of Object.keys(names)) if (!by.has(+id)) by.set(+id, []);   // a VLAN that exists (vlan N, named or not) is listed without ports
     const addr = {}; for (const s of svis) addr[+s.slice(4)] = (ctx.state().interfaces || []).find(i => i.name === s)?.address || null;
     const vl = [...by.keys()].sort((a, b) => a - b).map(v => ({vlan: v, name: names[v]?.config?.name || (v === 1 ? "default" : `VLAN${String(v).padStart(4, "0")}`), accessPorts: by.get(v), ...(addr[v] !== undefined ? {svi: `vlan${v}`, address: addr[v]} : {})}));
     const text = [table(svis.length ? ["VLAN", "Name", "Access ports", "SVI"] : ["VLAN", "Name", "Access ports"],
       vl.map(r => [r.vlan, r.name, r.accessPorts.join(", ") || "-", ...(svis.length ? [r.svi ? `${r.svi} ${r.address || "(no address)"}` : "-"] : [])])),
-      ...(trunks.length ? ["", table(["Trunk", "Allowed VLANs", "Native"], trunks.map(t => [t.port, formatVlanList(t.allowed), t.native]))] : [])].join("\n");
+      ...(trunks.length ? ["", table(["Trunk", "Allowed VLANs", "Native"], trunks.map(t => [t.port, formatVlanList(t.allowed), t.native ?? "none"]))] : [])].join("\n");
     return {json: {vlans: vl, trunks}, text};
   },
 
@@ -365,13 +371,15 @@ export const SHOWS = {
       const addrs = M.addressesOf(ifc || {}).map(a => `${a.ip}/${a.prefixLength}`);
       if (!addrs.length && live.address) addrs.push(live.address);
       const sub = /^(.+)\.(\d+)$/.exec(p), svi = /^vlan(\d+)$/.exec(p);
+      const v6 = (ctx.state().addresses6 || []).find(x => x.interface === p), a6 = M.addressesOf6(ifc || {}).map(a => `${a.ip}/${a.prefixLength}`);
+      for (const a of v6?.addresses || []) if (!a6.includes(a.address)) a6.push(a.address);   // addresses built from router advertisements are not in the configuration
       const row = {name: p, description: ifc?.config.description ?? null, admin: ifc && ifc.config.enabled === false ? "down" : "up",
         link: live.status ? (live.status === "up" ? "up" : "down") : "unknown", mac: live.mac ?? null,
-        addresses: addrs, dhcpClient: !!(ifc && M.dhcpClientOf(ifc))};
+        ...(live.frames ? {frames: live.frames} : {}), addresses: addrs, dhcpClient: !!(ifc && M.dhcpClientOf(ifc)), ...(a6.length || v6 ? {addresses6: a6, ...(v6 ? {linkLocal6: v6.linkLocal} : {})} : {})};
       if (sub && ctx.kind !== "switch") Object.assign(row, {parent: sub[1], vlan: +sub[2]});
       if (svi && ctx.kind === "switch") row.vlan = +svi[1];
       if (sv && sv["interface-mode"]) Object.assign(row, {vlanMode: sv["interface-mode"].toLowerCase(),
-        ...(sv["interface-mode"] === "TRUNK" ? {trunkVlans: sv["trunk-vlans"], nativeVlan: sv["native-vlan"] ?? 1} : {accessVlan: sv["access-vlan"] ?? 1})});
+        ...(sv["interface-mode"] === "TRUNK" ? {trunkVlans: sv["trunk-vlans"], nativeVlan: sv["native-vlan"] ?? null} : {accessVlan: sv["access-vlan"] ?? 1})});
       if (sp) row.stp = {cost: sp.cost ?? null, portPriority: sp["port-priority"] ?? null, bpduGuard: !!sp["openpacketrouter:bpdu-guard"], rootGuard: !!sp["openpacketrouter:root-guard"]};
       const shaper = ifc && ifc["openpacketrouter:shaper"];
       if (shaper) row.shaper = {rate: shaper.rate, burst: shaper.burst, limit: shaper.limit};
@@ -379,12 +387,12 @@ export const SHOWS = {
       if (ifc?.["openpacketrouter:loss"]) row.loss = {...ifc["openpacketrouter:loss"]};
       const helpers = relay[p]?.config["helper-address"];
       if (helpers && helpers.length) row.helperAddresses = helpers;
-      const media = ifc?.["openpacketrouter:media"];
+      const media = ifc?.["openpacketrouter:media"] ?? (live.serial || live.media === "serial" ? "serial" : undefined);   // a fixed model's serial port has no media setting: the engine's state says it is serial
       if (media) row.media = media;
       if (media === "serial") {
         const ser = live.serial || {};
-        row.serial = {line: ser.line ?? "down", protocol: ser.protocol ?? "down", encapsulation: ifc["openpacketrouter:encapsulation"] ?? "hdlc",
-          clockRate: ifc["openpacketrouter:clock-rate"] ?? null, dce: ser.dce ?? false};
+        row.serial = {line: ser.line ?? "down", protocol: ser.protocol ?? "down", encapsulation: ifc?.["openpacketrouter:encapsulation"] ?? ser.encapsulation ?? "hdlc",
+          clockRate: ifc?.["openpacketrouter:clock-rate"] ?? ser.clockRate ?? null, dce: ser.dce ?? false};
         row.link = row.serial.line;
       }
       if (!row.serial && !sub && !svi && !M.isLagName(p)) Object.assign(row, {
@@ -401,10 +409,13 @@ export const SHOWS = {
       ...(r.speed !== undefined ? [`  Speed ${r.speed === "auto" ? "auto" : r.speed + " Mb/s"}, duplex ${r.duplex}${r.operationalSpeed ? ", link rate " + r.operationalSpeed + " Mb/s" : ""}`] : []),
       ...(r.duplexMismatch ? ["  Warning: duplex mismatch with the port at the other end of the cable"] : []),
       ...(r.mac ? [`  MAC address ${r.mac}`] : []),
+      ...(r.frames ? [`  Frames on the cable: ${r.frames.sent} sent, ${r.frames.received} received`] : []),
       ...(r.parent ? [`  802.1Q subinterface of ${r.parent}, VLAN ${r.vlan}`] : r.vlan && !r.vlanMode ? [`  Layer 3 interface for VLAN ${r.vlan}`] : []),
       ...r.addresses.map(a => `  IPv4 address ${a}`),
+      ...(r.addresses6 || []).map(a => `  IPv6 address ${a}`),
+      ...(r.linkLocal6 ? [`  IPv6 link-local address ${r.linkLocal6}`] : []),
       ...(r.dhcpClient && !r.addresses.length ? ["  IPv4 address from DHCP (none yet)"] : []),
-      ...(r.vlanMode === "trunk" ? [`  Trunk, allowed VLANs ${formatVlanList(r.trunkVlans)}, native VLAN ${r.nativeVlan}`] : r.vlanMode ? [`  Access port in VLAN ${r.accessVlan}`] : []),
+      ...(r.vlanMode === "trunk" ? [`  Trunk, allowed VLANs ${formatVlanList(r.trunkVlans)}, ${r.nativeVlan === null ? "no native VLAN (untagged frames are dropped)" : `native VLAN ${r.nativeVlan}`}`] : r.vlanMode ? [`  Access port in VLAN ${r.accessVlan}`] : []),
       ...(r.stp ? [`  Spanning tree cost ${r.stp.cost ?? "default"}, port priority ${r.stp.portPriority ?? "default"}${r.stp.bpduGuard ? ", BPDU guard" : ""}${r.stp.rootGuard ? ", root guard" : ""}`] : []),
       ...(r.delay !== undefined ? [`  Cable delay ${r.delay} ms`] : []),
       ...(r.loss ? [`  Loss pattern: to-bad ${r.loss.toBad}, to-good ${r.loss.toGood}, in-bad ${r.loss.inBad}, in-good ${r.loss.inGood}`] : []),
@@ -415,6 +426,20 @@ export const SHOWS = {
       ...(r.reason ? [`  Down because: ${r.reason}`] : []),
     ].join("\n")).join("\n\n");
     return {json: values && values[0] ? rows[0] : rows, text};
+  },
+
+  // One line per interface that has IPv6: its addresses and whether duplicate address detection let it be used.
+  "show.ipv6-interface-brief": ctx => {
+    const live = ctx.state().addresses6;
+    if (!live) return {json: [], text: "IPv6 is not configured on this device (give an interface an address with ipv6 address)"};
+    const st = ctx.state().interfaces || [];
+    const rows = live.map(x => {
+      const l = st.find(i => i.name === x.interface) || {}, ifc = M.iface(ctx.model, x.interface, false);
+      return {interface: x.interface, admin: ifc && ifc.config.enabled === false ? "down" : "up", link: l.status === "up" ? "up" : "down", linkLocal: x.linkLocal, addresses: x.addresses};
+    });
+    const text = rows.map(r => [`${models.shortName(r.interface)} [${r.admin === "down" ? "administratively down" : r.link}]`, `  link-local ${r.linkLocal}`,
+      ...(r.addresses.length ? r.addresses.map(a => `  ${a.address}${a.state === "preferred" ? "" : ` (${a.state})`}${a.slaac ? " (from a router advertisement)" : ""}`) : ["  no global address"])].join("\n")).join("\n");
+    return {json: rows, text: text || "No interface has IPv6 yet"};
   },
 
   "show.ospf-neighbor": ctx => {

@@ -26,8 +26,8 @@ export const RESULT_FORMAT = "openpacketrouter.result/1";
 
 const KINDS = ["switch", "router", "host", "server"];
 const NODE_KEYS = {
-  common: ["name", "kind", "about", "model", "startupConfig", "management"],   // model: a hardware model with fixed ports (engine/src/models.js)
-  switch: ["ipRouting", "acl", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "stormControl", "monitor", "dhcpSnooping"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
+  common: ["name", "kind", "about", "model", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
+  switch: ["ipRouting", "acl", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "stormControl", "monitor", "dhcpSnooping"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
   router: ["autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "routes6", "gw6", "ra", "dad", "routes", "gw", "services", "ospf", "rip", "ripng", "acl", "nat", "lldp", "vrrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
   host: ["autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
   server: ["autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],
@@ -103,7 +103,8 @@ const OSPF_IF_KEYS = {type: v => ["broadcast", "point-to-point"].includes(v), pr
 function checkOspf(n, p, err) {
   const o = n.ospf, names = Object.keys(isObj(n.ifaces) ? n.ifaces : {});
   if (!isObj(o)) return err(`${p}.ospf`, `node "${n.name}": ospf must be an object like {"networks": ["10.0.0.0/8"]}`);
-  for (const k of Object.keys(o)) if (!["routerId", "networks", "passive", "interfaces", "redistribute", "ranges", "defaultOriginate", "referenceBandwidth"].includes(k)) err(`${p}.ospf.${k}`, `node "${n.name}": unknown ospf key "${k}" (routerId, networks, passive, interfaces, redistribute, ranges, defaultOriginate, referenceBandwidth)`);
+  for (const k of Object.keys(o)) if (!["routerId", "processId", "networks", "passive", "interfaces", "redistribute", "ranges", "defaultOriginate", "referenceBandwidth"].includes(k)) err(`${p}.ospf.${k}`, `node "${n.name}": unknown ospf key "${k}" (routerId, processId, networks, passive, interfaces, redistribute, ranges, defaultOriginate, referenceBandwidth)`);
+  if (o.processId !== undefined && !(Number.isInteger(o.processId) && o.processId >= 1 && o.processId <= 65535)) err(`${p}.ospf.processId`, `node "${n.name}": processId is a whole number from 1 to 65535 (a label: a router runs one OSPF process)`);
   if (o.ranges !== undefined) {
     if (!Array.isArray(o.ranges)) err(`${p}.ospf.ranges`, `node "${n.name}": ospf.ranges is a list like [{"area": 1, "network": "10.1.0.0/16"}]`);
     else o.ranges.forEach((x, j) => {
@@ -431,7 +432,26 @@ export function validateSpec(spec) {
     checkCableKeys(n, p, err, warn, n.kind === "switch"
       ? new Set([...mp, ...(Array.isArray(spec.links) ? spec.links : []).flatMap(l => Array.isArray(l) ? l.slice(0, 2) : []).filter(e => typeof e === "string" && e.startsWith(n.name + ":")).map(e => e.slice(n.name.length + 1))])
       : new Set(names.filter(x => !subifs.has(x)).concat(parents, mp)));
+    {   // shutdown and descriptions: a list / map over the node's own interface names
+      const known = pn => hasPort(pn) || names.includes(pn) || (n.kind === "switch" && (/^vlan\d+$/.test(pn) && isObj(n.ifaces) && pn in n.ifaces || (isObj(n.channels) && pn in n.channels)));
+      if (n.shutdown !== undefined) {
+        if (!Array.isArray(n.shutdown) || n.shutdown.some(x => typeof x !== "string" || !x)) err(`${p}.shutdown`, `node "${n.name}": shutdown is a list of interface names, like ["eth1"]`);
+        else {
+          if (new Set(n.shutdown).size !== n.shutdown.length) err(`${p}.shutdown`, `node "${n.name}": shutdown lists an interface twice`);
+          for (const pn of n.shutdown) {
+            if (!known(pn)) err(`${p}.shutdown`, `node "${n.name}": shutdown names "${pn}", which is not an interface of this node`);
+            else if (n.kind === "switch" && !/^vlan\d+$/.test(pn) && !(isObj(n.channels) && pn in n.channels)) err(`${p}.shutdown`, `node "${n.name}": on a switch, shutdown is for VLAN interfaces and port-channels; list a port in "blocked" instead`);
+          }
+        }
+      }
+      if (n.descriptions !== undefined) {
+        if (!isObj(n.descriptions) || !Object.values(n.descriptions).every(v => typeof v === "string" && v && !/[\r\n]/.test(v))) err(`${p}.descriptions`, `node "${n.name}": descriptions maps interface names to one-line notes, like {"eth0": "uplink to R2"}`);
+        else for (const pn of Object.keys(n.descriptions)) if (!known(pn)) err(`${p}.descriptions`, `node "${n.name}": descriptions names "${pn}", which is not an interface of this node`);
+      }
+    }
     if (n.kind === "switch") {
+      if (n.vlanIds !== undefined && !(Array.isArray(n.vlanIds) && n.vlanIds.every(v => Number.isInteger(v) && v >= 1 && v <= 4094)))
+        err(`${p}.vlanIds`, `node "${n.name}": vlanIds is a list of VLAN numbers (1-4094) that exist without a name, like [10, 20]`);
       for (const [port, vlan] of Object.entries(isObj(n.vlans) ? n.vlans : {})) {
         if (vlan?.strictAllowed !== undefined && (vlan.strictAllowed !== true || !Array.isArray(vlan.trunk)))
           err(p + ".vlans." + port + ".strictAllowed", "Use true with a trunk VLAN list to prune the native VLAN when absent");
@@ -449,6 +469,7 @@ export function validateSpec(spec) {
         err(`${p}.blocked`, `node "${n.name}": blocked must be a list of port names`);
       if (n.agingTime !== undefined && !(typeof n.agingTime === "number" && Number.isFinite(n.agingTime) && n.agingTime > 0))
         err(`${p}.agingTime`, `node "${n.name}": agingTime must be a number of seconds above 0 (default 300; Linux bridges treat 0 as "expire at once", which is not modeled)`);
+      if (isObj(n.stp) && n.stp.autoEdge !== undefined && (typeof n.stp.autoEdge !== "boolean" || n.stp.mode !== "rstp")) err(`${p}.stp.autoEdge`, `node "${n.name}": stp.autoEdge is true or false, and is for rapid spanning tree ("mode": "rstp")`);
       for (const k of ["bpduGuard", "rootGuard"]) if (isObj(n.stp) && n.stp[k] !== undefined) {   // stp.bpduGuard / stp.rootGuard: {"p1": true}; the bridge port flags guard and root_block (stp.js)
         const q = `${p}.stp.${k}`;
         if (!isObj(n.stp[k]) || !Object.values(n.stp[k]).every(v => typeof v === "boolean")) err(q, `node "${n.name}": stp.${k} must be an object like {"p1": true}`);
@@ -538,7 +559,7 @@ export function validateSpec(spec) {
     const nets = [];
     for (const [ifn, cidr] of Object.entries(isObj(n.ifaces) ? n.ifaces : {})) {
       if (ambiguousIfname(ifn)) warn(`${p}.ifaces.${ifn}`, `node "${n.name}": interface name "${ifn}" reads as \`ip link\` keyword "${ambiguousIfname(ifn)}": the Linux validators can't build it (use e.g. eth0)`);
-      if (cidr === "dhcp") continue;
+      if (cidr === "dhcp" || cidr === null) continue;   // null: the interface exists (it is cabled) and has no address
       if (!isCidr(cidr)) { err(`${p}.ifaces.${ifn}`, `node "${n.name}": "${cidr}" is not an address like 10.0.0.1/24`); continue; }
       nets.push(parseCidr(cidr));
     }
@@ -648,7 +669,7 @@ export function validateSpec(spec) {
 
 /** Actions: each entry runs on a cold network (caches flushed). Features register theirs here. */
 export const ACTIONS = {
-  ping: {required: ["src", "dst"], run: (net, a) => ping(net, a.src, a.dst, {ttl: a.ttl ?? 64, timeout: a.timeout ?? 2})},
+  ping: {required: ["src", "dst"], run: (net, a) => ping(net, a.src, a.dst, {ttl: a.ttl ?? 64, timeout: a.timeout ?? 2, size: a.size, source: a.source})},
   // Give a running node one more IPv6 address (like `ip addr add`); with `dad` on it is probed first and a duplicate is not used.
   addr6: {required: ["src", "iface", "address"], run: (net, a) => {
     const n = net.node(a.src); if (!n.v6) throw new Error(`${a.src} has no IPv6`);
@@ -756,6 +777,8 @@ export function validateActions(actions, spec = null) {
       if (a.protocol === "telnet" && !(typeof a.password === "string" && /^[ -~]{0,128}$/.test(a.password)))
         errors.push({path: p, message: "Telnet authentication needs a password of at most 128 printable characters"});
     }
+    if (a.do === "ping" && a.size !== undefined && !(Number.isInteger(a.size) && a.size >= 0 && a.size <= 65000)) errors.push({path: `${p}.size`, message: "size is a whole number of payload bytes, 0 to 65000"});
+    if (a.do === "ping" && a.source !== undefined && !isIp(a.source)) errors.push({path: `${p}.source`, message: "source is an IPv4 address of the sending device"});
     if (a.do === "wait" && !(typeof a.seconds === "number" && a.seconds >= 0)) errors.push({path: `${p}.seconds`, message: "seconds must be a number ≥ 0"});
     if (a.switch !== undefined && !(spec && Array.isArray(spec.nodes) ? spec.nodes.some(n => n && n.name === a.switch && n.kind === "switch") : typeof a.switch === "string")) errors.push({path: `${p}.switch`, message: `no switch named "${a.switch}"`});
     if (a.keepCaches !== undefined && typeof a.keepCaches !== "boolean") errors.push({path: `${p}.keepCaches`, message: "keepCaches must be true or false"});
@@ -826,3 +849,6 @@ export function runActions(spec, actions, {trace = false} = {}) {
   }
   return out;
 }
+
+// Applying a changed spec to a running network (engine/src/live.js); re-exported here so the CLI, which loads only spec.js, can use it.
+export {applySpec} from "./live.js";

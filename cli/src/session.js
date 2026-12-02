@@ -17,6 +17,7 @@ import {clone} from "./model.js";
 import {management} from "./management.js";
 import {management as wire} from "./engine-modules.js";
 import {TYPES, parseRange} from "./types.js";
+import {models} from "./engine-modules.js";
 
 /** `interface range fa0/1 - 12` and `interface range g0/1 - 2, fa0/5`: the ranges are typed with spaces, so join everything after "range" into one word. */
 const abbrOf = (w, full, min) => w.length >= min && full.startsWith(w.toLowerCase());
@@ -162,6 +163,13 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       if (!backend.save) return {out: "% There is no startup store on this backend."};
       return {out: backend.save() === false ? "% Saving failed." : "Configuration saved."};
     },
+    "session.load-startup": () => {
+      if (!backend.loadStartup) return {out: "% There is no startup store on this backend."};
+      const old = s.device, name = backend.loadStartup(old);
+      if (name === false) return {out: "No startup configuration is saved."};
+      if (name !== old) renamed(old, name);
+      return {out: "Running configuration replaced by the saved one.", changed: "spec"};
+    },
     "session.erase-startup": () => {
       backend.eraseStartup(s.device);
       return {out: "Startup configuration erased.", changed: "spec"};
@@ -186,17 +194,61 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       s.auth = {type: "remote", protocol, dst, step, username, tries: 0, login: result.login};
       return {changed: "actions"};
     },
-    "tools.ping": ([ip]) => {
-      let r; try { r = backend.run ? backend.run(s.device, {do: "ping", dst: ip}) : null; } catch (e) { return {out: `% ${e.message}`}; }
-      if (!r) return {out: "% This backend cannot run ping"};
-      const text = r.ok ? `Reply from ${r.from}: time ${r.rtt_ms} ms\nping ${ip}: 1 sent, 1 answered`
-        : `${r.from ? `${r.from} says: ${r.error}` : `No answer (${r.error})`}\nping ${ip}: 1 sent, 0 answered`;
-      return {out: text, changed: "actions", json: r};
+    "session.wait": ([seconds]) => {
+      if (!backend.advance) return {out: "% This backend does not own the clock: use its own controls."};
+      const t = backend.advance(seconds);
+      return {out: `Simulated time is now ${(+t).toFixed(1)} s.`, changed: "actions"};
+    },
+    "session.clear": (values, what) => {
+      if (!backend.clear) return {out: "% This backend keeps no live tables to clear."};
+      const n = backend.clear(s.device, what);
+      const words = {nat: ["NAT translation", "NAT translations"], arp: ["neighbor entry", "neighbor entries"], mac: ["MAC address entry", "MAC address entries"], counters: ["counter", "counters"]}[what];
+      return {out: `Cleared ${n} ${words[n === 1 ? 0 : 1]}.`, changed: "actions"};
+    },
+    "tools.ping": ([ip, options = ""]) => {
+      const opt = {repeat: 1}, seen = new Set(), w = options.split(/\s+/).filter(Boolean);
+      for (let k = 0; k < w.length; k += 2) {
+        const key = ["repeat", "size", "source"].find(x => x.startsWith(w[k].toLowerCase())), val = w[k + 1];
+        if (!key) return {out: `% Unknown ping option "${w[k]}": use repeat COUNT, size BYTES, source ADDRESS|INTERFACE`};
+        if (val === undefined) return {out: `% ${key} needs a value`};
+        if (seen.has(key)) return {out: `% ${key} was given twice`};
+        seen.add(key);
+        if (key === "source") opt.source = val;
+        else {
+          const n = /^\d+$/.test(val) ? +val : NaN, [lo, hi] = key === "repeat" ? [1, 100] : [1, 1472];
+          if (!(n >= lo && n <= hi)) return {out: `% ${key} is a whole number from ${lo} to ${hi}`};
+          opt[key] = n;
+        }
+      }
+      if (opt.source !== undefined) {   // an interface name stands for its address
+        if (ip.includes(":")) return {out: "% source is for IPv4 pings"};
+        if (!/^\d+\.\d+\.\d+\.\d+$/.test(opt.source)) {
+          const name = models.resolvePortName(backend.ports(s.device), opt.source), live = (backend.state(s.device).interfaces || []).find(i => i.name === name);
+          if (!name) return {out: `% ${opt.source} is neither an IPv4 address nor an interface of ${s.device}`};
+          if (!live?.address) return {out: `% ${name} has no IPv4 address to send from`};
+          opt.source = live.address.split("/")[0];
+        }
+      }
+      const results = [];
+      for (let k = 0; k < opt.repeat; k++) {
+        let r; try { r = backend.run ? backend.run(s.device, {do: "ping", dst: ip, ...(opt.size !== undefined ? {size: opt.size} : {}), ...(opt.source !== undefined ? {source: opt.source} : {})}) : null; } catch (e) { return {out: `% ${e.message}`}; }
+        if (!r) return {out: "% This backend cannot run ping"};
+        if (r.error && !r.from && /is not an address of/.test(r.error)) return {out: `% ${r.error}`};
+        results.push(r);
+      }
+      const line = r => r.ok ? `Reply from ${r.from}: time ${r.rtt_ms} ms` : r.from ? `${r.from} says: ${r.error}` : `No answer (${r.error})`;
+      const answered = results.filter(r => r.ok).length;
+      const text = `${results.map(line).join("\n")}\nping ${ip}: ${results.length} sent, ${answered} answered`;
+      return {out: text, changed: "actions", json: results.length === 1 ? results[0] : {ok: answered === results.length, sent: results.length, answered, results}};
     },
     "tools.traceroute": ([ip]) => {
       let r; try { r = backend.run ? backend.run(s.device, {do: "traceroute", dst: ip}) : null; } catch (e) { return {out: `% ${e.message}`}; }
       if (!r) return {out: "% This backend cannot run traceroute"};
-      const lines = [`Route to ${ip}:`, ...(r.hops || []).map((h, i) => `${String(i + 1).padStart(3)}  ${h.from ?? "*"}${h.rtt_ms !== undefined ? `  ${h.rtt_ms} ms` : ""}`)];
+      // a hop is a router that answered "time exceeded" (a normal hop), the destination, or something that refused or could not forward: say which
+      const note = h => h.kind === "time exceeded" ? "" : h.kind === "reached" ? "  (destination reached)" : h.kind === "no answer" ? "  (no answer)" : `  (stopped here: ${h.kind})`;
+      const last = (r.hops || []).at(-1);
+      const lines = [`Route to ${ip}:`, ...(r.hops || []).map((h, i) => `${String(i + 1).padStart(3)}  ${h.from ?? "*"}${note(h)}`),
+        r.reached ? `Destination ${ip} reached.` : `Destination ${ip} was not reached${last?.from && !["time exceeded", "no answer"].includes(last.kind) ? `: ${last.from} said ${last.kind}` : ""}.`];
       return {out: lines.join("\n"), changed: "actions", json: r};
     },
   };
@@ -245,7 +297,14 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     return {output: "% Credentials did not match. Try again.", changed};
   }
 
+  /** Run one line. After it, anything the backend did on its own (rebuilt the simulated network) is added to the output as a note. */
   function exec(input) {
+    const result = execLine(input), notes = backend.notes?.() || [];
+    if (notes.length) result.output = [result.output, ...notes.map(n => `Note: ${n}`)].filter(Boolean).join("\n");
+    return result;
+  }
+
+  function execLine(input) {
     const expired = expire();
     if (expired) return {output: expired, changed: null};
     if (closed) return {output: "% Session closed.", changed: null};
@@ -263,8 +322,9 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       walk(cmdsFor(s.mode), rawWords, ctx()).live?.some(({c}) => c.tokens.length === rawWords.length && c.tokens.at(-1).type?.allowKeywordAtEnd);
     let [cmdText, ...pipes] = isTail || literalPipe ? [text] : text.split(/\s+\|\s*/);
     // A literal tail (classic: access-list remark TEXT) keeps spaces and punctuation, including pipe characters.
-    const lookup = CONFIG_MODES.has(s.mode) && !isTail && walk(cmdsFor("config"), cmdText.trim().split(/\s+/), ctx());
-    const literal = lookup?.live?.find(({c}) => c.tokens.at(-1)?.type?.literal);
+    const words0 = cmdText.trim().split(/\s+/);
+    const literalIn = m => CONFIG_MODES.has(s.mode) && !isTail && walk(cmdsFor(m), words0, ctx()).live?.find(({c}) => c.tokens.at(-1)?.type?.literal);
+    const literal = literalIn(s.mode) || (s.mode !== "config" && literalIn("config"));
     const rawTail = literal && [...text.matchAll(/\S+/g)][literal.c.tokens.length - 1];
     if (rawTail) { cmdText = text; pipes = []; }
     const wordsOf = isTail ? tail.slice(1) : cmdText.trim().split(/\s+/);

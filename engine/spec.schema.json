@@ -163,6 +163,8 @@
         "about": {"type": "string"},
         "management": {"$ref": "#/$defs/management"},
         "startupConfig": {"$ref": "#/$defs/startupConfig"},
+        "shutdown": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}, "description": "interfaces turned off by the administrator (a switch: VLAN interfaces and port-channels; a switch's ports use blocked)"},
+        "descriptions": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1, "pattern": "^[^\\r\\n]+$"}, "description": "one-line notes per interface; no behaviour"},
         "model": {"type": "string", "description": "A hardware model with fixed ports (S8, S24, L3-24, R2, R4, PC, LAPTOP, SERVER; engine/src/models.js). Its ports exist from the start, cabled or not, with the standard names (FastEthernet0/1, GigabitEthernet0/1, Serial0/1/0); an uncabled port is notconnect. Its autoMdix default applies unless the node says otherwise"},
         "autoMdix": {"type": "boolean", "description": "true: this device's ports adapt to the cable, so a straight or crossover copper cable works either way (default false; for a node with a model, the model's default: true on switches and routers)"},
         "ethernet": {"type": "object", "additionalProperties": {"type": "object", "minProperties": 1, "additionalProperties": false,
@@ -173,6 +175,7 @@
         {"if": {"properties": {"kind": {"const": "switch"}}}, "then": {"properties": {
           "ipRouting": {"const": false},
           "blocked": {"type": "array", "items": {"type": "string"}},
+          "vlanIds": {"type": "array", "uniqueItems": false, "items": {"type": "integer", "minimum": 1, "maximum": 4094}, "description": "VLAN numbers that exist without a name"},
           "acl": {"$ref": "#/$defs/acl"},
           "forwardLldp": {"type": "boolean", "description": "true: the switch forwards LLDP frames (bridge group_fwd_mask 0x4000); default false, as in Linux"},
           "monitor": {"type": "object", "description": "Port mirroring (SPAN): session number -> {destination: port, sources: {port: rx|tx|both}}", "additionalProperties": {"type": "object", "required": ["destination", "sources"], "properties": {"destination": {"type": "string"}, "sources": {"type": "object", "additionalProperties": {"enum": ["rx", "tx", "both"]}}}}},

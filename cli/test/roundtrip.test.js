@@ -3,10 +3,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createSession} from "../src/index.js";
 import {engineBackend} from "../src/backends/engine.js";
-import {allSpecs, blankDevice} from "./helpers.js";
+import {allSpecs, blankDevice, dotted} from "./helpers.js";
 
-// The CLI prints defaults away: an OSPF area written as 1 or "0.0.0.0", `preempt: true`. A hand-written spec may spell them out.
-const dotted = a => typeof a === "number" ? `0.0.0.${a}` : a;
+// The CLI prints defaults away: an OSPF area written as 1 or "0.0.0.0", `preempt: true`, split horizon "simple" (the engine's default). A hand-written
+// spec may spell them out. Only spellings the engine reads identically are folded together (engine/src/ospf.js normArea, rip.js `splitHorizon ?? "simple"`);
+// cli/test/roundtrip-nested.test.js pins the forms that matter one by one.
 function canon(node) {
   const n = structuredClone(node);
   if (n.ospf?.networks) n.ospf.networks = n.ospf.networks.map(e => {
@@ -16,6 +17,7 @@ function canon(node) {
   });
   if (n.ospf?.ranges) n.ospf.ranges = n.ospf.ranges.map(r => ({...r, area: dotted(r.area)}));   // `area 1` and `area 0.0.0.1` name the same area
   for (const g of n.vrrp || []) if (g.preempt === true) delete g.preempt;
+  for (const k of ["rip", "ripng"]) if (n[k]?.splitHorizon === "simple") delete n[k].splitHorizon;
   return n;
 }
 

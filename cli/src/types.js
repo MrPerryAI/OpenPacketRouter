@@ -52,6 +52,7 @@ export function aclEndpoint(s) {
   return {addr: a === "any" ? undefined : a, port};
 }
 
+const decimal = (lo, hi) => ({hint: `<${lo}-${hi}>`, help: "Number (decimals allowed)", test: s => /^\d+(\.\d+)?$/.test(s) && +s >= lo && +s <= hi, normalize: s => +s});
 const uint = (lo, hi) => ({hint: `<${lo}-${hi}>`, help: "Number", test: s => /^\d+$/.test(s) && +s >= lo && +s <= hi, normalize: s => +s});
 
 /** Interface names: a known port (exact, or a unique prefix of one), or a new name where the device allows it. */
@@ -95,6 +96,8 @@ export const TYPES = {
   "ipv6-prefix": {hint: "X:X::X/M", help: "IPv6 network and prefix length", test: isCidr6},
   "vlan-id": {...uint(1, 4094), help: "VLAN number"},
   "vlan-list": {hint: "VLAN-LIST", help: "VLANs, like 10,20,30-35", test: s => parseVlanList(s) !== null, normalize: parseVlanList},
+  "star": {hint: "*", help: "Everything (type *)", test: s => s === "*"},
+  "ping-options": {hint: "OPTIONS", help: "repeat COUNT, size BYTES, source ADDRESS|INTERFACE, in any order", test: () => true, rest: true},
   "rest": {hint: "TEXT", help: "Text through the end of the command", test: () => true, rest: true},
   "line-text": {hint: "TEXT", help: "Text through the end of the command", test: () => true, rest: true, literal: true},
   "acl-standard": {hint: "<1-99>", help: "Standard access list number", test: s => /^[1-9]\d?$/.test(s)},
@@ -129,7 +132,7 @@ export const TYPES = {
   "http-path": {hint: "/PATH", help: "URL path, like /about", test: s => /^\/[^\s%]*$/.test(s)},
   "page-text": {hint: "TEXT", help: "Page text in one word: write spaces as %20 and line breaks as %0A", test: s => { try { decodeURIComponent(s); return s.length > 0; } catch { return false; } }},
   "bit": {...uint(0, 1), help: "0 or 1"},
-  "millis": {...uint(0, 60000), help: "Milliseconds"},
+  "millis": {...decimal(0, 60000), help: "Milliseconds (decimals allowed)"},
   "seconds": {...uint(1, 31536000), help: "Seconds"},
   "bytes": {...uint(1, 1e9), help: "Bytes"},
 };
@@ -138,5 +141,7 @@ export function typeOf(name) {
   if (TYPES[name]) return TYPES[name];
   const m = /^uint:(\d+)-(\d+)$/.exec(name);
   if (m) return (TYPES[name] = uint(+m[1], +m[2]));
+  const d = /^decimal:(\d+)-(\d+)$/.exec(name);
+  if (d) return (TYPES[name] = decimal(+d[1], +d[2]));
   return null;
 }

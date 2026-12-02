@@ -305,7 +305,7 @@ export class IpNode extends Device {
   /** Add interface n with address cidr ("dhcp": the address comes from DHCP, dhcp.js). "eth0.10" is an
    *  802.1Q subinterface: it shares eth0's MAC and cable, and sends and receives VLAN 10 tagged frames. */
   addAddr(n, cidr, extra = {}) {
-    const addr = cidr === "dhcp" ? {dhcp: true} : (c => ({ip: c.ip, prefix: c.prefix, net: c.net, mask: c.mask}))(parseCidr(cidr));
+    const addr = cidr === null ? {} : cidr === "dhcp" ? {dhcp: true} : (c => ({ip: c.ip, prefix: c.prefix, net: c.net, mask: c.mask}))(parseCidr(cidr));
     const m = !extra.svi && n.match(/^([^.]+)\.(\d+)$/);
     if (m) { const parent = this.ifaces[m[1]] || this.addIface(m[1]); extra = {...extra, parent: m[1], vid: +m[2], mac: parent.mac}; }
     else if (this.ifaces[n]) return Object.assign(this.ifaces[n], addr);   // a parent created earlier for its subinterface
@@ -314,6 +314,7 @@ export class IpNode extends Device {
   /** Out a logical interface: subinterfaces tag onto their parent's cable; SVIs go into their switch. */
   send(ifname, f) {
     const i = this.ifaces[ifname];
+    if (i.adminDown) return;
     if (i.svi) return i.svi.fromStack(i.vid, f);
     if (i.parent) return super.send(i.parent, {...f, vlan: i.vid});
     if (i.serial) return this.serialOut(i, f);
@@ -328,13 +329,13 @@ export class IpNode extends Device {
     this.log(enc, `${enc.toUpperCase()} frame out ${i.name}: ${describe(f)}`);
     super.send(i.name, {type: enc, proto: "ipv4", header, ip: f.ip});
   }
-  owns(ip) { return Object.values(this.ifaces).some(i => i.ip === ip) || !!(this.vrrp && this.vrrp.owns(ip)); }
+  owns(ip) { return Object.values(this.ifaces).some(i => i.ip === ip && !i.adminDown) || !!(this.vrrp && this.vrrp.owns(ip)); }
   flush() { this.arp.clear(); this.pending.clear(); if (this.v6) this.v6.flush(); }   // conntrack (nat.js) survives, like Linux
 
   /** An interface whose cable is down (administratively, on both ends) has no connected route, and the static routes through it are not installed (zebra
    *  withdraws them, they are back with the cable). */
   linkUp(i) {
-    if (!i) return false;
+    if (!i || i.adminDown || (i.parent && this.ifaces[i.parent]?.adminDown)) return false;   // `shutdown` in the spec: down whatever the cable does
     if (i.svi) return i.svi.bridgePorts().some(p => i.svi.ifaces[p].link?.up && i.svi._fwd(p) && i.svi.vcfg(p).member.has(i.vid));
     const port = i.parent ? this.ifaces[i.parent] : i;
     return port.link ? port.link.up !== false : !port.fixed;   // a fixed (model) port with no cable has no carrier; a dynamic interface with no cable counts as up, as it always did
@@ -393,6 +394,7 @@ export class IpNode extends Device {
       f = {...f}; delete f.vlan; ifname = sub.name;
     }
     const i = this.ifaces[ifname];
+    if (i.adminDown) return;
     if (f.dst !== i.mac && f.dst !== BROADCAST_MAC && !(this.vrrp && this.vrrp.accepts(ifname, f.dst)) && !(this.v6 && f.type === "ipv6" && this.v6.joined(ifname, f.dst)) && !(f.dst === RIP_MAC && this.rip && this.rip.joined(ifname)) && !(this.ospf && ((f.dst === OSPF_ALL_SPF_MAC && this.ospf.joined(ifname, OSPF_ALL_SPF)) || (f.dst === OSPF_ALL_DR_MAC && this.ospf.joined(ifname, OSPF_ALL_DR))))) return;   // NIC filter
     if (this.rawHook && this.rawHook(ifname, f)) return;              // a raw-socket client (DHCP, dhcp.js)
     if (f.type === "arp") return this.onArp(ifname, f.arp);
@@ -458,7 +460,7 @@ export class IpNode extends Device {
     this.net._local(this, p);
     if (p.proto === "icmp" && p.icmp.type === 8) {
       this.log("echo-reply", `answering ping from ${p.src}`);
-      return this.sendIp({src: p.dst, dst: p.src, ttl: 64, proto: "icmp", icmp: {type: 0, code: 0, id: p.icmp.id, seq: p.icmp.seq}});
+      return this.sendIp({src: p.dst, dst: p.src, ttl: 64, proto: "icmp", icmp: {type: 0, code: 0, id: p.icmp.id, seq: p.icmp.seq, ...(p.icmp.size !== undefined ? {size: p.icmp.size} : {})}});   // the answer is as long as the question
     }
     if (p.proto === "icmp" && p.icmp.type === 3) tcpIcmpError(this, p);
     if (p.proto === "vrrp") { if (this.vrrp) this.vrrp.receive(ifname, p); return; }
@@ -562,6 +564,18 @@ export class Network {
     const next = l.reason ? false : up;
     l.requestedUp = up; l.up = next;   // a link that is down because of its cable or its serial line stays down until the spec changes
     for (const e of [iface, iface.peer]) this._forDevice(e.node, () => e.node.linkChange(e.name, l.up));   // switches running STP react to carrier
+  }
+  /** Hold cables down for what the administrator did: a cable in `cut` (Studio, unplugged), or an end whose interface is `shutdown` in the spec.
+   *  Only cables whose held state changes are touched (a port that port security err-disabled stays down). `notify` tells the devices
+   *  (a running network); without it the state is set silently (a network not started yet). */
+  syncAdmin(cut = new Set(), notify = false) {
+    for (const l of this.links) {
+      const held = cut.has(l.id) || !!l.a.adminDown || !!l.b.adminDown;
+      if (!!l.held === held) continue;
+      l.held = held;
+      if (notify) this.setLink(`${l.a.node.name}:${l.a.name}`, !held);
+      else if (held) { l.requestedUp = false; l.up = false; } else { l.requestedUp = true; l.up = !l.reason; }
+    }
   }
   /** Every cable's state for a front end: [{index, name, a, b, cable, media, up, reason, speed, serial}]. `up` is false for a cut cable and for a
    *  wrong cable (then `reason` says why); `speed` is bits/s when the cable limits it (fiber, serial), else null. */
@@ -739,6 +753,13 @@ export class Network {
     }
     for (const [from, to] of spec.consoles || []) net.consoles.push({from, to});
     for (const n of spec.nodes) if (n.kind === "switch") for (const [name, c] of Object.entries(n.channels || {})) net.node(n.name).addChannel(name, c.ports, {rate: c.rate});
+    // shutdown: an SVI or a router/host/server interface is administratively down; a port-channel drops everything (as a blocked port does)
+    for (const n of spec.nodes) for (const name of n.shutdown || []) {
+      const d = net.node(n.name);
+      if (n.kind === "switch") { if (d.channels.has(name)) d.blocked.add(name); else if (d.l3?.ifaces[name]) d.l3.ifaces[name].adminDown = true; }
+      else if (d.ifaces[name]) d.ifaces[name].adminDown = true;
+    }
+    net.syncAdmin();
     return net;
   }
 }

@@ -123,7 +123,7 @@ test("trunk edits and show, VLAN names, and forwarding on the existing L3 switch
   const p = "tr0";
   apply(s, "no ip routing", "vlan 123", "name LAB", "interface " + p, "switchport mode trunk", "switchport trunk native vlan 10",
     "switchport trunk allowed vlan 10,20", "switchport trunk allowed vlan add 20,30-31",
-    "switchport trunk allowed vlan remove 10,30", "switchport nonegotiate");
+    "switchport trunk allowed vlan remove 10,30", "switchport trunk allowed vlan 20,31");
   const row = s.exec("do show interfaces trunk | json").json.find(r => r.port === p);
   assert.deepEqual(row.allowed, [20,31]);
   assert.equal(row.nativeAllowed, false);
@@ -154,4 +154,23 @@ test("interfaces report Ethernet settings and deterministic duplex mismatch", ()
   assert.match(roundTrip(b, "R"), / speed 100/);
   apply(s, "duplex auto", "speed auto");
   assert.equal(s.exec("do show interfaces lan | json").json.duplexMismatch, false);
+});
+
+test("switchport nonegotiate is refused with the reason (dynamic trunking is not modelled), not silently accepted", () => {
+  const spec = lab("l3-switch"), device = spec.nodes.find(n => n.kind === "switch").name;
+  const s = config(engineBackend(spec), device);
+  apply(s, "interface tr0", "switchport mode trunk");
+  assert.match(s.exec("switchport nonegotiate").output, /^% Dynamic trunking is not modelled: trunks are always static/);
+  assert.match(s.exec("no switchport nonegotiate").output, /^% Dynamic trunking is not modelled/);
+});
+
+test("shape, delay and loss on a subinterface or an SVI are refused and say where to set them", () => {
+  const b = engineBackend(lab("intervlan-roas")), s = config(b, "R");
+  s.exec("interface eth0.10");
+  assert.match(s.exec("delay 5").output, /^% eth0\.10 is a subinterface: it shares the cable of eth0/);
+  assert.match(s.exec("shape rate 1mbit burst 3000 limit 4000").output, /subinterface/);
+  assert.match(s.exec("loss pattern 1 0 1 0").output, /subinterface/);
+  s.exec("exit"); s.exec("interface eth0"); assert.equal(s.exec("delay 5").output, "");
+  const sw = config(engineBackend(lab("l3-switch")), "SW1");
+  sw.exec("interface vlan10"); assert.match(sw.exec("delay 5").output, /^% vlan10 is a logical interface/);
 });
