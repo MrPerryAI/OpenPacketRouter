@@ -3,6 +3,8 @@
   "about": "Startup configuration, line authentication, device identity, time and remote terminals.",
   "commands": [
     {"modes": ["priv"], "syntax": "copy running-config startup-config", "handler": "session.write", "help": {"copy": "Copy a configuration", "running-config": "Use the current settings", "startup-config": "Keep a copy for the next boot"}},
+    {"modes": ["priv"], "syntax": "copy startup-config running-config", "handler": "session.load-startup", "help": {"copy": "Copy a configuration", "startup-config": "The saved settings", "running-config": "Load the saved settings as the running ones (replacing them; the device does not restart)"}},
+    {"modes": ["priv"], "syntax": "write erase", "handler": "session.erase-startup", "help": {"write": "Save the configuration", "erase": "Discard the saved settings (the device keeps running as it is; the next reload boots with no settings)"}},
     {"modes": ["priv"], "syntax": "show startup-config", "handler": "show.startup-config", "help": {"startup-config": "Show the saved settings used at boot"}},
     {"modes": ["priv"], "syntax": "erase startup-config", "handler": "session.erase-startup", "help": {"erase": "Remove a stored configuration", "startup-config": "Discard the saved settings"}},
     {"modes": ["priv"], "syntax": "reload", "handler": "session.reload", "help": {"reload": "Restart this device and load its saved settings"}},

@@ -188,3 +188,22 @@ test("opr-cli -c redacts password replies and persists startup on disk", () => {
     assert.doesNotMatch(refused.stdout, /wrong-one|wrong-two|wrong-three|show clock/);
   } finally { rmSync(home, {recursive: true, force: true}); }
 });
+
+test("startup: write saves what show running-config shows (descriptions, shutdown, bare VLANs); write erase and copy startup-config running-config", () => {
+  const b = engineBackend(lab), s = createSession(b, "R1", {mode: "priv"});
+  execute(s, "configure terminal", "interface eth0", "description uplink to the school core", "shutdown", "end");
+  const running = execute(s, "show running-config").output;
+  assert.match(running, / description uplink to the school core\n shutdown/);
+  execute(s, "write");
+  assert.equal(b.spec().nodes.find(n => n.name === "R1").startupConfig.node.descriptions.eth0, "uplink to the school core");
+  execute(s, "configure terminal", "interface eth0", "no shutdown", "no description", "end");
+  assert.doesNotMatch(execute(s, "show running-config").output, /uplink to the school core/);
+  assert.match(execute(s, "copy startup-config running-config").output, /replaced/);
+  const settings = t => t.split("\n").filter(l => !/^(startup-config snapshot|!$)/.test(l)).join("\n");
+  assert.equal(settings(execute(s, "show running-config").output), settings(running), "the saved settings are the running ones again");
+  execute(s, "write erase");
+  assert.equal(execute(s, "show startup-config | json").json, null);
+  assert.match(execute(s, "copy startup-config running-config").output, /No startup configuration is saved/);
+  assert.equal(execute(s, "reload").output, "Reloaded R1.");
+  assert.doesNotMatch(execute(s, "enable", "show running-config").output, /uplink|shutdown/);
+});

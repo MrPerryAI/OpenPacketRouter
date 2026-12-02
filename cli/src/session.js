@@ -162,6 +162,13 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       if (!backend.save) return {out: "% There is no startup store on this backend."};
       return {out: backend.save() === false ? "% Saving failed." : "Configuration saved."};
     },
+    "session.load-startup": () => {
+      if (!backend.loadStartup) return {out: "% There is no startup store on this backend."};
+      const old = s.device, name = backend.loadStartup(old);
+      if (name === false) return {out: "No startup configuration is saved."};
+      if (name !== old) renamed(old, name);
+      return {out: "Running configuration replaced by the saved one.", changed: "spec"};
+    },
     "session.erase-startup": () => {
       backend.eraseStartup(s.device);
       return {out: "Startup configuration erased.", changed: "spec"};
