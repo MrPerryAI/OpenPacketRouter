@@ -50,3 +50,29 @@ test("hostname never breaks cabling: pings still cross after a rename", () => {
   const pc = createSession(b, "PC1", {mode: "priv"});
   assert.match(run(pc, "ping 10.0.0.1").output, /[1-9]\d* received|bytes from|reply|ok/i);
 });
+
+test("copy startup-config running-config merges: what was added after the save stays, saved values come back", () => {
+  const b = engineBackend(example("routed-lan-dns")), name = b.devices().find(d => b.kind(d) === "router"), s = createSession(b, name, {mode: "priv"});
+  const port = b.ports(name)[0];
+  run(s, "configure terminal", `interface ${port}`, "description before", "end", "write memory");
+  run(s, "configure terminal", `interface ${port}`, "description after", "exit", "ip route 10.99.0.0 255.255.0.0 " + "10.0.0.250", "end");
+  run(s, "configure terminal", "banner motd #later#", "end");
+  const routes = run(s, "show running-config").output.match(/ip route 10\.99/g);
+  run(s, "copy startup-config running-config");
+  const text = run(s, "show running-config").output;
+  assert.match(text, /description before/, "a value both set takes the saved one");
+  assert.match(text, /banner motd/, "a setting only the running configuration has is kept");
+  assert.equal((text.match(/ip route 10\.99/g) || []).length, (routes || []).length, "added routes stay");
+});
+
+test("save never loses an accepted empty DHCP pool: write, show startup-config and reload keep it", () => {
+  const b = engineBackend(example("routed-lan-dns")), name = b.devices().find(d => b.kind(d) === "router"), s = createSession(b, name, {mode: "priv"});
+  run(s, "configure terminal", "ip dhcp pool LABPOOL", "end");
+  assert.match(run(s, "show running-config").output, /ip dhcp pool LABPOOL/);
+  run(s, "write memory");
+  assert.match(run(s, "show running-config").output, /ip dhcp pool LABPOOL/, "running keeps it after the save");
+  assert.match(run(s, "show startup-config").output, /ip dhcp pool LABPOOL/, "the saved configuration has it");
+  run(s, "reload");
+  run(s, "enable");
+  assert.match(run(s, "show running-config").output, /ip dhcp pool LABPOOL/, "a reload boots it back");
+});

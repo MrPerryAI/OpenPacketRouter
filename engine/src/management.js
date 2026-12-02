@@ -204,7 +204,7 @@ export function startupProblems(value, kind) {
       typeof value.node.name !== "string" || !value.node.name || value.node.name.includes(":") ||
       !["switch", "router", "host", "server"].includes(value.node.kind) || (kind && value.node.kind !== kind))
     return [["node", "expected a saved node of the same kind without a nested startupConfig"]];
-  const out = objectProblems(value, {node: () => true, ports: object});
+  const out = objectProblems(value, {node: () => true, ports: object, pending: object});   // pending: CLI settings the spec cannot hold yet (a DHCP pool without its range), by model section
   if (value.node.hostname !== undefined && !validHostname(value.node.hostname)) out.push(["node.hostname", "hostname must start with a letter and use letters, digits, hyphens or underscores"]);
   if (value.node.management !== undefined) out.push(...managementProblems(value.node.management, hostnameOf(value.node)).map(([key, msg]) => [`node.management.${key}`, msg]));
   if (object(value.ports)) for (const [port, cfg] of Object.entries(value.ports)) {

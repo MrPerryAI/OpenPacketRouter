@@ -604,6 +604,32 @@ export function engineBackend(init, opts = {}) {
     const n = node(device);
     return Object.hasOwn(n, "startupConfig") ? n.startupConfig : initial.get(device) ?? captureStartup(spec(), device);
   };
+  // Settings the spec cannot hold yet (a DHCP pool still without its range ...) live only in the model the CLI last applied.
+  // A save keeps them with the snapshot (`pending`, by model section) so that write, show startup-config and reload do not lose them.
+  const pendingOf = device => {
+    const c = cache.get(device);
+    if (!c || c.key !== keyOf()) return {};
+    const rebuilt = modelFromSpec(spec(), device, {cut: cut()}), out = {};
+    for (const [k, v] of Object.entries(c.model)) if (k !== startupKey && JSON.stringify(v) !== JSON.stringify(rebuilt[k])) out[k] = clone(v);
+    return out;
+  };
+  /** The model a snapshot boots: its spec as a model, with the pending sections laid back over it. */
+  const bootModel = (boot, device, saved) => {
+    const model = modelFromSpec(boot, device, {cut: cut()});
+    for (const [k, v] of Object.entries(saved.pending || {})) model[k] = clone(v);
+    return model;
+  };
+  // `copy startup-config running-config` merges like applying the saved commands one by one: things the running
+  // configuration has and the saved one lacks stay; lists gain entries; a value both set takes the saved one.
+  const mergeModels = (running, saved) => {
+    if (Array.isArray(running) && Array.isArray(saved)) return [...running, ...saved.filter(x => !running.some(y => JSON.stringify(y) === JSON.stringify(x)))];
+    if (running && saved && typeof running === "object" && typeof saved === "object" && !Array.isArray(running) && !Array.isArray(saved)) {
+      const out = {...running};
+      for (const [k, v] of Object.entries(saved)) out[k] = k in running ? mergeModels(running[k], v) : clone(v);
+      return out;
+    }
+    return clone(saved);
+  };
   function install(next) {
     if (hosted && o.setSpec) return o.setSpec(next) || [];
     mine = next;
@@ -632,13 +658,22 @@ export function engineBackend(init, opts = {}) {
     now,
     exportSpec: exportedSpec,
     resetManagement() { initial.clear(); clocks.clear(); cache.clear(); baseline.clear(); dropNetwork(); },
-    saveStartup(device) { storeStartup(device, captureStartup(spec(), device)); },
+    saveStartup(device) {
+      const pending = pendingOf(device), model = cache.get(device)?.model, snapshot = captureStartup(spec(), device);
+      if (Object.keys(pending).length) snapshot.pending = pending;
+      storeStartup(device, snapshot);
+      if (model && Object.keys(pending).length) {   // the running configuration keeps what the spec cannot hold
+        const fresh = modelFromSpec(spec(), device, {cut: cut()}), kept = clone(model);
+        if (Object.hasOwn(fresh, startupKey)) kept[startupKey] = fresh[startupKey]; else delete kept[startupKey];
+        cache.set(device, {key: keyOf(), model: kept});
+      }
+    },
     eraseStartup(device) { storeStartup(device, null); },
     showStartup(device) {
       const saved = startup(device);
       if (!saved) return {text: "No startup configuration is saved.", json: null};
       const boot = bootSpec(spec(), device, saved);
-      const model = modelFromSpec(boot, device);
+      const model = bootModel(boot, device, saved);
       delete model[startupKey];
       return {text: runningConfig(model, {kind: saved.node.kind, ports: portsOf(boot, device)}), json: publicConfig(model)};
     },
@@ -646,11 +681,12 @@ export function engineBackend(init, opts = {}) {
     loadStartup(device) {
       const saved = startup(device);
       if (!saved) return false;
-      const next = bootSpec(spec(), device, saved), errors = validateSpec(next).errors;
+      const boot = bootSpec(spec(), device, saved), errors = validateSpec(boot).errors;
       if (errors.length) throw new Error(`Cannot load the saved configuration: ${errors[0].message}`);
-      const errs = install(next);
+      const running = this.getConfig(device), merged = mergeModels(running, bootModel(boot, device, saved));
+      if (Object.hasOwn(running, startupKey)) merged[startupKey] = running[startupKey]; else delete merged[startupKey];
+      const errs = this.setConfig(device, merged);
       if (errs.length) throw new Error(errs.join("\n"));
-      cache.delete(device);
       return true;
     },
     reload(device) {
@@ -672,6 +708,7 @@ export function engineBackend(init, opts = {}) {
       }
       this.resetClock(device);
       cache.delete(device);
+      if (Object.keys(saved.pending || {}).length) cache.set(device, {key: keyOf(), model: bootModel(spec(), device, saved)});
       return hostnameOf(node(device));
     },
     clock(device, setting) {
