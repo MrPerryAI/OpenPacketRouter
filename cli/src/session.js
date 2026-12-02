@@ -26,18 +26,95 @@ const joinRange = words => words.length > 3 && abbrOf(words[0], "interface", 2) 
 export const PROMPTS = {user: ">", priv: "#", config: "(config)#", "config-if": "(config-if)#", "config-router": "(config-router)#", "config-ospf": "(config-router)#", "config-ripng": "(config-router)#",
   "config-vlan": "(config-vlan)#", "config-dhcp": "(config-dhcp)#", "config-acl": "(config-acl)#", "config-line": "(config-line)#"};
 const CONFIG_MODES = new Set(["config", "config-if", "config-router", "config-ospf", "config-ripng", "config-vlan", "config-dhcp", "config-acl", "config-line"]);
+const SELECTION = ["iface", "range", "pool", "vlan", "router", "acl", "line"];
+const PIPE_HELP = [
+  ["json", "Format the original data as JSON"],
+  ["include", "Keep lines matching a regular expression (teaching model)"],
+  ["exclude", "Drop lines matching a regular expression (teaching model)"],
+  ["begin", "Start at the first matching line (teaching model)"],
+  ["section", "Keep matching blocks and their indented lines (teaching model)"],
+];
+const isComplete = (candidate, words) => candidate.complete || candidate.c.tokens.length === words.length;
+
+// Teaching model: IOS-style filters use case-sensitive JavaScript regular expressions.
+// A whitespace-delimited pipe outside a group or character class starts the next filter.
+function splitPipes(text) {
+  const separator = /\s+\|\s*/.exec(text);
+  if (!separator) return [text];
+  const parts = [text.slice(0, separator.index)];
+  let start = separator.index + separator[0].length, group = 0, inClass = false;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "\\") { i++; continue; }
+    if (ch === "[") inClass = true;
+    if (ch === "]") inClass = false;
+    if (inClass) continue;
+    if (ch === "(") group++;
+    if (ch === ")" && group) group--;
+    if (ch === "|" && !group && /\s/.test(text[i - 1] || "") && (i === text.length - 1 || /\s/.test(text[i + 1]))) {
+      parts.push(text.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(text.slice(start));
+  return parts;
+}
+
+export function filterPatternStarted(text) {
+  const parts = splitPipes(text);
+  return parts.length > 1 && /^\s*(\S+)\s/.test(parts.at(-1)) && !/^j(?:s(?:o(?:n)?)?)?$/i.test(parts.at(-1).trimStart().split(/\s+/)[0]);
+}
+
+function parsePipes(pipes) {
+  return pipes.map(pipe => {
+    const [, word = "", pattern] = /^(\S+)(?:\s+([\s\S]+))?$/.exec(pipe.trim()) || [];
+    const choices = PIPE_HELP.filter(([name]) => word && name.startsWith(word.toLowerCase()));
+    if (choices.length > 1) throw new Error('Ambiguous command at "' + word + '" (' + choices.map(([name]) => name).join(", ") + ')');
+    if (!choices.length) throw new Error('Invalid input filter "' + word + '". Use json, include, exclude, begin or section.');
+    const [[name]] = choices;
+    if (name === "json") {
+      if (pattern) throw new Error("Invalid input after json");
+      return {name};
+    }
+    if (!pattern) throw new Error("Incomplete command. " + name + " needs a regular expression.");
+    try { return {name, regex: new RegExp(pattern)}; }
+    catch { throw new Error("Invalid regular expression for " + name); }
+  });
+}
+
+function filterOutput(out, json, {name, regex}) {
+  if (name === "json") return JSON.stringify(json, null, 2);
+  const lines = out.split("\n");
+  const matches = line => regex.test(line);
+  if (name === "include") return lines.filter(matches).join("\n");
+  if (name === "exclude") return lines.filter(line => !matches(line)).join("\n");
+  if (name === "begin") {
+    const first = lines.findIndex(matches);
+    return first < 0 ? "" : lines.slice(first).join("\n");
+  }
+  const sections = [];
+  let selected = false;
+  for (const line of lines) {
+    if (!line.trim() || /^\s*!/.test(line)) { selected = false; continue; }
+    if (!/^\s/.test(line)) selected = matches(line);
+    if (selected) sections.push(line);
+  }
+  return sections.join("\n");
+}
 
 const compiled = new WeakMap();
 const tableFor = defs => { if (!compiled.has(defs)) compiled.set(defs, compile(defs)); return compiled.get(defs); };
 
 const registries = new WeakMap();
 
-export function createSession(backend, device, {definitions = DEFINITIONS, mode = "user", authenticate = mode === "user"} = {}) {
+export function createSession(backend, device, {definitions = DEFINITIONS, mode = "user", authenticate = mode === "user", interactive = false} = {}) {
   const table = tableFor(definitions), now = backend.now || Date.now;
   if (!registries.has(backend)) registries.set(backend, new Set());
   const registry = registries.get(backend);
+  // Teaching model: terminal settings and recall belong to a console or remote session.
+  const terminalDefaults = () => ({length: interactive ? 24 : 0, width: 80, historySize: 10});
   const frame = (name, mode, line, parent = null) => ({
-    device: name, mode, lineType: line, parent, history: [], lastInput: now(), auth: null, invalidate,
+    device: name, mode, lineType: line, parent, history: [], terminal: terminalDefaults(), lastInput: now(), auth: null, invalidate,
   });
   const root = frame(device, mode, "console");
   let s = root, closed = false;
@@ -46,7 +123,14 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   const greeting = initialSettings.banner || "";
   backend.clock?.(device, initialSettings.clock);
   const line = () => settings()[s.lineType];
-  const clearSelection = () => { s.iface = s.range = s.pool = s.vlan = s.router = s.acl = s.line = null; };
+  const clearSelection = () => { for (const key of SELECTION) s[key] = null; };
+  const trimHistory = () => s.history.splice(0, Math.max(0, s.history.length - s.terminal.historySize));
+  const endConfig = () => {
+    if (closed || s.auth || !CONFIG_MODES.has(s.mode)) return false;
+    s.mode = "priv";
+    clearSelection();
+    return true;
+  };
   const close = () => {
     for (let current = s; current; current = current.parent) registry.delete(current);
     closed = true;
@@ -87,6 +171,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   }
   const sessionView = {
     history: () => [...s.history],
+    terminal: () => ({...s.terminal}),
     users: name => [...registry].filter(entry => entry.device === name && now() < idleAt(entry)).map(entry => ({
       line: entry.lineType, username: entry.username ?? null,
     })),
@@ -97,16 +182,20 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   /** "do …" in a configuration mode runs a privileged command. */
   const split = words => CONFIG_MODES.has(s.mode) && words.length && words[0].toLowerCase() === "do" ? {mode: "priv", words: words.slice(1)} : {mode: s.mode, words};
   const cmdsFor = m => available(table, m, kind());
-  const errorText = (r, words, text, cmds) => {
-    if (r.error === "ambiguous") return `% Ambiguous: "${words[r.at]}" could be ${r.options.join(", ")}`;
+  const ambiguous = (r, words) => '% Ambiguous command at "' + words[r.at] + '" (' + r.options.join(", ") + ')';
+  const invalid = (raw, at, reason = "unrecognized word") => {
+    const token = [...raw.matchAll(/\S+/g)][at];
+    return " ".repeat(prompt().length + (token?.index ?? raw.length)) + "^\n% Invalid input: " + reason;
+  };
+  const errorText = (r, words, raw, offset, cmds) => {
+    if (r.error === "ambiguous") return ambiguous(r, words);
     const before = walk(cmds, words.slice(0, r.at), ctx());
     const ports = backend.ports(s.device);
     if (!before.error && before.live.some(x => x.c.tokens[r.at]?.type === TYPES.ifname))
-      return `% No interface ${words[r.at]} on ${s.device} (it has ${ports.length > 12 ? `${ports.length} ports, ${ports[0]} to ${ports[ports.length - 1]}` : ports.join(", ") || "none"})`;
+      return invalid(raw, r.at + offset, `No interface ${words[r.at]} on ${s.device} (it has ${ports.length > 12 ? `${ports.length} ports, ${ports[0]} to ${ports[ports.length - 1]}` : ports.join(", ") || "none"})`);
     if (!before.error && before.live.some(x => x.c.tokens[r.at]?.type === TYPES.ifrange))
-      return `% Not a range of interfaces on ${s.device}: ${parseRange(words[r.at], ctx()).error}`;
-    const col = text.indexOf(words[r.at], words.slice(0, r.at).join(" ").length);
-    return `${" ".repeat(prompt().length + Math.max(0, col))}^\n% Unknown word at '^'`;
+      return invalid(raw, r.at + offset, `Not a range of interfaces on ${s.device}: ${parseRange(words[r.at], ctx()).error}`);
+    return invalid(raw, r.at + offset);
   };
 
   function run(c, values, m) {
@@ -119,7 +208,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     const h = HANDLERS[name];
     if (!h) return {out: `% No handler ${name} (a bug in the command definitions)`};
     const before = backend.getConfig(s.device), model = clone(before);
-    const sel = {iface: s.iface, range: s.range, pool: s.pool, vlan: s.vlan, router: s.router, acl: s.acl, line: s.line};
+    const sel = Object.fromEntries(SELECTION.map(key => [key, m === "config" && s.mode !== m ? null : s[key]]));
     // In `interface range`, every interface command runs once per port, on the same copy of the model: all of them or none.
     const each = m === "config-if" && s.range ? s.range : [null];
     for (const port of each) {
@@ -136,11 +225,16 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     }
     if (name === "management.clock") backend.resetClock?.(s.device);
     Object.assign(s, sel);
-    if (c.enter) s.mode = c.enter;
+    if (c.enter) s.mode = c.enter; else if (CONFIG_MODES.has(m)) s.mode = m;   // `do` (m is priv) leaves the config mode alone
     return {changed};
   }
 
   const SESSION = {
+    "session.terminal": ([value], setting) => {
+      s.terminal[setting] = value;
+      trimHistory();
+      return {};
+    },
     "session.enable": () => {
       const credential = settings().enable;
       if (!credential) { s.mode = "priv"; return {}; }
@@ -154,7 +248,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       if (s.mode === "config") s.mode = "priv"; else { s.mode = "config"; clearSelection(); }
       return {};
     },
-    "session.end": () => { s.mode = "priv"; clearSelection(); return {}; },
+    "session.end": () => { endConfig(); return {}; },
     "session.write": () => {
       if (backend.saveStartup) {
         backend.saveStartup(s.device);
@@ -182,7 +276,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       for (const entry of [...registry]) if (entry !== rebooting && entry.device === name && entry.invalidate !== invalidate && registry.has(entry))
         entry.invalidate(entry);
       if (s.parent) return {out: `Reloaded ${name}. ${disconnect()}`, changed: "reload"};
-      s.mode = "user"; s.lastInput = now(); s.username = null; s.history.length = 0; registry.delete(s); clearSelection();
+      s.mode = "user"; s.lastInput = now(); s.username = null; s.history.length = 0; s.terminal = terminalDefaults(); registry.delete(s); clearSelection();
       startConsole(true);
       return {out: [`Reloaded ${name}.`, settings().banner].filter(Boolean).join("\n"), changed: "reload"};
     },
@@ -343,7 +437,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     const rawWords = text.split(/\s+/);
     const literalPipe = rawWords.at(-1) === "|" && rawWords.length >= 2 &&
       walk(cmdsFor(s.mode), rawWords, ctx()).live?.some(({c}) => c.tokens.length === rawWords.length && c.tokens.at(-1).type?.allowKeywordAtEnd);
-    let [cmdText, ...pipes] = isTail || literalPipe ? [text] : text.split(/\s+\|\s*/);
+    let [cmdText, ...pipes] = isTail || literalPipe ? [text] : splitPipes(text);
     // A literal tail (classic: access-list remark TEXT) keeps spaces and punctuation, including pipe characters.
     const words0 = cmdText.trim().split(/\s+/);
     const literalIn = m => CONFIG_MODES.has(s.mode) && !isTail && walk(cmdsFor(m), words0, ctx()).live?.find(({c}) => c.tokens.at(-1)?.type?.literal);
@@ -352,72 +446,79 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     if (rawTail) { cmdText = text; pipes = []; }
     const wordsOf = isTail ? tail.slice(1) : cmdText.trim().split(/\s+/);
     const sp = split(wordsOf), mode = sp.mode, words = joinRange(sp.words);
-    if (!words.length) return {output: "% Command is incomplete", changed: null};
+    const offset = wordsOf.length - sp.words.length;
+    if (!words.length) return {output: "% Incomplete command", changed: null};
     let use = mode, r = walk(cmdsFor(mode), words, ctx());
-    // A config-mode command typed in a sub-mode runs in config mode (and leaves the sub-mode).
-    if ((r.error || !r.live.some(x => x.complete || x.c.tokens.length === words.length)) && mode !== "config" && mode !== "priv" && CONFIG_MODES.has(mode)) {
-      const r2 = walk(cmdsFor("config"), words, ctx());
-      if (!r2.error && r2.live.some(x => x.complete || x.c.tokens.length === words.length)) { r = r2; use = "config"; }
+    // Teaching model: try global config when the current submode cannot execute the line.
+    if (canFallback(mode) && r.error !== "ambiguous" && !r.live?.some(x => isComplete(x, words))) {
+      const global = walk(cmdsFor("config"), words, ctx());
+      if (global.live?.some(x => isComplete(x, words)) ||
+          (r.error === "unknown" && (global.error !== "unknown" || global.at > r.at))) {
+        r = global;
+        use = "config";
+      }
     }
-    const full = r.error ? [] : r.live.filter(x => x.complete || x.c.tokens.length === words.length);
+    const full = r.live?.filter(x => isComplete(x, words)) || [];
     const credential = full[0]?.c.handler === "management.credential" || full[0]?.c.handler.startsWith("management.credential:");
-    if (text.endsWith("?") && !credential && !(isTail && full.length) && (!rawTail || /\s\?$/.test(text))) return {output: help(text), changed: null};
-    if (!credential && !/^startup-config\s/i.test(text)) s.history.push(text);
+    if (text.endsWith("?") && !filterPatternStarted(text.slice(0, -1)) && !credential && !(isTail && full.length) && (!rawTail || /\s\?$/.test(text))) return {output: help(text), changed: null};
+    if (!credential && !/^startup-config\s/i.test(text)) { s.history.push(text); trimHistory(); }
+    if (offset && full.length && ["session.configure", "session.exit", "session.disable"].includes(full[0].c.handler))
+      return {output: "% Use a configuration-mode command to change modes", changed: null};
     if (r.error) {
-      if (r.error === "unknown" && r.at === 0 && words.length === 1 &&
+      if (!offset && r.error === "unknown" && r.at === 0 && words.length === 1 &&
           (mode === "user" || mode === "priv") && !settings().noDomainLookup && /^[a-z0-9][a-z0-9.-]*$/i.test(words[0])) {
         // A word that is not a command might be a host name: ask the name server for real (a DNS query on the wire), or say that there is none to ask.
         const domain = settings().domainName;
         const host = domain && !words[0].includes(".") ? `${words[0]}.${domain}` : words[0];
         let look = null; try { look = backend.run ? backend.run(s.device, {do: "nslookup", name: host}) : null; } catch { look = {ok: false, error: "this device has no IP stack to ask a name server with"}; }
-        const head = `% Unknown command "${words[0]}".`;
+        const head = invalid(raw, 0, 'Unknown command "' + words[0] + '".');
         return {output: !look ? head : look.ok ? `${head} It is a host name (${host} = ${look.address}, name server ${look.server}), but this CLI does not open sessions to hosts by name: try ping ${words[0]}`
           : `${head} Looked up as a host name ${host}: ${look.error}`, changed: look ? "actions" : null};
       }
-      return {output: errorText(r, words, cmdText, cmdsFor(use)), changed: null};
+      return {output: errorText(r, words, raw, offset, cmdsFor(use)), changed: null};
     }
-    if (!full.length) return {output: "% Command is incomplete (type ? to see what comes next)", changed: null};
+    if (!full.length) return {output: "% Incomplete command (type ? to see what comes next)", changed: null};
     const {c, values} = full[0];
     if (rawTail && c === literal.c) values[values.length - 1] = text.slice(rawTail.index);
-    if (pipes.length && !c.handler.startsWith("show.") && !c.handler.startsWith("tools.")) return {output: "% Only show commands take | json, | include or | exclude", changed: null};
-
-    const context = s, saved = s.mode;
-    if (use === "config" && mode !== "config") { s.mode = "config"; clearSelection(); }
-    let res;
-    try { res = run(c, values, use); } catch (e) { return {output: `% ${e.message}`, changed: null}; }
+    const tool = c.handler.startsWith("tools.");
+    if (pipes.length && !c.handler.startsWith("show.") && !tool)
+      return {output: "% Only show commands and diagnostic tools accept filters", changed: null};
+    let res, filters;
+    try {
+      filters = parsePipes(pipes);
+      res = run(c, values, use);
+    } catch (e) { return {output: "% " + e.message, changed: null}; }
     // ping and traceroute take the same pipes as show commands: their text and their JSON result.
-    const changedByTool = c.handler.startsWith("tools.") ? res.changed : null;
+    const changedByTool = tool ? res.changed : null;
     if (changedByTool && pipes.length) res = {kind: "show", text: res.out, json: res.json};
-    if (mode === "priv" && saved !== "priv" && !closed && s === context && res.changed !== "reload" && CONFIG_MODES.has(saved)) s.mode = saved;   // `do`: back where we were
-
     if (res.kind !== "show") return {output: res.out || "", changed: res.changed || null, ...(res.json ? {json: res.json} : {})};
-    let out = res.text, json = res.json;
-    for (const p of pipes) {
-      const [pw, ...rest] = p.trim().split(/\s+/), arg = rest.join(" ");
-      if ("json".startsWith(pw.toLowerCase()) && pw) out = JSON.stringify(json, null, 2);
-      else if ("include".startsWith(pw.toLowerCase()) && pw && arg) out = out.split("\n").filter(l => l.includes(arg)).join("\n");
-      else if ("exclude".startsWith(pw.toLowerCase()) && pw && arg) out = out.split("\n").filter(l => !l.includes(arg)).join("\n");
-      else return {output: `% Unknown pipe "${p.trim()}": use | json, | include WORD or | exclude WORD`, changed: null};
-    }
-    return {output: out, changed: changedByTool, json};
+    const {text: out, json} = res;
+    return {output: filters.reduce((output, filter) => filterOutput(output, json, filter), out), changed: changedByTool, json};
   }
 
   function help(text) {
     if (closed || s.auth) return "";
     const body = String(text).replace(/\?$/, ""), trailing = !body.trim() || /\s$/.test(body);
-    if (/\|/.test(body)) return ["  json      The same data as JSON", "  include   Only lines that contain a word", "  exclude   Lines that do not contain a word"].join("\n");
+    if (splitPipes(body).length > 1) return PIPE_HELP.map(([name, description]) => "  " + name.padEnd(10) + description).join("\n");
     const all = body.trim() ? body.trim().split(/\s+/) : [];
     const sp = split(all), mode = sp.mode, words = joinRange(sp.words);
     const cmds = cmdsFor(mode);
     if (trailing) {
-      const r = nextChoices(table, mode, cmds, words, ctx());
-      if (r.error) return r.error === "ambiguous" ? `% Ambiguous: "${words[r.at]}" could be ${r.options.join(", ")}` : "% Nothing matches that";
+      let r = nextChoices(table, mode, cmds, words, ctx());
+      if (r.error === "unknown" && canFallback(mode)) r = nextChoices(table, "config", cmdsFor("config"), words, ctx());
+      if (r.error) return r.error === "ambiguous" ? ambiguous(r, words) : "% Nothing matches that";
       if (!r.choices.length) return "% Nothing matches that";
       const w = Math.max(...r.choices.map(x => x.word.length)) + 2;
       return r.choices.map(x => `  ${x.word.padEnd(w)}${x.help}`.trimEnd()).join("\n");
     }
-    const opts = completions(cmds, words.slice(0, -1), words[words.length - 1], ctx());
+    const opts = completeWord(mode, words.slice(0, -1), words.at(-1));
     return opts.length ? opts.join("  ") : "% Nothing matches that";
+  }
+
+  const canFallback = mode => mode !== "config" && CONFIG_MODES.has(mode);
+  function completeWord(mode, words, partial) {
+    const opts = completions(cmdsFor(mode), words, partial, ctx());
+    return opts.length || !canFallback(mode) ? opts : completions(cmdsFor("config"), words, partial, ctx());
   }
 
   function complete(line) {
@@ -426,7 +527,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     if (!word) return {line, options: []};
     const all = head.trim() ? head.trim().split(/\s+/) : [];
     const {mode, words} = split([...all, word]);
-    const opts = completions(cmdsFor(mode), words.slice(0, -1), word, ctx());
+    const opts = completeWord(mode, words.slice(0, -1), word);
     if (opts.length === 1) return {line: head + opts[0] + " ", options: opts};
     let common = opts[0] || word;
     for (const o of opts) while (!o.toLowerCase().startsWith(common.toLowerCase())) common = common.slice(0, -1);
@@ -435,11 +536,12 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
 
   const prompt = () => closed ? "" : s.auth ? (s.auth.step === "username" ? "Username: " : "Password: ") : s.device + (s.range && s.mode === "config-if" ? "(config-if-range)#" : PROMPTS[s.mode]);
   return {
-    exec, help, complete, prompt, close, expire, greeting,
+    exec, help, complete, prompt, close, expire, greeting, endConfig,
     get mode() { return s.mode; }, get device() { return s.device; }, get rootDevice() { return root.device; }, get closed() { return closed; },
     get authenticating() { return !!s.auth; }, get hiddenInput() { return s.auth?.step === "password"; },
     get idleRemaining() { return closed ? Infinity : idleAt(s) - now(); },
     get loggingSynchronous() { return !closed && !!line()?.loggingSynchronous; },
-    get history() { return s.history; }, get selection() { return {iface: s.iface ?? null, range: s.range ?? null, pool: s.pool ?? null, vlan: s.vlan ?? null, router: s.router ?? null}; },
+    get history() { return s.history; }, get terminal() { return {...s.terminal}; },
+    get selection() { return {iface: s.iface ?? null, range: s.range ?? null, pool: s.pool ?? null, vlan: s.vlan ?? null, router: s.router ?? null}; },
   };
 }

@@ -52,8 +52,11 @@ export const available = (table, mode, kind) => table.commands.filter(c => c.mod
  * A keyword typed in full beats one it is a prefix of; a keyword beats an argument.
  */
 export function walk(cmds, words, ctx) {
-  let live = cmds.map(c => ({c, values: []}));
-  for (let i = 0; i < words.length; i++) {
+  return walkFrom(cmds.map(c => ({c, values: []})), words, ctx, 0);
+}
+
+function walkFrom(live, words, ctx, start) {
+  for (let i = start; i < words.length; i++) {
     const w = words[i], lw = w.toLowerCase();
     const here = live.filter(x => x.c.tokens.length > i);
     const lits = here.filter(x => x.c.tokens[i].lit);
@@ -61,7 +64,14 @@ export function walk(cmds, words, ctx) {
     if (!next.length) {
       const pre = lits.filter(x => x.c.tokens[i].lit.startsWith(lw));
       const distinct = [...new Set(pre.map(x => x.c.tokens[i].lit))];
-      if (distinct.length > 1) return {error: "ambiguous", at: i, options: distinct.sort()};
+      if (distinct.length > 1) {
+        // Later words can rule out a keyword, but a bare shared prefix stays ambiguous.
+        const branches = distinct.map(word => ({word, result: walkFrom(pre.filter(x => x.c.tokens[i].lit === word), words, ctx, i + 1)}));
+        const viable = branches.filter(({result}) => result.error !== "unknown");
+        if (viable.length === 1) return viable[0].result;
+        if (!viable.length) return branches.reduce((best, {result}) => result.at > best.at ? result : best, branches[0].result);
+        return {error: "ambiguous", at: i, options: viable.map(({word}) => word).sort()};
+      }
       next = pre;
     }
     if (!next.length || (i === words.length - 1 && next.every(x => x.c.tokens.length > words.length))) {

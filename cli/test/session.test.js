@@ -27,10 +27,10 @@ test("modes and prompts", () => {
 test("abbreviations, and errors that say what is wrong", () => {
   const s = createSession(routed(), "R1");
   ok(s, "en"); ok(s, "conf t"); ok(s, "int eth1"); ok(s, "ip add 10.1.0.2 255.255.255.0");
-  assert.match(s.exec("sh").output, /Ambiguous: "sh" could be shape, shutdown/);
-  assert.match(s.exec("bogus").output, /Unknown word/);
-  assert.match(s.exec("ip").output, /incomplete/);
-  assert.match(s.exec("interface 9bad").output, /Unknown word|No interface/);
+  assert.match(s.exec("sh").output, /Ambiguous command at "sh" \(shape, shutdown\)/);
+  assert.match(s.exec("bogus").output, /Invalid input/);
+  assert.match(s.exec("ip").output, /Incomplete command/);
+  assert.match(s.exec("interface 9bad").output, /Invalid input/);
   ok(s, "end");
   assert.match(s.exec("show running-config").output, /interface eth1\n ip address 10\.1\.0\.2\/24/);
 });
@@ -52,7 +52,7 @@ test("? lists what comes next with help; Tab completes", () => {
 
 test("user mode cannot see the configuration; do runs privileged commands from config", () => {
   const s = createSession(routed(), "R1");
-  assert.match(s.exec("show running-config").output, /Unknown word/);
+  assert.match(s.exec("show running-config").output, /Invalid input/);
   ok(s, "enable"); ok(s, "conf t"); ok(s, "int eth0");
   assert.match(ok(s, "do show ip route").output, /10\.0\.0\.0\/24/);
   assert.equal(s.prompt(), "R1(config-if)#");

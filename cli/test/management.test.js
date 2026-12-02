@@ -69,7 +69,7 @@ test("password-only enable, line idle timer, clock, DNS lookup and SSH prerequis
   assert.match(lookup.output, /Unknown command "missing"[^]*missing\.training\.example[^]*no name server configured/);
   execute(s, "configure terminal", "no ip domain-lookup", "line console 0", "exec-timeout 0 2", "end");
   assert.equal(s.exec("missing").delayMs, undefined);
-  assert.match(s.exec("missing").output, /Unknown word at/);
+  assert.match(s.exec("missing").output, /Invalid input/);
   assert.match(s.exec("clock set 12:34:56 30 February 2026").output, /does not exist/);
   execute(s, "clock set 12:34:56 1 Dec 2026");
   assert.equal(execute(s, "show clock | json").json.time, "2026-12-01T12:34:56Z");

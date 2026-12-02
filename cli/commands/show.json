@@ -1,6 +1,6 @@
 {
   "feature": "show",
-  "about": "Show commands. Every one also takes | json, | include WORD and | exclude WORD.",
+  "about": "Show commands. Use | json or filter output with | include, | exclude, | begin and | section.",
   "commands": [
     {"modes": ["priv"], "syntax": "show running-config", "handler": "show.running-config",
      "help": {"show": "Show status and settings", "running-config": "The configuration, as commands that rebuild it"}},
@@ -14,10 +14,12 @@
      "help": {"IFNAME": "The interface to describe"}},
     {"modes": ["user", "priv"], "syntax": "show interfaces status", "handler": "show.interfaces-status",
      "help": {"status": "One line per port: description, connected or not, VLAN, speed and port type"}},
-    {"modes": ["user", "priv"], "syntax": "show interface brief", "handler": "show.interface-brief",
-     "help": {"interface": "Interfaces", "brief": "One line per interface"}},
+    {"modes": ["user", "priv"], "syntax": "show interfaces brief", "handler": "show.interface-brief",
+     "help": {"brief": "One line per interface"}},
     {"modes": ["user", "priv"], "syntax": "show ip interface brief", "handler": "show.interface-brief",
      "help": {"ip": "IPv4 status", "interface": "Interfaces", "brief": "One line per interface"}},
+    {"modes": ["user", "priv"], "syntax": "show terminal", "handler": "show.terminal",
+     "help": {"terminal": "Current screen and history settings (teaching model)"}},
     {"modes": ["user", "priv"], "kinds": ["router", "host", "server", "switch"], "syntax": "show ip route", "handler": "show.ip-route",
      "help": {"route": "Routing table: where each network is sent"}},
     {"modes": ["user", "priv"], "kinds": ["switch"], "syntax": "show ip dhcp snooping", "handler": "show.dhcp-snooping",
