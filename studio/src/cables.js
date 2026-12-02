@@ -111,17 +111,21 @@ export function autoPort(spec, name, media = "copper") {
  */
 export function linkView(S, index) {
   const l = S.spec.links[index], a = splitRef(l[0]), b = splitRef(l[1]);
-  return {index, a, b, refs: [l[0], l[1]], cable: linkCable(l), dce: l[3] && l[3].dce, delay: l[2] ?? 1, shape: l[3], spec: S.spec, cut: S.cut.has(index),
+  return {index, a, b, refs: [l[0], l[1]], cable: linkCable(l), dce: l[3] && l[3].dce, delay: l[2] ?? 1, shape: l[3], spec: S.spec, cut: S.cut.has(index), shut: !!(S.shut && S.shut.has(index)),
+    adminEnds: l.slice(0, 2).filter(ref => { const e = splitRef(ref), n = nodeOf(S.spec, e.node); return n && n.kind === "switch" && (n.blocked || []).includes(e.port); }),
     status: S.an && S.an.links ? S.an.links[index] : null};
 }
 
 /**
- * THE ADAPTER: is this link up, and if not, why? Returns {state: "up"|"cut"|"wrong-cable"|"line-down"|"down", up, reason}.
+ * THE ADAPTER: is this link up, and if not, why? Returns {state: "up"|"cut"|"admin-down"|"wrong-cable"|"line-down"|"down", up, reason, admin?}.
  * The reason is the engine's own (net.linkStatus(): "wrong cable: R1:eth0–SW1:p1 needs straight-through (router to switch); crossover used",
  * "line protocol down: no clock rate on the DCE end R1:s0/0/0", ...). An unplugged cable is Studio's own state.
  */
 export function linkState(link) {
+  // shut down (the student's `shutdown`, a setting the device keeps) and unplugged (a physical fault) look and read differently
+  if (link.cut && link.shut) return {state: "admin-down", up: false, admin: true, reason: "Shut down: a shutdown command is set on one end. Bring it up here, or type no shutdown on that port."};
   if (link.cut) return {state: "cut", up: false, reason: "Unplugged. Replug it to bring the link back."};
+  if (link.adminEnds && link.adminEnds.length) return {state: "admin-down", up: false, admin: true, reason: `${link.adminEnds.join(" and ")} is shut down. Type no shutdown on the port to bring it up.`};
   const st = link.status;
   if (!st || st.up) return {state: "up", up: true, reason: ""};
   const reason = st.reason || "the link is down";

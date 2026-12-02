@@ -10,11 +10,16 @@ import {stormAnalysis} from "../../engine/src/storm.js";
 import {describeResult} from "../../engine/src/report.js";
 import {dhcpWarmup} from "../../engine/src/dhcp.js";
 import {intToIp, inSubnet} from "../../engine/src/addr.js";
+import {stateOf} from "../../cli/src/backends/engine.js";
 
 export const MAX_STEPS = 4000;
 
 const tcpName = t => ({S: "SYN", SA: "SYN+ACK", A: "ACK", PA: "PSH+ACK", FA: "FIN+ACK", R: "RST", RA: "RST+ACK"})[t.flags] || t.flags;
 const icmpName = i => ({0: "echo reply", 8: "echo request", 11: "time exceeded", 3: ["net unreachable", "host unreachable", "protocol unreachable", "port unreachable"][i.code] || "unreachable"})[i.type] || `icmp ${i.type}`;
+
+/** True when a TCP segment's data is an HTTP request or response (its first line says so). */
+export const isHttpPayload = d => typeof d === "string" && /^(GET|POST|HEAD|PUT|DELETE|OPTIONS) |^HTTP\/1\.\d /.test(d);
+const connKey = p => { const a = `${p.src}:${p.tcp.sport}`, b = `${p.dst}:${p.tcp.dport}`; return a < b ? `${a}|${b}` : `${b}|${a}`; };
 
 /** Short kind used for colors and filters: arp, icmp, tcp, udp, dhcp, dns, bpdu, lacp, rip, ospf, lldp. */
 export function frameKind(f) {
@@ -28,12 +33,20 @@ export function frameKind(f) {
   if (p.proto === "ospf") return "ospf";
   if (p.proto === "vrrp" || p.vrrp) return "vrrp";
   if (p.proto === "udp") { const ports = [p.udp.sport, p.udp.dport]; if (ports.includes(520)) return "rip"; return ports.includes(67) || ports.includes(68) ? "dhcp" : ports.includes(53) ? "dns" : ports.includes(123) ? "ntp" : ports.includes(514) ? "syslog" : "udp"; }
-  if (p.proto === "tcp" && [p.tcp.sport, p.tcp.dport].includes(80)) return "http";
+  if (p.proto === "tcp" && isHttpPayload(p.tcp.data)) return "http";   // by what the segment carries, not by port 80: a listener may sit on any port, and an echo service on 80 is not HTTP
   return p.proto;
 }
 
 /* === map visuals === the PDU inspector decodes the frame itself: keep a plain copy (the engine reuses and edits frame objects as they travel) */
 const cloneFrame = f => { try { return JSON.parse(JSON.stringify(f)); } catch { return null; } };
+
+/** frameKind, plus: later data segments of a connection that has carried an HTTP request or response are HTTP too (a long page spans segments). */
+function httpAware(f, conns) {
+  const k = frameKind(f);
+  if (f.type !== "ipv4" || !f.ip || f.ip.proto !== "tcp") return k;
+  if (k === "http") { conns.add(connKey(f.ip)); return k; }
+  return f.ip.tcp.len > 0 && conns.has(connKey(f.ip)) ? "http" : k;
+}
 
 /** One line for a frame, in the engine's trace wording. */
 export function describeFrame(f) {
@@ -137,6 +150,17 @@ export function snapshotDevices(net) {
   return out;
 }
 
+/**
+ * The full operational state of every device, in the shape the CLI's `show` commands read (cli/src/backends/engine.js stateOf:
+ * routes with protocol and distance, OSPF, RIP, NAT, LLDP, LACP, snooping, IPv6, SVI routes, ARP, NTP and syslog). The Studio console
+ * reads this for the frame it is showing, so `show` agrees with the device panel. A plain copy: the engine keeps editing its tables.
+ */
+export function cliSnapshot(net, spec) {
+  const out = {};
+  for (const n of net.nodes.values()) { try { out[n.name] = JSON.parse(JSON.stringify(stateOf(net, n.name, spec))); } catch { out[n.name] = {}; } }
+  return out;
+}
+
 /** Routing table of an IP node: connected subnets, then static routes (the default route last). */
 export function routingTable(node) {
   if (node.kind === "switch") return [];
@@ -169,7 +193,7 @@ export function analyse(spec, {cut = []} = {}) {
   const net = loadSpec(spec); cutLinks(net, cut); countAclHits(net);
   const t = convergeTime(spec); net._start(); if (t) net.run(t);
   dhcpWarmup(net, {max: t ? 70 : 10});   // interfaces in DHCP mode get their leases by themselves (engine/src/dhcp.js)
-  return {ports: portStates(net), links: net.linkStatus(), storm: stormAnalysis(net), converged: t, devices: snapshotDevices(net)};
+  return {ports: portStates(net), links: net.linkStatus(), storm: stormAnalysis(net), converged: t, devices: snapshotDevices(net), cli: cliSnapshot(net, spec)};
 }
 
 /**
@@ -183,14 +207,14 @@ export function simulate(spec, actions, {cut = [], maxSteps = MAX_STEPS} = {}) {
   const va = validateActions(actions, spec);
   if (!va.ok) throw new SpecError("actions", va.errors);
   dhcpWarmup(net);
-  const steps = [], tcpState = new Map(); let traceAt = 0, current = 0, truncated = false;
+  const steps = [], tcpState = new Map(), httpConns = new Set(); let traceAt = 0, current = 0, truncated = false;
   const notes = () => { const n = net.trace.slice(traceAt); traceAt = net.trace.length; return n; };
   net.taps = new Set([(node, ifname, f) => {
     if (steps.length >= maxSteps) { truncated = true; return; }
     const i = node.ifaces[ifname], peer = i.peer;
     steps.push({i: steps.length, action: current, t: net.time, arrive: net.time + i.link.delay, link: i.link.id,
-      from: node.name, fromIf: ifname, to: peer.node.name, toIf: peer.name, desc: describeFrame(f) + tcpRecovery(tcpState, f, `${node.name}/${ifname}`), kind: frameKind(f),
-      vlan: f.vlan, notes: notes(), state: snapshotDevices(net),
+      from: node.name, fromIf: ifname, to: peer.node.name, toIf: peer.name, desc: describeFrame(f) + tcpRecovery(tcpState, f, `${node.name}/${ifname}`), kind: httpAware(f, httpConns),
+      vlan: f.vlan, notes: notes(), state: snapshotDevices(net), cli: cliSnapshot(net, spec),
       /* === map visuals === */ frame: cloneFrame(f)});   // tables as they are when the frame leaves
   }]);
   const origLog = net.log.bind(net);   // the frame a `dropOnce` loses was just recorded: mark it
@@ -204,7 +228,7 @@ export function simulate(spec, actions, {cut = [], maxSteps = MAX_STEPS} = {}) {
     net.settle(a.settle ?? 1);
     const tail = notes();
     const lost = net.trace.slice(traceFrom).filter(e => e.event === "netem-loss").length;   // frames a lossy cable dropped (they never reach the wire, so no step)
-    out.push({action: a, result, summary: describeResult(a, result), first, last: steps.length - 1, frames: net.diff(before), tail, lost});
+    out.push({action: a, result, summary: describeResult(a, result), end: net.time, first, last: steps.length - 1, frames: net.diff(before), tail, lost});
   }
   const routes = {}; for (const n of net.nodes.values()) routes[n.name] = routingTable(n);
   return {actions: out, steps, truncated, routes, final: snapshotDevices(net)};

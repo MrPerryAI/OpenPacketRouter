@@ -91,7 +91,7 @@ function Port({it, selected, onSelect, onHover}) {
     {it.type === "rj45" && <Rj45 it={it} led={text} />}
     {it.type === "sfp" && <Sfp it={it} connected={p.status !== "notconnect" && p.status !== "disabled"} />}
     {it.type === "serial" && <Serial it={it} />}
-    <circle className={`led ${p.led}`} cx={cx} cy={ledY} r={2.4} />
+    <circle className={`led ${p.led}${p.admin ? " admin" : ""}`} cx={cx} cy={ledY} r={2.4} />
     {!noNum && <text className="num" x={cx} y={numY}>{it.label}</text>}
     {noNum && <text className="num lbl" x={cx} y={it.type === "serial" || !it.numAt || it.numAt === "above" ? it.y - 12 : it.y + it.h + 15}>{it.label}</text>}
     {selected && <rect className="sel-ring" x={it.x - 3} y={it.y - 3} width={it.w + 6} height={it.h + 6} rx={3} />}

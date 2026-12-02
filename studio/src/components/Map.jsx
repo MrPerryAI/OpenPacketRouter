@@ -86,12 +86,12 @@ const TYPE_TEXT = {straight: "straight-through", crossover: "crossover", fiber: 
 function Cable({S, g, l, i, flight}) {
   const {info, path} = g, at = g.at(0.5), type = linkCable(l), typed = type !== "auto";
   const cut = S.cut.has(i), st = S.sim.steps[S.step], active = !!st && st.link === i, selected = !!S.selCable && S.selCable.kind === "link" && S.selCable.i === i;
-  const state = linkState(linkView(S, i)), fault = !state.up && !cut;
+  const state = linkState(linkView(S, i)), admin = !!state.admin, fault = !state.up && !cut && !admin;
   const lossy = info.shape && (info.shape.loss || info.shape.lossBack);
-  const cls = ["cable"]; if (typed) cls.push("t-" + type); if (info.trunk) cls.push("trunk"); if (cut) cls.push("cut"); if (fault) cls.push("fault"); if (lossy) cls.push("lossy"); if (active) cls.push("active"); else if (flight) cls.push("flight");
+  const cls = ["cable"]; if (typed) cls.push("t-" + type); if (info.trunk) cls.push("trunk"); if (cut) cls.push("cut"); if (admin) cls.push("admin"); if (fault) cls.push("fault"); if (lossy) cls.push("lossy"); if (active) cls.push("active"); else if (flight) cls.push("flight");
   const style = cut || typed ? undefined : info.access ? {stroke: vlanColor(info.access)} : info.trunk ? {stroke: "var(--opr-trunk)"} : undefined;
   const title = `${l[0]} — ${l[1]}, ${info.delay} ms` + (typed ? `, ${TYPE_TEXT[type]} cable` : "") + (info.trunk ? `, trunk VLANs ${info.trunk.join(", ")}` : info.access ? `, VLAN ${info.access}` : "") +
-    (info.shape ? `, shaped ${info.shape.shape?.rate ?? ""}` : "") + (lossy ? ", lossy (frames can be dropped)" : "") + (cut ? " (unplugged)" : fault ? ` (down: ${state.reason})` : "") + (S.tool === "delete" ? " (click to delete)" : " (click for details)");
+    (info.shape ? `, shaped ${info.shape.shape?.rate ?? ""}` : "") + (lossy ? ", lossy (frames can be dropped)" : "") + (admin ? " (shut down)" : cut ? " (unplugged)" : fault ? ` (down: ${state.reason})` : "") + (S.tool === "delete" ? " (click to delete)" : " (click for details)");
   const onClick = () => S.tool === "delete" ? deleteLink(i) : S.tool === "select" ? selectCable({kind: "link", i}) : undefined;
   const label = info.trunk ? `trunk ${info.trunk.join(",")}` : info.access > 1 ? `VLAN ${info.access}` : null;
   const lw = label ? label.length * 5.4 + 10 : 0, nx0 = -(g.B.y - g.A.y) / g.d, ny0 = (g.B.x - g.A.x) / g.d, flip = ny0 > 1e-6 || (Math.abs(ny0) <= 1e-6 && nx0 < 0) ? -1 : 1;
@@ -106,10 +106,13 @@ function Cable({S, g, l, i, flight}) {
     <path className={cls.join(" ")} d={path} data-link={i} style={style} />
     {/* wide, invisible, on top: easy to click */}
     <path className="cable-hit" d={path} tabIndex={0} role="button"
-      aria-label={`Cable ${l[0]} to ${l[1]}${typed ? `, ${TYPE_TEXT[type]}` : ""}, ${cut ? "unplugged" : fault ? "down" : "plugged in"}${selected ? ", selected" : ""}. Enter shows its details.`}
+      aria-label={`Cable ${l[0]} to ${l[1]}${typed ? `, ${TYPE_TEXT[type]}` : ""}, ${admin ? "shut down" : cut ? "unplugged" : fault ? "down" : "plugged in"}${selected ? ", selected" : ""}. Enter shows its details.`}
       onClick={onClick} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); onClick(); } }} />
     <title>{title}</title>
-    {cut ? <g className="cutmark" transform={`translate(${at.x},${at.y})`}>
+    {admin ? <g className="cutmark shutmark" transform={`translate(${at.x},${at.y})`}>
+        <circle r={11} className="shut-ring" /><path d="M-6 0H6" className="shut-bar" />
+        <text y={25} textAnchor="middle" className="cut-label shut-label">shut down</text></g>
+      : cut ? <g className="cutmark" transform={`translate(${at.x},${at.y})`}>
         <circle r={13} className="cut-gap" /><path d="M-5 -5L5 5M5 -5L-5 5" className="cut-x" />
         <path d="M-17 -9l6 5-5 4 6 5" className="cut-zig" transform="translate(0,0)" /><path d="M17 9l-6-5 5-4-6-5" className="cut-zig" />
         <text y={26} textAnchor="middle" className="cut-label">unplugged</text></g>
@@ -137,16 +140,16 @@ function ConsoleCable({S, g, c, i}) {
 /** The port light and name tag at one end of a cable, just outside the device. */
 function PortEnd({S, g, end, side}) {
   const u = side === "a" ? g.uA : g.uB, ex = side === "a" ? g.exA : g.exB, P = side === "a" ? g.A : g.B;
-  const n = S.spec.nodes.find(z => z.name === end.node), cut = S.cut.has(g.info.idx), ls = linkState(linkView(S, g.info.idx)), fault = !ls.up && !cut;
-  const st = cut ? "down" : fault ? "fault" : n && n.kind === "switch" ? portState(S, end.node, end.iface) : "forwarding";
+  const n = S.spec.nodes.find(z => z.name === end.node), cut = S.cut.has(g.info.idx), ls = linkState(linkView(S, g.info.idx)), fault = !ls.up && !cut && !ls.admin;
+  const st = ls.admin ? "admin" : cut ? "down" : fault ? "fault" : n && n.kind === "switch" ? portState(S, end.node, end.iface) : "forwarding";
   const tag = shortName(end.iface), tw = tag.length * 5.6 + 9, lightD = ex + 5;   // Fa0/1, not FastEthernet0/1 (the tag has little room)
   const tagD = ex + 12 + (tw / 2) * Math.abs(u.x) + 6 * Math.abs(u.y);
   const show = g.d > ex * 2 + tw * 1.2 + 24;   // a short cable has no room for tags
-  const label = {fault: `down: ${ls.reason}`, forwarding: "forwarding", learning: "learning", listening: "listening", blocking: "blocked", blocked: "blocked", disabled: "disabled", down: "down (cable unplugged)"}[st] || st;
+  const label = {fault: `down: ${ls.reason}`, forwarding: "forwarding", learning: "learning", listening: "listening", blocking: "blocked", blocked: "blocked", disabled: "disabled", admin: "shut down (administratively)", down: "down (cable unplugged)"}[st] || st;
   const stc = st === "forwarding" && n && n.kind !== "switch" ? "up" : st;
   return <>
     <circle className={`port-dot port-light ${st}`} cx={P.x + u.x * lightD} cy={P.y + u.y * lightD} r={4.6} data-port={`${end.node}:${end.iface}`} data-state={stc}>
-      <title>{`${end.node} ${end.iface}: ${fault ? label : n && n.kind !== "switch" && !cut ? "up" : label}`}</title></circle>
+      <title>{`${end.node} ${end.iface}: ${fault || ls.admin ? label : n && n.kind !== "switch" && !cut ? "up" : label}`}</title></circle>
     {show && <g className="port-tag" transform={`translate(${P.x + u.x * tagD},${P.y + u.y * tagD})`}>
       <rect x={-tw / 2} y={-6.5} width={tw} height={13} rx={4} /><text y={3.2} textAnchor="middle">{tag}</text></g>}
   </>;

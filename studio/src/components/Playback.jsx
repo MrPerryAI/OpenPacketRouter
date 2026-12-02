@@ -2,7 +2,7 @@
 import {useEffect} from "react";
 import {useStore, shown, setFilter, setSpeed, setMode, togglePlay, stepForward, stepBack, toStart} from "../store.js";
 import {KINDS, kindName, pktVar, ms} from "../constants.js";
-import {SimControls, SimFilters, SimDock} from "./SimPanel.jsx";
+import {SimControls, SimFilters, SimDock, CapNotice} from "./SimPanel.jsx";
 
 /** Realtime (play the recording at a speed) or Simulation (step event by event). The choice persists. */
 export function ModeSwitch({mode}) {
@@ -70,12 +70,14 @@ export default function Playback() {
   if (S.mode === "sim") return <>
     <SimControls S={S} lead={<ModeSwitch mode={S.mode} />} />
     <SimFilters S={S} />
+    <CapNotice S={S} />
     <SimDock S={S} />
   </>;
   return <>
     <Legend />
     <Player S={S} />
     <Filters S={S} />
+    <CapNotice S={S} />
     <Reason S={S} />
   </>;
 }

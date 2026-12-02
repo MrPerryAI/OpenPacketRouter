@@ -578,3 +578,30 @@ button[aria-disabled="true"]:hover { background: inherit; border-color: var(--op
 .fp-details dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 16px; margin: 0 0 10px; font-size: 13px; }
 .fp-details dt { color: #526970; } .fp-details dd { margin: 0; } .fp-details dd.bad { color: var(--opr-danger); }
 .dw-window.dw-model { width: min(900px, 98vw); height: min(640px, 94vh); }
+
+/* shut down (admin) and unplugged (physical) read differently: a barred ring on the cable and a hollow ring on the port, against the red break of an unplugged cable */
+.cable.admin { stroke: #b54708; stroke-dasharray: 2 5; stroke-width: 2; opacity: .75; }
+.shut-ring { fill: var(--map-bg); stroke: #b54708; stroke-width: 1.8; } .shut-bar { stroke: #b54708; stroke-width: 2.6; stroke-linecap: round; }
+.shut-label { fill: #b54708; }
+.port-dot.admin { fill: var(--map-bg, #fff); stroke: #b54708; stroke-width: 2; }
+.dw-state.admin:before { background: #fff; border: 2px solid #b54708; box-sizing: border-box; }
+.cable-card.admin-down header { background: #fffaeb; border-bottom-color: #fedf89; }
+.cable-card dd.warn { color: #b54708; font-weight: 600; }
+.cable-card .cc-delay { display: flex; gap: 4px; align-items: center; } .cable-card .cc-delay input { width: 64px; }
+.cap-notice { margin: 6px 12px; padding: 7px 10px; border: 1px solid #fedf89; background: #fffaeb; color: #7a2e0e; border-radius: 8px; font-size: 12.5px; }
+.why-off { display: block; font-size: 12px; color: #54686c; margin-top: 3px; }
+button[aria-disabled="true"], button:disabled { cursor: not-allowed; }
+.dw-form select, .dw-content select { max-width: 100%; }
+.dw-sub { margin: 14px 0 6px; font-size: 13px; color: #344054; } .dw-note { color: #54686c; font-size: 12.5px; margin: 4px 0 8px; }
+.dw-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 4px 0 8px; } .dw-table td, .dw-table th { text-align: left; padding: 3px 6px; border-bottom: 1px solid #e4ecec; }
+.dw-form.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; } .dw-form.row label { margin: 0; }
+.dw-status { border: 1px solid #d3dedd; border-radius: 8px; padding: 8px 10px; margin: 8px 0; background: #f6faf9; } .dw-status.bad { border-color: #fecdca; background: #fef3f2; }
+.dw-status dl { display: grid; grid-template-columns: 90px 1fr; gap: 3px 8px; margin: 0; } .dw-status dt { color: #54686c; } .dw-status dd { margin: 0; }
+.authoring { margin-top: 8px; } .authoring summary { cursor: pointer; } .authoring label { display: block; margin: 4px 0; } .authoring .row { display: flex; gap: 6px; flex-wrap: wrap; }
+svg .led.admin, .led.admin { fill: none; stroke: #b54708; stroke-width: 1.4; }
+.fp-legend .led.admin { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 2px solid #b54708; box-sizing: border-box; background: transparent; }
+.dw-form.row label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; } .dw-form.row input, .dw-form.row select { width: 120px; min-width: 0; box-sizing: border-box; }
+.dw-form.row.pool { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); } .dw-form.row.pool input { width: 100%; } .dw-form.row.pool button { grid-column: 1 / -1; justify-self: start; }
+.dw-form.row .why-off { flex-basis: 100%; grid-column: 1 / -1; }
+.dw-list { padding-left: 18px; margin: 4px 0 8px; } .dw-actions { display: flex; gap: 6px; margin-top: 6px; } .dw-pre { white-space: pre-wrap; font: 12px ui-monospace, Menlo, monospace; background: #eef3f2; border-radius: 6px; padding: 6px 8px; margin: 6px 0; }
+.dw-content textarea { width: 100%; box-sizing: border-box; font: inherit; }

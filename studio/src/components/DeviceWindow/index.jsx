@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from "react";
 import {useStore, portState, currentState, toggleCut, openDeviceWindow, closeDeviceWindow} from "../../store.js";
 import {linkCable, cableInfo, mediaOf} from "../../cables.js";
 import Config from "./Config.jsx";
+import Services from "./Services.jsx";
 import Desktop, {Terminal} from "./Desktop.jsx";
 import FrontPanel from "./FrontPanel.jsx";
 import {portsOf} from "../../ports.js";
@@ -16,7 +17,7 @@ function portsFor(S, n) {
   S.spec.links.forEach((link, index) => link.slice(0, 2).forEach((end, side) => {
     if (!end.startsWith(n.name + ":")) return;
     const name = end.slice(n.name.length + 1), live = portState(S, n.name, name);
-    const state = S.cut.has(index) ? "cut" : live === "disabled" ? "down" : live === "forwarding" || live === "up" ? "up" : "blocked";
+    const state = S.cut.has(index) ? (S.shut.has(index) ? "admin" : "cut") : n.kind === "switch" && (n.blocked || []).includes(name) ? "admin" : live === "disabled" ? "down" : live === "forwarding" || live === "up" ? "up" : "blocked";
     ports.set(name, {name, peer: link[1-side], index, state, media: mediaOf(n, name), cable: linkCable(link)});
   }));
   return [...ports.values()];
@@ -37,20 +38,20 @@ function PortDetails({n, row}) {
       {n.kind === "switch" && <><dt>VLAN</dt><dd>{v?.trunk ? `Trunk, VLANs ${v.trunk.join(", ")}${v.native ? `, native ${v.native}` : ""}` : `Access, VLAN ${v?.access ?? 1}`}</dd></>}
       {row.reason && <><dt>Why</dt><dd className={row.fault || row.status === "err-disabled" ? "bad" : ""}>{row.reason}</dd></>}
     </dl>
-    {row.linkedTo && <button onClick={() => toggleCut(row.linkIndex)}>{row.cut ? "Restore cable" : "Cut cable"}</button>}
+    {row.linkedTo && <button onClick={() => toggleCut(row.linkIndex)} title={row.cut ? "Plug the cable back in" : row.admin && n.kind !== "switch" ? "Undo the shutdown on this cable" : "Unplug the cable (a physical fault, separate from shutdown)"}>{row.cut ? "Replug cable" : row.admin && n.kind !== "switch" ? "Bring up (undo shutdown)" : "Unplug cable"}</button>}
   </div>;
 }
 function ModelPhysical({S, n}) {
   const m = MODELS[n.model];
   const d = (currentState(S) || {})[n.name], bad = new Set((d?.secure || []).filter(x => x.errdisabled).map(x => x.port));
-  const rows = portsOf(n, S.spec, {cut: S.cut, portState: p => portState(S, n.name, p), errDisabled: bad});
+  const rows = portsOf(n, S.spec, {cut: S.cut, shut: S.shut, portState: p => portState(S, n.name, p), errDisabled: bad});
   const [sel, setSel] = useState(() => (rows.find(r => r.linkedTo) || {}).name ?? null);   // opens on the first cabled port, so the details are never empty
   const row = rows.find(r => r.name === sel) ?? null;
   const up = rows.filter(r => r.status === "connected").length;
   return <>
     <div className="dw-device compact"><DeviceImage n={n}/><div><small>{m.title}</small><h2>{n.name}</h2>{up} of {rows.length} port{rows.length === 1 ? "" : "s"} connected</div><p>{m.about}</p></div>
     <FrontPanel node={n} ports={rows} selected={sel} onSelect={name => setSel(sel === name ? null : name)} />
-    <ul className="fp-legend" aria-label="Port lights"><li><i className="led green"/>connected</li><li><i className="led amber"/>blocked (spanning tree)</li><li><i className="led red"/>err-disabled or wrong cable</li><li><i className="led off"/>notconnect</li></ul>
+    <ul className="fp-legend" aria-label="Port lights"><li><i className="led green"/>connected</li><li><i className="led amber"/>blocked (spanning tree)</li><li><i className="led red"/>err-disabled or wrong cable</li><li><i className="led off"/>notconnect (nothing plugged in, or unplugged)</li><li><i className="led admin"/>disabled (shut down)</li></ul>
     <PortDetails n={n} row={row}/>
   </>;
 }
@@ -60,8 +61,8 @@ function Physical({n, ports, S}) {
   return <><div className="dw-device"><DeviceImage n={n}/><div><small>{n.kind}</small><h2>{n.name}</h2>{ports.filter(p => p.peer).length} connected · {ports.length} ports</div></div>
     <h3>Ports</h3><div className="dw-ports">{ports.map(p => {
       const vlan = n.vlans?.[p.name];
-      return <button key={p.name} disabled={!p.peer} title={p.peer ? (p.state === "cut" ? "Restore cable" : "Cut cable") : "No cable connected"} onClick={() => toggleCut(p.index)}>
-        <strong>{p.name}</strong><span className={'dw-state '+p.state}>{p.state}</span><code>{p.peer || "Unconnected"}</code>
+      return <button key={p.name} disabled={!p.peer} title={p.peer ? (p.state === "cut" ? "Replug the cable" : p.state === "admin" && n.kind !== "switch" ? "Undo the shutdown" : "Unplug the cable") : "No cable connected: there is nothing to unplug"} onClick={() => toggleCut(p.index)}>
+        <strong>{p.name}</strong><span className={'dw-state '+p.state}>{{cut: "unplugged", admin: "shut down"}[p.state] || p.state}</span><code>{p.peer || "Unconnected"}</code>
         <small className="dw-media" data-media={p.media}>{MEDIA_TEXT[p.media]}{p.cable ? " · " + (p.cable === "auto" ? "Auto cable" : cableInfo(p.cable).label + " cable") : ""}</small>
         {n.kind === "switch" && <small>{vlan?.trunk ? 'Trunk · '+vlan.trunk.join(", ")+(vlan.native ? ' · native '+vlan.native : '') : 'Access · VLAN '+(vlan?.access ?? 1)}</small>}</button>;
     })}{consoles.map(c => <div key={c.join()} className="dw-console-port" data-console={c.join(">")}><strong>console</strong><span className="dw-state up">up</span><code>{c[0] === n.name ? c[1] : c[0]}</code>
@@ -74,7 +75,7 @@ function startPos(slot, big) {
   return {left: Math.round(Math.max(4, Math.min(innerWidth - w - 4, (innerWidth - w) / 2 - 60 + off))), top: Math.round(Math.max(4, Math.min(innerHeight - h - 4, (innerHeight - h) * .3 + off)))};
 }
 function DeviceWindow({S, n, w, depth, front}) {
-  const tabs = ["Physical", ...(n.kind === "host" ? [] : ["Config"]), "CLI", ...(n.kind === "switch" ? [] : ["Desktop"])];
+  const tabs = ["Physical", ...(n.kind === "host" ? [] : ["Config"]), ...(n.kind === "server" || n.kind === "router" ? ["Services"] : []), "CLI", ...(n.kind === "switch" ? [] : ["Desktop"])];
   const [tab, setTab] = useState(tabs.includes(w.tab) ? w.tab : "Physical"), box = useRef(null), drag = useRef(null);
   useEffect(() => { if (w.req && tabs.includes(w.tab)) setTab(w.tab); }, [w.req]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [start] = useState(() => startPos(w.slot || 0, !!MODELS[n.model]));
@@ -94,6 +95,7 @@ function DeviceWindow({S, n, w, depth, front}) {
     <div className="dw-body" role="tabpanel">
       <div hidden={tab!=="Physical"}><Physical n={n} ports={ports} S={S}/></div>
       {tabs.includes("Config") && <div hidden={tab!=="Config"}><Config n={n} ports={ports}/></div>}
+      {tab==="Services" && <div><Services n={n}/></div>}
       {tab==="CLI" && <Terminal n={n} cli/>}
       {["host","server"].includes(n.kind) && <div hidden={tab!=="Desktop"}><Desktop n={n} S={S}/></div>}
     </div></section>;

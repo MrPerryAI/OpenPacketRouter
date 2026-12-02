@@ -6,7 +6,8 @@
 // `status` is what `show interfaces status` says:
 //   connected     a cable is plugged in and works
 //   notconnect    nothing plugged in, a cut cable, or a cable that cannot work (`reason` says why; `fault` is true for the last)
-//   disabled      shut down by the student (a switch port listed in `blocked`)
+//   disabled      shut down by the student (a switch port listed in `blocked`, or a router/host/server port with `shutdown`: pass those cable indexes as `shut`); `admin` is true
+//                 (an unplugged cable is `cut` instead)
 //   err-disabled  shut down by port security
 //   blocked       connected, but spanning tree is not forwarding on it (blocking, listening or learning)
 // `led` is the link light: "green" connected, "amber" blocked, "red" err-disabled or a wrong cable, "off" notconnect and disabled.
@@ -48,7 +49,7 @@ function serialOf(spec, ref, at) {
   return {dce: o.dce === ref, bitrate: rate ?? null};
 }
 
-export function portsOf(node, spec, {cut = new Set(), portState = () => null, errDisabled = new Set()} = {}) {
+export function portsOf(node, spec, {cut = new Set(), shut = new Set(), portState = () => null, errDisabled = new Set()} = {}) {
   const model = new Map(nodeModelPorts(node).map(p => [p.name, p]));
   return namesOf(node, spec).map(name => {
     const ref = `${node.name}:${name}`, m = model.get(name), at = linkAt(spec, ref);
@@ -59,6 +60,7 @@ export function portsOf(node, spec, {cut = new Set(), portState = () => null, er
     if (errDisabled.has(name)) return {...row, status: "err-disabled", led: "red", reason: "port security shut the port down (a second MAC address appeared)"};
     if (admin) return {...row, status: "disabled", reason: "shut down (administratively)"};
     if (!at) return {...row, reason: "nothing plugged in"};
+    if (cut.has(at.index) && shut.has(at.index)) return {...row, admin: true, status: "disabled", reason: "shut down (administratively): a shutdown command is set on this port or on the port at the other end"};
     if (cut.has(at.index)) return {...row, cut: true, reason: "cable cut (unplugged in the Studio)"};
     const fault = cableFault(spec, at.link);
     if (fault) return {...row, fault: true, led: "red", reason: fault};

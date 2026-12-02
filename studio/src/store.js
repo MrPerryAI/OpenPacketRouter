@@ -13,9 +13,9 @@ import {EXAMPLES} from "./examples.js";
 import {renderGuide} from "./guide.js";
 import {validatedAgainst} from "./validated.js";
 import {cableInfo, linkCable, portChoices} from "./cables.js";
-import {portsOf} from "./ports.js";
+import * as M from "../../cli/src/model.js";
 
-let state = {hidden: new Set(), sessions: new Map(), console: null, focusTick: 0, tick: 0, spec: null, actions: [], name: "", cut: new Set(), sim: null, an: null, pos: {},
+let state = {hidden: new Set(), sessions: new Map(), console: null, focusTick: 0, tick: 0, spec: null, actions: [], name: "", cut: new Set(), sim: null, an: null, pos: {}, shut: new Set(),
   step: -1, playing: false, speedExp: 0, speed: 1, selected: null, errors: [], tool: "select", pending: null, cableType: "auto", picker: null, serialAsk: null, selCable: null, cableMsg: "", examples: [], labValue: "", guide: null, badge: [],
   shareMsg: "", hasAutosave: false, ready: false,
   models: {switch: "S24", router: "R2", host: "PC", server: "SERVER"},   // the hardware model the palette gives a new device of each kind ("" = generic: ports appear as you cable)
@@ -104,7 +104,7 @@ export function load(spec, actions = [], name = "") {
   loading = true;
   for (const console of state.sessions.values()) disposeConsole(console);
   backend.resetManagement();
-  set({spec, actions: errs.length ? [] : actions, name, cut: new Set(), selected: null, selCable: null, pending: null, picker: null, serialAsk: null, cableMsg: "", sessions: new Map(), console: null, guide: null, badge: validatedAgainst(spec),
+  set({spec, actions: errs.length ? [] : actions, name, cut: new Set(), shut: new Set(), selected: null, selCable: null, pending: null, picker: null, serialAsk: null, cableMsg: "", sessions: new Map(), console: null, guide: null, badge: validatedAgainst(spec),
     pos: savedLayout(spec) || autoLayout(spec)});   // a guide belongs to the example it came with; loadExample shows it again
   rerun(); loading = false;
   return true;
@@ -202,9 +202,11 @@ export function rerun() {
   if (!loading) autosave();
 }
 
+/** Unplug or replug cable i. A cable the student shut down with `shutdown` is brought back up by this too (that is the card's "Bring up"). */
 export function toggleCut(i) {
-  const cut = new Set(state.cut); if (cut.has(i)) cut.delete(i); else cut.add(i);
-  set({cut}); rerun();
+  const cut = new Set(state.cut), shut = new Set(state.shut);
+  if (cut.has(i)) { cut.delete(i); shut.delete(i); } else cut.add(i);
+  set({cut, shut}); rerun();
 }
 
 /** Arm a one-time loss before the first TCP action: the Nth data segment leaving `cable` is lost on arrival. */
@@ -265,7 +267,7 @@ export function edit(spec, actions = state.actions, keepSessions = false, cut) {
   const pos = {}; for (const n of spec.nodes) pos[n.name] = state.pos[n.name] || freeSpot();
   if (!keepSessions) for (const console of state.sessions.values()) disposeConsole(console);
   const old = state.spec, sel = state.selCable;
-  set({pos, spec, actions: kept, cut: cut || remapCut(old, spec, state.cut), pending: null, picker: null, serialAsk: null, selCable: remapSel(old, spec, sel), selected: spec.nodes.some(n => n.name === state.selected) ? state.selected : null,
+  set({pos, spec, actions: kept, cut: cut || remapCut(old, spec, state.cut), shut: cut ? new Set([...state.shut].filter(i => cut.has(i))) : remapCut(old, spec, state.shut), pending: null, picker: null, serialAsk: null, selCable: remapSel(old, spec, sel), selected: spec.nodes.some(n => n.name === state.selected) ? state.selected : null,
     ...(keepSessions ? {} : {sessions: new Map(), console: null})});
   saveLayout();
   rerun(); return true;
@@ -413,28 +415,15 @@ export function editField(n, field, value, key) {
 
 // ---------------------------------------------------------------- console: the project's CLI (cli/) on the engine backend
 
-/** Studio's tables at the current frame, in the shape cli/ show commands read (see stateOf in cli/src/backends/engine.js). */
-function cliState(dev) {
-  const S = state, d = (currentState() || {})[dev] || {}, nd = node(dev);
-  if (!nd) return {};
-  const status = port => { const i = S.spec.links.findIndex(l => l[0] === `${dev}:${port}` || l[1] === `${dev}:${port}`);
-    return (nd.shutdown || []).includes(port) ? "admin-down" : i < 0 ? "down" : S.cut.has(i) ? "down" : "up"; };   // shutdown is in the spec; an unplugged cable is only down
-  // media, rated speed and the wrong-cable reason of every port (ports.js: the same rows the front panel shows)
-  const rows = new Map(portsOf(nd, S.spec, {cut: S.cut}).map(r => [r.name, r]));
-  const extra = p => { const r = rows.get(p); return r ? {media: r.media, ...(r.speed ? {speed: r.speed} : {}), ...(r.reason && r.fault ? {reason: r.reason} : {})} : {}; };
-  if (nd.kind === "switch") {
-    // a hardware model has all its ports, cabled or not (they show as notconnect); a generic switch only the cabled ones
-    const ports = [...rows.keys()];
-    return {interfaces: ports.map(p => ({name: p, status: (nd.blocked || []).includes(p) ? "admin-down" : rows.get(p)?.fault ? "down" : status(p), ...extra(p)})),
-      mac: (d.mac || []).map(m => ({vlan: m.vlan || 1, mac: m.mac, port: m.port})), stp: d.stp || null, portSecurity: d.secure || []};
-  }
-  return {
-    interfaces: (d.ifaces || []).map(i => ({name: i.name, address: /^\d/.test(i.ip) ? i.ip : null, dhcp: nd.ifaces?.[i.name] === "dhcp", mac: i.mac, status: rows.get(i.name)?.fault ? "down" : status(i.name), ...extra(i.name)})),
-    routes: ((S.sim.routes || {})[dev] || []).map(r => r.via === "connected" ? {prefix: r.dst, protocol: "connected", interface: r.iface}
-      : {prefix: r.dst, protocol: "static", nextHop: r.via, interface: r.iface === "?" ? null : r.iface}),
-    arp: (d.arp || []).map(a => ({ip: a.ip, mac: a.mac, interface: a.iface})),
-    leases: d.leases || [],
-  };
+/**
+ * The console's view of a device: the engine's own full state (cli/src/backends/engine.js stateOf: routes with distances, OSPF, RIP,
+ * NAT, LLDP, LACP, snooping, IPv6, SVI routes, ARP, NTP and syslog) for the frame being shown, or for the network at rest when no
+ * frame is selected. It is the same moment the device panel reads, so `show` and the panel always agree.
+ */
+export function cliState(dev, S = state) {
+  const frame = S.step >= 0 && S.sim && S.sim.steps[S.step];
+  const all = (frame && frame.cli) || (S.an && S.an.cli) || {};
+  return all[dev] || {};
 }
 
 const backend = engineBackend({
@@ -447,7 +436,14 @@ const backend = engineBackend({
     if (selected) { const i = state.spec.nodes.findIndex(n => n.name === selected); if (i >= 0) selected = spec.nodes[i].name; }
     set({pos, spec, selected}); return [];
   },
-  get cut() { return state.cut; }, setCut(c) { set({cut: new Set(c)}); },
+  get cut() { return state.cut; },
+  /** The CLI shut a router, host or server port down (or brought it up): the engine models that as a link with no carrier. Remember which cut cables are
+   *  shutdowns, so the cable card and the port lights can tell them from an unplugged cable. */
+  setCut(c) {
+    const next = new Set(c), shut = new Set([...state.shut].filter(i => next.has(i)));
+    for (const i of next) if (!state.cut.has(i)) shut.add(i);
+    set({cut: next, shut});
+  },
   onRename(old, name) {
     if (state.sessions.has(old)) {
       const session = state.sessions.get(old);
@@ -461,7 +457,7 @@ const backend = engineBackend({
     set({actions: [...state.actions, {do: "reload", src: name, current: true}]});
     rerun();
   },
-  state: cliState,
+  state: dev => cliState(dev),
   /** ping / traceroute from the console: added to the actions, so its frames play like any other. */
   run(action) {
     if (action.do === "management" && state.an?.converged) action = {...action, readyAt: state.an.converged};
@@ -511,19 +507,62 @@ subscribe(() => {
 });
 export const deviceCli = name => createSession(backend, name);
 export const runDeviceAction = (name, action) => backend.run(name, action);
+/**
+ * Send configuration to a device through its CLI, as a student would type it. All or nothing: when a command is refused, the commands that came
+ * before it are undone too (the network goes back to how it was), so a form never leaves half of its change behind.
+ * Returns {sent, error}; `sent` is what was typed (up to and including the refused line).
+ */
 export function configureDevice(name, commands) {
-  const cli = deviceCli(name), sent = [];
+  const cli = deviceCli(name), sent = [], before = {spec: state.spec, cut: state.cut, shut: state.shut};
   try {
     for (const line of ["enable", "configure terminal", ...commands, "end"]) {
       if (cli.authenticating) return {sent, error: "Sign in through the device console to configure this device."};
       sent.push(line);
       const r = cli.exec(line);
+      if (/^%/m.test(r.output)) {
+        if (state.spec !== before.spec || state.cut !== before.cut) { set({spec: before.spec, cut: before.cut, shut: before.shut}); rerun(); }
+        return {sent, error: r.output + (sent.length > 3 ? "\nNothing was changed." : "")};
+      }
       if (r.changed === "spec" || r.changed === "cut") rerun();
-      if (/^%/m.test(r.output)) return {sent, error: r.output};
     }
     return {sent, error: ""};
   } finally { cli.close(); }
 }
+
+/** Does this device's CLI know a command? Asks the CLI's own help, so a control can be offered (or refused with a reason) without sending anything.
+ *  `token` also has to appear in the help (an option such as "/renew"). */
+export function cliSupports(name, prefix, {config = false, token = ""} = {}) {
+  const cli = deviceCli(name);
+  try {
+    if (cli.authenticating) return false;
+    if (config) { cli.exec("enable"); cli.exec("configure terminal"); }
+    const text = cli.help(prefix + " ?");
+    return !!text && !/^%/.test(text.trim()) && (!token || text.includes(token));
+  } catch { return false; } finally { cli.close(); }
+}
+
+/** Run one line in a device's CLI without opening a console tab; returns what it printed. Used by the Desktop's tools (Command Prompt, DHCP, DNS). */
+export function runCli(name, line) {
+  const cli = deviceCli(name);
+  try {
+    if (cli.authenticating) return {output: "Sign in through the device console first.", ok: false};
+    const r = cli.exec(line);
+    if (r.changed === "spec" || r.changed === "cut") rerun();
+    return {output: r.output || "", ok: !/^%|Unknown word/m.test(r.output || ""), changed: r.changed};
+  } finally { cli.close(); }
+}
+
+/** What a device serves, read from the CLI's own model (the same one `show running-config` prints). Pool names are the CLI's: the first pool serves the device's own LAN. */
+export function servicesOf(name) {
+  const m = backend.getConfig(name), s = M.services(m) || {};
+  const pools = Object.entries((s["dhcp-server"] || {}).pools || {}).map(([pool, p], i) => ({name: pool, first: i === 0, range: p.range || null, netmask: p.netmask || null,
+    router: p["default-router"] || null, dns: p["dns-server"] || null, lease: p.lease ?? null}));
+  const relay = {};
+  for (const [iface, r] of Object.entries(M.relayInterfaces(m))) if ((r.config["helper-address"] || []).length) relay[iface] = [...r.config["helper-address"]];
+  return {pools, excluded: (s.dhcpExcluded || []).map(x => [...x]), dnsOn: !!(s.dns && s.dns.enabled), hosts: {...((s.dns && s.dns.hosts) || {})}, tcp: {...(s.tcp || {})},
+    http: {...(s.http || {})}, ntp: s.ntp || 0, syslog: !!s.syslog, relay};
+}
+
 function disposeConsole(c) {
   c.cli.close();
   clearTimeout(c.idleTimer);
@@ -616,6 +655,69 @@ export function runInConsole(device, cmd) {
   openConsole(device); consoleEnter(cmd); return true;
 }
 
+// === simulation authoring ====================================================================================================
+// "Add PDU" and scheduled events write plain actions (the same objects an actions file holds), so the run, the guide and Save actions all see them.
+
+/** The IPv4 addresses a device answers on: [{iface, ip}] (static addresses; an interface still on DHCP has none to name until it has a lease). */
+export function addressesOf(name, S = state) {
+  const n = S.spec && S.spec.nodes.find(x => x.name === name); if (!n) return [];
+  const st = cliState(name, S), live = (st.interfaces || []).filter(i => i.address).map(i => ({iface: i.name, ip: i.address.split("/")[0]}));
+  if (live.length) return live;
+  return Object.entries(n.ifaces || {}).filter(([, v]) => /^\d/.test(v)).map(([iface, v]) => ({iface, ip: v.split("/")[0]}));
+}
+
+/** Append an action, run it, and jump to its first frame. Returns true when it was added. */
+export function appendAction(action) {
+  const v = validateActions([action], state.spec);
+  if (!v.ok) { showErrors(v.errors.map(e => `action ${e.message}`)); return false; }
+  showErrors([]);
+  set({actions: [...state.actions, action]}); rerun();
+  const a = state.sim.actions.at(-1);
+  if (a && a.last >= a.first) goto(a.first);
+  return true;
+}
+
+/** "Add PDU": one test packet from a device to an address: ping, udp (a datagram that wants an answer), tcp (a connection) or http (GET over TCP). */
+export function addPdu({src, dst, proto, port, path}) {
+  if (!src || !dst) { showErrors(["Pick a source device and a destination address."]); return false; }
+  const p = Number(port);
+  if (proto !== "ping" && !(Number.isInteger(p) && p >= 1 && p <= 65535)) { showErrors(["Port is a whole number from 1 to 65535."]); return false; }
+  const action = proto === "ping" ? {do: "ping", src, dst} : proto === "udp" ? {do: "udp", src, dst, port: p}
+    : proto === "tcp" ? {do: "tcp", src, dst, port: p} : {do: "tcp", src, dst, port: p, http: path && path.startsWith("/") ? path : "/"};
+  return appendAction(action);
+}
+
+/** The simulated time (s) the last action ended at: where a scheduled event can start from. */
+export const lastActionEnd = (S = state) => (S.sim && S.sim.actions.length ? S.sim.actions.at(-1).end || 0 : 0);
+
+/** Scheduled events: wait N seconds, or take a cable end down / up at simulated time T (a wait is added to get there). */
+export function addEvent({kind, end, at, seconds}) {
+  if (kind === "wait") {
+    const s = Number(seconds);
+    if (!(s > 0 && s <= 3600)) { showErrors(["Wait is a number of seconds above 0 (at most 3600)."]); return false; }
+    return appendAction({do: "wait", seconds: s});
+  }
+  if (!end) { showErrors(["Pick the cable end the event happens on."]); return false; }
+  const when = at === "" || at === undefined ? null : Number(at);
+  if (when !== null && !(when >= 0)) { showErrors(["Time is a number of seconds from the start of the run."]); return false; }
+  const from = lastActionEnd(), list = [];
+  if (when !== null && when > from + 1e-9) list.push({do: "wait", seconds: +(when - from).toFixed(3)});
+  else if (when !== null && when < from - 1e-9) { showErrors([`t = ${when} s has already passed: the actions before it run until t = ${+from.toFixed(3)} s. Pick a later time, or leave the time empty to act straight after them.`]); return false; }
+  list.push({do: "link", end, up: kind === "up"});
+  for (const a of list) if (!validateActions([a], state.spec).ok) { showErrors(["That event is not valid for this network."]); return false; }
+  showErrors([]);
+  set({actions: [...state.actions, ...list]}); rerun();
+  return true;
+}
+
+/** The engine's TCP actions the run has: "Lose one segment" has nothing to act on without one. */
+export const hasTcpAction = (S = state) => S.actions.some(a => a.do === "tcp");
+
+/** Change the propagation delay of cable i (ms). */
+export function setCableDelay(i, text) {
+  try { return edit(ed.setLinkDelay(state.spec, i, Number(text)), state.actions, true); } catch (e) { showErrors([e.message]); return false; }
+}
+
 // === simulation mode (store) =================================================================================================
 // Mode ("realtime" | "sim") and the Simulation step interval persist in localStorage. Stepping and auto-play already skip
 // filtered-out protocols (nextShown), and `hidden` stays the one filter state shared with the map and the Show checkboxes.
@@ -663,7 +765,7 @@ export async function init() {
 /** The page's test and scripting seam: window.studio. `S` always reads the current state; assigning to it patches the state. */
 export const api = {
   S: new Proxy({}, {get: (_, k) => state[k], set: (_, k, v) => { set({[k]: v}); return true; }, has: (_, k) => k in state, ownKeys: () => Object.keys(state), getOwnPropertyDescriptor: (_, k) => ({value: state[k], enumerable: true, configurable: true})}),
-  dumpYaml, edit, addDevice, setDeviceModel, setTool, restoreAutosave, shareHash, loadShareHash, specJson, closeTab, load, rerun, goto, play, stop, setMode, inspectStep, jumpToKind, setAllFilters, setSimInterval, select, toggleCut, chooseCable, cancelCable, toolClick, pickPort, selectCable, changeCable, deleteLink, deleteConsole, openConsole, runInConsole, openDeviceWindow, closeDeviceWindow, openDeviceDefault,
+  dumpYaml, edit, addDevice, cliSupports, runCli, addPdu, addEvent, configureDevice, servicesOf, cliState, setDeviceModel, setTool, restoreAutosave, shareHash, loadShareHash, specJson, closeTab, load, rerun, goto, play, stop, setMode, inspectStep, jumpToKind, setAllFilters, setSimInterval, select, toggleCut, chooseCable, cancelCable, toolClick, pickPort, selectCable, changeCable, deleteLink, deleteConsole, openConsole, runInConsole, openDeviceWindow, closeDeviceWindow, openDeviceDefault,
 };
 
 // === map visuals === (PDU inspector state: `inspect` is null when closed, else {pin}: pin is a step index, or null to follow playback)
