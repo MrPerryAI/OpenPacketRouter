@@ -6,6 +6,7 @@ import {useSyncExternalStore} from "react";
 import {validateSpec, validateActions} from "../../engine/src/spec.js";
 import {parseData, dumpYaml} from "../../engine/src/yaml.js";
 import {createSession} from "../../cli/src/index.js";
+import {wrapText} from "../../cli/src/pager.js";
 import {engineBackend, shutdownLinks} from "../../cli/src/backends/engine.js";
 import {simulate, analyse} from "./sim.js";
 import {autoLayout} from "./layout.js";
@@ -630,6 +631,21 @@ export function closeTab(name) {
 }
 export const consoleSession = () => state.sessions.get(state.console);
 
+/** `terminal length N` (N > 0) cuts a long output into screens of N lines with a --More-- prompt: Enter or space shows the next screen, q stops. */
+function pageOut(c, text) {
+  const t = c.cli.terminal, lines = wrapText(text, t.width).split("\n");
+  if (!(t.length > 0) || lines.length < t.length) { c.log += text + "\n"; return; }
+  c.more = {lines, at: 0, length: t.length};
+  showPage(c);
+}
+function showPage(c) {
+  const m = c.more, n = Math.min(m.length - 1, m.lines.length - m.at);
+  c.log += m.lines.slice(m.at, m.at + n).join("\n") + "\n"; m.at += n;
+  if (m.at >= m.lines.length) c.more = null;
+}
+function moreKey(c, line) { if (line.trim().toLowerCase() === "q") c.more = null; else showPage(c); }
+/** What the console input shows in front of it: the --More-- prompt of a paged output, else the CLI prompt. */
+export const consolePrompt = c => c ? (c.more ? " --More-- " : c.cli.prompt()) : "";
 /** Enter on a console line: run it, log it, and re-run the network when it changed the spec or a cable. */
 export function consoleEnter(line, name = state.console) {
   const c = state.sessions.get(name); if (!c) return;
@@ -638,10 +654,11 @@ export function consoleEnter(line, name = state.console) {
     greet(c); armConsoleIdle(c); touch();
     return;
   }
+  if (c.more) { moreKey(c, line); touch(); return; }
   c.log += `${c.cli.prompt()}${c.cli.hiddenInput ? "" : line}\n`;
   const r = c.cli.exec(line);
   c.at = c.cli.history.length;
-  if (r.output) c.log += r.output + "\n";
+  if (r.output) pageOut(c, r.output);
   if (r.changed === "spec" || r.changed === "cut") rerun();
   if (c.cli.closed && r.output === "Session closed.") { closeTab(c.cli.rootDevice); return; }
   for (const entry of state.sessions.values()) armConsoleIdle(entry);
@@ -649,18 +666,18 @@ export function consoleEnter(line, name = state.console) {
 }
 /** Tab: the completed line (lists the options in the log when there are several). */
 export function consoleComplete(value, name = state.console) {
-  const c = state.sessions.get(name); if (!c || c.cli.authenticating) return value;
+  const c = state.sessions.get(name); if (!c || c.cli.authenticating || c.more) return value;
   const r = c.cli.complete(value);
   if (r.options.length > 1 && r.line === value) { c.log += `${c.cli.prompt()}${value}\n${r.options.join("  ")}\n`; touch(); }
   return r.line;
 }
 export function consoleHelp(value, name = state.console) {
-  const c = state.sessions.get(name); if (!c || c.cli.authenticating || c.cli.closed) return;
+  const c = state.sessions.get(name); if (!c || c.cli.authenticating || c.cli.closed || c.more) return;
   c.log += `${c.cli.prompt()}${value}?\n${c.cli.help(value + "?")}\n`; touch();
 }
 /** ↑ / ↓: the history entry to show. */
 export function consoleHistory(dir, name = state.console) {
-  const c = state.sessions.get(name); if (!c || c.cli.authenticating) return "";
+  const c = state.sessions.get(name); if (!c || c.cli.authenticating || c.more) return "";
   const history = c.cli.history;
   c.at = Math.max(0, Math.min(history.length, c.at + dir)); return history[c.at] ?? "";
 }

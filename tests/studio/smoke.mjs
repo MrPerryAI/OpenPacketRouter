@@ -233,6 +233,13 @@ try {
     "SSH opens the remote CLI after TCP carries opaque bytes");
   await type("exit");
   check(await page.textContent("#consolePrompt") === "PC1>", "exiting the remote CLI returns to the originating console");
+  await page.evaluate(() => window.studio.openConsole("SW1"));
+  await type("enable"); await type("elevate-lab");
+  await type("terminal length 5"); await type("show running-config");
+  check((await page.textContent("#consolePrompt")).trim() === "--More--" && !/\nend\n/.test(await page.textContent("#consoleOut")), "terminal length pages a long console output with --More--");
+  await type(""); await type("q");
+  check((await page.textContent("#consolePrompt")).trim() === "SW1#", "q ends the paged output");
+  await type("terminal length 0");
 
   // topology editor: build a small network from the palette, validate, edit, delete
   await page.evaluate(() => window.studio.load({version: 1, name: "Empty", nodes: [], links: []}));

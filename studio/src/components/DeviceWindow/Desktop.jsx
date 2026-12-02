@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from "react";
-import {consoleEnter, consoleComplete, consoleHelp, consoleHistory, windowConsole, runDeviceAction, runCli, cliSupports, cliState, configureDevice, getState} from "../../store.js";
+import {consoleEnter, consoleComplete, consoleHelp, consoleHistory, consolePrompt, windowConsole, runDeviceAction, runCli, cliSupports, cliState, configureDevice, getState} from "../../store.js";
 import {httpResponse} from "../../../../engine/src/tcp.js";
 import {Why} from "./Config.jsx";
 
@@ -31,7 +31,7 @@ export function Terminal({n, cli = false, label}) {
   const issue = () => { if (cli) consoleEnter(value, n.name); else { const output = promptCommand(n.name, value); setHistory(old => old + n.name + "> " + value + "\n" + output + "\n\n"); } setValue(""); };
   return <div className="dw-terminal"><header>{label || (cli ? "Device CLI" : "Command Prompt")}<span>{n.name}</span></header>
     <pre ref={out}>{output || (cli ? "" : HOST_HELP)}</pre>
-    <form onSubmit={e => { e.preventDefault(); issue(); }}><b>{cli ? c.cli.prompt() : n.name + ">"}</b><input type={c?.cli.hiddenInput ? "password" : "text"} readOnly={!!(c?.cli.closed || c?.lookupTimer)} placeholder={c?.cli.closed ? "Press Enter to start a session" : undefined} autoComplete="off" spellCheck={false} aria-label={cli ? "CLI command" : "Prompt command"} value={value} onChange={e => setValue(e.target.value)} onKeyDown={e => {
+    <form onSubmit={e => { e.preventDefault(); issue(); }}><b>{cli ? consolePrompt(c) : n.name + ">"}</b><input type={c?.cli.hiddenInput ? "password" : "text"} readOnly={!!(c?.cli.closed || c?.lookupTimer)} placeholder={c?.cli.closed ? "Press Enter to start a session" : undefined} autoComplete="off" spellCheck={false} aria-label={cli ? "CLI command" : "Prompt command"} value={value} onChange={e => setValue(e.target.value)} onKeyDown={e => {
       if (!cli || c.cli.authenticating || c.cli.closed || c.lookupTimer) return;
       if (e.key === "Tab") { e.preventDefault(); setValue(consoleComplete(value, n.name)); }
       if (e.key === "?") { e.preventDefault(); consoleHelp(value, n.name); }

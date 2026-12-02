@@ -1,6 +1,6 @@
 // The multi-tab CLI console: a draggable window running the project's CLI (cli/) on the engine backend, one tab per device.
 import {useEffect, useRef, useState} from "react";
-import {useStore, closeConsole, switchTab, closeTab, consoleSession, consoleEnter, consoleComplete, consoleHelp, consoleHistory} from "../store.js";
+import {useStore, closeConsole, switchTab, closeTab, consoleSession, consoleEnter, consoleComplete, consoleHelp, consoleHistory, consolePrompt} from "../store.js";
 
 export default function Console() {
   const S = useStore(), c = consoleSession(), open = S.console !== null;
@@ -35,7 +35,7 @@ export default function Console() {
       </div>)}
     </div>
     <pre id="consoleOut" className="console-out" ref={out}>{c ? c.log : ""}</pre>
-    <div className="console-in"><span id="consolePrompt">{c ? c.cli.prompt() : ""}</span>
+    <div className="console-in"><span id="consolePrompt">{consolePrompt(c)}</span>
       <input id="consoleInput" ref={input} type={c?.cli.hiddenInput ? "password" : "text"} readOnly={!!(c?.cli.closed || c?.lookupTimer)} placeholder={c?.cli.closed ? "Press Enter to start a session" : undefined} autoComplete="off" spellCheck={false} aria-label="Command" value={value} onChange={e => setValue(e.target.value)} onKeyDown={key} /></div>
   </section>;
 }
