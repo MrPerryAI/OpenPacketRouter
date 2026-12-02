@@ -322,22 +322,26 @@ export const SHOWS = {
   },
 
   // NAT: the fixed mappings and every tracked flow (engine state), and a summary.
-  "show.nat-translations": ctx => {
+  "show.nat-translations": (ctx, args, verbose) => {
     const rows = (ctx.state().nat || {}).translations || [];
     const json = {translations: rows};
     if (!rows.length) return {json, text: "No translations"};
-    const text = table(["Proto", "Inside global", "Inside local", "Outside local", "Outside global", "Expires in"],
-      rows.map(r => [r.proto, r.insideGlobal, r.insideLocal, r.outsideLocal, r.outsideGlobal, r.static ? "never" : `${r.secondsLeft}s`]));
+    const headings = ["Proto", "Inside global", "Inside local", "Outside local", "Outside global", "Expires in"];
+    if (verbose) headings.push("Type", "Pool");
+    const text = table(headings, rows.map(r => [r.proto, r.insideGlobal, r.insideLocal, r.outsideLocal, r.outsideGlobal,
+      r.static ? "never" : `${r.secondsLeft}s`, ...(verbose ? [r.static ? "Fixed" : r.proto === "---" ? "Address" : "Flow", r.pool ?? "---"] : [])]));
     return {json, text};
   },
   "show.nat-statistics": ctx => {
     const nat = M.services(ctx.model).nat, ifs = M.interfaces(ctx.model), st = ctx.state().nat || {};
     const side = s => Object.entries(ifs).filter(([, i]) => i["openpacketrouter:nat"] === s).map(([n]) => n);
     const json = {inside: side("inside"), outside: side("outside"), overload: nat?.overload ? (nat.overload === true ? "any" : nat.overload.acl ? {acl: nat.overload.acl, interface: nat.overload.interface} : nat.overload.src ?? "any") : null,
-      static: (nat?.static || []).length, translations: (st.translations || []).filter(r => !r.static).length, hits: st.hits ?? 0, misses: st.misses ?? 0};
+      static: (nat?.static || []).length, translations: (st.translations || []).filter(r => !r.static).length, hits: st.hits ?? 0, misses: st.misses ?? 0,
+      expired: st.expired ?? 0, pools: st.pools ?? [], active: (st.translations || []).length};
     const text = [`Inside interfaces:  ${json.inside.join(", ") || "none"}`, `Outside interfaces: ${json.outside.join(", ") || "none"}`,
       `Overload: ${json.overload?.acl ? "list " + json.overload.acl + " via " + json.overload.interface : json.overload ?? "off"}   Fixed mappings: ${json.static}`,
-      `Flows being translated: ${json.translations}   Table hits: ${json.hits}   Misses: ${json.misses}`].join("\n");
+      `Active translations: ${json.active} (${json.translations} tracked)   Hits: ${json.hits}   Misses: ${json.misses}   Expired: ${json.expired}`,
+      ...json.pools.map(p => `Pool ${p.name}: ${p.allocated}/${p.total} addresses allocated (${p.start}–${p.end}/${p.prefix})`)].join("\n");
     return {json, text};
   },
 

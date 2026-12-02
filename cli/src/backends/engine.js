@@ -151,6 +151,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     if (n.vrrp) out.vrrp = n.vrrp.map(g => ({...g}));
     if (n.nat) {
       out.nat = {...(n.nat.overload ? {overload: n.nat.overload === true ? true : {...n.nat.overload}} : {}), ...(n.nat.static?.length ? {static: n.nat.static.map(x => ({...x}))} : {})};
+      for (const k of ["pools", "rules", "timeouts"]) if (n.nat[k]) out.nat[k] = structuredClone(n.nat[k]);
       if (!Object.keys(out.nat).length) delete out.nat;
       for (const side of ["inside", "outside"]) for (const ifn of n.nat[side] || []) M.iface(m, ifn)["openpacketrouter:nat"] = side;
     }
@@ -537,7 +538,7 @@ export function stateOf(net, device, spec, baseline = new Map()) {
       ...(i.serial ? {media: "serial", serial: {line: i.link && (i.link.up !== false || i.link.reason) ? "up" : "down", protocol: i.link && i.link.up !== false ? "up" : "down", encapsulation: i.serial.encap, clockRate: i.serial.clockRate, dce: !!i.serial.dce}} : {})})),
     routes,
     arp: [...n.arp].map(([ip, e]) => ({ip, mac: e.mac, interface: e.iface})),
-    ...(n.nat ? {nat: {translations: n.nat.translations(), hits: n.nat.hits, misses: n.nat.misses}} : {}),
+    ...(n.nat ? {nat: {translations: n.nat.translations(), hits: n.nat.hits, misses: n.nat.misses, expired: n.nat.expired, pools: n.nat.poolsStatus()}} : {}),
     ospf: n.ospf ? {routerId: n.ospf.routerId(), neighbors: n.ospf.neighbors(), interfaces: n.ospf.interfaces(), routes: n.ospf.describe(), database: n.ospf.database()} : null,
     ...(n.vrrp ? {vrrp: n.vrrp.describe()} : {}),
     ...(n.lldp ? {lldp: {txInterval: n.lldp.txInterval, holdMultiplier: n.lldp.holdMultiplier, description: n.lldp.description, neighbors: n.lldp.neighbors()}} : {}),
@@ -773,10 +774,11 @@ export function engineBackend(init, opts = {}) {
       const n = running.node(device), stack = n.l3 || n;
       if (what === "arp") { const k = stack.arp?.size || 0; stack.arp?.clear(); stack.pending?.clear(); n.v6?.cache?.clear(); return k; }
       if (what === "mac") { if (n.kind !== "switch") throw new Error("Only a switch has a MAC address table"); const k = n.table.size; n.table.clear(); n.seen.clear(); return k; }
-      if (what === "nat") { if (!n.nat) throw new Error("NAT is not configured on this device"); const k = n.nat.table().length; n.nat.clear(); return k; }
+      if (what === "nat") { if (!n.nat) throw new Error("NAT is not configured on this device"); return n.nat.clear(); }
+      if (what === "nat-statistics") { if (!n.nat) throw new Error("NAT is not configured on this device"); n.nat.clearStatistics(); return 3; }
       if (what === "counters") {   // the counters are the network's (the peer's "received" is this device's "sent"): remember where they stood instead of changing them
         let k = 0; for (const [key, v] of running.counters) if (key.startsWith(device + ":") || key.includes(">" + device + ":")) { baseline.set(key, v); k++; }
-        if (n.nat) n.nat.hits = n.nat.misses = 0;
+        n.nat?.clearStatistics();
         return k;
       }
       throw new Error(`cannot clear ${what}`);

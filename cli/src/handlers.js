@@ -46,10 +46,13 @@ function natStatic(ctx, e) {
   need(e.proto || !list.some(x => !x.proto && x.inside === e.inside), `${e.inside} already has a fixed outside address`);
   list.push(e);
 }
+function cleanNat(service) {
+  if (service.nat && !Object.keys(service.nat).length) delete service.nat;
+}
 function natUnstatic(ctx, e) {
   const n = M.services(ctx.model).nat, i = n && n.static ? n.static.findIndex(x => natSame(x, e)) : -1;
   need(i >= 0, "No such fixed mapping");
-  n.static.splice(i, 1); if (!n.static.length) delete n.static; if (!n.static && !n.overload) delete M.services(ctx.model).nat;
+  n.static.splice(i, 1); if (!n.static.length) delete n.static; cleanNat(M.services(ctx.model));
 }
 const pool = ctx => { need(ctx.s.pool, "No DHCP pool selected"); return M.services(ctx.model)["dhcp-server"].pools[ctx.s.pool]; };
 const STP_LEAVES = {"bridge-priority": 1, "hello-time": 1, "max-age": 1, "forwarding-delay": 1, "openpacketrouter:bridge-address": 1};
@@ -161,7 +164,6 @@ export const HANDLERS = {
     if (feature === "rip-summary" && rip(ctx).version === 1) return;
     const message = {
       "rip-summary": "RIPv2 automatic classful summarization is unavailable. This engine advertises the subnet masks.",
-      "nat-pool": "Dynamic NAT address pools are unavailable. Overload can use one outside interface address.",
       "routed-port": "This switch routes through VLAN interfaces. Physical ports stay in the bridge.",
       secondary: "This engine supports one IPv4 address per interface.",
       nonegotiate: "Dynamic trunking is not modelled: trunks are always static (switchport mode trunk), so there is nothing to negotiate or disable.",
@@ -534,6 +536,7 @@ export const HANDLERS = {
     const a = M.services(ctx.model).acl; need(a && a.lists[name], `No access list named ${name}`);
     for (const [ifn, ifc] of Object.entries(M.interfaces(ctx.model))) for (const d of ["in", "out"]) need(ifc["openpacketrouter:acl"]?.[d] !== name, `${name} is still applied ${d} on ${ifn}: remove it there first`);
     need(M.services(ctx.model).nat?.overload?.acl !== name, name + " is still referenced by NAT overload");
+    need(!M.services(ctx.model).nat?.rules?.some(r => r.acl === name), name + " is still referenced by a NAT pool rule");
     delete a.lists[name]; if (!Object.keys(a.lists).length) delete M.services(ctx.model).acl;
   },
   "acl.rule": (ctx, [src, dst, type], leaf) => {
@@ -556,10 +559,53 @@ export const HANDLERS = {
   },
 
   // ---- NAT (services.nat = {overload, static}, shaped like the spec's nat key; inside/outside is a flag on the interface)
+  "nat.pool": (ctx, [name, start, end, value], form) => {
+    const prefix = form === "mask" ? maskToPrefix(value) : value;
+    need(ipToInt(start) <= ipToInt(end), "NAT pool end must be at or above its start");
+    need(networkOf(start, prefix) === networkOf(end, prefix), "NAT pool addresses must be in one subnet");
+    const service = M.services(ctx.model), n = service.nat ||= {}, pools = n.pools ||= {};
+    Object.defineProperty(pools, name, {value: {start, end, prefix}, enumerable: true, configurable: true});
+  },
+  "nat.no-pool": (ctx, [name]) => {
+    const service = M.services(ctx.model), n = service.nat;
+    need(Object.hasOwn(n?.pools || {}, name), `No NAT pool named ${name}`);
+    need(!n.rules?.some(r => r.pool === name), `NAT pool ${name} is still referenced by a rule`);
+    delete n.pools[name];
+    if (!Object.keys(n.pools).length) delete n.pools;
+    cleanNat(service);
+  },
+  "nat.pool-rule": (ctx, [acl, pool], mode) => {
+    const service = M.services(ctx.model), n = service.nat;
+    need(Object.hasOwn(service.acl?.lists || {}, acl), `No access list named ${acl}`);
+    need(Object.hasOwn(n?.pools || {}, pool), `No NAT pool named ${pool}`);
+    const rules = n.rules ||= [];
+    const i = rules.findIndex(r => r.acl === acl && r.pool === pool);
+    const overload = mode.endsWith("overload");
+    if (mode.startsWith("remove")) {
+      need(i !== -1 && !!rules[i].overload === overload, "No matching NAT pool rule");
+      rules.splice(i, 1);
+      if (!rules.length) delete n.rules;
+    } else {
+      const rule = {acl, pool, ...(overload ? {overload: true} : {})};
+      if (i < 0) rules.push(rule); else rules[i] = rule;
+    }
+  },
+  "nat.timeout": (ctx, args, mode) => {
+    const service = M.services(ctx.model);
+    const specific = mode.endsWith("-port");
+    const key = specific ? `${mode.includes("tcp") ? "tcp" : "udp"}:${args[0]}` : mode.replace(/^remove /, "");
+    if (mode.startsWith("remove ")) {
+      const n = service.nat;
+      need(Object.hasOwn(n?.timeouts || {}, key), "This NAT timeout is already at its default");
+      delete n.timeouts[key];
+      if (!Object.keys(n.timeouts).length) delete n.timeouts;
+      cleanNat(service);
+    } else ((service.nat ||= {}).timeouts ||= {})[key] = args.at(-1);
+  },
   "nat.side": (ctx, args, side) => { curIface(ctx)["openpacketrouter:nat"] = side; },
   "nat.no-side": ctx => { const i = curIface(ctx); need(i["openpacketrouter:nat"], "This interface is neither inside nor outside"); delete i["openpacketrouter:nat"]; },
   "nat.overload": (ctx, [prefix]) => { const s = M.services(ctx.model); (s.nat ||= {}).overload = prefix ? {src: prefix} : true; },
-  "nat.no-overload": ctx => { const n = M.services(ctx.model).nat; need(n && n.overload, "Overload is not configured"); delete n.overload; if (!n.static) delete M.services(ctx.model).nat; },
+  "nat.no-overload": ctx => { const n = M.services(ctx.model).nat; need(n && n.overload, "Overload is not configured"); delete n.overload; cleanNat(M.services(ctx.model)); },
   "nat.static": (ctx, [inside, outside]) => { natStatic(ctx, {inside, outside}); },
   "nat.overload-src": (ctx, [src]) => { const s = M.services(ctx.model); (s.nat ||= {}).overload = {src: src ?? "any"}; },
   "nat.static-proto": (ctx, [inside, outside], proto) => { natStatic(ctx, {proto, inside, outside}); },

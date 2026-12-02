@@ -109,7 +109,7 @@ function carry(old, next, oldConfig) {
     for (const r of old.routes || [])
       if (r.via && !own.has(`${r.cidr}|${r.via}`) && inSubnet(r.via, o.net, o.mask) && !next.routes.some(x => x.cidr === r.cidr && x.via === r.via)) next.routes.push(r);
   }
-  if (old.nat && next.nat) { next.nat.conns = old.nat.conns; next.nat.hits = old.nat.hits; next.nat.misses = old.nat.misses; }
+  if (old.nat && next.nat) next.nat.inherit(old.nat);
   for (const key of ["ntpLog", "syslogLog", "dhcpLeases"]) if (old[key]) next[key] = old[key];
   if (old.v6?.cache && next.v6?.cache) for (const [ip, e] of old.v6.cache) if (next.ifaces[e.iface]) next.v6.cache.set(ip, e);
   if (old.table && next.table) {   // a switch: the MAC table, for the ports it still has

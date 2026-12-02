@@ -9,6 +9,7 @@
 // an agent editing a spec can fix them all in one pass. Keys a later engine feature adds (VLANs, link
 // capacity, DHCP …) are reported as warnings, not errors, until they are registered here.
 
+import {NAT_TIMEOUTS, NAT_MAX_TIMEOUT} from "./nat.js";
 import {Network} from "./network.js";
 import {managementProblems, startupProblems} from "./management.js";
 export {startupProblems} from "./management.js";
@@ -212,7 +213,7 @@ const NAT_STATIC_KEYS = ["proto", "inside", "outside", "insidePort", "outsidePor
 function checkNat(n, p, err) {
   const a = n.nat, names = Object.keys(isObj(n.ifaces) ? n.ifaces : {});
   if (!isObj(a)) return err(`${p}.nat`, `node "${n.name}": nat must be an object like {"inside": ["eth0"], "outside": ["eth1"], "overload": true}`);
-  for (const k of Object.keys(a)) if (!["inside", "outside", "overload", "static"].includes(k)) err(`${p}.nat.${k}`, `node "${n.name}": unknown nat key "${k}" (inside, outside, overload, static)`);
+  for (const k of Object.keys(a)) if (!["inside", "outside", "overload", "static", "pools", "rules", "timeouts"].includes(k)) err(`${p}.nat.${k}`, `node "${n.name}": unknown nat key "${k}" (inside, outside, overload, static, pools, rules, timeouts)`);
   for (const side of ["inside", "outside"]) {
     if (!Array.isArray(a[side]) || !a[side].every(x => names.includes(x))) err(`${p}.nat.${side}`, `node "${n.name}": nat.${side} lists some of its interfaces (it may be empty) (${names.join(", ")})`);
   }
@@ -224,6 +225,48 @@ function checkNat(n, p, err) {
     if (Object.keys(ov).some(k => k !== "acl" && k !== "interface")) err(p + ".nat.overload", "Interface overload takes only acl and interface");
   } else if (ov !== undefined && ov !== true && !(isObj(ov) && Object.keys(ov).every(k => k === "src") && (ov.src === undefined || isAddrOrAny(ov.src)))) {
     err(p + ".nat.overload", 'Overload takes true, {"src": prefix}, or {"acl": name, "interface": port}');
+  }
+  if (a.pools !== undefined) {
+    if (!isObj(a.pools) || !Object.keys(a.pools).length) err(p + ".nat.pools", "NAT pools must be a nonempty map of names to ranges");
+    else for (const [name, pool] of Object.entries(a.pools)) {
+      const q = `${p}.nat.pools.${name}`;
+      if (!/^[A-Za-z][\w.-]*$/.test(name)) err(q, "Invalid NAT pool name");
+      if (!isObj(pool) || Object.keys(pool).some(k => !["start", "end", "prefix"].includes(k)) ||
+        !isIp(pool.start) || !isIp(pool.end) || !Number.isInteger(pool.prefix) || pool.prefix < 0 || pool.prefix > 32) {
+        err(q, "A NAT pool needs start and end IPv4 addresses and a prefix length from 0 to 32");
+        continue;
+      }
+      if (ipToInt(pool.start) > ipToInt(pool.end) ||
+        parseCidr(`${pool.start}/${pool.prefix}`).net !== parseCidr(`${pool.end}/${pool.prefix}`).net)
+        err(q, "NAT pool addresses must be in ascending order within one subnet");
+    }
+  }
+  if (a.rules !== undefined) {
+    if (!Array.isArray(a.rules) || !a.rules.length) err(p + ".nat.rules", "NAT rules must be a nonempty array");
+    else {
+      const seen = new Set();
+      a.rules.forEach((r, i) => {
+        const q = `${p}.nat.rules[${i}]`;
+        if (!isObj(r) || Object.keys(r).some(k => !["acl", "pool", "overload"].includes(k)) ||
+          typeof r.acl !== "string" || typeof r.pool !== "string" || (r.overload !== undefined && r.overload !== true))
+          return err(q, "A NAT pool rule needs acl and pool names, with optional overload: true");
+        if (!Object.hasOwn(n.acl?.lists || {}, r.acl)) err(q + ".acl", "NAT pool rule needs a configured ACL");
+        if (!Object.hasOwn(a.pools || {}, r.pool)) err(q + ".pool", "NAT pool rule needs a configured pool");
+        const key = `${r.acl} ${r.pool}`;
+        if (seen.has(key)) err(q, "This NAT ACL and pool pair is already configured");
+        seen.add(key);
+      });
+    }
+  }
+  if (a.timeouts !== undefined) {
+    if (!isObj(a.timeouts) || !Object.keys(a.timeouts).length) err(p + ".nat.timeouts", "NAT timeouts must be a nonempty map");
+    else for (const [key, seconds] of Object.entries(a.timeouts)) {
+      const port = /^(tcp|udp):([1-9]\d{0,4})$/.exec(key);
+      if (!Object.hasOwn(NAT_TIMEOUTS, key) && key !== "port-timeout" && !(port && +port[2] <= 65535))
+        err(`${p}.nat.timeouts.${key}`, "Unknown NAT timer");
+      if (!Number.isInteger(seconds) || seconds < 1 || seconds > NAT_MAX_TIMEOUT)
+        err(`${p}.nat.timeouts.${key}`, `NAT timeout must be whole seconds from 1 to ${NAT_MAX_TIMEOUT}`);
+    }
   }
   if (a.static !== undefined) {
     if (!Array.isArray(a.static)) return err(`${p}.nat.static`, `node "${n.name}": nat.static is an array of {"inside": ip, "outside": ip}`);

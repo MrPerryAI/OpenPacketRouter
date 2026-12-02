@@ -91,6 +91,11 @@ export function configLines(model, {kind, ports}) {
   if (nat) {
     if (nat.overload && !nat.overload.acl) out.push(`ip nat inside source overload${nat.overload.src ? " " + nat.overload.src : ""}`);
     for (const s of nat.static || []) out.push(`ip nat inside source static ${s.proto ? `${s.proto} ${s.inside} ${s.insidePort !== undefined ? `${s.insidePort} ` : ""}${s.outside}${s.outsidePort !== undefined ? ` ${s.outsidePort}` : ""}` : `${s.inside} ${s.outside}`}`);
+    for (const [name, p] of Object.entries(nat.pools || {})) out.push(`ip nat pool ${name} ${p.start} ${p.end} prefix-length ${p.prefix}`);
+    for (const [key, seconds] of Object.entries(nat.timeouts || {})) {
+      const timer = key.includes(":") ? "port-timeout " + key.replace(":", " ") : key;
+      out.push(`ip nat translation ${timer} ${seconds}`);
+    }
     out.push("!");
   }
 
@@ -177,6 +182,7 @@ export function configLines(model, {kind, ports}) {
   if (ospfLate.length) out.push(`router ospf${og?.global.config["openpacketrouter:process-id"] !== undefined ? " " + og.global.config["openpacketrouter:process-id"] : ""}`, ...ospfLate, "!");
 
   if (nat?.overload?.acl) out.push(`ip nat inside source list ${nat.overload.acl} interface ${nat.overload.interface} overload`, "!");
+  if (nat?.rules) out.push(...nat.rules.map(r => `ip nat inside source list ${r.acl} pool ${r.pool}${r.overload ? " overload" : ""}`), "!");
   const routes = M.staticList(model);
   for (const r of routes) out.push(`ip route ${r.prefix} ${r.nextHop}${r.distance !== undefined ? " " + r.distance : ""}`);
   if (routes.length) out.push("!");

@@ -202,6 +202,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     "session.clear": (values, what) => {
       if (!backend.clear) return {out: "% This backend keeps no live tables to clear."};
       const n = backend.clear(s.device, what);
+      if (what === "nat-statistics") return {out: "Cleared NAT statistics.", changed: "actions"};
       const words = {nat: ["NAT translation", "NAT translations"], arp: ["neighbor entry", "neighbor entries"], mac: ["MAC address entry", "MAC address entries"], counters: ["counter", "counters"]}[what];
       return {out: `Cleared ${n} ${words[n === 1 ? 0 : 1]}.`, changed: "actions"};
     },

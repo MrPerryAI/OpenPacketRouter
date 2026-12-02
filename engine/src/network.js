@@ -409,7 +409,7 @@ export class IpNode extends Device {
     if (a.op === "request") {
       if (a.tpa !== i.ip && this.nat && this.nat.proxies(ifname, a.tpa)) {   // a static outside address: answer as if it were ours (Linux: a secondary address on the interface)
         this.learn(a.spa, a.sha, ifname);
-        this.log("arp-reply", `${a.spa} asked who has ${a.tpa} (NAT static address): answering with ${i.mac}`);
+        this.log("arp-reply", `${a.spa} asked who has ${a.tpa} (NAT outside address): answering with ${i.mac}`);
         return this.send(ifname, {src: i.mac, dst: a.sha, type: "arp", arp: {op: "reply", sha: i.mac, spa: a.tpa, tha: a.sha, tpa: a.spa}});
       }
       const vg = this.vrrp && this.vrrp.masterOf(ifname, a.tpa);
@@ -435,6 +435,7 @@ export class IpNode extends Device {
     if (this.acl && !this.aclAllows("in", ifname, p)) return;
     let ct = null;
     if (this.nat) ({p, ct} = this.nat.pre(ifname, p));
+    if (!p) return;
     if (this.owns(p.dst) || p.dst === "255.255.255.255") return this.deliver(ifname, p);
     if (p.dst === OSPF_ALL_SPF || p.dst === OSPF_ALL_DR) { if (this.ospf && this.ospf.joined(ifname, p.dst)) this.ospf.receive(ifname, p); return; }   // link-local multicast: never routed
     if (p.dst === VRRP_GROUP) { if (this.vrrp && this.vrrp.joined(ifname)) this.deliver(ifname, p); return; }   // link-local multicast: never routed
@@ -446,7 +447,7 @@ export class IpNode extends Device {
     if (this.acl && !this.aclAllows("out", r.iface, p)) return;
     this.log("route", `${p.src} → ${p.dst}: ${r.why} (TTL ${p.ttl} → ${p.ttl - 1})`);
     if (this.nat) p = this.nat.post(ct, ifname, r.iface, p);
-    this.out(r, {...p, ttl: p.ttl - 1}, true);
+    if (p) this.out(r, {...p, ttl: p.ttl - 1}, true);
   }
 
   /** Access lists (acl.js): false after dropping the packet and answering the sender with ICMP administratively prohibited. */
