@@ -51,7 +51,7 @@ test("loadSpec throws a SpecError listing everything wrong", () => {
 
 test("actions are checked against the spec", () => {
   const v = validateActions([{do: "ping", src: "Z", dst: "10.0.0.2"}, {do: "teleport"}, {do: "dns", src: "A"}], tiny());
-  assert.deepEqual(v.errors.map(e => e.path), ["$[0].src", "$[1].do", "$[2].server", "$[2].name"]);
+  assert.deepEqual(v.errors.map(e => e.path), ["$[0].src", "$[1].do", "$[2].name"]);
 });
 
 test("runActions: results, frames per cable, optional trace", () => {

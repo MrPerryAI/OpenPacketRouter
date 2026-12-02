@@ -56,6 +56,34 @@ export function dns(net, src, server, name, opts) {
   return r.ok ? {ok: true, from: r.from, answer: r.payload.a} : r;
 }
 
+const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
+/**
+ * Turn a name into an address the way a client does: an address is used as it is; a name is asked of the node's name server (the
+ * configured one, then the one DHCP gave it) with a real DNS query, UDP 53, sent on the wire before anything else happens.
+ * Returns {ok, name, address, server} or {ok: false, name, error, server?}. With no name server the error says so (no query is sent).
+ */
+export function resolve(net, src, name, {timeout = 1, tries = 2} = {}) {
+  if (IPV4.test(name) || name.includes(":")) return {ok: true, name, address: name, server: null};   // an address (IPv4 or IPv6) is used as it is
+  const node = stackOf(net, src), servers = node.nameServers ? node.nameServers() : [];
+  if (!servers.length) return {ok: false, name, error: "no name server configured (ip name-server A.B.C.D, or take one from DHCP)"};
+  let last = null;
+  for (const server of servers) for (let k = 0; k < tries; k++) {
+    if (node.owns(server)) { const a = node.services.dns ? node.dnsAnswer(name) : null; return a ? {ok: true, name, address: a, server} : {ok: false, name, server, error: `${name}: unknown host (name server ${server} has no such name)`}; }
+    const r = dns(net, src, server, name, {timeout});
+    if (r.ok) return r.answer ? {ok: true, name, address: r.answer, server} : {ok: false, name, server, error: `${name}: unknown host (name server ${server} has no such name)`};
+    last = {ok: false, name, server, error: `name server ${server} did not answer${r.error && r.error !== "timeout" ? ` (${r.error})` : ""}`};
+    if (r.error !== "timeout") break;   // an ICMP error (port unreachable, no route) will not get better by asking again
+  }
+  return last;
+}
+/** Run `fn(address)` for a destination that may be a host name; a failed lookup comes back as the result, with the resolver's `name`, `server` and `error`. */
+export function byName(net, src, dst, fn, opts) {
+  const r = resolve(net, src, dst, opts);
+  if (!r.ok) return {ok: false, error: r.error, name: dst, ...(r.server ? {server: r.server} : {}), resolved: false};
+  const out = fn(r.address);
+  return r.server ? {...out, name: dst, address: r.address, server: r.server} : out;
+}
+
 /** ICMPv6 echo (ipv6.js): same result shape as ping(); errors are named "no route", "address unreachable", "time exceeded". */
 function ping6(net, src, dst, {ttl, timeout}) {
   const id = net._pingId = ((net._pingId || 0) + 1) & 0xffff;

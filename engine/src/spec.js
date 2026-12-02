@@ -13,8 +13,8 @@ import {Network} from "./network.js";
 import {managementProblems, startupProblems} from "./management.js";
 export {startupProblems} from "./management.js";
 import {tcpAction, managementAction} from "./tcp.js";
-import {dhcp} from "./dhcp.js";
-import {ping, traceroute, dns, udpRequest, syslogSend, ntpQuery, FACILITIES, SEVERITIES, stackOf} from "./apps.js";
+import {dhcp, dhcpRelease, dhcpRenew, dhcpWarmup} from "./dhcp.js";
+import {ping, traceroute, dns, resolve, byName, udpRequest, syslogSend, ntpQuery, FACILITIES, SEVERITIES, stackOf} from "./apps.js";
 import {parseCidr, inSubnet, ipToInt} from "./addr.js";
 import {isIp6, isCidr6, parseCidr6, inSubnet6} from "./addr6.js";
 import {parseRate, queueStats} from "./link.js";
@@ -28,9 +28,9 @@ const KINDS = ["switch", "router", "host", "server"];
 const NODE_KEYS = {
   common: ["name", "kind", "about", "model", "startupConfig", "management"],   // model: a hardware model with fixed ports (engine/src/models.js)
   switch: ["ipRouting", "acl", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "stormControl", "monitor", "dhcpSnooping"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
-  router: ["autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "routes6", "gw6", "ra", "dad", "routes", "gw", "services", "ospf", "rip", "ripng", "acl", "nat", "lldp", "vrrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
-  host: ["autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
-  server: ["autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],
+  router: ["nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "routes6", "gw6", "ra", "dad", "routes", "gw", "services", "ospf", "rip", "ripng", "acl", "nat", "lldp", "vrrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
+  host: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
+  server: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],
 };
 /** Features add their node keys here: registerNodeKeys("switch", ["stp", "vlans"]). */
 /** Every node key the format accepts for a kind (the CLI coverage test reads this). */
@@ -589,15 +589,39 @@ export function validateSpec(spec) {
       if (isObj(n.services) && n.services.dhcp !== undefined) {
         const d = n.services.dhcp;
         if (!isObj(d) || !Array.isArray(d.range) || d.range.length !== 2 || !d.range.every(isIp)) err(`${p}.services.dhcp`, `node "${n.name}": dhcp needs range: ["first", "last"]`);
-        else if (nets.length && !reachable(d.range[0])) err(`${p}.services.dhcp.range`, `node "${n.name}": DHCP range is on none of its subnets`);
+        else {
+          if (nets.length && !reachable(d.range[0])) err(`${p}.services.dhcp.range`, `node "${n.name}": DHCP range is on none of its subnets`);
+          if (d.pools !== undefined && !Array.isArray(d.pools)) err(`${p}.services.dhcp.pools`, `node "${n.name}": pools is a list of {range, mask?, router?, dns?, lease?, name?}`);
+          const names = new Set();
+          [d, ...(Array.isArray(d.pools) ? d.pools : [])].forEach((q, k) => {
+            const qp = k ? `${p}.services.dhcp.pools[${k - 1}]` : `${p}.services.dhcp`;
+            if (!isObj(q) || !Array.isArray(q.range) || q.range.length !== 2 || !q.range.every(isIp)) return err(qp, `node "${n.name}": a DHCP pool needs range: ["first", "last"]`);
+            if (ipToInt(q.range[0]) > ipToInt(q.range[1])) err(`${qp}.range`, `node "${n.name}": the first address of a DHCP range must not come after the last`);
+            if (q.mask !== undefined && !(isIp(q.mask) && /^1*0*$/.test(ipToInt(q.mask).toString(2).padStart(32, "0")))) err(`${qp}.mask`, `node "${n.name}": mask must be a contiguous netmask like 255.255.255.0`);
+            if (q.lease !== undefined && !(Number.isInteger(q.lease) && q.lease >= 1 && q.lease <= 4294967295)) err(`${qp}.lease`, `node "${n.name}": lease is a whole number of seconds, 1 or more`);
+            for (const f of ["router", "dns"]) if (q[f] !== undefined && !isIp(q[f])) err(`${qp}.${f}`, `node "${n.name}": ${f} must be an IPv4 address`);
+            if (q.name !== undefined) {
+              if (typeof q.name !== "string" || !/^[A-Za-z0-9][\w.-]*$/.test(q.name)) err(`${qp}.name`, `node "${n.name}": a pool name is letters, digits, "-", "_" or "."`);
+              else if (names.has(q.name)) err(`${qp}.name`, `node "${n.name}": two DHCP pools are named "${q.name}"`);
+              names.add(q.name);
+            }
+          });
+        }
       }
       if (isObj(n.services) && n.services.dhcpRelay !== undefined) {
-        const r = n.services.dhcpRelay;
-        if (!isObj(r) || !isIp(r.server)) err(`${p}.services.dhcpRelay`, `node "${n.name}": dhcpRelay needs server: "a.b.c.d"`);
-        else if (r.clients !== undefined && !(Array.isArray(r.clients) && r.clients.every(c => isObj(n.ifaces) && c in n.ifaces)))
-          err(`${p}.services.dhcpRelay.clients`, `node "${n.name}": clients must list its own interfaces`);
+        const r = n.services.dhcpRelay, rp = `${p}.services.dhcpRelay`, own = x => isObj(n.ifaces) && x in n.ifaces;
+        if (!isObj(r) || (r.server === undefined) === (r.helpers === undefined)) err(rp, `node "${n.name}": dhcpRelay needs either server: "a.b.c.d" (with optional clients) or helpers: {"eth0": ["a.b.c.d"]}`);
+        else if (r.server !== undefined && !isIp(r.server)) err(rp, `node "${n.name}": dhcpRelay needs server: "a.b.c.d"`);
+        else if (r.helpers !== undefined && (!isObj(r.helpers) || !Object.keys(r.helpers).length || !Object.entries(r.helpers).every(([i, l]) => own(i) && Array.isArray(l) && l.length && l.every(isIp))))
+          err(`${rp}.helpers`, `node "${n.name}": helpers maps each of its own interfaces to a list of server addresses`);
+        else if (r.clients !== undefined && !(Array.isArray(r.clients) && r.clients.every(own)))
+          err(`${rp}.clients`, `node "${n.name}": clients must list its own interfaces`);
+        else if (r.helpers !== undefined && r.clients !== undefined) err(`${rp}.clients`, `node "${n.name}": clients goes with server; with helpers the interfaces are its keys`);
+        else if (n.services.dhcp !== undefined && r.helpers === undefined && r.clients === undefined)
+          err(rp, `node "${n.name}": a device that serves DHCP and relays it must say which interfaces relay (clients or helpers), so its own LANs keep being served`);
       }
     }
+    if (n.nameServer !== undefined && !isIp(n.nameServer)) err(`${p}.nameServer`, `node "${n.name}": nameServer must be an IPv4 address`);
   });
 
   const cabled = new Set();
@@ -648,15 +672,29 @@ export function validateSpec(spec) {
 
 /** Actions: each entry runs on a cold network (caches flushed). Features register theirs here. */
 export const ACTIONS = {
-  ping: {required: ["src", "dst"], run: (net, a) => ping(net, a.src, a.dst, {ttl: a.ttl ?? 64, timeout: a.timeout ?? 2})},
+  // ping, traceroute and the tcp action take a host name for `dst`: the client asks its name server first (a real DNS query, UDP 53)
+  ping: {required: ["src", "dst"], run: (net, a) => byName(net, a.src, a.dst, ip => ping(net, a.src, ip, {ttl: a.ttl ?? 64, timeout: a.timeout ?? 2}))},
   // Give a running node one more IPv6 address (like `ip addr add`); with `dad` on it is probed first and a duplicate is not used.
   addr6: {required: ["src", "iface", "address"], run: (net, a) => {
     const n = net.node(a.src); if (!n.v6) throw new Error(`${a.src} has no IPv6`);
     if (!n.ifaces[a.iface]) throw new Error(`${a.src} has no interface ${a.iface}`);
     return {added: n.v6.addAddress(a.iface, a.address), address: a.address};
   }},
-  traceroute: {required: ["src", "dst"], run: (net, a) => traceroute(net, a.src, a.dst, {maxHops: a.maxHops ?? 8})},
-  dns: {required: ["src", "server", "name"], run: (net, a) => dns(net, a.src, a.server, a.name)},
+  traceroute: {required: ["src", "dst"], run: (net, a) => byName(net, a.src, a.dst, ip => traceroute(net, a.src, ip, {maxHops: a.maxHops ?? 8}))},
+  // One DNS query; `server` defaults to the client's own name server (nameServer, else the one DHCP gave it)
+  dns: {required: ["src", "name"], run: (net, a) => {
+    const server = a.server ?? stackOf(net, a.src).nameServers?.()[0];
+    return server ? dns(net, a.src, server, a.name) : {ok: false, error: "no name server configured (ip name-server A.B.C.D, or take one from DHCP)"};
+  }},
+  // nslookup: the same query as a lookup result {ok, name, address, server, error?}; with `server` it asks that one, else the client's name servers
+  nslookup: {required: ["src", "name"], run: (net, a) => {
+    if (a.server === undefined) return resolve(net, a.src, a.name);
+    const r = dns(net, a.src, a.server, a.name);
+    return r.ok ? (r.answer ? {ok: true, name: a.name, address: r.answer, server: a.server} : {ok: false, name: a.name, server: a.server, error: `${a.name}: unknown host (name server ${a.server} has no such name)`})
+      : {ok: false, name: a.name, server: a.server, error: `name server ${a.server} did not answer${r.error && r.error !== "timeout" ? ` (${r.error})` : ""}`};
+  }},
+  dhcpRelease: {required: ["src"], run: (net, a) => dhcpRelease(net, a.src, {iface: a.iface})},
+  dhcpRenew: {required: ["src"], run: (net, a) => dhcpRenew(net, a.src, {iface: a.iface})},
   dhcp: {required: ["src"], run: (net, a) => dhcp(net, a.src, {iface: a.iface, tries: a.tries ?? 3, interval: a.interval ?? 1})},
   tcp: {required: ["src", "dst", "port"], run: (net, a) => tcpAction(net, a)},
   // Arm a one-time loss: the `dataSegment`-th TCP segment that carries payload and leaves `cable` ("C:eth0") is lost at the far end
@@ -769,10 +807,10 @@ export class SpecError extends Error {
 }
 
 /** Validate, then build. Throws SpecError listing every problem. */
-export function loadSpec(spec) {
+export function loadSpec(spec, opts) {
   const v = validateSpec(spec);
   if (!v.ok) throw new SpecError("spec", v.errors);
-  return Network.fromSpec(spec);
+  return Network.fromSpec(spec, opts);
 }
 
 /**
@@ -781,9 +819,12 @@ export function loadSpec(spec) {
  * {action, result, frames: {"A:if>B:if": n}, trace?: [{t, node, event, detail}]}.
  */
 export function runActions(spec, actions, {trace = false} = {}) {
-  const net = loadSpec(spec);
+  // A run that scripts `dhcp` actions is the DHCP client itself (the validators compare those exchanges with Linux, frame for frame), so no client
+  // starts on its own; a run with none starts the interfaces in DHCP mode first and lets them get their leases before the first action.
+  const net = loadSpec(spec, {autoDhcp: !(Array.isArray(actions) && actions.some(a => a && a.do === "dhcp"))});
   const va = validateActions(actions, spec);
   if (!va.ok) throw new SpecError("actions", va.errors);
+  dhcpWarmup(net);
   const out = [];
   // Port mirroring: the frames that leave each monitor port, in order, as "A:eth0>B:eth0 icmp 8" (validate/span compares them with tcpdump).
   const monPorts = new Set([...net.nodes.values()].flatMap(n => n.mirrorDest ? [...n.mirrorDest].map(p => `${n.name}:${p}`) : []));
