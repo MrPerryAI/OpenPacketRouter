@@ -255,6 +255,7 @@ except `spec`:
 | `network()` | **the live `Network` the host is showing.** With it the CLI reads every table with `stateOf` (routes, ARP, MAC, NAT, OSPF/RIP/RIPng, VRRP, LLDP, IPv6, NTP, syslog, leases, STP, LACP, port security ...) and runs ping, traceroute, DHCP, TCP, DNS ... on it, so the console always agrees with the device panel. Prefer this to the two hooks below |
 | `state(device)` | legacy: the operational state as plain JSON, same shape as `stateOf` returns. A host that passes less makes `show` say a feature is off, so pass `network` instead. `status` must be `admin-down` for a port in `spec.nodes[].shutdown` (or a switch's `blocked`), and `down` for a cut cable |
 | `run(action)` | legacy: run an action (the action carries `src`) and return the engine's result |
+| `logbus` | the `LogBus` (`engine/src/logbus.js`) of the host's live network: event messages and debug output reach every session that called `session.onMessage`. Without it the backend keeps its own |
 | `onRename(old, new)`, `onReload(name)`, `save(spec)` | notifications: a device was renamed, reloaded (host re-runs from the new spec), the startup configuration was saved |
 
 Without `network`, `state` and `run`, a hosted backend falls back to building its own live network from `spec()`, exactly as the
