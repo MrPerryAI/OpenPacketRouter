@@ -21,7 +21,10 @@ for (const node of spec.nodes) test(`all keys round trip: ${node.name}`, () => {
     const out = r.exec(line.trim());
     assert.ok(!out.output.startsWith("%") && !out.output.includes("\n%"), `${node.name}: "${line.trim()}" -> ${out.output}`);
   }
-  assert.deepEqual(b.spec().nodes.find(n => n.name === node.name), node, `${node.name}: node differs\n${text}`);
+  // startupConfig is the saved copy (write memory), kept in the project beside the running settings; it is not part of the printed configuration
+  const {startupConfig, ...expected} = node;
+  assert.ok(!/startup-config snapshot/.test(text), "the printed configuration does not carry the saved copy");
+  assert.deepEqual(b.spec().nodes.find(n => n.name === node.name), expected, `${node.name}: node differs\n${text}`);
 });
 
 test("the links of the fixture round trip too: delay, loss and shaping", () => {

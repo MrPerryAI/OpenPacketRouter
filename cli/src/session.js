@@ -210,12 +210,12 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     const each = m === "config-if" && s.range ? s.range : [null];
     for (const port of each) {
       if (port) sel.iface = port;
-      try { h({model, s: sel, kind: kind()}, values, param); } catch (e) { return {out: `% ${port ? port + ": " : ""}${e.message}`}; }
+      try { h({model, s: sel, kind: kind(), device: s.device}, values, param); } catch (e) { return {out: `% ${port ? port + ": " : ""}${e.message}`}; }
     }
     if (each[0]) sel.iface = s.iface;
     let changed = null;
     if (JSON.stringify(model) !== JSON.stringify(before)) {
-      const errs = backend.setConfig(s.device, model, {hostnameOnly: name === "system.hostname"});
+      const errs = backend.setConfig(s.device, model, {hostnameOnly: name === "system.hostname" || name === "undo.hostname"});
       if (errs.length) return {out: errs.map(e => `% ${e}`).join("\n")};
       changed = "spec";
     }

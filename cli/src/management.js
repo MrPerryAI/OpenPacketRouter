@@ -101,12 +101,6 @@ export function managementLineSections(model) {
   }
   return out;
 }
-export function startupLines(model) {
-  if (!Object.hasOwn(model, startupKey)) return [];
-  const snapshot = model[startupKey];
-  return [`startup-config snapshot ${snapshot === null ? "none" : encodeText(JSON.stringify(snapshot))}`, "!"];
-}
-
 export function publicConfig(model) {
   const out = clone(model);
   function obscure(m, force = false) {

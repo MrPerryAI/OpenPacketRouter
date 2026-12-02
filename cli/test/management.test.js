@@ -80,7 +80,7 @@ test("password-only enable, line idle timer, clock, DNS lookup and SSH prerequis
   assert.equal(s.closed, true);
 });
 
-test("running config masks passwords in text and JSON and replays both VTY ranges and startup", () => {
+test("running config masks passwords in text and JSON and replays both VTY ranges", () => {
   const b = engineBackend(lab), s = createSession(b, "SW1", {mode: "config"});
   execute(s, "banner motd #Test  | sign-in#", "enable password enable-pass", "enable secret enable-secret",
     "username student password pass-in", "username operator secret secret-in", "service password-encryption",
@@ -96,7 +96,10 @@ test("running config masks passwords in text and JSON and replays both VTY range
   assert.match(execute(s, "show startup-config").output, /line vty 0 4/);
   const replay = engineBackend(blankDevice(lab, "SW1")), target = createSession(replay, "SW1", {mode: "config"});
   execute(target, ...running.output.split("\n").filter(l => l !== "end"));
-  assert.deepEqual(replay.spec().nodes.find(n => n.name === "SW1"), b.spec().nodes.find(n => n.name === "SW1"));
+  // the saved copy (startupConfig) is not part of the printed configuration, so a replay does not carry it
+  const noSaved = ({startupConfig, ...node}) => node;
+  assert.deepEqual(noSaved(replay.spec().nodes.find(n => n.name === "SW1")), noSaved(b.spec().nodes.find(n => n.name === "SW1")));
+  assert.doesNotMatch(running.output, /startup-config snapshot/);
 });
 
 test("copy, write, erase and reload restore the saved node and cable settings", () => {

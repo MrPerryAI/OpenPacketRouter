@@ -204,7 +204,7 @@ function checkAcl(n, p, err) {
       if (!isObj(b)) { err(bp, `node "${n.name}": ${ifn}: expected {"in": list, "out": list}`); continue; }
       for (const [d, l] of Object.entries(b)) {
         if (!["in", "out"].includes(d)) err(`${bp}.${d}`, `node "${n.name}": ${ifn}: direction is "in" or "out"`);
-        else if (!Object.hasOwn(lists, l)) err(`${bp}.${d}`, `node "${n.name}": ${ifn} ${d}: no list named "${l}"`);
+        else if (typeof l !== "string" || !l) err(`${bp}.${d}`, `node "${n.name}": ${ifn} ${d}: expected a list name`);   // a list that does not exist (yet) permits everything
       }
     }
   }

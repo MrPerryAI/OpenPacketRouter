@@ -6,7 +6,7 @@ import * as M from "./model.js";
 import {formatVlanList, prefixToMask} from "./types.js";
 
 import {portSecurityLines} from "./portsec.js";
-import {managementLines, managementLineSections, startupLines} from "./management.js";
+import {managementLines, managementLineSections} from "./management.js";
 
 const STP_GLOBAL = [["bridge-priority", "priority"], ["hello-time", "hello-time"], ["max-age", "max-age"],
   ["forwarding-delay", "forward-time"], ["openpacketrouter:bridge-address", "bridge-address"]];
@@ -66,12 +66,6 @@ export function configLines(model, {kind, ports}) {
     for (const id of ids) out.push(`vlan ${id}`, ...(vl[id].config?.name ? [` name ${vl[id].config.name}`] : []), "!");
   }
 
-  // access lists come before the interfaces that apply them, so replaying the text finds each list
-  const acls = M.services(model).acl;
-  if (acls) for (const [name, rules] of Object.entries(acls.lists)) {
-    if (/^\d+$/.test(name)) out.push(...(rules.length ? rules.map(r => `access-list ${name} ${numberedRuleText(name, r)}`) : [`access-list ${name}`]), "!");
-    else out.push(`ip access-list ${name}`, ...rules.map(r => ` ${ruleText(r)}`), "!");
-  }
   const og = M.ospf(model);
   // Networks and passive interfaces that name an interface come after the interface blocks: replaying the text, the
   // interface must have its address before the router process can refer to it.
@@ -183,6 +177,14 @@ export function configLines(model, {kind, ports}) {
 
   if (ospfLate.length) out.push(`router ospf${og?.global.config["openpacketrouter:process-id"] !== undefined ? " " + og.global.config["openpacketrouter:process-id"] : ""}`, ...ospfLate, "!");
 
+  // Access lists come after the interfaces, routing and routes, as on real gear. An interface may name a list that does not exist yet
+  // (it then permits everything until the list is created), so replaying this text in order works.
+  const acls = M.services(model).acl;
+  if (acls) for (const [name, rules] of Object.entries(acls.lists)) {
+    if (/^\d+$/.test(name)) out.push(...(rules.length ? rules.map(r => `access-list ${name} ${numberedRuleText(name, r)}`) : [`access-list ${name}`]), "!");
+    else out.push(`ip access-list ${name}`, ...rules.map(r => ` ${ruleText(r)}`), "!");
+  }
+
   if (nat?.overload?.acl) out.push(`ip nat inside source list ${nat.overload.acl} interface ${nat.overload.interface} overload`, "!");
   const routes = M.staticList(model);
   for (const r of routes) out.push(`ip route ${r.prefix.split("/")[0]} ${prefixToMask(+r.prefix.split("/")[1])} ${r.nextHop}${r.distance !== undefined ? " " + r.distance : ""}`);
@@ -234,7 +236,7 @@ export function configLines(model, {kind, ports}) {
   if (s.tcp) { for (const [port, app] of Object.entries(s.tcp)) if (["echo", "discard", "http", "slow"].includes(app)) out.push(`service tcp-${app} ${port}`); for (const [path, text] of Object.entries(s.http || {})) out.push(`http page ${path} ${encodeURIComponent(text)}`); out.push("!"); }
   if (s.ntp) out.push(`service ntp ${s.ntp}`, "!");
   if (s.syslog) out.push("service syslog", "!");
-  out.push(...managementLineSections(model), ...startupLines(model), "end");
+  out.push(...managementLineSections(model), "end");
   return out;
 }
 

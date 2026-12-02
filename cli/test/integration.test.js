@@ -80,7 +80,7 @@ test("show running-config prints classic and management settings on a model rout
   assert.match(text, /^hostname EDGE\n! hardware model R2/);
   // hostname and the hardware comment first, then management, then ACLs, routing, interfaces and lines last
   const at = re => { const i = text.search(re); assert.ok(i >= 0, `${re} missing in\n${text}`); return i; };
-  assert.ok(at(/^banner motd/m) < at(/^access-list 10/m) && at(/^access-list 10/m) < at(/^router ospf/m) && at(/^router ospf/m) < at(/^interface GigabitEthernet0\/0/m) && at(/^interface Serial0\/1\/0/m) < at(/^line vty 0 4/m));
+  assert.ok(at(/^banner motd/m) < at(/^router ospf/m) && at(/^router ospf/m) < at(/^interface GigabitEthernet0\/0/m) && at(/^interface Serial0\/1\/0/m) < at(/^access-list 10/m) && at(/^access-list 10/m) < at(/^line vty 0 4/m));
   assert.match(text, /^access-list 101 remark web only$/m);
   assert.match(text, /^ip nat inside source list 10 interface Serial0\/1\/0 overload$/m);
   assert.match(text, /^ip route 0\.0\.0\.0 0\.0\.0\.0 10\.0\.12\.2 200$/m);

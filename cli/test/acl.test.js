@@ -34,16 +34,18 @@ test("the lists change what the engine does", () => {
 
 test("mistakes are refused with a message", () => {
   const b = engineBackend(blank()), s = createSession(b, "R", {mode: "config"});
-  assert.match(s.exec("interface eth0").output + s.exec("ip access-group NOPE in").output, /No access list named NOPE/);
+  s.exec("interface eth0");
+  assert.equal(s.exec("ip access-group NOPE in").output, "", "a list that does not exist yet is accepted (the interface permits everything until it exists)");
+  assert.deepEqual(b.spec().nodes.find(n => n.name === "R").acl.bind, {eth0: {in: "NOPE"}});
+  s.exec("no ip access-group in");
   s.exec("exit"); s.exec("ip access-list L");
   assert.match(s.exec("permit ip any any:80").output, /only work with tcp and udp/);
   assert.match(s.exec("permit tcp any any:70000").output, /%/);
   assert.match(s.exec("permit tcp any any:90-80").output, /%/);
   assert.match(s.exec("no rule 3").output, /0 rules/);
   s.exec("permit ip any any"); s.exec("exit"); s.exec("interface eth0"); s.exec("ip access-group L out"); s.exec("exit");
-  assert.match(s.exec("no ip access-list L").output, /still applied out on eth0/);
-  s.exec("interface eth0"); s.exec("no ip access-group out"); s.exec("exit");
-  assert.equal(s.exec("no ip access-list L").output, "");
+  assert.equal(s.exec("no ip access-list L").output, "", "deleting an applied list is allowed: the interface then permits everything");
+  assert.deepEqual(b.spec().nodes.find(n => n.name === "R").acl.bind, {eth0: {out: "L"}});
   assert.match(createSession(b, "A", {mode: "config"}).exec("ip access-list X").output, /%/);   // hosts have no access lists
 });
 

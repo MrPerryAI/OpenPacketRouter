@@ -395,10 +395,10 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     }
   }
 
-  if (M.services(m).acl) {
+  {
     const bind = Object.fromEntries(Object.entries(ifs).filter(([, ifc]) => ifc["openpacketrouter:acl"])
       .map(([name, ifc]) => [name, {...ifc["openpacketrouter:acl"]}]));
-    n.acl = {lists: clone(M.services(m).acl.lists), ...(Object.keys(bind).length ? {bind} : {})};
+    if (M.services(m).acl || Object.keys(bind).length) n.acl = {lists: clone(M.services(m).acl?.lists ?? {}), ...(Object.keys(bind).length ? {bind} : {})};
   }
   {   // a hardware model's own default autoMdix is not written; a different choice is, as an explicit true/false
     const eff = !!M.services(m).autoMdix, mdl = models.modelOf(old);

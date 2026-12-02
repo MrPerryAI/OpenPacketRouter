@@ -106,6 +106,7 @@ Moving between modes, the device name, saving.
 | `write` | privileged | all devices | Save the configuration |
 | `write memory` | privileged | all devices | Save the configuration. With `memory`: Save it where it is loaded from at start. |
 | `hostname NAME` | config | all devices | Rename this device |
+| `no hostname` | config | all devices | Undo a setting. With `hostname`: Go back to the factory name for this kind of device (Router, Switch; a host or server shows its device name). |
 
 ### Interfaces
 

@@ -532,14 +532,14 @@ export const HANDLERS = {
   "acl.enter": (ctx, [name]) => { const s = M.services(ctx.model); s.acl ||= {lists: {}}; if (!Object.hasOwn(s.acl.lists, name)) Object.defineProperty(s.acl.lists, name, {value: [], enumerable: true, configurable: true}); ctx.s.acl = name; },
   "acl.remove": (ctx, [name]) => {
     const a = M.services(ctx.model).acl; need(a && a.lists[name], `No access list named ${name}`);
-    for (const [ifn, ifc] of Object.entries(M.interfaces(ctx.model))) for (const d of ["in", "out"]) need(ifc["openpacketrouter:acl"]?.[d] !== name, `${name} is still applied ${d} on ${ifn}: remove it there first`);
+    // An interface that still names the list keeps the name and permits everything until a list of that name exists again.
     need(M.services(ctx.model).nat?.overload?.acl !== name, name + " is still referenced by NAT overload");
     delete a.lists[name]; if (!Object.keys(a.lists).length) delete M.services(ctx.model).acl;
   },
   "acl.rule": (ctx, [src, dst, type], leaf) => { acl(ctx).push(aclRule(src, dst, type, leaf)); },
   "acl.no-rule": (ctx, [n]) => { const list = acl(ctx); need(n >= 1 && n <= list.length, `This list has ${list.length} rule${list.length === 1 ? "" : "s"}`); list.splice(n - 1, 1); },
   "acl.group": (ctx, [name], dir) => {
-    need(M.services(ctx.model).acl?.lists[name], `No access list named ${name}: create it with ip access-list ${name}`);
+    // A list that does not exist yet is accepted: the interface permits everything until the list is created.
     const i = curIface(ctx); (i["openpacketrouter:acl"] ||= {})[dir] = name;
   },
   "acl.ungroup": (ctx, args, dir) => {

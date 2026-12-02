@@ -15,6 +15,15 @@ end
 ! ===== R (router) =====
 hostname R
 !
+interface eth0
+ ip address 10.1.0.1 255.255.255.0
+ ip access-group FROM-LAN in
+ ip access-group TO-LAN out
+!
+interface eth1
+ ip address 10.2.0.1 255.255.255.0
+ ip access-group TO-SERVERS out
+!
 ip access-list FROM-LAN
  permit udp any 10.2.0.10:53
  permit udp any 10.2.0.10:8000-9100
@@ -30,15 +39,6 @@ ip access-list TO-LAN
  permit icmp any any type 0
  permit udp any:53 any
  permit tcp any:80-8080 any
-!
-interface eth0
- ip address 10.1.0.1 255.255.255.0
- ip access-group FROM-LAN in
- ip access-group TO-LAN out
-!
-interface eth1
- ip address 10.2.0.1 255.255.255.0
- ip access-group TO-SERVERS out
 !
 end
 

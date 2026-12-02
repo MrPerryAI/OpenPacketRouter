@@ -16,7 +16,9 @@
      "help": {"write": "Save the configuration"}},
     {"modes": ["priv"], "syntax": "write memory", "handler": "session.write",
      "help": {"write": "Save the configuration", "memory": "Save it where it is loaded from at start"}},
-    {"modes": ["config"], "syntax": "hostname NAME", "undo": "the hostname is replaced by typing hostname again; a reset to the device default (no hostname) waits for the device-identity work of the first-lab phase.", "args": {"NAME": "hostname"}, "handler": "system.hostname",
-     "help": {"hostname": "Rename this device", "NAME": "New name (letters, digits, - and _)"}}
+    {"modes": ["config"], "syntax": "hostname NAME", "args": {"NAME": "hostname"}, "handler": "system.hostname",
+     "help": {"hostname": "Rename this device", "NAME": "New name (letters, digits, - and _)"}},
+    {"modes": ["config"], "syntax": "no hostname", "handler": "undo.hostname",
+     "help": {"no": "Undo a setting", "hostname": "Go back to the factory name for this kind of device (Router, Switch; a host or server shows its device name)"}}
   ]
 }

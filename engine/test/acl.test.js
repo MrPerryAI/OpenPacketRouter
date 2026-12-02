@@ -16,10 +16,18 @@ test("the access-list lab passes the spec check without warnings", () => {
 test("the spec check catches bad access lists", () => {
   const s = lab();
   s.nodes[1].acl = {lists: {L: [{action: "allow"}, {action: "permit", proto: "icmp", dport: 80}, {action: "deny", src: "10.0.0.0/33"},
-    {action: "permit", proto: "tcp", dport: "90-80", icmpType: 8}, {action: "permit", bogus: 1}]}, bind: {eth9: {in: "L"}, eth0: {in: "NOPE", sideways: "L"}}};
+    {action: "permit", proto: "tcp", dport: "90-80", icmpType: 8}, {action: "permit", bogus: 1}]}, bind: {eth9: {in: "L"}, eth0: {in: "NOPE", sideways: "L"}}};   // NOPE: a name with no list is fine (the interface permits everything until it exists)
   const paths = validateSpec(s).errors.map(e => e.path);
-  for (const p of ["lists.L[0].action", "lists.L[1].dport", "lists.L[2].src", "lists.L[3].dport", "lists.L[3].icmpType", "lists.L[4].bogus", "bind.eth9", "bind.eth0.in", "bind.eth0.sideways"])
+  for (const p of ["lists.L[0].action", "lists.L[1].dport", "lists.L[2].src", "lists.L[3].dport", "lists.L[3].icmpType", "lists.L[4].bogus", "bind.eth9", "bind.eth0.sideways"])
     assert.ok(paths.includes(`$.nodes[1].acl.${p}`), p);
+  assert.ok(!paths.includes("$.nodes[1].acl.bind.eth0.in"), "binding a list that does not exist yet is allowed");
+});
+
+test("an interface bound to a list that does not exist permits everything, until the list exists", () => {
+  const a = new Acl({lists: {}, bind: {eth0: {in: "LATER"}}});
+  assert.equal(a.check("in", "eth0", pkt("tcp", {tcp: {sport: 1, dport: 80, flags: "S"}})).permit, true);
+  const b = new Acl({lists: {LATER: [{action: "deny", proto: "tcp"}]}, bind: {eth0: {in: "LATER"}}});
+  assert.equal(b.check("in", "eth0", pkt("tcp", {tcp: {sport: 1, dport: 80, flags: "S"}})).permit, false);
 });
 
 test("rules: first match wins, implicit deny, ports, prefixes, established, ICMP type", () => {
