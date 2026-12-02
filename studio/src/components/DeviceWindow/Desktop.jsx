@@ -1,72 +1,147 @@
 import {useEffect, useRef, useState} from "react";
-import {consoleEnter, consoleComplete, consoleHelp, consoleHistory, windowConsole, deviceCli, runDeviceAction, getState, edit} from "../../store.js";
-import {setAddress,setGateway} from "../../editor.js";
+import {consoleEnter, consoleComplete, consoleHelp, consoleHistory, windowConsole, runDeviceAction, runCli, cliSupports, cliState, configureDevice, getState} from "../../store.js";
 import {httpResponse} from "../../../../engine/src/tcp.js";
+import {Why} from "./Config.jsx";
 
-function desktopCommand(name,line) {
-  const command=line.trim().toLowerCase();
-  const aliases={"ipconfig":"show ip interface brief","arp -a":"show arp"};
-  const cmd=aliases[command] || (/^(ping|tracert|traceroute)\s+\S+$/.test(command) && command.replace(/^tracert\s/,"traceroute "));
-  if (!cmd) return "Commands: ping <ip>, traceroute <ip>, tracert <ip>, ipconfig, arp -a";
-  const session = deviceCli(name);
-  try { return session.authenticating ? "Sign in through the device console first." : session.exec(cmd).output; } finally { session.close(); }
+// ---------------------------------------------------------------- the Command Prompt: host commands go to the device's own CLI
+// ipconfig, ping, tracert, nslookup and arp are typed as on a PC and answered by the same CLI the CLI tab uses, so both always agree.
+const HOST_HELP = "Commands: ipconfig [/all|/renew|/release], ping <name or ip>, tracert <name or ip>, nslookup <name>, arp -a";
+const SUPPORT_HINT = "this build's CLI does not have that command yet";
+
+/** Run one Command Prompt line. */
+export function promptCommand(name, line) {
+  const text = line.trim().replace(/\s+/g, " "), [word, ...rest] = text.split(" "), cmd = word.toLowerCase();
+  if (!text) return "";
+  if (cmd === "ipconfig") {
+    if (cliSupports(name, "ipconfig")) return runCli(name, text).output;
+    if (rest.length) return `ipconfig ${rest.join(" ")}: ${SUPPORT_HINT}. Plain "ipconfig" lists the interfaces.`;
+    return runCli(name, "show ip interface brief").output;
+  }
+  if (cmd === "ping") return rest.length === 1 ? runCli(name, text).output : "Usage: ping <name or ip>";
+  if (cmd === "tracert" || cmd === "traceroute") return rest.length === 1 ? runCli(name, "traceroute " + rest[0]).output : "Usage: tracert <name or ip>";
+  if (cmd === "nslookup") return cliSupports(name, "nslookup") ? runCli(name, text).output : `nslookup: ${SUPPORT_HINT} (names need the DNS client).`;
+  if (cmd === "arp") return runCli(name, "show arp").output;
+  return `'${word}' is not a command here. ${HOST_HELP}`;
 }
-export function Terminal({n,cli=false,label}) {
-  const [value,setValue]=useState(""),[history,setHistory]=useState("");
-  const c=cli ? windowConsole(n.name) : null, output=c?c.log:history, out=useRef(null);
-  useEffect(()=>{out.current.scrollTop=out.current.scrollHeight;},[output]);
-  const issue=()=>{if(cli) consoleEnter(value,n.name); else {const output=desktopCommand(n.name,value);setHistory(old=>old+n.name+"> "+value+"\n"+output+"\n\n");}setValue("");};
-  return <div className="dw-terminal"><header>{label||(cli?"Device CLI":"Command Prompt")}<span>{n.name}</span></header>
-    <pre ref={out}>{output || "ping <ip>   traceroute <ip>   ipconfig   arp -a"}</pre>
-    <form onSubmit={e=>{e.preventDefault();issue();}}><b>{cli?c.cli.prompt():n.name+">"}</b><input type={c?.cli.hiddenInput ? "password" : "text"} readOnly={!!(c?.cli.closed || c?.lookupTimer)} placeholder={c?.cli.closed ? "Press Enter to start a session" : undefined} autoComplete="off" spellCheck={false} aria-label={cli?"CLI command":"Prompt command"} value={value} onChange={e=>setValue(e.target.value)} onKeyDown={e=>{
-      if(!cli || c.cli.authenticating || c.cli.closed || c.lookupTimer) return;
-      if(e.key==="Tab"){e.preventDefault();setValue(consoleComplete(value,n.name));}
-      if(e.key==="?"){e.preventDefault();consoleHelp(value,n.name);}
-      if(["ArrowUp","ArrowDown"].includes(e.key)){e.preventDefault();setValue(consoleHistory(e.key==="ArrowUp"?-1:1,n.name));}
-      if(e.ctrlKey && e.key==="z"){e.preventDefault();consoleEnter("end",n.name);setValue("");}
-    }}/></form></div>;
+
+export function Terminal({n, cli = false, label}) {
+  const [value, setValue] = useState(""), [history, setHistory] = useState("");
+  const c = cli ? windowConsole(n.name) : null, output = c ? c.log : history, out = useRef(null);
+  useEffect(() => { out.current.scrollTop = out.current.scrollHeight; }, [output]);
+  const issue = () => { if (cli) consoleEnter(value, n.name); else { const output = promptCommand(n.name, value); setHistory(old => old + n.name + "> " + value + "\n" + output + "\n\n"); } setValue(""); };
+  return <div className="dw-terminal"><header>{label || (cli ? "Device CLI" : "Command Prompt")}<span>{n.name}</span></header>
+    <pre ref={out}>{output || (cli ? "" : HOST_HELP)}</pre>
+    <form onSubmit={e => { e.preventDefault(); issue(); }}><b>{cli ? c.cli.prompt() : n.name + ">"}</b><input type={c?.cli.hiddenInput ? "password" : "text"} readOnly={!!(c?.cli.closed || c?.lookupTimer)} placeholder={c?.cli.closed ? "Press Enter to start a session" : undefined} autoComplete="off" spellCheck={false} aria-label={cli ? "CLI command" : "Prompt command"} value={value} onChange={e => setValue(e.target.value)} onKeyDown={e => {
+      if (!cli || c.cli.authenticating || c.cli.closed || c.lookupTimer) return;
+      if (e.key === "Tab") { e.preventDefault(); setValue(consoleComplete(value, n.name)); }
+      if (e.key === "?") { e.preventDefault(); consoleHelp(value, n.name); }
+      if (["ArrowUp", "ArrowDown"].includes(e.key)) { e.preventDefault(); setValue(consoleHistory(e.key === "ArrowUp" ? -1 : 1, n.name)); }
+      if (e.ctrlKey && e.key === "z") { e.preventDefault(); consoleEnter("end", n.name); setValue(""); }
+    }} /></form></div>;
 }
-function IpConfig({n,S,iface}) {
-  const value=n.ifaces[iface],[mode,setMode]=useState(value==="dhcp"?"DHCP":"Static"),[message,setMessage]=useState("");
-  return <form onSubmit={e=>{e.preventDefault();const f=e.currentTarget.elements;
-    const spec=setAddress(S.spec,n.name,iface,mode==="DHCP"?"dhcp":f.addr.value.trim());
-    const ok=edit(setGateway(spec,n.name,f.gateway.value),S.actions,true);
-    setMessage(ok?"Settings applied.":getState().errors.join("\n"));
-  }}><label>Address assignment<select value={mode} onChange={e=>setMode(e.target.value)}><option>Static</option><option>DHCP</option></select></label>
-    <label>IPv4 address / prefix<input required disabled={mode==="DHCP"} name="addr" defaultValue={value==="dhcp"?"":value}/></label>
-    <label>Default gateway<input name="gateway" defaultValue={n.gw||""}/></label>
-    <button className="dw-primary">Apply settings</button><p role="status">{message}</p></form>;
+
+// ---------------------------------------------------------------- DHCP: ask for a lease, give it back, say what happened
+
+const DNS_COMMANDS = ["ip name-server", "ip dns-server"];   // the CLI command that sets a client's resolver (first one this CLI has)
+const dnsCommand = name => DNS_COMMANDS.find(c => cliSupports(name, c, {config: true})) || null;
+
+/** Ask for a lease: the CLI's `ipconfig /renew` when it has one, else the engine's own DHCP exchange as an action. Returns the engine/CLI result text. */
+export function renewLease(name) {
+  if (cliSupports(name, "ipconfig", {token: "/renew"})) return runCli(name, "ipconfig /renew");
+  const r = runDeviceAction(name, {do: "dhcp", src: name});
+  return {ok: !!(r && r.ok), output: r && r.ok ? `DHCPACK: ${r.ip} from ${r.server}, lease ${r.lease} s` : `DHCP failed: ${(r && r.error) || "no answer"}`, via: "action"};
 }
-function Browser({n}) {
-  const [result,show]=useState(null);
-  const go=e=>{e.preventDefault();
-    const url=/^http:\/\/(\d{1,3}(?:\.\d{1,3}){3})(\/[^\s#]*)?$/.exec(e.currentTarget.elements.address.value.trim());
-    if(!url || url[1].split(".").some(x=>+x>255)) return show({error:"Enter an HTTP URL with an IPv4 address."});
-    const path=url[2]||"/";
-    try {
-      const r=runDeviceAction(n.name,{do:"tcp",dst:url[1],port:80,http:path});
-      if(!r.ok || !r.status) return show({error:r.error || "No HTTP response received."});
-      // The result carries status and length. Identify the responding server on the wire before reading its served page.
-      const S=getState(), action=S.sim.actions.length-1;
-      const response=S.sim.steps.find(s=>s.action===action && s.desc.includes("(HTTP/1.") && S.spec.nodes.some(d=>d.name===s.from && d.services?.tcp?.[80]==="http"));
-      const server=S.spec.nodes.find(d=>d.name===response?.from);
-      const raw=server && httpResponse(server.services.http,path);
-      const body=raw?.slice(raw.indexOf("\r\n\r\n")+4);
-      show({status:r.status,body:body?.length===r.bytes ? body : "Page text unavailable in this capture."});
-    } catch(err){show({error:err.message});}
+
+function DhcpStatus({n, S, iface}) {
+  const st = cliState(n.name, S), mine = (st.interfaces || []).find(i => i.name === iface), addr = mine && mine.address;
+  const last = [...(S.sim ? S.sim.actions : [])].reverse().find(a => a.action.do === "dhcp" && a.action.src === n.name);
+  const gw = (st.routes || []).find(r => r.prefix === "0.0.0.0/0"), dns = st.dns ?? st.dnsServers ?? mine?.dns ?? null;
+  const canRelease = cliSupports(n.name, "ipconfig", {token: "/release"});
+  const [detail, setDetail] = useState(""), [note, setNote] = useState("");
+  const showAll = cliSupports(n.name, "ipconfig", {token: "/all"});
+  const reason = last && !last.result.ok ? `Last request failed: ${last.result.error || "no answer"}.` : !last ? "No DHCP request has been sent in this run yet. Press Renew to ask a server for a lease."
+    : `A lease is obtained later in this run (action ${S.sim.actions.indexOf(last) + 1}: ${last.result.ip} from ${last.result.server}). Step to that point to see the address, or press Renew.`;
+  return <div className={`dw-status${addr ? "" : " bad"}`} role="status" aria-label="DHCP status" data-dhcp={addr ? "bound" : "none"}>
+    <strong>DHCP: {addr ? "address acquired" : "no address"}</strong>
+    {addr ? <dl><dt>Address</dt><dd>{addr}</dd><dt>Gateway</dt><dd>{gw ? gw.nextHop : "none given"}</dd><dt>DNS server</dt><dd>{Array.isArray(dns) ? dns.join(", ") || "none given" : dns || "not reported by this build"}</dd>
+      {last && last.result.ok && <><dt>From</dt><dd>{last.result.server}, lease {last.result.lease} s</dd></>}</dl> : <p>{reason}</p>}
+    <div className="dw-actions"><button type="button" onClick={() => { const r = renewLease(n.name); setNote(r.output); setDetail(""); }}>Renew</button>
+      <button type="button" disabled={!canRelease} title={canRelease ? "Give the address back" : `Release needs "ipconfig /release": ${SUPPORT_HINT}`} onClick={() => { setNote(runCli(n.name, "ipconfig /release").output); setDetail(""); }}>Release</button>
+      <button type="button" disabled={!showAll} title={showAll ? undefined : `Details need "ipconfig /all": ${SUPPORT_HINT}`} onClick={() => setDetail(runCli(n.name, "ipconfig /all").output)}>Details</button></div>
+    {!canRelease && <Why>Release is off: {SUPPORT_HINT}.</Why>}
+    {note && <pre className="dw-pre">{note}</pre>}{detail && <pre className="dw-pre">{detail}</pre>}</div>;
+}
+
+function IpConfig({n, S, iface}) {
+  const value = n.ifaces[iface], [mode, setMode] = useState(value === "dhcp" ? "DHCP" : "Static"), [message, setMessage] = useState({text: "", bad: false});
+  const dnsCmd = dnsCommand(n.name), dnsNow = cliState(n.name, S).dns;
+  const submit = e => {
+    e.preventDefault(); const f = e.currentTarget.elements, gateway = f.gateway.value.trim(), dns = f.dns ? f.dns.value.trim() : "";
+    const cmds = [`interface ${iface}`, mode === "DHCP" ? "ip address dhcp" : `ip address ${f.addr.value.trim()}`, "exit"];
+    if (mode === "Static") { if (n.gw && n.gw !== gateway) cmds.push(`no ip route 0.0.0.0/0 ${n.gw}`); if (gateway && n.gw !== gateway) cmds.push(`ip route 0.0.0.0/0 ${gateway}`); }
+    if (dns && dnsCmd) cmds.push(`${dnsCmd} ${dns}`);
+    const r = configureDevice(n.name, cmds);
+    if (r.error) return setMessage({text: r.error, bad: true});
+    if (mode === "DHCP" && value !== "dhcp") { const l = renewLease(n.name); return setMessage({text: `Switched to DHCP. ${l.output}`, bad: !l.ok}); }
+    setMessage({text: mode === "DHCP" ? "Still on DHCP; nothing changed." : `Static address ${f.addr.value.trim()} saved.`, bad: false});
   };
-  return <><form className="dw-form" onSubmit={go}><label>Address<input name="address" placeholder="http://10.0.0.2/" required/></label><button>Fetch</button></form>
-    {result && <div className="dw-page">{result.error || <><strong>HTTP {result.status}</strong><pre>{result.body}</pre></>}</div>}</>;
+  return <><form onSubmit={submit}><label>Address assignment<select value={mode} onChange={e => setMode(e.target.value)}><option>Static</option><option>DHCP</option></select></label>
+    <label>IPv4 address / prefix<input required disabled={mode === "DHCP"} name="addr" defaultValue={value === "dhcp" ? "" : value} placeholder="10.0.0.10/24"/></label>
+    <label>Default gateway<input name="gateway" disabled={mode === "DHCP"} defaultValue={n.gw || ""} placeholder={mode === "DHCP" ? "given by DHCP" : "10.0.0.1"}/></label>
+    <label>DNS server<input name="dns" disabled={!dnsCmd} defaultValue={dnsNow || ""} placeholder={dnsCmd ? "10.0.0.53" : ""}/></label>
+    {!dnsCmd && <Why>The DNS server field is off: {SUPPORT_HINT} (a client's resolver is set with the DNS client work).</Why>}
+    <button className="dw-primary">Apply settings</button>
+    <p role="status" className={message.bad ? "bad" : ""}>{message.text}</p></form>
+    {mode === "DHCP" && <DhcpStatus n={n} S={S} iface={iface}/>}</>;
 }
-export default function Desktop({n,S}) {
-  const [tool,select]=useState("IP Configuration"),[choice,choose]=useState("");
-  const names=Object.keys(n.ifaces||{}), iface=names.includes(choice)?choice:names[0];
-  const http=S.spec.nodes.some(d=>d.services?.tcp?.[80]==="http");
-  const consoleTo=(S.spec.consoles||[]).find(c=>c[0]===n.name)?.[1], target=consoleTo&&S.spec.nodes.find(d=>d.name===consoleTo);
-  const off=t=>t==="Web Browser"&&!http?"This lab has no HTTP listener on port 80":t==="Terminal"&&!target?"Connect a console cable from this device to a router or switch to use the Terminal":undefined;
-  return <div className="dw-layout"><aside>{["IP Configuration","Command Prompt","Web Browser","Terminal"].map(t=><button key={t} data-tool={t} aria-disabled={off(t)?true:undefined} title={off(t)||(t==="Terminal"?`Open ${consoleTo}'s command line over the console cable`:undefined)} aria-pressed={t===tool} onClick={()=>{if(!off(t))select(t);}}>{t}</button>)}</aside>
-    <div className="dw-content"><div hidden={tool!=="IP Configuration"}><h3>IP Configuration</h3>{iface ? <><label>Interface<select value={iface} onChange={e=>choose(e.target.value)}>{names.map(i=><option key={i}>{i}</option>)}</select></label><IpConfig key={[iface,n.ifaces[iface],n.gw].join("/")} n={n} S={S} iface={iface}/></> : <p>No interfaces configured.</p>}</div>
-    <div hidden={tool!=="Command Prompt"}><Terminal n={n}/></div>
-    {tool==="Terminal"&&target&&<div><h3>Terminal</h3><Terminal key={target.name} n={target} cli label={`Console cable to ${target.name}`}/></div>}
-    <div hidden={tool!=="Web Browser"}><h3>Web Browser</h3>{http && <Browser n={n}/>}</div></div></div>;
+
+// ---------------------------------------------------------------- Web Browser: http://host[:port]/path, host a name or an address
+
+const parseUrl = text => { const m = /^(?:http:\/\/)?([^\s/:]+)(?::(\d{1,5}))?(\/[^\s#]*)?$/.exec(text.trim()); return m ? {host: m[1], port: m[2] ? +m[2] : 80, path: m[3] || "/"} : null; };
+const isIp = h => /^\d{1,3}(\.\d{1,3}){3}$/.test(h) && h.split(".").every(x => +x <= 255);
+
+/** A name's address, asked of the device through its own `nslookup` (the engine's DNS exchange). */
+function resolve(name, host) {
+  if (!cliSupports(name, "nslookup")) return {error: `Names need the DNS client: ${SUPPORT_HINT}. Use an IPv4 address (http://10.0.0.2/) for now.`};
+  const out = runCli(name, "nslookup " + host).output, ips = [...out.matchAll(/\b(\d{1,3}(?:\.\d{1,3}){3})\b/g)].map(m => m[1]);
+  const answer = ips.find(ip => !new RegExp(`(server|resolver)[^\\n]*${ip.replace(/\./g, "\\.")}`, "i").test(out)) || ips.at(-1);
+  return answer ? {ip: answer} : {error: `Could not resolve ${host}: ${out.split("\n").find(l => l.trim()) || "no answer"}`};
+}
+
+function Browser({n}) {
+  const [result, show] = useState(null);
+  const go = e => {
+    e.preventDefault();
+    const url = parseUrl(e.currentTarget.elements.address.value);
+    if (!url || url.port < 1 || url.port > 65535) return show({error: "Enter an address like http://10.0.0.2/, http://10.0.0.2:8080/page or http://www.school.lan/."});
+    let ip = url.host;
+    if (!isIp(ip)) { const r = resolve(n.name, url.host); if (r.error) return show({error: r.error}); ip = r.ip; }
+    try {
+      const r = runDeviceAction(n.name, {do: "tcp", dst: ip, port: url.port, http: url.path});
+      if (!r.ok || !r.status) return show({error: r.error || "No HTTP response received."});
+      // The result carries status and length. Identify the responding server on the wire before reading its served page.
+      const S = getState(), action = S.sim.actions.length - 1;
+      const response = S.sim.steps.find(s => s.action === action && s.desc.includes("(HTTP/1.") && S.spec.nodes.some(d => d.name === s.from && d.services?.tcp?.[String(url.port)] === "http"));
+      const server = S.spec.nodes.find(d => d.name === response?.from);
+      const raw = server && httpResponse(server.services.http, url.path);
+      const body = raw?.slice(raw.indexOf("\r\n\r\n") + 4);
+      show({status: r.status, via: ip !== url.host ? `${url.host} is ${ip}` : "", body: body?.length === r.bytes ? body : "Page text unavailable in this capture."});
+    } catch (err) { show({error: err.message}); }
+  };
+  return <><form className="dw-form" onSubmit={go}><label>Address<input name="address" placeholder="http://10.0.0.2/  or  http://www.school.lan:8080/" required spellCheck={false}/></label><button>Fetch</button></form>
+    {result && <div className="dw-page">{result.error || <><strong>HTTP {result.status}</strong>{result.via && <small> ({result.via})</small>}<pre>{result.body}</pre></>}</div>}</>;
+}
+
+export default function Desktop({n, S}) {
+  const [tool, select] = useState("IP Configuration"), [choice, choose] = useState("");
+  const names = Object.keys(n.ifaces || {}), iface = names.includes(choice) ? choice : names[0];
+  const anyHttp = S.spec.nodes.some(d => Object.values(d.services?.tcp || {}).includes("http"));
+  const consoleTo = (S.spec.consoles || []).find(c => c[0] === n.name)?.[1], target = consoleTo && S.spec.nodes.find(d => d.name === consoleTo);
+  const off = t => t === "Web Browser" && !anyHttp ? "No device in this lab serves HTTP. Start an HTTP listener on a server's Services tab first." : t === "Terminal" && !target ? "Connect a console cable from this device to a router or switch to use the Terminal" : undefined;
+  return <div className="dw-layout"><aside>{["IP Configuration", "Command Prompt", "Web Browser", "Terminal"].map(t => <button key={t} data-tool={t} aria-disabled={off(t) ? true : undefined} title={off(t) || (t === "Terminal" ? `Open ${consoleTo}'s command line over the console cable` : undefined)} aria-pressed={t === tool} onClick={() => { if (!off(t)) select(t); }}>{t}</button>)}
+    {["Web Browser", "Terminal"].filter(off).map(t => <Why key={t}>{t}: {off(t)}</Why>)}</aside>
+    <div className="dw-content"><div hidden={tool !== "IP Configuration"}><h3>IP Configuration</h3>{iface ? <><label>Interface<select value={iface} onChange={e => choose(e.target.value)}>{names.map(i => <option key={i}>{i}</option>)}</select></label><IpConfig key={[iface, n.ifaces[iface], n.gw].join("/")} n={n} S={S} iface={iface}/></> : <p>No interfaces configured: plug a cable into this device first.</p>}</div>
+    <div hidden={tool !== "Command Prompt"}><Terminal n={n}/></div>
+    {tool === "Terminal" && target && <div><h3>Terminal</h3><Terminal key={target.name} n={target} cli label={`Console cable to ${target.name}`}/></div>}
+    <div hidden={tool !== "Web Browser"}><h3>Web Browser</h3>{anyHttp ? <Browser n={n}/> : <p>{off("Web Browser")}</p>}</div></div></div>;
 }
