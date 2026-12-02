@@ -61,10 +61,13 @@ def udp(dst, port, payload, timeout):
 
 
 cmd = sys.argv[1]
+started = None
+if os.environ.get("PROBE_AT"):   # started ahead of time (validate/aging, aligned runs): wait for this CLOCK_MONOTONIC instant, report when it began
+    time.sleep(max(float(os.environ["PROBE_AT"]) - time.monotonic(), 0)); started = time.monotonic()
 if cmd == "ping": out = ping(sys.argv[2], int(sys.argv[3]), float(sys.argv[4]))
 elif cmd == "traceroute": out = traceroute(sys.argv[2], int(sys.argv[3]))
 elif cmd == "dns":
     r = udp(sys.argv[2], 53, {"q": sys.argv[3]}, 2.0)
     out = {"ok": True, "from": r["from"], "answer": r["payload"]["a"]} if r["ok"] else r
 elif cmd == "udp": out = udp(sys.argv[2], int(sys.argv[3]), {"probe": True}, 2.0)
-print(json.dumps(out))
+print(json.dumps(out if started is None else {**out, "started": started}))

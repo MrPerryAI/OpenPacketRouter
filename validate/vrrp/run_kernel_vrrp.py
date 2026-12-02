@@ -183,10 +183,10 @@ def kernel_run(name):
                 e = {"t": k.clock(), "snapshot": s["snapshot"], "states": {n["name"]: "master" if k.is_master(n) else "not master" for n in k.talkers}}
                 if s.get("ping"): e["ping"] = k.ping(*s["ping"])
                 out.append(e)
-        frames = k.packets()
+        frames = k.packets(); shifts = list(k.shifts)
     finally:
         k.close()
-    return {"steps": out, "frames": frames}
+    return {"steps": out, "frames": frames, "shifts": shifts}
 
 
 def inner():
@@ -270,7 +270,8 @@ def main():
                          f' · adverts compared over whole intervals: {sum(aligned_counts([f for f in ewin if f.get("kind") != "arp"], *span).values())} (Linux {sum(aligned_counts([f for f in kwin if f.get("kind") != "arp"], *span).values())}); raw in window, not compared: {sum(len(v) for v in ef.values())} (Linux {sum(len(v) for v in kf.values())})' + (f' · Linux race replies left out: {len(skipped)}' if skipped else ''), "yes" if ok else "NO"))
             if not ok:
                 detail[f'{name}: {es["snapshot"]}'] = {"engine": {"states": es["states"], "ping": es.get("ping"), "adverts": {c: [len(v), sorted(set(v))] for c, v in ef.items()}, "arp": {c: [len(v), sorted(set(v))] for c, v in ea.items()}},
-                                                    "linux": {"race replies left out": len(skipped), "states": ks["states"], "ping": ks.get("ping"), "adverts": {c: [len(v), sorted(set(v))] for c, v in kf.items()}, "arp": {c: [len(v), sorted(set(v))] for c, v in ka.items()}}}
+                                                    "times (engine | linux, s on each side's clock)": {c: [[round(f["t"], 3) for f in ewin if f["cable"] == c and f.get("kind") != "arp"], [round(f["t"], 3) for f in kwin if f["cable"] == c and f.get("kind") != "arp"]] for c in sorted(set(ef) | set(kf))},
+                                                    "linux": {"race replies left out": len(skipped), "link-up reaction delays": [round(d, 3) for _, d in kr.get("shifts", [])], "states": ks["states"], "ping": ks.get("ping"), "adverts": {c: [len(v), sorted(set(v))] for c, v in kf.items()}, "arp": {c: [len(v), sorted(set(v))] for c, v in ka.items()}}}
     md = ["| Network | Snapshot | Master (engine) | Host reaches virtual address | Checks | Match |", "|---|---|---|---|---|---|"]
     md += [f"| {a} | {b} | {c} | {d} | {e} | {f} |" for a, b, c, d, e, f in rows]
     (HERE / "results.md").write_text("\n".join(md) + "\n")
