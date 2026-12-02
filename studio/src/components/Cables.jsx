@@ -130,7 +130,7 @@ export function CableCard({tf, wrap}) {
       <dt>State</dt><dd className={st.up ? "ok" : st.admin ? "warn" : "bad"}>{st.up ? "Up" : st.admin ? "Shut down (admin down)" : st.state === "cut" ? "Unplugged" : "Down"}{!st.up && <span className="why">{st.reason}</span>}</dd>
     </dl>
     <div className="cc-actions">
-      <button data-act="unplug" onClick={() => toggleCut(sel.i)} title={st.admin && v.cut ? "Undo the shutdown on this cable and run everything again" : S.cut.has(sel.i) ? "Plug the cable back in and run everything again" : "Unplug the cable (a physical fault, not a shutdown) and run everything again"}>{st.admin && v.cut ? "Bring up" : S.cut.has(sel.i) ? "Replug" : "Unplug"}</button>
+      <button data-act="unplug" onClick={() => toggleCut(sel.i)} title={st.admin && v.shut ? "Undo the shutdown on this cable and run everything again" : S.cut.has(sel.i) ? "Plug the cable back in and run everything again" : "Unplug the cable (a physical fault, not a shutdown) and run everything again"}>{st.admin && v.shut ? "Bring up" : S.cut.has(sel.i) ? "Replug" : "Unplug"}</button>
       <button data-act="change" aria-expanded={menu} onClick={() => setMenu(m => !m)}>Change cable type</button>
       <button className="del" data-act="delete" onClick={() => deleteLink(sel.i)}>Delete</button>
     </div>

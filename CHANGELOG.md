@@ -1,0 +1,151 @@
+# Changelog
+
+All notable changes to OpenPacketRouter. Every feature listed under "Validated" is compared frame for frame against
+real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` and `docs/STATUS.md`.
+
+Versions are not tagged or published yet: the owner decides when v1.0 is released.
+
+## Unreleased (v1.0 candidate)
+
+### CLI: a console that tells the truth, and a configuration that round-trips
+
+- The standalone CLI keeps one running simulation: traffic, ARP/MAC/NAT tables, frame counters and the clock accumulate across
+  commands; a configuration change swaps only the devices that changed (`applySpec`, `engine/src/live.js`) and carries their
+  learned state over; a rebuild (devices or cables changed) is announced. Runtime API and the Studio host contract: `docs/cli-design.md`.
+- `shutdown` is a saved administrative state (spec keys `shutdown`, `descriptions`, `vlanIds`) on SVIs, port-channels and router, host
+  and server interfaces, separate from an unplugged cable; subinterfaces follow their parent.
+- `write`, `write erase`, `copy startup-config running-config`; `erase startup-config` + `reload` boots with no settings; multi-word
+  `description`, VLAN names and LLDP text; bare `vlan N` persists, `no vlan N` is refused while ports use it.
+- Running-config replay keeps OSPF areas (256 is 0.0.1.0), RIP/RIPng split horizon and partial timers (`timers update|timeout|garbage|holdoff`),
+  RSTP auto-edge, fractional VRRP intervals, NAT selector forms. `cli/test/roundtrip-nested.test.js` compares the replayed engine spec.
+- Output: subinterfaces are up with their parent, `show vlan` follows the engine's trunk membership, serial `show interfaces` on fixed
+  models, IPv6 addresses (`show ipv6 interface brief`), traceroute says what each hop did, frame counts per interface.
+- New or no longer silent: `ping ... repeat/size/source`, `wait`, `clear ip nat translation *` / `arp` / `mac address-table dynamic` /
+  `counters`, `router ospf N`, `ip ospf N area A`, `passive-interface default`, `encapsulation dot1q N`, `ip default-gateway` on switches.
+  Refused with a reason: `switchport nonegotiate`, shape/delay/loss on subinterfaces, SVIs and port-channels.
+- Engine: router-advertisement lifetimes expire SLAAC addresses and default routers.
+### DHCP and DNS end to end (teaching model; the first DHCP exchange stays validated against dnsmasq and udhcpc)
+
+- An interface in DHCP mode starts its client by itself when the network comes up and when carrier returns; the `dhcp` action still works and, when a run scripts it, no client starts on its own (so the validated exchanges are unchanged).
+- Leases: the client keeps lease time, router and DNS server, renews at T1, rebinds at T2, drops the address at expiry, and supports release and NAK; the server expires bindings, honours a lease per pool and keeps pool names.
+- A router serves one pool per directly attached LAN (chosen by the receiving interface, or giaddr when relayed), can serve one LAN and relay another, and relays to several helper addresses per interface; a Layer 3 switch can relay on SVIs and take an SVI address from DHCP.
+- Name resolution: node key `nameServer` (`ip name-server`), and ping, traceroute, tcp and `nslookup` by host name send a real DNS query first; the fake lookup delay is gone.
+- CLI: `ipconfig [/all|/renew|/release]`, `nslookup`, `tracert`, `show ip dhcp pool`, `show ip dhcp binding` details, `clear ip dhcp binding`, `show hosts`. New labs `dhcp-two-lans` and `dhcp-dns-web`.
+
+### Studio: the three fix branches together
+
+- Shut-down cables are drawn from the saved `shutdown` setting (`shutdownLinks(spec)`), apart from unplugged cables; "Bring up" undoes the shutdown in the spec. The VLAN-interface shutdown button works again.
+- The Desktop shows the DHCP lease (server, time left) and the DNS servers from the engine state; Renew, Release, Details and name lookups use the CLI's `ipconfig` and `nslookup`. The console's old fake lookup delay is gone.
+- The network at rest follows the same rule as the run: a lab that scripts `dhcp` actions has no automatic DHCP client.
+
+### Engine: switching (validated vs Linux bridges and tools)
+
+- Spanning tree with real BPDUs, VLANs and trunks (#11); tie-breaks on parallel cables and equal-cost paths (#15).
+- Topology change notices: TCN BPDUs, the TC flag and fast MAC aging (#69, validator plateaus #86). The 1 s hold timer is
+  rounded to whole jiffies seconds as the kernel's `round_jiffies` does; the validator measures the kernel's jiffies phase
+  and runs on that schedule (#188, #217, #228).
+- RSTP (802.1w), checked against mstpd in CI (#122).
+- MAC address aging against the bridge `ageing_time` (#58).
+- LACP link aggregation (802.3ad port-channels) against kernel bonds (#78).
+- LLDP against lldpd: neighbor tables, LLDPDU contents and exact per-cable counts (#82, #87).
+- Port security against nftables (#132). Storm control (broadcast policer) against `tc police` (#141).
+- SPAN port mirroring against `tc mirred` (#144).
+- DHCP snooping (server messages dropped on untrusted ports) against nftables bridge rules with dnsmasq and udhcpc (#164).
+- Inter-VLAN routing: router on a stick and Layer 3 switch SVIs (#55).
+- BPDU guard and root guard per port, against the kernel bridge port flags `guard` and `root_block`; CLI `spanning-tree bpdu-guard` and `root-guard` (#272).
+
+### Engine: links
+
+- Storm math inside the engine, including steady per-cable storm rates and shaped link capacity (#6, #18, #19).
+- Link capacity, queues and drops against `tbf` (#13). Shaped cables also carry spanning-tree, LACP, LLDP and IPv6 frames, sized as Linux sizes them (#184).
+- Link delay and deterministic loss against `tc netem` (#135). Random loss can't be matched frame for frame, so the engine rejects it.
+  Cable delay and loss patterns are set from the CLI (`delay`, `loss pattern`) and round-trip in the running-config (#175).
+
+### Engine: routing and services
+
+- Routers, clients and servers (ARP, ICMP, static routes) frame for frame against Linux. A cable that is down takes its
+  connected route and the static routes through it out of the table, as zebra does, and they return with the cable (#365).
+- DHCP against dnsmasq and udhcpc (#17); DHCP relay (#38).
+- TCP against Linux sockets: handshake, data, close (#30); segments and data retransmission over a lossy hop (#133); the receive window: a full receiver stalls the sender, which probes until a window update (#176); on close the FIN waits behind queued data and is retransmitted like data, and after a timeout the unacknowledged segments are resent as ACKs return (#311).
+- HTTP GET (HTTP/1.0 server and client) over the engine's TCP (#168).
+- TCP fast retransmit and an out-of-order queue: after three duplicate ACKs the sender resends the missing segment at once, against Linux (case `tcp-fastrx`; Linux is pinned to SACK and RACK off for that case only) (#324).
+- Syslog: a UDP 514 receiver and a `syslog` action, against util-linux `logger` (#173).
+- NTP: a UDP 123 server (`service ntp STRATUM`, `show ntp`) and an `ntp` query action, against the real `ntpdate` client; NTP timestamps (wall clock vs simulated time) are not compared (#185).
+- IPv4 access lists against nftables (#74). NAT (overload, static 1:1, port forwarding) against nftables, with the translation table compared to conntrack (#79, #83).
+- RIPv2 against FRRouting ripd (#70).
+- OSPFv2 against FRRouting ospfd: point-to-point and broadcast, DR election, passive interfaces, timers (#59, #71, #75, #77); several areas with ABRs, type 3 summary LSAs and inter-area routes (#90). Flushed (MaxAge) LSAs leave on one shared
+  remover timer as in ospfd, which fixed an intermittent mismatch when a router returns (#213). The ABR re-checks its
+  summaries on a 5 s timer as ospfd does (summaries of its own attached networks go out at once), which targets the
+  intermittent "R4 back" mismatch (#295).
+  Redistribution: an ASBR announces static and connected routes as type 5 externals (E1 and E2), with type 4 ASBR summaries
+  across areas (#230). SPF runs are throttled: a 50 ms delay, and a hold that doubles while changes keep coming (#261).
+  Area ranges: an ABR summarizes an area's routes inside a prefix into one type 3 LSA (or hides them with `not-advertise`) and installs a
+  discard route for the range; CLI `area A range PREFIX [not-advertise]` (#288).
+- VRRP v2 first-hop redundancy on routers against keepalived: master election, preemption on and off, takeover when the master fails, ping to the virtual address, advertisements counted exactly on every cable; CLI `vrrp` commands and `show vrrp` (#180). A Linux-only race reply (the old master answering the new master's gratuitous ARP) is left out and counted in the results (#216).
+- IPv6 basics against Linux: global addresses, neighbor discovery, ICMPv6 echo, static routes (#155).
+- IPv6 router advertisements and SLAAC against radvd and the kernel's `accept_ra`: solicitations, advertisements, EUI-64 addresses and the default route via the router's link-local address (#307).
+- IPv6 duplicate address detection: probes from `::`, the defending advertisement and a failed duplicate, compared frame for frame with the kernel (spec key `dad`, CLI `ipv6 dad`) (#327).
+- RIPng (IPv6 RIP) on routers against FRRouting ripngd: routing tables, the last update and newly poisoned routes on every cable, requests, split horizon and timers; CLI `ipv6 ripng` commands (#198).
+
+### Spec format
+
+- Spec format v1 with a JSON Schema and a checker (#3, #21, #26, #28).
+- YAML input for specs and actions, using the same schema (#93); documented in `docs/spec-format.md` (#364).
+- Hardware models: node key `model` (S8, S24, L3-24, R2, R4, PC, LAPTOP, SERVER) gives a device all its fixed ports at load time, cabled or not, with industry-standard names; an uncabled port is notconnect. One table in `engine/src/models.js`. A teaching model; nodes without a model are unchanged. Lab `switch-hardware`.
+
+### Device CLI (`cli/`, `opr-cli`)
+
+- Our own device CLI: modes, `?` and Tab help, `| json` on show commands, an OpenConfig-shaped model and a running-config round trip (#46, #84).
+- Commands for VLANs, inter-VLAN routing, LLDP, RIP, OSPF (including areas), VRRP, NAT, ACLs, port security, storm control, DHCP snooping, SPAN, HTTP pages, IPv6 and MAC aging (#62, #64, #65, #68, #109, #114, #116, #152, and the feature PRs above).
+- Backends: engine, Linux (devices configured only by the CLI match the engine frame for frame, #56; the IPv6 cases too, `IPV6_RENDER=cli`, #329), FRR (rendered `frr.conf` runs in real ospfd/ripd/ripngd, a CLI-rendered `keepalived.conf` runs in real keepalived for every VRRP case (#236), and static routes in zebra + staticd with kernel tables compared to the engine, also across a cable cut and restore, #68, #134, #225, #240, #365) and OpenWrt (rendered UCI applied by real `uci` in the OpenWrt rootfs container, #156; IPv6 addresses and static routes, #259; DHCP pools and NAT zones, masquerade and static redirects, #275).
+- Generated CLI reference with a freshness check (#54).
+- The engine's `--text` report has a plain line for every action, including VRRP state and LLDP neighbours (#206).
+- Every node key of the spec format has a CLI command, checked by a test over a fixture that uses each key (#175).
+- `show ipv6 route`, `show ipv6 neighbors` and `show ipv6 ripng`, each with `| json` (#212).
+- `redistribute connected|static [metric N] [metric-type 1|2]` under `router ospf`; the FRR rendering runs in real ospfd for the redistribution cases (`OSPF_RENDER=cli`, #233).
+- The running-config round trip now also covers the `.net` validator specs (OSPF, VRRP); it found and fixed two running-config bugs (#286).
+- ACLs are not rendered for OpenWrt: rendered as fw4 rules and run through `fw4 print` in the OpenWrt container, they did not match the engine's stateless ACLs, so they stay out; `docs/cli-design.md` records why (#300).
+- `opr-cli --render openwrt` names each configured part it does not render (ACLs, routing protocols, spanning tree and other switch features) on stderr, so nothing is dropped silently (#304).
+
+### Studio (browser)
+
+- Studio: a "lose one segment" (dropOnce) control, the lost frame marked in playback and fast retransmits counted in the TCP connections table (#351).
+- Map, playback, panels, storm badge and cable cut (#35); consoles that use the real CLI, in tabs (#50, #125).
+- Topology editor with palette, cable and delete tools, and edits checked by the spec validator (#89).
+- Save and reopen as JSON or YAML, with autosave (#105, #121).
+- Protocol panels for RIP/OSPF, NAT, ACL hits, LLDP, LACP and MAC aging (#98); playback filters and an event list (#131).
+- Keyboard access, labels, reduced motion and a phone-width layout (#139).
+- IPv6 panels and filters, DHCP snooping ports and drops, lossy cables, HTTP request lines and OSPF areas (#177).
+- A Services section in the device panel: stored syslog messages and the NTP server's stratum and answered queries (#189).
+- A VRRP table in the device panel and VRRP frames in playback and filters (#205).
+- A RIPng routes table in the device panel; RIPng messages named in playback with their own filter (#234).
+- The Studio smoke test plays every example lab and checks that every frame is described, has a filter, and that every device panel opens (#210).
+- A TCP connections table in the device panel (#248).
+- IPv6 router advertisements and SLAAC in the Studio: RA/RS frames described and filterable, and the built addresses and default gateway in the device panel (#308).
+- The CLI console waits for SLAAC to finish before `ping` and `show`, so a fresh console on a host shows its built address (#337).
+- Opening an example lab shows its student guide beside the map, with buttons that run the guide's commands in the right device console (#221).
+- The guide box shows the lab's full guide, and a "checked against real Linux" box names what each feature in the open lab was compared with (#278).
+- A guard column in the spanning-tree table (BPDU guard, root guard) and OSPF area-range discard routes in the device panel (#274, #277).
+- The Studio user guide covers the new box and the guard column, with fresh screenshots (#294).
+- Hardware models in the Studio: a model menu per device kind in the palette (S24 and R2 by default, Generic for the old ports) and a front panel with a link light on every port in the device window's Physical tab; `studio/src/ports.js` lists a device's ports.
+
+### Labs and docs
+
+- Example lab networks in `examples/`, each with actions, `commands.txt` and a student guide, plus a test that runs every guide's console commands (#31, #34, #101).
+- New labs with student guides: a VRRP gateway pair and a services lab (syslog, NTP) (#203); a RIPng chain (#235); spanning-tree guards (#272); LLDP neighbors and SPAN port mirroring (#285); OSPF with three areas and IPv6 basics (#289).
+- New lab with a student guide: IPv6 autoconfiguration (router advertisements, SLAAC, EUI-64 addresses) (#338).
+- New labs with student guides: OSPF external routes (an ASBR redistributes a connected LAN and a static route; E1 vs E2) (#343) and TCP loss recovery (fast retransmit vs the timer) (#353). The ipv6-autoconfig guide now says what router-lifetime 0 does, checked against a run (#341).
+- `docs/STATUS.md` refreshed: stale not-modeled and netem lines corrected (#334).
+- README quick start (#142); validation on a Mac via Docker (#2); mismatches reported as GitHub annotations (#40).
+- A release check in CI runs the README quick start commands and checks the npm package contents, without publishing (#218).
+- The CLI package depends on the engine package and works when installed from its tarball; the release check installs both tarballs and runs them (#239).
+- The engine and CLI tarballs carry LICENSE and NOTICE and declare Node >=18; the release check also runs the renders and the spec check from the installed copy (#306).
+- Release QA from a fresh clone: README quick start, all 30 lab guides and all 30 examples run cleanly; one broken link fixed (#302). Every guide's "what to expect" text checked against real output, two guides corrected (#303).
+- A Studio user guide with real screenshots (`docs/studio-guide.md`, #238); the Studio tour screenshots regenerated from current main (#345).
+- CI runs every validator step even after an earlier one fails, so one mismatch no longer hides the rest; the job still fails (#242).
+- The OSPF validator lists the MaxAge LSAs ospfd still holds when packet types differ, to diagnose mismatches (#244).
+- The OSPF validator writes LSA origination times, held MaxAge LSAs and ospfd's LSA debug log on every run; CI uploads all validator results as an artifact (#283).
+- The OSPF validator prints ospfd's LSA origination debug lines for the ospf-p2p and ospf-areas cases, to diagnose timing differences (diagnosis only, nothing is compared) (#321).
+- The OSPF log says an external LSA origination is AS-wide instead of "in area null" (#347). `engine --text` describes the dropOnce action (#342).
+- A README for every validator directory: what is compared and what is not (#270, #273).
+- Licensed under Apache-2.0 (#42).

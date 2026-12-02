@@ -5,7 +5,7 @@ import {useSyncExternalStore} from "react";
 import {validateSpec, validateActions} from "../../engine/src/spec.js";
 import {parseData, dumpYaml} from "../../engine/src/yaml.js";
 import {createSession} from "../../cli/src/index.js";
-import {engineBackend} from "../../cli/src/backends/engine.js";
+import {engineBackend, shutdownLinks} from "../../cli/src/backends/engine.js";
 import {simulate, analyse} from "./sim.js";
 import {autoLayout} from "./layout.js";
 import * as ed from "./editor.js";
@@ -22,7 +22,8 @@ let state = {hidden: new Set(), sessions: new Map(), console: null, focusTick: 0
   ...simInit()};   // simulation mode: mode, simMs, inspect
 const listeners = new Set();
 export const getState = () => state;
-export function set(patch) { state = {...state, ...patch}; for (const l of [...listeners]) l(); }
+/** `shut` (the cables with a `shutdown` interface at one end) is read from the spec every time the spec changes: shutdown is a saved setting, not an unplugged cable. */
+export function set(patch) { state = {...state, ...patch}; if (patch.spec) state.shut = shutdownLinks(state.spec); for (const l of [...listeners]) l(); }
 const subscribe = l => { listeners.add(l); return () => listeners.delete(l); };
 export const useStore = () => useSyncExternalStore(subscribe, getState);
 const touch = () => set({tick: state.tick + 1});
@@ -104,7 +105,7 @@ export function load(spec, actions = [], name = "") {
   loading = true;
   for (const console of state.sessions.values()) disposeConsole(console);
   backend.resetManagement();
-  set({spec, actions: errs.length ? [] : actions, name, cut: new Set(), shut: new Set(), selected: null, selCable: null, pending: null, picker: null, serialAsk: null, cableMsg: "", sessions: new Map(), console: null, guide: null, badge: validatedAgainst(spec),
+  set({spec, actions: errs.length ? [] : actions, name, cut: new Set(), selected: null, selCable: null, pending: null, picker: null, serialAsk: null, cableMsg: "", sessions: new Map(), console: null, guide: null, badge: validatedAgainst(spec),
     pos: savedLayout(spec) || autoLayout(spec)});   // a guide belongs to the example it came with; loadExample shows it again
   rerun(); loading = false;
   return true;
@@ -195,18 +196,29 @@ export function rerun() {
   const cut = [...state.cut];
   let an = null, sim;
   try {
-    an = analyse(state.spec, {cut});
+    an = analyse(state.spec, {cut, actions: state.actions});
     sim = simulate(state.spec, state.actions, {cut});
   } catch (e) { showErrors([String(e.message || e)]); sim = {actions: [], steps: [], routes: {}, final: {}}; }
   set({an, sim, step: -1, inspect: null});
   if (!loading) autosave();
 }
 
-/** Unplug or replug cable i. A cable the student shut down with `shutdown` is brought back up by this too (that is the card's "Bring up"). */
+/**
+ * Unplug or replug cable i (a physical fault, held by Studio). A cable that is shut down is a different thing: its `shutdown` is in the spec, and this
+ * undoes it (the card's "Bring up"), exactly as `no shutdown` would; an unplugged cable stays unplugged.
+ */
 export function toggleCut(i) {
-  const cut = new Set(state.cut), shut = new Set(state.shut);
-  if (cut.has(i)) { cut.delete(i); shut.delete(i); } else cut.add(i);
-  set({cut, shut}); rerun();
+  if (state.shut.has(i)) {
+    const spec = JSON.parse(JSON.stringify(state.spec)), ends = new Set(state.spec.links[i].slice(0, 2));
+    for (const n of spec.nodes) if (n.shutdown) {
+      n.shutdown = n.shutdown.filter(p => !ends.has(`${n.name}:${p}`));
+      if (!n.shutdown.length) delete n.shutdown;
+    }
+    return void edit(spec, state.actions, true);
+  }
+  const cut = new Set(state.cut);
+  if (cut.has(i)) cut.delete(i); else cut.add(i);
+  set({cut}); rerun();
 }
 
 /** Arm a one-time loss before the first TCP action: the Nth data segment leaving `cable` is lost on arrival. */
@@ -267,7 +279,7 @@ export function edit(spec, actions = state.actions, keepSessions = false, cut) {
   const pos = {}; for (const n of spec.nodes) pos[n.name] = state.pos[n.name] || freeSpot();
   if (!keepSessions) for (const console of state.sessions.values()) disposeConsole(console);
   const old = state.spec, sel = state.selCable;
-  set({pos, spec, actions: kept, cut: cut || remapCut(old, spec, state.cut), shut: cut ? new Set([...state.shut].filter(i => cut.has(i))) : remapCut(old, spec, state.shut), pending: null, picker: null, serialAsk: null, selCable: remapSel(old, spec, sel), selected: spec.nodes.some(n => n.name === state.selected) ? state.selected : null,
+  set({pos, spec, actions: kept, cut: cut || remapCut(old, spec, state.cut), pending: null, picker: null, serialAsk: null, selCable: remapSel(old, spec, sel), selected: spec.nodes.some(n => n.name === state.selected) ? state.selected : null,
     ...(keepSessions ? {} : {sessions: new Map(), console: null})});
   saveLayout();
   rerun(); return true;
@@ -437,13 +449,7 @@ const backend = engineBackend({
     set({pos, spec, selected}); return [];
   },
   get cut() { return state.cut; },
-  /** The CLI shut a router, host or server port down (or brought it up): the engine models that as a link with no carrier. Remember which cut cables are
-   *  shutdowns, so the cable card and the port lights can tell them from an unplugged cable. */
-  setCut(c) {
-    const next = new Set(c), shut = new Set([...state.shut].filter(i => next.has(i)));
-    for (const i of next) if (!state.cut.has(i)) shut.add(i);
-    set({cut: next, shut});
-  },
+  setCut(c) { set({cut: new Set(c)}); },   // a shutdown is not a cut: it is saved in the spec (spec.shutdown) and drawn from there
   onRename(old, name) {
     if (state.sessions.has(old)) {
       const session = state.sessions.get(old);
@@ -513,14 +519,14 @@ export const runDeviceAction = (name, action) => backend.run(name, action);
  * Returns {sent, error}; `sent` is what was typed (up to and including the refused line).
  */
 export function configureDevice(name, commands) {
-  const cli = deviceCli(name), sent = [], before = {spec: state.spec, cut: state.cut, shut: state.shut};
+  const cli = deviceCli(name), sent = [], before = {spec: state.spec, cut: state.cut};
   try {
     for (const line of ["enable", "configure terminal", ...commands, "end"]) {
       if (cli.authenticating) return {sent, error: "Sign in through the device console to configure this device."};
       sent.push(line);
       const r = cli.exec(line);
       if (/^%/m.test(r.output)) {
-        if (state.spec !== before.spec || state.cut !== before.cut) { set({spec: before.spec, cut: before.cut, shut: before.shut}); rerun(); }
+        if (state.spec !== before.spec || state.cut !== before.cut) { set({spec: before.spec, cut: before.cut}); rerun(); }
         return {sent, error: r.output + (sent.length > 3 ? "\nNothing was changed." : "")};
       }
       if (r.changed === "spec" || r.changed === "cut") rerun();
@@ -566,7 +572,6 @@ export function servicesOf(name) {
 function disposeConsole(c) {
   c.cli.close();
   clearTimeout(c.idleTimer);
-  clearTimeout(c.lookupTimer);
 }
 function armConsoleIdle(c) {
   clearTimeout(c.idleTimer);
@@ -612,7 +617,6 @@ export const consoleSession = () => state.sessions.get(state.console);
 /** Enter on a console line: run it, log it, and re-run the network when it changed the spec or a cable. */
 export function consoleEnter(line, name = state.console) {
   const c = state.sessions.get(name); if (!c) return;
-  if (c.lookupTimer) return;
   if (c.cli.closed) {
     c.cli = deviceCli(name);
     greet(c); armConsoleIdle(c); touch();
@@ -621,11 +625,7 @@ export function consoleEnter(line, name = state.console) {
   c.log += `${c.cli.prompt()}${c.cli.hiddenInput ? "" : line}\n`;
   const r = c.cli.exec(line);
   c.at = c.cli.history.length;
-  if (r.delayMs) {
-    c.lookupTimer = setTimeout(() => {
-      c.lookupTimer = null; c.log += r.output + "\n"; touch();
-    }, r.delayMs);
-  } else if (r.output) c.log += r.output + "\n";
+  if (r.output) c.log += r.output + "\n";
   if (r.changed === "spec" || r.changed === "cut") rerun();
   if (c.cli.closed && r.output === "Session closed.") { closeTab(c.cli.rootDevice); return; }
   for (const entry of state.sessions.values()) armConsoleIdle(entry);

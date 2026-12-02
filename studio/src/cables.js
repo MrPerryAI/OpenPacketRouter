@@ -123,7 +123,7 @@ export function linkView(S, index) {
  */
 export function linkState(link) {
   // shut down (the student's `shutdown`, a setting the device keeps) and unplugged (a physical fault) look and read differently
-  if (link.cut && link.shut) return {state: "admin-down", up: false, admin: true, reason: "Shut down: a shutdown command is set on one end. Bring it up here, or type no shutdown on that port."};
+  if (link.shut) return {state: "admin-down", up: false, admin: true, reason: "Shut down: a shutdown command is set on one end. Bring it up here, or type no shutdown on that port."};
   if (link.cut) return {state: "cut", up: false, reason: "Unplugged. Replug it to bring the link back."};
   if (link.adminEnds && link.adminEnds.length) return {state: "admin-down", up: false, admin: true, reason: `${link.adminEnds.join(" and ")} is shut down. Type no shutdown on the port to bring it up.`};
   const st = link.status;

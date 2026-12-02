@@ -251,6 +251,21 @@ except `spec`:
 Without `network`, `state` and `run`, a hosted backend falls back to building its own live network from `spec()`, exactly as the
 standalone one does.
 
+**What Studio passes, and why.** Studio plays a recorded run (every frame keeps the tables as they were when the frame left), and it can
+show any frame, so it cannot hand the CLI one live `Network`: that network only exists at the end of the run. It passes `state(device)`
+and `run(action)` instead, and `state` returns the engine's own `stateOf` snapshot taken for the frame being shown (`step.cli`, or the
+network at rest). The console, the device panel and the Desktop therefore read the same moment, which is what "the console agrees with
+the panel" needs. A host that only ever shows the latest state should pass `network()` as above. `shutdown` is not a cut: Studio draws
+a shut-down cable from the spec (`shutdownLinks(spec)`), separately from the cables the user unplugged, and both are saved.
+
+**DHCP clients and the live network.** An interface in DHCP mode starts its client by itself, once, when the network is built (a
+warm-up of simulated time so the leases exist before the first command). A configuration change swaps only the devices that changed
+(`applySpec`) and keeps their leases, ARP and MAC tables and the clock, so nothing starts again. After `ipconfig /release` the client
+stays released: neither time passing nor `ping` brings the address back; only `ipconfig /renew` (or removing and re-adding the DHCP
+mode) asks again. A client that never got a lease keeps retrying with backoff, as the DHCP client does. When a run scripts `dhcp`
+actions, nothing starts by itself (this includes Studio's network at rest), so the validated exchanges are unchanged. Teaching model:
+the timers are real DHCP timers (T1, T2, expiry) but the first exchange is the only part validated against dnsmasq and udhcpc.
+
 ### (b) Linux backend — iproute2 and bridge
 
 Renders the model as the commands that build it on a Linux box: `ip link`, `ip addr`, `ip route`,

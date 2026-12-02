@@ -17,7 +17,7 @@ function portsFor(S, n) {
   S.spec.links.forEach((link, index) => link.slice(0, 2).forEach((end, side) => {
     if (!end.startsWith(n.name + ":")) return;
     const name = end.slice(n.name.length + 1), live = portState(S, n.name, name);
-    const state = S.cut.has(index) ? (S.shut.has(index) ? "admin" : "cut") : n.kind === "switch" && (n.blocked || []).includes(name) ? "admin" : live === "disabled" ? "down" : live === "forwarding" || live === "up" ? "up" : "blocked";
+    const state = S.shut.has(index) ? "admin" : S.cut.has(index) ? "cut" : n.kind === "switch" && (n.blocked || []).includes(name) ? "admin" : live === "disabled" ? "down" : live === "forwarding" || live === "up" ? "up" : "blocked";
     ports.set(name, {name, peer: link[1-side], index, state, media: mediaOf(n, name), cable: linkCable(link)});
   }));
   return [...ports.values()];

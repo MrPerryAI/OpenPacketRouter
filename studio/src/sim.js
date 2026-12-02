@@ -8,7 +8,7 @@
 import {loadSpec, validateActions, SpecError, ACTIONS} from "../../engine/src/spec.js";
 import {stormAnalysis} from "../../engine/src/storm.js";
 import {describeResult} from "../../engine/src/report.js";
-import {dhcpWarmup} from "../../engine/src/dhcp.js";
+import {dhcpWarmup, dhcpClientInfo, dhcpBindings} from "../../engine/src/dhcp.js";
 import {intToIp, inSubnet} from "../../engine/src/addr.js";
 import {stateOf} from "../../cli/src/backends/engine.js";
 
@@ -130,7 +130,10 @@ export function snapshotDevices(net) {
       out[n.name] = {
         arp: [...n.arp].map(([ip, e]) => ({ip, mac: e.mac, iface: e.iface})),
         leases: n.dhcpLeases ? [...n.dhcpLeases].map(([mac, ip]) => ({mac, ip})) : [],
-        ifaces: Object.values(n.ifaces).map(i => ({name: i.name, ip: i.ip ? `${i.ip}/${i.prefix}` : i.dhcp ? "dhcp (none yet)" : "", mac: i.mac})),
+        ifaces: Object.values(n.ifaces).map(i => ({name: i.name, ip: i.ip ? `${i.ip}/${i.prefix}` : i.dhcp ? "dhcp (none yet)" : "", mac: i.mac, ...(i.dhcp ? {dhcp: dhcpClientInfo(n).find(c => c.iface === i.name) ?? null} : {})})),
+        // the DHCP lease each client holds, the resolvers it uses (configured or learned) and the leases a server has handed out, as stateOf reports them
+        nameServers: n.nameServers ? n.nameServers().map(address => ({address, source: address === n.nameServer ? "configured" : "dhcp"})) : [],
+        dhcpBindings: dhcpBindings(n),
       };
       if (n.v6) out[n.name].v6 = {addrs: n.v6.addrs.map(a => ({iface: a.iface, ip: `${a.ip}/${a.prefix}`, slaac: !!a.slaac})), routes: n.v6.routes.map(r => ({dst: r.cidr, via: r.via, learned: !!r.learned})),
         ra: Object.entries(n.v6.ra || {}).map(([iface, r]) => ({iface, prefix: r.prefix, interval: r.interval, routerLifetime: r.routerLifetime})), slaac: n.v6.slaac || [],
@@ -189,8 +192,9 @@ function cutLinks(net, cut) {
  * The network at rest (spanning tree converged, no traffic): port states and storm math.
  * cut: link indexes (order of spec.links) that are unplugged.
  */
-export function analyse(spec, {cut = []} = {}) {
-  const net = loadSpec(spec); cutLinks(net, cut); countAclHits(net);
+export function analyse(spec, {cut = [], actions = []} = {}) {
+  // the network at rest agrees with the run: scripted `dhcp` actions are the client (no automatic start), otherwise clients get their leases by themselves
+  const net = loadSpec(spec, {autoDhcp: !actions.some(a => a && a.do === "dhcp")}); cutLinks(net, cut); countAclHits(net);
   const t = convergeTime(spec); net._start(); if (t) net.run(t);
   dhcpWarmup(net, {max: t ? 70 : 10});   // interfaces in DHCP mode get their leases by themselves (engine/src/dhcp.js)
   return {ports: portStates(net), links: net.linkStatus(), storm: stormAnalysis(net), converged: t, devices: snapshotDevices(net), cli: cliSnapshot(net, spec)};

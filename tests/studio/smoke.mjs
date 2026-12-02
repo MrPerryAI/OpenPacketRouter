@@ -165,7 +165,9 @@ try {
   check(await page.inputValue("#consoleInput") === "shutdown ", "Tab completes a word");
   await page.press("#consoleInput", "Enter");
   const failed = await page.evaluate(() => window.studio.S.sim.actions.map(a => !!a.result.ok));
-  check(await page.$$eval("path.cable.cut", l => l.length) === 1 && failed[0] === false, "shutdown unplugs the cable and the ping fails", failed.join(","));
+  const shutState = await page.evaluate(() => ({spec: window.studio.S.spec.nodes.find(n => n.name === "R1").shutdown, cut: window.studio.S.cut.size, shut: window.studio.S.shut.size}));
+  check(await page.$$eval("path.cable.admin", l => l.length) === 1 && await page.$$eval("path.cable.cut", l => l.length) === 0 && await page.$$eval("#map .shutmark", l => l.length) === 1 && failed[0] === false && shutState.spec?.join() === "eth1" && shutState.cut === 0 && shutState.shut === 1,
+    "shutdown is saved in the spec and drawn as shut down (not unplugged), and the ping fails", JSON.stringify({failed, shutState}));
   await type("no shutdown"); await type("end"); await type("ping 10.1.0.53");
   check(/1 sent, 1 answered/.test(await page.textContent("#consoleOut")) && await page.evaluate(() => window.studio.S.actions.length) === 5,
     "ping from the console succeeds and joins the playback");
@@ -927,12 +929,22 @@ try {
   w = await fxWin("PC1");
   await w.getByRole("tab", {name: "Desktop"}).click();
   const st0 = await w.getByRole("status", {name: "DHCP status"}).innerText();
-  check(/no address/i.test(st0) && /lease|request/i.test(st0), "Desktop: DHCP status says why there is no address (lease comes later in the run, or no request yet)", st0.replace(/\s+/g, " ").slice(0, 90));
+  check(/no address/i.test(st0) && /No lease yet/.test(st0), "Desktop: this lab scripts its own dhcp action, so at rest there is no lease and the status says so", st0.replace(/\s+/g, " ").slice(0, 160));
   await fxShot("desktop-dhcp-status-none.png");
   await w.getByRole("button", {name: "Renew"}).click();
-  check(await w.locator('[data-dhcp="bound"]').count() === 1 && /10\.0\.0\.100/.test(await w.locator(".dw-status").innerText()), "Desktop: Renew acquires a lease and shows address and gateway");
+  const bound = await w.locator(".dw-status").innerText();
+  check(await w.locator('[data-dhcp="bound"]').count() === 1 && /10\.0\.0\.100/.test(bound) && /Gateway\s*10\.0\.0\.1/.test(bound) && /DNS server\s*10\.1\.0\.53/.test(bound) && /lease 3600 s/.test(bound), "Desktop: Renew acquires a lease and shows address, gateway, DNS server and lease", bound.replace(/\s+/g, " ").slice(0, 160));
   await fxShot("desktop-dhcp-status-bound.png");
-  check(await w.getByRole("button", {name: "Release"}).isDisabled() || /Release/.test(await w.locator(".dw-status").innerText()), "Desktop: Release is offered, or disabled with its reason");
+  check(await w.getByRole("button", {name: "Release"}).isEnabled() && await w.getByRole("button", {name: "Details"}).isEnabled(), "Desktop: Release and Details are enabled (the merged CLI has ipconfig /release and /all)");
+  const actsBefore = await page.evaluate(() => window.studio.S.sim.actions.map(a => a.action.do));
+  check(actsBefore.filter(d => d === "dhcp").length === 1 && actsBefore.filter(d => d === "dhcpRenew").length === 1, "Desktop: Renew uses ipconfig /renew (one dhcpRenew action; the lab's own dhcp action is the only DORA)", actsBefore.join(","));
+  await w.getByRole("button", {name: "Details"}).click();
+  check(/Lease expires in/.test(await w.locator(".dw-pre").innerText()) && /DNS servers: 10\.1\.0\.53/.test(await w.locator(".dw-pre").innerText()), "Desktop: Details (ipconfig /all) shows the lease timers and the DNS server");
+  await w.getByRole("button", {name: "Release"}).click();
+  await page.evaluate(() => window.studio.goto(window.studio.S.sim.steps.length - 1));
+  const relPing = await page.evaluate(() => window.studio.runCli("PC1", "ping 10.1.0.53").output);
+  check(/No answer/.test(relPing), "Desktop: after ipconfig /release the address is gone and ping fails (nothing silently asks again)", relPing);
+  await w.getByRole("button", {name: "Renew"}).click();
   await w.getByRole("button", {name: "Command Prompt"}).click();
   await w.getByLabel("Prompt command").fill("ipconfig"); await w.getByLabel("Prompt command").press("Enter");
   await w.getByLabel("Prompt command").fill("ping 10.1.0.53"); await w.getByLabel("Prompt command").press("Enter");
@@ -947,9 +959,10 @@ try {
   await w.getByLabel("Address", {exact: true}).fill("http://10.1.0.53:8080/");
   await w.getByRole("button", {name: "Fetch"}).click();
   check(/HTTP 200/.test(await w.innerText()) || /No route|failed|no/i.test(await w.locator(".dw-page").innerText()), "Desktop: the browser accepts a port in the URL and reports the result");
-  await w.getByLabel("Address", {exact: true}).fill("http://www.school.lan/");
+  await w.getByLabel("Address", {exact: true}).fill("http://www.school.lan:8080/");
   await w.getByRole("button", {name: "Fetch"}).click();
-  check(/DNS client|resolve|HTTP/.test(await w.locator(".dw-page").innerText()), "Desktop: a host name is accepted (resolved through nslookup when the CLI has it, else a clear message)");
+  const hostPage = await w.locator(".dw-page").innerText();
+  check(/HTTP 200/.test(hostPage) && /www\.school\.lan is 10\.1\.0\.53/.test(hostPage) && /web on 8080/.test(hostPage), "Desktop: a host name is resolved by a real DNS query (nslookup) and the page is fetched", hostPage.replace(/\s+/g, " ").slice(0, 120));
   await fxShot("desktop-browser-hostname.png");
   await closeWin("PC1");
 
@@ -984,7 +997,7 @@ try {
   await w.getByRole("tab", {name: "Config"}).click(); await w.getByRole("button", {name: "Interfaces", exact: true}).click();
   await w.getByRole("button", {name: "Shut down"}).click();
   const sd = await page.evaluate(() => ({shut: [...window.studio.S.shut], cut: [...window.studio.S.cut]}));
-  check(sd.shut.length === 1 && sd.cut.length === 1, "Shutdown on a router is recorded as a shutdown, not an unplugged cable", JSON.stringify(sd));
+  check(sd.shut.length === 1 && sd.cut.length === 0, "Shutdown on a router is recorded as a shutdown, not an unplugged cable", JSON.stringify(sd));
   await closeWin("R1");
   await page.evaluate(i => window.studio.selectCable({kind: "link", i}), sd.shut[0]);
   await page.waitForSelector(".cable-card");

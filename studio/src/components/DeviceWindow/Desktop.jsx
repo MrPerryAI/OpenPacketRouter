@@ -54,17 +54,15 @@ export function renewLease(name) {
 
 function DhcpStatus({n, S, iface}) {
   const st = cliState(n.name, S), mine = (st.interfaces || []).find(i => i.name === iface), addr = mine && mine.address;
-  const last = [...(S.sim ? S.sim.actions : [])].reverse().find(a => a.action.do === "dhcp" && a.action.src === n.name);
-  const gw = (st.routes || []).find(r => r.prefix === "0.0.0.0/0"), dns = st.dns ?? st.dnsServers ?? mine?.dns ?? null;
+  const lease = mine && mine.lease, gw = (st.routes || []).find(r => r.prefix === "0.0.0.0/0"), dns = (st.nameServers || []).map(x => x.address);
   const canRelease = cliSupports(n.name, "ipconfig", {token: "/release"});
   const [detail, setDetail] = useState(""), [note, setNote] = useState("");
   const showAll = cliSupports(n.name, "ipconfig", {token: "/all"});
-  const reason = last && !last.result.ok ? `Last request failed: ${last.result.error || "no answer"}.` : !last ? "No DHCP request has been sent in this run yet. Press Renew to ask a server for a lease."
-    : `A lease is obtained later in this run (action ${S.sim.actions.indexOf(last) + 1}: ${last.result.ip} from ${last.result.server}). Step to that point to see the address, or press Renew.`;
+  const reason = `No lease yet (the client is ${lease?.state ?? "idle"}). A dhcp action in the run gets one when you step to it; with none, the client asks by itself once there is a cable and a server. Press Renew to ask now.`;
   return <div className={`dw-status${addr ? "" : " bad"}`} role="status" aria-label="DHCP status" data-dhcp={addr ? "bound" : "none"}>
     <strong>DHCP: {addr ? "address acquired" : "no address"}</strong>
-    {addr ? <dl><dt>Address</dt><dd>{addr}</dd><dt>Gateway</dt><dd>{gw ? gw.nextHop : "none given"}</dd><dt>DNS server</dt><dd>{Array.isArray(dns) ? dns.join(", ") || "none given" : dns || "not reported by this build"}</dd>
-      {last && last.result.ok && <><dt>From</dt><dd>{last.result.server}, lease {last.result.lease} s</dd></>}</dl> : <p>{reason}</p>}
+    {addr ? <dl><dt>Address</dt><dd>{addr}</dd><dt>Gateway</dt><dd>{gw ? gw.nextHop : "none given"}</dd><dt>DNS server</dt><dd>{dns.join(", ") || "none given"}</dd>
+      {lease && lease.server && <><dt>From</dt><dd>{lease.server}, lease {lease.lease} s{lease.remaining !== null && lease.remaining !== undefined ? `, ${Math.round(lease.remaining)} s left` : ""}</dd></>}</dl> : <p>{reason}</p>}
     <div className="dw-actions"><button type="button" onClick={() => { const r = renewLease(n.name); setNote(r.output); setDetail(""); }}>Renew</button>
       <button type="button" disabled={!canRelease} title={canRelease ? "Give the address back" : `Release needs "ipconfig /release": ${SUPPORT_HINT}`} onClick={() => { setNote(runCli(n.name, "ipconfig /release").output); setDetail(""); }}>Release</button>
       <button type="button" disabled={!showAll} title={showAll ? undefined : `Details need "ipconfig /all": ${SUPPORT_HINT}`} onClick={() => setDetail(runCli(n.name, "ipconfig /all").output)}>Details</button></div>
@@ -74,7 +72,7 @@ function DhcpStatus({n, S, iface}) {
 
 function IpConfig({n, S, iface}) {
   const value = n.ifaces[iface], [mode, setMode] = useState(value === "dhcp" ? "DHCP" : "Static"), [message, setMessage] = useState({text: "", bad: false});
-  const dnsCmd = dnsCommand(n.name), dnsNow = cliState(n.name, S).dns;
+  const dnsCmd = dnsCommand(n.name), dnsNow = (cliState(n.name, S).nameServers || []).find(x => x.source === "configured")?.address;
   const submit = e => {
     e.preventDefault(); const f = e.currentTarget.elements, gateway = f.gateway.value.trim(), dns = f.dns ? f.dns.value.trim() : "";
     const cmds = [`interface ${iface}`, mode === "DHCP" ? "ip address dhcp" : `ip address ${f.addr.value.trim()}`, "exit"];
@@ -89,7 +87,7 @@ function IpConfig({n, S, iface}) {
     <label>IPv4 address / prefix<input required disabled={mode === "DHCP"} name="addr" defaultValue={value === "dhcp" ? "" : value} placeholder="10.0.0.10/24"/></label>
     <label>Default gateway<input name="gateway" disabled={mode === "DHCP"} defaultValue={n.gw || ""} placeholder={mode === "DHCP" ? "given by DHCP" : "10.0.0.1"}/></label>
     <label>DNS server<input name="dns" disabled={!dnsCmd} defaultValue={dnsNow || ""} placeholder={dnsCmd ? "10.0.0.53" : ""}/></label>
-    {!dnsCmd && <Why>The DNS server field is off: {SUPPORT_HINT} (a client's resolver is set with the DNS client work).</Why>}
+    {!dnsCmd && <Why>The DNS server field is off: {SUPPORT_HINT}.</Why>}
     <button className="dw-primary">Apply settings</button>
     <p role="status" className={message.bad ? "bad" : ""}>{message.text}</p></form>
     {mode === "DHCP" && <DhcpStatus n={n} S={S} iface={iface}/>}</>;

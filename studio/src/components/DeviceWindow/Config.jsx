@@ -28,7 +28,6 @@ export function CommandLog({log}) {
 }
 
 const VLAN = /^\d{1,4}$/, vlanOk = v => VLAN.test(v) && +v >= 1 && +v <= 4094;
-const SVI_NOTE = "A VLAN interface (SVI) cannot be shut down in this engine yet: the command is accepted but traffic keeps flowing, so the control is off.";
 
 /** Switch port: mode, VLANs and the native VLAN, sent together (the CLI path is atomic: both changes or neither). */
 function SwitchPort({n, p, run}) {
@@ -55,11 +54,11 @@ function SwitchPort({n, p, run}) {
 }
 
 function Interface({n, p, run}) {
-  const shutdown = n.kind === "switch" ? n.blocked?.includes(p.name) : p.state === "admin";
+  const shutdown = n.kind === "switch" ? (n.blocked?.includes(p.name) || (n.shutdown || []).includes(p.name)) : p.state === "admin" || (n.shutdown || []).includes(p.name);
   const isSvi = n.kind === "switch" && p.name in (n.ifaces || {}), switched = n.kind === "switch" && !isSvi;
   const change = (...commands) => run("interface " + p.name, ...commands);
   const noPeer = !p.peer && n.kind !== "switch" && !p.name.includes(".");
-  const shutOff = isSvi ? SVI_NOTE : p.state === "cut" ? "This cable is unplugged (a physical fault). Replug it on the Physical tab first; shutdown is a separate setting." : p.name.includes(".") ? "A subinterface follows its parent port: shut the parent port down instead." : noPeer ? "Plug a cable into this interface first: with no cable there is nothing to shut down." : "";
+  const shutOff = p.state === "cut" ? "This cable is unplugged (a physical fault). Replug it on the Physical tab first; shutdown is a separate setting." : p.name.includes(".") ? "A subinterface follows its parent port: shut the parent port down instead." : noPeer ? "Plug a cable into this interface first: with no cable there is nothing to shut down." : "";
   return <>
     {switched ? <SwitchPort key={p.name + JSON.stringify(n.vlans?.[p.name])} n={n} p={p} run={run}/> : <>
       <Field label="IPv4 address / prefix" value={n.ifaces?.[p.name]} placeholder="10.0.0.1/24, or dhcp" apply={v => change(v ? "ip address " + v : "no ip address")}/>

@@ -60,7 +60,7 @@ export function portsOf(node, spec, {cut = new Set(), shut = new Set(), portStat
     if (errDisabled.has(name)) return {...row, status: "err-disabled", led: "red", reason: "port security shut the port down (a second MAC address appeared)"};
     if (admin) return {...row, status: "disabled", reason: "shut down (administratively)"};
     if (!at) return {...row, reason: "nothing plugged in"};
-    if (cut.has(at.index) && shut.has(at.index)) return {...row, admin: true, status: "disabled", reason: "shut down (administratively): a shutdown command is set on this port or on the port at the other end"};
+    if (shut.has(at.index)) return {...row, admin: true, status: "disabled", reason: "shut down (administratively): a shutdown command is set on this port or on the port at the other end"};
     if (cut.has(at.index)) return {...row, cut: true, reason: "cable cut (unplugged in the Studio)"};
     const fault = cableFault(spec, at.link);
     if (fault) return {...row, fault: true, led: "red", reason: fault};
