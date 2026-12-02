@@ -31,7 +31,7 @@ const macNote = m => typeof m !== "string" ? "" : m.toLowerCase() === "ff:ff:ff:
 /** The layer cards of a step: [{layer: 1..7, id, title, rows, text?}] — only the layers the frame has. */
 export function decodeStep(st, spec) {
   const f = st.frame, out = [], link = spec && spec.links[st.link];
-  const l1 = [["Sent on", `${st.from}:${st.fromIf}`], ["Received on", `${st.to}:${st.toIf}`], ["Cable", link ? `${link[0]} — ${link[1]}` : `cable ${st.link}`],
+  const l1 = [["Sent on", `${st.from}:${st.fromIf}`], st.lost ? ["Lost on arrival at", `${st.to}:${st.toIf} (the frame never reached it)`] : ["Received on", `${st.to}:${st.toIf}`], ["Cable", link ? `${link[0]} — ${link[1]}` : `cable ${st.link}`],
     ["Propagation delay", link ? `${link[2] ?? 1} ms` : `${((st.arrive - st.t) * 1000).toFixed(1)} ms`]];
   if (link && link[3]) l1.push(["Link shaping", flatText(link[3])]);
   out.push({layer: 1, id: "l1", title: "Layer 1 · Cable and port", rows: l1});

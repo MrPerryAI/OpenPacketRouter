@@ -3,6 +3,7 @@
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {useStore, stop, goto, shown, togglePlay, stepForward, stepBack, toStart, setFilter, setAllFilters, jumpToKind, setSimInterval, inspectStep} from "../store.js";
 import {KINDS, kindName, pktVar} from "../constants.js";
+import {MAX_STEPS} from "../sim.js";
 
 const ROW = 28;   // px: every table row (frame or group header) has this height, which is what makes the list cheap to virtualize
 const relMs = (S, st) => { const a = S.sim.actions[st.action], t0 = S.sim.steps[a.first]?.t ?? st.t, d = (st.t - t0) * 1000; return d.toFixed(d < 10 ? 3 : d < 100 ? 2 : 1); };
@@ -26,12 +27,18 @@ export function SimControls({S, lead}) {
     <label className="speed">Every <input type="range" id="simInterval" aria-label="Auto-play step interval" min="100" max="3000" step="100" value={S.simMs}
       onChange={e => setSimInterval(e.target.value)} /><output id="simIntervalOut">{S.simMs >= 1000 ? `${(S.simMs / 1000).toFixed(1)} s` : `${S.simMs} ms`}</output></label>
     <span className="seg-group" role="group" aria-label="Jump to a protocol">
-      <button type="button" id="jumpPrev" disabled={!jk} title="Previous frame of this protocol" aria-label="Previous event of the chosen protocol" onClick={() => jumpToKind(jk, -1)}>◀</button>
+      <button type="button" id="jumpPrev" disabled={!jk} title={jk ? "Previous frame of this protocol" : "There are no frames to jump through: run an action first"} aria-label="Previous event of the chosen protocol" onClick={() => jumpToKind(jk, -1)}>◀</button>
       <select id="jumpKind" aria-label="Protocol to jump to" value={jk} onChange={e => setJump(e.target.value)}>{kinds.map(k => <option key={k} value={k}>{kindName(k)}</option>)}</select>
-      <button type="button" id="jumpNext" disabled={!jk} title="Jump to the next frame of this protocol" aria-label="Next event of the chosen protocol" onClick={() => jumpToKind(jk, 1)}>Next ▶</button>
+      <button type="button" id="jumpNext" disabled={!jk} title={jk ? "Jump to the next frame of this protocol" : "There are no frames to jump through: run an action first"} aria-label="Next event of the chosen protocol" onClick={() => jumpToKind(jk, 1)}>Next ▶</button>
     </span>
     <span id="counter" className="counter" aria-live="polite">Frame {pos}</span>
   </div>;
+}
+
+/** Shown whenever the recording stopped at its frame cap: playback and counts would otherwise just end early without saying why. */
+export function CapNotice({S}) {
+  if (!S.sim || !S.sim.truncated) return null;
+  return <p id="capNotice" className="cap-notice" role="status"><b>Recording stopped at {MAX_STEPS.toLocaleString("en-US")} frames.</b> Later frames were not captured, so the list, counts and playback end early. This usually means traffic that never stops, such as a switching loop: cut a cable or turn on spanning tree to record the whole run.</p>;
 }
 
 export function SimFilters({S}) {
@@ -52,8 +59,9 @@ function buildItems(S, collapsed) {
   const items = [], steps = S.sim.steps;
   S.sim.actions.forEach((a, k) => {
     const rows = []; for (let i = a.first; i <= a.last; i++) if (steps[i] && shown(S, steps[i])) rows.push(i);
-    if (!rows.length) return;
-    items.push({head: true, k, a, shownN: rows.length, total: a.last - a.first + 1});
+    const total = a.last - a.first + 1;
+    if (!rows.length && total > 0) return;   // all its frames are filtered out; an action that never put a frame on the wire still gets its row
+    items.push({head: true, k, a, shownN: rows.length, total});
     if (!collapsed.has(k)) for (const i of rows) items.push({i});
   });
   return items;
@@ -82,7 +90,7 @@ function EventTable({S}) {
   }, [S.step, items]);
   const from = Math.max(0, Math.floor(view.top / ROW) - 8), to = Math.min(items.length, Math.ceil((view.top + view.h) / ROW) + 8);
   const toggle = k => setCollapsed(c => { const x = new Set(c); x.has(k) ? x.delete(k) : x.add(k); return x; });
-  const idle = !S.sim || !total;
+  const idle = !S.sim || (!total && !S.sim.actions.length);
   return <div className="sim-table" role="table" aria-label="Recorded frames" aria-rowcount={rowsN}>
     <div id="simEvents" className="sim-body" data-rows={rowsN} data-total={total} ref={box} onScroll={e => { const top = e.currentTarget.scrollTop; setView(v => ({...v, top})); }}>
       <div className="sim-row sim-th" role="row"><span role="columnheader">#</span><span role="columnheader">t (ms)</span><span role="columnheader">From</span><span role="columnheader">To</span><span role="columnheader">Protocol</span><span role="columnheader">Summary</span></div>
@@ -94,7 +102,7 @@ function EventTable({S}) {
             const open = !collapsed.has(it.k), r = it.a.result, bad = r && !(r.ok || r.reached || it.a.action.do === "udpBurst") && ["ping", "traceroute", "dns", "dhcp", "tcp"].includes(it.a.action.do);
             return <div key={"g" + it.k} className="sim-group" role="row" aria-expanded={open} data-action={it.k} style={{top: y}} onClick={() => toggle(it.k)}>
               <span className="caret">{open ? "▾" : "▸"}</span><b>{`${it.k + 1}. ${it.a.summary}`}</b>{bad && <span className="bad" title="This action did not succeed">✘</span>}
-              <small>{it.shownN === it.total ? `${it.total} frame${it.total === 1 ? "" : "s"}` : `${it.shownN} of ${it.total} frames`}</small>
+              <small>{it.total === 0 ? "no frames on the wire" : it.shownN === it.total ? `${it.total} frame${it.total === 1 ? "" : "s"}` : `${it.shownN} of ${it.total} frames`}</small>
             </div>;
           }
           const st = S.sim.steps[it.i], on = it.i === S.step;

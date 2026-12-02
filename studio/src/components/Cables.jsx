@@ -1,6 +1,6 @@
 // Cabling UI: the cable palette, the port picker (a popover at the device), the serial DCE question, and the cable info card.
 import {useEffect, useLayoutEffect, useRef, useState} from "react";
-import {useStore, chooseCable, pickPort, closePicker, confirmSerial, toggleCut, changeCable, deleteLink, deleteConsole, clearCable} from "../store.js";
+import {useStore, chooseCable, pickPort, closePicker, confirmSerial, toggleCut, setCableDelay, changeCable, deleteLink, deleteConsole, clearCable} from "../store.js";
 import {CABLES, cableInfo, portChoices, linkView, linkState, cableName, linkMedia, kindWord, splitRef} from "../cables.js";
 
 const icons = import.meta.glob("../assets/icons/cable-*.svg", {eager: true, import: "default"});
@@ -124,16 +124,18 @@ export function CableCard({tf, wrap}) {
     <dl>
       <dt>Ends</dt><dd>{splitRef(l[0]).node} <code>{v.a.port}</code> ↔ {v.b.node} <code>{v.b.port}</code></dd>
       <dt>Cable</dt><dd>{cableName(v)}, {linkMedia(v)}{v.dce ? <>. DCE end: <code>{v.dce}</code></> : null}</dd>
-      <dt>Delay</dt><dd>{v.delay} ms{shape ? `, shaped to ${shape.rate}` : ""}{lossy ? ", lossy" : ""}</dd>
-      <dt>State</dt><dd className={st.up ? "ok" : "bad"}>{st.up ? "Up" : st.state === "cut" ? "Unplugged" : "Down"}{!st.up && <span className="why">{st.reason}</span>}</dd>
+      <dt>Delay</dt><dd><form className="cc-delay" key={`${sel.i}:${v.delay}`} onSubmit={e => { e.preventDefault(); setCableDelay(sel.i, e.currentTarget.elements.delay.value); }}>
+        <input name="delay" type="number" min="0" max="100000" step="any" defaultValue={v.delay} aria-label="Cable delay in milliseconds" /> ms <button data-delay="set">Set</button></form>
+        {shape ? `Shaped to ${shape.rate}` : ""}{shape && lossy ? ", " : ""}{lossy ? "lossy" : ""}</dd>
+      <dt>State</dt><dd className={st.up ? "ok" : st.admin ? "warn" : "bad"}>{st.up ? "Up" : st.admin ? "Shut down (admin down)" : st.state === "cut" ? "Unplugged" : "Down"}{!st.up && <span className="why">{st.reason}</span>}</dd>
     </dl>
     <div className="cc-actions">
-      <button data-act="unplug" onClick={() => toggleCut(sel.i)} title={S.cut.has(sel.i) ? "Plug the cable back in and run everything again" : "Unplug the cable and run everything again"}>{S.cut.has(sel.i) ? "Replug" : "Unplug"}</button>
+      <button data-act="unplug" onClick={() => toggleCut(sel.i)} title={st.admin && v.cut ? "Undo the shutdown on this cable and run everything again" : S.cut.has(sel.i) ? "Plug the cable back in and run everything again" : "Unplug the cable (a physical fault, not a shutdown) and run everything again"}>{st.admin && v.cut ? "Bring up" : S.cut.has(sel.i) ? "Replug" : "Unplug"}</button>
       <button data-act="change" aria-expanded={menu} onClick={() => setMenu(m => !m)}>Change cable type</button>
       <button className="del" data-act="delete" onClick={() => deleteLink(sel.i)}>Delete</button>
     </div>
     {menu && <div className="cc-types" role="group" aria-label="Cable type">{types.map(c => { const why = fits(c.id);
-      return <button key={c.id} data-type={c.id} className={c.id === cur ? "on" : ""} aria-disabled={why ? true : undefined} title={why || c.hint}
+      return <button key={c.id} data-type={c.id} className={c.id === cur ? "on" : ""} aria-disabled={why ? true : undefined} title={why || (c.id === cur ? "This cable is already this type" : c.hint)}
         onClick={() => { if (why || c.id === cur) return; changeCable(sel.i, c.id); setMenu(false); }}><img src={cableIcon(c.id)} alt="" width={30} height={20} />{c.short || c.label}</button>; })}</div>}
   </aside>;
 }
