@@ -81,6 +81,7 @@ export class LogBus {
   logs(device) { const k = this.net?.nodes.get(device)?.kind; return k === "router" || k === "switch"; }
 
   // ---- subscribers
+  /** device "*" hears every device (a console that follows its session from one device to another). */
   listen(device, fn) {
     if (!this.subs.has(device)) this.subs.set(device, new Set());
     this.subs.get(device).add(fn);
@@ -130,7 +131,7 @@ export class LogBus {
     }
     msg.toConsole = cfg.console !== null && msg.severity <= cfg.console;
     if (msg.toConsole) count.console++;
-    for (const fn of [...(this.subs.get(msg.device) || [])]) fn(msg, cfg);
+    for (const fn of [...(this.subs.get(msg.device) || []), ...(this.subs.get("*") || [])]) fn(msg, cfg);
     if (!msg.debug && msg.severity <= cfg.trap && cfg.hosts.length) { count.trap++; this._toHosts(msg, cfg); }
   }
   /** `logging host`: the same message goes to each syslog server as a UDP datagram on port 514. */
@@ -197,6 +198,7 @@ export class LogBus {
   }
   /** OSPF neighbour state change: a message when an adjacency reaches Full, leaves it, or the neighbour goes down. */
   ospfNeighbor(node, n, old, state, why = "") {
+    if (state === "Down" && this.debug.get(node.name)?.has("ip-ospf-adj")) this._debugMsg(node.name, "ip-ospf-adj", `neighbor ${n.rid} (${n.ip}) on ${n.i.name}: ${old} → Down${why ? ` (${why})` : ""}`);
     if (state === "Full" || old === "Full" || state === "Down") {
       if (old === state) return;
       this.emit(node.name, {facility: "OSPF", severity: 5, mnemonic: "ADJCHG", text: `Neighbor ${n.rid} (${n.ip}) on ${n.i.name} went from ${old} to ${state}${why ? `: ${why}` : ""}`});

@@ -518,6 +518,7 @@ export function cliState(dev) {
 
 const backend = engineBackend({
   spec: () => state.spec,
+  logbus: live.bus,   // event and debug messages of the running network reach every console that is open on the device
   /** Keep a changed spec if it is still valid, and apply it to the running network at once: the changed device restarts its protocols, nothing else is rebuilt. */
   setSpec(spec) {
     const v = validateSpec(spec); if (!v.ok) return v.errors.map(e => `${e.path}: ${e.message}`);
@@ -576,6 +577,8 @@ subscribe(() => {
   set({deviceWindows: windows});
 });
 export const deviceCli = name => createSession(backend, name);
+/** Event and debug messages go to the console log as they happen. The console's input line is separate from its log, so a message never lands in the middle of what is being typed (what `logging synchronous` does on a terminal). */
+function listenConsole(c) { c.cli.onMessage(m => { c.log += m.text + "\n"; touch(); }); }
 export const runDeviceAction = (name, action) => backend.run(name, action);
 /**
  * Send configuration to a device through its CLI, as a student would type it. All or nothing: when a command is refused, the commands that came
@@ -654,6 +657,7 @@ function greet(c) { if (c.cli.greeting) c.log += c.cli.greeting + "\n"; }
 export function windowConsole(name) {
   if (!state.sessions.has(name)) {
     const c = {cli: deviceCli(name), log: `${name} console: the OpenPacketRouter CLI. Type ? for help, Tab to complete, | json after a show command. Drag the title bar to move this window.\n\n`, at: 0};
+    listenConsole(c);
     greet(c);
     state.sessions.set(name, c);
     armConsoleIdle(c);
@@ -697,7 +701,7 @@ export const consolePrompt = c => c ? (c.more ? " --More-- " : c.cli.prompt()) :
 export function consoleEnter(line, name = state.console) {
   const c = state.sessions.get(name); if (!c) return;
   if (c.cli.closed) {
-    c.cli = deviceCli(name);
+    c.cli = deviceCli(name); listenConsole(c);
     greet(c); armConsoleIdle(c); touch();
     return;
   }

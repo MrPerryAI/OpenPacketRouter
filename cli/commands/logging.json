@@ -1,0 +1,613 @@
+{
+ "feature": "logging",
+ "about": "Event messages on the console, the message buffer, syslog servers, and per-subsystem debug output (a teaching model: the same facts a real device reports, in our own words).",
+ "commands": [
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "syntax": "logging console",
+   "handler": "logging.console",
+   "help": {
+    "logging": "Where this device sends its event messages",
+    "console": "The console line (what you see on the screen): every severity until you pick one"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "syntax": "logging console LEVEL",
+   "handler": "logging.console",
+   "help": {
+    "LEVEL": "Show messages at this severity and more serious ones"
+   },
+   "args": {
+    "LEVEL": "log-level"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "syntax": "no logging console",
+   "handler": "logging.console-off",
+   "help": {
+    "no": "Undo a setting",
+    "logging": "Event messages",
+    "console": "Stop showing messages on the console"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "syntax": "logging buffered",
+   "handler": "logging.buffered",
+   "help": {
+    "buffered": "Keep messages in memory for show logging (default 4096 bytes, every severity)"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "syntax": "logging buffered SIZE",
+   "handler": "logging.buffered:size",
+   "help": {
+    "SIZE": "Buffer size in bytes"
+   },
+   "args": {
+    "SIZE": "uint:4096-2147483647"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "syntax": "logging buffered SIZE LEVEL",
+   "handler": "logging.buffered:size-level",
+   "help": {
+    "LEVEL": "Keep messages at this severity and more serious ones"
+   },
+   "args": {
+    "SIZE": "uint:4096-2147483647",
+    "LEVEL": "log-level"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "syntax": "logging buffered LEVEL",
+   "handler": "logging.buffered:level",
+   "help": {
+    "LEVEL": "Keep messages at this severity and more serious ones"
+   },
+   "args": {
+    "LEVEL": "log-level-name"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "syntax": "no logging buffered",
+   "handler": "logging.buffered-off",
+   "help": {
+    "no": "Undo a setting",
+    "buffered": "Stop keeping messages in memory"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "syntax": "logging host ADDRESS",
+   "handler": "logging.host",
+   "help": {
+    "host": "Send messages to a syslog server (UDP port 514)",
+    "ADDRESS": "The server's IPv4 address"
+   },
+   "args": {
+    "ADDRESS": "ipv4-address"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "syntax": "no logging host ADDRESS",
+   "handler": "logging.host-off",
+   "help": {
+    "host": "Stop sending messages to a syslog server",
+    "ADDRESS": "The server's IPv4 address"
+   },
+   "args": {
+    "ADDRESS": "ipv4-address"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "syntax": "logging trap LEVEL",
+   "handler": "logging.trap",
+   "help": {
+    "trap": "Severity sent to syslog servers (default informational)",
+    "LEVEL": "Send messages at this severity and more serious ones"
+   },
+   "args": {
+    "LEVEL": "log-level"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "syntax": "no logging trap",
+   "handler": "logging.trap-default",
+   "help": {
+    "no": "Undo a setting",
+    "trap": "Back to the default syslog severity (informational)"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "syntax": "service timestamps log uptime",
+   "handler": "logging.timestamps:uptime",
+   "help": {
+    "service": "Device-wide services",
+    "timestamps": "Stamp output with the time",
+    "log": "Event messages",
+    "uptime": "Time since the device started (default)"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "syntax": "service timestamps log datetime",
+   "handler": "logging.timestamps:datetime",
+   "help": {
+    "datetime": "The device's date and time"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "syntax": "no service timestamps log",
+   "handler": "logging.timestamps:none",
+   "help": {
+    "no": "Undo a setting",
+    "service": "Device-wide services",
+    "timestamps": "Stamp output with the time",
+    "log": "Stop stamping event messages"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "syntax": "show logging",
+   "handler": "show.logging",
+   "help": {
+    "logging": "Logging settings, counters and the message buffer"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "syntax": "clear logging",
+   "handler": "session.clear-logging",
+   "help": {
+    "clear": "Reset a table or counter",
+    "logging": "Empty the message buffer"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "syntax": "terminal monitor",
+   "handler": "session.monitor:on",
+   "help": {
+    "terminal": "Set options for this session (teaching model)",
+    "monitor": "Show event and debug messages in this remote session, like the console does"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "syntax": "terminal no monitor",
+   "handler": "session.monitor:off",
+   "help": {
+    "no": "Undo a setting",
+    "monitor": "Stop showing event and debug messages in this session"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "syntax": "show debugging",
+   "handler": "show.debugging",
+   "help": {
+    "debugging": "Which debug outputs are on"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "syntax": "undebug all",
+   "handler": "session.undebug-all",
+   "help": {
+    "undebug": "Turn debug output off",
+    "all": "Every debug output on this device"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "kinds": [
+    "router",
+    "switch"
+   ],
+   "syntax": "no debug all",
+   "handler": "session.undebug-all",
+   "help": {
+    "no": "Undo a setting",
+    "debug": "Debug output",
+    "all": "Every debug output on this device"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "debug ip icmp",
+   "handler": "session.debug:ip-icmp",
+   "help": {
+    "debug": "Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off)",
+    "ip": "IPv4",
+    "icmp": "ICMP messages this router sends and receives (teaching model)"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no debug ip icmp",
+   "handler": "session.debug-off:ip-icmp",
+   "help": {
+    "no": "Undo a setting",
+    "debug": "Debug output",
+    "ip": "IPv4",
+    "icmp": "ICMP messages this router sends and receives (teaching model)"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "debug ip packet",
+   "handler": "session.debug:ip-packet",
+   "help": {
+    "debug": "Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off)",
+    "ip": "IPv4",
+    "packet": "Every IPv4 packet this router receives, sends or forwards (teaching model; busy)"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no debug ip packet",
+   "handler": "session.debug-off:ip-packet",
+   "help": {
+    "no": "Undo a setting",
+    "debug": "Debug output",
+    "ip": "IPv4",
+    "packet": "Every IPv4 packet this router receives, sends or forwards (teaching model; busy)"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "debug ip ospf adj",
+   "handler": "session.debug:ip-ospf-adj",
+   "help": {
+    "debug": "Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off)",
+    "ip": "IPv4",
+    "ospf": "OSPF",
+    "adj": "Neighbor state changes and DR elections (teaching model)"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no debug ip ospf adj",
+   "handler": "session.debug-off:ip-ospf-adj",
+   "help": {
+    "no": "Undo a setting",
+    "debug": "Debug output",
+    "ip": "IPv4",
+    "ospf": "OSPF",
+    "adj": "Neighbor state changes and DR elections (teaching model)"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "debug ip ospf events",
+   "handler": "session.debug:ip-ospf-events",
+   "help": {
+    "debug": "Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off)",
+    "ip": "IPv4",
+    "ospf": "OSPF",
+    "events": "OSPF events: hellos refused, LSAs, SPF runs (teaching model)"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no debug ip ospf events",
+   "handler": "session.debug-off:ip-ospf-events",
+   "help": {
+    "no": "Undo a setting",
+    "debug": "Debug output",
+    "ip": "IPv4",
+    "ospf": "OSPF",
+    "events": "OSPF events: hellos refused, LSAs, SPF runs (teaching model)"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "debug ip rip",
+   "handler": "session.debug:ip-rip",
+   "help": {
+    "debug": "Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off)",
+    "ip": "IPv4",
+    "rip": "RIP updates sent, routes learned and timed out (teaching model)"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no debug ip rip",
+   "handler": "session.debug-off:ip-rip",
+   "help": {
+    "no": "Undo a setting",
+    "debug": "Debug output",
+    "ip": "IPv4",
+    "rip": "RIP updates sent, routes learned and timed out (teaching model)"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "debug ip dhcp server events",
+   "handler": "session.debug:ip-dhcp-server-events",
+   "help": {
+    "debug": "Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off)",
+    "ip": "IPv4",
+    "dhcp": "DHCP",
+    "server": "The DHCP server",
+    "events": "Offers, acknowledgements, relay and lease events (teaching model)"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no debug ip dhcp server events",
+   "handler": "session.debug-off:ip-dhcp-server-events",
+   "help": {
+    "no": "Undo a setting",
+    "debug": "Debug output",
+    "ip": "IPv4",
+    "dhcp": "DHCP",
+    "server": "The DHCP server",
+    "events": "Offers, acknowledgements, relay and lease events (teaching model)"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "kinds": [
+    "switch"
+   ],
+   "syntax": "debug spanning-tree events",
+   "handler": "session.debug:spanning-tree-events",
+   "help": {
+    "debug": "Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off)",
+    "spanning-tree": "Spanning tree",
+    "events": "Port state changes, topology changes, BPDU decisions (teaching model)"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "kinds": [
+    "switch"
+   ],
+   "syntax": "no debug spanning-tree events",
+   "handler": "session.debug-off:spanning-tree-events",
+   "help": {
+    "no": "Undo a setting",
+    "debug": "Debug output",
+    "spanning-tree": "Spanning tree",
+    "events": "Port state changes, topology changes, BPDU decisions (teaching model)"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "debug arp",
+   "handler": "session.debug:arp",
+   "help": {
+    "debug": "Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off)",
+    "arp": "ARP requests, replies and failures (teaching model)"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no debug arp",
+   "handler": "session.debug-off:arp",
+   "help": {
+    "no": "Undo a setting",
+    "debug": "Debug output",
+    "arp": "ARP requests, replies and failures (teaching model)"
+   }
+  }
+ ]
+}

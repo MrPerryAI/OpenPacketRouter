@@ -13,7 +13,7 @@
 // vlans, spanning tree <-> stp, shutdown on a switch port <-> blocked, shutdown elsewhere (SVI, port-channel, router/host interface) <-> shutdown, description <-> descriptions, shaping <-> the cable's shape/shapeBack,
 // helper addresses <-> services.dhcpRelay, DNS / DHCP pools / TCP echo <-> services.*.
 
-import {addr6, spec as specMod, models, management as wire, dhcp as dhcpMod} from "../engine-modules.js";
+import {addr6, spec as specMod, models, management as wire, dhcp as dhcpMod, logbus as logMod} from "../engine-modules.js";
 const {validateSpec, loadSpec, ACTIONS, applySpec} = specMod;   // (applySpec: engine/src/live.js, re-exported by spec.js so a bundler needs no extra module)
 const {parseCidr6, intToIp6, ip6ToInt, inSubnet6} = addr6;
 import {runningConfig} from "../render.js";
@@ -454,9 +454,10 @@ function convergeTime(spec) {
 const reconvergeTime = spec => Math.max(convergeTime(spec), ...(spec.nodes || []).filter(n => n.lldp).map(n => (n.lldp.txInterval ?? 30) + 2));
 
 /** A network built from the spec, started, and run until the protocols have settled (the one the CLI keeps running, see network() below). */
-function freshNet(spec, cut) {
+function freshNet(spec, cut, bus = null) {
   const net = loadSpec(spec);
   net.syncAdmin(cut);
+  if (bus) bus.attach(net);   // the log buffer records the boot: link, spanning tree and routing messages from the very start
   const t = convergeTime(spec); net._start(); if (t) net.run(t);
   dhcpMod.dhcpWarmup(net, {max: t ? 70 : 10});   // interfaces in DHCP mode start their client by themselves: let them get their leases
   return net;
@@ -578,6 +579,9 @@ export function engineBackend(init, opts = {}) {
   // are swapped in place (engine/src/live.js) and run on until their protocols have settled; if the shape of the network changed (a
   // device or cable added or moved) there is no way to keep the state, so the network is rebuilt and a note says so (see notes()).
   let net = null, appliedKey = null, pendingSettle = 0;
+  // Event and debug messages (engine/src/logbus.js): a host that owns a live network passes its bus as `logbus`; otherwise the backend's own bus
+  // follows the network it keeps. Sessions subscribe to `backend.logbus`, so it is one stable object.
+  const bus = o.logbus || new logMod.LogBus();
   const notes = [], baseline = new Map();   // baseline: frame counts at the last `clear counters`, per cable direction
   function network() {
     if (o.network) return o.network();
@@ -586,13 +590,13 @@ export function engineBackend(init, opts = {}) {
     if (!validateSpec(sp).ok) return null;
     const rebuild = why => {
       if (why) notes.push(`The simulated network was rebuilt (${why}): what it had learned, its tables and counters were reset.`);
-      net = freshNet(sp, cut()); pendingSettle = 0;
+      net = freshNet(sp, cut(), o.logbus ? null : bus); pendingSettle = 0;
     };
     if (!net) rebuild();
     else {
       const r = applySpec(net, clone(sp), {cut: cut()});
       if (!r.ok) rebuild(r.reason);
-      else if (r.swapped.length) pendingSettle = Math.max(pendingSettle, reconvergeTime(sp));
+      else if (r.swapped.length || r.patched.length) pendingSettle = Math.max(pendingSettle, reconvergeTime(sp));
     }
     appliedKey = key;
     return settleLive();
@@ -677,6 +681,7 @@ export function engineBackend(init, opts = {}) {
   return {
     name: "engine",
     now,
+    logbus: bus,
     exportSpec: exportedSpec,
     resetManagement() { initial.clear(); clocks.clear(); cache.clear(); baseline.clear(); dropNetwork(); },
     saveStartup(device) {

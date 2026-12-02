@@ -2,7 +2,7 @@
 // Each type: {hint, help, test(word, ctx) -> boolean, normalize?(word, ctx) -> value, complete?(ctx) -> [words]}.
 // `hint` is what `?` shows in place of the argument; `help` is the default help line for it.
 
-import {addr6, models} from "./engine-modules.js";
+import {addr6, models, logbus} from "./engine-modules.js";
 const {isIp6, isCidr6} = addr6;
 const IP_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 export const isIp = s => IP_RE.test(s) && s.split(".").every(o => +o <= 255);
@@ -89,6 +89,8 @@ export function parseRange(word, ctx) {
 
 const DNS_NAME = s => !isIp(s) && !/^[\d.]+$/.test(s) && /^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?\.?$/.test(s);
 export const TYPES = {
+  "log-level": {hint: "LEVEL", help: "Severity: emergencies, alerts, critical, errors, warnings, notifications, informational or debugging (or a number 0-7)", test: s => logbus.levelNumber(s) !== null, normalize: s => logbus.levelNumber(s)},
+  "log-level-name": {hint: "LEVEL", help: "Severity name: emergencies, alerts, critical, errors, warnings, notifications, informational or debugging", test: s => !/^\d+$/.test(s) && logbus.levelNumber(s) !== null, normalize: s => logbus.levelNumber(s)},
   "host-or-ipv4": {hint: "HOST|A.B.C.D", help: "Host name (looked up with the name server) or IPv4 address", test: s => isIp(s) || DNS_NAME(s)},
   "dns-name": {hint: "NAME", help: "Host name, like web.lan", test: DNS_NAME},
   "dhcp-target": {hint: "*|A.B.C.D", help: "Every binding (*), or the one for an address", test: s => s === "*" || isIp(s)},

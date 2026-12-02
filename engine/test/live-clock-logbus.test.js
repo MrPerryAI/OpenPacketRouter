@@ -127,9 +127,29 @@ test("applySpec on a running network: a config change flaps only what changed, A
   assert.equal(ping(net, host.name, dst).ok, true);
   const arp = net.node(host.name).arp.size, t = net.time, same = net.node(host.name);
   const next = clone(spec); const r = next.nodes.find(n => n.kind === "router");
-  r.descriptions = {...(r.descriptions || {}), [Object.keys(r.ifaces)[0]]: "changed"};
+  r.routes = [...(r.routes || []), ["192.0.2.0/24", Object.values(r.ifaces)[0].split("/")[0].replace(/\.\d+$/, ".99")]];   // a static route that was not there
   const res = applySpec(net, next);
   assert.equal(res.ok, true); assert.deepEqual(res.swapped, [r.name]);
   assert.equal(net.time, t, "the clock did not restart"); assert.equal(net.node(host.name), same, "an unchanged device is the same object");
   assert.equal(net.node(host.name).arp.size, arp, "ARP cache not flushed");
+});
+
+test("applySpec: shutdown, banner and logging changes are applied in place: nothing restarts, the neighbour sees the carrier change", () => {
+  const spec = load("ospf-p2p"), net = Network.fromSpec(spec), bus = new LogBus().attach(net);
+  net.run(25);
+  const r = spec.nodes.find(n => n.kind === "router"), device = net.node(r.name), eth = Object.keys(r.ifaces)[0];
+  const next = clone(spec), nr = next.nodes.find(n => n.name === r.name);
+  nr.shutdown = [eth]; nr.management = {banner: "hello", logging: {console: 3}};
+  const res = applySpec(net, next);
+  assert.deepEqual(res.swapped, []); assert.deepEqual(res.patched, [r.name]);
+  assert.equal(net.node(r.name), device, "the same device object keeps running");
+  assert.equal(device.ifaces[eth].link.up, false); assert.equal(device.management.banner, "hello");
+  assert.equal(bus.settings(r.name).console, 3, "the logging change is in effect at once");
+  const nbr = device.ospf.neighbors().filter(n => n.iface === eth);
+  assert.equal(nbr.length, 0, "the neighbour on the shut interface is gone; the others stay");
+  assert.ok(device.ospf.neighbors().length > 0 || Object.keys(r.ifaces).length === 1);
+  const back = clone(next); back.nodes.find(n => n.name === r.name).shutdown = [];
+  assert.deepEqual(applySpec(net, back).patched, [r.name]);
+  net.run(net.time + 30);
+  assert.equal(device.ifaces[eth].link.up, true); assert.ok(device.ospf.neighbors().some(n => n.iface === eth && n.state === "Full"), "the adjacency forms again");
 });

@@ -18,7 +18,7 @@ import {management} from "./management.js";
 import {markBoot} from "./inventory.js";
 import {management as wire} from "./engine-modules.js";
 import {TYPES, parseRange} from "./types.js";
-import {models} from "./engine-modules.js";
+import {models, logbus as logmod} from "./engine-modules.js";
 
 /** `interface range fa0/1 - 12` and `interface range g0/1 - 2, fa0/5`: the ranges are typed with spaces, so join everything after "range" into one word. */
 const abbrOf = (w, full, min) => w.length >= min && full.startsWith(w.toLowerCase());
@@ -126,15 +126,37 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   const line = () => settings()[s.lineType];
   const clearSelection = () => { for (const key of SELECTION) s[key] = null; };
   const trimHistory = () => s.history.splice(0, Math.max(0, s.history.length - s.terminal.historySize));
+  /** Leaving configuration mode after changing something says so on the device's own log, as real gear does. */
+  const announceConfig = () => {
+    if (!s.configDirty) return;
+    s.configDirty = false;
+    backend.logbus?.configured(s.device, s.lineType === "console" ? "console by console" : `vty by ${s.username ?? "a remote user"}`);
+  };
   const endConfig = () => {
     if (closed || s.auth || !CONFIG_MODES.has(s.mode)) return false;
     s.mode = "priv";
     clearSelection();
+    announceConfig();
     return true;
+  };
+  // Event and debug messages the live network produces while this session is open (backend.logbus, engine/src/logbus.js): the console shows
+  // them when the console level lets them through; a remote session shows them after `terminal monitor`.
+  let notify = null, unlisten = null;
+  const onMessage = fn => {
+    unlisten?.(); notify = fn; unlisten = null;
+    const bus = backend.logbus;
+    if (!fn || !bus) return () => {};
+    unlisten = bus.listen("*", (msg, cfg) => {
+      if (closed || !notify || msg.device !== s.device) return;
+      const shown = s.lineType === "console" ? msg.toConsole : s.monitor && msg.severity <= (cfg.console ?? 7);
+      if (shown) notify({text: bus.format(msg), message: msg, synchronous: !!line()?.loggingSynchronous});
+    });
+    return () => { unlisten?.(); unlisten = null; notify = null; };
   };
   const close = () => {
     for (let current = s; current; current = current.parent) registry.delete(current);
     closed = true;
+    unlisten?.(); unlisten = null;
   };
   function invalidate(entry) {
     if (entry === root) { close(); return; }
@@ -219,6 +241,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       if (errs.length) return {out: errs.map(e => `% ${e}`).join("\n")};
       changed = "spec";
     }
+    if (changed && CONFIG_MODES.has(m)) s.configDirty = true;
     if (name === "management.clock") backend.resetClock?.(s.device);
     Object.assign(s, sel);
     if (c.enter) s.mode = c.enter; else if (CONFIG_MODES.has(m)) s.mode = m;   // `do` (m is priv) leaves the config mode alone
@@ -241,7 +264,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     "session.configure": () => { s.mode = "config"; return {out: "Configuring from the terminal. Type end or press Ctrl-Z to finish."}; },
     "session.exit": () => {
       if (s.mode === "user" || s.mode === "priv") return {out: disconnect()};
-      if (s.mode === "config") s.mode = "priv"; else { s.mode = "config"; clearSelection(); }
+      if (s.mode === "config") { s.mode = "priv"; announceConfig(); } else { s.mode = "config"; clearSelection(); }
       return {};
     },
     "session.end": () => { endConfig(); return {}; },
@@ -288,6 +311,23 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       s.auth = {type: "remote", protocol, dst, step, username, tries: 0, login: result.login};
       return {changed: "actions"};
     },
+    // debug output (teaching model): the live network's own trace of one subsystem goes to this device's console while the switch is on
+    "session.debug": (values, flag) => {
+      const bus = backend.logbus;
+      if (!bus) return {out: "% This backend has no live network to debug."};
+      backend.network?.();
+      bus.setDebug(s.device, flag, true);
+      return {out: logmod.DEBUGS[flag].show};
+    },
+    "session.debug-off": (values, flag) => {
+      const bus = backend.logbus;
+      if (!bus) return {out: "% This backend has no live network to debug."};
+      bus.setDebug(s.device, flag, false);
+      return {out: `${logmod.DEBUGS[flag].show.replace(/ is on$/, "")} is off`};
+    },
+    "session.undebug-all": () => { backend.logbus?.clearDebug(s.device); return {out: "All debug output is off."}; },
+    "session.clear-logging": () => { backend.logbus?.clearHistory(s.device); return {out: "Log buffer cleared."}; },
+    "session.monitor": (values, on) => { s.monitor = on === "on"; return {out: ""}; },
     "session.wait": ([seconds]) => {
       if (!backend.advance) return {out: "% This backend does not own the clock: use its own controls."};
       const t = backend.advance(seconds);
@@ -554,7 +594,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
 
   const prompt = () => closed ? "" : s.auth ? (s.auth.type === "confirm" ? (s.auth.step === "save" ? "Save? [yes/no]: " : "Proceed with reload? [confirm]") : s.auth.step === "username" ? "Username: " : "Password: ") : hostname(backend.getConfig(s.device)) + (s.range && s.mode === "config-if" ? "(config-if-range)#" : PROMPTS[s.mode]);
   return {
-    exec, help, complete, prompt, close, expire, greeting, endConfig,
+    exec, help, complete, prompt, close, expire, greeting, endConfig, onMessage,
     get mode() { return s.mode; }, get device() { return s.device; }, get rootDevice() { return root.device; }, get closed() { return closed; },
     get authenticating() { return !!s.auth; }, get hiddenInput() { return s.auth?.step === "password"; },
     get idleRemaining() { return closed ? Infinity : idleAt(s) - now(); },

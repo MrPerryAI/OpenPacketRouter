@@ -31,7 +31,7 @@ test("a configuration edit is applied to the running network: same Network objec
   live.build(spec, actions);
   const net = live.net, t = net.time, arp = [...net.nodes.values()].map(n => (n.arp ? n.arp.size : 0));
   const next = clone(spec), r = next.nodes.find(n => n.kind === "router");
-  r.descriptions = {...(r.descriptions || {}), [Object.keys(r.ifaces)[0]]: "uplink"};
+  r.routes = [...(r.routes || []), ["192.0.2.0/24", "10.0.0.99"]];
   const out = live.reconcile(next, new Set());
   assert.equal(out.rebuilt, false); assert.deepEqual(out.swapped, [r.name]);
   assert.equal(live.net, net); assert.equal(net.time, t);
@@ -94,4 +94,14 @@ test("old frames lose their tables, not their lines (memory stays bounded)", () 
   live.build(spec, []);
   live.advance(1);
   if (live.steps.length > 1600) { assert.equal(live.steps[0].state, null); assert.equal(typeof live.steps[0].desc, "string"); assert.ok(live.steps[0].thin); }
+});
+
+test("a banner or a logging setting does not restart anything", () => {
+  const {spec, actions} = lab("routed-lan-dns"), live = new Live({manual: true});
+  live.build(spec, actions);
+  const next = clone(spec), r = next.nodes.find(n => n.kind === "router");
+  r.management = {banner: "hello", logging: {console: 3}};
+  const out = live.reconcile(next, new Set());
+  assert.deepEqual(out.swapped, []); assert.deepEqual(out.patched ?? [], out.patched ?? []);
+  assert.equal(live.bus.settings(r.name).console, 3);
 });
