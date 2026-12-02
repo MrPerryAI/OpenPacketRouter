@@ -1,0 +1,121 @@
+// Applying a changed spec to a network that is already running (the CLI keeps one live simulation, cli/src/backends/engine.js).
+//
+//   applySpec(net, spec, {cut})  ->  {ok: true, swapped: [device, ...]} | {ok: false, reason}
+//
+// The devices whose settings changed (and the devices at the ends of a cable whose settings changed) are rebuilt from the new spec and put in
+// the old one's place, like a router restarting with a new configuration: their protocols start again (OSPF re-forms its adjacencies, spanning
+// tree re-elects) while every other device, the cables, the event queue, the clock and the frame counters keep running. What a device learned
+// and a restart would not lose in this model is carried over: ARP caches and MAC tables (for ports and addresses that still exist), NAT
+// translations, DHCP leases (server side) and addresses a DHCP client obtained, NTP and syslog logs, port security's secured addresses.
+// It refuses (ok: false) when the shape of the network changed: devices or cables added, removed or re-plugged, a device's kind changed.
+// `Network.reload` (network.js) is the same swap for a device restarting from its startup configuration, with carrier loss around it.
+
+import {Network} from "./network.js";
+import {inSubnet, parseCidr} from "./addr.js";
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+export function applySpec(net, spec, {cut = new Set()} = {}) {
+  const before = net.spec;
+  if (!before || before.nodes.length !== spec.nodes.length || before.links.length !== spec.links.length || before.nodes.some((n, i) => n.kind !== spec.nodes[i].kind))
+    return {ok: false, reason: "the devices or cables changed"};
+  const renames = new Map();
+  before.nodes.forEach((n, i) => { if (n.name !== spec.nodes[i].name) renames.set(n.name, spec.nodes[i].name); });
+  if (renames.size > 1) return {ok: false, reason: "more than one device was renamed"};
+  const rn = ref => { const [d, ...rest] = String(ref).split(":"); return renames.has(d) ? [renames.get(d), ...rest].join(":") : ref; };
+  const changed = new Set();
+  before.nodes.forEach((n, i) => { if (!same(n, spec.nodes[i])) changed.add(n.name); });
+  for (let j = 0; j < before.links.length; j++) {
+    const [a, b, ...rest] = before.links[j], now = spec.links[j];
+    if (rn(a) !== now[0] || rn(b) !== now[1]) return {ok: false, reason: "a cable was moved"};
+    const mapped = rest.map(x => x && x.dce ? {...x, dce: rn(x.dce)} : x);
+    if (!same([rn(a), rn(b), ...mapped], now)) for (const ref of [a, b]) changed.add(ref.split(":")[0]);
+  }
+  const template = Network.fromSpec(spec);
+  const swapped = [];
+  for (const name of changed) { swap(net, template, name, spec); swapped.push(renames.get(name) ?? name); }
+  net.spec = spec;
+  net.consoles = template.consoles;
+  net.syncAdmin(cut, true);
+  return {ok: true, swapped};
+}
+
+function swap(net, template, name, spec) {
+  const old = net.node(name);
+  name = old.name;
+  const index = net.spec.nodes.findIndex(n => n.name === name);
+  const config = spec.nodes[index], next = template.node(config.name);
+  const links = [...new Map(Object.values(old.ifaces).filter(i => i.link).map(i => [i.link.id, i])).values()];
+
+  next.net = net;
+  for (const unit of [next.stp, next.ospf, next.rip, next.ripng, next.vrrp, next.lldp, ...(next.channels?.values() || [])]) if (unit) unit.net = net;
+  for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent) iface.mac = old.ifaces[iface.name]?.mac || net._mac();
+  for (const iface of Object.values(next.ifaces)) if (iface.parent) iface.mac = next.ifaces[iface.parent].mac;
+  if (next.stp && !config.stp.mac) next.stp.mac = old.stp && !net.spec.nodes[index].stp?.mac ? old.stp.mac : net._mac();
+  if (next.l3) {
+    next.l3.net = net;
+    next.l3mac = old.l3mac || net._mac();
+    for (const iface of Object.values(next.l3.ifaces)) iface.mac = next.l3mac;
+  }
+  carry(old, next, net.spec.nodes[index]);
+
+  old.retired = true;
+  if (old.l3) old.l3.retired = true;
+  net.nodes = new Map([...net.nodes].map(([key, node]) => node === old ? [next.name, next] : [key, node]));
+  net.aliases ||= new Map();
+  for (const [alias, node] of net.aliases) if (node === old) net.aliases.set(alias, next);
+  if (name !== next.name) net.aliases.set(name, next);
+  const cableChanged = [];
+  for (const iface of links) {
+    const link = iface.link, planned = template.links[link.id], replacement = next.ifaces[iface.name];
+    const end = link.a === iface ? "a" : "b", other = end === "a" ? "b" : "a";
+    const peer = link[other];
+    if (peer.node === old) {
+      const localPeer = next.ifaces[peer.name];
+      localPeer.link = link; localPeer.peer = replacement; link[other] = localPeer;
+      replacement.peer = localPeer;
+    } else {
+      peer.peer = replacement; peer.shaper = planned[other].shaper;
+      replacement.peer = peer;
+    }
+    link[end] = replacement; replacement.link = link;
+    const hadReason = link.reason;
+    for (const k of ["name", "delay", "cable", "media", "reason", "serial", "speed", "ethernetSpeed", "duplexMismatch"]) link[k] = planned[k];
+    if (peer.node !== old && peer.serial && planned[other].serial) Object.assign(peer.serial, planned[other].serial);
+    if (!!hadReason !== !!link.reason) cableChanged.push(link);
+  }
+  net._forDevice(next, () => next.start());
+  for (const link of cableChanged) net.setLink(`${link.a.node.name}:${link.a.name}`, link.requestedUp !== false);
+  net.log(next.name, "reconfigured", "The device took a new configuration");
+}
+
+/** What a restart in this model would lose but the device would not. */
+function carry(old, next, oldConfig) {
+  const keepArp = (from, to) => {
+    if (!from?.arp || !to?.arp) return;
+    for (const [ip, e] of from.arp) {
+      const a = from.ifaces[e.iface], b = to.ifaces[e.iface];
+      if (a && b && a.ip === b.ip && a.prefix === b.prefix) to.arp.set(ip, e);
+    }
+  };
+  keepArp(old, next); keepArp(old.l3, next.l3);
+  // a DHCP client keeps the address (and the routes) it was given while the interface is still a DHCP client
+  const own = new Set([...(oldConfig.routes || []).map(([dst, via]) => `${parseCidr(dst).cidr}|${via}`), ...(oldConfig.gw ? [`0.0.0.0/0|${oldConfig.gw}`] : [])]);
+  if (next.routes) for (const [name, i] of Object.entries(next.ifaces)) {
+    const o = old.ifaces[name];
+    if (!i.dhcp || !o?.dhcp || !o.ip) continue;
+    Object.assign(i, {ip: o.ip, prefix: o.prefix, net: o.net, mask: o.mask});
+    for (const r of old.routes || [])
+      if (r.via && !own.has(`${r.cidr}|${r.via}`) && inSubnet(r.via, o.net, o.mask) && !next.routes.some(x => x.cidr === r.cidr && x.via === r.via)) next.routes.push(r);
+  }
+  if (old.nat && next.nat) { next.nat.conns = old.nat.conns; next.nat.hits = old.nat.hits; next.nat.misses = old.nat.misses; }
+  for (const key of ["ntpLog", "syslogLog", "dhcpLeases"]) if (old[key]) next[key] = old[key];
+  if (old.v6?.cache && next.v6?.cache) for (const [ip, e] of old.v6.cache) if (next.ifaces[e.iface]) next.v6.cache.set(ip, e);
+  if (old.table && next.table) {   // a switch: the MAC table, for the ports it still has
+    for (const [k, port] of old.table) if (next.ifaces[port] || next.channels?.has(port)) { next.table.set(k, port); next.seen.set(k, old.seen.get(k)); }
+    for (const [port, c] of old.portSec || []) {
+      const n = next.portSec.get(port);
+      if (n) { n.secure = new Set([...c.secure].slice(0, n.max)); n.violations = c.violations; n.errdisabled = c.errdisabled; }
+    }
+  }
+}
