@@ -324,14 +324,14 @@ export function dhcpClientInfo(node) {
 
 /** True when no cabled client is still working toward an address (all bound, failed or released): warm-up loops stop on it. */
 export function dhcpSettled(net) {
-  for (const n of net.nodes.values()) for (const c of n.dhcpClients?.values() || [])
-    if (["discovering", "requesting", "init"].includes(c.state) && c.i.link && c.i.link.up !== false) return false;
+  for (const node of net.nodes.values()) for (const n of [node.l3 || node]) for (const c of n.dhcpClients?.values() || [])
+    if (["discovering", "requesting", "init"].includes(c.state) && (c.i.svi ? c.node.linkUp(c.i) : c.i.link && c.i.link.up !== false)) return false;
   return true;
 }
 
 /** Let the clients that start by themselves finish (or run out of `max` simulated seconds). */
 export function dhcpWarmup(net, {max = 10} = {}) {
-  if (!net.autoDhcp || ![...net.nodes.values()].some(n => Object.values(n.l3?.ifaces || n.ifaces).some(i => i.dhcp))) return;   // (nothing starts a clock on a network that has no client)
+  if (!net.autoDhcp || ![...net.nodes.values()].some(n => Object.values((n.l3 || n).ifaces).some(i => i.dhcp))) return;   // (nothing starts a clock on a network that has no client)
   net._start();
   net.run(net.time + max, () => dhcpSettled(net));
 }

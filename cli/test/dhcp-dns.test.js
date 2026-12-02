@@ -105,3 +105,17 @@ test("an unknown word is looked up for real, without a fake delay", () => {
   const none = createSession(engineBackend(load("routed-lan-dns")), "R1", {mode: "priv"}).exec("missing");
   assert.match(none.output, /no name server configured/);
 });
+
+test("a Layer 3 switch: ip address dhcp and ip helper-address on SVIs, through the running config", () => {
+  const spec = {version: 1, name: "l3sw", nodes: [
+    {name: "SW", kind: "switch", vlans: {p1: {access: 10}, p2: {access: 20}}, ifaces: {vlan10: "10.0.10.1/24", vlan20: "10.0.20.1/24"}},
+    {name: "UP", kind: "router", ifaces: {a: "10.0.10.2/24"}},
+  ], links: [["UP:a", "SW:p1"], ["SW:p2", "UP:a2"]]};
+  spec.nodes[1].ifaces.a2 = "10.0.20.2/24";
+  const b = engineBackend(spec), s = createSession(b, "SW", {mode: "config"});
+  assert.equal(run(s, "interface vlan20", "ip helper-address 10.0.10.2", "ip helper-address 10.0.10.3", "exit", "interface vlan10", "ip address dhcp").join(""), "");
+  assert.deepEqual(node(b, "SW").ifaces, {vlan10: "dhcp", vlan20: "10.0.20.1/24"});
+  assert.deepEqual(node(b, "SW").services, {dhcpRelay: {helpers: {vlan20: ["10.0.10.2", "10.0.10.3"]}}});
+  const text = createSession(b, "SW", {mode: "priv"}).exec("show running-config").output;
+  assert.match(text, /interface vlan10\n ip address dhcp/); assert.match(text, /interface vlan20\n[^!]*ip helper-address 10\.0\.10\.2\n ip helper-address 10\.0\.10\.3/);
+});

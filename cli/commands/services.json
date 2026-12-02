@@ -34,11 +34,11 @@
     {"modes": ["config-dhcp"], "syntax": "no dns-server", "handler": "dhcp.unset:dns-server", "help": {"dns-server": "Tell clients no DNS server"}},
     {"modes": ["config-dhcp"], "syntax": "no lease", "handler": "dhcp.unset:lease", "help": {"lease": "Default lease time"}},
 
-    {"modes": ["config-if"], "kinds": ["router"], "syntax": "ip helper-address ADDRESS", "args": {"ADDRESS": "ipv4-address"}, "handler": "relay.add",
+    {"modes": ["config-if"], "kinds": ["router", "switch"], "syntax": "ip helper-address ADDRESS", "args": {"ADDRESS": "ipv4-address"}, "handler": "relay.add",
      "help": {"ip": "IPv4 settings of this interface", "helper-address": "Relay DHCP requests heard on this interface to a server (repeat for more servers; other interfaces are served locally if a pool matches)", "ADDRESS": "DHCP server address"}},
-    {"modes": ["config-if"], "kinds": ["router"], "syntax": "no ip helper-address", "handler": "relay.remove",
+    {"modes": ["config-if"], "kinds": ["router", "switch"], "syntax": "no ip helper-address", "handler": "relay.remove",
      "help": {"no": "Undo a setting", "helper-address": "Stop relaying DHCP on this interface"}},
-    {"modes": ["config-if"], "kinds": ["router"], "syntax": "no ip helper-address ADDRESS", "args": {"ADDRESS": "ipv4-address"}, "handler": "relay.remove",
+    {"modes": ["config-if"], "kinds": ["router", "switch"], "syntax": "no ip helper-address ADDRESS", "args": {"ADDRESS": "ipv4-address"}, "handler": "relay.remove",
      "help": {"ADDRESS": "DHCP server address"}},
 
     {"modes": ["config"], "kinds": ["router", "host", "server"], "syntax": "service tcp-echo PORT", "args": {"PORT": "port"}, "handler": "tcp.echo",

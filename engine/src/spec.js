@@ -27,7 +27,7 @@ export const RESULT_FORMAT = "openpacketrouter.result/1";
 const KINDS = ["switch", "router", "host", "server"];
 const NODE_KEYS = {
   common: ["name", "kind", "about", "model", "startupConfig", "management"],   // model: a hardware model with fixed ports (engine/src/models.js)
-  switch: ["ipRouting", "acl", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "stormControl", "monitor", "dhcpSnooping"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
+  switch: ["services", "ipRouting", "acl", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "stormControl", "monitor", "dhcpSnooping"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
   router: ["nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "routes6", "gw6", "ra", "dad", "routes", "gw", "services", "ospf", "rip", "ripng", "acl", "nat", "lldp", "vrrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
   host: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
   server: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],
@@ -518,7 +518,7 @@ export function validateSpec(spec) {
         if (n.stp !== undefined) err(`${p}.monitor`, `node "${n.name}": port mirroring together with spanning tree is not modeled yet`);
       }
       if (n.ifaces === undefined) {
-        for (const k of ["routes", "gw"]) if (n[k] !== undefined) err(`${p}.${k}`, `node "${n.name}": a switch needs SVIs ("ifaces": {"vlan10": ...}) before it can have ${k}`);
+        for (const k of ["routes", "gw", "services"]) if (n[k] !== undefined) err(`${p}.${k}`, `node "${n.name}": a switch needs SVIs ("ifaces": {"vlan10": ...}) before it can have ${k}`);
         return;
       }
       // Layer 3 switch: check SVI names and VLAN membership.
@@ -531,7 +531,6 @@ export function validateSpec(spec) {
         if (!(+m[1] >= 1 && +m[1] <= 4094)) err(`${p}.ifaces.${x}`, `node "${n.name}": ${x}: VLAN ${m[1]} is not 1-4094`);
         else if (!isObj(n.vlans)) err(`${p}.ifaces.${x}`, `node "${n.name}": SVIs need a VLAN-aware switch (add "vlans")`);
         else if (!carried.has(+m[1])) warn(`${p}.ifaces.${x}`, `node "${n.name}": no port carries VLAN ${m[1]}, so ${x} can't reach anyone`);
-        if (n.ifaces[x] === "dhcp") err(`${p}.ifaces.${x}`, `node "${n.name}": SVIs need a fixed address`);
       }
     }
     if (n.ifaces !== undefined && !isObj(n.ifaces)) err(`${p}.ifaces`, `node "${n.name}": ifaces must map interface name to "a.b.c.d/len"`);
@@ -569,6 +568,8 @@ export function validateSpec(spec) {
     if (n.vrrp !== undefined) checkVrrp(n, p, err);
     if (n.acl !== undefined) checkAcl(n, p, err);
     if (n.nat !== undefined) checkNat(n, p, err);
+    if (n.kind === "switch" && isObj(n.services)) for (const k of Object.keys(n.services)) if (k !== "dhcpRelay")
+      err(`${p}.services.${k}`, `node "${n.name}": a Layer 3 switch relays DHCP (services.dhcpRelay) and can ask for an SVI address; it runs no "${k}" service`);
     if (n.services !== undefined) {
       if (!isObj(n.services)) err(`${p}.services`, `node "${n.name}": services must be an object`);
       else if (n.services.dns !== undefined && !(isObj(n.services.dns) && Object.values(n.services.dns).every(isIp)))

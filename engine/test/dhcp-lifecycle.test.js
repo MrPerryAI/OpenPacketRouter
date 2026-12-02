@@ -153,3 +153,19 @@ test("validation: relay and pool checks", () => {
   assert.equal(bad({helpers: {nope: ["10.0.0.9"]}}).ok, false);
   const s = lan({lease: 0}); assert.equal(validateSpec(s).ok, false);
 });
+
+test("a Layer 3 switch: an SVI asks DHCP for its address, and relays DHCP for another SVI", () => {
+  const spec = {version: 1, name: "l3sw", nodes: [
+    {name: "SW", kind: "switch", vlans: {p1: {access: 10}, p2: {access: 20}, p3: {access: 30}, p4: {access: 30}},
+      ifaces: {vlan10: "dhcp", vlan20: "10.0.20.1/24", vlan30: "10.0.30.1/24"}, services: {dhcpRelay: {helpers: {vlan20: ["10.0.30.2"]}}}},
+    {name: "SRV", kind: "server", ifaces: {eth0: "10.0.30.2/24"}, gw: "10.0.30.1", services: {dhcp: {range: ["10.0.30.100", "10.0.30.110"], router: "10.0.30.1", pools: [{range: ["10.0.20.100", "10.0.20.110"], router: "10.0.20.1"}]}}},
+    {name: "UP", kind: "router", ifaces: {a: "10.0.10.1/24"}, services: {dhcp: {range: ["10.0.10.50", "10.0.10.60"], router: "10.0.10.1"}}},
+    {name: "PC", kind: "host", ifaces: {eth0: "dhcp"}},
+  ], links: [["UP:a", "SW:p1"], ["PC:eth0", "SW:p2"], ["SRV:eth0", "SW:p3"]]};
+  const v = validateSpec(spec); assert.ok(v.ok, JSON.stringify(v.errors));
+  const net = live(spec);
+  const svi = dhcpClientInfo(net.node("SW").l3)[0];
+  assert.equal(svi.state, "bound"); assert.match(svi.ip, /^10\.0\.10\.5/);
+  assert.match(dhcpClientInfo(net.node("PC"))[0].ip, /^10\.0\.20\.10/);   // relayed by the switch from VLAN 20 to the server in VLAN 30
+  assert.equal(validateSpec({...spec, nodes: spec.nodes.map(n => n.name === "SW" ? {...n, services: {dhcp: {range: ["10.0.1.1", "10.0.1.2"]}}} : n)}).ok, false);
+});

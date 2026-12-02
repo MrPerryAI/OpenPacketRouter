@@ -24,6 +24,21 @@ import {maskToPrefix, prefixToMask, isIp} from "../types.js";
 const clone = o => JSON.parse(JSON.stringify(o));
 const ref = (dev, port) => `${dev}:${port}`;
 
+/** services.dhcpRelay -> the model's helper addresses per interface ({server, clients?} or {helpers: {iface: [servers]}}). */
+function relayFromSpec(m, relay, allIfaces) {
+  if (relay.helpers) for (const [c, list] of Object.entries(relay.helpers)) for (const s of list) M.relayHelpers(m, c).push(s);
+  else for (const c of relay.clients || allIfaces) M.relayHelpers(m, c).push(relay.server);
+}
+/** The model's helper addresses -> services.dhcpRelay: the plain {server, clients} form when every relayed interface has the same one server, else {helpers}. Undefined when nothing relays. */
+function relayToSpec(m) {
+  const relay = Object.entries(M.relayInterfaces(m)).filter(([, e]) => e.config["helper-address"].length);
+  if (!relay.length) return undefined;
+  const sets = new Set(relay.map(([, e]) => JSON.stringify([...e.config["helper-address"]].sort())));
+  return sets.size === 1 && relay[0][1].config["helper-address"].length === 1
+    ? {server: relay[0][1].config["helper-address"][0], clients: relay.map(([p]) => p)}
+    : {helpers: Object.fromEntries(relay.map(([p, e]) => [p, [...e.config["helper-address"]]]))};
+}
+
 /** Ports of a device: switch ports come from the cables; IP devices have their interfaces (plus any cabled name). */
 export function portsOf(spec, device) {
   const n = spec.nodes.find(x => x.name === device); if (!n) return [];
@@ -54,7 +69,11 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     if (n.monitor) m.monitor = JSON.parse(JSON.stringify(n.monitor));
     if (n.dhcpSnooping) { M.services(m).dhcpSnooping = true; for (const p of n.dhcpSnooping.trusted || []) M.iface(m, p)["openpacketrouter:dhcp-snooping-trust"] = true; }
     // a Layer 3 switch: SVIs (vlanN with an address) and static routes
-    for (const [name, a] of Object.entries(n.ifaces || {})) { const [ip, pl] = a.split("/"); M.ipv4(M.iface(m, name)).addresses.address[ip] = {config: {ip, "prefix-length": +pl}}; }
+    for (const [name, a] of Object.entries(n.ifaces || {})) {
+      if (a === "dhcp") { M.ipv4(M.iface(m, name)).config["dhcp-client"] = true; continue; }   // an SVI that asks DHCP for its address
+      const [ip, pl] = a.split("/"); M.ipv4(M.iface(m, name)).addresses.address[ip] = {config: {ip, "prefix-length": +pl}};
+    }
+    if (n.services?.dhcpRelay) relayFromSpec(m, n.services.dhcpRelay, Object.keys(n.ifaces || {}));
     for (const [dst, via, distance] of n.routes || []) {
       const r = M.statics(m)[dst] ||= {prefix: dst, config: {prefix: dst}, "next-hops": {"next-hop": {}}};
       r["next-hops"]["next-hop"][via] = {index: via, config: {index: via, "next-hop": via, ...(distance !== undefined ? {distance} : {})}};
@@ -117,10 +136,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
       });
       out["dhcp-server"] = {pools};
     }
-    if (sv.dhcpRelay) {
-      if (sv.dhcpRelay.helpers) for (const [c, list] of Object.entries(sv.dhcpRelay.helpers)) for (const s of list) M.relayHelpers(m, c).push(s);
-      else for (const c of sv.dhcpRelay.clients || Object.keys(n.ifaces || {})) M.relayHelpers(m, c).push(sv.dhcpRelay.server);
-    }
+    if (sv.dhcpRelay) relayFromSpec(m, sv.dhcpRelay, Object.keys(n.ifaces || {}));
     if (sv.tcp) out.tcp = {...sv.tcp};
     if (sv.http) out.http = {...sv.http};
     if (sv.ntp) out.ntp = sv.ntp;
@@ -203,12 +219,13 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     for (const [p, ifc] of Object.entries(ifs)) {
       const addrs = M.addressesOf(ifc);
       if (addrs.length > 1) throw new Error(`${p}: the engine keeps one address per interface`);
-      if (addrs.length) {
+      if (addrs.length || M.dhcpClientOf(ifc)) {
         if (!/^vlan\d+$/.test(p)) throw new Error(`${p}: only a VLAN interface (vlanN) of a switch takes an address`);
-        svis[p] = `${addrs[0].ip}/${addrs[0].prefixLength}`;
+        svis[p] = M.dhcpClientOf(ifc) ? "dhcp" : `${addrs[0].ip}/${addrs[0].prefixLength}`;
       }
     }
     if (Object.keys(svis).length) n.ifaces = svis;
+    { const relay = relayToSpec(m); if (relay) { if (!Object.keys(svis).length) throw new Error("ip helper-address on a switch needs an SVI (interface vlanN with an address) to relay for"); n.services = {dhcpRelay: relay}; } }
     if (M.services(m).ipRouting !== undefined) n.ipRouting = M.services(m).ipRouting;
     const srt = [];
     for (const r of M.staticList(m)) {
@@ -318,14 +335,8 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
         if (rest.length) svc.dhcp.pools = rest;
       }
     }
-    const relay = Object.entries(M.relayInterfaces(m)).filter(([, e]) => e.config["helper-address"].length);
-    if (relay.length) {
-      const sets = new Set(relay.map(([, e]) => JSON.stringify([...e.config["helper-address"]].sort())));
-      // One server on every relayed interface keeps the plain form; anything else lists each interface's servers.
-      svc.dhcpRelay = sets.size === 1 && relay[0][1].config["helper-address"].length === 1
-        ? {server: relay[0][1].config["helper-address"][0], clients: relay.map(([p]) => p)}
-        : {helpers: Object.fromEntries(relay.map(([p, e]) => [p, [...e.config["helper-address"]]]))};
-    }
+    const relay = relayToSpec(m);
+    if (relay) svc.dhcpRelay = relay;
     if (s.tcp) svc.tcp = {...s.tcp};
     if (s.http) svc.http = {...s.http};
     if (s.ntp) svc.ntp = s.ntp;
@@ -475,7 +486,7 @@ export function stateOf(net, device, spec) {
     const sviUp = i => n.l3.linkUp(i);
     const base = {
       interfaces: [...Object.keys(n.ifaces).map(p => ({name: p, status: !cabledUp(p) ? "down" : n.blocked.has(p) ? "admin-down" : "up", ...(n.ifaces[p].link?.reason ? {reason: n.ifaces[p].link.reason} : {}), ...portInfo(p), ...ethernetState(n.ifaces[p])})),
-        ...svis.map(i => ({name: i.name, address: i.ip ? `${i.ip}/${i.prefix}` : null, mac: i.mac, status: sviUp(i) ? "up" : "down"}))],
+        ...svis.map(i => ({name: i.name, address: i.ip ? `${i.ip}/${i.prefix}` : null, dhcp: !!i.dhcp, ...(i.dhcp ? {lease: dhcpMod.dhcpClientInfo(n.l3).find(c => c.iface === i.name) ?? null} : {}), mac: i.mac, status: sviUp(i) ? "up" : "down"}))],
       portSecurity: n.portSecurity(),
       stormControl: n.stormControl(),
       mac: n.macTable().map(e => ({...e, vlan: e.vlan || 1})),
