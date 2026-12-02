@@ -21,7 +21,7 @@ for (const device of ["SW1", "SW2", "H1"]) {
   test(`edge round trip: ${device}`, () => {
     const text = createSession(engineBackend(spec), device, {mode: "priv"}).exec("show running-config").output;
     const b = engineBackend(blankDevice(spec, device));
-    const r = createSession(b, "NEW", {mode: "config"});
+    const r = createSession(b, device, {mode: "config"});
     for (const line of text.split("\n")) {
       if (/^\s*(!|end$)/.test(line)) continue;
       const out = r.exec(line.trim());
@@ -39,15 +39,15 @@ test("edge round trip: shutdown and hostname rename made through the CLI", () =>
   for (const l of ["interface p1", "shutdown", "exit", "hostname CORE"]) {
     const o = s.exec(l).output; assert.ok(!o.startsWith("%"), `${l} -> ${o}`);
   }
-  const text = createSession(b, "CORE", {mode: "priv"}).exec("show running-config").output;
+  const text = createSession(b, "SW1", {mode: "priv"}).exec("show running-config").output;
   assert.ok(text.startsWith("hostname CORE"), text);
   assert.match(text, /interface p1[\s\S]*? shutdown/, text);
-  const b2 = engineBackend(blankDevice(b.spec(), "CORE"));
-  const r = createSession(b2, "NEW", {mode: "config"});
+  const b2 = engineBackend(blankDevice(b.spec(), "SW1"));
+  const r = createSession(b2, "SW1", {mode: "config"});
   for (const line of text.split("\n")) {
     if (/^\s*(!|end$)/.test(line)) continue;
     const o = r.exec(line.trim()).output;
     assert.ok(!o.startsWith("%") && !o.includes("\n%"), `"${line.trim()}" -> ${o}`);
   }
-  assert.deepEqual(b2.spec().nodes.find(n => n.name === "CORE"), b.spec().nodes.find(n => n.name === "CORE"), text);
+  assert.deepEqual(b2.spec().nodes.find(n => n.name === "SW1"), b.spec().nodes.find(n => n.name === "SW1"), text);
 });

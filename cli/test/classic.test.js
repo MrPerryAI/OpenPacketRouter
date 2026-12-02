@@ -18,7 +18,7 @@ function apply(s, ...commands) {
 function roundTrip(b, name) {
   const before = b.spec(), show = createSession(b, name, {mode: "priv"}).exec("show running-config").output;
   const copy = engineBackend(blankDevice(before, name));
-  apply(config(copy, "NEW"), ...show.split("\n"));
+  apply(config(copy, name), ...show.split("\n"));
   assert.deepEqual(copy.spec().nodes.find(n => n.name === name), before.nodes.find(n => n.name === name), show);
   return show;
 }

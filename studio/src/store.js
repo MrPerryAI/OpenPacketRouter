@@ -1,3 +1,4 @@
+import {factoryNode} from "../../engine/src/management.js";
 // The Studio's state and everything that changes it: one small external store (no library), read in components with
 // useStore(). The logic is the old app.js, unchanged in behaviour: load a spec, run it on the engine (sim.js), play the
 // frames, edit the topology, drive the console. State field names match the old `S` so tests can read window.studio.S.
@@ -16,7 +17,7 @@ import {cableInfo, linkCable, portChoices} from "./cables.js";
 import * as M from "../../cli/src/model.js";
 
 let state = {hidden: new Set(), sessions: new Map(), console: null, focusTick: 0, tick: 0, spec: null, actions: [], name: "", cut: new Set(), sim: null, an: null, pos: {}, shut: new Set(),
-  step: -1, playing: false, speedExp: 0, speed: 1, selected: null, errors: [], tool: "select", pending: null, cableType: "auto", picker: null, serialAsk: null, selCable: null, cableMsg: "", examples: [], labValue: "", guide: null, badge: [],
+  step: -1, playing: false, speedExp: 0, speed: 1, selected: null, errors: [], tool: "select", placing: null, pending: null, cableType: "auto", picker: null, serialAsk: null, selCable: null, cableMsg: "", examples: [], labValue: "", guide: null, badge: [],
   shareMsg: "", hasAutosave: false, ready: false,
   models: {switch: "S24", router: "R2", host: "PC", server: "SERVER"},   // the hardware model the palette gives a new device of each kind ("" = generic: ports appear as you cable)
   ...simInit()};   // simulation mode: mode, simMs, inspect
@@ -310,10 +311,35 @@ function freeSpot() {
 /** Choose the model the palette gives new devices of a kind ("S24", "R2" ...; "" for a generic device whose ports appear as it is cabled). */
 export const setDeviceModel = (kind, model) => set({models: {...state.models, [kind]: model}});
 
-export function addDevice(kind, model = state.models[kind]) {
+/** A palette button arms placement: the next click on the map puts the device where it was clicked (Esc cancels). */
+export function armPlace(kind) { set({tool: "place", placing: {kind, model: state.models[kind]}, selCable: null, ...reset()}); }
+/** The click on the map: put the armed device at `at` (map units), then go back to Select. */
+export function placeDevice(at) {
+  const p = state.placing; if (!p) return null;
+  set({tool: "select", placing: null});
+  return addDevice(p.kind, p.model, at);
+}
+/** One click to a blank project: no devices, no cables, nothing configured. */
+export function newBlankProject() {
+  if (!load({version: 1, name: "Untitled", nodes: [], links: []}, [], "Untitled")) return false;
+  set({labValue: "", tool: "select", placing: null, cableMsg: "Blank project. Pick a device in the Add bar, then click the map where it goes."});
+  return true;
+}
+
+export function addDevice(kind, model = state.models[kind], at = null) {
   const name = ed.freeName(state.spec, kind, model || undefined), oldPos = state.pos;
-  set({pos: {...state.pos, [name]: freeSpot()}});
-  if (edit(ed.addNode(state.spec, kind, name, model || undefined), state.actions, true)) { set({selected: name}); return name; }
+  set({pos: {...state.pos, [name]: at ? {x: Math.round(at.x), y: Math.round(at.y)} : freeSpot()}});
+  const spec = ed.addNode(state.spec, kind, name, model || undefined);
+  if (kind === "router" || kind === "switch") {
+    const index = spec.nodes.length - 1;
+    spec.nodes[index] = {...spec.nodes[index], ...factoryNode(spec.nodes[index], spec.links)};
+  }
+  if (edit(spec, state.actions, true)) {
+    set({selected: name, cableMsg: kind === "router"
+      ? `${name} starts at factory defaults with its ports shut down (teaching model).`
+      : `${name} starts at factory defaults.`});
+    return name;
+  }
   set({pos: oldPos}); return null;
 }
 
@@ -329,13 +355,13 @@ const reset = () => ({pending: null, picker: null, serialAsk: null, cableMsg: ""
 
 /** The palette: pick a cable type and enter cable mode (Esc leaves it). */
 export function chooseCable(type) { set({tool: "cable", cableType: cableInfo(type).id, selCable: null, ...reset()}); }
-export const cancelCable = () => set({tool: "select", ...reset()});
-export const setTool = t => set({tool: t, ...reset(), ...(t === "delete" ? {selCable: null} : {})});
+export const cancelCable = () => set({tool: "select", placing: null, ...reset()});
+export const setTool = t => set({tool: t, placing: null, ...reset(), ...(t === "delete" ? {selCable: null} : {})});
 export const closePicker = () => set({picker: null, serialAsk: null});
 /** Escape, one layer at a time: an open picker or serial question, then cable mode, then a selected cable. True when it did something. */
 export function escape() {
   if (state.picker || state.serialAsk) { closePicker(); return true; }
-  if (state.tool === "cable") { cancelCable(); return true; }
+  if (state.tool === "cable" || state.tool === "place") { cancelCable(); return true; }
   if (state.selCable) { set({selCable: null}); return true; }
   return false;
 }
@@ -367,11 +393,12 @@ export function pickPort(port) {
   connect(a, end, {cable: state.cableType});
 }
 
-/** The serial question: which end is DCE, and a clock rate when that end has none. */
-export function confirmSerial(dce, clock) {
+/** Choose the DCE end and optionally configure its clock. */
+export function confirmSerial(dce, clock = "") {
   const q = state.serialAsk; if (!q) return;
-  const d = dce === "b" ? q.b : q.a, n = node(d.node), has = n.clockRate && n.clockRate[d.port], rate = has ? undefined : Number(clock);
-  if (!has && !(Number.isInteger(rate) && rate > 0)) return say("Clock rate is a whole number of bits per second, like 64000.");
+  const d = dce === "b" ? q.b : q.a, n = node(d.node);
+  const rate = n.clockRate?.[d.port] || !clock.trim() ? undefined : Number(clock);
+  if (rate !== undefined && !(Number.isInteger(rate) && rate > 0)) return say("Enter a whole number of bits per second, or leave the clock rate blank.");
   connect(q.a, q.b, {cable: "serial", dce: `${d.node}:${d.port}`, clockRate: rate});
 }
 
@@ -381,7 +408,7 @@ function connect(a, b, opts) {
     const spec = ed.addLink(state.spec, a.node, b.node, a.port, b.port, opts);
     if (!edit(spec)) return set(reset());
     const l = state.spec.links[state.spec.links.length - 1], c = linkCable(l);
-    set({cableMsg: `Connected ${l[0]} to ${l[1]}` + (c !== "auto" ? ` (${cableInfo(c).label.toLowerCase()})` : "") + ". Pick the next device, or press Esc."});
+    set({cableMsg: `Cable attached from ${l[0]} to ${l[1]}` + (c !== "auto" ? ` (${cableInfo(c).label.toLowerCase()})` : "") + ". Pick the next device, or press Esc."});
   } catch (e) { showErrors([e.message]); set(reset()); }
 }
 function connectConsole(a, b) {
@@ -394,13 +421,14 @@ function connectConsole(a, b) {
 
 export const selectCable = sel => set({selCable: sel, selected: null});
 export const clearCable = () => state.selCable && set({selCable: null});
-/** Change the type of one cable (its ports stay). Serial makes its first end the DCE (a clock rate of 64000 if it has none). */
+/** Change the type of one cable (its ports stay). Serial makes its first end the DCE. */
 export function changeCable(i, type) {
-  try { edit(ed.setCable(state.spec, i, type, {clockRate: 64000}), state.actions, true); } catch (e) { showErrors([e.message]); }
+  try { edit(ed.setCable(state.spec, i, type), state.actions, true); } catch (e) { showErrors([e.message]); }
 }
 
 export function toolHint(S) {
   if (S.tool === "delete") return "Click a cable or a device to delete it";
+  if (S.tool === "place" && S.placing) return `Click the map where the ${S.placing.kind} goes (Esc cancels)`;
   if (S.tool !== "cable") return S.cableMsg || "";
   const t = cableInfo(S.cableType).label, p = S.pending;
   if (S.serialAsk) return "Serial cable: choose which end is the DCE";
@@ -440,25 +468,13 @@ export function cliState(dev, S = state) {
 
 const backend = engineBackend({
   spec: () => state.spec,
-  /** Keep a changed spec if it is still valid; returns the problems otherwise. Devices keep their place (also when renamed). */
+  /** Keep a changed spec if it is still valid. CLI settings use stable topology IDs. */
   setSpec(spec) {
     const v = validateSpec(spec); if (!v.ok) return v.errors.map(e => `${e.path}: ${e.message}`);
-    const pos = {}; spec.nodes.forEach((n, i) => { pos[n.name] = state.pos[state.spec.nodes[i]?.name] || state.pos[n.name] || {x: 450, y: 280}; });
-    let selected = state.selected;
-    if (selected) { const i = state.spec.nodes.findIndex(n => n.name === selected); if (i >= 0) selected = spec.nodes[i].name; }
-    set({pos, spec, selected}); return [];
+    set({spec}); return [];
   },
   get cut() { return state.cut; },
   setCut(c) { set({cut: new Set(c)}); },   // a shutdown is not a cut: it is saved in the spec (spec.shutdown) and drawn from there
-  onRename(old, name) {
-    if (state.sessions.has(old)) {
-      const session = state.sessions.get(old);
-      state.sessions.delete(old);
-      state.sessions.set(name, session);
-    }
-    set({console: state.console === old ? name : state.console,
-      actions: state.actions.map(a => a.src === old ? {...a, src: name} : a)});
-  },
   onReload(name) {
     set({actions: [...state.actions, {do: "reload", src: name, current: true}]});
     rerun();
@@ -497,7 +513,7 @@ export function openDeviceDefault(name) {
 export function closeDeviceWindow(name) {
   set({deviceWindows: state.deviceWindows.filter(w => w.name !== name)});
 }
-// A load starts a new workspace. CLI hostname changes preserve node order.
+// A load starts a new workspace. An inspector rename preserves node order.
 let previousSpec = state.spec;
 subscribe(() => {
   if (state.spec === previousSpec) return;
@@ -765,7 +781,7 @@ export async function init() {
 /** The page's test and scripting seam: window.studio. `S` always reads the current state; assigning to it patches the state. */
 export const api = {
   S: new Proxy({}, {get: (_, k) => state[k], set: (_, k, v) => { set({[k]: v}); return true; }, has: (_, k) => k in state, ownKeys: () => Object.keys(state), getOwnPropertyDescriptor: (_, k) => ({value: state[k], enumerable: true, configurable: true})}),
-  dumpYaml, edit, addDevice, cliSupports, runCli, addPdu, addEvent, configureDevice, servicesOf, cliState, setDeviceModel, setTool, restoreAutosave, shareHash, loadShareHash, specJson, closeTab, load, rerun, goto, play, stop, setMode, inspectStep, jumpToKind, setAllFilters, setSimInterval, select, toggleCut, chooseCable, cancelCable, toolClick, pickPort, selectCable, changeCable, deleteLink, deleteConsole, openConsole, runInConsole, openDeviceWindow, closeDeviceWindow, openDeviceDefault,
+  dumpYaml, edit, addDevice, armPlace, placeDevice, newBlankProject, cliSupports, runCli, addPdu, addEvent, configureDevice, servicesOf, cliState, setDeviceModel, setTool, restoreAutosave, shareHash, loadShareHash, specJson, closeTab, load, rerun, goto, play, stop, setMode, inspectStep, jumpToKind, setAllFilters, setSimInterval, select, toggleCut, chooseCable, cancelCable, toolClick, pickPort, selectCable, changeCable, deleteLink, deleteConsole, openConsole, runInConsole, openDeviceWindow, closeDeviceWindow, openDeviceDefault,
 };
 
 // === map visuals === (PDU inspector state: `inspect` is null when closed, else {pin}: pin is a step index, or null to follow playback)

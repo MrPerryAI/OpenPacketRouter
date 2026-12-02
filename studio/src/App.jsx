@@ -14,7 +14,7 @@ import {PortPicker, SerialDialog} from "./components/Cables.jsx";
 function useShortcuts() {
   useEffect(() => {
     const on = e => {
-      if (e.key === "Escape" && (getState().tool === "cable" || getState().picker || getState().serialAsk) && escapeCable()) return;   // cable mode: Esc closes the picker, then leaves the mode
+      if (e.key === "Escape" && (getState().tool === "cable" || getState().tool === "place" || getState().picker || getState().serialAsk) && escapeCable()) return;   // cable mode: Esc closes the picker, then leaves the mode
       if (e.key === "Escape" && getState().console !== null) { closeConsole(); return; }
       if (e.key === "Escape" && getState().selCable && !(e.target.closest && e.target.closest("input, select, textarea")) && escapeCable()) return;
       if (e.target.closest && e.target.closest("input, select, textarea, button, label.file, .node, .cable-hit")) return;

@@ -1,5 +1,6 @@
 // Shared configuration and authentication primitives for the simulator's management plane.
 import {Acl} from "./acl.js";
+import {nodeModelPorts} from "./models.js";
 
 export const toHex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
 export const fromHex = text => Uint8Array.from(text.match(/../g) || [], s => parseInt(s, 16));
@@ -62,6 +63,8 @@ export function matchesCredential(credential, digest) {
   return !!credential && (credential.secret ?? credentialDigest(credential.password)) === digest;
 }
 
+export const hostnameOf = node => node.hostname ?? node.name;
+export const validHostname = name => typeof name === "string" && /^[A-Za-z][\w-]*$/.test(name);
 export const defaultHostname = name => /^(router|switch|host|server|new)$/i.test(name);
 export const sshReady = m => m?.sshVersion === 2 && !!m.rsa;
 export const managementPort = protocol => protocol === "ssh" ? 22 : 23;
@@ -90,6 +93,38 @@ export function attachManagement(node, cfg, acl) {
 const clone = value => JSON.parse(JSON.stringify(value));
 const localEnd = (ref, name) => ref.startsWith(name + ":");
 const direction = [["shape", "loss"], ["shapeBack", "lossBack"]];
+// Teaching model for documented router and switch factory settings. Generic
+// switches in existing specs also represent Linux bridges, with STP opt-in.
+export function factoryNode(node, links) {
+  const {name, kind, about, model, media} = node;
+  const fresh = {name, kind, ...(about !== undefined ? {about} : {}), ...(model !== undefined ? {model} : {}),
+    ...(media !== undefined ? {media: clone(media)} : {})};
+  const fixed = nodeModelPorts(node).map(p => p.name);
+  const ports = fixed.length ? fixed : [...new Set([
+    ...links.flatMap(link => link.slice(0, 2).filter(ref => localEnd(ref, name)).map(ref => ref.slice(name.length + 1))),
+    ...Object.keys(media || {}),
+  ])];
+  if (kind === "router") {
+    fresh.hostname = "Router";
+    if (ports.length) fresh.shutdown = ports;
+  } else if (kind === "switch") {
+    fresh.hostname = "Switch";
+    fresh.stp = {};   // VLAN 1 access is implicit. The model has no DTP negotiation.
+  }
+  if (!fixed.length && kind !== "switch" && ports.length) fresh.ifaces = Object.fromEntries(ports.map(port => [port, null]));
+  return fresh;
+}
+
+export function isBareModel(node) {
+  return (node.kind === "router" || node.kind === "switch") && nodeModelPorts(node).length > 0 &&
+    Object.keys(node).every(key => ["name", "kind", "about", "model", "media"].includes(key));
+}
+
+export function withFactoryDefaults(spec) {
+  if (!spec.nodes.some(isBareModel)) return spec;
+  return {...spec, nodes: spec.nodes.map(node => isBareModel(node) ? factoryNode(node, spec.links) : node)};
+}
+
 export function captureStartup(spec, name) {
   const {startupConfig, ...node} = spec.nodes.find(n => n.name === name);
   const ports = {};
@@ -109,15 +144,16 @@ export function bootSpec(spec, name, startup) {
   const next = clone(spec), index = next.nodes.findIndex(n => n.name === name);
   const old = next.nodes[index];
   if (saved.node.kind !== old.kind) throw new Error("The saved configuration is for a different device kind");
-  if (saved.node.name !== name && next.nodes.some(n => n.name === saved.node.name))
-    throw new Error(`${saved.node.name} is already the name of another device`);
-  next.nodes[index] = {...saved.node, ...(Object.hasOwn(old, "startupConfig") ? {startupConfig: old.startupConfig} : {})};
-  const rename = ref => localEnd(ref, name) ? saved.node.name + ref.slice(name.length) : ref;
+  const {name: previousName, ...config} = saved.node;
+  // Older snapshots stored the configured hostname as the node name.
+  if (!Object.hasOwn(config, "hostname") && previousName !== name) config.hostname = previousName;
+  if (old.model !== undefined) config.model = old.model;
+  if (old.media !== undefined) config.media = {...config.media, ...old.media};
+  next.nodes[index] = {name, ...config, ...(Object.hasOwn(old, "startupConfig") ? {startupConfig: old.startupConfig} : {})};
   next.links = next.links.map(link => {
     const ends = [0, 1].filter(end => localEnd(link[end], name));
     if (!ends.length) return link;
     const opts = {...link[3]};
-    if (opts.dce) opts.dce = rename(opts.dce);
     let delay;
     for (const end of ends) {
       const port = link[end].slice(name.length + 1);
@@ -126,11 +162,10 @@ export function bootSpec(spec, name, startup) {
       for (const option of direction[end]) if (!opts[option]) delete opts[option];
       delay = cfg.delay;
     }
-    const refs = [rename(link[0]), rename(link[1])];
+    const refs = link.slice(0, 2);
     if (Object.keys(opts).length) return [...refs, delay ?? 1, opts];
     return delay === undefined ? refs : [...refs, delay];
   });
-  if (next.consoles) next.consoles = next.consoles.map(cable => cable.map(ref => ref === name ? saved.node.name : rename(ref)));
   return next;
 }
 
@@ -169,8 +204,9 @@ export function startupProblems(value, kind) {
       typeof value.node.name !== "string" || !value.node.name || value.node.name.includes(":") ||
       !["switch", "router", "host", "server"].includes(value.node.kind) || (kind && value.node.kind !== kind))
     return [["node", "expected a saved node of the same kind without a nested startupConfig"]];
-  const out = objectProblems(value, {node: () => true, ports: object});
-  if (value.node.management !== undefined) out.push(...managementProblems(value.node.management, value.node.name).map(([key, msg]) => [`node.management.${key}`, msg]));
+  const out = objectProblems(value, {node: () => true, ports: object, pending: object});   // pending: CLI settings the spec cannot hold yet (a DHCP pool without its range), by model section
+  if (value.node.hostname !== undefined && !validHostname(value.node.hostname)) out.push(["node.hostname", "hostname must start with a letter and use letters, digits, hyphens or underscores"]);
+  if (value.node.management !== undefined) out.push(...managementProblems(value.node.management, hostnameOf(value.node)).map(([key, msg]) => [`node.management.${key}`, msg]));
   if (object(value.ports)) for (const [port, cfg] of Object.entries(value.ports)) {
     out.push(...objectProblems(cfg, {delay: v => Number.isFinite(v) && v >= 0, shape: object, loss: object}, `ports.${port}.`));
   }

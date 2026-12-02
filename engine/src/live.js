@@ -10,13 +10,15 @@
 // It refuses (ok: false) when the shape of the network changed: devices or cables added, removed or re-plugged, a device's kind changed.
 // `Network.reload` (network.js) is the same swap for a device restarting from its startup configuration, with carrier loss around it.
 
+import {withFactoryDefaults} from "./management.js";
 import {Network} from "./network.js";
 import {inSubnet, parseCidr} from "./addr.js";
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const bare = n => { const {startupConfig, ...rest} = n; return rest; };   // saving the startup configuration changes no running behaviour
+const bare = n => { const {startupConfig, hostname, ...rest} = n; return rest; };   // startup storage and the CLI hostname do not change forwarding
 
 export function applySpec(net, spec, {cut = new Set()} = {}) {
+  spec = withFactoryDefaults(spec);
   const before = net.spec;
   if (!before || before.nodes.length !== spec.nodes.length || before.links.length !== spec.links.length || before.nodes.some((n, i) => n.kind !== spec.nodes[i].kind))
     return {ok: false, reason: "the devices or cables changed"};

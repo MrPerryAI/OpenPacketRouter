@@ -1,5 +1,5 @@
 import {useEffect, useMemo, useRef, useState} from "react";
-import {useStore, select, clearSelection, moveNode, saveLayout, deleteLink, deleteConsole, toolClick, selectCable, clearCable, openConsole, openDeviceDefault, portState, playbackInterval, shown} from "../store.js";
+import {useStore, placeDevice, select, clearSelection, moveNode, saveLayout, deleteLink, deleteConsole, toolClick, selectCable, clearCable, openConsole, openDeviceDefault, portState, playbackInterval, shown} from "../store.js";
 import {vlanColor} from "../constants.js";
 import DeviceIcon, {iconHalf} from "./DeviceIcon.jsx";
 import PacketToken from "./PacketToken.jsx";
@@ -190,7 +190,7 @@ function Device({S, n}) {
     onDoubleClick={() => openDeviceDefault(n.name)} onKeyDown={e => nodeKey(e, S, n.name)}>
     <rect className="halo" x={-fp.hw - 9} y={-fp.hh - 9} width={fp.hw * 2 + 18} height={fp.hh * 2 + 18} rx={14} />
     <DeviceIcon node={n} />
-    <text className="name" y={fp.hh + 15}>{n.name}</text>
+    <text className="name" y={fp.hh + 15}>{n.hostname || n.name}</text>
     {cap && <text className="sub" y={fp.hh + 28}>{cap}</text>}
   </g>;
 }
@@ -279,11 +279,14 @@ export default function NetMap() {
   useEffect(() => { if (S.spec && Object.keys(S.pos).length) setTf(fitView(S)); }, [loadKey, ok]);   // a newly opened network is fitted to the view
   if (!ok) return <svg id="map" viewBox={`0 0 ${W} ${H}`} />;
   const zoomBy = f => setTf(t => { const k = Math.max(.35, Math.min(3.5, t.k * f)); return {k, x: W / 2 - (W / 2 - t.x) * (k / t.k), y: H / 2 - (H / 2 - t.y) * (k / t.k)}; });
-  const pan = e => {   // drag on empty space moves the view
+  const placing = () => S.tool === "place" && S.placing;
+  const pan = e => {   // drag on empty space moves the view; a plain click places the armed device
     if (e.button !== 0 || e.target.closest(".node, .cable-hit, .packet-token")) return;
     const svg = svgRef.current, r = svg.getBoundingClientRect(), s = Math.min(r.width / W, r.height / H) || 1, t0 = tfRef.current, sx = e.clientX, sy = e.clientY; let moved = false;
     const move = ev => { moved ||= Math.hypot(ev.clientX - sx, ev.clientY - sy) > 3; if (moved) setTf({...t0, x: t0.x + (ev.clientX - sx) / s, y: t0.y + (ev.clientY - sy) / s}); };
-    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); svg.classList.remove("panning"); if (!moved) clearCable(); };   // a click on empty space deselects the cable
+    const up = ev => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); svg.classList.remove("panning");
+      if (!moved && placing()) { const vp = svg.querySelector(".viewport"), pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY; placeDevice(pt.matrixTransform(vp.getScreenCTM().inverse())); }
+      else if (!moved) clearCable(); };   // a click on empty space deselects the cable
     svg.classList.add("panning"); window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
   };
   const flight = new Set(flightOf(S).map(s => s.link));

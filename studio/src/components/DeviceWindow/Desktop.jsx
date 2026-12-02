@@ -65,7 +65,7 @@ function DhcpStatus({n, S, iface}) {
       {lease && lease.server && <><dt>From</dt><dd>{lease.server}, lease {lease.lease} s{lease.remaining !== null && lease.remaining !== undefined ? `, ${Math.round(lease.remaining)} s left` : ""}</dd></>}</dl> : <p>{reason}</p>}
     <div className="dw-actions"><button type="button" onClick={() => { const r = renewLease(n.name); setNote(r.output); setDetail(""); }}>Renew</button>
       <button type="button" disabled={!canRelease} title={canRelease ? "Give the address back" : `Release needs "ipconfig /release": ${SUPPORT_HINT}`} onClick={() => { setNote(runCli(n.name, "ipconfig /release").output); setDetail(""); }}>Release</button>
-      <button type="button" disabled={!showAll} title={showAll ? undefined : `Details need "ipconfig /all": ${SUPPORT_HINT}`} onClick={() => setDetail(runCli(n.name, "ipconfig /all").output)}>Details</button></div>
+      <button type="button" disabled={!showAll} title={showAll ? undefined : `Details need "ipconfig /all": ${SUPPORT_HINT}`} onClick={() => { setNote(""); setDetail(runCli(n.name, "ipconfig /all").output); }}>Details</button></div>
     {!canRelease && <Why>Release is off: {SUPPORT_HINT}.</Why>}
     {note && <pre className="dw-pre">{note}</pre>}{detail && <pre className="dw-pre">{detail}</pre>}</div>;
 }

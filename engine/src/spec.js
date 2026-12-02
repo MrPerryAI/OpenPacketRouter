@@ -10,7 +10,7 @@
 // capacity, DHCP …) are reported as warnings, not errors, until they are registered here.
 
 import {Network} from "./network.js";
-import {managementProblems, startupProblems} from "./management.js";
+import {captureStartup, hostnameOf, managementProblems, startupProblems, validHostname} from "./management.js";
 export {startupProblems} from "./management.js";
 import {tcpAction, managementAction} from "./tcp.js";
 import {dhcp, dhcpRelease, dhcpRenew, dhcpWarmup, dhcpClearBindings} from "./dhcp.js";
@@ -26,7 +26,7 @@ export const RESULT_FORMAT = "openpacketrouter.result/1";
 
 const KINDS = ["switch", "router", "host", "server"];
 const NODE_KEYS = {
-  common: ["name", "kind", "about", "model", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
+  common: ["name", "hostname", "kind", "about", "model", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
   switch: ["services", "ipRouting", "acl", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "stormControl", "monitor", "dhcpSnooping"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
   router: ["nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "routes6", "gw6", "ra", "dad", "routes", "gw", "services", "ospf", "rip", "ripng", "acl", "nat", "lldp", "vrrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
   host: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
@@ -399,7 +399,8 @@ export function validateSpec(spec) {
     if (!isObj(n)) return err(p, "a node must be an object");
     if (typeof n.name !== "string" || !n.name) return err(`${p}.name`, "every node needs a name");
     if (n.name.includes(":")) err(`${p}.name`, `node name "${n.name}" may not contain ":" (links use "node:iface")`);
-    if (n.management !== undefined) for (const [key, msg] of managementProblems(n.management, n.name))
+    if (n.hostname !== undefined && !validHostname(n.hostname)) err(`${p}.hostname`, "hostname must start with a letter and use letters, digits, hyphens or underscores");
+    if (n.management !== undefined) for (const [key, msg] of managementProblems(n.management, hostnameOf(n)))
       err(`${p}.management${key ? "." + key : ""}`, msg);
     if (n.startupConfig !== undefined) for (const [key, msg] of startupProblems(n.startupConfig, n.kind))
       err(`${p}.startupConfig${key ? "." + key : ""}`, msg);
@@ -779,7 +780,7 @@ export const ACTIONS = {
 // Time and cables, for protocols that need them (RIP): advance the clock; cut or restore a cable (both ends lose
 // carrier); read a router's RIP table.
 ACTIONS.management = {required: ["src", "dst", "protocol", "stage"], run: managementAction};
-ACTIONS.reload = {required: ["src"], run: (net, a) => net.reload(a.src, a.current ? null : undefined, validateSpec)};
+ACTIONS.reload = {required: ["src"], run: (net, a) => net.reload(a.src, a.current ? captureStartup(net.spec, a.src) : undefined, validateSpec)};
 ACTIONS.link = {required: ["end", "up"], run: (net, a) => { net.setLink(a.end, !!a.up); return {end: a.end, up: !!a.up}; }};
 // A node's LLDP neighbor table: {t, neighbors: [{iface, chassisId, portId, portDescr, sysName, sysDescr, caps, ttl}]}
 ACTIONS.vrrpState = {required: ["src"], run: (net, a) => { const n = net.node(a.src); return {t: net.time, groups: n.vrrp ? n.vrrp.describe() : []}; }};

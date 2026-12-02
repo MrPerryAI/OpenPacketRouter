@@ -15,7 +15,7 @@ test("the fixture is a valid spec", () => assert.doesNotThrow(() => Network.from
 for (const node of spec.nodes) test(`all keys round trip: ${node.name}`, () => {
   const text = createSession(engineBackend(spec), node.name, {mode: "priv"}).exec("show running-config").output;
   const b = engineBackend(blankDevice(spec, node.name));
-  const r = createSession(b, "NEW", {mode: "config"});
+  const r = createSession(b, node.name, {mode: "config"});
   for (const line of text.split("\n")) {
     if (/^\s*(!|end$)/.test(line)) continue;
     const out = r.exec(line.trim());
@@ -28,7 +28,7 @@ test("the links of the fixture round trip too: delay, loss and shaping", () => {
   const dev = "R", text = createSession(engineBackend(spec), dev, {mode: "priv"}).exec("show running-config").output;
   assert.match(text, /interface e0\n[^!]*\n delay 5\n/);
   assert.match(text, / loss pattern 1 0 1 0/);
-  const b = engineBackend(blankDevice(spec, dev)), r = createSession(b, "NEW", {mode: "config"});
+  const b = engineBackend(blankDevice(spec, dev)), r = createSession(b, dev, {mode: "config"});
   for (const line of text.split("\n")) if (!/^\s*(!|end$)/.test(line)) assert.ok(!r.exec(line.trim()).output.startsWith("%"), line);
   assert.deepEqual(b.spec().links[0], spec.links[0]);
 });
