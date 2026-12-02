@@ -59,6 +59,14 @@ def ruleset(acl):
 class AclNet(tcpv.TcpNet):
     def __init__(self, spec):
         super().__init__(spec)
+        # Give every cable the delay the spec declares (the engine models it; a bare veth pair has none). With zero latency the
+        # ICMP "administratively prohibited" for a rejected SYN comes back inside the connect() call, while the client still owns
+        # the socket lock: the kernel then records only a soft error and sends a second SYN a second later (about 1 connect in 7
+        # under Docker on a Mac). A real cable always takes longer than the syscall, so the error arrives after connect() returned.
+        for a, b, *rest in spec["links"]:
+            for ref in (a, b):
+                node, ifn = ref.split(":")
+                l3.sh("tc", "-n", self.ns[node], "qdisc", "replace", "dev", ifn, "root", "netem", "delay", f"{rest[0] if rest else 1}ms")
         for n in spec["nodes"]:
             if n.get("acl"):
                 subprocess.run(["ip", "netns", "exec", self.ns[n["name"]], "nft", "-f", "-"], input=ruleset(n["acl"]), text=True, check=True)
