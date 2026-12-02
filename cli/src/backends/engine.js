@@ -6,7 +6,7 @@
 // Options (all optional): spec() / setSpec(newSpec) -> errors[] (host-owned spec), cut: Set of link indexes that are unplugged (or a function
 // returning it) and setCut(set) (the host's cable cut: held down, shown as `down`, never written to the spec), network() -> the host's live Network
 // (the CLI then reads all state from it and runs ping/traceroute/dhcp... on it), state(device) and run(action) (older hooks that replace
-// network()), save(spec), onRename(old, new), onReload(name). Without network/state/run the backend keeps its own live Network (see liveNetwork).
+// network()), save(spec), onRename(old, new), onReload(name). Without network/state/run the backend keeps its own live Network (see network() below).
 // The full contract is in docs/cli-design.md ("Host contract").
 //
 // The mapping: interface addresses <-> ifaces, static routes <-> routes (0.0.0.0/0 <-> gw), switchport settings <->
@@ -431,7 +431,7 @@ function convergeTime(spec) {
 /** How long a running network needs after a device took a new configuration: as long as a fresh one, and an LLDP neighbour that is already running only speaks again after its interval. */
 const reconvergeTime = spec => Math.max(convergeTime(spec), ...(spec.nodes || []).filter(n => n.lldp).map(n => (n.lldp.txInterval ?? 30) + 2));
 
-/** A network built from the spec, started, and run until the protocols have settled (the one the CLI keeps running, see liveNetwork below). */
+/** A network built from the spec, started, and run until the protocols have settled (the one the CLI keeps running, see network() below). */
 function freshNet(spec, cut) {
   const net = loadSpec(spec);
   net.syncAdmin(cut);
