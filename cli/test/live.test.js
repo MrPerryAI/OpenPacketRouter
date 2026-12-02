@@ -49,9 +49,10 @@ test("a host that adds a device rebuilds the network, and the backend says so (a
   run(at(b, "B"), "ping 203.0.113.50");
   assert.ok(at(b, "R").exec("show ip nat translations | json").json.translations.some(t => !t.static));
   host.spec = {...host.spec, nodes: [...host.spec.nodes, {name: "X", kind: "host"}]};
+  const out = at(b, "R").exec("show ip nat translations");
+  assert.match(out.output, /Note: The simulated network was rebuilt \(the devices or cables changed\)/, "the console says so");
   assert.equal(at(b, "R").exec("show ip nat translations | json").json.translations.filter(t => !t.static).length, 0, "state could not survive");
-  const notes = b.notes(); assert.equal(notes.length, 1); assert.match(notes[0], /rebuilt/);
-  assert.deepEqual(b.notes(), []);
+  assert.deepEqual(b.notes(), [], "said once");
 });
 
 test("shutdown on an SVI stops routing, shows in the config, and survives write and reload", () => {
