@@ -17,7 +17,7 @@ import {cableInfo, linkCable, portChoices} from "./cables.js";
 import * as M from "../../cli/src/model.js";
 
 let state = {hidden: new Set(), sessions: new Map(), console: null, focusTick: 0, tick: 0, spec: null, actions: [], name: "", cut: new Set(), sim: null, an: null, pos: {}, shut: new Set(),
-  step: -1, playing: false, speedExp: 0, speed: 1, selected: null, errors: [], tool: "select", pending: null, cableType: "auto", picker: null, serialAsk: null, selCable: null, cableMsg: "", examples: [], labValue: "", guide: null, badge: [],
+  step: -1, playing: false, speedExp: 0, speed: 1, selected: null, errors: [], tool: "select", placing: null, pending: null, cableType: "auto", picker: null, serialAsk: null, selCable: null, cableMsg: "", examples: [], labValue: "", guide: null, badge: [],
   shareMsg: "", hasAutosave: false, ready: false,
   models: {switch: "S24", router: "R2", host: "PC", server: "SERVER"},   // the hardware model the palette gives a new device of each kind ("" = generic: ports appear as you cable)
   ...simInit()};   // simulation mode: mode, simMs, inspect
@@ -311,9 +311,24 @@ function freeSpot() {
 /** Choose the model the palette gives new devices of a kind ("S24", "R2" ...; "" for a generic device whose ports appear as it is cabled). */
 export const setDeviceModel = (kind, model) => set({models: {...state.models, [kind]: model}});
 
-export function addDevice(kind, model = state.models[kind]) {
+/** A palette button arms placement: the next click on the map puts the device where it was clicked (Esc cancels). */
+export function armPlace(kind) { set({tool: "place", placing: {kind, model: state.models[kind]}, selCable: null, ...reset()}); }
+/** The click on the map: put the armed device at `at` (map units), then go back to Select. */
+export function placeDevice(at) {
+  const p = state.placing; if (!p) return null;
+  set({tool: "select", placing: null});
+  return addDevice(p.kind, p.model, at);
+}
+/** One click to a blank project: no devices, no cables, nothing configured. */
+export function newBlankProject() {
+  if (!load({version: 1, name: "Untitled", nodes: [], links: []}, [], "Untitled")) return false;
+  set({labValue: "", tool: "select", placing: null, cableMsg: "Blank project. Pick a device in the Add bar, then click the map where it goes."});
+  return true;
+}
+
+export function addDevice(kind, model = state.models[kind], at = null) {
   const name = ed.freeName(state.spec, kind, model || undefined), oldPos = state.pos;
-  set({pos: {...state.pos, [name]: freeSpot()}});
+  set({pos: {...state.pos, [name]: at ? {x: Math.round(at.x), y: Math.round(at.y)} : freeSpot()}});
   const spec = ed.addNode(state.spec, kind, name, model || undefined);
   if (kind === "router" || kind === "switch") {
     const index = spec.nodes.length - 1;
@@ -340,13 +355,13 @@ const reset = () => ({pending: null, picker: null, serialAsk: null, cableMsg: ""
 
 /** The palette: pick a cable type and enter cable mode (Esc leaves it). */
 export function chooseCable(type) { set({tool: "cable", cableType: cableInfo(type).id, selCable: null, ...reset()}); }
-export const cancelCable = () => set({tool: "select", ...reset()});
-export const setTool = t => set({tool: t, ...reset(), ...(t === "delete" ? {selCable: null} : {})});
+export const cancelCable = () => set({tool: "select", placing: null, ...reset()});
+export const setTool = t => set({tool: t, placing: null, ...reset(), ...(t === "delete" ? {selCable: null} : {})});
 export const closePicker = () => set({picker: null, serialAsk: null});
 /** Escape, one layer at a time: an open picker or serial question, then cable mode, then a selected cable. True when it did something. */
 export function escape() {
   if (state.picker || state.serialAsk) { closePicker(); return true; }
-  if (state.tool === "cable") { cancelCable(); return true; }
+  if (state.tool === "cable" || state.tool === "place") { cancelCable(); return true; }
   if (state.selCable) { set({selCable: null}); return true; }
   return false;
 }
@@ -413,6 +428,7 @@ export function changeCable(i, type) {
 
 export function toolHint(S) {
   if (S.tool === "delete") return "Click a cable or a device to delete it";
+  if (S.tool === "place" && S.placing) return `Click the map where the ${S.placing.kind} goes (Esc cancels)`;
   if (S.tool !== "cable") return S.cableMsg || "";
   const t = cableInfo(S.cableType).label, p = S.pending;
   if (S.serialAsk) return "Serial cable: choose which end is the DCE";
@@ -765,7 +781,7 @@ export async function init() {
 /** The page's test and scripting seam: window.studio. `S` always reads the current state; assigning to it patches the state. */
 export const api = {
   S: new Proxy({}, {get: (_, k) => state[k], set: (_, k, v) => { set({[k]: v}); return true; }, has: (_, k) => k in state, ownKeys: () => Object.keys(state), getOwnPropertyDescriptor: (_, k) => ({value: state[k], enumerable: true, configurable: true})}),
-  dumpYaml, edit, addDevice, cliSupports, runCli, addPdu, addEvent, configureDevice, servicesOf, cliState, setDeviceModel, setTool, restoreAutosave, shareHash, loadShareHash, specJson, closeTab, load, rerun, goto, play, stop, setMode, inspectStep, jumpToKind, setAllFilters, setSimInterval, select, toggleCut, chooseCable, cancelCable, toolClick, pickPort, selectCable, changeCable, deleteLink, deleteConsole, openConsole, runInConsole, openDeviceWindow, closeDeviceWindow, openDeviceDefault,
+  dumpYaml, edit, addDevice, armPlace, placeDevice, newBlankProject, cliSupports, runCli, addPdu, addEvent, configureDevice, servicesOf, cliState, setDeviceModel, setTool, restoreAutosave, shareHash, loadShareHash, specJson, closeTab, load, rerun, goto, play, stop, setMode, inspectStep, jumpToKind, setAllFilters, setSimInterval, select, toggleCut, chooseCable, cancelCable, toolClick, pickPort, selectCable, changeCable, deleteLink, deleteConsole, openConsole, runInConsole, openDeviceWindow, closeDeviceWindow, openDeviceDefault,
 };
 
 // === map visuals === (PDU inspector state: `inspect` is null when closed, else {pin}: pin is a step index, or null to follow playback)

@@ -1,6 +1,6 @@
 // Topology editor: the palette above the map (add / cable / delete) and the per-device edit form used by the device panel.
 import {useEffect, useRef} from "react";
-import {useStore, addDevice, setDeviceModel, setTool, toolHint, editField, deleteNode, showErrors} from "../store.js";
+import {useStore, armPlace, setDeviceModel, setTool, toolHint, editField, deleteNode, showErrors} from "../store.js";
 import {cabledPorts} from "../editor.js";
 import {CablePalette} from "./Cables.jsx";
 import {MODELS, modelNames} from "../../../engine/src/models.js";
@@ -11,7 +11,7 @@ export function Toolbar() {
   return <div id="tools" className="tools" role="toolbar" aria-label="Topology editor">
     <div className="tool-group"><span className="tl">Add</span>
       {[["switch", "Switch"], ["router", "Router"], ["host", "Host"], ["server", "Server"]].map(([kind, label]) => <span className="add-group" key={kind}>
-        <button data-add={kind} title={`Add a ${label.toLowerCase()}${S.models[kind] ? ": " + MODELS[S.models[kind]].about : ""}`} onClick={() => addDevice(kind)}>+ {label}</button>
+        <button data-add={kind} title={`Add a ${label.toLowerCase()}: choose it, then click the map where it goes${S.models[kind] ? ": " + MODELS[S.models[kind]].about : ""}`} className={S.tool === "place" && S.placing?.kind === kind ? "on" : ""} onClick={() => armPlace(kind)}>+ {label}</button>
         <select className="model-menu" data-model={kind} aria-label={`${label} model`} title={`Which ${label.toLowerCase()} the + ${label} button adds: its model decides the ports`} value={S.models[kind]} onChange={e => setDeviceModel(kind, e.target.value)}>
           {modelNames(kind).map(m => <option key={m} value={m}>{m}</option>)}
           <option value="">Generic</option>

@@ -46,6 +46,8 @@ const shots = process.env.SCREENSHOT;
 const browser = await chromium.launch({args: process.platform === "darwin" ? ["--single-process"] : []});
 try {
   const page = await (await browser.newContext({viewport: {width: 1440, height: 950}})).newPage();
+  let placedCount = 0;   // palette devices go where the map is clicked: spread the clicks over empty canvas
+  const addDev = async kind => { await page.click(`[data-add="${kind}"]`); const i = placedCount++; await page.click("#map", {position: {x: 70 + 110 * (i % 6), y: 40 + 90 * Math.floor(i / 6)}}); };
   if (!server.listening) await page.route(BASE + "**", route => {
     const file = asset(route.request().url());
     return file ? route.fulfill({path: file, contentType: TYPES[path.extname(file)] || "application/octet-stream"})
@@ -230,7 +232,18 @@ try {
 
   // topology editor: build a small network from the palette, validate, edit, delete
   await page.evaluate(() => window.studio.load({version: 1, name: "Empty", nodes: [], links: []}));
-  await page.click('[data-add="switch"]'); await page.click('[data-add="host"]'); await page.click('[data-add="host"]');
+  placedCount = 0;
+  await page.click("#newBlank");
+  check(await page.evaluate(() => window.studio.S.spec.nodes.length === 0 && window.studio.S.spec.links.length === 0) && /Blank project/.test(await page.textContent("#toolHint")), "New blank starts an empty project in one click");
+  await page.click('[data-add="router"]'); await page.keyboard.press("Escape");
+  check(await page.evaluate(() => window.studio.S.tool === "select" && !window.studio.S.placing) && await page.$$eval("#map .node", n => n.length) === 0, "choosing a device places nothing until the map is clicked; Esc cancels");
+  await page.click('[data-add="router"]');
+  check(/Click the map where the router goes/.test(await page.textContent("#toolHint")), "the hint says to click the map");
+  await page.click("#map", {position: {x: 150, y: 80}});
+  const pos1 = await page.evaluate(() => window.studio.S.pos.R1);
+  check(await page.$$eval("#map .node", n => n.length) === 1 && pos1 && pos1.x < 450 && pos1.y < 280 && await page.evaluate(() => window.studio.S.tool) === "select", "a click on the map places the device there (up and left of the default spot) and returns to Select", JSON.stringify(pos1));
+  await page.evaluate(() => window.studio.load({version: 1, name: "Empty", nodes: [], links: []})); placedCount = 0;
+  await addDev("switch"); await addDev("host"); await addDev("host");
   check(await page.$$eval("#map .node", n => n.length) === 3, "palette adds a switch and two hosts");
   check(/PC2 starts at factory defaults/.test(await page.textContent("#toolHint")) &&
     await page.evaluate(() => window.studio.S.spec.nodes[2].ifaces.FastEthernet0 === "dhcp"),
@@ -383,9 +396,9 @@ try {
   // hardware models: the palette's model menus (S24 and R2 by default, "Generic" for the old dynamic ports), and the front panel of the Physical tab
   await page.evaluate(() => window.studio.load({version: 1, name: "Empty", nodes: [], links: []}));
   check(await page.$eval('[data-model=switch]', e => e.value) === "S24" && await page.$eval('[data-model=router]', e => e.value) === "R2", "the palette offers S24 and R2 by default");
-  await page.click('[data-add="switch"]');
-  await page.selectOption('[data-model=switch]', "S8"); await page.click('[data-add="switch"]');
-  await page.selectOption('[data-model=router]', ""); await page.click('[data-add="router"]');
+  await addDev("switch");
+  await page.selectOption('[data-model=switch]', "S8"); await addDev("switch");
+  await page.selectOption('[data-model=router]', ""); await addDev("router");
   check(await page.evaluate(() => JSON.stringify(window.studio.S.spec.nodes.map(n => [n.name, n.model ?? null]))) === '[["SW1","S24"],["SW2","S8"],["R1",null]]', "the model menu decides what the + button adds; Generic adds a device with no model");
   await page.evaluate(() => window.studio.load({version: 1, name: "Panel", stp: {}, nodes: [{name: "SW1", kind: "switch", model: "S24", stp: {}, autoMdix: false, blocked: ["FastEthernet0/7"]},
     {name: "PC1", kind: "host", model: "PC", ifaces: {FastEthernet0: "10.0.0.1/24"}}, {name: "PC2", kind: "host", model: "PC", ifaces: {FastEthernet0: "10.0.0.2/24"}},
@@ -412,7 +425,7 @@ try {
   // the cable palette on model devices: the picker lists every fixed port from the model, and Auto uses the first free compatible one
   await page.evaluate(() => window.studio.load({version: 1, name: "Models", nodes: [], links: []}));
   await page.selectOption("[data-model=switch]", "S24"); await page.selectOption("[data-model=router]", "R2");   // (an earlier check left the menus on S8 and Generic)
-  for (const k of ["switch", "router", "host", "host"]) await page.click(`[data-add="${k}"]`);
+  placedCount = 0; for (const k of ["switch", "router", "host", "host"]) await addDev(k);
   await page.click('[data-cable="straight"]'); await page.click('#map .node[data-node="SW1"]'); await page.waitForSelector(".portpick");
   const s24 = await page.$$eval(".portpick [data-port]", r => r.map(x => [x.dataset.port, x.querySelector(".pp-media").textContent]));
   check(s24.length === 26 && s24[0].join() === "FastEthernet0/1,copper" && s24[24].join() === "GigabitEthernet0/1,fiber" && await page.$$eval(".portpick .pp-row.add", a => a.length) === 0 && /Fa0\/1/.test(await page.textContent(".portpick")),

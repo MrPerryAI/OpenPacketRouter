@@ -184,6 +184,7 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap:
 #map { display: block; max-height: 68vh; background: var(--map-bg); border-color: var(--map-tag-line); cursor: grab; touch-action: none; }
 #map.panning { cursor: grabbing; }
 #map.tool-cable, #map.tool-delete { cursor: default; }
+#map.tool-place { cursor: copy; }
 .grid-dot { fill: var(--map-grid); }
 .canvas { pointer-events: all; }
 .map-controls { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 4px; }

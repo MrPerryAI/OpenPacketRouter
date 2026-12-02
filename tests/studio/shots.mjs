@@ -46,7 +46,7 @@ try {
   await page.locator("#guideBox").screenshot({path: path.join(out, "6-student-guide.png")}); console.log("saved 6-student-guide");
   await ready("routed-lan-dns");                                       // 5: the editor
   await page.evaluate(() => window.studio.load({version: 1, name: "My network", nodes: [], links: []}, [], "mine"));
-  await page.click('[data-add="switch"]'); await page.click('[data-add="host"]'); await page.click('[data-add="host"]');
+  for (const [k, x, y] of [["switch", 300, 100], ["host", 150, 260], ["host", 450, 260]]) { await page.click(`[data-add="${k}"]`); await page.click("#map", {position: {x, y}}); }
   await page.click('[data-tool="cable"]');
   for (const [a, b] of [["SW1", "PC1"], ["SW1", "PC2"]]) { await page.click(`[data-node="${a}"]`); await page.click(`[data-node="${b}"]`); }
   await page.click('[data-tool="select"]'); await page.click('[data-node="PC1"]');

@@ -1,5 +1,5 @@
 // The top bar: lab picker, open / save / share, autosave restore and the storm badge.
-import {useStore, chooseLab, openSpecFile, openActionsFile, saveSpec, saveYaml, saveActions, shareLink, restoreAutosave} from "../store.js";
+import {useStore, newBlankProject, chooseLab, openSpecFile, openActionsFile, saveSpec, saveYaml, saveActions, shareLink, restoreAutosave} from "../store.js";
 
 const label = {TREE: "No loop", CIRCULATING: "Loop: broadcasts circulate", AMPLIFYING: "Broadcast storm", DECAYING: "Loop, decaying"};
 const ms = t => `${(t * 1000).toFixed(t < 0.01 ? 3 : 1)} ms`;
@@ -28,6 +28,7 @@ export default function Toolbar() {
       {S.examples.map((e, i) => <option key={e.id} value={String(i)}>{e.title}</option>)}
       <option value="" disabled hidden>(your file)</option>
     </select></label>
+    <button id="newBlank" title="Start an empty project: no devices, no cables" onClick={newBlankProject}>New blank</button>
     <FileButton id="specFile" onFile={openSpecFile}>Open spec…</FileButton>
     <button id="saveSpec" title="Download this network as spec JSON" onClick={saveSpec}>Save spec</button>
     <button id="saveYaml" title="Download this network as spec YAML" onClick={saveYaml}>Save YAML</button>

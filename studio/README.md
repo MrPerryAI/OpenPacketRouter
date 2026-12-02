@@ -40,7 +40,7 @@ Use `base: "./"` paths, so `dist/` works from any folder or URL.
   unplugs its cable, and `ping` and `traceroute` add their frames to the player. Each device you open gets its own tab (own history and mode); ✕ on a tab closes it. Commands: see `cli/README.md` and
   `docs/cli-design.md`.
 
-- **Topology editor**: the toolbar above the map adds a switch, router, host or server at factory defaults. As a teaching model, router ports start administratively down with no IP address. Enable each port explicitly with `no shutdown`. Hosts and servers start with their primary NIC in DHCP mode. The *Cables* palette joins two devices without assigning addresses; the *Delete* tool removes a cable or a device (with its
+- **Topology editor**: *New blank* starts an empty project in one click. The toolbar above the map adds a switch, router, host or server at factory defaults: choose the device, then click the map where it goes (Esc cancels). As a teaching model, router ports start administratively down with no IP address. Enable each port explicitly with `no shutdown`. Hosts and servers start with their primary NIC in DHCP mode. The *Cables* palette joins two devices without assigning addresses; the *Delete* tool removes a cable or a device (with its
   cables); *Select* is the usual mode. The device panel has an *Edit* form: hostname (cables follow a rename),
   interface addresses (`10.0.0.1/24` or `dhcp`), default gateway, and for a switch the VLAN of each port (`10` for
   access, `trunk 10,20 native 1`). Every edit goes through the same spec validator as `openpacketrouter check`; one it
