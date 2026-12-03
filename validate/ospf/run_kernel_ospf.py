@@ -369,6 +369,13 @@ def remover_phase(kr):
     return out
 
 
+def replay_times(kr):
+    """The seconds after the start at which the ospfd run really changed each cable and read each snapshot. Its pings take real time (and longer on a
+    loaded machine), so these come later than the steps' own times; the engine does the same events at the same seconds, so a timer ospfd armed at
+    start-up (the MaxAge remover) is as far from each cable event in the engine as in ospfd."""
+    return {"links": kr.get("links") or [], "snapshots": [x["t"] for x in kr["steps"] if "snapshot" in x]}
+
+
 def remover_check(eng, kr):
     """The engine's own remover passes against ospfd's "remover Start" times. Each pass is turned back into the moment the timer was armed (60 s before it) and
     given as seconds after the last cable event before that moment (the start when none): the same number of passes, armed after the same cable event, within
@@ -576,7 +583,7 @@ def main():
         switches = [n["name"] for n in json.loads(netfile(name).read_text())["nodes"] if n.get("kind") == "switch"]
         kr = kern[name]
         for attempt in range(1, ATTEMPTS + 1):
-            phase_file = Path(tempfile.mkdtemp(prefix="ospf-phase-")) / "phase.json"; phase_file.write_text(json.dumps(remover_phase(kr)))
+            phase_file = Path(tempfile.mkdtemp(prefix="ospf-phase-")) / "phase.json"; phase_file.write_text(json.dumps({**remover_phase(kr), "_replay": replay_times(kr)}))
             eng = json.loads(l3.sh("node", str(ROOT / "engine" / "tools" / "run_ospf.mjs"), str(netfile(name)), str(HERE / f"{name}.steps.json"), str(phase_file)))   # the start-up race of ospfd's remover is told to the engine, per ospfd run
             nrows, ndetail = compare(name, eng, kr)
             npass, rbad = remover_check(eng, kr)

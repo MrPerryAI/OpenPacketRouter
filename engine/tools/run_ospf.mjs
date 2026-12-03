@@ -28,18 +28,24 @@ net.taps.add((n, i, f) => {
 // ospfd arms that timer on its first MaxAge LSA; whether that happens during start-up is a race of its own, so the validator reads it from ospfd's debug log
 // (every later pass is the engine's own 60 s rule). Output "removerPasses": {router: [pass times]}, and "linkTimes" for event-relative comparison.
 const phase = phaseFile ? JSON.parse(fs.readFileSync(phaseFile, "utf8")) : null, linkTimes = [];
-if (phase) for (const [r, t] of Object.entries(phase)) net.node(r).ospf.removerStartup(t);
-const cableEvent = () => { linkTimes.push(net.time); if (phase && linkN === 0) for (const r of Object.keys(phase)) net.node(r).ospf.removerRelease(); };
+// phase._replay (validation only): {links: [s], snapshots: [s]}, the seconds after the start at which the ospfd run really changed each cable and read each
+// snapshot. Its pings take real time, so its cable events come later than the steps say; the engine does them at the same seconds, so timers armed at
+// start-up (the MaxAge remover above) sit at the same distance from each cable event in both runs. Without it the steps' own times are used.
+const replay = phase?._replay || null; let snapN = -1;
+if (phase) for (const [r, t] of Object.entries(phase)) if (r !== "_replay") net.node(r).ospf.removerStartup(t);
+const at = t => { if (t !== undefined && t > net.time) net.run(t); if (net.time < t) net.time = t; clock = Math.max(clock, net.time); };
+const cableEvent = () => { linkTimes.push(net.time); if (phase && linkN === 0) for (const r of Object.keys(phase)) if (r !== "_replay") net.node(r).ospf.removerRelease(); };
 for (const s of steps) {
   if (s.wait !== undefined) { clock += s.wait; net.run(clock); if (net.time < clock) net.time = clock; }
-  else if (s.linkDown) { net.setLink(s.linkDown, false); linkN++; cableEvent(); }
-  else if (s.linkUp) { net.setLink(s.linkUp, true); linkN++; cableEvent(); }
+  else if (s.linkDown) { linkN++; if (replay) at(replay.links[linkN]); net.setLink(s.linkDown, false); cableEvent(); }
+  else if (s.linkUp) { linkN++; if (replay) at(replay.links[linkN]); net.setLink(s.linkUp, true); cableEvent(); }
   else if (s.ping) {
     net.flushCaches();
     const r = ping(net, s.ping[0], s.ping[1], {timeout: 2});
     clock = Math.max(clock, net.time);
     out.push({t: net.time, ping: s.ping, result: r});
   } else if (s.snapshot) {
+    snapN++; if (replay) at(replay.snapshots[snapN]);
     const routers = {};
     for (const n of net.nodes.values()) if (n.ospf) routers[n.name] = {neighbors: n.ospf.neighbors(), interfaces: n.ospf.interfaces(), routes: n.ospf.describe(), database: n.ospf.database()};
     out.push({t: net.time, snapshot: s.snapshot, routers, packets: packets.length});
