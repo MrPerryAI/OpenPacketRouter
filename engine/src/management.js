@@ -109,7 +109,8 @@ export function factoryNode(node, links) {
     if (ports.length) fresh.shutdown = ports;
   } else if (kind === "switch") {
     fresh.hostname = "Switch";
-    fresh.stp = {};   // VLAN 1 access is implicit. The model has no DTP negotiation.
+    fresh.stp = {};   // ports default to the model's switchport mode (dynamic auto, models.js); the VLAN database starts explicit: VLAN 1 and 1002-1005 only, as on a real switch
+    fresh.vlanDb = {};
   }
   if (!fixed.length && kind !== "switch" && ports.length) fresh.ifaces = Object.fromEntries(ports.map(port => [port, null]));
   return fresh;

@@ -75,6 +75,10 @@ export const ospfIf = (m, name, make = true) => {
   return all[name];
 };
 export const vlans = m => ni(m).vlans.vlan;
+/** Is the VLAN database explicit (engine spec key vlanDb)? Then a VLAN exists only if it is in vlans(m) (plus VLAN 1 and 1002-1005, which always exist), and a port in a missing VLAN is inactive. */
+export const vlanDbExplicit = m => !!m["openpacketrouter:vlan-database"];
+/** The mode a switch port has when nothing is configured on it: "dynamic-auto" on a hardware model's switch (engine/src/models.js switchportDefault), else null (a static access port). */
+export const defaultPortMode = m => m["openpacketrouter:default-port-mode"] ?? null;
 /** MAC table settings (openconfig-network-instance fdb): config["mac-aging-time"] in seconds; absent = the default (300). */
 export const fdb = m => (ni(m).fdb ||= {config: {}}).config;
 

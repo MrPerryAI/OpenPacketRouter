@@ -23,7 +23,7 @@ test("l3 switch: show ip route and show arp work, with SVIs as connected routes"
 test("l3 switch: show vlan brief lists SVIs beside their VLAN, not as VLAN 1 ports", () => {
   const s = priv(load("l3-switch"), "SW1");
   const j = s.exec("show vlan brief | json").json;
-  assert.ok(!j.vlans.some(v => v.vlan === 1), "no phantom VLAN 1");
+  assert.deepEqual(j.vlans.find(v => v.vlan === 1).accessPorts, [], "VLAN 1 always exists, but the SVI and the VLAN 10 port are not its ports");
   const v10 = j.vlans.find(v => v.vlan === 10);
   assert.deepEqual([v10.accessPorts, v10.svi, v10.address], [["p1"], "vlan10", "10.0.10.1/24"]);
   assert.match(s.exec("show vlan brief").output, /vlan10 10\.0\.10\.1\/24/);

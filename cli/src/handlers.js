@@ -68,6 +68,8 @@ function ospfNoNet(ctx, p) {
 import {MANAGEMENT_HANDLERS} from "./management.js";
 import {UNDO_HANDLERS, aclRule} from "./undo.js";
 import {PORTSEC_HANDLERS} from "./portsec.js";
+import {VLAN_HANDLERS} from "./vlans.js";
+import {CDP_HANDLERS} from "./cdp.js";
 const numberedList = (ctx, number) => {
   const service = M.services(ctx.model);
   return ((service.acl ||= {lists: {}}).lists[number] ||= []);
@@ -77,6 +79,8 @@ export const HANDLERS = {
   ...MANAGEMENT_HANDLERS,
   ...UNDO_HANDLERS,
   ...PORTSEC_HANDLERS,
+  ...VLAN_HANDLERS,
+  ...CDP_HANDLERS,
   "classic.ospf-network": (ctx, [address, wildcard, area], mode) => {
     const prefix = wildcardPrefix(address, wildcard);
     if (mode === "remove") {
@@ -267,42 +271,6 @@ export const HANDLERS = {
   "static.default": (ctx, [via]) => HANDLERS["static.add"](ctx, ["0.0.0.0/0", via]),
   "static.no-default": ctx => { need(M.statics(ctx.model)["0.0.0.0/0"], "There is no default gateway"); delete M.statics(ctx.model)["0.0.0.0/0"]; },
 
-  // ---- switch ports (openconfig-vlan switched-vlan)
-  "switchport.mode": (ctx, args, mode) => {
-    const c = M.switchedVlan(curIface(ctx));
-    if (mode === "access") { c["interface-mode"] = "ACCESS"; c["access-vlan"] ??= 1; delete c["trunk-vlans"]; delete c["native-vlan"]; delete c["strict-allowed"]; }
-    else { c["interface-mode"] = "TRUNK"; c["trunk-vlans"] ??= [1]; delete c["access-vlan"]; }
-  },
-  "switchport.access-vlan": (ctx, [v]) => {
-    const c = M.switchedVlan(curIface(ctx));
-    need(c["interface-mode"] !== "TRUNK", "This port is a trunk: set switchport mode access first");
-    c["interface-mode"] = "ACCESS"; c["access-vlan"] = v;
-  },
-  "switchport.no-access-vlan": ctx => { const c = M.switchedVlan(curIface(ctx)); if (c["interface-mode"] === "ACCESS") c["access-vlan"] = 1; },
-  "switchport.trunk-allowed": (ctx, [list], op) => {
-    const c = M.switchedVlan(curIface(ctx));
-    need(c["interface-mode"] === "TRUNK", "Set switchport mode trunk first");
-    const current = c["trunk-vlans"];
-    const wasStrict = c["strict-allowed"];
-    const native = c["native-vlan"];
-    if (op || (native !== undefined && !list.includes(native))) c["strict-allowed"] = true;
-    const allowed = op && !wasStrict && native !== undefined ? [...new Set([...current, native])].sort((a, b) => a - b) : current;
-    if (op === "all") c["trunk-vlans"] = Array.from({length: 4094}, (_, index) => index + 1);
-    else if (op === "none") c["trunk-vlans"] = [];
-    else if (op === "add") c["trunk-vlans"] = [...new Set([...allowed, ...list])].sort((a, b) => a - b);
-    else if (op === "remove") {
-      const removed = new Set(list);
-      c["trunk-vlans"] = allowed.filter(id => !removed.has(id));
-    } else c["trunk-vlans"] = list;
-  },
-  "switchport.trunk-native": (ctx, [v]) => {
-    const c = M.switchedVlan(curIface(ctx));
-    need(c["interface-mode"] === "TRUNK", "Set switchport mode trunk first");
-    c["native-vlan"] = v;
-  },
-  "switchport.no-trunk-native": ctx => { delete M.switchedVlan(curIface(ctx))["native-vlan"]; },
-  "switchport.remove": ctx => { const ifc = curIface(ctx); if (ifc.ethernet) delete ifc.ethernet["switched-vlan"]; },
-
   // ---- spanning tree (openconfig-spanning-tree)
   "stp.enable": ctx => { if (!M.stpEnabled(ctx.model)) M.stpGlobal(ctx.model)["enabled-protocol"] = ["STP"]; },
   "stp.mode": (ctx, args, mode) => { M.stpGlobal(ctx.model)["enabled-protocol"] = [mode]; },
@@ -451,19 +419,6 @@ export const HANDLERS = {
   "dns.host": (ctx, [name, ip]) => { const s = M.services(ctx.model); s.dns ||= {enabled: false, hosts: {}}; s.dns.hosts[name] = ip; },
   "dns.no-host": (ctx, [name]) => { const d = M.services(ctx.model).dns; need(d && name in d.hosts, `No host entry for ${name}`); delete d.hosts[name]; },
 
-  // ---- VLAN names (openconfig-network-instance vlans)
-  "vlan.select": (ctx, [id]) => { const v = M.vlans(ctx.model); v[id] ||= {"vlan-id": +id, config: {"vlan-id": +id}}; ctx.s.vlan = +id; },
-  // The engine does not model a VLAN database that ports depend on (a port in VLAN 10 forwards whether or not VLAN 10 is defined), so a
-  // VLAN that still has ports cannot be deleted "inactive": it is refused until they are moved.
-  "vlan.no-vlan": (ctx, [id]) => {
-    need(+id !== 1, "VLAN 1 is the default VLAN and cannot be deleted");
-    const users = Object.entries(M.interfaces(ctx.model)).filter(([, i]) => { const sv = M.switchedVlan(i, false); return sv && (sv["interface-mode"] === "ACCESS" ? sv["access-vlan"] === +id : sv["native-vlan"] === +id); }).map(([n]) => n);
-    need(!users.length, `VLAN ${id} still has ports (${users.join(", ")}): move them to another VLAN first (this simulator does not model inactive VLANs)`);
-    need(M.vlans(ctx.model)[id], `VLAN ${id} is not defined`);
-    delete M.vlans(ctx.model)[id];
-  },
-  "vlan.name": (ctx, [name]) => { need(ctx.s.vlan, "No VLAN selected"); M.vlans(ctx.model)[ctx.s.vlan].config.name = name; },
-  "vlan.no-name": ctx => { need(ctx.s.vlan, "No VLAN selected"); delete M.vlans(ctx.model)[ctx.s.vlan].config.name; },
 
   // ---- DHCP server pools
   "dhcp.pool": (ctx, [name]) => {

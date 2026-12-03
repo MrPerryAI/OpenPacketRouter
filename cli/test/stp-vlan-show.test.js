@@ -21,8 +21,8 @@ test("show spanning-tree: timers, and one port in detail", () => {
 
 test("show vlan id: access ports, trunks and the SVI", () => {
   const s = sess("l3-switch", "SW1");
-  assert.deepEqual(s.exec("show vlan id 10 | json").json, {vlan: 10, name: "VLAN0010", accessPorts: ["p1"], trunkPorts: [{port: "tr0", native: false}], svi: "vlan10", address: "10.0.10.1/24", link: "up"});
-  assert.match(s.exec("show vlan id 99").output, /^VLAN 99 has no ports/);
+  assert.deepEqual(s.exec("show vlan id 10 | json").json, {vlan: 10, name: "VLAN0010", status: "active", accessPorts: ["p1"], inactivePorts: [], trunkPorts: [{port: "tr0", native: false}], svi: "vlan10", address: "10.0.10.1/24", link: "up"});
+  assert.match(s.exec("show vlan id 99").output, /^VLAN 99 is not in the VLAN database/);
   const plain = sess("vlans", "SW1").exec("show vlan id 10 | json").json;
   assert.ok(!("svi" in plain) && plain.accessPorts.length > 0);
 });

@@ -66,7 +66,8 @@ export function configLines(model, {kind, ports}) {
 
   if (sw) {
     const vl = M.vlans(model), ids = Object.keys(vl).sort((a, b) => a - b);
-    for (const id of ids) out.push(`vlan ${id}`, ...(vl[id].config?.name ? [` name ${vl[id].config.name}`] : []), "!");
+    if (M.vlanDbExplicit(model) && !M.services(model).hardware) out.push("vlan 1", "!");   // marks an explicit database (see vlans.js): a replay of the text makes it explicit too
+    for (const id of ids) out.push(`vlan ${id}`, ...(vl[id].config?.name ? [` name ${vl[id].config.name}`] : []), ...(vl[id].config?.status === "SUSPENDED" ? [" state suspend"] : []), ...(vl[id].config?.["openpacketrouter:shutdown"] ? [" shutdown"] : []), "!");
   }
 
   const og = M.ospf(model);
@@ -124,19 +125,24 @@ export function configLines(model, {kind, ports}) {
       if (M.lagOf(ifc)) out.push(` channel-group ${M.lagOf(ifc).slice(2)} mode active`);
       if (M.lacpInterval(model, name, false)?.interval === "FAST") out.push(" lacp rate fast");
       if (ifc["openpacketrouter:dhcp-snooping-trust"]) out.push(" ip dhcp snooping trust");
-      const sv = M.switchedVlan(ifc, false);
-      if (sv && sv["interface-mode"] === "ACCESS") {
-        out.push(" switchport mode access");
-        if (sv["access-vlan"] !== 1) out.push(` switchport access vlan ${sv["access-vlan"]}`);
-      } else if (sv && sv["interface-mode"] === "TRUNK") {
-        out.push(" switchport mode trunk");
+      const sv = M.switchedVlan(ifc, false), hwDefault = M.defaultPortMode(model) !== null;
+      if (sv) {
+        const mode = sv["interface-mode"];
+        const dyn = mode === "DYNAMIC_AUTO" ? "dynamic auto" : mode === "DYNAMIC_DESIRABLE" ? "dynamic desirable" : null, bearing = hwDefault || dyn || sv["openpacketrouter:nonegotiate"];
+        if (mode === "ACCESS") out.push(" switchport mode access"); else if (mode === "TRUNK") out.push(" switchport mode trunk"); else if (dyn) out.push(` switchport mode ${dyn}`);
+        if (sv["access-vlan"] !== undefined && sv["access-vlan"] !== 1 && (mode !== "TRUNK" || bearing)) out.push(` switchport access vlan ${sv["access-vlan"]}`);
+        if (sv["openpacketrouter:voice-vlan"] !== undefined) out.push(` switchport voice vlan ${sv["openpacketrouter:voice-vlan"]}`);
         const allowed = sv["trunk-vlans"];
-        if (sv["strict-allowed"] && allowed.length < 4094) {
-          out.push(" switchport trunk allowed vlan none");
-          if (allowed.length) out.push(" switchport trunk allowed vlan add " + formatVlanList(allowed));
-        } else out.push(" switchport trunk allowed vlan " + (allowed.length === 4094 && sv["strict-allowed"] ? "all" : formatVlanList(allowed) || "none"));
-        if (sv["native-vlan"] !== undefined) out.push(` switchport trunk native vlan ${sv["native-vlan"]}`);
+        if (allowed && (mode === "TRUNK" || bearing)) {
+          if (sv["strict-allowed"] && allowed.length < 4094) {
+            out.push(" switchport trunk allowed vlan none");
+            if (allowed.length) out.push(" switchport trunk allowed vlan add " + formatVlanList(allowed));
+          } else out.push(" switchport trunk allowed vlan " + (allowed.length === 4094 && sv["strict-allowed"] ? "all" : formatVlanList(allowed) || "none"));
+        }
+        if (sv["native-vlan"] !== undefined && (mode === "TRUNK" || bearing)) out.push(` switchport trunk native vlan ${sv["native-vlan"]}`);
+        if (sv["openpacketrouter:nonegotiate"]) out.push(" switchport nonegotiate");
       }
+      if (ifc["openpacketrouter:cdp-disabled"] && (kind === "router" || kind === "switch")) out.push(" no cdp enable");
       const ps = ifc["openpacketrouter:port-security"];
       if (ps) out.push(...portSecurityLines(ps));
       const sc = ifc["openpacketrouter:storm-control"]?.broadcast;
@@ -229,6 +235,12 @@ export function configLines(model, {kind, ports}) {
     out.push(...ripTimerLines(s.rip.timers, s.rip.splitHorizon));
     if (s.rip.triggered === false) out.push(" no triggered-updates");
     out.push("!");
+  }
+  if (kind === "router" || kind === "switch") {   // CDP (cdp.js): a hardware-model device runs it unless told otherwise; any other only after `cdp run`
+    const c = s.cdp, hw = !!s.hardware;
+    if (hw && !c) out.push("no cdp run", "!");
+    else if (!hw && c) out.push("cdp run", ...(c.timer !== undefined ? [`cdp timer ${c.timer}`] : []), ...(c.holdtime !== undefined ? [`cdp holdtime ${c.holdtime}`] : []), "!");
+    else if (hw && c && (c.timer !== undefined || c.holdtime !== undefined)) out.push(...(c.timer !== undefined ? [`cdp timer ${c.timer}`] : []), ...(c.holdtime !== undefined ? [`cdp holdtime ${c.holdtime}`] : []), "!");
   }
   if (s.lldp) {
     out.push("lldp run");

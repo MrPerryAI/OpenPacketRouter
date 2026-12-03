@@ -208,9 +208,10 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     const sel = Object.fromEntries(SELECTION.map(key => [key, m === "config" && s.mode !== m ? null : s[key]]));
     // In `interface range`, every interface command runs once per port, on the same copy of the model: all of them or none.
     const each = m === "config-if" && s.range ? s.range : [null];
+    const notes = [];   // a handler may return {out}: a line to tell the user about what it did on its own ("VLAN 30 does not exist: creating it")
     for (const port of each) {
       if (port) sel.iface = port;
-      try { h({model, s: sel, kind: kind(), device: s.device}, values, param); } catch (e) { return {out: `% ${port ? port + ": " : ""}${e.message}`}; }
+      try { const r = h({model, s: sel, kind: kind(), device: s.device}, values, param); if (r?.out) notes.push(r.out); } catch (e) { return {out: `% ${port ? port + ": " : ""}${e.message}`}; }
     }
     if (each[0]) sel.iface = s.iface;
     let changed = null;
@@ -219,6 +220,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       if (errs.length) return {out: errs.map(e => `% ${e}`).join("\n")};
       changed = "spec";
     }
+    if (notes.length) { Object.assign(s, sel); if (c.enter) s.mode = c.enter; else if (CONFIG_MODES.has(m)) s.mode = m; return {changed, out: [...new Set(notes)].join("\n")}; }
     if (name === "management.clock") backend.resetClock?.(s.device);
     Object.assign(s, sel);
     if (c.enter) s.mode = c.enter; else if (CONFIG_MODES.has(m)) s.mode = m;   // `do` (m is priv) leaves the config mode alone
@@ -296,7 +298,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     "session.clear": (values, what) => {
       if (!backend.clear) return {out: "% This backend keeps no live tables to clear."};
       const n = backend.clear(s.device, what);
-      const words = {nat: ["NAT translation", "NAT translations"], arp: ["neighbor entry", "neighbor entries"], mac: ["MAC address entry", "MAC address entries"], counters: ["counter", "counters"]}[what];
+      const words = {nat: ["NAT translation", "NAT translations"], arp: ["neighbor entry", "neighbor entries"], mac: ["MAC address entry", "MAC address entries"], counters: ["counter", "counters"], cdp: ["CDP neighbor", "CDP neighbors"], "cdp-counters": ["CDP counter set", "CDP counter sets"]}[what];
       return {out: `Cleared ${n} ${words[n === 1 ? 0 : 1]}.`, changed: "actions"};
     },
     "tools.ping": ([ip, options = ""]) => {
