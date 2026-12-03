@@ -42,7 +42,7 @@ class RipNgNet(v6.Net6):
         for (node, ifn) in self.ifmap: l3.sysctl(self.ns[node], f"net.ipv6.conf.{ifn}.keep_addr_on_down", 1)
         for (node, ifn), peer in sorted(self.ifmap.items()):
             f = f"{self.tmp2}/{node}-{ifn}.pcap"
-            p = subprocess.Popen(["ip", "netns", "exec", self.ns[node], "tcpdump", "-i", ifn, "-Q", "out", "-U", "-n", "-s", "0",
+            p = subprocess.Popen(["ip", "netns", "exec", self.ns[node], "tcpdump", "--immediate-mode", "-i", ifn, "-Q", "out", "-U", "-n", "-s", "0",
                                   "-Z", "root", "-w", f, "udp port 521"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             self.rcaps.append((f"{node}:{ifn}>{peer}", f, p))
         time.sleep(1.5)

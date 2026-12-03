@@ -5,7 +5,7 @@
  {"do": "udp", "src": "A", "dst": "10.2.0.10", "port": 9000},
  {"do": "udp", "src": "A", "dst": "10.2.0.10", "port": 5000},
  {"do": "ping", "src": "A", "dst": "10.1.0.1"},
- {"do": "ping", "src": "A", "dst": "10.2.0.99"},
+ {"do": "ping", "src": "A", "dst": "10.2.0.99", "settle": 3},
  {"do": "ping", "src": "S", "dst": "10.1.0.10"},
  {"do": "traceroute", "src": "A", "dst": "10.2.0.10"},
  {"do": "tcp", "src": "A", "dst": "10.2.0.10", "port": 80, "size": 100},

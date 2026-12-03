@@ -15,8 +15,15 @@ pairs, the switch is a Linux bridge), configured from the spec: state BACKUP, pr
   - the gratuitous ARPs on every cable direction (exact frames and exact counts). keepalived is pinned to one ARP
     per takeover (garp_master_repeat 1, no delayed second burst, no refresh), which is what the engine sends.
 
-Snapshots sit on plateaus (several seconds after each change), because the instant of a takeover differs by a
-fraction of a second between a real kernel under load and the engine.
+Phase alignment. The engine's clock starts when its routers start; keepalived needs a few hundred ms from exec to arming its
+first timers (more under load), so time zero on Linux is the moment every instance has logged "Entering BACKUP STATE", and after a
+cable comes back the steps run from the moment the daemon logs that again (it notices the interface a moment after the engine does).
+Snapshots then sit half an advert interval from every advert the engine sends (the first wait is 5.72 s: adverts at x.22, takeover
+adverts at x.83), the furthest from either edge, and the windows are short, because a keepalived timer under Docker on a Mac fires
+up to a few hundred ms late now and then (the VM is descheduled; seen up to 0.35 s) and the lateness adds up over a window.
+
+Capture. tcpdump runs with --immediate-mode: libpcap's TPACKET_V3 otherwise hands packets over in blocks after a 1 s timeout, so
+stopping the capture right after the last snapshot lost up to its last second of adverts (Linux "one advert fewer" in that window).
 
 Needs root, unshare, iproute2, tcpdump and keepalived; on a Mac run validate/docker/run.sh vrrp.
 """
@@ -69,11 +76,11 @@ class VrrpNet(l3.KernelNet):
         for n in self.talkers:
             for ifn in self.ifaces(n):
                 f = f"{self.tmp}/{n['name']}-{ifn}.pcap"
-                p = subprocess.Popen(["ip", "netns", "exec", self.ns[n["name"]], "tcpdump", "-i", ifn, "-Q", "out", "-U", "-n", "-s", "0", "-Z", "root", "-w", f, "ip proto 112 or arp"],
+                p = subprocess.Popen(["ip", "netns", "exec", self.ns[n["name"]], "tcpdump", "--immediate-mode", "-i", ifn, "-Q", "out", "-U", "-n", "-s", "0", "-Z", "root", "-w", f, "ip proto 112 or arp"],
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 self.caps.append((f"{n['name']}:{ifn}>{self.ifmap[(n['name'], ifn)]}", f, p))
         time.sleep(1.5)
-        self.t0 = time.time()
+        self.logs = {}
         for n in self.talkers:
             g = n["vrrp"][0]; conf = f"{self.tmp}/{n['name']}.conf"
             if os.environ.get("VRRP_RENDER") == "cli": Path(conf).write_text(self.cli_conf(n))
@@ -94,9 +101,22 @@ vrrp_instance VI_1 {{
   }}
 }}
 """)
+            self.logs[n["name"]] = f"{self.tmp}/{n['name']}.log"
             self.procs.append(subprocess.Popen(["ip", "netns", "exec", self.ns[n["name"]], "keepalived", "-f", conf, "-n", "-l", "-P",
                                                 "-p", f"{self.tmp}/{n['name']}.pid", "-r", f"{self.tmp}/{n['name']}.vrrp.pid"],
-                                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+                                               stdout=open(self.logs[n["name"]], "w"), stderr=subprocess.STDOUT))
+        # The engine's clock starts when its routers do; keepalived takes a few hundred ms (more under load) from exec to arming its
+        # first timers, so time zero is the moment every instance has logged that it entered BACKUP, which is what an operator sees.
+        self.shifts = []; self.t0 = self.wait_ready()
+
+    def wait_ready(self):
+        ready = {}; end = time.time() + 20
+        while len(ready) < len(self.logs) and time.time() < end:
+            for name, f in self.logs.items():
+                if name not in ready and "Entering BACKUP STATE" in Path(f).read_text(errors="replace"): ready[name] = time.time()
+            time.sleep(0.002)
+        if len(ready) < len(self.logs): raise RuntimeError(f"keepalived did not start: {sorted(set(self.logs) - set(ready))}")
+        return max(ready.values())
 
     def cli_conf(self, n):
         """VRRP_RENDER=cli: the keepalived config comes only from the device CLI's Linux backend (opr-cli --render linux), not from this
@@ -124,13 +144,26 @@ vrrp_instance VI_1 {{
 
     def link(self, ref, up):
         node, ifn = ref.split(":")
+        seen = Path(self.logs[node]).read_text(errors="replace").count("Entering BACKUP STATE") if node in self.logs else 0
         l3.sh("ip", "-n", self.ns[node], "link", "set", ifn, "up" if up else "down")
+        if up and node in self.logs:
+            # Like the start: the engine restarts the router's timers at the instant the cable comes back, keepalived a moment later (its
+            # netlink reflector reports the interface up, then the instance enters BACKUP and arms its timers). The steps after this run
+            # on the daemon's clock, i.e. from that moment, as they did from the start.
+            t_up = time.time(); end = t_up + 5
+            while time.time() < end and Path(self.logs[node]).read_text(errors="replace").count("Entering BACKUP STATE") <= seen: time.sleep(0.002)
+            self.shifts.append((t_up, time.time() - t_up))
+
+    def clock(self, wall=None):
+        """Seconds on the daemons' clock at wall time `wall` (now): since every instance was ready, less each link-up reaction delay."""
+        wall = time.time() if wall is None else wall
+        return wall - self.t0 - sum(d for w, d in self.shifts if w <= wall)
 
     def packets(self):
         for _, _, p in self.caps: p.terminate()
         for _, _, p in self.caps: p.wait()
         out = []
-        for cable, f, _ in self.caps: out += [{**pkt, "cable": cable, "t": pkt["t"] - self.t0} for pkt in read_pcap(f) if pkt["t"] >= self.t0]
+        for cable, f, _ in self.caps: out += [{**pkt, "cable": cable, "t": self.clock(pkt["t"])} for pkt in read_pcap(f) if pkt["t"] >= self.t0]
         return sorted(out, key=lambda p: p["t"])
 
     def close(self):
@@ -146,17 +179,17 @@ def kernel_run(name):
     try:
         for s in steps:
             if "wait" in s:
-                clock += s["wait"]; time.sleep(max(0.0, k.t0 + clock - time.time()))
+                clock += s["wait"]; time.sleep(max(0.0, clock - k.clock()))
             elif "linkDown" in s: k.link(s["linkDown"], False)
             elif "linkUp" in s: k.link(s["linkUp"], True)
             elif "snapshot" in s:
-                e = {"t": time.time() - k.t0, "snapshot": s["snapshot"], "states": {n["name"]: "master" if k.is_master(n) else "not master" for n in k.talkers}}
+                e = {"t": k.clock(), "snapshot": s["snapshot"], "states": {n["name"]: "master" if k.is_master(n) else "not master" for n in k.talkers}}
                 if s.get("ping"): e["ping"] = k.ping(*s["ping"])
                 out.append(e)
-        frames = k.packets()
+        frames = k.packets(); shifts = list(k.shifts)
     finally:
         k.close()
-    return {"steps": out, "frames": frames}
+    return {"steps": out, "frames": frames, "shifts": shifts}
 
 
 def inner():
@@ -222,6 +255,10 @@ def main():
         eng = json.loads(l3.sh("node", str(ROOT / "engine" / "tools" / "run_vrrp.mjs"), str(netfile(name)), str(HERE / f"{name}.steps.json")))
         kr = kern[name]
         pe, pk = phases(eng), phases(kr)
+        if os.environ.get("VRRP_DEBUG"):   # every advert's time per cable, both sides, and the snapshot times
+            for side, run in (("engine", eng), ("linux", kr)):
+                print(name, side, "snapshots", [round(x["t"], 3) for x in run["steps"]], "shifts", run.get("shifts"))
+                for c in sorted({f["cable"] for f in run["frames"]}): print("  ", c, [round(f["t"], 3) for f in run["frames"] if f["cable"] == c and f.get("kind") != "arp"])
         assert len(pe) == len(pk), f"{name}: engine has {len(pe)} snapshots, keepalived run {len(pk)}"
         prev_t = 0.0; prev_masters = set()
         for (es, ewin), (ks, kwin) in zip(pe, pk):
@@ -240,7 +277,8 @@ def main():
                          f' · adverts compared over whole intervals: {sum(aligned_counts([f for f in ewin if f.get("kind") != "arp"], *span).values())} (Linux {sum(aligned_counts([f for f in kwin if f.get("kind") != "arp"], *span).values())}); raw in window, not compared: {sum(len(v) for v in ef.values())} (Linux {sum(len(v) for v in kf.values())})' + (f' · Linux race replies left out: {len(skipped)}' if skipped else ''), "yes" if ok else "NO"))
             if not ok:
                 detail[f'{name}: {es["snapshot"]}'] = {"engine": {"states": es["states"], "ping": es.get("ping"), "adverts": {c: [len(v), sorted(set(v))] for c, v in ef.items()}, "arp": {c: [len(v), sorted(set(v))] for c, v in ea.items()}},
-                                                    "linux": {"race replies left out": len(skipped), "states": ks["states"], "ping": ks.get("ping"), "adverts": {c: [len(v), sorted(set(v))] for c, v in kf.items()}, "arp": {c: [len(v), sorted(set(v))] for c, v in ka.items()}}}
+                                                    "times (engine | linux, s on each side's clock)": {c: [[round(f["t"], 3) for f in ewin if f["cable"] == c and f.get("kind") != "arp"], [round(f["t"], 3) for f in kwin if f["cable"] == c and f.get("kind") != "arp"]] for c in sorted(set(ef) | set(kf))},
+                                                    "linux": {"race replies left out": len(skipped), "link-up reaction delays": [round(d, 3) for _, d in kr.get("shifts", [])], "states": ks["states"], "ping": ks.get("ping"), "adverts": {c: [len(v), sorted(set(v))] for c, v in kf.items()}, "arp": {c: [len(v), sorted(set(v))] for c, v in ka.items()}}}
     md = ["| Network | Snapshot | Master (engine) | Host reaches virtual address | Checks | Match |", "|---|---|---|---|---|---|"]
     md += [f"| {a} | {b} | {c} | {d} | {e} | {f} |" for a, b, c, d, e, f in rows]
     (HERE / "results.md").write_text("\n".join(md) + "\n")

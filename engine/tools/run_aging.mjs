@@ -8,6 +8,9 @@
 //        {"lacp": [switch, ...]} each channel member's carrier and LACP state bytes;
 //        {"bpdus": true} the kinds (or "mark": start a new window, report nothing) of BPDU each cable direction carried since the last one; a ping's "frames": "data" leaves STP frames out;
 //        topology-change flag, whether a TCN is unacknowledged, and the MAC aging time in force.
+// Any step may carry "at": the engine runs to that time first, then does the step (validate/tcn passes the instants the kernel
+// side really did each step, so a step it reached late is late here too); a ping's "until" closes its window at that time instead of
+// after "settle". Steps without "at" run where the previous one left off, as before.
 import fs from "node:fs";
 import {Network, ping} from "../src/index.js";
 
@@ -28,6 +31,7 @@ const kindOf = f => f.type === "lacpdu" ? `lacp-${f.lacpdu.actor.state}-${f.lacp
 net.taps.add((node, ifname, frame) => { const p = node.ifaces[ifname].peer, k = `${node.name}:${ifname}>${p.node.name}:${p.name}`; if (!sent.has(k)) sent.set(k, []); sent.get(k).push(kindOf(frame)); if (kindOf(frame) !== "data") { if (!times.has(k)) times.set(k, []); times.get(k).push([+net.time.toFixed(2), kindOf(frame)]); } });
 const window = who => { const w = {}; for (const [k, v] of sent) { w[k] = v.slice(marks[who].get(k) || 0); marks[who].set(k, v.length); } return w; };
 for (const s of JSON.parse(fs.readFileSync(stepsFile, "utf8"))) {
+  if (s.at !== undefined && s.at > net.time) net.run(s.at);
   if (s.flush) net.flushCaches();
   else if (s.gcReset) { net._start(); for (const n of net.nodes.values()) if (n.kind === "switch") n.setAgingTime(n.agingTime); }
   else if (s.link) net.setLink(s.link.end, !!s.link.up);
@@ -39,7 +43,7 @@ for (const s of JSON.parse(fs.readFileSync(stepsFile, "utf8"))) {
   else if (s.ping) {
     const before = net.snapshot(); window("ping");
     const r = ping(net, s.ping[0], s.ping[1], {timeout: 2});
-    net.run(net.time + (s.settle ?? 1));
+    net.run(s.until !== undefined ? s.until : net.time + (s.settle ?? 1));
     let frames;   // "frames": "data" counts only non-STP frames (BPDUs share the cables); false compares none
     if (s.frames === "data") { frames = {}; for (const [k, v] of Object.entries(window("ping"))) if (v.includes("data")) frames[k] = v.filter(x => x === "data").length; }
     else frames = net.diff(before);

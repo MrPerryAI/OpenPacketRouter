@@ -81,7 +81,7 @@ def kernel_run(name):
                 for n in spec["nodes"]:
                     if (n.get("services") or {}).get("dhcpRelay"):
                         for ifn in n["ifaces"]:
-                            caps.append((f"{n['name']}:{ifn}", subprocess.Popen(["ip", "netns", "exec", k.ns[n["name"]], "tcpdump", "-l", "-n", "-e", "-i", ifn],
+                            caps.append((f"{n['name']}:{ifn}", subprocess.Popen(["ip", "netns", "exec", k.ns[n["name"]], "tcpdump", "--immediate-mode", "-l", "-n", "-e", "-i", ifn],
                                                                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)))
                 time.sleep(0.5)
             r = k.act(a); time.sleep(a.get("settle", 1)); after = k.counters()

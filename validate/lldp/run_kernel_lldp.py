@@ -79,14 +79,14 @@ class LldpNet(l3.KernelNet):
         for n in self.talkers:
             for ifn in self.ifaces(n):
                 f = f"{self.tmp}/{n['name']}-{ifn}.pcap"
-                p = subprocess.Popen(["ip", "netns", "exec", self.ns[n["name"]], "tcpdump", "-i", ifn, "-Q", "out", "-U", "-n", "-s", "0", "-Z", "root", "-w", f, "ether proto 0x88cc"],
+                p = subprocess.Popen(["ip", "netns", "exec", self.ns[n["name"]], "tcpdump", "--immediate-mode", "-i", ifn, "-Q", "out", "-U", "-n", "-s", "0", "-Z", "root", "-w", f, "ether proto 0x88cc"],
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 self.caps.append((f"{n['name']}:{ifn}>{self.ifmap[(n['name'], ifn)]}", f, p))
         for n in spec["nodes"]:     # and what a forwarding switch sends out of its ports
             if n["kind"] != "switch": continue
             for ifn in self.ifaces(n):
                 f = f"{self.tmp}/{n['name']}-{ifn}.pcap"
-                p = subprocess.Popen(["ip", "netns", "exec", self.ns[n["name"]], "tcpdump", "-i", ifn, "-Q", "out", "-U", "-n", "-s", "0", "-Z", "root", "-w", f, "ether proto 0x88cc"],
+                p = subprocess.Popen(["ip", "netns", "exec", self.ns[n["name"]], "tcpdump", "--immediate-mode", "-i", ifn, "-Q", "out", "-U", "-n", "-s", "0", "-Z", "root", "-w", f, "ether proto 0x88cc"],
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 self.caps.append((f"{n['name']}:{ifn}>{self.ifmap[(n['name'], ifn)]}", f, p))
         time.sleep(1.5)

@@ -42,7 +42,7 @@ class SpanNet(Net):
         for n in spec["nodes"]:
             for s in (n.get("monitor") or {}).values():
                 f = f"{self.tmp}/{n['name']}-{s['destination']}.pcap"
-                self.procs.append(subprocess.Popen(["ip", "netns", "exec", self.ns[n["name"]], "tcpdump", "-i", s["destination"], "-Q", "out", "-U", "-n", "-s", "0", "-Z", "root", "-w", f, "arp or ip"],
+                self.procs.append(subprocess.Popen(["ip", "netns", "exec", self.ns[n["name"]], "tcpdump", "--immediate-mode", "-i", s["destination"], "-Q", "out", "-U", "-n", "-s", "0", "-Z", "root", "-w", f, "arp or ip"],
                                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
                 self.caps.append((f"{n['name']}:{s['destination']}>{self.ifmap[(n['name'], s['destination'])]}", f))
         time.sleep(1.5)

@@ -105,11 +105,15 @@ def main() -> int:
     topo = S["1-baseline"][1]
     delays = cable_delays(topo)
     D, H = first_arrivals(topo, delays, SRC)
-    seen = {}
-    for t, i in raw["1-baseline"]["tx"]:
-        seen.setdefault(i, t)
-    pairs = [(seen[i] - D[i], H[i]) for i in seen if H[i] > 0]
-    overhead = max(0.0, sum(x * h for x, h in pairs) / sum(h * h for _, h in pairs))
+    def hop_overhead(run):
+        seen = {}
+        for t, i in run["tx"]:
+            seen.setdefault(i, t)
+        pairs = [(seen[i] - D[i], H[i]) for i in seen if H[i] > 0]
+        return max(0.0, sum(x * h for x, h in pairs) / sum(h * h for _, h in pairs))
+    # The cost of one hop is a property of the host, but any single run can include a scheduling stall (the Docker VM on a Mac is
+    # descheduled for tens of ms now and then), which would inflate it 100-fold: take the median of five loop-free runs.
+    overhead = float(np.median([hop_overhead(raw["1-baseline"])] + [hop_overhead(run_in_namespace("1-baseline")) for _ in range(4)]))
     out["overhead_ms_per_hop"] = overhead * 1e3
 
     for name, (seconds, src) in RUNS.items():
