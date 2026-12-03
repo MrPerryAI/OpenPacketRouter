@@ -172,7 +172,7 @@
         "startupConfig": {"$ref": "#/$defs/startupConfig"},
         "shutdown": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}, "description": "interfaces turned off by the administrator (a switch: VLAN interfaces and port-channels; a switch's ports use blocked)"},
         "descriptions": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1, "pattern": "^[^\\r\\n]+$"}, "description": "one-line notes per interface; no behaviour"},
-        "model": {"type": "string", "description": "A hardware model with fixed ports (S8, S24, L3-24, R2, R4, PC, LAPTOP, SERVER; engine/src/models.js). Its ports exist from the start, cabled or not, with the standard names (FastEthernet0/1, GigabitEthernet0/1, Serial0/1/0); an uncabled port is notconnect. Its autoMdix default applies unless the node says otherwise"},
+        "model": {"type": "string", "description": "A hardware model with fixed ports (S8, S24, L3-24, R2, R4, PC, LAPTOP, SERVER, IP-PHONE; engine/src/models.js). Its ports exist from the start, cabled or not, with the standard names (FastEthernet0/1, GigabitEthernet0/1, Serial0/1/0); an uncabled port is notconnect. Its autoMdix default applies unless the node says otherwise"},
         "autoMdix": {"type": "boolean", "description": "true: this device's ports adapt to the cable, so a straight or crossover copper cable works either way (default false; for a node with a model, the model's default: true on switches and routers)"},
         "ethernet": {"type": "object", "additionalProperties": {"type": "object", "minProperties": 1, "additionalProperties": false,
           "properties": {"speed": {"enum": [10, 100, 1000]}, "duplex": {"enum": ["half", "full"]}}}},

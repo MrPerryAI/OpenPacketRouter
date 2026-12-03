@@ -435,6 +435,7 @@ export function validateSpec(spec) {
     if (!dup) ifaces.set(n.name, {kind: n.kind, ifaces: new Set([...names.filter(x => !subifs.has(x)), ...parents, ...mp]), virtual: new Set(n.kind === "switch" ? names : subifs), model: mp.length ? n.model : null});
     if (mp.length && n.kind !== "switch") for (const x of [...names.filter(x => !subifs.has(x)), ...parents]) if (!mp.includes(x))
       err(`${p}.ifaces.${x}`, `node "${n.name}": "${x}" is not a port of model ${n.model} (its ports: ${portSummary(n.model)})`);
+    if (n.model === "IP-PHONE" && names.length) err(`${p}.ifaces`, `node "${n.name}": an IP phone takes no interfaces: its address always comes from DHCP in the voice VLAN it learns from the switch's CDP (engine/src/phone.js)`);
     for (const x of subifs) {
       const vid = +x.match(SUBIF_RE)[2];
       if (!(vid >= 1 && vid <= 4094)) err(`${p}.ifaces.${x}`, `node "${n.name}": subinterface ${x}: VLAN ${vid} is not 1-4094`);

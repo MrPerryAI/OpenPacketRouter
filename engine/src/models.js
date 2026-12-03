@@ -73,6 +73,14 @@ export const MODELS = {
     about: "One Fast Ethernet network port, like the desktop PC.",
     groups: [{type: "FastEthernet", prefix: "", first: 0, count: 1, media: "copper", speed: 100, role: "nic"}],
   },
+  "IP-PHONE": {
+    kind: "host", title: "IP phone", autoMdix: true, phone: true,
+    about: "A desk IP phone (teaching model): FastEthernet0 goes to the switch, FastEthernet1 to a PC behind it. It learns its voice VLAN from the switch's CDP, gets an address by DHCP in that VLAN, and passes the PC's traffic through untagged. It registers no calls; it models the network side only.",
+    groups: [
+      {type: "FastEthernet", prefix: "", first: 0, count: 1, media: "copper", speed: 100, role: "uplink"},
+      {type: "FastEthernet", prefix: "", first: 1, count: 1, media: "copper", speed: 100, role: "pc"},
+    ],
+  },
   SERVER: {
     kind: "server", title: "Server", autoMdix: false,
     about: "One Gigabit Ethernet network card.",
