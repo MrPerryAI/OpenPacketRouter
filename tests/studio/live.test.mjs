@@ -42,17 +42,36 @@ test("a configuration edit is applied to the running network: same Network objec
   assert.deepEqual([...net.nodes.values()].map(n => (n.arp ? n.arp.size : 0)), arp, "ARP caches were not flushed");
 });
 
-test("adding a cable changes the shape of the network: it is rebuilt and the scripted actions run again", () => {
+test("adding a device and a cable is applied live: the clock does not reset, the script is not run again, the new host boots fresh", () => {
   const {spec, actions} = lab("routed-lan-dns"), live = new Live({manual: true});
   live.build(spec, actions); live.advance(live.settleSeconds + 60);
-  const net = live.net, next = clone(spec);
+  const net = live.net, t = net.time, ran = live.actions.length, steps = live.steps.length, next = clone(spec);
   next.nodes.push({name: "EXTRA", kind: "host", ifaces: {eth0: "10.0.0.77/24"}});
   const sw = next.nodes.find(n => n.kind === "switch");
   next.links.push(["EXTRA:eth0", `${sw.name}:p9`]);
   const out = live.reconcile(next, new Set(), actions);
-  assert.equal(out.rebuilt, true); assert.notEqual(live.net, net);
-  live.advance(live.settleSeconds + 60);
-  assert.equal(live.actions.length, actions.length, "the script ran again on the new network");
+  assert.equal(out.rebuilt, false); assert.equal(out.shaped, true);
+  assert.equal(live.net, net); assert.equal(net.time, t, "the clock did not reset");
+  assert.equal(live.actions.length, ran, "the scripted actions already run did not run again");
+  assert.equal(live.steps.length >= steps, true, "the history is kept");
+  live.advance(30);
+  assert.equal(live.actions.length, ran, "and still have not");
+  live.run({do: "ping", src: "EXTRA", dst: "10.0.0.10"});
+  assert.equal(live.actions.at(-1).result.ok, true, "the new host reaches an old one through its new cable");
+  assert.ok(live.steps.some(s => s.from === "EXTRA" || s.to === "EXTRA"), "its frames are on the new cable");
+});
+
+test("removing a cable on a converged ring: the clock goes on, the MAC table survives, frames recorded on the cable keep their number", () => {
+  const {spec} = lab("loop-with-stp"), live = new Live({manual: true});
+  live.build(spec, [{do: "ping", src: "PC1", dst: "10.0.0.2"}]); live.advance(live.settleSeconds + 30);
+  const net = live.net, t = net.time, table = new Map(net.node("SW1").table);
+  const seen = live.steps.find(s => s.link === 3);   // a frame on the PC1 cable (the fourth one)
+  assert.ok(seen);
+  const next = clone(spec); next.links.splice(0, 1);
+  const out = live.reconcile(next, new Set());
+  assert.equal(out.rebuilt, false); assert.equal(live.net, net); assert.equal(net.time, t);
+  assert.equal(seen.link, 2, "the cable was renumbered, the recorded frame follows it");
+  assert.ok([...table].every(([k, p]) => net.node("SW1").table.get(k) === p || k.includes("") && p === "p1"), "SW1 keeps what it learned");
 });
 
 test("Simulation mode: the paused network moves one event at a time, background control traffic included", () => {
@@ -146,4 +165,37 @@ test("a paused PDU: injected, it is in flight (no result); each step moves the l
   assert.equal(rec.pending, false); assert.equal(rec.result.ok, true);
   assert.ok(rec.count >= 4, `ARP and echo frames were tagged to the PDU (${rec.count})`);
   assert.ok(live.steps.some(s => s.action === -1), "other traffic of the network was interleaved");
+});
+
+test("an action with `at` starts at that network time; one without keeps the old rule (after the previous ends, the first after the settle time)", () => {
+  const spec = {version: 1, nodes: [{name: "A", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}, {name: "B", kind: "host", ifaces: {eth0: "10.0.0.2/24"}}], links: [["A:eth0", "B:eth0"]]};
+  const live = new Live({manual: true}), p = extra => ({do: "ping", src: "A", dst: "10.0.0.2", ...extra});
+  live.build(spec, [p({at: 20}), p({}), p({at: 5}), {do: "wait", seconds: 2}]);
+  assert.equal(live.sim.scheduled, 4);
+  live.advance(4.9); assert.equal(live.actions.length, 0);
+  live.advance(0.2); assert.equal(live.actions.length, 1, "the third action, at 5 s, starts first");
+  assert.equal(live.actions[0].action.at, 5); assert.ok(live.actions[0].start >= 5 && live.actions[0].start < 5.01);
+  live.advance(20);
+  const at = (i, k) => live.actions.find(r => r.action === live.items[i].a);
+  const t = i => at(i).start;
+  assert.ok(t(0) >= 20 && t(0) < 20.01, "the first one in the list, at 20 s");
+  assert.ok(t(1) > t(0) + 1, "the one without `at` after it starts when that has ended (about a second later)");
+  assert.ok(t(3) > t(2) && t(3) < 8, "the wait after the one at 5 s starts when that has ended, not at the settle time or at 20 s");
+  assert.equal(live.sim.scheduled, 0);
+});
+
+test("editing a start time moves an action that has not started; one that has run keeps what it did", () => {
+  const spec = {version: 1, nodes: [{name: "A", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}, {name: "B", kind: "host", ifaces: {eth0: "10.0.0.2/24"}}], links: [["A:eth0", "B:eth0"]]};
+  const live = new Live({manual: true}), p = at => ({do: "ping", src: "A", dst: "10.0.0.2", at});
+  live.build(spec, [p(10), p(50)]);
+  assert.equal(live.updateScript(1, p(30)), true);
+  live.advance(31); assert.equal(live.actions.length, 2); assert.ok(live.actions[1].start >= 30 && live.actions[1].start < 30.01, "moved from 50 s to 30 s");
+  assert.equal(live.updateScript(0, p(99)), false, "already ran");
+});
+
+test("a scripted action whose `at` is invalid is refused", async () => {
+  const {validateActions} = await import("../../engine/src/spec.js");
+  assert.equal(validateActions([{do: "wait", seconds: 1, at: -1}]).ok, false);
+  assert.equal(validateActions([{do: "wait", seconds: 1, at: "soon"}]).ok, false);
+  assert.equal(validateActions([{do: "wait", seconds: 1, at: 12.5}]).ok, true);
 });

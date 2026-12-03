@@ -931,6 +931,7 @@ export function validateActions(actions, spec = null) {
     if (a.switch !== undefined && !(spec && Array.isArray(spec.nodes) ? spec.nodes.some(n => n && n.name === a.switch && n.kind === "switch") : typeof a.switch === "string")) errors.push({path: `${p}.switch`, message: `no switch named "${a.switch}"`});
     if (a.keepCaches !== undefined && typeof a.keepCaches !== "boolean") errors.push({path: `${p}.keepCaches`, message: "keepCaches must be true or false"});
     if (a.settle !== undefined && !(typeof a.settle === "number" && a.settle >= 0)) errors.push({path: `${p}.settle`, message: "settle must be seconds ≥ 0"});
+    if (a.at !== undefined && !(typeof a.at === "number" && Number.isFinite(a.at) && a.at >= 0)) errors.push({path: `${p}.at`, message: "at is a start time in seconds of network time, ≥ 0"});
   });
   return {ok: !errors.length, errors, warnings: []};
 }
@@ -982,6 +983,7 @@ export function runActions(spec, actions, {trace = false} = {}) {
   for (const a of actions) {
     mirrored = {};
     icmp6 = {};
+    if (a.at !== undefined && a.at > net.time) net.run(a.at);   // "at": the action starts at that network time (the same meaning as a step's `at` in engine/tools/run_aging.mjs); without it, where the last one ended
     if (!a.keepCaches) net.flushCaches();   // keepCaches: carry ARP caches and MAC tables over from the last action
     const before = net.snapshot(); const t0 = net.trace.length; const qBefore = queueStats(net);
     const result = ACTIONS[a.do].run(net, a);

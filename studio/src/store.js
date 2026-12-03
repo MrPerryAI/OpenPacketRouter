@@ -334,9 +334,10 @@ export function edit(spec, actions = state.actions, keepSessions = false, cut) {
   showErrors(v.warnings.map(w => `warning: spec ${w.path}: ${w.message}`).concat(dropped ? [`${dropped} action(s) no longer fit this network and were removed`] : []));
   const pos = {}; for (const n of spec.nodes) pos[n.name] = state.pos[n.name] || freeSpot();
   if (!keepSessions) for (const console of state.sessions.values()) disposeConsole(console);
+  else for (const [name, console] of state.sessions) if (!spec.nodes.some(n => n.name === name)) { disposeConsole(console); state.sessions.delete(name); }   // a device that was removed takes its console with it
   const old = state.spec, sel = state.selCable;
   set({pos, spec, actions: kept, cut: cut || remapCut(old, spec, state.cut), pending: null, picker: null, serialAsk: null, selCable: remapSel(old, spec, sel), selected: spec.nodes.some(n => n.name === state.selected) ? state.selected : null,
-    ...(keepSessions ? {} : {sessions: new Map(), console: null})});
+    ...(keepSessions ? (state.sessions.has(state.console) ? {} : {console: null}) : {sessions: new Map(), console: null})});
   saveLayout();
   rerun(); return true;
 }
@@ -398,7 +399,7 @@ export function addDevice(kind, model = state.models[kind], at = null) {
   set({pos: oldPos}); return null;
 }
 
-export function deleteLink(i) { edit(ed.removeLink(state.spec, i)); }
+export function deleteLink(i) { edit(ed.removeLink(state.spec, i), state.actions, true); }   // a cable pulled: the consoles stay open
 export function deleteConsole(i) { edit(ed.removeConsole(state.spec, i)); }
 
 // ---------------------------------------------------------------- cable mode: palette, port picker, rubber band, cable selection
@@ -421,7 +422,7 @@ export function escape() {
   return false;
 }
 
-export function deleteNode(name) { const r = ed.removeNode(state.spec, name, state.actions); edit(r.spec, r.actions); }
+export function deleteNode(name) { const r = ed.removeNode(state.spec, name, state.actions); edit(r.spec, r.actions, true); }
 
 /** A click (or Enter) on a device with the Delete or Cable tool. `anchor` is the device's box on screen: where the picker opens. */
 export function toolClick(name, anchor) {
@@ -461,7 +462,7 @@ export function confirmSerial(dce, clock = "") {
 function connect(a, b, opts) {
   try {
     const spec = ed.addLink(state.spec, a.node, b.node, a.port, b.port, opts);
-    if (!edit(spec)) return set(reset());
+    if (!edit(spec, state.actions, true)) return set(reset());   // a cable plugged in: the consoles stay open
     const l = state.spec.links[state.spec.links.length - 1], c = linkCable(l);
     set({cableMsg: `Cable attached from ${l[0]} to ${l[1]}` + (c !== "auto" ? ` (${cableInfo(c).label.toLowerCase()})` : "") + ". Pick the next device, or press Esc."});
   } catch (e) { showErrors([e.message]); set(reset()); }

@@ -207,7 +207,7 @@ frame counts don't depend on the order of actions — the same rule the Linux va
 | `dhcpRenew`, `dhcpRelease` | `src` | `iface` | `ipconfig /renew` and `/release`: renew the lease with its server (or ask for one when there is none); or send RELEASE and drop the address. Teaching model, not compared with Linux. |
 | `dhcpClear` | `src` | `ip` | `clear ip dhcp binding`: the server forgets its bindings (all, or the one for `ip`). |
 
-Every action also takes `settle` (seconds to let frames in flight land after the answer, default 1; 0 for `wait` and `macTable`) and `keepCaches` (true: do not flush ARP caches and MAC tables before this action).
+Every action also takes `at` (seconds of network time at which it starts, at least 0: the network runs until then first. Without `at` an action starts where the previous one ended. In Studio a lab opens cold, at t = 0: the first action without `at` starts once the network has had time to settle, each later one after the previous ends, and an action with `at` starts at that time whatever the others are doing), `settle` (seconds to let frames in flight land after the answer, default 1; 0 for `wait` and `macTable`) and `keepCaches` (true: do not flush ARP caches and MAC tables before this action).
 Features add action types with `registerAction(name, {required, run})`.
 
 ## Result (`openpacketrouter.result/1`)
