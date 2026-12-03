@@ -8,7 +8,8 @@ import {parseData, dumpYaml} from "../../engine/src/yaml.js";
 import {createSession} from "../../cli/src/index.js";
 import {wrapText} from "../../cli/src/pager.js";
 import {engineBackend, shutdownLinks} from "../../cli/src/backends/engine.js";
-import {simulate, analyse} from "./sim.js";
+import {Live} from "./live/project.js";
+import {canPause} from "../../engine/src/pdu.js";
 import {autoLayout} from "./layout.js";
 import * as ed from "./editor.js";
 import {EXAMPLES} from "./examples.js";
@@ -21,6 +22,7 @@ let state = {hidden: new Set(), sessions: new Map(), console: null, focusTick: 0
   step: -1, playing: false, speedExp: 0, speed: 1, selected: null, errors: [], tool: "select", placing: null, pending: null, cableType: "auto", picker: null, serialAsk: null, selCable: null, cableMsg: "", examples: [], labValue: "", guide: null, badge: [],
   shareMsg: "", hasAutosave: false, ready: false,
   models: {switch: "S24", router: "R2", host: "PC", server: "SERVER"},   // the hardware model the palette gives a new device of each kind ("" = generic: ports appear as you cable)
+  follow: false, clock: {running: false, scale: 1, lagging: false, t: 0},   // follow: the frame shown is the newest one as it happens (Realtime)
   ...simInit()};   // simulation mode: mode, simMs, inspect
 const listeners = new Set();
 export const getState = () => state;
@@ -36,7 +38,7 @@ const node = name => state.spec && state.spec.nodes.find(n => n.name === name);
 /** The device tables at the current frame, or at rest when no frame is selected. */
 export function currentState(S = state) {
   if (!S.sim) return null;
-  if (S.step >= 0 && S.sim.steps[S.step]) return S.sim.steps[S.step].state;
+  if (S.step >= 0 && S.sim.steps[S.step] && S.sim.steps[S.step].state) return S.sim.steps[S.step].state;   // the tables as that frame left (older frames keep none: the live ones show)
   return S.an ? S.an.devices : null;
 }
 
@@ -109,7 +111,7 @@ export function load(spec, actions = [], name = "") {
   backend.resetManagement();
   set({spec, actions: errs.length ? [] : actions, name, cut: new Set(), selected: null, selCable: null, pending: null, picker: null, serialAsk: null, cableMsg: "", sessions: new Map(), console: null, guide: null, badge: validatedAgainst(spec),
     pos: savedLayout(spec) || autoLayout(spec)});   // a guide belongs to the example it came with; loadExample shows it again
-  rerun(); loading = false;
+  rebuildLive(); loading = false;
   return true;
 }
 
@@ -192,16 +194,48 @@ export const chooseLab = i => { const ex = state.examples[+i]; if (!ex) return; 
 
 // ---------------------------------------------------------------- running the engine
 
-/** Run the engine again (after loading, or when a cable is cut or restored). */
-export function rerun() {
+// One live network per project (live/project.js). Loading (re)starts it; every other change is applied to it while it runs.
+const manualClock = typeof window !== "undefined" && !!window.__oprManualClock;   // tests: nothing moves unless a test advances the clock
+/** Tests only: `window.__oprWarmStart = true` opens a project settled (the old behaviour, live/project.js `warm`) so checks that are not about start-up need not wait for it. A user never sets it: a project opens cold. */
+const warmStart = () => typeof window !== "undefined" && !!window.__oprWarmStart;
+const live = new Live({manual: manualClock, onChange: () => syncLive()});
+let lastAnalysis = 0;
+/** Copy what the live network published into the page state (the analysis at most 4 times a second: it walks every device). */
+function syncLive(force = false) {
+  if (!live.net || !live.sim) return;
+  const t = Date.now(), patch = {sim: live.sim, clock: {running: live.running, scale: live.scale, lagging: !!live.clock?.lagging, t: live.net.time}};
+  if (force || t - lastAnalysis > 250 || !state.an) { patch.an = live.analysis(); lastAnalysis = t; }
+  if (state.mode === "realtime") patch.playing = live.running;
+  if (state.follow && state.mode === "realtime") { const n = newestShown(live.sim.steps); if (n !== state.step) patch.step = n; }
+  set(patch);
+}
+const newestShown = steps => { for (let i = steps.length - 1; i >= 0; i--) if (shown(state, steps[i])) return i; return -1; };
+live.onTrim(({trimmed}) => {   // older frames were dropped from the ring: every index moves down
+  const pin = state.inspect && state.inspect.pin;
+  set({step: Math.max(-1, state.step - trimmed), ...(pin !== null && pin !== undefined ? {inspect: {pin: pin - trimmed >= 0 ? pin - trimmed : null}} : {})});
+});
+
+/** Start the project's network from the spec and run its scripted actions on it (loading a lab, or a change that cannot be applied to a running network). */
+function rebuildLive() {
   stop();
-  const cut = [...state.cut];
-  let an = null, sim;
-  try {
-    an = analyse(state.spec, {cut, actions: state.actions});
-    sim = simulate(state.spec, state.actions, {cut});
-  } catch (e) { showErrors([String(e.message || e)]); sim = {actions: [], steps: [], routes: {}, final: {}}; }
-  set({an, sim, step: -1, inspect: null});
+  try { live.setScript(state.actions); live.build(state.spec, state.actions, state.cut, {warm: warmStart()}); }
+  catch (e) { showErrors([String(e.message || e)]); }
+  set({step: -1, inspect: null, follow: false});   // a loaded lab starts at the beginning of its history; "Live" follows the newest frame
+  syncLive(true);
+  if (state.mode === "realtime") live.start();
+  if (!loading) autosave();
+}
+
+/** Make the running network match the project (a configuration edit, a cable cut or restored). The network is not rebuilt unless its shape changed. */
+export function rerun() {
+  let r;
+  try { live.setScript(state.actions); r = live.reconcile(state.spec, state.cut); }
+  catch (e) { showErrors([String(e.message || e)]); return; }
+  if (r.rebuilt) {
+    set({step: -1, inspect: null});
+    if (state.mode === "realtime") live.start();
+  }
+  syncLive(true);
   if (!loading) autosave();
 }
 
@@ -231,7 +265,7 @@ export function addLoss(cable, nText) {
   const acts = state.actions.filter(a => !(a.do === "dropOnce" && a.cable === cable));
   const at = acts.findIndex(a => a.do === "tcp");
   acts.splice(at < 0 ? acts.length : at, 0, {do: "dropOnce", cable, dataSegment: n});
-  set({actions: acts}); showErrors([]); rerun();
+  set({actions: acts}); showErrors([]); rebuildLive();   // the loss sits before the first TCP action: the script runs again from the start
 }
 
 // ---------------------------------------------------------------- playback
@@ -240,28 +274,48 @@ export function goto(k) {
   const n = state.sim.steps.length;
   set({step: Math.max(-1, Math.min(n - 1, k))});
 }
+/** The learner moved through the recorded frames themselves: stop following the newest one (Realtime keeps running; "Live" follows again). */
+export function browse(k) { stop(); set({follow: false}); goto(k); }
+export function followLive() { set({follow: true}); syncLive(true); }
 export function setFilter(kind, on) {
   const hidden = new Set(state.hidden); if (on) hidden.delete(kind); else hidden.add(kind);
   set({hidden});
   const st = state.sim.steps[state.step];
   if (state.step >= 0 && st && !shown(state, st)) { stop(); goto(nextShown(-1)); }
 }
-export const setSpeed = exp => set({speedExp: +exp, speed: 2 ** +exp});
+/** Realtime speed: how many simulated seconds pass per real second (1x is real time). */
+export const setSpeed = exp => { const e = +exp; set({speedExp: e, speed: 2 ** e}); live.setScale(2 ** e); };
 const interval = () => state.mode === "sim" ? state.simMs : 900 / state.speed;   // Simulation mode steps at its own interval
 let timer = null;
+/** One more frame at the live edge: ask the running network for its next event that puts a frame on a cable (Simulation mode's capture). */
+function captureNext() {
+  for (let k = 0; k < 400; k++) {
+    if (!live.stepToNextFrame()) return null;
+    const n = nextShown(1); if (n !== null) return n;
+  }
+  return null;
+}
 export function play() {
-  if (!state.sim.steps.length) return;
-  if (nextShown(1) === null) goto(-1);
+  if (state.mode === "realtime") { live.start(); set({playing: true}); syncLive(true); return; }   // the clock runs: the network lives on its own
   set({playing: true});
-  const tick = () => { if (!state.playing) return; const nx = nextShown(1); if (nx === null) return stop(); goto(nx); timer = setTimeout(tick, interval()); };
+  const tick = () => { if (!state.playing) return; const nx = nextShown(1) ?? captureNext(); if (nx === null) return stop(); goto(nx); timer = setTimeout(tick, interval()); };
   tick();
 }
-export function stop() { clearTimeout(timer); if (state.playing) set({playing: false}); }
-export const togglePlay = () => state.playing ? stop() : play();
-export const stepForward = () => { stop(); const n = nextShown(1); if (n !== null) goto(n); };
-export const stepBack = () => { stop(); goto(nextShown(-1)); };
-export const toStart = () => { stop(); goto(-1); };
+export function stop() { clearTimeout(timer); if (state.playing && state.mode !== "realtime") set({playing: false}); }
+/** Realtime: freeze or resume the clock. Simulation: auto-play on or off. */
+export const togglePlay = () => {
+  if (state.mode === "realtime") { if (live.running) { live.pause(); set({playing: false}); } else play(); return; }
+  state.playing ? stop() : play();
+};
+export const stepForward = () => { stop(); const n = nextShown(1) ?? captureNext(); if (n !== null) { if (state.mode === "realtime" && n < state.sim.steps.length - 1) set({follow: false}); goto(n); } };
+export const stepBack = () => { stop(); set({follow: false}); goto(nextShown(-1)); };
+export const toStart = () => { stop(); set({follow: false}); goto(-1); };
 export const playbackInterval = interval;
+/** Fast forward: move the network `seconds` of simulated time at once (its frames are recorded like any other). */
+export function fastForward(seconds) { live.advance(+seconds || 0); syncLive(true); }
+/** The live network (the console, the tests and the logging layer attach to it). */
+export const liveNetwork = () => live.net;
+export const liveBus = () => live.bus;
 
 // ---------------------------------------------------------------- selection, dragging, editing
 
@@ -461,34 +515,31 @@ export function editField(n, field, value, key) {
  * NAT, LLDP, LACP, snooping, IPv6, SVI routes, ARP, NTP and syslog) for the frame being shown, or for the network at rest when no
  * frame is selected. It is the same moment the device panel reads, so `show` and the panel always agree.
  */
-export function cliState(dev, S = state) {
-  const frame = S.step >= 0 && S.sim && S.sim.steps[S.step];
-  const all = (frame && frame.cli) || (S.an && S.an.cli) || {};
-  return all[dev] || {};
+export function cliState(dev) {
+  try { return JSON.parse(JSON.stringify(backend.state(dev) || {})); } catch { return {}; }   // the live network, now: a plain copy, the engine keeps editing its tables
 }
 
 const backend = engineBackend({
   spec: () => state.spec,
-  /** Keep a changed spec if it is still valid. CLI settings use stable topology IDs. */
+  logbus: live.bus,   // event and debug messages of the running network reach every console that is open on the device
+  /** Keep a changed spec if it is still valid, and apply it to the running network at once: the changed device restarts its protocols, nothing else is rebuilt. */
   setSpec(spec) {
     const v = validateSpec(spec); if (!v.ok) return v.errors.map(e => `${e.path}: ${e.message}`);
-    set({spec}); return [];
+    set({spec});
+    try { live.setScript(state.actions); const r = live.reconcile(spec, state.cut); if (r.rebuilt) { set({step: -1, inspect: null}); if (state.mode === "realtime") live.start(); } } catch (e) { return [String(e.message || e)]; }
+    return [];
   },
   get cut() { return state.cut; },
-  setCut(c) { set({cut: new Set(c)}); },   // a shutdown is not a cut: it is saved in the spec (spec.shutdown) and drawn from there
-  onReload(name) {
-    set({actions: [...state.actions, {do: "reload", src: name, current: true}]});
-    rerun();
-  },
-  state: dev => cliState(dev),
-  /** ping / traceroute from the console: added to the actions, so its frames play like any other. */
+  setCut(c) { set({cut: new Set(c)}); try { live.reconcile(state.spec, state.cut); } catch { /* shown by the next rerun */ } },   // a shutdown is not a cut: it is saved in the spec (spec.shutdown) and drawn from there
+  /** The console, the Config tab, the inspector and the Desktop all read and write this one network. */
+  network: () => live.net,
+  /** ping / traceroute from the console: runs on the live network and is added to the actions, so its frames play like any other. */
   run(action) {
-    if (action.do === "management" && state.an?.converged) action = {...action, readyAt: state.an.converged};
-    set({actions: [...state.actions, action]}); rerun();
-    const a = state.sim.actions.at(-1);
-    if (!a) return {ok: false, error: "simulation could not run"};
-    if (a.last >= a.first) goto(a.first);
-    return a.result;
+    set({actions: [...state.actions, action]}); live.setScript(state.actions);
+    const result = live.run(action);
+    const a = live.actions.at(-1);
+    if (a && a.last >= a.first && !state.follow) goto(a.first);
+    return result;
   },
 });
 
@@ -529,6 +580,8 @@ subscribe(() => {
   set({deviceWindows: windows});
 });
 export const deviceCli = name => createSession(backend, name);
+/** Event and debug messages go to the console log as they happen. The console's input line is separate from its log, so a message never lands in the middle of what is being typed (what `logging synchronous` does on a terminal). */
+function listenConsole(c) { c.cli.onMessage(m => { c.log += m.text + "\n"; touch(); }); }
 export const runDeviceAction = (name, action) => backend.run(name, action);
 /**
  * Send configuration to a device through its CLI, as a student would type it. All or nothing: when a command is refused, the commands that came
@@ -607,6 +660,7 @@ function greet(c) { if (c.cli.greeting) c.log += c.cli.greeting + "\n"; }
 export function windowConsole(name) {
   if (!state.sessions.has(name)) {
     const c = {cli: deviceCli(name), log: `${name} console: the OpenPacketRouter CLI. Type ? for help, Tab to complete, | json after a show command. Drag the title bar to move this window.\n\n`, at: 0};
+    listenConsole(c);
     greet(c);
     state.sessions.set(name, c);
     armConsoleIdle(c);
@@ -650,7 +704,7 @@ export const consolePrompt = c => c ? (c.more ? " --More-- " : c.cli.prompt()) :
 export function consoleEnter(line, name = state.console) {
   const c = state.sessions.get(name); if (!c) return;
   if (c.cli.closed) {
-    c.cli = deviceCli(name);
+    c.cli = deviceCli(name); listenConsole(c);
     greet(c); armConsoleIdle(c); touch();
     return;
   }
@@ -704,10 +758,22 @@ export function appendAction(action) {
   const v = validateActions([action], state.spec);
   if (!v.ok) { showErrors(v.errors.map(e => `action ${e.message}`)); return false; }
   showErrors([]);
-  set({actions: [...state.actions, action]}); rerun();
-  const a = state.sim.actions.at(-1);
-  if (a && a.last >= a.first) goto(a.first);
+  // Simulation mode: the PDU is put on the paused network and stays in flight (each Forward moves the whole network one step); its result
+  // is recorded when it ends. Realtime runs it to completion at once, as before.
+  if (state.mode === "sim" && canPause(action)) {
+    try { set({actions: [...state.actions, action]}); live.setScript(state.actions); live.inject(action); }
+    catch (e) { set({actions: state.actions.slice(0, -1)}); showErrors([String(e.message || e)]); return false; }
+    syncLive(true);
+  } else runActionsLive([action]);
+  const a = live.actions.at(-1);
+  if (a && a.last >= a.first && !state.follow) goto(a.first);
   return true;
+}
+/** Run injected actions on the live network (no rebuild, no cache flush) and add them to the action list. */
+function runActionsLive(list) {
+  set({actions: [...state.actions, ...list]}); live.setScript(state.actions);
+  for (const a of list) { try { live.run(a); } catch (e) { showErrors([String(e.message || e)]); break; } }
+  syncLive(true);
 }
 
 /** "Add PDU": one test packet from a device to an address: ping, udp (a datagram that wants an answer), tcp (a connection) or http (GET over TCP). */
@@ -721,7 +787,7 @@ export function addPdu({src, dst, proto, port, path}) {
 }
 
 /** The simulated time (s) the last action ended at: where a scheduled event can start from. */
-export const lastActionEnd = (S = state) => (S.sim && S.sim.actions.length ? S.sim.actions.at(-1).end || 0 : 0);
+export const lastActionEnd = () => (live.net ? live.net.time : 0);
 
 /** Scheduled events: wait N seconds, or take a cable end down / up at simulated time T (a wait is added to get there). */
 export function addEvent({kind, end, at, seconds}) {
@@ -739,7 +805,7 @@ export function addEvent({kind, end, at, seconds}) {
   list.push({do: "link", end, up: kind === "up"});
   for (const a of list) if (!validateActions([a], state.spec).ok) { showErrors(["That event is not valid for this network."]); return false; }
   showErrors([]);
-  set({actions: [...state.actions, ...list]}); rerun();
+  runActionsLive(list);
   return true;
 }
 
@@ -760,7 +826,14 @@ function simInit() {
   return {mode, simMs, inspect: null};
 }
 const remember = (k, v) => { try { localStorage.setItem(k, String(v)); } catch { /* ignore */ } };
-export function setMode(mode) { if (mode !== "sim" && mode !== "realtime") return; stop(); remember("studio-mode", mode); set({mode}); }
+/** Realtime: the network runs on its own (scaled real time) and the view follows it. Simulation: the SAME network is paused; the learner injects traffic and steps event by event. Nothing is rebuilt or lost by switching. */
+export function setMode(mode) {
+  if (mode !== "sim" && mode !== "realtime") return;
+  stop(); remember("studio-mode", mode); set({mode});
+  if (mode === "sim") { live.pause(); set({playing: false, follow: false}); }
+  else { live.start(); set({playing: live.running}); }
+  syncLive(true);
+}
 export function setSimInterval(ms) { const v = Math.max(100, Math.min(3000, +ms || 800)); remember("studio-sim-ms", v); set({simMs: v}); }
 /** "Inspect PDU" in the Simulation panel: the same inspector as a click on an envelope (state.inspect is {pin} or null, see openInspector). */
 export const inspectStep = i => i === null || i === undefined ? closeInspector() : openInspector(i);
@@ -793,12 +866,13 @@ export async function init() {
   set({examples: list, labValue: String(i), hasAutosave: !!readAutosave()});
   if (location.hash.startsWith(SHARE_PREFIX)) await loadShareHash(location.hash); else await loadExample(list[i]);
   set({ready: true});
+  if (state.mode === "realtime") live.start();
 }
 
 /** The page's test and scripting seam: window.studio. `S` always reads the current state; assigning to it patches the state. */
 export const api = {
   S: new Proxy({}, {get: (_, k) => state[k], set: (_, k, v) => { set({[k]: v}); return true; }, has: (_, k) => k in state, ownKeys: () => Object.keys(state), getOwnPropertyDescriptor: (_, k) => ({value: state[k], enumerable: true, configurable: true})}),
-  dumpYaml, edit, addDevice, armPlace, placeDevice, newBlankProject, cliSupports, runCli, addPdu, addEvent, configureDevice, servicesOf, cliState, setDeviceModel, setTool, restoreAutosave, shareHash, loadShareHash, specJson, closeTab, load, rerun, goto, play, stop, setMode, inspectStep, jumpToKind, setAllFilters, setSimInterval, select, toggleCut, chooseCable, cancelCable, toolClick, pickPort, selectCable, changeCable, deleteLink, deleteConsole, openConsole, runInConsole, openDeviceWindow, closeDeviceWindow, openDeviceDefault,
+  dumpYaml, edit, addDevice, armPlace, placeDevice, newBlankProject, cliSupports, runCli, addPdu, addEvent, configureDevice, servicesOf, cliState, setDeviceModel, setTool, restoreAutosave, shareHash, loadShareHash, specJson, closeTab, load, rerun, goto, play, stop, setMode, browse, followLive, fastForward, setSpeed, togglePlay, liveNetwork, liveBus, advance: sec => { live.advance(sec); syncLive(true); }, inspectStep, jumpToKind, setAllFilters, setSimInterval, select, toggleCut, chooseCable, cancelCable, toolClick, pickPort, selectCable, changeCable, deleteLink, deleteConsole, openConsole, runInConsole, openDeviceWindow, closeDeviceWindow, openDeviceDefault,
 };
 
 // === map visuals === (PDU inspector state: `inspect` is null when closed, else {pin}: pin is a step index, or null to follow playback)

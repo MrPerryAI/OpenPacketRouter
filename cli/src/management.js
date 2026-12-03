@@ -1,5 +1,5 @@
 // Model edits and replayable output for the device-management commands.
-import {management as wire, spec as format} from "./engine-modules.js";
+import {management as wire, spec as format, logbus as bus} from "./engine-modules.js";
 import {clone} from "./model.js";
 
 const {credentialDigest, defaultHostname, encodeText, decodeText, obscurePassword, revealPassword, sshReady} = wire;
@@ -10,7 +10,45 @@ const lineSettings = ({model, s}) => ensure(model)[s.line];
 const verifyRemoteLine = (s, label) => { if (s.line !== "vty") throw new Error(`${label} applies to VTY lines`); };
 const months = "January February March April May June July August September October November December".split(" ");
 
+// Logging (management.logging in the spec): console level, buffer, syslog hosts, trap level, timestamps. Values equal to the device's factory
+// defaults are not stored, so an untouched device has no `logging` key and the running configuration stays short.
+const LOGGING = bus.LOGGING_DEFAULTS;
+const loggingOf = model => ensure(model).logging ||= {};
+function tidyLogging(model) {
+  const m = ensure(model), l = m.logging; if (!l) return;
+  if (l.console === LOGGING.console) delete l.console;
+  if (l.buffered && l.buffered !== false && l.buffered.size === LOGGING.buffered.size && l.buffered.level === LOGGING.buffered.level) delete l.buffered;
+  if (l.timestamps === LOGGING.timestamps) delete l.timestamps;
+  if (l.trap === LOGGING.trap) delete l.trap;
+  if (l.hosts && !l.hosts.length) delete l.hosts;
+  if (!Object.keys(l).length) delete m.logging;
+}
+const levelWord = n => bus.levelName(n);
+
 export const MANAGEMENT_HANDLERS = {
+  "logging.console": ({model}, [level]) => { loggingOf(model).console = level ?? LOGGING.console; tidyLogging(model); },
+  "logging.console-off": ({model}) => { loggingOf(model).console = "off"; },
+  "logging.buffered": ({model}, values, form = "default") => {
+    const l = loggingOf(model), cur = l.buffered && l.buffered !== false ? l.buffered : LOGGING.buffered;
+    l.buffered = form === "size" ? {size: values[0], level: cur.level} : form === "size-level" ? {size: values[0], level: values[1]}
+      : form === "level" ? {size: cur.size, level: values[0]} : {...LOGGING.buffered};
+    tidyLogging(model);
+  },
+  "logging.buffered-off": ({model}) => { loggingOf(model).buffered = false; },
+  "logging.host": ({model}, [address]) => {
+    const l = loggingOf(model), hosts = l.hosts ||= [];
+    if (hosts.includes(address)) return;
+    if (hosts.length >= 4) throw new Error("At most four syslog servers.");
+    hosts.push(address);
+  },
+  "logging.host-off": ({model}, [address]) => {
+    const l = model["openpacketrouter:management"]?.logging;
+    if (!l?.hosts?.includes(address)) throw new Error(`${address} is not a logging host.`);
+    l.hosts = l.hosts.filter(h => h !== address); tidyLogging(model);
+  },
+  "logging.trap": ({model}, [level]) => { loggingOf(model).trap = level; tidyLogging(model); },
+  "logging.trap-default": ({model}) => { if (model["openpacketrouter:management"]?.logging) { delete model["openpacketrouter:management"].logging.trap; tidyLogging(model); } },
+  "logging.timestamps": ({model}, _, mode) => { loggingOf(model).timestamps = mode; tidyLogging(model); },
   "management.set": ({model}, _, key) => { ensure(model)[key] = true; },
   "management.unset": ({model}, _, key) => { if (model["openpacketrouter:management"]) delete model["openpacketrouter:management"][key]; },
   "management.banner": ({model}, [banner]) => { ensure(model).banner = banner; },
@@ -69,6 +107,23 @@ function clockCommand(stamp) {
   const [year, month, day, time] = stamp.split(/[-TZ]/);
   return `clock set ${time} ${+day} ${months[+month - 1]} ${year}`;
 }
+/** `logging` of the spec as the commands that set it (only what differs from the factory defaults). */
+export function loggingLines(l) {
+  if (!l) return [];
+  const out = [];
+  if (l.timestamps === "datetime") out.push("service timestamps log datetime");
+  else if (l.timestamps === "none") out.push("no service timestamps log");
+  if (l.console === "off") out.push("no logging console");
+  else if (l.console !== undefined) out.push(`logging console ${levelWord(l.console)}`);
+  if (l.buffered === false) out.push("no logging buffered");
+  else if (l.buffered) {
+    const sizeDiff = l.buffered.size !== LOGGING.buffered.size, levelDiff = l.buffered.level !== LOGGING.buffered.level;
+    out.push(sizeDiff && levelDiff ? `logging buffered ${l.buffered.size} ${levelWord(l.buffered.level)}` : sizeDiff ? `logging buffered ${l.buffered.size}` : `logging buffered ${levelWord(l.buffered.level)}`);
+  }
+  if (l.trap !== undefined) out.push(`logging trap ${levelWord(l.trap)}`);
+  for (const h of l.hosts || []) out.push(`logging host ${h}`);
+  return out;
+}
 export function managementLines(model) {
   const m = management(model), out = [];
   const password = value => m.passwordEncryption ? `7 ${obscurePassword(value)}` : value;
@@ -78,6 +133,7 @@ export function managementLines(model) {
   if (m.rsa) out.push(`crypto key generate rsa modulus ${m.rsa}`);
   if (m.sshVersion) out.push(`ip ssh version ${m.sshVersion}`);
   if (m.clock) out.push(clockCommand(m.clock));
+  out.push(...loggingLines(m.logging));
   if (m.passwordEncryption) out.push("service password-encryption");
   if (m.enable?.secret) out.push(`enable secret digest ${m.enable.secret}`);
   if (m.enable?.password) out.push(`enable password ${password(m.enable.password)}`);

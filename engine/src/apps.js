@@ -8,10 +8,16 @@ const errName = i => i.type === 11 ? ICMP_ERR[11] : (ICMP_ERR[3][i.code] || "unr
 /** The IP stack of a device: a Layer 3 switch's lives in `l3` (its SVIs); routers and hosts are their own. */
 export const stackOf = (net, name) => { const n = net.node(name); if (n.l3 !== undefined && !n.l3) throw new Error(`${name} is a switch with no IP interfaces (give it SVIs: "ifaces": {"vlan10": ...})`); return n.l3 || n; };
 
-export function await_(net, srcName, send, match, timeout) {
+export function await_(net, srcName, send, match, timeout, later = null) {
   const node = stackOf(net, srcName); let res = null; const t0 = net.time;
-  const fn = (n, p) => { if (n === node && !res) { const r = match(p); if (r) res = {...r, rtt_ms: +((net.time - t0) * 1000).toFixed(3)}; } };
+  const fn = (n, p) => { if (n === node && !res) { const r = match(p); if (r) { res = {...r, rtt_ms: +((net.time - t0) * 1000).toFixed(3)}; if (later) settled(); } } };
+  const settled = () => { net.listeners.delete(fn); later(res); };
   net.listeners.add(fn);
+  if (later) {   // Simulation mode's paused PDU (engine/src/pdu.js): send now, return at once; the answer (or the timeout, a daemon event) reaches `later(result)` as the network is stepped
+    if (!send(node)) { res = {ok: false, error: "no route"}; settled(); return null; }
+    if (!res) net._after(timeout, () => { if (!res) { res = {ok: false, error: "timeout"}; settled(); } }, true);
+    return null;
+  }
   try {
     if (!send(node)) return {ok: false, error: "no route"};
     net.run(net.time + timeout, () => res);
@@ -21,16 +27,17 @@ export function await_(net, srcName, send, match, timeout) {
 
 /** One echo request and its answer. Options: ttl, timeout (s), `size` (payload bytes, default 16: it only changes how many bytes the frames occupy on the cables, so shaping
  *  sees it; there is no MTU or fragmentation) and `source` (an IPv4 address of this device to send from; the reply comes back to it). */
-export function ping(net, src, dst, {ttl = 64, timeout = 2, size, source} = {}) {
-  if (dst.includes(":")) return ping6(net, src, dst, {ttl, timeout, size});
+export function ping(net, src, dst, {ttl = 64, timeout = 2, size, source, later = null} = {}) {
+  if (dst.includes(":")) return ping6(net, src, dst, {ttl, timeout, size, later});
   if (source !== undefined && !stackOf(net, src).owns(source)) return {ok: false, error: `${source} is not an address of ${src}`};
   const id = net._pingId = ((net._pingId || 0) + 1) & 0xffff;
-  return await_(net, src, n => n.sendIp({dst, ttl, proto: "icmp", ...(source !== undefined ? {src: source} : {}), icmp: {type: 8, code: 0, id, seq: 1, ...(size !== undefined ? {size} : {})}}), p => {
+  const r = await_(net, src, n => n.sendIp({dst, ttl, proto: "icmp", ...(source !== undefined ? {src: source} : {}), icmp: {type: 8, code: 0, id, seq: 1, ...(size !== undefined ? {size} : {})}}), p => {
     if (p.proto !== "icmp") return null;
     if (p.icmp.type === 0 && p.icmp.id === id) return {ok: true, from: p.src};
     if ((p.icmp.type === 3 || p.icmp.type === 11) && p.icmp.orig && p.icmp.orig.id === id) return {ok: false, from: p.src, error: errName(p.icmp)};
     return null;
-  }, timeout);
+  }, timeout, later);
+  return later ? {pending: true, id} : r;
 }
 
 export function traceroute(net, src, dst, {maxHops = 12, timeout = 1} = {}) {
@@ -43,8 +50,16 @@ export function traceroute(net, src, dst, {maxHops = 12, timeout = 1} = {}) {
   return {reached: hops.some(h => h.kind === "reached"), hops};
 }
 
-export function udpRequest(net, src, dst, dport, payload, {timeout = 2, size} = {}) {
+export function udpRequest(net, src, dst, dport, payload, {timeout = 2, size, later = null} = {}) {
   let sport; const node = stackOf(net, src);
+  if (later) {   // paused PDU: the socket stays open until the answer (or the timeout) arrives
+    await_(net, src, n => { sport = n.nextPort++; n.sockets.add(sport); return n.sendIp({dst, ttl: 64, proto: "udp", udp: {sport, dport, payload, ...(size ? {size} : {})}}); }, p => {
+      if (p.proto === "udp" && p.udp.dport === sport && p.src === dst) return {ok: true, from: p.src, payload: p.udp.payload};
+      if (p.proto === "icmp" && p.icmp.type === 3 && p.icmp.orig && p.icmp.orig.sport === sport) return {ok: false, from: p.src, error: errName(p.icmp)};
+      return null;
+    }, timeout, r => { node.sockets.delete(sport); later(r); });
+    return {pending: true, sport};
+  }
   try {
     return await_(net, src, n => { sport = n.nextPort++; n.sockets.add(sport); return n.sendIp({dst, ttl: 64, proto: "udp", udp: {sport, dport, payload, ...(size ? {size} : {})}}); }, p => {
       if (p.proto === "udp" && p.udp.dport === sport && p.src === dst) return {ok: true, from: p.src, payload: p.udp.payload};
@@ -88,14 +103,15 @@ export function byName(net, src, dst, fn, opts) {
 }
 
 /** ICMPv6 echo (ipv6.js): same result shape as ping(); errors are named "no route", "address unreachable", "time exceeded". */
-function ping6(net, src, dst, {ttl, timeout, size}) {
+function ping6(net, src, dst, {ttl, timeout, size, later}) {
   const id = net._pingId = ((net._pingId || 0) + 1) & 0xffff;
-  return await_(net, src, n => n.v6 && n.v6.sendIp({dst, hl: ttl, proto: "icmp6", icmp: {type: ICMP6.echoRequest, code: 0, id, seq: 1, ...(size !== undefined ? {size} : {})}}), p => {
+  const r = await_(net, src, n => n.v6 && n.v6.sendIp({dst, hl: ttl, proto: "icmp6", icmp: {type: ICMP6.echoRequest, code: 0, id, seq: 1, ...(size !== undefined ? {size} : {})}}), p => {
     if (p.proto !== "icmp6") return null;
     if (p.icmp.type === ICMP6.echoReply && p.icmp.id === id) return {ok: true, from: p.src};
     if (p.icmp.type < 128 && p.icmp.orig && p.icmp.orig.id === id) return {ok: false, from: p.src, error: errName6(p.icmp)};
     return null;
-  }, timeout);
+  }, timeout, later);
+  return later ? {pending: true, id} : r;
 }
 
 // ---- syslog (RFC 3164 over UDP 514): one datagram from the client, no answer. The text mirrors what util-linux `logger -n HOST -P 514 -d`

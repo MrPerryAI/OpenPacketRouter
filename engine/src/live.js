@@ -1,21 +1,33 @@
 // Applying a changed spec to a network that is already running (the CLI keeps one live simulation, cli/src/backends/engine.js).
 //
-//   applySpec(net, spec, {cut})  ->  {ok: true, swapped: [device, ...]} | {ok: false, reason}
+//   applySpec(net, spec, {cut})  ->  {ok: true, swapped: [device, ...], patched: [device, ...]} | {ok: false, reason}
 //
 // The devices whose settings changed (and the devices at the ends of a cable whose settings changed) are rebuilt from the new spec and put in
-// the old one's place, like a router restarting with a new configuration: their protocols start again (OSPF re-forms its adjacencies, spanning
+// the old one's place, like a router restarting with a new configuration (a change that is only an interface `shutdown` / `no shutdown` is applied in
+// place instead: `patched`; the interface goes down or up and its neighbours see the carrier change, nothing restarts): their protocols start again (OSPF re-forms its adjacencies, spanning
 // tree re-elects) while every other device, the cables, the event queue, the clock and the frame counters keep running. What a device learned
 // and a restart would not lose in this model is carried over: ARP caches and MAC tables (for ports and addresses that still exist), NAT
 // translations, DHCP leases (server side) and addresses a DHCP client obtained, NTP and syslog logs, port security's secured addresses.
 // It refuses (ok: false) when the shape of the network changed: devices or cables added, removed or re-plugged, a device's kind changed.
 // `Network.reload` (network.js) is the same swap for a device restarting from its startup configuration, with carrier loss around it.
 
-import {withFactoryDefaults} from "./management.js";
+import {withFactoryDefaults, attachManagement} from "./management.js";
 import {Network} from "./network.js";
 import {inSubnet, parseCidr} from "./addr.js";
 
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const bare = n => { const {startupConfig, hostname, ...rest} = n; return rest; };   // startup storage and the CLI hostname do not change forwarding
+const canon = v => Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canon(v[k])])) : v;
+const same = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));   // key order is not a change
+/** What makes a device restart when it changes: everything but the notes, the CLI hostname, the saved startup storage, the management settings
+ *  (banner, passwords, logging ...) and which interfaces are shut down, which are all applied to the running device. */
+const core = n => { const {startupConfig, hostname, management, descriptions, about, shutdown, ...rest} = n; return rest; };
+/** Where `shutdown` / `no shutdown` of a router, host or server interface (or an SVI) can be applied in place: {device, names, iface} or null (a port-channel: restart). */
+const shutdownPatch = (net, before, now) => {
+  const device = net.nodes.get(before.name) || net.aliases?.get(before.name);
+  const names = new Set([...(before.shutdown || []), ...(now.shutdown || [])]);
+  if (!device || (before.kind === "switch" && [...names].some(x => device.channels?.has(x)))) return null;
+  const iface = x => before.kind === "switch" ? device.l3?.ifaces[x] : device.ifaces[x];
+  return [...names].every(x => iface(x)) ? {device, names, now: new Set(now.shutdown || []), iface} : null;
+};
 
 export function applySpec(net, spec, {cut = new Set()} = {}) {
   spec = withFactoryDefaults(spec);
@@ -26,21 +38,38 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
   before.nodes.forEach((n, i) => { if (n.name !== spec.nodes[i].name) renames.set(n.name, spec.nodes[i].name); });
   if (renames.size > 1) return {ok: false, reason: "more than one device was renamed"};
   const rn = ref => { const [d, ...rest] = String(ref).split(":"); return renames.has(d) ? [renames.get(d), ...rest].join(":") : ref; };
-  const changed = new Set();
-  before.nodes.forEach((n, i) => { if (!same(bare(n), bare(spec.nodes[i]))) changed.add(n.name); });
+  const changed = new Set(), light = new Set();
+  before.nodes.forEach((n, i) => {
+    const now = spec.nodes[i];
+    if (!same(core(n), core(now))) changed.add(n.name);
+    else if (!same(n.shutdown || [], now.shutdown || []) || !same(n.management ?? null, now.management ?? null)) light.add(n.name);
+  });
   for (let j = 0; j < before.links.length; j++) {
     const [a, b, ...rest] = before.links[j], now = spec.links[j];
     if (rn(a) !== now[0] || rn(b) !== now[1]) return {ok: false, reason: "a cable was moved"};
     const mapped = rest.map(x => x && x.dce ? {...x, dce: rn(x.dce)} : x);
     if (!same([rn(a), rn(b), ...mapped], now)) for (const ref of [a, b]) changed.add(ref.split(":")[0]);
   }
-  const swapped = [];
+  const swapped = [], patched = [];
+  // A device whose only changes are interface shutdowns and management settings keeps running: a shut interface goes down (or comes back) and its
+  // neighbours see the carrier change (syncAdmin below), a new banner, password or logging setting just takes effect. Nothing restarts.
+  for (const name of light) {
+    if (changed.has(name)) continue;
+    const i = before.nodes.findIndex(n => n.name === name), was = before.nodes[i], now = spec.nodes[i];
+    if (!same(was.shutdown || [], now.shutdown || [])) {
+      const patch = shutdownPatch(net, was, now);
+      if (!patch) { changed.add(name); continue; }
+      for (const x of patch.names) patch.iface(x).adminDown = patch.now.has(x);
+    }
+    if (!same(was.management ?? null, now.management ?? null)) { const device = net.nodes.get(name) || net.aliases?.get(name); attachManagement(device.l3 || device, now.management, now.acl); }
+    patched.push(name);
+  }
   const template = changed.size ? Network.fromSpec(spec) : null;
   for (const name of changed) { swap(net, template, name, spec); swapped.push(renames.get(name) ?? name); }
   net.spec = spec;
   if (template) net.consoles = template.consoles;
   net.syncAdmin(cut, true);
-  return {ok: true, swapped};
+  return {ok: true, swapped, patched};
 }
 
 function swap(net, template, name, spec) {

@@ -190,6 +190,8 @@ export function managementProblems(value, name) {
     banner: v => typeof v === "string" && !!v && !/[\r\n]/.test(v), clock: date,
     enable: credential, users: v => object(v) && Object.entries(v).every(([k, c]) => word(k) && credential(c) && Object.keys(c).length === 1),
     rsa: v => integer(v, 512, 4096) && word(value.domainName) && !defaultHostname(name), sshVersion: v => v === 2,
+    logging: v => !objectProblems(v, {console: l => l === "off" || integer(l, 0, 7), buffered: b => b === false || (object(b) && !objectProblems(b, {size: n => integer(n, 4096, 2147483647), level: l => integer(l, 0, 7)}).length),
+      timestamps: t => ["uptime", "datetime", "none"].includes(t), trap: l => integer(l, 0, 7), hosts: h => Array.isArray(h) && h.length > 0 && h.length <= 4 && h.every(x => typeof x === "string" && /^(\d{1,3}\.){3}\d{1,3}$/.test(x)) && new Set(h).size === h.length}).length,
     console: v => !objectProblems(v, line).length,
     vty: v => object(v) && [4, 15].includes(v.last) && !objectProblems(v, {...line,
       last: v => [4, 15].includes(v), transport: v => ["ssh", "telnet", "all", "none"].includes(v),

@@ -1,12 +1,11 @@
 // Simulation mode: step through the recorded run one frame at a time. A controls row, a protocol filter bar (the same
 // `hidden` state as the Show checkboxes), a virtualized event table grouped by action, and a card for the current step.
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
-import {useStore, stop, goto, shown, togglePlay, stepForward, stepBack, toStart, setFilter, setAllFilters, jumpToKind, setSimInterval, inspectStep} from "../store.js";
+import {useStore, stop, browse, shown, togglePlay, stepForward, stepBack, toStart, setFilter, setAllFilters, jumpToKind, setSimInterval, inspectStep, fastForward} from "../store.js";
 import {KINDS, kindName, pktVar} from "../constants.js";
-import {MAX_STEPS} from "../sim.js";
 
 const ROW = 28;   // px: every table row (frame or group header) has this height, which is what makes the list cheap to virtualize
-const relMs = (S, st) => { const a = S.sim.actions[st.action], t0 = S.sim.steps[a.first]?.t ?? st.t, d = (st.t - t0) * 1000; return d.toFixed(d < 10 ? 3 : d < 100 ? 2 : 1); };
+const relMs = (t0, st) => { const d = (st.t - t0) * 1000; return d.toFixed(d < 10 ? 3 : d < 100 ? 2 : 1); };
 const kindCounts = S => { const c = {}; for (const st of S.sim ? S.sim.steps : []) c[st.kind] = (c[st.kind] || 0) + 1; return c; };
 
 export function SimControls({S, lead}) {
@@ -15,7 +14,7 @@ export function SimControls({S, lead}) {
   const [jump, setJump] = useState("");
   const jk = kinds.includes(jump) ? jump : kinds[0] || "";
   const st = S.sim && S.sim.steps[S.step];
-  const pos = n ? `${S.step + 1} / ${n}${S.sim.truncated ? "+" : ""}${vis < n ? ` · ${vis} shown` : ""}` : "no frames";
+  const pos = n ? `${S.step + 1} / ${n}${S.sim.dropped ? ` · ${S.sim.dropped.toLocaleString("en-US")} older dropped` : ""}${vis < n ? ` · ${vis} shown` : ""}` : "no frames";
   return <div className="player sim-controls">
     {lead}
     <span className="seg-group" role="group" aria-label="Step through the run">
@@ -31,14 +30,17 @@ export function SimControls({S, lead}) {
       <select id="jumpKind" aria-label="Protocol to jump to" value={jk} onChange={e => setJump(e.target.value)}>{kinds.map(k => <option key={k} value={k}>{kindName(k)}</option>)}</select>
       <button type="button" id="jumpNext" disabled={!jk} title={jk ? "Jump to the next frame of this protocol" : "There are no frames to jump through: run an action first"} aria-label="Next event of the chosen protocol" onClick={() => jumpToKind(jk, 1)}>Next ▶</button>
     </span>
+    <span className="seg-group" role="group" aria-label="Fast forward"><button type="button" id="ff10" title="Move the paused network 10 simulated seconds ahead at once" onClick={() => fastForward(10)}>+10 s</button>
+      <button type="button" id="ff60" title="Move the paused network 60 simulated seconds ahead at once" onClick={() => fastForward(60)}>+60 s</button></span>
     <span id="counter" className="counter" aria-live="polite">Frame {pos}</span>
+    <span id="netClock" className="counter" title="Simulated time of the network (paused here: Forward moves it one event)">{`t = ${S.clock.t.toFixed(3)} s`}</span>
   </div>;
 }
 
 /** Shown whenever the recording stopped at its frame cap: playback and counts would otherwise just end early without saying why. */
 export function CapNotice({S}) {
-  if (!S.sim || !S.sim.truncated) return null;
-  return <p id="capNotice" className="cap-notice" role="status"><b>Recording stopped at {MAX_STEPS.toLocaleString("en-US")} frames.</b> Later frames were not captured, so the list, counts and playback end early. This usually means traffic that never stops, such as a switching loop: cut a cable or turn on spanning tree to record the whole run.</p>;
+  if (!S.sim || !S.sim.dropped) return null;
+  return <p id="capNotice" className="cap-notice" role="status"><b>{S.sim.dropped.toLocaleString("en-US")} older frames were dropped.</b> The list keeps the newest {S.sim.steps.length.toLocaleString("en-US")} (a bounded ring buffer), so earlier events can no longer be revisited. Very busy traffic such as a switching loop fills it quickly: cut a cable or turn on spanning tree to record the whole run.</p>;
 }
 
 export function SimFilters({S}) {
@@ -54,16 +56,26 @@ export function SimFilters({S}) {
   </div>;
 }
 
-/** Group header rows and frame rows, in order, for the frames that pass the filter; groups whose frames are all filtered out are left out. */
+/** Group header rows and frame rows, in order. A group is a run of frames of one action (or of the network running on its own, k = -1); an action
+ *  that put no frame on the wire still gets its row. Groups whose frames are all filtered out are left out. */
 function buildItems(S, collapsed) {
-  const items = [], steps = S.sim.steps;
-  S.sim.actions.forEach((a, k) => {
-    const rows = []; for (let i = a.first; i <= a.last; i++) if (steps[i] && shown(S, steps[i])) rows.push(i);
-    const total = a.last - a.first + 1;
-    if (!rows.length && total > 0) return;   // all its frames are filtered out; an action that never put a frame on the wire still gets its row
-    items.push({head: true, k, a, shownN: rows.length, total});
-    if (!collapsed.has(k)) for (const i of rows) items.push({i});
-  });
+  const items = [], steps = S.sim.steps, acts = S.sim.actions, groups = [];
+  const empty = acts.map((a, k) => ({a, k})).filter(({a}) => a.last < a.first);
+  let e = 0;
+  for (let i = 0; i < steps.length;) {
+    while (e < empty.length && empty[e].a.first <= i) { groups.push({k: empty[e].k, a: empty[e].a, from: empty[e].a.first, to: empty[e].a.first - 1, key: `${empty[e].k}@e`}); e++; }
+    let j = i; while (j + 1 < steps.length && steps[j + 1].action === steps[i].action) j++;
+    const k = steps[i].action;
+    groups.push({k, a: acts[k] || S.sim.background, from: i, to: j, key: `${k}@${i}`}); i = j + 1;
+  }
+  for (; e < empty.length; e++) groups.push({k: empty[e].k, a: empty[e].a, from: empty[e].a.first, to: empty[e].a.first - 1, key: `${empty[e].k}@e`});
+  for (const g of groups) {
+    const rows = []; for (let i = g.from; i <= g.to; i++) if (shown(S, steps[i])) rows.push(i);
+    const total = g.to - g.from + 1;
+    if (!rows.length && total > 0) continue;
+    items.push({head: true, k: g.k, key: g.key, a: g.a, shownN: rows.length, total});
+    if (!collapsed.has(g.key)) for (const i of rows) items.push({i, t0: steps[g.from]?.t ?? steps[i].t});
+  }
   return items;
 }
 
@@ -72,7 +84,7 @@ function EventTable({S}) {
   const items = useMemo(() => S.sim ? buildItems(S, collapsed) : [], [S.sim, S.hidden, collapsed]);
   const total = S.sim ? S.sim.steps.length : 0, rowsN = items.reduce((n, it) => n + (it.head ? 0 : 1), 0);
   const cur = S.sim && S.sim.steps[S.step];
-  useEffect(() => { if (cur && collapsed.has(cur.action)) setCollapsed(c => { const x = new Set(c); x.delete(cur.action); return x; }); }, [S.step]);   // a jump into a folded group opens it
+  useEffect(() => { if (!cur) return; const g = [...collapsed].find(key => { const [k, at] = key.split("@"); return +k === cur.action && at !== "e" && +at <= S.step && !S.sim.steps.slice(+at, S.step + 1).some(s => s.action !== cur.action); }); if (g) setCollapsed(c => { const x = new Set(c); x.delete(g); return x; }); }, [S.step]);   // a jump into a folded group opens it
   useLayoutEffect(() => {
     const el = box.current; if (!el) return;
     const measure = () => setView(v => v.h === el.clientHeight ? v : {...v, h: el.clientHeight});
@@ -99,16 +111,16 @@ function EventTable({S}) {
         {items.slice(from, to).map((it, j) => {
           const y = (from + j) * ROW;
           if (it.head) {
-            const open = !collapsed.has(it.k), r = it.a.result, bad = r && !(r.ok || r.reached || it.a.action.do === "udpBurst") && ["ping", "traceroute", "dns", "dhcp", "tcp"].includes(it.a.action.do);
-            return <div key={"g" + it.k} className="sim-group" role="row" aria-expanded={open} data-action={it.k} style={{top: y}} onClick={() => toggle(it.k)}>
-              <span className="caret">{open ? "▾" : "▸"}</span><b>{`${it.k + 1}. ${it.a.summary}`}</b>{bad && <span className="bad" title="This action did not succeed">✘</span>}
+            const open = !collapsed.has(it.key), r = it.a.result, bad = r && !(r.ok || r.reached || it.a.action.do === "udpBurst") && ["ping", "traceroute", "dns", "dhcp", "tcp"].includes(it.a.action.do);
+            return <div key={"g" + it.key} className="sim-group" role="row" aria-expanded={open} data-action={it.k} style={{top: y}} onClick={() => toggle(it.key)}>
+              <span className="caret">{open ? "▾" : "▸"}</span><b>{it.k < 0 ? it.a.summary : `${it.k + 1}. ${it.a.summary}`}</b>{bad && <span className="bad" title="This action did not succeed">✘</span>}
               <small>{it.total === 0 ? "no frames on the wire" : it.shownN === it.total ? `${it.total} frame${it.total === 1 ? "" : "s"}` : `${it.shownN} of ${it.total} frames`}</small>
             </div>;
           }
           const st = S.sim.steps[it.i], on = it.i === S.step;
           return <div key={it.i} className={`sim-row sim-ev${on ? " current" : ""}${st.lost ? " lost" : ""}`} role="row" aria-selected={on} data-step={it.i} style={{top: y}} title={st.desc}
-            onClick={() => { stop(); goto(it.i); }}>
-            <span className="num">{it.i + 1}</span><span className="num">{relMs(S, st)}</span>
+            onClick={() => browse(it.i)}>
+            <span className="num">{it.i + 1}</span><span className="num">{relMs(it.t0, st)}</span>
             <span className="dev">{st.from} <small>{st.fromIf}</small></span><span className="dev">{st.to} <small>{st.toIf}</small></span>
             <span className="proto"><i style={{background: pktVar(st.kind)}} />{kindName(st.kind)}</span>
             <span className="sum">{st.desc}</span>
@@ -123,7 +135,7 @@ function StepDetail({S}) {
   const st = S.sim && S.sim.steps[S.step];
   if (!st) return <div id="simDetail" className="sim-detail"><h3>Current step</h3><p className="hint">{S.sim && S.sim.steps.length ? "Press Forward or → to capture the first frame, or click a row." : "Nothing to step through."}</p></div>;
   const a = S.sim.actions[st.action], next = S.sim.steps[S.step + 1];
-  const notes = st.notes.concat(!next || next.action !== st.action ? a.tail : []);
+  const notes = st.notes.concat(a && (!next || next.action !== st.action) ? a.tail : []);
   const here = notes.filter(e => e.node === st.from), other = notes.filter(e => e.node !== st.from);
   return <div id="simDetail" className="sim-detail" aria-live="polite">
     <div className="sd-head"><h3>Step {S.step + 1}</h3><span className="proto"><i style={{background: pktVar(st.kind)}} />{kindName(st.kind)}</span>

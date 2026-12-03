@@ -236,6 +236,15 @@ backend.notes()                   // lines the backend wants the user to see (it
 backend.loadStartup(device)       // copy startup-config running-config
 ```
 
+**Logging and debug.** Event messages and debug output are produced by a `LogBus` (`engine/src/logbus.js`) attached to the live network; a
+host passes its own as `logbus`, the standalone backend keeps one (`backend.logbus`). Sessions subscribe with `session.onMessage(fn)`
+(`fn({text, message, synchronous})`): the console gets what `logging console LEVEL` lets through, a remote session gets them after
+`terminal monitor`. `opr-cli` interactive moves simulated time with the wall clock (`--speed N`, `--no-clock`) and prints messages above the
+prompt, redrawing the prompt and the typed text when the line has `logging synchronous` (`src/liveconsole.js`). The messages follow the
+`%FACILITY-SEVERITY-MNEMONIC: text` convention with texts of our own (teaching model). Debug switches (`debug ip icmp`, `ip packet`,
+`ip ospf adj`, `ip ospf events`, `ip rip`, `ip dhcp server events`, `spanning-tree events`, `arp`) are session-time state, not saved in the
+configuration, as on real gear.
+
 **Host contract (Studio).** A host that owns the spec passes `engineBackend({spec, setSpec, ...})`. The pieces, all optional
 except `spec`:
 
@@ -246,12 +255,20 @@ except `spec`:
 | `network()` | **the live `Network` the host is showing.** With it the CLI reads every table with `stateOf` (routes, ARP, MAC, NAT, OSPF/RIP/RIPng, VRRP, LLDP, IPv6, NTP, syslog, leases, STP, LACP, port security ...) and runs ping, traceroute, DHCP, TCP, DNS ... on it, so the console always agrees with the device panel. Prefer this to the two hooks below |
 | `state(device)` | legacy: the operational state as plain JSON, same shape as `stateOf` returns. A host that passes less makes `show` say a feature is off, so pass `network` instead. `status` must be `admin-down` for a port in `spec.nodes[].shutdown` (or a switch's `blocked`), and `down` for a cut cable |
 | `run(action)` | legacy: run an action (the action carries `src`) and return the engine's result |
+| `logbus` | the `LogBus` (`engine/src/logbus.js`) of the host's live network: event messages and debug output reach every session that called `session.onMessage`. Without it the backend keeps its own |
 | `onRename(old, new)`, `onReload(name)`, `save(spec)` | notifications: a device was renamed, reloaded (host re-runs from the new spec), the startup configuration was saved |
 
 Without `network`, `state` and `run`, a hosted backend falls back to building its own live network from `spec()`, exactly as the
 standalone one does.
 
-**What Studio passes, and why.** Studio plays a recorded run (every frame keeps the tables as they were when the frame left), and it can
+**What Studio passes now (phase 2).** Studio keeps one live `Network` per project (`studio/src/live/project.js`) and hands it to the CLI as
+`network()`, with its own `LogBus` as `logbus`. `setSpec` and `setCut` apply a changed spec to the running network at once (`applySpec`:
+the changed device restarts its protocols; an interface `shutdown`, a management or logging change and a note change are applied in place,
+nothing restarts); only a change in the shape of the network (a device or cable added, removed or moved) rebuilds it. The console, the
+Config tab, the inspector's device panel and the Desktop read and write that one network; `show` reflects the current simulated time.
+The old paragraph below describes the earlier recorded-run model, kept for reference.
+
+**What Studio passed before (recorded run).** Studio played a recorded run (every frame keeps the tables as they were when the frame left), and it can
 show any frame, so it cannot hand the CLI one live `Network`: that network only exists at the end of the run. It passes `state(device)`
 and `run(action)` instead, and `state` returns the engine's own `stateOf` snapshot taken for the frame being shown (`step.cli`, or the
 network at rest). The console, the device panel and the Desktop therefore read the same moment, which is what "the console agrees with

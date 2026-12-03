@@ -140,6 +140,13 @@
         "rsa": {"type": "integer", "minimum": 512, "maximum": 4096}, "sshVersion": {"const": 2},
         "enable": {"$ref": "#/$defs/credential"},
         "users": {"type": "object", "propertyNames": {"pattern": "^[A-Za-z][\\w.-]*$"}, "additionalProperties": {"allOf": [{"$ref": "#/$defs/credential"}, {"maxProperties": 1}]}},
+        "logging": {"type": "object", "additionalProperties": false, "description": "Routers and switches: event messages (teaching model). Defaults when a key is absent: console level 7 (debugging), buffered 4096 bytes at level 7, timestamps uptime, trap level 6, no hosts.",
+          "properties": {
+            "console": {"oneOf": [{"const": "off"}, {"type": "integer", "minimum": 0, "maximum": 7}]},
+            "buffered": {"oneOf": [{"const": false}, {"type": "object", "additionalProperties": false, "properties": {"size": {"type": "integer", "minimum": 4096}, "level": {"type": "integer", "minimum": 0, "maximum": 7}}}]},
+            "timestamps": {"enum": ["uptime", "datetime", "none"]},
+            "trap": {"type": "integer", "minimum": 0, "maximum": 7},
+            "hosts": {"type": "array", "items": {"type": "string", "pattern": "^(\\d{1,3}\\.){3}\\d{1,3}$"}, "minItems": 1, "maxItems": 4, "uniqueItems": true}}},
         "console": {"$ref": "#/$defs/managementLine", "unevaluatedProperties": false},
         "vty": {"allOf": [{"$ref": "#/$defs/managementLine"}], "required": ["last"], "unevaluatedProperties": false,
           "properties": {"last": {"enum": [4, 15]}, "transport": {"enum": ["ssh", "telnet", "all", "none"]}, "accessClass": {"type": "string"}}}

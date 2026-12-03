@@ -5,7 +5,7 @@ import * as M from "./model.js";
 import {runningConfig, ruleText} from "./render.js";
 import {numberedRuleText} from "./classic.js";
 import {formatVlanList, prefixToMask as prefixMask} from "./types.js";
-import {models} from "./engine-modules.js";
+import {models, logbus} from "./engine-modules.js";
 
 import {MANAGEMENT_SHOWS, publicConfig} from "./management.js";
 import {INVENTORY_SHOWS} from "./inventory.js";
@@ -35,6 +35,26 @@ function switchports(ctx) {
 }
 
 export const SHOWS = {
+  /** Logging settings and counters, then the buffer (oldest first). The settings come from the device's configuration, the messages from the running network. */
+  "show.logging": ctx => {
+    const bus = ctx.backend.logbus, m = ctx.model["openpacketrouter:management"] || {}, cfg = logbus.loggingOf(m);
+    const name = n => logbus.levelName(n), counts = bus?.counters(ctx.device) || {all: 0, console: 0, buffered: 0, trap: 0};
+    const lines = bus ? bus.history(ctx.device).map(x => x.line) : [], flags = bus ? bus.debugFlags(ctx.device) : [];
+    const json = {console: cfg.console === null ? null : {level: name(cfg.console), messages: counts.console},
+      buffered: cfg.buffered ? {bytes: cfg.buffered.size, level: name(cfg.buffered.level), messages: counts.buffered} : null,
+      hosts: cfg.hosts.map(address => ({address, level: name(cfg.trap)})), trapLevel: name(cfg.trap), messagesSent: counts.trap, timestamps: cfg.timestamps, messagesTotal: counts.all, debugging: flags, buffer: lines};
+    const text = [`Event messages: ${counts.all} so far (teaching model: the facts of real event messages, in our own words)`,
+      `Console logging: ${cfg.console === null ? "off" : `level ${name(cfg.console)}, ${counts.console} message${counts.console === 1 ? "" : "s"} shown`}`,
+      `Buffer logging: ${cfg.buffered ? `level ${name(cfg.buffered.level)}, ${cfg.buffered.size} bytes, ${counts.buffered} message${counts.buffered === 1 ? "" : "s"} kept` : "off"}`,
+      `Syslog servers: ${cfg.hosts.length ? `${cfg.hosts.join(", ")} (level ${name(cfg.trap)}, ${counts.trap} sent)` : "none"}`,
+      `Timestamps: ${cfg.timestamps}`, ...(flags.length ? [`Debugging is on for: ${flags.join(", ")}`] : []),
+      "", cfg.buffered ? (lines.length ? "Log buffer, oldest first:" : "Log buffer: no messages yet") : "", ...lines].filter((x, i, a) => !(x === "" && i === a.length - 1)).join("\n");
+    return {json, text};
+  },
+  "show.debugging": ctx => {
+    const flags = ctx.backend.logbus ? ctx.backend.logbus.debugFlags(ctx.device) : [];
+    return {json: flags, text: flags.length ? ["The following debug output is on:", ...flags.map(f => `  ${logbus.DEBUGS[f].show}`)].join("\n") : "No debug output is on."};
+  },
   ...MANAGEMENT_SHOWS,
   ...INVENTORY_SHOWS,
   ...PORTSEC_SHOWS,

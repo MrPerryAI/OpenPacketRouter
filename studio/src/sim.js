@@ -38,10 +38,10 @@ export function frameKind(f) {
 }
 
 /* === map visuals === the PDU inspector decodes the frame itself: keep a plain copy (the engine reuses and edits frame objects as they travel) */
-const cloneFrame = f => { try { return JSON.parse(JSON.stringify(f)); } catch { return null; } };
+export const cloneFrame = f => { try { return JSON.parse(JSON.stringify(f)); } catch { return null; } };
 
 /** frameKind, plus: later data segments of a connection that has carried an HTTP request or response are HTTP too (a long page spans segments). */
-function httpAware(f, conns) {
+export function httpAware(f, conns) {
   const k = frameKind(f);
   if (f.type !== "ipv4" || !f.ip || f.ip.proto !== "tcp") return k;
   if (k === "http") { conns.add(connKey(f.ip)); return k; }

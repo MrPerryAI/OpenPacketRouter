@@ -268,6 +268,7 @@ export class Switch extends Device {
     if (this.errdisabled.has(port)) return;
     const entry = {cause, since: this.net.time}; this.errdisabled.set(port, entry);
     this.net.setLink(`${this.name}:${port}`, false);
+    if (this.net.logbus) this.net.logbus.errdisabled(this.name, port, cause);
     this._armErrdisable(port, entry, this.errdisableConfig.interval);
   }
   _armErrdisable(port, entry, delay) {
@@ -280,6 +281,7 @@ export class Switch extends Device {
     const entry = this.errdisabled.get(port); if (!entry || (cause && entry.cause !== cause)) return false;
     this.errdisabled.delete(port);
     if (entry.cause === "psecure-violation") { const c = this.portSec.get(port); if (c) { c.secure = new Set([...c.configured, ...c.sticky]); c.dynamic.clear(); } }   // dynamic secured addresses are forgotten when the port goes down
+    if (this.net.logbus) this.net.logbus.errdisableRecovered(this.name, port, entry.cause);
     const l = this.ifaces[port]?.link;
     if (l && !l.held) this.net.setLink(`${this.name}:${port}`, true);
     return true;
@@ -472,6 +474,7 @@ export class IpNode extends Device {
   }
 
   onIp(ifname, p) {
+    if (this.net.logbus) this.net.logbus.packet(this, "rcvd", ifname, p);
     if (this.acl && !this.aclAllows("in", ifname, p)) return;
     let ct = null;
     if (this.nat) ({p, ct} = this.nat.pre(ifname, p));
@@ -485,6 +488,7 @@ export class IpNode extends Device {
     if (!r) { this.log("no-route", `no route to ${p.dst}`); return this.icmpError(p, 3, 0); }
     if (this.acl && !this.aclAllows("out", r.iface, p)) return;
     this.log("route", `${p.src} → ${p.dst}: ${r.why} (TTL ${p.ttl} → ${p.ttl - 1})`);
+    if (this.net.logbus) this.net.logbus.packet(this, "fwd", r.iface, p);
     if (this.nat) p = this.nat.post(ct, ifname, r.iface, p);
     this.out(r, {...p, ttl: p.ttl - 1}, true);
   }
@@ -500,6 +504,7 @@ export class IpNode extends Device {
 
   deliver(ifname, p) {
     this.net._local(this, p);
+    if (p.proto === "icmp" && this.net.logbus) this.net.logbus.packet(this, "icmp-rx", ifname, p);
     if (p.proto === "icmp" && p.icmp.type === 8) {
       this.log("echo-reply", `answering ping from ${p.src}`);
       return this.sendIp({src: p.dst, dst: p.src, ttl: 64, proto: "icmp", icmp: {type: 0, code: 0, id: p.icmp.id, seq: p.icmp.seq, ...(p.icmp.size !== undefined ? {size: p.icmp.size} : {})}});   // the answer is as long as the question
@@ -549,6 +554,7 @@ export class IpNode extends Device {
 
   /** Originate a packet from this node. Returns false if there is no route. */
   sendIp(p) {
+    if (this.net.logbus && !this.net.logbus.silent) { this.net.logbus.packet(this, "sent", null, p); if (p.proto === "icmp") this.net.logbus.packet(this, "icmp-tx", null, p); }
     if (p.dst === "255.255.255.255") {   // limited broadcast: out the first addressed interface (a Linux socket bound to that device), no route or ARP
       const i = Object.values(this.ifaces).find(x => x.ip && x.link); if (!i) return false;
       this.send(i.name, {src: i.mac, dst: BROADCAST_MAC, type: "ipv4", ip: {...p, src: p.src || i.ip}}); return true;
@@ -614,8 +620,9 @@ export class Network {
   }
   setLink(aRef, up) {
     const [n, i] = aRef.split(":"); const iface = this.node(n).ifaces[i]; const l = iface.link;
-    const next = l.reason ? false : up;
-    l.requestedUp = up; l.up = next;   // a link that is down because of its cable or its serial line stays down until the spec changes
+    const next = l.reason ? false : up, was = l.up;
+    l.requestedUp = up; l.up = next;
+    if (this.logbus) this.logbus.linkState(l, was);   // logbus.js: link and line-protocol messages   // a link that is down because of its cable or its serial line stays down until the spec changes
     for (const e of [iface, iface.peer]) this._forDevice(e.node, () => e.node.linkChange(e.name, l.up));   // switches running STP react to carrier
   }
   /** Hold cables down for what the administrator did: a cable in `cut` (Studio, unplugged), or an end whose interface is `shutdown` in the spec.
@@ -673,7 +680,7 @@ export class Network {
   _start() { if (this.started) return; this.started = true; for (const n of this.nodes.values()) this._forDevice(n, () => n.start()); }
 
   _local(node, p) { for (const fn of this.listeners) fn(node, p); }
-  log(node, event, detail) { if (this.trace.length < this.traceLimit) this.trace.push({t: this.time, node, event, detail}); }
+  log(node, event, detail) { if (this.trace.length < this.traceLimit) this.trace.push({t: this.time, node, event, detail}); if (this.logbus) this.logbus.onTrace(node, event, detail); }
 
   /** Process events until `until` (seconds), the queue empties, or `stop()` returns true. */
   run(until = Infinity, stop = null, maxEvents = 5e6, pad = true) {
@@ -686,6 +693,16 @@ export class Network {
     if (until !== Infinity && this.time < until && (pad ? (!this.q.size || this.q.peek().t > until) : !this.q.size)) this.time = until;   // pad: land on `until` even with timers pending (settle() does not: it only lets traffic finish)
     return stop ? !!stop() : true;
   }
+  /** Process exactly one pending event (a frame arriving, a protocol timer): what Simulation mode's forward button does. Returns its time, or null when nothing is pending. */
+  stepEvent() {
+    this._start();
+    if (!this.q.size) return null;
+    const e = this.q.pop(); this.time = Math.max(this.time, e.t); if (!e.daemon) this.live--;
+    if (!e.owner?.retired) this._forDevice(e.owner, e.fn);
+    this.events++; return e.t;
+  }
+  /** Time of the next pending event, or null. */
+  nextEventTime() { return this.q.size ? this.q.peek().t : null; }
   /** Let every frame in flight land (bounded so loops can't hang). */
   settle(maxSeconds = 3) { this.run(this.time + maxSeconds, null, 5e6, false); }
   flushCaches() { for (const n of this.nodes.values()) n.flush(); }
@@ -758,6 +775,7 @@ export class Network {
       if (iface.link.up) this.log(next.name, "link-up", `${iface.name} has carrier after reload`);
     }
     this.log(next.name, "reload", "The device restarted");
+    if (this.logbus) this.logbus.restarted(next.name);
     return {ok: true, device: next.name};
   }
 

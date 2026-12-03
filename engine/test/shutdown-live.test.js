@@ -48,7 +48,7 @@ test("a changed spec applies to a running network: state survives, only the chan
   const next = clone(s); next.nodes.find(n => n.name === "S").about = "touched"; next.nodes.find(n => n.name === "A").routes = [...(next.nodes.find(n => n.name === "A").routes || []), ["198.51.100.0/24", "10.1.0.1"]];
   const r = applySpec(net, next);
   assert.ok(r.ok);
-  assert.deepEqual([...r.swapped].sort(), ["A", "S"]);
+  assert.deepEqual([...r.swapped].sort(), ["A"], "S only got a new note (about): nothing about it restarts");
   assert.equal(net.node("R").nat.table().length, before, "the router's NAT table is untouched");
   assert.equal(net.time, time, "the clock did not restart");
   assert.ok(net.counters.size >= frames);

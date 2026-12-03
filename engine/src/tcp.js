@@ -274,7 +274,7 @@ function httpServe(conn, t) {
 }
 
 /** Client side: connect, send `size` bytes, read the echo, close. Returns the result object. */
-export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, discard = false, pause = 0, http = null, exchange = null, host = null, body = false} = {}) {
+export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, discard = false, pause = 0, http = null, exchange = null, host = null, body = false, later = null} = {}) {
   const device = net.node(srcName), node = device.kind === "switch" ? device.l3 : device;
   if (!node) return {ok: false, error: "no IP interface"};
   const req = exchange?.wire ?? (http === null ? null : httpRequest(http, host ?? dst)); if (req) size = req.length;
@@ -286,7 +286,7 @@ export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, di
   if (exchange) (net.managementRequests ||= new Map()).set(requestKey, exchange);
   let received = 0;
   let res = null; const t0 = net.time;
-  const done = r => { if (!res) res = {...r, rtt_ms: +((net.time - t0) * 1000).toFixed(3)}; };
+  const done = r => { if (!res) { res = {...r, rtt_ms: +((net.time - t0) * 1000).toFixed(3)}; if (later) later(res); } };
   conn.onEvent = (ev, n, d) => {
     if (ev === "connected") {
       sendData(conn, size, req === null ? undefined : req);
@@ -312,6 +312,10 @@ export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, di
     net._after(rto, () => syn(rto * 2, gen));
   };
   conn.rtoGen = 1; syn(1, 1);
+  if (later) {   // Simulation mode's paused PDU (engine/src/pdu.js): the connection proceeds as the network is stepped; `later(result)` fires when it ends or times out
+    net._after(timeout, () => { if (!res) { done({ok: false, error: "timeout"}); conn.rtoGen = -1; drop(conn); } }, true);
+    return {pending: true, lport, laddr};
+  }
   try {
     net.run(net.time + timeout, () => res);
     if (!res) { done({ok: false, error: "timeout"}); conn.rtoGen = -1; drop(conn); }

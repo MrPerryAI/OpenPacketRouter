@@ -14,7 +14,7 @@
    "ipRouting": false,
    "ethernet": {"p1": {"speed": 100}},
    "acl": {"lists": {"VTY": [{"action": "permit", "src": "10.0.10.0/24"}]}},
-   "management": {"vty": {"last": 4, "login": "local", "transport": "ssh", "accessClass": "VTY"}},
+   "management": {"vty": {"last": 4, "login": "local", "transport": "ssh", "accessClass": "VTY"}, "logging": {"console": "off", "buffered": false, "timestamps": "none"}},
    "startupConfig": {"node": {"name": "SW", "kind": "switch"}},
    "about": "access switch",
    "vlans": {
@@ -109,7 +109,7 @@
    "nameServer": "10.0.10.30",
    "ethernet": {"e0": {"duplex": "half"}},
    "startupConfig": null,
-   "management": {"domainName": "lab.test", "rsa": 2048, "sshVersion": 2, "noDomainLookup": true, "passwordEncryption": true, "banner": "Training | console", "enable": {"password": "practice"}, "console": {"login": "password", "password": "console-one", "execTimeout": 600, "loggingSynchronous": true}},
+   "management": {"domainName": "lab.test", "rsa": 2048, "sshVersion": 2, "noDomainLookup": true, "passwordEncryption": true, "banner": "Training | console", "enable": {"password": "practice"}, "console": {"login": "password", "password": "console-one", "execTimeout": 600, "loggingSynchronous": true}, "logging": {"console": 4, "buffered": {"size": 8192, "level": 5}, "timestamps": "datetime", "trap": 3, "hosts": ["10.0.0.9", "10.0.0.8"]}},
    "about": "edge router",
    "ifaces": {
     "e0": "10.0.10.1/24",

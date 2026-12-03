@@ -404,6 +404,7 @@ export function validateSpec(spec) {
     if (n.hostname !== undefined && !validHostname(n.hostname)) err(`${p}.hostname`, "hostname must start with a letter and use letters, digits, hyphens or underscores");
     if (n.management !== undefined) for (const [key, msg] of managementProblems(n.management, hostnameOf(n)))
       err(`${p}.management${key ? "." + key : ""}`, msg);
+    if (n.management?.logging !== undefined && n.kind !== "router" && n.kind !== "switch") err(`${p}.management.logging`, `node "${n.name}": event logging (console, buffer, syslog hosts) is for routers and switches`);
     if (n.startupConfig !== undefined) for (const [key, msg] of startupProblems(n.startupConfig, n.kind))
       err(`${p}.startupConfig${key ? "." + key : ""}`, msg);
     const dup = ifaces.has(n.name);

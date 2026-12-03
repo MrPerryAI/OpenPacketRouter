@@ -14,7 +14,7 @@ node engine/bin/openpacketrouter.mjs run examples/ripng-chain/spec.json examples
 
 ## Try it on a device console
 
-Open a console with `node cli/bin/opr-cli.mjs examples/ripng-chain/spec.json DEVICE`, or use the Studio. Type `?` at any point to see what is allowed. The console starts after the routers have converged, so the learned routes are already there.
+Open a console with `node cli/bin/opr-cli.mjs examples/ripng-chain/spec.json DEVICE`, or use the Studio. Type `?` at any point to see what is allowed. In `opr-cli` the console starts after the routers have converged, so the learned routes are already there. In the Studio the lab opens cold (every router just powered on), so give it about 40 simulated seconds (the +10 s and +60 s buttons in Simulation mode) before you look for learned routes.
 
 On **R1**:
 
