@@ -1,0 +1,6 @@
+[
+ {"do": "wait", "seconds": 5},
+ {"do": "ping", "src": "PC1", "dst": "10.0.10.1"},
+ {"do": "ping", "src": "PHONE1", "dst": "10.0.20.1"},
+ {"do": "ping", "src": "PC1", "dst": "10.0.20.1"}
+]

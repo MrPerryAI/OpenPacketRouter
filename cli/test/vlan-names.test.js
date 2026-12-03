@@ -39,8 +39,8 @@ test("bare vlan N persists in the spec (vlanIds) and survives write and reload; 
   assert.match(s.exec("show vlan brief").output, /30\s+VLAN0030|^30\b/m, "a named-less, unused VLAN is listed");
   assert.match(s.exec("show vlan brief").output, /40\s+Sales Team/);
   s.exec("configure terminal");
-  const refused = s.exec("no vlan 10"); assert.match(refused.output, /^% VLAN 10 still has ports \(p1\)/);
-  assert.match(s.exec("no vlan 1").output, /^% VLAN 1 is the default/);
+  assert.equal(s.exec("no vlan 10").output, "", "deleting a VLAN that has ports is accepted: they stay assigned and go inactive");
+  assert.match(s.exec("no vlan 1").output, /^% VLAN 1 is a default VLAN and cannot be deleted/);
   assert.match(s.exec("no vlan 99").output, /^% VLAN 99 is not defined/);
 });
 

@@ -1193,6 +1193,17 @@ try {
   await page.click("#modeRealtime");
   await page.evaluate(() => window.studio.advance(3));   // (the test's manual clock stands in for a few seconds of real time)
   check(await page.evaluate(n => !window.studio.S.sim.actions[n].pending && window.studio.S.sim.actions[n].result.ok, n1), "switching to Realtime lets the PDU in flight finish");
+  // IP phone (engine/src/phone.js, teaching model): its own palette button, no interfaces in the spec, a device window with the voice VLAN and address
+  await page.goto(BASE + "?lab=voice-vlan"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await page.evaluate(() => window.studio.openDeviceWindow("PHONE1", "Physical"));
+  const phoneWin = page.getByRole("dialog", {name: "PHONE1 device window"}), phoneText = await phoneWin.locator("[data-phone]").textContent();
+  check(/ready/i.test(phoneText) && /10\.0\.20\.100\/24/.test(phoneText) && /20, learned from CDP/.test(phoneText) && /SW1, port p1/.test(phoneText) && /Registers no calls/.test(phoneText), "IP phone window: state, address, voice VLAN learned from CDP, switch, and the no-calls note", phoneText.slice(0, 120));
+  check(await page.evaluate(() => document.querySelector('#map .node[data-node="PHONE1"] svg.device-icon')?.dataset.icon) === "phone", "the IP phone has its own icon on the map");
+  await page.goto(BASE); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await page.click('[data-add="phone"]'); await page.click("#map", {position: {x: 300, y: 250}});
+  const ph = await page.evaluate(() => window.studio.S.spec.nodes.find(n => n.model === "IP-PHONE"));
+  check(ph && ph.kind === "host" && ph.name === "PH1" && ph.ifaces === undefined, "the + IP phone button adds a phone with no interfaces", JSON.stringify(ph));
+  check(!(await page.$$eval('select[data-model="host"] option', o => o.map(x => x.value))).includes("IP-PHONE"), "the Host model menu does not list the phone (it has its own button)");
 
   // a spec with an error is reported, not thrown
   const bad = await page.evaluate(() => { const ok = window.studio.load({nodes: [{name: "X", kind: "toaster"}], links: []});

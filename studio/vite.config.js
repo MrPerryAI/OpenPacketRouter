@@ -40,8 +40,8 @@ function cliEngineModules() {
     name: "opr-cli-engine-modules", enforce: "pre",
     load(id) {
       if (path.resolve(id.split("?")[0]) !== file) return null;
-      const mods = ["addr", "addr6", "spec", "yaml", "models", "management", "dhcp", "logbus", "clock"].map(m => path.join(repo, "engine/src", m + ".js"));
-      return mods.map((f, i) => `import * as m${i} from ${JSON.stringify(f)};`).join("\n") + "\nexport const [addr, addr6, spec, yaml, models, management, dhcp, logbus, clock] = [m0, m1, m2, m3, m4, m5, m6, m7, m8];\n";
+      const mods = ["addr", "addr6", "spec", "yaml", "models", "management", "dhcp", "logbus", "clock", "cdp"].map(m => path.join(repo, "engine/src", m + ".js"));
+      return mods.map((f, i) => `import * as m${i} from ${JSON.stringify(f)};`).join("\n") + "\nexport const [addr, addr6, spec, yaml, models, management, dhcp, logbus, clock, cdp] = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9];\n";
     },
   };
 }

@@ -6,7 +6,7 @@ import {nodeModelPorts, MODELS} from "../../engine/src/models.js";
 
 const clone = x => JSON.parse(JSON.stringify(x));
 const PREFIX = {switch: "SW", router: "R", host: "PC", server: "SRV"};
-const MODEL_PREFIX = {LAPTOP: "LT"};
+const MODEL_PREFIX = {LAPTOP: "LT", "IP-PHONE": "PH"};
 
 /** A node name not used yet: SW1, SW2, … (a laptop model gets LT1, LT2, …) */
 export function freeName(spec, kind, model) {
@@ -51,7 +51,7 @@ export function addNode(spec, kind, name, model) {
     n.ifaces = Object.fromEntries(ports.map(port => [port, null]));
     if (ports.length) n.shutdown = ports;
   }
-  if (kind === "host" || kind === "server") {
+  if ((kind === "host" || kind === "server") && model !== "IP-PHONE") {   // an IP phone has no interfaces: its address comes from DHCP in the voice VLAN it learns
     n.ifaces = Object.fromEntries((model ? ports : ["eth0"]).map(port => [port, "dhcp"]));
   }
   s.nodes.push(n); return s;
@@ -175,7 +175,10 @@ export function setVlan(spec, node, port, text) {
     if (!m) throw new Error('VLAN is a number (access) or "trunk 10,20" (optionally "native 1")');
     cfg = {trunk: m[1].split(/[\s,]+/).filter(Boolean).map(Number)}; if (m[2]) cfg.native = +m[2]; }
   if (cfg === null) { if (n.vlans) { delete n.vlans[port]; if (!Object.keys(n.vlans).length) delete n.vlans; } }
-  else { n.vlans = n.vlans || {}; n.vlans[port] = cfg; }
+  else {   // a port that negotiates (DTP) keeps its mode, nonegotiate and voice VLAN when its VLANs are edited
+    n.vlans = n.vlans || {}; const old = n.vlans[port] || {};
+    n.vlans[port] = old.mode ? {mode: old.mode, ...(old.nonegotiate ? {nonegotiate: true} : {}), ...cfg, ...(cfg.access !== undefined && old.voice !== undefined ? {voice: old.voice} : {})} : cfg;
+  }
   return s;
 }
 

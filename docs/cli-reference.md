@@ -172,8 +172,18 @@ Access and trunk ports, spanning tree. Common industry syntax.
 | `no vlan VLAN` | config | switches | Delete a VLAN from the configuration |
 | `name NAME` | vlan | all devices | Give this VLAN a label shown in show vlan |
 | `no name` | vlan | all devices | Remove the label |
-| `switchport mode access` | interface | switches | VLAN settings of this switch port. With `mode`: Access port (one VLAN) or trunk (several, tagged); `access`: Carry one VLAN, untagged. |
+| `switchport mode access` | interface | switches | VLAN settings of this switch port. With `mode`: Access port (one VLAN), trunk (several, tagged) or dynamic (negotiated); `access`: Carry one VLAN, untagged. |
 | `switchport mode trunk` | interface | switches | Carry several VLANs, tagged |
+| `state active` | vlan | all devices | Whether this VLAN forwards. With `active`: Forward traffic (the default). |
+| `state suspend` | vlan | all devices | Forward nothing: ports in this VLAN stay assigned but pass no traffic until it is active again |
+| `shutdown` | vlan | all devices | Shut this VLAN down locally: it forwards nothing (shown as act/lshut) |
+| `no shutdown` | vlan | all devices | Undo a setting. With `shutdown`: Let this VLAN forward again. |
+| `switchport mode dynamic auto` | interface | switches | Negotiate the port mode with the neighbor (DTP, teaching model). With `auto`: Become a trunk if the neighbor asks for one (trunk or desirable); otherwise stay an access port. |
+| `switchport mode dynamic desirable` | interface | switches | Ask the neighbor to form a trunk (it agrees if it is trunk, desirable or auto) |
+| `switchport nonegotiate` | interface | switches | Send and read no DTP on this access or trunk port |
+| `no switchport nonegotiate` | interface | switches | Convert to a routed port (unsupported on this switch model). With `nonegotiate`: Send and read DTP again. |
+| `switchport voice vlan VLAN` | interface | switches | Voice (IP phone) settings of an access port. With `vlan`: The VLAN the phone's voice frames are tagged with; data stays untagged in the access VLAN. |
+| `no switchport voice vlan` | interface | switches | Convert to a routed port (unsupported on this switch model). With `voice`: Voice settings; `vlan`: Remove the voice VLAN. |
 | `switchport access vlan VLAN` | interface | switches | Settings for an access port. With `vlan`: The VLAN this port belongs to. |
 | `switchport trunk allowed vlan VLANS` | interface | switches | Settings for a trunk port. With `allowed`: Which VLANs the trunk carries; `vlan`: VLAN list. |
 | `switchport trunk native vlan VLAN` | interface | switches | The VLAN sent untagged on this trunk |
@@ -440,6 +450,30 @@ LLDP (neighbor discovery) on routers, hosts and servers: `lldp run` turns it on,
 | `show lldp` | user, privileged | routers, hosts, servers | Show status and settings. With `lldp`: Whether LLDP runs, its timers and neighbor count. |
 | `show lldp neighbors` | user, privileged | routers, hosts, servers | Show status and settings. With `lldp`: Whether LLDP runs, its timers and neighbor count. With `neighbors`: Devices heard on each interface: name, port, capabilities, time left. |
 
+### Cdp
+
+CDP (neighbor discovery) on routers and switches (teaching model, engine/src/cdp.js). A hardware-model device runs it from the start; any other after cdp run. It advertises every 60 s (holdtime 180 s) on every cabled interface; neighbors are the devices directly cabled (a switch running CDP consumes it; one with CDP off forwards it like any multicast). Hosts do not take part (an IP phone does, and `show phone` is its own command).
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `cdp run` | config | routers, switches | Cisco Discovery Protocol (teaching model). With `run`: Send and listen for CDP on every cabled interface. |
+| `no cdp run` | config | routers, switches | Undo a setting. With `cdp`: Cisco Discovery Protocol; `run`: Turn CDP off for this device (it neither sends nor listens). |
+| `cdp timer SECONDS` | config | routers, switches | Seconds between advertisements (default 60) |
+| `no cdp timer` | config | routers, switches | Undo a setting. With `cdp`: Cisco Discovery Protocol; `timer`: Back to the default of 60 seconds. |
+| `cdp holdtime SECONDS` | config | routers, switches | Seconds a neighbor keeps our entry after our last advertisement (default 180) |
+| `no cdp holdtime` | config | routers, switches | Undo a setting. With `cdp`: Cisco Discovery Protocol; `holdtime`: Back to the default of 180 seconds. |
+| `cdp enable` | interface | routers, switches | Cisco Discovery Protocol. With `enable`: Send and listen for CDP on this interface (the default). |
+| `no cdp enable` | interface | routers, switches | Undo a setting. With `cdp`: Cisco Discovery Protocol; `enable`: Neither send nor listen for CDP on this interface. |
+| `show cdp` | user, privileged | routers, switches | Show status and settings. With `cdp`: Whether CDP runs, its timers and neighbor count. |
+| `show cdp neighbors` | user, privileged | routers, switches | Show status and settings. With `cdp`: Whether CDP runs, its timers and neighbor count. With `neighbors`: Devices heard on each interface: name, port, capability, platform, time left. |
+| `show cdp neighbors detail` | user, privileged | routers, switches | Show status and settings. With `cdp`: Whether CDP runs, its timers and neighbor count. With `neighbors`: Devices heard on each interface: name, port, capability, platform, time left. With `detail`: Everything each neighbor advertised: address, version, native VLAN. |
+| `show cdp interface` | user, privileged | routers, switches | Show status and settings. With `cdp`: Whether CDP runs, its timers and neighbor count. With `interface`: The interfaces that run CDP, with timers. |
+| `show cdp interface IFNAME` | user, privileged | routers, switches | Show status and settings. With `cdp`: Whether CDP runs, its timers and neighbor count. With `interface`: The interfaces that run CDP, with timers |
+| `show cdp traffic` | user, privileged | routers, switches | Show status and settings. With `cdp`: Whether CDP runs, its timers and neighbor count. With `traffic`: Counts of CDP packets sent and received. |
+| `clear cdp table` | privileged | routers, switches | Empty a table or counter. With `cdp`: Cisco Discovery Protocol; `table`: Forget every CDP neighbor (the next advertisements fill the table again). |
+| `clear cdp counters` | privileged | routers, switches | Empty a table or counter. With `cdp`: Cisco Discovery Protocol; `counters`: Start the CDP packet counts from zero. |
+| `show phone` | user, privileged | hosts | Show status and settings. With `phone`: What the IP phone has learned: voice VLAN, address, switch (teaching model; it registers no calls). |
+
 ### Vrrp
 
 First-hop redundancy on routers: two or more routers on one LAN share a virtual gateway address; the highest priority owns it, and a backup takes over when it falls silent. Set up per interface with `vrrp GROUP ...`.
@@ -682,13 +716,14 @@ Classic configuration syntax for routing, filtering, switching and interface set
 | `switchport trunk allowed vlan remove LIST` | interface | switches | Remove VLANs in the allowed set |
 | `switchport trunk allowed vlan all` | interface | switches | All VLANs in the allowed set |
 | `switchport trunk allowed vlan none` | interface | switches | None VLANs in the allowed set |
-| `switchport nonegotiate` | interface | switches | Not available: dynamic trunking (DTP) is not modelled, so every trunk is already static |
 | `ip routing` | config | switches | Control IPv4 forwarding between VLAN interfaces |
-| `no switchport nonegotiate` | interface | switches | Convert to a routed port (unsupported on this switch model). With `nonegotiate`: Not available: dynamic trunking (DTP) is not modelled, so every trunk is already static. |
 | `no ip routing` | config | switches | Control IPv4 forwarding between VLAN interfaces |
 | `no switchport` | interface | switches | Convert to a routed port (unsupported on this switch model) |
 | `show interfaces trunk` | user, privileged | switches | Details of every interface: state, MAC, addresses, VLANs, shaping. With `trunk`: List trunk state and allowed VLANs. |
 | `show interfaces switchport` | user, privileged | switches | Details of every interface: state, MAC, addresses, VLANs, shaping. With `switchport`: Show access and trunk settings. |
+| `show interfaces IFNAME switchport` | user, privileged | switches | Details of every interface: state, MAC, addresses, VLANs, shaping. With `switchport`: Show access and trunk settings of this port. |
+| `show dtp` | user, privileged | switches | Dynamic trunking negotiation: modes, neighbor status, frame counts |
+| `show dtp interface IFNAME` | user, privileged | switches | Dynamic trunking negotiation: modes, neighbor status, frame counts. With `interface`: One port. |
 | `show interfaces switchport IFNAME` | user, privileged | switches | Details of every interface: state, MAC, addresses, VLANs, shaping. With `switchport`: Show access and trunk settings |
 | `speed 10` | interface | all devices | Set Ethernet speed in Mb/s. With `10`: 10. |
 | `speed 100` | interface | all devices | Set Ethernet speed in Mb/s. With `100`: 100. |
@@ -906,9 +941,14 @@ Lab `vlans`, device `SW1`:
 ```text
 SW1>enable
 SW1#show vlan brief
-VLAN  Name      Access ports
-10    VLAN0010  p1
-20    VLAN0020  p2
+VLAN  Name                Status  Access ports
+1     default             active  -
+10    VLAN0010            active  p1
+20    VLAN0020            active  p2
+1002  fddi-default        active  -
+1003  token-ring-default  active  -
+1004  fddinet-default     active  -
+1005  trnet-default       active  -
 
 Trunk  Allowed VLANs  Native
 trunk  10,20          none
@@ -918,9 +958,14 @@ SW1(config)#interface p1
 SW1(config-if)#switchport access vlan 20
 SW1(config-if)#end
 SW1#show vlan brief
-VLAN  Name      Access ports
-10    VLAN0010  -
-20    VLAN0020  p1, p2
+VLAN  Name                Status  Access ports
+1     default             active  -
+10    VLAN0010            active  -
+20    VLAN0020            active  p1, p2
+1002  fddi-default        active  -
+1003  token-ring-default  active  -
+1004  fddinet-default     active  -
+1005  trnet-default       active  -
 
 Trunk  Allowed VLANs  Native
 trunk  10,20          none
@@ -928,19 +973,52 @@ SW1#show vlan brief | json
 {
   "vlans": [
     {
+      "vlan": 1,
+      "name": "default",
+      "status": "active",
+      "accessPorts": []
+    },
+    {
       "vlan": 10,
       "name": "VLAN0010",
+      "status": "active",
       "accessPorts": []
     },
     {
       "vlan": 20,
       "name": "VLAN0020",
+      "status": "active",
       "accessPorts": [
         "p1",
         "p2"
       ]
+    },
+    {
+      "vlan": 1002,
+      "name": "fddi-default",
+      "status": "active",
+      "accessPorts": []
+    },
+    {
+      "vlan": 1003,
+      "name": "token-ring-default",
+      "status": "active",
+      "accessPorts": []
+    },
+    {
+      "vlan": 1004,
+      "name": "fddinet-default",
+      "status": "active",
+      "accessPorts": []
+    },
+    {
+      "vlan": 1005,
+      "name": "trnet-default",
+      "status": "active",
+      "accessPorts": []
     }
   ],
+  "inactivePorts": [],
   "trunks": [
     {
       "port": "trunk",

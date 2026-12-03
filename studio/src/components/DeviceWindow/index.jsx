@@ -7,10 +7,11 @@ import Desktop, {Terminal} from "./Desktop.jsx";
 import FrontPanel from "./FrontPanel.jsx";
 import {portsOf} from "../../ports.js";
 import {MODELS, nodeModelPorts} from "../../../../engine/src/models.js";
+import {portVlan, vlanLabel} from "../../vlanview.js";
 
 const icons = import.meta.glob("../../assets/icons/*.svg", {eager: true, import: "default"});
 function DeviceImage({n}) {
-  return <img alt="" src={icons[`../../assets/icons/${n.kind === "host" ? "pc" : n.kind}.svg`]} />;
+  return <img alt="" src={icons[`../../assets/icons/${n.model === "IP-PHONE" ? "phone" : n.kind === "host" ? "pc" : n.kind}.svg`]} />;
 }
 function portsFor(S, n) {
   const ports = new Map([...nodeModelPorts(n).map(p => p.name), ...Object.keys({...n.ifaces, ...n.vlans, ...n.media})].map(name => [name, {name, state: "down", media: mediaOf(n, name)}]));   // a hardware model's ports exist cabled or not
@@ -35,10 +36,24 @@ function PortDetails({n, row}) {
       <dt>Cable</dt><dd>{row.linkedTo ? row.cable : "-"}</dd>
       <dt>Port type</dt><dd>{row.media}{row.role ? `, ${row.role}` : ""}</dd>
       <dt>Speed</dt><dd>{SPEED(row.speed, row.bitrate)}</dd>{row.dce !== undefined && <><dt>Serial end</dt><dd>{row.dce ? "DCE: supplies the clock" : "DTE: follows the clock"}</dd></>}
-      {n.kind === "switch" && <><dt>VLAN</dt><dd>{v?.trunk ? `Trunk, VLANs ${v.trunk.join(", ")}${v.native ? `, native ${v.native}` : ""}` : `Access, VLAN ${v?.access ?? 1}`}</dd></>}
+      {n.kind === "switch" && <><dt>VLAN</dt><dd>{portVlan(v).trunk ? `Trunk, VLANs ${portVlan(v).allowedAll ? "all" : portVlan(v).list.join(", ")}${v.native ? `, native ${v.native}` : ""}` : portVlan(v).dynamic ? `${v.mode.replace("-", " ")}, access VLAN ${portVlan(v).access}` : `Access, VLAN ${portVlan(v).access}`}</dd></>}
       {row.reason && <><dt>Why</dt><dd className={row.fault || row.status === "err-disabled" ? "bad" : ""}>{row.reason}</dd></>}
     </dl>
     {row.linkedTo && <button onClick={() => toggleCut(row.linkIndex)} title={row.cut ? "Plug the cable back in" : row.admin && n.kind !== "switch" ? "Undo the shutdown on this cable" : "Unplug the cable (a physical fault, separate from shutdown)"}>{row.cut ? "Replug cable" : row.admin && n.kind !== "switch" ? "Bring up (undo shutdown)" : "Unplug cable"}</button>}
+  </div>;
+}
+/** An IP phone's own state (engine/src/phone.js, teaching model): address, voice VLAN, what it hears. It registers no calls. */
+function PhoneStatus({S, n}) {
+  const p = (currentState(S) || {})[n.name]?.phone;
+  return <div className="fp-details phone-status" data-phone>
+    <h3>Phone <small>teaching model</small><span className={`fp-state ${p?.state === "ready" ? "green" : "amber"}`}>{p ? p.state : "not running"}</span></h3>
+    <dl>
+      <dt>IPv4 address</dt><dd>{p?.ip ? <code>{p.ip}/{p.prefix}</code> : "none yet"}</dd>
+      <dt>Voice VLAN</dt><dd>{p ? (p.voiceVlan === null ? "none learned (untagged)" : `${p.voiceVlan}, learned from CDP (frames tagged)`) : "-"}</dd>
+      <dt>Switch</dt><dd>{p?.switch ? `${p.switch}, port ${p.switchPort}` : "not heard (no CDP)"}</dd>
+      <dt>Ports</dt><dd>{p ? `${p.uplink} to the switch, ${p.pcPort} to the PC (passes its traffic through untagged)` : "-"}</dd>
+    </dl>
+    <p className="fp-hint">Registers no calls: this models the network side only (VLAN, DHCP, CDP, passthrough).</p>
   </div>;
 }
 function ModelPhysical({S, n}) {
@@ -52,6 +67,7 @@ function ModelPhysical({S, n}) {
     <div className="dw-device compact"><DeviceImage n={n}/><div><small>{m.title}</small><h2>{n.name}</h2>{up} of {rows.length} port{rows.length === 1 ? "" : "s"} connected</div><p>{m.about}</p></div>
     <FrontPanel node={n} ports={rows} selected={sel} onSelect={name => setSel(sel === name ? null : name)} />
     <ul className="fp-legend" aria-label="Port lights"><li><i className="led green"/>connected</li><li><i className="led amber"/>blocked (spanning tree)</li><li><i className="led red"/>err-disabled or wrong cable</li><li><i className="led off"/>notconnect (nothing plugged in, or unplugged)</li><li><i className="led admin"/>disabled (shut down)</li></ul>
+    {n.model === "IP-PHONE" && <PhoneStatus S={S} n={n}/>}
     <PortDetails n={n} row={row}/>
   </>;
 }
@@ -64,7 +80,7 @@ function Physical({n, ports, S}) {
       return <button key={p.name} disabled={!p.peer} title={p.peer ? (p.state === "cut" ? "Replug the cable" : p.state === "admin" && n.kind !== "switch" ? "Undo the shutdown" : "Unplug the cable") : "No cable connected: there is nothing to unplug"} onClick={() => toggleCut(p.index)}>
         <strong>{p.name}</strong><span className={'dw-state '+p.state}>{{cut: "unplugged", admin: "shut down"}[p.state] || p.state}</span><code>{p.peer || "Unconnected"}</code>
         <small className="dw-media" data-media={p.media}>{MEDIA_TEXT[p.media]}{p.cable ? " · " + (p.cable === "auto" ? "Auto cable" : cableInfo(p.cable).label + " cable") : ""}</small>
-        {n.kind === "switch" && <small>{vlan?.trunk ? 'Trunk · '+vlan.trunk.join(", ")+(vlan.native ? ' · native '+vlan.native : '') : 'Access · VLAN '+(vlan?.access ?? 1)}</small>}</button>;
+        {n.kind === "switch" && <small>{portVlan(vlan).trunk ? 'Trunk · '+(portVlan(vlan).allowedAll ? "all" : portVlan(vlan).list.join(", "))+(vlan.native ? ' · native '+vlan.native : '') : portVlan(vlan).dynamic ? vlanLabel(vlan) : 'Access · VLAN '+portVlan(vlan).access}</small>}</button>;
     })}{consoles.map(c => <div key={c.join()} className="dw-console-port" data-console={c.join(">")}><strong>console</strong><span className="dw-state up">up</span><code>{c[0] === n.name ? c[1] : c[0]}</code>
       <small className="dw-media" data-media="console">Console cable · {c[0] === n.name ? "to" : "from"} {c[0] === n.name ? c[1] : c[0]}</small></div>)}</div>{!ports.length && !consoles.length && <p>No ports configured.</p>}</>;
 }

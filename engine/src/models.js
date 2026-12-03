@@ -18,12 +18,13 @@
 //   speed   the port's rated speed in Mbit/s (null for serial: that is the clock rate). Shown by the CLI; the engine does not
 //           limit a copper link to it (a fiber link does run at 1 Gbit/s, see cable.js)
 //   role    "access" (a switch port for hosts), "uplink", "routed" (a router or Layer 3 port), "wan" (serial), "nic" (a host's own port)
+// `switchportDefault` (switch models): the mode of a port nobody configured, "dynamic-auto" as on a real Catalyst 2960-class switch (defaultSwitchportMode below).
 // `autoMdix` is the model's default for the whole device (cable.js): modern switches and routers sense the cable, PCs do not, so
 // "PC to PC with a straight cable stays down" remains a lesson. A node's own `autoMdix` key overrides it.
 
 export const MODELS = {
   S8: {
-    kind: "switch", title: "S8 access switch", autoMdix: true,
+    kind: "switch", title: "S8 access switch", autoMdix: true, switchportDefault: "dynamic-auto",
     about: "Eight Fast Ethernet access ports and one Gigabit uplink. A small-office or classroom-bench switch: the uplink is a copper port.",
     groups: [
       {type: "FastEthernet", prefix: "0/", count: 8, media: "copper", speed: 100, role: "access"},
@@ -31,7 +32,7 @@ export const MODELS = {
     ],
   },
   S24: {
-    kind: "switch", title: "S24 access switch", autoMdix: true,
+    kind: "switch", title: "S24 access switch", autoMdix: true, switchportDefault: "dynamic-auto",
     about: "Twenty-four Fast Ethernet access ports and two Gigabit fiber uplinks (SFP cages). The wiring-closet switch of a small campus.",
     groups: [
       {type: "FastEthernet", prefix: "0/", count: 24, media: "copper", speed: 100, role: "access"},
@@ -39,7 +40,7 @@ export const MODELS = {
     ],
   },
   "L3-24": {
-    kind: "switch", title: "L3-24 multilayer switch", autoMdix: true,
+    kind: "switch", title: "L3-24 multilayer switch", autoMdix: true, switchportDefault: "dynamic-auto",
     about: "Twenty-four Gigabit copper ports and four Gigabit fiber uplinks. It routes between VLANs: give it SVIs (interface vlan10) and it acts as a Layer 3 switch.",
     groups: [
       {type: "GigabitEthernet", prefix: "1/0/", count: 24, media: "copper", speed: 1000, role: "access"},
@@ -71,6 +72,14 @@ export const MODELS = {
     kind: "host", title: "Laptop", autoMdix: false,
     about: "One Fast Ethernet network port, like the desktop PC.",
     groups: [{type: "FastEthernet", prefix: "", first: 0, count: 1, media: "copper", speed: 100, role: "nic"}],
+  },
+  "IP-PHONE": {
+    kind: "host", title: "IP phone", autoMdix: true, phone: true,
+    about: "A desk IP phone (teaching model): FastEthernet0 goes to the switch, FastEthernet1 to a PC behind it. It learns its voice VLAN from the switch's CDP, gets an address by DHCP in that VLAN, and passes the PC's traffic through untagged. It registers no calls; it models the network side only.",
+    groups: [
+      {type: "FastEthernet", prefix: "", first: 0, count: 1, media: "copper", speed: 100, role: "uplink"},
+      {type: "FastEthernet", prefix: "", first: 1, count: 1, media: "copper", speed: 100, role: "pc"},
+    ],
   },
   SERVER: {
     kind: "server", title: "Server", autoMdix: false,
@@ -115,6 +124,11 @@ export const ratingOf = (spec, ref) => { const [n, p] = String(ref).split(":"); 
 
 /** What a cable between two ports runs at: the slower of the two ratings (a Gigabit port on a Fast Ethernet one gives 100); null when neither end says. */
 export const linkSpeed = (spec, a, b) => { const r = [ratingOf(spec, a), ratingOf(spec, b)].filter(Boolean); return r.length ? Math.min(...r) : null; };
+
+/** The mode a switch port has when nothing was configured on it: a model's `switchportDefault` ("dynamic-auto" on a real Catalyst 2960-class
+ *  switch), or null (a switch with no model: static access ports in VLAN 1, no DTP). THE ONE PLACE TO FLIP THE DEFAULT: change it on the model
+ *  entries above. See engine/src/dtp.js. */
+export const defaultSwitchportMode = node => modelOf(node)?.switchportDefault ?? null;
 
 /** Does this node's autoMdix apply? Its own key wins, then the model's default, then false (cable.js). */
 export const autoMdixOf = node => (typeof node?.autoMdix === "boolean" ? node.autoMdix : modelOf(node)?.autoMdix ?? false);

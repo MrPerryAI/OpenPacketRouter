@@ -106,7 +106,13 @@ switching commands on switches, IP commands on routers, hosts and servers. The f
 - On switches, edit allowed VLANs with `switchport trunk allowed vlan LIST` or `add LIST`,
   `remove LIST`, `all` and `none`. `none` prunes every VLAN, including a configured native VLAN.
   Use `show interfaces trunk` and `show interfaces switchport [IFNAME]` to inspect port settings.
-  `switchport nonegotiate` is accepted because trunks are manually configured.
+  `switchport mode dynamic auto|desirable` negotiates the port mode with the neighbour (DTP, a teaching model), and
+  `switchport nonegotiate` (on an access or trunk port) stops the DTP frames; `show dtp` says what each port heard.
+  A hardware-model switch starts with every port dynamic auto. `switchport voice vlan N` adds a voice VLAN to an access port.
+  `no vlan N` leaves the ports that use it assigned but inactive (nothing forwards until the VLAN is created again);
+  `state suspend` and `shutdown` inside `vlan N` stop a VLAN without deleting it. VTP and PAgP are not implemented.
+- `cdp run` (a hardware-model device runs it from the start), `cdp timer`, `cdp holdtime`, `no cdp enable` per interface;
+  `show cdp neighbors [detail]`, `show cdp interface`, `show cdp traffic`, `clear cdp table`.
   `no ip routing` stops IPv4 forwarding between SVIs. `ip routing` restores it.
   Physical switch ports stay in the bridge, so `no switchport` reports that routed ports are unavailable.
 - On Ethernet ports, `speed` and `duplex` set a teaching model. Auto speed uses the peer's selected

@@ -58,6 +58,7 @@
             "type": {"enum": ["broadcast", "point-to-point"]}, "priority": {"type": "integer", "minimum": 0, "maximum": 255},
             "cost": {"type": "integer", "minimum": 1, "maximum": 65535}, "hello": {"type": "integer", "minimum": 1},
             "dead": {"type": "integer", "minimum": 1}, "retransmit": {"type": "integer", "minimum": 1}}}}}},
+        "cdp": {"description": "CDP (engine/src/cdp.js, teaching model) on a router or switch: false stops it, true or an object runs it. A device with a hardware model runs it when the key is absent; one without a model does not.", "oneOf": [{"type": "boolean"}, {"type": "object", "additionalProperties": false, "properties": {"timer": {"type": "integer", "minimum": 5, "maximum": 254}, "holdtime": {"type": "integer", "minimum": 10, "maximum": 255}, "disabled": {"type": "array", "items": {"type": "string"}, "description": "interfaces with `no cdp enable`"}}}]},
         "lldp": {"type": "object", "description": "LLDP (engine/src/lldp.js)", "additionalProperties": false, "properties": {"txInterval": {"type": "integer", "minimum": 1, "maximum": 3600}, "holdMultiplier": {"type": "integer", "minimum": 1, "maximum": 100}, "description": {"type": "string"}}},
         "services": {
           "type": "object",
@@ -75,10 +76,15 @@
         }
       }
     },
-    "vlanPort": {"oneOf": [
-      {"type": "object", "required": ["access"], "properties": {"access": {"type": "integer", "minimum": 1, "maximum": 4094}}},
-      {"type": "object", "required": ["trunk"], "properties": {"trunk": {"type": "array", "items": {"type": "integer", "minimum": 1, "maximum": 4094}}, "native": {"type": "integer", "minimum": 1, "maximum": 4094}, "strictAllowed": {"const": true}}}
-    ]},
+    "vlanPort": {"type": "object", "additionalProperties": false, "description": "One switch port. Without `mode`: the older static form ({access} or {trunk}), which never sends DTP. With `mode`: access, trunk, dynamic-auto or dynamic-desirable (DTP, engine/src/dtp.js); a dynamic port keeps both its access VLAN and its trunk settings and uses whichever it negotiates.",
+      "properties": {
+        "mode": {"enum": ["access", "trunk", "dynamic-auto", "dynamic-desirable"]},
+        "access": {"type": "integer", "minimum": 1, "maximum": 4094},
+        "trunk": {"type": "array", "items": {"type": "integer", "minimum": 1, "maximum": 4094}},
+        "native": {"type": "integer", "minimum": 1, "maximum": 4094},
+        "strictAllowed": {"const": true},
+        "nonegotiate": {"const": true, "description": "a static (access or trunk) port that sends and reads no DTP"},
+        "voice": {"type": "integer", "minimum": 1, "maximum": 4094, "description": "voice VLAN of an access port: frames tagged with it are accepted and sent tagged; data stays untagged"}}},
     "rip": {
       "type": "object", "required": ["networks"], "description": "RIPv1 or RIPv2 on a router (engine/src/rip.js)",
       "properties": {
@@ -173,7 +179,7 @@
         "startupConfig": {"$ref": "#/$defs/startupConfig"},
         "shutdown": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}, "description": "interfaces turned off by the administrator (a switch: VLAN interfaces and port-channels; a switch's ports use blocked)"},
         "descriptions": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1, "pattern": "^[^\\r\\n]+$"}, "description": "one-line notes per interface; no behaviour"},
-        "model": {"type": "string", "description": "A hardware model with fixed ports (S8, S24, L3-24, R2, R4, PC, LAPTOP, SERVER; engine/src/models.js). Its ports exist from the start, cabled or not, with the standard names (FastEthernet0/1, GigabitEthernet0/1, Serial0/1/0); an uncabled port is notconnect. Its autoMdix default applies unless the node says otherwise"},
+        "model": {"type": "string", "description": "A hardware model with fixed ports (S8, S24, L3-24, R2, R4, PC, LAPTOP, SERVER, IP-PHONE; engine/src/models.js). Its ports exist from the start, cabled or not, with the standard names (FastEthernet0/1, GigabitEthernet0/1, Serial0/1/0); an uncabled port is notconnect. Its autoMdix default applies unless the node says otherwise"},
         "autoMdix": {"type": "boolean", "description": "true: this device's ports adapt to the cable, so a straight or crossover copper cable works either way (default false; for a node with a model, the model's default: true on switches and routers)"},
         "ethernet": {"type": "object", "additionalProperties": {"type": "object", "minProperties": 1, "additionalProperties": false,
           "properties": {"speed": {"enum": [10, 100, 1000]}, "duplex": {"enum": ["half", "full"]}}}},
@@ -185,6 +191,7 @@
           "blocked": {"type": "array", "items": {"type": "string"}},
           "vlanIds": {"type": "array", "uniqueItems": false, "items": {"type": "integer", "minimum": 1, "maximum": 4094}, "description": "VLAN numbers that exist without a name"},
           "acl": {"$ref": "#/$defs/acl"},
+          "cdp": {"description": "CDP (engine/src/cdp.js, teaching model) on a router or switch: false stops it, true or an object runs it. A device with a hardware model runs it when the key is absent; one without a model does not.", "oneOf": [{"type": "boolean"}, {"type": "object", "additionalProperties": false, "properties": {"timer": {"type": "integer", "minimum": 5, "maximum": 254}, "holdtime": {"type": "integer", "minimum": 10, "maximum": 255}, "disabled": {"type": "array", "items": {"type": "string"}, "description": "interfaces with `no cdp enable`"}}}]},
           "forwardLldp": {"type": "boolean", "description": "true: the switch forwards LLDP frames (bridge group_fwd_mask 0x4000); default false, as in Linux"},
           "monitor": {"type": "object", "description": "Port mirroring (SPAN): session number -> {destination: port, sources: {port: rx|tx|both}}", "additionalProperties": {"type": "object", "required": ["destination", "sources"], "properties": {"destination": {"type": "string"}, "sources": {"type": "object", "additionalProperties": {"enum": ["rx", "tx", "both"]}}}}},
           "agingTime": {"type": "number", "exclusiveMinimum": 0, "description": "MAC table aging time in seconds (default 300). Like a Linux bridge's ageing_time."},
@@ -194,6 +201,7 @@
             "cost": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}},
             "portPriority": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0, "maximum": 255}}}},
           "vlans": {"type": "object", "additionalProperties": {"$ref": "#/$defs/vlanPort"}},
+          "vlanDb": {"type": "object", "description": "The VLAN database (authoritative when present): VLAN number -> {name, state, shutdown}. A VLAN that is not here, or not active, forwards nothing; an access port in it is inactive. Without this key the database is implied by the ports.", "propertyNames": {"pattern": "^[0-9]+$"}, "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 32}, "state": {"enum": ["active", "suspend"]}, "shutdown": {"const": true}}}},
           "vlanNames": {"type": "object", "propertyNames": {"pattern": "^[0-9]+$"}, "additionalProperties": {"type": "string", "minLength": 1}},
           "ifaces": {"type": "object", "description": "SVIs: makes a VLAN-aware switch a Layer 3 switch", "propertyNames": {"pattern": "^vlan[0-9]{1,4}$"}, "additionalProperties": {"$ref": "#/$defs/cidr"}},
           "gw": {"$ref": "#/$defs/ipv4"},

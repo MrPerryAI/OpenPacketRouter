@@ -10,29 +10,17 @@ import {models, logbus} from "./engine-modules.js";
 import {MANAGEMENT_SHOWS, publicConfig} from "./management.js";
 import {INVENTORY_SHOWS} from "./inventory.js";
 import {PORTSEC_SHOWS, withLearnedSticky} from "./portsec.js";
+import {VLAN_SHOWS, portView, vlanStatus} from "./vlans.js";
+import {CDP_SHOWS} from "./cdp.js";
 
+/** A switch port's VLAN column: "trunk" when it trunks, else its access VLAN (an access port in a VLAN that is not active is "inactive" in the status column, the VLAN number stays). */
+const portVlanCell = (ctx, p) => { const v = portView(ctx, p); return v.oper === "trunk" ? "trunk" : String(v.access); };
+const portInactive = (ctx, p) => { const v = portView(ctx, p); return v.oper !== "trunk" && v.accessStatus !== "active"; };
 const pad = (s, n) => String(s ?? "").padEnd(n);
 const table = (head, rows) => {
   const w = head.map((h, i) => Math.max(h.length, ...rows.map(r => String(r[i] ?? "").length)) + 2);
   return [head.map((h, i) => pad(h, w[i])).join("").trimEnd(), ...rows.map(r => r.map((c, i) => pad(c, w[i])).join("").trimEnd())].join("\n");
 };
-
-/** The VLANs a trunk carries, as the engine reads it: the allowed list, plus the native VLAN unless the list is strict (vcfg in engine/src/network.js).
- *  A trunk with no native VLAN has none: its untagged frames are dropped (the engine does not default to VLAN 1). */
-const trunkMembers = sv => new Set([...(sv["trunk-vlans"] || []), ...(sv["native-vlan"] !== undefined && !sv["strict-allowed"] ? [sv["native-vlan"]] : [])]);
-
-function switchports(ctx) {
-  const state = new Map((ctx.state().interfaces || []).map(i => [i.name, i.status]));
-  return ctx.ports().filter(p => !/^vlan\d+$/.test(p)).map(port => {
-    const iface = M.iface(ctx.model, port, false);
-    const vlan = iface && M.switchedVlan(iface, false);
-    const status = state.get(port) ?? "unknown";
-    return vlan?.["interface-mode"] === "TRUNK"
-      ? {port, status, mode: "trunk", native: vlan["native-vlan"] ?? null, allowed: vlan["trunk-vlans"],
-        ...(vlan["strict-allowed"] ? {nativeAllowed: vlan["trunk-vlans"].includes(vlan["native-vlan"])} : {})}
-      : {port, status, mode: "access", access: vlan?.["access-vlan"] ?? 1};
-  });
-}
 
 export const SHOWS = {
   /** Logging settings and counters, then the buffer (oldest first). The settings come from the device's configuration, the messages from the running network. */
@@ -58,17 +46,8 @@ export const SHOWS = {
   ...MANAGEMENT_SHOWS,
   ...INVENTORY_SHOWS,
   ...PORTSEC_SHOWS,
-  "show.trunks": ctx => {
-    const json = switchports(ctx).filter(p => p.mode === "trunk");
-    return {json, text: json.length ? table(["Port", "Link", "Native VLAN", "Allowed VLANs"],
-      json.map(p => [p.port, p.status, p.native === null ? "-" : p.native + (p.nativeAllowed === false ? " (pruned)" : ""), formatVlanList(p.allowed) || "none"])) : "No trunk ports configured"};
-  },
-  "show.switchports": (ctx, [port]) => {
-    const json = switchports(ctx).filter(p => !port || port === p.port);
-    return {json, text: json.length ? table(["Port", "Link", "Mode", "Access VLAN", "Native VLAN", "Allowed VLANs"],
-      json.map(p => [p.port, p.status, p.mode, p.access ?? "-", p.native == null ? "-" : p.native + (p.nativeAllowed === false ? " (pruned)" : ""),
-        p.allowed ? formatVlanList(p.allowed) || "none" : "-"])) : "No matching switch ports"};
-  },
+  ...VLAN_SHOWS,
+  ...CDP_SHOWS,
   "show.ospf": ctx => {
     const state = ctx.state().ospf;
     const config = M.ospf(ctx.model)?.global.config;
@@ -161,10 +140,10 @@ export const SHOWS = {
     const names = ctx.ports().filter(p => !/^vlan\d+$/.test(p) && !/^Po\d+$/.test(p) && !(ctx.kind !== "switch" && /\.\d+$/.test(p)));
     const rows = names.map(p => {
       const ifc = M.iface(ctx.model, p, false), l = live.find(x => x.name === p) || {}, sv = ifc && M.switchedVlan(ifc, false);
-      const status = errdisabled.some(x => x.port === p) ? "err-disabled" : ifc && ifc.config.enabled === false ? "disabled" : l.status === "up" ? "connected" : "notconnect";
+      const status = errdisabled.some(x => x.port === p) ? "err-disabled" : ifc && ifc.config.enabled === false ? "disabled" : l.status === "up" ? (ctx.kind === "switch" && portInactive(ctx, p) ? "inactive" : "connected") : "notconnect";
       const type = ifc?.["openpacketrouter:media"] ?? l.media ?? "copper";
       const speed = type === "serial" ? (status === "connected" ? (l.serial?.clockRate ?? ifc?.["openpacketrouter:clock-rate"] ?? null) : null) : status === "connected" ? (Number.isFinite(l.speed) ? Math.min(l.speed, l.ratedSpeed ?? Infinity) : l.ratedSpeed ?? null) : null;
-      return {port: p, short: models.shortName(p), description: ifc?.config.description ?? "", status, vlan: ctx.kind !== "switch" ? "routed" : sv?.["interface-mode"] === "TRUNK" ? "trunk" : String(sv?.["access-vlan"] ?? 1),
+      return {port: p, short: models.shortName(p), description: ifc?.config.description ?? "", status, vlan: ctx.kind !== "switch" ? "routed" : portVlanCell(ctx, p),
         speed, type, ...(l.reason ? {reason: l.reason} : {})};
     });
     const cell = r => r.speed ? String(r.speed) : r.status === "connected" ? "-" : r.type === "serial" ? "-" : "auto";
@@ -301,26 +280,6 @@ export const SHOWS = {
     return {json: {name, ...x}, text};
   },
 
-  // One VLAN: its access ports, the trunks that carry it, and its SVI if the switch routes.
-  "show.vlan-id": (ctx, [vid]) => {
-    const access = [], trunks = [];
-    for (const p of ctx.ports()) {
-      if (/^vlan\d+$/.test(p)) continue;
-      const ifc = M.iface(ctx.model, p, false), sv = ifc && M.switchedVlan(ifc, false);
-      if (sv && sv["interface-mode"] === "TRUNK") { if (trunkMembers(sv).has(vid)) trunks.push({port: p, native: sv["native-vlan"] === vid}); }
-      else if ((sv && sv["access-vlan"] || 1) === vid) access.push(p);
-    }
-    const svi = (ctx.state().interfaces || []).find(i => i.name === `vlan${vid}`);
-    const defined = M.vlans(ctx.model)[vid], name = defined?.config?.name || (vid === 1 ? "default" : `VLAN${String(vid).padStart(4, "0")}`);
-    const json = {vlan: vid, name, accessPorts: access, trunkPorts: trunks, ...(svi ? {svi: svi.name, address: svi.address ?? null, link: svi.status} : {})};
-    if (!access.length && !trunks.length && !svi && defined) return {json, text: `VLAN ${vid} (${name}) is defined and has no ports on ${ctx.device}`};
-    if (!access.length && !trunks.length && !svi) return {json, text: `VLAN ${vid} has no ports on ${ctx.device}`};
-    const text = [`VLAN ${vid} (${name})`, `  Access ports: ${access.join(", ") || "none"}`,
-      `  Trunk ports:  ${trunks.map(x => x.port + (x.native ? " (native)" : "")).join(", ") || "none"}`,
-      ...(svi ? [`  SVI ${svi.name}: ${svi.address || "no address"}, ${svi.status}`] : [])].join("\n");
-    return {json, text};
-  },
-
   // Access lists: each rule numbered as `no rule N` counts them, and where the list is applied.
   "show.access-lists": (ctx, values) => {
     const acl = M.services(ctx.model).acl, only = values && values[0];
@@ -356,26 +315,6 @@ export const SHOWS = {
     return {json, text};
   },
 
-  "show.vlan-brief": ctx => {
-    const by = new Map(), trunks = [];
-    const svis = [];
-    for (const p of ctx.ports()) {
-      if (/^vlan\d+$/.test(p)) { svis.push(p); continue; }       // an SVI is a Layer 3 interface, not a switch port
-      const ifc = M.iface(ctx.model, p, false), sv = ifc && M.switchedVlan(ifc, false);
-      if (sv && sv["interface-mode"] === "TRUNK") { trunks.push({port: p, allowed: sv["trunk-vlans"], native: sv["native-vlan"] ?? null}); for (const v of trunkMembers(sv)) if (!by.has(v)) by.set(v, []); continue; }
-      const v = sv && sv["access-vlan"] || 1; if (!by.has(v)) by.set(v, []); by.get(v).push(p);
-    }
-    for (const s of svis) { const v = +s.slice(4); if (!by.has(v)) by.set(v, []); }
-    const names = M.vlans(ctx.model);
-    for (const id of Object.keys(names)) if (!by.has(+id)) by.set(+id, []);   // a VLAN that exists (vlan N, named or not) is listed without ports
-    const addr = {}; for (const s of svis) addr[+s.slice(4)] = (ctx.state().interfaces || []).find(i => i.name === s)?.address || null;
-    const vl = [...by.keys()].sort((a, b) => a - b).map(v => ({vlan: v, name: names[v]?.config?.name || (v === 1 ? "default" : `VLAN${String(v).padStart(4, "0")}`), accessPorts: by.get(v), ...(addr[v] !== undefined ? {svi: `vlan${v}`, address: addr[v]} : {})}));
-    const text = [table(svis.length ? ["VLAN", "Name", "Access ports", "SVI"] : ["VLAN", "Name", "Access ports"],
-      vl.map(r => [r.vlan, r.name, r.accessPorts.join(", ") || "-", ...(svis.length ? [r.svi ? `${r.svi} ${r.address || "(no address)"}` : "-"] : [])])),
-      ...(trunks.length ? ["", table(["Trunk", "Allowed VLANs", "Native"], trunks.map(t => [t.port, formatVlanList(t.allowed), t.native ?? "none"]))] : [])].join("\n");
-    return {json: {vlans: vl, trunks}, text};
-  },
-
   // One block per interface (or one interface): everything the device knows about it.
   "show.interfaces": (ctx, values) => {
     const names = values && values[0] ? [values[0]] : ctx.ports();
@@ -394,7 +333,7 @@ export const SHOWS = {
       if (sub && ctx.kind !== "switch") Object.assign(row, {parent: sub[1], vlan: +sub[2]});
       if (svi && ctx.kind === "switch") row.vlan = +svi[1];
       if (sv && sv["interface-mode"]) Object.assign(row, {vlanMode: sv["interface-mode"].toLowerCase(),
-        ...(sv["interface-mode"] === "TRUNK" ? {trunkVlans: sv["trunk-vlans"], nativeVlan: sv["native-vlan"] ?? null} : {accessVlan: sv["access-vlan"] ?? 1})});
+        ...(sv["interface-mode"] === "TRUNK" ? {trunkVlans: sv["trunk-vlans"] ?? Array.from({length: 4094}, (_, i) => i + 1), nativeVlan: sv["native-vlan"] ?? (!sv["trunk-vlans"] || sv["trunk-vlans"].length === 4094 ? 1 : null)} : {accessVlan: sv["access-vlan"] ?? 1})});
       if (sp) row.stp = {cost: sp.cost ?? null, portPriority: sp["port-priority"] ?? null, bpduGuard: !!sp["openpacketrouter:bpdu-guard"], rootGuard: !!sp["openpacketrouter:root-guard"]};
       const shaper = ifc && ifc["openpacketrouter:shaper"];
       if (shaper) row.shaper = {rate: shaper.rate, burst: shaper.burst, limit: shaper.limit};

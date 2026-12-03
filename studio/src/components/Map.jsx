@@ -7,13 +7,14 @@ import {shortName} from "../../../engine/src/models.js";
 import Inspector from "./Inspector.jsx";
 import {CableCard} from "./Cables.jsx";
 import {linkCable, linkView, linkState, splitRef} from "../cables.js";
+import {portVlan} from "../vlanview.js";
 
 const W = 900, H = 560;
 
 function linkInfo(spec, l, idx) {
   const [a, b] = [l[0], l[1]].map(r => { const [node, iface] = r.split(":"); return {node, iface}; });
   const vl = end => { const n = spec.nodes.find(x => x.name === end.node); if (!n || n.kind !== "switch" || !n.vlans) return null;
-    const c = n.vlans[end.iface] || {access: 1}; return c.access !== undefined ? {access: c.access} : {trunk: c.trunk, native: c.native}; };
+    const v = portVlan(n.vlans[end.iface]); return v.trunk ? {trunk: v.list, native: v.native} : {access: v.access}; };
   const va = vl(a), vb = vl(b), trunk = (va && va.trunk) || (vb && vb.trunk);
   const access = !trunk && ((va && va.access) || (vb && vb.access));
   return {idx, a, b, trunk, access, delay: l[2] ?? 1, shape: l[3]};

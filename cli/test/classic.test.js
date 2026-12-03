@@ -127,7 +127,7 @@ test("trunk edits and show, VLAN names, and forwarding on the existing L3 switch
   const row = s.exec("do show interfaces trunk | json").json.find(r => r.port === p);
   assert.deepEqual(row.allowed, [20,31]);
   assert.equal(row.nativeAllowed, false);
-  assert.equal(s.exec("do show interfaces switchport " + p + " | json").json[0].mode, "trunk");
+  assert.deepEqual(s.exec("do show interfaces switchport " + p + " | json").json.map(r => [r.administrativeMode, r.operationalMode]), [["trunk", "trunk"]]);
   assert.match(s.exec("no switchport").output, /routes through VLAN interfaces/);
   assert.equal(b.spec().nodes.find(n => n.name === device).ipRouting, false);
   assert.match(roundTrip(b, device), /no ip routing/);
@@ -156,12 +156,14 @@ test("interfaces report Ethernet settings and deterministic duplex mismatch", ()
   assert.equal(s.exec("do show interfaces lan | json").json.duplexMismatch, false);
 });
 
-test("switchport nonegotiate is refused with the reason (dynamic trunking is not modelled), not silently accepted", () => {
+test("switchport nonegotiate: on an access or trunk port only (a dynamic port has to negotiate), and a dynamic mode refuses it", () => {
   const spec = lab("l3-switch"), device = spec.nodes.find(n => n.kind === "switch").name;
   const s = config(engineBackend(spec), device);
-  apply(s, "interface tr0", "switchport mode trunk");
-  assert.match(s.exec("switchport nonegotiate").output, /^% Dynamic trunking is not modelled: trunks are always static/);
-  assert.match(s.exec("no switchport nonegotiate").output, /^% Dynamic trunking is not modelled/);
+  apply(s, "interface tr0", "switchport mode dynamic desirable");
+  assert.match(s.exec("switchport nonegotiate").output, /^% Conflict: dynamic desirable ports must negotiate/);
+  apply(s, "switchport mode trunk", "switchport nonegotiate");
+  assert.match(s.exec("switchport mode dynamic auto").output, /^% This port has nonegotiate set/);
+  apply(s, "no switchport nonegotiate", "switchport mode dynamic auto");
 });
 
 test("shape, delay and loss on a subinterface or an SVI are refused and say where to set them", () => {

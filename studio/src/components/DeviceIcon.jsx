@@ -10,6 +10,7 @@ import ap from "../assets/icons/ap.svg?raw";
 import cloud from "../assets/icons/cloud.svg?raw";
 import firewall from "../assets/icons/firewall.svg?raw";
 import hub from "../assets/icons/hub.svg?raw";
+import phone from "../assets/icons/phone.svg?raw";
 
 const inner = raw => raw.replace(/^[\s\S]*?<svg[^>]*>/, "").replace(/<\/svg>\s*$/, "");
 const SCALE = 0.94;   // 64 art units → about 60 px
@@ -25,6 +26,7 @@ const ART = {
   ap: {svg: ap, vb: [64, 64], box: [4, 14, 60, 54]},
   cloud: {svg: cloud, vb: [80, 64], box: [2, 6, 78, 56]},
   firewall: {svg: firewall, vb: [64, 64], box: [5, 14, 59, 49]},
+  phone: {svg: phone, vb: [64, 64], box: [5, 11, 59, 53]},
   hub: {svg: hub, vb: [64, 64], box: [8, 23, 56, 46]},
 };
 
@@ -34,6 +36,7 @@ export function iconKind(n) {
   const k = typeof n === "string" ? n : n.kind;
   if (typeof n === "object" && n.model === "L3-24") return "l3switch";   // hardware models (engine/src/models.js) pick their own art
   if (typeof n === "object" && n.model === "LAPTOP") return "laptop";
+  if (typeof n === "object" && n.model === "IP-PHONE") return "phone";
   if (k === "switch") return typeof n === "object" && ((n.ifaces && Object.keys(n.ifaces).length >= 2) || (n.routes && n.routes.length)) ? "l3switch" : "switch";
   if (k === "host") return typeof n === "object" && /laptop/i.test(`${n.name} ${n.about || ""}`) ? "laptop" : "pc";
   return ART[k] ? k : "pc";

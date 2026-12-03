@@ -53,7 +53,7 @@ test("interface abbreviations and ranges work with the classic and management co
     "access-list 10 permit 10.0.0.0 0.0.0.255", "no ip routing", "banner motd #hello#", "enable secret x");
   const sw = node(b, "SW1");
   for (const p of ["FastEthernet0/1", "FastEthernet0/2", "FastEthernet0/3", "FastEthernet0/4"]) {
-    assert.deepEqual(sw.vlans[p], {access: 10}); assert.deepEqual(sw.ethernet[p], {speed: 100, duplex: "full"});
+    assert.deepEqual(sw.vlans[p], {mode: "access", access: 10});   // a hardware switch port takes part in DTP, so its entry names the mode assert.deepEqual(sw.ethernet[p], {speed: 100, duplex: "full"});
   }
   assert.equal(sw.vlans["FastEthernet0/5"]?.access, undefined);
   assert.equal(sw.ipRouting, false);

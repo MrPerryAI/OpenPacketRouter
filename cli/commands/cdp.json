@@ -1,0 +1,278 @@
+{
+  "feature": "cdp",
+  "about": "CDP (neighbor discovery) on routers and switches (teaching model, engine/src/cdp.js). A hardware-model device runs it from the start; any other after cdp run. It advertises every 60 s (holdtime 180 s) on every cabled interface; neighbors are the devices directly cabled (a switch running CDP consumes it; one with CDP off forwards it like any multicast). Hosts do not take part (an IP phone does, and `show phone` is its own command).",
+  "commands": [
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "router",
+        "switch"
+      ],
+      "syntax": "cdp run",
+      "handler": "cdp.run",
+      "help": {
+        "cdp": "Cisco Discovery Protocol (teaching model)",
+        "run": "Send and listen for CDP on every cabled interface"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "router",
+        "switch"
+      ],
+      "syntax": "no cdp run",
+      "handler": "cdp.no-run",
+      "help": {
+        "no": "Undo a setting",
+        "cdp": "Cisco Discovery Protocol",
+        "run": "Turn CDP off for this device (it neither sends nor listens)"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "router",
+        "switch"
+      ],
+      "syntax": "cdp timer SECONDS",
+      "handler": "cdp.timer",
+      "help": {
+        "timer": "Seconds between advertisements (default 60)",
+        "SECONDS": "5 to 254"
+      },
+      "args": {
+        "SECONDS": "uint:5-254"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "router",
+        "switch"
+      ],
+      "syntax": "no cdp timer",
+      "handler": "cdp.no-timer",
+      "help": {
+        "no": "Undo a setting",
+        "cdp": "Cisco Discovery Protocol",
+        "timer": "Back to the default of 60 seconds"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "router",
+        "switch"
+      ],
+      "syntax": "cdp holdtime SECONDS",
+      "handler": "cdp.holdtime",
+      "help": {
+        "holdtime": "Seconds a neighbor keeps our entry after our last advertisement (default 180)",
+        "SECONDS": "10 to 255"
+      },
+      "args": {
+        "SECONDS": "uint:10-255"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "router",
+        "switch"
+      ],
+      "syntax": "no cdp holdtime",
+      "handler": "cdp.no-holdtime",
+      "help": {
+        "no": "Undo a setting",
+        "cdp": "Cisco Discovery Protocol",
+        "holdtime": "Back to the default of 180 seconds"
+      }
+    },
+    {
+      "modes": [
+        "config-if"
+      ],
+      "kinds": [
+        "router",
+        "switch"
+      ],
+      "syntax": "cdp enable",
+      "handler": "cdp.enable",
+      "help": {
+        "cdp": "Cisco Discovery Protocol",
+        "enable": "Send and listen for CDP on this interface (the default)"
+      }
+    },
+    {
+      "modes": [
+        "config-if"
+      ],
+      "kinds": [
+        "router",
+        "switch"
+      ],
+      "syntax": "no cdp enable",
+      "handler": "cdp.no-enable",
+      "help": {
+        "no": "Undo a setting",
+        "cdp": "Cisco Discovery Protocol",
+        "enable": "Neither send nor listen for CDP on this interface"
+      }
+    },
+    {
+      "modes": [
+        "user",
+        "priv"
+      ],
+      "kinds": [
+        "router",
+        "switch"
+      ],
+      "syntax": "show cdp",
+      "handler": "show.cdp",
+      "help": {
+        "show": "Show status and settings",
+        "cdp": "Whether CDP runs, its timers and neighbor count"
+      }
+    },
+    {
+      "modes": [
+        "user",
+        "priv"
+      ],
+      "kinds": [
+        "router",
+        "switch"
+      ],
+      "syntax": "show cdp neighbors",
+      "handler": "show.cdp-neighbors:table",
+      "help": {
+        "cdp": "Cisco Discovery Protocol",
+        "neighbors": "Devices heard on each interface: name, port, capability, platform, time left"
+      }
+    },
+    {
+      "modes": [
+        "user",
+        "priv"
+      ],
+      "kinds": [
+        "router",
+        "switch"
+      ],
+      "syntax": "show cdp neighbors detail",
+      "handler": "show.cdp-neighbors:detail",
+      "help": {
+        "detail": "Everything each neighbor advertised: address, version, native VLAN"
+      }
+    },
+    {
+      "modes": [
+        "user",
+        "priv"
+      ],
+      "kinds": [
+        "router",
+        "switch"
+      ],
+      "syntax": "show cdp interface",
+      "handler": "show.cdp-interface",
+      "help": {
+        "interface": "The interfaces that run CDP, with timers"
+      }
+    },
+    {
+      "modes": [
+        "user",
+        "priv"
+      ],
+      "kinds": [
+        "router",
+        "switch"
+      ],
+      "syntax": "show cdp interface IFNAME",
+      "handler": "show.cdp-interface",
+      "help": {
+        "IFNAME": "Limit output to one interface"
+      },
+      "args": {
+        "IFNAME": "ifname"
+      }
+    },
+    {
+      "modes": [
+        "user",
+        "priv"
+      ],
+      "kinds": [
+        "router",
+        "switch"
+      ],
+      "syntax": "show cdp traffic",
+      "handler": "show.cdp-traffic",
+      "help": {
+        "traffic": "Counts of CDP packets sent and received"
+      }
+    },
+    {
+      "modes": [
+        "priv"
+      ],
+      "kinds": [
+        "router",
+        "switch"
+      ],
+      "syntax": "clear cdp table",
+      "handler": "session.clear:cdp",
+      "help": {
+        "clear": "Empty a table or counter",
+        "cdp": "Cisco Discovery Protocol",
+        "table": "Forget every CDP neighbor (the next advertisements fill the table again)"
+      }
+    },
+    {
+      "modes": [
+        "priv"
+      ],
+      "kinds": [
+        "router",
+        "switch"
+      ],
+      "syntax": "clear cdp counters",
+      "handler": "session.clear:cdp-counters",
+      "help": {
+        "clear": "Empty a table or counter",
+        "cdp": "Cisco Discovery Protocol",
+        "counters": "Start the CDP packet counts from zero"
+      }
+    },
+    {
+      "modes": [
+        "user",
+        "priv"
+      ],
+      "kinds": [
+        "host"
+      ],
+      "syntax": "show phone",
+      "handler": "show.phone",
+      "help": {
+        "show": "Show status and settings",
+        "phone": "What the IP phone has learned: voice VLAN, address, switch (teaching model; it registers no calls)"
+      }
+    }
+  ]
+}

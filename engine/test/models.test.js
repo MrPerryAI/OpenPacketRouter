@@ -16,7 +16,7 @@ const lan = (extra = {}) => ({
 const names = (net, n) => Object.keys(net.node(n).ifaces);
 
 test("the model table: every model has ports with standard names, in order", () => {
-  assert.deepEqual(modelNames().sort(), ["L3-24", "LAPTOP", "PC", "R2", "R4", "S24", "S8", "SERVER"]);
+  assert.deepEqual(modelNames().sort(), ["IP-PHONE", "L3-24", "LAPTOP", "PC", "R2", "R4", "S24", "S8", "SERVER"]);
   const s24 = modelPorts("S24");
   assert.equal(s24.length, 26);
   assert.deepEqual(s24.slice(0, 2).map(p => p.name), ["FastEthernet0/1", "FastEthernet0/2"]);
@@ -27,6 +27,7 @@ test("the model table: every model has ports with standard names, in order", () 
   assert.equal(modelPorts("R4").length, 6);
   assert.deepEqual(modelPorts("PC").map(p => p.name), ["FastEthernet0"]);
   assert.deepEqual(modelPorts("SERVER").map(p => p.name), ["GigabitEthernet0"]);
+  assert.deepEqual(modelPorts("IP-PHONE").map(p => [p.name, p.role]), [["FastEthernet0", "uplink"], ["FastEthernet1", "pc"]]);
   for (const m of Object.values(MODELS)) assert.ok(m.title && m.about && m.kind, "every model describes itself");
   assert.deepEqual(modelNames("router"), ["R2", "R4"]);
 });

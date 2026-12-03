@@ -366,8 +366,24 @@
    }
   },
   {
+   "name": "SW4",
+   "kind": "switch",
+   "vlans": {
+    "p1": {"mode": "dynamic-desirable", "access": 30, "trunk": [30, 40], "native": 30},
+    "p2": {"mode": "trunk", "trunk": [30, 40], "nonegotiate": true},
+    "p3": {"access": 30, "voice": 40}
+   },
+   "vlanDb": {
+    "30": {"name": "data"},
+    "40": {"name": "voice", "state": "suspend"},
+    "50": {"shutdown": true}
+   },
+   "cdp": {"timer": 30, "holdtime": 120, "disabled": ["p3"]}
+  },
+  {
    "name": "R2",
    "kind": "router",
+   "cdp": true,
    "ifaces": {
     "s0": "10.99.0.2/30"
    },
@@ -382,13 +398,16 @@
    "name": "HSW",
    "kind": "switch",
    "model": "S24",
+   "vlanDb": {"10": {}, "20": {}},
    "about": "a hardware model with fixed ports",
    "autoMdix": false,
    "vlans": {
     "FastEthernet0/3": {
+     "mode": "access",
      "access": 20
     },
     "GigabitEthernet0/1": {
+     "mode": "trunk",
      "trunk": [
       10,
       20
@@ -419,8 +438,10 @@
    "name": "HL3",
    "kind": "switch",
    "model": "L3-24",
+   "vlanDb": {"10": {}},
    "vlans": {
     "GigabitEthernet1/0/1": {
+     "mode": "access",
      "access": 10
     }
    },
@@ -524,7 +545,10 @@
    {
     "cable": "fiber"
    }
-  ]
+  ],
+  ["SW4:p1", "SW3:p2"],
+  ["SW4:p2", "SW3:p3"],
+  ["SW4:p3", "SW3:p4"]
  ],
  "consoles": [
   [

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="IP phone">
+  <g stroke="var(--opr-line, #1f4e5a)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M6 44l4-24h44l4 24v6a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z" fill="var(--opr-body, #f3efe6)"/>
+    <path d="M10 20c0-5 4-8 9-8h26c5 0 9 3 9 8z" fill="var(--opr-face, #57858a)"/>
+    <path d="M12 17h40" fill="none"/>
+    <rect x="22" y="22" width="20" height="9" rx="1" fill="var(--opr-screen, #94c9c6)"/>
+    <path d="M24 36h2m6 0h2m6 0h2M24 41h2m6 0h2m6 0h2M24 46h2m6 0h2m6 0h2" fill="none" stroke-width="2.5"/>
+    <circle class="led" cx="12" cy="26" r="2" stroke-width="1" fill="var(--opr-up, #86d65d)"/>
+    <rect x="46" y="23" width="6" height="22" rx="1.5" fill="var(--opr-face, #57858a)" stroke-width="1.5"/>
+  </g>
+</svg>

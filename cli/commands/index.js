@@ -10,6 +10,7 @@ import ripng from "./ripng.json" with {type: "json"};
 import show from "./show.json" with {type: "json"};
 import acl from "./acl.json" with {type: "json"};
 import lldp from "./lldp.json" with {type: "json"};
+import cdp from "./cdp.json" with {type: "json"};
 import vrrp from "./vrrp.json" with {type: "json"};
 import nat from "./nat.json" with {type: "json"};
 import exec from "./exec.json" with {type: "json"};
@@ -20,4 +21,4 @@ import classic from "./classic.json" with {type: "json"};
 import management from "./management.json" with {type: "json"};
 import logging from "./logging.json" with {type: "json"};
 
-export const DEFINITIONS = [base, interfaces, ipRouting, switching, services, rip, ripng, acl, nat, lldp, vrrp, show, exec, ospf, cables, classic, management, logging];
+export const DEFINITIONS = [base, interfaces, ipRouting, switching, services, rip, ripng, acl, nat, lldp, cdp, vrrp, show, exec, ospf, cables, classic, management, logging];
