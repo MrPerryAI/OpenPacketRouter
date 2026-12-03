@@ -45,9 +45,9 @@ export class Rstp {
     this.bridgePri = {root: this.bid, cost: 0, bridge: this.bid, port: 0};
     this.rootPri = {...this.bridgePri}; this.rootPortId = 0; this.rootTimes = times(this.bridgeTimes); this.rootPort = null;
     let no = 0;
-    for (const name of Object.keys(this.sw.ifaces)) {
+    for (const name of this.sw.bridgePorts()) {   // (a port-channel's member cables are not ports of their own: the channel is)
       no++;
-      const p = {name, no, id: (((this.prioOf[name] ?? 128) >> 4) << 12) | no, cost: this.costOf[name] ?? 20000, adminEdge: !!this.edgeOf[name],
+      const p = {name, no, id: (((this.prioOf[name] ?? 128) >> 4) << 12) | no, cost: this.costOf[name] ?? this.sw.portCostFor(name, 20000), adminEdge: !!this.edgeOf[name],
         state: DISABLED, role: "disabled", selectedRole: "disabled"};
       this.ports.set(name, p); this._begin(p);
     }

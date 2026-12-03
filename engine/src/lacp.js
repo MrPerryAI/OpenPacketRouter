@@ -10,7 +10,7 @@
 //   - frames arriving on a member that is collecting are handled as arriving on the channel.
 // Not modeled: partners other than a single peer switch (several aggregators compete only in the simplest way:
 // the first partner heard wins, the rest wait in standby), LACP passive mode, min_links, layer2+3/layer3+4 hashing,
-// spanning tree over a channel, per-port LACP priorities other than the default.
+// per-port LACP priorities other than the default.
 
 export const LACP_MAC = "01:80:c2:00:00:02";
 export const ACT = 1, TIMEOUT = 2, AGG = 4, SYNC = 8, COLL = 16, DIST = 32, DEFAULTED = 64, EXPIRED = 128;
@@ -81,6 +81,12 @@ export class Channel {
       if (!m.up) continue;
       this._rxMachine(m, null); this._periodic(m); this._select(m); this._mux(m); this._tx(m);
     }
+    this._notifyTree();
+  }
+  /** The channel is one port to spanning tree: it comes up when its first member starts distributing and goes down when the last stops (a member failing while others carry on changes nothing). */
+  _notifyTree() {
+    const up = this.distributing().length > 0;
+    if (up !== !!this._treeUp) { this._treeUp = up; this.sw.stp?.linkChange(this.name, up); }
   }
   _record(m, a) {   // the actor information of a received LACPDU becomes the partner information (record_pdu)
     m.partner = info(a.sysPrio, a.sys, a.key, a.portPrio, a.port, a.state);

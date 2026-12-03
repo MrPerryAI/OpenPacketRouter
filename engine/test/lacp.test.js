@@ -69,12 +69,12 @@ test("losing every member takes the channel down; bringing one back brings it up
   assert.equal(ping(net, "A", "10.0.0.2").ok, true);
 });
 
-test("spec validator: channels need cabled, unshared ports and no spanning tree", () => {
+test("spec validator: channels need cabled, unshared ports (spanning tree over a channel is allowed)", () => {
   const bad = f => { const s = spec(); f(s); return validateSpec(s).errors.map(e => e.message).join("\n"); };
   assert.match(bad(s => { s.nodes[0].channels.Po1.ports.push("p9"); }), /port p9 has no cable/);
   assert.match(bad(s => { s.nodes[0].channels.Po2 = {ports: ["p3"]}; }), /p3 is in two channels/);
   assert.match(bad(s => { s.nodes[0].channels.Po1.rate = "turbo"; }), /rate must be/);
-  assert.match(bad(s => { s.nodes[0].stp = {}; }), /spanning tree over a port-channel/);
+  assert.equal(bad(s => { s.nodes[0].stp = {}; }), "");
   assert.match(bad(s => { s.nodes[0].channels = {Po1: {}}; }), /needs "ports"/);
   assert.equal(validateSpec(spec()).errors.length, 0);
 });

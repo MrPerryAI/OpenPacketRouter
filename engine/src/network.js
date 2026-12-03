@@ -121,11 +121,14 @@ export class Switch extends Device {
   /** The SVI for a VLAN, if this is a Layer 3 switch with one. */
   /** Bundle cabled ports into a port-channel (LACP, lacp.js): call after the cables exist. The channel is a port named `name`. */
   addChannel(name, ports, opts = {}) {
-    if (this.stp) throw new Error(`${this.name}: spanning tree over a port-channel is not modeled`);
     for (const p of ports) { if (!this.ifaces[p]) throw new Error(`${this.name}: channel ${name}: no port ${p} (cable it first)`); if (this.memberOf.has(p)) throw new Error(`${this.name}: port ${p} is already in a channel`); }
     const ch = new Channel(this, name, ports, opts); this.channels.set(name, ch); for (const p of ports) this.memberOf.set(p, ch);
     return ch;
   }
+  /** Default spanning-tree path cost of port `name`. A port-channel is one logical port whose cost follows its bundle's bandwidth (teaching model: the cost of
+   *  one member cable divided by the number of cables in the bundle, never below 1; it is fixed by the configured members, so a member failing does not change it
+   *  and does not reconverge the tree). `def` is the cost of one plain cable in the running spanning-tree mode (19 classic, 20000 rapid). */
+  portCostFor(name, def) { const ch = this.channels.get(name); return ch ? Math.max(1, Math.floor(def / ch.members.length)) : def; }
   /** Ports the bridge itself sees: every interface except the cables that belong to a channel (the channel stands for them). */
   bridgePorts() { return Object.keys(this.ifaces).filter(p => !this.memberOf.has(p) && !this.mirrorDest.has(p)); }
   /** Port mirroring (SPAN): `monitor` is {"1": {destination: "p3", sources: {p1: "both", p2: "rx"}}}. Modeled on Linux

@@ -478,7 +478,7 @@ export function validateSpec(spec) {
         if (!isObj(n.stp[k]) || !Object.values(n.stp[k]).every(v => typeof v === "boolean")) err(q, `node "${n.name}": stp.${k} must be an object like {"p1": true}`);
         else {
           if (n.stp.mode === "rstp") err(q, `node "${n.name}": stp.${k} is for classic spanning tree (the kernel flag only acts on kernel STP); not modeled with rapid spanning tree`);
-          for (const pn of Object.keys(n.stp[k])) if (!hasPort(pn)) err(q, `node "${n.name}": stp.${k} names port "${pn}", which has no cable in the spec`);
+          for (const pn of Object.keys(n.stp[k])) if (!hasPort(pn) && !(isObj(n.channels) && pn in n.channels)) err(q, `node "${n.name}": stp.${k} names port "${pn}", which has no cable in the spec`);
         }
       }
       if (n.portSecurity !== undefined) {   // {"p1": {"max": 2, "violation": "restrict"}}; see Switch in network.js
@@ -533,7 +533,6 @@ export function validateSpec(spec) {
             used.add(x);
           }
         }
-        if (n.stp !== undefined) err(`${p}.channels`, `node "${n.name}": spanning tree over a port-channel is not modeled yet`);
       }
       if (n.monitor !== undefined) {   // port mirroring: {"1": {"destination": "p3", "sources": {"p1": "both", "p2": "rx"}}}; Switch._setupMonitor
         const cabled = new Set([...mp, ...(Array.isArray(spec.links) ? spec.links : []).flatMap(l => Array.isArray(l) ? l.slice(0, 2) : []).filter(e => typeof e === "string" && e.startsWith(n.name + ":")).map(e => e.slice(n.name.length + 1))]);
