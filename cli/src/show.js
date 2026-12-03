@@ -313,7 +313,7 @@ export const SHOWS = {
       if (sub && ctx.kind !== "switch") Object.assign(row, {parent: sub[1], vlan: +sub[2]});
       if (svi && ctx.kind === "switch") row.vlan = +svi[1];
       if (sv && sv["interface-mode"]) Object.assign(row, {vlanMode: sv["interface-mode"].toLowerCase(),
-        ...(sv["interface-mode"] === "TRUNK" ? {trunkVlans: sv["trunk-vlans"], nativeVlan: sv["native-vlan"] ?? null} : {accessVlan: sv["access-vlan"] ?? 1})});
+        ...(sv["interface-mode"] === "TRUNK" ? {trunkVlans: sv["trunk-vlans"] ?? Array.from({length: 4094}, (_, i) => i + 1), nativeVlan: sv["native-vlan"] ?? (!sv["trunk-vlans"] || sv["trunk-vlans"].length === 4094 ? 1 : null)} : {accessVlan: sv["access-vlan"] ?? 1})});
       if (sp) row.stp = {cost: sp.cost ?? null, portPriority: sp["port-priority"] ?? null, bpduGuard: !!sp["openpacketrouter:bpdu-guard"], rootGuard: !!sp["openpacketrouter:root-guard"]};
       const shaper = ifc && ifc["openpacketrouter:shaper"];
       if (shaper) row.shaper = {rate: shaper.rate, burst: shaper.burst, limit: shaper.limit};

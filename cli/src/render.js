@@ -133,7 +133,7 @@ export function configLines(model, {kind, ports}) {
         if (sv["access-vlan"] !== undefined && sv["access-vlan"] !== 1 && (mode !== "TRUNK" || bearing)) out.push(` switchport access vlan ${sv["access-vlan"]}`);
         if (sv["openpacketrouter:voice-vlan"] !== undefined) out.push(` switchport voice vlan ${sv["openpacketrouter:voice-vlan"]}`);
         const allowed = sv["trunk-vlans"];
-        if (allowed && (mode === "TRUNK" || bearing)) {
+        if (allowed && !(allowed.length === 4094 && !sv["strict-allowed"]) && (mode === "TRUNK" || bearing)) {   // the default (every VLAN) is not shown, as on real gear
           if (sv["strict-allowed"] && allowed.length < 4094) {
             out.push(" switchport trunk allowed vlan none");
             if (allowed.length) out.push(" switchport trunk allowed vlan add " + formatVlanList(allowed));

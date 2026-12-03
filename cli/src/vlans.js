@@ -29,7 +29,7 @@ export const isDynamic = mode => mode === "DYNAMIC_AUTO" || mode === "DYNAMIC_DE
 export const takesPartInDtp = (m, sv) => M.defaultPortMode(m) !== null || isDynamic(modeOf(m, sv)) || !!sv?.["openpacketrouter:nonegotiate"];
 export const allowedOf = sv => sv?.["trunk-vlans"] ?? ALL;
 /** The native VLAN the engine uses: a port that takes part in DTP defaults to 1 (as a Catalyst does); the older static trunk has none unless set. */
-export const nativeOf = (m, sv) => sv?.["native-vlan"] ?? (takesPartInDtp(m, sv) ? 1 : null);
+export const nativeOf = (m, sv) => sv?.["native-vlan"] ?? (takesPartInDtp(m, sv) || !sv?.["trunk-vlans"] || sv["trunk-vlans"].length === 4094 ? 1 : null);
 
 /** Every VLAN the ports (access, native, voice, short allowed lists) and SVIs of the device use, plus VLAN 1. */
 function usedVlans(m) {
@@ -104,7 +104,7 @@ export const VLAN_HANDLERS = {
     const c = M.switchedVlan(curIface(ctx)), hw = M.defaultPortMode(ctx.model) !== null, was = modeOf(ctx.model, c);
     const keep = hw || isDynamic(was) || c["openpacketrouter:nonegotiate"];   // a port that takes part in DTP keeps the settings of the mode it leaves (as the real switch does)
     if (mode === "access") { c["interface-mode"] = "ACCESS"; c["access-vlan"] ??= 1; if (!keep) { delete c["trunk-vlans"]; delete c["native-vlan"]; delete c["strict-allowed"]; } }
-    else if (mode === "trunk") { c["interface-mode"] = "TRUNK"; if (!hw) c["trunk-vlans"] ??= [1]; if (!keep) delete c["access-vlan"]; }
+    else if (mode === "trunk") { c["interface-mode"] = "TRUNK"; if (!keep) delete c["access-vlan"]; }
     else {
       need(!c["openpacketrouter:nonegotiate"], "This port has nonegotiate set, which a dynamic mode contradicts: remove it first (no switchport nonegotiate)");
       c["interface-mode"] = mode === "dynamic-auto" ? "DYNAMIC_AUTO" : "DYNAMIC_DESIRABLE";
