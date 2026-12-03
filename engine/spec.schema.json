@@ -80,7 +80,7 @@
       "properties": {
         "mode": {"enum": ["access", "trunk", "dynamic-auto", "dynamic-desirable"]},
         "access": {"type": "integer", "minimum": 1, "maximum": 4094},
-        "trunk": {"type": "array", "items": {"type": "integer", "minimum": 1, "maximum": 4094}},
+        "trunk": {"oneOf": [{"const": "all", "description": "every VLAN, 1-4094 (what `switchport mode trunk` with no allowed list gives); the CLI writes this instead of a 4094-element array"}, {"type": "array", "items": {"type": "integer", "minimum": 1, "maximum": 4094}}]},
         "native": {"type": "integer", "minimum": 1, "maximum": 4094},
         "strictAllowed": {"const": true},
         "nonegotiate": {"const": true, "description": "a static (access or trunk) port that sends and reads no DTP"},

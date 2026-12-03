@@ -381,7 +381,9 @@
    "vlans": {
     "p1": {"mode": "dynamic-desirable", "access": 30, "trunk": [30, 40], "native": 30},
     "p2": {"mode": "trunk", "trunk": [30, 40], "nonegotiate": true},
-    "p3": {"access": 30, "voice": 40}
+    "p3": {"access": 30, "voice": 40},
+    "p4": {"trunk": "all"},
+    "p5": {"trunk": "all", "strictAllowed": true, "native": 30}
    },
    "vlanDb": {
     "30": {"name": "data"},
@@ -558,7 +560,9 @@
   ],
   ["SW4:p1", "SW3:p2"],
   ["SW4:p2", "SW3:p3"],
-  ["SW4:p3", "SW3:p4"]
+  ["SW4:p3", "SW3:p4"],
+  ["SW4:p4", "SW3:p5"],
+  ["SW4:p5", "SW3:p6"]
  ],
  "consoles": [
   [

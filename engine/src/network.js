@@ -84,7 +84,7 @@ class Device {
 
 export class Switch extends Device {
   /** opts: blocked: [ports]; stp: {priority, mac, hello, maxAge, forwardDelay, cost, portPriority} (spanning tree on);
-   *  vlans: {port: {access: 10} | {trunk: [10, 20], native: 1}} (makes the switch VLAN-aware, like a kernel
+   *  vlans: {port: {access: 10} | {trunk: [10, 20] | "all", native: 1}} (makes the switch VLAN-aware, like a kernel
    *  bridge with vlan_filtering; ports not listed are access ports in VLAN 1).
    *  ifaces: {"vlan10": "10.0.10.1/24"} gives a VLAN-aware switch switched virtual interfaces (SVIs) and makes it
    *  a Layer 3 switch: an IPv4 router whose interfaces sit inside the switch, like Linux vlan devices on a

@@ -5,6 +5,9 @@ import fs from "node:fs";
 import {createSession} from "../src/index.js";
 import {engineBackend} from "../src/backends/engine.js";
 import {blankDevice} from "./helpers.js";
+import {linuxCommands} from "../src/backends/linux.js";
+import {uciCommands} from "../src/backends/openwrt.js";
+import {validateSpec} from "../../engine/src/spec.js";
 
 const example = name => JSON.parse(fs.readFileSync(new URL(`../../examples/${name}/spec.json`, import.meta.url), "utf8"));
 const priv = (b, d) => createSession(b, d, {mode: "priv"});
@@ -199,7 +202,7 @@ test("a static trunk with no allowed list carries every VLAN, native VLAN 1 (not
   for (const d of ["S1", "S2"]) apply(conf(b, d), "interface t", "switchport mode trunk");
   assert.equal(pings(b, "A", "10.0.0.3"), true, "VLAN 10 crosses a trunk nobody limited");
   const rc = priv(b, "S1").exec("show running-config").output; assert.match(rc, /switchport mode trunk/); assert.doesNotMatch(rc, /allowed vlan|native vlan/);
-  const t = b.spec().nodes.find(n => n.name === "S1").vlans.t; assert.equal(t.trunk.length, 4094); assert.equal(t.native, undefined);
+  const t = b.spec().nodes.find(n => n.name === "S1").vlans.t; assert.equal(t.trunk, "all", "the spec says all, not a 4094-element array"); assert.equal(t.native, undefined);
   assert.match(priv(b, "S1").exec("show interfaces trunk").output, /trunking\s+1\b/);
   assert.match(priv(b, "S1").exec("show interfaces trunk").output, /1-4094/);
   roundTrip(b, spec, "S1");
@@ -225,4 +228,19 @@ test("IP phone at the console: show phone says the voice VLAN, address and switc
   assert.match(priv(b, "PC1").exec("show phone").output, /not an IP phone/);
   assert.equal(pings(b, "PC1", "10.0.10.1"), true);
   assert.equal(b.spec().nodes.find(n => n.name === "PHONE1").ifaces, undefined, "a phone's spec gains no interfaces from the CLI");
+});
+
+test('trunk "all": the compact spec form works like the explicit list, in the engine and both renderers, and an explicit 4094 list still works', () => {
+  for (const trunk of ["all", Array.from({length: 4094}, (_, i) => i + 1)]) {
+    const spec = twoSwitches({s1: {vlans: {p: {access: 10}, t: {trunk}}}, s2: {vlans: {p: {access: 10}, t: {trunk}}}}), b = engineBackend(spec);
+    assert.equal(pings(b, "A", "10.0.0.3"), true, "VLAN 10 crosses the trunk");
+    assert.doesNotMatch(priv(b, "S1").exec("show running-config").output, /allowed vlan/);
+    if (trunk === "all") assert.equal(b.spec().nodes.find(n => n.name === "S1").vlans.t.trunk, "all");   // (an untouched explicit list is returned as written)
+    assert.match(priv(b, "S1").exec("show interfaces trunk").output, /1-4094/);
+    const linux = linuxCommands(b.getConfig("S1"), {kind: "switch", ports: b.ports("S1")}).join("\n"), owrt = uciCommands(b.getConfig("S1"), {ports: b.ports("S1")}).join("\n");
+    assert.match(linux, /bridge vlan add dev t vid 1/);
+    assert.match(owrt, /bvlan4094[\s\S]*t:t/);
+  }
+  const v = validateSpec(twoSwitches({s1: {vlans: {t: {trunk: "some"}}}})); assert.match(JSON.stringify(v), /trunk is a list/);
+  assert.equal(JSON.stringify(validateSpec(twoSwitches({s1: {vlans: {t: {trunk: "all", strictAllowed: true}}}}))).includes("strictAllowed"), false, "strictAllowed goes with an all trunk");
 });

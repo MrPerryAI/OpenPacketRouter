@@ -475,7 +475,8 @@ export function validateSpec(spec) {
         for (const k of Object.keys(vlan)) if (!["mode", "access", "trunk", "native", "strictAllowed", "nonegotiate", "voice"].includes(k)) err(`${q}.${k}`, `node "${n.name}": unknown port key "${k}"`);
         if (vlan.mode !== undefined && !DTP_MODES.includes(vlan.mode)) err(`${q}.mode`, `node "${n.name}": mode is one of ${DTP_MODES.join(", ")}`);
         if (vlan.mode === undefined && (vlan.access === undefined) === (vlan.trunk === undefined)) err(q, `node "${n.name}": ${port} needs "access" or "trunk" (or a "mode")`);
-        if (vlan.strictAllowed !== undefined && (vlan.strictAllowed !== true || !Array.isArray(vlan.trunk)))
+        if (vlan.trunk !== undefined && vlan.trunk !== "all" && !Array.isArray(vlan.trunk)) err(q + ".trunk", `node "${n.name}": ${port}: trunk is a list of VLAN numbers like [10, 20], or "all" (every VLAN, 1-4094)`);
+        if (vlan.strictAllowed !== undefined && (vlan.strictAllowed !== true || !(Array.isArray(vlan.trunk) || vlan.trunk === "all")))
           err(q + ".strictAllowed", "Use true with a trunk VLAN list to prune the native VLAN when absent");
         if (vlan.nonegotiate !== undefined && (vlan.nonegotiate !== true || !["access", "trunk"].includes(vlan.mode))) err(q + ".nonegotiate", `node "${n.name}": nonegotiate is true on a port whose mode is access or trunk (a dynamic port has to negotiate)`);
         if (vlan.voice !== undefined && (vlan.mode === "trunk" || (vlan.mode === undefined && vlan.access === undefined))) err(q + ".voice", `node "${n.name}": a voice VLAN belongs to an access port, not a trunk`);
@@ -645,7 +646,7 @@ export function validateSpec(spec) {
       // Layer 3 switch: check SVI names and VLAN membership.
 
       const carried = new Set(); for (const c of Object.values(isObj(n.vlans) ? n.vlans : {})) if (isObj(c))
-        for (const v of [c.access, ...(Array.isArray(c.trunk) ? c.trunk : []), ...(c.strictAllowed ? [] : [c.native])]) if (v !== undefined && v !== null) carried.add(v);
+        for (const v of [c.access, ...(Array.isArray(c.trunk) ? c.trunk : c.trunk === "all" ? Array.from({length: 4094}, (_, i) => i + 1) : []), ...(c.strictAllowed ? [] : [c.native])]) if (v !== undefined && v !== null) carried.add(v);
       for (const x of names) {
         const m = x.match(/^vlan(\d+)$/);
         if (!m) { err(`${p}.ifaces.${x}`, `node "${n.name}": a switch's interfaces are SVIs named vlanN (like vlan10), not "${x}"`); continue; }
