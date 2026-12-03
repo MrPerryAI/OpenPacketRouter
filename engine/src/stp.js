@@ -45,7 +45,7 @@ export class Stp {
     if (this.started) return; this.started = true;
     let no = 0;
     for (const name of this.sw.bridgePorts()) {   // (a port-channel's member cables are not ports of their own: the channel is)
-      no++;
+      no = this.sw.portNumber ? this.sw.portNumber(name) : no + 1;   // (a per-VLAN view keeps each port's number the same in every VLAN)
       this.ports.set(name, {name, no, id: ((this.prioOf[name] ?? 128) << 8) | no, cost: this.costOf[name] ?? this.sw.portCostFor(name, 19), state: DISABLED,
         desRoot: null, desCost: 0, desBridge: null, desPort: 0, role: "disabled", ageAt: 0});
     }

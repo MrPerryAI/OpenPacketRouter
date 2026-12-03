@@ -36,7 +36,7 @@ const NODE_KEYS = {
 /** Every node key the format accepts for a kind (the CLI coverage test reads this). */
 export const nodeKeys = kind => [...NODE_KEYS.common, ...(NODE_KEYS[kind] || [])];
 /** Causes that can err-disable a port (and be listed in a node's errdisable.recovery). A feature that err-disables ports adds its cause here. */
-export const ERRDISABLE_CAUSES = ["psecure-violation"];
+export const ERRDISABLE_CAUSES = ["psecure-violation", "bpduguard", "dhcp-rate-limit", "arp-inspection"];
 export function registerNodeKeys(kind, keys) { (NODE_KEYS[kind] ||= []).push(...keys); }
 
 /** "FastEthernet0/1-FastEthernet0/24, GigabitEthernet0/1-GigabitEthernet0/2" style summary of a model's ports, for messages. */
@@ -472,12 +472,32 @@ export function validateSpec(spec) {
         err(`${p}.blocked`, `node "${n.name}": blocked must be a list of port names`);
       if (n.agingTime !== undefined && !(typeof n.agingTime === "number" && Number.isFinite(n.agingTime) && n.agingTime > 0))
         err(`${p}.agingTime`, `node "${n.name}": agingTime must be a number of seconds above 0 (default 300; Linux bridges treat 0 as "expire at once", which is not modeled)`);
-      if (isObj(n.stp) && n.stp.autoEdge !== undefined && (typeof n.stp.autoEdge !== "boolean" || n.stp.mode !== "rstp")) err(`${p}.stp.autoEdge`, `node "${n.name}": stp.autoEdge is true or false, and is for rapid spanning tree ("mode": "rstp")`);
+      if (isObj(n.stp) && n.stp.autoEdge !== undefined && (typeof n.stp.autoEdge !== "boolean" || !["rstp", "rapid-pvst"].includes(n.stp.mode))) err(`${p}.stp.autoEdge`, `node "${n.name}": stp.autoEdge is true or false, and is for rapid spanning tree ("mode": "rstp" or "rapid-pvst")`);
+      if (isObj(n.stp)) {   // mode: stp (default, classic, Linux-validated), rstp, or the per-VLAN teaching-model modes pvst / rapid-pvst (engine/src/pvst.js)
+        const st = n.stp, q = `${p}.stp`, perVlan = ["pvst", "rapid-pvst"].includes(st.mode);
+        if (st.mode !== undefined && !["stp", "rstp", "pvst", "rapid-pvst"].includes(st.mode)) err(`${q}.mode`, `node "${n.name}": stp.mode is "stp", "rstp", "pvst" or "rapid-pvst"`);
+        const prio4k = v => Number.isInteger(v) && v >= 0 && v <= 61440 && v % 4096 === 0;
+        if (perVlan && st.priority !== undefined && !prio4k(st.priority)) err(`${q}.priority`, `node "${n.name}": with per-VLAN spanning tree the bridge priority is a multiple of 4096 (0 to 61440): the VLAN number fills the low 12 bits`);
+        if (!perVlan && st.vlans !== undefined) err(`${q}.vlans`, `node "${n.name}": per-VLAN settings (stp.vlans) need "mode": "pvst" or "rapid-pvst"`);
+        if (!perVlan && st.bpduGuardDefault !== undefined) err(`${q}.bpduGuardDefault`, `node "${n.name}": stp.bpduGuardDefault needs "mode": "pvst" or "rapid-pvst"`);
+        if (st.bpduGuardDefault !== undefined && typeof st.bpduGuardDefault !== "boolean") err(`${q}.bpduGuardDefault`, `node "${n.name}": stp.bpduGuardDefault is true or false`);
+        if (st.vlans !== undefined) {
+          if (!isObj(st.vlans)) err(`${q}.vlans`, `node "${n.name}": stp.vlans must be an object like {"10": {"priority": 4096}}`);
+          else for (const [vid, v] of Object.entries(st.vlans)) {
+            const w = `${q}.vlans.${vid}`;
+            if (!/^\d+$/.test(vid) || +vid < 1 || +vid > 4094) { err(w, `node "${n.name}": stp.vlans key "${vid}" is a VLAN number 1-4094`); continue; }
+            if (!isObj(v)) { err(w, `node "${n.name}": stp.vlans.${vid} must be an object`); continue; }
+            for (const k of Object.keys(v)) if (!["priority", "cost", "portPriority"].includes(k)) warn(`${w}.${k}`, `node "${n.name}": stp.vlans.${vid}: unknown key "${k}" (ignored)`);
+            if (v.priority !== undefined && !prio4k(v.priority)) err(`${w}.priority`, `node "${n.name}": stp.vlans.${vid}.priority is a multiple of 4096 (0 to 61440)`);
+            if (v.cost !== undefined && !(isObj(v.cost) && Object.values(v.cost).every(c => Number.isInteger(c) && c >= 1))) err(`${w}.cost`, `node "${n.name}": stp.vlans.${vid}.cost must be an object like {"p1": 100}`);
+            if (v.portPriority !== undefined && !(isObj(v.portPriority) && Object.values(v.portPriority).every(c => Number.isInteger(c) && c >= 0 && c <= 240 && c % 16 === 0))) err(`${w}.portPriority`, `node "${n.name}": stp.vlans.${vid}.portPriority must be an object of multiples of 16 from 0 to 240, like {"p1": 64}`);
+          }
+        }
+      }
       for (const k of ["bpduGuard", "rootGuard"]) if (isObj(n.stp) && n.stp[k] !== undefined) {   // stp.bpduGuard / stp.rootGuard: {"p1": true}; the bridge port flags guard and root_block (stp.js)
         const q = `${p}.stp.${k}`;
         if (!isObj(n.stp[k]) || !Object.values(n.stp[k]).every(v => typeof v === "boolean")) err(q, `node "${n.name}": stp.${k} must be an object like {"p1": true}`);
         else {
-          if (n.stp.mode === "rstp") err(q, `node "${n.name}": stp.${k} is for classic spanning tree (the kernel flag only acts on kernel STP); not modeled with rapid spanning tree`);
           for (const pn of Object.keys(n.stp[k])) if (!hasPort(pn) && !(isObj(n.channels) && pn in n.channels)) err(q, `node "${n.name}": stp.${k} names port "${pn}", which has no cable in the spec`);
         }
       }

@@ -24,6 +24,7 @@
 
 import {Stp} from "./stp.js";
 import {Rstp} from "./rstp.js";
+import {Pvst, PVST_MODES, PVST_MAC} from "./pvst.js";
 import {Channel, LACP_MAC} from "./lacp.js";
 import {dhcpPort67, startDhcpClients, dhcpClientFrame, dhcpLinkChange} from "./dhcp.js";
 import {tcpInput, tcpIcmpError} from "./tcp.js";
@@ -105,7 +106,7 @@ export class Switch extends Device {
      *  source guard (Linux has no equivalent to validate against). Linux reference: nftables bridge prerouting `udp sport 67 udp dport 68 drop` (validate/dhcp-snooping). */
     this.snooping = dhcpSnooping ? {trusted: new Set(dhcpSnooping.trusted || []), dropped: new Map()} : null;
     this.forwardLldp = forwardLldp; this._setupMonitor(monitor); /* true: group_fwd_mask 0x4000, LLDP frames are forwarded like other multicast */ this.channels = new Map(); this.memberOf = new Map(); /* port-channels (lacp.js): name -> Channel, member port -> Channel */ this.table = new Map(); this.seen = new Map(); this.agingTime = agingTime; this.agingOverride = null; this.blocked = new Set(blocked);   // agingOverride: set while spanning tree has the topology-change flag
-    this.stp = stp ? new (stp.mode === "rstp" ? Rstp : Stp)(this, {mac: net._mac(), ...stp}) : null;
+    this.stp = stp ? new (PVST_MODES.includes(stp.mode) ? Pvst : stp.mode === "rstp" ? Rstp : Stp)(this, {mac: net._mac(), ...stp}) : null;
     this.vlans = vlans;
     this.l3 = null;
     if (ifaces && Object.keys(ifaces).length) {
@@ -155,8 +156,10 @@ export class Switch extends Device {
     const native = c.native ?? null, member = new Set(c.trunk); if (native !== null && !c.strictAllowed) member.add(native);
     return {pvid: native, member, untagged: new Set(native !== null ? [native] : [])};
   }
-  _fwd(p) { return !this.blocked.has(p) && (!this.stp || !this.stp.ports.get(p) || this.stp.ports.get(p).state === "forwarding"); }
-  flushPort(p) { for (const [k, v] of this.table) if (v === p) { this.table.delete(k); this.seen.delete(k); } }
+  /** Spanning-tree state of port p (in VLAN vid when the tree is per-VLAN): "forwarding" when there is no tree or it does not cover the port. */
+  _stpState(p, vid) { return !this.stp ? "forwarding" : this.stp.perVlan ? this.stp.stateOf(p, vid) : (this.stp.ports.get(p)?.state ?? "forwarding"); }
+  _fwd(p, vid) { return !this.blocked.has(p) && this._stpState(p, vid) === "forwarding"; }
+  flushPort(p, vid) { for (const [k, v] of this.table) if (v === p && (vid === undefined || k.startsWith(vid + "|"))) { this.table.delete(k); this.seen.delete(k); } }
   /** MAC aging, modeled on the kernel bridge's garbage collector (br_fdb_cleanup): entries are NOT checked for expiry
    *  when a frame is forwarded; a collector removes those not refreshed for the aging time. It wakes when the
    *  earliest entry expires, or after one aging time if there is none, and never sooner than 10 ms. So an entry can
@@ -190,8 +193,8 @@ export class Switch extends Device {
    *  learned port, anything else floods every forwarding port in the VLAN. */
   fromStack(vid, f) {
     const out = f.dst === BROADCAST_MAC ? null : this.table.get(vid + "|" + f.dst);
-    if (out) { if (this._fwd(out)) this._emit(out, f, vid); return; }
-    const ports = this.bridgePorts().filter(p => this._fwd(p) && this.ifaces[p].link && this.vcfg(p).member.has(vid));
+    if (out) { if (this._fwd(out, vid)) this._emit(out, f, vid); return; }
+    const ports = this.bridgePorts().filter(p => this._fwd(p, vid) && this.ifaces[p].link && this.vcfg(p).member.has(vid));
     for (const p of ports) this._emit(p, f, vid);
   }
   linkChange(ifname, up) { const ch = this.memberOf.get(ifname); if (ch) ch.linkChange(ifname, up); if (this.stp) this.stp.linkChange(ifname, up); }
@@ -212,18 +215,21 @@ export class Switch extends Device {
       this.snooping.dropped.set(ifname, (this.snooping.dropped.get(ifname) || 0) + 1); this.log("dhcp-snooping", `${describe(f)}: DHCP server message on untrusted port ${ifname}, dropped`); return;
     }
     if (f.type === "lldp" && !this.forwardLldp) {   // link-local: never forwarded (Linux still learns the sender, br_handle_local_finish)
-      const state = this.stp && this.stp.ports.get(ifname) ? this.stp.ports.get(ifname).state : "forwarding";
       const vid = this.vlans ? this.vcfg(ifname).pvid : 0;
+      const state = this._stpState(ifname, vid);
       if ((state === "learning" || state === "forwarding") && vid !== null) { this.table.set(vid + "|" + f.src, ifname); this.seen.set(vid + "|" + f.src, this.net.time); }
       return;
     }
-    if (this.stp && f.type === "bpdu") {   // STP-enabled bridges consume BPDUs; others flood them like any multicast
-      const state = this.stp.ports.get(ifname)?.state;   // Linux still learns the sender's MAC from a BPDU (br_handle_local_finish), in the port's VLAN
+    if (this.stp && f.type === "bpdu" && (this.stp.perVlan || f.dst !== PVST_MAC)) {   // STP-enabled bridges consume BPDUs; others flood them like any multicast (a single-tree bridge floods the per-VLAN ones of PVST+)
       const vid = this.vlans ? this.vcfg(ifname).pvid : 0;
+      const state = this.stp.perVlan ? this.stp.stateOf(ifname, vid || 1) : this.stp.ports.get(ifname)?.state;   // Linux still learns the sender's MAC from a BPDU (br_handle_local_finish), in the port's VLAN
       if ((state === "learning" || state === "forwarding") && vid !== null) { this.table.set(vid + "|" + f.src, ifname); this.seen.set(vid + "|" + f.src, this.net.time); }
       return this.stp.receive(ifname, f);
     }
-    const st = this.stp && this.stp.ports.get(ifname) ? this.stp.ports.get(ifname).state : "forwarding";
+    // (a per-VLAN tree decides on the frame's VLAN: its state check comes once the VLAN is known, right after the port-security check below)
+    const perVlan = !!this.stp?.perVlan;
+    let st = perVlan ? null : this._stpState(ifname);
+    if (perVlan) { const pre = this.vlans ? (f.vlan !== undefined ? f.vlan : this.vcfg(ifname).pvid) : 1; st = pre === null ? "forwarding" : this._stpState(ifname, pre); }
     if (st === "disabled" || st === "listening" || st === "blocking") return;
     const ps = this.portSec.get(ifname);
     if (ps && !ps.secure.has(f.src)) {   // (a broadcast source is never legal; kernel: the set is keyed on the source address as is)
@@ -251,9 +257,9 @@ export class Switch extends Device {
     if (out === ifname) { this.log("filter", `drop: ${f.dst} lives on the port it came in on (${ifname})`); return; }
     const emit = p => this._emit(p, f, vid);
     const vtag = this.vlans ? ` [VLAN ${vid}]` : "";
-    if (out && !this._fwd(out)) { this.log("filter", `drop: ${f.dst} is learned on ${out}, which is not forwarding`); return; }   // Linux drops these; it does not flood them
-    if (out && this._fwd(out)) { if (emit(out)) this.log("forward", `${describe(f)}${vtag}: ${f.dst} learned on ${out}`); else this.log("vlan-drop", `${describe(f)}: VLAN ${vid} not allowed out ${out}`); return; }
-    const ports = this.bridgePorts().filter(p => p !== ifname && this._fwd(p) && this.ifaces[p].link && (!this.vlans || this.vcfg(p).member.has(vid)));
+    if (out && !this._fwd(out, vid)) { this.log("filter", `drop: ${f.dst} is learned on ${out}, which is not forwarding`); return; }   // Linux drops these; it does not flood them
+    if (out && this._fwd(out, vid)) { if (emit(out)) this.log("forward", `${describe(f)}${vtag}: ${f.dst} learned on ${out}`); else this.log("vlan-drop", `${describe(f)}: VLAN ${vid} not allowed out ${out}`); return; }
+    const ports = this.bridgePorts().filter(p => p !== ifname && this._fwd(p, vid) && this.ifaces[p].link && (!this.vlans || this.vcfg(p).member.has(vid)));
     this.log("flood", `${describe(f)}${vtag}: ${f.dst === BROADCAST_MAC ? "broadcast" : "unknown destination " + f.dst} → ${ports.join(", ") || "nowhere"}`);
     for (const p of ports) emit(p);
     if (svi && f.dst === BROADCAST_MAC) { const g = {...f}; delete g.vlan; this.l3.receive(svi.name, g); }   // and up to the SVI
@@ -266,11 +272,13 @@ export class Switch extends Device {
     c.secure = new Set([...c.configured, ...c.sticky]); c.dynamic.clear(); c.violations = 0; c.last = null;
     this.errdisableRecover(port, "psecure-violation");
   }
+  /** The cables behind a port: the port itself, or a port-channel's member cables (err-disabling a channel takes every member down). */
+  _cables(port) { const ch = this.channels.get(port); return ch ? ch.members.map(m => m.name) : [port]; }
   /** Take a port down for `cause` (generic err-disable). The cable goes down; `shutdown` then `no shutdown` brings it back, or the cause's auto-recovery timer does. */
   errdisable(port, cause) {
     if (this.errdisabled.has(port)) return;
     const entry = {cause, since: this.net.time}; this.errdisabled.set(port, entry);
-    this.net.setLink(`${this.name}:${port}`, false);
+    for (const c of this._cables(port)) this.net.setLink(`${this.name}:${c}`, false);
     this._armErrdisable(port, entry, this.errdisableConfig.interval);
   }
   _armErrdisable(port, entry, delay) {
@@ -283,8 +291,7 @@ export class Switch extends Device {
     const entry = this.errdisabled.get(port); if (!entry || (cause && entry.cause !== cause)) return false;
     this.errdisabled.delete(port);
     if (entry.cause === "psecure-violation") { const c = this.portSec.get(port); if (c) { c.secure = new Set([...c.configured, ...c.sticky]); c.dynamic.clear(); } }   // dynamic secured addresses are forgotten when the port goes down
-    const l = this.ifaces[port]?.link;
-    if (l && !l.held) this.net.setLink(`${this.name}:${port}`, true);
+    for (const c of this._cables(port)) { const l = this.ifaces[c]?.link; if (l && !l.held) this.net.setLink(`${this.name}:${c}`, true); }
     return true;
   }
   /** `shutdown` by the administrator: clears an err-disable (the port is now administratively down, no longer err-disabled), so `no shutdown` gives a fresh start. */
@@ -381,7 +388,7 @@ export class IpNode extends Device {
    *  withdraws them, they are back with the cable). */
   linkUp(i) {
     if (!i || i.adminDown || (i.parent && this.ifaces[i.parent]?.adminDown)) return false;   // `shutdown` in the spec: down whatever the cable does
-    if (i.svi) return i.svi.bridgePorts().some(p => i.svi.ifaces[p].link?.up && i.svi._fwd(p) && i.svi.vcfg(p).member.has(i.vid));
+    if (i.svi) return i.svi.bridgePorts().some(p => i.svi.ifaces[p].link?.up && i.svi._fwd(p, i.vid) && i.svi.vcfg(p).member.has(i.vid));
     const port = i.parent ? this.ifaces[i.parent] : i;
     return port.link ? port.link.up !== false : !port.fixed;   // a fixed (model) port with no cable has no carrier; a dynamic interface with no cable counts as up, as it always did
   }
