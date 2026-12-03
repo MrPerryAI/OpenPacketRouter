@@ -31,7 +31,7 @@ marked "the network running on its own"). The lab's scripted actions start once 
   hellos is an event too); **Auto-play** steps at an interval; **Back** revisits frames that were already captured without running anything again.
   Add PDU puts a PDU on the paused network and it **stays in flight**: each Forward moves the whole network one step, so the PDU goes one hop at a
   time among the spanning-tree, routing and ARP traffic, the map shows where it is, and its result (✔ or ✘) is recorded when it ends. Switch to
-  Realtime and everything in flight finishes at clock speed. (A console `ping` still runs to its end.) Switching modes keeps the network, its time and its history.
+  Realtime and everything in flight finishes at clock speed. (A console `ping` or `traceroute` streams in Simulation mode and holds that console until it ends; Ctrl-Shift-6 stops it.) Switching modes keeps the network, its time and its history.
 - The event list keeps the newest 10,000 frames and says how many older ones were dropped. Frames older than the newest 1,500, and frames in a
   burst such as a broadcast storm, keep their line but not their device tables. The **Inspector** shows, for the frame you selected, what the
   sender and the receiver do at each layer (Ethernet, ARP, IPv4, ICMP, UDP, TCP, DHCP, DNS, spanning tree ...).
@@ -68,6 +68,8 @@ Double-click a device, or press **C** on a focused one, or use "Open console" in
 
 Configuration typed in a console changes the network on the map straight away, and `ping` and `traceroute` add their frames to the
 playback.
+
+While a `ping` or `traceroute` is running (in Simulation mode it waits for you to step Forward), the console is busy, as a router's is: there is no prompt, and anything you type is ignored, not run. It ends by itself, or press **Ctrl-Shift-6** (the Stop button does the same) to abort it: the remaining probes are cancelled, the console prints what was sent and answered so far, and the prompt comes back.
 
 ![The console on router R](img/studio/4-console.png)
 

@@ -69,3 +69,41 @@ test("a pipe, a host name, or a host that does not stream keeps the blocking beh
   const plain = createSession(engineBackend(spec("examples/intervlan-roas/spec.json")), "A");
   assert.match(plain.exec("ping 10.0.20.12").output, /^Reply from 10\.0\.20\.12/);
 });
+
+test("a running ping holds the console: typed lines are not run; Ctrl-Shift-6 (abort) prints a partial summary and returns the prompt", () => {
+  const {host, net, sent} = paused("examples/intervlan-roas/spec.json");
+  const {s, lines} = session(host, "A");
+  let idle = 0; s.onIdle(() => idle++);
+  s.exec("ping 10.0.20.12 repeat 5");
+  assert.equal(s.busy, true);
+  const hist = s.exec("show clock");
+  assert.deepEqual([hist.output, hist.busy], ["", true], "the line was not taken");
+  assert.ok(!lines.some(l => /^\d{4}-/.test(l)), "show clock did not run");
+  step(net, 14);   // part of the way through
+  const before = lines.length, sentBefore = sent.length;
+  assert.equal(s.abort(), true);
+  assert.equal(s.busy, false); assert.equal(idle, 1);
+  assert.match(lines.at(-1), /^ping 10\.0\.20\.12: stopped by Ctrl-Shift-6 .* of 5 sent, \d+ answered/);
+  step(net, 400);
+  assert.equal(sent.length, sentBefore, "no more probes after the abort");
+  assert.equal(lines.length, before + 1, "a late answer is dropped, nothing else is printed");
+  assert.equal(s.abort(), false, "nothing to abort now");
+  assert.match(s.exec("show clock").output, /^\d{4}-/, "the prompt is usable again");
+});
+
+test("a ping that finishes by itself releases the console, and so does an aborted traceroute", () => {
+  const {host, net} = paused("examples/intervlan-roas/spec.json");
+  const {s, lines} = session(host, "A");
+  s.exec("ping 10.0.20.12"); assert.equal(s.busy, true);
+  step(net, 400); assert.equal(s.busy, false);
+  s.exec("traceroute 10.0.20.12"); assert.equal(s.busy, true);
+  s.abort();
+  assert.match(lines.at(-1), /^Route to 10\.0\.20\.12: stopped by Ctrl-Shift-6 after 0 hops/);
+  assert.equal(s.busy, false);
+});
+
+test("closing the session while a ping runs releases it", () => {
+  const {host} = paused("examples/intervlan-roas/spec.json");
+  const {s} = session(host, "A");
+  s.exec("ping 10.0.20.12"); s.close(); assert.equal(s.busy, false);
+});

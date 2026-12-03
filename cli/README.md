@@ -130,6 +130,8 @@ See the [device security lab](../docs/labs/device-security.md) for a complete ex
 
 ## Live console: logging and debug
 
+At a terminal a `ping` or `traceroute` runs on that clock and holds the console, as on a real router: each reply line appears when its answer arrives, typed keys are ignored, and the prompt returns when it ends. Press Ctrl-Shift-6 (Ctrl-^) to abort it: the remaining probes are cancelled and the partial result is printed. (Piped and `-c` runs are unchanged.)
+
 At a terminal the network runs in real time while you type (`--speed 10` for ten times faster, `--no-clock` to keep it still between
 commands, as `-c` and piped runs do), and a router or switch prints its event messages on the screen as they happen:
 

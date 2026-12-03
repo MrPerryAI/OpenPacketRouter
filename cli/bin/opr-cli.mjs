@@ -108,6 +108,12 @@ else if (!process.stdin.isTTY) {
       return;
     }
     if (waiting) return;
+    // A ping or traceroute holds the console, as on a real router: typed keys are not taken, and Ctrl-Shift-6 (Ctrl-^, byte 0x1E) stops it. Ctrl-C and Ctrl-D still reach readline, so nobody is ever stuck.
+    if (session.busy) {
+      if (text === "\x1e" || key?.sequence === "\x1e" || (key?.ctrl && key.name === "^")) session.abort();
+      else if (key?.ctrl && (key.name === "c" || key.name === "d")) tty(text, key);
+      return;
+    }
     if (session.authenticating) {
       if (key && (["up", "down", "tab"].includes(key.name) || (key.ctrl && ["p", "n", "r"].includes(key.name)))) return;
       tty(text, key); return;
@@ -130,18 +136,22 @@ else if (!process.stdin.isTTY) {
   }
   showPrompt();
   const live = clock ? startLive({backend, session, rl, out: process.stdout, speed}) : null;
+  let inExec = false;
   rl.on("line", async line => {
     clearTimeout(idleTimer);
     if (muted) process.stdout.write("\n");
     live?.executing(true);
     let r;
-    try { r = session.exec(line); } finally { live?.executing(false); }
+    inExec = true;
+    try { r = session.exec(line); } finally { live?.executing(false); inExec = false; }
     if (r.delayMs) { waiting = true; await wait(r.delayMs); waiting = false; }
     if (r.output) await paged(r.output, session.terminal, text => process.stdout.write(text), more);
     syncHistorySize();
     if (leaveConfig) { leaveConfig = false; session.endConfig(); }
     if (session.closed) { rl.close(); return; }
+    if (session.busy) return;   // a streamed ping or traceroute: the prompt comes back when it ends or is aborted (below)
     showPrompt();
   });
+  session.onIdle(() => { if (!inExec && !session.closed) { syncHistorySize(); showPrompt(); } });
   rl.on("close", () => { clearTimeout(idleTimer); live?.stop(); session.close(); });
 }

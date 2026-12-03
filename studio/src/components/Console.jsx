@@ -1,6 +1,6 @@
 // The multi-tab CLI console: a draggable window running the project's CLI (cli/) on the engine backend, one tab per device.
 import {useEffect, useRef, useState} from "react";
-import {useStore, closeConsole, switchTab, closeTab, consoleSession, consoleEnter, consoleComplete, consoleHelp, consoleHistory, consolePrompt} from "../store.js";
+import {useStore, closeConsole, switchTab, closeTab, consoleSession, consoleEnter, consoleComplete, consoleHelp, consoleHistory, consolePrompt, consoleAbort} from "../store.js";
 
 export default function Console() {
   const S = useStore(), c = consoleSession(), open = S.console !== null;
@@ -12,6 +12,11 @@ export default function Console() {
 
   const key = e => {
     if (!c) return;
+    if (c.cli.busy) {   // a ping or traceroute holds the console: keys are not taken, Ctrl-Shift-6 (Ctrl-^) stops it
+      if (e.ctrlKey && (e.key === "^" || e.key === "6" || e.code === "Digit6" || e.key === "\x1e")) { e.preventDefault(); consoleAbort(); }
+      else if (!(e.ctrlKey || e.metaKey) && e.key.length === 1 || e.key === "Enter" || e.key === "Backspace") e.preventDefault();
+      return;
+    }
     if (e.key === "Enter") { const line = value; setValue(""); consoleEnter(line); }
     else if (c.cli.authenticating || c.cli.closed || c.lookupTimer) return;
     else if (e.key === "Tab") { e.preventDefault(); setValue(consoleComplete(value)); }
@@ -35,7 +40,8 @@ export default function Console() {
       </div>)}
     </div>
     <pre id="consoleOut" className="console-out" ref={out}>{c ? c.log : ""}</pre>
-    <div className="console-in"><span id="consolePrompt">{consolePrompt(c)}</span>
-      <input id="consoleInput" ref={input} type={c?.cli.hiddenInput ? "password" : "text"} readOnly={!!(c?.cli.closed || c?.lookupTimer)} placeholder={c?.cli.closed ? "Press Enter to start a session" : undefined} autoComplete="off" spellCheck={false} aria-label="Command" value={value} onChange={e => setValue(e.target.value)} onKeyDown={key} /></div>
+    <div className="console-in"><span id="consolePrompt">{c?.cli.busy ? "" : consolePrompt(c)}</span>
+      <input id="consoleInput" ref={input} type={c?.cli.hiddenInput ? "password" : "text"} readOnly={!!(c?.cli.closed || c?.lookupTimer || c?.cli.busy)} placeholder={c?.cli.closed ? "Press Enter to start a session" : c?.cli.busy ? "Busy: Ctrl-Shift-6 stops the ping or traceroute" : undefined} autoComplete="off" spellCheck={false} aria-label="Command" value={value} onChange={e => setValue(e.target.value)} onKeyDown={key} />
+      {c?.cli.busy && <button id="consoleAbort" title="Stop the running ping or traceroute (Ctrl-Shift-6)" onClick={() => { consoleAbort(); input.current?.focus(); }}>Stop (Ctrl-Shift-6)</button>}</div>
   </section>;
 }

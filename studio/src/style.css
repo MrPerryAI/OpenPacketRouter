@@ -147,6 +147,7 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap:
 .console-out { flex: 1; margin: 0; padding: 8px 10px; overflow: auto; white-space: pre-wrap; }
 .console-in { display: flex; padding: 4px 10px 8px; gap: 6px; }
 .console-in input { flex: 1; background: transparent; border: 0; color: inherit; font: inherit; outline: none; }
+.console-in button { background: transparent; color: var(--opr-console-ink); border: 1px solid var(--opr-console-bar); border-radius: 4px; font: inherit; font-size: 12px; cursor: pointer; }
 
 /* keyboard focus and motion */
 .skip { position: absolute; left: -999px; top: 0; background: #fff; padding: 6px 10px; z-index: 10; }

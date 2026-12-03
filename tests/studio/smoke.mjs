@@ -1245,6 +1245,26 @@ try {
   check(/Route to 10\.3\.0\.10/.test(tr) && !/Destination/.test(tr), "traceroute in Simulation does not block either");
   let kt = 0; while (!/Destination 10\.3\.0\.10 reached/.test(await logOf()) && kt++ < 600) await page.click("#step");
   check(/Destination 10\.3\.0\.10 reached/.test(await logOf()) && /\n\s+1  /.test(await logOf()), "...its hop lines and verdict arrive as the network is stepped", `${kt} Forwards`);
+  // the console is busy while a ping runs: typed lines are not run; Ctrl-Shift-6 stops it with a partial summary and the prompt returns
+  await page.evaluate(() => window.studio.runInConsole("H1", "ping 10.3.0.10 repeat 4"));
+  const ls = () => page.evaluate(() => ({busy: window.studio.S.sessions.get("H1").cli.busy, log: window.studio.S.sessions.get("H1").log, prompt: document.querySelector("#consolePrompt").textContent, ro: document.querySelector("#consoleInput").readOnly, stop: !!document.querySelector("#consoleAbort")}));
+  const b0 = await ls();
+  check(b0.busy && b0.ro && b0.prompt === "" && b0.stop, "a Simulation ping holds the console: no prompt, the input is read-only, a Stop button shows");
+  await page.focus("#consoleInput"); await page.keyboard.type("show clock"); await page.keyboard.press("Enter");
+  const b1 = await ls();
+  check(b1.busy && b1.log === b0.log && await page.inputValue("#consoleInput") === "", "a typed command is not run, not echoed and leaves no text behind while the ping runs");
+  await page.click("#step");
+  await page.focus("#consoleInput"); await page.keyboard.press("Control+Shift+6");
+  const b2 = await ls();
+  check(!b2.busy && !b2.ro && /^H1/.test(b2.prompt) && !b2.stop && /ping 10\.3\.0\.10: stopped by Ctrl-Shift-6 .* of 4 sent, \d+ answered/.test(b2.log), "Ctrl-Shift-6 aborts: a partial summary is printed and the prompt returns", b2.log.slice(-160));
+  await page.screenshot({path: path.join(SHOTS_B, "console-ping-aborted.png")});
+  for (let i = 0; i < 40; i++) await page.click("#step");
+  check(!/ping 10\.3\.0\.10: 4 sent/.test((await ls()).log), "...and the cancelled probes are not sent afterwards");
+  await type("show clock");
+  check(/\d{4}-\d\d-\d\dT/.test((await ls()).log.split("show clock").pop()), "...and the console takes commands again");
+  await page.evaluate(() => window.studio.runInConsole("H1", "traceroute 10.3.0.10"));
+  await page.click("#consoleAbort");
+  check(!(await ls()).busy && /Route to 10\.3\.0\.10: stopped by Ctrl-Shift-6/.test((await ls()).log), "the Stop button aborts a traceroute the same way");
   await page.click("#modeRealtime");
   const rt = await page.evaluate(() => { window.studio.runInConsole("H1", "ping 10.3.0.10"); const log = window.studio.S.sessions.get("H1").log; return log.slice(log.lastIndexOf("ping 10.3.0.10\n")); });
   check(/Reply from 10\.3\.0\.10: time/.test(rt) && /1 sent, 1 answered/.test(rt), "Realtime: the console ping still runs to completion at once", rt.slice(-160));
