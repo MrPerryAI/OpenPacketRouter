@@ -56,6 +56,13 @@ export class Stp {
     if (this.isRoot()) this._startHello();
   }
   _up(p) { const i = this.sw.ifaces[p.name]; return !!(i.link && i.link.up); }
+  /** A port that appeared on a running switch (a cable plugged into a port that did not exist yet, Studio's live topology edit): it starts disabled, the link-up that follows brings it in. */
+  addPort(name) {
+    if (!this.started || this.ports.has(name)) return;
+    const no = this.sw.portNumber ? this.sw.portNumber(name) : Math.max(0, ...[...this.ports.values()].map(p => p.no)) + 1;
+    this.ports.set(name, {name, no, id: ((this.prioOf[name] ?? 128) << 8) | no, cost: this.costOf[name] ?? this.sw.portCostFor(name, 19), state: DISABLED,
+      desRoot: null, desCost: 0, desBridge: null, desPort: 0, role: "disabled", ageAt: 0});
+  }
 
   // ----- timers (a restart or cancel invalidates the pending event) -----
   _timer(key, dt, fn) { const g = this.gen[key] = (this.gen[key] || 0) + 1; this.net._after(dt, () => { if (this.gen[key] === g) fn(); }, true); }

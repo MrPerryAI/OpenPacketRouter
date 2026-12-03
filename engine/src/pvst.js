@@ -90,6 +90,16 @@ export class Pvst {
     }
   }
   linkChange(name, up) { for (const i of this.inst.values()) i.linkChange(name, up); }
+  /** A port that appeared on a running switch (see Stp.addPort): every VLAN instance that carries it gets it, and a VLAN it carries that had no instance gets one. */
+  addPort(name) {
+    if (!this.started) return;
+    for (const inst of this.inst.values()) if (inst.sw.carries(name)) inst.addPort(name);
+    for (const vid of this.vlanIds()) if (!this.inst.has(vid)) {
+      const view = new VlanView(this.sw, vid, this), o = this._vopts(vid);
+      const inst = this.rapid ? new VRstp(view, o) : new VStp(view, o);
+      inst.vid = vid; this.inst.set(vid, inst); inst.start();
+    }
+  }
   /** State of port `name` in VLAN `vid`: blocking, listening, learning, forwarding, disabled. A port the VLAN's tree does not include forwards (the VLAN check drops it). */
   stateOf(name, vid) { const p = this.inst.get(vid || 1)?.ports.get(name); return p ? p.state : FORWARDING; }
   /** The instance whose tree decides a port in the single-state views (Studio's link colours): the port's untagged VLAN, else the first VLAN it carries. */

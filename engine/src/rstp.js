@@ -57,6 +57,14 @@ export class Rstp {
     this._run();
   }
   _up(p) { const i = this.sw.ifaces[p.name]; return !!(i.link && i.link.up); }
+  /** A port that appeared on a running switch (see Stp.addPort): it begins disabled, the link-up that follows brings it in. */
+  addPort(name) {
+    if (!this.started || this.ports.has(name)) return;
+    const no = this.sw.portNumber ? this.sw.portNumber(name) : Math.max(0, ...[...this.ports.values()].map(p => p.no)) + 1;
+    const p = {name, no, id: (((this.prioOf[name] ?? 128) >> 4) << 12) | no, cost: this.costOf[name] ?? this.sw.portCostFor(name, 20000), adminEdge: !!this.edgeOf[name],
+      state: DISABLED, role: "disabled", selectedRole: "disabled"};
+    this.ports.set(name, p); this._begin(p);
+  }
 
   // ----- BEGIN: every machine in its initial state -----
   _begin(p) {

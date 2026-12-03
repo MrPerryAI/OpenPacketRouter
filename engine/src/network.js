@@ -161,6 +161,8 @@ export class Switch extends Device {
     const mir = this.mirrorOut.get(ifname); if (mir) for (const d of mir) { this.log("mirror", `${describe(frame)}: copy of what ${ifname} sends, out ${d}`); super.send(d, {...frame}); }
     const ch = this.channels.get(ifname); if (ch) return ch.transmit(frame); super.send(ifname, frame);
   }
+  /** A cable was plugged into a port that did not exist yet (a live topology edit): let spanning tree know about it. */
+  portAdded(name) { if (this.stp?.addPort) this.stp.addPort(name); }
   svi(vid) { return this.l3 ? Object.values(this.l3.ifaces).find(i => i.vid === vid) : null; }
   /** Is VLAN `id` usable on this switch: in its VLAN database and active (always true with an implicit database, vlandb.js)? */
   vlanActive(id) { return !this.vlanDb || this.vlanDb.active(id); }
