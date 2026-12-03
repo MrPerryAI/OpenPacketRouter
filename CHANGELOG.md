@@ -7,6 +7,10 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 ## Unreleased (v1.0 candidate)
 
+### Phase 2c: a running ping or traceroute holds the console
+
+- While a ping or traceroute is streaming (Studio Simulation, standalone interactive CLI) the console is busy: typed lines are not run or echoed and the prompt returns when it ends. Ctrl-Shift-6 (Ctrl-^) aborts it with a partial summary and returns the prompt; Studio also has a Stop button.
+
 ### Phase 2b: live topology edits, console ping that does not block, action start times
 
 - Adding or removing a cable or a device, or changing a cable, no longer restarts the network (engine `liveshape.js`); the device that changed keeps running, everything else keeps its state.

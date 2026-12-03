@@ -69,6 +69,10 @@ v1.0 is a free, CLI-first teaching simulator. An item is ticked only when its pu
 - Console `ping` and `traceroute` in Simulation mode do not block: each probe is a paused PDU, lines print as answers arrive while the learner steps Forward, then the summary / verdict. Realtime and the standalone CLI are unchanged (hooks `backend.streaming` / `backend.stream`).
 - Actions take `at` (seconds of network time). Studio: "Start times" box in the Actions panel; the first action without `at` still waits for the settle time, each next one for the previous to end. `runActions` honours `at` like `run_aging.mjs` steps do.
 
+## Phase 2c: a running ping or traceroute holds the console (branch parity/p2c-console-lock)
+- While a streamed `ping` or `traceroute` runs (Studio Simulation; the standalone interactive CLI, whose ping is now carried by the live clock instead of finishing inside the command), the console is busy like a real router's: typed lines are not taken (not run, not echoed, no history entry, no prompt) and the prompt returns when the command ends. Ctrl-Shift-6 (Ctrl-^, byte 0x1E) aborts it: no more probes are sent, a partial result is printed (ping: how many of the requested probes were sent and answered, and that a request in flight was cancelled; traceroute: the hops so far and that the destination was not reached yet), and the prompt comes back. Studio also shows a Stop button; the standalone CLI keeps Ctrl-C and Ctrl-D working while busy. `session.busy`, `session.abort()` and `session.onIdle(fn)` are the hooks; a rebuilt network or a closed session releases the console too, so a learner is never stuck.
+- Teaching model: the abort text is our own wording of the facts a real router prints after an abort (what was sent and answered so far); the held console and the Ctrl-Shift-6 key follow documented router behaviour, not compared frame-for-frame with real equipment. Pipes (`| json`), host names and Realtime in Studio still run to completion at once.
+
 ## Classic CLI syntax
 
 The CLI now accepts classic OSPF and RIP network statements, numbered ACLs, DHCP exclusions and

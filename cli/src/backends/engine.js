@@ -13,7 +13,7 @@
 // vlans, spanning tree <-> stp, shutdown on a switch port <-> blocked, shutdown elsewhere (SVI, port-channel, router/host interface) <-> shutdown, description <-> descriptions, shaping <-> the cable's shape/shapeBack,
 // helper addresses <-> services.dhcpRelay, DNS / DHCP pools / TCP echo <-> services.*.
 
-import {addr6, spec as specMod, models, management as wire, dhcp as dhcpMod, logbus as logMod, cdp as cdpMod} from "../engine-modules.js";
+import {addr6, spec as specMod, models, management as wire, dhcp as dhcpMod, logbus as logMod, cdp as cdpMod, pdu as pduMod} from "../engine-modules.js";
 const {validateSpec, loadSpec, ACTIONS, applySpec} = specMod;   // (applySpec: engine/src/live.js, re-exported by spec.js so a bundler needs no extra module)
 const {parseCidr6, intToIp6, ip6ToInt, inSubnet6} = addr6;
 import {runningConfig} from "../render.js";
@@ -897,8 +897,14 @@ export function engineBackend(init, opts = {}) {
     /** Simulation mode (a host that keeps its network paused): ping and traceroute do not block. `streaming()` says whether the host wants that now; `stream(device, action, onEnd)`
      *  puts the action (one echo request) on the network as a paused PDU and calls `onEnd(result)` when its answer or timeout arrives. Without the host options both are absent
      *  and the commands run to completion, as in the terminal program. */
-    streaming() { return !!o.streaming?.(); },
-    stream(device, action, onEnd) { return o.stream({...action, src: device}, onEnd); },
+    streaming() { return o.streaming ? !!o.streaming() : realtime && !!net; },
+    stream(device, action, onEnd) {
+      if (o.stream) return o.stream({...action, src: device}, onEnd);
+      // the standalone interactive CLI (Realtime, no host): the echo request goes on its own live network and the clock carries it; the answer reaches `onEnd` as time passes
+      const h = pduMod.startPdu(network(), {...action, src: device}, onEnd);
+      if (h.error) throw new Error(h.error);
+      return true;
+    },
     // ---- the runtime API for commands that act on the running network (ping, ipconfig, clear ...)
     /** The live simulation (a Network, engine/src/network.js), reconciled with the current configuration; null when the spec is invalid. */
     network,

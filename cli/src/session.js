@@ -139,9 +139,26 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     announceConfig();
     return true;
   };
+  /** A streamed ping or traceroute holds the console like a real router's: typed lines are not run until it ends or is aborted (Ctrl-Shift-6). Everything that ends it
+   *  (last probe, abort, session close) releases the console, so the prompt always comes back. */
+  const say = text => { if (!closed && notify) notify({text, synchronous: false}); };
+  const releaseConsole = () => { running = null; for (const fn of [...idleListeners]) fn(); };
+  function runStreamed(start, abortText) {
+    const run = {abortText};
+    running = run;
+    const finish = summary => { if (running !== run) return; if (summary) say(summary); releaseConsole(); };
+    try { start(run, finish); } catch (e) { if (running === run) running = null; throw e; }
+  }
+  /** Ctrl-Shift-6 (Ctrl-^): stop the running ping or traceroute: no more probes are sent, what happened so far is printed, the prompt returns. False when nothing was running. */
+  const abort = () => {
+    const run = running; if (!run) return false;
+    running = null; say(run.abortText()); releaseConsole(); return true;
+  };
+  const onIdle = fn => { idleListeners.add(fn); return () => idleListeners.delete(fn); };
   // Event and debug messages the live network produces while this session is open (backend.logbus, engine/src/logbus.js): the console shows
   // them when the console level lets them through; a remote session shows them after `terminal monitor`.
-  let notify = null, unlisten = null, canStream = false;   // canStream: the command being run took no pipe, so a ping or traceroute may print as replies arrive
+  let notify = null, unlisten = null, canStream = false, running = null;   // running: the streamed ping or traceroute that holds the console (see runStreamed)
+  const idleListeners = new Set();   // canStream: the command being run took no pipe, so a ping or traceroute may print as replies arrive
   const onMessage = fn => {
     unlisten?.(); notify = fn; unlisten = null;
     const bus = backend.logbus;
@@ -155,7 +172,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   };
   const close = () => {
     for (let current = s; current; current = current.parent) registry.delete(current);
-    closed = true;
+    closed = true; running = null;
     unlisten?.(); unlisten = null;
   };
   function invalidate(entry) {
@@ -368,13 +385,19 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       // Simulation mode (backend.streaming): the ping does not block. Each echo request is a paused PDU; its line is printed when its answer (or its timeout) arrives
       // as the learner steps the network or lets the clock run, and the summary when the last one is done.
       if (canStream && notify && backend.streaming?.() && (/^\d+\.\d+\.\d+\.\d+$/.test(ip) || ip.includes(":"))) {
-        const device = s.device, got = [], say = text => { if (!closed) notify({text, synchronous: false}); };
-        const probe = () => backend.stream(device, {do: "ping", dst: ip, ...(opt.size !== undefined ? {size: opt.size} : {}), ...(opt.source !== undefined ? {source: opt.source} : {})}, r => {
-          got.push(r); say(line(r));
-          if (got.length < opt.repeat) probe(); else say(`ping ${ip}: ${got.length} sent, ${got.filter(x => x.ok).length} answered`);
-        });
-        say(`Sending ${opt.repeat} ICMP echo request${opt.repeat === 1 ? "" : "s"} to ${ip}: each line appears when its answer arrives, as the network runs (Forward in Simulation mode).`);
-        try { probe(); } catch (e) { return {out: `% ${e.message}`}; }
+        const device = s.device, got = [];
+        let waiting = false;
+        say(`Sending ${opt.repeat} ICMP echo request${opt.repeat === 1 ? "" : "s"} to ${ip}: each line appears when its answer arrives, as the network runs (in Studio Simulation mode: step Forward). The console is busy until the last one is done; Ctrl-Shift-6 stops it.`);
+        try {
+          runStreamed((run, finish) => {
+            const probe = () => { waiting = true; backend.stream(device, {do: "ping", dst: ip, ...(opt.size !== undefined ? {size: opt.size} : {}), ...(opt.source !== undefined ? {source: opt.source} : {})}, r => {
+              if (running !== run) return;   // aborted: a late answer is dropped
+              waiting = false; got.push(r); say(line(r));
+              if (got.length < opt.repeat) probe(); else finish(`ping ${ip}: ${got.length} sent, ${got.filter(x => x.ok).length} answered`);
+            }); };
+            probe();
+          }, () => `ping ${ip}: stopped by Ctrl-Shift-6 before it finished. ${got.length + (waiting ? 1 : 0)} of ${opt.repeat} sent, ${got.filter(x => x.ok).length} answered${waiting ? " (the last request had no answer yet and is cancelled)" : ""}; the rest were not sent.`);
+        } catch (e) { return {out: `% ${e.message}`}; }
         return {out: "", changed: "actions"};
       }
       const results = [];
@@ -401,14 +424,19 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       };
       // Simulation mode: one probe per hop, each a paused PDU (TTL 1, 2, 3 ...); a hop's line is printed when its answer or timeout arrives, as the network is stepped.
       if (canStream && notify && backend.streaming?.() && (/^\d+\.\d+\.\d+\.\d+$/.test(ip) || ip.includes(":"))) {
-        const device = s.device, hops = [], say = text => { if (!closed) notify({text, synchronous: false}); }, maxHops = 8;
-        const probe = () => backend.stream(device, {do: "ping", dst: ip, ttl: hops.length + 1, timeout: 1}, r => {
-          const h = r.from ? {ttl: hops.length + 1, from: r.from, kind: r.ok ? "reached" : r.error} : {ttl: hops.length + 1, from: null, kind: "no answer"};
-          hops.push(h); say(hopLine(h, hops.length - 1));
-          if (r.ok || (r.from && r.error !== "time exceeded") || hops.length >= maxHops) say(endLine(hops)); else probe();   // keep probing past silent hops, like real traceroute
-        });
-        say(`Route to ${ip}: each hop appears when its answer arrives, as the network runs (Forward in Simulation mode).`);
-        try { probe(); } catch (e) { return {out: `% ${e.message}`}; }
+        const device = s.device, hops = [], maxHops = 8;
+        say(`Route to ${ip}: each hop appears when its answer arrives, as the network runs (in Studio Simulation mode: step Forward). The console is busy until the route ends; Ctrl-Shift-6 stops it.`);
+        try {
+          runStreamed((run, finish) => {
+            const probe = () => backend.stream(device, {do: "ping", dst: ip, ttl: hops.length + 1, timeout: 1}, r => {
+              if (running !== run) return;
+              const h = r.from ? {ttl: hops.length + 1, from: r.from, kind: r.ok ? "reached" : r.error} : {ttl: hops.length + 1, from: null, kind: "no answer"};
+              hops.push(h); say(hopLine(h, hops.length - 1));
+              if (r.ok || (r.from && r.error !== "time exceeded") || hops.length >= maxHops) finish(endLine(hops)); else probe();   // keep probing past silent hops, like real traceroute
+            });
+            probe();
+          }, () => `Route to ${ip}: stopped by Ctrl-Shift-6 after ${hops.length} hop${hops.length === 1 ? "" : "s"}; ${ip} had not been reached yet and no further probes are sent.`);
+        } catch (e) { return {out: `% ${e.message}`}; }
         return {out: "", changed: "actions"};
       }
       let r; try { r = backend.run ? backend.run(s.device, {do: "traceroute", dst: ip}) : null; } catch (e) { return {out: `% ${e.message}`}; }
@@ -512,6 +540,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     const expired = expire();
     if (expired) return {output: expired, changed: null};
     if (closed) return {output: "% Session closed.", changed: null};
+    if (running) return {output: "", changed: null, busy: true};   // a ping or traceroute is running: like a real router's console, the line is not taken (nothing is run, echoed or put in the history)
     const raw = String(input ?? ""), text = raw.trim();
     s.lastInput = now();
     if (s.auth) {
@@ -624,7 +653,8 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
 
   const prompt = () => closed ? "" : s.auth ? (s.auth.type === "confirm" ? (s.auth.step === "save" ? "Save? [yes/no]: " : "Proceed with reload? [confirm]") : s.auth.step === "username" ? "Username: " : "Password: ") : hostname(backend.getConfig(s.device)) + (s.range && s.mode === "config-if" ? "(config-if-range)#" : PROMPTS[s.mode]);
   return {
-    exec, help, complete, prompt, close, expire, greeting, endConfig, onMessage,
+    exec, help, complete, prompt, close, expire, greeting, endConfig, onMessage, abort, onIdle,
+    get busy() { return !!running; },
     get mode() { return s.mode; }, get device() { return s.device; }, get rootDevice() { return root.device; }, get closed() { return closed; },
     get authenticating() { return !!s.auth; }, get hiddenInput() { return s.auth?.step === "password"; },
     get idleRemaining() { return closed ? Infinity : idleAt(s) - now(); },

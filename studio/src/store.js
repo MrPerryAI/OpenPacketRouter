@@ -232,6 +232,7 @@ export function rerun() {
   try { live.setScript(state.actions); r = live.reconcile(state.spec, state.cut); }
   catch (e) { showErrors([String(e.message || e)]); return; }
   if (r.rebuilt) {
+    for (const c of state.sessions.values()) if (c.cli.busy) { c.cli.abort(); c.log += "The network was rebuilt: the running ping or traceroute was stopped.\n"; }   // its probe is gone with the old network: never leave the console held
     set({step: -1, inspect: null});
     if (state.mode === "realtime") live.start();
   }
@@ -724,6 +725,7 @@ export function consoleEnter(line, name = state.console) {
     greet(c); armConsoleIdle(c); touch();
     return;
   }
+  if (c.cli.busy) return;   // a ping or traceroute is running: the console takes no lines (nothing is run or echoed); Ctrl-Shift-6 stops it
   if (c.more) { moreKey(c, line); touch(); return; }
   c.log += `${c.cli.prompt()}${c.cli.hiddenInput ? "" : line}\n`;
   const r = c.cli.exec(line);
@@ -733,6 +735,11 @@ export function consoleEnter(line, name = state.console) {
   if (c.cli.closed && r.output === "Session closed.") { closeTab(c.cli.rootDevice); return; }
   for (const entry of state.sessions.values()) armConsoleIdle(entry);
   touch();
+}
+/** Ctrl-Shift-6 (or the Stop button): stop the ping or traceroute holding this console; the partial result is printed and the prompt returns. */
+export function consoleAbort(name = state.console) {
+  const c = state.sessions.get(name); if (!c || !c.cli.abort()) return false;
+  touch(); return true;
 }
 /** Tab: the completed line (lists the options in the log when there are several). */
 export function consoleComplete(value, name = state.console) {
@@ -904,7 +911,7 @@ export async function init() {
 /** The page's test and scripting seam: window.studio. `S` always reads the current state; assigning to it patches the state. */
 export const api = {
   S: new Proxy({}, {get: (_, k) => state[k], set: (_, k, v) => { set({[k]: v}); return true; }, has: (_, k) => k in state, ownKeys: () => Object.keys(state), getOwnPropertyDescriptor: (_, k) => ({value: state[k], enumerable: true, configurable: true})}),
-  dumpYaml, edit, addDevice, armPlace, placeDevice, newBlankProject, cliSupports, runCli, addPdu, setActionAt, addEvent, configureDevice, servicesOf, cliState, setDeviceModel, setTool, restoreAutosave, shareHash, loadShareHash, specJson, closeTab, load, rerun, goto, play, stop, setMode, browse, followLive, fastForward, setSpeed, togglePlay, liveNetwork, liveBus, advance: sec => { live.advance(sec); syncLive(true); }, inspectStep, jumpToKind, setAllFilters, setSimInterval, select, toggleCut, chooseCable, cancelCable, toolClick, pickPort, selectCable, changeCable, deleteLink, deleteNode, deleteConsole, openConsole, runInConsole, openDeviceWindow, closeDeviceWindow, openDeviceDefault,
+  dumpYaml, edit, addDevice, armPlace, placeDevice, newBlankProject, cliSupports, runCli, addPdu, setActionAt, addEvent, configureDevice, servicesOf, cliState, setDeviceModel, setTool, restoreAutosave, shareHash, loadShareHash, specJson, closeTab, consoleAbort, load, rerun, goto, play, stop, setMode, browse, followLive, fastForward, setSpeed, togglePlay, liveNetwork, liveBus, advance: sec => { live.advance(sec); syncLive(true); }, inspectStep, jumpToKind, setAllFilters, setSimInterval, select, toggleCut, chooseCable, cancelCable, toolClick, pickPort, selectCable, changeCable, deleteLink, deleteNode, deleteConsole, openConsole, runInConsole, openDeviceWindow, closeDeviceWindow, openDeviceDefault,
 };
 
 // === map visuals === (PDU inspector state: `inspect` is null when closed, else {pin}: pin is a step index, or null to follow playback)

@@ -35,3 +35,19 @@ test("startLive: time follows the (fake) wall clock, a typed configuration chang
   assert.ok(ospfLines && ospfLines.length >= 1, "the neighbour on the shut interface went down in the same moment");
   live.stop();
 });
+
+test("the standalone live console: a long ping holds the console as the clock carries it; abort returns the prompt with a partial summary", () => {
+  const b = engineBackend(ospf()), s = createSession(b, "R1", {mode: "config"});
+  let wall = 0, loop = null; const written = [];
+  const live = startLive({backend: b, session: s, rl: null, out: {write: t => written.push(t)}, speed: 0.05, now: () => wall, setTimer: f => { loop = f; return 1; }, clearTimer: () => {}});
+  s.exec("end");
+  const target = "10.12.0.2";
+  live.executing(true); s.exec(`ping ${target} repeat 50`); live.executing(false);
+  assert.equal(s.busy, true, "the ping does not block");
+  assert.deepEqual([s.exec("show clock").busy], [true]);
+  wall += 300; loop();
+  assert.equal(s.abort(), true);
+  assert.equal(s.busy, false);
+  assert.match(written.join(""), /stopped by Ctrl-Shift-6/);
+  live.stop();
+});
