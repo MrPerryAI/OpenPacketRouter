@@ -116,6 +116,11 @@ export const ratingOf = (spec, ref) => { const [n, p] = String(ref).split(":"); 
 /** What a cable between two ports runs at: the slower of the two ratings (a Gigabit port on a Fast Ethernet one gives 100); null when neither end says. */
 export const linkSpeed = (spec, a, b) => { const r = [ratingOf(spec, a), ratingOf(spec, b)].filter(Boolean); return r.length ? Math.min(...r) : null; };
 
+/** The mode a switch port has when nothing was configured on it: a model's `switchportDefault` ("dynamic-auto" on a real Catalyst 2960-class
+ *  switch), or null (a switch with no model: static access ports in VLAN 1, no DTP). THE ONE PLACE TO FLIP THE DEFAULT: change it on the model
+ *  entries above. See engine/src/dtp.js. */
+export const defaultSwitchportMode = node => modelOf(node)?.switchportDefault ?? null;
+
 /** Does this node's autoMdix apply? Its own key wins, then the model's default, then false (cable.js). */
 export const autoMdixOf = node => (typeof node?.autoMdix === "boolean" ? node.autoMdix : modelOf(node)?.autoMdix ?? false);
 

@@ -20,6 +20,7 @@ import {isIp6, isCidr6, parseCidr6, inSubnet6} from "./addr6.js";
 import {parseRate, queueStats} from "./link.js";
 import {analyzeCable, mediaOf, CABLES, MEDIA, ENCAPSULATIONS, CLOCK_RATE_RANGE} from "./cable.js";
 import {isBuiltinVlan, VLAN_STATES} from "./vlandb.js";
+import {DTP_MODES} from "./dtp.js";
 import {MODELS, modelNames, modelPorts, nodeModelPorts} from "./models.js";
 
 export const SPEC_VERSION = 1;
@@ -457,8 +458,16 @@ export function validateSpec(spec) {
       if (n.vlanIds !== undefined && !(Array.isArray(n.vlanIds) && n.vlanIds.every(v => Number.isInteger(v) && v >= 1 && v <= 4094)))
         err(`${p}.vlanIds`, `node "${n.name}": vlanIds is a list of VLAN numbers (1-4094) that exist without a name, like [10, 20]`);
       for (const [port, vlan] of Object.entries(isObj(n.vlans) ? n.vlans : {})) {
-        if (vlan?.strictAllowed !== undefined && (vlan.strictAllowed !== true || !Array.isArray(vlan.trunk)))
-          err(p + ".vlans." + port + ".strictAllowed", "Use true with a trunk VLAN list to prune the native VLAN when absent");
+        const q = `${p}.vlans.${port}`;
+        if (!isObj(vlan)) { err(q, `node "${n.name}": vlans.${port} must be an object like {"access": 10} or {"mode": "trunk", "trunk": [10, 20]}`); continue; }
+        for (const k of Object.keys(vlan)) if (!["mode", "access", "trunk", "native", "strictAllowed", "nonegotiate", "voice"].includes(k)) err(`${q}.${k}`, `node "${n.name}": unknown port key "${k}"`);
+        if (vlan.mode !== undefined && !DTP_MODES.includes(vlan.mode)) err(`${q}.mode`, `node "${n.name}": mode is one of ${DTP_MODES.join(", ")}`);
+        if (vlan.mode === undefined && (vlan.access === undefined) === (vlan.trunk === undefined)) err(q, `node "${n.name}": ${port} needs "access" or "trunk" (or a "mode")`);
+        if (vlan.strictAllowed !== undefined && (vlan.strictAllowed !== true || !Array.isArray(vlan.trunk)))
+          err(q + ".strictAllowed", "Use true with a trunk VLAN list to prune the native VLAN when absent");
+        if (vlan.nonegotiate !== undefined && (vlan.nonegotiate !== true || !["access", "trunk"].includes(vlan.mode))) err(q + ".nonegotiate", `node "${n.name}": nonegotiate is true on a port whose mode is access or trunk (a dynamic port has to negotiate)`);
+        if (vlan.voice !== undefined && (vlan.mode === "trunk" || (vlan.mode === undefined && vlan.access === undefined))) err(q + ".voice", `node "${n.name}": a voice VLAN belongs to an access port, not a trunk`);
+        if (vlan.voice !== undefined && vlan.voice === (vlan.access ?? 1)) err(q + ".voice", `node "${n.name}": the voice VLAN must differ from the access VLAN`);
       }
       if (n.ipRouting !== undefined && n.ipRouting !== false) err(p + ".ipRouting", "Use false to disable IPv4 forwarding. Omit ipRouting to enable it.");
       if (n.dhcpSnooping !== undefined) {   // {"trusted": ["p1"]}: DHCP snooping on, only the listed ports may carry DHCP server messages (see Switch in network.js)
