@@ -25,6 +25,7 @@
 import {Stp} from "./stp.js";
 import {Rstp} from "./rstp.js";
 import {Pvst, PVST_MODES, PVST_MAC} from "./pvst.js";
+import {L2Guard} from "./l2guard.js";
 import {Channel, LACP_MAC} from "./lacp.js";
 import {dhcpPort67, startDhcpClients, dhcpClientFrame, dhcpLinkChange} from "./dhcp.js";
 import {tcpInput, tcpIcmpError} from "./tcp.js";
@@ -105,6 +106,7 @@ export class Switch extends Device {
      *  listed as trusted is dropped before the switch learns or forwards it, and counted. Not modeled: the binding table, dynamic ARP inspection and IP
      *  source guard (Linux has no equivalent to validate against). Linux reference: nftables bridge prerouting `udp sport 67 udp dport 68 drop` (validate/dhcp-snooping). */
     this.snooping = dhcpSnooping ? {trusted: new Set(dhcpSnooping.trusted || []), dropped: new Map()} : null;
+    this.guard = dhcpSnooping ? new L2Guard(this, dhcpSnooping) : null;   // bindings, dynamic ARP inspection, IP source guard (l2guard.js): they only act when configured
     this.forwardLldp = forwardLldp; this._setupMonitor(monitor); /* true: group_fwd_mask 0x4000, LLDP frames are forwarded like other multicast */ this.channels = new Map(); this.memberOf = new Map(); /* port-channels (lacp.js): name -> Channel, member port -> Channel */ this.table = new Map(); this.seen = new Map(); this.agingTime = agingTime; this.agingOverride = null; this.blocked = new Set(blocked);   // agingOverride: set while spanning tree has the topology-change flag
     this.stp = stp ? new (PVST_MODES.includes(stp.mode) ? Pvst : stp.mode === "rstp" ? Rstp : Stp)(this, {mac: net._mac(), ...stp}) : null;
     this.vlans = vlans;
@@ -201,6 +203,8 @@ export class Switch extends Device {
   start() { if (this.stp) this.stp.start(); for (const c of this.channels.values()) c.start(); this._gcArm(0.1); if (this.l3) this.l3.start(); }   // the kernel starts the collector 0.1 s after the bridge comes up
 
   /** DHCP snooping state: {trusted: [ports], dropped: {port: count}}, or null when snooping is off. */
+  /** Snooping bindings, ARP inspection and IP source guard state (l2guard.js), or null when DHCP snooping is off. */
+  l2guardState() { return this.guard ? this.guard.state() : null; }
   dhcpSnoopingState() { return this.snooping && {trusted: [...this.snooping.trusted].sort(), dropped: Object.fromEntries([...this.snooping.dropped].sort())}; }
   receive(ifname, f) {
     if (this.mirrorDest.has(ifname)) return;   // a monitor port is not a bridge port: nothing it hears is switched
@@ -248,6 +252,7 @@ export class Switch extends Device {
       vid = f.vlan !== undefined ? f.vlan : c.pvid;
       if (vid === null || !c.member.has(vid)) { this.log("vlan-drop", `${describe(f)}: VLAN ${f.vlan ?? "untagged"} not allowed in on ${ifname}`); return; }
     }
+    if (this.guard && this.guard.inspect(ifname, f, vid)) return;   // DHCP snooping bindings / rate limit, ARP inspection, IP source guard (l2guard.js)
     const key = m => vid + "|" + m;
     if (f.src !== BROADCAST_MAC) { this.table.set(key(f.src), ifname); this.seen.set(key(f.src), this.net.time); }
     if (st === "learning") return;
@@ -729,7 +734,7 @@ export class Network {
     if (old.l3) old.l3.retired = true;
 
     next.net = this;
-    for (const unit of [next.stp, next.ospf, next.rip, next.ripng, next.vrrp, next.lldp, ...(next.channels?.values() || [])])
+    for (const unit of [next.stp, next.guard, next.ospf, next.rip, next.ripng, next.vrrp, next.lldp, ...(next.channels?.values() || [])])
       if (unit) unit.net = this;
     for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent)
       iface.mac = old.ifaces[iface.name]?.mac || this._mac();

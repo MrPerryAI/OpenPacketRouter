@@ -463,7 +463,25 @@ export function validateSpec(spec) {
       if (n.dhcpSnooping !== undefined) {   // {"trusted": ["p1"]}: DHCP snooping on, only the listed ports may carry DHCP server messages (see Switch in network.js)
         const q = `${p}.dhcpSnooping`, ds = n.dhcpSnooping;
         if (!isObj(ds) || (ds.trusted !== undefined && !Array.isArray(ds.trusted))) err(q, `node "${n.name}": dhcpSnooping must be an object like {"trusted": ["p1"]}`);
-        else for (const pn of ds.trusted || []) if (!hasPort(pn)) err(`${q}.trusted`, `node "${n.name}": dhcpSnooping trusts port "${pn}", which has no cable in the links`);
+        else {
+          for (const pn of ds.trusted || []) if (!hasPort(pn)) err(`${q}.trusted`, `node "${n.name}": dhcpSnooping trusts port "${pn}", which has no cable in the links`);
+          // the extras (engine/src/l2guard.js, teaching model): vlans, rateLimit, arpInspection {vlans, trusted, limit}, ipSourceGuard
+          const vlanList = (v, w) => { if (!(Array.isArray(v) && v.every(x => Number.isInteger(x) && x >= 1 && x <= 4094))) err(w, `node "${n.name}": ${w.slice(p.length + 1)} is a list of VLAN numbers (1-4094)`); };
+          const rates = (v, w) => { if (!(isObj(v) && Object.entries(v).every(([pn, r]) => hasPort(pn) && Number.isInteger(r) && r >= 1 && r <= 2048))) err(w, `node "${n.name}": ${w.slice(p.length + 1)} must map cabled ports to packets per second (1-2048), like {"p2": 15}`); };
+          for (const k of Object.keys(ds)) if (!["trusted", "vlans", "rateLimit", "arpInspection", "ipSourceGuard"].includes(k)) warn(`${q}.${k}`, `node "${n.name}": dhcpSnooping: unknown key "${k}" (ignored)`);
+          if (ds.vlans !== undefined) vlanList(ds.vlans, `${q}.vlans`);
+          if (ds.rateLimit !== undefined) rates(ds.rateLimit, `${q}.rateLimit`);
+          if (ds.ipSourceGuard !== undefined && !(Array.isArray(ds.ipSourceGuard) && ds.ipSourceGuard.every(pn => typeof pn === "string" && hasPort(pn) && !(ds.trusted || []).includes(pn)))) err(`${q}.ipSourceGuard`, `node "${n.name}": dhcpSnooping.ipSourceGuard is a list of cabled ports that are not trusted`);
+          if (ds.arpInspection !== undefined) {
+            const a = ds.arpInspection;
+            if (!isObj(a)) err(`${q}.arpInspection`, `node "${n.name}": dhcpSnooping.arpInspection must be an object like {"vlans": [10], "trusted": ["p1"]}`);
+            else {
+              vlanList(a.vlans, `${q}.arpInspection.vlans`);
+              if (a.trusted !== undefined && !(Array.isArray(a.trusted) && a.trusted.every(pn => hasPort(pn)))) err(`${q}.arpInspection.trusted`, `node "${n.name}": dhcpSnooping.arpInspection.trusted is a list of cabled ports`);
+              if (a.limit !== undefined) rates(a.limit, `${q}.arpInspection.limit`);
+            }
+          }
+        }
       }
       if (n.forwardLldp !== undefined && typeof n.forwardLldp !== "boolean") err(`${p}.forwardLldp`, `node "${n.name}": forwardLldp is true or false`);
       if (n.vlanNames !== undefined && !(isObj(n.vlanNames) && Object.entries(n.vlanNames).every(([id, v]) => /^\d+$/.test(id) && +id >= 1 && +id <= 4094 && typeof v === "string" && v)))
@@ -776,6 +794,12 @@ export const ACTIONS = {
   stp: {required: ["switch"], run: (net, a) => {
     const n = net.nodes.get(a.switch); if (!n || n.kind !== "switch" || !n.stp) throw new Error(`${a.switch} is not a switch running spanning tree`);
     return {switch: a.switch, ...n.stp.describe()};
+  }},
+  // DHCP snooping bindings, dynamic ARP inspection and IP source guard on a switch right now (engine/src/l2guard.js): {switch, bindings, arpInspection, ipSourceGuard, ...}
+  l2guard: {required: ["switch"], run: (net, a) => {
+    const n = net.nodes.get(a.switch); if (!n || n.kind !== "switch") throw new Error(`no switch named ${a.switch}`);
+    const g = n.l2guardState(); if (!g) throw new Error(`${a.switch} does not run DHCP snooping`);
+    return {switch: a.switch, ...g};
   }},
   // The MAC address table of a switch right now: [{vlan, mac, port, age}]
   // DHCP snooping on a switch right now: {switch, trusted: [ports], dropped: {port: count}}

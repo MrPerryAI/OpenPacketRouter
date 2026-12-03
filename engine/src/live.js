@@ -51,7 +51,7 @@ function swap(net, template, name, spec) {
   const links = [...new Map(Object.values(old.ifaces).filter(i => i.link).map(i => [i.link.id, i])).values()];
 
   next.net = net;
-  for (const unit of [next.stp, next.ospf, next.rip, next.ripng, next.vrrp, next.lldp, ...(next.channels?.values() || [])]) if (unit) unit.net = net;
+  for (const unit of [next.stp, next.guard, next.ospf, next.rip, next.ripng, next.vrrp, next.lldp, ...(next.channels?.values() || [])]) if (unit) unit.net = net;
   for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent) iface.mac = old.ifaces[iface.name]?.mac || net._mac();
   for (const iface of Object.values(next.ifaces)) if (iface.parent) iface.mac = next.ifaces[iface.parent].mac;
   if (next.stp && !config.stp.mac) next.stp.mac = old.stp && !net.spec.nodes[index].stp?.mac ? old.stp.mac : net._mac();
