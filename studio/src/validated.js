@@ -2,7 +2,7 @@
 // (see validate/ and docs/STATUS.md). Pure function of the spec, so it also follows a lab you edit.
 const has = (n, k) => n[k] !== undefined && n[k] !== null;
 const RULES = [
-  ["Spanning tree", n => has(n, "stp"), "the Linux kernel bridge (STP) in network namespaces"],
+  ["Spanning tree", n => has(n, "stp") && !["pvst", "rapid-pvst"].includes(n.stp.mode), "the Linux kernel bridge (STP) in network namespaces"],   // (per-VLAN PVST+ is a teaching model: no Linux comparison)
   ["VLANs", n => has(n, "vlans"), "Linux bridge VLAN filtering"],
   ["Link aggregation (LACP)", n => has(n, "channels"), "the Linux bonding driver (802.3ad)"],
   ["MAC aging", n => has(n, "agingTime"), "the Linux bridge forwarding table"],

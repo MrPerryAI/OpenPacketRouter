@@ -109,7 +109,7 @@ export function factoryNode(node, links) {
     if (ports.length) fresh.shutdown = ports;
   } else if (kind === "switch") {
     fresh.hostname = "Switch";
-    fresh.stp = {};   // VLAN 1 access is implicit. The model has no DTP negotiation.
+    fresh.stp = {mode: "pvst"};   // VLAN 1 access is implicit. The model has no DTP negotiation. A real Catalyst boots in PVST+ (teaching model, engine/src/pvst.js); generic switches in specs keep classic STP.
   }
   if (!fixed.length && kind !== "switch" && ports.length) fresh.ifaces = Object.fromEntries(ports.map(port => [port, null]));
   return fresh;

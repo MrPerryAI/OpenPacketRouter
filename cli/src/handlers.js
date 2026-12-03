@@ -308,7 +308,7 @@ export const HANDLERS = {
   // ---- spanning tree (openconfig-spanning-tree)
   "stp.enable": ctx => { if (!M.stpEnabled(ctx.model)) M.stpGlobal(ctx.model)["enabled-protocol"] = ["STP"]; },
   "stp.mode": (ctx, args, mode) => PVST_HANDLERS["pvst.mode"](ctx, args, mode),
-  "stp.mode.unset": ctx => { if (M.stpEnabled(ctx.model)) PVST_HANDLERS["pvst.mode"](ctx, [], "STP"); },
+  "stp.mode.unset": ctx => { if (M.stpEnabled(ctx.model)) PVST_HANDLERS["pvst.mode"](ctx, [], M.services(ctx.model).hardware ? "PVST" : "STP"); },
   "stp.portfast": ctx => { need(M.stpEnabled(ctx.model), "Turn spanning tree on first (spanning-tree)"); M.stpPort(ctx.model, curIface(ctx).config.name)["edge-port"] = "EDGE_ENABLE"; },
   "stp.portfast.unset": ctx => { const c = M.stpPort(ctx.model, curIface(ctx).config.name, false); if (c) delete c["edge-port"]; },
   "stp.guard": (ctx, args, leaf) => { need(M.stpEnabled(ctx.model), "Turn spanning tree on first (spanning-tree)"); M.stpPort(ctx.model, curIface(ctx).config.name)["openpacketrouter:" + leaf] = true; },

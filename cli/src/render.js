@@ -60,7 +60,8 @@ export function configLines(model, {kind, ports}) {
     if (!M.services(model).hardware) out.push("spanning-tree");
     const g = M.stpGlobal(model);
     if (g["enabled-protocol"][0] === "RSTP") out.push("spanning-tree mode rstp");
-    if (g["enabled-protocol"][0] === "PVST") out.push("spanning-tree mode pvst");
+    if (g["enabled-protocol"][0] === "PVST" && !M.services(model).hardware) out.push("spanning-tree mode pvst");   // (a hardware switch boots in pvst: its default is not printed)
+    if (g["enabled-protocol"][0] === "STP" && M.services(model).hardware) out.push("spanning-tree mode stp");
     if (g["enabled-protocol"][0] === "RAPID_PVST") out.push("spanning-tree mode rapid-pvst");
     for (const [leaf, word] of STP_GLOBAL) if (g[leaf] !== undefined) out.push(`spanning-tree ${word} ${g[leaf]}`);
     if (g["openpacketrouter:auto-edge"] === false) out.push("no spanning-tree auto-edge");
