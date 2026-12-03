@@ -1,0 +1,19 @@
+{
+ "version": 1,
+ "name": "Voice VLAN: an IP phone with a PC behind it",
+ "about": "One switch port serves two VLANs: the PC behind the phone is untagged in the data VLAN (10), the phone is tagged in the voice VLAN (20). The switch tells the phone its voice VLAN in CDP; the router hands out addresses on both VLANs. Teaching model (the IP phone and CDP have no Linux equivalent); the phone registers no calls and models the network side only.",
+ "nodes": [
+  {"name": "SW1", "kind": "switch", "cdp": true, "vlanDb": {"10": {"name": "data"}, "20": {"name": "voice"}},
+   "vlans": {"p1": {"access": 10, "voice": 20}, "p2": {"trunk": [10, 20], "native": 1}}},
+  {"name": "R1", "kind": "router", "ifaces": {"eth0.10": "10.0.10.1/24", "eth0.20": "10.0.20.1/24"},
+   "services": {"dhcp": {"name": "DATA", "range": ["10.0.10.100", "10.0.10.110"], "router": "10.0.10.1", "lease": 3600,
+                         "pools": [{"name": "VOICE", "range": ["10.0.20.100", "10.0.20.110"], "router": "10.0.20.1", "lease": 3600}]}}},
+  {"name": "PHONE1", "kind": "host", "model": "IP-PHONE"},
+  {"name": "PC1", "kind": "host", "ifaces": {"eth0": "dhcp"}}
+ ],
+ "links": [
+  ["PHONE1:FastEthernet0", "SW1:p1"],
+  ["PC1:eth0", "PHONE1:FastEthernet1"],
+  ["R1:eth0", "SW1:p2"]
+ ]
+}

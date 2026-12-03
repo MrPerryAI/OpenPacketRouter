@@ -43,3 +43,4 @@ Each guide says what the lab shows, the commands to try and what you should see.
 | [Cables](cables-lab.md) | Straight vs crossover, what a wrong cable does, and a fiber uplink (teaching model). |
 | [Serial WAN](serial-wan.md) | Two routers over a serial line: clock rate, HDLC/PPP, OSPF, a console cable (teaching model). |
 | [A real switch](switch-hardware.md) | A 24-port switch with most ports empty: notconnect, short names, interface range, show interfaces status (teaching model). |
+| [Voice VLAN: an IP phone with a PC behind it](voice-vlan.md) | One switch port, two VLANs: the phone learns its voice VLAN from CDP and is tagged, the PC behind it is untagged. |
