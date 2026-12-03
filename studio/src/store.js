@@ -534,6 +534,21 @@ const backend = engineBackend({
   setCut(c) { set({cut: new Set(c)}); try { live.reconcile(state.spec, state.cut); } catch { /* shown by the next rerun */ } },   // a shutdown is not a cut: it is saved in the spec (spec.shutdown) and drawn from there
   /** The console, the Config tab, the inspector and the Desktop all read and write this one network. */
   network: () => live.net,
+  /** Simulation mode: a console ping or traceroute does not block. Each echo request is put on the paused network like Add PDU (one action each, as the blocking path adds one per request);
+   *  its answer or timeout reaches `onEnd` as the learner steps Forward or the clock runs, and the console prints it then. */
+  streaming: () => state.mode === "sim" && !!live.net,
+  stream(action, onEnd) {
+    const v = validateActions([action], state.spec);
+    if (!v.ok) throw new Error(v.errors[0].message);
+    if (!canPause(action)) throw new Error(`${action.do} to ${action.dst} cannot be a paused PDU`);
+    set({actions: [...state.actions, action]}); live.setScript(state.actions);
+    try { live.inject(action, rec => onEnd(rec.result)); }
+    catch (e) { set({actions: state.actions.slice(0, -1)}); throw e; }
+    syncLive(true);
+    const a = live.actions.at(-1);
+    if (a && a.last >= a.first && !state.follow) goto(a.first);
+    return true;
+  },
   /** ping / traceroute from the console: runs on the live network and is added to the actions, so its frames play like any other. */
   run(action) {
     set({actions: [...state.actions, action]}); live.setScript(state.actions);
@@ -787,6 +802,22 @@ export function addPdu({src, dst, proto, port, path}) {
   return appendAction(action);
 }
 
+/** Set (or clear, with an empty text) the start time `at` of action `k` of the project's script. An action that has not started yet on the running network moves
+ *  at once; one that has already run keeps what it did, and the edit applies the next time the lab opens. Returns true when the edit was accepted. */
+export function setActionAt(k, text) {
+  const a = state.actions[k]; if (!a) return false;
+  const t = String(text ?? "").trim(), at = t === "" ? undefined : Number(t);
+  if (at !== undefined && !(Number.isFinite(at) && at >= 0)) { showErrors(["Start time is a number of seconds of network time, 0 or more (leave it empty to start after the previous action)."]); return false; }
+  const next = {...a}; if (at === undefined) delete next.at; else next.at = at;
+  const v = validateActions([next], state.spec);
+  if (!v.ok) { showErrors(v.errors.map(e => `action ${e.message}`)); return false; }
+  showErrors([]);
+  set({actions: state.actions.map((x, i) => i === k ? next : x)});
+  live.setScript(state.actions); live.updateScript(k, next);
+  syncLive(true); autosave();
+  return true;
+}
+
 /** The simulated time (s) the last action ended at: where a scheduled event can start from. */
 export const lastActionEnd = () => (live.net ? live.net.time : 0);
 
@@ -873,7 +904,7 @@ export async function init() {
 /** The page's test and scripting seam: window.studio. `S` always reads the current state; assigning to it patches the state. */
 export const api = {
   S: new Proxy({}, {get: (_, k) => state[k], set: (_, k, v) => { set({[k]: v}); return true; }, has: (_, k) => k in state, ownKeys: () => Object.keys(state), getOwnPropertyDescriptor: (_, k) => ({value: state[k], enumerable: true, configurable: true})}),
-  dumpYaml, edit, addDevice, armPlace, placeDevice, newBlankProject, cliSupports, runCli, addPdu, addEvent, configureDevice, servicesOf, cliState, setDeviceModel, setTool, restoreAutosave, shareHash, loadShareHash, specJson, closeTab, load, rerun, goto, play, stop, setMode, browse, followLive, fastForward, setSpeed, togglePlay, liveNetwork, liveBus, advance: sec => { live.advance(sec); syncLive(true); }, inspectStep, jumpToKind, setAllFilters, setSimInterval, select, toggleCut, chooseCable, cancelCable, toolClick, pickPort, selectCable, changeCable, deleteLink, deleteConsole, openConsole, runInConsole, openDeviceWindow, closeDeviceWindow, openDeviceDefault,
+  dumpYaml, edit, addDevice, armPlace, placeDevice, newBlankProject, cliSupports, runCli, addPdu, setActionAt, addEvent, configureDevice, servicesOf, cliState, setDeviceModel, setTool, restoreAutosave, shareHash, loadShareHash, specJson, closeTab, load, rerun, goto, play, stop, setMode, browse, followLive, fastForward, setSpeed, togglePlay, liveNetwork, liveBus, advance: sec => { live.advance(sec); syncLive(true); }, inspectStep, jumpToKind, setAllFilters, setSimInterval, select, toggleCut, chooseCable, cancelCable, toolClick, pickPort, selectCable, changeCable, deleteLink, deleteConsole, openConsole, runInConsole, openDeviceWindow, closeDeviceWindow, openDeviceDefault,
 };
 
 // === map visuals === (PDU inspector state: `inspect` is null when closed, else {pin}: pin is a step index, or null to follow playback)

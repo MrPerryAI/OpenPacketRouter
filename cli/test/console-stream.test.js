@@ -1,0 +1,71 @@
+// Simulation mode: a console ping or traceroute does not block. The host (Studio) puts each echo request on a paused network (backend.streaming / backend.stream);
+// the console prints a line when that probe's answer or timeout arrives and the summary when the last one is done. Without those hooks (the terminal
+// program, Realtime) the commands run to completion exactly as before.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import {createSession} from "../src/index.js";
+import {engineBackend} from "../src/backends/engine.js";
+import {startPdu} from "../../engine/src/pdu.js";
+import {ROOT} from "./helpers.js";
+
+const spec = p => JSON.parse(fs.readFileSync(path.join(ROOT, p), "utf8"));
+
+/** A backend whose network is paused: probes are paused PDUs and nothing moves unless the test steps the network. */
+function paused(file, {on = true} = {}) {
+  const b = engineBackend(spec(file));
+  const net = b.network(); net._start(); net.run(net.time + 20);
+  const sent = [];
+  const host = engineBackend({spec: () => b.spec(), network: () => net, streaming: () => on, stream: (action, onEnd) => { sent.push(action); const h = startPdu(net, action, onEnd); if (h.error) throw new Error(h.error); return true; }});
+  return {host, net, sent};
+}
+const step = (net, n = 1000) => { for (let i = 0; i < n; i++) if (net.stepEvent() === null) break; };
+const session = (host, dev) => { const s = createSession(host, dev), lines = []; s.onMessage(m => lines.push(m.text)); return {s, lines}; };
+
+test("ping in Simulation mode returns at once; the replies are printed as the network is stepped, then the summary", () => {
+  const {host, net, sent} = paused("examples/intervlan-roas/spec.json");
+  const {s, lines} = session(host, "A");
+  const t0 = net.time, r = s.exec("ping 10.0.20.12 repeat 2");
+  assert.equal(r.output, ""); assert.equal(r.changed, "actions");
+  assert.equal(net.time, t0, "the network did not move: the command did not block");
+  assert.match(lines[0], /^Sending 2 ICMP echo requests to 10\.0\.20\.12/);
+  assert.equal(sent.length, 1, "the first request is on the network, the second waits for its answer");
+  assert.equal(lines.length, 1, "no answer yet");
+  step(net, 40);
+  const replies = lines.filter(l => /^Reply from 10\.0\.20\.12: time /.test(l));
+  assert.equal(replies.length, 2);
+  assert.equal(lines.at(-1), "ping 10.0.20.12: 2 sent, 2 answered");
+  assert.equal(sent.length, 2);
+});
+
+test("a ping that gets no answer says so when its timeout passes", () => {
+  const {host, net} = paused("examples/intervlan-roas/spec.json");
+  const {s, lines} = session(host, "A");
+  s.exec("ping 10.0.20.250");
+  step(net, 400);
+  assert.match(lines.find(l => /^No answer|says:/.test(l)) || "", /No answer \(timeout\)|says:/);
+  assert.equal(lines.at(-1), "ping 10.0.20.250: 1 sent, 0 answered");
+});
+
+test("traceroute in Simulation mode: one hop line per answer, then the verdict", () => {
+  const {host, net} = paused("examples/intervlan-roas/spec.json");
+  const {s, lines} = session(host, "A");
+  const r = s.exec("traceroute 10.0.20.12");
+  assert.equal(r.output, "");
+  assert.match(lines[0], /^Route to 10\.0\.20\.12/);
+  step(net, 400);
+  assert.ok(lines.some(l => /^\s+1  10\.0\.10\.1$/.test(l)), lines.join("\n"));
+  assert.equal(lines.at(-1), "Destination 10.0.20.12 reached.");
+});
+
+test("a pipe, a host name, or a host that does not stream keeps the blocking behaviour", () => {
+  const {host} = paused("examples/intervlan-roas/spec.json");
+  const {s, lines} = session(host, "A");
+  assert.match(s.exec("ping 10.0.20.12 | json").json ? "json" : "", /json/);
+  assert.equal(lines.length, 0, "a ping with a pipe printed nothing on its own");
+  const off = paused("examples/intervlan-roas/spec.json", {on: false}), o = session(off.host, "A");
+  assert.match(o.s.exec("ping 10.0.20.12").output, /^Reply from 10\.0\.20\.12/);
+  const plain = createSession(engineBackend(spec("examples/intervlan-roas/spec.json")), "A");
+  assert.match(plain.exec("ping 10.0.20.12").output, /^Reply from 10\.0\.20\.12/);
+});

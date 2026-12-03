@@ -141,7 +141,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   };
   // Event and debug messages the live network produces while this session is open (backend.logbus, engine/src/logbus.js): the console shows
   // them when the console level lets them through; a remote session shows them after `terminal monitor`.
-  let notify = null, unlisten = null;
+  let notify = null, unlisten = null, canStream = false;   // canStream: the command being run took no pipe, so a ping or traceroute may print as replies arrive
   const onMessage = fn => {
     unlisten?.(); notify = fn; unlisten = null;
     const bus = backend.logbus;
@@ -364,6 +364,19 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
           opt.source = live.address.split("/")[0];
         }
       }
+      const line = r => r.ok ? `Reply from ${r.from}: time ${r.rtt_ms} ms` : r.from ? `${r.from} says: ${r.error}` : `No answer (${r.error})`;
+      // Simulation mode (backend.streaming): the ping does not block. Each echo request is a paused PDU; its line is printed when its answer (or its timeout) arrives
+      // as the learner steps the network or lets the clock run, and the summary when the last one is done.
+      if (canStream && notify && backend.streaming?.() && (/^\d+\.\d+\.\d+\.\d+$/.test(ip) || ip.includes(":"))) {
+        const device = s.device, got = [], say = text => { if (!closed) notify({text, synchronous: false}); };
+        const probe = () => backend.stream(device, {do: "ping", dst: ip, ...(opt.size !== undefined ? {size: opt.size} : {}), ...(opt.source !== undefined ? {source: opt.source} : {})}, r => {
+          got.push(r); say(line(r));
+          if (got.length < opt.repeat) probe(); else say(`ping ${ip}: ${got.length} sent, ${got.filter(x => x.ok).length} answered`);
+        });
+        say(`Sending ${opt.repeat} ICMP echo request${opt.repeat === 1 ? "" : "s"} to ${ip}: each line appears when its answer arrives, as the network runs (Forward in Simulation mode).`);
+        try { probe(); } catch (e) { return {out: `% ${e.message}`}; }
+        return {out: "", changed: "actions"};
+      }
       const results = [];
       for (let k = 0; k < opt.repeat; k++) {
         let r; try { r = backend.run ? backend.run(s.device, {do: "ping", dst: ip, ...(opt.size !== undefined ? {size: opt.size} : {}), ...(opt.source !== undefined ? {source: opt.source} : {})}) : null; } catch (e) { return {out: `% ${e.message}`}; }
@@ -374,20 +387,35 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
         results.push(r);
       }
       const named = results[0].name ? `${results[0].name} is ${results[0].address} (name server ${results[0].server} answered)\n` : "";
-      const line = r => r.ok ? `Reply from ${r.from}: time ${r.rtt_ms} ms` : r.from ? `${r.from} says: ${r.error}` : `No answer (${r.error})`;
       const answered = results.filter(r => r.ok).length;
       const text = `${named}${results.map(line).join("\n")}\nping ${ip}: ${results.length} sent, ${answered} answered`;
       return {out: text, changed: "actions", json: results.length === 1 ? results[0] : {ok: answered === results.length, sent: results.length, answered, results}};
     },
     "tools.traceroute": ([ip]) => {
+      // a hop is a router that answered "time exceeded" (a normal hop), the destination, or something that refused or could not forward: say which
+      const note = h => h.kind === "time exceeded" ? "" : h.kind === "reached" ? "  (destination reached)" : h.kind === "no answer" ? "  (no answer)" : `  (stopped here: ${h.kind})`;
+      const hopLine = (h, i) => `${String(i + 1).padStart(3)}  ${h.from ?? "*"}${note(h)}`;
+      const endLine = hops => {
+        const last = hops.at(-1);
+        return hops.some(h => h.kind === "reached") ? `Destination ${ip} reached.` : `Destination ${ip} was not reached${last?.from && !["time exceeded", "no answer"].includes(last.kind) ? `: ${last.from} said ${last.kind}` : ""}.`;
+      };
+      // Simulation mode: one probe per hop, each a paused PDU (TTL 1, 2, 3 ...); a hop's line is printed when its answer or timeout arrives, as the network is stepped.
+      if (canStream && notify && backend.streaming?.() && (/^\d+\.\d+\.\d+\.\d+$/.test(ip) || ip.includes(":"))) {
+        const device = s.device, hops = [], say = text => { if (!closed) notify({text, synchronous: false}); }, maxHops = 8;
+        const probe = () => backend.stream(device, {do: "ping", dst: ip, ttl: hops.length + 1, timeout: 1}, r => {
+          const h = r.from ? {ttl: hops.length + 1, from: r.from, kind: r.ok ? "reached" : r.error} : {ttl: hops.length + 1, from: null, kind: "no answer"};
+          hops.push(h); say(hopLine(h, hops.length - 1));
+          if (r.ok || (r.from && r.error !== "time exceeded") || hops.length >= maxHops) say(endLine(hops)); else probe();   // keep probing past silent hops, like real traceroute
+        });
+        say(`Route to ${ip}: each hop appears when its answer arrives, as the network runs (Forward in Simulation mode).`);
+        try { probe(); } catch (e) { return {out: `% ${e.message}`}; }
+        return {out: "", changed: "actions"};
+      }
       let r; try { r = backend.run ? backend.run(s.device, {do: "traceroute", dst: ip}) : null; } catch (e) { return {out: `% ${e.message}`}; }
       if (!r) return {out: "% This backend cannot run traceroute"};
       if (r.resolved === false) return {out: `traceroute ${ip}: ${r.error}`, changed: "actions", json: r};
-      // a hop is a router that answered "time exceeded" (a normal hop), the destination, or something that refused or could not forward: say which
-      const note = h => h.kind === "time exceeded" ? "" : h.kind === "reached" ? "  (destination reached)" : h.kind === "no answer" ? "  (no answer)" : `  (stopped here: ${h.kind})`;
-      const last = (r.hops || []).at(-1);
-      const lines = [`Route to ${ip}${r.name ? ` (${r.address}, from name server ${r.server})` : ""}:`, ...(r.hops || []).map((h, i) => `${String(i + 1).padStart(3)}  ${h.from ?? "*"}${note(h)}`),
-        r.reached ? `Destination ${ip} reached.` : `Destination ${ip} was not reached${last?.from && !["time exceeded", "no answer"].includes(last.kind) ? `: ${last.from} said ${last.kind}` : ""}.`];
+      const hops = r.hops || [];
+      const lines = [`Route to ${ip}${r.name ? ` (${r.address}, from name server ${r.server})` : ""}:`, ...hops.map(hopLine), endLine(hops)];
       return {out: lines.join("\n"), changed: "actions", json: r};
     },
     "tools.nslookup": ([name, server]) => {
@@ -545,8 +573,9 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     let res, filters;
     try {
       filters = parsePipes(pipes);
+      canStream = !pipes.length;
       res = run(c, values, use);
-    } catch (e) { return {output: "% " + e.message, changed: null}; }
+    } catch (e) { return {output: "% " + e.message, changed: null}; } finally { canStream = false; }
     // ping and traceroute take the same pipes as show commands: their text and their JSON result.
     const changedByTool = tool ? res.changed : null;
     if (changedByTool && pipes.length) res = {kind: "show", text: res.out, json: res.json};

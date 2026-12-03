@@ -652,8 +652,8 @@ export function engineBackend(init, opts = {}) {
   // ---- the live simulation (the standalone CLI's own; a host that owns one passes `network` instead)
   // One Network runs for the life of the backend: traffic, ARP / MAC / NAT tables, counters and the clock accumulate across commands.
   // A configuration change is not applied when it is typed but when the network is next looked at: the devices whose settings changed
-  // are swapped in place (engine/src/live.js) and run on until their protocols have settled; if the shape of the network changed (a
-  // device or cable added or moved) there is no way to keep the state, so the network is rebuilt and a note says so (see notes()).
+  // are swapped in place (engine/src/live.js) and run on until their protocols have settled; a device or cable added or removed is applied live as well
+  // (engine/src/liveshape.js); only what that cannot do (a device changed kind ...) rebuilds the network, and a note says so (see notes()).
   let net = null, appliedKey = null, pendingSettle = 0, realtime = false;   // realtime: simulated time follows a clock (opr-cli interactive), so a changed device is not fast-forwarded to its settled state
   // Event and debug messages (engine/src/logbus.js): a host that owns a live network passes its bus as `logbus`; otherwise the backend's own bus
   // follows the network it keeps. Sessions subscribe to `backend.logbus`, so it is one stable object.
@@ -672,7 +672,7 @@ export function engineBackend(init, opts = {}) {
     else {
       const r = applySpec(net, clone(sp), {cut: cut()});
       if (!r.ok) rebuild(r.reason);
-      else if ((r.swapped.length || r.patched.length) && !realtime) pendingSettle = Math.max(pendingSettle, reconvergeTime(sp));
+      else if ((r.swapped.length || r.patched.length || r.shaped) && !realtime) pendingSettle = Math.max(pendingSettle, reconvergeTime(sp));
     }
     appliedKey = key;
     return settleLive();
@@ -889,6 +889,11 @@ export function engineBackend(init, opts = {}) {
       running.settle(a.settle ?? 1);
       return result;
     },
+    /** Simulation mode (a host that keeps its network paused): ping and traceroute do not block. `streaming()` says whether the host wants that now; `stream(device, action, onEnd)`
+     *  puts the action (one echo request) on the network as a paused PDU and calls `onEnd(result)` when its answer or timeout arrives. Without the host options both are absent
+     *  and the commands run to completion, as in the terminal program. */
+    streaming() { return !!o.streaming?.(); },
+    stream(device, action, onEnd) { return o.stream({...action, src: device}, onEnd); },
     // ---- the runtime API for commands that act on the running network (ping, ipconfig, clear ...)
     /** The live simulation (a Network, engine/src/network.js), reconciled with the current configuration; null when the spec is invalid. */
     network,

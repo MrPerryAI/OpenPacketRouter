@@ -619,3 +619,4 @@ svg .led.admin, .led.admin { fill: none; stroke: #b54708; stroke-width: 1.4; }
 .osi-side h4 { margin: 4px 0; font-size: 12px; color: var(--opr-accent); }
 .osi-step { border-left: 3px solid var(--opr-line); padding: 2px 8px; margin: 3px 0; font-size: 12px; }
 .osi-step ul { margin: 2px 0 0; padding-left: 16px; } .osi-step li { margin: 1px 0; }
+.starts { margin: 4px 0 0; padding-left: 18px; } .starts li { padding: 2px 0; } .starts input { width: 9em; margin-left: 4px; }

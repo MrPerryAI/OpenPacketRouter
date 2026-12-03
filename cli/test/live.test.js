@@ -44,15 +44,19 @@ test("a MAC table survives other commands, and a config change keeps what the ne
   assert.deepEqual(b.notes(), [], "nothing needed a full rebuild");
 });
 
-test("a host that adds a device rebuilds the network, and the backend says so (a config change alone never does)", () => {
+test("a host that adds a device keeps the network running: what it learned stays, no rebuild note (a config change alone never rebuilds either)", () => {
   const host = {spec: load("nat-lab")};
   const b = engineBackend({spec: () => host.spec, setSpec: s => { host.spec = s; return []; }});
   run(at(b, "B"), "ping 203.0.113.50");
-  assert.ok(at(b, "R").exec("show ip nat translations | json").json.translations.some(t => !t.static));
+  const before = at(b, "R").exec("show ip nat translations | json").json.translations.filter(t => !t.static).length;
+  assert.ok(before > 0);
   host.spec = {...host.spec, nodes: [...host.spec.nodes, {name: "X", kind: "host"}]};
   const out = at(b, "R").exec("show ip nat translations");
-  assert.match(out.output, /Note: The simulated network was rebuilt \(the devices or cables changed\)/, "the console says so");
-  assert.equal(at(b, "R").exec("show ip nat translations | json").json.translations.filter(t => !t.static).length, 0, "state could not survive");
+  assert.doesNotMatch(out.output, /Note:/, "nothing was rebuilt");
+  assert.equal(at(b, "R").exec("show ip nat translations | json").json.translations.filter(t => !t.static).length, before, "the translations survived");
+  assert.deepEqual(b.notes(), []);
+  host.spec = {...host.spec, nodes: host.spec.nodes.map(n => n.name === "X" ? {...n, kind: "server"} : n)};   // a device that changes kind cannot be applied live: the network is rebuilt, and the note says so
+  assert.match(at(b, "R").exec("show ip nat translations").output, /Note: The simulated network was rebuilt \(a device's kind changed\)/);
   assert.deepEqual(b.notes(), [], "said once");
 });
 

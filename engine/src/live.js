@@ -39,8 +39,8 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
   const shape = reshape(net, spec, {cut});
   if (!shape.ok) return shape;
   const before = net.spec;
-  if (before.nodes.length !== spec.nodes.length || before.links.length !== spec.links.length || before.nodes.some((n, i) => n.kind !== spec.nodes[i].kind))
-    return {ok: false, reason: "the devices or cables changed"};
+  if (before.nodes.length === spec.nodes.length && before.nodes.some((n, i) => n.kind !== spec.nodes[i].kind)) return {ok: false, reason: "a device's kind changed"};
+  if (before.nodes.length !== spec.nodes.length || before.links.length !== spec.links.length) return {ok: false, reason: "the devices or cables changed"};
   const renames = new Map();
   before.nodes.forEach((n, i) => { if (n.name !== spec.nodes[i].name) renames.set(n.name, spec.nodes[i].name); });
   if (renames.size > 1) return {ok: false, reason: "more than one device was renamed"};
