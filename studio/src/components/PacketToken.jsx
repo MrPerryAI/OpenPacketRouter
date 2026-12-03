@@ -8,9 +8,9 @@ import {openInspector} from "../store.js";
 const inner = raw => raw.replace(/^[\s\S]*?<svg[^>]*>/, "").replace(/<\/svg>\s*$/, "");
 const ENV = inner(packetSvg), ENV_SEL = inner(selectedSvg);
 
-export default function PacketToken({kind, point, progress, current, step, opacity = 1, lost}) {
+export default function PacketToken({kind, point, progress, current, step, opacity = 1, lost, pdu}) {
   const {x, y} = point(progress);
-  return <g className={`packet-token${current ? " current" : ""}${lost ? " lost" : ""}`} data-kind={kind} data-step={step} transform={`translate(${x.toFixed(1)},${y.toFixed(1)})`}
+  return <g className={`packet-token${current ? " current" : ""}${lost ? " lost" : ""}`} data-kind={kind} data-step={step} data-pdu={pdu ? "1" : undefined} transform={`translate(${x.toFixed(1)},${y.toFixed(1)})`}
     style={{"--pkt": `var(--pkt-${kind})`, opacity}} role="button" aria-label={`Open the ${kind.toUpperCase()} frame in the inspector`}
     onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); openInspector(step); }}>
     <title>{`Frame ${step + 1} (${kind}): click to inspect`}</title>

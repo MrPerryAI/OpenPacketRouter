@@ -10,7 +10,10 @@ const clone = o => JSON.parse(JSON.stringify(o));
 
 test("startup traffic is on the timeline: the DHCP exchange a booting client makes is a recorded event, not a hidden warm-up", () => {
   const {spec} = lab("dhcp-router"), live = new Live({manual: true});
-  live.build(spec, [], new Set(), {warm: false});
+  live.build(spec, [], new Set());
+  assert.equal(live.net.time, 0, "a lab opens at t = 0: devices just powered on");
+  assert.equal(live.steps.filter(s => s.kind === "dhcp").length < 4, true, "the exchange has not happened yet");
+  live.advance(10);
   assert.equal(live.steps.length > 0, true);
   const dhcp = live.steps.filter(s => s.kind === "dhcp");
   assert.ok(dhcp.length >= 4, `DISCOVER, OFFER, REQUEST, ACK are visible (${dhcp.length})`);
@@ -21,6 +24,7 @@ test("nothing is flushed between actions: the second ping to the same host needs
   const spec = {version: 1, nodes: [{name: "A", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}, {name: "B", kind: "host", ifaces: {eth0: "10.0.0.2/24"}}], links: [["A:eth0", "B:eth0"]]};
   const live = new Live({manual: true});
   live.build(spec, [{do: "ping", src: "A", dst: "10.0.0.2"}, {do: "ping", src: "A", dst: "10.0.0.2"}]);
+  live.advance(30);
   const kinds = k => live.steps.slice(live.actions[k].first, live.actions[k].last + 1).map(s => s.kind);
   assert.ok(kinds(0).includes("arp"));
   assert.ok(!kinds(1).includes("arp"), "the ARP cache survived to the next action");
@@ -28,7 +32,7 @@ test("nothing is flushed between actions: the second ping to the same host needs
 
 test("a configuration edit is applied to the running network: same Network object, same clock, tables kept, the changed device restarts", () => {
   const {spec, actions} = lab("routed-lan-dns"), live = new Live({manual: true});
-  live.build(spec, actions);
+  live.build(spec, actions); live.advance(live.settleSeconds + 60);
   const net = live.net, t = net.time, arp = [...net.nodes.values()].map(n => (n.arp ? n.arp.size : 0));
   const next = clone(spec), r = next.nodes.find(n => n.kind === "router");
   r.routes = [...(r.routes || []), ["192.0.2.0/24", "10.0.0.99"]];
@@ -40,19 +44,20 @@ test("a configuration edit is applied to the running network: same Network objec
 
 test("adding a cable changes the shape of the network: it is rebuilt and the scripted actions run again", () => {
   const {spec, actions} = lab("routed-lan-dns"), live = new Live({manual: true});
-  live.build(spec, actions);
+  live.build(spec, actions); live.advance(live.settleSeconds + 60);
   const net = live.net, next = clone(spec);
   next.nodes.push({name: "EXTRA", kind: "host", ifaces: {eth0: "10.0.0.77/24"}});
   const sw = next.nodes.find(n => n.kind === "switch");
   next.links.push(["EXTRA:eth0", `${sw.name}:p9`]);
   const out = live.reconcile(next, new Set(), actions);
   assert.equal(out.rebuilt, true); assert.notEqual(live.net, net);
+  live.advance(live.settleSeconds + 60);
   assert.equal(live.actions.length, actions.length, "the script ran again on the new network");
 });
 
 test("Simulation mode: the paused network moves one event at a time, background control traffic included", () => {
   const {spec} = lab("loop-with-stp"), live = new Live({manual: true});
-  live.build(spec, [], new Set(), {warm: false});
+  live.build(spec, [], new Set());
   const n = live.steps.length, t = live.net.time;
   assert.equal(live.stepToNextFrame(), true);
   assert.ok(live.steps.length > n, "at least one more frame: the event may put the same BPDU out of several ports");
@@ -79,7 +84,7 @@ test("Realtime: the clock moves the network in scaled real time; pausing freezes
   let wall = 0, timers = [];
   const live = new Live({now: () => wall, setTimer: (f, ms) => { timers.push({f, at: wall + ms}); return timers.length; }, clearTimer: () => {}});
   const {spec} = lab("loop-with-stp");
-  live.build(spec, [], new Set(), {warm: false});
+  live.build(spec, [], new Set());
   const t0 = live.net.time; live.setScale(10); live.start();
   const spin = ms => { const end = wall + ms; for (;;) { const due = timers.filter(x => !x.done && x.at <= end).sort((a, b) => a.at - b.at)[0]; if (!due) break; due.done = true; wall = due.at; due.f(); } wall = end; };
   spin(1000);
@@ -98,10 +103,47 @@ test("old frames lose their tables, not their lines (memory stays bounded)", () 
 
 test("a banner or a logging setting does not restart anything", () => {
   const {spec, actions} = lab("routed-lan-dns"), live = new Live({manual: true});
-  live.build(spec, actions);
+  live.build(spec, actions); live.advance(live.settleSeconds + 60);
   const next = clone(spec), r = next.nodes.find(n => n.kind === "router");
   r.management = {banner: "hello", logging: {console: 3}};
   const out = live.reconcile(next, new Set());
   assert.deepEqual(out.swapped, []); assert.deepEqual(out.patched ?? [], out.patched ?? []);
   assert.equal(live.bus.settings(r.name).console, 3);
+});
+
+test("a lab opens cold: spanning tree ports are not forwarding at t = 0, and forward once the timers have run", () => {
+  const {spec} = lab("loop-with-stp"), live = new Live({manual: true});
+  live.build(spec, []);
+  assert.equal(live.net.time, 0);
+  const states = () => Object.values(live.analysis().ports);
+  assert.ok(states().some(s => s !== "forwarding"), `some ports are listening or blocking at t = 0: ${states().join(",")}`);
+  live.advance(60);
+  assert.ok(states().some(s => s === "forwarding") && states().some(s => s === "blocking" || s === "discarding"), `converged: ${states().join(",")}`);
+});
+
+test("scripted actions are scheduled, not run at load: they start once the network has had time to settle, on the live network", () => {
+  const {spec, actions} = lab("routed-lan-dns"), live = new Live({manual: true});
+  live.build(spec, actions);
+  assert.equal(live.actions.length, 0, "nothing has run yet");
+  assert.equal(live.sim.scheduled, actions.length);
+  live.advance(live.settleSeconds - 1);
+  assert.equal(live.actions.length, 0, "still before the scripted start");
+  live.advance(120);
+  assert.equal(live.actions.length, actions.length, "all of them ran, in order, on the same network");
+  assert.ok(live.actions[0].first >= 0 && live.steps[live.actions[0].first].t >= live.settleSeconds - 1e-9 || live.actions[0].count === 0);
+  assert.equal(live.sim.scheduled, 0);
+});
+
+test("a paused PDU: injected, it is in flight (no result); each step moves the live network; the result is recorded when it ends", () => {
+  const spec = {version: 1, nodes: [{name: "A", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}, {name: "S", kind: "switch", ports: ["p1", "p2"]}, {name: "B", kind: "host", ifaces: {eth0: "10.0.0.2/24"}}],
+    links: [["A:eth0", "S:p1"], ["S:p2", "B:eth0"]]};
+  const live = new Live({manual: true});
+  live.build(spec, []);
+  const rec = live.inject({do: "ping", src: "A", dst: "10.0.0.2"});
+  assert.equal(rec.pending, true); assert.equal(rec.result, null, "no result at injection");
+  assert.ok(live.steps.some(s => s.action === rec.k), "its first frame is on the wire");
+  let n = 0; while (rec.pending && n++ < 400) live.stepToNextFrame();
+  assert.equal(rec.pending, false); assert.equal(rec.result.ok, true);
+  assert.ok(rec.count >= 4, `ARP and echo frames were tagged to the PDU (${rec.count})`);
+  assert.ok(live.steps.some(s => s.action === -1), "other traffic of the network was interleaved");
 });

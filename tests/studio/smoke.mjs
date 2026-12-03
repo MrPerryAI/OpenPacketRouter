@@ -17,6 +17,8 @@ if (process.env.STUDIO_PREBUILT !== "1") {
   if (b.status !== 0) { console.log("FAIL the Studio build"); process.exit(1); }
 }
 if (!fs.existsSync(path.join(dist, "index.html"))) { console.log("FAIL studio/dist/index.html is missing: run npm run studio:build"); process.exit(1); }
+const SHOTS = process.env.PDU_SHOTS || "/private/tmp/claude-501/-Users-dirt/b9da1676-5829-4ce6-bcc0-27ef6a89128b/scratchpad/v2-shots/parity-p2-live";
+fs.mkdirSync(SHOTS, {recursive: true});
 let failures = 0;
 const check = (ok, what, detail = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${what}${detail ? "  (" + detail + ")" : ""}`); if (!ok) failures++; };
 
@@ -46,7 +48,7 @@ const shots = process.env.SCREENSHOT;
 const browser = await chromium.launch({args: process.platform === "darwin" ? ["--single-process"] : []});
 try {
   const context = await browser.newContext({viewport: {width: 1440, height: 950}});
-  await context.addInitScript(() => { if (!/[?&]realclock/.test(location.search)) window.__oprManualClock = true; });   // the live network moves only when a check advances it: deterministic (the realtime clock has its own checks at the end)
+  await context.addInitScript(() => { if (!/[?&]realclock/.test(location.search)) window.__oprManualClock = true; window.__oprWarmStart = !/[?&]cold/.test(location.search); });   // checks that are not about start-up open a project settled (the test seam in store.js); the lab loop below and the cold-start checks open it as a learner does   // the live network moves only when a check advances it: deterministic (the realtime clock has its own checks at the end)
   const page = await context.newPage();
   let placedCount = 0;   // palette devices go where the map is clicked: spread the clicks over empty canvas
   const addDev = async kind => { await page.click(`[data-add="${kind}"]`); const i = placedCount++; await page.click("#map", {position: {x: 70 + 110 * (i % 6), y: 40 + 90 * Math.floor(i / 6)}}); };
@@ -66,9 +68,13 @@ try {
   const listed = await page.$$eval("#examples option[value]:not([value=''])", o => o.length);
   check(listed === labs.length, "every lab in examples/ is in the dropdown", `${listed} listed, ${labs.length} folders`);
 
+  await page.evaluate(() => { window.__oprWarmStart = false; });   // every lab opens COLD (t = 0, devices just powered on), then the check waits for it to come up and run its script
   for (const [i, lab] of (await page.evaluate(() => window.studio.S.examples.map(e => e.id))).entries()) {
     await page.selectOption("#examples", String(i));
     await page.waitForFunction(id => window.studio.S.name === id, lab);
+    const cold = await page.evaluate(() => { const S = window.studio.S; return {t: S.clock.t, ran: S.sim.actions.length, scheduled: S.sim.scheduled, want: S.actions.length}; });
+    check(cold.t === 0 && cold.ran === 0 && cold.scheduled === cold.want, `${lab}: opens at t = 0 with its ${cold.want} scripted action(s) scheduled, none run yet`, JSON.stringify(cold));
+    await page.evaluate(() => window.studio.advance(window.studio.S.sim.scriptStart + 150));   // the lab comes up and its script runs on the live network
     const r = await page.evaluate(() => { const S = window.studio.S; return {
       nodes: document.querySelectorAll("#map .node").length, cables: document.querySelectorAll("#map path.cable").length,
       specNodes: S.spec.nodes.length, specLinks: S.spec.links.length, steps: S.sim.steps.length, actions: document.querySelectorAll("#actions li[data-action]").length,
@@ -83,6 +89,7 @@ try {
     if (shots) { fs.mkdirSync(shots, {recursive: true}); await page.screenshot({path: path.join(shots, `${lab}.png`)}); }
   }
 
+  await page.evaluate(() => { window.__oprWarmStart = true; });
   // NTP, syslog and HTTP frames are named and have their own filter
   await page.goto(BASE + "?lab=services-lab"); await page.waitForFunction(() => document.body.dataset.ready === "1");
   const svc = await page.evaluate(() => { const st = window.studio.S.sim.steps; return {kinds: [...new Set(st.map(x => x.kind))], ntp: st.some(x => x.kind === "ntp" && /\(NTP\)/.test(x.desc)), sys: st.some(x => x.kind === "syslog" && /\(syslog\)/.test(x.desc)),
@@ -1146,6 +1153,47 @@ try {
     await live.waitForSelector(".pdu");
     check(await live.locator('.pdu [data-side="out"]').count() === 1 && await live.locator('.pdu [data-side="in"] [data-layer="2"]').count() === 1 && /Layer 1|L1/.test(await live.locator(".pdu .osi-proc").innerText()), "the inspector shows what the sender and the receiver do at each layer");
   }
+  // a lab opens COLD: at t = 0 the spanning tree ports are not forwarding yet; the student watches them come up
+  await page.goto(BASE + "?lab=loop-with-stp&cold"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  const c0 = await page.evaluate(() => { const S = window.studio.S, ports = Object.values(S.an.ports); return {t: S.clock.t, ports, ran: S.sim.actions.length, dots: [...document.querySelectorAll(".port-dot")].map(d => d.getAttribute("class"))}; });
+  check(c0.t === 0 && c0.ports.length > 0 && !c0.ports.includes("blocking") && c0.ports.some(p => p !== "forwarding"), "a lab opens cold: at t = 0 spanning tree ports are listening, not forwarding", `${c0.ports.join(",")}`);
+  await page.evaluate(() => window.studio.advance(5));
+  const c1 = await page.evaluate(() => Object.values(window.studio.S.an.ports));
+  check(c1.some(p => p === "learning" || p === "listening"), "...and a few seconds later they are still on their way (listening / learning)", c1.join(","));
+  await page.evaluate(() => window.studio.advance(40));
+  check(await page.$$eval(".port-dot.blocking", d => d.length) === 1 && await page.evaluate(() => Object.values(window.studio.S.an.ports).includes("forwarding")), "...and after the timers have run one port blocks and the rest forward");
+  await page.screenshot({path: path.join(SHOTS, "cold-stp-converged.png")});
+
+  // Simulation: an injected PDU stays on the paused network, one step moves it, its result is recorded when it ends
+  await page.goto(BASE + "?lab=rip-chain&cold"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  check(await page.evaluate(() => window.studio.S.clock.t === 0 && window.studio.S.sim.actions.length === 0 && window.studio.S.sim.scheduled > 0), "rip-chain opens cold with its script scheduled, not run");
+  await page.click("#modeSim");
+  await page.evaluate(() => window.studio.advance(200));   // it comes up and its script runs on the live network
+  check(await page.evaluate(() => window.studio.S.sim.scheduled === 0 && window.studio.S.sim.actions.every(a => !a.pending)), "the scripted actions ran on the live network, at their turn");
+  const n0 = await page.evaluate(() => window.studio.S.sim.actions.length);
+  await page.evaluate(() => window.studio.addPdu({src: "H1", dst: "10.3.0.10", proto: "ping"}));
+  const p0 = await page.evaluate(n => { const S = window.studio.S, a = S.sim.actions[n]; return {pending: a.pending, result: a.result, row: document.querySelector(`#actions li[data-action="${n}"]`).dataset.pending, t: S.clock.t, running: S.clock.running}; }, n0);
+  check(p0.pending === true && p0.result === null && p0.row === "1" && !p0.running, "Add PDU in Simulation: the PDU is in flight (no result yet) and the network stays paused");
+  const reached = () => page.evaluate(n => window.studio.S.sim.steps.some(s => s.action === n && s.to === "H3"), n0);
+  await page.click("#step");
+  check(await page.evaluate(n => window.studio.S.sim.actions[n].pending, n0) && !await reached(), "after one Forward the PDU has not reached its destination");
+  await page.screenshot({path: path.join(SHOTS, "pdu-mid-flight.png")});
+  let k = 0; while (await page.evaluate(n => window.studio.S.sim.actions[n].pending, n0) && k++ < 400) {
+    await page.click("#step");
+    if (k === 3) { await page.screenshot({path: path.join(SHOTS, "pdu-mid-flight-2.png")}); }
+  }
+  const pf = await page.evaluate(n => { const a = window.studio.S.sim.actions[n]; return {pending: a.pending, ok: a.result && a.result.ok, summary: a.summary, count: a.count, sawH3: window.studio.S.sim.steps.some(s => s.action === n && s.to === "H3")}; }, n0);
+  check(!pf.pending && pf.ok === true && pf.sawH3 && pf.count >= 6 && /ping H1/.test(pf.summary) && !/in flight/.test(pf.summary), "after enough Forwards the PDU has reached its destination and its result is recorded only then", `${k} Forwards: ${pf.summary}`);
+  await page.evaluate(() => window.studio.S.step = window.studio.S.sim.steps.length - 1);
+  await page.screenshot({path: path.join(SHOTS, "pdu-delivered.png")});
+  // a PDU left in flight finishes at clock speed when the learner switches to Realtime
+  await page.evaluate(() => window.studio.addPdu({src: "H3", dst: "10.1.0.10", proto: "ping"}));
+  const n1 = await page.evaluate(() => window.studio.S.sim.actions.length - 1);
+  check(await page.evaluate(n => window.studio.S.sim.actions[n].pending, n1), "a second PDU is in flight");
+  await page.click("#modeRealtime");
+  await page.evaluate(() => window.studio.advance(3));   // (the test's manual clock stands in for a few seconds of real time)
+  check(await page.evaluate(n => !window.studio.S.sim.actions[n].pending && window.studio.S.sim.actions[n].result.ok, n1), "switching to Realtime lets the PDU in flight finish");
+
   // a spec with an error is reported, not thrown
   const bad = await page.evaluate(() => { const ok = window.studio.load({nodes: [{name: "X", kind: "toaster"}], links: []});
     return {ok, text: document.querySelector("#errors").textContent}; });

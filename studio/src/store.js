@@ -9,6 +9,7 @@ import {createSession} from "../../cli/src/index.js";
 import {wrapText} from "../../cli/src/pager.js";
 import {engineBackend, shutdownLinks} from "../../cli/src/backends/engine.js";
 import {Live} from "./live/project.js";
+import {canPause} from "../../engine/src/pdu.js";
 import {autoLayout} from "./layout.js";
 import * as ed from "./editor.js";
 import {EXAMPLES} from "./examples.js";
@@ -195,6 +196,8 @@ export const chooseLab = i => { const ex = state.examples[+i]; if (!ex) return; 
 
 // One live network per project (live/project.js). Loading (re)starts it; every other change is applied to it while it runs.
 const manualClock = typeof window !== "undefined" && !!window.__oprManualClock;   // tests: nothing moves unless a test advances the clock
+/** Tests only: `window.__oprWarmStart = true` opens a project settled (the old behaviour, live/project.js `warm`) so checks that are not about start-up need not wait for it. A user never sets it: a project opens cold. */
+const warmStart = () => typeof window !== "undefined" && !!window.__oprWarmStart;
 const live = new Live({manual: manualClock, onChange: () => syncLive()});
 let lastAnalysis = 0;
 /** Copy what the live network published into the page state (the analysis at most 4 times a second: it walks every device). */
@@ -215,7 +218,7 @@ live.onTrim(({trimmed}) => {   // older frames were dropped from the ring: every
 /** Start the project's network from the spec and run its scripted actions on it (loading a lab, or a change that cannot be applied to a running network). */
 function rebuildLive() {
   stop();
-  try { live.setScript(state.actions); live.build(state.spec, state.actions, state.cut); }
+  try { live.setScript(state.actions); live.build(state.spec, state.actions, state.cut, {warm: warmStart()}); }
   catch (e) { showErrors([String(e.message || e)]); }
   set({step: -1, inspect: null, follow: false});   // a loaded lab starts at the beginning of its history; "Live" follows the newest frame
   syncLive(true);
@@ -755,7 +758,13 @@ export function appendAction(action) {
   const v = validateActions([action], state.spec);
   if (!v.ok) { showErrors(v.errors.map(e => `action ${e.message}`)); return false; }
   showErrors([]);
-  runActionsLive([action]);
+  // Simulation mode: the PDU is put on the paused network and stays in flight (each Forward moves the whole network one step); its result
+  // is recorded when it ends. Realtime runs it to completion at once, as before.
+  if (state.mode === "sim" && canPause(action)) {
+    try { set({actions: [...state.actions, action]}); live.setScript(state.actions); live.inject(action); }
+    catch (e) { set({actions: state.actions.slice(0, -1)}); showErrors([String(e.message || e)]); return false; }
+    syncLive(true);
+  } else runActionsLive([action]);
   const a = live.actions.at(-1);
   if (a && a.last >= a.first && !state.follow) goto(a.first);
   return true;

@@ -221,13 +221,30 @@ function flightOf(S) {
   return out;
 }
 
+/** Where each PDU still on the network is at the step shown: its newest frame up to that step, on the cable while that frame is in flight, at the device
+ *  it was delivered to once the frame has arrived. A PDU that has ended (or not started yet) at that moment is not drawn. */
+function pduMarkers(S) {
+  const steps = S.sim.steps, cur = steps[S.step], now = cur ? cur.t : S.sim.t, out = [];
+  if (!cur) return out;
+  S.sim.actions.forEach((a, k) => {
+    if (!a.pdu || a.first > S.step || (!a.pending && a.end < now)) return;
+    for (let i = S.step, n = 0; i >= a.first && n < 600; i--, n++) if (steps[i].action === k) { if (i !== S.step) out.push({st: steps[i], arrived: steps[i].arrive <= now}); return; }
+  });
+  return out;
+}
+
 function PacketLayer({S, G}) {
-  const flight = flightOf(S), cur = S.sim.steps[S.step];
+  const flight = flightOf(S), cur = S.sim.steps[S.step], marks = pduMarkers(S);
   const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const dur = reduced ? 0 : playbackInterval() * 0.85;
   const p = useProgress(cur ? cur.i : "", dur, S.playing);
   const seen = {}, nOf = new Map(flight.map(st => [st.i, seen[st.link] = (seen[st.link] ?? -1) + 1])), ordered = [...flight].sort((x, y) => (x.i === S.step) - (y.i === S.step));   // the current frame is drawn last, on top
-  return <g className="packets">{ordered.map(st => {
+  return <g className="packets">{marks.map(({st, arrived}) => {
+    const g = G[st.link]; if (!g) return null;
+    const fwd = g.info.a.node === st.from && g.info.a.iface === st.fromIf, t0 = g.exA / g.d, t1 = 1 - g.exB / g.d;
+    const point = q => { const u = fwd ? q : 1 - q, c = g.at(t0 + (t1 - t0) * u); return {x: c.x, y: c.y}; };
+    return <PacketToken key={"pdu" + st.i} kind={st.kind} point={point} progress={arrived ? 0.96 : 0.5} step={st.i} pdu />;
+  })}{ordered.map(st => {
     const g = G[st.link]; if (!g) return null;
     const n = nOf.get(st.i);   // frames on one cable at the same moment trail each other a little
     const fwd = g.info.a.node === st.from && g.info.a.iface === st.fromIf, t0 = g.exA / g.d, t1 = 1 - g.exB / g.d;

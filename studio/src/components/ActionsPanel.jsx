@@ -64,12 +64,13 @@ export function Actions() {
       {!sim || !sim.actions.length ? <li className="hint">No actions yet: use Add PDU below, or open an actions file.</li> : sim.actions.map((a, k) => {
         const ok = a.result && (a.result.ok || a.result.reached || a.action.do === "udpBurst");
         const neutral = !["ping", "traceroute", "dns", "dhcp", "tcp"].includes(a.action.do);   // wait, link, reads: nothing that can fail
-        const n = a.last - a.first + 1;
-        return <li key={k} data-action={k} className={st && st.action === k ? "current" : ""} onClick={() => browse(a.last >= a.first ? a.first : -1)}>
-          <span className={neutral ? "ok" : ok ? "ok" : "bad"}>{neutral ? "•" : ok ? "✔" : "✘"}</span> {a.summary}
+        const n = a.count ?? (a.last - a.first + 1);   // a PDU in flight counts its own frames: other traffic is interleaved with them
+        return <li key={k} data-action={k} data-pending={a.pending ? "1" : undefined} className={st && st.action === k ? "current" : ""} onClick={() => browse(a.last >= a.first ? a.first : -1)}>
+          <span className={a.pending ? "ok" : neutral ? "ok" : ok ? "ok" : "bad"} title={a.pending ? "Still on the network: the result is recorded when it ends" : undefined}>{a.pending ? "…" : neutral ? "•" : ok ? "✔" : "✘"}</span> {a.summary}
           <small>{`${n > 0 ? `${n} frame${n === 1 ? "" : "s"}` : "no frames"}${a.lost ? `, ${a.lost} lost on a lossy cable` : ""}`}</small>
         </li>;
       })}
+      {sim && sim.scheduled > 0 && <li className="hint" data-scheduled={sim.scheduled}>{sim.scheduled} scripted action{sim.scheduled === 1 ? "" : "s"} will start at t = {+sim.scriptStart.toFixed(1)} s, once the network has had time to settle.</li>}
       {sim && sim.dropped > 0 && <li className="hint">{sim.dropped.toLocaleString("en-US")} older frames were dropped from the ring buffer (it keeps the newest {sim.steps.length.toLocaleString("en-US")}).</li>}
     </ol>
     <PduControl S={S} />
