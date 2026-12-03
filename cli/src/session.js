@@ -152,7 +152,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   /** Ctrl-Shift-6 (Ctrl-^): stop the running ping or traceroute: no more probes are sent, what happened so far is printed, the prompt returns. False when nothing was running. */
   const abort = () => {
     const run = running; if (!run) return false;
-    running = null; say(run.abortText()); releaseConsole(); return true;
+    running = null; run.cancel?.(); say(run.abortText()); releaseConsole(); return true;   // the probe in flight is cancelled with the host (Studio removes its action instead of leaving one that finishes silently)
   };
   const onIdle = fn => { idleListeners.add(fn); return () => idleListeners.delete(fn); };
   // Event and debug messages the live network produces while this session is open (backend.logbus, engine/src/logbus.js): the console shows
@@ -386,15 +386,20 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       // as the learner steps the network or lets the clock run, and the summary when the last one is done.
       if (canStream && notify && backend.streaming?.() && (/^\d+\.\d+\.\d+\.\d+$/.test(ip) || ip.includes(":"))) {
         const device = s.device, got = [];
-        let waiting = false;
+        let waiting = false, inflight = null;
         say(`Sending ${opt.repeat} ICMP echo request${opt.repeat === 1 ? "" : "s"} to ${ip}. Press Ctrl-Shift-6 to stop.`);
         try {
           runStreamed((run, finish) => {
-            const probe = () => { waiting = true; backend.stream(device, {do: "ping", dst: ip, ...(opt.size !== undefined ? {size: opt.size} : {}), ...(opt.source !== undefined ? {source: opt.source} : {})}, r => {
-              if (running !== run) return;   // aborted: a late answer is dropped
-              waiting = false; got.push(r); say(line(r));
-              if (got.length < opt.repeat) probe(); else finish(`ping ${ip}: ${got.length} sent, ${got.filter(x => x.ok).length} answered`);
-            }); };
+            run.cancel = () => inflight?.cancel?.();
+            const probe = () => {
+              waiting = true; inflight = null; let ended = false;
+              const h = backend.stream(device, {do: "ping", dst: ip, ...(opt.size !== undefined ? {size: opt.size} : {}), ...(opt.source !== undefined ? {source: opt.source} : {})}, r => {
+                ended = true; if (running !== run) return;   // aborted: a late answer is dropped
+                waiting = false; got.push(r); say(line(r));
+                if (got.length < opt.repeat) probe(); else finish(`ping ${ip}: ${got.length} sent, ${got.filter(x => x.ok).length} answered`);
+              });
+              if (!ended) inflight = h;
+            };
             probe();
           }, () => `ping ${ip}: stopped by Ctrl-Shift-6 before it finished. ${got.length + (waiting ? 1 : 0)} of ${opt.repeat} sent, ${got.filter(x => x.ok).length} answered${waiting ? " (the last request had no answer yet and is cancelled)" : ""}; the rest were not sent.`);
         } catch (e) { return {out: `% ${e.message}`}; }
@@ -428,12 +433,14 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
         say(`Route to ${ip}. Press Ctrl-Shift-6 to stop.`);
         try {
           runStreamed((run, finish) => {
-            const probe = () => backend.stream(device, {do: "ping", dst: ip, ttl: hops.length + 1, timeout: 1}, r => {
-              if (running !== run) return;
+            run.cancel = () => inflight?.cancel?.();
+            let inflight = null;
+            const probe = () => { inflight = null; let ended = false; const sh = backend.stream(device, {do: "ping", dst: ip, ttl: hops.length + 1, timeout: 1}, r => {
+              ended = true; if (running !== run) return;
               const h = r.from ? {ttl: hops.length + 1, from: r.from, kind: r.ok ? "reached" : r.error} : {ttl: hops.length + 1, from: null, kind: "no answer"};
               hops.push(h); say(hopLine(h, hops.length - 1));
               if (r.ok || (r.from && r.error !== "time exceeded") || hops.length >= maxHops) finish(endLine(hops)); else probe();   // keep probing past silent hops, like real traceroute
-            });
+            }); if (!ended) inflight = sh; };
             probe();
           }, () => `Route to ${ip}: stopped by Ctrl-Shift-6 after ${hops.length} hop${hops.length === 1 ? "" : "s"}; ${ip} had not been reached yet and no further probes are sent.`);
         } catch (e) { return {out: `% ${e.message}`}; }

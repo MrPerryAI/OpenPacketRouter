@@ -69,7 +69,7 @@ Double-click a device, or press **C** on a focused one, or use "Open console" in
 Configuration typed in a console changes the network on the map straight away, and `ping` and `traceroute` add their frames to the
 playback.
 
-While a `ping` or `traceroute` is running (in Simulation mode it waits for you to step Forward), the console is busy, as a router's is: there is no prompt, and anything you type is ignored, not run. It ends by itself, or press **Ctrl-Shift-6** (the Stop button does the same) to abort it: the remaining probes are cancelled, the console prints what was sent and answered so far, and the prompt comes back.
+While a `ping` or `traceroute` is running (in Simulation mode it waits for you to step Forward), the console is busy, as a router's is: there is no prompt, and anything you type is ignored, not run. It ends by itself, or press **Ctrl-Shift-6** (the Stop button does the same) to abort it: the remaining probes are cancelled, the probe in flight is removed from the actions list (it does not stay as an action that finishes silently; frames it already put on the wire stay in the history, under no action), the console prints what was sent and answered so far, and the prompt comes back.
 
 ![The console on router R](img/studio/4-console.png)
 

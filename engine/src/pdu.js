@@ -26,7 +26,8 @@ const pair = (p, sport, dport, a, b) => p && ((p.src === a && p.dst === b) || (p
 
 export function startPdu(net, a, onDone) {
   if (!canPause(a)) return {error: `${a.do} to ${a.dst}: a paused PDU needs a ping, udp or tcp action to an IP address`};
-  const h = {matches: () => false, done: false};
+  // cancel(): the front end no longer wants the answer (the console aborted a probe): onDone will not be called; frames already on the wire travel on
+  const h = {matches: () => false, done: false, cancel() { h.done = true; }};
   const finish = r => { if (h.done) return; h.done = true; onDone(r); };
   let r;
   if (a.do === "ping") {

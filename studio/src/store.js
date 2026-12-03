@@ -543,12 +543,17 @@ const backend = engineBackend({
     if (!v.ok) throw new Error(v.errors[0].message);
     if (!canPause(action)) throw new Error(`${action.do} to ${action.dst} cannot be a paused PDU`);
     set({actions: [...state.actions, action]}); live.setScript(state.actions);
-    try { live.inject(action, rec => onEnd(rec.result)); }
+    let rec;
+    try { rec = live.inject(action, r => onEnd(r.result)); }
     catch (e) { set({actions: state.actions.slice(0, -1)}); throw e; }
     syncLive(true);
     const a = live.actions.at(-1);
     if (a && a.last >= a.first && !state.follow) goto(a.first);
-    return true;
+    // Ctrl-Shift-6 or Stop: the probe still in flight is taken out of the actions list (it would otherwise stay as an action that finishes silently), and its later frames belong to no action
+    return {cancel() {
+      if (!rec.pending || !live.cancel(rec)) return false;
+      set({actions: state.actions.filter(x => x !== action)}); live.setScript(state.actions); syncLive(true); return true;
+    }};
   },
   /** ping / traceroute from the console: runs on the live network and is added to the actions, so its frames play like any other. */
   run(action) {

@@ -13,11 +13,11 @@ import {ROOT} from "./helpers.js";
 const spec = p => JSON.parse(fs.readFileSync(path.join(ROOT, p), "utf8"));
 
 /** A backend whose network is paused: probes are paused PDUs and nothing moves unless the test steps the network. */
-function paused(file, {on = true} = {}) {
+function paused(file, {on = true, cancelled = []} = {}) {
   const b = engineBackend(spec(file));
   const net = b.network(); net._start(); net.run(net.time + 20);
   const sent = [];
-  const host = engineBackend({spec: () => b.spec(), network: () => net, streaming: () => on, stream: (action, onEnd) => { sent.push(action); const h = startPdu(net, action, onEnd); if (h.error) throw new Error(h.error); return true; }});
+  const host = engineBackend({spec: () => b.spec(), network: () => net, streaming: () => on, stream: (action, onEnd) => { sent.push(action); const h = startPdu(net, action, onEnd); if (h.error) throw new Error(h.error); return {cancel: () => { cancelled.push(action); h.cancel(); }}; }});
   return {host, net, sent};
 }
 const step = (net, n = 1000) => { for (let i = 0; i < n; i++) if (net.stepEvent() === null) break; };
@@ -106,4 +106,23 @@ test("closing the session while a ping runs releases it", () => {
   const {host} = paused("examples/intervlan-roas/spec.json");
   const {s} = session(host, "A");
   s.exec("ping 10.0.20.12"); s.close(); assert.equal(s.busy, false);
+});
+
+test("abort cancels the probe in flight (the host drops its action), not the ones that already finished, and a cancelled probe's answer is never reported", () => {
+  const cancelled = [], {host, net, sent} = paused("examples/intervlan-roas/spec.json", {cancelled});
+  const {s, lines} = session(host, "A");
+  s.exec("ping 10.0.20.12 repeat 3");
+  step(net, 400);   // all three answered on their own: nothing is left to cancel
+  assert.equal(s.busy, false); assert.equal(cancelled.length, 0);
+  s.exec("ping 10.0.20.12 repeat 5"); const n = sent.length;
+  step(net, 14);
+  assert.equal(s.abort(), true);
+  assert.equal(cancelled.length, 1, "exactly the request in flight");
+  assert.equal(cancelled[0], sent.at(-1));
+  assert.ok(sent.length > n - 1);
+  const printed = lines.length; step(net, 400);
+  assert.equal(lines.length, printed, "its late answer is not printed");
+  s.exec("traceroute 10.0.20.12"); step(net, 6); s.abort();
+  assert.equal(cancelled.length, 2, "an aborted traceroute cancels its probe in flight too");
+  assert.equal(cancelled[1].ttl, sent.at(-1).ttl);
 });
