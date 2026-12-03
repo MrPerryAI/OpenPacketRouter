@@ -13,7 +13,7 @@ const cfg = ctx => { const c = running(ctx); need(c, "CDP is not running: use cd
 const physical = ctx => { need(ctx.s.iface && !/^(vlan\d+|Po\d+)$/.test(ctx.s.iface) && !/\.\d+$/.test(ctx.s.iface), "CDP runs on the physical interfaces: select one first"); return M.iface(ctx.model, ctx.s.iface); };
 const TEXT_OFF = "CDP is not running (use \"cdp run\" in configuration mode)";
 const short = models.shortName;
-const CAPS = {router: "R", switch: "S"};
+const CAPS = {router: "R", switch: "S", host: "H", phone: "P"};
 const capCodes = caps => (caps || []).map(c => CAPS[c] ?? "?").join(" ");
 
 export const CDP_HANDLERS = {
@@ -47,11 +47,22 @@ export const CDP_SHOWS = {
     if (mode === "detail") {
       const text = rows.map(r => ["-------------------------", `Device ID: ${r.deviceId}`, `Entry address: ${r.address ?? "none"}`, `Platform: ${r.platform ?? "unknown"}, Capabilities: ${(r.caps || []).map(c => c[0].toUpperCase() + c.slice(1)).join(" ")}`,
         `Interface: ${short(r.iface)}, Port ID (outgoing port): ${r.portId}`, `Holdtime: ${r.remaining} seconds`, "Version:", r.version ?? "", "advertisement version: 2",
-        ...(r.nativeVlan != null ? [`Native VLAN: ${r.nativeVlan}`] : []), ...(r.duplex ? [`Duplex: ${r.duplex}`] : [])].join("\n")).join("\n");
+        ...(r.nativeVlan != null ? [`Native VLAN: ${r.nativeVlan}`] : []), ...(r.voiceVlan != null ? [`Voice VLAN: ${r.voiceVlan}`] : []), ...(r.duplex ? [`Duplex: ${r.duplex}`] : [])].join("\n")).join("\n");
       return {json: rows, text: text || "No neighbors heard"};
     }
-    return {json: rows, text: rows.length ? ["Capability codes: R = router, S = switch", table(["Device ID", "Local interface", "Holdtime", "Capability", "Platform", "Port ID"],
+    return {json: rows, text: rows.length ? ["Capability codes: R = router, S = switch, H = host, P = phone", table(["Device ID", "Local interface", "Holdtime", "Capability", "Platform", "Port ID"],
       rows.map(r => [r.deviceId, short(r.iface), r.remaining, capCodes(r.caps), r.platform ?? "", r.portId]))].join("\n") : "No neighbors heard"};
+  },
+  /** `show phone`: an IP phone's own state (engine/src/phone.js; teaching model). */
+  "show.phone": ctx => {
+    const p = ctx.state().phone;
+    if (!p) return {json: null, text: "This device is not an IP phone"};
+    const lines = ["IP phone (teaching model: registers no calls; models the network side only)", `  State: ${p.state}`,
+      `  Voice VLAN: ${p.voiceVlan === null ? "none learned (untagged)" : `${p.voiceVlan} (learned from CDP, frames tagged)`}`,
+      `  IPv4 address: ${p.ip ? `${p.ip}/${p.prefix} (DHCP)` : "none yet"}`,
+      `  Switch: ${p.switch ? `${p.switch}, port ${p.switchPort}` : "not heard (no CDP)"}`,
+      `  Ports: ${short(p.uplink)} to the switch, ${short(p.pcPort)} to the PC (passes the PC's traffic through untagged)`];
+    return {json: p, text: lines.join("\n")};
   },
   "show.cdp-interface": (ctx, [port]) => {
     const c = running(ctx), live = ctx.state().cdp;

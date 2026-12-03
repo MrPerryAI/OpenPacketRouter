@@ -452,7 +452,7 @@ LLDP (neighbor discovery) on routers, hosts and servers: `lldp run` turns it on,
 
 ### Cdp
 
-CDP (neighbor discovery) on routers and switches (teaching model, engine/src/cdp.js). A hardware-model device runs it from the start; any other after cdp run. It advertises every 60 s (holdtime 180 s) on every cabled interface; neighbors are the devices directly cabled (a switch consumes CDP). Hosts do not take part.
+CDP (neighbor discovery) on routers and switches (teaching model, engine/src/cdp.js). A hardware-model device runs it from the start; any other after cdp run. It advertises every 60 s (holdtime 180 s) on every cabled interface; neighbors are the devices directly cabled (a switch running CDP consumes it; one with CDP off forwards it like any multicast). Hosts do not take part (an IP phone does, and `show phone` is its own command).
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
@@ -472,6 +472,7 @@ CDP (neighbor discovery) on routers and switches (teaching model, engine/src/cdp
 | `show cdp traffic` | user, privileged | routers, switches | Show status and settings. With `cdp`: Whether CDP runs, its timers and neighbor count. With `traffic`: Counts of CDP packets sent and received. |
 | `clear cdp table` | privileged | routers, switches | Empty a table or counter. With `cdp`: Cisco Discovery Protocol; `table`: Forget every CDP neighbor (the next advertisements fill the table again). |
 | `clear cdp counters` | privileged | routers, switches | Empty a table or counter. With `cdp`: Cisco Discovery Protocol; `counters`: Start the CDP packet counts from zero. |
+| `show phone` | user, privileged | hosts | Show status and settings. With `phone`: What the IP phone has learned: voice VLAN, address, switch (teaching model; it registers no calls). |
 
 ### Vrrp
 

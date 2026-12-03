@@ -234,7 +234,7 @@ function portToSpec(sv, defMode) {
   const bearing = defMode !== null || mode.startsWith("dynamic") || nn;
   if (!bearing) {
     if (!sv["interface-mode"]) return voice !== undefined ? {access: sv["access-vlan"] ?? 1, voice} : null;
-    return mode === "trunk" ? {trunk: [...sv["trunk-vlans"]], ...(sv["strict-allowed"] ? {strictAllowed: true} : {}), ...(sv["native-vlan"] !== undefined ? {native: sv["native-vlan"]} : {})}
+    return mode === "trunk" ? {trunk: sv["trunk-vlans"] ? [...sv["trunk-vlans"]] : Array.from({length: 4094}, (_, i) => i + 1), ...(sv["strict-allowed"] ? {strictAllowed: true} : {}), ...(sv["native-vlan"] !== undefined ? {native: sv["native-vlan"]} : {})}
       : {access: sv["access-vlan"] ?? 1, ...(voice !== undefined ? {voice} : {})};
   }
   const e = {mode, ...(sv["access-vlan"] !== undefined ? {access: sv["access-vlan"]} : {}), ...(sv["trunk-vlans"] ? {trunk: [...sv["trunk-vlans"]]} : {}),
@@ -490,6 +490,7 @@ function convergeTime(spec) {
   for (const n of spec.nodes || []) for (const g of n.vrrp || []) t = Math.max(t, 3 * (g.interval ?? 1) + (g.interval ?? 1) + 1);   // the master-down timer runs 3 intervals + skew, then the winner speaks
   { const h = (spec.nodes || []).filter(n => n.slaac).length; if (h) t = Math.max(t, h + 2); }   // the hosts ask for a router advertisement 1 s apart and build their address on the answer
   if ((spec.nodes || []).some(n => n.lldp)) t = Math.max(t, 3);   // the first LLDPDU leaves 1 s after start
+  if ((spec.nodes || []).some(n => n.model === "IP-PHONE")) t = Math.max(t, 7);   // a phone hears its voice VLAN 1 s after start, or asks for an address untagged after 5 s (engine/src/phone.js)
   if ((spec.nodes || []).some(n => cdpMod.cdpConfig(n, !!n.model))) t = Math.max(t, 3);   // the first CDP frame leaves 1 s after start
   if ((spec.nodes || []).some(n => n.kind === "switch" && (models.defaultSwitchportMode(n) || Object.values(n.vlans || {}).some(c => c.mode && !c.nonegotiate)))) t = Math.max(t, 6);   // DTP: four frames a second apart settle a negotiation
   // RIP learns routes over a few update periods
@@ -579,6 +580,7 @@ export function stateOf(net, device, spec, baseline = new Map()) {
   const routes = routesOf(n), clients = dhcpMod.dhcpClientInfo(n);
   return {
     time: net.time,
+    ...(n.isPhone ? {phone: n.phoneStatus()} : {}),
     nameServers: n.nameServers().map(address => ({address, source: address === n.nameServer ? "configured" : "dhcp"})),
     dhcpBindings: dhcpMod.dhcpBindings(n), dhcpPools: dhcpMod.dhcpPoolInfo(n),
     interfaces: Object.values(n.ifaces).map(i => ({name: i.name, address: i.ip ? `${i.ip}/${i.prefix}` : null, dhcp: !!i.dhcp, ...(i.dhcp ? {lease: clients.find(c => c.iface === i.name) ?? null} : {}), mac: i.mac, ...portInfo(i.name), ...frames(i),

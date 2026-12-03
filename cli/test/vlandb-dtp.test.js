@@ -192,3 +192,37 @@ test("CDP: a hardware-model device runs it by default, no cdp run says false, ho
   assert.match(conf(engineBackend(spec), "PC1").exec("cdp run").output, /% Invalid input/);
   assert.match(priv(engineBackend(spec), "PC1").exec("show cdp").output, /% Invalid input/);
 });
+
+test("a static trunk with no allowed list carries every VLAN, native VLAN 1 (not just VLAN 1); the default line is not printed", () => {
+  const spec = twoSwitches({s1: {vlans: {p: {access: 10}}}, s2: {vlans: {p: {access: 10}}}}), b = engineBackend(spec);
+  assert.equal(pings(b, "A", "10.0.0.3"), false);
+  for (const d of ["S1", "S2"]) apply(conf(b, d), "interface t", "switchport mode trunk");
+  assert.equal(pings(b, "A", "10.0.0.3"), true, "VLAN 10 crosses a trunk nobody limited");
+  const rc = priv(b, "S1").exec("show running-config").output; assert.match(rc, /switchport mode trunk/); assert.doesNotMatch(rc, /allowed vlan|native vlan/);
+  const t = b.spec().nodes.find(n => n.name === "S1").vlans.t; assert.equal(t.trunk.length, 4094); assert.equal(t.native, undefined);
+  assert.match(priv(b, "S1").exec("show interfaces trunk").output, /trunking\s+1\b/);
+  assert.match(priv(b, "S1").exec("show interfaces trunk").output, /1-4094/);
+  roundTrip(b, spec, "S1");
+  apply(conf(b, "S1"), "interface t", "switchport trunk allowed vlan 10,20");
+  const rc2 = priv(b, "S1").exec("show running-config").output; assert.match(rc2, /switchport trunk allowed vlan 10,20\n/); assert.doesNotMatch(rc2, /native vlan/);
+});
+test("CDP: show cdp neighbors detail on the router next to a switch shows the voice VLAN of that port", () => {
+  const spec = {nodes: [{name: "SW", kind: "switch", cdp: true, vlans: {p1: {access: 10, voice: 20}}}, {name: "R1", kind: "router", ifaces: {e0: "10.0.0.1/24"}, cdp: true}], links: [["R1:e0", "SW:p1"]]};
+  const b = engineBackend(spec), d = priv(b, "R1").exec("show cdp neighbors detail").output;
+  assert.match(d, /Device ID: SW[^]*Voice VLAN: 20/); assert.equal(priv(b, "R1").exec("show cdp neighbors | json").json[0].voiceVlan, 20);
+});
+test("no cdp run on a switch: the routers behind it hear each other's CDP (forwarded like any multicast)", () => {
+  const spec = {nodes: [{name: "SW", kind: "switch", cdp: true, vlans: {p1: {access: 10}, p2: {access: 10}}}, {name: "R1", kind: "router", ifaces: {e0: "10.0.0.1/24"}, cdp: true}, {name: "R2", kind: "router", ifaces: {e0: "10.0.0.2/24"}, cdp: true}],
+    links: [["R1:e0", "SW:p1"], ["R2:e0", "SW:p2"]]};
+  const b = engineBackend(spec); assert.doesNotMatch(priv(b, "R1").exec("show cdp neighbors").output, /R2/);
+  apply(conf(b, "SW"), "no cdp run"); assert.match(priv(b, "R1").exec("show cdp neighbors").output, /R2/);
+});
+test("IP phone at the console: show phone says the voice VLAN, address and switch; the switch lists it; the lab runs", () => {
+  const spec = example("voice-vlan"), b = engineBackend(spec);
+  const p = priv(b, "PHONE1").exec("show phone").output; assert.match(p, /State: ready/); assert.match(p, /Voice VLAN: 20/); assert.match(p, /10\.0\.20\.100\/24/); assert.match(p, /Switch: SW1, port p1/);
+  assert.equal(priv(b, "PHONE1").exec("show phone | json").json.voiceVlan, 20);
+  assert.match(priv(b, "SW1").exec("show cdp neighbors").output, /PHONE1\s+p1\s+\d+\s+H P/);
+  assert.match(priv(b, "PC1").exec("show phone").output, /not an IP phone/);
+  assert.equal(pings(b, "PC1", "10.0.10.1"), true);
+  assert.equal(b.spec().nodes.find(n => n.name === "PHONE1").ifaces, undefined, "a phone's spec gains no interfaces from the CLI");
+});
