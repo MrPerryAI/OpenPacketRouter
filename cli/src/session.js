@@ -387,7 +387,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       if (canStream && notify && backend.streaming?.() && (/^\d+\.\d+\.\d+\.\d+$/.test(ip) || ip.includes(":"))) {
         const device = s.device, got = [];
         let waiting = false;
-        say(`Sending ${opt.repeat} ICMP echo request${opt.repeat === 1 ? "" : "s"} to ${ip}: each line appears when its answer arrives, as the network runs (in Studio Simulation mode: step Forward). The console is busy until the last one is done; Ctrl-Shift-6 stops it.`);
+        say(`Sending ${opt.repeat} ICMP echo request${opt.repeat === 1 ? "" : "s"} to ${ip}. Press Ctrl-Shift-6 to stop.`);
         try {
           runStreamed((run, finish) => {
             const probe = () => { waiting = true; backend.stream(device, {do: "ping", dst: ip, ...(opt.size !== undefined ? {size: opt.size} : {}), ...(opt.source !== undefined ? {source: opt.source} : {})}, r => {
@@ -425,7 +425,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       // Simulation mode: one probe per hop, each a paused PDU (TTL 1, 2, 3 ...); a hop's line is printed when its answer or timeout arrives, as the network is stepped.
       if (canStream && notify && backend.streaming?.() && (/^\d+\.\d+\.\d+\.\d+$/.test(ip) || ip.includes(":"))) {
         const device = s.device, hops = [], maxHops = 8;
-        say(`Route to ${ip}: each hop appears when its answer arrives, as the network runs (in Studio Simulation mode: step Forward). The console is busy until the route ends; Ctrl-Shift-6 stops it.`);
+        say(`Route to ${ip}. Press Ctrl-Shift-6 to stop.`);
         try {
           runStreamed((run, finish) => {
             const probe = () => backend.stream(device, {do: "ping", dst: ip, ttl: hops.length + 1, timeout: 1}, r => {
