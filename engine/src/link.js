@@ -26,6 +26,11 @@ export function frameBytes(f) {
     const l = f.lldp, t = x => 2 + String(x ?? "").length;
     return 14 + tag + 9 + 9 + 4 + t(l.portDescr) + t(l.sysName) + t(l.sysDescr) + 8 + 2;
   }
+  if (f.type === "dtp") return 14 + tag + 8 + 1 + (4 + (f.dtp.domain || "").length) + 5 + 5 + 10;   // LLC/SNAP + version + domain, status, type and sender TLVs (teaching model, dtp.js)
+  if (f.type === "cdp") {                                   // LLC/SNAP + header + TLVs: device ID, address, port ID, capabilities, version, platform, (native VLAN, duplex) (teaching model, cdp.js)
+    const c = f.cdp, t = x => 4 + String(x ?? "").length;
+    return 14 + tag + 8 + 4 + t(c.deviceId) + 17 + t(c.portId) + 8 + t(c.version) + t(c.platform) + (c.nativeVlan !== undefined ? 6 : 0) + (c.duplex ? 5 : 0);
+  }
   if (f.type === "ipv6") {
     const p = f.ip6;
     let l4;

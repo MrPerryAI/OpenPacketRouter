@@ -18,12 +18,13 @@
 //   speed   the port's rated speed in Mbit/s (null for serial: that is the clock rate). Shown by the CLI; the engine does not
 //           limit a copper link to it (a fiber link does run at 1 Gbit/s, see cable.js)
 //   role    "access" (a switch port for hosts), "uplink", "routed" (a router or Layer 3 port), "wan" (serial), "nic" (a host's own port)
+// `switchportDefault` (switch models): the mode of a port nobody configured, "dynamic-auto" as on a real Catalyst 2960-class switch (defaultSwitchportMode below).
 // `autoMdix` is the model's default for the whole device (cable.js): modern switches and routers sense the cable, PCs do not, so
 // "PC to PC with a straight cable stays down" remains a lesson. A node's own `autoMdix` key overrides it.
 
 export const MODELS = {
   S8: {
-    kind: "switch", title: "S8 access switch", autoMdix: true,
+    kind: "switch", title: "S8 access switch", autoMdix: true, switchportDefault: "dynamic-auto",
     about: "Eight Fast Ethernet access ports and one Gigabit uplink. A small-office or classroom-bench switch: the uplink is a copper port.",
     groups: [
       {type: "FastEthernet", prefix: "0/", count: 8, media: "copper", speed: 100, role: "access"},
@@ -31,7 +32,7 @@ export const MODELS = {
     ],
   },
   S24: {
-    kind: "switch", title: "S24 access switch", autoMdix: true,
+    kind: "switch", title: "S24 access switch", autoMdix: true, switchportDefault: "dynamic-auto",
     about: "Twenty-four Fast Ethernet access ports and two Gigabit fiber uplinks (SFP cages). The wiring-closet switch of a small campus.",
     groups: [
       {type: "FastEthernet", prefix: "0/", count: 24, media: "copper", speed: 100, role: "access"},
@@ -39,7 +40,7 @@ export const MODELS = {
     ],
   },
   "L3-24": {
-    kind: "switch", title: "L3-24 multilayer switch", autoMdix: true,
+    kind: "switch", title: "L3-24 multilayer switch", autoMdix: true, switchportDefault: "dynamic-auto",
     about: "Twenty-four Gigabit copper ports and four Gigabit fiber uplinks. It routes between VLANs: give it SVIs (interface vlan10) and it acts as a Layer 3 switch.",
     groups: [
       {type: "GigabitEthernet", prefix: "1/0/", count: 24, media: "copper", speed: 1000, role: "access"},
