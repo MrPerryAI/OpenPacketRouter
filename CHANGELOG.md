@@ -7,6 +7,12 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 ## Unreleased (v1.0 candidate)
 
+### Phase 2b: live topology edits, console ping that does not block, action start times
+
+- Adding or removing a cable or a device, or changing a cable, no longer restarts the network (engine `liveshape.js`); the device that changed keeps running, everything else keeps its state.
+- In Simulation mode the console `ping` / `traceroute` print per-reply lines as the learner steps Forward, then the summary. Realtime unchanged.
+- Actions may carry `at` (network seconds); Studio shows and edits it (Start times).
+
 ### Phase 2: one live network for both modes, console logging and debug
 
 - Studio keeps ONE running engine network per project. Realtime: the network runs in scaled real time (speed slider; 1x is real time, plus

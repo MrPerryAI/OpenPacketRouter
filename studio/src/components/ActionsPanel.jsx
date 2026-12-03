@@ -1,6 +1,6 @@
 // The actions the run is made of, the "lose one segment" control, and the Packet Tracer style event list.
 import {memo, useEffect, useRef, useState} from "react";
-import {useStore, browse, shown, addLoss, addPdu, addEvent, addressesOf, hasTcpAction, lastActionEnd} from "../store.js";
+import {useStore, browse, shown, addLoss, addPdu, addEvent, addressesOf, hasTcpAction, lastActionEnd, setActionAt} from "../store.js";
 import {kindName, pktVar, ms} from "../constants.js";
 
 function LossControl({S}) {
@@ -56,6 +56,26 @@ function EventControl({S}) {
   </details>;
 }
 
+/** One line for an action of the script. */
+const label = a => a.do === "wait" ? `wait ${a.seconds} s` : a.do === "link" ? `cable ${a.end} ${a.up ? "up" : "down"}` : `${a.do}${a.src ? " " + a.src : ""}${a.dst ? " → " + a.dst : ""}${a.port ? ":" + a.port : ""}`;
+const secs = t => +Number(t).toFixed(2);
+
+/** Start times: each action of the script can say when it starts (seconds of network time); empty = after the previous action ends (the first one: once the network has settled). */
+function StartTimes({S}) {
+  const [draft, setDraft] = useState({});
+  if (!S.actions.length) return null;
+  const ran = new Set(S.sim ? S.sim.actions.map(r => r.action) : []);
+  const commit = k => { const text = draft[k]; if (text === undefined) return; if (setActionAt(k, text)) setDraft(d => { const {[k]: _, ...rest} = d; return rest; }); };
+  return <details id="startBox" className="lossbox authoring"><summary>Start times</summary>
+    <p className="hint">Each action may start at a time you choose (seconds of network time). Empty: it starts when the action before it ends; the first one waits for the network to settle (t = {secs(S.sim?.scriptStart || 0)} s).</p>
+    <ol className="starts">{S.actions.map((a, k) => <li key={k}>
+      <label>{k + 1}. {label(a)} <input id={`at${k}`} type="number" min="0" step="any" placeholder="after the previous" value={draft[k] ?? (a.at ?? "")} aria-label={`Start time of action ${k + 1}`}
+        onChange={e => setDraft(d => ({...d, [k]: e.target.value}))} onBlur={() => commit(k)} onKeyDown={e => { if (e.key === "Enter") commit(k); }} /></label>
+      {ran.has(a) && <small> already ran: a change applies the next time the lab opens</small>}
+    </li>)}</ol>
+  </details>;
+}
+
 export function Actions() {
   const S = useStore(), sim = S.sim, st = sim && sim.steps[S.step];
   return <section>
@@ -67,12 +87,14 @@ export function Actions() {
         const n = a.count ?? (a.last - a.first + 1);   // a PDU in flight counts its own frames: other traffic is interleaved with them
         return <li key={k} data-action={k} data-pending={a.pending ? "1" : undefined} className={st && st.action === k ? "current" : ""} onClick={() => browse(a.last >= a.first ? a.first : -1)}>
           <span className={a.pending ? "ok" : neutral ? "ok" : ok ? "ok" : "bad"} title={a.pending ? "Still on the network: the result is recorded when it ends" : undefined}>{a.pending ? "…" : neutral ? "•" : ok ? "✔" : "✘"}</span> {a.summary}
-          <small>{`${n > 0 ? `${n} frame${n === 1 ? "" : "s"}` : "no frames"}${a.lost ? `, ${a.lost} lost on a lossy cable` : ""}`}</small>
+          <small>{`${a.start !== undefined ? `started at t = ${secs(a.start)} s, ` : ""}${n > 0 ? `${n} frame${n === 1 ? "" : "s"}` : "no frames"}${a.lost ? `, ${a.lost} lost on a lossy cable` : ""}`}</small>
         </li>;
       })}
-      {sim && sim.scheduled > 0 && <li className="hint" data-scheduled={sim.scheduled}>{sim.scheduled} scripted action{sim.scheduled === 1 ? "" : "s"} will start at t = {+sim.scriptStart.toFixed(1)} s, once the network has had time to settle.</li>}
+      {sim && sim.scheduled > 0 && <li className="hint" data-scheduled={sim.scheduled}>{sim.scheduled} scripted action{sim.scheduled === 1 ? "" : "s"} still to start:
+        {" "}{sim.waiting.map(w => `${label(w.action)} ${w.at !== null ? `at t = ${secs(w.at)} s` : w.i === 0 ? `at t = ${secs(sim.scriptStart)} s (once the network has settled)` : "after the one before it ends"}`).join("; ")}.</li>}
       {sim && sim.dropped > 0 && <li className="hint">{sim.dropped.toLocaleString("en-US")} older frames were dropped from the ring buffer (it keeps the newest {sim.steps.length.toLocaleString("en-US")}).</li>}
     </ol>
+    <StartTimes S={S} />
     <PduControl S={S} />
     <EventControl S={S} />
     <LossControl S={S} />

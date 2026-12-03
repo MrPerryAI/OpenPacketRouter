@@ -8,11 +8,15 @@
 //   - a Clock (engine/src/clock.js) moves it forward in scaled real time, or it is paused (Simulation mode) and moved by hand, one event
 //     at a time (stepToNextFrame) or in jumps (advance);
 //   - configuration changes are applied to the running devices (engine/src/live.js applySpec: the changed device restarts its protocols,
-//     everything else keeps running, MAC and ARP tables are not flushed); only a change in the SHAPE of the network (a device or cable
-//     added, removed or moved) rebuilds it, and the scripted actions then run again on the new network;
+//     everything else keeps running, MAC and ARP tables are not flushed); a change in the SHAPE of the network is applied live as well, as on real
+//     gear (engine/src/liveshape.js): a cable added comes up, a cable removed goes down as a pull does, a device added boots fresh, a device
+//     removed is powered off; the clock does not move, the scripted actions already run do not run again, the frames recorded so far keep
+//     their cable (their cable numbers follow the renumbering). Only what cannot be done without guessing (a device changed kind, a rename
+//     together with cable changes) still rebuilds the network cold;
 //   - a lab's scripted actions are SCHEDULED on that live network: the first starts once the network has had its usual time to settle
-//     (convergeTime: spanning tree timers, routing adjacencies), the next one after the previous has finished. A ping, udp or tcp action is
-//     a paused PDU (engine/src/pdu.js): it is on the network, not run to completion, and its result is recorded when it ends;
+//     (convergeTime: spanning tree timers, routing adjacencies), the next one after the previous has finished. An action with `at` (seconds of
+//     network time) starts at that time instead, whatever the others are doing; the one after it (without `at`) follows when it ends.
+//     A ping, udp or tcp action is a paused PDU (engine/src/pdu.js): it is on the network, not run to completion, and its result is recorded when it ends;
 //   - every frame put on a cable is recorded into a bounded ring buffer (the same step shape the old recording had), and when older
 //     frames are dropped the count says so (`sim.dropped`).
 // The deterministic path stays: `advance(seconds)` and a manual clock never read wall time, and sim.js `simulate()` is untouched.
@@ -43,12 +47,12 @@ export class Live {
     this.bus = new LogBus();   // lives across rebuilds: consoles stay subscribed
     this.net = null; this.clock = null; this.scale = 1; this.spec = null; this.cut = new Set();
     this.steps = []; this.actions = []; this.dropped = 0; this.seq = 0; this.sim = null; this.listeners = new Set();
-    this.queue = []; this.tagging = []; this.script = null;
+    this.queue = []; this.items = []; this.tagging = []; this.script = null;
     this.current = -1; this.rebuilt = 0; this.window = -1; this.inWindow = 0; this.lastPublish = 0; this.dirty = false;
   }
 
   // ---------------------------------------------------------------- building and reconciling
-  /** (Re)start the project: a new network from `spec`, powered on now, at t = 0. The scripted `actions` are scheduled on it (see `_runNext`).
+  /** (Re)start the project: a new network from `spec`, powered on now, at t = 0. The scripted `actions` are scheduled on it (see `_start`).
    *  `warm: true` is the old behaviour: let spanning tree, routing protocols and DHCP settle first as a fast forward (those frames are on the
    *  timeline like any other) and run the actions at once, one after the other, each to completion. */
   build(spec, actions = [], cut = new Set(), {warm = false} = {}) {
@@ -58,7 +62,7 @@ export class Live {
     net.syncAdmin(new Set(cut));
     countAclHits(net);
     this.net = net; this.rebuilt++;
-    this.queue = []; this.tagging = [];
+    this.queue = []; this.items = []; this.tagging = [];
     this.steps = []; this.actions = []; this.dropped = 0; this.current = -1; this.tcpState = new Map(); this.httpConns = new Set(); this.lossAt = 0;
     this.bus.attach(net);
     net.taps = new Set([(node, ifname, f) => this._tap(node, ifname, f)]);
@@ -75,16 +79,19 @@ export class Live {
       this.startupSeconds = this.settleSeconds;
       if (this.startupSeconds) net.run(this.startupSeconds);
       dhcpWarmup(net, {max: this.startupSeconds ? 70 : 10});   // interfaces in DHCP mode get their leases by themselves: recorded like everything else
-      for (const a of actions) this.run(a);
+      for (const a of actions) { if (a.at !== undefined && a.at > net.time) net.run(a.at); this.run(a); }
     } else {
       this.startupSeconds = 0;
-      this.queue = actions.slice();
-      this._scheduleNext(this.settleSeconds);
+      this.items = actions.map((a, i) => ({a, i, started: false, dropped: false, gen: 0, freeAt: null}));
+      this.queue = this.items.slice();
+      for (const item of this.items) if (item.a.at !== undefined) this._arm(item, item.a.at);
+      if (this.items.length && this.items[0].a.at === undefined) this._arm(this.items[0], this.settleSeconds);
     }
     this.publish();
     return net;
   }
-  /** Make the running network match `spec` / `cut`. Returns {rebuilt, swapped}. A shape change rebuilds (the scripted actions run again). */
+  /** Make the running network match `spec` / `cut`. Returns {rebuilt, swapped, shaped}. A shape change is applied live (see the header); only a change
+   *  applySpec refuses rebuilds the network (the scripted actions then run again). */
   reconcile(spec, cut = this.cut, actions = null) {
     this.cut = new Set(cut);
     if (!this.net) return {rebuilt: true, swapped: []};
@@ -92,10 +99,20 @@ export class Live {
     const r = applySpec(this.net, clone(spec), {cut: this.cut});
     this.spec = spec;
     if (!r.ok) { this.build(spec, actions || this.script || [], this.cut); return {rebuilt: true, swapped: [], why: r.reason}; }
+    if (r.shaped) this._reshaped(r, spec);
     this.publish();
-    return {rebuilt: false, swapped: r.swapped};
+    return {rebuilt: false, swapped: r.swapped, shaped: !!r.shaped};
   }
   setScript(actions) { this.script = actions; }
+  /** A cable or a device was added or removed on the running network: the recorded frames follow the cables' new numbers (a cable that is gone
+   *  becomes -1), a scheduled action that names a device that is gone is dropped, and the time the network needs to settle is figured again. */
+  _reshaped(r, spec) {
+    if (r.linkMap) for (const st of this.steps) if (st.link !== undefined) st.link = r.linkMap.get(st.link) ?? st.link;
+    for (const item of this.items) if (!item.started && !item.dropped && !validateActions([item.a], spec).ok) { item.dropped = true; item.gen++; this._chain(item, 0); }   // it names a device that is gone
+    this.queue = this.queue.filter(x => !x.dropped);
+    this.settleSeconds = Math.max(this.settleSeconds || 0, convergeTime(spec));
+    this.dirty = true;
+  }
 
   // ---------------------------------------------------------------- recording
   _tap(node, ifname, f) {
@@ -130,7 +147,7 @@ export class Live {
     if (!v.ok) throw new Error(v.errors[0].message);
     net.trace.length = 0; this.current = k;
     const first = this.steps.length, before = net.snapshot(), loss0 = this.lossAt;
-    const rec = {k, action: a, result: null, summary: "", end: 0, first, last: first - 1, count: 0, frames: {}, tail: [], lost: 0};
+    const rec = {k, action: a, start: net.time, result: null, summary: "", end: 0, first, last: first - 1, count: 0, frames: {}, tail: [], lost: 0};
     this.actions.push(rec);
     try {
       rec.result = ACTIONS[a.do].run(net, a);
@@ -150,7 +167,7 @@ export class Live {
   inject(a, onEnd = null) {
     const net = this.net, k = this.actions.length, v = validateActions([a], this.spec);
     if (!v.ok) throw new Error(v.errors[0].message);
-    const rec = {k, action: a, result: null, summary: describePending(a), pending: true, end: 0, first: this.steps.length, last: this.steps.length - 1, count: 0, frames: {}, tail: [], lost: 0, pdu: null, tagUntil: 0};
+    const rec = {k, action: a, start: net.time, result: null, summary: describePending(a), pending: true, end: 0, first: this.steps.length, last: this.steps.length - 1, count: 0, frames: {}, tail: [], lost: 0, pdu: null, tagUntil: 0};
     const before = net.snapshot();
     this.actions.push(rec); this.tagging.push(rec); this.current = k;
     try {
@@ -166,21 +183,28 @@ export class Live {
     this.publish();
     return rec;
   }
-  /** Schedule the next scripted action at simulated time `at` (a daemon event: it never keeps `run()` alive by itself). */
-  _scheduleNext(at) {
-    const net = this.net;
-    if (!this.queue.length) return;
-    net._after(Math.max(0, at - net.time), () => { if (this.net === net) this._runNext(); }, true);
+  /** Start scripted action `item` at simulated time `at` (a daemon event: it never keeps `run()` alive by itself). A new call for the same item replaces the old one. */
+  _arm(item, at) {
+    const net = this.net, g = ++item.gen;
+    net._after(Math.max(0, at - net.time), () => { if (this.net === net && item.gen === g && !item.started && !item.dropped) this._start(item); }, true);
   }
-  /** Start the next scripted action on the live network. A PDU is injected (the next one starts a settle time after it ends), a `wait` is a
-   *  timer, anything else runs to completion where it stands (a cable event, a read of a table, a reload ...). */
-  _runNext() {
-    const net = this.net, a = this.queue.shift(); if (!a) return;
-    const after = delay => this._scheduleNext(net.time + delay);
+  /** `item` ended (or was dropped) and `delay` s later the action after it may start, unless that one has a start time of its own. */
+  _chain(item, delay) {
+    const next = this.items[item.i + 1];
+    if (!next || next.started || next.dropped) return;
+    next.freeAt = this.net.time + delay;
+    if (next.a.at === undefined) this._arm(next, next.freeAt);
+  }
+  /** Start a scripted action on the live network. A PDU is injected (the next one starts a settle time after it ends), a `wait` is a timer,
+   *  anything else runs to completion where it stands (a cable event, a read of a table, a reload ...). */
+  _start(item) {
+    const net = this.net, a = item.a;
+    item.started = true; this.queue = this.queue.filter(x => x !== item);
+    const after = delay => this._chain(item, delay);
     try {
       if (canPause(a)) this.inject(a, () => after(a.settle ?? 1));
       else if (a.do === "wait") {
-        const k = this.actions.length, rec = {k, action: a, result: null, summary: describePending(a), pending: true, end: 0, first: this.steps.length, last: this.steps.length - 1, count: 0, frames: {}, tail: [], lost: 0};
+        const k = this.actions.length, rec = {k, action: a, start: net.time, result: null, summary: describePending(a), pending: true, end: 0, first: this.steps.length, last: this.steps.length - 1, count: 0, frames: {}, tail: [], lost: 0};
         this.actions.push(rec);
         net._after(a.seconds, () => {
           if (this.net !== net) return;
@@ -190,6 +214,19 @@ export class Live {
       } else { this.run(a); after(0); }
     } catch (e) { this.scriptError = String(e.message || e); after(0); }
     this.publish();
+  }
+  /** The learner edited scripted action `i` (its start time, say): a copy that has not started yet follows the edit; one that has run keeps what it did
+   *  (the edit is in the project's actions and applies the next time the lab opens). Returns true when the running network took the edit. */
+  updateScript(i, action) {
+    const item = this.items[i];
+    if (!item || item.started || item.dropped || !this.net) return false;
+    item.a = action;
+    if (action.at !== undefined) this._arm(item, action.at);
+    else if (i === 0) this._arm(item, this.settleSeconds);
+    else if (item.freeAt !== null) this._arm(item, item.freeAt);
+    else item.gen++;   // it waits for the action before it to end
+    this.publish();
+    return true;
   }
 
   // ---------------------------------------------------------------- time
@@ -233,7 +270,7 @@ export class Live {
     if (!this.net) return;
     this.dirty = false; this.lastPublish = this.now();
     const routes = {}; for (const n of this.net.nodes.values()) routes[n.name] = routingTable(n);
-    this.sim = {actions: this.actions, steps: this.steps, truncated: false, dropped: this.dropped, routes, final: {}, t: this.net.time, live: true, scheduled: this.queue.length, scriptStart: this.settleSeconds || 0,
+    this.sim = {actions: this.actions, steps: this.steps, truncated: false, dropped: this.dropped, routes, final: {}, t: this.net.time, live: true, scheduled: this.queue.length, waiting: this.queue.map(x => ({i: x.i, action: x.a, at: x.a.at ?? null})), scriptStart: this.settleSeconds || 0,
       background: {action: {do: "background"}, summary: "The network running on its own (timers, protocols, DHCP, spanning tree)", tail: [], first: 0, last: -1}};
     this.onChange();
   }

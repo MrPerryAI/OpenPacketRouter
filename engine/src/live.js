@@ -8,12 +8,16 @@
 // tree re-elects) while every other device, the cables, the event queue, the clock and the frame counters keep running. What a device learned
 // and a restart would not lose in this model is carried over: ARP caches and MAC tables (for ports and addresses that still exist), NAT
 // translations, DHCP leases (server side) and addresses a DHCP client obtained, NTP and syslog logs, port security's secured addresses.
-// It refuses (ok: false) when the shape of the network changed: devices or cables added, removed or re-plugged, a device's kind changed.
+// A change of SHAPE is applied live too (liveshape.js): a cable added or removed, a device added or removed. Nothing restarts: the new cable comes
+// up, the removed one goes down as a pull does, a new device boots fresh, every other device keeps what it has learned. The result then carries
+// `shaped` (and `linkMap`: old cable number -> new number, -1 for a cable that is gone). It still refuses (ok: false) when it cannot do that without
+// guessing: a device's kind changed, a device renamed while cables changed, devices reordered.
 // `Network.reload` (network.js) is the same swap for a device restarting from its startup configuration, with carrier loss around it.
 
 import {withFactoryDefaults, attachManagement} from "./management.js";
 import {Network} from "./network.js";
 import {inSubnet, parseCidr} from "./addr.js";
+import {reshape, retune} from "./liveshape.js";
 
 const canon = v => Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canon(v[k])])) : v;
 const same = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));   // key order is not a change
@@ -31,9 +35,12 @@ const shutdownPatch = (net, before, now) => {
 
 export function applySpec(net, spec, {cut = new Set()} = {}) {
   spec = withFactoryDefaults(spec);
+  if (!net.spec) return {ok: false, reason: "the devices or cables changed"};
+  const shape = reshape(net, spec, {cut});
+  if (!shape.ok) return shape;
   const before = net.spec;
-  if (!before || before.nodes.length !== spec.nodes.length || before.links.length !== spec.links.length || before.nodes.some((n, i) => n.kind !== spec.nodes[i].kind))
-    return {ok: false, reason: "the devices or cables changed"};
+  if (before.nodes.length === spec.nodes.length && before.nodes.some((n, i) => n.kind !== spec.nodes[i].kind)) return {ok: false, reason: "a device's kind changed"};
+  if (before.nodes.length !== spec.nodes.length || before.links.length !== spec.links.length) return {ok: false, reason: "the devices or cables changed"};
   const renames = new Map();
   before.nodes.forEach((n, i) => { if (n.name !== spec.nodes[i].name) renames.set(n.name, spec.nodes[i].name); });
   if (renames.size > 1) return {ok: false, reason: "more than one device was renamed"};
@@ -44,11 +51,12 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
     if (!same(core(n), core(now))) changed.add(n.name);
     else if (!same(n.shutdown || [], now.shutdown || []) || !same(n.management ?? null, now.management ?? null)) light.add(n.name);
   });
+  const retuned = [];   // cables that stay but whose settings changed: applied to the cable in place, the devices at its ends keep running
   for (let j = 0; j < before.links.length; j++) {
     const [a, b, ...rest] = before.links[j], now = spec.links[j];
     if (rn(a) !== now[0] || rn(b) !== now[1]) return {ok: false, reason: "a cable was moved"};
     const mapped = rest.map(x => x && x.dce ? {...x, dce: rn(x.dce)} : x);
-    if (!same([rn(a), rn(b), ...mapped], now)) for (const ref of [a, b]) changed.add(ref.split(":")[0]);
+    if (!same([rn(a), rn(b), ...mapped], now)) retuned.push(j);
   }
   const swapped = [], patched = [];
   // A device whose only changes are interface shutdowns and management settings keeps running: a shut interface goes down (or comes back) and its
@@ -64,12 +72,13 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
     if (!same(was.management ?? null, now.management ?? null)) { const device = net.nodes.get(name) || net.aliases?.get(name); attachManagement(device.l3 || device, now.management, now.acl); }
     patched.push(name);
   }
-  const template = changed.size ? Network.fromSpec(spec) : null;
+  const template = changed.size || retuned.length ? Network.fromSpec(spec) : null;
   for (const name of changed) { swap(net, template, name, spec); swapped.push(renames.get(name) ?? name); }
+  for (const j of retuned) retune(net, net.links[j], template.links[j]);
   net.spec = spec;
   if (template) net.consoles = template.consoles;
   net.syncAdmin(cut, true);
-  return {ok: true, swapped, patched};
+  return {ok: true, swapped, patched, ...(shape.shaped ? {shaped: true, added: shape.added, removed: shape.removed, linkMap: shape.linkMap} : {})};
 }
 
 function swap(net, template, name, spec) {

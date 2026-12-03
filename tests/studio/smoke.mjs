@@ -68,6 +68,7 @@ try {
   const listed = await page.$$eval("#examples option[value]:not([value=''])", o => o.length);
   check(listed === labs.length, "every lab in examples/ is in the dropdown", `${listed} listed, ${labs.length} folders`);
 
+  await page.goto(BASE + "?cold"); await page.waitForFunction(() => document.body.dataset.ready === "1");   // (the first lab is the one the page opened with: open it cold from the start, not warm and then flagged cold)
   await page.evaluate(() => { window.__oprWarmStart = false; });   // every lab opens COLD (t = 0, devices just powered on), then the check waits for it to come up and run its script
   for (const [i, lab] of (await page.evaluate(() => window.studio.S.examples.map(e => e.id))).entries()) {
     await page.selectOption("#examples", String(i));
@@ -1193,6 +1194,76 @@ try {
   await page.click("#modeRealtime");
   await page.evaluate(() => window.studio.advance(3));   // (the test's manual clock stands in for a few seconds of real time)
   check(await page.evaluate(n => !window.studio.S.sim.actions[n].pending && window.studio.S.sim.actions[n].result.ok, n1), "switching to Realtime lets the PDU in flight finish");
+  // === p2b: topology edits apply live; a console ping does not block in Simulation; a scripted action may carry a start time (`at`) ===
+  const SHOTS_B = "/private/tmp/claude-501/-Users-dirt/b9da1676-5829-4ce6-bcc0-27ef6a89128b/scratchpad/v2-shots/parity-p2b-live"; fs.mkdirSync(SHOTS_B, {recursive: true});
+  // adding a cable to a converged ring: the clock does not reset, the MAC tables survive, the new port goes listening -> learning -> forwarding / blocking
+  await page.goto(BASE + "?lab=loop-with-stp&cold"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await page.evaluate(() => {
+    const full = JSON.parse(window.studio.specJson()), line = JSON.parse(JSON.stringify(full));
+    line.links = line.links.filter(l => !(l[0] === "SW3:p2" && l[1] === "SW1:p2")); window.__full = full;
+    window.studio.load(line, []);
+  });
+  await page.evaluate(() => window.studio.advance(40));
+  await page.evaluate(() => { window.studio.addPdu({src: "PC1", dst: "10.0.0.2", proto: "ping"}); window.studio.advance(5); });
+  const live0 = await page.evaluate(() => { const net = window.studio.liveNetwork(); window.__net = net; return {t: net.time, macs: net.node("SW1").table.size, ports: Object.values(window.studio.S.an.ports)}; });
+  check(live0.macs > 0 && live0.ports.every(p => p === "forwarding" || p === "blocking"), "a converged line of three switches with MAC entries learned", JSON.stringify(live0));
+  await page.screenshot({path: path.join(SHOTS_B, "ring-before-cable.png")});
+  await page.evaluate(() => window.studio.edit(window.__full, [], true));   // the cable SW3:p2 - SW1:p2 is plugged in
+  const live1 = await page.evaluate(() => { const net = window.studio.liveNetwork(); return {same: net === window.__net, t: net.time, macs: net.node("SW1").table.size, st: net.node("SW3").stp.ports.get("p2").state, tick: window.studio.S.clock.t}; });
+  check(live1.same && live1.t === live0.t && live1.tick === live0.t, "adding a cable does not restart the network: same network, the clock did not reset", JSON.stringify(live1));
+  check(live1.macs >= live0.macs, "...and the switches keep their MAC tables", `${live0.macs} -> ${live1.macs}`);
+  const seen = new Set(); for (let i = 0; i < 12; i++) { await page.evaluate(() => window.studio.advance(1)); seen.add(await page.evaluate(() => window.studio.liveNetwork().node("SW3").stp.ports.get("p2").state)); if (i === 1) await page.screenshot({path: path.join(SHOTS_B, "ring-new-port-listening.png")}); }
+  check(seen.has("listening") && seen.has("learning") && (seen.has("forwarding") || seen.has("blocking")), "...the new port goes through listening and learning to forwarding or blocking", [...seen].join(","));
+  await page.evaluate(() => window.studio.advance(20));
+  const bl = await page.evaluate(() => ({dots: document.querySelectorAll(".port-dot.blocking").length, ports: window.studio.S.an.ports, t: window.studio.S.clock.t}));
+  check(Object.values(bl.ports).filter(p => p === "blocking").length === 1, "...and once settled the ring has exactly one blocking port", JSON.stringify(bl));
+  await page.screenshot({path: path.join(SHOTS_B, "ring-after-cable.png")});
+  // removing a cable goes down like a pull; removing and adding a device keep the rest running
+  const idx = await page.evaluate(() => window.studio.S.spec.links.findIndex(l => l[0] === "SW1:p1"));
+  await page.evaluate(i => window.studio.deleteLink(i), idx);
+  const live2 = await page.evaluate(() => { const net = window.studio.liveNetwork(); return {same: net === window.__net, links: net.links.length, spec: window.studio.S.spec.links.length, up: net.node("SW1").ifaces.p1.link === null}; });
+  check(live2.same && live2.up && live2.links === live2.spec, "deleting a cable pulls it on the running network (no restart)", JSON.stringify(live2));
+  await page.evaluate(() => window.studio.deleteNode("PC2"));
+  check(await page.evaluate(() => { const net = window.studio.liveNetwork(); return net === window.__net && !net.nodes.has("PC2") && net.nodes.has("PC1"); }), "deleting a device powers it off on the running network");
+  const added = await page.evaluate(() => window.studio.addDevice("host"));
+  check(await page.evaluate(n => { const net = window.studio.liveNetwork(); return net === window.__net && net.nodes.has(n); }, added), "adding a device boots it on the running network", added);
+  await page.screenshot({path: path.join(SHOTS_B, "ring-after-edits.png")});
+
+  // a console ping in Simulation does not block: lines appear as the learner steps Forward
+  await page.goto(BASE + "?lab=rip-chain&cold"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await page.click("#modeSim"); await page.evaluate(() => window.studio.advance(200));
+  const cp0 = await page.evaluate(() => { const t = window.studio.S.clock.t; window.studio.runInConsole("H1", "ping 10.3.0.10 repeat 2"); return {t, t1: window.studio.S.clock.t, log: window.studio.S.sessions.get("H1").log}; });
+  check(cp0.t === cp0.t1 && /Sending 2 ICMP echo requests to 10\.3\.0\.10/.test(cp0.log) && !/Reply from/.test(cp0.log), "Simulation: a console ping returns at once, the network stays paused, no reply yet", cp0.log.slice(-90));
+  await page.screenshot({path: path.join(SHOTS_B, "console-ping-sim-start.png")});
+  const logOf = () => page.evaluate(() => window.studio.S.sessions.get("H1").log);
+  let kk = 0, mid = null; while (!/2 sent, 2 answered/.test(await logOf()) && kk++ < 400) { await page.click("#step"); if (mid === null && /Reply from/.test(await logOf())) { mid = await logOf(); await page.screenshot({path: path.join(SHOTS_B, "console-ping-sim-first-reply.png")}); } }
+  const done = await logOf();
+  check(mid !== null && !/2 sent/.test(mid) && (done.match(/Reply from 10\.3\.0\.10/g) || []).length === 2 && /ping 10\.3\.0\.10: 2 sent, 2 answered/.test(done), "...the replies appear one by one as Forward steps, then the summary", `${kk} Forwards`);
+  const cp1 = await page.evaluate(() => { const n = window.studio.S.sim.actions.length; return {n, pending: window.studio.S.sim.actions.filter(a => a.pending).length}; });
+  check(cp1.pending === 0, "...and both echo requests are recorded as actions that have ended");
+  const tr = await page.evaluate(() => { window.studio.runInConsole("H1", "traceroute 10.3.0.10"); return window.studio.S.sessions.get("H1").log; });
+  check(/Route to 10\.3\.0\.10/.test(tr) && !/Destination/.test(tr), "traceroute in Simulation does not block either");
+  let kt = 0; while (!/Destination 10\.3\.0\.10 reached/.test(await logOf()) && kt++ < 600) await page.click("#step");
+  check(/Destination 10\.3\.0\.10 reached/.test(await logOf()) && /\n\s+1  /.test(await logOf()), "...its hop lines and verdict arrive as the network is stepped", `${kt} Forwards`);
+  await page.click("#modeRealtime");
+  const rt = await page.evaluate(() => { window.studio.runInConsole("H1", "ping 10.3.0.10"); const log = window.studio.S.sessions.get("H1").log; return log.slice(log.lastIndexOf("ping 10.3.0.10\n")); });
+  check(/Reply from 10\.3\.0\.10: time/.test(rt) && /1 sent, 1 answered/.test(rt), "Realtime: the console ping still runs to completion at once", rt.slice(-160));
+
+  // a scripted action with a start time: the list says when, the Start times box edits it
+  await page.goto(BASE + "?lab=vlans&cold"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await page.evaluate(() => { window.studio.load({version: 1, nodes: [{name: "A", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}, {name: "B", kind: "host", ifaces: {eth0: "10.0.0.2/24"}}], links: [["A:eth0", "B:eth0"]]},
+    [{do: "ping", src: "A", dst: "10.0.0.2", at: 30}, {do: "ping", src: "A", dst: "10.0.0.2"}]); });
+  check(await page.evaluate(() => window.studio.S.clock.t === 0 && window.studio.S.sim.scheduled === 2 && /at t = 30 s/.test(document.querySelector("[data-scheduled]").textContent)), "a cold lab shows an action with `at` as starting at that time");
+  await page.locator("#startBox summary").click();
+  check(await page.inputValue("#at0") === "30" && await page.inputValue("#at1") === "", "the Start times box shows each action's time (empty = after the previous one)");
+  await page.screenshot({path: path.join(SHOTS_B, "actions-start-times.png")});
+  await page.fill("#at0", "12"); await page.press("#at0", "Enter");
+  check(await page.evaluate(() => window.studio.S.actions[0].at === 12 && /at t = 12 s/.test(document.querySelector("[data-scheduled]").textContent)), "editing the time moves the action that has not started yet");
+  await page.evaluate(() => window.studio.advance(12.5));
+  check(await page.evaluate(() => window.studio.S.sim.actions.length === 1 && Math.abs(window.studio.S.sim.actions[0].start - 12) < 0.05), "the action starts at the time it was given", await page.evaluate(() => String(window.studio.S.sim.actions[0]?.start)));
+  await page.fill("#at1", "-3"); await page.press("#at1", "Enter");
+  check(/Start time is a number of seconds/.test(await page.textContent("#errors")), "an invalid start time is refused with a reason");
+
   // IP phone (engine/src/phone.js, teaching model): its own palette button, no interfaces in the spec, a device window with the voice VLAN and address
   await page.goto(BASE + "?lab=voice-vlan"); await page.waitForFunction(() => document.body.dataset.ready === "1");
   await page.evaluate(() => window.studio.openDeviceWindow("PHONE1", "Physical"));
