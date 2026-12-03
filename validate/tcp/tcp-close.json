@@ -1,7 +1,7 @@
 {
   "version": 1,
   "name": "TCP close with the FIN lost",
-  "about": "C writes 2896 bytes to a discard service on S and closes at once, through a switch whose port toward S queues 1560 bytes: both data segments get through (one on the wire, one queued), the FIN finds the queue full and is dropped. Linux keeps the FIN in the send queue and sends it again after the 200 ms retransmission timeout; S then acknowledges it and closes.",
+  "about": "C writes 2896 bytes to a discard service on S and closes at once, through a switch whose port toward S queues 1560 bytes: both data segments get through (one on the wire, one queued), the FIN finds the queue full and is dropped. The port is slow (100 kbit/s, about 120 ms to send the queued segment) so that the FIN still finds the queue full when the Linux sender is held up for a few milliseconds between its segments, as on a loaded machine; at 10 Mbit/s the queue drained in about 1 ms and the FIN sometimes got through. Linux keeps the FIN in the send queue and sends it again after the 200 ms retransmission timeout; S then acknowledges it and closes.",
   "nodes": [
     {
       "name": "SW",
@@ -40,7 +40,7 @@
       0,
       {
         "shape": {
-          "rate": "10mbit",
+          "rate": "100kbit",
           "burst": 1700,
           "limit": 1560
         }
