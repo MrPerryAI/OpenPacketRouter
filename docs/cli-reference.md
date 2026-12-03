@@ -180,7 +180,8 @@ Access and trunk ports, spanning tree. Common industry syntax.
 | `no switchport access vlan` | interface | switches | Convert to a routed port (unsupported on this switch model). With `access`: Put the port back in VLAN 1. |
 | `no switchport trunk native vlan` | interface | switches | Convert to a routed port (unsupported on this switch model). With `native`: Use the default native VLAN again. |
 | `no switchport mode` | interface | switches | Convert to a routed port (unsupported on this switch model). With `mode`: Forget this port's VLAN settings. |
-| `channel-group NUMBER mode active` | interface | switches | Bundle this port with others into a port-channel (LACP, 802.3ad). With `mode`: How the channel is negotiated; `active`: Send LACPDUs (the only mode the engine models). |
+| `channel-group NUMBER mode active` | interface | switches | Bundle this port with others into a port-channel (LACP, 802.3ad). With `mode`: How the channel is negotiated; `active`: Send LACPDUs and start the exchange. |
+| `channel-group NUMBER mode passive` | interface | switches | Bundle this port with others into a port-channel (LACP, 802.3ad). With `mode`: How the channel is negotiated; `passive`: Answer LACPDUs but never start the exchange: bundles with an active partner; two passive ends never bundle. |
 | `no channel-group` | interface | switches | Undo a setting. With `channel-group`: Take this port out of its port-channel. |
 | `lacp rate fast` | interface | switches | LACP settings of a port-channel. With `rate`: How often the peer should send LACPDUs; `fast`: Every second (default: every 30 seconds). |
 | `lacp rate slow` | interface | switches | LACP settings of a port-channel. With `rate`: How often the peer should send LACPDUs; `slow`: Every 30 seconds (the default). |
@@ -494,6 +495,7 @@ Show commands. Use | json or filter output with | include, | exclude, | begin an
 | `show storm-control` | user, privileged | switches | Broadcast limits per switch port, and how many frames each let through or dropped |
 | `show monitor` | user, privileged | switches | Show device state. With `monitor`: Port mirroring sessions: destination and source ports. |
 | `show etherchannel summary` | user, privileged | switches | Port-channels (link aggregation). With `summary`: One line per channel, with the state of each member port. |
+| `show lacp neighbor` | user, privileged | switches | Link aggregation control protocol. With `neighbor`: What each member port has heard from its partner: system, key, port, state, how long ago. |
 | `show spanning-tree` | user, privileged | switches | Root bridge, port roles and states |
 | `show spanning-tree interface IFNAME` | user, privileged | switches | Root bridge, port roles and states. With `interface`: One port. |
 | `show vlan id VLAN` | user, privileged | switches | VLANs. With `id`: One VLAN. |

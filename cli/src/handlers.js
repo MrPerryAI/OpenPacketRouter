@@ -324,13 +324,17 @@ export const HANDLERS = {
   "stp.port.unset": (ctx, args, leaf) => { const c = M.stpPort(ctx.model, curIface(ctx).config.name, false); if (c) delete c[leaf]; },
 
   // ---- link aggregation (LACP): channel-group N mode active on a member port makes interface PoN
-  "lag.join": (ctx, [n]) => {
+  "lag.join": (ctx, [n], mode = "active") => {
     const ifc = curIface(ctx); need(!M.isLagName(ifc.config.name), "A port-channel cannot join a channel");
-    const id = `Po${n}`; const po = M.iface(ctx.model, id); po.config.type = "ieee8023adLag"; po.aggregation = {config: {"lag-type": "LACP"}};
+    const id = `Po${n}`;
+    const others = Object.values(M.interfaces(ctx.model)).filter(i => M.lagOf(i) === id && i !== ifc);
+    need(others.every(i => (i["openpacketrouter:channel-mode"] ?? "active") === mode), `The other members of ${id} use mode ${mode === "active" ? "passive" : "active"}: every member of a channel must use the same mode`);
+    if (mode === "passive") ifc["openpacketrouter:channel-mode"] = "passive"; else delete ifc["openpacketrouter:channel-mode"];
+    const po = M.iface(ctx.model, id); po.config.type = "ieee8023adLag"; po.aggregation = {config: {"lag-type": "LACP"}};
     M.setLag(ifc, id);
   },
   "lag.leave": ctx => {
-    const ifc = curIface(ctx), id = M.lagOf(ifc); M.clearLag(ifc);
+    const ifc = curIface(ctx), id = M.lagOf(ifc); M.clearLag(ifc); delete ifc["openpacketrouter:channel-mode"];
     if (id && !Object.values(M.interfaces(ctx.model)).some(i => M.lagOf(i) === id)) { delete M.interfaces(ctx.model)[id]; if (ctx.model.lacp) delete ctx.model.lacp.interfaces.interface[id]; }
   },
   "lag.rate": (ctx, args, rate) => {

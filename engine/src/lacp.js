@@ -8,6 +8,9 @@
 //   - frames the switch sends out the channel go out ONE member chosen by the transmit hash (layer2: the last
 //     bytes of the source and destination MAC and the EtherType, like bond xmit_hash_policy layer2);
 //   - frames arriving on a member that is collecting are handled as arriving on the channel.
+// Passive mode (teaching model: follows the published standard / documented behaviour, not compared with the kernel): a passive channel's actor state
+// has LACP_Activity clear, its default partner state is passive too, and it never sends a LACPDU until a partner that is active has been heard
+// (802.1AX transmit machine: no transmission when neither side is active). So passive/passive never bundles and active/passive does.
 // Not modeled: partners other than a single peer switch (several aggregators compete only in the simplest way:
 // the first partner heard wins, the rest wait in standby), LACP passive mode, min_links, layer2+3/layer3+4 hashing,
 // per-port LACP priorities other than the default.
@@ -27,16 +30,16 @@ export function hashLayer2(f, n) {
 }
 
 const info = (sysPrio, sys, key, portPrio, port, state) => ({sysPrio, sys, key, portPrio, port, state});
-const defaultPartner = () => info(SYS_PRIO, "00:00:00:00:00:00", 1, PORT_PRIO, 1, ACT | TIMEOUT);
+const defaultPartner = (passive = false) => info(SYS_PRIO, "00:00:00:00:00:00", 1, PORT_PRIO, 1, passive ? TIMEOUT : ACT | TIMEOUT);   // (the default partner is assumed active, unless we are passive)
 
 /** A port-channel on a Switch: the logical port `name`, made of the cabled interfaces `ports`. */
 export class Channel {
-  constructor(sw, name, ports, {rate = "slow"} = {}) {
-    this.sw = sw; this.net = sw.net; this.name = name; this.rate = rate; this.started = false;
+  constructor(sw, name, ports, {rate = "slow", mode = "active"} = {}) {
+    this.sw = sw; this.net = sw.net; this.name = name; this.rate = rate; this.mode = mode; this.passive = mode === "passive"; this.started = false;
     this.members = ports.map((p, i) => ({
       name: p, no: i + 1, up: false, enabled: false, begin: true, rx: "initialize", periodic: "none", mux: "detached",
       ntt: false, selected: false, matched: false, ready: false, readyN: false, standby: false,
-      actor: ACT | AGG | (rate === "fast" ? TIMEOUT : 0), partner: defaultPartner(),
+      actor: (this.passive ? 0 : ACT) | AGG | (rate === "fast" ? TIMEOUT : 0), partner: defaultPartner(this.passive),
       rxTimer: 0, perTimer: 0, muxTimer: 0, txTimer: 0, txLast: 0,
     }));
     this.byName = new Map(this.members.map(m => [m.name, m]));
@@ -63,13 +66,13 @@ export class Channel {
   }
   _up(m) {
     m.up = true; m.enabled = true; m.begin = true; m.rx = "initialize"; m.mux = "detached"; m.selected = false; m.matched = false;
-    m.actor = ACT | AGG | (this.rate === "fast" ? TIMEOUT : 0); m.partner = defaultPartner(); m.ntt = false; m.txTimer = 0;
+    m.actor = (this.passive ? 0 : ACT) | AGG | (this.rate === "fast" ? TIMEOUT : 0); m.partner = defaultPartner(this.passive); m.ntt = false; m.txTimer = 0;
     m.perTimer = 0; m.muxTimer = 0; m.readyN = false; m.ready = false; m.standby = false; m.periodic = "none";
     m.ntt = true;   // the mux machine's first state (detached) asks for a LACPDU
   }
   _down(m) {
     m.up = false; m.enabled = false; m.selected = false; m.matched = false; m.actor &= ~(SYNC | COLL | DIST); m.rx = "port_disabled"; m.mux = "detached";
-    m.periodic = "none"; m.perTimer = 0; m.muxTimer = 0; m.readyN = false; m.ready = false; m.ntt = false; m.partner = defaultPartner();
+    m.periodic = "none"; m.perTimer = 0; m.muxTimer = 0; m.readyN = false; m.ready = false; m.ntt = false; m.partner = defaultPartner(this.passive);
     if (this.agg && !this.members.some(x => x.selected)) this.agg = null;
   }
 
@@ -89,12 +92,12 @@ export class Channel {
     if (up !== !!this._treeUp) { this._treeUp = up; this.sw.stp?.linkChange(this.name, up); }
   }
   _record(m, a) {   // the actor information of a received LACPDU becomes the partner information (record_pdu)
-    m.partner = info(a.sysPrio, a.sys, a.key, a.portPrio, a.port, a.state);
+    m.partner = info(a.sysPrio, a.sys, a.key, a.portPrio, a.port, a.state); m.heardAt = this.net.time;
   }
   _rxMachine(m, pdu) {
     if (m.begin) { m.begin = false; m.rx = "initialize"; }
     if (m.rx === "initialize") {   // record_default: no partner known yet
-      m.partner = defaultPartner(); m.actor |= DEFAULTED; m.actor &= ~EXPIRED; m.selected = false; m.matched = false;
+      m.partner = defaultPartner(this.passive); m.actor |= DEFAULTED; m.actor &= ~EXPIRED; m.selected = false; m.matched = false;
       m.rx = "port_disabled";
     }
     if (m.rx === "port_disabled") {
@@ -117,7 +120,7 @@ export class Channel {
     if (m.rxTimer && !--m.rxTimer) {
       if (m.rx === "current") { m.rx = "expired"; m.matched = false; m.partner.state &= ~SYNC; m.partner.state |= TIMEOUT; m.rxTimer = SHORT_TO; m.actor |= EXPIRED; }
       else if (m.rx === "expired") {   // defaulted: forget the partner
-        m.rx = "defaulted"; m.partner = defaultPartner(); m.actor |= DEFAULTED; m.actor &= ~EXPIRED; m.selected = false; m.matched = false;
+        m.rx = "defaulted"; m.partner = defaultPartner(this.passive); m.actor |= DEFAULTED; m.actor &= ~EXPIRED; m.selected = false; m.matched = false;
       }
     }
   }
@@ -169,6 +172,7 @@ export class Channel {
   }
   _actorInfo(m) { return info(SYS_PRIO, this.mac, KEY, PORT_PRIO, m.no, m.actor); }
   _tx(m) {
+    if (!(m.actor & ACT) && !(m.partner.state & ACT)) return;   // passive and the partner is not active either (or not heard yet): nothing to send
     if (m.txTimer && !--m.txTimer) {
       if (m.ntt) { this._send(m); m.ntt = false; }
       m.txTimer = TX_GAP;
@@ -188,6 +192,6 @@ export class Channel {
   /** Can a data frame arriving on member `p` be accepted? Only collecting members deliver. */
   collecting(p) { const m = this.byName.get(p); return !!(m && m.up && (m.actor & COLL)); }
   describe() {
-    return {name: this.name, rate: this.rate, mac: this.mac, members: this.members.map(m => ({port: m.name, number: m.no, up: m.up, state: m.actor, partner: {...m.partner}, mux: m.mux, rx: m.rx, aggregated: !!(m.actor & DIST)}))};
+    return {name: this.name, rate: this.rate, mode: this.mode, mac: this.mac, members: this.members.map(m => ({port: m.name, number: m.no, up: m.up, state: m.actor, partner: {...m.partner}, mux: m.mux, rx: m.rx, aggregated: !!(m.actor & DIST), standby: !!m.standby, heardAgo: m.heardAt === undefined ? null : Math.round((this.net.time - m.heardAt) * 10) / 10}))};
   }
 }

@@ -78,3 +78,30 @@ test("spec validator: channels need cabled, unshared ports (spanning tree over a
   assert.match(bad(s => { s.nodes[0].channels = {Po1: {}}; }), /needs "ports"/);
   assert.equal(validateSpec(spec()).errors.length, 0);
 });
+
+// LACP active / passive (teaching model: 802.1AX says no LACPDU is sent when neither side is active)
+const modes = (a, b) => { const s = spec(); s.nodes[0].channels.Po1.mode = a; s.nodes[1].channels.Po1.mode = b; return s; };
+for (const [a, b, bundles] of [["active", "active", true], ["active", "passive", true], ["passive", "active", true], ["passive", "passive", false]]) {
+  test(`LACP ${a}/${b}: ${bundles ? "bundles" : "never bundles"}`, () => {
+    const net = Network.fromSpec(modes(a, b)); const seen = pdus(net); net.run(12);
+    const ms = members(net);
+    if (bundles) { for (const m of [...ms, ...members(net, "S2")]) { assert.equal(m.aggregated, true); assert.equal(m.state & 0x3c, 0x3c); } assert.equal(ping(net, "A", "10.0.0.2").ok, true); }
+    else { assert.equal(seen.length, 0, "no LACPDU is ever sent when both ends are passive"); for (const m of ms) assert.equal(m.aggregated, false); }
+    assert.equal(net.node("S1").channels.get("Po1").describe().mode, a);
+  });
+}
+
+test("LACP passive: the passive end stays silent until the active end speaks, and its actor state has no activity bit", () => {
+  const net = Network.fromSpec(modes("passive", "active")); const seen = pdus(net); net.run(0.5);
+  assert.ok(seen[0].cable.startsWith("S2:"), "the active end speaks first; the passive one only answers");
+  assert.equal(seen.filter(x => x.cable.startsWith("S1:")).every(x => (x.p & 1) === 1), true, "every PDU the passive end sends already carries the active partner's state");
+  net.run(8);
+  const s1 = seen.filter(x => x.cable === "S1:p3"); assert.ok(s1.length >= 3); assert.equal(s1[0].a & 1, 0, "passive actor: LACP_Activity clear");
+  assert.equal(s1[0].p & 1, 1, "it has by then recorded the active partner");
+});
+
+test("LACP passive: spec validator accepts active/passive only", () => {
+  const bad = f => { const s = spec(); f(s); return validateSpec(s).errors.map(e => e.message).join("\n"); };
+  assert.match(bad(s => { s.nodes[0].channels.Po1.mode = "on"; }), /mode is "active"/);
+  assert.equal(bad(s => { s.nodes[0].channels.Po1.mode = "passive"; }), "");
+});

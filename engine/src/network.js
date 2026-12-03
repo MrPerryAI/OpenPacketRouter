@@ -818,7 +818,7 @@ export class Network {
       if (iface && !iface.link) iface.ethernet = settings;
     }
     for (const [from, to] of spec.consoles || []) net.consoles.push({from, to});
-    for (const n of spec.nodes) if (n.kind === "switch") for (const [name, c] of Object.entries(n.channels || {})) net.node(n.name).addChannel(name, c.ports, {rate: c.rate});
+    for (const n of spec.nodes) if (n.kind === "switch") for (const [name, c] of Object.entries(n.channels || {})) net.node(n.name).addChannel(name, c.ports, {rate: c.rate, mode: c.mode});
     // shutdown: an SVI or a router/host/server interface is administratively down; a port-channel drops everything (as a blocked port does)
     for (const n of spec.nodes) for (const name of n.shutdown || []) {
       const d = net.node(n.name);

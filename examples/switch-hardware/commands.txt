@@ -6,6 +6,8 @@
 hostname SW1
 ! hardware model S24 (fixed ports; not a command)
 !
+spanning-tree mode stp
+!
 interface FastEthernet0/1
 !
 interface FastEthernet0/2

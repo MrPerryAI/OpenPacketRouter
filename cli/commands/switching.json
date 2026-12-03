@@ -28,7 +28,9 @@
      "help": {"mode": "Forget this port's VLAN settings"}},
 
     {"modes": ["config-if"], "kinds": ["switch"], "syntax": "channel-group NUMBER mode active", "args": {"NUMBER": "uint:1-64"}, "handler": "lag.join",
-     "help": {"channel-group": "Bundle this port with others into a port-channel (LACP, 802.3ad)", "NUMBER": "Channel number: makes interface Po<NUMBER>", "mode": "How the channel is negotiated", "active": "Send LACPDUs (the only mode the engine models)"}},
+     "help": {"channel-group": "Bundle this port with others into a port-channel (LACP, 802.3ad)", "NUMBER": "Channel number: makes interface Po<NUMBER>", "mode": "How the channel is negotiated", "active": "Send LACPDUs and start the exchange"}},
+    {"modes": ["config-if"], "kinds": ["switch"], "syntax": "channel-group NUMBER mode passive", "args": {"NUMBER": "uint:1-64"}, "handler": "lag.join:passive",
+     "help": {"channel-group": "Bundle this port with others into a port-channel (LACP, 802.3ad)", "NUMBER": "Channel number: makes interface Po<NUMBER>", "mode": "How the channel is negotiated", "passive": "Answer LACPDUs but never start the exchange: bundles with an active partner; two passive ends never bundle"}},
     {"modes": ["config-if"], "kinds": ["switch"], "syntax": "no channel-group", "handler": "lag.leave",
      "help": {"no": "Undo a setting", "channel-group": "Take this port out of its port-channel"}},
     {"modes": ["config-if"], "kinds": ["switch"], "syntax": "lacp rate fast", "handler": "lag.rate:fast",

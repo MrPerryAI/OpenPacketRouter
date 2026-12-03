@@ -11,6 +11,7 @@ import {MANAGEMENT_SHOWS, publicConfig} from "./management.js";
 import {INVENTORY_SHOWS} from "./inventory.js";
 import {PORTSEC_SHOWS, withLearnedSticky} from "./portsec.js";
 import {PVST_SHOWS, pvstInterfaceText} from "./pvst.js";
+import {L2SEC_SHOWS} from "./l2sec.js";
 
 const pad = (s, n) => String(s ?? "").padEnd(n);
 const table = (head, rows) => {
@@ -40,6 +41,7 @@ export const SHOWS = {
   ...INVENTORY_SHOWS,
   ...PORTSEC_SHOWS,
   ...PVST_SHOWS,
+  ...L2SEC_SHOWS,
   "show.trunks": ctx => {
     const json = switchports(ctx).filter(p => p.mode === "trunk");
     return {json, text: json.length ? table(["Port", "Link", "Native VLAN", "Allowed VLANs"],
@@ -250,15 +252,6 @@ export const SHOWS = {
     const rows = all.map(([n, s]) => [n, s.destination || "(none)", Object.entries(s.sources).map(([p, d]) => `${p}(${d})`).join(" ") || "(none)"]);
     return {json: publicConfig(ctx.model).monitor, text: table(["Session", "Destination", "Sources"], rows)};
   },
-  "show.etherchannel": ctx => {
-    const ch = ctx.state().lacp || [];
-    if (!ch.length) return {json: [], text: "No port-channels on this switch (channel-group N mode active on two or more ports makes one)"};
-    // flags: P = bundled (collecting and distributing), w = waiting to be bundled, D = down
-    const flag = m => !m.up ? "D" : m.aggregated ? "P" : "w";
-    const rows = ch.map(c => [c.name, "LACP", c.rate, c.members.map(m => `${m.port}(${flag(m)})`).join(" ")]);
-    return {json: ch, text: "Flags: P bundled, w waiting, D down\n" + table(["Channel", "Protocol", "Rate", "Ports"], rows)};
-  },
-
   "show.spanning-tree": ctx => {
     const d = ctx.state().stp;
     if (!d) return {json: null, text: "Spanning tree is off on this switch"};
