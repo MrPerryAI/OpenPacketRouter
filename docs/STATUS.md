@@ -64,6 +64,11 @@ v1.0 is a free, CLI-first teaching simulator. An item is ticked only when its pu
 - **Logging and debug:** `engine/src/logbus.js`, commands in `cli/commands/logging.json`, `docs/cli-design.md` (Logging and debug). Teaching model: message identifiers follow `%FACILITY-SEVERITY-MNEMONIC`, texts are our own. RIP neighbours are "heard first / all routes timed out"; STP messages are port-state, topology and root changes (not per-role); DHCP "conflict" messages cover requests the server cannot honour (there is no ping-before-offer conflict detection yet).
 - **Not done:** header-based event filters, receive-only/device-only event rows, a cold-restart button, real-device timestamps from the NTP clock.
 
+## Phase 2b: live topology edits, streaming console ping, per-action start time (branch parity/p2b-live)
+- Topology edits apply live (`engine/src/liveshape.js`, called by `applySpec`): a cable added comes up (link-up messages, spanning tree on the new port from listening), a cable removed goes down as a pull does, a device added boots fresh, a device removed is powered off, a cable whose settings changed is retuned in place, a device that only gained a port keeps running. The clock does not reset, tables and adjacencies survive, scripted actions already run do not run again. Still rebuilds cold: a device changed kind, a rename together with cable changes, devices reordered.
+- Console `ping` and `traceroute` in Simulation mode do not block: each probe is a paused PDU, lines print as answers arrive while the learner steps Forward, then the summary / verdict. Realtime and the standalone CLI are unchanged (hooks `backend.streaming` / `backend.stream`).
+- Actions take `at` (seconds of network time). Studio: "Start times" box in the Actions panel; the first action without `at` still waits for the settle time, each next one for the previous to end. `runActions` honours `at` like `run_aging.mjs` steps do.
+
 ## Classic CLI syntax
 
 The CLI now accepts classic OSPF and RIP network statements, numbered ACLs, DHCP exclusions and
