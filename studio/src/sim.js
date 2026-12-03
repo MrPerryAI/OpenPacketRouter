@@ -29,6 +29,7 @@ export function frameKind(f) {
   if (f.type === "lacpdu") return "lacp";
   if (f.type === "arp") return "arp";
   if (f.type === "lldp") return "lldp";
+  if (f.type === "cdp" || f.type === "dtp") return f.type;   // neighbour discovery and trunk negotiation (engine/src/cdp.js, dtp.js)
   const p = f.ip;
   if (p.proto === "ospf") return "ospf";
   if (p.proto === "vrrp" || p.vrrp) return "vrrp";
@@ -54,6 +55,8 @@ export function describeFrame(f) {
   if (f.type === "bpdu") return f.bpdu.tcn ? `STP topology change notice${tag}` : `STP BPDU: root ${f.bpdu.root[1]}, cost ${f.bpdu.cost}${f.bpdu.tc ? ", topology change" : ""}${f.bpdu.tca ? ", change acknowledged" : ""}${tag}`;
   if (f.type === "lacpdu") return `LACPDU: port ${f.lacpdu.actor.port} state 0x${f.lacpdu.actor.state.toString(16)}, partner state 0x${f.lacpdu.partner.state.toString(16)}${tag}`;
   if (f.type === "lldp") return `LLDP: ${f.lldp.sysName} port ${f.lldp.portDescr}, TTL ${f.lldp.ttl} s${tag}`;
+  if (f.type === "cdp") return `CDP: ${f.cdp.deviceId} port ${f.cdp.portId}, holdtime ${f.cdp.holdtime} s${tag}`;
+  if (f.type === "dtp") return `DTP: ${f.dtp.status}, ${f.dtp.type}${tag}`;
   if (f.type === "arp") return (f.arp.op === "request" ? `ARP: who has ${f.arp.tpa}? tell ${f.arp.spa}` : `ARP: ${f.arp.spa} is at ${f.arp.sha}`) + tag;
   if (f.type === "ipv6") {
     const p = f.ip6, i = p.icmp || {};
@@ -99,7 +102,7 @@ export function convergeTime(spec) {
   let t = 0;
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.stp) t = Math.max(t, 2 * (n.stp.forwardDelay ?? 15) + (n.stp.maxAge ?? 20) + 1);
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.channels) t = Math.max(t, 6);   // LACP bundles the cables about 3 s after the switches start
-  for (const n of spec.nodes || []) { if (n.ospf) t = Math.max(t, 50); if (n.rip || n.ripng) t = Math.max(t, 40); if (n.lldp) t = Math.max(t, 3); }   // adjacencies, first RIP updates, first LLDPDUs
+  for (const n of spec.nodes || []) { if (n.ospf) t = Math.max(t, 50); if (n.rip || n.ripng) t = Math.max(t, 40); if (n.lldp) t = Math.max(t, 3); if (n.cdp || n.model) t = Math.max(t, 3); if (n.kind === "switch" && (n.model || Object.values(n.vlans || {}).some(c => c.mode && !c.nonegotiate))) t = Math.max(t, 6); }   // adjacencies, first RIP updates, first LLDPDUs
   return t;
 }
 

@@ -175,7 +175,10 @@ export function setVlan(spec, node, port, text) {
     if (!m) throw new Error('VLAN is a number (access) or "trunk 10,20" (optionally "native 1")');
     cfg = {trunk: m[1].split(/[\s,]+/).filter(Boolean).map(Number)}; if (m[2]) cfg.native = +m[2]; }
   if (cfg === null) { if (n.vlans) { delete n.vlans[port]; if (!Object.keys(n.vlans).length) delete n.vlans; } }
-  else { n.vlans = n.vlans || {}; n.vlans[port] = cfg; }
+  else {   // a port that negotiates (DTP) keeps its mode, nonegotiate and voice VLAN when its VLANs are edited
+    n.vlans = n.vlans || {}; const old = n.vlans[port] || {};
+    n.vlans[port] = old.mode ? {mode: old.mode, ...(old.nonegotiate ? {nonegotiate: true} : {}), ...cfg, ...(cfg.access !== undefined && old.voice !== undefined ? {voice: old.voice} : {})} : cfg;
+  }
   return s;
 }
 

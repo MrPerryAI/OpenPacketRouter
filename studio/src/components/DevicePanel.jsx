@@ -1,6 +1,7 @@
 // The device panel: every table a device has, at the current frame (or at rest). Tables are plain data -> <Table>.
 import {useStore, currentState, portState, openDeviceWindow, openConsole} from "../store.js";
 import {EditForm} from "./Editor.jsx";
+import {vlanLabel} from "../vlanview.js";
 
 const Table = ({head, rows}) => rows.length
   ? <table><thead><tr>{head.map(h => <th key={h}>{h}</th>)}</tr></thead>
@@ -66,7 +67,7 @@ function SwitchPanel({S, n, d}) {
   const left = m => m.stale ? "aged out (waiting for the collector)" : `${Math.max(0, Math.round(((d.aging ? d.aging.hold : 300) - m.age) * 10) / 10)} s`;
   const ports = [...new Set(S.spec.links.flat().filter(r => typeof r === "string" && r.startsWith(n.name + ":")).map(r => r.split(":")[1]))];
   const ports0 = S.spec.links.flat().filter(r => typeof r === "string" && r.startsWith(n.name + ":")).map(r => r.split(":")[1]);
-  const vlanCell = p => { const c = n.vlans[p] || {access: 1}; return c.access !== undefined ? `access ${c.access}` : `trunk ${c.trunk.join(",")}${c.native !== undefined ? ` native ${c.native}` : ""}`; };
+  const vlanCell = p => vlanLabel(n.vlans[p]);
   const bg = (n.stp && n.stp.bpduGuard) || {}, rg = (n.stp && n.stp.rootGuard) || {};
   const guard = (p, x) => bg[p] ? (x.state === "disabled" ? "BPDU guard: port disabled" : "BPDU guard") : rg[p] ? (x.state === "listening" ? "root guard: blocked" : "root guard") : "";
   const guarded = d.stp && Object.keys(d.stp.ports).some(p => bg[p] || rg[p]);

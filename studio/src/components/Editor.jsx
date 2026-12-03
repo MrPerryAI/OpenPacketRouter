@@ -4,6 +4,7 @@ import {useStore, armPlace, setDeviceModel, setTool, toolHint, editField, delete
 import {cabledPorts} from "../editor.js";
 import {CablePalette} from "./Cables.jsx";
 import {MODELS, modelNames} from "../../../engine/src/models.js";
+import {portVlan} from "../vlanview.js";
 
 export function Toolbar() {
   const S = useStore();
@@ -36,7 +37,7 @@ function Field({field, name, value, onCommit, ...rest}) {
 }
 
 export function EditForm({n, spec}) {
-  const vlanText = p => { const c = n.vlans && n.vlans[p]; return !c ? "" : c.access !== undefined ? String(c.access) : `trunk ${c.trunk.join(",")}${c.native !== undefined ? ` native ${c.native}` : ""}`; };
+  const vlanText = p => { const c = n.vlans && n.vlans[p]; if (!c) return ""; const v = portVlan(c); return v.trunk ? `trunk ${v.list.join(",")}${v.native !== undefined ? ` native ${v.native}` : ""}` : c.access !== undefined ? String(c.access) : ""; };
   return <>
     <h4>Edit</h4>
     <div className="edit">
