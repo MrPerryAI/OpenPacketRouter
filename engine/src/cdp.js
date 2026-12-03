@@ -8,7 +8,10 @@
 //   - A received frame fills the neighbour table, one entry per (local interface, device, remote port); an entry lives for the holdtime in the
 //     last frame. Carrier loss on an interface empties its entries at once. `clear cdp table` empties the table.
 //   - `cdp run` / `no cdp run` (the whole device), `cdp enable` / `no cdp enable` (one interface): a disabled interface neither sends nor listens.
-//   - Hosts and servers do not take part. A switch consumes CDP and never forwards it (as it does other link-local multicast).
+//   - Hosts and servers do not take part; an IP phone (phone.js) does. A switch that runs CDP consumes the frames; a switch that does not (`no cdp run`,
+//     or one with no CDP at all, such as a plain bridge) forwards them like any other multicast, as a real switch does. (`no cdp enable` on one interface
+//     only stops that interface speaking and listening; the frame is still consumed there.)
+//   - On a switch access port with a voice VLAN the frame carries it (`voiceVlan`), as a Cisco switch's does: this is how an IP phone learns its VLAN.
 //   - Serial interfaces do not carry it here (the engine's serial framing is IPv4 only).
 //
 // Spec: node key `cdp` on a router or switch: true | {timer, holdtime, disabled: [interface...]} runs it, false stops it. A device with a hardware
@@ -35,7 +38,7 @@ export class Cdp {
   constructor(node, cfg) {
     this.node = node; this.net = node.net;
     this.timer = cfg.timer; this.holdtime = cfg.holdtime; this.disabled = cfg.disabled || new Set();
-    this.hostname = cfg.hostname ?? node.name; this.platform = cfg.platform ?? `${SYS_DESCR} ${node.kind}`;
+    this.hostname = cfg.hostname ?? node.name; this.platform = cfg.platform ?? `${SYS_DESCR} ${node.kind}`; this.version = cfg.version;
     this.ports = new Map();           // ifname -> {timer, nbrs: Map(key -> entry)}
     this.counters = {out: 0, in: 0, invalid: 0};
     this.started = false;
@@ -68,7 +71,7 @@ export class Cdp {
     if (!this._up(port) || !this._enabled(port)) return;
     const n = this.node, i = n.ifaces[port], sw = n.kind === "switch";
     const info = {deviceId: this.hostname, portId: port, platform: this.platform, caps: this.capabilities(), address: this.address(), holdtime: this.holdtime,
-      version: `${SYS_DESCR} ${n.kind}`, ...(sw && n.vlans ? {nativeVlan: n.vcfg(port).pvid, duplex: "full"} : sw ? {duplex: "full"} : {})};
+      version: this.version ?? `${SYS_DESCR} ${n.kind}`, ...(sw && n.dtp?.oper(port) === "access" && n.dtp.cfg(port).voice ? {voiceVlan: n.dtp.cfg(port).voice} : {}), ...(sw && n.vlans ? {nativeVlan: n.vcfg(port).pvid, duplex: "full"} : sw ? {duplex: "full"} : {})};
     this.counters.out++;
     n.send(port, {type: "cdp", src: i.mac, dst: CDP_MAC, cdp: info});
   }
@@ -82,8 +85,9 @@ export class Cdp {
     if (d.holdtime === 0) { if (old) { p.nbrs.delete(key); this.log("cdp", `${port}: neighbour ${d.deviceId} gone (holdtime 0)`); } return; }
     const token = this._after(d.holdtime, () => { if (p.nbrs.get(key)?.token === token) { p.nbrs.delete(key); this.log("cdp", `${port}: neighbour ${d.deviceId} gone (holdtime expired)`); } });
     p.nbrs.set(key, {deviceId: d.deviceId, portId: d.portId, platform: d.platform, caps: [...(d.caps || [])], address: d.address ?? null, version: d.version, holdtime: d.holdtime,
-      nativeVlan: d.nativeVlan ?? null, duplex: d.duplex ?? null, expires: this.net.time + d.holdtime, token, since: this.net.time});
+      nativeVlan: d.nativeVlan ?? null, voiceVlan: d.voiceVlan ?? null, duplex: d.duplex ?? null, expires: this.net.time + d.holdtime, token, since: this.net.time});
     if (!old) this.log("cdp", `${port}: new neighbour ${d.deviceId} (${d.portId})`);
+    this.onFrame?.(port, d);
   }
   _clearPort(port, why) {
     const p = this.ports.get(port); if (!p) return;
@@ -96,7 +100,7 @@ export class Cdp {
   /** [{iface, deviceId, portId, platform, caps, address, version, holdtime, remaining, nativeVlan, duplex}] sorted by interface. */
   neighbors() {
     return [...this.ports].flatMap(([iface, p]) => [...p.nbrs.values()].map(e => ({iface, deviceId: e.deviceId, portId: e.portId, platform: e.platform, caps: e.caps, address: e.address, version: e.version,
-      holdtime: e.holdtime, remaining: Math.max(0, Math.round(e.expires - this.net.time)), nativeVlan: e.nativeVlan, duplex: e.duplex})))
+      holdtime: e.holdtime, remaining: Math.max(0, Math.round(e.expires - this.net.time)), nativeVlan: e.nativeVlan, voiceVlan: e.voiceVlan ?? null, duplex: e.duplex})))
       .sort((a, b) => a.iface < b.iface ? -1 : a.iface > b.iface ? 1 : a.deviceId < b.deviceId ? -1 : 1);
   }
   /** Interfaces CDP could use: [{iface, up, enabled}] (an interface with a cable). */

@@ -80,3 +80,30 @@ test("CDP: from a spec, a model switch runs it by default and cdp false stops it
   const a = Network.fromSpec(spec()); a.run(5); assert.equal(a.node("S").cdp.neighbors()[0].deviceId, "R"); assert.match(a.node("R").cdp.platform, /R2 branch router/);
   const b = Network.fromSpec(spec(false)); b.run(5); assert.equal(b.node("S").cdp, null); assert.equal(b.node("R").cdp.neighbors().length, 0);
 });
+const mid = swOpts => {
+  const net = new Network();
+  net.addRouter("R1", {ifaces: {e0: "10.0.0.1/24"}, cdp: cdp({hostname: "R1"})}); net.addRouter("R2", {ifaces: {e0: "10.0.0.2/24"}, cdp: cdp({hostname: "R2"})});
+  net.addSwitch("SW", swOpts); net.link("R1:e0", "SW:p1"); net.link("R2:e0", "SW:p2"); return net;
+};
+test("CDP: a switch that does not run CDP forwards the frames like any multicast, so the routers on either side see each other", () => {
+  const off = mid({vlans: {p1: {access: 10}, p2: {access: 10}}}); off.run(5);
+  assert.deepEqual(off.node("R1").cdp.neighbors().map(n => n.deviceId), ["R2"]); assert.deepEqual(off.node("R2").cdp.neighbors().map(n => n.deviceId), ["R1"]);
+  const plain = mid({}); plain.run(5); assert.deepEqual(plain.node("R1").cdp.neighbors().map(n => n.deviceId), ["R2"]);
+});
+test("CDP: a switch that runs CDP consumes them, so the routers do not see each other", () => {
+  const on = mid({vlans: {p1: {access: 10}, p2: {access: 10}}, cdp: cdp({hostname: "SW"})}); on.run(5);
+  assert.deepEqual(on.node("R1").cdp.neighbors().map(n => n.deviceId), ["SW"]); assert.deepEqual(on.node("R2").cdp.neighbors().map(n => n.deviceId), ["SW"]);
+});
+test("CDP: a model switch with cdp false (no cdp run) forwards; the default model switch consumes", () => {
+  const spec = cdp => ({version: 1, nodes: [{name: "S", kind: "switch", model: "S8", ...(cdp === undefined ? {} : {cdp}), vlans: {"FastEthernet0/1": {access: 10}, "FastEthernet0/2": {access: 10}}},
+    {name: "R1", kind: "router", model: "R2", ifaces: {"GigabitEthernet0/0": "10.0.0.1/24"}, cdp: true}, {name: "R2", kind: "router", model: "R2", ifaces: {"GigabitEthernet0/0": "10.0.0.2/24"}, cdp: true}],
+    links: [["R1:GigabitEthernet0/0", "S:FastEthernet0/1"], ["R2:GigabitEthernet0/0", "S:FastEthernet0/2"]]});
+  const a = Network.fromSpec(spec(false)); a.run(5); assert.deepEqual(a.node("R1").cdp.neighbors().map(n => n.deviceId), ["R2"]);
+  const b = Network.fromSpec(spec()); b.run(5); assert.deepEqual(b.node("R1").cdp.neighbors().map(n => n.deviceId), ["S"]);
+});
+test("CDP: a switch advertises its voice VLAN on an access port that has one", () => {
+  const net = new Network(); net.addSwitch("SW", {vlans: {p1: {access: 10, voice: 20}, p2: {access: 10}}, cdp: cdp({hostname: "SW"})});
+  net.addRouter("R1", {ifaces: {e0: "10.0.0.1/24"}, cdp: cdp({hostname: "R1"})}); net.addRouter("R2", {ifaces: {e0: "10.0.0.2/24"}, cdp: cdp({hostname: "R2"})});
+  net.link("R1:e0", "SW:p1"); net.link("R2:e0", "SW:p2"); net.run(5);
+  assert.equal(net.node("R1").cdp.neighbors()[0].voiceVlan, 20); assert.equal(net.node("R2").cdp.neighbors()[0].voiceVlan, null);
+});

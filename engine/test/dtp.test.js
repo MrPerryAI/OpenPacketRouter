@@ -112,3 +112,9 @@ test("spec: port mode keys are validated", () => {
   assert.match(errs({p1: {mode: "trunk", voice: 20}}), /voice VLAN belongs to an access port/); assert.match(errs({p1: {access: 10, voice: 10}}), /must differ/);
   assert.match(errs({p1: {}}), /needs "access" or "trunk"/);
 });
+test("DTP: a plain bridge (no VLAN awareness, so no DTP) forwards the frames like any multicast: two dynamic switches behind it still negotiate a trunk", () => {
+  const net = new Network();
+  net.addSwitch("S1", {vlans: {t: port("dynamic-desirable")}}); net.addSwitch("B", {}); net.addSwitch("S3", {vlans: {t: port("dynamic-desirable")}});
+  net.link("S1:t", "B:a"); net.link("B:b", "S3:t"); net.run(10);
+  assert.equal(net.node("S1").dtp.oper("t"), "trunk"); assert.equal(net.node("S3").dtp.oper("t"), "trunk");
+});
