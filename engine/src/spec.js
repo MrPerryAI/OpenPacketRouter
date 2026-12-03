@@ -475,7 +475,8 @@ export function validateSpec(spec) {
         for (const k of Object.keys(vlan)) if (!["mode", "access", "trunk", "native", "strictAllowed", "nonegotiate", "voice"].includes(k)) err(`${q}.${k}`, `node "${n.name}": unknown port key "${k}"`);
         if (vlan.mode !== undefined && !DTP_MODES.includes(vlan.mode)) err(`${q}.mode`, `node "${n.name}": mode is one of ${DTP_MODES.join(", ")}`);
         if (vlan.mode === undefined && (vlan.access === undefined) === (vlan.trunk === undefined)) err(q, `node "${n.name}": ${port} needs "access" or "trunk" (or a "mode")`);
-        if (vlan.strictAllowed !== undefined && (vlan.strictAllowed !== true || !Array.isArray(vlan.trunk)))
+        if (vlan.trunk !== undefined && vlan.trunk !== "all" && !Array.isArray(vlan.trunk)) err(q + ".trunk", `node "${n.name}": ${port}: trunk is a list of VLAN numbers like [10, 20], or "all" (every VLAN, 1-4094)`);
+        if (vlan.strictAllowed !== undefined && (vlan.strictAllowed !== true || !(Array.isArray(vlan.trunk) || vlan.trunk === "all")))
           err(q + ".strictAllowed", "Use true with a trunk VLAN list to prune the native VLAN when absent");
         if (vlan.nonegotiate !== undefined && (vlan.nonegotiate !== true || !["access", "trunk"].includes(vlan.mode))) err(q + ".nonegotiate", `node "${n.name}": nonegotiate is true on a port whose mode is access or trunk (a dynamic port has to negotiate)`);
         if (vlan.voice !== undefined && (vlan.mode === "trunk" || (vlan.mode === undefined && vlan.access === undefined))) err(q + ".voice", `node "${n.name}": a voice VLAN belongs to an access port, not a trunk`);
@@ -490,8 +491,10 @@ export function validateSpec(spec) {
           // the extras (engine/src/l2guard.js, teaching model): vlans, rateLimit, arpInspection {vlans, trusted, limit}, ipSourceGuard
           const vlanList = (v, w) => { if (!(Array.isArray(v) && v.every(x => Number.isInteger(x) && x >= 1 && x <= 4094))) err(w, `node "${n.name}": ${w.slice(p.length + 1)} is a list of VLAN numbers (1-4094)`); };
           const rates = (v, w) => { if (!(isObj(v) && Object.entries(v).every(([pn, r]) => hasPort(pn) && Number.isInteger(r) && r >= 1 && r <= 2048))) err(w, `node "${n.name}": ${w.slice(p.length + 1)} must map cabled ports to packets per second (1-2048), like {"p2": 15}`); };
-          for (const k of Object.keys(ds)) if (!["trusted", "vlans", "rateLimit", "arpInspection", "ipSourceGuard"].includes(k)) warn(`${q}.${k}`, `node "${n.name}": dhcpSnooping: unknown key "${k}" (ignored)`);
+          for (const k of Object.keys(ds)) if (!["trusted", "vlans", "rateLimit", "arpInspection", "ipSourceGuard", "option82", "option82AllowUntrusted"].includes(k)) warn(`${q}.${k}`, `node "${n.name}": dhcpSnooping: unknown key "${k}" (ignored)`);
           if (ds.vlans !== undefined) vlanList(ds.vlans, `${q}.vlans`);
+          for (const k of ["option82", "option82AllowUntrusted"]) if (ds[k] !== undefined && typeof ds[k] !== "boolean") err(`${q}.${k}`, `node "${n.name}": dhcpSnooping.${k} is true or false`);
+          if (ds.option82AllowUntrusted && ds.option82 !== true) err(`${q}.option82AllowUntrusted`, `node "${n.name}": option82AllowUntrusted needs "option82": true`);
           if (ds.rateLimit !== undefined) rates(ds.rateLimit, `${q}.rateLimit`);
           if (ds.ipSourceGuard !== undefined && !(Array.isArray(ds.ipSourceGuard) && ds.ipSourceGuard.every(pn => typeof pn === "string" && hasPort(pn) && !(ds.trusted || []).includes(pn)))) err(`${q}.ipSourceGuard`, `node "${n.name}": dhcpSnooping.ipSourceGuard is a list of cabled ports that are not trusted`);
           if (ds.arpInspection !== undefined) {
@@ -501,6 +504,29 @@ export function validateSpec(spec) {
               vlanList(a.vlans, `${q}.arpInspection.vlans`);
               if (a.trusted !== undefined && !(Array.isArray(a.trusted) && a.trusted.every(pn => hasPort(pn)))) err(`${q}.arpInspection.trusted`, `node "${n.name}": dhcpSnooping.arpInspection.trusted is a list of cabled ports`);
               if (a.limit !== undefined) rates(a.limit, `${q}.arpInspection.limit`);
+              for (const k of Object.keys(a)) if (!["vlans", "trusted", "limit", "acls", "filters"].includes(k)) warn(`${q}.arpInspection.${k}`, `node "${n.name}": dhcpSnooping.arpInspection: unknown key "${k}" (ignored)`);
+              // static ARP ACLs (l2guard.js): acls {NAME: [{action, ip, mac}]} and the per-VLAN filters {"10": {acl, static}}
+              const macOk = s => s === "any" || (typeof s === "string" && /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(s));
+              if (a.acls !== undefined) {
+                if (!isObj(a.acls)) err(`${q}.arpInspection.acls`, `node "${n.name}": dhcpSnooping.arpInspection.acls must map ARP access list names to lists of entries`);
+                else for (const [an, rules] of Object.entries(a.acls)) {
+                  const w = `${q}.arpInspection.acls.${an}`;
+                  if (!/^[A-Za-z0-9][\w.-]*$/.test(an)) err(w, `node "${n.name}": ARP access list name "${an}" is letters, digits, dot, dash and underscore`);
+                  if (!Array.isArray(rules)) { err(w, `node "${n.name}": ARP access list ${an} is a list of entries like {"action": "permit", "ip": "10.0.0.5", "mac": "00:00:0c:11:22:33"}`); continue; }
+                  rules.forEach((r, i) => {
+                    if (!isObj(r) || !["permit", "deny"].includes(r.action) || !(r.ip === "any" || isIp(r.ip)) || !macOk(r.mac)) err(`${w}[${i}]`, `node "${n.name}": ARP access list ${an} entry ${i + 1} needs "action" permit or deny, "ip" (an address or "any") and "mac" (aa:bb:cc:dd:ee:ff or "any")`);
+                  });
+                }
+              }
+              if (a.filters !== undefined) {
+                if (!isObj(a.filters)) err(`${q}.arpInspection.filters`, `node "${n.name}": dhcpSnooping.arpInspection.filters must map VLAN numbers to {"acl": NAME, "static": true}`);
+                else for (const [vid, f] of Object.entries(a.filters)) {
+                  const w = `${q}.arpInspection.filters.${vid}`;
+                  if (!/^\d+$/.test(vid) || +vid < 1 || +vid > 4094) err(w, `node "${n.name}": filter key "${vid}" is a VLAN number (1-4094)`);
+                  else if (!isObj(f) || typeof f.acl !== "string" || (f.static !== undefined && f.static !== true) || Object.keys(f).some(k => !["acl", "static"].includes(k))) err(w, `node "${n.name}": the ARP filter of VLAN ${vid} is {"acl": NAME} or {"acl": NAME, "static": true}`);
+                  else if (!(isObj(a.acls) && Array.isArray(a.acls[f.acl]))) warn(w, `node "${n.name}": the ARP filter of VLAN ${vid} names ARP access list "${f.acl}", which is not defined: it matches nothing (bindings decide${f.static ? "; with static every ARP packet is dropped" : ""})`);
+                }
+              }
             }
           }
         }
@@ -645,7 +671,7 @@ export function validateSpec(spec) {
       // Layer 3 switch: check SVI names and VLAN membership.
 
       const carried = new Set(); for (const c of Object.values(isObj(n.vlans) ? n.vlans : {})) if (isObj(c))
-        for (const v of [c.access, ...(Array.isArray(c.trunk) ? c.trunk : []), ...(c.strictAllowed ? [] : [c.native])]) if (v !== undefined && v !== null) carried.add(v);
+        for (const v of [c.access, ...(Array.isArray(c.trunk) ? c.trunk : c.trunk === "all" ? Array.from({length: 4094}, (_, i) => i + 1) : []), ...(c.strictAllowed ? [] : [c.native])]) if (v !== undefined && v !== null) carried.add(v);
       for (const x of names) {
         const m = x.match(/^vlan(\d+)$/);
         if (!m) { err(`${p}.ifaces.${x}`, `node "${n.name}": a switch's interfaces are SVIs named vlanN (like vlan10), not "${x}"`); continue; }
@@ -705,6 +731,7 @@ export function validateSpec(spec) {
         err(`${p}.services.http`, `node "${n.name}": http maps a path starting with / to the page text`);
       if (isObj(n.services) && n.services.ntp !== undefined && !(Number.isInteger(n.services.ntp) && n.services.ntp >= 1 && n.services.ntp <= 15)) err(`${p}.services.ntp`, `node "${n.name}": ntp is a stratum from 1 to 15`);
       if (isObj(n.services) && n.services.syslog !== undefined && typeof n.services.syslog !== "boolean") err(`${p}.services.syslog`, `node "${n.name}": syslog is true or false`);
+      if (isObj(n.services) && n.services.dhcpRelayTrustAll !== undefined && (n.services.dhcpRelayTrustAll !== true || n.kind !== "router")) err(`${p}.services.dhcpRelayTrustAll`, `node "${n.name}": dhcpRelayTrustAll is true, on a router (it accepts DHCP messages that carry option 82 with giaddr 0.0.0.0)`);
       const excluded = n.services?.dhcpExcluded;
       if (excluded !== undefined && (!Array.isArray(excluded) || !excluded.length || !excluded.every(r =>
         Array.isArray(r) && r.length === 2 && r.every(isIp) && ipToInt(r[0]) <= ipToInt(r[1]))))

@@ -102,7 +102,8 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
       const sv = M.switchedVlan(M.iface(m, p)), mode = c.mode ?? (c.trunk ? "trunk" : "access");
       if (!(c.mode && c.mode === defMode)) sv["interface-mode"] = MODES[mode];   // the port's default mode is not a setting
       if (c.access !== undefined) sv["access-vlan"] = c.access; else if (!c.mode) sv["access-vlan"] = 1;
-      if (c.trunk) sv["trunk-vlans"] = [...c.trunk];
+      if (Array.isArray(c.trunk)) sv["trunk-vlans"] = [...c.trunk];
+      else if (c.trunk === "all" && c.strictAllowed) sv["trunk-vlans"] = Array.from({length: 4094}, (_, i) => i + 1);   // "all" is the model's default (no list); with strictAllowed it is the explicit `allowed vlan all`
       if (c.strictAllowed) sv["strict-allowed"] = true;
       if (c.native !== undefined) sv["native-vlan"] = c.native;
       if (c.nonegotiate) sv["openpacketrouter:nonegotiate"] = true;
@@ -158,6 +159,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     const sv = n.services || {}, out = M.services(m);
     if (sv.dns) out.dns = {enabled: true, hosts: {...sv.dns}};
     if (sv.dhcpExcluded) out.dhcpExcluded = clone(sv.dhcpExcluded);
+    if (sv.dhcpRelayTrustAll) out.dhcpRelayTrustAll = true;
     if (n.nameServer) out.nameServer = n.nameServer;
     if (sv.dhcp) {
       const pool = p => ({...(p.range ? {range: [...p.range]} : {}), ...(p.mask ? {netmask: p.mask} : {}),
@@ -235,6 +237,8 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
 
 // ---------------------------------------------------------------- model -> spec
 
+/** An allowed-VLAN list -> the spec's trunk value: no list, or every VLAN listed, is the compact "all". */
+const trunkToSpec = list => !list || list.length === 4094 ? "all" : [...list];
 /** One switch port's settings -> the spec's vlans entry, or null when it is only the device's default. A port is "mode-bearing" (it takes part in DTP, engine/src/dtp.js)
  *  on a hardware model's switch, with a dynamic mode, or with nonegotiate; every other port keeps the older static form ({access} / {trunk}), which sends no DTP. */
 function portToSpec(sv, defMode) {
@@ -243,10 +247,10 @@ function portToSpec(sv, defMode) {
   const bearing = defMode !== null || mode.startsWith("dynamic") || nn;
   if (!bearing) {
     if (!sv["interface-mode"]) return voice !== undefined ? {access: sv["access-vlan"] ?? 1, voice} : null;
-    return mode === "trunk" ? {trunk: sv["trunk-vlans"] ? [...sv["trunk-vlans"]] : Array.from({length: 4094}, (_, i) => i + 1), ...(sv["strict-allowed"] ? {strictAllowed: true} : {}), ...(sv["native-vlan"] !== undefined ? {native: sv["native-vlan"]} : {})}
+    return mode === "trunk" ? {trunk: trunkToSpec(sv["trunk-vlans"]), ...(sv["strict-allowed"] ? {strictAllowed: true} : {}), ...(sv["native-vlan"] !== undefined ? {native: sv["native-vlan"]} : {})}
       : {access: sv["access-vlan"] ?? 1, ...(voice !== undefined ? {voice} : {})};
   }
-  const e = {mode, ...(sv["access-vlan"] !== undefined ? {access: sv["access-vlan"]} : {}), ...(sv["trunk-vlans"] ? {trunk: [...sv["trunk-vlans"]]} : {}),
+  const e = {mode, ...(sv["access-vlan"] !== undefined ? {access: sv["access-vlan"]} : {}), ...(sv["trunk-vlans"] ? {trunk: trunkToSpec(sv["trunk-vlans"])} : {}),
     ...(sv["strict-allowed"] ? {strictAllowed: true} : {}), ...(sv["native-vlan"] !== undefined ? {native: sv["native-vlan"]} : {}), ...(nn ? {nonegotiate: true} : {}), ...(voice !== undefined ? {voice} : {})};
   return mode === defMode && Object.keys(e).length === 1 ? null : e;
 }
@@ -406,6 +410,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
       if (s.dns.enabled) svc.dns = {...s.dns.hosts};   // names without the server stay pending in the model
     }
     if (s.dhcpExcluded) svc.dhcpExcluded = clone(s.dhcpExcluded);
+    if (s.dhcpRelayTrustAll) svc.dhcpRelayTrustAll = true;
     if (s["dhcp-server"]) {
       const pools = Object.entries(s["dhcp-server"].pools);
       // A pool reaches the spec once it is complete (a range; a netmask for the extra pools); until then it is pending.

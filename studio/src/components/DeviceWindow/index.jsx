@@ -8,6 +8,7 @@ import FrontPanel from "./FrontPanel.jsx";
 import {portsOf} from "../../ports.js";
 import {MODELS, nodeModelPorts} from "../../../../engine/src/models.js";
 import {portVlan, vlanLabel} from "../../vlanview.js";
+import {LINUX_BRIDGE} from "../../constants.js";
 
 const icons = import.meta.glob("../../assets/icons/*.svg", {eager: true, import: "default"});
 function DeviceImage({n}) {
@@ -74,7 +75,7 @@ function ModelPhysical({S, n}) {
 function Physical({n, ports, S}) {
   if (MODELS[n.model]) return <ModelPhysical S={S} n={n}/>;
   const consoles = (S.spec.consoles || []).filter(c => c.includes(n.name));
-  return <><div className="dw-device"><DeviceImage n={n}/><div><small>{n.kind}</small><h2>{n.name}</h2>{ports.filter(p => p.peer).length} connected · {ports.length} ports</div></div>
+  return <><div className="dw-device"><DeviceImage n={n}/><div><small className={n.kind === "switch" ? "exact" : undefined}>{n.kind === "switch" ? LINUX_BRIDGE.label : n.kind}</small><h2>{n.name}</h2>{ports.filter(p => p.peer).length} connected · {ports.length} ports</div>{n.kind === "switch" && <p>{LINUX_BRIDGE.about}</p>}</div>
     <h3>Ports</h3><div className="dw-ports">{ports.map(p => {
       const vlan = n.vlans?.[p.name];
       return <button key={p.name} disabled={!p.peer} title={p.peer ? (p.state === "cut" ? "Replug the cable" : p.state === "admin" && n.kind !== "switch" ? "Undo the shutdown" : "Unplug the cable") : "No cable connected: there is nothing to unplug"} onClick={() => toggleCut(p.index)}>

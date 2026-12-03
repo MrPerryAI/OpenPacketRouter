@@ -426,6 +426,13 @@ try {
   await page.selectOption('[data-model=switch]', "S8"); await addDev("switch");
   await page.selectOption('[data-model=router]', ""); await addDev("router");
   check(await page.evaluate(() => JSON.stringify(window.studio.S.spec.nodes.map(n => [n.name, n.model ?? null]))) === '[["SW1","S24"],["SW2","S8"],["R1",null]]', "the model menu decides what the + button adds; Generic adds a device with no model");
+  check(await page.$eval('[data-model=switch] option[value=""]', e => e.textContent) === "Linux virtual switch" && await page.$eval('[data-model=router] option[value=""]', e => e.textContent) === "Generic", "the generic switch is called Linux virtual switch in the model menu (other kinds stay Generic)");
+  check(/Linux kernel bridge/.test(await page.$eval('[data-model=switch] option[value=""]', e => e.title)), "the Linux virtual switch menu entry says what it is");
+  await page.evaluate(() => window.studio.load({version: 1, name: "Bridge", nodes: [{name: "LB", kind: "switch"}, {name: "CAT", kind: "switch", model: "S24"}], links: []}));
+  await page.evaluate(() => window.studio.openDeviceWindow("LB", "Physical"));
+  check(/Linux virtual switch/.test(await page.$eval('[aria-label="LB device window"]', e => e.textContent)) && /checked frame-for-frame against real Linux/.test(await page.$eval('[aria-label="LB device window"]', e => e.textContent)), "the device window of a generic switch says Linux virtual switch");
+  check(await page.$eval('[aria-label="LB device window"] .dw-device small', e => getComputedStyle(e).textTransform) === "none", "the Linux virtual switch label is shown exactly, not title-cased");
+  await page.evaluate(() => window.studio.closeDeviceWindow("LB"));
   await page.evaluate(() => window.studio.load({version: 1, name: "Panel", stp: {}, nodes: [{name: "SW1", kind: "switch", model: "S24", stp: {}, autoMdix: false, blocked: ["FastEthernet0/7"]},
     {name: "PC1", kind: "host", model: "PC", ifaces: {FastEthernet0: "10.0.0.1/24"}}, {name: "PC2", kind: "host", model: "PC", ifaces: {FastEthernet0: "10.0.0.2/24"}},
     {name: "R1", kind: "router", model: "R2", ifaces: {"GigabitEthernet0/1": "10.0.0.254/24"}}],

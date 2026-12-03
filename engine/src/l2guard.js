@@ -6,18 +6,30 @@
 //
 // Spec (all inside `dhcpSnooping`, which turns the whole group on):
 //   dhcpSnooping: {trusted: [ports], vlans?: [ids], rateLimit?: {port: packetsPerSecond},
-//                  arpInspection?: {vlans: [ids], trusted?: [ports], limit?: {port: pps}},
-//                  ipSourceGuard?: [ports]}
+//                  arpInspection?: {vlans: [ids], trusted?: [ports], limit?: {port: pps},
+//                                   acls?: {NAME: [{action: "permit"|"deny", ip: "A.B.C.D"|"any", mac: "aa:bb:cc:dd:ee:ff"|"any"}]},
+//                                   filters?: {"10": {acl: NAME, static?: true}}},
+//                  ipSourceGuard?: [ports], option82?: true, option82AllowUntrusted?: true}
 //
 //  - Bindings: a DHCP ACK that comes through the switch toward a client (from a trusted port) creates a binding {mac, ip, lease, vlan, port}, the port
 //    being where the switch learned the client's MAC in that VLAN. It lives for the lease (a lease of 0xffffffff never expires) and is removed when the
 //    client sends RELEASE or DECLINE from that port, or the lease runs out. A client that gets a new ACK replaces its old binding.
 //    `vlans` limits snooping to those VLANs (absent: every VLAN, which is what the validated scenario does).
+//  - Option 82 (RFC 3046, `option82: true`; our own encoding, teaching model): a client DHCP message (DISCOVER, REQUEST, RELEASE, DECLINE) that arrives on an
+//    untrusted port in a snooped VLAN gets `relayInfo: {circuitId, remoteId}` added: circuit ID = sub-option 1 (01 04, VLAN, port number), remote ID =
+//    sub-option 2 (02 08 00 06, the switch's base MAC), as colon-separated hex. A client message that arrives on an untrusted port already carrying option 82
+//    is dropped (counted) unless `option82AllowUntrusted`. The server's reply carries it back (RFC 3046) and the switch removes it before the frame goes on
+//    to the client. Without `option82` (every older spec, and the Linux-validated snooping scenario) the switch never touches option 82.
 //  - Rate limit: more than N DHCP packets (UDP ports 67/68) in one second from an untrusted port err-disables it (cause dhcp-rate-limit).
 //  - Dynamic ARP Inspection: in an inspected VLAN, an ARP packet from an untrusted port is forwarded only when its sender MAC and sender IP match a
 //    binding for that VLAN on that port; otherwise it is dropped and counted. Trusted ports are not checked. More than `limit` (default 15) ARP
-//    packets in one second from an untrusted port err-disables it (cause arp-inspection). Static ARP ACLs are not modelled: a host with a fixed
-//    address has no binding and its ARP is dropped on an untrusted port: trust the port.
+//    packets in one second from an untrusted port err-disables it (cause arp-inspection).
+//  - Static ARP ACLs (`arp access-list`, `ip arp inspection filter NAME vlan N [static]`), as documented for real gear: a VLAN can have one filter. The ARP
+//    packet's sender IP and sender MAC are matched against the ACL's entries top to bottom, first match wins. A permit lets the packet through on an untrusted
+//    port even with no binding. Without `static`, anything the ACL does not permit (a deny entry, or no match) falls back to the binding check; with
+//    `static` the ACL is the only check (bindings are not consulted) and anything it does not permit is dropped (implicit deny). The rate limit still applies first.
+//    A filter may name a list that is not defined (it was deleted): the list then matches nothing, so the bindings decide, or with `static` every ARP
+//    packet on an untrusted port is dropped. (Cisco's guides do not spell out the undefined-list case: this follows the owner's decision.)
 //  - IP Source Guard: on a listed port (not trusted, in a snooped VLAN) an IPv4 packet is forwarded only if its source address is bound to that port.
 //    A DHCP client's own messages (source 0.0.0.0, UDP port 68) always pass, so a client can still get an address. Dropped packets are counted.
 
@@ -30,8 +42,11 @@ export class L2Guard {
     this.sw = sw; this.net = sw.net;
     this.vlans = cfg.vlans ? new Set(cfg.vlans) : null;                       // null: every VLAN
     this.rateLimit = cfg.rateLimit || {};
-    this.dai = cfg.arpInspection ? {vlans: new Set(cfg.arpInspection.vlans || []), trusted: new Set(cfg.arpInspection.trusted || []), limit: cfg.arpInspection.limit || {}} : null;
+    this.dai = cfg.arpInspection ? {vlans: new Set(cfg.arpInspection.vlans || []), trusted: new Set(cfg.arpInspection.trusted || []), limit: cfg.arpInspection.limit || {},
+      acls: cfg.arpInspection.acls || {}, filters: new Map(Object.entries(cfg.arpInspection.filters || {}).map(([v, f]) => [+v, f]))} : null;
     this.ipsg = new Set(cfg.ipSourceGuard || []);
+    this.opt82 = cfg.option82 === true; this.allowUntrusted = cfg.option82AllowUntrusted === true;
+    this.opt82Stats = {inserted: 0, dropped: 0, removed: 0};
     this.table = new Map();                                                   // "vlan|mac" -> binding
     this.rate = new Map();                                                    // "kind|port" -> {start, count}
     this.stats = {dhcp: {rateDropped: 0}, arp: new Map(), ipsg: new Map()};  // arp: vlan -> {forwarded, dropped}; ipsg: port -> dropped
@@ -58,6 +73,23 @@ export class L2Guard {
         this.sw.log("dhcp-snooping", `${port}: more than ${this.rateLimit[port]} DHCP packets in a second, port err-disabled (dhcp-rate-limit)`);
         this.sw.errdisable(port, "dhcp-rate-limit"); return true;
       }
+      if (snooped && this.opt82) {
+        if (["discover", "request", "release", "decline", "inform"].includes(m.dhcp) && !this.trusted(port)) {
+          if (m.relayInfo) {
+            if (!this.allowUntrusted) {
+              this.opt82Stats.dropped++;
+              this.sw.log("dhcp-snooping", `${m.dhcp.toUpperCase()} from ${m.chaddr} on untrusted ${port} already carries option 82: dropped (ip dhcp snooping information option allow-untrusted lets it through)`); return true;
+            }
+          } else {
+            const relayInfo = this._relayInfo(port, vid);
+            f.ip = {...f.ip, udp: {...dhcp, payload: {...m, relayInfo}}}; this.opt82Stats.inserted++;
+            this.sw.log("dhcp-snooping", `${m.dhcp.toUpperCase()} from ${m.chaddr} on ${port}: option 82 added (circuit ${relayInfo.circuitId}, remote ${relayInfo.remoteId})`);
+          }
+        } else if (["offer", "ack", "nak"].includes(m.dhcp) && m.relayInfo) {
+          const {relayInfo, ...rest} = m; f.ip = {...f.ip, udp: {...dhcp, payload: rest}}; this.opt82Stats.removed++;
+          this.sw.log("dhcp-snooping", `${m.dhcp.toUpperCase()} for ${m.chaddr}: option 82 removed before it goes to the client`);
+        }
+      }
       if (snooped && m.dhcp === "ack" && dhcp.sport === 67) this._bind(m, vid, rawVid);
       else if (snooped && (m.dhcp === "release" || m.dhcp === "decline") && dhcp.sport === 68) {
         const b = this.table.get(vid + "|" + m.chaddr);
@@ -68,6 +100,13 @@ export class L2Guard {
     if (this.ipsg.has(port) && f.type === "ipv4" && !this.trusted(port) && this.covers(vid)) return this._source(port, f, vid);
     return false;
   }
+  /** The option 82 sub-options for a client on `port` in `vid` (teaching model encoding of RFC 3046; see the header). */
+  _relayInfo(port, vid) {
+    const hex = bytes => bytes.map(b => b.toString(16).padStart(2, "0")).join(":");
+    const names = this.sw.bridgePorts(), n = +(port.match(/(\d+)$/)?.[1] ?? names.indexOf(port) + 1);
+    const mac = this.sw.stp?.mac || this.sw.ifaces[[...names].sort()[0]]?.mac || "00:00:00:00:00:00";
+    return {circuitId: hex([1, 4, vid >> 8, vid & 255, n >> 8, n & 255]), remoteId: hex([2, 8, 0, 6, ...mac.split(":").map(x => parseInt(x, 16))])};
+  }
   _bind(m, vid, rawVid) {
     const port = this.sw.table.get(rawVid + "|" + m.chaddr);
     if (!port || this.trusted(port)) return;                                   // the client's port is not known (yet), or it sits behind a trusted port: no binding
@@ -77,15 +116,25 @@ export class L2Guard {
     if (b.expires !== Infinity) this.net._after(lease, () => { if (this.table.get(key) === b) { this.table.delete(key); this.sw.log("dhcp-snooping", `binding of ${b.ip} for ${b.mac} expired`); } }, true);
   }
   _arp(port, f, vid) {
-    const st = this.stats.arp.get(vid) || this.stats.arp.set(vid, {forwarded: 0, dropped: 0}).get(vid);
+    const st = this.stats.arp.get(vid) || this.stats.arp.set(vid, {forwarded: 0, dropped: 0, aclPermits: 0, aclDrops: 0, dhcpPermits: 0, dhcpDrops: 0}).get(vid);
     const limit = this.dai.limit[port] ?? DEFAULT_ARP_LIMIT;
     if (this._count("arp", port, limit)) {
       this.sw.log("arp-inspection", `${port}: more than ${limit} ARP packets in a second, port err-disabled (arp-inspection)`);
       this.sw.errdisable(port, "arp-inspection"); st.dropped++; return true;
     }
-    const a = f.arp, b = this.table.get(vid + "|" + a.sha);
-    if (b && b.ip === a.spa && b.port === port) { st.forwarded++; return false; }
-    st.dropped++;
+    const a = f.arp, filter = this.dai.filters.get(vid);
+    if (filter) {   // a static ARP ACL on this VLAN (teaching model: documented behaviour)
+      const hit = (this.dai.acls[filter.acl] || []).find(r => (r.ip === "any" || r.ip === a.spa) && (r.mac === "any" || r.mac === a.sha));
+      if (hit?.action === "permit") { st.forwarded++; st.aclPermits++; return false; }
+      if (filter.static) {
+        st.dropped++; st.aclDrops++;
+        this.sw.log("arp-inspection", `ARP from ${a.sha} claiming ${a.spa} on ${port} (VLAN ${vid}): ${hit ? `denied by ARP access list ${filter.acl}` : `not permitted by ARP access list ${filter.acl} (static)`}, dropped`);
+        return true;
+      }
+    }
+    const b = this.table.get(vid + "|" + a.sha);
+    if (b && b.ip === a.spa && b.port === port) { st.forwarded++; st.dhcpPermits++; return false; }
+    st.dropped++; st.dhcpDrops++;
     this.sw.log("arp-inspection", `ARP from ${a.sha} claiming ${a.spa} on ${port} (VLAN ${vid}): ${b ? (b.port !== port ? `bound to port ${b.port}` : `bound to ${b.ip}`) : "no binding"}, dropped`);
     return true;
   }
@@ -102,9 +151,11 @@ export class L2Guard {
     return {
       bindings: this.bindings(), vlans: this.vlans ? [...this.vlans].sort((a, b) => a - b) : null, rateLimit: {...this.rateLimit},
       arpInspection: this.dai && {vlans: [...this.dai.vlans].sort((a, b) => a - b), trusted: [...this.dai.trusted].sort(), limit: {...this.dai.limit}, defaultLimit: DEFAULT_ARP_LIMIT,
-        counters: Object.fromEntries([...this.dai.vlans].sort((a, b) => a - b).map(v => [v, {...(this.stats.arp.get(v) || {forwarded: 0, dropped: 0})}]))},
+        acls: JSON.parse(JSON.stringify(this.dai.acls)), filters: Object.fromEntries([...this.dai.filters].sort((a, b) => a[0] - b[0]).map(([v, f]) => [v, {acl: f.acl, static: !!f.static}])),
+        counters: Object.fromEntries([...this.dai.vlans].sort((a, b) => a - b).map(v => [v, {forwarded: 0, dropped: 0, aclPermits: 0, aclDrops: 0, dhcpPermits: 0, dhcpDrops: 0, ...this.stats.arp.get(v)}]))},
       ipSourceGuard: [...this.ipsg].sort().map(p => ({port: p, dropped: this.stats.ipsg.get(p) || 0})),
       rateDropped: this.stats.dhcp.rateDropped,
+      option82: {insertion: this.opt82, allowUntrusted: this.allowUntrusted, ...this.opt82Stats},
     };
   }
 }

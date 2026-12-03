@@ -64,6 +64,11 @@ export const L2SEC_SHOWS = {
 const SNOOP_KEYS = ["openpacketrouter:dhcp-snooping-limit", "openpacketrouter:arp-inspection-trust", "openpacketrouter:arp-inspection-limit", "openpacketrouter:ip-verify-source"];
 const snoopOn = ctx => need(M.services(ctx.model).dhcpSnooping, "Turn DHCP snooping on first (ip dhcp snooping)");
 const physical = ctx => { need(ctx.kind === "switch" && !/^(vlan\d+)$/.test(ctx.s.iface), "This is set on a switch port"); return curIface(ctx); };
+const arpList = ctx => { need(ctx.s.arpAcl && M.services(ctx.model).arpAccessLists?.[ctx.s.arpAcl], "Not in ARP access-list configuration"); return M.services(ctx.model).arpAccessLists[ctx.s.arpAcl]; };
+/** One entry from a command's leaf "permit/hh" (ip host, mac host), "deny/aa" (any, any) ... and its arguments in order. */
+const arpRule = (args, leaf) => { const [action, shape] = leaf.split("/"), a = [...args]; return {action, ip: shape[0] === "h" ? a.shift() : "any", mac: shape[1] === "h" ? a.shift() : "any"}; };
+/** An entry as the running-config and show print it: `permit ip host 10.0.0.5 mac host 0000.0c11.2233`. */
+export const arpRuleText = r => `${r.action} ip ${r.ip === "any" ? "any" : "host " + r.ip} mac ${r.mac === "any" ? "any" : "host " + mac3(r.mac)}`;
 const setList = (arr, add, remove) => { const set = new Set(arr || []); for (const v of add) set.add(v); for (const v of remove) set.delete(v); return [...set].sort((a, b) => a - b); };
 
 export const L2SEC_HANDLERS = {
@@ -92,13 +97,48 @@ export const L2SEC_HANDLERS = {
     i["openpacketrouter:ip-verify-source"] = true;
   },
   "ipsg.off": ctx => { delete curIface(ctx)["openpacketrouter:ip-verify-source"]; },
+    // ---- static ARP access lists (services.arpAccessLists {NAME: [{action, ip, mac}]}, services.arpFilters {vlan: {acl, static}}; the spec nests them in dhcpSnooping.arpInspection)
+  "arpacl.enter": (ctx, [name]) => {
+    snoopOn(ctx); const s = M.services(ctx.model); s.arpAccessLists ||= {};
+    if (!Object.hasOwn(s.arpAccessLists, name)) s.arpAccessLists[name] = [];
+    ctx.s.arpAcl = name;
+  },
+  "arpacl.remove": (ctx, [name]) => {
+    const s = M.services(ctx.model); need(s.arpAccessLists && Object.hasOwn(s.arpAccessLists, name), `No ARP access list named ${name}`);
+    // as on real gear, a list a VLAN still uses can be deleted: the filter stays and refers to a list that is not there, which matches nothing
+    const used = Object.entries(s.arpFilters || {}).filter(([, f]) => f.acl === name).map(([v]) => +v);
+    delete s.arpAccessLists[name]; if (!Object.keys(s.arpAccessLists).length) delete s.arpAccessLists;
+    if (used.length) return {out: `ARP access list ${name} is deleted but VLAN ${formatVlanList(used)} still names it in ip arp inspection filter: it now matches nothing (the bindings decide, or with static every ARP packet is dropped)`};
+  },
+  "arpacl.rule": (ctx, args, leaf) => { arpList(ctx).push(arpRule(args, leaf)); },
+  "arpacl.no-rule": (ctx, args, leaf) => {
+    const list = arpList(ctx), rule = JSON.stringify(arpRule(args, leaf)), at = list.findIndex(r => JSON.stringify(r) === rule);
+    need(at >= 0, "No entry like that in this list"); list.splice(at, 1);
+  },
+  "arpacl.filter": (ctx, [name, vlans], mode) => {
+    snoopOn(ctx); const s = M.services(ctx.model);
+    s.arpFilters ||= {}; for (const v of vlans) s.arpFilters[v] = {acl: name, ...(mode === "static" ? {static: true} : {})};
+    if (!(s.arpAccessLists && Object.hasOwn(s.arpAccessLists, name))) return {out: `ARP access list ${name} does not exist (yet): the filter is kept and matches nothing until it is created`};
+  },
+  "arpacl.unfilter": (ctx, [name, vlans]) => {
+    const s = M.services(ctx.model); need(vlans.every(v => s.arpFilters?.[v]?.acl === name), `ARP access list ${name} is not used by every one of those VLANs`);
+    for (const v of vlans) delete s.arpFilters[v]; if (!Object.keys(s.arpFilters).length) delete s.arpFilters;
+  },
+  "dhcp.trust-all": (ctx, args, mode) => { const s = M.services(ctx.model); if (mode === "on") s.dhcpRelayTrustAll = true; else delete s.dhcpRelayTrustAll; },
+  // ---- DHCP option 82 (spec dhcpSnooping.option82, option82AllowUntrusted). Insertion is on by default when snooping is on, so the model keeps the exceptions:
+  // services.dhcpSnoopingNoOption82 (a spec with no `option82` is exactly this: older specs and the Linux-validated scenario never touch option 82).
+  "snoop.opt82-on": ctx => { snoopOn(ctx); delete M.services(ctx.model).dhcpSnoopingNoOption82; },
+  "snoop.opt82-off": ctx => { snoopOn(ctx); const s = M.services(ctx.model); s.dhcpSnoopingNoOption82 = true; delete s.dhcpSnoopingAllowUntrusted; },
+  "snoop.opt82-allow": ctx => { snoopOn(ctx); const s = M.services(ctx.model); need(!s.dhcpSnoopingNoOption82, "Option 82 insertion is off: turn it on first (ip dhcp snooping information option)"); s.dhcpSnoopingAllowUntrusted = true; },
+  "snoop.opt82-disallow": ctx => { delete M.services(ctx.model).dhcpSnoopingAllowUntrusted; },
   /** `no ip dhcp snooping` refuses while anything that needs the bindings is configured (it would be silently dead). */
   "snoop.off": ctx => {
     const sv = M.services(ctx.model), left = [];
     if (sv.arpInspectionVlans?.length) left.push("ip arp inspection vlan");
+    if (sv.arpAccessLists) left.push("arp access-list");
     for (const [p, i] of Object.entries(M.interfaces(ctx.model))) for (const k of SNOOP_KEYS) if (i[k] !== undefined) left.push(`${k.replace("openpacketrouter:", "")} on ${p}`);
     need(!left.length, `Remove these first, they need the snooping bindings: ${[...new Set(left)].join(", ")}`);
-    delete sv.dhcpSnooping; delete sv.dhcpSnoopingVlans;
+    delete sv.dhcpSnooping; delete sv.dhcpSnoopingVlans; delete sv.dhcpSnoopingNoOption82; delete sv.dhcpSnoopingAllowUntrusted;
   },
 };
 
@@ -106,7 +146,14 @@ export const L2SEC_HANDLERS = {
 export function l2secGlobalLines(model) {
   const sv = M.services(model), out = [];
   if (sv.dhcpSnooping && sv.dhcpSnoopingVlans?.length) out.push(`ip dhcp snooping vlan ${formatVlanList(sv.dhcpSnoopingVlans)}`);
+  if (sv.dhcpSnooping && sv.dhcpSnoopingNoOption82) out.push("no ip dhcp snooping information option");
+  else if (sv.dhcpSnooping && sv.dhcpSnoopingAllowUntrusted) out.push("ip dhcp snooping information option allow-untrusted");
   if (sv.arpInspectionVlans?.length) out.push(`ip arp inspection vlan ${formatVlanList(sv.arpInspectionVlans)}`);
+  // the lists are defined before the filters that name them, so replaying the text in order works
+  for (const [name, rules] of Object.entries(sv.arpAccessLists || {})) out.push(`arp access-list ${name}`, ...rules.map(r => ` ${arpRuleText(r)}`));
+  const byAcl = new Map();   // one line per (list, static) with every VLAN it covers
+  for (const [v, f] of Object.entries(sv.arpFilters || {})) { const k = f.acl + "|" + !!f.static; byAcl.set(k, [...(byAcl.get(k) || []), +v]); }
+  for (const [k, vl] of byAcl) { const [name, st] = k.split("|"); out.push(`ip arp inspection filter ${name} vlan ${formatVlanList(vl)}${st === "true" ? " static" : ""}`); }
   return out;
 }
 export function l2secIfaceLines(ifc) {
@@ -125,14 +172,18 @@ export function snoopingSpec(model, ports, ifs) {
   const rate = k => Object.fromEntries(ports.filter(p => ifs[p]?.[k] !== undefined).map(p => [p, ifs[p][k]]));
   if (Object.keys(rate("openpacketrouter:dhcp-snooping-limit")).length) out.rateLimit = rate("openpacketrouter:dhcp-snooping-limit");
   const daiTrusted = ports.filter(p => ifs[p]?.["openpacketrouter:arp-inspection-trust"]), daiLimit = rate("openpacketrouter:arp-inspection-limit");
-  if (sv.arpInspectionVlans?.length || daiTrusted.length || Object.keys(daiLimit).length)
-    out.arpInspection = {vlans: [...(sv.arpInspectionVlans || [])], ...(daiTrusted.length ? {trusted: daiTrusted} : {}), ...(Object.keys(daiLimit).length ? {limit: daiLimit} : {})};
+  if (sv.arpInspectionVlans?.length || daiTrusted.length || Object.keys(daiLimit).length || sv.arpAccessLists || sv.arpFilters)
+    out.arpInspection = {vlans: [...(sv.arpInspectionVlans || [])], ...(daiTrusted.length ? {trusted: daiTrusted} : {}), ...(Object.keys(daiLimit).length ? {limit: daiLimit} : {}),
+      ...(sv.arpAccessLists ? {acls: Object.fromEntries(Object.entries(sv.arpAccessLists).map(([n, r]) => [n, r.map(x => ({...x}))]))} : {}),
+      ...(sv.arpFilters ? {filters: Object.fromEntries(Object.entries(sv.arpFilters).map(([v, f]) => [v, {...f}]))} : {})};
   const ipsg = ports.filter(p => ifs[p]?.["openpacketrouter:ip-verify-source"]); if (ipsg.length) out.ipSourceGuard = ipsg;
+  if (!sv.dhcpSnoopingNoOption82) { out.option82 = true; if (sv.dhcpSnoopingAllowUntrusted) out.option82AllowUntrusted = true; }
   return out;
 }
 /** Spec -> model, the reverse. */
 export function snoopingModel(model, ds) {
   const sv = M.services(model); sv.dhcpSnooping = true;
+  if (ds.option82 !== true) sv.dhcpSnoopingNoOption82 = true; else if (ds.option82AllowUntrusted) sv.dhcpSnoopingAllowUntrusted = true;
   for (const p of ds.trusted || []) M.iface(model, p)["openpacketrouter:dhcp-snooping-trust"] = true;
   if (ds.vlans) sv.dhcpSnoopingVlans = [...ds.vlans];
   for (const [p, n] of Object.entries(ds.rateLimit || {})) M.iface(model, p)["openpacketrouter:dhcp-snooping-limit"] = n;
@@ -140,6 +191,8 @@ export function snoopingModel(model, ds) {
     if (ds.arpInspection.vlans?.length) sv.arpInspectionVlans = [...ds.arpInspection.vlans];
     for (const p of ds.arpInspection.trusted || []) M.iface(model, p)["openpacketrouter:arp-inspection-trust"] = true;
     for (const [p, n] of Object.entries(ds.arpInspection.limit || {})) M.iface(model, p)["openpacketrouter:arp-inspection-limit"] = n;
+    if (ds.arpInspection.acls) sv.arpAccessLists = Object.fromEntries(Object.entries(ds.arpInspection.acls).map(([n, r]) => [n, r.map(x => ({...x}))]));
+    if (ds.arpInspection.filters) sv.arpFilters = Object.fromEntries(Object.entries(ds.arpInspection.filters).map(([v, f]) => [v, {...f}]));
   }
   for (const p of ds.ipSourceGuard || []) M.iface(model, p)["openpacketrouter:ip-verify-source"] = true;
 }
@@ -154,9 +207,23 @@ Object.assign(L2SEC_SHOWS, {
   "show.arp-inspection": ctx => {
     const g = ctx.state().l2guard, d = g?.arpInspection;
     if (!d || !d.vlans.length) return {json: {enabled: false}, text: "Dynamic ARP inspection is off (ip arp inspection vlan N; it needs ip dhcp snooping)."};
-    const rows = d.vlans.map(v => [v, d.counters[v].forwarded, d.counters[v].dropped]);
-    return {json: {enabled: true, ...d}, text: [`Dynamic ARP inspection is on for VLAN ${formatVlanList(d.vlans)}. An ARP packet from an untrusted port is forwarded only if its sender MAC and IP match a snooping binding on that port.`,
-      `Rate limit on untrusted ports: ${d.defaultLimit} packets per second unless set; over it the port is err-disabled (arp-inspection).`, "", table(["VLAN", "Forwarded", "Dropped"], rows)].join("\n")};
+    const rows = d.vlans.map(v => [v, d.counters[v].forwarded, d.counters[v].dropped]), by = d.vlans.map(v => [v, d.counters[v].dhcpPermits, d.counters[v].dhcpDrops, d.counters[v].aclPermits, d.counters[v].aclDrops]);
+    const filters = Object.entries(d.filters).map(([v, f]) => `  VLAN ${v}: ARP access list ${f.acl}${d.acls[f.acl] ? "" : " (not defined: matches nothing)"}${f.static ? " (static: the list is the only check, bindings are not consulted)" : " (permits first, then the bindings decide)"}`);
+    return {json: {enabled: true, ...d}, text: [`Dynamic ARP inspection is on for VLAN ${formatVlanList(d.vlans)}. An ARP packet from an untrusted port is forwarded only if its sender MAC and IP match a snooping binding on that port${filters.length ? ", or a permit entry of the ARP access list its VLAN uses" : ""}.`,
+      `Rate limit on untrusted ports: ${d.defaultLimit} packets per second unless set; over it the port is err-disabled (arp-inspection).`,
+      ...(filters.length ? ["", "ARP access lists in use:", ...filters] : []), "", table(["VLAN", "Forwarded", "Dropped"], rows),
+      ...(filters.length ? ["", "Decided by:", table(["VLAN", "Binding permits", "Binding drops", "ACL permits", "ACL drops"], by)] : [])].join("\n")};
+  },
+  "show.arp-access-list": (ctx, args) => {
+    const lists = M.services(ctx.model).arpAccessLists || {}, filters = M.services(ctx.model).arpFilters || {}, only = args?.[0];
+    if (only && !Object.hasOwn(lists, only) && !Object.values(filters).some(f => f.acl === only)) return {json: {arpAccessLists: []}, text: `No ARP access list named ${only}`};
+    const out = Object.entries(lists).filter(([n]) => !only || n === only).map(([name, rules]) => ({name, entries: rules.map(r => ({...r})),
+      vlans: Object.entries(filters).filter(([, f]) => f.acl === name).map(([v, f]) => ({vlan: +v, static: !!f.static}))}));
+    const missing = [...new Set(Object.values(filters).map(f => f.acl).filter(n => !Object.hasOwn(lists, n) && (!only || n === only)))];
+    for (const name of missing) out.push({name, entries: null, defined: false, vlans: Object.entries(filters).filter(([, f]) => f.acl === name).map(([v, f]) => ({vlan: +v, static: !!f.static}))});
+    if (!out.length) return {json: {arpAccessLists: []}, text: "No ARP access lists (arp access-list NAME)."};
+    return {json: {arpAccessLists: out}, text: out.map(l => [`ARP access list ${l.name}${l.vlans.length ? `, used by VLAN ${l.vlans.map(v => v.vlan + (v.static ? " (static)" : "")).join(", ")}` : ", not used by any VLAN"}`,
+      ...(l.entries === null ? ["    (not defined: it matches nothing)"] : l.entries.length ? l.entries.map((r, i) => `    ${(i + 1) * 10} ${arpRuleText(r)}`) : ["    (no entries: a static VLAN using it permits nothing)"])].join("\n")).join("\n")};
   },
   "show.arp-inspection-interfaces": ctx => {
     const g = ctx.state().l2guard, d = g?.arpInspection;

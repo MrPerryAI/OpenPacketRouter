@@ -350,7 +350,7 @@ body[data-mode="sim"] #map { max-height: 44vh; }
 .dw-window.active {box-shadow:0 18px 64px #19373d38,0 4px 12px #19373d16}
 .dw-title,.dw-window nav,.dw-setting,.dw-terminal header,.dw-form {display:flex;align-items:center;gap:12px}
 .dw-title {flex:none;height:58px;padding:0 18px;background:#eff6f5;border-bottom:1px solid #dbe5e4;cursor:move;touch-action:none;user-select:none}
-.dw-title img {width:39px;height:39px}.dw-title strong {font-size:20px}.dw-title small,.dw-device small {text-transform:capitalize;color:#526970}
+.dw-title img {width:39px;height:39px}.dw-title strong {font-size:20px}.dw-title small,.dw-device small {text-transform:capitalize;color:#526970}.dw-device small.exact {text-transform:none}
 .dw-title button {margin-left:auto;font-size:23px;line-height:1;padding:4px 8px;background:transparent;border:0}
 .dw-window nav {padding:0 18px;gap:8px;border-bottom:1px solid #d4dfdf}
 .dw-window nav button {background:transparent;border:0;border-bottom:3px solid transparent;border-radius:0;padding:11px 14px 8px;font-weight:600}

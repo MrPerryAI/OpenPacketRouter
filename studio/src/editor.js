@@ -165,15 +165,15 @@ export function setGateway(spec, node, text) {
   return s;
 }
 
-/** VLAN of a switch port: text "10" (access) or "trunk 10,20" / "trunk 10,20 native 1"; "" returns it to access 1. */
+/** VLAN of a switch port: text "10" (access) or "trunk 10,20" / "trunk 10,20 native 1" / "trunk all"; "" returns it to access 1. */
 export function setVlan(spec, node, port, text) {
   const s = clone(spec), n = s.nodes.find(x => x.name === node), t = text.trim().toLowerCase();
   let cfg;
   if (t === "") cfg = null;
   else if (/^\d+$/.test(t)) cfg = {access: +t};
-  else { const m = /^trunk\s+([\d,\s]+?)(?:\s+native\s+(\d+))?$/.exec(t);
-    if (!m) throw new Error('VLAN is a number (access) or "trunk 10,20" (optionally "native 1")');
-    cfg = {trunk: m[1].split(/[\s,]+/).filter(Boolean).map(Number)}; if (m[2]) cfg.native = +m[2]; }
+  else { const m = /^trunk\s+(all|[\d,\s]+?)(?:\s+native\s+(\d+))?$/.exec(t);
+    if (!m) throw new Error('VLAN is a number (access), "trunk 10,20" or "trunk all" (optionally "native 1")');
+    cfg = {trunk: m[1] === "all" ? "all" : m[1].split(/[\s,]+/).filter(Boolean).map(Number)}; if (m[2]) cfg.native = +m[2]; }
   if (cfg === null) { if (n.vlans) { delete n.vlans[port]; if (!Object.keys(n.vlans).length) delete n.vlans; } }
   else {   // a port that negotiates (DTP) keeps its mode, nonegotiate and voice VLAN when its VLANs are edited
     n.vlans = n.vlans || {}; const old = n.vlans[port] || {};

@@ -52,3 +52,44 @@ test("show ip arp inspection / interfaces / verify source: live counters and the
   const v = s.exec("show ip verify source").output;
   assert.match(v, /p2\s+ip\s+active\s+10\.0\.0\.100\s+1/); assert.match(v, /p3\s+ip\s+active\s+deny-all/);
 });
+
+test("static ARP access lists: arp access-list, ip arp inspection filter, shows, running-config round trip, and the engine acts on them", () => {
+  const {s, b} = sw();
+  const out = run(s, ["configure terminal", "arp access-list HOSTS", "permit ip host 10.0.0.77 mac host 0200.0000.0099", "deny ip host 10.0.0.1 mac any", "permit ip any mac any", "exit",
+    "ip arp inspection vlan 1", "ip arp inspection filter HOSTS vlan 1 static", "interface p1", "ip arp inspection trust", "end"]);
+  assert.deepEqual(out.filter(x => /^%/.test(x)), []);
+  assert.deepEqual(b.spec().nodes[0].dhcpSnooping.arpInspection, {vlans: [1], trusted: ["p1"],
+    acls: {HOSTS: [{action: "permit", ip: "10.0.0.77", mac: "02:00:00:00:00:99"}, {action: "deny", ip: "10.0.0.1", mac: "any"}, {action: "permit", ip: "any", mac: "any"}]}, filters: {1: {acl: "HOSTS", static: true}}});
+  const cfg = s.exec("show running-config").output;
+  assert.match(cfg, /arp access-list HOSTS\n permit ip host 10\.0\.0\.77 mac host 0200\.0000\.0099\n deny ip host 10\.0\.0\.1 mac any\n permit ip any mac any\n/);
+  assert.match(cfg, /ip arp inspection filter HOSTS vlan 1 static/);
+  assert.ok(cfg.indexOf("arp access-list HOSTS") < cfg.indexOf("ip arp inspection filter"), "the list is defined before the filter that names it");
+  const show = s.exec("show arp access-list").output;
+  assert.match(show, /ARP access list HOSTS, used by VLAN 1 \(static\)/); assert.match(show, /10 permit ip host 10\.0\.0\.77 mac host 0200\.0000\.0099/);
+  assert.equal(JSON.parse(s.exec("show arp access-list HOSTS | json").output).arpAccessLists[0].entries.length, 3);
+  assert.match(s.exec("show arp access-list NOPE").output, /No ARP access list named NOPE/);
+  assert.match(s.exec("show ip arp inspection").output, /VLAN 1: ARP access list HOSTS \(static/);
+  // round trip: the printed text rebuilds the same node
+  const r = engineBackend({...spec(), nodes: spec().nodes.map(n => n.name === "SW" ? {name: "SW", kind: "switch"} : n)}), rs = createSession(r, "SW", {mode: "config"});
+  for (const l of cfg.split("\n")) if (!/^\s*(!|end$)/.test(l) && /^(ip dhcp snooping|arp access|\s*permit|\s*deny|ip arp|interface p1|\s*ip arp inspection trust|\s*ip dhcp snooping trust)/.test(l)) assert.ok(!rs.exec(l.trim()).output.startsWith("%"), l);
+  assert.deepEqual(r.spec().nodes[0].dhcpSnooping.arpInspection, b.spec().nodes[0].dhcpSnooping.arpInspection);
+  // refusals say why
+  const c = createSession(b, "SW", {mode: "config"});
+  assert.match(c.exec("no ip dhcp snooping").output, /arp access-list|ip arp inspection vlan/);
+  assert.deepEqual(run(c, ["no ip arp inspection filter HOSTS vlan 1 static", "arp access-list HOSTS", "no permit ip any mac any"]).filter(x => /^%/.test(x)), []);
+  assert.equal(b.spec().nodes[0].dhcpSnooping.arpInspection.acls.HOSTS.length, 2); assert.equal(b.spec().nodes[0].dhcpSnooping.arpInspection.filters, undefined);
+  assert.match(c.exec("no permit ip any mac any").output, /No entry like that/);   // (still inside the list)
+  // a list that a VLAN still uses can be deleted, as on real gear: the filter stays and refers to nothing
+  const d = createSession(b, "SW", {mode: "config"});
+  assert.deepEqual(run(d, ["ip arp inspection filter HOSTS vlan 1 static"]).filter(x => /^%/.test(x)), []);
+  assert.match(d.exec("no arp access-list HOSTS").output, /deleted but VLAN 1 still names it.*matches nothing/);
+  assert.deepEqual(b.spec().nodes[0].dhcpSnooping.arpInspection.filters, {1: {acl: "HOSTS", static: true}}); assert.equal(b.spec().nodes[0].dhcpSnooping.arpInspection.acls, undefined);
+  const after = s.exec("show running-config").output; assert.match(after, /ip arp inspection filter HOSTS vlan 1 static/); assert.doesNotMatch(after, /arp access-list HOSTS/);
+  assert.match(s.exec("show arp access-list").output, /ARP access list HOSTS, used by VLAN 1 \(static\)[\s\S]*not defined: it matches nothing/);
+  assert.match(s.exec("show ip arp inspection").output, /VLAN 1: ARP access list HOSTS \(not defined: matches nothing\) \(static/);
+  assert.match(d.exec("ip arp inspection filter NOPE vlan 5").output, /does not exist \(yet\)/);
+  // the printed text still replays (the filter line alone is accepted)
+  const r2 = engineBackend({...spec(), nodes: spec().nodes.map(n => n.name === "SW" ? {name: "SW", kind: "switch"} : n)}), rs2 = createSession(r2, "SW", {mode: "config"});
+  for (const l of after.split("\n")) if (/^(ip dhcp snooping|ip arp inspection filter)/.test(l)) assert.ok(!rs2.exec(l.trim()).output.startsWith("%"), l);
+  assert.deepEqual(r2.spec().nodes[0].dhcpSnooping.arpInspection.filters, {1: {acl: "HOSTS", static: true}});
+});

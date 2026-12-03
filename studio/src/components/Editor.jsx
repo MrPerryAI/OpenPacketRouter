@@ -5,6 +5,7 @@ import {cabledPorts} from "../editor.js";
 import {CablePalette} from "./Cables.jsx";
 import {MODELS, modelNames} from "../../../engine/src/models.js";
 import {portVlan} from "../vlanview.js";
+import {LINUX_BRIDGE} from "../constants.js";
 
 export function Toolbar() {
   const S = useStore();
@@ -13,9 +14,9 @@ export function Toolbar() {
     <div className="tool-group"><span className="tl">Add</span>
       {[["switch", "Switch"], ["router", "Router"], ["host", "Host"], ["server", "Server"]].map(([kind, label]) => <span className="add-group" key={kind}>
         <button data-add={kind} title={`Add a ${label.toLowerCase()}: choose it, then click the map where it goes${S.models[kind] ? ": " + MODELS[S.models[kind]].about : ""}`} className={S.tool === "place" && S.placing?.kind === kind && S.placing?.model !== "IP-PHONE" ? "on" : ""} onClick={() => armPlace(kind)}>+ {label}</button>
-        <select className="model-menu" data-model={kind} aria-label={`${label} model`} title={`Which ${label.toLowerCase()} the + ${label} button adds: its model decides the ports`} value={S.models[kind]} onChange={e => setDeviceModel(kind, e.target.value)}>
+        <select className="model-menu" data-model={kind} aria-label={`${label} model`} title={`Which ${label.toLowerCase()} the + ${label} button adds: its model decides the ports${kind === "switch" ? `. ${LINUX_BRIDGE.label}: ${LINUX_BRIDGE.about}` : ""}`} value={S.models[kind]} onChange={e => setDeviceModel(kind, e.target.value)}>
           {modelNames(kind).filter(m => !MODELS[m].phone).map(m => <option key={m} value={m}>{m}</option>)}
-          <option value="">Generic</option>
+          <option value="" title={kind === "switch" ? `${LINUX_BRIDGE.label}. ${LINUX_BRIDGE.about}` : undefined}>{kind === "switch" ? LINUX_BRIDGE.short : "Generic"}</option>
         </select></span>)}
       <span className="add-group"><button data-add="phone" title={`Add an IP phone: choose it, then click the map where it goes. ${MODELS["IP-PHONE"].about}`} className={S.tool === "place" && S.placing?.model === "IP-PHONE" ? "on" : ""} onClick={() => armPlace("host", "IP-PHONE")}>+ IP phone</button></span></div>
     <CablePalette />
@@ -38,7 +39,7 @@ function Field({field, name, value, onCommit, ...rest}) {
 }
 
 export function EditForm({n, spec}) {
-  const vlanText = p => { const c = n.vlans && n.vlans[p]; if (!c) return ""; const v = portVlan(c); return v.trunk ? `trunk ${v.list.join(",")}${v.native !== undefined ? ` native ${v.native}` : ""}` : c.access !== undefined ? String(c.access) : ""; };
+  const vlanText = p => { const c = n.vlans && n.vlans[p]; if (!c) return ""; const v = portVlan(c); return v.trunk ? `trunk ${v.allowedAll ? "all" : v.list.join(",")}${v.native !== undefined ? ` native ${v.native}` : ""}` : c.access !== undefined ? String(c.access) : ""; };
   return <>
     <h4>Edit</h4>
     <div className="edit">

@@ -26,7 +26,9 @@ export const DTP_MODES = ["access", "trunk", "dynamic-auto", "dynamic-desirable"
 export const DTP_FAST = {frames: 4, gap: 1};
 export const DTP_INTERVAL = 30;
 export const DTP_HOLD = 90;
-const ALL_VLANS = Array.from({length: 4094}, (_, i) => i + 1);
+export const ALL_VLANS = Array.from({length: 4094}, (_, i) => i + 1);
+/** A spec trunk list: the compact form "all" (every VLAN, 1-4094) or an explicit array. */
+export const trunkList = t => t === "all" ? ALL_VLANS : t;
 export const STATUS = {access: "access", trunk: "trunk", "dynamic-auto": "auto", "dynamic-desirable": "desirable"};
 
 /** The settings of one port, normalised: {admin, access, trunk, native, strict, nonegotiate, voice, dtp: "active"|"passive"|"off", legacy}.
@@ -35,11 +37,11 @@ export function portConfig(entry, def = null) {
   const e = entry || {};
   if (!entry && def) return {admin: def, access: 1, trunk: ALL_VLANS, native: 1, strict: false, nonegotiate: false, voice: null, dtp: "active", legacy: false};
   if (!e.mode) {
-    const trunk = Array.isArray(e.trunk);
-    return {admin: trunk ? "trunk" : "access", access: e.access ?? 1, trunk: trunk ? e.trunk : null, native: trunk ? e.native ?? (e.trunk.length === 4094 ? 1 : null) : null,   // a static trunk with every VLAN allowed (what `switchport mode trunk` with no list gives) has the default native VLAN 1; the older explicit lists keep none unless they say
+    const list = trunkList(e.trunk), trunk = Array.isArray(list);
+    return {admin: trunk ? "trunk" : "access", access: e.access ?? 1, trunk: trunk ? list : null, native: trunk ? e.native ?? (list.length === 4094 ? 1 : null) : null,   // a static trunk with every VLAN allowed (what `switchport mode trunk` with no list gives) has the default native VLAN 1; the older explicit lists keep none unless they say
       strict: !!e.strictAllowed, nonegotiate: false, voice: e.voice ?? null, dtp: "passive", legacy: true};
   }
-  return {admin: e.mode, access: e.access ?? 1, trunk: e.trunk ?? ALL_VLANS, native: e.native ?? 1, strict: !!e.strictAllowed, nonegotiate: !!e.nonegotiate, voice: e.voice ?? null, dtp: e.nonegotiate ? "off" : "active", legacy: false};
+  return {admin: e.mode, access: e.access ?? 1, trunk: trunkList(e.trunk) ?? ALL_VLANS, native: e.native ?? 1, strict: !!e.strictAllowed, nonegotiate: !!e.nonegotiate, voice: e.voice ?? null, dtp: e.nonegotiate ? "off" : "active", legacy: false};
 }
 
 /** The operational mode a port ends up with, from its administrative mode and what the neighbour said (null: nothing heard). */

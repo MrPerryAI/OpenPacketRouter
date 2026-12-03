@@ -221,6 +221,7 @@ export function configLines(model, {kind, ports}) {
     out.push("!");
   }
   for (const [low, high] of s.dhcpExcluded || []) out.push("ip dhcp excluded-address " + low + (low === high ? "" : " " + high));
+  if (s.dhcpRelayTrustAll) out.push("ip dhcp relay information trust-all");
   if (s["dhcp-server"]) for (const [name, p] of Object.entries(s["dhcp-server"].pools)) {
     out.push(`ip dhcp pool ${name}`);
     if (p.range) out.push(` range ${p.range[0]} ${p.range[1]}`);
