@@ -102,7 +102,7 @@ export function convergeTime(spec) {
   let t = 0;
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.stp) t = Math.max(t, 2 * (n.stp.forwardDelay ?? 15) + (n.stp.maxAge ?? 20) + 1);
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.channels) t = Math.max(t, 6);   // LACP bundles the cables about 3 s after the switches start
-  for (const n of spec.nodes || []) { if (n.ospf) t = Math.max(t, 50); if (n.rip || n.ripng) t = Math.max(t, 40); if (n.lldp) t = Math.max(t, 3); if (n.cdp || n.model) t = Math.max(t, 3); if (n.kind === "switch" && (n.model || Object.values(n.vlans || {}).some(c => c.mode && !c.nonegotiate))) t = Math.max(t, 6); }   // adjacencies, first RIP updates, first LLDPDUs
+  for (const n of spec.nodes || []) { if (n.ospf) t = Math.max(t, 50); if (n.rip || n.ripng) t = Math.max(t, 40); if (n.lldp) t = Math.max(t, 3); if (n.cdp || n.model) t = Math.max(t, n.model === "IP-PHONE" ? 7 : 3); if (n.kind === "switch" && (n.model || Object.values(n.vlans || {}).some(c => c.mode && !c.nonegotiate))) t = Math.max(t, 6); }   // adjacencies, first RIP updates, first LLDPDUs
   return t;
 }
 
@@ -147,6 +147,7 @@ export function snapshotDevices(net) {
       const sv = n.services || {};
       if (sv.syslog || sv.ntp) out[n.name].services = {...(sv.syslog ? {syslog: [...(n.syslogLog || [])]} : {}), ...(sv.ntp ? {ntp: {stratum: sv.ntp, queries: (n.ntpLog || []).length}} : {})};
       if (n.vrrp) out[n.name].vrrp = n.vrrp.describe();
+      if (n.isPhone) out[n.name].phone = n.phoneStatus();   // an IP phone: voice VLAN, address, state (engine/src/phone.js)
       if (n.tcpConns && n.tcpConns.size) out[n.name].tcp = [...n.tcpConns.values()].map(c => ({local: `${c.laddr}:${c.lport}`, remote: `${c.raddr}:${c.rport}`, state: c.state, unacked: (c.unacked || []).length, pending: c.pend || 0, peerWindow: c.pwnd === undefined ? "" : c.pwnd, retransmits: c.retransmits || 0, fastRetransmits: c.fastRetransmits || 0}));
       if (n.nat) out[n.name].nat = n.nat.translations();
       if (n.aclHits) out[n.name].aclHits = {...n.aclHits};

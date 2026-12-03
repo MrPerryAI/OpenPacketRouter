@@ -11,7 +11,7 @@ import {portVlan, vlanLabel} from "../../vlanview.js";
 
 const icons = import.meta.glob("../../assets/icons/*.svg", {eager: true, import: "default"});
 function DeviceImage({n}) {
-  return <img alt="" src={icons[`../../assets/icons/${n.kind === "host" ? "pc" : n.kind}.svg`]} />;
+  return <img alt="" src={icons[`../../assets/icons/${n.model === "IP-PHONE" ? "phone" : n.kind === "host" ? "pc" : n.kind}.svg`]} />;
 }
 function portsFor(S, n) {
   const ports = new Map([...nodeModelPorts(n).map(p => p.name), ...Object.keys({...n.ifaces, ...n.vlans, ...n.media})].map(name => [name, {name, state: "down", media: mediaOf(n, name)}]));   // a hardware model's ports exist cabled or not
@@ -42,6 +42,20 @@ function PortDetails({n, row}) {
     {row.linkedTo && <button onClick={() => toggleCut(row.linkIndex)} title={row.cut ? "Plug the cable back in" : row.admin && n.kind !== "switch" ? "Undo the shutdown on this cable" : "Unplug the cable (a physical fault, separate from shutdown)"}>{row.cut ? "Replug cable" : row.admin && n.kind !== "switch" ? "Bring up (undo shutdown)" : "Unplug cable"}</button>}
   </div>;
 }
+/** An IP phone's own state (engine/src/phone.js, teaching model): address, voice VLAN, what it hears. It registers no calls. */
+function PhoneStatus({S, n}) {
+  const p = (currentState(S) || {})[n.name]?.phone;
+  return <div className="fp-details phone-status" data-phone>
+    <h3>Phone <small>teaching model</small><span className={`fp-state ${p?.state === "ready" ? "green" : "amber"}`}>{p ? p.state : "not running"}</span></h3>
+    <dl>
+      <dt>IPv4 address</dt><dd>{p?.ip ? <code>{p.ip}/{p.prefix}</code> : "none yet"}</dd>
+      <dt>Voice VLAN</dt><dd>{p ? (p.voiceVlan === null ? "none learned (untagged)" : `${p.voiceVlan}, learned from CDP (frames tagged)`) : "-"}</dd>
+      <dt>Switch</dt><dd>{p?.switch ? `${p.switch}, port ${p.switchPort}` : "not heard (no CDP)"}</dd>
+      <dt>Ports</dt><dd>{p ? `${p.uplink} to the switch, ${p.pcPort} to the PC (passes its traffic through untagged)` : "-"}</dd>
+    </dl>
+    <p className="fp-hint">Registers no calls: this models the network side only (VLAN, DHCP, CDP, passthrough).</p>
+  </div>;
+}
 function ModelPhysical({S, n}) {
   const m = MODELS[n.model];
   const d = (currentState(S) || {})[n.name], bad = new Set((d?.secure || []).filter(x => x.errdisabled).map(x => x.port));
@@ -53,6 +67,7 @@ function ModelPhysical({S, n}) {
     <div className="dw-device compact"><DeviceImage n={n}/><div><small>{m.title}</small><h2>{n.name}</h2>{up} of {rows.length} port{rows.length === 1 ? "" : "s"} connected</div><p>{m.about}</p></div>
     <FrontPanel node={n} ports={rows} selected={sel} onSelect={name => setSel(sel === name ? null : name)} />
     <ul className="fp-legend" aria-label="Port lights"><li><i className="led green"/>connected</li><li><i className="led amber"/>blocked (spanning tree)</li><li><i className="led red"/>err-disabled or wrong cable</li><li><i className="led off"/>notconnect (nothing plugged in, or unplugged)</li><li><i className="led admin"/>disabled (shut down)</li></ul>
+    {n.model === "IP-PHONE" && <PhoneStatus S={S} n={n}/>}
     <PortDetails n={n} row={row}/>
   </>;
 }

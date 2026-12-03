@@ -12,11 +12,12 @@ export function Toolbar() {
   return <div id="tools" className="tools" role="toolbar" aria-label="Topology editor">
     <div className="tool-group"><span className="tl">Add</span>
       {[["switch", "Switch"], ["router", "Router"], ["host", "Host"], ["server", "Server"]].map(([kind, label]) => <span className="add-group" key={kind}>
-        <button data-add={kind} title={`Add a ${label.toLowerCase()}: choose it, then click the map where it goes${S.models[kind] ? ": " + MODELS[S.models[kind]].about : ""}`} className={S.tool === "place" && S.placing?.kind === kind ? "on" : ""} onClick={() => armPlace(kind)}>+ {label}</button>
+        <button data-add={kind} title={`Add a ${label.toLowerCase()}: choose it, then click the map where it goes${S.models[kind] ? ": " + MODELS[S.models[kind]].about : ""}`} className={S.tool === "place" && S.placing?.kind === kind && S.placing?.model !== "IP-PHONE" ? "on" : ""} onClick={() => armPlace(kind)}>+ {label}</button>
         <select className="model-menu" data-model={kind} aria-label={`${label} model`} title={`Which ${label.toLowerCase()} the + ${label} button adds: its model decides the ports`} value={S.models[kind]} onChange={e => setDeviceModel(kind, e.target.value)}>
-          {modelNames(kind).map(m => <option key={m} value={m}>{m}</option>)}
+          {modelNames(kind).filter(m => !MODELS[m].phone).map(m => <option key={m} value={m}>{m}</option>)}
           <option value="">Generic</option>
-        </select></span>)}</div>
+        </select></span>)}
+      <span className="add-group"><button data-add="phone" title={`Add an IP phone: choose it, then click the map where it goes. ${MODELS["IP-PHONE"].about}`} className={S.tool === "place" && S.placing?.model === "IP-PHONE" ? "on" : ""} onClick={() => armPlace("host", "IP-PHONE")}>+ IP phone</button></span></div>
     <CablePalette />
     <div className="tool-group"><span className="tl">Tool</span>
       {tool("select", "Select: click a device to edit it, a cable to see its details", "Select")}

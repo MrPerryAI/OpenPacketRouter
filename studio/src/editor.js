@@ -6,7 +6,7 @@ import {nodeModelPorts, MODELS} from "../../engine/src/models.js";
 
 const clone = x => JSON.parse(JSON.stringify(x));
 const PREFIX = {switch: "SW", router: "R", host: "PC", server: "SRV"};
-const MODEL_PREFIX = {LAPTOP: "LT"};
+const MODEL_PREFIX = {LAPTOP: "LT", "IP-PHONE": "PH"};
 
 /** A node name not used yet: SW1, SW2, … (a laptop model gets LT1, LT2, …) */
 export function freeName(spec, kind, model) {
@@ -51,7 +51,7 @@ export function addNode(spec, kind, name, model) {
     n.ifaces = Object.fromEntries(ports.map(port => [port, null]));
     if (ports.length) n.shutdown = ports;
   }
-  if (kind === "host" || kind === "server") {
+  if ((kind === "host" || kind === "server") && model !== "IP-PHONE") {   // an IP phone has no interfaces: its address comes from DHCP in the voice VLAN it learns
     n.ifaces = Object.fromEntries((model ? ports : ["eth0"]).map(port => [port, "dhcp"]));
   }
   s.nodes.push(n); return s;

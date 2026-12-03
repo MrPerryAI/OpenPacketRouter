@@ -313,7 +313,7 @@ function freeSpot() {
 export const setDeviceModel = (kind, model) => set({models: {...state.models, [kind]: model}});
 
 /** A palette button arms placement: the next click on the map puts the device where it was clicked (Esc cancels). */
-export function armPlace(kind) { set({tool: "place", placing: {kind, model: state.models[kind]}, selCable: null, ...reset()}); }
+export function armPlace(kind, model = state.models[kind]) { set({tool: "place", placing: {kind, model}, selCable: null, ...reset()}); }
 /** The click on the map: put the armed device at `at` (map units), then go back to Select. */
 export function placeDevice(at) {
   const p = state.placing; if (!p) return null;
