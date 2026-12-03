@@ -69,6 +69,7 @@ import {MANAGEMENT_HANDLERS} from "./management.js";
 import {UNDO_HANDLERS, aclRule} from "./undo.js";
 import {PORTSEC_HANDLERS} from "./portsec.js";
 import {PVST_HANDLERS} from "./pvst.js";
+import {L2SEC_HANDLERS} from "./l2sec.js";
 const numberedList = (ctx, number) => {
   const service = M.services(ctx.model);
   return ((service.acl ||= {lists: {}}).lists[number] ||= []);
@@ -79,6 +80,7 @@ export const HANDLERS = {
   ...UNDO_HANDLERS,
   ...PORTSEC_HANDLERS,
   ...PVST_HANDLERS,
+  ...L2SEC_HANDLERS,
   "classic.ospf-network": (ctx, [address, wildcard, area], mode) => {
     const prefix = wildcardPrefix(address, wildcard);
     if (mode === "remove") {
@@ -344,8 +346,7 @@ export const HANDLERS = {
   // ---- LLDP passes through a switch (bridge group_fwd_mask bit 14)
   // ---- DHCP snooping (engine/src/network.js dhcpSnooping; the trust flag is an extension on the interface)
   "snoop.on": ctx => { M.services(ctx.model).dhcpSnooping = true; },
-  "snoop.off": ctx => { delete M.services(ctx.model).dhcpSnooping; },
-  "snoop.trust": ctx => { need(M.services(ctx.model).dhcpSnooping, "Turn DHCP snooping on first (ip dhcp snooping)"); curIface(ctx)["openpacketrouter:dhcp-snooping-trust"] = true; },
+  "snoop.trust": ctx => { need(M.services(ctx.model).dhcpSnooping, "Turn DHCP snooping on first (ip dhcp snooping)"); need(!curIface(ctx)["openpacketrouter:ip-verify-source"], "This port has ip verify source: IP source guard is for untrusted ports"); curIface(ctx)["openpacketrouter:dhcp-snooping-trust"] = true; },
   "snoop.untrust": ctx => { delete curIface(ctx)["openpacketrouter:dhcp-snooping-trust"]; },
   "bridge.lldp-forward": ctx => { M.services(ctx.model).forwardLldp = true; },
   "bridge.no-lldp-forward": ctx => { delete M.services(ctx.model).forwardLldp; },

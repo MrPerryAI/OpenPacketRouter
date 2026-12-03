@@ -18,6 +18,7 @@ const {validateSpec, loadSpec, ACTIONS, applySpec} = specMod;   // (applySpec: e
 const {parseCidr6, intToIp6, ip6ToInt, inSubnet6} = addr6;
 import {runningConfig} from "../render.js";
 import {publicConfig} from "../management.js";
+import {snoopingSpec, snoopingModel} from "../l2sec.js";
 const {captureStartup, bootSpec, factoryNode, hostnameOf, isBareModel, withFactoryDefaults} = wire;
 // Port security in the CLI model: {enabled, max, violation, sticky, addresses: [mac], stickyAddresses: [mac]}; in the spec the same keys, with
 // `enabled` only written when false (a spec written before the feature existed has no `enabled`: it is on), and a violation mode only when it is not the
@@ -76,7 +77,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     if (n.agingTime !== undefined) M.fdb(m)["mac-aging-time"] = n.agingTime;
     if (n.forwardLldp) M.services(m).forwardLldp = true;
     if (n.monitor) m.monitor = JSON.parse(JSON.stringify(n.monitor));
-    if (n.dhcpSnooping) { M.services(m).dhcpSnooping = true; for (const p of n.dhcpSnooping.trusted || []) M.iface(m, p)["openpacketrouter:dhcp-snooping-trust"] = true; }
+    if (n.dhcpSnooping) snoopingModel(m, n.dhcpSnooping);
     // a Layer 3 switch: SVIs (vlanN with an address) and static routes
     for (const [name, a] of Object.entries(n.ifaces || {})) {
       if (a === "dhcp") { M.ipv4(M.iface(m, name)).config["dhcp-client"] = true; continue; }   // an SVI that asks DHCP for its address
@@ -264,7 +265,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     if (M.fdb(m)["mac-aging-time"] !== undefined) n.agingTime = M.fdb(m)["mac-aging-time"];
     if (M.services(m).forwardLldp) n.forwardLldp = true;
     if (Object.keys(M.monitor(m, false)).length) n.monitor = JSON.parse(JSON.stringify(M.monitor(m, false)));
-    if (M.services(m).dhcpSnooping) n.dhcpSnooping = {trusted: ports.filter(p => ifs[p]?.["openpacketrouter:dhcp-snooping-trust"])};
+    const snoop = snoopingSpec(m, ports, ifs); if (snoop) n.dhcpSnooping = snoop;
     const channels = {};   // members in cable order; the channel's rate is slow unless `lacp rate fast`
     for (const p of ports) { const id = ifs[p] && M.lagOf(ifs[p]); if (id) (channels[id] ||= {ports: []}).ports.push(p); }
     for (const [id, c] of Object.entries(channels)) if (M.lacpInterval(m, id, false)?.interval === "FAST") c.rate = "fast";
@@ -543,6 +544,7 @@ export function stateOf(net, device, spec, baseline = new Map()) {
       stp: n.stp && n.stp.started ? n.stp.describe() : null,
       lacp: [...n.channels.values()].map(c => c.describe()),
       dhcpSnooping: n.dhcpSnoopingState(),
+      l2guard: n.l2guardState(),
     };
     if (!n.l3) return base;
     return {...base, routes: routesOf(n.l3), arp: [...n.l3.arp].map(([ip, e]) => ({ip, mac: e.mac, interface: e.iface}))};

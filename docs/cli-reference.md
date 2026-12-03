@@ -804,6 +804,30 @@ Per-VLAN spanning tree (PVST+ and Rapid PVST+, teaching model): one tree per VLA
 | `errdisable recovery cause bpduguard` | config | switches | Ports a switch feature has taken down (err-disabled). With `recovery`: Bring such ports back by themselves; `cause`: Which cause; `bpduguard`: A BPDU arrived on a BPDU-guarded port. |
 | `no errdisable recovery cause bpduguard` | config | switches | Undo a setting. With `errdisable`: Ports a switch feature has taken down; `recovery`: Automatic recovery; `cause`: Which cause; `bpduguard`: Stop recovering these by themselves. |
 
+### L2-security
+
+Teaching model of DHCP snooping bindings, rate limits, dynamic ARP inspection and IP source guard (engine/src/l2guard.js). They all need ip dhcp snooping on: the bindings come from it.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `ip dhcp snooping vlan VLANS` | config | switches | IP settings. With `dhcp`: DHCP; `snooping`: Drop DHCP server messages that arrive on ports not marked trusted (stops rogue DHCP servers). With `vlan`: VLANs. |
+| `no ip dhcp snooping vlan VLANS` | config | switches | Undo a setting. With `ip`: IP settings; `dhcp`: DHCP; `snooping`: Let DHCP server messages through on every port again. With `vlan`: Snoop every VLAN again |
+| `no ip dhcp snooping vlan` | config | switches | Undo a setting. With `ip`: IP settings; `dhcp`: DHCP; `snooping`: Let DHCP server messages through on every port again. With `vlan`: Snoop every VLAN again. |
+| `ip dhcp snooping limit rate RATE` | interface | switches | IP settings. With `dhcp`: DHCP; `snooping`: DHCP snooping; `limit`: Packet limit; `rate`: DHCP packets per second from this untrusted port; more err-disables it (cause dhcp-rate-limit). |
+| `no ip dhcp snooping limit rate` | interface | switches | Undo a setting. With `ip`: IP settings; `dhcp`: DHCP; `snooping`: DHCP snooping; `limit`: Packet limit; `rate`: No DHCP rate limit on this port. |
+| `ip arp inspection vlan VLANS` | config | switches | IP settings. With `arp`: ARP; `inspection`: Dynamic ARP inspection: drop ARP whose sender does not match a DHCP snooping binding on untrusted ports (Teaching model: follows documented behaviour, not compared with real equipment); `vlan`: VLANs. |
+| `no ip arp inspection vlan VLANS` | config | switches | Undo a setting. With `ip`: IP settings; `arp`: ARP; `inspection`: Dynamic ARP inspection; `vlan`: VLANs. |
+| `ip arp inspection trust` | interface | switches | IP settings. With `arp`: ARP; `inspection`: Dynamic ARP inspection; `trust`: ARP from this port is not checked (uplinks, routers, servers). |
+| `no ip arp inspection trust` | interface | switches | Undo a setting. With `ip`: IP settings; `arp`: ARP; `inspection`: Dynamic ARP inspection; `trust`: ARP from this port is checked again. |
+| `ip arp inspection limit rate RATE` | interface | switches | IP settings. With `arp`: ARP; `inspection`: Dynamic ARP inspection; `limit`: Packet limit; `rate`: ARP packets per second from this untrusted port (default 15); more err-disables it (cause arp-inspection). |
+| `no ip arp inspection limit rate` | interface | switches | Undo a setting. With `ip`: IP settings; `arp`: ARP; `inspection`: Dynamic ARP inspection; `limit`: Packet limit; `rate`: Back to the default (15 per second). |
+| `ip verify source` | interface | switches | IP settings. With `verify`: Verify packets; `source`: IP source guard: only the addresses bound to this port by DHCP snooping may send IPv4 from it (Teaching model: follows documented behaviour, not compared with real equipment). |
+| `no ip verify source` | interface | switches | Undo a setting. With `ip`: IP settings; `verify`: Verify packets; `source`: Stop checking source addresses on this port. |
+| `show ip dhcp snooping binding` | user, privileged | switches | DHCP. With `snooping`: Whether DHCP snooping is on, which ports are trusted and what was dropped. With `binding`: The binding table: which MAC got which address on which port and VLAN, and for how long. |
+| `show ip arp inspection` | user, privileged | switches | IP information. With `arp`: ARP; `inspection`: Dynamic ARP inspection: the VLANs it covers and how many ARP packets were forwarded and dropped. |
+| `show ip arp inspection interfaces` | user, privileged | switches | IP information. With `arp`: ARP; `inspection`: Dynamic ARP inspection: the VLANs it covers and how many ARP packets were forwarded and dropped. With `interfaces`: Trust state and rate limit of each port. |
+| `show ip verify source` | user, privileged | switches | IP information. With `verify`: Verification; `source`: IP source guard: what each guarded port permits. |
+
 ## Examples
 
 ### Look at a router: addresses, routes, neighbours, `| json`

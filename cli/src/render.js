@@ -8,6 +8,7 @@ import {formatVlanList, prefixToMask} from "./types.js";
 import {portSecurityLines} from "./portsec.js";
 import {managementLines, managementLineSections} from "./management.js";
 import {pvstGlobalLines, pvstIfaceLines} from "./pvst.js";
+import {l2secGlobalLines, l2secIfaceLines} from "./l2sec.js";
 
 const STP_GLOBAL = [["bridge-priority", "priority"], ["hello-time", "hello-time"], ["max-age", "max-age"],
   ["forwarding-delay", "forward-time"], ["openpacketrouter:bridge-address", "bridge-address"]];
@@ -46,7 +47,8 @@ export function configLines(model, {kind, ports}) {
   }
   if (!sw && M.services(model).dad) out.push("ipv6 dad", "!");
   if (sw && M.services(model).ipRouting !== undefined) out.push(M.services(model).ipRouting ? "ip routing" : "no ip routing", "!");
-  if (sw && M.services(model).dhcpSnooping) out.push("ip dhcp snooping", "!");
+  if (sw && M.services(model).dhcpSnooping) out.push("ip dhcp snooping", ...l2secGlobalLines(model), "!");
+  else if (sw && M.services(model).arpInspectionVlans?.length) out.push(...l2secGlobalLines(model), "!");
   if (sw && M.services(model).errdisable) {
     const e = M.services(model).errdisable;
     for (const c of e.recovery || []) out.push(`errdisable recovery cause ${c}`);
@@ -129,6 +131,7 @@ export function configLines(model, {kind, ports}) {
       if (M.lagOf(ifc)) out.push(` channel-group ${M.lagOf(ifc).slice(2)} mode ${ifc["openpacketrouter:channel-mode"] ?? "active"}`);
       if (M.lacpInterval(model, name, false)?.interval === "FAST") out.push(" lacp rate fast");
       if (ifc["openpacketrouter:dhcp-snooping-trust"]) out.push(" ip dhcp snooping trust");
+      out.push(...l2secIfaceLines(ifc));
       const sv = M.switchedVlan(ifc, false);
       if (sv && sv["interface-mode"] === "ACCESS") {
         out.push(" switchport mode access");
