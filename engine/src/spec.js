@@ -491,8 +491,10 @@ export function validateSpec(spec) {
           // the extras (engine/src/l2guard.js, teaching model): vlans, rateLimit, arpInspection {vlans, trusted, limit}, ipSourceGuard
           const vlanList = (v, w) => { if (!(Array.isArray(v) && v.every(x => Number.isInteger(x) && x >= 1 && x <= 4094))) err(w, `node "${n.name}": ${w.slice(p.length + 1)} is a list of VLAN numbers (1-4094)`); };
           const rates = (v, w) => { if (!(isObj(v) && Object.entries(v).every(([pn, r]) => hasPort(pn) && Number.isInteger(r) && r >= 1 && r <= 2048))) err(w, `node "${n.name}": ${w.slice(p.length + 1)} must map cabled ports to packets per second (1-2048), like {"p2": 15}`); };
-          for (const k of Object.keys(ds)) if (!["trusted", "vlans", "rateLimit", "arpInspection", "ipSourceGuard"].includes(k)) warn(`${q}.${k}`, `node "${n.name}": dhcpSnooping: unknown key "${k}" (ignored)`);
+          for (const k of Object.keys(ds)) if (!["trusted", "vlans", "rateLimit", "arpInspection", "ipSourceGuard", "option82", "option82AllowUntrusted"].includes(k)) warn(`${q}.${k}`, `node "${n.name}": dhcpSnooping: unknown key "${k}" (ignored)`);
           if (ds.vlans !== undefined) vlanList(ds.vlans, `${q}.vlans`);
+          for (const k of ["option82", "option82AllowUntrusted"]) if (ds[k] !== undefined && typeof ds[k] !== "boolean") err(`${q}.${k}`, `node "${n.name}": dhcpSnooping.${k} is true or false`);
+          if (ds.option82AllowUntrusted && ds.option82 !== true) err(`${q}.option82AllowUntrusted`, `node "${n.name}": option82AllowUntrusted needs "option82": true`);
           if (ds.rateLimit !== undefined) rates(ds.rateLimit, `${q}.rateLimit`);
           if (ds.ipSourceGuard !== undefined && !(Array.isArray(ds.ipSourceGuard) && ds.ipSourceGuard.every(pn => typeof pn === "string" && hasPort(pn) && !(ds.trusted || []).includes(pn)))) err(`${q}.ipSourceGuard`, `node "${n.name}": dhcpSnooping.ipSourceGuard is a list of cabled ports that are not trusted`);
           if (ds.arpInspection !== undefined) {
@@ -522,7 +524,7 @@ export function validateSpec(spec) {
                   const w = `${q}.arpInspection.filters.${vid}`;
                   if (!/^\d+$/.test(vid) || +vid < 1 || +vid > 4094) err(w, `node "${n.name}": filter key "${vid}" is a VLAN number (1-4094)`);
                   else if (!isObj(f) || typeof f.acl !== "string" || (f.static !== undefined && f.static !== true) || Object.keys(f).some(k => !["acl", "static"].includes(k))) err(w, `node "${n.name}": the ARP filter of VLAN ${vid} is {"acl": NAME} or {"acl": NAME, "static": true}`);
-                  else if (!(isObj(a.acls) && Array.isArray(a.acls[f.acl]))) err(w, `node "${n.name}": the ARP filter of VLAN ${vid} names ARP access list "${f.acl}", which is not defined`);
+                  else if (!(isObj(a.acls) && Array.isArray(a.acls[f.acl]))) warn(w, `node "${n.name}": the ARP filter of VLAN ${vid} names ARP access list "${f.acl}", which is not defined: it matches nothing (bindings decide${f.static ? "; with static every ARP packet is dropped" : ""})`);
                 }
               }
             }
@@ -729,6 +731,7 @@ export function validateSpec(spec) {
         err(`${p}.services.http`, `node "${n.name}": http maps a path starting with / to the page text`);
       if (isObj(n.services) && n.services.ntp !== undefined && !(Number.isInteger(n.services.ntp) && n.services.ntp >= 1 && n.services.ntp <= 15)) err(`${p}.services.ntp`, `node "${n.name}": ntp is a stratum from 1 to 15`);
       if (isObj(n.services) && n.services.syslog !== undefined && typeof n.services.syslog !== "boolean") err(`${p}.services.syslog`, `node "${n.name}": syslog is true or false`);
+      if (isObj(n.services) && n.services.dhcpRelayTrustAll !== undefined && (n.services.dhcpRelayTrustAll !== true || n.kind !== "router")) err(`${p}.services.dhcpRelayTrustAll`, `node "${n.name}": dhcpRelayTrustAll is true, on a router (it accepts DHCP messages that carry option 82 with giaddr 0.0.0.0)`);
       const excluded = n.services?.dhcpExcluded;
       if (excluded !== undefined && (!Array.isArray(excluded) || !excluded.length || !excluded.every(r =>
         Array.isArray(r) && r.length === 2 && r.every(isIp) && ipToInt(r[0]) <= ipToInt(r[1]))))

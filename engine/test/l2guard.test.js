@@ -132,8 +132,73 @@ test("static ARP ACL: with `static` the ACL is the only check, bindings are not 
 test("spec checks for static ARP ACLs", () => {
   const bad = f => { const s = spec(); s.nodes[0].dhcpSnooping.arpInspection = {vlans: [1]}; f(s.nodes[0].dhcpSnooping.arpInspection); return validateSpec(s).errors.map(e => e.message).join("\n"); };
   assert.equal(bad(a => { a.acls = {H: [{action: "permit", ip: "any", mac: "any"}]}; a.filters = {1: {acl: "H", static: true}}; }), "");
-  assert.match(bad(a => { a.filters = {1: {acl: "NOPE"}}; }), /not defined/);
+  assert.equal(bad(a => { a.filters = {1: {acl: "NOPE"}}; }), "", "an undefined list is allowed (a deleted list leaves the filter behind)");
+  { const s = spec(); s.nodes[0].dhcpSnooping.arpInspection = {vlans: [1], filters: {1: {acl: "NOPE"}}}; assert.match(validateSpec(s).warnings.map(e => e.message).join("\n"), /matches nothing/); }
   assert.match(bad(a => { a.acls = {H: [{action: "allow", ip: "any", mac: "any"}]}; }), /needs "action"/);
   assert.match(bad(a => { a.acls = {H: [{action: "permit", ip: "10.0.0.1", mac: "0000.0c11.2233"}]}; }), /needs "action"/);
   assert.match(bad(a => { a.acls = {H: []}; a.filters = {5000: {acl: "H"}}; }), /VLAN number/);
+});
+
+// DHCP option 82 (RFC 3046; teaching model)
+const seen82 = (net, node, iface) => { const out = []; net.taps.add((n, i, f) => { if (n.name === node && i === iface && f.type === "ipv4" && f.ip.proto === "udp" && f.ip.udp.payload?.dhcp) out.push(f.ip.udp.payload); }); return out; };
+function boot82(snoop, serverKind = "server", svc = {}) {
+  const s = spec(snoop, 3600);
+  if (serverKind === "router") { const n = s.nodes.find(x => x.name === "SRV"); n.kind = "router"; n.services = {...n.services, ...svc}; }
+  const net = Network.fromSpec(s);
+  const toSrv = seen82(net, "SW", "p1"), toPc = seen82(net, "SW", "p2");   // (a tap fires on the sending side: what the switch sends toward the server and toward PC1)
+  net.run(4); return {net, toSrv, toPc};
+}
+
+test("option 82: the switch adds circuit ID (VLAN + port) and remote ID (its MAC) to client messages from untrusted ports and removes it from the replies", () => {
+  const {net, toSrv, toPc} = boot82({option82: true});
+  const reqs = toSrv.filter(m => m.chaddr === net.node("PC1").ifaces.eth0.mac && ["discover", "request"].includes(m.dhcp));
+  assert.ok(reqs.length >= 2); assert.ok(reqs.every(m => m.relayInfo));
+  assert.equal(reqs[0].relayInfo.circuitId, "01:04:00:01:00:02", "sub-option 1, length 4, VLAN 1, port 2");
+  assert.match(reqs[0].relayInfo.remoteId, /^02:08:00:06(:[0-9a-f]{2}){6}$/);
+  assert.equal(toPc.filter(m => ["offer", "ack"].includes(m.dhcp)).some(m => m.relayInfo), false, "removed before the client");
+  assert.equal(get(net).bindings.length, 2, "clients still got their leases (a plain server echoes the option)");
+  const o = get(net).option82; assert.ok(o.insertion && o.inserted >= 4 && o.removed >= 4);
+});
+
+test("option 82: off unless asked for (older specs and the Linux-validated scenario never see it)", () => {
+  const {toSrv} = boot82({});
+  assert.equal(toSrv.some(m => m.relayInfo), false);
+});
+
+test("option 82: a client message that already carries it on an untrusted port is dropped, unless allow-untrusted", () => {
+  for (const [allow, passed] of [[false, false], [true, true]]) {
+    const net = Network.fromSpec(spec({option82: true, ...(allow ? {option82AllowUntrusted: true} : {})}, 3600)); net.run(1);
+    const got = seen82(net, "SW", "p1"), mac = net.node("ATT").ifaces.eth0.mac;
+    net.node("ATT").send("eth0", {src: mac, dst: "ff:ff:ff:ff:ff:ff", type: "ipv4", ip: {src: "0.0.0.0", dst: "255.255.255.255", ttl: 64, proto: "udp", udp: {sport: 68, dport: 67, payload: {dhcp: "discover", xid: 99, chaddr: mac, relayInfo: {circuitId: "x", remoteId: "y"}}}}});
+    net.run(net.time + 1);
+    assert.equal(got.some(m => m.xid === 99), passed, allow ? "allowed through untouched" : "dropped");
+    if (!allow) assert.equal(get(net).option82.dropped, 1);
+  }
+});
+
+test("option 82: a router server drops giaddr 0.0.0.0 with option 82 unless trust-all; a plain server accepts it", () => {
+  const without = boot82({option82: true}, "router", {});
+  assert.equal(get(without.net).bindings.length, 0, "no lease: the router discards the messages");
+  const trusting = boot82({option82: true}, "router", {dhcpRelayTrustAll: true});
+  assert.equal(get(trusting.net).bindings.length, 2, "trust-all: leases as usual");
+  const off = boot82({}, "router", {});
+  assert.equal(get(off.net).bindings.length, 2, "no option 82 inserted: nothing to distrust");
+});
+
+test("spec checks for option 82", () => {
+  const bad = f => { const s = spec(); f(s.nodes[0].dhcpSnooping); return validateSpec(s).errors.map(e => e.message).join("\n"); };
+  assert.equal(bad(d => { d.option82 = true; d.option82AllowUntrusted = true; }), "");
+  assert.match(bad(d => { d.option82AllowUntrusted = true; }), /needs "option82": true/);
+  assert.match(bad(d => { d.option82 = "yes"; }), /true or false/);
+  const s = spec(); s.nodes[1].services.dhcpRelayTrustAll = true; assert.match(validateSpec(s).errors.map(e => e.message).join("\n"), /on a router/);
+});
+
+test("a filter that names a missing ARP list matches nothing: bindings decide, with static everything is dropped", () => {
+  const mac = boot({}, 3600).node("ATT").ifaces.eth0.mac;
+  const loose = boot({arpInspection: {vlans: [1], trusted: ["p1"], filters: {1: {acl: "GONE"}}}}, 3600);
+  assert.equal(ping(loose, "PC1", "10.0.0.1").ok, true, "a bound client passes through the bindings");
+  assert.equal(ping(loose, "ATT", "10.0.0.1", {timeout: 4}).ok, false, "no entry to permit the fixed-address host");
+  const strict = boot({arpInspection: {vlans: [1], trusted: ["p1"], filters: {1: {acl: "GONE", static: true}}}}, 3600);
+  assert.equal(ping(strict, "PC1", "10.0.0.1", {timeout: 4}).ok, false, "static with no list: everything is dropped");
+  assert.ok(mac);
 });

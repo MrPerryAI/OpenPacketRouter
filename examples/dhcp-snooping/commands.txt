@@ -6,6 +6,7 @@
 hostname SW
 !
 ip dhcp snooping
+no ip dhcp snooping information option
 !
 interface p1
  ip dhcp snooping trust

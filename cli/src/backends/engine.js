@@ -159,6 +159,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     const sv = n.services || {}, out = M.services(m);
     if (sv.dns) out.dns = {enabled: true, hosts: {...sv.dns}};
     if (sv.dhcpExcluded) out.dhcpExcluded = clone(sv.dhcpExcluded);
+    if (sv.dhcpRelayTrustAll) out.dhcpRelayTrustAll = true;
     if (n.nameServer) out.nameServer = n.nameServer;
     if (sv.dhcp) {
       const pool = p => ({...(p.range ? {range: [...p.range]} : {}), ...(p.mask ? {netmask: p.mask} : {}),
@@ -409,6 +410,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
       if (s.dns.enabled) svc.dns = {...s.dns.hosts};   // names without the server stay pending in the model
     }
     if (s.dhcpExcluded) svc.dhcpExcluded = clone(s.dhcpExcluded);
+    if (s.dhcpRelayTrustAll) svc.dhcpRelayTrustAll = true;
     if (s["dhcp-server"]) {
       const pools = Object.entries(s["dhcp-server"].pools);
       // A pool reaches the spec once it is complete (a range; a netmask for the extra pools); until then it is pending.

@@ -21,6 +21,14 @@ const INFINITE = 0xffffffff;      // a lease time that never expires
 const maskLen = m => ipToInt(m).toString(2).replace(/0/g, "").length;
 
 /**
+ * A router (the Cisco-style DHCP server and relay) drops a client message that already carries option 82 but has giaddr 0.0.0.0, the shape a
+ * snooping switch's insertion gives: the message did not come through a relay it trusts. `services.dhcpRelayTrustAll` (CLI `ip dhcp relay
+ * information trust-all`) accepts it. Teaching model: follows documented behaviour, not compared with real equipment. A plain server (a Linux
+ * dnsmasq-style host) accepts such messages and echoes the option, so this applies to routers only.
+ */
+export const distrustsOption82 = (node, payload) => node.kind === "router" && !!payload.relayInfo && !payload.giaddr && !node.services?.dhcpRelayTrustAll;
+
+/**
  * The DHCP server service on a node: services.dhcp = {range: [first, last], lease?: s, router?, dns?, name?, mask?} for the
  * first pool, plus optional `pools: [{range, mask?, router?, dns?, lease?, name?}]`. A pool serves the subnet its range is in:
  * a request that arrives on an interface of that subnet, or a relayed one (giaddr) from it. A router can therefore serve several
@@ -65,7 +73,8 @@ export function dhcpServer(node, cfg, excluded = []) {
   const reply = (kind, req, yiaddr, q, srv, iface) => {
     const nak = kind === "nak";
     const payload = {dhcp: kind, xid: req.xid, chaddr: req.chaddr, yiaddr, server: srv, giaddr: req.giaddr ?? null,
-      mask: nak ? null : intToIp(q.mask), router: nak ? null : q.router ?? null, dns: nak ? null : q.dns ?? null, lease: nak ? null : q.lease};
+      mask: nak ? null : intToIp(q.mask), router: nak ? null : q.router ?? null, dns: nak ? null : q.dns ?? null, lease: nak ? null : q.lease,
+      ...(req.relayInfo ? {relayInfo: req.relayInfo} : {})};   // a server echoes the relay agent information option back (RFC 3046)
     node.log("dhcp", `${kind.toUpperCase()} ${nak ? "to" : yiaddr + " to"} ${req.chaddr}${q.name ? ` (pool ${q.name})` : ""}${req.giaddr ? ` via relay ${req.giaddr}` : ""}`);
     if (req.giaddr) return node.sendIp({dst: req.giaddr, ttl: 64, proto: "udp", udp: {sport: 67, dport: 67, payload}});
     node.send(iface.name, {src: iface.mac, dst: req.chaddr, type: "ipv4", ip: {src: srv, dst: nak ? BCAST_IP : yiaddr, ttl: 64, proto: "udp",
@@ -74,6 +83,7 @@ export function dhcpServer(node, cfg, excluded = []) {
   return (payload, p, ifname) => {
     if (!payload || !payload.dhcp) return undefined;
     if (["offer", "ack", "nak"].includes(payload.dhcp)) return undefined;   // server-to-client messages are not for a server
+    if (distrustsOption82(node, payload)) { node.log("dhcp", `${payload.dhcp.toUpperCase()} from ${payload.chaddr} on ${ifname}: option 82 with giaddr 0.0.0.0, dropped (ip dhcp relay information trust-all accepts it)`); return undefined; }
     const iface = ifname ? node.ifaces[ifname] : home(cfg.range);
     const q = poolFor(payload, iface);
     if (!q) { node.log("dhcp", `${payload.dhcp.toUpperCase()} ${payload.giaddr ? "via " + payload.giaddr : "on " + ifname}: no pool for that subnet`); return undefined; }
@@ -151,6 +161,7 @@ export function dhcpRelay(node, cfg) {
     if (["discover", "request"].includes(payload.dhcp)) {
       const to = targets(ifname);
       if (!to.length) return undefined;
+      if (distrustsOption82(node, payload)) { node.log("dhcp-relay", `${payload.dhcp.toUpperCase()} from ${payload.chaddr} on ${ifname}: option 82 with giaddr 0.0.0.0, dropped (ip dhcp relay information trust-all accepts it)`); return undefined; }
       const giaddr = payload.giaddr || node.ifaces[ifname].ip;
       pending.set(payload.xid, ifname);
       for (const server of to) {
