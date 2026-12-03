@@ -160,6 +160,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     if (sv.dns) out.dns = {enabled: true, hosts: {...sv.dns}};
     if (sv.dhcpExcluded) out.dhcpExcluded = clone(sv.dhcpExcluded);
     if (sv.dhcpRelayTrustAll) out.dhcpRelayTrustAll = true;
+    for (const p of sv.dhcpRelayTrusted || []) M.iface(m, p)["openpacketrouter:dhcp-relay-trusted"] = true;
     if (n.nameServer) out.nameServer = n.nameServer;
     if (sv.dhcp) {
       const pool = p => ({...(p.range ? {range: [...p.range]} : {}), ...(p.mask ? {netmask: p.mask} : {}),
@@ -411,6 +412,9 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     }
     if (s.dhcpExcluded) svc.dhcpExcluded = clone(s.dhcpExcluded);
     if (s.dhcpRelayTrustAll) svc.dhcpRelayTrustAll = true;
+    { const trusted = Object.entries(ifs).filter(([, i]) => i["openpacketrouter:dhcp-relay-trusted"]).map(([p]) => p);
+      for (const p of trusted) if (!n.ifaces || !(p in n.ifaces)) throw new Error(`${p}: ip dhcp relay information trusted needs an address on the interface`);
+      if (trusted.length) svc.dhcpRelayTrusted = trusted; }
     if (s["dhcp-server"]) {
       const pools = Object.entries(s["dhcp-server"].pools);
       // A pool reaches the spec once it is complete (a range; a netmask for the extra pools); until then it is pending.
@@ -895,7 +899,7 @@ export function engineBackend(init, opts = {}) {
       return result;
     },
     /** Simulation mode (a host that keeps its network paused): ping and traceroute do not block. `streaming()` says whether the host wants that now; `stream(device, action, onEnd)`
-     *  puts the action (one echo request) on the network as a paused PDU and calls `onEnd(result)` when its answer or timeout arrives. Without the host options both are absent
+     *  puts the action (one echo request) on the network as a paused PDU and calls `onEnd(result)` when its answer or timeout arrives. It returns `{cancel()}` (or just true from an older host): cancel drops the in-flight probe, so a console abort leaves nothing behind. Without the host options both are absent
      *  and the commands run to completion, as in the terminal program. */
     streaming() { return o.streaming ? !!o.streaming() : realtime && !!net; },
     stream(device, action, onEnd) {
@@ -903,7 +907,7 @@ export function engineBackend(init, opts = {}) {
       // the standalone interactive CLI (Realtime, no host): the echo request goes on its own live network and the clock carries it; the answer reaches `onEnd` as time passes
       const h = pduMod.startPdu(network(), {...action, src: device}, onEnd);
       if (h.error) throw new Error(h.error);
-      return true;
+      return {cancel: () => h.cancel()};
     },
     // ---- the runtime API for commands that act on the running network (ping, ipconfig, clear ...)
     /** The live simulation (a Network, engine/src/network.js), reconciled with the current configuration; null when the spec is invalid. */

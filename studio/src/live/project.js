@@ -183,6 +183,16 @@ export class Live {
     this.publish();
     return rec;
   }
+  /** Take a pending PDU back (the console aborted its ping or traceroute): it is removed from the action list, its answer is never reported, and the frames it already put on the wire
+   *  (and any it still causes) belong to no action. The actions after it move up one place. False when it is not pending any more. */
+  cancel(rec) {
+    const k = this.actions.indexOf(rec); if (k < 0 || !rec.pending) return false;
+    rec.pdu?.cancel();
+    this.actions.splice(k, 1); this.tagging = this.tagging.filter(r => r !== rec);
+    for (const s of this.steps) { if (s.action === k) s.action = -1; else if (s.action > k) s.action--; }
+    this.actions.forEach((r, i) => { r.k = i; });
+    this.publish(); return true;
+  }
   /** Start scripted action `item` at simulated time `at` (a daemon event: it never keeps `run()` alive by itself). A new call for the same item replaces the old one. */
   _arm(item, at) {
     const net = this.net, g = ++item.gen;

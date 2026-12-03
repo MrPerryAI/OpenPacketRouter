@@ -7,6 +7,13 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 ## Unreleased (v1.0 candidate)
 
+### Phase 3c: DHCP option 82 rules and console abort cleanup
+
+- Option 82 drop rule follows Cisco's documentation: with snooping on, a client message that arrives on an untrusted port already carrying option 82 is dropped whether or not this switch inserts option 82; only `ip dhcp snooping information option allow-untrusted` accepts it. The two settings are independent (spec `option82`, `option82AllowUntrusted`; `no ip dhcp snooping information option` no longer clears allow-untrusted; each prints on its own line; `show ip dhcp snooping` always says whether option 82 on an untrusted port is allowed). Specs with neither key, including the Linux-validated dhcp-snooping scenario, are unchanged.
+- `ip dhcp relay information trusted` on a router interface (spec `services.dhcpRelayTrusted`), next to the global `trust-all`.
+- `examples/dhcp-snooping` runs with option 82 on, as a real switch does by default; commands.txt, lab README and docs/labs updated.
+- Ctrl-Shift-6 or Studio's Stop removes the cancelled in-flight probe from the actions list instead of leaving an action that finishes silently; its frames are not put under a removed action.
+
 ### Phase 2c: a running ping or traceroute holds the console
 
 - While a ping or traceroute is streaming (Studio Simulation, standalone interactive CLI) the console is busy: typed lines are not run or echoed and the prompt returns when it ends. Ctrl-Shift-6 (Ctrl-^) aborts it with a partial summary and returns the prompt; Studio also has a Stop button.

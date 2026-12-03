@@ -494,7 +494,6 @@ export function validateSpec(spec) {
           for (const k of Object.keys(ds)) if (!["trusted", "vlans", "rateLimit", "arpInspection", "ipSourceGuard", "option82", "option82AllowUntrusted"].includes(k)) warn(`${q}.${k}`, `node "${n.name}": dhcpSnooping: unknown key "${k}" (ignored)`);
           if (ds.vlans !== undefined) vlanList(ds.vlans, `${q}.vlans`);
           for (const k of ["option82", "option82AllowUntrusted"]) if (ds[k] !== undefined && typeof ds[k] !== "boolean") err(`${q}.${k}`, `node "${n.name}": dhcpSnooping.${k} is true or false`);
-          if (ds.option82AllowUntrusted && ds.option82 !== true) err(`${q}.option82AllowUntrusted`, `node "${n.name}": option82AllowUntrusted needs "option82": true`);
           if (ds.rateLimit !== undefined) rates(ds.rateLimit, `${q}.rateLimit`);
           if (ds.ipSourceGuard !== undefined && !(Array.isArray(ds.ipSourceGuard) && ds.ipSourceGuard.every(pn => typeof pn === "string" && hasPort(pn) && !(ds.trusted || []).includes(pn)))) err(`${q}.ipSourceGuard`, `node "${n.name}": dhcpSnooping.ipSourceGuard is a list of cabled ports that are not trusted`);
           if (ds.arpInspection !== undefined) {
@@ -732,6 +731,11 @@ export function validateSpec(spec) {
       if (isObj(n.services) && n.services.ntp !== undefined && !(Number.isInteger(n.services.ntp) && n.services.ntp >= 1 && n.services.ntp <= 15)) err(`${p}.services.ntp`, `node "${n.name}": ntp is a stratum from 1 to 15`);
       if (isObj(n.services) && n.services.syslog !== undefined && typeof n.services.syslog !== "boolean") err(`${p}.services.syslog`, `node "${n.name}": syslog is true or false`);
       if (isObj(n.services) && n.services.dhcpRelayTrustAll !== undefined && (n.services.dhcpRelayTrustAll !== true || n.kind !== "router")) err(`${p}.services.dhcpRelayTrustAll`, `node "${n.name}": dhcpRelayTrustAll is true, on a router (it accepts DHCP messages that carry option 82 with giaddr 0.0.0.0)`);
+      if (isObj(n.services) && n.services.dhcpRelayTrusted !== undefined) {
+        const t = n.services.dhcpRelayTrusted;
+        if (n.kind !== "router" || !(Array.isArray(t) && t.length && t.every(x => typeof x === "string" && isObj(n.ifaces) && x in n.ifaces)))
+          err(`${p}.services.dhcpRelayTrusted`, `node "${n.name}": dhcpRelayTrusted lists the router's own interfaces (like ["eth0"]) that accept DHCP messages carrying option 82 with giaddr 0.0.0.0`);
+      }
       const excluded = n.services?.dhcpExcluded;
       if (excluded !== undefined && (!Array.isArray(excluded) || !excluded.length || !excluded.every(r =>
         Array.isArray(r) && r.length === 2 && r.every(isIp) && ipToInt(r[0]) <= ipToInt(r[1]))))

@@ -43,3 +43,13 @@ test("a paused ping that nobody answers ends by timeout, on the queue, not by ru
   const t0 = net.time; for (let n = 0; got === null && n < 5000; n++) net.stepEvent();
   assert.equal(got.ok, false); assert.ok(net.time - t0 >= 2 - 1e-9, "the timeout is 2 simulated seconds after the send");
 });
+
+test("a cancelled paused PDU never reports: its answer or timeout is ignored, and what is already on the wire travels on", () => {
+  for (const dst of ["10.0.1.2", "10.0.9.9"]) {
+    const net = fresh(); let got = null;
+    const h = startPdu(net, {do: "ping", src: "A", dst}, r => { got = r; });
+    h.cancel();
+    for (let n = 0; n < 5000 && net.nextEventTime() !== null && net.time < 10; n++) net.stepEvent();
+    assert.equal(got, null, `${dst}: no result after cancel`);
+  }
+});

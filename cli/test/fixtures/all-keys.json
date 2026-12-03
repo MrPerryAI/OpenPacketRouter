@@ -194,6 +194,9 @@
    },
    "services": {
     "dhcpRelayTrustAll": true,
+    "dhcpRelayTrusted": [
+     "e1"
+    ],
     "dhcpRelay": {
      "server": "10.0.10.30",
      "clients": [

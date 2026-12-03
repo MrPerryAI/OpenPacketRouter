@@ -1261,12 +1261,18 @@ try {
   const b1 = await ls();
   check(b1.busy && b1.log === b0.log && await page.inputValue("#consoleInput") === "", "a typed command is not run, not echoed and leaves no text behind while the ping runs");
   await page.click("#step");
+  const abortActs = () => page.evaluate(() => { const S = window.studio.S; return {live: S.sim.actions.length, project: S.actions.length, pending: S.sim.actions.filter(a => a.pending).length, ks: S.sim.actions.map((a, i) => a.k === i), maxStep: Math.max(-1, ...S.sim.steps.map(s => s.action)), inList: document.querySelectorAll("#actions li").length}; });
+  const a0 = await abortActs();
+  check(a0.pending === 1, "the ping in flight shows as one pending action", JSON.stringify(a0));
   await page.focus("#consoleInput"); await page.keyboard.press("Control+Shift+6");
+  const a1 = await abortActs();
+  check(a1.pending === 0 && a1.live === a0.live - 1 && a1.project === a0.project - 1 && a1.ks.every(Boolean) && a1.maxStep < a1.live, "Ctrl-Shift-6 removes the cancelled in-flight probe from the actions list (and from the project's actions), no step points at a removed action", JSON.stringify([a0, a1]));
   const b2 = await ls();
   check(!b2.busy && !b2.ro && /^H1/.test(b2.prompt) && !b2.stop && /ping 10\.3\.0\.10: stopped by Ctrl-Shift-6 .* of 4 sent, \d+ answered/.test(b2.log), "Ctrl-Shift-6 aborts: a partial summary is printed and the prompt returns", b2.log.slice(-160));
   await page.screenshot({path: path.join(SHOTS_B, "console-ping-aborted.png")});
   for (let i = 0; i < 40; i++) await page.click("#step");
   check(!/ping 10\.3\.0\.10: 4 sent/.test((await ls()).log), "...and the cancelled probes are not sent afterwards");
+  { const a2 = await abortActs(); check(a2.live === a1.live && a2.pending === 0 && a2.maxStep < a2.live, "...and the frames the cancelled probe still causes join no action", JSON.stringify([a1, a2])); }
   await type("show clock");
   check(/\d{4}-\d\d-\d\dT/.test((await ls()).log.split("show clock").pop()), "...and the console takes commands again");
   await page.evaluate(() => window.studio.runInConsole("H1", "traceroute 10.3.0.10"));

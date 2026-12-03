@@ -96,7 +96,8 @@ export const SHOWS = {
     return {json: {enabled: true, trusted: s.trusted, dropped: s.dropped, vlans, option82, interfaces, bindings},
       text: ["DHCP snooping is on.", `Snooped VLANs: ${vlans ? formatVlanList(vlans) : "all"}`,
         `Insertion of option 82 is ${o.insertion ? "enabled" : "disabled"} (teaching model: circuit ID = VLAN and port, remote ID = the switch's MAC)`,
-        ...(o.insertion ? [`Option 82 on untrusted ports: ${o.allowUntrusted ? "allowed" : "not allowed (such client messages are dropped)"}`, `Option 82 added ${o.inserted}, removed from replies ${o.removed}, client messages dropped for carrying it ${o.dropped}`] : []), "",
+        `Option 82 on untrusted port is ${o.allowUntrusted ? "allowed" : "not allowed (client messages that already carry it are dropped)"}`,
+        ...(o.insertion || o.dropped || o.inserted ? [`Option 82 added ${o.inserted}, removed from replies ${o.removed}, client messages dropped for carrying it ${o.dropped}`] : []), "",
         ...(interfaces.length ? [table(["Interface", "Trusted", "Rate limit (pps)", "Server messages dropped"], interfaces.map(i => [models.shortName(i.port), i.trusted ? "yes" : "no", i.rateLimit ?? "unlimited", i.dropped])), ""] : []),
         "Trusted ports: " + (s.trusted.join(", ") || "none"), "Server messages dropped on untrusted ports: " + (Object.entries(s.dropped).map(([p, c]) => `${p} ${c}`).join(", ") || "none"),
         `Number of bindings: ${bindings}`].join("\n")};
@@ -347,6 +348,7 @@ export const SHOWS = {
       if (ifc?.["openpacketrouter:loss"]) row.loss = {...ifc["openpacketrouter:loss"]};
       const helpers = relay[p]?.config["helper-address"];
       if (helpers && helpers.length) row.helperAddresses = helpers;
+      if (ifc?.["openpacketrouter:dhcp-relay-trusted"]) row.dhcpRelayTrusted = true;
       const media = ifc?.["openpacketrouter:media"] ?? (live.serial || live.media === "serial" ? "serial" : undefined);   // a fixed model's serial port has no media setting: the engine's state says it is serial
       if (media) row.media = media;
       if (media === "serial") {
@@ -381,6 +383,7 @@ export const SHOWS = {
       ...(r.loss ? [`  Loss pattern: to-bad ${r.loss.toBad}, to-good ${r.loss.toGood}, in-bad ${r.loss.inBad}, in-good ${r.loss.inGood}`] : []),
       ...(r.shaper ? [`  Shaper: rate ${r.shaper.rate}, burst ${r.shaper.burst}, queue limit ${r.shaper.limit}`] : []),
       ...(r.helperAddresses ? [`  DHCP relay to ${r.helperAddresses.join(", ")}`] : []),
+      ...(r.dhcpRelayTrusted ? ["  DHCP relay information: trusted (accepts option 82 with giaddr 0.0.0.0)"] : []),
       ...(r.media && r.media !== "serial" ? [`  Port media: ${r.media}`] : []),
       ...(r.serial ? [`  Encapsulation ${r.serial.encapsulation.toUpperCase()}, ${r.serial.clockRate === null ? "no clock rate set" : `clock rate ${r.serial.clockRate} bit/s`}${r.serial.dce ? " (this end is the DCE: it supplies the clock)" : ""}`] : []),
       ...(r.reason ? [`  Down because: ${r.reason}`] : []),

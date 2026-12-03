@@ -176,6 +176,35 @@ test("option 82: a client message that already carries it on an untrusted port i
   }
 });
 
+test("option 82: the drop rule does not depend on insertion; the two settings are independent", () => {
+  const inject = snoop => {
+    const net = Network.fromSpec(spec(snoop, 3600)); net.run(1);
+    const got = seen82(net, "SW", "p1"), mac = net.node("ATT").ifaces.eth0.mac;
+    net.node("ATT").send("eth0", {src: mac, dst: "ff:ff:ff:ff:ff:ff", type: "ipv4", ip: {src: "0.0.0.0", dst: "255.255.255.255", ttl: 64, proto: "udp", udp: {sport: 68, dport: 67, payload: {dhcp: "discover", xid: 99, chaddr: mac, relayInfo: {circuitId: "x", remoteId: "y"}}}}});
+    net.run(net.time + 1); return {net, passed: got.some(m => m.xid === 99)};
+  };
+  const off = inject({option82: false});
+  assert.equal(off.passed, false, "insertion off, allow-untrusted off: dropped (the real-switch default)");
+  assert.equal(get(off.net).option82.dropped, 1); assert.deepEqual([get(off.net).option82.insertion, get(off.net).option82.allowUntrusted], [false, false]);
+  const offAllow = inject({option82: false, option82AllowUntrusted: true});
+  assert.equal(offAllow.passed, true, "insertion off, allow-untrusted on: accepted untouched");
+  const onlyAllow = inject({option82AllowUntrusted: true}); assert.equal(onlyAllow.passed, true);
+  // insertion off in a modelled spec: nothing is inserted into a clean client message, and nothing is dropped
+  const {toSrv, net} = boot82({option82: false});
+  assert.equal(toSrv.some(m => m.relayInfo), false); assert.equal(get(net).bindings.length, 2); assert.equal(get(net).option82.dropped, 0);
+});
+
+test("option 82: a spec with neither key (older specs, the validated scenario) touches and drops nothing, whatever the client sends", () => {
+  const r = inject0();
+  assert.equal(r.passed, true); assert.deepEqual([r.o.insertion, r.o.allowUntrusted, r.o.dropped], [false, true, 0]);
+  function inject0() {
+    const net = Network.fromSpec(spec({}, 3600)); net.run(1);
+    const got = seen82(net, "SW", "p1"), mac = net.node("ATT").ifaces.eth0.mac;
+    net.node("ATT").send("eth0", {src: mac, dst: "ff:ff:ff:ff:ff:ff", type: "ipv4", ip: {src: "0.0.0.0", dst: "255.255.255.255", ttl: 64, proto: "udp", udp: {sport: 68, dport: 67, payload: {dhcp: "discover", xid: 99, chaddr: mac, relayInfo: {circuitId: "x", remoteId: "y"}}}}});
+    net.run(net.time + 1); return {passed: got.some(m => m.xid === 99), o: get(net).option82};
+  }
+});
+
 test("option 82: a router server drops giaddr 0.0.0.0 with option 82 unless trust-all; a plain server accepts it", () => {
   const without = boot82({option82: true}, "router", {});
   assert.equal(get(without.net).bindings.length, 0, "no lease: the router discards the messages");
@@ -183,14 +212,22 @@ test("option 82: a router server drops giaddr 0.0.0.0 with option 82 unless trus
   assert.equal(get(trusting.net).bindings.length, 2, "trust-all: leases as usual");
   const off = boot82({}, "router", {});
   assert.equal(get(off.net).bindings.length, 2, "no option 82 inserted: nothing to distrust");
+  const perIface = boot82({option82: true}, "router", {dhcpRelayTrusted: ["eth0"]});
+  assert.equal(get(perIface.net).bindings.length, 2, "trusted on the receiving interface: leases as usual");
+  const wrongIface = Network.fromSpec((() => { const s = spec({option82: true}, 3600); const n = s.nodes.find(x => x.name === "SRV"); n.kind = "router"; n.ifaces = {...n.ifaces, eth1: "10.9.9.1/24"}; n.services = {...n.services, dhcpRelayTrusted: ["eth1"]}; return s; })());
+  wrongIface.run(4); assert.equal(get(wrongIface).bindings.length, 0, "trust on another interface does not help");
 });
 
 test("spec checks for option 82", () => {
   const bad = f => { const s = spec(); f(s.nodes[0].dhcpSnooping); return validateSpec(s).errors.map(e => e.message).join("\n"); };
   assert.equal(bad(d => { d.option82 = true; d.option82AllowUntrusted = true; }), "");
-  assert.match(bad(d => { d.option82AllowUntrusted = true; }), /needs "option82": true/);
+  assert.equal(bad(d => { d.option82AllowUntrusted = true; }), "", "allow-untrusted stands on its own");
+  assert.equal(bad(d => { d.option82 = false; }), "");
   assert.match(bad(d => { d.option82 = "yes"; }), /true or false/);
   const s = spec(); s.nodes[1].services.dhcpRelayTrustAll = true; assert.match(validateSpec(s).errors.map(e => e.message).join("\n"), /on a router/);
+  const t = spec(); t.nodes[1].kind = "router"; t.nodes[1].services.dhcpRelayTrusted = ["eth0"]; assert.equal(validateSpec(t).errors.length, 0);
+  t.nodes[1].services.dhcpRelayTrusted = ["eth9"]; assert.match(validateSpec(t).errors.map(e => e.message).join("\n"), /dhcpRelayTrusted lists the router's own interfaces/);
+  const u = spec(); u.nodes[1].services.dhcpRelayTrusted = ["eth0"]; assert.match(validateSpec(u).errors.map(e => e.message).join("\n"), /dhcpRelayTrusted/, "not on a plain server");
 });
 
 test("a filter that names a missing ARP list matches nothing: bindings decide, with static everything is dropped", () => {
