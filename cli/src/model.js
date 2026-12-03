@@ -98,6 +98,8 @@ export const lacpInterval = (m, name, make = true) => {
 };
 
 export const stpGlobal = m => m.stp.global.config;
+/** Per-VLAN spanning-tree settings (pvst, rapid-pvst): {"10": {"bridge-priority": 4096, cost: {port: n}, "port-priority": {port: n}}}. */
+export const vlanSettings = (m, make = false) => m.stp["openpacketrouter:vlans"] || (make ? (m.stp["openpacketrouter:vlans"] = {}) : {});
 export const stpEnabled = m => (stpGlobal(m)["enabled-protocol"] || []).length > 0;
 export const stpPort = (m, p, make = true) => {
   const all = m.stp.interfaces.interface;

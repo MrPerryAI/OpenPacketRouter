@@ -27,7 +27,7 @@ function caption(n) {
   const ips = n.ifaces ? Object.values(n.ifaces).filter(v => typeof v === "string") : [];
   if (n.kind === "switch") {
     const l3 = ips[0] ? ips[0] + (ips.length > 1 ? ` +${ips.length - 1}` : "") : "";
-    return l3 || (n.stp ? (n.stp.mode === "rstp" ? "RSTP" : "STP") : n.vlans ? "VLANs" : "");
+    return l3 || (n.stp ? ({rstp: "RSTP", pvst: "PVST+", "rapid-pvst": "Rapid PVST+"}[n.stp.mode] || "STP") : n.vlans ? "VLANs" : "");
   }
   return ips[0] ? ips[0] + (ips.length > 1 ? ` +${ips.length - 1}` : "") : "";
 }

@@ -70,6 +70,8 @@ import {UNDO_HANDLERS, aclRule} from "./undo.js";
 import {PORTSEC_HANDLERS} from "./portsec.js";
 import {VLAN_HANDLERS} from "./vlans.js";
 import {CDP_HANDLERS} from "./cdp.js";
+import {PVST_HANDLERS} from "./pvst.js";
+import {L2SEC_HANDLERS} from "./l2sec.js";
 const numberedList = (ctx, number) => {
   const service = M.services(ctx.model);
   return ((service.acl ||= {lists: {}}).lists[number] ||= []);
@@ -81,6 +83,8 @@ export const HANDLERS = {
   ...PORTSEC_HANDLERS,
   ...VLAN_HANDLERS,
   ...CDP_HANDLERS,
+  ...PVST_HANDLERS,
+  ...L2SEC_HANDLERS,
   "classic.ospf-network": (ctx, [address, wildcard, area], mode) => {
     const prefix = wildcardPrefix(address, wildcard);
     if (mode === "remove") {
@@ -273,11 +277,11 @@ export const HANDLERS = {
 
   // ---- spanning tree (openconfig-spanning-tree)
   "stp.enable": ctx => { if (!M.stpEnabled(ctx.model)) M.stpGlobal(ctx.model)["enabled-protocol"] = ["STP"]; },
-  "stp.mode": (ctx, args, mode) => { M.stpGlobal(ctx.model)["enabled-protocol"] = [mode]; },
-  "stp.mode.unset": ctx => { if (M.stpEnabled(ctx.model)) M.stpGlobal(ctx.model)["enabled-protocol"] = ["STP"]; },
+  "stp.mode": (ctx, args, mode) => PVST_HANDLERS["pvst.mode"](ctx, args, mode),
+  "stp.mode.unset": ctx => { if (M.stpEnabled(ctx.model)) PVST_HANDLERS["pvst.mode"](ctx, [], M.services(ctx.model).hardware ? "PVST" : "STP"); },
   "stp.portfast": ctx => { need(M.stpEnabled(ctx.model), "Turn spanning tree on first (spanning-tree)"); M.stpPort(ctx.model, curIface(ctx).config.name)["edge-port"] = "EDGE_ENABLE"; },
   "stp.portfast.unset": ctx => { const c = M.stpPort(ctx.model, curIface(ctx).config.name, false); if (c) delete c["edge-port"]; },
-  "stp.guard": (ctx, args, leaf) => { need(M.stpEnabled(ctx.model), "Turn spanning tree on first (spanning-tree)"); need(M.stpGlobal(ctx.model)["enabled-protocol"][0] === "STP", `${leaf} is for classic spanning tree (not modeled with rapid spanning tree)`); M.stpPort(ctx.model, curIface(ctx).config.name)["openpacketrouter:" + leaf] = true; },
+  "stp.guard": (ctx, args, leaf) => { need(M.stpEnabled(ctx.model), "Turn spanning tree on first (spanning-tree)"); M.stpPort(ctx.model, curIface(ctx).config.name)["openpacketrouter:" + leaf] = true; },
   "stp.guard.unset": (ctx, args, leaf) => { const c = M.stpPort(ctx.model, curIface(ctx).config.name, false); if (c) delete c["openpacketrouter:" + leaf]; },
   "stp.auto-edge": (ctx, args, on) => {
     need(M.stpEnabled(ctx.model) && M.stpGlobal(ctx.model)["enabled-protocol"][0] === "RSTP", "Automatic edge detection belongs to rapid spanning tree: use spanning-tree mode rstp first");
@@ -290,13 +294,17 @@ export const HANDLERS = {
   "stp.port.unset": (ctx, args, leaf) => { const c = M.stpPort(ctx.model, curIface(ctx).config.name, false); if (c) delete c[leaf]; },
 
   // ---- link aggregation (LACP): channel-group N mode active on a member port makes interface PoN
-  "lag.join": (ctx, [n]) => {
+  "lag.join": (ctx, [n], mode = "active") => {
     const ifc = curIface(ctx); need(!M.isLagName(ifc.config.name), "A port-channel cannot join a channel");
-    const id = `Po${n}`; const po = M.iface(ctx.model, id); po.config.type = "ieee8023adLag"; po.aggregation = {config: {"lag-type": "LACP"}};
+    const id = `Po${n}`;
+    const others = Object.values(M.interfaces(ctx.model)).filter(i => M.lagOf(i) === id && i !== ifc);
+    need(others.every(i => (i["openpacketrouter:channel-mode"] ?? "active") === mode), `The other members of ${id} use mode ${mode === "active" ? "passive" : "active"}: every member of a channel must use the same mode`);
+    if (mode === "passive") ifc["openpacketrouter:channel-mode"] = "passive"; else delete ifc["openpacketrouter:channel-mode"];
+    const po = M.iface(ctx.model, id); po.config.type = "ieee8023adLag"; po.aggregation = {config: {"lag-type": "LACP"}};
     M.setLag(ifc, id);
   },
   "lag.leave": ctx => {
-    const ifc = curIface(ctx), id = M.lagOf(ifc); M.clearLag(ifc);
+    const ifc = curIface(ctx), id = M.lagOf(ifc); M.clearLag(ifc); delete ifc["openpacketrouter:channel-mode"];
     if (id && !Object.values(M.interfaces(ctx.model)).some(i => M.lagOf(i) === id)) { delete M.interfaces(ctx.model)[id]; if (ctx.model.lacp) delete ctx.model.lacp.interfaces.interface[id]; }
   },
   "lag.rate": (ctx, args, rate) => {
@@ -306,8 +314,7 @@ export const HANDLERS = {
   // ---- LLDP passes through a switch (bridge group_fwd_mask bit 14)
   // ---- DHCP snooping (engine/src/network.js dhcpSnooping; the trust flag is an extension on the interface)
   "snoop.on": ctx => { M.services(ctx.model).dhcpSnooping = true; },
-  "snoop.off": ctx => { delete M.services(ctx.model).dhcpSnooping; },
-  "snoop.trust": ctx => { need(M.services(ctx.model).dhcpSnooping, "Turn DHCP snooping on first (ip dhcp snooping)"); curIface(ctx)["openpacketrouter:dhcp-snooping-trust"] = true; },
+  "snoop.trust": ctx => { need(M.services(ctx.model).dhcpSnooping, "Turn DHCP snooping on first (ip dhcp snooping)"); need(!curIface(ctx)["openpacketrouter:ip-verify-source"], "This port has ip verify source: IP source guard is for untrusted ports"); curIface(ctx)["openpacketrouter:dhcp-snooping-trust"] = true; },
   "snoop.untrust": ctx => { delete curIface(ctx)["openpacketrouter:dhcp-snooping-trust"]; },
   "bridge.lldp-forward": ctx => { M.services(ctx.model).forwardLldp = true; },
   "bridge.no-lldp-forward": ctx => { delete M.services(ctx.model).forwardLldp; },

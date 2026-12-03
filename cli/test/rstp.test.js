@@ -47,7 +47,7 @@ test("Linux rendering of an RSTP switch uses stp_state 2 and mstpctl", () => {
   assert.ok(out.includes("mstpctl setportadminedge br0 p3 yes"));
 });
 
-test("spanning-tree bpdu-guard / root-guard: running-config, spec round trip, show json, Linux flags, and the rstp refusal", () => {
+test("spanning-tree bpdu-guard / root-guard: running-config, spec round trip, show json, Linux flags, and the guards under rstp", () => {
   const b = engineBackend(load("stp-guards")), s = createSession(b, "SW2");
   for (const c of ["enable", "configure terminal", "interface p1", "spanning-tree bpdu-guard", "spanning-tree root-guard", "end"]) assert.ok(!/^%/m.test(s.exec(c).output), c);
   assert.match(s.exec("show running-config").output, /^ spanning-tree bpdu-guard\n spanning-tree root-guard$/m);
@@ -59,5 +59,6 @@ test("spanning-tree bpdu-guard / root-guard: running-config, spec round trip, sh
   s.exec("configure terminal"); s.exec("interface p1"); s.exec("no spanning-tree bpdu-guard"); s.exec("no spanning-tree root-guard"); s.exec("end");
   assert.equal(b.spec().nodes.find(x => x.name === "SW2").stp.bpduGuard, undefined);
   const r = sess("rstp-fast-failover", "SW1"); for (const c of ["enable", "configure terminal", "interface p1"]) r.exec(c);
-  assert.match(r.exec("spanning-tree bpdu-guard").output, /^% bpdu-guard is for classic/);
+  assert.equal(r.exec("spanning-tree bpdu-guard").output, "", "guards are modelled under rstp too (BPDU guard err-disables the port)");
+  assert.equal(r.exec("spanning-tree root-guard").output, "");
 });

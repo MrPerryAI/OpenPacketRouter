@@ -190,7 +190,8 @@ Access and trunk ports, spanning tree. Common industry syntax.
 | `no switchport access vlan` | interface | switches | Convert to a routed port (unsupported on this switch model). With `access`: Put the port back in VLAN 1. |
 | `no switchport trunk native vlan` | interface | switches | Convert to a routed port (unsupported on this switch model). With `native`: Use the default native VLAN again. |
 | `no switchport mode` | interface | switches | Convert to a routed port (unsupported on this switch model). With `mode`: Forget this port's VLAN settings. |
-| `channel-group NUMBER mode active` | interface | switches | Bundle this port with others into a port-channel (LACP, 802.3ad). With `mode`: How the channel is negotiated; `active`: Send LACPDUs (the only mode the engine models). |
+| `channel-group NUMBER mode active` | interface | switches | Bundle this port with others into a port-channel (LACP, 802.3ad). With `mode`: How the channel is negotiated; `active`: Send LACPDUs and start the exchange. |
+| `channel-group NUMBER mode passive` | interface | switches | Bundle this port with others into a port-channel (LACP, 802.3ad). With `mode`: How the channel is negotiated; `passive`: Answer LACPDUs but never start the exchange: bundles with an active partner; two passive ends never bundle. |
 | `no channel-group` | interface | switches | Undo a setting. With `channel-group`: Take this port out of its port-channel. |
 | `lacp rate fast` | interface | switches | LACP settings of a port-channel. With `rate`: How often the peer should send LACPDUs; `fast`: Every second (default: every 30 seconds). |
 | `lacp rate slow` | interface | switches | LACP settings of a port-channel. With `rate`: How often the peer should send LACPDUs; `slow`: Every 30 seconds (the default). |
@@ -528,6 +529,7 @@ Show commands. Use | json or filter output with | include, | exclude, | begin an
 | `show storm-control` | user, privileged | switches | Broadcast limits per switch port, and how many frames each let through or dropped |
 | `show monitor` | user, privileged | switches | Show device state. With `monitor`: Port mirroring sessions: destination and source ports. |
 | `show etherchannel summary` | user, privileged | switches | Port-channels (link aggregation). With `summary`: One line per channel, with the state of each member port. |
+| `show lacp neighbor` | user, privileged | switches | Link aggregation control protocol. With `neighbor`: What each member port has heard from its partner: system, key, port, state, how long ago. |
 | `show spanning-tree` | user, privileged | switches | Root bridge, port roles and states |
 | `show spanning-tree interface IFNAME` | user, privileged | switches | Root bridge, port roles and states. With `interface`: One port. |
 | `show vlan id VLAN` | user, privileged | switches | VLANs. With `id`: One VLAN. |
@@ -846,6 +848,65 @@ Event messages on the console, the message buffer, syslog servers, and per-subsy
 | `no debug spanning-tree events` | privileged | switches | Undo a setting. With `debug`: Debug output; `spanning-tree`: Spanning tree; `events`: Port state changes, topology changes, BPDU decisions (teaching model). |
 | `debug arp` | privileged | routers | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `arp`: ARP requests, replies and failures (teaching model). |
 | `no debug arp` | privileged | routers | Undo a setting. With `debug`: Debug output; `arp`: ARP requests, replies and failures (teaching model). |
+
+### Pvst
+
+Per-VLAN spanning tree (PVST+ and Rapid PVST+, teaching model): one tree per VLAN with its own root, cost and port priority; PortFast defaults, BPDU guard and root guard in their usual Cisco syntax; more show spanning-tree views.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `spanning-tree mode pvst` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `mode`: Which spanning tree protocol runs; `pvst`: PVST+: one classic spanning tree per VLAN, so each VLAN can have its own root and its own blocked ports (Teaching model: follows the published standard / documented behaviour, not compared frame-for-frame with real equipment). |
+| `spanning-tree mode rapid-pvst` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `rapid-pvst`: Rapid PVST+: one rapid spanning tree (802.1w) per VLAN (Teaching model: follows the published standard / documented behaviour, not compared frame-for-frame with real equipment). |
+| `spanning-tree vlan VLANS priority PRIORITY` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `vlan`: Settings of the spanning tree of one or more VLANs (PVST+ / Rapid PVST+ modes); `priority`: Bridge priority in these VLANs: lower wins the root election (multiple of 4096, default 32768; the VLAN number is added to it). |
+| `spanning-tree vlan VLANS root primary` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `vlan`: Settings of the spanning tree of one or more VLANs (PVST+ / Rapid PVST+ modes); `root`: Make this switch the root bridge; `primary`: Priority 24576 (the documented value; set the priority by hand if another bridge already has a lower one). |
+| `spanning-tree vlan VLANS root secondary` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `vlan`: Settings of the spanning tree of one or more VLANs (PVST+ / Rapid PVST+ modes); `root`: Make this switch the backup root bridge; `secondary`: Priority 28672. |
+| `no spanning-tree vlan VLANS` | config | switches | Undo a setting. With `spanning-tree`: Turn spanning tree off (and forget its settings). With `vlan`: Settings of the spanning tree of one or more VLANs (PVST+ / Rapid PVST+ modes). |
+| `no spanning-tree vlan VLANS priority` | config | switches | Undo a setting. With `spanning-tree`: Turn spanning tree off (and forget its settings). With `vlan`: Settings of the spanning tree of one or more VLANs (PVST+ / Rapid PVST+ modes). With `priority`: Back to the default priority (32768). |
+| `no spanning-tree vlan VLANS root` | config | switches | Undo a setting. With `spanning-tree`: Turn spanning tree off (and forget its settings). With `vlan`: Settings of the spanning tree of one or more VLANs (PVST+ / Rapid PVST+ modes). With `root`: Back to the default priority (32768). |
+| `spanning-tree portfast default` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `portfast`: Edge-port behaviour; `default`: Every access port is a PortFast port unless it says otherwise (pvst, rapid-pvst). |
+| `no spanning-tree portfast default` | config | switches | Undo a setting. With `spanning-tree`: Turn spanning tree off (and forget its settings). With `portfast`: Edge-port behaviour; `default`: Only ports marked spanning-tree portfast are PortFast ports. |
+| `spanning-tree portfast bpduguard default` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `portfast`: Edge-port behaviour; `bpduguard`: BPDU guard; `default`: Every PortFast port goes err-disabled when a BPDU arrives (pvst, rapid-pvst). |
+| `no spanning-tree portfast bpduguard default` | config | switches | Undo a setting. With `spanning-tree`: Turn spanning tree off (and forget its settings). With `portfast`: Edge-port behaviour; `bpduguard`: BPDU guard; `default`: PortFast ports are not guarded unless marked spanning-tree bpdu-guard. |
+| `spanning-tree vlan VLANS cost COST` | interface | switches | Settings of the spanning tree of one or more VLANs (PVST+ / Rapid PVST+ modes). With `cost`: Path cost through this port in these VLANs (lower is preferred). |
+| `spanning-tree vlan VLANS port-priority PRIORITY` | interface | switches | Settings of the spanning tree of one or more VLANs (PVST+ / Rapid PVST+ modes). With `port-priority`: Breaks ties between ports in these VLANs (lower is preferred). |
+| `no spanning-tree vlan VLANS cost` | interface | switches | Undo a setting. With `vlan`: Settings of the spanning tree of one or more VLANs (PVST+ / Rapid PVST+ modes); `cost`: Back to the default cost in these VLANs. |
+| `no spanning-tree vlan VLANS port-priority` | interface | switches | Undo a setting. With `vlan`: Settings of the spanning tree of one or more VLANs (PVST+ / Rapid PVST+ modes); `port-priority`: Back to the default port priority in these VLANs. |
+| `spanning-tree portfast disable` | interface | switches | An edge port: a host hangs here, no switch, so rapid spanning tree forwards on it at once. With `disable`: This port is never PortFast, even with portfast default. |
+| `spanning-tree bpduguard enable` | interface | switches | Spanning tree settings of this port. With `bpduguard`: BPDU guard; `enable`: Err-disable this port if a BPDU arrives on it (cause bpduguard). |
+| `no spanning-tree bpduguard` | interface | switches | Undo a setting. With `bpduguard`: BPDUs on this port are processed as usual. |
+| `spanning-tree guard root` | interface | switches | Guard against a wrong root. With `root`: This port may never become the root port: a better root heard here keeps it blocked. |
+| `no spanning-tree guard` | interface | switches | Undo a setting. With `guard`: This port may become the root port again. |
+| `show spanning-tree detail` | user, privileged | switches | Root bridge, port roles and states. With `detail`: Per-port detail in every VLAN. |
+| `show spanning-tree summary` | user, privileged | switches | Root bridge, port roles and states. With `summary`: Mode, and how many ports are blocking, listening, learning and forwarding. |
+| `show spanning-tree root` | user, privileged | switches | Root bridge, port roles and states. With `root`: The root bridge of each VLAN and the way to it. |
+| `show spanning-tree vlan VLAN` | user, privileged | switches | Root bridge, port roles and states. With `vlan`: One VLAN's tree. |
+| `show spanning-tree vlan VLAN detail` | user, privileged | switches | Root bridge, port roles and states. With `vlan`: One VLAN's tree. With `detail`: Per-port detail. |
+| `errdisable recovery cause bpduguard` | config | switches | Ports a switch feature has taken down (err-disabled). With `recovery`: Bring such ports back by themselves; `cause`: Which cause; `bpduguard`: A BPDU arrived on a BPDU-guarded port. |
+| `no errdisable recovery cause bpduguard` | config | switches | Undo a setting. With `errdisable`: Ports a switch feature has taken down; `recovery`: Automatic recovery; `cause`: Which cause; `bpduguard`: Stop recovering these by themselves. |
+
+### L2-security
+
+Teaching model of DHCP snooping bindings, rate limits, dynamic ARP inspection and IP source guard (engine/src/l2guard.js). They all need ip dhcp snooping on: the bindings come from it.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `ip dhcp snooping vlan VLANS` | config | switches | IP settings. With `dhcp`: DHCP; `snooping`: Drop DHCP server messages that arrive on ports not marked trusted (stops rogue DHCP servers). With `vlan`: VLANs. |
+| `no ip dhcp snooping vlan VLANS` | config | switches | Undo a setting. With `ip`: IP settings; `dhcp`: DHCP; `snooping`: Let DHCP server messages through on every port again. With `vlan`: Snoop every VLAN again |
+| `no ip dhcp snooping vlan` | config | switches | Undo a setting. With `ip`: IP settings; `dhcp`: DHCP; `snooping`: Let DHCP server messages through on every port again. With `vlan`: Snoop every VLAN again. |
+| `ip dhcp snooping limit rate RATE` | interface | switches | IP settings. With `dhcp`: DHCP; `snooping`: DHCP snooping; `limit`: Packet limit; `rate`: DHCP packets per second from this untrusted port; more err-disables it (cause dhcp-rate-limit). |
+| `no ip dhcp snooping limit rate` | interface | switches | Undo a setting. With `ip`: IP settings; `dhcp`: DHCP; `snooping`: DHCP snooping; `limit`: Packet limit; `rate`: No DHCP rate limit on this port. |
+| `ip arp inspection vlan VLANS` | config | switches | IP settings. With `arp`: ARP; `inspection`: Dynamic ARP inspection: drop ARP whose sender does not match a DHCP snooping binding on untrusted ports (Teaching model: follows documented behaviour, not compared with real equipment); `vlan`: VLANs. |
+| `no ip arp inspection vlan VLANS` | config | switches | Undo a setting. With `ip`: IP settings; `arp`: ARP; `inspection`: Dynamic ARP inspection; `vlan`: VLANs. |
+| `ip arp inspection trust` | interface | switches | IP settings. With `arp`: ARP; `inspection`: Dynamic ARP inspection; `trust`: ARP from this port is not checked (uplinks, routers, servers). |
+| `no ip arp inspection trust` | interface | switches | Undo a setting. With `ip`: IP settings; `arp`: ARP; `inspection`: Dynamic ARP inspection; `trust`: ARP from this port is checked again. |
+| `ip arp inspection limit rate RATE` | interface | switches | IP settings. With `arp`: ARP; `inspection`: Dynamic ARP inspection; `limit`: Packet limit; `rate`: ARP packets per second from this untrusted port (default 15); more err-disables it (cause arp-inspection). |
+| `no ip arp inspection limit rate` | interface | switches | Undo a setting. With `ip`: IP settings; `arp`: ARP; `inspection`: Dynamic ARP inspection; `limit`: Packet limit; `rate`: Back to the default (15 per second). |
+| `ip verify source` | interface | switches | IP settings. With `verify`: Verify packets; `source`: IP source guard: only the addresses bound to this port by DHCP snooping may send IPv4 from it (Teaching model: follows documented behaviour, not compared with real equipment). |
+| `no ip verify source` | interface | switches | Undo a setting. With `ip`: IP settings; `verify`: Verify packets; `source`: Stop checking source addresses on this port. |
+| `show ip dhcp snooping binding` | user, privileged | switches | DHCP. With `snooping`: Whether DHCP snooping is on, which ports are trusted and what was dropped. With `binding`: The binding table: which MAC got which address on which port and VLAN, and for how long. |
+| `show ip arp inspection` | user, privileged | switches | IP information. With `arp`: ARP; `inspection`: Dynamic ARP inspection: the VLANs it covers and how many ARP packets were forwarded and dropped. |
+| `show ip arp inspection interfaces` | user, privileged | switches | IP information. With `arp`: ARP; `inspection`: Dynamic ARP inspection: the VLANs it covers and how many ARP packets were forwarded and dropped. With `interfaces`: Trust state and rate limit of each port. |
+| `show ip verify source` | user, privileged | switches | IP information. With `verify`: Verification; `source`: IP source guard: what each guarded port permits. |
 
 ## Examples
 

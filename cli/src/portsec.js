@@ -13,7 +13,7 @@ import * as M from "./model.js";
 
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
 const KEY = "openpacketrouter:port-security";
-const CAUSES = ["psecure-violation"];
+const CAUSES = ["psecure-violation", "bpduguard", "dhcp-rate-limit", "arp-inspection"];
 const curIface = ctx => { need(ctx.s.iface, "No interface selected"); return M.iface(ctx.model, ctx.s.iface); };
 /** The selected port's port-security settings; created switched off, so limits can be typed before the feature is turned on. */
 const settings = ctx => {

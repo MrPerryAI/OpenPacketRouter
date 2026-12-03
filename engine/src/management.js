@@ -109,8 +109,8 @@ export function factoryNode(node, links) {
     if (ports.length) fresh.shutdown = ports;
   } else if (kind === "switch") {
     fresh.hostname = "Switch";
-    fresh.stp = {};   // ports default to the model's switchport mode (dynamic auto, models.js); the VLAN database starts explicit: VLAN 1 and 1002-1005 only, as on a real switch
-    fresh.vlanDb = {};
+    fresh.stp = {mode: "pvst"};   // a real Catalyst boots in PVST+ (teaching model, engine/src/pvst.js); generic switches in specs keep classic STP
+    fresh.vlanDb = {};   // ports default to the model's switchport mode (dynamic auto, models.js); the VLAN database starts explicit: VLAN 1 and 1002-1005 only, as on a real switch
   }
   if (!fixed.length && kind !== "switch" && ports.length) fresh.ifaces = Object.fromEntries(ports.map(port => [port, null]));
   return fresh;

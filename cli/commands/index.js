@@ -16,9 +16,11 @@ import nat from "./nat.json" with {type: "json"};
 import exec from "./exec.json" with {type: "json"};
 import ospf from "./ospf.json" with {type: "json"};
 import cables from "./cables.json" with {type: "json"};
+import pvst from "./pvst.json" with {type: "json"};
+import l2sec from "./l2sec.json" with {type: "json"};
 
 import classic from "./classic.json" with {type: "json"};
 import management from "./management.json" with {type: "json"};
 import logging from "./logging.json" with {type: "json"};
 
-export const DEFINITIONS = [base, interfaces, ipRouting, switching, services, rip, ripng, acl, nat, lldp, cdp, vrrp, show, exec, ospf, cables, classic, management, logging];
+export const DEFINITIONS = [base, interfaces, ipRouting, switching, services, rip, ripng, acl, nat, lldp, cdp, vrrp, show, exec, ospf, cables, classic, management, logging, pvst, l2sec];

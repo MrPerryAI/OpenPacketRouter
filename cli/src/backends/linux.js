@@ -39,9 +39,10 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
   const isSvi = p => /^vlan\d+$/.test(p);
   if (kind === "switch") {
     const svis = ports.filter(isSvi); ports = ports.filter(p => !isSvi(p));
-    const g = M.stpGlobal(model), stp = M.stpEnabled(model);
+    const g = M.stpGlobal(model), perVlan = M.stpEnabled(model) && ["PVST", "RAPID_PVST"].includes(g["enabled-protocol"][0]), stp = M.stpEnabled(model) && !perVlan;   // (PVST+ has no Linux bridge equivalent: the bridge runs without spanning tree and says so)
     const vlanAware = ports.some(p => ifs[p] && M.switchedVlan(ifs[p], false)?.["interface-mode"]);
     const rstp = stp && g["enabled-protocol"][0] === "RSTP";   // Linux hands RSTP to the userspace daemon mstpd (stp_state 2, in the initial network namespace)
+    if (perVlan) out.push("# per-VLAN spanning tree (PVST+, Rapid PVST+) is a teaching model with no Linux bridge equivalent: this bridge runs with spanning tree off");
     const br = ["ip link add br0 type bridge", `stp_state ${rstp ? 2 : stp ? 1 : 0}`];
     if (stp && !rstp) br.push(`priority ${g["bridge-priority"] ?? 32768}`, `hello_time ${centis(g["hello-time"] ?? 2)}`,
       `max_age ${centis(g["max-age"] ?? 20)}`, `forward_delay ${centis(g["forwarding-delay"] ?? 15)}`);

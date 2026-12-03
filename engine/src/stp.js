@@ -16,7 +16,7 @@
 // TCN BPDU up its root port, repeating every hello until the designated bridge acknowledges it in a config
 // BPDU. The root then sets the topology-change flag in its config BPDUs for forward-delay + max-age seconds.
 // While a bridge has the flag, its MAC entries expire after one forward delay instead of the aging time (it
-// does not flush its table; Linux ages entries faster). Config BPDUs leave a port at most once a second (the kernel's hold timer). Not modeled: RSTP, per-VLAN trees.
+// does not flush its table; Linux ages entries faster). Config BPDUs leave a port at most once a second (the kernel's hold timer). Per-VLAN trees (PVST+) are in pvst.js, which runs one of these per VLAN.
 
 export const STP_MAC = "01:80:c2:00:00:00";
 export const BLOCKING = "blocking", LISTENING = "listening", LEARNING = "learning", FORWARDING = "forwarding", DISABLED = "disabled";
@@ -44,9 +44,9 @@ export class Stp {
   start() {
     if (this.started) return; this.started = true;
     let no = 0;
-    for (const [name, iface] of Object.entries(this.sw.ifaces)) {
-      no++;
-      this.ports.set(name, {name, no, id: ((this.prioOf[name] ?? 128) << 8) | no, cost: this.costOf[name] ?? 19, state: DISABLED,
+    for (const name of this.sw.bridgePorts()) {   // (a port-channel's member cables are not ports of their own: the channel is)
+      no = this.sw.portNumber ? this.sw.portNumber(name) : no + 1;   // (a per-VLAN view keeps each port's number the same in every VLAN)
+      this.ports.set(name, {name, no, id: ((this.prioOf[name] ?? 128) << 8) | no, cost: this.costOf[name] ?? this.sw.portCostFor(name, 19), state: DISABLED,
         desRoot: null, desCost: 0, desBridge: null, desPort: 0, role: "disabled", ageAt: 0});
     }
     this.rootId = this.bid; this.rootCost = 0; this.rootPort = null;
@@ -65,7 +65,7 @@ export class Stp {
   // ----- port lifecycle -----
   linkChange(name, up) {
     if (!this.started) return;
-    const p = this.ports.get(name);
+    const p = this.ports.get(name); if (!p) return;
     if (up && p.state === DISABLED) this._enable(p);
     else if (!up && p.state !== DISABLED) this._disable(p);
   }

@@ -12,6 +12,8 @@ import {INVENTORY_SHOWS} from "./inventory.js";
 import {PORTSEC_SHOWS, withLearnedSticky} from "./portsec.js";
 import {VLAN_SHOWS, portView, vlanStatus} from "./vlans.js";
 import {CDP_SHOWS} from "./cdp.js";
+import {PVST_SHOWS, pvstInterfaceText} from "./pvst.js";
+import {L2SEC_SHOWS} from "./l2sec.js";
 
 /** A switch port's VLAN column: "trunk" when it trunks, else its access VLAN (an access port in a VLAN that is not active is "inactive" in the status column, the VLAN number stays). */
 const portVlanCell = (ctx, p) => { const v = portView(ctx, p); return v.oper === "trunk" ? "trunk" : String(v.access); };
@@ -48,6 +50,8 @@ export const SHOWS = {
   ...PORTSEC_SHOWS,
   ...VLAN_SHOWS,
   ...CDP_SHOWS,
+  ...PVST_SHOWS,
+  ...L2SEC_SHOWS,
   "show.ospf": ctx => {
     const state = ctx.state().ospf;
     const config = M.ospf(ctx.model)?.global.config;
@@ -247,18 +251,10 @@ export const SHOWS = {
     const rows = all.map(([n, s]) => [n, s.destination || "(none)", Object.entries(s.sources).map(([p, d]) => `${p}(${d})`).join(" ") || "(none)"]);
     return {json: publicConfig(ctx.model).monitor, text: table(["Session", "Destination", "Sources"], rows)};
   },
-  "show.etherchannel": ctx => {
-    const ch = ctx.state().lacp || [];
-    if (!ch.length) return {json: [], text: "No port-channels on this switch (channel-group N mode active on two or more ports makes one)"};
-    // flags: P = bundled (collecting and distributing), w = waiting to be bundled, D = down
-    const flag = m => !m.up ? "D" : m.aggregated ? "P" : "w";
-    const rows = ch.map(c => [c.name, "LACP", c.rate, c.members.map(m => `${m.port}(${flag(m)})`).join(" ")]);
-    return {json: ch, text: "Flags: P bundled, w waiting, D down\n" + table(["Channel", "Protocol", "Rate", "Ports"], rows)};
-  },
-
   "show.spanning-tree": ctx => {
     const d = ctx.state().stp;
     if (!d) return {json: null, text: "Spanning tree is off on this switch"};
+    if (d.perVlan) return SHOWS["show.spanning-tree-pvst"](ctx, []);
     const g = M.stpGlobal(ctx.model);
     const timers = {helloTime: g["hello-time"] ?? 2, maxAge: g["max-age"] ?? 20, forwardDelay: g["forwarding-delay"] ?? 15, priority: g["bridge-priority"] ?? 32768};
     const rstp = d.mode === "rstp";
@@ -273,6 +269,7 @@ export const SHOWS = {
   "show.spanning-tree-interface": (ctx, [name]) => {
     const d = ctx.state().stp;
     if (!d) return {json: null, text: "Spanning tree is off on this switch"};
+    if (d.perVlan) { const r = pvstInterfaceText(ctx, d, name); return r.text ? {json: {name, vlans: r.json}, text: `Port ${name}\n${r.text}`} : {json: null, text: `% ${name} is not a spanning-tree port on ${ctx.device} (it has ${Object.keys(d.ports).join(", ")})`}; }
     const x = d.ports[name];
     if (!x) return {json: null, text: `% ${name} is not a spanning-tree port on ${ctx.device} (it has ${Object.keys(d.ports).join(", ")})`};
     const text = [`Port ${name}: ${x.role}, ${x.state}`, `  Port ID ${x.id >> 8}.${x.no}, path cost ${x.cost}`,

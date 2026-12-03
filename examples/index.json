@@ -235,6 +235,14 @@
    "readme": "stp-guards/README.md"
   },
   {
+   "id": "pvst-load-sharing",
+   "name": "PVST+ load sharing",
+   "about": "Per-VLAN spanning tree on a triangle of trunks: SW1 is the root of VLAN 10, SW2 of VLAN 20, so SW3 blocks a different uplink in each VLAN and both uplinks carry traffic (teaching model).",
+   "spec": "pvst-load-sharing/spec.json",
+   "actions": "pvst-load-sharing/actions.json",
+   "readme": "pvst-load-sharing/README.md"
+  },
+  {
    "id": "lldp-neighbors",
    "name": "LLDP neighbors",
    "about": "Three devices in a line each learn only their direct neighbors with LLDP; cutting a cable makes both ends drop the neighbor at once.",

@@ -38,7 +38,7 @@ const NODE_KEYS = {
 /** Every node key the format accepts for a kind (the CLI coverage test reads this). */
 export const nodeKeys = kind => [...NODE_KEYS.common, ...(NODE_KEYS[kind] || [])];
 /** Causes that can err-disable a port (and be listed in a node's errdisable.recovery). A feature that err-disables ports adds its cause here. */
-export const ERRDISABLE_CAUSES = ["psecure-violation"];
+export const ERRDISABLE_CAUSES = ["psecure-violation", "bpduguard", "dhcp-rate-limit", "arp-inspection"];
 export function registerNodeKeys(kind, keys) { (NODE_KEYS[kind] ||= []).push(...keys); }
 
 /** "FastEthernet0/1-FastEthernet0/24, GigabitEthernet0/1-GigabitEthernet0/2" style summary of a model's ports, for messages. */
@@ -485,7 +485,25 @@ export function validateSpec(spec) {
       if (n.dhcpSnooping !== undefined) {   // {"trusted": ["p1"]}: DHCP snooping on, only the listed ports may carry DHCP server messages (see Switch in network.js)
         const q = `${p}.dhcpSnooping`, ds = n.dhcpSnooping;
         if (!isObj(ds) || (ds.trusted !== undefined && !Array.isArray(ds.trusted))) err(q, `node "${n.name}": dhcpSnooping must be an object like {"trusted": ["p1"]}`);
-        else for (const pn of ds.trusted || []) if (!hasPort(pn)) err(`${q}.trusted`, `node "${n.name}": dhcpSnooping trusts port "${pn}", which has no cable in the links`);
+        else {
+          for (const pn of ds.trusted || []) if (!hasPort(pn)) err(`${q}.trusted`, `node "${n.name}": dhcpSnooping trusts port "${pn}", which has no cable in the links`);
+          // the extras (engine/src/l2guard.js, teaching model): vlans, rateLimit, arpInspection {vlans, trusted, limit}, ipSourceGuard
+          const vlanList = (v, w) => { if (!(Array.isArray(v) && v.every(x => Number.isInteger(x) && x >= 1 && x <= 4094))) err(w, `node "${n.name}": ${w.slice(p.length + 1)} is a list of VLAN numbers (1-4094)`); };
+          const rates = (v, w) => { if (!(isObj(v) && Object.entries(v).every(([pn, r]) => hasPort(pn) && Number.isInteger(r) && r >= 1 && r <= 2048))) err(w, `node "${n.name}": ${w.slice(p.length + 1)} must map cabled ports to packets per second (1-2048), like {"p2": 15}`); };
+          for (const k of Object.keys(ds)) if (!["trusted", "vlans", "rateLimit", "arpInspection", "ipSourceGuard"].includes(k)) warn(`${q}.${k}`, `node "${n.name}": dhcpSnooping: unknown key "${k}" (ignored)`);
+          if (ds.vlans !== undefined) vlanList(ds.vlans, `${q}.vlans`);
+          if (ds.rateLimit !== undefined) rates(ds.rateLimit, `${q}.rateLimit`);
+          if (ds.ipSourceGuard !== undefined && !(Array.isArray(ds.ipSourceGuard) && ds.ipSourceGuard.every(pn => typeof pn === "string" && hasPort(pn) && !(ds.trusted || []).includes(pn)))) err(`${q}.ipSourceGuard`, `node "${n.name}": dhcpSnooping.ipSourceGuard is a list of cabled ports that are not trusted`);
+          if (ds.arpInspection !== undefined) {
+            const a = ds.arpInspection;
+            if (!isObj(a)) err(`${q}.arpInspection`, `node "${n.name}": dhcpSnooping.arpInspection must be an object like {"vlans": [10], "trusted": ["p1"]}`);
+            else {
+              vlanList(a.vlans, `${q}.arpInspection.vlans`);
+              if (a.trusted !== undefined && !(Array.isArray(a.trusted) && a.trusted.every(pn => hasPort(pn)))) err(`${q}.arpInspection.trusted`, `node "${n.name}": dhcpSnooping.arpInspection.trusted is a list of cabled ports`);
+              if (a.limit !== undefined) rates(a.limit, `${q}.arpInspection.limit`);
+            }
+          }
+        }
       }
       if (n.forwardLldp !== undefined && typeof n.forwardLldp !== "boolean") err(`${p}.forwardLldp`, `node "${n.name}": forwardLldp is true or false`);
       if (n.vlanNames !== undefined && !(isObj(n.vlanNames) && Object.entries(n.vlanNames).every(([id, v]) => /^\d+$/.test(id) && +id >= 1 && +id <= 4094 && typeof v === "string" && v)))
@@ -512,13 +530,35 @@ export function validateSpec(spec) {
         err(`${p}.blocked`, `node "${n.name}": blocked must be a list of port names`);
       if (n.agingTime !== undefined && !(typeof n.agingTime === "number" && Number.isFinite(n.agingTime) && n.agingTime > 0))
         err(`${p}.agingTime`, `node "${n.name}": agingTime must be a number of seconds above 0 (default 300; Linux bridges treat 0 as "expire at once", which is not modeled)`);
-      if (isObj(n.stp) && n.stp.autoEdge !== undefined && (typeof n.stp.autoEdge !== "boolean" || n.stp.mode !== "rstp")) err(`${p}.stp.autoEdge`, `node "${n.name}": stp.autoEdge is true or false, and is for rapid spanning tree ("mode": "rstp")`);
+      if (isObj(n.stp) && n.stp.autoEdge !== undefined && (typeof n.stp.autoEdge !== "boolean" || !["rstp", "rapid-pvst"].includes(n.stp.mode))) err(`${p}.stp.autoEdge`, `node "${n.name}": stp.autoEdge is true or false, and is for rapid spanning tree ("mode": "rstp" or "rapid-pvst")`);
+      if (isObj(n.stp)) {   // mode: stp (default, classic, Linux-validated), rstp, or the per-VLAN teaching-model modes pvst / rapid-pvst (engine/src/pvst.js)
+        const st = n.stp, q = `${p}.stp`, perVlan = ["pvst", "rapid-pvst"].includes(st.mode);
+        if (st.mode !== undefined && !["stp", "rstp", "pvst", "rapid-pvst"].includes(st.mode)) err(`${q}.mode`, `node "${n.name}": stp.mode is "stp", "rstp", "pvst" or "rapid-pvst"`);
+        const prio4k = v => Number.isInteger(v) && v >= 0 && v <= 61440 && v % 4096 === 0;
+        if (perVlan && st.priority !== undefined && !prio4k(st.priority)) err(`${q}.priority`, `node "${n.name}": with per-VLAN spanning tree the bridge priority is a multiple of 4096 (0 to 61440): the VLAN number fills the low 12 bits`);
+        if (!perVlan && st.vlans !== undefined) err(`${q}.vlans`, `node "${n.name}": per-VLAN settings (stp.vlans) need "mode": "pvst" or "rapid-pvst"`);
+        if (!perVlan && st.portfastDefault !== undefined) err(`${q}.portfastDefault`, `node "${n.name}": stp.portfastDefault needs "mode": "pvst" or "rapid-pvst"`);
+        if (st.portfastDefault !== undefined && typeof st.portfastDefault !== "boolean") err(`${q}.portfastDefault`, `node "${n.name}": stp.portfastDefault is true or false`);
+        if (!perVlan && st.bpduGuardDefault !== undefined) err(`${q}.bpduGuardDefault`, `node "${n.name}": stp.bpduGuardDefault needs "mode": "pvst" or "rapid-pvst"`);
+        if (st.bpduGuardDefault !== undefined && typeof st.bpduGuardDefault !== "boolean") err(`${q}.bpduGuardDefault`, `node "${n.name}": stp.bpduGuardDefault is true or false`);
+        if (st.vlans !== undefined) {
+          if (!isObj(st.vlans)) err(`${q}.vlans`, `node "${n.name}": stp.vlans must be an object like {"10": {"priority": 4096}}`);
+          else for (const [vid, v] of Object.entries(st.vlans)) {
+            const w = `${q}.vlans.${vid}`;
+            if (!/^\d+$/.test(vid) || +vid < 1 || +vid > 4094) { err(w, `node "${n.name}": stp.vlans key "${vid}" is a VLAN number 1-4094`); continue; }
+            if (!isObj(v)) { err(w, `node "${n.name}": stp.vlans.${vid} must be an object`); continue; }
+            for (const k of Object.keys(v)) if (!["priority", "cost", "portPriority"].includes(k)) warn(`${w}.${k}`, `node "${n.name}": stp.vlans.${vid}: unknown key "${k}" (ignored)`);
+            if (v.priority !== undefined && !prio4k(v.priority)) err(`${w}.priority`, `node "${n.name}": stp.vlans.${vid}.priority is a multiple of 4096 (0 to 61440)`);
+            if (v.cost !== undefined && !(isObj(v.cost) && Object.values(v.cost).every(c => Number.isInteger(c) && c >= 1))) err(`${w}.cost`, `node "${n.name}": stp.vlans.${vid}.cost must be an object like {"p1": 100}`);
+            if (v.portPriority !== undefined && !(isObj(v.portPriority) && Object.values(v.portPriority).every(c => Number.isInteger(c) && c >= 0 && c <= 240 && c % 16 === 0))) err(`${w}.portPriority`, `node "${n.name}": stp.vlans.${vid}.portPriority must be an object of multiples of 16 from 0 to 240, like {"p1": 64}`);
+          }
+        }
+      }
       for (const k of ["bpduGuard", "rootGuard"]) if (isObj(n.stp) && n.stp[k] !== undefined) {   // stp.bpduGuard / stp.rootGuard: {"p1": true}; the bridge port flags guard and root_block (stp.js)
         const q = `${p}.stp.${k}`;
         if (!isObj(n.stp[k]) || !Object.values(n.stp[k]).every(v => typeof v === "boolean")) err(q, `node "${n.name}": stp.${k} must be an object like {"p1": true}`);
         else {
-          if (n.stp.mode === "rstp") err(q, `node "${n.name}": stp.${k} is for classic spanning tree (the kernel flag only acts on kernel STP); not modeled with rapid spanning tree`);
-          for (const pn of Object.keys(n.stp[k])) if (!hasPort(pn)) err(q, `node "${n.name}": stp.${k} names port "${pn}", which has no cable in the spec`);
+          for (const pn of Object.keys(n.stp[k])) if (!hasPort(pn) && !(isObj(n.channels) && pn in n.channels)) err(q, `node "${n.name}": stp.${k} names port "${pn}", which has no cable in the spec`);
         }
       }
       if (n.portSecurity !== undefined) {   // {"p1": {"max": 2, "violation": "restrict"}}; see Switch in network.js
@@ -565,7 +605,8 @@ export function validateSpec(spec) {
           const q = `${p}.channels.${cn}`;
           if (!isObj(c) || !Array.isArray(c.ports) || !c.ports.length || !c.ports.every(x => typeof x === "string")) { err(q, `node "${n.name}": channel ${cn} needs "ports": a list of port names`); continue; }
           if (c.rate !== undefined && !["slow", "fast"].includes(c.rate)) err(`${q}.rate`, `node "${n.name}": channel ${cn}: rate must be "slow" (LACPDU every 30 s) or "fast" (every 1 s)`);
-          for (const k of Object.keys(c)) if (!["ports", "rate"].includes(k)) warn(`${q}.${k}`, `node "${n.name}": channel ${cn}: unknown key "${k}" (ignored)`);
+          if (c.mode !== undefined && !["active", "passive"].includes(c.mode)) err(`${q}.mode`, `node "${n.name}": channel ${cn}: mode is "active" (sends LACPDUs, the default) or "passive" (answers only; two passive ends never bundle)`);
+          for (const k of Object.keys(c)) if (!["ports", "rate", "mode"].includes(k)) warn(`${q}.${k}`, `node "${n.name}": channel ${cn}: unknown key "${k}" (ignored)`);
           if (cabled.has(cn)) err(q, `node "${n.name}": channel name "${cn}" is also a cabled port`);
           for (const x of c.ports) {
             if (!cabled.has(x)) err(`${q}.ports`, `node "${n.name}": channel ${cn}: port ${x} has no cable`);
@@ -573,7 +614,6 @@ export function validateSpec(spec) {
             used.add(x);
           }
         }
-        if (n.stp !== undefined) err(`${p}.channels`, `node "${n.name}": spanning tree over a port-channel is not modeled yet`);
       }
       if (n.monitor !== undefined) {   // port mirroring: {"1": {"destination": "p3", "sources": {"p1": "both", "p2": "rx"}}}; Switch._setupMonitor
         const cabled = new Set([...mp, ...(Array.isArray(spec.links) ? spec.links : []).flatMap(l => Array.isArray(l) ? l.slice(0, 2) : []).filter(e => typeof e === "string" && e.startsWith(n.name + ":")).map(e => e.slice(n.name.length + 1))]);
@@ -795,6 +835,12 @@ export const ACTIONS = {
   stp: {required: ["switch"], run: (net, a) => {
     const n = net.nodes.get(a.switch); if (!n || n.kind !== "switch" || !n.stp) throw new Error(`${a.switch} is not a switch running spanning tree`);
     return {switch: a.switch, ...n.stp.describe()};
+  }},
+  // DHCP snooping bindings, dynamic ARP inspection and IP source guard on a switch right now (engine/src/l2guard.js): {switch, bindings, arpInspection, ipSourceGuard, ...}
+  l2guard: {required: ["switch"], run: (net, a) => {
+    const n = net.nodes.get(a.switch); if (!n || n.kind !== "switch") throw new Error(`no switch named ${a.switch}`);
+    const g = n.l2guardState(); if (!g) throw new Error(`${a.switch} does not run DHCP snooping`);
+    return {switch: a.switch, ...g};
   }},
   // The MAC address table of a switch right now: [{vlan, mac, port, age}]
   // DHCP snooping on a switch right now: {switch, trusted: [ports], dropped: {port: count}}

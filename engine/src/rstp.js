@@ -8,7 +8,9 @@
 // `version: 2` and `flags` (the RSTP flags byte: 0x01 TC, 0x02 proposal, 0x0c role, 0x10 learning, 0x20 forwarding,
 // 0x40 agreement). A bridge that hears a version 0 (classic) BPDU on a port falls back to classic BPDUs on that port.
 //
-// Not modeled: MSTP (regions, instances), BPDU guard/filter, root guard, restricted roles, BA assurance.
+// Guards (teaching model, not mstpd: the daemon has no err-disable): BPDU guard puts a port that hears any BPDU into err-disable (cause bpduguard, Switch.errdisable);
+// root guard stops a port becoming the root port, so a superior BPDU on it leaves it an alternate (blocked) port until the superior BPDUs stop.
+// Not modeled: MSTP (regions, instances), BPDU filter, restricted TCN, BA assurance.
 
 import {STP_MAC} from "./stp.js";
 
@@ -31,7 +33,7 @@ export class Rstp {
     this.sw = sw; this.net = sw.net; this.rstp = true;
     this.priority = opts.priority ?? 0x8000; this.mac = opts.mac;
     this.hello = opts.hello ?? 2; this.maxAge = opts.maxAge ?? 20; this.forwardDelay = opts.forwardDelay ?? 15;
-    this.costOf = opts.cost || {}; this.prioOf = opts.portPriority || {}; this.edgeOf = opts.edge || {}; this.autoEdge = opts.autoEdge ?? true;
+    this.costOf = opts.cost || {}; this.prioOf = opts.portPriority || {}; this.edgeOf = opts.edge || {}; this.autoEdge = opts.autoEdge ?? true; this.bpduGuard = opts.bpduGuard || {}; this.rootGuard = opts.rootGuard || {};
     this.started = false; this.ports = new Map(); this.running = false; this.again = false;
     this.tc = false; this.curFwd = this.forwardDelay;   // (`tc` stays false: classic STP shortens MAC ageing while a topology change is in force, RSTP flushes the ports instead)
     this.tcActive = false;
@@ -45,9 +47,9 @@ export class Rstp {
     this.bridgePri = {root: this.bid, cost: 0, bridge: this.bid, port: 0};
     this.rootPri = {...this.bridgePri}; this.rootPortId = 0; this.rootTimes = times(this.bridgeTimes); this.rootPort = null;
     let no = 0;
-    for (const name of Object.keys(this.sw.ifaces)) {
-      no++;
-      const p = {name, no, id: (((this.prioOf[name] ?? 128) >> 4) << 12) | no, cost: this.costOf[name] ?? 20000, adminEdge: !!this.edgeOf[name],
+    for (const name of this.sw.bridgePorts()) {   // (a port-channel's member cables are not ports of their own: the channel is)
+      no = this.sw.portNumber ? this.sw.portNumber(name) : no + 1;   // (a per-VLAN view keeps each port's number the same in every VLAN)
+      const p = {name, no, id: (((this.prioOf[name] ?? 128) >> 4) << 12) | no, cost: this.costOf[name] ?? this.sw.portCostFor(name, 20000), adminEdge: !!this.edgeOf[name],
         state: DISABLED, role: "disabled", selectedRole: "disabled"};
       this.ports.set(name, p); this._begin(p);
     }
@@ -120,6 +122,7 @@ export class Rstp {
   receive(ifname, f) {
     const p = this.ports.get(ifname); if (!p || !p.portEnabled) return;
     const b = f.bpdu;
+    if (this.bpduGuard[ifname]) { this.sw.log("stp", `BPDU received on guarded port ${ifname}: port err-disabled (bpduguard)`); this.sw.errdisable(ifname, "bpduguard"); return; }
     if (!b.tcn && cmpId(b.bridge, this.bid) === 0) return;          // our own BPDU back: loop or reflection
     if (!b.tcn && b.age >= b.maxAge) return;                        // message age reached max age
     p.bpdu = b; p.rcvdBpdu = true; this._run();
@@ -247,7 +250,7 @@ export class Rstp {
     let root = null;
     this.rootPri = {...this.bridgePri}; this.rootPortId = 0;
     for (const p of this.ports.values()) {
-      if (p.infoIs !== "received" || cmpId(p.portPri.bridge, this.bid) === 0) continue;
+      if (p.infoIs !== "received" || cmpId(p.portPri.bridge, this.bid) === 0 || this.rootGuard[p.name]) continue;   // (a root-guarded port may not become the root port)
       const cand = {...p.portPri, cost: p.portPri.cost + p.cost};
       if (betterOrSame(cand, p.id, this.rootPri, this.rootPortId)) { this.rootPri = cand; this.rootPortId = p.id; root = p; }
     }

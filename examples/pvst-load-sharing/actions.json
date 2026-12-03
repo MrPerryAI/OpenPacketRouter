@@ -1,0 +1,6 @@
+[
+ {"do": "wait", "seconds": 40},
+ {"do": "stp", "switch": "SW3"},
+ {"do": "ping", "src": "A10", "dst": "10.0.10.2"},
+ {"do": "ping", "src": "A20", "dst": "10.0.20.2"}
+]

@@ -7,6 +7,8 @@ import {formatVlanList, prefixToMask} from "./types.js";
 
 import {portSecurityLines} from "./portsec.js";
 import {managementLines, managementLineSections} from "./management.js";
+import {pvstGlobalLines, pvstIfaceLines} from "./pvst.js";
+import {l2secGlobalLines, l2secIfaceLines} from "./l2sec.js";
 
 const STP_GLOBAL = [["bridge-priority", "priority"], ["hello-time", "hello-time"], ["max-age", "max-age"],
   ["forwarding-delay", "forward-time"], ["openpacketrouter:bridge-address", "bridge-address"]];
@@ -45,7 +47,8 @@ export function configLines(model, {kind, ports}) {
   }
   if (!sw && M.services(model).dad) out.push("ipv6 dad", "!");
   if (sw && M.services(model).ipRouting !== undefined) out.push(M.services(model).ipRouting ? "ip routing" : "no ip routing", "!");
-  if (sw && M.services(model).dhcpSnooping) out.push("ip dhcp snooping", "!");
+  if (sw && M.services(model).dhcpSnooping) out.push("ip dhcp snooping", ...l2secGlobalLines(model), "!");
+  else if (sw && M.services(model).arpInspectionVlans?.length) out.push(...l2secGlobalLines(model), "!");
   if (sw && M.services(model).errdisable) {
     const e = M.services(model).errdisable;
     for (const c of e.recovery || []) out.push(`errdisable recovery cause ${c}`);
@@ -59,8 +62,12 @@ export function configLines(model, {kind, ports}) {
     if (!M.services(model).hardware) out.push("spanning-tree");
     const g = M.stpGlobal(model);
     if (g["enabled-protocol"][0] === "RSTP") out.push("spanning-tree mode rstp");
+    if (g["enabled-protocol"][0] === "PVST" && !M.services(model).hardware) out.push("spanning-tree mode pvst");   // (a hardware switch boots in pvst: its default is not printed)
+    if (g["enabled-protocol"][0] === "STP" && M.services(model).hardware) out.push("spanning-tree mode stp");
+    if (g["enabled-protocol"][0] === "RAPID_PVST") out.push("spanning-tree mode rapid-pvst");
     for (const [leaf, word] of STP_GLOBAL) if (g[leaf] !== undefined) out.push(`spanning-tree ${word} ${g[leaf]}`);
     if (g["openpacketrouter:auto-edge"] === false) out.push("no spanning-tree auto-edge");
+    out.push(...pvstGlobalLines(model));
     if (out.length > stpStart) out.push("!");
   }
 
@@ -122,9 +129,10 @@ export function configLines(model, {kind, ports}) {
       if (ifc["openpacketrouter:encapsulation"]) out.push(` encapsulation ${ifc["openpacketrouter:encapsulation"]}`);
       for (const [key, value] of Object.entries(ifc["openpacketrouter:ethernet"] || {})) out.push(` ${key} ${value}`);
       for (const h of M.relayHelpers(model, name, false)) out.push(` ip helper-address ${h}`);
-      if (M.lagOf(ifc)) out.push(` channel-group ${M.lagOf(ifc).slice(2)} mode active`);
+      if (M.lagOf(ifc)) out.push(` channel-group ${M.lagOf(ifc).slice(2)} mode ${ifc["openpacketrouter:channel-mode"] ?? "active"}`);
       if (M.lacpInterval(model, name, false)?.interval === "FAST") out.push(" lacp rate fast");
       if (ifc["openpacketrouter:dhcp-snooping-trust"]) out.push(" ip dhcp snooping trust");
+      out.push(...l2secIfaceLines(ifc));
       const sv = M.switchedVlan(ifc, false), hwDefault = M.defaultPortMode(model) !== null;
       if (sv) {
         const mode = sv["interface-mode"];
@@ -151,6 +159,8 @@ export function configLines(model, {kind, ports}) {
       if (sp && sp.cost !== undefined) out.push(` spanning-tree cost ${sp.cost}`);
       if (sp && sp["port-priority"] !== undefined) out.push(` spanning-tree port-priority ${sp["port-priority"]}`);
       if (sp && sp["edge-port"] === "EDGE_ENABLE") out.push(" spanning-tree portfast");
+      if (sp && sp["edge-port"] === "EDGE_DISABLE") out.push(" spanning-tree portfast disable");
+      out.push(...pvstIfaceLines(model, name));
       if (sp && sp["openpacketrouter:bpdu-guard"]) out.push(" spanning-tree bpdu-guard");
       if (sp && sp["openpacketrouter:root-guard"]) out.push(" spanning-tree root-guard");
       if (ifc["openpacketrouter:nat"]) out.push(` ip nat ${ifc["openpacketrouter:nat"]}`);

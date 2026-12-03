@@ -92,7 +92,11 @@
    "dhcpSnooping": {
     "trusted": [
      "p2"
-    ]
+    ],
+    "vlans": [10, 20],
+    "rateLimit": {"p1": 20},
+    "arpInspection": {"vlans": [10], "trusted": ["p2"], "limit": {"p1": 30}},
+    "ipSourceGuard": ["p1"]
    },
    "autoMdix": true,
    "media": {
@@ -348,7 +352,8 @@
      "ports": [
       "p1",
       "p2"
-     ]
+     ],
+     "mode": "passive"
     }
    },
    "media": {
@@ -359,10 +364,15 @@
    "name": "SW3",
    "kind": "switch",
    "stp": {
+    "mode": "pvst",
+    "priority": 8192,
     "mac": "02:aa:00:00:00:03",
     "hello": 1,
     "maxAge": 6,
-    "forwardDelay": 4
+    "forwardDelay": 4,
+    "vlans": {"10": {"priority": 4096}, "20": {"priority": 28672}},
+    "portfastDefault": true,
+    "bpduGuardDefault": true
    }
   },
   {
