@@ -187,6 +187,7 @@
             "cost": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}},
             "portPriority": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0, "maximum": 255}}}},
           "vlans": {"type": "object", "additionalProperties": {"$ref": "#/$defs/vlanPort"}},
+          "vlanDb": {"type": "object", "description": "The VLAN database (authoritative when present): VLAN number -> {name, state, shutdown}. A VLAN that is not here, or not active, forwards nothing; an access port in it is inactive. Without this key the database is implied by the ports.", "propertyNames": {"pattern": "^[0-9]+$"}, "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 32}, "state": {"enum": ["active", "suspend"]}, "shutdown": {"const": true}}}},
           "vlanNames": {"type": "object", "propertyNames": {"pattern": "^[0-9]+$"}, "additionalProperties": {"type": "string", "minLength": 1}},
           "ifaces": {"type": "object", "description": "SVIs: makes a VLAN-aware switch a Layer 3 switch", "propertyNames": {"pattern": "^vlan[0-9]{1,4}$"}, "additionalProperties": {"$ref": "#/$defs/cidr"}},
           "gw": {"$ref": "#/$defs/ipv4"},

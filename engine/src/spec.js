@@ -19,6 +19,7 @@ import {parseCidr, inSubnet, ipToInt} from "./addr.js";
 import {isIp6, isCidr6, parseCidr6, inSubnet6} from "./addr6.js";
 import {parseRate, queueStats} from "./link.js";
 import {analyzeCable, mediaOf, CABLES, MEDIA, ENCAPSULATIONS, CLOCK_RATE_RANGE} from "./cable.js";
+import {isBuiltinVlan, VLAN_STATES} from "./vlandb.js";
 import {MODELS, modelNames, modelPorts, nodeModelPorts} from "./models.js";
 
 export const SPEC_VERSION = 1;
@@ -27,7 +28,7 @@ export const RESULT_FORMAT = "openpacketrouter.result/1";
 const KINDS = ["switch", "router", "host", "server"];
 const NODE_KEYS = {
   common: ["name", "hostname", "kind", "about", "model", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
-  switch: ["services", "ipRouting", "acl", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
+  switch: ["services", "ipRouting", "acl", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
   router: ["nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "routes6", "gw6", "ra", "dad", "routes", "gw", "services", "ospf", "rip", "ripng", "acl", "nat", "lldp", "vrrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
   host: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
   server: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],
@@ -468,6 +469,24 @@ export function validateSpec(spec) {
       if (n.forwardLldp !== undefined && typeof n.forwardLldp !== "boolean") err(`${p}.forwardLldp`, `node "${n.name}": forwardLldp is true or false`);
       if (n.vlanNames !== undefined && !(isObj(n.vlanNames) && Object.entries(n.vlanNames).every(([id, v]) => /^\d+$/.test(id) && +id >= 1 && +id <= 4094 && typeof v === "string" && v)))
         err(`${p}.vlanNames`, `node "${n.name}": vlanNames must map VLAN numbers (1-4094) to non-empty names, like {"10": "sales"}`);
+      if (n.vlanDb !== undefined) {   // the explicit VLAN database (vlandb.js): authoritative when present
+        const q = `${p}.vlanDb`;
+        if (!isObj(n.vlanDb)) err(q, `node "${n.name}": vlanDb maps VLAN numbers to settings, like {"10": {"name": "sales"}, "20": {"state": "suspend"}}`);
+        else {
+          if (n.vlanNames !== undefined || n.vlanIds !== undefined) err(q, `node "${n.name}": vlanDb is the whole VLAN database; drop vlanNames and vlanIds (put the names in vlanDb)`);
+          const names = new Map();
+          for (const [id, e] of Object.entries(n.vlanDb)) {
+            if (!/^\d+$/.test(id) || +id < 1 || +id > 4094) { err(`${q}.${id}`, `node "${n.name}": vlanDb key "${id}" is not a VLAN number (1-4094)`); continue; }
+            if (!isObj(e)) { err(`${q}.${id}`, `node "${n.name}": vlanDb ${id} is an object like {"name": "sales"}`); continue; }
+            for (const k of Object.keys(e)) if (!["name", "state", "shutdown"].includes(k)) err(`${q}.${id}.${k}`, `node "${n.name}": unknown vlanDb key "${k}" (name, state, shutdown)`);
+            if (e.name !== undefined && !(typeof e.name === "string" && e.name && e.name.length <= 32 && !/[\r\n]/.test(e.name))) err(`${q}.${id}.name`, `node "${n.name}": a VLAN name is 1 to 32 characters on one line`);
+            else if (e.name !== undefined) { if (names.has(e.name)) err(`${q}.${id}.name`, `node "${n.name}": VLAN ${id} and VLAN ${names.get(e.name)} have the same name "${e.name}"`); else names.set(e.name, id); }
+            if (e.state !== undefined && !VLAN_STATES.includes(e.state)) err(`${q}.${id}.state`, `node "${n.name}": a VLAN's state is "active" or "suspend"`);
+            if (e.shutdown !== undefined && e.shutdown !== true) err(`${q}.${id}.shutdown`, `node "${n.name}": shutdown is true (leave it out for a VLAN that is not shut down)`);
+            if (isBuiltinVlan(+id) && (e.state === "suspend" || e.shutdown)) err(`${q}.${id}`, `node "${n.name}": VLAN ${id} always exists and cannot be suspended or shut down`);
+          }
+        }
+      }
       if (n.blocked !== undefined && !(Array.isArray(n.blocked) && n.blocked.every(x => typeof x === "string")))
         err(`${p}.blocked`, `node "${n.name}": blocked must be a list of port names`);
       if (n.agingTime !== undefined && !(typeof n.agingTime === "number" && Number.isFinite(n.agingTime) && n.agingTime > 0))

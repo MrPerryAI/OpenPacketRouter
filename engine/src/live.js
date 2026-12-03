@@ -116,7 +116,7 @@ function carry(old, next, oldConfig) {
   for (const key of ["ntpLog", "syslogLog", "dhcpLeases"]) if (old[key]) next[key] = old[key];
   if (old.v6?.cache && next.v6?.cache) for (const [ip, e] of old.v6.cache) if (next.ifaces[e.iface]) next.v6.cache.set(ip, e);
   if (old.table && next.table) {   // a switch: the MAC table, for the ports it still has
-    for (const [k, port] of old.table) if (next.ifaces[port] || next.channels?.has(port)) { next.table.set(k, port); next.seen.set(k, old.seen.get(k)); }
+    for (const [k, port] of old.table) if ((next.ifaces[port] || next.channels?.has(port)) && next.vlanActive(+k.split("|")[0])) { next.table.set(k, port); next.seen.set(k, old.seen.get(k)); }
     for (const [port, c] of old.portSec || []) {
       const n = next.portSec.get(port), shut = next.blocked.has(port) && !old.blocked.has(port);   // shutdown by hand: the port goes down, so what it learned dynamically is forgotten
       if (n) {   // what the port learned stays secured (up to the new limit); a configured or saved address comes from the new settings
