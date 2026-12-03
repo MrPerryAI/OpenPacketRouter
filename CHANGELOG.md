@@ -149,3 +149,11 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - The OSPF log says an external LSA origination is AS-wide instead of "in area null" (#347). `engine --text` describes the dropOnce action (#342).
 - A README for every validator directory: what is compared and what is not (#270, #273).
 - Licensed under Apache-2.0 (#42).
+
+### Switching core, part 2 (teaching model: follows the published standards and documented behaviour, not compared frame for frame with real equipment)
+
+- PVST+ and Rapid PVST+ (`engine/src/pvst.js`): `spanning-tree mode pvst|rapid-pvst`, one tree per VLAN with its own root, `spanning-tree vlan N priority|root primary|root secondary`, per-VLAN `cost` / `port-priority`, PortFast defaults, BPDU guard (err-disable cause `bpduguard`), root guard, `show spanning-tree [vlan N] [detail]`, `summary`, `root`. The classic `stp` and Linux-validated `rstp` modes are unchanged; hardware-model switches boot in PVST+.
+- Spanning tree over an EtherChannel (STP, RSTP, PVST+): the bundle is one tree port, its cost follows the bundle.
+- LACP passive mode (`channel-group N mode passive`), `show etherchannel summary` with flags, `show lacp neighbor`.
+- DHCP snooping binding table, DHCP rate limit, Dynamic ARP Inspection and IP Source Guard (`engine/src/l2guard.js`), with `show ip dhcp snooping binding`, `show ip arp inspection`, `show ip verify source`.
+- BPDU guard and root guard also under `rstp`; new err-disable causes `bpduguard`, `dhcp-rate-limit`, `arp-inspection`.
