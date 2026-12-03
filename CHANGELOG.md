@@ -25,6 +25,15 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - `debug ip icmp | ip packet | ip ospf adj | ip ospf events | ip rip | ip dhcp server events | spanning-tree events | arp`, `no debug ...`, `undebug all`,
   `show debugging` (teaching model); `opr-cli` interactive runs the network in real time (`--speed`, `--no-clock`).
 
+- Labs open cold. A project starts at t = 0 with the devices just powered on (spanning tree listening and learning, OSPF and RIP adjacencies,
+  LLDP and DHCP come up on screen) instead of settled first; the scripted actions are scheduled on the live network, the first at the time the network
+  needs to settle (`convergeTime`), each next one after the previous has ended. `Live.build(spec, actions, cut, {warm: true})` keeps the old
+  settled-first behaviour for tests and callers that want it.
+- Simulation mode keeps an injected PDU in flight. Add PDU (ping, udp, tcp, http to an address) puts the PDU on the paused network instead of
+  running it to completion: each Forward moves the whole live network one step, the PDU advances hop by hop among spanning-tree, routing and
+  ARP traffic, the map shows where it is, and its result is recorded when it ends. Engine: `engine/src/pdu.js` (`startPdu`, `canPause`), a `later`
+  option on `ping`, `udpRequest` and `tcpRequest` (the blocking path is unchanged: all validated traces are identical).
+
 ### CLI: a console that tells the truth, and a configuration that round-trips
 
 - The standalone CLI keeps one running simulation: traffic, ARP/MAC/NAT tables, frame counters and the clock accumulate across
