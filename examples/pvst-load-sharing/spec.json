@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "name": "PVST+ load sharing",
+  "about": "Three switches in a triangle of trunks carry VLANs 10 and 20. Per-VLAN spanning tree gives each VLAN its own root: SW1 for VLAN 10, SW2 for VLAN 20, so SW3 blocks a different uplink in each VLAN and both uplinks carry traffic. Teaching model.",
+  "nodes": [
+    {"name": "SW1", "kind": "switch", "stp": {"mode": "pvst", "mac": "02:aa:00:00:00:01", "hello": 1, "maxAge": 6, "forwardDelay": 4, "vlans": {"10": {"priority": 4096}}},
+     "vlans": {"p1": {"trunk": [10, 20]}, "p2": {"trunk": [10, 20]}, "p3": {"access": 10}, "p4": {"access": 20}}},
+    {"name": "SW2", "kind": "switch", "stp": {"mode": "pvst", "mac": "02:aa:00:00:00:02", "hello": 1, "maxAge": 6, "forwardDelay": 4, "vlans": {"20": {"priority": 4096}}},
+     "vlans": {"p1": {"trunk": [10, 20]}, "p2": {"trunk": [10, 20]}}},
+    {"name": "SW3", "kind": "switch", "stp": {"mode": "pvst", "mac": "02:aa:00:00:00:03", "hello": 1, "maxAge": 6, "forwardDelay": 4},
+     "vlans": {"p1": {"trunk": [10, 20]}, "p2": {"trunk": [10, 20]}, "p3": {"access": 10}, "p4": {"access": 20}}},
+    {"name": "A10", "kind": "host", "ifaces": {"eth0": "10.0.10.1/24"}},
+    {"name": "B10", "kind": "host", "ifaces": {"eth0": "10.0.10.2/24"}},
+    {"name": "A20", "kind": "host", "ifaces": {"eth0": "10.0.20.1/24"}},
+    {"name": "B20", "kind": "host", "ifaces": {"eth0": "10.0.20.2/24"}}
+  ],
+  "links": [
+    ["SW1:p1", "SW2:p1"], ["SW2:p2", "SW3:p1"], ["SW3:p2", "SW1:p2"],
+    ["A10:eth0", "SW1:p3"], ["A20:eth0", "SW1:p4"], ["B10:eth0", "SW3:p3"], ["B20:eth0", "SW3:p4"]
+  ]
+}
