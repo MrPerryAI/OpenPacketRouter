@@ -343,9 +343,18 @@ REMOVER_TOL = 1.0          # s: a pass armed by a dead timer follows the Hello p
 
 
 def remover_starts(ls):
-    """The times of ospfd's "remover Start" debug lines (None when the router has no usable debug log)."""
+    """The times of ospfd's MaxAge remover passes, from its "remover Start" debug lines (None when the router has no usable debug log).
+
+    A pass that runs past ospfd's time slice (wall-clock, so a stalled VM can trip it) yields and re-arms itself with no delay, which logs a second
+    "remover Start" a few milliseconds later. That is the same pass carrying on, not a new one: ospfd has a single remover timer, and the only other way it is
+    armed is with the full REMOVER_DELAY, which cannot fire sooner than REMOVER_DELAY after the previous start. So a start less than REMOVER_DELAY after the
+    one before it is folded into that pass. The engine has no time slice, so it never splits a pass."""
     if not ls or ls[0].startswith("(no debug log"): return None
-    return [float(ln.split(" ")[0]) for ln in ls if "remover Start" in ln]
+    out, prev = [], None
+    for t in (float(ln.split(" ")[0]) for ln in ls if "remover Start" in ln):
+        if prev is None or t - prev >= REMOVER_DELAY: out.append(t)
+        prev = t
+    return out
 
 
 def remover_phase(kr):
