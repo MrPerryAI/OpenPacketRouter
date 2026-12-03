@@ -23,10 +23,11 @@ const maskLen = m => ipToInt(m).toString(2).replace(/0/g, "").length;
 /**
  * A router (the Cisco-style DHCP server and relay) drops a client message that already carries option 82 but has giaddr 0.0.0.0, the shape a
  * snooping switch's insertion gives: the message did not come through a relay it trusts. `services.dhcpRelayTrustAll` (CLI `ip dhcp relay
- * information trust-all`) accepts it. Teaching model: follows documented behaviour, not compared with real equipment. A plain server (a Linux
+ * information trust-all`, or `services.dhcpRelayTrusted` / `ip dhcp relay information trusted` on the receiving interface) accepts it. Teaching model: follows documented behaviour, not compared with real equipment. A plain server (a Linux
  * dnsmasq-style host) accepts such messages and echoes the option, so this applies to routers only.
  */
-export const distrustsOption82 = (node, payload) => node.kind === "router" && !!payload.relayInfo && !payload.giaddr && !node.services?.dhcpRelayTrustAll;
+export const distrustsOption82 = (node, payload, ifname) => node.kind === "router" && !!payload.relayInfo && !payload.giaddr && !node.services?.dhcpRelayTrustAll
+  && !(ifname && node.services?.dhcpRelayTrusted?.includes(ifname));
 
 /**
  * The DHCP server service on a node: services.dhcp = {range: [first, last], lease?: s, router?, dns?, name?, mask?} for the
@@ -83,7 +84,7 @@ export function dhcpServer(node, cfg, excluded = []) {
   return (payload, p, ifname) => {
     if (!payload || !payload.dhcp) return undefined;
     if (["offer", "ack", "nak"].includes(payload.dhcp)) return undefined;   // server-to-client messages are not for a server
-    if (distrustsOption82(node, payload)) { node.log("dhcp", `${payload.dhcp.toUpperCase()} from ${payload.chaddr} on ${ifname}: option 82 with giaddr 0.0.0.0, dropped (ip dhcp relay information trust-all accepts it)`); return undefined; }
+    if (distrustsOption82(node, payload, ifname)) { node.log("dhcp", `${payload.dhcp.toUpperCase()} from ${payload.chaddr} on ${ifname}: option 82 with giaddr 0.0.0.0, dropped (ip dhcp relay information trust-all, or ip dhcp relay information trusted on this interface, accepts it)`); return undefined; }
     const iface = ifname ? node.ifaces[ifname] : home(cfg.range);
     const q = poolFor(payload, iface);
     if (!q) { node.log("dhcp", `${payload.dhcp.toUpperCase()} ${payload.giaddr ? "via " + payload.giaddr : "on " + ifname}: no pool for that subnet`); return undefined; }
@@ -161,7 +162,7 @@ export function dhcpRelay(node, cfg) {
     if (["discover", "request"].includes(payload.dhcp)) {
       const to = targets(ifname);
       if (!to.length) return undefined;
-      if (distrustsOption82(node, payload)) { node.log("dhcp-relay", `${payload.dhcp.toUpperCase()} from ${payload.chaddr} on ${ifname}: option 82 with giaddr 0.0.0.0, dropped (ip dhcp relay information trust-all accepts it)`); return undefined; }
+      if (distrustsOption82(node, payload, ifname)) { node.log("dhcp-relay", `${payload.dhcp.toUpperCase()} from ${payload.chaddr} on ${ifname}: option 82 with giaddr 0.0.0.0, dropped (ip dhcp relay information trust-all, or ip dhcp relay information trusted on this interface, accepts it)`); return undefined; }
       const giaddr = payload.giaddr || node.ifaces[ifname].ip;
       pending.set(payload.xid, ifname);
       for (const server of to) {

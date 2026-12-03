@@ -9,17 +9,20 @@
 //                  arpInspection?: {vlans: [ids], trusted?: [ports], limit?: {port: pps},
 //                                   acls?: {NAME: [{action: "permit"|"deny", ip: "A.B.C.D"|"any", mac: "aa:bb:cc:dd:ee:ff"|"any"}]},
 //                                   filters?: {"10": {acl: NAME, static?: true}}},
-//                  ipSourceGuard?: [ports], option82?: true, option82AllowUntrusted?: true}
+//                  ipSourceGuard?: [ports], option82?: bool, option82AllowUntrusted?: bool}
 //
 //  - Bindings: a DHCP ACK that comes through the switch toward a client (from a trusted port) creates a binding {mac, ip, lease, vlan, port}, the port
 //    being where the switch learned the client's MAC in that VLAN. It lives for the lease (a lease of 0xffffffff never expires) and is removed when the
 //    client sends RELEASE or DECLINE from that port, or the lease runs out. A client that gets a new ACK replaces its old binding.
 //    `vlans` limits snooping to those VLANs (absent: every VLAN, which is what the validated scenario does).
-//  - Option 82 (RFC 3046, `option82: true`; our own encoding, teaching model): a client DHCP message (DISCOVER, REQUEST, RELEASE, DECLINE) that arrives on an
+//  - Option 82 (RFC 3046; our own encoding; teaching model: follows the published standard and Cisco's documented behaviour, not compared frame-for-frame with
+//    real equipment). Two independent settings. `option82: true` (insertion): a client DHCP message (DISCOVER, REQUEST, RELEASE, DECLINE) that arrives on an
 //    untrusted port in a snooped VLAN gets `relayInfo: {circuitId, remoteId}` added: circuit ID = sub-option 1 (01 04, VLAN, port number), remote ID =
 //    sub-option 2 (02 08 00 06, the switch's base MAC), as colon-separated hex. A client message that arrives on an untrusted port already carrying option 82
-//    is dropped (counted) unless `option82AllowUntrusted`. The server's reply carries it back (RFC 3046) and the switch removes it before the frame goes on
-//    to the client. Without `option82` (every older spec, and the Linux-validated snooping scenario) the switch never touches option 82.
+//    is dropped (counted) unless `option82AllowUntrusted: true`, whether or not this switch inserts option 82 (insertion off still drops by default).
+//    The server's reply carries it back (RFC 3046) and an inserting switch removes it before the frame goes on to the client. A spec with neither key
+//    (every older spec, and the Linux-validated snooping scenario) never touches option 82 at all: no insertion, nothing dropped (so those specs stay
+//    frame-for-frame what they were); the CLI shows such a spec as insertion off plus allow-untrusted.
 //  - Rate limit: more than N DHCP packets (UDP ports 67/68) in one second from an untrusted port err-disables it (cause dhcp-rate-limit).
 //  - Dynamic ARP Inspection: in an inspected VLAN, an ARP packet from an untrusted port is forwarded only when its sender MAC and sender IP match a
 //    binding for that VLAN on that port; otherwise it is dropped and counted. Trusted ports are not checked. More than `limit` (default 15) ARP
@@ -45,7 +48,11 @@ export class L2Guard {
     this.dai = cfg.arpInspection ? {vlans: new Set(cfg.arpInspection.vlans || []), trusted: new Set(cfg.arpInspection.trusted || []), limit: cfg.arpInspection.limit || {},
       acls: cfg.arpInspection.acls || {}, filters: new Map(Object.entries(cfg.arpInspection.filters || {}).map(([v, f]) => [+v, f]))} : null;
     this.ipsg = new Set(cfg.ipSourceGuard || []);
-    this.opt82 = cfg.option82 === true; this.allowUntrusted = cfg.option82AllowUntrusted === true;
+    // Option 82 handling is "modelled" once the spec says anything about it. A spec with neither key (every older spec and the Linux-validated snooping
+    // scenario) never touches option 82: insertion off, and nothing dropped (the same as allow-untrusted). Once modelled, the two settings are independent:
+    // insertion is `option82 === true`, and a client message that already carries option 82 is dropped on an untrusted port unless `option82AllowUntrusted`.
+    this.opt82Modelled = cfg.option82 !== undefined || cfg.option82AllowUntrusted !== undefined;
+    this.opt82 = cfg.option82 === true; this.allowUntrusted = !this.opt82Modelled || cfg.option82AllowUntrusted === true;
     this.opt82Stats = {inserted: 0, dropped: 0, removed: 0};
     this.table = new Map();                                                   // "vlan|mac" -> binding
     this.rate = new Map();                                                    // "kind|port" -> {start, count}
@@ -73,19 +80,19 @@ export class L2Guard {
         this.sw.log("dhcp-snooping", `${port}: more than ${this.rateLimit[port]} DHCP packets in a second, port err-disabled (dhcp-rate-limit)`);
         this.sw.errdisable(port, "dhcp-rate-limit"); return true;
       }
-      if (snooped && this.opt82) {
+      if (snooped && this.opt82Modelled) {
         if (["discover", "request", "release", "decline", "inform"].includes(m.dhcp) && !this.trusted(port)) {
           if (m.relayInfo) {
             if (!this.allowUntrusted) {
               this.opt82Stats.dropped++;
               this.sw.log("dhcp-snooping", `${m.dhcp.toUpperCase()} from ${m.chaddr} on untrusted ${port} already carries option 82: dropped (ip dhcp snooping information option allow-untrusted lets it through)`); return true;
             }
-          } else {
+          } else if (this.opt82) {
             const relayInfo = this._relayInfo(port, vid);
             f.ip = {...f.ip, udp: {...dhcp, payload: {...m, relayInfo}}}; this.opt82Stats.inserted++;
             this.sw.log("dhcp-snooping", `${m.dhcp.toUpperCase()} from ${m.chaddr} on ${port}: option 82 added (circuit ${relayInfo.circuitId}, remote ${relayInfo.remoteId})`);
           }
-        } else if (["offer", "ack", "nak"].includes(m.dhcp) && m.relayInfo) {
+        } else if (this.opt82 && ["offer", "ack", "nak"].includes(m.dhcp) && m.relayInfo) {
           const {relayInfo, ...rest} = m; f.ip = {...f.ip, udp: {...dhcp, payload: rest}}; this.opt82Stats.removed++;
           this.sw.log("dhcp-snooping", `${m.dhcp.toUpperCase()} for ${m.chaddr}: option 82 removed before it goes to the client`);
         }
