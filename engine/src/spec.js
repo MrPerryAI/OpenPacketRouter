@@ -29,8 +29,8 @@ export const RESULT_FORMAT = "openpacketrouter.result/1";
 const KINDS = ["switch", "router", "host", "server"];
 const NODE_KEYS = {
   common: ["name", "hostname", "kind", "about", "model", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
-  switch: ["services", "ipRouting", "acl", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
-  router: ["nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "routes6", "gw6", "ra", "dad", "routes", "gw", "services", "ospf", "rip", "ripng", "acl", "nat", "lldp", "vrrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
+  switch: ["services", "ipRouting", "acl", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
+  router: ["nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "routes6", "gw6", "ra", "dad", "routes", "gw", "services", "ospf", "rip", "ripng", "acl", "nat", "lldp", "cdp", "vrrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
   host: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
   server: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],
 };
@@ -244,6 +244,16 @@ function checkNat(n, p, err) {
       if ((s.insidePort === undefined) !== (s.outsidePort === undefined)) err(sp, `node "${n.name}": give both insidePort and outsidePort, or neither`);
     });
   }
+}
+
+function checkCdp(n, p, err) {
+  const c = n.cdp;
+  if (typeof c === "boolean") return;
+  if (!isObj(c)) return err(`${p}.cdp`, `node "${n.name}": cdp is true, false, or an object like {"timer": 60, "holdtime": 180, "disabled": ["g0/1"]}`);
+  for (const k of Object.keys(c)) if (!["timer", "holdtime", "disabled"].includes(k)) err(`${p}.cdp.${k}`, `node "${n.name}": unknown cdp key "${k}" (timer, holdtime, disabled)`);
+  if (c.timer !== undefined && !(Number.isInteger(c.timer) && c.timer >= 5 && c.timer <= 254)) err(`${p}.cdp.timer`, `node "${n.name}": the CDP timer is whole seconds, 5 to 254`);
+  if (c.holdtime !== undefined && !(Number.isInteger(c.holdtime) && c.holdtime >= 10 && c.holdtime <= 255)) err(`${p}.cdp.holdtime`, `node "${n.name}": the CDP holdtime is whole seconds, 10 to 255`);
+  if (c.disabled !== undefined && !(Array.isArray(c.disabled) && c.disabled.every(x => typeof x === "string"))) err(`${p}.cdp.disabled`, `node "${n.name}": disabled is a list of interface names`);
 }
 
 function checkLldp(n, p, err) {
@@ -634,6 +644,7 @@ export function validateSpec(spec) {
     if (n.rip !== undefined) checkRip(n, p, err);
     if (n.ripng !== undefined) checkRipng(n, p, err);
     if (n.lldp !== undefined) checkLldp(n, p, err);
+    if (n.cdp !== undefined) checkCdp(n, p, err);
     if (n.vrrp !== undefined) checkVrrp(n, p, err);
     if (n.acl !== undefined) checkAcl(n, p, err);
     if (n.nat !== undefined) checkNat(n, p, err);

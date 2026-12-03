@@ -1,0 +1,105 @@
+// CDP, a neighbour discovery protocol of Cisco's kind (teaching model: follows the publicly documented behaviour, not compared frame-for-frame
+// with real equipment; Linux has no CDP, so there is nothing in validate/ to check it against, and it is off unless asked for -- see below).
+//
+//   - Every cabled, up Ethernet interface of a router or a switch sends a CDP frame (own frame type "cdp", to the multicast 01:00:0c:cc:cc:cc,
+//     untagged) every `timer` seconds (default 60); the first one goes out 1 s after the interface comes up. The frame says: Device ID (the
+//     hostname), the port it left from, the platform, the capabilities (router, switch), the first IPv4 address of the device, the software
+//     version text, the holdtime (default 180 s), and on a switch the native VLAN and the duplex.
+//   - A received frame fills the neighbour table, one entry per (local interface, device, remote port); an entry lives for the holdtime in the
+//     last frame. Carrier loss on an interface empties its entries at once. `clear cdp table` empties the table.
+//   - `cdp run` / `no cdp run` (the whole device), `cdp enable` / `no cdp enable` (one interface): a disabled interface neither sends nor listens.
+//   - Hosts and servers do not take part. A switch consumes CDP and never forwards it (as it does other link-local multicast).
+//   - Serial interfaces do not carry it here (the engine's serial framing is IPv4 only).
+//
+// Spec: node key `cdp` on a router or switch: true | {timer, holdtime, disabled: [interface...]} runs it, false stops it. A device with a hardware
+// `model` runs CDP when the key is absent (as a real router or Catalyst does); one without a model does not, so every scenario written before
+// CDP keeps its frames exactly.
+
+import {SYS_DESCR} from "./lldp.js";
+
+export const CDP_MAC = "01:00:0c:cc:cc:cc";
+export const CDP_DEFAULTS = {timer: 60, holdtime: 180};
+const FIRST_GAP = 1;
+
+/** The CDP settings a spec node has, or null when CDP is off: {timer, holdtime, disabled: Set}. `modelDefault`: the node has a hardware model. */
+export function cdpConfig(node, modelDefault = false) {
+  if (node.kind !== "router" && node.kind !== "switch") return null;
+  const c = node.cdp;
+  if (c === false || (c === undefined && !modelDefault)) return null;
+  const o = c && typeof c === "object" ? c : {};
+  return {timer: o.timer ?? CDP_DEFAULTS.timer, holdtime: o.holdtime ?? CDP_DEFAULTS.holdtime, disabled: new Set(o.disabled || [])};
+}
+
+export class Cdp {
+  /** cfg: {timer, holdtime, disabled: Set, hostname, platform}. `node` is a Switch or an IpNode. */
+  constructor(node, cfg) {
+    this.node = node; this.net = node.net;
+    this.timer = cfg.timer; this.holdtime = cfg.holdtime; this.disabled = cfg.disabled || new Set();
+    this.hostname = cfg.hostname ?? node.name; this.platform = cfg.platform ?? `${SYS_DESCR} ${node.kind}`;
+    this.ports = new Map();           // ifname -> {timer, nbrs: Map(key -> entry)}
+    this.counters = {out: 0, in: 0, invalid: 0};
+    this.started = false;
+  }
+  log(ev, d) { this.node.log(ev, d); }
+  _after(dt, fn) { const tok = {}; this.net._after(dt, () => { if (!tok.off) fn(); }, true); return tok; }
+  _off(tok) { if (tok) tok.off = true; return null; }
+  _ports() {
+    const n = this.node;
+    if (n.kind === "switch") return n.bridgePorts().filter(p => n.ifaces[p].link);
+    return Object.values(n.ifaces).filter(i => !i.parent && !i.serial && i.link).map(i => i.name);
+  }
+  _up(port) { const i = this.node.ifaces[port]; return !!(i && i.link && i.link.up && !i.adminDown && !this.node.blocked?.has(port)); }
+  _enabled(port) { return !this.disabled.has(port); }
+  _p(port) { let p = this.ports.get(port); if (!p) { p = {timer: null, nbrs: new Map()}; this.ports.set(port, p); } return p; }
+  start() { this.started = true; for (const port of this._ports()) if (this._up(port) && this._enabled(port)) this._arm(port, FIRST_GAP); }
+  linkChange(port, up) {
+    if (!this.started) return;
+    const i = this.node.ifaces[port]; if (!i || i.parent || !i.link) return;
+    const p = this._p(port); p.timer = this._off(p.timer); if (!up) this._clearPort(port, "carrier lost");
+    if (up && this._enabled(port)) this._arm(port, FIRST_GAP);
+  }
+  _arm(port, dt) { const p = this._p(port); p.timer = this._off(p.timer); p.timer = this._after(dt, () => { this._send(port); this._arm(port, this.timer); }); }
+  address() {
+    const n = this.node, all = n.kind === "switch" ? Object.values(n.l3?.ifaces || {}) : Object.values(n.ifaces);
+    return all.find(i => i.ip && !i.adminDown)?.ip ?? null;
+  }
+  capabilities() { const n = this.node; return n.kind === "router" ? ["router"] : n.l3 ? ["router", "switch"] : ["switch"]; }
+  _send(port) {
+    if (!this._up(port) || !this._enabled(port)) return;
+    const n = this.node, i = n.ifaces[port], sw = n.kind === "switch";
+    const info = {deviceId: this.hostname, portId: port, platform: this.platform, caps: this.capabilities(), address: this.address(), holdtime: this.holdtime,
+      version: `${SYS_DESCR} ${n.kind}`, ...(sw && n.vlans ? {nativeVlan: n.vcfg(port).pvid, duplex: "full"} : sw ? {duplex: "full"} : {})};
+    this.counters.out++;
+    n.send(port, {type: "cdp", src: i.mac, dst: CDP_MAC, cdp: info});
+  }
+  receive(port, f) {
+    const d = f.cdp, i = this.node.ifaces[port];
+    if (!d || !i || i.parent || !this._up(port) || !this._enabled(port)) return;
+    if (d.deviceId === this.hostname && d.portId === port && f.src === i.mac) return;   // our own frame looped back
+    this.counters.in++;
+    const p = this._p(port), key = `${d.deviceId}|${d.portId}`, old = p.nbrs.get(key);
+    if (old) old.token.off = true;
+    if (d.holdtime === 0) { if (old) { p.nbrs.delete(key); this.log("cdp", `${port}: neighbour ${d.deviceId} gone (holdtime 0)`); } return; }
+    const token = this._after(d.holdtime, () => { if (p.nbrs.get(key)?.token === token) { p.nbrs.delete(key); this.log("cdp", `${port}: neighbour ${d.deviceId} gone (holdtime expired)`); } });
+    p.nbrs.set(key, {deviceId: d.deviceId, portId: d.portId, platform: d.platform, caps: [...(d.caps || [])], address: d.address ?? null, version: d.version, holdtime: d.holdtime,
+      nativeVlan: d.nativeVlan ?? null, duplex: d.duplex ?? null, expires: this.net.time + d.holdtime, token, since: this.net.time});
+    if (!old) this.log("cdp", `${port}: new neighbour ${d.deviceId} (${d.portId})`);
+  }
+  _clearPort(port, why) {
+    const p = this.ports.get(port); if (!p) return;
+    for (const [k, e] of p.nbrs) { e.token.off = true; this.log("cdp", `${port}: neighbour ${e.deviceId} gone (${why})`); }
+    p.nbrs.clear();
+  }
+  /** `clear cdp table`. */
+  clearTable() { for (const port of [...this.ports.keys()]) this._clearPort(port, "table cleared"); }
+  clearCounters() { this.counters = {out: 0, in: 0, invalid: 0}; }
+  /** [{iface, deviceId, portId, platform, caps, address, version, holdtime, remaining, nativeVlan, duplex}] sorted by interface. */
+  neighbors() {
+    return [...this.ports].flatMap(([iface, p]) => [...p.nbrs.values()].map(e => ({iface, deviceId: e.deviceId, portId: e.portId, platform: e.platform, caps: e.caps, address: e.address, version: e.version,
+      holdtime: e.holdtime, remaining: Math.max(0, Math.round(e.expires - this.net.time)), nativeVlan: e.nativeVlan, duplex: e.duplex})))
+      .sort((a, b) => a.iface < b.iface ? -1 : a.iface > b.iface ? 1 : a.deviceId < b.deviceId ? -1 : 1);
+  }
+  /** Interfaces CDP could use: [{iface, up, enabled}] (an interface with a cable). */
+  interfaces() { return this._ports().map(iface => ({iface, up: this._up(iface), enabled: this._enabled(iface)})); }
+  describe() { return {timer: this.timer, holdtime: this.holdtime, hostname: this.hostname, interfaces: this.interfaces(), neighbors: this.neighbors(), counters: {...this.counters}}; }
+}
