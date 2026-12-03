@@ -767,6 +767,41 @@ Startup configuration, line authentication, device identity, time and remote ter
 | `crypto key zeroize rsa` | config | all devices | Manage the simulated identity key. With `key`: Manage identity keys; `zeroize`: Delete a key; `rsa`: Remove the recorded RSA key. |
 | `no ip ssh version` | config | all devices | Undo a setting. With `ssh`: The SSH teaching service; `version`: Forget the chosen version. |
 
+### Pvst
+
+Per-VLAN spanning tree (PVST+ and Rapid PVST+, teaching model): one tree per VLAN with its own root, cost and port priority; PortFast defaults, BPDU guard and root guard in their usual Cisco syntax; more show spanning-tree views.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `spanning-tree mode pvst` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `mode`: Which spanning tree protocol runs; `pvst`: PVST+: one classic spanning tree per VLAN, so each VLAN can have its own root and its own blocked ports (Teaching model: follows the published standard / documented behaviour, not compared frame-for-frame with real equipment). |
+| `spanning-tree mode rapid-pvst` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `rapid-pvst`: Rapid PVST+: one rapid spanning tree (802.1w) per VLAN (Teaching model: follows the published standard / documented behaviour, not compared frame-for-frame with real equipment). |
+| `spanning-tree vlan VLANS priority PRIORITY` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `vlan`: Settings of the spanning tree of one or more VLANs (PVST+ / Rapid PVST+ modes); `priority`: Bridge priority in these VLANs: lower wins the root election (multiple of 4096, default 32768; the VLAN number is added to it). |
+| `spanning-tree vlan VLANS root primary` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `vlan`: Settings of the spanning tree of one or more VLANs (PVST+ / Rapid PVST+ modes); `root`: Make this switch the root bridge; `primary`: Priority 24576 (the documented value; set the priority by hand if another bridge already has a lower one). |
+| `spanning-tree vlan VLANS root secondary` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `vlan`: Settings of the spanning tree of one or more VLANs (PVST+ / Rapid PVST+ modes); `root`: Make this switch the backup root bridge; `secondary`: Priority 28672. |
+| `no spanning-tree vlan VLANS` | config | switches | Undo a setting. With `spanning-tree`: Turn spanning tree off (and forget its settings). With `vlan`: Settings of the spanning tree of one or more VLANs (PVST+ / Rapid PVST+ modes). |
+| `no spanning-tree vlan VLANS priority` | config | switches | Undo a setting. With `spanning-tree`: Turn spanning tree off (and forget its settings). With `vlan`: Settings of the spanning tree of one or more VLANs (PVST+ / Rapid PVST+ modes). With `priority`: Back to the default priority (32768). |
+| `no spanning-tree vlan VLANS root` | config | switches | Undo a setting. With `spanning-tree`: Turn spanning tree off (and forget its settings). With `vlan`: Settings of the spanning tree of one or more VLANs (PVST+ / Rapid PVST+ modes). With `root`: Back to the default priority (32768). |
+| `spanning-tree portfast default` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `portfast`: Edge-port behaviour; `default`: Every access port is a PortFast port unless it says otherwise (pvst, rapid-pvst). |
+| `no spanning-tree portfast default` | config | switches | Undo a setting. With `spanning-tree`: Turn spanning tree off (and forget its settings). With `portfast`: Edge-port behaviour; `default`: Only ports marked spanning-tree portfast are PortFast ports. |
+| `spanning-tree portfast bpduguard default` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `portfast`: Edge-port behaviour; `bpduguard`: BPDU guard; `default`: Every PortFast port goes err-disabled when a BPDU arrives (pvst, rapid-pvst). |
+| `no spanning-tree portfast bpduguard default` | config | switches | Undo a setting. With `spanning-tree`: Turn spanning tree off (and forget its settings). With `portfast`: Edge-port behaviour; `bpduguard`: BPDU guard; `default`: PortFast ports are not guarded unless marked spanning-tree bpdu-guard. |
+| `spanning-tree vlan VLANS cost COST` | interface | switches | Settings of the spanning tree of one or more VLANs (PVST+ / Rapid PVST+ modes). With `cost`: Path cost through this port in these VLANs (lower is preferred). |
+| `spanning-tree vlan VLANS port-priority PRIORITY` | interface | switches | Settings of the spanning tree of one or more VLANs (PVST+ / Rapid PVST+ modes). With `port-priority`: Breaks ties between ports in these VLANs (lower is preferred). |
+| `no spanning-tree vlan VLANS cost` | interface | switches | Undo a setting. With `vlan`: Settings of the spanning tree of one or more VLANs (PVST+ / Rapid PVST+ modes); `cost`: Back to the default cost in these VLANs. |
+| `no spanning-tree vlan VLANS port-priority` | interface | switches | Undo a setting. With `vlan`: Settings of the spanning tree of one or more VLANs (PVST+ / Rapid PVST+ modes); `port-priority`: Back to the default port priority in these VLANs. |
+| `spanning-tree portfast disable` | interface | switches | An edge port: a host hangs here, no switch, so rapid spanning tree forwards on it at once. With `disable`: This port is never PortFast, even with portfast default. |
+| `spanning-tree bpduguard enable` | interface | switches | Spanning tree settings of this port. With `bpduguard`: BPDU guard; `enable`: Err-disable this port if a BPDU arrives on it (cause bpduguard). |
+| `no spanning-tree bpduguard` | interface | switches | Undo a setting. With `bpduguard`: BPDUs on this port are processed as usual. |
+| `spanning-tree guard root` | interface | switches | Guard against a wrong root. With `root`: This port may never become the root port: a better root heard here keeps it blocked. |
+| `no spanning-tree guard` | interface | switches | Undo a setting. With `guard`: This port may become the root port again. |
+| `show spanning-tree detail` | user, privileged | switches | Root bridge, port roles and states. With `detail`: Per-port detail in every VLAN. |
+| `show spanning-tree summary` | user, privileged | switches | Root bridge, port roles and states. With `summary`: Mode, and how many ports are blocking, listening, learning and forwarding. |
+| `show spanning-tree root` | user, privileged | switches | Root bridge, port roles and states. With `root`: The root bridge of each VLAN and the way to it. |
+| `show spanning-tree vlan VLAN` | user, privileged | switches | Root bridge, port roles and states. With `vlan`: One VLAN's tree. |
+| `show spanning-tree vlan VLAN detail` | user, privileged | switches | Root bridge, port roles and states. With `vlan`: One VLAN's tree. With `detail`: Per-port detail. |
+| `errdisable recovery cause bpduguard` | config | switches | Ports a switch feature has taken down (err-disabled). With `recovery`: Bring such ports back by themselves; `cause`: Which cause; `bpduguard`: A BPDU arrived on a BPDU-guarded port. |
+| `no errdisable recovery cause bpduguard` | config | switches | Undo a setting. With `errdisable`: Ports a switch feature has taken down; `recovery`: Automatic recovery; `cause`: Which cause; `bpduguard`: Stop recovering these by themselves. |
+
 ## Examples
 
 ### Look at a router: addresses, routes, neighbours, `| json`

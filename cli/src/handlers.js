@@ -68,6 +68,7 @@ function ospfNoNet(ctx, p) {
 import {MANAGEMENT_HANDLERS} from "./management.js";
 import {UNDO_HANDLERS, aclRule} from "./undo.js";
 import {PORTSEC_HANDLERS} from "./portsec.js";
+import {PVST_HANDLERS} from "./pvst.js";
 const numberedList = (ctx, number) => {
   const service = M.services(ctx.model);
   return ((service.acl ||= {lists: {}}).lists[number] ||= []);
@@ -77,6 +78,7 @@ export const HANDLERS = {
   ...MANAGEMENT_HANDLERS,
   ...UNDO_HANDLERS,
   ...PORTSEC_HANDLERS,
+  ...PVST_HANDLERS,
   "classic.ospf-network": (ctx, [address, wildcard, area], mode) => {
     const prefix = wildcardPrefix(address, wildcard);
     if (mode === "remove") {
@@ -305,11 +307,11 @@ export const HANDLERS = {
 
   // ---- spanning tree (openconfig-spanning-tree)
   "stp.enable": ctx => { if (!M.stpEnabled(ctx.model)) M.stpGlobal(ctx.model)["enabled-protocol"] = ["STP"]; },
-  "stp.mode": (ctx, args, mode) => { M.stpGlobal(ctx.model)["enabled-protocol"] = [mode]; },
-  "stp.mode.unset": ctx => { if (M.stpEnabled(ctx.model)) M.stpGlobal(ctx.model)["enabled-protocol"] = ["STP"]; },
+  "stp.mode": (ctx, args, mode) => PVST_HANDLERS["pvst.mode"](ctx, args, mode),
+  "stp.mode.unset": ctx => { if (M.stpEnabled(ctx.model)) PVST_HANDLERS["pvst.mode"](ctx, [], "STP"); },
   "stp.portfast": ctx => { need(M.stpEnabled(ctx.model), "Turn spanning tree on first (spanning-tree)"); M.stpPort(ctx.model, curIface(ctx).config.name)["edge-port"] = "EDGE_ENABLE"; },
   "stp.portfast.unset": ctx => { const c = M.stpPort(ctx.model, curIface(ctx).config.name, false); if (c) delete c["edge-port"]; },
-  "stp.guard": (ctx, args, leaf) => { need(M.stpEnabled(ctx.model), "Turn spanning tree on first (spanning-tree)"); need(M.stpGlobal(ctx.model)["enabled-protocol"][0] === "STP", `${leaf} is for classic spanning tree (not modeled with rapid spanning tree)`); M.stpPort(ctx.model, curIface(ctx).config.name)["openpacketrouter:" + leaf] = true; },
+  "stp.guard": (ctx, args, leaf) => { need(M.stpEnabled(ctx.model), "Turn spanning tree on first (spanning-tree)"); M.stpPort(ctx.model, curIface(ctx).config.name)["openpacketrouter:" + leaf] = true; },
   "stp.guard.unset": (ctx, args, leaf) => { const c = M.stpPort(ctx.model, curIface(ctx).config.name, false); if (c) delete c["openpacketrouter:" + leaf]; },
   "stp.auto-edge": (ctx, args, on) => {
     need(M.stpEnabled(ctx.model) && M.stpGlobal(ctx.model)["enabled-protocol"][0] === "RSTP", "Automatic edge detection belongs to rapid spanning tree: use spanning-tree mode rstp first");

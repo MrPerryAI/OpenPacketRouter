@@ -10,6 +10,7 @@ import {models} from "./engine-modules.js";
 import {MANAGEMENT_SHOWS, publicConfig} from "./management.js";
 import {INVENTORY_SHOWS} from "./inventory.js";
 import {PORTSEC_SHOWS, withLearnedSticky} from "./portsec.js";
+import {PVST_SHOWS, pvstInterfaceText} from "./pvst.js";
 
 const pad = (s, n) => String(s ?? "").padEnd(n);
 const table = (head, rows) => {
@@ -38,6 +39,7 @@ export const SHOWS = {
   ...MANAGEMENT_SHOWS,
   ...INVENTORY_SHOWS,
   ...PORTSEC_SHOWS,
+  ...PVST_SHOWS,
   "show.trunks": ctx => {
     const json = switchports(ctx).filter(p => p.mode === "trunk");
     return {json, text: json.length ? table(["Port", "Link", "Native VLAN", "Allowed VLANs"],
@@ -260,6 +262,7 @@ export const SHOWS = {
   "show.spanning-tree": ctx => {
     const d = ctx.state().stp;
     if (!d) return {json: null, text: "Spanning tree is off on this switch"};
+    if (d.perVlan) return SHOWS["show.spanning-tree-pvst"](ctx, []);
     const g = M.stpGlobal(ctx.model);
     const timers = {helloTime: g["hello-time"] ?? 2, maxAge: g["max-age"] ?? 20, forwardDelay: g["forwarding-delay"] ?? 15, priority: g["bridge-priority"] ?? 32768};
     const rstp = d.mode === "rstp";
@@ -274,6 +277,7 @@ export const SHOWS = {
   "show.spanning-tree-interface": (ctx, [name]) => {
     const d = ctx.state().stp;
     if (!d) return {json: null, text: "Spanning tree is off on this switch"};
+    if (d.perVlan) { const r = pvstInterfaceText(ctx, d, name); return r.text ? {json: {name, vlans: r.json}, text: `Port ${name}\n${r.text}`} : {json: null, text: `% ${name} is not a spanning-tree port on ${ctx.device} (it has ${Object.keys(d.ports).join(", ")})`}; }
     const x = d.ports[name];
     if (!x) return {json: null, text: `% ${name} is not a spanning-tree port on ${ctx.device} (it has ${Object.keys(d.ports).join(", ")})`};
     const text = [`Port ${name}: ${x.role}, ${x.state}`, `  Port ID ${x.id >> 8}.${x.no}, path cost ${x.cost}`,

@@ -7,6 +7,7 @@ import {formatVlanList, prefixToMask} from "./types.js";
 
 import {portSecurityLines} from "./portsec.js";
 import {managementLines, managementLineSections} from "./management.js";
+import {pvstGlobalLines, pvstIfaceLines} from "./pvst.js";
 
 const STP_GLOBAL = [["bridge-priority", "priority"], ["hello-time", "hello-time"], ["max-age", "max-age"],
   ["forwarding-delay", "forward-time"], ["openpacketrouter:bridge-address", "bridge-address"]];
@@ -59,8 +60,11 @@ export function configLines(model, {kind, ports}) {
     if (!M.services(model).hardware) out.push("spanning-tree");
     const g = M.stpGlobal(model);
     if (g["enabled-protocol"][0] === "RSTP") out.push("spanning-tree mode rstp");
+    if (g["enabled-protocol"][0] === "PVST") out.push("spanning-tree mode pvst");
+    if (g["enabled-protocol"][0] === "RAPID_PVST") out.push("spanning-tree mode rapid-pvst");
     for (const [leaf, word] of STP_GLOBAL) if (g[leaf] !== undefined) out.push(`spanning-tree ${word} ${g[leaf]}`);
     if (g["openpacketrouter:auto-edge"] === false) out.push("no spanning-tree auto-edge");
+    out.push(...pvstGlobalLines(model));
     if (out.length > stpStart) out.push("!");
   }
 
@@ -145,6 +149,8 @@ export function configLines(model, {kind, ports}) {
       if (sp && sp.cost !== undefined) out.push(` spanning-tree cost ${sp.cost}`);
       if (sp && sp["port-priority"] !== undefined) out.push(` spanning-tree port-priority ${sp["port-priority"]}`);
       if (sp && sp["edge-port"] === "EDGE_ENABLE") out.push(" spanning-tree portfast");
+      if (sp && sp["edge-port"] === "EDGE_DISABLE") out.push(" spanning-tree portfast disable");
+      out.push(...pvstIfaceLines(model, name));
       if (sp && sp["openpacketrouter:bpdu-guard"]) out.push(" spanning-tree bpdu-guard");
       if (sp && sp["openpacketrouter:root-guard"]) out.push(" spanning-tree root-guard");
       if (ifc["openpacketrouter:nat"]) out.push(` ip nat ${ifc["openpacketrouter:nat"]}`);

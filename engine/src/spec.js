@@ -479,6 +479,8 @@ export function validateSpec(spec) {
         const prio4k = v => Number.isInteger(v) && v >= 0 && v <= 61440 && v % 4096 === 0;
         if (perVlan && st.priority !== undefined && !prio4k(st.priority)) err(`${q}.priority`, `node "${n.name}": with per-VLAN spanning tree the bridge priority is a multiple of 4096 (0 to 61440): the VLAN number fills the low 12 bits`);
         if (!perVlan && st.vlans !== undefined) err(`${q}.vlans`, `node "${n.name}": per-VLAN settings (stp.vlans) need "mode": "pvst" or "rapid-pvst"`);
+        if (!perVlan && st.portfastDefault !== undefined) err(`${q}.portfastDefault`, `node "${n.name}": stp.portfastDefault needs "mode": "pvst" or "rapid-pvst"`);
+        if (st.portfastDefault !== undefined && typeof st.portfastDefault !== "boolean") err(`${q}.portfastDefault`, `node "${n.name}": stp.portfastDefault is true or false`);
         if (!perVlan && st.bpduGuardDefault !== undefined) err(`${q}.bpduGuardDefault`, `node "${n.name}": stp.bpduGuardDefault needs "mode": "pvst" or "rapid-pvst"`);
         if (st.bpduGuardDefault !== undefined && typeof st.bpduGuardDefault !== "boolean") err(`${q}.bpduGuardDefault`, `node "${n.name}": stp.bpduGuardDefault is true or false`);
         if (st.vlans !== undefined) {
