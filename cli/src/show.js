@@ -88,9 +88,16 @@ export const SHOWS = {
   "show.running-config-openconfig": ctx => ({text: JSON.stringify(M.toOpenConfig(publicConfig(ctx.model)), null, 2), json: M.toOpenConfig(publicConfig(ctx.model))}),
 
   "show.dhcp-snooping": ctx => {
-    const s = ctx.state().dhcpSnooping;
+    const s = ctx.state().dhcpSnooping, g = ctx.state().l2guard;
     if (!s) return {json: {enabled: false}, text: "DHCP snooping is off (ip dhcp snooping)."};
-    return {json: {enabled: true, trusted: s.trusted, dropped: s.dropped}, text: ["DHCP snooping is on.", "Trusted ports: " + (s.trusted.join(", ") || "none"), "Server messages dropped on untrusted ports: " + (Object.entries(s.dropped).map(([p, c]) => `${p} ${c}`).join(", ") || "none")].join("\n")};
+    const vlans = g?.vlans ?? null, bindings = g?.bindings.length ?? 0, rate = g?.rateLimit ?? {};
+    const interfaces = ctx.ports().filter(p => !/^vlan\d+$/.test(p)).map(p => ({port: p, trusted: s.trusted.includes(p), rateLimit: rate[p] ?? null, dropped: s.dropped[p] ?? 0}));
+    return {json: {enabled: true, trusted: s.trusted, dropped: s.dropped, vlans, option82: {insertion: false, modelled: false}, interfaces, bindings},
+      text: ["DHCP snooping is on.", `Snooped VLANs: ${vlans ? formatVlanList(vlans) : "all"}`,
+        "Insertion of option 82 is disabled (not modelled: this switch never adds it)", "",
+        ...(interfaces.length ? [table(["Interface", "Trusted", "Rate limit (pps)", "Server messages dropped"], interfaces.map(i => [models.shortName(i.port), i.trusted ? "yes" : "no", i.rateLimit ?? "unlimited", i.dropped])), ""] : []),
+        "Trusted ports: " + (s.trusted.join(", ") || "none"), "Server messages dropped on untrusted ports: " + (Object.entries(s.dropped).map(([p, c]) => `${p} ${c}`).join(", ") || "none"),
+        `Number of bindings: ${bindings}`].join("\n")};
   },
   "show.vrrp": ctx => {
     const cfg = M.services(ctx.model).vrrp || [], live = ctx.state().vrrp || [];

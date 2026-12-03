@@ -11,7 +11,15 @@ test("show ip dhcp snooping: trusted ports and drops, with a JSON form; round-tr
   const s = createSession(engineBackend(spec()), "SW");
   s.exec("enable");
   assert.match(s.exec("show ip dhcp snooping").output, /Trusted ports: p1/);
-  assert.deepEqual(JSON.parse(s.exec("show ip dhcp snooping | json").output), {enabled: true, trusted: ["p1"], dropped: {p3: 5}});   // the clients start by themselves: the rogue server's answers (5 messages) are dropped on its untrusted port
+  const j = JSON.parse(s.exec("show ip dhcp snooping | json").output);
+  assert.deepEqual({enabled: j.enabled, trusted: j.trusted, dropped: j.dropped}, {enabled: true, trusted: ["p1"], dropped: {p3: 5}});   // the clients start by themselves: the rogue server's answers (5 messages) are dropped on its untrusted port
+  // the facts real gear shows: the snooped VLANs, trusted or not and the rate limit of every interface, option 82, the binding count
+  assert.equal(j.vlans, null); assert.deepEqual(j.option82, {insertion: false, modelled: false}); assert.equal(typeof j.bindings, "number");
+  assert.deepEqual(j.interfaces.find(i => i.port === "p1"), {port: "p1", trusted: true, rateLimit: null, dropped: 0});
+  assert.equal(j.interfaces.find(i => i.port === "p3").trusted, false); assert.equal(j.interfaces.find(i => i.port === "p3").dropped, 5);
+  const text = s.exec("show ip dhcp snooping").output;
+  assert.match(text, /Snooped VLANs: all/); assert.match(text, /option 82 is disabled/); assert.match(text, /Number of bindings: \d+/);
+  assert.match(text, /p1\s+yes\s+unlimited/); assert.match(text, /Server messages dropped on untrusted ports: p3 5/);
   const cfg = s.exec("show running-config").output;
   assert.match(cfg, /^ip dhcp snooping$/m); assert.match(cfg, /interface p1\n ip dhcp snooping trust/);
 });

@@ -6,7 +6,9 @@
 //
 // Spec (all inside `dhcpSnooping`, which turns the whole group on):
 //   dhcpSnooping: {trusted: [ports], vlans?: [ids], rateLimit?: {port: packetsPerSecond},
-//                  arpInspection?: {vlans: [ids], trusted?: [ports], limit?: {port: pps}},
+//                  arpInspection?: {vlans: [ids], trusted?: [ports], limit?: {port: pps},
+//                                   acls?: {NAME: [{action: "permit"|"deny", ip: "A.B.C.D"|"any", mac: "aa:bb:cc:dd:ee:ff"|"any"}]},
+//                                   filters?: {"10": {acl: NAME, static?: true}}},
 //                  ipSourceGuard?: [ports]}
 //
 //  - Bindings: a DHCP ACK that comes through the switch toward a client (from a trusted port) creates a binding {mac, ip, lease, vlan, port}, the port
@@ -16,8 +18,11 @@
 //  - Rate limit: more than N DHCP packets (UDP ports 67/68) in one second from an untrusted port err-disables it (cause dhcp-rate-limit).
 //  - Dynamic ARP Inspection: in an inspected VLAN, an ARP packet from an untrusted port is forwarded only when its sender MAC and sender IP match a
 //    binding for that VLAN on that port; otherwise it is dropped and counted. Trusted ports are not checked. More than `limit` (default 15) ARP
-//    packets in one second from an untrusted port err-disables it (cause arp-inspection). Static ARP ACLs are not modelled: a host with a fixed
-//    address has no binding and its ARP is dropped on an untrusted port: trust the port.
+//    packets in one second from an untrusted port err-disables it (cause arp-inspection).
+//  - Static ARP ACLs (`arp access-list`, `ip arp inspection filter NAME vlan N [static]`), as documented for real gear: a VLAN can have one filter. The ARP
+//    packet's sender IP and sender MAC are matched against the ACL's entries top to bottom, first match wins. A permit lets the packet through on an untrusted
+//    port even with no binding. Without `static`, anything the ACL does not permit (a deny entry, or no match) falls back to the binding check; with
+//    `static` the ACL is the only check (bindings are not consulted) and anything it does not permit is dropped (implicit deny). The rate limit still applies first.
 //  - IP Source Guard: on a listed port (not trusted, in a snooped VLAN) an IPv4 packet is forwarded only if its source address is bound to that port.
 //    A DHCP client's own messages (source 0.0.0.0, UDP port 68) always pass, so a client can still get an address. Dropped packets are counted.
 
@@ -30,7 +35,8 @@ export class L2Guard {
     this.sw = sw; this.net = sw.net;
     this.vlans = cfg.vlans ? new Set(cfg.vlans) : null;                       // null: every VLAN
     this.rateLimit = cfg.rateLimit || {};
-    this.dai = cfg.arpInspection ? {vlans: new Set(cfg.arpInspection.vlans || []), trusted: new Set(cfg.arpInspection.trusted || []), limit: cfg.arpInspection.limit || {}} : null;
+    this.dai = cfg.arpInspection ? {vlans: new Set(cfg.arpInspection.vlans || []), trusted: new Set(cfg.arpInspection.trusted || []), limit: cfg.arpInspection.limit || {},
+      acls: cfg.arpInspection.acls || {}, filters: new Map(Object.entries(cfg.arpInspection.filters || {}).map(([v, f]) => [+v, f]))} : null;
     this.ipsg = new Set(cfg.ipSourceGuard || []);
     this.table = new Map();                                                   // "vlan|mac" -> binding
     this.rate = new Map();                                                    // "kind|port" -> {start, count}
@@ -77,15 +83,25 @@ export class L2Guard {
     if (b.expires !== Infinity) this.net._after(lease, () => { if (this.table.get(key) === b) { this.table.delete(key); this.sw.log("dhcp-snooping", `binding of ${b.ip} for ${b.mac} expired`); } }, true);
   }
   _arp(port, f, vid) {
-    const st = this.stats.arp.get(vid) || this.stats.arp.set(vid, {forwarded: 0, dropped: 0}).get(vid);
+    const st = this.stats.arp.get(vid) || this.stats.arp.set(vid, {forwarded: 0, dropped: 0, aclPermits: 0, aclDrops: 0, dhcpPermits: 0, dhcpDrops: 0}).get(vid);
     const limit = this.dai.limit[port] ?? DEFAULT_ARP_LIMIT;
     if (this._count("arp", port, limit)) {
       this.sw.log("arp-inspection", `${port}: more than ${limit} ARP packets in a second, port err-disabled (arp-inspection)`);
       this.sw.errdisable(port, "arp-inspection"); st.dropped++; return true;
     }
-    const a = f.arp, b = this.table.get(vid + "|" + a.sha);
-    if (b && b.ip === a.spa && b.port === port) { st.forwarded++; return false; }
-    st.dropped++;
+    const a = f.arp, filter = this.dai.filters.get(vid);
+    if (filter) {   // a static ARP ACL on this VLAN (teaching model: documented behaviour)
+      const hit = (this.dai.acls[filter.acl] || []).find(r => (r.ip === "any" || r.ip === a.spa) && (r.mac === "any" || r.mac === a.sha));
+      if (hit?.action === "permit") { st.forwarded++; st.aclPermits++; return false; }
+      if (filter.static) {
+        st.dropped++; st.aclDrops++;
+        this.sw.log("arp-inspection", `ARP from ${a.sha} claiming ${a.spa} on ${port} (VLAN ${vid}): ${hit ? `denied by ARP access list ${filter.acl}` : `not permitted by ARP access list ${filter.acl} (static)`}, dropped`);
+        return true;
+      }
+    }
+    const b = this.table.get(vid + "|" + a.sha);
+    if (b && b.ip === a.spa && b.port === port) { st.forwarded++; st.dhcpPermits++; return false; }
+    st.dropped++; st.dhcpDrops++;
     this.sw.log("arp-inspection", `ARP from ${a.sha} claiming ${a.spa} on ${port} (VLAN ${vid}): ${b ? (b.port !== port ? `bound to port ${b.port}` : `bound to ${b.ip}`) : "no binding"}, dropped`);
     return true;
   }
@@ -102,7 +118,8 @@ export class L2Guard {
     return {
       bindings: this.bindings(), vlans: this.vlans ? [...this.vlans].sort((a, b) => a - b) : null, rateLimit: {...this.rateLimit},
       arpInspection: this.dai && {vlans: [...this.dai.vlans].sort((a, b) => a - b), trusted: [...this.dai.trusted].sort(), limit: {...this.dai.limit}, defaultLimit: DEFAULT_ARP_LIMIT,
-        counters: Object.fromEntries([...this.dai.vlans].sort((a, b) => a - b).map(v => [v, {...(this.stats.arp.get(v) || {forwarded: 0, dropped: 0})}]))},
+        acls: JSON.parse(JSON.stringify(this.dai.acls)), filters: Object.fromEntries([...this.dai.filters].sort((a, b) => a[0] - b[0]).map(([v, f]) => [v, {acl: f.acl, static: !!f.static}])),
+        counters: Object.fromEntries([...this.dai.vlans].sort((a, b) => a - b).map(v => [v, {forwarded: 0, dropped: 0, aclPermits: 0, aclDrops: 0, dhcpPermits: 0, dhcpDrops: 0, ...this.stats.arp.get(v)}]))},
       ipSourceGuard: [...this.ipsg].sort().map(p => ({port: p, dropped: this.stats.ipsg.get(p) || 0})),
       rateDropped: this.stats.dhcp.rateDropped,
     };

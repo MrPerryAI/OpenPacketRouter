@@ -193,3 +193,10 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - LACP passive mode (`channel-group N mode passive`), `show etherchannel summary` with flags, `show lacp neighbor`.
 - DHCP snooping binding table, DHCP rate limit, Dynamic ARP Inspection and IP Source Guard (`engine/src/l2guard.js`), with `show ip dhcp snooping binding`, `show ip arp inspection`, `show ip verify source`.
 - BPDU guard and root guard also under `rstp`; new err-disable causes `bpduguard`, `dhcp-rate-limit`, `arp-inspection`.
+
+### Phase 3 follow-ups (branch `parity/p3b-followups`)
+
+- Studio names the generic switch honestly: "Linux bridge" in the palette's switch model menu and "Open-source switch (Linux bridge)" in the device window, with the line that it behaves like the Linux kernel bridge and its switching is checked frame-for-frame against real Linux. The Catalyst-style S24 is still what "+ Switch" adds. Engine behaviour of generic switches is untouched.
+- Dynamic ARP inspection static entries (teaching model): `arp access-list NAME` with `permit|deny ip host A|any mac host M|any`, `ip arp inspection filter NAME vlan N [static]`, `show arp access-list`; spec `dhcpSnooping.arpInspection.acls` and `.filters` (schema, round trip, all-keys fixture, docs). A permit entry passes ARP on an untrusted port with no binding; `static` makes the list the only check.
+- `show ip dhcp snooping` shows the snooped VLANs, trusted/untrusted and rate limit per interface, the option 82 line (insertion is not modelled: it says disabled) and the binding count; the old facts and JSON keys are unchanged.
+- Spec: a trunk with no allowed list is written as `"trunk": "all"` instead of a 4094-element array. The engine, the Linux and OpenWrt renderers, Studio's VLAN editor and the schema read it; explicit lists keep working.

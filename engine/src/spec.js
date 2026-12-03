@@ -502,6 +502,29 @@ export function validateSpec(spec) {
               vlanList(a.vlans, `${q}.arpInspection.vlans`);
               if (a.trusted !== undefined && !(Array.isArray(a.trusted) && a.trusted.every(pn => hasPort(pn)))) err(`${q}.arpInspection.trusted`, `node "${n.name}": dhcpSnooping.arpInspection.trusted is a list of cabled ports`);
               if (a.limit !== undefined) rates(a.limit, `${q}.arpInspection.limit`);
+              for (const k of Object.keys(a)) if (!["vlans", "trusted", "limit", "acls", "filters"].includes(k)) warn(`${q}.arpInspection.${k}`, `node "${n.name}": dhcpSnooping.arpInspection: unknown key "${k}" (ignored)`);
+              // static ARP ACLs (l2guard.js): acls {NAME: [{action, ip, mac}]} and the per-VLAN filters {"10": {acl, static}}
+              const macOk = s => s === "any" || (typeof s === "string" && /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(s));
+              if (a.acls !== undefined) {
+                if (!isObj(a.acls)) err(`${q}.arpInspection.acls`, `node "${n.name}": dhcpSnooping.arpInspection.acls must map ARP access list names to lists of entries`);
+                else for (const [an, rules] of Object.entries(a.acls)) {
+                  const w = `${q}.arpInspection.acls.${an}`;
+                  if (!/^[A-Za-z0-9][\w.-]*$/.test(an)) err(w, `node "${n.name}": ARP access list name "${an}" is letters, digits, dot, dash and underscore`);
+                  if (!Array.isArray(rules)) { err(w, `node "${n.name}": ARP access list ${an} is a list of entries like {"action": "permit", "ip": "10.0.0.5", "mac": "00:00:0c:11:22:33"}`); continue; }
+                  rules.forEach((r, i) => {
+                    if (!isObj(r) || !["permit", "deny"].includes(r.action) || !(r.ip === "any" || isIp(r.ip)) || !macOk(r.mac)) err(`${w}[${i}]`, `node "${n.name}": ARP access list ${an} entry ${i + 1} needs "action" permit or deny, "ip" (an address or "any") and "mac" (aa:bb:cc:dd:ee:ff or "any")`);
+                  });
+                }
+              }
+              if (a.filters !== undefined) {
+                if (!isObj(a.filters)) err(`${q}.arpInspection.filters`, `node "${n.name}": dhcpSnooping.arpInspection.filters must map VLAN numbers to {"acl": NAME, "static": true}`);
+                else for (const [vid, f] of Object.entries(a.filters)) {
+                  const w = `${q}.arpInspection.filters.${vid}`;
+                  if (!/^\d+$/.test(vid) || +vid < 1 || +vid > 4094) err(w, `node "${n.name}": filter key "${vid}" is a VLAN number (1-4094)`);
+                  else if (!isObj(f) || typeof f.acl !== "string" || (f.static !== undefined && f.static !== true) || Object.keys(f).some(k => !["acl", "static"].includes(k))) err(w, `node "${n.name}": the ARP filter of VLAN ${vid} is {"acl": NAME} or {"acl": NAME, "static": true}`);
+                  else if (!(isObj(a.acls) && Array.isArray(a.acls[f.acl]))) err(w, `node "${n.name}": the ARP filter of VLAN ${vid} names ARP access list "${f.acl}", which is not defined`);
+                }
+              }
             }
           }
         }

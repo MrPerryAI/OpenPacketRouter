@@ -95,7 +95,9 @@
     ],
     "vlans": [10, 20],
     "rateLimit": {"p1": 20},
-    "arpInspection": {"vlans": [10], "trusted": ["p2"], "limit": {"p1": 30}},
+    "arpInspection": {"vlans": [10], "trusted": ["p2"], "limit": {"p1": 30},
+     "acls": {"HOSTS": [{"action": "permit", "ip": "10.0.10.5", "mac": "00:00:0c:11:22:33"}, {"action": "deny", "ip": "any", "mac": "00:00:0c:44:55:66"}, {"action": "permit", "ip": "any", "mac": "any"}], "SPARE": []},
+     "filters": {"10": {"acl": "HOSTS", "static": true}, "20": {"acl": "HOSTS"}}},
     "ipSourceGuard": ["p1"]
    },
    "autoMdix": true,

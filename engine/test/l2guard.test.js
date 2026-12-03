@@ -98,3 +98,42 @@ test("spec checks for the extras", () => {
   assert.match(bad(d => { d.ipSourceGuard = ["p1"]; }), /not trusted/);
   assert.match(bad(d => { d.arpInspection = {}; }), /list of VLAN numbers/);
 });
+
+// Static ARP access lists (`arp access-list`, `ip arp inspection filter NAME vlan N [static]`)
+test("a static ARP ACL entry lets a fixed-address host through DAI with no binding; others are still checked", () => {
+  const mac = boot({}, 3600).node("ATT").ifaces.eth0.mac;
+  const acls = {HOSTS: [{action: "permit", ip: "10.0.0.77", mac}]};
+  // with the filter (not static), ATT's ARP matches a permit entry and passes: SRV (untrusted here) answers
+  const net = boot({arpInspection: {vlans: [1], trusted: ["p1"], acls, filters: {1: {acl: "HOSTS"}}}}, 3600);
+  assert.equal(ping(net, "ATT", "10.0.0.1").ok, true, "ARP matching a permit entry passes with no binding");
+  assert.equal(ping(net, "PC1", "10.0.0.1").ok, true, "not static: a bound client still passes through the bindings");
+  const c = get(net).arpInspection.counters[1]; assert.ok(c.aclPermits >= 1); assert.ok(c.dhcpPermits >= 1);
+  // without the filter the same host is dropped
+  assert.equal(ping(boot({arpInspection: {vlans: [1], trusted: ["p1"], acls}}, 3600), "ATT", "10.0.0.1", {timeout: 4}).ok, false, "a list nobody applied does nothing");
+  // the entry names the sender MAC and IP together: a different address from the same MAC is not permitted
+  const forged = boot({arpInspection: {vlans: [1], trusted: ["p1"], acls: {HOSTS: [{action: "permit", ip: "10.0.0.78", mac}]}, filters: {1: {acl: "HOSTS"}}}}, 3600);
+  assert.equal(ping(forged, "ATT", "10.0.0.1", {timeout: 4}).ok, false, "IP does not match the entry");
+});
+
+test("static ARP ACL: with `static` the ACL is the only check, bindings are not consulted; deny entries and first match", () => {
+  const mac = boot({}, 3600).node("ATT").ifaces.eth0.mac, pc1 = boot({}, 3600).node("PC1").ifaces.eth0.mac;
+  const acls = {HOSTS: [{action: "permit", ip: "10.0.0.77", mac}]};
+  const net = boot({arpInspection: {vlans: [1], trusted: ["p1"], acls, filters: {1: {acl: "HOSTS", static: true}}}}, 3600);
+  assert.equal(ping(net, "ATT", "10.0.0.1").ok, true, "permitted by the list");
+  assert.equal(ping(net, "PC1", "10.0.0.1", {timeout: 4}).ok, false, "PC1 has a valid binding but the static list does not permit it");
+  const c = get(net).arpInspection.counters[1]; assert.ok(c.aclDrops >= 1); assert.equal(c.dhcpPermits, 0);
+  // a deny entry first beats a later permit; without static it falls back to the binding (PC1 is bound), with static it is dropped
+  const denyFirst = {HOSTS: [{action: "deny", ip: "any", mac}, {action: "permit", ip: "any", mac: "any"}]};
+  assert.equal(ping(boot({arpInspection: {vlans: [1], trusted: ["p1"], acls: denyFirst, filters: {1: {acl: "HOSTS", static: true}}}}, 3600), "ATT", "10.0.0.1", {timeout: 4}).ok, false);
+  const open = boot({arpInspection: {vlans: [1], trusted: ["p1"], acls: {HOSTS: [{action: "deny", ip: "any", mac: pc1}]}, filters: {1: {acl: "HOSTS"}}}}, 3600);
+  assert.equal(ping(open, "PC1", "10.0.0.1").ok, true, "denied by the list but not static: the binding check still passes a bound client");
+});
+
+test("spec checks for static ARP ACLs", () => {
+  const bad = f => { const s = spec(); s.nodes[0].dhcpSnooping.arpInspection = {vlans: [1]}; f(s.nodes[0].dhcpSnooping.arpInspection); return validateSpec(s).errors.map(e => e.message).join("\n"); };
+  assert.equal(bad(a => { a.acls = {H: [{action: "permit", ip: "any", mac: "any"}]}; a.filters = {1: {acl: "H", static: true}}; }), "");
+  assert.match(bad(a => { a.filters = {1: {acl: "NOPE"}}; }), /not defined/);
+  assert.match(bad(a => { a.acls = {H: [{action: "allow", ip: "any", mac: "any"}]}; }), /needs "action"/);
+  assert.match(bad(a => { a.acls = {H: [{action: "permit", ip: "10.0.0.1", mac: "0000.0c11.2233"}]}; }), /needs "action"/);
+  assert.match(bad(a => { a.acls = {H: []}; a.filters = {5000: {acl: "H"}}; }), /VLAN number/);
+});
