@@ -74,10 +74,12 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
       if (vlanAware) {
         const mode = sv?.["interface-mode"] || "ACCESS";
         out.push(`bridge vlan del dev ${p} vid 1`);
-        if (mode === "ACCESS") out.push(`bridge vlan add dev ${p} vid ${sv?.["access-vlan"] ?? 1} pvid untagged`);
+        if (mode === "ACCESS" || mode.startsWith("DYNAMIC")) out.push(`bridge vlan add dev ${p} vid ${sv?.["access-vlan"] ?? 1} pvid untagged`);   // Linux has no DTP: a dynamic port is rendered as the access port it is when nothing negotiates
         else {
-          for (const v of sv["trunk-vlans"]) if (v !== sv["native-vlan"]) out.push(`bridge vlan add dev ${p} vid ${v}`);
-          if (sv["native-vlan"] !== undefined && (!sv["strict-allowed"] || sv["trunk-vlans"].includes(sv["native-vlan"]))) out.push(`bridge vlan add dev ${p} vid ${sv["native-vlan"]} pvid untagged`);
+          const allowed = sv["trunk-vlans"] ?? Array.from({length: 4094}, (_, i) => i + 1), native = sv["native-vlan"] ?? (sv["trunk-vlans"] ? undefined : 1);   // a trunk with no list carries every VLAN, native VLAN 1
+          if (allowed.length === 4094 && native === undefined) out.push(`bridge vlan add dev ${p} vid 1-4094`);
+          else for (const v of allowed) if (v !== native) out.push(`bridge vlan add dev ${p} vid ${v}`);
+          if (native !== undefined && (!sv["strict-allowed"] || allowed.includes(native))) out.push(`bridge vlan add dev ${p} vid ${native} pvid untagged`);
         }
       }
       pushShaper(out, p, ifc);
