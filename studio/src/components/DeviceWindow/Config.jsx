@@ -32,7 +32,7 @@ const VLAN = /^\d{1,4}$/, vlanOk = v => VLAN.test(v) && +v >= 1 && +v <= 4094;
 /** Switch port: mode, VLANs and the native VLAN, sent together (the CLI path is atomic: both changes or neither). */
 function SwitchPort({n, p, run}) {
   const v = n.vlans?.[p.name], [mode, setMode] = useState(v?.trunk ? "Trunk" : "Access");
-  const [access, setAccess] = useState(String(v?.access ?? 1)), [allowed, setAllowed] = useState(v?.trunk?.join(",") ?? ""), [native, setNative] = useState(v?.native ? String(v.native) : "");
+  const [access, setAccess] = useState(String(v?.access ?? 1)), [allowed, setAllowed] = useState(v?.trunk === "all" ? "all" : v?.trunk?.join(",") ?? ""), [native, setNative] = useState(v?.native ? String(v.native) : "");
   const [msg, setMsg] = useState("");
   const submit = e => {
     e.preventDefault(); setMsg("");
@@ -41,7 +41,7 @@ function SwitchPort({n, p, run}) {
       return run(`interface ${p.name}`, "switchport mode access", `switchport access vlan ${access}`);
     }
     if (native && !vlanOk(native)) return setMsg("Native VLAN is a number from 1 to 4094.");
-    if (!allowed.trim()) return setMsg("List the allowed VLANs, like 10,20 (or 1-4094).");
+    if (!allowed.trim()) return setMsg("List the allowed VLANs, like 10,20 (or all).");
     run(`interface ${p.name}`, "switchport mode trunk", `switchport trunk allowed vlan ${allowed.replace(/\s+/g, "")}`, native ? `switchport trunk native vlan ${native}` : (v?.native ? "no switchport trunk native vlan" : []));
   };
   return <form className="dw-form" onSubmit={submit}>

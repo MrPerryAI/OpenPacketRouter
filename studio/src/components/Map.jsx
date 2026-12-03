@@ -14,7 +14,7 @@ const W = 900, H = 560;
 function linkInfo(spec, l, idx) {
   const [a, b] = [l[0], l[1]].map(r => { const [node, iface] = r.split(":"); return {node, iface}; });
   const vl = end => { const n = spec.nodes.find(x => x.name === end.node); if (!n || n.kind !== "switch" || !n.vlans) return null;
-    const v = portVlan(n.vlans[end.iface]); return v.trunk ? {trunk: v.list, native: v.native} : {access: v.access}; };
+    const v = portVlan(n.vlans[end.iface]); return v.trunk ? {trunk: v.allowedAll ? "all" : v.list, native: v.native} : {access: v.access}; };
   const va = vl(a), vb = vl(b), trunk = (va && va.trunk) || (vb && vb.trunk);
   const access = !trunk && ((va && va.access) || (vb && vb.access));
   return {idx, a, b, trunk, access, delay: l[2] ?? 1, shape: l[3]};
@@ -91,10 +91,10 @@ function Cable({S, g, l, i, flight}) {
   const lossy = info.shape && (info.shape.loss || info.shape.lossBack);
   const cls = ["cable"]; if (typed) cls.push("t-" + type); if (info.trunk) cls.push("trunk"); if (cut) cls.push("cut"); if (admin) cls.push("admin"); if (fault) cls.push("fault"); if (lossy) cls.push("lossy"); if (active) cls.push("active"); else if (flight) cls.push("flight");
   const style = cut || typed ? undefined : info.access ? {stroke: vlanColor(info.access)} : info.trunk ? {stroke: "var(--opr-trunk)"} : undefined;
-  const title = `${l[0]} — ${l[1]}, ${info.delay} ms` + (typed ? `, ${TYPE_TEXT[type]} cable` : "") + (info.trunk ? `, trunk VLANs ${info.trunk.join(", ")}` : info.access ? `, VLAN ${info.access}` : "") +
+  const title = `${l[0]} — ${l[1]}, ${info.delay} ms` + (typed ? `, ${TYPE_TEXT[type]} cable` : "") + (info.trunk ? `, trunk VLANs ${info.trunk === "all" ? "all" : info.trunk.join(", ")}` : info.access ? `, VLAN ${info.access}` : "") +
     (info.shape ? `, shaped ${info.shape.shape?.rate ?? ""}` : "") + (lossy ? ", lossy (frames can be dropped)" : "") + (admin ? " (shut down)" : cut ? " (unplugged)" : fault ? ` (down: ${state.reason})` : "") + (S.tool === "delete" ? " (click to delete)" : " (click for details)");
   const onClick = () => S.tool === "delete" ? deleteLink(i) : S.tool === "select" ? selectCable({kind: "link", i}) : undefined;
-  const label = info.trunk ? `trunk ${info.trunk.join(",")}` : info.access > 1 ? `VLAN ${info.access}` : null;
+  const label = info.trunk ? `trunk ${info.trunk === "all" ? "all" : info.trunk.join(",")}` : info.access > 1 ? `VLAN ${info.access}` : null;
   const lw = label ? label.length * 5.4 + 10 : 0, nx0 = -(g.B.y - g.A.y) / g.d, ny0 = (g.B.x - g.A.x) / g.d, flip = ny0 > 1e-6 || (Math.abs(ny0) <= 1e-6 && nx0 < 0) ? -1 : 1;
   const lx = at.x + nx0 * flip * 13, ly = at.y + ny0 * flip * 13;   // the VLAN tag sits just above the middle of the cable (the paused envelope sits on it)
   // serial: a zig-zag at mid-cable, and a clock mark ("DCE") on the end that supplies the clock

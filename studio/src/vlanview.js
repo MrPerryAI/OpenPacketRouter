@@ -4,7 +4,7 @@
 export function portVlan(c) {
   const e = c || {}, mode = e.mode, dynamic = mode === "dynamic-auto" || mode === "dynamic-desirable";
   const trunk = mode === "trunk" || (!mode && Array.isArray(e.trunk));
-  return {trunk, dynamic, mode, access: e.access ?? 1, list: e.trunk ?? [], allowedAll: e.trunk === undefined, native: e.native};
+  return {trunk, dynamic, mode, access: e.access ?? 1, list: Array.isArray(e.trunk) ? e.trunk : [], allowedAll: e.trunk === undefined || e.trunk === "all",   // `trunk: "all"` (every VLAN) or no list at all native: e.native};
 }
 /** "access 10", "trunk 10,20 native 1", "dynamic auto (access 10)". */
 export function vlanLabel(c) {
