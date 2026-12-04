@@ -220,3 +220,28 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - The generic switch is called "Linux virtual switch" in Studio (exact text, not title-cased).
 - DHCP option 82 (teaching model): `ip dhcp snooping information option` (on by default with snooping from the CLI), `no ...`, `... allow-untrusted`; spec `dhcpSnooping.option82` / `option82AllowUntrusted`; the switch adds circuit ID and remote ID, drops client messages that already carry it on untrusted ports, and removes it from replies. Routers drop option 82 with giaddr 0.0.0.0 unless `ip dhcp relay information trust-all` (`services.dhcpRelayTrustAll`). `show ip dhcp snooping` reports it. Specs without `option82` (older specs, the Linux-validated scenario) are unchanged.
 - An ARP access list that a VLAN's `ip arp inspection filter` still names can be deleted; the filter stays and matches nothing.
+
+### Studio workflow
+
+- **Open actions…** now starts a new live run with the imported script and reports how many actions were loaded.
+- Added one-file Studio project save and open, with JSON and YAML spec import and an optional native desktop bridge.
+- Studio now confirms replacements of unsaved projects, clears share links when switching projects, and keeps five timestamped autosaves per project with migration of the legacy autosave.
+- Added Undo delete for devices and cables, with Ctrl+Z and Command+Z shortcuts.
+
+### Studio quick ping and test playback
+
+- Added **Send test packet** beside the mode controls with IPv4 and IPv6 destinations.
+- A ping blocked by starting ports can show the expected wait and offer a one-click retry.
+- **Follow this test** badges its frames and skips unrelated traffic on Forward. **Only this test** filters the timeline and event list.
+
+### Studio teaching accuracy (WP11)
+
+- The frame inspector shows OSPF and VRRP as layer 3 payloads carried directly in IP (protocol 89 / 112) instead of "Application", and ICMP/ICMPv6 as layer 3 "carried in an IP packet" instead of layer 4. TCP and UDP keep layer 4.
+
+### Studio first-run and wording clean-up (WP12)
+
+- The lab picker groups labs by topic (First steps, Switching and VLANs, Spanning tree, Routing, IPv6, Security and services, Traffic and TCP; unlisted labs fall under Other).
+- The student guide folds the terminal "Run it" recipe into an optional section so it opens on the task.
+- The protocol legend lists only protocols present in the run.
+- "Reset to the start" / "Back to the start" are now "First recorded frame" (it moves the frame cursor only).
+- The empty Device card describes what clicking a cable really does (opens its card, with Unplug and Replug); the Device card shows the hostname the map shows, with the node id beside the kind when they differ.

@@ -30,6 +30,14 @@ select { font: inherit; padding: 3px 6px; border-radius: 6px; border: 1px solid 
 .file:hover { border-color: var(--opr-accent); }
 .file input { display: none; }
 #shareMsg { color: var(--opr-muted); font-size: 12px; }
+.project-dialog { width: min(34rem, calc(100% - 32px)); max-height: 85dvh; padding: 20px; color: var(--opr-ink); background: var(--opr-body); border: 1px solid var(--opr-line); border-radius: var(--opr-radius-lg); }
+.project-dialog::backdrop { background: rgb(13 31 38 / 60%); }
+.project-dialog h2 { margin-top: 0; }
+.project-dialog ul { padding-inline-start: 0; list-style: none; }
+.project-dialog li + li { margin-top: 6px; }
+.project-dialog li button { text-align: start; overflow-wrap: anywhere; }
+.project-dialog button:focus-visible { outline-color: var(--opr-accent); }
+.project-status:empty { position: absolute; }
 
 .storm { margin-left: auto; padding: 4px 12px; border-radius: 999px; font-weight: 600; background: #eef1f6; color: #344054; }
 .storm small { font-weight: 400; opacity: .85; margin-left: 6px; }
@@ -621,3 +629,10 @@ svg .led.admin, .led.admin { fill: none; stroke: #b54708; stroke-width: 1.4; }
 .osi-step { border-left: 3px solid var(--opr-line); padding: 2px 8px; margin: 3px 0; font-size: 12px; }
 .osi-step ul { margin: 2px 0 0; padding-left: 16px; } .osi-step li { margin: 1px 0; }
 .starts { margin: 4px 0 0; padding-left: 18px; } .starts li { padding: 2px 0; } .starts input { width: 9em; margin-left: 4px; }
+
+.quick-test, .test-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.quick-test select { max-width: min(21em, 70vw); }
+.quick-test :is(button, select), .test-actions button, .test-follow { min-height: 24px; }
+.quick-test :focus-visible, .test-actions button:focus-visible, .test-follow:focus-visible { outline-color: var(--opr-accent); }
+.quick-test button[aria-pressed="true"] { border-color: currentColor; font-weight: 700; }
+.test-badge { display: inline-block; color: var(--opr-ink); background: var(--opr-body); border: 1px solid currentColor; border-radius: 3px; padding: 0 4px; margin-inline: 4px; }

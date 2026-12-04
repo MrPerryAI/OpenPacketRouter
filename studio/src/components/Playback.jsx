@@ -3,6 +3,7 @@ import {useEffect} from "react";
 import {useStore, shown, setFilter, setSpeed, setMode, togglePlay, stepForward, stepBack, toStart, followLive, fastForward} from "../store.js";
 import {KINDS, kindName, pktVar, ms} from "../constants.js";
 import {SimControls, SimFilters, SimDock, CapNotice} from "./SimPanel.jsx";
+import {QuickPing} from "./ActionsPanel.jsx";
 
 /** Realtime (play the recording at a speed) or Simulation (step event by event). The choice persists. */
 export function ModeSwitch({mode}) {
@@ -12,9 +13,10 @@ export function ModeSwitch({mode}) {
   </span>;
 }
 
-export function Legend() {
+export function Legend({S}) {
+  const present = new Set(S && S.sim ? S.sim.steps.map(st => st.kind) : []);   // only the protocols in this run: a 20-item key is noise
   return <div className="legend" id="legend">
-    {KINDS.map(k => <span key={k}><i style={{background: pktVar(k)}} />{kindName(k)}</span>)}
+    {KINDS.filter(k => present.has(k)).map(k => <span key={k}><i style={{background: pktVar(k)}} />{kindName(k)}</span>)}
     <span><i style={{background: "var(--opr-forwarding)"}} />forwarding port</span>
     <span><i style={{background: "var(--opr-blocked)"}} />blocked port</span>
     <span><i style={{background: "var(--opr-learning)"}} />listening / learning</span>
@@ -27,7 +29,8 @@ function Player({S}) {
   const c = S.clock;
   return <div className="player">
     <ModeSwitch mode={S.mode} />
-    <button id="first" aria-label="Back to the start" title="Back to the start (Home)" onClick={toStart}>⏮</button>
+    <QuickPing S={S} />
+    <button id="first" aria-label="First recorded frame" title="First recorded frame (Home)" onClick={toStart}>⏮</button>
     <button id="back" aria-label="Step back" title="Step back (←)" onClick={stepBack}>◀</button>
     <button id="play" aria-label="Run or freeze the network" title="Run / freeze the network clock (Space)" onClick={togglePlay}>{S.playing ? "⏸" : "▶"}</button>
     <button id="step" aria-label="Step forward" title="Step forward (→)" onClick={stepForward}>▶|</button>
@@ -73,13 +76,13 @@ export default function Playback() {
   const S = useStore();
   useEffect(() => { document.body.dataset.mode = S.mode; }, [S.mode]);   // CSS hook: Simulation mode shrinks the map and docks the event table below it
   if (S.mode === "sim") return <>
-    <SimControls S={S} lead={<ModeSwitch mode={S.mode} />} />
+    <SimControls S={S} lead={<><ModeSwitch mode={S.mode} /><QuickPing S={S} /></>} />
     <SimFilters S={S} />
     <CapNotice S={S} />
     <SimDock S={S} />
   </>;
   return <>
-    <Legend />
+    <Legend S={S} />
     <Player S={S} />
     <Filters S={S} />
     <CapNotice S={S} />

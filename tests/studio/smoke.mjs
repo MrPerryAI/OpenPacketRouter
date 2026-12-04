@@ -67,11 +67,13 @@ try {
   check(indexed.length === labs.length && indexed.every(id => labs.includes(id)), "examples/index.json lists exactly the lab folders", `${indexed.length} vs ${labs.length}`);
   const listed = await page.$$eval("#examples option[value]:not([value=''])", o => o.length);
   check(listed === labs.length, "every lab in examples/ is in the dropdown", `${listed} listed, ${labs.length} folders`);
+  const labGroups = await page.$$eval("#examples optgroup", g => g.map(x => x.label));
+  check(labGroups.length >= 5 && !labGroups.includes("Other") && await page.$$eval("#examples optgroup option", o => o.length) === labs.length, "the lab picker groups every lab by topic (none left under Other)", labGroups.join(","));
 
   await page.goto(BASE + "?cold"); await page.waitForFunction(() => document.body.dataset.ready === "1");   // (the first lab is the one the page opened with: open it cold from the start, not warm and then flagged cold)
   await page.evaluate(() => { window.__oprWarmStart = false; });   // every lab opens COLD (t = 0, devices just powered on), then the check waits for it to come up and run its script
   for (const [i, lab] of (await page.evaluate(() => window.studio.S.examples.map(e => e.id))).entries()) {
-    await page.selectOption("#examples", String(i));
+    if (await page.inputValue("#examples") !== String(i)) await page.selectOption("#examples", String(i));
     await page.waitForFunction(id => window.studio.S.name === id, lab);
     const cold = await page.evaluate(() => { const S = window.studio.S; return {t: S.clock.t, ran: S.sim.actions.length, scheduled: S.sim.scheduled, want: S.actions.length}; });
     check(cold.t === 0 && cold.ran === 0 && cold.scheduled === cold.want, `${lab}: opens at t = 0 with its ${cold.want} scripted action(s) scheduled, none run yet`, JSON.stringify(cold));
@@ -469,8 +471,8 @@ try {
   check(await page.evaluate(() => JSON.stringify(window.studio.S.spec.links)) === '[["PC1:FastEthernet0","SW1:FastEthernet0/1"],["SW1:FastEthernet0/2","R1:GigabitEthernet0/0"]]', "Auto picks the first free compatible port on a model device (PC-switch, switch-router)");
   await page.keyboard.press("Escape");
   // save and export: download the spec, reopen it, autosave and restore
-  await page.evaluate(() => { localStorage.removeItem("studio-autosave"); window.studio.load({version: 1, name: "Saved net", nodes: [{name: "SW1", kind: "switch"}, {name: "PC1", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}], links: [["PC1:eth0", "SW1:p1"]]}); });
-  check(await page.evaluate(() => !localStorage.getItem("studio-autosave")), "a plain load does not autosave");
+  await page.evaluate(() => { window.studio.load({version: 1, name: "Saved net", nodes: [{name: "SW1", kind: "switch"}, {name: "PC1", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}], links: [["PC1:eth0", "SW1:p1"]]}); });
+  check(await page.evaluate(() => !window.studio.S.dirty && !window.studio.S.autosaves.some(a => a.label === "Saved net")), "a plain load does not create an autosave");
   await page.evaluate(() => { const c = URL.createObjectURL; URL.createObjectURL = b => { window.lastBlob = b; return c.call(URL, b); };
     document.addEventListener("click", e => { if (e.target.download) window.lastName = e.target.download; }, true); });
   const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#saveSpec")]);
@@ -480,15 +482,138 @@ try {
   await page.setInputFiles("#specFile", {name: "saved.json", mimeType: "application/json", buffer: Buffer.from(saved)});
   await page.waitForFunction(() => window.studio.S.spec.nodes.length === 2);
   check(await page.evaluate(() => window.studio.specJson()) === saved, "reopening the saved file gives the same spec back");
-  await page.evaluate(() => window.studio.toggleCut(0));                 // any change autosaves
-  check(await page.evaluate(() => !!localStorage.getItem("studio-autosave")) && !(await page.$eval("#restore", b => b.hidden)), "a change autosaves and shows Restore");
-  await page.evaluate(() => window.studio.load({version: 1, name: "Other", nodes: [], links: []}));
+  // Project save/open includes actions and coordinates, and checks for unsaved work.
+  const replace = page.getByRole("alertdialog", {name: "Replace unsaved project?"});
+  const recovery = page.getByRole("dialog", {name: "Restore autosave"});
+  const snapshot = () => page.evaluate(() => {
+    const st = window.studio;
+    return {spec: JSON.parse(st.specJson()), actions: st.S.actions, layout: st.S.pos};
+  });
+  await page.evaluate(() => {
+    window.studio.moveNode("PC1", {x: 203, y: 331});
+    window.studio.addPdu({src: "PC1", dst: "10.0.0.2", proto: "ping"});
+  });
+  const project = await snapshot();
+  const share = await page.evaluate(async () => {
+    const hash = await window.studio.shareHash();
+    history.replaceState(null, "", hash);
+    return hash;
+  });
+  await page.locator("#newBlank").focus();
+  await page.keyboard.press("Enter");
+  await replace.waitFor();
+  check(await replace.getByRole("button", {name: "Cancel"}).evaluate(el => document.activeElement === el), "replacement dialog opens with keyboard focus on Cancel");
+  await page.keyboard.press("Escape");
+  await replace.waitFor({state: "hidden"});
+  check(JSON.stringify(await snapshot()) === JSON.stringify(project) &&
+    await page.evaluate(() => document.activeElement.id === "newBlank") && new URL(page.url()).hash === share,
+    "Escape cancels New, preserves work and the share link, and restores focus");
+
+  const labBefore = await page.inputValue("#examples");
+  await page.selectOption("#examples", "0");
+  await replace.getByRole("button", {name: "Open example"}).waitFor();
+  await replace.getByRole("button", {name: "Cancel"}).click();
+  check(await page.inputValue("#examples") === labBefore && JSON.stringify(await snapshot()) === JSON.stringify(project), "cancelling an example switch preserves the project and lab selection");
+
+  await page.setInputFiles("#specFile", {name: "replacement.json", mimeType: "application/json", buffer: Buffer.from(saved)});
+  await replace.getByRole("button", {name: "Open spec"}).waitFor();
+  await replace.getByRole("button", {name: "Cancel"}).click();
+  check(JSON.stringify(await snapshot()) === JSON.stringify(project), "cancelling Open spec preserves actions and layout");
+
   await page.click("#restore");
-  check(await page.evaluate(() => window.studio.S.spec.name) === "Saved net", "Restore autosave brings the network back");
-  await page.evaluate(() => { const s = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new Error("quota"); }; window.studio.toggleCut(0); Storage.prototype.setItem = s; });
-  check(true, "a full or disabled browser storage does not break the page");
-  await page.evaluate(() => localStorage.setItem("studio-autosave", "{not json")); 
-  check(await page.evaluate(() => window.studio.restoreAutosave()) === false, "a corrupt autosave is ignored");
+  await recovery.waitFor();
+  const savedNetHistory = recovery.getByRole("button", {name: /^Saved net · .+ · \d+ devices?$/});
+  check(await savedNetHistory.count() === 2 && (await savedNetHistory.allTextContents()).every(label => label.endsWith("2 devices")),
+    "the recovery list shows multiple timestamped autosaves with device counts");
+  await savedNetHistory.last().click();
+  await replace.getByRole("button", {name: "Restore autosave"}).waitFor();
+  await replace.getByRole("button", {name: "Cancel"}).click();
+  check(JSON.stringify(await snapshot()) === JSON.stringify(project), "cancelling recovery keeps unsaved work");
+
+  const [projectDownload] = await Promise.all([page.waitForEvent("download"), page.click("#saveProject")]);
+  const contents = await page.evaluate(() => window.lastBlob.text());
+  const {format, version, id, ...payload} = JSON.parse(contents);
+  check(projectDownload.suggestedFilename() === "saved-net.opr-project.json" && format === "opr-project" && version === 1 && typeof id === "string" &&
+    JSON.stringify(payload) === JSON.stringify(project) && await page.evaluate(() => !window.studio.S.dirty),
+    "Save project downloads a versioned file containing the spec, actions, and coordinates and clears dirty");
+
+  await page.click("#newBlank");
+  await page.waitForFunction(() => window.studio.S.spec.nodes.length === 0);
+  check(await replace.count() === 0 && new URL(page.url()).hash === "", "New opens a clean blank project without prompting and clears the share hash");
+  await page.setInputFiles("#projectFile", {name: projectDownload.suggestedFilename(), mimeType: "application/json", buffer: Buffer.from(contents)});
+  await page.waitForFunction(() => window.studio.S.spec.name === "Saved net");
+  check(JSON.stringify(await snapshot()) === JSON.stringify(project), "Open project restores the original spec, actions, and map layout");
+
+  await page.evaluate(() => window.studio.deleteLink(0));
+  check(await page.evaluate(() => window.studio.S.spec.links.length === 0), "deleting a cable removes it");
+  await page.keyboard.press("Control+z");
+  check(JSON.stringify(await snapshot()) === JSON.stringify(project), "Ctrl+Z restores the deleted cable");
+  await page.evaluate(() => window.studio.deleteNode("PC1"));
+  check(await page.evaluate(() => window.studio.S.spec.nodes.length === 1 && window.studio.S.actions.length === 0),
+    "deleting a device also removes its actions");
+  await page.getByRole("button", {name: "Undo delete"}).click();
+  check(JSON.stringify(await snapshot()) === JSON.stringify(project), "Undo delete restores the device, cable, action and coordinates");
+
+  await page.evaluate(hash => history.replaceState(null, "", hash), share);
+  await page.setInputFiles("#projectFile", {name: "plain.json", mimeType: "application/json", buffer: Buffer.from(saved)});
+  await page.waitForFunction(() => window.studio.S.name === "plain.json");
+  check(new URL(page.url()).hash === "" && await page.evaluate(() => window.studio.S.actions.length === 0),
+    "Open project accepts a plain JSON spec and clears the share hash");
+
+  for (let i = 0; i < 7; i++) await page.evaluate(x => window.studio.moveNode("PC1", {x, y: 300}), 300 + i);
+  await page.click("#restore");
+  const groups = await page.evaluate(() => {
+    const entries = window.studio.S.autosaves.filter(a => a.label === "Saved net");
+    return [...new Set(entries.map(a => a.id))].map(id => entries.filter(a => a.id === id).length);
+  });
+  check(await savedNetHistory.count() === 10 && groups.join() === "5,5",
+    "reopening the saved bundle continues its recovery history and a separately opened spec has its own five-version limit", JSON.stringify(groups));
+  await savedNetHistory.first().click();
+  await replace.getByRole("button", {name: "Restore autosave"}).click();
+  await page.waitForFunction(() => !window.studio.S.dirty);
+  check(await page.evaluate(() => window.studio.S.pos.PC1.x === 306), "confirming a recovery opens the most recent autosave");
+
+  await page.evaluate(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = () => { throw new Error("quota"); };
+    try { window.studio.moveNode("PC1", {x: 421, y: 300}); }
+    finally { Storage.prototype.setItem = setItem; }
+  });
+  check(await page.evaluate(() => window.studio.S.dirty && window.studio.S.pos.PC1.x === 421), "full browser storage leaves editing and dirty tracking available");
+
+  // Native Open and Save exchange the same string as the browser.
+  await page.evaluate(text => {
+    window.oprDesktop = {
+      saveProject: contents => { window.desktopContents = contents; return false; },
+      openProject: () => text
+    };
+  }, contents);
+  await page.click("#saveProject");
+  check(await page.evaluate(() => window.studio.S.dirty && JSON.parse(window.desktopContents).layout.PC1.x === 421), "native Save gets the project text and cancellation keeps edits dirty");
+  await page.click("#openProject");
+  await replace.getByRole("button", {name: "Open project"}).click();
+  check(JSON.stringify(await snapshot()) === JSON.stringify(project), "native Open uses the same decoder and replacement dialog");
+  await page.evaluate(() => {
+    window.oprDesktop.saveProject = () => new Promise(resolve => { window.finishDesktopSave = resolve; });
+  });
+  await page.click("#saveProject");
+  await page.evaluate(() => { window.studio.moveNode("PC1", {x: 477, y: 330}); window.finishDesktopSave(); });
+  await page.waitForFunction(() => !window.studio.S.savingProject);
+  check(await page.evaluate(() => window.studio.S.dirty), "a native save that completes after another edit keeps the newer edit dirty");
+  await page.evaluate(() => { delete window.oprDesktop; });
+
+  await page.evaluate(spec => localStorage.setItem("studio-autosave", JSON.stringify({spec: {...spec, name: "Legacy recovery"}, actions: []})), project.spec);
+  await page.reload();
+  await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await page.click("#restore");
+  await recovery.getByRole("button", {name: /^Legacy recovery · .+ · 2 devices$/}).click();
+  await page.waitForFunction(() => window.studio.S.spec.name === "Legacy recovery");
+  check(await page.evaluate(() => !localStorage.getItem("studio-autosave")), "the legacy single autosave migrates into the recovery list");
+  await page.evaluate(() => { localStorage.setItem("studio-autosave", "{not json"); window.__oprWarmStart = true; });
+  await page.reload();
+  await page.waitForFunction(() => document.body.dataset.ready === "1");
+  check(await page.evaluate(() => window.studio.S.autosaves.filter(a => a.label === "Legacy recovery").length === 1), "corrupt legacy storage leaves existing recovery history available");
+  await page.evaluate(() => { const c = URL.createObjectURL; URL.createObjectURL = b => { window.lastBlob = b; return c.call(URL, b); }; });
   // YAML: save the network as YAML and open it again
   await page.evaluate(() => { window.studio.load({version: 1, name: "Yaml net", nodes: [{name: "SW1", kind: "switch"}, {name: "PC1", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}], links: [["PC1:eth0", "SW1:p1"]]}); });
   const [dly] = await Promise.all([page.waitForEvent("download"), page.click("#saveYaml")]);
@@ -498,6 +623,34 @@ try {
   await page.setInputFiles("#specFile", {name: "net.yaml", mimeType: "text/yaml", buffer: Buffer.from(ytext)});
   await page.waitForFunction(() => window.studio.S.spec.nodes.length === 2);
   check(await page.evaluate(() => window.studio.S.spec.nodes[1].ifaces.eth0) === "10.0.0.1/24", "a YAML spec opens like a JSON one");
+
+  // Import a script into a cold live run through the toolbar, then advance it through playback.
+  await page.evaluate(() => { window.__oprWarmStart = false; });
+  const importSpec = {
+    version: 1, name: "Actions import",
+    nodes: [{name: "PC1", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}, {name: "PC2", kind: "host", ifaces: {eth0: "10.0.0.2/24"}}],
+    links: [["PC1:eth0", "PC2:eth0"]]
+  };
+  const importYaml = await page.evaluate(spec => window.studio.dumpYaml(spec), importSpec);
+  const script = [{do: "ping", src: "PC1", dst: "10.0.0.2", count: 1, at: 2}, {do: "wait", seconds: 1}];
+  for (const [format, specText] of [["json", JSON.stringify(importSpec)], ["yaml", importYaml]]) {
+    const name = `import.${format}`;
+    await page.setInputFiles("#specFile", {name, mimeType: `text/${format}`, buffer: Buffer.from(specText)});
+    if (format === "yaml") await replace.getByRole("button", {name: "Open spec"}).click();
+    await page.waitForFunction(name => window.studio.S.name === name, name);
+    await page.setInputFiles("#actionsFile", {name: "ping.actions.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(script))});
+    await page.waitForFunction(() => window.studio.S.actions.length === 2);
+    check(await page.locator('#actionsMsg[role="status"]').textContent() === "2 actions loaded" &&
+      await page.locator('#actions [data-scheduled="2"]').count() === 1 &&
+      !/No actions yet/.test(await page.textContent("#actions")),
+      `${format}: Open actions announces the count and lists both scheduled actions`);
+    await page.click("#ff60");
+    check(await page.locator("#actions li[data-action]").count() === 2 &&
+      await page.evaluate(() => window.studio.S.sim.steps.some(s =>
+        s.action === 0 && s.kind === "icmp" && s.from === "PC2" && s.to === "PC1" && /echo reply/.test(s.desc))),
+      `${format}: advancing the clock runs both imported actions and records the ping reply`);
+  }
+  await page.evaluate(() => { window.__oprWarmStart = true; });
 
   // panels for newer engine features
   // student guides: every lab with a README shows it, commands get run buttons that reach the console
@@ -522,6 +675,7 @@ try {
     await page.goto(BASE + "?lab=" + lab); await page.waitForFunction(() => document.body.dataset.ready === "1");
     await page.waitForFunction(() => !document.querySelector("#guideBox").hidden, null, {timeout: 5000}).catch(() => {});
     check(/What it shows/.test(await page.textContent("#guideBody")), `${lab}: the full docs/labs guide is in the guide box`);
+    check(await page.$$eval("#guideBody > details.guide-cli:not([open])", d => d.length) === 1 && await page.$$eval("#guideBody > h3", h => h.every(x => !/^Run it/.test(x.textContent))), `${lab}: the terminal recipe is folded away, the guide opens on the task`);
     const bt = await page.textContent("#badge");
     check(await page.isVisible("#badge") && /Checked against real Linux/.test(bt) && feat.test(bt), `${lab}: badge names what it was checked against`, bt.slice(0, 120));
   }
@@ -559,6 +713,18 @@ try {
     links: [["R1:eth0", "R2:eth0"]]}, [{do: "ping", src: "R1", dst: "10.0.0.2"}]));
   const kinds = await page.$$eval("#filters input", i => i.map(x => x.dataset.kind));
   check(["arp", "icmp", "ospf", "rip", "lldp"].every(k => kinds.includes(k)), "a filter for each protocol that appears (incl. OSPF, RIP, LLDP)", kinds.join(","));
+  // teaching accuracy: OSPF rides directly in IP (layer 3 payload, not "Application"); ICMP is a layer 3 protocol carried in IP
+  for (const [kind, want, bad] of [["ospf", /OSPF.*carried directly in IP/, /Application/], ["icmp", /ICMP.*carried in an IP packet/, /Layer 4|^L4/]]) {
+    const idx = await page.evaluate(k => window.studio.S.sim.steps.findIndex(st => st.frame && st.frame.ip && st.frame.ip[k]), kind);
+    check(idx >= 0, `the run has a ${kind} frame to inspect`);
+    if (idx < 0) continue;
+    await page.evaluate(i => { window.studio.goto(i); window.studio.openInspector(); }, idx);
+    await page.waitForSelector(".pdu .layer");
+    const cards = await page.$$eval(".pdu .layer", c => c.map(x => ({layer: x.dataset.layer, text: x.querySelector("h4").textContent})));
+    const card = cards.find(c => want.test(c.text));
+    check(card && card.layer === "3" && !cards.some(c => bad.test(c.text)), `the inspector shows ${kind.toUpperCase()} as a layer 3 payload carried in IP`, JSON.stringify(cards.map(c => c.text)));
+    await page.click(".pdu-close");
+  }
   const total = await page.$$eval("#events .ev", r => r.length);
   check(total === await page.evaluate(() => window.studio.S.sim.steps.length) && /OSPF hello/.test(await page.textContent("#events")), "the event list has one row per frame");
   for (const k of kinds.filter(k => k !== "icmp")) await page.uncheck(`#filters input[data-kind="${k}"]`);
@@ -733,6 +899,8 @@ try {
   check(await page.evaluate(() => window.studio.S.sim.steps.some(st => /VRRP advert vrid/.test(st.desc))), "VRRP adverts are named in playback");
   check(await page.$$eval("#filters input[data-kind]", i => i.some(x => x.dataset.kind === "vrrp")), "VRRP frames get a filter checkbox");
   check(await page.$eval("#legend", l => /VRRP/.test(l.textContent)), "the legend lists VRRP");
+  check(await page.$eval("#legend", l => !/Spanning tree|DHCP|TCP/.test(l.textContent)), "the legend lists only protocols present in the run");
+  check(await page.$eval("#first", b => b.getAttribute("aria-label") === "First recorded frame"), "the jump-to-start button is named First recorded frame");
   const badWait = await page.$$eval("#actions li", l => l.filter(x => /wait|cable|link/i.test(x.textContent) && x.querySelector(".bad")).length);
   check(badWait === 0, "wait and cable actions are not marked as failures", String(badWait));
   await page.evaluate(() => { window.studio.select("R2"); });
@@ -1171,6 +1339,97 @@ try {
   await page.evaluate(() => window.studio.advance(40));
   check(await page.$$eval(".port-dot.blocking", d => d.length) === 1 && await page.evaluate(() => Object.values(window.studio.S.an.ports).includes("forwarding")), "...and after the timers have run one port blocks and the rest forward");
   await page.screenshot({path: path.join(SHOTS, "cold-stp-converged.png")});
+
+  {
+    // WP8: send from the mode controls, follow a cold probe through its timeout, then retry.
+    await page.goto(BASE + "?lab=loop-with-stp&cold"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+    await page.click("#modeSim");
+    const quick = page.getByRole("form", {name: "Quick ping"});
+    const send = quick.getByRole("button", {name: "Send test packet"});
+    await quick.getByLabel("From").selectOption({label: "PC1"});
+    await quick.getByLabel("To").selectOption({label: "PC2 (10.0.0.2)"});
+    await quick.getByLabel("To").focus();
+    await page.keyboard.press("Tab");
+    check(await send.evaluate(el => document.activeElement === el), "WP8: the quick ping is reachable from the destination by keyboard");
+    await page.keyboard.press("Enter");
+    const coldTest = page.locator("#actions li").filter({hasText: "ping PC1"}).first();
+    const follow = coldTest.getByRole("button", {name: "Follow this test"});
+    await follow.click();
+    const forward = page.getByRole("button", {name: "Forward to the next test frame"});
+    const coldStep = await page.evaluate(() => window.studio.S.step);
+    await forward.click();
+    const blocked = await page.evaluate(() => {
+      const {sim, step, followedTest} = window.studio.S;
+      return {step, error: followedTest.result?.error, control: sim.steps.some(s => s.i > step && s.kind === "bpdu")};
+    });
+    check(blocked.step === coldStep && blocked.error === "timeout" && blocked.control, "WP8: following skips intervening STP and stops at the test timeout", JSON.stringify(blocked));
+    check(/Ports were still starting\. Try again in about [1-9]\d* s/.test(await coldTest.innerText()), "WP8: a cold switch timeout explains the startup delay");
+    await coldTest.getByRole("button", {name: "Retry test"}).click();
+    for (let i = 0; i < 24 && await page.evaluate(() => window.studio.S.followedTest.pending); i++) await forward.click();
+    check(await page.evaluate(() => {
+      const rec = window.studio.S.followedTest;
+      return rec.start > 2 && rec.result?.ok && rec.action.dst === "10.0.0.2";
+    }), "WP8: one click waits for startup and resends the IPv4 ping successfully");
+    const rows = page.locator(".sim-ev[data-step]");
+    const only = page.getByRole("button", {name: "Only this test"});
+    check(await page.locator(".sim-ev .test-badge").count() > 0, "WP8: the timeline badges frames of the followed test");
+    await only.focus();
+    await page.keyboard.press("Space");
+    await page.getByRole("button", {name: "Only this test", pressed: true}).waitFor();
+    await rows.first().waitFor();
+    check(await rows.count() > 0 && await rows.evaluateAll(els => els.every(el => el.querySelector(".test-badge")?.textContent === "This test")),
+      "WP8: Only this test hides every unrelated timeline frame");
+    await page.click("#first");
+    await forward.click();
+    check(await page.evaluate(() => {
+      const {sim, step, followedTest} = window.studio.S;
+      return step > 0 && sim.steps.findIndex(s => s.action === followedTest.k) === step;
+    }), "WP8: Forward jumps directly to the next recorded test frame");
+    await page.click("#inspectBtn");
+    check(await page.locator(".pdu .test-badge").innerText() === "This test", "WP8: the inspector identifies a followed test frame");
+    await page.click(".pdu-close");
+    await page.getByRole("button", {name: "Stop following"}).click();
+    await page.click("#first");
+    check(await rows.evaluateAll(els => els.some(el => !el.querySelector(".test-badge"))), "WP8: stopping follow restores background frames");
+
+    await page.goto(BASE + "?lab=ipv6-basics&cold"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+    await page.click("#modeSim");
+    await quick.getByLabel("From").selectOption({label: "A"});
+    await quick.getByLabel("To").selectOption({label: "B (2001:db8:1::b)"});
+    await send.click();
+    await page.getByRole("button", {name: "Follow this test"}).click();
+    for (let i = 0; i < 20 && await page.evaluate(() => window.studio.S.followedTest.pending); i++) await forward.click();
+    check(await page.evaluate(() => {
+      const {followedTest: rec, sim} = window.studio.S;
+      const echo = sim.steps.filter(s => s.action === rec.k && s.kind === "icmp6").map(s => s.frame.ip6.icmp.type);
+      return rec.result?.ok && rec.action.dst === "2001:db8:1::b" && echo.includes(128) && echo.includes(129);
+    }), "WP8: the IPv6-only lab sends and receives an ICMPv6 echo through quick ping");
+    await page.click("#modeRealtime");
+    await page.getByRole("button", {name: "Only this test"}).click();
+    check(await page.locator("#events .ev").count() > 0 && await page.locator("#events .ev").evaluateAll(els => els.every(el => el.querySelector(".test-badge"))),
+      "WP8: the Realtime event list also badges and filters the followed test");
+
+    await page.evaluate(() => {
+      const {load, advance} = window.studio;
+      load({
+        nodes: [
+          {name: "Left", kind: "host", ifaces: {eth0: "10.8.0.1/24"}},
+          {name: "Right", kind: "host", ifaces: {eth0: "10.8.0.2/24"}},
+        ],
+        links: [["Left:eth0", "Right:eth0"]],
+      }, [
+        {do: "link", end: "Left:eth0", up: false, at: 0},
+        {do: "link", end: "Left:eth0", up: true, at: 4},
+      ], "pending-link");
+      advance(0);
+    });
+    await send.click();
+    const pendingLinkTest = page.locator("#actions li").filter({hasText: "ping Left"});
+    check(/Ports were still starting\. Try again in about 4 s/.test(await pendingLinkTest.innerText()), "WP8: a link scheduled to come up explains the failed test");
+    await pendingLinkTest.getByRole("button", {name: "Retry test"}).click();
+    await page.evaluate(() => window.studio.advance(1));
+    check(await page.evaluate(() => window.studio.S.sim.actions.at(-1).result?.ok), "WP8: retry brings the scheduled link up and sends the ping");
+  }
 
   // Simulation: an injected PDU stays on the paused network, one step moves it, its result is recorded when it ends
   await page.goto(BASE + "?lab=rip-chain&cold"); await page.waitForFunction(() => document.body.dataset.ready === "1");

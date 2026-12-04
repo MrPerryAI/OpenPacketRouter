@@ -60,11 +60,12 @@ export function decodeStep(st, spec) {
       out.push({layer: 4, id: "l4", title: "Layer 4 · TCP", rows: rows.filter(r => r[1] !== "")}); }
     else if (ip.udp) out.push({layer: 4, id: "l4", title: "Layer 4 · UDP", rows: rowsOf(ip.udp, ["payload"])});
     else if (ip.icmp) { const i = ip.icmp, nm = v6 ? ICMP6[i.type] : i.type === 3 && ICMP4_CODE3[i.code] ? `${ICMP4[3]}: ${ICMP4_CODE3[i.code]}` : ICMP4[i.type];
-      out.push({layer: 4, id: "l4", title: v6 ? "Layer 4 · ICMPv6" : "Layer 4 · ICMP", rows: rowsOf(i).map(([k, v]) => k === "type" && nm ? [k, `${v} (${nm})`] : [k, v])}); }
+      out.push({layer: 3, id: "icmp", title: v6 ? "Layer 3 · ICMPv6, carried in an IPv6 packet" : "Layer 3 · ICMP, carried in an IP packet", rows: rowsOf(i).map(([k, v]) => k === "type" && nm ? [k, `${v} (${nm})`] : [k, v])}); }
     // application layer
     const kind = frameKind(f), name = kindName(kind);
-    if (ip.ospf) out.push({layer: 7, id: "l7", title: `Application · OSPF ${ip.ospf.type || ""}`.trim(), rows: rowsOf(ip.ospf)});
-    else if (ip.vrrp) out.push({layer: 7, id: "l7", title: "Application · VRRP advertisement", rows: rowsOf(ip.vrrp)});
+    // OSPF and VRRP are not applications on TCP/UDP: they ride directly in the IP payload (IP protocol 89 and 112), so the card is layer 3.
+    if (ip.ospf) out.push({layer: 3, id: "ippay", title: `Layer 3 · OSPF ${ip.ospf.type || ""}, carried directly in IP`.replace(/ ,/, ","), rows: [["Carried in", "IP protocol 89 (no TCP or UDP)"], ...rowsOf(ip.ospf)]});
+    else if (ip.vrrp) out.push({layer: 3, id: "ippay", title: "Layer 3 · VRRP advertisement, carried directly in IP", rows: [["Carried in", "IP protocol 112 (no TCP or UDP)"], ...rowsOf(ip.vrrp)]});
     else if (ip.udp && ip.udp.payload !== undefined) { const pl = ip.udp.payload;
       if (typeof pl === "string") out.push({layer: 7, id: "l7", title: `Application · ${name}`, rows: [], text: pl});
       else if (pl && pl.dhcp !== undefined) out.push({layer: 7, id: "l7", title: "Application · DHCP", rows: [["Message type", String(pl.dhcp)], ...rowsOf(pl, ["dhcp"])]});

@@ -93,14 +93,14 @@ function SwitchPanel({S, n, d}) {
 export default function DevicePanel() {
   const S = useStore();
   const n = S.spec && S.spec.nodes.find(x => x.name === S.selected);
-  if (!n) return <section id="device" className="device"><h2>Device</h2><p className="hint">Click a device to see its tables, double-click it for its device window (CLI or Desktop). Drag to move it. Click a cable to unplug it (or plug it back in).</p></section>;
+  if (!n) return <section id="device" className="device"><h2>Device</h2><p className="hint">Click a device to see its tables, double-click it for its device window (CLI or Desktop). Drag to move it. Click a cable to see its details; the cable card has Unplug and Replug.</p></section>;
   const st = currentState(S), d = (st && st[n.name]) || {};
   const framed = S.step >= 0 && S.sim.steps[S.step] && S.sim.steps[S.step].state;
   const when = framed ? `As frame ${S.step + 1} leaves, at t = ${S.sim.steps[S.step].t.toFixed(3)} s.` :
     `Live: the running network now, at t = ${S.clock.t.toFixed(1)} s (tables age and fill as time passes).`;
   return <section id="device" className="device">
     <h2>Device</h2>
-    <h3>{n.name} <small>{n.kind}</small></h3>
+    <h3>{n.hostname || n.name} <small>{n.kind}{n.hostname && n.hostname !== n.name ? ` · id ${n.name}` : ""}</small></h3>
     <button onClick={() => openDeviceWindow(n.name)}>Open device</button>
     <When>{when}</When>
     {n.kind === "switch" ? <SwitchPanel S={S} n={n} d={d} /> : <>

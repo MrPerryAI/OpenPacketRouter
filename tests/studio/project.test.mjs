@@ -1,0 +1,37 @@
+// The same project file codec runs in the browser and through the desktop bridge.
+import test from "node:test";
+import assert from "node:assert/strict";
+import {projectToFile, fileToProject} from "../../studio/src/store.js";
+import {dumpYaml} from "../../engine/src/yaml.js";
+
+const spec = {version: 1, name: "Two hosts", nodes: [
+  {name: "A", kind: "host", ifaces: {eth0: "10.0.0.1/24"}},
+  {name: "B", kind: "host", ifaces: {eth0: "10.0.0.2/24"}}
+], links: [["A:eth0", "B:eth0"]]};
+const project = {spec, actions: [{do: "ping", src: "A", dst: "10.0.0.2", at: 2}],
+  layout: {A: {x: 10, y: 20}, B: {x: 90, y: 80}}};
+
+test("project file round trip preserves spec, actions and layout", () => {
+  const file = projectToFile(project);
+  assert.deepEqual(JSON.parse(file), {format: "opr-project", version: 1, ...project});
+  assert.deepEqual(fileToProject(file), project);
+  const withId = projectToFile({...project, id: "class-demo"});
+  assert.deepEqual(fileToProject(withId), project);
+  assert.deepEqual(fileToProject(withId, {includeId: true}), {...project, id: "class-demo"});
+});
+
+test("JSON and YAML specs open with an empty script and automatic or remembered layout", () => {
+  const expected = {spec, actions: [], layout: null};
+  assert.deepEqual(fileToProject(JSON.stringify(spec)), expected);
+  assert.deepEqual(fileToProject(dumpYaml(spec)), expected);
+});
+
+test("malformed projects fail with a reason before they can replace work", () => {
+  const file = JSON.parse(projectToFile(project));
+  assert.throws(() => fileToProject("{ broken"), /Expected a JSON project/);
+  assert.throws(() => fileToProject(JSON.stringify({...file, version: 9})), /Unsupported project file version/);
+  assert.throws(() => fileToProject(JSON.stringify({...file, spec: {nodes: []}})), /Invalid spec.*links/);
+  assert.throws(() => fileToProject(JSON.stringify({...file, actions: [{do: "ping", src: "Z", dst: "10.0.0.2"}]})), /Invalid actions.*no node/);
+  assert.throws(() => fileToProject(JSON.stringify({...file, layout: {A: {x: "10", y: 20}}})), /Invalid layout/);
+  assert.throws(() => fileToProject(JSON.stringify({...file, layout: {...project.layout, C: null}})), /Invalid layout/);
+});

@@ -4,7 +4,7 @@ import {factoryNode} from "../../engine/src/management.js";
 // frames, edit the topology, drive the console. State field names match the old `S` so tests can read window.studio.S.
 import {useSyncExternalStore} from "react";
 import {validateSpec, validateActions} from "../../engine/src/spec.js";
-import {parseData, dumpYaml} from "../../engine/src/yaml.js";
+import {parseData, parseYaml, dumpYaml} from "../../engine/src/yaml.js";
 import {createSession} from "../../cli/src/index.js";
 import {wrapText} from "../../cli/src/pager.js";
 import {engineBackend, shutdownLinks} from "../../cli/src/backends/engine.js";
@@ -20,9 +20,11 @@ import * as M from "../../cli/src/model.js";
 
 let state = {hidden: new Set(), sessions: new Map(), console: null, focusTick: 0, tick: 0, spec: null, actions: [], name: "", cut: new Set(), sim: null, an: null, pos: {}, shut: new Set(),
   step: -1, playing: false, speedExp: 0, speed: 1, selected: null, errors: [], tool: "select", placing: null, pending: null, cableType: "auto", picker: null, serialAsk: null, selCable: null, cableMsg: "", examples: [], labValue: "", guide: null, badge: [],
-  shareMsg: "", hasAutosave: false, ready: false,
+  shareMsg: "", actionsMsg: "", projectMsg: "", dirty: false, savingProject: false,
+  replacement: null, autosaves: [], undoDelete: null, deleteMsg: "", ready: false,
   models: {switch: "S24", router: "R2", host: "PC", server: "SERVER"},   // the hardware model the palette gives a new device of each kind ("" = generic: ports appear as you cable)
   follow: false, clock: {running: false, scale: 1, lagging: false, t: 0},   // follow: the frame shown is the newest one as it happens (Realtime)
+  followedTest: null, onlyTest: false,
   ...simInit()};   // simulation mode: mode, simMs, inspect
 const listeners = new Set();
 export const getState = () => state;
@@ -50,12 +52,16 @@ export function portState(S, sw, port) {
   return S.an ? S.an.ports[`${sw}:${port}`] || "forwarding" : "forwarding";
 }
 
-export const shown = (S, st) => !S.hidden.has(st.kind);
+export const isFollowedFrame = (S, st) => !!S.followedTest && st.action === S.followedTest.k;
+export const shown = (S, st) => !S.hidden.has(st.kind) && (!S.onlyTest || isFollowedFrame(S, st));
 
 /** The nearest frame after (dir 1) or before (dir -1) the current one whose protocol is not filtered out; -1 / null at the ends. */
 export function nextShown(dir) {
   const steps = state.sim.steps;
-  for (let i = state.step + dir; i >= 0 && i < steps.length; i += dir) if (shown(state, steps[i])) return i;
+  for (let i = state.step + dir; i >= 0 && i < steps.length; i += dir) {
+    const st = steps[i];
+    if (shown(state, st) && (!state.followedTest || isFollowedFrame(state, st))) return i;
+  }
   return dir < 0 ? -1 : null;
 }
 
@@ -74,22 +80,32 @@ async function exampleList() {
   return EXAMPLES.map(e => ({...e, spec: new URL(`${e.id}/spec.json`, dataBase()).href, actions: new URL(`${e.id}/actions.json`, dataBase()).href}));
 }
 
-async function loadExample(ex) {
-  const spec = await fetchJson(ex.spec);
-  const actions = ex.actions ? await fetchJson(ex.actions).catch(() => []) : [];
-  load(spec, actions, ex.id);
-  await showGuide(ex, spec);
+async function loadExample(ex, index, initial = false) {
+  const request = ++replacementRequest;
+  let spec, actions;
+  try {
+    spec = await fetchJson(ex.spec);
+    actions = ex.actions ? await fetchJson(ex.actions).catch(() => []) : [];
+  } catch (error) {
+    if (request === replacementRequest) throw error;
+    return;
+  }
+  if (request !== replacementRequest) return;
+  const open = () => {
+    if (!load(spec, actions, ex.id, {id: `lab:${ex.id}`, labValue: String(index), keepHash: initial})) return;
+    return showGuide(ex, spec, loadRevision);
+  };
+  return initial ? open() : replaceProject("Open example", open);
 }
 
 /** The lab's student guide in the side panel: the full guide docs/labs/<id>.md when there is one, else the README next to
  *  spec.json; hidden when there is neither. */
-async function showGuide(ex, spec) {
-  set({guide: null, badge: validatedAgainst(spec)});
+async function showGuide(ex, spec, revision) {
   try {
     const urls = [new URL(`../docs/labs/${ex.id}.md`, dataBase()), new URL("README.md", new URL(ex.spec, document.baseURI))];
     let text = null;
     for (const u of urls) { const r = await fetch(u).catch(() => null); if (r && r.ok && !/^text\/html/.test(r.headers.get("content-type") || "")) { text = await r.text(); break; } }
-    if (text === null) return;
+    if (text === null || revision !== loadRevision) return;
     const names = spec.nodes.map(n => n.name), first = (spec.nodes.find(n => n.kind === "router") || spec.nodes.find(n => n.kind !== "switch") || {}).name || null;
     set({guide: renderGuide(text, names, first)});
   } catch { /* no guide: nothing to show */ }
@@ -98,50 +114,195 @@ async function showGuide(ex, spec) {
 export const showErrors = list => set({errors: list});
 
 let loading = false;
+let loadRevision = 0, replacementRequest = 0, projectId, savedProject;
+function replaceProject(label, apply) {
+  if (!state.dirty) return apply();
+  set({replacement: {label, apply}});
+}
+export function answerReplacement(proceed) {
+  const pending = state.replacement;
+  if (!pending) return;
+  set({replacement: null});
+  if (proceed) return pending.apply();
+}
 /** Show a spec. Problems with the spec or the actions are listed instead of thrown. */
-export function load(spec, actions = [], name = "") {
-  stop();
+export function load(spec, actions = [], name = "", options = {}) {
   const v = validateSpec(spec);
   const errs = v.errors.map(e => `spec ${e.path}: ${e.message}`);
   if (v.ok) for (const e of validateActions(actions, spec).errors) errs.push(`actions ${e.path}: ${e.message}`);
   showErrors(errs.concat(v.warnings.map(w => `warning: spec ${w.path}: ${w.message}`)));
   if (!v.ok) return false;
+  stop();
   loading = true;
+  loadRevision++;
+  replacementRequest++;
+  projectId = options.id ?? newProjectId();
   for (const console of state.sessions.values()) disposeConsole(console);
   backend.resetManagement();
-  set({spec, actions: errs.length ? [] : actions, name, cut: new Set(), selected: null, selCable: null, pending: null, picker: null, serialAsk: null, cableMsg: "", sessions: new Map(), console: null, guide: null, badge: validatedAgainst(spec),
-    pos: savedLayout(spec) || autoLayout(spec)});   // a guide belongs to the example it came with; loadExample shows it again
-  rebuildLive(); loading = false;
+  set({spec, actions: errs.length ? [] : actions, actionsMsg: "", name, cut: new Set(), selected: null, selCable: null, pending: null, picker: null, serialAsk: null, cableMsg: "", sessions: new Map(), console: null, guide: null, badge: validatedAgainst(spec),
+    pos: options.layout ?? savedLayout(spec) ?? autoLayout(spec), dirty: false, replacement: null, undoDelete: null, deleteMsg: "", projectMsg: "", shareMsg: "",
+    tool: "select", placing: null, labValue: options.labValue ?? ""});   // a guide belongs to the example it came with; loadExample shows it again
+  rebuildLive();
+  savedProject = projectToFile(currentProject());
+  loading = false;
+  if (!options.keepHash) clearShareHash();
   return true;
 }
 
-// ---------------------------------------------------------------- save, export, autosave
+// ---------------------------------------------------------------- project file format (browser and desktop)
 
-const AUTOSAVE = "studio-autosave";
-/** Remember the network in this browser after every change (not after a plain load). Storage may be full or off: never throw. */
+const PROJECT_FORMAT = "opr-project", PROJECT_VERSION = 1;
+const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
+const validLayout = (layout, spec) => isRecord(layout) && spec.nodes.every(({name}) => Object.hasOwn(layout, name)) &&
+  Object.values(layout).every(point => Number.isFinite(point?.x) && Number.isFinite(point?.y));
+
+export function projectToFile({spec, actions = [], layout = null, id}) {
+  layout ??= autoLayout(spec);
+  return JSON.stringify({format: PROJECT_FORMAT, version: PROJECT_VERSION, spec, actions, layout, id}, null, 2) + "\n";
+}
+
+export function fileToProject(text, {includeId = false} = {}) {
+  if (typeof text !== "string" || !text.trim()) throw new Error("The project file is empty or unreadable.");
+  const input = text.trim();
+  let data;
+  try { data = JSON.parse(input); }
+  catch {
+    try { data = parseYaml(input); }
+    catch (error) { throw new Error(`Expected a JSON project or a JSON or YAML spec. ${error.message}`); }
+  }
+  const bundled = isRecord(data) && Object.hasOwn(data, "format") &&
+    (data.format === PROJECT_FORMAT || Object.hasOwn(data, "spec") || !Object.hasOwn(data, "nodes"));
+  if (bundled && data.format !== PROJECT_FORMAT) throw new Error("Unrecognized project format.");
+  if (bundled && data.version !== PROJECT_VERSION) throw new Error("Unsupported project file version.");
+  const {spec, actions, layout} = bundled ? data : {spec: data, actions: [], layout: null};
+  const v = validateSpec(spec);
+  if (!v.ok) throw new Error(`Invalid spec at ${v.errors[0].path}. ${v.errors[0].message}`);
+  if (bundled) {
+    const a = validateActions(actions, spec);
+    if (!a.ok) throw new Error(`Invalid actions at ${a.errors[0].path}. ${a.errors[0].message}`);
+    if (!validLayout(layout, spec)) throw new Error("Invalid layout. Each device needs finite x and y coordinates.");
+  }
+  const project = {spec, actions, layout};
+  if (includeId && bundled && typeof data.id === "string" && /^[\w:-]{1,80}$/.test(data.id)) project.id = data.id;
+  return project;
+}
+
+const currentProject = () => ({spec: backend.exportSpec(), actions: state.actions, layout: state.pos, id: projectId});
+
+export async function saveProject() {
+  if (!state.spec || state.savingProject) return;
+  const revision = loadRevision;
+  const contents = projectToFile(currentProject());
+  set({savingProject: true, projectMsg: ""});
+  try {
+    if (typeof window.oprDesktop?.saveProject === "function") {
+      const result = await window.oprDesktop.saveProject(contents);
+      if (result === false || result === null) return;
+    } else download(`${fileBase()}.opr-project.json`, contents);
+    if (revision === loadRevision) {
+      savedProject = contents;
+      const dirty = projectToFile(currentProject()) !== contents;
+      set({dirty, projectMsg: dirty ? "Project saved. There are newer unsaved changes." : "Project saved."});
+    }
+  } catch (error) {
+    if (revision === loadRevision) showErrors([`Could not save project. ${error.message}`]);
+  }
+  finally { set({savingProject: false}); }
+}
+
+function openProjectContents(text, name) {
+  const {spec, actions, layout, id} = fileToProject(text, {includeId: true});
+  return replaceProject("Open project", () => load(spec, actions, name, {layout, id}));
+}
+
+export async function openDesktopProject() {
+  const request = ++replacementRequest;
+  try {
+    const text = await window.oprDesktop.openProject();
+    if (request === replacementRequest && text != null) openProjectContents(text, "");
+  } catch (error) {
+    if (request === replacementRequest) showErrors([`Could not open project. ${error.message}`]);
+  }
+}
+
+// ---------------------------------------------------------------- browser recovery
+
+const LEGACY_AUTOSAVE = "studio-autosave", AUTOSAVE_PREFIX = "studio-recovery:", RECOVERY_LIMIT = 5;
+const newProjectId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
+
+function readHistory(id) {
+  try {
+    const entries = JSON.parse(localStorage.getItem(AUTOSAVE_PREFIX + id));
+    return Array.isArray(entries) ? entries.filter(a => a && Number.isFinite(a.time) && typeof a.contents === "string" &&
+      typeof a.label === "string" && Number.isInteger(a.devices)) : [];
+  } catch { return []; }
+}
+
+function recoveryEntries() {
+  try {
+    return Object.keys(localStorage).filter(key => key.startsWith(AUTOSAVE_PREFIX))
+      .flatMap(key => {
+        const id = key.slice(AUTOSAVE_PREFIX.length);
+        return readHistory(id).map(entry => ({...entry, id}));
+      }).sort((a, b) => b.time - a.time);
+  } catch { return []; }
+}
+
+function migrateAutosave() {
+  try {
+    const old = JSON.parse(localStorage.getItem(LEGACY_AUTOSAVE));
+    if (!old || !validateSpec(old.spec).ok) return;
+    const {spec} = old, actions = old.actions ?? [];
+    if (!validateActions(actions, spec).ok) return;
+    const contents = projectToFile({spec, actions, layout: validLayout(old.pos, spec) ? old.pos : autoLayout(spec)});
+    if (!readHistory("legacy").length) localStorage.setItem(AUTOSAVE_PREFIX + "legacy", JSON.stringify([
+      {time: Date.now(), contents, label: spec.name || old.name || "Recovered project", devices: spec.nodes.length}
+    ]));
+    localStorage.removeItem(LEGACY_AUTOSAVE);
+  } catch { /* Keep recovery available when this browser allows it. */ }
+}
+
 function autosave() {
-  try { localStorage.setItem(AUTOSAVE, JSON.stringify({spec: backend.exportSpec(), actions: state.actions, name: state.name, pos: state.pos})); set({hasAutosave: !!readAutosave()}); } catch { /* ignore */ }
+  if (loading || !state.spec) return;
+  const contents = projectToFile(currentProject());
+  const dirty = contents !== savedProject;
+  set({dirty, undoDelete: null, deleteMsg: "", projectMsg: ""});
+  try {
+    const history = readHistory(projectId);
+    if (history[0]?.contents === contents || (!dirty && !history.length)) return;
+    const entry = {time: Date.now(), contents, label: state.spec.name || state.name || "Untitled", devices: state.spec.nodes.length};
+    localStorage.setItem(AUTOSAVE_PREFIX + projectId, JSON.stringify([entry, ...history].slice(0, RECOVERY_LIMIT)));
+    set({autosaves: recoveryEntries()});
+  } catch { /* A browser can block storage or run out of space. */ }
 }
-function readAutosave() {
-  try { const a = JSON.parse(localStorage.getItem(AUTOSAVE)); return a && a.spec && Array.isArray(a.spec.nodes) ? a : null; } catch { return null; }
-}
-export function restoreAutosave() {
-  const a = readAutosave(); if (!a) return false;
-  if (!load(a.spec, a.actions || [], a.name || "")) return false;
-  if (a.pos && a.spec.nodes.every(n => a.pos[n.name])) set({pos: a.pos});
-  set({labValue: ""}); return true;
+
+export function refreshAutosaves() { set({autosaves: recoveryEntries()}); }
+export function restoreAutosave(entry = state.autosaves[0]) {
+  if (!entry) return false;
+  try {
+    const {spec, actions, layout} = fileToProject(entry.contents);
+    return replaceProject("Restore autosave", () => load(spec, actions, entry.label, {id: entry.id, layout}));
+  } catch (error) { showErrors([`Could not restore autosave. ${error.message}`]); return false; }
 }
 
 const layoutKey = spec => "studio-layout:" + (spec.name || "") + ":" + spec.nodes.map(n => n.name).join(",");
 function savedLayout(spec) {
-  try { const p = JSON.parse(localStorage.getItem(layoutKey(spec)));
-    return p && spec.nodes.every(n => p[n.name]) ? p : null; } catch { return null; }
+  try {
+    const layout = JSON.parse(localStorage.getItem(layoutKey(spec)));
+    return validLayout(layout, spec) ? layout : null;
+  } catch { return null; }
 }
-export const saveLayout = () => { try { localStorage.setItem(layoutKey(state.spec), JSON.stringify(state.pos)); } catch { /* ignore */ } };
+function rememberLayout() {
+  try { localStorage.setItem(layoutKey(state.spec), JSON.stringify(state.pos)); } catch { /* ignore */ }
+}
+export function saveLayout() { rememberLayout(); autosave(); }
 
 // ---------------------------------------------------------------- share link: the network and its actions in the URL hash (no server)
 
 const SHARE_PREFIX = "#share=", SHARE_MAX = 32000;   // characters of link; longer links are refused with a message
+function clearShareHash() {
+  if (location.hash.startsWith(SHARE_PREFIX)) history.replaceState(history.state, "", location.pathname + location.search);
+}
 const b64url = bytes => btoa(Array.from({length: Math.ceil(bytes.length / 8192)}, (_, i) => String.fromCharCode(...bytes.subarray(i * 8192, (i + 1) * 8192))).join("")).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const unb64url = t => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
 async function pipe(bytes, stream) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()); }
@@ -155,17 +316,20 @@ export async function loadShareHash(hash) {
   try {
     const a = JSON.parse(new TextDecoder().decode(await pipe(unb64url(hash.slice(SHARE_PREFIX.length)), new DecompressionStream("deflate-raw"))));
     if (!a || !a.spec || !Array.isArray(a.spec.nodes)) throw new Error("no network in it");
-    const ok = load(a.spec, Array.isArray(a.actions) ? a.actions : [], a.name || "shared");
-    if (ok && a.pos && a.spec.nodes.every(n => a.pos[n.name])) set({pos: a.pos});
-    set({labValue: ""}); return ok;
+    return load(a.spec, Array.isArray(a.actions) ? a.actions : [], a.name || "shared",
+      {keepHash: true, layout: validLayout(a.pos, a.spec) ? a.pos : null});
   } catch (e) { showErrors([`The share link could not be opened: ${e.message || e}`]); return false; }
 }
 export async function shareLink() {
   if (!state.spec) return;
+  const revision = loadRevision;
   let link; try { link = location.href.split("#")[0] + await shareHash(); } catch (e) { set({shareMsg: `The link could not be made: ${e.message || e}`}); return; }
-  if (link.length > SHARE_MAX) { set({shareMsg: `This network is too large for a link (${link.length} characters, the limit is ${SHARE_MAX}). Use Save spec and send the file.`}); return; }
+  if (revision !== loadRevision) return;
+  if (link.length > SHARE_MAX) { set({shareMsg: `This network is too large for a link (${link.length} characters, the limit is ${SHARE_MAX}). Use Save project and send the file.`}); return; }
   history.replaceState(null, "", link.slice(link.indexOf("#")));
-  try { await navigator.clipboard.writeText(link); set({shareMsg: "Link copied."}); } catch { set({shareMsg: "Copy the link from the address bar."}); }
+  let message = "Link copied.";
+  try { await navigator.clipboard.writeText(link); } catch { message = "Copy the link from the address bar."; }
+  if (revision === loadRevision) set({shareMsg: message});
 }
 
 /** The spec as the JSON a file would hold (two-space indent, trailing newline). */
@@ -181,16 +345,38 @@ export const saveYaml = () => state.spec && download(`${fileBase()}.spec.yaml`, 
 export const saveActions = () => state.spec && download(`${fileBase()}.actions.json`, JSON.stringify(state.actions, null, 2) + "\n");
 
 const readFile = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsText(f); });
-export async function openSpecFile(file) {
-  try { const spec = parseData(await readFile(file), file.name); set({labValue: ""}); load(spec, [], file.name); }
-  catch (err) { showErrors([`${file.name}: ${err.message}`]); }
+async function openFile(file, apply) {
+  const request = ++replacementRequest;
+  try {
+    const contents = await readFile(file);
+    if (request === replacementRequest) apply(contents, file.name);
+  } catch (error) {
+    if (request === replacementRequest) showErrors([`${file.name}: ${error.message}`]);
+  }
 }
+export const openProjectFile = file => openFile(file, openProjectContents);
+export const openSpecFile = file => openFile(file, (text, name) => {
+  const spec = parseData(text, name);
+  const v = validateSpec(spec);
+  if (!v.ok) return showErrors(v.errors.map(e => `spec ${e.path}: ${e.message}`));
+  return replaceProject("Open spec", () => load(spec, [], name));
+});
 export async function openActionsFile(file) {
-  try { const a = parseData(await readFile(file), file.name); if (state.spec) { const vs = validateActions(a, state.spec);
-    if (!vs.ok) showErrors(vs.errors.map(x => `actions ${x.path}: ${x.message}`)); else { showErrors([]); set({actions: a}); rerun(); } } }
-  catch (err) { showErrors([`${file.name}: ${err.message}`]); }
+  set({actionsMsg: ""});
+  const revision = loadRevision;
+  try {
+    const actions = parseData(await readFile(file), file.name);
+    if (revision !== loadRevision || !state.spec) return;
+    const v = validateActions(actions, state.spec);
+    if (!v.ok) return showErrors(v.errors.map(e => `actions ${e.path}: ${e.message}`));
+    showErrors([]);
+    if (rebuildLive(actions)) set({actionsMsg: `${actions.length} action${actions.length === 1 ? "" : "s"} loaded`});
+  } catch (err) { if (revision === loadRevision) showErrors([`${file.name}: ${err.message}`]); }
 }
-export const chooseLab = i => { const ex = state.examples[+i]; if (!ex) return; set({labValue: String(i)}); loadExample(ex).catch(e => showErrors([String(e)])); };
+export const chooseLab = i => {
+  const ex = state.examples[+i];
+  if (ex) loadExample(ex, i).catch(e => showErrors([String(e)]));
+};
 
 // ---------------------------------------------------------------- running the engine
 
@@ -215,29 +401,39 @@ live.onTrim(({trimmed}) => {   // older frames were dropped from the ring: every
   set({step: Math.max(-1, state.step - trimmed), ...(pin !== null && pin !== undefined ? {inspect: {pin: pin - trimmed >= 0 ? pin - trimmed : null}} : {})});
 });
 
-/** Start the project's network from the spec and run its scripted actions on it (loading a lab, or a change that cannot be applied to a running network). */
-function rebuildLive() {
+function abortRebuiltProbes() {
+  for (const c of state.sessions.values()) if (c.cli.busy) {
+    c.cli.abort();
+    c.log += "The network was rebuilt: the running ping or traceroute was stopped.\n";
+  }
+}
+
+/** Start the project's network from the spec and schedule its scripted actions from the beginning. */
+function rebuildLive(actions = state.actions) {
   stop();
-  try { live.setScript(state.actions); live.build(state.spec, state.actions, state.cut, {warm: warmStart()}); }
-  catch (e) { showErrors([String(e.message || e)]); }
-  set({step: -1, inspect: null, follow: false});   // a loaded lab starts at the beginning of its history; "Live" follows the newest frame
+  try { live.build(state.spec, actions, state.cut, {warm: warmStart()}); }
+  catch (e) { showErrors([String(e.message || e)]); return false; }
+  abortRebuiltProbes();   // any console probe belonged to the old network
+  live.setScript(actions);
+  set({actions, step: -1, inspect: null, follow: false, followedTest: null, onlyTest: false});
   syncLive(true);
   if (state.mode === "realtime") live.start();
-  if (!loading) autosave();
+  autosave();
+  return true;
 }
 
 /** Make the running network match the project (a configuration edit, a cable cut or restored). The network is not rebuilt unless its shape changed. */
-export function rerun() {
+export function rerun(record = true) {
   let r;
   try { live.setScript(state.actions); r = live.reconcile(state.spec, state.cut); }
   catch (e) { showErrors([String(e.message || e)]); return; }
   if (r.rebuilt) {
-    for (const c of state.sessions.values()) if (c.cli.busy) { c.cli.abort(); c.log += "The network was rebuilt: the running ping or traceroute was stopped.\n"; }   // its probe is gone with the old network: never leave the console held
-    set({step: -1, inspect: null});
+    abortRebuiltProbes();
+    set({step: -1, inspect: null, followedTest: null, onlyTest: false});
     if (state.mode === "realtime") live.start();
   }
   syncLive(true);
-  if (!loading) autosave();
+  if (record) autosave();
 }
 
 /**
@@ -277,7 +473,20 @@ export function goto(k) {
 }
 /** The learner moved through the recorded frames themselves: stop following the newest one (Realtime keeps running; "Live" follows again). */
 export function browse(k) { stop(); set({follow: false}); goto(k); }
-export function followLive() { set({follow: true}); syncLive(true); }
+export function followLive() { set({follow: true, followedTest: null, onlyTest: false}); syncLive(true); }
+export function toggleTestFollow(test) {
+  stop();
+  if (state.followedTest === test) { set({followedTest: null, onlyTest: false}); return; }
+  set({followedTest: test, follow: false});
+  if (!isFollowedFrame(state, state.sim.steps[state.step] || {})) {
+    goto(state.sim.steps.findIndex(st => isFollowedFrame(state, st) && shown(state, st)));
+  }
+}
+export function setOnlyTest(onlyTest) {
+  set({onlyTest});
+  const current = state.sim.steps[state.step];
+  if (onlyTest && (!current || !shown(state, current))) goto(state.sim.steps.findIndex(st => shown(state, st)));
+}
 export function setFilter(kind, on) {
   const hidden = new Set(state.hidden); if (on) hidden.delete(kind); else hidden.add(kind);
   set({hidden});
@@ -290,6 +499,10 @@ const interval = () => state.mode === "sim" ? state.simMs : 900 / state.speed;  
 let timer = null;
 /** One more frame at the live edge: ask the running network for its next event that puts a frame on a cable (Simulation mode's capture). */
 function captureNext() {
+  if (state.followedTest) {
+    live.stepToNextFrame({action: state.followedTest, accepts: st => shown(state, st)});
+    return nextShown(1);
+  }
   for (let k = 0; k < 400; k++) {
     if (!live.stepToNextFrame()) return null;
     const n = nextShown(1); if (n !== null) return n;
@@ -339,7 +552,7 @@ export function edit(spec, actions = state.actions, keepSessions = false, cut) {
   const old = state.spec, sel = state.selCable;
   set({pos, spec, actions: kept, cut: cut || remapCut(old, spec, state.cut), pending: null, picker: null, serialAsk: null, selCable: remapSel(old, spec, sel), selected: spec.nodes.some(n => n.name === state.selected) ? state.selected : null,
     ...(keepSessions ? (state.sessions.has(state.console) ? {} : {console: null}) : {sessions: new Map(), console: null})});
-  saveLayout();
+  rememberLayout();
   rerun(); return true;
 }
 
@@ -378,9 +591,12 @@ export function placeDevice(at) {
 }
 /** One click to a blank project: no devices, no cables, nothing configured. */
 export function newBlankProject() {
-  if (!load({version: 1, name: "Untitled", nodes: [], links: []}, [], "Untitled")) return false;
-  set({labValue: "", tool: "select", placing: null, cableMsg: "Blank project. Pick a device in the Add bar, then click the map where it goes."});
-  return true;
+  replacementRequest++;
+  return replaceProject("Start a new project", () => {
+    if (!load({version: 1, name: "Untitled", nodes: [], links: []}, [], "Untitled")) return false;
+    set({cableMsg: "Blank project. Pick a device in the Add bar, then click the map where it goes."});
+    return true;
+  });
 }
 
 export function addDevice(kind, model = state.models[kind], at = null) {
@@ -400,8 +616,24 @@ export function addDevice(kind, model = state.models[kind], at = null) {
   set({pos: oldPos}); return null;
 }
 
-export function deleteLink(i) { edit(ed.removeLink(state.spec, i), state.actions, true); }   // a cable pulled: the consoles stay open
-export function deleteConsole(i) { edit(ed.removeConsole(state.spec, i)); }
+function applyDelete(spec, actions, label) {
+  const undoDelete = {spec: state.spec, actions: state.actions, pos: state.pos, cut: state.cut};
+  if (edit(spec, actions, true)) set({undoDelete, deleteMsg: `${label} deleted.`});
+}
+export function deleteLink(i) {
+  if (state.spec.links[i]) applyDelete(ed.removeLink(state.spec, i), state.actions, "Cable");
+}
+export function deleteConsole(i) {
+  if (state.spec.consoles?.[i]) applyDelete(ed.removeConsole(state.spec, i), state.actions, "Console cable");
+}
+export function undoDelete() {
+  const undo = state.undoDelete;
+  if (!undo) return false;
+  set({pos: undo.pos});
+  if (!edit(undo.spec, undo.actions, true, undo.cut)) return false;
+  set({deleteMsg: "Deletion undone."});
+  return true;
+}
 
 // ---------------------------------------------------------------- cable mode: palette, port picker, rubber band, cable selection
 // A cable is only ever made, changed or removed by an explicit choice: a click on a device in cable mode opens its port picker,
@@ -423,7 +655,11 @@ export function escape() {
   return false;
 }
 
-export function deleteNode(name) { const r = ed.removeNode(state.spec, name, state.actions); edit(r.spec, r.actions, true); }
+export function deleteNode(name) {
+  if (!node(name)) return;
+  const r = ed.removeNode(state.spec, name, state.actions);
+  applyDelete(r.spec, r.actions, name);
+}
 
 /** A click (or Enter) on a device with the Delete or Cable tool. `anchor` is the device's box on screen: where the picker opens. */
 export function toolClick(name, anchor) {
@@ -528,7 +764,7 @@ const backend = engineBackend({
   setSpec(spec) {
     const v = validateSpec(spec); if (!v.ok) return v.errors.map(e => `${e.path}: ${e.message}`);
     set({spec});
-    try { live.setScript(state.actions); const r = live.reconcile(spec, state.cut); if (r.rebuilt) { set({step: -1, inspect: null}); if (state.mode === "realtime") live.start(); } } catch (e) { return [String(e.message || e)]; }
+    try { live.setScript(state.actions); const r = live.reconcile(spec, state.cut); if (r.rebuilt) { set({step: -1, inspect: null, followedTest: null, onlyTest: false}); if (state.mode === "realtime") live.start(); } } catch (e) { return [String(e.message || e)]; }
     return [];
   },
   get cut() { return state.cut; },
@@ -546,19 +782,20 @@ const backend = engineBackend({
     let rec;
     try { rec = live.inject(action, r => onEnd(r.result)); }
     catch (e) { set({actions: state.actions.slice(0, -1)}); throw e; }
-    syncLive(true);
+    syncLive(true); autosave();
     const a = live.actions.at(-1);
     if (a && a.last >= a.first && !state.follow) goto(a.first);
     // Ctrl-Shift-6 or Stop: the probe still in flight is taken out of the actions list (it would otherwise stay as an action that finishes silently), and its later frames belong to no action
     return {cancel() {
       if (!rec.pending || !live.cancel(rec)) return false;
-      set({actions: state.actions.filter(x => x !== action)}); live.setScript(state.actions); syncLive(true); return true;
+      set({actions: state.actions.filter(x => x !== action)}); live.setScript(state.actions); syncLive(true); autosave(); return true;
     }};
   },
   /** ping / traceroute from the console: runs on the live network and is added to the actions, so its frames play like any other. */
   run(action) {
     set({actions: [...state.actions, action]}); live.setScript(state.actions);
     const result = live.run(action);
+    autosave();
     const a = live.actions.at(-1);
     if (a && a.last >= a.first && !state.follow) goto(a.first);
     return result;
@@ -612,17 +849,19 @@ export const runDeviceAction = (name, action) => backend.run(name, action);
  */
 export function configureDevice(name, commands) {
   const cli = deviceCli(name), sent = [], before = {spec: state.spec, cut: state.cut};
+  let changed = false;
   try {
     for (const line of ["enable", "configure terminal", ...commands, "end"]) {
       if (cli.authenticating) return {sent, error: "Sign in through the device console to configure this device."};
       sent.push(line);
       const r = cli.exec(line);
       if (/^%/m.test(r.output)) {
-        if (state.spec !== before.spec || state.cut !== before.cut) { set({spec: before.spec, cut: before.cut}); rerun(); }
+        if (state.spec !== before.spec || state.cut !== before.cut) { set({spec: before.spec, cut: before.cut}); rerun(false); }
         return {sent, error: r.output + (sent.length > 3 ? "\nNothing was changed." : "")};
       }
-      if (r.changed === "spec" || r.changed === "cut") rerun();
+      if (r.changed === "spec" || r.changed === "cut") { changed = true; rerun(false); }
     }
+    if (changed) autosave();
     return {sent, error: ""};
   } finally { cli.close(); }
 }
@@ -773,27 +1012,48 @@ export function runInConsole(device, cmd) {
 // === simulation authoring ====================================================================================================
 // "Add PDU" and scheduled events write plain actions (the same objects an actions file holds), so the run, the guide and Save actions all see them.
 
-/** The IPv4 addresses a device answers on: [{iface, ip}] (static addresses; an interface still on DHCP has none to name until it has a lease). */
-export function addressesOf(name, S = state) {
-  const n = S.spec && S.spec.nodes.find(x => x.name === name); if (!n) return [];
-  const st = cliState(name, S), live = (st.interfaces || []).filter(i => i.address).map(i => ({iface: i.name, ip: i.address.split("/")[0]}));
-  if (live.length) return live;
-  return Object.entries(n.ifaces || {}).filter(([, v]) => /^\d/.test(v)).map(([iface, v]) => ({iface, ip: v.split("/")[0]}));
+/** Live IPv4 leases and usable IPv6 addresses. An unscoped link-local target needs an unambiguous directly connected route. */
+export function addressesOf(name, S = state, source) {
+  if (!S.spec?.nodes.some(n => n.name === name)) return [];
+  const device = live.net?.nodes.get(name), n = device?.l3 || device;
+  if (!n) return [];
+  const addresses = Object.values(n.ifaces).filter(i => i.ip).map(i => ({iface: i.name, ip: i.ip}));
+  if (!n.v6) return addresses;
+  const from = live.net.nodes.get(source), sender = from?.l3 || from;
+  for (const iface of n.v6.ifaceNames()) {
+    if (!n.ifaces[iface]) continue;
+    const local = n.v6.linkLocal(iface);
+    const ips = new Set([...n.v6.addrs.filter(a => a.iface === iface).map(a => a.ip), local]);
+    for (const ip of ips) {
+      if (!n.v6.usable(iface, ip) || /^ff/i.test(ip)) continue;
+      if (/^fe[89ab][0-9a-f]:/i.test(ip)) {
+        const route = sender?.v6?.route(ip);
+        const srcAddress = sender?.v6?.addrs.find(a => a.iface === route?.iface);
+        if (!srcAddress || route.route || sender.ifaces[route.iface]?.peer !== n.ifaces[iface] ||
+            !sender.v6.usable(route.iface, srcAddress.ip) || n.v6.route(srcAddress.ip)?.iface !== iface) continue;
+      }
+      addresses.push({iface, ip});
+    }
+  }
+  return addresses;
 }
 
 /** Append an action, run it, and jump to its first frame. Returns true when it was added. */
-export function appendAction(action) {
+export function appendAction(action, test = null) {
   const v = validateActions([action], state.spec);
   if (!v.ok) { showErrors(v.errors.map(e => `action ${e.message}`)); return false; }
   showErrors([]);
   // Simulation mode: the PDU is put on the paused network and stays in flight (each Forward moves the whole network one step); its result
   // is recorded when it ends. Realtime runs it to completion at once, as before.
-  if (state.mode === "sim" && canPause(action)) {
-    try { set({actions: [...state.actions, action]}); live.setScript(state.actions); live.inject(action); }
-    catch (e) { set({actions: state.actions.slice(0, -1)}); showErrors([String(e.message || e)]); return false; }
-    syncLive(true);
+  let record;
+  if ((test || state.mode === "sim") && canPause(action)) {
+    try { record = live.inject(action); }
+    catch (e) { showErrors([String(e.message || e)]); return false; }
+    if (test) record.test = test;
+    set({actions: [...state.actions, action]}); live.setScript(state.actions);
+    syncLive(true); autosave();
   } else runActionsLive([action]);
-  const a = live.actions.at(-1);
+  const a = record || live.actions.at(-1);
   if (a && a.last >= a.first && !state.follow) goto(a.first);
   return true;
 }
@@ -801,17 +1061,36 @@ export function appendAction(action) {
 function runActionsLive(list) {
   set({actions: [...state.actions, ...list]}); live.setScript(state.actions);
   for (const a of list) { try { live.run(a); } catch (e) { showErrors([String(e.message || e)]); break; } }
-  syncLive(true);
+  syncLive(true); autosave();
 }
 
 /** "Add PDU": one test packet from a device to an address: ping, udp (a datagram that wants an answer), tcp (a connection) or http (GET over TCP). */
-export function addPdu({src, dst, proto, port, path}) {
+export function addPdu({src, dst, destination, proto, port, path}) {
   if (!src || !dst) { showErrors(["Pick a source device and a destination address."]); return false; }
   const p = Number(port);
   if (proto !== "ping" && !(Number.isInteger(p) && p >= 1 && p <= 65535)) { showErrors(["Port is a whole number from 1 to 65535."]); return false; }
   const action = proto === "ping" ? {do: "ping", src, dst} : proto === "udp" ? {do: "udp", src, dst, port: p}
     : proto === "tcp" ? {do: "tcp", src, dst, port: p} : {do: "tcp", src, dst, port: p, http: path && path.startsWith("/") ? path : "/"};
-  return appendAction(action);
+  if (proto !== "ping") return appendAction(action);
+  const readyAt = live.testReadyAt(src, destination);
+  return appendAction(action, {destination, readyAt});
+}
+
+export function startupWait(S, record) {
+  const readyAt = record.test?.readyAt;
+  if (readyAt == null || !["timeout", "no route"].includes(record.result?.error)) return null;
+  return Math.max(0, Math.ceil(readyAt - S.clock.t));
+}
+
+export function retryTest(record) {
+  const wait = startupWait(state, record);
+  if (wait == null) return;
+  if (wait) fastForward(wait);
+  const {src, dst} = record.action;
+  if (addPdu({src, dst, destination: record.test.destination, proto: "ping"}) && state.followedTest === record) {
+    const latest = live.actions.findLast(a => a.test);
+    toggleTestFollow(latest);
+  }
 }
 
 /** Set (or clear, with an empty text) the start time `at` of action `k` of the project's script. An action that has not started yet on the running network moves
@@ -893,7 +1172,7 @@ export function jumpToKind(kind, dir = 1) {
   if (!state.sim) return false;
   stop();
   const steps = state.sim.steps;
-  for (let i = state.step + dir; i >= 0 && i < steps.length; i += dir) if (steps[i].kind === kind) {
+  for (let i = state.step + dir; i >= 0 && i < steps.length; i += dir) if (steps[i].kind === kind && (!state.onlyTest || isFollowedFrame(state, steps[i]))) {
     if (state.hidden.has(kind)) { const hidden = new Set(state.hidden); hidden.delete(kind); set({hidden}); }
     goto(i); return true;
   }
@@ -907,8 +1186,9 @@ export async function init() {
   const list = await exampleList();
   const want = new URLSearchParams(location.search).get("lab");
   const i = Math.max(0, list.findIndex(e => e.id === want));
-  set({examples: list, labValue: String(i), hasAutosave: !!readAutosave()});
-  if (location.hash.startsWith(SHARE_PREFIX)) await loadShareHash(location.hash); else await loadExample(list[i]);
+  migrateAutosave();
+  set({examples: list, autosaves: recoveryEntries()});
+  if (location.hash.startsWith(SHARE_PREFIX)) await loadShareHash(location.hash); else await loadExample(list[i], i, true);
   set({ready: true});
   if (state.mode === "realtime") live.start();
 }
@@ -916,7 +1196,7 @@ export async function init() {
 /** The page's test and scripting seam: window.studio. `S` always reads the current state; assigning to it patches the state. */
 export const api = {
   S: new Proxy({}, {get: (_, k) => state[k], set: (_, k, v) => { set({[k]: v}); return true; }, has: (_, k) => k in state, ownKeys: () => Object.keys(state), getOwnPropertyDescriptor: (_, k) => ({value: state[k], enumerable: true, configurable: true})}),
-  dumpYaml, edit, addDevice, armPlace, placeDevice, newBlankProject, cliSupports, runCli, addPdu, setActionAt, addEvent, configureDevice, servicesOf, cliState, setDeviceModel, setTool, restoreAutosave, shareHash, loadShareHash, specJson, closeTab, consoleAbort, load, rerun, goto, play, stop, setMode, browse, followLive, fastForward, setSpeed, togglePlay, liveNetwork, liveBus, advance: sec => { live.advance(sec); syncLive(true); }, inspectStep, jumpToKind, setAllFilters, setSimInterval, select, toggleCut, chooseCable, cancelCable, toolClick, pickPort, selectCable, changeCable, deleteLink, deleteNode, deleteConsole, openConsole, runInConsole, openDeviceWindow, closeDeviceWindow, openDeviceDefault,
+  dumpYaml, edit, moveNode, addDevice, armPlace, placeDevice, newBlankProject, cliSupports, runCli, addPdu, setActionAt, addEvent, configureDevice, servicesOf, cliState, setDeviceModel, setTool, restoreAutosave, shareHash, loadShareHash, specJson, closeTab, consoleAbort, load, rerun, goto, play, stop, setMode, browse, followLive, fastForward, setSpeed, togglePlay, liveNetwork, liveBus, advance: sec => { live.advance(sec); syncLive(true); }, inspectStep, jumpToKind, setAllFilters, setSimInterval, select, toggleCut, chooseCable, cancelCable, toolClick, pickPort, selectCable, changeCable, deleteLink, deleteNode, deleteConsole, openConsole, runInConsole, openDeviceWindow, closeDeviceWindow, openDeviceDefault,
 };
 
 // === map visuals === (PDU inspector state: `inspect` is null when closed, else {pin}: pin is a step index, or null to follow playback)

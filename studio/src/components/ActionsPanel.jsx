@@ -1,6 +1,7 @@
 // The actions the run is made of, the "lose one segment" control, and the Packet Tracer style event list.
 import {memo, useEffect, useRef, useState} from "react";
-import {useStore, browse, shown, addLoss, addPdu, addEvent, addressesOf, hasTcpAction, lastActionEnd, setActionAt} from "../store.js";
+import {useStore, browse, shown, addLoss, addPdu, addEvent, addressesOf, hasTcpAction, lastActionEnd, setActionAt,
+  startupWait, retryTest, toggleTestFollow, setOnlyTest, isFollowedFrame} from "../store.js";
 import {kindName, pktVar, ms} from "../constants.js";
 
 function LossControl({S}) {
@@ -19,22 +20,59 @@ function LossControl({S}) {
 
 const PROTOS = [["ping", "Ping (ICMP echo)"], ["udp", "UDP datagram"], ["tcp", "TCP connection"], ["http", "HTTP GET (over TCP)"]];
 
+function useTestEndpoints(S, ipv6) {
+  const [src, setSrc] = useState(""), [dstKey, setDst] = useState("");
+  const nodes = S.spec?.nodes.filter(n => n.kind !== "switch" || Object.keys(n.ifaces || {}).length) || [];
+  const from = nodes.find(n => n.name === src) || nodes[0];
+  const targets = nodes.filter(n => n !== from).flatMap(n => addressesOf(n.name, S, from?.name)
+    .filter(a => ipv6 || !a.ip.includes(":"))
+    .map(a => ({key: `${n.name}|${a.iface}|${a.ip}`, dev: n.name, ip: a.ip})));
+  return {nodes, from, targets, dst: targets.find(t => t.key === dstKey) || targets[0], setSrc, setDst};
+}
+
+export function TestBadge() { return <b className="test-badge">This test</b>; }
+
+export function QuickPing({S}) {
+  const {nodes, from, targets, dst, setSrc, setDst} = useTestEndpoints(S, true);
+  const why = nodes.length < 2 ? "Add two devices with IP interfaces to send a ping." :
+    !dst ? "Choose a source with an addressed destination." : "";
+  return <>
+    <form className="quick-test" aria-label="Quick ping" onSubmit={e => {
+      e.preventDefault();
+      if (dst) addPdu({src: from.name, dst: dst.ip, destination: dst.dev, proto: "ping"});
+    }}>
+      <label>From <select value={from?.name || ""} disabled={!from} onChange={e => setSrc(e.target.value)}>
+        {nodes.map(n => <option key={n.name}>{n.name}</option>)}
+      </select></label>
+      <label>To <select value={dst?.key || ""} disabled={!dst} onChange={e => setDst(e.target.value)}>
+        {!dst && <option value="">No address available</option>}
+        {targets.map(t => <option key={t.key} value={t.key}>{t.dev} ({t.ip})</option>)}
+      </select></label>
+      <button type="submit" disabled={!!why} aria-describedby={why ? "quickTestWhy" : undefined}>Send test packet</button>
+      {why && <small id="quickTestWhy">{why}</small>}
+    </form>
+    {S.followedTest && <span className="quick-test" role="group" aria-label={`Following test ${S.followedTest.k + 1}`}>
+      <button type="button" aria-pressed={S.onlyTest} onClick={() => setOnlyTest(!S.onlyTest)}>Only this test</button>
+      <button type="button" onClick={() => toggleTestFollow(S.followedTest)}>Stop following</button>
+    </span>}
+  </>;
+}
+
 /** "Add PDU": one test packet from a device to another, appended to the actions and run. */
 function PduControl({S}) {
-  const nodes = S.spec ? S.spec.nodes.filter(n => n.kind !== "switch") : [];
-  const [src, setSrc] = useState(""), [dstKey, setDst] = useState(""), [proto, setProto] = useState("ping"), [port, setPort] = useState("80"), [path, setPath] = useState("/");
-  const from = nodes.find(n => n.name === src) || nodes[0], targets = nodes.filter(n => from && n.name !== from.name).flatMap(n => addressesOf(n.name, S).map(a => ({key: `${n.name}|${a.ip}`, dev: n.name, ip: a.ip})));
-  const dst = targets.find(t => t.key === dstKey) || targets[0];
-  const off = nodes.length < 2 ? "Add at least two hosts, servers or routers first: a PDU goes from one device to another." : !targets.length ? "The other devices have no IPv4 address yet: give one an address first." : "";
+  const [proto, setProto] = useState("ping"), [port, setPort] = useState("80"), [path, setPath] = useState("/");
+  const {nodes, from, targets, dst, setSrc, setDst} = useTestEndpoints(S, proto === "ping");
+  const off = nodes.length < 2 ? "Add two devices with IP interfaces to send a test." :
+    !dst ? proto === "ping" ? "Choose a source with an addressed destination." : "Choose a destination with an IPv4 address for this protocol." : "";
   const needsPort = proto !== "ping", pick = p => { setProto(p); setPort(p === "http" ? "80" : p === "udp" ? "53" : "80"); };
   return <details id="pduBox" className="lossbox authoring"><summary>Add PDU</summary>
     <p className="hint">Sends one test packet. It is added to the actions, run, and played back like any other.</p>
-    <label>From <select id="pduSrc" value={from ? from.name : ""} disabled={!!off} onChange={e => setSrc(e.target.value)}>{nodes.map(n => <option key={n.name}>{n.name}</option>)}</select></label>
+    <label>From <select id="pduSrc" value={from ? from.name : ""} disabled={!from} onChange={e => setSrc(e.target.value)}>{nodes.map(n => <option key={n.name}>{n.name}</option>)}</select></label>
     <label>To <select id="pduDst" value={dst ? dst.key : ""} disabled={!!off} onChange={e => setDst(e.target.value)}>{targets.map(t => <option key={t.key} value={t.key}>{t.dev} ({t.ip})</option>)}</select></label>
-    <label>Protocol <select id="pduProto" value={proto} disabled={!!off} onChange={e => pick(e.target.value)}>{PROTOS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
+    <label>Protocol <select id="pduProto" value={proto} onChange={e => pick(e.target.value)}>{PROTOS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
     {needsPort && <label>Port <input id="pduPort" type="number" min="1" max="65535" value={port} disabled={!!off} onChange={e => setPort(e.target.value)} /></label>}
     {proto === "http" && <label>Path <input id="pduPath" value={path} disabled={!!off} onChange={e => setPath(e.target.value)} /></label>}
-    <button id="pduAdd" type="button" disabled={!!off} title={off || undefined} onClick={() => addPdu({src: from.name, dst: dst.ip, proto, port, path})}>Add to actions</button>
+    <button id="pduAdd" type="button" disabled={!!off} title={off || undefined} onClick={() => addPdu({src: from.name, dst: dst.ip, destination: dst.dev, proto, port, path})}>Add to actions</button>
     {off && <p className="why-off" id="pduWhy" role="note">{off}</p>}
   </details>;
 }
@@ -81,13 +119,19 @@ export function Actions() {
   return <section>
     <h2>Actions</h2>
     <ol id="actions" className="actions">
-      {!sim || !sim.actions.length ? <li className="hint">No actions yet: use Add PDU below, or open an actions file.</li> : sim.actions.map((a, k) => {
+      {!sim || (!sim.actions.length && !sim.scheduled) ? <li className="hint">No actions yet. Send a test packet or open an actions file.</li> : sim.actions.map((a, k) => {
         const ok = a.result && (a.result.ok || a.result.reached || a.action.do === "udpBurst");
         const neutral = !["ping", "traceroute", "dns", "dhcp", "tcp"].includes(a.action.do);   // wait, link, reads: nothing that can fail
         const n = a.count ?? (a.last - a.first + 1);   // a PDU in flight counts its own frames: other traffic is interleaved with them
+        const wait = startupWait(S, a);
         return <li key={k} data-action={k} data-pending={a.pending ? "1" : undefined} className={st && st.action === k ? "current" : ""} onClick={() => browse(a.last >= a.first ? a.first : -1)}>
-          <span className={a.pending ? "ok" : neutral ? "ok" : ok ? "ok" : "bad"} title={a.pending ? "Still on the network: the result is recorded when it ends" : undefined}>{a.pending ? "…" : neutral ? "•" : ok ? "✔" : "✘"}</span> {a.summary}
+          <span className={a.pending ? "ok" : neutral ? "ok" : ok ? "ok" : "bad"} title={a.pending ? "Still on the network: the result is recorded when it ends" : undefined}>{a.pending ? "…" : neutral ? "•" : ok ? "✔" : "✘"}</span> <span role={a.test ? "status" : undefined}>{a.summary}</span>
           <small>{`${a.start !== undefined ? `started at t = ${secs(a.start)} s, ` : ""}${n > 0 ? `${n} frame${n === 1 ? "" : "s"}` : "no frames"}${a.lost ? `, ${a.lost} lost on a lossy cable` : ""}`}</small>
+          {wait !== null && <small>Ports were still starting. {wait ? `Try again in about ${wait} s of network time.` : "You can try again now."}</small>}
+          {a.test && <span className="test-actions">
+            <button type="button" aria-pressed={S.followedTest === a} onClick={e => { e.stopPropagation(); toggleTestFollow(a); }}>Follow this test</button>
+            {wait !== null && <button type="button" onClick={e => { e.stopPropagation(); retryTest(a); }}>Retry test</button>}
+          </span>}
         </li>;
       })}
       {sim && sim.scheduled > 0 && <li className="hint" data-scheduled={sim.scheduled}>{sim.scheduled} scripted action{sim.scheduled === 1 ? "" : "s"} still to start:
@@ -102,13 +146,13 @@ export function Actions() {
 }
 
 const EVENT_CAP = 1500;
-const Rows = memo(function Rows({steps, hidden, current}) {
-  const rows = steps.filter(st => !hidden.has(st.kind));
+const Rows = memo(function Rows({sim, hidden, current, followedTest, onlyTest}) {
+  const view = {hidden, followedTest, onlyTest}, rows = sim.steps.filter(st => shown(view, st));
   return <>
     {rows.slice(-EVENT_CAP).map(st => <div key={st.i} className={`ev${st.i === current ? " current" : ""}`} data-step={st.i} role="option" aria-selected={st.i === current}
       onClick={() => browse(st.i)}>
       <span>{st.i + 1}</span><span>{ms(st.t)}</span>
-      <span><span className="k" style={{color: pktVar(st.kind)}}>{kindName(st.kind)}</span> {`${st.from} → ${st.to}: ${st.desc}`}</span>
+      <span>{isFollowedFrame(view, st) && <TestBadge />}<span className="k" style={{color: pktVar(st.kind)}}>{kindName(st.kind)}</span> {`${st.from} → ${st.to}: ${st.desc}`}</span>
     </div>)}
     {rows.length > EVENT_CAP && <p className="hint">Showing the newest {EVENT_CAP}; hide some protocols to see the rest.</p>}
   </>;
@@ -123,7 +167,7 @@ export function EventList() {
   return <section>
     <h2>Event list <small id="evCount">{steps.length ? `${count} of ${steps.length}` : ""}</small></h2>
     <div id="events" className="events" role="listbox" aria-label="Frames on the wire" ref={box}>
-      {steps.length ? <Rows steps={steps} hidden={S.hidden} current={S.step} /> : <p className="hint">No frames yet.</p>}
+      {count ? <Rows sim={S.sim} hidden={S.hidden} current={S.step} followedTest={S.followedTest} onlyTest={S.onlyTest} /> : <p className="hint">No frames shown.</p>}
     </div>
   </section>;
 }

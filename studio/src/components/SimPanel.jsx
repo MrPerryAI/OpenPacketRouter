@@ -1,8 +1,9 @@
 // Simulation mode: step through the recorded run one frame at a time. A controls row, a protocol filter bar (the same
 // `hidden` state as the Show checkboxes), a virtualized event table grouped by action, and a card for the current step.
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
-import {useStore, stop, browse, shown, togglePlay, stepForward, stepBack, toStart, setFilter, setAllFilters, jumpToKind, setSimInterval, inspectStep, fastForward} from "../store.js";
+import {useStore, stop, browse, shown, togglePlay, stepForward, stepBack, toStart, setFilter, setAllFilters, jumpToKind, setSimInterval, inspectStep, fastForward, isFollowedFrame} from "../store.js";
 import {KINDS, kindName, pktVar} from "../constants.js";
+import {TestBadge} from "./ActionsPanel.jsx";
 
 const ROW = 28;   // px: every table row (frame or group header) has this height, which is what makes the list cheap to virtualize
 const relMs = (t0, st) => { const d = (st.t - t0) * 1000; return d.toFixed(d < 10 ? 3 : d < 100 ? 2 : 1); };
@@ -18,9 +19,9 @@ export function SimControls({S, lead}) {
   return <div className="player sim-controls">
     {lead}
     <span className="seg-group" role="group" aria-label="Step through the run">
-      <button id="first" aria-label="Reset to the start" title="Reset to the start (Home)" onClick={toStart}>⏮</button>
+      <button id="first" aria-label="First recorded frame" title="First recorded frame (Home)" onClick={toStart}>⏮</button>
       <button id="back" aria-label="Back one step" title="Back one step (←)" onClick={stepBack}>◀ Back</button>
-      <button id="step" aria-label="Capture, forward to the next frame" title="Capture / forward to the next frame (→)" onClick={stepForward}>Forward ▶|</button>
+      <button id="step" aria-label={S.followedTest ? "Forward to the next test frame" : "Capture, forward to the next frame"} title={S.followedTest ? "Next frame of this test (→)" : "Capture / forward to the next frame (→)"} onClick={stepForward}>Forward ▶|</button>
       <button id="play" className={S.playing ? "on" : ""} aria-label="Auto-play or pause" title="Auto-play / pause (Space)" onClick={togglePlay}>{S.playing ? "⏸ Pause" : "▶ Auto-play"}</button>
     </span>
     <label className="speed">Every <input type="range" id="simInterval" aria-label="Auto-play step interval" min="100" max="3000" step="100" value={S.simMs}
@@ -70,6 +71,7 @@ function buildItems(S, collapsed) {
   }
   for (; e < empty.length; e++) groups.push({k: empty[e].k, a: empty[e].a, from: empty[e].a.first, to: empty[e].a.first - 1, key: `${empty[e].k}@e`});
   for (const g of groups) {
+    if (S.onlyTest && g.k !== S.followedTest.k) continue;
     const rows = []; for (let i = g.from; i <= g.to; i++) if (shown(S, steps[i])) rows.push(i);
     const total = g.to - g.from + 1;
     if (!rows.length && total > 0) continue;
@@ -81,7 +83,7 @@ function buildItems(S, collapsed) {
 
 function EventTable({S}) {
   const box = useRef(null), [collapsed, setCollapsed] = useState(() => new Set()), [view, setView] = useState({top: 0, h: 300});
-  const items = useMemo(() => S.sim ? buildItems(S, collapsed) : [], [S.sim, S.hidden, collapsed]);
+  const items = useMemo(() => S.sim ? buildItems(S, collapsed) : [], [S.sim, S.hidden, S.onlyTest, S.followedTest, collapsed]);
   const total = S.sim ? S.sim.steps.length : 0, rowsN = items.reduce((n, it) => n + (it.head ? 0 : 1), 0);
   const cur = S.sim && S.sim.steps[S.step];
   useEffect(() => { if (!cur) return; const g = [...collapsed].find(key => { const [k, at] = key.split("@"); return +k === cur.action && at !== "e" && +at <= S.step && !S.sim.steps.slice(+at, S.step + 1).some(s => s.action !== cur.action); }); if (g) setCollapsed(c => { const x = new Set(c); x.delete(g); return x; }); }, [S.step]);   // a jump into a folded group opens it
@@ -106,7 +108,7 @@ function EventTable({S}) {
   return <div className="sim-table" role="table" aria-label="Recorded frames" aria-rowcount={rowsN}>
     <div id="simEvents" className="sim-body" data-rows={rowsN} data-total={total} ref={box} onScroll={e => { const top = e.currentTarget.scrollTop; setView(v => ({...v, top})); }}>
       <div className="sim-row sim-th" role="row"><span role="columnheader">#</span><span role="columnheader">t (ms)</span><span role="columnheader">From</span><span role="columnheader">To</span><span role="columnheader">Protocol</span><span role="columnheader">Summary</span></div>
-      {idle ? <p className="hint pad">No frames yet.</p> : !items.length ? <p className="hint pad">Every protocol is hidden. Turn some back on above.</p> :
+      {idle ? <p className="hint pad">No frames yet.</p> : !items.length ? <p className="hint pad">{S.onlyTest ? "No frames shown for this test." : "No frames match the protocol filters."}</p> :
       <div style={{height: items.length * ROW, position: "relative"}}>
         {items.slice(from, to).map((it, j) => {
           const y = (from + j) * ROW;
@@ -123,7 +125,7 @@ function EventTable({S}) {
             <span className="num">{it.i + 1}</span><span className="num">{relMs(it.t0, st)}</span>
             <span className="dev">{st.from} <small>{st.fromIf}</small></span><span className="dev">{st.to} <small>{st.toIf}</small></span>
             <span className="proto"><i style={{background: pktVar(st.kind)}} />{kindName(st.kind)}</span>
-            <span className="sum">{st.desc}</span>
+            <span className="sum">{isFollowedFrame(S, st) && <TestBadge />}{st.desc}</span>
           </div>;
         })}
       </div>}
@@ -139,6 +141,7 @@ function StepDetail({S}) {
   const here = notes.filter(e => e.node === st.from), other = notes.filter(e => e.node !== st.from);
   return <div id="simDetail" className="sim-detail" aria-live="polite">
     <div className="sd-head"><h3>Step {S.step + 1}</h3><span className="proto"><i style={{background: pktVar(st.kind)}} />{kindName(st.kind)}</span>
+      {isFollowedFrame(S, st) && <TestBadge />}
       <button type="button" id="inspectBtn" onClick={() => inspectStep(S.step)}>Inspect PDU</button></div>
     <div className="sd-sec"><h4>At device <b>{st.from}</b></h4>
       {here.length ? <ul>{here.map((e, i) => <li key={i}>{e.detail}</li>)}</ul> : <p className="hint">{S.step > 0 && S.sim.steps[S.step - 1].t === st.t && S.sim.steps[S.step - 1].from === st.from ? "Same decision as the frame before." : "No decision recorded: the device sent this on its own."}</p>}

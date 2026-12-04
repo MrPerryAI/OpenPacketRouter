@@ -196,3 +196,32 @@ Each step counts as done only when it matches real Linux (or real FRRouting) fra
 - The old cloud kernel had no IPv6 and no `netem` (they are validated in CI instead). `tbf`, `htb` and `pfifo` exist.
 - Global Playwright is available in Node via `createRequire` (see `tests/web/smoke.mjs`). Chromium 153 locally; HTML-in-Canvas needs the `--enable-blink-features=CanvasDrawElement` flag there (Edge/Chrome 157+ have it by default).
 - The session can push to `MrPerryAI/OpenPacketRouter` only (no new repos).
+
+## Studio workflow fixes
+
+- Opening an action script after opening a JSON or YAML network starts a new live run with the imported actions and announces the count. Studio smoke coverage advances the clock and checks for a ping reply in both cases.
+
+### Studio project workflow (WP4, 4 Dec 2026)
+
+Studio can save and reopen a versioned project file containing the spec, action script, and map
+positions. The toolbar uses the same text format through the optional desktop bridge. New, Open,
+example selection, and recovery ask before replacing unsaved work. Browser recovery retains five
+recent snapshots per project, imports the legacy autosave, and lists timestamps and device counts.
+New and Open clear share hashes. The last device or cable deletion can be undone before another edit.
+
+### Studio quick ping and test playback (WP8)
+
+The mode controls provide a keyboard-operable ping with IPv4 and IPv6
+destinations from the map. Tests run on Studio's live network. Startup failures
+can show an estimated wait and offer a retry. A followed test has labeled
+frames in the event list and timeline, an **Only this test** filter, and
+**Forward** steps that skip unrelated traffic. Studio smoke coverage exercises
+a cold spanning-tree timeout and retry, IPv4 and IPv6 echo, and test filtering.
+
+### Studio teaching accuracy (WP11)
+
+The inspector labels OSPF, VRRP and ICMP as layer 3 payloads carried in IP; smoke tests assert the OSPF Hello and ICMP echo cards.
+
+### Studio first-run and wording clean-up (WP12)
+
+Lab picker grouped by topic (studio/src/labGroups.js), terminal recipe folded in guides, legend limited to protocols in the run, "First recorded frame" button name, corrected cable hint, consistent device labels. Armed tool/placing already reset on lab load (store.js load). Smoke tests cover grouping, legend, button name and the folded recipe.

@@ -1,5 +1,5 @@
 import {useEffect} from "react";
-import {useStore, getState, closeConsole, escape as escapeCable, togglePlay, stepForward, stepBack, toStart} from "./store.js";
+import {useStore, getState, closeConsole, escape as escapeCable, togglePlay, stepForward, stepBack, toStart, undoDelete} from "./store.js";
 import Toolbar from "./components/Toolbar.jsx";
 import {Toolbar as EditorBar} from "./components/Editor.jsx";
 import NetMap from "./components/Map.jsx";
@@ -14,6 +14,11 @@ import {PortPicker, SerialDialog} from "./components/Cables.jsx";
 function useShortcuts() {
   useEffect(() => {
     const on = e => {
+      if (!e.defaultPrevented && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z" &&
+          !e.target.closest?.('input, select, textarea, [contenteditable]') && undoDelete()) {
+        e.preventDefault();
+        return;
+      }
       if (e.key === "Escape" && (getState().tool === "cable" || getState().tool === "place" || getState().picker || getState().serialAsk) && escapeCable()) return;   // cable mode: Esc closes the picker, then leaves the mode
       if (e.key === "Escape" && getState().console !== null) { closeConsole(); return; }
       if (e.key === "Escape" && getState().selCable && !(e.target.closest && e.target.closest("input, select, textarea")) && escapeCable()) return;
@@ -40,7 +45,7 @@ export default function App() {
     <main>
       <section className="stage">
         <div id="title" className="title">{spec ? (spec.name || S.name || "Untitled network") : ""}{spec && spec.about && <small>{spec.about}</small>}</div>
-        <div id="errors" className="errors" hidden={!S.errors.length}>{S.errors.join("\n")}</div>
+        <div id="errors" className="errors" role="alert" hidden={!S.errors.length}>{S.errors.join("\n")}</div>
         <EditorBar />
         <NetMap />
         <Playback />

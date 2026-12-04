@@ -130,7 +130,11 @@ export class Live {
       kind: httpAware(f, this.httpConns), vlan: f.vlan, notes: busy ? [] : notes, state: busy ? null : snapshotDevices(net), frame: busy ? null : cloneFrame(f)};
     if (busy) step.thin = true;
     this.steps.push(step); this.dirty = true;
-    if (action >= 0 && this.actions[action]) { const r = this.actions[action]; r.count = (r.count || 0) + 1; r.lastStep = step.i; if (r.pending) r.last = step.i; }
+    if (action >= 0 && this.actions[action]) {
+      const r = this.actions[action];
+      if (!r.count) r.first = step.i;
+      r.count = (r.count || 0) + 1; r.lastStep = step.i; if (r.pending) r.last = step.i;
+    }
     const old = this.steps.length - KEEP_STATE - 1;
     if (old >= 0 && this.steps[old].state) { this.steps[old].state = null; this.steps[old].frame = null; this.steps[old].thin = true; }   // older frames keep their line, not their tables
     if (this.steps.length > this.ring) this._trim(Math.min(TRIM, Math.ceil(this.ring / 2)));
@@ -173,7 +177,7 @@ export class Live {
     try {
       rec.pdu = startPdu(net, a, result => {
         rec.result = result; rec.summary = describeResult(a, result); rec.end = net.time; rec.pending = false; rec.tagUntil = net.time + (a.settle ?? 1);
-        rec.last = this.steps.length - 1; rec.frames = net.diff(before);
+        rec.last = Math.max(rec.first - 1, rec.lastStep ?? -1); rec.frames = net.diff(before);
         this.tagging = this.tagging.filter(r => r.pending || r.tagUntil > net.time);
         this.publish();
         if (onEnd) onEnd(rec);
@@ -239,6 +243,41 @@ export class Live {
     return true;
   }
 
+  /** Estimate when a physical path held up by starting ports could carry a test. */
+  testReadyAt(src, dst) {
+    if (!dst) return null;
+    const now = this.net.time, ports = portStates(this.net), edges = new Map();
+    for (const link of this.net.links) {
+      const ends = [link.a, link.b], refs = ends.map(e => `${e.node.name}:${e.name}`);
+      if (link.reason || link.held || ends.some(e => e.adminDown)) continue;
+      let delay = 0;
+      if (link.up === false) {
+        const upAt = Math.min(...this.queue.filter(({a}) => a.do === "link" && a.up && a.at >= now && refs.includes(a.end)).map(({a}) => a.at));
+        if (!Number.isFinite(upAt)) continue;
+        delay = upAt - now + Math.max(...ends.map(e => 2 * (e.node.stp?.curFwd ?? 0)));
+      } else {
+        const stages = refs.map(ref => ports[ref]);
+        if (stages.some(s => s === "blocked" || s === "blocking" || s === "disabled")) continue;
+        delay = Math.max(...ends.map((e, i) => (stages[i] === "listening" ? 2 : stages[i] === "learning" ? 1 : 0) * (e.node.stp?.curFwd ?? 0)));
+      }
+      for (const [a, b] of [[link.a, link.b], [link.b, link.a]]) {
+        if (!edges.has(a.node.name)) edges.set(a.node.name, []);
+        edges.get(a.node.name).push({name: b.node.name, delay});
+      }
+    }
+    const reachable = limit => {
+      const seen = new Set([src]);
+      for (const name of seen) {
+        if (name === dst) return true;
+        for (const edge of edges.get(name) || []) if (edge.delay <= limit) seen.add(edge.name);
+      }
+      return false;
+    };
+    const delays = [...new Set([0, ...[...edges.values()].flatMap(es => es.map(e => e.delay))])].sort((a, b) => a - b);
+    const delay = delays.find(reachable);
+    return delay > 0 ? now + delay : null;
+  }
+
   // ---------------------------------------------------------------- time
   setScale(scale) { this.scale = scale; this.clock?.setScale(scale); this.publish(); }
   start() { if (this.manual || !this.clock) return; this.clock.start(); this.publish(); }
@@ -255,14 +294,19 @@ export class Live {
     this.publish(); return net.time;
   }
   /** Simulation mode's forward at the live edge: process events until one more frame is on a cable. Returns true when there is a new frame. */
-  stepToNextFrame({maxSeconds = 60, maxEvents = 50000} = {}) {
-    const net = this.net, before = this.seq, limit = net.time + maxSeconds;
-    for (let n = 0; this.seq === before && n < maxEvents; n++) {
+  stepToNextFrame({maxSeconds = 60, maxEvents = 50000, action = null, accepts = () => true} = {}) {
+    const net = this.net, limit = net.time + maxSeconds;
+    let captured = false;
+    for (let n = 0; n < maxEvents && !captured && (action === null || action.pending); n++) {
       const t = net.nextEventTime(); if (t === null || t > limit) break;
+      const before = this.seq;
       net.stepEvent();
+      const added = this.seq - before;
+      captured = added > 0 && (action === null ||
+        this.steps.slice(-added).some(st => st.action === action.k && accepts(st)));
     }
     this.publish();
-    return this.seq !== before;
+    return captured;
   }
   _ticked() {
     if (this.net.trace.length > 600) this.net.trace.splice(0, this.net.trace.length - 300);   // notes nobody attached to a frame

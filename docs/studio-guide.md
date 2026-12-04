@@ -34,7 +34,8 @@ marked "the network running on its own"). The lab's scripted actions start once 
   Realtime and everything in flight finishes at clock speed. (A console `ping` or `traceroute` streams in Simulation mode and holds that console until it ends; Ctrl-Shift-6 stops it.) Switching modes keeps the network, its time and its history.
 - The event list keeps the newest 10,000 frames and says how many older ones were dropped. Frames older than the newest 1,500, and frames in a
   burst such as a broadcast storm, keep their line but not their device tables. The **Inspector** shows, for the frame you selected, what the
-  sender and the receiver do at each layer (Ethernet, ARP, IPv4, ICMP, UDP, TCP, DHCP, DNS, spanning tree ...).
+  sender and the receiver do at each layer (Ethernet, ARP, IPv4, ICMP, UDP, TCP, DHCP, DNS, spanning tree ...). Protocols that ride directly in the IP
+  payload (ICMP, OSPF, VRRP) are shown as layer 3 cards "carried in IP", not as transport or application layers; only TCP and UDP get a layer 4 card.
 - The console, the Config tab, the Desktop and the device panel read this one network, so `show` always reflects the current time. Routers and
   switches log events to their console as they happen (`logging console`, `show logging`, `terminal monitor`, `debug ...`).
 
@@ -121,3 +122,74 @@ keys move it. On a narrow screen the columns stack below the map.
 ## Making these screenshots again
 
 `node tests/studio/shots.mjs` rewrites the pictures in `docs/img/studio/` from the current Studio.
+
+## Import an action script
+
+Open a JSON or YAML network with **Open spec…**, then choose its script with
+**Open actions…**. Studio confirms how many actions it loaded and starts a new
+run from the beginning with that script. The Actions panel lists the scheduled
+actions. Let the Realtime clock run or use **+10 s** or **+60 s** to advance the
+clock and see the results.
+
+## Save and recover a Studio project
+
+**Save project** writes one `.opr-project.json` file with the network spec, actions, and map positions.
+**Open project…** reads that file and also accepts a standalone JSON or YAML spec. Use **Save spec**,
+**Save YAML**, and **Save actions** when you need individual files.
+
+**New blank**, the example picker, and opening a project or spec ask before replacing unsaved changes.
+**Restore autosave…** asks the same question when you select a recovery point. The confirmation opens
+with focus on **Cancel**. Press Escape to keep working on the current project. The confirmation tracks
+changes since the last project load or successful **Save project**. Starting or opening a project clears
+the share link from the address bar.
+
+Studio keeps up to five recent recovery points per project in this browser. **Restore autosave…**
+lists them by time and shows the device count for each point. Reopening a saved project file continues
+its recovery history in the same browser. Recovery also imports the previous single autosave if one
+exists.
+
+After deleting a device or cable, choose **Undo delete** in the toolbar or press Ctrl+Z (Command+Z
+on macOS) before making another edit. Undo restores the deleted device or cable together with
+associated project data such as the device position and attached cables.
+
+### Desktop bridge
+
+Studio's `projectToFile(project)` writes a JSON string with `format: "opr-project"`, `version: 1`,
+`spec`, `actions`, and `layout`. The layout maps device names to numeric `{x, y}` coordinates. Studio
+can also write an optional `id` to track recovery history across opens. `fileToProject(text)` returns
+`{spec, actions, layout}` or throws an error for invalid input. A standalone spec yields empty actions
+and a null layout so Studio can supply its own.
+
+A desktop preload can provide either or both methods on `window.oprDesktop`. Each method may return
+a value or a promise.
+
+- `saveProject(text)` receives the serialized file contents. Return `false` or `null` if the user
+  cancels, or resolve successfully after writing the file. Reject or throw if the write fails.
+- `openProject()` returns the selected file's text, or `null` or `undefined` on cancel. Reject or
+  throw if the read fails. Studio validates the returned text and handles replacement confirmation.
+
+Studio uses the browser download or file picker for each method the desktop bridge leaves out.
+
+## Quick ping and test playback
+
+Beside **Realtime** and **Simulation**, choose a **From** device and a **To**
+device address from the map's devices. Select **Send test packet** to send one
+ping. The destination list includes IPv4 and usable IPv6 addresses, including
+addresses learned automatically. Link-local IPv6 is offered when the source
+can reach the target on a directly connected cable. Use **Add PDU** under
+**Actions** for UDP, TCP, or HTTP.
+
+In Realtime, a ping finishes as the clock runs. In Simulation, select
+**Forward** to move it along. Select **Follow this test** on the ping's action
+or in its frame inspector to tag its frames **This test**. **Forward** then
+skips other traffic on the way to the test's next visible frame. Use
+**Only this test** to hide other traffic in the timeline or event list and
+**Stop following** to resume stepping through all visible traffic.
+
+If a ping times out while ports on the path are still starting, the action
+shows an estimate in network seconds. **Retry test** advances the network
+clock by the remaining estimate and sends the same ping again.
+
+## First-run notes
+
+The **Lab** picker groups labs by topic. A lab's student guide opens on the task; the command-line recipe is in a collapsed "Run it from a terminal (optional)" section. The legend and protocol filters list only protocols that appear in the run. The step button that jumps to frame 1 is called **First recorded frame**: it moves the cursor and does not restart the network.
