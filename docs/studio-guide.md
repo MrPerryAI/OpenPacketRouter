@@ -152,8 +152,8 @@ clock and see the results.
 
 ## Save and recover a Studio project
 
-**Save project** writes one `.opr-project.json` file with the network spec, actions, and map positions.
-**Open project…** reads that file and also accepts a standalone JSON or YAML spec. Use **Save spec**,
+**Save project** writes one `<name>.opr` file with the network spec, actions, and map positions (the file is JSON; the older `.opr-project.json` name still opens).
+**Open project…** reads a `.opr` file and also accepts a standalone JSON or YAML spec. Use **Save spec**,
 **Save YAML**, and **Save actions** when you need individual files.
 
 **New blank**, the example picker, and opening a project or spec ask before replacing unsaved changes.

@@ -7,6 +7,11 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 ## Unreleased (v1.0 candidate)
 
+### Project files use `.opr`; file associations; no auto-update
+
+- Studio's Save project downloads `<name>.opr` and the desktop Save / Save As default to `.opr` (same JSON as before). Open accepts `.opr`, the older `.opr-project.json` and plain spec JSON/YAML (with a sibling `.actions.json`).
+- Desktop: `.opr` (only) is registered as a file type for macOS, Windows (NSIS) and Linux (deb mime type). Double-clicking a `.opr` file opens it (macOS `open-file` before and after ready, argv on first launch, `second-instance`) through the normal Open path, so the unsaved-changes prompt applies. electron-builder no longer generates update metadata (`publish: null`); there is no updater code.
+
 ### Phase 3c: DHCP option 82 rules and console abort cleanup
 
 - Option 82 drop rule follows Cisco's documentation: with snooping on, a client message that arrives on an untrusted port already carrying option 82 is dropped whether or not this switch inserts option 82; only `ip dhcp snooping information option allow-untrusted` accepts it. The two settings are independent (spec `option82`, `option82AllowUntrusted`; `no ip dhcp snooping information option` no longer clears allow-untrusted; each prints on its own line; `show ip dhcp snooping` always says whether option 82 on an untrusted port is allowed). Specs with neither key, including the Linux-validated dhcp-snooping scenario, are unchanged.

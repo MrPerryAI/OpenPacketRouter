@@ -3,7 +3,7 @@ import path from "node:path";
 import test from "node:test";
 import fs from "node:fs";
 import {tmpdir} from "node:os";
-import {actionsPath, assetPath, fileArgument, projectName, recentFiles, specFormat, windowOptions} from "../src/paths.mjs";
+import {actionsPath, assetPath, fileArgument, projectName, openableFile, recentFiles, specFormat, windowOptions} from "../src/paths.mjs";
 import {readProjectFile, writeProjectFile} from "../src/project-files.mjs";
 
 const root = path.resolve("test-root");
@@ -44,7 +44,9 @@ test("plain and spec extensions map to the same actions filename", () => {
   }
   assert.equal(specFormat("foo.actions.json"), null);
   assert.equal(specFormat("foo.yml"), "yaml");
-  assert.equal(projectName("foo"), "foo.opr-project.json");
+  assert.equal(projectName("foo"), "foo.opr");
+  assert.equal(projectName("foo.opr"), "foo.opr");
+  assert.equal(projectName("FOO.OPR"), "FOO.OPR");
   assert.equal(projectName("foo.opr-project.json"), "foo.opr-project.json");
   assert.throws(() => projectName("foo.actions.json"));
   assert.throws(() => projectName("foo.yaml"));
@@ -52,15 +54,44 @@ test("plain and spec extensions map to the same actions filename", () => {
   assert.equal(fileArgument(["--opr-dev", "lab.spec.YML"], root), fromRoot("lab.spec.YML"));
 });
 
+test("file arguments: .opr, old project and spec files are opened; other arguments and files are not", () => {
+  assert.equal(fileArgument(["--flag", "lab.opr"], root), fromRoot("lab.opr"));
+  assert.equal(fileArgument(["LAB.OPR"], root), fromRoot("LAB.OPR"));
+  assert.equal(fileArgument(["old.opr-project.json"], root), fromRoot("old.opr-project.json"));
+  assert.equal(fileArgument(["-psn_0_123", "notes.txt", "lab.yml"], root), fromRoot("lab.yml"));
+  assert.equal(fileArgument(["--opr-dev", "--user-data-dir=/x/y.opr"], root), null);
+  assert.equal(fileArgument(["lab.actions.json", "readme.md", ""], root), null);
+  assert.equal(fileArgument([], root), null);
+  assert.equal(path.isAbsolute(fileArgument(["sub/lab.opr"], root)), true);
+  assert.equal(fileArgument([path.join(root, "x", "lab.opr")], "/elsewhere"), path.join(root, "x", "lab.opr"));
+  assert.equal(openableFile("a.opr"), true);
+  assert.equal(openableFile("a.zip"), false);
+  assert.equal(openableFile(undefined), false);
+  assert.equal(openableFile("a.actions.json"), false);
+  assert.deepEqual(recentFiles([], fromRoot("a.opr")), [fromRoot("a.opr")]);
+});
+
+test("a .opr that is not a project is passed to Studio as plain text (Studio reports the error)", () => {
+  const dir = fs.mkdtempSync(path.join(tmpdir(), "opr-project-"));
+  try {
+    const file = path.join(dir, "bad.opr");
+    fs.writeFileSync(file, "not json");
+    assert.deepEqual(readProjectFile(file), {bundled: false, text: "not json"});
+    const good = path.join(dir, "good.opr");
+    fs.writeFileSync(good, '{"format":"opr-project"}');
+    assert.equal(readProjectFile(good).bundled, true);
+  } finally { fs.rmSync(dir, {recursive: true, force: true}); }
+});
+
 const project = JSON.stringify({format: "opr-project", version: 1, spec: {version: 1, nodes: [], links: []}, actions: [], layout: {}});
 
 test("a one-file project is written whole and read back as the same text", () => {
   const dir = fs.mkdtempSync(path.join(tmpdir(), "opr-project-"));
   try {
-    const file = path.join(dir, "lab.opr-project.json");
+    const file = path.join(dir, "lab.opr");
     writeProjectFile(file, project);
     assert.deepEqual(readProjectFile(file), {bundled: true, text: project});
-    assert.deepEqual(fs.readdirSync(dir), ["lab.opr-project.json"]);   // no actions sidecar, no temporary file left
+    assert.deepEqual(fs.readdirSync(dir), ["lab.opr"]);   // no actions sidecar, no temporary file left
     assert.throws(() => writeProjectFile(file, "{}"), /did not supply a project file/);
     assert.equal(fs.readFileSync(file, "utf8"), project);   // a refused write keeps the old file
   } finally { fs.rmSync(dir, {recursive: true, force: true}); }

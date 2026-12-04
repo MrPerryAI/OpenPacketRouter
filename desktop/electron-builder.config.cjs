@@ -15,6 +15,17 @@ module.exports = {
     "app-dist/LICENSE",
     "app-dist/NOTICE",
   ],
+  // No auto-update: no update metadata (latest*.yml, app-update.yml) is generated and the app contains no updater code.
+  publish: null,
+  // Only the project extension is registered, never .json/.yaml. Double-clicking a .opr file opens it in the app.
+  fileAssociations: [{
+    ext: "opr",
+    name: "OpenPacketRouter project",
+    description: "OpenPacketRouter project",
+    mimeType: "application/x-openpacketrouter-project",
+    role: "Editor",
+    icon: "icon",
+  }],
   extraResources: [{from: "app-dist/docs", to: "docs"}],
   afterSign: "tools/notarize.mjs",
   mac: {
@@ -34,6 +45,7 @@ module.exports = {
     icon: "build/icon.png",
     target: ["AppImage", "deb"],
     category: "Education",
+    mimeTypes: ["application/x-openpacketrouter-project"],
     maintainer: "OpenPacketRouter contributors <MrPerryAI@users.noreply.github.com>",
     description: "An offline network simulator for teaching, with Studio and a simulated device CLI.",
   },

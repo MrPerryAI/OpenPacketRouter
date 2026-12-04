@@ -5,7 +5,7 @@ import {createRequire} from "node:module";
 import {tmpdir} from "node:os";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
-import {spawnSync} from "node:child_process";
+import {spawn, spawnSync} from "node:child_process";
 
 const require = createRequire(import.meta.url);
 const {_electron: electron} = require("playwright");
@@ -14,7 +14,7 @@ const root = path.resolve(desktop, "..");
 const built = process.env.OPR_APP;
 const work = await fs.mkdtemp(path.join(tmpdir(), "opr-desktop-smoke-"));
 const profile = path.join(work, "profile");
-const file = path.join(work, "test.opr-project.json");
+const file = path.join(work, "test.opr");
 const deviceNames = page => page.evaluate(() => window.studio.S.spec.nodes.map(node => node.name));
 const ready = page => page.waitForFunction(() => document.body?.dataset.ready === "1");
 const openMenu = (app, id) => app.evaluate(({Menu, BrowserWindow}, item) => {
@@ -86,7 +86,7 @@ try {
   assert.equal(JSON.parse(await fs.readFile(downloadFile, "utf8")).length, actions);
   await page.evaluate(() => localStorage.setItem("opr-smoke", "persists"));
   await openMenu(app, "save");
-  await titleIs(app, t => t.includes("test.opr-project.json"));
+  await titleIs(app, t => t.includes("test.opr"));
   // File > Save writes ONE project file (the Studio one-file format): spec, actions and layout together, no actions sidecar.
   const saved = JSON.parse(await fs.readFile(file, "utf8"));
   assert.equal(saved.format, "opr-project");
@@ -125,7 +125,7 @@ try {
   app = await launch(file);
   const reopened = await app.firstWindow();
   await ready(reopened);
-  await reopened.waitForFunction(() => window.studio.S.name === "test.opr-project.json");
+  await reopened.waitForFunction(() => window.studio.S.name === "test.opr");
   assert.deepEqual(await deviceNames(reopened), names);
   assert.equal(await reopened.evaluate(() => window.studio.S.actions.length), actions);
   assert.equal(await reopened.evaluate(() => localStorage.getItem("opr-smoke")), "persists");
@@ -137,7 +137,7 @@ try {
   await openMenu(app, "new");
   await reopened.waitForFunction(() => window.studio.S.name === "Untitled");
   await openMenu(app, "open");
-  await reopened.waitForFunction(() => window.studio.S.name === "test.opr-project.json");
+  await reopened.waitForFunction(() => window.studio.S.name === "test.opr");
   assert.equal((await deviceNames(reopened)).length, names.length + 1);
   const settings = JSON.parse(await fs.readFile(path.join(profile, "desktop.json"), "utf8"));
   assert.deepEqual(settings.recent, [file]);
@@ -152,14 +152,14 @@ try {
   await openMenu(app, "new");
   await reopened.waitForFunction(() => window.studio.S.name === "Untitled");
   await reopened.click("#openProject");
-  await reopened.waitForFunction(() => window.studio.S.name === "test.opr-project.json");
+  await reopened.waitForFunction(() => window.studio.S.name === "test.opr");
   assert.equal((await deviceNames(reopened)).length, names.length + 2);
 
   // Save As asks for a new file and Save then keeps writing to that one.
-  const second = path.join(work, "copy.opr-project.json");
+  const second = path.join(work, "copy.opr");
   await app.evaluate((_electron, destination) => { process.env.OPR_TEST_DIALOG_FILE = destination; }, second);
   await openMenu(app, "save-as");
-  await titleIs(app, t => t.includes("copy.opr-project.json"));
+  await titleIs(app, t => t.includes("copy.opr"));
   assert.equal(JSON.parse(await fs.readFile(second, "utf8")).spec.nodes.length, names.length + 2);
   await reopened.evaluate(() => window.studio.addDevice("host"));
   await titleIs(app, t => t.startsWith("*"));
@@ -178,13 +178,37 @@ try {
   await openMenu(app, "open");
   await reopened.waitForFunction(() => window.studio.S.spec?.name === "Plain");
   assert.equal(await reopened.evaluate(() => window.studio.S.actions.length), 1);
-  const converted = path.join(work, "plain.opr-project.json");
+  const converted = path.join(work, "plain.opr");
   await app.evaluate((_electron, destination) => { process.env.OPR_TEST_DIALOG_FILE = destination; }, converted);
   await openMenu(app, "save");
-  await titleIs(app, t => t.includes("plain.opr-project.json"));
+  await titleIs(app, t => t.includes("plain.opr"));
   assert.equal(JSON.parse(await fs.readFile(converted, "utf8")).actions.length, 1);
   assert.equal(JSON.parse(await fs.readFile(plain, "utf8")).format, undefined);   // the spec file is untouched
   console.log("ok Open accepts a plain spec with its sibling actions file and Save writes a project file beside it");
+
+  // Double-clicking a .opr file while the app runs starts a second process that forwards the path (second-instance), and the
+  // existing Open path (with its unsaved-changes prompt) handles it.
+  await openMenu(app, "new");
+  await reopened.waitForFunction(() => window.studio.S.name === "Untitled");
+  const forward = args => new Promise((resolve, reject) => {
+    const child = spawn(executablePath, [...(!built ? [desktop] : []), `--user-data-dir=${profile}`, ...args], {stdio: "ignore", env: {...process.env, OPR_TEST: "1"}});
+    child.on("error", reject);
+    child.on("exit", resolve);
+  });
+  await forward([second]);
+  await reopened.waitForFunction(() => window.studio.S.name === "copy.opr");
+  assert.equal((await deviceNames(reopened)).length, names.length + 3);
+  await titleIs(app, t => t.includes("copy.opr"));
+  console.log("ok a .opr path forwarded by a second launch opens in the running app");
+
+  // An older .opr-project.json still opens through the same path.
+  const legacy = path.join(work, "legacy.opr-project.json");
+  await fs.copyFile(second, legacy);
+  await openMenu(app, "new");
+  await reopened.waitForFunction(() => window.studio.S.name === "Untitled");
+  await forward([legacy]);
+  await reopened.waitForFunction(() => window.studio.S.name === "legacy.opr-project.json");
+  console.log("ok an older .opr-project.json opens too");
 } finally {
   if (app) await app.close();
   await fs.rm(work, {recursive: true, force: true});

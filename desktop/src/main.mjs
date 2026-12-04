@@ -2,7 +2,7 @@ import {app, BrowserWindow, dialog, ipcMain, Menu, protocol, screen, session, sh
 import fs from "node:fs";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
-import {fileArgument, projectName, recentFiles, specFormat, windowOptions} from "./paths.mjs";
+import {fileArgument, openableFile, projectName, recentFiles, windowOptions} from "./paths.mjs";
 import {installProtocol} from "./protocol.mjs";
 import {MAX_FILE, readProjectFile, writeProjectFile} from "./project-files.mjs";
 import {validateSpec} from "../app-dist/engine/src/spec.js";
@@ -17,8 +17,8 @@ const terminalURL = "app://terminal/";
 const mac = process.platform === "darwin";
 const dev = !app.isPackaged && process.argv.includes("--opr-dev");
 const testMode = process.env.OPR_TEST === "1";
-const openFilters = [{name: "OpenPacketRouter project or spec", extensions: ["json", "yaml", "yml"]}];
-const saveFilters = [{name: "OpenPacketRouter project", extensions: ["json"]}];
+const openFilters = [{name: "OpenPacketRouter project or spec", extensions: ["opr", "json", "yaml", "yml"]}];
+const saveFilters = [{name: "OpenPacketRouter project", extensions: ["opr"]}];
 const {repository} = JSON.parse(fs.readFileSync(path.join(data, "metadata.json"), "utf8"));
 const settingsFile = () => path.join(app.getPath("userData"), "desktop.json");
 
@@ -140,7 +140,7 @@ async function saveProject(contents) {
     let base = "network";
     try { base = String(JSON.parse(contents).spec?.name || base).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || base; } catch { /* the write check below reports it */ }
     const choice = testMode && process.env.OPR_TEST_DIALOG_FILE ? process.env.OPR_TEST_DIALOG_FILE :
-      (await dialog.showSaveDialog(studio, {title: "Save Project", defaultPath: `${base}.opr-project.json`, filters: saveFilters})).filePath;
+      (await dialog.showSaveDialog(studio, {title: "Save Project", defaultPath: `${base}.opr`, filters: saveFilters})).filePath;
     if (!choice) return false;
     file = projectName(choice);
   }
@@ -372,7 +372,7 @@ function createStudio() {
 }
 
 function receive(file) {
-  if (file && specFormat(file)) pendingFiles.push(file);
+  if (openableFile(file)) pendingFiles.push(file);
   if (!initialized) return;
   createStudio();
   if (ready) flushFiles();

@@ -17,11 +17,11 @@ function Storm({an}) {
     title="Storm math: what one broadcast would do on this network as cabled now (a teaching model)">{label[s.regime] || s.regime}<small>{detail}</small></div>;
 }
 
-function FileButton({id, buttonId, children, onFile, onOpen}) {
+function FileButton({id, buttonId, children, onFile, onOpen, accept = ".json,.yaml,.yml,application/json"}) {
   const input = useRef(null);
   return <>
     <button id={buttonId} type="button" onClick={() => onOpen ? onOpen() : input.current.click()}>{children}</button>
-    <input ref={input} hidden type="file" id={id} accept=".json,.yaml,.yml,application/json" onChange={e => {
+    <input ref={input} hidden type="file" id={id} accept={accept} onChange={e => {
       const file = e.target.files[0];
       if (file) onFile(file);
       e.target.value = "";
@@ -66,7 +66,7 @@ export default function Toolbar() {
   const openRecovery = () => { refreshAutosaves(); setShowRecovery(true); };
   const files = <>
     <button id="newBlank" title="Start an empty project: no devices, no cables" onClick={newBlankProject}>New blank</button>
-    <FileButton id="projectFile" buttonId="openProject" onFile={openProjectFile}
+    <FileButton id="projectFile" buttonId="openProject" accept=".opr,.json,.yaml,.yml,application/json" onFile={openProjectFile}
       onOpen={typeof window.oprDesktop?.openProject === "function" ? openDesktopProject : undefined}>Open project…</FileButton>
     <button id="saveProject" disabled={!S.spec || S.savingProject} onClick={saveProject}>Save project</button>
     <button id="restore" aria-haspopup="dialog" hidden={!S.autosaves.length} onClick={openRecovery}>Restore autosave…</button>

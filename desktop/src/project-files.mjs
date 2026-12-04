@@ -20,6 +20,7 @@ const isProject = text => {
 export function readProjectFile(file) {
   const text = readText(file);
   if (isProject(text)) return {bundled: true, text};
+  if (/\.opr$/i.test(file)) return {bundled: false, text};   // not a valid project: Studio reports why
   try { return {bundled: false, text, actionsText: readText(actionsPath(file))}; }
   catch (error) { if (error.code === "ENOENT") return {bundled: false, text}; throw error; }
 }

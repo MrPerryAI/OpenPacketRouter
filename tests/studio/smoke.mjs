@@ -725,7 +725,7 @@ try {
   const [projectDownload] = await Promise.all([page.waitForEvent("download"), page.click("#saveProject")]);
   const contents = await page.evaluate(() => window.lastBlob.text());
   const {format, version, id, ...payload} = JSON.parse(contents);
-  check(projectDownload.suggestedFilename() === "saved-net.opr-project.json" && format === "opr-project" && version === 1 && typeof id === "string" &&
+  check(projectDownload.suggestedFilename() === "saved-net.opr" && format === "opr-project" && version === 1 && typeof id === "string" &&
     JSON.stringify(payload) === JSON.stringify(project) && await page.evaluate(() => !window.studio.S.dirty),
     "Save project downloads a versioned file containing the spec, actions, and coordinates and clears dirty");
 

@@ -200,7 +200,7 @@ export async function saveProject() {
     if (typeof window.oprDesktop?.saveProject === "function") {
       const result = await window.oprDesktop.saveProject(contents);
       if (result === false || result === null) return;
-    } else download(`${fileBase()}.opr-project.json`, contents);
+    } else download(`${fileBase()}.opr`, contents);
     if (revision === loadRevision) {
       savedProject = contents;
       const dirty = projectToFile(currentProject()) !== contents;
