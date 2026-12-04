@@ -104,7 +104,7 @@ export default function FrontPanel({node, ports, selected, onSelect}) {
   const [ix, iy, iw, ih] = L.inset, H = L.H, two = L.two;
   const phone = !!model.phone;   // an IP phone: two ports, the first toward the switch and the second for a PC
   const title = phone ? "IP phone" : node.model.length > 4 ? node.model.slice(0, 1) + node.model.slice(1).toLowerCase() : node.model;
-  return <div className="fp-wrap" style={{maxWidth: Math.round(L.W * 1.7)}}>
+  return <div className="fp-scroll"><div className="fp-wrap" style={{maxWidth: Math.round(L.W * 1.7), minWidth: L.W}}>   {/* minWidth: one SVG unit is at least one CSS px, so a 24-unit port is at least 24 px (the strip scrolls on a phone) */}
     <svg className={`fp fp-${L.kind}`} viewBox={`0 0 ${L.W} ${H + 8}`} role="group" aria-label={`${node.name} front panel: ${model.title}`}>
       <ellipse className="fp-shadow" cx={L.W / 2} cy={H + 5} rx={L.W / 2 - 8} ry={3} />
       {!L.nic && <><rect className="foot" x={30} y={H - 2} width={28} height={6} rx={2} /><rect className="foot" x={L.W - 58} y={H - 2} width={28} height={6} rx={2} /></>}
@@ -134,7 +134,7 @@ export default function FrontPanel({node, ports, selected, onSelect}) {
       {L.items.map(it => <Port key={it.p.name} it={it} selected={selected === it.p.name} onSelect={onSelect} onHover={setHover} />)}
     </svg>
     {hover && <PortTip h={hover} W={L.W} H={H + 8} />}
-  </div>;
+  </div></div>;
 }
 
 /** "24 x Fa + 2 x SFP": what the front panel carries, for the badge. */

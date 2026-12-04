@@ -70,6 +70,190 @@ try {
   const labGroups = await page.$$eval("#examples optgroup", g => g.map(x => x.label));
   check(labGroups.length >= 5 && !labGroups.includes("Other") && await page.$$eval("#examples optgroup option", o => o.length) === labs.length, "the lab picker groups every lab by topic (none left under Other)", labGroups.join(","));
 
+  // Use a seeded lab to exercise both CLI windows without a pointer or programmatic focus.
+  await page.goto(BASE + "?lab=routed-lan-dns"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  const tabTo = async (target, key = "Tab") => {
+    for (let i = 0; i < 160; i++) {
+      if (await target.and(page.locator(":focus")).count()) return;
+      await page.keyboard.press(key);
+    }
+    throw new Error(`Could not reach ${target} with ${key}`);
+  };
+  const controlContrast = locator => locator.evaluate(el => {
+    const rgb = color => color.match(/[\d.]+/g).map(Number);
+    const luminance = color => rgb(color).slice(0, 3).map(c => c / 255)
+      .map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)
+      .reduce((sum, c, i) => sum + c * [.2126, .7152, .0722][i], 0);
+    const contrast = (a, b) => {
+      const [lighter, darker] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+      return (lighter + .05) / (darker + .05);
+    };
+    const css = getComputedStyle(el);
+    const halo = el.querySelector(".halo, .packet-hit");
+    let backdrop = el;
+    while (rgb(getComputedStyle(backdrop).backgroundColor)[3] === 0) backdrop = backdrop.parentElement;
+    const bg = getComputedStyle(backdrop).backgroundColor;
+    if (halo) {
+      const stroke = getComputedStyle(halo).stroke;
+      const {width, height} = halo.getBoundingClientRect();
+      const envelope = el.querySelector(".envelope rect:last-of-type");
+      return {focus: contrast(stroke, bg), width, height, border: envelope && contrast(getComputedStyle(envelope).stroke, bg)};
+    }
+    return {text: contrast(css.color, bg), border: contrast(css.borderTopColor, bg),
+      focus: contrast(css.outlineColor, bg), ring: el.matches(":focus-visible") && css.outlineStyle !== "none" && parseFloat(css.outlineWidth) >= 2,
+      width: el.offsetWidth, height: el.offsetHeight};
+  });
+  const checkEventControl = async (button, label) => {
+    const style = await controlContrast(button);
+    check(style.ring && style.width >= 24 && style.height >= 24 && style.text >= 4.5 && style.border >= 3 && style.focus >= 3,
+      `${label} meets target size and text, boundary and focus contrast`, JSON.stringify(style));
+  };
+  const keyboardDevice = page.getByRole("button", {name: /^router R1[.,]/});
+  const simulation = page.getByRole("radio", {name: "Simulation"});
+  const realtime = page.getByRole("radio", {name: "Realtime"});
+  await tabTo(realtime);
+  check(await simulation.getAttribute("tabindex") === "-1" && await realtime.getAttribute("tabindex") === "0", "the mode switch is one tab stop (the checked radio)");
+  await page.keyboard.press("ArrowRight");
+  check(await simulation.getAttribute("aria-checked") === "true" && await simulation.and(page.locator(":focus")).count() === 1, "ArrowRight switches to Simulation and keeps focus on the mode radio");
+  await tabTo(keyboardDevice, "Shift+Tab"); await page.keyboard.press("Enter"); await page.keyboard.press("c");
+  const floating = page.getByRole("dialog", {name: "Console: R1", exact: true});
+  const floatingInput = floating.getByRole("textbox", {name: "Command", exact: true});
+  check(await floatingInput.and(page.locator(":focus")).count() === 1, "C opens and focuses the named floating CLI");
+  const forward = page.getByRole("group", {name: "Step through the run"}).getByRole("button", {name: "Capture, forward to the next frame"});
+  const keyboardCli = async (dialog, input, label) => {
+    const complete = dialog.getByRole("button", {name: "Complete", exact: true});
+    const hint = dialog.getByText("Ctrl+Space completes commands.", {exact: true});
+    check(await hint.isVisible() && (await input.getAttribute("aria-describedby")) === (await hint.getAttribute("id")) &&
+      await input.getAttribute("aria-keyshortcuts") === "Control+Space", `${label}: named command field exposes its visible completion hint`);
+    const hintColor = await controlContrast(hint);
+    check(hintColor.text >= 4.5, `${label}: hint text meets 4.5:1 contrast`, hintColor.text.toFixed(2));
+    const inputColor = await controlContrast(input);
+    check(inputColor.ring && inputColor.text >= 4.5 && inputColor.border >= 3 && inputColor.focus >= 3,
+      `${label}: input has a visible focus ring and meets text, boundary and focus contrast`, JSON.stringify(inputColor));
+    await page.keyboard.type("ena"); await page.keyboard.press("Control+Space");
+    check(await input.inputValue() === "enable ", `${label}: Ctrl+Space completes the command`);
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("ena"); await page.keyboard.press("Tab");
+    check(await complete.and(page.locator(":focus")).count() === 1 && await input.inputValue() === "ena",
+      `${label}: Tab moves to Complete and leaves the command intact`);
+    const buttonColor = await controlContrast(complete);
+    check(buttonColor.width >= 24 && buttonColor.height >= 24 && buttonColor.ring && buttonColor.text >= 4.5 && buttonColor.border >= 3 && buttonColor.focus >= 3,
+      `${label}: Complete meets target size, text, boundary and focus contrast`, JSON.stringify(buttonColor));
+    await page.keyboard.press("Enter");
+    check(await input.inputValue() === "enable " && await complete.and(page.locator(":focus")).count() === 1,
+      `${label}: Enter on Complete fills the command without submitting it or moving focus`);
+    await page.keyboard.press("Shift+Tab");
+    check(await input.and(page.locator(":focus")).count() === 1, `${label}: Shift+Tab returns to the command field`);
+    await tabTo(forward, "Shift+Tab");
+    check(await forward.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    }), `${label}: the focused Simulation control is visible with the CLI open`);
+    const step = await page.evaluate(() => window.studio.S.step);
+    await page.keyboard.press("Enter");
+    check(await page.evaluate(() => window.studio.S.step) > step, `${label}: keyboard reaches and operates Simulation Forward`);
+    await tabTo(input);
+    check(await input.inputValue() === "enable ", `${label}: keyboard returns from Simulation with the command intact`);
+  };
+  await keyboardCli(floating, floatingInput, "floating CLI");
+  await page.keyboard.press("Escape");
+  check(!(await floating.isVisible()) && await keyboardDevice.and(page.locator(":focus")).count() === 1, "Escape closes the floating CLI and restores focus to its map device");
+
+  const deviceOpener = page.getByRole("button", {name: "Open device", exact: true});
+  await tabTo(deviceOpener); await page.keyboard.press("Enter");
+  const deviceDialog = page.getByRole("dialog", {name: "R1 device window", exact: true});
+  const closeDevice = deviceDialog.getByRole("button", {name: "Close R1", exact: true});
+  check(await closeDevice.and(page.locator(":focus")).count() === 1, "Open device moves focus into the named device window");
+  const cliTab = deviceDialog.getByRole("tab", {name: "CLI", exact: true});
+  const physicalTab = deviceDialog.getByRole("tab", {name: "Physical", exact: true});
+  await tabTo(physicalTab);
+  check(await cliTab.getAttribute("tabindex") === "-1" && await physicalTab.getAttribute("tabindex") === "0" && await physicalTab.getAttribute("aria-selected") === "true", "device tabs use roving tabindex (one tab stop)");
+  await page.keyboard.press("End");
+  check(await cliTab.getAttribute("aria-selected") === "true", "End selects the last enabled device tab (a router's Desktop tab is disabled and skipped)");
+  await page.keyboard.press("Home");
+  check(await physicalTab.getAttribute("aria-selected") === "true", "Home selects the first device tab");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
+  const tabNames = await deviceDialog.getByRole("tab").allTextContents();
+  check(await cliTab.getAttribute("aria-selected") === "true" && await cliTab.and(page.locator(":focus")).count() === 1, "arrow keys move through the device tabs and select", tabNames.join());
+  const devPanel = deviceDialog.getByRole("tabpanel");
+  check(await devPanel.getAttribute("aria-labelledby") === await cliTab.getAttribute("id") && await cliTab.getAttribute("aria-controls") === await devPanel.getAttribute("id"), "the selected tab and the panel reference each other");
+  const deviceInput = deviceDialog.getByRole("tabpanel", {name: "CLI", exact: true}).getByRole("textbox", {name: "CLI command", exact: true});
+  await tabTo(deviceInput);
+  await keyboardCli(deviceDialog, deviceInput, "device CLI");
+  await page.keyboard.press("Escape");
+  check(!(await deviceDialog.isVisible()) && await deviceOpener.and(page.locator(":focus")).count() === 1, "Escape closes the device window and restores focus to Open device");
+  await page.keyboard.press("Enter"); await page.keyboard.press("Enter");
+  check(!(await deviceDialog.isVisible()) && await deviceOpener.and(page.locator(":focus")).count() === 1, "activating Close also restores focus to Open device");
+  await tabTo(page.getByRole("radio", {name: "Simulation"}), "Shift+Tab"); await page.keyboard.press("ArrowLeft");
+  check(await page.getByRole("radio", {name: "Realtime"}).getAttribute("aria-checked") === "true" && await page.getByRole("radio", {name: "Realtime"}).and(page.locator(":focus")).count() === 1, "ArrowLeft returns to Realtime with focus on the radio");
+
+  // From an empty project, build and cable a network using only the keyboard.
+  {
+    await tabTo(page.getByRole("button", {name: "New blank", exact: true}));
+    await page.keyboard.press("Enter");
+    const editor = page.getByRole("toolbar", {name: "Topology editor"});
+    const host = editor.getByRole("button", {name: "+ Host", exact: true});
+    const map = page.getByRole("group", {name: /^Network map/});
+    const placement = editor.getByRole("status");
+    await tabTo(host);
+    const paletteStyle = await controlContrast(host);
+    check(paletteStyle.width >= 24 && paletteStyle.height >= 24 && paletteStyle.ring && paletteStyle.text >= 4.5 &&
+      paletteStyle.border >= 3 && paletteStyle.focus >= 3, "the Host palette button meets target size and contrast", JSON.stringify(paletteStyle));
+    check(await host.getAttribute("aria-describedby") === "placement-help" &&
+      /place at the next free position/.test(await editor.locator("#placement-help").textContent()), "the Host button exposes its keyboard placement instructions");
+    await page.keyboard.press("Enter");
+    const pc1 = map.getByRole("button", {name: /^host PC1[.,]/});
+    check(await pc1.and(page.locator(":focus-visible")).count() === 1 && await placement.textContent() === "PC1 placed on the map.",
+      "Enter places PC1, visibly focuses its named map device and announces it");
+    await tabTo(host, "Shift+Tab");
+    await page.keyboard.press("Space");
+    const pc2 = map.getByRole("button", {name: /^host PC2[.,]/});
+    check(await pc2.and(page.locator(":focus-visible")).count() === 1 && await placement.textContent() === "PC2 placed on the map.",
+      "Space places PC2, visibly focuses it and announces it");
+    const mapFocus = await controlContrast(pc2);
+    check(mapFocus.focus >= 3 && mapFocus.width >= 24 && mapFocus.height >= 24, "the focused map device meets target size and focus contrast", JSON.stringify(mapFocus));
+    check(await page.evaluate(() => {
+      const {PC1, PC2} = window.studio.S.pos;
+      return Math.hypot(PC1.x - PC2.x, PC1.y - PC2.y) >= 90;
+    }), "keyboard placement leaves free space between the two devices");
+
+    const topologyToggle = page.getByText("Topology devices and ports", {exact: true});
+    await tabTo(topologyToggle);
+    const toggleStyle = await controlContrast(topologyToggle);
+    check(toggleStyle.width >= 24 && toggleStyle.height >= 24 && toggleStyle.ring && toggleStyle.text >= 4.5 &&
+      toggleStyle.focus >= 3, "the topology disclosure meets target size and contrast", JSON.stringify(toggleStyle));
+    await page.keyboard.press("Space");
+    const connectForm = page.getByRole("form", {name: "Connect ports"});
+    await connectForm.waitFor();
+    const portsOfPc = n => page.getByRole("list", {name: `Ports of ${n}`, exact: true});
+    check(await page.getByRole("list", {name: "Topology devices", exact: true}).getByRole("heading", {name: "PC1 (PC)", exact: true}).count() === 1 &&
+      /No cable/.test(await portsOfPc("PC1").textContent()), "the topology lists the named device and its uncabled port");
+    for (const [label, key] of [["Device A", "p"], ["Port A", "f"], ["Device B", "p"], ["Port B", "f"]]) {
+      const choice = connectForm.getByRole("combobox", {name: label, exact: true});
+      await tabTo(choice);
+      const style = await controlContrast(choice);
+      check(style.width >= 24 && style.height >= 24 && style.ring && style.text >= 4.5 && style.border >= 3 && style.focus >= 3,
+        `${label} meets target size and contrast`, JSON.stringify(style));
+      await page.keyboard.press(key);
+      await page.keyboard.press("Tab");
+    }
+    const connect = connectForm.getByRole("button", {name: "Connect", exact: true});
+    await tabTo(connect);
+    const connectStyle = await controlContrast(connect);
+    check(connectStyle.width >= 24 && connectStyle.height >= 24 && connectStyle.ring && connectStyle.text >= 4.5 &&
+      connectStyle.border >= 3 && connectStyle.focus >= 3, "Connect meets target size and contrast", JSON.stringify(connectStyle));
+    await page.keyboard.press("Enter");
+    const connected = await page.evaluate(() => window.studio.S.spec.links[0]?.slice(0, 2));
+    check(connected?.length === 2 && connected[0].startsWith("PC1:") && connected[1].startsWith("PC2:") &&
+      await connectForm.getByRole("status").textContent() === `Connected ${connected[0]} to ${connected[1]}.` &&
+      (await portsOfPc("PC1").textContent()).includes(`Cable to ${connected[1]} (up)`) &&
+      (await portsOfPc("PC2").textContent()).includes(`Cable to ${connected[0]} (up)`),
+      "Enter connects the chosen ports, announces the link and lists it at both devices", JSON.stringify(connected));
+    check(await connect.and(page.locator(":focus")).count() === 1 && await connect.getAttribute("aria-disabled") === "true" &&
+      /No compatible free ports/.test(await connectForm.getByRole("combobox", {name: "Port A", exact: true}).textContent()),
+      "Connect keeps focus and the occupied host port is no longer offered");
+  }
+
   await page.goto(BASE + "?cold"); await page.waitForFunction(() => document.body.dataset.ready === "1");   // (the first lab is the one the page opened with: open it cold from the start, not warm and then flagged cold)
   await page.evaluate(() => { window.__oprWarmStart = false; });   // every lab opens COLD (t = 0, devices just powered on), then the check waits for it to come up and run its script
   for (const [i, lab] of (await page.evaluate(() => window.studio.S.examples.map(e => e.id))).entries()) {
@@ -179,8 +363,8 @@ try {
   check(/eth0/.test(await page.textContent("#consoleOut")) && /eth1/.test(await page.textContent("#consoleOut")), "? lists the interfaces");
   await page.fill("#consoleInput", "interface eth1"); await page.press("#consoleInput", "Enter");
   check(await page.textContent("#consolePrompt") === "R1(config-if)#", "prompt follows the mode", await page.textContent("#consolePrompt"));
-  await page.fill("#consoleInput", "shut"); await page.press("#consoleInput", "Tab");
-  check(await page.inputValue("#consoleInput") === "shutdown ", "Tab completes a word");
+  await page.fill("#consoleInput", "shut"); await page.press("#consoleInput", "Control+Space");
+  check(await page.inputValue("#consoleInput") === "shutdown ", "Ctrl+Space completes a word");
   await page.press("#consoleInput", "Enter");
   await type("do ping 10.1.0.53");   // the network is live: a ping now shows the effect of the shutdown (the earlier results stay as they were)
   const failed = await page.evaluate(() => window.studio.S.sim.actions.map(a => !!a.result.ok));
@@ -216,11 +400,19 @@ try {
   check(await page.$$eval("#consoleTabs .tab", t => t.length) >= 2 && await page.$eval("#consoleTabs .tab.on", t => t.dataset.tab) === other, "each opened device gets a console tab");
   await page.click(`#consoleTabs .tab[data-tab="${coreId}"] span`);
   check(/^CORE/.test(await page.textContent("#consolePrompt")) && /hostname CORE/.test(await page.textContent("#consoleOut")), "clicking a tab switches to that console and keeps its history");
+  await page.locator(`#consoleTabs [data-tab="${coreId}"] [role=tab]`).focus();
+  await page.keyboard.press("ArrowRight");
+  const otherTab = page.locator(`#consoleTabs [data-tab="${other}"] [role=tab]`);
+  check(await otherTab.getAttribute("aria-selected") === "true" && await otherTab.getAttribute("tabindex") === "0" && await otherTab.and(page.locator(":focus")).count() === 1 &&
+    await page.locator(`#consoleTabs [data-tab="${coreId}"] [role=tab]`).getAttribute("tabindex") === "-1", "ArrowRight in the console tab strip selects the next console and keeps focus on the tab");
+  check(await page.locator("#consoleOut").getAttribute("aria-labelledby") === await otherTab.getAttribute("id") && await otherTab.getAttribute("aria-controls") === "consoleOut", "the console output is the tab panel of the selected console");
+  await page.keyboard.press("Home");
+  check(await page.evaluate(() => window.studio.S.console) === coreId, "Home selects the first console tab");
   await type("conf t"); await type("hostname EDGE");
   check(await page.$$eval(`#consoleTabs .tab[data-tab="${coreId}"]`, t => t.length) === 1 && await page.$$eval(`#map .node[data-node="${coreId}"] text.name`, n => n.map(t => t.textContent).join()) === "EDGE", "configuring in a tab relabels the device; the tab and the cables keep its id");
-  await page.click(`#consoleTabs .tab[data-tab="${other}"] button`);
+  await page.getByRole("button", {name: `Close console ${other}`, exact: true}).click();
   check(await page.$$eval("#consoleTabs .tab", t => t.length) === 1 && await page.isVisible("#console"), "closing a tab leaves the others open");
-  await page.click("#consoleTabs .tab button");
+  await page.getByRole("button", {name: `Close console ${coreId}`, exact: true}).click();
   check(!(await page.isVisible("#console")), "closing the last tab closes the console window");
   await page.goto(BASE + "?lab=device-security"); await page.waitForFunction(() => document.body.dataset.ready === "1");
   await page.evaluate(() => window.studio.openConsole("SW1"));
@@ -235,7 +427,7 @@ try {
   check(await page.getAttribute("#consoleInput", "type") === "password" &&
     (await page.textContent("#consolePrompt")).trim() === "Password:" &&
     /Reloaded SW1.\nTraining sign-in/.test(await page.textContent("#consoleOut")), "reload restores the saved banner and masks console sign-in");
-  await page.click('#consoleTabs .tab[data-tab="SW1"] button');
+  await page.getByRole("button", {name: "Close console SW1", exact: true}).click();
   await page.evaluate(() => window.studio.openConsole("SW1"));
   await type("console-lab"); await type("enable"); await type("elevate-lab");
   check(await page.textContent("#consolePrompt") === "SW1#" &&
@@ -734,6 +926,19 @@ try {
   check(await page.evaluate(() => window.studio.S.sim.steps[window.studio.S.step].kind) === "icmp", "stepping skips frames of hidden protocols");
   await page.click("#events .ev >> nth=1");
   check(await page.evaluate(() => window.studio.S.step) === +(await page.getAttribute("#events .ev >> nth=1", "data-step")) && await page.$$eval("#events .ev.current", r => r.length) === 1, "clicking an event jumps to that frame");
+  const actionJump = page.locator("#actions").getByRole("button", {name: /ping R1/});
+  await tabTo(actionJump);
+  await checkEventControl(actionJump, "Action jump");
+  await page.keyboard.press("Space");
+  check(await actionJump.getAttribute("aria-current") === "step" &&
+    await page.evaluate(() => window.studio.S.step === window.studio.S.sim.actions[0].first), "Space jumps to the action's first frame");
+  const realtimeFrame = page.getByRole("group", {name: "Frames on the wire"}).getByRole("button", {name: /^Frame \d+, .*ICMP.*R[12]/}).nth(1);
+  await tabTo(realtimeFrame);
+  await checkEventControl(realtimeFrame, "Realtime frame");
+  await page.keyboard.press("Enter");
+  check(await realtimeFrame.getAttribute("aria-current") === "step" &&
+    await page.evaluate(() => document.querySelector("#reason .frame").textContent.includes(window.studio.S.sim.steps[window.studio.S.step].desc)),
+    "Enter selects the Realtime frame and shows its detail");
   await page.check('#filters input[data-kind="ospf"]');
   check(/OSPF/.test(await page.textContent("#events")), "checking a protocol brings its frames back");
   // Simulation mode: event table, jump, filters that hide rows and make stepping skip them, persisted choice
@@ -751,6 +956,41 @@ try {
   check(await page.$$eval(".pdu", d => d.length) === 1 && await page.getAttribute(".pdu", "data-step") === "2" && await page.evaluate(() => !!window.studio.S.inspect), "Inspect PDU opens the map's inspector on the current step (one state.inspect)");
   await page.click(".pdu-close");
   check(await page.evaluate(() => window.studio.S.inspect) === null && await page.$$eval(".pdu", d => d.length) === 0, "closing the inspector clears state.inspect");
+  await page.click("#first");
+  const recorded = page.getByRole("table", {name: "Recorded frames"});
+  const entryFrame = recorded.getByRole("button", {name: /^Frame \d+, .* → /}).and(page.locator('button[tabindex="0"]'));
+  check(await recorded.getByRole("columnheader", {name: "Frame number"}).count() === 1 &&
+    await entryFrame.locator("..").getAttribute("role") === "cell", "Simulation exposes named column headers and frame buttons inside cells");
+  await tabTo(entryFrame);
+  await checkEventControl(entryFrame, "Simulation frame");
+  const frameNumber = Number(await entryFrame.textContent());
+  await page.keyboard.press("Enter");
+  check(await entryFrame.getAttribute("aria-current") === "step" &&
+    await page.locator("#simDetail").getByRole("heading", {name: `Step ${frameNumber}`, exact: true}).count() === 1 &&
+    await page.evaluate(() => document.querySelector("#simDetail .desc").textContent.includes(window.studio.S.sim.steps[window.studio.S.step].desc)),
+    "Tab and Enter select a Simulation frame and show its detail");
+  await page.keyboard.press("End");
+  const lastFrame = recorded.getByRole("button", {name: new RegExp(`^Frame ${nSteps},`)}).and(page.locator(":focus"));
+  check(await lastFrame.count() === 1 && await lastFrame.evaluate(el => {
+    const table = el.closest('[role="table"]'), rect = el.getBoundingClientRect();
+    return rect.top >= table.querySelector(".sim-th").getBoundingClientRect().bottom &&
+      rect.bottom <= table.getBoundingClientRect().bottom;
+  }), "End reaches the last event and scrolls it below the sticky column headers");
+  await page.keyboard.press("Home");
+  const groupButton = recorded.getByRole("button", {expanded: true, name: /\d+ frames?$/}).and(page.locator(":focus"));
+  check(await groupButton.count() === 1 && await groupButton.locator("..").getAttribute("aria-colspan") === "6", "Home reaches a named group disclosure in a spanning cell");
+  await checkEventControl(groupButton, "Simulation group");
+  const expandedCount = await recorded.getAttribute("aria-rowcount");
+  await page.keyboard.press("Space");
+  const collapsedGroup = recorded.getByRole("button", {expanded: false, name: /\d+ frames?$/}).and(page.locator(":focus"));
+  check(await collapsedGroup.count() === 1 && +(await recorded.getAttribute("aria-rowcount")) < +expandedCount,
+    "Space collapses the group and keeps focus on its button");
+  await page.keyboard.press("Enter");
+  check(await groupButton.count() === 1 && await recorded.getAttribute("aria-rowcount") === expandedCount, "Enter expands the group again");
+  await page.keyboard.press("ArrowDown");
+  check(await recorded.getByRole("button", {name: /^Frame \d+,/}).and(page.locator(":focus")).count() === 1, "Down moves from a group to its first frame");
+  await page.keyboard.press("Tab");
+  check(await recorded.locator(":focus").count() === 0, "Tab leaves the Simulation table");
   const arpN = await page.evaluate(() => window.studio.S.sim.steps.filter(x => x.kind === "arp").length);
   check(arpN > 0 && await page.$$eval("#simEvents .sim-ev .proto", r => r.some(x => /ARP/.test(x.textContent))), "ARP rows are listed before filtering", `${arpN} ARP frames`);
   await page.uncheck('#simFilters input[data-kind="arp"]');
@@ -975,6 +1215,28 @@ try {
   check(await page.$$eval(".pdu .layer", d => d.length) >= 3 && /Raw fields/.test(await page.textContent(".pdu")), "the inspector shows its layers and the raw fields");
   await page.click(".pdu-close");
   check(await page.$$eval(".pdu", d => d.length) === 0, "the inspector closes");
+  const token = page.getByRole("button", {name: /^Inspect frame 1, .+/}).and(page.locator(".packet-token.current"));
+  check(await token.and(page.locator(":focus")).count() === 1, "closing the inspector returns focus to the envelope that opened it");
+  await page.evaluate(() => document.activeElement.blur());
+  await tabTo(token);
+  const tokenStyle = await token.evaluate(el => {
+    const hit = getComputedStyle(el.querySelector(".packet-hit"));
+    const min = getComputedStyle(el.querySelector(".packet-hit-min"));
+    return {ring: el.matches(":focus-visible") && parseFloat(hit.strokeWidth) >= 3,
+      minimumTarget: min.vectorEffect === "non-scaling-stroke" && parseFloat(min.strokeWidth) >= 24};
+  });
+  const tokenContrast = await controlContrast(token);
+  check(tokenStyle.ring && tokenContrast.focus >= 3 && tokenContrast.border >= 3 && tokenStyle.minimumTarget,
+    "the packet token meets boundary and focus contrast and keeps a 24 px hit target when zoomed", JSON.stringify({...tokenStyle, focus: tokenContrast.focus, border: tokenContrast.border}));
+  await page.keyboard.press("Enter");
+  const inspector = page.getByRole("dialog", {name: "Frame inspector"});
+  check(await inspector.getAttribute("data-step") === "0", "Enter on the packet token opens its named inspector");
+  check(await inspector.getByRole("button", {name: "Close the inspector"}).and(page.locator(":focus")).count() === 1, "opening the inspector moves focus into it");
+  await page.keyboard.press("Escape");
+  check(!(await inspector.isVisible().catch(() => false)) && await token.and(page.locator(":focus")).count() === 1, "Escape closes the inspector and returns focus to the packet token");
+  await page.keyboard.press("Space");
+  check(await inspector.getAttribute("data-step") === "0" && await page.evaluate(() => !window.studio.S.playing), "Space on the packet token opens the inspector without starting playback");
+  await page.keyboard.press("Escape");
   await page.click("#reason .frame");
   check(await page.$$eval(".pdu", d => d.length) === 1, "the frame line in the step text opens the inspector");
   await page.click(".pdu-close");
@@ -1567,6 +1829,93 @@ try {
   const ph = await page.evaluate(() => window.studio.S.spec.nodes.find(n => n.model === "IP-PHONE"));
   check(ph && ph.kind === "host" && ph.name === "PH1" && ph.ifaces === undefined, "the + IP phone button adds a phone with no interfaces", JSON.stringify(ph));
   check(!(await page.$$eval('select[data-model="host"] option', o => o.map(x => x.value))).includes("IP-PHONE"), "the Host model menu does not list the phone (it has its own button)");
+
+  // Layout for laptops and phones (WP7): the controls stay on screen, nothing overflows the page, touch targets are big enough.
+  for (const [w, h] of [[1280, 720], [1366, 768]]) {
+    const lp = page; await lp.setViewportSize({width: w, height: h});
+    await lp.goto(BASE + "?lab=routed-lan-dns"); await lp.waitForFunction(() => document.body.dataset.ready === "1");
+    const onScreen = sel => lp.locator(sel).evaluate(el => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth && r.width > 0; });
+    for (const mode of ["realtime", "sim"]) {
+      if (mode === "sim") await lp.evaluate(() => window.studio.setMode("sim"));
+      await lp.evaluate(() => scrollTo(0, 0));
+      const seen = await Promise.all([onScreen('[role=radio][aria-checked=true]'), onScreen("#play"), onScreen("#testPacket")]);
+      check(seen.every(Boolean), `${w}x${h} ${mode}: the mode switch, playback controls and Test connectivity are on screen without scrolling`, seen.join());
+    }
+    const before = await lp.evaluate(() => window.studio.S.actions.length);
+    await lp.click("#testPacket");
+    check(await lp.evaluate(() => window.studio.S.actions.length) === before + 1 && await lp.evaluate(() => window.studio.S.actions.at(-1).do) === "ping", `${w}x${h}: Test connectivity adds one ping to the actions`);
+  }
+  for (const [w, h] of [[390, 844], [320, 640]]) {
+    const ph = page; await ph.setViewportSize({width: w, height: h});
+    await ph.goto(BASE + "?lab=switch-hardware"); await ph.waitForFunction(() => document.body.dataset.ready === "1");
+    const overflow = () => ph.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    check(await overflow() <= 0 && await ph.locator("details.project-menu summary").isVisible(), `${w} px: the project buttons fold into one Project menu and the page does not scroll sideways`, String(await overflow()));
+    await ph.evaluate(() => window.studio.setMode("sim")); await ph.waitForSelector("#simEvents");
+    check(await overflow() <= 0 && await ph.locator("#simEvents").evaluate(el => el.scrollWidth >= el.clientWidth), `${w} px: the Simulation table stays inside its own scrolling box`, String(await overflow()));
+    await ph.evaluate(() => window.studio.setMode("realtime"));
+    await ph.evaluate(() => window.studio.openDeviceWindow("SW1", "Physical")); await ph.waitForTimeout(200);
+    const win = ph.getByRole("dialog", {name: "SW1 device window"});
+    const ports = await win.locator(".port-g .hit").evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
+    check(ports.length > 0 && ports.every(([pw, phh]) => pw >= 24 && phh >= 24), `${w} px: every front-panel port is at least 24 x 24 CSS px`, JSON.stringify(ports.slice(0, 3)));
+    await win.getByRole("tab", {name: "Config"}).click();
+    const wb = await win.evaluate(el => { const r = el.getBoundingClientRect(); return [...el.querySelectorAll("*")].filter(e => !e.closest("pre, table, .fp-scroll") && e.getBoundingClientRect().width && e.getBoundingClientRect().right > r.right + 1).length; });
+    check(wb === 0 && await overflow() <= 0, `${w} px: the device window form wraps inside the window`, String(wb));
+  }
+  await page.setViewportSize({width: 1440, height: 950});
+  // the event list height: buttons and arrow keys, not only the drag handle
+  await page.goto(BASE + "?lab=routed-lan-dns"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await page.evaluate(() => window.studio.setMode("sim")); await page.waitForSelector("#simEvents");
+  const splitH = () => page.locator(".sim-split").evaluate(el => Math.round(el.getBoundingClientRect().height));
+  const h0 = await splitH();
+  await page.locator("#simTaller").click();
+  const h1 = await splitH();
+  await page.locator("#simShorter").click(); await page.locator("#simShorter").click();
+  const h2 = await splitH();
+  check(h1 > h0 && h2 < h0, "the + and - buttons resize the event list", `${h2} < ${h0} < ${h1}`);
+  const grip = page.getByRole("separator", {name: "Height of the event list"});
+  await grip.focus(); await page.keyboard.press("ArrowUp");
+  check(await splitH() > h2 && +await grip.getAttribute("aria-valuenow") === await splitH(), "ArrowUp on the resize separator makes the event list taller and reports its height");
+  await page.evaluate(() => window.studio.setMode("realtime"));
+
+  // Contrast, colour independence and messages (WP9)
+  {
+    await page.goto(BASE + "?lab=loop-with-stp"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+    const lum = hex => { const c = hex.trim().replace("#", "").match(/../g).map(x => parseInt(x, 16) / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+    const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + .05) / (lo + .05); };
+    const vars = await page.evaluate(() => Object.fromEntries(["--opr-forwarding", "--opr-blocked", "--opr-learning", "--opr-disabled", "--opr-focus", "--opr-focus-halo"].map(v => [v, getComputedStyle(document.documentElement).getPropertyValue(v)])));
+    const lows = ["--opr-forwarding", "--opr-blocked", "--opr-learning", "--opr-disabled"].filter(v => ratio(vars[v], "#ffffff") < 3);
+    check(!lows.length, "port state colours reach 3:1 against the white map", lows.map(v => `${v} ${ratio(vars[v], "#ffffff").toFixed(2)}`).join() || "all >= 3");
+    check(ratio(vars["--opr-focus"], "#ffffff") >= 7 && ratio(vars["--opr-focus"], "#f3f6f6") >= 7, "the focus ring colour is dark enough for light surfaces (two-tone: dark outline, white inner halo)", ratio(vars["--opr-focus"], "#ffffff").toFixed(1));
+    await page.focus("#newBlank"); await page.keyboard.press("Shift+Tab"); await page.keyboard.press("Tab");
+    check(await page.evaluate(() => { const c = getComputedStyle(document.activeElement); return c.outlineStyle === "solid" && parseFloat(c.outlineWidth) >= 2 && /255, 255, 255/.test(c.boxShadow); }), "a keyboard-focused control has a dark outline with a white inner ring");
+    const glyphs = await page.evaluate(() => ({blocked: document.querySelectorAll(".port-dot.blocking").length, mark: document.querySelectorAll(".port-glyph.blocking").length, fwd: document.querySelectorAll(".port-glyph.forwarding").length}));
+    check(glyphs.blocked > 0 && glyphs.mark === glyphs.blocked && glyphs.fwd === 0, "a blocked port light carries a cross mark, not only a colour", JSON.stringify(glyphs));
+    check(await page.getAttribute("#errors", "role") === "alert", "the error strip is an alert");
+    // a refused edit in the side panel says so next to the field
+    await page.evaluate(() => window.studio.select("PC1"));
+    const addr = page.locator('input[data-f="addr"]').first();
+    if (await addr.count()) {
+      await addr.fill("999.1.1.1"); await addr.press("Enter");
+      const field = page.locator('input[data-f="addr"]').first(), msg = page.locator(".field-err");
+      check(await msg.count() === 1 && await msg.getAttribute("role") === "alert" && (await msg.textContent()).length > 5, "a refused address says why, next to the field", await msg.textContent().catch(() => ""));
+      check(await field.getAttribute("aria-invalid") === "true" && await field.getAttribute("aria-describedby") === await msg.getAttribute("id"), "the refused field is aria-invalid and described by that message");
+    } else check(false, "the device panel shows an address field to edit");
+    await page.goto(BASE + "?lab=routed-lan-dns"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+    await page.click("#step"); await page.click(".packet-token.current", {force: true});
+    const kind = await page.locator(".pdu-kind").evaluate(el => { const c = getComputedStyle(el); return {fg: c.color, bg: c.backgroundColor}; });
+    const toRgb = col => { const m = col.match(/[\d.]+/g).map(Number); return col.startsWith("color(") ? m.slice(0, 3).map(v => v * 255) : m.slice(0, 3); };
+    const L = c => { const v = c.map(x => x / 255).map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
+    const kr = (() => { const [hi, lo] = [L(toRgb(kind.fg)), L(toRgb(kind.bg))].sort((x, y) => y - x); return (hi + .05) / (lo + .05); })();
+    check(kr >= 4.5, "the protocol badge in the inspector has text contrast of 4.5:1 or better", `${kr.toFixed(2)} ${kind.fg} on ${kind.bg}`);
+    await page.click(".pdu-close");
+    // autoplay does not chatter: the counter and step text are silent while it runs, and one line says where it stopped
+    await page.evaluate(() => window.studio.setMode("sim")); await page.waitForSelector("#simDetail");
+    await page.click("#play");
+    check(await page.getAttribute("#counter", "aria-live") === "off" && await page.getAttribute("#simDetail", "aria-live") === "off", "while auto-play runs, the frame counter and step text are not live regions");
+    await page.click("#play"); await page.waitForFunction(() => /Paused/.test(document.querySelector("#pauseNote").textContent)).catch(() => {});
+    check(await page.getAttribute("#counter", "aria-live") === "polite" && /^Paused at frame \d+ of \d+/.test(await page.textContent("#pauseNote")), "when it stops, one status line says where it stopped", await page.textContent("#pauseNote"));
+    await page.evaluate(() => window.studio.setMode("realtime"));
+  }
 
   // a spec with an error is reported, not thrown
   const bad = await page.evaluate(() => { const ok = window.studio.load({nodes: [{name: "X", kind: "toaster"}], links: []});

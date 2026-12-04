@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useRef, useState} from "react";
+import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {useStore, placeDevice, select, clearSelection, moveNode, saveLayout, deleteLink, deleteConsole, toolClick, selectCable, clearCable, openConsole, openDeviceDefault, portState, playbackInterval, shown} from "../store.js";
 import {vlanColor} from "../constants.js";
 import DeviceIcon, {iconHalf} from "./DeviceIcon.jsx";
@@ -138,6 +138,7 @@ function ConsoleCable({S, g, c, i}) {
   </g>;
 }
 
+const PORT_GLYPH = {blocking: "M-2 -2L2 2M2 -2L-2 2", blocked: "M-2 -2L2 2M2 -2L-2 2", fault: "M-2 -2L2 2M2 -2L-2 2", listening: "M-2.2 0H2.2", learning: "M-2.2 0H2.2", down: "M-2.2 0H2.2"};   // cross: blocked or down, bar: listening, learning or unplugged, none: forwarding
 /** The port light and name tag at one end of a cable, just outside the device. */
 function PortEnd({S, g, end, side}) {
   const u = side === "a" ? g.uA : g.uB, ex = side === "a" ? g.exA : g.exB, P = side === "a" ? g.A : g.B;
@@ -151,6 +152,7 @@ function PortEnd({S, g, end, side}) {
   return <>
     <circle className={`port-dot port-light ${st}`} cx={P.x + u.x * lightD} cy={P.y + u.y * lightD} r={4.6} data-port={`${end.node}:${end.iface}`} data-state={stc}>
       <title>{`${end.node} ${end.iface}: ${fault || ls.admin ? label : n && n.kind !== "switch" && !cut ? "up" : label}`}</title></circle>
+    {PORT_GLYPH[st] && <path className={`port-glyph ${st}`} d={PORT_GLYPH[st]} transform={`translate(${P.x + u.x * lightD},${P.y + u.y * lightD})`} />}   {/* a mark inside the light, so the state is not told by colour alone */}
     {show && <g className="port-tag" transform={`translate(${P.x + u.x * tagD},${P.y + u.y * tagD})`}>
       <rect x={-tw / 2} y={-6.5} width={tw} height={13} rx={4} /><text y={3.2} textAnchor="middle">{tag}</text></g>}
   </>;
@@ -188,7 +190,7 @@ function Device({S, n}) {
   return <g className={cls} data-node={n.name} transform={`translate(${p.x},${p.y})`} tabIndex={0} role="button"
     aria-label={`${n.kind} ${n.name}${S.selected === n.name ? ", selected" : ""}. Enter selects, double-click opens its device window, C opens the console, arrow keys move it.`}
     onPointerDown={e => S.tool === "select" ? startDrag(e, n.name) : toolClick(n.name, anchorOf(e.currentTarget))}
-    onDoubleClick={() => openDeviceDefault(n.name)} onKeyDown={e => nodeKey(e, S, n.name)}>
+    onDoubleClick={e => { e.currentTarget.focus(); openDeviceDefault(n.name); }} onKeyDown={e => nodeKey(e, S, n.name)}>
     <rect className="halo" x={-fp.hw - 9} y={-fp.hh - 9} width={fp.hw * 2 + 18} height={fp.hh * 2 + 18} rx={14} />
     <DeviceIcon node={n} />
     <text className="name" y={fp.hh + 15}>{n.hostname || n.name}</text>
@@ -295,6 +297,26 @@ export default function NetMap() {
   }, [ok]);
   const G = useGeometry(S), loadKey = `${S.name}|${S.labValue}`;
   useEffect(() => { if (S.spec && Object.keys(S.pos).length) setTf(fitView(S)); }, [loadKey, ok]);   // a newly opened network is fitted to the view
+  useLayoutEffect(() => {
+    if (!S.placementFocus) return;
+    const svg = svgRef.current, {name} = S.placementFocus;
+    const device = svg?.querySelector(`.node[data-node="${CSS.escape(name)}"]`);
+    if (!device) return;
+    const {x, y, width, height} = device.getBBox();
+    const p = S.pos[name], t = tfRef.current;
+    const scale = Math.min(svg.clientWidth / W, svg.clientHeight / H);
+    const halo = device.querySelector(".halo").getBBox();
+    const k = Math.max(t.k, scale ? 24 / (scale * Math.min(halo.width, halo.height)) : t.k);
+    const left = (p.x + x) * k + t.x, top = (p.y + y) * k + t.y;
+    const controls = wrapRef.current.querySelector(".map-controls");
+    const bottomInset = scale ? (controls.offsetHeight + 14) / scale : 8;
+    // Keep the focused device clear of the SVG edges and the controls below it.
+    if (k !== t.k || left < 8 || top < 8 || left + width * k > W - 8 || top + height * k > H - bottomInset) {
+      setTf({k, x: W / 2 - (p.x + x + width / 2) * k, y: H / 2 - (p.y + y + height / 2) * k});
+    }
+    device.focus({preventScroll: true});
+    svg.scrollIntoView({block: "nearest", behavior: "instant"});
+  }, [S.placementFocus]);
   if (!ok) return <svg id="map" viewBox={`0 0 ${W} ${H}`} />;
   const zoomBy = f => setTf(t => { const k = Math.max(.35, Math.min(3.5, t.k * f)); return {k, x: W / 2 - (W / 2 - t.x) * (k / t.k), y: H / 2 - (H / 2 - t.y) * (k / t.k)}; });
   const placing = () => S.tool === "place" && S.placing;

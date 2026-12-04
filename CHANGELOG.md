@@ -245,3 +245,12 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - The protocol legend lists only protocols present in the run.
 - "Reset to the start" / "Back to the start" are now "First recorded frame" (it moves the frame cursor only).
 - The empty Device card describes what clicking a cable really does (opens its card, with Unplug and Replug); the Device card shows the hostname the map shows, with the node id beside the kind when they differ.
+
+### Studio keyboard accessibility
+
+- Use Ctrl+Space or the Complete button for command completion in the floating console and device CLI. Tab and Shift+Tab follow the normal focus order, including the Simulation controls. Escape closes the window and returns focus to its opener.
+- Press Enter or Space on a device palette button to place it at the next free position, focus it on the map, and announce its name. Open Topology devices and ports to inspect links and connect free ports with the keyboard.
+- Use the keyboard to select action and event rows, expand or collapse Simulation groups, and open the frame inspector from a packet token. Simulation supports arrow-key navigation across the full recorded list, with named table cells and buttons.
+- Studio floating windows manage focus: the frame inspector and port picker take focus when they open and return it when they close; device-window and console tabs are proper tabs linked to their panels with one tab stop and Arrow/Home/End keys; the Realtime/Simulation switch is a radiogroup you move through with the arrow keys.
+- Studio layout for laptops and phones: the playback bar (mode switch, controls, new Test connectivity button) stays on screen at 1280x720 and 1366x768; phones fold the project buttons into a Project menu and no longer scroll sideways; front-panel ports and cables have 24 px targets; the Simulation list height has + and - buttons and arrow keys.
+- Studio contrast and messages: a two-tone focus ring, port-state colours with 3:1 contrast and a cross or bar mark inside the port light, readable protocol badge text, an alert error strip, inline invalid-field messages for refused edits, and quieter live regions during auto-play.

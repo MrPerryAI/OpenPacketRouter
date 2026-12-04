@@ -3,6 +3,7 @@ import {useStore, getState, closeConsole, escape as escapeCable, togglePlay, ste
 import Toolbar from "./components/Toolbar.jsx";
 import {Toolbar as EditorBar} from "./components/Editor.jsx";
 import NetMap from "./components/Map.jsx";
+import Topology from "./components/Topology.jsx";
 import Playback from "./components/Playback.jsx";
 import {Actions, EventList} from "./components/ActionsPanel.jsx";
 import DevicePanel from "./components/DevicePanel.jsx";
@@ -19,10 +20,11 @@ function useShortcuts() {
         e.preventDefault();
         return;
       }
+      if (e.defaultPrevented) return;
       if (e.key === "Escape" && (getState().tool === "cable" || getState().tool === "place" || getState().picker || getState().serialAsk) && escapeCable()) return;   // cable mode: Esc closes the picker, then leaves the mode
       if (e.key === "Escape" && getState().console !== null) { closeConsole(); return; }
       if (e.key === "Escape" && getState().selCable && !(e.target.closest && e.target.closest("input, select, textarea")) && escapeCable()) return;
-      if (e.target.closest && e.target.closest("input, select, textarea, button, label.file, .node, .cable-hit")) return;
+      if (e.target.closest && e.target.closest("input, select, textarea, button, summary, label.file, .node, .cable-hit")) return;
       if (!getState().sim) return;
       if (e.key === " ") { e.preventDefault(); togglePlay(); }
       else if (e.key === "ArrowRight") stepForward();
@@ -49,6 +51,7 @@ export default function App() {
         <EditorBar />
         <NetMap />
         <Playback />
+        <Topology />
       </section>
       <aside className="side">
         <Badge />

@@ -1,4 +1,4 @@
-// The actions the run is made of, the "lose one segment" control, and the Packet Tracer style event list.
+// The actions the run is made of, the "lose one segment" control, and the Realtime event list.
 import {memo, useEffect, useRef, useState} from "react";
 import {useStore, browse, shown, addLoss, addPdu, addEvent, addressesOf, hasTcpAction, lastActionEnd, setActionAt,
   startupWait, retryTest, toggleTestFollow, setOnlyTest, isFollowedFrame} from "../store.js";
@@ -124,13 +124,17 @@ export function Actions() {
         const neutral = !["ping", "traceroute", "dns", "dhcp", "tcp"].includes(a.action.do);   // wait, link, reads: nothing that can fail
         const n = a.count ?? (a.last - a.first + 1);   // a PDU in flight counts its own frames: other traffic is interleaved with them
         const wait = startupWait(S, a);
-        return <li key={k} data-action={k} data-pending={a.pending ? "1" : undefined} className={st && st.action === k ? "current" : ""} onClick={() => browse(a.last >= a.first ? a.first : -1)}>
-          <span className={a.pending ? "ok" : neutral ? "ok" : ok ? "ok" : "bad"} title={a.pending ? "Still on the network: the result is recorded when it ends" : undefined}>{a.pending ? "…" : neutral ? "•" : ok ? "✔" : "✘"}</span> <span role={a.test ? "status" : undefined}>{a.summary}</span>
-          <small>{`${a.start !== undefined ? `started at t = ${secs(a.start)} s, ` : ""}${n > 0 ? `${n} frame${n === 1 ? "" : "s"}` : "no frames"}${a.lost ? `, ${a.lost} lost on a lossy cable` : ""}`}</small>
+        const current = st?.action === k;
+        return <li key={k} data-action={k} data-pending={a.pending ? "1" : undefined} className={current ? "current" : ""}>
+          <button type="button" className="event-button action-jump" aria-current={current ? "step" : undefined} onClick={() => browse(a.last >= a.first ? a.first : -1)}>
+            {neutral && !a.pending ? <span aria-hidden="true">•</span> :
+              <span className={a.pending || ok ? "ok" : "bad"} role="img" aria-label={a.pending ? "In progress" : ok ? "Succeeded" : "Failed"}>{a.pending ? "…" : ok ? "✔" : "✘"}</span>} <span>{a.summary}</span>
+            <small>{`${a.start !== undefined ? `started at t = ${secs(a.start)} s, ` : ""}${n > 0 ? `${n} frame${n === 1 ? "" : "s"}` : "no frames"}${a.lost ? `, ${a.lost} lost on a lossy cable` : ""}`}{current && " · Current action"}</small>
+          </button>
           {wait !== null && <small>Ports were still starting. {wait ? `Try again in about ${wait} s of network time.` : "You can try again now."}</small>}
           {a.test && <span className="test-actions">
-            <button type="button" aria-pressed={S.followedTest === a} onClick={e => { e.stopPropagation(); toggleTestFollow(a); }}>Follow this test</button>
-            {wait !== null && <button type="button" onClick={e => { e.stopPropagation(); retryTest(a); }}>Retry test</button>}
+            <button type="button" aria-pressed={S.followedTest === a} onClick={() => toggleTestFollow(a)}>Follow this test</button>
+            {wait !== null && <button type="button" onClick={() => retryTest(a)}>Retry test</button>}
           </span>}
         </li>;
       })}
@@ -149,24 +153,29 @@ const EVENT_CAP = 1500;
 const Rows = memo(function Rows({sim, hidden, current, followedTest, onlyTest}) {
   const view = {hidden, followedTest, onlyTest}, rows = sim.steps.filter(st => shown(view, st));
   return <>
-    {rows.slice(-EVENT_CAP).map(st => <div key={st.i} className={`ev${st.i === current ? " current" : ""}`} data-step={st.i} role="option" aria-selected={st.i === current}
+    {rows.slice(-EVENT_CAP).map(st => <button type="button" key={st.i} className={`event-button ev${st.i === current ? " current" : ""}`} data-step={st.i}
+      aria-current={st.i === current ? "step" : undefined}
+      aria-label={`Frame ${st.i + 1}, ${ms(st.t)}, ${kindName(st.kind)}, ${st.from} → ${st.to}: ${st.desc}${st.lost ? ", lost on arrival" : ""}`}
       onClick={() => browse(st.i)}>
-      <span>{st.i + 1}</span><span>{ms(st.t)}</span>
-      <span>{isFollowedFrame(view, st) && <TestBadge />}<span className="k" style={{color: pktVar(st.kind)}}>{kindName(st.kind)}</span> {`${st.from} → ${st.to}: ${st.desc}`}</span>
-    </div>)}
+      <span>{st.i + 1}{st.i === current && " ✓"}</span><span>{ms(st.t)}</span>
+      <span>{isFollowedFrame(view, st) && <TestBadge />}<span className="k" style={{color: pktVar(st.kind)}}>{kindName(st.kind)}</span> {`${st.from} → ${st.to}: ${st.desc}`}{st.lost && " · Lost on arrival"}</span>
+    </button>)}
     {rows.length > EVENT_CAP && <p className="hint">Showing the newest {EVENT_CAP}; hide some protocols to see the rest.</p>}
   </>;
 });
 
-/** One row per frame that passes the filter. Click a row to jump to that frame. */
+/** One button per frame that passes the filter. */
 export function EventList() {
   const S = useStore(), box = useRef(null), steps = S.sim ? S.sim.steps : [];
-  useEffect(() => { box.current?.querySelector(".ev.current")?.scrollIntoView({block: "nearest"}); }, [S.step]);
+  useEffect(() => {
+    const el = box.current;
+    if (el && !el.contains(document.activeElement)) el.querySelector(".ev.current")?.scrollIntoView({block: "nearest"});
+  }, [S.step]);
   const count = steps.filter(st => shown(S, st)).length;
   if (S.mode === "sim") return null;   // Simulation mode docks its own (virtualized) event table under the map
   return <section>
     <h2>Event list <small id="evCount">{steps.length ? `${count} of ${steps.length}` : ""}</small></h2>
-    <div id="events" className="events" role="listbox" aria-label="Frames on the wire" ref={box}>
+    <div id="events" className="events" role="group" aria-label="Frames on the wire" ref={box}>
       {count ? <Rows sim={S.sim} hidden={S.hidden} current={S.step} followedTest={S.followedTest} onlyTest={S.onlyTest} /> : <p className="hint">No frames shown.</p>}
     </div>
   </section>;

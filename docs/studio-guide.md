@@ -44,13 +44,14 @@ marked "the network running on its own"). The lab's scripted actions start once 
 Use the buttons under the map: ⏮ back to the start, ◀ one frame back, ▶ play or pause, ▶| one frame forward. The slider changes the
 speed. The keyboard works too: Space plays or pauses, the arrow keys step, Home goes to the start.
 
-Each frame is a coloured dot travelling along a cable, and a sentence under the controls says what it is ("ARP: who has 10.1.0.11?").
-Click an action to jump to its first frame.
+Each frame appears as an envelope on a cable, and a sentence under the controls describes it ("ARP: who has 10.1.0.11?").
+Tab to an action button and press Enter or Space to jump to its first frame. On a map envelope, Enter or Space opens the frame inspector.
 
 ![Playback paused on a frame](img/studio/2-playback.png)
 
 - **Show** (under the controls): untick a protocol to hide its frames, for example everything except ICMP.
-- **Event list**: every frame in order with its time. Click one to jump there.
+- **Realtime event list** shows frames in time order. Tab to a frame and press Enter or Space to select it and show what happened.
+- **Simulation event table** groups frames by action. Tab into the table, then use Up or Down to move between frames and group headers. Home and End jump to the first and last available controls. Press Enter or Space on a frame to show its step detail, or on a group header to expand or collapse its frames. Tab leaves the table. Use **Inspect PDU** in the step detail to open the inspector for the selected frame.
 - **Cables**: click a cable to unplug it, click again to plug it back in; the network re-runs and you see what breaks.
 
 ## 3. Look inside a device
@@ -64,8 +65,9 @@ forward and watch them change.
 
 ## 4. Use the console
 
-Double-click a device, or press **C** on a focused one, or use "Open console" in its box. The console is the real OpenPacketRouter CLI:
-`?` lists commands, Tab completes, `| json` after a `show` command prints JSON. Several consoles can be open as tabs.
+Press **C** on a focused device or choose **Open console** in its device panel. To use the CLI inside a device window, select the device, choose **Open device** in its panel, then choose **CLI**. Double-clicking a router or switch opens its device window on that tab.
+
+In both places, press **Ctrl+Space** in the command field or activate **Complete** to complete a command. **Tab** and **Shift+Tab** move focus between the CLI and the rest of Studio, including the Simulation controls. **Escape** inside the console or device window closes it and returns focus to the control that opened it. `?` lists commands, and `| json` after a `show` command prints JSON. Several consoles can be open as tabs.
 
 Configuration typed in a console changes the network on the map straight away, and `ping` and `traceroute` add their frames to the
 playback.
@@ -83,6 +85,10 @@ The row above the map is the editor.
 3. **Select**: click a device and edit its hostname, addresses and gateway in the form in the Device box. Studio checks every change
    with the same validator as `openpacketrouter check` and shows the problem instead of applying a bad change.
 4. Drag devices to arrange them.
+
+To build with the keyboard, tab to a device button such as **+ Host** and press **Enter** or **Space**. Studio places the device at the next free position, focuses it on the map, and announces its name. To choose the position with a pointer, click the device button and then click the map.
+
+Open **Topology devices and ports** below the map controls to read the device list, port media, and cable peers and states. In **Connect ports**, choose **Device A** and **Port A**, then choose **Device B** and a compatible **Port B**. Activate **Connect** to add the cable. Occupied ports are left out of the choices. Copper uses automatic cable selection, and a serial connection lets you choose the DCE end.
 
 ![Three devices, cabled, with the edit form open](img/studio/5-editor.png)
 
@@ -117,7 +123,21 @@ rogue switch SW3.
 ## Keyboard and phones
 
 Tab moves between devices and cables (a skip link jumps to the map). On a device, Enter selects it, C opens its console and the arrow
-keys move it. On a narrow screen the columns stack below the map.
+keys move it. On a narrow screen the columns stack below the map and the project buttons fold into one **Project** menu.
+
+The playback bar (Realtime / Simulation switch, step and play controls, and **Test connectivity**, which sends one ping between the first two
+devices that have an address) sticks to the bottom of the window beside the map on laptops, so it is on screen without scrolling. The
+Simulation event list is resized by dragging its handle, by the **+** and **-** buttons, or with the arrow keys on the handle. On a phone the
+front panel of a hardware model scrolls sideways inside its box so every port stays at least 24 px wide.
+
+Colour is never the only signal. A blocked or down port light carries a cross, a listening, learning or unplugged one a bar, and the
+legend says so; the focus ring is dark with a white inner ring so it shows on any surface. A refused edit in the side panel is marked
+invalid and explained next to its field, and error messages are announced. While auto-play runs the frame counter and step text stay
+silent for screen readers; one line says where it stopped.
+
+Floating windows manage focus. Opening a device window, the console, the frame inspector or the port picker moves focus into it, and
+closing it (Escape or its close button) puts focus back where it was. Tab strips (device window, console) and the Realtime / Simulation
+switch are one tab stop: use Left and Right (Home and End on the tab strips) to move and select; Tabs link to their panels.
 
 ## Making these screenshots again
 

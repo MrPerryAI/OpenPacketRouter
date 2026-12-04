@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from "react";
+import {useEffect, useId, useRef, useState} from "react";
 import {consoleEnter, consoleComplete, consoleHelp, consoleHistory, consolePrompt, windowConsole, runDeviceAction, runCli, cliSupports, cliState, configureDevice, getState} from "../../store.js";
 import {httpResponse} from "../../../../engine/src/tcp.js";
 import {Why} from "./Config.jsx";
@@ -27,13 +27,19 @@ export function promptCommand(name, line) {
 export function Terminal({n, cli = false, label}) {
   const [value, setValue] = useState(""), [history, setHistory] = useState("");
   const c = cli ? windowConsole(n.name) : null, output = c ? c.log : history, out = useRef(null);
+  const hint = useId();
+  const canComplete = c && !c.cli.busy && !c.cli.authenticating && !c.cli.closed && !c.lookupTimer && !c.more;
+  const complete = () => setValue(consoleComplete(value, n.name));
   useEffect(() => { out.current.scrollTop = out.current.scrollHeight; }, [output]);
   const issue = () => { if (cli) consoleEnter(value, n.name); else { const output = promptCommand(n.name, value); setHistory(old => old + n.name + "> " + value + "\n" + output + "\n\n"); } setValue(""); };
   return <div className="dw-terminal"><header>{label || (cli ? "Device CLI" : "Command Prompt")}<span>{n.name}</span></header>
     <pre ref={out}>{output || (cli ? "" : HOST_HELP)}</pre>
-    <form onSubmit={e => { e.preventDefault(); issue(); }}><b>{cli ? consolePrompt(c) : n.name + ">"}</b><input type={c?.cli.hiddenInput ? "password" : "text"} readOnly={!!(c?.cli.closed || c?.lookupTimer)} placeholder={c?.cli.closed ? "Press Enter to start a session" : undefined} autoComplete="off" spellCheck={false} aria-label={cli ? "CLI command" : "Prompt command"} value={value} onChange={e => setValue(e.target.value)} onKeyDown={e => {
+    <form onSubmit={e => { e.preventDefault(); issue(); }}><b>{cli ? consolePrompt(c) : n.name + ">"}</b><input type={c?.cli.hiddenInput ? "password" : "text"} readOnly={!!(c?.cli.closed || c?.lookupTimer)} placeholder={c?.cli.closed ? "Press Enter to start a session" : undefined} autoComplete="off" spellCheck={false} aria-label={cli ? "CLI command" : "Prompt command"} aria-describedby={cli ? hint : undefined} aria-keyshortcuts={cli ? "Control+Space" : undefined} value={value} onChange={e => setValue(e.target.value)} onKeyDown={e => {
       if (!cli || c.cli.authenticating || c.cli.closed || c.lookupTimer) return;
-      if (e.key === "Tab") { e.preventDefault(); setValue(consoleComplete(value, n.name)); }
+      if (canComplete && e.key === " " && e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
+        e.preventDefault();
+        complete();
+      }
       if (e.key === "?") { e.preventDefault(); consoleHelp(value, n.name); }
       if (["ArrowUp", "ArrowDown"].includes(e.key)) { e.preventDefault(); setValue(consoleHistory(e.key === "ArrowUp" ? -1 : 1, n.name)); }
       if (e.ctrlKey && e.key === "z") {   // Ctrl-Z: run a complete pending command first, then leave configuration mode (an empty line just leaves)
@@ -43,7 +49,12 @@ export function Terminal({n, cli = false, label}) {
         if (!now.closed && !now.authenticating && now.mode.startsWith("config")) consoleEnter("end", n.name);
         setValue("");
       }
-    }} /></form></div>;
+    }} />
+      {cli && <>
+        <button type="button" className="cli-complete" disabled={!canComplete} onClick={complete}>Complete</button>
+        <span className="cli-hint" id={hint}>Ctrl+Space completes commands.</span>
+      </>}
+    </form></div>;
 }
 
 // ---------------------------------------------------------------- DHCP: ask for a lease, give it back, say what happened

@@ -1,6 +1,6 @@
 // The top bar: lab picker, open / save / share, autosave restore and the storm badge.
 import {groupLabs} from "../labGroups.js";
-import {useLayoutEffect, useRef, useState} from "react";
+import {useEffect, useLayoutEffect, useRef, useState} from "react";
 import {useStore, newBlankProject, chooseLab, openSpecFile, openActionsFile, saveSpec, saveYaml, saveActions,
   shareLink, openProjectFile, openDesktopProject, saveProject, answerReplacement, refreshAutosaves, restoreAutosave, undoDelete} from "../store.js";
 
@@ -53,16 +53,18 @@ function ProjectDialog({replacement, autosaves, close}) {
   </dialog>;
 }
 
+/** True on phone widths, where the project buttons fold into one "Project" menu so the map starts near the top. */
+function usePhone() {
+  const [phone, setPhone] = useState(() => matchMedia("(max-width: 700px)").matches);
+  useEffect(() => { const m = matchMedia("(max-width: 700px)"), on = () => setPhone(m.matches); m.addEventListener("change", on); return () => m.removeEventListener("change", on); }, []);
+  return phone;
+}
+
 export default function Toolbar() {
-  const S = useStore();
+  const S = useStore(), phone = usePhone();
   const [showRecovery, setShowRecovery] = useState(false);
   const openRecovery = () => { refreshAutosaves(); setShowRecovery(true); };
-  return <header className="bar">
-    <h1>OpenPacketRouter <span>Studio</span></h1>
-    <label>Lab <select id="examples" aria-label="Example lab" value={S.labValue} onChange={e => e.target.value !== "" && chooseLab(e.target.value)}>
-      {groupLabs(S.examples).map(([g, list]) => <optgroup key={g} label={g}>{list.map(({e, i}) => <option key={e.id} value={String(i)}>{e.title}</option>)}</optgroup>)}
-      <option value="" disabled hidden>(your file)</option>
-    </select></label>
+  const files = <>
     <button id="newBlank" title="Start an empty project: no devices, no cables" onClick={newBlankProject}>New blank</button>
     <FileButton id="projectFile" buttonId="openProject" onFile={openProjectFile}
       onOpen={typeof window.oprDesktop?.openProject === "function" ? openDesktopProject : undefined}>Open project…</FileButton>
@@ -72,8 +74,17 @@ export default function Toolbar() {
     <button id="saveSpec" title="Download this network as spec JSON" onClick={saveSpec}>Save spec</button>
     <button id="saveYaml" title="Download this network as spec YAML" onClick={saveYaml}>Save YAML</button>
     <button id="saveActions" title="Download the actions as JSON" onClick={saveActions}>Save actions</button>
-    <button id="share" title="Copy a link that opens this network and its actions (no server involved)" onClick={shareLink}>Share link</button> <span id="shareMsg" role="status">{S.shareMsg}</span>
+    <button id="share" title="Copy a link that opens this network and its actions (no server involved)" onClick={shareLink}>Share link</button>
     <FileButton id="actionsFile" onFile={openActionsFile}>Open actions…</FileButton>
+  </>;
+  return <header className="bar">
+    <h1>OpenPacketRouter <span>Studio</span></h1>
+    <label>Lab <select id="examples" aria-label="Example lab" value={S.labValue} onChange={e => e.target.value !== "" && chooseLab(e.target.value)}>
+      {groupLabs(S.examples).map(([g, list]) => <optgroup key={g} label={g}>{list.map(({e, i}) => <option key={e.id} value={String(i)}>{e.title}</option>)}</optgroup>)}
+      <option value="" disabled hidden>(your file)</option>
+    </select></label>
+    {phone ? <details className="project-menu"><summary>Project</summary><div className="project-files">{files}</div></details> : files}
+    <span id="shareMsg" role="status">{S.shareMsg}</span>
     <span id="actionsMsg" role="status">{S.actionsMsg}</span>
     <span className="project-status" role="status">{[S.projectMsg, S.deleteMsg].filter(Boolean).join(" ")}</span>
     {S.undoDelete && <button type="button" aria-keyshortcuts="Control+Z Meta+Z" onClick={() => {

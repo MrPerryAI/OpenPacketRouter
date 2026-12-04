@@ -1,6 +1,6 @@
 // Topology editor: the palette above the map (add / cable / delete) and the per-device edit form used by the device panel.
-import {useEffect, useRef} from "react";
-import {useStore, armPlace, setDeviceModel, setTool, toolHint, editField, deleteNode, showErrors} from "../store.js";
+import {useEffect, useId, useRef, useState} from "react";
+import {useStore, getState, armPlace, placeDevice, setDeviceModel, setTool, toolHint, editField, deleteNode, showErrors} from "../store.js";
 import {cabledPorts} from "../editor.js";
 import {CablePalette} from "./Cables.jsx";
 import {MODELS, modelNames} from "../../../engine/src/models.js";
@@ -10,15 +10,23 @@ import {LINUX_BRIDGE} from "../constants.js";
 export function Toolbar() {
   const S = useStore();
   const tool = (t, title, label) => <button data-tool={t} className={S.tool === t ? "on" : ""} title={title} onClick={() => setTool(t)}>{label}</button>;
+  const add = (event, kind, model) => {
+    if (!S.spec) return;
+    armPlace(kind, model);
+    // Native keyboard and assistive-technology activation sends a click without a click count.
+    if (event.detail === 0) placeDevice();
+  };
   return <div id="tools" className="tools" role="toolbar" aria-label="Topology editor">
-    <div className="tool-group"><span className="tl">Add</span>
+    <div className="tool-group add-tools" role="group" aria-label="Add devices"><span className="tl" aria-hidden="true">Add</span>
       {[["switch", "Switch"], ["router", "Router"], ["host", "Host"], ["server", "Server"]].map(([kind, label]) => <span className="add-group" key={kind}>
-        <button data-add={kind} title={`Add a ${label.toLowerCase()}: choose it, then click the map where it goes${S.models[kind] ? ": " + MODELS[S.models[kind]].about : ""}`} className={S.tool === "place" && S.placing?.kind === kind && S.placing?.model !== "IP-PHONE" ? "on" : ""} onClick={() => armPlace(kind)}>+ {label}</button>
+        <button data-add={kind} aria-describedby="placement-help" className={S.tool === "place" && S.placing?.kind === kind && S.placing?.model !== "IP-PHONE" ? "on" : ""} onClick={e => add(e, kind)}>+ {label}</button>
         <select className="model-menu" data-model={kind} aria-label={`${label} model`} title={`Which ${label.toLowerCase()} the + ${label} button adds: its model decides the ports${kind === "switch" ? `. ${LINUX_BRIDGE.label}: ${LINUX_BRIDGE.about}` : ""}`} value={S.models[kind]} onChange={e => setDeviceModel(kind, e.target.value)}>
           {modelNames(kind).filter(m => !MODELS[m].phone).map(m => <option key={m} value={m}>{m}</option>)}
           <option value="" title={kind === "switch" ? `${LINUX_BRIDGE.label}. ${LINUX_BRIDGE.about}` : undefined}>{kind === "switch" ? LINUX_BRIDGE.short : "Generic"}</option>
         </select></span>)}
-      <span className="add-group"><button data-add="phone" title={`Add an IP phone: choose it, then click the map where it goes. ${MODELS["IP-PHONE"].about}`} className={S.tool === "place" && S.placing?.model === "IP-PHONE" ? "on" : ""} onClick={() => armPlace("host", "IP-PHONE")}>+ IP phone</button></span></div>
+      <span className="add-group"><button data-add="phone" aria-describedby="placement-help" className={S.tool === "place" && S.placing?.model === "IP-PHONE" ? "on" : ""} onClick={e => add(e, "host", "IP-PHONE")}>+ IP phone</button></span>
+      <span id="placement-help">Press Enter or Space to place at the next free position. To choose a position, click the device button, then the map.</span>
+    </div>
     <CablePalette />
     <div className="tool-group"><span className="tl">Tool</span>
       {tool("select", "Select: click a device to edit it, a cable to see its details", "Select")}
@@ -27,15 +35,24 @@ export function Toolbar() {
   </div>;
 }
 
-/** A text field that commits on the browser's native `change` (Enter or leaving the field). A refused edit puts the old text back. */
+/** A text field that commits on the browser's native `change` (Enter or leaving the field). A refused edit puts the old text back, marks the field
+ *  invalid and says why right next to it (the same text is in the error strip above the map). */
 function Field({field, name, value, onCommit, ...rest}) {
-  const ref = useRef(null), commit = useRef(onCommit); commit.current = onCommit;
+  const ref = useRef(null), commit = useRef(onCommit), msgId = useId(), [bad, setBad] = useState("");
+  commit.current = onCommit;
   useEffect(() => {
     const el = ref.current;
-    const on = () => { try { if (commit.current(el.value) === false) el.value = value; } catch (e) { showErrors([e.message]); el.value = value; } };
+    const refuse = why => { el.value = value; setBad(why || "That value was not accepted, so the old one is back."); };
+    const on = () => {
+      try { if (commit.current(el.value) === false) refuse(getState().errors[0]); else setBad(""); }
+      catch (e) { showErrors([e.message]); refuse(e.message); }
+    };
     el.addEventListener("change", on); return () => el.removeEventListener("change", on);
   });   // every render: the input element is replaced when its key changes
-  return <input ref={ref} defaultValue={value} data-f={field} {...rest} key={`${name}:${value}`} />;
+  return <>
+    <input ref={ref} defaultValue={value} data-f={field} {...rest} key={`${name}:${value}`} aria-invalid={bad ? true : undefined} aria-describedby={bad ? msgId : undefined} onInput={() => bad && setBad("")} />
+    {bad && <small id={msgId} className="field-err" role="alert">{bad}</small>}
+  </>;
 }
 
 export function EditForm({n, spec}) {

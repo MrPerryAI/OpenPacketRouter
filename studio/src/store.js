@@ -571,11 +571,16 @@ function remapSel(oldSpec, spec, sel) {
 }
 
 function freeSpot() {
+  const occupied = Object.values(state.pos);
+  const isFree = (x, y) => occupied.every(p => Math.hypot(p.x - x, p.y - y) >= 90);
   for (let r = 0; r < 20; r++) for (let a = 0; a < 12; a++) {
-    const x = 450 + r * 40 * Math.cos(a * Math.PI / 6), y = 280 + r * 25 * Math.sin(a * Math.PI / 6);
-    if (x > 60 && x < 840 && y > 50 && y < 510 && !Object.values(state.pos).some(p => Math.hypot(p.x - x, p.y - y) < 90)) return {x: Math.round(x), y: Math.round(y)};
+    const x = Math.round(450 + r * 40 * Math.cos(a * Math.PI / 6)), y = Math.round(280 + r * 25 * Math.sin(a * Math.PI / 6));
+    if (x > 60 && x < 840 && y > 50 && y < 510 && isFree(x, y)) return {x, y};
   }
-  return {x: 450, y: 280};
+  // A full canvas can grow instead of placing another device on top of an existing one.
+  let x = 850;
+  while (!isFree(x, 280)) x += 90;
+  return {x, y: 280};
 }
 
 /** Choose the model the palette gives new devices of a kind ("S24", "R2" ...; "" for a generic device whose ports appear as it is cabled). */
@@ -583,18 +588,20 @@ export const setDeviceModel = (kind, model) => set({models: {...state.models, [k
 
 /** A palette button arms placement: the next click on the map puts the device where it was clicked (Esc cancels). */
 export function armPlace(kind, model = state.models[kind]) { set({tool: "place", placing: {kind, model}, selCable: null, ...reset()}); }
-/** The click on the map: put the armed device at `at` (map units), then go back to Select. */
+/** Put the armed device at the pointer location, or place and focus it at the next free spot. */
 export function placeDevice(at) {
   const p = state.placing; if (!p) return null;
   set({tool: "select", placing: null});
-  return addDevice(p.kind, p.model, at);
+  const name = addDevice(p.kind, p.model, at);
+  if (name && !at) set({placementFocus: {name}, cableMsg: `${name} placed on the map.`});
+  return name;
 }
 /** One click to a blank project: no devices, no cables, nothing configured. */
 export function newBlankProject() {
   replacementRequest++;
   return replaceProject("Start a new project", () => {
     if (!load({version: 1, name: "Untitled", nodes: [], links: []}, [], "Untitled")) return false;
-    set({cableMsg: "Blank project. Pick a device in the Add bar, then click the map where it goes."});
+    set({labValue: "", tool: "select", placing: null, cableMsg: "Blank project. Choose a device to add."});
     return true;
   });
 }
@@ -920,7 +927,7 @@ function armConsoleIdle(c) {
 function greet(c) { if (c.cli.greeting) c.log += c.cli.greeting + "\n"; }
 export function windowConsole(name) {
   if (!state.sessions.has(name)) {
-    const c = {cli: deviceCli(name), log: `${name} console: the OpenPacketRouter CLI. Type ? for help, Tab to complete, | json after a show command. Drag the title bar to move this window.\n\n`, at: 0};
+    const c = {cli: deviceCli(name), log: `${name} console: the OpenPacketRouter CLI. Type ? for help, use Ctrl+Space or Complete for command completion, and use | json after a show command. Drag the title bar to move this window.\n\n`, at: 0};
     listenConsole(c);
     greet(c);
     state.sessions.set(name, c);
@@ -985,7 +992,7 @@ export function consoleAbort(name = state.console) {
   const c = state.sessions.get(name); if (!c || !c.cli.abort()) return false;
   touch(); return true;
 }
-/** Tab: the completed line (lists the options in the log when there are several). */
+/** Return the completed line and list options in the log when there are several. */
 export function consoleComplete(value, name = state.console) {
   const c = state.sessions.get(name); if (!c || c.cli.authenticating || c.more) return value;
   const r = c.cli.complete(value);
