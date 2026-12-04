@@ -41,6 +41,7 @@ export function frameBytes(f) {
       else l4 = 8 + 40 + 8;                                 // error: the original IPv6 header + 8 bytes
     } else if (p.proto === "udp") l4 = 8 + (p.udp.size ?? JSON.stringify(p.udp.payload ?? null).length);
     else if (p.proto === "tcp") l4 = 20 + (p.tcp.len || 0);
+    else if (p.proto === "ospf6") l4 = p.ospf6.size;
     else l4 = 0;
     return 14 + tag + 40 + l4;
   }

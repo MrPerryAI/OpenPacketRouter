@@ -16,6 +16,7 @@
 // Not modelled (the validators pin Linux to match):
 // MLD reports, redirects, the deprecated (preferred lifetime) address state, the burst of advertisements a router daemon sends at start-up, link-local addresses as routing targets other than a default router learned from an advertisement (otherwise only as solicitation sources).
 import {RIPNG_GROUP, RIPNG_MAC, RIPNG_PORT} from "./ripng.js";
+import {OSPF6_ALL_SPF, OSPF6_ALL_SPF_MAC, OSPF6_ALL_DR, OSPF6_ALL_DR_MAC} from "./ospf6.js";
 import {ip6ToInt, intToIp6, parseCidr6, inSubnet6, solicitedNode, multicastMac} from "./addr6.js";
 
 export const ICMP6 = {unreach: 1, timeExceeded: 3, echoRequest: 128, echoReply: 129, rs: 133, ra: 134, ns: 135, na: 136};
@@ -105,6 +106,7 @@ export class Ip6 {
   /** Does the NIC on `iface` accept frames to this multicast MAC (a solicited-node group we have joined)? */
   joined(iface, mac) {
     if (mac === RIPNG_MAC && this.node.ripng && this.node.ripng.joined(iface)) return true;
+    if (this.node.ospf6 && ((mac === OSPF6_ALL_SPF_MAC && this.node.ospf6.joined(iface, OSPF6_ALL_SPF)) || (mac === OSPF6_ALL_DR_MAC && this.node.ospf6.joined(iface, OSPF6_ALL_DR)))) return true;
     if (mac === multicastMac(ALL_NODES_GROUP)) return true;
     if (mac === multicastMac(ALL_ROUTERS_GROUP) && this.node.forwarding) return true;
     return [...this.addrs.filter(a => a.iface === iface).map(a => a.ip), this.linkLocal(iface)].some(ip => multicastMac(solicitedNode(ip)) === mac);
@@ -123,6 +125,8 @@ export class Ip6 {
     }
     if (this.node.ripng) for (const r of this.node.ripng.fib()) if ((v & r.mask) === r.net && (!best || r.len > best.prefix))   // static beats RIPng on a tie
       best = {prefix: r.len, iface: r.iface, nextHop: r.gw, why: `RIPng route ${r.cidr} via ${r.gw} (metric ${r.metric})`};
+    if (this.node.ospf6) for (const r of this.node.ospf6.fib()) if ((v & r.mask) === r.net && (!best || r.len > best.prefix))   // static and RIPng come first on a tie
+      best = {prefix: r.len, iface: r.iface, nextHop: r.gw, why: `OSPFv3 route ${r.cidr} via ${r.gw} (cost ${r.metric})`};
     return best;
   }
 
@@ -202,6 +206,7 @@ export class Ip6 {
     if (p.proto === "icmp6" && p.icmp.type === ICMP6.na) return this.onNa(iface, p);
     if (this.owns(p.dst) || this.ownsOn(iface, p.dst)) return this.deliver(iface, p);
     if (p.dst === RIPNG_GROUP) { if (this.node.ripng && this.node.ripng.joined(iface)) this.deliver(iface, p); return; }   // link-local multicast: never routed
+    if (p.dst === OSPF6_ALL_SPF || p.dst === OSPF6_ALL_DR) { if (this.node.ospf6 && this.node.ospf6.joined(iface, p.dst)) this.deliver(iface, p); return; }
     if (p.dst.startsWith("ff")) return;   // multicast we did not ask for
     if (!this.node.forwarding) { this.node.log("drop", `${p.src} → ${p.dst}: not for me and I don't route`); return; }
     if (p.hl <= 1) { this.node.log("ttl-expired", `${p.src} → ${p.dst}: hop limit ran out here`); return this.icmpError(p, ICMP6.timeExceeded, 0); }
@@ -288,6 +293,7 @@ export class Ip6 {
   }
   deliver(iface, p) {
     this.node.net._local(this.node, p);
+    if (p.proto === "ospf6") { if (this.node.ospf6) this.node.ospf6.receive(iface, p); return; }
     if (p.proto === "udp") { if (p.udp.dport === RIPNG_PORT && this.node.ripng) this.node.ripng.receive(iface, p); return; }
     if (p.proto === "icmp6" && p.icmp.type === ICMP6.echoRequest) {
       this.node.log("echo-reply", `answering ping from ${p.src}`);
