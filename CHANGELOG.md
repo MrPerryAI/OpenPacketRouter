@@ -233,3 +233,7 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - Added **Send test packet** beside the mode controls with IPv4 and IPv6 destinations.
 - A ping blocked by starting ports can show the expected wait and offer a one-click retry.
 - **Follow this test** badges its frames and skips unrelated traffic on Forward. **Only this test** filters the timeline and event list.
+
+### Studio teaching accuracy (WP11)
+
+- The frame inspector shows OSPF and VRRP as layer 3 payloads carried directly in IP (protocol 89 / 112) instead of "Application", and ICMP/ICMPv6 as layer 3 "carried in an IP packet" instead of layer 4. TCP and UDP keep layer 4.

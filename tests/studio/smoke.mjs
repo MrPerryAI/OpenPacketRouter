@@ -710,6 +710,18 @@ try {
     links: [["R1:eth0", "R2:eth0"]]}, [{do: "ping", src: "R1", dst: "10.0.0.2"}]));
   const kinds = await page.$$eval("#filters input", i => i.map(x => x.dataset.kind));
   check(["arp", "icmp", "ospf", "rip", "lldp"].every(k => kinds.includes(k)), "a filter for each protocol that appears (incl. OSPF, RIP, LLDP)", kinds.join(","));
+  // teaching accuracy: OSPF rides directly in IP (layer 3 payload, not "Application"); ICMP is a layer 3 protocol carried in IP
+  for (const [kind, want, bad] of [["ospf", /OSPF.*carried directly in IP/, /Application/], ["icmp", /ICMP.*carried in an IP packet/, /Layer 4|^L4/]]) {
+    const idx = await page.evaluate(k => window.studio.S.sim.steps.findIndex(st => st.frame && st.frame.ip && st.frame.ip[k]), kind);
+    check(idx >= 0, `the run has a ${kind} frame to inspect`);
+    if (idx < 0) continue;
+    await page.evaluate(i => { window.studio.goto(i); window.studio.openInspector(); }, idx);
+    await page.waitForSelector(".pdu .layer");
+    const cards = await page.$$eval(".pdu .layer", c => c.map(x => ({layer: x.dataset.layer, text: x.querySelector("h4").textContent})));
+    const card = cards.find(c => want.test(c.text));
+    check(card && card.layer === "3" && !cards.some(c => bad.test(c.text)), `the inspector shows ${kind.toUpperCase()} as a layer 3 payload carried in IP`, JSON.stringify(cards.map(c => c.text)));
+    await page.click(".pdu-close");
+  }
   const total = await page.$$eval("#events .ev", r => r.length);
   check(total === await page.evaluate(() => window.studio.S.sim.steps.length) && /OSPF hello/.test(await page.textContent("#events")), "the event list has one row per frame");
   for (const k of kinds.filter(k => k !== "icmp")) await page.uncheck(`#filters input[data-kind="${k}"]`);

@@ -217,3 +217,7 @@ can show an estimated wait and offer a retry. A followed test has labeled
 frames in the event list and timeline, an **Only this test** filter, and
 **Forward** steps that skip unrelated traffic. Studio smoke coverage exercises
 a cold spanning-tree timeout and retry, IPv4 and IPv6 echo, and test filtering.
+
+### Studio teaching accuracy (WP11)
+
+The inspector labels OSPF, VRRP and ICMP as layer 3 payloads carried in IP; smoke tests assert the OSPF Hello and ICMP echo cards.

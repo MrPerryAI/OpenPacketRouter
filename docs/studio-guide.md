@@ -34,7 +34,8 @@ marked "the network running on its own"). The lab's scripted actions start once 
   Realtime and everything in flight finishes at clock speed. (A console `ping` or `traceroute` streams in Simulation mode and holds that console until it ends; Ctrl-Shift-6 stops it.) Switching modes keeps the network, its time and its history.
 - The event list keeps the newest 10,000 frames and says how many older ones were dropped. Frames older than the newest 1,500, and frames in a
   burst such as a broadcast storm, keep their line but not their device tables. The **Inspector** shows, for the frame you selected, what the
-  sender and the receiver do at each layer (Ethernet, ARP, IPv4, ICMP, UDP, TCP, DHCP, DNS, spanning tree ...).
+  sender and the receiver do at each layer (Ethernet, ARP, IPv4, ICMP, UDP, TCP, DHCP, DNS, spanning tree ...). Protocols that ride directly in the IP
+  payload (ICMP, OSPF, VRRP) are shown as layer 3 cards "carried in IP", not as transport or application layers; only TCP and UDP get a layer 4 card.
 - The console, the Config tab, the Desktop and the device panel read this one network, so `show` always reflects the current time. Routers and
   switches log events to their console as they happen (`logging console`, `show logging`, `terminal monitor`, `debug ...`).
 

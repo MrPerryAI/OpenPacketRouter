@@ -17,7 +17,7 @@ function Processing({st, spec}) {
 }
 
 function Card({c}) {
-  return <section className={`layer ${c.id}`} data-layer={c.layer}>
+  return <section className={`layer l${c.layer} ${c.id}`} data-layer={c.layer}>
     <h4><span className="lno">{c.layer === 7 ? "L7" : `L${c.layer}`}</span>{c.title.replace(/^(Layer \d|Application) · /, "")}</h4>
     {c.rows.length > 0 && <dl>{c.rows.map(([k, v], i) => <div key={i}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
     {c.text && <pre className="layer-text">{c.text}</pre>}
