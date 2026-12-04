@@ -29,6 +29,7 @@ STP = [("stp-ring", "stp-ring.steps"), ("stp-tiebreak", "stp-tiebreak.steps"), (
 
 class Net:
     MACS = {}          # "node:iface" -> MAC to give that interface (validators that hash on MACs, like LACP, need the engine's addresses)
+    CAPTURE = False    # diagnostics only (never compared): per-interface tcpdump with kernel timestamps, see kernel_vlan
     DEFER_UP = False   # validators that compare timers (aging, topology change) bring the bridges up themselves, all at once, at step 0
 
     def __init__(self, spec):
@@ -83,7 +84,29 @@ class Net:
             for ifn, cidr in (n.get("ifaces") or {}).items(): sh("ip", "-n", ns, "addr", "add", cidr, "dev", ifn)
             for dst, via in n.get("routes", []): sh("ip", "-n", ns, "route", "add", dst, "via", via)
             if n.get("gw"): sh("ip", "-n", ns, "route", "add", "default", "via", n["gw"])
+        self.t_setup = time.time(); self.diag_caps = self.capture() if self.CAPTURE else []
         time.sleep(0.5)
+        if not self.DEFER_UP: self.wait_ready()
+
+    def wait_ready(self, timeout=10):
+        """Setup correctness: start the scenario only once the kernel says every cable end is up and every bridge port is enabled.
+        The kernel reports a veth's operstate (and enables the bridge port) from a deferred link-watch event, not synchronously
+        with `ip link set up`; a frame sent before that is dropped by a disabled port (seen: the first ARP request lost, the
+        sender's 1 s ARP timer then fired a second one). Read the state, never sleep for it. Bond members are skipped (their
+        state follows LACP, which the LACP validator compares itself)."""
+        end = time.time() + timeout
+        while True:
+            waiting = []
+            for k in self.ifmap:
+                node, ifn = k; ns = self.ns[node]
+                if any(ifn in c["ports"] for c in (self.node[node].get("channels") or {}).values()): continue
+                if self.sysfs(ns, f"/sys/class/net/{ifn}/operstate") != "up": waiting.append(f"{node}:{ifn} operstate")
+                if self.kind[node] == "switch" and not self.node[node].get("stp"):   # not STP bridges: their ports legitimately sit in other states (BPDU guard disables one by design)
+                    st = self.sysfs(ns, f"/sys/class/net/br0/brif/{ifn}/state")
+                    if st != "3": waiting.append(f"{node}:{ifn} bridge port state {st}")
+            if not waiting: return
+            if time.time() > end: raise RuntimeError("topology not ready after %ss: %s" % (timeout, ", ".join(waiting)))
+            time.sleep(0.01)
 
     def virtual(self, ns, n, ifn):
         """VLAN interfaces: a router's "eth0.10" is an 802.1Q subinterface of eth0; a switch's "vlan10" is an
@@ -153,20 +176,63 @@ class Net:
             out[n["name"]] = {"root": self.sysfs(ns, b + "root_id"), "bridgeId": bid, "rootCost": int(self.sysfs(ns, b + "root_path_cost")), "ports": ports}
         return out
 
+    def capture(self):
+        """Diagnostics only: one tcpdump per cable end, kernel timestamps, written to files under /run (read back by diag())."""
+        caps = []
+        for (node, ifn) in self.ifmap:
+            f = open(f"/run/cap-{node}-{ifn}.txt", "w")
+            caps.append((node, ifn, f, subprocess.Popen(["ip", "netns", "exec", self.ns[node], "tcpdump", "-n", "-e", "-tt", "-U", "-Q", "inout", "-i", ifn],
+                                                         stdout=f, stderr=subprocess.DEVNULL, text=True)))
+        return caps
+
+    def quick_state(self):
+        """Diagnostics only, cheap enough not to delay the first ping: every bridge port's state and operstate, one shell per switch."""
+        out = {"t": time.time() - self.t_setup}
+        for n in self.spec["nodes"]:
+            if n["kind"] == "switch":
+                out[n["name"]] = nsx(self.ns[n["name"]], "sh", "-c", "for p in /sys/class/net/br0/brif/*; do echo $(basename $p) state=$(cat $p/state) oper=$(cat /sys/class/net/$(basename $p)/operstate); done", check=False).split("\n")
+        return out
+
+    def ports_state(self):
+        """Diagnostics only: bridge-port, operstate and carrier as the kernel reports them right now."""
+        out = {"t": time.time() - self.t_setup}
+        for n in self.spec["nodes"]:
+            ns = self.ns[n["name"]]
+            for l in json.loads(sh("ip", "-n", ns, "-j", "link", "show")):
+                if l["ifname"] == "lo": continue
+                d = {"oper": l.get("operstate"), "flags": l.get("flags")}
+                if n["kind"] == "switch" and l["ifname"] != "br0":
+                    d["brport_state"] = nsx(ns, "cat", f"/sys/class/net/br0/brif/{l['ifname']}/state", check=False).strip()
+                out[f'{n["name"]}:{l["ifname"]}'] = d
+        return out
+
+    def diag(self, t0, t1):
+        """Diagnostics only: capture lines whose kernel timestamp falls in [t0, t1]."""
+        for _, _, f, _p in self.diag_caps: f.flush()
+        lines = []
+        for node, ifn, f, _p in self.diag_caps:
+            for ln in open(f.name):
+                try: ts = float(ln.split(" ", 1)[0])
+                except ValueError: continue
+                if t0 - 0.05 <= ts <= t1 + 0.05: lines.append((ts, f"{node}:{ifn} " + ln.strip()))
+        return [f"{ts - self.t_setup:8.4f} {ln}" for ts, ln in sorted(lines)]
+
     def link(self, ref, up):
         node, ifn = ref.split(":"); sh("ip", "-n", self.ns[node], "link", "set", ifn, "up" if up else "down")
 
     def close(self):
+        for _, _, f, p in self.diag_caps: p.terminate(); f.close()
         for ns in self.ns.values(): sh("ip", "netns", "del", ns, check=False)
 
 
 def kernel_vlan(name):
     spec = json.loads((HERE / f"{name}.json").read_text()); acts = json.loads((HERE / f"{name}.actions.json").read_text())
-    k = Net(spec); out = []
+    Net.CAPTURE = True; k = Net(spec); out = []
     try:
         for a in acts:
-            k.flush(); before = k.counters(); r = k.ping(a["src"], a["dst"], a.get("timeout", 2)); time.sleep(a.get("settle", 1)); after = k.counters()
-            out.append({"action": a, "result": r, "frames": {x: after[x] - before.get(x, 0) for x in after if after[x] - before.get(x, 0)}})
+            k.flush(); state = k.quick_state(); t0 = time.time(); before = k.counters(); r = k.ping(a["src"], a["dst"], a.get("timeout", 2)); time.sleep(a.get("settle", 1)); after = k.counters()
+            out.append({"action": a, "result": r, "frames": {x: after[x] - before.get(x, 0) for x in after if after[x] - before.get(x, 0)},
+                        "diag": {"ports_before": state, "ports_after": k.ports_state(), "started_after_setup_s": t0 - k.t_setup, "capture": k.diag(t0, time.time())}})
     finally: k.close()
     return out
 
