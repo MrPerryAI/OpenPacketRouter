@@ -175,7 +175,6 @@ export const HANDLERS = {
     if (feature === "rip-summary" && rip(ctx).version === 1) return;
     const message = {
       "rip-summary": "RIPv2 automatic classful summarization is unavailable. This engine advertises the subnet masks.",
-      "nat-pool": "Dynamic NAT address pools are unavailable. Overload can use one outside interface address.",
       "routed-port": "This switch routes through VLAN interfaces. Physical ports stay in the bridge.",
       secondary: "This engine supports one IPv4 address per interface.",
       nonegotiate: "Dynamic trunking is not modelled: trunks are always static (switchport mode trunk), so there is nothing to negotiate or disable.",
@@ -498,6 +497,7 @@ export const HANDLERS = {
     const a = M.services(ctx.model).acl; need(a && a.lists[name], `No access list named ${name}`);
     // An interface that still names the list keeps the name and permits everything until a list of that name exists again.
     need(M.services(ctx.model).nat?.overload?.acl !== name, name + " is still referenced by NAT overload");
+    need(!(M.services(ctx.model).nat?.dynamic || []).some(d => d.acl === name), name + " is still used by an `ip nat inside source ... pool` rule");
     delete a.lists[name]; if (!Object.keys(a.lists).length) delete M.services(ctx.model).acl;
   },
   "acl.rule": (ctx, [src, dst, type], leaf) => { append(acl(ctx), aclRule(src, dst, type, leaf)); },
@@ -516,6 +516,36 @@ export const HANDLERS = {
   "nat.no-side": ctx => { const i = curIface(ctx); need(i["openpacketrouter:nat"], "This interface is neither inside nor outside"); delete i["openpacketrouter:nat"]; },
   "nat.overload": (ctx, [prefix]) => { const s = M.services(ctx.model); (s.nat ||= {}).overload = prefix ? {src: prefix} : true; },
   "nat.no-overload": ctx => { const n = M.services(ctx.model).nat; need(n && n.overload, "Overload is not configured"); delete n.overload; if (!n.static) delete M.services(ctx.model).nat; },
+  // dynamic NAT with pools (services.nat.pools {NAME: {start, end, prefix}}, services.nat.dynamic [{acl, pool, overload?}], engine/src/nat.js)
+  "nat.pool": (ctx, [name, start, end, value], form) => {
+    const prefix = form === "mask" ? maskToPrefix(value) : +value;
+    need(ipToInt(start) <= ipToInt(end), "The first address of a pool cannot be above its last");
+    need(networkOf(start, prefix) === networkOf(end, prefix), `${start} and ${end} are not in one /${prefix} network`);
+    need(ipToInt(end) - ipToInt(start) < 65536, "A pool holds at most 65536 addresses");
+    const n = ((M.services(ctx.model).nat ||= {}).pools ||= {});
+    need(!(n[name] && (M.services(ctx.model).nat.dynamic || []).some(d => d.pool === name)), `Pool ${name} is used by an \`ip nat inside source\` rule: remove the rule before redefining the pool`);
+    n[name] = {start, end, prefix};
+  },
+  "nat.no-pool": (ctx, [name]) => {
+    const nat = M.services(ctx.model).nat; need(nat?.pools?.[name], `No pool named ${name}`);
+    need(!(nat.dynamic || []).some(d => d.pool === name), `Pool ${name} is used by an \`ip nat inside source\` rule: remove the rule first`);
+    delete nat.pools[name]; if (!Object.keys(nat.pools).length) delete nat.pools;
+    if (!Object.keys(nat).length) delete M.services(ctx.model).nat;
+  },
+  "nat.dynamic": (ctx, [acl, pool], form) => {
+    const nat = M.services(ctx.model).nat; need(nat?.pools?.[pool], `No pool named ${pool}: define it with \`ip nat pool\` first`);
+    need(M.services(ctx.model).acl?.lists[acl], `No access list named ${acl}: this engine needs the list to exist before a rule uses it`);
+    const overload = form === "overload", list = (nat.dynamic ||= []);
+    need(!list.some(d => d.acl === acl && d.pool === pool && !!d.overload === overload), "That rule already exists");
+    need(!list.some(d => d.acl === acl), `Access list ${acl} already selects hosts for another pool rule`);
+    list.push({acl, pool, ...(overload ? {overload: true} : {})});
+  },
+  "nat.no-dynamic": (ctx, [acl, pool], form) => {
+    const nat = M.services(ctx.model).nat, list = nat?.dynamic || [], at = list.findIndex(d => d.acl === acl && d.pool === pool && !!d.overload === (form === "overload"));
+    need(at >= 0, "No rule like that");
+    list.splice(at, 1); if (!list.length) delete nat.dynamic;
+    if (!Object.keys(nat).length) delete M.services(ctx.model).nat;
+  },
   "nat.static": (ctx, [inside, outside]) => { natStatic(ctx, {inside, outside}); },
   "nat.overload-src": (ctx, [src]) => { const s = M.services(ctx.model); (s.nat ||= {}).overload = {src: src ?? "any"}; },
   "nat.static-proto": (ctx, [inside, outside], proto) => { natStatic(ctx, {proto, inside, outside}); },

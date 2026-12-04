@@ -182,7 +182,8 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     if (n.lldp) out.lldp = {...n.lldp};
     if (n.vrrp) out.vrrp = n.vrrp.map(g => ({...g}));
     if (n.nat) {
-      out.nat = {...(n.nat.overload ? {overload: n.nat.overload === true ? true : {...n.nat.overload}} : {}), ...(n.nat.static?.length ? {static: n.nat.static.map(x => ({...x}))} : {})};
+      out.nat = {...(n.nat.overload ? {overload: n.nat.overload === true ? true : {...n.nat.overload}} : {}), ...(n.nat.static?.length ? {static: n.nat.static.map(x => ({...x}))} : {}),
+        ...(n.nat.pools && Object.keys(n.nat.pools).length ? {pools: clone(n.nat.pools)} : {}), ...(n.nat.dynamic?.length ? {dynamic: clone(n.nat.dynamic)} : {})};
       if (!Object.keys(out.nat).length) delete out.nat;
       for (const side of ["inside", "outside"]) for (const ifn of n.nat[side] || []) M.iface(m, ifn)["openpacketrouter:nat"] = side;
     }
@@ -628,7 +629,7 @@ export function stateOf(net, device, spec, baseline = new Map()) {
     routes,
     arp: [...n.arp].map(([ip, e]) => ({ip, mac: e.mac, interface: e.iface})),
     ...(n.acl ? {aclCounters: n.acl.counters()} : {}),
-    ...(n.nat ? {nat: {translations: n.nat.translations(), hits: n.nat.hits, misses: n.nat.misses}} : {}),
+    ...(n.nat ? {nat: {translations: n.nat.translations(), hits: n.nat.hits, misses: n.nat.misses, pools: n.nat.poolStats()}} : {}),
     ospf: n.ospf ? {routerId: n.ospf.routerId(), neighbors: n.ospf.neighbors(), interfaces: n.ospf.interfaces(), routes: n.ospf.describe(), database: n.ospf.database()} : null,
     ...(n.vrrp ? {vrrp: n.vrrp.describe()} : {}),
     ...(n.cdp ? {cdp: n.cdp.describe()} : {}),

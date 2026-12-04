@@ -319,9 +319,13 @@ export const SHOWS = {
     const side = s => Object.entries(ifs).filter(([, i]) => i["openpacketrouter:nat"] === s).map(([n]) => n);
     const json = {inside: side("inside"), outside: side("outside"), overload: nat?.overload ? (nat.overload === true ? "any" : nat.overload.acl ? {acl: nat.overload.acl, interface: nat.overload.interface} : nat.overload.src ?? "any") : null,
       static: (nat?.static || []).length, translations: (st.translations || []).filter(r => !r.static).length, hits: st.hits ?? 0, misses: st.misses ?? 0};
+    const pools = (st.pools || []).map(p => ({...p}));
+    if (pools.length) json.pools = pools;
     const text = [`Inside interfaces:  ${json.inside.join(", ") || "none"}`, `Outside interfaces: ${json.outside.join(", ") || "none"}`,
       `Overload: ${json.overload?.acl ? "list " + json.overload.acl + " via " + json.overload.interface : json.overload ?? "off"}   Fixed mappings: ${json.static}`,
-      `Flows being translated: ${json.translations}   Table hits: ${json.hits}   Misses: ${json.misses}`].join("\n");
+      `Flows being translated: ${json.translations}   Table hits: ${json.hits}   Misses: ${json.misses}`,
+      ...pools.map(p => `Pool ${p.name}: ${p.start} - ${p.end}, netmask ${prefixMask(p.prefix)}, ${p.total} address${p.total === 1 ? "" : "es"}, ${p.allocated} in use (${Math.round(100 * p.allocated / p.total)}%), ${p.misses} miss${p.misses === 1 ? "" : "es"}` +
+        (p.rules.length ? `; used by ${p.rules.map(r => `list ${r.acl}${r.overload ? " (overload)" : ""}`).join(", ")}` : ""))].join("\n");
     return {json, text};
   },
 

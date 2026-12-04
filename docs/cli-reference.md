@@ -715,12 +715,15 @@ Classic configuration syntax for routing, filtering, switching and interface set
 | `no ip dhcp excluded-address LOW` | config | routers, hosts, servers | Reserve addresses across every DHCP pool |
 | `no ip dhcp excluded-address LOW HIGH` | config | routers, hosts, servers | Reserve addresses across every DHCP pool |
 | `network ADDRESS MASK` | DHCP pool | routers, hosts, servers | Use the usable host addresses of a subnet |
-| `ip nat pool NAME START END netmask VALUE` | config | routers | Public address pool (unsupported by this engine). With `netmask`: Subnet for the pool. |
-| `ip nat pool NAME START END prefix-length VALUE` | config | routers | Public address pool (unsupported by this engine). With `prefix-length`: Subnet for the pool. |
-| `ip nat inside source list ACL pool NAME` | config | routers | Select traffic with an access list. With `pool`: Translate through an address pool (unsupported). |
-| `ip nat inside source list ACL pool NAME overload` | config | routers | Select traffic with an access list. With `pool`: Translate through an address pool (unsupported) |
 | `ip nat inside source list ACL interface IFNAME overload` | config | routers | Select traffic with an access list. With `interface`: Use the named outside interface address. |
 | `no ip nat inside source list ACL interface IFNAME overload` | config | routers | Remove this interface overload rule |
+| `ip nat pool NAME START END netmask VALUE` | config | routers | IPv4 settings. With `nat`: Address translation; `pool`: A range of public addresses to translate to; `netmask`: The subnet the pool addresses belong to. |
+| `ip nat pool NAME START END prefix-length VALUE` | config | routers | The subnet size the pool addresses belong to |
+| `no ip nat pool NAME` | config | routers | Undo a setting. With `pool`: Delete a pool (no rule may use it). |
+| `ip nat inside source list ACL pool NAME` | config | routers | Select traffic with an access list. With `pool`: Translate through an address pool: each inside host takes its own pool address while it is in use. |
+| `ip nat inside source list ACL pool NAME overload` | config | routers | Select traffic with an access list. With `pool`: Translate through an address pool: each inside host takes its own pool address while it is in use. With `overload`: Let the hosts share the pool addresses, told apart by port. |
+| `no ip nat inside source list ACL pool NAME` | config | routers | Remove this pool rule. With `pool`: The pool of the rule. |
+| `no ip nat inside source list ACL pool NAME overload` | config | routers | Remove this pool rule. With `pool`: The pool of the rule. With `overload`: The rule shares addresses by port. |
 | `ip route NETWORK MASK IFNAME DISTANCE` | config | routers, switches, hosts, servers | Send directly to the destination on this interface |
 | `ip route NETWORK MASK IFNAME` | config | routers, switches, hosts, servers | Send directly to the destination on this interface |
 | `ip route PREFIX IFNAME DISTANCE` | config | routers, switches, hosts, servers | Send directly to the destination on this interface |

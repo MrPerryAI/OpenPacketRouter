@@ -219,7 +219,7 @@ const NAT_STATIC_KEYS = ["proto", "inside", "outside", "insidePort", "outsidePor
 function checkNat(n, p, err) {
   const a = n.nat, names = Object.keys(isObj(n.ifaces) ? n.ifaces : {});
   if (!isObj(a)) return err(`${p}.nat`, `node "${n.name}": nat must be an object like {"inside": ["eth0"], "outside": ["eth1"], "overload": true}`);
-  for (const k of Object.keys(a)) if (!["inside", "outside", "overload", "static"].includes(k)) err(`${p}.nat.${k}`, `node "${n.name}": unknown nat key "${k}" (inside, outside, overload, static)`);
+  for (const k of Object.keys(a)) if (!["inside", "outside", "overload", "static", "pools", "dynamic"].includes(k)) err(`${p}.nat.${k}`, `node "${n.name}": unknown nat key "${k}" (inside, outside, overload, static, pools, dynamic)`);
   for (const side of ["inside", "outside"]) {
     if (!Array.isArray(a[side]) || !a[side].every(x => names.includes(x))) err(`${p}.nat.${side}`, `node "${n.name}": nat.${side} lists some of its interfaces (it may be empty) (${names.join(", ")})`);
   }
@@ -231,6 +231,31 @@ function checkNat(n, p, err) {
     if (Object.keys(ov).some(k => k !== "acl" && k !== "interface")) err(p + ".nat.overload", "Interface overload takes only acl and interface");
   } else if (ov !== undefined && ov !== true && !(isObj(ov) && Object.keys(ov).every(k => k === "src") && (ov.src === undefined || isAddrOrAny(ov.src)))) {
     err(p + ".nat.overload", 'Overload takes true, {"src": prefix}, or {"acl": name, "interface": port}');
+  }
+  // dynamic NAT (engine/src/nat.js): pools {NAME: {start, end, prefix}} and the rules that use them [{acl, pool, overload?}]
+  if (a.pools !== undefined) {
+    if (!isObj(a.pools)) err(`${p}.nat.pools`, `node "${n.name}": nat.pools maps a pool name to {"start": ip, "end": ip, "prefix": 24}`);
+    else for (const [pn, pl] of Object.entries(a.pools)) {
+      const pp = `${p}.nat.pools.${pn}`;
+      if (!isObj(pl) || Object.keys(pl).some(k => !["start", "end", "prefix"].includes(k))) { err(pp, `node "${n.name}": a pool is {"start": ip, "end": ip, "prefix": 1-32}`); continue; }
+      if (!(typeof pl.start === "string" && isIp(pl.start)) || !(typeof pl.end === "string" && isIp(pl.end))) { err(pp, `node "${n.name}": pool ${pn}: start and end are IPv4 addresses`); continue; }
+      if (!(Number.isInteger(pl.prefix) && pl.prefix >= 1 && pl.prefix <= 32)) { err(`${pp}.prefix`, `node "${n.name}": pool ${pn}: prefix is 1-32`); continue; }
+      const lo = ipToInt(pl.start), hi = ipToInt(pl.end);
+      if (lo > hi) err(pp, `node "${n.name}": pool ${pn}: start is above end`);
+      else if (hi - lo >= 65536) err(pp, `node "${n.name}": pool ${pn}: at most 65536 addresses`);
+      else if (!inSubnet(pl.end, parseCidr(`${pl.start}/${pl.prefix}`).net, parseCidr(`${pl.start}/${pl.prefix}`).mask)) err(pp, `node "${n.name}": pool ${pn}: start and end are not in one /${pl.prefix} network`);
+      else if (isObj(n.ifaces)) for (const [ifn, c] of Object.entries(n.ifaces)) if (typeof c === "string" && isCidr(c) && ipToInt(c.split("/")[0]) >= lo && ipToInt(c.split("/")[0]) <= hi) err(pp, `node "${n.name}": pool ${pn} contains the address of ${ifn}`);
+    }
+  }
+  if (a.dynamic !== undefined) {
+    if (!Array.isArray(a.dynamic)) err(`${p}.nat.dynamic`, `node "${n.name}": nat.dynamic is an array of {"acl": name, "pool": name, "overload": true}`);
+    else a.dynamic.forEach((d, j) => {
+      const dp = `${p}.nat.dynamic[${j}]`;
+      if (!isObj(d) || Object.keys(d).some(k => !["acl", "pool", "overload"].includes(k))) return err(dp, `node "${n.name}": a dynamic rule is {"acl": name, "pool": name, "overload": true}`);
+      if (typeof d.acl !== "string" || !Object.hasOwn(n.acl?.lists || {}, d.acl)) err(`${dp}.acl`, `node "${n.name}": the dynamic rule needs the name of a configured access list`);
+      if (typeof d.pool !== "string" || !(isObj(a.pools) && Object.hasOwn(a.pools, d.pool))) err(`${dp}.pool`, `node "${n.name}": the dynamic rule needs the name of a pool in nat.pools`);
+      if (d.overload !== undefined && typeof d.overload !== "boolean") err(`${dp}.overload`, `node "${n.name}": overload is true or false`);
+    });
   }
   if (a.static !== undefined) {
     if (!Array.isArray(a.static)) return err(`${p}.nat.static`, `node "${n.name}": nat.static is an array of {"inside": ip, "outside": ip}`);

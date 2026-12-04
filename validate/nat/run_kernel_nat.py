@@ -19,11 +19,17 @@ import run_kernel_l3 as l3  # noqa: E402
 sys.path.insert(0, str(ROOT / "validate" / "tcp"))
 import run_kernel_tcp as tcpv  # noqa: E402
 
-SPECS = ["nat-lab"]
+SPECS = ["nat-lab", "nat-pool-lab"]
 
 
 def names(xs):
     return "{ " + ", ".join(f'"{x}"' for x in xs) + " }"
+
+
+def addrs(pool):
+    """Every address of a pool {start, end, prefix}."""
+    a, b = (int.from_bytes(bytes(map(int, pool[k].split("."))), "big") for k in ("start", "end"))
+    return [".".join(str(x) for x in n.to_bytes(4, "big")) for n in range(a, b + 1)]
 
 
 def ruleset(nat):
@@ -37,6 +43,13 @@ def ruleset(nat):
         else:
             pre.append(f'iifname {outs} ip daddr {s["outside"]} dnat to {s["inside"]}')
             post.append(f'iifname {ins} oifname {outs} ip saddr {s["inside"]} snat to {s["outside"]}')
+    for d in nat.get("dynamic", []):
+        # dynamic NAT with a pool: `snat to FIRST-LAST`. Linux spreads source addresses over the range (and has no per-host allocation or exhaustion),
+        # so only overload rules are compared; the engine's pool address is abstracted in the comparison (see norm()).
+        assert d.get("overload"), "validate/nat compares overload pools only: a pool without overload has no Linux equivalent"
+        pool = nat["pools"][d["pool"]]
+        srcs = [r["src"] for r in nat["_acl"]["lists"][d["acl"]] if r["action"] == "permit"]
+        post.append(f'iifname {ins} oifname {outs} ' + (f'ip saddr {names(srcs)} '.replace('"', "") if srcs and all(srcs) else "") + f'snat to {pool["start"]}-{pool["end"]}')
     ov = nat.get("overload")
     if ov:
         src = ov.get("src") if isinstance(ov, dict) else None
@@ -51,14 +64,15 @@ class NatNet(tcpv.TcpNet):
     def __init__(self, spec):
         super().__init__(spec)
         for n in spec["nodes"]:
-            if n.get("nat") and ruleset(n["nat"]):
+            if n.get("nat") and ruleset({**n["nat"], "_acl": n.get("acl", {})}):
                 ns = self.ns[n["name"]]
-                subprocess.run(["ip", "netns", "exec", ns, "nft", "-f", "-"], input=ruleset(n["nat"]), text=True, check=True)
+                subprocess.run(["ip", "netns", "exec", ns, "nft", "-f", "-"], input=ruleset({**n["nat"], "_acl": n.get("acl", {})}), text=True, check=True)
                 own = set(i.split("/")[0] for i in n["ifaces"].values())
                 # The engine answers ARP for static outside addresses (as Cisco does). On Linux that takes a secondary address on the
                 # outside interface (`ip neigh add proxy` is not enough: the kernel only proxies for addresses it would route elsewhere).
                 oif = n["nat"]["outside"][0]; plen = n["ifaces"][oif].split("/")[1]
-                for ip in sorted({s["outside"] for s in n["nat"].get("static", [])} - own):
+                pool_ips = {ip for d in n["nat"].get("dynamic", []) for ip in addrs(n["nat"]["pools"][d["pool"]])}   # the engine answers ARP for pool addresses too
+                for ip in sorted(({s["outside"] for s in n["nat"].get("static", [])} | pool_ips) - own):
                     subprocess.run(["ip", "netns", "exec", ns, "ip", "addr", "add", f"{ip}/{plen}", "dev", oif], check=True)
         time.sleep(0.2)
 
@@ -115,13 +129,17 @@ def rawkey(c):
     o = c["orig"]; return (c["proto"], o["src"], o["sport"], o["dst"], o["dport"])
 
 
-def norm(c):
+POOLS = {}   # router -> set of pool addresses (filled in main): they are abstracted as POOL
+
+
+def norm(c, router=None):
     """A tracking entry without the ephemeral port numbers (and ICMP ids): addresses and service ports only. Which port the kernel
     picks for a flow is its own business (it keeps the client's port unless taken, then picks at random), so only the rest is compared."""
     o, r = c["orig"], c["reply"]
     eph = lambda p: "*" if p >= EPH or c["proto"] == "icmp" else p
-    return {"proto": c["proto"], "orig": [o["src"], eph(o["sport"]), o["dst"], eph(o["dport"])],
-            "reply": [r["src"], eph(r["sport"]), r["dst"], eph(r["dport"])]}
+    ip = lambda a: "POOL" if a in POOLS.get(router, ()) else a   # which pool address the kernel picks is its own business (hash of the source)
+    return {"proto": c["proto"], "orig": [ip(o["src"]), eph(o["sport"]), ip(o["dst"]), eph(o["dport"])],
+            "reply": [ip(r["src"]), eph(r["sport"]), ip(r["dst"]), eph(r["dport"])]}
 
 
 def new_entries(runs):
@@ -132,7 +150,7 @@ def new_entries(runs):
         for router, rows in step.get("nat", {}).items():
             fresh = [c for c in rows if rawkey(c) not in seen.get(router, set())]
             seen.setdefault(router, set()).update(rawkey(c) for c in rows)
-            cur[router] = sorted((json.dumps(norm(c), sort_keys=True) for c in fresh))
+            cur[router] = sorted((json.dumps(norm(c, router), sort_keys=True) for c in fresh))
         out.append(cur)
     return out
 
@@ -148,6 +166,8 @@ def main():
     kern = json.loads(child.stdout)
     rows, detail = [], {}
     for name in SPECS:
+        spec_nodes = json.loads((HERE / f"{name}.json").read_text())["nodes"]
+        POOLS.clear(); POOLS.update({n["name"]: {ip for p in n["nat"].get("pools", {}).values() for ip in addrs(p)} for n in spec_nodes if n.get("nat")})
         eng = json.loads(l3.sh("node", str(ROOT / "engine" / "tools" / "run_spec.mjs"), str(HERE / f"{name}.json"), str(HERE / f"{name}.actions.json")))
         engnew, kernnew = new_entries(eng), new_entries(kern[name])
         for e, k, en, kn in zip(eng, kern[name], engnew, kernnew):

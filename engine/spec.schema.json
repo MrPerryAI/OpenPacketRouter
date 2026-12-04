@@ -220,7 +220,9 @@
           "encapsulation": {"type": "object", "description": "serial port -> hdlc (default) or ppp; both ends must match", "additionalProperties": {"enum": ["hdlc", "ppp"]}},
           "nat": {"type": "object", "properties": {"overload": {"oneOf": [{"const": true},
             {"type": "object", "additionalProperties": false, "properties": {"src": {"type": "string"}}},
-            {"type": "object", "required": ["acl", "interface"], "additionalProperties": false, "properties": {"acl": {"type": "string"}, "interface": {"type": "string"}}}]}}},
+            {"type": "object", "required": ["acl", "interface"], "additionalProperties": false, "properties": {"acl": {"type": "string"}, "interface": {"type": "string"}}}]},
+            "pools": {"type": "object", "additionalProperties": {"type": "object", "required": ["start", "end", "prefix"], "additionalProperties": false, "properties": {"start": {"type": "string"}, "end": {"type": "string"}, "prefix": {"type": "integer", "minimum": 1, "maximum": 32}}}},
+            "dynamic": {"type": "array", "items": {"type": "object", "required": ["acl", "pool"], "additionalProperties": false, "properties": {"acl": {"type": "string"}, "pool": {"type": "string"}, "overload": {"type": "boolean"}}}}}},
           "rip": {"$ref": "#/$defs/rip"}, "ripng": {"$ref": "#/$defs/ripng"}, "acl": {"$ref": "#/$defs/acl"}}}}
       ]
     }

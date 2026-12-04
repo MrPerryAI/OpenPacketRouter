@@ -102,6 +102,7 @@ export function configLines(model, {kind, ports}) {
 
   const nat = M.services(model).nat;
   if (nat) {
+    for (const [pn, pl] of Object.entries(nat.pools || {})) out.push(`ip nat pool ${pn} ${pl.start} ${pl.end} netmask ${prefixToMask(pl.prefix)}`);
     if (nat.overload && !nat.overload.acl) out.push(`ip nat inside source overload${nat.overload.src ? " " + nat.overload.src : ""}`);
     for (const s of nat.static || []) out.push(`ip nat inside source static ${s.proto ? `${s.proto} ${s.inside} ${s.insidePort !== undefined ? `${s.insidePort} ` : ""}${s.outside}${s.outsidePort !== undefined ? ` ${s.outsidePort}` : ""}` : `${s.inside} ${s.outside}`}`);
     out.push("!");
@@ -211,6 +212,7 @@ export function configLines(model, {kind, ports}) {
     else out.push(`ip access-list ${/^\d+$/.test(name) ? "extended " : ""}${name}`, ...rules.map((r, i) => ` ${plain ? "" : seqs[i] + " "}${r.remark !== undefined ? "remark " + r.remark : ruleText(r)}`), "!");
   }
 
+  for (const d of nat?.dynamic || []) out.push(`ip nat inside source list ${d.acl} pool ${d.pool}${d.overload ? " overload" : ""}`, "!");
   if (nat?.overload?.acl) out.push(`ip nat inside source list ${nat.overload.acl} interface ${nat.overload.interface} overload`, "!");
   const routes = M.staticList(model);
   for (const r of routes) out.push(`ip route ${r.prefix.split("/")[0]} ${prefixToMask(+r.prefix.split("/")[1])} ${r.nextHop}${r.distance !== undefined ? " " + r.distance : ""}`);

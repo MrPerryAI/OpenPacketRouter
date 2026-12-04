@@ -91,16 +91,25 @@ test("DHCP exclusions can precede DHCP pool configuration", () => {
   assert.equal(b.spec().nodes[0].services.dhcpExcluded.length, 1);
 });
 
-test("NAT interface overload keeps its ordered ACL selector and pool forms refuse", () => {
+test("NAT interface overload keeps its ordered ACL selector; pools need to exist first", () => {
   const b = router(), s = config(b);
   apply(s, "access-list 10 deny host 10.0.1.5", "access-list 10 permit any", "interface lan", "ip nat inside",
     "interface wan", "ip nat outside", "ip nat inside source list 10 interface wan overload");
   assert.deepEqual(s.exec("do show ip nat statistics | json").json.overload, {acl: "10", interface: "wan"});
   assert.match(roundTrip(b, "R"), /ip nat inside source list 10 interface wan overload/);
-  for (const cmd of ["ip nat pool PUBLIC 192.0.2.8 192.0.2.9 netmask 255.255.255.0",
-    "ip nat pool PUBLIC 192.0.2.8 192.0.2.9 prefix-length 24",
-    "ip nat inside source list 10 pool PUBLIC", "ip nat inside source list 10 pool PUBLIC overload"])
-    assert.match(s.exec(cmd).output, /Dynamic NAT address pools are unavailable/);
+  assert.match(s.exec("ip nat inside source list 10 pool NOPE").output, /No pool named NOPE/);
+  apply(s, "ip nat pool PUBLIC 192.0.2.8 192.0.2.9 netmask 255.255.255.0");
+  assert.match(roundTrip(b, "R"), /ip nat pool PUBLIC 192.0.2.8 192.0.2.9 netmask 255.255.255.0/);
+  assert.match(s.exec("ip nat pool BAD 192.0.2.9 192.0.2.8 prefix-length 24").output, /cannot be above/);
+  assert.match(s.exec("ip nat pool BAD 192.0.2.9 192.0.3.8 prefix-length 24").output, /not in one/);
+  assert.equal(s.exec("ip nat pool PUBLIC2 192.0.2.20 192.0.2.21 prefix-length 24").output, "");
+  apply(s, "ip nat inside source list 10 pool PUBLIC");
+  assert.match(s.exec("ip nat inside source list 10 pool PUBLIC2").output, /already selects hosts/);
+  assert.match(roundTrip(b, "R"), /ip nat inside source list 10 pool PUBLIC\n/);
+  assert.match(s.exec("no access-list 10").output, /still (referenced|used)/);
+  apply(s, "no ip nat inside source list 10 pool PUBLIC");
+  assert.match(s.exec("ip nat inside source list 11 pool PUBLIC2").output, /No access list named 11/);
+  apply(s, "no ip nat pool PUBLIC2", "no ip nat pool PUBLIC");
   assert.match(s.exec("no access-list 10").output, /still referenced/);
   apply(s, "no ip nat inside source list 10 interface wan overload", "no access-list 10");
 });
