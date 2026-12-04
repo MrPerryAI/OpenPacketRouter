@@ -51,6 +51,12 @@ there, and compares every frame on every cable plus the resulting tables with th
 only when they match. The validators are in [validate/](validate/), and the current list is in
 [docs/STATUS.md](docs/STATUS.md).
 
+## Desktop app
+
+OpenPacketRouter Desktop runs Studio, example labs, guides and a simulated device terminal offline on macOS, Windows and Linux. The native File menu opens and saves the same JSON and YAML specs as browser Studio, with actions in a companion file.
+
+Use `npm run desktop:dev` to launch from source or `npm run desktop:build` for the current platform’s installer. See [desktop/README.md](desktop/README.md) for dependencies and build instructions.
+
 ## What's here now
 
 | Path | What it is |

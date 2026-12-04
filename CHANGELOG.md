@@ -254,3 +254,11 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - Studio floating windows manage focus: the frame inspector and port picker take focus when they open and return it when they close; device-window and console tabs are proper tabs linked to their panels with one tab stop and Arrow/Home/End keys; the Realtime/Simulation switch is a radiogroup you move through with the arrow keys.
 - Studio layout for laptops and phones: the playback bar (mode switch, controls, new Test connectivity button) stays on screen at 1280x720 and 1366x768; phones fold the project buttons into a Project menu and no longer scroll sideways; front-panel ports and cables have 24 px targets; the Simulation list height has + and - buttons and arrow keys.
 - Studio contrast and messages: a two-tone focus ring, port-state colours with 3:1 contrast and a cross or bar mark inside the port light, readable protocol badge text, an alert error strip, inline invalid-field messages for refused edits, and quieter live regions during auto-play.
+
+### Desktop app (branch `parity/desktop`)
+
+- New `desktop/` package: an Electron app around Studio, working offline. Native File menu (New, Open, Save, Save As, Open Recent) using the existing spec JSON/YAML project files, Edit/View/Window/Help menus, single-instance lock, remembered window bounds, external links open in the system browser, a Terminal window (xterm.js running the real CLI engine session), contextIsolation + sandbox + restrictive CSP.
+- `npm run desktop:dev` and `npm run desktop:build`; electron-builder targets macOS dmg (arm64, x64), Windows NSIS (x64), Linux AppImage and deb. Unsigned by default; signing and notarization through environment variables are wired but off. Own icon (original artwork).
+- `.github/workflows/desktop.yml`: builds the installers on a `v*` tag and uploads them as workflow artifacts (no release).
+- Studio: a small bridge (`studio/src/desktop.js`) so Save/Open use real files in the desktop app; the web build is unchanged.
+- CLI: Ctrl-Z in `opr-cli` on a TTY works again on current Node versions.

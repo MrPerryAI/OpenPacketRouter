@@ -5,3 +5,5 @@ data/
 node_modules/
 .shots/
 studio/dist/
+desktop/app-dist/
+desktop/dist/

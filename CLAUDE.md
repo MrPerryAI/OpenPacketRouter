@@ -22,6 +22,7 @@ roadmap). Vision: docs/vision.md.
   or FRRouting (GPL) code or text. A new spec key needs a command, or `cli/test/roundtrip.test.js` fails.
 - `studio/` — the browser front end for the engine (React + Vite): start the dev server
   (`npm run studio`) and open http://127.0.0.1:8640/ (`npm run studio:build` makes studio/dist). Smoke test: `tests/studio/smoke.mjs`.
+- `desktop/` — the offline Electron app for Studio, with native project files, menus and an embedded device terminal.
 - `server/` + `Dockerfile` + `compose.yaml` — class server (lab + shared scoreboard), no dependencies.
 
 ## Checks (all must pass before pushing)

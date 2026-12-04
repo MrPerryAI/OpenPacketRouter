@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenPacketRouter Terminal</title>
+<link rel="stylesheet" href="/vendor/xterm.css">
+<link rel="stylesheet" href="/auxiliary.css">
+<script type="module" src="/terminal.js"></script>
+</head>
+<body class="terminal">
+<header>
+  <label for="device">Device</label> <select id="device"></select>
+  <button id="connect" type="button">Connect</button>
+  <span>Configuration changes stay in this terminal.</span>
+</header>
+<div id="output" aria-label="Console output"></div>
+<form>
+  <label id="prompt" for="line">Command</label>
+  <input id="line" aria-label="Command" maxlength="8192" autocomplete="off" spellcheck="false" disabled>
+</form>
+</body>
+</html>

@@ -10,9 +10,12 @@
     "test:web": "node tests/web/smoke.mjs",
     "test:studio": "node tests/studio/smoke.mjs",
     "studio": "npm --prefix studio run dev",
-    "studio:build": "npm --prefix studio run build"
+    "studio:build": "npm --prefix studio run build",
+    "desktop:dev": "npm --prefix desktop run dev",
+    "desktop:build": "npm --prefix desktop run build"
   },
   "devDependencies": {
     "playwright": "1.63.0"
-  }
+  },
+  "repository": "https://github.com/MrPerryAI/OpenPacketRouter"
 }

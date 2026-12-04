@@ -120,7 +120,7 @@ else if (!process.stdin.isTTY) {
     }
     if (text === "?") { process.stdout.write("?\n" + session.help(rl.line + "?") + "\n"); rl.prompt(true); return; }
     // Ctrl-Z: a complete pending command runs first, then configuration mode is left (an empty line just leaves it).
-    if (key?.ctrl && key.name === "z") { leaveConfig = true; rl.write("\n"); return; }
+    if (key?.ctrl && key.name === "z") { leaveConfig = true; rl.write(null, {name: "return", sequence: "\r"}); return; }
     tty(text, key);
   };
   function showPrompt() {

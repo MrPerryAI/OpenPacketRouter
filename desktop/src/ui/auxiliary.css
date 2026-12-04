@@ -1,0 +1,11 @@
+:root { color-scheme: dark; font: 15px system-ui, sans-serif; background: #111823; color: #edf2f8; }
+body { margin: 0; }
+.terminal { height: 100vh; box-sizing: border-box; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 12px; padding: 12px; }
+.terminal header, .terminal form { display: flex; align-items: center; gap: 10px; }
+.terminal header span { color: #b6c5d9; }
+.terminal button, .terminal select, .terminal input { font: inherit; padding: 5px 8px; }
+.terminal input { flex: 1; font-family: monospace; }
+#prompt { font-family: monospace; white-space: pre-wrap; }
+#output { overflow: hidden; background: #000; }
+.guide main { max-width: 78ch; margin: 30px auto; padding: 0 24px; }
+.guide pre { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }

@@ -1,0 +1,58 @@
+# OpenPacketRouter Desktop
+
+The Electron app runs Studio, example networks, lab guides and a simulated device terminal offline on macOS, Windows and Linux. It uses the same simulator and project files as the browser Studio and command-line tools.
+
+## Develop and test
+
+Use Node 22 or newer. From the repository root, set up Studio and desktop dependencies with `npm ci --prefix studio` and `npm ci --prefix desktop`. Then run:
+
+```sh
+npm run desktop:dev
+npm run desktop:build
+npm --prefix desktop run test:unit
+npm run studio:build
+npm --prefix desktop test
+```
+
+The smoke test uses Playwright from the root development dependencies or an existing installation on `NODE_PATH`. It starts Electron with an isolated profile and requires a graphical session where Electron can start. Set `OPR_APP` to a built executable or macOS `.app` to test that build. The test sets `OPR_TEST=1` to redirect the native file dialog and record external links without opening the browser.
+
+Regenerate the original router icon on macOS with `node desktop/tools/make-icons.mjs`. The script uses the existing Playwright and Chromium installation to rasterize `desktop/build/icon.svg`, then uses `sips` and Node to create the platform icons.
+
+## Projects and menus
+
+- **File → New / Open…** opens a blank project or a JSON or YAML spec. You can pass a spec to the application executable or open it with the app when the OS offers **Open With**. Launching another instance forwards the file to the existing window.
+- **Save / Save As…** writes a regular OpenPacketRouter spec. New filenames default to `.spec.json`. Use `.yaml` or `.yml` for YAML, or select **Save YAML** in the Studio toolbar. **Save** uses the current file after the first save.
+- The desktop app opens and saves the action script beside the spec. Both `lesson.spec.json` and `lesson.yaml` pair with `lesson.actions.json`. An empty script removes that sidecar when you save. Keep both files together when sharing the project. Browser Studio can open the spec with **Open spec…** and import the sidecar with **Open actions…**. Use `openpacketrouter check lesson.spec.json` or pass the same spec to `opr-cli`.
+- The title shows the filename and an asterisk for unsaved changes. Closing or replacing an edited project offers **Save**, **Discard** and **Cancel**. Studio’s **Restore autosave** is available independently of the disk file. **Open Recent** keeps up to ten files and includes **Clear**. The window restores its most recent usable size and position.
+- **Edit** provides the standard editing shortcuts. **View** includes zoom, full screen and Terminal. The development app also includes Reload and Developer Tools.
+- **Help** opens the offline Studio guide, CLI reference and documentation folder. It also links to the project repository and shows the app version and Apache License 2.0.
+
+## Terminal
+
+Open **View → Terminal**, pick a device, then choose **Connect**. The app runs the real `opr-cli` session and engine against a snapshot of the project in memory, including unsaved topology and configuration changes. The terminal stays on that snapshot until you close and reopen the window. Configuration changes and `write` affect the terminal’s simulated device state for that window. To edit the Studio project and save those changes to disk, use Studio’s device console.
+
+The xterm window displays the transcript and uses a line input for commands and passwords. Press Enter to send a command. The snapshot advances during commands, as in the CLI’s scripted mode. For live key-by-key help, completion, paging and asynchronous logs, use the standalone interactive CLI.
+
+## Security and offline operation
+
+Studio uses a secure, stable `app://studio/` origin for fetches, autosave and layout storage. Electron serves the application assets and example data from the bundle. The protocol checks paths, and the CSP limits resource loads to those in the bundle plus inline styles and data images. Renderers run sandboxed with context isolation, web security and a narrowly scoped preload. The main process owns native file dialogs and validates IPC senders and inputs. HTTP and HTTPS links open in the system browser. In-app navigation and popups are blocked. The terminal and documentation use separate local origins.
+
+## Packaging and signing
+
+`npm run desktop:build` targets the current OS. To select a platform explicitly, run the corresponding command on that platform.
+
+| Platform | Command | Installer |
+| --- | --- | --- |
+| macOS | `npm --prefix desktop run build:mac` | Separate arm64 and x64 DMGs |
+| Windows | `npm --prefix desktop run build:win` | x64 NSIS installer |
+| Linux | `npm --prefix desktop run build:linux` | AppImage and Debian package |
+
+The build prepares Studio, the examples, documentation and CLI code, then bundles the runtime with Electron Builder. The installers go to `desktop/dist/`. The app ID `com.openpacketrouter.desktop` is a placeholder for the project owner to confirm before distribution. Auto-update is an open question.
+
+Signing is off by default. On macOS, supply `CSC_LINK` and `CSC_KEY_PASSWORD` for a Developer ID certificate, or `CSC_NAME` for an identity in the local keychain. Signed builds enable hardened runtime and use the bundled entitlements. Set `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID` together to submit the signed app to Apple’s notarization service and staple the result. On Windows, set `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD` (or `CSC_LINK` and `CSC_KEY_PASSWORD` on the Windows build host).
+
+For a trusted unsigned build, older macOS releases may offer **Open** when you right-click the app. On recent macOS versions, try launching the app, then use **System Settings → Privacy & Security → Open Anyway**. For a trusted local test build, `xattr -dr com.apple.quarantine /Applications/OpenPacketRouter.app` removes quarantine from that copy. [Apple’s Gatekeeper instructions](https://support.apple.com/en-us/102445)
+
+On Windows, SmartScreen may flag an unsigned installer. For a trusted installer, choose **More info → Run anyway** if your Windows policy offers it. [Microsoft’s SmartScreen overview](https://support.microsoft.com/en-us/windows/security/windows-security/app-browser-control-in-the-windows-security-app)
+
+The GitHub Actions workflow runs on `v*` tags and manual dispatch. It uploads installers as workflow artifacts with publishing disabled. Configure signing values as repository secrets to sign the corresponding platform’s artifacts. Missing secrets leave the builds unsigned.
