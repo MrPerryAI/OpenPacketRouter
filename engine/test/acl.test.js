@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {Network, runActions, validateSpec} from "../src/index.js";
-import {Acl} from "../src/acl.js";
+import {Acl, effectiveSeqs} from "../src/acl.js";
 
 const lab = () => JSON.parse(fs.readFileSync(new URL("../../validate/acl/acl-lab.json", import.meta.url)));
 const actions = () => JSON.parse(fs.readFileSync(new URL("../../validate/acl/acl-lab.actions.json", import.meta.url)));
@@ -59,9 +59,32 @@ test("lab: results match what the lists say (the Linux nftables run compares fra
 
 test("a denied packet is logged with the list, direction and rule", () => {
   const log = actionTrace([{do: "udp", src: "A", dst: "10.2.0.10", port: 9000}]);
-  assert.ok(log.some(d => /TO-SERVERS out on eth1 denied by rule 1/.test(d)), log.join("\n"));
+  assert.ok(log.some(d => /TO-SERVERS out on eth1 denied by rule 10/.test(d)), log.join("\n"));
   const log2 = actionTrace([{do: "udp", src: "A", dst: "10.2.0.10", port: 5000}]);
   assert.ok(log2.some(d => /FROM-LAN in on eth0 implicit deny/.test(d)), log2.join("\n"));
 });
 
 function actionTrace(acts) { return runActions(lab(), acts, {trace: true})[0].trace.map(t => t.detail); }
+
+test("sequence numbers: implicit 10, 20, ...; explicit numbers must increase; counters count explicit rules only", () => {
+  assert.deepEqual(effectiveSeqs([{}, {}, {seq: 25}, {}]), [10, 20, 25, 35]);
+  assert.equal(effectiveSeqs([{seq: 5}, {seq: 5}]), null);
+  assert.equal(effectiveSeqs([{seq: 2147483647}, {}]), null);
+  const s = lab(); s.nodes[1].acl.lists["TO-SERVERS"] = [{seq: 20, action: "permit"}, {seq: 10, action: "deny"}];
+  assert.ok(validateSpec(s).errors.some(e => /sequence numbers/.test(e.message)));
+  const a = new Acl({lists: {L: [{seq: 5, action: "deny", proto: "tcp", dport: 23}, {action: "permit", proto: "icmp", icmpType: 8}]}, bind: {eth0: {in: "L"}}});
+  const tcp = dport => pkt("tcp", {tcp: {sport: 5000, dport, flags: "S"}});
+  a.check("in", "eth0", tcp(23)); a.check("in", "eth0", tcp(23)); a.check("in", "eth0", pkt("icmp", {icmp: {type: 8}})); a.check("in", "eth0", tcp(99));
+  assert.deepEqual(a.counters().L, [{seq: 5, matches: 2}, {seq: 15, matches: 1}]);   // the implicit deny is not counted
+  assert.equal(a.check("in", "eth0", tcp(23)).seq, 5);
+  assert.equal(a.clearCounters("L"), 2); assert.deepEqual(a.counters().L.map(r => r.matches), [0, 0]);
+});
+
+test("counters follow traffic in a run and match what the lists decided", () => {
+  const res = runActions(lab(), [{do: "udp", src: "A", dst: "10.2.0.10", port: 9000}, {do: "ping", src: "A", dst: "10.2.0.10"}]);
+  const n = (r, list) => r.aclCounters.R[list].map(x => x.matches);
+  // udp 9000: allowed in by FROM-LAN rule 20 (8000-9100), denied out on eth1 by TO-SERVERS rule 10
+  assert.deepEqual(n(res[0], "FROM-LAN"), [0, 1, 0, 0, 0]); assert.deepEqual(n(res[0], "TO-SERVERS"), [1, 0]);
+  // the ping adds: FROM-LAN rule 50 (echo request), TO-SERVERS rule 20 (permit any), TO-LAN rule 10 (echo reply)
+  assert.deepEqual(n(res[1], "FROM-LAN"), [0, 1, 0, 0, 1]); assert.deepEqual(n(res[1], "TO-SERVERS"), [1, 1]); assert.deepEqual(n(res[1], "TO-LAN"), [1, 0, 0]);
+});

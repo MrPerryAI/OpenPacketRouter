@@ -5,7 +5,7 @@ import * as M from "./model.js";
 import {runningConfig, ruleText} from "./render.js";
 import {numberedRuleText} from "./classic.js";
 import {formatVlanList, prefixToMask as prefixMask} from "./types.js";
-import {models, logbus} from "./engine-modules.js";
+import {models, logbus, acl as aclMod} from "./engine-modules.js";
 
 import {MANAGEMENT_SHOWS, publicConfig} from "./management.js";
 import {INVENTORY_SHOWS} from "./inventory.js";
@@ -295,10 +295,13 @@ export const SHOWS = {
     for (const [ifn, ifc] of Object.entries(M.interfaces(ctx.model))) for (const d of ["in", "out"]) {
       const n = ifc["openpacketrouter:acl"]?.[d]; if (n) (applied[n] ||= []).push({interface: ifn, direction: d});
     }
-    const lists = Object.entries(acl ? acl.lists : {}).filter(([n]) => !only || n === only).map(([name, rules]) => ({
-      name, applied: applied[name] || [], rules: rules.map((r, i) => ({number: i + 1, ...r, text: /^\d+$/.test(name) ? numberedRuleText(name, r) : ruleText(r)})), implicitDeny: true}));
+    const counts = (ctx.state() || {}).aclCounters || {}, live = (ctx.state() || {}).aclCounters !== undefined;
+    const lists = Object.entries(acl ? acl.lists : {}).filter(([n]) => !only || n === only).map(([name, rules]) => {
+      const seqs = aclMod.effectiveSeqs(rules) || rules.map((r, i) => (i + 1) * 10), matches = new Map((counts[name] || []).map(c => [c.seq, c.matches]));
+      return {name, applied: applied[name] || [], implicitDeny: true, rules: rules.map((r, i) => ({number: i + 1, seq: seqs[i], ...r, ...(r.remark === undefined && live ? {matches: matches.get(seqs[i]) ?? 0} : {}), text: /^\d+$/.test(name) ? numberedRuleText(name, r) : ruleText(r)}))};
+    });
     const text = lists.length ? lists.map(l => [`Access list ${l.name}${l.applied.length ? ` (applied ${l.applied.map(a => `${a.direction} on ${a.interface}`).join(", ")})` : " (not applied)"}`,
-      ...l.rules.map(r => `  ${r.number}  ${r.text}`), "  (implicit deny: anything else is dropped)"].join("\n")).join("\n\n") : "No access lists";
+      ...l.rules.map(r => `  ${r.seq}  ${r.text}${r.matches ? ` (${r.matches} match${r.matches === 1 ? "" : "es"})` : ""}`), "  (implicit deny: anything else is dropped)"].join("\n")).join("\n\n") : "No access lists";
     return {json: {accessLists: lists}, text};
   },
 

@@ -72,6 +72,7 @@ import {VLAN_HANDLERS} from "./vlans.js";
 import {CDP_HANDLERS} from "./cdp.js";
 import {PVST_HANDLERS} from "./pvst.js";
 import {L2SEC_HANDLERS} from "./l2sec.js";
+import {ACLSEQ_HANDLERS, append, removeAt} from "./aclseq.js";
 const numberedList = (ctx, number) => {
   const service = M.services(ctx.model);
   return ((service.acl ||= {lists: {}}).lists[number] ||= []);
@@ -85,6 +86,7 @@ export const HANDLERS = {
   ...CDP_HANDLERS,
   ...PVST_HANDLERS,
   ...L2SEC_HANDLERS,
+  ...ACLSEQ_HANDLERS,
   "classic.ospf-network": (ctx, [address, wildcard, area], mode) => {
     const prefix = wildcardPrefix(address, wildcard);
     if (mode === "remove") {
@@ -116,13 +118,13 @@ export const HANDLERS = {
     const [action, mode] = form.split("/");
     const match = mode === "wildcard" ? wildcardPrefix(address, wildcard) : address;
     const src = match?.endsWith("/32") ? match.split("/")[0] : match;
-    numberedList(ctx, number).push({action, ...(src && !src.endsWith("/0") ? {src} : {})});
+    append(numberedList(ctx, number), {action, ...(src && !src.endsWith("/0") ? {src} : {})});
   },
   "classic.acl-extended": (ctx, [number, match], form) => {
     const [action, proto] = form.split("/");
-    numberedList(ctx, number).push(extendedRule(action, proto, match));
+    append(numberedList(ctx, number), extendedRule(action, proto, match));
   },
-  "classic.acl-remark": (ctx, [number, remark]) => { numberedList(ctx, number).push({remark}); },
+  "classic.acl-remark": (ctx, [number, remark]) => { append(numberedList(ctx, number), {remark}); },
   "classic.dhcp-exclusion": (ctx, [low, high = low], mode) => {
     need(ipToInt(low) <= ipToInt(high), "The last excluded address must be at or above the first");
     const service = M.services(ctx.model), ranges = service.dhcpExcluded ||= [];
@@ -498,8 +500,8 @@ export const HANDLERS = {
     need(M.services(ctx.model).nat?.overload?.acl !== name, name + " is still referenced by NAT overload");
     delete a.lists[name]; if (!Object.keys(a.lists).length) delete M.services(ctx.model).acl;
   },
-  "acl.rule": (ctx, [src, dst, type], leaf) => { acl(ctx).push(aclRule(src, dst, type, leaf)); },
-  "acl.no-rule": (ctx, [n]) => { const list = acl(ctx); need(n >= 1 && n <= list.length, `This list has ${list.length} rule${list.length === 1 ? "" : "s"}`); list.splice(n - 1, 1); },
+  "acl.rule": (ctx, [src, dst, type], leaf) => { append(acl(ctx), aclRule(src, dst, type, leaf)); },
+  "acl.no-rule": (ctx, [n]) => { const list = acl(ctx); need(n >= 1 && n <= list.length, `This list has ${list.length} rule${list.length === 1 ? "" : "s"}`); removeAt(list, n - 1); },
   "acl.group": (ctx, [name], dir) => {
     // A list that does not exist yet is accepted: the interface permits everything until the list is created.
     const i = curIface(ctx); (i["openpacketrouter:acl"] ||= {})[dir] = name;

@@ -87,7 +87,7 @@ test("spec: subinterfaces and SVIs validate; misuse is reported", () => {
   assert.match(all, /eth0\.5000: .*VLAN 5000 is not 1-4094/);
   assert.match(all, /eth0\.x: .*parent\.vid/);
   assert.match(all, /vlan77: .*no port carries VLAN 77/);
-  assert.match(all, /eth5: .*SVIs named vlanN/);
+  assert.match(all, /eth5: .*routed port needs a cable/);
   assert.match(all, /nodes\[2\]\.ifaces\.vlan10: .*VLAN-aware/);
   assert.match(all, /nodes\[3\]\.gw: .*needs SVIs/);
   assert.match(all, /R:eth0\.10 is a virtual interface .*cable eth0/);

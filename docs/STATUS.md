@@ -235,3 +235,8 @@ The inspector labels OSPF, VRRP and ICMP as layer 3 payloads carried in IP; smok
 ### Studio first-run and wording clean-up (WP12)
 
 Lab picker grouped by topic (studio/src/labGroups.js), terminal recipe folded in guides, legend limited to protocols in the run, "First recorded frame" button name, corrected cable hint, consistent device labels. Armed tool/placing already reset on lab load (store.js load). Smoke tests cover grouping, legend, button name and the folded recipe.
+
+## Phase 4a: routing core (branch `parity/p4a-routing`)
+
+- **ACL sequence numbers and hit counters**: done. Spec `seq` per rule (default 10, 20, ...), `NN permit|deny ...` / `no NN` / `ip access-list resequence` / `ip access-list extended NAME` (own rule syntax), per-rule match counters in `show access-lists` ("(N matches)") and `clear access-list counters [NAME]`. The engine's per-rule counts are compared with nftables counters after every action in `validate/acl` (12/12). Gaps: classic wildcard syntax (`host`, `eq`) inside `ip access-list extended`, `ip access-list standard`, named-list remarks.
+- **Routed switch ports**: done (see CHANGELOG). Validated by `validate/intervlan` network `routed`. Gap: OSPF/RIP on a switch's interfaces (a Layer 3 switch has static routes only), real gear keeps L2 settings across `no switchport`.

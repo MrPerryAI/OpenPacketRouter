@@ -128,7 +128,6 @@ test("trunk edits and show, VLAN names, and forwarding on the existing L3 switch
   assert.deepEqual(row.allowed, [20,31]);
   assert.equal(row.nativeAllowed, false);
   assert.deepEqual(s.exec("do show interfaces switchport " + p + " | json").json.map(r => [r.administrativeMode, r.operationalMode]), [["trunk", "trunk"]]);
-  assert.match(s.exec("no switchport").output, /routes through VLAN interfaces/);
   assert.equal(b.spec().nodes.find(n => n.name === device).ipRouting, false);
   assert.match(roundTrip(b, device), /no ip routing/);
   apply(s, "switchport trunk allowed vlan all");
