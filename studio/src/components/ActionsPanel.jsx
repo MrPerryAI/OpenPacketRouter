@@ -32,6 +32,8 @@ function useTestEndpoints(S, ipv6) {
 
 export function TestBadge() { return <b className="test-badge">This test</b>; }
 
+/** The one quick-ping control, in the playback bar next to the mode switch (Realtime and Simulation), so it is on screen at laptop heights.
+ *  Pick the two ends (IPv4 and IPv6 addresses), Send test packet, then Follow this test / Only this test. Native form controls: Tab, Enter. */
 export function QuickPing({S}) {
   const {nodes, from, targets, dst, setSrc, setDst} = useTestEndpoints(S, true);
   const why = nodes.length < 2 ? "Add two devices with IP interfaces to send a ping." :
@@ -48,7 +50,7 @@ export function QuickPing({S}) {
         {!dst && <option value="">No address available</option>}
         {targets.map(t => <option key={t.key} value={t.key}>{t.dev} ({t.ip})</option>)}
       </select></label>
-      <button type="submit" disabled={!!why} aria-describedby={why ? "quickTestWhy" : undefined}>Send test packet</button>
+      <button type="submit" id="testPacket" className="test-packet" disabled={!!why} aria-describedby={why ? "quickTestWhy" : undefined}>Send test packet</button>
       {why && <small id="quickTestWhy">{why}</small>}
     </form>
     {S.followedTest && <span className="quick-test" role="group" aria-label={`Following test ${S.followedTest.k + 1}`}>

@@ -125,8 +125,7 @@ rogue switch SW3.
 Tab moves between devices and cables (a skip link jumps to the map). On a device, Enter selects it, C opens its console and the arrow
 keys move it. On a narrow screen the columns stack below the map and the project buttons fold into one **Project** menu.
 
-The playback bar (Realtime / Simulation switch, step and play controls, and **Test connectivity**, which sends one ping between the first two
-devices that have an address) sticks to the bottom of the window beside the map on laptops, so it is on screen without scrolling. The
+The playback bar (Realtime / Simulation switch, the **Send test packet** quick ping with its From and To pickers, and the step and play controls) sticks to the bottom of the window beside the map on laptops, so it is on screen without scrolling. The
 Simulation event list is resized by dragging its handle, by the **+** and **-** buttons, or with the arrow keys on the handle. On a phone the
 front panel of a hardware model scrolls sideways inside its box so every port stays at least 24 px wide.
 
@@ -192,7 +191,7 @@ Studio uses the browser download or file picker for each method the desktop brid
 
 ## Quick ping and test playback
 
-Beside **Realtime** and **Simulation**, choose a **From** device and a **To**
+In the playback bar, beside **Realtime** and **Simulation** (in both modes, and visible without scrolling on a laptop), choose a **From** device and a **To**
 device address from the map's devices. Select **Send test packet** to send one
 ping. The destination list includes IPv4 and usable IPv6 addresses, including
 addresses learned automatically. Link-local IPv6 is offered when the source

@@ -685,8 +685,9 @@ html { scroll-padding-bottom: 7.5rem; }   /* a focused control is never hidden b
   background: var(--opr-body); box-shadow: 0 -8px 10px -8px rgba(16, 24, 40, .28); }
 .play-dock:has(:focus-visible) { z-index: 21; }
 .play-dock .player { border-top: 1px solid var(--opr-line); }
-.test-packet { border-color: var(--opr-accent); color: var(--opr-accent); font-weight: 600; margin-right: 8px; }
+.test-packet { border-color: var(--opr-accent); color: var(--opr-accent); font-weight: 600; }
 .test-packet:disabled { opacity: .6; cursor: default; }
+.player .quick-test, .sim-controls .quick-test { margin-right: 8px; }
 .cable-hit { stroke-width: 24px; }   /* at least 24 px wide to click or touch */
 .sim-resize { display: flex; align-items: center; gap: 8px; }
 .sim-resize .sim-grip { flex: 1; height: 24px; cursor: ns-resize; }
@@ -705,7 +706,7 @@ html { scroll-padding-bottom: 7.5rem; }   /* a focused control is never hidden b
   .project-files > * { flex: 1 1 auto; text-align: center; }
   .stage .tools { gap: 6px; padding: 6px; }
   .player > * { max-width: 100%; }
-  .player .test-packet { margin-right: 0; }
+  .player .quick-test, .sim-controls .quick-test { margin-right: 0; max-width: 100%; }
   .sim-controls .speed { flex: 1 1 100%; }
   .sim-controls .speed input { width: 100%; flex: 1; }
   .fp-scroll { overflow-x: auto; }

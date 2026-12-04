@@ -1838,12 +1838,13 @@ try {
     for (const mode of ["realtime", "sim"]) {
       if (mode === "sim") await lp.evaluate(() => window.studio.setMode("sim"));
       await lp.evaluate(() => scrollTo(0, 0));
-      const seen = await Promise.all([onScreen('[role=radio][aria-checked=true]'), onScreen("#play"), onScreen("#testPacket")]);
-      check(seen.every(Boolean), `${w}x${h} ${mode}: the mode switch, playback controls and Test connectivity are on screen without scrolling`, seen.join());
+      const seen = await Promise.all([onScreen('[role=radio][aria-checked=true]'), onScreen("#play"), onScreen('form[aria-label="Quick ping"]'), onScreen("#testPacket")]);
+      check(seen.every(Boolean), `${w}x${h} ${mode}: the mode switch, playback controls and the one quick-ping control (From, To, Send test packet) are on screen without scrolling`, seen.join());
+      check(await lp.locator('form[aria-label="Quick ping"]').count() === 1 && await lp.getByRole("button", {name: /Test connectivity/}).count() === 0, `${w}x${h} ${mode}: there is exactly one quick-ping control`);
     }
     const before = await lp.evaluate(() => window.studio.S.actions.length);
     await lp.click("#testPacket");
-    check(await lp.evaluate(() => window.studio.S.actions.length) === before + 1 && await lp.evaluate(() => window.studio.S.actions.at(-1).do) === "ping", `${w}x${h}: Test connectivity adds one ping to the actions`);
+    check(await lp.evaluate(() => window.studio.S.actions.length) === before + 1 && await lp.evaluate(() => window.studio.S.actions.at(-1).do) === "ping", `${w}x${h}: Send test packet adds one ping to the actions`);
   }
   for (const [w, h] of [[390, 844], [320, 640]]) {
     const ph = page; await ph.setViewportSize({width: w, height: h});
