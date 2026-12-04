@@ -1618,6 +1618,46 @@ try {
   check(await splitH() > h2 && +await grip.getAttribute("aria-valuenow") === await splitH(), "ArrowUp on the resize separator makes the event list taller and reports its height");
   await page.evaluate(() => window.studio.setMode("realtime"));
 
+  // Contrast, colour independence and messages (WP9)
+  {
+    await page.goto(BASE + "?lab=loop-with-stp"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+    const lum = hex => { const c = hex.trim().replace("#", "").match(/../g).map(x => parseInt(x, 16) / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+    const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + .05) / (lo + .05); };
+    const vars = await page.evaluate(() => Object.fromEntries(["--opr-forwarding", "--opr-blocked", "--opr-learning", "--opr-disabled", "--opr-focus", "--opr-focus-halo"].map(v => [v, getComputedStyle(document.documentElement).getPropertyValue(v)])));
+    const lows = ["--opr-forwarding", "--opr-blocked", "--opr-learning", "--opr-disabled"].filter(v => ratio(vars[v], "#ffffff") < 3);
+    check(!lows.length, "port state colours reach 3:1 against the white map", lows.map(v => `${v} ${ratio(vars[v], "#ffffff").toFixed(2)}`).join() || "all >= 3");
+    check(ratio(vars["--opr-focus"], "#ffffff") >= 7 && ratio(vars["--opr-focus"], "#f3f6f6") >= 7, "the focus ring colour is dark enough for light surfaces (two-tone: dark outline, white inner halo)", ratio(vars["--opr-focus"], "#ffffff").toFixed(1));
+    await page.focus("#newBlank"); await page.keyboard.press("Shift+Tab"); await page.keyboard.press("Tab");
+    check(await page.evaluate(() => { const c = getComputedStyle(document.activeElement); return c.outlineStyle === "solid" && parseFloat(c.outlineWidth) >= 2 && /255, 255, 255/.test(c.boxShadow); }), "a keyboard-focused control has a dark outline with a white inner ring");
+    const glyphs = await page.evaluate(() => ({blocked: document.querySelectorAll(".port-dot.blocking").length, mark: document.querySelectorAll(".port-glyph.blocking").length, fwd: document.querySelectorAll(".port-glyph.forwarding").length}));
+    check(glyphs.blocked > 0 && glyphs.mark === glyphs.blocked && glyphs.fwd === 0, "a blocked port light carries a cross mark, not only a colour", JSON.stringify(glyphs));
+    check(await page.getAttribute("#errors", "role") === "alert", "the error strip is an alert");
+    // a refused edit in the side panel says so next to the field
+    await page.evaluate(() => window.studio.select("PC1"));
+    const addr = page.locator('input[data-f="addr"]').first();
+    if (await addr.count()) {
+      await addr.fill("999.1.1.1"); await addr.press("Enter");
+      const field = page.locator('input[data-f="addr"]').first(), msg = page.locator(".field-err");
+      check(await msg.count() === 1 && await msg.getAttribute("role") === "alert" && (await msg.textContent()).length > 5, "a refused address says why, next to the field", await msg.textContent().catch(() => ""));
+      check(await field.getAttribute("aria-invalid") === "true" && await field.getAttribute("aria-describedby") === await msg.getAttribute("id"), "the refused field is aria-invalid and described by that message");
+    } else check(false, "the device panel shows an address field to edit");
+    await page.goto(BASE + "?lab=routed-lan-dns"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+    await page.click("#step"); await page.click(".packet-token.current", {force: true});
+    const kind = await page.locator(".pdu-kind").evaluate(el => { const c = getComputedStyle(el); return {fg: c.color, bg: c.backgroundColor}; });
+    const toRgb = col => { const m = col.match(/[\d.]+/g).map(Number); return col.startsWith("color(") ? m.slice(0, 3).map(v => v * 255) : m.slice(0, 3); };
+    const L = c => { const v = c.map(x => x / 255).map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
+    const kr = (() => { const [hi, lo] = [L(toRgb(kind.fg)), L(toRgb(kind.bg))].sort((x, y) => y - x); return (hi + .05) / (lo + .05); })();
+    check(kr >= 4.5, "the protocol badge in the inspector has text contrast of 4.5:1 or better", `${kr.toFixed(2)} ${kind.fg} on ${kind.bg}`);
+    await page.click(".pdu-close");
+    // autoplay does not chatter: the counter and step text are silent while it runs, and one line says where it stopped
+    await page.evaluate(() => window.studio.setMode("sim")); await page.waitForSelector("#simDetail");
+    await page.click("#play");
+    check(await page.getAttribute("#counter", "aria-live") === "off" && await page.getAttribute("#simDetail", "aria-live") === "off", "while auto-play runs, the frame counter and step text are not live regions");
+    await page.click("#play"); await page.waitForFunction(() => /Paused/.test(document.querySelector("#pauseNote").textContent)).catch(() => {});
+    check(await page.getAttribute("#counter", "aria-live") === "polite" && /^Paused at frame \d+ of \d+/.test(await page.textContent("#pauseNote")), "when it stops, one status line says where it stopped", await page.textContent("#pauseNote"));
+    await page.evaluate(() => window.studio.setMode("realtime"));
+  }
+
   // a spec with an error is reported, not thrown
   const bad = await page.evaluate(() => { const ok = window.studio.load({nodes: [{name: "X", kind: "toaster"}], links: []});
     return {ok, text: document.querySelector("#errors").textContent}; });

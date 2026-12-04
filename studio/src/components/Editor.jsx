@@ -1,6 +1,6 @@
 // Topology editor: the palette above the map (add / cable / delete) and the per-device edit form used by the device panel.
-import {useEffect, useRef} from "react";
-import {useStore, armPlace, placeDevice, setDeviceModel, setTool, toolHint, editField, deleteNode, showErrors} from "../store.js";
+import {useEffect, useId, useRef, useState} from "react";
+import {useStore, getState, armPlace, placeDevice, setDeviceModel, setTool, toolHint, editField, deleteNode, showErrors} from "../store.js";
 import {cabledPorts} from "../editor.js";
 import {CablePalette} from "./Cables.jsx";
 import {MODELS, modelNames} from "../../../engine/src/models.js";
@@ -35,15 +35,24 @@ export function Toolbar() {
   </div>;
 }
 
-/** A text field that commits on the browser's native `change` (Enter or leaving the field). A refused edit puts the old text back. */
+/** A text field that commits on the browser's native `change` (Enter or leaving the field). A refused edit puts the old text back, marks the field
+ *  invalid and says why right next to it (the same text is in the error strip above the map). */
 function Field({field, name, value, onCommit, ...rest}) {
-  const ref = useRef(null), commit = useRef(onCommit); commit.current = onCommit;
+  const ref = useRef(null), commit = useRef(onCommit), msgId = useId(), [bad, setBad] = useState("");
+  commit.current = onCommit;
   useEffect(() => {
     const el = ref.current;
-    const on = () => { try { if (commit.current(el.value) === false) el.value = value; } catch (e) { showErrors([e.message]); el.value = value; } };
+    const refuse = why => { el.value = value; setBad(why || "That value was not accepted, so the old one is back."); };
+    const on = () => {
+      try { if (commit.current(el.value) === false) refuse(getState().errors[0]); else setBad(""); }
+      catch (e) { showErrors([e.message]); refuse(e.message); }
+    };
     el.addEventListener("change", on); return () => el.removeEventListener("change", on);
   });   // every render: the input element is replaced when its key changes
-  return <input ref={ref} defaultValue={value} data-f={field} {...rest} key={`${name}:${value}`} />;
+  return <>
+    <input ref={ref} defaultValue={value} data-f={field} {...rest} key={`${name}:${value}`} aria-invalid={bad ? true : undefined} aria-describedby={bad ? msgId : undefined} onInput={() => bad && setBad("")} />
+    {bad && <small id={msgId} className="field-err" role="alert">{bad}</small>}
+  </>;
 }
 
 export function EditForm({n, spec}) {

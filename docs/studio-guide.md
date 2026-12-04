@@ -129,6 +129,11 @@ devices that have an address) sticks to the bottom of the window beside the map 
 Simulation event list is resized by dragging its handle, by the **+** and **-** buttons, or with the arrow keys on the handle. On a phone the
 front panel of a hardware model scrolls sideways inside its box so every port stays at least 24 px wide.
 
+Colour is never the only signal. A blocked or down port light carries a cross, a listening, learning or unplugged one a bar, and the
+legend says so; the focus ring is dark with a white inner ring so it shows on any surface. A refused edit in the side panel is marked
+invalid and explained next to its field, and error messages are announced. While auto-play runs the frame counter and step text stay
+silent for screen readers; one line says where it stopped.
+
 Floating windows manage focus. Opening a device window, the console, the frame inspector or the port picker moves focus into it, and
 closing it (Escape or its close button) puts focus back where it was. Tab strips (device window, console) and the Realtime / Simulation
 switch are one tab stop: use Left and Right (Home and End on the tab strips) to move and select; Tabs link to their panels.

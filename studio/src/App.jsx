@@ -42,7 +42,7 @@ export default function App() {
     <main>
       <section className="stage">
         <div id="title" className="title">{spec ? (spec.name || S.name || "Untitled network") : ""}{spec && spec.about && <small>{spec.about}</small>}</div>
-        <div id="errors" className="errors" hidden={!S.errors.length}>{S.errors.join("\n")}</div>
+        <div id="errors" className="errors" role="alert" hidden={!S.errors.length}>{S.errors.join("\n")}</div>
         <EditorBar />
         <NetMap />
         <Playback />

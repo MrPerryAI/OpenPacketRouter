@@ -705,3 +705,23 @@ html { scroll-padding-bottom: 7.5rem; }   /* a focused control is never hidden b
   .dw-window { min-width: 0; }
   .sim-table { min-width: 0; }
 }
+
+/* === contrast, colour independence and messages (WP9) === */
+:root {
+  --opr-focus: #0b2a3a; --opr-focus-halo: #ffffff;   /* the focus ring is two tones: dark outside, white inside, so it shows on light and dark surfaces alike (3:1 or better) */
+  --opr-forwarding: #067647; --opr-blocked: #d92d20; --opr-learning: #b54708; --opr-disabled: #667085;   /* port states: 3:1 or better against the white map */
+}
+:focus-visible { outline: 3px solid var(--opr-focus); outline-offset: 2px; box-shadow: 0 0 0 2px var(--opr-focus-halo); }
+.console :focus-visible, .dw-terminal :focus-visible { outline-color: #ffe08a; box-shadow: 0 0 0 1px #0c111d; }
+.port-dot.disabled, .port-dot.down { fill: #667085; }
+.port-glyph { fill: none; stroke: #fff; stroke-width: 1.5; stroke-linecap: round; pointer-events: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+/* protocol badge: dark text on a pale tint, the protocol colour as an edge, so the text never depends on the (mid-tone) protocol colour */
+.pdu-kind { background: color-mix(in srgb, var(--c) 16%, #fff); color: #1d2433; border: 1px solid var(--c); border-left-width: 6px; }
+.legend i.sw { position: relative; color: #fff; font: 700 10px/10px system-ui, sans-serif; text-align: center; }
+.legend i.sw.blocked::after { content: "\00d7"; }   /* cross: blocked */
+.legend i.sw.learning::after { content: "\2212"; }   /* bar: listening or learning */
+.field-err { display: block; flex-basis: 100%; color: #b42318; font-weight: 600; font-size: 12px; }
+.edit label:has(.field-err) { flex-wrap: wrap; }
+.edit input[aria-invalid="true"] { border-color: #b42318; border-width: 2px; }
+.errors { color: #7a271a; }

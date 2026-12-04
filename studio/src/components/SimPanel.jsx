@@ -33,7 +33,7 @@ export function SimControls({S, lead}) {
     </span>
     <span className="seg-group" role="group" aria-label="Fast forward"><button type="button" id="ff10" title="Move the paused network 10 simulated seconds ahead at once" onClick={() => fastForward(10)}>+10 s</button>
       <button type="button" id="ff60" title="Move the paused network 60 simulated seconds ahead at once" onClick={() => fastForward(60)}>+60 s</button></span>
-    <span id="counter" className="counter" aria-live="polite">Frame {pos}</span>
+    <span id="counter" className="counter" aria-live={S.playing ? "off" : "polite"}>Frame {pos}</span>
     <span id="netClock" className="counter" title="Simulated time of the network (paused here: Forward moves it one event)">{`t = ${S.clock.t.toFixed(3)} s`}</span>
   </div>;
 }
@@ -195,7 +195,7 @@ function StepDetail({S}) {
   const a = S.sim.actions[st.action], next = S.sim.steps[S.step + 1];
   const notes = st.notes.concat(a && (!next || next.action !== st.action) ? a.tail : []);
   const here = notes.filter(e => e.node === st.from), other = notes.filter(e => e.node !== st.from);
-  return <div id="simDetail" className="sim-detail" aria-live="polite">
+  return <div id="simDetail" className="sim-detail" aria-live={S.playing ? "off" : "polite"}>
     <div className="sd-head"><h3>Step {S.step + 1}</h3><span className="proto"><i style={{background: pktVar(st.kind)}} />{kindName(st.kind)}</span>
       <button type="button" id="inspectBtn" onClick={() => inspectStep(S.step)}>Inspect PDU</button></div>
     <div className="sd-sec"><h4>At device <b>{st.from}</b></h4>

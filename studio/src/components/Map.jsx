@@ -138,6 +138,7 @@ function ConsoleCable({S, g, c, i}) {
   </g>;
 }
 
+const PORT_GLYPH = {blocking: "M-2 -2L2 2M2 -2L-2 2", blocked: "M-2 -2L2 2M2 -2L-2 2", fault: "M-2 -2L2 2M2 -2L-2 2", listening: "M-2.2 0H2.2", learning: "M-2.2 0H2.2", down: "M-2.2 0H2.2"};   // cross: blocked or down, bar: listening, learning or unplugged, none: forwarding
 /** The port light and name tag at one end of a cable, just outside the device. */
 function PortEnd({S, g, end, side}) {
   const u = side === "a" ? g.uA : g.uB, ex = side === "a" ? g.exA : g.exB, P = side === "a" ? g.A : g.B;
@@ -151,6 +152,7 @@ function PortEnd({S, g, end, side}) {
   return <>
     <circle className={`port-dot port-light ${st}`} cx={P.x + u.x * lightD} cy={P.y + u.y * lightD} r={4.6} data-port={`${end.node}:${end.iface}`} data-state={stc}>
       <title>{`${end.node} ${end.iface}: ${fault || ls.admin ? label : n && n.kind !== "switch" && !cut ? "up" : label}`}</title></circle>
+    {PORT_GLYPH[st] && <path className={`port-glyph ${st}`} d={PORT_GLYPH[st]} transform={`translate(${P.x + u.x * lightD},${P.y + u.y * lightD})`} />}   {/* a mark inside the light, so the state is not told by colour alone */}
     {show && <g className="port-tag" transform={`translate(${P.x + u.x * tagD},${P.y + u.y * tagD})`}>
       <rect x={-tw / 2} y={-6.5} width={tw} height={13} rx={4} /><text y={3.2} textAnchor="middle">{tag}</text></g>}
   </>;
