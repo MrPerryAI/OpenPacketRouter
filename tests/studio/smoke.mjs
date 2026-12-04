@@ -1571,6 +1571,53 @@ try {
   check(ph && ph.kind === "host" && ph.name === "PH1" && ph.ifaces === undefined, "the + IP phone button adds a phone with no interfaces", JSON.stringify(ph));
   check(!(await page.$$eval('select[data-model="host"] option', o => o.map(x => x.value))).includes("IP-PHONE"), "the Host model menu does not list the phone (it has its own button)");
 
+  // Layout for laptops and phones (WP7): the controls stay on screen, nothing overflows the page, touch targets are big enough.
+  for (const [w, h] of [[1280, 720], [1366, 768]]) {
+    const lp = page; await lp.setViewportSize({width: w, height: h});
+    await lp.goto(BASE + "?lab=routed-lan-dns"); await lp.waitForFunction(() => document.body.dataset.ready === "1");
+    const onScreen = sel => lp.locator(sel).evaluate(el => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth && r.width > 0; });
+    for (const mode of ["realtime", "sim"]) {
+      if (mode === "sim") await lp.evaluate(() => window.studio.setMode("sim"));
+      await lp.evaluate(() => scrollTo(0, 0));
+      const seen = await Promise.all([onScreen('[role=radio][aria-checked=true]'), onScreen("#play"), onScreen("#testPacket")]);
+      check(seen.every(Boolean), `${w}x${h} ${mode}: the mode switch, playback controls and Test connectivity are on screen without scrolling`, seen.join());
+    }
+    const before = await lp.evaluate(() => window.studio.S.actions.length);
+    await lp.click("#testPacket");
+    check(await lp.evaluate(() => window.studio.S.actions.length) === before + 1 && await lp.evaluate(() => window.studio.S.actions.at(-1).do) === "ping", `${w}x${h}: Test connectivity adds one ping to the actions`);
+  }
+  for (const [w, h] of [[390, 844], [320, 640]]) {
+    const ph = page; await ph.setViewportSize({width: w, height: h});
+    await ph.goto(BASE + "?lab=switch-hardware"); await ph.waitForFunction(() => document.body.dataset.ready === "1");
+    const overflow = () => ph.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    check(await overflow() <= 0 && await ph.locator("details.project-menu summary").isVisible(), `${w} px: the project buttons fold into one Project menu and the page does not scroll sideways`, String(await overflow()));
+    await ph.evaluate(() => window.studio.setMode("sim")); await ph.waitForSelector("#simEvents");
+    check(await overflow() <= 0 && await ph.locator("#simEvents").evaluate(el => el.scrollWidth >= el.clientWidth), `${w} px: the Simulation table stays inside its own scrolling box`, String(await overflow()));
+    await ph.evaluate(() => window.studio.setMode("realtime"));
+    await ph.evaluate(() => window.studio.openDeviceWindow("SW1", "Physical")); await ph.waitForTimeout(200);
+    const win = ph.getByRole("dialog", {name: "SW1 device window"});
+    const ports = await win.locator(".port-g .hit").evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
+    check(ports.length > 0 && ports.every(([pw, phh]) => pw >= 24 && phh >= 24), `${w} px: every front-panel port is at least 24 x 24 CSS px`, JSON.stringify(ports.slice(0, 3)));
+    await win.getByRole("tab", {name: "Config"}).click();
+    const wb = await win.evaluate(el => { const r = el.getBoundingClientRect(); return [...el.querySelectorAll("*")].filter(e => !e.closest("pre, table, .fp-scroll") && e.getBoundingClientRect().width && e.getBoundingClientRect().right > r.right + 1).length; });
+    check(wb === 0 && await overflow() <= 0, `${w} px: the device window form wraps inside the window`, String(wb));
+  }
+  await page.setViewportSize({width: 1440, height: 950});
+  // the event list height: buttons and arrow keys, not only the drag handle
+  await page.goto(BASE + "?lab=routed-lan-dns"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await page.evaluate(() => window.studio.setMode("sim")); await page.waitForSelector("#simEvents");
+  const splitH = () => page.locator(".sim-split").evaluate(el => Math.round(el.getBoundingClientRect().height));
+  const h0 = await splitH();
+  await page.locator("#simTaller").click();
+  const h1 = await splitH();
+  await page.locator("#simShorter").click(); await page.locator("#simShorter").click();
+  const h2 = await splitH();
+  check(h1 > h0 && h2 < h0, "the + and - buttons resize the event list", `${h2} < ${h0} < ${h1}`);
+  const grip = page.getByRole("separator", {name: "Height of the event list"});
+  await grip.focus(); await page.keyboard.press("ArrowUp");
+  check(await splitH() > h2 && +await grip.getAttribute("aria-valuenow") === await splitH(), "ArrowUp on the resize separator makes the event list taller and reports its height");
+  await page.evaluate(() => window.studio.setMode("realtime"));
+
   // a spec with an error is reported, not thrown
   const bad = await page.evaluate(() => { const ok = window.studio.load({nodes: [{name: "X", kind: "toaster"}], links: []});
     return {ok, text: document.querySelector("#errors").textContent}; });

@@ -1,4 +1,5 @@
 // The top bar: lab picker, open / save / share, autosave restore and the storm badge.
+import {useEffect, useState} from "react";
 import {useStore, newBlankProject, chooseLab, openSpecFile, openActionsFile, saveSpec, saveYaml, saveActions, shareLink, restoreAutosave} from "../store.js";
 
 const label = {TREE: "No loop", CIRCULATING: "Loop: broadcasts circulate", AMPLIFYING: "Broadcast storm", DECAYING: "Loop, decaying"};
@@ -20,22 +21,33 @@ function FileButton({id, children, onFile}) {
   </label>;
 }
 
+/** True on phone widths, where the project buttons fold into one "Project" menu so the map starts near the top. */
+function usePhone() {
+  const [phone, setPhone] = useState(() => matchMedia("(max-width: 700px)").matches);
+  useEffect(() => { const m = matchMedia("(max-width: 700px)"), on = () => setPhone(m.matches); m.addEventListener("change", on); return () => m.removeEventListener("change", on); }, []);
+  return phone;
+}
+
 export default function Toolbar() {
-  const S = useStore();
+  const S = useStore(), phone = usePhone();
+  const files = <>
+    <button id="newBlank" title="Start an empty project: no devices, no cables" onClick={newBlankProject}>New blank</button>
+    <FileButton id="specFile" onFile={openSpecFile}>Open spec…</FileButton>
+    <button id="saveSpec" title="Download this network as spec JSON" onClick={saveSpec}>Save spec</button>
+    <button id="saveYaml" title="Download this network as spec YAML" onClick={saveYaml}>Save YAML</button>
+    <button id="saveActions" title="Download the actions as JSON" onClick={saveActions}>Save actions</button>
+    <button id="share" title="Copy a link that opens this network and its actions (no server involved)" onClick={shareLink}>Share link</button> 
+    <button id="restore" title="Reload the network autosaved in this browser" hidden={!S.hasAutosave} onClick={restoreAutosave}>Restore autosave</button>
+    <FileButton id="actionsFile" onFile={openActionsFile}>Open actions…</FileButton>
+  </>;
   return <header className="bar">
     <h1>OpenPacketRouter <span>Studio</span></h1>
     <label>Lab <select id="examples" aria-label="Example lab" value={S.labValue} onChange={e => e.target.value !== "" && chooseLab(e.target.value)}>
       {S.examples.map((e, i) => <option key={e.id} value={String(i)}>{e.title}</option>)}
       <option value="" disabled hidden>(your file)</option>
     </select></label>
-    <button id="newBlank" title="Start an empty project: no devices, no cables" onClick={newBlankProject}>New blank</button>
-    <FileButton id="specFile" onFile={openSpecFile}>Open spec…</FileButton>
-    <button id="saveSpec" title="Download this network as spec JSON" onClick={saveSpec}>Save spec</button>
-    <button id="saveYaml" title="Download this network as spec YAML" onClick={saveYaml}>Save YAML</button>
-    <button id="saveActions" title="Download the actions as JSON" onClick={saveActions}>Save actions</button>
-    <button id="share" title="Copy a link that opens this network and its actions (no server involved)" onClick={shareLink}>Share link</button> <span id="shareMsg" role="status">{S.shareMsg}</span>
-    <button id="restore" title="Reload the network autosaved in this browser" hidden={!S.hasAutosave} onClick={restoreAutosave}>Restore autosave</button>
-    <FileButton id="actionsFile" onFile={openActionsFile}>Open actions…</FileButton>
+    {phone ? <details className="project-menu"><summary>Project</summary><div className="project-files">{files}</div></details> : files}
+    <span id="shareMsg" role="status">{S.shareMsg}</span>
     <Storm an={S.an} />
   </header>;
 }

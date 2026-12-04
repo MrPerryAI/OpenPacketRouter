@@ -122,7 +122,12 @@ rogue switch SW3.
 ## Keyboard and phones
 
 Tab moves between devices and cables (a skip link jumps to the map). On a device, Enter selects it, C opens its console and the arrow
-keys move it. On a narrow screen the columns stack below the map.
+keys move it. On a narrow screen the columns stack below the map and the project buttons fold into one **Project** menu.
+
+The playback bar (Realtime / Simulation switch, step and play controls, and **Test connectivity**, which sends one ping between the first two
+devices that have an address) sticks to the bottom of the window beside the map on laptops, so it is on screen without scrolling. The
+Simulation event list is resized by dragging its handle, by the **+** and **-** buttons, or with the arrow keys on the handle. On a phone the
+front panel of a hardware model scrolls sideways inside its box so every port stays at least 24 px wide.
 
 Floating windows manage focus. Opening a device window, the console, the frame inspector or the port picker moves focus into it, and
 closing it (Escape or its close button) puts focus back where it was. Tab strips (device window, console) and the Realtime / Simulation

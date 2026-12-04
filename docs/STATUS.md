@@ -54,6 +54,7 @@ v1.0 is a free, CLI-first teaching simulator. An item is ticked only when its pu
 - Keyboard topology editing (B1) supports placing a device from the palette, focusing it on the map, and announcing it. The topology list shows ports and links and includes a form for connecting two free, compatible ports. Browser smoke coverage builds and cables two hosts with the keyboard.
 - Keyboard event selection (M2) supports action jumps, Realtime frame buttons, and Simulation frame and group buttons. The virtualized Simulation table supports arrow keys, Home and End. Map packet tokens open the frame inspector with Enter or Space.
 - Focus management and tab semantics (M3, WP6): the inspector and port picker take focus on open and return it on close; Escape closes the front window; device-window and console tabs are tablist/tab/tabpanel with roving tabindex and Arrow/Home/End; the Realtime/Simulation switch is a one-stop radiogroup with arrow keys.
+- Layout for laptops and phones (M4, M7, WP7): the playback bar with the mode switch and a Test connectivity button sticks to the bottom beside the map; phones get a Project menu, no sideways page scroll (320 and 390 px), front-panel ports of at least 24 px, and a 24 px cable hit area; the Simulation event list resizes by buttons and arrow keys as well as drag.
 
 **H. Release prep**
 - [ ] README quick start (done), CHANGELOG (`CHANGELOG.md`, kept current) and v1.0 release notes (`docs/release-notes-v1.0.md`, draft) (no tag, npm publish or GitHub release: the owner decides) [lead]
