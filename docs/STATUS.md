@@ -196,3 +196,7 @@ Each step counts as done only when it matches real Linux (or real FRRouting) fra
 - The old cloud kernel had no IPv6 and no `netem` (they are validated in CI instead). `tbf`, `htb` and `pfifo` exist.
 - Global Playwright is available in Node via `createRequire` (see `tests/web/smoke.mjs`). Chromium 153 locally; HTML-in-Canvas needs the `--enable-blink-features=CanvasDrawElement` flag there (Edge/Chrome 157+ have it by default).
 - The session can push to `MrPerryAI/OpenPacketRouter` only (no new repos).
+
+## Studio workflow fixes
+
+- Opening an action script after opening a JSON or YAML network starts a new live run with the imported actions and announces the count. Studio smoke coverage advances the clock and checks for a ping reply in both cases.

@@ -220,3 +220,7 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - The generic switch is called "Linux virtual switch" in Studio (exact text, not title-cased).
 - DHCP option 82 (teaching model): `ip dhcp snooping information option` (on by default with snooping from the CLI), `no ...`, `... allow-untrusted`; spec `dhcpSnooping.option82` / `option82AllowUntrusted`; the switch adds circuit ID and remote ID, drops client messages that already carry it on untrusted ports, and removes it from replies. Routers drop option 82 with giaddr 0.0.0.0 unless `ip dhcp relay information trust-all` (`services.dhcpRelayTrustAll`). `show ip dhcp snooping` reports it. Specs without `option82` (older specs, the Linux-validated scenario) are unchanged.
 - An ARP access list that a VLAN's `ip arp inspection filter` still names can be deleted; the filter stays and matches nothing.
+
+### Studio workflow
+
+- **Open actions…** now starts a new live run with the imported script and reports how many actions were loaded.

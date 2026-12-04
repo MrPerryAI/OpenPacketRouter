@@ -499,6 +499,33 @@ try {
   await page.waitForFunction(() => window.studio.S.spec.nodes.length === 2);
   check(await page.evaluate(() => window.studio.S.spec.nodes[1].ifaces.eth0) === "10.0.0.1/24", "a YAML spec opens like a JSON one");
 
+  // Import a script into a cold live run through the toolbar, then advance it through playback.
+  await page.evaluate(() => { window.__oprWarmStart = false; });
+  const importSpec = {
+    version: 1, name: "Actions import",
+    nodes: [{name: "PC1", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}, {name: "PC2", kind: "host", ifaces: {eth0: "10.0.0.2/24"}}],
+    links: [["PC1:eth0", "PC2:eth0"]]
+  };
+  const importYaml = await page.evaluate(spec => window.studio.dumpYaml(spec), importSpec);
+  const script = [{do: "ping", src: "PC1", dst: "10.0.0.2", count: 1, at: 2}, {do: "wait", seconds: 1}];
+  for (const [format, specText] of [["json", JSON.stringify(importSpec)], ["yaml", importYaml]]) {
+    const name = `import.${format}`;
+    await page.setInputFiles("#specFile", {name, mimeType: `text/${format}`, buffer: Buffer.from(specText)});
+    await page.waitForFunction(name => window.studio.S.name === name, name);
+    await page.setInputFiles("#actionsFile", {name: "ping.actions.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(script))});
+    await page.waitForFunction(() => window.studio.S.actions.length === 2);
+    check(await page.locator('#actionsMsg[role="status"]').textContent() === "2 actions loaded" &&
+      await page.locator('#actions [data-scheduled="2"]').count() === 1 &&
+      !/No actions yet/.test(await page.textContent("#actions")),
+      `${format}: Open actions announces the count and lists both scheduled actions`);
+    await page.click("#ff60");
+    check(await page.locator("#actions li[data-action]").count() === 2 &&
+      await page.evaluate(() => window.studio.S.sim.steps.some(s =>
+        s.action === 0 && s.kind === "icmp" && s.from === "PC2" && s.to === "PC1" && /echo reply/.test(s.desc))),
+      `${format}: advancing the clock runs both imported actions and records the ping reply`);
+  }
+  await page.evaluate(() => { window.__oprWarmStart = true; });
+
   // panels for newer engine features
   // student guides: every lab with a README shows it, commands get run buttons that reach the console
   const safe = await page.evaluate(() => window.studio.renderGuide("<script>x</script> [a](javascript:alert(1)) [b](https://x.test) [ok](other.md) `show ip route`", ["R"], "R"));

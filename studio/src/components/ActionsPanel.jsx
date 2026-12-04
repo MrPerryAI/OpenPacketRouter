@@ -81,7 +81,7 @@ export function Actions() {
   return <section>
     <h2>Actions</h2>
     <ol id="actions" className="actions">
-      {!sim || !sim.actions.length ? <li className="hint">No actions yet: use Add PDU below, or open an actions file.</li> : sim.actions.map((a, k) => {
+      {!sim || (!sim.actions.length && !sim.scheduled) ? <li className="hint">No actions yet: use Add PDU below, or open an actions file.</li> : sim.actions.map((a, k) => {
         const ok = a.result && (a.result.ok || a.result.reached || a.action.do === "udpBurst");
         const neutral = !["ping", "traceroute", "dns", "dhcp", "tcp"].includes(a.action.do);   // wait, link, reads: nothing that can fail
         const n = a.count ?? (a.last - a.first + 1);   // a PDU in flight counts its own frames: other traffic is interleaved with them

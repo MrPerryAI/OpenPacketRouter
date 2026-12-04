@@ -20,7 +20,7 @@ import * as M from "../../cli/src/model.js";
 
 let state = {hidden: new Set(), sessions: new Map(), console: null, focusTick: 0, tick: 0, spec: null, actions: [], name: "", cut: new Set(), sim: null, an: null, pos: {}, shut: new Set(),
   step: -1, playing: false, speedExp: 0, speed: 1, selected: null, errors: [], tool: "select", placing: null, pending: null, cableType: "auto", picker: null, serialAsk: null, selCable: null, cableMsg: "", examples: [], labValue: "", guide: null, badge: [],
-  shareMsg: "", hasAutosave: false, ready: false,
+  shareMsg: "", actionsMsg: "", hasAutosave: false, ready: false,
   models: {switch: "S24", router: "R2", host: "PC", server: "SERVER"},   // the hardware model the palette gives a new device of each kind ("" = generic: ports appear as you cable)
   follow: false, clock: {running: false, scale: 1, lagging: false, t: 0},   // follow: the frame shown is the newest one as it happens (Realtime)
   ...simInit()};   // simulation mode: mode, simMs, inspect
@@ -109,7 +109,7 @@ export function load(spec, actions = [], name = "") {
   loading = true;
   for (const console of state.sessions.values()) disposeConsole(console);
   backend.resetManagement();
-  set({spec, actions: errs.length ? [] : actions, name, cut: new Set(), selected: null, selCable: null, pending: null, picker: null, serialAsk: null, cableMsg: "", sessions: new Map(), console: null, guide: null, badge: validatedAgainst(spec),
+  set({spec, actions: errs.length ? [] : actions, actionsMsg: "", name, cut: new Set(), selected: null, selCable: null, pending: null, picker: null, serialAsk: null, cableMsg: "", sessions: new Map(), console: null, guide: null, badge: validatedAgainst(spec),
     pos: savedLayout(spec) || autoLayout(spec)});   // a guide belongs to the example it came with; loadExample shows it again
   rebuildLive(); loading = false;
   return true;
@@ -186,9 +186,15 @@ export async function openSpecFile(file) {
   catch (err) { showErrors([`${file.name}: ${err.message}`]); }
 }
 export async function openActionsFile(file) {
-  try { const a = parseData(await readFile(file), file.name); if (state.spec) { const vs = validateActions(a, state.spec);
-    if (!vs.ok) showErrors(vs.errors.map(x => `actions ${x.path}: ${x.message}`)); else { showErrors([]); set({actions: a}); rerun(); } } }
-  catch (err) { showErrors([`${file.name}: ${err.message}`]); }
+  set({actionsMsg: ""});
+  try {
+    const actions = parseData(await readFile(file), file.name);
+    if (!state.spec) return;
+    const v = validateActions(actions, state.spec);
+    if (!v.ok) return showErrors(v.errors.map(e => `actions ${e.path}: ${e.message}`));
+    showErrors([]);
+    if (rebuildLive(actions)) set({actionsMsg: `${actions.length} action${actions.length === 1 ? "" : "s"} loaded`});
+  } catch (err) { showErrors([`${file.name}: ${err.message}`]); }
 }
 export const chooseLab = i => { const ex = state.examples[+i]; if (!ex) return; set({labValue: String(i)}); loadExample(ex).catch(e => showErrors([String(e)])); };
 
@@ -215,15 +221,25 @@ live.onTrim(({trimmed}) => {   // older frames were dropped from the ring: every
   set({step: Math.max(-1, state.step - trimmed), ...(pin !== null && pin !== undefined ? {inspect: {pin: pin - trimmed >= 0 ? pin - trimmed : null}} : {})});
 });
 
-/** Start the project's network from the spec and run its scripted actions on it (loading a lab, or a change that cannot be applied to a running network). */
-function rebuildLive() {
+function abortRebuiltProbes() {
+  for (const c of state.sessions.values()) if (c.cli.busy) {
+    c.cli.abort();
+    c.log += "The network was rebuilt: the running ping or traceroute was stopped.\n";
+  }
+}
+
+/** Start the project's network from the spec and schedule its scripted actions from the beginning. */
+function rebuildLive(actions = state.actions) {
   stop();
-  try { live.setScript(state.actions); live.build(state.spec, state.actions, state.cut, {warm: warmStart()}); }
-  catch (e) { showErrors([String(e.message || e)]); }
-  set({step: -1, inspect: null, follow: false});   // a loaded lab starts at the beginning of its history; "Live" follows the newest frame
+  try { live.build(state.spec, actions, state.cut, {warm: warmStart()}); }
+  catch (e) { showErrors([String(e.message || e)]); return false; }
+  abortRebuiltProbes();   // any console probe belonged to the old network
+  live.setScript(actions);
+  set({actions, step: -1, inspect: null, follow: false});   // start at the beginning of the run; "Live" follows the newest frame
   syncLive(true);
   if (state.mode === "realtime") live.start();
   if (!loading) autosave();
+  return true;
 }
 
 /** Make the running network match the project (a configuration edit, a cable cut or restored). The network is not rebuilt unless its shape changed. */
@@ -232,7 +248,7 @@ export function rerun() {
   try { live.setScript(state.actions); r = live.reconcile(state.spec, state.cut); }
   catch (e) { showErrors([String(e.message || e)]); return; }
   if (r.rebuilt) {
-    for (const c of state.sessions.values()) if (c.cli.busy) { c.cli.abort(); c.log += "The network was rebuilt: the running ping or traceroute was stopped.\n"; }   // its probe is gone with the old network: never leave the console held
+    abortRebuiltProbes();
     set({step: -1, inspect: null});
     if (state.mode === "realtime") live.start();
   }

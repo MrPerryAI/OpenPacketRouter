@@ -121,3 +121,11 @@ keys move it. On a narrow screen the columns stack below the map.
 ## Making these screenshots again
 
 `node tests/studio/shots.mjs` rewrites the pictures in `docs/img/studio/` from the current Studio.
+
+## Import an action script
+
+Open a JSON or YAML network with **Open spec…**, then choose its script with
+**Open actions…**. Studio confirms how many actions it loaded and starts a new
+run from the beginning with that script. The Actions panel lists the scheduled
+actions. Let the Realtime clock run or use **+10 s** or **+60 s** to advance the
+clock and see the results.

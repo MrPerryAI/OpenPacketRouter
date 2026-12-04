@@ -36,6 +36,7 @@ export default function Toolbar() {
     <button id="share" title="Copy a link that opens this network and its actions (no server involved)" onClick={shareLink}>Share link</button> <span id="shareMsg" role="status">{S.shareMsg}</span>
     <button id="restore" title="Reload the network autosaved in this browser" hidden={!S.hasAutosave} onClick={restoreAutosave}>Restore autosave</button>
     <FileButton id="actionsFile" onFile={openActionsFile}>Open actions…</FileButton>
+    <span id="actionsMsg" role="status">{S.actionsMsg}</span>
     <Storm an={S.an} />
   </header>;
 }
