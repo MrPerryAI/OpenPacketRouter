@@ -208,3 +208,12 @@ positions. The toolbar uses the same text format through the optional desktop br
 example selection, and recovery ask before replacing unsaved work. Browser recovery retains five
 recent snapshots per project, imports the legacy autosave, and lists timestamps and device counts.
 New and Open clear share hashes. The last device or cable deletion can be undone before another edit.
+
+### Studio quick ping and test playback (WP8)
+
+The mode controls provide a keyboard-operable ping with IPv4 and IPv6
+destinations from the map. Tests run on Studio's live network. Startup failures
+can show an estimated wait and offer a retry. A followed test has labeled
+frames in the event list and timeline, an **Only this test** filter, and
+**Forward** steps that skip unrelated traffic. Studio smoke coverage exercises
+a cold spanning-tree timeout and retry, IPv4 and IPv6 echo, and test filtering.

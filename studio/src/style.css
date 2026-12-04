@@ -629,3 +629,10 @@ svg .led.admin, .led.admin { fill: none; stroke: #b54708; stroke-width: 1.4; }
 .osi-step { border-left: 3px solid var(--opr-line); padding: 2px 8px; margin: 3px 0; font-size: 12px; }
 .osi-step ul { margin: 2px 0 0; padding-left: 16px; } .osi-step li { margin: 1px 0; }
 .starts { margin: 4px 0 0; padding-left: 18px; } .starts li { padding: 2px 0; } .starts input { width: 9em; margin-left: 4px; }
+
+.quick-test, .test-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.quick-test select { max-width: min(21em, 70vw); }
+.quick-test :is(button, select), .test-actions button, .test-follow { min-height: 24px; }
+.quick-test :focus-visible, .test-actions button:focus-visible, .test-follow:focus-visible { outline-color: var(--opr-accent); }
+.quick-test button[aria-pressed="true"] { border-color: currentColor; font-weight: 700; }
+.test-badge { display: inline-block; color: var(--opr-ink); background: var(--opr-body); border: 1px solid currentColor; border-radius: 3px; padding: 0 4px; margin-inline: 4px; }

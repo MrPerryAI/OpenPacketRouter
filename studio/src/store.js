@@ -24,6 +24,7 @@ let state = {hidden: new Set(), sessions: new Map(), console: null, focusTick: 0
   replacement: null, autosaves: [], undoDelete: null, deleteMsg: "", ready: false,
   models: {switch: "S24", router: "R2", host: "PC", server: "SERVER"},   // the hardware model the palette gives a new device of each kind ("" = generic: ports appear as you cable)
   follow: false, clock: {running: false, scale: 1, lagging: false, t: 0},   // follow: the frame shown is the newest one as it happens (Realtime)
+  followedTest: null, onlyTest: false,
   ...simInit()};   // simulation mode: mode, simMs, inspect
 const listeners = new Set();
 export const getState = () => state;
@@ -51,12 +52,16 @@ export function portState(S, sw, port) {
   return S.an ? S.an.ports[`${sw}:${port}`] || "forwarding" : "forwarding";
 }
 
-export const shown = (S, st) => !S.hidden.has(st.kind);
+export const isFollowedFrame = (S, st) => !!S.followedTest && st.action === S.followedTest.k;
+export const shown = (S, st) => !S.hidden.has(st.kind) && (!S.onlyTest || isFollowedFrame(S, st));
 
 /** The nearest frame after (dir 1) or before (dir -1) the current one whose protocol is not filtered out; -1 / null at the ends. */
 export function nextShown(dir) {
   const steps = state.sim.steps;
-  for (let i = state.step + dir; i >= 0 && i < steps.length; i += dir) if (shown(state, steps[i])) return i;
+  for (let i = state.step + dir; i >= 0 && i < steps.length; i += dir) {
+    const st = steps[i];
+    if (shown(state, st) && (!state.followedTest || isFollowedFrame(state, st))) return i;
+  }
   return dir < 0 ? -1 : null;
 }
 
@@ -410,7 +415,7 @@ function rebuildLive(actions = state.actions) {
   catch (e) { showErrors([String(e.message || e)]); return false; }
   abortRebuiltProbes();   // any console probe belonged to the old network
   live.setScript(actions);
-  set({actions, step: -1, inspect: null, follow: false});   // start at the beginning of the run; "Live" follows the newest frame
+  set({actions, step: -1, inspect: null, follow: false, followedTest: null, onlyTest: false});
   syncLive(true);
   if (state.mode === "realtime") live.start();
   autosave();
@@ -424,7 +429,7 @@ export function rerun(record = true) {
   catch (e) { showErrors([String(e.message || e)]); return; }
   if (r.rebuilt) {
     abortRebuiltProbes();
-    set({step: -1, inspect: null});
+    set({step: -1, inspect: null, followedTest: null, onlyTest: false});
     if (state.mode === "realtime") live.start();
   }
   syncLive(true);
@@ -468,7 +473,20 @@ export function goto(k) {
 }
 /** The learner moved through the recorded frames themselves: stop following the newest one (Realtime keeps running; "Live" follows again). */
 export function browse(k) { stop(); set({follow: false}); goto(k); }
-export function followLive() { set({follow: true}); syncLive(true); }
+export function followLive() { set({follow: true, followedTest: null, onlyTest: false}); syncLive(true); }
+export function toggleTestFollow(test) {
+  stop();
+  if (state.followedTest === test) { set({followedTest: null, onlyTest: false}); return; }
+  set({followedTest: test, follow: false});
+  if (!isFollowedFrame(state, state.sim.steps[state.step] || {})) {
+    goto(state.sim.steps.findIndex(st => isFollowedFrame(state, st) && shown(state, st)));
+  }
+}
+export function setOnlyTest(onlyTest) {
+  set({onlyTest});
+  const current = state.sim.steps[state.step];
+  if (onlyTest && (!current || !shown(state, current))) goto(state.sim.steps.findIndex(st => shown(state, st)));
+}
 export function setFilter(kind, on) {
   const hidden = new Set(state.hidden); if (on) hidden.delete(kind); else hidden.add(kind);
   set({hidden});
@@ -481,6 +499,10 @@ const interval = () => state.mode === "sim" ? state.simMs : 900 / state.speed;  
 let timer = null;
 /** One more frame at the live edge: ask the running network for its next event that puts a frame on a cable (Simulation mode's capture). */
 function captureNext() {
+  if (state.followedTest) {
+    live.stepToNextFrame({action: state.followedTest, accepts: st => shown(state, st)});
+    return nextShown(1);
+  }
   for (let k = 0; k < 400; k++) {
     if (!live.stepToNextFrame()) return null;
     const n = nextShown(1); if (n !== null) return n;
@@ -742,7 +764,7 @@ const backend = engineBackend({
   setSpec(spec) {
     const v = validateSpec(spec); if (!v.ok) return v.errors.map(e => `${e.path}: ${e.message}`);
     set({spec});
-    try { live.setScript(state.actions); const r = live.reconcile(spec, state.cut); if (r.rebuilt) { set({step: -1, inspect: null}); if (state.mode === "realtime") live.start(); } } catch (e) { return [String(e.message || e)]; }
+    try { live.setScript(state.actions); const r = live.reconcile(spec, state.cut); if (r.rebuilt) { set({step: -1, inspect: null, followedTest: null, onlyTest: false}); if (state.mode === "realtime") live.start(); } } catch (e) { return [String(e.message || e)]; }
     return [];
   },
   get cut() { return state.cut; },
@@ -990,27 +1012,48 @@ export function runInConsole(device, cmd) {
 // === simulation authoring ====================================================================================================
 // "Add PDU" and scheduled events write plain actions (the same objects an actions file holds), so the run, the guide and Save actions all see them.
 
-/** The IPv4 addresses a device answers on: [{iface, ip}] (static addresses; an interface still on DHCP has none to name until it has a lease). */
-export function addressesOf(name, S = state) {
-  const n = S.spec && S.spec.nodes.find(x => x.name === name); if (!n) return [];
-  const st = cliState(name, S), live = (st.interfaces || []).filter(i => i.address).map(i => ({iface: i.name, ip: i.address.split("/")[0]}));
-  if (live.length) return live;
-  return Object.entries(n.ifaces || {}).filter(([, v]) => /^\d/.test(v)).map(([iface, v]) => ({iface, ip: v.split("/")[0]}));
+/** Live IPv4 leases and usable IPv6 addresses. An unscoped link-local target needs an unambiguous directly connected route. */
+export function addressesOf(name, S = state, source) {
+  if (!S.spec?.nodes.some(n => n.name === name)) return [];
+  const device = live.net?.nodes.get(name), n = device?.l3 || device;
+  if (!n) return [];
+  const addresses = Object.values(n.ifaces).filter(i => i.ip).map(i => ({iface: i.name, ip: i.ip}));
+  if (!n.v6) return addresses;
+  const from = live.net.nodes.get(source), sender = from?.l3 || from;
+  for (const iface of n.v6.ifaceNames()) {
+    if (!n.ifaces[iface]) continue;
+    const local = n.v6.linkLocal(iface);
+    const ips = new Set([...n.v6.addrs.filter(a => a.iface === iface).map(a => a.ip), local]);
+    for (const ip of ips) {
+      if (!n.v6.usable(iface, ip) || /^ff/i.test(ip)) continue;
+      if (/^fe[89ab][0-9a-f]:/i.test(ip)) {
+        const route = sender?.v6?.route(ip);
+        const srcAddress = sender?.v6?.addrs.find(a => a.iface === route?.iface);
+        if (!srcAddress || route.route || sender.ifaces[route.iface]?.peer !== n.ifaces[iface] ||
+            !sender.v6.usable(route.iface, srcAddress.ip) || n.v6.route(srcAddress.ip)?.iface !== iface) continue;
+      }
+      addresses.push({iface, ip});
+    }
+  }
+  return addresses;
 }
 
 /** Append an action, run it, and jump to its first frame. Returns true when it was added. */
-export function appendAction(action) {
+export function appendAction(action, test = null) {
   const v = validateActions([action], state.spec);
   if (!v.ok) { showErrors(v.errors.map(e => `action ${e.message}`)); return false; }
   showErrors([]);
   // Simulation mode: the PDU is put on the paused network and stays in flight (each Forward moves the whole network one step); its result
   // is recorded when it ends. Realtime runs it to completion at once, as before.
-  if (state.mode === "sim" && canPause(action)) {
-    try { set({actions: [...state.actions, action]}); live.setScript(state.actions); live.inject(action); }
-    catch (e) { set({actions: state.actions.slice(0, -1)}); showErrors([String(e.message || e)]); return false; }
+  let record;
+  if ((test || state.mode === "sim") && canPause(action)) {
+    try { record = live.inject(action); }
+    catch (e) { showErrors([String(e.message || e)]); return false; }
+    if (test) record.test = test;
+    set({actions: [...state.actions, action]}); live.setScript(state.actions);
     syncLive(true); autosave();
   } else runActionsLive([action]);
-  const a = live.actions.at(-1);
+  const a = record || live.actions.at(-1);
   if (a && a.last >= a.first && !state.follow) goto(a.first);
   return true;
 }
@@ -1022,13 +1065,32 @@ function runActionsLive(list) {
 }
 
 /** "Add PDU": one test packet from a device to an address: ping, udp (a datagram that wants an answer), tcp (a connection) or http (GET over TCP). */
-export function addPdu({src, dst, proto, port, path}) {
+export function addPdu({src, dst, destination, proto, port, path}) {
   if (!src || !dst) { showErrors(["Pick a source device and a destination address."]); return false; }
   const p = Number(port);
   if (proto !== "ping" && !(Number.isInteger(p) && p >= 1 && p <= 65535)) { showErrors(["Port is a whole number from 1 to 65535."]); return false; }
   const action = proto === "ping" ? {do: "ping", src, dst} : proto === "udp" ? {do: "udp", src, dst, port: p}
     : proto === "tcp" ? {do: "tcp", src, dst, port: p} : {do: "tcp", src, dst, port: p, http: path && path.startsWith("/") ? path : "/"};
-  return appendAction(action);
+  if (proto !== "ping") return appendAction(action);
+  const readyAt = live.testReadyAt(src, destination);
+  return appendAction(action, {destination, readyAt});
+}
+
+export function startupWait(S, record) {
+  const readyAt = record.test?.readyAt;
+  if (readyAt == null || !["timeout", "no route"].includes(record.result?.error)) return null;
+  return Math.max(0, Math.ceil(readyAt - S.clock.t));
+}
+
+export function retryTest(record) {
+  const wait = startupWait(state, record);
+  if (wait == null) return;
+  if (wait) fastForward(wait);
+  const {src, dst} = record.action;
+  if (addPdu({src, dst, destination: record.test.destination, proto: "ping"}) && state.followedTest === record) {
+    const latest = live.actions.findLast(a => a.test);
+    toggleTestFollow(latest);
+  }
 }
 
 /** Set (or clear, with an empty text) the start time `at` of action `k` of the project's script. An action that has not started yet on the running network moves
@@ -1110,7 +1172,7 @@ export function jumpToKind(kind, dir = 1) {
   if (!state.sim) return false;
   stop();
   const steps = state.sim.steps;
-  for (let i = state.step + dir; i >= 0 && i < steps.length; i += dir) if (steps[i].kind === kind) {
+  for (let i = state.step + dir; i >= 0 && i < steps.length; i += dir) if (steps[i].kind === kind && (!state.onlyTest || isFollowedFrame(state, steps[i]))) {
     if (state.hidden.has(kind)) { const hidden = new Set(state.hidden); hidden.delete(kind); set({hidden}); }
     goto(i); return true;
   }

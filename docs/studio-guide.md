@@ -168,3 +168,23 @@ a value or a promise.
   throw if the read fails. Studio validates the returned text and handles replacement confirmation.
 
 Studio uses the browser download or file picker for each method the desktop bridge leaves out.
+
+## Quick ping and test playback
+
+Beside **Realtime** and **Simulation**, choose a **From** device and a **To**
+device address from the map's devices. Select **Send test packet** to send one
+ping. The destination list includes IPv4 and usable IPv6 addresses, including
+addresses learned automatically. Link-local IPv6 is offered when the source
+can reach the target on a directly connected cable. Use **Add PDU** under
+**Actions** for UDP, TCP, or HTTP.
+
+In Realtime, a ping finishes as the clock runs. In Simulation, select
+**Forward** to move it along. Select **Follow this test** on the ping's action
+or in its frame inspector to tag its frames **This test**. **Forward** then
+skips other traffic on the way to the test's next visible frame. Use
+**Only this test** to hide other traffic in the timeline or event list and
+**Stop following** to resume stepping through all visible traffic.
+
+If a ping times out while ports on the path are still starting, the action
+shows an estimate in network seconds. **Retry test** advances the network
+clock by the remaining estimate and sends the same ping again.

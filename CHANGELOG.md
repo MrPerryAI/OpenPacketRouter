@@ -227,3 +227,9 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - Added one-file Studio project save and open, with JSON and YAML spec import and an optional native desktop bridge.
 - Studio now confirms replacements of unsaved projects, clears share links when switching projects, and keeps five timestamped autosaves per project with migration of the legacy autosave.
 - Added Undo delete for devices and cables, with Ctrl+Z and Command+Z shortcuts.
+
+### Studio quick ping and test playback
+
+- Added **Send test packet** beside the mode controls with IPv4 and IPv6 destinations.
+- A ping blocked by starting ports can show the expected wait and offer a one-click retry.
+- **Follow this test** badges its frames and skips unrelated traffic on Forward. **Only this test** filters the timeline and event list.

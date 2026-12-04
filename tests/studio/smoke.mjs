@@ -71,7 +71,7 @@ try {
   await page.goto(BASE + "?cold"); await page.waitForFunction(() => document.body.dataset.ready === "1");   // (the first lab is the one the page opened with: open it cold from the start, not warm and then flagged cold)
   await page.evaluate(() => { window.__oprWarmStart = false; });   // every lab opens COLD (t = 0, devices just powered on), then the check waits for it to come up and run its script
   for (const [i, lab] of (await page.evaluate(() => window.studio.S.examples.map(e => e.id))).entries()) {
-    await page.selectOption("#examples", String(i));
+    if (await page.inputValue("#examples") !== String(i)) await page.selectOption("#examples", String(i));
     await page.waitForFunction(id => window.studio.S.name === id, lab);
     const cold = await page.evaluate(() => { const S = window.studio.S; return {t: S.clock.t, ran: S.sim.actions.length, scheduled: S.sim.scheduled, want: S.actions.length}; });
     check(cold.t === 0 && cold.ran === 0 && cold.scheduled === cold.want, `${lab}: opens at t = 0 with its ${cold.want} scripted action(s) scheduled, none run yet`, JSON.stringify(cold));
@@ -1322,6 +1322,97 @@ try {
   await page.evaluate(() => window.studio.advance(40));
   check(await page.$$eval(".port-dot.blocking", d => d.length) === 1 && await page.evaluate(() => Object.values(window.studio.S.an.ports).includes("forwarding")), "...and after the timers have run one port blocks and the rest forward");
   await page.screenshot({path: path.join(SHOTS, "cold-stp-converged.png")});
+
+  {
+    // WP8: send from the mode controls, follow a cold probe through its timeout, then retry.
+    await page.goto(BASE + "?lab=loop-with-stp&cold"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+    await page.click("#modeSim");
+    const quick = page.getByRole("form", {name: "Quick ping"});
+    const send = quick.getByRole("button", {name: "Send test packet"});
+    await quick.getByLabel("From").selectOption({label: "PC1"});
+    await quick.getByLabel("To").selectOption({label: "PC2 (10.0.0.2)"});
+    await quick.getByLabel("To").focus();
+    await page.keyboard.press("Tab");
+    check(await send.evaluate(el => document.activeElement === el), "WP8: the quick ping is reachable from the destination by keyboard");
+    await page.keyboard.press("Enter");
+    const coldTest = page.locator("#actions li").filter({hasText: "ping PC1"}).first();
+    const follow = coldTest.getByRole("button", {name: "Follow this test"});
+    await follow.click();
+    const forward = page.getByRole("button", {name: "Forward to the next test frame"});
+    const coldStep = await page.evaluate(() => window.studio.S.step);
+    await forward.click();
+    const blocked = await page.evaluate(() => {
+      const {sim, step, followedTest} = window.studio.S;
+      return {step, error: followedTest.result?.error, control: sim.steps.some(s => s.i > step && s.kind === "bpdu")};
+    });
+    check(blocked.step === coldStep && blocked.error === "timeout" && blocked.control, "WP8: following skips intervening STP and stops at the test timeout", JSON.stringify(blocked));
+    check(/Ports were still starting\. Try again in about [1-9]\d* s/.test(await coldTest.innerText()), "WP8: a cold switch timeout explains the startup delay");
+    await coldTest.getByRole("button", {name: "Retry test"}).click();
+    for (let i = 0; i < 24 && await page.evaluate(() => window.studio.S.followedTest.pending); i++) await forward.click();
+    check(await page.evaluate(() => {
+      const rec = window.studio.S.followedTest;
+      return rec.start > 2 && rec.result?.ok && rec.action.dst === "10.0.0.2";
+    }), "WP8: one click waits for startup and resends the IPv4 ping successfully");
+    const rows = page.locator(".sim-ev[data-step]");
+    const only = page.getByRole("button", {name: "Only this test"});
+    check(await page.locator(".sim-ev .test-badge").count() > 0, "WP8: the timeline badges frames of the followed test");
+    await only.focus();
+    await page.keyboard.press("Space");
+    await page.getByRole("button", {name: "Only this test", pressed: true}).waitFor();
+    await rows.first().waitFor();
+    check(await rows.count() > 0 && await rows.evaluateAll(els => els.every(el => el.querySelector(".test-badge")?.textContent === "This test")),
+      "WP8: Only this test hides every unrelated timeline frame");
+    await page.click("#first");
+    await forward.click();
+    check(await page.evaluate(() => {
+      const {sim, step, followedTest} = window.studio.S;
+      return step > 0 && sim.steps.findIndex(s => s.action === followedTest.k) === step;
+    }), "WP8: Forward jumps directly to the next recorded test frame");
+    await page.click("#inspectBtn");
+    check(await page.locator(".pdu .test-badge").innerText() === "This test", "WP8: the inspector identifies a followed test frame");
+    await page.click(".pdu-close");
+    await page.getByRole("button", {name: "Stop following"}).click();
+    await page.click("#first");
+    check(await rows.evaluateAll(els => els.some(el => !el.querySelector(".test-badge"))), "WP8: stopping follow restores background frames");
+
+    await page.goto(BASE + "?lab=ipv6-basics&cold"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+    await page.click("#modeSim");
+    await quick.getByLabel("From").selectOption({label: "A"});
+    await quick.getByLabel("To").selectOption({label: "B (2001:db8:1::b)"});
+    await send.click();
+    await page.getByRole("button", {name: "Follow this test"}).click();
+    for (let i = 0; i < 20 && await page.evaluate(() => window.studio.S.followedTest.pending); i++) await forward.click();
+    check(await page.evaluate(() => {
+      const {followedTest: rec, sim} = window.studio.S;
+      const echo = sim.steps.filter(s => s.action === rec.k && s.kind === "icmp6").map(s => s.frame.ip6.icmp.type);
+      return rec.result?.ok && rec.action.dst === "2001:db8:1::b" && echo.includes(128) && echo.includes(129);
+    }), "WP8: the IPv6-only lab sends and receives an ICMPv6 echo through quick ping");
+    await page.click("#modeRealtime");
+    await page.getByRole("button", {name: "Only this test"}).click();
+    check(await page.locator("#events .ev").count() > 0 && await page.locator("#events .ev").evaluateAll(els => els.every(el => el.querySelector(".test-badge"))),
+      "WP8: the Realtime event list also badges and filters the followed test");
+
+    await page.evaluate(() => {
+      const {load, advance} = window.studio;
+      load({
+        nodes: [
+          {name: "Left", kind: "host", ifaces: {eth0: "10.8.0.1/24"}},
+          {name: "Right", kind: "host", ifaces: {eth0: "10.8.0.2/24"}},
+        ],
+        links: [["Left:eth0", "Right:eth0"]],
+      }, [
+        {do: "link", end: "Left:eth0", up: false, at: 0},
+        {do: "link", end: "Left:eth0", up: true, at: 4},
+      ], "pending-link");
+      advance(0);
+    });
+    await send.click();
+    const pendingLinkTest = page.locator("#actions li").filter({hasText: "ping Left"});
+    check(/Ports were still starting\. Try again in about 4 s/.test(await pendingLinkTest.innerText()), "WP8: a link scheduled to come up explains the failed test");
+    await pendingLinkTest.getByRole("button", {name: "Retry test"}).click();
+    await page.evaluate(() => window.studio.advance(1));
+    check(await page.evaluate(() => window.studio.S.sim.actions.at(-1).result?.ok), "WP8: retry brings the scheduled link up and sends the ping");
+  }
 
   // Simulation: an injected PDU stays on the paused network, one step moves it, its result is recorded when it ends
   await page.goto(BASE + "?lab=rip-chain&cold"); await page.waitForFunction(() => document.body.dataset.ready === "1");
