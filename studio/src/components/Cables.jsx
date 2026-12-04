@@ -40,6 +40,12 @@ export function PortPicker() {
   const S = useStore(), pk = S.picker, ref = useRef(null), [pos, setPos] = useState(null), [tip, setTip] = useState("");
   useOutside(ref, closePicker);
   useLayoutEffect(() => { if (pk && ref.current) setPos(place(pk.anchor, ref.current.offsetWidth, ref.current.offsetHeight)); }, [pk && pk.node, pk && pk.end, S.spec]);
+  const opener = useRef(null), isOpen = !!pk;
+  useEffect(() => {   // focus goes back to where it was when the picker closes (Escape, a pick, or a click outside leaves focus on the page body)
+    if (!isOpen) return;
+    opener.current = document.activeElement;
+    return () => { const back = opener.current; opener.current = null; if (document.activeElement === document.body && back?.isConnected) back.focus({preventScroll: true}); };
+  }, [isOpen]);
   useEffect(() => { setTip(""); if (pk && ref.current) { const b = ref.current.querySelector('[role=menuitem]:not([aria-disabled=true])'); if (b) b.focus({preventScroll: true}); } }, [pk && pk.node, pk && pk.end]);
   if (!pk || !S.spec || !S.spec.nodes.some(n => n.name === pk.node)) return null;
   const n = S.spec.nodes.find(x => x.name === pk.node), cable = cableInfo(S.cableType), {rows, add, note} = portChoices(S.spec, pk.node, S.cableType);

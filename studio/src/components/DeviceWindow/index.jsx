@@ -5,6 +5,7 @@ import Config from "./Config.jsx";
 import Services from "./Services.jsx";
 import Desktop, {Terminal} from "./Desktop.jsx";
 import FrontPanel from "./FrontPanel.jsx";
+import {arrowKeys} from "../roving.js";
 import {portsOf} from "../../ports.js";
 import {MODELS, nodeModelPorts} from "../../../../engine/src/models.js";
 import {portVlan, vlanLabel} from "../../vlanview.js";
@@ -125,7 +126,7 @@ function DeviceWindow({S, n, w, depth, front}) {
       el.style.left=Math.max(0,Math.min(innerWidth-el.offsetWidth,e.clientX-drag.current[0]))+'px';
       el.style.top=Math.max(0,Math.min(innerHeight-48,e.clientY-drag.current[1]))+'px';
     }}><DeviceImage n={n}/><strong>{n.name}</strong><small>{n.kind}</small><button ref={closeButton} aria-label={'Close '+n.name} onClick={close}>×</button></header>
-    <nav role="tablist" aria-label="Device tabs">{tabs.map(t => <button role="tab" id={`device-${w.id}-${t}`} aria-controls={`device-${w.id}-panel`} aria-selected={tab===t} key={t} disabled={t==="Desktop" && n.kind==="router"} title={t==="Desktop" && n.kind==="router" ? "Desktop tools are available on hosts and servers" : undefined} onClick={() => setTab(t)}>{t}</button>)}</nav>
+    <nav role="tablist" aria-label="Device tabs" onKeyDown={e => arrowKeys(e, '[role="tab"]')}>{tabs.map(t => <button role="tab" id={`device-${w.id}-${t}`} aria-controls={`device-${w.id}-panel`} aria-selected={tab===t} tabIndex={tab===t ? 0 : -1} key={t} disabled={t==="Desktop" && n.kind==="router"} title={t==="Desktop" && n.kind==="router" ? "Desktop tools are available on hosts and servers" : undefined} onClick={() => setTab(t)}>{t}</button>)}</nav>
     <div className="dw-body" role="tabpanel" id={`device-${w.id}-panel`} aria-labelledby={`device-${w.id}-${tab}`}>
       <div hidden={tab!=="Physical"}><Physical n={n} ports={ports} S={S}/></div>
       {tabs.includes("Config") && <div hidden={tab!=="Config"}><Config n={n} ports={ports}/></div>}

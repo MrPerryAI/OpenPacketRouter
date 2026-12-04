@@ -124,6 +124,10 @@ rogue switch SW3.
 Tab moves between devices and cables (a skip link jumps to the map). On a device, Enter selects it, C opens its console and the arrow
 keys move it. On a narrow screen the columns stack below the map.
 
+Floating windows manage focus. Opening a device window, the console, the frame inspector or the port picker moves focus into it, and
+closing it (Escape or its close button) puts focus back where it was. Tab strips (device window, console) and the Realtime / Simulation
+switch are one tab stop: use Left and Right (Home and End on the tab strips) to move and select; Tabs link to their panels.
+
 ## Making these screenshots again
 
 `node tests/studio/shots.mjs` rewrites the pictures in `docs/img/studio/` from the current Studio.

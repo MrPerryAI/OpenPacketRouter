@@ -1,14 +1,25 @@
 // Player controls, protocol filters (with the legend) and the per-step decision text.
-import {useEffect} from "react";
+import {useEffect, useLayoutEffect, useRef} from "react";
+import {arrowKeys} from "./roving.js";
 import {useStore, shown, setFilter, setSpeed, setMode, togglePlay, stepForward, stepBack, toStart, followLive, fastForward} from "../store.js";
 import {KINDS, kindName, pktVar, ms} from "../constants.js";
 import {SimControls, SimFilters, SimDock, CapNotice} from "./SimPanel.jsx";
 
 /** Realtime (play the recording at a speed) or Simulation (step event by event). The choice persists. */
+let refocusMode = false;   // the switch is drawn in a different place in each mode, so a keyboard change re-focuses the new copy
 export function ModeSwitch({mode}) {
-  return <span className="mode-switch" role="radiogroup" aria-label="Playback mode">
-    <button type="button" id="modeRealtime" role="radio" aria-checked={mode !== "sim"} className={mode !== "sim" ? "on" : ""} onClick={() => setMode("realtime")}>Realtime</button>
-    <button type="button" id="modeSim" role="radio" aria-checked={mode === "sim"} className={mode === "sim" ? "on" : ""} onClick={() => setMode("sim")}>Simulation</button>
+  const group = useRef(null);
+  useLayoutEffect(() => {
+    if (!refocusMode) return;
+    refocusMode = false;
+    group.current?.querySelector('[aria-checked="true"]')?.focus();
+  }, []);
+  const radio = (id, value, label) => <button type="button" id={id} role="radio" aria-checked={(mode === "sim") === (value === "sim")} tabIndex={(mode === "sim") === (value === "sim") ? 0 : -1}
+    className={(mode === "sim") === (value === "sim") ? "on" : ""} onClick={() => setMode(value)}>{label}</button>;
+  return <span className="mode-switch" role="radiogroup" aria-label="Playback mode" ref={group}
+    onKeyDown={e => { if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) refocusMode = true; if (!arrowKeys(e, '[role="radio"]', {vertical: true, home: false})) refocusMode = false; }}>
+    {radio("modeRealtime", "realtime", "Realtime")}
+    {radio("modeSim", "sim", "Simulation")}
   </span>;
 }
 

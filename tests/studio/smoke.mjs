@@ -108,8 +108,11 @@ try {
   };
   const keyboardDevice = page.getByRole("button", {name: /^router R1[.,]/});
   const simulation = page.getByRole("radio", {name: "Simulation"});
-  await tabTo(simulation); await page.keyboard.press("Space");
-  check(await simulation.getAttribute("aria-checked") === "true", "keyboard switches to Simulation");
+  const realtime = page.getByRole("radio", {name: "Realtime"});
+  await tabTo(realtime);
+  check(await simulation.getAttribute("tabindex") === "-1" && await realtime.getAttribute("tabindex") === "0", "the mode switch is one tab stop (the checked radio)");
+  await page.keyboard.press("ArrowRight");
+  check(await simulation.getAttribute("aria-checked") === "true" && await simulation.and(page.locator(":focus")).count() === 1, "ArrowRight switches to Simulation and keeps focus on the mode radio");
   await tabTo(keyboardDevice, "Shift+Tab"); await page.keyboard.press("Enter"); await page.keyboard.press("c");
   const floating = page.getByRole("dialog", {name: "Console: R1", exact: true});
   const floatingInput = floating.getByRole("textbox", {name: "Command", exact: true});
@@ -160,8 +163,18 @@ try {
   const closeDevice = deviceDialog.getByRole("button", {name: "Close R1", exact: true});
   check(await closeDevice.and(page.locator(":focus")).count() === 1, "Open device moves focus into the named device window");
   const cliTab = deviceDialog.getByRole("tab", {name: "CLI", exact: true});
-  await tabTo(cliTab); await page.keyboard.press("Enter");
-  check(await cliTab.getAttribute("aria-selected") === "true", "keyboard selects the CLI tab");
+  const physicalTab = deviceDialog.getByRole("tab", {name: "Physical", exact: true});
+  await tabTo(physicalTab);
+  check(await cliTab.getAttribute("tabindex") === "-1" && await physicalTab.getAttribute("tabindex") === "0" && await physicalTab.getAttribute("aria-selected") === "true", "device tabs use roving tabindex (one tab stop)");
+  await page.keyboard.press("End");
+  check(await cliTab.getAttribute("aria-selected") === "true", "End selects the last enabled device tab (a router's Desktop tab is disabled and skipped)");
+  await page.keyboard.press("Home");
+  check(await physicalTab.getAttribute("aria-selected") === "true", "Home selects the first device tab");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
+  const tabNames = await deviceDialog.getByRole("tab").allTextContents();
+  check(await cliTab.getAttribute("aria-selected") === "true" && await cliTab.and(page.locator(":focus")).count() === 1, "arrow keys move through the device tabs and select", tabNames.join());
+  const devPanel = deviceDialog.getByRole("tabpanel");
+  check(await devPanel.getAttribute("aria-labelledby") === await cliTab.getAttribute("id") && await cliTab.getAttribute("aria-controls") === await devPanel.getAttribute("id"), "the selected tab and the panel reference each other");
   const deviceInput = deviceDialog.getByRole("tabpanel", {name: "CLI", exact: true}).getByRole("textbox", {name: "CLI command", exact: true});
   await tabTo(deviceInput);
   await keyboardCli(deviceDialog, deviceInput, "device CLI");
@@ -169,7 +182,8 @@ try {
   check(!(await deviceDialog.isVisible()) && await deviceOpener.and(page.locator(":focus")).count() === 1, "Escape closes the device window and restores focus to Open device");
   await page.keyboard.press("Enter"); await page.keyboard.press("Enter");
   check(!(await deviceDialog.isVisible()) && await deviceOpener.and(page.locator(":focus")).count() === 1, "activating Close also restores focus to Open device");
-  await tabTo(page.getByRole("radio", {name: "Realtime"}), "Shift+Tab"); await page.keyboard.press("Space");
+  await tabTo(page.getByRole("radio", {name: "Simulation"}), "Shift+Tab"); await page.keyboard.press("ArrowLeft");
+  check(await page.getByRole("radio", {name: "Realtime"}).getAttribute("aria-checked") === "true" && await page.getByRole("radio", {name: "Realtime"}).and(page.locator(":focus")).count() === 1, "ArrowLeft returns to Realtime with focus on the radio");
 
   // From an empty project, build and cable a network using only the keyboard.
   {
@@ -384,6 +398,14 @@ try {
   check(await page.$$eval("#consoleTabs .tab", t => t.length) >= 2 && await page.$eval("#consoleTabs .tab.on", t => t.dataset.tab) === other, "each opened device gets a console tab");
   await page.click(`#consoleTabs .tab[data-tab="${coreId}"] span`);
   check(/^CORE/.test(await page.textContent("#consolePrompt")) && /hostname CORE/.test(await page.textContent("#consoleOut")), "clicking a tab switches to that console and keeps its history");
+  await page.locator(`#consoleTabs [data-tab="${coreId}"] [role=tab]`).focus();
+  await page.keyboard.press("ArrowRight");
+  const otherTab = page.locator(`#consoleTabs [data-tab="${other}"] [role=tab]`);
+  check(await otherTab.getAttribute("aria-selected") === "true" && await otherTab.getAttribute("tabindex") === "0" && await otherTab.and(page.locator(":focus")).count() === 1 &&
+    await page.locator(`#consoleTabs [data-tab="${coreId}"] [role=tab]`).getAttribute("tabindex") === "-1", "ArrowRight in the console tab strip selects the next console and keeps focus on the tab");
+  check(await page.locator("#consoleOut").getAttribute("aria-labelledby") === await otherTab.getAttribute("id") && await otherTab.getAttribute("aria-controls") === "consoleOut", "the console output is the tab panel of the selected console");
+  await page.keyboard.press("Home");
+  check(await page.evaluate(() => window.studio.S.console) === coreId, "Home selects the first console tab");
   await type("conf t"); await type("hostname EDGE");
   check(await page.$$eval(`#consoleTabs .tab[data-tab="${coreId}"]`, t => t.length) === 1 && await page.$$eval(`#map .node[data-node="${coreId}"] text.name`, n => n.map(t => t.textContent).join()) === "EDGE", "configuring in a tab relabels the device; the tab and the cables keep its id");
   await page.getByRole("button", {name: `Close console ${other}`, exact: true}).click();
@@ -1026,6 +1048,8 @@ try {
   await page.click(".pdu-close");
   check(await page.$$eval(".pdu", d => d.length) === 0, "the inspector closes");
   const token = page.getByRole("button", {name: /^Inspect frame 1, .+/}).and(page.locator(".packet-token.current"));
+  check(await token.and(page.locator(":focus")).count() === 1, "closing the inspector returns focus to the envelope that opened it");
+  await page.evaluate(() => document.activeElement.blur());
   await tabTo(token);
   const tokenStyle = await token.evaluate(el => {
     const hit = getComputedStyle(el.querySelector(".packet-hit"));
@@ -1039,7 +1063,9 @@ try {
   await page.keyboard.press("Enter");
   const inspector = page.getByRole("dialog", {name: "Frame inspector"});
   check(await inspector.getAttribute("data-step") === "0", "Enter on the packet token opens its named inspector");
+  check(await inspector.getByRole("button", {name: "Close the inspector"}).and(page.locator(":focus")).count() === 1, "opening the inspector moves focus into it");
   await page.keyboard.press("Escape");
+  check(!(await inspector.isVisible().catch(() => false)) && await token.and(page.locator(":focus")).count() === 1, "Escape closes the inspector and returns focus to the packet token");
   await page.keyboard.press("Space");
   check(await inspector.getAttribute("data-step") === "0" && await page.evaluate(() => !window.studio.S.playing), "Space on the packet token opens the inspector without starting playback");
   await page.keyboard.press("Escape");

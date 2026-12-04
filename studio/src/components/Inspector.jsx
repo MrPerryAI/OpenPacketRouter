@@ -1,6 +1,6 @@
 // The PDU inspector: a floating window for one frame (opened by clicking its envelope on the map, or the frame line in the
 // step text). OSI layer cards decoded from the frame, the engine's reason, and the raw frame object.
-import {useEffect, useRef, useState} from "react";
+import {useEffect, useLayoutEffect, useRef, useState} from "react";
 import {useStore, getState, closeInspector, followInspector, openInspector} from "../store.js";
 import {kindName, pktVar, ms} from "../constants.js";
 import {decodeStep, decisions} from "../pdu.js";
@@ -31,7 +31,19 @@ export default function Inspector() {
     document.addEventListener("click", click); document.addEventListener("keydown", key);
     return () => { document.removeEventListener("click", click); document.removeEventListener("keydown", key); };
   }, []);
-  if (!open || !S.sim) return null;
+  const shown = open && !!S.sim, opener = useRef(null);
+  useLayoutEffect(() => {   // focus moves into the inspector when it opens and back to where it was when it closes
+    const box = ref.current;
+    if (shown && box) {
+      if (!box.contains(document.activeElement)) opener.current = document.activeElement;
+      box.querySelector(".pdu-close")?.focus({preventScroll: true});
+      return () => {
+        const back = opener.current; opener.current = null;
+        if ((box.contains(document.activeElement) || document.activeElement === document.body) && back?.isConnected) back.focus({preventScroll: true});
+      };
+    }
+  }, [shown]);
+  if (!shown) return null;
   const pinned = S.inspect.pin, idx = pinned ?? S.step, st = S.sim.steps[idx];
   const drag = e => {
     if (e.target.closest("button")) return;
@@ -40,13 +52,14 @@ export default function Inspector() {
     const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
   };
+  const escapeKey = e => { if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); closeInspector(); } };
   const style = pos ? {left: pos.left, top: pos.top, right: "auto"} : undefined;
-  if (!st) return <aside className="pdu" ref={ref} style={style} role="dialog" aria-label="Frame inspector">
+  if (!st) return <aside className="pdu" ref={ref} style={style} role="dialog" aria-label="Frame inspector" onKeyDown={escapeKey}>
     <header onPointerDown={drag}><b>Frame inspector</b><button className="pdu-close" aria-label="Close the inspector" onClick={closeInspector}>✕</button></header>
     <p className="pdu-empty">No frame yet. Press ▶ or → to put one on the wire, then click its envelope.</p></aside>;
   const a = S.sim.actions[st.action], notes = decisions(S.sim, idx), prev = S.sim.steps[idx - 1];
   const layers = decodeStep(st, S.spec);
-  return <aside className="pdu" ref={ref} style={style} role="dialog" aria-label="Frame inspector" data-step={idx}>
+  return <aside className="pdu" ref={ref} style={style} role="dialog" aria-label="Frame inspector" onKeyDown={escapeKey} data-step={idx}>
     <header onPointerDown={drag}>
       <span className="pdu-kind" style={{background: pktVar(st.kind)}}>{kindName(st.kind)}</span>
       <b className="pdu-route">{st.from}:{st.fromIf} <i>→</i> {st.to}:{st.toIf}</b>
