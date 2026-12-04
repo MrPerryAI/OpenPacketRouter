@@ -184,8 +184,16 @@ a value or a promise.
 
 - `saveProject(text)` receives the serialized file contents. Return `false` or `null` if the user
   cancels, or resolve successfully after writing the file. Reject or throw if the write fails.
-- `openProject()` returns the selected file's text, or `null` or `undefined` on cancel. Reject or
-  throw if the read fails. Studio validates the returned text and handles replacement confirmation.
+- `openProject()` returns the selected file's text, or `null` or `undefined` on cancel. It may also
+  return `{text, name, actionsText?}`: a plain spec (JSON or YAML) as `text` with the contents of the
+  `.actions.json` beside it as `actionsText`. Reject or throw if the read fails. Studio validates the
+  returned text and handles replacement confirmation.
+
+The Electron app also sets `window.oprDesktop.isDesktop`, and uses three more optional members:
+`onMenu(callback)` (the File menu asks Studio to `new`, `open` or `save`, which run the toolbar
+functions, and to give a `snapshot` of the spec for the terminal window), `ready()` and
+`documentState({dirty, loaded, fromFile})` (the window title and the close prompt follow Studio's
+unsaved state, and Save writes back only to a project file that was just opened).
 
 Studio uses the browser download or file picker for each method the desktop bridge leaves out.
 

@@ -2,13 +2,11 @@ const {contextBridge, ipcRenderer} = require("electron");
 
 contextBridge.exposeInMainWorld("oprDesktop", {
   isDesktop: true,
-  project: {
-    open: () => ipcRenderer.invoke("project:open"),
-    save: (mode = "save") => ipcRenderer.invoke("project:save", mode),
-    confirmReplace: () => ipcRenderer.invoke("project:confirm-replace"),
-    ready: () => ipcRenderer.send("project:ready"),
-    changed: (revision, type) => ipcRenderer.send("project:changed", revision, type),
-  },
+  // One-file projects: Studio's Save project / Open project buttons call these; the File menu asks Studio to call them.
+  openProject: () => ipcRenderer.invoke("project:open"),
+  saveProject: contents => ipcRenderer.invoke("project:save", contents),
+  documentState: state => ipcRenderer.send("project:document", state),
+  ready: () => ipcRenderer.send("project:ready"),
   onMenu(callback) {
     const listener = async (_event, id, action, data) => {
       try { ipcRenderer.send("project:reply", id, await callback(action, data)); }

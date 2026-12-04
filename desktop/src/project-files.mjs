@@ -1,17 +1,9 @@
 import fs from "node:fs";
 import {randomUUID} from "node:crypto";
-import {actionsPath, specFormat} from "./paths.mjs";
-import {parseData, dumpYaml} from "../app-dist/engine/src/yaml.js";
-import {validateSpec, validateActions} from "../app-dist/engine/src/spec.js";
+import {actionsPath} from "./paths.mjs";
 
 export const MAX_FILE = 24 * 1024 * 1024;
-
-export function checkProject(spec, actions) {
-  const validation = validateSpec(spec);
-  if (!validation.ok) throw new Error(validation.errors.map(e => `Spec ${e.path}: ${e.message}`).join("\n"));
-  const script = validateActions(actions, spec);
-  if (!script.ok) throw new Error(script.errors.map(e => `Actions ${e.path}: ${e.message}`).join("\n"));
-}
+export const PROJECT_FORMAT = "opr-project";
 
 function readText(file) {
   const stat = fs.statSync(file);
@@ -19,62 +11,28 @@ function readText(file) {
   return fs.readFileSync(file, "utf8");
 }
 
-export function readProject(file) {
-  const spec = parseData(readText(file), file);
-  let actions = [];
-  try { actions = JSON.parse(readText(actionsPath(file))); }
-  catch (error) { if (error.code !== "ENOENT") throw error; }
-  checkProject(spec, actions);
-  return {spec, actions};
+const isProject = text => {
+  try { return JSON.parse(text)?.format === PROJECT_FORMAT; } catch { return false; }
+};
+
+/** Read a file for Studio. A one-file project is passed through as text; Studio validates it. A plain spec (JSON or YAML) is
+ *  passed as text too, with the `.actions.json` beside it when there is one. Studio does the parsing and the checks. */
+export function readProjectFile(file) {
+  const text = readText(file);
+  if (isProject(text)) return {bundled: true, text};
+  try { return {bundled: false, text, actionsText: readText(actionsPath(file))}; }
+  catch (error) { if (error.code === "ENOENT") return {bundled: false, text}; throw error; }
 }
 
-const json = value => JSON.stringify(value, null, 2) + "\n";
-
-function stage(file, content) {
-  if (Buffer.byteLength(content) > MAX_FILE) throw new Error("Project files must be no larger than 24 MiB.");
-  const temp = file + "." + randomUUID() + ".tmp";
-  try { fs.writeFileSync(temp, content, {flag: "wx", mode: 0o600}); }
-  catch (error) { fs.rmSync(temp, {force: true}); throw error; }
-  return temp;
-}
-
-function checkDestination(file) {
+/** Write one project file (the text Studio produced with projectToFile) through a temporary file, so a failure keeps the old one. */
+export function writeProjectFile(file, contents) {
+  if (typeof contents !== "string" || Buffer.byteLength(contents) > MAX_FILE) throw new Error("Project files must be no larger than 24 MiB.");
+  if (!isProject(contents)) throw new Error("Studio did not supply a project file.");
   const stat = fs.lstatSync(file, {throwIfNoEntry: false});
   if (stat && !stat.isFile()) throw new Error("The save destination must be a regular file.");
-  return stat;
-}
-
-export function writeProject(file, {spec, actions}) {
-  checkProject(spec, actions);
-  if (!specFormat(file)) throw new Error("Choose a JSON or YAML spec filename.");
-  const sidecar = actionsPath(file);
-  checkDestination(file);
-  const oldSidecar = checkDestination(sidecar);
-  const specText = specFormat(file) === "yaml" ? dumpYaml(spec) : json(spec);
-  const staged = stage(file, specText);
-  let stagedActions, backup, installedActions = false;
+  const temp = file + "." + randomUUID() + ".tmp";
   try {
-    if (actions.length) stagedActions = stage(sidecar, json(actions));
-    if (oldSidecar) {
-      const temp = sidecar + "." + randomUUID() + ".bak";
-      fs.renameSync(sidecar, temp);
-      backup = temp;
-    }
-    if (stagedActions) {
-      fs.renameSync(stagedActions, sidecar);
-      installedActions = true;
-    }
-    fs.renameSync(staged, file);
-  } catch (error) {
-    if (installedActions) fs.rmSync(sidecar, {force: true});
-    if (backup) {
-      fs.renameSync(backup, sidecar);
-      backup = null;
-    }
-    throw error;
-  } finally {
-    fs.rmSync(staged, {force: true});
-    if (stagedActions) fs.rmSync(stagedActions, {force: true});
-  }
-  if (backup) fs.rmSync(backup, {force: true});
+    fs.writeFileSync(temp, contents, {flag: "wx", mode: 0o600});
+    fs.renameSync(temp, file);
+  } finally { fs.rmSync(temp, {force: true}); }
 }

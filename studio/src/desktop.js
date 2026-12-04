@@ -1,36 +1,32 @@
-// The desktop preload is absent when Studio runs in a browser.
+// The optional desktop bridge. The Electron preload exposes window.oprDesktop; in a browser it is absent and nothing here runs.
+// Projects use the one-file format from store.js (projectToFile / fileToProject): the desktop app only reads and writes that file
+// (openProject returns its text, saveProject takes its text). The bridge adds the menu commands and the window's document state.
 export const desktop = typeof window !== "undefined" && window.oprDesktop?.isDesktop ? window.oprDesktop : null;
 
-let revision = 0;
-let previous;
-const fingerprint = (spec, actions) => JSON.stringify([spec, actions]);
-
-export function desktopLoaded(spec, actions, type) {
-  if (!desktop) return;
-  previous = fingerprint(spec, actions);
-  desktop.project.changed(++revision, type);
+let reported;
+/** Tell the window title and the close prompt whether there are unsaved changes (only when the value changes). */
+export function reportDirty(dirty) {
+  if (!desktop || reported === dirty) return;
+  reported = dirty;
+  desktop.documentState?.({dirty});
 }
 
-export function desktopEdited(spec, actions) {
+/** A new document is on screen: `fromFile` when it came from a file the desktop app just opened (so Save can write back to it). */
+export function reportLoaded(fromFile) {
   if (!desktop) return;
-  const next = fingerprint(spec, actions);
-  if (next === previous) return;
-  previous = next;
-  desktop.project.changed(++revision, "edited");
+  reported = false;
+  desktop.documentState?.({loaded: true, fromFile: !!fromFile, dirty: false});
 }
 
-export function connectDesktop({getState, specJson, load, newBlankProject, set}) {
+/** Native File menu commands arrive here; each one runs the same Studio function the toolbar button runs. */
+export function connectDesktop({specJson, getState, newBlankProject, openDesktopProject, saveProject}) {
   if (!desktop) return;
-  desktop.onMenu((action, data) => {
-    if (action === "snapshot") return {revision, json: specJson(), actions: JSON.stringify(getState().actions)};
-    if (action === "new") return newBlankProject();
-    if (action === "load" && load(data.spec, data.actions, data.name, "file")) {
-      set({labValue: ""});
-      return true;
-    }
-    return false;
+  desktop.onMenu(async action => {
+    if (action === "snapshot") return {json: specJson(), actions: JSON.stringify(getState().actions)};
+    if (action === "new") { newBlankProject(); return true; }
+    if (action === "open") { await openDesktopProject(); return true; }
+    if (action === "save") { await saveProject(); return true; }
+    return null;
   });
-  desktop.project.ready();
+  desktop.ready();
 }
-
-export const confirmReplace = () => desktop.project.confirmReplace().catch(() => false);

@@ -9,12 +9,14 @@ export function specFormat(file) {
   return match ? (match[1].toLowerCase() === "json" ? "json" : "yaml") : null;
 }
 
-export function saveName(file, format) {
-  if (specFormat(file)) return file;
-  if (actionsSuffix.test(file) || path.extname(file)) throw new Error("Choose a .json, .yaml or .yml spec filename.");
-  return file + (format === "yaml" ? ".spec.yaml" : ".spec.json");
+/** The file a project is saved to: one `.opr-project.json` file holding the spec, the actions and the layout. */
+export function projectName(file) {
+  if (/\.json$/i.test(file) && !actionsSuffix.test(file)) return file;
+  if (actionsSuffix.test(file) || path.extname(file)) throw new Error("Choose a .json project filename, for example lesson.opr-project.json.");
+  return file + ".opr-project.json";
 }
 
+/** The `<name>.actions.json` that may sit beside a plain spec file (older projects and the browser's Save spec / Save actions pair). */
 export function actionsPath(file) {
   if (!specFormat(file)) throw new Error("Choose a JSON or YAML spec file.");
   return file.replace(/(?:\.spec)?\.(?:json|ya?ml)$/i, "") + ".actions.json";

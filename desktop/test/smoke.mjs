@@ -14,7 +14,7 @@ const root = path.resolve(desktop, "..");
 const built = process.env.OPR_APP;
 const work = await fs.mkdtemp(path.join(tmpdir(), "opr-desktop-smoke-"));
 const profile = path.join(work, "profile");
-const file = path.join(work, "test.spec.json");
+const file = path.join(work, "test.opr-project.json");
 const deviceNames = page => page.evaluate(() => window.studio.S.spec.nodes.map(node => node.name));
 const ready = page => page.waitForFunction(() => document.body?.dataset.ready === "1");
 const openMenu = (app, id) => app.evaluate(({Menu, BrowserWindow}, item) => {
@@ -86,12 +86,19 @@ try {
   assert.equal(JSON.parse(await fs.readFile(downloadFile, "utf8")).length, actions);
   await page.evaluate(() => localStorage.setItem("opr-smoke", "persists"));
   await openMenu(app, "save");
-  await titleIs(app, t => t.includes("test.spec.json"));
-  assert.deepEqual(JSON.parse(await fs.readFile(file, "utf8")).nodes.map(node => node.name), names);
-  assert.equal(JSON.parse(await fs.readFile(path.join(work, "test.actions.json"), "utf8")).length, actions);
-  const checked = spawnSync(process.execPath, [path.join(root, "engine/bin/openpacketrouter.mjs"), "check", file], {encoding: "utf8"});
+  await titleIs(app, t => t.includes("test.opr-project.json"));
+  // File > Save writes ONE project file (the Studio one-file format): spec, actions and layout together, no actions sidecar.
+  const saved = JSON.parse(await fs.readFile(file, "utf8"));
+  assert.equal(saved.format, "opr-project");
+  assert.deepEqual(saved.spec.nodes.map(node => node.name), names);
+  assert.equal(saved.actions.length, actions);
+  assert.deepEqual(Object.keys(saved.layout).sort(), [...names].sort());
+  assert.deepEqual((await fs.readdir(work)).filter(name => name.endsWith(".actions.json")), ["download.actions.json"]);
+  const exported = path.join(work, "exported.spec.json");
+  await fs.writeFile(exported, JSON.stringify(saved.spec));
+  const checked = spawnSync(process.execPath, [path.join(root, "engine/bin/openpacketrouter.mjs"), "check", exported], {encoding: "utf8"});
   assert.equal(checked.status, 0, checked.stderr || checked.stdout);
-  console.log("ok example and guide load, share compression and clipboard, blob download, project save and CLI check");
+  console.log("ok example and guide load, share compression and clipboard, blob download, one-file project save and CLI check of its spec");
 
   await page.evaluate(() => { window.location.href = "https://example.com/blocked"; });
   await page.waitForFunction(() => location.protocol === "app:");
@@ -118,7 +125,7 @@ try {
   app = await launch(file);
   const reopened = await app.firstWindow();
   await ready(reopened);
-  await reopened.waitForFunction(() => window.studio.S.name === "test.spec.json");
+  await reopened.waitForFunction(() => window.studio.S.name === "test.opr-project.json");
   assert.deepEqual(await deviceNames(reopened), names);
   assert.equal(await reopened.evaluate(() => window.studio.S.actions.length), actions);
   assert.equal(await reopened.evaluate(() => localStorage.getItem("opr-smoke")), "persists");
@@ -126,15 +133,58 @@ try {
   await titleIs(app, t => t.startsWith("*"));
   await openMenu(app, "save");
   await titleIs(app, t => !t.startsWith("*"));
-  assert.equal(JSON.parse(await fs.readFile(file, "utf8")).nodes.length, names.length + 1);
+  assert.equal(JSON.parse(await fs.readFile(file, "utf8")).spec.nodes.length, names.length + 1);
   await openMenu(app, "new");
   await reopened.waitForFunction(() => window.studio.S.name === "Untitled");
   await openMenu(app, "open");
-  await reopened.waitForFunction(() => window.studio.S.name === "test.spec.json");
+  await reopened.waitForFunction(() => window.studio.S.name === "test.opr-project.json");
   assert.equal((await deviceNames(reopened)).length, names.length + 1);
   const settings = JSON.parse(await fs.readFile(path.join(profile, "desktop.json"), "utf8"));
   assert.deepEqual(settings.recent, [file]);
   console.log("ok relaunch with file argument, restored devices/actions and localStorage, dirty title, Save and recents");
+
+  // The toolbar's Save project / Open project buttons use the same one file as the menu.
+  await reopened.evaluate(() => window.studio.addDevice("host"));
+  await titleIs(app, t => t.startsWith("*"));
+  await reopened.click("#saveProject");
+  await titleIs(app, t => !t.startsWith("*"));
+  assert.equal(JSON.parse(await fs.readFile(file, "utf8")).spec.nodes.length, names.length + 2);
+  await openMenu(app, "new");
+  await reopened.waitForFunction(() => window.studio.S.name === "Untitled");
+  await reopened.click("#openProject");
+  await reopened.waitForFunction(() => window.studio.S.name === "test.opr-project.json");
+  assert.equal((await deviceNames(reopened)).length, names.length + 2);
+
+  // Save As asks for a new file and Save then keeps writing to that one.
+  const second = path.join(work, "copy.opr-project.json");
+  await app.evaluate((_electron, destination) => { process.env.OPR_TEST_DIALOG_FILE = destination; }, second);
+  await openMenu(app, "save-as");
+  await titleIs(app, t => t.includes("copy.opr-project.json"));
+  assert.equal(JSON.parse(await fs.readFile(second, "utf8")).spec.nodes.length, names.length + 2);
+  await reopened.evaluate(() => window.studio.addDevice("host"));
+  await titleIs(app, t => t.startsWith("*"));
+  await openMenu(app, "save");
+  await titleIs(app, t => !t.startsWith("*"));
+  assert.equal(JSON.parse(await fs.readFile(second, "utf8")).spec.nodes.length, names.length + 3);
+  assert.equal(JSON.parse(await fs.readFile(file, "utf8")).spec.nodes.length, names.length + 2);
+  console.log("ok Save project / Open project buttons and Save As use the one-file project");
+
+  // Open still accepts a plain spec (YAML here) with the actions file beside it. Save then asks for a project file instead of overwriting the spec.
+  const plain = path.join(work, "plain.spec.yaml");
+  const plainSpec = {version: 1, name: "Plain", nodes: [{name: "A", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}, {name: "B", kind: "host", ifaces: {eth0: "10.0.0.2/24"}}], links: [["A:eth0", "B:eth0"]]};
+  await fs.writeFile(plain, JSON.stringify(plainSpec));   // JSON is YAML; the extension is what the desktop app keys on
+  await fs.writeFile(path.join(work, "plain.actions.json"), JSON.stringify([{do: "ping", src: "A", dst: "10.0.0.2", at: 2}]));
+  await app.evaluate((_electron, destination) => { process.env.OPR_TEST_DIALOG_FILE = destination; }, plain);
+  await openMenu(app, "open");
+  await reopened.waitForFunction(() => window.studio.S.spec?.name === "Plain");
+  assert.equal(await reopened.evaluate(() => window.studio.S.actions.length), 1);
+  const converted = path.join(work, "plain.opr-project.json");
+  await app.evaluate((_electron, destination) => { process.env.OPR_TEST_DIALOG_FILE = destination; }, converted);
+  await openMenu(app, "save");
+  await titleIs(app, t => t.includes("plain.opr-project.json"));
+  assert.equal(JSON.parse(await fs.readFile(converted, "utf8")).actions.length, 1);
+  assert.equal(JSON.parse(await fs.readFile(plain, "utf8")).format, undefined);   // the spec file is untouched
+  console.log("ok Open accepts a plain spec with its sibling actions file and Save writes a project file beside it");
 } finally {
   if (app) await app.close();
   await fs.rm(work, {recursive: true, force: true});

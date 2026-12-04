@@ -2,9 +2,10 @@ import {app, BrowserWindow, dialog, ipcMain, Menu, protocol, screen, session, sh
 import fs from "node:fs";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
-import {fileArgument, recentFiles, saveName, specFormat, windowOptions} from "./paths.mjs";
+import {fileArgument, projectName, recentFiles, specFormat, windowOptions} from "./paths.mjs";
 import {installProtocol} from "./protocol.mjs";
-import {checkProject, MAX_FILE, readProject, writeProject} from "./project-files.mjs";
+import {MAX_FILE, readProjectFile, writeProjectFile} from "./project-files.mjs";
+import {validateSpec} from "../app-dist/engine/src/spec.js";
 import {projectTerminal} from "./terminal.mjs";
 
 protocol.registerSchemesAsPrivileged([{scheme: "app", privileges: {standard: true, secure: true, supportFetchAPI: true, corsEnabled: true}}]);
@@ -16,12 +17,15 @@ const terminalURL = "app://terminal/";
 const mac = process.platform === "darwin";
 const dev = !app.isPackaged && process.argv.includes("--opr-dev");
 const testMode = process.env.OPR_TEST === "1";
-const filters = [{name: "OpenPacketRouter spec", extensions: ["json", "yaml", "yml"]}];
+const openFilters = [{name: "OpenPacketRouter project or spec", extensions: ["json", "yaml", "yml"]}];
+const saveFilters = [{name: "OpenPacketRouter project", extensions: ["json"]}];
 const {repository} = JSON.parse(fs.readFileSync(path.join(data, "metadata.json"), "utf8"));
 const settingsFile = () => path.join(app.getPath("userData"), "desktop.json");
 
 let studio, terminalWindow, terminal, settings = {}, initialized = false, quitting = false, allowClose = false;
-let revision = 0, dirty = false, currentFile = null, ready = false;
+// The project file format and every Open/Save decision live in Studio (store.js); this process only shows the dialogs and touches the disk.
+// currentFile: the one-file project Save writes to. docName: the name shown in the title. pendingOpen: the file the last Open handed to Studio.
+let dirty = false, currentFile = null, docName = null, pendingOpen = null, forceSaveAs = false, saveWaiter = null, ready = false;
 let queued = Promise.resolve(), serial = 0;
 const requests = new Map();
 const pendingFiles = [];
@@ -52,7 +56,7 @@ function persist() {
 
 function setTitle() {
   if (!studio || studio.isDestroyed()) return;
-  const name = currentFile ? path.basename(currentFile) : "Untitled";
+  const name = docName || "Untitled";
   studio.setTitle(`${dirty ? "* " : ""}${name} — OpenPacketRouter`);
   if (mac) {
     studio.setDocumentEdited(dirty);
@@ -112,70 +116,86 @@ function askStudio(action, value) {
   });
 }
 
+/** The terminal window runs on a snapshot of the spec; refuse one the engine would not accept. */
+function checkSpec(spec) {
+  const validation = validateSpec(spec);
+  if (!validation.ok) throw new Error(validation.errors.map(e => `Spec ${e.path}: ${e.message}`).join("\n"));
+}
+
 async function snapshot() {
   const result = await askStudio("snapshot");
-  if (!result || !Number.isSafeInteger(result.revision) || typeof result.json !== "string" ||
-      typeof result.actions !== "string" || Buffer.byteLength(result.json) > MAX_FILE ||
-      Buffer.byteLength(result.actions) > MAX_FILE) throw new Error("Studio could not supply a project snapshot.");
-  const spec = JSON.parse(result.json), actions = JSON.parse(result.actions);
-  checkProject(spec, actions);
-  return {spec, actions, revision: result.revision};
+  if (!result || typeof result.json !== "string" || Buffer.byteLength(result.json) > MAX_FILE) throw new Error("Studio could not supply a project snapshot.");
+  const spec = JSON.parse(result.json);
+  checkSpec(spec);
+  return {spec};
 }
 
-async function save(mode = "save") {
-  if (!ready) return false;
-  let file = mode === "save" ? currentFile : null;
+// Save: Studio builds the one-file project text and calls saveProject (its Save project button, or File > Save / Save As, which only
+// ask Studio to do so). Save writes to the project file already in use; the first save, Save As and a plain spec ask for a name.
+async function saveProject(contents) {
+  if (typeof contents !== "string") throw new Error("Invalid project contents.");
+  let file = forceSaveAs ? null : currentFile;
+  forceSaveAs = false;
   if (!file) {
-    const format = mode === "yaml" ? "yaml" : "json";
-    const {spec} = await snapshot();
-    const base = String(spec.name || "network").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "network";
-    const suggested = mode === "as" && currentFile ? currentFile : `${base}.spec.${format}`;
+    let base = "network";
+    try { base = String(JSON.parse(contents).spec?.name || base).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || base; } catch { /* the write check below reports it */ }
     const choice = testMode && process.env.OPR_TEST_DIALOG_FILE ? process.env.OPR_TEST_DIALOG_FILE :
-      (await dialog.showSaveDialog(studio, {
-        title: "Save Project", defaultPath: suggested,
-        filters: format === "yaml" ? [{name: "YAML spec", extensions: ["yaml", "yml"]}] : filters,
-      })).filePath;
+      (await dialog.showSaveDialog(studio, {title: "Save Project", defaultPath: `${base}.opr-project.json`, filters: saveFilters})).filePath;
     if (!choice) return false;
-    file = saveName(choice, format);
+    file = projectName(choice);
   }
-  const project = await snapshot();
-  writeProject(file, project);
+  writeProjectFile(file, contents);
   currentFile = file;
-  dirty = project.revision !== revision;
+  docName = path.basename(file);
+  dirty = false;
   setTitle();
   remember(file);
-  return !dirty;
+  return true;
 }
 
-async function confirmReplace() {
+// Open: Studio asks for the project (its Open project button, or File > Open / Open Recent, which only ask Studio to do so).
+// `pendingOpen` is the file the menu already chose (Open Recent, a file argument); otherwise the dialog picks one.
+async function openProject() {
+  let file = pendingOpen?.file ?? null;
+  pendingOpen = null;
+  if (!file) {
+    const picked = testMode && process.env.OPR_TEST_DIALOG_FILE ? [process.env.OPR_TEST_DIALOG_FILE] :
+      (await dialog.showOpenDialog(studio, {title: "Open Project", properties: ["openFile"], filters: openFilters})).filePaths;
+    [file] = picked;
+  }
+  if (!file) return null;
+  const {bundled, text, actionsText} = readProjectFile(file);
+  pendingOpen = {file, bundled};
+  return actionsText === undefined ? {text, name: path.basename(file)} : {text, name: path.basename(file), actionsText};
+}
+
+/** File > Open Recent and file arguments: remember the choice, then have Studio run its own Open (which confirms replacing unsaved work). */
+function openFile(file) {
+  pendingOpen = {file, bundled: false};
+  return askStudio("open");
+}
+
+/** The window is closing or the app is quitting with unsaved changes: Save asks Studio to save and waits for the file to be written. */
+function saveFromStudio() {
+  return new Promise(resolve => {
+    const timer = setTimeout(() => { saveWaiter = null; resolve(false); }, 120000);
+    saveWaiter = ok => { clearTimeout(timer); saveWaiter = null; resolve(ok); };
+    void askStudio("save").then(() => saveWaiter?.(false));
+  });
+}
+
+async function confirmClose() {
   if (!dirty) return true;
   const {response} = await dialog.showMessageBox(studio, {
     type: "warning", message: "Save changes to this project?",
     detail: "Changes since the last save will be lost if you discard them.",
     buttons: ["Save", "Discard", "Cancel"], defaultId: 0, cancelId: 2, noLink: true,
   });
-  return response === 1 || (response === 0 && await save());
-}
-
-async function open(file) {
-  if (!ready) return;
-  if (!file) {
-    const result = testMode && process.env.OPR_TEST_DIALOG_FILE ? [process.env.OPR_TEST_DIALOG_FILE] :
-      (await dialog.showOpenDialog(studio, {title: "Open Project", properties: ["openFile"], filters})).filePaths;
-    [file] = result;
-  }
-  if (!file || !await confirmReplace()) return;
-  const project = readProject(file);
-  const opened = await askStudio("load", {...project, name: path.basename(file)});
-  if (opened === true) {
-    currentFile = file;
-    setTitle();
-    remember(file);
-  } else throw new Error("Studio could not open this project.");
+  return response === 1 || (response === 0 && await saveFromStudio());
 }
 
 function flushFiles() {
-  for (const file of pendingFiles.splice(0)) run(() => open(file));
+  for (const file of pendingFiles.splice(0)) run(() => openFile(file));
 }
 
 function registerIPC() {
@@ -187,15 +207,16 @@ function registerIPC() {
   };
   fromStudio("project:open", (...args) => {
     if (args.length) throw new Error("Invalid open request.");
-    return enqueue(() => open());
+    return enqueue(openProject);
   });
   fromStudio("project:save", (...args) => {
-    if (args.length !== 1 || !["save", "as", "yaml"].includes(args[0])) throw new Error("Invalid save mode.");
-    return enqueue(() => save(args[0]));
-  });
-  fromStudio("project:confirm-replace", (...args) => {
-    if (args.length) throw new Error("Invalid replacement request.");
-    return enqueue(confirmReplace);
+    if (args.length !== 1 || typeof args[0] !== "string") throw new Error("Invalid save request.");
+    return enqueue(async () => {
+      let ok = false;
+      try { ok = await saveProject(args[0]); }
+      finally { saveWaiter?.(ok); }
+      return ok;
+    });
   });
 
   ipcMain.on("project:ready", (event, ...args) => {
@@ -207,13 +228,18 @@ function registerIPC() {
       pendingMenu = null;
     }
   });
-  ipcMain.on("project:changed", (event, ...args) => {
-    const [next, type] = args;
-    if (!trusted(event, studio, studioURL) || args.length !== 2 || !Number.isSafeInteger(next) || next <= revision ||
-        !["loaded", "file", "recovered", "edited"].includes(type)) return;
-    revision = next;
-    if (type === "loaded" || type === "recovered") currentFile = null;
-    dirty = type === "edited" || type === "recovered";
+  ipcMain.on("project:document", (event, ...args) => {
+    const [state] = args;
+    if (!trusted(event, studio, studioURL) || args.length !== 1 || !state || typeof state !== "object") return;
+    if (state.loaded === true) {
+      // A new project is on screen. Save may write back only to a one-file project that was just opened from disk.
+      const opened = state.fromFile === true ? pendingOpen : null;
+      currentFile = opened?.bundled ? opened.file : null;
+      docName = opened ? path.basename(opened.file) : null;
+      pendingOpen = null;
+      if (opened) remember(opened.file);
+    }
+    if (typeof state.dirty === "boolean") dirty = state.dirty;
     setTitle();
   });
   ipcMain.on("project:reply", (event, ...args) => {
@@ -261,16 +287,16 @@ function installMenu() {
   const items = [
     ...(mac ? [{role: "appMenu"}] : []),
     {label: "File", submenu: [
-      {label: "New", id: "new", accelerator: "CmdOrCtrl+N", click: () => projectMenu(async () => { if (await confirmReplace()) await askStudio("new"); })},
-      {label: "Open…", id: "open", accelerator: "CmdOrCtrl+O", click: () => projectMenu(() => open())},
+      {label: "New", id: "new", accelerator: "CmdOrCtrl+N", click: () => projectMenu(() => askStudio("new"))},
+      {label: "Open…", id: "open", accelerator: "CmdOrCtrl+O", click: () => projectMenu(() => askStudio("open"))},
       {label: "Open Recent", submenu: [
-        ...recentFiles(settings.recent).map(file => ({label: file, click: () => projectMenu(() => open(file))})),
+        ...recentFiles(settings.recent).map(file => ({label: file, click: () => projectMenu(() => openFile(file))})),
         {type: "separator"},
         {label: "Clear", enabled: !!settings.recent?.length, click: () => { settings.recent = []; persist(); installMenu(); }},
       ]},
       {type: "separator"},
-      {label: "Save", id: "save", accelerator: "CmdOrCtrl+S", click: () => run(() => save())},
-      {label: "Save As…", id: "save-as", accelerator: "CmdOrCtrl+Shift+S", click: () => run(() => save("as"))},
+      {label: "Save", id: "save", accelerator: "CmdOrCtrl+S", click: () => run(() => askStudio("save"))},
+      {label: "Save As…", id: "save-as", accelerator: "CmdOrCtrl+Shift+S", click: () => run(() => { forceSaveAs = true; return askStudio("save"); })},
       {type: "separator"},
       mac ? {role: "close"} : {label: process.platform === "win32" ? "Exit" : "Quit", role: "quit"},
     ]},
@@ -280,7 +306,7 @@ function installMenu() {
       {type: "separator"},
       {role: "resetZoom"}, {role: "zoomIn"}, {role: "zoomOut"}, {role: "togglefullscreen"},
       ...(dev ? [{type: "separator"}, {label: "Reload", accelerator: "CmdOrCtrl+R", click: () => run(async () => {
-        if (studio && await confirmReplace()) {
+        if (studio && await confirmClose()) {
           if (currentFile) pendingFiles.push(currentFile);
           studio.reload();
         }
@@ -314,8 +340,9 @@ function createStudio() {
   win.webContents.on("did-start-navigation", event => {
     if (!event.isMainFrame || event.isSameDocument || !event.url.startsWith("app://studio/")) return;   // a blocked outside navigation must not reset the project
     ready = false;
-    revision = 0;
     currentFile = null;
+    docName = null;
+    pendingOpen = null;
     dirty = false;
     for (const reply of requests.values()) reply(null);
     setTitle();
@@ -334,7 +361,7 @@ function createStudio() {
     event.preventDefault();
     run(async () => {
       if (win.isDestroyed()) return;
-      if (!await confirmReplace()) { quitting = false; return; }
+      if (!await confirmClose()) { quitting = false; return; }
       allowClose = true;
       if (quitting) app.quit(); else win.close();
     });

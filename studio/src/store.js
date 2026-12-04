@@ -17,6 +17,7 @@ import {renderGuide} from "./guide.js";
 import {validatedAgainst} from "./validated.js";
 import {cableInfo, linkCable, portChoices} from "./cables.js";
 import * as M from "../../cli/src/model.js";
+import {reportDirty, reportLoaded, connectDesktop} from "./desktop.js";
 
 let state = {hidden: new Set(), sessions: new Map(), console: null, focusTick: 0, tick: 0, spec: null, actions: [], name: "", cut: new Set(), sim: null, an: null, pos: {}, shut: new Set(),
   step: -1, playing: false, speedExp: 0, speed: 1, selected: null, errors: [], tool: "select", placing: null, pending: null, cableType: "auto", picker: null, serialAsk: null, selCable: null, cableMsg: "", examples: [], labValue: "", guide: null, badge: [],
@@ -29,7 +30,7 @@ let state = {hidden: new Set(), sessions: new Map(), console: null, focusTick: 0
 const listeners = new Set();
 export const getState = () => state;
 /** `shut` (the cables with a `shutdown` interface at one end) is read from the spec every time the spec changes: shutdown is a saved setting, not an unplugged cable. */
-export function set(patch) { state = {...state, ...patch}; if (patch.spec) state.shut = shutdownLinks(state.spec); for (const l of [...listeners]) l(); }
+export function set(patch) { state = {...state, ...patch}; if ("dirty" in patch) reportDirty(state.dirty); if (patch.spec) state.shut = shutdownLinks(state.spec); for (const l of [...listeners]) l(); }
 const subscribe = l => { listeners.add(l); return () => listeners.delete(l); };
 export const useStore = () => useSyncExternalStore(subscribe, getState);
 const touch = () => set({tick: state.tick + 1});
@@ -146,6 +147,7 @@ export function load(spec, actions = [], name = "", options = {}) {
   savedProject = projectToFile(currentProject());
   loading = false;
   if (!options.keepHash) clearShareHash();
+  reportLoaded(options.fromFile);
   return true;
 }
 
@@ -210,16 +212,27 @@ export async function saveProject() {
   finally { set({savingProject: false}); }
 }
 
-function openProjectContents(text, name) {
+function openProjectContents(text, name, {actionsText, fromFile = false} = {}) {
   const {spec, actions, layout, id} = fileToProject(text, {includeId: true});
-  return replaceProject("Open project", () => load(spec, actions, name, {layout, id}));
+  let script = actions;
+  if (actionsText != null) {   // a plain spec opened together with the actions file that sits beside it
+    try { script = JSON.parse(actionsText); }
+    catch (error) { throw new Error(`The actions file is not valid JSON. ${error.message}`); }
+    const v = validateActions(script, spec);
+    if (!v.ok) throw new Error(`Invalid actions at ${v.errors[0].path}. ${v.errors[0].message}`);
+  }
+  return replaceProject("Open project", () => load(spec, script, name, {layout, id, fromFile}));
 }
 
+/** The desktop hook: `window.oprDesktop.openProject()` resolves to the project file's text, or `{text, name, actionsText?}`
+ *  (a plain spec JSON/YAML plus the `.actions.json` beside it), or null when the dialog was cancelled. */
 export async function openDesktopProject() {
   const request = ++replacementRequest;
   try {
-    const text = await window.oprDesktop.openProject();
-    if (request === replacementRequest && text != null) openProjectContents(text, "");
+    const result = await window.oprDesktop.openProject();
+    if (request !== replacementRequest || result == null) return;
+    if (typeof result === "string") openProjectContents(result, "", {fromFile: true});
+    else openProjectContents(result.text, String(result.name ?? ""), {actionsText: result.actionsText, fromFile: true});
   } catch (error) {
     if (request === replacementRequest) showErrors([`Could not open project. ${error.message}`]);
   }
@@ -1197,6 +1210,7 @@ export async function init() {
   set({examples: list, autosaves: recoveryEntries()});
   if (location.hash.startsWith(SHARE_PREFIX)) await loadShareHash(location.hash); else await loadExample(list[i], i, true);
   set({ready: true});
+  connectDesktop({specJson, getState, newBlankProject, openDesktopProject, saveProject});
   if (state.mode === "realtime") live.start();
 }
 
