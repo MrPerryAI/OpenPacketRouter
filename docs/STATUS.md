@@ -200,3 +200,11 @@ Each step counts as done only when it matches real Linux (or real FRRouting) fra
 ## Studio workflow fixes
 
 - Opening an action script after opening a JSON or YAML network starts a new live run with the imported actions and announces the count. Studio smoke coverage advances the clock and checks for a ping reply in both cases.
+
+### Studio project workflow (WP4, 4 Dec 2026)
+
+Studio can save and reopen a versioned project file containing the spec, action script, and map
+positions. The toolbar uses the same text format through the optional desktop bridge. New, Open,
+example selection, and recovery ask before replacing unsaved work. Browser recovery retains five
+recent snapshots per project, imports the legacy autosave, and lists timestamps and device counts.
+New and Open clear share hashes. The last device or cable deletion can be undone before another edit.

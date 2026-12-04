@@ -469,8 +469,8 @@ try {
   check(await page.evaluate(() => JSON.stringify(window.studio.S.spec.links)) === '[["PC1:FastEthernet0","SW1:FastEthernet0/1"],["SW1:FastEthernet0/2","R1:GigabitEthernet0/0"]]', "Auto picks the first free compatible port on a model device (PC-switch, switch-router)");
   await page.keyboard.press("Escape");
   // save and export: download the spec, reopen it, autosave and restore
-  await page.evaluate(() => { localStorage.removeItem("studio-autosave"); window.studio.load({version: 1, name: "Saved net", nodes: [{name: "SW1", kind: "switch"}, {name: "PC1", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}], links: [["PC1:eth0", "SW1:p1"]]}); });
-  check(await page.evaluate(() => !localStorage.getItem("studio-autosave")), "a plain load does not autosave");
+  await page.evaluate(() => { window.studio.load({version: 1, name: "Saved net", nodes: [{name: "SW1", kind: "switch"}, {name: "PC1", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}], links: [["PC1:eth0", "SW1:p1"]]}); });
+  check(await page.evaluate(() => !window.studio.S.dirty && !window.studio.S.autosaves.some(a => a.label === "Saved net")), "a plain load does not create an autosave");
   await page.evaluate(() => { const c = URL.createObjectURL; URL.createObjectURL = b => { window.lastBlob = b; return c.call(URL, b); };
     document.addEventListener("click", e => { if (e.target.download) window.lastName = e.target.download; }, true); });
   const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#saveSpec")]);
@@ -480,15 +480,138 @@ try {
   await page.setInputFiles("#specFile", {name: "saved.json", mimeType: "application/json", buffer: Buffer.from(saved)});
   await page.waitForFunction(() => window.studio.S.spec.nodes.length === 2);
   check(await page.evaluate(() => window.studio.specJson()) === saved, "reopening the saved file gives the same spec back");
-  await page.evaluate(() => window.studio.toggleCut(0));                 // any change autosaves
-  check(await page.evaluate(() => !!localStorage.getItem("studio-autosave")) && !(await page.$eval("#restore", b => b.hidden)), "a change autosaves and shows Restore");
-  await page.evaluate(() => window.studio.load({version: 1, name: "Other", nodes: [], links: []}));
+  // Project save/open includes actions and coordinates, and checks for unsaved work.
+  const replace = page.getByRole("alertdialog", {name: "Replace unsaved project?"});
+  const recovery = page.getByRole("dialog", {name: "Restore autosave"});
+  const snapshot = () => page.evaluate(() => {
+    const st = window.studio;
+    return {spec: JSON.parse(st.specJson()), actions: st.S.actions, layout: st.S.pos};
+  });
+  await page.evaluate(() => {
+    window.studio.moveNode("PC1", {x: 203, y: 331});
+    window.studio.addPdu({src: "PC1", dst: "10.0.0.2", proto: "ping"});
+  });
+  const project = await snapshot();
+  const share = await page.evaluate(async () => {
+    const hash = await window.studio.shareHash();
+    history.replaceState(null, "", hash);
+    return hash;
+  });
+  await page.locator("#newBlank").focus();
+  await page.keyboard.press("Enter");
+  await replace.waitFor();
+  check(await replace.getByRole("button", {name: "Cancel"}).evaluate(el => document.activeElement === el), "replacement dialog opens with keyboard focus on Cancel");
+  await page.keyboard.press("Escape");
+  await replace.waitFor({state: "hidden"});
+  check(JSON.stringify(await snapshot()) === JSON.stringify(project) &&
+    await page.evaluate(() => document.activeElement.id === "newBlank") && new URL(page.url()).hash === share,
+    "Escape cancels New, preserves work and the share link, and restores focus");
+
+  const labBefore = await page.inputValue("#examples");
+  await page.selectOption("#examples", "0");
+  await replace.getByRole("button", {name: "Open example"}).waitFor();
+  await replace.getByRole("button", {name: "Cancel"}).click();
+  check(await page.inputValue("#examples") === labBefore && JSON.stringify(await snapshot()) === JSON.stringify(project), "cancelling an example switch preserves the project and lab selection");
+
+  await page.setInputFiles("#specFile", {name: "replacement.json", mimeType: "application/json", buffer: Buffer.from(saved)});
+  await replace.getByRole("button", {name: "Open spec"}).waitFor();
+  await replace.getByRole("button", {name: "Cancel"}).click();
+  check(JSON.stringify(await snapshot()) === JSON.stringify(project), "cancelling Open spec preserves actions and layout");
+
   await page.click("#restore");
-  check(await page.evaluate(() => window.studio.S.spec.name) === "Saved net", "Restore autosave brings the network back");
-  await page.evaluate(() => { const s = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new Error("quota"); }; window.studio.toggleCut(0); Storage.prototype.setItem = s; });
-  check(true, "a full or disabled browser storage does not break the page");
-  await page.evaluate(() => localStorage.setItem("studio-autosave", "{not json")); 
-  check(await page.evaluate(() => window.studio.restoreAutosave()) === false, "a corrupt autosave is ignored");
+  await recovery.waitFor();
+  const savedNetHistory = recovery.getByRole("button", {name: /^Saved net · .+ · \d+ devices?$/});
+  check(await savedNetHistory.count() === 2 && (await savedNetHistory.allTextContents()).every(label => label.endsWith("2 devices")),
+    "the recovery list shows multiple timestamped autosaves with device counts");
+  await savedNetHistory.last().click();
+  await replace.getByRole("button", {name: "Restore autosave"}).waitFor();
+  await replace.getByRole("button", {name: "Cancel"}).click();
+  check(JSON.stringify(await snapshot()) === JSON.stringify(project), "cancelling recovery keeps unsaved work");
+
+  const [projectDownload] = await Promise.all([page.waitForEvent("download"), page.click("#saveProject")]);
+  const contents = await page.evaluate(() => window.lastBlob.text());
+  const {format, version, id, ...payload} = JSON.parse(contents);
+  check(projectDownload.suggestedFilename() === "saved-net.opr-project.json" && format === "opr-project" && version === 1 && typeof id === "string" &&
+    JSON.stringify(payload) === JSON.stringify(project) && await page.evaluate(() => !window.studio.S.dirty),
+    "Save project downloads a versioned file containing the spec, actions, and coordinates and clears dirty");
+
+  await page.click("#newBlank");
+  await page.waitForFunction(() => window.studio.S.spec.nodes.length === 0);
+  check(await replace.count() === 0 && new URL(page.url()).hash === "", "New opens a clean blank project without prompting and clears the share hash");
+  await page.setInputFiles("#projectFile", {name: projectDownload.suggestedFilename(), mimeType: "application/json", buffer: Buffer.from(contents)});
+  await page.waitForFunction(() => window.studio.S.spec.name === "Saved net");
+  check(JSON.stringify(await snapshot()) === JSON.stringify(project), "Open project restores the original spec, actions, and map layout");
+
+  await page.evaluate(() => window.studio.deleteLink(0));
+  check(await page.evaluate(() => window.studio.S.spec.links.length === 0), "deleting a cable removes it");
+  await page.keyboard.press("Control+z");
+  check(JSON.stringify(await snapshot()) === JSON.stringify(project), "Ctrl+Z restores the deleted cable");
+  await page.evaluate(() => window.studio.deleteNode("PC1"));
+  check(await page.evaluate(() => window.studio.S.spec.nodes.length === 1 && window.studio.S.actions.length === 0),
+    "deleting a device also removes its actions");
+  await page.getByRole("button", {name: "Undo delete"}).click();
+  check(JSON.stringify(await snapshot()) === JSON.stringify(project), "Undo delete restores the device, cable, action and coordinates");
+
+  await page.evaluate(hash => history.replaceState(null, "", hash), share);
+  await page.setInputFiles("#projectFile", {name: "plain.json", mimeType: "application/json", buffer: Buffer.from(saved)});
+  await page.waitForFunction(() => window.studio.S.name === "plain.json");
+  check(new URL(page.url()).hash === "" && await page.evaluate(() => window.studio.S.actions.length === 0),
+    "Open project accepts a plain JSON spec and clears the share hash");
+
+  for (let i = 0; i < 7; i++) await page.evaluate(x => window.studio.moveNode("PC1", {x, y: 300}), 300 + i);
+  await page.click("#restore");
+  const groups = await page.evaluate(() => {
+    const entries = window.studio.S.autosaves.filter(a => a.label === "Saved net");
+    return [...new Set(entries.map(a => a.id))].map(id => entries.filter(a => a.id === id).length);
+  });
+  check(await savedNetHistory.count() === 10 && groups.join() === "5,5",
+    "reopening the saved bundle continues its recovery history and a separately opened spec has its own five-version limit", JSON.stringify(groups));
+  await savedNetHistory.first().click();
+  await replace.getByRole("button", {name: "Restore autosave"}).click();
+  await page.waitForFunction(() => !window.studio.S.dirty);
+  check(await page.evaluate(() => window.studio.S.pos.PC1.x === 306), "confirming a recovery opens the most recent autosave");
+
+  await page.evaluate(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = () => { throw new Error("quota"); };
+    try { window.studio.moveNode("PC1", {x: 421, y: 300}); }
+    finally { Storage.prototype.setItem = setItem; }
+  });
+  check(await page.evaluate(() => window.studio.S.dirty && window.studio.S.pos.PC1.x === 421), "full browser storage leaves editing and dirty tracking available");
+
+  // Native Open and Save exchange the same string as the browser.
+  await page.evaluate(text => {
+    window.oprDesktop = {
+      saveProject: contents => { window.desktopContents = contents; return false; },
+      openProject: () => text
+    };
+  }, contents);
+  await page.click("#saveProject");
+  check(await page.evaluate(() => window.studio.S.dirty && JSON.parse(window.desktopContents).layout.PC1.x === 421), "native Save gets the project text and cancellation keeps edits dirty");
+  await page.click("#openProject");
+  await replace.getByRole("button", {name: "Open project"}).click();
+  check(JSON.stringify(await snapshot()) === JSON.stringify(project), "native Open uses the same decoder and replacement dialog");
+  await page.evaluate(() => {
+    window.oprDesktop.saveProject = () => new Promise(resolve => { window.finishDesktopSave = resolve; });
+  });
+  await page.click("#saveProject");
+  await page.evaluate(() => { window.studio.moveNode("PC1", {x: 477, y: 330}); window.finishDesktopSave(); });
+  await page.waitForFunction(() => !window.studio.S.savingProject);
+  check(await page.evaluate(() => window.studio.S.dirty), "a native save that completes after another edit keeps the newer edit dirty");
+  await page.evaluate(() => { delete window.oprDesktop; });
+
+  await page.evaluate(spec => localStorage.setItem("studio-autosave", JSON.stringify({spec: {...spec, name: "Legacy recovery"}, actions: []})), project.spec);
+  await page.reload();
+  await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await page.click("#restore");
+  await recovery.getByRole("button", {name: /^Legacy recovery · .+ · 2 devices$/}).click();
+  await page.waitForFunction(() => window.studio.S.spec.name === "Legacy recovery");
+  check(await page.evaluate(() => !localStorage.getItem("studio-autosave")), "the legacy single autosave migrates into the recovery list");
+  await page.evaluate(() => { localStorage.setItem("studio-autosave", "{not json"); window.__oprWarmStart = true; });
+  await page.reload();
+  await page.waitForFunction(() => document.body.dataset.ready === "1");
+  check(await page.evaluate(() => window.studio.S.autosaves.filter(a => a.label === "Legacy recovery").length === 1), "corrupt legacy storage leaves existing recovery history available");
+  await page.evaluate(() => { const c = URL.createObjectURL; URL.createObjectURL = b => { window.lastBlob = b; return c.call(URL, b); }; });
   // YAML: save the network as YAML and open it again
   await page.evaluate(() => { window.studio.load({version: 1, name: "Yaml net", nodes: [{name: "SW1", kind: "switch"}, {name: "PC1", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}], links: [["PC1:eth0", "SW1:p1"]]}); });
   const [dly] = await Promise.all([page.waitForEvent("download"), page.click("#saveYaml")]);
@@ -511,6 +634,7 @@ try {
   for (const [format, specText] of [["json", JSON.stringify(importSpec)], ["yaml", importYaml]]) {
     const name = `import.${format}`;
     await page.setInputFiles("#specFile", {name, mimeType: `text/${format}`, buffer: Buffer.from(specText)});
+    if (format === "yaml") await replace.getByRole("button", {name: "Open spec"}).click();
     await page.waitForFunction(name => window.studio.S.name === name, name);
     await page.setInputFiles("#actionsFile", {name: "ping.actions.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(script))});
     await page.waitForFunction(() => window.studio.S.actions.length === 2);

@@ -129,3 +129,42 @@ Open a JSON or YAML network with **Open spec…**, then choose its script with
 run from the beginning with that script. The Actions panel lists the scheduled
 actions. Let the Realtime clock run or use **+10 s** or **+60 s** to advance the
 clock and see the results.
+
+## Save and recover a Studio project
+
+**Save project** writes one `.opr-project.json` file with the network spec, actions, and map positions.
+**Open project…** reads that file and also accepts a standalone JSON or YAML spec. Use **Save spec**,
+**Save YAML**, and **Save actions** when you need individual files.
+
+**New blank**, the example picker, and opening a project or spec ask before replacing unsaved changes.
+**Restore autosave…** asks the same question when you select a recovery point. The confirmation opens
+with focus on **Cancel**. Press Escape to keep working on the current project. The confirmation tracks
+changes since the last project load or successful **Save project**. Starting or opening a project clears
+the share link from the address bar.
+
+Studio keeps up to five recent recovery points per project in this browser. **Restore autosave…**
+lists them by time and shows the device count for each point. Reopening a saved project file continues
+its recovery history in the same browser. Recovery also imports the previous single autosave if one
+exists.
+
+After deleting a device or cable, choose **Undo delete** in the toolbar or press Ctrl+Z (Command+Z
+on macOS) before making another edit. Undo restores the deleted device or cable together with
+associated project data such as the device position and attached cables.
+
+### Desktop bridge
+
+Studio's `projectToFile(project)` writes a JSON string with `format: "opr-project"`, `version: 1`,
+`spec`, `actions`, and `layout`. The layout maps device names to numeric `{x, y}` coordinates. Studio
+can also write an optional `id` to track recovery history across opens. `fileToProject(text)` returns
+`{spec, actions, layout}` or throws an error for invalid input. A standalone spec yields empty actions
+and a null layout so Studio can supply its own.
+
+A desktop preload can provide either or both methods on `window.oprDesktop`. Each method may return
+a value or a promise.
+
+- `saveProject(text)` receives the serialized file contents. Return `false` or `null` if the user
+  cancels, or resolve successfully after writing the file. Reject or throw if the write fails.
+- `openProject()` returns the selected file's text, or `null` or `undefined` on cancel. Reject or
+  throw if the read fails. Studio validates the returned text and handles replacement confirmation.
+
+Studio uses the browser download or file picker for each method the desktop bridge leaves out.

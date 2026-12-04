@@ -224,3 +224,6 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 ### Studio workflow
 
 - **Open actions…** now starts a new live run with the imported script and reports how many actions were loaded.
+- Added one-file Studio project save and open, with JSON and YAML spec import and an optional native desktop bridge.
+- Studio now confirms replacements of unsaved projects, clears share links when switching projects, and keeps five timestamped autosaves per project with migration of the legacy autosave.
+- Added Undo delete for devices and cables, with Ctrl+Z and Command+Z shortcuts.
