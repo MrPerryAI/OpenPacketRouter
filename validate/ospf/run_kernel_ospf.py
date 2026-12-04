@@ -72,7 +72,7 @@ class OspfNet(l3.KernelNet):
             try:
                 subprocess.run(["ip", "netns", "exec", self.ns[n["name"]], "vtysh", "--vty_socket", self.frr[n["name"]], "-c", "configure terminal",
                                 "-c", f"log file {self.frr[n['name']]}/ospfd-debug.log debugging", "-c", "log timestamp precision 3",
-                                "-c", "debug ospf lsa generate", "-c", "debug ospf lsa flooding", "-c", "debug ospf lsa refresh", "-c", "debug ospf ism events", "-c", "debug ospf nsm events"], capture_output=True, text=True, timeout=20)
+                                "-c", "debug ospf lsa generate", "-c", "debug ospf lsa flooding", "-c", "debug ospf lsa refresh", "-c", "debug ospf ism events", "-c", "debug ospf nsm events", "-c", "debug ospf event", "-c", "debug ospf lsa install", "-c", "debug ospf packet ls-update send detail", "-c", "debug ospf packet ls-update recv detail", "-c", "debug ospf packet ls-ack send detail", "-c", "debug ospf packet ls-ack recv detail"], capture_output=True, text=True, timeout=20)
             except Exception: pass
         self.t0 = time.time()
 
@@ -82,11 +82,11 @@ class OspfNet(l3.KernelNet):
         try:
             for ln in Path(f"{self.frr[name]}/ospfd-debug.log").read_text(errors="replace").splitlines():
                 m = re.match(r"(\d{4})/(\d\d)/(\d\d) (\d\d):(\d\d):(\d\d)(?:\.(\d+))?", ln)
-                if not m or not re.search(r"max.?age|flush|remov|originat|generat|refresh|delete|ISM|NSM", ln, re.I) or re.search(r"refresh_walker|initial seqence|refresher_register|added to index|HelloReceived|2-WayReceived", ln): continue
+                if not m or not re.search(r"max.?age|flush|remov|originat|generat|refresh|delete|ISM|NSM|ABR task|self-originated|schedul|install|ls.?upd|ls.?ack|LS Update|LS Ack|Link State|Type: 3|summary", ln, re.I) or re.search(r"refresh_walker|initial seqence|refresher_register|added to index|HelloReceived|2-WayReceived", ln): continue
                 t = time.mktime(tuple(int(x) for x in m.groups()[:6]) + (0, 0, -1)) + float("0." + (m.group(7) or "0")) - self.t0
                 out.append(f"{t:.3f} {ln[m.end():].strip()}")
         except Exception as e: out.append(f"(no debug log: {e!r})")
-        return out[:1500]
+        return out[:6000]
 
     def conf_dir(self, name): return f"{self.tmp}/frr-{name}"
 
@@ -369,6 +369,13 @@ def remover_phase(kr):
     return out
 
 
+def replay_times(kr):
+    """The seconds after the start at which the ospfd run really changed each cable and read each snapshot. Its pings take real time (and longer on a
+    loaded machine), so these come later than the steps' own times; the engine does the same events at the same seconds, so a timer ospfd armed at
+    start-up (the MaxAge remover) is as far from each cable event in the engine as in ospfd."""
+    return {"links": kr.get("links") or [], "snapshots": [x["t"] for x in kr["steps"] if "snapshot" in x]}
+
+
 def remover_check(eng, kr):
     """The engine's own remover passes against ospfd's "remover Start" times. Each pass is turned back into the moment the timer was armed (60 s before it) and
     given as seconds after the last cable event before that moment (the start when none): the same number of passes, armed after the same cable event, within
@@ -510,22 +517,6 @@ def compare(name, eng, kr):
     return rows, detail
 
 
-ATTEMPTS = 3
-
-
-def only_p2p_acks(detail, switches):
-    """True when the only differences are Acknowledgment packets on point-to-point cables. Whether ospfd sends a delayed
-    ack, a direct ack after a retransmission, or none, depends on which of two copies of the same LSA (one direct, one
-    flooded around a triangle) reaches the router first, a race in real time that the engine, following RFC 2328,
-    cannot reproduce on every run (2 of 24 runs of ospf-p2p under CPU load). Anything else is never retried."""
-    for d in detail.values():
-        if set(d) - {"all cables (non-Hello, both sides)"} != {"packet types"}: return False
-        for cable, v in d["packet types"].items():
-            if any(f"{sw}:" in cable for sw in switches): return False
-            if set(v["engine"] or []) ^ set(v["linux"] or []) != {"ack"}: return False
-    return True
-
-
 def write_diagnostics(kern, names):
     """Not compared, written every run (also uploaded as a CI artifact): for each snapshot and router, the summary, ASBR-summary and
     external LSAs ospfd holds with their origination time (snapshot time - LSA age) and the MaxAge LSAs still held, to read the
@@ -571,22 +562,18 @@ def main():
     names = sys.argv[1:] or SPECS
     kern = json.loads(subprocess.run(["unshare", "-n", "-m", sys.executable, __file__, "--inner", *names], check=True,
                                      capture_output=True, text=True, timeout=1800).stdout)
+    (HERE / "kernel-run.json").write_text(json.dumps(kern))   # the whole ospfd run, so a mismatch can be replayed against the engine offline (diagnostics only)
     rows, detail = [], {}
     for name in names:
         switches = [n["name"] for n in json.loads(netfile(name).read_text())["nodes"] if n.get("kind") == "switch"]
         kr = kern[name]
-        for attempt in range(1, ATTEMPTS + 1):
-            phase_file = Path(tempfile.mkdtemp(prefix="ospf-phase-")) / "phase.json"; phase_file.write_text(json.dumps(remover_phase(kr)))
+        if True:
+            phase_file = Path(tempfile.mkdtemp(prefix="ospf-phase-")) / "phase.json"; phase_file.write_text(json.dumps({**remover_phase(kr), "_replay": replay_times(kr)}))
             eng = json.loads(l3.sh("node", str(ROOT / "engine" / "tools" / "run_ospf.mjs"), str(netfile(name)), str(HERE / f"{name}.steps.json"), str(phase_file)))   # the start-up race of ospfd's remover is told to the engine, per ospfd run
             nrows, ndetail = compare(name, eng, kr)
             npass, rbad = remover_check(eng, kr)
             if rbad: ndetail[f"{name}: MaxAge remover passes (seconds after the last cable event; engine vs ospfd)"] = rbad
             nrows.append((name, "(whole run)", "-", f"MaxAge remover passes: {npass} in ospfd, engine's own 60 s rule", "✓" if not rbad else "✗"))
-            if not ndetail or attempt == ATTEMPTS or not only_p2p_acks(ndetail, switches): break
-            print(f"{name}: only ack differences on point-to-point cables, running ospfd again (run {attempt + 1} of {ATTEMPTS})", file=sys.stderr)
-            kr = json.loads(subprocess.run(["unshare", "-n", "-m", sys.executable, __file__, "--inner", name], check=True,
-                                           capture_output=True, text=True, timeout=1800).stdout)[name]
-        if attempt > 1: nrows = [r[:4] + (f"{r[4]} (matched on run {attempt} of {ATTEMPTS})" if not ndetail else f"{r[4]} (after {attempt} runs)",) for r in nrows]
         rows += nrows; detail.update(ndetail)
     md = ["| Network | Snapshot | Engine neighbors (same in ospfd?) | Checks | Match |", "|---|---|---|---|---|"]
     md += [f"| {a} | {b} | {c} | {d} | {e} |" for a, b, c, d, e in rows]
