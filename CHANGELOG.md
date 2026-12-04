@@ -224,3 +224,4 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 ### Studio keyboard accessibility
 
 - Use Ctrl+Space or the Complete button for command completion in the floating console and device CLI. Tab and Shift+Tab follow the normal focus order, including the Simulation controls. Escape closes the window and returns focus to its opener.
+- Press Enter or Space on a device palette button to place it at the next free position, focus it on the map, and announce its name. Open Topology devices and ports to inspect links and connect free ports with the keyboard.

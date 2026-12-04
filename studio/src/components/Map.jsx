@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useRef, useState} from "react";
+import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {useStore, placeDevice, select, clearSelection, moveNode, saveLayout, deleteLink, deleteConsole, toolClick, selectCable, clearCable, openConsole, openDeviceDefault, portState, playbackInterval, shown} from "../store.js";
 import {vlanColor} from "../constants.js";
 import DeviceIcon, {iconHalf} from "./DeviceIcon.jsx";
@@ -295,6 +295,26 @@ export default function NetMap() {
   }, [ok]);
   const G = useGeometry(S), loadKey = `${S.name}|${S.labValue}`;
   useEffect(() => { if (S.spec && Object.keys(S.pos).length) setTf(fitView(S)); }, [loadKey, ok]);   // a newly opened network is fitted to the view
+  useLayoutEffect(() => {
+    if (!S.placementFocus) return;
+    const svg = svgRef.current, {name} = S.placementFocus;
+    const device = svg?.querySelector(`.node[data-node="${CSS.escape(name)}"]`);
+    if (!device) return;
+    const {x, y, width, height} = device.getBBox();
+    const p = S.pos[name], t = tfRef.current;
+    const scale = Math.min(svg.clientWidth / W, svg.clientHeight / H);
+    const halo = device.querySelector(".halo").getBBox();
+    const k = Math.max(t.k, scale ? 24 / (scale * Math.min(halo.width, halo.height)) : t.k);
+    const left = (p.x + x) * k + t.x, top = (p.y + y) * k + t.y;
+    const controls = wrapRef.current.querySelector(".map-controls");
+    const bottomInset = scale ? (controls.offsetHeight + 14) / scale : 8;
+    // Keep the focused device clear of the SVG edges and the controls below it.
+    if (k !== t.k || left < 8 || top < 8 || left + width * k > W - 8 || top + height * k > H - bottomInset) {
+      setTf({k, x: W / 2 - (p.x + x + width / 2) * k, y: H / 2 - (p.y + y + height / 2) * k});
+    }
+    device.focus({preventScroll: true});
+    svg.scrollIntoView({block: "nearest", behavior: "instant"});
+  }, [S.placementFocus]);
   if (!ok) return <svg id="map" viewBox={`0 0 ${W} ${H}`} />;
   const zoomBy = f => setTf(t => { const k = Math.max(.35, Math.min(3.5, t.k * f)); return {k, x: W / 2 - (W / 2 - t.x) * (k / t.k), y: H / 2 - (H / 2 - t.y) * (k / t.k)}; });
   const placing = () => S.tool === "place" && S.placing;

@@ -84,6 +84,10 @@ The row above the map is the editor.
    with the same validator as `openpacketrouter check` and shows the problem instead of applying a bad change.
 4. Drag devices to arrange them.
 
+To build with the keyboard, tab to a device button such as **+ Host** and press **Enter** or **Space**. Studio places the device at the next free position, focuses it on the map, and announces its name. To choose the position with a pointer, click the device button and then click the map.
+
+Open **Topology devices and ports** below the map controls to read the device list, port media, and cable peers and states. In **Connect ports**, choose **Device A** and **Port A**, then choose **Device B** and a compatible **Port B**. Activate **Connect** to add the cable. Occupied ports are left out of the choices. Copper uses automatic cable selection, and a serial connection lets you choose the DCE end.
+
 ![Three devices, cabled, with the edit form open](img/studio/5-editor.png)
 
 **Save spec** and **Save YAML** download the network, **Open spec...** loads one again (JSON or YAML). **Save actions** and

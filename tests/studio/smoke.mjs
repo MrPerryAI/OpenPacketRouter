@@ -77,7 +77,7 @@ try {
     }
     throw new Error(`Could not reach ${target} with ${key}`);
   };
-  const cliContrast = locator => locator.evaluate(el => {
+  const controlContrast = locator => locator.evaluate(el => {
     const rgb = color => color.match(/[\d.]+/g).map(Number);
     const luminance = color => rgb(color).slice(0, 3).map(c => c / 255)
       .map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)
@@ -87,9 +87,15 @@ try {
       return (lighter + .05) / (darker + .05);
     };
     const css = getComputedStyle(el);
+    const halo = el.querySelector(".halo");
     let backdrop = el;
     while (rgb(getComputedStyle(backdrop).backgroundColor)[3] === 0) backdrop = backdrop.parentElement;
     const bg = getComputedStyle(backdrop).backgroundColor;
+    if (halo) {
+      const stroke = getComputedStyle(halo).stroke;
+      const {width, height} = halo.getBoundingClientRect();
+      return {focus: contrast(stroke, bg), width, height};
+    }
     return {text: contrast(css.color, bg), border: contrast(css.borderTopColor, bg),
       focus: contrast(css.outlineColor, bg), ring: el.matches(":focus-visible") && css.outlineStyle !== "none" && parseFloat(css.outlineWidth) >= 2,
       width: el.offsetWidth, height: el.offsetHeight};
@@ -108,9 +114,9 @@ try {
     const hint = dialog.getByText("Ctrl+Space completes commands.", {exact: true});
     check(await hint.isVisible() && (await input.getAttribute("aria-describedby")) === (await hint.getAttribute("id")) &&
       await input.getAttribute("aria-keyshortcuts") === "Control+Space", `${label}: named command field exposes its visible completion hint`);
-    const hintColor = await cliContrast(hint);
+    const hintColor = await controlContrast(hint);
     check(hintColor.text >= 4.5, `${label}: hint text meets 4.5:1 contrast`, hintColor.text.toFixed(2));
-    const inputColor = await cliContrast(input);
+    const inputColor = await controlContrast(input);
     check(inputColor.ring && inputColor.text >= 4.5 && inputColor.border >= 3 && inputColor.focus >= 3,
       `${label}: input has a visible focus ring and meets text, boundary and focus contrast`, JSON.stringify(inputColor));
     await page.keyboard.type("ena"); await page.keyboard.press("Control+Space");
@@ -119,7 +125,7 @@ try {
     await page.keyboard.type("ena"); await page.keyboard.press("Tab");
     check(await complete.and(page.locator(":focus")).count() === 1 && await input.inputValue() === "ena",
       `${label}: Tab moves to Complete and leaves the command intact`);
-    const buttonColor = await cliContrast(complete);
+    const buttonColor = await controlContrast(complete);
     check(buttonColor.width >= 24 && buttonColor.height >= 24 && buttonColor.ring && buttonColor.text >= 4.5 && buttonColor.border >= 3 && buttonColor.focus >= 3,
       `${label}: Complete meets target size, text, boundary and focus contrast`, JSON.stringify(buttonColor));
     await page.keyboard.press("Enter");
@@ -158,6 +164,73 @@ try {
   await page.keyboard.press("Enter"); await page.keyboard.press("Enter");
   check(!(await deviceDialog.isVisible()) && await deviceOpener.and(page.locator(":focus")).count() === 1, "activating Close also restores focus to Open device");
   await tabTo(page.getByRole("radio", {name: "Realtime"}), "Shift+Tab"); await page.keyboard.press("Space");
+
+  // From an empty project, build and cable a network using only the keyboard.
+  {
+    await tabTo(page.getByRole("button", {name: "New blank", exact: true}));
+    await page.keyboard.press("Enter");
+    const editor = page.getByRole("toolbar", {name: "Topology editor"});
+    const host = editor.getByRole("button", {name: "+ Host", exact: true});
+    const map = page.getByRole("group", {name: /^Network map/});
+    const placement = editor.getByRole("status");
+    await tabTo(host);
+    const paletteStyle = await controlContrast(host);
+    check(paletteStyle.width >= 24 && paletteStyle.height >= 24 && paletteStyle.ring && paletteStyle.text >= 4.5 &&
+      paletteStyle.border >= 3 && paletteStyle.focus >= 3, "the Host palette button meets target size and contrast", JSON.stringify(paletteStyle));
+    check(await host.getAttribute("aria-describedby") === "placement-help" &&
+      /place at the next free position/.test(await editor.locator("#placement-help").textContent()), "the Host button exposes its keyboard placement instructions");
+    await page.keyboard.press("Enter");
+    const pc1 = map.getByRole("button", {name: /^host PC1[.,]/});
+    check(await pc1.and(page.locator(":focus-visible")).count() === 1 && await placement.textContent() === "PC1 placed on the map.",
+      "Enter places PC1, visibly focuses its named map device and announces it");
+    await tabTo(host, "Shift+Tab");
+    await page.keyboard.press("Space");
+    const pc2 = map.getByRole("button", {name: /^host PC2[.,]/});
+    check(await pc2.and(page.locator(":focus-visible")).count() === 1 && await placement.textContent() === "PC2 placed on the map.",
+      "Space places PC2, visibly focuses it and announces it");
+    const mapFocus = await controlContrast(pc2);
+    check(mapFocus.focus >= 3 && mapFocus.width >= 24 && mapFocus.height >= 24, "the focused map device meets target size and focus contrast", JSON.stringify(mapFocus));
+    check(await page.evaluate(() => {
+      const {PC1, PC2} = window.studio.S.pos;
+      return Math.hypot(PC1.x - PC2.x, PC1.y - PC2.y) >= 90;
+    }), "keyboard placement leaves free space between the two devices");
+
+    const topologyToggle = page.getByText("Topology devices and ports", {exact: true});
+    await tabTo(topologyToggle);
+    const toggleStyle = await controlContrast(topologyToggle);
+    check(toggleStyle.width >= 24 && toggleStyle.height >= 24 && toggleStyle.ring && toggleStyle.text >= 4.5 &&
+      toggleStyle.focus >= 3, "the topology disclosure meets target size and contrast", JSON.stringify(toggleStyle));
+    await page.keyboard.press("Space");
+    const connectForm = page.getByRole("form", {name: "Connect ports"});
+    await connectForm.waitFor();
+    const portsOfPc = n => page.getByRole("list", {name: `Ports of ${n}`, exact: true});
+    check(await page.getByRole("list", {name: "Topology devices", exact: true}).getByRole("heading", {name: "PC1 (PC)", exact: true}).count() === 1 &&
+      /No cable/.test(await portsOfPc("PC1").textContent()), "the topology lists the named device and its uncabled port");
+    for (const [label, key] of [["Device A", "p"], ["Port A", "f"], ["Device B", "p"], ["Port B", "f"]]) {
+      const choice = connectForm.getByRole("combobox", {name: label, exact: true});
+      await tabTo(choice);
+      const style = await controlContrast(choice);
+      check(style.width >= 24 && style.height >= 24 && style.ring && style.text >= 4.5 && style.border >= 3 && style.focus >= 3,
+        `${label} meets target size and contrast`, JSON.stringify(style));
+      await page.keyboard.press(key);
+      await page.keyboard.press("Tab");
+    }
+    const connect = connectForm.getByRole("button", {name: "Connect", exact: true});
+    await tabTo(connect);
+    const connectStyle = await controlContrast(connect);
+    check(connectStyle.width >= 24 && connectStyle.height >= 24 && connectStyle.ring && connectStyle.text >= 4.5 &&
+      connectStyle.border >= 3 && connectStyle.focus >= 3, "Connect meets target size and contrast", JSON.stringify(connectStyle));
+    await page.keyboard.press("Enter");
+    const connected = await page.evaluate(() => window.studio.S.spec.links[0]?.slice(0, 2));
+    check(connected?.length === 2 && connected[0].startsWith("PC1:") && connected[1].startsWith("PC2:") &&
+      await connectForm.getByRole("status").textContent() === `Connected ${connected[0]} to ${connected[1]}.` &&
+      (await portsOfPc("PC1").textContent()).includes(`Cable to ${connected[1]} (up)`) &&
+      (await portsOfPc("PC2").textContent()).includes(`Cable to ${connected[0]} (up)`),
+      "Enter connects the chosen ports, announces the link and lists it at both devices", JSON.stringify(connected));
+    check(await connect.and(page.locator(":focus")).count() === 1 && await connect.getAttribute("aria-disabled") === "true" &&
+      /No compatible free ports/.test(await connectForm.getByRole("combobox", {name: "Port A", exact: true}).textContent()),
+      "Connect keeps focus and the occupied host port is no longer offered");
+  }
 
   await page.goto(BASE + "?cold"); await page.waitForFunction(() => document.body.dataset.ready === "1");   // (the first lab is the one the page opened with: open it cold from the start, not warm and then flagged cold)
   await page.evaluate(() => { window.__oprWarmStart = false; });   // every lab opens COLD (t = 0, devices just powered on), then the check waits for it to come up and run its script
