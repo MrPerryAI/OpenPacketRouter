@@ -221,3 +221,7 @@ a cold spanning-tree timeout and retry, IPv4 and IPv6 echo, and test filtering.
 ### Studio teaching accuracy (WP11)
 
 The inspector labels OSPF, VRRP and ICMP as layer 3 payloads carried in IP; smoke tests assert the OSPF Hello and ICMP echo cards.
+
+### Studio first-run and wording clean-up (WP12)
+
+Lab picker grouped by topic (studio/src/labGroups.js), terminal recipe folded in guides, legend limited to protocols in the run, "First recorded frame" button name, corrected cable hint, consistent device labels. Armed tool/placing already reset on lab load (store.js load). Smoke tests cover grouping, legend, button name and the folded recipe.

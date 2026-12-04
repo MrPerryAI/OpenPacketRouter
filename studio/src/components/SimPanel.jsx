@@ -19,7 +19,7 @@ export function SimControls({S, lead}) {
   return <div className="player sim-controls">
     {lead}
     <span className="seg-group" role="group" aria-label="Step through the run">
-      <button id="first" aria-label="Reset to the start" title="Reset to the start (Home)" onClick={toStart}>⏮</button>
+      <button id="first" aria-label="First recorded frame" title="First recorded frame (Home)" onClick={toStart}>⏮</button>
       <button id="back" aria-label="Back one step" title="Back one step (←)" onClick={stepBack}>◀ Back</button>
       <button id="step" aria-label={S.followedTest ? "Forward to the next test frame" : "Capture, forward to the next frame"} title={S.followedTest ? "Next frame of this test (→)" : "Capture / forward to the next frame (→)"} onClick={stepForward}>Forward ▶|</button>
       <button id="play" className={S.playing ? "on" : ""} aria-label="Auto-play or pause" title="Auto-play / pause (Space)" onClick={togglePlay}>{S.playing ? "⏸ Pause" : "▶ Auto-play"}</button>

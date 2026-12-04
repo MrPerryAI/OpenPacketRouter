@@ -237,3 +237,11 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 ### Studio teaching accuracy (WP11)
 
 - The frame inspector shows OSPF and VRRP as layer 3 payloads carried directly in IP (protocol 89 / 112) instead of "Application", and ICMP/ICMPv6 as layer 3 "carried in an IP packet" instead of layer 4. TCP and UDP keep layer 4.
+
+### Studio first-run and wording clean-up (WP12)
+
+- The lab picker groups labs by topic (First steps, Switching and VLANs, Spanning tree, Routing, IPv6, Security and services, Traffic and TCP; unlisted labs fall under Other).
+- The student guide folds the terminal "Run it" recipe into an optional section so it opens on the task.
+- The protocol legend lists only protocols present in the run.
+- "Reset to the start" / "Back to the start" are now "First recorded frame" (it moves the frame cursor only).
+- The empty Device card describes what clicking a cable really does (opens its card, with Unplug and Replug); the Device card shows the hostname the map shows, with the node id beside the kind when they differ.

@@ -189,3 +189,7 @@ skips other traffic on the way to the test's next visible frame. Use
 If a ping times out while ports on the path are still starting, the action
 shows an estimate in network seconds. **Retry test** advances the network
 clock by the remaining estimate and sends the same ping again.
+
+## First-run notes
+
+The **Lab** picker groups labs by topic. A lab's student guide opens on the task; the command-line recipe is in a collapsed "Run it from a terminal (optional)" section. The legend and protocol filters list only protocols that appear in the run. The step button that jumps to frame 1 is called **First recorded frame**: it moves the cursor and does not restart the network.

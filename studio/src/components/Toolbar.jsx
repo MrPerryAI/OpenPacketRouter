@@ -1,4 +1,5 @@
 // The top bar: lab picker, open / save / share, autosave restore and the storm badge.
+import {groupLabs} from "../labGroups.js";
 import {useLayoutEffect, useRef, useState} from "react";
 import {useStore, newBlankProject, chooseLab, openSpecFile, openActionsFile, saveSpec, saveYaml, saveActions,
   shareLink, openProjectFile, openDesktopProject, saveProject, answerReplacement, refreshAutosaves, restoreAutosave, undoDelete} from "../store.js";
@@ -59,7 +60,7 @@ export default function Toolbar() {
   return <header className="bar">
     <h1>OpenPacketRouter <span>Studio</span></h1>
     <label>Lab <select id="examples" aria-label="Example lab" value={S.labValue} onChange={e => e.target.value !== "" && chooseLab(e.target.value)}>
-      {S.examples.map((e, i) => <option key={e.id} value={String(i)}>{e.title}</option>)}
+      {groupLabs(S.examples).map(([g, list]) => <optgroup key={g} label={g}>{list.map(({e, i}) => <option key={e.id} value={String(i)}>{e.title}</option>)}</optgroup>)}
       <option value="" disabled hidden>(your file)</option>
     </select></label>
     <button id="newBlank" title="Start an empty project: no devices, no cables" onClick={newBlankProject}>New blank</button>

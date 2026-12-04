@@ -43,5 +43,9 @@ export function renderGuide(md, devices = [], fallback = null) {
     } else if (!l.trim()) i++;
     else { const para = []; while (i < lines.length && lines[i].trim() && !/^(```|#{1,6}\s|\s*\||\s*[-*]\s|\s*\d+\.\s)/.test(lines[i])) para.push(lines[i++]); const t = para.join(" "); nameIn(t); out.push(`<p>${inline(t)}</p>`); }
   }
+  // The terminal recipe ("Run it") comes first in the lab files but Studio students do not need it: fold it away so the guide opens on the task.
+  const at = out.findIndex(h => /^<h3>Run it\b/i.test(h));
+  if (at >= 0) { let end = out.findIndex((h, k) => k > at && /^<h[1-3]>/.test(h)); if (end < 0) end = out.length;
+    out.splice(at, end - at, `<details class="guide-cli"><summary>Run it from a terminal (optional)</summary>${out.slice(at + 1, end).join("\n")}</details>`); }
   return out.join("\n");
 }

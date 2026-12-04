@@ -67,6 +67,8 @@ try {
   check(indexed.length === labs.length && indexed.every(id => labs.includes(id)), "examples/index.json lists exactly the lab folders", `${indexed.length} vs ${labs.length}`);
   const listed = await page.$$eval("#examples option[value]:not([value=''])", o => o.length);
   check(listed === labs.length, "every lab in examples/ is in the dropdown", `${listed} listed, ${labs.length} folders`);
+  const labGroups = await page.$$eval("#examples optgroup", g => g.map(x => x.label));
+  check(labGroups.length >= 5 && !labGroups.includes("Other") && await page.$$eval("#examples optgroup option", o => o.length) === labs.length, "the lab picker groups every lab by topic (none left under Other)", labGroups.join(","));
 
   await page.goto(BASE + "?cold"); await page.waitForFunction(() => document.body.dataset.ready === "1");   // (the first lab is the one the page opened with: open it cold from the start, not warm and then flagged cold)
   await page.evaluate(() => { window.__oprWarmStart = false; });   // every lab opens COLD (t = 0, devices just powered on), then the check waits for it to come up and run its script
@@ -673,6 +675,7 @@ try {
     await page.goto(BASE + "?lab=" + lab); await page.waitForFunction(() => document.body.dataset.ready === "1");
     await page.waitForFunction(() => !document.querySelector("#guideBox").hidden, null, {timeout: 5000}).catch(() => {});
     check(/What it shows/.test(await page.textContent("#guideBody")), `${lab}: the full docs/labs guide is in the guide box`);
+    check(await page.$$eval("#guideBody > details.guide-cli:not([open])", d => d.length) === 1 && await page.$$eval("#guideBody > h3", h => h.every(x => !/^Run it/.test(x.textContent))), `${lab}: the terminal recipe is folded away, the guide opens on the task`);
     const bt = await page.textContent("#badge");
     check(await page.isVisible("#badge") && /Checked against real Linux/.test(bt) && feat.test(bt), `${lab}: badge names what it was checked against`, bt.slice(0, 120));
   }
@@ -896,6 +899,8 @@ try {
   check(await page.evaluate(() => window.studio.S.sim.steps.some(st => /VRRP advert vrid/.test(st.desc))), "VRRP adverts are named in playback");
   check(await page.$$eval("#filters input[data-kind]", i => i.some(x => x.dataset.kind === "vrrp")), "VRRP frames get a filter checkbox");
   check(await page.$eval("#legend", l => /VRRP/.test(l.textContent)), "the legend lists VRRP");
+  check(await page.$eval("#legend", l => !/Spanning tree|DHCP|TCP/.test(l.textContent)), "the legend lists only protocols present in the run");
+  check(await page.$eval("#first", b => b.getAttribute("aria-label") === "First recorded frame"), "the jump-to-start button is named First recorded frame");
   const badWait = await page.$$eval("#actions li", l => l.filter(x => /wait|cable|link/i.test(x.textContent) && x.querySelector(".bad")).length);
   check(badWait === 0, "wait and cable actions are not marked as failures", String(badWait));
   await page.evaluate(() => { window.studio.select("R2"); });
