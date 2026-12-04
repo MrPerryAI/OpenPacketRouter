@@ -188,7 +188,7 @@ function Device({S, n}) {
   return <g className={cls} data-node={n.name} transform={`translate(${p.x},${p.y})`} tabIndex={0} role="button"
     aria-label={`${n.kind} ${n.name}${S.selected === n.name ? ", selected" : ""}. Enter selects, double-click opens its device window, C opens the console, arrow keys move it.`}
     onPointerDown={e => S.tool === "select" ? startDrag(e, n.name) : toolClick(n.name, anchorOf(e.currentTarget))}
-    onDoubleClick={() => openDeviceDefault(n.name)} onKeyDown={e => nodeKey(e, S, n.name)}>
+    onDoubleClick={e => { e.currentTarget.focus(); openDeviceDefault(n.name); }} onKeyDown={e => nodeKey(e, S, n.name)}>
     <rect className="halo" x={-fp.hw - 9} y={-fp.hh - 9} width={fp.hw * 2 + 18} height={fp.hh * 2 + 18} rx={14} />
     <DeviceIcon node={n} />
     <text className="name" y={fp.hh + 15}>{n.hostname || n.name}</text>

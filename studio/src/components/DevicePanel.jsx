@@ -101,7 +101,7 @@ export default function DevicePanel() {
   return <section id="device" className="device">
     <h2>Device</h2>
     <h3>{n.name} <small>{n.kind}</small></h3>
-    <button onClick={() => openDeviceWindow(n.name)}>Open device</button>
+    <button onClick={e => { e.currentTarget.focus(); openDeviceWindow(n.name); }}>Open device</button>
     <When>{when}</When>
     {n.kind === "switch" ? <SwitchPanel S={S} n={n} d={d} /> : <>
       <Section title="Interfaces" head={["iface", "address", "MAC"]} rows={(d.ifaces || []).map(i => [i.name, i.ip, i.mac])} />
@@ -111,6 +111,6 @@ export default function DevicePanel() {
     </>}
     <FeaturePanels n={n} d={d} />
     <EditForm n={n} spec={S.spec} />
-    <button className="open-console" data-console={n.name} onClick={() => openConsole(n.name)}>Open console on {n.name}</button>
+    <button className="open-console" data-console={n.name} onClick={e => { e.currentTarget.focus(); openConsole(n.name); }}>Open console on {n.name}</button>
   </section>;
 }

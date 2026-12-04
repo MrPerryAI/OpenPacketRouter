@@ -63,8 +63,9 @@ forward and watch them change.
 
 ## 4. Use the console
 
-Double-click a device, or press **C** on a focused one, or use "Open console" in its box. The console is the real OpenPacketRouter CLI:
-`?` lists commands, Tab completes, `| json` after a `show` command prints JSON. Several consoles can be open as tabs.
+Press **C** on a focused device or choose **Open console** in its device panel. To use the CLI inside a device window, select the device, choose **Open device** in its panel, then choose **CLI**. Double-clicking a router or switch opens its device window on that tab.
+
+In both places, press **Ctrl+Space** in the command field or activate **Complete** to complete a command. **Tab** and **Shift+Tab** move focus between the CLI and the rest of Studio, including the Simulation controls. **Escape** inside the console or device window closes it and returns focus to the control that opened it. `?` lists commands, and `| json` after a `show` command prints JSON. Several consoles can be open as tabs.
 
 Configuration typed in a console changes the network on the map straight away, and `ping` and `traceroute` add their frames to the
 playback.

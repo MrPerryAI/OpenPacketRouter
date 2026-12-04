@@ -68,10 +68,101 @@ try {
   const listed = await page.$$eval("#examples option[value]:not([value=''])", o => o.length);
   check(listed === labs.length, "every lab in examples/ is in the dropdown", `${listed} listed, ${labs.length} folders`);
 
+  // Use a seeded lab to exercise both CLI windows without a pointer or programmatic focus.
+  await page.goto(BASE + "?lab=routed-lan-dns"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  const tabTo = async (target, key = "Tab") => {
+    for (let i = 0; i < 160; i++) {
+      if (await target.and(page.locator(":focus")).count()) return;
+      await page.keyboard.press(key);
+    }
+    throw new Error(`Could not reach ${target} with ${key}`);
+  };
+  const cliContrast = locator => locator.evaluate(el => {
+    const rgb = color => color.match(/[\d.]+/g).map(Number);
+    const luminance = color => rgb(color).slice(0, 3).map(c => c / 255)
+      .map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)
+      .reduce((sum, c, i) => sum + c * [.2126, .7152, .0722][i], 0);
+    const contrast = (a, b) => {
+      const [lighter, darker] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+      return (lighter + .05) / (darker + .05);
+    };
+    const css = getComputedStyle(el);
+    let backdrop = el;
+    while (rgb(getComputedStyle(backdrop).backgroundColor)[3] === 0) backdrop = backdrop.parentElement;
+    const bg = getComputedStyle(backdrop).backgroundColor;
+    return {text: contrast(css.color, bg), border: contrast(css.borderTopColor, bg),
+      focus: contrast(css.outlineColor, bg), ring: el.matches(":focus-visible") && css.outlineStyle !== "none" && parseFloat(css.outlineWidth) >= 2,
+      width: el.offsetWidth, height: el.offsetHeight};
+  });
+  const keyboardDevice = page.getByRole("button", {name: /^router R1[.,]/});
+  const simulation = page.getByRole("radio", {name: "Simulation"});
+  await tabTo(simulation); await page.keyboard.press("Space");
+  check(await simulation.getAttribute("aria-checked") === "true", "keyboard switches to Simulation");
+  await tabTo(keyboardDevice, "Shift+Tab"); await page.keyboard.press("Enter"); await page.keyboard.press("c");
+  const floating = page.getByRole("dialog", {name: "Console: R1", exact: true});
+  const floatingInput = floating.getByRole("textbox", {name: "Command", exact: true});
+  check(await floatingInput.and(page.locator(":focus")).count() === 1, "C opens and focuses the named floating CLI");
+  const forward = page.getByRole("group", {name: "Step through the run"}).getByRole("button", {name: "Capture, forward to the next frame"});
+  const keyboardCli = async (dialog, input, label) => {
+    const complete = dialog.getByRole("button", {name: "Complete", exact: true});
+    const hint = dialog.getByText("Ctrl+Space completes commands.", {exact: true});
+    check(await hint.isVisible() && (await input.getAttribute("aria-describedby")) === (await hint.getAttribute("id")) &&
+      await input.getAttribute("aria-keyshortcuts") === "Control+Space", `${label}: named command field exposes its visible completion hint`);
+    const hintColor = await cliContrast(hint);
+    check(hintColor.text >= 4.5, `${label}: hint text meets 4.5:1 contrast`, hintColor.text.toFixed(2));
+    const inputColor = await cliContrast(input);
+    check(inputColor.ring && inputColor.text >= 4.5 && inputColor.border >= 3 && inputColor.focus >= 3,
+      `${label}: input has a visible focus ring and meets text, boundary and focus contrast`, JSON.stringify(inputColor));
+    await page.keyboard.type("ena"); await page.keyboard.press("Control+Space");
+    check(await input.inputValue() === "enable ", `${label}: Ctrl+Space completes the command`);
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("ena"); await page.keyboard.press("Tab");
+    check(await complete.and(page.locator(":focus")).count() === 1 && await input.inputValue() === "ena",
+      `${label}: Tab moves to Complete and leaves the command intact`);
+    const buttonColor = await cliContrast(complete);
+    check(buttonColor.width >= 24 && buttonColor.height >= 24 && buttonColor.ring && buttonColor.text >= 4.5 && buttonColor.border >= 3 && buttonColor.focus >= 3,
+      `${label}: Complete meets target size, text, boundary and focus contrast`, JSON.stringify(buttonColor));
+    await page.keyboard.press("Enter");
+    check(await input.inputValue() === "enable " && await complete.and(page.locator(":focus")).count() === 1,
+      `${label}: Enter on Complete fills the command without submitting it or moving focus`);
+    await page.keyboard.press("Shift+Tab");
+    check(await input.and(page.locator(":focus")).count() === 1, `${label}: Shift+Tab returns to the command field`);
+    await tabTo(forward, "Shift+Tab");
+    check(await forward.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    }), `${label}: the focused Simulation control is visible with the CLI open`);
+    const step = await page.evaluate(() => window.studio.S.step);
+    await page.keyboard.press("Enter");
+    check(await page.evaluate(() => window.studio.S.step) > step, `${label}: keyboard reaches and operates Simulation Forward`);
+    await tabTo(input);
+    check(await input.inputValue() === "enable ", `${label}: keyboard returns from Simulation with the command intact`);
+  };
+  await keyboardCli(floating, floatingInput, "floating CLI");
+  await page.keyboard.press("Escape");
+  check(!(await floating.isVisible()) && await keyboardDevice.and(page.locator(":focus")).count() === 1, "Escape closes the floating CLI and restores focus to its map device");
+
+  const deviceOpener = page.getByRole("button", {name: "Open device", exact: true});
+  await tabTo(deviceOpener); await page.keyboard.press("Enter");
+  const deviceDialog = page.getByRole("dialog", {name: "R1 device window", exact: true});
+  const closeDevice = deviceDialog.getByRole("button", {name: "Close R1", exact: true});
+  check(await closeDevice.and(page.locator(":focus")).count() === 1, "Open device moves focus into the named device window");
+  const cliTab = deviceDialog.getByRole("tab", {name: "CLI", exact: true});
+  await tabTo(cliTab); await page.keyboard.press("Enter");
+  check(await cliTab.getAttribute("aria-selected") === "true", "keyboard selects the CLI tab");
+  const deviceInput = deviceDialog.getByRole("tabpanel", {name: "CLI", exact: true}).getByRole("textbox", {name: "CLI command", exact: true});
+  await tabTo(deviceInput);
+  await keyboardCli(deviceDialog, deviceInput, "device CLI");
+  await page.keyboard.press("Escape");
+  check(!(await deviceDialog.isVisible()) && await deviceOpener.and(page.locator(":focus")).count() === 1, "Escape closes the device window and restores focus to Open device");
+  await page.keyboard.press("Enter"); await page.keyboard.press("Enter");
+  check(!(await deviceDialog.isVisible()) && await deviceOpener.and(page.locator(":focus")).count() === 1, "activating Close also restores focus to Open device");
+  await tabTo(page.getByRole("radio", {name: "Realtime"}), "Shift+Tab"); await page.keyboard.press("Space");
+
   await page.goto(BASE + "?cold"); await page.waitForFunction(() => document.body.dataset.ready === "1");   // (the first lab is the one the page opened with: open it cold from the start, not warm and then flagged cold)
   await page.evaluate(() => { window.__oprWarmStart = false; });   // every lab opens COLD (t = 0, devices just powered on), then the check waits for it to come up and run its script
   for (const [i, lab] of (await page.evaluate(() => window.studio.S.examples.map(e => e.id))).entries()) {
-    await page.selectOption("#examples", String(i));
+    if (await page.inputValue("#examples") !== String(i)) await page.selectOption("#examples", String(i));
     await page.waitForFunction(id => window.studio.S.name === id, lab);
     const cold = await page.evaluate(() => { const S = window.studio.S; return {t: S.clock.t, ran: S.sim.actions.length, scheduled: S.sim.scheduled, want: S.actions.length}; });
     check(cold.t === 0 && cold.ran === 0 && cold.scheduled === cold.want, `${lab}: opens at t = 0 with its ${cold.want} scripted action(s) scheduled, none run yet`, JSON.stringify(cold));
@@ -177,8 +268,8 @@ try {
   check(/eth0/.test(await page.textContent("#consoleOut")) && /eth1/.test(await page.textContent("#consoleOut")), "? lists the interfaces");
   await page.fill("#consoleInput", "interface eth1"); await page.press("#consoleInput", "Enter");
   check(await page.textContent("#consolePrompt") === "R1(config-if)#", "prompt follows the mode", await page.textContent("#consolePrompt"));
-  await page.fill("#consoleInput", "shut"); await page.press("#consoleInput", "Tab");
-  check(await page.inputValue("#consoleInput") === "shutdown ", "Tab completes a word");
+  await page.fill("#consoleInput", "shut"); await page.press("#consoleInput", "Control+Space");
+  check(await page.inputValue("#consoleInput") === "shutdown ", "Ctrl+Space completes a word");
   await page.press("#consoleInput", "Enter");
   await type("do ping 10.1.0.53");   // the network is live: a ping now shows the effect of the shutdown (the earlier results stay as they were)
   const failed = await page.evaluate(() => window.studio.S.sim.actions.map(a => !!a.result.ok));
@@ -216,9 +307,9 @@ try {
   check(/^CORE/.test(await page.textContent("#consolePrompt")) && /hostname CORE/.test(await page.textContent("#consoleOut")), "clicking a tab switches to that console and keeps its history");
   await type("conf t"); await type("hostname EDGE");
   check(await page.$$eval(`#consoleTabs .tab[data-tab="${coreId}"]`, t => t.length) === 1 && await page.$$eval(`#map .node[data-node="${coreId}"] text.name`, n => n.map(t => t.textContent).join()) === "EDGE", "configuring in a tab relabels the device; the tab and the cables keep its id");
-  await page.click(`#consoleTabs .tab[data-tab="${other}"] button`);
+  await page.getByRole("button", {name: `Close console ${other}`, exact: true}).click();
   check(await page.$$eval("#consoleTabs .tab", t => t.length) === 1 && await page.isVisible("#console"), "closing a tab leaves the others open");
-  await page.click("#consoleTabs .tab button");
+  await page.getByRole("button", {name: `Close console ${coreId}`, exact: true}).click();
   check(!(await page.isVisible("#console")), "closing the last tab closes the console window");
   await page.goto(BASE + "?lab=device-security"); await page.waitForFunction(() => document.body.dataset.ready === "1");
   await page.evaluate(() => window.studio.openConsole("SW1"));
@@ -233,7 +324,7 @@ try {
   check(await page.getAttribute("#consoleInput", "type") === "password" &&
     (await page.textContent("#consolePrompt")).trim() === "Password:" &&
     /Reloaded SW1.\nTraining sign-in/.test(await page.textContent("#consoleOut")), "reload restores the saved banner and masks console sign-in");
-  await page.click('#consoleTabs .tab[data-tab="SW1"] button');
+  await page.getByRole("button", {name: "Close console SW1", exact: true}).click();
   await page.evaluate(() => window.studio.openConsole("SW1"));
   await type("console-lab"); await type("enable"); await type("elevate-lab");
   check(await page.textContent("#consolePrompt") === "SW1#" &&

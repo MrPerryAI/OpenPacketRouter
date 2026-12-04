@@ -1,15 +1,26 @@
 // The multi-tab CLI console: a draggable window running the project's CLI (cli/) on the engine backend, one tab per device.
-import {useEffect, useRef, useState} from "react";
+import {useEffect, useLayoutEffect, useRef, useState} from "react";
 import {useStore, closeConsole, switchTab, closeTab, consoleSession, consoleEnter, consoleComplete, consoleHelp, consoleHistory, consolePrompt, consoleAbort} from "../store.js";
 
 export default function Console() {
   const S = useStore(), c = consoleSession(), open = S.console !== null;
   const [value, setValue] = useState("");
-  const input = useRef(null), out = useRef(null), box = useRef(null);
-  useEffect(() => { if (open) input.current?.focus(); }, [S.focusTick, open]);
+  const input = useRef(null), out = useRef(null), box = useRef(null), opener = useRef(null);
+  useLayoutEffect(() => {
+    if (open) {
+      const active = document.activeElement;
+      if (!box.current.contains(active)) opener.current = active;
+      input.current?.focus();
+    } else {
+      opener.current?.focus();
+      opener.current = null;
+    }
+  }, [S.focusTick, open]);
   useEffect(() => { setValue(""); }, [S.console, c?.cli.closed]);
   useEffect(() => { if (out.current) out.current.scrollTop = out.current.scrollHeight; }, [c && c.log, S.console]);
 
+  const canComplete = c && !c.cli.busy && !c.cli.authenticating && !c.cli.closed && !c.lookupTimer && !c.more;
+  const complete = () => setValue(consoleComplete(value));
   const key = e => {
     if (!c) return;
     if (c.cli.busy) {   // a ping or traceroute holds the console: keys are not taken, Ctrl-Shift-6 (Ctrl-^) stops it
@@ -19,7 +30,10 @@ export default function Console() {
     }
     if (e.key === "Enter") { const line = value; setValue(""); consoleEnter(line); }
     else if (c.cli.authenticating || c.cli.closed || c.lookupTimer) return;
-    else if (e.key === "Tab") { e.preventDefault(); setValue(consoleComplete(value)); }
+    else if (canComplete && e.key === " " && e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
+      e.preventDefault();
+      complete();
+    }
     else if (e.key === "?") { e.preventDefault(); consoleHelp(value); }
     else if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); setValue(consoleHistory(e.key === "ArrowUp" ? -1 : 1)); }
     else if (e.key === "z" && e.ctrlKey) { e.preventDefault(); setValue(""); consoleEnter("end"); }
@@ -32,16 +46,26 @@ export default function Console() {
     const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); };
     addEventListener("pointermove", move); addEventListener("pointerup", up);
   };
-  return <section id="console" className="console" hidden={!open} ref={box}>
-    <div className="console-head" onPointerDown={drag}><span id="consoleTitle">{c ? `Console: ${c.cli.device}` : "Console"}</span><button id="consoleClose" title="Close the console" onClick={closeConsole}>✕</button></div>
+  return <section id="console" className="console" role="dialog" aria-labelledby="consoleTitle" hidden={!open} ref={box}
+    onKeyDown={e => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      closeConsole();
+    }}>
+    <div className="console-head" onPointerDown={drag}><span id="consoleTitle">{c ? `Console: ${c.cli.device}` : "Console"}</span><button id="consoleClose" aria-label="Close the console" onClick={closeConsole}>✕</button></div>
     <div id="consoleTabs" className="console-tabs" role="tablist" aria-label="Open consoles">
-      {[...S.sessions.keys()].map(name => <div key={name} className={`tab${name === S.console ? " on" : ""}`} data-tab={name} role="tab" aria-selected={name === S.console} onClick={() => switchTab(name)}>
-        <span>{name}</span><button title="Close this console" aria-label={`Close console ${name}`} onClick={e => { e.stopPropagation(); closeTab(name); }}>✕</button>
+      {[...S.sessions.keys()].map(name => <div key={name} className={`tab${name === S.console ? " on" : ""}`} data-tab={name}>
+        <button role="tab" aria-selected={name === S.console} onClick={() => switchTab(name)}><span>{name}</span></button>
+        <button title="Close this console" aria-label={`Close console ${name}`} onClick={() => { closeTab(name); input.current?.focus(); }}>✕</button>
       </div>)}
     </div>
     <pre id="consoleOut" className="console-out" ref={out}>{c ? c.log : ""}</pre>
     <div className="console-in"><span id="consolePrompt">{c?.cli.busy ? "" : consolePrompt(c)}</span>
-      <input id="consoleInput" ref={input} type={c?.cli.hiddenInput ? "password" : "text"} readOnly={!!(c?.cli.closed || c?.lookupTimer || c?.cli.busy)} placeholder={c?.cli.closed ? "Press Enter to start a session" : c?.cli.busy ? "Busy: Ctrl-Shift-6 stops the ping or traceroute" : undefined} autoComplete="off" spellCheck={false} aria-label="Command" value={value} onChange={e => setValue(e.target.value)} onKeyDown={key} />
-      {c?.cli.busy && <button id="consoleAbort" title="Stop the running ping or traceroute (Ctrl-Shift-6)" onClick={() => { consoleAbort(); input.current?.focus(); }}>Stop (Ctrl-Shift-6)</button>}</div>
+      <input id="consoleInput" ref={input} type={c?.cli.hiddenInput ? "password" : "text"} readOnly={!!(c?.cli.closed || c?.lookupTimer || c?.cli.busy)} placeholder={c?.cli.closed ? "Press Enter to start a session" : c?.cli.busy ? "Busy: Ctrl-Shift-6 stops the ping or traceroute" : undefined} autoComplete="off" spellCheck={false} aria-label="Command" aria-describedby="consoleCompleteHint" aria-keyshortcuts="Control+Space" value={value} onChange={e => setValue(e.target.value)} onKeyDown={key} />
+      <button className="cli-complete" disabled={!canComplete} onClick={complete}>Complete</button>
+      {c?.cli.busy && <button id="consoleAbort" title="Stop the running ping or traceroute (Ctrl-Shift-6)" onClick={() => { consoleAbort(); input.current?.focus(); }}>Stop (Ctrl-Shift-6)</button>}
+      <span className="cli-hint" id="consoleCompleteHint">Ctrl+Space completes commands.</span>
+    </div>
   </section>;
 }

@@ -681,7 +681,7 @@ function armConsoleIdle(c) {
 function greet(c) { if (c.cli.greeting) c.log += c.cli.greeting + "\n"; }
 export function windowConsole(name) {
   if (!state.sessions.has(name)) {
-    const c = {cli: deviceCli(name), log: `${name} console: the OpenPacketRouter CLI. Type ? for help, Tab to complete, | json after a show command. Drag the title bar to move this window.\n\n`, at: 0};
+    const c = {cli: deviceCli(name), log: `${name} console: the OpenPacketRouter CLI. Type ? for help, use Ctrl+Space or Complete for command completion, and use | json after a show command. Drag the title bar to move this window.\n\n`, at: 0};
     listenConsole(c);
     greet(c);
     state.sessions.set(name, c);
@@ -746,7 +746,7 @@ export function consoleAbort(name = state.console) {
   const c = state.sessions.get(name); if (!c || !c.cli.abort()) return false;
   touch(); return true;
 }
-/** Tab: the completed line (lists the options in the log when there are several). */
+/** Return the completed line and list options in the log when there are several. */
 export function consoleComplete(value, name = state.console) {
   const c = state.sessions.get(name); if (!c || c.cli.authenticating || c.more) return value;
   const r = c.cli.complete(value);

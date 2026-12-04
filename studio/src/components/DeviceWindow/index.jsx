@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from "react";
+import {useEffect, useLayoutEffect, useRef, useState} from "react";
 import {useStore, portState, currentState, toggleCut, openDeviceWindow, closeDeviceWindow} from "../../store.js";
 import {linkCable, cableInfo, mediaOf} from "../../cables.js";
 import Config from "./Config.jsx";
@@ -94,11 +94,28 @@ function startPos(slot, big) {
 function DeviceWindow({S, n, w, depth, front}) {
   const tabs = ["Physical", ...(n.kind === "host" ? [] : ["Config"]), ...(n.kind === "server" || n.kind === "router" ? ["Services"] : []), "CLI", ...(n.kind === "switch" ? [] : ["Desktop"])];
   const [tab, setTab] = useState(tabs.includes(w.tab) ? w.tab : "Physical"), box = useRef(null), drag = useRef(null);
+  const opener = useRef(null), closeButton = useRef(null);
+  useLayoutEffect(() => {
+    const active = document.activeElement;
+    if (box.current.contains(active)) return;
+    opener.current = active;
+    closeButton.current.focus();
+  }, [w.req]);
   useEffect(() => { if (w.req && tabs.includes(w.tab)) setTab(w.tab); }, [w.req]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [start] = useState(() => startPos(w.slot || 0, !!MODELS[n.model]));
   const ports = portsFor(S, n);
+  const close = () => {
+    closeDeviceWindow(n.name);
+    opener.current?.focus();
+  };
   return <section ref={box} role="dialog" aria-label={n.name+' device window'} className={'dw-window'+(front?' active':'')+(MODELS[n.model]?' dw-model':'')} style={{...start,zIndex:20+depth}}
-    onPointerDownCapture={() => openDeviceWindow(n.name)} onFocusCapture={() => openDeviceWindow(n.name)}>
+    onPointerDownCapture={() => openDeviceWindow(n.name)} onFocusCapture={() => openDeviceWindow(n.name)}
+    onKeyDown={e => {
+      if (e.defaultPrevented || e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    }}>
     <header className="dw-title" onPointerDown={e => {
       if (e.target.closest("button") || e.button !== 0) return;
       const r = box.current.getBoundingClientRect(); drag.current = [e.clientX-r.left,e.clientY-r.top]; e.currentTarget.setPointerCapture(e.pointerId);
@@ -107,9 +124,9 @@ function DeviceWindow({S, n, w, depth, front}) {
       const el=box.current;
       el.style.left=Math.max(0,Math.min(innerWidth-el.offsetWidth,e.clientX-drag.current[0]))+'px';
       el.style.top=Math.max(0,Math.min(innerHeight-48,e.clientY-drag.current[1]))+'px';
-    }}><DeviceImage n={n}/><strong>{n.name}</strong><small>{n.kind}</small><button aria-label={'Close '+n.name} onClick={() => closeDeviceWindow(n.name)}>×</button></header>
-    <nav role="tablist">{tabs.map(t => <button role="tab" aria-selected={tab===t} key={t} disabled={t==="Desktop" && n.kind==="router"} title={t==="Desktop" && n.kind==="router" ? "Desktop tools are available on hosts and servers" : undefined} onClick={() => setTab(t)}>{t}</button>)}</nav>
-    <div className="dw-body" role="tabpanel">
+    }}><DeviceImage n={n}/><strong>{n.name}</strong><small>{n.kind}</small><button ref={closeButton} aria-label={'Close '+n.name} onClick={close}>×</button></header>
+    <nav role="tablist" aria-label="Device tabs">{tabs.map(t => <button role="tab" id={`device-${w.id}-${t}`} aria-controls={`device-${w.id}-panel`} aria-selected={tab===t} key={t} disabled={t==="Desktop" && n.kind==="router"} title={t==="Desktop" && n.kind==="router" ? "Desktop tools are available on hosts and servers" : undefined} onClick={() => setTab(t)}>{t}</button>)}</nav>
+    <div className="dw-body" role="tabpanel" id={`device-${w.id}-panel`} aria-labelledby={`device-${w.id}-${tab}`}>
       <div hidden={tab!=="Physical"}><Physical n={n} ports={ports} S={S}/></div>
       {tabs.includes("Config") && <div hidden={tab!=="Config"}><Config n={n} ports={ports}/></div>}
       {tab==="Services" && <div><Services n={n}/></div>}
@@ -119,9 +136,9 @@ function DeviceWindow({S, n, w, depth, front}) {
 }
 export default function DeviceWindows() {
   const S=useStore();
-  return [...S.deviceWindows].sort((a,b) => a.id-b.id).map(w => {
+  return <div className="dw-stack">{[...S.deviceWindows].sort((a,b) => a.id-b.id).map(w => {
     const i=S.deviceWindows.indexOf(w);
     const n=S.spec.nodes.find(n => n.name===w.name);
     return n && <DeviceWindow key={w.id} S={S} n={n} w={w} depth={i} front={i===S.deviceWindows.length-1}/>;
-  });
+  })}</div>;
 }
