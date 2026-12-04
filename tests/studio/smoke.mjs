@@ -87,19 +87,25 @@ try {
       return (lighter + .05) / (darker + .05);
     };
     const css = getComputedStyle(el);
-    const halo = el.querySelector(".halo");
+    const halo = el.querySelector(".halo, .packet-hit");
     let backdrop = el;
     while (rgb(getComputedStyle(backdrop).backgroundColor)[3] === 0) backdrop = backdrop.parentElement;
     const bg = getComputedStyle(backdrop).backgroundColor;
     if (halo) {
       const stroke = getComputedStyle(halo).stroke;
       const {width, height} = halo.getBoundingClientRect();
-      return {focus: contrast(stroke, bg), width, height};
+      const envelope = el.querySelector(".envelope rect:last-of-type");
+      return {focus: contrast(stroke, bg), width, height, border: envelope && contrast(getComputedStyle(envelope).stroke, bg)};
     }
     return {text: contrast(css.color, bg), border: contrast(css.borderTopColor, bg),
       focus: contrast(css.outlineColor, bg), ring: el.matches(":focus-visible") && css.outlineStyle !== "none" && parseFloat(css.outlineWidth) >= 2,
       width: el.offsetWidth, height: el.offsetHeight};
   });
+  const checkEventControl = async (button, label) => {
+    const style = await controlContrast(button);
+    check(style.ring && style.width >= 24 && style.height >= 24 && style.text >= 4.5 && style.border >= 3 && style.focus >= 3,
+      `${label} meets target size and text, boundary and focus contrast`, JSON.stringify(style));
+  };
   const keyboardDevice = page.getByRole("button", {name: /^router R1[.,]/});
   const simulation = page.getByRole("radio", {name: "Simulation"});
   await tabTo(simulation); await page.keyboard.press("Space");
@@ -732,6 +738,19 @@ try {
   check(await page.evaluate(() => window.studio.S.sim.steps[window.studio.S.step].kind) === "icmp", "stepping skips frames of hidden protocols");
   await page.click("#events .ev >> nth=1");
   check(await page.evaluate(() => window.studio.S.step) === +(await page.getAttribute("#events .ev >> nth=1", "data-step")) && await page.$$eval("#events .ev.current", r => r.length) === 1, "clicking an event jumps to that frame");
+  const actionJump = page.locator("#actions").getByRole("button", {name: /ping R1/});
+  await tabTo(actionJump);
+  await checkEventControl(actionJump, "Action jump");
+  await page.keyboard.press("Space");
+  check(await actionJump.getAttribute("aria-current") === "step" &&
+    await page.evaluate(() => window.studio.S.step === window.studio.S.sim.actions[0].first), "Space jumps to the action's first frame");
+  const realtimeFrame = page.getByRole("group", {name: "Frames on the wire"}).getByRole("button", {name: /^Frame \d+, .*ICMP.*R[12]/}).nth(1);
+  await tabTo(realtimeFrame);
+  await checkEventControl(realtimeFrame, "Realtime frame");
+  await page.keyboard.press("Enter");
+  check(await realtimeFrame.getAttribute("aria-current") === "step" &&
+    await page.evaluate(() => document.querySelector("#reason .frame").textContent.includes(window.studio.S.sim.steps[window.studio.S.step].desc)),
+    "Enter selects the Realtime frame and shows its detail");
   await page.check('#filters input[data-kind="ospf"]');
   check(/OSPF/.test(await page.textContent("#events")), "checking a protocol brings its frames back");
   // Simulation mode: event table, jump, filters that hide rows and make stepping skip them, persisted choice
@@ -749,6 +768,41 @@ try {
   check(await page.$$eval(".pdu", d => d.length) === 1 && await page.getAttribute(".pdu", "data-step") === "2" && await page.evaluate(() => !!window.studio.S.inspect), "Inspect PDU opens the map's inspector on the current step (one state.inspect)");
   await page.click(".pdu-close");
   check(await page.evaluate(() => window.studio.S.inspect) === null && await page.$$eval(".pdu", d => d.length) === 0, "closing the inspector clears state.inspect");
+  await page.click("#first");
+  const recorded = page.getByRole("table", {name: "Recorded frames"});
+  const entryFrame = recorded.getByRole("button", {name: /^Frame \d+, .* → /}).and(page.locator('button[tabindex="0"]'));
+  check(await recorded.getByRole("columnheader", {name: "Frame number"}).count() === 1 &&
+    await entryFrame.locator("..").getAttribute("role") === "cell", "Simulation exposes named column headers and frame buttons inside cells");
+  await tabTo(entryFrame);
+  await checkEventControl(entryFrame, "Simulation frame");
+  const frameNumber = Number(await entryFrame.textContent());
+  await page.keyboard.press("Enter");
+  check(await entryFrame.getAttribute("aria-current") === "step" &&
+    await page.locator("#simDetail").getByRole("heading", {name: `Step ${frameNumber}`, exact: true}).count() === 1 &&
+    await page.evaluate(() => document.querySelector("#simDetail .desc").textContent.includes(window.studio.S.sim.steps[window.studio.S.step].desc)),
+    "Tab and Enter select a Simulation frame and show its detail");
+  await page.keyboard.press("End");
+  const lastFrame = recorded.getByRole("button", {name: new RegExp(`^Frame ${nSteps},`)}).and(page.locator(":focus"));
+  check(await lastFrame.count() === 1 && await lastFrame.evaluate(el => {
+    const table = el.closest('[role="table"]'), rect = el.getBoundingClientRect();
+    return rect.top >= table.querySelector(".sim-th").getBoundingClientRect().bottom &&
+      rect.bottom <= table.getBoundingClientRect().bottom;
+  }), "End reaches the last event and scrolls it below the sticky column headers");
+  await page.keyboard.press("Home");
+  const groupButton = recorded.getByRole("button", {expanded: true, name: /\d+ frames?$/}).and(page.locator(":focus"));
+  check(await groupButton.count() === 1 && await groupButton.locator("..").getAttribute("aria-colspan") === "6", "Home reaches a named group disclosure in a spanning cell");
+  await checkEventControl(groupButton, "Simulation group");
+  const expandedCount = await recorded.getAttribute("aria-rowcount");
+  await page.keyboard.press("Space");
+  const collapsedGroup = recorded.getByRole("button", {expanded: false, name: /\d+ frames?$/}).and(page.locator(":focus"));
+  check(await collapsedGroup.count() === 1 && +(await recorded.getAttribute("aria-rowcount")) < +expandedCount,
+    "Space collapses the group and keeps focus on its button");
+  await page.keyboard.press("Enter");
+  check(await groupButton.count() === 1 && await recorded.getAttribute("aria-rowcount") === expandedCount, "Enter expands the group again");
+  await page.keyboard.press("ArrowDown");
+  check(await recorded.getByRole("button", {name: /^Frame \d+,/}).and(page.locator(":focus")).count() === 1, "Down moves from a group to its first frame");
+  await page.keyboard.press("Tab");
+  check(await recorded.locator(":focus").count() === 0, "Tab leaves the Simulation table");
   const arpN = await page.evaluate(() => window.studio.S.sim.steps.filter(x => x.kind === "arp").length);
   check(arpN > 0 && await page.$$eval("#simEvents .sim-ev .proto", r => r.some(x => /ARP/.test(x.textContent))), "ARP rows are listed before filtering", `${arpN} ARP frames`);
   await page.uncheck('#simFilters input[data-kind="arp"]');
@@ -971,6 +1025,24 @@ try {
   check(await page.$$eval(".pdu .layer", d => d.length) >= 3 && /Raw fields/.test(await page.textContent(".pdu")), "the inspector shows its layers and the raw fields");
   await page.click(".pdu-close");
   check(await page.$$eval(".pdu", d => d.length) === 0, "the inspector closes");
+  const token = page.getByRole("button", {name: /^Inspect frame 1, .+/}).and(page.locator(".packet-token.current"));
+  await tabTo(token);
+  const tokenStyle = await token.evaluate(el => {
+    const hit = getComputedStyle(el.querySelector(".packet-hit"));
+    const min = getComputedStyle(el.querySelector(".packet-hit-min"));
+    return {ring: el.matches(":focus-visible") && parseFloat(hit.strokeWidth) >= 3,
+      minimumTarget: min.vectorEffect === "non-scaling-stroke" && parseFloat(min.strokeWidth) >= 24};
+  });
+  const tokenContrast = await controlContrast(token);
+  check(tokenStyle.ring && tokenContrast.focus >= 3 && tokenContrast.border >= 3 && tokenStyle.minimumTarget,
+    "the packet token meets boundary and focus contrast and keeps a 24 px hit target when zoomed", JSON.stringify({...tokenStyle, focus: tokenContrast.focus, border: tokenContrast.border}));
+  await page.keyboard.press("Enter");
+  const inspector = page.getByRole("dialog", {name: "Frame inspector"});
+  check(await inspector.getAttribute("data-step") === "0", "Enter on the packet token opens its named inspector");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Space");
+  check(await inspector.getAttribute("data-step") === "0" && await page.evaluate(() => !window.studio.S.playing), "Space on the packet token opens the inspector without starting playback");
+  await page.keyboard.press("Escape");
   await page.click("#reason .frame");
   check(await page.$$eval(".pdu", d => d.length) === 1, "the frame line in the step text opens the inspector");
   await page.click(".pdu-close");

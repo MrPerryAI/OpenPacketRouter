@@ -43,13 +43,14 @@ marked "the network running on its own"). The lab's scripted actions start once 
 Use the buttons under the map: ⏮ back to the start, ◀ one frame back, ▶ play or pause, ▶| one frame forward. The slider changes the
 speed. The keyboard works too: Space plays or pauses, the arrow keys step, Home goes to the start.
 
-Each frame is a coloured dot travelling along a cable, and a sentence under the controls says what it is ("ARP: who has 10.1.0.11?").
-Click an action to jump to its first frame.
+Each frame appears as an envelope on a cable, and a sentence under the controls describes it ("ARP: who has 10.1.0.11?").
+Tab to an action button and press Enter or Space to jump to its first frame. On a map envelope, Enter or Space opens the frame inspector.
 
 ![Playback paused on a frame](img/studio/2-playback.png)
 
 - **Show** (under the controls): untick a protocol to hide its frames, for example everything except ICMP.
-- **Event list**: every frame in order with its time. Click one to jump there.
+- **Realtime event list** shows frames in time order. Tab to a frame and press Enter or Space to select it and show what happened.
+- **Simulation event table** groups frames by action. Tab into the table, then use Up or Down to move between frames and group headers. Home and End jump to the first and last available controls. Press Enter or Space on a frame to show its step detail, or on a group header to expand or collapse its frames. Tab leaves the table. Use **Inspect PDU** in the step detail to open the inspector for the selected frame.
 - **Cables**: click a cable to unplug it, click again to plug it back in; the network re-runs and you see what breaks.
 
 ## 3. Look inside a device

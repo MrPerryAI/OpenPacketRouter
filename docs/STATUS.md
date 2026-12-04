@@ -52,6 +52,7 @@ v1.0 is a free, CLI-first teaching simulator. An item is ticked only when its pu
 - [x] Browser topology editor (PR #89) and visual features: save/export JSON and YAML (#105, #121), protocol panels (#98), console tabs (#125), playback filters (#131), keyboard and phone layout (#139) done [ui]
 - Keyboard accessibility (B2) is implemented in both CLI views. Ctrl+Space and Complete provide command completion, Tab and Shift+Tab navigate to and from Simulation controls, and Escape closes the focused window and returns focus to its opener. Browser smoke coverage exercises both paths.
 - Keyboard topology editing (B1) supports placing a device from the palette, focusing it on the map, and announcing it. The topology list shows ports and links and includes a form for connecting two free, compatible ports. Browser smoke coverage builds and cables two hosts with the keyboard.
+- Keyboard event selection (M2) supports action jumps, Realtime frame buttons, and Simulation frame and group buttons. The virtualized Simulation table supports arrow keys, Home and End. Map packet tokens open the frame inspector with Enter or Space.
 
 **H. Release prep**
 - [ ] README quick start (done), CHANGELOG (`CHANGELOG.md`, kept current) and v1.0 release notes (`docs/release-notes-v1.0.md`, draft) (no tag, npm publish or GitHub release: the owner decides) [lead]
