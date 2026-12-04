@@ -220,3 +220,11 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - The generic switch is called "Linux virtual switch" in Studio (exact text, not title-cased).
 - DHCP option 82 (teaching model): `ip dhcp snooping information option` (on by default with snooping from the CLI), `no ...`, `... allow-untrusted`; spec `dhcpSnooping.option82` / `option82AllowUntrusted`; the switch adds circuit ID and remote ID, drops client messages that already carry it on untrusted ports, and removes it from replies. Routers drop option 82 with giaddr 0.0.0.0 unless `ip dhcp relay information trust-all` (`services.dhcpRelayTrustAll`). `show ip dhcp snooping` reports it. Specs without `option82` (older specs, the Linux-validated scenario) are unchanged.
 - An ARP access list that a VLAN's `ip arp inspection filter` still names can be deleted; the filter stays and matches nothing.
+
+### Desktop app (branch `parity/desktop`)
+
+- New `desktop/` package: an Electron app around Studio, working offline. Native File menu (New, Open, Save, Save As, Open Recent) using the existing spec JSON/YAML project files, Edit/View/Window/Help menus, single-instance lock, remembered window bounds, external links open in the system browser, a Terminal window (xterm.js running the real CLI engine session), contextIsolation + sandbox + restrictive CSP.
+- `npm run desktop:dev` and `npm run desktop:build`; electron-builder targets macOS dmg (arm64, x64), Windows NSIS (x64), Linux AppImage and deb. Unsigned by default; signing and notarization through environment variables are wired but off. Own icon (original artwork).
+- `.github/workflows/desktop.yml`: builds the installers on a `v*` tag and uploads them as workflow artifacts (no release).
+- Studio: a small bridge (`studio/src/desktop.js`) so Save/Open use real files in the desktop app; the web build is unchanged.
+- CLI: Ctrl-Z in `opr-cli` on a TTY works again on current Node versions.

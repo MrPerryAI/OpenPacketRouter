@@ -17,6 +17,7 @@ import {renderGuide} from "./guide.js";
 import {validatedAgainst} from "./validated.js";
 import {cableInfo, linkCable, portChoices} from "./cables.js";
 import * as M from "../../cli/src/model.js";
+import {desktop, desktopLoaded, desktopEdited, connectDesktop, confirmReplace} from "./desktop.js";
 
 let state = {hidden: new Set(), sessions: new Map(), console: null, focusTick: 0, tick: 0, spec: null, actions: [], name: "", cut: new Set(), sim: null, an: null, pos: {}, shut: new Set(),
   step: -1, playing: false, speedExp: 0, speed: 1, selected: null, errors: [], tool: "select", placing: null, pending: null, cableType: "auto", picker: null, serialAsk: null, selCable: null, cableMsg: "", examples: [], labValue: "", guide: null, badge: [],
@@ -74,9 +75,10 @@ async function exampleList() {
   return EXAMPLES.map(e => ({...e, spec: new URL(`${e.id}/spec.json`, dataBase()).href, actions: new URL(`${e.id}/actions.json`, dataBase()).href}));
 }
 
-async function loadExample(ex) {
+async function loadExample(ex, beforeLoad) {
   const spec = await fetchJson(ex.spec);
   const actions = ex.actions ? await fetchJson(ex.actions).catch(() => []) : [];
+  if (beforeLoad && !await beforeLoad()) return;
   load(spec, actions, ex.id);
   await showGuide(ex, spec);
 }
@@ -99,7 +101,7 @@ export const showErrors = list => set({errors: list});
 
 let loading = false;
 /** Show a spec. Problems with the spec or the actions are listed instead of thrown. */
-export function load(spec, actions = [], name = "") {
+export function load(spec, actions = [], name = "", desktopSource = "loaded") {
   stop();
   const v = validateSpec(spec);
   const errs = v.errors.map(e => `spec ${e.path}: ${e.message}`);
@@ -112,6 +114,7 @@ export function load(spec, actions = [], name = "") {
   set({spec, actions: errs.length ? [] : actions, name, cut: new Set(), selected: null, selCable: null, pending: null, picker: null, serialAsk: null, cableMsg: "", sessions: new Map(), console: null, guide: null, badge: validatedAgainst(spec),
     pos: savedLayout(spec) || autoLayout(spec)});   // a guide belongs to the example it came with; loadExample shows it again
   rebuildLive(); loading = false;
+  if (desktop) desktopLoaded(backend.exportSpec(), state.actions, desktopSource);
   return true;
 }
 
@@ -120,14 +123,20 @@ export function load(spec, actions = [], name = "") {
 const AUTOSAVE = "studio-autosave";
 /** Remember the network in this browser after every change (not after a plain load). Storage may be full or off: never throw. */
 function autosave() {
-  try { localStorage.setItem(AUTOSAVE, JSON.stringify({spec: backend.exportSpec(), actions: state.actions, name: state.name, pos: state.pos})); set({hasAutosave: !!readAutosave()}); } catch { /* ignore */ }
+  const {actions, name, pos} = state;
+  try {
+    const spec = backend.exportSpec();
+    desktopEdited(spec, actions);
+    localStorage.setItem(AUTOSAVE, JSON.stringify({spec, actions, name, pos}));
+    set({hasAutosave: !!readAutosave()});
+  } catch { /* ignore */ }
 }
 function readAutosave() {
   try { const a = JSON.parse(localStorage.getItem(AUTOSAVE)); return a && a.spec && Array.isArray(a.spec.nodes) ? a : null; } catch { return null; }
 }
 export function restoreAutosave() {
   const a = readAutosave(); if (!a) return false;
-  if (!load(a.spec, a.actions || [], a.name || "")) return false;
+  if (!load(a.spec, a.actions || [], a.name || "", "recovered")) return false;
   if (a.pos && a.spec.nodes.every(n => a.pos[n.name])) set({pos: a.pos});
   set({labValue: ""}); return true;
 }
@@ -176,12 +185,13 @@ function download(filename, text, type = "application/json") {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 const fileBase = () => ((state.spec && state.spec.name) || state.name || "network").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "network";
-export const saveSpec = () => state.spec && download(`${fileBase()}.spec.json`, specJson());
-export const saveYaml = () => state.spec && download(`${fileBase()}.spec.yaml`, dumpYaml(backend.exportSpec()), "text/yaml");
+export const saveSpec = () => state.spec && (desktop ? desktop.project.save().catch(() => {}) : download(`${fileBase()}.spec.json`, specJson()));
+export const saveYaml = () => state.spec && (desktop ? desktop.project.save("yaml").catch(() => {}) : download(`${fileBase()}.spec.yaml`, dumpYaml(backend.exportSpec()), "text/yaml"));
 export const saveActions = () => state.spec && download(`${fileBase()}.actions.json`, JSON.stringify(state.actions, null, 2) + "\n");
 
 const readFile = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsText(f); });
 export async function openSpecFile(file) {
+  if (desktop) return desktop.project.open().catch(() => {});
   try { const spec = parseData(await readFile(file), file.name); set({labValue: ""}); load(spec, [], file.name); }
   catch (err) { showErrors([`${file.name}: ${err.message}`]); }
 }
@@ -190,7 +200,13 @@ export async function openActionsFile(file) {
     if (!vs.ok) showErrors(vs.errors.map(x => `actions ${x.path}: ${x.message}`)); else { showErrors([]); set({actions: a}); rerun(); } } }
   catch (err) { showErrors([`${file.name}: ${err.message}`]); }
 }
-export const chooseLab = i => { const ex = state.examples[+i]; if (!ex) return; set({labValue: String(i)}); loadExample(ex).catch(e => showErrors([String(e)])); };
+export const chooseLab = i => { const ex = state.examples[+i]; if (!ex) return;
+  if (!desktop) set({labValue: String(i)});
+  loadExample(ex, desktop && (async () => {
+    if (!await confirmReplace()) return false;
+    set({labValue: String(i)});
+    return true;
+  })).catch(e => showErrors([String(e)])); };
 
 // ---------------------------------------------------------------- running the engine
 
@@ -910,6 +926,7 @@ export async function init() {
   set({examples: list, labValue: String(i), hasAutosave: !!readAutosave()});
   if (location.hash.startsWith(SHARE_PREFIX)) await loadShareHash(location.hash); else await loadExample(list[i]);
   set({ready: true});
+  connectDesktop({getState, specJson, load, newBlankProject, set});
   if (state.mode === "realtime") live.start();
 }
 

@@ -1,5 +1,8 @@
 // The top bar: lab picker, open / save / share, autosave restore and the storm badge.
 import {useStore, newBlankProject, chooseLab, openSpecFile, openActionsFile, saveSpec, saveYaml, saveActions, shareLink, restoreAutosave} from "../store.js";
+import {desktop, confirmReplace} from "../desktop.js";
+
+const replace = action => desktop ? async () => { if (await confirmReplace()) action(); } : action;
 
 const label = {TREE: "No loop", CIRCULATING: "Loop: broadcasts circulate", AMPLIFYING: "Broadcast storm", DECAYING: "Loop, decaying"};
 const ms = t => `${(t * 1000).toFixed(t < 0.01 ? 3 : 1)} ms`;
@@ -28,13 +31,13 @@ export default function Toolbar() {
       {S.examples.map((e, i) => <option key={e.id} value={String(i)}>{e.title}</option>)}
       <option value="" disabled hidden>(your file)</option>
     </select></label>
-    <button id="newBlank" title="Start an empty project: no devices, no cables" onClick={newBlankProject}>New blank</button>
-    <FileButton id="specFile" onFile={openSpecFile}>Open spec…</FileButton>
-    <button id="saveSpec" title="Download this network as spec JSON" onClick={saveSpec}>Save spec</button>
-    <button id="saveYaml" title="Download this network as spec YAML" onClick={saveYaml}>Save YAML</button>
+    <button id="newBlank" title="Start an empty project: no devices, no cables" onClick={replace(newBlankProject)}>New blank</button>
+    {desktop ? <button id="specFile" onClick={openSpecFile}>Open spec…</button> : <FileButton id="specFile" onFile={openSpecFile}>Open spec…</FileButton>}
+    <button id="saveSpec" title={desktop ? "Save the project to disk" : "Download this network as spec JSON"} onClick={saveSpec}>Save spec</button>
+    <button id="saveYaml" title={desktop ? "Save a YAML project" : "Download this network as spec YAML"} onClick={saveYaml}>Save YAML</button>
     <button id="saveActions" title="Download the actions as JSON" onClick={saveActions}>Save actions</button>
     <button id="share" title="Copy a link that opens this network and its actions (no server involved)" onClick={shareLink}>Share link</button> <span id="shareMsg" role="status">{S.shareMsg}</span>
-    <button id="restore" title="Reload the network autosaved in this browser" hidden={!S.hasAutosave} onClick={restoreAutosave}>Restore autosave</button>
+    <button id="restore" title="Reload the network autosaved in this browser" hidden={!S.hasAutosave} onClick={replace(restoreAutosave)}>Restore autosave</button>
     <FileButton id="actionsFile" onFile={openActionsFile}>Open actions…</FileButton>
     <Storm an={S.an} />
   </header>;
