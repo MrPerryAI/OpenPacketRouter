@@ -155,7 +155,7 @@ function Browser({n}) {
     } catch (err) { show({error: err.message}); }
   };
   return <><form className="dw-form" onSubmit={go}><label>Address<input name="address" placeholder="http://10.0.0.2/  or  http://www.school.lan:8080/" required spellCheck={false}/></label><button>Fetch</button></form>
-    {result && <div className="dw-page">{result.error || <><strong>HTTP {result.status}</strong>{result.via && <small> ({result.via})</small>}<pre>{result.body}</pre></>}</div>}</>;
+    {result && <div className="dw-page">{result.error || <><strong>HTTP {result.status}</strong>{result.via && <small> ({result.via})</small>}{/<\/?[a-z][\s\S]*>/i.test(result.body) ? <iframe className="dw-render" title="Page" sandbox="" srcDoc={result.body}/> : <pre>{result.body}</pre>}</>}</div>}</>;
 }
 
 export default function Desktop({n, S}) {

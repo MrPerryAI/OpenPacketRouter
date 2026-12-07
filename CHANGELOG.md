@@ -29,6 +29,10 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - A PC's Command Prompt (Desktop tab) accepts `telnet IP`, `ssh -l USER IP` and `ssh USER@IP`. The sign-in runs over TCP as in the CLI, then the router's CLI opens in the same window; Back to Command Prompt leaves it.
 - `aaa new-model` and `aaa authentication login default local` make every configured console and vty line sign in with a local `username` account (teaching model: one default method, local only; no method lists, RADIUS or TACACS+).
 
+### Web pages drawn in the Web Browser
+
+- A page that contains HTML tags is drawn in the PC's Web Browser (in a frame that runs no scripts); plain text still shows as text. A server's HTTP pages in the Services tab have an Edit button and a larger text box, so `index.html`-style pages can be written and changed there.
+
 ### NTP client on routers and switches
 
 - `ntp server A.B.C.D` makes a router or switch ask that server for the time (a real NTP client packet on UDP 123, a few seconds after start and every 64 seconds). `show ntp status` and `show ntp associations` report whether the clock follows a server and what each server answered. The first valid answer synchronizes the device (teaching model: a real client waits for several agreeing answers). Routers and switches already sent syslog messages with `logging host`. The ENSA lab on NTP and syslog suggests trying it.

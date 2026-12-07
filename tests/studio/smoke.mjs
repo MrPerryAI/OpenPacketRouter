@@ -1630,6 +1630,15 @@ try {
   check(/HTTP 200/.test(hostPage) && /www\.school\.lan is 10\.1\.0\.53/.test(hostPage) && /web on 8080/.test(hostPage), "Desktop: a host name is resolved by a real DNS query (nslookup) and the page is fetched", hostPage.replace(/\s+/g, " ").slice(0, 120));
   await fxShot("desktop-browser-hostname.png");
   await closeWin("PC1");
+  // an HTML page is drawn, not shown as text, and a script in it does not run
+  await page.evaluate(() => { const s = JSON.parse(JSON.stringify(window.studio.S.spec)); const sv = s.nodes.find(n => n.name === "WEB"); sv.services.http = {"/": "<h1>Welcome</h1><p>Class server</p>"}; window.studio.load(s); });
+  w = await fxWin("PC1");
+  await w.getByRole("tab", {name: "Desktop"}).click(); await w.getByRole("button", {name: "Web Browser"}).click();
+  await w.getByLabel("Address", {exact: true}).fill("http://10.1.0.53:8080/");
+  await w.getByRole("button", {name: "Fetch"}).click();
+  const frame = w.frameLocator("iframe.dw-render");
+  check(/Welcome/.test(await frame.locator("h1").innerText()) && await page.locator("iframe.dw-render").getAttribute("sandbox") === "", "Desktop: an HTML page is rendered in a frame that runs no scripts");
+  await closeWin("PC1");
 
   // Simulation authoring
   await fxLab("routed-lan-dns");

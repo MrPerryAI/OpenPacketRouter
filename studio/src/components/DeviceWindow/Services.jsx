@@ -85,7 +85,7 @@ function Dns({sv, run}) {
 }
 
 function Http({sv, run}) {
-  const [msg, setMsg] = useState(""), listeners = Object.entries(sv.tcp).filter(([, k]) => k === "http").map(([port]) => port), others = Object.entries(sv.tcp).filter(([, k]) => k !== "http");
+  const [msg, setMsg] = useState(""), [edit, setEdit] = useState(null), listeners = Object.entries(sv.tcp).filter(([, k]) => k === "http").map(([port]) => port), others = Object.entries(sv.tcp).filter(([, k]) => k !== "http");
   const pages = Object.entries(sv.http);
   return <>
     <p className="dw-note">An HTTP listener answers web requests on a TCP port. Pages are only served while there is a listener.</p>
@@ -95,13 +95,13 @@ function Http({sv, run}) {
       if (!(/^\d+$/.test(p) && +p >= 1 && +p <= 65535)) return setMsg("Port is a whole number from 1 to 65535.");
       run(`service tcp-http ${+p}`); }}><label>Listen on port<input name="port" size="7" defaultValue="80"/></label><button>Start listener</button><Why>{msg}</Why></form>
     <h4 className="dw-sub">Pages</h4>
-    {pages.length ? <table className="dw-table"><thead><tr><th>Path</th><th>Text</th><th/></tr></thead><tbody>{pages.map(([path, body]) => <tr key={path}><td><code>{path}</code></td><td>{body.length > 60 ? body.slice(0, 60) + "..." : body}</td><td><button onClick={() => run(`no http page ${path}`)}>Remove</button></td></tr>)}</tbody></table> : <p>No pages yet.</p>}
+    {pages.length ? <table className="dw-table"><thead><tr><th>Path</th><th>Text</th><th/></tr></thead><tbody>{pages.map(([path, body]) => <tr key={path}><td><code>{path}</code></td><td>{body.length > 60 ? body.slice(0, 60) + "..." : body}</td><td><button onClick={() => setEdit({path, text: body})}>Edit</button> <button onClick={() => run(`no http page ${path}`)}>Remove</button></td></tr>)}</tbody></table> : <p>No pages yet.</p>}
     {pages.length > 0 && !listeners.length && <Why>These pages are saved, but there is no HTTP listener, so nothing serves them. Start one above.</Why>}
-    <form className="dw-form" aria-label="HTTP page" onSubmit={e => { e.preventDefault(); const f = e.currentTarget.elements, path = f.path.value.trim(), text = f.text.value; setMsg("");
+    <form key={edit ? edit.path : "new"} className="dw-form" aria-label="HTTP page" onSubmit={e => { e.preventDefault(); const f = e.currentTarget.elements, path = f.path.value.trim(), text = f.text.value; setMsg("");
       if (!path.startsWith("/")) return setMsg("A path starts with /, like / or /about.");
       if (!text.trim()) return setMsg("Type the text the page shows.");
-      if (run(`http page ${path} ${encodeURIComponent(text.trim())}`)) e.currentTarget.reset(); }}>
-      <label>Path<input name="path" defaultValue="/" size="14" spellCheck={false}/></label><label>Page text<textarea name="text" rows="3" placeholder="Welcome to the class server"/></label><button>Save page</button><Why>{msg}</Why></form></>;
+      if (run(`http page ${path} ${encodeURIComponent(text.trim())}`)) { setEdit(null); e.currentTarget.reset(); } }}>
+      <label>Path<input name="path" defaultValue={edit ? edit.path : "/"} size="14" spellCheck={false}/></label><label>Page text<textarea name="text" rows="6" defaultValue={edit ? edit.text : ""} placeholder="Welcome to the class server, or HTML like <h1>Welcome</h1>"/></label><button>Save page</button><Why>{msg}</Why></form></>;
 }
 
 function Clock({sv, run, n}) {
