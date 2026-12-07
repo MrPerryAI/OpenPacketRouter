@@ -878,6 +878,9 @@ export class Network {
       if (n.kind === "switch") { if (d.channels.has(name)) d.blocked.add(name); else if (d.l3?.ifaces[name]) d.l3.ifaces[name].adminDown = true; }
       else if (d.ifaces[name]) d.ifaces[name].adminDown = true;
     }
+    // a switch port that is shut down (`blocked`) loses its carrier on both ends, as `ip link set down` does: the neighbour sees the cable go down, spanning tree
+    // and LACP stop on it, and no BPDU or LACPDU crosses (the port was bridging nothing but still talking before)
+    for (const n of spec.nodes) if (n.kind === "switch") for (const port of n.blocked || []) { const i = net.node(n.name).ifaces[port]; if (i) i.adminDown = true; }
     net.syncAdmin();
     return net;
   }
