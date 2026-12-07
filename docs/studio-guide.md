@@ -53,7 +53,7 @@ Tab to an action button and press Enter or Space to jump to its first frame. On 
 
 - **Show** (under the controls): untick a protocol to hide its frames, for example everything except ICMP.
 - **Realtime event list** shows the frame number, time and summary in time order. Tab to a frame and press Enter or Space to select it and show what happened.
-- **Simulation event table** groups frames by action. On narrow screens the summary shows the route and protocol, and **Current step** shows the full frame description. Tab into the table, then use Up or Down to move between frames and group headers. Home and End jump to the first and last available controls. Press Enter or Space to select a frame or expand or collapse a group. Tab leaves the table. Use **Inspect PDU** in **Current step** to open the inspector.
+- **Simulation event table** groups frames by action. On narrow screens the summary shows the route and protocol, and **Current step** shows the full frame description. Tab into the table, then use Up or Down to move between frames and group headers. Home and End jump to the first and last available controls. Press Enter or Space to select a frame or expand or collapse a group. Tab leaves the table. Use **Inspect frame** in **Current step** to open the inspector.
 - Click a cable to see its details. Choose **Unplug** to disconnect it or **Replug** to reconnect it.
 
 ## 3. Look inside a device

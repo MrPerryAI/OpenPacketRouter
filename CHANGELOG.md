@@ -7,6 +7,10 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 ## Unreleased (v1.0 candidate)
 
+### Studio frame inspector and device panel
+
+- The frame inspector shows its layers as ruled sections instead of boxes, with plainer headings (Layers, Why it was sent), a clear message when a frame's details were not retained, and **Inspect frame** and **Follow playback** labels. The Device panel says **No entries** for empty tables and what to do when nothing is selected.
+
 ### Studio device window
 
 - The device name and model sit in the window header only; the boxed summary and the boxed Phone section are plain rows with rule lines. The Phone note says once that the phone cannot make calls, the selected port's status is a labelled row instead of a pill, the always-green SYS light is gone, a router has no disabled Desktop tab, and Config, Services and Desktop sections stack at phone width.

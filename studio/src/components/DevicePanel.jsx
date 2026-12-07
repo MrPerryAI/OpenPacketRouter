@@ -6,7 +6,7 @@ import {vlanLabel} from "../vlanview.js";
 const Table = ({head, rows}) => rows.length
   ? <table><thead><tr>{head.map(h => <th key={h}>{h}</th>)}</tr></thead>
     <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c ?? ""}</td>)}</tr>)}</tbody></table>
-  : <div className="empty">empty</div>;
+  : <div className="empty">No entries</div>;
 const Section = ({title, head, rows}) => <><h4>{title}</h4><Table head={head} rows={rows} /></>;
 const When = ({children}) => <div className="when">{children}</div>;
 
@@ -93,11 +93,11 @@ function SwitchPanel({S, n, d}) {
 export default function DevicePanel() {
   const S = useStore();
   const n = S.spec && S.spec.nodes.find(x => x.name === S.selected);
-  if (!n) return <section id="device" className="device"><h2>Device</h2><p className="hint">Click a device or cable to inspect it. Double-click a device to open it.</p></section>;
+  if (!n) return <section id="device" className="device"><h2>Device</h2><p className="hint">Select a device to see its addresses and tables.</p></section>;
   const st = currentState(S), d = (st && st[n.name]) || {};
   const framed = S.step >= 0 && S.sim.steps[S.step] && S.sim.steps[S.step].state;
   const when = framed ? `As frame ${S.step + 1} leaves, at t = ${S.sim.steps[S.step].t.toFixed(3)} s.` :
-    `Live: the running network now, at t = ${S.clock.t.toFixed(1)} s (tables age and fill as time passes).`;
+    `Current network state, t = ${S.clock.t.toFixed(1)} s. Tables age and fill as time passes.`;
   return <section id="device" className="device">
     <h2>Device</h2>
     <h3>{n.hostname || n.name} <small>{n.kind}{n.hostname && n.hostname !== n.name ? ` · id ${n.name}` : ""}</small></h3>
