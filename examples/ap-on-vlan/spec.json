@@ -3,7 +3,7 @@
   "name": "Access point on a VLAN",
   "about": "AP1 bridges the Staff network onto VLAN 20 over a trunk. Router R serves DHCP for VLAN 10 (wired) and VLAN 20 (wireless) from subinterfaces.",
   "nodes": [
-    {"name": "R", "kind": "router", "ifaces": {"eth0": null, "eth0.10": "10.0.10.1/24", "eth0.20": "10.0.20.1/24"},
+    {"name": "R", "kind": "router", "ifaces": {"eth0.10": "10.0.10.1/24", "eth0.20": "10.0.20.1/24"},
      "services": {
        "dhcp": {"name": "WIRED", "range": ["10.0.10.100", "10.0.10.110"], "router": "10.0.10.1",
                 "pools": [{"name": "STAFF-WIFI", "range": ["10.0.20.100", "10.0.20.110"], "router": "10.0.20.1"}]}}},
