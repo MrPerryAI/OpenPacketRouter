@@ -12,11 +12,11 @@ A short look at what the Studio does. Start it with `npm run studio` from the re
 
 ![Playback paused on a frame](img/studio/2-playback.png)
 
-**Playback.** Play, pause and step through the run, or click an action to jump to it. In Realtime, choose **Follow newest** to keep up with new frames. Each frame description says what was sent and where it went.
+**Playback.** Use **Play**, **Pause**, **Back** and **Forward**, or select a numbered action to jump to its first frame. Each action describes its outcome. In Realtime, choose **Follow newest** to keep up with new frames. If older frames expire, playback shows how many are still available.
 
 ![Protocol filters and the event list](img/studio/9-filters.png)
 
-**Filters and the event list.** One checkbox per protocol that appears in the run, with its frame count (ARP 25, ICMP 18 and DNS 6 here). Unchecked protocols are skipped when you play, and the event list (bottom right) has one row per frame; click a row to jump to it.
+**Filters and the event list.** Uncheck a protocol to skip its frames during playback. The Realtime list shows the frame number, time and summary. Simulation groups frames by action. On narrow screens, the table shows the route and protocol and **Current step** has the full description. Select any frame row to jump to it.
 
 ![The console on router R](img/studio/4-console.png)
 

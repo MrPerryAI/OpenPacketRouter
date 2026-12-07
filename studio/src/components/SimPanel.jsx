@@ -3,7 +3,7 @@
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {useStore, stop, browse, shown, togglePlay, stepForward, stepBack, toStart, setFilter, setAllFilters, jumpToKind, setSimInterval, inspectStep, fastForward, isFollowedFrame} from "../store.js";
 import {KINDS, kindName, pktVar} from "../constants.js";
-import {TestBadge, captureNotice} from "./ActionsPanel.jsx";
+import {TestBadge, actionSummary} from "./ActionsPanel.jsx";
 
 const ROW = 28;   // px: every table row (frame or group header) has this height, which is what makes the list cheap to virtualize
 const rowKey = it => it.head ? it.key : String(it.i);
@@ -16,33 +16,27 @@ export function SimControls({S, lead}) {
   const [jump, setJump] = useState("");
   const jk = kinds.includes(jump) ? jump : kinds[0] || "";
   const st = S.sim && S.sim.steps[S.step];
-  const pos = n ? `${S.step + 1} / ${n}${vis < n ? ` · ${vis} shown` : ""}` : "no frames";
+  const pos = n && st ? `Frame ${S.step + 1} / ${n}${vis < n ? ` · ${vis} shown` : ""}` : "";
   return <div className="player sim-controls">
     {lead}
     <span className="seg-group" role="group" aria-label="Step through the run">
-      <button id="first" aria-label="First recorded frame" title="First recorded frame (Home)" onClick={toStart}>⏮</button>
-      <button id="back" aria-label="Back one step" title="Back one step (←)" onClick={stepBack}>◀ Back</button>
-      <button id="step" aria-label={S.followedTest ? "Forward to the next test frame" : "Capture, forward to the next frame"} title={S.followedTest ? "Next frame of this test (→)" : "Capture / forward to the next frame (→)"} onClick={stepForward}>Forward ▶|</button>
-      <button id="play" className={S.playing ? "on" : ""} aria-label="Auto-play or pause" title="Auto-play / pause (Space)" onClick={togglePlay}>{S.playing ? "⏸ Pause" : "▶ Auto-play"}</button>
+      <button id="first" title="First frame (Home)" onClick={toStart}>First frame</button>
+      <button id="back" title="Back (Left Arrow)" onClick={stepBack}>Back</button>
+      <button id="step" title={S.followedTest ? "Next frame of this test (Right Arrow)" : "Forward (Right Arrow)"} onClick={stepForward}>Forward</button>
+      <button id="play" className={S.playing ? "on" : ""} aria-label={S.playing ? "Pause" : "Play"} title={S.playing ? "Pause (Space)" : "Play (Space)"} onClick={togglePlay}>{S.playing ? "Pause" : "Play"}</button>
     </span>
     <label className="speed">Every <input type="range" id="simInterval" aria-label="Auto-play step interval" min="100" max="3000" step="100" value={S.simMs}
       onChange={e => setSimInterval(e.target.value)} /><output id="simIntervalOut">{S.simMs >= 1000 ? `${(S.simMs / 1000).toFixed(1)} s` : `${S.simMs} ms`}</output></label>
     <span className="seg-group" role="group" aria-label="Jump to a protocol">
-      <button type="button" id="jumpPrev" disabled={!jk} title={jk ? "Previous frame of this protocol" : "There are no frames to jump through: run an action first"} aria-label="Previous event of the chosen protocol" onClick={() => jumpToKind(jk, -1)}>◀</button>
+      <button type="button" id="jumpPrev" disabled={!jk} title={jk ? "Previous frame of this protocol" : "There are no frames to jump through: run an action first"} aria-label="Previous event of the chosen protocol" onClick={() => jumpToKind(jk, -1)}>Previous</button>
       <select id="jumpKind" aria-label="Protocol to jump to" value={jk} onChange={e => setJump(e.target.value)}>{kinds.map(k => <option key={k} value={k}>{kindName(k)}</option>)}</select>
-      <button type="button" id="jumpNext" disabled={!jk} title={jk ? "Jump to the next frame of this protocol" : "There are no frames to jump through: run an action first"} aria-label="Next event of the chosen protocol" onClick={() => jumpToKind(jk, 1)}>Next ▶</button>
+      <button type="button" id="jumpNext" disabled={!jk} title={jk ? "Jump to the next frame of this protocol" : "There are no frames to jump through: run an action first"} aria-label="Next event of the chosen protocol" onClick={() => jumpToKind(jk, 1)}>Next</button>
     </span>
     <span className="seg-group" role="group" aria-label="Fast forward"><button type="button" id="ff10" title="Move the paused network 10 simulated seconds ahead at once" onClick={() => fastForward(10)}>+10 s</button>
       <button type="button" id="ff60" title="Move the paused network 60 simulated seconds ahead at once" onClick={() => fastForward(60)}>+60 s</button></span>
-    <span id="counter" className="counter" aria-live={S.playing ? "off" : "polite"}>Frame {pos}</span>
+    {pos && <span id="counter" className="counter" aria-live={S.playing ? "off" : "polite"}>{pos}</span>}
     <span id="netClock" className="counter" title="Simulated time of the network (paused here: Forward moves it one event)">{`t = ${S.clock.t.toFixed(3)} s`}</span>
   </div>;
-}
-
-/** Explain why earlier frames are missing from playback. */
-export function CapNotice({S}) {
-  if (!S.sim || !S.sim.dropped) return null;
-  return <p id="capNotice" className="cap-notice" role="status">{captureNotice(S.sim)}</p>;
 }
 
 export function SimFilters({S}) {
@@ -84,14 +78,18 @@ function buildItems(S, collapsed) {
 
 function EventTable({S}) {
   const box = useRef(null), pendingFocus = useRef(null), [active, setActive] = useState(null);
-  const [collapsed, setCollapsed] = useState(() => new Set()), [view, setView] = useState({top: 0, h: 300});
+  const [collapsed, setCollapsed] = useState(() => new Set()), [view, setView] = useState({top: 0, h: 300, compact: true});
+  const columns = view.compact ? 3 : 6;
   const items = useMemo(() => S.sim ? buildItems(S, collapsed) : [], [S.sim, S.hidden, S.onlyTest, S.followedTest, collapsed]);
   const total = S.sim ? S.sim.steps.length : 0, rowsN = items.reduce((n, it) => n + (it.head ? 0 : 1), 0);
   const cur = S.sim && S.sim.steps[S.step];
   useEffect(() => { if (!cur) return; const g = [...collapsed].find(key => { const [k, at] = key.split("@"); return +k === cur.action && at !== "e" && +at <= S.step && !S.sim.steps.slice(+at, S.step + 1).some(s => s.action !== cur.action); }); if (g) setCollapsed(c => { const x = new Set(c); x.delete(g); return x; }); }, [S.step]);   // a jump into a folded group opens it
   useLayoutEffect(() => {
     const el = box.current; if (!el) return;
-    const measure = () => setView(v => v.h === el.clientHeight ? v : {...v, h: el.clientHeight});
+    const measure = () => {
+      const h = el.clientHeight, compact = el.clientWidth < 580;
+      setView(v => v.h === h && v.compact === compact ? v : {...v, h, compact});
+    };
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(measure); ro.observe(el); return () => ro.disconnect();
@@ -112,7 +110,6 @@ function EventTable({S}) {
       const top = index * ROW;
       if (top < el.scrollTop) el.scrollTop = top;
       else if (top + 2 * ROW > el.scrollTop + el.clientHeight) el.scrollTop = top + 2 * ROW - el.clientHeight;
-      el.scrollLeft = 0;
       el.querySelector(`button[data-event-index="${index}"]`)?.focus({preventScroll: true});
     }
     pendingFocus.current = null;
@@ -153,36 +150,46 @@ function EventTable({S}) {
   const idle = !S.sim || (!total && !S.sim.actions.length);
   return <div className="sim-table">
     {entry >= 0 && <p id="simEventKeys" className="sim-event-keys">Use ↑ and ↓ to move between events, Home or End to jump, and Enter or Space to activate.</p>}
-    <div id="simEvents" className="sim-body" role="table" aria-label="Recorded frames" aria-describedby={entry >= 0 ? "simEventKeys" : undefined}
-      aria-rowcount={items.length + 1} aria-colcount={6} data-rows={rowsN} data-total={total} ref={box}
+    <div id="simEvents" className={`sim-body${view.compact ? " compact" : ""}`} role="table" aria-label="Recorded frames" aria-describedby={entry >= 0 ? "simEventKeys" : undefined}
+      aria-rowcount={items.length + 1} aria-colcount={columns} data-rows={rowsN} data-total={total} ref={box}
       onScroll={e => { const top = e.currentTarget.scrollTop; setView(v => ({...v, top})); }}
       onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setActive(null); }}>
-      <div className="sim-row sim-th" role="row" aria-rowindex={1}><span role="columnheader" aria-label="Frame number">#</span><span role="columnheader">t (ms)</span><span role="columnheader">From</span><span role="columnheader">To</span><span role="columnheader">Protocol</span><span role="columnheader">Summary</span></div>
+      <div className="sim-row sim-th" role="row" aria-rowindex={1}>
+        <span role="columnheader">Frame</span><span role="columnheader">Time (ms)</span>
+        {!view.compact && <><span role="columnheader">From</span><span role="columnheader">To</span><span role="columnheader">Protocol</span></>}
+        <span role="columnheader">Summary</span>
+      </div>
       {items.length > 0 &&
       <div className="sim-rows" role="rowgroup" style={{height: items.length * ROW}}>
         {indices.map(index => {
           const it = items[index], y = index * ROW;
           if (it.head) {
-            const open = !collapsed.has(it.key), r = it.a.result, bad = r && !(r.ok || r.reached || it.a.action.do === "udpBurst") && ["ping", "traceroute", "dns", "dhcp", "tcp"].includes(it.a.action.do);
+            const open = !collapsed.has(it.key), summary = actionSummary(it.a);
             const content = <>
               <span className="caret" aria-hidden="true">{it.shownN > 0 && (open ? "▾" : "▸")}</span>
-              <b>{it.k < 0 ? it.a.summary : `${it.k + 1}. ${it.a.summary}`}</b>{bad && <span className="bad" role="img" aria-label="Failed">✘</span>}
+              <b title={summary}>{it.k < 0 ? summary : `${it.k + 1}. ${summary}`}</b>
               <small>{it.total === 0 ? "no frames on the wire" : it.shownN === it.total ? `${it.total} frame${it.total === 1 ? "" : "s"}` : `${it.shownN} of ${it.total} frames`}</small>
             </>;
             return <div key={it.key} className="sim-group" role="row" aria-rowindex={index + 2} data-action={it.k} style={{top: y}}>
-              <div role="cell" aria-colspan={6}>{it.shownN > 0 ?
+              <div role="cell" aria-colspan={columns}>{it.shownN > 0 ?
                 <button type="button" className="event-button sim-group-label" {...buttonProps(it, index)} aria-expanded={open} onClick={() => toggle(it.key)}>{content}</button> :
                 <span className="sim-group-label">{content}</span>}</div>
             </div>;
           }
           const st = S.sim.steps[it.i], on = it.i === S.step;
+          const protocol = <span className="proto"><i style={{background: pktVar(st.kind)}} />{kindName(st.kind)}</span>;
           return <div key={it.i} className={`sim-row sim-ev${on ? " current" : ""}${st.lost ? " lost" : ""}`} role="row" aria-rowindex={index + 2} data-step={it.i} style={{top: y}} title={st.desc}>
             <span role="cell" className="num"><button type="button" className="event-button frame-jump" {...buttonProps(it, index)}
               aria-current={on ? "step" : undefined} aria-label={`Frame ${it.i + 1}, ${kindName(st.kind)}, ${st.from} → ${st.to}: ${st.desc}${st.lost ? ", lost on arrival" : ""}`}
               onClick={() => browse(it.i)}>{it.i + 1}</button></span><span role="cell" className="num">{relMs(it.t0, st)}</span>
-            <span role="cell" className="dev">{st.from} <small>{st.fromIf}</small></span><span role="cell" className="dev">{st.to} <small>{st.toIf}</small></span>
-            <span role="cell" className="proto"><i style={{background: pktVar(st.kind)}} />{kindName(st.kind)}</span>
-            <span role="cell" className="sum">{on && "✓ "}{isFollowedFrame(S, st) && <TestBadge />}{st.desc}{st.lost && " · Lost on arrival"}</span>
+            {view.compact ? <span role="cell" className="compact-summary">
+              <span>{st.from} → {st.to}</span>
+              <span>{protocol}{isFollowedFrame(S, st) && <TestBadge />}{st.lost && <b className="lostmark"> · Lost on arrival</b>}</span>
+            </span> : <>
+              <span role="cell" className="dev">{st.from} <small>{st.fromIf}</small></span><span role="cell" className="dev">{st.to} <small>{st.toIf}</small></span>
+              <span role="cell">{protocol}</span>
+              <span role="cell" className="sum">{isFollowedFrame(S, st) && <TestBadge />}{st.desc}{st.lost && <b className="lostmark"> · Lost on arrival</b>}</span>
+            </>}
           </div>;
         })}
       </div>}
@@ -193,12 +200,12 @@ function EventTable({S}) {
 
 function StepDetail({S}) {
   const st = S.sim && S.sim.steps[S.step];
-  if (!st) return <div id="simDetail" className="sim-detail"><h3>Current step</h3><p className="hint">{S.sim && S.sim.steps.length ? "Use Forward to capture the first frame, or select a frame in the event list." : "Nothing to step through."}</p></div>;
+  if (!st) return <div id="simDetail" className="sim-detail"><h3>Current step</h3><p className="hint">{S.sim?.steps.length ? "No frame selected." : "No frames recorded yet."}</p></div>;
   const a = S.sim.actions[st.action], next = S.sim.steps[S.step + 1];
   const notes = st.notes.concat(a && (!next || next.action !== st.action) ? a.tail : []);
   const here = notes.filter(e => e.node === st.from), other = notes.filter(e => e.node !== st.from);
   return <div id="simDetail" className="sim-detail" aria-live={S.playing ? "off" : "polite"}>
-    <div className="sd-head"><h3>Step {S.step + 1}</h3><span className="proto"><i style={{background: pktVar(st.kind)}} />{kindName(st.kind)}</span>
+    <div className="sd-head"><h3>Current step</h3><span className="proto"><i style={{background: pktVar(st.kind)}} />{kindName(st.kind)}</span>
       {isFollowedFrame(S, st) && <TestBadge />}
       <button type="button" id="inspectBtn" onClick={() => inspectStep(S.step)}>Inspect PDU</button></div>
     <div className="sd-sec"><h4>At device <b>{st.from}</b></h4>
@@ -207,7 +214,7 @@ function StepDetail({S}) {
     </div>
     <div className="sd-sec"><h4>Out</h4>
       <p className="out">Frame on cable <b>{st.from}</b>:{st.fromIf} → <b>{st.to}</b>:{st.toIf}{st.vlan ? ` (VLAN ${st.vlan})` : ""}</p>
-      <p className="desc">{st.desc}{st.lost && <b className="lostmark"> ✘ lost on arrival (drop once)</b>}</p>
+      <p className="desc">{st.desc}{st.lost && <b className="lostmark"> · Lost on arrival</b>}</p>
     </div>
   </div>;
 }

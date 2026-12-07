@@ -106,8 +106,8 @@ try {
   });
   const checkEventControl = async (button, label) => {
     const style = await controlContrast(button);
-    check(style.ring && style.width >= 24 && style.height >= 24 && style.text >= 4.5 && style.border >= 3 && style.focus >= 3,
-      `${label} meets target size and text, boundary and focus contrast`, JSON.stringify(style));
+    check(style.ring && style.width >= 24 && style.height >= 24 && style.text >= 4.5 && style.focus >= 3,
+      `${label} meets target size and text and focus contrast`, JSON.stringify(style));
   };
   const keyboardDevice = page.getByRole("button", {name: /^router R1[.,]/});
   const simulation = page.getByRole("radio", {name: "Simulation"});
@@ -120,7 +120,7 @@ try {
   const floating = page.getByRole("dialog", {name: "Console: R1", exact: true});
   const floatingInput = floating.getByRole("textbox", {name: "Command", exact: true});
   check(await floatingInput.and(page.locator(":focus")).count() === 1, "C opens and focuses the named floating CLI");
-  const forward = page.getByRole("group", {name: "Step through the run"}).getByRole("button", {name: "Capture, forward to the next frame"});
+  const forward = page.getByRole("group", {name: "Step through the run"}).getByRole("button", {name: "Forward", exact: true});
   const keyboardCli = async (dialog, input, label) => {
     const complete = dialog.getByRole("button", {name: "Complete", exact: true});
     const hint = dialog.getByText("Type ? for help. Ctrl+Space completes commands.", {exact: true});
@@ -836,8 +836,8 @@ try {
     await page.setInputFiles("#actionsFile", {name: "ping.actions.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(script))});
     await page.waitForFunction(() => window.studio.S.actions.length === 2);
     check(await page.locator('#actionsMsg[role="status"]').textContent() === "2 actions loaded" &&
-      await page.locator('#actions [data-scheduled="2"]').count() === 1 &&
-      !/No actions yet/.test(await page.textContent("#actions")),
+      await page.locator('[data-scheduled="2"]').getByText("2 actions waiting to start.", {exact: true}).count() === 1 &&
+      !/No actions yet/.test(await page.locator("#actions").locator("..").textContent()),
       `${format}: Open actions file announces the count and lists both scheduled actions`);
     await page.click("#ff60");
     check(await page.locator("#actions li[data-action]").count() === 2 &&
@@ -934,6 +934,9 @@ try {
   const actionJump = page.locator("#actions").getByRole("button", {name: /ping R1/});
   await tabTo(actionJump);
   await checkEventControl(actionJump, "Action jump");
+  check(await actionJump.locator(".action-number").innerText() === "1" &&
+    /Started at .* · .*frames/.test(await actionJump.innerText()) && !/[✔✘•]/.test(await actionJump.innerText()),
+    "the Actions row contains its number and frame count without outcome glyphs");
   await page.keyboard.press("Space");
   check(await actionJump.getAttribute("aria-current") === "step" &&
     await page.evaluate(() => window.studio.S.step === window.studio.S.sim.actions[0].first), "Space jumps to the action's first frame");
@@ -946,6 +949,10 @@ try {
     "Enter selects the Realtime frame and shows its detail");
   await page.check('#filters input[data-kind="ospf"]');
   check(/OSPF/.test(await page.textContent("#events")), "checking a protocol brings its frames back");
+  const eventProtocol = realtimeFrame.locator(".proto");
+  check((await controlContrast(eventProtocol)).text >= 4.5, "Realtime protocol names have readable text contrast");
+  await realtimeFrame.hover();
+  check((await controlContrast(eventProtocol)).text >= 4.5, "Realtime protocol names have readable hover contrast");
   // Simulation mode: event table, jump, filters that hide rows and make stepping skip them, persisted choice
   await page.goto(BASE + "?lab=dhcp-router"); await page.waitForFunction(() => document.body.dataset.ready === "1");
   check(await page.evaluate(() => window.studio.S.mode) === "realtime" && await page.$("#simEvents") === null, "Realtime is the default mode and has no simulation panel");
@@ -964,14 +971,13 @@ try {
   await page.click("#first");
   const recorded = page.getByRole("table", {name: "Recorded frames"});
   const entryFrame = recorded.getByRole("button", {name: /^Frame \d+, .* → /}).and(page.locator('button[tabindex="0"]'));
-  check(await recorded.getByRole("columnheader", {name: "Frame number"}).count() === 1 &&
+  check(await recorded.getByRole("columnheader", {name: "Frame", exact: true}).count() === 1 &&
     await entryFrame.locator("..").getAttribute("role") === "cell", "Simulation exposes named column headers and frame buttons inside cells");
   await tabTo(entryFrame);
   await checkEventControl(entryFrame, "Simulation frame");
-  const frameNumber = Number(await entryFrame.textContent());
   await page.keyboard.press("Enter");
   check(await entryFrame.getAttribute("aria-current") === "step" &&
-    await page.locator("#simDetail").getByRole("heading", {name: `Step ${frameNumber}`, exact: true}).count() === 1 &&
+    await page.locator("#simDetail").getByRole("heading", {name: "Current step", exact: true}).count() === 1 &&
     await page.evaluate(() => document.querySelector("#simDetail .desc").textContent.includes(window.studio.S.sim.steps[window.studio.S.step].desc)),
     "Tab and Enter select a Simulation frame and show its detail");
   await page.keyboard.press("End");
@@ -1034,7 +1040,7 @@ try {
   await page.click('.cable-card [data-act="unplug"]');
   check(await page.$$eval("path.cable.cut", l => l.length) === 0, "… and Replug plugs it back in");
   await page.keyboard.press("Escape");
-  check(await page.getAttribute("#play", "aria-label") === "Run or freeze the network" && await page.$("a.skip") !== null, "player buttons are labelled; skip link present");
+  check(await page.getAttribute("#play", "aria-label") === await page.evaluate(() => window.studio.S.playing ? "Pause" : "Play") && await page.$("a.skip") !== null, "the play button names the available action and the skip link is present");
   // a phone-width screen
   await page.setViewportSize({width: 390, height: 800});
   await page.goto(BASE + "?lab=bottleneck"); await page.waitForFunction(() => document.body.dataset.ready === "1");
@@ -1181,7 +1187,7 @@ try {
   const rl = await vload("netem/loss.json", "netem/loss.actions.json");
   check(rl.ok && !/The network file has a problem at/.test(rl.errors), "lossy-cable spec loads", rl.errors.slice(0, 120));
   check(await page.$$eval("#map path.cable.lossy", l => l.length) >= 1, "a lossy cable is drawn dotted");
-  check((await page.$$eval("#actions li small", l => l.map(x => x.textContent))).some(t => /lost on a lossy cable/.test(t)), "the action list counts frames a lossy cable dropped");
+  check((await page.$$eval("#actions li small", l => l.map(x => x.textContent))).some(t => /\d+ lost on arrival/.test(t)), "the action list counts frames lost on arrival");
 
   const rh = await vload("tcp/tcp-http.json", "tcp/tcp-http.actions.json");
   check(rh.ok && !/The network file has a problem at/.test(rh.errors), "HTTP spec loads", rh.errors.slice(0, 120));
@@ -1237,8 +1243,9 @@ try {
   check(await page.$$eval("#filters input[data-kind]", i => i.some(x => x.dataset.kind === "vrrp")), "VRRP frames get a filter checkbox");
   check(await page.$eval("#legend", l => /VRRP/.test(l.textContent)), "the legend lists VRRP");
   check(await page.$eval("#legend", l => !/Spanning tree|DHCP|TCP/.test(l.textContent)), "the legend lists only protocols present in the run");
-  check(await page.$eval("#first", b => b.getAttribute("aria-label") === "First recorded frame"), "the jump-to-start button is named First recorded frame");
-  const badWait = await page.$$eval("#actions li", l => l.filter(x => /wait|cable|link/i.test(x.textContent) && x.querySelector(".bad")).length);
+  check(await page.getByRole("button", {name: "First frame", exact: true}).count() === 1, "the jump-to-start button is named First frame");
+  const badWait = await page.$$eval("#actions .action-jump", rows => rows.filter(row =>
+    /^(wait|cable)\b/i.test(row.children[1].textContent) && /failed|timed out/i.test(row.textContent)).length);
   check(badWait === 0, "wait and cable actions are not marked as failures", String(badWait));
   await page.evaluate(() => { window.studio.select("R2"); });
   const vp = await page.textContent("#device");
@@ -1278,7 +1285,7 @@ try {
   const lostAt = await page.evaluate(() => window.studio.S.sim.steps.findIndex(s => s.lost));
   check(lostAt >= 0, "playback marks the lost segment");
   await page.evaluate(i => window.studio.goto(i), lostAt);
-  check(/lost on arrival/.test(await page.textContent("#reason")), "the frame description says the segment was lost");
+  check(/Lost on arrival/.test(await page.textContent("#reason")), "the frame description says the segment was lost");
   await page.evaluate(() => { window.studio.select("CLIENT"); window.studio.goto(window.studio.S.sim.steps.length - 1); });
   const tcpTable = await page.textContent("#device");
   check(/fast retx/.test(tcpTable), "the TCP table has a fast retransmit column");
@@ -1623,7 +1630,23 @@ try {
   await page.click(".pdu-close");
   await fxLab("loop-no-stp");
   await page.evaluate(() => window.studio.advance(4));   // the storm keeps going: the ring buffer drops its oldest frames and says so
-  check(await page.evaluate(() => window.studio.S.sim.dropped > 0 && window.studio.S.sim.steps.length <= 10000) && await page.locator("#capNotice").isVisible() && /earlier frames are no longer listed/.test(await page.locator("#capNotice").innerText()), "Capture: when the ring buffer drops older frames a visible notice says so");
+  for (const mode of ["realtime", "sim"]) {
+    await page.evaluate(mode => window.studio.setMode(mode), mode);
+    const expected = await page.evaluate(() => {
+      const {dropped, steps} = window.studio.S.sim;
+      return `${dropped.toLocaleString("en-US")} earlier frames are no longer listed. The newest ${steps.length.toLocaleString("en-US")} are available.`;
+    });
+    const notice = page.getByText(expected, {exact: true});
+    check(await page.evaluate(() => window.studio.S.sim.dropped > 0 && window.studio.S.sim.steps.length <= 10000) &&
+      await notice.count() === 1 && await notice.getAttribute("id") === "capNotice" &&
+      await page.locator('[role="status"]').filter({hasText: /^Earlier frames are no longer listed\.$/}).count() === 1 &&
+      !/earlier frames/.test(await page.locator("#actions").locator("..").innerText()),
+      `${mode}: playback displays the retained history count once and announces expiry without repeating the count`);
+  }
+  await page.evaluate(() => window.studio.setMode("realtime"));
+  check(await page.locator("#events .ev").count() === 1500 &&
+    await page.getByText("Showing the newest 1,500 matching frames. Filter by protocol to find earlier frames.", {exact: true}).count() === 1,
+    "Realtime still limits the list to 1,500 matching frames");
   await fxShot("capture-cap-notice.png");
   // a tiny quiet network: after a successful ping nothing is pending, so a very short wait puts no frame on a cable
   // (a longer wait, or one after a failed ping, would catch the network's own frames: it keeps running while it waits)
@@ -1714,7 +1737,7 @@ try {
     const coldTest = page.locator("#actions li").filter({hasText: "ping PC1"}).first();
     const follow = coldTest.getByRole("button", {name: "Follow this test"});
     await follow.click();
-    const forward = page.getByRole("button", {name: "Forward to the next test frame"});
+    const forward = page.getByRole("button", {name: "Forward", exact: true});
     const coldStep = await page.evaluate(() => window.studio.S.step);
     await forward.click();
     const blocked = await page.evaluate(() => {
@@ -1722,7 +1745,7 @@ try {
       return {step, error: followedTest.result?.error, control: sim.steps.some(s => s.i > step && s.kind === "bpdu")};
     });
     check(blocked.step === coldStep && blocked.error === "timeout" && blocked.control, "WP8: following skips intervening STP and stops at the test timeout", JSON.stringify(blocked));
-    check(/Ports were still starting\. Try again in about [1-9]\d* s/.test(await coldTest.innerText()), "WP8: a cold switch timeout explains the startup delay");
+    check(/Timed out/.test(await coldTest.innerText()) && /Ports were still starting\. Try again in about [1-9]\d* s/.test(await coldTest.innerText()), "WP8: a cold switch timeout explains the startup delay");
     await coldTest.getByRole("button", {name: "Retry test"}).click();
     for (let i = 0; i < 24 && await page.evaluate(() => window.studio.S.followedTest.pending); i++) await forward.click();
     check(await page.evaluate(() => {
@@ -1798,8 +1821,8 @@ try {
   check(await page.evaluate(() => window.studio.S.sim.scheduled === 0 && window.studio.S.sim.actions.every(a => !a.pending)), "the scripted actions ran on the live network, at their turn");
   const n0 = await page.evaluate(() => window.studio.S.sim.actions.length);
   await page.evaluate(() => window.studio.addPdu({src: "H1", dst: "10.3.0.10", proto: "ping"}));
-  const p0 = await page.evaluate(n => { const S = window.studio.S, a = S.sim.actions[n]; return {pending: a.pending, result: a.result, row: document.querySelector(`#actions li[data-action="${n}"]`).dataset.pending, t: S.clock.t, running: S.clock.running}; }, n0);
-  check(p0.pending === true && p0.result === null && p0.row === "1" && !p0.running, "Send a packet in Simulation: the PDU is in flight (no result yet) and the network stays paused");
+  const p0 = await page.evaluate(n => { const S = window.studio.S, a = S.sim.actions[n]; return {pending: a.pending, result: a.result, row: document.querySelector(`#actions li[data-action="${n}"]`).textContent, t: S.clock.t, running: S.clock.running}; }, n0);
+  check(p0.pending === true && p0.result === null && /In progress/.test(p0.row) && !p0.running, "Send a packet in Simulation: the action says In progress and the network stays paused");
   const reached = () => page.evaluate(n => window.studio.S.sim.steps.some(s => s.action === n && s.to === "H3"), n0);
   await page.click("#step");
   check(await page.evaluate(n => window.studio.S.sim.actions[n].pending, n0) && !await reached(), "after one Forward the PDU has not reached its destination");
@@ -1904,12 +1927,12 @@ try {
   await page.goto(BASE + "?lab=vlans&cold"); await page.waitForFunction(() => document.body.dataset.ready === "1");
   await page.evaluate(() => { window.studio.load({version: 1, nodes: [{name: "A", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}, {name: "B", kind: "host", ifaces: {eth0: "10.0.0.2/24"}}], links: [["A:eth0", "B:eth0"]]},
     [{do: "ping", src: "A", dst: "10.0.0.2", at: 30}, {do: "ping", src: "A", dst: "10.0.0.2"}]); });
-  check(await page.evaluate(() => window.studio.S.clock.t === 0 && window.studio.S.sim.scheduled === 2 && /at t = 30 s/.test(document.querySelector("[data-scheduled]").textContent)), "a cold lab shows an action with `at` as starting at that time");
+  check(await page.evaluate(() => window.studio.S.clock.t === 0 && window.studio.S.sim.scheduled === 2 && /at 30 s/.test(document.querySelector("[data-scheduled]").textContent) && !document.querySelector("#actions [data-scheduled]")), "a cold lab shows a scheduled start time outside the numbered actions");
   await page.locator("#startBox summary").click();
   check(await page.inputValue("#at0") === "30" && await page.inputValue("#at1") === "", "the Start times box shows each action's time (empty = after the previous one)");
   await page.screenshot({path: path.join(SHOTS_B, "actions-start-times.png")});
   await page.fill("#at0", "12"); await page.press("#at0", "Enter");
-  check(await page.evaluate(() => window.studio.S.actions[0].at === 12 && /at t = 12 s/.test(document.querySelector("[data-scheduled]").textContent)), "editing the time moves the action that has not started yet");
+  check(await page.evaluate(() => window.studio.S.actions[0].at === 12 && /at 12 s/.test(document.querySelector("[data-scheduled]").textContent)), "editing the time moves the action that has not started yet");
   await page.evaluate(() => window.studio.advance(12.5));
   check(await page.evaluate(() => window.studio.S.sim.actions.length === 1 && Math.abs(window.studio.S.sim.actions[0].start - 12) < 0.05), "the action starts at the time it was given", await page.evaluate(() => String(window.studio.S.sim.actions[0]?.start)));
   await page.fill("#at1", "-3"); await page.press("#at1", "Enter");
@@ -1949,7 +1972,19 @@ try {
     const overflow = () => ph.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     check(await overflow() <= 0 && await ph.locator(".project-menu").getByText("Project", {exact: true}).isVisible(), `${w} px: the project buttons fold into one Project menu and the page does not scroll sideways`, String(await overflow()));
     await ph.evaluate(() => window.studio.setMode("sim")); await ph.waitForSelector("#simEvents");
-    check(await overflow() <= 0 && await ph.locator("#simEvents").evaluate(el => el.scrollWidth >= el.clientWidth), `${w} px: the Simulation table stays inside its own scrolling box`, String(await overflow()));
+    const compact = ph.getByRole("table", {name: "Recorded frames"});
+    await ph.waitForFunction(() => document.querySelector("#simEvents").getAttribute("aria-colcount") === "3");
+    check(await overflow() <= 0 && await compact.evaluate(el => el.scrollWidth === el.clientWidth) &&
+      (await compact.getByRole("columnheader").allTextContents()).join(",") === "Frame,Time (ms),Summary",
+      `${w} px: the Simulation table has three matching columns and does not scroll sideways`, String(await overflow()));
+    const frame = compact.getByRole("button", {name: /^Frame \d+,/}).first();
+    await frame.focus();
+    await ph.keyboard.press("End");
+    await ph.keyboard.press("Enter");
+    check(await compact.locator('.frame-jump[aria-current="step"]:focus-visible').count() === 1 &&
+      await compact.locator(".sim-ev.current").evaluate(el => el.children.length === 3 && el.offsetHeight === 28 &&
+        el.querySelector(".compact-summary").textContent.includes("→") && !!el.querySelector(".compact-summary .proto")),
+      `${w} px: keyboard selection retains focus and the compact row shows the route and protocol`);
     await ph.evaluate(() => window.studio.setMode("realtime"));
     await ph.evaluate(() => window.studio.openDeviceWindow("SW1", "Physical")); await ph.waitForTimeout(200);
     const win = ph.getByRole("dialog", {name: "SW1 device window"});

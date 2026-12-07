@@ -306,3 +306,8 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 ### Studio map on phones
 
 - The device palette folds into **Add device** on narrow screens, leaving more room for the map. **Fit** uses the available space, and keyboard focus brings offscreen devices and cables into view without changing their saved positions.
+
+### Studio actions and playback
+
+- Actions and Realtime events use ruled rows with written outcomes and keyboard focus. On narrow screens, the Simulation table shows the frame, time, route and protocol, with the full description in **Current step**.
+- Playback shows one notice when earlier frames expire. The Frame Inspector shows the selected frame and retained count, and actual packet loss is marked **Lost on arrival**.

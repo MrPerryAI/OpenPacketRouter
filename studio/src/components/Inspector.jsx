@@ -1,7 +1,7 @@
 // The PDU inspector: a floating window for one frame (opened by clicking its envelope on the map, or the frame line in the
 // step text). OSI layer cards decoded from the frame, the engine's reason, and the raw frame object.
 import {useEffect, useLayoutEffect, useRef, useState} from "react";
-import {useStore, getState, closeInspector, followInspector, openInspector, toggleTestFollow, isFollowedFrame} from "../store.js";
+import {useStore, getState, closeInspector, followInspector, toggleTestFollow, isFollowedFrame} from "../store.js";
 import {kindName, pktVar, ms} from "../constants.js";
 import {decodeStep, decisions} from "../pdu.js";
 import {processing} from "../../../engine/src/layers.js";
@@ -26,11 +26,10 @@ function Card({c}) {
 
 export default function Inspector() {
   const S = useStore(), ref = useRef(null), [pos, setPos] = useState(null), open = !!S.inspect;
-  useEffect(() => {   // the frame line in the step text opens it too; Escape closes it
-    const click = e => { const f = e.target.closest && e.target.closest("#reason .frame"); if (f && getState().step >= 0) openInspector(); };
+  useEffect(() => {
     const key = e => { if (e.key === "Escape" && getState().inspect && !(e.target.closest && e.target.closest("input, textarea"))) closeInspector(); };
-    document.addEventListener("click", click); document.addEventListener("keydown", key);
-    return () => { document.removeEventListener("click", click); document.removeEventListener("keydown", key); };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
   }, []);
   const shown = open && !!S.sim, opener = useRef(null);
   useLayoutEffect(() => {   // focus moves into the inspector when it opens and back to where it was when it closes
@@ -57,7 +56,7 @@ export default function Inspector() {
   const style = pos ? {left: pos.left, top: pos.top, right: "auto"} : undefined;
   if (!st) return <aside className="pdu" ref={ref} style={style} role="dialog" aria-label="Frame inspector" onKeyDown={escapeKey}>
     <header onPointerDown={drag}><b>Frame inspector</b><button className="pdu-close" aria-label="Close the inspector" onClick={closeInspector}>✕</button></header>
-    <p className="pdu-empty">No frame yet. Press ▶ or → to put one on the wire, then click its envelope.</p></aside>;
+    <p className="pdu-empty">{S.sim.steps.length ? "No frame selected." : "No frames recorded yet."}</p></aside>;
   const a = S.sim.actions[st.action], notes = decisions(S.sim, idx), prev = S.sim.steps[idx - 1];
   const layers = decodeStep(st, S.spec);
   return <aside className="pdu" ref={ref} style={style} role="dialog" aria-label="Frame inspector" onKeyDown={escapeKey} data-step={idx}>
@@ -65,11 +64,11 @@ export default function Inspector() {
       <span className="pdu-kind" style={{"--c": pktVar(st.kind)}}>{kindName(st.kind)}</span>
       <b className="pdu-route">{st.from}:{st.fromIf} <i>→</i> {st.to}:{st.toIf}</b>
       <button className="pdu-close" aria-label="Close the inspector" onClick={closeInspector}>✕</button>
-      <div className="pdu-meta">step {idx + 1} of {S.sim.steps.length}{S.sim.dropped ? ` (+${S.sim.dropped} dropped)` : ""} · {a ? `action ${st.action + 1} · t = ${ms(st.t - (S.sim.steps[a.first]?.t ?? st.t))}` : `network activity · t = ${st.t.toFixed(3)} s`}
+      <div className="pdu-meta">Frame {idx + 1} of {S.sim.steps.length} · {a ? `action ${st.action + 1} · t = ${ms(st.t - (S.sim.steps[a.first]?.t ?? st.t))}` : `network activity · t = ${st.t.toFixed(3)} s`}
         {isFollowedFrame(S, st) && <TestBadge />}
         {a?.test && <button className="pdu-follow test-follow" type="button" aria-pressed={S.followedTest === a} onClick={() => toggleTestFollow(a)}>Follow this test</button>}
         {pinned !== null && pinned !== S.step && <button className="pdu-follow" onClick={followInspector}>follow playback</button>}
-        {st.lost && <b className="lostmark"> · lost on arrival</b>}</div>
+        {st.lost && <b className="lostmark"> · Lost on arrival</b>}</div>
     </header>
     <div className="pdu-body">
       <div className="pdu-desc">{st.desc}</div>

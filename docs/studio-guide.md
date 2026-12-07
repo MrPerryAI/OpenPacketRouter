@@ -23,17 +23,18 @@ Studio runs **one live network** for the project. It starts when you open a lab,
 tree ports go through listening and learning, OSPF and RIP neighbours form and DHCP clients get their leases (those frames are in the event list,
 marked "the network running on its own"). The lab's scripted actions start once the network has had time to settle (the Actions list says when).
 
-- **Realtime**: the network keeps running while you work. ▶ / ⏸ runs or freezes its clock, the slider is its speed (1x is real time), and **+10 s**
+- **Realtime**: the network keeps running while you work. **Play** and **Pause** start and stop its clock, the slider sets its speed (1x is real time), and **+10 s**
   and **+60 s** fast forward. Use **Follow newest** to return to the current frame and keep up as new frames arrive. MAC and ARP tables age by themselves and are not emptied between actions;
   a change you make (a form, the console, the Desktop) is applied to the running devices: a shut-down interface goes down and its neighbour sees
   the carrier change and a new route appears. You can add and remove devices or cables while the network runs. Dragging a device changes its position on the map.
 - **Simulation**: the **same** network, paused. **Forward** at the newest frame moves it exactly one event (control traffic such as spanning-tree
-  hellos is an event too); **Auto-play** steps at an interval; **Back** revisits frames that were already captured without running anything again.
+  hellos is an event too). **Play** steps at an interval. **Back** revisits frames that were already captured.
   **Send a packet** puts a packet on the paused network and it **stays in flight**: each Forward moves the whole network one step, so the packet goes one hop at a
-  time among the spanning-tree, routing and ARP traffic, the map shows where it is, and its result (✔ or ✘) is recorded when it ends. Switch to
+  time among the spanning-tree, routing and ARP traffic. Actions shows **In progress** until the action ends, then describes the result. Switch to
   Realtime and everything in flight finishes at clock speed. (A console `ping` or `traceroute` streams in Simulation mode and holds that console until it ends; Ctrl-Shift-6 stops it.) Switching modes keeps the network, its time and its history.
-- The event list keeps the newest 10,000 frames and says how many earlier frames are no longer listed. Frames older than the newest 1,500, and frames in a
-  burst such as a broadcast storm, keep their line but not their device tables. The **Inspector** shows, for the frame you selected, what the
+- Studio retains up to 10,000 recent frames. The playback controls show how many earlier frames are no longer listed. The Realtime event list
+  displays up to 1,500 matching frames. Filter by protocol to find earlier retained frames. Studio keeps device tables for up to the newest
+  1,500 frames and may omit them during heavy traffic. The **Inspector** shows, for the frame you selected, what the
   sender and the receiver do at each layer (Ethernet, ARP, IPv4, ICMP, UDP, TCP, DHCP, DNS, spanning tree ...). Protocols that ride directly in the IP
   payload (ICMP, OSPF, VRRP) are shown as layer 3 cards "carried in IP", not as transport or application layers; only TCP and UDP get a layer 4 card.
   Expand **Raw frame (JSON)** to see the recorded fields.
@@ -42,8 +43,8 @@ marked "the network running on its own"). The lab's scripted actions start once 
 
 ## 2b. Play and step through the frames
 
-Use the buttons under the map: ⏮ back to the start, ◀ one frame back, ▶ play or pause, ▶| one frame forward. The slider changes the
-speed. The keyboard works too: Space plays or pauses, the arrow keys step, Home goes to the start.
+Use **First frame**, **Back**, **Play** or **Pause**, and **Forward** under the map. In Realtime, the slider changes the clock speed. In
+Simulation, it changes the interval between steps. Space plays or pauses, Left Arrow and Right Arrow step, and Home goes to the first frame.
 
 Each frame appears as an envelope on a cable, and a sentence under the controls describes it ("ARP: who has 10.1.0.11?").
 Tab to an action button and press Enter or Space to jump to its first frame. On a map envelope, Enter or Space opens the frame inspector.
@@ -51,8 +52,8 @@ Tab to an action button and press Enter or Space to jump to its first frame. On 
 ![Playback paused on a frame](img/studio/2-playback.png)
 
 - **Show** (under the controls): untick a protocol to hide its frames, for example everything except ICMP.
-- **Realtime event list** shows frames in time order. Tab to a frame and press Enter or Space to select it and show what happened.
-- **Simulation event table** groups frames by action. Tab into the table, then use Up or Down to move between frames and group headers. Home and End jump to the first and last available controls. Press Enter or Space on a frame to show its step detail, or on a group header to expand or collapse its frames. Tab leaves the table. Use **Inspect PDU** in the step detail to open the inspector for the selected frame.
+- **Realtime event list** shows the frame number, time and summary in time order. Tab to a frame and press Enter or Space to select it and show what happened.
+- **Simulation event table** groups frames by action. On narrow screens the summary shows the route and protocol, and **Current step** shows the full frame description. Tab into the table, then use Up or Down to move between frames and group headers. Home and End jump to the first and last available controls. Press Enter or Space to select a frame or expand or collapse a group. Tab leaves the table. Use **Inspect PDU** in **Current step** to open the inspector.
 - Click a cable to see its details. Choose **Unplug** to disconnect it or **Replug** to reconnect it.
 
 ## 3. Look inside a device
@@ -216,7 +217,7 @@ clock by the remaining estimate and sends the same ping again.
 
 ## First-run notes
 
-The **Lab** picker groups labs by topic. The legend and protocol filters list only protocols that appear in the run. **First recorded frame** moves the cursor to frame 1 without restarting the network.
+The **Lab** picker groups labs by topic. The legend and protocol filters list only protocols that appear in the run. **First frame** selects the first available frame and leaves the network running as before.
 
 ## For developers: lab recipes
 
