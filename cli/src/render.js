@@ -89,7 +89,7 @@ export function configLines(model, {kind, ports}) {
     const def = og.global.config["openpacketrouter:default-originate"];
     const ref = og.global.config["openpacketrouter:reference-bandwidth"];
     if (def) out.push(" default-information originate" + (def === "always" ? " always" : ""));
-    if (ref) out.push(" auto-cost reference-bandwidth " + ref);
+    if (ref !== undefined) out.push(" auto-cost reference-bandwidth " + ref);
     for (const e of ospfNets) {
       const text = ` network ${/^\d/.test(e.network) ? "" : "interface "}${e.network}${e.area !== undefined && !/^(0|0\.0\.0\.0)$/.test(String(e.area)) ? ` area ${areaText(e.area)}` : ""}`;
       (lateNets ? ospfLate : out).push(text);
@@ -131,6 +131,7 @@ export function configLines(model, {kind, ports}) {
       // media comes after the address (a serial port needs its address before the spec can name it), then its serial settings
       if (ifc["openpacketrouter:media"]) out.push(` media ${ifc["openpacketrouter:media"]}`);
       if (ifc["openpacketrouter:clock-rate"] !== undefined) out.push(` clock rate ${ifc["openpacketrouter:clock-rate"]}`);
+      if (ifc["openpacketrouter:bandwidth"] !== undefined) out.push(` bandwidth ${ifc["openpacketrouter:bandwidth"]}`);
       if (ifc["openpacketrouter:encapsulation"]) out.push(` encapsulation ${ifc["openpacketrouter:encapsulation"]}`);
       for (const [key, value] of Object.entries(ifc["openpacketrouter:ethernet"] || {})) out.push(` ${key} ${value}`);
       for (const h of M.relayHelpers(model, name, false)) out.push(` ip helper-address ${h}`);

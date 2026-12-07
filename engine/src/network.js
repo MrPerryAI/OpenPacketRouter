@@ -343,7 +343,7 @@ export class Switch extends Device {
 }
 
 export class IpNode extends Device {
-  constructor(net, name, kind, {ifaces = {}, gw = null, routes = [], services = {}, ospf = null, rip = null, ripng = null, ospf6 = null, acl = null, nat = null, lldp = null, vrrp = null, hsrp = null, ifaces6 = null, routes6 = [], gw6 = null, ra = null, slaac = null, dad = false, media = null, encapsulation = null, clockRate = null, ports = [], nameServer = null, cdp = null} = {}) {
+  constructor(net, name, kind, {ifaces = {}, gw = null, routes = [], services = {}, ospf = null, rip = null, ripng = null, ospf6 = null, acl = null, nat = null, lldp = null, vrrp = null, hsrp = null, ifaces6 = null, routes6 = [], gw6 = null, ra = null, slaac = null, dad = false, media = null, encapsulation = null, clockRate = null, bandwidth = null, ports = [], nameServer = null, cdp = null} = {}) {
     super(net, name, kind);
     this.nameServer = nameServer;      // the resolver (spec key nameServer; `ip name-server`): asked first, before a DNS server learned from DHCP
     this.forwarding = kind === "router";
@@ -368,6 +368,7 @@ export class IpNode extends Device {
     if (this.v6) for (const name of this.v6.ifaceNames()) if (!this.ifaces[name]) this.addIface(name);
     this.vrrp = vrrp ? new Vrrp(this, vrrp) : null;   // VRRP (vrrp.js)
     this.hsrp = hsrp ? new Hsrp(this, hsrp) : null;   // HSRP (hsrp.js)
+    this.bandwidth = bandwidth || {};                  // {iface: kbit/s}: what routing protocols use for a cost (the `bandwidth` command), not a speed limit
     this.ripng = ripng && this.v6 ? new RipNg(this, ripng) : null;   // RIPng (ripng.js)
     this.ospf6 = ospf6 && this.v6 ? new Ospf6(this, ospf6) : null;   // OSPFv3 (ospf6.js)
   }
@@ -851,7 +852,7 @@ export class Network {
     net.spec = spec;
     net.autoDhcp = autoDhcp;   // interfaces in DHCP mode start their client by themselves when the network starts and when carrier returns (dhcp.js)
     for (const n of spec.nodes) {
-      const opts = {ifaces: n.ifaces, ipRouting: n.ipRouting, channels: n.channels, gw: n.gw, routes: n.routes || [], services: n.services || {}, ospf: n.ospf, rip: n.rip, ripng: n.ripng, ospf6: n.ospf6, acl: n.acl, nat: n.nat, vrrp: n.vrrp, hsrp: n.hsrp, ifaces6: n.ifaces6, routes6: n.routes6 || [], gw6: n.gw6, ra: n.ra, slaac: n.slaac, dad: n.dad, lldp: n.lldp, forwardLldp: n.forwardLldp, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, vlanDb: n.vlanDb, defaultMode: defaultSwitchportMode(n), cdp: cdpOpts(n), agingTime: n.agingTime, portSecurity: n.portSecurity, errdisable: n.errdisable, stormControl: n.stormControl, dhcpSnooping: n.dhcpSnooping, media: n.media, encapsulation: n.encapsulation, clockRate: n.clockRate, nameServer: n.nameServer,
+      const opts = {ifaces: n.ifaces, ipRouting: n.ipRouting, channels: n.channels, gw: n.gw, routes: n.routes || [], services: n.services || {}, ospf: n.ospf, rip: n.rip, ripng: n.ripng, ospf6: n.ospf6, acl: n.acl, nat: n.nat, vrrp: n.vrrp, hsrp: n.hsrp, ifaces6: n.ifaces6, routes6: n.routes6 || [], gw6: n.gw6, ra: n.ra, slaac: n.slaac, dad: n.dad, lldp: n.lldp, forwardLldp: n.forwardLldp, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, vlanDb: n.vlanDb, defaultMode: defaultSwitchportMode(n), cdp: cdpOpts(n), agingTime: n.agingTime, portSecurity: n.portSecurity, errdisable: n.errdisable, stormControl: n.stormControl, dhcpSnooping: n.dhcpSnooping, media: n.media, encapsulation: n.encapsulation, clockRate: n.clockRate, bandwidth: n.bandwidth, nameServer: n.nameServer,
         ports: nodeModelPorts(n).map(x => ({name: x.name, media: mediaOf(n, x.name)}))};
       const device = ({switch: () => net.addSwitch(n.name, opts), router: () => net.addRouter(n.name, opts), host: () => n.model === PHONE_MODEL ? net.addPhone(n.name, {...opts, hostname: n.hostname ?? n.name, cdp: n.cdp}) : net.addHost(n.name, opts), server: () => net.addServer(n.name, opts)})[n.kind]();
       attachManagement(device.l3 || device, n.management, n.acl);

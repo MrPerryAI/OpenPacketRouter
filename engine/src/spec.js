@@ -31,7 +31,7 @@ const KINDS = ["switch", "router", "host", "server"];
 const NODE_KEYS = {
   common: ["name", "hostname", "kind", "about", "model", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
   switch: ["services", "ipRouting", "acl", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
-  router: ["nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "routes6", "gw6", "ra", "dad", "routes", "gw", "services", "ospf", "rip", "ripng", "ospf6", "acl", "nat", "lldp", "cdp", "vrrp", "hsrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
+  router: ["nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "routes6", "gw6", "ra", "dad", "routes", "gw", "services", "ospf", "rip", "ripng", "ospf6", "bandwidth", "acl", "nat", "lldp", "cdp", "vrrp", "hsrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
   host: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
   server: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],
 };
@@ -134,8 +134,8 @@ function checkOspf(n, p, err) {
   }
   if (o.defaultOriginate !== undefined && !["conditional", "always"].includes(o.defaultOriginate))
     err(p + ".ospf.defaultOriginate", 'OSPF defaultOriginate is "conditional" or "always"');
-  if (o.referenceBandwidth !== undefined && !(Number.isInteger(o.referenceBandwidth) && o.referenceBandwidth >= 1 && o.referenceBandwidth <= 4294967))
-    err(p + ".ospf.referenceBandwidth", "OSPF reference bandwidth must be 1 to 4294967 Mb/s");
+  if (o.referenceBandwidth !== undefined && !(Number.isInteger(o.referenceBandwidth) && o.referenceBandwidth >= 0 && o.referenceBandwidth <= 4294967))
+    err(p + ".ospf.referenceBandwidth", "OSPF reference bandwidth must be 1 to 4294967 Mb/s (0 keeps a fixed cost of 10)");
   if (o.routerId !== undefined && !isIp(o.routerId)) err(`${p}.ospf.routerId`, `node "${n.name}": routerId "${o.routerId}" is not like 1.1.1.1`);
   if (!Array.isArray(o.networks) || !o.networks.length) err(`${p}.ospf.networks`, `node "${n.name}": ospf needs networks: interface names or prefixes like 10.0.0.0/8`);
   else o.networks.forEach((x, j) => {
@@ -442,6 +442,13 @@ function checkCableKeys(n, p, err, warn, ports) {
     if (isObj(n.ifaces) && n.ifaces[x.name] === "dhcp") err(q, `node "${n.name}": ${x.name} is serial: a DHCP address needs Ethernet, give it a fixed address`);
   }
   const serialPort = port => mediaOf(n, port) === "serial";
+  if (n.bandwidth !== undefined) {
+    if (!isObj(n.bandwidth)) err(`${p}.bandwidth`, `node "${n.name}": bandwidth maps a port to kilobits per second, like {"s0/0": 64}`);
+    else for (const [port, v] of Object.entries(n.bandwidth)) {
+      if (!ports.has(port)) err(`${p}.bandwidth.${port}`, `node "${n.name}": ${port} is not one of its interfaces`);
+      else if (!(Number.isInteger(v) && v >= 1 && v <= 10000000)) err(`${p}.bandwidth.${port}`, `node "${n.name}": bandwidth of ${port} is a whole number of kilobits per second, 1 to 10000000`);
+    }
+  }
   for (const key of ["clockRate", "encapsulation"]) {
     if (n[key] === undefined) continue;
     if (!isObj(n[key])) { err(`${p}.${key}`, `node "${n.name}": ${key} maps a serial port to ${key === "clockRate" ? "bits per second, like {\"s0/0\": 64000}" : "\"hdlc\" or \"ppp\", like {\"s0/0\": \"ppp\"}"}`); continue; }

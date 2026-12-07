@@ -717,6 +717,8 @@ What a port is made for and how it connects: the media of a port (copper, fiber,
 | `no encapsulation` | interface | routers | Undo a setting. With `encapsulation`: Back to the default, HDLC. |
 | `mdix auto` | config | all devices | Whether this device's ports adapt to the cable. With `auto`: Every copper port senses the cable and swaps its pairs if need be, so a straight or a crossover cable works either way (for the whole device). |
 | `no mdix auto` | config | all devices | Undo a setting. With `mdix`: Whether this device's ports adapt to the cable; `auto`: Ports do not adapt: the cable must be the right type (the default). |
+| `bandwidth KBPS` | interface | routers | The speed routing protocols assume for this interface when they work out a cost (it does not limit traffic) |
+| `no bandwidth` | interface | routers | Undo a setting. With `bandwidth`: Use the interface's real speed again (1544 for a serial line). |
 
 ### Classic
 
@@ -732,7 +734,7 @@ Classic configuration syntax for routing, filtering, switching and interface set
 | `default-information originate always` | OSPF routing | routers | Advertise a default route. With `originate`: Advertise while a local default route is installed. With `always`: Advertise even without a local default route. |
 | `no default-information originate` | OSPF routing | routers | Stop advertising a default route |
 | `auto-cost reference-bandwidth MBPS` | OSPF routing | routers | Set how OSPF derives interface cost. With `reference-bandwidth`: Bandwidth corresponding to a cost of one. |
-| `no auto-cost reference-bandwidth` | OSPF routing | routers | Restore fixed default interface costs |
+| `no auto-cost reference-bandwidth` | OSPF routing | routers | Use the default reference rate of 100 Mb/s again |
 | `show ip ospf` | user, privileged | routers | OSPF process and area summary |
 | `show ip protocols` | user, privileged | routers | Configured IPv4 routing processes and their settings |
 | `version 1` | routing | routers | Use classful RIP with broadcast updates |

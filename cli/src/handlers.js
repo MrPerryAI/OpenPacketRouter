@@ -115,7 +115,7 @@ export const HANDLERS = {
   },
   "classic.ospf-bandwidth": (ctx, [mbps]) => {
     const config = ospfG(ctx).global.config;
-    if (mbps) config["openpacketrouter:reference-bandwidth"] = mbps;
+    if (mbps !== undefined) config["openpacketrouter:reference-bandwidth"] = +mbps;
     else delete config["openpacketrouter:reference-bandwidth"];
   },
   "classic.rip-network": (ctx, [address], mode) => {
@@ -364,6 +364,8 @@ export const HANDLERS = {
   "media.set": (ctx, args, media) => { curIface(ctx)["openpacketrouter:media"] = media; },
   "media.remove": ctx => { const i = curIface(ctx); delete i["openpacketrouter:media"]; delete i["openpacketrouter:clock-rate"]; delete i["openpacketrouter:encapsulation"]; },
   "serial.clock-rate": (ctx, [bps]) => { need(isSerial(ctx), "That is not a serial port: use \"media serial\" on it first"); curIface(ctx)["openpacketrouter:clock-rate"] = bps; },
+  "line.bandwidth": (ctx, [kbps]) => { curIface(ctx)["openpacketrouter:bandwidth"] = +kbps; },
+  "line.no-bandwidth": ctx => { delete curIface(ctx)["openpacketrouter:bandwidth"]; },
   "serial.no-clock-rate": ctx => { delete curIface(ctx)["openpacketrouter:clock-rate"]; },
   "serial.encapsulation": (ctx, args, enc) => { need(isSerial(ctx), "That is not a serial port: use \"media serial\" on it first"); curIface(ctx)["openpacketrouter:encapsulation"] = enc; },
   "serial.no-encapsulation": ctx => { delete curIface(ctx)["openpacketrouter:encapsulation"]; },

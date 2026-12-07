@@ -7,6 +7,10 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 ## Unreleased (v1.0 candidate)
 
+### OSPF interface costs like real routers
+
+- OSPF now derives an interface's cost from its bandwidth against a 100 Mb/s reference unless the spec sets one: Fast and Gigabit Ethernet cost 1, a serial line (1.544 Mb/s, whatever its clock rate) costs 65. `auto-cost reference-bandwidth MBPS` changes the reference, `no auto-cost reference-bandwidth` returns to 100, and the new interface command `bandwidth KBPS` (spec key `bandwidth`, kilobits per second) sets the speed OSPF assumes for one interface. A reference bandwidth of 0 keeps the old fixed cost of 10 on every interface; the validation networks use it. The default is compared with FRRouting ospfd by the new `ospf-defaultcost` network in `validate/ospf`.
+
 ### HSRP
 
 - HSRP version 1 and 2 on routers: `standby GROUP ip|priority|preempt [delay minimum N]|timers|track IFACE [decrement N]|name`, `standby version 2`, `show standby [brief]` (also `| json`). The active router answers ARP for the virtual address with the virtual MAC (`0000.0c07.acGG`, or `0000.0c9f.fGGG` for version 2), hellos go to 224.0.0.2 or 224.0.0.102 over UDP 1985, a standby router with preempt takes over from a lower priority active router (optionally after a delay), and tracking an interface lowers the priority while it has no link. Studio shows HSRP groups in the device panel and decodes HSRP hellos in the Frame Inspector. New lab: `hsrp-gateway`. This is a teaching model: Linux has no HSRP, so it is covered by unit tests and the lab, not a validator. Not modelled: authentication, HSRP for IPv6, several virtual addresses per group.

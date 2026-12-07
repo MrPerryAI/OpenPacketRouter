@@ -77,7 +77,7 @@ export const SHOWS = {
       "OSPF router ID " + json.routerId,
       "Areas: " + (areas.join(", ") || "none"),
       json.interfaces + " interfaces, " + json.neighbors + " neighbors",
-      "Interface costs: " + (json.referenceBandwidth === null ? "fixed defaults" : json.referenceBandwidth + " Mb/s reference"),
+      "Interface costs: " + (json.referenceBandwidth === null ? "100 Mb/s reference (default)" : json.referenceBandwidth === 0 ? "fixed at 10" : json.referenceBandwidth + " Mb/s reference"),
       "Default advertisement: " + (json.defaultOriginate ?? "off"),
     ].join("\n")};
   },

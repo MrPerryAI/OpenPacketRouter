@@ -116,6 +116,7 @@
    "descriptions": {"e0": "to the switch", "s0": "serial line to R2"},
    "nameServer": "10.0.10.30",
    "ethernet": {"e0": {"duplex": "half"}},
+   "bandwidth": {"e0": 64},
    "startupConfig": null,
    "management": {"domainName": "lab.test", "rsa": 2048, "sshVersion": 2, "noDomainLookup": true, "passwordEncryption": true, "banner": "Training | console", "enable": {"password": "practice"}, "console": {"login": "password", "password": "console-one", "execTimeout": 600, "loggingSynchronous": true}, "logging": {"console": 4, "buffered": {"size": 8192, "level": 5}, "timestamps": "datetime", "trap": 3, "hosts": ["10.0.0.9", "10.0.0.8"]}},
    "about": "edge router",

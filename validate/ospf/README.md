@@ -8,6 +8,7 @@ the routes ospfd installs, the link state database and the OSPF packets on every
 
 | Network | What it covers |
 |---|---|
+| `ospf-defaultcost` | The same triangle with the default interface costs (100 Mb/s reference against 1000 Mb/s interfaces: cost 1) beside explicit ones. |
 | `ospf-p2p` | A ring of point-to-point links with unequal costs (no ties: the engine does not forward over equal-cost paths), passive host LANs. One cable cut and repaired. |
 | `ospf-timers` | The p2p ring with three timer settings: R1-R2 differ in dead interval (4 s vs 8 s, so neither accepts the other's Hellos and no adjacency forms), R2-R3 both use hello 2 s / dead 8 s (adjacent), R1-R3 default. One cable cut and restored. |
 | `ospf-lan` | Three routers on a switched LAN: the highest router ID is DR. The DR's cable is cut (BDR takes over) and repaired (no preemption). |
