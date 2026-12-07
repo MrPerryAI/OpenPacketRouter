@@ -3,7 +3,7 @@
   "about": "Commands that run something on the device now instead of reading or changing configuration: ping and traceroute (by address or by host name), and on a PC or server the command-prompt tools ipconfig, nslookup and tracert. Each takes | json like a show command.",
   "commands": [
     {"modes": ["user", "priv"], "syntax": "terminal length LINES", "args": {"LINES": "uint:0-512"}, "handler": "session.terminal:length",
-     "help": {"terminal": "Set options for this session (teaching model)", "length": "Lines per output page", "LINES": "0 disables paging"}},
+     "help": {"terminal": "Set options for this session", "length": "Lines per output page", "LINES": "0 disables paging"}},
     {"modes": ["user", "priv"], "syntax": "terminal width COLUMNS", "args": {"COLUMNS": "uint:0-512"}, "handler": "session.terminal:width",
      "help": {"width": "Columns per output line", "COLUMNS": "0 uses the terminal's width"}},
     {"modes": ["user", "priv"], "syntax": "terminal history size COUNT", "args": {"COUNT": "uint:0-256"}, "handler": "session.terminal:historySize",

@@ -23,7 +23,7 @@
     {"modes": ["config-vlan"], "syntax": "no shutdown", "handler": "vlan.shutdown:off",
      "help": {"no": "Undo a setting", "shutdown": "Let this VLAN forward again"}},
     {"modes": ["config-if"], "kinds": ["switch"], "syntax": "switchport mode dynamic auto", "handler": "switchport.mode:dynamic-auto",
-     "help": {"dynamic": "Negotiate the port mode with the neighbor (DTP, teaching model)", "auto": "Become a trunk if the neighbor asks for one (trunk or desirable); otherwise stay an access port"}},
+     "help": {"dynamic": "Negotiate trunking with the neighbor using DTP (teaching model, 802.1Q only)", "auto": "Become a trunk if the neighbor asks for one (trunk or desirable); otherwise stay an access port"}},
     {"modes": ["config-if"], "kinds": ["switch"], "syntax": "switchport mode dynamic desirable", "handler": "switchport.mode:dynamic-desirable",
      "help": {"desirable": "Ask the neighbor to form a trunk (it agrees if it is trunk, desirable or auto)"}},
     {"modes": ["config-if"], "kinds": ["switch"], "syntax": "switchport nonegotiate", "handler": "switchport.nonegotiate",

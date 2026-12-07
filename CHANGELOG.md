@@ -288,3 +288,8 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 - The **Export** menu groups individual network and actions files. **New**, **Open project…**, **Save project**, and **Share link** stay together.
 - Studio explains missing earlier frames outside the numbered actions, keeps field paths in file errors, and uses shorter instructions for packet sending, the inspector, cables, and the console.
+
+### CLI help and messages
+
+- Debug and output-filter help describe what each command does. Terminal settings say they apply to the current session.
+- CLI errors explain when the session cannot run a command. `show logging` reports its message count directly, and CDP, DTP, and per-VLAN spanning tree help describe where the models differ.

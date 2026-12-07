@@ -33,7 +33,7 @@ export const SHOWS = {
     const json = {console: cfg.console === null ? null : {level: name(cfg.console), messages: counts.console},
       buffered: cfg.buffered ? {bytes: cfg.buffered.size, level: name(cfg.buffered.level), messages: counts.buffered} : null,
       hosts: cfg.hosts.map(address => ({address, level: name(cfg.trap)})), trapLevel: name(cfg.trap), messagesSent: counts.trap, timestamps: cfg.timestamps, messagesTotal: counts.all, debugging: flags, buffer: lines};
-    const text = [`Event messages: ${counts.all} so far (teaching model: the facts of real event messages, in our own words)`,
+    const text = [`Event messages: ${counts.all} so far`,
       `Console logging: ${cfg.console === null ? "off" : `level ${name(cfg.console)}, ${counts.console} message${counts.console === 1 ? "" : "s"} shown`}`,
       `Buffer logging: ${cfg.buffered ? `level ${name(cfg.buffered.level)}, ${cfg.buffered.size} bytes, ${counts.buffered} message${counts.buffered === 1 ? "" : "s"} kept` : "off"}`,
       `Syslog servers: ${cfg.hosts.length ? `${cfg.hosts.join(", ")} (level ${name(cfg.trap)}, ${counts.trap} sent)` : "none"}`,

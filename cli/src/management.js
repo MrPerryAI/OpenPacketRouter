@@ -192,7 +192,7 @@ export const MANAGEMENT_SHOWS = {
   "show.terminal": ({session}) => {
     const t = session.terminal();
     return {json: t, text: [`Length: ${t.length === 0 ? "0 lines (paging off)" : t.length + " lines"}, width: ${t.width} columns`,
-      `History size: ${t.historySize} commands`, "Terminal settings belong to this session only (teaching model)."].join("\n")};
+      `History size: ${t.historySize} commands`, "Applies to this session only."].join("\n")};
   },
   "show.clock": ({backend, device, model}) => {
     const time = backend.clock(device, management(model).clock);

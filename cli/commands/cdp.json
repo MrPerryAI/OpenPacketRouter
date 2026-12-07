@@ -1,6 +1,6 @@
 {
   "feature": "cdp",
-  "about": "CDP (neighbor discovery) on routers and switches (teaching model, engine/src/cdp.js). A hardware-model device runs it from the start; any other after cdp run. It advertises every 60 s (holdtime 180 s) on every cabled interface; neighbors are the devices directly cabled (a switch running CDP consumes it; one with CDP off forwards it like any multicast). Hosts do not take part (an IP phone does, and `show phone` is its own command).",
+  "about": "CDP discovers neighbors on routers and switches. It starts automatically on devices with a hardware model. On other routers and switches, enable it with `cdp run`. This teaching model advertises on cabled Ethernet interfaces every 60 s by default, with a holdtime of 180 s. A switch running CDP consumes the advertisements. With CDP off, it forwards them as multicast traffic. IP phones also send CDP.",
   "commands": [
     {
       "modes": [
@@ -13,8 +13,8 @@
       "syntax": "cdp run",
       "handler": "cdp.run",
       "help": {
-        "cdp": "Cisco Discovery Protocol (teaching model)",
-        "run": "Send and listen for CDP on every cabled interface"
+        "cdp": "Cisco Discovery Protocol",
+        "run": "Send and listen for CDP on cabled Ethernet interfaces"
       }
     },
     {
@@ -271,7 +271,7 @@
       "handler": "show.phone",
       "help": {
         "show": "Show status and settings",
-        "phone": "What the IP phone has learned: voice VLAN, address, switch (teaching model; it registers no calls)"
+        "phone": "Voice VLAN, IP address, and switch the phone has learned. The teaching model registers no calls"
       }
     }
   ]

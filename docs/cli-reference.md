@@ -178,7 +178,7 @@ Access and trunk ports, spanning tree. Common industry syntax.
 | `state suspend` | vlan | all devices | Forward nothing: ports in this VLAN stay assigned but pass no traffic until it is active again |
 | `shutdown` | vlan | all devices | Shut this VLAN down locally: it forwards nothing (shown as act/lshut) |
 | `no shutdown` | vlan | all devices | Undo a setting. With `shutdown`: Let this VLAN forward again. |
-| `switchport mode dynamic auto` | interface | switches | Negotiate the port mode with the neighbor (DTP, teaching model). With `auto`: Become a trunk if the neighbor asks for one (trunk or desirable); otherwise stay an access port. |
+| `switchport mode dynamic auto` | interface | switches | Negotiate trunking with the neighbor using DTP (teaching model, 802.1Q only). With `auto`: Become a trunk if the neighbor asks for one (trunk or desirable); otherwise stay an access port. |
 | `switchport mode dynamic desirable` | interface | switches | Ask the neighbor to form a trunk (it agrees if it is trunk, desirable or auto) |
 | `switchport nonegotiate` | interface | switches | Send and read no DTP on this access or trunk port |
 | `no switchport nonegotiate` | interface | switches | Convert to a routed port (unsupported on this switch model). With `nonegotiate`: Send and read DTP again. |
@@ -453,11 +453,11 @@ LLDP (neighbor discovery) on routers, hosts and servers: `lldp run` turns it on,
 
 ### Cdp
 
-CDP (neighbor discovery) on routers and switches (teaching model, engine/src/cdp.js). A hardware-model device runs it from the start; any other after cdp run. It advertises every 60 s (holdtime 180 s) on every cabled interface; neighbors are the devices directly cabled (a switch running CDP consumes it; one with CDP off forwards it like any multicast). Hosts do not take part (an IP phone does, and `show phone` is its own command).
+CDP discovers neighbors on routers and switches. It starts automatically on devices with a hardware model. On other routers and switches, enable it with `cdp run`. This teaching model advertises on cabled Ethernet interfaces every 60 s by default, with a holdtime of 180 s. A switch running CDP consumes the advertisements. With CDP off, it forwards them as multicast traffic. IP phones also send CDP.
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
-| `cdp run` | config | routers, switches | Cisco Discovery Protocol (teaching model). With `run`: Send and listen for CDP on every cabled interface. |
+| `cdp run` | config | routers, switches | Cisco Discovery Protocol. With `run`: Send and listen for CDP on cabled Ethernet interfaces. |
 | `no cdp run` | config | routers, switches | Undo a setting. With `cdp`: Cisco Discovery Protocol; `run`: Turn CDP off for this device (it neither sends nor listens). |
 | `cdp timer SECONDS` | config | routers, switches | Seconds between advertisements (default 60) |
 | `no cdp timer` | config | routers, switches | Undo a setting. With `cdp`: Cisco Discovery Protocol; `timer`: Back to the default of 60 seconds. |
@@ -473,7 +473,7 @@ CDP (neighbor discovery) on routers and switches (teaching model, engine/src/cdp
 | `show cdp traffic` | user, privileged | routers, switches | Show status and settings. With `cdp`: Whether CDP runs, its timers and neighbor count. With `traffic`: Counts of CDP packets sent and received. |
 | `clear cdp table` | privileged | routers, switches | Empty a table or counter. With `cdp`: Cisco Discovery Protocol; `table`: Forget every CDP neighbor (the next advertisements fill the table again). |
 | `clear cdp counters` | privileged | routers, switches | Empty a table or counter. With `cdp`: Cisco Discovery Protocol; `counters`: Start the CDP packet counts from zero. |
-| `show phone` | user, privileged | hosts | Show status and settings. With `phone`: What the IP phone has learned: voice VLAN, address, switch (teaching model; it registers no calls). |
+| `show phone` | user, privileged | hosts | Show status and settings. With `phone`: Voice VLAN, IP address, and switch the phone has learned. The teaching model registers no calls. |
 
 ### Vrrp
 
@@ -553,7 +553,7 @@ Commands that run something on the device now instead of reading or changing con
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
-| `terminal length LINES` | user, privileged | all devices | Set options for this session (teaching model). With `length`: Lines per output page. |
+| `terminal length LINES` | user, privileged | all devices | Set options for this session. With `length`: Lines per output page. |
 | `terminal width COLUMNS` | user, privileged | all devices | Columns per output line |
 | `terminal history size COUNT` | user, privileged | all devices | Set command recall options. With `size`: Set the number of saved commands. |
 | `ping HOST` | user, privileged | routers, hosts, servers, switches | Send one echo request from this device and wait for the reply |
@@ -827,36 +827,36 @@ Event messages on the console, the message buffer, syslog servers, and per-subsy
 | `no service timestamps log` | config | routers, switches | Undo a setting. With `service`: Device-wide services; `timestamps`: Stamp output with the time; `log`: Stop stamping event messages. |
 | `show logging` | user, privileged | routers, switches | Logging settings, counters and the message buffer |
 | `clear logging` | privileged | routers, switches | Reset a table or counter. With `logging`: Empty the message buffer. |
-| `terminal monitor` | user, privileged | routers, switches | Set options for this session (teaching model). With `monitor`: Show event and debug messages in this remote session, like the console does. |
+| `terminal monitor` | user, privileged | routers, switches | Set options for this session. With `monitor`: Show event and debug messages in this remote session, like the console does. |
 | `terminal no monitor` | user, privileged | routers, switches | Undo a setting. With `monitor`: Stop showing event and debug messages in this session. |
 | `show debugging` | privileged | routers, switches | Which debug outputs are on |
 | `undebug all` | privileged | routers, switches | Turn debug output off. With `all`: Every debug output on this device. |
 | `no debug all` | privileged | routers, switches | Undo a setting. With `debug`: Debug output; `all`: Every debug output on this device. |
-| `debug ip icmp` | privileged | routers | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `ip`: IPv4; `icmp`: ICMP messages this router sends and receives (teaching model). |
-| `no debug ip icmp` | privileged | routers | Undo a setting. With `debug`: Debug output; `ip`: IPv4; `icmp`: ICMP messages this router sends and receives (teaching model). |
-| `debug ip packet` | privileged | routers | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `ip`: IPv4; `packet`: Every IPv4 packet this router receives, sends or forwards (teaching model; busy). |
-| `no debug ip packet` | privileged | routers | Undo a setting. With `debug`: Debug output; `ip`: IPv4; `packet`: Every IPv4 packet this router receives, sends or forwards (teaching model; busy). |
-| `debug ip ospf adj` | privileged | routers | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `ip`: IPv4; `ospf`: OSPF; `adj`: Neighbor state changes and DR elections (teaching model). |
-| `no debug ip ospf adj` | privileged | routers | Undo a setting. With `debug`: Debug output; `ip`: IPv4; `ospf`: OSPF; `adj`: Neighbor state changes and DR elections (teaching model). |
-| `debug ip ospf events` | privileged | routers | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `ip`: IPv4; `ospf`: OSPF; `events`: OSPF events: hellos refused, LSAs, SPF runs (teaching model). |
-| `no debug ip ospf events` | privileged | routers | Undo a setting. With `debug`: Debug output; `ip`: IPv4; `ospf`: OSPF; `events`: OSPF events: hellos refused, LSAs, SPF runs (teaching model). |
-| `debug ip rip` | privileged | routers | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `ip`: IPv4; `rip`: RIP updates sent, routes learned and timed out (teaching model). |
-| `no debug ip rip` | privileged | routers | Undo a setting. With `debug`: Debug output; `ip`: IPv4; `rip`: RIP updates sent, routes learned and timed out (teaching model). |
-| `debug ip dhcp server events` | privileged | routers | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `ip`: IPv4; `dhcp`: DHCP; `server`: The DHCP server; `events`: Offers, acknowledgements, relay and lease events (teaching model). |
-| `no debug ip dhcp server events` | privileged | routers | Undo a setting. With `debug`: Debug output; `ip`: IPv4; `dhcp`: DHCP; `server`: The DHCP server; `events`: Offers, acknowledgements, relay and lease events (teaching model). |
-| `debug spanning-tree events` | privileged | switches | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `spanning-tree`: Spanning tree; `events`: Port state changes, topology changes, BPDU decisions (teaching model). |
-| `no debug spanning-tree events` | privileged | switches | Undo a setting. With `debug`: Debug output; `spanning-tree`: Spanning tree; `events`: Port state changes, topology changes, BPDU decisions (teaching model). |
-| `debug arp` | privileged | routers | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `arp`: ARP requests, replies and failures (teaching model). |
-| `no debug arp` | privileged | routers | Undo a setting. With `debug`: Debug output; `arp`: ARP requests, replies and failures (teaching model). |
+| `debug ip icmp` | privileged | routers | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `ip`: IPv4; `icmp`: ICMP messages this router sends and receives. |
+| `no debug ip icmp` | privileged | routers | Undo a setting. With `debug`: Debug output; `ip`: IPv4; `icmp`: ICMP messages this router sends and receives. |
+| `debug ip packet` | privileged | routers | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `ip`: IPv4; `packet`: Every IPv4 packet this router receives, sends or forwards; busy. |
+| `no debug ip packet` | privileged | routers | Undo a setting. With `debug`: Debug output; `ip`: IPv4; `packet`: Every IPv4 packet this router receives, sends or forwards; busy. |
+| `debug ip ospf adj` | privileged | routers | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `ip`: IPv4; `ospf`: OSPF; `adj`: Neighbor state changes and DR elections. |
+| `no debug ip ospf adj` | privileged | routers | Undo a setting. With `debug`: Debug output; `ip`: IPv4; `ospf`: OSPF; `adj`: Neighbor state changes and DR elections. |
+| `debug ip ospf events` | privileged | routers | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `ip`: IPv4; `ospf`: OSPF; `events`: OSPF events: hellos refused, LSAs, SPF runs. |
+| `no debug ip ospf events` | privileged | routers | Undo a setting. With `debug`: Debug output; `ip`: IPv4; `ospf`: OSPF; `events`: OSPF events: hellos refused, LSAs, SPF runs. |
+| `debug ip rip` | privileged | routers | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `ip`: IPv4; `rip`: RIP updates sent, routes learned and timed out. |
+| `no debug ip rip` | privileged | routers | Undo a setting. With `debug`: Debug output; `ip`: IPv4; `rip`: RIP updates sent, routes learned and timed out. |
+| `debug ip dhcp server events` | privileged | routers | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `ip`: IPv4; `dhcp`: DHCP; `server`: The DHCP server; `events`: Offers, acknowledgements, relay and lease events. |
+| `no debug ip dhcp server events` | privileged | routers | Undo a setting. With `debug`: Debug output; `ip`: IPv4; `dhcp`: DHCP; `server`: The DHCP server; `events`: Offers, acknowledgements, relay and lease events. |
+| `debug spanning-tree events` | privileged | switches | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `spanning-tree`: Spanning tree; `events`: Port state changes, topology changes, BPDU decisions. |
+| `no debug spanning-tree events` | privileged | switches | Undo a setting. With `debug`: Debug output; `spanning-tree`: Spanning tree; `events`: Port state changes, topology changes, BPDU decisions. |
+| `debug arp` | privileged | routers | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `arp`: ARP requests, replies and failures. |
+| `no debug arp` | privileged | routers | Undo a setting. With `debug`: Debug output; `arp`: ARP requests, replies and failures. |
 
 ### Pvst
 
-Per-VLAN spanning tree (PVST+ and Rapid PVST+, teaching model): one tree per VLAN with its own root, cost and port priority; PortFast defaults, BPDU guard and root guard in their usual Cisco syntax; more show spanning-tree views.
+PVST+ and Rapid PVST+ run one spanning tree per VLAN, each with its own root, port costs, and port priorities. The teaching model omits the extra VLAN 1 BPDU used by PVST+.
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
-| `spanning-tree mode pvst` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `mode`: Which spanning tree protocol runs; `pvst`: PVST+: one classic spanning tree per VLAN, so each VLAN can have its own root and its own blocked ports (Teaching model: follows the published standard / documented behaviour, not compared frame-for-frame with real equipment). |
-| `spanning-tree mode rapid-pvst` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `rapid-pvst`: Rapid PVST+: one rapid spanning tree (802.1w) per VLAN (Teaching model: follows the published standard / documented behaviour, not compared frame-for-frame with real equipment). |
+| `spanning-tree mode pvst` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `mode`: Which spanning tree protocol runs; `pvst`: PVST+: one classic spanning tree per VLAN, so each VLAN can have its own root and its own blocked ports. |
+| `spanning-tree mode rapid-pvst` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `rapid-pvst`: Rapid PVST+: one rapid spanning tree (802.1w) per VLAN. |
 | `spanning-tree vlan VLANS priority PRIORITY` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `vlan`: Settings of the spanning tree of one or more VLANs (PVST+ / Rapid PVST+ modes); `priority`: Bridge priority in these VLANs: lower wins the root election (multiple of 4096, default 32768; the VLAN number is added to it). |
 | `spanning-tree vlan VLANS root primary` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `vlan`: Settings of the spanning tree of one or more VLANs (PVST+ / Rapid PVST+ modes); `root`: Make this switch the root bridge; `primary`: Priority 24576 (the documented value; set the priority by hand if another bridge already has a lower one). |
 | `spanning-tree vlan VLANS root secondary` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `vlan`: Settings of the spanning tree of one or more VLANs (PVST+ / Rapid PVST+ modes); `root`: Make this switch the backup root bridge; `secondary`: Priority 28672. |

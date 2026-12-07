@@ -30,10 +30,10 @@ const CONFIG_MODES = new Set(["config", "config-if", "config-router", "config-os
 const SELECTION = ["iface", "range", "pool", "vlan", "router", "acl", "arpAcl", "line"];
 const PIPE_HELP = [
   ["json", "Format the original data as JSON"],
-  ["include", "Keep lines matching a regular expression (teaching model)"],
-  ["exclude", "Drop lines matching a regular expression (teaching model)"],
-  ["begin", "Start at the first matching line (teaching model)"],
-  ["section", "Keep matching blocks and their indented lines (teaching model)"],
+  ["include", "Keep lines matching a regular expression"],
+  ["exclude", "Drop lines matching a regular expression"],
+  ["begin", "Start at the first matching line"],
+  ["section", "Keep matching blocks and their indented lines"],
 ];
 const isComplete = (candidate, words) => candidate.complete || candidate.c.tokens.length === words.length;
 
@@ -291,11 +291,11 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
         backend.saveStartup(s.device);
         return {out: "Configuration saved.", changed: "spec"};
       }
-      if (!backend.save) return {out: "% There is no startup store on this backend."};
+      if (!backend.save) return {out: "% Startup configuration cannot be saved in this session."};
       return {out: backend.save() === false ? "% Saving failed." : "Configuration saved."};
     },
     "session.load-startup": () => {
-      if (!backend.loadStartup) return {out: "% There is no startup store on this backend."};
+      if (!backend.loadStartup) return {out: "% Startup configuration cannot be loaded in this session."};
       if (!backend.loadStartup(s.device)) return {out: "No startup configuration is saved."};
       return {out: "Running configuration replaced by the saved one.", changed: "spec"};
     },
@@ -332,14 +332,14 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     // debug output (teaching model): the live network's own trace of one subsystem goes to this device's console while the switch is on
     "session.debug": (values, flag) => {
       const bus = backend.logbus;
-      if (!bus) return {out: "% This backend has no live network to debug."};
+      if (!bus) return {out: "% There is no live network to debug here."};
       backend.network?.();
       bus.setDebug(s.device, flag, true);
       return {out: logmod.DEBUGS[flag].show};
     },
     "session.debug-off": (values, flag) => {
       const bus = backend.logbus;
-      if (!bus) return {out: "% This backend has no live network to debug."};
+      if (!bus) return {out: "% There is no live network to debug here."};
       bus.setDebug(s.device, flag, false);
       return {out: `${logmod.DEBUGS[flag].show.replace(/ is on$/, "")} is off`};
     },
@@ -347,12 +347,12 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     "session.clear-logging": () => { backend.logbus?.clearHistory(s.device); return {out: "Log buffer cleared."}; },
     "session.monitor": (values, on) => { s.monitor = on === "on"; return {out: ""}; },
     "session.wait": ([seconds]) => {
-      if (!backend.advance) return {out: "% This backend does not own the clock: use its own controls."};
+      if (!backend.advance) return {out: "% You cannot advance the simulation clock from this console."};
       const t = backend.advance(seconds);
       return {out: `Simulated time is now ${(+t).toFixed(1)} s.`, changed: "actions"};
     },
     "session.clear": (values, what) => {
-      if (!backend.clear) return {out: "% This backend keeps no live tables to clear."};
+      if (!backend.clear) return {out: "% Nothing to clear."};
       const n = backend.clear(s.device, what);
       const words = {nat: ["NAT translation", "NAT translations"], arp: ["neighbor entry", "neighbor entries"], mac: ["MAC address entry", "MAC address entries"], counters: ["counter", "counters"], cdp: ["CDP neighbor", "CDP neighbors"], "cdp-counters": ["CDP counter set", "CDP counter sets"]}[what];
       return {out: `Cleared ${n} ${words[n === 1 ? 0 : 1]}.`, changed: "actions"};
@@ -408,7 +408,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       const results = [];
       for (let k = 0; k < opt.repeat; k++) {
         let r; try { r = backend.run ? backend.run(s.device, {do: "ping", dst: ip, ...(opt.size !== undefined ? {size: opt.size} : {}), ...(opt.source !== undefined ? {source: opt.source} : {})}) : null; } catch (e) { return {out: `% ${e.message}`}; }
-        if (!r) return {out: "% This backend cannot run ping"};
+        if (!r) return {out: "% ping is not available in this session."};
         if (r.error && !r.from && /is not an address of/.test(r.error)) return {out: `% ${r.error}`};
         // a host name is asked of the name server first (a real DNS query); a lookup that fails says why and ends the command
         if (r.resolved === false) return {out: `ping ${ip}: ${r.error}`, changed: "actions", json: r};
@@ -447,7 +447,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
         return {out: "", changed: "actions"};
       }
       let r; try { r = backend.run ? backend.run(s.device, {do: "traceroute", dst: ip}) : null; } catch (e) { return {out: `% ${e.message}`}; }
-      if (!r) return {out: "% This backend cannot run traceroute"};
+      if (!r) return {out: "% traceroute is not available in this session."};
       if (r.resolved === false) return {out: `traceroute ${ip}: ${r.error}`, changed: "actions", json: r};
       const hops = r.hops || [];
       const lines = [`Route to ${ip}${r.name ? ` (${r.address}, from name server ${r.server})` : ""}:`, ...hops.map(hopLine), endLine(hops)];
@@ -455,21 +455,21 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     },
     "tools.nslookup": ([name, server]) => {
       let r; try { r = backend.run ? backend.run(s.device, {do: "nslookup", name, ...(server ? {server} : {})}) : null; } catch (e) { return {out: `% ${e.message}`}; }
-      if (!r) return {out: "% This backend cannot run nslookup"};
+      if (!r) return {out: "% nslookup is not available in this session."};
       const out = r.ok ? [`Server:  ${r.server}`, `Name:    ${r.name}`, `Address: ${r.address}`] : [...(r.server ? [`Server:  ${r.server}`] : []), `*** ${r.error}`];
       return {out: out.join("\n"), changed: "actions", json: r};
     },
     // ipconfig /renew and /release: the DHCP client of the first interface in DHCP mode
     "tools.ipconfig": (values, what) => {
       let r; try { r = backend.run ? backend.run(s.device, {do: what === "renew" ? "dhcpRenew" : "dhcpRelease"}) : null; } catch (e) { return {out: `% ${e.message}`}; }
-      if (!r) return {out: "% This backend cannot run DHCP"};
+      if (!r) return {out: `% ipconfig /${what} is not available in this session.`};
       const out = what === "renew" ? (r.ok ? `Renewed: ${r.ip} from DHCP server ${r.server}, lease ${r.lease} s` : `Renew failed: ${r.error}`)
         : (r.ok ? `Released ${r.released} on ${r.iface} (the DHCP server at ${r.server} was told)` : `Release failed: ${r.error}`);
       return {out, changed: "actions", json: r};
     },
     "tools.dhcp-clear": ([target]) => {
       let r; try { r = backend.run ? backend.run(s.device, {do: "dhcpClear", ...(target === "*" ? {} : {ip: target})}) : null; } catch (e) { return {out: `% ${e.message}`}; }
-      if (!r) return {out: "% This backend cannot clear bindings"};
+      if (!r) return {out: "% Nothing to clear."};
       return {out: r.cleared ? `Cleared ${r.cleared} binding${r.cleared === 1 ? "" : "s"}` : "No matching binding", changed: "actions", json: r};
     },
   };
