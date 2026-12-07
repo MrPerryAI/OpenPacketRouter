@@ -1,12 +1,10 @@
 # OpenPacketRouter
 
-An open network simulator for teaching. It's built to be close to production, multi-vendor, and cheap enough that a whole class can run it at once.
-
-Today's tools force a choice. **Packet Tracer** is easy, but it only imitates Cisco gear and can't show how failures actually unfold. **GNS3 and EVE-NG** run real vendor software, but they're hard to set up and need serious hardware. OpenPacketRouter aims for both: a fast mathematical/simulated core, with real vendor software brought in only where a student is looking. See [docs/vision.md](docs/vision.md).
+OpenPacketRouter is an open-source network simulator for teaching. Build networks with switches, routers, hosts, and servers, configure devices from their consoles, and follow frames across cables. Run example labs from the command line or open them in Studio.
 
 ## Quick start
 
-You need Node 18 or newer. There's nothing to install and no build step.
+The command-line examples require Node 18 or newer and run directly from the repository.
 
 ```bash
 git clone https://github.com/MrPerryAI/OpenPacketRouter.git
@@ -33,23 +31,23 @@ node cli/bin/opr-cli.mjs examples/routed-lan-dns/spec.json R1          # interac
 Add `| json` to a show command for machine-readable output. `--render linux` (or `frr`, `openwrt`) prints the
 same configuration for real Linux, FRRouting or OpenWrt. All commands are in [docs/cli-reference.md](docs/cli-reference.md).
 
-**Open the browser studio** to see the map, play back frames, cut cables, edit the topology and use the consoles:
+**Open Studio** to see the map, play back frames, cut cables, edit the topology and use the consoles. Run these commands from the repository root, then open `http://127.0.0.1:8640/`.
 
 ```bash
-python3 -m http.server 8640        # from the repository root, then open http://localhost:8640/studio/
+npm ci --prefix studio
+npm run studio
 ```
 
 **Labs for a class**: [examples/](examples/README.md) has ready-to-run networks (spanning tree, VLANs, inter-VLAN
 routing, DHCP, NAT, ACLs, RIP, OSPF, LACP, port security, TCP and more). Each one has a student guide in
 [docs/labs/](docs/labs/README.md).
 
-### How we know it's right
+### Validation
 
-Every feature is checked against real software, frame for frame and cable by cable. CI builds the same network out
-of Linux network namespaces, bridges, nftables, tc, dnsmasq, lldpd, mstpd and FRRouting, runs the same actions
-there, and compares every frame on every cable plus the resulting tables with the engine. A feature counts as done
-only when they match. The validators are in [validate/](validate/), and the current list is in
-[docs/STATUS.md](docs/STATUS.md).
+For validated scenarios, CI runs the same networks and actions in the simulator and with Linux tools such as kernel
+bridges, dnsmasq and FRRouting. The checks compare frames, counters or tables, depending on the scenario. Studio and
+the lab guides identify teaching models and explain which behaviors have been compared. See the [validators](validate/)
+and [project status](docs/STATUS.md) for details.
 
 ## Desktop app
 

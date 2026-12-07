@@ -1,11 +1,11 @@
 # Studio user guide
 
-Build or open a network in Studio, run actions on it, and watch frames travel across its cables.
+Studio is the browser workspace for building a network, running actions on it, and watching every frame. Everything stays on your computer.
 
 ## For developers: start Studio from the repository
 
 Start it from the repository root with `npm run studio` (after `npm ci --prefix studio` once), then open
-`http://127.0.0.1:8640/`. Nothing leaves your computer.
+`http://127.0.0.1:8640/`.
 
 ## 1. Open a lab
 
@@ -26,8 +26,7 @@ marked "the network running on its own"). The lab's scripted actions start once 
 - **Realtime**: the network keeps running while you work. ▶ / ⏸ runs or freezes its clock, the slider is its speed (1x is real time), and **+10 s**
   and **+60 s** fast forward. Use **Follow newest** to return to the current frame and keep up as new frames arrive. MAC and ARP tables age by themselves and are not emptied between actions;
   a change you make (a form, the console, the Desktop) is applied to the running devices: a shut-down interface goes down and its neighbour sees
-  the carrier change, a new route appears, a changed device restarts its protocols. Only adding, removing or moving a device or cable rebuilds the
-  network, and the lab's scripted actions then run again.
+  the carrier change and a new route appears. You can add and remove devices or cables while the network runs. Dragging a device changes its position on the map.
 - **Simulation**: the **same** network, paused. **Forward** at the newest frame moves it exactly one event (control traffic such as spanning-tree
   hellos is an event too); **Auto-play** steps at an interval; **Back** revisits frames that were already captured without running anything again.
   **Send a packet** puts a packet on the paused network and it **stays in flight**: each Forward moves the whole network one step, so the packet goes one hop at a
@@ -54,7 +53,7 @@ Tab to an action button and press Enter or Space to jump to its first frame. On 
 - **Show** (under the controls): untick a protocol to hide its frames, for example everything except ICMP.
 - **Realtime event list** shows frames in time order. Tab to a frame and press Enter or Space to select it and show what happened.
 - **Simulation event table** groups frames by action. Tab into the table, then use Up or Down to move between frames and group headers. Home and End jump to the first and last available controls. Press Enter or Space on a frame to show its step detail, or on a group header to expand or collapse its frames. Tab leaves the table. Use **Inspect PDU** in the step detail to open the inspector for the selected frame.
-- **Cables**: click a cable to unplug it, click again to plug it back in; the network re-runs and you see what breaks.
+- Click a cable to see its details. Choose **Unplug** to disconnect it or **Replug** to reconnect it.
 
 ## 3. Look inside a device
 
@@ -67,7 +66,7 @@ forward and watch them change.
 
 ## 4. Use the console
 
-Press **C** on a focused device or choose **Open console** in its device panel. To use the CLI inside a device window, select the device, choose **Open device** in its panel, then choose **CLI**. Double-clicking a router or switch opens its device window on that tab.
+Press **C** on a focused device or use its console button, such as **Open console on R1**, in the **Device** panel. To use the CLI inside a device window, select the device, choose **Open device** in its panel, then choose **CLI**. Double-clicking a router or switch opens its device window on that tab.
 
 In both places, press **Ctrl+Space** in the command field or activate **Complete** to complete a command. **Tab** and **Shift+Tab** move focus between the CLI and the rest of Studio, including the Simulation controls. **Escape** inside the console or device window closes it and returns focus to the control that opened it. Type `?` to list commands. Several consoles can be open as tabs.
 
@@ -99,7 +98,7 @@ Under **Export**, use **Network file (JSON)** or **Network file (YAML)** to down
 
 ## 6. The student guide
 
-Open **Student guide** beside the map for the lab’s exercises. In the bottleneck lab, **run on PC** opens PC’s console and enters the command beside the button.
+Open **Student guide** beside the map for the lab’s exercises. Use the run buttons or open a device’s **CLI** tab to enter commands. In the bottleneck lab, **run on PC** opens PC’s console and enters the command beside the button.
 
 ![The guide with run buttons](img/studio/6-student-guide.png)
 
@@ -109,8 +108,6 @@ Above the student guide, **Behaviour checked against real Linux** names the feat
 Open **What was compared** for details. The student guide points out teaching scenarios that haven't been compared.
 
 ![Linux comparisons for the spanning tree guards lab](img/studio/7-badge.png)
-
-The guide box shows what to try and what to look for in the lab. Use the run buttons or open a device’s **CLI** tab to enter commands.
 
 ## 8. Spanning tree guards
 
@@ -202,8 +199,7 @@ In the playback bar, beside **Realtime** and **Simulation** (in both modes, and 
 device address from the map's devices. Select **Send test packet** to send one
 ping. The destination list includes IPv4 and usable IPv6 addresses, including
 addresses learned automatically. Link-local IPv6 is offered when the source
-can reach the target on a directly connected cable. Use **Send a packet** under
-**Actions** for UDP, TCP, or HTTP.
+can reach the target on a directly connected cable. For UDP, TCP, or HTTP, open **Send a packet** under **Actions**, choose the protocol and destination, then click **Send**.
 
 In Realtime, a ping finishes as the clock runs. In Simulation, select
 **Forward** to move it along. Select **Follow this test** on the ping's action
@@ -222,4 +218,4 @@ The **Lab** picker groups labs by topic. The legend and protocol filters list on
 
 ## For developers: lab recipes
 
-For command-line recipes, see **Run it from a terminal** in the [lab guides](labs/README.md).
+For shell commands, open the lab’s Markdown guide in the [lab index](labs/README.md) and go to **Run it from a terminal**. Studio hides that section and any **For developers** sections.

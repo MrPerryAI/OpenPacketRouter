@@ -12,7 +12,7 @@ A short look at what the Studio does. Start it with `npm run studio` from the re
 
 ![Playback paused on a frame](img/studio/2-playback.png)
 
-**Playback.** Play, pause and step through the run, or click an action to jump to it. Each frame is described in words: who sent what to whom, and why.
+**Playback.** Play, pause and step through the run, or click an action to jump to it. In Realtime, choose **Follow newest** to keep up with new frames. Each frame description says what was sent and where it went.
 
 ![Protocol filters and the event list](img/studio/9-filters.png)
 
@@ -20,7 +20,7 @@ A short look at what the Studio does. Start it with `npm run studio` from the re
 
 ![The console on router R](img/studio/4-console.png)
 
-**Consoles.** Double-click a device to open its console, the same CLI as `opr-cli`. Configuration you type there changes the network on the map.
+**Consoles.** Double-click a router or switch to open its **CLI** tab. Press **Ctrl+Space** or choose **Complete** to complete a command. Configuration you type there changes the network on the map.
 
 ![A router's OSPF panel](img/studio/10-ospf-panel.png)
 

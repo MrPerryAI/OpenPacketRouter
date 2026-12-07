@@ -298,3 +298,7 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 - Desktop Help displays formatted guides offline, including screenshots in the Studio guide. The Studio guide hides developer and terminal recipes.
 - Network file errors identify the field that needs attention. The separate terminal explains that changes made there are not saved to the project.
+
+### Documentation
+
+- Simplified the project and Studio introductions. Updated the browser quick start and documented the current file, playback, console and lab guide controls.

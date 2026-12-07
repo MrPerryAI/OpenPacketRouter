@@ -1,6 +1,6 @@
 # Student guides for the example labs
 
-Choose a lab in Studio to see what to try and what to look for. Each Markdown guide also includes a **Run it from a terminal** section with commands to run from the repository root. Find the lab files in [examples/](../../examples/), the file format in [spec-format.md](../spec-format.md), and console commands in [cli-reference.md](../cli-reference.md).
+Choose a lab in Studio to see what to try and what to look for. To run a lab from a shell, open its Markdown guide below and follow **Run it from a terminal** from the repository root. Studio hides that section and any **For developers** sections. Find the lab files in [examples/](../../examples/), the file format in [spec-format.md](../spec-format.md), and console commands in [cli-reference.md](../cli-reference.md).
 
 | Guide | In one line |
 |---|---|

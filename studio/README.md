@@ -16,23 +16,19 @@ Use `base: "./"` paths, so `dist/` works from any folder or URL.
 
 ## What it does
 
-- **Load a network**: pick a lab from `examples/`, or open your own spec JSON (and an actions JSON) from disk.
-  Problems with the spec are listed with their JSON path, the same messages as `openpacketrouter check`.
+- **Load a network**: pick a lab from **Lab**, or choose **Open network file…** under **Export** to open a JSON or YAML network. If a field needs fixing, the error includes its path in the file.
 - **Map**: switches, routers, hosts and servers with their cables. Access ports are colored by VLAN, trunks are
   dashed and labeled with their VLANs. Switch ports carry a dot: green forwarding, orange listening/learning,
   red blocked (by spanning tree or the spec's `blocked` list). Drag devices to move them (saved in the browser).
-- **Playback**: the actions run on the engine exactly as `runActions` runs them (each action on a cold network,
-  then `settle`), so frame counts match the CLI. Every frame put on a cable is one step: play, pause, step
-  back and forth (Space, ←, →, Home) and change the speed. Each step shows the frame and the engine's
-  plain-English decisions that led to it. A loop that never ends is recorded up to 4000 frames.
+- **Playback**: Studio runs the lab's actions on one network. Realtime runs the clock as you work. Choose **Follow newest** to keep up with new frames. Simulation pauses the clock so you can step frame by frame. Studio keeps up to 10,000 frames and says how many earlier frames are no longer listed.
 - **Device panel**: click a device. Switches: MAC address table, spanning-tree roles and states (a guard column appears when BPDU guard or root guard is set: "root guard: blocked", "BPDU guard: port disabled"), VLAN per port.
   Routers, hosts and servers: interfaces, routing table, ARP cache, and DHCP leases on a DHCP server. The tables
   show the moment of the current frame (or the network at rest, after spanning tree settles).
 - **Loop and storm notices**: the toolbar reports a circulating broadcast or a storm with its doubling time. The tooltip
   explains that this is a teaching model and gives the spectral radius (ρ) and growth rate. Loop-free networks show no notice.
-- **Cables**: the *Cables* palette (Auto, Straight, Crossover, Fiber, Serial, Console) enters cable mode (Esc leaves it). Clicking a device opens a port picker listing all its ports (used ones greyed with what they connect to, ports of the wrong media disabled with a tooltip, plus an add-port row); after the first pick a rubber band follows the mouse. Auto skips the pickers and takes the right cable and next free ports. Serial asks which end is DCE and offers an optional clock rate. In this teaching model, the serial link stays down until a clock rate is configured on the DCE interface. Console joins a PC to a router or switch (no packets; the PC's Desktop gets a Terminal tool). Clicking a cable only selects it: an info card shows its ends, type, delay and state (with the reason when it is down) and offers Unplug/Replug, Change cable type and Delete. Spec fields follow the cable contract (`opts.cable`, `dce`, `consoles`, `media`, `clockRate`); the red port lights and the card's reason come from the engine's `linkStatus()` through `linkState()` in `src/cables.js`. Parallel cables fan out by link index, so they never jump.
-- **Console**: double-click a device (or "Open console" in its panel) for the project's CLI (`cli/`, Apache-2.0) on
-  that device: `R1>`, `enable`, `configure terminal`, `interface eth1`, `R1(config-if)#`. Words abbreviate to any
+- **Cables**: the *Cables* palette (Auto, Straight, Crossover, Fiber, Serial, Console) enters cable mode (Esc leaves it). Clicking a device opens a port picker listing all its ports (used ones greyed with what they connect to, ports of the wrong media disabled with a tooltip, plus an add-port row); after the first pick a rubber band follows the mouse. Auto skips the pickers and takes the right cable and next free ports. Serial asks which end is DCE and offers an optional clock rate. The serial link stays down until the DCE end has a clock rate. Console joins a PC to a router or switch (no packets; the PC's Desktop gets a Terminal tool). Clicking a cable only selects it: an info card shows its ends, type, delay and state (with the reason when it is down) and offers Unplug/Replug, Change cable type and Delete. Spec fields follow the cable contract (`opts.cable`, `dce`, `consoles`, `media`, `clockRate`); the red port lights and the card's reason come from the engine's `linkStatus()` through `linkState()` in `src/cables.js`. Parallel cables fan out by link index, so they never jump.
+- **Console**: double-click a router or switch for its **CLI** tab. To open a separate console, use the button in the **Device** panel, such as **Open console on R1**.
+  Words abbreviate to any
   unique prefix, `?` lists what can come next, Ctrl+Space or **Complete** completes commands, ↑/↓ recall history, Ctrl+Z ends configuration, `do`
   runs a show command from configuration mode, and `| json`, `| include`, `| exclude` filter show output. Show
   commands read the tables at the current frame. Configuration edits the spec through the CLI's engine backend and
@@ -83,7 +79,7 @@ Use `base: "./"` paths, so `dist/` works from any folder or URL.
   OSPF, RIP and LLDP frames (it used to fail on them).
 - **Keyboard and phones**: Tab moves between devices and cables (a skip link jumps to the map). On a device: Enter or
   Space selects, **C** opens its console, arrow keys move it (Shift for bigger steps), Escape clears the selection;
-  Enter on a cable unplugs or plugs it. Escape closes the console. Player buttons and the frame counter are labelled
+  Enter on a cable shows its details. Escape closes the console. Player buttons and the frame counter are labelled
   for screen readers; animation stops under *reduce motion*. Under 700 px wide the page is one column, the console
   fills the width, tables scroll sideways and buttons are touch sized.
 
@@ -104,12 +100,12 @@ Tests: `node tests/studio/smoke.mjs` (Playwright, headless Chromium, against the
 panels, cuts a cable and drives the console. For every lab it also checks that each frame has a description without
 `undefined`/`NaN`, that each frame kind has a filter checkbox, and that every device panel opens at the last frame. It runs in CI.
 
-- **Student guide**: choosing an example lab shows its `README.md` in a "Student guide" box at the top of the side column (hidden when
-  the lab has none). It is rendered by `src/guide.js`, a small Markdown subset: raw HTML never reaches the page and only relative links
+- **Student guide**: Studio shows the guide from `docs/labs/<lab>.md`, or the example's README when there is no dedicated guide.
+  **Run it from a terminal** and **For developers** sections are hidden in Studio. The renderer in `src/guide.js` supports a subset of Markdown and only relative links
   stay links. A command in backticks or a code block that starts with `show`, `ping` or `traceroute` gets a "▶ run on R" button that
   opens that device's console tab and runs it. The device is the last one the text names ("On R: ...", `R`, **R**), else the first router.
 
 A walk-through with pictures for teachers and students is in [docs/studio-guide.md](../docs/studio-guide.md).
-- **Full guide and "checked against real Linux"**: the guide box shows the lab's full guide from `docs/labs/<lab>.md` when there is one (else the README next to `spec.json`). A badge above it lists, for each feature the open network uses, the real software it was compared with (OSPF: FRRouting ospfd, NAT: nftables with conntrack, and so on; the map is in `studio/src/validated.js`).
+- **Linux comparisons**: **Behaviour checked against real Linux** lists the features in the network that have a comparison. Expand **What was compared** for details.
 - **OSPF area ranges**: an ABR with `ospf.ranges` lists each active range in its OSPF routes as an "area range (discard)" route, the blackhole the router installs for the summary.
 - The [desktop app](../desktop/README.md) runs this Studio offline with native project dialogs and a device terminal.
