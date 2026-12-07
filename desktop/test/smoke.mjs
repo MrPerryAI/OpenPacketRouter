@@ -74,8 +74,8 @@ try {
   await app.evaluate(({session}, destination) => {
     session.defaultSession.once("will-download", (_event, item) => item.setSavePath(destination));
   }, downloadFile);
-  await page.getByText("Export", {exact: true}).click();
-  await page.getByRole("button", {name: "Actions file (JSON)", exact: true}).click();
+  await page.getByText("Network and actions files", {exact: true}).click();
+  await page.getByRole("button", {name: "Download actions (JSON)", exact: true}).click();
   await app.evaluate(async (_electron, destination) => {
     const fs = process.getBuiltinModule("node:fs/promises");
     for (let attempt = 0; attempt < 100; attempt++) {
