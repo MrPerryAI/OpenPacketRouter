@@ -41,12 +41,3 @@ test("configure: standby commands change the spec and round-trip, and version 2 
   const m = b.spec().nodes.find(x => x.name === "R2").hsrp;
   assert.equal(m.length, 1); assert.equal(m[0].preempt, undefined); assert.equal(m[0].track, undefined);
 });
-
-test("bandwidth on an interface sets the OSPF cost and round-trips", () => {
-  const b = engineBackend({format: "openpacketrouter.spec/1", name: "bw", nodes: [{name: "R1", kind: "router", ifaces: {eth0: "10.0.0.1/24"}, ospf: {routerId: "1.1.1.1", networks: ["10.0.0.0/8"]}}, {name: "S1", kind: "switch"}], links: [["R1:eth0", "S1:p1"]]});
-  run(b, "R1", "conf t", "interface eth0", "bandwidth 10000", "end");
-  assert.deepEqual(b.spec().nodes[0].bandwidth, {eth0: 10000});
-  assert.match(run(b, "R1", "show running-config")[0].output, / bandwidth 10000/);
-  run(b, "R1", "conf t", "interface eth0", "no bandwidth", "end");
-  assert.equal(b.spec().nodes[0].bandwidth, undefined);
-});

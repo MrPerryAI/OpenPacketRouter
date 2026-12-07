@@ -279,6 +279,20 @@ export const HANDLERS = {
     const r = M.statics(ctx.model)[prefix] ||= {prefix, config: {prefix}, "next-hops": {"next-hop": {}}};
     r["next-hops"]["next-hop"][via] = {index: via, config: {index: via, "next-hop": via, ...(distance !== undefined ? {distance} : {})}};
   },
+  "static.add-full": (ctx, args) => {   // ip route NET MASK IFNAME NEXTHOP [DISTANCE]: a next hop and the interface it is reached through
+    const {ip, p, rest: [ifn, via, distance]} = cidrOf(args);
+    need(p !== null, "That is not a valid network mask");
+    const prefix = `${networkOf(ip, p)}/${p}`;
+    const r = M.statics(ctx.model)[prefix] ||= {prefix, config: {prefix}, "next-hops": {"next-hop": {}}};
+    r["next-hops"]["next-hop"][via] = {index: via, config: {index: via, "next-hop": via, interface: ifn, ...(distance !== undefined ? {distance} : {})}};
+  },
+  "static.remove-full": (ctx, args) => {
+    const {ip, p, rest: [ifn, via]} = cidrOf(args);
+    const prefix = `${networkOf(ip, p)}/${p}`, all = M.statics(ctx.model), r = all[prefix], h = r?.["next-hops"]["next-hop"][via];
+    need(h && h.config.interface === ifn, `There is no static route to ${prefix} via ${via} out ${ifn}`);
+    delete r["next-hops"]["next-hop"][via];
+    if (!Object.keys(r["next-hops"]["next-hop"]).length) delete all[prefix];
+  },
   "static.remove": (ctx, args) => {
     const {ip, p, rest: [via, distance]} = cidrOf(args);
     const prefix = `${networkOf(ip, p)}/${p}`, all = M.statics(ctx.model), r = all[prefix];

@@ -7,6 +7,10 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 ## Unreleased (v1.0 candidate)
 
+### Fully specified and floating static routes
+
+- `ip route NETWORK MASK INTERFACE NEXTHOP [DISTANCE]` (also with a prefix) names the next hop and the interface it is reached through; the route is used only while that interface has a link. A higher distance makes a floating backup route that takes over when the primary goes away (spec: `[prefix, nextHop, distance or null, exitInterface]`). The engine's routing tables are compared with FRRouting zebra and staticd, with a cable cut and restored, by the new `static-floating` network in `validate/frr-static`.
+
 ### OSPF interface costs like real routers
 
 - OSPF now derives an interface's cost from its bandwidth against a 100 Mb/s reference unless the spec sets one: Fast and Gigabit Ethernet cost 1, a serial line (1.544 Mb/s, whatever its clock rate) costs 65. `auto-cost reference-bandwidth MBPS` changes the reference, `no auto-cost reference-bandwidth` returns to 100, and the new interface command `bandwidth KBPS` (spec key `bandwidth`, kilobits per second) sets the speed OSPF assumes for one interface. A reference bandwidth of 0 keeps the old fixed cost of 10 on every interface; the validation networks use it. The default is compared with FRRouting ospfd by the new `ospf-defaultcost` network in `validate/ospf`.

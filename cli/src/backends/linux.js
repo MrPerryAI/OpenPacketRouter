@@ -17,7 +17,7 @@ import * as M from "../model.js";
 const centis = s => String(Math.round(s * 100));
 
 const staticRoute = r => "ip route add " + (r.prefix === "0.0.0.0/0" ? "default" : r.prefix) +
-  (isIp(r.nextHop) ? " via " : " dev ") + r.nextHop + (r.distance !== undefined ? " metric " + r.distance : "");
+  (isIp(r.nextHop) ? " via " : " dev ") + r.nextHop + (r.interface !== undefined ? " dev " + r.interface : "") + (r.distance !== undefined ? " metric " + r.distance : "");
 
 export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(model)), labParity = false} = {}) {
   ports = [...ports];

@@ -789,8 +789,10 @@ export function validateSpec(spec) {
       if (!Array.isArray(n.routes)) err(`${p}.routes`, `node "${n.name}": routes must be a list of ["dst/len", "via"]`);
       else n.routes.forEach((r, j) => {
         const rp = `${p}.routes[${j}]`;
-        if (!Array.isArray(r) || r.length < 2 || r.length > 3) return err(rp, "A route has a prefix, next hop or exit interface, and optional distance");
-        if (r.length === 3 && !(Number.isInteger(r[2]) && r[2] >= 1 && r[2] <= 254)) err(rp, "Route distance must be 1 to 254");
+        if (!Array.isArray(r) || r.length < 2 || r.length > 4) return err(rp, "A route has a prefix, next hop or exit interface, an optional distance (null for the default) and, after a next hop, an optional exit interface");
+        if (r.length >= 3 && !(r[2] === null && r.length === 4) && !(Number.isInteger(r[2]) && r[2] >= 1 && r[2] <= 254)) err(rp, "Route distance must be 1 to 254");
+        if (r.length === 4 && !(isIp(r[1]) && typeof r[3] === "string" && Object.hasOwn(n.ifaces || {}, r[3]))) return err(rp, "A route with an exit interface needs a next hop address and one of the node's interfaces as the fourth entry");
+        if (r.length === 4 && isCidr(n.ifaces[r[3]] || "")) { const o = parseCidr(n.ifaces[r[3]]); if (!inSubnet(r[1], o.net, o.mask)) err(rp, `node "${n.name}": next hop ${r[1]} is not on the subnet of ${r[3]}`); }
         if (!isCidr(r[0])) err(rp, `node "${n.name}": route destination "${r[0]}" is not like 10.1.0.0/24`);
         if (!isIp(r[1])) {
           if (typeof r[1] !== "string" || !Object.hasOwn(n.ifaces || {}, r[1]) ||

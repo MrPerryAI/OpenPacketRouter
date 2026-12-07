@@ -86,9 +86,9 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
       const [ip, pl] = a.split("/"); M.ipv4(M.iface(m, name)).addresses.address[ip] = {config: {ip, "prefix-length": +pl}};
     }
     if (n.services?.dhcpRelay) relayFromSpec(m, n.services.dhcpRelay, Object.keys(n.ifaces || {}));
-    for (const [dst, via, distance] of n.routes || []) {
+    for (const [dst, via, distance, out] of n.routes || []) {
       const r = M.statics(m)[dst] ||= {prefix: dst, config: {prefix: dst}, "next-hops": {"next-hop": {}}};
-      r["next-hops"]["next-hop"][via] = {index: via, config: {index: via, "next-hop": via, ...(distance !== undefined ? {distance} : {})}};
+      r["next-hops"]["next-hop"][via] = {index: via, config: {index: via, "next-hop": via, ...(distance !== undefined && distance !== null ? {distance} : {}), ...(out ? {interface: out} : {})}};
     }
     if (n.gw) { const r = M.statics(m)["0.0.0.0/0"] ||= {prefix: "0.0.0.0/0", config: {prefix: "0.0.0.0/0"}, "next-hops": {"next-hop": {}}}; r["next-hops"]["next-hop"][n.gw] = {index: n.gw, config: {index: n.gw, "next-hop": n.gw}}; }
     for (const id of n.vlanIds || []) M.vlans(m)[id] = {"vlan-id": +id, config: {"vlan-id": +id}};
@@ -150,11 +150,11 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     for (const [name, r] of Object.entries(n.ra || {})) M.ipv6(M.iface(m, name))["router-advertisement"] = {config: {...r, prefix: parseCidr6(r.prefix).cidr}};
     for (const [name, a] of Object.entries(n.ifaces6 || {})) { const c = parseCidr6(a); M.ipv6(M.iface(m, name)).addresses.address[c.ip] = {config: {ip: c.ip, "prefix-length": c.prefix}}; }
     const st = M.statics(m);
-    const addRoute = (prefix, via, distance) => {
+    const addRoute = (prefix, via, distance, out) => {
       const r = st[prefix] ||= {prefix, config: {prefix}, "next-hops": {"next-hop": {}}};
-      r["next-hops"]["next-hop"][via] = {index: via, config: {index: via, "next-hop": via, ...(distance !== undefined ? {distance} : {})}};
+      r["next-hops"]["next-hop"][via] = {index: via, config: {index: via, "next-hop": via, ...(distance !== undefined && distance !== null ? {distance} : {}), ...(out ? {interface: out} : {})}};
     };
-    for (const [dst, via, distance] of n.routes || []) addRoute(dst, via, distance);
+    for (const [dst, via, distance, out] of n.routes || []) addRoute(dst, via, distance, out);
     if (n.gw) addRoute("0.0.0.0/0", n.gw);
     for (const [dst, via] of n.routes6 || []) addRoute(parseCidr6(dst).cidr, intToIp6(ip6ToInt(via)));
     if (n.gw6) addRoute("::/0", intToIp6(ip6ToInt(n.gw6)));
@@ -311,8 +311,8 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     if (M.services(m).ipRouting !== undefined) n.ipRouting = M.services(m).ipRouting;
     const srt = [];
     for (const r of M.staticList(m)) {
-      if (r.prefix === "0.0.0.0/0" && r.distance === undefined && isIp(r.nextHop) && !n.gw) n.gw = r.nextHop;
-      else srt.push([r.prefix, r.nextHop, ...(r.distance !== undefined ? [r.distance] : [])]);
+      if (r.prefix === "0.0.0.0/0" && r.distance === undefined && r.interface === undefined && isIp(r.nextHop) && !n.gw) n.gw = r.nextHop;
+      else srt.push([r.prefix, r.nextHop, ...(r.interface !== undefined ? [r.distance ?? null, r.interface] : r.distance !== undefined ? [r.distance] : [])]);
     }
     if (srt.length) n.routes = srt;
     const blocked = ports.filter(p => isPhysical(p) && ifs[p] && ifs[p].config.enabled === false);
@@ -410,8 +410,8 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     if (routes6.length) n.routes6 = routes6;
     const routes = [];
     for (const r of M.staticList(m)) {
-      if (r.prefix === "0.0.0.0/0" && r.distance === undefined && isIp(r.nextHop) && !n.gw) n.gw = r.nextHop;
-      else routes.push([r.prefix, r.nextHop, ...(r.distance !== undefined ? [r.distance] : [])]);
+      if (r.prefix === "0.0.0.0/0" && r.distance === undefined && r.interface === undefined && isIp(r.nextHop) && !n.gw) n.gw = r.nextHop;
+      else routes.push([r.prefix, r.nextHop, ...(r.interface !== undefined ? [r.distance ?? null, r.interface] : r.distance !== undefined ? [r.distance] : [])]);
     }
     if (routes.length) n.routes = routes;
     const s = M.services(m), svc = {};

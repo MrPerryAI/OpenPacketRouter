@@ -351,7 +351,7 @@ export class IpNode extends Device {
     for (const p of ports) this.addIface(p.name, {fixed: true, media: p.media, ...(p.media === "serial" ? {serial: {encap: encapsulation?.[p.name] ?? "hdlc", clockRate: clockRate?.[p.name] ?? null, dce: false}} : {})});
     // media {"s0/0": "serial"}, encapsulation {"s0/0": "ppp"}, clockRate {"s0/0": 64000}: serial interfaces (cable.js, teaching model)
     for (const [n, cidr] of Object.entries(ifaces)) this.addAddr(n, cidr, media && media[n] === "serial" ? {serial: {encap: encapsulation?.[n] ?? "hdlc", clockRate: clockRate?.[n] ?? null, dce: false}} : {});
-    this.routes = routes.map(([dst, target, distance]) => ({...parseCidr(dst), ...(/^\d+\.\d+\.\d+\.\d+$/.test(target) ? {via: target} : {exit: target}), distance}));
+    this.routes = routes.map(([dst, target, distance, out]) => ({...parseCidr(dst), ...(/^\d+\.\d+\.\d+\.\d+$/.test(target) ? {via: target, ...(out ? {out} : {})} : {exit: target}), distance: distance ?? undefined}));   // [dst, next hop, distance?, exit interface?]: with an exit interface the route is fully specified and goes away with that interface
     if (gw) this.routes.push({...parseCidr("0.0.0.0/0"), via: gw});
     this.services = services;          // {dns: {"name": "ip"}, udp: {port: fn(payload) -> reply}}
     this.arp = new Map();              // ip -> {mac, iface}
@@ -441,7 +441,7 @@ export class IpNode extends Device {
   activeStatic() {
     const out = [];
     for (const r of this.routes) {
-      const i = r.exit ? this.ifaces[r.exit] : Object.values(this.ifaces).find(i => i.ip && this.linkUp(i) && inSubnet(r.via, i.net, i.mask));
+      const i = r.exit ? this.ifaces[r.exit] : r.out ? (o => o && o.ip && inSubnet(r.via, o.net, o.mask) ? o : null)(this.ifaces[r.out]) : Object.values(this.ifaces).find(i => i.ip && this.linkUp(i) && inSubnet(r.via, i.net, i.mask));
       if (i?.ip && this.linkUp(i)) out.push({route: r, iface: i});
     }
     return out;
@@ -459,7 +459,7 @@ export class IpNode extends Device {
     }
     for (const {route: r, iface: i} of this.activeStatic()) {
       add({...r, iface: i.name, nextHop: r.via, protocol: "static", distance: r.distance ?? 1,
-        why: r.exit ? `route ${r.cidr} out ${r.exit}` : `route ${r.cidr} via ${r.via}`});
+        why: r.exit ? `route ${r.cidr} out ${r.exit}` : r.out ? `route ${r.cidr} via ${r.via} out ${r.out}` : `route ${r.cidr} via ${r.via}`});
     }
     for (const r of this.ospf?.fib() || []) add({...r, prefix: r.len, nextHop: r.gw, protocol: "ospf", distance: 110,
       why: `OSPF route ${r.cidr} via ${r.gw} (cost ${r.metric})`});

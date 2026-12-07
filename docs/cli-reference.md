@@ -788,6 +788,14 @@ Classic configuration syntax for routing, filtering, switching and interface set
 | `no ip route PREFIX IFNAME` | config | routers, switches, hosts, servers | Remove a static route |
 | `no ip route NETWORK MASK NEXTHOP DISTANCE` | config | routers, switches, hosts, servers | Remove a static route |
 | `no ip route PREFIX NEXTHOP DISTANCE` | config | routers, switches, hosts, servers | Remove a static route |
+| `ip route NETWORK MASK IFNAME NEXTHOP` | config | routers, switches, hosts, servers | Send directly to the destination on this interface |
+| `no ip route NETWORK MASK IFNAME NEXTHOP` | config | routers, switches, hosts, servers | Send directly to the destination on this interface |
+| `ip route NETWORK MASK IFNAME NEXTHOP DISTANCE` | config | routers, switches, hosts, servers | Send directly to the destination on this interface |
+| `no ip route NETWORK MASK IFNAME NEXTHOP DISTANCE` | config | routers, switches, hosts, servers | Send directly to the destination on this interface |
+| `ip route PREFIX IFNAME NEXTHOP` | config | routers, switches, hosts, servers | Send directly to the destination on this interface |
+| `no ip route PREFIX IFNAME NEXTHOP` | config | routers, switches, hosts, servers | Remove a static route |
+| `ip route PREFIX IFNAME NEXTHOP DISTANCE` | config | routers, switches, hosts, servers | Send directly to the destination on this interface |
+| `no ip route PREFIX IFNAME NEXTHOP DISTANCE` | config | routers, switches, hosts, servers | Remove a static route |
 | `switchport trunk allowed vlan add LIST` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `add`: Add VLANs in the allowed set. |
 | `switchport trunk allowed vlan remove LIST` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `remove`: Remove VLANs in the allowed set. |
 | `switchport trunk allowed vlan all` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `all`: All VLANs in the allowed set. |

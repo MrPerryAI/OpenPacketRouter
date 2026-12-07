@@ -59,7 +59,7 @@ export const statics = m => ni(m).protocols.protocol.STATIC["static-routes"].sta
 const isV6 = prefix => prefix.includes(":");   // IPv6 and IPv4 static routes share one table, told apart by the prefix
 export const staticList = m => Object.entries(statics(m)).filter(([prefix]) => !isV6(prefix)).flatMap(([prefix, r]) =>
   Object.values(r["next-hops"]["next-hop"]).map(h => ({prefix, nextHop: h.config["next-hop"],
-    ...(h.config.distance !== undefined ? {distance: h.config.distance} : {})})));
+    ...(h.config.distance !== undefined ? {distance: h.config.distance} : {}), ...(h.config.interface !== undefined ? {interface: h.config.interface} : {})})));
 export const staticList6 = m => Object.entries(statics(m)).filter(([prefix]) => isV6(prefix)).flatMap(([prefix, r]) => Object.values(r["next-hops"]["next-hop"]).map(h => ({prefix, nextHop: h.config["next-hop"]})));
 /** OSPFv2 (openconfig-ospfv2): null until `router ospf`. Its networks are under "openpacketrouter:networks" (OpenConfig selects interfaces per area instead). */
 export const ospf = (m, make = false) => {
