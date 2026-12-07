@@ -1,12 +1,19 @@
 # Project status and hand-off
 
-*Last updated 1 Dec 2026. Read this first in a new session. CLAUDE.md has the rules; this file has the state.*
+*Last updated 7 Dec 2026. Read this first in a new session. CLAUDE.md has the rules; this file has the state.*
 
 ## Direction
 
 **Focus: the engine (`engine/`).** The goal is an open, production-close, multi-vendor network simulator for teaching. Its core idea is mixed detail levels: cheap models for the background, with real software (Linux, FRRouting, vendor images) swapped in where a student is looking. See `docs/vision.md`.
 
 **The classroom lab is frozen.** `web/` (El Dorado Storm Lab) and `labs/packet-tracer/` are finished and in use. Fix bugs only if asked; don't add features. The lab will later be rebuilt on top of the engine.
+
+## Beta (9 Dec 2026)
+
+- **Labs:** 32 CCNA-order labs (`tools/ccna-labs/`, generated into `examples/` and `docs/labs/`; plan and to-do list in `docs/ccna-lab-plan.md`). Each answer is applied and checked by `cli/test/ccna-labs.test.js`. After editing a lab definition, run `node tools/gen-ccna-labs.mjs` (and `node cli/tools/gen-commands.mjs`).
+- **Desktop builds:** `npm --prefix desktop run dist` (macOS dmg arm64 and x64, Windows NSIS and zip, Linux AppImage x64 and arm64 and a deb). electron-builder cross-builds Windows from macOS without Wine. Builds are unsigned; the owner publishes.
+- **Beta text:** README "Beta" section and `docs/release-notes-beta.md` list what works and the known gaps; update both when a track merges (HSRP, wireless, TFTP, BGP, EIGRP).
+- **Found while writing labs:** the CLI refuses dynamic NAT pools; in a lab, shutting down a switch port left the peer's classic STP state unchanged, and shutting down an LACP member left it marked bundled on the peer. Neither is fixed.
 
 ## v1.0 definition of done
 

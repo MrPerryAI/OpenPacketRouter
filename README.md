@@ -55,6 +55,29 @@ OpenPacketRouter Desktop runs Studio, example labs, guides and a simulated devic
 
 Use `npm run desktop:dev` to launch from source or `npm run desktop:build` for the current platform’s installer. See [desktop/README.md](desktop/README.md) for dependencies and build instructions.
 
+## Beta
+
+This is the first public beta. It is meant for trying in a class or a home lab, and for telling us what breaks.
+
+**What works**
+
+- Studio in the browser and as a desktop app (macOS, Windows, Linux): draw a network, configure each device from its console, run it live or step frame by frame, save and open `.opr` project files.
+- Switching: VLANs and trunks, spanning tree (STP, RSTP, PVST+, Rapid PVST+), EtherChannel, port security, DHCP snooping, dynamic ARP inspection, storm control, CDP and LLDP.
+- Routing: static and default routes, inter-VLAN routing (router on a stick and layer 3 switch), RIP, RIPng, OSPFv2 with several areas, VRRP.
+- Services: DHCP and relay, DNS, NAT and PAT, access lists, NTP, syslog, SSH, IPv6 addressing and autoconfiguration.
+- A CCNA lab set in order of the three courses (Introduction to Networks, Switching, Routing and Wireless Essentials, Enterprise Networking, Security and Automation). Each lab has a start project, a guide with numbered tasks and checks, and an answer file. See [docs/labs/](docs/labs/README.md). Every answer is tested: a test applies it and checks the pings and show output the guide lists.
+
+**Known gaps**
+
+- No BGP, EIGRP or OSPFv3. No HSRP (VRRP is there). No wireless or TFTP unless the release notes say otherwise.
+- Cisco-only behaviour (hardware port names, DTP, PVST+, port security, DHCP snooping) follows documented device behaviour but has no Linux equivalent to compare with. The guides say so where it applies.
+- Desktop builds are not signed. macOS and Windows warn on first start; see [desktop/README.md](desktop/README.md).
+- Random link loss and a few advanced IPv6 router advertisement details are not modelled. [docs/STATUS.md](docs/STATUS.md) has the full list.
+
+**Report a problem**
+
+Open an issue at <https://github.com/MrPerryAI/OpenPacketRouter/issues>. Say what you did, what you expected and what happened. For a network that behaves wrongly, attach the `.opr` project file (File, Save) and name the device and command. Changes between beta builds are in [docs/release-notes-beta.md](docs/release-notes-beta.md).
+
 ## What's here now
 
 | Path | What it is |
