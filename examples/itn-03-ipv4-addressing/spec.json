@@ -1,0 +1,50 @@
+{
+ "version": 1,
+ "name": "Connect two IPv4 LANs",
+ "about": "Configure IPv4 addresses and default gateways on two LANs connected by a router.",
+ "nodes": [
+  {
+   "name": "R1",
+   "kind": "router",
+   "model": "R2"
+  },
+  {
+   "name": "SW1",
+   "kind": "switch",
+   "model": "S8"
+  },
+  {
+   "name": "SW2",
+   "kind": "switch",
+   "model": "S8"
+  },
+  {
+   "name": "DESK",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "SHOP",
+   "kind": "host",
+   "model": "PC"
+  }
+ ],
+ "links": [
+  [
+   "R1:GigabitEthernet0/0",
+   "SW1:GigabitEthernet0/1"
+  ],
+  [
+   "R1:GigabitEthernet0/1",
+   "SW2:GigabitEthernet0/1"
+  ],
+  [
+   "DESK:FastEthernet0",
+   "SW1:FastEthernet0/1"
+  ],
+  [
+   "SHOP:FastEthernet0",
+   "SW2:FastEthernet0/1"
+  ]
+ ]
+}

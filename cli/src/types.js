@@ -62,6 +62,17 @@ const IFNAME_RE = /^[A-Za-z][\w./-]*$/;
 // An exact name, a unique prefix, or the short form of a standard name: fa0/1, Gi0/2, g1/0/24, s0/1/0 (see resolvePortName in engine/src/models.js).
 const matchPort = (word, ctx) => models.resolvePortName(ctx.ports(), word);
 
+function interfaceName(word, ctx) {
+  // Resolve the parent before appending the VLAN so .1 cannot match an existing .10.
+  if (ctx.kind === "router" && word.includes("/") && word.includes(".")) {
+    const sub = /^([^.]+)\.(\d+)$/.exec(word);
+    if (!sub || +sub[2] < 1 || +sub[2] > 4094) return null;
+    const parent = models.resolvePortName(ctx.ports().filter(p => !p.includes(".")), sub[1]);
+    return parent ? `${parent}.${sub[2]}` : null;
+  }
+  return matchPort(word, ctx) ?? ((ctx.canCreatePorts && IFNAME_RE.test(word)) || VIFNAME_RE.test(word) ? word : null);
+}
+
 /**
  * "fa0/1-12", "g0/1-2,fa0/5", "fa0/1-fa0/4" (the session joins `interface range fa0/1 - 12` into one word) -> the full port names, or {error}.
  * A range runs over the LAST number of a name: fa0/1-12 is FastEthernet0/1 to FastEthernet0/12, g1/0/1-4 is GigabitEthernet1/0/1 to 1/0/4.
@@ -125,8 +136,8 @@ export const TYPES = {
   "mac": {hint: "H:H:H:H:H:H", help: "MAC address", test: s => /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(s), normalize: s => s.toLowerCase()},
   "ifname": {
     hint: "IFNAME", help: "Interface name",
-    test: (s, ctx) => matchPort(s, ctx) !== null || (ctx.canCreatePorts && IFNAME_RE.test(s)) || VIFNAME_RE.test(s),
-    normalize: (s, ctx) => matchPort(s, ctx) ?? s,
+    test: (s, ctx) => interfaceName(s, ctx) !== null,
+    normalize: interfaceName,
     complete: ctx => ctx.ports(),
   },
   "ifrange": {

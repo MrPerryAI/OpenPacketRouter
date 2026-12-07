@@ -213,7 +213,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     })),
   };
   const kind = () => backend.kind(s.device);
-  const ctx = () => ({ports: () => backend.ports(s.device), canCreatePorts: backend.canCreatePorts ? backend.canCreatePorts(s.device) : false});
+  const ctx = () => ({kind: kind(), ports: () => backend.ports(s.device), canCreatePorts: backend.canCreatePorts ? backend.canCreatePorts(s.device) : false});
 
   /** "do …" in a configuration mode runs a privileged command. */
   const split = words => CONFIG_MODES.has(s.mode) && words.length && words[0].toLowerCase() === "do" ? {mode: "priv", words: words.slice(1)} : {mode: s.mode, words};

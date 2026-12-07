@@ -1,0 +1,45 @@
+{
+ "version": 1,
+ "name": "Bundle two links with LACP",
+ "about": "Configure an LACP EtherChannel and verify that both member ports join.",
+ "nodes": [
+  {
+   "name": "RECV",
+   "kind": "switch",
+   "model": "S8"
+  },
+  {
+   "name": "PACK",
+   "kind": "switch",
+   "model": "S8"
+  },
+  {
+   "name": "DOCK",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "LABEL",
+   "kind": "host",
+   "model": "PC"
+  }
+ ],
+ "links": [
+  [
+   "RECV:FastEthernet0/7",
+   "PACK:FastEthernet0/7"
+  ],
+  [
+   "RECV:FastEthernet0/8",
+   "PACK:FastEthernet0/8"
+  ],
+  [
+   "DOCK:FastEthernet0",
+   "RECV:FastEthernet0/1"
+  ],
+  [
+   "LABEL:FastEthernet0",
+   "PACK:FastEthernet0/1"
+  ]
+ ]
+}

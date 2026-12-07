@@ -1,0 +1,41 @@
+{
+ "version": 1,
+ "name": "Lease IPv4 addresses from a branch router",
+ "about": "Set aside fixed addresses and verify that two PCs receive leases from a router.",
+ "nodes": [
+  {
+   "name": "R1",
+   "kind": "router",
+   "model": "R2"
+  },
+  {
+   "name": "SW1",
+   "kind": "switch",
+   "model": "S8"
+  },
+  {
+   "name": "SEAT1",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "SEAT2",
+   "kind": "host",
+   "model": "PC"
+  }
+ ],
+ "links": [
+  [
+   "R1:GigabitEthernet0/0",
+   "SW1:GigabitEthernet0/1"
+  ],
+  [
+   "SEAT1:FastEthernet0",
+   "SW1:FastEthernet0/1"
+  ],
+  [
+   "SEAT2:FastEthernet0",
+   "SW1:FastEthernet0/2"
+  ]
+ ]
+}

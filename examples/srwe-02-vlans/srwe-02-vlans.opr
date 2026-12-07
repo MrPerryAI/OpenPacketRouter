@@ -1,0 +1,77 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Separate access ports into VLANs",
+    "about": "Assign access ports to named VLANs and test where Ethernet traffic can go.",
+    "nodes": [
+      {
+        "name": "WEST",
+        "kind": "switch",
+        "model": "S8"
+      },
+      {
+        "name": "EAST",
+        "kind": "switch",
+        "model": "S8"
+      },
+      {
+        "name": "CUT",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "PRESS",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "OFFICE",
+        "kind": "host",
+        "model": "PC"
+      }
+    ],
+    "links": [
+      [
+        "WEST:FastEthernet0/8",
+        "EAST:FastEthernet0/8"
+      ],
+      [
+        "CUT:FastEthernet0",
+        "WEST:FastEthernet0/1"
+      ],
+      [
+        "PRESS:FastEthernet0",
+        "EAST:FastEthernet0/1"
+      ],
+      [
+        "OFFICE:FastEthernet0",
+        "WEST:FastEthernet0/2"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "WEST": {
+      "x": 450,
+      "y": 161
+    },
+    "EAST": {
+      "x": 450,
+      "y": 315
+    },
+    "CUT": {
+      "x": 604,
+      "y": 70
+    },
+    "PRESS": {
+      "x": 450,
+      "y": 490
+    },
+    "OFFICE": {
+      "x": 296,
+      "y": 70
+    }
+  }
+}

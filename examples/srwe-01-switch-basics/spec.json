@@ -1,0 +1,41 @@
+{
+ "version": 1,
+ "name": "Set up a switch for remote management",
+ "about": "Configure switch ports and verify that the switch answers a PC on another subnet.",
+ "nodes": [
+  {
+   "name": "SW1",
+   "kind": "switch",
+   "model": "S8"
+  },
+  {
+   "name": "R1",
+   "kind": "router",
+   "model": "R2"
+  },
+  {
+   "name": "CLOSET",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "DESK",
+   "kind": "host",
+   "model": "PC"
+  }
+ ],
+ "links": [
+  [
+   "CLOSET:FastEthernet0",
+   "SW1:FastEthernet0/1"
+  ],
+  [
+   "R1:GigabitEthernet0/0",
+   "SW1:GigabitEthernet0/1"
+  ],
+  [
+   "R1:GigabitEthernet0/1",
+   "DESK:FastEthernet0"
+  ]
+ ]
+}

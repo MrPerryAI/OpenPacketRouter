@@ -12,7 +12,9 @@ export const LAB_GROUPS = [
 /** [[group title, [{e, i}]]] for the examples list, i being the index the picker's value uses; empty groups are left out. */
 export function groupLabs(examples) {
   const home = new Map(LAB_GROUPS.flatMap(([g, ids]) => ids.map(id => [id, g])));
-  const groups = new Map([...LAB_GROUPS.map(([g]) => [g, []]), ["Other", []]]);
-  examples.forEach((e, i) => groups.get(home.get(e.id) || "Other").push({e, i}));
+  // A lab that names its own group (the CCNA set: "ITN: Basic device configuration") gets it, in the order the index lists them, ahead of the topic groups.
+  const own = [...new Set(examples.filter(e => e.group).map(e => e.group))];
+  const groups = new Map([...own.map(g => [g, []]), ...LAB_GROUPS.map(([g]) => [g, []]), ["Other", []]]);
+  examples.forEach((e, i) => groups.get(e.group || home.get(e.id) || "Other").push({e, i}));
   return [...groups].filter(([, l]) => l.length);
 }

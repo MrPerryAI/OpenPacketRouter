@@ -257,6 +257,7 @@ try {
 
   await page.goto(BASE + "?cold"); await page.waitForFunction(() => document.body.dataset.ready === "1");   // (the first lab is the one the page opened with: open it cold from the start, not warm and then flagged cold)
   await page.evaluate(() => { window.__oprWarmStart = false; });   // every lab opens COLD (t = 0, devices just powered on), then the check waits for it to come up and run its script
+  const indexedStart = new Set(JSON.parse(fs.readFileSync(path.join(root, "examples", "index.json"), "utf8")).labs.filter(l => l.project).map(l => l.id));
   for (const [i, lab] of (await page.evaluate(() => window.studio.S.examples.map(e => e.id))).entries()) {
     if (await page.inputValue("#examples") !== String(i)) await page.selectOption("#examples", String(i));
     await page.waitForFunction(id => window.studio.S.name === id, lab);
@@ -267,7 +268,8 @@ try {
       nodes: document.querySelectorAll("#map .node").length, cables: document.querySelectorAll("#map path.cable").length,
       specNodes: S.spec.nodes.length, specLinks: S.spec.links.length, steps: S.sim.steps.length, actions: document.querySelectorAll("#actions li[data-action]").length,
       wantActions: S.actions.length, errors: document.querySelector("#errors").hidden ? "" : document.querySelector("#errors").textContent}; });
-    check(r.nodes === r.specNodes && r.cables === r.specLinks && r.actions === r.wantActions && r.steps > 0 && (!r.errors || (lab === "cables-lab" && /^Warning: The network file has a problem at .*stays down\)$/.test(r.errors))),   // the cables lab deliberately has a wrong cable: a warning, shown
+    const blankStart = indexedStart.has(lab);   // the guided CCNA labs start cabled and unconfigured: nothing may be on the wire until the student configures it
+    check(r.nodes === r.specNodes && r.cables === r.specLinks && r.actions === r.wantActions && (r.steps > 0 || blankStart) && (!r.errors || ((lab === "cables-lab" || lab === "ensa-09-wan-serial-and-ospf") && /^Warning: The network file has a problem at .*stays down\)$/.test(r.errors))),   // the cables lab deliberately has a wrong cable: a warning, shown
       `${lab}: draws ${r.nodes} devices, ${r.cables} cables, runs ${r.actions} actions`, `${r.steps} frames${r.errors ? "; " + r.errors : ""}`);
     const q = await page.evaluate(() => { const st = window.studio.S.sim.steps; const filt = [...document.querySelectorAll("#filters input[data-kind]")].map(x => x.dataset.kind);
       return {badDesc: st.filter(x => /undefined|NaN|\[object|\?\?/.test(x.desc || "")).map(x => x.desc).slice(0, 2), noDesc: st.filter(x => !x.desc).length,

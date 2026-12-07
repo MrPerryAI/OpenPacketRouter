@@ -1,0 +1,64 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Divide a /24 into four /26 subnets",
+    "about": "Calculate four equal subnets and use three of them on a router and its attached PCs.",
+    "nodes": [
+      {
+        "name": "R1",
+        "kind": "router",
+        "model": "R4"
+      },
+      {
+        "name": "OFFICE",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "STUDIO",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "CLASS",
+        "kind": "host",
+        "model": "PC"
+      }
+    ],
+    "links": [
+      [
+        "R1:GigabitEthernet0/0",
+        "OFFICE:FastEthernet0"
+      ],
+      [
+        "R1:GigabitEthernet0/1",
+        "STUDIO:FastEthernet0"
+      ],
+      [
+        "R1:GigabitEthernet0/2",
+        "CLASS:FastEthernet0"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "R1": {
+      "x": 450,
+      "y": 227
+    },
+    "OFFICE": {
+      "x": 632,
+      "y": 122
+    },
+    "STUDIO": {
+      "x": 450,
+      "y": 438
+    },
+    "CLASS": {
+      "x": 268,
+      "y": 122
+    }
+  }
+}

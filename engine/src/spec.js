@@ -438,8 +438,10 @@ export function validateSpec(spec) {
       err(`${p}.ifaces.${x}`, `node "${n.name}": "${x}" is not a port of model ${n.model} (its ports: ${portSummary(n.model)})`);
     if (n.model === "IP-PHONE" && names.length) err(`${p}.ifaces`, `node "${n.name}": an IP phone takes no interfaces: its address always comes from DHCP in the voice VLAN it learns from the switch's CDP (engine/src/phone.js)`);
     for (const x of subifs) {
-      const vid = +x.match(SUBIF_RE)[2];
+      const [, parent, vlan] = x.match(SUBIF_RE), vid = +vlan;
       if (!(vid >= 1 && vid <= 4094)) err(`${p}.ifaces.${x}`, `node "${n.name}": subinterface ${x}: VLAN ${vid} is not 1-4094`);
+      if (mp.length && n.kind === "router" && mediaOf(n, parent) === "serial")
+        err(`${p}.ifaces.${x}`, `node "${n.name}": ${parent} is serial. VLAN subinterfaces require an Ethernet port.`);
       if (x.length > 15) warn(`${p}.ifaces.${x}`, `node "${n.name}": Linux interface names are at most 15 characters ("${x}")`);
     }
     for (const x of names) if (n.kind !== "switch" && x.includes(".") && !subifs.has(x))

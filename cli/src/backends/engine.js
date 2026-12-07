@@ -367,11 +367,15 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
       throw new Error("Spanning tree is off on this switch: turn it on first (spanning-tree)");
   } else {
     const ifaces = {};
+    const modeledRouter = old.kind === "router" && models.modelOf(old);
     for (const [p, ifc] of Object.entries(ifs)) {
       const addrs = M.addressesOf(ifc);
       if (addrs.length > 1) throw new Error(`${p}: the engine keeps one address per interface`);
       if (M.dhcpClientOf(ifc)) ifaces[p] = "dhcp";
       else if (addrs.length) ifaces[p] = `${addrs[0].ip}/${addrs[0].prefixLength}`;
+      // On a model router, selecting a subinterface creates it even before it has an address.
+      else if (modeledRouter && /^[^.]+\.\d+$/.test(p) &&
+        (old.ifaces?.[p] === null || (!M.addressesOf6(ifc).length && !M.raOf(ifc)))) ifaces[p] = null;
       if (M.switchedVlan(ifc, false)?.["interface-mode"]) throw new Error(`${p}: switchport settings are for switches`);
     }
     // a cabled interface that lost its address stays in the spec with no address (null)

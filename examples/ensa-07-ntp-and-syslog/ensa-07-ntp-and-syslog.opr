@@ -1,0 +1,51 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Answer time queries and collect event logs",
+    "about": "Run NTP and syslog on a management server and check timestamped router events at both ends.",
+    "nodes": [
+      {
+        "name": "SITE",
+        "kind": "router",
+        "model": "R2"
+      },
+      {
+        "name": "MON",
+        "kind": "server",
+        "model": "SERVER"
+      },
+      {
+        "name": "TECH",
+        "kind": "host",
+        "model": "PC"
+      }
+    ],
+    "links": [
+      [
+        "SITE:GigabitEthernet0/0",
+        "MON:GigabitEthernet0"
+      ],
+      [
+        "SITE:GigabitEthernet0/1",
+        "TECH:FastEthernet0"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "SITE": {
+      "x": 450,
+      "y": 280
+    },
+    "MON": {
+      "x": 658,
+      "y": 280
+    },
+    "TECH": {
+      "x": 242,
+      "y": 280
+    }
+  }
+}

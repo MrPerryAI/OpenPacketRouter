@@ -76,7 +76,7 @@ async function exampleList() {
   try {
     const idx = await fetchJson(new URL("index.json", dataBase()));
     if (Array.isArray(idx.labs)) return idx.labs.map(l => ({id: l.id, title: l.name || l.id,
-      spec: new URL(l.spec, dataBase()).href, actions: l.actions && new URL(l.actions, dataBase()).href}));
+      group: l.group, spec: new URL(l.spec, dataBase()).href, actions: l.actions && new URL(l.actions, dataBase()).href}));
   } catch { /* not there yet */ }
   return EXAMPLES.map(e => ({...e, spec: new URL(`${e.id}/spec.json`, dataBase()).href, actions: new URL(`${e.id}/actions.json`, dataBase()).href}));
 }
