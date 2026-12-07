@@ -25,7 +25,7 @@ function portsFor(S, n) {
   }));
   return [...ports.values()];
 }
-const MEDIA_TEXT = {copper: "Copper", fiber: "Fiber", serial: "Serial"};
+const MEDIA_TEXT = {copper: "Copper", fiber: "Fiber", serial: "Serial", wireless: "Wireless"};
 const SPEED = (s, bits) => bits ? (bits >= 1e6 ? `${bits / 1e6} Mbit/s` : `${bits / 1000} kbit/s`) + " (clock rate)" : s ? (s >= 1000 ? `${s / 1000} Gbit/s` : `${s} Mbit/s`) : "-";
 /** Details of the selected port of a hardware model: what `show interfaces status` would say, and what it is plugged into. */
 function PortDetails({n, row}) {

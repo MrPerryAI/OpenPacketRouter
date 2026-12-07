@@ -667,6 +667,14 @@
    "spec": "voice-vlan/spec.json",
    "actions": "voice-vlan/actions.json",
    "readme": "voice-vlan/README.md"
+  },
+  {
+   "id": "wifi-wpa2",
+   "name": "Wireless with WPA2 and DHCP",
+   "about": "Two stations try to join the same network. One gets a DHCP address from the wired server. The other has the wrong passphrase.",
+   "spec": "wifi-wpa2/spec.json",
+   "actions": "wifi-wpa2/actions.json",
+   "readme": "wifi-wpa2/README.md"
   }
  ]
 }

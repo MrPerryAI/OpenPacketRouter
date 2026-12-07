@@ -1,3 +1,5 @@
+import Wireless from "./Wireless.jsx";
+import {nodeModelPorts} from "../../../../engine/src/models.js";
 import {useEffect, useId, useRef, useState} from "react";
 import {consoleEnter, consoleComplete, consoleHelp, consoleHistory, consolePrompt, windowConsole, runDeviceAction, runCli, cliSupports, cliState, configureDevice, getState} from "../../store.js";
 import {httpResponse} from "../../../../engine/src/tcp.js";
@@ -86,7 +88,7 @@ function DhcpStatus({n, S, iface}) {
 }
 
 function IpConfig({n, S, iface}) {
-  const value = n.ifaces[iface], [mode, setMode] = useState(value === "dhcp" ? "DHCP" : "Static"), [message, setMessage] = useState({text: "", bad: false});
+  const value = n.ifaces?.[iface], [mode, setMode] = useState(value === "dhcp" ? "DHCP" : "Static"), [message, setMessage] = useState({text: "", bad: false});
   const dnsCmd = dnsCommand(n.name), dnsNow = (cliState(n.name, S).nameServers || []).find(x => x.source === "configured")?.address;
   const submit = e => {
     e.preventDefault(); const f = e.currentTarget.elements, gateway = f.gateway.value.trim(), dns = f.dns ? f.dns.value.trim() : "";
@@ -147,13 +149,15 @@ function Browser({n}) {
 
 export default function Desktop({n, S}) {
   const [tool, select] = useState("IP Configuration"), [choice, choose] = useState("");
-  const names = Object.keys(n.ifaces || {}), iface = names.includes(choice) ? choice : names[0];
+  const station = n.model !== "AP" && !n.wlan && nodeModelPorts(n).some(p => p.media === "wireless");
+  const names = [...new Set([...Object.keys(n.ifaces || {}), ...(station ? ["Wlan0"] : [])])], iface = names.includes(choice) ? choice : names[0];
   const anyHttp = S.spec.nodes.some(d => Object.values(d.services?.tcp || {}).includes("http"));
   const consoleTo = (S.spec.consoles || []).find(c => c[0] === n.name)?.[1], target = consoleTo && S.spec.nodes.find(d => d.name === consoleTo);
   const off = t => t === "Web Browser" && !anyHttp ? "No device in this lab serves HTTP. Start an HTTP listener on a server's Services tab first." : t === "Terminal" && !target ? "Connect a console cable from this device to a router or switch to use the Terminal" : undefined;
-  return <div className="dw-layout"><aside>{["IP Configuration", "Command Prompt", "Web Browser", "Terminal"].map(t => <button key={t} data-tool={t} aria-disabled={off(t) ? true : undefined} title={off(t) || (t === "Terminal" ? `Open ${consoleTo}'s command line over the console cable` : undefined)} aria-pressed={t === tool} onClick={() => { if (!off(t)) select(t); }}>{t}</button>)}
+  return <div className="dw-layout"><aside>{["IP Configuration", ...(station ? ["Wireless"] : []), "Command Prompt", "Web Browser", "Terminal"].map(t => <button key={t} data-tool={t} aria-disabled={off(t) ? true : undefined} title={off(t) || (t === "Terminal" ? `Open ${consoleTo}'s command line over the console cable` : undefined)} aria-pressed={t === tool} onClick={() => { if (!off(t)) select(t); }}>{t}</button>)}
     {["Web Browser", "Terminal"].filter(off).map(t => <Why key={t}>{t}: {off(t)}</Why>)}</aside>
-    <div className="dw-content"><div hidden={tool !== "IP Configuration"}><h3>IP Configuration</h3>{iface ? <><label>Interface<select value={iface} onChange={e => choose(e.target.value)}>{names.map(i => <option key={i}>{i}</option>)}</select></label><IpConfig key={[iface, n.ifaces[iface], n.gw].join("/")} n={n} S={S} iface={iface}/></> : <p>No interfaces configured: plug a cable into this device first.</p>}</div>
+    <div className="dw-content"><div hidden={tool !== "IP Configuration"}><h3>IP Configuration</h3>{iface ? <><label>Interface<select value={iface} onChange={e => choose(e.target.value)}>{names.map(i => <option key={i}>{i}</option>)}</select></label><IpConfig key={[iface, n.ifaces?.[iface], n.gw].join("/")} n={n} S={S} iface={iface}/></> : <p>No interfaces configured: plug a cable into this device first.</p>}</div>
+    {tool === "Wireless" && station && <Wireless node={n}/> }
     <div hidden={tool !== "Command Prompt"}><Terminal n={n}/></div>
     {tool === "Terminal" && target && <div><h3>Terminal</h3><Terminal key={target.name} n={target} cli label={`Console cable to ${target.name}`}/></div>}
     <div hidden={tool !== "Web Browser"}><h3>Web Browser</h3>{anyHttp ? <Browser n={n}/> : <p>{off("Web Browser")}</p>}</div></div></div>;

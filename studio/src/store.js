@@ -10,6 +10,7 @@ import {wrapText} from "../../cli/src/pager.js";
 import {engineBackend, shutdownLinks} from "../../cli/src/backends/engine.js";
 import {Live} from "./live/project.js";
 import {canPause} from "../../engine/src/pdu.js";
+import {radioLayout} from "./wireless.js";
 import {autoLayout} from "./layout.js";
 import * as ed from "./editor.js";
 import {EXAMPLES} from "./examples.js";
@@ -429,7 +430,7 @@ function abortRebuiltProbes() {
 /** Start the project's network from the spec and schedule its scripted actions from the beginning. */
 function rebuildLive(actions = state.actions) {
   stop();
-  try { live.build(state.spec, actions, state.cut, {warm: warmStart()}); }
+  try { live.build(state.spec, actions, state.cut, {warm: warmStart(), layout: radioLayout(state.pos)}); }
   catch (e) { showErrors([String(e.message || e)]); return false; }
   abortRebuiltProbes();   // any console probe belonged to the old network
   live.setScript(actions);
@@ -443,7 +444,7 @@ function rebuildLive(actions = state.actions) {
 /** Make the running network match the project (a configuration edit, a cable cut or restored). The network is not rebuilt unless its shape changed. */
 export function rerun(record = true) {
   let r;
-  try { live.setScript(state.actions); r = live.reconcile(state.spec, state.cut); }
+  try { live.setLayout(radioLayout(state.pos)); live.setScript(state.actions); r = live.reconcile(state.spec, state.cut); }
   catch (e) { showErrors([String(e.message || e)]); return; }
   if (r.rebuilt) {
     abortRebuiltProbes();
@@ -555,7 +556,9 @@ export function select(name) { set({selected: state.selected === name ? null : n
 export const clearSelection = () => set({selected: null});
 
 export function moveNode(name, p, save = true) {
-  set({pos: {...state.pos, [name]: p}}); if (save) saveLayout();
+  set({pos: {...state.pos, [name]: p}});
+  live.setLayout(radioLayout(state.pos));
+  if (save) saveLayout();
 }
 
 /** Apply an edited spec if the spec validator accepts it; otherwise show why and change nothing. Actions that no longer fit are dropped. */

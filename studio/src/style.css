@@ -10,6 +10,7 @@
   --opr-switch: #e0eaff; --opr-router: #fef0c7; --opr-host: #f2f4f7; --opr-server: #dcfae6;
   --opr-console-bg: #0c111d; --opr-console-bar: #1d2939; --opr-console-ink: #e4e7ec;
   --pkt-arp: #d97706; --pkt-icmp: #2563eb; --pkt-tcp: #059669; --pkt-udp: #7c3aed; --pkt-dhcp: #db2777; --pkt-dns: #0891b2; --pkt-ntp: #0e7490; --pkt-syslog: #a16207; --pkt-tftp: #41636e;
+  --pkt-802-11: #0e7490;
   --pkt-http: #15803d; --pkt-bpdu: #64748b; --pkt-lacp: #0d9488; --pkt-rip: #b45309; --pkt-ripng: #92400e; --pkt-ospf: #4f46e5; --pkt-lldp: #65a30d; --pkt-cdp: #0e7490; --pkt-dtp: #a21caf;
   --pkt-icmp6: #1d4ed8; --pkt-ndp: #c2410c; --pkt-ra: #be123c; --pkt-vrrp: #be185d;
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--opr-ink); background: var(--opr-page);
@@ -798,3 +799,9 @@ html { scroll-padding-bottom: 7.5rem; }   /* a focused control is never hidden b
 .layer.l1, .layer.l2, .layer.l3, .layer.l4, .layer.l7 { border-left: 0; }
 .layer .lno { background: none; padding: 0; color: var(--map-sub); }
 .layer-text { background: none; padding: 4px 0 0; }
+
+.wireless-link { stroke: var(--map-cable); stroke-width: 2.6; stroke-dasharray: 7 5; }
+.wireless-link.down { stroke: #7a8490; }
+.wireless-range { fill: none; stroke: var(--map-cable); stroke-width: 1.2; pointer-events: none; }
+.dw-form .wireless-clear { background: transparent; color: var(--opr-accent); }
+.dw-form .wireless-clear:hover:not(:disabled) { background: #e5eeef; }

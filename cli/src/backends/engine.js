@@ -68,6 +68,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
   if (Object.hasOwn(n, "startupConfig")) m[startupKey] = clone(n.startupConfig);
   const ports = portsOf(spec, device);
   for (const p of ports) M.iface(m, p);
+  for (const key of ["wlan", "wifi", "range", "pos"]) if (n[key] !== undefined) M.services(m)[key] = clone(n[key]);
 
   for (const [p, settings] of Object.entries(n.ethernet || {})) M.iface(m, p)["openpacketrouter:ethernet"] = {...settings};
   for (const [p, text] of Object.entries(n.descriptions || {})) M.iface(m, p).config.description = text;
@@ -273,7 +274,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const old = out.nodes[i], name = M.hostname(m);
   const n = {name: device, kind: old.kind};
   if (name !== device) n.hostname = name;
-  for (const [k, v] of Object.entries(old)) if (!["name", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "ra", "slaac", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "acl", "nat", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "ra", "slaac", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "acl", "nat", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "wlan", "wifi", "range", "pos"].includes(k)) n[k] = v;
   if (Object.keys(m[managementKey] || {}).length) n.management = clone(m[managementKey]);
   if (Object.hasOwn(m, startupKey)) n.startupConfig = clone(m[startupKey]);
   const ports = portsOf(spec, device), isPhysical = p => ports.includes(p) && !/^vlan\d+$/.test(p);   // (a switch's `ports` also lists its SVIs)
@@ -287,6 +288,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const shut = Object.entries(ifs).filter(([p, i]) => i.config.enabled === false && (old.kind !== "switch" || !isPhysical(p))).map(([p]) => p);
   if (shut.length) n.shutdown = shut;
   cdpToSpec(m, n, old);
+  for (const key of ["wlan", "wifi", "range", "pos"]) if (M.services(m)[key] !== undefined) n[key] = clone(M.services(m)[key]);
 
   if (old.kind === "switch") {
     for (const p of Object.keys(ifs)) if (!ports.includes(p) && !/^vlan\d+$/.test(p) && !M.isLagName(p)) throw new Error(`${p}: a switch's ports come from its cables, and nothing is plugged into ${p}`);
@@ -382,6 +384,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     }
     // a cabled interface that lost its address stays in the spec with no address (null)
     for (const p of Object.keys(old.ifaces || {})) if (!(p in ifaces) && linkIndex(spec, device, p) >= 0) ifaces[p] = null;
+    if (!n.model && old.wlan && !n.wlan && linkIndex(spec, device, "Ethernet0") >= 0) ifaces.Ethernet0 ??= null;
     if (Object.keys(ifaces).length) n.ifaces = ifaces;
     const ifaces6 = {};
     for (const [p, ifc] of Object.entries(ifs)) {
@@ -517,7 +520,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
 // ---------------------------------------------------------------- running the engine for show and ping
 
 function convergeTime(spec) {
-  let t = 0;
+  let t = (spec.nodes || []).some(n => n.wifi?.ssid) ? 3.5 : 0;
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.stp) t = Math.max(t, 2 * (n.stp.forwardDelay ?? 15) + (n.stp.maxAge ?? 20) + 1);
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.channels) t = Math.max(t, 6);   // LACP bundles the cables about 3 s after the switches start
   // OSPF: adjacencies need a few dead intervals (broadcast networks wait one for the DR election), then SPF runs
@@ -618,13 +621,18 @@ export function stateOf(net, device, spec, baseline = new Map()) {
     return {...base, routes: routesOf(n.l3), arp: [...n.l3.arp].map(([ip, e]) => ({ip, mac: e.mac, interface: e.iface}))};
   }
   const routes = routesOf(n), clients = dhcpMod.dhcpClientInfo(n);
+  const wlan = net.wireless.aps().find(ap => ap.node === n.name);
+  const stations = net.wireless.stations();
+  const wifi = stations.find(station => station.node === n.name);
   return {
     time: net.time,
+    ...(wlan ? {wlan, wlanClients: stations.filter(station => station.ap === n.name && station.state === "associated")} : {}),
+    ...(wifi ? {wifi} : {}),
     ...(n.isPhone ? {phone: n.phoneStatus()} : {}),
     nameServers: n.nameServers().map(address => ({address, source: address === n.nameServer ? "configured" : "dhcp"})),
     dhcpBindings: dhcpMod.dhcpBindings(n), dhcpPools: dhcpMod.dhcpPoolInfo(n),
     interfaces: Object.values(n.ifaces).map(i => ({name: i.name, address: i.ip ? `${i.ip}/${i.prefix}` : null, dhcp: !!i.dhcp, ...(i.dhcp ? {lease: clients.find(c => c.iface === i.name) ?? null} : {}), mac: i.mac, ...portInfo(i.name), ...frames(i),
-      status: i.adminDown || (i.parent && n.ifaces[i.parent]?.adminDown) ? "admin-down" : i.parent ? (n.linkUp(i) ? "up" : "down") : !i.link ? "down" : i.link.reason ? "down" : i.link.up === false ? "down" : "up",   // a subinterface follows its parent's cable
+      status: i.adminDown || (i.parent && n.ifaces[i.parent]?.adminDown) ? "admin-down" : i.parent || i.media === "wireless" ? (n.linkUp(i) ? "up" : "down") : !i.link ? "down" : i.link.reason ? "down" : i.link.up === false ? "down" : "up",   // a subinterface follows its parent's cable
       ...(i.link && i.link.reason ? {reason: i.link.reason} : {}), ...ethernetState(i),
       ...(i.serial ? {media: "serial", serial: {line: i.link && (i.link.up !== false || i.link.reason) ? "up" : "down", protocol: i.link && i.link.up !== false ? "up" : "down", encapsulation: i.serial.encap, clockRate: i.serial.clockRate, dce: !!i.serial.dce}} : {})})),
     routes,

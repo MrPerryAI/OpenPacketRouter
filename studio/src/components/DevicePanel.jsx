@@ -1,5 +1,6 @@
 // The device panel: every table a device has, at the current frame (or at rest). Tables are plain data -> <Table>.
 import {useStore, currentState, portState, openDeviceWindow, openConsole} from "../store.js";
+import {stationLabel, securityLabel} from "../wireless.js";
 import {EditForm} from "./Editor.jsx";
 import {vlanLabel} from "../vlanview.js";
 
@@ -31,6 +32,10 @@ function OspfPanel({d}) {
 /** Tables for the routing, NAT, ACL and LLDP features a device has, from the snapshot at the current frame. */
 function FeaturePanels({n, d}) {
   return <>
+    {d.wifi && <Section title="Wireless" head={["SSID", "Channel", "Access point", "State"]}
+      rows={[[d.wifi.ssid, d.wifi.channel, d.wifi.ap, stationLabel(d.wifi.state)]]} />}
+    {d.wlan && <Section title="Wireless" head={["SSID", "Channel", "Security", "Range"]}
+      rows={[[d.wlan.ssid, d.wlan.channel, securityLabel(d.wlan.security), `${d.wlan.range} m`]]} />}
     {d.tcp && d.tcp.length > 0 && <Section title="TCP connections" head={["local", "remote", "state", "unacked", "queued B", "window", "retx", "fast retx"]}
       rows={d.tcp.map(c => [c.local, c.remote, c.state, c.unacked, c.pending, c.peerWindow, c.retransmits, c.fastRetransmits])} />}
     {d.vrrp && d.vrrp.length > 0 && <Section title="VRRP" head={["iface", "vrid", "virtual IP", "priority", "state", "master"]}

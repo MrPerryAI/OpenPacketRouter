@@ -23,7 +23,7 @@ const canon = v => Array.isArray(v) ? v.map(canon) : v && typeof v === "object" 
 const same = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));   // key order is not a change
 /** Configuration that needs a device swap. File storage and the TFTP service can change on a running device. */
 const core = n => {
-  const {startupConfig, flash, hostname, management, descriptions, about, shutdown, services, ...rest} = n;
+  const {startupConfig, flash, hostname, management, descriptions, about, shutdown, pos, services, ...rest} = n;
   const {tftp, ...otherServices} = services || {};
   return {...rest, ...(Object.keys(otherServices).length ? {services: otherServices} : {})};
 };
@@ -90,6 +90,7 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
   net.spec = spec;
   if (template) net.consoles = template.consoles;
   net.syncAdmin(cut, true);
+  net.wireless.sync(spec);
   return {ok: true, swapped, patched, ...(shape.shaped ? {shaped: true, added: shape.added, removed: shape.removed, linkMap: shape.linkMap} : {})};
 }
 
@@ -157,7 +158,7 @@ function carry(old, next, oldConfig) {
   const own = new Set([...(oldConfig.routes || []).map(([dst, via]) => `${parseCidr(dst).cidr}|${via}`), ...(oldConfig.gw ? [`0.0.0.0/0|${oldConfig.gw}`] : [])]);
   if (next.routes) for (const [name, i] of Object.entries(next.ifaces)) {
     const o = old.ifaces[name];
-    if (!i.dhcp || !o?.dhcp || !o.ip) continue;
+    if (i.media === "wireless" || !i.dhcp || !o?.dhcp || !o.ip) continue;
     Object.assign(i, {ip: o.ip, prefix: o.prefix, net: o.net, mask: o.mask});
     for (const r of old.routes || [])
       if (r.via && !own.has(`${r.cidr}|${r.via}`) && inSubnet(r.via, o.net, o.mask) && !next.routes.some(x => x.cidr === r.cidr && x.via === r.via)) next.routes.push(r);

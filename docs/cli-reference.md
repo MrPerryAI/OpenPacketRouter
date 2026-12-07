@@ -966,6 +966,37 @@ Enable DHCP snooping to learn bindings for Dynamic ARP Inspection and IP Source 
 | `ip dhcp relay information trust-all` | config | routers | IP settings. With `dhcp`: DHCP; `relay`: DHCP relay agent and server settings; `information`: Relay agent information (DHCP option 82); `trust-all`: Accept client messages that carry option 82 with giaddr 0.0.0.0, as a snooping switch's insertion gives; without it this router's DHCP server and relay drop them (Teaching model: follows documented behaviour, not compared with real equipment). |
 | `no ip dhcp relay information trust-all` | config | routers | Undo a setting. With `ip`: IP settings; `dhcp`: DHCP; `relay`: DHCP relay agent and server settings; `information`: Relay agent information (DHCP option 82); `trust-all`: Drop them again. |
 
+### Wireless
+
+Configure a wireless station or access point. Use double quotes around SSIDs and passphrases that contain spaces.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `wlan ssid NAME` | config | hosts | Access point settings. With `ssid`: Set the network name. |
+| `wlan channel N` | config | hosts | Set the radio channel |
+| `wlan security open` | config | hosts | Set network security. With `open`: Allow association without a passphrase. |
+| `wlan security wpa2-psk PASSPHRASE` | config | hosts | Require a shared passphrase |
+| `wlan vlan N` | config | hosts | Tag wireless traffic on the Ethernet uplink |
+| `no wlan vlan` | config | hosts | Send wireless traffic untagged on the Ethernet uplink |
+| `wlan hidden` | config | hosts | Omit the SSID from beacons |
+| `no wlan hidden` | config | hosts | Include the SSID in beacons |
+| `wlan range N` | config | hosts | Set the radio range |
+| `wifi range N` | config | hosts | Set the radio range |
+| `wifi ssid NAME` | config | hosts | Station settings. With `ssid`: Choose a network. |
+| `wifi ssid NAME psk KEY` | config | hosts | Station settings. With `ssid`: Choose a network. With `psk`: Use a WPA2 passphrase. |
+| `wifi disconnect` | config | hosts | Clear the selected network |
+| `wireless position X Y` | config | hosts | Radio position. With `position`: Set the device coordinates. |
+| `show wlan` | user, privileged | hosts | Show access point settings |
+| `show wlan clients` | user, privileged | hosts | Show access point settings. With `clients`: List associated stations. |
+| `show wifi` | user, privileged | hosts | Show the station connection |
+| `no wlan ssid` | config | hosts | Remove this access point’s network |
+| `no wlan channel` | config | hosts | Return to channel 1 |
+| `no wlan security` | config | hosts | Use open security |
+| `no wlan range` | config | hosts | Return to the default radio range |
+| `no wifi range` | config | hosts | Use the access point’s radio range |
+| `no wifi ssid` | config | hosts | Clear the selected network |
+| `no wireless position` | config | hosts | Clear the device coordinates |
+
 ## Examples
 
 ### Look at a router: addresses, routes, neighbours, `| json`

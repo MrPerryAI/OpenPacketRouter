@@ -70,7 +70,13 @@ v1.0 is a free, CLI-first teaching simulator. An item is ticked only when its pu
 **H. Release prep**
 - [ ] README quick start (done), CHANGELOG (`CHANGELOG.md`, kept current) and v1.0 release notes (`docs/release-notes-v1.0.md`, draft) (no tag, npm publish or GitHub release: the owner decides) [lead]
 
-**Later, not in v1.0:** the research ideas in `docs/vision.md` (mixed detail levels, device handoff, git-style state, quirk layers), vendor images, wireless.
+**Later, not in v1.0:** the research ideas in `docs/vision.md` (mixed detail levels, device handoff, git-style state, quirk layers), vendor images, full wireless PHY and MAC simulation.
+
+## Wireless
+
+The teaching model covers one infrastructure BSS per access point, channel scanning and beacons, open-system authentication and association, and the WPA2-PSK four-way handshake. The AP bridges associated stations to Ethernet, with optional 802.1Q tagging. Studio shows networks in range and records the wireless exchanges. Unit tests check management and EAPOL-Key frame layouts against the IEEE 802.11 formats and check the key calculations with published vectors.
+
+Radio reach depends on distance and both devices' ranges. The model omits RF propagation beyond range, contention and collisions, 802.11n/ac rates, roaming and CCMP encryption of data traffic.
 
 ## Phase 2: one live network (branch parity/p2-live)
 

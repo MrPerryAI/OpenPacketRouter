@@ -4,6 +4,7 @@
 // family of commands.
 
 import {files} from "./engine-modules.js";
+import {WIRELESS_HANDLERS} from "./wireless.js";
 import * as M from "./model.js";
 import {addr6} from "./engine-modules.js";
 const {parseCidr6, intToIp6, ip6ToInt} = addr6;
@@ -107,6 +108,7 @@ export const HANDLERS = {
   ...UNDO_HANDLERS,
   ...PORTSEC_HANDLERS,
   ...VLAN_HANDLERS,
+  ...WIRELESS_HANDLERS,
   ...CDP_HANDLERS,
   ...PVST_HANDLERS,
   ...L2SEC_HANDLERS,

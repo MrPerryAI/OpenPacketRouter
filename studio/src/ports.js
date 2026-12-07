@@ -59,6 +59,11 @@ export function portsOf(node, spec, {cut = new Set(), shut = new Set(), portStat
       cable: at ? (isObj(at.link[3]) && at.link[3].cable) || "auto" : null, status: "notconnect", led: "off", reason: null, fault: false, cut: false, admin, ...serialOf(spec, ref, at)};
     if (errDisabled.has(name)) return {...row, status: "err-disabled", led: "red", reason: "port security shut the port down (a second MAC address appeared)"};
     if (admin) return {...row, status: "disabled", reason: "shut down (administratively)"};
+    if (row.media === "wireless") {
+      const up = portState(name) === "up";
+      if (node.shutdown?.includes(name)) return {...row, status: "disabled", admin: true, reason: "Radio off"};
+      return {...row, status: up ? "connected" : "down", led: up ? "green" : "off", reason: up ? null : "Radio disconnected"};
+    }
     if (!at) return {...row, reason: "nothing plugged in"};
     if (shut.has(at.index)) return {...row, admin: true, status: "disabled", reason: "shut down (administratively): a shutdown command is set on this port or on the port at the other end"};
     if (cut.has(at.index)) return {...row, cut: true, reason: "cable cut (unplugged in the Studio)"};

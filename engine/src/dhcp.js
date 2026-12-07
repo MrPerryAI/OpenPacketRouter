@@ -311,6 +311,9 @@ export function dhcpClientFrame(node, ifname, f) {
 export function dhcpLinkChange(node, ifname, up) {
   const c = node.dhcpClients && node.dhcpClients.get(ifname);
   if (c && up && node.net.autoDhcp !== false) c.linkUp();
+  if (!up && c?.i.media === "wireless" && c.persistent) {
+    c.gen++; c.deconfigure("wireless disconnected"); c.state = "init";
+  }
 }
 
 /** Start a client on every interface in DHCP mode (called when the node starts, if the network runs its clients by itself). */
@@ -319,7 +322,7 @@ export function startDhcpClients(node) {
     const map = node.dhcpClients ||= new Map();
     if (!map.has(i.name)) map.set(i.name, new Client(node, i, {tries: Infinity, persistent: true}));
     const c = map.get(i.name);
-    if (c.state === "init") c.start();
+    if (c.state === "init" && (i.media !== "wireless" || node.linkUp(i))) c.start();
   }
 }
 
@@ -337,7 +340,7 @@ export function dhcpClientInfo(node) {
 /** True when no cabled client is still working toward an address (all bound, failed or released): warm-up loops stop on it. */
 export function dhcpSettled(net) {
   for (const node of net.nodes.values()) for (const n of [node.l3 || node]) for (const c of n.dhcpClients?.values() || [])
-    if (["discovering", "requesting", "init"].includes(c.state) && (c.i.svi ? c.node.linkUp(c.i) : c.i.link && c.i.link.up !== false)) return false;
+    if (["discovering", "requesting", "init"].includes(c.state) && (c.i.svi || c.i.media === "wireless" ? c.node.linkUp(c.i) : c.i.link && c.i.link.up !== false)) return false;
   return true;
 }
 
@@ -345,7 +348,7 @@ export function dhcpSettled(net) {
 export function dhcpWarmup(net, {max = 10} = {}) {
   if (!net.autoDhcp || ![...net.nodes.values()].some(n => Object.values((n.l3 || n).ifaces).some(i => i.dhcp))) return;   // (nothing starts a clock on a network that has no client)
   net._start();
-  net.run(net.time + max, () => dhcpSettled(net));
+  net.run(net.time + max, () => dhcpSettled(net) && !net.wireless.stations().some(s => ["scanning", "authenticating", "associating", "handshake"].includes(s.state)));
 }
 
 /**

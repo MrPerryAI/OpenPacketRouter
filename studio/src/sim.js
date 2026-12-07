@@ -29,7 +29,7 @@ export function frameKind(f) {
   if (f.type === "bpdu") return "bpdu";
   if (f.type === "lacpdu") return "lacp";
   if (f.type === "arp") return "arp";
-  if (f.type === "lldp") return "lldp";
+  if (f.type === "lldp" || f.type === "802.11") return f.type;
   if (f.type === "cdp" || f.type === "dtp") return f.type;   // neighbour discovery and trunk negotiation (engine/src/cdp.js, dtp.js)
   const p = f.ip;
   if (p.proto === "ospf") return "ospf";
@@ -53,6 +53,7 @@ export function httpAware(f, conns) {
 
 /** One line for a frame, in the engine's trace wording. */
 export function describeFrame(f) {
+  if (f.type === "802.11") return f.payload ? `Data · ${describeFrame(f.payload)}` : f.wifi.summary;
   const tag = f.vlan !== undefined ? ` [VLAN ${f.vlan}]` : "";
   if (f.type === "bpdu") return f.bpdu.tcn ? `STP topology change notice${tag}` : `STP BPDU: root ${f.bpdu.root[1]}, cost ${f.bpdu.cost}${f.bpdu.tc ? ", topology change" : ""}${f.bpdu.tca ? ", change acknowledged" : ""}${tag}`;
   if (f.type === "lacpdu") return `LACPDU: port ${f.lacpdu.actor.port} state 0x${f.lacpdu.actor.state.toString(16)}, partner state 0x${f.lacpdu.partner.state.toString(16)}${tag}`;
@@ -102,7 +103,7 @@ export function tcpRecovery(st, f, where = "") {
 
 /** Seconds the network needs to settle at rest: spanning tree (0 without STP), then OSPF, RIP and LLDP: blocking → listening → learning → forwarding, plus max age. */
 export function convergeTime(spec) {
-  let t = 0;
+  let t = (spec.nodes || []).some(n => n.wifi?.ssid) ? 3.5 : 0;
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.stp) t = Math.max(t, 2 * (n.stp.forwardDelay ?? 15) + (n.stp.maxAge ?? 20) + 1);
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.channels) t = Math.max(t, 6);   // LACP bundles the cables about 3 s after the switches start
   for (const n of spec.nodes || []) { if (n.ospf) t = Math.max(t, 50); if (n.rip || n.ripng) t = Math.max(t, 40); if (n.lldp) t = Math.max(t, 3); if (n.cdp || n.model) t = Math.max(t, n.model === "IP-PHONE" ? 7 : 3); if (n.kind === "switch" && (n.model || Object.values(n.vlans || {}).some(c => c.mode && !c.nonegotiate))) t = Math.max(t, 6); }   // adjacencies, first RIP updates, first LLDPDUs
@@ -156,6 +157,8 @@ export function snapshotDevices(net) {
       if (n.aclHits) out[n.name].aclHits = {...n.aclHits};
     }
   }
+  for (const station of net.wireless.stations()) out[station.node].wifi = station;
+  for (const ap of net.wireless.aps()) out[ap.node].wlan = ap;
   for (const n of net.nodes.values()) if (n.lldp && out[n.name]) out[n.name].lldp = n.lldp.neighbors();
   return out;
 }
@@ -188,6 +191,8 @@ export function portStates(net) {
   const out = {};
   for (const n of net.nodes.values()) if (n.kind === "switch") for (const p of Object.keys(n.ifaces))
     out[`${n.name}:${p}`] = n.blocked.has(p) ? "blocked" : n.stp && n.stp.ports.get(p) ? n.stp.ports.get(p).state : "forwarding";
+  for (const station of net.wireless.stations()) out[`${station.node}:${station.iface}`] = station.state === "associated" ? "up" : "disabled";
+  for (const ap of net.wireless.aps()) out[`${ap.node}:Wlan0`] = ap.state === "up" ? "up" : "disabled";
   return out;
 }
 
@@ -217,14 +222,15 @@ export function simulate(spec, actions, {cut = [], maxSteps = MAX_STEPS} = {}) {
   const net = loadSpec(spec, {autoDhcp: !actions.some(a => a && a.do === "dhcp")}); cutLinks(net, cut); countAclHits(net);
   const va = validateActions(actions, spec);
   if (!va.ok) throw new SpecError("actions", va.errors);
+  if (net.wireless.stations().some(s => s.ssid)) net.run(3.5);
   dhcpWarmup(net);
   const steps = [], tcpState = new Map(), httpConns = new Set(); let traceAt = 0, current = 0, truncated = false;
   const notes = () => { const n = net.trace.slice(traceAt); traceAt = net.trace.length; return n; };
-  net.taps = new Set([(node, ifname, f) => {
+  net.taps = new Set([(node, ifname, f, air) => {
     if (steps.length >= maxSteps) { truncated = true; return; }
-    const i = node.ifaces[ifname], peer = i.peer;
-    steps.push({i: steps.length, action: current, t: net.time, arrive: net.time + i.link.delay, link: i.link.id,
-      from: node.name, fromIf: ifname, to: peer.node.name, toIf: peer.name, desc: describeFrame(f) + tcpRecovery(tcpState, f, `${node.name}/${ifname}`), kind: httpAware(f, httpConns),
+    const i = node.ifaces[ifname], peer = air ? air.peer : i.peer;
+    steps.push({i: steps.length, action: current, t: net.time, arrive: net.time + (air?.delay ?? i.link.delay), link: i.link?.id,
+      from: node.name, fromIf: ifname, to: peer?.node.name ?? `Channel ${f.wifi.channel}`, toIf: peer?.name ?? "", desc: describeFrame(f) + tcpRecovery(tcpState, f, `${node.name}/${ifname}`), kind: httpAware(f, httpConns),
       vlan: f.vlan, notes: notes(), state: snapshotDevices(net), cli: cliSnapshot(net, spec),
       /* === map visuals === */ frame: cloneFrame(f)});   // tables as they are when the frame leaves
   }]);

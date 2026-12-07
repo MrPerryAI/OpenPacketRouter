@@ -184,6 +184,16 @@ A node key `"model"` gives a device a real box's fixed set of ports, with indust
 - **CLI.** `model` is fixed hardware, not configuration, so it has no command (and `cli/test/roundtrip.test.js` replays a model device onto a blank device of the same model). `show running-config` names it in a comment line (`! hardware model S24 (fixed ports; not a command)`), leaves out the empty blocks of ports nobody configured, and prints `mdix auto` / `no mdix auto` only when the device differs from its model's default. The CLI accepts `fa0/1`, `Gi0/1`, `g1/0/24`, `s0/1/0` for the full names, and `interface range fa0/1 - 12`; `show interfaces status` lists every port.
 - **Not covered:** Linux validators and the Linux/FRR/OpenWrt renderers do not support model port names (they contain `/`; Linux interface names cannot).
 
+## Wireless
+
+Use a host with model `AP` for an access point, or add `wlan` to a generic host. Specify `wlan: {ssid, channel, security, hidden?, vlan?}`. An SSID is 1 to 32 UTF-8 bytes. Channels are 1 through 11, 36, 40, 44 and 48. Security is `"open"` or `{"wpa2psk": "passphrase"}` with 8 to 63 printable ASCII characters. A hidden network leaves its name out of beacons and responds to a probe for its exact SSID.
+
+The AP bridges traffic through `Ethernet0`. A generic AP can use its first cabled Ethernet interface when `Ethernet0` is uncabled. With `wlan.vlan` (1 through 4094), the AP tags traffic sent to the wire and accepts frames tagged with that VLAN. Use `shutdown: ["Wlan0"]` to turn the radio off.
+
+A host with model `WPC` or `WLAPTOP` has a `Wlan0` interface. A generic host gains the interface when it has `wifi`. Set `wifi: {ssid, psk?}` to select a network or `wifi: {}` to leave the station unconfigured. Set `ifaces.Wlan0` to `"dhcp"` or a static address to use IPv4.
+
+Distances are in metres. Set `layout` at the top level with node names mapped to `{x, y}`, or set a node's `pos: [x, y]`. A device without coordinates starts at the origin. In Studio, moving a device sets its position from the map. The AP has a default `range` of 40 m. A station may set its own `range` to limit the connection further.
+
 ## Actions
 
 A JSON array. Each action starts from a cold network (ARP caches and switch MAC tables flushed), so its

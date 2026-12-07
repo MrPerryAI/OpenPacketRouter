@@ -1,6 +1,7 @@
 // show running-config: the commands that rebuild the model when replayed in configuration mode.
 // cli/test/roundtrip.test.js replays this for every device of every spec in the repository.
 
+import {wirelessLines} from "./wireless.js";
 import {numberedRuleText} from "./classic.js";
 import * as M from "./model.js";
 import {formatVlanList, prefixToMask} from "./types.js";
@@ -30,7 +31,7 @@ function ripTimerLines(t, split) {
 }
 
 export function configLines(model, {kind, ports}) {
-  const out = [`hostname ${M.hostname(model)}`, "!", ...managementLines(model)];
+  const out = [`hostname ${M.hostname(model)}`, "!", ...managementLines(model), ...wirelessLines(model)];
   const sw = kind === "switch";
 
   if (sw && M.fdb(model)["mac-aging-time"] !== undefined) out.push(`mac address-table aging-time ${M.fdb(model)["mac-aging-time"]}`, "!");

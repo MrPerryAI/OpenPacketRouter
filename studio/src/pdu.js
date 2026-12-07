@@ -32,6 +32,16 @@ const macNote = m => typeof m !== "string" ? "" : m.toLowerCase() === "ff:ff:ff:
 /** The layer cards of a step: [{layer: 1..7, id, title, rows, text?}] — only the layers the frame has. */
 export function decodeStep(st, spec) {
   const f = st.frame, out = [], link = spec && spec.links[st.link];
+  if (f?.type === "802.11") {
+    const {summary, channel, addr1, addr2, addr3, seq, status, reason, transaction, ssid} = f.wifi;
+    const rows = [["Subtype", summary], ["Receiver", addr1], ["Transmitter", addr2], ["Address 3", addr3], ["Sequence", seq],
+      ["SSID", ssid], ["Authentication transaction", transaction], ["Status code", status], ["Reason code", reason]];
+    return [
+      {layer: 1, id: "l1", title: "Layer 1 · Radio", rows: [["Channel", channel], ["Sent on", `${st.from}:${st.fromIf}`]]},
+      {layer: 2, id: "l2", title: "Layer 2 · 802.11", rows: rows.filter(([, value]) => value !== undefined)},
+      ...(f.payload ? decodeStep({...st, frame: f.payload}, spec).filter(layer => layer.layer > 2) : []),
+    ];
+  }
   const l1 = [["Sent on", `${st.from}:${st.fromIf}`], st.lost ? ["Lost on arrival at", `${st.to}:${st.toIf} (the frame never reached it)`] : ["Received on", `${st.to}:${st.toIf}`], ["Cable", link ? `${link[0]} — ${link[1]}` : `cable ${st.link}`],
     ["Propagation delay", link ? `${link[2] ?? 1} ms` : `${((st.arrive - st.t) * 1000).toFixed(1)} ms`]];
   if (link && link[3]) l1.push(["Link shaping", flatText(link[3])]);

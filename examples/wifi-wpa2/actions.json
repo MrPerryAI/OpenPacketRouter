@@ -1,0 +1,4 @@
+[
+  {"do": "ping", "src": "Laptop", "dst": "10.20.0.1"},
+  {"do": "ping", "src": "Guest", "dst": "10.20.0.1"}
+]

@@ -55,6 +55,11 @@ function l4Lines(i, side) {
 
 /** Layer-by-layer processing of one frame at its sender (`out`) and at its receiver (`in`). */
 export function processing(f, {from = "?", to = "?", fromKind = "host", toKind = "host", lost = false, fromIf = "", toIf = ""} = {}) {
+  if (f?.type === "802.11") {
+    return {out: [L(1, "Layer 1 · Physical", [`${from} transmits on channel ${f.wifi.channel}.`]),
+      L(2, "Layer 2 · Data link", [f.wifi.summary])],
+    in: toIf ? [L(1, "Layer 1 · Physical", [`${to} receives the frame on ${toIf}.`])] : []};
+  }
   const out = [], inn = [];
   const i = f ? inner(f) : null;
   const eth = f && f.type !== "hdlc" && f.type !== "ppp";

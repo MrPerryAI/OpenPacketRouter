@@ -602,6 +602,22 @@ try {
   const pc2 = await winOf("PC2");
   check(await pc2.getByRole("button", {name: "Terminal"}).getAttribute("aria-disabled") === "true" && /console cable/.test(await pc2.getByRole("button", {name: "Terminal"}).getAttribute("title")), "Terminal is disabled with a tooltip when the PC has no console cable");
   await pc2.getByRole("button", {name: "Close PC2"}).click();
+  await page.goto(BASE + "?lab=wifi-wpa2"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await page.evaluate(() => window.studio.advance(4));
+  const guest = await winOf("Guest");
+  await guest.getByRole("button", {name: "Wireless", exact: true}).click();
+  check(await guest.getByRole("status").filter({hasText: "Wrong passphrase"}).count() === 1 &&
+    await guest.getByRole("button", {name: "Classroom Wi-Fi", exact: true}).count() === 1, "Wireless lists the network and explains a wrong passphrase");
+  await guest.getByLabel("Passphrase").fill("classroom-26");
+  await guest.getByRole("button", {name: "Connect", exact: true}).click();
+  await page.evaluate(() => window.studio.advance(0.25));
+  check(await guest.getByRole("status").filter({hasText: "Connected"}).count() === 1 &&
+    await page.locator("#map .wireless-link:not(.down)").count() === 2, "Guest can join from the Wireless tool and both links show as connected");
+  await guest.getByRole("button", {name: "Close Guest"}).click();
+  await page.evaluate(() => window.studio.select("AP1"));
+  check(await page.locator("#map .wireless-range").count() === 1, "The map shows range for the selected AP");
+  await page.evaluate(() => window.studio.moveNode("Guest", {x: 750, y: 490}));
+  check(await page.locator('#map .wireless-link.down[aria-label*="Guest"]').count() === 1, "Moving Guest out of range changes the link state");
   // engine labs: a wrong cable shows red port lights with the engine's reason; the serial line is drawn with its DCE mark
   await page.goto(BASE + "?lab=cables-lab"); await page.waitForFunction(() => document.body.dataset.ready === "1");
   check(await page.$$eval(".port-dot.fault", d => d.length) === 2 && /wrong cable: .*needs straight-through/.test(await page.$eval(".port-dot.fault title", t => t.textContent)), "a link down for a wrong cable has red port lights with the engine's reason");

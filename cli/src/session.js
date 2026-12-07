@@ -594,14 +594,16 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     const rawWords = text.split(/\s+/);
     const literalPipe = rawWords.at(-1) === "|" && rawWords.length >= 2 &&
       walk(cmdsFor(s.mode), rawWords, ctx()).live?.some(({c}) => c.tokens.length === rawWords.length && c.tokens.at(-1).type?.allowKeywordAtEnd);
-    let [cmdText, ...pipes] = isTail || literalPipe ? [text] : splitPipes(text);
+    const quotedWireless = CONFIG_MODES.has(s.mode) && /^(?:wl\w*|wi\w*)\s/i.test(text) && text.includes('"');
+    const wirelessWords = quotedWireless && text.match(/"(?:[^"\\]|\\.)*"|\S+/g);
+    let [cmdText, ...pipes] = isTail || literalPipe || quotedWireless ? [text] : splitPipes(text);
     // A literal tail (classic: access-list remark TEXT) keeps spaces and punctuation, including pipe characters.
     const words0 = cmdText.trim().split(/\s+/);
     const literalIn = m => CONFIG_MODES.has(s.mode) && !isTail && walk(cmdsFor(m), words0, ctx()).live?.find(({c}) => c.tokens.at(-1)?.type?.literal);
     const literal = literalIn(s.mode) || (s.mode !== "config" && literalIn("config"));
     const rawTail = literal && [...text.matchAll(/\S+/g)][literal.c.tokens.length - 1];
     if (rawTail) { cmdText = text; pipes = []; }
-    const wordsOf = isTail ? tail.slice(1) : cmdText.trim().split(/\s+/);
+    const wordsOf = isTail ? tail.slice(1) : wirelessWords || cmdText.trim().split(/\s+/);
     const sp = split(wordsOf), mode = sp.mode, words = joinRange(sp.words);
     const offset = wordsOf.length - sp.words.length;
     if (configurationFile && !CONFIG_MODES.has(mode)) return {output: "% Use configuration commands only", changed: null};

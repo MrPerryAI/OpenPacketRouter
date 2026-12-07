@@ -1,6 +1,7 @@
 // Show handlers. Each returns {text, json}: `| json` prints json, so every show command has a JSON form by
 // construction. ctx: {model, kind, ports, device, backend, state()}.
 
+import {WIRELESS_SHOWS} from "./wireless.js";
 import * as M from "./model.js";
 import {runningConfig, ruleText} from "./render.js";
 import {numberedRuleText} from "./classic.js";
@@ -49,6 +50,7 @@ export const SHOWS = {
   ...INVENTORY_SHOWS,
   ...PORTSEC_SHOWS,
   ...VLAN_SHOWS,
+  ...WIRELESS_SHOWS,
   ...CDP_SHOWS,
   ...PVST_SHOWS,
   ...L2SEC_SHOWS,

@@ -24,6 +24,8 @@ import {isBuiltinVlan, VLAN_STATES} from "./vlandb.js";
 import {DTP_MODES} from "./dtp.js";
 import {MODELS, modelNames, modelPorts, nodeModelPorts} from "./models.js";
 
+import {CHANNELS, RADIO, textBytes} from "./wireless-frames.js";
+
 export const SPEC_VERSION = 1;
 export const RESULT_FORMAT = "openpacketrouter.result/1";
 
@@ -41,10 +43,48 @@ export const nodeKeys = kind => [...NODE_KEYS.common, ...(NODE_KEYS[kind] || [])
 /** Causes that can err-disable a port (and be listed in a node's errdisable.recovery). A feature that err-disables ports adds its cause here. */
 export const ERRDISABLE_CAUSES = ["psecure-violation", "bpduguard", "dhcp-rate-limit", "arp-inspection"];
 export function registerNodeKeys(kind, keys) { (NODE_KEYS[kind] ||= []).push(...keys); }
+registerNodeKeys("host", ["wlan", "wifi", "range", "pos"]);
 
 /** "FastEthernet0/1-FastEthernet0/24, GigabitEthernet0/1-GigabitEthernet0/2" style summary of a model's ports, for messages. */
 const portSummary = model => { const ps = modelPorts(model); return ps.length > 6 ? `${ps.length} ports, ${ps[0].name} to ${ps[ps.length - 1].name}` : ps.map(x => x.name).join(", "); };
 const isObj = x => x !== null && typeof x === "object" && !Array.isArray(x);
+function checkWireless(n, path, err) {
+  const fail = (key, message) => err(`${path}.${key}`, message);
+  const ssid = s => typeof s === "string" && textBytes(s).length >= 1 && textBytes(s).length <= 32;
+  const passphrase = s => typeof s === "string" && /^[ -~]{8,63}$/.test(s);
+  const hasRadio = nodeModelPorts(n).some(p => p.name === RADIO && p.media === "wireless");
+  if (n.kind !== "host" && ["wifi", "wlan", "range", "pos"].some(k => n[k] !== undefined))
+    return fail("kind", "Wireless settings are for hosts and access points.");
+  if (n.wlan !== undefined && n.wifi !== undefined) fail("wifi", "Choose access point settings or station settings for this radio.");
+  if (n.wlan !== undefined) {
+    if (!hasRadio || (n.model && n.model !== "AP")) fail("wlan", "An access point needs an AP radio and an Ethernet port.");
+    const w = n.wlan;
+    if (!isObj(w)) fail("wlan", "Enter an SSID, channel and security setting.");
+    else {
+      if (!ssid(w.ssid)) fail("wlan.ssid", "An SSID must be 1 to 32 bytes.");
+      if (!CHANNELS.includes(w.channel)) fail("wlan.channel", "Choose a channel from 1 to 11, 36, 40, 44 or 48.");
+      if (w.security !== "open" && !(isObj(w.security) && Object.keys(w.security).length === 1 && passphrase(w.security.wpa2psk)))
+        fail("wlan.security", "Choose open security or a WPA2 passphrase of 8 to 63 printable ASCII characters.");
+      if (w.hidden !== undefined && typeof w.hidden !== "boolean") fail("wlan.hidden", "Hidden must be true or false.");
+      if (w.vlan !== undefined && !(Number.isInteger(w.vlan) && w.vlan >= 1 && w.vlan <= 4094)) fail("wlan.vlan", "Choose a VLAN from 1 to 4094.");
+      for (const key of Object.keys(w)) if (!["ssid", "channel", "security", "hidden", "vlan"].includes(key)) fail(`wlan.${key}`, "Unknown access point setting.");
+    }
+  }
+  if (n.wifi !== undefined) {
+    if (!hasRadio || n.model === "AP") fail("wifi", "This station needs a wireless network interface.");
+    if (!isObj(n.wifi)) fail("wifi", "Enter an SSID and an optional passphrase.");
+    else {
+      if (n.wifi.ssid !== undefined && n.wifi.ssid !== "" && !ssid(n.wifi.ssid)) fail("wifi.ssid", "An SSID must be 1 to 32 bytes.");
+      if (n.wifi.psk !== undefined && typeof n.wifi.psk !== "string") fail("wifi.psk", "Enter the passphrase as text.");
+      if (n.wifi.psk !== undefined && n.wifi.ssid === undefined) fail("wifi.ssid", "Enter an SSID to use a passphrase.");
+      for (const key of Object.keys(n.wifi)) if (!["ssid", "psk"].includes(key)) fail(`wifi.${key}`, "Unknown station setting.");
+    }
+  }
+  if (hasRadio && n.media?.[RADIO] !== undefined) fail(`media.${RADIO}`, "The wireless interface has fixed media.");
+  if (n.range !== undefined && !(Number.isFinite(n.range) && n.range > 0)) fail("range", "Range must be a positive number of metres.");
+  if (n.pos !== undefined && !(Array.isArray(n.pos) && n.pos.length === 2 && n.pos.every(Number.isFinite))) fail("pos", "Enter two finite coordinates in metres.");
+}
+
 const IP_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 const isIp = s => typeof s === "string" && IP_RE.test(s) && s.split(".").every(o => +o <= 255);
 const isCidr = s => { if (typeof s !== "string") return false; const [ip, p, ...rest] = s.split("/");
@@ -404,7 +444,9 @@ export function validateSpec(spec) {
   if (!isObj(spec)) { err("$", "a spec must be a JSON object"); return {ok: false, errors, warnings}; }
   if (spec.version !== undefined && spec.version !== SPEC_VERSION)
     err("$.version", `unsupported spec version ${JSON.stringify(spec.version)} (this engine reads version ${SPEC_VERSION})`);
-  for (const k of Object.keys(spec)) if (!["version", "name", "about", "nodes", "links", "consoles"].includes(k)) warn(`$.${k}`, `unknown top-level key "${k}" (ignored)`);
+  for (const k of Object.keys(spec)) if (!["version", "name", "about", "nodes", "links", "consoles", "layout"].includes(k)) warn(`$.${k}`, `unknown top-level key "${k}" (ignored)`);
+  if (spec.layout !== undefined && (!isObj(spec.layout) || Object.values(spec.layout).some(p => !Number.isFinite(p?.x) || !Number.isFinite(p?.y))))
+    err("$.layout", "Layout entries need finite x and y coordinates.");
   if (!Array.isArray(spec.nodes)) err("$.nodes", "nodes must be an array");
   if (!Array.isArray(spec.links)) err("$.links", "links must be an array");
 
@@ -426,18 +468,20 @@ export function validateSpec(spec) {
     const dup = ifaces.has(n.name);
     if (dup) err(`${p}.name`, `duplicate node name "${n.name}"`);
     if (!KINDS.includes(n.kind)) return err(`${p}.kind`, `node "${n.name}": kind must be one of ${KINDS.join(", ")}`);
+    checkWireless(n, p, err);
     let mp = [];   // the ports of the node's hardware model (models.js): they exist from the start, cabled or not
     if (n.model !== undefined) {
       if (typeof n.model !== "string" || !MODELS[n.model]) err(`${p}.model`, `node "${n.name}": model must be one of ${modelNames().map(m => `"${m}"`).join(", ")}, not ${JSON.stringify(n.model)}`);
       else if (MODELS[n.model].kind !== n.kind) err(`${p}.model`, `node "${n.name}": model ${n.model} is a ${MODELS[n.model].kind}, and this node is a ${n.kind} (models for a ${n.kind}: ${modelNames(n.kind).join(", ") || "none"})`);
       else mp = modelPorts(n.model).map(x => x.name);
     }
-    const hasPort = pn => mp.includes(pn) || (Array.isArray(spec.links) ? spec.links : []).some(l => Array.isArray(l) && l.slice(0, 2).includes(`${n.name}:${pn}`));
+    const fixed = nodeModelPorts(n).map(port => port.name);
+    const hasPort = pn => fixed.includes(pn) || (Array.isArray(spec.links) ? spec.links : []).some(l => Array.isArray(l) && l.slice(0, 2).includes(`${n.name}:${pn}`));
     const names = [...new Set([...Object.keys(isObj(n.ifaces) ? n.ifaces : {}), ...(n.kind !== "switch" ? [...Object.keys(isObj(n.ifaces6) ? n.ifaces6 : {}), ...(Array.isArray(n.slaac) ? n.slaac.filter(x => typeof x === "string") : []), ...Object.keys(isObj(n.ra) ? n.ra : {})] : [])])];   // ifaces6 names count too
     // "eth0.10" is an 802.1Q subinterface of eth0: eth0 exists (and is what gets cabled) even if it has no address
     const subifs = new Set(n.kind === "switch" ? [] : names.filter(x => SUBIF_RE.test(x)));
     const parents = [...subifs].map(x => x.match(SUBIF_RE)[1]);
-    if (!dup) ifaces.set(n.name, {kind: n.kind, ifaces: new Set([...names.filter(x => !subifs.has(x)), ...parents, ...mp]), virtual: new Set(n.kind === "switch" ? names : subifs), model: mp.length ? n.model : null});
+    if (!dup) ifaces.set(n.name, {kind: n.kind, ifaces: new Set([...names.filter(x => !subifs.has(x)), ...parents, ...fixed]), virtual: new Set(n.kind === "switch" ? names : subifs), model: mp.length ? n.model : null});
     if (mp.length && n.kind !== "switch") for (const x of [...names.filter(x => !subifs.has(x)), ...parents]) if (!mp.includes(x))
       err(`${p}.ifaces.${x}`, `node "${n.name}": "${x}" is not a port of model ${n.model} (its ports: ${portSummary(n.model)})`);
     if (n.model === "IP-PHONE" && names.length) err(`${p}.ifaces`, `node "${n.name}": an IP phone takes no interfaces: its address always comes from DHCP in the voice VLAN it learns from the switch's CDP (engine/src/phone.js)`);
@@ -1000,6 +1044,7 @@ export function runActions(spec, actions, {trace = false} = {}) {
   const net = loadSpec(spec, {autoDhcp: !(Array.isArray(actions) && actions.some(a => a && a.do === "dhcp"))});
   const va = validateActions(actions, spec);
   if (!va.ok) throw new SpecError("actions", va.errors);
+  if (actions[0]?.at === undefined && net.wireless.stations().some(s => s.ssid)) net.run(0.2);
   dhcpWarmup(net);
   const out = [];
   // Port mirroring: the frames that leave each monitor port, in order, as "A:eth0>B:eth0 icmp 8" (validate/span compares them with tcpdump).

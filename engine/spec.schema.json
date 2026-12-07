@@ -9,6 +9,7 @@
     "version": {"const": 1},
     "name": {"type": "string"},
     "about": {"type": "string"},
+    "layout": {"type": "object", "additionalProperties": {"type": "object", "required": ["x", "y"], "properties": {"x": {"type": "number"}, "y": {"type": "number"}}}},
     "nodes": {"type": "array", "items": {"$ref": "#/$defs/node"}},
     "links": {"type": "array", "items": {"$ref": "#/$defs/link"}},
     "consoles": {"type": "array", "description": "Console cables, [from, to]: a PC (host or server) to a router or switch. They carry no frames (engine/src/cable.js).", "items": {"type": "array", "prefixItems": [{"type": "string"}, {"type": "string"}], "minItems": 2, "maxItems": 2}}
@@ -184,6 +185,15 @@
     "node": {
       "type": "object", "required": ["name", "kind"],
       "properties": {
+        "wlan": {"type": "object", "required": ["ssid", "channel", "security"], "additionalProperties": false, "properties": {
+          "ssid": {"type": "string", "minLength": 1, "maxLength": 32},
+          "channel": {"enum": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 36, 40, 44, 48]},
+          "security": {"oneOf": [{"const": "open"}, {"type": "object", "required": ["wpa2psk"], "additionalProperties": false, "properties": {"wpa2psk": {"type": "string", "pattern": "^[ -~]{8,63}$"}}}]},
+          "hidden": {"type": "boolean"}, "vlan": {"type": "integer", "minimum": 1, "maximum": 4094}
+        }},
+        "wifi": {"type": "object", "additionalProperties": false, "properties": {"ssid": {"type": "string", "maxLength": 32}, "psk": {"type": "string"}}, "dependentRequired": {"psk": ["ssid"]}},
+        "range": {"type": "number", "exclusiveMinimum": 0},
+        "pos": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}},
         "name": {"type": "string", "pattern": "^[^:]+$"},
         "hostname": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]*$", "description": "Configurable CLI hostname. The node name remains its topology identifier."},
         "kind": {"enum": ["switch", "router", "host", "server"]},
@@ -193,7 +203,7 @@
         "flash": {"$ref": "#/$defs/files", "description": "Router or switch flash contents. An empty map means the drive is empty."},
         "shutdown": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}, "description": "interfaces turned off by the administrator (a switch: VLAN interfaces and port-channels; a switch's ports use blocked)"},
         "descriptions": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1, "pattern": "^[^\\r\\n]+$"}, "description": "one-line notes per interface; no behaviour"},
-        "model": {"type": "string", "description": "A hardware model with fixed ports (S8, S24, L3-24, R2, R4, PC, LAPTOP, SERVER, IP-PHONE; engine/src/models.js). Its ports exist from the start, cabled or not, with the standard names (FastEthernet0/1, GigabitEthernet0/1, Serial0/1/0); an uncabled port is notconnect. Its autoMdix default applies unless the node says otherwise"},
+        "model": {"type": "string", "description": "A hardware model with fixed ports (S8, S24, L3-24, R2, R4, PC, LAPTOP, WPC, WLAPTOP, AP, SERVER, IP-PHONE; engine/src/models.js). Its ports exist from the start, cabled or not, with the standard names (FastEthernet0/1, GigabitEthernet0/1, Serial0/1/0); an uncabled port is notconnect. Its autoMdix default applies unless the node says otherwise"},
         "autoMdix": {"type": "boolean", "description": "true: this device's ports adapt to the cable, so a straight or crossover copper cable works either way (default false; for a node with a model, the model's default: true on switches and routers)"},
         "ethernet": {"type": "object", "additionalProperties": {"type": "object", "minProperties": 1, "additionalProperties": false,
           "properties": {"speed": {"enum": [10, 100, 1000]}, "duplex": {"enum": ["half", "full"]}}}},

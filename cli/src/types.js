@@ -151,6 +151,12 @@ export const TYPES = {
     complete: ctx => ctx.ports(),
   },
   "acl-endpoint": {hint: "any|HOST|PREFIX[:PORT]", help: "who: any, one address, or a prefix; tcp/udp may add :PORT or :LOW-HIGH", test: s => aclEndpoint(s) !== null},
+  "wireless-text": {
+    hint: "TEXT", help: "Use double quotes if the text contains spaces", allowKeywordAtEnd: true,
+    test: s => { if (!s.startsWith('"')) return !s.includes('"'); try { return typeof JSON.parse(s) === "string"; } catch { return false; } },
+    normalize: s => s.startsWith('"') ? JSON.parse(s) : s,
+  },
+  "wireless-number": {hint: "NUMBER", help: "A number in metres", test: s => /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(s) && Number.isFinite(+s), normalize: Number},
   "port": {...uint(1, 65535), help: "Port number"},
   "http-path": {hint: "/PATH", help: "URL path, like /about", test: s => /^\/[^\s%]*$/.test(s)},
   "page-text": {hint: "TEXT", help: "Page text in one word: write spaces as %20 and line breaks as %0A", test: s => { try { decodeURIComponent(s); return s.length > 0; } catch { return false; } }},

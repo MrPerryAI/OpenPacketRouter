@@ -104,3 +104,4 @@ One lab per topic, in course order. Each has a start project, a guide with tasks
 | [Serial WAN](serial-wan.md) | Two routers over a serial line: clock rate, HDLC/PPP, OSPF, a console cable. |
 | [Switch front panel](switch-hardware.md) | Read port states and configure a range of ports on a 24-port switch. |
 | [Voice VLAN: an IP phone with a PC behind it](voice-vlan.md) | One switch port, two VLANs: the phone learns its voice VLAN from CDP and is tagged, the PC behind it is untagged. |
+| [Wireless with WPA2 and DHCP](wifi-wpa2.md) | Follow a successful WPA2 handshake and see what happens when a station uses the wrong passphrase. |
