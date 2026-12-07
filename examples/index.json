@@ -675,6 +675,14 @@
    "spec": "wifi-wpa2/spec.json",
    "actions": "wifi-wpa2/actions.json",
    "readme": "wifi-wpa2/README.md"
+  },
+  {
+   "id": "ap-on-vlan",
+   "name": "Access point on a VLAN",
+   "about": "An access point carries its wireless network on VLAN 20 over a trunk. Wireless clients get a DHCP address from that VLAN's pool.",
+   "spec": "ap-on-vlan/spec.json",
+   "actions": "ap-on-vlan/actions.json",
+   "readme": "ap-on-vlan/README.md"
   }
  ]
 }

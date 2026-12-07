@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "name": "Access point on a VLAN",
+  "about": "AP1 bridges the Staff network onto VLAN 20 over a trunk. Router R serves DHCP for VLAN 10 (wired) and VLAN 20 (wireless) from subinterfaces.",
+  "nodes": [
+    {"name": "R", "kind": "router", "ifaces": {"eth0": null, "eth0.10": "10.0.10.1/24", "eth0.20": "10.0.20.1/24"},
+     "services": {
+       "dhcp": {"name": "WIRED", "range": ["10.0.10.100", "10.0.10.110"], "router": "10.0.10.1",
+                "pools": [{"name": "STAFF-WIFI", "range": ["10.0.20.100", "10.0.20.110"], "router": "10.0.20.1"}]}}},
+    {"name": "SW1", "kind": "switch",
+     "vlans": {"p1": {"trunk": [10, 20], "native": 1}, "p2": {"trunk": [10, 20], "native": 1}, "p3": {"access": 10}}},
+    {"name": "AP1", "kind": "host", "model": "AP", "wlan": {"ssid": "Staff", "channel": 6, "security": {"wpa2psk": "staff-vlan-20"}, "vlan": 20}},
+    {"name": "Desk", "kind": "host", "ifaces": {"eth0": "dhcp"}},
+    {"name": "Laptop", "kind": "host", "model": "WLAPTOP", "ifaces": {"Wlan0": "dhcp"}, "wifi": {"ssid": "Staff", "psk": "staff-vlan-20"}}
+  ],
+  "layout": {
+    "R": {"x": 20, "y": 20}, "SW1": {"x": 60, "y": 20}, "AP1": {"x": 100, "y": 20},
+    "Desk": {"x": 60, "y": 60}, "Laptop": {"x": 110, "y": 45}
+  },
+  "links": [["R:eth0", "SW1:p1"], ["AP1:Ethernet0", "SW1:p2"], ["Desk:eth0", "SW1:p3"]]
+}

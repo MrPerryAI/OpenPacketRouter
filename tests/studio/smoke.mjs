@@ -618,6 +618,9 @@ try {
   check(await page.locator("#map .wireless-range").count() === 1, "The map shows range for the selected AP");
   await page.evaluate(() => window.studio.moveNode("Guest", {x: 750, y: 490}));
   check(await page.locator('#map .wireless-link.down[aria-label*="Guest"]').count() === 1, "Moving Guest out of range changes the link state");
+  await page.goto(BASE + "?lab=ap-on-vlan"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await page.evaluate(() => window.studio.advance(8));
+  check(await page.locator("#map .wireless-link:not(.down)").count() === 1 && await page.evaluate(() => (window.studio.liveNetwork().nodes.get("Laptop").ifaces.Wlan0.ip || "").startsWith("10.0.20.")), "AP on a VLAN: Laptop joins Staff and gets a VLAN 20 address");
   // new wireless devices from the palette, and the access point's settings tab
   await page.goto(BASE); await page.waitForFunction(() => document.body.dataset.ready === "1");
   await page.selectOption('select[data-model="host"]', "AP"); await page.evaluate(() => window.studio.addDevice("host"));
