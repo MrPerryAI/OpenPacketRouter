@@ -7,6 +7,10 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 ## Unreleased (v1.0 candidate)
 
+### Desktop terminal and error text
+
+- The desktop Terminal header and README now say what happens: the terminal works on a copy of the current Studio network, changes there (including write memory) are discarded when the window closes, and the project is edited in Studio. File and terminal errors start with what could not be done.
+
 ### Studio files menu and lab guides
 
 - The Export menu is now **Network and actions files** with **Download network (JSON)**, **Download network (YAML)** and **Download actions (JSON)** beside the two open commands. The replace dialog says what is lost. The bottleneck lab's queue experiment is a numbered list, and the voice VLAN, serial WAN and lab index texts name the limits of the model once in plain words.

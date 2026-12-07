@@ -124,7 +124,7 @@ function checkSpec(spec) {
 
 async function snapshot() {
   const result = await askStudio("snapshot");
-  if (!result || typeof result.json !== "string" || Buffer.byteLength(result.json) > MAX_FILE) throw new Error("Studio could not supply a project snapshot.");
+  if (!result || typeof result.json !== "string" || Buffer.byteLength(result.json) > MAX_FILE) throw new Error("Could not open Terminal for this network. Check the project for errors and try again.");
   const spec = JSON.parse(result.json);
   checkSpec(spec);
   return {spec};

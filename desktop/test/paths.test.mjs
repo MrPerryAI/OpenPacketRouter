@@ -92,7 +92,7 @@ test("a one-file project is written whole and read back as the same text", () =>
     writeProjectFile(file, project);
     assert.deepEqual(readProjectFile(file), {bundled: true, text: project});
     assert.deepEqual(fs.readdirSync(dir), ["lab.opr"]);   // no actions sidecar, no temporary file left
-    assert.throws(() => writeProjectFile(file, "{}"), /did not supply a project file/);
+    assert.throws(() => writeProjectFile(file, "{}"), /Could not save this project/);
     assert.equal(fs.readFileSync(file, "utf8"), project);   // a refused write keeps the old file
   } finally { fs.rmSync(dir, {recursive: true, force: true}); }
 });

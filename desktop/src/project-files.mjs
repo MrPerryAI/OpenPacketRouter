@@ -7,7 +7,7 @@ export const PROJECT_FORMAT = "opr-project";
 
 function readText(file) {
   const stat = fs.statSync(file);
-  if (!stat.isFile() || stat.size > MAX_FILE) throw new Error("Choose a regular file no larger than 24 MiB.");
+  if (!stat.isFile() || stat.size > MAX_FILE) throw new Error("Could not open this file. Choose a file no larger than 24 MiB.");
   return fs.readFileSync(file, "utf8");
 }
 
@@ -27,10 +27,10 @@ export function readProjectFile(file) {
 
 /** Write one project file (the text Studio produced with projectToFile) through a temporary file, so a failure keeps the old one. */
 export function writeProjectFile(file, contents) {
-  if (typeof contents !== "string" || Buffer.byteLength(contents) > MAX_FILE) throw new Error("Project files must be no larger than 24 MiB.");
-  if (!isProject(contents)) throw new Error("Studio did not supply a project file.");
+  if (typeof contents !== "string" || Buffer.byteLength(contents) > MAX_FILE) throw new Error("Could not save this project. Project files must be no larger than 24 MiB.");
+  if (!isProject(contents)) throw new Error("Could not save this project. Try again from Studio.");
   const stat = fs.lstatSync(file, {throwIfNoEntry: false});
-  if (stat && !stat.isFile()) throw new Error("The save destination must be a regular file.");
+  if (stat && !stat.isFile()) throw new Error("Could not save here. Choose a file name in a writable folder.");
   const temp = file + "." + randomUUID() + ".tmp";
   try {
     fs.writeFileSync(temp, contents, {flag: "wx", mode: 0o600});
