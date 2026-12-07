@@ -171,6 +171,15 @@ export function configLines(model, {kind, ports}) {
       if (sp && sp["openpacketrouter:root-guard"]) out.push(" spanning-tree root-guard");
       if (ifc["openpacketrouter:nat"]) out.push(` ip nat ${ifc["openpacketrouter:nat"]}`);
       for (const d of ["in", "out"]) if (ifc["openpacketrouter:acl"]?.[d]) out.push(` ip access-group ${ifc["openpacketrouter:acl"][d]} ${d}`);
+      { const sv = M.services(model); if (sv.hsrpVersion?.[name] === 2) out.push(" standby version 2");
+        for (const g of (sv.hsrp || []).filter(x => x.iface === name)) {
+          if (g.ip) out.push(` standby ${g.group} ip ${g.ip}`);
+          if (g.priority !== undefined) out.push(` standby ${g.group} priority ${g.priority}`);
+          if (g.preempt) out.push(g.preemptDelay ? ` standby ${g.group} preempt delay minimum ${g.preemptDelay}` : ` standby ${g.group} preempt`);
+          if (g.hello !== undefined) out.push(` standby ${g.group} timers ${g.hello} ${g.hold ?? 10}`);
+          for (const t of g.track || []) out.push(` standby ${g.group} track ${t.iface}${t.decrement !== undefined ? ` decrement ${t.decrement}` : ""}`);
+          if (g.name) out.push(` standby ${g.group} name ${g.name}`);
+        } }
       for (const g of (M.services(model).vrrp || []).filter(x => x.iface === name)) {
         if (g.ip) out.push(` vrrp ${g.vrid} address ${g.ip}`);
         if (g.priority !== undefined) out.push(` vrrp ${g.vrid} priority ${g.priority}`);

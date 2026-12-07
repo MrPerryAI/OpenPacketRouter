@@ -35,6 +35,8 @@ function FeaturePanels({n, d}) {
       rows={d.tcp.map(c => [c.local, c.remote, c.state, c.unacked, c.pending, c.peerWindow, c.retransmits, c.fastRetransmits])} />}
     {d.vrrp && d.vrrp.length > 0 && <Section title="VRRP" head={["iface", "vrid", "virtual IP", "priority", "state", "master"]}
       rows={d.vrrp.map(g => [g.iface, g.vrid, g.ip, g.priority + (g.preempt ? "" : " (no preempt)"), g.state.toUpperCase(), g.masterIp || ""])} />}
+    {d.hsrp && d.hsrp.length > 0 && <Section title="HSRP" head={["iface", "group", "virtual IP", "priority", "state", "active", "standby"]}
+      rows={d.hsrp.map(g => [g.iface, g.group, g.ip, g.effectivePriority + (g.preempt ? " (preempt)" : ""), g.state.toUpperCase(), g.activeIp || "", g.standbyIp || ""])} />}
     {d.ripng && <Section title="RIPng routes" head={["prefix", "next hop", "metric", "type", "iface"]} rows={d.ripng.map(r => [r.network, r.nextHop, r.metric, r.type, r.iface])} />}
     {d.rip && <Section title="RIP routes" head={["network", "next hop", "metric", "type", "iface"]} rows={d.rip.map(r => [r.network, r.nextHop, r.metric, r.type, r.iface])} />}
     {d.ospf && <OspfPanel d={d} />}

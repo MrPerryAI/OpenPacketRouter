@@ -15,6 +15,19 @@ import {CDP_SHOWS} from "./cdp.js";
 import {PVST_SHOWS, pvstInterfaceText} from "./pvst.js";
 import {L2SEC_SHOWS} from "./l2sec.js";
 
+const cap = s => s[0].toUpperCase() + s.slice(1);
+const macDots = m => m.replace(/:/g, "").replace(/(.{4})(?=.)/g, "$1.");
+/** HSRP groups: the configuration of this device joined with the running state (shared by show standby and show standby brief). */
+const hsrpRows = ctx => {
+  const sv = M.services(ctx.model), live = ctx.state().hsrp || [];
+  return (sv.hsrp || []).map(g => {
+    const l = live.find(x => x.iface === g.iface && x.group === g.group), version = sv.hsrpVersion?.[g.iface] ?? 1;
+    return {interface: g.iface, group: g.group, version, name: g.name ?? null, address: g.ip ?? null, configuredPriority: g.priority ?? 100, priority: l ? l.effectivePriority : (g.priority ?? 100),
+      preempt: !!g.preempt, preemptDelay: g.preemptDelay ?? 0, hello: g.hello ?? 3, hold: g.hold ?? 10, state: l ? l.state : "init",
+      virtualMac: l ? l.virtualMac : "", activeIp: l?.activeIp ?? null, standbyIp: l?.standbyIp ?? null,
+      track: (g.track || []).map(t => ({iface: t.iface, decrement: t.decrement ?? 10, up: l ? (l.track.find(x => x.iface === t.iface)?.up ?? true) : true}))};
+  });
+};
 /** A switch port's VLAN column: "trunk" when it trunks, else its access VLAN (an access port in a VLAN that is not active is "inactive" in the status column, the VLAN number stays). */
 const portVlanCell = (ctx, p) => { const v = portView(ctx, p); return v.oper === "trunk" ? "trunk" : String(v.access); };
 const portInactive = (ctx, p) => { const v = portView(ctx, p); return v.oper !== "trunk" && v.accessStatus !== "active"; };
@@ -111,6 +124,26 @@ export const SHOWS = {
     });
     return {json: rows, text: rows.length ? table(["Interface", "Group", "State", "Master", "Virtual address", "Priority", "Interval", "Preempt"],
       rows.map(r => [r.interface, r.group, r.state, r.master ?? "-", r.address ?? "(none yet)", r.priority, `${r.interval} s`, r.preempt ? "yes" : "no"])) : "No VRRP groups (use \"vrrp GROUP address ADDRESS\" on an interface)"};
+  },
+  "show.standby": ctx => {
+    const rows = hsrpRows(ctx);
+    const who = (ip, local) => local ? "local" : ip ?? "unknown";
+    return {json: rows, text: rows.length ? rows.map(r => [
+      `${r.interface} - Group ${r.group} (version ${r.version})${r.name ? ` "${r.name}"` : ""}`,
+      `  State is ${cap(r.state)}`,
+      `  Virtual IP address is ${r.address ?? "not set"}`,
+      `  ${r.state === "active" ? "Active" : "Expected"} virtual MAC address is ${macDots(r.virtualMac)}`,
+      `  Hello time ${r.hello} s, hold time ${r.hold} s`,
+      `  Preemption ${r.preempt ? `enabled, delay min ${r.preemptDelay} s` : "disabled"}`,
+      `  Active router is ${who(r.activeIp, r.state === "active")}`,
+      `  Standby router is ${who(r.standbyIp, r.state === "standby")}`,
+      `  Priority ${r.priority}${r.priority !== r.configuredPriority ? ` (configured ${r.configuredPriority})` : ""}`,
+      ...r.track.map(t => `    Track interface ${t.iface} is ${t.up ? "up" : "down"}, priority decrement ${t.decrement}`)].join("\n")).join("\n\n") : "No HSRP groups (use \"standby GROUP ip ADDRESS\" on an interface)"};
+  },
+  "show.standby-brief": ctx => {
+    const rows = hsrpRows(ctx);
+    return {json: rows, text: rows.length ? table(["Interface", "Grp", "Pri", "P", "State", "Active", "Standby", "Virtual IP"],
+      rows.map(r => [r.interface, r.group, r.priority, r.preempt ? "P" : "", cap(r.state), r.state === "active" ? "local" : r.activeIp ?? "unknown", r.state === "standby" ? "local" : r.standbyIp ?? "unknown", r.address ?? "-"])) : "No HSRP groups (use \"standby GROUP ip ADDRESS\" on an interface)"};
   },
   "show.lldp": ctx => {
     const cfg = M.services(ctx.model).lldp, live = ctx.state().lldp;

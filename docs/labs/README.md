@@ -37,6 +37,7 @@ Choose a lab in Studio to see what to try and what to look for. To run a lab fro
 | [Access lists on a router](acl-lab.md) | Filtering traffic with ordered permit/deny rules on an interface, and what a denied sender is told. |
 | [NAT on a router](nat-lab.md) | Private addresses sharing one public address (overload), a fixed 1:1 mapping, and a port forward. |
 | [VRRP gateway](vrrp-gateway.md) | Two routers sharing a virtual gateway address: cut the master's cable and the backup takes over. |
+| [HSRP gateway](hsrp-gateway.md) | The same with Cisco's HSRP: virtual MAC, priority, preempt and tracking an interface. |
 | [Syslog and NTP services](services-lab.md) | A server with a log receiver and a time server, and a client using both. |
 | [RIPng on a chain of routers](ripng-chain.md) | RIP for IPv6: routers learn prefixes, a cut cable makes a route unreachable, and restoring it brings it back. |
 | [LLDP neighbors](lldp-neighbors.md) | Devices in a line learn their direct neighbors with LLDP; a cut cable removes the neighbor at once. |

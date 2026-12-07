@@ -31,7 +31,7 @@ const KINDS = ["switch", "router", "host", "server"];
 const NODE_KEYS = {
   common: ["name", "hostname", "kind", "about", "model", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
   switch: ["services", "ipRouting", "acl", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
-  router: ["nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "routes6", "gw6", "ra", "dad", "routes", "gw", "services", "ospf", "rip", "ripng", "ospf6", "acl", "nat", "lldp", "cdp", "vrrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
+  router: ["nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "routes6", "gw6", "ra", "dad", "routes", "gw", "services", "ospf", "rip", "ripng", "ospf6", "acl", "nat", "lldp", "cdp", "vrrp", "hsrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
   host: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
   server: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],
 };
@@ -312,6 +312,41 @@ function checkVrrp(n, p, err) {
     if (g.priority !== undefined && !(Number.isInteger(g.priority) && g.priority >= 1 && g.priority <= 255)) err(`${q}.priority`, `node "${n.name}": priority is a whole number from 1 to 255`);
     if (g.interval !== undefined && !(typeof g.interval === "number" && g.interval > 0 && g.interval <= 40)) err(`${q}.interval`, `node "${n.name}": interval is seconds, more than 0 and at most 40`);
     for (const k of ["preempt", "virtualMac"]) if (g[k] !== undefined && typeof g[k] !== "boolean") err(`${q}.${k}`, `node "${n.name}": ${k} is true or false`);
+  });
+}
+const HSRP_KEYS = ["iface", "group", "ip", "version", "priority", "preempt", "preemptDelay", "hello", "hold", "track", "name"];
+function checkHsrp(n, p, err) {
+  const v = n.hsrp, names = Object.keys(isObj(n.ifaces) ? n.ifaces : {});
+  if (!Array.isArray(v)) return err(`${p}.hsrp`, `node "${n.name}": hsrp is a list of groups like [{"iface": "eth0", "group": 1, "ip": "10.0.0.254", "priority": 110, "preempt": true}]`);
+  const seen = new Set();
+  v.forEach((g, j) => {
+    const q = `${p}.hsrp[${j}]`;
+    if (!isObj(g)) return err(q, `node "${n.name}": an hsrp group is an object`);
+    for (const k of Object.keys(g)) if (!HSRP_KEYS.includes(k)) err(`${q}.${k}`, `node "${n.name}": unknown hsrp key "${k}" (${HSRP_KEYS.join(", ")})`);
+    if (!names.includes(g.iface)) err(`${q}.iface`, `node "${n.name}": hsrp iface must be one of its interfaces (${names.join(", ")})`);
+    if (g.version !== undefined && g.version !== 1 && g.version !== 2) err(`${q}.version`, `node "${n.name}": version is 1 or 2`);
+    const top = g.version === 2 ? 4095 : 255;
+    if (!(Number.isInteger(g.group) && g.group >= 0 && g.group <= top)) err(`${q}.group`, `node "${n.name}": group is a whole number from 0 to ${top} (version ${g.version === 2 ? 2 : 1})`);
+    if (seen.has(`${g.iface}/${g.group}`)) err(`${q}.group`, `node "${n.name}": group ${g.group} is used twice on ${g.iface}`);
+    seen.add(`${g.iface}/${g.group}`);
+    const own = isObj(n.ifaces) && typeof n.ifaces[g.iface] === "string" && isCidr(n.ifaces[g.iface]) ? parseCidr(n.ifaces[g.iface]) : null;
+    if (!isIp(g.ip)) err(`${q}.ip`, `node "${n.name}": ip is the shared virtual address, like "10.0.0.254"`);
+    else if (own && !inSubnet(g.ip, own.net, own.mask)) err(`${q}.ip`, `node "${n.name}": ${g.ip} is not in the subnet of ${g.iface} (${n.ifaces[g.iface]})`);
+    else if (own && g.ip === own.ip) err(`${q}.ip`, `node "${n.name}": ${g.ip} is the address of ${g.iface} itself; the virtual address must be a different one`);
+    if (g.priority !== undefined && !(Number.isInteger(g.priority) && g.priority >= 0 && g.priority <= 255)) err(`${q}.priority`, `node "${n.name}": priority is a whole number from 0 to 255`);
+    if (g.hello !== undefined && !(typeof g.hello === "number" && g.hello > 0 && g.hello <= 254)) err(`${q}.hello`, `node "${n.name}": hello is seconds, more than 0 and at most 254`);
+    if (g.hold !== undefined && !(typeof g.hold === "number" && g.hold > 0 && g.hold <= 255)) err(`${q}.hold`, `node "${n.name}": hold is seconds, more than 0 and at most 255`);
+    if (typeof (g.hello ?? 3) === "number" && typeof (g.hold ?? 10) === "number" && (g.hold ?? 10) <= (g.hello ?? 3)) err(`${q}.hold`, `node "${n.name}": hold must be longer than hello`);
+    if (g.preempt !== undefined && typeof g.preempt !== "boolean") err(`${q}.preempt`, `node "${n.name}": preempt is true or false`);
+    if (g.preemptDelay !== undefined && !(typeof g.preemptDelay === "number" && g.preemptDelay >= 0 && g.preemptDelay <= 3600)) err(`${q}.preemptDelay`, `node "${n.name}": preemptDelay is seconds, 0 to 3600`);
+    if (g.name !== undefined && (typeof g.name !== "string" || !g.name)) err(`${q}.name`, `node "${n.name}": name is a non-empty string`);
+    if (g.track !== undefined) {
+      if (!Array.isArray(g.track)) err(`${q}.track`, `node "${n.name}": track is a list like [{"iface": "eth1", "decrement": 10}]`);
+      else g.track.forEach((t, k) => {
+        if (!isObj(t) || !names.includes(t.iface)) err(`${q}.track[${k}].iface`, `node "${n.name}": a tracked interface must be one of its interfaces (${names.join(", ")})`);
+        else if (t.decrement !== undefined && !(Number.isInteger(t.decrement) && t.decrement >= 1 && t.decrement <= 255)) err(`${q}.track[${k}].decrement`, `node "${n.name}": decrement is a whole number from 1 to 255`);
+      });
+    }
   });
 }
 function checkRipng(n, p, err) {
@@ -765,6 +800,7 @@ export function validateSpec(spec) {
     if (n.lldp !== undefined) checkLldp(n, p, err);
     if (n.cdp !== undefined) checkCdp(n, p, err);
     if (n.vrrp !== undefined) checkVrrp(n, p, err);
+    if (n.hsrp !== undefined) checkHsrp(n, p, err);
     if (n.acl !== undefined) checkAcl(n, p, err);
     if (n.nat !== undefined) checkNat(n, p, err);
     if (n.kind === "switch" && isObj(n.services)) for (const k of Object.keys(n.services)) if (k !== "dhcpRelay")
@@ -973,6 +1009,7 @@ ACTIONS.reload = {required: ["src"], run: (net, a) => net.reload(a.src, a.curren
 ACTIONS.link = {required: ["end", "up"], run: (net, a) => { net.setLink(a.end, !!a.up); return {end: a.end, up: !!a.up}; }};
 // A node's LLDP neighbor table: {t, neighbors: [{iface, chassisId, portId, portDescr, sysName, sysDescr, caps, ttl}]}
 ACTIONS.vrrpState = {required: ["src"], run: (net, a) => { const n = net.node(a.src); return {t: net.time, groups: n.vrrp ? n.vrrp.describe() : []}; }};
+ACTIONS.hsrpState = {required: ["src"], run: (net, a) => { const n = net.node(a.src); return {t: net.time, groups: n.hsrp ? n.hsrp.describe() : []}; }};
 ACTIONS.lldpNeighbors = {required: ["src"], run: (net, a) => { const n = net.node(a.src); return {t: net.time, neighbors: n.lldp ? n.lldp.neighbors() : []}; }};
 ACTIONS.ripTable = {required: ["src"], run: (net, a) => { const n = net.node(a.src); return {t: net.time, routes: n.rip ? n.rip.describe() : []}; }};
 // One network across every RIP router: {t, routers: {R1: {metric, nextHop, type} | null}}

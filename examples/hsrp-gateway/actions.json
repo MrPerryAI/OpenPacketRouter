@@ -1,0 +1,65 @@
+[
+ {
+  "do": "wait",
+  "seconds": 40
+ },
+ {
+  "do": "hsrpState",
+  "src": "R1"
+ },
+ {
+  "do": "hsrpState",
+  "src": "R2"
+ },
+ {
+  "do": "ping",
+  "src": "H1",
+  "dst": "10.1.0.10"
+ },
+ {
+  "do": "link",
+  "end": "R1:eth1",
+  "up": false,
+  "settle": 0
+ },
+ {
+  "do": "wait",
+  "seconds": 25
+ },
+ {
+  "do": "hsrpState",
+  "src": "R1"
+ },
+ {
+  "do": "hsrpState",
+  "src": "R2"
+ },
+ {
+  "do": "ping",
+  "src": "H1",
+  "dst": "10.1.0.10"
+ },
+ {
+  "do": "link",
+  "end": "R1:eth1",
+  "up": true,
+  "settle": 0
+ },
+ {
+  "do": "wait",
+  "seconds": 40
+ },
+ {
+  "do": "hsrpState",
+  "src": "R1"
+ },
+ {
+  "do": "hsrpState",
+  "src": "R2"
+ },
+ {
+  "do": "ping",
+  "src": "H1",
+  "dst": "10.1.0.10"
+ }
+]

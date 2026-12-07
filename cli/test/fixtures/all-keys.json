@@ -235,6 +235,26 @@
      ]
     }
    },
+   "hsrp": [
+    {
+     "iface": "e1",
+     "group": 3,
+     "ip": "10.1.0.253",
+     "version": 2,
+     "priority": 120,
+     "preempt": true,
+     "preemptDelay": 30,
+     "hello": 1,
+     "hold": 4,
+     "name": "gw",
+     "track": [
+      {
+       "iface": "e0",
+       "decrement": 15
+      }
+     ]
+    }
+   ],
    "vrrp": [
     {
      "iface": "e0",

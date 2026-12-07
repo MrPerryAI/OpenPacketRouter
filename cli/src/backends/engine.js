@@ -181,6 +181,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     if (sv.syslog) out.syslog = true;
     if (n.lldp) out.lldp = {...n.lldp};
     if (n.vrrp) out.vrrp = n.vrrp.map(g => ({...g}));
+    if (n.hsrp) { out.hsrp = n.hsrp.map(g => ({...g, ...(g.track ? {track: g.track.map(t => ({...t}))} : {})})); for (const g of n.hsrp) if (g.version === 2) (out.hsrpVersion ||= {})[g.iface] = 2; }
     if (n.nat) {
       out.nat = {...(n.nat.overload ? {overload: n.nat.overload === true ? true : {...n.nat.overload}} : {}), ...(n.nat.static?.length ? {static: n.nat.static.map(x => ({...x}))} : {}),
         ...(n.nat.pools && Object.keys(n.nat.pools).length ? {pools: clone(n.nat.pools)} : {}), ...(n.nat.dynamic?.length ? {dynamic: clone(n.nat.dynamic)} : {})};
@@ -275,7 +276,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const old = out.nodes[i], name = M.hostname(m);
   const n = {name: device, kind: old.kind};
   if (name !== device) n.hostname = name;
-  for (const [k, v] of Object.entries(old)) if (!["name", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "ra", "slaac", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "ospf6", "acl", "nat", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "ra", "slaac", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "ospf6", "hsrp", "acl", "nat", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp"].includes(k)) n[k] = v;
   if (Object.keys(m[managementKey] || {}).length) n.management = clone(m[managementKey]);
   if (Object.hasOwn(m, startupKey)) n.startupConfig = clone(m[startupKey]);
   const ports = portsOf(spec, device), isPhysical = p => ports.includes(p) && !/^vlan\d+$/.test(p);   // (a switch's `ports` also lists its SVIs)
@@ -443,6 +444,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     if (s.ntp) svc.ntp = s.ntp;
     if (s.syslog) svc.syslog = true;
     if (s.lldp) n.lldp = {...s.lldp};
+    if (s.hsrp?.some(g => g.ip)) n.hsrp = s.hsrp.filter(g => g.ip).map(g => { const {version: v, ...rest} = g; const ver = s.hsrpVersion?.[g.iface]; return {...rest, ...(ver === 2 ? {version: 2} : {}), ...(g.track ? {track: g.track.map(t => ({...t}))} : {})}; });
     if (s.vrrp?.some(g => g.ip)) n.vrrp = s.vrrp.filter(g => g.ip).map(g => ({...g}));
     if (s.rip && s.rip.networks.length) n.rip = JSON.parse(JSON.stringify(s.rip));
     if (s.ospf6 && s.ospf6.routerId && Object.keys(s.ospf6.interfaces).length) n.ospf6 = JSON.parse(JSON.stringify(s.ospf6));
@@ -526,6 +528,7 @@ function convergeTime(spec) {
     const dead = Math.max(1, ...Object.keys(n.ifaces || {}).map(p => { const c = n.ospf.interfaces?.[p] || {}; return c.dead ?? 4 * (c.hello ?? 10); }));
     t = Math.max(t, Math.ceil(1.5 * dead) + 10);
   }
+  for (const n of spec.nodes || []) for (const g of n.hsrp || []) t = Math.max(t, (g.hold ?? 10) + 3 * (g.hello ?? 3) + 2);   // listen for the hold time, then one hello per step to standby and to active
   for (const n of spec.nodes || []) for (const g of n.vrrp || []) t = Math.max(t, 3 * (g.interval ?? 1) + (g.interval ?? 1) + 1);   // the master-down timer runs 3 intervals + skew, then the winner speaks
   { const h = (spec.nodes || []).filter(n => n.slaac).length; if (h) t = Math.max(t, h + 2); }   // the hosts ask for a router advertisement 1 s apart and build their address on the answer
   if ((spec.nodes || []).some(n => n.lldp)) t = Math.max(t, 3);   // the first LLDPDU leaves 1 s after start
@@ -634,6 +637,7 @@ export function stateOf(net, device, spec, baseline = new Map()) {
     ...(n.nat ? {nat: {translations: n.nat.translations(), hits: n.nat.hits, misses: n.nat.misses, pools: n.nat.poolStats()}} : {}),
     ospf: n.ospf ? {routerId: n.ospf.routerId(), neighbors: n.ospf.neighbors(), interfaces: n.ospf.interfaces(), routes: n.ospf.describe(), database: n.ospf.database()} : null,
     ...(n.vrrp ? {vrrp: n.vrrp.describe()} : {}),
+    ...(n.hsrp ? {hsrp: n.hsrp.describe()} : {}),
     ...(n.cdp ? {cdp: n.cdp.describe()} : {}),
     ...(n.lldp ? {lldp: {txInterval: n.lldp.txInterval, holdMultiplier: n.lldp.holdMultiplier, description: n.lldp.description, neighbors: n.lldp.neighbors()}} : {}),
     ...(n.rip ? {rip: n.rip.describe()} : {}),

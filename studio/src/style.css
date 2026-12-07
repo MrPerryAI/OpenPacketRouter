@@ -11,7 +11,7 @@
   --opr-console-bg: #0c111d; --opr-console-bar: #1d2939; --opr-console-ink: #e4e7ec;
   --pkt-arp: #d97706; --pkt-icmp: #2563eb; --pkt-tcp: #059669; --pkt-udp: #7c3aed; --pkt-dhcp: #db2777; --pkt-dns: #0891b2; --pkt-ntp: #0e7490; --pkt-syslog: #a16207;
   --pkt-http: #15803d; --pkt-bpdu: #64748b; --pkt-lacp: #0d9488; --pkt-rip: #b45309; --pkt-ripng: #92400e; --pkt-ospf: #4f46e5; --pkt-lldp: #65a30d; --pkt-cdp: #0e7490; --pkt-dtp: #a21caf;
-  --pkt-icmp6: #1d4ed8; --pkt-ndp: #c2410c; --pkt-ra: #be123c; --pkt-vrrp: #be185d;
+  --pkt-icmp6: #1d4ed8; --pkt-ndp: #c2410c; --pkt-ra: #be123c; --pkt-vrrp: #be185d; --pkt-hsrp: #0369a1;
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--opr-ink); background: var(--opr-page);
 }
 * { box-sizing: border-box; }

@@ -508,6 +508,31 @@ First-hop redundancy on routers: two or more routers on one LAN share a virtual 
 | `no vrrp GROUP` | interface | routers | Undo a setting. With `vrrp`: Leave the group and forget its settings. |
 | `show vrrp` | user, privileged | routers | Show status and settings. With `vrrp`: Each group: its state, who is master, priority and timers. |
 
+### Hsrp
+
+First-hop redundancy on routers (Cisco's protocol, a teaching model without a Linux counterpart): routers on one LAN share a virtual gateway address; the active router owns it and the standby router takes over when it falls silent. Set up per interface with `standby GROUP ...`.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `standby version VERSION` | interface | routers | Shared gateway address with other routers (HSRP). With `version`: Protocol version for every group on this interface (default 1; version 2 allows groups up to 4095). |
+| `standby GROUP ip ADDRESS` | interface | routers | Shared gateway address with other routers (HSRP). With `ip`: The virtual address hosts use as their gateway. |
+| `no standby GROUP ip` | interface | routers | Undo a setting. With `standby`: Shared gateway address with other routers (HSRP); `ip`: Leave the group (the address is the group). |
+| `standby GROUP priority PRIORITY` | interface | routers | Shared gateway address with other routers (HSRP). With `priority`: Who wins the election: the higher number (default 100). |
+| `standby GROUP preempt` | interface | routers | Shared gateway address with other routers (HSRP). With `preempt`: Take over from an active router with a lower priority (off by default). |
+| `standby GROUP preempt delay minimum SECONDS` | interface | routers | Shared gateway address with other routers (HSRP). With `preempt`: Take over from an active router with a lower priority (off by default). With `delay`: Wait before taking over; `minimum`: Least time to wait. |
+| `no standby GROUP preempt` | interface | routers | Undo a setting. With `standby`: Shared gateway address with other routers (HSRP); `preempt`: Never take over from a working active router. |
+| `standby GROUP timers HELLO HOLD` | interface | routers | Shared gateway address with other routers (HSRP). With `timers`: Hello and hold times in seconds (defaults 3 and 10; every router of the group should agree). |
+| `no standby GROUP timers` | interface | routers | Undo a setting. With `standby`: Shared gateway address with other routers (HSRP); `timers`: Use the default hello and hold times (3 and 10). |
+| `standby GROUP track IFNAME` | interface | routers | Shared gateway address with other routers (HSRP). With `track`: Lower this router's priority while an interface has no link. |
+| `standby GROUP track IFNAME decrement AMOUNT` | interface | routers | Shared gateway address with other routers (HSRP). With `track`: Lower this router's priority while an interface has no link. With `decrement`: How much the priority drops. |
+| `no standby GROUP track IFNAME` | interface | routers | Undo a setting. With `standby`: Shared gateway address with other routers (HSRP); `track`: Stop watching an interface. |
+| `standby GROUP name NAME` | interface | routers | Shared gateway address with other routers (HSRP). With `name`: A label shown in show standby. |
+| `show standby` | user, privileged | routers | Show status and settings. With `standby`: Each HSRP group: state, active and standby routers, virtual MAC, timers and tracking. |
+| `show standby brief` | user, privileged | routers | Show status and settings. With `standby`: Each HSRP group: state, active and standby routers, virtual MAC, timers and tracking. With `brief`: One line per group. |
+| `no standby version` | interface | routers | Undo a setting. With `standby`: Shared gateway address with other routers (HSRP); `version`: Go back to version 1. |
+| `no standby GROUP priority` | interface | routers | Undo a setting. With `standby`: Shared gateway address with other routers (HSRP); `priority`: Use the default priority (100). |
+| `no standby GROUP name` | interface | routers | Undo a setting. With `standby`: Shared gateway address with other routers (HSRP); `name`: Remove the group's label. |
+
 ### Show
 
 Show commands. Use | json or filter output with | include, | exclude, | begin and | section.

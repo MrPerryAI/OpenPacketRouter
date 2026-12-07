@@ -31,6 +31,17 @@ const ripng = ctx => { need(ctx.s.router === "ripng" && M.services(ctx.model).ri
 const ospf6 = ctx => { need(M.services(ctx.model).ospf6, "OSPFv3 is not running: use router ospf6 first"); return M.services(ctx.model).ospf6; };
 const ospf6If = ctx => { const o = ospf6(ctx), i = curIface(ctx).config.name; need(o.interfaces[i], `OSPFv3 is not enabled on ${i}: use ospf6 enable first`); return o.interfaces[i]; };
 const rip = ctx => { need(ctx.s.router === "rip" && M.services(ctx.model).rip, "Not in RIP configuration"); return M.services(ctx.model).rip; };
+const hsrpGroup = (ctx, id, make = false) => {
+  const ifn = curIface(ctx).config.name, sv = M.services(ctx.model), list = (sv.hsrp ||= []);
+  let g = list.find(x => x.iface === ifn && x.group === +id);
+  if (!g && make) {
+    const version = sv.hsrpVersion?.[ifn] ?? 1;
+    need(+id <= (version === 2 ? 4095 : 255), `Group ${id} needs version 2 ("standby version 2"): version 1 groups go up to 255`);
+    g = {iface: ifn, group: +id}; list.push(g);
+  }
+  need(g, `HSRP group ${id} is not set up on ${ifn}`);
+  return g;
+};
 const vrrpGroup = (ctx, id, make = false) => {
   const ifn = curIface(ctx).config.name, list = (M.services(ctx.model).vrrp ||= []);
   let g = list.find(x => x.iface === ifn && x.vrid === +id);
@@ -452,6 +463,31 @@ export const HANDLERS = {
   "vrrp.virtual-mac": (ctx, [id]) => { vrrpGroup(ctx, id, true).virtualMac = true; },
   "vrrp.no-virtual-mac": (ctx, [id]) => { delete vrrpGroup(ctx, id, true).virtualMac; },
   "vrrp.remove": (ctx, [id]) => { const g = vrrpGroup(ctx, id); const l = M.services(ctx.model).vrrp; l.splice(l.indexOf(g), 1); if (!l.length) delete M.services(ctx.model).vrrp; },
+  // ---- HSRP (kept under services.hsrp, a list shaped like the spec's hsrp groups; services.hsrpVersion is the version per interface)
+  "hsrp.version": (ctx, [v]) => {
+    const ifn = curIface(ctx).config.name, sv = M.services(ctx.model);
+    need(+v === 2 || !(sv.hsrp || []).some(g => g.iface === ifn && g.group > 255), `Groups above 255 exist on ${ifn}: remove them before going back to version 1`);
+    (sv.hsrpVersion ||= {})[ifn] = +v;
+  },
+  "hsrp.no-version": ctx => { const sv = M.services(ctx.model), ifn = curIface(ctx).config.name; need(!(sv.hsrp || []).some(g => g.iface === ifn && g.group > 255), `Groups above 255 exist on ${ifn}: remove them before going back to version 1`); if (sv.hsrpVersion) { delete sv.hsrpVersion[ifn]; if (!Object.keys(sv.hsrpVersion).length) delete sv.hsrpVersion; } },
+  "hsrp.no-priority": (ctx, [id]) => { delete hsrpGroup(ctx, id).priority; },
+  "hsrp.no-name": (ctx, [id]) => { delete hsrpGroup(ctx, id).name; },
+  "hsrp.address": (ctx, [id, ip]) => { hsrpGroup(ctx, id, true).ip = ip; },
+  "hsrp.no-address": (ctx, [id]) => { const g = hsrpGroup(ctx, id); const l = M.services(ctx.model).hsrp; l.splice(l.indexOf(g), 1); if (!l.length) delete M.services(ctx.model).hsrp; },
+  "hsrp.priority": (ctx, [id, n]) => { hsrpGroup(ctx, id, true).priority = +n; },
+  "hsrp.preempt": (ctx, [id]) => { hsrpGroup(ctx, id, true).preempt = true; },
+  "hsrp.preempt-delay": (ctx, [id, n]) => { const g = hsrpGroup(ctx, id, true); g.preempt = true; if (+n) g.preemptDelay = +n; else delete g.preemptDelay; },
+  "hsrp.no-preempt": (ctx, [id]) => { const g = hsrpGroup(ctx, id); delete g.preempt; delete g.preemptDelay; },
+  "hsrp.timers": (ctx, [id, hello, hold]) => { need(+hold > +hello, "The hold time must be longer than the hello time"); const g = hsrpGroup(ctx, id, true); g.hello = +hello; g.hold = +hold; },
+  "hsrp.no-timers": (ctx, [id]) => { const g = hsrpGroup(ctx, id); delete g.hello; delete g.hold; },
+  "hsrp.track": (ctx, [id, ifn, dec]) => {
+    const g = hsrpGroup(ctx, id, true), name = curIface(ctx).config.name;
+    need(ifn !== name, "An interface cannot track itself");
+    const t = (g.track ||= []).find(x => x.iface === ifn);
+    if (t) { if (dec !== undefined) t.decrement = +dec; else delete t.decrement; } else g.track.push({iface: ifn, ...(dec !== undefined ? {decrement: +dec} : {})});
+  },
+  "hsrp.no-track": (ctx, [id, ifn]) => { const g = hsrpGroup(ctx, id); g.track = (g.track || []).filter(x => x.iface !== ifn); if (!g.track.length) delete g.track; },
+  "hsrp.name": (ctx, [id, name]) => { hsrpGroup(ctx, id, true).name = name; },
   // ---- LLDP (kept under services.lldp, shaped like the spec's lldp block)
   "lldp.run": ctx => { const s = M.services(ctx.model); s.lldp ||= {}; },
   "lldp.remove": ctx => { const s = M.services(ctx.model); need(s.lldp, "LLDP is not running"); delete s.lldp; },

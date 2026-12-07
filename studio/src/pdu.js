@@ -51,7 +51,7 @@ export function decodeStep(st, spec) {
   const ip = f.type === "ipv4" || serial ? f.ip : f.type === "ipv6" ? f.ip6 : null, v6 = f.type === "ipv6";
   if (ip) {
     const names = v6 ? {src: "Source IPv6", dst: "Destination IPv6", hl: "Hop limit", proto: "Next header"} : {src: "Source IP", dst: "Destination IP", ttl: "TTL", proto: "Protocol"};
-    const sub = ["tcp", "udp", "icmp", "ospf", "vrrp"];
+    const sub = ["tcp", "udp", "icmp", "ospf", "vrrp", "hsrp"];
     const order = (v6 ? ["src", "dst", "hl", "proto"] : ["src", "dst", "ttl", "proto"]).filter(k => ip[k] !== undefined);
     const rest = Object.keys(ip).filter(k => !order.includes(k) && !sub.includes(k) && prim(ip[k]));
     out.push({layer: 3, id: "l3", title: v6 ? "Layer 3 · IPv6" : "Layer 3 · IPv4", rows: [...order, ...rest].map(k => [names[k] || k, fmt(ip[k])])});
@@ -65,6 +65,7 @@ export function decodeStep(st, spec) {
     const kind = frameKind(f), name = kindName(kind);
     // OSPF and VRRP are not applications on TCP/UDP: they ride directly in the IP payload (IP protocol 89 and 112), so the card is layer 3.
     if (ip.ospf) out.push({layer: 3, id: "ippay", title: `Layer 3 · OSPF ${ip.ospf.type || ""}, carried directly in IP`.replace(/ ,/, ","), rows: [["Carried in", "IP protocol 89 (no TCP or UDP)"], ...rowsOf(ip.ospf)]});
+    else if (ip.hsrp) out.push({layer: 3, id: "ippay", title: `Layer 3 · HSRP ${ip.hsrp.op}, UDP port 1985`, rows: [["Carried in", `UDP 1985 to ${ip.dst}, TTL ${ip.ttl}`], ...rowsOf(ip.hsrp)]});
     else if (ip.vrrp) out.push({layer: 3, id: "ippay", title: "Layer 3 · VRRP advertisement, carried directly in IP", rows: [["Carried in", "IP protocol 112 (no TCP or UDP)"], ...rowsOf(ip.vrrp)]});
     else if (ip.udp && ip.udp.payload !== undefined) { const pl = ip.udp.payload;
       if (typeof pl === "string") out.push({layer: 7, id: "l7", title: `Application · ${name}`, rows: [], text: pl});

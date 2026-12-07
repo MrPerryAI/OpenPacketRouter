@@ -22,6 +22,7 @@ v1.0 is a free, CLI-first teaching simulator. An item is ticked only when its pu
 - [x] OSPF multi-area (ABR, summary LSAs) vs ospfd [checker] (PR #90)
 - [x] OSPF redistribution (ASBR, external LSAs) vs ospfd [checker] (PR #230; CLI and `OSPF_RENDER=cli` in real ospfd, PR #233)
 - [ ] BGP basics (eBGP, iBGP, prefixes, basic path selection) vs bgpd [checker]
+- [x] HSRP v1 and v2 (`standby` commands, `show standby`, priority, preempt with delay, hello/hold, interface tracking, virtual MACs): a teaching model with no Linux counterpart, so engine unit tests and the `hsrp-gateway` lab rather than a validator. Not modelled: authentication, HSRP for IPv6, several addresses per group [docs]
 - [x] VRRP first-hop redundancy vs keepalived (`validate/vrrp/`), CLI in our own words (CLI, validator, labs: #203, #216) [docs]
 
 **C. Switching**

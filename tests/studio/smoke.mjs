@@ -1235,6 +1235,12 @@ try {
     check(/TCP connections/.test(tp) && /ESTABLISHED|SYN|FIN/.test(tp), "the device panel shows a TCP connections table", tp.slice(0, 120));
   }
 
+  { const hs = JSON.parse(fs.readFileSync(path.join(root, "examples/hsrp-gateway/spec.json"), "utf8")), ha = JSON.parse(fs.readFileSync(path.join(root, "examples/hsrp-gateway/actions.json"), "utf8"));
+    const hv = await page.evaluate(([sp, ac]) => { const ok = window.studio.load(sp, ac, "t"); return {ok, errors: document.querySelector("#errors").hidden ? "" : document.querySelector("#errors").textContent}; }, [hs, ha.slice(0, 2)]);
+    check(hv.ok && !/The network file has a problem at/.test(hv.errors), "HSRP spec loads", hv.errors.slice(0, 120));
+    await page.evaluate(() => { window.studio.select("R1"); window.studio.goto(window.studio.S.sim.steps.length - 1); });
+    check(await page.evaluate(() => window.studio.S.sim.steps.some(st => /HSRP v1 hello/.test(st.desc))), "HSRP hellos are named in playback");
+    check(await page.$$eval("#filters input[data-kind]", i => i.some(x => x.dataset.kind === "hsrp")), "HSRP frames get a filter checkbox"); }
   const rv = await page.evaluate(([sp, ac]) => { const ok = window.studio.load(sp, ac, "t"); return {ok, errors: document.querySelector("#errors").hidden ? "" : document.querySelector("#errors").textContent}; },
     [vfile("vrrp/vrrp-preempt.net"), [{do: "wait", seconds: 8}, {do: "ping", src: "H1", dst: "10.0.0.254"}, {do: "link", end: "R1:eth0", up: false}, {do: "wait", seconds: 8}, {do: "ping", src: "H1", dst: "10.0.0.254"}]]);
   check(rv.ok && !/The network file has a problem at/.test(rv.errors), "VRRP spec loads", rv.errors.slice(0, 120));

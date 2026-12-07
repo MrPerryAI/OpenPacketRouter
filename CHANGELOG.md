@@ -7,6 +7,10 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 ## Unreleased (v1.0 candidate)
 
+### HSRP
+
+- HSRP version 1 and 2 on routers: `standby GROUP ip|priority|preempt [delay minimum N]|timers|track IFACE [decrement N]|name`, `standby version 2`, `show standby [brief]` (also `| json`). The active router answers ARP for the virtual address with the virtual MAC (`0000.0c07.acGG`, or `0000.0c9f.fGGG` for version 2), hellos go to 224.0.0.2 or 224.0.0.102 over UDP 1985, a standby router with preempt takes over from a lower priority active router (optionally after a delay), and tracking an interface lowers the priority while it has no link. Studio shows HSRP groups in the device panel and decodes HSRP hellos in the Frame Inspector. New lab: `hsrp-gateway`. This is a teaching model: Linux has no HSRP, so it is covered by unit tests and the lab, not a validator. Not modelled: authentication, HSRP for IPv6, several virtual addresses per group.
+
 ### CLI help wording
 
 - Help text for show version, show terminal, cable settings, DHCP snooping, logging, RIP holdoff, NAT pool, secondary address and SSH no longer mentions the engine, source files or build; opr-cli file, device and --render errors say what could not be done. Command syntax is unchanged.

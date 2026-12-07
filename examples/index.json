@@ -211,6 +211,14 @@
    "readme": "vrrp-gateway/README.md"
   },
   {
+   "id": "hsrp-gateway",
+   "name": "HSRP gateway",
+   "about": "Two routers share virtual gateway addresses with HSRP. Cut the active router's server-side cable and its tracked priority drops, so the standby router takes over and pings keep working.",
+   "spec": "hsrp-gateway/spec.json",
+   "actions": "hsrp-gateway/actions.json",
+   "readme": "hsrp-gateway/README.md"
+  },
+  {
    "id": "services-lab",
    "name": "Syslog and NTP services",
    "about": "A server runs a syslog receiver and an NTP time server; a client sends a log message and asks the time.",
