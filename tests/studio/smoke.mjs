@@ -618,6 +618,21 @@ try {
   check(await page.locator("#map .wireless-range").count() === 1, "The map shows range for the selected AP");
   await page.evaluate(() => window.studio.moveNode("Guest", {x: 750, y: 490}));
   check(await page.locator('#map .wireless-link.down[aria-label*="Guest"]').count() === 1, "Moving Guest out of range changes the link state");
+  // new wireless devices from the palette, and the access point's settings tab
+  await page.goto(BASE); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await page.selectOption('select[data-model="host"]', "AP"); await page.evaluate(() => window.studio.addDevice("host"));
+  await page.selectOption('select[data-model="host"]', "WLAPTOP"); await page.evaluate(() => window.studio.addDevice("host"));
+  const newAp = await page.evaluate(() => window.studio.S.spec.nodes.find(n => n.model === "AP")), newSta = await page.evaluate(() => window.studio.S.spec.nodes.find(n => n.model === "WLAPTOP"));
+  check(newAp?.wlan?.security === "open" && newSta?.wifi && newSta.ifaces?.Wlan0 === "dhcp", "the Host model menu adds an access point with an open SSID and a wireless laptop on DHCP", JSON.stringify([newAp, newSta]));
+  await page.evaluate(n => window.studio.openDeviceWindow(n, "Wireless"), newAp.name);
+  const apWin = page.getByRole("dialog", {name: newAp.name + " device window"});
+  await apWin.getByLabel("SSID").fill("Office"); await apWin.getByLabel("Channel").selectOption("11");
+  await apWin.getByLabel("Security").selectOption("wpa2"); await apWin.getByLabel("Passphrase").fill("office-pass-1"); await apWin.getByLabel("VLAN").fill("20");
+  await apWin.getByRole("button", {name: "Apply", exact: true}).click();
+  const apSpec = await page.evaluate(n => window.studio.S.spec.nodes.find(x => x.name === n).wlan, newAp.name);
+  check(JSON.stringify(apSpec) === JSON.stringify({ssid: "Office", channel: 11, security: {wpa2psk: "office-pass-1"}, vlan: 20}), "the access point's Wireless tab sets SSID, channel, WPA2 passphrase and VLAN", JSON.stringify(apSpec));
+  await apWin.getByLabel("Passphrase").fill("short"); await apWin.getByRole("button", {name: "Apply", exact: true}).click();
+  check(await page.evaluate(n => window.studio.S.spec.nodes.find(x => x.name === n).wlan.security.wpa2psk, newAp.name) === "office-pass-1", "a passphrase that is too short is not applied");
   // engine labs: a wrong cable shows red port lights with the engine's reason; the serial line is drawn with its DCE mark
   await page.goto(BASE + "?lab=cables-lab"); await page.waitForFunction(() => document.body.dataset.ready === "1");
   check(await page.$$eval(".port-dot.fault", d => d.length) === 2 && /wrong cable: .*needs straight-through/.test(await page.$eval(".port-dot.fault title", t => t.textContent)), "a link down for a wrong cable has red port lights with the engine's reason");
