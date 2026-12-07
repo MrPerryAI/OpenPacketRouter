@@ -649,6 +649,31 @@ OSPFv2 (several areas, ABRs): router ospf, network (optionally with an area), pe
 | `passive-interface default` | OSPF routing | routers | Hear OSPF on an interface but send no hellos there. With `default`: Make every interface that has an address passive now (interfaces added later are not); undo one with no passive-interface IFNAME. |
 | `no passive-interface default` | OSPF routing | all devices | Undo a setting. With `passive-interface`: Passive interfaces; `default`: Make every interface send hellos again. |
 
+### Ospf6
+
+OSPFv3, OSPF for IPv6, one area: router ospf6 with a router ID, then ospf6 enable and the timers and cost on each interface.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `router ospf6` | config | routers | Routing protocols. With `ospf6`: OSPF for IPv6 (OSPFv3), one area. |
+| `no router ospf6` | config | routers | Undo a setting. With `router`: Routing protocols; `ospf6`: Turn OSPFv3 off. |
+| `router-id ID` | config-ospf6 | routers | Name of this router, written like an IPv4 address (needed even with only IPv6) |
+| `no router-id` | config-ospf6 | routers | Undo a setting. With `router-id`: Forget the router ID. |
+| `ospf6 enable` | interface | routers | OSPFv3 settings of this interface. With `enable`: Run OSPFv3 on this interface (router ospf6 comes first). |
+| `no ospf6 enable` | interface | routers | Undo a setting. With `ospf6`: OSPFv3 settings of this interface; `enable`: Stop OSPFv3 on this interface and forget its settings. |
+| `ospf6 passive` | interface | routers | OSPFv3 settings of this interface. With `passive`: Advertise the network but form no neighbors. |
+| `no ospf6 passive` | interface | routers | Undo a setting. With `ospf6`: OSPFv3 settings of this interface; `passive`: Form neighbors again. |
+| `ospf6 cost N` | interface | routers | OSPFv3 settings of this interface. With `cost`: Cost of sending traffic out of this interface (default 10). |
+| `no ospf6 cost` | interface | routers | Undo a setting. With `ospf6`: OSPFv3 settings of this interface; `cost`: Go back to the default. |
+| `ospf6 priority N` | interface | routers | OSPFv3 settings of this interface. With `priority`: Chance of becoming the designated router; 0 never (default 1). |
+| `no ospf6 priority` | interface | routers | Undo a setting. With `ospf6`: OSPFv3 settings of this interface; `priority`: Go back to the default. |
+| `ospf6 hello-interval N` | interface | routers | OSPFv3 settings of this interface. With `hello-interval`: Seconds between hello packets (default 10). |
+| `no ospf6 hello-interval` | interface | routers | Undo a setting. With `ospf6`: OSPFv3 settings of this interface; `hello-interval`: Go back to the default. |
+| `ospf6 dead-interval N` | interface | routers | OSPFv3 settings of this interface. With `dead-interval`: Seconds of silence before a neighbor is declared gone (default: 4 x hello). |
+| `no ospf6 dead-interval` | interface | routers | Undo a setting. With `ospf6`: OSPFv3 settings of this interface; `dead-interval`: Go back to the default. |
+| `ospf6 retransmit-interval N` | interface | routers | OSPFv3 settings of this interface. With `retransmit-interval`: Seconds before an unacknowledged update is sent again (default 5). |
+| `no ospf6 retransmit-interval` | interface | routers | Undo a setting. With `ospf6`: OSPFv3 settings of this interface; `retransmit-interval`: Go back to the default. |
+
 ### Cables
 
 What a port is made for and how it connects: the media of a port (copper, fiber, serial), whether the device's ports adapt to the cable (mdix auto), and the settings of a serial WAN port (clock rate, encapsulation). The cable itself (straight, crossover, fiber, serial) belongs to the link, not to a device: it is chosen where the cable is plugged in (Studio's cable palette, or the spec's links). Linux has no equivalent, so none of this was compared with Linux.
