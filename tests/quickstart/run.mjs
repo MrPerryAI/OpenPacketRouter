@@ -2,7 +2,7 @@
 // text can't drift) and checks `npm pack` contents for the engine and the CLI. Run from anywhere: node tests/quickstart/run.mjs
 import {readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync} from "node:fs";
 import {tmpdir} from "node:os";
-import {spawnSync} from "node:child_process";
+import {spawn, spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import path from "node:path";
 
@@ -32,6 +32,20 @@ for (const c of cmds) {
     const f = path.join(root, "studio/index.html");
     try { readFileSync(f); ok("studio page exists for: " + c); } catch { fail("studio/index.html missing for: " + c); }
     if (!m) fail("cannot read port in: " + c);
+    continue;
+  }
+  if (/^npm run studio$/.test(c)) {                                          // long-running dev server: start it, load the page, stop it
+    const srv = spawn("bash", ["-c", c], {cwd: root, detached: true, stdio: ["ignore", "pipe", "pipe"]});
+    let log = ""; srv.stdout.on("data", (d) => log += d); srv.stderr.on("data", (d) => log += d);
+    let page = "";
+    for (let i = 0; i < 120 && !page; i++) {
+      await new Promise((res) => setTimeout(res, 500));
+      const url = log.replace(/\x1b\[[0-9;]*m/g, "").match(/Local:\s+(http:\/\/\S+)/)?.[1];   // Vite prints the address it took
+      if (url) try { const res = await fetch(url); if (res.ok) page = await res.text(); } catch {}
+    }
+    try { process.kill(-srv.pid, "SIGTERM"); } catch {}
+    ran++;
+    /@vite\/client/.test(page) ? ok("studio dev server serves the page for: " + c) : fail(`the Studio dev server did not serve its page within 60 s: ${c}\n${log.slice(-400)}`);
     continue;
   }
   const r = spawnSync("bash", ["-c", c], {cwd: root, encoding: "utf8", timeout: 120000, input: "exit\n"});
