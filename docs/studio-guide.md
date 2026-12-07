@@ -22,8 +22,8 @@ Studio runs **one live network** for the project. It starts when you open a lab,
 tree ports go through listening and learning, OSPF and RIP neighbours form and DHCP clients get their leases (those frames are in the event list,
 marked "the network running on its own"). The lab's scripted actions start once the network has had time to settle (the Actions list says when).
 
-- **Realtime**: the network keeps running while you work. ▶ / ⏸ runs or freezes its clock, the slider is its speed (1x is real time), **+10 s**
-  and **+60 s** fast forward, and **Live** follows the newest frame. MAC and ARP tables age by themselves and are not emptied between actions;
+- **Realtime**: the network keeps running while you work. ▶ / ⏸ runs or freezes its clock, the slider is its speed (1x is real time), and **+10 s**
+  and **+60 s** fast forward. Use **Follow newest** to return to the current frame and keep up as new frames arrive. MAC and ARP tables age by themselves and are not emptied between actions;
   a change you make (a form, the console, the Desktop) is applied to the running devices: a shut-down interface goes down and its neighbour sees
   the carrier change, a new route appears, a changed device restarts its protocols. Only adding, removing or moving a device or cable rebuilds the
   network, and the lab's scripted actions then run again.
@@ -80,7 +80,7 @@ While a `ping` or `traceroute` is running (in Simulation mode it waits for you t
 
 Use the toolbar above the map to build and edit the network.
 
-1. **+ Switch, + Router, + Host, + Server** add a device. The small menu beside each button chooses its hardware model: a switch is an **S24** (24 Fast Ethernet ports and two fiber uplinks) unless you pick an S8 or an L3-24, a router an **R2**, a host a PC or a laptop, a server a SERVER. A model device has all its ports from the start; **Generic** gives the old kind whose ports appear as you cable it; for a switch that choice is called **Linux virtual switch** (it behaves like the Linux kernel bridge, the virtual switch in Linux virtualisation and cloud hosts, and its switching is checked frame-for-frame against real Linux), while the Catalyst-style models (S8, S24, L3-24) are the default choice. Double-click a model device and open its **Physical** tab: the front panel has a link light on every port (green connected, amber blocked by spanning tree, red err-disabled or a wrong cable, off notconnect). Hover a port to see what is plugged into it, click it for its details.
+1. **+ Switch, + Router, + Host, + Server** add a device. The small menu beside each button chooses its hardware model: a switch is an **S24** (24 Fast Ethernet ports and two fiber uplinks) unless you pick an S8 or an L3-24, a router an **R2**, a host a PC or a laptop, a server a SERVER. A model device has all its ports from the start; **Generic** gives the old kind whose ports appear as you cable it; for a switch that choice is called **Linux virtual switch** (it behaves like the Linux bridge used in cloud hosts and was checked frame for frame against real Linux), while the Catalyst-style models (S8, S24, L3-24) are the default choice. Double-click a model device and open its **Physical** tab: the front panel has a link light on every port (green connected, amber blocked by spanning tree, red err-disabled or a wrong cable, off notconnect). Hover a port to see what is plugged into it, click it for its details.
 2. Under **Cables**, choose **Auto** or a cable type, then click two devices to connect them. **Delete** removes a cable or device when you click it.
 3. Choose **Select**, click a device, and edit its hostname, addresses and gateway in the **Device** section. Studio checks every change
    with the same validator as `openpacketrouter check` and shows the problem instead of applying a bad change.
@@ -103,12 +103,12 @@ such as `show ip nat translations` gets a **run on R** button: it opens R's cons
 
 ![The guide with run buttons](img/studio/6-student-guide.png)
 
-## 7. "Checked against real Linux"
+## 7. Linux comparisons
 
-Under the guide, a box lists which features of the open lab were compared with real Linux tools (the kernel bridge, `tc`, dnsmasq,
-`ntpdate`, FRRouting and so on). It only names features the lab actually uses, so a plain routing lab shows a short list.
+Above the student guide, **Behaviour checked against real Linux** names the features in the lab that have a comparison.
+Open **What was compared** for details. The student guide points out teaching scenarios that haven't been compared.
 
-![The badge for the spanning tree guards lab](img/studio/7-badge.png)
+![Linux comparisons for the spanning tree guards lab](img/studio/7-badge.png)
 
 The guide box shows the whole lab guide from `docs/labs/`, not only the commands: read it from the top, then use the run buttons.
 

@@ -273,3 +273,9 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - The topology toolbar uses dividers between controls and a filled button for the selected cable. Keyboard placement instructions are attached to the device buttons.
 - The map starts higher on phones and laptops. The lab description is in the student guide when one is available, and dividers separate sections beside the map.
 - Studio headings and labels use sentence case, including Simulation table headings and port and phone status.
+
+### Studio loop notices and comparison details
+
+- Studio shows a notice for loops and broadcast storms and puts the storm model's metrics in the tooltip. Storm notices use the computed doubling time.
+- The phone window shows its state as text, and **Follow newest** names the playback action.
+- Labs summarise Linux comparisons in a line with details on request. Count to infinity explains which scenario has no real-router comparison, and the generic switch description is shorter.

@@ -48,8 +48,9 @@ function PortDetails({n, row}) {
 function PhoneStatus({S, n}) {
   const p = (currentState(S) || {})[n.name]?.phone;
   return <div className="fp-details phone-status" data-phone>
-    <h3>Phone <small>teaching model</small><span className={`fp-state ${p?.state === "ready" ? "green" : "amber"}`}>{p ? p.state : "not running"}</span></h3>
+    <h3>Phone <small>teaching model</small></h3>
     <dl>
+      <dt>State:</dt><dd>{p?.state ?? "not running"}</dd>
       <dt>IPv4 address</dt><dd>{p?.ip ? <code>{p.ip}/{p.prefix}</code> : "none yet"}</dd>
       <dt>Voice VLAN</dt><dd>{p ? (p.voiceVlan === null ? "none learned (untagged)" : `${p.voiceVlan}, learned from CDP (frames tagged)`) : "-"}</dd>
       <dt>Switch</dt><dd>{p?.switch ? `${p.switch}, port ${p.switchPort}` : "not heard (no CDP)"}</dd>

@@ -2,6 +2,8 @@
 
 **What it shows:** A classic routing failure: bad news and stale news chase each other around a loop of routers.
 
+This routing failure was not compared with a real router.
+
 **The network:** A triangle R1, R2, R3; the LAN 10.3.0.0/24 hangs off R3. Triggered updates are off on purpose.
 
 ## Run it
@@ -16,7 +18,7 @@ node engine/bin/openpacketrouter.mjs run examples/count-to-infinity/spec.json ex
 
 Each device has a console. Open one with `node cli/bin/opr-cli.mjs examples/count-to-infinity/spec.json DEVICE`, or use the Studio. Type `?` at any point to see what is allowed.
 
-This lab is a teaching scenario for the engine only (there is no matching real-router test), and the routes appear during the run.
+The routes appear while the lab runs.
 
 On **R1**:
 

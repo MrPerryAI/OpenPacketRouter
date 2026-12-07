@@ -1,20 +1,19 @@
 // The top bar: lab picker, open / save / share, autosave restore and the storm badge.
 import {groupLabs} from "../labGroups.js";
+import {ms} from "../constants.js";
 import {useEffect, useLayoutEffect, useRef, useState} from "react";
 import {useStore, newBlankProject, chooseLab, openSpecFile, openActionsFile, saveSpec, saveYaml, saveActions,
   shareLink, openProjectFile, openDesktopProject, saveProject, answerReplacement, refreshAutosaves, restoreAutosave, undoDelete} from "../store.js";
 
-const label = {TREE: "No loop", CIRCULATING: "Loop: broadcasts circulate", AMPLIFYING: "Broadcast storm", DECAYING: "Loop, decaying"};
-const ms = t => `${(t * 1000).toFixed(t < 0.01 ? 3 : 1)} ms`;
-
-/** The engine's storm math on the network as cabled now: no loop, circulating, or a storm with its growth rate (a teaching model). */
+/** What one broadcast would do on the network as cabled now. */
 function Storm({an}) {
-  const s = an && an.storm;
-  if (!s) return <div id="storm" className="storm" title="Storm math: what one broadcast would do on this network as cabled now (a teaching model)" />;
-  const detail = s.regime === "AMPLIFYING" ? `ρ ${s.rho.toFixed(3)} · grows ×e every ${ms(1 / s.growthRate)} · doubles every ${ms(s.doublingTime)}`
-    : s.regime === "TREE" ? "ρ 0: every broadcast dies out" : `ρ ${s.rho.toFixed(3)} · growth rate 0`;
+  const s = an?.storm;
+  if (!s || s.regime === "TREE") return null;
+  const message = s.regime === "AMPLIFYING" ? `Broadcast storm: traffic doubles every ${ms(s.doublingTime)}`
+    : s.regime === "DECAYING" ? "Loop: broadcast traffic fades" : "Loop: a broadcast keeps circulating";
+  const tooltip = `Storm math: what one broadcast would do on this network as cabled now (a teaching model). ρ ${s.rho.toFixed(3)} · growth rate ${s.growthRate.toPrecision(3)} per second`;
   return <div id="storm" className={`storm ${s.regime}`} data-regime={s.regime} data-rho={s.rho} data-growth={s.growthRate}
-    title="Storm math: what one broadcast would do on this network as cabled now (a teaching model)">{label[s.regime] || s.regime}<small>{detail}</small></div>;
+    title={tooltip}>{message}</div>;
 }
 
 function FileButton({id, buttonId, children, onFile, onOpen, accept = ".json,.yaml,.yml,application/json"}) {

@@ -1,10 +1,16 @@
-// The student guide (lab README or docs/labs/<lab>.md, rendered by guide.js) and the "checked against real Linux" badge.
+// The student guide (rendered by guide.js) and the lab's Linux comparisons.
 import {useStore, runInConsole} from "../store.js";
 
 export function Badge() {
   const S = useStore(), v = S.badge;
   return <section id="badge" className="badge" hidden={!v.length}>
-    {v.length > 0 && <><strong>Checked against real Linux</strong><ul>{v.map((x, i) => <li key={i}>{`${x.feature}: ${x.against}`}</li>)}</ul></>}
+    {v.length > 0 && <>
+      <p>Behaviour checked against real Linux: {v.map(x => x.feature).join(", ")}</p>
+      <details key={S.labValue}>
+        <summary>What was compared</summary>
+        <ul>{v.map(x => <li key={x.feature}>{x.description}</li>)}</ul>
+      </details>
+    </>}
   </section>;
 }
 

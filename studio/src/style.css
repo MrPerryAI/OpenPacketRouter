@@ -40,8 +40,6 @@ select { font: inherit; padding: 3px 6px; border-radius: 6px; border: 1px solid 
 .project-status:empty { position: absolute; }
 
 .storm { margin-left: auto; padding: 4px 12px; border-radius: 999px; font-weight: 600; background: #eef1f6; color: #344054; }
-.storm small { font-weight: 400; opacity: .85; margin-left: 6px; }
-.storm.TREE { background: #dcfae6; color: #05603a; }
 .storm.CIRCULATING { background: #fef0c7; color: #93370d; }
 .storm.AMPLIFYING { background: #fee4e2; color: #912018; }
 .storm.DECAYING { background: #d1e0ff; color: #194185; }
@@ -131,7 +129,10 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap:
 .edit input { flex: 1; min-width: 0; font: inherit; padding: 2px 6px; border: 1px solid var(--opr-line); border-radius: 4px; background: var(--opr-body); color: inherit; }
 .edit .del { color: var(--opr-danger); margin-top: 8px; }
 
-.badge { font-size: 12px; } .badge ul { margin: 4px 0 0; padding-left: 18px; color: var(--opr-muted); }
+.badge { font-size: 13px; }
+.badge p { margin: 0 0 4px; }
+.badge summary { cursor: pointer; }
+.badge ul { margin: 4px 0 0; padding-left: 18px; color: var(--opr-muted); }
 #guide summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--opr-ink); }
 .guide { font-size: 13px; line-height: 1.45; max-height: 40vh; overflow: auto; margin-top: 6px; }
 .guide h2, .guide h3, .guide h4 { text-transform: none; letter-spacing: 0; color: inherit; font-size: 14px; margin: 10px 0 4px; }

@@ -286,7 +286,7 @@ try {
   // loop with spanning tree: one port blocks at rest
   await page.goto(BASE + "?lab=loop-with-stp"); await page.waitForFunction(() => document.body.dataset.ready === "1");
   check(await page.$$eval(".port-dot.blocking", d => d.length) === 1, "loop-with-stp: one port drawn blocking after convergence");
-  check(await page.getAttribute("#storm", "data-regime") === "TREE", "loop-with-stp: storm badge says no loop");
+  check(await page.locator("#storm").count() === 0 && await page.evaluate(() => window.studio.S.an.storm.regime) === "TREE", "loop-with-stp: no storm notice on a loop-free network");
 
   // STP guards: guard column in the spanning-tree panel
   await page.goto(BASE + "?lab=stp-guards"); await page.waitForFunction(() => document.body.dataset.ready === "1");
@@ -321,7 +321,7 @@ try {
 
   // storm badge + cable cut on the loop
   await page.goto(BASE + "?lab=loop-no-stp"); await page.waitForFunction(() => document.body.dataset.ready === "1");
-  check(await page.getAttribute("#storm", "data-regime") === "CIRCULATING", "loop-no-stp: badge says broadcasts circulate", await page.textContent("#storm"));
+  check(await page.getAttribute("#storm", "data-regime") === "CIRCULATING" && await page.textContent("#storm") === "Loop: a broadcast keeps circulating", "loop-no-stp: notice says a broadcast keeps circulating", await page.textContent("#storm"));
   const before = await page.evaluate(() => window.studio.S.sim.steps.length);
   await page.click('g.cable-group[data-link="0"] path.cable-hit');   // a click only selects the cable...
   await page.waitForSelector(".cable-card");
@@ -331,7 +331,7 @@ try {
   const after = await page.evaluate(() => window.studio.S.sim.steps.length);
   await page.evaluate(() => window.studio.advance(5));
   const later = await page.evaluate(() => window.studio.S.sim.steps.length + window.studio.S.sim.dropped);
-  check(await page.getAttribute("#storm", "data-regime") === "TREE" && after >= before && later - after - await page.evaluate(() => window.studio.S.sim.dropped) < 200 && await page.$$eval("path.cable.cut", l => l.length) === 1,
+  check(await page.locator("#storm").count() === 0 && await page.evaluate(() => window.studio.S.an.storm.regime) === "TREE" && after >= before && later - after - await page.evaluate(() => window.studio.S.sim.dropped) < 200 && await page.$$eval("path.cable.cut", l => l.length) === 1,
     "cutting a ring cable is applied to the running network: the loop ends and the frame count stops growing", `${before} → ${after} frames, +${later - after} in the next 5 s`);
   check((await page.textContent('.cable-card [data-act="unplug"]')) === "Replug", "the info card of an unplugged cable offers Replug");
   await page.click('.cable-card [data-act="unplug"]');
@@ -621,10 +621,10 @@ try {
   await page.selectOption('[data-model=router]', ""); await addDev("router");
   check(await page.evaluate(() => JSON.stringify(window.studio.S.spec.nodes.map(n => [n.name, n.model ?? null]))) === '[["SW1","S24"],["SW2","S8"],["R1",null]]', "the model menu decides what the + button adds; Generic adds a device with no model");
   check(await page.$eval('[data-model=switch] option[value=""]', e => e.textContent) === "Linux virtual switch" && await page.$eval('[data-model=router] option[value=""]', e => e.textContent) === "Generic", "the generic switch is called Linux virtual switch in the model menu (other kinds stay Generic)");
-  check(/Linux kernel bridge/.test(await page.$eval('[data-model=switch] option[value=""]', e => e.title)), "the Linux virtual switch menu entry says what it is");
+  check(/Linux bridge/.test(await page.$eval('[data-model=switch] option[value=""]', e => e.title)), "the Linux virtual switch menu entry says what it is");
   await page.evaluate(() => window.studio.load({version: 1, name: "Bridge", nodes: [{name: "LB", kind: "switch"}, {name: "CAT", kind: "switch", model: "S24"}], links: []}));
   await page.evaluate(() => window.studio.openDeviceWindow("LB", "Physical"));
-  check(/Linux virtual switch/.test(await page.$eval('[aria-label="LB device window"]', e => e.textContent)) && /checked frame-for-frame against real Linux/.test(await page.$eval('[aria-label="LB device window"]', e => e.textContent)), "the device window of a generic switch says Linux virtual switch");
+  check(/Linux virtual switch/.test(await page.$eval('[aria-label="LB device window"]', e => e.textContent)) && /Checked frame for frame against real Linux/.test(await page.$eval('[aria-label="LB device window"]', e => e.textContent)), "the device window of a generic switch says Linux virtual switch");
   check(await page.$eval('[aria-label="LB device window"] .dw-device small', e => getComputedStyle(e).textTransform) === "none", "the Linux virtual switch label is shown exactly, not title-cased");
   await page.evaluate(() => window.studio.closeDeviceWindow("LB"));
   await page.evaluate(() => window.studio.load({version: 1, name: "Panel", stp: {}, nodes: [{name: "SW1", kind: "switch", model: "S24", stp: {}, autoMdix: false, blocked: ["FastEthernet0/7"]},
@@ -862,20 +862,20 @@ try {
     }
   }
   check(labsWithGuide.length > 0 && guideBad.length === 0, `every lab guide opens and its command buttons reach the console (${labsWithGuide.length} labs, ${guideButtons} buttons)`, guideBad.join("; ").slice(0, 200));
-  // full guide from docs/labs and the "checked against real Linux" badge
-  for (const [lab, feat] of [["acl-lab", /Access lists: nftables/], ["loop-with-stp", /Spanning tree: the Linux kernel bridge/]]) {
+  // Full guide from docs/labs and the Linux comparisons.
+  for (const [lab, feat] of [["acl-lab", /Access lists \(Linux firewall rules\)/], ["loop-with-stp", /Spanning tree \(Linux bridge\)/]]) {
     await page.goto(BASE + "?lab=" + lab); await page.waitForFunction(() => document.body.dataset.ready === "1");
     await page.waitForFunction(() => !document.querySelector("#guideBox").hidden, null, {timeout: 5000}).catch(() => {});
     check(/What it shows/.test(await page.textContent("#guideBody")), `${lab}: the full docs/labs guide is in the guide box`);
     check(await page.$$eval("#guideBody > details.guide-cli:not([open])", d => d.length) === 1 && await page.$$eval("#guideBody > h3", h => h.every(x => !/^Run it/.test(x.textContent))), `${lab}: the terminal recipe is folded away, the guide opens on the task`);
     const bt = await page.textContent("#badge");
-    check(await page.isVisible("#badge") && /Checked against real Linux/.test(bt) && feat.test(bt), `${lab}: badge names what it was checked against`, bt.slice(0, 120));
+    check(await page.isVisible("#badge") && /Behaviour checked against real Linux/.test(bt) && feat.test(bt), `${lab}: badge names what it was checked against`, bt.slice(0, 120));
   }
   const badgeOf = async lab => { await page.goto(BASE + "?lab=" + lab); await page.waitForFunction(() => document.body.dataset.ready === "1"); return page.textContent("#badge"); };
-  check(/Link capacity and queues: tc tbf/.test(await badgeOf("bottleneck")), "bottleneck: badge names tbf");
-  check(/Link delay and loss: tc netem/.test(await badgeOf("link-loss")), "link-loss: badge names netem");
-  check(/Storm control: tc police/.test(await badgeOf("storm-control")), "storm-control: badge names tc police");
-  check(/Addresses, static routes, ARP, ICMP/.test(await badgeOf("routed-lan-dns")), "routed-lan-dns: badge names the Linux kernel stack");
+  check(/Link capacity and queues \(Linux traffic shaping\)/.test(await badgeOf("bottleneck")), "bottleneck: comparison names Linux traffic shaping");
+  check(/Link delay and loss \(Linux network emulation\)/.test(await badgeOf("link-loss")), "link-loss: comparison names Linux network emulation");
+  check(/Storm control \(Linux traffic rate limiting\)/.test(await badgeOf("storm-control")), "storm-control: comparison names Linux traffic rate limiting");
+  check(/IPv4 addresses, static routes, ARP and ICMP \(Linux IPv4 networking\)/.test(await badgeOf("routed-lan-dns")), "routed-lan-dns: comparison names Linux IPv4 networking");
   check(guideButtons > 0, "at least one guide has a run-in-console button");
 
   const ug = fs.readFileSync(path.join(root, "docs", "studio-guide.md"), "utf8");
@@ -1822,7 +1822,7 @@ try {
   await page.goto(BASE + "?lab=voice-vlan"); await page.waitForFunction(() => document.body.dataset.ready === "1");
   await page.evaluate(() => window.studio.openDeviceWindow("PHONE1", "Physical"));
   const phoneWin = page.getByRole("dialog", {name: "PHONE1 device window"}), phoneText = await phoneWin.locator("[data-phone]").textContent();
-  check(/ready/i.test(phoneText) && /10\.0\.20\.100\/24/.test(phoneText) && /20, learned from CDP/.test(phoneText) && /SW1, port p1/.test(phoneText) && /Registers no calls/.test(phoneText), "IP phone window: state, address, voice VLAN learned from CDP, switch, and the no-calls note", phoneText.slice(0, 120));
+  check(/State:ready/.test(phoneText) && /10\.0\.20\.100\/24/.test(phoneText) && /20, learned from CDP/.test(phoneText) && /SW1, port p1/.test(phoneText) && /Registers no calls/.test(phoneText), "IP phone window: state, address, voice VLAN learned from CDP, switch, and the no-calls note", phoneText.slice(0, 120));
   check(await page.evaluate(() => document.querySelector('#map .node[data-node="PHONE1"] svg.device-icon')?.dataset.icon) === "phone", "the IP phone has its own icon on the map");
   await page.goto(BASE); await page.waitForFunction(() => document.body.dataset.ready === "1");
   await page.click('[data-add="phone"]'); await page.click("#map", {position: {x: 300, y: 250}});

@@ -50,7 +50,7 @@ function Player({S}) {
       onChange={e => setSpeed(e.target.value)} /><output id="speedOut">{`${+S.speed.toFixed(2)}×`}</output></label>
     <span className="seg-group" role="group" aria-label="Fast forward"><button type="button" id="ff10" title="Move the network 10 simulated seconds ahead at once" onClick={() => fastForward(10)}>+10 s</button>
       <button type="button" id="ff60" title="Move the network 60 simulated seconds ahead at once" onClick={() => fastForward(60)}>+60 s</button></span>
-    <button type="button" id="liveBtn" className={S.follow ? "on" : ""} title="Follow the newest frame as the network runs" onClick={followLive}>● Live</button>
+    <button type="button" id="liveBtn" className={S.follow ? "on" : ""} aria-pressed={S.follow} title="Follow the newest frame as the network runs" onClick={followLive}>Follow newest</button>
     <span id="netClock" className="counter" title="Simulated time of the running network">{`t = ${c.t.toFixed(1)} s${c.running ? "" : " (paused)"}${c.lagging ? " · running slower than real time (heavy traffic)" : ""}`}</span>
     <span id="counter" className="counter" aria-live={S.playing ? "off" : "polite"}>{counter}</span>
   </div>;

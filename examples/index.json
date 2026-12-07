@@ -12,7 +12,7 @@
   },
   {
    "id": "count-to-infinity",
-   "name": "Count to infinity (teaching scenario, engine only)",
+   "name": "Count to infinity",
    "about": "A triangle of routers with triggered updates off: after a LAN cut, the false route circulates and its metric climbs from 3 to 16.",
    "spec": "count-to-infinity/spec.json",
    "actions": "count-to-infinity/actions.json",
