@@ -40,6 +40,10 @@ On a Mac, run the root checks in a privileged Linux container instead, never wit
 `validate/docker/run.sh` (see docs/docker-validation.md). GitHub CI runs them too.
 
 ## Conventions
+- Design philosophy: every user-facing change (Studio, desktop app, CLI help and messages, lab guides, docs) follows
+  `docs/design-philosophy.md`: every visual flourish must be motivated (it shows state or guides attention); no
+  eyebrows, fake status badges, purple gradients, card-in-card layouts, emoji in controls or headings, marketing copy,
+  or implementation details leaking into user-facing text. Run its checklist before calling UI work done.
 - Accuracy: the FAA has not published the flood's protocol. Keep the "teaching model, not a reconstruction"
   framing; label illustrative numbers as such.
 - Three audience modes (plain / student / engineer): any new mission or UI text needs wording for each
