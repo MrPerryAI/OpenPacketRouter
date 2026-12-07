@@ -108,6 +108,8 @@ export function configLines(model, {kind, ports}) {
     out.push("!");
   }
 
+  const o6 = M.services(model).ospf6;   // before the interfaces: their ospf6 lines need the process
+  if (o6) out.push("router ospf6", ...(o6.routerId ? [` router-id ${o6.routerId}`] : []), "!");
   const names = [...new Set([...ports, ...Object.keys(M.interfaces(model))])];
   const hw = M.services(model).hardware;
   for (const name of names) {
@@ -185,6 +187,12 @@ export function configLines(model, {kind, ports}) {
         if (t["hello-interval"] !== undefined) out.push(` ospf hello-interval ${t["hello-interval"]}`);
         if (t["dead-interval"] !== undefined) out.push(` ospf dead-interval ${t["dead-interval"]}`);
         if (t["retransmission-interval"] !== undefined) out.push(` ospf retransmit-interval ${t["retransmission-interval"]}`);
+      }
+      const o6i = M.services(model).ospf6?.interfaces?.[name];
+      if (o6i) {
+        out.push(" ospf6 enable");
+        if (o6i.passive) out.push(" ospf6 passive");
+        for (const [leaf, kw] of [["cost", "cost"], ["priority", "priority"], ["hello", "hello-interval"], ["dead", "dead-interval"], ["retransmit", "retransmit-interval"]]) if (o6i[leaf] !== undefined) out.push(` ospf6 ${kw} ${o6i[leaf]}`);
       }
       const sh = ifc["openpacketrouter:shaper"];
       if (sh) out.push(` shape rate ${sh.rate} burst ${sh.burst} limit ${sh.limit}`);

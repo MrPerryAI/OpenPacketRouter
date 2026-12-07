@@ -1,0 +1,20 @@
+name: OSPFv3 vs ospf6d
+# Kept apart from ci.yml while the engine side is written: runs only this validator, so a result comes back in minutes.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths: ["validate/ospf6/**", "engine/src/ospf6.js", "engine/tools/run_ospf6.mjs", ".github/workflows/ospf6.yml"]
+concurrency:
+  group: ospf6-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ospf6:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: OSPFv3 vs FRRouting ospf6d
+        run: |
+          f=$(grep -lE '^ *profile +ospf6d\b' /etc/apparmor.d/* 2>/dev/null | head -1)
+          if [ -n "$f" ]; then echo "unloading AppArmor profile $f"; sudo apparmor_parser -R "$f"; fi
+          validate/docker/run.sh ospf6
