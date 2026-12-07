@@ -10,7 +10,7 @@
 
 ## Beta (9 Dec 2026)
 
-- **Labs:** 33 CCNA-order labs (`tools/ccna-labs/`, generated into `examples/` and `docs/labs/`; plan and to-do list in `docs/ccna-lab-plan.md`). Each answer is applied and checked by `cli/test/ccna-labs.test.js`. After editing a lab definition, run `node tools/gen-ccna-labs.mjs` (and `node cli/tools/gen-commands.mjs`).
+- **Labs:** 34 CCNA-order labs (`tools/ccna-labs/`, generated into `examples/` and `docs/labs/`; plan and to-do list in `docs/ccna-lab-plan.md`). Each answer is applied and checked by `cli/test/ccna-labs.test.js`. After editing a lab definition, run `node tools/gen-ccna-labs.mjs` (and `node cli/tools/gen-commands.mjs`).
 - **Desktop builds:** `npm --prefix desktop run dist` (macOS dmg arm64 and x64, Windows NSIS and zip, Linux AppImage x64 and arm64 and a deb). electron-builder cross-builds Windows from macOS without Wine. Builds are unsigned; the owner publishes.
 - **Beta text:** README "Beta" section and `docs/release-notes-beta.md` list what works and the known gaps; update both when a track merges (HSRP, wireless, TFTP, BGP, EIGRP).
 - **Found while writing labs (branch beta/fixes):** a shut switch port now drops carrier on both ends, so the peer's spanning tree and LACP see it go down (was: BPDUs and LACPDUs kept crossing); a syslog datagram forwarded by a device carries the device's own date and time like its local log (was: simulation uptime on 1 Jan); `ntp query ADDRESS` lets a console ask an NTP server. Still open: dynamic NAT pools, ACL match counters (routing track).
