@@ -44,7 +44,7 @@ node cli/bin/opr-cli.mjs examples/ensa-07-ntp-and-syslog/spec.json DEVICE
 2. **Start the server services.** On MON, enable NTP at stratum 3 and start the syslog receiver. Use `show ntp` on MON to check the server's stratum and query count.
 3. **Set up timestamped logging.** On SITE, set the clock to 09:00 UTC on 6 May 2026. Enable the local log buffer, send informational and higher severity events to 10.17.1.10, and use date and time timestamps.
 4. **Generate link events.** Wait one second after configuring logging. Shut down SITE Gi0/1, wait another second and bring it back up. Leave Gi0/0 up so the router can deliver both events. Use `show logging` on SITE and `show syslog` on MON to compare the messages.
-5. **Send an NTP query in Studio.** Save `[{"do":"ntp","src":"TECH","dst":"10.17.1.10"}]` in a local JSON file. Load it with Open actions file under Network and actions files, run the query, and check `show ntp` on MON for one answered query.
+5. **Query NTP from the technician PC.** On TECH, ask MON for the time with `ntp query 10.17.1.10`. Then use `show ntp` on MON to see one answered query.
 
 ## Check your work
 
@@ -58,11 +58,21 @@ TECH> ping 10.17.1.10
 You should see: TECH can reach the management server after Gi0/1 comes back up.
 
 ```console
+TECH> ntp query 10.17.1.10
+```
+
+You should see: MON answers at stratum 3.
+
+```text
+NTP server 10.17.1.10 answered: stratum 3, version 4
+```
+
+```console
 MON> enable
 MON> show ntp
 ```
 
-You should see: MON reports stratum 3 and the number of queries answered.
+You should see: MON reports stratum 3 and one answered query.
 
 ```console
 SITE> enable
@@ -93,11 +103,11 @@ MON> show syslog
 You should see: MON received both Gi0/1 link events from SITE.
 
 ```text
-<189>Jan  1 00:00:04 SITE LINK: %LINK-5-CHANGED: Interface GigabitEthernet0/1 is now administratively down
-<189>Jan  1 00:00:04 SITE LINEPROTO: %LINEPROTO-5-UPDOWN: Line protocol on GigabitEthernet0/1 is now down
-<189>Jan  1 00:01:07 SITE SYS: %SYS-5-CONFIG_I: Configured from console by console
-<187>Jan  1 00:01:07 SITE LINK: %LINK-3-UPDOWN: Interface GigabitEthernet0/1 is now up
-<189>Jan  1 00:01:07 SITE LINEPROTO: %LINEPROTO-5-UPDOWN: Line protocol on GigabitEthernet0/1 is now up
+<189>May  6 09:00:04 SITE LINK: %LINK-5-CHANGED: Interface GigabitEthernet0/1 is now administratively down
+<189>May  6 09:00:04 SITE LINEPROTO: %LINEPROTO-5-UPDOWN: Line protocol on GigabitEthernet0/1 is now down
+<189>May  6 09:01:07 SITE SYS: %SYS-5-CONFIG_I: Configured from console by console
+<187>May  6 09:01:07 SITE LINK: %LINK-3-UPDOWN: Interface GigabitEthernet0/1 is now up
+<189>May  6 09:01:07 SITE LINEPROTO: %LINEPROTO-5-UPDOWN: Line protocol on GigabitEthernet0/1 is now up
 ```
 
 ## If a check fails

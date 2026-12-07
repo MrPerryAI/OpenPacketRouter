@@ -121,9 +121,13 @@ export const FACILITIES = {kern: 0, user: 1, mail: 2, daemon: 3, auth: 4, syslog
 export const SEVERITIES = {emerg: 0, alert: 1, crit: 2, err: 3, warning: 4, notice: 5, info: 6, debug: 7};
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** The datagram text. The clock is the simulation's (a fixed day), so the same run always gives the same text. */
-export function syslogText(host, time, {message, tag = "user", facility = "user", severity = "notice"}) {
-  const s = Math.floor(time), two = n => String(n).padStart(2, "0");
-  return `<${FACILITIES[facility] * 8 + SEVERITIES[severity]}>${MONTHS[0]}  1 ${two(Math.floor(s / 3600) % 24)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)} ${host} ${tag}: ${message}`;
+export function syslogText(host, time, {message, tag = "user", facility = "user", severity = "notice"}, clock = null) {
+  const s = Math.floor(time), two = n => String(n).padStart(2, "0"), pri = FACILITIES[facility] * 8 + SEVERITIES[severity];
+  if (clock !== null) {   // a device with its own date and time (clock set, or its default): the header carries what its local log shows
+    const d = new Date(clock + s * 1000);
+    return `<${pri}>${MONTHS[d.getUTCMonth()]} ${String(d.getUTCDate()).padStart(2)} ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}:${two(d.getUTCSeconds())} ${host} ${tag}: ${message}`;
+  }
+  return `<${pri}>${MONTHS[0]}  1 ${two(Math.floor(s / 3600) % 24)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)} ${host} ${tag}: ${message}`;
 }
 /** Send one syslog message from `src` to `dst` and let the network settle. Returns what the destination's syslog service logged because of it. */
 export function syslogSend(net, src, dst, opts) {

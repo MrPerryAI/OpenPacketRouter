@@ -1,4 +1,5 @@
 // `shutdown` on a switch port drops the carrier on both ends, like `ip link set down` (and a cut cable): the neighbour sees the link go down.
+// Also: syslog header time.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {Network} from "../src/index.js";
@@ -24,4 +25,11 @@ test("a shut LACP member: the peer shows it down, and the channel carries on wit
   const up = (sw, p) => net.node(sw).channels.get("Po1").describe().members.find(m => m.port === p);
   assert.equal(up("B", "p1").up, false);
   assert.equal(up("B", "p2").state, 0x3d);
+});
+
+import {syslogText} from "../src/index.js";
+test("a forwarded syslog message carries the sender's own date and time, as its local log shows", () => {
+  const clock = Date.parse("2026-05-06T09:00:00Z");
+  assert.match(syslogText("R1", 4, {message: "x"}, clock), /^<13>May {2}6 09:00:04 R1 user: x$/);
+  assert.match(syslogText("R1", 4, {message: "x"}), /^<13>Jan {2}1 00:00:04 R1 user: x$/, "no clock: the fixed day the Linux comparison uses");
 });

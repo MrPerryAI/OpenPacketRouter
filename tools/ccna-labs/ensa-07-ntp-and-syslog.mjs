@@ -33,7 +33,7 @@ export default {
     {title: "Start the server services", text: "On MON, enable NTP at stratum 3 and start the syslog receiver. Use `show ntp` on MON to check the server's stratum and query count."},
     {title: "Set up timestamped logging", text: "On SITE, set the clock to 09:00 UTC on 6 May 2026. Enable the local log buffer, send informational and higher severity events to 10.17.1.10, and use date and time timestamps."},
     {title: "Generate link events", text: "Wait one second after configuring logging. Shut down SITE Gi0/1, wait another second and bring it back up. Leave Gi0/0 up so the router can deliver both events. Use `show logging` on SITE and `show syslog` on MON to compare the messages."},
-    {title: "Send an NTP query in Studio", text: "Save `[{\"do\":\"ntp\",\"src\":\"TECH\",\"dst\":\"10.17.1.10\"}]` in a local JSON file. Load it with Open actions file under Network and actions files, run the query, and check `show ntp` on MON for one answered query."},
+    {title: "Query NTP from the technician PC", text: "On TECH, ask MON for the time with `ntp query 10.17.1.10`. Then use `show ntp` on MON to see one answered query."},
   ],
   answer: {
     MON: `
@@ -67,9 +67,10 @@ export default {
   },
   checks: [
     ping("TECH", "10.17.1.10", "TECH can reach the management server after Gi0/1 comes back up."),
-    {device: "MON", command: "show ntp", expect: /NTP server at stratum 3/, says: "MON reports stratum 3 and the number of queries answered.", sample: false},
+    {device: "TECH", command: "ntp query 10.17.1.10", expect: /answered: stratum 3/, says: "MON answers at stratum 3."},
+    {device: "MON", command: "show ntp", expect: /NTP server at stratum 3; 1 client quer/, says: "MON reports stratum 3 and one answered query.", sample: false},
     {device: "SITE", command: "show logging", expect: [/Syslog servers: 10\.17\.1\.10/, /Timestamps: datetime/, /May\s+6\s+\d\d:\d\d:\d\d\.\d+: %LINK-5-CHANGED: Interface GigabitEthernet0\/1 is now administratively down/], says: "SITE shows the collector address, date and time timestamps, and a link-down event for Gi0/1."},
-    {device: "MON", command: "show syslog", expect: [/SITE.*%LINK-5-CHANGED: Interface GigabitEthernet0\/1 is now administratively down/, /SITE.*%LINK-3-UPDOWN: Interface GigabitEthernet0\/1 is now up/], says: "MON received both Gi0/1 link events from SITE."},
+    {device: "MON", command: "show syslog", expect: [/<189>May\s+6 09:\d\d:\d\d SITE.*%LINK-5-CHANGED: Interface GigabitEthernet0\/1 is now administratively down/, /SITE.*%LINK-3-UPDOWN: Interface GigabitEthernet0\/1 is now up/], says: "MON received both Gi0/1 link events from SITE."},
   ],
   troubleshooting: [
     "If MON receives no logs, check that syslog is running and that Gi0/0 stays up while you cycle Gi0/1.",

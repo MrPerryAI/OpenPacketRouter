@@ -43,6 +43,8 @@
     {"modes": ["user", "priv"], "kinds": ["router", "host", "server"], "syntax": "nslookup NAME", "args": {"NAME": "dns-name"}, "handler": "tools.nslookup",
      "help": {"nslookup": "Ask the name server for a host name's address (a real DNS query on the wire)", "NAME": "Host name, like web.lan"}},
     {"modes": ["user", "priv"], "kinds": ["router", "host", "server"], "syntax": "nslookup NAME SERVER", "args": {"NAME": "dns-name", "SERVER": "ipv4-address"}, "handler": "tools.nslookup",
-     "help": {"SERVER": "Ask this DNS server instead of the configured one"}}
+     "help": {"SERVER": "Ask this DNS server instead of the configured one"}},
+    {"modes": ["user", "priv"], "kinds": ["router", "host", "server"], "syntax": "ntp query ADDRESS", "args": {"ADDRESS": "ipv4-address"}, "handler": "tools.ntp",
+     "help": {"ntp": "Network time", "query": "Ask an NTP server for the time (one request on UDP port 123)", "ADDRESS": "The NTP server's address"}}
   ]
 }

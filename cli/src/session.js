@@ -459,6 +459,12 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       const out = r.ok ? [`Server:  ${r.server}`, `Name:    ${r.name}`, `Address: ${r.address}`] : [...(r.server ? [`Server:  ${r.server}`] : []), `*** ${r.error}`];
       return {out: out.join("\n"), changed: "actions", json: r};
     },
+    "tools.ntp": ([address]) => {
+      let r; try { r = backend.run ? backend.run(s.device, {do: "ntp", dst: address}) : null; } catch (e) { return {out: `% ${e.message}`}; }
+      if (!r) return {out: "% ntp query is not available in this session."};
+      const out = r.ok ? `NTP server ${r.from} answered: stratum ${r.stratum}, version ${r.version}` : `No NTP answer from ${address}: ${r.error}`;
+      return {out, changed: "actions", json: r};
+    },
     // ipconfig /renew and /release: the DHCP client of the first interface in DHCP mode
     "tools.ipconfig": (values, what) => {
       let r; try { r = backend.run ? backend.run(s.device, {do: what === "renew" ? "dhcpRenew" : "dhcpRelease"}) : null; } catch (e) { return {out: `% ${e.message}`}; }

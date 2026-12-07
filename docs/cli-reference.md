@@ -574,6 +574,7 @@ Commands that run something on the device now instead of reading or changing con
 | `ipconfig /release` | user, privileged | hosts, servers | Show this computer's IP settings: address, mask, gateway. With `/release`: Give the DHCP lease back and drop the address. |
 | `nslookup NAME` | user, privileged | routers, hosts, servers | Ask the name server for a host name's address (a real DNS query on the wire) |
 | `nslookup NAME SERVER` | user, privileged | routers, hosts, servers | Ask the name server for a host name's address (a real DNS query on the wire) |
+| `ntp query ADDRESS` | user, privileged | routers, hosts, servers | Network time. With `query`: Ask an NTP server for the time (one request on UDP port 123). |
 
 ### Ospf
 
