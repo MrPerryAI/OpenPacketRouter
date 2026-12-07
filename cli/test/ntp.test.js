@@ -19,3 +19,13 @@ test("service ntp STRATUM turns the server on and off; show ntp says what it has
   s.exec("no service ntp"); assert.equal(b.spec().nodes.find(n => n.name === "S").services, undefined);
   assert.match(s.exec("no service ntp").output, /not running/);
 });
+
+test("ntp query: a console asks an NTP server for the time and the server counts it", async () => {
+  const {createSession} = await import("../src/index.js");
+  const {engineBackend} = await import("../src/backends/engine.js");
+  const b = engineBackend({version: 1, nodes: [{name: "C", kind: "host", ifaces: {eth0: "10.0.0.2/24"}}, {name: "S", kind: "server", ifaces: {eth0: "10.0.0.1/24"}, services: {ntp: 3}}], links: [["C:eth0", "S:eth0"]]});
+  const c = createSession(b, "C"), s = createSession(b, "S"); s.exec("enable");
+  assert.equal(c.exec("ntp query 10.0.0.1").output, "NTP server 10.0.0.1 answered: stratum 3, version 4");
+  assert.match(s.exec("show ntp").output, /1 client quer/);
+  assert.match(c.exec("ntp query 10.0.0.9").output, /^No NTP answer from 10\.0\.0\.9/);
+});

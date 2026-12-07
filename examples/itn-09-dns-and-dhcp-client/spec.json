@@ -1,0 +1,41 @@
+{
+ "version": 1,
+ "name": "Get an address and resolve a name",
+ "about": "Give two PCs IPv4 and DNS settings through DHCP, then look up and ping a server by name.",
+ "nodes": [
+  {
+   "name": "SW1",
+   "kind": "switch",
+   "model": "S8"
+  },
+  {
+   "name": "INVENTORY",
+   "kind": "server",
+   "model": "SERVER"
+  },
+  {
+   "name": "PC1",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "PC2",
+   "kind": "host",
+   "model": "PC"
+  }
+ ],
+ "links": [
+  [
+   "INVENTORY:GigabitEthernet0",
+   "SW1:GigabitEthernet0/1"
+  ],
+  [
+   "PC1:FastEthernet0",
+   "SW1:FastEthernet0/1"
+  ],
+  [
+   "PC2:FastEthernet0",
+   "SW1:FastEthernet0/2"
+  ]
+ ]
+}

@@ -142,7 +142,7 @@ export class LogBus {
     this.silent++;
     try {
       for (const dst of cfg.hosts) {
-        const payload = syslogText(msg.device, msg.t, {message: `%${msg.facility}-${msg.severity}-${msg.mnemonic}: ${msg.text}`, tag: msg.facility, facility: "local7", severity: sev});
+        const payload = syslogText(msg.device, msg.t, {message: `%${msg.facility}-${msg.severity}-${msg.mnemonic}: ${msg.text}`, tag: msg.facility, facility: "local7", severity: sev}, Date.parse(this.node(msg.device)?.management?.clock ?? "2000-01-01T00:00:00Z"));
         this.net._forDevice(stack, () => stack.sendIp({dst, ttl: 64, proto: "udp", udp: {sport: stack.nextPort++, dport: 514, payload}}));
       }
     } finally { this.silent--; }

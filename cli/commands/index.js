@@ -25,5 +25,6 @@ import logging from "./logging.json" with {type: "json"};
 
 import bgp from "./bgp.json" with {type: "json"};
 import eigrp from "./eigrp.json" with {type: "json"};
+import wireless from "./wireless.json" with {type: "json"};
 
-export const DEFINITIONS = [base, interfaces, ipRouting, switching, services, rip, ripng, acl, nat, lldp, cdp, vrrp, show, exec, ospf, cables, classic, management, logging, pvst, l2sec, bgp, eigrp];
+export const DEFINITIONS = [base, interfaces, ipRouting, switching, services, rip, ripng, acl, nat, lldp, cdp, vrrp, show, exec, ospf, cables, classic, management, logging, pvst, l2sec, bgp, eigrp, wireless];

@@ -1,0 +1,32 @@
+{
+ "version": 1,
+ "name": "Route between two IPv6 subnets",
+ "about": "Assign IPv6 addresses, inspect link-local addresses, and ping across a router.",
+ "nodes": [
+  {
+   "name": "R1",
+   "kind": "router",
+   "model": "R2"
+  },
+  {
+   "name": "PC1",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "PC2",
+   "kind": "host",
+   "model": "PC"
+  }
+ ],
+ "links": [
+  [
+   "PC1:FastEthernet0",
+   "R1:GigabitEthernet0/0"
+  ],
+  [
+   "PC2:FastEthernet0",
+   "R1:GigabitEthernet0/1"
+  ]
+ ]
+}

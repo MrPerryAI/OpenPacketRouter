@@ -1,0 +1,48 @@
+// The CCNA lab set (tools/ccna-labs/*.mjs): each lab starts unconfigured, its answer is accepted by every device's console,
+// and every check in its guide passes on the finished network. The generated files must match the definitions.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import {execFileSync} from "node:child_process";
+import {ROOT, COURSES, loadDefs, startSpec, freshBackend, applyAnswer, runChecks} from "../../tools/ccna-labs/lib.mjs";
+import {validateSpec} from "../../engine/src/spec.js";
+
+const defs = await loadDefs();
+const ALLOWED_START_KEYS = new Set(["name", "kind", "model"]);
+
+test("the lab set covers all three courses", () => {
+  for (const c of Object.keys(COURSES)) assert.ok(defs.some(d => d.course === c), `no ${c} lab`);
+  assert.equal(new Set(defs.map(d => d.id)).size, defs.length);
+});
+
+for (const def of defs) {
+  test(`${def.id}: definition is complete and the start network is unconfigured`, () => {
+    for (const k of ["title", "about", "goal", "scenario", "topic", "minutes"]) assert.ok(def[k], `${k} is set`);
+    assert.ok(COURSES[def.course], "course");
+    assert.ok(def.tasks.length >= 3 && def.tasks.every(t => t.title && t.text), "tasks");
+    assert.ok(def.checks.length >= 2 && def.checks.every(c => c.device && c.command && c.expect && c.says), "checks");
+    const spec = startSpec(def), names = new Set(spec.nodes.map(n => n.name));
+    assert.ok(validateSpec(spec).ok, JSON.stringify(validateSpec(spec).errors));
+    for (const n of spec.nodes) for (const k of Object.keys(n)) assert.ok(ALLOWED_START_KEYS.has(k), `${n.name} starts with ${k}: nothing may be configured`);
+    for (const l of spec.links) for (const e of l.slice(0, 2)) assert.ok(names.has(e.split(":")[0]), `cable end ${e}`);
+    for (const d of Object.keys(def.answer)) assert.ok(names.has(d), `answer device ${d}`);
+    for (const c of def.checks) assert.ok(names.has(c.device), `check device ${c.device}`);
+  });
+
+  test(`${def.id}: the answer is accepted and every check passes`, () => {
+    const backend = freshBackend(def), {refused, sessions} = applyAnswer(def, backend);
+    assert.deepEqual(refused, []);
+    for (const r of runChecks(def, backend, sessions)) assert.ok(r.ok, `${r.check.device}> ${r.check.command}\nexpected: ${r.check.says}\n${r.output}`);
+  });
+
+  test(`${def.id}: at least one check fails before the answer`, () => {
+    const results = runChecks(def, freshBackend(def));
+    assert.ok(results.some(r => !r.ok), "every check already passes on the unconfigured network");
+    assert.ok(results.filter(r => /^ping /.test(r.check.command) && /answered/.test(String(r.check.expect)) && !/\b0 answered/.test(String(r.check.expect))).every(r => !r.ok), "a ping that should work already works before the answer");
+  });
+}
+
+test("generated files are up to date", () => {
+  execFileSync("node", [path.join(ROOT, "tools/gen-ccna-labs.mjs"), "--check"], {stdio: "pipe"});
+});

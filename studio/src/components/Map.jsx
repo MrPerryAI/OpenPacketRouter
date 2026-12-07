@@ -1,5 +1,6 @@
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
-import {useStore, placeDevice, select, clearSelection, moveNode, saveLayout, deleteLink, deleteConsole, toolClick, selectCable, clearCable, openConsole, openDeviceDefault, portState, playbackInterval, shown} from "../store.js";
+import {useStore, placeDevice, select, clearSelection, moveNode, saveLayout, deleteLink, deleteConsole, toolClick, selectCable, clearCable, openConsole, openDeviceDefault, liveNetwork, portState, playbackInterval, shown} from "../store.js";
+import {MAP_UNITS_PER_METRE, stationLabel} from "../wireless.js";
 import {vlanColor} from "../constants.js";
 import DeviceIcon, {iconHalf} from "./DeviceIcon.jsx";
 import PacketToken from "./PacketToken.jsx";
@@ -262,6 +263,12 @@ function PacketLayer({S, G}) {
     const point = q => { const u = fwd ? q : 1 - q, c = g.at(t0 + (t1 - t0) * u); return {x: c.x, y: c.y}; };
     return <PacketToken key={"pdu" + st.i} kind={st.kind} point={point} progress={arrived ? 0.96 : 0.5} step={st.i} pdu />;
   })}{ordered.map(st => {
+    if (st.kind === "802.11") {
+      const a = S.pos[st.from], b = S.pos[st.to] ?? a;
+      if (!a) return null;
+      const point = q => ({x: a.x + (b.x - a.x) * q, y: a.y + (b.y - a.y) * q});
+      return <PacketToken key={st.i} kind={st.kind} point={point} progress={p} step={st.i} current={st.i === S.step}/>;
+    }
     const g = G[st.link]; if (!g) return null;
     const n = nOf.get(st.i);   // frames on one cable at the same moment trail each other a little
     const fwd = g.info.a.node === st.from && g.info.a.iface === st.fromIf, t0 = g.exA / g.d, t1 = 1 - g.exB / g.d;
@@ -269,6 +276,22 @@ function PacketLayer({S, G}) {
     return <PacketToken key={st.i} kind={st.kind} point={point} progress={p} step={st.i} current={st.i === S.step} lost={st.lost}
       opacity={S.playing && p > .94 ? Math.max(0, (1 - p) * 16) : 1} />;
   })}</g>;
+}
+
+function WirelessLinks({S}) {
+  const radio = liveNetwork()?.wireless;
+  const ap = radio?.aps().find(ap => ap.node === S.selected);
+  const center = ap && S.pos[ap.node];
+  return <g>
+    {center && <circle className="wireless-range" cx={center.x} cy={center.y} r={ap.range * MAP_UNITS_PER_METRE} />}
+    {radio?.stations().map(station => {
+      const a = S.pos[station.node], b = S.pos[station.ap];
+      if (!a || !b) return null;
+      const label = `${station.node} to ${station.ap} · ${stationLabel(station.state)}`;
+      return <line key={station.node} className={`wireless-link${station.state === "associated" ? "" : " down"}`}
+        x1={a.x} y1={a.y} x2={b.x} y2={b.y} role="img" aria-label={label}><title>{label}</title></line>;
+    })}
+  </g>;
 }
 
 // ---------------------------------------------------------------- zoom and pan
@@ -430,6 +453,7 @@ export default function NetMap() {
       <g className="viewport" transform={`translate(${tf.x} ${tf.y}) scale(${tf.k})`}>
         <rect className="canvas" x={-4000} y={-4000} width={8000} height={8000} fill="url(#mapgrid)" />
         <g ref={networkRef} className="network">
+          <WirelessLinks S={S} />
           <g className="links">{(S.spec.consoles || []).map((c, i) => G.consoles[i] ? <ConsoleCable key={"c" + i} S={S} g={G.consoles[i]} c={c} i={i} /> : null)}
             {S.spec.links.map((l, i) => G[i] ? <Cable key={i} S={S} g={G[i]} l={l} i={i} flight={flight.has(i)} /> : null)}</g>
           <g className="ports">{S.spec.links.map((l, i) => G[i] ? <g key={i}><PortEnd S={S} g={G[i]} end={G[i].info.a} side="a" /><PortEnd S={S} g={G[i]} end={G[i].info.b} side="b" /></g> : null)}</g>

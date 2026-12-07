@@ -304,6 +304,10 @@ What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo, discard a
 | `clear ip dhcp binding TARGET` | privileged | routers, hosts, servers | Reset a table. With `ip`: IPv4; `dhcp`: DHCP server; `binding`: Forget what this server has handed out (clients keep their address until they renew). |
 | `no network` | DHCP pool | all devices | Undo a setting. With `network`: Remove the pool's address range. |
 | `no range` | DHCP pool | all devices | Undo a setting. With `range`: Remove the pool's address range. |
+| `service tftp` | config | hosts, servers | Programs this device runs. With `tftp`: Serve files over TFTP on UDP port 69. |
+| `no service tftp` | config | hosts, servers | Stop a service. With `tftp`: Stop serving files and keep them in storage. |
+| `tftp file NAME DATA` | config | hosts, servers | TFTP files. With `file`: Store a file. |
+| `no tftp file NAME` | config | hosts, servers | Undo a setting. With `tftp`: TFTP files; `file`: Remove a stored file. |
 
 ### Rip
 
@@ -549,6 +553,8 @@ Show commands. Use | json or filter output with | include, | exclude, | begin an
 | `show port-security address` | user, privileged | switches | Limits on how many hosts a switch port accepts, and the violations so far. With `address`: Every secured address and how it got there (configured, sticky or dynamic). |
 | `show interfaces status err-disabled` | user, privileged | all devices | Details of every interface: state, MAC, addresses, VLANs, shaping. With `status`: One line per port: description, connected or not, VLAN, speed and port type. With `err-disabled`: Only the ports a switch feature has taken down, with the reason and when they recover. |
 | `show errdisable recovery` | user, privileged | switches | Err-disable settings. With `recovery`: Which causes recover by themselves, and after how long. |
+| `show ntp status` | user, privileged | routers, switches | The NTP service's stratum and how many queries it has answered. With `status`: Whether this device's clock follows an NTP server. |
+| `show ntp associations` | user, privileged | routers, switches | The NTP service's stratum and how many queries it has answered. With `associations`: The NTP servers this device asks, and what each answered. |
 
 ### Exec
 
@@ -579,6 +585,7 @@ Commands that run something on the device now instead of reading or changing con
 | `ipconfig /release` | user, privileged | hosts, servers | Show this computer's IP settings: address, mask, gateway. With `/release`: Give the DHCP lease back and drop the address. |
 | `nslookup NAME` | user, privileged | routers, hosts, servers | Ask the name server for a host name's address (a real DNS query on the wire) |
 | `nslookup NAME SERVER` | user, privileged | routers, hosts, servers | Ask the name server for a host name's address (a real DNS query on the wire) |
+| `ntp query ADDRESS` | user, privileged | routers, hosts, servers | Network time. With `query`: Ask an NTP server for the time (one request on UDP port 123). |
 
 ### Ospf
 
@@ -823,6 +830,29 @@ Startup configuration, line authentication, device identity, time and remote ter
 | `no ip domain-name` | config | all devices | Undo a setting. With `ip`: IPv4 settings; `domain-name`: Remove the domain name (the SSH key made for it goes too). |
 | `crypto key zeroize rsa` | config | all devices | Manage the simulated identity key. With `key`: Manage identity keys; `zeroize`: Delete a key; `rsa`: Remove the recorded RSA key. |
 | `no ip ssh version` | config | all devices | Undo a setting. With `ssh`: The SSH teaching service; `version`: Forget the chosen version. |
+| `copy running-config tftp:` | privileged | routers, switches | Copy a file or configuration. With `running-config`: Source file or configuration; `tftp:`: Destination file or configuration. |
+| `copy tftp: running-config` | privileged | routers, switches | Copy a file or configuration. With `tftp:`: Source file or configuration; `running-config`: Destination file or configuration. |
+| `copy running-config URL` | privileged | routers, switches | Copy a file or configuration. With `running-config`: Source file or configuration. |
+| `copy URL running-config` | privileged | routers, switches | Copy a file or configuration. With `running-config`: Destination file or configuration. |
+| `copy startup-config tftp:` | privileged | routers, switches | Copy a file or configuration. With `startup-config`: Source file or configuration; `tftp:`: Destination file or configuration. |
+| `copy tftp: startup-config` | privileged | routers, switches | Copy a file or configuration. With `tftp:`: Source file or configuration; `startup-config`: Destination file or configuration. |
+| `copy startup-config URL` | privileged | routers, switches | Copy a file or configuration. With `startup-config`: Source file or configuration. |
+| `copy URL startup-config` | privileged | routers, switches | Copy a file or configuration. With `startup-config`: Destination file or configuration. |
+| `copy flash: tftp:` | privileged | routers, switches | Copy a file or configuration. With `flash:`: Source file or configuration; `tftp:`: Destination file or configuration. |
+| `copy tftp: flash:` | privileged | routers, switches | Copy a file or configuration. With `tftp:`: Source file or configuration; `flash:`: Destination file or configuration. |
+| `copy flash: URL` | privileged | routers, switches | Copy a file or configuration. With `flash:`: Source file or configuration. |
+| `copy URL flash:` | privileged | routers, switches | Copy a file or configuration. With `flash:`: Destination file or configuration. |
+| `copy FILE tftp:` | privileged | routers, switches | Copy a file or configuration. With `tftp:`: Destination file or configuration. |
+| `copy tftp: FILE` | privileged | routers, switches | Copy a file or configuration. With `tftp:`: Source file or configuration. |
+| `copy FILE URL` | privileged | routers, switches | Copy a file or configuration |
+| `copy URL FILE` | privileged | routers, switches | Copy a file or configuration |
+| `delete FILE` | privileged | routers, switches | Remove a file |
+| `ntp server ADDRESS` | config | routers, switches | Time from a network time server. With `server`: Follow this NTP server (asked every 64 seconds, UDP port 123). |
+| `no ntp server ADDRESS` | config | routers, switches | Undo a setting. With `ntp`: Time from a network time server; `server`: Stop following this NTP server. |
+| `aaa new-model` | config | routers, switches | Sign-in and access control. With `new-model`: Turn on the account-based sign-in model. |
+| `aaa authentication login default local` | config | routers, switches | Sign-in and access control. With `authentication`: Who may sign in; `login`: Console and remote sign-in; `default`: Every line that has no list of its own; `local`: Check the usernames configured on this device. |
+| `no aaa new-model` | config | routers, switches | Undo a setting. With `aaa`: Sign-in and access control; `new-model`: Go back to per-line passwords. |
+| `no aaa authentication login default local` | config | routers, switches | Undo a setting. With `aaa`: Sign-in and access control; `authentication`: Who may sign in; `login`: Console and remote sign-in; `default`: Every line that has no list of its own; `local`: Go back to the password on each line. |
 
 ### Logging
 
@@ -1055,6 +1085,37 @@ EIGRP for IPv4 in classic and named mode: router eigrp ASN (or NAME with address
 | `default-metric B D R L MTU` | config-eigrp, config-eigrp-topo | routers | Starting metric for redistributed routes that name none |
 | `no default-metric` | config-eigrp, config-eigrp-topo | routers | Undo a setting. With `default-metric`: Routes with no metric of their own are not redistributed. |
 
+### Wireless
+
+Configure a wireless station or access point. Use double quotes around SSIDs and passphrases that contain spaces.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `wlan ssid NAME` | config | hosts | Access point settings. With `ssid`: Set the network name. |
+| `wlan channel N` | config | hosts | Set the radio channel |
+| `wlan security open` | config | hosts | Set network security. With `open`: Allow association without a passphrase. |
+| `wlan security wpa2-psk PASSPHRASE` | config | hosts | Require a shared passphrase |
+| `wlan vlan N` | config | hosts | Tag wireless traffic on the Ethernet uplink |
+| `no wlan vlan` | config | hosts | Send wireless traffic untagged on the Ethernet uplink |
+| `wlan hidden` | config | hosts | Omit the SSID from beacons |
+| `no wlan hidden` | config | hosts | Include the SSID in beacons |
+| `wlan range N` | config | hosts | Set the radio range |
+| `wifi range N` | config | hosts | Set the radio range |
+| `wifi ssid NAME` | config | hosts | Station settings. With `ssid`: Choose a network. |
+| `wifi ssid NAME psk KEY` | config | hosts | Station settings. With `ssid`: Choose a network. With `psk`: Use a WPA2 passphrase. |
+| `wifi disconnect` | config | hosts | Clear the selected network |
+| `wireless position X Y` | config | hosts | Radio position. With `position`: Set the device coordinates. |
+| `show wlan` | user, privileged | hosts | Show access point settings |
+| `show wlan clients` | user, privileged | hosts | Show access point settings. With `clients`: List associated stations. |
+| `show wifi` | user, privileged | hosts | Show the station connection |
+| `no wlan ssid` | config | hosts | Remove this access point’s network |
+| `no wlan channel` | config | hosts | Return to channel 1 |
+| `no wlan security` | config | hosts | Use open security |
+| `no wlan range` | config | hosts | Return to the default radio range |
+| `no wifi range` | config | hosts | Use the access point’s radio range |
+| `no wifi ssid` | config | hosts | Clear the selected network |
+| `no wireless position` | config | hosts | Clear the device coordinates |
+
 ## Examples
 
 ### Look at a router: addresses, routes, neighbours, `| json`
@@ -1067,7 +1128,7 @@ R1#show version
 OpenPacketRouter CLI (Apache-2.0), a teaching simulator
 Platform: Generic router, a router, on the engine backend
 R1 uptime is 0 seconds
-System image: none (the simulator has no operating-system image file)
+System image: none (flash images are practice files)
 2 eth interfaces
 130 bytes startup-config in NVRAM; 64 MB of simulated flash
 Configuration register is 0x2102 (teaching model: the register is shown, not changeable)

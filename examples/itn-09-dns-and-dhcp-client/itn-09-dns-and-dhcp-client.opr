@@ -1,0 +1,64 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Get an address and resolve a name",
+    "about": "Give two PCs IPv4 and DNS settings through DHCP, then look up and ping a server by name.",
+    "nodes": [
+      {
+        "name": "SW1",
+        "kind": "switch",
+        "model": "S8"
+      },
+      {
+        "name": "INVENTORY",
+        "kind": "server",
+        "model": "SERVER"
+      },
+      {
+        "name": "PC1",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "PC2",
+        "kind": "host",
+        "model": "PC"
+      }
+    ],
+    "links": [
+      [
+        "INVENTORY:GigabitEthernet0",
+        "SW1:GigabitEthernet0/1"
+      ],
+      [
+        "PC1:FastEthernet0",
+        "SW1:FastEthernet0/1"
+      ],
+      [
+        "PC2:FastEthernet0",
+        "SW1:FastEthernet0/2"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "SW1": {
+      "x": 450,
+      "y": 227
+    },
+    "INVENTORY": {
+      "x": 632,
+      "y": 122
+    },
+    "PC1": {
+      "x": 450,
+      "y": 438
+    },
+    "PC2": {
+      "x": 268,
+      "y": 122
+    }
+  }
+}

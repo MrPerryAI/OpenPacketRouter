@@ -40,14 +40,15 @@ function cliEngineModules() {
     name: "opr-cli-engine-modules", enforce: "pre",
     load(id) {
       if (path.resolve(id.split("?")[0]) !== file) return null;
-      const mods = ["addr", "addr6", "spec", "yaml", "models", "management", "dhcp", "logbus", "clock", "cdp", "pdu"].map(m => path.join(repo, "engine/src", m + ".js"));
-      return mods.map((f, i) => `import * as m${i} from ${JSON.stringify(f)};`).join("\n") + "\nexport const [addr, addr6, spec, yaml, models, management, dhcp, logbus, clock, cdp, pdu] = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10];\n";
+      const mods = ["addr", "addr6", "spec", "yaml", "models", "management", "dhcp", "logbus", "clock", "cdp", "pdu", "files", "tftp", "apps"].map(m => path.join(repo, "engine/src", m + ".js"));
+      return mods.map((f, i) => `import * as m${i} from ${JSON.stringify(f)};`).join("\n") + "\nexport const [addr, addr6, spec, yaml, models, management, dhcp, logbus, clock, cdp, pdu, files, tftp, apps] = [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13];\n";
     },
   };
 }
 
 export default defineConfig({
   base: "./",
+  resolve: {alias: [{find: "./wireless-crypto.js", replacement: path.join(here, "src/wireless-crypto.js")}]},
   plugins: [cliEngineModules(), react(), labData()],
   server: {fs: {allow: [repo]}},
   build: {outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: 800},

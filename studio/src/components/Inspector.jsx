@@ -62,7 +62,7 @@ export default function Inspector() {
   return <aside className="pdu" ref={ref} style={style} role="dialog" aria-label="Frame inspector" onKeyDown={escapeKey} data-step={idx}>
     <header onPointerDown={drag}>
       <span className="pdu-kind" style={{"--c": pktVar(st.kind)}}>{kindName(st.kind)}</span>
-      <b className="pdu-route">{st.from}:{st.fromIf} <i>→</i> {st.to}:{st.toIf}</b>
+      <b className="pdu-route">{st.from}:{st.fromIf} <i>→</i> {st.to}{st.toIf ? `:${st.toIf}` : ""}</b>
       <button className="pdu-close" aria-label="Close the inspector" onClick={closeInspector}>✕</button>
       <div className="pdu-meta">Frame {idx + 1} of {S.sim.steps.length} · {a ? `action ${st.action + 1} · t = ${ms(st.t - (S.sim.steps[a.first]?.t ?? st.t))}` : `network activity · t = ${st.t.toFixed(3)} s`}
         {isFollowedFrame(S, st) && <TestBadge />}

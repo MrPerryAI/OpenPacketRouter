@@ -26,6 +26,18 @@ function tidyLogging(model) {
 const levelWord = n => bus.levelName(n);
 
 export const MANAGEMENT_HANDLERS = {
+  "ntp.server": ({model}, [address]) => {
+    const n = ensure(model).ntp ||= {servers: []};
+    if (n.servers.includes(address)) return;
+    if (n.servers.length >= 4) throw new Error("At most four NTP servers.");
+    n.servers.push(address);
+  },
+  "ntp.server-off": ({model}, [address]) => {
+    const n = model["openpacketrouter:management"]?.ntp;
+    if (!n?.servers.includes(address)) throw new Error(`${address} is not an NTP server of this device.`);
+    n.servers = n.servers.filter(h => h !== address);
+    if (!n.servers.length) delete model["openpacketrouter:management"].ntp;
+  },
   "logging.console": ({model}, [level]) => { loggingOf(model).console = level ?? LOGGING.console; tidyLogging(model); },
   "logging.console-off": ({model}) => { loggingOf(model).console = "off"; },
   "logging.buffered": ({model}, values, form = "default") => {
@@ -59,6 +71,10 @@ export const MANAGEMENT_HANDLERS = {
     m.rsa = bits;
   },
   "management.ssh": ({model}) => { ensure(model).sshVersion = 2; },
+  "aaa.new-model": ({model}) => { ensure(model).aaa ||= {newModel: true}; },
+  "aaa.local": ({model}) => { const a = ensure(model).aaa; if (!a) throw new Error("Turn on aaa new-model first."); a.local = true; },
+  "aaa.local-off": ({model}) => { const a = ensure(model).aaa; if (a) delete a.local; },
+  "aaa.off": ({model}) => { delete ensure(model).aaa; },
   "management.credential": (ctx, values, param) => {
     const [where, kind, encoded] = param.split(":");
     const raw = values.at(-1);
@@ -132,8 +148,10 @@ export function managementLines(model) {
   if (m.domainName) out.push(`ip domain-name ${m.domainName}`);
   if (m.rsa) out.push(`crypto key generate rsa modulus ${m.rsa}`);
   if (m.sshVersion) out.push(`ip ssh version ${m.sshVersion}`);
+  if (m.aaa) out.push("aaa new-model", ...(m.aaa.local ? ["aaa authentication login default local"] : []));
   if (m.clock) out.push(clockCommand(m.clock));
   out.push(...loggingLines(m.logging));
+  for (const h of m.ntp?.servers || []) out.push(`ntp server ${h}`);
   if (m.passwordEncryption) out.push("service password-encryption");
   if (m.enable?.secret) out.push(`enable secret digest ${m.enable.secret}`);
   if (m.enable?.password) out.push(`enable password ${password(m.enable.password)}`);

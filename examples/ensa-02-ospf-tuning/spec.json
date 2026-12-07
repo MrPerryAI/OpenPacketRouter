@@ -1,0 +1,59 @@
+{
+ "version": 1,
+ "name": "Tune OSPF and advertise a default route",
+ "about": "Set OSPF costs, choose a designated router and advertise a default route.",
+ "nodes": [
+  {
+   "name": "BR",
+   "kind": "router",
+   "model": "R2"
+  },
+  {
+   "name": "EDGE",
+   "kind": "router",
+   "model": "R2"
+  },
+  {
+   "name": "ISP",
+   "kind": "router",
+   "model": "R2"
+  },
+  {
+   "name": "TRANSIT",
+   "kind": "switch",
+   "model": "S8"
+  },
+  {
+   "name": "PC",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "REMOTE",
+   "kind": "host",
+   "model": "PC"
+  }
+ ],
+ "links": [
+  [
+   "PC:FastEthernet0",
+   "BR:GigabitEthernet0/0"
+  ],
+  [
+   "BR:GigabitEthernet0/1",
+   "TRANSIT:FastEthernet0/1"
+  ],
+  [
+   "EDGE:GigabitEthernet0/0",
+   "TRANSIT:FastEthernet0/2"
+  ],
+  [
+   "EDGE:GigabitEthernet0/1",
+   "ISP:GigabitEthernet0/0"
+  ],
+  [
+   "ISP:GigabitEthernet0/1",
+   "REMOTE:FastEthernet0"
+  ]
+ ]
+}

@@ -22,6 +22,7 @@
     "build": "npm run prepare:app && electron-builder --config electron-builder.config.cjs --publish never",
     "build:mac": "npm run prepare:app && electron-builder --config electron-builder.config.cjs --publish never --mac",
     "build:win": "npm run prepare:app && electron-builder --config electron-builder.config.cjs --publish never --win",
+    "dist": "npm run prepare:app && electron-builder --config electron-builder.config.cjs --publish never --mac --win --linux",
     "build:linux": "npm run prepare:app && electron-builder --config electron-builder.config.cjs --publish never --linux",
     "test": "node test/smoke.mjs",
     "prepare:app": "node tools/prepare.mjs",

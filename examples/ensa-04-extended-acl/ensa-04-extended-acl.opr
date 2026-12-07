@@ -1,0 +1,77 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Filter web, echo and management traffic",
+    "about": "Filter routed traffic by protocol and port and restrict remote logins with a separate line ACL.",
+    "nodes": [
+      {
+        "name": "R1",
+        "kind": "router",
+        "model": "R2"
+      },
+      {
+        "name": "SW",
+        "kind": "switch",
+        "model": "S8"
+      },
+      {
+        "name": "ADMIN",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "READER",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "WEB",
+        "kind": "server",
+        "model": "SERVER"
+      }
+    ],
+    "links": [
+      [
+        "ADMIN:FastEthernet0",
+        "SW:FastEthernet0/1"
+      ],
+      [
+        "READER:FastEthernet0",
+        "SW:FastEthernet0/2"
+      ],
+      [
+        "SW:GigabitEthernet0/1",
+        "R1:GigabitEthernet0/0"
+      ],
+      [
+        "R1:GigabitEthernet0/1",
+        "WEB:GigabitEthernet0"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "R1": {
+      "x": 500,
+      "y": 205
+    },
+    "SW": {
+      "x": 397,
+      "y": 325
+    },
+    "ADMIN": {
+      "x": 568,
+      "y": 396
+    },
+    "READER": {
+      "x": 332,
+      "y": 490
+    },
+    "WEB": {
+      "x": 381,
+      "y": 70
+    }
+  }
+}

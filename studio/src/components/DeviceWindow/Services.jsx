@@ -1,6 +1,7 @@
 // The Services tab: what a server or router serves (DHCP pools and relay, DNS names, HTTP, NTP, syslog).
 // It reads the CLI's own model (servicesOf) and writes by sending the CLI commands a student would type, all or nothing.
 import {useState} from "react";
+import {fileSize, validFileName} from "../../../../engine/src/files.js";
 import {servicesOf, cliState, useStore} from "../../store.js";
 import {Field, Why, useRunner, CommandLog} from "./Config.jsx";
 
@@ -84,7 +85,7 @@ function Dns({sv, run}) {
 }
 
 function Http({sv, run}) {
-  const [msg, setMsg] = useState(""), listeners = Object.entries(sv.tcp).filter(([, k]) => k === "http").map(([port]) => port), others = Object.entries(sv.tcp).filter(([, k]) => k !== "http");
+  const [msg, setMsg] = useState(""), [edit, setEdit] = useState(null), listeners = Object.entries(sv.tcp).filter(([, k]) => k === "http").map(([port]) => port), others = Object.entries(sv.tcp).filter(([, k]) => k !== "http");
   const pages = Object.entries(sv.http);
   return <>
     <p className="dw-note">An HTTP listener answers web requests on a TCP port. Pages are only served while there is a listener.</p>
@@ -94,13 +95,13 @@ function Http({sv, run}) {
       if (!(/^\d+$/.test(p) && +p >= 1 && +p <= 65535)) return setMsg("Port is a whole number from 1 to 65535.");
       run(`service tcp-http ${+p}`); }}><label>Listen on port<input name="port" size="7" defaultValue="80"/></label><button>Start listener</button><Why>{msg}</Why></form>
     <h4 className="dw-sub">Pages</h4>
-    {pages.length ? <table className="dw-table"><thead><tr><th>Path</th><th>Text</th><th/></tr></thead><tbody>{pages.map(([path, body]) => <tr key={path}><td><code>{path}</code></td><td>{body.length > 60 ? body.slice(0, 60) + "..." : body}</td><td><button onClick={() => run(`no http page ${path}`)}>Remove</button></td></tr>)}</tbody></table> : <p>No pages yet.</p>}
+    {pages.length ? <table className="dw-table"><thead><tr><th>Path</th><th>Text</th><th/></tr></thead><tbody>{pages.map(([path, body]) => <tr key={path}><td><code>{path}</code></td><td>{body.length > 60 ? body.slice(0, 60) + "..." : body}</td><td><button onClick={() => setEdit({path, text: body})}>Edit</button> <button onClick={() => run(`no http page ${path}`)}>Remove</button></td></tr>)}</tbody></table> : <p>No pages yet.</p>}
     {pages.length > 0 && !listeners.length && <Why>These pages are saved, but there is no HTTP listener, so nothing serves them. Start one above.</Why>}
-    <form className="dw-form" aria-label="HTTP page" onSubmit={e => { e.preventDefault(); const f = e.currentTarget.elements, path = f.path.value.trim(), text = f.text.value; setMsg("");
+    <form key={edit ? edit.path : "new"} className="dw-form" aria-label="HTTP page" onSubmit={e => { e.preventDefault(); const f = e.currentTarget.elements, path = f.path.value.trim(), text = f.text.value; setMsg("");
       if (!path.startsWith("/")) return setMsg("A path starts with /, like / or /about.");
       if (!text.trim()) return setMsg("Type the text the page shows.");
-      if (run(`http page ${path} ${encodeURIComponent(text.trim())}`)) e.currentTarget.reset(); }}>
-      <label>Path<input name="path" defaultValue="/" size="14" spellCheck={false}/></label><label>Page text<textarea name="text" rows="3" placeholder="Welcome to the class server"/></label><button>Save page</button><Why>{msg}</Why></form></>;
+      if (run(`http page ${path} ${encodeURIComponent(text.trim())}`)) { setEdit(null); e.currentTarget.reset(); } }}>
+      <label>Path<input name="path" defaultValue={edit ? edit.path : "/"} size="14" spellCheck={false}/></label><label>Page text<textarea name="text" rows="6" defaultValue={edit ? edit.text : ""} placeholder="Welcome to the class server, or HTML like <h1>Welcome</h1>"/></label><button>Save page</button><Why>{msg}</Why></form></>;
 }
 
 function Clock({sv, run, n}) {
@@ -117,14 +118,53 @@ function Clock({sv, run, n}) {
     {sv.syslog && (got.length ? <pre className="dw-pre">{got.map(m => typeof m === "string" ? m : JSON.stringify(m)).join("\n")}</pre> : <p className="dw-note">No messages received at this point of the run.</p>)}</>;
 }
 
+function Tftp({sv, run}) {
+  const [message, setMessage] = useState("");
+  const on = !!sv.tftp && sv.tftp.enabled !== false;
+  const files = Object.entries(sv.tftp?.files || {});
+  function add(e) {
+    e.preventDefault();
+    const form = e.currentTarget, fields = form.elements;
+    const name = fields.filename.value.trim(), size = fields.bytes.value;
+    setMessage("");
+    if (!validFileName(name)) return setMessage("Use letters, numbers, dots, underscores or hyphens in the file name.");
+    if (Object.hasOwn(sv.tftp?.files || {}, name)) return setMessage("A file with that name already exists.");
+    if (size && (!/^\d+$/.test(size) || Number(size) > 67108864)) return setMessage("Enter a size from 0 to 67,108,864 bytes.");
+    if (size && fields.contents.value) return setMessage("Enter text or a practice file size.");
+    const file = size ? {size: Number(size)} : fields.contents.value;
+    if (run(`tftp file ${name} ${encodeURIComponent(JSON.stringify(file))}`)) form.reset();
+  }
+  return <>
+    <div className="dw-setting"><span>Server {on ? "on" : "off"}</span>
+      <button onClick={() => run(on ? "no service tftp" : "service tftp")}>{on ? "Turn off" : "Turn on"}</button></div>
+    {files.length ? <table className="dw-table"><thead><tr><th>File</th><th>Bytes</th><th/></tr></thead><tbody>
+      {files.map(([name, file]) => <tr key={name}><td><details><summary className="tftp-name">{name}</summary>
+        {typeof file === "string" && <pre className="dw-pre">{file || "Empty file"}</pre>}
+        {file.size !== undefined && <p>Zero-filled practice file</p>}
+        {file.hex !== undefined && <>
+          {file.hex.length > 512 && <p>First 256 bytes</p>}
+          <pre className="dw-pre">{file.hex.slice(0, 512).match(/../g)?.join(" ") || "Empty file"}</pre>
+        </>}
+      </details></td><td>{fileSize(file)}</td><td><button aria-label={`Remove ${name}`} onClick={() => run(`no tftp file ${name}`)}>Remove</button></td></tr>)}
+    </tbody></table> : <p>No files.</p>}
+    <form className="dw-form tftp-form" onSubmit={add} aria-label="Add TFTP file">
+      <label>File name<input name="filename" required spellCheck={false}/></label>
+      <label>Practice file size (bytes, optional)<input name="bytes" inputMode="numeric"/></label>
+      <label className="tftp-text">Text<textarea name="contents" rows="3"/></label>
+      <button>Add file</button><Why>{message}</Why>
+    </form>
+  </>;
+}
+
 export default function Services({n}) {
-  const sections = ["DHCP", "DNS", "HTTP", "Time and logs"], [section, choose] = useState("DHCP");
+  const sections = ["DHCP", "DNS", "HTTP", ...(n.kind === "router" ? [] : ["TFTP"]), "Time and logs"], [section, choose] = useState("DHCP");
   const {run, log, error, setError} = useRunner(n), sv = servicesOf(n.name);
   return <><div className="dw-layout"><aside>{sections.map(s => <button key={s} aria-pressed={s === section} onClick={() => { choose(s); setError(""); }}>{s}</button>)}</aside>
     <div className="dw-content"><h3>{section === "DHCP" ? (n.kind === "router" ? "DHCP pools and relay" : "DHCP server") : section === "DNS" ? "DNS server" : section === "HTTP" ? "HTTP server" : section}</h3>
       {section === "DHCP" && <Dhcp n={n} sv={sv} run={run} setError={setError}/>}
       {section === "DNS" && <Dns sv={sv} run={run}/>}
       {section === "HTTP" && <Http sv={sv} run={run}/>}
+      {section === "TFTP" && <Tftp sv={sv} run={run}/>}
       {section === "Time and logs" && <Clock n={n} sv={sv} run={run}/>}
       {error && <pre role="alert">{error}</pre>}</div></div>
     <CommandLog log={log}/></>;

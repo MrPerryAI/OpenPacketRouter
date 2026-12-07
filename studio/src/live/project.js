@@ -55,17 +55,19 @@ export class Live {
   /** (Re)start the project: a new network from `spec`, powered on now, at t = 0. The scripted `actions` are scheduled on it (see `_start`).
    *  `warm: true` is the old behaviour: let spanning tree, routing protocols and DHCP settle first as a fast forward (those frames are on the
    *  timeline like any other) and run the actions at once, one after the other, each to completion. */
-  build(spec, actions = [], cut = new Set(), {warm = false} = {}) {
+  build(spec, actions = [], cut = new Set(), {warm = false, layout = this.layout} = {}) {
     this.stop();
     this.spec = spec; this.cut = new Set(cut);
     const net = loadSpec(spec, {autoDhcp: !actions.some(a => a && a.do === "dhcp")});
+    this.layout = layout;
+    net.wireless.setLayout(layout);
     net.syncAdmin(new Set(cut));
     countAclHits(net);
     this.net = net; this.rebuilt++;
     this.queue = []; this.items = []; this.tagging = [];
     this.steps = []; this.actions = []; this.dropped = 0; this.current = -1; this.tcpState = new Map(); this.httpConns = new Set(); this.lossAt = 0;
     this.bus.attach(net);
-    net.taps = new Set([(node, ifname, f) => this._tap(node, ifname, f)]);
+    net.taps = new Set([(node, ifname, f, air) => this._tap(node, ifname, f, air)]);
     const origLog = net.log.bind(net);
     net.log = (node, event, detail) => {   // the frame a `dropOnce` loses was just recorded: mark it
       if (event === "drop-once" && this.steps.length) this.steps[this.steps.length - 1].lost = true;
@@ -103,6 +105,10 @@ export class Live {
     this.publish();
     return {rebuilt: false, swapped: r.swapped, shaped: !!r.shaped};
   }
+  setLayout(layout) {
+    this.layout = layout;
+    if (this.net?.wireless.radios.size) this.net.wireless.setLayout(layout);
+  }
   setScript(actions) { this.script = actions; }
   /** A cable or a device was added or removed on the running network: the recorded frames follow the cables' new numbers (a cable that is gone
    *  becomes -1), a scheduled action that names a device that is gone is dropped, and the time the network needs to settle is figured again. */
@@ -115,8 +121,8 @@ export class Live {
   }
 
   // ---------------------------------------------------------------- recording
-  _tap(node, ifname, f) {
-    const net = this.net, i = node.ifaces[ifname], peer = i.peer;
+  _tap(node, ifname, f, air) {
+    const net = this.net, i = node.ifaces[ifname], peer = air ? air.peer : i.peer;
     const notes = net.trace.splice(0, net.trace.length);
     // A burst (a broadcast storm puts thousands of frames on cables in one simulated millisecond) keeps each frame's line but not a copy of every
     // device's tables and of the frame: the window is simulated time, so the choice is deterministic.
@@ -124,9 +130,9 @@ export class Live {
     if (win !== this.window) { this.window = win; this.inWindow = 0; }
     const busy = ++this.inWindow > BURST;
     let action = this.current;
-    if (action < 0) for (const rec of this.tagging) if (rec.pdu && rec.pdu.matches(f) && (rec.pending || net.time <= rec.tagUntil)) { action = rec.k; break; }   // a frame of a PDU in flight
-    const step = {i: this.steps.length, n: ++this.seq, action, t: net.time, arrive: net.time + i.link.delay, link: i.link.id,
-      from: node.name, fromIf: ifname, to: peer.node.name, toIf: peer.name, desc: describeFrame(f) + tcpRecovery(this.tcpState, f, `${node.name}/${ifname}`),
+    if (action < 0) for (const rec of this.tagging) if (rec.pdu && rec.pdu.matches(f.payload ?? f) && (rec.pending || net.time <= rec.tagUntil)) { action = rec.k; break; }   // a frame of a PDU in flight
+    const step = {i: this.steps.length, n: ++this.seq, action, t: net.time, arrive: net.time + (air?.delay ?? i.link.delay), link: i.link?.id,
+      from: node.name, fromIf: ifname, to: peer?.node.name ?? `Channel ${f.wifi.channel}`, toIf: peer?.name ?? "", desc: describeFrame(f) + tcpRecovery(this.tcpState, f, `${node.name}/${ifname}`),
       kind: httpAware(f, this.httpConns), vlan: f.vlan, notes: busy ? [] : notes, state: busy ? null : snapshotDevices(net), frame: busy ? null : cloneFrame(f)};
     if (busy) step.thin = true;
     this.steps.push(step); this.dirty = true;

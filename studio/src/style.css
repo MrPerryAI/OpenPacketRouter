@@ -9,7 +9,8 @@
   --opr-icon-fill: #f2f4f7; --opr-icon-stroke: #344054;
   --opr-switch: #e0eaff; --opr-router: #fef0c7; --opr-host: #f2f4f7; --opr-server: #dcfae6;
   --opr-console-bg: #0c111d; --opr-console-bar: #1d2939; --opr-console-ink: #e4e7ec;
-  --pkt-arp: #d97706; --pkt-icmp: #2563eb; --pkt-tcp: #059669; --pkt-udp: #7c3aed; --pkt-dhcp: #db2777; --pkt-dns: #0891b2; --pkt-ntp: #0e7490; --pkt-syslog: #a16207;
+  --pkt-arp: #d97706; --pkt-icmp: #2563eb; --pkt-tcp: #059669; --pkt-udp: #7c3aed; --pkt-dhcp: #db2777; --pkt-dns: #0891b2; --pkt-ntp: #0e7490; --pkt-syslog: #a16207; --pkt-tftp: #41636e;
+  --pkt-802-11: #0e7490;
   --pkt-http: #15803d; --pkt-bpdu: #64748b; --pkt-lacp: #0d9488; --pkt-rip: #b45309; --pkt-ripng: #92400e; --pkt-ospf: #4f46e5; --pkt-eigrp: #0f766e; --pkt-lldp: #65a30d; --pkt-cdp: #0e7490; --pkt-dtp: #a21caf;
   --pkt-icmp6: #1d4ed8; --pkt-ndp: #c2410c; --pkt-ra: #be123c; --pkt-vrrp: #be185d;
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--opr-ink); background: var(--opr-page);
@@ -678,6 +679,11 @@ svg .led.admin, .led.admin { fill: none; stroke: #b54708; stroke-width: 1.4; }
 .dw-form.row label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; } .dw-form.row input, .dw-form.row select { width: 120px; min-width: 0; box-sizing: border-box; }
 .dw-form.row.pool { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); } .dw-form.row.pool input { width: 100%; } .dw-form.row.pool button { grid-column: 1 / -1; justify-self: start; }
 .dw-form.row .why-off { flex-basis: 100%; grid-column: 1 / -1; }
+.tftp-name { overflow-wrap: anywhere; }
+.tftp-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tftp-form .tftp-text, .tftp-form .why-off { grid-column: 1 / -1; }
+.tftp-form textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; }
+.tftp-form button { justify-self: start; }
 .dw-list { padding-left: 18px; margin: 4px 0 8px; } .dw-actions { display: flex; gap: 6px; margin-top: 6px; } .dw-pre { white-space: pre-wrap; font: 12px ui-monospace, Menlo, monospace; background: #eef3f2; border-radius: 6px; padding: 6px 8px; margin: 6px 0; }
 .dw-content textarea { width: 100%; box-sizing: border-box; font: inherit; }
 
@@ -793,3 +799,20 @@ html { scroll-padding-bottom: 7.5rem; }   /* a focused control is never hidden b
 .layer.l1, .layer.l2, .layer.l3, .layer.l4, .layer.l7 { border-left: 0; }
 .layer .lno { background: none; padding: 0; color: var(--map-sub); }
 .layer-text { background: none; padding: 4px 0 0; }
+
+.wireless-link { stroke: var(--map-cable); stroke-width: 2.6; stroke-dasharray: 7 5; }
+.wireless-link.down { stroke: #7a8490; }
+.wireless-range { fill: none; stroke: var(--map-cable); stroke-width: 1.2; pointer-events: none; }
+.dw-form .wireless-clear { background: transparent; color: var(--opr-accent); }
+.dw-form .wireless-clear:hover:not(:disabled) { background: #e5eeef; }
+
+/* Home router setup page: one column of labelled fields under three headings. */
+.home-setup { display: flex; flex-direction: column; gap: 4px; max-width: 26rem; align-items: stretch; }
+.home-setup h3 { margin: 12px 0 0; }
+.home-setup h3:first-child { margin-top: 0; }
+.home-setup label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.home-setup label.check { flex-direction: row; align-items: center; justify-content: flex-start; gap: 6px; }
+.home-setup label.check input { width: auto; flex: none; margin: 0; }
+.home-setup input:not([type="checkbox"]), .home-setup select { width: 100%; box-sizing: border-box; }
+.home-setup button { align-self: flex-start; background: var(--opr-accent); color: #fff; border-color: var(--opr-accent); padding: 7px 14px; }
+.dw-render{display:block;width:100%;min-height:160px;margin-top:8px;border:1px solid #dae5e4;border-radius:6px;background:#fff}

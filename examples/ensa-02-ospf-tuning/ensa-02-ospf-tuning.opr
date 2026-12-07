@@ -1,0 +1,90 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Tune OSPF and advertise a default route",
+    "about": "Set OSPF costs, choose a designated router and advertise a default route.",
+    "nodes": [
+      {
+        "name": "BR",
+        "kind": "router",
+        "model": "R2"
+      },
+      {
+        "name": "EDGE",
+        "kind": "router",
+        "model": "R2"
+      },
+      {
+        "name": "ISP",
+        "kind": "router",
+        "model": "R2"
+      },
+      {
+        "name": "TRANSIT",
+        "kind": "switch",
+        "model": "S8"
+      },
+      {
+        "name": "PC",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "REMOTE",
+        "kind": "host",
+        "model": "PC"
+      }
+    ],
+    "links": [
+      [
+        "PC:FastEthernet0",
+        "BR:GigabitEthernet0/0"
+      ],
+      [
+        "BR:GigabitEthernet0/1",
+        "TRANSIT:FastEthernet0/1"
+      ],
+      [
+        "EDGE:GigabitEthernet0/0",
+        "TRANSIT:FastEthernet0/2"
+      ],
+      [
+        "EDGE:GigabitEthernet0/1",
+        "ISP:GigabitEthernet0/0"
+      ],
+      [
+        "ISP:GigabitEthernet0/1",
+        "REMOTE:FastEthernet0"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "BR": {
+      "x": 476,
+      "y": 207
+    },
+    "EDGE": {
+      "x": 524,
+      "y": 280
+    },
+    "ISP": {
+      "x": 424,
+      "y": 353
+    },
+    "TRANSIT": {
+      "x": 376,
+      "y": 280
+    },
+    "PC": {
+      "x": 476,
+      "y": 70
+    },
+    "REMOTE": {
+      "x": 424,
+      "y": 490
+    }
+  }
+}

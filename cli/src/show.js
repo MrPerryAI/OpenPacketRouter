@@ -1,6 +1,7 @@
 // Show handlers. Each returns {text, json}: `| json` prints json, so every show command has a JSON form by
 // construction. ctx: {model, kind, ports, device, backend, state()}.
 
+import {WIRELESS_SHOWS} from "./wireless.js";
 import * as M from "./model.js";
 import {runningConfig, ruleText} from "./render.js";
 import {numberedRuleText} from "./classic.js";
@@ -49,6 +50,7 @@ export const SHOWS = {
   ...INVENTORY_SHOWS,
   ...PORTSEC_SHOWS,
   ...VLAN_SHOWS,
+  ...WIRELESS_SHOWS,
   ...CDP_SHOWS,
   ...PVST_SHOWS,
   ...L2SEC_SHOWS,
@@ -225,6 +227,17 @@ export const SHOWS = {
     const r = ctx.state().ntp;
     if (!r) return {json: {}, text: "The NTP service is not running (service ntp STRATUM)"};
     return {json: r, text: `NTP server at stratum ${r.stratum}; ${r.requests.length} client ${r.requests.length === 1 ? "query" : "queries"} answered`};
+  },
+
+  "show.ntp-status": ctx => {
+    const r = ctx.state().ntpClient;
+    if (!r) return {json: {synchronized: false}, text: "This device follows no NTP server (ntp server A.B.C.D)"};
+    return {json: r, text: r.synchronized ? `Clock is synchronized at stratum ${r.stratum}, reference is ${r.reference}` : "Clock is not synchronized (no NTP server has answered yet)"};
+  },
+  "show.ntp-associations": ctx => {
+    const r = ctx.state().ntpClient;
+    if (!r) return {json: [], text: "This device follows no NTP server (ntp server A.B.C.D)"};
+    return {json: r.servers, text: table(["", "Server", "Stratum", "Answered", "Asked"], r.servers.map(s => [s.selected ? "*" : s.reachable ? "+" : " ", s.address, s.stratum ?? "-", s.answers, s.polls])) + "\n* is the server the clock follows"};
   },
 
   "show.syslog": ctx => {

@@ -21,6 +21,7 @@ test("there are at least five labs, each with a README and checking clean", () =
     const r = spawnSync("node", [CLI, "check", `${dir}${l}/spec.json`, `${dir}${l}/actions.json`], {encoding: "utf8"});
     assert.equal(r.status, 0, `${l}: ${r.stderr}`);
     if (l === "cables-lab") assert.match(r.stderr, /^warning: spec \$\.links\[1\]\[3\]\.cable: wrong cable: PC2:eth0–SW1:p2 needs straight-through/, "the lab ships one wrong cable, on purpose");
+    else if (l === "ensa-09-wan-serial-and-ospf") assert.match(r.stderr, /^warning: spec \$\.links\[1\]\[3\]\.cable: line protocol down: no clock rate on the DCE end DISPATCH:Serial0\/1\/0 \(the link loads and stays down\)\n$/, "the start network has no clock rate: setting it is the first task");
     else assert.equal(r.stderr, "", `${l} has warnings`);
   }
 });

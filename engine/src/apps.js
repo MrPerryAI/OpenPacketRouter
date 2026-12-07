@@ -121,9 +121,13 @@ export const FACILITIES = {kern: 0, user: 1, mail: 2, daemon: 3, auth: 4, syslog
 export const SEVERITIES = {emerg: 0, alert: 1, crit: 2, err: 3, warning: 4, notice: 5, info: 6, debug: 7};
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** The datagram text. The clock is the simulation's (a fixed day), so the same run always gives the same text. */
-export function syslogText(host, time, {message, tag = "user", facility = "user", severity = "notice"}) {
-  const s = Math.floor(time), two = n => String(n).padStart(2, "0");
-  return `<${FACILITIES[facility] * 8 + SEVERITIES[severity]}>${MONTHS[0]}  1 ${two(Math.floor(s / 3600) % 24)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)} ${host} ${tag}: ${message}`;
+export function syslogText(host, time, {message, tag = "user", facility = "user", severity = "notice"}, clock = null) {
+  const s = Math.floor(time), two = n => String(n).padStart(2, "0"), pri = FACILITIES[facility] * 8 + SEVERITIES[severity];
+  if (clock !== null) {   // a device with its own date and time (clock set, or its default): the header carries what its local log shows
+    const d = new Date(clock + s * 1000);
+    return `<${pri}>${MONTHS[d.getUTCMonth()]} ${String(d.getUTCDate()).padStart(2)} ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}:${two(d.getUTCSeconds())} ${host} ${tag}: ${message}`;
+  }
+  return `<${pri}>${MONTHS[0]}  1 ${two(Math.floor(s / 3600) % 24)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)} ${host} ${tag}: ${message}`;
 }
 /** Send one syslog message from `src` to `dst` and let the network settle. Returns what the destination's syslog service logged because of it. */
 export function syslogSend(net, src, dst, opts) {
@@ -159,4 +163,54 @@ export function ntpServer(node, stratum) {
     const t = node.net.time;
     return {ntp: {li: 0, vn: q.vn, mode: 4, stratum, poll: q.poll, ref: t, orig: q.tx, rx: t, tx: t}, wireSize: NTP_SIZE};
   };
+}
+
+// ---- NTP client on routers and switches (management.ntp.servers): a router or switch told to follow a server asks it with the same mode 3
+// packet as ntpQuery, a few seconds after it starts and then every 64 seconds. The first valid answer makes the device synchronized at the server's
+// stratum + 1. Teaching model: a real client waits for several agreeing answers before it trusts a source, and the simulated clock has no wall
+// time to adjust, so only the state (which server, its stratum, whether it answered) is kept.
+export const NTP_FIRST_POLL = 5, NTP_POLL = 64, NTP_TIMEOUT = 2;
+
+export function startNtpClient(node, cfg) {
+  const net = node.net, servers = cfg?.servers || [];
+  if (node.ntpClient && JSON.stringify(node.ntpClient.servers.map(s => s.address)) === JSON.stringify(servers)) return;   // unchanged: it keeps its state
+  node.ntpClient = null;   // an old poll loop sees this and stops
+  if (!servers.length || !net) return;
+  const state = node.ntpClient = {servers: servers.map(address => ({address, stratum: null, polls: 0, answers: 0, lastPoll: null, reachable: false})), synced: null};
+  const poll = () => {
+    if (node.ntpClient !== state) return;
+    for (const s of state.servers) {
+      const sport = node.nextPort++;
+      let done = false;
+      const finish = ok => {
+        if (done) return; done = true;
+        node.udpHandlers.delete(sport);
+        s.reachable = ok;
+        if (!ok && state.synced === s.address) state.synced = null;
+      };
+      node.udpHandlers.set(sport, payload => {
+        const n = payload && payload.ntp;
+        if (!n || n.mode !== 4 || !n.stratum) return finish(false);
+        s.stratum = n.stratum; s.answers++;
+        if (!state.synced || state.synced === s.address) state.synced = s.address;
+        node.log("ntp", `answer from ${s.address}: stratum ${n.stratum}`);
+        finish(true);
+      });
+      s.polls++; s.lastPoll = net.time;
+      const sent = node.sendIp({dst: s.address, ttl: 64, proto: "udp", udp: {sport, dport: 123, payload: {ntp: {li: 0, vn: 4, mode: 3, stratum: 0, poll: 6, tx: net.time}}, size: NTP_SIZE}});
+      if (!sent) { finish(false); continue; }
+      net._after(NTP_TIMEOUT, () => finish(false), true);
+    }
+    net._after(NTP_POLL, poll, true);
+  };
+  net._forDevice(node, () => net._after(NTP_FIRST_POLL, poll, true));
+}
+
+/** What `show ntp status` and `show ntp associations` report. */
+export function ntpClientState(node) {
+  const c = node.ntpClient;
+  if (!c) return null;
+  const syncedServer = c.servers.find(s => s.address === c.synced);
+  return {synchronized: !!syncedServer, stratum: syncedServer ? syncedServer.stratum + 1 : 16, reference: syncedServer ? syncedServer.address : null,
+    servers: c.servers.map(s => ({address: s.address, stratum: s.stratum, reachable: s.reachable, polls: s.polls, answers: s.answers, selected: s.address === c.synced}))};
 }

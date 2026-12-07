@@ -1,0 +1,69 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Route between sites over a serial WAN",
+    "about": "Bring up a clocked serial link and exchange LAN routes over it with OSPF.",
+    "nodes": [
+      {
+        "name": "DISPATCH",
+        "kind": "router",
+        "model": "R2"
+      },
+      {
+        "name": "PUMP",
+        "kind": "router",
+        "model": "R2"
+      },
+      {
+        "name": "DESK",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "CONTROL",
+        "kind": "host",
+        "model": "PC"
+      }
+    ],
+    "links": [
+      [
+        "DESK:FastEthernet0",
+        "DISPATCH:GigabitEthernet0/0"
+      ],
+      [
+        "DISPATCH:Serial0/1/0",
+        "PUMP:Serial0/1/0",
+        1,
+        {
+          "cable": "serial",
+          "dce": "DISPATCH:Serial0/1/0"
+        }
+      ],
+      [
+        "PUMP:GigabitEthernet0/0",
+        "CONTROL:FastEthernet0"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "DISPATCH": {
+      "x": 377,
+      "y": 225
+    },
+    "PUMP": {
+      "x": 523,
+      "y": 335
+    },
+    "DESK": {
+      "x": 512,
+      "y": 70
+    },
+    "CONTROL": {
+      "x": 388,
+      "y": 490
+    }
+  }
+}

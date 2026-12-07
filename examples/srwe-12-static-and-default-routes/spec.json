@@ -1,0 +1,54 @@
+{
+ "version": 1,
+ "name": "Set primary, backup and default routes",
+ "about": "Connect three routers with static routes and prefer a direct path over a backup.",
+ "nodes": [
+  {
+   "name": "TICKET",
+   "kind": "router",
+   "model": "R4"
+  },
+  {
+   "name": "HUB",
+   "kind": "router",
+   "model": "R2"
+  },
+  {
+   "name": "OPS",
+   "kind": "router",
+   "model": "R4"
+  },
+  {
+   "name": "DESK",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "HELP",
+   "kind": "host",
+   "model": "PC"
+  }
+ ],
+ "links": [
+  [
+   "TICKET:GigabitEthernet0/0",
+   "OPS:GigabitEthernet0/0"
+  ],
+  [
+   "TICKET:GigabitEthernet0/1",
+   "HUB:GigabitEthernet0/0"
+  ],
+  [
+   "HUB:GigabitEthernet0/1",
+   "OPS:GigabitEthernet0/1"
+  ],
+  [
+   "DESK:FastEthernet0",
+   "TICKET:GigabitEthernet0/2"
+  ],
+  [
+   "HELP:FastEthernet0",
+   "OPS:GigabitEthernet0/2"
+  ]
+ ]
+}

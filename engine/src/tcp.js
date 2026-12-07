@@ -50,14 +50,8 @@ function pump(conn) {
     const forced = conn.maxw !== undefined && conn.snd + n - conn.pushed > Math.floor(conn.maxw / 2);
     const flags = conn.pend && !forced ? "A" : "PA"; if (flags === "PA") conn.pushed = conn.snd + n;
     let data;
-    if (typeof conn.ppay === "string") {
-      data = conn.ppay.slice(conn.poff, conn.poff + n);
-      conn.poff += n;
-    } else if (!conn.pend) {
-      // A BGP message rides on the last segment of the write.
-      data = conn.ppay;
-      conn.ppay = undefined;
-    }
+    if (conn.ppay !== null && typeof conn.ppay === "object") { if (!conn.pend) { data = conn.ppay; conn.ppay = undefined; } }   // an in-engine message (BGP) rides on the last segment of its write
+    else { data = conn.ppay === undefined ? undefined : conn.ppay.slice(conn.poff, conn.poff + n); conn.poff += n; }
     seg(conn, flags, n, data === undefined ? {} : {data}); conn.unacked.push({seq: conn.snd, len: n, end: conn.snd + n, flags, data}); conn.snd += n;
   }
   if (conn.finQueued && !conn.finSent && conn.pend <= 0) {        // close(): the FIN goes out behind the last data and is retransmitted like data

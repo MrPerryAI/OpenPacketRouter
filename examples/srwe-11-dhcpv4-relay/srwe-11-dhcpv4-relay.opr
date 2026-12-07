@@ -1,0 +1,90 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Relay DHCP to a server on another subnet",
+    "about": "Forward client DHCP requests to a server beyond the local subnet.",
+    "nodes": [
+      {
+        "name": "R1",
+        "kind": "router",
+        "model": "R2"
+      },
+      {
+        "name": "SW1",
+        "kind": "switch",
+        "model": "S8"
+      },
+      {
+        "name": "DESK",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "LEASES",
+        "kind": "server",
+        "model": "SERVER"
+      },
+      {
+        "name": "SW2",
+        "kind": "switch",
+        "model": "S8"
+      },
+      {
+        "name": "MAINT",
+        "kind": "host",
+        "model": "PC"
+      }
+    ],
+    "links": [
+      [
+        "DESK:FastEthernet0",
+        "SW1:FastEthernet0/1"
+      ],
+      [
+        "R1:GigabitEthernet0/0",
+        "SW1:GigabitEthernet0/1"
+      ],
+      [
+        "R1:GigabitEthernet0/1",
+        "SW2:GigabitEthernet0/1"
+      ],
+      [
+        "LEASES:GigabitEthernet0",
+        "SW2:FastEthernet0/1"
+      ],
+      [
+        "MAINT:FastEthernet0",
+        "SW2:FastEthernet0/2"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "R1": {
+      "x": 459,
+      "y": 88
+    },
+    "SW1": {
+      "x": 514,
+      "y": 278
+    },
+    "SW2": {
+      "x": 371,
+      "y": 265
+    },
+    "DESK": {
+      "x": 723,
+      "y": 297
+    },
+    "LEASES": {
+      "x": 318,
+      "y": 472
+    },
+    "MAINT": {
+      "x": 177,
+      "y": 179
+    }
+  }
+}

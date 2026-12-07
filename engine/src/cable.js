@@ -50,6 +50,7 @@ export function analyzeCable(a, b, opts = {}) {
   const pa = a.ref.split(":")[1], pb = b.ref.split(":")[1];
   const ma = mediaOf(a.node, pa), mb = mediaOf(b.node, pb);
   if (!CABLES.includes(cable)) { out.errors.push(`cable "${cable}" is not one of ${CABLES.join(", ")}`); return out; }
+  if (ma === "wireless" || mb === "wireless") { out.errors.push("A wireless interface cannot take a cable"); return out; }
   const wants = {straight: "copper", crossover: "copper", fiber: "fiber", serial: "serial"}[cable];
   if (wants) {
     for (const [e, m] of [[a, ma], [b, mb]]) if (m !== wants)

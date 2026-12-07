@@ -1,0 +1,59 @@
+{
+ "version": 1,
+ "name": "Carry two VLANs over one trunk",
+ "about": "Compare negotiated and static trunks and restrict which VLANs can cross the link.",
+ "nodes": [
+  {
+   "name": "LOWER",
+   "kind": "switch",
+   "model": "S8"
+  },
+  {
+   "name": "UPPER",
+   "kind": "switch",
+   "model": "S8"
+  },
+  {
+   "name": "REC1",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "REC2",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "FILE1",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "FILE2",
+   "kind": "host",
+   "model": "PC"
+  }
+ ],
+ "links": [
+  [
+   "LOWER:GigabitEthernet0/1",
+   "UPPER:GigabitEthernet0/1"
+  ],
+  [
+   "REC1:FastEthernet0",
+   "LOWER:FastEthernet0/1"
+  ],
+  [
+   "REC2:FastEthernet0",
+   "UPPER:FastEthernet0/1"
+  ],
+  [
+   "FILE1:FastEthernet0",
+   "LOWER:FastEthernet0/2"
+  ],
+  [
+   "FILE2:FastEthernet0",
+   "UPPER:FastEthernet0/2"
+  ]
+ ]
+}

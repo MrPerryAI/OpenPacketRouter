@@ -73,5 +73,10 @@
     {"modes": ["priv"], "kinds": ["router", "host", "server"], "syntax": "clear ip dhcp binding TARGET", "args": {"TARGET": "dhcp-target"}, "handler": "tools.dhcp-clear",
      "help": {"clear": "Reset a table", "ip": "IPv4", "dhcp": "DHCP server", "binding": "Forget what this server has handed out (clients keep their address until they renew)", "TARGET": "* for every binding, or one address"}},
     {"modes": ["config-dhcp"], "syntax": "no network", "handler": "undo.dhcp-network", "help": {"no": "Undo a setting", "network": "Remove the pool's address range"}},
-    {"modes": ["config-dhcp"], "syntax": "no range", "handler": "undo.dhcp-network", "help": {"no": "Undo a setting", "range": "Remove the pool's address range"}}]
+    {"modes": ["config-dhcp"], "syntax": "no range", "handler": "undo.dhcp-network", "help": {"no": "Undo a setting", "range": "Remove the pool's address range"}},
+    {"modes": ["config"], "kinds": ["host", "server"], "syntax": "service tftp", "handler": "tftp.on", "help": {"service": "Programs this device runs", "tftp": "Serve files over TFTP on UDP port 69"}},
+    {"modes": ["config"], "kinds": ["host", "server"], "syntax": "no service tftp", "handler": "tftp.off", "help": {"no": "Stop a service", "tftp": "Stop serving files and keep them in storage"}},
+    {"modes": ["config"], "kinds": ["host", "server"], "syntax": "tftp file NAME DATA", "args": {"NAME": "file-name", "DATA": "file-data"}, "handler": "tftp.file", "help": {"tftp": "TFTP files", "file": "Store a file", "NAME": "File name", "DATA": "URL-encoded JSON text or file size"}},
+    {"modes": ["config"], "kinds": ["host", "server"], "syntax": "no tftp file NAME", "args": {"NAME": "file-name"}, "handler": "tftp.no-file", "help": {"no": "Undo a setting", "tftp": "TFTP files", "file": "Remove a stored file", "NAME": "File name"}}
+  ]
 }

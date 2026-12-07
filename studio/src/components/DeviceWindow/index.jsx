@@ -4,6 +4,9 @@ import {linkCable, cableInfo, mediaOf} from "../../cables.js";
 import Config from "./Config.jsx";
 import Services from "./Services.jsx";
 import Desktop, {Terminal} from "./Desktop.jsx";
+import AccessPoint from "./AccessPoint.jsx";
+import HomeRouterSetup from "./HomeRouterSetup.jsx";
+import {isHomeRouter} from "../../homeRouter.js";
 import FrontPanel from "./FrontPanel.jsx";
 import {arrowKeys} from "../roving.js";
 import {portsOf} from "../../ports.js";
@@ -25,7 +28,7 @@ function portsFor(S, n) {
   }));
   return [...ports.values()];
 }
-const MEDIA_TEXT = {copper: "Copper", fiber: "Fiber", serial: "Serial"};
+const MEDIA_TEXT = {copper: "Copper", fiber: "Fiber", serial: "Serial", wireless: "Wireless"};
 const SPEED = (s, bits) => bits ? (bits >= 1e6 ? `${bits / 1e6} Mbit/s` : `${bits / 1000} kbit/s`) + " (clock rate)" : s ? (s >= 1000 ? `${s / 1000} Gbit/s` : `${s} Mbit/s`) : "-";
 /** Details of the selected port of a hardware model: what `show interfaces status` would say, and what it is plugged into. */
 function PortDetails({n, row}) {
@@ -95,7 +98,7 @@ function startPos(slot, big) {
   return {left: Math.round(Math.max(4, Math.min(innerWidth - w - 4, (innerWidth - w) / 2 - 60 + off))), top: Math.round(Math.max(4, Math.min(innerHeight - h - 4, (innerHeight - h) * .3 + off)))};
 }
 function DeviceWindow({S, n, w, depth, front}) {
-  const tabs = ["Physical", ...(n.kind === "host" ? [] : ["Config"]), ...(n.kind === "server" || n.kind === "router" ? ["Services"] : []), "CLI", ...(n.kind === "switch" || n.kind === "router" ? [] : ["Desktop"])];
+  const tabs = ["Physical", ...(n.kind === "host" ? [] : ["Config"]), ...(n.wlan ? ["Wireless"] : []), ...(isHomeRouter(S.spec, n.name) ? ["Setup"] : []), ...(n.kind !== "switch" ? ["Services"] : []), "CLI", ...(n.kind === "switch" || n.kind === "router" ? [] : ["Desktop"])];
   const [tab, setTab] = useState(tabs.includes(w.tab) ? w.tab : "Physical"), box = useRef(null), drag = useRef(null);
   const opener = useRef(null), closeButton = useRef(null);
   useLayoutEffect(() => {
@@ -132,6 +135,8 @@ function DeviceWindow({S, n, w, depth, front}) {
     <div className="dw-body" role="tabpanel" id={`device-${w.id}-panel`} aria-labelledby={`device-${w.id}-${tab}`}>
       <div hidden={tab!=="Physical"}><Physical n={n} ports={ports} S={S}/></div>
       {tabs.includes("Config") && <div hidden={tab!=="Config"}><Config n={n} ports={ports}/></div>}
+      {tab==="Wireless" && n.wlan && <div><AccessPoint node={n}/></div>}
+      {tab==="Setup" && <div><HomeRouterSetup node={n}/></div>}
       {tab==="Services" && <div><Services n={n}/></div>}
       {tab==="CLI" && <Terminal n={n} cli/>}
       {["host","server"].includes(n.kind) && <div hidden={tab!=="Desktop"}><Desktop n={n} S={S}/></div>}

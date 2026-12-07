@@ -13,6 +13,7 @@
 
 /** Bytes a frame occupies at the qdisc (Ethernet header + payload, no FCS), as Linux counts skb->len. */
 export function frameBytes(f) {
+  if (f.type === "802.11") return f.wifi.bytes.length / 2 + (f.payload ? frameBytes(f.payload) - 14 : 0);
   if (f.type === "hdlc" || f.type === "ppp") return frameBytes({type: f.proto, ip: f.ip}) - 14 + 6;   // serial framing (a teaching model, network.js): 4 header bytes + the IP packet + 2 FCS, no Ethernet header
   if (f.type === "arp") return 42;
   const tag = f.vlan !== undefined ? 4 : 0;

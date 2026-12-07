@@ -62,6 +62,17 @@ const IFNAME_RE = /^[A-Za-z][\w./-]*$/;
 // An exact name, a unique prefix, or the short form of a standard name: fa0/1, Gi0/2, g1/0/24, s0/1/0 (see resolvePortName in engine/src/models.js).
 const matchPort = (word, ctx) => models.resolvePortName(ctx.ports(), word);
 
+function interfaceName(word, ctx) {
+  // Resolve the parent before appending the VLAN so .1 cannot match an existing .10.
+  if (ctx.kind === "router" && word.includes("/") && word.includes(".")) {
+    const sub = /^([^.]+)\.(\d+)$/.exec(word);
+    if (!sub || +sub[2] < 1 || +sub[2] > 4094) return null;
+    const parent = models.resolvePortName(ctx.ports().filter(p => !p.includes(".")), sub[1]);
+    return parent ? `${parent}.${sub[2]}` : null;
+  }
+  return matchPort(word, ctx) ?? ((ctx.canCreatePorts && IFNAME_RE.test(word)) || VIFNAME_RE.test(word) ? word : null);
+}
+
 /**
  * "fa0/1-12", "g0/1-2,fa0/5", "fa0/1-fa0/4" (the session joins `interface range fa0/1 - 12` into one word) -> the full port names, or {error}.
  * A range runs over the LAST number of a name: fa0/1-12 is FastEthernet0/1 to FastEthernet0/12, g1/0/1-4 is GigabitEthernet1/0/1 to 1/0/4.
@@ -115,6 +126,10 @@ export const TYPES = {
   "credential": {hint: "WORD", help: "One printable word", allowKeywordAtEnd: true, test: s => /^[!-~]{1,128}$/.test(s)},
   "digest": {hint: "HEX", help: "Saved credential digest", test: s => /^[a-f0-9]{64}$/.test(s)},
   "obfuscated": {hint: "HEX", help: "Saved password bytes", test: s => /^(?:[a-f0-9]{2}){1,128}$/.test(s)},
+  "tftp-url": {hint: "tftp://ADDRESS/NAME", help: "TFTP server address and file name", test: s => /^tftp:\/\/[^/]+\/[^/]+$/i.test(s)},
+  "file-name": {hint: "NAME", help: "File name", test: s => /^[A-Za-z0-9._-]{1,255}$/.test(s) && s !== "." && s !== ".."},
+  "file-data": {hint: "DATA", help: "URL-encoded JSON file contents", test: s => /^\S+$/.test(s)},
+  "flash-path": {hint: "flash:NAME", help: "File in flash", test: s => /^flash:[A-Za-z0-9._-]{1,255}$/i.test(s)},
   "snapshot": {hint: "DATA", help: "Encoded startup snapshot", test: s => s === "none" || /^(?:[a-f0-9]{2})+$/.test(s)},
   "banner": {hint: "DELIM TEXT DELIM", help: "Delimited sign-in text", tail: true, test: s => s.length >= 3 && s[0] === s.at(-1), normalize: s => s.slice(1, -1)},
   "clock-time": {hint: "HH:MM:SS", help: "Time in UTC", test: s => /^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(s)},
@@ -125,8 +140,8 @@ export const TYPES = {
   "mac": {hint: "H:H:H:H:H:H", help: "MAC address", test: s => /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(s), normalize: s => s.toLowerCase()},
   "ifname": {
     hint: "IFNAME", help: "Interface name",
-    test: (s, ctx) => matchPort(s, ctx) !== null || (ctx.canCreatePorts && IFNAME_RE.test(s)) || VIFNAME_RE.test(s),
-    normalize: (s, ctx) => matchPort(s, ctx) ?? s,
+    test: (s, ctx) => interfaceName(s, ctx) !== null,
+    normalize: interfaceName,
     complete: ctx => ctx.ports(),
   },
   "ifrange": {
@@ -136,6 +151,12 @@ export const TYPES = {
     complete: ctx => ctx.ports(),
   },
   "acl-endpoint": {hint: "any|HOST|PREFIX[:PORT]", help: "who: any, one address, or a prefix; tcp/udp may add :PORT or :LOW-HIGH", test: s => aclEndpoint(s) !== null},
+  "wireless-text": {
+    hint: "TEXT", help: "Use double quotes if the text contains spaces", allowKeywordAtEnd: true,
+    test: s => { if (!s.startsWith('"')) return !s.includes('"'); try { return typeof JSON.parse(s) === "string"; } catch { return false; } },
+    normalize: s => s.startsWith('"') ? JSON.parse(s) : s,
+  },
+  "wireless-number": {hint: "NUMBER", help: "A number in metres", test: s => /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(s) && Number.isFinite(+s), normalize: Number},
   "port": {...uint(1, 65535), help: "Port number"},
   "http-path": {hint: "/PATH", help: "URL path, like /about", test: s => /^\/[^\s%]*$/.test(s)},
   "page-text": {hint: "TEXT", help: "Page text in one word: write spaces as %20 and line breaks as %0A", test: s => { try { decodeURIComponent(s); return s.length > 0; } catch { return false; } }},

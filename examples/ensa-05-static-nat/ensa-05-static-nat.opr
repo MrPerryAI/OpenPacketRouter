@@ -1,0 +1,51 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Publish a server with static NAT",
+    "about": "Map one private server to a fixed outside address and test the mapping in both directions.",
+    "nodes": [
+      {
+        "name": "EDGE",
+        "kind": "router",
+        "model": "R2"
+      },
+      {
+        "name": "REPORTS",
+        "kind": "server",
+        "model": "SERVER"
+      },
+      {
+        "name": "PARTNER",
+        "kind": "host",
+        "model": "PC"
+      }
+    ],
+    "links": [
+      [
+        "EDGE:GigabitEthernet0/0",
+        "REPORTS:GigabitEthernet0"
+      ],
+      [
+        "EDGE:GigabitEthernet0/1",
+        "PARTNER:FastEthernet0"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "EDGE": {
+      "x": 450,
+      "y": 280
+    },
+    "REPORTS": {
+      "x": 658,
+      "y": 280
+    },
+    "PARTNER": {
+      "x": 242,
+      "y": 280
+    }
+  }
+}

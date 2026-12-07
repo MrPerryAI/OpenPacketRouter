@@ -1,0 +1,50 @@
+{
+ "version": 1,
+ "name": "Set per-VLAN roots and protect switch ports",
+ "about": "Choose separate Rapid PVST+ roots and configure BPDU guard and root guard.",
+ "nodes": [
+  {
+   "name": "EAST",
+   "kind": "switch",
+   "model": "S8"
+  },
+  {
+   "name": "WEST",
+   "kind": "switch",
+   "model": "S8"
+  },
+  {
+   "name": "TENANT",
+   "kind": "switch",
+   "model": "S8"
+  },
+  {
+   "name": "LAB1",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "LAB2",
+   "kind": "host",
+   "model": "PC"
+  }
+ ],
+ "links": [
+  [
+   "EAST:GigabitEthernet0/1",
+   "WEST:GigabitEthernet0/1"
+  ],
+  [
+   "EAST:FastEthernet0/8",
+   "TENANT:FastEthernet0/8"
+  ],
+  [
+   "LAB1:FastEthernet0",
+   "EAST:FastEthernet0/1"
+  ],
+  [
+   "LAB2:FastEthernet0",
+   "WEST:FastEthernet0/1"
+  ]
+ ]
+}

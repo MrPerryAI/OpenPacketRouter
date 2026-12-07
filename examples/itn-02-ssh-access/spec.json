@@ -1,0 +1,32 @@
+{
+ "version": 1,
+ "name": "Manage a router over SSH",
+ "about": "Set up a local account and use SSH to sign in to a router from a PC.",
+ "nodes": [
+  {
+   "name": "R1",
+   "kind": "router",
+   "model": "R2"
+  },
+  {
+   "name": "SW1",
+   "kind": "switch",
+   "model": "S8"
+  },
+  {
+   "name": "ADMIN",
+   "kind": "host",
+   "model": "PC"
+  }
+ ],
+ "links": [
+  [
+   "R1:GigabitEthernet0/0",
+   "SW1:GigabitEthernet0/1"
+  ],
+  [
+   "ADMIN:FastEthernet0",
+   "SW1:FastEthernet0/1"
+  ]
+ ]
+}

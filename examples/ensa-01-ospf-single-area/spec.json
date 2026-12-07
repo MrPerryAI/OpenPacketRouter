@@ -1,0 +1,50 @@
+{
+ "version": 1,
+ "name": "Route between sites with single-area OSPF",
+ "about": "Use OSPFv2 to exchange IPv4 routes across three routers in area 0.",
+ "nodes": [
+  {
+   "name": "EAST",
+   "kind": "router",
+   "model": "R2"
+  },
+  {
+   "name": "CORE",
+   "kind": "router",
+   "model": "R2"
+  },
+  {
+   "name": "WEST",
+   "kind": "router",
+   "model": "R2"
+  },
+  {
+   "name": "EPC",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "WPC",
+   "kind": "host",
+   "model": "PC"
+  }
+ ],
+ "links": [
+  [
+   "EPC:FastEthernet0",
+   "EAST:GigabitEthernet0/0"
+  ],
+  [
+   "EAST:GigabitEthernet0/1",
+   "CORE:GigabitEthernet0/0"
+  ],
+  [
+   "CORE:GigabitEthernet0/1",
+   "WEST:GigabitEthernet0/1"
+  ],
+  [
+   "WEST:GigabitEthernet0/0",
+   "WPC:FastEthernet0"
+  ]
+ ]
+}

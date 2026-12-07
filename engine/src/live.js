@@ -21,9 +21,12 @@ import {reshape, retune} from "./liveshape.js";
 
 const canon = v => Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canon(v[k])])) : v;
 const same = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));   // key order is not a change
-/** What makes a device restart when it changes: everything but the notes, the CLI hostname, the saved startup storage, the management settings
- *  (banner, passwords, logging ...) and which interfaces are shut down, which are all applied to the running device. */
-const core = n => { const {startupConfig, hostname, management, descriptions, about, shutdown, ...rest} = n; return rest; };
+/** Configuration that needs a device swap. File storage and the TFTP service can change on a running device. */
+const core = n => {
+  const {startupConfig, flash, hostname, management, descriptions, about, shutdown, pos, services, ...rest} = n;
+  const {tftp, ...otherServices} = services || {};
+  return {...rest, ...(Object.keys(otherServices).length ? {services: otherServices} : {})};
+};
 /** Where `shutdown` / `no shutdown` of a router, host or server interface (or an SVI) can be applied in place: {device, names, iface} or null (a port-channel: restart). */
 const shutdownPatch = (net, before, now) => {
   const device = net.nodes.get(before.name) || net.aliases?.get(before.name);
@@ -72,12 +75,22 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
     if (!same(was.management ?? null, now.management ?? null)) { const device = net.nodes.get(name) || net.aliases?.get(name); attachManagement(device.l3 || device, now.management, now.acl); }
     patched.push(name);
   }
+  for (const [i, now] of spec.nodes.entries()) {
+    const was = before.nodes[i];
+    if (changed.has(was.name) || same(was.services?.tftp, now.services?.tftp)) continue;
+    const device = net.node(now.name);
+    for (const transfer of device.tftpTransfers.values()) transfer.close();
+    device.tftpTransfers.clear();
+    device.tftpWrites.clear();
+    device.services = now.services || {};
+  }
   const template = changed.size || retuned.length ? Network.fromSpec(spec) : null;
   for (const name of changed) { swap(net, template, name, spec); swapped.push(renames.get(name) ?? name); }
   for (const j of retuned) retune(net, net.links[j], template.links[j]);
   net.spec = spec;
   if (template) net.consoles = template.consoles;
   net.syncAdmin(cut, true);
+  net.wireless.sync(spec);
   return {ok: true, swapped, patched, ...(shape.shaped ? {shaped: true, added: shape.added, removed: shape.removed, linkMap: shape.linkMap} : {})};
 }
 
@@ -145,7 +158,7 @@ function carry(old, next, oldConfig) {
   const own = new Set([...(oldConfig.routes || []).map(([dst, via]) => `${parseCidr(dst).cidr}|${via}`), ...(oldConfig.gw ? [`0.0.0.0/0|${oldConfig.gw}`] : [])]);
   if (next.routes) for (const [name, i] of Object.entries(next.ifaces)) {
     const o = old.ifaces[name];
-    if (!i.dhcp || !o?.dhcp || !o.ip) continue;
+    if (i.media === "wireless" || !i.dhcp || !o?.dhcp || !o.ip) continue;
     Object.assign(i, {ip: o.ip, prefix: o.prefix, net: o.net, mask: o.mask});
     for (const r of old.routes || [])
       if (r.via && !own.has(`${r.cidr}|${r.via}`) && inSubnet(r.via, o.net, o.mask) && !next.routes.some(x => x.cidr === r.cidr && x.via === r.via)) next.routes.push(r);

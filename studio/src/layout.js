@@ -1,3 +1,6 @@
+import {positionOf} from "../../engine/src/wireless.js";
+import {MAP_UNITS_PER_METRE} from "./wireless.js";
+
 // Automatic layout for a spec's devices: a small, deterministic force-directed placement.
 // Switches and routers are pulled to the middle; hosts and servers sit around the devices they are cabled to.
 
@@ -42,5 +45,9 @@ export function autoLayout(spec, w = 900, h = 560) {
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   const s = Math.min((w - 2 * M) / Math.max(1, x1 - x0), (h - 2 * M) / Math.max(1, y1 - y0), 1.4);
   for (const n of nodes) pos[n] = {x: Math.round(w / 2 + (pos[n].x - (x0 + x1) / 2) * s), y: Math.round(h / 2 + (pos[n].y - (y0 + y1) / 2) * s)};
+  for (const node of spec.nodes) {
+    const point = positionOf(spec, node);
+    if (point) pos[node.name] = {x: point.x * MAP_UNITS_PER_METRE, y: point.y * MAP_UNITS_PER_METRE};
+  }
   return pos;
 }

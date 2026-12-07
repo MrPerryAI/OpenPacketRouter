@@ -1,0 +1,64 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Harden a routed office network",
+    "about": "Protect console and remote access and secure unused and host-facing switch ports.",
+    "nodes": [
+      {
+        "name": "R1",
+        "kind": "router",
+        "model": "R2"
+      },
+      {
+        "name": "SW1",
+        "kind": "switch",
+        "model": "S8"
+      },
+      {
+        "name": "ADMIN",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "OFFICE",
+        "kind": "host",
+        "model": "PC"
+      }
+    ],
+    "links": [
+      [
+        "ADMIN:FastEthernet0",
+        "R1:GigabitEthernet0/0"
+      ],
+      [
+        "R1:GigabitEthernet0/1",
+        "SW1:GigabitEthernet0/1"
+      ],
+      [
+        "OFFICE:FastEthernet0",
+        "SW1:FastEthernet0/1"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "R1": {
+      "x": 377,
+      "y": 225
+    },
+    "SW1": {
+      "x": 523,
+      "y": 335
+    },
+    "ADMIN": {
+      "x": 512,
+      "y": 70
+    },
+    "OFFICE": {
+      "x": 388,
+      "y": 490
+    }
+  }
+}

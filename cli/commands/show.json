@@ -96,5 +96,7 @@
     {"modes": ["user", "priv"], "kinds": ["switch"], "syntax": "show port-security interface IFNAME", "args": {"IFNAME": "ifname"}, "handler": "show.port-security-interface", "help": {"port-security": "Port security", "interface": "One port in detail", "IFNAME": "The port"}},
     {"modes": ["user", "priv"], "kinds": ["switch"], "syntax": "show port-security address", "handler": "show.port-security-address", "help": {"address": "Every secured address and how it got there (configured, sticky or dynamic)"}},
     {"modes": ["user", "priv"], "syntax": "show interfaces status err-disabled", "handler": "show.interfaces-err-disabled", "help": {"err-disabled": "Only the ports a switch feature has taken down, with the reason and when they recover"}},
-    {"modes": ["user", "priv"], "kinds": ["switch"], "syntax": "show errdisable recovery", "handler": "show.errdisable-recovery", "help": {"errdisable": "Err-disable settings", "recovery": "Which causes recover by themselves, and after how long"}}]
+    {"modes": ["user", "priv"], "kinds": ["switch"], "syntax": "show errdisable recovery", "handler": "show.errdisable-recovery", "help": {"errdisable": "Err-disable settings", "recovery": "Which causes recover by themselves, and after how long"}},
+    {"modes": ["user", "priv"], "kinds": ["router", "switch"], "syntax": "show ntp status", "handler": "show.ntp-status", "help": {"status": "Whether this device's clock follows an NTP server"}},
+    {"modes": ["user", "priv"], "kinds": ["router", "switch"], "syntax": "show ntp associations", "handler": "show.ntp-associations", "help": {"associations": "The NTP servers this device asks, and what each answered"}}]
 }

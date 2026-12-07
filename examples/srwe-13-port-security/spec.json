@@ -1,0 +1,50 @@
+{
+ "version": 1,
+ "name": "Secure an access port with sticky MAC learning",
+ "about": "Limit an access port to one learned MAC address and recover it after a violation.",
+ "nodes": [
+  {
+   "name": "SW1",
+   "kind": "switch",
+   "model": "S8"
+  },
+  {
+   "name": "DESKSW",
+   "kind": "switch",
+   "model": "S8"
+  },
+  {
+   "name": "STOCK",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "EXTRA",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "FILES",
+   "kind": "server",
+   "model": "SERVER"
+  }
+ ],
+ "links": [
+  [
+   "SW1:FastEthernet0/8",
+   "DESKSW:FastEthernet0/8"
+  ],
+  [
+   "STOCK:FastEthernet0",
+   "DESKSW:FastEthernet0/1"
+  ],
+  [
+   "EXTRA:FastEthernet0",
+   "DESKSW:FastEthernet0/2"
+  ],
+  [
+   "FILES:GigabitEthernet0",
+   "SW1:GigabitEthernet0/1"
+  ]
+ ]
+}
