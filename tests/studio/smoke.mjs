@@ -170,7 +170,7 @@ try {
   await tabTo(physicalTab);
   check(await cliTab.getAttribute("tabindex") === "-1" && await physicalTab.getAttribute("tabindex") === "0" && await physicalTab.getAttribute("aria-selected") === "true", "device tabs use roving tabindex (one tab stop)");
   await page.keyboard.press("End");
-  check(await cliTab.getAttribute("aria-selected") === "true", "End selects the last enabled device tab (a router's Desktop tab is disabled and skipped)");
+  check(await cliTab.getAttribute("aria-selected") === "true", "End selects the last enabled device tab");
   await page.keyboard.press("Home");
   check(await physicalTab.getAttribute("aria-selected") === "true", "Home selects the first device tab");
   for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
@@ -625,8 +625,8 @@ try {
   check(/Linux bridge/.test(await page.$eval('[data-model=switch] option[value=""]', e => e.title)), "the Linux virtual switch menu entry says what it is");
   await page.evaluate(() => window.studio.load({version: 1, name: "Bridge", nodes: [{name: "LB", kind: "switch"}, {name: "CAT", kind: "switch", model: "S24"}], links: []}));
   await page.evaluate(() => window.studio.openDeviceWindow("LB", "Physical"));
-  check(/Linux virtual switch/.test(await page.$eval('[aria-label="LB device window"]', e => e.textContent)) && /Checked frame for frame against real Linux/.test(await page.$eval('[aria-label="LB device window"]', e => e.textContent)), "the device window of a generic switch says Linux virtual switch");
-  check(await page.$eval('[aria-label="LB device window"] .dw-device small', e => getComputedStyle(e).textTransform) === "none", "the Linux virtual switch label is shown exactly, not title-cased");
+  check(/Linux virtual switch/.test(await page.$eval('[aria-label="LB device window"]', e => e.textContent)) && /behaves like a Linux bridge/.test(await page.$eval('[aria-label="LB device window"]', e => e.textContent)), "the device window of a generic switch says Linux virtual switch");
+  check(await page.$eval('[aria-label="LB device window"] .dw-title small', e => getComputedStyle(e).textTransform) === "none", "the Linux virtual switch label is shown exactly, not title-cased");
   await page.evaluate(() => window.studio.closeDeviceWindow("LB"));
   await page.evaluate(() => window.studio.load({version: 1, name: "Panel", stp: {}, nodes: [{name: "SW1", kind: "switch", model: "S24", stp: {}, autoMdix: false, blocked: ["FastEthernet0/7"]},
     {name: "PC1", kind: "host", model: "PC", ifaces: {FastEthernet0: "10.0.0.1/24"}}, {name: "PC2", kind: "host", model: "PC", ifaces: {FastEthernet0: "10.0.0.2/24"}},
@@ -1362,7 +1362,7 @@ try {
   };
   await page.setViewportSize({width:1600,height:1000});
   const router = await openDevice("R1");
-  check(await router.getByRole("tab").count() === 5 && await router.getByRole("tab", {name: "Services"}).count() === 1, "router has five device tabs (Physical, Config, Services, CLI, Desktop)");
+  check(await router.getByRole("tab").count() === 4 && await router.getByRole("tab", {name: "Services"}).count() === 1, "router has four device tabs (Physical, Config, Services, CLI)");
   await router.getByRole("tab", {name:"Config"}).click();
   await router.getByRole("button", {name:"Interfaces",exact:true}).click();
   await router.getByLabel("IPv4 address / prefix").fill("10.0.0.1/25");
@@ -1942,7 +1942,7 @@ try {
   await page.goto(BASE + "?lab=voice-vlan"); await page.waitForFunction(() => document.body.dataset.ready === "1");
   await page.evaluate(() => window.studio.openDeviceWindow("PHONE1", "Physical"));
   const phoneWin = page.getByRole("dialog", {name: "PHONE1 device window"}), phoneText = await phoneWin.locator("[data-phone]").textContent();
-  check(/State:ready/.test(phoneText) && /10\.0\.20\.100\/24/.test(phoneText) && /20, learned from CDP/.test(phoneText) && /SW1, port p1/.test(phoneText) && /Registers no calls/.test(phoneText), "IP phone window: state, address, voice VLAN learned from CDP, switch, and the no-calls note", phoneText.slice(0, 120));
+  check(/State:ready/.test(phoneText) && /10\.0\.20\.100\/24/.test(phoneText) && /20, learned from CDP/.test(phoneText) && /SW1, port p1/.test(phoneText) && /cannot register or make calls/.test(phoneText), "IP phone window: state, address, voice VLAN learned from CDP, switch, and the no-calls note", phoneText.slice(0, 120));
   check(await page.evaluate(() => document.querySelector('#map .node[data-node="PHONE1"] svg.device-icon')?.dataset.icon) === "phone", "the IP phone has its own icon on the map");
   await page.goto(BASE); await page.waitForFunction(() => document.body.dataset.ready === "1");
   await page.click('[data-add="phone"]'); await page.click("#map", {position: {x: 300, y: 250}});

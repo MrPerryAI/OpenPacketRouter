@@ -7,6 +7,10 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 ## Unreleased (v1.0 candidate)
 
+### Studio device window
+
+- The device name and model sit in the window header only; the boxed summary and the boxed Phone section are plain rows with rule lines. The Phone note says once that the phone cannot make calls, the selected port's status is a labelled row instead of a pill, the always-green SYS light is gone, a router has no disabled Desktop tab, and Config, Services and Desktop sections stack at phone width.
+
 ### Project files use `.opr`; file associations; no auto-update
 
 - Studio's Save project downloads `<name>.opr` and the desktop Save / Save As default to `.opr` (same JSON as before). Open accepts `.opr`, the older `.opr-project.json` and plain spec JSON/YAML (with a sibling `.actions.json`).

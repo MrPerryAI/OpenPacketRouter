@@ -778,3 +778,11 @@ html { scroll-padding-bottom: 7.5rem; }   /* a focused control is never hidden b
 .edit label:has(.field-err) { flex-wrap: wrap; }
 .edit input[aria-invalid="true"] { border-color: #b42318; border-width: 2px; }
 .errors { color: #7a271a; }
+
+/* device window: no boxed summary, ruled rows, narrow-width stacking */
+.dw-device, .dw-device.compact { background: none; border: 0; border-radius: 0; padding: 0 0 12px; margin-bottom: 12px; border-bottom: 1px solid #dce5e5; gap: 4px 18px; }
+.dw-device .dw-summary { margin: 0; font-weight: 600; flex: 0 0 auto; }
+.fp-details.phone-status, .fp-details { border: 0; border-radius: 0; background: none; padding: 12px 0 0; margin-top: 12px; border-top: 1px solid #dce5e5; }
+@media (max-width: 560px) { .dw-layout { grid-template-columns: minmax(0, 1fr); gap: 10px; } .dw-layout aside { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid #dce5e5; padding: 0 0 8px; } }
+.dw-title small.exact { text-transform: none; }
+.fp-details .fp-hint { text-align: left; margin: 0 0 8px; }

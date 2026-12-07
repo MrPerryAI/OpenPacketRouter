@@ -29,11 +29,12 @@ const MEDIA_TEXT = {copper: "Copper", fiber: "Fiber", serial: "Serial"};
 const SPEED = (s, bits) => bits ? (bits >= 1e6 ? `${bits / 1e6} Mbit/s` : `${bits / 1000} kbit/s`) + " (clock rate)" : s ? (s >= 1000 ? `${s / 1000} Gbit/s` : `${s} Mbit/s`) : "-";
 /** Details of the selected port of a hardware model: what `show interfaces status` would say, and what it is plugged into. */
 function PortDetails({n, row}) {
-  if (!row) return <p className="fp-hint">Click a port to see its details. Hover to see what is plugged in.</p>;
+  if (!row) return <p className="fp-hint">Select a port to see its details.</p>;
   const v = n.vlans?.[row.name];
   return <div className="fp-details" data-port={row.name}>
-    <h3>{row.name} <small>{row.short}</small><span className={`fp-state ${row.led}`}>{row.status}</span></h3>
+    <h3>{row.name} <small>{row.short}</small></h3>
     <dl>
+      <dt>Status</dt><dd>{row.status}</dd>
       <dt>Plugged into</dt><dd>{row.linkedTo ? <code>{row.linkedTo}</code> : "nothing"}</dd>
       <dt>Cable</dt><dd>{row.linkedTo ? row.cable : "-"}</dd>
       <dt>Port type</dt><dd>{row.media}{row.role ? `, ${row.role}` : ""}</dd>
@@ -48,7 +49,8 @@ function PortDetails({n, row}) {
 function PhoneStatus({S, n}) {
   const p = (currentState(S) || {})[n.name]?.phone;
   return <div className="fp-details phone-status" data-phone>
-    <h3>Phone <small>teaching model</small></h3>
+    <h3>Phone</h3>
+    <p className="fp-hint">The phone learns its voice VLAN and IP address and passes PC traffic through. It cannot register or make calls.</p>
     <dl>
       <dt>State:</dt><dd>{p?.state ?? "not running"}</dd>
       <dt>IPv4 address</dt><dd>{p?.ip ? <code>{p.ip}/{p.prefix}</code> : "none yet"}</dd>
@@ -56,7 +58,6 @@ function PhoneStatus({S, n}) {
       <dt>Switch</dt><dd>{p?.switch ? `${p.switch}, port ${p.switchPort}` : "not heard (no CDP)"}</dd>
       <dt>Ports</dt><dd>{p ? `${p.uplink} to the switch, ${p.pcPort} to the PC (passes its traffic through untagged)` : "-"}</dd>
     </dl>
-    <p className="fp-hint">Registers no calls: this models the network side only (VLAN, DHCP, CDP, passthrough).</p>
   </div>;
 }
 function ModelPhysical({S, n}) {
@@ -67,7 +68,7 @@ function ModelPhysical({S, n}) {
   const row = rows.find(r => r.name === sel) ?? null;
   const up = rows.filter(r => r.status === "connected").length;
   return <>
-    <div className="dw-device compact"><DeviceImage n={n}/><div><small>{m.title}</small><h2>{n.name}</h2>{up} of {rows.length} port{rows.length === 1 ? "" : "s"} connected</div><p>{m.about}</p></div>
+    <div className="dw-device compact"><p className="dw-summary">{up} of {rows.length} port{rows.length === 1 ? "" : "s"} connected</p>{n.model !== "IP-PHONE" && <p>{m.about}</p>}</div>
     <FrontPanel node={n} ports={rows} selected={sel} onSelect={name => setSel(sel === name ? null : name)} />
     <ul className="fp-legend" aria-label="Port lights"><li><i className="led green"/>connected</li><li><i className="led amber"/>blocked (spanning tree)</li><li><i className="led red"/>err-disabled or wrong cable</li><li><i className="led off"/>notconnect (nothing plugged in, or unplugged)</li><li><i className="led admin"/>disabled (shut down)</li></ul>
     {n.model === "IP-PHONE" && <PhoneStatus S={S} n={n}/>}
@@ -77,7 +78,7 @@ function ModelPhysical({S, n}) {
 function Physical({n, ports, S}) {
   if (MODELS[n.model]) return <ModelPhysical S={S} n={n}/>;
   const consoles = (S.spec.consoles || []).filter(c => c.includes(n.name));
-  return <><div className="dw-device"><DeviceImage n={n}/><div><small className={n.kind === "switch" ? "exact" : undefined}>{n.kind === "switch" ? LINUX_BRIDGE.label : n.kind}</small><h2>{n.name}</h2>{ports.filter(p => p.peer).length} connected · {ports.length} ports</div>{n.kind === "switch" && <p>{LINUX_BRIDGE.about}</p>}</div>
+  return <><div className="dw-device"><p className="dw-summary">{ports.filter(p => p.peer).length} connected · {ports.length} ports</p>{n.kind === "switch" && <p>{LINUX_BRIDGE.about}</p>}</div>
     <h3>Ports</h3><div className="dw-ports">{ports.map(p => {
       const vlan = n.vlans?.[p.name];
       return <button key={p.name} disabled={!p.peer} title={p.peer ? (p.state === "cut" ? "Replug the cable" : p.state === "admin" && n.kind !== "switch" ? "Undo the shutdown" : "Unplug the cable") : "No cable connected: there is nothing to unplug"} onClick={() => toggleCut(p.index)}>
@@ -94,7 +95,7 @@ function startPos(slot, big) {
   return {left: Math.round(Math.max(4, Math.min(innerWidth - w - 4, (innerWidth - w) / 2 - 60 + off))), top: Math.round(Math.max(4, Math.min(innerHeight - h - 4, (innerHeight - h) * .3 + off)))};
 }
 function DeviceWindow({S, n, w, depth, front}) {
-  const tabs = ["Physical", ...(n.kind === "host" ? [] : ["Config"]), ...(n.kind === "server" || n.kind === "router" ? ["Services"] : []), "CLI", ...(n.kind === "switch" ? [] : ["Desktop"])];
+  const tabs = ["Physical", ...(n.kind === "host" ? [] : ["Config"]), ...(n.kind === "server" || n.kind === "router" ? ["Services"] : []), "CLI", ...(n.kind === "switch" || n.kind === "router" ? [] : ["Desktop"])];
   const [tab, setTab] = useState(tabs.includes(w.tab) ? w.tab : "Physical"), box = useRef(null), drag = useRef(null);
   const opener = useRef(null), closeButton = useRef(null);
   useLayoutEffect(() => {
@@ -126,8 +127,8 @@ function DeviceWindow({S, n, w, depth, front}) {
       const el=box.current;
       el.style.left=Math.max(0,Math.min(innerWidth-el.offsetWidth,e.clientX-drag.current[0]))+'px';
       el.style.top=Math.max(0,Math.min(innerHeight-48,e.clientY-drag.current[1]))+'px';
-    }}><DeviceImage n={n}/><strong>{n.name}</strong><small>{n.kind}</small><button ref={closeButton} aria-label={'Close '+n.name} onClick={close}>×</button></header>
-    <nav role="tablist" aria-label="Device tabs" onKeyDown={e => arrowKeys(e, '[role="tab"]')}>{tabs.map(t => <button role="tab" id={`device-${w.id}-${t}`} aria-controls={`device-${w.id}-panel`} aria-selected={tab===t} tabIndex={tab===t ? 0 : -1} key={t} disabled={t==="Desktop" && n.kind==="router"} title={t==="Desktop" && n.kind==="router" ? "Desktop tools are available on hosts and servers" : undefined} onClick={() => setTab(t)}>{t}</button>)}</nav>
+    }}><DeviceImage n={n}/><strong>{n.name}</strong><small className={n.kind === "switch" && !n.model ? "exact" : undefined}>{MODELS[n.model]?.title ?? (n.kind === "switch" ? LINUX_BRIDGE.label : n.kind)}</small><button ref={closeButton} aria-label={'Close '+n.name} onClick={close}>×</button></header>
+    <nav role="tablist" aria-label="Device tabs" onKeyDown={e => arrowKeys(e, '[role="tab"]')}>{tabs.map(t => <button role="tab" id={`device-${w.id}-${t}`} aria-controls={`device-${w.id}-panel`} aria-selected={tab===t} tabIndex={tab===t ? 0 : -1} key={t} onClick={() => setTab(t)}>{t}</button>)}</nav>
     <div className="dw-body" role="tabpanel" id={`device-${w.id}-panel`} aria-labelledby={`device-${w.id}-${tab}`}>
       <div hidden={tab!=="Physical"}><Physical n={n} ports={ports} S={S}/></div>
       {tabs.includes("Config") && <div hidden={tab!=="Config"}><Config n={n} ports={ports}/></div>}

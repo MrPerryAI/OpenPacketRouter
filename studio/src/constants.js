@@ -12,4 +12,4 @@ export const ms = t => `${(t * 1000).toFixed(t < 0.01 ? 3 : 1)} ms`;
 // The generic switch (a switch node with no hardware `model`) is the Linux kernel bridge, not a Cisco-style switch. Studio says so wherever
 // it names one: the long label in the device window and docs, the short label where space is tight.
 export const LINUX_BRIDGE = {label: "Linux virtual switch", short: "Linux virtual switch",
-  about: "Generic switch. Behaves like the Linux bridge, the virtual switch used in cloud hosts. Checked frame for frame against real Linux."};
+  about: "A generic switch that behaves like a Linux bridge."};
