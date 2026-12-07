@@ -23,7 +23,7 @@ ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT / "validate" / "l3"))
 import run_kernel_l3 as l3  # noqa: E402
 
-SPECS = ["eigrp-detour", "eigrp-chain", "eigrp-named", "eigrp-redist"]
+SPECS = ["eigrp-detour", "eigrp-chain", "eigrp-named"]
 FRR = "/usr/lib/frr"
 
 

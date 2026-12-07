@@ -186,3 +186,21 @@ test("mutual redistribution at one border router between EIGRP and OSPF: hosts o
   assert.ok(ping(net, "H1", "172.16.4.10", {timeout: 3}).ok);
   assert.ok(ping(net, "H4", "10.1.0.10", {timeout: 3}).ok);
 });
+
+test("variance lets a feasible successor with a higher metric into the table too; forwarding still uses the best one", () => {
+  const spec = diamond(); spec.nodes[0].eigrp.variance = 8;
+  const net = Network.fromSpec(spec); at(net, 20);
+  assert.deepEqual(net.node("R1").eigrp.describe().filter(x => x.network === "10.4.0.0/24").map(x => `${x.nextHop} ${x.metric}`), ["10.12.0.2 33280", "10.13.0.3 263680"]);
+  assert.equal(net.node("R1").route("10.4.0.10").nextHop, "10.12.0.2");
+  const one = Network.fromSpec(diamond()); at(one, 20);
+  assert.deepEqual(one.node("R1").eigrp.describe().filter(x => x.network === "10.4.0.0/24").map(x => x.nextHop), ["10.12.0.2"]);
+});
+
+test("hello and hold times per interface: a short hold time drops a silent neighbor sooner", () => {
+  const spec = chain();
+  for (const n of spec.nodes) if (n.eigrp) n.eigrp.interfaces = {...(n.eigrp.interfaces || {}), ...Object.fromEntries(Object.keys(n.ifaces).map(i => [i, {hello: 1, hold: 3}]))};
+  const net = Network.fromSpec(spec); at(net, 10);
+  const r3 = net.node("R3").eigrp; r3._off(r3.ifs.get("eth0").tHello);
+  at(net, 20); assert.equal(net.node("R2").eigrp.neighbors().filter(n => n.address === "10.23.0.3").length, 0);
+  assert.equal(net.node("R2").eigrp.neighbors().length, 1);
+});

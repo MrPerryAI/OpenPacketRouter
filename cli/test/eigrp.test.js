@@ -124,8 +124,9 @@ test("redistribute into EIGRP in classic and named mode, default-metric, round t
 });
 
 test("show ip route marks redistributed EIGRP routes D EX", () => {
-  const spec = load("validate/eigrp/eigrp-redist.json");
+  const spec = load("examples/eigrp-ospf-border/spec.json");
   const s = createSession(engineBackend(spec), "R1", {mode: "priv"});
-  assert.match(s.exec("show ip route").output, /^D EX +192\.168\.50\.0\/24 via 172\.16\.12\.2, out eth1 \[metric \d+\]$/m);
-  assert.equal(s.exec("show ip route | json").json.find(r => r.prefix === "192.168.50.0/24").external, true);
+  s.exec("wait 90");
+  assert.match(s.exec("show ip route").output, /^D EX +172\.16\.4\.0\/24 via 10\.12\.0\.2, out eth1 \[metric \d+\]$/m);
+  assert.equal(s.exec("show ip route | json").json.find(r => r.prefix === "172.16.4.0/24").external, true);
 });

@@ -24,7 +24,7 @@ FRR 8.4's eigrpd is partial. These behaviours were tried and differ from Cisco's
   Feasible successors need such paths, so they are unit-tested only.
 - **K values other than the defaults.** With K1 = 1 and the rest 0, eigrpd leaves out the factor 256 and drops the learned routes; with K2 set it ignores K1.
 - **Equal-cost ties with `maximum-paths 1`.** Which next hop eigrpd keeps depends on the order its neighbors came up; the engine keeps the lowest.
-- **Redistribution.** See the note on eigrp-redist below.
+- **Redistribution.** eigrpd 8.4 accepts `redistribute static metric ...` but originates nothing: the other routers never learn the route. Redistribution is unit-tested only (`engine/test/eigrp.test.js`).
 - **Listing quirks.** eigrpd repeats "via Connected" once per interface a connected network is on; the validator keeps one entry.
 - **Packets.** Hellos, updates, queries and replies have a different layout and timing in eigrpd, so there is no frame-for-frame comparison. The engine's packets are a model: it sends updates, queries and replies as unicast to each neighbor.
 
