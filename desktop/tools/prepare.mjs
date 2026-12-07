@@ -26,6 +26,7 @@ function copy(from, to = from) {
 }
 
 copy("studio/dist", "studio");
+copy("studio/src/guide.js", "studio/guide-renderer.js");
 copy("docs");
 for (const dir of ["cli", "engine"]) {
   copy(dir + "/package.json");

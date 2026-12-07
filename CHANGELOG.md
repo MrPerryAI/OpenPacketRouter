@@ -293,3 +293,8 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 - Debug and output-filter help describe what each command does. Terminal settings say they apply to the current session.
 - CLI errors explain when the session cannot run a command. `show logging` reports its message count directly, and CDP, DTP, and per-VLAN spanning tree help describe where the models differ.
+
+### Desktop guide and terminal copy
+
+- Desktop Help displays formatted guides offline, including screenshots in the Studio guide. The Studio guide hides developer and terminal recipes.
+- Network file errors identify the field that needs attention. The separate terminal explains that changes made there are not saved to the project.

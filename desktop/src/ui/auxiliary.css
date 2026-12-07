@@ -2,10 +2,14 @@
 body { margin: 0; }
 .terminal { height: 100vh; box-sizing: border-box; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 12px; padding: 12px; }
 .terminal header, .terminal form { display: flex; align-items: center; gap: 10px; }
+.terminal header { flex-wrap: wrap; }
 .terminal header span { color: #b6c5d9; }
 .terminal button, .terminal select, .terminal input { font: inherit; padding: 5px 8px; }
 .terminal input { flex: 1; font-family: monospace; }
 #prompt { font-family: monospace; white-space: pre-wrap; }
 #output { overflow: hidden; background: #000; }
-.guide main { max-width: 78ch; margin: 30px auto; padding: 0 24px; }
-.guide pre { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+.guide main { max-width: 78ch; margin: 30px auto; padding: 0 24px; line-height: 1.55; overflow-wrap: anywhere; }
+.guide img { display: block; max-width: 100%; height: auto; }
+.guide pre { padding: 12px; background: #0b111a; white-space: pre-wrap; }
+.guide table { width: 100%; border-collapse: collapse; }
+.guide th, .guide td { padding: 6px 10px; border-bottom: 1px solid #364152; text-align: left; vertical-align: top; }

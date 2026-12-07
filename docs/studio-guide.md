@@ -1,7 +1,8 @@
 # Studio user guide
 
-Studio is the browser workspace for OpenPacketRouter: you build or open a network, run actions on it, and watch every frame travel
-across the cables. It runs the same engine as the command line, so what you see is what `openpacketrouter run` would print.
+Build or open a network in Studio, run actions on it, and watch frames travel across its cables.
+
+## For developers: start Studio from the repository
 
 Start it from the repository root with `npm run studio` (after `npm ci --prefix studio` once), then open
 `http://127.0.0.1:8640/`. Nothing leaves your computer.
@@ -68,7 +69,7 @@ forward and watch them change.
 
 Press **C** on a focused device or choose **Open console** in its device panel. To use the CLI inside a device window, select the device, choose **Open device** in its panel, then choose **CLI**. Double-clicking a router or switch opens its device window on that tab.
 
-In both places, press **Ctrl+Space** in the command field or activate **Complete** to complete a command. **Tab** and **Shift+Tab** move focus between the CLI and the rest of Studio, including the Simulation controls. **Escape** inside the console or device window closes it and returns focus to the control that opened it. `?` lists commands, and `| json` after a `show` command prints JSON. Several consoles can be open as tabs.
+In both places, press **Ctrl+Space** in the command field or activate **Complete** to complete a command. **Tab** and **Shift+Tab** move focus between the CLI and the rest of Studio, including the Simulation controls. **Escape** inside the console or device window closes it and returns focus to the control that opened it. Type `?` to list commands. Several consoles can be open as tabs.
 
 Configuration typed in a console changes the network on the map straight away, and `ping` and `traceroute` add their frames to the
 playback.
@@ -137,7 +138,7 @@ Floating windows manage focus. Opening a device window, the console, the frame i
 closing it (Escape or its close button) puts focus back where it was. Tab strips (device window, console) and the Realtime / Simulation
 switch are one tab stop: use Left and Right (Home and End on the tab strips) to move and select; Tabs link to their panels.
 
-## Making these screenshots again
+## For developers: regenerate the screenshots
 
 `node tests/studio/shots.mjs` rewrites the pictures in `docs/img/studio/` from the current Studio.
 
@@ -169,7 +170,7 @@ After deleting a device or cable, choose **Undo delete** in the toolbar or press
 on macOS) before making another edit. Undo restores the deleted device or cable together with
 associated project data such as the device position and attached cables.
 
-### Desktop bridge
+### For developers: Desktop bridge
 
 Studio's `projectToFile(project)` writes a JSON string with `format: "opr-project"`, `version: 1`,
 `spec`, `actions`, and `layout`. The layout maps device names to numeric `{x, y}` coordinates. Studio
@@ -217,4 +218,8 @@ clock by the remaining estimate and sends the same ping again.
 
 ## First-run notes
 
-The **Lab** picker groups labs by topic. For command-line recipes, see **Run it from a terminal** in the [lab guides](labs/README.md). The legend and protocol filters list only protocols that appear in the run. The step button that jumps to frame 1 is called **First recorded frame**: it moves the cursor and does not restart the network.
+The **Lab** picker groups labs by topic. The legend and protocol filters list only protocols that appear in the run. **First recorded frame** moves the cursor to frame 1 without restarting the network.
+
+## For developers: lab recipes
+
+For command-line recipes, see **Run it from a terminal** in the [lab guides](labs/README.md).

@@ -23,6 +23,11 @@ export function installProtocol(protocol, roots) {
         root = roots.markdown;
         pathname = pathname.slice("/markdown".length);
         if (!/\.md$/i.test(pathname)) return missing();
+      } else if (pathname.startsWith("/img/studio/") && /\.png$/i.test(pathname)) {
+        root = path.join(roots.markdown, "img", "studio");
+        pathname = pathname.slice("/img/studio".length);
+      } else if (pathname === "/guide-renderer.js") {
+        root = roots.studio;
       } else if (!["/", "/guide.js", "/auxiliary.css"].includes(pathname)) return missing();
     } else if (url.hostname === "terminal") {
       if (pathname.startsWith("/vendor/")) {

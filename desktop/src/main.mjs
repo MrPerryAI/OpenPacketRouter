@@ -119,7 +119,7 @@ function askStudio(action, value) {
 /** The terminal window runs on a snapshot of the spec; refuse one the engine would not accept. */
 function checkSpec(spec) {
   const validation = validateSpec(spec);
-  if (!validation.ok) throw new Error(validation.errors.map(e => `Spec ${e.path}: ${e.message}`).join("\n"));
+  if (!validation.ok) throw new Error(validation.errors.map(e => `The network file has a problem at ${e.path}: ${e.message}`).join("\n"));
 }
 
 async function snapshot() {
