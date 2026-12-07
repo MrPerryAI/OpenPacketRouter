@@ -124,7 +124,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   const initialSettings = settings();
   const greeting = initialSettings.banner || "";
   backend.clock?.(device, initialSettings.clock);
-  const line = () => settings()[s.lineType];
+  const line = () => { const m = settings(), raw = m[s.lineType]; return m.aaa?.local && raw ? {...raw, login: "local"} : raw; };   // aaa authentication login default local
   const clearSelection = () => { for (const key of SELECTION) s[key] = null; };
   const trimHistory = () => s.history.splice(0, Math.max(0, s.history.length - s.terminal.historySize));
   /** Leaving configuration mode after changing something says so on the device's own log, as real gear does. */

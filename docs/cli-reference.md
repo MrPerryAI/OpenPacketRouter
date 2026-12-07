@@ -829,6 +829,10 @@ Startup configuration, line authentication, device identity, time and remote ter
 | `delete FILE` | privileged | routers, switches | Remove a file |
 | `ntp server ADDRESS` | config | routers, switches | Time from a network time server. With `server`: Follow this NTP server (asked every 64 seconds, UDP port 123). |
 | `no ntp server ADDRESS` | config | routers, switches | Undo a setting. With `ntp`: Time from a network time server; `server`: Stop following this NTP server. |
+| `aaa new-model` | config | routers, switches | Sign-in and access control. With `new-model`: Turn on the account-based sign-in model. |
+| `aaa authentication login default local` | config | routers, switches | Sign-in and access control. With `authentication`: Who may sign in; `login`: Console and remote sign-in; `default`: Every line that has no list of its own; `local`: Check the usernames configured on this device. |
+| `no aaa new-model` | config | routers, switches | Undo a setting. With `aaa`: Sign-in and access control; `new-model`: Go back to per-line passwords. |
+| `no aaa authentication login default local` | config | routers, switches | Undo a setting. With `aaa`: Sign-in and access control; `authentication`: Who may sign in; `login`: Console and remote sign-in; `default`: Every line that has no list of its own; `local`: Go back to the password on each line. |
 
 ### Logging
 

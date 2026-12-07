@@ -1604,6 +1604,20 @@ try {
   check(/eth0/.test(pr) && /Reply from|answered/.test(pr) && /10\.0\.0\.1/.test(pr), "Desktop: Command Prompt routes ipconfig, ping and tracert to the device CLI", pr.replace(/\s+/g, " ").slice(-90));
   await fxShot("desktop-command-prompt.png");
   await closeWin("PC1");
+  // PC Command Prompt: ssh opens a remote session on the router, with a masked password, and Back returns to the prompt
+  await fxLab("device-security");
+  await page.evaluate(() => window.studio.configureDevice("SW1", ["username student secret remote-lab", "ip domain-name lab.test", "crypto key generate rsa", "ip ssh version 2", "line vty 0 4", "login local", "transport input ssh"]));
+  w = await fxWin("PC1");
+  await w.getByRole("tab", {name: "Desktop"}).click();
+  await w.getByRole("button", {name: "Command Prompt"}).click();
+  await w.getByLabel("Prompt command").fill("ssh -l student 192.0.2.2"); await w.getByLabel("Prompt command").press("Enter");
+  check(await w.getByLabel("CLI command").getAttribute("type") === "password", "Desktop: ssh at the Command Prompt asks for a masked password", (await w.locator(".dw-terminal").last().innerText()).slice(-200));
+  await w.getByLabel("CLI command").fill("remote-lab"); await w.getByLabel("CLI command").press("Enter");
+  check(/SW1>/.test(await w.locator(".dw-terminal b").last().innerText()), "Desktop: after the password the Command Prompt holds the router's session");
+  await w.getByRole("button", {name: "Back to Command Prompt"}).click();
+  check(await w.getByLabel("Prompt command").count() === 1, "Desktop: Back to Command Prompt leaves the remote session");
+  await closeWin("PC1");
+  await fxLab("dhcp-router");
   await page.evaluate(() => { const s = JSON.parse(JSON.stringify(window.studio.S.spec)); const sv = s.nodes.find(n => n.name === "WEB"); sv.services = {...sv.services, tcp: {"8080": "http"}, http: {"/": "web on 8080\n"}}; window.studio.load(s); });
   w = await fxWin("PC1");
   await w.getByRole("tab", {name: "Desktop"}).click(); await w.getByRole("button", {name: "Web Browser"}).click();

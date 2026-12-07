@@ -71,6 +71,10 @@ export const MANAGEMENT_HANDLERS = {
     m.rsa = bits;
   },
   "management.ssh": ({model}) => { ensure(model).sshVersion = 2; },
+  "aaa.new-model": ({model}) => { ensure(model).aaa ||= {newModel: true}; },
+  "aaa.local": ({model}) => { const a = ensure(model).aaa; if (!a) throw new Error("Turn on aaa new-model first."); a.local = true; },
+  "aaa.local-off": ({model}) => { const a = ensure(model).aaa; if (a) delete a.local; },
+  "aaa.off": ({model}) => { delete ensure(model).aaa; },
   "management.credential": (ctx, values, param) => {
     const [where, kind, encoded] = param.split(":");
     const raw = values.at(-1);
@@ -144,6 +148,7 @@ export function managementLines(model) {
   if (m.domainName) out.push(`ip domain-name ${m.domainName}`);
   if (m.rsa) out.push(`crypto key generate rsa modulus ${m.rsa}`);
   if (m.sshVersion) out.push(`ip ssh version ${m.sshVersion}`);
+  if (m.aaa) out.push("aaa new-model", ...(m.aaa.local ? ["aaa authentication login default local"] : []));
   if (m.clock) out.push(clockCommand(m.clock));
   out.push(...loggingLines(m.logging));
   for (const h of m.ntp?.servers || []) out.push(`ntp server ${h}`);

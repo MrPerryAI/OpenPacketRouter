@@ -8,7 +8,7 @@ import {Why} from "./Config.jsx";
 
 // ---------------------------------------------------------------- the Command Prompt: host commands go to the device's own CLI
 // ipconfig, ping, tracert, nslookup and arp are typed as on a PC and answered by the same CLI the CLI tab uses, so both always agree.
-const HOST_HELP = "Commands: ipconfig [/all|/renew|/release], ping <name or ip>, tracert <name or ip>, nslookup <name>, arp -a";
+const HOST_HELP = "Commands: ipconfig [/all|/renew|/release], ping <name or ip>, tracert <name or ip>, nslookup <name>, arp -a, telnet <ip>, ssh -l <user> <ip>";
 const SUPPORT_HINT = "this build's CLI does not have that command yet";
 
 /** Run one Command Prompt line. */
@@ -23,19 +23,30 @@ export function promptCommand(name, line) {
   if (cmd === "ping") return rest.length === 1 ? runCli(name, text).output : "Usage: ping <name or ip>";
   if (cmd === "tracert" || cmd === "traceroute") return rest.length === 1 ? runCli(name, "traceroute " + rest[0]).output : "Usage: tracert <name or ip>";
   if (cmd === "nslookup") return cliSupports(name, "nslookup") ? runCli(name, text).output : `nslookup: ${SUPPORT_HINT} (names need the DNS client).`;
+  if (cmd === "telnet") return "Usage: telnet <ip>";
+  if (cmd === "ssh") return "Usage: ssh -l <user> <ip>  (or ssh <user>@<ip>)";
   if (cmd === "arp") return runCli(name, "show arp").output;
   return `'${word}' is not a command here. ${HOST_HELP}`;
 }
 
-export function Terminal({n, cli = false, label}) {
-  const [value, setValue] = useState(""), [history, setHistory] = useState("");
+/** A remote login typed at the Command Prompt (`telnet IP`, `ssh -l USER IP`, `ssh USER@IP`) as the line the device CLI takes; null for any other line. */
+export function remoteLine(text) {
+  const w = text.trim().replace(/\s+/g, " ").split(" "), cmd = w[0]?.toLowerCase();
+  if (cmd === "telnet" && w.length === 2) return `telnet ${w[1]}`;
+  if (cmd === "ssh" && w.length === 4 && w[1] === "-l") return w.join(" ");
+  if (cmd === "ssh" && w.length === 2 && /^[^@\s]+@[^@\s]+$/.test(w[1])) { const [user, addr] = w[1].split("@"); return `ssh -l ${user} ${addr}`; }
+  return null;
+}
+
+export function Terminal({n, cli: cliProp = false, label}) {
+  const [value, setValue] = useState(""), [history, setHistory] = useState(""), [remote, setRemote] = useState(false), cli = cliProp || remote;
   const c = cli ? windowConsole(n.name) : null, output = c ? c.log : history, out = useRef(null);
   const hint = useId();
   const canComplete = c && !c.cli.busy && !c.cli.authenticating && !c.cli.closed && !c.lookupTimer && !c.more;
   const complete = () => setValue(consoleComplete(value, n.name));
   useEffect(() => { out.current.scrollTop = out.current.scrollHeight; }, [output]);
-  const issue = () => { if (cli) consoleEnter(value, n.name); else { const output = promptCommand(n.name, value); setHistory(old => old + n.name + "> " + value + "\n" + output + "\n\n"); } setValue(""); };
-  return <div className="dw-terminal"><header>{label || (cli ? "Device CLI" : "Command Prompt")}<span>{n.name}</span></header>
+  const issue = () => { const login = !cli && remoteLine(value); if (login) { windowConsole(n.name); consoleEnter(login, n.name); setRemote(true); } else if (cli) consoleEnter(value, n.name); else { const output = promptCommand(n.name, value); setHistory(old => old + n.name + "> " + value + "\n" + output + "\n\n"); } setValue(""); };
+  return <div className="dw-terminal"><header>{label || (cli ? (remote ? "Remote session" : "Device CLI") : "Command Prompt")}<span>{n.name}</span>{remote && <button type="button" onClick={() => setRemote(false)}>Back to Command Prompt</button>}</header>
     <pre ref={out}>{cli ? <><ConsoleBanner id={hint} device={n.name} />{output}</> : output || HOST_HELP}</pre>
     <form onSubmit={e => { e.preventDefault(); issue(); }}><b>{cli ? consolePrompt(c) : n.name + ">"}</b><input type={c?.cli.hiddenInput ? "password" : "text"} readOnly={!!(c?.cli.closed || c?.lookupTimer)} placeholder={c?.cli.closed ? "Press Enter to start a session" : undefined} autoComplete="off" spellCheck={false} aria-label={cli ? "CLI command" : "Prompt command"} aria-describedby={cli ? hint : undefined} aria-keyshortcuts={cli ? "Control+Space" : undefined} value={value} onChange={e => setValue(e.target.value)} onKeyDown={e => {
       if (!cli || c.cli.authenticating || c.cli.closed || c.lookupTimer) return;

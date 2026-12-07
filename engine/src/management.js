@@ -73,7 +73,7 @@ export const managementPort = protocol => protocol === "ssh" ? 22 : 23;
 /** The listening line is selected using the TCP SYN's actual source and destination. */
 export function remoteLine(node, protocol, packet) {
   const m = node.management;
-  const line = m?.vty;
+  const line = m?.vty && m.aaa?.local ? {...m.vty, login: "local"} : m?.vty;   // aaa authentication login default local: every line signs in with a local account
   if (!line?.login || (line.login === "password" && !line.password)) return null;
   if (line.transport !== protocol && line.transport !== "all") return null;
   if (protocol === "ssh" && (!sshReady(m) || line.login !== "local")) return null;
@@ -197,6 +197,7 @@ export function managementProblems(value, name) {
     logging: v => !objectProblems(v, {console: l => l === "off" || integer(l, 0, 7), buffered: b => b === false || (object(b) && !objectProblems(b, {size: n => integer(n, 4096, 2147483647), level: l => integer(l, 0, 7)}).length),
       timestamps: t => ["uptime", "datetime", "none"].includes(t), trap: l => integer(l, 0, 7), hosts: h => Array.isArray(h) && h.length > 0 && h.length <= 4 && h.every(x => typeof x === "string" && /^(\d{1,3}\.){3}\d{1,3}$/.test(x)) && new Set(h).size === h.length}).length,
     ntp: v => !objectProblems(v, {servers: h => Array.isArray(h) && h.length > 0 && h.length <= 4 && h.every(x => typeof x === "string" && /^(\d{1,3}\.){3}\d{1,3}$/.test(x)) && new Set(h).size === h.length}).length,
+    aaa: v => !objectProblems(v, {newModel: x => x === true, local: x => x === true}).length && v.newModel === true,
     console: v => !objectProblems(v, line).length,
     vty: v => object(v) && [4, 15].includes(v.last) && !objectProblems(v, {...line,
       last: v => [4, 15].includes(v), transport: v => ["ssh", "telnet", "all", "none"].includes(v),

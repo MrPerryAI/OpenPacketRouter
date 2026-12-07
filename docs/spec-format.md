@@ -126,7 +126,7 @@ All devices may have these keys:
 
 | Key | Shape and meaning |
 |---|---|
-| `management` | Optional object with `banner` (one line), `ntp` (`{servers: [IPv4 addresses]}`, up to four NTP servers the device asks), `domainName`, `noDomainLookup: true`, `passwordEncryption: true`, `rsa` (modulus bits, 512–4096), `sshVersion: 2`, and `clock` (UTC, e.g. `2026-12-01T12:00:00Z`). |
+| `management` | Optional object with `banner` (one line), `aaa` (`{newModel: true, local: true}`: lines sign in with local accounts), `ntp` (`{servers: [IPv4 addresses]}`, up to four NTP servers the device asks), `domainName`, `noDomainLookup: true`, `passwordEncryption: true`, `rsa` (modulus bits, 512–4096), `sshVersion: 2`, and `clock` (UTC, e.g. `2026-12-01T12:00:00Z`). |
 | `management.enable` | `{secret, password}`, with either or both fields. A secret is a lowercase 64-digit SHA-256 digest. The enable secret takes precedence. Password values in the spec are printable words. |
 | `management.users` | Map of local account names to `{secret}` or `{password}`. |
 | `management.console` | Line object with optional `password`, `login` (`password` or `local`), `execTimeout` in seconds, and `loggingSynchronous: true`. |
