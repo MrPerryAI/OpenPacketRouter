@@ -77,6 +77,8 @@
     {"modes": ["priv"], "kinds": ["router", "switch"], "syntax": "copy tftp: FILE", "args": {"FILE": "flash-path"}, "handler": "session.tftp-copy:tftp: $", "help": {"copy": "Copy a file or configuration", "tftp:": "Source file or configuration", "FILE": "Destination file or configuration"}},
     {"modes": ["priv"], "kinds": ["router", "switch"], "syntax": "copy FILE URL", "args": {"FILE": "flash-path", "URL": "tftp-url"}, "handler": "session.tftp-copy:$ $", "help": {"copy": "Copy a file or configuration", "FILE": "Source file or configuration", "URL": "Destination file or configuration"}},
     {"modes": ["priv"], "kinds": ["router", "switch"], "syntax": "copy URL FILE", "args": {"FILE": "flash-path", "URL": "tftp-url"}, "handler": "session.tftp-copy:$ $", "help": {"copy": "Copy a file or configuration", "URL": "Source file or configuration", "FILE": "Destination file or configuration"}},
-    {"modes": ["priv"], "kinds": ["router", "switch"], "syntax": "delete FILE", "args": {"FILE": "flash-path"}, "handler": "session.delete-flash", "help": {"delete": "Remove a file", "FILE": "File in flash"}}
+    {"modes": ["priv"], "kinds": ["router", "switch"], "syntax": "delete FILE", "args": {"FILE": "flash-path"}, "handler": "session.delete-flash", "help": {"delete": "Remove a file", "FILE": "File in flash"}},
+    {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "ntp server ADDRESS", "args": {"ADDRESS": "ipv4-address"}, "handler": "ntp.server", "help": {"ntp": "Time from a network time server", "server": "Follow this NTP server (asked every 64 seconds, UDP port 123)", "ADDRESS": "The server's IPv4 address"}},
+    {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "no ntp server ADDRESS", "args": {"ADDRESS": "ipv4-address"}, "handler": "ntp.server-off", "help": {"no": "Undo a setting", "ntp": "Time from a network time server", "server": "Stop following this NTP server", "ADDRESS": "The server's IPv4 address"}}
   ]
 }

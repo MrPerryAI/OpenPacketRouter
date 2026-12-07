@@ -17,6 +17,10 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - A router with a hardware model (`R2`, `R4`) accepts VLAN subinterfaces from the console (`interface g0/0.10`, `encapsulation dot1q 10`), so router on a stick works with real port names.
 - README has a Beta section (what works, known gaps, how to report problems); `docs/release-notes-beta.md` is the draft release notes. Desktop packaging: `npm --prefix desktop run dist` builds macOS, Windows and Linux installers; Windows also gets a zip and Linux an x64 and arm64 AppImage.
 
+### NTP client on routers and switches
+
+- `ntp server A.B.C.D` makes a router or switch ask that server for the time (a real NTP client packet on UDP 123, a few seconds after start and every 64 seconds). `show ntp status` and `show ntp associations` report whether the clock follows a server and what each server answered. The first valid answer synchronizes the device (teaching model: a real client waits for several agreeing answers). Routers and switches already sent syslog messages with `logging host`. New lab: Time and logs from a server.
+
 ### TFTP and flash files
 
 - Hosts and servers can serve and receive files over TFTP. Studio’s Services tab can turn the service on or off and add, view or remove files.

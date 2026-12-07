@@ -323,6 +323,14 @@
    "project": "srwe-14-dhcp-snooping/srwe-14-dhcp-snooping.opr"
   },
   {
+   "id": "ntp-syslog",
+   "name": "Time and logs from a server",
+   "about": "A router follows an NTP server and sends its event messages to a syslog server.",
+   "spec": "ntp-syslog/spec.json",
+   "actions": "ntp-syslog/actions.json",
+   "readme": "ntp-syslog/README.md"
+  },
+  {
    "id": "tftp-backup",
    "name": "Back up a router with TFTP",
    "about": "Back up and restore a configuration and copy an image to flash.",

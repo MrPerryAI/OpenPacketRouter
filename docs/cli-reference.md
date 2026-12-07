@@ -550,6 +550,8 @@ Show commands. Use | json or filter output with | include, | exclude, | begin an
 | `show port-security address` | user, privileged | switches | Limits on how many hosts a switch port accepts, and the violations so far. With `address`: Every secured address and how it got there (configured, sticky or dynamic). |
 | `show interfaces status err-disabled` | user, privileged | all devices | Details of every interface: state, MAC, addresses, VLANs, shaping. With `status`: One line per port: description, connected or not, VLAN, speed and port type. With `err-disabled`: Only the ports a switch feature has taken down, with the reason and when they recover. |
 | `show errdisable recovery` | user, privileged | switches | Err-disable settings. With `recovery`: Which causes recover by themselves, and after how long. |
+| `show ntp status` | user, privileged | routers, switches | The NTP service's stratum and how many queries it has answered. With `status`: Whether this device's clock follows an NTP server. |
+| `show ntp associations` | user, privileged | routers, switches | The NTP service's stratum and how many queries it has answered. With `associations`: The NTP servers this device asks, and what each answered. |
 
 ### Exec
 
@@ -825,6 +827,8 @@ Startup configuration, line authentication, device identity, time and remote ter
 | `copy FILE URL` | privileged | routers, switches | Copy a file or configuration |
 | `copy URL FILE` | privileged | routers, switches | Copy a file or configuration |
 | `delete FILE` | privileged | routers, switches | Remove a file |
+| `ntp server ADDRESS` | config | routers, switches | Time from a network time server. With `server`: Follow this NTP server (asked every 64 seconds, UDP port 123). |
+| `no ntp server ADDRESS` | config | routers, switches | Undo a setting. With `ntp`: Time from a network time server; `server`: Stop following this NTP server. |
 
 ### Logging
 

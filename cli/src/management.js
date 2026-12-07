@@ -26,6 +26,18 @@ function tidyLogging(model) {
 const levelWord = n => bus.levelName(n);
 
 export const MANAGEMENT_HANDLERS = {
+  "ntp.server": ({model}, [address]) => {
+    const n = ensure(model).ntp ||= {servers: []};
+    if (n.servers.includes(address)) return;
+    if (n.servers.length >= 4) throw new Error("At most four NTP servers.");
+    n.servers.push(address);
+  },
+  "ntp.server-off": ({model}, [address]) => {
+    const n = model["openpacketrouter:management"]?.ntp;
+    if (!n?.servers.includes(address)) throw new Error(`${address} is not an NTP server of this device.`);
+    n.servers = n.servers.filter(h => h !== address);
+    if (!n.servers.length) delete model["openpacketrouter:management"].ntp;
+  },
   "logging.console": ({model}, [level]) => { loggingOf(model).console = level ?? LOGGING.console; tidyLogging(model); },
   "logging.console-off": ({model}) => { loggingOf(model).console = "off"; },
   "logging.buffered": ({model}, values, form = "default") => {
@@ -134,6 +146,7 @@ export function managementLines(model) {
   if (m.sshVersion) out.push(`ip ssh version ${m.sshVersion}`);
   if (m.clock) out.push(clockCommand(m.clock));
   out.push(...loggingLines(m.logging));
+  for (const h of m.ntp?.servers || []) out.push(`ntp server ${h}`);
   if (m.passwordEncryption) out.push("service password-encryption");
   if (m.enable?.secret) out.push(`enable secret digest ${m.enable.secret}`);
   if (m.enable?.password) out.push(`enable password ${password(m.enable.password)}`);

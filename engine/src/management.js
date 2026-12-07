@@ -1,4 +1,5 @@
 // Shared configuration and authentication primitives for the simulator's management plane.
+import {startNtpClient} from "./ntpclient.js";
 import {Acl} from "./acl.js";
 import {nodeModelPorts} from "./models.js";
 
@@ -85,6 +86,7 @@ export function remoteLine(node, protocol, packet) {
 
 export function attachManagement(node, cfg, acl) {
   node.management = cfg;
+  startNtpClient(node, cfg?.ntp);
   node.managementAcl = cfg?.vty?.accessClass && acl ? node.acl || new Acl(acl) : null;
 }
 
@@ -194,6 +196,7 @@ export function managementProblems(value, name) {
     rsa: v => integer(v, 512, 4096) && word(value.domainName) && !defaultHostname(name), sshVersion: v => v === 2,
     logging: v => !objectProblems(v, {console: l => l === "off" || integer(l, 0, 7), buffered: b => b === false || (object(b) && !objectProblems(b, {size: n => integer(n, 4096, 2147483647), level: l => integer(l, 0, 7)}).length),
       timestamps: t => ["uptime", "datetime", "none"].includes(t), trap: l => integer(l, 0, 7), hosts: h => Array.isArray(h) && h.length > 0 && h.length <= 4 && h.every(x => typeof x === "string" && /^(\d{1,3}\.){3}\d{1,3}$/.test(x)) && new Set(h).size === h.length}).length,
+    ntp: v => !objectProblems(v, {servers: h => Array.isArray(h) && h.length > 0 && h.length <= 4 && h.every(x => typeof x === "string" && /^(\d{1,3}\.){3}\d{1,3}$/.test(x)) && new Set(h).size === h.length}).length,
     console: v => !objectProblems(v, line).length,
     vty: v => object(v) && [4, 15].includes(v.last) && !objectProblems(v, {...line,
       last: v => [4, 15].includes(v), transport: v => ["ssh", "telnet", "all", "none"].includes(v),

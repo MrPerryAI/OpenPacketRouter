@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "name": "Time and logs from a server",
+  "about": "A router follows an NTP server and sends its event messages to a syslog server.",
+  "nodes": [
+    {
+      "name": "R1",
+      "kind": "router",
+      "ifaces": {"eth0": "192.0.2.1/24"},
+      "management": {"ntp": {"servers": ["192.0.2.10"]}, "logging": {"hosts": ["192.0.2.10"]}}
+    },
+    {
+      "name": "SRV",
+      "kind": "server",
+      "ifaces": {"eth0": "192.0.2.10/24"},
+      "services": {"ntp": 2, "syslog": true}
+    }
+  ],
+  "links": [["R1:eth0", "SRV:eth0"]]
+}
