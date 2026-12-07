@@ -796,6 +796,7 @@ const backend = engineBackend({
   setCut(c) { set({cut: new Set(c)}); try { live.reconcile(state.spec, state.cut); } catch { /* shown by the next rerun */ } },   // a shutdown is not a cut: it is saved in the spec (spec.shutdown) and drawn from there
   /** The console, the Config tab, the inspector and the Desktop all read and write this one network. */
   network: () => live.net,
+  onFileTransfer: () => live.publish(),
   /** Simulation mode: a console ping or traceroute does not block. Each echo request is put on the paused network like Add PDU (one action each, as the blocking path adds one per request);
    *  its answer or timeout reaches `onEnd` as the learner steps Forward or the clock runs, and the console prints it then. */
   streaming: () => state.mode === "sim" && !!live.net,
@@ -922,7 +923,7 @@ export function servicesOf(name) {
   const relay = {};
   for (const [iface, r] of Object.entries(M.relayInterfaces(m))) if ((r.config["helper-address"] || []).length) relay[iface] = [...r.config["helper-address"]];
   return {pools, excluded: (s.dhcpExcluded || []).map(x => [...x]), dnsOn: !!(s.dns && s.dns.enabled), hosts: {...((s.dns && s.dns.hosts) || {})}, tcp: {...(s.tcp || {})},
-    http: {...(s.http || {})}, ntp: s.ntp || 0, syslog: !!s.syslog, relay};
+    http: {...(s.http || {})}, tftp: s.tftp, ntp: s.ntp || 0, syslog: !!s.syslog, relay};
 }
 
 function disposeConsole(c) {

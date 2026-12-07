@@ -9,6 +9,7 @@
 // an agent editing a spec can fix them all in one pass. Keys a later engine feature adds (VLANs, link
 // capacity, DHCP …) are reported as warnings, not errors, until they are registered here.
 
+import {validFiles, fileSize, FLASH_CAPACITY} from "./files.js";
 import {Network} from "./network.js";
 import {captureStartup, hostnameOf, managementProblems, startupProblems, validHostname} from "./management.js";
 export {startupProblems} from "./management.js";
@@ -29,8 +30,8 @@ export const RESULT_FORMAT = "openpacketrouter.result/1";
 const KINDS = ["switch", "router", "host", "server"];
 const NODE_KEYS = {
   common: ["name", "hostname", "kind", "about", "model", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
-  switch: ["services", "ipRouting", "acl", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
-  router: ["nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "routes6", "gw6", "ra", "dad", "routes", "gw", "services", "ospf", "rip", "ripng", "acl", "nat", "lldp", "cdp", "vrrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
+  switch: ["flash", "services", "ipRouting", "acl", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
+  router: ["flash", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "routes6", "gw6", "ra", "dad", "routes", "gw", "services", "ospf", "rip", "ripng", "acl", "nat", "lldp", "cdp", "vrrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
   host: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
   server: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],
 };
@@ -417,6 +418,9 @@ export function validateSpec(spec) {
     if (n.management !== undefined) for (const [key, msg] of managementProblems(n.management, hostnameOf(n)))
       err(`${p}.management${key ? "." + key : ""}`, msg);
     if (n.management?.logging !== undefined && n.kind !== "router" && n.kind !== "switch") err(`${p}.management.logging`, `node "${n.name}": event logging (console, buffer, syslog hosts) is for routers and switches`);
+    if (n.flash !== undefined && (!["router", "switch"].includes(n.kind) || !validFiles(n.flash) ||
+      Object.values(n.flash).reduce((total, file) => total + fileSize(file), 0) > FLASH_CAPACITY))
+      err(`${p}.flash`, "Flash must map file names to files totaling at most 64 MiB on a router or switch");
     if (n.startupConfig !== undefined) for (const [key, msg] of startupProblems(n.startupConfig, n.kind))
       err(`${p}.startupConfig${key ? "." + key : ""}`, msg);
     const dup = ifaces.has(n.name);
@@ -738,6 +742,11 @@ export function validateSpec(spec) {
         if (n.kind !== "router" || !(Array.isArray(t) && t.length && t.every(x => typeof x === "string" && isObj(n.ifaces) && x in n.ifaces)))
           err(`${p}.services.dhcpRelayTrusted`, `node "${n.name}": dhcpRelayTrusted lists the router's own interfaces (like ["eth0"]) that accept DHCP messages carrying option 82 with giaddr 0.0.0.0`);
       }
+      const tftp = n.services?.tftp;
+      if (tftp !== undefined && (!["host", "server"].includes(n.kind) || !isObj(tftp) ||
+          Object.keys(tftp).some(k => k !== "files" && k !== "enabled") ||
+          (tftp.enabled !== undefined && tftp.enabled !== false) || (tftp.files !== undefined && !validFiles(tftp.files))))
+        err(`${p}.services.tftp`, "TFTP on a host or server takes a file list and an optional enabled: false setting");
       const excluded = n.services?.dhcpExcluded;
       if (excluded !== undefined && (!Array.isArray(excluded) || !excluded.length || !excluded.every(r =>
         Array.isArray(r) && r.length === 2 && r.every(isIp) && ipToInt(r[0]) <= ipToInt(r[1]))))

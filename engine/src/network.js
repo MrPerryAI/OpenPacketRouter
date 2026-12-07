@@ -29,6 +29,7 @@ import {L2Guard} from "./l2guard.js";
 import {Channel, LACP_MAC} from "./lacp.js";
 import {dhcpPort67, startDhcpClients, dhcpClientFrame, dhcpLinkChange} from "./dhcp.js";
 import {tcpInput, tcpIcmpError} from "./tcp.js";
+import {TFTP_PORT, tftpEnabled, tftpServerRequest} from "./tftp.js";
 import {BROADCAST_MAC, ipToInt, intToIp, parseCidr, inSubnet, macFor} from "./addr.js";
 import {shape, lineRate, parseRate, Police, lossModel} from "./link.js";
 import {analyzeCable, mediaOf, FIBER_SHAPE, SERIAL_QUEUE} from "./cable.js";
@@ -350,6 +351,9 @@ export class IpNode extends Device {
     this.arp = new Map();              // ip -> {mac, iface}
     this.pending = new Map();          // next-hop ip -> {iface, frames: [ip packets], tries}
     this.nextPort = 33000;
+    this.udpHandlers = new Map();
+    this.tftpTransfers = new Map();
+    this.tftpWrites = new Set();
     this.sockets = new Set();         // UDP ports a client app has open (no "port unreachable" for these)
     this.ospf = ospf ? new Ospf(this, ospf) : null;   // OSPFv2 (ospf.js)
     this.rip = rip ? new Rip(this, rip) : null;   // RIPv2 (rip.js)
@@ -556,6 +560,8 @@ export class IpNode extends Device {
     if (p.proto === "ospf") { if (this.ospf) this.ospf.receive(ifname, p); return; }
     if (p.proto === "tcp") return tcpInput(this, p);
     if (p.proto === "udp") {
+      const handler = this.udpHandlers.get(p.udp.dport);
+      if (handler) return handler(p.udp.payload, p);
       if (this.sockets.has(p.udp.dport)) return;   // an app is waiting on this port
       if (p.udp.dport === RIP_PORT && this.rip) return this.rip.receive(ifname, p);
       const svc = this.udpService(p.udp.dport);
@@ -566,6 +572,7 @@ export class IpNode extends Device {
     }
   }
   udpService(port) {
+    if (port === TFTP_PORT && tftpEnabled(this.services.tftp)) return (_, ip) => { if (this.owns(ip.dst)) tftpServerRequest(this, ip); };
     if (port === 67 && (this.services.dhcp || this.services.dhcpRelay)) return dhcpPort67(this);
     if (port === 53 && this.services.dns) return payload => { const a = this.dnsAnswer(payload.q);
       this.log("dns", `query ${payload.q} → ${a ?? "not found"}`); return {q: payload.q, a}; };

@@ -238,3 +238,10 @@ default changes without bumping `version` (and `format`).
 `enabled: false` keeps the settings but limits nothing; `addresses` are fixed secure MACs, `sticky: true` keeps learned addresses and `stickyAddresses`
 lists the ones already kept; fixed and sticky addresses together may not exceed `max`. `errdisable` is `{recovery: [cause...], interval: seconds}`
 (causes: `psecure-violation`; interval 30 to 86400, default 300): a listed cause brings its port back by itself. See `docs/errdisable.md`.
+
+
+## TFTP and flash files
+
+On a host or server, set `services.tftp.files` to a map from file name to contents. A string holds UTF-8 text, `{"size": 1536}` holds 1,536 zero bytes, and `{"hex": "ff00"}` holds two binary bytes. Set `services.tftp.enabled` to `false` to stop serving files while keeping them. Names may use letters, digits, dots, underscores and hyphens. The service uses octet mode and accepts uploads under new names.
+
+A router or switch can store the same file map under `flash`. Omit the key for the default practice image, or use an empty map for empty flash. Studio saves this map in the project alongside `startupConfig`. Use `dir flash:`, `copy`, and `delete flash:NAME` to work with it. Saving or restoring device settings leaves flash contents in place.

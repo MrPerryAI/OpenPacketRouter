@@ -9,7 +9,7 @@ import {allSpecs, blankDevice, dotted} from "./helpers.js";
 // spec may spell them out. Only spellings the engine reads identically are folded together (engine/src/ospf.js normArea, rip.js `splitHorizon ?? "simple"`);
 // cli/test/roundtrip-nested.test.js pins the forms that matter one by one.
 function canon(node) {
-  const n = structuredClone(node);
+  const {flash, ...n} = structuredClone(node);  // Flash contents round-trip with the project, alongside the startup snapshot.
   if (n.ospf?.networks) n.ospf.networks = n.ospf.networks.map(e => {
     if (typeof e !== "object") return e;
     const o = {...e}; if (o.area !== undefined) o.area = dotted(o.area); if (o.area === "0.0.0.0") delete o.area;

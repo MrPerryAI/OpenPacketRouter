@@ -304,6 +304,10 @@ What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo, discard a
 | `clear ip dhcp binding TARGET` | privileged | routers, hosts, servers | Reset a table. With `ip`: IPv4; `dhcp`: DHCP server; `binding`: Forget what this server has handed out (clients keep their address until they renew). |
 | `no network` | DHCP pool | all devices | Undo a setting. With `network`: Remove the pool's address range. |
 | `no range` | DHCP pool | all devices | Undo a setting. With `range`: Remove the pool's address range. |
+| `service tftp` | config | hosts, servers | Programs this device runs. With `tftp`: Serve files over TFTP on UDP port 69. |
+| `no service tftp` | config | hosts, servers | Stop a service. With `tftp`: Stop serving files and keep them in storage. |
+| `tftp file NAME DATA` | config | hosts, servers | TFTP files. With `file`: Store a file. |
+| `no tftp file NAME` | config | hosts, servers | Undo a setting. With `tftp`: TFTP files; `file`: Remove a stored file. |
 
 ### Rip
 
@@ -804,6 +808,23 @@ Startup configuration, line authentication, device identity, time and remote ter
 | `no ip domain-name` | config | all devices | Undo a setting. With `ip`: IPv4 settings; `domain-name`: Remove the domain name (the SSH key made for it goes too). |
 | `crypto key zeroize rsa` | config | all devices | Manage the simulated identity key. With `key`: Manage identity keys; `zeroize`: Delete a key; `rsa`: Remove the recorded RSA key. |
 | `no ip ssh version` | config | all devices | Undo a setting. With `ssh`: The SSH teaching service; `version`: Forget the chosen version. |
+| `copy running-config tftp:` | privileged | routers, switches | Copy a file or configuration. With `running-config`: Source file or configuration; `tftp:`: Destination file or configuration. |
+| `copy tftp: running-config` | privileged | routers, switches | Copy a file or configuration. With `tftp:`: Source file or configuration; `running-config`: Destination file or configuration. |
+| `copy running-config URL` | privileged | routers, switches | Copy a file or configuration. With `running-config`: Source file or configuration. |
+| `copy URL running-config` | privileged | routers, switches | Copy a file or configuration. With `running-config`: Destination file or configuration. |
+| `copy startup-config tftp:` | privileged | routers, switches | Copy a file or configuration. With `startup-config`: Source file or configuration; `tftp:`: Destination file or configuration. |
+| `copy tftp: startup-config` | privileged | routers, switches | Copy a file or configuration. With `tftp:`: Source file or configuration; `startup-config`: Destination file or configuration. |
+| `copy startup-config URL` | privileged | routers, switches | Copy a file or configuration. With `startup-config`: Source file or configuration. |
+| `copy URL startup-config` | privileged | routers, switches | Copy a file or configuration. With `startup-config`: Destination file or configuration. |
+| `copy flash: tftp:` | privileged | routers, switches | Copy a file or configuration. With `flash:`: Source file or configuration; `tftp:`: Destination file or configuration. |
+| `copy tftp: flash:` | privileged | routers, switches | Copy a file or configuration. With `tftp:`: Source file or configuration; `flash:`: Destination file or configuration. |
+| `copy flash: URL` | privileged | routers, switches | Copy a file or configuration. With `flash:`: Source file or configuration. |
+| `copy URL flash:` | privileged | routers, switches | Copy a file or configuration. With `flash:`: Destination file or configuration. |
+| `copy FILE tftp:` | privileged | routers, switches | Copy a file or configuration. With `tftp:`: Destination file or configuration. |
+| `copy tftp: FILE` | privileged | routers, switches | Copy a file or configuration. With `tftp:`: Source file or configuration. |
+| `copy FILE URL` | privileged | routers, switches | Copy a file or configuration |
+| `copy URL FILE` | privileged | routers, switches | Copy a file or configuration |
+| `delete FILE` | privileged | routers, switches | Remove a file |
 
 ### Logging
 
@@ -953,7 +974,7 @@ R1#show version
 OpenPacketRouter CLI (Apache-2.0), a teaching simulator
 Platform: Generic router, a router, on the engine backend
 R1 uptime is 0 seconds
-System image: none (the simulator has no operating-system image file)
+System image: none (flash images are practice files)
 2 eth interfaces
 130 bytes startup-config in NVRAM; 64 MB of simulated flash
 Configuration register is 0x2102 (teaching model: the register is shown, not changeable)

@@ -96,9 +96,9 @@ const direction = [["shape", "loss"], ["shapeBack", "lossBack"]];
 // Teaching model for documented router and switch factory settings. Generic
 // switches in existing specs also represent Linux bridges, with STP opt-in.
 export function factoryNode(node, links) {
-  const {name, kind, about, model, media} = node;
+  const {name, kind, about, model, media, flash} = node;
   const fresh = {name, kind, ...(about !== undefined ? {about} : {}), ...(model !== undefined ? {model} : {}),
-    ...(media !== undefined ? {media: clone(media)} : {})};
+    ...(media !== undefined ? {media: clone(media)} : {}), ...(flash !== undefined ? {flash: clone(flash)} : {})};
   const fixed = nodeModelPorts(node).map(p => p.name);
   const ports = fixed.length ? fixed : [...new Set([
     ...links.flatMap(link => link.slice(0, 2).filter(ref => localEnd(ref, name)).map(ref => ref.slice(name.length + 1))),
@@ -118,7 +118,7 @@ export function factoryNode(node, links) {
 
 export function isBareModel(node) {
   return (node.kind === "router" || node.kind === "switch") && nodeModelPorts(node).length > 0 &&
-    Object.keys(node).every(key => ["name", "kind", "about", "model", "media"].includes(key));
+    Object.keys(node).every(key => ["name", "kind", "about", "model", "media", "flash"].includes(key));
 }
 
 export function withFactoryDefaults(spec) {
@@ -127,7 +127,7 @@ export function withFactoryDefaults(spec) {
 }
 
 export function captureStartup(spec, name) {
-  const {startupConfig, ...node} = spec.nodes.find(n => n.name === name);
+  const {startupConfig, flash, ...node} = spec.nodes.find(n => n.name === name);
   const ports = {};
   for (const link of spec.links) for (const end of [0, 1]) {
     if (!localEnd(link[end], name)) continue;
@@ -148,6 +148,7 @@ export function bootSpec(spec, name, startup) {
   const {name: previousName, ...config} = saved.node;
   // Older snapshots stored the configured hostname as the node name.
   if (!Object.hasOwn(config, "hostname") && previousName !== name) config.hostname = previousName;
+  if (old.flash !== undefined) config.flash = old.flash;
   if (old.model !== undefined) config.model = old.model;
   if (old.media !== undefined) config.media = {...config.media, ...old.media};
   next.nodes[index] = {name, ...config, ...(Object.hasOwn(old, "startupConfig") ? {startupConfig: old.startupConfig} : {})};
@@ -203,10 +204,10 @@ export function managementProblems(value, name) {
 
 export function startupProblems(value, kind) {
   if (value === null) return [];
-  if (!object(value) || !object(value.node) || Object.hasOwn(value.node, "startupConfig") ||
+  if (!object(value) || !object(value.node) || ["startupConfig", "flash"].some(key => Object.hasOwn(value.node, key)) ||
       typeof value.node.name !== "string" || !value.node.name || value.node.name.includes(":") ||
       !["switch", "router", "host", "server"].includes(value.node.kind) || (kind && value.node.kind !== kind))
-    return [["node", "expected a saved node of the same kind without a nested startupConfig"]];
+    return [["node", "expected a saved node of the same kind without startup or flash storage"]];
   const out = objectProblems(value, {node: () => true, ports: object, pending: object});   // pending: CLI settings the spec cannot hold yet (a DHCP pool without its range), by model section
   if (value.node.hostname !== undefined && !validHostname(value.node.hostname)) out.push(["node.hostname", "hostname must start with a letter and use letters, digits, hyphens or underscores"]);
   if (value.node.management !== undefined) out.push(...managementProblems(value.node.management, hostnameOf(value.node)).map(([key, msg]) => [`node.management.${key}`, msg]));

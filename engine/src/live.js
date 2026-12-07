@@ -21,9 +21,12 @@ import {reshape, retune} from "./liveshape.js";
 
 const canon = v => Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canon(v[k])])) : v;
 const same = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));   // key order is not a change
-/** What makes a device restart when it changes: everything but the notes, the CLI hostname, the saved startup storage, the management settings
- *  (banner, passwords, logging ...) and which interfaces are shut down, which are all applied to the running device. */
-const core = n => { const {startupConfig, hostname, management, descriptions, about, shutdown, ...rest} = n; return rest; };
+/** Configuration that needs a device swap. File storage and the TFTP service can change on a running device. */
+const core = n => {
+  const {startupConfig, flash, hostname, management, descriptions, about, shutdown, services, ...rest} = n;
+  const {tftp, ...otherServices} = services || {};
+  return {...rest, ...(Object.keys(otherServices).length ? {services: otherServices} : {})};
+};
 /** Where `shutdown` / `no shutdown` of a router, host or server interface (or an SVI) can be applied in place: {device, names, iface} or null (a port-channel: restart). */
 const shutdownPatch = (net, before, now) => {
   const device = net.nodes.get(before.name) || net.aliases?.get(before.name);
@@ -71,6 +74,15 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
     }
     if (!same(was.management ?? null, now.management ?? null)) { const device = net.nodes.get(name) || net.aliases?.get(name); attachManagement(device.l3 || device, now.management, now.acl); }
     patched.push(name);
+  }
+  for (const [i, now] of spec.nodes.entries()) {
+    const was = before.nodes[i];
+    if (changed.has(was.name) || same(was.services?.tftp, now.services?.tftp)) continue;
+    const device = net.node(now.name);
+    for (const transfer of device.tftpTransfers.values()) transfer.close();
+    device.tftpTransfers.clear();
+    device.tftpWrites.clear();
+    device.services = now.services || {};
   }
   const template = changed.size || retuned.length ? Network.fromSpec(spec) : null;
   for (const name of changed) { swap(net, template, name, spec); swapped.push(renames.get(name) ?? name); }

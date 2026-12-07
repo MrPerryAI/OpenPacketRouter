@@ -15,6 +15,7 @@ import {SHOWS} from "./show.js";
 import {DEFINITIONS} from "../commands/index.js";
 import {clone, hostname} from "./model.js";
 import {management} from "./management.js";
+import {copyRequest, copyQuestion, answerCopy} from "./file-operations.js";
 import {markBoot} from "./inventory.js";
 import {management as wire} from "./engine-modules.js";
 import {TYPES, parseRange} from "./types.js";
@@ -108,7 +109,7 @@ const tableFor = defs => { if (!compiled.has(defs)) compiled.set(defs, compile(d
 
 const registries = new WeakMap();
 
-export function createSession(backend, device, {definitions = DEFINITIONS, mode = "user", authenticate = mode === "user", interactive = false} = {}) {
+export function createSession(backend, device, {definitions = DEFINITIONS, mode = "user", authenticate = mode === "user", interactive = false, configurationFile = false} = {}) {
   const table = tableFor(definitions), now = backend.now || Date.now;
   if (!registries.has(backend)) registries.set(backend, new Set());
   const registry = registries.get(backend);
@@ -266,7 +267,27 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     return notes.length ? {changed, out: [...new Set(notes)].join("\n")} : {changed};
   }
 
+  function finishCopy(copy) {
+    if (!backend.copyFile) return {out: "% TFTP is unavailable in this session."};
+    const result = backend.copyFile(s.device, copy);
+    if (!result.ok) return {out: `% Copy failed. ${result.error}.`, changed: result.changed ? "spec" : null};
+    return {out: `Copied ${result.bytes} bytes.`, changed: result.changed ? "spec" : null};
+  }
+
   const SESSION = {
+    "session.tftp-copy": (values, form) => {
+      const args = values.values();
+      const [from, to] = form.split(" ").map(token => token === "$" ? args.next().value : token);
+      const copy = copyRequest(from, to);
+      if (!copyQuestion(copy)) return finishCopy(copy);
+      s.auth = {type: "copy", copy};
+      return {};
+    },
+    "session.delete-flash": ([path]) => {
+      if (!backend.deleteFlash) return {out: "% Flash is unavailable in this session."};
+      backend.deleteFlash(s.device, path.slice(6));
+      return {out: `Deleted ${path}.`, changed: "spec"};
+    },
     "session.terminal": ([value], setting) => {
       s.terminal[setting] = value;
       trimHistory();
@@ -499,6 +520,13 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
 
   function respond(raw) {
     const auth = s.auth;
+    if (auth.type === "copy") {
+      answerCopy(auth.copy, raw.trim());
+      if (copyQuestion(auth.copy)) return {output: "", changed: null};
+      s.auth = null;
+      const result = finishCopy(auth.copy);
+      return {output: result.out, changed: result.changed || null};
+    }
     if (auth.type === "confirm") return respondConfirm(raw);
     if (auth.step === "username") {
       auth.username = raw.trim();
@@ -576,6 +604,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     const wordsOf = isTail ? tail.slice(1) : cmdText.trim().split(/\s+/);
     const sp = split(wordsOf), mode = sp.mode, words = joinRange(sp.words);
     const offset = wordsOf.length - sp.words.length;
+    if (configurationFile && !CONFIG_MODES.has(mode)) return {output: "% Use configuration commands only", changed: null};
     if (!words.length) return {output: "% Incomplete command", changed: null};
     let use = mode, r = walk(cmdsFor(mode), words, ctx());
     // Teaching model: try global config when the current submode cannot execute the line.
@@ -589,7 +618,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     }
     const full = r.live?.filter(x => isComplete(x, words)) || [];
     const credential = full[0]?.c.handler === "management.credential" || full[0]?.c.handler.startsWith("management.credential:");
-    if (text.endsWith("?") && !filterPatternStarted(text.slice(0, -1)) && !credential && !(isTail && full.length) && (!rawTail || /\s\?$/.test(text))) return {output: help(text), changed: null};
+    if (!configurationFile && text.endsWith("?") && !filterPatternStarted(text.slice(0, -1)) && !credential && !(isTail && full.length) && (!rawTail || /\s\?$/.test(text))) return {output: help(text), changed: null};
     if (!credential && !/^startup-config\s/i.test(text)) { s.history.push(text); trimHistory(); }
     if (offset && full.length && ["session.configure", "session.exit", "session.disable"].includes(full[0].c.handler))
       return {output: "% Use a configuration-mode command to change modes", changed: null};
@@ -608,6 +637,8 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     }
     if (!full.length) return {output: "% Incomplete command (type ? to see what comes next)", changed: null};
     const {c, values} = full[0];
+    if (configurationFile && ["startup.snapshot", "session.end"].includes(c.handler))
+      return {output: "% Use configuration commands only", changed: null};
     if (rawTail && c === literal.c) values[values.length - 1] = text.slice(rawTail.index);
     const tool = c.handler.startsWith("tools.");
     if (pipes.length && !c.handler.startsWith("show.") && !tool)
@@ -664,7 +695,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     return {line: head + (common.length > word.length ? common : word), options: opts};
   }
 
-  const prompt = () => closed ? "" : s.auth ? (s.auth.type === "confirm" ? (s.auth.step === "save" ? "Save? [yes/no]: " : "Proceed with reload? [confirm]") : s.auth.step === "username" ? "Username: " : "Password: ") : hostname(backend.getConfig(s.device)) + (s.range && s.mode === "config-if" ? "(config-if-range)#" : PROMPTS[s.mode]);
+  const prompt = () => closed ? "" : s.auth ? (s.auth.type === "copy" ? copyQuestion(s.auth.copy) : s.auth.type === "confirm" ? (s.auth.step === "save" ? "Save? [yes/no]: " : "Proceed with reload? [confirm]") : s.auth.step === "username" ? "Username: " : "Password: ") : hostname(backend.getConfig(s.device)) + (s.range && s.mode === "config-if" ? "(config-if-range)#" : PROMPTS[s.mode]);
   return {
     exec, help, complete, prompt, close, expire, greeting, endConfig, onMessage, abort, onIdle,
     get busy() { return !!running; },

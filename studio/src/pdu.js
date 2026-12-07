@@ -1,6 +1,7 @@
 // Decodes a recorded frame (the plain copy sim.js keeps in step.frame) into the layer cards of the PDU inspector.
 // Every field shown comes from the frame object; the only derived things are labels (EtherType of the frame type, the name of an
 // ICMP type or TCP flag set, broadcast/multicast of a destination MAC), each marked as such by being plain captions.
+import {decodeTftp} from "../../engine/src/tftp.js";
 import {frameKind} from "./sim.js";
 import {kindName} from "./constants.js";
 
@@ -67,7 +68,15 @@ export function decodeStep(st, spec) {
     if (ip.ospf) out.push({layer: 3, id: "ippay", title: `Layer 3 · OSPF ${ip.ospf.type || ""}, carried directly in IP`.replace(/ ,/, ","), rows: [["Carried in", "IP protocol 89 (no TCP or UDP)"], ...rowsOf(ip.ospf)]});
     else if (ip.vrrp) out.push({layer: 3, id: "ippay", title: "Layer 3 · VRRP advertisement, carried directly in IP", rows: [["Carried in", "IP protocol 112 (no TCP or UDP)"], ...rowsOf(ip.vrrp)]});
     else if (ip.udp && ip.udp.payload !== undefined) { const pl = ip.udp.payload;
-      if (typeof pl === "string") out.push({layer: 7, id: "l7", title: `Application · ${name}`, rows: [], text: pl});
+      if (kind === "tftp") {
+        const packet = decodeTftp(pl.tftp);
+        const labels = ["", "Read request (RRQ)", "Write request (WRQ)", "Data", "Acknowledgement", "Error"];
+        const rows = packet ? [["Operation", labels[packet.op]], ...rowsOf({
+          "File name": packet.name, "Mode": packet.mode, "Block": packet.block, "Data bytes": packet.data?.length,
+          "Error code": packet.code, "Message": packet.message,
+        })] : [["Packet", "Malformed"]];
+        out.push({layer: 7, id: "l7", title: "Application · TFTP", rows});
+      } else if (typeof pl === "string") out.push({layer: 7, id: "l7", title: `Application · ${name}`, rows: [], text: pl});
       else if (pl && pl.dhcp !== undefined) out.push({layer: 7, id: "l7", title: "Application · DHCP", rows: [["Message type", String(pl.dhcp)], ...rowsOf(pl, ["dhcp"])]});
       else out.push({layer: 7, id: "l7", title: `Application · ${name}`, rows: rowsOf(pl)}); }
     else if (ip.tcp && ip.tcp.data !== undefined) { const d = ip.tcp.data;

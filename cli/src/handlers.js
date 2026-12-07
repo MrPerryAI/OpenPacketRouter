@@ -3,6 +3,7 @@
 // message. A handler name may carry a parameter after a colon ("stp.set:hello-time"), so one function serves a
 // family of commands.
 
+import {files} from "./engine-modules.js";
 import * as M from "./model.js";
 import {addr6} from "./engine-modules.js";
 const {parseCidr6, intToIp6, ip6ToInt} = addr6;
@@ -78,6 +79,30 @@ const numberedList = (ctx, number) => {
 };
 
 export const HANDLERS = {
+  "tftp.on": ({model}) => {
+    const s = M.services(model);
+    s.tftp ||= {files: {}};
+    delete s.tftp.enabled;
+  },
+  "tftp.off": ({model}) => {
+    const s = M.services(model);
+    s.tftp ||= {files: {}};
+    s.tftp.enabled = false;
+  },
+  "tftp.file": ({model}, [name, data]) => {
+    let file;
+    try { file = JSON.parse(decodeURIComponent(data)); } catch { /* rejected below */ }
+    need(files.validFileName(name), "Invalid file name");
+    need(files.validFile(file), "Enter text or a file size");
+    const s = M.services(model);
+    s.tftp ||= {enabled: false, files: {}};
+    s.tftp.files = {...s.tftp.files, [name]: file};
+  },
+  "tftp.no-file": ({model}, [name]) => {
+    const tftp = M.services(model).tftp;
+    need(tftp && Object.hasOwn(tftp.files || {}, name), "File not found");
+    delete tftp.files[name];
+  },
   ...MANAGEMENT_HANDLERS,
   ...UNDO_HANDLERS,
   ...PORTSEC_HANDLERS,

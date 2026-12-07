@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {compile, DEFINITIONS, HANDLERS, SHOWS} from "../src/index.js";
 
 const table = compile(DEFINITIONS);
-const SESSION = ["session.enable", "session.disable", "session.configure", "session.exit", "session.end", "session.write", "session.wait", "session.clear", "session.erase-startup", "session.load-startup", "session.reload", "session.terminal", "session.remote", "session.debug", "session.debug-off", "session.undebug-all", "session.clear-logging", "session.monitor", "tools.ping", "tools.traceroute", "tools.nslookup", "tools.ntp", "tools.ipconfig", "tools.dhcp-clear"];
+const SESSION = ["session.enable", "session.disable", "session.configure", "session.exit", "session.end", "session.write", "session.wait", "session.clear", "session.erase-startup", "session.load-startup", "session.reload", "session.terminal", "session.remote", "session.debug", "session.debug-off", "session.undebug-all", "session.clear-logging", "session.monitor", "tools.ping", "tools.traceroute", "tools.nslookup", "tools.ntp", "tools.ipconfig", "tools.dhcp-clear", "session.tftp-copy", "session.delete-flash"];
 
 test("every definition compiles and names a handler that exists", () => {
   assert.ok(table.commands.length > 60, `${table.commands.length} commands`);

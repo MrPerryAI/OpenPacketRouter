@@ -1,6 +1,7 @@
 // The Services tab: what a server or router serves (DHCP pools and relay, DNS names, HTTP, NTP, syslog).
 // It reads the CLI's own model (servicesOf) and writes by sending the CLI commands a student would type, all or nothing.
 import {useState} from "react";
+import {fileSize, validFileName} from "../../../../engine/src/files.js";
 import {servicesOf, cliState, useStore} from "../../store.js";
 import {Field, Why, useRunner, CommandLog} from "./Config.jsx";
 
@@ -117,14 +118,53 @@ function Clock({sv, run, n}) {
     {sv.syslog && (got.length ? <pre className="dw-pre">{got.map(m => typeof m === "string" ? m : JSON.stringify(m)).join("\n")}</pre> : <p className="dw-note">No messages received at this point of the run.</p>)}</>;
 }
 
+function Tftp({sv, run}) {
+  const [message, setMessage] = useState("");
+  const on = !!sv.tftp && sv.tftp.enabled !== false;
+  const files = Object.entries(sv.tftp?.files || {});
+  function add(e) {
+    e.preventDefault();
+    const form = e.currentTarget, fields = form.elements;
+    const name = fields.filename.value.trim(), size = fields.bytes.value;
+    setMessage("");
+    if (!validFileName(name)) return setMessage("Use letters, numbers, dots, underscores or hyphens in the file name.");
+    if (Object.hasOwn(sv.tftp?.files || {}, name)) return setMessage("A file with that name already exists.");
+    if (size && (!/^\d+$/.test(size) || Number(size) > 67108864)) return setMessage("Enter a size from 0 to 67,108,864 bytes.");
+    if (size && fields.contents.value) return setMessage("Enter text or a practice file size.");
+    const file = size ? {size: Number(size)} : fields.contents.value;
+    if (run(`tftp file ${name} ${encodeURIComponent(JSON.stringify(file))}`)) form.reset();
+  }
+  return <>
+    <div className="dw-setting"><span>Server {on ? "on" : "off"}</span>
+      <button onClick={() => run(on ? "no service tftp" : "service tftp")}>{on ? "Turn off" : "Turn on"}</button></div>
+    {files.length ? <table className="dw-table"><thead><tr><th>File</th><th>Bytes</th><th/></tr></thead><tbody>
+      {files.map(([name, file]) => <tr key={name}><td><details><summary className="tftp-name">{name}</summary>
+        {typeof file === "string" && <pre className="dw-pre">{file || "Empty file"}</pre>}
+        {file.size !== undefined && <p>Zero-filled practice file</p>}
+        {file.hex !== undefined && <>
+          {file.hex.length > 512 && <p>First 256 bytes</p>}
+          <pre className="dw-pre">{file.hex.slice(0, 512).match(/../g)?.join(" ") || "Empty file"}</pre>
+        </>}
+      </details></td><td>{fileSize(file)}</td><td><button aria-label={`Remove ${name}`} onClick={() => run(`no tftp file ${name}`)}>Remove</button></td></tr>)}
+    </tbody></table> : <p>No files.</p>}
+    <form className="dw-form tftp-form" onSubmit={add} aria-label="Add TFTP file">
+      <label>File name<input name="filename" required spellCheck={false}/></label>
+      <label>Practice file size (bytes, optional)<input name="bytes" inputMode="numeric"/></label>
+      <label className="tftp-text">Text<textarea name="contents" rows="3"/></label>
+      <button>Add file</button><Why>{message}</Why>
+    </form>
+  </>;
+}
+
 export default function Services({n}) {
-  const sections = ["DHCP", "DNS", "HTTP", "Time and logs"], [section, choose] = useState("DHCP");
+  const sections = ["DHCP", "DNS", "HTTP", ...(n.kind === "router" ? [] : ["TFTP"]), "Time and logs"], [section, choose] = useState("DHCP");
   const {run, log, error, setError} = useRunner(n), sv = servicesOf(n.name);
   return <><div className="dw-layout"><aside>{sections.map(s => <button key={s} aria-pressed={s === section} onClick={() => { choose(s); setError(""); }}>{s}</button>)}</aside>
     <div className="dw-content"><h3>{section === "DHCP" ? (n.kind === "router" ? "DHCP pools and relay" : "DHCP server") : section === "DNS" ? "DNS server" : section === "HTTP" ? "HTTP server" : section}</h3>
       {section === "DHCP" && <Dhcp n={n} sv={sv} run={run} setError={setError}/>}
       {section === "DNS" && <Dns sv={sv} run={run}/>}
       {section === "HTTP" && <Http sv={sv} run={run}/>}
+      {section === "TFTP" && <Tftp sv={sv} run={run}/>}
       {section === "Time and logs" && <Clock n={n} sv={sv} run={run}/>}
       {error && <pre role="alert">{error}</pre>}</div></div>
     <CommandLog log={log}/></>;

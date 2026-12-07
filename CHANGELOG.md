@@ -17,6 +17,11 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - A router with a hardware model (`R2`, `R4`) accepts VLAN subinterfaces from the console (`interface g0/0.10`, `encapsulation dot1q 10`), so router on a stick works with real port names.
 - README has a Beta section (what works, known gaps, how to report problems); `docs/release-notes-beta.md` is the draft release notes. Desktop packaging: `npm --prefix desktop run dist` builds macOS, Windows and Linux installers; Windows also gets a zip and Linux an x64 and arm64 AppImage.
 
+### TFTP and flash files
+
+- Hosts and servers can serve and receive files over TFTP. Studio’s Services tab can turn the service on or off and add, view or remove files.
+- Routers and switches can back up and restore configurations and transfer files between flash and a TFTP server. Flash contents stay with the project. The new TFTP lab covers the copy commands and packet exchange.
+
 ### CLI help wording
 
 - Help text for show version, show terminal, cable settings, DHCP snooping, logging, RIP holdoff, NAT pool, secondary address and SSH no longer mentions the engine, source files or build; opr-cli file, device and --render errors say what could not be done. Command syntax is unchanged.

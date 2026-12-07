@@ -95,7 +95,7 @@ function startPos(slot, big) {
   return {left: Math.round(Math.max(4, Math.min(innerWidth - w - 4, (innerWidth - w) / 2 - 60 + off))), top: Math.round(Math.max(4, Math.min(innerHeight - h - 4, (innerHeight - h) * .3 + off)))};
 }
 function DeviceWindow({S, n, w, depth, front}) {
-  const tabs = ["Physical", ...(n.kind === "host" ? [] : ["Config"]), ...(n.kind === "server" || n.kind === "router" ? ["Services"] : []), "CLI", ...(n.kind === "switch" || n.kind === "router" ? [] : ["Desktop"])];
+  const tabs = ["Physical", ...(n.kind === "host" ? [] : ["Config"]), ...(n.kind !== "switch" ? ["Services"] : []), "CLI", ...(n.kind === "switch" || n.kind === "router" ? [] : ["Desktop"])];
   const [tab, setTab] = useState(tabs.includes(w.tab) ? w.tab : "Physical"), box = useRef(null), drag = useRef(null);
   const opener = useRef(null), closeButton = useRef(null);
   useLayoutEffect(() => {

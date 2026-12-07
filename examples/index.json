@@ -323,6 +323,14 @@
    "project": "srwe-14-dhcp-snooping/srwe-14-dhcp-snooping.opr"
   },
   {
+   "id": "tftp-backup",
+   "name": "Back up a router with TFTP",
+   "about": "Back up and restore a configuration and copy an image to flash.",
+   "spec": "tftp-backup/spec.json",
+   "actions": "tftp-backup/actions.json",
+   "readme": "tftp-backup/README.md"
+  },
+  {
    "id": "bottleneck",
    "name": "A 1 Mbit bottleneck",
    "about": "Compare two bursts in Actions. The longer one overflows the queue on the PC’s 1 Mbit/s cable.",
