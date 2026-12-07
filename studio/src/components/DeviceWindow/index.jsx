@@ -7,6 +7,7 @@ import Desktop, {Terminal} from "./Desktop.jsx";
 import AccessPoint from "./AccessPoint.jsx";
 import HomeRouterSetup from "./HomeRouterSetup.jsx";
 import HomeRouterPanel from "./HomeRouterPanel.jsx";
+import AccessPointPanel from "./AccessPointPanel.jsx";
 import {isHomeRouter} from "../../homeRouter.js";
 import FrontPanel from "./FrontPanel.jsx";
 import {arrowKeys} from "../roving.js";
@@ -135,7 +136,7 @@ function DeviceWindow({S, n, w, depth, front}) {
     }}><DeviceImage n={n}/><strong>{n.name}</strong><small className={n.kind === "switch" && !n.model ? "exact" : undefined}>{MODELS[n.model]?.title ?? (n.kind === "switch" ? LINUX_BRIDGE.label : n.kind)}</small><button ref={closeButton} aria-label={'Close '+n.name} onClick={close}>×</button></header>
     <nav role="tablist" aria-label="Device tabs" onKeyDown={e => arrowKeys(e, '[role="tab"]')}>{tabs.map(t => <button role="tab" id={`device-${w.id}-${t}`} aria-controls={`device-${w.id}-panel`} aria-selected={tab===t} tabIndex={tab===t ? 0 : -1} key={t} onClick={() => setTab(t)}>{t}</button>)}</nav>
     <div className="dw-body" role="tabpanel" id={`device-${w.id}-panel`} aria-labelledby={`device-${w.id}-${tab}`}>
-      <div hidden={tab!=="Physical"}>{home ? <HomeRouterPanel S={S} n={n}/> : <Physical n={n} ports={ports} S={S}/>}</div>
+      <div hidden={tab!=="Physical"}>{home ? <HomeRouterPanel S={S} n={n}/> : n.model === "AP" ? <AccessPointPanel S={S} n={n}/> : <Physical n={n} ports={ports} S={S}/>}</div>
       {tabs.includes("Config") && <div hidden={tab!=="Config"}><Config n={n} ports={ports}/></div>}
       {tab==="Wireless" && n.wlan && <div><AccessPoint node={n}/></div>}
       {tab==="Setup" && <div><HomeRouterSetup node={n}/></div>}

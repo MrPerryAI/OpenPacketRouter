@@ -645,10 +645,14 @@ try {
   await home.getByRole("button", {name: "Close WRT1"}).click();
   // new wireless devices from the palette, and the access point's settings tab
   await page.goto(BASE); await page.waitForFunction(() => document.body.dataset.ready === "1");
-  await page.selectOption('select[data-model="host"]', "AP"); await page.evaluate(() => window.studio.addDevice("host"));
-  await page.selectOption('select[data-model="host"]', "WLAPTOP"); await page.evaluate(() => window.studio.addDevice("host"));
+  await page.evaluate(() => window.studio.newBlankProject());
+  await page.selectOption('select[data-model="host"]', "AP"); await page.click('[data-add="host"]'); await page.click("#map", {position: {x: 300, y: 200}});
+  await page.selectOption('select[data-model="host"]', "WLAPTOP"); await page.click('[data-add="host"]'); await page.click("#map", {position: {x: 380, y: 260}});
   const newAp = await page.evaluate(() => window.studio.S.spec.nodes.find(n => n.model === "AP")), newSta = await page.evaluate(() => window.studio.S.spec.nodes.find(n => n.model === "WLAPTOP"));
   check(newAp?.wlan?.security === "open" && newSta?.wifi && newSta.ifaces?.Wlan0 === "dhcp", "the Host model menu adds an access point with an open SSID and a wireless laptop on DHCP", JSON.stringify([newAp, newSta]));
+  await page.evaluate(n => window.studio.openDeviceWindow(n, "Physical"), newAp.name);
+  const apPhys = page.getByRole("dialog", {name: newAp.name + " device window"});
+  check(await apPhys.getByRole("group", {name: /front panel/}).count() === 1 && /Radio: .*0 stations connected/.test(await apPhys.innerText()), "an access point's Physical tab shows its Ethernet socket and a radio light with the station count");
   await page.evaluate(n => window.studio.openDeviceWindow(n, "Wireless"), newAp.name);
   const apWin = page.getByRole("dialog", {name: newAp.name + " device window"});
   await apWin.getByLabel("SSID").fill("Office"); await apWin.getByLabel("Channel").selectOption("11");
