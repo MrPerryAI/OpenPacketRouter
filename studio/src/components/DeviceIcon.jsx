@@ -7,6 +7,7 @@ import pc from "../assets/icons/pc.svg?raw";
 import laptop from "../assets/icons/laptop.svg?raw";
 import server from "../assets/icons/server.svg?raw";
 import ap from "../assets/icons/ap.svg?raw";
+import wrt from "../assets/icons/wrt.svg?raw";
 import cloud from "../assets/icons/cloud.svg?raw";
 import firewall from "../assets/icons/firewall.svg?raw";
 import hub from "../assets/icons/hub.svg?raw";
@@ -23,6 +24,7 @@ const ART = {
   pc: {svg: pc, vb: [64, 64], box: [3, 12, 61, 54]},
   laptop: {svg: laptop, vb: [64, 64], box: [2, 10, 62, 56]},
   server: {svg: server, vb: [64, 64], box: [13, 5, 51, 59]},
+  wrt: {svg: wrt, vb: [64, 64], box: [3, 10, 61, 56]},
   ap: {svg: ap, vb: [64, 64], box: [4, 14, 60, 54]},
   cloud: {svg: cloud, vb: [80, 64], box: [2, 6, 78, 56]},
   firewall: {svg: firewall, vb: [64, 64], box: [5, 14, 59, 49]},
@@ -38,6 +40,7 @@ export function iconKind(n) {
   if (typeof n === "object" && ["LAPTOP", "WLAPTOP"].includes(n.model)) return "laptop";
   if (typeof n === "object" && n.model === "IP-PHONE") return "phone";
   if (typeof n === "object" && (n.model === "AP" || n.wlan)) return "ap";
+  if (typeof n === "object" && n.kind === "router" && /^Home router: router part/.test(n.about || "")) return "wrt";
   if (k === "switch") return typeof n === "object" && ((n.ifaces && Object.keys(n.ifaces).length >= 2) || (n.routes && n.routes.length)) ? "l3switch" : "switch";
   if (k === "host") return typeof n === "object" && /laptop/i.test(`${n.name} ${n.about || ""}`) ? "laptop" : "pc";
   return ART[k] ? k : "pc";

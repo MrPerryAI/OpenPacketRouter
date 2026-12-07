@@ -5,21 +5,19 @@
 **The network**
 
 ```text
-ISP --- WRT1 --- WRT1-LAN --- Desk
-(203.0.113.1)       |
-                  WRT1-AP . . . Laptop
+ISP --- Internet [WRT1] LAN1 --- Desk
+                    . . . Laptop (wireless)
 ```
 
-In Studio a home router is three connected devices, placed together with **+ Home router**: `WRT1` (the router: WAN port, DHCP server, NAT), `WRT1-LAN` (the four LAN sockets, FastEthernet0/1 to 0/4) and `WRT1-AP` (the radio). Open `WRT1` and choose **Setup** to change its settings, as you would on a home router's web page.
+WRT1 is one device, like a home router: an Internet socket, four LAN sockets (LAN1 to LAN4) and a radio. Add one with **+ Home router**. Open WRT1 and choose **Setup** to change its settings, as you would on a home router's web page. Choose **Physical** to see which sockets are connected and which stations are on the radio.
 
-Factory settings: the WAN address comes from the ISP by DHCP, the LAN is `192.168.0.1/24` with addresses `.100` to `.199` handed out, NAT is on, and the wireless network is open and named after the router. This lab changes the network to WPA2 with the passphrase `home-net-2026`.
+Factory settings: the Internet address comes from the ISP by DHCP, the local network is `192.168.0.1/24` with addresses `.100` to `.199` handed out, NAT is on, and the wireless network is open and named after the router. This lab changes the network to WPA2 with the passphrase `home-net-2026`.
 
 ## On a device console
 
 ```console
 WRT1> show ip nat translations
 WRT1> show ip dhcp binding
-WRT1-AP> show wlan clients
 Laptop> show wifi
 ```
 

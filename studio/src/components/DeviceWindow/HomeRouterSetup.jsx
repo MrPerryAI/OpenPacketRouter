@@ -1,6 +1,6 @@
 import {useState} from "react";
 import {useStore, setHomeRouterSetup} from "../../store.js";
-import {readSetup, homeRouterParts, LAN_SOCKETS} from "../../homeRouter.js";
+import {readSetup} from "../../homeRouter.js";
 import {CHANNELS} from "../../../../engine/src/wireless-frames.js";
 
 /** The setup page of a home router: the settings a home router's web page has, applied to its router, switch and radio. */
@@ -9,7 +9,6 @@ export default function HomeRouterSetup({node}) {
   const [f, setF] = useState(() => readSetup(S.spec, node.name));
   const [error, setError] = useState(""), [saved, setSaved] = useState(false);
   const set = key => e => { setF({...f, [key]: e.target.type === "checkbox" ? e.target.checked : e.target.value}); setSaved(false); };
-  const p = homeRouterParts(node.name);
   const submit = e => {
     e.preventDefault();
     const message = setHomeRouterSetup(node.name, f);
@@ -36,6 +35,6 @@ export default function HomeRouterSetup({node}) {
     <button type="submit">Save settings</button>
     {error && <p role="alert">{error}</p>}
     {saved && <p role="status">Settings saved.</p>}
-    <p className="hint">Plug wired devices into {LAN_SOCKETS.map(x => x.replace("FastEthernet", "Fa")).join(", ")} of {p.lan}. The Internet cable goes to GigabitEthernet0/0 of {p.router}.</p>
+    <p className="hint">Plug wired devices into LAN1 to LAN4. The cable to the Internet goes to the Internet socket.</p>
   </form>;
 }

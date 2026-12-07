@@ -2,6 +2,7 @@ import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {useStore, placeDevice, select, clearSelection, moveNode, saveLayout, deleteLink, deleteConsole, toolClick, selectCable, clearCable, openConsole, openDeviceDefault, liveNetwork, portState, playbackInterval, shown} from "../store.js";
 import {MAP_UNITS_PER_METRE, stationLabel} from "../wireless.js";
 import {vlanColor} from "../constants.js";
+import {homeRouterOfPart, isInternalLink, homePortLabel} from "../homeRouter.js";
 import DeviceIcon, {iconHalf} from "./DeviceIcon.jsx";
 import PacketToken from "./PacketToken.jsx";
 import {shortName} from "../../../engine/src/models.js";
@@ -71,7 +72,7 @@ function useGeometry(S) {
     S.spec.links.forEach((l, i) => { const [a, b] = [l[0], l[1]].map(r => r.split(":")[0]); const k = pairKey(a, b); pairs.set(k, [...(pairs.get(k) || []), i]); });
     S.spec.links.forEach((l, i) => {
       const info = linkInfo(S.spec, l, i), A = S.pos[info.a.node], B = S.pos[info.b.node];
-      if (!A || !B || !byName[info.a.node] || !byName[info.b.node]) { out.push(null); return; }
+      if (!A || !B || !byName[info.a.node] || !byName[info.b.node] || isInternalLink(S.spec, l)) { out.push(null); return; }
       const group = pairs.get(pairKey(info.a.node, info.b.node));
       out.push(curve(info, A, B, fanSlot(group.indexOf(i)) * FAN, fp));
     });
@@ -145,7 +146,7 @@ function PortEnd({S, g, end, side}) {
   const u = side === "a" ? g.uA : g.uB, ex = side === "a" ? g.exA : g.exB, P = side === "a" ? g.A : g.B;
   const n = S.spec.nodes.find(z => z.name === end.node), cut = S.cut.has(g.info.idx), ls = linkState(linkView(S, g.info.idx)), fault = !ls.up && !cut && !ls.admin;
   const st = ls.admin ? "admin" : cut ? "down" : fault ? "fault" : n && n.kind === "switch" ? portState(S, end.node, end.iface) : "forwarding";
-  const tag = shortName(end.iface), tw = tag.length * 5.6 + 9, lightD = ex + 5;   // Fa0/1, not FastEthernet0/1 (the tag has little room)
+  const tag = homePortLabel(S.spec, end.node, end.iface) || shortName(end.iface), tw = tag.length * 5.6 + 9, lightD = ex + 5;   // Fa0/1, not FastEthernet0/1 (the tag has little room)
   const tagD = ex + 12 + (tw / 2) * Math.abs(u.x) + 6 * Math.abs(u.y);
   const show = g.d > ex * 2 + tw * 1.2 + 24;   // a short cable has no room for tags
   const label = {fault: `down: ${ls.reason}`, forwarding: "forwarding", learning: "learning", listening: "listening", blocking: "blocked", blocked: "blocked", disabled: "disabled", admin: "shut down (administratively)", down: "down (cable unplugged)"}[st] || st;
@@ -457,7 +458,7 @@ export default function NetMap() {
           <g className="links">{(S.spec.consoles || []).map((c, i) => G.consoles[i] ? <ConsoleCable key={"c" + i} S={S} g={G.consoles[i]} c={c} i={i} /> : null)}
             {S.spec.links.map((l, i) => G[i] ? <Cable key={i} S={S} g={G[i]} l={l} i={i} flight={flight.has(i)} /> : null)}</g>
           <g className="ports">{S.spec.links.map((l, i) => G[i] ? <g key={i}><PortEnd S={S} g={G[i]} end={G[i].info.a} side="a" /><PortEnd S={S} g={G[i]} end={G[i].info.b} side="b" /></g> : null)}</g>
-          <g className="nodes">{S.spec.nodes.map(n => <Device key={n.name} S={S} n={n} />)}</g>
+          <g className="nodes">{S.spec.nodes.filter(n => !homeRouterOfPart(S.spec, n.name)).map(n => <Device key={n.name} S={S} n={n} />)}</g>
         </g>
         <PacketLayer S={S} G={G} />
         {S.tool === "cable" && <RubberBand S={S} mouse={mouse} />}

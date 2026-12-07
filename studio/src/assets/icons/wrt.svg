@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Home wireless router">
+  <g stroke="var(--opr-line, #1f4e5a)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M18 34 14 12m32 22 4-22" fill="none"/>
+    <path d="M3 50 10 36q1-3 4-3h36q3 0 4 3l7 14-4 5H7z" fill="var(--opr-body, #f3efe6)"/>
+    <path d="M3 50l5-8h48l5 8-4 5H7z" fill="var(--opr-face, #57858a)"/>
+    <path class="port" d="M16 46h5v-3h4v3h4v6h-13z" fill="var(--opr-port, #193c45)" stroke="none"/>
+    <path class="port" d="M32 46h5v-3h4v3h4v6h-13z" fill="var(--opr-port, #193c45)" stroke="none"/>
+    <circle class="led" cx="10" cy="46" r="2" stroke-width="1" fill="var(--opr-up, #86d65d)"/>
+  </g>
+</svg>
