@@ -54,6 +54,8 @@ export function addNode(spec, kind, name, model) {
   if ((kind === "host" || kind === "server") && model !== "IP-PHONE" && model !== "AP") {   // an IP phone has no interfaces: its address comes from DHCP in the voice VLAN it learns
     n.ifaces = Object.fromEntries((model ? ports : ["eth0"]).map(port => [port, "dhcp"]));
   }
+  if (model === "AP") n.wlan = {ssid: name, channel: 6, security: "open"};   // a new access point broadcasts straight away; set a passphrase in its Wireless settings
+  if (model === "WPC" || model === "WLAPTOP") n.wifi = {};
   s.nodes.push(n); return s;
 }
 
