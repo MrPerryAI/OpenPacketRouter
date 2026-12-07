@@ -5,6 +5,7 @@
 import {createRequire} from "node:module";
 import http from "node:http";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
@@ -17,7 +18,7 @@ if (process.env.STUDIO_PREBUILT !== "1") {
   if (b.status !== 0) { console.log("FAIL the Studio build"); process.exit(1); }
 }
 if (!fs.existsSync(path.join(dist, "index.html"))) { console.log("FAIL studio/dist/index.html is missing: run npm run studio:build"); process.exit(1); }
-const SHOTS = process.env.PDU_SHOTS || "/private/tmp/claude-501/-Users-dirt/b9da1676-5829-4ce6-bcc0-27ef6a89128b/scratchpad/v2-shots/parity-p2-live";
+const SHOTS = process.env.PDU_SHOTS || path.join(os.tmpdir(), "opr-studio-shots", "live");
 fs.mkdirSync(SHOTS, {recursive: true});
 let failures = 0;
 const check = (ok, what, detail = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${what}${detail ? "  (" + detail + ")" : ""}`); if (!ok) failures++; };
@@ -1727,7 +1728,7 @@ try {
   await page.evaluate(() => window.studio.advance(3));   // (the test's manual clock stands in for a few seconds of real time)
   check(await page.evaluate(n => !window.studio.S.sim.actions[n].pending && window.studio.S.sim.actions[n].result.ok, n1), "switching to Realtime lets the PDU in flight finish");
   // === p2b: topology edits apply live; a console ping does not block in Simulation; a scripted action may carry a start time (`at`) ===
-  const SHOTS_B = "/private/tmp/claude-501/-Users-dirt/b9da1676-5829-4ce6-bcc0-27ef6a89128b/scratchpad/v2-shots/parity-p2b-live"; fs.mkdirSync(SHOTS_B, {recursive: true});
+  const SHOTS_B = path.join(process.env.PDU_SHOTS || path.join(os.tmpdir(), "opr-studio-shots"), "ring"); fs.mkdirSync(SHOTS_B, {recursive: true});
   // adding a cable to a converged ring: the clock does not reset, the MAC tables survive, the new port goes listening -> learning -> forwarding / blocking
   await page.goto(BASE + "?lab=loop-with-stp&cold"); await page.waitForFunction(() => document.body.dataset.ready === "1");
   await page.evaluate(() => {
