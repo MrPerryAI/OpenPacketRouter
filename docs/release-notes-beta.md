@@ -13,7 +13,7 @@ Builds are unsigned. The first start needs one extra step on macOS and Windows (
 | macOS, Apple silicon | `OpenPacketRouter-0.1.0-arm64.dmg` |
 | macOS, Intel | `OpenPacketRouter-0.1.0-x64.dmg` |
 | Windows 64-bit | `OpenPacketRouter Setup 0.1.0.exe` (installer) or `OpenPacketRouter-0.1.0-win.zip` (no install) |
-| Linux 64-bit | `OpenPacketRouter-0.1.0.AppImage`, or the `.deb` |
+| Linux 64-bit | `OpenPacketRouter-0.1.0.AppImage`, or `openpacketrouter-desktop_0.1.0_amd64.deb` |
 | Linux ARM | `OpenPacketRouter-0.1.0-arm64.AppImage` |
 
 You can also run Studio in a browser from the repository: `npm ci --prefix studio && npm run studio`.
