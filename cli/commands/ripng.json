@@ -307,7 +307,7 @@
    "handler": "ripng.timer:holdoff",
    "help": {
     "timers": "RIPng timers",
-    "holdoff": "Minimum time between triggered updates (a teaching setting; the engine's default is 3 s)",
+    "holdoff": "Minimum time between triggered updates (default 3 s)",
     "SECONDS": "Seconds, fractions allowed"
    }
   },

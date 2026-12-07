@@ -1,6 +1,6 @@
 {
  "feature": "logging",
- "about": "Event messages on the console, the message buffer, syslog servers, and per-subsystem debug output (a teaching model: the same facts a real device reports, in our own words).",
+ "about": "Event messages on the console, the message buffer, syslog servers, and per-subsystem debug output (the same facts a real device reports, in OpenPacketRouter's own message text).",
  "commands": [
   {
    "modes": [

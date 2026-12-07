@@ -42,14 +42,14 @@ for (let i = 0; i < argv.length; i++) {
 if (pos.length !== 2) { console.error(USAGE); process.exit(2); }
 const [file, device] = pos;
 let spec;
-try { spec = parseData(fs.readFileSync(file, "utf8"), file); } catch (e) { console.error(`opr-cli: ${file}: ${e.message}`); process.exit(2); }
+try { spec = parseData(fs.readFileSync(file, "utf8"), file); } catch (e) { console.error(`opr-cli: Could not read network file "${file}". ${e.message}`); process.exit(2); }
 const backend = engineBackend(spec, {save: s => { fs.writeFileSync(file, /\.ya?ml$/i.test(file) ? dumpYaml(s) : JSON.stringify(s, null, 1) + "\n"); return true; }});
-if (!backend.kind(device)) { console.error(`opr-cli: no device named ${device} in ${file} (devices: ${backend.devices().join(", ")})`); process.exit(2); }
+if (!backend.kind(device)) { console.error(`opr-cli: No device named ${device} in ${file}. Available devices: ${backend.devices().join(", ")}`); process.exit(2); }
 
 if (render) {
   const model = backend.getConfig(device), opts = {kind: backend.kind(device), ports: backend.ports(device), labParity};
   const out = {linux: () => linuxCommands(model, opts).join("\n"), frr: () => frrConfig(model, opts), openwrt: () => uciCommands(model, opts).join("\n")}[render];
-  if (!out) { console.error(USAGE); process.exit(2); }
+  if (!out) { console.error(`opr-cli: Choose linux, frr, or openwrt for --render.`); process.exit(2); }
   console.log(out());
   if (render !== "openwrt") for (const n of cableNotRendered(model, opts)) console.error(`opr-cli: --render ${render}: not rendered: ${n.what}${n.via ? ` (${n.via})` : ""}`);
   if (render === "openwrt") for (const n of uciNotRendered(model, opts)) console.error(`opr-cli: --render openwrt: not rendered: ${n.what}${n.via ? ` (${n.via})` : ""}`);

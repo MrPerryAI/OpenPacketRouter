@@ -7,6 +7,10 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 ## Unreleased (v1.0 candidate)
 
+### CLI help wording
+
+- Help text for show version, show terminal, cable settings, DHCP snooping, logging, RIP holdoff, NAT pool, secondary address and SSH no longer mentions the engine, source files or build; opr-cli file, device and --render errors say what could not be done. Command syntax is unchanged.
+
 ### Desktop terminal and error text
 
 - The desktop Terminal header and README now say what happens: the terminal works on a copy of the current Studio network, changes there (including write memory) are discarded when the window closes, and the project is edited in Studio. File and terminal errors start with what could not be done.

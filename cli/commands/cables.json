@@ -1,6 +1,6 @@
 {
   "feature": "cables",
-  "about": "What a port is made for and how it connects: the media of a port (copper, fiber, serial), whether the device's ports adapt to the cable (mdix auto), and the settings of a serial WAN port (clock rate, encapsulation). The cable itself (straight, crossover, fiber, serial) belongs to the link, not to a device: it is chosen where the cable is plugged in (Studio's cable palette, or the spec's links). A teaching model: Linux has no equivalent, so none of this is validated against it.",
+  "about": "What a port is made for and how it connects: the media of a port (copper, fiber, serial), whether the device's ports adapt to the cable (mdix auto), and the settings of a serial WAN port (clock rate, encapsulation). The cable itself (straight, crossover, fiber, serial) belongs to the link, not to a device: it is chosen where the cable is plugged in (Studio's cable palette, or the spec's links). Linux has no equivalent, so none of this was compared with Linux.",
   "commands": [
     {"modes": ["config-if"], "syntax": "media copper", "handler": "media.set:copper",
      "help": {"media": "What kind of port this is (a cable must match it)", "copper": "A copper port (the default): straight or crossover cables plug into it"}},

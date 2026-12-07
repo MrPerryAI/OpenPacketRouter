@@ -33,7 +33,7 @@
     {"modes": ["config-router"], "kinds": ["router"], "syntax": "timers garbage SECONDS", "args": {"SECONDS": "seconds"}, "handler": "rip.timer:garbage",
      "help": {"timers": "RIP timers", "garbage": "Seconds an invalid route is kept (this one timer; timers basic sets the three together)", "SECONDS": "Seconds (default 120)"}},
     {"modes": ["config-router"], "kinds": ["router"], "syntax": "timers holdoff SECONDS", "args": {"SECONDS": "decimal:0-60"}, "handler": "rip.timer:holdoff",
-     "help": {"timers": "RIP timers", "holdoff": "Minimum time between triggered updates (a teaching setting; the engine's default is 3 s)", "SECONDS": "Seconds, fractions allowed"}},
+     "help": {"timers": "RIP timers", "holdoff": "Minimum time between triggered updates (default 3 s)", "SECONDS": "Seconds, fractions allowed"}},
     {"modes": ["config-router"], "kinds": ["router"], "syntax": "no timers update", "handler": "rip.no-timer:update",
      "help": {"no": "Undo a setting", "timers": "RIP timers", "update": "Back to the default for this timer"}},
     {"modes": ["config-router"], "kinds": ["router"], "syntax": "no timers timeout", "handler": "rip.no-timer:timeout",

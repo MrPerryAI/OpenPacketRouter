@@ -326,7 +326,7 @@ RIPv2 in FRRouting's style: router rip, then network, passive-interface and time
 | `timers update SECONDS` | routing | routers | RIP timers. With `update`: Seconds between updates (this one timer; timers basic sets the three together). |
 | `timers timeout SECONDS` | routing | routers | RIP timers. With `timeout`: Seconds before a silent route is invalid (this one timer; timers basic sets the three together). |
 | `timers garbage SECONDS` | routing | routers | RIP timers. With `garbage`: Seconds an invalid route is kept (this one timer; timers basic sets the three together). |
-| `timers holdoff SECONDS` | routing | routers | RIP timers. With `holdoff`: Minimum time between triggered updates (a teaching setting; the engine's default is 3 s). |
+| `timers holdoff SECONDS` | routing | routers | RIP timers. With `holdoff`: Minimum time between triggered updates (default 3 s). |
 | `no timers update` | routing | routers | Undo a setting. With `timers`: RIP timers; `update`: Back to the default for this timer. |
 | `no timers timeout` | routing | routers | Undo a setting. With `timers`: RIP timers; `timeout`: Back to the default for this timer. |
 | `no timers garbage` | routing | routers | Undo a setting. With `timers`: RIP timers; `garbage`: Back to the default for this timer. |
@@ -363,7 +363,7 @@ RIPng, RIP for IPv6: router ripng, then network, passive-interface and timers ba
 | `timers update SECONDS` | config-ripng | routers | RIPng timers. With `update`: Seconds between updates (this one timer; timers basic sets the three together). |
 | `timers timeout SECONDS` | config-ripng | routers | RIPng timers. With `timeout`: Seconds before a silent route is invalid (this one timer; timers basic sets the three together). |
 | `timers garbage SECONDS` | config-ripng | routers | RIPng timers. With `garbage`: Seconds an invalid route is kept (this one timer; timers basic sets the three together). |
-| `timers holdoff SECONDS` | config-ripng | routers | RIPng timers. With `holdoff`: Minimum time between triggered updates (a teaching setting; the engine's default is 3 s). |
+| `timers holdoff SECONDS` | config-ripng | routers | RIPng timers. With `holdoff`: Minimum time between triggered updates (default 3 s). |
 | `no timers update` | config-ripng | routers | Undo a setting. With `timers`: RIPng timers; `update`: Back to the default for this timer. |
 | `no timers timeout` | config-ripng | routers | Undo a setting. With `timers`: RIPng timers; `timeout`: Back to the default for this timer. |
 | `no timers garbage` | config-ripng | routers | Undo a setting. With `timers`: RIPng timers; `garbage`: Back to the default for this timer. |
@@ -499,13 +499,13 @@ Show commands. Use | json or filter output with | include, | exclude, | begin an
 |---|---|---|---|
 | `show running-config` | privileged | all devices | Show status and settings. With `running-config`: The configuration, as commands that rebuild it. |
 | `show running-config openconfig` | privileged | all devices | Show status and settings. With `running-config`: The configuration, as commands that rebuild it. With `openconfig`: The configuration in OpenConfig's JSON form. |
-| `show version` | user, privileged | all devices | Show status and settings. With `version`: Software, device kind and backend. |
+| `show version` | user, privileged | all devices | Show status and settings. With `version`: Software and device details. |
 | `show interfaces` | user, privileged | all devices | Details of every interface: state, MAC, addresses, VLANs, shaping |
 | `show interfaces IFNAME` | user, privileged | all devices | Details of every interface: state, MAC, addresses, VLANs, shaping |
 | `show interfaces status` | user, privileged | all devices | Details of every interface: state, MAC, addresses, VLANs, shaping. With `status`: One line per port: description, connected or not, VLAN, speed and port type. |
 | `show interfaces brief` | user, privileged | all devices | Details of every interface: state, MAC, addresses, VLANs, shaping. With `brief`: One line per interface. |
 | `show ip interface brief` | user, privileged | all devices | IPv4 status. With `interface`: Interfaces; `brief`: One line per interface. |
-| `show terminal` | user, privileged | all devices | Current screen and history settings (teaching model) |
+| `show terminal` | user, privileged | all devices | Screen and command history settings for this session |
 | `show ip route` | user, privileged | routers, hosts, servers, switches | Routing table: where each network is sent |
 | `show ip dhcp snooping` | user, privileged | switches | DHCP. With `snooping`: Whether DHCP snooping is on, which ports are trusted and what was dropped. |
 | `show ntp` | user, privileged | routers, hosts, servers | The NTP service's stratum and how many queries it has answered |
@@ -632,7 +632,7 @@ OSPFv2 (several areas, ABRs): router ospf, network (optionally with an area), pe
 
 ### Cables
 
-What a port is made for and how it connects: the media of a port (copper, fiber, serial), whether the device's ports adapt to the cable (mdix auto), and the settings of a serial WAN port (clock rate, encapsulation). The cable itself (straight, crossover, fiber, serial) belongs to the link, not to a device: it is chosen where the cable is plugged in (Studio's cable palette, or the spec's links). A teaching model: Linux has no equivalent, so none of this is validated against it.
+What a port is made for and how it connects: the media of a port (copper, fiber, serial), whether the device's ports adapt to the cable (mdix auto), and the settings of a serial WAN port (clock rate, encapsulation). The cable itself (straight, crossover, fiber, serial) belongs to the link, not to a device: it is chosen where the cable is plugged in (Studio's cable palette, or the spec's links). Linux has no equivalent, so none of this was compared with Linux.
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
@@ -696,8 +696,8 @@ Classic configuration syntax for routing, filtering, switching and interface set
 | `no ip dhcp excluded-address LOW` | config | routers, hosts, servers | Reserve addresses across every DHCP pool |
 | `no ip dhcp excluded-address LOW HIGH` | config | routers, hosts, servers | Reserve addresses across every DHCP pool |
 | `network ADDRESS MASK` | DHCP pool | routers, hosts, servers | Use the usable host addresses of a subnet |
-| `ip nat pool NAME START END netmask VALUE` | config | routers | Public address pool (unsupported by this engine). With `netmask`: Subnet for the pool. |
-| `ip nat pool NAME START END prefix-length VALUE` | config | routers | Public address pool (unsupported by this engine). With `prefix-length`: Subnet for the pool. |
+| `ip nat pool NAME START END netmask VALUE` | config | routers | Public address pool (unavailable here). With `netmask`: Subnet for the pool. |
+| `ip nat pool NAME START END prefix-length VALUE` | config | routers | Public address pool (unavailable here). With `prefix-length`: Subnet for the pool. |
 | `ip nat inside source list ACL pool NAME` | config | routers | Select traffic with an access list. With `pool`: Translate through an address pool (unsupported). |
 | `ip nat inside source list ACL pool NAME overload` | config | routers | Select traffic with an access list. With `pool`: Translate through an address pool (unsupported) |
 | `ip nat inside source list ACL interface IFNAME overload` | config | routers | Select traffic with an access list. With `interface`: Use the named outside interface address. |
@@ -736,7 +736,7 @@ Classic configuration syntax for routing, filtering, switching and interface set
 | `duplex full` | interface | all devices | Set the Ethernet duplex mode. With `full`: full. |
 | `duplex auto` | interface | all devices | Set the Ethernet duplex mode. With `auto`: Use the automatic setting. |
 | `no duplex` | interface | all devices | Restore the automatic setting |
-| `ip address ADDRESS MASK secondary` | interface | all devices | Network mask, like 255.255.255.0. With `secondary`: Add a second IPv4 address (unsupported by this engine). |
+| `ip address ADDRESS MASK secondary` | interface | all devices | Network mask, like 255.255.255.0. With `secondary`: Second IPv4 address (unavailable here). |
 
 ### Management
 
@@ -785,7 +785,7 @@ Startup configuration, line authentication, device identity, time and remote ter
 | `ip domain-lookup` | config | all devices | Try resolving unrecognized exec words |
 | `crypto key generate rsa` | config | all devices | Set up the simulated SSH identity. With `key`: Manage identity keys; `generate`: Record a simulated key: no key material is generated and nothing is encrypted; this simulator only checks the login; `rsa`: Use the default modulus of 2048 bits (a number that is kept and shown, not a real key). |
 | `crypto key generate rsa modulus N` | config | all devices | Set up the simulated SSH identity. With `key`: Manage identity keys; `generate`: Record a simulated key: no key material is generated and nothing is encrypted; this simulator only checks the login; `rsa`: Use the default modulus of 2048 bits (a number that is kept and shown, not a real key). With `modulus`: Choose the modulus size in bits (recorded; no real key is made). |
-| `ip ssh version 2` | config | all devices | Configure the SSH teaching service (a login simulation, not the SSH protocol). With `version`: Choose a protocol version; `2`: Use version 2. |
+| `ip ssh version 2` | config | all devices | Configure simulated SSH login. This model does not carry SSH traffic. With `version`: Choose a protocol version; `2`: Use version 2. |
 | `show ip ssh` | user, privileged | all devices | Show SSH readiness and the configured identity |
 | `show users` | user, privileged | all devices | List signed-in sessions on this device |
 | `show history` | user, privileged | all devices | List commands from this session |
@@ -806,7 +806,7 @@ Startup configuration, line authentication, device identity, time and remote ter
 
 ### Logging
 
-Event messages on the console, the message buffer, syslog servers, and per-subsystem debug output (a teaching model: the same facts a real device reports, in our own words).
+Event messages on the console, the message buffer, syslog servers, and per-subsystem debug output (the same facts a real device reports, in OpenPacketRouter's own message text).
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
@@ -886,7 +886,7 @@ PVST+ and Rapid PVST+ run one spanning tree per VLAN, each with its own root, po
 
 ### L2-security
 
-Teaching model of DHCP snooping bindings, rate limits, dynamic ARP inspection and IP source guard (engine/src/l2guard.js). They all need ip dhcp snooping on: the bindings come from it.
+Enable DHCP snooping to learn bindings for Dynamic ARP Inspection and IP Source Guard. Rate limits, ARP inspection and source guard all need ip dhcp snooping on.
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|

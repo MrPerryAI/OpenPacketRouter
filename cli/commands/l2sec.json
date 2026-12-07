@@ -1,6 +1,6 @@
 {
   "feature": "l2-security",
-  "about": "Teaching model of DHCP snooping bindings, rate limits, dynamic ARP inspection and IP source guard (engine/src/l2guard.js). They all need ip dhcp snooping on: the bindings come from it.",
+  "about": "Enable DHCP snooping to learn bindings for Dynamic ARP Inspection and IP Source Guard. Rate limits, ARP inspection and source guard all need ip dhcp snooping on.",
   "commands": [
     {"modes": ["config"], "kinds": ["switch"], "syntax": "ip dhcp snooping vlan VLANS", "args": {"VLANS": "vlan-list"}, "handler": "snoop.vlan", "help": {"ip": "IP settings", "dhcp": "DHCP", "snooping": "Restrict DHCP snooping and its bindings to these VLANs (without this command every VLAN is snooped)", "vlan": "VLANs", "VLANS": "VLANs, like 10 or 10,20,30-35"}},
     {"modes": ["config"], "kinds": ["switch"], "syntax": "no ip dhcp snooping vlan VLANS", "args": {"VLANS": "vlan-list"}, "handler": "snoop.no-vlan", "help": {"no": "Undo a setting", "ip": "IP settings", "dhcp": "DHCP", "snooping": "DHCP snooping", "vlan": "VLANs", "VLANS": "VLANs, like 10 or 10,20,30-35"}},
