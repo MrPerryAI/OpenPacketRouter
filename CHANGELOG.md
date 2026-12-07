@@ -19,7 +19,7 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 ### NTP client on routers and switches
 
-- `ntp server A.B.C.D` makes a router or switch ask that server for the time (a real NTP client packet on UDP 123, a few seconds after start and every 64 seconds). `show ntp status` and `show ntp associations` report whether the clock follows a server and what each server answered. The first valid answer synchronizes the device (teaching model: a real client waits for several agreeing answers). Routers and switches already sent syslog messages with `logging host`. New lab: Time and logs from a server.
+- `ntp server A.B.C.D` makes a router or switch ask that server for the time (a real NTP client packet on UDP 123, a few seconds after start and every 64 seconds). `show ntp status` and `show ntp associations` report whether the clock follows a server and what each server answered. The first valid answer synchronizes the device (teaching model: a real client waits for several agreeing answers). Routers and switches already sent syslog messages with `logging host`. The ENSA lab on NTP and syslog suggests trying it.
 
 ### TFTP and flash files
 

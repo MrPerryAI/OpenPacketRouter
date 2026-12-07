@@ -54,6 +54,7 @@ One lab per topic, in course order. Each has a start project, a guide with tasks
 | [Answer time queries and collect event logs](ensa-07-ntp-and-syslog.md) | Network management |
 | [Harden a routed office network](ensa-08-device-hardening.md) | Network management |
 | [Route between sites over a serial WAN](ensa-09-wan-serial-and-ospf.md) | OSPF |
+| [Back up a router and load an image with TFTP](ensa-10-tftp-backup.md) | Network management |
 
 <!-- ccna-labs:end -->
 
@@ -94,7 +95,6 @@ One lab per topic, in course order. Each has a start project, a guide with tasks
 | [Access lists on a router](acl-lab.md) | Filtering traffic with ordered permit/deny rules on an interface, and what a denied sender is told. |
 | [NAT on a router](nat-lab.md) | Private addresses sharing one public address (overload), a fixed 1:1 mapping, and a port forward. |
 | [VRRP gateway](vrrp-gateway.md) | Two routers sharing a virtual gateway address: cut the master's cable and the backup takes over. |
-| [Time and logs from a server](ntp-syslog.md) | Follow an NTP server and send event messages to a syslog server. |
 | [Back up a router with TFTP](tftp-backup.md) | Save and restore router settings and copy an image to flash. |
 | [Syslog and NTP services](services-lab.md) | A server with a log receiver and a time server, and a client using both. |
 | [RIPng on a chain of routers](ripng-chain.md) | RIP for IPv6: routers learn prefixes, a cut cable makes a route unreachable, and restoring it brings it back. |

@@ -121,4 +121,5 @@ The answer for every device is in [answer.cfg](../../examples/ensa-07-ntp-and-sy
 
 ## Go further
 
+- After the checks, make SITE follow the server: `ntp server 10.17.1.10`, wait ten seconds, then `show ntp status` and `show ntp associations` (SITE becomes stratum 4). MON now also counts SITE's queries.
 - Set the trap level to warnings, cycle Gi0/1 again and compare which new messages reach MON.

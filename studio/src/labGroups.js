@@ -5,7 +5,7 @@ export const LAB_GROUPS = [
   ["Spanning tree", ["loop-no-stp", "loop-with-stp", "stp-topology-change", "rstp-fast-failover", "pvst-load-sharing", "stp-guards", "storm-control"]],
   ["Routing", ["rip-chain", "ripng-chain", "ospf-areas", "ospf-external", "count-to-infinity", "serial-wan", "vrrp-gateway"]],
   ["IPv6", ["ipv6-basics", "ipv6-autoconfig"]],
-  ["Security and services", ["acl-lab", "nat-lab", "port-security", "dhcp-snooping", "device-security", "services-lab", "ntp-syslog", "tftp-backup", "lldp-neighbors"]],
+  ["Security and services", ["acl-lab", "nat-lab", "port-security", "dhcp-snooping", "device-security", "services-lab", "tftp-backup", "lldp-neighbors"]],
   ["Traffic and TCP", ["tcp", "tcp-recovery", "bottleneck", "link-loss"]],
 ];
 

@@ -93,6 +93,16 @@
    "project": "ensa-09-wan-serial-and-ospf/ensa-09-wan-serial-and-ospf.opr"
   },
   {
+   "id": "ensa-10-tftp-backup",
+   "name": "Back up a router and load an image with TFTP",
+   "about": "Copy a router's configuration to a TFTP server, bring it back, and copy an image from the server into flash.",
+   "group": "ENSA: Network management",
+   "spec": "ensa-10-tftp-backup/spec.json",
+   "actions": "ensa-10-tftp-backup/actions.json",
+   "readme": "ensa-10-tftp-backup/README.md",
+   "project": "ensa-10-tftp-backup/ensa-10-tftp-backup.opr"
+  },
+  {
    "id": "itn-01-first-config",
    "name": "First configuration of a switch and a router",
    "about": "Name two devices, lock them with passwords and a banner, address them and save the result.",
@@ -321,14 +331,6 @@
    "actions": "srwe-14-dhcp-snooping/actions.json",
    "readme": "srwe-14-dhcp-snooping/README.md",
    "project": "srwe-14-dhcp-snooping/srwe-14-dhcp-snooping.opr"
-  },
-  {
-   "id": "ntp-syslog",
-   "name": "Time and logs from a server",
-   "about": "A router follows an NTP server and sends its event messages to a syslog server.",
-   "spec": "ntp-syslog/spec.json",
-   "actions": "ntp-syslog/actions.json",
-   "readme": "ntp-syslog/README.md"
   },
   {
    "id": "tftp-backup",

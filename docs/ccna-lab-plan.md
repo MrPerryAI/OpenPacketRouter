@@ -19,7 +19,7 @@ Rules for a lab: the start network is cabled and has no configuration; the guide
 | SRWE | Switch security | srwe-13-port-security, srwe-14-dhcp-snooping |
 | ENSA | OSPF | ensa-01-ospf-single-area, ensa-02-ospf-tuning, ensa-09-wan-serial-and-ospf |
 | ENSA | ACLs and NAT | ensa-03-standard-acl, ensa-04-extended-acl, ensa-05-static-nat, ensa-06-pat-overload |
-| ENSA | Management | ensa-07-ntp-and-syslog, ensa-08-device-hardening |
+| ENSA | Management | ensa-07-ntp-and-syslog, ensa-08-device-hardening, ensa-10-tftp-backup |
 
 ## To do
 
@@ -30,5 +30,4 @@ These need features that other tracks are still building, or that the simulator 
 - TODO ensa: dynamic NAT with a pool. The CLI refuses pools today.
 - TODO ensa: EIGRP lab, and an OSPFv3 lab, after those exist.
 - TODO ensa: BGP basics after the routing track lands it.
-- TODO ensa: TFTP and configuration backup after the services track lands it.
 - TODO ensa: network programmability and REST labs. Not planned for the simulator.

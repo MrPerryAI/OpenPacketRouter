@@ -1,5 +1,5 @@
 // Shared configuration and authentication primitives for the simulator's management plane.
-import {startNtpClient} from "./ntpclient.js";
+import {startNtpClient} from "./apps.js";
 import {Acl} from "./acl.js";
 import {nodeModelPorts} from "./models.js";
 
