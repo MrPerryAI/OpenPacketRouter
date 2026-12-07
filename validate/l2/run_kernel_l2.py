@@ -67,7 +67,7 @@ class Net:
                 if f"{node}:{ifn}" in self.MACS: sh("ip", "-n", ns, "link", "set", ifn, "address", self.MACS[f"{node}:{ifn}"])
                 bond = next((cn for cn, c in (self.node[node].get("channels") or {}).items() if ifn in c["ports"]), None)
                 if bond: sh("ip", "-n", ns, "link", "set", ifn, "master", bond)   # a channel member belongs to the bond, not the bridge
-                elif self.kind[node] == "switch":
+                elif self.kind[node] == "switch" and ifn not in (self.node[node].get("ifaces") or {}):   # a switch port with an address is a routed port: it stays outside the bridge
                     sh("ip", "-n", ns, "link", "set", ifn, "master", "br0")
                     cost = ((self.node[node].get("stp") or {}).get("cost") or {}).get(ifn, 19)
                     if self.node[node].get("stp"):
@@ -101,7 +101,7 @@ class Net:
                 node, ifn = k; ns = self.ns[node]
                 if any(ifn in c["ports"] for c in (self.node[node].get("channels") or {}).values()): continue
                 if self.sysfs(ns, f"/sys/class/net/{ifn}/operstate") != "up": waiting.append(f"{node}:{ifn} operstate")
-                if self.kind[node] == "switch" and not self.node[node].get("stp"):   # not STP bridges: their ports legitimately sit in other states (BPDU guard disables one by design)
+                if self.kind[node] == "switch" and ifn not in (self.node[node].get("ifaces") or {}) and not self.node[node].get("stp"):   # not STP bridges: their ports legitimately sit in other states (BPDU guard disables one by design)
                     st = self.sysfs(ns, f"/sys/class/net/br0/brif/{ifn}/state")
                     if st != "3": waiting.append(f"{node}:{ifn} bridge port state {st}")
             if not waiting: return
@@ -112,6 +112,7 @@ class Net:
         """VLAN interfaces: a router's "eth0.10" is an 802.1Q subinterface of eth0; a switch's "vlan10" is an
         SVI, a vlan device on the bridge itself (br0 carries VLAN 10 tagged to its own stack)."""
         if n["kind"] == "switch":
+            if not ifn.startswith("vlan"): return   # a routed port: an ordinary interface that just gets an address
             vid = ifn[4:]
             if not getattr(self, "_br_self", {}).get(ns):
                 sh("ip", "netns", "exec", ns, "bridge", "vlan", "del", "dev", "br0", "vid", "1", "self")   # br0 is untagged VLAN 1 by default

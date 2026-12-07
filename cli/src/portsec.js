@@ -14,7 +14,7 @@ import * as M from "./model.js";
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
 const KEY = "openpacketrouter:port-security";
 const CAUSES = ["psecure-violation", "bpduguard", "dhcp-rate-limit", "arp-inspection"];
-const curIface = ctx => { need(ctx.s.iface, "No interface selected"); return M.iface(ctx.model, ctx.s.iface); };
+const curIface = ctx => { need(ctx.s.iface, "No interface selected"); const i = M.iface(ctx.model, ctx.s.iface); need(!i["openpacketrouter:routed"], `${ctx.s.iface} is a routed port: port security applies after \`switchport\``); return i; };
 /** The selected port's port-security settings; created switched off, so limits can be typed before the feature is turned on. */
 const settings = ctx => {
   const i = curIface(ctx);

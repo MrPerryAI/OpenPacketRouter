@@ -9,6 +9,7 @@
 // an agent editing a spec can fix them all in one pass. Keys a later engine feature adds (VLANs, link
 // capacity, DHCP …) are reported as warnings, not errors, until they are registered here.
 
+import {effectiveSeqs} from "./acl.js";
 import {Network} from "./network.js";
 import {captureStartup, hostnameOf, managementProblems, startupProblems, validHostname} from "./management.js";
 export {startupProblems} from "./management.js";
@@ -160,7 +161,7 @@ function checkOspf(n, p, err) {
   }
 }
 
-const ACL_RULE_KEYS = ["action", "proto", "src", "dst", "sport", "dport", "icmpType", "established"];
+const ACL_RULE_KEYS = ["seq", "action", "proto", "src", "dst", "sport", "dport", "icmpType", "established"];
 const isAddrOrAny = x => x === "any" || (typeof x === "string" && (isIp(x) || isCidr(x)));
 const isPortSpec = x => (Number.isInteger(x) && x >= 0 && x <= 65535) || (typeof x === "string" && /^\d+-\d+$/.test(x) && x.split("-").every(v => +v <= 65535) && +x.split("-")[0] <= +x.split("-")[1]);
 function checkAcl(n, p, err) {
@@ -174,15 +175,17 @@ function checkAcl(n, p, err) {
     const numbered = /^(?:[1-9]\d?|1\d\d)$/.test(name);
     if (/^\d+$/.test(name) && !numbered) err(lp, "Numbered access lists run from 1 to 199");
     if (!Array.isArray(rules)) { err(lp, `node "${n.name}": list ${name} must be an array of rules`); continue; }
+    if (rules.every(r => isObj(r)) && rules.some(r => r.seq !== undefined) && effectiveSeqs(rules) === null)
+      err(lp, `node "${n.name}": ${name}: sequence numbers must be whole numbers from 1 to 2147483647 and increase down the list`);
     rules.forEach((r, j) => {
       const rp = `${lp}[${j}]`;
       if (!isObj(r)) return err(rp, `node "${n.name}": ${name}: a rule is an object like {"action": "permit", "proto": "tcp", "dport": 80}`);
       if (r.remark !== undefined) {
-        if (!numbered || typeof r.remark !== "string" || !r.remark.trim() || /[\r\n]/.test(r.remark) || Object.keys(r).length !== 1)
+        if (!numbered || typeof r.remark !== "string" || !r.remark.trim() || /[\r\n]/.test(r.remark) || Object.keys(r).some(k => k !== "remark" && k !== "seq"))
           err(rp, "A numbered ACL remark contains only one line of text");
         return;
       }
-      if (numbered && (+name < 100 ? Object.keys(r).some(k => !["action", "src"].includes(k)) : r.icmpType !== undefined || r.established !== undefined))
+      if (numbered && (+name < 100 ? Object.keys(r).some(k => !["seq", "action", "src"].includes(k)) : r.icmpType !== undefined || r.established !== undefined))
         err(rp, "This rule uses fields outside the numbered ACL syntax");
       for (const k of Object.keys(r)) if (!ACL_RULE_KEYS.includes(k)) err(`${rp}.${k}`, `node "${n.name}": ${name}: unknown rule key "${k}" (${ACL_RULE_KEYS.join(", ")})`);
       if (!["permit", "deny"].includes(r.action)) err(`${rp}.action`, `node "${n.name}": ${name}: action is "permit" or "deny"`);
@@ -198,7 +201,7 @@ function checkAcl(n, p, err) {
     });
   }
   if (a.bind !== undefined) {
-    if (n.kind !== "router") return err(`${p}.acl.bind`, "interface access lists are available on routers");
+    if (n.kind !== "router" && !(n.kind === "switch" && isObj(n.ifaces))) return err(`${p}.acl.bind`, "interface access lists are available on routers and Layer 3 switches (on their routed ports and VLAN interfaces)");
     if (!isObj(a.bind)) return err(`${p}.acl.bind`, `node "${n.name}": acl.bind maps interface names to {"in": list, "out": list}`);
     for (const [ifn, b] of Object.entries(a.bind)) {
       const bp = `${p}.acl.bind.${ifn}`;
@@ -216,7 +219,7 @@ const NAT_STATIC_KEYS = ["proto", "inside", "outside", "insidePort", "outsidePor
 function checkNat(n, p, err) {
   const a = n.nat, names = Object.keys(isObj(n.ifaces) ? n.ifaces : {});
   if (!isObj(a)) return err(`${p}.nat`, `node "${n.name}": nat must be an object like {"inside": ["eth0"], "outside": ["eth1"], "overload": true}`);
-  for (const k of Object.keys(a)) if (!["inside", "outside", "overload", "static"].includes(k)) err(`${p}.nat.${k}`, `node "${n.name}": unknown nat key "${k}" (inside, outside, overload, static)`);
+  for (const k of Object.keys(a)) if (!["inside", "outside", "overload", "static", "pools", "dynamic"].includes(k)) err(`${p}.nat.${k}`, `node "${n.name}": unknown nat key "${k}" (inside, outside, overload, static, pools, dynamic)`);
   for (const side of ["inside", "outside"]) {
     if (!Array.isArray(a[side]) || !a[side].every(x => names.includes(x))) err(`${p}.nat.${side}`, `node "${n.name}": nat.${side} lists some of its interfaces (it may be empty) (${names.join(", ")})`);
   }
@@ -228,6 +231,31 @@ function checkNat(n, p, err) {
     if (Object.keys(ov).some(k => k !== "acl" && k !== "interface")) err(p + ".nat.overload", "Interface overload takes only acl and interface");
   } else if (ov !== undefined && ov !== true && !(isObj(ov) && Object.keys(ov).every(k => k === "src") && (ov.src === undefined || isAddrOrAny(ov.src)))) {
     err(p + ".nat.overload", 'Overload takes true, {"src": prefix}, or {"acl": name, "interface": port}');
+  }
+  // dynamic NAT (engine/src/nat.js): pools {NAME: {start, end, prefix}} and the rules that use them [{acl, pool, overload?}]
+  if (a.pools !== undefined) {
+    if (!isObj(a.pools)) err(`${p}.nat.pools`, `node "${n.name}": nat.pools maps a pool name to {"start": ip, "end": ip, "prefix": 24}`);
+    else for (const [pn, pl] of Object.entries(a.pools)) {
+      const pp = `${p}.nat.pools.${pn}`;
+      if (!isObj(pl) || Object.keys(pl).some(k => !["start", "end", "prefix"].includes(k))) { err(pp, `node "${n.name}": a pool is {"start": ip, "end": ip, "prefix": 1-32}`); continue; }
+      if (!(typeof pl.start === "string" && isIp(pl.start)) || !(typeof pl.end === "string" && isIp(pl.end))) { err(pp, `node "${n.name}": pool ${pn}: start and end are IPv4 addresses`); continue; }
+      if (!(Number.isInteger(pl.prefix) && pl.prefix >= 1 && pl.prefix <= 32)) { err(`${pp}.prefix`, `node "${n.name}": pool ${pn}: prefix is 1-32`); continue; }
+      const lo = ipToInt(pl.start), hi = ipToInt(pl.end);
+      if (lo > hi) err(pp, `node "${n.name}": pool ${pn}: start is above end`);
+      else if (hi - lo >= 65536) err(pp, `node "${n.name}": pool ${pn}: at most 65536 addresses`);
+      else if (!inSubnet(pl.end, parseCidr(`${pl.start}/${pl.prefix}`).net, parseCidr(`${pl.start}/${pl.prefix}`).mask)) err(pp, `node "${n.name}": pool ${pn}: start and end are not in one /${pl.prefix} network`);
+      else if (isObj(n.ifaces)) for (const [ifn, c] of Object.entries(n.ifaces)) if (typeof c === "string" && isCidr(c) && ipToInt(c.split("/")[0]) >= lo && ipToInt(c.split("/")[0]) <= hi) err(pp, `node "${n.name}": pool ${pn} contains the address of ${ifn}`);
+    }
+  }
+  if (a.dynamic !== undefined) {
+    if (!Array.isArray(a.dynamic)) err(`${p}.nat.dynamic`, `node "${n.name}": nat.dynamic is an array of {"acl": name, "pool": name, "overload": true}`);
+    else a.dynamic.forEach((d, j) => {
+      const dp = `${p}.nat.dynamic[${j}]`;
+      if (!isObj(d) || Object.keys(d).some(k => !["acl", "pool", "overload"].includes(k))) return err(dp, `node "${n.name}": a dynamic rule is {"acl": name, "pool": name, "overload": true}`);
+      if (typeof d.acl !== "string" || !Object.hasOwn(n.acl?.lists || {}, d.acl)) err(`${dp}.acl`, `node "${n.name}": the dynamic rule needs the name of a configured access list`);
+      if (typeof d.pool !== "string" || !(isObj(a.pools) && Object.hasOwn(a.pools, d.pool))) err(`${dp}.pool`, `node "${n.name}": the dynamic rule needs the name of a pool in nat.pools`);
+      if (d.overload !== undefined && typeof d.overload !== "boolean") err(`${dp}.overload`, `node "${n.name}": overload is true or false`);
+    });
   }
   if (a.static !== undefined) {
     if (!Array.isArray(a.static)) return err(`${p}.nat.static`, `node "${n.name}": nat.static is an array of {"inside": ip, "outside": ip}`);
@@ -433,7 +461,7 @@ export function validateSpec(spec) {
     // "eth0.10" is an 802.1Q subinterface of eth0: eth0 exists (and is what gets cabled) even if it has no address
     const subifs = new Set(n.kind === "switch" ? [] : names.filter(x => SUBIF_RE.test(x)));
     const parents = [...subifs].map(x => x.match(SUBIF_RE)[1]);
-    if (!dup) ifaces.set(n.name, {kind: n.kind, ifaces: new Set([...names.filter(x => !subifs.has(x)), ...parents, ...mp]), virtual: new Set(n.kind === "switch" ? names : subifs), model: mp.length ? n.model : null});
+    if (!dup) ifaces.set(n.name, {kind: n.kind, ifaces: new Set([...names.filter(x => !subifs.has(x)), ...parents, ...mp]), virtual: new Set(n.kind === "switch" ? names.filter(x => /^vlan\d+$/.test(x)) : subifs), model: mp.length ? n.model : null});
     if (mp.length && n.kind !== "switch") for (const x of [...names.filter(x => !subifs.has(x)), ...parents]) if (!mp.includes(x))
       err(`${p}.ifaces.${x}`, `node "${n.name}": "${x}" is not a port of model ${n.model} (its ports: ${portSummary(n.model)})`);
     if (n.model === "IP-PHONE" && names.length) err(`${p}.ifaces`, `node "${n.name}": an IP phone takes no interfaces: its address always comes from DHCP in the voice VLAN it learns from the switch's CDP (engine/src/phone.js)`);
@@ -673,7 +701,14 @@ export function validateSpec(spec) {
         for (const v of [c.access, ...(Array.isArray(c.trunk) ? c.trunk : c.trunk === "all" ? Array.from({length: 4094}, (_, i) => i + 1) : []), ...(c.strictAllowed ? [] : [c.native])]) if (v !== undefined && v !== null) carried.add(v);
       for (const x of names) {
         const m = x.match(/^vlan(\d+)$/);
-        if (!m) { err(`${p}.ifaces.${x}`, `node "${n.name}": a switch's interfaces are SVIs named vlanN (like vlan10), not "${x}"`); continue; }
+        if (!m) {   // a routed port (`no switchport`): a physical port that is an IPv4 interface and no longer a bridge port
+          if (isObj(n.vlans) && x in n.vlans) err(`${p}.ifaces.${x}`, `node "${n.name}": ${x} is a routed port (it has an address): it cannot also have a "vlans" access or trunk setting`);
+          if (isObj(n.channels) && Object.values(n.channels).some(c => isObj(c) && Array.isArray(c.ports) && c.ports.includes(x))) err(`${p}.ifaces.${x}`, `node "${n.name}": ${x} is a routed port: it cannot be a member of a channel`);
+          if (n.model && !mp.includes(x)) err(`${p}.ifaces.${x}`, `node "${n.name}": "${x}" is not a port of model ${n.model} (its ports: ${portSummary(n.model)})`);
+          else if (!hasPort(x)) err(`${p}.ifaces.${x}`, `node "${n.name}": "${x}" is neither a VLAN interface (vlanN) nor a cabled port: a routed port needs a cable in links`);
+          if (x.length > 15) warn(`${p}.ifaces.${x}`, `node "${n.name}": Linux interface names are at most 15 characters ("${x}")`);
+          continue;
+        }
         if (!(+m[1] >= 1 && +m[1] <= 4094)) err(`${p}.ifaces.${x}`, `node "${n.name}": ${x}: VLAN ${m[1]} is not 1-4094`);
         else if (!isObj(n.vlans)) err(`${p}.ifaces.${x}`, `node "${n.name}": SVIs need a VLAN-aware switch (add "vlans")`);
         else if (!carried.has(+m[1])) warn(`${p}.ifaces.${x}`, `node "${n.name}": no port carries VLAN ${m[1]}, so ${x} can't reach anyone`);
@@ -1028,6 +1063,8 @@ export function runActions(spec, actions, {trace = false} = {}) {
     if (autoconf.length) entry.slaac = Object.fromEntries(autoconf.map(n => [n.name, n.v6.learned()]));   // what autoconfiguration built (validate/ipv6 compares it with the kernel)
     const nats = [...net.nodes.values()].filter(n => n.nat);
     if (nats.length) entry.nat = Object.fromEntries(nats.map(n => [n.name, n.nat.conntrack()]));   // live tracking entries, in conntrack's shape (validate/nat compares them)
+    const acls = [...net.nodes.values()].filter(n => (n.l3 || n).acl);
+    if (acls.length) entry.aclCounters = Object.fromEntries(acls.map(n => [n.name, (n.l3 || n).acl.counters()]));   // cumulative match counts per list and rule (validate/acl compares them with nftables counters)
     if (trace) entry.trace = net.trace.slice(t0);
     out.push(entry);
   }

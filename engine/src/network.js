@@ -89,7 +89,7 @@ export class Switch extends Device {
    *  ifaces: {"vlan10": "10.0.10.1/24"} gives a VLAN-aware switch switched virtual interfaces (SVIs) and makes it
    *  a Layer 3 switch: an IPv4 router whose interfaces sit inside the switch, like Linux vlan devices on a
    *  vlan_filtering bridge (`ip link add link br0 name vlan10 type vlan id 10`). routes/gw as for a router. */
-  constructor(net, name, {blocked = [], stp = null, vlans = null, ifaces = null, routes = [], gw = null, agingTime = 300, forwardLldp = false, portSecurity = null, errdisable = null, stormControl = null, monitor = null, dhcpSnooping = null, ports = [], ipRouting = true, services = {}, vlanDb = null, defaultMode = null, cdp = null} = {}) {
+  constructor(net, name, {blocked = [], stp = null, vlans = null, ifaces = null, acl = null, routes = [], gw = null, agingTime = 300, forwardLldp = false, portSecurity = null, errdisable = null, stormControl = null, monitor = null, dhcpSnooping = null, ports = [], ipRouting = true, services = {}, vlanDb = null, defaultMode = null, cdp = null} = {}) {
     super(net, name, "switch");
     /** portSecurity: {port: {max: N, violation: "protect"|"restrict"|"shutdown"}}. The first N source MACs heard on the port are secured for good
      *  (they never age); a frame from any other MAC is a violation: dropped before the switch learns it (protect, restrict) and counted;
@@ -122,11 +122,15 @@ export class Switch extends Device {
     this.cdp = cdp ? new Cdp(this, cdp) : null;                  // cdp.js
     this._vc = new Map();                          // vcfg cache per port (the configuration does not change while this device lives)
     this.l3 = null;
+    this.routed = new Set();                        // routed ports (`no switchport`): physical ports that are interfaces of the Layer 3 side, not bridge ports
     if (ifaces && Object.keys(ifaces).length) {
       const mac = net._mac();                       // every SVI uses the bridge's own MAC, as Linux vlan devices on br0 do
-      this.l3 = new IpNode(net, name, "router", {routes, gw, services});   // services: only dhcpRelay (the switch relays DHCP for its SVIs); an SVI in DHCP mode runs a client
+      this.l3 = new IpNode(net, name, "router", {routes, gw, services, acl});   // services: only dhcpRelay (the switch relays DHCP for its SVIs); an SVI in DHCP mode runs a client
       this.l3.forwarding = ipRouting;
-      for (const [n, cidr] of Object.entries(ifaces)) this.l3.addAddr(n, cidr, {svi: this, vid: +n.slice(4), mac});
+      for (const [n, cidr] of Object.entries(ifaces)) {
+        if (/^vlan\d+$/.test(n)) this.l3.addAddr(n, cidr, {svi: this, vid: +n.slice(4), mac});
+        else { this.routed.add(n); this.l3.addAddr(n, cidr, {routedOf: this, mac: net._mac()}); }   // a routed port is an addressed interface with its own MAC, like a Linux interface outside the bridge (teaching: a Layer 3 switch port after `no switchport`)
+      }
       this.l3mac = mac;
     }
     // ports: a hardware model's fixed ports (models.js [{name, media}]), made now so they exist cabled or not; with none, ports appear when a cable needs them
@@ -144,7 +148,7 @@ export class Switch extends Device {
    *  and does not reconverge the tree). `def` is the cost of one plain cable in the running spanning-tree mode (19 classic, 20000 rapid). */
   portCostFor(name, def) { const ch = this.channels.get(name); return ch ? Math.max(1, Math.floor(def / ch.members.length)) : def; }
   /** Ports the bridge itself sees: every interface except the cables that belong to a channel (the channel stands for them). */
-  bridgePorts() { return Object.keys(this.ifaces).filter(p => !this.memberOf.has(p) && !this.mirrorDest.has(p)); }
+  bridgePorts() { return Object.keys(this.ifaces).filter(p => !this.memberOf.has(p) && !this.mirrorDest.has(p) && !this.routed.has(p)); }
   /** Port mirroring (SPAN): `monitor` is {"1": {destination: "p3", sources: {p1: "both", p2: "rx"}}}. Modeled on Linux
    *  `tc filter add dev SRC ingress|egress matchall action mirred egress mirror dev DST`: every frame a source port receives (rx)
    *  or sends (tx) is also sent out the destination port, which is no longer a bridge port. The copy is taken at the port itself:
@@ -162,7 +166,7 @@ export class Switch extends Device {
     const ch = this.channels.get(ifname); if (ch) return ch.transmit(frame); super.send(ifname, frame);
   }
   /** A cable was plugged into a port that did not exist yet (a live topology edit): let spanning tree know about it. */
-  portAdded(name) { if (this.stp?.addPort) this.stp.addPort(name); }
+  portAdded(name) { if (this.stp?.addPort && !this.routed.has(name)) this.stp.addPort(name); }
   svi(vid) { return this.l3 ? Object.values(this.l3.ifaces).find(i => i.vid === vid) : null; }
   /** Is VLAN `id` usable on this switch: in its VLAN database and active (always true with an implicit database, vlandb.js)? */
   vlanActive(id) { return !this.vlanDb || this.vlanDb.active(id); }
@@ -219,7 +223,7 @@ export class Switch extends Device {
     const ports = this.bridgePorts().filter(p => this._fwd(p, vid) && this.ifaces[p].link && this.vcfg(p).member.has(vid));
     for (const p of ports) this._emit(p, f, vid);
   }
-  linkChange(ifname, up) { const ch = this.memberOf.get(ifname); if (ch) ch.linkChange(ifname, up); if (this.dtp) this.dtp.linkChange(ifname, up); if (this.cdp) this.cdp.linkChange(ifname, up); if (this.stp) this.stp.linkChange(ifname, up); }
+  linkChange(ifname, up) { if (this.routed.has(ifname)) return this.l3.linkChange(ifname, up); const ch = this.memberOf.get(ifname); if (ch) ch.linkChange(ifname, up); if (this.dtp) this.dtp.linkChange(ifname, up); if (this.cdp) this.cdp.linkChange(ifname, up); if (this.stp) this.stp.linkChange(ifname, up); }
   start() { if (this.stp) this.stp.start(); if (this.dtp) this.dtp.start(); if (this.cdp) this.cdp.start(); for (const c of this.channels.values()) c.start(); this._gcArm(0.1); if (this.l3) this.l3.start(); }   // the kernel starts the collector 0.1 s after the bridge comes up
 
   /** DHCP snooping state: {trusted: [ports], dropped: {port: count}}, or null when snooping is off. */
@@ -228,6 +232,7 @@ export class Switch extends Device {
   dhcpSnoopingState() { return this.snooping && {trusted: [...this.snooping.trusted].sort(), dropped: Object.fromEntries([...this.snooping.dropped].sort())}; }
   receive(ifname, f) {
     if (this.mirrorDest.has(ifname)) return;   // a monitor port is not a bridge port: nothing it hears is switched
+    if (this.routed.has(ifname)) { if (this.blocked.has(ifname)) return; return this.l3.receive(ifname, f); }   // a routed port: straight up to the Layer 3 side
     const mir = this.mirrorIn.get(ifname); if (mir) for (const d of mir) { this.log("mirror", `${describe(f)}: copy of what ${ifname} receives, out ${d}`); super.send(d, {...f}); }
     const sc = this.storm.get(ifname);
     if (sc?.broadcast && f.dst === BROADCAST_MAC && !sc.broadcast.admit(this.net, f)) { this.log("storm-control", `${describe(f)}: broadcast over the limit on ${ifname}, dropped`); return; }
@@ -401,6 +406,7 @@ export class IpNode extends Device {
     const i = this.ifaces[ifname];
     if (i.adminDown) return;
     if (i.svi) return i.svi.fromStack(i.vid, f);
+    if (i.routedOf) return i.routedOf.ifaces[ifname] ? i.routedOf.send(ifname, f) : undefined;   // a routed port with no cable yet has nowhere to send
     if (i.parent) return super.send(i.parent, {...f, vlan: i.vid});
     if (i.serial) return this.serialOut(i, f);
     super.send(ifname, f);
@@ -421,6 +427,7 @@ export class IpNode extends Device {
    *  withdraws them, they are back with the cable). */
   linkUp(i) {
     if (!i || i.adminDown || (i.parent && this.ifaces[i.parent]?.adminDown)) return false;   // `shutdown` in the spec: down whatever the cable does
+    if (i.routedOf) { const p = i.routedOf.ifaces[i.name]; return !!p?.link && p.link.up !== false && !i.routedOf.blocked.has(i.name); }
     if (i.svi) return i.svi.bridgePorts().some(p => i.svi.ifaces[p].link?.up && i.svi._fwd(p, i.vid) && i.svi.vcfg(p).member.has(i.vid));
     const port = i.parent ? this.ifaces[i.parent] : i;
     return port.link ? port.link.up !== false : !port.fixed;   // a fixed (model) port with no cable has no carrier; a dynamic interface with no cable counts as up, as it always did
@@ -531,7 +538,7 @@ export class IpNode extends Device {
     if (this.acl && !this.aclAllows("out", r.iface, p)) return;
     this.log("route", `${p.src} → ${p.dst}: ${r.why} (TTL ${p.ttl} → ${p.ttl - 1})`);
     if (this.net.logbus) this.net.logbus.packet(this, "fwd", r.iface, p);
-    if (this.nat) p = this.nat.post(ct, ifname, r.iface, p);
+    if (this.nat) { const q = this.nat.post(ct, ifname, r.iface, p); if (!q) return this.icmpError(p, 3, 1); p = q; }   // null: no pool address left for this host (nat.js)
     this.out(r, {...p, ttl: p.ttl - 1}, true);
   }
 
@@ -539,7 +546,7 @@ export class IpNode extends Device {
   aclAllows(dir, ifname, p) {
     const v = this.acl.check(dir, ifname, p);
     if (v.permit) return true;
-    this.log("acl-deny", `${describe({type: "ipv4", ip: p})}: ${v.list} ${dir} on ${ifname} ${v.rule === -1 ? "implicit deny" : `denied by rule ${v.rule + 1}`}`);
+    this.log("acl-deny", `${describe({type: "ipv4", ip: p})}: ${v.list} ${dir} on ${ifname} ${v.rule === -1 ? "implicit deny" : `denied by rule ${v.seq}`}`);
     this.icmpError(p, ACL_REJECT.type, ACL_REJECT.code);
     return false;
   }
@@ -790,7 +797,7 @@ export class Network {
     if (next.l3) {
       next.l3.net = this;
       next.l3mac = old.l3mac || this._mac();
-      for (const iface of Object.values(next.l3.ifaces)) iface.mac = next.l3mac;
+      for (const iface of Object.values(next.l3.ifaces)) iface.mac = iface.routedOf ? (old.l3?.ifaces[iface.name]?.mac || this._mac()) : next.l3mac;   // a routed port keeps its own MAC
     }
     this.nodes = new Map([...this.nodes].map(([key, node]) => node === old ? [next.name, next] : [key, node]));
     this.aliases ||= new Map();

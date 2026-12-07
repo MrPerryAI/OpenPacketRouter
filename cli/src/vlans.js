@@ -13,7 +13,13 @@ import {formatVlanList} from "./types.js";
 import {models} from "./engine-modules.js";
 
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
-const curIface = ctx => { need(ctx.s.iface, "No interface selected"); return M.iface(ctx.model, ctx.s.iface); };
+const curIface = ctx => {
+  need(ctx.s.iface, "No interface selected");
+  const i = M.iface(ctx.model, ctx.s.iface);
+  need(!i["openpacketrouter:routed"], `${ctx.s.iface} is a routed port: switching settings apply after \`switchport\``);
+  return i;
+};
+const routedIface = ctx => { need(ctx.s.iface, "No interface selected"); return M.iface(ctx.model, ctx.s.iface); };
 const ALL = Array.from({length: 4094}, (_, i) => i + 1);
 export const isBuiltin = id => id === 1 || (id >= 1002 && id <= 1005);
 const BUILTIN_NAMES = {1: "default", 1002: "fddi-default", 1003: "token-ring-default", 1004: "fddinet-default", 1005: "trnet-default"};
@@ -66,6 +72,28 @@ function ensureVlan(ctx, id, what) {
 }
 
 export const VLAN_HANDLERS = {
+  // `no switchport` / `switchport` on a Layer 3 switch: a physical port becomes a routed interface (an addressed port outside the bridge) and back.
+  // The settings that only make sense on the other side are dropped, as the port starts clean in its new role (a real switch keeps some of them
+  // stored but inactive; here they are removed, so the running configuration only shows what is in force).
+  "switchport.routed": (ctx, args, mode) => {
+    const i = routedIface(ctx), name = ctx.s.iface;
+    need(!/^(?:vlan\d+|Po\d+)$|\./.test(name), `${name} is a logical interface: only a physical port can be a routed port`);
+    need(i["openpacketrouter:media"] !== "serial", `${name} is not an Ethernet switch port`);
+    if (mode === "on") {
+      need(!i["openpacketrouter:routed"], `${name} is already a routed port`);
+      need(!M.lagOf(i), `${name} is in a channel group: remove it with \`no channel-group\` before \`no switchport\``);
+      if (i.ethernet) delete i.ethernet["switched-vlan"];
+      for (const k of ["openpacketrouter:port-security", "openpacketrouter:storm-control", "openpacketrouter:dhcp-snooping-trust"]) delete i[k];
+      if (ctx.model.stp?.interfaces?.interface) delete ctx.model.stp.interfaces.interface[name];
+      i["openpacketrouter:routed"] = true;
+    } else {
+      need(i["openpacketrouter:routed"], `${name} is already a switching port`);
+      delete i["openpacketrouter:routed"];
+      for (const k of ["openpacketrouter:acl", "openpacketrouter:nat"]) delete i[k];
+      delete i.subinterfaces;   // its addresses
+      const o = M.ospf(ctx.model); if (o) delete o.areas.area["0"].interfaces.interface[name];
+    }
+  },
   "vlan.select": (ctx, [id]) => {
     if (isBuiltin(+id)) makeExplicit(ctx.model);   // `vlan 1` is what the running configuration of an explicit database starts with (so a replay is explicit too); other VLANs stay labels until a database-only command (no vlan, state, shutdown) is used
     else M.vlans(ctx.model)[id] ||= {"vlan-id": +id, config: {"vlan-id": +id}};

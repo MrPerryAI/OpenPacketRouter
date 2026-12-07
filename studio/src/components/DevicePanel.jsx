@@ -42,9 +42,10 @@ function FeaturePanels({n, d}) {
       rows={d.nat.map(x => [x.proto, x.insideGlobal, x.insideLocal, x.outsideGlobal, x.static ? "static" : x.secondsLeft === undefined ? "" : `${x.secondsLeft} s`])} />}
     {n.acl && n.acl.lists && Object.entries(n.acl.lists).map(([name, rules]) => {
       const hits = d.aclHits || {};
+      let prev = 0; const seqs = rules.map(r => (prev = r.seq !== undefined ? r.seq : prev + 10));   // sequence numbers: explicit, or the previous plus 10
       const binds = Object.entries(n.acl.bind || {}).flatMap(([i, b]) => Object.entries(b).filter(([, l]) => l === name).map(([dir]) => `${i} ${dir}`));
       return <div key={name}><h4>ACL {name}{binds.length > 0 && <> <small>({binds.join(", ")})</small></>}</h4>
-        <Table head={["#", "rule", "hits"]} rows={rules.map((r, i) => [i + 1, ruleText(r), hits[`${name}:${i}`] || 0]).concat([["", "implicit deny", hits[`${name}:deny`] || 0]])} /></div>;
+        <Table head={["#", "rule", "hits"]} rows={rules.map((r, i) => [seqs[i], ruleText(r), hits[`${name}:${i}`] || 0]).concat([["", "implicit deny", hits[`${name}:deny`] || 0]])} /></div>;
     })}
     {d.v6 && <>
       <Section title="IPv6 addresses" head={["iface", "address"]} rows={d.v6.addrs.map(a => [a.iface, a.ip + (a.slaac ? " (from a router advertisement)" : "")])} />

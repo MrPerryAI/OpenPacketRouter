@@ -4,6 +4,7 @@
 import * as M from "./model.js";
 import {management} from "./management.js";
 import {aclEndpoint} from "./types.js";
+import {removeAt} from "./aclseq.js";
 
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
 const mgmt = model => model["openpacketrouter:management"];
@@ -69,7 +70,7 @@ export const UNDO_HANDLERS = {
     const list = M.services(ctx.model).acl?.lists[ctx.s.acl] || [], rule = JSON.stringify(aclRule(src, dst, type, leaf));
     const at = list.findIndex(r => JSON.stringify(r) === rule);
     need(at >= 0, "No rule like that in this list");
-    list.splice(at, 1);
+    removeAt(list, at);
   },
   "interface.delete": (ctx, [name]) => {
     need(logical(name), `${name} is a physical port and cannot be deleted. "default interface ${name}" clears its settings instead.`);

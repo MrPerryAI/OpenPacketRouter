@@ -80,6 +80,8 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     if (n.dhcpSnooping) snoopingModel(m, n.dhcpSnooping);
     // a Layer 3 switch: SVIs (vlanN with an address) and static routes
     for (const [name, a] of Object.entries(n.ifaces || {})) {
+      if (!/^vlan\d+$/.test(name)) M.iface(m, name)["openpacketrouter:routed"] = true;   // a routed port (`no switchport`)
+      if (a === null) continue;
       if (a === "dhcp") { M.ipv4(M.iface(m, name)).config["dhcp-client"] = true; continue; }   // an SVI that asks DHCP for its address
       const [ip, pl] = a.split("/"); M.ipv4(M.iface(m, name)).addresses.address[ip] = {config: {ip, "prefix-length": +pl}};
     }
@@ -180,7 +182,8 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     if (n.lldp) out.lldp = {...n.lldp};
     if (n.vrrp) out.vrrp = n.vrrp.map(g => ({...g}));
     if (n.nat) {
-      out.nat = {...(n.nat.overload ? {overload: n.nat.overload === true ? true : {...n.nat.overload}} : {}), ...(n.nat.static?.length ? {static: n.nat.static.map(x => ({...x}))} : {})};
+      out.nat = {...(n.nat.overload ? {overload: n.nat.overload === true ? true : {...n.nat.overload}} : {}), ...(n.nat.static?.length ? {static: n.nat.static.map(x => ({...x}))} : {}),
+        ...(n.nat.pools && Object.keys(n.nat.pools).length ? {pools: clone(n.nat.pools)} : {}), ...(n.nat.dynamic?.length ? {dynamic: clone(n.nat.dynamic)} : {})};
       if (!Object.keys(out.nat).length) delete out.nat;
       for (const side of ["inside", "outside"]) for (const ifn of n.nat[side] || []) M.iface(m, ifn)["openpacketrouter:nat"] = side;
     }
@@ -292,8 +295,11 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     for (const [p, ifc] of Object.entries(ifs)) {
       const addrs = M.addressesOf(ifc);
       if (addrs.length > 1) throw new Error(`${p}: the engine keeps one address per interface`);
-      if (addrs.length || M.dhcpClientOf(ifc)) {
-        if (!/^vlan\d+$/.test(p)) throw new Error(`${p}: only a VLAN interface (vlanN) of a switch takes an address`);
+      if (ifc["openpacketrouter:routed"]) {   // a routed port: listed even without an address
+        if (!isPhysical(p)) throw new Error(`${p}: only a physical port can be a routed port`);
+        svis[p] = M.dhcpClientOf(ifc) ? "dhcp" : addrs.length ? `${addrs[0].ip}/${addrs[0].prefixLength}` : null;
+      } else if (addrs.length || M.dhcpClientOf(ifc)) {
+        if (!/^vlan\d+$/.test(p)) throw new Error(`${p}: only a VLAN interface (vlanN) or a routed port (\`no switchport\`) of a switch takes an address`);
         svis[p] = M.dhcpClientOf(ifc) ? "dhcp" : `${addrs[0].ip}/${addrs[0].prefixLength}`;
       }
     }
@@ -590,12 +596,12 @@ export function stateOf(net, device, spec, baseline = new Map()) {
   const portInfo = p => { const peer = n.ifaces[p]?.peer, speed = peer ? models.linkSpeed(spec, `${device}:${p}`, `${peer.node.name}:${peer.name}`) : models.ratingOf(spec, `${device}:${p}`);
     return {media: n.ifaces[p]?.media ?? "copper", ...(speed ? {ratedSpeed: speed} : {})}; };   // ratedSpeed: the hardware's Mb/s (`speed` is the configured speed, ethernetState)
   if (n.kind === "switch") {
-    const svis = n.l3 ? Object.values(n.l3.ifaces) : [];
+    const svis = n.l3 ? Object.values(n.l3.ifaces) : [], routedState = p => { const i = n.l3.ifaces[p]; return i ? {address: i.ip ? `${i.ip}/${i.prefix}` : null, mac: i.mac, routed: true, ...(i.adminDown ? {} : {})} : {}; };
     // An SVI is up while some cabled, forwarding port carries its VLAN (as a Linux vlan device on a bridge follows its ports).
     const sviUp = i => n.l3.linkUp(i);
     const base = {
-      interfaces: [...Object.keys(n.ifaces).map(p => ({name: p, status: !cabledUp(p) ? "down" : n.blocked.has(p) ? "admin-down" : "up", ...(n.ifaces[p].link?.reason ? {reason: n.ifaces[p].link.reason} : {}), ...portInfo(p), ...ethernetState(n.ifaces[p]), ...frames(n.ifaces[p])})),
-        ...svis.map(i => ({name: i.name, address: i.ip ? `${i.ip}/${i.prefix}` : null, dhcp: !!i.dhcp, ...(i.dhcp ? {lease: dhcpMod.dhcpClientInfo(n.l3).find(c => c.iface === i.name) ?? null} : {}), mac: i.mac, status: i.adminDown ? "admin-down" : sviUp(i) ? "up" : "down"}))],
+      interfaces: [...Object.keys(n.ifaces).map(p => ({name: p, ...(n.routed.has(p) ? routedState(p) : {}), status: !cabledUp(p) ? "down" : n.blocked.has(p) ? "admin-down" : "up", ...(n.ifaces[p].link?.reason ? {reason: n.ifaces[p].link.reason} : {}), ...portInfo(p), ...ethernetState(n.ifaces[p]), ...frames(n.ifaces[p])})),
+        ...svis.filter(i => !i.routedOf || !n.ifaces[i.name]).map(i => ({name: i.name, ...(i.routedOf ? {routed: true} : {}), address: i.ip ? `${i.ip}/${i.prefix}` : null, dhcp: !!i.dhcp, ...(i.dhcp ? {lease: dhcpMod.dhcpClientInfo(n.l3).find(c => c.iface === i.name) ?? null} : {}), mac: i.mac, status: i.adminDown || n.blocked.has(i.name) ? "admin-down" : sviUp(i) ? "up" : "down"}))],
       portSecurity: n.portSecurity(),
       errdisabled: n.errdisabledPorts(),
       stormControl: n.stormControl(),
@@ -608,7 +614,7 @@ export function stateOf(net, device, spec, baseline = new Map()) {
       l2guard: n.l2guardState(),
     };
     if (!n.l3) return base;
-    return {...base, routes: routesOf(n.l3), arp: [...n.l3.arp].map(([ip, e]) => ({ip, mac: e.mac, interface: e.iface}))};
+    return {...base, ...(n.l3.acl ? {aclCounters: n.l3.acl.counters()} : {}), routes: routesOf(n.l3), arp: [...n.l3.arp].map(([ip, e]) => ({ip, mac: e.mac, interface: e.iface}))};
   }
   const routes = routesOf(n), clients = dhcpMod.dhcpClientInfo(n);
   return {
@@ -622,7 +628,8 @@ export function stateOf(net, device, spec, baseline = new Map()) {
       ...(i.serial ? {media: "serial", serial: {line: i.link && (i.link.up !== false || i.link.reason) ? "up" : "down", protocol: i.link && i.link.up !== false ? "up" : "down", encapsulation: i.serial.encap, clockRate: i.serial.clockRate, dce: !!i.serial.dce}} : {})})),
     routes,
     arp: [...n.arp].map(([ip, e]) => ({ip, mac: e.mac, interface: e.iface})),
-    ...(n.nat ? {nat: {translations: n.nat.translations(), hits: n.nat.hits, misses: n.nat.misses}} : {}),
+    ...(n.acl ? {aclCounters: n.acl.counters()} : {}),
+    ...(n.nat ? {nat: {translations: n.nat.translations(), hits: n.nat.hits, misses: n.nat.misses, pools: n.nat.poolStats()}} : {}),
     ospf: n.ospf ? {routerId: n.ospf.routerId(), neighbors: n.ospf.neighbors(), interfaces: n.ospf.interfaces(), routes: n.ospf.describe(), database: n.ospf.database()} : null,
     ...(n.vrrp ? {vrrp: n.vrrp.describe()} : {}),
     ...(n.cdp ? {cdp: n.cdp.describe()} : {}),
@@ -920,13 +927,14 @@ export function engineBackend(init, opts = {}) {
       return running.time;
     },
     /** Empty a learned table of one device: "arp", "mac", "nat" (translations), or "counters" (the whole network's frame counts). Returns how many entries went. */
-    clear(device, what) {
+    clear(device, what, arg) {
       const running = network();
       if (!running) throw new Error("The network has configuration errors");
       const n = running.node(device), stack = n.l3 || n;
       if (what === "arp") { const k = stack.arp?.size || 0; stack.arp?.clear(); stack.pending?.clear(); n.v6?.cache?.clear(); return k; }
       if (what === "mac") { if (n.kind !== "switch") throw new Error("Only a switch has a MAC address table"); const k = n.table.size; n.table.clear(); n.seen.clear(); return k; }
       if (what === "cdp" || what === "cdp-counters") { if (!n.cdp) throw new Error("CDP is not running on this device"); if (what === "cdp") { const k = n.cdp.neighbors().length; n.cdp.clearTable(); return k; } n.cdp.clearCounters(); return 1; }
+      if (what === "acl") { const a = stack.acl; if (arg !== undefined && !a?.lists[arg]) throw new Error(`No access list named ${arg}`); return a ? a.clearCounters(arg) : 0; }
       if (what === "nat") { if (!n.nat) throw new Error("NAT is not configured on this device"); const k = n.nat.table().length; n.nat.clear(); return k; }
       if (what === "counters") {   // the counters are the network's (the peer's "received" is this device's "sent"): remember where they stood instead of changing them
         let k = 0; for (const [key, v] of running.counters) if (key.startsWith(device + ":") || key.includes(">" + device + ":")) { baseline.set(key, v); k++; }

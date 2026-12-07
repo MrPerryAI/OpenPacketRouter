@@ -54,10 +54,10 @@ test("no rule N removes one rule; show access-lists numbers them; | json is data
   s.exec("ip access-list TO-SERVERS"); assert.equal(s.exec("no rule 1").output, "");
   const p = createSession(b, "R", {mode: "priv"});
   const text = p.exec("show access-lists TO-SERVERS").output;
-  assert.match(text, /Access list TO-SERVERS \(applied out on eth1\)/); assert.match(text, /1  permit ip any any/); assert.match(text, /implicit deny/);
+  assert.match(text, /Access list TO-SERVERS \(applied out on eth1\)/); assert.match(text, /20  permit ip any any/); assert.match(text, /implicit deny/);
   const j = JSON.parse(p.exec("show access-lists | json").output).accessLists;
   assert.deepEqual(j.map(l => l.name), ["FROM-LAN", "TO-SERVERS", "TO-LAN"]);
-  assert.deepEqual(j[1].rules.map(r => r.number), [1]); assert.deepEqual(j[1].applied, [{interface: "eth1", direction: "out"}]);
+  assert.deepEqual(j[1].rules.map(r => [r.number, r.seq]), [[1, 20]]); assert.deepEqual(j[1].applied, [{interface: "eth1", direction: "out"}]);
   assert.match(p.exec("show access-lists NOPE").output, /No access list named NOPE/);
 });
 
@@ -69,4 +69,70 @@ test("Linux rendering: nftables rules on iifname/oifname with the implicit deny"
   assert.ok(cmds.includes('nft add rule ip opr_acl acl_out oifname "eth1" udp dport 9000-9100 reject with icmp type admin-prohibited'));
   assert.ok(cmds.includes('nft add rule ip opr_acl acl_out oifname "eth1" reject with icmp type admin-prohibited'));
   assert.deepEqual(linuxCommands(b.getConfig("A"), {kind: "host"}).filter(c => c.startsWith("nft")), []);
+});
+
+test("sequence numbers: insert with NN, no NN, resequence; the running config shows numbers only when they are not 10, 20, ...", () => {
+  const b = engineBackend(blank()), s = createSession(b, "R", {mode: "config"});
+  const lines = ["ip access-list extended L", "permit tcp any any:80", "deny udp any any", "permit icmp any any", "15 deny tcp any any:23", "exit"];
+  assert.deepEqual(run(s, lines).filter(Boolean), []);
+  const R = () => b.spec().nodes.find(n => n.name === "R").acl.lists.L;
+  assert.deepEqual(R().map(r => r.seq), [10, 15, 20, 30]);
+  assert.deepEqual(R().map(r => r.action + (r.dport ?? "")), ["permit80", "deny23", "deny", "permit"]);
+  assert.match(s.exec("do show running-config").output, /ip access-list L\n 10 permit tcp any any:80\n 15 deny tcp any any:23\n 20 deny udp any any\n 30 permit icmp any any/);
+  s.exec("ip access-list extended L");
+  assert.match(s.exec("15 permit ip any any").output, /already used/);
+  assert.equal(s.exec("no 15").output, "");
+  assert.match(s.exec("no 15").output, /No rule with sequence number 15/);
+  assert.deepEqual(R().map(r => r.seq), [undefined, undefined, undefined], "10, 20, 30 are plain again: no numbers in the spec");
+  s.exec("exit");
+  assert.equal(s.exec("ip access-list resequence L 100 5").output, "");
+  assert.deepEqual(R().map(r => r.seq), [100, 105, 110]);
+  assert.equal(s.exec("ip access-list resequence L 10 10").output, "");
+  assert.deepEqual(R().map(r => r.seq), [undefined, undefined, undefined], "10, 20, 30 are the plain numbers again");
+  assert.match(s.exec("ip access-list resequence NOPE 10 10").output, /No access list/);
+  assert.match(s.exec("ip access-list resequence L 2147483647 10").output, /pass 2147483647/);
+});
+
+test("an appended rule after a deletion takes the next free number; show access-lists prints sequence numbers and (N matches)", () => {
+  const b = engineBackend(spec()), p = createSession(b, "R", {mode: "priv"});
+  assert.match(p.exec("show access-lists FROM-LAN").output, /\n  10  permit udp any 10.2.0.10:53\n  20  /);
+  createSession(b, "A", {mode: "priv"}).exec("ping 10.2.0.10");
+  const out = p.exec("show access-lists FROM-LAN").output;
+  assert.match(out, /50  permit icmp 10.1.0.0\/24 10.2.0.0\/24 type 8 \(1 match\)/);
+  assert.match(out, /10  permit udp .*53\n/, "a rule nothing matched shows no count");
+  const j = JSON.parse(p.exec("show access-lists FROM-LAN | json").output).accessLists[0];
+  assert.deepEqual(j.rules.map(r => r.matches), [0, 0, 0, 0, 1]);
+  assert.match(p.exec("clear access-list counters NOPE").output, /No access list named NOPE/);
+  assert.match(p.exec("clear access-list counters").output, /Cleared the match counters of 3 rules/);
+  assert.doesNotMatch(p.exec("show access-lists").output, /matche?s?\)/);
+});
+
+test("routed ports (no switchport): address, show ip interface brief, route, ping, ACL, and back with switchport", () => {
+  const sp = {version: 1, name: "t", nodes: [
+    {name: "A", kind: "host", ifaces: {eth0: "10.0.1.10/24"}, gw: "10.0.1.1"}, {name: "SW", kind: "switch"},
+    {name: "B", kind: "host", ifaces: {eth0: "10.0.2.10/24"}, gw: "10.0.2.1"}], links: [["A:eth0", "SW:p1", 1], ["SW:p2", "B:eth0", 1]]};
+  const b = engineBackend(sp), s = createSession(b, "SW", {mode: "config"});
+  assert.match(s.exec("ip address 10.0.1.1 255.255.255.0").output, /./, "no interface selected yet");
+  s.exec("interface p1");
+  assert.match(s.exec("ip address 10.0.1.1 255.255.255.0").output, /routed port/, "a switching port takes no address: no switchport first");
+  assert.equal(s.exec("no switchport").output, "");
+  assert.match(s.exec("no switchport").output, /already a routed port/);
+  assert.match(s.exec("switchport mode access").output, /routed port/);
+  assert.equal(s.exec("ip address 10.0.1.1 255.255.255.0").output, "");
+  s.exec("exit"); s.exec("interface p2"); s.exec("no switchport"); s.exec("ip address 10.0.2.1/24"); s.exec("exit");
+  assert.deepEqual(b.spec().nodes.find(n => n.name === "SW").ifaces, {p1: "10.0.1.1/24", p2: "10.0.2.1/24"});
+  const p = createSession(b, "SW", {mode: "priv"});
+  assert.match(p.exec("show running-config").output, /interface p1\n no switchport\n ip address 10.0.1.1 255.255.255.0/);
+  assert.match(p.exec("show ip interface brief").output, /p1\s+10\.0\.1\.1\/24\s+manual\s+up\s+up/);
+  assert.match(p.exec("show ip route").output, /10\.0\.2\.0\/24 on p2/);
+  assert.match(createSession(b, "A", {mode: "priv"}).exec("ping 10.0.2.10").output, /1 answered/);
+  s.exec("ip access-list DENY-ICMP"); s.exec("deny icmp any any"); s.exec("permit ip any any"); s.exec("exit");
+  s.exec("interface p1"); assert.equal(s.exec("ip access-group DENY-ICMP in").output, ""); s.exec("exit");
+  assert.match(createSession(b, "A", {mode: "priv"}).exec("ping 10.0.2.10").output, /administratively prohibited|0 answered/);
+  assert.match(p.exec("show access-lists DENY-ICMP").output, /10  deny icmp any any \(\d+ match/);
+  s.exec("interface p1"); assert.equal(s.exec("switchport").output, "");
+  assert.match(s.exec("switchport").output, /already a switching port/);
+  assert.equal(s.exec("switchport mode access").output, "");
+  assert.equal(b.spec().nodes.find(n => n.name === "SW").ifaces?.p1, undefined);
+  assert.equal(b.spec().nodes.find(n => n.name === "SW").acl?.bind?.p1, undefined, "switchport removes the interface's L3 settings, ACL binding included");
 });

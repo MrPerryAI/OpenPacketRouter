@@ -172,24 +172,24 @@ Access and trunk ports, spanning tree. Common industry syntax.
 | `no vlan VLAN` | config | switches | Delete a VLAN from the configuration |
 | `name NAME` | vlan | all devices | Give this VLAN a label shown in show vlan |
 | `no name` | vlan | all devices | Remove the label |
-| `switchport mode access` | interface | switches | VLAN settings of this switch port. With `mode`: Access port (one VLAN), trunk (several, tagged) or dynamic (negotiated); `access`: Carry one VLAN, untagged. |
-| `switchport mode trunk` | interface | switches | Carry several VLANs, tagged |
+| `switchport mode access` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `mode`: Access port (one VLAN), trunk (several, tagged) or dynamic (negotiated); `access`: Carry one VLAN, untagged. |
+| `switchport mode trunk` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `trunk`: Carry several VLANs, tagged. |
 | `state active` | vlan | all devices | Whether this VLAN forwards. With `active`: Forward traffic (the default). |
 | `state suspend` | vlan | all devices | Forward nothing: ports in this VLAN stay assigned but pass no traffic until it is active again |
 | `shutdown` | vlan | all devices | Shut this VLAN down locally: it forwards nothing (shown as act/lshut) |
 | `no shutdown` | vlan | all devices | Undo a setting. With `shutdown`: Let this VLAN forward again. |
-| `switchport mode dynamic auto` | interface | switches | Negotiate trunking with the neighbor using DTP (teaching model, 802.1Q only). With `auto`: Become a trunk if the neighbor asks for one (trunk or desirable); otherwise stay an access port. |
-| `switchport mode dynamic desirable` | interface | switches | Ask the neighbor to form a trunk (it agrees if it is trunk, desirable or auto) |
-| `switchport nonegotiate` | interface | switches | Send and read no DTP on this access or trunk port |
-| `no switchport nonegotiate` | interface | switches | Convert to a routed port (unsupported on this switch model). With `nonegotiate`: Send and read DTP again. |
-| `switchport voice vlan VLAN` | interface | switches | Voice (IP phone) settings of an access port. With `vlan`: The VLAN the phone's voice frames are tagged with; data stays untagged in the access VLAN. |
-| `no switchport voice vlan` | interface | switches | Convert to a routed port (unsupported on this switch model). With `voice`: Voice settings; `vlan`: Remove the voice VLAN. |
-| `switchport access vlan VLAN` | interface | switches | Settings for an access port. With `vlan`: The VLAN this port belongs to. |
-| `switchport trunk allowed vlan VLANS` | interface | switches | Settings for a trunk port. With `allowed`: Which VLANs the trunk carries; `vlan`: VLAN list. |
-| `switchport trunk native vlan VLAN` | interface | switches | The VLAN sent untagged on this trunk |
-| `no switchport access vlan` | interface | switches | Convert to a routed port (unsupported on this switch model). With `access`: Put the port back in VLAN 1. |
-| `no switchport trunk native vlan` | interface | switches | Convert to a routed port (unsupported on this switch model). With `native`: Use the default native VLAN again. |
-| `no switchport mode` | interface | switches | Convert to a routed port (unsupported on this switch model). With `mode`: Forget this port's VLAN settings. |
+| `switchport mode dynamic auto` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `dynamic`: Negotiate trunking with the neighbor using DTP (teaching model, 802.1Q only); `auto`: Become a trunk if the neighbor asks for one (trunk or desirable); otherwise stay an access port. |
+| `switchport mode dynamic desirable` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `desirable`: Ask the neighbor to form a trunk (it agrees if it is trunk, desirable or auto). |
+| `switchport nonegotiate` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `nonegotiate`: Send and read no DTP on this access or trunk port. |
+| `no switchport nonegotiate` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `nonegotiate`: Send and read DTP again. |
+| `switchport voice vlan VLAN` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `voice`: Voice (IP phone) settings of an access port; `vlan`: The VLAN the phone's voice frames are tagged with; data stays untagged in the access VLAN. |
+| `no switchport voice vlan` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `voice`: Voice settings; `vlan`: Remove the voice VLAN. |
+| `switchport access vlan VLAN` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `access`: Settings for an access port; `vlan`: The VLAN this port belongs to. |
+| `switchport trunk allowed vlan VLANS` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `trunk`: Settings for a trunk port; `allowed`: Which VLANs the trunk carries; `vlan`: VLAN list. |
+| `switchport trunk native vlan VLAN` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `native`: The VLAN sent untagged on this trunk. |
+| `no switchport access vlan` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `access`: Put the port back in VLAN 1. |
+| `no switchport trunk native vlan` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `native`: Use the default native VLAN again. |
+| `no switchport mode` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `mode`: Forget this port's VLAN settings. |
 | `channel-group NUMBER mode active` | interface | switches | Bundle this port with others into a port-channel (LACP, 802.3ad). With `mode`: How the channel is negotiated; `active`: Send LACPDUs and start the exchange. |
 | `channel-group NUMBER mode passive` | interface | switches | Bundle this port with others into a port-channel (LACP, 802.3ad). With `mode`: How the channel is negotiated; `passive`: Answer LACPDUs but never start the exchange: bundles with an active partner; two passive ends never bundle. |
 | `no channel-group` | interface | switches | Undo a setting. With `channel-group`: Take this port out of its port-channel. |
@@ -203,10 +203,10 @@ Access and trunk ports, spanning tree. Common industry syntax.
 | `no ip dhcp snooping trust` | interface | switches | Undo a setting. With `ip`: IP settings; `dhcp`: DHCP; `snooping`: DHCP snooping; `trust`: Stop trusting this port. |
 | `lldp forward` | config | switches | Link Layer Discovery Protocol. With `forward`: Pass LLDP frames through this switch instead of dropping them (the switch itself does not speak LLDP). |
 | `no lldp forward` | config | switches | Undo a setting. With `lldp`: Link Layer Discovery Protocol; `forward`: Drop LLDP frames again (the default). |
-| `switchport port-security maximum COUNT` | interface | switches | Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `maximum`: How many different source MAC addresses the port accepts (the first ones heard stay secured). |
-| `switchport port-security violation protect` | interface | switches | Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `violation`: What happens to a frame from an address over the limit; `protect`: Drop it and keep counting. |
-| `switchport port-security violation restrict` | interface | switches | Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `restrict`: Drop it, count it and log it. |
-| `switchport port-security violation shutdown` | interface | switches | Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `shutdown`: Drop it and take the port down (err-disabled). |
+| `switchport port-security maximum COUNT` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `port-security`: Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `maximum`: How many different source MAC addresses the port accepts (the first ones heard stay secured). |
+| `switchport port-security violation protect` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `port-security`: Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `violation`: What happens to a frame from an address over the limit; `protect`: Drop it and keep counting. |
+| `switchport port-security violation restrict` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `port-security`: Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `restrict`: Drop it, count it and log it. |
+| `switchport port-security violation shutdown` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `port-security`: Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `shutdown`: Drop it and take the port down (err-disabled). |
 | `storm-control broadcast rate RATE burst BYTES` | interface | switches | Limit the traffic this port accepts from the host. With `broadcast`: Broadcast frames (sent to every host); `rate`: How fast the port refills its allowance; `burst`: How much may arrive at once. |
 | `no storm-control broadcast` | interface | switches | Undo a setting. With `storm-control`: Remove the broadcast limit from this port; `broadcast`: Broadcast frames. |
 | `mac address-table aging-time SECONDS` | config | switches | MAC address table settings. With `address-table`: The table of which port each MAC address lives on; `aging-time`: Seconds an unused entry is kept (default 300). |
@@ -244,16 +244,16 @@ Access and trunk ports, spanning tree. Common industry syntax.
 | `no monitor session N source interface IF` | config | switches | Undo a setting. With `monitor`: Copy traffic from some ports to a port where an analyzer listens; `session`: A numbered mirroring session. With `source`: Stop copying this port; `interface`: A switch port. |
 | `no monitor session N` | config | switches | Undo a setting. With `monitor`: Copy traffic from some ports to a port where an analyzer listens; `session`: A numbered mirroring session. |
 | `no lacp rate` | interface | switches | Undo a setting. With `lacp`: LACP settings; `rate`: Go back to the slow (30 s) LACP rate. |
-| `switchport port-security` | interface | switches | Limit which hosts may send through this port (turns the feature on; until then no limit applies) |
-| `no switchport port-security` | interface | switches | Convert to a routed port (unsupported on this switch model). With `port-security`: Turn port security off and forget this port's limits and secure addresses. |
-| `no switchport port-security maximum` | interface | switches | Convert to a routed port (unsupported on this switch model). With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `maximum`: Back to one secure address. |
-| `no switchport port-security violation` | interface | switches | Convert to a routed port (unsupported on this switch model). With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `violation`: Back to shutdown (the default). |
-| `switchport port-security mac-address MAC` | interface | switches | Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `mac-address`: Secure one fixed address on this port (it counts toward the maximum). |
-| `no switchport port-security mac-address MAC` | interface | switches | Convert to a routed port (unsupported on this switch model). With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `mac-address`: Remove one secure address. |
-| `switchport port-security mac-address sticky` | interface | switches | Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `sticky`: Keep the addresses this port learns, show them in the configuration and save them with write. |
-| `switchport port-security mac-address sticky MAC` | interface | switches | Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `sticky`: Keep the addresses this port learns, show them in the configuration and save them with write |
-| `no switchport port-security mac-address sticky` | interface | switches | Convert to a routed port (unsupported on this switch model). With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `sticky`: Stop keeping learned addresses (the ones already kept are forgotten). |
-| `no switchport port-security mac-address sticky MAC` | interface | switches | Convert to a routed port (unsupported on this switch model). With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `sticky`: Stop keeping learned addresses (the ones already kept are forgotten) |
+| `switchport port-security` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `port-security`: Limit which hosts may send through this port (turns the feature on; until then no limit applies). |
+| `no switchport port-security` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `port-security`: Turn port security off and forget this port's limits and secure addresses. |
+| `no switchport port-security maximum` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `maximum`: Back to one secure address. |
+| `no switchport port-security violation` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `violation`: Back to shutdown (the default). |
+| `switchport port-security mac-address MAC` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `port-security`: Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `mac-address`: Secure one fixed address on this port (it counts toward the maximum). |
+| `no switchport port-security mac-address MAC` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `mac-address`: Remove one secure address. |
+| `switchport port-security mac-address sticky` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `port-security`: Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `sticky`: Keep the addresses this port learns, show them in the configuration and save them with write. |
+| `switchport port-security mac-address sticky MAC` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `port-security`: Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `sticky`: Keep the addresses this port learns, show them in the configuration and save them with write |
+| `no switchport port-security mac-address sticky` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `sticky`: Stop keeping learned addresses (the ones already kept are forgotten). |
+| `no switchport port-security mac-address sticky MAC` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `sticky`: Stop keeping learned addresses (the ones already kept are forgotten) |
 | `errdisable recovery cause psecure-violation` | config | switches | Ports a switch feature has taken down (err-disabled). With `recovery`: Bring such ports back by themselves; `cause`: Which cause; `psecure-violation`: A port-security violation in shutdown mode. |
 | `errdisable recovery cause all` | config | switches | Every cause this switch knows |
 | `no errdisable recovery cause psecure-violation` | config | switches | Undo a setting. With `errdisable`: Ports a switch feature has taken down; `recovery`: Automatic recovery; `cause`: Which cause; `psecure-violation`: Stop recovering port-security violations by themselves. |
@@ -380,10 +380,10 @@ IPv4 access lists on routers: ip access-list NAME with permit/deny rules, applie
 | `ip access-list NAME` | config | routers, switches | IPv4 settings. With `access-list`: A packet filter: rules checked top to bottom, then an implicit deny. |
 | `no ip access-list NAME` | config | routers, switches | Undo a setting. With `ip`: IPv4 settings; `access-list`: Delete a list (it must not be applied to an interface). |
 | `no rule NUMBER` | config-acl | routers, switches | Undo a setting. With `rule`: Delete one rule of this list. |
-| `ip access-group NAME in` | interface | routers | IPv4 settings of this interface. With `access-group`: Filter packets with an access list; `in`: Packets arriving on this interface (checked before routing). |
-| `ip access-group NAME out` | interface | routers | Packets this router forwards out of this interface |
-| `no ip access-group in` | interface | routers | Undo a setting. With `ip`: IPv4 settings of this interface; `access-group`: Stop filtering with an access list; `in`: The inbound list. |
-| `no ip access-group out` | interface | routers | The outbound list |
+| `ip access-group NAME in` | interface | routers, switches | IPv4 settings of this interface. With `access-group`: Filter packets with an access list; `in`: Packets arriving on this interface (checked before routing). |
+| `ip access-group NAME out` | interface | routers, switches | Packets this router forwards out of this interface |
+| `no ip access-group in` | interface | routers, switches | Undo a setting. With `ip`: IPv4 settings of this interface; `access-group`: Stop filtering with an access list; `in`: The inbound list. |
+| `no ip access-group out` | interface | routers, switches | The outbound list |
 | `permit ip SRC DST` | config-acl | routers, switches | Let matching packets through. With `ip`: Any IPv4 packet. |
 | `permit icmp SRC DST` | config-acl | routers, switches | Let matching packets through. With `icmp`: ICMP (ping and errors). |
 | `permit icmp SRC DST type TYPE` | config-acl | routers, switches | Let matching packets through. With `icmp`: ICMP (ping and errors). With `type`: Only this ICMP type. |
@@ -408,6 +408,23 @@ IPv4 access lists on routers: ip access-list NAME with permit/deny rules, applie
 | `no deny tcp SRC DST` | config-acl | routers, switches | Undo a setting. With `deny`: Delete the first rule written exactly like this. |
 | `no deny tcp SRC DST established` | config-acl | routers, switches | Undo a setting. With `deny`: Delete the first rule written exactly like this |
 | `no deny udp SRC DST` | config-acl | routers, switches | Undo a setting. With `deny`: Delete the first rule written exactly like this. |
+| `SEQ permit ip SRC DST` | config-acl | routers, switches | Let matching packets through. With `ip`: Any IPv4 packet. |
+| `SEQ permit icmp SRC DST` | config-acl | routers, switches | Let matching packets through. With `icmp`: ICMP (ping and errors). |
+| `SEQ permit icmp SRC DST type TYPE` | config-acl | routers, switches | Let matching packets through. With `icmp`: ICMP (ping and errors). With `type`: Only this ICMP type. |
+| `SEQ permit tcp SRC DST` | config-acl | routers, switches | Let matching packets through. With `tcp`: TCP. |
+| `SEQ permit tcp SRC DST established` | config-acl | routers, switches | Let matching packets through. With `tcp`: TCP. With `established`: Only segments with ACK or RST set (not the first SYN). |
+| `SEQ permit udp SRC DST` | config-acl | routers, switches | Let matching packets through. With `udp`: UDP. |
+| `SEQ deny ip SRC DST` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `ip`: Any IPv4 packet. |
+| `SEQ deny icmp SRC DST` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `icmp`: ICMP (ping and errors). |
+| `SEQ deny icmp SRC DST type TYPE` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `icmp`: ICMP (ping and errors). With `type`: Only this ICMP type. |
+| `SEQ deny tcp SRC DST` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `tcp`: TCP. |
+| `SEQ deny tcp SRC DST established` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `tcp`: TCP. With `established`: Only segments with ACK or RST set (not the first SYN). |
+| `SEQ deny udp SRC DST` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `udp`: UDP. |
+| `ip access-list extended NAME` | config | routers, switches | IPv4 settings. With `access-list`: A packet filter: rules checked in sequence-number order, then an implicit deny; `extended`: Rules may match protocol, ports and both addresses. |
+| `ip access-list resequence NAME START STEP` | config | routers, switches | IPv4 settings. With `access-list`: Access lists; `resequence`: Renumber the rules of a list. |
+| `no SEQ` | config-acl | routers, switches | Undo a setting |
+| `remark TEXT` | config-acl | routers, switches | A note kept with the list (numbered lists) |
+| `SEQ remark TEXT` | config-acl | routers, switches | A note kept with the list (numbered lists) |
 
 ### Nat
 
@@ -563,6 +580,8 @@ Commands that run something on the device now instead of reading or changing con
 | `wait SECONDS` | user, privileged | routers, hosts, servers, switches | Let simulated time pass (timers fire, MAC entries age, protocols converge) |
 | `clear ip nat translation ALL` | privileged | routers | Empty a table or counter. With `ip`: IPv4 tables; `nat`: Address translation; `translation`: The flows being translated (fixed mappings stay). |
 | `clear ip nat translations ALL` | privileged | routers | The flows being translated (fixed mappings stay) |
+| `clear access-list counters` | privileged | routers, switches | Empty a table or counter. With `access-list`: Packet filters; `counters`: Start the match counts of every rule at zero (show access-lists). |
+| `clear access-list counters NAME` | privileged | routers, switches | Empty a table or counter. With `access-list`: Packet filters; `counters`: Start the match counts of every rule at zero (show access-lists) |
 | `clear arp` | privileged | routers, hosts, servers, switches | Empty a table or counter. With `arp`: Forget every learned IPv4 / IPv6 neighbor address (they are learned again as traffic needs them). |
 | `clear mac address-table dynamic` | privileged | switches | Empty a table or counter. With `mac`: MAC addresses; `address-table`: The switch's table of which port each MAC address was seen on; `dynamic`: Every learned entry (they are learned again from the next frames). |
 | `clear counters` | privileged | routers, hosts, servers, switches | Empty a table or counter. With `counters`: Start the frame counts of this device's interfaces (show interfaces) from zero. |
@@ -688,20 +707,23 @@ Classic configuration syntax for routing, filtering, switching and interface set
 | `access-list NUMBER remark TEXT` | config | routers, switches | Create an empty numbered list (1–199). With `remark`: Add a note to the list. |
 | `access-list NUMBER` | config | routers, switches | Create an empty numbered list (1–199) |
 | `no access-list NUMBER` | config | routers, switches | Remove a numbered list |
-| `ip access-group NUMBER in` | interface | routers | Numbered access list (1–199) |
-| `ip access-group NUMBER out` | interface | routers | Numbered access list (1–199) |
+| `ip access-group NUMBER in` | interface | routers, switches | Numbered access list (1–199) |
+| `ip access-group NUMBER out` | interface | routers, switches | Numbered access list (1–199) |
 | `show access-lists NUMBER` | user, privileged | routers, switches | Packet filters, their rules and where they are applied |
 | `ip dhcp excluded-address LOW` | config | routers, hosts, servers | Reserve addresses across every DHCP pool |
 | `ip dhcp excluded-address LOW HIGH` | config | routers, hosts, servers | Reserve addresses across every DHCP pool |
 | `no ip dhcp excluded-address LOW` | config | routers, hosts, servers | Reserve addresses across every DHCP pool |
 | `no ip dhcp excluded-address LOW HIGH` | config | routers, hosts, servers | Reserve addresses across every DHCP pool |
 | `network ADDRESS MASK` | DHCP pool | routers, hosts, servers | Use the usable host addresses of a subnet |
-| `ip nat pool NAME START END netmask VALUE` | config | routers | Public address pool (unavailable here). With `netmask`: Subnet for the pool. |
-| `ip nat pool NAME START END prefix-length VALUE` | config | routers | Public address pool (unavailable here). With `prefix-length`: Subnet for the pool. |
-| `ip nat inside source list ACL pool NAME` | config | routers | Select traffic with an access list. With `pool`: Translate through an address pool (unsupported). |
-| `ip nat inside source list ACL pool NAME overload` | config | routers | Select traffic with an access list. With `pool`: Translate through an address pool (unsupported) |
 | `ip nat inside source list ACL interface IFNAME overload` | config | routers | Select traffic with an access list. With `interface`: Use the named outside interface address. |
 | `no ip nat inside source list ACL interface IFNAME overload` | config | routers | Remove this interface overload rule |
+| `ip nat pool NAME START END netmask VALUE` | config | routers | IPv4 settings. With `nat`: Address translation; `pool`: A range of public addresses to translate to; `netmask`: The subnet the pool addresses belong to. |
+| `ip nat pool NAME START END prefix-length VALUE` | config | routers | The subnet size the pool addresses belong to |
+| `no ip nat pool NAME` | config | routers | Undo a setting. With `pool`: Delete a pool (no rule may use it). |
+| `ip nat inside source list ACL pool NAME` | config | routers | Select traffic with an access list. With `pool`: Translate through an address pool: each inside host takes its own pool address while it is in use. |
+| `ip nat inside source list ACL pool NAME overload` | config | routers | Select traffic with an access list. With `pool`: Translate through an address pool: each inside host takes its own pool address while it is in use. With `overload`: Let the hosts share the pool addresses, told apart by port. |
+| `no ip nat inside source list ACL pool NAME` | config | routers | Remove this pool rule. With `pool`: The pool of the rule. |
+| `no ip nat inside source list ACL pool NAME overload` | config | routers | Remove this pool rule. With `pool`: The pool of the rule. With `overload`: The rule shares addresses by port. |
 | `ip route NETWORK MASK IFNAME DISTANCE` | config | routers, switches, hosts, servers | Send directly to the destination on this interface |
 | `ip route NETWORK MASK IFNAME` | config | routers, switches, hosts, servers | Send directly to the destination on this interface |
 | `ip route PREFIX IFNAME DISTANCE` | config | routers, switches, hosts, servers | Send directly to the destination on this interface |
@@ -714,13 +736,14 @@ Classic configuration syntax for routing, filtering, switching and interface set
 | `no ip route PREFIX IFNAME` | config | routers, switches, hosts, servers | Remove a static route |
 | `no ip route NETWORK MASK NEXTHOP DISTANCE` | config | routers, switches, hosts, servers | Remove a static route |
 | `no ip route PREFIX NEXTHOP DISTANCE` | config | routers, switches, hosts, servers | Remove a static route |
-| `switchport trunk allowed vlan add LIST` | interface | switches | Add VLANs in the allowed set |
-| `switchport trunk allowed vlan remove LIST` | interface | switches | Remove VLANs in the allowed set |
-| `switchport trunk allowed vlan all` | interface | switches | All VLANs in the allowed set |
-| `switchport trunk allowed vlan none` | interface | switches | None VLANs in the allowed set |
+| `switchport trunk allowed vlan add LIST` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `add`: Add VLANs in the allowed set. |
+| `switchport trunk allowed vlan remove LIST` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `remove`: Remove VLANs in the allowed set. |
+| `switchport trunk allowed vlan all` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `all`: All VLANs in the allowed set. |
+| `switchport trunk allowed vlan none` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `none`: None VLANs in the allowed set. |
 | `ip routing` | config | switches | Control IPv4 forwarding between VLAN interfaces |
 | `no ip routing` | config | switches | Control IPv4 forwarding between VLAN interfaces |
-| `no switchport` | interface | switches | Convert to a routed port (unsupported on this switch model) |
+| `no switchport` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. |
+| `switchport` | interface | switches | Make this routed port a switching port again (its IP settings are removed) |
 | `show interfaces trunk` | user, privileged | switches | Details of every interface: state, MAC, addresses, VLANs, shaping. With `trunk`: List trunk state and allowed VLANs. |
 | `show interfaces switchport` | user, privileged | switches | Details of every interface: state, MAC, addresses, VLANs, shaping. With `switchport`: Show access and trunk settings. |
 | `show interfaces IFNAME switchport` | user, privileged | switches | Details of every interface: state, MAC, addresses, VLANs, shaping. With `switchport`: Show access and trunk settings of this port. |

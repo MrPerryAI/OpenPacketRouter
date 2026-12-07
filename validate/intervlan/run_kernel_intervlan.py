@@ -10,6 +10,9 @@ svi (Layer 3 switch): the switch is a vlan_filtering bridge whose "vlan10"/"vlan
 vlan devices on br0 itself (`bridge vlan add dev br0 vid 10 self`; `ip link add link br0 name
 vlan10 type vlan id 10`), with ip_forward on, so the switch routes between its VLANs.
 
+routed (routed ports): on a Layer 3 switch a port with an address ("no switchport") is an ordinary addressed interface outside
+the bridge; the bridge holds only the switched ports, and the switch routes between routed ports and SVIs.
+
 Each network is built from namespaces, veth pairs and kernel bridges (validate/l2's Net), the
 same actions as the engine run with ARP caches and MAC tables flushed before each, and the
 results and the frame count on every cable direction are compared.
@@ -23,7 +26,7 @@ sys.path.insert(0, str(ROOT / "validate" / "l3")); sys.path.insert(0, str(ROOT /
 from run_kernel_l3 import sh, nsx, comparable  # noqa: E402
 from run_kernel_l2 import Net  # noqa: E402
 
-SPECS = ["roas", "svi"]
+SPECS = ["roas", "svi", "routed"]
 PROBE = str(ROOT / "validate" / "l3" / "probe.py")
 
 

@@ -1,0 +1,9 @@
+[
+ {"do": "ping", "src": "B", "dst": "203.0.113.50"},
+ {"do": "ping", "src": "A", "dst": "203.0.113.50"},
+ {"do": "ping", "src": "W", "dst": "203.0.113.50"},
+ {"do": "tcp", "src": "B", "dst": "203.0.113.50", "port": 80, "size": 100},
+ {"do": "tcp", "src": "A", "dst": "203.0.113.50", "port": 7, "size": 10},
+ {"do": "dns", "src": "B", "server": "203.0.113.50", "name": "srv.lab"},
+ {"do": "traceroute", "src": "B", "dst": "203.0.113.50"}
+]

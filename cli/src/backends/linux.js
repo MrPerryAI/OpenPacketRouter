@@ -227,6 +227,10 @@ function pushNat(out, model) {
     if (s.proto) pre.push(`iifname ${set(outs)} ip daddr ${s.outside} ${s.proto} dport ${s.outsidePort} dnat to ${s.inside}:${s.insidePort}`);
     else { pre.push(`iifname ${set(outs)} ip daddr ${s.outside} dnat to ${s.inside}`); post.push(`iifname ${set(ins)} oifname ${set(outs)} ip saddr ${s.inside} snat to ${s.outside}`); }
   }
+  for (const d of nat.dynamic || []) {   // a pool rule: `snat to FIRST-LAST` (Linux spreads the hosts over the range and has no per-host allocation or exhaustion, so a pool without overload is only approximated)
+    const pl = nat.pools?.[d.pool], list = M.services(model).acl?.lists[d.acl]; if (!pl || !list) continue;
+    for (const r of list) if (r.remark === undefined) post.push([`iifname ${set(ins)} oifname ${set(outs)}`, aclMatch(r), r.action === "permit" ? `snat to ${pl.start}-${pl.end}` : "return"].filter(Boolean).join(" "));
+  }
   if (nat.overload?.acl) {
     if (outs.includes(nat.overload.interface)) {
       const match = `iifname ${set(ins)} oifname "${nat.overload.interface}"`;
@@ -242,7 +246,8 @@ function pushNat(out, model) {
   for (const r of post) out.push(`nft add rule ip opr_nat post ${r}`);
   const own = new Set(Object.values(ifs).flatMap(i => M.addressesOf(i).map(a => a.ip)));
   const plen = M.addressesOf(ifs[outs[0]])[0]?.prefixLength ?? 24;
-  for (const ip of new Set((nat.static || []).map(s => s.outside))) if (!own.has(ip)) out.push(`ip addr add ${ip}/${plen} dev ${outs[0]}`);
+  const poolIps = (nat.dynamic || []).flatMap(d => { const pl = nat.pools?.[d.pool]; if (!pl) return []; const n = ip => ip.split(".").reduce((a, o) => a * 256 + +o, 0); return Array.from({length: n(pl.end) - n(pl.start) + 1}, (_, i) => { const v = n(pl.start) + i; return [v >>> 24, (v >>> 16) & 255, (v >>> 8) & 255, v & 255].join("."); }); });
+  for (const ip of new Set([...(nat.static || []).map(s => s.outside), ...poolIps])) if (!own.has(ip)) out.push(`ip addr add ${ip}/${plen} dev ${outs[0]}`);
 }
 
 function pushShaper(out, p, ifc) {

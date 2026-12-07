@@ -1,0 +1,78 @@
+{
+ "version": 1,
+ "name": "Routed ports on a Layer 3 switch",
+ "about": "SW is a Layer 3 switch. p1 and p2 are routed ports (no switchport): ordinary addressed interfaces outside the bridge, one toward host A and one toward host B. p3 and p4 are access ports in VLAN 10, bridged, with the SVI vlan10 as their gateway. SW routes between the routed ports and the SVI. In Linux the routed ports are plain interfaces of the namespace with an address; the bridge holds only p3 and p4.",
+ "nodes": [
+  {
+   "name": "A",
+   "kind": "host",
+   "ifaces": {
+    "eth0": "10.0.1.10/24"
+   },
+   "gw": "10.0.1.1"
+  },
+  {
+   "name": "B",
+   "kind": "host",
+   "ifaces": {
+    "eth0": "10.0.2.10/24"
+   },
+   "gw": "10.0.2.1"
+  },
+  {
+   "name": "C",
+   "kind": "host",
+   "ifaces": {
+    "eth0": "10.0.10.10/24"
+   },
+   "gw": "10.0.10.1"
+  },
+  {
+   "name": "D",
+   "kind": "host",
+   "ifaces": {
+    "eth0": "10.0.10.11/24"
+   },
+   "gw": "10.0.10.1"
+  },
+  {
+   "name": "SW",
+   "kind": "switch",
+   "vlans": {
+    "p3": {
+     "access": 10
+    },
+    "p4": {
+     "access": 10
+    }
+   },
+   "ifaces": {
+    "p1": "10.0.1.1/24",
+    "p2": "10.0.2.1/24",
+    "vlan10": "10.0.10.1/24"
+   }
+  }
+ ],
+ "links": [
+  [
+   "A:eth0",
+   "SW:p1",
+   1
+  ],
+  [
+   "B:eth0",
+   "SW:p2",
+   1
+  ],
+  [
+   "C:eth0",
+   "SW:p3",
+   1
+  ],
+  [
+   "D:eth0",
+   "SW:p4",
+   1
+  ]
+ ]
+}

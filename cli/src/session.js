@@ -357,6 +357,11 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       const words = {nat: ["NAT translation", "NAT translations"], arp: ["neighbor entry", "neighbor entries"], mac: ["MAC address entry", "MAC address entries"], counters: ["counter", "counters"], cdp: ["CDP neighbor", "CDP neighbors"], "cdp-counters": ["CDP counter set", "CDP counter sets"]}[what];
       return {out: `Cleared ${n} ${words[n === 1 ? 0 : 1]}.`, changed: "actions"};
     },
+    "session.clear-acl": ([name]) => {
+      if (!backend.clear) return {out: "% This backend keeps no live tables to clear."};
+      let n; try { n = backend.clear(s.device, "acl", name); } catch (e) { return {out: "% " + e.message}; }
+      return {out: `Cleared the match counters of ${n} rule${n === 1 ? "" : "s"}.`, changed: "actions"};
+    },
     "tools.ping": ([ip, options = ""]) => {
       const opt = {repeat: 1}, seen = new Set(), w = options.split(/\s+/).filter(Boolean);
       for (let k = 0; k < w.length; k += 2) {

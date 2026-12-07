@@ -66,7 +66,8 @@
         "config-if"
       ],
       "kinds": [
-        "router"
+        "router",
+        "switch"
       ],
       "syntax": "ip access-group NAME in",
       "args": {
@@ -85,7 +86,8 @@
         "config-if"
       ],
       "kinds": [
-        "router"
+        "router",
+        "switch"
       ],
       "syntax": "ip access-group NAME out",
       "args": {
@@ -101,7 +103,8 @@
         "config-if"
       ],
       "kinds": [
-        "router"
+        "router",
+        "switch"
       ],
       "syntax": "no ip access-group in",
       "handler": "acl.ungroup:in",
@@ -117,7 +120,8 @@
         "config-if"
       ],
       "kinds": [
-        "router"
+        "router",
+        "switch"
       ],
       "syntax": "no ip access-group out",
       "handler": "acl.ungroup:out",
@@ -392,5 +396,23 @@
     {"modes": ["config-acl"], "kinds": ["router", "switch"], "syntax": "no deny icmp SRC DST type TYPE", "args": {"SRC": "acl-endpoint", "DST": "acl-endpoint", "TYPE": "uint:0-255"}, "handler": "undo.acl-rule:deny/icmp-type", "help": {"no": "Undo a setting", "deny": "Delete the first rule written exactly like this", "SRC": "Sender, as in the rule", "DST": "Receiver, as in the rule"}},
     {"modes": ["config-acl"], "kinds": ["router", "switch"], "syntax": "no deny tcp SRC DST", "args": {"SRC": "acl-endpoint", "DST": "acl-endpoint"}, "handler": "undo.acl-rule:deny/tcp", "help": {"no": "Undo a setting", "deny": "Delete the first rule written exactly like this", "SRC": "Sender, as in the rule", "DST": "Receiver, as in the rule"}},
     {"modes": ["config-acl"], "kinds": ["router", "switch"], "syntax": "no deny tcp SRC DST established", "args": {"SRC": "acl-endpoint", "DST": "acl-endpoint"}, "handler": "undo.acl-rule:deny/tcp-est", "help": {"no": "Undo a setting", "deny": "Delete the first rule written exactly like this", "SRC": "Sender, as in the rule", "DST": "Receiver, as in the rule"}},
-    {"modes": ["config-acl"], "kinds": ["router", "switch"], "syntax": "no deny udp SRC DST", "args": {"SRC": "acl-endpoint", "DST": "acl-endpoint"}, "handler": "undo.acl-rule:deny/udp", "help": {"no": "Undo a setting", "deny": "Delete the first rule written exactly like this", "SRC": "Sender, as in the rule", "DST": "Receiver, as in the rule"}}]
+    {"modes": ["config-acl"], "kinds": ["router", "switch"], "syntax": "no deny udp SRC DST", "args": {"SRC": "acl-endpoint", "DST": "acl-endpoint"}, "handler": "undo.acl-rule:deny/udp", "help": {"no": "Undo a setting", "deny": "Delete the first rule written exactly like this", "SRC": "Sender, as in the rule", "DST": "Receiver, as in the rule"}},
+    {"modes": ["config-acl"], "kinds": ["router", "switch"], "args": {"SEQ": "uint:1-2147483647", "SRC": "acl-endpoint", "DST": "acl-endpoint"}, "syntax": "SEQ permit ip SRC DST", "handler": "acl.rule-seq:permit/ip", "help": {"SEQ": "Sequence number: where the rule goes (rules are checked in number order)", "permit": "Let matching packets through", "SRC": "Sender: any, an address, a prefix (tcp/udp: add :PORT or :LOW-HIGH)", "DST": "Receiver, written the same way", "ip": "Any IPv4 packet"}},
+    {"modes": ["config-acl"], "kinds": ["router", "switch"], "args": {"SEQ": "uint:1-2147483647", "SRC": "acl-endpoint", "DST": "acl-endpoint"}, "syntax": "SEQ permit icmp SRC DST", "handler": "acl.rule-seq:permit/icmp", "help": {"SEQ": "Sequence number: where the rule goes (rules are checked in number order)", "permit": "Let matching packets through", "SRC": "Sender: any, an address, a prefix (tcp/udp: add :PORT or :LOW-HIGH)", "DST": "Receiver, written the same way", "icmp": "ICMP (ping and errors)"}},
+    {"modes": ["config-acl"], "kinds": ["router", "switch"], "args": {"SEQ": "uint:1-2147483647", "SRC": "acl-endpoint", "DST": "acl-endpoint", "TYPE": "uint:0-255"}, "syntax": "SEQ permit icmp SRC DST type TYPE", "handler": "acl.rule-seq:permit/icmp-type", "help": {"SEQ": "Sequence number: where the rule goes (rules are checked in number order)", "permit": "Let matching packets through", "SRC": "Sender: any, an address, a prefix (tcp/udp: add :PORT or :LOW-HIGH)", "DST": "Receiver, written the same way", "type": "Only this ICMP type", "TYPE": "ICMP type number (8 = echo request, 0 = echo reply)"}},
+    {"modes": ["config-acl"], "kinds": ["router", "switch"], "args": {"SEQ": "uint:1-2147483647", "SRC": "acl-endpoint", "DST": "acl-endpoint"}, "syntax": "SEQ permit tcp SRC DST", "handler": "acl.rule-seq:permit/tcp", "help": {"SEQ": "Sequence number: where the rule goes (rules are checked in number order)", "permit": "Let matching packets through", "SRC": "Sender: any, an address, a prefix (tcp/udp: add :PORT or :LOW-HIGH)", "DST": "Receiver, written the same way", "tcp": "TCP"}},
+    {"modes": ["config-acl"], "kinds": ["router", "switch"], "args": {"SEQ": "uint:1-2147483647", "SRC": "acl-endpoint", "DST": "acl-endpoint"}, "syntax": "SEQ permit tcp SRC DST established", "handler": "acl.rule-seq:permit/tcp-est", "help": {"SEQ": "Sequence number: where the rule goes (rules are checked in number order)", "permit": "Let matching packets through", "SRC": "Sender: any, an address, a prefix (tcp/udp: add :PORT or :LOW-HIGH)", "DST": "Receiver, written the same way", "established": "Only segments with ACK or RST set (not the first SYN)"}},
+    {"modes": ["config-acl"], "kinds": ["router", "switch"], "args": {"SEQ": "uint:1-2147483647", "SRC": "acl-endpoint", "DST": "acl-endpoint"}, "syntax": "SEQ permit udp SRC DST", "handler": "acl.rule-seq:permit/udp", "help": {"SEQ": "Sequence number: where the rule goes (rules are checked in number order)", "permit": "Let matching packets through", "SRC": "Sender: any, an address, a prefix (tcp/udp: add :PORT or :LOW-HIGH)", "DST": "Receiver, written the same way", "udp": "UDP"}},
+    {"modes": ["config-acl"], "kinds": ["router", "switch"], "args": {"SEQ": "uint:1-2147483647", "SRC": "acl-endpoint", "DST": "acl-endpoint"}, "syntax": "SEQ deny ip SRC DST", "handler": "acl.rule-seq:deny/ip", "help": {"SEQ": "Sequence number: where the rule goes (rules are checked in number order)", "deny": "Drop matching packets and tell the sender (ICMP administratively prohibited)", "SRC": "Sender: any, an address, a prefix (tcp/udp: add :PORT or :LOW-HIGH)", "DST": "Receiver, written the same way", "ip": "Any IPv4 packet"}},
+    {"modes": ["config-acl"], "kinds": ["router", "switch"], "args": {"SEQ": "uint:1-2147483647", "SRC": "acl-endpoint", "DST": "acl-endpoint"}, "syntax": "SEQ deny icmp SRC DST", "handler": "acl.rule-seq:deny/icmp", "help": {"SEQ": "Sequence number: where the rule goes (rules are checked in number order)", "deny": "Drop matching packets and tell the sender (ICMP administratively prohibited)", "SRC": "Sender: any, an address, a prefix (tcp/udp: add :PORT or :LOW-HIGH)", "DST": "Receiver, written the same way", "icmp": "ICMP (ping and errors)"}},
+    {"modes": ["config-acl"], "kinds": ["router", "switch"], "args": {"SEQ": "uint:1-2147483647", "SRC": "acl-endpoint", "DST": "acl-endpoint", "TYPE": "uint:0-255"}, "syntax": "SEQ deny icmp SRC DST type TYPE", "handler": "acl.rule-seq:deny/icmp-type", "help": {"SEQ": "Sequence number: where the rule goes (rules are checked in number order)", "deny": "Drop matching packets and tell the sender (ICMP administratively prohibited)", "SRC": "Sender: any, an address, a prefix (tcp/udp: add :PORT or :LOW-HIGH)", "DST": "Receiver, written the same way", "type": "Only this ICMP type", "TYPE": "ICMP type number (8 = echo request, 0 = echo reply)"}},
+    {"modes": ["config-acl"], "kinds": ["router", "switch"], "args": {"SEQ": "uint:1-2147483647", "SRC": "acl-endpoint", "DST": "acl-endpoint"}, "syntax": "SEQ deny tcp SRC DST", "handler": "acl.rule-seq:deny/tcp", "help": {"SEQ": "Sequence number: where the rule goes (rules are checked in number order)", "deny": "Drop matching packets and tell the sender (ICMP administratively prohibited)", "SRC": "Sender: any, an address, a prefix (tcp/udp: add :PORT or :LOW-HIGH)", "DST": "Receiver, written the same way", "tcp": "TCP"}},
+    {"modes": ["config-acl"], "kinds": ["router", "switch"], "args": {"SEQ": "uint:1-2147483647", "SRC": "acl-endpoint", "DST": "acl-endpoint"}, "syntax": "SEQ deny tcp SRC DST established", "handler": "acl.rule-seq:deny/tcp-est", "help": {"SEQ": "Sequence number: where the rule goes (rules are checked in number order)", "deny": "Drop matching packets and tell the sender (ICMP administratively prohibited)", "SRC": "Sender: any, an address, a prefix (tcp/udp: add :PORT or :LOW-HIGH)", "DST": "Receiver, written the same way", "established": "Only segments with ACK or RST set (not the first SYN)"}},
+    {"modes": ["config-acl"], "kinds": ["router", "switch"], "args": {"SEQ": "uint:1-2147483647", "SRC": "acl-endpoint", "DST": "acl-endpoint"}, "syntax": "SEQ deny udp SRC DST", "handler": "acl.rule-seq:deny/udp", "help": {"SEQ": "Sequence number: where the rule goes (rules are checked in number order)", "deny": "Drop matching packets and tell the sender (ICMP administratively prohibited)", "SRC": "Sender: any, an address, a prefix (tcp/udp: add :PORT or :LOW-HIGH)", "DST": "Receiver, written the same way", "udp": "UDP"}},
+    {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "ip access-list extended NAME", "args": {"NAME": "acl-name"}, "handler": "acl.enter", "enter": "config-acl", "help": {"ip": "IPv4 settings", "access-list": "A packet filter: rules checked in sequence-number order, then an implicit deny", "extended": "Rules may match protocol, ports and both addresses", "NAME": "Name of the list (made if new)"}},
+    {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "ip access-list resequence NAME START STEP", "args": {"NAME": "acl-name", "START": "uint:1-2147483647", "STEP": "uint:1-2147483647"}, "handler": "acl.resequence", "help": {"ip": "IPv4 settings", "access-list": "Access lists", "resequence": "Renumber the rules of a list", "NAME": "List to renumber", "START": "Number of the first rule", "STEP": "Distance between rules"}},
+    {"modes": ["config-acl"], "kinds": ["router", "switch"], "syntax": "no SEQ", "args": {"SEQ": "uint:1-2147483647"}, "handler": "acl.no-seq", "help": {"no": "Undo a setting", "SEQ": "Delete the rule with this sequence number (as `show access-lists` prints it)"}},
+    {"modes": ["config-acl"], "kinds": ["router", "switch"], "syntax": "remark TEXT", "undo": "`no SEQ` deletes a note by its sequence number", "args": {"TEXT": "line-text"}, "handler": "acl.remark", "help": {"remark": "A note kept with the list (numbered lists)", "TEXT": "One line of text"}},
+    {"modes": ["config-acl"], "kinds": ["router", "switch"], "syntax": "SEQ remark TEXT", "undo": "`no SEQ` deletes it by its sequence number", "args": {"SEQ": "uint:1-2147483647", "TEXT": "line-text"}, "handler": "acl.remark", "help": {"SEQ": "Sequence number of the note", "remark": "A note kept with the list (numbered lists)", "TEXT": "One line of text"}}
+  ]
 }

@@ -2,6 +2,7 @@
 // cli/test/roundtrip.test.js replays this for every device of every spec in the repository.
 
 import {numberedRuleText} from "./classic.js";
+import {acl as aclMod} from "./engine-modules.js";
 import * as M from "./model.js";
 import {formatVlanList, prefixToMask} from "./types.js";
 
@@ -101,6 +102,7 @@ export function configLines(model, {kind, ports}) {
 
   const nat = M.services(model).nat;
   if (nat) {
+    for (const [pn, pl] of Object.entries(nat.pools || {})) out.push(`ip nat pool ${pn} ${pl.start} ${pl.end} netmask ${prefixToMask(pl.prefix)}`);
     if (nat.overload && !nat.overload.acl) out.push(`ip nat inside source overload${nat.overload.src ? " " + nat.overload.src : ""}`);
     for (const s of nat.static || []) out.push(`ip nat inside source static ${s.proto ? `${s.proto} ${s.inside} ${s.insidePort !== undefined ? `${s.insidePort} ` : ""}${s.outside}${s.outsidePort !== undefined ? ` ${s.outsidePort}` : ""}` : `${s.inside} ${s.outside}`}`);
     out.push("!");
@@ -114,6 +116,7 @@ export function configLines(model, {kind, ports}) {
     out.push(`interface ${name}`);
     if (ifc) {
       if (kind !== "switch" && /^.+\.\d+$/.test(name)) out.push(` encapsulation dot1q ${name.split(".").pop()}`);   // the VLAN is in the name here; the line is what a student trained on IOS looks for
+      if (ifc["openpacketrouter:routed"]) out.push(" no switchport");
       for (const a of M.addressesOf(ifc)) out.push(` ip address ${a.ip} ${prefixToMask(a.prefixLength)}`);   // address and mask, as students type it
       if (M.dhcpClientOf(ifc)) out.push(" ip address dhcp");
       for (const a of M.addressesOf6(ifc)) out.push(` ipv6 address ${a.ip}/${a.prefixLength}`);
@@ -202,10 +205,14 @@ export function configLines(model, {kind, ports}) {
   // (it then permits everything until the list is created), so replaying this text in order works.
   const acls = M.services(model).acl;
   if (acls) for (const [name, rules] of Object.entries(acls.lists)) {
-    if (/^\d+$/.test(name)) out.push(...(rules.length ? rules.map(r => `access-list ${name} ${numberedRuleText(name, r)}`) : [`access-list ${name}`]), "!");
-    else out.push(`ip access-list ${name}`, ...rules.map(r => ` ${ruleText(r)}`), "!");
+    // A list whose numbers are not the plain 10, 20, 30, ... (after `NN permit`, `no NN` or a resequence) is written as a block with its numbers,
+    // which replays to the same list; a numbered list in that state uses the block form too.
+    const seqs = aclMod.effectiveSeqs(rules) || [], plain = !rules.some(r => r.seq !== undefined) || seqs.every((n, i) => n === (i + 1) * 10);
+    if (/^\d+$/.test(name) && plain) out.push(...(rules.length ? rules.map(r => `access-list ${name} ${numberedRuleText(name, r)}`) : [`access-list ${name}`]), "!");
+    else out.push(`ip access-list ${/^\d+$/.test(name) ? "extended " : ""}${name}`, ...rules.map((r, i) => ` ${plain ? "" : seqs[i] + " "}${r.remark !== undefined ? "remark " + r.remark : ruleText(r)}`), "!");
   }
 
+  for (const d of nat?.dynamic || []) out.push(`ip nat inside source list ${d.acl} pool ${d.pool}${d.overload ? " overload" : ""}`, "!");
   if (nat?.overload?.acl) out.push(`ip nat inside source list ${nat.overload.acl} interface ${nat.overload.interface} overload`, "!");
   const routes = M.staticList(model);
   for (const r of routes) out.push(`ip route ${r.prefix.split("/")[0]} ${prefixToMask(+r.prefix.split("/")[1])} ${r.nextHop}${r.distance !== undefined ? " " + r.distance : ""}`);
