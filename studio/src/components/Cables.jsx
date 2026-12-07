@@ -87,7 +87,7 @@ export function SerialDialog() {
         <span><b>{end(k).node}:{end(k).port}</b>{k === "a" ? " (first end)" : ""}</span></label>)}
       {has ? <p className="sa-note">{d.node}:{d.port} already has a clock rate of {has} bit/s.</p>
         : <><label className="sa-clock">Optional clock rate for {d.node}:{d.port} (bit/s)<input name="clock" inputMode="numeric" value={clock} onChange={e => setClock(e.target.value)} aria-label="Clock rate in bits per second" /></label>
-          <p className="sa-note">Teaching model: the serial link stays down until the DCE end has a clock rate.</p></>}
+          <p className="sa-note">The serial link stays down until the DCE end has a clock rate.</p></>}
       <p className="sa-note">Configure addresses on the devices after cabling.</p>
     </div>
     <div className="sa-actions"><button type="submit" className="on" data-act="connect">Connect</button><button type="button" onClick={closePicker}>Cancel</button></div>

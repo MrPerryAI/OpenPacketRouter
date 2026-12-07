@@ -113,6 +113,9 @@ async function showGuide(ex, spec, revision) {
 }
 
 export const showErrors = list => set({errors: list});
+const networkProblem = ({path, message}) => `The network file has a problem at ${path}: ${message}`;
+const actionsProblem = ({path, message}) => `The actions file has a problem at ${path}: ${message}`;
+const fileTypeHelp = "That file is not a project, network file or actions file. Choose a .opr, .json or .yaml file.";
 
 let loading = false;
 let loadRevision = 0, replacementRequest = 0, projectId, savedProject;
@@ -129,9 +132,9 @@ export function answerReplacement(proceed) {
 /** Show a spec. Problems with the spec or the actions are listed instead of thrown. */
 export function load(spec, actions = [], name = "", options = {}) {
   const v = validateSpec(spec);
-  const errs = v.errors.map(e => `spec ${e.path}: ${e.message}`);
-  if (v.ok) for (const e of validateActions(actions, spec).errors) errs.push(`actions ${e.path}: ${e.message}`);
-  showErrors(errs.concat(v.warnings.map(w => `warning: spec ${w.path}: ${w.message}`)));
+  const errs = v.errors.map(networkProblem);
+  if (v.ok) for (const e of validateActions(actions, spec).errors) errs.push(actionsProblem(e));
+  showErrors(errs.concat(v.warnings.map(w => `Warning: ${networkProblem(w)}`)));
   if (!v.ok) return false;
   stop();
   loading = true;
@@ -170,7 +173,7 @@ export function fileToProject(text, {includeId = false} = {}) {
   try { data = JSON.parse(input); }
   catch {
     try { data = parseYaml(input); }
-    catch (error) { throw new Error(`Expected a JSON project or a JSON or YAML spec. ${error.message}`); }
+    catch (error) { throw new Error(`${fileTypeHelp} ${error.message}`); }
   }
   const bundled = isRecord(data) && Object.hasOwn(data, "format") &&
     (data.format === PROJECT_FORMAT || Object.hasOwn(data, "spec") || !Object.hasOwn(data, "nodes"));
@@ -178,10 +181,10 @@ export function fileToProject(text, {includeId = false} = {}) {
   if (bundled && data.version !== PROJECT_VERSION) throw new Error("Unsupported project file version.");
   const {spec, actions, layout} = bundled ? data : {spec: data, actions: [], layout: null};
   const v = validateSpec(spec);
-  if (!v.ok) throw new Error(`Invalid spec at ${v.errors[0].path}. ${v.errors[0].message}`);
+  if (!v.ok) throw new Error(networkProblem(v.errors[0]));
   if (bundled) {
     const a = validateActions(actions, spec);
-    if (!a.ok) throw new Error(`Invalid actions at ${a.errors[0].path}. ${a.errors[0].message}`);
+    if (!a.ok) throw new Error(actionsProblem(a.errors[0]));
     if (!validLayout(layout, spec)) throw new Error("Invalid layout. Each device needs finite x and y coordinates.");
   }
   const project = {spec, actions, layout};
@@ -217,9 +220,9 @@ function openProjectContents(text, name, {actionsText, fromFile = false} = {}) {
   let script = actions;
   if (actionsText != null) {   // a plain spec opened together with the actions file that sits beside it
     try { script = JSON.parse(actionsText); }
-    catch (error) { throw new Error(`The actions file is not valid JSON. ${error.message}`); }
+    catch (error) { throw new Error(`The actions file could not be read: ${error.message}`); }
     const v = validateActions(script, spec);
-    if (!v.ok) throw new Error(`Invalid actions at ${v.errors[0].path}. ${v.errors[0].message}`);
+    if (!v.ok) throw new Error(actionsProblem(v.errors[0]));
   }
   return replaceProject("Open project", () => load(spec, script, name, {layout, id, fromFile}));
 }
@@ -369,10 +372,12 @@ async function openFile(file, apply) {
 }
 export const openProjectFile = file => openFile(file, openProjectContents);
 export const openSpecFile = file => openFile(file, (text, name) => {
-  const spec = parseData(text, name);
+  let spec;
+  try { spec = parseData(text, name); }
+  catch (error) { throw new Error(`${fileTypeHelp} ${error.message}`); }
   const v = validateSpec(spec);
-  if (!v.ok) return showErrors(v.errors.map(e => `spec ${e.path}: ${e.message}`));
-  return replaceProject("Open spec", () => load(spec, [], name));
+  if (!v.ok) return showErrors(v.errors.map(networkProblem));
+  return replaceProject("Open network file", () => load(spec, [], name));
 });
 export async function openActionsFile(file) {
   set({actionsMsg: ""});
@@ -381,10 +386,10 @@ export async function openActionsFile(file) {
     const actions = parseData(await readFile(file), file.name);
     if (revision !== loadRevision || !state.spec) return;
     const v = validateActions(actions, state.spec);
-    if (!v.ok) return showErrors(v.errors.map(e => `actions ${e.path}: ${e.message}`));
+    if (!v.ok) return showErrors(v.errors.map(actionsProblem));
     showErrors([]);
     if (rebuildLive(actions)) set({actionsMsg: `${actions.length} action${actions.length === 1 ? "" : "s"} loaded`});
-  } catch (err) { if (revision === loadRevision) showErrors([`${file.name}: ${err.message}`]); }
+  } catch (err) { if (revision === loadRevision) showErrors([`The actions file could not be read: ${file.name}: ${err.message}`]); }
 }
 export const chooseLab = i => {
   const ex = state.examples[+i];
@@ -556,9 +561,9 @@ export function moveNode(name, p, save = true) {
 /** Apply an edited spec if the spec validator accepts it; otherwise show why and change nothing. Actions that no longer fit are dropped. */
 export function edit(spec, actions = state.actions, keepSessions = false, cut) {
   const v = validateSpec(spec);
-  if (!v.ok) { showErrors(v.errors.map(e => `spec ${e.path}: ${e.message}`)); return false; }
+  if (!v.ok) { showErrors(v.errors.map(networkProblem)); return false; }
   const kept = actions.filter(a => validateActions([a], spec).ok), dropped = actions.length - kept.length;
-  showErrors(v.warnings.map(w => `warning: spec ${w.path}: ${w.message}`).concat(dropped ? [`${dropped} action(s) no longer fit this network and were removed`] : []));
+  showErrors(v.warnings.map(w => `Warning: ${networkProblem(w)}`).concat(dropped ? [`${dropped} action(s) no longer fit this network and were removed`] : []));
   const pos = {}; for (const n of spec.nodes) pos[n.name] = state.pos[n.name] || freeSpot();
   if (!keepSessions) for (const console of state.sessions.values()) disposeConsole(console);
   else for (const [name, console] of state.sessions) if (!spec.nodes.some(n => n.name === name)) { disposeConsole(console); state.sessions.delete(name); }   // a device that was removed takes its console with it
@@ -940,7 +945,7 @@ function armConsoleIdle(c) {
 function greet(c) { if (c.cli.greeting) c.log += c.cli.greeting + "\n"; }
 export function windowConsole(name) {
   if (!state.sessions.has(name)) {
-    const c = {cli: deviceCli(name), log: `${name} console: the OpenPacketRouter CLI. Type ? for help, use Ctrl+Space or Complete for command completion, and use | json after a show command. Drag the title bar to move this window.\n\n`, at: 0};
+    const c = {cli: deviceCli(name), log: "", at: 0};
     listenConsole(c);
     greet(c);
     state.sessions.set(name, c);

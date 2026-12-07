@@ -28,10 +28,10 @@ test("JSON and YAML specs open with an empty script and automatic or remembered 
 
 test("malformed projects fail with a reason before they can replace work", () => {
   const file = JSON.parse(projectToFile(project));
-  assert.throws(() => fileToProject("{ broken"), /Expected a JSON project/);
+  assert.throws(() => fileToProject("{ broken"), /That file is not a project, network file or actions file/);
   assert.throws(() => fileToProject(JSON.stringify({...file, version: 9})), /Unsupported project file version/);
-  assert.throws(() => fileToProject(JSON.stringify({...file, spec: {nodes: []}})), /Invalid spec.*links/);
-  assert.throws(() => fileToProject(JSON.stringify({...file, actions: [{do: "ping", src: "Z", dst: "10.0.0.2"}]})), /Invalid actions.*no node/);
+  assert.throws(() => fileToProject(JSON.stringify({...file, spec: {nodes: []}})), /The network file has a problem at.*links/);
+  assert.throws(() => fileToProject(JSON.stringify({...file, actions: [{do: "ping", src: "Z", dst: "10.0.0.2"}]})), /The actions file has a problem at.*no node/);
   assert.throws(() => fileToProject(JSON.stringify({...file, layout: {A: {x: "10", y: 20}}})), /Invalid layout/);
   assert.throws(() => fileToProject(JSON.stringify({...file, layout: {...project.layout, C: null}})), /Invalid layout/);
 });

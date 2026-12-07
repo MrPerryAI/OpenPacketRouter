@@ -29,13 +29,14 @@ marked "the network running on its own"). The lab's scripted actions start once 
   network, and the lab's scripted actions then run again.
 - **Simulation**: the **same** network, paused. **Forward** at the newest frame moves it exactly one event (control traffic such as spanning-tree
   hellos is an event too); **Auto-play** steps at an interval; **Back** revisits frames that were already captured without running anything again.
-  Add PDU puts a PDU on the paused network and it **stays in flight**: each Forward moves the whole network one step, so the PDU goes one hop at a
+  **Send a packet** puts a packet on the paused network and it **stays in flight**: each Forward moves the whole network one step, so the packet goes one hop at a
   time among the spanning-tree, routing and ARP traffic, the map shows where it is, and its result (✔ or ✘) is recorded when it ends. Switch to
   Realtime and everything in flight finishes at clock speed. (A console `ping` or `traceroute` streams in Simulation mode and holds that console until it ends; Ctrl-Shift-6 stops it.) Switching modes keeps the network, its time and its history.
-- The event list keeps the newest 10,000 frames and says how many older ones were dropped. Frames older than the newest 1,500, and frames in a
+- The event list keeps the newest 10,000 frames and says how many earlier frames are no longer listed. Frames older than the newest 1,500, and frames in a
   burst such as a broadcast storm, keep their line but not their device tables. The **Inspector** shows, for the frame you selected, what the
   sender and the receiver do at each layer (Ethernet, ARP, IPv4, ICMP, UDP, TCP, DHCP, DNS, spanning tree ...). Protocols that ride directly in the IP
   payload (ICMP, OSPF, VRRP) are shown as layer 3 cards "carried in IP", not as transport or application layers; only TCP and UDP get a layer 4 card.
+  Expand **Raw frame (JSON)** to see the recorded fields.
 - The console, the Config tab, the Desktop and the device panel read this one network, so `show` always reflects the current time. Routers and
   switches log events to their console as they happen (`logging console`, `show logging`, `terminal monitor`, `debug ...`).
 
@@ -92,9 +93,8 @@ Open **Topology devices and ports** below the map controls to read the device li
 
 ![Three devices, cabled, with the edit form open](img/studio/5-editor.png)
 
-**Save spec** and **Save YAML** download the network, **Open spec...** loads one again (JSON or YAML). **Save actions** and
-**Open actions...** do the same for the list of actions. **Share link** copies a link that holds the whole network and its actions, so a teacher can send a lab to students without a file (big networks are refused with a message; send a saved spec instead). Studio also keeps an autosave in the browser; **Restore autosave** brings it
-back. If the browser blocks storage, everything else still works.
+Under **Export**, use **Network file (JSON)** or **Network file (YAML)** to download the network, or **Actions file (JSON)** to download the list of actions.
+**Open network file…** and **Open actions file…** load those files again. **Share link** copies a link that opens the network and its actions. If the network is too large to share as a link, use **Save project** and share the file. **Restore autosave…** brings back a project saved in this browser.
 
 ## 6. The student guide
 
@@ -143,8 +143,8 @@ switch are one tab stop: use Left and Right (Home and End on the tab strips) to 
 
 ## Import an action script
 
-Open a JSON or YAML network with **Open spec…**, then choose its script with
-**Open actions…**. Studio confirms how many actions it loaded and starts a new
+Under **Export**, choose **Open network file…** to open a JSON or YAML network. Then choose its script with
+**Open actions file…**. Studio confirms how many actions it loaded and starts a new
 run from the beginning with that script. The Actions panel lists the scheduled
 actions. Let the Realtime clock run or use **+10 s** or **+60 s** to advance the
 clock and see the results.
@@ -152,10 +152,9 @@ clock and see the results.
 ## Save and recover a Studio project
 
 **Save project** writes one `<name>.opr` file with the network spec, actions, and map positions (the file is JSON; the older `.opr-project.json` name still opens).
-**Open project…** reads a `.opr` file and also accepts a standalone JSON or YAML spec. Use **Save spec**,
-**Save YAML**, and **Save actions** when you need individual files.
+**Open project…** reads a `.opr` file and also accepts a standalone JSON or YAML network file. Use **Export** when you need individual network or actions files.
 
-**New blank**, the example picker, and opening a project or spec ask before replacing unsaved changes.
+**New**, the example picker, and opening a project or network file ask before replacing unsaved changes.
 **Restore autosave…** asks the same question when you select a recovery point. The confirmation opens
 with focus on **Cancel**. Press Escape to keep working on the current project. The confirmation tracks
 changes since the last project load or successful **Save project**. Starting or opening a project clears
@@ -202,7 +201,7 @@ In the playback bar, beside **Realtime** and **Simulation** (in both modes, and 
 device address from the map's devices. Select **Send test packet** to send one
 ping. The destination list includes IPv4 and usable IPv6 addresses, including
 addresses learned automatically. Link-local IPv6 is offered when the source
-can reach the target on a directly connected cable. Use **Add PDU** under
+can reach the target on a directly connected cable. Use **Send a packet** under
 **Actions** for UDP, TCP, or HTTP.
 
 In Realtime, a ping finishes as the clock runs. In Simulation, select

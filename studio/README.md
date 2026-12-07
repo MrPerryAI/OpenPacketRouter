@@ -33,23 +33,23 @@ Use `base: "./"` paths, so `dist/` works from any folder or URL.
 - **Cables**: the *Cables* palette (Auto, Straight, Crossover, Fiber, Serial, Console) enters cable mode (Esc leaves it). Clicking a device opens a port picker listing all its ports (used ones greyed with what they connect to, ports of the wrong media disabled with a tooltip, plus an add-port row); after the first pick a rubber band follows the mouse. Auto skips the pickers and takes the right cable and next free ports. Serial asks which end is DCE and offers an optional clock rate. In this teaching model, the serial link stays down until a clock rate is configured on the DCE interface. Console joins a PC to a router or switch (no packets; the PC's Desktop gets a Terminal tool). Clicking a cable only selects it: an info card shows its ends, type, delay and state (with the reason when it is down) and offers Unplug/Replug, Change cable type and Delete. Spec fields follow the cable contract (`opts.cable`, `dce`, `consoles`, `media`, `clockRate`); the red port lights and the card's reason come from the engine's `linkStatus()` through `linkState()` in `src/cables.js`. Parallel cables fan out by link index, so they never jump.
 - **Console**: double-click a device (or "Open console" in its panel) for the project's CLI (`cli/`, Apache-2.0) on
   that device: `R1>`, `enable`, `configure terminal`, `interface eth1`, `R1(config-if)#`. Words abbreviate to any
-  unique prefix, `?` lists what can come next, Tab completes, ↑/↓ recall history, Ctrl+Z ends configuration, `do`
+  unique prefix, `?` lists what can come next, Ctrl+Space or **Complete** completes commands, ↑/↓ recall history, Ctrl+Z ends configuration, `do`
   runs a show command from configuration mode, and `| json`, `| include`, `| exclude` filter show output. Show
   commands read the tables at the current frame. Configuration edits the spec through the CLI's engine backend and
   the network runs again; a change the spec check refuses is reported with its reason. `shutdown` on an interface
   unplugs its cable, and `ping` and `traceroute` add their frames to the player. Each device you open gets its own tab (own history and mode); ✕ on a tab closes it. Commands: see `cli/README.md` and
   `docs/cli-design.md`.
 
-- **Topology editor**: *New blank* starts an empty project in one click. The toolbar above the map adds a switch, router, host or server at factory defaults: choose the device, then click the map where it goes (Esc cancels). As a teaching model, router ports start administratively down with no IP address. Enable each port explicitly with `no shutdown`. Hosts and servers start with their primary NIC in DHCP mode. The *Cables* palette joins two devices without assigning addresses; the *Delete* tool removes a cable or a device (with its
+- **Topology editor**: *New* starts an empty project. The toolbar above the map adds a switch, router, host or server at factory defaults: choose the device, then click the map where it goes (Esc cancels). As a teaching model, router ports start administratively down with no IP address. Enable each port explicitly with `no shutdown`. Hosts and servers start with their primary NIC in DHCP mode. The *Cables* palette joins two devices without assigning addresses; the *Delete* tool removes a cable or a device (with its
   cables); *Select* is the usual mode. The device panel has an *Edit* form: hostname (cables follow a rename),
   interface addresses (`10.0.0.1/24` or `dhcp`), default gateway, and for a switch the VLAN of each port (`10` for
   access, `trunk 10,20 native 1`). Every edit goes through the same spec validator as `openpacketrouter check`; one it
   refuses is reported with its path and nothing changes. Actions that no longer fit the network are dropped.
   The pure edit functions live in `src/editor.js`.
-- **Save and export**: *Save spec* downloads the network as spec JSON (what the editor and the console changed),
-  *Save actions* the actions; *Open spec…* reads such a file back. Every change is also autosaved in the browser's
-  storage (a failure to save is ignored); *Restore autosave* appears in the header when one exists. *Share link* copies a link with the network, its actions and the map layout deflated into the URL hash (no server; opening it restores everything, a link over 32,000 characters is refused with a message). *Save YAML* downloads the spec as YAML;
-  *Open spec…* and *Open actions…* read `.yaml`/`.yml` as well as JSON.
+- **Save and export**: *Save project* saves the network, actions and layout together. The *Export* menu offers downloads
+  as *Network file (JSON)*, *Network file (YAML)* and *Actions file (JSON)*. *Open network file…* and *Open actions file…*
+  accept JSON and YAML (`.yaml` or `.yml`). *Restore autosave…* appears in the header when a browser autosave exists.
+  *Share link* copies a link with the network, actions and map layout. Studio shows a message if the link exceeds 32,000 characters.
 
 - **Feature panels** (in the device panel, at the current frame): RIP and RIPng routes (RIPng frames get their own filter); OSPF neighbors, interfaces and routes;
   NAT translations with time left; ACL rules with **hit counts** (Studio counts them: it wraps each router's ACL check

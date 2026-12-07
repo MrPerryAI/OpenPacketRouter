@@ -122,7 +122,7 @@ try {
   const forward = page.getByRole("group", {name: "Step through the run"}).getByRole("button", {name: "Capture, forward to the next frame"});
   const keyboardCli = async (dialog, input, label) => {
     const complete = dialog.getByRole("button", {name: "Complete", exact: true});
-    const hint = dialog.getByText("Ctrl+Space completes commands.", {exact: true});
+    const hint = dialog.getByText("Type ? for help. Ctrl+Space completes commands.", {exact: true});
     check(await hint.isVisible() && (await input.getAttribute("aria-describedby")) === (await hint.getAttribute("id")) &&
       await input.getAttribute("aria-keyshortcuts") === "Control+Space", `${label}: named command field exposes its visible completion hint`);
     const hintColor = await controlContrast(hint);
@@ -189,7 +189,7 @@ try {
 
   // From an empty project, build and cable a network using only the keyboard.
   {
-    await tabTo(page.getByRole("button", {name: "New blank", exact: true}));
+    await tabTo(page.getByRole("button", {name: "New", exact: true}));
     await page.keyboard.press("Enter");
     const editor = page.getByRole("toolbar", {name: "Topology editor"});
     const host = editor.getByRole("button", {name: "+ Host", exact: true});
@@ -266,7 +266,7 @@ try {
       nodes: document.querySelectorAll("#map .node").length, cables: document.querySelectorAll("#map path.cable").length,
       specNodes: S.spec.nodes.length, specLinks: S.spec.links.length, steps: S.sim.steps.length, actions: document.querySelectorAll("#actions li[data-action]").length,
       wantActions: S.actions.length, errors: document.querySelector("#errors").hidden ? "" : document.querySelector("#errors").textContent}; });
-    check(r.nodes === r.specNodes && r.cables === r.specLinks && r.actions === r.wantActions && r.steps > 0 && (!r.errors || (lab === "cables-lab" && /^warning: .*stays down\)$/.test(r.errors))),   // the cables lab deliberately has a wrong cable: a warning, shown
+    check(r.nodes === r.specNodes && r.cables === r.specLinks && r.actions === r.wantActions && r.steps > 0 && (!r.errors || (lab === "cables-lab" && /^Warning: The network file has a problem at .*stays down\)$/.test(r.errors))),   // the cables lab deliberately has a wrong cable: a warning, shown
       `${lab}: draws ${r.nodes} devices, ${r.cables} cables, runs ${r.actions} actions`, `${r.steps} frames${r.errors ? "; " + r.errors : ""}`);
     const q = await page.evaluate(() => { const st = window.studio.S.sim.steps; const filt = [...document.querySelectorAll("#filters input[data-kind]")].map(x => x.dataset.kind);
       return {badDesc: st.filter(x => /undefined|NaN|\[object|\?\?/.test(x.desc || "")).map(x => x.desc).slice(0, 2), noDesc: st.filter(x => !x.desc).length,
@@ -454,7 +454,7 @@ try {
   await page.evaluate(() => window.studio.load({version: 1, name: "Empty", nodes: [], links: []}));
   placedCount = 0;
   await page.click("#newBlank");
-  check(await page.evaluate(() => window.studio.S.spec.nodes.length === 0 && window.studio.S.spec.links.length === 0) && /Blank project/.test(await page.textContent("#toolHint")), "New blank starts an empty project in one click");
+  check(await page.evaluate(() => window.studio.S.spec.nodes.length === 0 && window.studio.S.spec.links.length === 0) && /Blank project/.test(await page.textContent("#toolHint")), "New starts an empty project in one click");
   await page.click('[data-add="router"]'); await page.keyboard.press("Escape");
   check(await page.evaluate(() => window.studio.S.tool === "select" && !window.studio.S.placing) && await page.$$eval("#map .node", n => n.length) === 0, "choosing a device places nothing until the map is clicked; Esc cancels");
   await page.click('[data-add="router"]');
@@ -667,9 +667,10 @@ try {
   check(await page.evaluate(() => !window.studio.S.dirty && !window.studio.S.autosaves.some(a => a.label === "Saved net")), "a plain load does not create an autosave");
   await page.evaluate(() => { const c = URL.createObjectURL; URL.createObjectURL = b => { window.lastBlob = b; return c.call(URL, b); };
     document.addEventListener("click", e => { if (e.target.download) window.lastName = e.target.download; }, true); });
-  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#saveSpec")]);
+  await page.getByText("Export", {exact: true}).click();
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", {name: "Network file (JSON)", exact: true}).click()]);
   const saved = await page.evaluate(() => window.lastBlob.text());
-  check(dl.suggestedFilename() === "saved-net.spec.json" && JSON.parse(saved).nodes.length === 2, "Save spec downloads the network as JSON", dl.suggestedFilename());
+  check(dl.suggestedFilename() === "saved-net.spec.json" && JSON.parse(saved).nodes.length === 2, "Network file (JSON) downloads the network as JSON", dl.suggestedFilename());
   await page.evaluate(() => window.studio.load({version: 1, name: "Other", nodes: [], links: []}));
   await page.setInputFiles("#specFile", {name: "saved.json", mimeType: "application/json", buffer: Buffer.from(saved)});
   await page.waitForFunction(() => window.studio.S.spec.nodes.length === 2);
@@ -708,9 +709,9 @@ try {
   check(await page.inputValue("#examples") === labBefore && JSON.stringify(await snapshot()) === JSON.stringify(project), "cancelling an example switch preserves the project and lab selection");
 
   await page.setInputFiles("#specFile", {name: "replacement.json", mimeType: "application/json", buffer: Buffer.from(saved)});
-  await replace.getByRole("button", {name: "Open spec"}).waitFor();
+  await replace.getByRole("button", {name: "Open network file"}).waitFor();
   await replace.getByRole("button", {name: "Cancel"}).click();
-  check(JSON.stringify(await snapshot()) === JSON.stringify(project), "cancelling Open spec preserves actions and layout");
+  check(JSON.stringify(await snapshot()) === JSON.stringify(project), "cancelling Open network file preserves actions and layout");
 
   await page.click("#restore");
   await recovery.waitFor();
@@ -808,9 +809,10 @@ try {
   await page.evaluate(() => { const c = URL.createObjectURL; URL.createObjectURL = b => { window.lastBlob = b; return c.call(URL, b); }; });
   // YAML: save the network as YAML and open it again
   await page.evaluate(() => { window.studio.load({version: 1, name: "Yaml net", nodes: [{name: "SW1", kind: "switch"}, {name: "PC1", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}], links: [["PC1:eth0", "SW1:p1"]]}); });
-  const [dly] = await Promise.all([page.waitForEvent("download"), page.click("#saveYaml")]);
+  await page.getByText("Export", {exact: true}).click();
+  const [dly] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", {name: "Network file (YAML)", exact: true}).click()]);
   const ytext = await page.evaluate(() => window.lastBlob.text());
-  check(dly.suggestedFilename() === "yaml-net.spec.yaml" && /"name": "SW1"/.test(ytext), "Save YAML downloads the network as YAML", dly.suggestedFilename());
+  check(dly.suggestedFilename() === "yaml-net.spec.yaml" && /"name": "SW1"/.test(ytext), "Network file (YAML) downloads the network as YAML", dly.suggestedFilename());
   await page.evaluate(() => window.studio.load({version: 1, name: "Other", nodes: [], links: []}));
   await page.setInputFiles("#specFile", {name: "net.yaml", mimeType: "text/yaml", buffer: Buffer.from(ytext)});
   await page.waitForFunction(() => window.studio.S.spec.nodes.length === 2);
@@ -828,14 +830,14 @@ try {
   for (const [format, specText] of [["json", JSON.stringify(importSpec)], ["yaml", importYaml]]) {
     const name = `import.${format}`;
     await page.setInputFiles("#specFile", {name, mimeType: `text/${format}`, buffer: Buffer.from(specText)});
-    if (format === "yaml") await replace.getByRole("button", {name: "Open spec"}).click();
+    if (format === "yaml") await replace.getByRole("button", {name: "Open network file"}).click();
     await page.waitForFunction(name => window.studio.S.name === name, name);
     await page.setInputFiles("#actionsFile", {name: "ping.actions.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(script))});
     await page.waitForFunction(() => window.studio.S.actions.length === 2);
     check(await page.locator('#actionsMsg[role="status"]').textContent() === "2 actions loaded" &&
       await page.locator('#actions [data-scheduled="2"]').count() === 1 &&
       !/No actions yet/.test(await page.textContent("#actions")),
-      `${format}: Open actions announces the count and lists both scheduled actions`);
+      `${format}: Open actions file announces the count and lists both scheduled actions`);
     await page.click("#ff60");
     check(await page.locator("#actions li[data-action]").count() === 2 &&
       await page.evaluate(() => window.studio.S.sim.steps.some(s =>
@@ -1059,7 +1061,7 @@ try {
   const vload = async (specFile, actionsFile) => page.evaluate(([sp, ac]) => { const ok = window.studio.load(sp, ac, "t"); return {ok, errors: document.querySelector("#errors").hidden ? "" : document.querySelector("#errors").textContent}; },
     [vfile(specFile), actionsFile ? vfile(actionsFile) : []]);
   let r6 = await vload("ipv6/ipv6-lab.json", "ipv6/ipv6-lab.actions.json");
-  check(r6.ok && !/spec /.test(r6.errors), "IPv6 lab loads and runs", r6.errors.slice(0, 120));
+  check(r6.ok && !/The network file has a problem at/.test(r6.errors), "IPv6 lab loads and runs", r6.errors.slice(0, 120));
   const kinds6 = await page.$$eval("#filters input[data-kind]", i => i.map(x => x.dataset.kind));
   check(kinds6.includes("icmp6") && kinds6.includes("ndp"), "IPv6 frames get their own filters (ICMPv6, IPv6 ND)", kinds6.join(","));
   check((await page.$$eval("#events li", l => l.map(x => x.textContent)).catch(() => [])).some(t => /neighbor solicitation/.test(t)) ||
@@ -1069,7 +1071,7 @@ try {
   check(/IPv6 addresses/.test(dev6) && /2001:db8:1::a/.test(dev6) && /IPv6 neighbors/.test(dev6), "device panel lists IPv6 addresses and neighbors");
   // IPv6 router advertisements and SLAAC (validate/ipv6/ipv6-ra)
   r6 = await vload("ipv6/ipv6-ra.json", "ipv6/ipv6-ra.actions.json");
-  check(r6.ok && !/spec /.test(r6.errors), "IPv6 RA/SLAAC lab loads and runs", r6.errors.slice(0, 120));
+  check(r6.ok && !/The network file has a problem at/.test(r6.errors), "IPv6 RA/SLAAC lab loads and runs", r6.errors.slice(0, 120));
   check((await page.$$eval("#filters input[data-kind]", i => i.map(x => x.dataset.kind))).includes("ra"), "RS/RA frames get their own filter");
   check(await page.evaluate(() => window.studio.S.sim.steps.some(st => /router advertisement: prefix/.test(st.desc)) && window.studio.S.sim.steps.some(st => /router solicitation/.test(st.desc))), "router solicitation and advertisement are named in playback");
   const slaacHost = await page.evaluate(() => { const S = window.studio.S; return S.spec.nodes.find(n => n.slaac).name; });
@@ -1084,29 +1086,29 @@ try {
   check(/DHCP snooping/.test(snoop) && /trusted/.test(snoop) && /server messages dropped/.test(snoop), "switch panel shows DHCP snooping trusted ports and drop counts");
 
   const rl = await vload("netem/loss.json", "netem/loss.actions.json");
-  check(rl.ok && !/spec /.test(rl.errors), "lossy-cable spec loads", rl.errors.slice(0, 120));
+  check(rl.ok && !/The network file has a problem at/.test(rl.errors), "lossy-cable spec loads", rl.errors.slice(0, 120));
   check(await page.$$eval("#map path.cable.lossy", l => l.length) >= 1, "a lossy cable is drawn dotted");
   check((await page.$$eval("#actions li small", l => l.map(x => x.textContent))).some(t => /lost on a lossy cable/.test(t)), "the action list counts frames a lossy cable dropped");
 
   const rh = await vload("tcp/tcp-http.json", "tcp/tcp-http.actions.json");
-  check(rh.ok && !/spec /.test(rh.errors), "HTTP spec loads", rh.errors.slice(0, 120));
+  check(rh.ok && !/The network file has a problem at/.test(rh.errors), "HTTP spec loads", rh.errors.slice(0, 120));
   check(await page.evaluate(() => window.studio.S.sim.steps.some(st => /\(GET \//.test(st.desc))), "an HTTP GET request is named in the frame description");
 
   const rs = await vload("services/syslog-lan.json", "services/syslog-lan.actions.json");
-  check(rs.ok && !/spec /.test(rs.errors), "syslog lab loads", rs.errors.slice(0, 120));
+  check(rs.ok && !/The network file has a problem at/.test(rs.errors), "syslog lab loads", rs.errors.slice(0, 120));
   await page.evaluate(() => { window.studio.select("LOG"); });
   const svcPanel = await page.textContent("#device");
   check(/Services/.test(svcPanel) && /Syslog receiver/.test(svcPanel), "a server's panel lists its syslog receiver", svcPanel.slice(0, 80));
 
   const rn = await vload("services/ntp-lan.json", "services/ntp-lan.actions.json");
-  check(rn.ok && !/spec /.test(rn.errors), "NTP lab loads", rn.errors.slice(0, 120));
+  check(rn.ok && !/The network file has a problem at/.test(rn.errors), "NTP lab loads", rn.errors.slice(0, 120));
   await page.evaluate(() => { window.studio.select("LOG"); window.studio.goto && window.studio.goto(window.studio.S.sim.steps.length); });
   const ntpPanel = await page.textContent("#device");
   const nm = /NTP server \(UDP 123\) at stratum (\d+): (\d+) client quer/.exec(ntpPanel);
   check(nm && +nm[2] > 0, "the NTP server's panel shows its stratum and a query count above 0", ntpPanel.slice(0, 120));
 
   const rw = await vload("tcp/tcp-window.json", "tcp/tcp-window.actions.json");
-  check(rw.ok && !/spec /.test(rw.errors), "TCP window spec loads", rw.errors.slice(0, 120));
+  check(rw.ok && !/The network file has a problem at/.test(rw.errors), "TCP window spec loads", rw.errors.slice(0, 120));
   check(await page.evaluate(() => window.studio.S.sim.steps.some(st => /window \d+ B/.test(st.desc))), "TCP segments name the receiver's advertised window");
   check(await page.evaluate(() => window.studio.S.sim.steps.some(st => /window 0 B \(full/.test(st.desc))), "a zero window is called out in the frame description");
   const tcpSpec = JSON.parse(fs.readFileSync(path.join(root, "examples/tcp/spec.json"), "utf8"));
@@ -1136,7 +1138,7 @@ try {
 
   const rv = await page.evaluate(([sp, ac]) => { const ok = window.studio.load(sp, ac, "t"); return {ok, errors: document.querySelector("#errors").hidden ? "" : document.querySelector("#errors").textContent}; },
     [vfile("vrrp/vrrp-preempt.net"), [{do: "wait", seconds: 8}, {do: "ping", src: "H1", dst: "10.0.0.254"}, {do: "link", end: "R1:eth0", up: false}, {do: "wait", seconds: 8}, {do: "ping", src: "H1", dst: "10.0.0.254"}]]);
-  check(rv.ok && !/spec /.test(rv.errors), "VRRP spec loads", rv.errors.slice(0, 120));
+  check(rv.ok && !/The network file has a problem at/.test(rv.errors), "VRRP spec loads", rv.errors.slice(0, 120));
   await page.evaluate(() => { window.studio.select("R1"); window.studio.goto(window.studio.S.sim.steps.length - 1); });
   check(await page.evaluate(() => window.studio.S.sim.steps.some(st => /VRRP advert vrid/.test(st.desc))), "VRRP adverts are named in playback");
   check(await page.$$eval("#filters input[data-kind]", i => i.some(x => x.dataset.kind === "vrrp")), "VRRP frames get a filter checkbox");
@@ -1149,24 +1151,24 @@ try {
   const vp = await page.textContent("#device");
   check(/VRRP/.test(vp) && /MASTER/.test(vp), "after the master is cut, the backup router shows MASTER; a VRRP router's panel shows its group state", vp.slice(0, 100));
   const rng = await page.evaluate(sp => { const ok = window.studio.load(sp, [{do: "wait", seconds: 45}], "t"); return {ok, errors: document.querySelector("#errors").hidden ? "" : document.querySelector("#errors").textContent}; }, vfile("ripng/ripng-chain.json"));
-  check(rng.ok && !/spec /.test(rng.errors), "RIPng spec loads", rng.errors.slice(0, 120));
+  check(rng.ok && !/The network file has a problem at/.test(rng.errors), "RIPng spec loads", rng.errors.slice(0, 120));
   await page.evaluate(() => { window.studio.select("R2"); window.studio.goto(window.studio.S.sim.steps.length - 1); });
   check(await page.evaluate(() => window.studio.S.sim.steps.some(st => /RIPng response, \d+ route/.test(st.desc))), "RIPng messages are named in playback");
   check(await page.$$eval("#filters input[data-kind]", i => i.some(x => x.dataset.kind === "ripng")), "RIPng frames get a filter checkbox");
   check(/RIPng routes/.test(await page.textContent("#device")), "RIPng routes panel on a RIPng router");
 
   const ro = await vload("ospf/ospf-areas.net");
-  check(ro.ok && !/spec /.test(ro.errors), "OSPF areas spec loads", ro.errors.slice(0, 120));
+  check(ro.ok && !/The network file has a problem at/.test(ro.errors), "OSPF areas spec loads", ro.errors.slice(0, 120));
   await page.evaluate(() => window.studio.select("R2"));
   const osp = await page.textContent("#device");
   check(/Area border router/.test(osp) && /inter-area/.test(osp) && /0\.0\.0\.1/.test(osp), "OSPF panel marks the ABR, shows areas and inter-area routes");
   const rg = await vload("ospf/ospf-ranges.net");
-  check(rg.ok && !/spec /.test(rg.errors), "OSPF ranges spec loads", rg.errors.slice(0, 120));
+  check(rg.ok && !/The network file has a problem at/.test(rg.errors), "OSPF ranges spec loads", rg.errors.slice(0, 120));
   const abr = await page.evaluate(() => window.studio.S.spec.nodes.find(n => n.ospf && n.ospf.ranges && n.ospf.ranges.length).name);
   await page.evaluate(n => window.studio.select(n), abr);
   check(/area range \(discard\)/.test(await page.textContent("#device")), "OSPF panel shows the area range's discard route on the ABR");
   const rr = await page.evaluate(sp => { const ok = window.studio.load(sp, [{do: "wait", seconds: 60}], "t"); return {ok, errors: document.querySelector("#errors").hidden ? "" : document.querySelector("#errors").textContent}; }, vfile("ospf/ospf-redist.net"));
-  check(rr.ok && !/spec /.test(rr.errors), "OSPF redistribution spec loads", rr.errors.slice(0, 120));
+  check(rr.ok && !/The network file has a problem at/.test(rr.errors), "OSPF redistribution spec loads", rr.errors.slice(0, 120));
   await page.evaluate(() => { window.studio.goto(window.studio.S.sim.steps.length - 1); window.studio.select("R1"); });
   const o1 = await page.textContent("#device");
   check(/OSPF database, area 0\.0\.0\.1/.test(o1) && /OSPF database, AS external/.test(o1), "an OSPF router's panel groups its database by area and lists external LSAs", o1.slice(0, 80));
@@ -1214,7 +1216,7 @@ try {
   await page.click("#step");
   await page.click(".packet-token.current", {force: true});
   check(await page.$$eval(".pdu", d => d.length) === 1 && /Ethernet/.test(await page.textContent('.pdu .layer[data-layer="2"]')), "clicking an envelope opens the inspector with an Ethernet layer card");
-  check(await page.$$eval(".pdu .layer", d => d.length) >= 3 && /Raw fields/.test(await page.textContent(".pdu")), "the inspector shows its layers and the raw fields");
+  check(await page.$$eval(".pdu .layer", d => d.length) >= 3 && /Raw frame \(JSON\)/.test(await page.textContent(".pdu")), "the inspector shows its layers and the raw fields");
   await page.click(".pdu-close");
   check(await page.$$eval(".pdu", d => d.length) === 0, "the inspector closes");
   const token = page.getByRole("button", {name: /^Inspect frame 1, .+/}).and(page.locator(".packet-token.current"));
@@ -1469,14 +1471,14 @@ try {
   // Simulation authoring
   await fxLab("routed-lan-dns");
   await page.locator("#pduBox summary").click();
-  check(await page.locator("#pduAdd").isEnabled(), "Add PDU is enabled when two devices have addresses");
+  check(await page.locator("#pduAdd").isEnabled(), "Send a packet is enabled when two devices have addresses");
   const nBefore = await page.evaluate(() => window.studio.S.actions.length);
   await page.selectOption("#pduSrc", "PC1"); await page.selectOption("#pduProto", "udp"); await page.fill("#pduPort", "53");
   await page.click("#pduAdd");
   const added = await page.evaluate(() => window.studio.S.actions.at(-1));
-  check(await page.evaluate(() => window.studio.S.actions.length) === nBefore + 1 && added.do === "udp" && added.src === "PC1" && added.port === 53, "Add PDU appends a UDP action", JSON.stringify(added));
+  check(await page.evaluate(() => window.studio.S.actions.length) === nBefore + 1 && added.do === "udp" && added.src === "PC1" && added.port === 53, "Send a packet appends a UDP action", JSON.stringify(added));
   await page.selectOption("#pduProto", "http"); await page.click("#pduAdd");
-  check((await page.evaluate(() => window.studio.S.actions.at(-1))).http === "/", "Add PDU: HTTP appends a TCP action with a GET");
+  check((await page.evaluate(() => window.studio.S.actions.at(-1))).http === "/", "Send a packet: HTTP appends a TCP action with a GET");
   await fxShot("authoring-add-pdu.png");
   await page.locator("#eventBox summary").click();
   await page.selectOption("#evKind", "down"); await page.fill("#evAt", "30"); await page.click("#evAdd");
@@ -1528,7 +1530,7 @@ try {
   await page.click(".pdu-close");
   await fxLab("loop-no-stp");
   await page.evaluate(() => window.studio.advance(4));   // the storm keeps going: the ring buffer drops its oldest frames and says so
-  check(await page.evaluate(() => window.studio.S.sim.dropped > 0 && window.studio.S.sim.steps.length <= 10000) && await page.locator("#capNotice").isVisible() && /older frames were dropped/.test(await page.locator("#capNotice").innerText()), "Capture: when the ring buffer drops older frames a visible notice says so");
+  check(await page.evaluate(() => window.studio.S.sim.dropped > 0 && window.studio.S.sim.steps.length <= 10000) && await page.locator("#capNotice").isVisible() && /earlier frames are no longer listed/.test(await page.locator("#capNotice").innerText()), "Capture: when the ring buffer drops older frames a visible notice says so");
   await fxShot("capture-cap-notice.png");
   // a tiny quiet network: after a successful ping nothing is pending, so a very short wait puts no frame on a cable
   // (a longer wait, or one after a failed ping, would catch the network's own frames: it keeps running while it waits)
@@ -1704,7 +1706,7 @@ try {
   const n0 = await page.evaluate(() => window.studio.S.sim.actions.length);
   await page.evaluate(() => window.studio.addPdu({src: "H1", dst: "10.3.0.10", proto: "ping"}));
   const p0 = await page.evaluate(n => { const S = window.studio.S, a = S.sim.actions[n]; return {pending: a.pending, result: a.result, row: document.querySelector(`#actions li[data-action="${n}"]`).dataset.pending, t: S.clock.t, running: S.clock.running}; }, n0);
-  check(p0.pending === true && p0.result === null && p0.row === "1" && !p0.running, "Add PDU in Simulation: the PDU is in flight (no result yet) and the network stays paused");
+  check(p0.pending === true && p0.result === null && p0.row === "1" && !p0.running, "Send a packet in Simulation: the PDU is in flight (no result yet) and the network stays paused");
   const reached = () => page.evaluate(n => window.studio.S.sim.steps.some(s => s.action === n && s.to === "H3"), n0);
   await page.click("#step");
   check(await page.evaluate(n => window.studio.S.sim.actions[n].pending, n0) && !await reached(), "after one Forward the PDU has not reached its destination");
@@ -1852,7 +1854,7 @@ try {
     const ph = page; await ph.setViewportSize({width: w, height: h});
     await ph.goto(BASE + "?lab=switch-hardware"); await ph.waitForFunction(() => document.body.dataset.ready === "1");
     const overflow = () => ph.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-    check(await overflow() <= 0 && await ph.locator("details.project-menu summary").isVisible(), `${w} px: the project buttons fold into one Project menu and the page does not scroll sideways`, String(await overflow()));
+    check(await overflow() <= 0 && await ph.locator(".project-menu").getByText("Project", {exact: true}).isVisible(), `${w} px: the project buttons fold into one Project menu and the page does not scroll sideways`, String(await overflow()));
     await ph.evaluate(() => window.studio.setMode("sim")); await ph.waitForSelector("#simEvents");
     check(await overflow() <= 0 && await ph.locator("#simEvents").evaluate(el => el.scrollWidth >= el.clientWidth), `${w} px: the Simulation table stays inside its own scrolling box`, String(await overflow()));
     await ph.evaluate(() => window.studio.setMode("realtime"));

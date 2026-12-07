@@ -8,9 +8,9 @@ function LossControl({S}) {
   const ends = S.spec ? S.spec.links.flatMap(l => l.slice(0, 2)) : [];
   const [cable, setCable] = useState(""), [n, setN] = useState("3");
   const value = ends.includes(cable) ? cable : ends[0] || "";
-  const off = !ends.length ? "Cable the network first: there is no cable end to lose a segment on." : !hasTcpAction(S) ? "There is no TCP action to act on. Add one first (Add PDU with TCP or HTTP, or a browser request): the loss is armed just before the first TCP action." : "";
+  const off = !ends.length ? "Cable the network first: there is no cable end to lose a segment on." : !hasTcpAction(S) ? "Send a TCP or HTTP packet, or make a browser request first. The loss applies to the first TCP action." : "";
   return <details id="lossBox" className="lossbox"><summary>Lose one segment</summary>
-    <p className="hint">Arms a one-time loss before the first TCP action: the Nth data segment leaving this cable end is lost on arrival.</p>
+    <p className="hint">Drop the Nth data segment sent from this cable end, once.</p>
     <label>Cable end <select id="lossCable" value={value} disabled={!!off} onChange={e => setCable(e.target.value)}>{ends.map((r, i) => <option key={i} value={r}>{r}</option>)}</select></label>
     <label>Data segment <input id="lossN" type="number" min="1" max="999" value={n} disabled={!!off} onChange={e => setN(e.target.value)} /></label>
     <button id="lossAdd" type="button" disabled={!!off} title={off || undefined} onClick={() => addLoss(value, n)}>Add to actions</button>
@@ -37,7 +37,7 @@ export function TestBadge() { return <b className="test-badge">This test</b>; }
 export function QuickPing({S}) {
   const {nodes, from, targets, dst, setSrc, setDst} = useTestEndpoints(S, true);
   const why = nodes.length < 2 ? "Add two devices with IP interfaces to send a ping." :
-    !dst ? "Choose a source with an addressed destination." : "";
+    !dst ? "Pick a destination that has an IP address." : "";
   return <>
     <form className="quick-test" aria-label="Quick ping" onSubmit={e => {
       e.preventDefault();
@@ -60,21 +60,20 @@ export function QuickPing({S}) {
   </>;
 }
 
-/** "Add PDU": one test packet from a device to another, appended to the actions and run. */
+/** Send a packet from one device to another and record it in Actions. */
 function PduControl({S}) {
   const [proto, setProto] = useState("ping"), [port, setPort] = useState("80"), [path, setPath] = useState("/");
   const {nodes, from, targets, dst, setSrc, setDst} = useTestEndpoints(S, proto === "ping");
   const off = nodes.length < 2 ? "Add two devices with IP interfaces to send a test." :
-    !dst ? proto === "ping" ? "Choose a source with an addressed destination." : "Choose a destination with an IPv4 address for this protocol." : "";
+    !dst ? proto === "ping" ? "Pick a destination that has an IP address." : "Choose a destination with an IPv4 address for this protocol." : "";
   const needsPort = proto !== "ping", pick = p => { setProto(p); setPort(p === "http" ? "80" : p === "udp" ? "53" : "80"); };
-  return <details id="pduBox" className="lossbox authoring"><summary>Add PDU</summary>
-    <p className="hint">Sends one test packet. It is added to the actions, run, and played back like any other.</p>
+  return <details id="pduBox" className="lossbox authoring"><summary>Send a packet</summary>
     <label>From <select id="pduSrc" value={from ? from.name : ""} disabled={!from} onChange={e => setSrc(e.target.value)}>{nodes.map(n => <option key={n.name}>{n.name}</option>)}</select></label>
     <label>To <select id="pduDst" value={dst ? dst.key : ""} disabled={!!off} onChange={e => setDst(e.target.value)}>{targets.map(t => <option key={t.key} value={t.key}>{t.dev} ({t.ip})</option>)}</select></label>
     <label>Protocol <select id="pduProto" value={proto} onChange={e => pick(e.target.value)}>{PROTOS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
     {needsPort && <label>Port <input id="pduPort" type="number" min="1" max="65535" value={port} disabled={!!off} onChange={e => setPort(e.target.value)} /></label>}
     {proto === "http" && <label>Path <input id="pduPath" value={path} disabled={!!off} onChange={e => setPath(e.target.value)} /></label>}
-    <button id="pduAdd" type="button" disabled={!!off} title={off || undefined} onClick={() => addPdu({src: from.name, dst: dst.ip, destination: dst.dev, proto, port, path})}>Add to actions</button>
+    <button id="pduAdd" type="button" disabled={!!off} title={off || undefined} onClick={() => addPdu({src: from.name, dst: dst.ip, destination: dst.dev, proto, port, path})}>Send</button>
     {off && <p className="why-off" id="pduWhy" role="note">{off}</p>}
   </details>;
 }
@@ -86,7 +85,7 @@ function EventControl({S}) {
   const value = ends.includes(end) ? end : ends[0] || "", from = lastActionEnd(S);
   const off = kind !== "wait" && !ends.length ? "Cable the network first: there is no cable end to take down." : "";
   return <details id="eventBox" className="lossbox authoring"><summary>Scheduled event</summary>
-    <p className="hint">Wait, or take a cable end down or up at a time. Events run in order after the actions above (the last one ends at t = {+from.toFixed(2)} s).</p>
+    <p className="hint">The last action ends at t = {+from.toFixed(2)} s.</p>
     <label>Event <select id="evKind" value={kind} onChange={e => setKind(e.target.value)}><option value="down">Link down</option><option value="up">Link up</option><option value="wait">Wait</option></select></label>
     {kind === "wait" ? <label>Seconds <input id="evSecs" type="number" min="0.1" step="any" value={secs} onChange={e => setSecs(e.target.value)} /></label> : <>
       <label>Cable end <select id="evEnd" value={value} disabled={!!off} onChange={e => setEnd(e.target.value)}>{ends.map((r, i) => <option key={i} value={r}>{r}</option>)}</select></label>
@@ -116,6 +115,10 @@ function StartTimes({S}) {
   </details>;
 }
 
+export function captureNotice(sim) {
+  return `${sim.dropped.toLocaleString("en-US")} earlier frames are no longer listed. Studio keeps the newest ${sim.steps.length.toLocaleString("en-US")}. Cut a cable or stop the loop to keep fewer frames.`;
+}
+
 export function Actions() {
   const S = useStore(), sim = S.sim, st = sim && sim.steps[S.step];
   return <section>
@@ -142,8 +145,8 @@ export function Actions() {
       })}
       {sim && sim.scheduled > 0 && <li className="hint" data-scheduled={sim.scheduled}>{sim.scheduled} scripted action{sim.scheduled === 1 ? "" : "s"} still to start:
         {" "}{sim.waiting.map(w => `${label(w.action)} ${w.at !== null ? `at t = ${secs(w.at)} s` : w.i === 0 ? `at t = ${secs(sim.scriptStart)} s (once the network has settled)` : "after the one before it ends"}`).join("; ")}.</li>}
-      {sim && sim.dropped > 0 && <li className="hint">{sim.dropped.toLocaleString("en-US")} older frames were dropped from the ring buffer (it keeps the newest {sim.steps.length.toLocaleString("en-US")}).</li>}
     </ol>
+    {sim && sim.dropped > 0 && <p className="hint">{captureNotice(sim)}</p>}
     <StartTimes S={S} />
     <PduControl S={S} />
     <EventControl S={S} />

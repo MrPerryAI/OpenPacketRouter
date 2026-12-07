@@ -1,6 +1,7 @@
 import {useEffect, useId, useRef, useState} from "react";
 import {consoleEnter, consoleComplete, consoleHelp, consoleHistory, consolePrompt, windowConsole, runDeviceAction, runCli, cliSupports, cliState, configureDevice, getState} from "../../store.js";
 import {httpResponse} from "../../../../engine/src/tcp.js";
+import {ConsoleBanner} from "../Console.jsx";
 import {Why} from "./Config.jsx";
 
 // ---------------------------------------------------------------- the Command Prompt: host commands go to the device's own CLI
@@ -33,7 +34,7 @@ export function Terminal({n, cli = false, label}) {
   useEffect(() => { out.current.scrollTop = out.current.scrollHeight; }, [output]);
   const issue = () => { if (cli) consoleEnter(value, n.name); else { const output = promptCommand(n.name, value); setHistory(old => old + n.name + "> " + value + "\n" + output + "\n\n"); } setValue(""); };
   return <div className="dw-terminal"><header>{label || (cli ? "Device CLI" : "Command Prompt")}<span>{n.name}</span></header>
-    <pre ref={out}>{output || (cli ? "" : HOST_HELP)}</pre>
+    <pre ref={out}>{cli ? <><ConsoleBanner id={hint} device={n.name} />{output}</> : output || HOST_HELP}</pre>
     <form onSubmit={e => { e.preventDefault(); issue(); }}><b>{cli ? consolePrompt(c) : n.name + ">"}</b><input type={c?.cli.hiddenInput ? "password" : "text"} readOnly={!!(c?.cli.closed || c?.lookupTimer)} placeholder={c?.cli.closed ? "Press Enter to start a session" : undefined} autoComplete="off" spellCheck={false} aria-label={cli ? "CLI command" : "Prompt command"} aria-describedby={cli ? hint : undefined} aria-keyshortcuts={cli ? "Control+Space" : undefined} value={value} onChange={e => setValue(e.target.value)} onKeyDown={e => {
       if (!cli || c.cli.authenticating || c.cli.closed || c.lookupTimer) return;
       if (canComplete && e.key === " " && e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
@@ -50,10 +51,7 @@ export function Terminal({n, cli = false, label}) {
         setValue("");
       }
     }} />
-      {cli && <>
-        <button type="button" className="cli-complete" disabled={!canComplete} onClick={complete}>Complete</button>
-        <span className="cli-hint" id={hint}>Ctrl+Space completes commands.</span>
-      </>}
+      {cli && <button type="button" className="cli-complete" disabled={!canComplete} onClick={complete}>Complete</button>}
     </form></div>;
 }
 

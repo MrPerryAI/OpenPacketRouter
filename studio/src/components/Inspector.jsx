@@ -79,8 +79,8 @@ export default function Inspector() {
       <Processing st={st} spec={S.spec} />
       <h3>Why this frame was sent</h3>
       <div className="pdu-why">{notes.length ? <ul>{notes.map((e, i) => <li key={i} className={e.node === st.from ? "mine" : ""}><span className="who">{e.node}</span> {e.detail}</li>)}</ul>
-        : <p>{prev && prev.t === st.t && prev.from === st.from ? "Same decision as the frame before: the device sent it out of another port at the same moment." : "The engine recorded no decision text for this frame."}</p>}</div>
-      <details className="pdu-raw"><summary>Raw fields</summary>
+        : <p>{prev && prev.t === st.t && prev.from === st.from ? "Same decision as the frame before: the device sent it out of another port at the same moment." : "No decision was recorded for this frame."}</p>}</div>
+      <details className="pdu-raw"><summary>Raw frame (JSON)</summary>
         <pre>{st.frame ? JSON.stringify(st.frame, null, 2) : "(no frame recorded)"}</pre></details>
     </div>
   </aside>;

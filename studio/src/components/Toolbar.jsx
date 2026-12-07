@@ -28,6 +28,29 @@ function FileButton({id, buttonId, children, onFile, onOpen, accept = ".json,.ya
   </>;
 }
 
+function ExportMenu() {
+  const menu = useRef(null), summary = useRef(null);
+  const close = () => {
+    menu.current.open = false;
+    summary.current.focus();
+  };
+  return <details className="export-menu" ref={menu} onKeyDown={e => {
+    if (e.key !== "Escape" || !menu.current.open) return;
+    e.preventDefault();
+    e.stopPropagation();
+    close();
+  }}>
+    <summary className="file" ref={summary}>Export</summary>
+    <div className="export-files">
+      <button id="saveSpec" type="button" onClick={() => { saveSpec(); close(); }}>Network file (JSON)</button>
+      <button id="saveYaml" type="button" onClick={() => { saveYaml(); close(); }}>Network file (YAML)</button>
+      <button id="saveActions" type="button" onClick={() => { saveActions(); close(); }}>Actions file (JSON)</button>
+      <FileButton id="specFile" onFile={file => { close(); openSpecFile(file); }}>Open network file…</FileButton>
+      <FileButton id="actionsFile" onFile={file => { close(); openActionsFile(file); }}>Open actions file…</FileButton>
+    </div>
+  </details>;
+}
+
 function ProjectDialog({replacement, autosaves, close}) {
   const dialog = useRef(null), cancel = useRef(null);
   useLayoutEffect(() => {
@@ -64,17 +87,15 @@ export default function Toolbar() {
   const [showRecovery, setShowRecovery] = useState(false);
   const openRecovery = () => { refreshAutosaves(); setShowRecovery(true); };
   const files = <>
-    <button id="newBlank" title="Start an empty project: no devices, no cables" onClick={newBlankProject}>New blank</button>
+    <button id="newBlank" title="Start an empty project" onClick={newBlankProject}>New</button>
     <FileButton id="projectFile" buttonId="openProject" accept=".opr,.json,.yaml,.yml,application/json" onFile={openProjectFile}
       onOpen={typeof window.oprDesktop?.openProject === "function" ? openDesktopProject : undefined}>Open project…</FileButton>
     <button id="saveProject" disabled={!S.spec || S.savingProject} onClick={saveProject}>Save project</button>
+    <div className="share-tools">
+      <button id="share" title="Copy a link that opens this network and its actions" onClick={shareLink}>Share link</button>
+      <ExportMenu />
+    </div>
     <button id="restore" aria-haspopup="dialog" hidden={!S.autosaves.length} onClick={openRecovery}>Restore autosave…</button>
-    <FileButton id="specFile" onFile={openSpecFile}>Open spec…</FileButton>
-    <button id="saveSpec" title="Download this network as spec JSON" onClick={saveSpec}>Save spec</button>
-    <button id="saveYaml" title="Download this network as spec YAML" onClick={saveYaml}>Save YAML</button>
-    <button id="saveActions" title="Download the actions as JSON" onClick={saveActions}>Save actions</button>
-    <button id="share" title="Copy a link that opens this network and its actions (no server involved)" onClick={shareLink}>Share link</button>
-    <FileButton id="actionsFile" onFile={openActionsFile}>Open actions…</FileButton>
   </>;
   return <header className="bar">
     <h1>OpenPacketRouter <span>Studio</span></h1>

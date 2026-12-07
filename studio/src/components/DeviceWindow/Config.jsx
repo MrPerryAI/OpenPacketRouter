@@ -64,7 +64,7 @@ function Interface({n, p, run}) {
       <Field label="IPv4 address / prefix" value={n.ifaces?.[p.name]} placeholder="10.0.0.1/24, or dhcp" apply={v => change(v ? "ip address " + v : "no ip address")}/>
       {n.kind !== "switch" ? <Field label="IPv6 address / prefix" value={n.ifaces6?.[p.name]} placeholder="2001:db8:1::1/64" action="Apply IPv6" apply={v => change(v ? "ipv6 address " + v : "no ipv6 address")}
         extra={n.ifaces6?.[p.name] ? <button type="button" onClick={() => change("no ipv6 address")}>Remove</button> : null}/>
-        : <p className="dw-note">IPv6 addresses are not available on a switch's VLAN interfaces in this engine.</p>}</>}
+        : <p className="dw-note">IPv6 addresses cannot be set on a switch's VLAN interfaces here.</p>}</>}
     <div className="dw-setting"><span>Administrative state{shutdown ? " (shut down)" : ""}</span>
       <button disabled={!!shutOff} title={shutOff || undefined} onClick={() => change(shutdown ? "no shutdown" : "shutdown")}>{shutdown ? "Bring up" : "Shut down"}</button></div>
     <Why>{shutOff}</Why></>;

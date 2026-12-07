@@ -283,3 +283,8 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 ### Studio lab guides
 
 - Lab guides describe Studio controls, device consoles, and what to look for in Actions and Simulation. Terminal recipes remain in the Markdown guides and are hidden in Studio.
+
+### Studio file controls and help text
+
+- The **Export** menu groups individual network and actions files. **New**, **Open project…**, **Save project**, and **Share link** stay together.
+- Studio explains missing earlier frames outside the numbered actions, keeps field paths in file errors, and uses shorter instructions for packet sending, the inspector, cables, and the console.

@@ -37,7 +37,7 @@ export function Legend({S}) {
 
 function Player({S}) {
   const n = S.sim ? S.sim.steps.length : 0, vis = n ? S.sim.steps.filter(st => shown(S, st)).length : 0;
-  const counter = n ? `frame ${S.step + 1} / ${n}${S.sim.dropped ? ` (${S.sim.dropped.toLocaleString("en-US")} older dropped)` : ""}${vis < n ? ` (${vis} shown)` : ""}` : "no frames";
+  const counter = n ? `frame ${S.step + 1} / ${n}${vis < n ? ` (${vis} shown)` : ""}` : "no frames";
   const c = S.clock;
   return <div className="player">
     <ModeSwitch mode={S.mode} />

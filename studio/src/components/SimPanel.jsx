@@ -3,7 +3,7 @@
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {useStore, stop, browse, shown, togglePlay, stepForward, stepBack, toStart, setFilter, setAllFilters, jumpToKind, setSimInterval, inspectStep, fastForward, isFollowedFrame} from "../store.js";
 import {KINDS, kindName, pktVar} from "../constants.js";
-import {TestBadge} from "./ActionsPanel.jsx";
+import {TestBadge, captureNotice} from "./ActionsPanel.jsx";
 
 const ROW = 28;   // px: every table row (frame or group header) has this height, which is what makes the list cheap to virtualize
 const rowKey = it => it.head ? it.key : String(it.i);
@@ -16,7 +16,7 @@ export function SimControls({S, lead}) {
   const [jump, setJump] = useState("");
   const jk = kinds.includes(jump) ? jump : kinds[0] || "";
   const st = S.sim && S.sim.steps[S.step];
-  const pos = n ? `${S.step + 1} / ${n}${S.sim.dropped ? ` · ${S.sim.dropped.toLocaleString("en-US")} older dropped` : ""}${vis < n ? ` · ${vis} shown` : ""}` : "no frames";
+  const pos = n ? `${S.step + 1} / ${n}${vis < n ? ` · ${vis} shown` : ""}` : "no frames";
   return <div className="player sim-controls">
     {lead}
     <span className="seg-group" role="group" aria-label="Step through the run">
@@ -39,10 +39,10 @@ export function SimControls({S, lead}) {
   </div>;
 }
 
-/** Shown whenever the recording stopped at its frame cap: playback and counts would otherwise just end early without saying why. */
+/** Explain why earlier frames are missing from playback. */
 export function CapNotice({S}) {
   if (!S.sim || !S.sim.dropped) return null;
-  return <p id="capNotice" className="cap-notice" role="status"><b>{S.sim.dropped.toLocaleString("en-US")} older frames were dropped.</b> The list keeps the newest {S.sim.steps.length.toLocaleString("en-US")} (a bounded ring buffer), so earlier events can no longer be revisited. Very busy traffic such as a switching loop fills it quickly: cut a cable or turn on spanning tree to record the whole run.</p>;
+  return <p id="capNotice" className="cap-notice" role="status">{captureNotice(S.sim)}</p>;
 }
 
 export function SimFilters({S}) {
