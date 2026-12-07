@@ -15,7 +15,7 @@ PC> ping 10.0.0.2
 PC> show interfaces
 ```
 
-- `ping 10.0.0.2`: A single ping fits easily: works.
+- `ping 10.0.0.2`: A single ping fits in the queue and reaches SERVER.
 - `show interfaces`: The shaping rate, burst and queue limit on the PC's port.
 
 ## What to expect
@@ -25,7 +25,11 @@ PC> show interfaces
 
 ## Change something
 
-Try a larger queue on the PC’s cable. Switch to **Simulation**. In the **Lab** picker, choose a different lab, then return to **A 1 Mbit bottleneck**. Before advancing, enter configuration mode on PC, select `interface eth0`, and enter `shape rate 1mbit burst 3000 limit 20000`. Step through the bursts again and compare how many frames reach SERVER. The cable rate stays at 1 Mbit/s.
+Increase the queue size and compare the two runs.
+
+1. Switch to **Simulation**. Choose another lab in the **Lab** picker, then reopen **A 1 Mbit bottleneck** to reset the run.
+2. Before stepping forward, open PC's CLI. In configuration mode, select `interface eth0` and enter `shape rate 1mbit burst 3000 limit 20000`.
+3. Step through both UDP bursts again. Compare the queue-full decisions and how many frames reach SERVER. The link still runs at 1 Mbit/s.
 
 ## Run it from a terminal
 

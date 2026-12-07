@@ -668,8 +668,8 @@ try {
   check(await page.evaluate(() => !window.studio.S.dirty && !window.studio.S.autosaves.some(a => a.label === "Saved net")), "a plain load does not create an autosave");
   await page.evaluate(() => { const c = URL.createObjectURL; URL.createObjectURL = b => { window.lastBlob = b; return c.call(URL, b); };
     document.addEventListener("click", e => { if (e.target.download) window.lastName = e.target.download; }, true); });
-  await page.getByText("Export", {exact: true}).click();
-  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", {name: "Network file (JSON)", exact: true}).click()]);
+  await page.getByText("Network and actions files", {exact: true}).click();
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", {name: "Download network (JSON)", exact: true}).click()]);
   const saved = await page.evaluate(() => window.lastBlob.text());
   check(dl.suggestedFilename() === "saved-net.spec.json" && JSON.parse(saved).nodes.length === 2, "Network file (JSON) downloads the network as JSON", dl.suggestedFilename());
   await page.evaluate(() => window.studio.load({version: 1, name: "Other", nodes: [], links: []}));
@@ -810,8 +810,8 @@ try {
   await page.evaluate(() => { const c = URL.createObjectURL; URL.createObjectURL = b => { window.lastBlob = b; return c.call(URL, b); }; });
   // YAML: save the network as YAML and open it again
   await page.evaluate(() => { window.studio.load({version: 1, name: "Yaml net", nodes: [{name: "SW1", kind: "switch"}, {name: "PC1", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}], links: [["PC1:eth0", "SW1:p1"]]}); });
-  await page.getByText("Export", {exact: true}).click();
-  const [dly] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", {name: "Network file (YAML)", exact: true}).click()]);
+  await page.getByText("Network and actions files", {exact: true}).click();
+  const [dly] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", {name: "Download network (YAML)", exact: true}).click()]);
   const ytext = await page.evaluate(() => window.lastBlob.text());
   check(dly.suggestedFilename() === "yaml-net.spec.yaml" && /"name": "SW1"/.test(ytext), "Network file (YAML) downloads the network as YAML", dly.suggestedFilename());
   await page.evaluate(() => window.studio.load({version: 1, name: "Other", nodes: [], links: []}));

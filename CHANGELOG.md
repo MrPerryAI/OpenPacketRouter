@@ -7,6 +7,10 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 ## Unreleased (v1.0 candidate)
 
+### Studio files menu and lab guides
+
+- The Export menu is now **Network and actions files** with **Download network (JSON)**, **Download network (YAML)** and **Download actions (JSON)** beside the two open commands. The replace dialog says what is lost. The bottleneck lab's queue experiment is a numbered list, and the voice VLAN, serial WAN and lab index texts name the limits of the model once in plain words.
+
 ### Studio frame inspector and device panel
 
 - The frame inspector shows its layers as ruled sections instead of boxes, with plainer headings (Layers, Why it was sent), a clear message when a frame's details were not retained, and **Inspect frame** and **Follow playback** labels. The Device panel says **No entries** for empty tables and what to do when nothing is selected.

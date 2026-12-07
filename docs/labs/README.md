@@ -41,7 +41,7 @@ Choose a lab in Studio to see what to try and what to look for. To run a lab fro
 | [RIPng on a chain of routers](ripng-chain.md) | RIP for IPv6: routers learn prefixes, a cut cable makes a route unreachable, and restoring it brings it back. |
 | [LLDP neighbors](lldp-neighbors.md) | Devices in a line learn their direct neighbors with LLDP; a cut cable removes the neighbor at once. |
 | [Port mirroring (SPAN)](span-mirror.md) | A switch copies one port's traffic to a monitor port so a sniffer sees it. |
-| [Cables](cables-lab.md) | Straight vs crossover, what a wrong cable does, and a fiber uplink (teaching model). |
-| [Serial WAN](serial-wan.md) | Two routers over a serial line: clock rate, HDLC/PPP, OSPF, a console cable (teaching model). |
-| [A real switch](switch-hardware.md) | A 24-port switch with most ports empty: notconnect, short names, interface range, show interfaces status (teaching model). |
+| [Cables](cables-lab.md) | Straight vs crossover, what a wrong cable does, and a fiber uplink. |
+| [Serial WAN](serial-wan.md) | Two routers over a serial line: clock rate, HDLC/PPP, OSPF, a console cable. |
+| [Switch front panel](switch-hardware.md) | Read port states and configure a range of ports on a 24-port switch. |
 | [Voice VLAN: an IP phone with a PC behind it](voice-vlan.md) | One switch port, two VLANs: the phone learns its voice VLAN from CDP and is tagged, the PC behind it is untagged. |

@@ -6,7 +6,7 @@ PC1 -- R1 ==serial== R2 -- SRV        (PC1 --console-- R1)
 
 R1 and R2 are joined by a serial cable. R1 is the **DCE** (`"dce": "R1:s0/0/0"`): it supplies the clock, so it needs a `clockRate` (64000 bit/s), which is also the line speed. Framing is HDLC (the default); `"encapsulation": {"s0/0/0": "ppp"}` on both routers switches to PPP. A serial interface is point-to-point: no MAC address and no ARP. OSPF runs across it as a point-to-point network (no DR election). PC1 has a console cable to R1 (top-level `consoles`): it carries no frames; Studio opens R1's CLI from PC1.
 
-This is a **teaching model**: Linux has no HDLC on veth, so it is not validated against Linux; its tests are in `engine/test/cables.test.js`.
+This lab models serial cabling and was not compared with Linux, which has no HDLC on veth; its tests are in `engine/test/cables.test.js`.
 
 ```bash
 node engine/bin/openpacketrouter.mjs run examples/serial-wan/spec.json examples/serial-wan/actions.json --text

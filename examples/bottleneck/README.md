@@ -12,4 +12,4 @@ node engine/bin/openpacketrouter.mjs run examples/bottleneck/spec.json examples/
 | burst of 20 × 1000 bytes | the queue overflows: a `drops` entry shows 15 frames lost at `PC:eth0` |
 | ping | works; the link is quiet again |
 
-**Look for:** the `drops` field next to `frames` in the JSON result. UDP does not resend, so lost frames are simply gone, which is why TCP's retransmission matters.
+**Look for:** in the text report, frames dropped when the PC's cable queue fills. Omit `--text` to see the `drops` count in the JSON result. UDP does not resend, so lost frames are simply gone, which is why TCP's retransmission matters.

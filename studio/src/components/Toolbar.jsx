@@ -40,11 +40,11 @@ function ExportMenu() {
     e.stopPropagation();
     close();
   }}>
-    <summary className="file" ref={summary}>Export</summary>
+    <summary className="file" ref={summary}>Network and actions files</summary>
     <div className="export-files">
-      <button id="saveSpec" type="button" onClick={() => { saveSpec(); close(); }}>Network file (JSON)</button>
-      <button id="saveYaml" type="button" onClick={() => { saveYaml(); close(); }}>Network file (YAML)</button>
-      <button id="saveActions" type="button" onClick={() => { saveActions(); close(); }}>Actions file (JSON)</button>
+      <button id="saveSpec" type="button" onClick={() => { saveSpec(); close(); }}>Download network (JSON)</button>
+      <button id="saveYaml" type="button" onClick={() => { saveYaml(); close(); }}>Download network (YAML)</button>
+      <button id="saveActions" type="button" onClick={() => { saveActions(); close(); }}>Download actions (JSON)</button>
       <FileButton id="specFile" onFile={file => { close(); openSpecFile(file); }}>Open network file…</FileButton>
       <FileButton id="actionsFile" onFile={file => { close(); openActionsFile(file); }}>Open actions file…</FileButton>
     </div>
@@ -64,7 +64,7 @@ function ProjectDialog({replacement, autosaves, close}) {
     aria-labelledby="projectDialogTitle" aria-describedby={replacement ? "projectDialogDescription" : undefined}
     onKeyDown={e => e.stopPropagation()} onCancel={e => { e.preventDefault(); close(); }}>
     <h2 id="projectDialogTitle">{replacement ? "Replace unsaved project?" : "Restore autosave"}</h2>
-    {replacement ? <p id="projectDialogDescription">The current project has unsaved changes. Continuing replaces it.</p> :
+    {replacement ? <p id="projectDialogDescription">Changes since your last save will be lost.</p> :
       autosaves.length ? <ul>{autosaves.map((entry, i) => <li key={`${entry.id}:${entry.time}:${i}`}>
         <button type="button" onClick={() => { restoreAutosave(entry); close(false); }}>
           {entry.label} · {new Date(entry.time).toLocaleString()} · {entry.devices} {entry.devices === 1 ? "device" : "devices"}
