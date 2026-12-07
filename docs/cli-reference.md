@@ -101,8 +101,8 @@ Moving between modes, the device name, saving.
 | `enable` | user | all devices | Go to privileged mode (configuration and every show command) |
 | `disable` | privileged | all devices | Go back to user mode |
 | `configure terminal` | privileged | all devices | Change the configuration. With `terminal`: Type the changes here, one command per line. |
-| `exit` | user, privileged, config, interface, routing, OSPF routing, config-ripng, vlan, DHCP pool, config-acl, line | all devices | Leave this mode (in user or privileged mode: close the session) |
-| `end` | config, interface, routing, OSPF routing, config-ripng, vlan, DHCP pool, config-acl, line | all devices | Finish configuring and go back to privileged mode |
+| `exit` | user, privileged, config, interface, routing, OSPF routing, config-ripng, vlan, DHCP pool, config-acl, line, config-eigrp-named, config-eigrp-af, config-eigrp-afi, config-eigrp-topo | all devices | Leave this mode (in user or privileged mode: close the session) |
+| `end` | config, interface, routing, OSPF routing, config-ripng, vlan, DHCP pool, config-acl, line, config-eigrp-named, config-eigrp-af, config-eigrp-afi, config-eigrp-topo | all devices | Finish configuring and go back to privileged mode |
 | `write` | privileged | all devices | Save the configuration |
 | `write memory` | privileged | all devices | Save the configuration. With `memory`: Save it where it is loaded from at start. |
 | `hostname NAME` | config | all devices | Rename this device |
@@ -634,6 +634,21 @@ OSPFv2 (several areas, ABRs): router ospf, network (optionally with an area), pe
 | `no ip ospf PID area AREA` | interface | routers | Undo a setting. With `ip`: IPv4 settings of this interface; `ospf`: OSPF on this interface; `area`: Stop running OSPF on this interface. |
 | `passive-interface default` | OSPF routing | routers | Hear OSPF on an interface but send no hellos there. With `default`: Make every interface that has an address passive now (interfaces added later are not); undo one with no passive-interface IFNAME. |
 | `no passive-interface default` | OSPF routing | all devices | Undo a setting. With `passive-interface`: Passive interfaces; `default`: Make every interface send hellos again. |
+| `redistribute eigrp` | OSPF routing | routers | Announce routes from outside OSPF into it (this router becomes an ASBR). With `eigrp`: Announce the routes EIGRP has learned. |
+| `redistribute rip` | OSPF routing | routers | Announce routes from outside OSPF into it (this router becomes an ASBR). With `rip`: Announce the routes RIP has learned. |
+| `redistribute bgp` | OSPF routing | routers | Announce routes from outside OSPF into it (this router becomes an ASBR). With `bgp`: Announce the routes BGP has learned. |
+| `redistribute eigrp metric N` | OSPF routing | routers | Announce routes from outside OSPF into it (this router becomes an ASBR). With `eigrp`: Announce the routes EIGRP has learned. With `metric`: Cost the other routers see for these routes (default 20). |
+| `redistribute rip metric N` | OSPF routing | routers | Announce routes from outside OSPF into it (this router becomes an ASBR). With `rip`: Announce the routes RIP has learned. With `metric`: Cost the other routers see for these routes (default 20). |
+| `redistribute bgp metric N` | OSPF routing | routers | Announce routes from outside OSPF into it (this router becomes an ASBR). With `bgp`: Announce the routes BGP has learned. With `metric`: Cost the other routers see for these routes (default 20). |
+| `redistribute eigrp metric-type T` | OSPF routing | routers | Announce routes from outside OSPF into it (this router becomes an ASBR). With `eigrp`: Announce the routes EIGRP has learned. With `metric-type`: 1: add the internal cost on the way (E1); 2: the cost stays as announced (E2, default). |
+| `redistribute rip metric-type T` | OSPF routing | routers | Announce routes from outside OSPF into it (this router becomes an ASBR). With `rip`: Announce the routes RIP has learned. With `metric-type`: 1: add the internal cost on the way (E1); 2: the cost stays as announced (E2, default). |
+| `redistribute bgp metric-type T` | OSPF routing | routers | Announce routes from outside OSPF into it (this router becomes an ASBR). With `bgp`: Announce the routes BGP has learned. With `metric-type`: 1: add the internal cost on the way (E1); 2: the cost stays as announced (E2, default). |
+| `redistribute eigrp metric N metric-type T` | OSPF routing | routers | Announce routes from outside OSPF into it (this router becomes an ASBR). With `eigrp`: Announce the routes EIGRP has learned. With `metric`: Cost the other routers see for these routes (default 20). With `metric-type`: 1: add the internal cost on the way (E1); 2: the cost stays as announced (E2, default). |
+| `redistribute rip metric N metric-type T` | OSPF routing | routers | Announce routes from outside OSPF into it (this router becomes an ASBR). With `rip`: Announce the routes RIP has learned. With `metric`: Cost the other routers see for these routes (default 20). With `metric-type`: 1: add the internal cost on the way (E1); 2: the cost stays as announced (E2, default). |
+| `redistribute bgp metric N metric-type T` | OSPF routing | routers | Announce routes from outside OSPF into it (this router becomes an ASBR). With `bgp`: Announce the routes BGP has learned. With `metric`: Cost the other routers see for these routes (default 20). With `metric-type`: 1: add the internal cost on the way (E1); 2: the cost stays as announced (E2, default). |
+| `no redistribute eigrp` | OSPF routing | routers | Stop announcing routes from outside OSPF. With `eigrp`: Stop announcing the routes EIGRP has learned. |
+| `no redistribute rip` | OSPF routing | routers | Stop announcing routes from outside OSPF. With `rip`: Stop announcing the routes RIP has learned. |
+| `no redistribute bgp` | OSPF routing | routers | Stop announcing routes from outside OSPF. With `bgp`: Stop announcing the routes BGP has learned. |
 
 ### Cables
 
@@ -974,30 +989,30 @@ BGP-4 in FRRouting's style: router bgp ASN, then bgp router-id, neighbor ADDRESS
 
 ### Eigrp
 
-EIGRP for IPv4 in classic mode: router eigrp ASN, network with a wildcard, passive-interface, auto-summary, metric weights, variance, per-interface bandwidth and timers, and the show ip eigrp commands.
+EIGRP for IPv4 in classic and named mode: router eigrp ASN (or NAME with address-family, af-interface and topology base), network with a wildcard, passive-interface, auto-summary, metric weights, variance, per-interface bandwidth and timers, and the show ip eigrp commands.
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
 | `router eigrp ASN` | config | routers | Routing protocols. With `eigrp`: EIGRP: distance-vector routing with fast failover to a backup path. |
 | `no router eigrp` | config | routers | Undo a setting. With `router`: Routing protocols; `eigrp`: Turn EIGRP off and forget its settings. |
-| `network ADDRESS` | config-eigrp | routers | Run EIGRP on interfaces inside this network |
-| `network ADDRESS WILDCARD` | config-eigrp | routers | Run EIGRP on interfaces inside this network |
-| `no network ADDRESS` | config-eigrp | routers | Undo a setting. With `network`: Stop running EIGRP on this network. |
-| `no network ADDRESS WILDCARD` | config-eigrp | routers | Undo a setting. With `network`: Stop running EIGRP on this network |
+| `network ADDRESS` | config-eigrp, config-eigrp-af | routers | Run EIGRP on interfaces inside this network |
+| `network ADDRESS WILDCARD` | config-eigrp, config-eigrp-af | routers | Run EIGRP on interfaces inside this network |
+| `no network ADDRESS` | config-eigrp, config-eigrp-af | routers | Undo a setting. With `network`: Stop running EIGRP on this network. |
+| `no network ADDRESS WILDCARD` | config-eigrp, config-eigrp-af | routers | Undo a setting. With `network`: Stop running EIGRP on this network |
 | `passive-interface IFNAME` | config-eigrp | routers | Advertise this interface's network but send no hellos on it |
 | `passive-interface default` | config-eigrp | routers | Every interface is passive unless told otherwise with no passive-interface IFNAME |
 | `no passive-interface IFNAME` | config-eigrp | routers | Undo a setting. With `passive-interface`: Send hellos on this interface. |
 | `no passive-interface default` | config-eigrp | routers | Undo a setting. With `passive-interface`: Passive interfaces; `default`: Interfaces send hellos again. |
-| `eigrp router-id ADDRESS` | config-eigrp | routers | EIGRP settings. With `router-id`: Router ID. |
-| `no eigrp router-id` | config-eigrp | routers | Undo a setting. With `eigrp`: EIGRP settings; `router-id`: Use the highest interface address. |
-| `auto-summary` | config-eigrp | routers | Advertise one classful summary when crossing into another major network |
-| `no auto-summary` | config-eigrp | routers | Undo a setting. With `auto-summary`: Advertise every subnet (the default). |
-| `metric weights TOS K1 K2 K3 K4 K5` | config-eigrp | routers | Metric settings. With `weights`: K values; neighbors must use the same ones. |
-| `no metric weights` | config-eigrp | routers | Undo a setting. With `metric`: Metric settings; `weights`: Back to 1 0 1 0 0. |
-| `variance N` | config-eigrp | routers | Also use paths up to N times the best metric (they must be feasible successors) |
-| `no variance` | config-eigrp | routers | Undo a setting. With `variance`: Use only the best path. |
-| `maximum-paths N` | config-eigrp | routers | Most equal-cost paths used at once |
-| `no maximum-paths` | config-eigrp | routers | Undo a setting. With `maximum-paths`: Back to 4. |
+| `eigrp router-id ADDRESS` | config-eigrp, config-eigrp-af | routers | EIGRP settings. With `router-id`: Router ID. |
+| `no eigrp router-id` | config-eigrp, config-eigrp-af | routers | Undo a setting. With `eigrp`: EIGRP settings; `router-id`: Use the highest interface address. |
+| `auto-summary` | config-eigrp, config-eigrp-af | routers | Advertise one classful summary when crossing into another major network |
+| `no auto-summary` | config-eigrp, config-eigrp-af | routers | Undo a setting. With `auto-summary`: Advertise every subnet (the default). |
+| `metric weights TOS K1 K2 K3 K4 K5` | config-eigrp, config-eigrp-topo | routers | Metric settings. With `weights`: K values; neighbors must use the same ones. |
+| `no metric weights` | config-eigrp, config-eigrp-topo | routers | Undo a setting. With `metric`: Metric settings; `weights`: Back to 1 0 1 0 0. |
+| `variance N` | config-eigrp, config-eigrp-topo | routers | Also use paths up to N times the best metric (they must be feasible successors) |
+| `no variance` | config-eigrp, config-eigrp-topo | routers | Undo a setting. With `variance`: Use only the best path. |
+| `maximum-paths N` | config-eigrp, config-eigrp-topo | routers | Most equal-cost paths used at once |
+| `no maximum-paths` | config-eigrp, config-eigrp-topo | routers | Undo a setting. With `maximum-paths`: Back to 4. |
 | `bandwidth KBPS` | interface | routers | Bandwidth EIGRP puts in this interface's metric; the line speed does not change |
 | `no bandwidth` | interface | routers | Undo a setting. With `bandwidth`: Use the interface's own speed. |
 | `ip hello-interval eigrp ASN SECONDS` | interface | routers | IPv4 settings. With `hello-interval`: Seconds between hellos; `eigrp`: EIGRP. |
@@ -1007,6 +1022,38 @@ EIGRP for IPv4 in classic mode: router eigrp ASN, network with a wildcard, passi
 | `show ip eigrp neighbors` | user, privileged | routers | IPv4 status. With `eigrp`: EIGRP status; `neighbors`: Routers this router has an EIGRP adjacency with. |
 | `show ip eigrp topology` | user, privileged | routers | IPv4 status. With `eigrp`: EIGRP status; `topology`: Every prefix with its successors and feasible successors, as (metric via this path / the neighbor's own metric). |
 | `show ip eigrp interfaces` | user, privileged | routers | IPv4 status. With `eigrp`: EIGRP status; `interfaces`: Interfaces running EIGRP and how many neighbors each has. |
+| `router eigrp NAME` | config | routers | Routing protocols. With `eigrp`: EIGRP. |
+| `address-family ipv4 unicast autonomous-system ASN` | config-eigrp-named | routers | Address family settings. With `ipv4`: IPv4; `unicast`: Unicast routes; `autonomous-system`: Autonomous system number. |
+| `address-family ipv4 autonomous-system ASN` | config-eigrp-named | routers | Address family settings. With `ipv4`: IPv4; `autonomous-system`: Autonomous system number. |
+| `af-interface IFNAME` | config-eigrp-af | routers | Settings for one interface, or for every interface with default |
+| `af-interface default` | config-eigrp-af | routers | Every interface not set separately |
+| `topology base` | config-eigrp-af | routers | Routing table settings. With `base`: The base topology: variance, maximum paths and metric weights. |
+| `exit-address-family` | config-eigrp-af | routers | Leave the address family |
+| `passive-interface` | config-eigrp-afi | routers | Advertise this interface's network but send no hellos on it |
+| `no passive-interface` | config-eigrp-afi | routers | Undo a setting. With `passive-interface`: Send hellos on this interface. |
+| `hello-interval SECONDS` | config-eigrp-afi | routers | Seconds between hellos |
+| `no hello-interval` | config-eigrp-afi | routers | Undo a setting. With `hello-interval`: Back to 5 seconds. |
+| `hold-time SECONDS` | config-eigrp-afi | routers | Seconds a neighbor waits for a hello before it drops this router |
+| `no hold-time` | config-eigrp-afi | routers | Undo a setting. With `hold-time`: Back to 15 seconds. |
+| `exit-af-interface` | config-eigrp-afi | routers | Leave the interface settings |
+| `exit-af-topology` | config-eigrp-topo | routers | Leave the topology settings |
+| `redistribute static` | config-eigrp, config-eigrp-topo | routers | Announce routes from another source as EIGRP external routes. With `static`: Static routes configured on this router. |
+| `redistribute static metric B D R L MTU` | config-eigrp, config-eigrp-topo | routers | Announce routes from another source as EIGRP external routes. With `static`: Static routes configured on this router. With `metric`: Starting metric of these routes. |
+| `no redistribute static` | config-eigrp, config-eigrp-topo | routers | Undo a setting. With `redistribute`: Stop announcing routes from another source; `static`: Static routes configured on this router. |
+| `redistribute connected` | config-eigrp, config-eigrp-topo | routers | Announce routes from another source as EIGRP external routes. With `connected`: Connected networks that EIGRP does not run on. |
+| `redistribute connected metric B D R L MTU` | config-eigrp, config-eigrp-topo | routers | Announce routes from another source as EIGRP external routes. With `connected`: Connected networks that EIGRP does not run on. With `metric`: Starting metric of these routes. |
+| `no redistribute connected` | config-eigrp, config-eigrp-topo | routers | Undo a setting. With `redistribute`: Stop announcing routes from another source; `connected`: Connected networks that EIGRP does not run on. |
+| `redistribute rip` | config-eigrp, config-eigrp-topo | routers | Announce routes from another source as EIGRP external routes. With `rip`: Routes learned by RIP. |
+| `redistribute rip metric B D R L MTU` | config-eigrp, config-eigrp-topo | routers | Announce routes from another source as EIGRP external routes. With `rip`: Routes learned by RIP. With `metric`: Starting metric of these routes. |
+| `no redistribute rip` | config-eigrp, config-eigrp-topo | routers | Undo a setting. With `redistribute`: Stop announcing routes from another source; `rip`: Routes learned by RIP. |
+| `redistribute ospf PID` | config-eigrp, config-eigrp-topo | routers | Announce routes from another source as EIGRP external routes. With `ospf`: Routes learned by OSPF. |
+| `redistribute ospf PID metric B D R L MTU` | config-eigrp, config-eigrp-topo | routers | Announce routes from another source as EIGRP external routes. With `ospf`: Routes learned by OSPF. With `metric`: Starting metric of these routes. |
+| `no redistribute ospf PID` | config-eigrp, config-eigrp-topo | routers | Undo a setting. With `redistribute`: Stop announcing routes from another source; `ospf`: Routes learned by OSPF. |
+| `redistribute bgp ASN` | config-eigrp, config-eigrp-topo | routers | Announce routes from another source as EIGRP external routes. With `bgp`: Routes learned by BGP. |
+| `redistribute bgp ASN metric B D R L MTU` | config-eigrp, config-eigrp-topo | routers | Announce routes from another source as EIGRP external routes. With `bgp`: Routes learned by BGP. With `metric`: Starting metric of these routes. |
+| `no redistribute bgp ASN` | config-eigrp, config-eigrp-topo | routers | Undo a setting. With `redistribute`: Stop announcing routes from another source; `bgp`: Routes learned by BGP. |
+| `default-metric B D R L MTU` | config-eigrp, config-eigrp-topo | routers | Starting metric for redistributed routes that name none |
+| `no default-metric` | config-eigrp, config-eigrp-topo | routers | Undo a setting. With `default-metric`: Routes with no metric of their own are not redistributed. |
 
 ## Examples
 

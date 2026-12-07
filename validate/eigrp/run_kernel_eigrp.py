@@ -23,7 +23,7 @@ ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT / "validate" / "l3"))
 import run_kernel_l3 as l3  # noqa: E402
 
-SPECS = ["eigrp-detour", "eigrp-chain"]
+SPECS = ["eigrp-detour", "eigrp-chain", "eigrp-named", "eigrp-redist"]
 FRR = "/usr/lib/frr"
 
 
@@ -74,6 +74,7 @@ class EigrpNet(l3.KernelNet):
         if e.get("k"): conf.append(" metric weights 0 " + " ".join(str(k) for k in e["k"]))
         if e.get("variance"): conf.append(f" variance {e['variance']}")
         if e.get("maximumPaths"): conf.append(f" maximum-paths {e['maximumPaths']}")
+        for r in e.get("redistribute", []): conf.append(f" redistribute {r['source']} metric " + " ".join(str(x) for x in r.get("metric") or e["defaultMetric"]))
         conf.append("!")
         Path(f"{d}/eigrpd.conf").write_text("\n".join(conf) + "\n")
         Path(f"{d}/zebra.conf").write_text(f"hostname {n['name']}\n")

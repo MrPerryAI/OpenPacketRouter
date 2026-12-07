@@ -24,10 +24,10 @@ import {models, logbus as logmod} from "./engine-modules.js";
 const abbrOf = (w, full, min) => w.length >= min && full.startsWith(w.toLowerCase());
 const joinRange = words => words.length > 3 && abbrOf(words[0], "interface", 2) && abbrOf(words[1], "range", 1) ? [words[0], words[1], words.slice(2).join("")] : words;
 
-export const PROMPTS = {user: ">", priv: "#", config: "(config)#", "config-if": "(config-if)#", "config-router": "(config-router)#", "config-ospf": "(config-router)#", "config-ripng": "(config-router)#", "config-bgp": "(config-router)#", "config-eigrp": "(config-router)#",
+export const PROMPTS = {user: ">", priv: "#", config: "(config)#", "config-if": "(config-if)#", "config-router": "(config-router)#", "config-ospf": "(config-router)#", "config-ripng": "(config-router)#", "config-bgp": "(config-router)#", "config-eigrp": "(config-router)#", "config-eigrp-named": "(config-router)#", "config-eigrp-af": "(config-router-af)#", "config-eigrp-afi": "(config-router-af-interface)#", "config-eigrp-topo": "(config-router-af-topology)#",
   "config-vlan": "(config-vlan)#", "config-dhcp": "(config-dhcp)#", "config-acl": "(config-acl)#", "config-arp-nacl": "(config-arp-nacl)#", "config-line": "(config-line)#"};
-const CONFIG_MODES = new Set(["config", "config-if", "config-router", "config-ospf", "config-ripng", "config-bgp", "config-eigrp", "config-vlan", "config-dhcp", "config-acl", "config-arp-nacl", "config-line"]);
-const SELECTION = ["iface", "range", "pool", "vlan", "router", "acl", "arpAcl", "line"];
+const CONFIG_MODES = new Set(["config", "config-if", "config-router", "config-ospf", "config-ripng", "config-bgp", "config-eigrp", "config-eigrp-named", "config-eigrp-af", "config-eigrp-afi", "config-eigrp-topo", "config-vlan", "config-dhcp", "config-acl", "config-arp-nacl", "config-line"]);
+const SELECTION = ["iface", "range", "pool", "vlan", "router", "acl", "arpAcl", "line", "eigrpIf"];
 const PIPE_HELP = [
   ["json", "Format the original data as JSON"],
   ["include", "Keep lines matching a regular expression"],
@@ -282,6 +282,8 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     "session.configure": () => { s.mode = "config"; return {out: "Configuring from the terminal. Type end or press Ctrl-Z to finish."}; },
     "session.exit": () => {
       if (s.mode === "user" || s.mode === "priv") return {out: disconnect()};
+      const up = {"config-eigrp-af": "config-eigrp-named", "config-eigrp-afi": "config-eigrp-af", "config-eigrp-topo": "config-eigrp-af"}[s.mode];   // EIGRP named mode nests three levels
+      if (up) { s.mode = up; return {}; }
       if (s.mode === "config") { s.mode = "priv"; announceConfig(); } else { s.mode = "config"; clearSelection(); }
       return {};
     },

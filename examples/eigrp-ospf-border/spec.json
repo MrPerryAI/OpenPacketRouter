@@ -1,0 +1,190 @@
+{
+  "version": 1,
+  "name": "Redistribution between EIGRP and OSPF",
+  "about": "H1 - R1 - R2 - R3 - R4 - H4. R1, R2 and R3 run EIGRP AS 10; R3 and R4 run OSPF. R3 is the border: it redistributes OSPF routes into EIGRP and EIGRP routes into OSPF, so the two sides learn each other's LANs.",
+  "nodes": [
+    {
+      "name": "H1",
+      "kind": "host",
+      "ifaces": {
+        "eth0": "10.1.0.10/24"
+      },
+      "gw": "10.1.0.1",
+      "ethernet": {
+        "eth0": {
+          "speed": 100
+        }
+      }
+    },
+    {
+      "name": "R1",
+      "kind": "router",
+      "ifaces": {
+        "eth0": "10.1.0.1/24",
+        "eth1": "10.12.0.1/24"
+      },
+      "ethernet": {
+        "eth0": {
+          "speed": 100
+        },
+        "eth1": {
+          "speed": 100
+        }
+      },
+      "eigrp": {
+        "asn": 10,
+        "routerId": "1.1.1.1",
+        "networks": [
+          {
+            "network": "10.0.0.0",
+            "wildcard": "0.255.255.255"
+          }
+        ],
+        "passive": [
+          "eth0"
+        ]
+      }
+    },
+    {
+      "name": "R2",
+      "kind": "router",
+      "ifaces": {
+        "eth0": "10.12.0.2/24",
+        "eth1": "10.23.0.2/24"
+      },
+      "ethernet": {
+        "eth0": {
+          "speed": 100
+        },
+        "eth1": {
+          "speed": 100
+        }
+      },
+      "eigrp": {
+        "asn": 10,
+        "routerId": "2.2.2.2",
+        "networks": [
+          {
+            "network": "10.0.0.0",
+            "wildcard": "0.255.255.255"
+          }
+        ]
+      }
+    },
+    {
+      "name": "R3",
+      "kind": "router",
+      "ifaces": {
+        "eth0": "10.23.0.3/24",
+        "eth1": "172.16.34.3/24"
+      },
+      "ethernet": {
+        "eth0": {
+          "speed": 100
+        },
+        "eth1": {
+          "speed": 100
+        }
+      },
+      "eigrp": {
+        "asn": 10,
+        "routerId": "3.3.3.3",
+        "networks": [
+          {
+            "network": "10.23.0.0",
+            "wildcard": "0.0.0.255"
+          }
+        ],
+        "redistribute": [
+          {
+            "source": "ospf",
+            "metric": [
+              10000,
+              100,
+              255,
+              1,
+              1500
+            ]
+          }
+        ]
+      },
+      "ospf": {
+        "routerId": "3.3.3.3",
+        "networks": [
+          "172.16.34.3/24"
+        ],
+        "redistribute": [
+          {
+            "source": "eigrp",
+            "metric": 30
+          }
+        ]
+      }
+    },
+    {
+      "name": "R4",
+      "kind": "router",
+      "ifaces": {
+        "eth0": "172.16.34.4/24",
+        "eth1": "172.16.4.1/24"
+      },
+      "ethernet": {
+        "eth0": {
+          "speed": 100
+        },
+        "eth1": {
+          "speed": 100
+        }
+      },
+      "ospf": {
+        "routerId": "4.4.4.4",
+        "networks": [
+          "172.16.0.0/16"
+        ],
+        "passive": [
+          "eth1"
+        ]
+      }
+    },
+    {
+      "name": "H4",
+      "kind": "host",
+      "ifaces": {
+        "eth0": "172.16.4.10/24"
+      },
+      "gw": "172.16.4.1",
+      "ethernet": {
+        "eth0": {
+          "speed": 100
+        }
+      }
+    }
+  ],
+  "links": [
+    [
+      "H1:eth0",
+      "R1:eth0",
+      1
+    ],
+    [
+      "R1:eth1",
+      "R2:eth0",
+      1
+    ],
+    [
+      "R2:eth1",
+      "R3:eth0",
+      1
+    ],
+    [
+      "R3:eth1",
+      "R4:eth0",
+      1
+    ],
+    [
+      "R4:eth1",
+      "H4:eth0",
+      1
+    ]
+  ]
+}

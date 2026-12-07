@@ -129,6 +129,12 @@ test("eigrp-failover: a feasible successor takes over at once and the cable's re
   assert.deepEqual(r.filter(a => a.action.do === "ping").map(a => a.result.ok), [true, true, true]);
 });
 
+test("eigrp-ospf-border: the border router carries routes both ways", () => {
+  const r = run("eigrp-ospf-border");
+  assert.deepEqual(r.filter(a => a.action.do === "ping").map(a => a.result.ok), [true, true]);
+  assert.ok(r.find(a => a.action.do === "eigrpTopology").result.topology.some(t => t.prefix === "172.16.4.0/24" && t.paths.some(p => p.external)));
+});
+
 test("count-to-infinity: the false route outlives the cut and climbs to 16", () => {
   const ms = run("count-to-infinity").filter(a => a.action.do === "ripRoute").map(a => a.result.routers.R1?.metric);
   assert.equal(ms[0], 2); assert.ok(ms.slice(1).includes(16)); assert.ok(ms.slice(1, 4).every(m => m < 16));

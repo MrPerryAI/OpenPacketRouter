@@ -168,8 +168,8 @@ export function configLines(model, {kind, ports}) {
       for (const d of ["in", "out"]) if (ifc["openpacketrouter:acl"]?.[d]) out.push(` ip access-group ${ifc["openpacketrouter:acl"][d]} ${d}`);
       if (ifc["openpacketrouter:bandwidth"] !== undefined) out.push(` bandwidth ${ifc["openpacketrouter:bandwidth"]}`);
       const eo = ifc["openpacketrouter:eigrp"];
-      if (eo?.hello !== undefined) out.push(` ip hello-interval eigrp ${eo.asn} ${eo.hello}`);
-      if (eo?.hold !== undefined) out.push(` ip hold-time eigrp ${eo.asn} ${eo.hold}`);
+      if (eo?.hello !== undefined && M.services(model).eigrp?.mode !== "named") out.push(` ip hello-interval eigrp ${eo.asn} ${eo.hello}`);   // in named mode they sit under af-interface
+      if (eo?.hold !== undefined && M.services(model).eigrp?.mode !== "named") out.push(` ip hold-time eigrp ${eo.asn} ${eo.hold}`);
       for (const g of (M.services(model).vrrp || []).filter(x => x.iface === name)) {
         if (g.ip) out.push(` vrrp ${g.vrid} address ${g.ip}`);
         if (g.priority !== undefined) out.push(` vrrp ${g.vrid} priority ${g.priority}`);
@@ -252,8 +252,44 @@ export function configLines(model, {kind, ports}) {
     if (s.rip.triggered === false) out.push(" no triggered-updates");
     out.push("!");
   }
-  if (s.eigrp) {
+  if (s.eigrp && s.eigrp.mode === "named") {
+    const e = s.eigrp, ifs = M.interfaces(model);
+    const ospfId = M.ospf(model)?.global.config["openpacketrouter:process-id"] ?? 1, bgpAs = M.services(model).bgp?.asn ?? 1;
+    const redistLines = pad => [...(e.defaultMetric ? [`${pad}default-metric ${e.defaultMetric.join(" ")}`] : []),
+      ...(e.redistribute || []).map(r => `${pad}redistribute ${r.source}${r.source === "ospf" ? " " + ospfId : r.source === "bgp" ? " " + bgpAs : ""}${r.metric ? " metric " + r.metric.join(" ") : ""}`)];
+    out.push(`router eigrp ${e.name}`);
+    if (e.asn !== undefined) {
+      out.push(` address-family ipv4 unicast autonomous-system ${e.asn}`);
+      if (e.routerId) out.push(`  eigrp router-id ${e.routerId}`);
+      for (const n of e.networks) out.push(n.wildcard ? `  network ${n.network} ${n.wildcard}` : `  network ${n.network}`);
+      if (e.autoSummary) out.push("  auto-summary");
+      if (e.passiveDefault) out.push("  af-interface default", "   passive-interface", "  exit-af-interface");
+      const names = [...new Set([...(e.passive || []), ...(e.noPassive || []), ...Object.keys(ifs).filter(n => ifs[n]["openpacketrouter:eigrp"]?.asn === e.asn)])].sort();
+      for (const i of names) {
+        const o = ifs[i]?.["openpacketrouter:eigrp"]?.asn === e.asn ? ifs[i]["openpacketrouter:eigrp"] : {};
+        out.push(`  af-interface ${i}`);
+        if ((e.passive || []).includes(i)) out.push("   passive-interface");
+        if ((e.noPassive || []).includes(i)) out.push("   no passive-interface");
+        if (o.hello !== undefined) out.push(`   hello-interval ${o.hello}`);
+        if (o.hold !== undefined) out.push(`   hold-time ${o.hold}`);
+        out.push("  exit-af-interface");
+      }
+      if (e.variance !== undefined || e.maximumPaths !== undefined || e.k || e.redistribute || e.defaultMetric) {
+        out.push("  topology base");
+        out.push(...redistLines("   "));
+        if (e.k) out.push(`   metric weights 0 ${e.k.join(" ")}`);
+        if (e.variance !== undefined) out.push(`   variance ${e.variance}`);
+        if (e.maximumPaths !== undefined) out.push(`   maximum-paths ${e.maximumPaths}`);
+        out.push("  exit-af-topology");
+      }
+      out.push(" exit-address-family");
+    }
+    out.push("!");
+  } else if (s.eigrp) {
     const e = s.eigrp;
+    const ospfId = M.ospf(model)?.global.config["openpacketrouter:process-id"] ?? 1, bgpAs = M.services(model).bgp?.asn ?? 1;
+    const redistLines = pad => [...(e.defaultMetric ? [`${pad}default-metric ${e.defaultMetric.join(" ")}`] : []),
+      ...(e.redistribute || []).map(r => `${pad}redistribute ${r.source}${r.source === "ospf" ? " " + ospfId : r.source === "bgp" ? " " + bgpAs : ""}${r.metric ? " metric " + r.metric.join(" ") : ""}`)];
     out.push(`router eigrp ${e.asn}`);
     if (e.routerId) out.push(` eigrp router-id ${e.routerId}`);
     for (const n of e.networks) out.push(n.wildcard ? ` network ${n.network} ${n.wildcard}` : ` network ${n.network}`);
@@ -261,6 +297,7 @@ export function configLines(model, {kind, ports}) {
     for (const i of e.passive || []) out.push(` passive-interface ${i}`);
     for (const i of e.noPassive || []) out.push(` no passive-interface ${i}`);
     if (e.autoSummary) out.push(" auto-summary");
+    out.push(...redistLines(" "));
     if (e.k) out.push(` metric weights 0 ${e.k.join(" ")}`);
     if (e.variance !== undefined) out.push(` variance ${e.variance}`);
     if (e.maximumPaths !== undefined) out.push(` maximum-paths ${e.maximumPaths}`);

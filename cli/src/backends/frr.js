@@ -89,6 +89,7 @@ export function frrConfig(model, {ports = Object.keys(M.interfaces(model))} = {}
     if (eigrp.k) out.push(` metric weights 0 ${eigrp.k.join(" ")}`);
     if (eigrp.variance !== undefined) out.push(` variance ${eigrp.variance}`);
     if (eigrp.maximumPaths !== undefined) out.push(` maximum-paths ${eigrp.maximumPaths}`);
+    for (const r of eigrp.redistribute || []) { const m = r.metric || eigrp.defaultMetric; out.push(` redistribute ${r.source}${m ? ` metric ${m.join(" ")}` : ""}`); }
     out.push("exit");
   }
   if (bgp) {   // neighbor ... local-preference is a short form of an inbound route-map that sets it; neighbor ... med is an outbound route-map that sets the metric

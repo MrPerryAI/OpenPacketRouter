@@ -459,8 +459,8 @@ export class IpNode extends Device {
     }
     for (const r of this.ospf?.fib() || []) add({...r, prefix: r.len, nextHop: r.gw, protocol: "ospf", distance: 110,
       why: `OSPF route ${r.cidr} via ${r.gw} (cost ${r.metric})`});
-    for (const r of this.eigrp?.fib() || []) add({...r, prefix: r.len, nextHop: r.gw, protocol: "eigrp", distance: 90,
-      why: `EIGRP route ${r.cidr} via ${r.gw} (metric ${r.metric})`});
+    for (const r of this.eigrp?.fib() || []) add({...r, prefix: r.len, nextHop: r.gw, protocol: "eigrp", distance: r.ext ? 170 : 90,
+      why: `EIGRP ${r.ext ? "external " : ""}route ${r.cidr} via ${r.gw} (metric ${r.metric})`});
     for (const r of this.rip?.fib() || []) {
       if (!this.linkUp(this.ifaces[r.iface])) continue;
       add({...r, prefix: r.len, nextHop: r.gw, protocol: "rip", distance: 120,

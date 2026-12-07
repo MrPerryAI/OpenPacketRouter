@@ -147,3 +147,42 @@ test("the spec check catches bad eigrp settings", () => {
   for (const p of ["asn", "routerId", "networks[0]", "k", "variance", "extra", "interfaces.eth0.hello", "interfaces.eth0.bogus"]) assert.ok(paths.includes(`$.nodes[0].eigrp.${p}`), p);
   assert.ok(validateSpec(chain()).ok);
 });
+
+test("redistributing static routes: the other routers learn them as external routes (distance 170)", () => {
+  const spec = chain();
+  const r3 = spec.nodes.find(n => n.name === "R3");
+  r3.routes = [["192.168.50.0/24", "10.3.0.10"]];
+  r3.eigrp.redistribute = [{source: "static", metric: [10000, 100, 255, 1, 1500]}];
+  const net = Network.fromSpec(spec); at(net, 20);
+  const d = net.node("R1").eigrp.describe().find(x => x.network === "192.168.50.0/24");
+  assert.ok(d && d.external && d.nextHop === "10.12.0.2", JSON.stringify(net.node("R1").eigrp.describe()));
+  assert.equal(net.node("R1").routingTable().find(r => r.cidr === "192.168.50.0/24").distance, 170);
+  assert.equal(net.node("R3").routingTable().find(r => r.cidr === "192.168.50.0/24").distance, 1);      // R3 keeps its own static route
+  net.node("R3").routes.length = 0; at(net, 24);                                                          // the static route goes away
+  assert.equal(net.node("R1").eigrp.describe().find(x => x.network === "192.168.50.0/24"), undefined);
+});
+
+test("a source with no metric and no default metric is not redistributed, and the spec check says so", () => {
+  const spec = chain(); spec.nodes[2].eigrp.redistribute = [{source: "static"}];
+  assert.ok(validateSpec(spec).errors.some(e => /no metric to start from/.test(e.message)));
+  spec.nodes[2].eigrp.defaultMetric = [10000, 100, 255, 1, 1500];
+  assert.ok(validateSpec(spec).ok);
+});
+
+test("mutual redistribution at one border router between EIGRP and OSPF: hosts on both sides reach each other", () => {
+  const E = "0.255.255.255", m = [10000, 100, 255, 1, 1500];
+  const spec = {version: 1, name: "border", nodes: [
+    router("R1", {eth0: "10.1.0.1/24", eth1: "10.12.0.1/24"}, {networks: [net1("10.0.0.0", E)], passive: ["eth0"]}),
+    router("R2", {eth0: "10.12.0.2/24", eth1: "10.23.0.2/24"}, {networks: [net1("10.0.0.0", E)]}),
+    {...router("R3", {eth0: "10.23.0.3/24", eth1: "172.16.34.3/24"}, {networks: [net1("10.23.0.0", "0.0.0.255")], redistribute: [{source: "ospf", metric: m}]}),
+      ospf: {networks: ["172.16.34.3/24"], redistribute: [{source: "eigrp", metric: 30}]}},
+    {name: "R4", kind: "router", ifaces: {eth0: "172.16.34.4/24", eth1: "172.16.4.1/24"}, ospf: {networks: ["172.16.0.0/16"], passive: ["eth1"]}},
+    host("H1", "10.1.0.10/24", "10.1.0.1"), host("H4", "172.16.4.10/24", "172.16.4.1")],
+    links: [["R1:eth0", "H1:eth0", 1], ["R1:eth1", "R2:eth0", 1], ["R2:eth1", "R3:eth0", 1], ["R3:eth1", "R4:eth0", 1], ["R4:eth1", "H4:eth0", 1]]};
+  assert.ok(validateSpec(spec).ok, JSON.stringify(validateSpec(spec).errors));
+  const net = Network.fromSpec(spec); at(net, 90);
+  assert.ok(net.node("R1").eigrp.describe().some(x => x.network === "172.16.4.0/24" && x.external), "R1 learns R4's LAN from EIGRP as external");
+  assert.ok(net.node("R4").routingTable().some(r => r.cidr === "10.1.0.0/24" && r.protocol === "ospf"), "R4 learns H1's LAN through OSPF");
+  assert.ok(ping(net, "H1", "172.16.4.10", {timeout: 3}).ok);
+  assert.ok(ping(net, "H4", "10.1.0.10", {timeout: 3}).ok);
+});

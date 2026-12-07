@@ -1,0 +1,6 @@
+[
+ {"do": "wait", "seconds": 90, "settle": 1},
+ {"do": "eigrpTopology", "src": "R1"},
+ {"do": "ping", "src": "H1", "dst": "172.16.4.10"},
+ {"do": "ping", "src": "H4", "dst": "10.1.0.10"}
+]

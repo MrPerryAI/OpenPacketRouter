@@ -106,6 +106,7 @@ export class Ospf {
     if (this.started) return; this.started = true; this.routerId();
     for (const ifname of Object.keys(this.node.ifaces).sort()) if (this.enabled(ifname) && this._linkUp(ifname)) this._ifUp(ifname);
     this._lsas();
+    if (this.redist.some(r => ["eigrp", "rip", "bgp"].includes(r.source))) this._after(0.5, () => { this._originateExternals(); this._gcMaxAge(); });
   }
   linkChange(ifname, up) {
     if (this.started && this.node.routes.some(r => r.distance !== undefined || r.exit)) this._spf();
@@ -582,11 +583,15 @@ export class Ospf {
         for (const [name, i] of Object.entries(this.node.ifaces)) if (i.ip && this._linkUp(name) && !this.enabled(name)) {
           const id = intToIp(i.net); if (!want.has(id)) want.set(id, {mask: intToIp(i.mask), eType: r.eType, metric: r.metric, fwd: "0.0.0.0", tag: 0});
         }
-      } else if (r.source === "static") {
-        for (const x of this.node.routingTable()) if (x.prefix > 0 && x.protocol === "static" && this._linkUp(x.iface)) { const id = intToIp(x.net); if (!want.has(id)) want.set(id, {mask: intToIp(x.mask), eType: r.eType, metric: r.metric, fwd: "0.0.0.0", tag: 0}); }
+      } else if (r.source === "static" || r.source === "eigrp" || r.source === "rip" || r.source === "bgp") {
+        for (const x of this.node.routingTable()) if (x.prefix > 0 && x.protocol === r.source && this._linkUp(x.iface)) { const id = intToIp(x.net); if (!want.has(id)) want.set(id, {mask: intToIp(x.mask), eType: r.eType, metric: r.metric, fwd: "0.0.0.0", tag: 0}); }
       }
     }
     this.externals = want;
+    if (this.redist.some(r => ["eigrp", "rip", "bgp"].includes(r.source))) {   // another protocol's routes come and go on their own: look again every second
+      this.tRedist = this._off(this.tRedist);
+      this.tRedist = this._after(1, () => { this._originateExternals(); this._gcMaxAge(); });
+    }
     for (const [id, body] of want) this._originate(5, id, body, false, null);
     for (const l of [...this.lsdb.values()]) if (l.type === 5 && l.adv === this.routerId() && !l.maxAge && !want.has(l.id)) {
       this.log("ospf-lsa", `${this._name(l)}: no longer redistributed: flushing it`);

@@ -1,6 +1,6 @@
 {
  "feature": "eigrp",
- "about": "EIGRP for IPv4 in classic mode: router eigrp ASN, network with a wildcard, passive-interface, auto-summary, metric weights, variance, per-interface bandwidth and timers, and the show ip eigrp commands.",
+ "about": "EIGRP for IPv4 in classic and named mode: router eigrp ASN (or NAME with address-family, af-interface and topology base), network with a wildcard, passive-interface, auto-summary, metric weights, variance, per-interface bandwidth and timers, and the show ip eigrp commands.",
  "commands": [
   {
    "modes": [
@@ -38,7 +38,8 @@
   },
   {
    "modes": [
-    "config-eigrp"
+    "config-eigrp",
+    "config-eigrp-af"
    ],
    "kinds": [
     "router"
@@ -55,7 +56,8 @@
   },
   {
    "modes": [
-    "config-eigrp"
+    "config-eigrp",
+    "config-eigrp-af"
    ],
    "kinds": [
     "router"
@@ -72,7 +74,8 @@
   },
   {
    "modes": [
-    "config-eigrp"
+    "config-eigrp",
+    "config-eigrp-af"
    ],
    "kinds": [
     "router"
@@ -90,7 +93,8 @@
   },
   {
    "modes": [
-    "config-eigrp"
+    "config-eigrp",
+    "config-eigrp-af"
    ],
    "kinds": [
     "router"
@@ -172,7 +176,8 @@
   },
   {
    "modes": [
-    "config-eigrp"
+    "config-eigrp",
+    "config-eigrp-af"
    ],
    "kinds": [
     "router"
@@ -190,7 +195,8 @@
   },
   {
    "modes": [
-    "config-eigrp"
+    "config-eigrp",
+    "config-eigrp-af"
    ],
    "kinds": [
     "router"
@@ -205,7 +211,8 @@
   },
   {
    "modes": [
-    "config-eigrp"
+    "config-eigrp",
+    "config-eigrp-af"
    ],
    "kinds": [
     "router"
@@ -218,7 +225,8 @@
   },
   {
    "modes": [
-    "config-eigrp"
+    "config-eigrp",
+    "config-eigrp-af"
    ],
    "kinds": [
     "router"
@@ -232,7 +240,8 @@
   },
   {
    "modes": [
-    "config-eigrp"
+    "config-eigrp",
+    "config-eigrp-topo"
    ],
    "kinds": [
     "router"
@@ -260,7 +269,8 @@
   },
   {
    "modes": [
-    "config-eigrp"
+    "config-eigrp",
+    "config-eigrp-topo"
    ],
    "kinds": [
     "router"
@@ -275,7 +285,8 @@
   },
   {
    "modes": [
-    "config-eigrp"
+    "config-eigrp",
+    "config-eigrp-topo"
    ],
    "kinds": [
     "router"
@@ -292,7 +303,8 @@
   },
   {
    "modes": [
-    "config-eigrp"
+    "config-eigrp",
+    "config-eigrp-topo"
    ],
    "kinds": [
     "router"
@@ -306,7 +318,8 @@
   },
   {
    "modes": [
-    "config-eigrp"
+    "config-eigrp",
+    "config-eigrp-topo"
    ],
    "kinds": [
     "router"
@@ -323,7 +336,8 @@
   },
   {
    "modes": [
-    "config-eigrp"
+    "config-eigrp",
+    "config-eigrp-topo"
    ],
    "kinds": [
     "router"
@@ -494,6 +508,605 @@
     "ip": "IPv4 status",
     "eigrp": "EIGRP status",
     "interfaces": "Interfaces running EIGRP and how many neighbors each has"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "router eigrp NAME",
+   "args": {
+    "NAME": "word"
+   },
+   "handler": "eigrp.enter-named",
+   "enter": "config-eigrp-named",
+   "help": {
+    "router": "Routing protocols",
+    "eigrp": "EIGRP",
+    "NAME": "A name for this EIGRP configuration (named mode: the AS number is given under address-family)"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp-named"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "address-family ipv4 unicast autonomous-system ASN",
+   "args": {
+    "ASN": "uint:1-65535"
+   },
+   "undo": "It sets the AS number of this named configuration; remove the whole configuration with no router eigrp.",
+   "handler": "eigrp.address-family",
+   "enter": "config-eigrp-af",
+   "help": {
+    "address-family": "Address family settings",
+    "ipv4": "IPv4",
+    "unicast": "Unicast routes",
+    "autonomous-system": "Autonomous system number",
+    "ASN": "1-65535; routers must match to become neighbors"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp-named"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "address-family ipv4 autonomous-system ASN",
+   "args": {
+    "ASN": "uint:1-65535"
+   },
+   "undo": "It sets the AS number of this named configuration; remove the whole configuration with no router eigrp.",
+   "handler": "eigrp.address-family",
+   "enter": "config-eigrp-af",
+   "help": {
+    "address-family": "Address family settings",
+    "ipv4": "IPv4",
+    "autonomous-system": "Autonomous system number",
+    "ASN": "1-65535; routers must match to become neighbors"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp-af"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "af-interface IFNAME",
+   "args": {
+    "IFNAME": "ifname"
+   },
+   "undo": "It only selects an interface to configure; undo the settings inside it.",
+   "handler": "eigrp.af-interface",
+   "enter": "config-eigrp-afi",
+   "help": {
+    "af-interface": "Settings for one interface, or for every interface with default",
+    "IFNAME": "Interface name"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp-af"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "af-interface default",
+   "undo": "It only selects the default interface settings to configure; undo the settings inside it.",
+   "handler": "eigrp.af-interface",
+   "enter": "config-eigrp-afi",
+   "help": {
+    "default": "Every interface not set separately"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp-af"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "topology base",
+   "undo": "It only selects the topology settings to configure; undo the settings inside it.",
+   "handler": "eigrp.topology",
+   "enter": "config-eigrp-topo",
+   "help": {
+    "topology": "Routing table settings",
+    "base": "The base topology: variance, maximum paths and metric weights"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp-af"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "exit-address-family",
+   "undo": "It only moves back one level; it changes no setting, so there is nothing to undo.",
+   "handler": "session.exit",
+   "help": {
+    "exit-address-family": "Leave the address family"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp-afi"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "passive-interface",
+   "handler": "eigrp.afi-passive:on",
+   "help": {
+    "passive-interface": "Advertise this interface's network but send no hellos on it"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp-afi"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no passive-interface",
+   "handler": "eigrp.afi-passive:off",
+   "help": {
+    "no": "Undo a setting",
+    "passive-interface": "Send hellos on this interface"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp-afi"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "hello-interval SECONDS",
+   "args": {
+    "SECONDS": "seconds"
+   },
+   "handler": "eigrp.afi-timer:hello",
+   "help": {
+    "hello-interval": "Seconds between hellos",
+    "SECONDS": "Seconds (default 5)"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp-afi"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no hello-interval",
+   "handler": "eigrp.afi-no-timer:hello",
+   "help": {
+    "no": "Undo a setting",
+    "hello-interval": "Back to 5 seconds"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp-afi"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "hold-time SECONDS",
+   "args": {
+    "SECONDS": "seconds"
+   },
+   "handler": "eigrp.afi-timer:hold",
+   "help": {
+    "hold-time": "Seconds a neighbor waits for a hello before it drops this router",
+    "SECONDS": "Seconds (default 15)"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp-afi"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no hold-time",
+   "handler": "eigrp.afi-no-timer:hold",
+   "help": {
+    "no": "Undo a setting",
+    "hold-time": "Back to 15 seconds"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp-afi"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "exit-af-interface",
+   "undo": "It only moves back one level; it changes no setting, so there is nothing to undo.",
+   "handler": "session.exit",
+   "help": {
+    "exit-af-interface": "Leave the interface settings"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp-topo"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "exit-af-topology",
+   "undo": "It only moves back one level; it changes no setting, so there is nothing to undo.",
+   "handler": "session.exit",
+   "help": {
+    "exit-af-topology": "Leave the topology settings"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp",
+    "config-eigrp-topo"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "redistribute static",
+   "handler": "eigrp.redist:static",
+   "help": {
+    "redistribute": "Announce routes from another source as EIGRP external routes",
+    "static": "Static routes configured on this router"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp",
+    "config-eigrp-topo"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "redistribute static metric B D R L MTU",
+   "args": {
+    "B": "uint:1-10000000",
+    "D": "uint:1-16777215",
+    "R": "uint:0-255",
+    "L": "uint:1-255",
+    "MTU": "uint:1-65535"
+   },
+   "handler": "eigrp.redist:static",
+   "help": {
+    "redistribute": "Announce routes from another source as EIGRP external routes",
+    "static": "Static routes configured on this router",
+    "metric": "Starting metric of these routes",
+    "B": "Bandwidth in kbit/s",
+    "D": "Delay in tens of microseconds",
+    "R": "Reliability, 0-255 (255 is perfect)",
+    "L": "Load, 1-255 (1 is idle)",
+    "MTU": "Largest packet size in bytes"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp",
+    "config-eigrp-topo"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no redistribute static",
+   "handler": "eigrp.no-redist:static",
+   "help": {
+    "no": "Undo a setting",
+    "redistribute": "Stop announcing routes from another source",
+    "static": "Static routes configured on this router"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp",
+    "config-eigrp-topo"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "redistribute connected",
+   "handler": "eigrp.redist:connected",
+   "help": {
+    "redistribute": "Announce routes from another source as EIGRP external routes",
+    "connected": "Connected networks that EIGRP does not run on"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp",
+    "config-eigrp-topo"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "redistribute connected metric B D R L MTU",
+   "args": {
+    "B": "uint:1-10000000",
+    "D": "uint:1-16777215",
+    "R": "uint:0-255",
+    "L": "uint:1-255",
+    "MTU": "uint:1-65535"
+   },
+   "handler": "eigrp.redist:connected",
+   "help": {
+    "redistribute": "Announce routes from another source as EIGRP external routes",
+    "connected": "Connected networks that EIGRP does not run on",
+    "metric": "Starting metric of these routes",
+    "B": "Bandwidth in kbit/s",
+    "D": "Delay in tens of microseconds",
+    "R": "Reliability, 0-255 (255 is perfect)",
+    "L": "Load, 1-255 (1 is idle)",
+    "MTU": "Largest packet size in bytes"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp",
+    "config-eigrp-topo"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no redistribute connected",
+   "handler": "eigrp.no-redist:connected",
+   "help": {
+    "no": "Undo a setting",
+    "redistribute": "Stop announcing routes from another source",
+    "connected": "Connected networks that EIGRP does not run on"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp",
+    "config-eigrp-topo"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "redistribute rip",
+   "handler": "eigrp.redist:rip",
+   "help": {
+    "redistribute": "Announce routes from another source as EIGRP external routes",
+    "rip": "Routes learned by RIP"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp",
+    "config-eigrp-topo"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "redistribute rip metric B D R L MTU",
+   "args": {
+    "B": "uint:1-10000000",
+    "D": "uint:1-16777215",
+    "R": "uint:0-255",
+    "L": "uint:1-255",
+    "MTU": "uint:1-65535"
+   },
+   "handler": "eigrp.redist:rip",
+   "help": {
+    "redistribute": "Announce routes from another source as EIGRP external routes",
+    "rip": "Routes learned by RIP",
+    "metric": "Starting metric of these routes",
+    "B": "Bandwidth in kbit/s",
+    "D": "Delay in tens of microseconds",
+    "R": "Reliability, 0-255 (255 is perfect)",
+    "L": "Load, 1-255 (1 is idle)",
+    "MTU": "Largest packet size in bytes"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp",
+    "config-eigrp-topo"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no redistribute rip",
+   "handler": "eigrp.no-redist:rip",
+   "help": {
+    "no": "Undo a setting",
+    "redistribute": "Stop announcing routes from another source",
+    "rip": "Routes learned by RIP"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp",
+    "config-eigrp-topo"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "redistribute ospf PID",
+   "args": {
+    "PID": "uint:1-65535"
+   },
+   "handler": "eigrp.redist:ospf:id",
+   "help": {
+    "redistribute": "Announce routes from another source as EIGRP external routes",
+    "ospf": "Routes learned by OSPF",
+    "PID": "Process or AS number of that source (this router has one)"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp",
+    "config-eigrp-topo"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "redistribute ospf PID metric B D R L MTU",
+   "args": {
+    "PID": "uint:1-65535",
+    "B": "uint:1-10000000",
+    "D": "uint:1-16777215",
+    "R": "uint:0-255",
+    "L": "uint:1-255",
+    "MTU": "uint:1-65535"
+   },
+   "handler": "eigrp.redist:ospf:id",
+   "help": {
+    "redistribute": "Announce routes from another source as EIGRP external routes",
+    "ospf": "Routes learned by OSPF",
+    "PID": "Process or AS number of that source (this router has one)",
+    "metric": "Starting metric of these routes",
+    "B": "Bandwidth in kbit/s",
+    "D": "Delay in tens of microseconds",
+    "R": "Reliability, 0-255 (255 is perfect)",
+    "L": "Load, 1-255 (1 is idle)",
+    "MTU": "Largest packet size in bytes"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp",
+    "config-eigrp-topo"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no redistribute ospf PID",
+   "args": {
+    "PID": "uint:1-65535"
+   },
+   "handler": "eigrp.no-redist:ospf",
+   "help": {
+    "no": "Undo a setting",
+    "redistribute": "Stop announcing routes from another source",
+    "ospf": "Routes learned by OSPF",
+    "PID": "Process or AS number"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp",
+    "config-eigrp-topo"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "redistribute bgp ASN",
+   "args": {
+    "ASN": "uint:1-65535"
+   },
+   "handler": "eigrp.redist:bgp:id",
+   "help": {
+    "redistribute": "Announce routes from another source as EIGRP external routes",
+    "bgp": "Routes learned by BGP",
+    "ASN": "Process or AS number of that source (this router has one)"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp",
+    "config-eigrp-topo"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "redistribute bgp ASN metric B D R L MTU",
+   "args": {
+    "ASN": "uint:1-65535",
+    "B": "uint:1-10000000",
+    "D": "uint:1-16777215",
+    "R": "uint:0-255",
+    "L": "uint:1-255",
+    "MTU": "uint:1-65535"
+   },
+   "handler": "eigrp.redist:bgp:id",
+   "help": {
+    "redistribute": "Announce routes from another source as EIGRP external routes",
+    "bgp": "Routes learned by BGP",
+    "ASN": "Process or AS number of that source (this router has one)",
+    "metric": "Starting metric of these routes",
+    "B": "Bandwidth in kbit/s",
+    "D": "Delay in tens of microseconds",
+    "R": "Reliability, 0-255 (255 is perfect)",
+    "L": "Load, 1-255 (1 is idle)",
+    "MTU": "Largest packet size in bytes"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp",
+    "config-eigrp-topo"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no redistribute bgp ASN",
+   "args": {
+    "ASN": "uint:1-65535"
+   },
+   "handler": "eigrp.no-redist:bgp",
+   "help": {
+    "no": "Undo a setting",
+    "redistribute": "Stop announcing routes from another source",
+    "bgp": "Routes learned by BGP",
+    "ASN": "Process or AS number"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp",
+    "config-eigrp-topo"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "default-metric B D R L MTU",
+   "args": {
+    "B": "uint:1-10000000",
+    "D": "uint:1-16777215",
+    "R": "uint:0-255",
+    "L": "uint:1-255",
+    "MTU": "uint:1-65535"
+   },
+   "handler": "eigrp.default-metric",
+   "help": {
+    "default-metric": "Starting metric for redistributed routes that name none",
+    "B": "Bandwidth in kbit/s",
+    "D": "Delay in tens of microseconds",
+    "R": "Reliability, 0-255 (255 is perfect)",
+    "L": "Load, 1-255 (1 is idle)",
+    "MTU": "Largest packet size in bytes"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp",
+    "config-eigrp-topo"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no default-metric",
+   "handler": "eigrp.no-default-metric",
+   "help": {
+    "no": "Undo a setting",
+    "default-metric": "Routes with no metric of their own are not redistributed"
    }
   }
  ]

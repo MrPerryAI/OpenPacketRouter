@@ -446,7 +446,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     if (s.rip && s.rip.networks.length) n.rip = JSON.parse(JSON.stringify(s.rip));
     if (s.ripng && s.ripng.networks.length) n.ripng = JSON.parse(JSON.stringify(s.ripng));
     if (s.bgp?.neighbors.length) n.bgp = clone(s.bgp);
-    if (s.eigrp && s.eigrp.networks.length) {
+    if (s.eigrp && s.eigrp.asn !== undefined && s.eigrp.networks.length) {
       n.eigrp = clone(s.eigrp);
       for (const [ifn, ifc] of Object.entries(ifs)) {
         const o = {...(ifc["openpacketrouter:bandwidth"] !== undefined ? {bandwidth: ifc["openpacketrouter:bandwidth"]} : {}), ...(ifc["openpacketrouter:eigrp"]?.asn === s.eigrp.asn ? {hello: ifc["openpacketrouter:eigrp"].hello, hold: ifc["openpacketrouter:eigrp"].hold} : {})};
@@ -566,6 +566,7 @@ function routesOf(n) {
   return n.routingTable().map(r => ({prefix: r.cidr, protocol: r.protocol, interface: r.iface,
     ...(r.nextHop ? {nextHop: r.nextHop} : {}),
     ...(r.protocol === "bgp" ? {asPath: r.asPath.join(" ")} : {}),
+    ...(r.ext ? {external: true} : {}),
     ...(r.metric !== undefined ? {metric: r.metric} : {}),
     ...(r.protocol === "static" && r.distance !== 1 ? {distance: r.distance} : {})}));
 }

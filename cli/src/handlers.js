@@ -478,7 +478,28 @@ export const HANDLERS = {
   "ripng.split": (ctx, args, v) => { const r = ripng(ctx); if (v === "simple") delete r.splitHorizon; else r.splitHorizon = v; },
   "ripng.triggered": (ctx, args, v) => { const r = ripng(ctx); if (v === "true") delete r.triggered; else r.triggered = false; },
   // ---- EIGRP (kept under services.eigrp, shaped like the spec's eigrp block)
-  "eigrp.enter": (ctx, [asn]) => { const s = M.services(ctx.model); need(!s.eigrp || s.eigrp.asn === +asn, `EIGRP is already running as AS ${s.eigrp && s.eigrp.asn}`); s.eigrp ||= {asn: +asn, networks: []}; ctx.s.router = "eigrp"; },
+  "eigrp.redist": (ctx, args, param) => {   // param: source, then :id when the first argument is a process or AS number
+    const [source, idForm] = param.split(":"), e = eigrp(ctx), m = (idForm ? args.slice(1) : args).map(Number);
+    const entry = {source, ...(m.length ? {metric: m} : {})}, at = (e.redistribute ||= []).findIndex(x => x.source === source);
+    if (at < 0) e.redistribute.push(entry); else e.redistribute[at] = entry;
+  },
+  "eigrp.no-redist": (ctx, args, source) => { const e = eigrp(ctx), at = (e.redistribute || []).findIndex(x => x.source === source); need(at >= 0, `${source} routes are not redistributed`); e.redistribute.splice(at, 1); if (!e.redistribute.length) delete e.redistribute; },
+  "eigrp.default-metric": (ctx, args) => { eigrp(ctx).defaultMetric = args.map(Number); },
+  "eigrp.no-default-metric": ctx => { delete eigrp(ctx).defaultMetric; },
+  "eigrp.enter-named": (ctx, [name]) => { const s = M.services(ctx.model); need(!s.eigrp || (s.eigrp.mode === "named" && s.eigrp.name === name), s.eigrp ? `EIGRP is already configured as ${s.eigrp.mode === "named" ? `named mode "${s.eigrp.name}"` : `AS ${s.eigrp.asn}`}` : ""); s.eigrp ||= {mode: "named", name, networks: []}; ctx.s.router = "eigrp"; },
+  "eigrp.address-family": (ctx, [asn]) => { const e = eigrp(ctx); need(e.mode === "named", "Address families belong to named mode: use router eigrp NAME"); need(e.asn === undefined || e.asn === +asn, `This EIGRP configuration is already in AS ${e.asn}`); e.asn = +asn; },
+  "eigrp.af-interface": (ctx, [name]) => { eigrp(ctx); ctx.s.eigrpIf = name ?? "default"; },
+  "eigrp.topology": ctx => { eigrp(ctx); },
+  "eigrp.afi-passive": (ctx, args, on) => {
+    const e = eigrp(ctx), i = ctx.s.eigrpIf;
+    if (i === "default") { if (on === "on") { e.passiveDefault = true; } else { delete e.passiveDefault; delete e.noPassive; } return; }
+    if (on === "on") { e.noPassive = (e.noPassive || []).filter(x => x !== i); if (!e.noPassive.length) delete e.noPassive; if (!e.passiveDefault && !(e.passive ||= []).includes(i)) e.passive.push(i); }
+    else if (e.passiveDefault) { if (!(e.noPassive ||= []).includes(i)) e.noPassive.push(i); }
+    else { e.passive = (e.passive || []).filter(x => x !== i); if (!e.passive.length) delete e.passive; }
+  },
+  "eigrp.afi-timer": (ctx, [n], kind) => { const e = eigrp(ctx), i = ctx.s.eigrpIf; need(i !== "default", "Set hello and hold times on a named interface"); const c = M.iface(ctx.model, i), o = c["openpacketrouter:eigrp"]?.asn === e.asn ? c["openpacketrouter:eigrp"] : (c["openpacketrouter:eigrp"] = {asn: e.asn}); o[kind] = +n; },
+  "eigrp.afi-no-timer": (ctx, args, kind) => { const e = eigrp(ctx), c = M.iface(ctx.model, ctx.s.eigrpIf, false), o = c?.["openpacketrouter:eigrp"]; if (o?.asn === e.asn) { delete o[kind]; if (o.hello === undefined && o.hold === undefined) delete c["openpacketrouter:eigrp"]; } },
+  "eigrp.enter": (ctx, [asn]) => { const s = M.services(ctx.model); need(!s.eigrp || (s.eigrp.mode !== "named" && s.eigrp.asn === +asn), s.eigrp?.mode === "named" ? `EIGRP is already configured in named mode "${s.eigrp.name}"` : `EIGRP is already running as AS ${s.eigrp && s.eigrp.asn}`); s.eigrp ||= {asn: +asn, networks: []}; ctx.s.router = "eigrp"; },
   "eigrp.remove": ctx => { const s = M.services(ctx.model); need(s.eigrp, "EIGRP is not running"); delete s.eigrp; },
   "eigrp.network": (ctx, [address, wildcard], mode) => {
     const e = eigrp(ctx);

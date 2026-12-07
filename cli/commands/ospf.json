@@ -807,5 +807,281 @@
     "default": "Make every interface that has an address passive now (interfaces added later are not); undo one with no passive-interface IFNAME"
    }
   },
-    {"modes": ["config-ospf"], "syntax": "no passive-interface default", "handler": "undo.passive-default:ospf", "help": {"no": "Undo a setting", "passive-interface": "Passive interfaces", "default": "Make every interface send hellos again"}}]
+  {
+   "modes": [
+    "config-ospf"
+   ],
+   "syntax": "no passive-interface default",
+   "handler": "undo.passive-default:ospf",
+   "help": {
+    "no": "Undo a setting",
+    "passive-interface": "Passive interfaces",
+    "default": "Make every interface send hellos again"
+   }
+  },
+  {
+   "modes": [
+    "config-ospf"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "redistribute eigrp",
+   "handler": "ospf.redist:eigrp",
+   "help": {
+    "redistribute": "Announce routes from outside OSPF into it (this router becomes an ASBR)",
+    "eigrp": "Announce the routes EIGRP has learned"
+   }
+  },
+  {
+   "modes": [
+    "config-ospf"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "redistribute rip",
+   "handler": "ospf.redist:rip",
+   "help": {
+    "redistribute": "Announce routes from outside OSPF into it (this router becomes an ASBR)",
+    "rip": "Announce the routes RIP has learned"
+   }
+  },
+  {
+   "modes": [
+    "config-ospf"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "redistribute bgp",
+   "handler": "ospf.redist:bgp",
+   "help": {
+    "redistribute": "Announce routes from outside OSPF into it (this router becomes an ASBR)",
+    "bgp": "Announce the routes BGP has learned"
+   }
+  },
+  {
+   "modes": [
+    "config-ospf"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "redistribute eigrp metric N",
+   "args": {
+    "N": "uint:0-16777214"
+   },
+   "handler": "ospf.redist:eigrp:m",
+   "help": {
+    "redistribute": "Announce routes from outside OSPF into it (this router becomes an ASBR)",
+    "metric": "Cost the other routers see for these routes (default 20)",
+    "N": "Number",
+    "eigrp": "Announce the routes EIGRP has learned"
+   }
+  },
+  {
+   "modes": [
+    "config-ospf"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "redistribute rip metric N",
+   "args": {
+    "N": "uint:0-16777214"
+   },
+   "handler": "ospf.redist:rip:m",
+   "help": {
+    "redistribute": "Announce routes from outside OSPF into it (this router becomes an ASBR)",
+    "metric": "Cost the other routers see for these routes (default 20)",
+    "N": "Number",
+    "rip": "Announce the routes RIP has learned"
+   }
+  },
+  {
+   "modes": [
+    "config-ospf"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "redistribute bgp metric N",
+   "args": {
+    "N": "uint:0-16777214"
+   },
+   "handler": "ospf.redist:bgp:m",
+   "help": {
+    "redistribute": "Announce routes from outside OSPF into it (this router becomes an ASBR)",
+    "metric": "Cost the other routers see for these routes (default 20)",
+    "N": "Number",
+    "bgp": "Announce the routes BGP has learned"
+   }
+  },
+  {
+   "modes": [
+    "config-ospf"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "redistribute eigrp metric-type T",
+   "args": {
+    "T": "uint:1-2"
+   },
+   "handler": "ospf.redist:eigrp:t",
+   "help": {
+    "redistribute": "Announce routes from outside OSPF into it (this router becomes an ASBR)",
+    "metric-type": "1: add the internal cost on the way (E1); 2: the cost stays as announced (E2, default)",
+    "T": "1 or 2",
+    "eigrp": "Announce the routes EIGRP has learned"
+   }
+  },
+  {
+   "modes": [
+    "config-ospf"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "redistribute rip metric-type T",
+   "args": {
+    "T": "uint:1-2"
+   },
+   "handler": "ospf.redist:rip:t",
+   "help": {
+    "redistribute": "Announce routes from outside OSPF into it (this router becomes an ASBR)",
+    "metric-type": "1: add the internal cost on the way (E1); 2: the cost stays as announced (E2, default)",
+    "T": "1 or 2",
+    "rip": "Announce the routes RIP has learned"
+   }
+  },
+  {
+   "modes": [
+    "config-ospf"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "redistribute bgp metric-type T",
+   "args": {
+    "T": "uint:1-2"
+   },
+   "handler": "ospf.redist:bgp:t",
+   "help": {
+    "redistribute": "Announce routes from outside OSPF into it (this router becomes an ASBR)",
+    "metric-type": "1: add the internal cost on the way (E1); 2: the cost stays as announced (E2, default)",
+    "T": "1 or 2",
+    "bgp": "Announce the routes BGP has learned"
+   }
+  },
+  {
+   "modes": [
+    "config-ospf"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "redistribute eigrp metric N metric-type T",
+   "args": {
+    "N": "uint:0-16777214",
+    "T": "uint:1-2"
+   },
+   "handler": "ospf.redist:eigrp:mt",
+   "help": {
+    "redistribute": "Announce routes from outside OSPF into it (this router becomes an ASBR)",
+    "metric": "Cost the other routers see for these routes (default 20)",
+    "N": "Number",
+    "metric-type": "1: add the internal cost on the way (E1); 2: the cost stays as announced (E2, default)",
+    "T": "1 or 2",
+    "eigrp": "Announce the routes EIGRP has learned"
+   }
+  },
+  {
+   "modes": [
+    "config-ospf"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "redistribute rip metric N metric-type T",
+   "args": {
+    "N": "uint:0-16777214",
+    "T": "uint:1-2"
+   },
+   "handler": "ospf.redist:rip:mt",
+   "help": {
+    "redistribute": "Announce routes from outside OSPF into it (this router becomes an ASBR)",
+    "metric": "Cost the other routers see for these routes (default 20)",
+    "N": "Number",
+    "metric-type": "1: add the internal cost on the way (E1); 2: the cost stays as announced (E2, default)",
+    "T": "1 or 2",
+    "rip": "Announce the routes RIP has learned"
+   }
+  },
+  {
+   "modes": [
+    "config-ospf"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "redistribute bgp metric N metric-type T",
+   "args": {
+    "N": "uint:0-16777214",
+    "T": "uint:1-2"
+   },
+   "handler": "ospf.redist:bgp:mt",
+   "help": {
+    "redistribute": "Announce routes from outside OSPF into it (this router becomes an ASBR)",
+    "metric": "Cost the other routers see for these routes (default 20)",
+    "N": "Number",
+    "metric-type": "1: add the internal cost on the way (E1); 2: the cost stays as announced (E2, default)",
+    "T": "1 or 2",
+    "bgp": "Announce the routes BGP has learned"
+   }
+  },
+  {
+   "modes": [
+    "config-ospf"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no redistribute eigrp",
+   "handler": "ospf.no-redist:eigrp",
+   "help": {
+    "redistribute": "Stop announcing routes from outside OSPF",
+    "eigrp": "Stop announcing the routes EIGRP has learned"
+   }
+  },
+  {
+   "modes": [
+    "config-ospf"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no redistribute rip",
+   "handler": "ospf.no-redist:rip",
+   "help": {
+    "redistribute": "Stop announcing routes from outside OSPF",
+    "rip": "Stop announcing the routes RIP has learned"
+   }
+  },
+  {
+   "modes": [
+    "config-ospf"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no redistribute bgp",
+   "handler": "ospf.no-redist:bgp",
+   "help": {
+    "redistribute": "Stop announcing routes from outside OSPF",
+    "bgp": "Stop announcing the routes BGP has learned"
+   }
+  }
+ ]
 }

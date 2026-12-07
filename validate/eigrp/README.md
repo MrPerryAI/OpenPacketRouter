@@ -8,6 +8,7 @@ next hop), and ping results. `validate/docker/run.sh eigrp` runs it on a Mac. Re
 | Spec | What it shows |
 |---|---|
 | eigrp-chain | wildcard network statements, a classful statement, passive LAN interfaces that are still advertised |
+| eigrp-named | the chain with two routers configured in named mode; the CLI-rendered run feeds eigrpd from that configuration |
 | eigrp-detour | a ring with a long and a short path: metrics add up over five routers, equal-cost paths are all installed, and a path that fails the feasibility condition is not listed |
 
 The links use `ethernet` speed 100 because eigrpd's interfaces keep their defaults (100 Mbit/s, 100 microseconds), which are FastEthernet's.
@@ -23,6 +24,7 @@ FRR 8.4's eigrpd is partial. These behaviours were tried and differ from Cisco's
   Feasible successors need such paths, so they are unit-tested only.
 - **K values other than the defaults.** With K1 = 1 and the rest 0, eigrpd leaves out the factor 256 and drops the learned routes; with K2 set it ignores K1.
 - **Equal-cost ties with `maximum-paths 1`.** Which next hop eigrpd keeps depends on the order its neighbors came up; the engine keeps the lowest.
+- **Redistribution.** See the note on eigrp-redist below.
 - **Listing quirks.** eigrpd repeats "via Connected" once per interface a connected network is on; the validator keeps one entry.
 - **Packets.** Hellos, updates, queries and replies have a different layout and timing in eigrpd, so there is no frame-for-frame comparison. The engine's packets are a model: it sends updates, queries and replies as unicast to each neighbor.
 

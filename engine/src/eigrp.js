@@ -14,6 +14,9 @@
 //     exists the prefix goes active: queries to every neighbor, wait for every reply, then pick the best path.
 //   - Updates, queries and replies are acknowledged and retransmitted (every 2 s, 16 times, then the neighbor is reset).
 //
+// Redistribution: `redistribute` (static, connected, ospf, rip, bgp) makes those routes external EIGRP routes with a seed metric (distance 170 on the routers that learn them);
+// the other direction (into OSPF) is in ospf.js.
+//
 // Simplifications: updates and queries are unicast to each neighbor (Cisco multicasts updates); the Init handshake is one
 // step; no stuck-in-active timer; auto-summary advertises the classful summary but installs no Null0 route; unequal-cost
 // paths (variance) appear in the topology table and `describe()` but forwarding uses the best one.
@@ -43,10 +46,11 @@ export function eigrpInterfaceDefaults(a, link) {
 
 export class Eigrp {
   /** cfg: {asn, routerId?, networks: [{network, wildcard?} | "a.b.c.d/len" | ifname], passive?: [ifname], passiveDefault?, k?: [k1..k5],
-   *        autoSummary?, variance?, maximumPaths?, interfaces?: {ifname: {hello, hold, bandwidth, delay}}} */
+   *        autoSummary?, variance?, maximumPaths?, interfaces?: {ifname: {hello, hold, bandwidth, delay}},
+   *        mode?: "named", name?: the named-mode instance name (the same protocol, configured differently)} */
   constructor(node, cfg) {
     this.node = node; this.net = node.net; this.cfg = cfg;
-    this.asn = cfg.asn;
+    this.asn = cfg.asn; this.mode = cfg.mode || "classic"; this.name = cfg.name || null;
     this.k = cfg.k || EIGRP_DEFAULTS.k;
     this.variance = cfg.variance ?? EIGRP_DEFAULTS.variance; this.maximumPaths = cfg.maximumPaths ?? EIGRP_DEFAULTS.maximumPaths;
     this.autoSummary = !!cfg.autoSummary;
@@ -56,6 +60,8 @@ export class Eigrp {
     this.passive = new Set(cfg.passive || []);
     this.ifs = new Map();        // ifname -> {name, ip, net, prefix, bw, delay, hello, hold, passive, nbrs: Map(ip -> nbr), tHello}
     this.topo = new Map();       // "a.b.c.d/len" -> {net, len, cidr, paths: Map(neighborIp | "connected" -> path), fd, state, replies, origins, advertised}
+    this.redist = cfg.redistribute || []; this.defaultMetric = cfg.defaultMetric || null;
+    this.ext = new Map();        // "a.b.c.d/len" -> {net, len, v}: routes of other protocols this router redistributes (they are external: distance 170)
     this.started = false; this.seqOut = 0;
   }
 
@@ -76,6 +82,7 @@ export class Eigrp {
   start() {
     if (this.started) return; this.started = true;
     for (const ifname of Object.keys(this.node.ifaces).sort()) if (this.enabled(ifname) && this._up(ifname)) this._ifUp(ifname);
+    if (this.redist.length) this._scanExternals();
   }
   _ifUp(ifname) {
     const a = this.node.ifaces[ifname], o = this.opts[ifname] || {}, d = eigrpInterfaceDefaults(a, a.link);
@@ -183,6 +190,28 @@ export class Eigrp {
     }
   }
 
+
+  // ----- redistribution -----
+  /** Every second, and when a cable changes: the routes of the sources named in `redistribute` become (or stop being) external routes of this router. */
+  _scanExternals() {
+    if (!this.started) return;
+    const want = new Map(), table = this.node.routingTable();
+    for (const r of this.redist) {
+      const m = r.metric || this.defaultMetric; if (!m) continue;      // a route with no metric to start from is not redistributed
+      const v = {bw: m[0], delay: m[1], hops: 0};
+      const add = (net, len) => { const k = key(net, len); if (!want.has(k) && !this._ownInterface(net, len)) want.set(k, {net, len, v}); };
+      if (r.source === "connected") { for (const [name, a] of Object.entries(this.node.ifaces)) if (a.ip && this.node.linkUp(a) && !this.enabled(name)) add(a.net, a.prefix); }
+      else for (const x of table) if (x.protocol === r.source && x.prefix > 0) add(x.net, x.prefix);
+    }
+    const changed = [];
+    for (const [k, x] of want) { const old = this.ext.get(k); if (!old || old.v.bw !== x.v.bw || old.v.delay !== x.v.delay) changed.push(x); }
+    for (const [k, x] of this.ext) if (!want.has(k)) changed.push(x);
+    this.ext = want;
+    for (const x of changed) this._recompute(key(x.net, x.len), x);
+    this._off(this.tScan); this.tScan = this._after(1, () => this._scanExternals());
+  }
+  _ownInterface(net, len) { for (const i of this.ifs.values()) if (i.net === net && i.prefix === len) return true; return false; }
+
   // ----- topology table (DUAL) -----
   _entry(net, len) {
     const cidr = key(net, len);
@@ -193,6 +222,8 @@ export class Eigrp {
   /** The connected prefix of an EIGRP interface is a path of our own. */
   _own(t) {
     for (const i of this.ifs.values()) if (i.net === t.net && i.prefix === t.len) { const v = {bw: i.bw, delay: i.delay, hops: 0}; return {via: null, iface: i.name, v, rd: 0, d: this.dist(v), connected: true}; }
+    const x = this.ext.get(t.cidr);
+    if (x) return {via: null, iface: null, v: x.v, rd: 0, d: this.dist(x.v), connected: true, ext: true};
     return null;
   }
   _paths(t) {
@@ -230,7 +261,7 @@ export class Eigrp {
     for (const i of this.ifs.values()) for (const n of i.nbrs.values()) if (!asked.has(n.ip)) { any = true; t.replies.add(n.ip); this._send(i, n, {op: "query", entries: [{net: t.net, len: t.len, ...this._vec(t, null)}]}); }
     if (!any) this._maybeFinish(t);
   }
-  _vec(t, pick) { return pick ? {bw: pick.v.bw, delay: pick.v.delay, hops: pick.v.hops} : {bw: 1, delay: UNREACHABLE, hops: 255}; }
+  _vec(t, pick) { return pick ? {bw: pick.v.bw, delay: pick.v.delay, hops: pick.v.hops, ...(pick.ext ? {ext: true} : {})} : {bw: 1, delay: UNREACHABLE, hops: 255}; }
   _maybeFinish(t) {
     if (t.state !== "active" || t.replies.size) return;
     const paths = this._paths(t);
@@ -266,7 +297,7 @@ export class Eigrp {
         if (!prev || d < prev.d) summaries.set(k, {net, len, d, bw: pick.v.bw, delay: pick.v.delay, hops: pick.v.hops});
         continue;
       }
-      out.push({net, len, bw: pick.v.bw, delay: pick.v.delay, hops: pick.v.hops});
+      out.push({net, len, bw: pick.v.bw, delay: pick.v.delay, hops: pick.v.hops, ...(pick.ext ? {ext: true} : {})});
     }
     return [...out, ...[...summaries.values()].map(({d, ...e}) => e)];
   }
@@ -280,13 +311,17 @@ export class Eigrp {
   }
 
   // ----- receiving routing information -----
+  /** A path through a neighbor: its advertised vector with this interface's bandwidth and delay added. */
+  _pathFrom(i, x) {
+    const v = {bw: Math.min(x.bw, i.bw), delay: x.delay + i.delay, hops: (x.hops || 0) + 1};
+    return {iface: i.name, v, rd: this.dist(x), d: this.dist(v), ...(x.ext ? {ext: true} : {})};
+  }
   _learn(i, n, entries) {
     for (const x of entries) {
       const t = this._entry(x.net, x.len);
       if (x.delay === UNREACHABLE) t.paths.delete(n.ip);
       else {
-        const rd = this.dist(x), v = {bw: Math.min(x.bw, i.bw), delay: x.delay + i.delay, hops: (x.hops || 0) + 1};
-        t.paths.set(n.ip, {iface: i.name, v, rd, d: this.dist(v)});
+        t.paths.set(n.ip, this._pathFrom(i, x));
       }
       if (t.state === "active") { this._maybeFinish(t); continue; }
       this._recompute(t.cidr, t);
@@ -298,7 +333,7 @@ export class Eigrp {
       const t = this._entry(x.net, x.len);
       const wasSucc = t.succ === n.ip;
       if (x.delay === UNREACHABLE) t.paths.delete(n.ip);
-      else { const rd = this.dist(x), v = {bw: Math.min(x.bw, i.bw), delay: x.delay + i.delay, hops: (x.hops || 0) + 1}; t.paths.set(n.ip, {iface: i.name, v, rd, d: this.dist(v)}); }
+      else t.paths.set(n.ip, this._pathFrom(i, x));
       if (t.state === "active") { this._reply(i, n, t); continue; }
       if (wasSucc) { t.origins.push({i, n}); this._recompute(t.cidr, t); if (t.state === "passive") this._answerOrigins(t); }
       else { this._recompute(t.cidr, t); this._reply(i, n, t); }
@@ -314,7 +349,7 @@ export class Eigrp {
     for (const x of e.entries) {
       const t = this._entry(x.net, x.len);
       if (x.delay === UNREACHABLE) t.paths.delete(n.ip);
-      else { const rd = this.dist(x), v = {bw: Math.min(x.bw, i.bw), delay: x.delay + i.delay, hops: (x.hops || 0) + 1}; t.paths.set(n.ip, {iface: i.name, v, rd, d: this.dist(v)}); }
+      else t.paths.set(n.ip, this._pathFrom(i, x));
       if (t.state === "active") { t.replies.delete(n.ip); this._maybeFinish(t); }
       else this._recompute(t.cidr, t);
     }
@@ -327,7 +362,7 @@ export class Eigrp {
     for (const t of this.topo.values()) {
       if (t.state !== "passive" || !t.fib || !t.fib.length) continue;
       const p = t.fib[0];
-      out.push({cidr: t.cidr, net: t.net, len: t.len, mask: t.mask, gw: p.via, iface: p.iface, metric: p.d});
+      out.push({cidr: t.cidr, net: t.net, len: t.len, mask: t.mask, gw: p.via, iface: p.iface, metric: p.d, ext: !!p.ext});
     }
     return out.sort((a, b) => a.net - b.net || a.len - b.len);
   }
@@ -335,7 +370,7 @@ export class Eigrp {
   describe() {
     const routes = [];
     for (const t of [...this.topo.values()].sort((a, b) => a.net - b.net || a.len - b.len)) if (t.state === "passive") {
-      for (const p of t.fib || []) routes.push({network: t.cidr, nextHop: p.via, iface: p.iface, metric: p.d, reported: p.rd});
+      for (const p of t.fib || []) routes.push({network: t.cidr, nextHop: p.via, iface: p.iface, metric: p.d, reported: p.rd, external: !!p.ext});
     }
     return routes;
   }
@@ -352,7 +387,7 @@ export class Eigrp {
     for (const t of [...this.topo.values()].sort((a, b) => a.net - b.net || a.len - b.len)) {
       const paths = this._paths(t).filter(p => allLinks || t.state === "active" || p.connected || p.rd < t.fd || p.via === t.succ);   // like Cisco: successors and feasible successors; allLinks lists the rest
       rows.push({prefix: t.cidr, state: t.state === "active" ? "A" : "P", fd: t.fd === UNREACHABLE ? null : t.fd,
-        paths: paths.map(p => ({via: p.via, iface: p.iface, metric: p.d, reported: p.rd, successor: t.state === "passive" && (p.via === t.succ || !!t.fib?.some(f => f.via === p.via)),
+        paths: paths.map(p => ({via: p.via, iface: p.iface, metric: p.d, reported: p.rd, external: !!p.ext, successor: t.state === "passive" && (p.via === t.succ || !!t.fib?.some(f => f.via === p.via)),
           feasible: !!p.connected || p.rd < t.fd}))});
     }
     return rows;

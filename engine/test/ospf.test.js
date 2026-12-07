@@ -200,7 +200,7 @@ test("redistribution: ASBRs originate type 5 LSAs; E1 adds the path to the ASBR,
 });
 
 test("the spec check catches bad redistribute settings", () => {
-  const s = load("ospf-redist"); s.nodes[2].ospf.redistribute = [{source: "bgp"}, {source: "static", metricType: 3, metric: -1, x: 1}];
+  const s = load("ospf-redist"); s.nodes[2].ospf.redistribute = [{source: "isis"}, {source: "static", metricType: 3, metric: -1, x: 1}];
   const paths = validateSpec(s).errors.map(e => e.path);
   for (const p of ["[0].source", "[1].metricType", "[1].metric", "[1].x"]) assert.ok(paths.includes(`$.nodes[2].ospf.redistribute${p}`), p);
 });

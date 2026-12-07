@@ -126,7 +126,7 @@ function checkOspf(n, p, err) {
       const q = `${p}.ospf.redistribute[${j}]`;
       if (!isObj(x)) return err(q, `node "${n.name}": expected an object like {"source": "static"}`);
       for (const k of Object.keys(x)) if (!["source", "metric", "metricType"].includes(k)) err(`${q}.${k}`, `node "${n.name}": unknown key "${k}" (source, metric, metricType)`);
-      if (!["connected", "static"].includes(x.source)) err(`${q}.source`, `node "${n.name}": source must be "connected" or "static"`);
+      if (!["connected", "static", "eigrp", "rip", "bgp"].includes(x.source)) err(`${q}.source`, `node "${n.name}": source must be "connected", "static", "eigrp", "rip" or "bgp"`);
       if (x.metric !== undefined && !(Number.isInteger(x.metric) && x.metric >= 0 && x.metric < 0xffffff)) err(`${q}.metric`, `node "${n.name}": metric ${JSON.stringify(x.metric)} is not a whole number from 0 to 16777214`);
       if (x.metricType !== undefined && ![1, 2].includes(x.metricType)) err(`${q}.metricType`, `node "${n.name}": metricType is 1 or 2`);
     });
@@ -333,7 +333,7 @@ function checkRipng(n, p, err) {
 function checkEigrp(n, p, err) {
   const e = n.eigrp, names = Object.keys(isObj(n.ifaces) ? n.ifaces : {});
   if (!isObj(e)) return err(`${p}.eigrp`, `node "${n.name}": eigrp must be an object like {"asn": 1, "networks": [{"network": "10.0.0.0", "wildcard": "0.0.0.255"}]}`);
-  for (const k of Object.keys(e)) if (!["asn", "routerId", "networks", "passive", "passiveDefault", "noPassive", "k", "autoSummary", "variance", "maximumPaths", "interfaces"].includes(k)) err(`${p}.eigrp.${k}`, `node "${n.name}": unknown eigrp key "${k}" (asn, routerId, networks, passive, passiveDefault, noPassive, k, autoSummary, variance, maximumPaths, interfaces)`);
+  for (const k of Object.keys(e)) if (!["asn", "routerId", "networks", "passive", "passiveDefault", "noPassive", "k", "autoSummary", "variance", "maximumPaths", "interfaces", "mode", "name", "redistribute", "defaultMetric"].includes(k)) err(`${p}.eigrp.${k}`, `node "${n.name}": unknown eigrp key "${k}" (asn, routerId, networks, passive, passiveDefault, noPassive, k, autoSummary, variance, maximumPaths, interfaces, mode, name, redistribute, defaultMetric)`);
   if (!Number.isInteger(e.asn) || e.asn < 1 || e.asn > 65535) err(`${p}.eigrp.asn`, `node "${n.name}": eigrp.asn is an AS number from 1 to 65535`);
   if (e.routerId !== undefined && !isIp(e.routerId)) err(`${p}.eigrp.routerId`, `node "${n.name}": routerId "${e.routerId}" is not like 1.1.1.1`);
   if (!Array.isArray(e.networks) || !e.networks.length) err(`${p}.eigrp.networks`, `node "${n.name}": eigrp needs networks: [{"network": "10.0.0.0", "wildcard": "0.0.0.255"}]`);
@@ -347,6 +347,22 @@ function checkEigrp(n, p, err) {
   if (e.autoSummary !== undefined && typeof e.autoSummary !== "boolean") err(`${p}.eigrp.autoSummary`, `node "${n.name}": autoSummary is true or false`);
   if (e.variance !== undefined && !(Number.isInteger(e.variance) && e.variance >= 1 && e.variance <= 128)) err(`${p}.eigrp.variance`, `node "${n.name}": variance is a whole number from 1 to 128`);
   if (e.maximumPaths !== undefined && !(Number.isInteger(e.maximumPaths) && e.maximumPaths >= 1 && e.maximumPaths <= 32)) err(`${p}.eigrp.maximumPaths`, `node "${n.name}": maximumPaths is a whole number from 1 to 32`);
+  if (e.mode !== undefined && e.mode !== "named") err(`${p}.eigrp.mode`, `node "${n.name}": mode is "named" (leave it out for classic mode)`);
+  if (e.name !== undefined && (typeof e.name !== "string" || !e.name)) err(`${p}.eigrp.name`, `node "${n.name}": name is the instance name of a named-mode configuration`);
+  if ((e.mode === "named") !== (e.name !== undefined)) err(`${p}.eigrp.name`, `node "${n.name}": mode "named" and a name go together`);
+  const metric5 = (m, q) => { if (!(Array.isArray(m) && m.length === 5 && m.every(x => Number.isInteger(x) && x >= 0) && m[0] >= 1 && m[1] >= 1)) err(q, `node "${n.name}": a metric is five whole numbers: bandwidth in kbit/s, delay in tens of microseconds, reliability, load, MTU`); };
+  if (e.defaultMetric !== undefined) metric5(e.defaultMetric, `${p}.eigrp.defaultMetric`);
+  if (e.redistribute !== undefined) {
+    if (!Array.isArray(e.redistribute)) err(`${p}.eigrp.redistribute`, `node "${n.name}": eigrp.redistribute is a list like [{"source": "static", "metric": [10000, 100, 255, 1, 1500]}]`);
+    else e.redistribute.forEach((x, j) => {
+      const q = `${p}.eigrp.redistribute[${j}]`;
+      if (!isObj(x)) return err(q, `node "${n.name}": expected an object like {"source": "static"}`);
+      for (const k of Object.keys(x)) if (!["source", "metric"].includes(k)) err(`${q}.${k}`, `node "${n.name}": unknown key "${k}" (source, metric)`);
+      if (!["connected", "static", "ospf", "rip", "bgp"].includes(x.source)) err(`${q}.source`, `node "${n.name}": source is connected, static, ospf, rip or bgp`);
+      if (x.metric !== undefined) metric5(x.metric, `${q}.metric`);
+      else if (e.defaultMetric === undefined) err(`${q}.metric`, `node "${n.name}": give this source a metric or set defaultMetric: a route with no metric to start from is not redistributed`);
+    });
+  }
   if (e.interfaces !== undefined) {
     if (!isObj(e.interfaces)) err(`${p}.eigrp.interfaces`, `node "${n.name}": interfaces is {ifname: {hello, hold, bandwidth, delay}}`);
     else for (const [k, o] of Object.entries(e.interfaces)) {

@@ -1,0 +1,150 @@
+{
+  "version": 1,
+  "name": "EIGRP chain configured in named mode",
+  "about": "The chain again with R1 and R3 in named mode (router eigrp NAME, address-family, af-interface). Named mode is another way to type the same configuration: eigrpd and the engine must give the same tables.",
+  "nodes": [
+    {
+      "name": "H1",
+      "kind": "host",
+      "ifaces": {
+        "eth0": "10.1.0.10/24"
+      },
+      "gw": "10.1.0.1",
+      "ethernet": {
+        "eth0": {
+          "speed": 100
+        }
+      }
+    },
+    {
+      "name": "R1",
+      "kind": "router",
+      "ifaces": {
+        "eth0": "10.1.0.1/24",
+        "eth1": "172.16.12.1/24"
+      },
+      "eigrp": {
+        "asn": 7,
+        "routerId": "1.1.1.1",
+        "networks": [
+          {
+            "network": "10.1.0.0",
+            "wildcard": "0.0.0.255"
+          },
+          {
+            "network": "172.16.12.0",
+            "wildcard": "0.0.0.255"
+          }
+        ],
+        "passive": [
+          "eth0"
+        ],
+        "mode": "named",
+        "name": "CAMPUS"
+      },
+      "ethernet": {
+        "eth0": {
+          "speed": 100
+        },
+        "eth1": {
+          "speed": 100
+        }
+      }
+    },
+    {
+      "name": "R2",
+      "kind": "router",
+      "ifaces": {
+        "eth0": "172.16.12.2/24",
+        "eth1": "172.16.23.2/24"
+      },
+      "eigrp": {
+        "asn": 7,
+        "routerId": "2.2.2.2",
+        "networks": [
+          {
+            "network": "172.16.0.0"
+          }
+        ]
+      },
+      "ethernet": {
+        "eth0": {
+          "speed": 100
+        },
+        "eth1": {
+          "speed": 100
+        }
+      }
+    },
+    {
+      "name": "R3",
+      "kind": "router",
+      "ifaces": {
+        "eth0": "172.16.23.3/24",
+        "eth1": "10.3.0.1/24"
+      },
+      "eigrp": {
+        "asn": 7,
+        "routerId": "3.3.3.3",
+        "networks": [
+          {
+            "network": "172.16.23.0",
+            "wildcard": "0.0.0.255"
+          },
+          {
+            "network": "10.3.0.0",
+            "wildcard": "0.0.0.255"
+          }
+        ],
+        "passive": [
+          "eth1"
+        ],
+        "mode": "named",
+        "name": "CAMPUS"
+      },
+      "ethernet": {
+        "eth0": {
+          "speed": 100
+        },
+        "eth1": {
+          "speed": 100
+        }
+      }
+    },
+    {
+      "name": "H3",
+      "kind": "host",
+      "ifaces": {
+        "eth0": "10.3.0.10/24"
+      },
+      "gw": "10.3.0.1",
+      "ethernet": {
+        "eth0": {
+          "speed": 100
+        }
+      }
+    }
+  ],
+  "links": [
+    [
+      "H1:eth0",
+      "R1:eth0",
+      1
+    ],
+    [
+      "R1:eth1",
+      "R2:eth0",
+      1
+    ],
+    [
+      "R2:eth1",
+      "R3:eth0",
+      1
+    ],
+    [
+      "R3:eth1",
+      "H3:eth0",
+      1
+    ]
+  ]
+}
