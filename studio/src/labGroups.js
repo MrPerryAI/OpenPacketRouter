@@ -4,7 +4,7 @@ export const LAB_GROUPS = [
   ["Switching and VLANs", ["vlans", "intervlan-roas", "l3-switch", "voice-vlan", "mac-aging", "lacp-channel", "span-mirror"]],
   ["Spanning tree", ["loop-no-stp", "loop-with-stp", "stp-topology-change", "rstp-fast-failover", "pvst-load-sharing", "stp-guards", "storm-control"]],
   ["Routing", ["rip-chain", "ripng-chain", "ospf-areas", "ospf-external", "count-to-infinity", "serial-wan", "vrrp-gateway"]],
-  ["Wireless", ["wifi-wpa2", "ap-on-vlan"]],
+  ["Wireless", ["wifi-wpa2", "ap-on-vlan", "home-wireless-router"]],
   ["IPv6", ["ipv6-basics", "ipv6-autoconfig"]],
   ["Security and services", ["acl-lab", "nat-lab", "port-security", "dhcp-snooping", "device-security", "services-lab", "tftp-backup", "lldp-neighbors"]],
   ["Traffic and TCP", ["tcp", "tcp-recovery", "bottleneck", "link-loss"]],

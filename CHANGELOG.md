@@ -21,6 +21,7 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - Added open and WPA2-PSK wireless networks, DHCP and IP traffic over the AP bridge, optional VLAN tagging, and 802.11 frames in Studio. Hosts with wireless adapters have a Wireless tool on the Desktop. The WPA2 lab demonstrates a successful connection and a wrong passphrase.
 - Access points have a Wireless tab in their device window for SSID, channel, WPA2 passphrase and VLAN, and list the stations that have chosen their network.
 - New lab Access point on a VLAN: an AP carries the Staff network on VLAN 20 over a trunk, with DHCP from a router-on-a-stick.
+- **+ Home router** adds a home wireless router (router with WAN port, DHCP server and NAT, a four-socket LAN switch and an access point) with a Setup page for the Internet connection, local network and wireless network. New lab Home wireless router.
 
 ### NTP client on routers and switches
 

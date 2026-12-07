@@ -805,3 +805,13 @@ html { scroll-padding-bottom: 7.5rem; }   /* a focused control is never hidden b
 .wireless-range { fill: none; stroke: var(--map-cable); stroke-width: 1.2; pointer-events: none; }
 .dw-form .wireless-clear { background: transparent; color: var(--opr-accent); }
 .dw-form .wireless-clear:hover:not(:disabled) { background: #e5eeef; }
+
+/* Home router setup page: one column of labelled fields under three headings. */
+.home-setup { display: flex; flex-direction: column; gap: 4px; max-width: 26rem; align-items: stretch; }
+.home-setup h3 { margin: 12px 0 0; }
+.home-setup h3:first-child { margin-top: 0; }
+.home-setup label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.home-setup label.check { flex-direction: row; align-items: center; justify-content: flex-start; gap: 6px; }
+.home-setup label.check input { width: auto; flex: none; margin: 0; }
+.home-setup input:not([type="checkbox"]), .home-setup select { width: 100%; box-sizing: border-box; }
+.home-setup button { align-self: flex-start; background: var(--opr-accent); color: #fff; border-color: var(--opr-accent); padding: 7px 14px; }

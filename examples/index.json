@@ -683,6 +683,14 @@
    "spec": "ap-on-vlan/spec.json",
    "actions": "ap-on-vlan/actions.json",
    "readme": "ap-on-vlan/README.md"
+  },
+  {
+   "id": "home-wireless-router",
+   "name": "Home wireless router",
+   "about": "A home router with a WAN port, DHCP, NAT and a radio shares one Internet address between a wired PC and a wireless laptop.",
+   "spec": "home-wireless-router/spec.json",
+   "actions": "home-wireless-router/actions.json",
+   "readme": "home-wireless-router/README.md"
   }
  ]
 }

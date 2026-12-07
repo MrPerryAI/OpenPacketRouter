@@ -13,6 +13,7 @@ import {canPause} from "../../engine/src/pdu.js";
 import {radioLayout} from "./wireless.js";
 import {autoLayout} from "./layout.js";
 import * as ed from "./editor.js";
+import {newHomeRouter, applySetup, homeRouterParts} from "./homeRouter.js";
 import {EXAMPLES} from "./examples.js";
 import {renderGuide} from "./guide.js";
 import {validatedAgainst} from "./validated.js";
@@ -642,6 +643,27 @@ export function addDevice(kind, model = state.models[kind], at = null) {
     return name;
   }
   set({pos: oldPos}); return null;
+}
+
+/** A home wireless router: a router, a four-socket switch and an access point placed side by side (studio/src/homeRouter.js). */
+export function addHomeRouter(at = null) {
+  if (!state.spec) return null;
+  const used = new Set(state.spec.nodes.map(n => n.name));
+  let i = 1; while (Object.values(homeRouterParts("WRT" + i)).some(n => used.has(n))) i++;
+  const name = "WRT" + i, part = newHomeRouter(name), p = homeRouterParts(name), base = at ? {x: Math.round(at.x), y: Math.round(at.y)} : freeSpot();
+  const oldPos = state.pos;
+  set({pos: {...state.pos, [p.router]: base, [p.lan]: {x: base.x + 120, y: base.y}, [p.ap]: {x: base.x + 120, y: base.y - 90}}});
+  if (edit({...state.spec, nodes: [...state.spec.nodes, ...part.nodes], links: [...state.spec.links, ...part.links]}, state.actions, true)) {
+    set({selected: name, cableMsg: `${name} placed: WAN port GigabitEthernet0/0, LAN sockets on ${p.lan}.`});
+    return name;
+  }
+  set({pos: oldPos}); return null;
+}
+/** Apply the home router setup page. Returns an error message, or "" when the settings were applied. */
+export function setHomeRouterSetup(name, setup) {
+  const next = applySetup(state.spec, name, setup), v = validateSpec(next);
+  if (!v.ok) return networkProblem(v.errors[0]);
+  return edit(next, state.actions, true) ? "" : "These settings were not accepted.";
 }
 
 function applyDelete(spec, actions, label) {

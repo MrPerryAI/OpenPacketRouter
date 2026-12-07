@@ -78,6 +78,8 @@ The teaching model covers one infrastructure BSS per access point, channel scann
 
 Radio reach depends on distance and both devices' ranges. The model omits RF propagation beyond range, contention and collisions, 802.11n/ac rates, roaming and CCMP encryption of data traffic.
 
+Access points have a Wireless tab (SSID, channel, WPA2 passphrase, VLAN) and wireless PCs and laptops a Wireless tool. **+ Home router** places a bundle of three engine devices: a router (WAN by DHCP, LAN 192.168.0.1/24, DHCP server, NAT), a four-socket switch with no spanning tree and an access point, with a Setup page that edits all three. It is not one device with one front panel, and there is no WLAN controller, lightweight AP or WPA2-Enterprise yet. Labs: wifi-wpa2, ap-on-vlan, home-wireless-router. Validation against hostapd and wpa_supplicant is not possible: Docker Desktop's kernel has no `mac80211_hwsim`.
+
 ## Phase 2: one live network (branch parity/p2-live)
 
 - **Studio is live.** `studio/src/live/project.js` owns one `Network` per project: Realtime runs it on a (scaled) wall clock, Simulation pauses the same network and steps it event by event, config edits apply in place (`applySpec`; shutdown, management and note changes without a restart), mode switches keep state, frames go into a 10,000-frame ring buffer with a visible "N earlier frames are no longer listed" notice. Frames older than the newest 1,500 (and frames in a burst, such as a storm) keep their line but not their device tables. The console, Config tab, inspector device panel and Desktop read the live network (`backend.network()`); `show` reflects now.

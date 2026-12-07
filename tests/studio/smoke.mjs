@@ -621,6 +621,17 @@ try {
   await page.goto(BASE + "?lab=ap-on-vlan"); await page.waitForFunction(() => document.body.dataset.ready === "1");
   await page.evaluate(() => window.studio.advance(8));
   check(await page.locator("#map .wireless-link:not(.down)").count() === 1 && await page.evaluate(() => (window.studio.liveNetwork().nodes.get("Laptop").ifaces.Wlan0.ip || "").startsWith("10.0.20.")), "AP on a VLAN: Laptop joins Staff and gets a VLAN 20 address");
+  await page.goto(BASE); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await page.click('[data-add="homerouter"]');
+  check(await page.evaluate(() => ["WRT1", "WRT1-LAN", "WRT1-AP"].every(n => window.studio.S.spec.nodes.some(x => x.name === n)) && window.studio.S.spec.links.length >= 2), "+ Home router adds a router, a LAN switch and an access point");
+  await page.evaluate(() => window.studio.openDeviceWindow("WRT1", "Setup"));
+  const wrt = page.getByRole("dialog", {name: "WRT1 device window"});
+  await wrt.getByLabel("Network name (SSID)").fill("Flat 2"); await wrt.getByLabel("Security").selectOption("wpa2"); await wrt.getByLabel("Passphrase").fill("flat-two-wifi");
+  await wrt.getByLabel("Router address and prefix").fill("10.5.5.1/24"); await wrt.getByLabel("First address").fill("10.5.5.50"); await wrt.getByLabel("Last address").fill("10.5.5.80");
+  await wrt.getByRole("button", {name: "Save settings"}).click();
+  check(await wrt.getByRole("status").filter({hasText: "Settings saved"}).count() === 1 && await page.evaluate(() => { const n = window.studio.S.spec.nodes; return n.find(x => x.name === "WRT1-AP").wlan.ssid === "Flat 2" && n.find(x => x.name === "WRT1").ifaces["GigabitEthernet0/1"] === "10.5.5.1/24"; }), "the home router Setup page changes the LAN address, DHCP range and wireless network");
+  await wrt.getByLabel("First address").fill("192.168.9.50"); await wrt.getByRole("button", {name: "Save settings"}).click();
+  check(await wrt.getByRole("alert").count() === 1, "a DHCP range outside the LAN is refused with a message");
   // new wireless devices from the palette, and the access point's settings tab
   await page.goto(BASE); await page.waitForFunction(() => document.body.dataset.ready === "1");
   await page.selectOption('select[data-model="host"]', "AP"); await page.evaluate(() => window.studio.addDevice("host"));
