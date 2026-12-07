@@ -9,7 +9,7 @@ Start it from the repository root with `npm run studio` (after `npm ci --prefix 
 ## 1. Open a lab
 
 Pick one from the **Lab** list at the top. The map shows the devices and cables, the **Actions** list on the right shows what the
-lab does (pings, TCP connections, DNS lookups and so on), and the **Student guide** box explains what to look for.
+lab does (pings, TCP connections, DNS lookups and so on), and the **Student guide** explains the lab and what to look for.
 
 ![A lab as it opens](img/studio/1-open-lab.png)
 
@@ -56,7 +56,7 @@ Tab to an action button and press Enter or Space to jump to its first frame. On 
 
 ## 3. Look inside a device
 
-Click a device on the map. The **Device** box shows its interfaces and MAC addresses, routing table, ARP cache and, depending on
+Click a device on the map. The **Device** section shows its interfaces and MAC addresses, routing table, ARP cache and, depending on
 what it runs, a MAC table, spanning tree ports, DHCP leases, RIP/RIPng/OSPF/BGP neighbors and routes, NAT translations, ACL hit
 counts, LACP bundles, LLDP neighbors, VRRP groups and service logs. The tables are those at the frame you are looking at, so step
 forward and watch them change.
@@ -78,11 +78,11 @@ While a `ping` or `traceroute` is running (in Simulation mode it waits for you t
 
 ## 5. Build your own network
 
-The row above the map is the editor.
+Use the toolbar above the map to build and edit the network.
 
 1. **+ Switch, + Router, + Host, + Server** add a device. The small menu beside each button chooses its hardware model: a switch is an **S24** (24 Fast Ethernet ports and two fiber uplinks) unless you pick an S8 or an L3-24, a router an **R2**, a host a PC or a laptop, a server a SERVER. A model device has all its ports from the start; **Generic** gives the old kind whose ports appear as you cable it; for a switch that choice is called **Linux virtual switch** (it behaves like the Linux kernel bridge, the virtual switch in Linux virtualisation and cloud hosts, and its switching is checked frame-for-frame against real Linux), while the Catalyst-style models (S8, S24, L3-24) are the default choice. Double-click a model device and open its **Physical** tab: the front panel has a link light on every port (green connected, amber blocked by spanning tree, red err-disabled or a wrong cable, off notconnect). Hover a port to see what is plugged into it, click it for its details.
-2. **Cable**: click two devices to connect them. **Delete**: click a cable or a device to remove it.
-3. **Select**: click a device and edit its hostname, addresses and gateway in the form in the Device box. Studio checks every change
+2. Under **Cables**, choose **Auto** or a cable type, then click two devices to connect them. **Delete** removes a cable or device when you click it.
+3. Choose **Select**, click a device, and edit its hostname, addresses and gateway in the **Device** section. Studio checks every change
    with the same validator as `openpacketrouter check` and shows the problem instead of applying a bad change.
 4. Drag devices to arrange them.
 

@@ -46,7 +46,7 @@ export default function App() {
     <Toolbar />
     <main>
       <section className="stage">
-        <div id="title" className="title">{spec ? (spec.name || S.name || "Untitled network") : ""}{spec && spec.about && <small>{spec.about}</small>}</div>
+        <div id="title" className="title">{spec ? (spec.name || S.name || "Untitled network") : ""}{spec?.about && !S.guide && <small>{spec.about}</small>}</div>
         <div id="errors" className="errors" role="alert" hidden={!S.errors.length}>{S.errors.join("\n")}</div>
         <EditorBar />
         <NetMap />

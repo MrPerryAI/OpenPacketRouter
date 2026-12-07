@@ -9,7 +9,7 @@ import {LINUX_BRIDGE} from "../constants.js";
 
 export function Toolbar() {
   const S = useStore();
-  const tool = (t, title, label) => <button data-tool={t} className={S.tool === t ? "on" : ""} title={title} onClick={() => setTool(t)}>{label}</button>;
+  const tool = (t, title, label) => <button data-tool={t} className={S.tool === t ? "on" : ""} aria-pressed={S.tool === t} title={title} onClick={() => setTool(t)}>{label}</button>;
   const add = (event, kind, model) => {
     if (!S.spec) return;
     armPlace(kind, model);
@@ -17,20 +17,23 @@ export function Toolbar() {
     if (event.detail === 0) placeDevice();
   };
   return <div id="tools" className="tools" role="toolbar" aria-label="Topology editor">
-    <div className="tool-group add-tools" role="group" aria-label="Add devices"><span className="tl" aria-hidden="true">Add</span>
+    <div className="tool-group add-tools" role="group" aria-label="Add devices">
       {[["switch", "Switch"], ["router", "Router"], ["host", "Host"], ["server", "Server"]].map(([kind, label]) => <span className="add-group" key={kind}>
         <button data-add={kind} aria-describedby="placement-help" className={S.tool === "place" && S.placing?.kind === kind && S.placing?.model !== "IP-PHONE" ? "on" : ""} onClick={e => add(e, kind)}>+ {label}</button>
         <select className="model-menu" data-model={kind} aria-label={`${label} model`} title={`Which ${label.toLowerCase()} the + ${label} button adds: its model decides the ports${kind === "switch" ? `. ${LINUX_BRIDGE.label}: ${LINUX_BRIDGE.about}` : ""}`} value={S.models[kind]} onChange={e => setDeviceModel(kind, e.target.value)}>
           {modelNames(kind).filter(m => !MODELS[m].phone).map(m => <option key={m} value={m}>{m}</option>)}
           <option value="" title={kind === "switch" ? `${LINUX_BRIDGE.label}. ${LINUX_BRIDGE.about}` : undefined}>{kind === "switch" ? LINUX_BRIDGE.short : "Generic"}</option>
         </select></span>)}
-      <span className="add-group"><button data-add="phone" aria-describedby="placement-help" className={S.tool === "place" && S.placing?.model === "IP-PHONE" ? "on" : ""} onClick={e => add(e, "host", "IP-PHONE")}>+ IP phone</button></span>
-      <span id="placement-help">Press Enter or Space to place at the next free position. To choose a position, click the device button, then the map.</span>
+      <button data-add="phone" aria-describedby="placement-help" className={S.tool === "place" && S.placing?.model === "IP-PHONE" ? "on" : ""} onClick={e => add(e, "host", "IP-PHONE")}>+ IP phone</button>
+      <span id="placement-help" hidden>Press Enter or Space to place at the next free position. To choose a position, click the device button, then the map.</span>
     </div>
-    <CablePalette />
-    <div className="tool-group"><span className="tl">Tool</span>
-      {tool("select", "Select: click a device to edit it, a cable to see its details", "Select")}
-      {tool("delete", "Click a cable or a device to delete it", "Delete")}</div>
+    <div className="cable-tools">
+      <CablePalette />
+      <div className="tool-group" role="group" aria-label="Map tools">
+        {tool("select", "Select: click a device to edit it, a cable to see its details", "Select")}
+        {tool("delete", "Click a cable or a device to delete it", "Delete")}
+      </div>
+    </div>
     <span id="toolHint" className={`toolhint${S.tool === "cable" ? " cabling" : ""}`} role="status">{toolHint(S)}</span>
   </div>;
 }

@@ -8,7 +8,7 @@ A short look at what the Studio does. Start it with `npm run studio` from the re
 
 ![Three devices cabled in the editor, with the edit form open](img/studio/5-editor.png)
 
-**Build your own network.** The toolbar above the map adds switches, routers, hosts and servers. The Cable tool joins two devices and the form beside the map edits hostnames, addresses and VLANs. The spec is checked as you go, the same way `openpacketrouter check` does it.
+**Build your own network.** The toolbar above the map adds switches, routers, hosts and servers. Choose a type under **Cables** to join two devices. The form beside the map edits hostnames, addresses and VLANs. The spec is checked as you go, the same way `openpacketrouter check` does it.
 
 ![Playback paused on a frame](img/studio/2-playback.png)
 

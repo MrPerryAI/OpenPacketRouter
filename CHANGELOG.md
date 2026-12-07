@@ -267,3 +267,9 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - `.github/workflows/desktop.yml`: builds the installers on a `v*` tag and uploads them as workflow artifacts (no release).
 - Studio: a small bridge (`studio/src/desktop.js`) so Save project / Open project and the File menu use real files in the desktop app; the web build is unchanged.
 - CLI: Ctrl-Z in `opr-cli` on a TTY works again on current Node versions.
+
+### Studio toolbar and section labels
+
+- The topology toolbar uses dividers between controls and a filled button for the selected cable. Keyboard placement instructions are attached to the device buttons.
+- The map starts higher on phones and laptops. The lab description is in the student guide when one is available, and dividers separate sections beside the map.
+- Studio headings and labels use sentence case, including Simulation table headings and port and phone status.
