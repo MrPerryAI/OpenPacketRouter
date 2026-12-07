@@ -302,3 +302,7 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 ### Documentation
 
 - Simplified the project and Studio introductions. Updated the browser quick start and documented the current file, playback, console and lab guide controls.
+
+### Studio map on phones
+
+- The device palette folds into **Add device** on narrow screens, leaving more room for the map. **Fit** uses the available space, and keyboard focus brings offscreen devices and cables into view without changing their saved positions.

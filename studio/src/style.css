@@ -53,7 +53,7 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap:
 .stage { background: var(--opr-body); border: 1px solid var(--opr-line); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; min-width: 0; }
 .title { font-weight: 600; } .title small { display: block; font-weight: 400; color: var(--opr-muted); }
 .errors { background: #fef3f2; border: 1px solid #fda29b; color: #912018; border-radius: 6px; padding: 6px 10px; margin: 6px 0; white-space: pre-wrap; font: 12px/1.4 ui-monospace, Menlo, monospace; }
-#map { width: 100%; height: auto; max-height: 64vh; user-select: none; background: var(--opr-soft); border: 1px solid var(--opr-line); border-radius: 8px; }
+#map { width: 100%; aspect-ratio: 900 / 560; user-select: none; background: var(--opr-soft); border: 1px solid var(--opr-line); border-radius: 8px; }
 
 .cable { stroke: var(--opr-cable); stroke-width: 3; fill: none; }
 .cable.trunk { stroke-width: 6; stroke-dasharray: 10 4; }
@@ -166,7 +166,7 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap:
 .skip:focus { left: 8px; top: 8px; }
 :focus-visible { outline: 3px solid var(--opr-focus); outline-offset: 2px; }
 .node:focus-visible { outline: none; } .node:focus-visible .shape { stroke: var(--opr-focus); stroke-width: 4; }
-.cable-hit:focus-visible { outline: none; stroke: var(--opr-focus); stroke-opacity: .5; }
+.cable-hit:focus-visible { outline: none; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
 
 @media (max-width: 1000px) { main { grid-template-columns: 1fr; } }
@@ -201,7 +201,7 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap:
 .grid-dot { fill: var(--map-grid); }
 .canvas { pointer-events: all; }
 .map-controls { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 4px; }
-.map-controls button { min-width: 30px; height: 28px; padding: 0 8px; background: rgba(255,255,255,.92); border-color: var(--map-tag-line); color: var(--map-ink); font-weight: 600; box-shadow: 0 1px 2px rgba(28,58,65,.12); }
+.map-controls button { min-width: 30px; min-height: 28px; padding: 0 8px; background: var(--opr-body); border-color: var(--opr-muted); color: var(--map-ink); font-weight: 600; }
 
 /* cables: a light casing under a solid copper core */
 .cable-case { stroke: var(--map-case); stroke-width: 6.5; fill: none; stroke-linecap: round; pointer-events: none; }
@@ -211,7 +211,8 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap:
 .cable.flight { stroke-width: 3.2; }
 .cable.active { stroke-width: 4; filter: drop-shadow(0 0 3px var(--opr-glow)); }
 .cable.cut { stroke: var(--opr-cut); stroke-dasharray: 3 6; stroke-width: 2; opacity: .55; filter: none; }
-.cable-hit { fill: none; stroke: transparent; stroke-width: 18; cursor: pointer; pointer-events: stroke; }
+.cable-hit { fill: none; stroke: transparent; stroke-width: 24px; vector-effect: non-scaling-stroke; cursor: pointer; pointer-events: stroke; }
+.cable-group:has(.cable-hit:focus-visible) :is(.cable-case, .cable-console) { stroke: var(--opr-focus); stroke-width: 8px; vector-effect: non-scaling-stroke; }
 .cable-group:hover .cable { stroke-opacity: .75; stroke-width: 3.4; }
 .cutmark { pointer-events: none; }
 .cut-gap { fill: var(--map-bg); stroke: var(--opr-cut); stroke-width: 1.6; }
@@ -236,7 +237,8 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap:
 .node .icon .lift { transition: transform .15s ease; }
 .node:hover .icon .lift { transform: translateY(-2px); }
 .icon-shadow { fill: rgba(28,58,65,.14); }
-.node .halo { fill: transparent; stroke: transparent; stroke-width: 2; transition: fill .15s, stroke .15s; }
+.node .halo { fill: transparent; stroke: transparent; stroke-width: 2; vector-effect: non-scaling-stroke; transition: fill .15s, stroke .15s; }
+.node-hit { fill: transparent; stroke: transparent; stroke-width: 24px; vector-effect: non-scaling-stroke; pointer-events: all; }
 .node:hover .halo { fill: rgba(67,158,154,.08); }
 .node.selected .halo { fill: rgba(67,158,154,.16); stroke: #439e9a; }
 .node.pending .halo { fill: rgba(31,78,90,.12); stroke: var(--opr-accent); stroke-dasharray: 4 3; }
@@ -440,8 +442,10 @@ main { gap: var(--opr-gap); padding: var(--opr-gap); }
 :root { --cab-copper: #7b4a2b; --cab-copper-2: #b9733f; --cab-fiber: #f59e0b; --cab-serial: #d92d20; --cab-console: #62b0e6; --cab-ink: #1f4e5a; }
 .tool-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 .cable-tools { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; max-width: 100%; }
-.cable-palette + .tool-group { border-inline-start: 1px solid var(--opr-line); padding-inline-start: 8px; margin-inline-start: 8px; }
-.tools button { box-shadow: none; }
+.add-toggle { display: none; }
+.tools button { box-shadow: none; min-height: 24px; }
+.tools :is(.add-toggle, .map-tools button) { border-color: var(--opr-muted); }
+.tools :is(.add-toggle, .map-tools button).on { border-color: var(--opr-accent); }
 .add-tools button { padding-inline: 6px; }
 .toolhint { flex-basis: 100%; line-height: 1.5; color: var(--opr-muted); font-size: 12.5px; }
 .toolhint:empty { position: absolute; }
@@ -553,19 +557,21 @@ button[aria-disabled="true"]:hover { background: inherit; border-color: var(--op
 .node:focus-visible .halo, .node:focus-visible .shape { stroke: var(--opr-accent); }
 .node:focus-visible .halo { transition: none; }
 
-.topology { margin-top: 12px; border: 1px solid var(--opr-line); border-radius: var(--opr-radius); }
-.topology summary { cursor: pointer; padding: 8px 12px; color: var(--opr-accent); font-weight: 600; }
-.topology-content { padding: 0 12px 12px; overflow-wrap: anywhere; }
+.topology { margin-top: 12px; border-top: 1px solid var(--opr-line); }
+.topology summary { cursor: pointer; padding-block: 8px; color: var(--opr-accent); font-weight: 600; }
+.topology-content { padding-bottom: 12px; overflow-wrap: anywhere; }
 .topology h3, .topology h4 { margin: 8px 0 4px; }
 .topology p { margin: 4px 0 8px; }
 .topology-endpoints { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 8px; margin-bottom: 8px; }
-.topology fieldset { min-width: 0; margin: 0; border: 1px solid var(--opr-line); border-radius: var(--opr-radius); }
+.topology fieldset { min-width: 0; margin: 0; border: 0; padding: 0; }
+.topology legend { font-weight: 600; padding: 0; margin-bottom: 4px; }
 .topology label { display: grid; gap: 2px; margin-bottom: 6px; }
 .topology select { width: 100%; max-width: 100%; }
 .topology button[aria-disabled="true"] { opacity: 1; background: var(--opr-soft); color: var(--opr-muted); border-color: var(--opr-muted); }
 .topology .topology-status { margin-bottom: 0; }
 .topology .topology-status:empty { margin: 0; }
 .topology ul { padding-inline-start: 22px; margin: 4px 0; }
+.topology-device { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .topology h4 span { font-weight: normal; }
 .dw-device.compact { padding: 10px 18px; gap: 18px; margin-bottom: 12px; flex-wrap: wrap; }
 .dw-device.compact img { width: 60px; height: 60px; }
@@ -693,7 +699,6 @@ html { scroll-padding-bottom: 7.5rem; }   /* a focused control is never hidden b
 .test-packet { border-color: var(--opr-accent); color: var(--opr-accent); font-weight: 600; }
 .test-packet:disabled { opacity: .6; cursor: default; }
 .player .quick-test, .sim-controls .quick-test { margin-right: 8px; }
-.cable-hit { stroke-width: 24px; }   /* at least 24 px wide to click or touch */
 .sim-resize { display: flex; align-items: center; gap: 8px; }
 .sim-resize .sim-grip { flex: 1; height: 24px; cursor: ns-resize; }
 .sim-resize .sim-grip::after { top: 10px; }
@@ -715,11 +720,17 @@ html { scroll-padding-bottom: 7.5rem; }   /* a focused control is never hidden b
   .bar .project-menu { width: 100%; }
   .project-files > *, .project-files .share-tools > * { flex: 1 1 auto; text-align: center; }
   .project-files .export-menu[open] { flex-basis: 100%; text-align: start; }
-  .add-tools { gap: 4px; }
-  .add-tools button { padding-inline: 4px; }
+  .device-tools { display: contents; }
+  .add-toggle { display: inline-block; }
+  .add-toggle[aria-expanded="false"] + .add-tools { display: none; }
+  .add-tools { flex-basis: 100%; gap: 6px; }
+  .tools button { min-height: 36px; }
   .add-tools :is(button, select) { min-height: 40px; }
-  .cable-tools { flex: 1 0 100%; flex-direction: column; align-items: stretch; border-top: 1px solid var(--opr-line); padding-top: 4px; }
-  .cable-palette + .tool-group { border-inline-start: 0; padding-inline-start: 0; margin-inline-start: 0; border-top: 1px solid var(--opr-line); padding-top: 4px; margin-top: 4px; }
+  .cable-tools { flex-basis: 100%; }
+  .cable-palette .tl { margin-inline-end: 0; }
+  #map, body[data-mode="sim"] #map { height: 320px; max-height: none; }
+  .map-wrap { margin-inline: 5px; }
+  .map-controls button { min-width: 36px; min-height: 32px; }
   .player > * { max-width: 100%; }
   .player .quick-test, .sim-controls .quick-test { margin-right: 0; max-width: 100%; }
   .sim-controls .speed { flex: 1 1 100%; }

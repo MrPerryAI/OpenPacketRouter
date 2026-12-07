@@ -79,7 +79,7 @@ While a `ping` or `traceroute` is running (in Simulation mode it waits for you t
 
 ## 5. Build your own network
 
-Use the toolbar above the map to build and edit the network.
+Use the toolbar above the map to build and edit the network. On a phone, open **Add device** to choose a device type and model.
 
 1. **+ Switch, + Router, + Host, + Server** add a device. The small menu beside each button chooses its hardware model: a switch is an **S24** (24 Fast Ethernet ports and two fiber uplinks) unless you pick an S8 or an L3-24, a router an **R2**, a host a PC or a laptop, a server a SERVER. A model device has all its ports from the start; **Generic** gives the old kind whose ports appear as you cable it; for a switch that choice is called **Linux virtual switch** (it behaves like the Linux bridge used in cloud hosts and was checked frame for frame against real Linux), while the Catalyst-style models (S8, S24, L3-24) are the default choice. Double-click a model device and open its **Physical** tab: the front panel has a link light on every port (green connected, amber blocked by spanning tree, red err-disabled or a wrong cable, off notconnect). Hover a port to see what is plugged into it, click it for its details.
 2. Under **Cables**, choose **Auto** or a cable type, then click two devices to connect them. **Delete** removes a cable or device when you click it.
@@ -89,7 +89,7 @@ Use the toolbar above the map to build and edit the network.
 
 To build with the keyboard, tab to a device button such as **+ Host** and press **Enter** or **Space**. Studio places the device at the next free position, focuses it on the map, and announces its name. To choose the position with a pointer, click the device button and then click the map.
 
-Open **Topology devices and ports** below the map controls to read the device list, port media, and cable peers and states. In **Connect ports**, choose **Device A** and **Port A**, then choose **Device B** and a compatible **Port B**. Activate **Connect** to add the cable. Occupied ports are left out of the choices. Copper uses automatic cable selection, and a serial connection lets you choose the DCE end.
+Open **Topology devices and ports** below the map to select a device or read its port media, cable peers and port states. In **Connect ports**, choose **Device A** and **Port A**, then choose **Device B** and a compatible **Port B**. Activate **Connect** to add the cable. Occupied ports are left out of the choices. Copper uses automatic cable selection, and a serial connection lets you choose the DCE end.
 
 ![Three devices, cabled, with the edit form open](img/studio/5-editor.png)
 
@@ -119,8 +119,10 @@ rogue switch SW3.
 
 ## Keyboard and phones
 
-Tab moves between devices and cables (a skip link jumps to the map). On a device, Enter selects it, C opens its console and the arrow
-keys move it. On a narrow screen the columns stack below the map and the project buttons fold into one **Project** menu.
+Use the skip link to jump to **Network map**. Tab moves between devices and cables and brings the focused item into view. On a device,
+Enter selects it, C opens its console and the arrow keys move it. Use **Fit** to see the whole network, or zoom in and drag an empty
+part of the map to see details. For exact port choices, open **Topology devices and ports**. On a phone, swipe beside the map to
+scroll the page. The columns stack below the map and the project buttons fold into one **Project** menu.
 
 The playback bar (Realtime / Simulation switch, the **Send test packet** quick ping with its From and To pickers, and the step and play controls) sticks to the bottom of the window beside the map on laptops, so it is on screen without scrolling. The
 Simulation event list is resized by dragging its handle, by the **+** and **-** buttons, or with the arrow keys on the handle. On a phone the

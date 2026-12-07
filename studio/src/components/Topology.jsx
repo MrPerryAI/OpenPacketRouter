@@ -2,7 +2,7 @@ import {useState} from "react";
 import {addLink} from "../editor.js";
 import {kindWord, linkState, linkView, portChoices} from "../cables.js";
 import {portsOf} from "../ports.js";
-import {edit, getState, setTool, useStore} from "../store.js";
+import {edit, getState, select, setTool, useStore} from "../store.js";
 
 const cableByMedia = {copper: "auto", fiber: "fiber", serial: "serial"};
 const portValue = port => `${port.media}:${port.name}`;
@@ -105,7 +105,11 @@ function ConnectForm({spec}) {
 function DevicePorts({S, device}) {
   const ports = portsOf(device, S.spec);
   return <li>
-    <h4>{device.name} <span>({device.model || kindWord(device.kind)})</span></h4>
+    <div className="topology-device">
+      <h4>{device.name} <span>({device.model || kindWord(device.kind)})</span></h4>
+      <button type="button" aria-label={`Select ${device.name}`} aria-pressed={S.selected === device.name}
+        className={S.selected === device.name ? "on" : ""} onClick={() => { setTool("select"); select(device.name); }}>Select</button>
+    </div>
     {ports.length ? <ul aria-label={`Ports of ${device.name}`}>{ports.map(port => {
       const state = port.linkedTo ? linkState(linkView(S, port.linkIndex)) : null;
       return <li key={port.name}>

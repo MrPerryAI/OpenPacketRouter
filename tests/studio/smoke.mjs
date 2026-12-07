@@ -194,7 +194,7 @@ try {
     await page.keyboard.press("Enter");
     const editor = page.getByRole("toolbar", {name: "Topology editor"});
     const host = editor.getByRole("button", {name: "+ Host", exact: true});
-    const map = page.getByRole("group", {name: /^Network map/});
+    const map = page.getByRole("region", {name: "Network map", exact: true});
     const placement = editor.getByRole("status");
     await tabTo(host);
     const paletteStyle = await controlContrast(host);
@@ -1037,6 +1037,98 @@ try {
   check(await page.getAttribute("#play", "aria-label") === "Run or freeze the network" && await page.$("a.skip") !== null, "player buttons are labelled; skip link present");
   // a phone-width screen
   await page.setViewportSize({width: 390, height: 800});
+  await page.goto(BASE + "?lab=bottleneck"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  const phoneMap = page.getByRole("region", {name: "Network map", exact: true});
+  const addToggle = page.getByRole("button", {name: "Add device", exact: true});
+  const hostModel = page.getByRole("combobox", {name: "Host model", exact: true});
+  const zoomIn = page.getByRole("button", {name: "Zoom in", exact: true});
+  const fit = page.getByRole("button", {name: "Fit", exact: true});
+  const viewOf = () => phoneMap.evaluate(svg => {
+    const {left, right, top, height} = svg.getBoundingClientRect();
+    const bottom = document.querySelector(".map-controls").getBoundingClientRect().top;
+    const bounds = el => {
+      const {x, y, width, height} = el.getBBox(), matrix = el.getScreenCTM();
+      const a = new DOMPoint(x, y).matrixTransform(matrix), b = new DOMPoint(x + width, y + height).matrixTransform(matrix);
+      return a.x >= left && a.y >= top && b.x <= right && b.y <= bottom;
+    };
+    return {height, top, fits: bounds(svg.querySelector(".network")),
+      hiddenNodes: [...svg.querySelectorAll(".node")].filter(n => !bounds(n)).map(n => n.dataset.node)};
+  });
+  check(!(await hostModel.isVisible()) && await addToggle.getAttribute("aria-expanded") === "false" &&
+    await phoneMap.getAttribute("aria-describedby") === "map-help", "phone map has a short name and starts with the device palette closed");
+  await tabTo(addToggle); await page.keyboard.press("Space");
+  await tabTo(hostModel);
+  const modelTarget = await controlContrast(hostModel);
+  check(modelTarget.width >= 24 && modelTarget.height >= 24 && modelTarget.text >= 4.5 && modelTarget.focus >= 3 && modelTarget.ring,
+    "the phone Add device disclosure exposes a keyboard-reachable model menu", JSON.stringify(modelTarget));
+  await page.keyboard.press("Escape");
+  check(!(await hostModel.isVisible()) && await addToggle.and(page.locator(":focus-visible")).count() === 1, "Escape closes Add device and returns focus to it");
+
+  const savedPositions = () => page.evaluate(() => JSON.stringify(window.studio.S.pos));
+  const phonePositions = await savedPositions();
+  for (const mode of ["realtime", "sim"]) {
+    await page.evaluate(mode => { window.studio.setMode(mode); scrollTo(0, 0); }, mode);
+    const view = await viewOf();
+    check(view.height >= 320 && view.top < 300 && view.fits, `390 px ${mode}: the map starts above 300 px, is at least 320 px tall, and the network fits above the zoom buttons`, JSON.stringify(view));
+  }
+  const tools = page.locator('#tools button:visible, .map-controls button');
+  const toolSizes = await tools.evaluateAll(els => els.map(el => [el.textContent.trim(), el.offsetWidth, el.offsetHeight]));
+  check(toolSizes.length === 12 && toolSizes.every(([, w, h]) => w >= 24 && h >= 24), "the phone selection, cabling, and map controls all meet the 24 px target size", JSON.stringify(toolSizes));
+  await tabTo(zoomIn);
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Enter");
+  const zoomed = await viewOf();
+  const farNode = phoneMap.locator(`.node[data-node="${zoomed.hiddenNodes.at(-1)}"]`);
+  check(zoomed.hiddenNodes.length > 0, "zooming in can move devices outside the viewport");
+  if (zoomed.hiddenNodes.length) {
+    await tabTo(farNode, "Shift+Tab");
+    const halo = await farNode.locator(".halo").evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return {width: r.width, height: r.height, stroke: getComputedStyle(el).stroke};
+    });
+    check(!(await viewOf()).hiddenNodes.includes(zoomed.hiddenNodes.at(-1)) && halo.width >= 24 && halo.height >= 24 &&
+      await farNode.and(page.locator(":focus-visible")).count() === 1, "tabbing to an offscreen device reveals its focused 24 px target at working zoom", JSON.stringify(halo));
+    const cable = phoneMap.locator(".cable-hit").first();
+    await tabTo(cable, "Shift+Tab");
+    const cableFocus = await cable.evaluate(el => {
+      const mid = el.getPointAtLength(el.getTotalLength() / 2).matrixTransform(el.getScreenCTM());
+      const map = el.ownerSVGElement.getBoundingClientRect(), controls = document.querySelector(".map-controls").getBoundingClientRect();
+      const style = getComputedStyle(el), casing = getComputedStyle(el.parentElement.querySelector(".cable-case"));
+      return mid.x > map.left && mid.x < map.right && mid.y > map.top && mid.y < controls.top &&
+        style.vectorEffect === "non-scaling-stroke" && parseFloat(style.strokeWidth) >= 24 &&
+        parseFloat(casing.strokeWidth) === 8 && casing.vectorEffect === "non-scaling-stroke";
+    });
+    check(cableFocus && await cable.and(page.locator(":focus-visible")).count() === 1, "tabbing to a cable reveals its midpoint and shows a focus ring on its 24 px target");
+  }
+  await fit.click();
+  await page.setViewportSize({width: 430, height: 800});
+  await page.waitForFunction(() => document.querySelector("#map").viewBox.baseVal.width === document.querySelector("#map").clientWidth);
+  check((await viewOf()).fits && await savedPositions() === phonePositions, "Fit and viewport resizing keep the whole network visible without moving saved devices");
+  await page.setViewportSize({width: 390, height: 800});
+
+  const touch = await context.newCDPSession(page);
+  try {
+    await touch.send("Emulation.setTouchEmulationEnabled", {enabled: true});
+    await page.evaluate(() => scrollTo(0, 0));
+    const rect = await phoneMap.boundingBox();
+    const x = Math.floor(rect.x / 2), y = Math.floor(rect.y + 220);
+    const move = (type, y) => touch.send("Input.dispatchTouchEvent", {type, touchPoints: type === "touchEnd" ? [] : [{x, y}]});
+    await move("touchStart", y);
+    for (let d = 20; d <= 160; d += 20) await move("touchMove", y - d);
+    await move("touchEnd");
+    await page.waitForFunction(() => scrollY > 30, {}, {timeout: 3000});
+    check(await savedPositions() === phonePositions, "a touch swipe beside the map scrolls the page without moving devices");
+  } finally {
+    await touch.send("Emulation.setTouchEmulationEnabled", {enabled: false});
+    await touch.detach();
+  }
+  const topology = page.getByText("Topology devices and ports", {exact: true});
+  await topology.click();
+  const selectPc = page.getByRole("button", {name: "Select PC", exact: true});
+  await selectPc.press("Enter");
+  check(await selectPc.getAttribute("aria-pressed") === "true" && await page.getByRole("form", {name: "Connect ports"}).isVisible(),
+    "the phone topology disclosure provides exact device selection and port connection");
+
+  await page.evaluate(() => window.studio.setMode("realtime"));
   await page.goto(BASE + "?lab=vlans"); await page.waitForFunction(() => document.body.dataset.ready === "1");
   const m = await page.evaluate(() => ({sw: document.documentElement.scrollWidth, w: innerWidth, map: document.querySelector("#map").getBoundingClientRect().width, cols: getComputedStyle(document.querySelector("main")).gridTemplateColumns.split(" ").length}));
   check(m.sw <= m.w && m.map > 300 && m.cols === 1, "phone width: one column, no sideways scrolling, map fills the screen", JSON.stringify(m));

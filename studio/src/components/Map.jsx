@@ -174,24 +174,38 @@ function nodeKey(e, S, name) {
 const anchorOf = el => { const r = el.getBoundingClientRect(); return {x: r.left, y: r.top, w: r.width, h: r.height}; };
 
 function startDrag(e, name) {
+  if (e.button !== 0 || !e.isPrimary) return;
   const svg = e.currentTarget.ownerSVGElement, vp = svg.querySelector(".viewport"), pt = svg.createSVGPoint(), start = {x: e.clientX, y: e.clientY}; let moved = false;
   const toSvg = ev => { pt.x = ev.clientX; pt.y = ev.clientY; return pt.matrixTransform(vp.getScreenCTM().inverse()); };
-  const move = ev => { if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 4) moved = true;
+  const move = ev => { if (ev.pointerId !== e.pointerId) return; if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 4) moved = true;
     if (!moved) return; const q = toSvg(ev); moveNode(name, {x: Math.round(q.x), y: Math.round(q.y)}, false); };
-  const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
-    if (moved) saveLayout(); else select(name); };
-  window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+  const up = ev => {
+    if (ev.pointerId !== e.pointerId) return;
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", up);
+    if (moved) saveLayout(); else if (ev.type === "pointerup") select(name);
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", up);
 }
 
 function Device({S, n}) {
   const p = S.pos[n.name]; if (!p) return null;
   const st = S.sim.steps[S.step], busy = !!st && st.to === n.name, fp = footprint(n), cap = caption(n);
   const cls = `node ${n.kind}${S.selected === n.name ? " selected" : ""}${S.pending && S.pending.node === n.name ? " pending" : ""}${busy ? " busy" : ""}`;
+  const hw = fp.hw + 9, hh = fp.hh + 9;
   return <g className={cls} data-node={n.name} transform={`translate(${p.x},${p.y})`} tabIndex={0} role="button"
     aria-label={`${n.kind} ${n.name}${S.selected === n.name ? ", selected" : ""}. Enter selects, double-click opens its device window, C opens the console, arrow keys move it.`}
-    onPointerDown={e => S.tool === "select" ? startDrag(e, n.name) : toolClick(n.name, anchorOf(e.currentTarget))}
+    onPointerDown={e => {
+      if (e.button !== 0) return;
+      if (S.tool === "select") startDrag(e, n.name);
+      else toolClick(n.name, anchorOf(e.currentTarget));
+    }}
     onDoubleClick={e => { e.currentTarget.focus(); openDeviceDefault(n.name); }} onKeyDown={e => nodeKey(e, S, n.name)}>
-    <rect className="halo" x={-fp.hw - 9} y={-fp.hh - 9} width={fp.hw * 2 + 18} height={fp.hh * 2 + 18} rx={14} />
+    <rect className="halo" x={-hw} y={-hh} width={hw * 2} height={hh * 2} rx={14} />
+    <rect className="node-hit" x={-0.5} y={-0.5} width={1} height={1} />
     <DeviceIcon node={n} />
     <text className="name" y={fp.hh + 15}>{n.hostname || n.name}</text>
     {cap && <text className="sub" y={fp.hh + 28}>{cap}</text>}
@@ -259,12 +273,18 @@ function PacketLayer({S, G}) {
 
 // ---------------------------------------------------------------- zoom and pan
 
-function fitView(S) {
-  const pts = S.spec.nodes.map(n => ({n, p: S.pos[n.name]})).filter(x => x.p); if (!pts.length) return {k: 1, x: 0, y: 0};
-  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-  for (const {n, p} of pts) { const f = footprint(n); x0 = Math.min(x0, p.x - Math.max(f.hw, f.lw)); x1 = Math.max(x1, p.x + Math.max(f.hw, f.lw)); y0 = Math.min(y0, p.y - f.hh); y1 = Math.max(y1, p.y + f.hh + f.labelH + 6); }
-  const m = 28, w = x1 - x0 + 2 * m, h = y1 - y0 + 2 * m, k = Math.max(.4, Math.min(1.7, W / w, H / h));
-  return {k, x: W / 2 - (x0 + x1) / 2 * k, y: H / 2 - (y0 + y1) / 2 * k};
+function fitView(network, {width, height, inset}) {
+  const {x, y, width: w, height: h} = network.getBBox();
+  const usableHeight = height - inset;
+  const k = w && h
+    ? Math.min(1.7, (width - 28) / w, (usableHeight - 28) / h)
+    : Math.min(1, width / W, usableHeight / H);
+  return {k, x: W / 2 - (w ? x + w / 2 : W / 2) * k, y: H / 2 - (h ? y + h / 2 : H / 2) * k};
+}
+
+function zoomAt(t, factor, x = W / 2, y = H / 2) {
+  const k = Math.max(Math.min(t.k, .1), Math.min(3.5, t.k * factor));
+  return {k, x: x - (x - t.x) * (k / t.k), y: y - (y - t.y) * (k / t.k)};
 }
 
 /** The cable being made: a line from the port picked first that follows the mouse, in the cable's own look. */
@@ -283,51 +303,118 @@ function RubberBand({S, mouse}) {
 }
 
 export default function NetMap() {
-  const S = useStore(), svgRef = useRef(null), wrapRef = useRef(null), [mouse, setMouse] = useState(null), [tf, setTf] = useState({k: 1, x: 0, y: 0}), tfRef = useRef(tf); tfRef.current = tf;
+  const S = useStore(), svgRef = useRef(null), wrapRef = useRef(null), networkRef = useRef(null), controlsRef = useRef(null);
+  const [mouse, setMouse] = useState(null);
+  const [size, setSize] = useState({width: W, height: H, inset: 48});
+  const [tf, setTf] = useState({k: 1, x: 0, y: 0});
+  const manualView = useRef(false), tfRef = useRef(tf);
+  tfRef.current = tf;
   const ok = !!(S.spec && S.sim);
-  useEffect(() => {   // wheel zooms around the pointer (React's onWheel is passive, so it is attached by hand)
-    const svg = svgRef.current; if (!svg) return;
-    const wheel = e => {
-      e.preventDefault(); const r = svg.getBoundingClientRect(), s = Math.min(r.width / W, r.height / H) || 1;
-      const px = (e.clientX - r.left - (r.width - W * s) / 2) / s, py = (e.clientY - r.top - (r.height - H * s) / 2) / s, t = tfRef.current;
-      const k = Math.max(.35, Math.min(3.5, t.k * Math.exp(-e.deltaY * 0.0015)));
-      setTf({k, x: px - (px - t.x) * (k / t.k), y: py - (py - t.y) * (k / t.k)});
+  const {width, height, inset} = size;
+  const viewLeft = (W - width) / 2, viewTop = (H - height + inset) / 2;
+  const viewBox = `${viewLeft} ${viewTop} ${width} ${height}`;
+  const updateView = next => {
+    manualView.current = true;
+    setTf(next);
+  };
+
+  useLayoutEffect(() => {
+    if (!ok) return;
+    const svg = svgRef.current, controls = controlsRef.current;
+    const resize = () => {
+      const width = svg.clientWidth, height = svg.clientHeight, inset = controls.offsetHeight + 20;
+      if (!width || height <= inset + 28) return;
+      setSize(old => old.width === width && old.height === height && old.inset === inset ? old : {width, height, inset});
     };
-    svg.addEventListener("wheel", wheel, {passive: false}); return () => svg.removeEventListener("wheel", wheel);
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(svg);
+    observer.observe(controls);
+    return () => observer.disconnect();
   }, [ok]);
+
   const G = useGeometry(S), loadKey = `${S.name}|${S.labValue}`;
-  useEffect(() => { if (S.spec && Object.keys(S.pos).length) setTf(fitView(S)); }, [loadKey, ok]);   // a newly opened network is fitted to the view
+  useLayoutEffect(() => { manualView.current = false; }, [loadKey, ok]);
+  useLayoutEffect(() => {
+    if (ok && !manualView.current) setTf(fitView(networkRef.current, size));
+  }, [loadKey, ok, size]);
+
+  useEffect(() => {
+    if (!ok) return;
+    const svg = svgRef.current;
+    const wheel = e => {
+      e.preventDefault();
+      const point = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+      updateView(t => zoomAt(t, Math.exp(-e.deltaY * .0015), point.x, point.y));
+    };
+    // React's wheel listener is passive.
+    svg.addEventListener("wheel", wheel, {passive: false});
+    return () => svg.removeEventListener("wheel", wheel);
+  }, [ok]);
+
+  const reveal = target => {
+    const svg = svgRef.current;
+    const r = svg.getBoundingClientRect(), margin = 6;
+    const left = r.left + svg.clientLeft, top = r.top + svg.clientTop;
+    let bounds = target.getBoundingClientRect();
+    if (target.matches(".cable-hit")) {
+      // Use a point on the cable itself, including when it curves away from its bounding box's center.
+      const middle = target.getPointAtLength(target.getTotalLength() / 2).matrixTransform(target.getScreenCTM());
+      bounds = {left: middle.x - 12, right: middle.x + 12, top: middle.y - 12, bottom: middle.y + 12};
+    }
+    const shift = (start, end, min, max) =>
+      end - start > max - min ? (min + max - start - end) / 2 : start < min ? min - start : end > max ? max - end : 0;
+    const dx = shift(bounds.left, bounds.right, left + margin, left + width - margin);
+    const dy = shift(bounds.top, bounds.bottom, top + margin, top + height - inset - margin);
+    if (dx || dy) updateView(t => ({...t, x: t.x + dx, y: t.y + dy}));
+    // Keep the focused part of the map above the sticky playback controls when the page scrolls.
+    const focusY = (bounds.top + bounds.bottom + 2 * dy) / 2;
+    const playback = document.querySelector(".play-dock");
+    const visibleBottom = getComputedStyle(playback).position === "sticky"
+      ? Math.min(innerHeight, playback.getBoundingClientRect().top)
+      : innerHeight;
+    if (focusY - 12 < 0) window.scrollBy(0, focusY - 12);
+    else if (focusY + 12 > visibleBottom) window.scrollBy(0, focusY + 12 - visibleBottom);
+  };
   useLayoutEffect(() => {
     if (!S.placementFocus) return;
-    const svg = svgRef.current, {name} = S.placementFocus;
-    const device = svg?.querySelector(`.node[data-node="${CSS.escape(name)}"]`);
-    if (!device) return;
-    const {x, y, width, height} = device.getBBox();
-    const p = S.pos[name], t = tfRef.current;
-    const scale = Math.min(svg.clientWidth / W, svg.clientHeight / H);
-    const halo = device.querySelector(".halo").getBBox();
-    const k = Math.max(t.k, scale ? 24 / (scale * Math.min(halo.width, halo.height)) : t.k);
-    const left = (p.x + x) * k + t.x, top = (p.y + y) * k + t.y;
-    const controls = wrapRef.current.querySelector(".map-controls");
-    const bottomInset = scale ? (controls.offsetHeight + 14) / scale : 8;
-    // Keep the focused device clear of the SVG edges and the controls below it.
-    if (k !== t.k || left < 8 || top < 8 || left + width * k > W - 8 || top + height * k > H - bottomInset) {
-      setTf({k, x: W / 2 - (p.x + x + width / 2) * k, y: H / 2 - (p.y + y + height / 2) * k});
+    const device = svgRef.current?.querySelector(`.node[data-node="${CSS.escape(S.placementFocus.name)}"]`);
+    if (device) {
+      device.focus({preventScroll: true});
+      if (!device.matches(":focus-visible")) reveal(device);
     }
-    device.focus({preventScroll: true});
-    svg.scrollIntoView({block: "nearest", behavior: "instant"});
   }, [S.placementFocus]);
-  if (!ok) return <svg id="map" viewBox={`0 0 ${W} ${H}`} />;
-  const zoomBy = f => setTf(t => { const k = Math.max(.35, Math.min(3.5, t.k * f)); return {k, x: W / 2 - (W / 2 - t.x) * (k / t.k), y: H / 2 - (H / 2 - t.y) * (k / t.k)}; });
-  const placing = () => S.tool === "place" && S.placing;
+  useLayoutEffect(() => {
+    const active = document.activeElement;
+    if (svgRef.current?.contains(active) && active.matches(".node:focus-visible")) reveal(active);
+  }, [S.pos]);
+
+  if (!ok) return <svg id="map" viewBox={viewBox} />;
   const pan = e => {   // drag on empty space moves the view; a plain click places the armed device
-    if (e.button !== 0 || e.target.closest(".node, .cable-hit, .packet-token")) return;
-    const svg = svgRef.current, r = svg.getBoundingClientRect(), s = Math.min(r.width / W, r.height / H) || 1, t0 = tfRef.current, sx = e.clientX, sy = e.clientY; let moved = false;
-    const move = ev => { moved ||= Math.hypot(ev.clientX - sx, ev.clientY - sy) > 3; if (moved) setTf({...t0, x: t0.x + (ev.clientX - sx) / s, y: t0.y + (ev.clientY - sy) / s}); };
-    const up = ev => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); svg.classList.remove("panning");
-      if (!moved && placing()) { const vp = svg.querySelector(".viewport"), pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY; placeDevice(pt.matrixTransform(vp.getScreenCTM().inverse())); }
-      else if (!moved) clearCable(); };   // a click on empty space deselects the cable
-    svg.classList.add("panning"); window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+    if (e.button !== 0 || !e.isPrimary || e.target.closest(".node, .cable-hit, .packet-token")) return;
+    const svg = svgRef.current, t0 = tfRef.current, sx = e.clientX, sy = e.clientY;
+    let moved = false;
+    const move = ev => {
+      if (ev.pointerId !== e.pointerId) return;
+      moved ||= Math.hypot(ev.clientX - sx, ev.clientY - sy) > 3;
+      if (moved) updateView({...t0, x: t0.x + ev.clientX - sx, y: t0.y + ev.clientY - sy});
+    };
+    const up = ev => {
+      if (ev.pointerId !== e.pointerId) return;
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      svg.classList.remove("panning");
+      if (moved || ev.type !== "pointerup") return;
+      if (S.tool === "place" && S.placing) {
+        const vp = svg.querySelector(".viewport");
+        placeDevice(new DOMPoint(ev.clientX, ev.clientY).matrixTransform(vp.getScreenCTM().inverse()));
+      } else clearCable();
+    };
+    svg.classList.add("panning");
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
   };
   const flight = new Set(flightOf(S).map(s => s.link));
   const track = e => {   // while cabling, the rubber band follows the mouse (in map units)
@@ -336,22 +423,26 @@ export default function NetMap() {
     const q = pt.matrixTransform(vp.getScreenCTM().inverse()); setMouse({x: q.x, y: q.y});
   };
   return <div className="map-wrap" ref={wrapRef}>
-    <svg id="map" ref={svgRef} viewBox={`0 0 ${W} ${H}`} className={`tool-${S.tool}${S.tool === "cable" ? ` cabling t-${S.cableType}` : ""}`} onPointerMove={track} role="group" aria-label="Network map: Tab moves between devices and cables. Wheel zooms, drag empty space pans." onPointerDown={pan}>
+    <span id="map-help" hidden>Tab to move between devices and cables. Use Zoom in, Zoom out, or Fit to change the view.</span>
+    <svg id="map" ref={svgRef} viewBox={viewBox} className={`tool-${S.tool}${S.tool === "cable" ? ` cabling t-${S.cableType}` : ""}`} onPointerMove={track} role="region" aria-label="Network map" aria-describedby="map-help" tabIndex={-1} onPointerDown={pan}
+      onFocus={e => { if (e.target.matches(".node:focus-visible, .cable-hit:focus-visible")) reveal(e.target); }}>
       <defs><pattern id="mapgrid" width={24} height={24} patternUnits="userSpaceOnUse"><circle cx={1} cy={1} r={1} className="grid-dot" /></pattern></defs>
       <g className="viewport" transform={`translate(${tf.x} ${tf.y}) scale(${tf.k})`}>
         <rect className="canvas" x={-4000} y={-4000} width={8000} height={8000} fill="url(#mapgrid)" />
-        <g className="links">{(S.spec.consoles || []).map((c, i) => G.consoles[i] ? <ConsoleCable key={"c" + i} S={S} g={G.consoles[i]} c={c} i={i} /> : null)}
-          {S.spec.links.map((l, i) => G[i] ? <Cable key={i} S={S} g={G[i]} l={l} i={i} flight={flight.has(i)} /> : null)}</g>
-        <g className="ports">{S.spec.links.map((l, i) => G[i] ? <g key={i}><PortEnd S={S} g={G[i]} end={G[i].info.a} side="a" /><PortEnd S={S} g={G[i]} end={G[i].info.b} side="b" /></g> : null)}</g>
-        <g className="nodes">{S.spec.nodes.map(n => <Device key={n.name} S={S} n={n} />)}</g>
+        <g ref={networkRef} className="network">
+          <g className="links">{(S.spec.consoles || []).map((c, i) => G.consoles[i] ? <ConsoleCable key={"c" + i} S={S} g={G.consoles[i]} c={c} i={i} /> : null)}
+            {S.spec.links.map((l, i) => G[i] ? <Cable key={i} S={S} g={G[i]} l={l} i={i} flight={flight.has(i)} /> : null)}</g>
+          <g className="ports">{S.spec.links.map((l, i) => G[i] ? <g key={i}><PortEnd S={S} g={G[i]} end={G[i].info.a} side="a" /><PortEnd S={S} g={G[i]} end={G[i].info.b} side="b" /></g> : null)}</g>
+          <g className="nodes">{S.spec.nodes.map(n => <Device key={n.name} S={S} n={n} />)}</g>
+        </g>
         <PacketLayer S={S} G={G} />
         {S.tool === "cable" && <RubberBand S={S} mouse={mouse} />}
       </g>
     </svg>
-    <div className="map-controls" role="group" aria-label="Map view">
-      <button id="zoomIn" title="Zoom in" aria-label="Zoom in" onClick={() => zoomBy(1.25)}>+</button>
-      <button id="zoomOut" title="Zoom out" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.25)}>−</button>
-      <button id="fit" title="Fit the network to the view" aria-label="Fit to screen" onClick={() => setTf(fitView(S))}>Fit</button>
+    <div className="map-controls" ref={controlsRef} role="group" aria-label="Map view">
+      <button id="zoomIn" title="Zoom in" aria-label="Zoom in" onClick={() => updateView(t => zoomAt(t, 1.25))}>+</button>
+      <button id="zoomOut" title="Zoom out" aria-label="Zoom out" onClick={() => updateView(t => zoomAt(t, 1 / 1.25))}>−</button>
+      <button id="fit" title="Fit the network to the view" onClick={() => { manualView.current = false; setTf(fitView(networkRef.current, size)); }}>Fit</button>
     </div>
     <CableCard tf={tf} wrap={wrapRef} />
     <Inspector />
