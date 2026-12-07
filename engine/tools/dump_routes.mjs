@@ -16,7 +16,9 @@ const dump = () => {
   for (const [name, node] of net.nodes) {
     if (!node.routes || !node.ifaces) continue;
     const rows = Object.values(node.ifaces).filter(i => i.ip && node.linkUp(i)).map(i => ({dst: text(i.net, i.prefix), via: null, dev: i.name}));   // the engine's own rules (Node.activeStatic)
-    for (const {route: r, iface: o} of node.activeStatic()) rows.push({dst: text(r.net, r.prefix), via: r.via, dev: o.name});
+    const active = node.activeStatic(), best = new Map();   // like zebra: only the routes with the lowest distance for a prefix are installed, a floating route waits
+    for (const {route: r} of active) best.set(`${r.net}/${r.prefix}`, Math.min(best.get(`${r.net}/${r.prefix}`) ?? 255, r.distance ?? 1));
+    for (const {route: r, iface: o} of active) if ((r.distance ?? 1) === best.get(`${r.net}/${r.prefix}`)) rows.push({dst: text(r.net, r.prefix), via: r.via, dev: o.name});
     out[name] = rows.sort((a, b) => (a.dst < b.dst ? -1 : a.dst > b.dst ? 1 : 0) || String(a.via).localeCompare(String(b.via)));
   }
   return out;
