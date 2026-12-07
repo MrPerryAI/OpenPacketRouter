@@ -23,7 +23,7 @@ const st = (net, r, i = 0) => net.node(r).hsrp.describe()[i].state;
 
 test("the spec check accepts hsrp and catches bad groups", () => {
   assert.ok(validateSpec(spec()).ok);
-  const s = spec(); s.nodes[2].hsrp = [{iface: "eth9", group: 300, ip: "10.9.9", priority: 300, hello: 5, hold: 5, preempt: "yes", track: [{iface: "eth7"}], extra: 1}, {iface: "eth0", group: 1, ip: "10.0.0.1"}];
+  const s = spec(); s.nodes[2].hsrp = [{iface: "eth9", group: 300, ip: "10.9.9", priority: 300, hello: 5, hold: 5, preempt: "yes", track: [{iface: ""}], extra: 1}, {iface: "eth0", group: 1, ip: "10.0.0.1"}];
   const paths = validateSpec(s).errors.map(e => e.path);
   for (const p of ["iface", "group", "ip", "priority", "hold", "preempt", "extra", "track[0].iface"]) assert.ok(paths.includes(`$.nodes[2].hsrp[0].${p}`), p);
   assert.ok(paths.includes("$.nodes[2].hsrp[1].ip"));

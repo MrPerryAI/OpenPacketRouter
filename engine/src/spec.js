@@ -343,7 +343,7 @@ function checkHsrp(n, p, err) {
     if (g.track !== undefined) {
       if (!Array.isArray(g.track)) err(`${q}.track`, `node "${n.name}": track is a list like [{"iface": "eth1", "decrement": 10}]`);
       else g.track.forEach((t, k) => {
-        if (!isObj(t) || !names.includes(t.iface)) err(`${q}.track[${k}].iface`, `node "${n.name}": a tracked interface must be one of its interfaces (${names.join(", ")})`);
+        if (!isObj(t) || typeof t.iface !== "string" || !t.iface) err(`${q}.track[${k}].iface`, `node "${n.name}": a tracked interface is an interface name like "eth1"`);
         else if (t.decrement !== undefined && !(Number.isInteger(t.decrement) && t.decrement >= 1 && t.decrement <= 255)) err(`${q}.track[${k}].decrement`, `node "${n.name}": decrement is a whole number from 1 to 255`);
       });
     }
