@@ -333,6 +333,16 @@
    "project": "srwe-14-dhcp-snooping/srwe-14-dhcp-snooping.opr"
   },
   {
+   "id": "srwe-15-wireless-lan",
+   "name": "Join a laptop to a WPA2 wireless network",
+   "about": "Set up an access point with an SSID and a WPA2 passphrase, then connect a laptop and check that it receives an address.",
+   "group": "SRWE: Wireless LANs",
+   "spec": "srwe-15-wireless-lan/spec.json",
+   "actions": "srwe-15-wireless-lan/actions.json",
+   "readme": "srwe-15-wireless-lan/README.md",
+   "project": "srwe-15-wireless-lan/srwe-15-wireless-lan.opr"
+  },
+  {
    "id": "tftp-backup",
    "name": "Back up a router with TFTP",
    "about": "Back up and restore a configuration and copy an image to flash.",

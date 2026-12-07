@@ -40,6 +40,7 @@ One lab per topic, in course order. Each has a start project, a guide with tasks
 | [Set primary, backup and default routes](srwe-12-static-and-default-routes.md) | Static routing |
 | [Secure an access port with sticky MAC learning](srwe-13-port-security.md) | Switch security |
 | [Filter DHCP replies and validate ARP](srwe-14-dhcp-snooping.md) | Switch security |
+| [Join a laptop to a WPA2 wireless network](srwe-15-wireless-lan.md) | Wireless LANs |
 
 ### ENSA: Enterprise Networking, Security and Automation
 

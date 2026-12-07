@@ -78,24 +78,25 @@ async function exampleList() {
   try {
     const idx = await fetchJson(new URL("index.json", dataBase()));
     if (Array.isArray(idx.labs)) return idx.labs.map(l => ({id: l.id, title: l.name || l.id,
-      group: l.group, spec: new URL(l.spec, dataBase()).href, actions: l.actions && new URL(l.actions, dataBase()).href}));
+      group: l.group, spec: new URL(l.spec, dataBase()).href, actions: l.actions && new URL(l.actions, dataBase()).href, project: l.project && new URL(l.project, dataBase()).href}));
   } catch { /* not there yet */ }
   return EXAMPLES.map(e => ({...e, spec: new URL(`${e.id}/spec.json`, dataBase()).href, actions: new URL(`${e.id}/actions.json`, dataBase()).href}));
 }
 
 async function loadExample(ex, index, initial = false) {
   const request = ++replacementRequest;
-  let spec, actions;
+  let spec, actions, layout;
   try {
     spec = await fetchJson(ex.spec);
     actions = ex.actions ? await fetchJson(ex.actions).catch(() => []) : [];
+    layout = ex.project ? (await fetchJson(ex.project).catch(() => null))?.layout : undefined;   // a lab's start project places its devices (wireless labs need the radios in range)
   } catch (error) {
     if (request === replacementRequest) throw error;
     return;
   }
   if (request !== replacementRequest) return;
   const open = () => {
-    if (!load(spec, actions, ex.id, {id: `lab:${ex.id}`, labValue: String(index), keepHash: initial})) return;
+    if (!load(spec, actions, ex.id, {id: `lab:${ex.id}`, layout: validLayout(layout, spec) ? layout : undefined, labValue: String(index), keepHash: initial})) return;
     return showGuide(ex, spec, loadRevision);
   };
   return initial ? open() : replaceProject("Open example", open);

@@ -17,6 +17,7 @@ Rules for a lab: the start network is cabled and has no configuration; the guide
 | SRWE | Spanning tree and EtherChannel | srwe-06-stp-root, srwe-07-rapid-pvst, srwe-08-etherchannel |
 | SRWE | Discovery, DHCP, static routes | srwe-09-cdp-lldp, srwe-10-dhcpv4-server, srwe-11-dhcpv4-relay, srwe-12-static-and-default-routes |
 | SRWE | Switch security | srwe-13-port-security, srwe-14-dhcp-snooping |
+| SRWE | Wireless LANs | srwe-15-wireless-lan |
 | ENSA | OSPF | ensa-01-ospf-single-area, ensa-02-ospf-tuning, ensa-09-wan-serial-and-ospf |
 | ENSA | ACLs and NAT | ensa-03-standard-acl, ensa-04-extended-acl, ensa-05-static-nat, ensa-06-pat-overload |
 | ENSA | Management | ensa-07-ntp-and-syslog, ensa-08-device-hardening, ensa-10-tftp-backup |
@@ -25,7 +26,6 @@ Rules for a lab: the start network is cabled and has no configuration; the guide
 
 These need features that other tracks are still building, or that the simulator does not have.
 
-- TODO srwe: wireless LAN (access point, SSID, WPA2 client) after the wireless track lands.
 - TODO srwe: first-hop redundancy with HSRP (VRRP has a demo lab, `vrrp-gateway`, but no CCNA-order lab yet).
 - TODO ensa: dynamic NAT with a pool. The CLI refuses pools today.
 - TODO ensa: EIGRP lab, and an OSPFv3 lab, after those exist.
