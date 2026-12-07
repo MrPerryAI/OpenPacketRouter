@@ -49,7 +49,15 @@ function pump(conn) {
     conn.pushed ??= conn.snd;
     const forced = conn.maxw !== undefined && conn.snd + n - conn.pushed > Math.floor(conn.maxw / 2);
     const flags = conn.pend && !forced ? "A" : "PA"; if (flags === "PA") conn.pushed = conn.snd + n;
-    const data = conn.ppay === undefined ? undefined : conn.ppay.slice(conn.poff, conn.poff + n); conn.poff += n;
+    let data;
+    if (typeof conn.ppay === "string") {
+      data = conn.ppay.slice(conn.poff, conn.poff + n);
+      conn.poff += n;
+    } else if (!conn.pend) {
+      // A BGP message rides on the last segment of the write.
+      data = conn.ppay;
+      conn.ppay = undefined;
+    }
     seg(conn, flags, n, data === undefined ? {} : {data}); conn.unacked.push({seq: conn.snd, len: n, end: conn.snd + n, flags, data}); conn.snd += n;
   }
   if (conn.finQueued && !conn.finSent && conn.pend <= 0) {        // close(): the FIN goes out behind the last data and is retransmitted like data
@@ -124,6 +132,13 @@ function drop(conn) { conn.dead = true; table(conn.node).delete(key(conn.lport, 
 export function tcpInput(node, p) {
   const t = p.tcp, conn = table(node).get(key(t.dport, p.src, t.sport));
   if (conn) return onSegment(conn, t);
+  const app = node.tcpApps && node.tcpApps.get(t.dport);
+  if (t.flags === "S" && app) {                                      // an in-engine application (BGP): it decides whether to accept
+    const c = newConn(node, p.dst, t.dport, p.src, t.sport, "SYN_RCVD");
+    c.rcv = t.seq + 1;
+    if (app(c)) { node.log("tcp", `SYN to port ${t.dport}: answering SYN+ACK`); return seg(c, "SA"); }
+    drop(c);
+  }
   const request = node.net.managementRequests?.get(key(t.sport, p.dst, t.dport));
   const protocol = t.dport === 22 ? "ssh" : t.dport === 23 ? "telnet" : null;
   const line = protocol && remoteLine(node, protocol, p);
@@ -211,7 +226,7 @@ function onSegment(conn, t) {
       if (f === "SA") { conn.pwnd = t.win; conn.maxw = t.win; conn.rcv = t.seq + 1; conn.snd += 1; conn.rtoGen = (conn.rtoGen || 0) + 1; setState(conn, "ESTABLISHED"); seg(conn, "A"); conn.onEvent && conn.onEvent("connected"); }
       return;
     case "SYN_RCVD":
-      if (f === "A") { conn.snd += 1; setState(conn, "ESTABLISHED"); if (conn.server === "slow") slowReader(conn); }
+      if (f === "A") { conn.snd += 1; setState(conn, "ESTABLISHED"); if (conn.server === "slow") slowReader(conn); if (conn.onEvent) conn.onEvent("connected"); }
       return;
     case "ESTABLISHED": case "FIN_WAIT_1": case "FIN_WAIT_2": {
       if (f.includes("A") && t.ack !== undefined) onAck(conn, t.ack, t.win, t.len === 0 && f === "A");
@@ -394,3 +409,34 @@ export function managementAction(net, a) {
     a.stage === "probe" ? "\r\n" : `${a.username === undefined ? "" : a.username + "\r\n"}${a.password}\r\n`;
   return tcpRequest(net, a.src, a.dst, managementPort(a.protocol), {exchange: {action: a, wire}});
 }
+
+
+// ---- API for in-engine applications that keep a connection (BGP) -------------------------------------------------
+/** Listen on `port`: accept(conn) is called for every SYN, sets conn.onEvent and returns true to answer SYN+ACK (false: RST). */
+export function tcpListen(node, port, accept) { (node.tcpApps ||= new Map()).set(port, accept); }
+/** Open a connection from `laddr` (or the route's address) to dst:port; returns the connection, or null without a route.
+ *  conn.onEvent(ev, n, data): "connected", "data", "eof", "reset", "refused", "icmp". SYN retransmits like Linux (1, 2, 4 s). */
+export function tcpConnect(node, dst, port, onEvent) {
+  const route = node.route(dst); if (!route) return null;
+  const conn = newConn(node, node.ifaces[route.iface].ip, node.nextPort++, dst, port, "SYN_SENT");
+  conn.onEvent = onEvent;
+  const syn = (rto, gen) => {
+    if (conn.dead || conn.state !== "SYN_SENT" || gen !== conn.rtoGen) return;
+    seg(conn, "S", 0, {seq: 1000}); conn.snd = 1000;
+    node.net._after(rto, () => syn(rto * 2, gen));
+  };
+  conn.rtoGen = 1; syn(1, 1);
+  return conn;
+}
+/** Write one application message of `len` bytes (carried as `data` on the last segment). */
+export function tcpWrite(conn, len, data) { if (!conn.dead && conn.state === "ESTABLISHED") sendData(conn, len, data); }
+/** Close from our side: FIN, nothing more is retransmitted. */
+/** Close: send FIN and stop retransmitting anything. Known limit: a FIN that is lost is not retransmitted (Linux retransmits it on the normal RTO); not validated, so it is not claimed. */
+export function tcpClose(conn) {
+  if (conn.dead) return;
+  conn.unacked = []; conn.rtoGen = -1;
+  if (conn.state === "ESTABLISHED") { setState(conn, "FIN_WAIT_1"); seg(conn, "FA"); conn.snd += 1; }
+  else drop(conn);
+}
+/** Forget the connection without a word (the cable is down). */
+export function tcpAbort(conn) { if (!conn.dead) { conn.unacked = []; conn.rtoGen = -1; drop(conn); } }

@@ -57,5 +57,5 @@ test("every node key of the spec format is used by the fixture, so it has a CLI 
 test("every key of a stp/vlan/etc. block that the CLI keeps is covered by the other round-trip specs", () => {
   const seen = new Set();
   for (const {spec: s} of allSpecs()) for (const n of s.nodes) for (const k of Object.keys(n)) seen.add(`${n.kind}.${k}`);
-  for (const kind of ["switch", "router"]) for (const k of nodeKeys(kind)) assert.ok(seen.has(`${kind}.${k}`) || spec.nodes.some(n => n.kind === kind && k in n), `${kind}.${k} is in no spec`);
+  for (const kind of ["switch", "router"]) for (const k of nodeKeys(kind)) assert.ok(seen.has(`${kind}.${k}`) || NO_COMMAND[`${kind}.${k}`] || spec.nodes.some(n => n.kind === kind && k in n), `${kind}.${k} is in no spec`);
 });

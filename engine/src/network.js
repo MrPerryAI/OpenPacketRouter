@@ -33,6 +33,7 @@ import {BROADCAST_MAC, ipToInt, intToIp, parseCidr, inSubnet, macFor} from "./ad
 import {shape, lineRate, parseRate, Police, lossModel} from "./link.js";
 import {analyzeCable, mediaOf, FIBER_SHAPE, SERIAL_QUEUE} from "./cable.js";
 import {nodeModelPorts, linkSpeed, defaultSwitchportMode, MODELS} from "./models.js";
+import {Bgp} from "./bgp.js";
 import {Ospf, OSPF_ALL_SPF, OSPF_ALL_SPF_MAC, OSPF_ALL_DR, OSPF_ALL_DR_MAC} from "./ospf.js";
 import {Acl, ACL_REJECT} from "./acl.js";
 import {Nat} from "./nat.js";
@@ -336,7 +337,7 @@ export class Switch extends Device {
 }
 
 export class IpNode extends Device {
-  constructor(net, name, kind, {ifaces = {}, gw = null, routes = [], services = {}, ospf = null, rip = null, ripng = null, acl = null, nat = null, lldp = null, vrrp = null, ifaces6 = null, routes6 = [], gw6 = null, ra = null, slaac = null, dad = false, media = null, encapsulation = null, clockRate = null, ports = [], nameServer = null, cdp = null} = {}) {
+  constructor(net, name, kind, {ifaces = {}, gw = null, routes = [], services = {}, ospf = null, rip = null, bgp = null, ripng = null, acl = null, nat = null, lldp = null, vrrp = null, ifaces6 = null, routes6 = [], gw6 = null, ra = null, slaac = null, dad = false, media = null, encapsulation = null, clockRate = null, ports = [], nameServer = null, cdp = null} = {}) {
     super(net, name, kind);
     this.nameServer = nameServer;      // the resolver (spec key nameServer; `ip name-server`): asked first, before a DNS server learned from DHCP
     this.forwarding = kind === "router";
@@ -352,6 +353,7 @@ export class IpNode extends Device {
     this.nextPort = 33000;
     this.sockets = new Set();         // UDP ports a client app has open (no "port unreachable" for these)
     this.ospf = ospf ? new Ospf(this, ospf) : null;   // OSPFv2 (ospf.js)
+    this.bgp = bgp ? new Bgp(this, bgp) : null;   // BGP-4 (bgp.js)
     this.rip = rip ? new Rip(this, rip) : null;   // RIPv2 (rip.js)
     this.acl = acl ? new Acl(acl) : null;         // access lists (acl.js)
     this.nat = nat ? new Nat(this, nat) : null;   // address translation (nat.js)
@@ -362,7 +364,7 @@ export class IpNode extends Device {
     this.vrrp = vrrp ? new Vrrp(this, vrrp) : null;   // VRRP (vrrp.js)
     this.ripng = ripng && this.v6 ? new RipNg(this, ripng) : null;   // RIPng (ripng.js)
   }
-  start() { if (this.net.autoDhcp) startDhcpClients(this); if (this.ospf) this.ospf.start(); if (this.rip) this.rip.start(); if (this.ripng) this.ripng.start(); if (this.lldp) this.lldp.start(); if (this.cdp) this.cdp.start(); if (this.vrrp) this.vrrp.start(); if (this.v6) this.v6.start(); }
+  start() { if (this.net.autoDhcp) startDhcpClients(this); if (this.ospf) this.ospf.start(); if (this.bgp) this.bgp.start(); if (this.rip) this.rip.start(); if (this.ripng) this.ripng.start(); if (this.lldp) this.lldp.start(); if (this.cdp) this.cdp.start(); if (this.vrrp) this.vrrp.start(); if (this.v6) this.v6.start(); }
   linkChange(ifname, up) {
     // The Linux kernel deletes the static routes whose next hop is on an interface that loses carrier, and does not bring them back with it.
     // Only routers running OSPF model this so far: it is what the ospf-redist validation against ospfd covers, and hosts, RIP and static-only
@@ -385,7 +387,7 @@ export class IpNode extends Device {
       }
     }
     dhcpLinkChange(this, ifname, up);
-    if (this.ospf) this.ospf.linkChange(ifname, up); if (this.rip) this.rip.linkChange(ifname, up); if (this.ripng) this.ripng.linkChange(ifname, up); if (this.lldp) this.lldp.linkChange(ifname, up); if (this.cdp) this.cdp.linkChange(ifname, up); if (this.vrrp) this.vrrp.linkChange(ifname, up);
+    if (this.ospf) this.ospf.linkChange(ifname, up); if (this.bgp) this.bgp.linkChange(ifname, up); if (this.rip) this.rip.linkChange(ifname, up); if (this.ripng) this.ripng.linkChange(ifname, up); if (this.lldp) this.lldp.linkChange(ifname, up); if (this.cdp) this.cdp.linkChange(ifname, up); if (this.vrrp) this.vrrp.linkChange(ifname, up);
   }
   /** Add interface n with address cidr ("dhcp": the address comes from DHCP, dhcp.js). "eth0.10" is an
    *  802.1Q subinterface: it shares eth0's MAC and cable, and sends and receives VLAN 10 tagged frames. */
@@ -435,7 +437,7 @@ export class IpNode extends Device {
     return out;
   }
   /** One installed route per prefix. Administrative distance breaks ties between route sources. */
-  routingTable() {
+  routingTable(noBgp = false) {
     const routes = new Map();
     const add = r => {
       if (!routes.has(r.cidr) || r.distance < routes.get(r.cidr).distance) routes.set(r.cidr, r);
@@ -449,6 +451,10 @@ export class IpNode extends Device {
       add({...r, iface: i.name, nextHop: r.via, protocol: "static", distance: r.distance ?? 1,
         why: r.exit ? `route ${r.cidr} out ${r.exit}` : `route ${r.cidr} via ${r.via}`});
     }
+    if (!noBgp) for (const r of this.bgp?.fib() || []) {
+      add({...r, prefix: r.len, nextHop: r.gw, protocol: "bgp", distance: r.ebgp ? 20 : 200,
+        why: r.ebgp ? `BGP route ${r.cidr} via ${r.gw} (AS path ${r.asPath.join(" ") || "-"})` : `iBGP route ${r.cidr} via ${r.gw}`});
+    }
     for (const r of this.ospf?.fib() || []) add({...r, prefix: r.len, nextHop: r.gw, protocol: "ospf", distance: 110,
       why: `OSPF route ${r.cidr} via ${r.gw} (cost ${r.metric})`});
     for (const r of this.rip?.fib() || []) {
@@ -459,9 +465,9 @@ export class IpNode extends Device {
     return [...routes.values()];
   }
   /** Longest-prefix match over the installed routes. */
-  route(dst) {
+  route(dst, noBgp = false) {
     let best = null;
-    for (const r of this.routingTable()) if (inSubnet(dst, r.net, r.mask) && (!best || r.prefix > best.prefix)) best = r;
+    for (const r of this.routingTable(noBgp)) if (inSubnet(dst, r.net, r.mask) && (!best || r.prefix > best.prefix)) best = r;
     if (this.ospf) for (const r of this.ospf.discardRoutes()) if (inSubnet(dst, r.net, r.mask) && (!best || r.len > best.prefix)) return null;
     return best ? {prefix: best.prefix, iface: best.iface, nextHop: best.nextHop ?? dst, why: best.why} : null;
   }
@@ -781,7 +787,7 @@ export class Network {
     if (old.l3) old.l3.retired = true;
 
     next.net = this;
-    for (const unit of [next.stp, next.guard, next.dtp, next.cdp, next.ospf, next.rip, next.ripng, next.vrrp, next.lldp, ...(next.channels?.values() || [])])
+    for (const unit of [next.stp, next.guard, next.dtp, next.cdp, next.ospf, next.bgp, next.rip, next.ripng, next.vrrp, next.lldp, ...(next.channels?.values() || [])])
       if (unit) unit.net = this;
     for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent)
       iface.mac = old.ifaces[iface.name]?.mac || this._mac();
@@ -831,7 +837,7 @@ export class Network {
     net.spec = spec;
     net.autoDhcp = autoDhcp;   // interfaces in DHCP mode start their client by themselves when the network starts and when carrier returns (dhcp.js)
     for (const n of spec.nodes) {
-      const opts = {ifaces: n.ifaces, ipRouting: n.ipRouting, channels: n.channels, gw: n.gw, routes: n.routes || [], services: n.services || {}, ospf: n.ospf, rip: n.rip, ripng: n.ripng, acl: n.acl, nat: n.nat, vrrp: n.vrrp, ifaces6: n.ifaces6, routes6: n.routes6 || [], gw6: n.gw6, ra: n.ra, slaac: n.slaac, dad: n.dad, lldp: n.lldp, forwardLldp: n.forwardLldp, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, vlanDb: n.vlanDb, defaultMode: defaultSwitchportMode(n), cdp: cdpOpts(n), agingTime: n.agingTime, portSecurity: n.portSecurity, errdisable: n.errdisable, stormControl: n.stormControl, dhcpSnooping: n.dhcpSnooping, media: n.media, encapsulation: n.encapsulation, clockRate: n.clockRate, nameServer: n.nameServer,
+      const opts = {ifaces: n.ifaces, ipRouting: n.ipRouting, channels: n.channels, gw: n.gw, routes: n.routes || [], services: n.services || {}, ospf: n.ospf, rip: n.rip, bgp: n.bgp, ripng: n.ripng, acl: n.acl, nat: n.nat, vrrp: n.vrrp, ifaces6: n.ifaces6, routes6: n.routes6 || [], gw6: n.gw6, ra: n.ra, slaac: n.slaac, dad: n.dad, lldp: n.lldp, forwardLldp: n.forwardLldp, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, vlanDb: n.vlanDb, defaultMode: defaultSwitchportMode(n), cdp: cdpOpts(n), agingTime: n.agingTime, portSecurity: n.portSecurity, errdisable: n.errdisable, stormControl: n.stormControl, dhcpSnooping: n.dhcpSnooping, media: n.media, encapsulation: n.encapsulation, clockRate: n.clockRate, nameServer: n.nameServer,
         ports: nodeModelPorts(n).map(x => ({name: x.name, media: mediaOf(n, x.name)}))};
       const device = ({switch: () => net.addSwitch(n.name, opts), router: () => net.addRouter(n.name, opts), host: () => n.model === PHONE_MODEL ? net.addPhone(n.name, {...opts, hostname: n.hostname ?? n.name, cdp: n.cdp}) : net.addHost(n.name, opts), server: () => net.addServer(n.name, opts)})[n.kind]();
       attachManagement(device.l3 || device, n.management, n.acl);

@@ -248,6 +248,22 @@ export function configLines(model, {kind, ports}) {
     if (s.rip.triggered === false) out.push(" no triggered-updates");
     out.push("!");
   }
+  if (s.bgp) {
+    const b = s.bgp, t = b.timers || {};
+    out.push(`router bgp ${b.asn}`);
+    if (b.routerId) out.push(` bgp router-id ${b.routerId}`);
+    for (const x of b.neighbors) {
+      out.push(` neighbor ${x.ip} remote-as ${x.remoteAs}`);
+      if (x.nextHopSelf) out.push(` neighbor ${x.ip} next-hop-self`);
+      if (x.passive) out.push(` neighbor ${x.ip} passive`);
+      if (x.localPref !== undefined) out.push(` neighbor ${x.ip} local-preference ${x.localPref}`);
+      if (x.med !== undefined) out.push(` neighbor ${x.ip} med ${x.med}`);
+    }
+    for (const n of b.networks) out.push(` network ${n}`);
+    if (t.keepalive !== undefined) out.push(` timers bgp ${t.keepalive} ${t.hold}`);
+    if (t.connect !== undefined) out.push(` timers connect ${t.connect}`);
+    out.push("!");
+  }
   if (kind === "router" || kind === "switch") {   // CDP (cdp.js): a hardware-model device runs it unless told otherwise; any other only after `cdp run`
     const c = s.cdp, hw = !!s.hardware;
     if (hw && !c) out.push("no cdp run", "!");

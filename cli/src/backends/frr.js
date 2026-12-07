@@ -33,7 +33,7 @@ export function frrConfig(model, {ports = Object.keys(M.interfaces(model))} = {}
   // when the classic match relies on a narrower prefix than the interface has.
   const ospfPerInterface = ospfAddresses.some(a => ospfNets.some(e =>
     prefixCovers(e.network, a.ip) && +e.network.split("/")[1] > a.prefixLength));
-  const rip = M.services(model).rip, ripng = M.services(model).ripng;
+  const rip = M.services(model).rip, ripng = M.services(model).ripng, bgp = M.services(model).bgp;
   for (const p of ports) {
     const ifc = M.iface(model, p, false); if (!ifc) continue;
     const addrs = M.addressesOf(ifc), addrs6 = M.addressesOf6(ifc);
@@ -77,6 +77,29 @@ export function frrConfig(model, {ports = Object.keys(M.interfaces(model))} = {}
     for (const n of ripng.networks) out.push(` network ${n}`);
     for (const i of ripng.passive || []) out.push(` passive-interface ${i}`);
     out.push("exit");
+  }
+  if (bgp) {   // neighbor ... local-preference is a short form of an inbound route-map that sets it; neighbor ... med is an outbound route-map that sets the metric
+    // route maps first: one defined after `router bgp` makes bgpd re-evaluate its sessions
+    for (const v of [...new Set(bgp.neighbors.filter(x => x.localPref !== undefined).map(x => x.localPref))].sort((a, b) => a - b)) out.push(`route-map LP${v} permit 10`, ` set local-preference ${v}`, "exit");
+    for (const v of [...new Set(bgp.neighbors.filter(x => x.med !== undefined).map(x => x.med))].sort((a, b) => a - b)) out.push(`route-map MED${v} permit 10`, ` set metric ${v}`, "exit");
+    const t = bgp.timers || {};
+    out.push(`router bgp ${bgp.asn}`);
+    if (bgp.routerId) out.push(` bgp router-id ${bgp.routerId}`);
+    out.push(" no bgp ebgp-requires-policy");
+    if (t.keepalive !== undefined) out.push(` timers bgp ${t.keepalive} ${t.hold}`);
+    for (const x of bgp.neighbors) {
+      out.push(` neighbor ${x.ip} remote-as ${x.remoteAs}`);
+      if (t.connect !== undefined) out.push(` neighbor ${x.ip} timers connect ${t.connect}`);
+      if (x.passive) out.push(` neighbor ${x.ip} passive`);
+    }
+    out.push(" address-family ipv4 unicast");
+    for (const n of bgp.networks) out.push(`  network ${n}`);
+    for (const x of bgp.neighbors) {
+      if (x.nextHopSelf) out.push(`  neighbor ${x.ip} next-hop-self`);
+      if (x.localPref !== undefined) out.push(`  neighbor ${x.ip} route-map LP${x.localPref} in`);
+      if (x.med !== undefined) out.push(`  neighbor ${x.ip} route-map MED${x.med} out`);
+    }
+    out.push(" exit-address-family", "exit");
   }
   out.push("!", "end");
   return out.join("\n");
