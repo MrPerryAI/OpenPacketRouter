@@ -1,6 +1,6 @@
 {
  "feature": "ospf6",
- "about": "OSPFv3, OSPF for IPv6, one area: router ospf6 with a router ID, then ospf6 enable and the timers and cost on each interface.",
+ "about": "OSPFv3, OSPF for IPv6, one area: ipv6 router ospf with a router ID, then ipv6 ospf PID area 0 and the timers and cost on each interface.",
  "commands": [
   {
    "modes": [
@@ -9,13 +9,18 @@
    "kinds": [
     "router"
    ],
-   "syntax": "router ospf6",
+   "syntax": "ipv6 router ospf PID",
    "handler": "ospf6.enter",
-   "enter": "config-ospf6",
    "help": {
+    "ipv6": "IPv6 settings",
     "router": "Routing protocols",
-    "ospf6": "OSPF for IPv6 (OSPFv3), one area"
-   }
+    "ospf": "OSPFv3: OSPF for IPv6, one area",
+    "PID": "Process number (any number; it is local to this router)"
+   },
+   "args": {
+    "PID": "uint:1-65535"
+   },
+   "enter": "config-ospf6"
   },
   {
    "modes": [
@@ -24,12 +29,17 @@
    "kinds": [
     "router"
    ],
-   "syntax": "no router ospf6",
+   "syntax": "no ipv6 router ospf PID",
    "handler": "ospf6.remove",
    "help": {
     "no": "Undo a setting",
+    "ipv6": "IPv6 settings",
     "router": "Routing protocols",
-    "ospf6": "Turn OSPFv3 off"
+    "ospf": "Turn OSPFv3 off and forget its settings",
+    "PID": "Process number"
+   },
+   "args": {
+    "PID": "uint:1-65535"
    }
   },
   {
@@ -40,13 +50,13 @@
     "router"
    ],
    "syntax": "router-id ID",
-   "args": {
-    "ID": "ipv4-address"
-   },
    "handler": "ospf6.router-id",
    "help": {
-    "router-id": "Name of this router, written like an IPv4 address (needed even with only IPv6)",
-    "ID": "Router ID"
+    "router-id": "The router's name in OSPF: a number written like an IPv4 address",
+    "ID": "Like 1.1.1.1"
+   },
+   "args": {
+    "ID": "ipv4-address"
    }
   },
   {
@@ -60,65 +70,42 @@
    "handler": "ospf6.no-router-id",
    "help": {
     "no": "Undo a setting",
-    "router-id": "Forget the router ID"
+    "router-id": "Forget the router ID (OSPFv3 stops until one is set)"
    }
   },
   {
    "modes": [
-    "config-if"
+    "config-ospf6"
    ],
    "kinds": [
     "router"
    ],
-   "syntax": "ospf6 enable",
-   "handler": "ospf6.enable",
-   "help": {
-    "ospf6": "OSPFv3 settings of this interface",
-    "enable": "Run OSPFv3 on this interface (router ospf6 comes first)"
-   }
-  },
-  {
-   "modes": [
-    "config-if"
-   ],
-   "kinds": [
-    "router"
-   ],
-   "syntax": "no ospf6 enable",
-   "handler": "ospf6.disable",
-   "help": {
-    "no": "Undo a setting",
-    "ospf6": "OSPFv3 settings of this interface",
-    "enable": "Stop OSPFv3 on this interface and forget its settings"
-   }
-  },
-  {
-   "modes": [
-    "config-if"
-   ],
-   "kinds": [
-    "router"
-   ],
-   "syntax": "ospf6 passive",
+   "syntax": "passive-interface IFNAME",
    "handler": "ospf6.passive:true",
    "help": {
-    "ospf6": "OSPFv3 settings of this interface",
-    "passive": "Advertise the network but form no neighbors"
+    "passive-interface": "Advertise an interface's prefixes but send and accept no OSPFv3 packets on it",
+    "IFNAME": "Interface name"
+   },
+   "args": {
+    "IFNAME": "ifname"
    }
   },
   {
    "modes": [
-    "config-if"
+    "config-ospf6"
    ],
    "kinds": [
     "router"
    ],
-   "syntax": "no ospf6 passive",
+   "syntax": "no passive-interface IFNAME",
    "handler": "ospf6.passive:false",
    "help": {
     "no": "Undo a setting",
-    "ospf6": "OSPFv3 settings of this interface",
-    "passive": "Form neighbors again"
+    "passive-interface": "Send and accept OSPFv3 packets on the interface again",
+    "IFNAME": "Interface name"
+   },
+   "args": {
+    "IFNAME": "ifname"
    }
   },
   {
@@ -128,15 +115,59 @@
    "kinds": [
     "router"
    ],
-   "syntax": "ospf6 cost N",
-   "args": {
-    "N": "uint:1-65535"
+   "syntax": "ipv6 ospf PID area AREA",
+   "handler": "ospf6.enable",
+   "help": {
+    "ipv6": "IPv6 settings",
+    "ospf": "OSPFv3 settings of this interface",
+    "PID": "Process number (starts the process if it is not running)",
+    "area": "The OSPF area of this interface",
+    "AREA": "0 (one area is modelled)"
    },
+   "args": {
+    "PID": "uint:1-65535",
+    "AREA": "uint:0-0"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no ipv6 ospf PID area AREA",
+   "handler": "ospf6.disable",
+   "help": {
+    "ipv6": "IPv6 settings",
+    "ospf": "OSPFv3 settings of this interface",
+    "no": "Undo a setting",
+    "PID": "Process number",
+    "area": "Stop running OSPFv3 on this interface",
+    "AREA": "The area"
+   },
+   "args": {
+    "PID": "uint:1-65535",
+    "AREA": "uint:0-0"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "ipv6 ospf cost N",
    "handler": "ospf6.set:cost",
    "help": {
-    "ospf6": "OSPFv3 settings of this interface",
-    "cost": "Cost of sending traffic out of this interface (default 10)",
+    "ipv6": "IPv6 settings",
+    "ospf": "OSPFv3 settings of this interface",
+    "cost": "Cost of sending a packet out of this interface (default 1, or from its bandwidth)",
     "N": "Number"
+   },
+   "args": {
+    "N": "uint:1-65535"
    }
   },
   {
@@ -146,12 +177,13 @@
    "kinds": [
     "router"
    ],
-   "syntax": "no ospf6 cost",
+   "syntax": "no ipv6 ospf cost",
    "handler": "ospf6.unset:cost",
    "help": {
+    "ipv6": "IPv6 settings",
+    "ospf": "OSPFv3 settings of this interface",
     "no": "Undo a setting",
-    "ospf6": "OSPFv3 settings of this interface",
-    "cost": "Go back to the default"
+    "cost": "Use the default again"
    }
   },
   {
@@ -161,15 +193,16 @@
    "kinds": [
     "router"
    ],
-   "syntax": "ospf6 priority N",
-   "args": {
-    "N": "uint:0-255"
-   },
+   "syntax": "ipv6 ospf priority N",
    "handler": "ospf6.set:priority",
    "help": {
-    "ospf6": "OSPFv3 settings of this interface",
+    "ipv6": "IPv6 settings",
+    "ospf": "OSPFv3 settings of this interface",
     "priority": "Chance of becoming the designated router; 0 never (default 1)",
     "N": "Number"
+   },
+   "args": {
+    "N": "uint:0-255"
    }
   },
   {
@@ -179,12 +212,13 @@
    "kinds": [
     "router"
    ],
-   "syntax": "no ospf6 priority",
+   "syntax": "no ipv6 ospf priority",
    "handler": "ospf6.unset:priority",
    "help": {
+    "ipv6": "IPv6 settings",
+    "ospf": "OSPFv3 settings of this interface",
     "no": "Undo a setting",
-    "ospf6": "OSPFv3 settings of this interface",
-    "priority": "Go back to the default"
+    "priority": "Use the default again"
    }
   },
   {
@@ -194,15 +228,16 @@
    "kinds": [
     "router"
    ],
-   "syntax": "ospf6 hello-interval N",
-   "args": {
-    "N": "uint:1-65535"
-   },
+   "syntax": "ipv6 ospf hello-interval N",
    "handler": "ospf6.set:hello",
    "help": {
-    "ospf6": "OSPFv3 settings of this interface",
-    "hello-interval": "Seconds between hello packets (default 10)",
+    "ipv6": "IPv6 settings",
+    "ospf": "OSPFv3 settings of this interface",
+    "hello-interval": "Seconds between Hellos (default 10)",
     "N": "Number"
+   },
+   "args": {
+    "N": "uint:1-65535"
    }
   },
   {
@@ -212,12 +247,13 @@
    "kinds": [
     "router"
    ],
-   "syntax": "no ospf6 hello-interval",
+   "syntax": "no ipv6 ospf hello-interval",
    "handler": "ospf6.unset:hello",
    "help": {
+    "ipv6": "IPv6 settings",
+    "ospf": "OSPFv3 settings of this interface",
     "no": "Undo a setting",
-    "ospf6": "OSPFv3 settings of this interface",
-    "hello-interval": "Go back to the default"
+    "hello-interval": "Use the default again"
    }
   },
   {
@@ -227,48 +263,16 @@
    "kinds": [
     "router"
    ],
-   "syntax": "ospf6 dead-interval N",
-   "args": {
-    "N": "uint:1-65535"
-   },
+   "syntax": "ipv6 ospf dead-interval N",
    "handler": "ospf6.set:dead",
    "help": {
-    "ospf6": "OSPFv3 settings of this interface",
-    "dead-interval": "Seconds of silence before a neighbor is declared gone (default: 4 x hello)",
+    "ipv6": "IPv6 settings",
+    "ospf": "OSPFv3 settings of this interface",
+    "dead-interval": "Seconds of silence before a neighbor is dead (default 4 times the hello interval)",
     "N": "Number"
-   }
-  },
-  {
-   "modes": [
-    "config-if"
-   ],
-   "kinds": [
-    "router"
-   ],
-   "syntax": "no ospf6 dead-interval",
-   "handler": "ospf6.unset:dead",
-   "help": {
-    "no": "Undo a setting",
-    "ospf6": "OSPFv3 settings of this interface",
-    "dead-interval": "Go back to the default"
-   }
-  },
-  {
-   "modes": [
-    "config-if"
-   ],
-   "kinds": [
-    "router"
-   ],
-   "syntax": "ospf6 retransmit-interval N",
+   },
    "args": {
     "N": "uint:1-65535"
-   },
-   "handler": "ospf6.set:retransmit",
-   "help": {
-    "ospf6": "OSPFv3 settings of this interface",
-    "retransmit-interval": "Seconds before an unacknowledged update is sent again (default 5)",
-    "N": "Number"
    }
   },
   {
@@ -278,12 +282,48 @@
    "kinds": [
     "router"
    ],
-   "syntax": "no ospf6 retransmit-interval",
+   "syntax": "no ipv6 ospf dead-interval",
+   "handler": "ospf6.unset:dead",
+   "help": {
+    "ipv6": "IPv6 settings",
+    "ospf": "OSPFv3 settings of this interface",
+    "no": "Undo a setting",
+    "dead-interval": "Use the default again"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "ipv6 ospf retransmit-interval N",
+   "handler": "ospf6.set:retransmit",
+   "help": {
+    "ipv6": "IPv6 settings",
+    "ospf": "OSPFv3 settings of this interface",
+    "retransmit-interval": "Seconds before an unacknowledged update is sent again (default 5)",
+    "N": "Number"
+   },
+   "args": {
+    "N": "uint:1-65535"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no ipv6 ospf retransmit-interval",
    "handler": "ospf6.unset:retransmit",
    "help": {
+    "ipv6": "IPv6 settings",
+    "ospf": "OSPFv3 settings of this interface",
     "no": "Undo a setting",
-    "ospf6": "OSPFv3 settings of this interface",
-    "retransmit-interval": "Go back to the default"
+    "retransmit-interval": "Use the default again"
    }
   }
  ]

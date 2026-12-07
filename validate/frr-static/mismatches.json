@@ -1,0 +1,238 @@
+{
+ "validate/frr-static/static-floating.json: base: R1": {
+  "engine": [
+   {
+    "dst": "10.1.0.0/24",
+    "via": null,
+    "dev": "eth0"
+   },
+   {
+    "dst": "10.12.0.0/24",
+    "via": null,
+    "dev": "eth1"
+   },
+   {
+    "dst": "10.13.0.0/24",
+    "via": null,
+    "dev": "eth2"
+   },
+   {
+    "dst": "10.2.0.0/24",
+    "via": "10.12.0.2",
+    "dev": "eth1"
+   },
+   {
+    "dst": "10.2.0.0/24",
+    "via": "10.13.0.3",
+    "dev": "eth2"
+   }
+  ],
+  "linux": [
+   {
+    "dst": "10.1.0.0/24",
+    "via": null,
+    "dev": "eth0"
+   },
+   {
+    "dst": "10.12.0.0/24",
+    "via": null,
+    "dev": "eth1"
+   },
+   {
+    "dst": "10.13.0.0/24",
+    "via": null,
+    "dev": "eth2"
+   },
+   {
+    "dst": "10.2.0.0/24",
+    "via": "10.12.0.2",
+    "dev": "eth1"
+   }
+  ],
+  "logs": {
+   "staticd-R2.log": "",
+   "staticd-R1.log": "",
+   "zebra-R1.log": "",
+   "staticd-R3.log": "",
+   "zebra-R3.log": "",
+   "zebra-R2.log": ""
+  }
+ },
+ "validate/frr-static/static-floating.json: base: R2": {
+  "engine": [
+   {
+    "dst": "10.1.0.0/24",
+    "via": "10.12.0.1",
+    "dev": "eth0"
+   },
+   {
+    "dst": "10.1.0.0/24",
+    "via": "10.23.0.3",
+    "dev": "eth2"
+   },
+   {
+    "dst": "10.12.0.0/24",
+    "via": null,
+    "dev": "eth0"
+   },
+   {
+    "dst": "10.2.0.0/24",
+    "via": null,
+    "dev": "eth1"
+   },
+   {
+    "dst": "10.23.0.0/24",
+    "via": null,
+    "dev": "eth2"
+   }
+  ],
+  "linux": [
+   {
+    "dst": "10.1.0.0/24",
+    "via": "10.12.0.1",
+    "dev": "eth0"
+   },
+   {
+    "dst": "10.12.0.0/24",
+    "via": null,
+    "dev": "eth0"
+   },
+   {
+    "dst": "10.2.0.0/24",
+    "via": null,
+    "dev": "eth1"
+   },
+   {
+    "dst": "10.23.0.0/24",
+    "via": null,
+    "dev": "eth2"
+   }
+  ],
+  "logs": {
+   "staticd-R2.log": "",
+   "staticd-R1.log": "",
+   "zebra-R1.log": "",
+   "staticd-R3.log": "",
+   "zebra-R3.log": "",
+   "zebra-R2.log": ""
+  }
+ },
+ "validate/frr-static/static-floating.json: restored: R1": {
+  "engine": [
+   {
+    "dst": "10.1.0.0/24",
+    "via": null,
+    "dev": "eth0"
+   },
+   {
+    "dst": "10.12.0.0/24",
+    "via": null,
+    "dev": "eth1"
+   },
+   {
+    "dst": "10.13.0.0/24",
+    "via": null,
+    "dev": "eth2"
+   },
+   {
+    "dst": "10.2.0.0/24",
+    "via": "10.12.0.2",
+    "dev": "eth1"
+   },
+   {
+    "dst": "10.2.0.0/24",
+    "via": "10.13.0.3",
+    "dev": "eth2"
+   }
+  ],
+  "linux": [
+   {
+    "dst": "10.1.0.0/24",
+    "via": null,
+    "dev": "eth0"
+   },
+   {
+    "dst": "10.12.0.0/24",
+    "via": null,
+    "dev": "eth1"
+   },
+   {
+    "dst": "10.13.0.0/24",
+    "via": null,
+    "dev": "eth2"
+   },
+   {
+    "dst": "10.2.0.0/24",
+    "via": "10.12.0.2",
+    "dev": "eth1"
+   }
+  ],
+  "logs": {
+   "staticd-R2.log": "",
+   "staticd-R1.log": "",
+   "zebra-R1.log": "",
+   "staticd-R3.log": "",
+   "zebra-R3.log": "",
+   "zebra-R2.log": ""
+  }
+ },
+ "validate/frr-static/static-floating.json: restored: R2": {
+  "engine": [
+   {
+    "dst": "10.1.0.0/24",
+    "via": "10.12.0.1",
+    "dev": "eth0"
+   },
+   {
+    "dst": "10.1.0.0/24",
+    "via": "10.23.0.3",
+    "dev": "eth2"
+   },
+   {
+    "dst": "10.12.0.0/24",
+    "via": null,
+    "dev": "eth0"
+   },
+   {
+    "dst": "10.2.0.0/24",
+    "via": null,
+    "dev": "eth1"
+   },
+   {
+    "dst": "10.23.0.0/24",
+    "via": null,
+    "dev": "eth2"
+   }
+  ],
+  "linux": [
+   {
+    "dst": "10.1.0.0/24",
+    "via": "10.12.0.1",
+    "dev": "eth0"
+   },
+   {
+    "dst": "10.12.0.0/24",
+    "via": null,
+    "dev": "eth0"
+   },
+   {
+    "dst": "10.2.0.0/24",
+    "via": null,
+    "dev": "eth1"
+   },
+   {
+    "dst": "10.23.0.0/24",
+    "via": null,
+    "dev": "eth2"
+   }
+  ],
+  "logs": {
+   "staticd-R2.log": "",
+   "staticd-R1.log": "",
+   "zebra-R1.log": "",
+   "staticd-R3.log": "",
+   "zebra-R3.log": "",
+   "zebra-R2.log": ""
+  }
+ }
+}

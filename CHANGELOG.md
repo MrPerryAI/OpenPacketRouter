@@ -7,6 +7,10 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 ## Unreleased (v1.0 candidate)
 
+### OSPFv3 commands in IOS form
+
+- OSPFv3 is configured as on real routers: `ipv6 router ospf PID` with `router-id` and `passive-interface`, and on each interface `ipv6 ospf PID area 0` plus `ipv6 ospf cost|priority|hello-interval|dead-interval|retransmit-interval`. The interface command starts the process if it is not running. The earlier `router ospf6` and `ospf6 ...` commands are gone. New spec key `ospf6.processId` (only one process is modelled; area 0 only).
+
 ### Fully specified and floating static routes
 
 - `ip route NETWORK MASK INTERFACE NEXTHOP [DISTANCE]` (also with a prefix) names the next hop and the interface it is reached through; the route is used only while that interface has a link. A higher distance makes a floating backup route that takes over when the primary goes away (spec: `[prefix, nextHop, distance or null, exitInterface]`). The engine's routing tables are compared with FRRouting zebra and staticd, with a cable cut and restored, by the new `static-floating` network in `validate/frr-static`.

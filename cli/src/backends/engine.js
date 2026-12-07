@@ -194,7 +194,8 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     if (n.ripng) { const {networks, passive, timers, splitHorizon, triggered} = n.ripng;
       out.ripng = {networks: [...networks], ...(passive ? {passive: [...passive]} : {}), ...(timers ? {timers: {...timers}} : {}),
         ...(splitHorizon !== undefined ? {splitHorizon} : {}), ...(triggered !== undefined ? {triggered} : {})}; }
-    if (n.ospf6) out.ospf6 = {...(n.ospf6.routerId ? {routerId: n.ospf6.routerId} : {}), interfaces: JSON.parse(JSON.stringify(n.ospf6.interfaces))};
+    if (n.ospf6) { out.ospf6 = {...(n.ospf6.routerId ? {routerId: n.ospf6.routerId} : {}), ...(n.ospf6.processId !== undefined ? {processId: n.ospf6.processId} : {}), interfaces: JSON.parse(JSON.stringify(n.ospf6.interfaces))};
+      const pas = Object.entries(out.ospf6.interfaces).filter(([, c]) => c.passive).map(([ifn]) => ifn); for (const ifn of pas) delete out.ospf6.interfaces[ifn].passive; if (pas.length) out.ospf6.passive = pas; }
     if (n.ospf) {
       const o = M.ospf(m, true);
       if (n.ospf.routerId) o.global.config["router-id"] = n.ospf.routerId;
@@ -448,7 +449,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     if (s.hsrp?.some(g => g.ip)) n.hsrp = s.hsrp.filter(g => g.ip).map(g => { const {version: v, ...rest} = g; const ver = s.hsrpVersion?.[g.iface]; return {...rest, ...(ver === 2 ? {version: 2} : {}), ...(g.track ? {track: g.track.map(t => ({...t}))} : {})}; });
     if (s.vrrp?.some(g => g.ip)) n.vrrp = s.vrrp.filter(g => g.ip).map(g => ({...g}));
     if (s.rip && s.rip.networks.length) n.rip = JSON.parse(JSON.stringify(s.rip));
-    if (s.ospf6 && s.ospf6.routerId && Object.keys(s.ospf6.interfaces).length) n.ospf6 = JSON.parse(JSON.stringify(s.ospf6));
+    if (s.ospf6 && s.ospf6.routerId && Object.keys(s.ospf6.interfaces).length) { const {passive, ...o6} = JSON.parse(JSON.stringify(s.ospf6)); for (const ifn of passive || []) if (o6.interfaces[ifn]) o6.interfaces[ifn].passive = true; n.ospf6 = o6; }
     if (s.ripng && s.ripng.networks.length) n.ripng = JSON.parse(JSON.stringify(s.ripng));
     const sides = {inside: [], outside: []};
     for (const [ifn, ifc] of Object.entries(ifs)) if (ifc["openpacketrouter:nat"]) sides[ifc["openpacketrouter:nat"]].push(ifn);

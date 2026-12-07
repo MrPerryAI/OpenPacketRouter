@@ -186,6 +186,7 @@
    },
    "ospf6": {
     "routerId": "6.6.6.6",
+    "processId": 4,
     "interfaces": {
      "e0": {
       "passive": true,

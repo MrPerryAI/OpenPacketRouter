@@ -28,8 +28,10 @@ const cabled = (ctx, what) => {
 };
 const curIface = ctx => { need(ctx.s.iface, "No interface selected"); return M.iface(ctx.model, ctx.s.iface); };
 const ripng = ctx => { need(ctx.s.router === "ripng" && M.services(ctx.model).ripng, "Not in RIPng configuration"); return M.services(ctx.model).ripng; };
-const ospf6 = ctx => { need(M.services(ctx.model).ospf6, "OSPFv3 is not running: use router ospf6 first"); return M.services(ctx.model).ospf6; };
-const ospf6If = ctx => { const o = ospf6(ctx), i = curIface(ctx).config.name; need(o.interfaces[i], `OSPFv3 is not enabled on ${i}: use ospf6 enable first`); return o.interfaces[i]; };
+const ospf6 = ctx => { need(M.services(ctx.model).ospf6, "OSPFv3 is not running: use ipv6 router ospf first"); return M.services(ctx.model).ospf6; };
+/** The process number of OSPFv3 is local to the router: the first one set is kept, a different one is refused (one process is modelled). */
+const ospf6Pid = (o, pid, remove = false) => { const cur = o.processId ?? 1; if (!remove && +pid !== 1 && o.processId === undefined && !Object.keys(o).some(k => k !== "interfaces") && !Object.keys(o.interfaces).length) o.processId = +pid; else need(cur === +pid, `OSPFv3 process ${cur} is running: only one process is modelled`); };
+const ospf6If = ctx => { const o = ospf6(ctx), i = curIface(ctx).config.name; need(o.interfaces[i], `OSPFv3 is not enabled on ${i}: use ipv6 ospf PID area 0 first`); return o.interfaces[i]; };
 const rip = ctx => { need(ctx.s.router === "rip" && M.services(ctx.model).rip, "Not in RIP configuration"); return M.services(ctx.model).rip; };
 const hsrpGroup = (ctx, id, make = false) => {
   const ifn = curIface(ctx).config.name, sv = M.services(ctx.model), list = (sv.hsrp ||= []);
@@ -515,13 +517,22 @@ export const HANDLERS = {
   "lldp.no-description": ctx => { delete lldp(ctx).description; },
 
   // ---- OSPFv3 (kept under services.ospf6, shaped like the spec's ospf6 block)
-  "ospf6.enter": ctx => { const s = M.services(ctx.model); s.ospf6 ||= {interfaces: {}}; ctx.s.router = "ospf6"; },
-  "ospf6.remove": ctx => { const s = M.services(ctx.model); need(s.ospf6, "OSPFv3 is not running"); delete s.ospf6; },
+  "ospf6.enter": (ctx, [pid]) => { const s = M.services(ctx.model); s.ospf6 ||= {interfaces: {}}; ospf6Pid(s.ospf6, pid); ctx.s.router = "ospf6"; },
+  "ospf6.remove": (ctx, [pid]) => { const s = M.services(ctx.model); need(s.ospf6, "OSPFv3 is not running"); ospf6Pid(s.ospf6, pid, true); delete s.ospf6; },
   "ospf6.router-id": (ctx, [id]) => { need(ctx.s.router === "ospf6", "Not in OSPFv3 configuration"); ospf6(ctx).routerId = id; },
   "ospf6.no-router-id": ctx => { need(ctx.s.router === "ospf6", "Not in OSPFv3 configuration"); delete ospf6(ctx).routerId; },
-  "ospf6.enable": ctx => { const o = ospf6(ctx), i = curIface(ctx).config.name; o.interfaces[i] ||= {}; },
-  "ospf6.disable": ctx => { const o = ospf6(ctx), i = curIface(ctx).config.name; need(o.interfaces[i], `OSPFv3 is not enabled on ${i}`); delete o.interfaces[i]; },
-  "ospf6.passive": (ctx, args, v) => { const e = ospf6If(ctx); if (v === "true") e.passive = true; else delete e.passive; },
+  "ospf6.enable": (ctx, [pid, area]) => {   // the interface command starts the process if there is none, as on real routers
+    need(/^(0|0\.0\.0\.0)$/.test(area), "Only area 0 is modelled");
+    const s = M.services(ctx.model); s.ospf6 ||= {interfaces: {}}; ospf6Pid(s.ospf6, pid);
+    s.ospf6.interfaces[curIface(ctx).config.name] ||= {};
+  },
+  "ospf6.disable": (ctx, [pid, area]) => { const o = ospf6(ctx), i = curIface(ctx).config.name; ospf6Pid(o, pid, true); need(o.interfaces[i], `OSPFv3 is not enabled on ${i}`); delete o.interfaces[i]; },
+  "ospf6.passive": (ctx, [ifn], v) => {
+    need(ctx.s.router === "ospf6", "Not in OSPFv3 configuration");
+    const o = ospf6(ctx);
+    if (v === "true") { o.passive ||= []; if (!o.passive.includes(ifn)) o.passive.push(ifn); }
+    else { need(o.passive?.includes(ifn), `${ifn} is not passive`); o.passive = o.passive.filter(x => x !== ifn); if (!o.passive.length) delete o.passive; }
+  },
   "ospf6.set": (ctx, [v], leaf) => { ospf6If(ctx)[leaf] = +v; },
   "ospf6.unset": (ctx, args, leaf) => { delete ospf6If(ctx)[leaf]; },
   // ---- RIPng (kept under services.ripng, shaped like the spec's ripng block)

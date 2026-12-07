@@ -676,28 +676,28 @@ OSPFv2 (several areas, ABRs): router ospf, network (optionally with an area), pe
 
 ### Ospf6
 
-OSPFv3, OSPF for IPv6, one area: router ospf6 with a router ID, then ospf6 enable and the timers and cost on each interface.
+OSPFv3, OSPF for IPv6, one area: ipv6 router ospf with a router ID, then ipv6 ospf PID area 0 and the timers and cost on each interface.
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
-| `router ospf6` | config | routers | Routing protocols. With `ospf6`: OSPF for IPv6 (OSPFv3), one area. |
-| `no router ospf6` | config | routers | Undo a setting. With `router`: Routing protocols; `ospf6`: Turn OSPFv3 off. |
-| `router-id ID` | config-ospf6 | routers | Name of this router, written like an IPv4 address (needed even with only IPv6) |
-| `no router-id` | config-ospf6 | routers | Undo a setting. With `router-id`: Forget the router ID. |
-| `ospf6 enable` | interface | routers | OSPFv3 settings of this interface. With `enable`: Run OSPFv3 on this interface (router ospf6 comes first). |
-| `no ospf6 enable` | interface | routers | Undo a setting. With `ospf6`: OSPFv3 settings of this interface; `enable`: Stop OSPFv3 on this interface and forget its settings. |
-| `ospf6 passive` | interface | routers | OSPFv3 settings of this interface. With `passive`: Advertise the network but form no neighbors. |
-| `no ospf6 passive` | interface | routers | Undo a setting. With `ospf6`: OSPFv3 settings of this interface; `passive`: Form neighbors again. |
-| `ospf6 cost N` | interface | routers | OSPFv3 settings of this interface. With `cost`: Cost of sending traffic out of this interface (default 10). |
-| `no ospf6 cost` | interface | routers | Undo a setting. With `ospf6`: OSPFv3 settings of this interface; `cost`: Go back to the default. |
-| `ospf6 priority N` | interface | routers | OSPFv3 settings of this interface. With `priority`: Chance of becoming the designated router; 0 never (default 1). |
-| `no ospf6 priority` | interface | routers | Undo a setting. With `ospf6`: OSPFv3 settings of this interface; `priority`: Go back to the default. |
-| `ospf6 hello-interval N` | interface | routers | OSPFv3 settings of this interface. With `hello-interval`: Seconds between hello packets (default 10). |
-| `no ospf6 hello-interval` | interface | routers | Undo a setting. With `ospf6`: OSPFv3 settings of this interface; `hello-interval`: Go back to the default. |
-| `ospf6 dead-interval N` | interface | routers | OSPFv3 settings of this interface. With `dead-interval`: Seconds of silence before a neighbor is declared gone (default: 4 x hello). |
-| `no ospf6 dead-interval` | interface | routers | Undo a setting. With `ospf6`: OSPFv3 settings of this interface; `dead-interval`: Go back to the default. |
-| `ospf6 retransmit-interval N` | interface | routers | OSPFv3 settings of this interface. With `retransmit-interval`: Seconds before an unacknowledged update is sent again (default 5). |
-| `no ospf6 retransmit-interval` | interface | routers | Undo a setting. With `ospf6`: OSPFv3 settings of this interface; `retransmit-interval`: Go back to the default. |
+| `ipv6 router ospf PID` | config | routers | IPv6 settings. With `router`: Routing protocols; `ospf`: OSPFv3: OSPF for IPv6, one area. |
+| `no ipv6 router ospf PID` | config | routers | Undo a setting. With `ipv6`: IPv6 settings; `router`: Routing protocols; `ospf`: Turn OSPFv3 off and forget its settings. |
+| `router-id ID` | config-ospf6 | routers | The router's name in OSPF: a number written like an IPv4 address |
+| `no router-id` | config-ospf6 | routers | Undo a setting. With `router-id`: Forget the router ID (OSPFv3 stops until one is set). |
+| `passive-interface IFNAME` | config-ospf6 | routers | Advertise an interface's prefixes but send and accept no OSPFv3 packets on it |
+| `no passive-interface IFNAME` | config-ospf6 | routers | Undo a setting. With `passive-interface`: Send and accept OSPFv3 packets on the interface again. |
+| `ipv6 ospf PID area AREA` | interface | routers | IPv6 settings. With `ospf`: OSPFv3 settings of this interface; `area`: The OSPF area of this interface. |
+| `no ipv6 ospf PID area AREA` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings; `ospf`: OSPFv3 settings of this interface; `area`: Stop running OSPFv3 on this interface. |
+| `ipv6 ospf cost N` | interface | routers | IPv6 settings. With `ospf`: OSPFv3 settings of this interface; `cost`: Cost of sending a packet out of this interface (default 1, or from its bandwidth). |
+| `no ipv6 ospf cost` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings; `ospf`: OSPFv3 settings of this interface; `cost`: Use the default again. |
+| `ipv6 ospf priority N` | interface | routers | IPv6 settings. With `ospf`: OSPFv3 settings of this interface; `priority`: Chance of becoming the designated router; 0 never (default 1). |
+| `no ipv6 ospf priority` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings; `ospf`: OSPFv3 settings of this interface; `priority`: Use the default again. |
+| `ipv6 ospf hello-interval N` | interface | routers | IPv6 settings. With `ospf`: OSPFv3 settings of this interface; `hello-interval`: Seconds between Hellos (default 10). |
+| `no ipv6 ospf hello-interval` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings; `ospf`: OSPFv3 settings of this interface; `hello-interval`: Use the default again. |
+| `ipv6 ospf dead-interval N` | interface | routers | IPv6 settings. With `ospf`: OSPFv3 settings of this interface; `dead-interval`: Seconds of silence before a neighbor is dead (default 4 times the hello interval). |
+| `no ipv6 ospf dead-interval` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings; `ospf`: OSPFv3 settings of this interface; `dead-interval`: Use the default again. |
+| `ipv6 ospf retransmit-interval N` | interface | routers | IPv6 settings. With `ospf`: OSPFv3 settings of this interface; `retransmit-interval`: Seconds before an unacknowledged update is sent again (default 5). |
+| `no ipv6 ospf retransmit-interval` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings; `ospf`: OSPFv3 settings of this interface; `retransmit-interval`: Use the default again. |
 
 ### Cables
 

@@ -25,3 +25,14 @@ test("ip route with a next hop and an exit interface, and a floating distance, r
   run(b, "R1", "conf t", "no ip route 10.9.0.0 255.255.255.0 eth0 10.0.0.9", "end");
   assert.deepEqual(b.spec().nodes[0].routes, [["10.9.0.0/24", "10.0.0.8", 150, "eth0"]]);
 });
+
+test("OSPFv3 uses the router syntax of real gear: ipv6 router ospf, ipv6 ospf PID area 0, passive-interface", () => {
+  const spec = {format: "openpacketrouter.spec/1", name: "o6", nodes: [{name: "R1", kind: "router", ifaces: {eth0: "10.0.0.1/24"}, ifaces6: {eth0: "2001:db8::1/64", eth1: "2001:db8:1::1/64"}}, {name: "S1", kind: "switch"}], links: [["R1:eth0", "S1:p1"]]};
+  const b = engineBackend(spec);
+  const out = run(b, "R1", "conf t", "interface eth0", "ipv6 ospf 2 area 0", "ipv6 ospf cost 30", "exit", "ipv6 router ospf 2", "router-id 1.1.1.1", "passive-interface eth0", "end");
+  assert.ok(out.every(o => !o.error && !o.output.startsWith("%")), JSON.stringify(out.map(o => o.output)));
+  const n = b.spec().nodes[0];
+  assert.deepEqual(n.ospf6, {routerId: "1.1.1.1", processId: 2, interfaces: {eth0: {cost: 30, passive: true}}});
+  assert.match(run(b, "R1", "show running-config")[0].output, /ipv6 router ospf 2\n router-id 1\.1\.1\.1\n passive-interface eth0\n!/);
+  assert.match(run(b, "R1", "conf t", "interface eth0", "ipv6 ospf 3 area 0")[2].output, /only one process/);
+});
