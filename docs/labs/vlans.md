@@ -4,17 +4,9 @@
 
 **The network:** SW1 and SW2 are joined by a trunk carrying VLAN 10 (sales) and VLAN 20 (labs). SALES1 and SALES2 are in VLAN 10, LABS1 and LABS2 in VLAN 20. All four use 10.0.0.0/24.
 
-## Run it
+## On a device console
 
-```bash
-node engine/bin/openpacketrouter.mjs run examples/vlans/spec.json examples/vlans/actions.json --text
-```
-
-`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
-
-## Try it on a device console
-
-Each device has a console. Open one with `node cli/bin/opr-cli.mjs examples/vlans/spec.json DEVICE`, or use the Studio. Type `?` at any point to see what is allowed.
+Double-click a device and open **CLI**, or use a run button where one is shown. Type `?` at any prompt for help.
 
 On **SW1**:
 
@@ -43,6 +35,20 @@ SALES1> ping 10.0.0.2
 
 ## Change something
 
-Move SALES2 to VLAN 20 in the spec: SALES1 can no longer reach it, and LABS1 now can.
+On SW2, enter configuration mode, select `interface p1`, and enter `switchport access vlan 20`. Ping SALES2 from SALES1 and then from LABS1 to see which host can now reach it.
 
-More detail for the curious: [the lab's own README](../../examples/vlans/README.md).
+## Run it from a terminal
+
+```bash
+node engine/bin/openpacketrouter.mjs run examples/vlans/spec.json examples/vlans/actions.json --text
+```
+
+`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
+
+Developer notes are in [the lab's own README](../../examples/vlans/README.md).
+
+To open a device console from the repository root:
+
+```bash
+node cli/bin/opr-cli.mjs examples/vlans/spec.json DEVICE
+```

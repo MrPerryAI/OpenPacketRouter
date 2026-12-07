@@ -4,19 +4,11 @@
 
 **The network:** H1 - R1 - R2, then a switch joining R2, R3 and R4 (area 0), R4 - R5 - H5, and H3 behind R3. R2 and R4 are ABRs.
 
-## Run it
+## On a device console
 
-```bash
-node engine/bin/openpacketrouter.mjs run examples/ospf-areas/spec.json examples/ospf-areas/actions.json --text
-```
+Double-click a device and open **CLI**, or use a run button where one is shown. Type `?` at any prompt for help.
 
-`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
-
-## Try it on a device console
-
-Open a console with `node cli/bin/opr-cli.mjs examples/ospf-areas/spec.json DEVICE`, or use the Studio. Type `?` at any point to see what is allowed.
-
-OSPF routes are learned while the run's clock advances, so use the run command for the routing results; the console shows the configuration.
+Advance the clock to give the routers time to exchange routes before checking their route tables.
 
 On **R2** (the ABR):
 
@@ -27,7 +19,7 @@ R2> show ip route
 ```
 
 - `show running-config`: the `router ospf` block with the area of each network.
-- `show ip route`: only connected networks here; learned routes appear during a run.
+- `show ip route`: connected networks and the routes OSPF has learned so far.
 
 ## What to expect
 
@@ -37,3 +29,17 @@ R2> show ip route
 ## Change something
 
 Change R5's network to a different area number and see that R4 and R5 no longer become neighbors.
+
+## Run it from a terminal
+
+```bash
+node engine/bin/openpacketrouter.mjs run examples/ospf-areas/spec.json examples/ospf-areas/actions.json --text
+```
+
+`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
+
+To open a device console from the repository root:
+
+```bash
+node cli/bin/opr-cli.mjs examples/ospf-areas/spec.json DEVICE
+```

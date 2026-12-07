@@ -5,14 +5,14 @@
   {
    "id": "bottleneck",
    "name": "A 1 Mbit bottleneck",
-   "about": "A fast school LAN reaches a server through one slow cable (1 Mbit/s, with a small queue, like a cheap uplink). A short burst fits; a long one overflows the queue and frames are dropped. Look at the drops field in the result.",
+   "about": "Compare two bursts in Actions. The longer one overflows the queue on the PC’s 1 Mbit/s cable.",
    "spec": "bottleneck/spec.json",
    "actions": "bottleneck/actions.json",
    "readme": "bottleneck/README.md"
   },
   {
    "id": "count-to-infinity",
-   "name": "Count to infinity",
+   "name": "Count to infinity (not compared with real routers)",
    "about": "A triangle of routers with triggered updates off: after a LAN cut, the false route circulates and its metric climbs from 3 to 16.",
    "spec": "count-to-infinity/spec.json",
    "actions": "count-to-infinity/actions.json",
@@ -197,7 +197,7 @@
   {
    "id": "link-loss",
    "name": "A lossy, slow cable",
-   "about": "A cable with 40 ms delay whose one end drops every second frame it sends: pings time out, and the result counts the drops.",
+   "about": "One end of a cable with a 40 ms delay drops every second frame it sends. Compare the two pings in Actions.",
    "spec": "link-loss/spec.json",
    "actions": "link-loss/actions.json",
    "readme": "link-loss/README.md"

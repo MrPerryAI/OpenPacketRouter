@@ -4,17 +4,9 @@
 
 **The network:** A and B are on SW1, C is on SW2, and SW1 and SW2 are cabled together. SW1 forgets after 5 s; SW2 after 12 s.
 
-## Run it
+## On a device console
 
-```bash
-node engine/bin/openpacketrouter.mjs run examples/mac-aging/spec.json examples/mac-aging/actions.json --text
-```
-
-`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
-
-## Try it on a device console
-
-Each device has a console. Open one with `node cli/bin/opr-cli.mjs examples/mac-aging/spec.json DEVICE`, or use the Studio. Type `?` at any point to see what is allowed.
+Double-click a device and open **CLI**, or use a run button where one is shown. Type `?` at any prompt for help.
 
 On **SW1**:
 
@@ -33,6 +25,20 @@ SW1> show mac address-table
 
 ## Change something
 
-Set SW1's aging time to 20 with `mac address-table aging-time 20` in configuration mode (or change `agingTime` in the spec): now SW1 still remembers after 8 seconds.
+Set SW1's aging time to 20 with `mac address-table aging-time 20` in configuration mode: now SW1 still remembers after 8 seconds.
 
-More detail for the curious: [the lab's own README](../../examples/mac-aging/README.md).
+## Run it from a terminal
+
+```bash
+node engine/bin/openpacketrouter.mjs run examples/mac-aging/spec.json examples/mac-aging/actions.json --text
+```
+
+`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
+
+Developer notes are in [the lab's own README](../../examples/mac-aging/README.md).
+
+To open a device console from the repository root:
+
+```bash
+node cli/bin/opr-cli.mjs examples/mac-aging/spec.json DEVICE
+```

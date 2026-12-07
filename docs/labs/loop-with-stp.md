@@ -4,17 +4,9 @@
 
 **The network:** The same ring as loop-no-stp, but all three switches run spanning tree (with short timers so you do not wait long).
 
-## Run it
+## On a device console
 
-```bash
-node engine/bin/openpacketrouter.mjs run examples/loop-with-stp/spec.json examples/loop-with-stp/actions.json --text
-```
-
-`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
-
-## Try it on a device console
-
-Each device has a console. Open one with `node cli/bin/opr-cli.mjs examples/loop-with-stp/spec.json DEVICE`, or use the Studio. Type `?` at any point to see what is allowed.
+Double-click a device and open **CLI**, or use a run button where one is shown. Type `?` at any prompt for help.
 
 On **SW2**:
 
@@ -43,6 +35,20 @@ PC1> ping 10.0.0.2
 
 ## Change something
 
-Change one switch's `stp.priority` in `spec.json` (lower wins) and run again: the root moves, and a different port gets blocked.
+In SW3’s CLI, enter configuration mode and set `spanning-tree priority 4096`. Advance time for a new election, then use `show spanning-tree` to see which switch is root and which port blocks.
 
-More detail for the curious: [the lab's own README](../../examples/loop-with-stp/README.md).
+## Run it from a terminal
+
+```bash
+node engine/bin/openpacketrouter.mjs run examples/loop-with-stp/spec.json examples/loop-with-stp/actions.json --text
+```
+
+`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
+
+Developer notes are in [the lab's own README](../../examples/loop-with-stp/README.md).
+
+To open a device console from the repository root:
+
+```bash
+node cli/bin/opr-cli.mjs examples/loop-with-stp/spec.json DEVICE
+```

@@ -98,8 +98,7 @@ back. If the browser blocks storage, everything else still works.
 
 ## 6. The student guide
 
-Each example lab can have a guide (the `README.md` next to its `spec.json`). Studio shows it at the top of the right column. A command
-such as `show ip nat translations` gets a **run on R** button: it opens R's console tab and types the command for you.
+Open **Student guide** beside the map for the lab’s exercises. In the bottleneck lab, **run on PC** opens PC’s console and enters the command beside the button.
 
 ![The guide with run buttons](img/studio/6-student-guide.png)
 
@@ -110,7 +109,7 @@ Open **What was compared** for details. The student guide points out teaching sc
 
 ![Linux comparisons for the spanning tree guards lab](img/studio/7-badge.png)
 
-The guide box shows the whole lab guide from `docs/labs/`, not only the commands: read it from the top, then use the run buttons.
+The guide box shows what to try and what to look for in the lab. Use the run buttons or open a device’s **CLI** tab to enter commands.
 
 ## 8. Spanning tree guards
 
@@ -219,4 +218,4 @@ clock by the remaining estimate and sends the same ping again.
 
 ## First-run notes
 
-The **Lab** picker groups labs by topic. A lab's student guide opens on the task; the command-line recipe is in a collapsed "Run it from a terminal (optional)" section. The legend and protocol filters list only protocols that appear in the run. The step button that jumps to frame 1 is called **First recorded frame**: it moves the cursor and does not restart the network.
+The **Lab** picker groups labs by topic. For command-line recipes, see **Run it from a terminal** in the [lab guides](labs/README.md). The legend and protocol filters list only protocols that appear in the run. The step button that jumps to frame 1 is called **First recorded frame**: it moves the cursor and does not restart the network.

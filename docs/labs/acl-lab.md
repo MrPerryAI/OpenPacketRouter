@@ -4,17 +4,9 @@
 
 **The network:** A (10.1.0.10) reaches server S (10.2.0.10) through R. R has lists FROM-LAN (in on eth0), TO-SERVERS (out on eth1) and TO-LAN (out on eth0).
 
-## Run it
+## On a device console
 
-```bash
-node engine/bin/openpacketrouter.mjs run examples/acl-lab/spec.json examples/acl-lab/actions.json --text
-```
-
-`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
-
-## Try it on a device console
-
-Each device has a console. Open one with `node cli/bin/opr-cli.mjs examples/acl-lab/spec.json DEVICE`, or use the Studio. Type `?` at any point to see what is allowed.
+Double-click a device and open **CLI**, or use a run button where one is shown. Type `?` at any prompt for help.
 
 On **R**:
 
@@ -41,6 +33,20 @@ A> ping 10.2.0.10
 
 ## Change something
 
-Edit the lists in the spec (or use `ip access-list` and `ip access-group` on the console) and run again to see how one rule changes what gets through.
+Use `ip access-list` in R’s CLI to change one rule. Send the same traffic again and compare which packets reach S.
 
-More detail for the curious: [the lab's own README](../../examples/acl-lab/README.md).
+## Run it from a terminal
+
+```bash
+node engine/bin/openpacketrouter.mjs run examples/acl-lab/spec.json examples/acl-lab/actions.json --text
+```
+
+`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
+
+Developer notes are in [the lab's own README](../../examples/acl-lab/README.md).
+
+To open a device console from the repository root:
+
+```bash
+node cli/bin/opr-cli.mjs examples/acl-lab/spec.json DEVICE
+```

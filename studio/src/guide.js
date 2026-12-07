@@ -3,6 +3,38 @@
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
 const VERBS = /^(show|ping|traceroute)\s/;
 const SAFE_HREF = /^(?![a-z][a-z0-9+.-]*:|\/\/|#)[^\s"'<>]+$/i;     // relative files only: no scheme, no protocol-relative, no bare anchors
+const HEADING = /^(#{1,6})\s+(.*)/;
+const DEVELOPER_HEADING = /^(?:Run it|For developers)\b/i;
+const DEVELOPER_REFERENCE = /\b(?:opr-cli\.mjs|openpacketrouter\.mjs|spec\.json|actions\.json)\b|\|\s*json\b|--text\b/i;
+
+// Filter before rendering so hidden commands cannot add buttons or change the selected device.
+// A developer section includes its subsections, up to the next heading of equal or higher rank.
+function studentLines(lines) {
+  const visible = [];
+  let section = [], depth = 0, hiddenDepth = null, fenced = false;
+  function flush() {
+    if (hiddenDepth !== null && depth > hiddenDepth) return;
+    const heading = section[0]?.match(HEADING)?.[2] ?? "";
+    if (DEVELOPER_HEADING.test(heading) || section.some(line => DEVELOPER_REFERENCE.test(line))) {
+      hiddenDepth = depth;
+    } else {
+      hiddenDepth = null;
+      visible.push(...section);
+    }
+  }
+  for (const line of lines) {
+    const heading = !fenced && line.match(HEADING);
+    if (heading) {
+      flush();
+      section = [];
+      depth = heading[1].length;
+    }
+    section.push(line);
+    if (/^```/.test(line)) fenced = !fenced;
+  }
+  flush();
+  return visible;
+}
 
 /** Render guide Markdown. `devices`: node names; `fallback`: device used for commands before any device is named. */
 export function renderGuide(md, devices = [], fallback = null) {
@@ -21,7 +53,7 @@ export function renderGuide(md, devices = [], fallback = null) {
     }
     return out + esc(rest);
   };
-  const lines = String(md).replace(/\r/g, "").split("\n"), out = [];
+  const lines = studentLines(String(md).replace(/\r/g, "").split("\n")), out = [];
   for (let i = 0; i < lines.length;) {
     const l = lines[i];
     if (/^```/.test(l)) {
@@ -43,9 +75,5 @@ export function renderGuide(md, devices = [], fallback = null) {
     } else if (!l.trim()) i++;
     else { const para = []; while (i < lines.length && lines[i].trim() && !/^(```|#{1,6}\s|\s*\||\s*[-*]\s|\s*\d+\.\s)/.test(lines[i])) para.push(lines[i++]); const t = para.join(" "); nameIn(t); out.push(`<p>${inline(t)}</p>`); }
   }
-  // The terminal recipe ("Run it") comes first in the lab files but Studio students do not need it: fold it away so the guide opens on the task.
-  const at = out.findIndex(h => /^<h3>Run it\b/i.test(h));
-  if (at >= 0) { let end = out.findIndex((h, k) => k > at && /^<h[1-3]>/.test(h)); if (end < 0) end = out.length;
-    out.splice(at, end - at, `<details class="guide-cli"><summary>Run it from a terminal (optional)</summary>${out.slice(at + 1, end).join("\n")}</details>`); }
   return out.join("\n");
 }

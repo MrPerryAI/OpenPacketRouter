@@ -4,17 +4,9 @@
 
 **The network:** SW trusts port `p1` (the real server SRV). A rogue server ROGUE is on `p3`. PC1 and PC2 are DHCP clients on `p2` and `p4`.
 
-## Run it
+## On a device console
 
-```bash
-node engine/bin/openpacketrouter.mjs run examples/dhcp-snooping/spec.json examples/dhcp-snooping/actions.json --text
-```
-
-`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
-
-## Try it on a device console
-
-Each device has a console. Open one with `node cli/bin/opr-cli.mjs examples/dhcp-snooping/spec.json DEVICE`, or use the Studio. Type `?` at any point to see what is allowed.
+Double-click a device and open **CLI**, or use a run button where one is shown. Type `?` at any prompt for help.
 
 On **SW**:
 
@@ -25,7 +17,7 @@ SW> show running-config
 ```
 
 - `enable`: Privileged mode.
-- `show ip dhcp snooping`: Whether snooping is on, which ports are trusted, how many server messages were dropped, whether option 82 is inserted, and whether option 82 is allowed on untrusted ports (add `| json` for machine-readable output).
+- `show ip dhcp snooping`: Whether snooping is on, which ports are trusted, how many server messages were dropped, whether option 82 is inserted, and whether option 82 is allowed on untrusted ports.
 - `show running-config`: The `ip dhcp snooping` line and the `ip dhcp snooping trust` line on `p1`. Option 82 insertion is on, which is the default, so it prints nothing; `no ip dhcp snooping information option` would show up as a line of its own.
 
 ## What to expect
@@ -37,6 +29,22 @@ SW> show running-config
 
 ## Change something
 
-Remove the trust from `p1` with `no ip dhcp snooping trust` in `interface p1` (or add `p3` to `trusted` in the spec) and run again: the offers of whichever server is untrusted are the ones that vanish.
+Remove trust from `p1` with `no ip dhcp snooping trust` in `interface p1`. Release and renew PC1’s lease, then check `show ip dhcp snooping` on SW for the offers it dropped.
 
-More detail for the curious: [the lab's own README](../../examples/dhcp-snooping/README.md).
+## Run it from a terminal
+
+```bash
+node engine/bin/openpacketrouter.mjs run examples/dhcp-snooping/spec.json examples/dhcp-snooping/actions.json --text
+```
+
+`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
+
+For machine-readable console output, use `show ip dhcp snooping | json`.
+
+Developer notes are in [the lab's own README](../../examples/dhcp-snooping/README.md).
+
+To open a device console from the repository root:
+
+```bash
+node cli/bin/opr-cli.mjs examples/dhcp-snooping/spec.json DEVICE
+```

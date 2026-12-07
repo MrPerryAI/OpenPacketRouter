@@ -4,17 +4,9 @@
 
 **The network:** PC1 and the DHCP server share SW1. R1 joins that LAN to a second one (SW2) with the DNS server and the web server WEB (10.1.0.80, HTTP on port 80).
 
-## Run it
+## On a device console
 
-```bash
-node engine/bin/openpacketrouter.mjs run examples/dhcp-dns-web/spec.json examples/dhcp-dns-web/actions.json --text
-```
-
-`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
-
-## Try it on a device console
-
-Each device has a console. Open one with `node cli/bin/opr-cli.mjs examples/dhcp-dns-web/spec.json DEVICE`, or use the Studio. Type `?` at any point to see what is allowed.
+Double-click a device and open **CLI**, or use a run button where one is shown. Type `?` at any prompt for help.
 
 PC1 asks for its address by itself when the network comes up. On **PC1**:
 
@@ -48,6 +40,22 @@ DNS> show hosts
 
 ## Change something
 
-Remove `dns` from the DHCP pool and run again: PC1 still has an address, but names fail until you give it a resolver with `ip name-server 10.1.0.53`. That setting wins over a DNS server learned from DHCP.
+On DHCP, use `show ip dhcp pool` to find the pool name. In configuration mode, open it with `ip dhcp pool NAME` and enter `no dns-server`. On PC1, run `ipconfig /release` and `ipconfig /renew`, then try the lookup again. Restore name resolution with `ip name-server 10.1.0.53` in PC1’s configuration mode.
 
-More detail for the curious: [the lab's own README](../../examples/dhcp-dns-web/README.md). The DHCP part alone is [DHCP, then a router](dhcp-router.md).
+The DHCP part alone is [DHCP, then a router](dhcp-router.md).
+
+## Run it from a terminal
+
+```bash
+node engine/bin/openpacketrouter.mjs run examples/dhcp-dns-web/spec.json examples/dhcp-dns-web/actions.json --text
+```
+
+`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
+
+Developer notes are in [the lab's own README](../../examples/dhcp-dns-web/README.md).
+
+To open a device console from the repository root:
+
+```bash
+node cli/bin/opr-cli.mjs examples/dhcp-dns-web/spec.json DEVICE
+```

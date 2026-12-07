@@ -4,17 +4,9 @@
 
 **The network:** SW1, SW2 and SW3 are cabled in a ring. PC1 (10.0.0.1) and PC2 (10.0.0.2) hang off it.
 
-## Run it
+## On a device console
 
-```bash
-node engine/bin/openpacketrouter.mjs run examples/loop-no-stp/spec.json examples/loop-no-stp/actions.json --text
-```
-
-`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
-
-## Try it on a device console
-
-Each device has a console. Open one with `node cli/bin/opr-cli.mjs examples/loop-no-stp/spec.json DEVICE`, or use the Studio. Type `?` at any point to see what is allowed.
+Double-click a device and open **CLI**, or use a run button where one is shown. Type `?` at any prompt for help.
 
 On **PC1**:
 
@@ -26,11 +18,27 @@ PC1> ping 10.0.0.2
 
 ## What to expect
 
-- The ping fails. The run output shows the ring cables carrying more than 100,000 frames each in about a second and a half: one ARP broadcast was copied round the ring over and over (a broadcast storm).
-- In the text report, look at the `learned on` lines: the same switch learns PC1's address on one port, then on another, because copies of the same frame arrive from both directions round the ring, so its table flaps back and forth.
+- Find the failed ping in **Actions**. In **Simulation**, filter the event list to **ARP** and watch copies of the same request pass through the switch cables over and over.
+- Select an ARP frame and read the notes in **Simulation**. Look for the switch learning PC1’s address on different ports as copies arrive from both directions.
 
 ## Change something
 
-Remove one of the three switch-to-switch links from `spec.json` and run again: with no loop there is no storm, and the ping works.
+Choose **Delete** and click one of the three cables between the switches. Send the ping from PC1 to PC2 again. The remaining cables connect the PCs without a loop, and the ping works.
 
-More detail for the curious: [the lab's own README](../../examples/loop-no-stp/README.md).
+## Run it from a terminal
+
+```bash
+node engine/bin/openpacketrouter.mjs run examples/loop-no-stp/spec.json examples/loop-no-stp/actions.json --text
+```
+
+`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
+
+To compare the terminal runs, remove one switch-to-switch link from a copy of the network file and run the same actions again.
+
+Developer notes are in [the lab's own README](../../examples/loop-no-stp/README.md).
+
+To open a device console from the repository root:
+
+```bash
+node cli/bin/opr-cli.mjs examples/loop-no-stp/spec.json DEVICE
+```

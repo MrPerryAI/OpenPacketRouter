@@ -4,17 +4,9 @@
 
 **The network:** R1 - R2 - H in a line. All three run LLDP, advertising every 5 s. R2 has two neighbors; R1 and H have one each.
 
-## Run it
+## On a device console
 
-```bash
-node engine/bin/openpacketrouter.mjs run examples/lldp-neighbors/spec.json examples/lldp-neighbors/actions.json --text
-```
-
-`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
-
-## Try it on a device console
-
-Open a console with `node cli/bin/opr-cli.mjs examples/lldp-neighbors/spec.json DEVICE`, or use the Studio. Type `?` at any point to see what is allowed.
+Double-click a device and open **CLI**, or use a run button where one is shown. Type `?` at any prompt for help.
 
 On **R2**:
 
@@ -26,15 +18,31 @@ R2> show lldp neighbors
 
 - `enable`: Privileged mode.
 - `show lldp`: Whether LLDP is running, the advertisement interval and hold multiplier.
-- `show lldp neighbors`: The neighbor table: local port, neighbor name and its port (add `| json` for machine-readable output).
+- `show lldp neighbors`: The neighbor table: local port, neighbor name and its port.
 
 ## What to expect
 
-- After 12 s R2 lists R1 on `eth0` and H on `eth1`; R1 and H list only R2.
-- Cutting the R1-R2 cable removes the neighbor on both ends immediately, because the port lost carrier.
+- In **Actions**, find R2’s neighbor check after the 12-second wait. R2 lists R1 on `eth0` and H on `eth1`. The consoles on R1 and H each show only R2 while both cables are up.
+- Click the R1–R2 cable and choose **Unplug** to take both ends down. Check `show lldp neighbors` on R2 again. R1 disappears because the port lost carrier.
 
 ## Change something
 
 Set `lldp timer 30` on R1 to advertise less often, or `no lldp run` to stop LLDP on a device: its neighbors forget it once the hold time (timer x hold multiplier) runs out.
 
-More detail for the curious: [the lab's own README](../../examples/lldp-neighbors/README.md).
+## Run it from a terminal
+
+```bash
+node engine/bin/openpacketrouter.mjs run examples/lldp-neighbors/spec.json examples/lldp-neighbors/actions.json --text
+```
+
+`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
+
+For machine-readable console output, use `show lldp neighbors | json`.
+
+Developer notes are in [the lab's own README](../../examples/lldp-neighbors/README.md).
+
+To open a device console from the repository root:
+
+```bash
+node cli/bin/opr-cli.mjs examples/lldp-neighbors/spec.json DEVICE
+```

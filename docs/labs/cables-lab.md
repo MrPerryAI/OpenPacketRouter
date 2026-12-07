@@ -1,21 +1,14 @@
 # Cables: a wrong cable and a fiber uplink
 
-**What it shows:** Which copper cable goes where (straight-through or crossover), what a wrong cable does (the link stays down), and a fiber uplink at 1 Gbit/s. A teaching model: Linux has no cable types, so this is not validated against Linux.
+**What it shows:** Which copper cable goes where (straight-through or crossover), what a wrong cable does (the link stays down), and a fiber uplink at 1 Gbit/s. Cable compatibility is a teaching model.
 
 **The network:** PC1 and PC2 on SW1, SW1 joined to SW2 by fiber, SRV on SW2. PC2's cable is a crossover where a straight-through is needed.
 
-## Run it
+## On a device console
 
-```bash
-node engine/bin/openpacketrouter.mjs check examples/cables-lab/spec.json
-node engine/bin/openpacketrouter.mjs run examples/cables-lab/spec.json examples/cables-lab/actions.json --text
-```
+Double-click a device and open **CLI**, or use a run button where one is shown. Type `?` at any prompt for help.
 
-`check` prints a warning for the wrong cable. The run shows PC1 reaching SRV and PC2 failing.
-
-## Try it on a device console
-
-Open a console with `node cli/bin/opr-cli.mjs examples/cables-lab/spec.json DEVICE`, or use the Studio.
+On **SW1**:
 
 ```console
 SW1> enable
@@ -32,8 +25,23 @@ In configuration mode, `mdix auto` makes all of a device's copper ports adapt to
 ## What to expect
 
 - PC1 reaches SRV across the fiber uplink.
-- PC2's link is down, so it reaches nobody. Fix: use a straight-through cable, or `"autoMdix": true` on SW1 or PC2.
+- PC2's link is down, so it reaches nobody. Replace it with a straight-through cable, or turn on `mdix auto` on SW1 or PC2.
 
 ## Change something
 
-Make SW2's `p9` copper (remove its `media`): the spec is now refused, because a fiber cable cannot be plugged into a copper port.
+Select the fiber cable and delete it. Choose **Fiber** and open the port picker on SW2. Compare which ports you can use with the **Straight-through** cable tool. A fiber cable needs a fiber port.
+
+## Run it from a terminal
+
+```bash
+node engine/bin/openpacketrouter.mjs check examples/cables-lab/spec.json
+node engine/bin/openpacketrouter.mjs run examples/cables-lab/spec.json examples/cables-lab/actions.json --text
+```
+
+This lab has no Linux comparison for cable types. `check` prints a warning for the wrong cable. The run shows PC1 reaching SRV and PC2 failing.
+
+To open a device console from the repository root:
+
+```bash
+node cli/bin/opr-cli.mjs examples/cables-lab/spec.json DEVICE
+```

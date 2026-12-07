@@ -279,3 +279,7 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - Studio shows a notice for loops and broadcast storms and puts the storm model's metrics in the tooltip. Storm notices use the computed doubling time.
 - The phone window shows its state as text, and **Follow newest** names the playback action.
 - Labs summarise Linux comparisons in a line with details on request. Count to infinity explains which scenario has no real-router comparison, and the generic switch description is shorter.
+
+### Studio lab guides
+
+- Lab guides describe Studio controls, device consoles, and what to look for in Actions and Simulation. Terminal recipes remain in the Markdown guides and are hidden in Studio.

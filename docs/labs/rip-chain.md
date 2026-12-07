@@ -4,19 +4,11 @@
 
 **The network:** H1 - R1 - R2 - R3 - H3. All three routers run RIP; updates every 5 s.
 
-## Run it
+## On a device console
 
-```bash
-node engine/bin/openpacketrouter.mjs run examples/rip-chain/spec.json examples/rip-chain/actions.json --text
-```
+Double-click a device and open **CLI**, or use a run button where one is shown. Type `?` at any prompt for help.
 
-`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
-
-## Try it on a device console
-
-Each device has a console. Open one with `node cli/bin/opr-cli.mjs examples/rip-chain/spec.json DEVICE`, or use the Studio. Type `?` at any point to see what is allowed.
-
-The RIP routes are learned while the run's clock advances, so use the run command for this lab; the console shows only the configuration.
+Advance the clock about 14 seconds before checking for learned routes.
 
 On **R1**:
 
@@ -28,7 +20,7 @@ R1> show ip route
 
 - `enable`: Privileged mode.
 - `show running-config`: The `router rip` block: networks and the passive interface.
-- `show ip route`: Only connected networks here: learned routes appear during a run.
+- `show ip route`: Connected networks and the routes RIP has learned so far.
 
 ## What to expect
 
@@ -37,6 +29,20 @@ R1> show ip route
 
 ## Change something
 
-Change `splitHorizon` on a router and see how the updates change.
+On R2, enter configuration mode, select `router rip`, and enter `no split-horizon`. In **Simulation**, compare which routes R2 advertises back toward R3.
 
-More detail for the curious: [the lab's own README](../../examples/rip-chain/README.md).
+## Run it from a terminal
+
+```bash
+node engine/bin/openpacketrouter.mjs run examples/rip-chain/spec.json examples/rip-chain/actions.json --text
+```
+
+`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
+
+Developer notes are in [the lab's own README](../../examples/rip-chain/README.md).
+
+To open a device console from the repository root:
+
+```bash
+node cli/bin/opr-cli.mjs examples/rip-chain/spec.json DEVICE
+```

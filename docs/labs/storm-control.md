@@ -4,17 +4,9 @@
 
 **The network:** Host A is plugged into SW1 port `p1`, which allows 8 kbit/s of broadcast with a 400-byte burst. B and C are on the other ports.
 
-## Run it
+## On a device console
 
-```bash
-node engine/bin/openpacketrouter.mjs run examples/storm-control/spec.json examples/storm-control/actions.json --text
-```
-
-`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
-
-## Try it on a device console
-
-Each device has a console. Open one with `node cli/bin/opr-cli.mjs examples/storm-control/spec.json DEVICE`, or use the Studio. Type `?` at any point to see what is allowed.
+Double-click a device and open **CLI**, or use a run button where one is shown. Type `?` at any prompt for help.
 
 On **SW1**:
 
@@ -25,7 +17,7 @@ SW1> show running-config
 ```
 
 - `enable`: Privileged mode.
-- `show storm-control`: Each limited port's rate, burst and how many broadcasts were dropped (add `| json` for machine-readable output).
+- `show storm-control`: Each limited port's rate, burst and how many broadcasts were dropped.
 - `show running-config`: The `storm-control broadcast` line on `p1`.
 
 ## What to expect
@@ -37,4 +29,20 @@ SW1> show running-config
 
 Raise the rate or burst with `storm-control broadcast rate 100kbit burst 4000` on `p1`: more of the burst arrives. Unicast traffic is never limited.
 
-More detail for the curious: [the lab's own README](../../examples/storm-control/README.md).
+## Run it from a terminal
+
+```bash
+node engine/bin/openpacketrouter.mjs run examples/storm-control/spec.json examples/storm-control/actions.json --text
+```
+
+`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
+
+For machine-readable console output, use `show storm-control | json`.
+
+Developer notes are in [the lab's own README](../../examples/storm-control/README.md).
+
+To open a device console from the repository root:
+
+```bash
+node cli/bin/opr-cli.mjs examples/storm-control/spec.json DEVICE
+```

@@ -2,9 +2,11 @@
 
 **What it shows.** Protect the switch and router consoles, set up SSH on their management addresses, and verify which changes survive a restart.
 
-**The network.** PC1 is `192.0.2.10`, SW1 is `192.0.2.2` on VLAN 10, and R1 is `192.0.2.1`. Open **Device security** in Studio, or make a writable copy of the lab spec for the terminal CLI. In the terminal, save and close each device console before opening the next one so it reads the updated spec.
+**The network.** PC1 is `192.0.2.10`, SW1 is `192.0.2.2` on VLAN 10, and R1 is `192.0.2.1`. Open **Device security** from the **Lab** picker.
 
-## Check reachability
+## On a device console
+
+Double-click a device and open **CLI**, or use a run button where one is shown. Type `?` at any prompt for help.
 
 In the PC1 device console, ping both management addresses.
 
@@ -56,4 +58,14 @@ Keep SW1's Telnet change unsaved. From its privileged console, enter `reload`. L
 
 Sign-in traffic uses simulated TCP. After authentication, the simulator runs the target CLI locally. The displayed SSH bytes illustrate what an observer can see with encrypted transport.
 
-[Lab files](../../examples/device-security/README.md)
+## Run it from a terminal
+
+Make a writable copy of the lab spec for the terminal CLI. In the terminal, save and close each device console before opening the next one so it reads the updated spec.
+
+Developer notes are in [Lab files](../../examples/device-security/README.md).
+
+To open a device console from the repository root:
+
+```bash
+node cli/bin/opr-cli.mjs PATH/TO/COPY/spec.json DEVICE
+```

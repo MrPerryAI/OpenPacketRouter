@@ -4,17 +4,9 @@
 
 **The network:** CLIENT (10.1.0.10) reaches echo servers on 10.2.0.0/24 through R1. SERVER (10.2.0.10) has a route back; BROKEN (10.2.0.20) does not.
 
-## Run it
+## On a device console
 
-```bash
-node engine/bin/openpacketrouter.mjs run examples/tcp/spec.json examples/tcp/actions.json --text
-```
-
-`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
-
-## Try it on a device console
-
-Each device has a console. Open one with `node cli/bin/opr-cli.mjs examples/tcp/spec.json DEVICE`, or use the Studio. Type `?` at any point to see what is allowed.
+Double-click a device and open **CLI**, or use a run button where one is shown. Type `?` at any prompt for help.
 
 On **CLIENT**:
 
@@ -29,10 +21,24 @@ CLIENT> ping 10.2.0.20
 ## What to expect
 
 - To port 7 on SERVER you see SYN, SYN+ACK, ACK, the 100 bytes going out and coming back, then FIN exchanges.
-- To port 8 the server answers RST: connection refused. To BROKEN the SYN is sent three times (after 1 s and 3 s) and the result is a timeout.
+- To port 8 the server answers RST: connection refused. To BROKEN the SYN is sent three times (after 1 s and 3 s) and **Actions** shows a timeout.
 
 ## Change something
 
-Give BROKEN a `gw` of 10.2.0.1 and run again: the third test now works.
+In BROKEN’s CLI, enter configuration mode and set `ip default-gateway 10.2.0.1`. From CLIENT, ping 10.2.0.20 again to check the return path.
 
-More detail for the curious: [the lab's own README](../../examples/tcp/README.md).
+## Run it from a terminal
+
+```bash
+node engine/bin/openpacketrouter.mjs run examples/tcp/spec.json examples/tcp/actions.json --text
+```
+
+`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
+
+Developer notes are in [the lab's own README](../../examples/tcp/README.md).
+
+To open a device console from the repository root:
+
+```bash
+node cli/bin/opr-cli.mjs examples/tcp/spec.json DEVICE
+```

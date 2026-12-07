@@ -4,17 +4,9 @@
 
 **The network:** A and B share 2001:db8:1::/64 through a switch; router R connects it to C on 2001:db8:2::/64.
 
-## Run it
+## On a device console
 
-```bash
-node engine/bin/openpacketrouter.mjs run examples/ipv6-basics/spec.json examples/ipv6-basics/actions.json --text
-```
-
-`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
-
-## Try it on a device console
-
-Open a console with `node cli/bin/opr-cli.mjs examples/ipv6-basics/spec.json DEVICE`, or use the Studio. Type `?` at any point to see what is allowed.
+Double-click a device and open **CLI**, or use a run button where one is shown. Type `?` at any prompt for help.
 
 On **R**:
 
@@ -46,3 +38,17 @@ C> show ipv6 route
 ## Change something
 
 Remove the static route on C and ping A again: the reply cannot find its way back.
+
+## Run it from a terminal
+
+```bash
+node engine/bin/openpacketrouter.mjs run examples/ipv6-basics/spec.json examples/ipv6-basics/actions.json --text
+```
+
+`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
+
+To open a device console from the repository root:
+
+```bash
+node cli/bin/opr-cli.mjs examples/ipv6-basics/spec.json DEVICE
+```

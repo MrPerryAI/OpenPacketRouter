@@ -1,6 +1,6 @@
 # Student guides for the example labs
 
-Each guide says what the lab shows, the commands to try and what you should see. The lab files live in [examples/](../../examples/); run any lab from the repository root. Spec keys are in [spec-format.md](../spec-format.md), console commands in [cli-reference.md](../cli-reference.md).
+Choose a lab in Studio to see what to try and what to look for. Each Markdown guide also includes a **Run it from a terminal** section with commands to run from the repository root. Find the lab files in [examples/](../../examples/), the file format in [spec-format.md](../spec-format.md), and console commands in [cli-reference.md](../cli-reference.md).
 
 | Guide | In one line |
 |---|---|
@@ -33,7 +33,7 @@ Each guide says what the lab shows, the commands to try and what you should see.
 | [IPv6 autoconfiguration](ipv6-autoconfig.md) | A router announces a network; hosts build their own addresses and default route from it. |
 | [IPv6 basics](ipv6-basics.md) | IPv6 addresses, neighbor discovery instead of ARP, ping, and a static route. |
 | [RIP on a chain of routers](rip-chain.md) | How routers learn routes from each other with RIPv2, and how a cut cable poisons them. |
-| [Count to infinity](count-to-infinity.md) | A classic routing failure: bad news and stale news chase each other around a loop of routers. |
+| [Count to infinity](count-to-infinity.md) | After a cable is cut, an outdated RIP route keeps circulating through three routers. |
 | [Access lists on a router](acl-lab.md) | Filtering traffic with ordered permit/deny rules on an interface, and what a denied sender is told. |
 | [NAT on a router](nat-lab.md) | Private addresses sharing one public address (overload), a fixed 1:1 mapping, and a port forward. |
 | [VRRP gateway](vrrp-gateway.md) | Two routers sharing a virtual gateway address: cut the master's cable and the backup takes over. |

@@ -4,17 +4,9 @@
 
 **The network:** PC1 starts with no address. A DHCP server shares its switch; R1 joins that LAN to the network where WEB lives. WEB runs a DNS service and a web server (HTTP on port 80).
 
-## Run it
+## On a device console
 
-```bash
-node engine/bin/openpacketrouter.mjs run examples/dhcp-router/spec.json examples/dhcp-router/actions.json --text
-```
-
-`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
-
-## Try it on a device console
-
-Each device has a console. Open one with `node cli/bin/opr-cli.mjs examples/dhcp-router/spec.json DEVICE`, or use the Studio. Type `?` at any point to see what is allowed.
+Double-click a device and open **CLI**, or use a run button where one is shown. Type `?` at any prompt for help.
 
 An interface set to `ip address dhcp` starts asking for an address as soon as the network comes up, so a console already shows PC1 with its lease; no separate step is needed.
 
@@ -42,12 +34,28 @@ PC1> ping www.school.lan
 
 ## What to expect
 
-- The four DHCP messages (discover, offer, request, acknowledge) appear in the run output, first as broadcasts. PC1 gets 10.0.0.100 plus a gateway and a DNS server.
+- The four DHCP messages (discover, offer, request, acknowledge) appear in the **Simulation** event list, first as broadcasts. PC1 gets 10.0.0.100 plus a gateway and a DNS server.
 - The routed ping to WEB works only because DHCP provided the default gateway, and the web page loads from WEB's own HTTP service.
 - The lease lasts 3600 simulated seconds: PC1 renews it at half time (1800 s) and, if the server is gone, tries again at 7/8 and gives up the address at the end. The lease timers are a teaching model; they are not compared with Linux frame for frame.
 
 ## Change something
 
-Shrink the pool's `range` to one address and add a second client: the second gets nothing. Or set the pool's `lease` to 60 and watch the renewal in a longer run.
+On DHCP, use `show ip dhcp pool` to find the pool name. In configuration mode, open it with `ip dhcp pool NAME` and enter `lease 60`. Release and renew PC1’s lease, then advance the clock and look for the renewal after about 30 seconds.
 
-More detail for the curious: [the lab's own README](../../examples/dhcp-router/README.md). For a DHCP server that is not on the client's LAN, see [DHCP through a relay](dhcp-relay.md); for names, [DHCP, DNS, then a web page by name](dhcp-dns-web.md).
+For a DHCP server that is not on the client's LAN, see [DHCP through a relay](dhcp-relay.md); for names, [DHCP, DNS, then a web page by name](dhcp-dns-web.md).
+
+## Run it from a terminal
+
+```bash
+node engine/bin/openpacketrouter.mjs run examples/dhcp-router/spec.json examples/dhcp-router/actions.json --text
+```
+
+`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
+
+Developer notes are in [the lab's own README](../../examples/dhcp-router/README.md).
+
+To open a device console from the repository root:
+
+```bash
+node cli/bin/opr-cli.mjs examples/dhcp-router/spec.json DEVICE
+```

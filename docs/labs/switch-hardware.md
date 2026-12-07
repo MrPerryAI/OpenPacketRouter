@@ -1,6 +1,6 @@
 # A real switch: 24 ports, most of them empty
 
-**What it shows:** A switch is a box with a fixed set of ports, whether or not anything is plugged into them. SW1 is an **S24**: 24 Fast Ethernet ports (`FastEthernet0/1` to `FastEthernet0/24`, written `Fa0/1`...) and two Gigabit uplinks (`GigabitEthernet0/1` and `0/2`, written `Gi0/1`). Only three ports have a cable; the other 23 are **notconnect**. You will read the port table, use the short interface names, and configure many ports at once with `interface range`. A teaching model: Linux has no port that exists with no cable, so this is not validated against Linux; the unit tests are `engine/test/models.test.js` and `cli/test/hardware.test.js`.
+**What it shows:** A switch is a box with a fixed set of ports, whether or not anything is plugged into them. SW1 is an **S24**: 24 Fast Ethernet ports (`FastEthernet0/1` to `FastEthernet0/24`, written `Fa0/1`...) and two Gigabit uplinks (`GigabitEthernet0/1` and `0/2`, written `Gi0/1`). Only three ports have a cable; the other 23 are **notconnect**. You will read the port table, use the short interface names, and configure many ports at once with `interface range`. The fixed front-panel ports are a teaching model.
 
 **The network:** PC1 on `Fa0/1`, PC2 on `Fa0/2`, and the router R1 (an **R2**, with two Gigabit ports and two serial ports) on the uplink `Gi0/1`. All three use straight-through cables. The S24 and R2 sense the cable (auto-MDI/MDI-X), the PCs do not.
 
@@ -9,17 +9,13 @@ PC1 (Fa0) ----- Fa0/1 [ SW1 S24 ] Gi0/1 ----- Gi0/1 (R1 R2)
 PC2 (Fa0) ----- Fa0/2
 ```
 
-## Run it
+## On a device console
 
-```bash
-node engine/bin/openpacketrouter.mjs run examples/switch-hardware/spec.json examples/switch-hardware/actions.json --text
-```
+Double-click a device and open **CLI**, or use a run button where one is shown. Type `?` at any prompt for help.
 
-The first action waits 35 s so spanning tree can open the ports. The last one prints the state of **all 26 ports**: the 23 empty ones are `disabled`, because spanning tree does not use a port with no carrier.
+Open the **Physical** tab on SW1 to see the link lights on its front panel.
 
-## Try it on a device console
-
-Open a console with `node cli/bin/opr-cli.mjs examples/switch-hardware/spec.json DEVICE`, or use the Studio: double-click SW1 and look at the **Physical** tab, where the front panel shows a link light on every port.
+On **SW1**:
 
 ```console
 SW1> enable
@@ -33,7 +29,7 @@ R1> show ip interface brief
 ```
 
 - `show interfaces status`: one line per port. **connected** means a cable is plugged in and working, **notconnect** means no carrier (nothing plugged in, or a cable that cannot work: the reason is printed under the table). The columns say the VLAN (or `trunk`), the speed and the port type (`copper`, `fiber`, `serial`).
-- `Gi0/1` on SW1 says `copper`. The S24's Gigabit ports are SFP cages (fiber), and the R2 has only copper ports, so this lab fits a copper module in the cage (`media copper` on that port in the spec). On `Gi0/2` the type is `fiber`.
+- `Gi0/1` on SW1 says `copper`. The S24's Gigabit ports are SFP cages (fiber), and the R2 has only copper ports, so this lab fits a copper module in the cage. On `Gi0/2` the type is `fiber`.
 - On R1, `Gi0/0` is `notconnect`: it has an address but no cable, so it has no connected route either.
 
 ### Short names
@@ -66,11 +62,25 @@ Then run `show interfaces status` again: `Fa0/3` is `disabled` (shut down by you
 
 ## What to expect
 
-- PC1 reaches PC2 (and PC2 reaches R1) across the cabled ports. Frames only ever leave a port that has a cable: the frame counts in the output name only `Fa0/1`, `Fa0/2` and `Gi0/1`.
+- PC1 reaches PC2 (and PC2 reaches R1) across the cabled ports. In **Simulation**, watch frames on the three connected ports: `Fa0/1`, `Fa0/2` and `Gi0/1`.
 - `show interfaces status` has 26 rows: 3 `connected`, 23 `notconnect`.
 - Plug a PC into any empty port (in the Studio, with the cable tool) and the port's link light turns green.
 
 ## Change something
 
-- Cable PC2 with a **crossover** cable (`"cable": "crossover"` in the spec): the S24 senses the cable, so it still works. Turn it off with `"autoMdix": false` on SW1 and the link goes `notconnect` with the reason. Now put a crossover between **PC1 and PC2** directly: PCs do not sense the cable, so that is the right one.
+- Cable PC2 with a **crossover** cable: the S24 senses the cable, so it still works. Turn off cable sensing with `no mdix auto` in SW1’s configuration mode and the link goes `notconnect` with the reason. Now put a crossover between **PC1 and PC2** directly: PCs do not sense the cable, so that is the right one.
 - Move the router to `Fa0/24`: a copper port needs no copper module.
+
+## Run it from a terminal
+
+```bash
+node engine/bin/openpacketrouter.mjs run examples/switch-hardware/spec.json examples/switch-hardware/actions.json --text
+```
+
+Linux has no equivalent fixed front panel to compare. The fixed ports are covered by `engine/test/models.test.js` and `cli/test/hardware.test.js`. The first action waits 35 s so spanning tree can open the ports. The last one prints the state of **all 26 ports**: the 23 empty ones are `disabled`, because spanning tree does not use a port with no carrier.
+
+To open a device console from the repository root:
+
+```bash
+node cli/bin/opr-cli.mjs examples/switch-hardware/spec.json DEVICE
+```

@@ -4,17 +4,9 @@
 
 **The network:** The only DHCP server is on 10.0.0.0/24. PCs are on 10.1.0.0/24, behind R1, which relays.
 
-## Run it
+## On a device console
 
-```bash
-node engine/bin/openpacketrouter.mjs run examples/dhcp-relay/spec.json examples/dhcp-relay/actions.json --text
-```
-
-`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
-
-## Try it on a device console
-
-Each device has a console. Open one with `node cli/bin/opr-cli.mjs examples/dhcp-relay/spec.json DEVICE`, or use the Studio. Type `?` at any point to see what is allowed.
+Double-click a device and open **CLI**, or use a run button where one is shown. Type `?` at any prompt for help.
 
 On **R1**:
 
@@ -44,6 +36,20 @@ DHCP> show ip dhcp pool
 
 ## Change something
 
-Remove `dhcpRelay` from R1 in the spec and run again.
+In R1’s CLI, enter configuration mode, select `interface lan` and enter `no ip helper-address`. On PC1, use `ipconfig /release` and then `ipconfig /renew`. Watch for a DHCP request on the PC’s LAN and check whether the server answers.
 
-More detail for the curious: [the lab's own README](../../examples/dhcp-relay/README.md).
+## Run it from a terminal
+
+```bash
+node engine/bin/openpacketrouter.mjs run examples/dhcp-relay/spec.json examples/dhcp-relay/actions.json --text
+```
+
+`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
+
+Developer notes are in [the lab's own README](../../examples/dhcp-relay/README.md).
+
+To open a device console from the repository root:
+
+```bash
+node cli/bin/opr-cli.mjs examples/dhcp-relay/spec.json DEVICE
+```

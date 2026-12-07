@@ -1,24 +1,16 @@
 # Count to infinity
 
-**What it shows:** A classic routing failure: bad news and stale news chase each other around a loop of routers.
+**What it shows:** After a cable is cut, an outdated RIP route keeps circulating through three routers.
 
-This routing failure was not compared with a real router.
+This lab was not compared with real routers.
 
 **The network:** A triangle R1, R2, R3; the LAN 10.3.0.0/24 hangs off R3. Triggered updates are off on purpose.
 
-## Run it
+## On a device console
 
-```bash
-node engine/bin/openpacketrouter.mjs run examples/count-to-infinity/spec.json examples/count-to-infinity/actions.json --text
-```
+Double-click a device and open **CLI**, or use a run button where one is shown. Type `?` at any prompt for help.
 
-`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
-
-## Try it on a device console
-
-Each device has a console. Open one with `node cli/bin/opr-cli.mjs examples/count-to-infinity/spec.json DEVICE`, or use the Studio. Type `?` at any point to see what is allowed.
-
-The routes appear while the lab runs.
+Use **+60 s** a few times to advance the lab. The route checks in **Actions** show each router’s metric for 10.3.0.0/24 before and after the cable is cut.
 
 On **R1**:
 
@@ -37,6 +29,22 @@ R1> show running-config
 
 ## Change something
 
-Set `triggered` to true in the spec and rerun: the loop disappears.
+Switch to **Simulation**. In the **Lab** picker, choose a different lab, then return to **Count to infinity**. Before advancing, enter configuration mode on R1, R2 and R3. On each router, enter `router rip`, then `triggered-updates`. Advance past the cable cut and compare the route checks. The routers advertise the failure immediately, so the metric no longer climbs around the loop.
 
-More detail for the curious: [the lab's own README](../../examples/count-to-infinity/README.md).
+## Run it from a terminal
+
+```bash
+node engine/bin/openpacketrouter.mjs run examples/count-to-infinity/spec.json examples/count-to-infinity/actions.json --text
+```
+
+`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
+
+To compare the terminal runs, set `triggered` to true on all three routers in a copy of the network file and run the same actions again.
+
+Developer notes are in [the lab's own README](../../examples/count-to-infinity/README.md).
+
+To open a device console from the repository root:
+
+```bash
+node cli/bin/opr-cli.mjs examples/count-to-infinity/spec.json DEVICE
+```

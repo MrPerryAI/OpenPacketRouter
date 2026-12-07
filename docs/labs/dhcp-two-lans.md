@@ -4,17 +4,9 @@
 
 **The network:** R1 has `lan-a` (192.168.10.0/24, switch SW-A, PCA1 and PCA2) and `lan-b` (192.168.20.0/24, switch SW-B, PCB1 and PCB2). All four PCs are in DHCP mode.
 
-## Run it
+## On a device console
 
-```bash
-node engine/bin/openpacketrouter.mjs run examples/dhcp-two-lans/spec.json examples/dhcp-two-lans/actions.json --text
-```
-
-`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
-
-## Try it on a device console
-
-Each device has a console. Open one with `node cli/bin/opr-cli.mjs examples/dhcp-two-lans/spec.json DEVICE`, or use the Studio. Type `?` at any point to see what is allowed.
+Double-click a device and open **CLI**, or use a run button where one is shown. Type `?` at any prompt for help.
 
 The PCs ask for their addresses by themselves when the network comes up, so the consoles already show leases.
 
@@ -52,4 +44,20 @@ PCB1> nslookup gateway.school.lan
 
 Make R1 relay LAB's requests to a server elsewhere instead: delete the second pool and add `ip helper-address ...` on `lan-b` (a relay applies only to the interface it is set on, so `lan-a` keeps being served by R1). Or give LAB a one-address range: the second PC on that LAN gets nothing.
 
-More detail for the curious: [the lab's own README](../../examples/dhcp-two-lans/README.md). The relay case is [DHCP through a relay](dhcp-relay.md).
+The relay case is [DHCP through a relay](dhcp-relay.md).
+
+## Run it from a terminal
+
+```bash
+node engine/bin/openpacketrouter.mjs run examples/dhcp-two-lans/spec.json examples/dhcp-two-lans/actions.json --text
+```
+
+`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
+
+Developer notes are in [the lab's own README](../../examples/dhcp-two-lans/README.md).
+
+To open a device console from the repository root:
+
+```bash
+node cli/bin/opr-cli.mjs examples/dhcp-two-lans/spec.json DEVICE
+```

@@ -845,14 +845,17 @@ try {
   await page.evaluate(() => { window.__oprWarmStart = true; });
 
   // panels for newer engine features
-  // student guides: every lab with a README shows it, commands get run buttons that reach the console
+  // Student guides open for every lab, and command buttons reach the console.
   const safe = await page.evaluate(() => window.studio.renderGuide("<script>x</script> [a](javascript:alert(1)) [b](https://x.test) [ok](other.md) `show ip route`", ["R"], "R"));
   check(!/<script|href="javascript|href="https/.test(safe) && /href="other.md"/.test(safe) && /data-device="R"/.test(safe), "the guide renderer escapes HTML and keeps only relative links");
-  const labsWithGuide = fs.readdirSync(path.join(root, "examples")).filter(d => fs.existsSync(path.join(root, "examples", d, "README.md")) && fs.existsSync(path.join(root, "examples", d, "spec.json")));
   let guideButtons = 0, guideBad = [];
-  for (const lab of labsWithGuide) {
+  for (const lab of labs) {
     await page.goto(BASE + "?lab=" + lab); await page.waitForFunction(() => document.body.dataset.ready === "1");
     await page.waitForFunction(() => !document.querySelector("#guideBox").hidden, null, {timeout: 5000}).catch(() => guideBad.push(lab + ": no guide"));
+    const guide = await page.textContent("#guideBody");
+    if (!guide?.includes("On a device console") || /Run it from a terminal|opr-cli\.mjs|openpacketrouter\.mjs|spec\.json|\|\s*json|--text/i.test(guide)) {
+      guideBad.push(lab + ": student console steps missing or terminal recipe shown");
+    }
     const n = await page.$$eval(".run-cmd", b => b.length);
     for (let i = 0; i < n; i++) {
       await page.evaluate(k => document.querySelectorAll(".run-cmd")[k].click(), i);
@@ -861,13 +864,12 @@ try {
       guideButtons++;
     }
   }
-  check(labsWithGuide.length > 0 && guideBad.length === 0, `every lab guide opens and its command buttons reach the console (${labsWithGuide.length} labs, ${guideButtons} buttons)`, guideBad.join("; ").slice(0, 200));
+  check(labs.length > 0 && guideBad.length === 0, `every lab guide hides developer instructions and its command buttons reach the console (${labs.length} labs, ${guideButtons} buttons)`, guideBad.join("; ").slice(0, 200));
   // Full guide from docs/labs and the Linux comparisons.
   for (const [lab, feat] of [["acl-lab", /Access lists \(Linux firewall rules\)/], ["loop-with-stp", /Spanning tree \(Linux bridge\)/]]) {
     await page.goto(BASE + "?lab=" + lab); await page.waitForFunction(() => document.body.dataset.ready === "1");
     await page.waitForFunction(() => !document.querySelector("#guideBox").hidden, null, {timeout: 5000}).catch(() => {});
     check(/What it shows/.test(await page.textContent("#guideBody")), `${lab}: the full docs/labs guide is in the guide box`);
-    check(await page.$$eval("#guideBody > details.guide-cli:not([open])", d => d.length) === 1 && await page.$$eval("#guideBody > h3", h => h.every(x => !/^Run it/.test(x.textContent))), `${lab}: the terminal recipe is folded away, the guide opens on the task`);
     const bt = await page.textContent("#badge");
     check(await page.isVisible("#badge") && /Behaviour checked against real Linux/.test(bt) && feat.test(bt), `${lab}: badge names what it was checked against`, bt.slice(0, 120));
   }

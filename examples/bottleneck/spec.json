@@ -1,7 +1,7 @@
 {
   "version": 1,
   "name": "A 1 Mbit bottleneck",
-  "about": "A fast school LAN reaches a server through one slow cable (1 Mbit/s, with a small queue, like a cheap uplink). A short burst fits; a long one overflows the queue and frames are dropped. Look at the drops field in the result.",
+  "about": "Compare two bursts in Actions. The longer one overflows the queue on the PC’s 1 Mbit/s cable.",
   "nodes": [
     {"name": "SW", "kind": "switch"},
     {"name": "PC", "kind": "host", "ifaces": {"eth0": "10.0.0.1/24"}},

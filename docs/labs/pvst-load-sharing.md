@@ -4,17 +4,9 @@
 
 **The network:** SW1, SW2 and SW3 in a triangle of trunks (VLANs 10 and 20). SW1 is the root of VLAN 10 (priority 4096), SW2 the root of VLAN 20. A10 and B10 are in VLAN 10, A20 and B20 in VLAN 20.
 
-## Run it
+## On a device console
 
-```bash
-node engine/bin/openpacketrouter.mjs run examples/pvst-load-sharing/spec.json examples/pvst-load-sharing/actions.json --text
-```
-
-`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
-
-## Try it on a device console
-
-Open one with `node cli/bin/opr-cli.mjs examples/pvst-load-sharing/spec.json DEVICE`, or use the Studio. Type `?` at any point to see what is allowed.
+Double-click a device and open **CLI**, or use a run button where one is shown. Type `?` at any prompt for help.
 
 On **SW3**:
 
@@ -38,3 +30,17 @@ SW3> show running-config
 
 - Give VLAN 20 the same root as VLAN 10 (`spanning-tree vlan 20 priority 4096` on SW1, and remove it on SW2): both VLANs now block the same uplink.
 - Set `"mode": "rapid-pvst"` to use rapid spanning tree per VLAN.
+
+## Run it from a terminal
+
+```bash
+node engine/bin/openpacketrouter.mjs run examples/pvst-load-sharing/spec.json examples/pvst-load-sharing/actions.json --text
+```
+
+`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
+
+To open a device console from the repository root:
+
+```bash
+node cli/bin/opr-cli.mjs examples/pvst-load-sharing/spec.json DEVICE
+```

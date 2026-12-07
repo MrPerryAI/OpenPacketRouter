@@ -4,17 +4,9 @@
 
 **The network:** A triangle of three switches running rapid spanning tree. SW1 is the root. Host A is on SW2 (an edge port), host B on SW3.
 
-## Run it
+## On a device console
 
-```bash
-node engine/bin/openpacketrouter.mjs run examples/rstp-fast-failover/spec.json examples/rstp-fast-failover/actions.json --text
-```
-
-`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
-
-## Try it on a device console
-
-Each device has a console. Open one with `node cli/bin/opr-cli.mjs examples/rstp-fast-failover/spec.json DEVICE`, or use the Studio. Type `?` at any point to see what is allowed.
+Double-click a device and open **CLI**, or use a run button where one is shown. Type `?` at any prompt for help.
 
 On **SW3**:
 
@@ -26,7 +18,7 @@ SW3> show running-config
 ```
 
 - `enable`: Privileged mode.
-- `show spanning-tree`: The protocol in use, the root, and every port's role and state (add `| json` for machine-readable output).
+- `show spanning-tree`: The protocol in use, the root, and every port's role and state.
 - `show spanning-tree interface p1`: One port's role, cost and what it heard from its neighbour.
 - `show running-config`: `spanning-tree mode rstp` is how the switch is told to run rapid spanning tree; `spanning-tree portfast` marks an edge port (SW2's `p3`).
 
@@ -38,6 +30,22 @@ SW3> show running-config
 
 ## Change something
 
-Switch SW3 back to classic spanning tree with `spanning-tree mode stp` (or remove `"mode": "rstp"` from its `stp` in the spec) and cut the same cable: now the port waits out its timers.
+Switch SW3 back to classic spanning tree with `spanning-tree mode stp` and cut the same cable: now the port waits out its timers.
 
-More detail for the curious: [the lab's own README](../../examples/rstp-fast-failover/README.md).
+## Run it from a terminal
+
+```bash
+node engine/bin/openpacketrouter.mjs run examples/rstp-fast-failover/spec.json examples/rstp-fast-failover/actions.json --text
+```
+
+`--text` prints a readable report of what every device did. Without it you get JSON with the frames on each cable.
+
+For machine-readable console output, use `show spanning-tree | json`.
+
+Developer notes are in [the lab's own README](../../examples/rstp-fast-failover/README.md).
+
+To open a device console from the repository root:
+
+```bash
+node cli/bin/opr-cli.mjs examples/rstp-fast-failover/spec.json DEVICE
+```
