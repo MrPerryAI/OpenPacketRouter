@@ -1,0 +1,364 @@
+// EIGRP for IPv4 on a router: neighbors, the DUAL topology table, feasible successors and queries.
+// A teaching model of Cisco's protocol, written from its published description (RFC 7868 and the Cisco documentation).
+// FRRouting's eigrpd is partial, so this is covered by unit tests (engine/test/eigrp.test.js); see validate/eigrp/README.md.
+//
+//   - A router runs EIGRP on the interfaces its `networks` statements cover (address + wildcard mask; a bare address
+//     means its classful network). Their subnets are advertised. A passive interface is advertised but sends no hellos.
+//   - Hellos go to 224.0.0.10 (IP protocol 88) every `hello` seconds (5); a neighbor is lost after `hold` seconds (15)
+//     of silence, on carrier loss, or when its K values or AS number differ (it is never accepted then).
+//   - Metric = 256 * (K1 * 10^7/minimum-bandwidth + K3 * total-delay), delay in tens of microseconds. With the default
+//     K values (1, 0, 1, 0, 0) a FastEthernet link alone is 28160. K2, K4 and K5 are computed with load 1 and
+//     reliability 255, the values an idle interface reports.
+//   - DUAL: a path is a feasible successor when the neighbor's own distance (reported distance) is below our feasible
+//     distance. When the best path is lost and a feasible successor exists, it takes over at once with no query. When none
+//     exists the prefix goes active: queries to every neighbor, wait for every reply, then pick the best path.
+//   - Updates, queries and replies are acknowledged and retransmitted (every 2 s, 16 times, then the neighbor is reset).
+//
+// Simplifications: updates and queries are unicast to each neighbor (Cisco multicasts updates); the Init handshake is one
+// step; no stuck-in-active timer; auto-summary advertises the classful summary but installs no Null0 route; unequal-cost
+// paths (variance) appear in the topology table and `describe()` but forwarding uses the best one.
+
+import {intToIp, ipToInt, maskOf, parseCidr, inSubnet} from "./addr.js";
+
+export const EIGRP_GROUP = "224.0.0.10", EIGRP_MAC = "01:00:5e:00:00:0a";
+export const EIGRP_DEFAULTS = {hello: 5, hold: 15, k: [1, 0, 1, 0, 0], variance: 1, maximumPaths: 4, rto: 2, maxTries: 16};
+const UNREACHABLE = Infinity;
+const key = (net, len) => `${intToIp(net)}/${len}`;
+const majorLen = n => n < 0x80000000 ? 8 : n < 0xc0000000 ? 16 : 24;
+
+/** Composite metric of a path vector {bw (kbit/s), delay (tens of microseconds)}. */
+export function eigrpMetric(v, k = EIGRP_DEFAULTS.k) {
+  if (v.delay === UNREACHABLE) return UNREACHABLE;
+  const [k1, k2, k3, k4, k5] = k, bw = Math.floor(1e7 / v.bw);
+  let m = k1 * bw + Math.floor(k2 * bw / (256 - 1)) + k3 * v.delay;
+  if (k5) m = Math.floor(m * k5 / (255 + k4));
+  return 256 * m;
+}
+/** Default interface bandwidth (kbit/s) and delay (microseconds) as Cisco reports them. */
+export function eigrpInterfaceDefaults(a, link) {
+  if (a.serial) return {bw: Math.floor((link?.serial?.clockRate ?? a.serial.clockRate ?? 1544000) / 1000), delay: 20000};
+  const mbit = a.ethernet?.speed ?? 1000;
+  return {bw: mbit * 1000, delay: mbit <= 10 ? 1000 : mbit <= 100 ? 100 : 10};
+}
+
+export class Eigrp {
+  /** cfg: {asn, routerId?, networks: [{network, wildcard?} | "a.b.c.d/len" | ifname], passive?: [ifname], passiveDefault?, k?: [k1..k5],
+   *        autoSummary?, variance?, maximumPaths?, interfaces?: {ifname: {hello, hold, bandwidth, delay}}} */
+  constructor(node, cfg) {
+    this.node = node; this.net = node.net; this.cfg = cfg;
+    this.asn = cfg.asn;
+    this.k = cfg.k || EIGRP_DEFAULTS.k;
+    this.variance = cfg.variance ?? EIGRP_DEFAULTS.variance; this.maximumPaths = cfg.maximumPaths ?? EIGRP_DEFAULTS.maximumPaths;
+    this.autoSummary = !!cfg.autoSummary;
+    this.networks = (cfg.networks || []).map(x => typeof x === "string" ? (/^\d+\.\d+\.\d+\.\d+\/\d+$/.test(x) ? (c => ({net: c.net, mask: c.mask}))(parseCidr(x)) : x)
+      : (m => ({net: (ipToInt(x.network) & m) >>> 0, mask: m}))(x.wildcard === undefined ? maskOf(majorLen(ipToInt(x.network))) : (~ipToInt(x.wildcard)) >>> 0));
+    this.opts = cfg.interfaces || {};
+    this.passive = new Set(cfg.passive || []);
+    this.ifs = new Map();        // ifname -> {name, ip, net, prefix, bw, delay, hello, hold, passive, nbrs: Map(ip -> nbr), tHello}
+    this.topo = new Map();       // "a.b.c.d/len" -> {net, len, cidr, paths: Map(neighborIp | "connected" -> path), fd, state, replies, origins, advertised}
+    this.started = false; this.seqOut = 0;
+  }
+
+  // ----- helpers -----
+  log(ev, d) { this.node.log(ev, d); }
+  _after(dt, fn) { const tok = {}; this.net._after(dt, () => { if (!tok.off) fn(); }, true); return tok; }
+  _off(tok) { if (tok) tok.off = true; return null; }
+  routerId() { return this.cfg.routerId || [...Object.values(this.node.ifaces)].filter(i => i.ip).map(i => i.ip).sort((a, b) => ipToInt(b) - ipToInt(a))[0] || "0.0.0.0"; }
+  _up(ifname) { const i = this.node.ifaces[ifname]; return !!(i && i.ip && this.node.linkUp(i)); }
+  enabled(ifname) {
+    const i = this.node.ifaces[ifname]; if (!i || !i.ip) return false;
+    return this.networks.some(n => typeof n === "string" ? n === ifname : ((ipToInt(i.ip) & n.mask) >>> 0) === n.net);
+  }
+  joined(ifname) { return this.ifs.has(ifname); }
+  dist(v) { return eigrpMetric(v, this.k); }
+
+  // ----- lifecycle -----
+  start() {
+    if (this.started) return; this.started = true;
+    for (const ifname of Object.keys(this.node.ifaces).sort()) if (this.enabled(ifname) && this._up(ifname)) this._ifUp(ifname);
+  }
+  _ifUp(ifname) {
+    const a = this.node.ifaces[ifname], o = this.opts[ifname] || {}, d = eigrpInterfaceDefaults(a, a.link);
+    const parent = a.parent ? this.node.ifaces[a.parent] : a;
+    const dd = a.parent ? eigrpInterfaceDefaults(parent, parent.link) : d;
+    const i = {name: ifname, ip: a.ip, net: a.net, mask: a.mask, prefix: a.prefix, bw: o.bandwidth ?? dd.bw, delay: Math.round((o.delay ?? dd.delay) / 10) === 0 ? 1 : (o.delay ?? dd.delay) / 10,
+      hello: o.hello ?? EIGRP_DEFAULTS.hello, hold: o.hold ?? EIGRP_DEFAULTS.hold,
+      passive: this.passive.has(ifname) || (this.cfg.passiveDefault && !(this.cfg.noPassive || []).includes(ifname)),
+      nbrs: new Map(), tHello: null};
+    this.ifs.set(ifname, i);
+    this.log("eigrp", `${ifname} (${i.ip}/${i.prefix}) runs EIGRP ${this.asn}${i.passive ? " as a passive interface: no hellos" : `: hello ${i.hello} s, hold ${i.hold} s`}`);
+    this._recompute(key(i.net, i.prefix), {net: i.net, len: i.prefix});
+    if (!i.passive) { this._hello(i); }
+  }
+  _ifDown(i) {
+    this._off(i.tHello);
+    this.ifs.delete(i.name);
+    for (const n of [...i.nbrs.values()]) this._nbrDown(i, n, "carrier lost");
+    this._recompute(key(i.net, i.prefix), {net: i.net, len: i.prefix});
+  }
+  linkChange(ifname, up) {
+    if (!this.started || !this.enabled(ifname)) return;
+    if (up) { if (!this.ifs.has(ifname)) this._ifUp(ifname); return; }
+    const i = this.ifs.get(ifname); if (!i) return;
+    this.log("eigrp", `${ifname} lost carrier: its neighbors are gone`);
+    this._ifDown(i);
+  }
+
+  // ----- hellos and neighbors -----
+  _hello(i) {
+    this._off(i.tHello);
+    this._multicast(i, {op: "hello", hold: i.hold});
+    i.tHello = this._after(i.hello, () => this._hello(i));
+  }
+  _multicast(i, body) {
+    const a = this.node.ifaces[i.name];
+    const eigrp = {asn: this.asn, k: [...this.k], routerId: this.routerId(), ...body};
+    this.node.send(i.name, {src: a.mac, dst: EIGRP_MAC, type: "ipv4", ip: {src: i.ip, dst: EIGRP_GROUP, ttl: 1, proto: "eigrp", eigrp}});
+  }
+  _unicast(i, to, body) {
+    const eigrp = {asn: this.asn, k: [...this.k], routerId: this.routerId(), ...body};
+    this.node.out({iface: i.name, nextHop: to}, {src: i.ip, dst: to, ttl: 1, proto: "eigrp", eigrp}, false);
+  }
+  receive(ifname, p) {
+    const e = p.eigrp, i = this.ifs.get(ifname);
+    if (!e || !i || this.node.owns(p.src)) return;
+    if (e.asn !== this.asn) return;
+    if (!inSubnet(p.src, i.net, ipToInt(intToIp(i.mask)))) { this.log("eigrp-drop", `${e.op} from ${p.src}: not on ${ifname}'s subnet`); return; }
+    if (e.op === "hello") return this._onHello(i, p, e);
+    const n = i.nbrs.get(p.src); if (!n) return;
+    this._refreshHold(i, n);
+    if (e.ack) this._onAck(n, e.ack);
+    if (e.op === "ack") return;
+    this._unicast(i, n.ip, {op: "ack", ack: e.seq});
+    if (e.seq <= n.seqIn) return;                       // a retransmission we already handled
+    n.seqIn = e.seq;
+    if (e.op === "update") this._onUpdate(i, n, e);
+    else if (e.op === "query") this._onQuery(i, n, e);
+    else if (e.op === "reply") this._onReply(i, n, e);
+  }
+  _onHello(i, p, e) {
+    if (i.passive) return;
+    if (e.k.join() !== this.k.join()) { this.log("eigrp-drop", `hello from ${p.src}: K values ${e.k.join(",")} differ from ours ${this.k.join(",")}`); return; }
+    let n = i.nbrs.get(p.src);
+    if (n) { this._refreshHold(i, n, e.hold); return; }
+    n = {ip: p.src, rid: e.routerId, iface: i.name, hold: e.hold, up: this.net.time, seqIn: 0, tHold: null, out: [], srtt: 0, rto: 0, sentSeq: 0, lastSent: 0};
+    i.nbrs.set(p.src, n); this._refreshHold(i, n, e.hold);
+    this.log("eigrp", `new neighbor ${p.src} on ${i.name}`);
+    this._hello(i);                                     // let it hear us now rather than at the next interval
+    this._sendFull(i, n);
+  }
+  _refreshHold(i, n, hold) {
+    if (hold !== undefined) n.hold = hold;
+    n.tHold = this._off(n.tHold);
+    n.tHold = this._after(n.hold, () => { this.log("eigrp", `neighbor ${n.ip} on ${i.name}: hold time expired`); this._nbrDown(i, n, "hold time expired"); });
+  }
+  _nbrDown(i, n, why) {
+    if (i.nbrs.get(n.ip) !== n) return;
+    this._off(n.tHold); n.dead = true; for (const o of n.out) this._off(o.tRto);
+    i.nbrs.delete(n.ip);
+    this.log("eigrp", `neighbor ${n.ip} on ${i.name} is down: ${why}`);
+    for (const t of [...this.topo.values()]) {
+      const had = t.paths.delete(n.ip), waiting = t.state === "active" && t.replies.delete(n.ip);
+      if (had || waiting) this._recompute(t.cidr, t);
+    }
+  }
+
+  // ----- reliable delivery -----
+  _send(i, n, body) {
+    const seq = ++n.sentSeq, pkt = {...body, seq}, o = {seq, pkt, tries: 0, tRto: null, at: 0};
+    n.out.push(o); this._tx(i, n, o);
+  }
+  _tx(i, n, o) {
+    if (n.dead) return;
+    if (++o.tries > EIGRP_DEFAULTS.maxTries) { this._nbrDown(i, n, "retry limit exceeded"); return; }
+    o.at = this.net.time;
+    this._unicast(i, n.ip, o.pkt);
+    o.tRto = this._after(EIGRP_DEFAULTS.rto, () => this._tx(i, n, o));
+  }
+  _onAck(n, seq) {
+    const now = this.net.time;
+    for (const o of [...n.out]) if (o.seq <= seq) {
+      this._off(o.tRto); n.out.splice(n.out.indexOf(o), 1);
+      if (o.tries === 1) { const ms = Math.max(1, Math.round((now - o.at) * 1000)); n.srtt = n.srtt ? Math.round(n.srtt * 7 / 8 + ms / 8) : ms; n.rto = Math.max(200, n.srtt * 6); }
+    }
+  }
+
+  // ----- topology table (DUAL) -----
+  _entry(net, len) {
+    const cidr = key(net, len);
+    let t = this.topo.get(cidr);
+    if (!t) { t = {net, len, cidr, mask: maskOf(len), paths: new Map(), fd: UNREACHABLE, state: "passive", replies: new Set(), origins: [], advertised: null}; this.topo.set(cidr, t); }
+    return t;
+  }
+  /** The connected prefix of an EIGRP interface is a path of our own. */
+  _own(t) {
+    for (const i of this.ifs.values()) if (i.net === t.net && i.prefix === t.len) { const v = {bw: i.bw, delay: i.delay, hops: 0}; return {via: null, iface: i.name, v, rd: 0, d: this.dist(v), connected: true}; }
+    return null;
+  }
+  _paths(t) {
+    const own = this._own(t); if (own) return [own];                       // a connected network has no other path (eigrpd and Cisco list "via Connected" only)
+    const out = [];
+    for (const [ip, p] of t.paths) { const i = this.ifs.get(p.iface); if (i && i.nbrs.has(ip)) out.push({via: ip, ...p}); }
+    return out.sort((a, b) => a.d - b.d || (a.via || "").localeCompare(b.via || ""));
+  }
+  /** Re-run DUAL for one prefix after its paths changed: the best path that meets the feasibility condition (reported distance
+   *  below our feasible distance) is the successor; with none, the prefix goes active. */
+  _recompute(cidr, e) {
+    const t = this._entry(e.net, e.len);
+    if (t.state === "active") return this._maybeFinish(t);
+    const paths = this._paths(t);
+    if (!paths.length) {
+      if (t.succ !== undefined && [...this.ifs.values()].some(i => i.nbrs.size)) return this._goActive(t);   // lost its last path: ask the neighbors
+      this._advertiseIfChanged(t, null); this._answerOrigins(t); this._drop(t); return;
+    }
+    const feasible = paths.filter(p => p.connected || p.rd < t.fd || (p.via === t.succ && p.d <= t.fd));   // the successor stays one while its own distance has not grown
+    if (feasible.length) this._setPassive(t, paths, feasible); else this._goActive(t);
+  }
+  _setPassive(t, paths, feasible) {
+    const pick = feasible[0];
+    t.fd = pick.d; t.state = "passive"; t.succ = pick.via;
+    this._install(t, paths);
+    this._advertiseIfChanged(t, pick);
+    this._answerOrigins(t);
+  }
+  _goActive(t) {
+    t.state = "active"; t.replies = new Set(); t.succ = undefined;
+    this.log("eigrp", `${t.cidr}: no feasible successor, now active: queries sent`);
+    this._uninstall(t);
+    let any = false;
+    const asked = new Set(t.origins.map(o => o.n.ip));                      // whoever asked us waits for our reply instead
+    for (const i of this.ifs.values()) for (const n of i.nbrs.values()) if (!asked.has(n.ip)) { any = true; t.replies.add(n.ip); this._send(i, n, {op: "query", entries: [{net: t.net, len: t.len, ...this._vec(t, null)}]}); }
+    if (!any) this._maybeFinish(t);
+  }
+  _vec(t, pick) { return pick ? {bw: pick.v.bw, delay: pick.v.delay, hops: pick.v.hops} : {bw: 1, delay: UNREACHABLE, hops: 255}; }
+  _maybeFinish(t) {
+    if (t.state !== "active" || t.replies.size) return;
+    const paths = this._paths(t);
+    if (!paths.length) { t.fd = UNREACHABLE; t.state = "passive"; this._advertiseIfChanged(t, null); this._answerOrigins(t); this._drop(t); return; }
+    t.fd = UNREACHABLE; this._setPassive(t, paths, paths);
+    this.log("eigrp", `${t.cidr}: replies in, passive again via ${paths[0].via || "connected"}`);
+  }
+  _drop(t) { this._uninstall(t); t.succ = undefined; t.fs = []; if (!t.paths.size && !this._own(t)) { t.dead = true; this.topo.delete(t.cidr); } }
+  _install(t, paths) { t.fib = paths.filter(p => !p.connected && (p.rd < t.fd || p.d === t.fd) && p.d <= t.fd * this.variance).slice(0, this.maximumPaths); }
+  _uninstall(t) { t.fib = []; }
+
+  // ----- advertising -----
+  _advertiseIfChanged(t, pick) {
+    if (!pick && t.advertised === null) return;
+    const sig = pick ? `${pick.v.bw}/${pick.v.delay}/${pick.v.hops}` : "gone";
+    if (t.advertised === sig) return;
+    t.advertised = sig;
+    for (const i of this.ifs.values()) {
+      if (i.passive) continue;
+      for (const n of i.nbrs.values()) this._sendEntries(i, n, "update", [t], true);
+    }
+  }
+  _entriesFor(i, ts, poison = false) {
+    const out = [], summaries = new Map();
+    for (const t of ts) {
+      const paths = this._paths(t), pick = paths.find(p => p.via === t.succ && (t.succ !== undefined)) || paths[0];
+      if (!pick) { out.push({net: t.net, len: t.len, ...this._vec(t, null)}); continue; }
+      if (pick.iface === i.name) { if (poison) out.push({net: t.net, len: t.len, ...this._vec(t, null)}); continue; }   // split horizon (a change of successor onto this interface is poisoned once)
+      let net = t.net, len = t.len;
+      if (this.autoSummary && len > majorLen(t.net) && ((ipToInt(i.ip) & maskOf(majorLen(t.net))) >>> 0) !== ((t.net & maskOf(majorLen(t.net))) >>> 0)) {
+        len = majorLen(t.net); net = (t.net & maskOf(len)) >>> 0;
+        const k = key(net, len), prev = summaries.get(k), d = pick.d;
+        if (!prev || d < prev.d) summaries.set(k, {net, len, d, bw: pick.v.bw, delay: pick.v.delay, hops: pick.v.hops});
+        continue;
+      }
+      out.push({net, len, bw: pick.v.bw, delay: pick.v.delay, hops: pick.v.hops});
+    }
+    return [...out, ...[...summaries.values()].map(({d, ...e}) => e)];
+  }
+  _sendEntries(i, n, op, ts, poison) {
+    const entries = this._entriesFor(i, ts, poison); if (entries.length) this._send(i, n, {op, entries});
+  }
+  _sendFull(i, n) {
+    const ts = [...this.topo.values()].filter(t => t.state === "passive" && (t.succ !== undefined));
+    const entries = this._entriesFor(i, ts);
+    this._send(i, n, {op: "update", init: true, entries});
+  }
+
+  // ----- receiving routing information -----
+  _learn(i, n, entries) {
+    for (const x of entries) {
+      const t = this._entry(x.net, x.len);
+      if (x.delay === UNREACHABLE) t.paths.delete(n.ip);
+      else {
+        const rd = this.dist(x), v = {bw: Math.min(x.bw, i.bw), delay: x.delay + i.delay, hops: (x.hops || 0) + 1};
+        t.paths.set(n.ip, {iface: i.name, v, rd, d: this.dist(v)});
+      }
+      if (t.state === "active") { this._maybeFinish(t); continue; }
+      this._recompute(t.cidr, t);
+    }
+  }
+  _onUpdate(i, n, e) { this._learn(i, n, e.entries); }
+  _onQuery(i, n, e) {
+    for (const x of e.entries) {
+      const t = this._entry(x.net, x.len);
+      const wasSucc = t.succ === n.ip;
+      if (x.delay === UNREACHABLE) t.paths.delete(n.ip);
+      else { const rd = this.dist(x), v = {bw: Math.min(x.bw, i.bw), delay: x.delay + i.delay, hops: (x.hops || 0) + 1}; t.paths.set(n.ip, {iface: i.name, v, rd, d: this.dist(v)}); }
+      if (t.state === "active") { this._reply(i, n, t); continue; }
+      if (wasSucc) { t.origins.push({i, n}); this._recompute(t.cidr, t); if (t.state === "passive") this._answerOrigins(t); }
+      else { this._recompute(t.cidr, t); this._reply(i, n, t); }
+    }
+  }
+  _answerOrigins(t) { const o = t.origins; t.origins = []; for (const {i, n} of o) if (!n.dead) this._reply(i, n, t); }
+  _reply(i, n, t) {
+    const paths = this._paths(t), pick = t.state === "passive" ? paths.find(p => p.via === t.succ) || paths[0] : null;
+    const e = pick && pick.iface !== i.name ? {net: t.net, len: t.len, ...this._vec(t, pick)} : {net: t.net, len: t.len, ...this._vec(t, null)};
+    this._send(i, n, {op: "reply", entries: [e]});
+  }
+  _onReply(i, n, e) {
+    for (const x of e.entries) {
+      const t = this._entry(x.net, x.len);
+      if (x.delay === UNREACHABLE) t.paths.delete(n.ip);
+      else { const rd = this.dist(x), v = {bw: Math.min(x.bw, i.bw), delay: x.delay + i.delay, hops: (x.hops || 0) + 1}; t.paths.set(n.ip, {iface: i.name, v, rd, d: this.dist(v)}); }
+      if (t.state === "active") { t.replies.delete(n.ip); this._maybeFinish(t); }
+      else this._recompute(t.cidr, t);
+    }
+  }
+
+  // ----- what the rest of the router sees -----
+  /** Learned routes for the forwarding table: one per prefix (the best successor). */
+  fib() {
+    const out = [];
+    for (const t of this.topo.values()) {
+      if (t.state !== "passive" || !t.fib || !t.fib.length) continue;
+      const p = t.fib[0];
+      out.push({cidr: t.cidr, net: t.net, len: t.len, mask: t.mask, gw: p.via, iface: p.iface, metric: p.d});
+    }
+    return out.sort((a, b) => a.net - b.net || a.len - b.len);
+  }
+  /** Every installed path as `show ip route` lists it (equal and, with variance, unequal cost). */
+  describe() {
+    const routes = [];
+    for (const t of [...this.topo.values()].sort((a, b) => a.net - b.net || a.len - b.len)) if (t.state === "passive") {
+      for (const p of t.fib || []) routes.push({network: t.cidr, nextHop: p.via, iface: p.iface, metric: p.d, reported: p.rd});
+    }
+    return routes;
+  }
+  neighbors() {
+    const now = this.net.time, out = [];
+    let h = 0;
+    for (const i of [...this.ifs.values()].sort((a, b) => a.name.localeCompare(b.name))) for (const n of [...i.nbrs.values()].sort((a, b) => ipToInt(a.ip) - ipToInt(b.ip)))
+      out.push({handle: h++, address: n.ip, iface: i.name, hold: n.hold, uptime: Math.max(0, Math.round(now - n.up)), srtt: n.srtt, rto: n.rto, queue: n.out.length, seq: n.seqIn});
+    return out;
+  }
+  /** Topology table as `show ip eigrp topology` lists it. */
+  topology(allLinks = false) {
+    const rows = [];
+    for (const t of [...this.topo.values()].sort((a, b) => a.net - b.net || a.len - b.len)) {
+      const paths = this._paths(t).filter(p => allLinks || t.state === "active" || p.connected || p.rd < t.fd || p.via === t.succ);   // like Cisco: successors and feasible successors; allLinks lists the rest
+      rows.push({prefix: t.cidr, state: t.state === "active" ? "A" : "P", fd: t.fd === UNREACHABLE ? null : t.fd,
+        paths: paths.map(p => ({via: p.via, iface: p.iface, metric: p.d, reported: p.rd, successor: t.state === "passive" && (p.via === t.succ || !!t.fib?.some(f => f.via === p.via)),
+          feasible: !!p.connected || p.rd < t.fd}))});
+    }
+    return rows;
+  }
+  /** Interfaces running EIGRP as `show ip eigrp interfaces` lists them. */
+  interfaces() {
+    return [...this.ifs.values()].sort((a, b) => a.name.localeCompare(b.name)).map(i => ({iface: i.name, peers: i.nbrs.size, passive: !!i.passive, hello: i.hello, hold: i.hold, bandwidth: i.bw, delay: i.delay * 10}));
+  }
+}

@@ -166,6 +166,10 @@ export function configLines(model, {kind, ports}) {
       if (sp && sp["openpacketrouter:root-guard"]) out.push(" spanning-tree root-guard");
       if (ifc["openpacketrouter:nat"]) out.push(` ip nat ${ifc["openpacketrouter:nat"]}`);
       for (const d of ["in", "out"]) if (ifc["openpacketrouter:acl"]?.[d]) out.push(` ip access-group ${ifc["openpacketrouter:acl"][d]} ${d}`);
+      if (ifc["openpacketrouter:bandwidth"] !== undefined) out.push(` bandwidth ${ifc["openpacketrouter:bandwidth"]}`);
+      const eo = ifc["openpacketrouter:eigrp"];
+      if (eo?.hello !== undefined) out.push(` ip hello-interval eigrp ${eo.asn} ${eo.hello}`);
+      if (eo?.hold !== undefined) out.push(` ip hold-time eigrp ${eo.asn} ${eo.hold}`);
       for (const g of (M.services(model).vrrp || []).filter(x => x.iface === name)) {
         if (g.ip) out.push(` vrrp ${g.vrid} address ${g.ip}`);
         if (g.priority !== undefined) out.push(` vrrp ${g.vrid} priority ${g.priority}`);
@@ -246,6 +250,20 @@ export function configLines(model, {kind, ports}) {
     for (const i of s.rip.passive || []) out.push(` passive-interface ${i}`);
     out.push(...ripTimerLines(s.rip.timers, s.rip.splitHorizon));
     if (s.rip.triggered === false) out.push(" no triggered-updates");
+    out.push("!");
+  }
+  if (s.eigrp) {
+    const e = s.eigrp;
+    out.push(`router eigrp ${e.asn}`);
+    if (e.routerId) out.push(` eigrp router-id ${e.routerId}`);
+    for (const n of e.networks) out.push(n.wildcard ? ` network ${n.network} ${n.wildcard}` : ` network ${n.network}`);
+    if (e.passiveDefault) out.push(" passive-interface default");
+    for (const i of e.passive || []) out.push(` passive-interface ${i}`);
+    for (const i of e.noPassive || []) out.push(` no passive-interface ${i}`);
+    if (e.autoSummary) out.push(" auto-summary");
+    if (e.k) out.push(` metric weights 0 ${e.k.join(" ")}`);
+    if (e.variance !== undefined) out.push(` variance ${e.variance}`);
+    if (e.maximumPaths !== undefined) out.push(` maximum-paths ${e.maximumPaths}`);
     out.push("!");
   }
   if (s.bgp) {

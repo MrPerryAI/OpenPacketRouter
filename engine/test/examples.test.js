@@ -115,6 +115,20 @@ test("rip-chain: route poisoned on the cut, gone after garbage collection, back 
   assert.deepEqual(r.filter(a => a.action.do === "ping").map(a => a.result.ok), [true, false, true]);
 });
 
+test("bgp-paths: the short AS path wins, the long one carries traffic during the cut, the short one returns", () => {
+  const r = run("bgp-paths"), t = r.filter(a => a.action.do === "bgpTable").map(a => a.result.routes.find(x => x.prefix === "10.1.0.0/24" && x.best).asPath);
+  assert.deepEqual(t, ["65002 65001", "65005 65003 65001", "65002 65001"]);
+  assert.deepEqual(r.filter(a => a.action.do === "ping").map(a => a.result.ok), [true, true, true]);
+});
+
+test("eigrp-failover: a feasible successor takes over at once and the cable's return restores the main path", () => {
+  const r = run("eigrp-failover"), via = a => a.result.topology.find(t => t.prefix === "10.4.0.0/24").paths.filter(p => p.successor).map(p => p.via);
+  const tops = r.filter(a => a.action.do === "eigrpTopology");
+  assert.deepEqual(tops.map(via), [["10.12.0.2"], ["10.13.0.3"], ["10.12.0.2"]]);
+  assert.equal(tops[0].result.topology.find(t => t.prefix === "10.4.0.0/24").paths.find(p => p.via === "10.13.0.3").feasible, true);
+  assert.deepEqual(r.filter(a => a.action.do === "ping").map(a => a.result.ok), [true, true, true]);
+});
+
 test("count-to-infinity: the false route outlives the cut and climbs to 16", () => {
   const ms = run("count-to-infinity").filter(a => a.action.do === "ripRoute").map(a => a.result.routers.R1?.metric);
   assert.equal(ms[0], 2); assert.ok(ms.slice(1).includes(16)); assert.ok(ms.slice(1, 4).every(m => m < 16));

@@ -73,3 +73,20 @@ test("show ip bgp, show ip bgp summary and BGP routes in show ip route", () => {
   const none = createSession(engineBackend({format: "openpacketrouter.spec/1", name: "x", nodes: [{name: "R", kind: "router", ifaces: {eth0: "10.0.0.1/24"}}], links: []}), "R", {mode: "priv"});
   assert.match(none.exec("show ip bgp").output, /not running/);
 });
+
+test("show ip bgp neighbors, then clear ip bgp ends a session and it comes back", () => {
+  const b = engineBackend(load("bgp-paths")), s = createSession(b, "R4", {mode: "priv"});
+  const rows = s.exec("show ip bgp neighbors | json").json;
+  assert.deepEqual(rows.map(n => [n.neighbor, n.remoteAs, n.type, n.state]), [["10.24.0.2", 65002, "external", "Established"], ["10.45.0.5", 65005, "external", "Established"]]);
+  assert.ok(rows.every(n => n.prefixesReceived > 0 && n.upSeconds >= 0 && n.holdTime > 0));
+  assert.match(s.exec("show ip bgp neighbors").output, /^BGP neighbor 10\.24\.0\.2, remote AS 65002, external link, remote router ID 2\.2\.2\.2\n  State: Established, up for \d\d:\d\d:\d\d$/m);
+  assert.match(s.exec("clear ip bgp 10.24.0.2").output, /^Cleared 1 BGP session\.$/);
+  assert.match(s.exec("show ip bgp neighbors | json").json.find(n => n.neighbor === "10.24.0.2").state, /^(Idle|Active|Connect|OpenSent|OpenConfirm)$/);
+  s.exec("wait 20");
+  assert.deepEqual(s.exec("show ip bgp summary | json").json.neighbors.map(n => n.state), ["Established", "Established"]);
+  assert.match(s.exec("clear ip bgp *").output, /^Cleared 2 BGP sessions\.$/);
+  assert.match(s.exec("clear ip bgp 9.9.9.9").output, /^% No BGP neighbor 9\.9\.9\.9/);
+  const none = createSession(engineBackend({format: "openpacketrouter.spec/1", name: "x", nodes: [{name: "R", kind: "router", ifaces: {eth0: "10.0.0.1/24"}}], links: []}), "R", {mode: "priv"});
+  assert.match(none.exec("clear ip bgp *").output, /not running/);
+  assert.match(none.exec("show ip bgp neighbors").output, /not running/);
+});

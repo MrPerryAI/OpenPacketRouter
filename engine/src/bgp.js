@@ -148,7 +148,7 @@ export class Bgp {
     if (c !== p.cur) return;
     if (m.type === "notification") return this._down(p, false);
     if (m.type === "keepalive") {
-      if (p.state === "OpenConfirm") { this._setState(p, "Established"); this._armHold(p); this._initial(p); }
+      if (p.state === "OpenConfirm") { this._setState(p, "Established"); p.upAt = this.net.time; this._armHold(p); this._initial(p); }
       else if (p.state === "Established") this._armHold(p);
     } else if (m.type === "update") {
       if (p.state !== "Established") return;
@@ -283,7 +283,21 @@ export class Bgp {
     return out;
   }
   neighbors() {
-    return [...this.peers.values()].sort((a, b) => cmpIp(a.ip, b.ip)).map(p => ({ip: p.ip, remoteAs: p.remoteAs, state: p.state, routerId: p.rid, received: p.adjIn.size}));
+    return [...this.peers.values()].sort((a, b) => cmpIp(a.ip, b.ip)).map(p => ({ip: p.ip, remoteAs: p.remoteAs, state: p.state, routerId: p.rid, received: p.adjIn.size, advertised: p.adjOut.size,
+      external: p.ebgp, upSeconds: p.state === "Established" && p.upAt !== undefined ? Math.max(0, Math.round(this.net.time - p.upAt)) : null,
+      holdTime: p.state === "Established" ? p.hold : null, keepalive: p.state === "Established" ? p.keepalive : null, configuredHold: p.t.hold, configuredKeepalive: p.t.keepalive,
+      nextHopSelf: p.nextHopSelf, passive: p.passive, localPref: p.localPref, med: p.med}));
+  }
+  /** clear ip bgp: end each Established session (all, or the one with this address) with a Cease / administrative reset NOTIFICATION; the dialing end reconnects a second later.
+   *  Returns how many neighbors were reset, or null when no neighbor has that address. */
+  reset(ip = null) {
+    const list = [...this.peers.values()].filter(p => !ip || p.ip === ip);
+    if (!list.length) return null;
+    for (const p of list) {
+      if (p.state === "Established") { this._send(p, {type: "notification", code: 6, sub: 4}); this._down(p, true); }
+      this._retry(p, 1);
+    }
+    return list.length;
   }
   describe() {
     const out = [];

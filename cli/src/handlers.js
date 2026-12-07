@@ -37,6 +37,8 @@ const vrrpGroup = (ctx, id, make = false) => {
   return g;
 };
 const bgp = ctx => { need(ctx.s.router === "bgp" && M.services(ctx.model).bgp, "Not in BGP configuration"); return M.services(ctx.model).bgp; };
+const eigrp = ctx => { need(ctx.s.router === "eigrp" && M.services(ctx.model).eigrp, "Not in EIGRP configuration"); return M.services(ctx.model).eigrp; };
+const eigrpIfc = ctx => curIface(ctx);
 const bgpPeer = (ctx, ip) => { const p = bgp(ctx).neighbors.find(x => x.ip === ip); need(p, `No BGP neighbor ${ip}: use neighbor ${ip} remote-as ASN first`); return p; };
 const lldp = ctx => { need(M.services(ctx.model).lldp, "LLDP is not running: use \"lldp run\" first"); return M.services(ctx.model).lldp; };
 const acl = ctx => { need(ctx.s.acl && M.services(ctx.model).acl?.lists[ctx.s.acl], "Not in access-list configuration"); return M.services(ctx.model).acl.lists[ctx.s.acl]; };
@@ -475,6 +477,36 @@ export const HANDLERS = {
   "ripng.no-timer": (ctx, args, key) => { const r = ripng(ctx); need(r.timers && r.timers[key] !== undefined, `The ${key} timer is not set`); delete r.timers[key]; if (!Object.keys(r.timers).length) delete r.timers; },
   "ripng.split": (ctx, args, v) => { const r = ripng(ctx); if (v === "simple") delete r.splitHorizon; else r.splitHorizon = v; },
   "ripng.triggered": (ctx, args, v) => { const r = ripng(ctx); if (v === "true") delete r.triggered; else r.triggered = false; },
+  // ---- EIGRP (kept under services.eigrp, shaped like the spec's eigrp block)
+  "eigrp.enter": (ctx, [asn]) => { const s = M.services(ctx.model); need(!s.eigrp || s.eigrp.asn === +asn, `EIGRP is already running as AS ${s.eigrp && s.eigrp.asn}`); s.eigrp ||= {asn: +asn, networks: []}; ctx.s.router = "eigrp"; },
+  "eigrp.remove": ctx => { const s = M.services(ctx.model); need(s.eigrp, "EIGRP is not running"); delete s.eigrp; },
+  "eigrp.network": (ctx, [address, wildcard], mode) => {
+    const e = eigrp(ctx);
+    if (wildcard !== undefined) need(maskToPrefix(intToIp(~ipToInt(wildcard))) !== null, `Wildcard ${wildcard} must be the inverse of a contiguous IPv4 mask`);
+    const want = wildcard === undefined ? {network: address} : {network: networkOf(address, maskToPrefix(intToIp(~ipToInt(wildcard)))), wildcard};
+    const same = x => x.network === want.network && x.wildcard === want.wildcard;
+    if (mode === "remove") { need(e.networks.some(same), "No matching EIGRP network"); e.networks = e.networks.filter(x => !same(x)); }
+    else if (!e.networks.some(same)) e.networks.push(want);
+  },
+  "eigrp.passive": (ctx, [i]) => { const e = eigrp(ctx); e.noPassive = (e.noPassive || []).filter(x => x !== i); if (!e.noPassive.length) delete e.noPassive; if (!e.passiveDefault && !(e.passive ||= []).includes(i)) e.passive.push(i); },
+  "eigrp.no-passive": (ctx, [i]) => { const e = eigrp(ctx); if (e.passiveDefault) { if (!(e.noPassive ||= []).includes(i)) e.noPassive.push(i); } else { e.passive = (e.passive || []).filter(x => x !== i); if (!e.passive.length) delete e.passive; } },
+  "eigrp.passive-default": ctx => { const e = eigrp(ctx); e.passiveDefault = true; delete e.passive; delete e.noPassive; },
+  "eigrp.no-passive-default": ctx => { const e = eigrp(ctx); delete e.passiveDefault; delete e.noPassive; },
+  "eigrp.router-id": (ctx, [a]) => { eigrp(ctx).routerId = a; },
+  "eigrp.no-router-id": ctx => { delete eigrp(ctx).routerId; },
+  "eigrp.auto-summary": (ctx, args, mode) => { const e = eigrp(ctx); if (mode === "on") e.autoSummary = true; else delete e.autoSummary; },
+  "eigrp.weights": (ctx, [tos, k1, k2, k3, k4, k5]) => { const k = [k1, k2, k3, k4, k5].map(Number); const e = eigrp(ctx); if (k.join() === "1,0,1,0,0") delete e.k; else e.k = k; },
+  "eigrp.no-weights": ctx => { delete eigrp(ctx).k; },
+  "eigrp.variance": (ctx, [n]) => { if (+n === 1) delete eigrp(ctx).variance; else eigrp(ctx).variance = +n; },
+  "eigrp.no-variance": ctx => { delete eigrp(ctx).variance; },
+  "eigrp.maximum-paths": (ctx, [n]) => { if (+n === 4) delete eigrp(ctx).maximumPaths; else eigrp(ctx).maximumPaths = +n; },
+  "eigrp.no-maximum-paths": ctx => { delete eigrp(ctx).maximumPaths; },
+  "eigrp.bandwidth": (ctx, [kbps]) => { eigrpIfc(ctx)["openpacketrouter:bandwidth"] = +kbps; },
+  "eigrp.no-bandwidth": ctx => { delete eigrpIfc(ctx)["openpacketrouter:bandwidth"]; },
+  "eigrp.hello": (ctx, [asn, n]) => { const c = eigrpIfc(ctx), o = c["openpacketrouter:eigrp"]?.asn === +asn ? c["openpacketrouter:eigrp"] : (c["openpacketrouter:eigrp"] = {asn: +asn}); o.hello = +n; },
+  "eigrp.no-hello": (ctx, [asn]) => { const c = eigrpIfc(ctx), o = c["openpacketrouter:eigrp"]; if (o?.asn === +asn) { delete o.hello; if (o.hold === undefined) delete c["openpacketrouter:eigrp"]; } },
+  "eigrp.hold": (ctx, [asn, n]) => { const c = eigrpIfc(ctx), o = c["openpacketrouter:eigrp"]?.asn === +asn ? c["openpacketrouter:eigrp"] : (c["openpacketrouter:eigrp"] = {asn: +asn}); o.hold = +n; },
+  "eigrp.no-hold": (ctx, [asn]) => { const c = eigrpIfc(ctx), o = c["openpacketrouter:eigrp"]; if (o?.asn === +asn) { delete o.hold; if (o.hello === undefined) delete c["openpacketrouter:eigrp"]; } },
   // ---- BGP-4 (kept under services.bgp, shaped like the spec's bgp block)
   "bgp.enter": (ctx, [asn]) => { const s = M.services(ctx.model); need(!s.bgp || s.bgp.asn === +asn, `BGP is already running as AS ${s.bgp && s.bgp.asn}`); s.bgp ||= {asn: +asn, networks: [], neighbors: []}; ctx.s.router = "bgp"; },
   "bgp.remove": ctx => { const s = M.services(ctx.model); need(s.bgp, "BGP is not running"); delete s.bgp; },

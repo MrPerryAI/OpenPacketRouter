@@ -1,0 +1,13 @@
+[
+ {"do": "wait", "seconds": 20, "settle": 1},
+ {"do": "eigrpTopology", "src": "R1"},
+ {"do": "ping", "src": "H1", "dst": "10.4.0.10"},
+ {"do": "link", "end": "R1:eth1", "up": false},
+ {"do": "wait", "seconds": 1, "settle": 1},
+ {"do": "eigrpTopology", "src": "R1"},
+ {"do": "ping", "src": "H1", "dst": "10.4.0.10"},
+ {"do": "link", "end": "R1:eth1", "up": true},
+ {"do": "wait", "seconds": 15, "settle": 1},
+ {"do": "eigrpTopology", "src": "R1"},
+ {"do": "ping", "src": "H1", "dst": "10.4.0.10"}
+]

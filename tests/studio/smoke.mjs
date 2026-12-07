@@ -889,6 +889,8 @@ try {
   const panel = async (lab, dev) => { await page.goto(BASE + "?lab=" + lab); await page.waitForFunction(() => document.body.dataset.ready === "1");
     await page.evaluate(d => window.studio.select(d), dev); return page.textContent("#device"); };
   check(/RIP routes/.test(await panel("rip-chain", "R2")) && /192\.168|10\./.test(await page.textContent("#device")), "RIP table panel on a RIP router");
+  check(/EIGRP neighbors/.test(await panel("eigrp-failover", "R1")) && /EIGRP topology/.test(await page.textContent("#device")), "EIGRP neighbor and topology panels on an EIGRP router");
+  check(/BGP neighbors/.test(await panel("bgp-paths", "R4")) && /BGP table/.test(await page.textContent("#device")), "BGP neighbor and table panels on a BGP router");
   const nat = await panel("nat-lab", "R"); check(/NAT translations/.test(nat), "NAT translations panel");
   check(/ACL/.test(await panel("acl-lab", "R")), "ACL panel lists the rules");
   await page.evaluate(() => window.studio.goto(window.studio.S.sim.steps.length - 1));

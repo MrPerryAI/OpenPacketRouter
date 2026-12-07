@@ -1,0 +1,500 @@
+{
+ "feature": "eigrp",
+ "about": "EIGRP for IPv4 in classic mode: router eigrp ASN, network with a wildcard, passive-interface, auto-summary, metric weights, variance, per-interface bandwidth and timers, and the show ip eigrp commands.",
+ "commands": [
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "router eigrp ASN",
+   "args": {
+    "ASN": "uint:1-65535"
+   },
+   "handler": "eigrp.enter",
+   "enter": "config-eigrp",
+   "help": {
+    "router": "Routing protocols",
+    "eigrp": "EIGRP: distance-vector routing with fast failover to a backup path",
+    "ASN": "Autonomous system number (1-65535); routers must match to become neighbors"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no router eigrp",
+   "handler": "eigrp.remove",
+   "help": {
+    "no": "Undo a setting",
+    "router": "Routing protocols",
+    "eigrp": "Turn EIGRP off and forget its settings"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "network ADDRESS",
+   "args": {
+    "ADDRESS": "ipv4-address"
+   },
+   "handler": "eigrp.network:add",
+   "help": {
+    "network": "Run EIGRP on interfaces inside this network",
+    "ADDRESS": "Network address; the whole classful network is covered"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "network ADDRESS WILDCARD",
+   "args": {
+    "ADDRESS": "ipv4-address",
+    "WILDCARD": "ipv4-address"
+   },
+   "handler": "eigrp.network:add",
+   "help": {
+    "WILDCARD": "Inverse mask: 0.0.0.255 covers a /24"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no network ADDRESS",
+   "args": {
+    "ADDRESS": "ipv4-address"
+   },
+   "handler": "eigrp.network:remove",
+   "help": {
+    "no": "Undo a setting",
+    "network": "Stop running EIGRP on this network",
+    "ADDRESS": "Network address"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no network ADDRESS WILDCARD",
+   "args": {
+    "ADDRESS": "ipv4-address",
+    "WILDCARD": "ipv4-address"
+   },
+   "handler": "eigrp.network:remove",
+   "help": {
+    "no": "Undo a setting",
+    "network": "Stop running EIGRP on this network",
+    "WILDCARD": "Inverse mask"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "passive-interface IFNAME",
+   "args": {
+    "IFNAME": "ifname"
+   },
+   "handler": "eigrp.passive",
+   "help": {
+    "passive-interface": "Advertise this interface's network but send no hellos on it",
+    "IFNAME": "Interface name"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "passive-interface default",
+   "handler": "eigrp.passive-default",
+   "help": {
+    "default": "Every interface is passive unless told otherwise with no passive-interface IFNAME"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no passive-interface IFNAME",
+   "args": {
+    "IFNAME": "ifname"
+   },
+   "handler": "eigrp.no-passive",
+   "help": {
+    "no": "Undo a setting",
+    "passive-interface": "Send hellos on this interface",
+    "IFNAME": "Interface name"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no passive-interface default",
+   "handler": "eigrp.no-passive-default",
+   "help": {
+    "no": "Undo a setting",
+    "passive-interface": "Passive interfaces",
+    "default": "Interfaces send hellos again"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "eigrp router-id ADDRESS",
+   "args": {
+    "ADDRESS": "ipv4-address"
+   },
+   "handler": "eigrp.router-id",
+   "help": {
+    "eigrp": "EIGRP settings",
+    "router-id": "Router ID",
+    "ADDRESS": "Like 1.1.1.1 (default: the highest interface address)"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no eigrp router-id",
+   "handler": "eigrp.no-router-id",
+   "help": {
+    "no": "Undo a setting",
+    "eigrp": "EIGRP settings",
+    "router-id": "Use the highest interface address"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "auto-summary",
+   "handler": "eigrp.auto-summary:on",
+   "help": {
+    "auto-summary": "Advertise one classful summary when crossing into another major network"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no auto-summary",
+   "handler": "eigrp.auto-summary:off",
+   "help": {
+    "no": "Undo a setting",
+    "auto-summary": "Advertise every subnet (the default)"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "metric weights TOS K1 K2 K3 K4 K5",
+   "args": {
+    "TOS": "uint:0-0",
+    "K1": "uint:0-255",
+    "K2": "uint:0-255",
+    "K3": "uint:0-255",
+    "K4": "uint:0-255",
+    "K5": "uint:0-255"
+   },
+   "handler": "eigrp.weights",
+   "help": {
+    "metric": "Metric settings",
+    "weights": "K values; neighbors must use the same ones",
+    "TOS": "Type of service, always 0",
+    "K1": "Bandwidth (default 1)",
+    "K2": "Load (default 0)",
+    "K3": "Delay (default 1)",
+    "K4": "Reliability (default 0)",
+    "K5": "Reliability, second term (default 0)"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no metric weights",
+   "handler": "eigrp.no-weights",
+   "help": {
+    "no": "Undo a setting",
+    "metric": "Metric settings",
+    "weights": "Back to 1 0 1 0 0"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "variance N",
+   "args": {
+    "N": "uint:1-128"
+   },
+   "handler": "eigrp.variance",
+   "help": {
+    "variance": "Also use paths up to N times the best metric (they must be feasible successors)",
+    "N": "1-128 (default 1)"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no variance",
+   "handler": "eigrp.no-variance",
+   "help": {
+    "no": "Undo a setting",
+    "variance": "Use only the best path"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "maximum-paths N",
+   "args": {
+    "N": "uint:1-32"
+   },
+   "handler": "eigrp.maximum-paths",
+   "help": {
+    "maximum-paths": "Most equal-cost paths used at once",
+    "N": "1-32 (default 4)"
+   }
+  },
+  {
+   "modes": [
+    "config-eigrp"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no maximum-paths",
+   "handler": "eigrp.no-maximum-paths",
+   "help": {
+    "no": "Undo a setting",
+    "maximum-paths": "Back to 4"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "bandwidth KBPS",
+   "args": {
+    "KBPS": "uint:1-10000000"
+   },
+   "handler": "eigrp.bandwidth",
+   "help": {
+    "bandwidth": "Bandwidth EIGRP puts in this interface's metric; the line speed does not change",
+    "KBPS": "Kilobits per second (1-10000000)"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no bandwidth",
+   "handler": "eigrp.no-bandwidth",
+   "help": {
+    "no": "Undo a setting",
+    "bandwidth": "Use the interface's own speed"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "ip hello-interval eigrp ASN SECONDS",
+   "args": {
+    "ASN": "uint:1-65535",
+    "SECONDS": "seconds"
+   },
+   "handler": "eigrp.hello",
+   "help": {
+    "ip": "IPv4 settings",
+    "hello-interval": "Seconds between hellos",
+    "eigrp": "EIGRP",
+    "ASN": "Autonomous system number",
+    "SECONDS": "Seconds (default 5)"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no ip hello-interval eigrp ASN",
+   "args": {
+    "ASN": "uint:1-65535"
+   },
+   "handler": "eigrp.no-hello",
+   "help": {
+    "no": "Undo a setting",
+    "ip": "IPv4 settings",
+    "hello-interval": "Back to 5 seconds",
+    "eigrp": "EIGRP",
+    "ASN": "Autonomous system number"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "ip hold-time eigrp ASN SECONDS",
+   "args": {
+    "ASN": "uint:1-65535",
+    "SECONDS": "seconds"
+   },
+   "handler": "eigrp.hold",
+   "help": {
+    "ip": "IPv4 settings",
+    "hold-time": "Seconds a neighbor waits for a hello before it drops this router",
+    "eigrp": "EIGRP",
+    "ASN": "Autonomous system number",
+    "SECONDS": "Seconds (default 15)"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no ip hold-time eigrp ASN",
+   "args": {
+    "ASN": "uint:1-65535"
+   },
+   "handler": "eigrp.no-hold",
+   "help": {
+    "no": "Undo a setting",
+    "ip": "IPv4 settings",
+    "hold-time": "Back to 15 seconds",
+    "eigrp": "EIGRP",
+    "ASN": "Autonomous system number"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "show ip eigrp neighbors",
+   "handler": "show.ip-eigrp-neighbors",
+   "help": {
+    "ip": "IPv4 status",
+    "eigrp": "EIGRP status",
+    "neighbors": "Routers this router has an EIGRP adjacency with"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "show ip eigrp topology",
+   "handler": "show.ip-eigrp-topology",
+   "help": {
+    "ip": "IPv4 status",
+    "eigrp": "EIGRP status",
+    "topology": "Every prefix with its successors and feasible successors, as (metric via this path / the neighbor's own metric)"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "show ip eigrp interfaces",
+   "handler": "show.ip-eigrp-interfaces",
+   "help": {
+    "ip": "IPv4 status",
+    "eigrp": "EIGRP status",
+    "interfaces": "Interfaces running EIGRP and how many neighbors each has"
+   }
+  }
+ ]
+}

@@ -263,6 +263,39 @@
      }
     ]
    },
+   "eigrp": {
+    "asn": 10,
+    "routerId": "1.1.1.1",
+    "networks": [
+     {
+      "network": "10.0.0.0",
+      "wildcard": "0.255.255.255"
+     },
+     {
+      "network": "192.168.1.0"
+     }
+    ],
+    "passive": [
+     "e1"
+    ],
+    "k": [
+     1,
+     1,
+     1,
+     0,
+     0
+    ],
+    "autoSummary": true,
+    "variance": 2,
+    "maximumPaths": 6,
+    "interfaces": {
+     "e0": {
+      "bandwidth": 10000,
+      "hello": 10,
+      "hold": 30
+     }
+    }
+   },
    "autoMdix": true,
    "media": {
     "e1": "copper",

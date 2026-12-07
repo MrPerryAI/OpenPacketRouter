@@ -21,7 +21,7 @@ v1.0 is a free, CLI-first teaching simulator. An item is ticked only when its pu
 **B. Routing**
 - [x] OSPF multi-area (ABR, summary LSAs) vs ospfd [checker] (PR #90)
 - [x] OSPF redistribution (ASBR, external LSAs) vs ospfd [checker] (PR #230; CLI and `OSPF_RENDER=cli` in real ospfd, PR #233)
-- [ ] BGP basics (eBGP, iBGP, prefixes, basic path selection) vs bgpd [checker]. The validator makes one end of each pair `passive`, so the connection-collision path (RFC 4271 6.8) is not compared against bgpd (engine unit tests cover it).
+- [ ] BGP basics (eBGP, iBGP, prefixes, basic path selection) vs bgpd [checker]. On main: engine, `router bgp` CLI with `show ip bgp` (summary, neighbors) and `clear ip bgp`, MED, lab `bgp-paths`. The validator compares timing-sensitive counts (KEEPALIVEs per window), so it can fail on a loaded host; see `validate/bgp/README.md`. The validator makes one end of each pair `passive`, so the connection-collision path (RFC 4271 6.8) is not compared against bgpd (engine unit tests cover it).
 - [x] VRRP first-hop redundancy vs keepalived (`validate/vrrp/`), CLI in our own words (CLI, validator, labs: #203, #216) [docs]
 
 **C. Switching**
@@ -198,7 +198,7 @@ Each step counts as done only when it matches real Linux (or real FRRouting) fra
 ### Routing protocol decisions
 
 - **IGRP: not planned.** It is obsolete and there is no real implementation to validate against.
-- **EIGRP: low priority.** FRRouting's `eigrpd` support is partial, so frame-for-frame validation would be weak.
+- **EIGRP: classic mode done (IPv4), a teaching model.** FRRouting's `eigrpd` is partial, so `validate/eigrp/` compares only what it gets right (neighbors, topology table and kernel routes after convergence, wildcard networks, passive interfaces, multipath); feasible successors, queries, failover, K values and bandwidth/delay are unit-tested (`engine/test/eigrp.test.js`) and the gaps are listed in `validate/eigrp/README.md`. Not done: named mode, IPv6, authentication, summarization beyond auto-summary (no Null0 route), redistribution, stuck-in-active, unequal-cost forwarding (variance is shown but traffic uses the best path), interface `delay` in the CLI (the existing `delay` is the cable's).
 
 ## Environment notes (cloud sessions)
 

@@ -167,12 +167,12 @@ export const SHOWS = {
 
   "show.ip-route": ctx => {
     const rows = ctx.state().routes || [];
-    const code = r => r.protocol === "connected" ? "C" : r.protocol === "ospf" ? "O" : r.protocol === "rip" ? "R" : r.protocol === "bgp" ? "B" : "S";
-    const legend = [rows.some(r => r.protocol === "ospf") && ", O = learned through OSPF", rows.some(r => r.protocol === "rip") && ", R = learned by RIP", rows.some(r => r.protocol === "bgp") && ", B = learned through BGP"].filter(Boolean).join("");
+    const code = r => r.protocol === "connected" ? "C" : r.protocol === "ospf" ? "O" : r.protocol === "rip" ? "R" : r.protocol === "bgp" ? "B" : r.protocol === "eigrp" ? "D" : "S";
+    const legend = [rows.some(r => r.protocol === "ospf") && ", O = learned through OSPF", rows.some(r => r.protocol === "rip") && ", R = learned by RIP", rows.some(r => r.protocol === "bgp") && ", B = learned through BGP", rows.some(r => r.protocol === "eigrp") && ", D = learned through EIGRP"].filter(Boolean).join("");
     const lines = [`Legend: C = connected network, S = static route${legend}`, ""];
     for (const r of rows) lines.push(r.protocol === "connected"
       ? `C  ${r.prefix} on ${r.interface} (directly connected)`
-      : `${code(r)}  ${r.prefix} ${r.nextHop ? "via " + r.nextHop : "directly attached"}${r.protocol === "ospf" && r.metric !== undefined ? ` (cost ${r.metric})` : ""}${r.interface ? `, out ${r.interface}` : ", next hop not on any connected network"}${r.protocol === "rip" ? ` [metric ${r.metric}]` : ""}${r.distance !== undefined ? " [distance " + r.distance + "]" : ""}`);
+      : `${code(r)}  ${r.prefix} ${r.nextHop ? "via " + r.nextHop : "directly attached"}${r.protocol === "ospf" && r.metric !== undefined ? ` (cost ${r.metric})` : ""}${r.interface ? `, out ${r.interface}` : ", next hop not on any connected network"}${r.protocol === "rip" || r.protocol === "eigrp" ? ` [metric ${r.metric}]` : ""}${r.distance !== undefined ? " [distance " + r.distance + "]" : ""}`);
     if (!rows.length) lines.push("(no routes)");
     return {json: rows, text: lines.join("\n")};
   },
@@ -240,6 +240,49 @@ export const SHOWS = {
     const mark = r => (r.status === "invalid" ? " " : "*") + (r.status === "best" ? ">" : " ");
     return {json: rows, text: rows.length ? "Status: * valid, > best path\n" + table(["", "Network", "Next hop", "MED", "Local pref", "Path"], rows.map(r => [mark(r), r.prefix, r.nextHop, r.med, r.localPref, `${r.asPath ? r.asPath + " " : ""}${r.origin === "igp" ? "i" : r.origin === "egp" ? "e" : "?"}`]))
       : "The BGP table is empty"};
+  },
+
+  "show.ip-eigrp-neighbors": ctx => {
+    const e = ctx.state().eigrp;
+    if (!e) return {json: [], text: "EIGRP is not running on this device"};
+    const clock = t => [Math.floor(t / 3600), Math.floor(t / 60) % 60, t % 60].map(x => String(x).padStart(2, "0")).join(":");
+    const rows = e.neighbors.map(n => ({handle: n.handle, address: n.address, interface: n.iface, hold: n.hold, uptime: n.uptime, srtt: n.srtt, rto: n.rto, queue: n.queue, seq: n.seq}));
+    return {json: {asn: e.asn, neighbors: rows}, text: rows.length ? `EIGRP neighbors for AS ${e.asn}\n` + table(["Nbr", "Address", "Interface", "Hold (s)", "Uptime", "SRTT (ms)", "RTO (ms)", "Queued", "Seq"], rows.map(r => [r.handle, r.address, r.interface, r.hold, clock(r.uptime), r.srtt, r.rto, r.queue, r.seq])) : `No EIGRP neighbors for AS ${e.asn}`};
+  },
+
+  "show.ip-eigrp-topology": ctx => {
+    const e = ctx.state().eigrp;
+    if (!e) return {json: [], text: "EIGRP is not running on this device"};
+    const lines = [`EIGRP topology for AS ${e.asn}, router ID ${e.routerId}`, "P = passive (usable), A = active (asking its neighbors for a new path)", "Each path is (metric through it / that neighbor's own metric)", ""];
+    for (const t of e.topology) {
+      const succ = t.paths.filter(p => p.successor).length;
+      lines.push(`${t.state} ${t.prefix}, ${succ} ${succ === 1 ? "successor" : "successors"}, FD is ${t.fd === null ? "inaccessible" : t.fd}`);
+      for (const p of t.paths) lines.push(`    via ${p.via ?? "Connected"} (${p.metric}/${p.reported}), ${p.iface}${p.successor ? "" : p.feasible ? ", feasible successor" : ""}`);
+    }
+    if (!e.topology.length) lines.push("The topology table is empty");
+    return {json: {asn: e.asn, routerId: e.routerId, topology: e.topology}, text: lines.join("\n")};
+  },
+
+  "show.ip-eigrp-interfaces": ctx => {
+    const e = ctx.state().eigrp;
+    if (!e) return {json: [], text: "EIGRP is not running on this device"};
+    return {json: {asn: e.asn, interfaces: e.interfaces}, text: e.interfaces.length ? `EIGRP interfaces for AS ${e.asn}\n` + table(["Interface", "Neighbors", "Passive", "Hello (s)", "Hold (s)", "Bandwidth (kbit/s)", "Delay (us)"], e.interfaces.map(i => [i.iface, i.peers, i.passive ? "yes" : "no", i.hello, i.hold, i.bandwidth, i.delay])) : "No interfaces run EIGRP"};
+  },
+
+  "show.ip-bgp-neighbors": ctx => {
+    const b = ctx.state().bgp;
+    if (!b) return {json: [], text: "BGP is not running on this device"};
+    const clock = t => [Math.floor(t / 3600), Math.floor(t / 60) % 60, t % 60].map(x => String(x).padStart(2, "0")).join(":");
+    const rows = b.neighbors.map(n => ({neighbor: n.ip, remoteAs: n.remoteAs, type: n.external ? "external" : "internal", state: n.state, routerId: n.routerId, upSeconds: n.upSeconds, holdTime: n.holdTime, keepalive: n.keepalive,
+      prefixesReceived: n.received, prefixesAdvertised: n.advertised, nextHopSelf: n.nextHopSelf, passive: n.passive, localPreference: n.localPref, med: n.med,
+      settings: [n.nextHopSelf && "next-hop-self", n.passive && "passive (waits for the neighbor to connect)", n.localPref != null && `local preference ${n.localPref}`, n.med != null && `MED ${n.med}`].filter(Boolean)}));
+    const text = rows.map(n => [`BGP neighbor ${n.neighbor}, remote AS ${n.remoteAs}, ${n.type} link${n.routerId ? `, remote router ID ${n.routerId}` : ""}`,
+      `  State: ${n.state}${n.upSeconds !== null ? `, up for ${clock(n.upSeconds)}` : ""}`,
+      n.holdTime !== null ? `  Hold time ${n.holdTime} s, keepalive every ${n.keepalive} s` : null,
+      `  Prefixes received ${n.prefixesReceived}, advertised ${n.prefixesAdvertised}`,
+      n.settings.length ? `  Settings: ${n.settings.join(", ")}` : null,
+    ].filter(Boolean).join("\n")).join("\n\n");
+    return {json: rows, text: text || "No BGP neighbors"};
   },
 
   "show.ip-bgp-summary": ctx => {

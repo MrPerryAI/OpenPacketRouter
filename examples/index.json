@@ -139,6 +139,22 @@
    "readme": "rip-chain/README.md"
   },
   {
+   "id": "eigrp-failover",
+   "name": "EIGRP: a backup path ready before the failure",
+   "about": "Two paths from R1 to R4's LAN, the second slower but loop-free. R1 keeps it as a feasible successor and switches to it with no query when the first path's cable is cut. Teaching model of Cisco's EIGRP (FRRouting's eigrpd is too incomplete to compare against).",
+   "spec": "eigrp-failover/spec.json",
+   "actions": "eigrp-failover/actions.json",
+   "readme": "eigrp-failover/README.md"
+  },
+  {
+   "id": "bgp-paths",
+   "name": "BGP: the shorter AS path wins",
+   "about": "Five routers in five ASes. R4 reaches R1's LAN over a short and a long AS path, picks the short one, falls back when its cable is cut and returns when it is restored. Compared with FRRouting bgpd.",
+   "spec": "bgp-paths/spec.json",
+   "actions": "bgp-paths/actions.json",
+   "readme": "bgp-paths/README.md"
+  },
+  {
    "id": "routed-lan-dns",
    "name": "Two LANs and a router: ping, traceroute, DNS",
    "about": "Students on 10.0.0.0/24, servers on 10.1.0.0/24, one router between them. Ping crosses the router, traceroute shows it as the first hop, and DNS turns a name into an address.",

@@ -33,6 +33,8 @@ Choose a lab in Studio to see what to try and what to look for. To run a lab fro
 | [IPv6 autoconfiguration](ipv6-autoconfig.md) | A router announces a network; hosts build their own addresses and default route from it. |
 | [IPv6 basics](ipv6-basics.md) | IPv6 addresses, neighbor discovery instead of ARP, ping, and a static route. |
 | [RIP on a chain of routers](rip-chain.md) | How routers learn routes from each other with RIPv2, and how a cut cable poisons them. |
+| [EIGRP: a backup path ready before the failure](eigrp-failover.md) | How EIGRP keeps a feasible successor and switches to it with no query when the main path fails. |
+| [BGP: the shorter AS path wins](bgp-paths.md) | How eBGP routers pick the shortest AS path and fall back when a cable fails. |
 | [Count to infinity](count-to-infinity.md) | After a cable is cut, an outdated RIP route keeps circulating through three routers. |
 | [Access lists on a router](acl-lab.md) | Filtering traffic with ordered permit/deny rules on an interface, and what a denied sender is told. |
 | [NAT on a router](nat-lab.md) | Private addresses sharing one public address (overload), a fixed 1:1 mapping, and a port forward. |

@@ -7,6 +7,12 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 ## Unreleased (v1.0 candidate)
 
+### BGP and EIGRP
+
+- BGP-4 for IPv4 (eBGP and iBGP over the engine's TCP, network statements, AS path, local preference and MED path selection, next-hop-self) with the `router bgp` commands, `show ip bgp` (also `summary` and `neighbors`), `clear ip bgp`, B routes in `show ip route`, and the lab BGP: the shorter AS path wins. Compared with FRRouting bgpd (`validate/bgp/`).
+- A closing TCP connection now keeps its unacknowledged data and FIN queued and retransmits them, as Linux does (a BGP hold-timer NOTIFICATION written into a cut cable arrives when the cable returns).
+- EIGRP for IPv4, classic mode: `router eigrp ASN`, `network` with a wildcard, `passive-interface`, `no auto-summary`, `metric weights`, `variance`, `maximum-paths`, interface `bandwidth` and hello/hold timers, `show ip eigrp neighbors | topology | interfaces`, D routes. DUAL with feasible successors and query/reply, and the lab EIGRP: a backup path ready before the failure. It is a teaching model: FRRouting's eigrpd is partial, so only convergence results are compared (`validate/eigrp/`); the rest is unit-tested.
+
 ### CLI help wording
 
 - Help text for show version, show terminal, cable settings, DHCP snooping, logging, RIP holdoff, NAT pool, secondary address and SSH no longer mentions the engine, source files or build; opr-cli file, device and --render errors say what could not be done. Command syntax is unchanged.

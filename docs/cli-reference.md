@@ -518,6 +518,7 @@ Show commands. Use | json or filter output with | include, | exclude, | begin an
 | `show ipv6 neighbors` | user, privileged | routers, hosts, servers | IPv6 address to MAC address table (neighbor discovery cache) |
 | `show ipv6 ripng` | user, privileged | routers | The RIPng table: connected and learned prefixes with metric and next hop |
 | `show ip bgp` | user, privileged | routers | IPv4 status. With `bgp`: The BGP table: every path with next hop, local preference and AS path (* valid, > best). |
+| `show ip bgp neighbors` | user, privileged | routers | IPv4 status. With `bgp`: The BGP table: every path with next hop, local preference and AS path (* valid, > best). With `neighbors`: Each neighbor in detail: link type, state, timers, prefixes received and advertised. |
 | `show ip bgp summary` | user, privileged | routers | IPv4 status. With `bgp`: The BGP table: every path with next hop, local preference and AS path (* valid, > best). With `summary`: One line per neighbor: AS, session state, router ID, prefixes received. |
 | `show arp` | user, privileged | routers, hosts, servers, switches | IPv4 address to MAC address table |
 | `show access-lists` | user, privileged | routers, switches | Packet filters, their rules and where they are applied |
@@ -563,6 +564,8 @@ Commands that run something on the device now instead of reading or changing con
 | `ping ADDRESS OPTIONS` | user, privileged | routers, hosts, servers, switches | Send one echo request from this device and wait for the reply |
 | `ping ADDRESS OPTIONS` | user, privileged | routers, hosts, servers | Send one echo request from this device and wait for the reply |
 | `wait SECONDS` | user, privileged | routers, hosts, servers, switches | Let simulated time pass (timers fire, MAC entries age, protocols converge) |
+| `clear ip bgp ALL` | privileged | routers | Empty a table or counter. With `ip`: IPv4 tables; `bgp`: End every BGP session and start it again. |
+| `clear ip bgp ADDRESS` | privileged | routers | Empty a table or counter. With `ip`: IPv4 tables; `bgp`: End a BGP session and start it again. |
 | `clear ip nat translation ALL` | privileged | routers | Empty a table or counter. With `ip`: IPv4 tables; `nat`: Address translation; `translation`: The flows being translated (fixed mappings stay). |
 | `clear ip nat translations ALL` | privileged | routers | The flows being translated (fixed mappings stay) |
 | `clear arp` | privileged | routers, hosts, servers, switches | Empty a table or counter. With `arp`: Forget every learned IPv4 / IPv6 neighbor address (they are learned again as traffic needs them). |
@@ -968,6 +971,42 @@ BGP-4 in FRRouting's style: router bgp ASN, then bgp router-id, neighbor ADDRESS
 | `no timers bgp` | BGP routing | routers | Undo a setting. With `timers`: BGP timers; `bgp`: Back to 60 s keepalive, 180 s hold. |
 | `timers connect SECONDS` | BGP routing | routers | BGP timers. With `connect`: Seconds before a failed connection is tried again (default 120). |
 | `no timers connect` | BGP routing | routers | Undo a setting. With `timers`: BGP timers; `connect`: Back to 120 s. |
+
+### Eigrp
+
+EIGRP for IPv4 in classic mode: router eigrp ASN, network with a wildcard, passive-interface, auto-summary, metric weights, variance, per-interface bandwidth and timers, and the show ip eigrp commands.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `router eigrp ASN` | config | routers | Routing protocols. With `eigrp`: EIGRP: distance-vector routing with fast failover to a backup path. |
+| `no router eigrp` | config | routers | Undo a setting. With `router`: Routing protocols; `eigrp`: Turn EIGRP off and forget its settings. |
+| `network ADDRESS` | config-eigrp | routers | Run EIGRP on interfaces inside this network |
+| `network ADDRESS WILDCARD` | config-eigrp | routers | Run EIGRP on interfaces inside this network |
+| `no network ADDRESS` | config-eigrp | routers | Undo a setting. With `network`: Stop running EIGRP on this network. |
+| `no network ADDRESS WILDCARD` | config-eigrp | routers | Undo a setting. With `network`: Stop running EIGRP on this network |
+| `passive-interface IFNAME` | config-eigrp | routers | Advertise this interface's network but send no hellos on it |
+| `passive-interface default` | config-eigrp | routers | Every interface is passive unless told otherwise with no passive-interface IFNAME |
+| `no passive-interface IFNAME` | config-eigrp | routers | Undo a setting. With `passive-interface`: Send hellos on this interface. |
+| `no passive-interface default` | config-eigrp | routers | Undo a setting. With `passive-interface`: Passive interfaces; `default`: Interfaces send hellos again. |
+| `eigrp router-id ADDRESS` | config-eigrp | routers | EIGRP settings. With `router-id`: Router ID. |
+| `no eigrp router-id` | config-eigrp | routers | Undo a setting. With `eigrp`: EIGRP settings; `router-id`: Use the highest interface address. |
+| `auto-summary` | config-eigrp | routers | Advertise one classful summary when crossing into another major network |
+| `no auto-summary` | config-eigrp | routers | Undo a setting. With `auto-summary`: Advertise every subnet (the default). |
+| `metric weights TOS K1 K2 K3 K4 K5` | config-eigrp | routers | Metric settings. With `weights`: K values; neighbors must use the same ones. |
+| `no metric weights` | config-eigrp | routers | Undo a setting. With `metric`: Metric settings; `weights`: Back to 1 0 1 0 0. |
+| `variance N` | config-eigrp | routers | Also use paths up to N times the best metric (they must be feasible successors) |
+| `no variance` | config-eigrp | routers | Undo a setting. With `variance`: Use only the best path. |
+| `maximum-paths N` | config-eigrp | routers | Most equal-cost paths used at once |
+| `no maximum-paths` | config-eigrp | routers | Undo a setting. With `maximum-paths`: Back to 4. |
+| `bandwidth KBPS` | interface | routers | Bandwidth EIGRP puts in this interface's metric; the line speed does not change |
+| `no bandwidth` | interface | routers | Undo a setting. With `bandwidth`: Use the interface's own speed. |
+| `ip hello-interval eigrp ASN SECONDS` | interface | routers | IPv4 settings. With `hello-interval`: Seconds between hellos; `eigrp`: EIGRP. |
+| `no ip hello-interval eigrp ASN` | interface | routers | Undo a setting. With `ip`: IPv4 settings; `hello-interval`: Back to 5 seconds; `eigrp`: EIGRP. |
+| `ip hold-time eigrp ASN SECONDS` | interface | routers | IPv4 settings. With `hold-time`: Seconds a neighbor waits for a hello before it drops this router; `eigrp`: EIGRP. |
+| `no ip hold-time eigrp ASN` | interface | routers | Undo a setting. With `ip`: IPv4 settings; `hold-time`: Back to 15 seconds; `eigrp`: EIGRP. |
+| `show ip eigrp neighbors` | user, privileged | routers | IPv4 status. With `eigrp`: EIGRP status; `neighbors`: Routers this router has an EIGRP adjacency with. |
+| `show ip eigrp topology` | user, privileged | routers | IPv4 status. With `eigrp`: EIGRP status; `topology`: Every prefix with its successors and feasible successors, as (metric via this path / the neighbor's own metric). |
+| `show ip eigrp interfaces` | user, privileged | routers | IPv4 status. With `eigrp`: EIGRP status; `interfaces`: Interfaces running EIGRP and how many neighbors each has. |
 
 ## Examples
 

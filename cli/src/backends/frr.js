@@ -2,7 +2,10 @@
 // Today: interface addresses and static routes. RIP and OSPF are added with their commands (see docs/cli-design.md).
 // Written from the model; no FRRouting code or text is used.
 
-import {networkOf} from "../types.js";
+import {networkOf, ipToInt} from "../types.js";
+
+/** A network statement as FRR wants it: address/length (the wildcard is the inverse mask; a bare address covers its classful network). */
+const eigrpPrefix = n => { const a = ipToInt(n.network) >>> 24; return `${n.network}/${n.wildcard ? 32 - Math.log2(1 + ipToInt(n.wildcard)) : a < 128 ? 8 : a < 192 ? 16 : 24}`; };
 import * as M from "../model.js";
 
 function ospfIfLines(oi) {
@@ -33,7 +36,7 @@ export function frrConfig(model, {ports = Object.keys(M.interfaces(model))} = {}
   // when the classic match relies on a narrower prefix than the interface has.
   const ospfPerInterface = ospfAddresses.some(a => ospfNets.some(e =>
     prefixCovers(e.network, a.ip) && +e.network.split("/")[1] > a.prefixLength));
-  const rip = M.services(model).rip, ripng = M.services(model).ripng, bgp = M.services(model).bgp;
+  const rip = M.services(model).rip, ripng = M.services(model).ripng, bgp = M.services(model).bgp, eigrp = M.services(model).eigrp;
   for (const p of ports) {
     const ifc = M.iface(model, p, false); if (!ifc) continue;
     const addrs = M.addressesOf(ifc), addrs6 = M.addressesOf6(ifc);
@@ -76,6 +79,16 @@ export function frrConfig(model, {ports = Object.keys(M.interfaces(model))} = {}
     if (ripng.timers) out.push(` timers basic ${ripng.timers.update} ${ripng.timers.timeout} ${ripng.timers.garbage}`);
     for (const n of ripng.networks) out.push(` network ${n}`);
     for (const i of ripng.passive || []) out.push(` passive-interface ${i}`);
+    out.push("exit");
+  }
+  if (eigrp) {   // FRR's eigrpd: classic router eigrp with network PREFIX; it has no auto-summary, hello or hold settings per interface
+    out.push(`router eigrp ${eigrp.asn}`);
+    if (eigrp.routerId) out.push(` eigrp router-id ${eigrp.routerId}`);
+    for (const n of eigrp.networks) out.push(` network ${eigrpPrefix(n)}`);
+    for (const i of eigrp.passive || []) out.push(` passive-interface ${i}`);
+    if (eigrp.k) out.push(` metric weights 0 ${eigrp.k.join(" ")}`);
+    if (eigrp.variance !== undefined) out.push(` variance ${eigrp.variance}`);
+    if (eigrp.maximumPaths !== undefined) out.push(` maximum-paths ${eigrp.maximumPaths}`);
     out.push("exit");
   }
   if (bgp) {   // neighbor ... local-preference is a short form of an inbound route-map that sets it; neighbor ... med is an outbound route-map that sets the metric

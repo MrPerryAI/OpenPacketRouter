@@ -1,0 +1,13 @@
+[
+ {"do": "wait", "seconds": 25, "settle": 1},
+ {"do": "bgpTable", "src": "R4"},
+ {"do": "ping", "src": "H4", "dst": "10.1.0.10"},
+ {"do": "link", "end": "R2:eth1", "up": false},
+ {"do": "wait", "seconds": 5, "settle": 1},
+ {"do": "bgpTable", "src": "R4"},
+ {"do": "ping", "src": "H4", "dst": "10.1.0.10"},
+ {"do": "link", "end": "R2:eth1", "up": true},
+ {"do": "wait", "seconds": 30, "settle": 1},
+ {"do": "bgpTable", "src": "R4"},
+ {"do": "ping", "src": "H4", "dst": "10.1.0.10"}
+]

@@ -1,0 +1,214 @@
+{
+  "version": 1,
+  "name": "EIGRP detour: a longer second path",
+  "about": "R1 reaches R4's LAN over R2 (short) and over R3 and R5 (long). Only the short path is a successor and the long one is not feasible, so each router lists one path per prefix.",
+  "nodes": [
+    {
+      "name": "H1",
+      "kind": "host",
+      "ifaces": {
+        "eth0": "10.1.0.10/24"
+      },
+      "gw": "10.1.0.1",
+      "ethernet": {
+        "eth0": {
+          "speed": 100
+        }
+      }
+    },
+    {
+      "name": "R1",
+      "kind": "router",
+      "ifaces": {
+        "eth0": "10.1.0.1/24",
+        "eth1": "10.12.0.1/24",
+        "eth2": "10.13.0.1/24"
+      },
+      "eigrp": {
+        "asn": 10,
+        "routerId": "1.1.1.1",
+        "networks": [
+          {
+            "network": "10.0.0.0",
+            "wildcard": "0.255.255.255"
+          }
+        ],
+        "passive": [
+          "eth0"
+        ]
+      },
+      "ethernet": {
+        "eth0": {
+          "speed": 100
+        },
+        "eth1": {
+          "speed": 100
+        },
+        "eth2": {
+          "speed": 100
+        }
+      }
+    },
+    {
+      "name": "R2",
+      "kind": "router",
+      "ifaces": {
+        "eth0": "10.12.0.2/24",
+        "eth1": "10.24.0.2/24"
+      },
+      "eigrp": {
+        "asn": 10,
+        "routerId": "2.2.2.2",
+        "networks": [
+          {
+            "network": "10.0.0.0",
+            "wildcard": "0.255.255.255"
+          }
+        ]
+      },
+      "ethernet": {
+        "eth0": {
+          "speed": 100
+        },
+        "eth1": {
+          "speed": 100
+        }
+      }
+    },
+    {
+      "name": "R3",
+      "kind": "router",
+      "ifaces": {
+        "eth0": "10.13.0.3/24",
+        "eth1": "10.35.0.3/24"
+      },
+      "eigrp": {
+        "asn": 10,
+        "routerId": "3.3.3.3",
+        "networks": [
+          {
+            "network": "10.0.0.0",
+            "wildcard": "0.255.255.255"
+          }
+        ]
+      },
+      "ethernet": {
+        "eth0": {
+          "speed": 100
+        },
+        "eth1": {
+          "speed": 100
+        }
+      }
+    },
+    {
+      "name": "R5",
+      "kind": "router",
+      "ifaces": {
+        "eth0": "10.35.0.5/24",
+        "eth1": "10.45.0.5/24"
+      },
+      "eigrp": {
+        "asn": 10,
+        "routerId": "5.5.5.5",
+        "networks": [
+          {
+            "network": "10.0.0.0",
+            "wildcard": "0.255.255.255"
+          }
+        ]
+      },
+      "ethernet": {
+        "eth0": {
+          "speed": 100
+        },
+        "eth1": {
+          "speed": 100
+        }
+      }
+    },
+    {
+      "name": "R4",
+      "kind": "router",
+      "ifaces": {
+        "eth0": "10.24.0.4/24",
+        "eth1": "10.45.0.4/24",
+        "eth2": "10.4.0.1/24"
+      },
+      "eigrp": {
+        "asn": 10,
+        "routerId": "4.4.4.4",
+        "networks": [
+          {
+            "network": "10.0.0.0",
+            "wildcard": "0.255.255.255"
+          }
+        ],
+        "passive": [
+          "eth2"
+        ]
+      },
+      "ethernet": {
+        "eth0": {
+          "speed": 100
+        },
+        "eth1": {
+          "speed": 100
+        },
+        "eth2": {
+          "speed": 100
+        }
+      }
+    },
+    {
+      "name": "H4",
+      "kind": "host",
+      "ifaces": {
+        "eth0": "10.4.0.10/24"
+      },
+      "gw": "10.4.0.1",
+      "ethernet": {
+        "eth0": {
+          "speed": 100
+        }
+      }
+    }
+  ],
+  "links": [
+    [
+      "H1:eth0",
+      "R1:eth0",
+      1
+    ],
+    [
+      "R1:eth1",
+      "R2:eth0",
+      1
+    ],
+    [
+      "R1:eth2",
+      "R3:eth0",
+      1
+    ],
+    [
+      "R2:eth1",
+      "R4:eth0",
+      1
+    ],
+    [
+      "R3:eth1",
+      "R5:eth0",
+      1
+    ],
+    [
+      "R5:eth1",
+      "R4:eth1",
+      1
+    ],
+    [
+      "R4:eth2",
+      "H4:eth0",
+      1
+    ]
+  ]
+}

@@ -24,9 +24,9 @@ import {models, logbus as logmod} from "./engine-modules.js";
 const abbrOf = (w, full, min) => w.length >= min && full.startsWith(w.toLowerCase());
 const joinRange = words => words.length > 3 && abbrOf(words[0], "interface", 2) && abbrOf(words[1], "range", 1) ? [words[0], words[1], words.slice(2).join("")] : words;
 
-export const PROMPTS = {user: ">", priv: "#", config: "(config)#", "config-if": "(config-if)#", "config-router": "(config-router)#", "config-ospf": "(config-router)#", "config-ripng": "(config-router)#", "config-bgp": "(config-router)#",
+export const PROMPTS = {user: ">", priv: "#", config: "(config)#", "config-if": "(config-if)#", "config-router": "(config-router)#", "config-ospf": "(config-router)#", "config-ripng": "(config-router)#", "config-bgp": "(config-router)#", "config-eigrp": "(config-router)#",
   "config-vlan": "(config-vlan)#", "config-dhcp": "(config-dhcp)#", "config-acl": "(config-acl)#", "config-arp-nacl": "(config-arp-nacl)#", "config-line": "(config-line)#"};
-const CONFIG_MODES = new Set(["config", "config-if", "config-router", "config-ospf", "config-ripng", "config-bgp", "config-vlan", "config-dhcp", "config-acl", "config-arp-nacl", "config-line"]);
+const CONFIG_MODES = new Set(["config", "config-if", "config-router", "config-ospf", "config-ripng", "config-bgp", "config-eigrp", "config-vlan", "config-dhcp", "config-acl", "config-arp-nacl", "config-line"]);
 const SELECTION = ["iface", "range", "pool", "vlan", "router", "acl", "arpAcl", "line"];
 const PIPE_HELP = [
   ["json", "Format the original data as JSON"],
@@ -353,8 +353,8 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     },
     "session.clear": (values, what) => {
       if (!backend.clear) return {out: "% Nothing to clear."};
-      const n = backend.clear(s.device, what);
-      const words = {nat: ["NAT translation", "NAT translations"], arp: ["neighbor entry", "neighbor entries"], mac: ["MAC address entry", "MAC address entries"], counters: ["counter", "counters"], cdp: ["CDP neighbor", "CDP neighbors"], "cdp-counters": ["CDP counter set", "CDP counter sets"]}[what];
+      const n = backend.clear(s.device, what, values[0]);
+      const words = {nat: ["NAT translation", "NAT translations"], arp: ["neighbor entry", "neighbor entries"], mac: ["MAC address entry", "MAC address entries"], counters: ["counter", "counters"], cdp: ["CDP neighbor", "CDP neighbors"], bgp: ["BGP session", "BGP sessions"], "cdp-counters": ["CDP counter set", "CDP counter sets"]}[what];
       return {out: `Cleared ${n} ${words[n === 1 ? 0 : 1]}.`, changed: "actions"};
     },
     "tools.ping": ([ip, options = ""]) => {

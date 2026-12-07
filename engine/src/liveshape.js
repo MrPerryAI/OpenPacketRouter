@@ -61,7 +61,7 @@ export function retune(net, link, planned) {
 /** Make `device` (built by a throwaway network) a device of `net`: its own clock and MAC addresses, no cables. */
 function adopt(net, next, config) {
   next.net = net;
-  for (const unit of [next.stp, next.guard, next.dtp, next.cdp, next.ospf, next.bgp, next.rip, next.ripng, next.vrrp, next.lldp, ...(next.channels?.values() || [])]) if (unit) unit.net = net;
+  for (const unit of [next.stp, next.guard, next.dtp, next.cdp, next.ospf, next.bgp, next.eigrp, next.rip, next.ripng, next.vrrp, next.lldp, ...(next.channels?.values() || [])]) if (unit) unit.net = net;
   for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent) iface.mac = net._mac();
   for (const iface of Object.values(next.ifaces)) if (iface.parent) iface.mac = next.ifaces[iface.parent].mac;
   if (next.stp && !config.stp.mac) next.stp.mac = net._mac();

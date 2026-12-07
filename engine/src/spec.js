@@ -30,7 +30,7 @@ const KINDS = ["switch", "router", "host", "server"];
 const NODE_KEYS = {
   common: ["name", "hostname", "kind", "about", "model", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
   switch: ["services", "ipRouting", "acl", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
-  router: ["nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "routes6", "gw6", "ra", "dad", "routes", "gw", "services", "ospf", "rip", "bgp", "ripng", "acl", "nat", "lldp", "cdp", "vrrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
+  router: ["nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "routes6", "gw6", "ra", "dad", "routes", "gw", "services", "ospf", "rip", "bgp", "eigrp", "ripng", "acl", "nat", "lldp", "cdp", "vrrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
   host: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
   server: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],
 };
@@ -329,6 +329,33 @@ function checkRipng(n, p, err) {
     }
   }
   if (r.triggered !== undefined && typeof r.triggered !== "boolean") err(`${p}.ripng.triggered`, `node "${n.name}": triggered is true or false`);
+}
+function checkEigrp(n, p, err) {
+  const e = n.eigrp, names = Object.keys(isObj(n.ifaces) ? n.ifaces : {});
+  if (!isObj(e)) return err(`${p}.eigrp`, `node "${n.name}": eigrp must be an object like {"asn": 1, "networks": [{"network": "10.0.0.0", "wildcard": "0.0.0.255"}]}`);
+  for (const k of Object.keys(e)) if (!["asn", "routerId", "networks", "passive", "passiveDefault", "noPassive", "k", "autoSummary", "variance", "maximumPaths", "interfaces"].includes(k)) err(`${p}.eigrp.${k}`, `node "${n.name}": unknown eigrp key "${k}" (asn, routerId, networks, passive, passiveDefault, noPassive, k, autoSummary, variance, maximumPaths, interfaces)`);
+  if (!Number.isInteger(e.asn) || e.asn < 1 || e.asn > 65535) err(`${p}.eigrp.asn`, `node "${n.name}": eigrp.asn is an AS number from 1 to 65535`);
+  if (e.routerId !== undefined && !isIp(e.routerId)) err(`${p}.eigrp.routerId`, `node "${n.name}": routerId "${e.routerId}" is not like 1.1.1.1`);
+  if (!Array.isArray(e.networks) || !e.networks.length) err(`${p}.eigrp.networks`, `node "${n.name}": eigrp needs networks: [{"network": "10.0.0.0", "wildcard": "0.0.0.255"}]`);
+  else e.networks.forEach((x, j) => {
+    const q = `${p}.eigrp.networks[${j}]`;
+    if (typeof x === "string") { if (!(isCidr(x) || names.includes(x))) err(q, `node "${n.name}": "${x}" is neither one of its interfaces nor a prefix like 10.0.0.0/24`); }
+    else if (!isObj(x) || !isIp(x.network) || (x.wildcard !== undefined && !isIp(x.wildcard))) err(q, `node "${n.name}": a network is {"network": "10.0.0.0", "wildcard": "0.0.0.255"} (wildcard optional)`);
+  });
+  for (const k of ["passive", "noPassive"]) if (e[k] !== undefined && (!Array.isArray(e[k]) || !e[k].every(x => names.includes(x)))) err(`${p}.eigrp.${k}`, `node "${n.name}": ${k} lists some of its interfaces (${names.join(", ")})`);
+  if (e.k !== undefined && !(Array.isArray(e.k) && e.k.length === 5 && e.k.every(x => Number.isInteger(x) && x >= 0 && x <= 255))) err(`${p}.eigrp.k`, `node "${n.name}": k is five whole numbers, K1 to K5, like [1, 0, 1, 0, 0]`);
+  if (e.autoSummary !== undefined && typeof e.autoSummary !== "boolean") err(`${p}.eigrp.autoSummary`, `node "${n.name}": autoSummary is true or false`);
+  if (e.variance !== undefined && !(Number.isInteger(e.variance) && e.variance >= 1 && e.variance <= 128)) err(`${p}.eigrp.variance`, `node "${n.name}": variance is a whole number from 1 to 128`);
+  if (e.maximumPaths !== undefined && !(Number.isInteger(e.maximumPaths) && e.maximumPaths >= 1 && e.maximumPaths <= 32)) err(`${p}.eigrp.maximumPaths`, `node "${n.name}": maximumPaths is a whole number from 1 to 32`);
+  if (e.interfaces !== undefined) {
+    if (!isObj(e.interfaces)) err(`${p}.eigrp.interfaces`, `node "${n.name}": interfaces is {ifname: {hello, hold, bandwidth, delay}}`);
+    else for (const [k, o] of Object.entries(e.interfaces)) {
+      if (!names.includes(k)) err(`${p}.eigrp.interfaces.${k}`, `node "${n.name}": "${k}" is not one of its interfaces`);
+      else if (!isObj(o)) err(`${p}.eigrp.interfaces.${k}`, `node "${n.name}": ${k} settings are an object`);
+      else for (const [kk, v] of Object.entries(o)) if (!["hello", "hold", "bandwidth", "delay"].includes(kk)) err(`${p}.eigrp.interfaces.${k}.${kk}`, `node "${n.name}": unknown eigrp interface key "${kk}" (hello, hold, bandwidth, delay)`);
+        else if (!(Number.isInteger(v) && v >= 1)) err(`${p}.eigrp.interfaces.${k}.${kk}`, `node "${n.name}": ${kk} is a whole number (bandwidth in kbit/s, delay in microseconds)`);
+    }
+  }
 }
 function checkRip(n, p, err) {
   const r = n.rip, names = Object.keys(isObj(n.ifaces) ? n.ifaces : {});
@@ -735,6 +762,7 @@ export function validateSpec(spec) {
     checkRa(n, p, err);
     if (n.ospf !== undefined) checkOspf(n, p, err);
     if (n.bgp !== undefined) checkBgp(n, p, err);
+    if (n.eigrp !== undefined) checkEigrp(n, p, err);
     if (n.rip !== undefined) checkRip(n, p, err);
     if (n.ripng !== undefined) checkRipng(n, p, err);
     if (n.lldp !== undefined) checkLldp(n, p, err);
@@ -956,6 +984,10 @@ ACTIONS.ripRoute = {required: ["network"], run: (net, a) => {
   for (const n of net.nodes.values()) if (n.rip) { const r = n.rip.describe().find(x => x.network === a.network); routers[n.name] = r ? {metric: r.metric, nextHop: r.nextHop, type: r.type} : null; }
   return {t: net.time, routers};
 }};
+// A router's BGP neighbors and table: {t, asn, neighbors: [{ip, remoteAs, state, ...}], routes: [{prefix, from, best, valid, nextHop, asPath, origin, localPref, med}]}
+ACTIONS.bgpTable = {required: ["src"], run: (net, a) => { const n = net.node(a.src); return {t: net.time, asn: n.bgp ? n.bgp.asn : null, neighbors: n.bgp ? n.bgp.neighbors() : [], routes: n.bgp ? n.bgp.describe() : []}; }};
+// A router's EIGRP neighbors and topology table: {t, neighbors, topology: [{prefix, state, fd, paths: [{via, iface, metric, reported, successor, feasible}]}]}
+ACTIONS.eigrpTopology = {required: ["src"], run: (net, a) => { const n = net.node(a.src); return {t: net.time, neighbors: n.eigrp ? n.eigrp.neighbors() : [], topology: n.eigrp ? n.eigrp.topology() : []}; }};
 export function registerAction(name, def) { ACTIONS[name] = def; }
 
 export function validateActions(actions, spec = null) {

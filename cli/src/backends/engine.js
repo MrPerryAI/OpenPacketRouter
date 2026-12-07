@@ -190,6 +190,11 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     if (n.ripng) { const {networks, passive, timers, splitHorizon, triggered} = n.ripng;
       out.ripng = {networks: [...networks], ...(passive ? {passive: [...passive]} : {}), ...(timers ? {timers: {...timers}} : {}),
         ...(splitHorizon !== undefined ? {splitHorizon} : {}), ...(triggered !== undefined ? {triggered} : {})}; }
+    if (n.eigrp) {   // per-interface settings live on the interface (they can be typed before router eigrp); the rest under services
+      const {interfaces, ...rest} = JSON.parse(JSON.stringify(n.eigrp));
+      out.eigrp = rest;
+      for (const [ifn, o] of Object.entries(interfaces || {})) { const ifc = M.iface(m, ifn); if (o.bandwidth !== undefined) ifc["openpacketrouter:bandwidth"] = o.bandwidth; if (o.hello !== undefined || o.hold !== undefined) ifc["openpacketrouter:eigrp"] = {asn: n.eigrp.asn, ...(o.hello !== undefined ? {hello: o.hello} : {}), ...(o.hold !== undefined ? {hold: o.hold} : {})}; }
+    }
     if (n.bgp) out.bgp = JSON.parse(JSON.stringify({networks: [], ...n.bgp, neighbors: n.bgp.neighbors.map(x => ({...x}))}));
     if (n.ospf) {
       const o = M.ospf(m, true);
@@ -272,7 +277,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const old = out.nodes[i], name = M.hostname(m);
   const n = {name: device, kind: old.kind};
   if (name !== device) n.hostname = name;
-  for (const [k, v] of Object.entries(old)) if (!["name", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "ra", "slaac", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "acl", "nat", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "ra", "slaac", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "acl", "nat", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp"].includes(k)) n[k] = v;
   if (Object.keys(m[managementKey] || {}).length) n.management = clone(m[managementKey]);
   if (Object.hasOwn(m, startupKey)) n.startupConfig = clone(m[startupKey]);
   const ports = portsOf(spec, device), isPhysical = p => ports.includes(p) && !/^vlan\d+$/.test(p);   // (a switch's `ports` also lists its SVIs)
@@ -441,6 +446,14 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     if (s.rip && s.rip.networks.length) n.rip = JSON.parse(JSON.stringify(s.rip));
     if (s.ripng && s.ripng.networks.length) n.ripng = JSON.parse(JSON.stringify(s.ripng));
     if (s.bgp?.neighbors.length) n.bgp = clone(s.bgp);
+    if (s.eigrp && s.eigrp.networks.length) {
+      n.eigrp = clone(s.eigrp);
+      for (const [ifn, ifc] of Object.entries(ifs)) {
+        const o = {...(ifc["openpacketrouter:bandwidth"] !== undefined ? {bandwidth: ifc["openpacketrouter:bandwidth"]} : {}), ...(ifc["openpacketrouter:eigrp"]?.asn === s.eigrp.asn ? {hello: ifc["openpacketrouter:eigrp"].hello, hold: ifc["openpacketrouter:eigrp"].hold} : {})};
+        for (const k of Object.keys(o)) if (o[k] === undefined) delete o[k];
+        if (Object.keys(o).length) (n.eigrp.interfaces ||= {})[ifn] = o;
+      }
+    }
     const sides = {inside: [], outside: []};
     for (const [ifn, ifc] of Object.entries(ifs)) if (ifc["openpacketrouter:nat"]) sides[ifc["openpacketrouter:nat"]].push(ifn);
     if (s.nat || sides.inside.length || sides.outside.length) n.nat = {inside: sides.inside, outside: sides.outside, ...(s.nat ? JSON.parse(JSON.stringify(s.nat)) : {})};
@@ -531,6 +544,7 @@ function convergeTime(spec) {
   for (const n of spec.nodes || []) if (n.ripng) t = Math.max(t, 3 * (n.ripng.timers?.update ?? 30));
   // BGP: sessions open 1 s after start (a little later for each router) and exchange tables at once
   for (const n of spec.nodes || []) if (n.bgp) t = Math.max(t, 6 + (spec.nodes || []).length * 0.1);
+  for (const n of spec.nodes || []) if (n.eigrp) t = Math.max(t, 12);
   return t;
 }
 /** How long a running network needs after a device took a new configuration: as long as a fresh one, and an LLDP neighbour that is already running only speaks again after its interval. */
@@ -637,6 +651,7 @@ export function stateOf(net, device, spec, baseline = new Map()) {
     ...(n.v6 ? {addresses6: addresses6Of(n), routes6: routes6Of(n), slaac: n.v6.learned(), neighbors6: [...n.v6.cache].map(([ip, e]) => ({address: ip, mac: e.mac, interface: e.iface}))} : {}),
     ...(n.services.ntp ? {ntp: {stratum: n.services.ntp, requests: [...(n.ntpLog || [])]}} : {}),
     ...(n.services.syslog ? {syslog: [...(n.syslogLog || [])]} : {}),
+    ...(n.eigrp ? {eigrp: {asn: n.eigrp.asn, routerId: n.eigrp.routerId(), neighbors: n.eigrp.neighbors(), topology: n.eigrp.topology(), interfaces: n.eigrp.interfaces()}} : {}),
     ...(n.bgp ? {bgp: {asn: n.bgp.asn, routerId: n.bgp.routerId(), neighbors: n.bgp.neighbors(), routes: n.bgp.describe()}} : {}),
     leases: n.dhcpLeases ? [...n.dhcpLeases].map(([mac, ip]) => ({mac, ip})) : [],
   };
@@ -926,13 +941,14 @@ export function engineBackend(init, opts = {}) {
       return running.time;
     },
     /** Empty a learned table of one device: "arp", "mac", "nat" (translations), or "counters" (the whole network's frame counts). Returns how many entries went. */
-    clear(device, what) {
+    clear(device, what, arg) {
       const running = network();
       if (!running) throw new Error("The network has configuration errors");
       const n = running.node(device), stack = n.l3 || n;
       if (what === "arp") { const k = stack.arp?.size || 0; stack.arp?.clear(); stack.pending?.clear(); n.v6?.cache?.clear(); return k; }
       if (what === "mac") { if (n.kind !== "switch") throw new Error("Only a switch has a MAC address table"); const k = n.table.size; n.table.clear(); n.seen.clear(); return k; }
       if (what === "cdp" || what === "cdp-counters") { if (!n.cdp) throw new Error("CDP is not running on this device"); if (what === "cdp") { const k = n.cdp.neighbors().length; n.cdp.clearTable(); return k; } n.cdp.clearCounters(); return 1; }
+      if (what === "bgp") { if (!n.bgp) throw new Error("BGP is not running on this device"); const k = n.bgp.reset(arg === "*" ? null : arg); if (k === null) throw new Error(`No BGP neighbor ${arg}`); return k; }
       if (what === "nat") { if (!n.nat) throw new Error("NAT is not configured on this device"); const k = n.nat.table().length; n.nat.clear(); return k; }
       if (what === "counters") {   // the counters are the network's (the peer's "received" is this device's "sent"): remember where they stood instead of changing them
         let k = 0; for (const [key, v] of running.counters) if (key.startsWith(device + ":") || key.includes(">" + device + ":")) { baseline.set(key, v); k++; }

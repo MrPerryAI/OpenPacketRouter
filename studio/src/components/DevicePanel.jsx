@@ -38,6 +38,16 @@ function FeaturePanels({n, d}) {
     {d.ripng && <Section title="RIPng routes" head={["prefix", "next hop", "metric", "type", "iface"]} rows={d.ripng.map(r => [r.network, r.nextHop, r.metric, r.type, r.iface])} />}
     {d.rip && <Section title="RIP routes" head={["network", "next hop", "metric", "type", "iface"]} rows={d.rip.map(r => [r.network, r.nextHop, r.metric, r.type, r.iface])} />}
     {d.ospf && <OspfPanel d={d} />}
+    {d.eigrp && <>
+      <Section title={`EIGRP neighbors (AS ${d.eigrp.asn})`} head={["address", "iface", "hold (s)", "uptime (s)", "SRTT (ms)", "queued"]} rows={d.eigrp.neighbors.map(x => [x.address, x.iface, x.hold, x.uptime, x.srtt, x.queue])} />
+      <Section title="EIGRP topology" head={["prefix", "state", "feasible distance", "paths (metric / neighbor's metric)"]}
+        rows={d.eigrp.topology.map(t => [t.prefix, t.state === "A" ? "active" : "passive", t.fd ?? "inaccessible", t.paths.map(p => `${p.via ?? "connected"} (${p.metric}/${p.reported})${p.successor ? "" : p.feasible ? " feasible successor" : ""}`).join(", ")])} />
+    </>}
+    {d.bgp && <>
+      <Section title={`BGP neighbors (AS ${d.bgp.asn})`} head={["address", "AS", "state", "router ID", "received", "advertised"]} rows={d.bgp.neighbors.map(x => [x.ip, x.remoteAs, x.state, x.routerId || "", x.received, x.advertised])} />
+      <Section title="BGP table" head={["", "prefix", "from", "next hop", "AS path", "local pref", "MED"]}
+        rows={d.bgp.routes.map(r => [(r.valid ? "*" : " ") + (r.best ? ">" : " "), r.prefix, r.from, r.nextHop, r.asPath || "(local)", r.localPref, r.med])} />
+    </>}
     {d.nat && <Section title="NAT translations" head={["proto", "inside global", "inside local", "outside global", "left"]}
       rows={d.nat.map(x => [x.proto, x.insideGlobal, x.insideLocal, x.outsideGlobal, x.static ? "static" : x.secondsLeft === undefined ? "" : `${x.secondsLeft} s`])} />}
     {n.acl && n.acl.lists && Object.entries(n.acl.lists).map(([name, rules]) => {

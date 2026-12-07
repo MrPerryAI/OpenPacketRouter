@@ -9,6 +9,7 @@
 #   validate/docker/run.sh dhcp       # just the DHCP check (dnsmasq + udhcpc)
 #   validate/docker/run.sh ospf       # just the OSPFv2 check (FRRouting ospfd)
 #   validate/docker/run.sh bgp        # just the BGP-4 check (FRRouting bgpd)
+#   validate/docker/run.sh eigrp      # just the EIGRP check (FRRouting eigrpd)
 #   validate/docker/run.sh lldp       # just the LLDP check (lldpd)
 #   validate/docker/run.sh vrrp       # just the VRRP check (keepalived)
 #   validate/docker/run.sh rip        # just the RIPv2 check (FRRouting ripd)
@@ -44,6 +45,7 @@ lldp='python3 validate/lldp/run_kernel_lldp.py'
 aging='python3 validate/aging/run_kernel_aging.py'
 rip='python3 validate/rip/run_kernel_rip.py'
 bgp='python3 validate/bgp/run_kernel_bgp.py'
+eigrp='python3 validate/eigrp/run_kernel_eigrp.py'
 tcn='python3 validate/tcn/run_kernel_tcn.py'
 acl='python3 validate/acl/run_kernel_acl.py'
 lacp='python3 validate/lacp/run_kernel_lacp.py'
@@ -70,6 +72,7 @@ case "${1:-all}" in
   aging) cmd="$aging" ;;
   rip)   cmd="$rip" ;;
   bgp)   cmd="$bgp" ;;
+  eigrp) cmd="$eigrp" ;;
   tcn)   cmd="$tcn" ;;
   acl)   cmd="$acl" ;;
   lacp)  cmd="$lacp" ;;
@@ -79,14 +82,14 @@ case "${1:-all}" in
   ripng) cmd="$ripng" ;;
   frrstatic) cmd="$frrstatic" ;;
   vrrp)  cmd="$vrrp" ;;
-  all)   cmd="set -e; $l3; $l2; $links; $dhcp; $tcp; $cli; $intervlan; $ospf; $lldp; $aging; $rip; $bgp; $tcn; $acl; $lacp; $nat; $span; $ipv6; $services; $vrrp; $ripng; $frrstatic; ($storm)" ;;
+  all)   cmd="set -e; $l3; $l2; $links; $dhcp; $tcp; $cli; $intervlan; $ospf; $lldp; $aging; $rip; $bgp; $eigrp; $tcn; $acl; $lacp; $nat; $span; $ipv6; $services; $vrrp; $ripng; $frrstatic; ($storm)" ;;
   full)  cmd="$full" ;;
   --)    shift; cmd="$*" ;;
-  *)     echo "usage: $0 [l3|l2|links|dhcp|tcp|cli|intervlan|ospf|lldp|aging|rip|bgp|tcn|acl|lacp|nat|span|services|vrrp|ripng|frrstatic|storm|all|full|-- CMD...]" >&2; exit 2 ;;
+  *)     echo "usage: $0 [l3|l2|links|dhcp|tcp|cli|intervlan|ospf|lldp|aging|rip|bgp|eigrp|tcn|acl|lacp|nat|span|services|vrrp|ripng|frrstatic|storm|all|full|-- CMD...]" >&2; exit 2 ;;
 esac
 
 # --privileged: namespaces, veth, bridges, qdiscs and sysctls need CAP_SYS_ADMIN/CAP_NET_ADMIN.
 # --rm: nothing persists; every run starts clean. PYTHONDONTWRITEBYTECODE keeps root-owned
 # __pycache__ files out of the bind-mounted checkout.
-exec docker run --rm --privileged -e PYTHONDONTWRITEBYTECODE=1 -e GITHUB_ACTIONS -e OSPF_RENDER -e RIP_RENDER -e RIPNG_RENDER -e VRRP_RENDER -e IPV6_RENDER -e BGP_RENDER \
+exec docker run --rm --privileged -e PYTHONDONTWRITEBYTECODE=1 -e GITHUB_ACTIONS -e OSPF_RENDER -e RIP_RENDER -e RIPNG_RENDER -e VRRP_RENDER -e IPV6_RENDER -e BGP_RENDER -e EIGRP_RENDER \
   -v "$ROOT":/repo -w /repo "$IMAGE" bash -c "$cmd"

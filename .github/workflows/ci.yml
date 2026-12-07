@@ -183,6 +183,17 @@ jobs:
           validate/docker/run.sh bgp
           # same comparison, but bgpd's config comes only from the device CLI's FRR rendering
           BGP_RENDER=cli validate/docker/run.sh bgp
+      - name: EIGRP vs FRRouting eigrpd (neighbors, topology table, kernel routes)
+        if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
+        # Runs in the project's privileged container (validate/docker/Dockerfile has frr), like `run.sh eigrp` locally.
+        run: |
+          # Same AppArmor handling as the BGP step: a host "eigrpd" profile would deny its pid lock file in our per-router dirs.
+          sudo aa-status 2>/dev/null | grep -iE 'frr|eigrpd|zebra' || true
+          f=$(grep -lE '^ *profile +eigrpd\b' /etc/apparmor.d/* 2>/dev/null | head -1)
+          if [ -n "$f" ]; then echo "unloading AppArmor profile $f"; sudo apparmor_parser -R "$f"; fi
+          validate/docker/run.sh eigrp
+          # same comparison, but eigrpd's config comes only from the device CLI's FRR rendering
+          EIGRP_RENDER=cli validate/docker/run.sh eigrp
       - name: LLDP vs lldpd (neighbor tables, LLDPDU contents and counts on every cable)
         if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
         # Runs in the project's privileged container (validate/docker/Dockerfile has lldpd), like `run.sh lldp` locally.
