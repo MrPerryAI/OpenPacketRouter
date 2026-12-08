@@ -22,15 +22,20 @@ def http(c):
 
 
 def dialog(c):
-    """The same bytes as engine/src/tcp.js dialogServer: a banner, "+OK n" for each line, "+OK bye" and close for QUIT."""
+    """The same bytes as engine/src/stream.js dialogServer: a banner, "+OK n" for each line, "+OK bye" and close for QUIT."""
+    c.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
     c.sendall(b"+OK ready\r\n"); n = 0; rx = b""
     while True:
         d = c.recv(65535)
         if not d: break
+        c.setsockopt(socket.IPPROTO_TCP, socket.TCP_QUICKACK, 1)
         rx += d
         while b"\r\n" in rx:
             line, rx = rx.split(b"\r\n", 1)
-            if line.upper().startswith(b"QUIT"): c.sendall(b"+OK bye\r\n"); c.close(); return
+            if line.split(b" ", 1)[0].upper() == b"QUIT":
+                c.sendall(b"+OK bye\r\n")
+                c.close()
+                return
             n += 1; c.sendall(f"+OK {n}\r\n".encode())
     c.close()
 

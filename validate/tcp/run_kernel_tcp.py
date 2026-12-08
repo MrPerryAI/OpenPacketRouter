@@ -104,7 +104,7 @@ def comparable(r, name=None):
 
 def main():
     if os.geteuid() != 0 or not shutil.which("unshare") or not shutil.which("ip"):
-        print("Needs root, `unshare` and iproute2. Skipping."); return 0
+        print("Needs root, `unshare` and iproute2."); return 1
     proc = subprocess.run(["unshare", "-n", "-m", sys.executable, __file__, "--inner"], capture_output=True, text=True, timeout=600)
     if proc.returncode:
         print("kernel side failed:\n" + proc.stderr[-3000:]); l3.gh_note("error", "TCP kernel side failed", proc.stderr[-6000:]); return 1
@@ -112,7 +112,7 @@ def main():
     rows, detail = [], {}
     for name in SPECS:
         eng = json.loads(l3.sh("node", str(ROOT / "engine" / "tools" / "run_spec.mjs"), str(HERE / f"{name}.json"), str(HERE / f"{name}.actions.json")))
-        for e, k in zip(eng, kern[name]):
+        for e, k in zip(eng, kern[name], strict=True):
             a = e["action"]; same = comparable(e["result"], name) == comparable(k["result"], name)
             keys = sorted(set(e["frames"]) | set(k["frames"]))
             fd = {key: (e["frames"].get(key, 0), k["frames"].get(key, 0)) for key in keys if e["frames"].get(key, 0) != k["frames"].get(key, 0)}

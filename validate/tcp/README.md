@@ -50,3 +50,5 @@ For `tcp-loss`, `tcp-http`, `tcp-http-big` and `tcp-window` the two directions o
 Output: `results.md` and `mismatches.json` here.
 
 **FIN behind a gap (engine-only, no Linux case yet).** When data is lost and the application closes, the engine keeps a FIN that arrives behind the gap instead of accepting it, so the sender resends at 3 s (`engine/test/tcp.test.js`, the fast-retransmit timing test). No `validate/tcp` case covers this yet: `tcp-fastrx` closes only after recovery, and `tcp-close` drops the FIN itself, not data before it.
+
+The `tcp-dialog` case checks a server banner, multiple alternating commands and replies, and shutdown after QUIT. Both Linux sockets request immediate acknowledgments so the comparison can use exact ordered segment lists in each direction, as well as per-cable frame counts. Linux still performs its own handshake, segmentation, ACKs and FIN exchange.

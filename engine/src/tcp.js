@@ -26,7 +26,7 @@
 import {resolve} from "./apps.js";
 import {credentialDigest, lineCredential, managementPort, matchesCredential, remoteLine} from "./management.js";
 
-const seg = (conn, flags, len = 0, extra = {}) => { conn.ackPending = false; return conn.node.sendIp({src: conn.laddr, dst: conn.raddr, ttl: 64, proto: "tcp",
+const seg = (conn, flags, len = 0, extra = {}) => { conn.ackPending = null; return conn.node.sendIp({src: conn.laddr, dst: conn.raddr, ttl: 64, proto: "tcp",
   tcp: {sport: conn.lport, dport: conn.rport, flags, seq: conn.snd, ack: conn.rcv, len, ...(conn.rcap ? {win: advWindow(conn)} : {}), ...extra}}); };
 
 // Interactive streams (stream.js, `conn.stream`): Linux acknowledges the first data it receives at once, but once the application has sent data
@@ -34,9 +34,12 @@ const seg = (conn, flags, len = 0, extra = {}) => { conn.ackPending = false; ret
 // that the next data segment or the FIN carries it. The timer firing ends ping-pong mode.
 const ATO = 0.04;
 function ackData(conn) {
-  if (!conn.stream || !conn.pingpong) return seg(conn, "A");
-  conn.ackPending = true;
-  conn.node.net._after(ATO, () => { if (conn.ackPending && !conn.dead) { conn.pingpong = false; seg(conn, "A"); } }, true);
+  if (!conn.stream || conn.streamQuickAck || !conn.pingpong) return seg(conn, "A");
+  if (conn.ackPending) return;
+  const pending = conn.ackPending = {};
+  conn.node.net._after(ATO, () => {
+    if (conn.ackPending === pending && !conn.dead) { conn.pingpong = false; seg(conn, "A"); }
+  }, true);
 }
 
 export const MSS = 1448, RTO = 0.2, MAX_WRITE = 10 * MSS;
@@ -48,35 +51,33 @@ const advWindow = conn => { const free = Math.min(conn.rcap - conn.rbuf, SLOW_WN
 
 /** Queue `total` bytes and send what the peer's advertised window allows. */
 function sendData(conn, total, payload) {
-  const queued = (conn.pend || 0) > 0 && typeof conn.ppay === "string" && typeof payload === "string";   // a second text write while the first waits for window: keep both, in order
+  if (!total) return;
+  (conn.writes ||= []).push({remaining: total, offset: 0, payload});
   conn.pend = (conn.pend || 0) + total;
-  if (payload !== undefined) { conn.ppay = queued ? conn.ppay.slice(conn.poff) + payload : payload; conn.poff = 0; }
   pump(conn);
 }
 function pump(conn) {
   conn.unacked ||= []; conn.una ??= conn.snd; const wasEmpty = !conn.unacked.length;
   while (conn.pend > 0) {
-    const n = Math.min(MSS, conn.pend);
+    const write = conn.writes[0];
+    const n = Math.min(MSS, write.remaining);
     if (conn.pwnd !== undefined && conn.snd - conn.una + n > conn.pwnd) break;   // the window is full: wait for an update
     conn.pend -= n;
     // Linux sets PSH on the last segment of a write and, while the peer's largest window is known, whenever more than half of
     // that window has been written since the last PSH (tcp_sendmsg's forced_push).
     conn.pushed ??= conn.snd;
     const forced = conn.maxw !== undefined && conn.snd + n - conn.pushed > Math.floor(conn.maxw / 2);
-    const flags = conn.pend && !forced ? "A" : "PA"; if (flags === "PA") conn.pushed = conn.snd + n;
-    let data;
-    if (typeof conn.ppay === "string") {
-      data = conn.ppay.slice(conn.poff, conn.poff + n);
-      conn.poff += n;
-    } else if (!conn.pend) {
-      // A BGP message rides on the last segment of the write.
-      data = conn.ppay;
-      conn.ppay = undefined;
-    }
+    write.remaining -= n;
+    const flags = write.remaining && !forced ? "A" : "PA";
+    if (flags === "PA") conn.pushed = conn.snd + n;
+    const data = typeof write.payload === "string" ? write.payload.slice(write.offset, write.offset + n)
+      : write.remaining ? undefined : write.payload;
+    write.offset += n;
+    if (!write.remaining) conn.writes.shift();
     if (conn.stream && conn.node.net.time - conn.lrcv < ATO) conn.pingpong = true;   // data sent right after data was received
     seg(conn, flags, n, data === undefined ? {} : {data}); conn.unacked.push({seq: conn.snd, len: n, end: conn.snd + n, flags, data}); conn.snd += n;
   }
-  if (conn.finQueued && !conn.finSent && conn.pend <= 0) {        // close(): the FIN goes out behind the last data and is retransmitted like data
+  if (conn.finQueued && !conn.finSent && !conn.pend) {        // close(): the FIN goes out behind the last data and is retransmitted like data
     conn.finSent = true; seg(conn, "FA"); conn.unacked.push({seq: conn.snd, len: 0, end: conn.snd + 1, flags: "FA"}); conn.snd += 1;
   }
   // Linux arms the retransmission timer only when nothing was in flight: a new segment or the FIN does not restart the backoff
@@ -148,7 +149,7 @@ function drop(conn) { conn.dead = true; table(conn.node).delete(key(conn.lport, 
 export function tcpInput(node, p) {
   const t = p.tcp, conn = table(node).get(key(t.dport, p.src, t.sport));
   if (conn) return onSegment(conn, t);
-  const app = (node.tcpApps && node.tcpApps.get(t.dport)) || node.net.streamServices?.(node, t.dport);   // streamServices: the line-protocol services of stream.js
+  const app = node.tcpApps?.get(t.dport) || node.net.streamServices?.(node, t.dport);
   if (t.flags === "S" && app) {                                      // an in-engine application (BGP): it decides whether to accept
     const c = newConn(node, p.dst, t.dport, p.src, t.sport, "SYN_RCVD");
     c.rcv = t.seq + 1;
@@ -216,7 +217,7 @@ function receiveLimited(conn, len) {
   });
 }
 function newConn(node, laddr, lport, raddr, rport, state) {
-  const c = {node, laddr, lport, raddr, rport, state, snd: 1000, rcv: 0, dead: false, lrcv: node.net.time};
+  const c = {node, laddr, lport, raddr, rport, state, snd: 1000, rcv: 0, dead: false};
   table(node).set(key(lport, raddr, rport), c); return c;
 }
 
@@ -229,9 +230,18 @@ function deliver(conn, t) {
 }
 /** The peer's FIN was accepted in order (rcv already counts it). */
 function finish(conn) {
-  if (conn.state === "ESTABLISHED") {          // the peer closed first: the app sees EOF and closes at once, so our ACK
+  if (conn.state === "ESTABLISHED" && conn.stream) {
+    setState(conn, "LAST_ACK");
+    conn.finQueued = true;
+    pump(conn);
+  } else if (conn.state === "ESTABLISHED") {          // the peer closed first: the app sees EOF and closes at once, so our ACK
     setState(conn, "LAST_ACK"); seg(conn, "FA"); conn.snd += 1;                 // rides on our own FIN (Linux does not ACK a FIN on its own here)
-  } else { seg(conn, "A"); setState(conn, "TIME_WAIT"); drop(conn); }       // our FIN was already out
+  } else {
+    seg(conn, "A");
+    setState(conn, "TIME_WAIT");
+    if (conn.stream) conn.node.net._after(60, () => { if (!conn.dead) drop(conn); }, true);
+    else drop(conn);
+  }       // our FIN was already out
 }
 function onSegment(conn, t) {
   const f = t.flags;
@@ -242,6 +252,7 @@ function onSegment(conn, t) {
       if (f === "SA") { conn.pwnd = t.win; conn.maxw = t.win; conn.rcv = t.seq + 1; conn.snd += 1; conn.rtoGen = (conn.rtoGen || 0) + 1; setState(conn, "ESTABLISHED"); seg(conn, "A"); conn.onEvent && conn.onEvent("connected"); }
       return;
     case "SYN_RCVD":
+      if (f === "S") return seg(conn, "SA");
       if (f === "A") { conn.snd += 1; setState(conn, "ESTABLISHED"); if (conn.server === "slow") slowReader(conn); if (conn.onEvent) conn.onEvent("connected"); }
       return;
     case "ESTABLISHED": case "FIN_WAIT_1": case "FIN_WAIT_2": {
@@ -282,7 +293,14 @@ function onSegment(conn, t) {
       return;
     }
     case "LAST_ACK":
+      if (conn.stream && f.includes("A")) {
+        onAck(conn, t.ack, t.win, f === "A" && t.len === 0);
+        if (!conn.finSent || conn.unacked.length) return;
+      }
       if (f === "A") { setState(conn, "CLOSED"); drop(conn); }
+      return;
+    case "TIME_WAIT":
+      if (f.includes("F")) seg(conn, "A");
       return;
   }
 }
@@ -431,11 +449,11 @@ export function managementAction(net, a) {
 // ---- API for in-engine applications that keep a connection (BGP) -------------------------------------------------
 /** Listen on `port`: accept(conn) is called for every SYN, sets conn.onEvent and returns true to answer SYN+ACK (false: RST). */
 export function tcpListen(node, port, accept) { (node.tcpApps ||= new Map()).set(port, accept); }
-/** Open a connection from `laddr` (or the route's address) to dst:port; returns the connection, or null without a route.
+/** Open a connection from the route's address to dst:port; returns the connection, or null without a route.
  *  conn.onEvent(ev, n, data): "connected", "data", "eof", "reset", "refused", "icmp". SYN retransmits like Linux (1, 2, 4 s). */
-export function tcpConnect(node, dst, port, onEvent) {
+export function tcpConnect(node, dst, port, onEvent, source = {}) {
   const route = node.route(dst); if (!route) return null;
-  const conn = newConn(node, node.ifaces[route.iface].ip, node.nextPort++, dst, port, "SYN_SENT");
+  const conn = newConn(node, source.address ?? node.ifaces[route.iface].ip, source.port ?? node.nextPort++, dst, port, "SYN_SENT");
   conn.onEvent = onEvent;
   const syn = (rto, gen) => {
     if (conn.dead || conn.state !== "SYN_SENT" || gen !== conn.rtoGen) return;
