@@ -1,6 +1,6 @@
 {
   "feature": "wireless",
-  "about": "Configure a wireless station or access point. Use double quotes around SSIDs and passphrases that contain spaces.",
+  "about": "Configure wireless stations, access points and WLAN controllers. Use double quotes around SSIDs and passphrases that contain spaces.",
   "commands": [
     {
       "modes": [
@@ -280,7 +280,7 @@
       "syntax": "no wlan ssid",
       "handler": "wlan.no-ssid",
       "help": {
-        "ssid": "Remove this access point\u2019s network"
+        "ssid": "Remove this access point’s network"
       }
     },
     {
@@ -332,7 +332,7 @@
       "syntax": "no wifi range",
       "handler": "wireless.no-range",
       "help": {
-        "range": "Use the access point\u2019s radio range"
+        "range": "Use the access point’s radio range"
       }
     },
     {
@@ -359,6 +359,310 @@
       "handler": "wireless.no-position",
       "help": {
         "position": "Clear the device coordinates"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "server"
+      ],
+      "models": [
+        "WLC"
+      ],
+      "syntax": "wlc",
+      "handler": "wlc.init",
+      "help": {
+        "wlc": "Initialize an empty WLAN list"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "server"
+      ],
+      "models": [
+        "WLC"
+      ],
+      "syntax": "wlan ID ssid NAME",
+      "handler": "wlc.ssid",
+      "help": {
+        "wlan": "WLAN settings",
+        "ID": "WLAN ID from 1 to 16",
+        "ssid": "Set the network name",
+        "NAME": "SSID, 1 to 32 bytes"
+      },
+      "args": {
+        "ID": "uint:1-16",
+        "NAME": "wireless-text"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "server"
+      ],
+      "models": [
+        "WLC"
+      ],
+      "syntax": "wlan ID security open",
+      "handler": "wlc.security",
+      "help": {
+        "security": "Set WLAN security",
+        "open": "Allow association without a passphrase"
+      },
+      "args": {
+        "ID": "uint:1-16"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "server"
+      ],
+      "models": [
+        "WLC"
+      ],
+      "syntax": "wlan ID security wpa2-psk PASSPHRASE",
+      "handler": "wlc.security",
+      "help": {
+        "wpa2-psk": "Require a shared passphrase",
+        "PASSPHRASE": "8 to 63 printable ASCII characters"
+      },
+      "args": {
+        "ID": "uint:1-16",
+        "PASSPHRASE": "wireless-text"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "server"
+      ],
+      "models": [
+        "WLC"
+      ],
+      "syntax": "wlan ID vlan VLAN",
+      "handler": "wlc.vlan",
+      "help": {
+        "vlan": "Tag traffic on the access point uplink",
+        "VLAN": "VLAN number"
+      },
+      "args": {
+        "ID": "uint:1-16",
+        "VLAN": "uint:1-4094"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "server"
+      ],
+      "models": [
+        "WLC"
+      ],
+      "syntax": "no wlan ID vlan",
+      "handler": "wlc.no-vlan",
+      "help": {
+        "vlan": "Send traffic untagged on the access point uplink"
+      },
+      "args": {
+        "ID": "uint:1-16"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "server"
+      ],
+      "models": [
+        "WLC"
+      ],
+      "syntax": "wlan ID disable",
+      "handler": "wlc.enabled:off",
+      "help": {
+        "disable": "Stop serving this WLAN"
+      },
+      "args": {
+        "ID": "uint:1-16"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "server"
+      ],
+      "models": [
+        "WLC"
+      ],
+      "syntax": "no wlan ID disable",
+      "handler": "wlc.enabled:on",
+      "help": {
+        "disable": "Serve this WLAN"
+      },
+      "args": {
+        "ID": "uint:1-16"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "server"
+      ],
+      "models": [
+        "WLC"
+      ],
+      "syntax": "wlan ID hidden",
+      "handler": "wlc.hidden:on",
+      "help": {
+        "hidden": "Omit the SSID from beacons"
+      },
+      "args": {
+        "ID": "uint:1-16"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "server"
+      ],
+      "models": [
+        "WLC"
+      ],
+      "syntax": "no wlan ID hidden",
+      "handler": "wlc.hidden:off",
+      "help": {
+        "hidden": "Include the SSID in beacons"
+      },
+      "args": {
+        "ID": "uint:1-16"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "server"
+      ],
+      "models": [
+        "WLC"
+      ],
+      "syntax": "no wlan ID",
+      "handler": "wlc.remove",
+      "help": {
+        "wlan": "Remove a WLAN",
+        "ID": "WLAN ID to remove"
+      },
+      "args": {
+        "ID": "uint:1-16"
+      }
+    },
+    {
+      "modes": [
+        "exec",
+        "priv"
+      ],
+      "kinds": [
+        "server"
+      ],
+      "models": [
+        "WLC"
+      ],
+      "syntax": "show wlc wlans",
+      "handler": "show.wlc-wlans",
+      "help": {
+        "wlc": "WLAN controller status",
+        "wlans": "List configured WLANs and client counts"
+      }
+    },
+    {
+      "modes": [
+        "exec",
+        "priv"
+      ],
+      "kinds": [
+        "server"
+      ],
+      "models": [
+        "WLC"
+      ],
+      "syntax": "show wlc aps",
+      "handler": "show.wlc-aps",
+      "help": {
+        "aps": "List access points and their join state"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "host"
+      ],
+      "models": [
+        "LAP"
+      ],
+      "syntax": "controller ADDRESS",
+      "handler": "controller.set",
+      "help": {
+        "controller": "Set the WLAN controller address",
+        "ADDRESS": "Controller IPv4 address"
+      },
+      "args": {
+        "ADDRESS": "ipv4-address"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "host"
+      ],
+      "models": [
+        "LAP"
+      ],
+      "syntax": "no controller",
+      "handler": "controller.remove",
+      "help": {
+        "controller": "Clear the WLAN controller address"
+      }
+    },
+    {
+      "modes": [
+        "exec",
+        "priv"
+      ],
+      "kinds": [
+        "host"
+      ],
+      "models": [
+        "LAP"
+      ],
+      "syntax": "show controller",
+      "handler": "show.controller",
+      "help": {
+        "controller": "Show the controller address and join state"
       }
     }
   ]

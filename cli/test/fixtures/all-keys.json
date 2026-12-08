@@ -4,6 +4,8 @@
  "about": "Test fixture: every node key at least once, so the CLI round trip covers all of them.",
  "nodes": [
     {"name": "AP1", "kind": "host", "model": "AP", "wlan": {"ssid": "Room | 2", "channel": 48, "security": {"wpa2psk": "let me in"}, "hidden": false, "vlan": 10}, "range": 35.5, "pos": [10, -22.5]},
+    {"name": "WLC1", "kind": "server", "model": "WLC", "ifaces": {"GigabitEthernet0": "10.25.0.2/24"}, "wlc": {"wlans": {"1": {"ssid": "Staff | 1", "security": {"wpa2psk": "let me in"}, "vlan": 20, "hidden": true, "enabled": false}, "16": {"ssid": "Guest", "security": "open", "hidden": false, "enabled": true}}}},
+    {"name": "LAP1", "kind": "host", "model": "LAP", "ifaces": {"Ethernet0": "dhcp"}, "controller": "10.25.0.2", "range": 35, "pos": [0, 1]},
     {"name": "Station", "kind": "host", "wifi": {"ssid": "Room | 2", "psk": "let me in"}, "ifaces": {"Wlan0": "dhcp"}, "range": 40},
   {
    "name": "SW",

@@ -79,6 +79,9 @@ export const MODELS = {
   WPC: {kind: "host", title: "Wireless PC", about: "One wireless network interface.", autoMdix: false, groups: [RADIO_NIC]},
   WLAPTOP: {kind: "host", title: "Wireless laptop", about: "One wireless network interface.", autoMdix: false, groups: [RADIO_NIC]},
   AP: {kind: "host", title: "Access point", about: "One radio and one Ethernet uplink.", autoMdix: true, groups: [AP_ETHERNET, RADIO_NIC]},
+  LAP: {kind: "host", title: "Lightweight access point", about: "One radio and one Ethernet uplink. Gets its WLANs from a controller.", autoMdix: true, groups: [AP_ETHERNET, RADIO_NIC]},
+  WLC: {kind: "server", title: "Wireless LAN controller", about: "Manages WLANs on lightweight access points.", autoMdix: true,
+    groups: [{type: "GigabitEthernet", prefix: "", first: 0, count: 1, media: "copper", speed: 1000, role: "nic"}]},
   "IP-PHONE": {
     kind: "host", title: "IP phone", autoMdix: true, phone: true,
     about: "A desk IP phone (teaching model): FastEthernet0 goes to the switch, FastEthernet1 to a PC behind it. It learns its voice VLAN from the switch's CDP, gets an address by DHCP in that VLAN, and passes the PC's traffic through untagged. It registers no calls; it models the network side only.",

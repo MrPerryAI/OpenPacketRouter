@@ -66,11 +66,11 @@ This is the first public beta. It is meant for trying in a class or a home lab, 
 - Routing: static and default routes, inter-VLAN routing (router on a stick and layer 3 switch), RIP, RIPng, OSPFv2 with several areas, VRRP.
 - Services: DHCP and relay, DNS, NAT and PAT, access lists, NTP, syslog, SSH, IPv6 addressing and autoconfiguration.
 - Wireless: access points, wireless PCs and laptops, a home wireless router, open and WPA2-personal networks, with the 802.11 association and handshake frames visible in Simulation.
-- A CCNA lab set in order of the three courses (Introduction to Networks, Switching, Routing and Wireless Essentials, Enterprise Networking, Security and Automation). Each lab has a start project, a guide with numbered tasks and checks, and an answer file. See [docs/labs/](docs/labs/README.md). Every answer is tested: a test applies it and checks the pings and show output the guide lists.
+- 35 CCNA labs in order of the three courses (Introduction to Networks, Switching, Routing and Wireless Essentials, Enterprise Networking, Security and Automation). Each lab has a start project, a guide with numbered tasks and checks, and an answer file. See [docs/labs/](docs/labs/README.md). Every answer is tested: a test applies it and checks the pings and show output the guide lists.
 
 **Known gaps**
 
-- No BGP, EIGRP or OSPFv3. No HSRP (VRRP is there). No TFTP. Wireless is a teaching model: it follows the 802.11 frame formats and published test vectors but is not compared with hostapd, because the validation container has no wireless simulation module. No WPA2-Enterprise or wireless controller yet.
+- No BGP, EIGRP or OSPFv3. No HSRP (VRRP is there). No TFTP. Wireless is a teaching model: it follows the 802.11 frame formats and published test vectors but is not compared with hostapd, because the validation container has no wireless simulation module. The wireless LAN controller supports open and WPA2-personal WLANs. WPA2-Enterprise is still missing.
 - Cisco-only behaviour (hardware port names, DTP, PVST+, port security, DHCP snooping) follows documented device behaviour but has no Linux equivalent to compare with. The guides say so where it applies.
 - Desktop builds are not signed. macOS and Windows warn on first start; see [desktop/README.md](desktop/README.md).
 - Random link loss and a few advanced IPv6 router advertisement details are not modelled. [docs/STATUS.md](docs/STATUS.md) has the full list.

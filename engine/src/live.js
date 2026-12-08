@@ -21,9 +21,9 @@ import {reshape, retune} from "./liveshape.js";
 
 const canon = v => Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canon(v[k])])) : v;
 const same = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));   // key order is not a change
-/** Configuration that needs a device swap. File storage and the TFTP service can change on a running device. */
+/** Configuration that needs a device swap. File storage, TFTP and controller settings can change on a running device. */
 const core = n => {
-  const {startupConfig, flash, hostname, management, descriptions, about, shutdown, pos, services, ...rest} = n;
+  const {startupConfig, flash, hostname, management, descriptions, about, shutdown, pos, wlc, controller, services, ...rest} = n;
   const {tftp, ...otherServices} = services || {};
   return {...rest, ...(Object.keys(otherServices).length ? {services: otherServices} : {})};
 };
@@ -52,7 +52,8 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
   before.nodes.forEach((n, i) => {
     const now = spec.nodes[i];
     if (!same(core(n), core(now))) changed.add(n.name);
-    else if (!same(n.shutdown || [], now.shutdown || []) || !same(n.management ?? null, now.management ?? null)) light.add(n.name);
+    else if (!same(n.shutdown || [], now.shutdown || []) || !same(n.management ?? null, now.management ?? null) ||
+      !same(n.wlc, now.wlc) || n.controller !== now.controller) light.add(n.name);
   });
   const retuned = [];   // cables that stay but whose settings changed: applied to the cable in place, the devices at its ends keep running
   for (let j = 0; j < before.links.length; j++) {
@@ -103,7 +104,7 @@ function swap(net, template, name, spec) {
 
   next.net = net;
   for (const unit of [next.stp, next.guard, next.dtp, next.cdp, next.ospf, next.rip, next.ripng, next.vrrp, next.lldp, ...(next.channels?.values() || [])]) if (unit) unit.net = net;
-  for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent) iface.mac = old.ifaces[iface.name]?.mac || net._mac();
+  for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent) iface.mac = (old.ifaces[iface.name]?.bssBlock === iface.bssBlock && old.ifaces[iface.name]?.mac) || net._mac(iface.bssBlock);
   for (const iface of Object.values(next.ifaces)) if (iface.parent) iface.mac = next.ifaces[iface.parent].mac;
   if (next.stp && !config.stp.mac) next.stp.mac = old.stp && !net.spec.nodes[index].stp?.mac ? old.stp.mac : net._mac();
   if (next.l3) {

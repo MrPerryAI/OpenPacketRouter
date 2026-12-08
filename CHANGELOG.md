@@ -18,6 +18,8 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - README has a Beta section (what works, known gaps, how to report problems); `docs/release-notes-beta.md` is the draft release notes. Desktop packaging: `npm --prefix desktop run dist` builds macOS, Windows and Linux installers; Windows also gets a zip and Linux an x64 and arm64 AppImage.
 ### Wireless
 
+- Added wireless LAN controllers and lightweight access points, with UDP join and echo messages in Studio, open and WPA2-personal WLANs, and client counts per WLAN. The CCNA lab `srwe-16-wlc-wlans` covers setup and verification from the device consoles.
+
 - Added open and WPA2-PSK wireless networks, DHCP and IP traffic over the AP bridge, optional VLAN tagging, and 802.11 frames in Studio. Hosts with wireless adapters have a Wireless tool on the Desktop. The WPA2 lab demonstrates a successful connection and a wrong passphrase.
 - New CCNA lab srwe-15-wireless-lan (SRWE: join a laptop to a WPA2 wireless network), built through tools/ccna-labs with a start project and an answer.
 - Access points have a Wireless tab in their device window for SSID, channel, WPA2 passphrase and VLAN, and list the stations that have chosen their network. Their Physical tab has a front panel with the Ethernet socket and a radio light with the station count.
