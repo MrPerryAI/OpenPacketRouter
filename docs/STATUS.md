@@ -1,6 +1,6 @@
 # Project status and hand-off
 
-*Last updated 7 Dec 2026. Read this first in a new session. CLAUDE.md has the rules; this file has the state.*
+*Last updated 8 Dec 2026. Read this first in a new session. CLAUDE.md has the rules; this file has the state.*
 
 ## Direction
 
@@ -10,7 +10,7 @@
 
 ## Beta (9 Dec 2026)
 
-- **Labs:** 34 CCNA-order labs (`tools/ccna-labs/`, generated into `examples/` and `docs/labs/`; plan and to-do list in `docs/ccna-lab-plan.md`). Each answer is applied and checked by `cli/test/ccna-labs.test.js`. After editing a lab definition, run `node tools/gen-ccna-labs.mjs` (and `node cli/tools/gen-commands.mjs`).
+- **Labs:** 35 CCNA-order labs (`tools/ccna-labs/`, generated into `examples/` and `docs/labs/`; plan and to-do list in `docs/ccna-lab-plan.md`). Each answer is applied and checked by `cli/test/ccna-labs.test.js`. After editing a lab definition, run `node tools/gen-ccna-labs.mjs` (and `node cli/tools/gen-commands.mjs`).
 - **Desktop builds:** `npm --prefix desktop run dist` (macOS dmg arm64 and x64, Windows NSIS and zip, Linux AppImage x64 and arm64 and a deb). electron-builder cross-builds Windows from macOS without Wine. Builds are unsigned; the owner publishes.
 - **Beta text:** README "Beta" section and `docs/release-notes-beta.md` list what works and the known gaps; update both when a track merges (HSRP, wireless, TFTP, BGP, EIGRP).
 - **Found while writing labs (branch beta/fixes):** a shut switch port now drops carrier on both ends, so the peer's spanning tree and LACP see it go down (was: BPDUs and LACPDUs kept crossing); a syslog datagram forwarded by a device carries the device's own date and time like its local log (was: simulation uptime on 1 Jan); `ntp query ADDRESS` lets a console ask an NTP server. Still open: dynamic NAT pools, ACL match counters (routing track).
@@ -28,7 +28,7 @@ v1.0 is a free, CLI-first teaching simulator. An item is ticked only when its pu
 **B. Routing**
 - [x] OSPF multi-area (ABR, summary LSAs) vs ospfd [checker] (PR #90)
 - [x] OSPF redistribution (ASBR, external LSAs) vs ospfd [checker] (PR #230; CLI and `OSPF_RENDER=cli` in real ospfd, PR #233)
-- [ ] BGP basics (eBGP, iBGP, prefixes, basic path selection) vs bgpd [checker]. On main: engine, `router bgp` CLI with `show ip bgp` (summary, neighbors) and `clear ip bgp`, MED, lab `bgp-paths`. The validator compares timing-sensitive counts (KEEPALIVEs per window), so it can fail on a loaded host; see `validate/bgp/README.md`. The validator makes one end of each pair `passive`, so the connection-collision path (RFC 4271 6.8) is not compared against bgpd (engine unit tests cover it).
+- [ ] BGP basics (eBGP, iBGP, prefixes and path selection) vs bgpd [checker]. The validator replays peer activation and cable changes on the same timeline and compares every KEEPALIVE in each snapshot window. The engine models FRR 8.4's shared keepalive timer and reconnects when a missing next hop becomes reachable. Docker confirmation is pending. The generated ENSA lab practices direct eBGP peering, prefix advertisements and checking the AS path. Connection collisions are covered by engine tests.
 - [x] VRRP first-hop redundancy vs keepalived (`validate/vrrp/`), CLI in our own words (CLI, validator, labs: #203, #216) [docs]
 
 **C. Switching**
@@ -44,7 +44,7 @@ v1.0 is a free, CLI-first teaching simulator. An item is ticked only when its pu
 - [x] RIPng vs FRRouting ripngd [dhcp-tcp] (`validate/ripng/`; tables and packets on every cable; link-local next hops). Not modelled: next-hop entries naming another router, route maps, redistribution. OSPFv3 is still open.
 
 **E. Transport and links**
-- [x] TCP data retransmission and window behaviour vs Linux (segments and retransmission timer, PR #133; receive window with zero-window stall, persist probes and window update, PR #176; `validate/tcp` `tcp-window`). Not modelled: congestion control beyond the ten-segment initial window, SACK, fast retransmit [ui]
+- [x] TCP data retransmission and window behaviour vs Linux (segments and retransmission timer, PR #133; receive window with zero-window stall, persist probes and window update, PR #176; `validate/tcp` `tcp-window`). Classic duplicate-ACK fast retransmit is covered by `tcp-fastrx`. All seven TCP validator cases produce byte-identical engine output to main on the BGP branch. SACK and congestion control beyond the ten-segment initial window are open. [ui]
 - [x] Link delay and loss vs netem [links]: delay and deterministic loss (Gilbert-Elliott with every probability 0% or 100%) match `tc netem` frame for frame (`validate/netem/`). Random loss (probabilities between 0 and 100%) is not validatable frame for frame, so the engine rejects it.
 - [x] Remote login from a PC Command Prompt (telnet, ssh) and local AAA (`aaa new-model`, `aaa authentication login default local`): teaching model, no validator (Cisco-only behaviour) [services-aaa]
 - [x] NTP client on routers and switches (`ntp server`, `show ntp status|associations`, real mode 3 packets every 64 s; teaching model, the packet form is the one validated against ntpdate below; no validator for the poll loop, clock discipline or authentication) [services-client]
@@ -217,7 +217,7 @@ Each step counts as done only when it matches real Linux (or real FRRouting) fra
 ### Routing protocol decisions
 
 - **IGRP: not planned.** It is obsolete and there is no real implementation to validate against.
-- **EIGRP: classic mode done (IPv4), a teaching model.** FRRouting's `eigrpd` is partial, so `validate/eigrp/` compares only what it gets right (neighbors, topology table and kernel routes after convergence, wildcard networks, passive interfaces, multipath); feasible successors, queries, failover, K values and bandwidth/delay are unit-tested (`engine/test/eigrp.test.js`) and the gaps are listed in `validate/eigrp/README.md`. Named mode and redistribution (static, connected, OSPF, RIP, BGP into EIGRP; EIGRP, RIP, BGP into OSPF; one border router, no route tags so no protection against two-way redistribution loops at two borders) are done as a teaching model, redistribution is unit-tested only (eigrpd has no matching redistribution). Not done: IPv6, authentication, summarization beyond auto-summary (no Null0 route), RIP and BGP taking routes from other protocols, stuck-in-active, unequal-cost forwarding (variance is shown but traffic uses the best path), interface `delay` in the CLI (the existing `delay` is the cable's).
+- **EIGRP: classic mode done (IPv4), a teaching model.** FRRouting's `eigrpd` is partial, so `validate/eigrp/` compares only what it gets right (neighbors, topology table and kernel routes after convergence, wildcard networks, passive interfaces, multipath); feasible successors, queries, failover, K values and bandwidth/delay are unit-tested (`engine/test/eigrp.test.js`) and the gaps are listed in `validate/eigrp/README.md`. The EIGRP failover and redistribution labs sit outside the CCNA sequence. Named mode and redistribution (static, connected, OSPF, RIP, BGP into EIGRP; EIGRP, RIP, BGP into OSPF; one border router, no route tags so no protection against two-way redistribution loops at two borders) are done as a teaching model, redistribution is unit-tested only (eigrpd has no matching redistribution). Not done: IPv6, authentication, summarization beyond auto-summary (no Null0 route), RIP and BGP taking routes from other protocols, stuck-in-active, unequal-cost forwarding (variance is shown but traffic uses the best path), interface `delay` in the CLI (the existing `delay` is the cable's).
 
 ## Environment notes (cloud sessions)
 
