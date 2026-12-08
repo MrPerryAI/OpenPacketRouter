@@ -114,6 +114,9 @@ jobs:
       - name: TFTP client and server vs Linux (frame for frame)
         if: ${{ !cancelled() }}
         run: validate/docker/run.sh tftp
+      - name: FTP vs vsftpd and ftplib
+        if: ${{ !cancelled() }}
+        run: validate/docker/run.sh ftp
       - name: NAT vs Linux nftables (masquerade, snat and dnat; frames, pings, TCP and UDP)
         if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
         run: validate/docker/run.sh nat

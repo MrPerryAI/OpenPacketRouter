@@ -44,7 +44,8 @@ node cli/bin/opr-cli.mjs examples/ensa-07-ntp-and-syslog/spec.json DEVICE
 2. **Start the server services.** On MON, enable NTP at stratum 3 and start the syslog receiver. Use `show ntp` on MON to check the server's stratum and query count.
 3. **Set up timestamped logging.** On SITE, set the clock to 09:00 UTC on 6 May 2026. Enable the local log buffer, send informational and higher severity events to 10.17.1.10, and use date and time timestamps.
 4. **Generate link events.** Wait one second after configuring logging. Shut down SITE Gi0/1, wait another second and bring it back up. Leave Gi0/0 up so the router can deliver both events. Use `show logging` on SITE and `show syslog` on MON to compare the messages.
-5. **Query NTP from the technician PC.** On TECH, ask MON for the time with `ntp query 10.17.1.10`. Then use `show ntp` on MON to see one answered query.
+5. **Query NTP from the technician PC.** On TECH, run `ntp query 10.17.1.10`. Use `show ntp` on MON to see the answered queries.
+6. **Synchronize the router.** Set MON to 09:30 UTC on 6 May 2026. On SITE, run `ntp server 10.17.1.10` in configuration mode. Wait ten seconds, then check `show ntp status` and `show clock`.
 
 ## Check your work
 
@@ -72,7 +73,7 @@ MON> enable
 MON> show ntp
 ```
 
-You should see: MON reports stratum 3 and one answered query.
+You should see: MON reports stratum 3 and has answered a query.
 
 ```console
 SITE> enable
@@ -110,6 +111,22 @@ You should see: MON received both Gi0/1 link events from SITE.
 <189>May  6 09:01:07 SITE LINEPROTO: %LINEPROTO-5-UPDOWN: Line protocol on GigabitEthernet0/1 is now up
 ```
 
+```console
+SITE> show ntp status
+```
+
+You should see: SITE follows MON at stratum 4.
+
+```text
+Clock is synchronized at stratum 4, reference is 10.17.1.10
+```
+
+```console
+SITE> show clock
+```
+
+You should see: SITE shows MON's time in UTC.
+
 ## If a check fails
 
 - If MON receives no logs, check that syslog is running and that Gi0/0 stays up while you cycle Gi0/1.
@@ -121,5 +138,4 @@ The answer for every device is in [answer.cfg](../../examples/ensa-07-ntp-and-sy
 
 ## Go further
 
-- After the checks, make SITE follow the server: `ntp server 10.17.1.10`, wait ten seconds, then `show ntp status` and `show ntp associations` (SITE becomes stratum 4). MON now also counts SITE's queries.
 - Set the trap level to warnings, cycle Gi0/1 again and compare which new messages reach MON.

@@ -90,6 +90,23 @@ def comparable(r, kind):
     return r
 
 
+def check_clock():
+    # Run the same sample through the time adjustment used by NTPsec's ntpdig.
+    from ntp.packet import SyncPacket
+
+    sample = json.loads(l3.sh("node", str(HERE / "clock_sample.mjs")))
+    packet = SyncPacket()
+    packet.origin_timestamp = int(sample["t1"] * 2**32)
+    packet.receive_timestamp = int(sample["t2"] * 2**32)
+    packet.transmit_timestamp = int(sample["t3"] * 2**32)
+    packet.received = int(sample["t4"] * 2**32)
+    packet.posixize()
+    expected = {"adjustment": packet.adjust(), "clock": (packet.t4() + packet.adjust()) * 1000}
+    actual = {key: sample[key] for key in expected}
+    print(f"NTP clock sample: engine {actual}, NTPsec {expected}")
+    return actual == expected
+
+
 def main():
     need = ["unshare", "ip", "logger", "ntpdate"]
     if os.geteuid() != 0 or not all(shutil.which(x) for x in need):
@@ -119,7 +136,8 @@ def main():
     print("\n".join(md))
     l3.gh_note("notice", "services results.md", "\n".join(md)); l3.gh_note("notice", "services mismatches.json", json.dumps(detail))
     if detail: print(json.dumps(detail, indent=1)[:6000]); l3.gh_note("error", "services engine vs Linux mismatch", json.dumps(detail))
-    return 0 if not detail else 1
+    clock_ok = check_clock()
+    return 0 if not detail and clock_ok else 1
 
 
 if __name__ == "__main__":

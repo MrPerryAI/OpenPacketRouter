@@ -17,7 +17,7 @@ export function useRunner(n) {
   const [log, setLog] = useState([]), [error, setError] = useState("");
   const run = (...commands) => {
     const r = configureDevice(n.name, commands.flat());
-    setLog(old => [...old, ...r.sent.filter(l => !["enable", "configure terminal", "end"].includes(l))]);
+    setLog(old => [...old, ...r.sent.filter(l => !["enable", "configure terminal", "end"].includes(l)).map(l => l.replace(/^((?:ftp|mail) user \S+) \S+$/, "$1 ••••"))]);
     setError(r.error);
     return !r.error;
   };

@@ -193,6 +193,16 @@
    "project": "itn-09-dns-and-dhcp-client/itn-09-dns-and-dhcp-client.opr"
   },
   {
+   "id": "itn-10-file-transfer-and-email",
+   "name": "Transfer a file and deliver email",
+   "about": "Use FTP, SMTP and POP3 on a small LAN. Compare who starts each TCP connection.",
+   "group": "ITN: Application layer",
+   "spec": "itn-10-file-transfer-and-email/spec.json",
+   "actions": "itn-10-file-transfer-and-email/actions.json",
+   "readme": "itn-10-file-transfer-and-email/README.md",
+   "project": "itn-10-file-transfer-and-email/itn-10-file-transfer-and-email.opr"
+  },
+  {
    "id": "srwe-01-switch-basics",
    "name": "Set up a switch for remote management",
    "about": "Configure switch ports and verify that the switch answers a PC on another subnet.",

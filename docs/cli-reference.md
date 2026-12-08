@@ -301,6 +301,8 @@ What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo, discard a
 | `no service syslog` | config | routers, hosts, servers | Stop a program. With `syslog`: Stop collecting log messages. |
 | `service tcp-slow PORT` | config | routers, hosts, servers | Programs this device runs. With `tcp-slow`: Listen on a TCP port with a small receive buffer; the application reads nothing for one second. |
 | `no service tcp-slow PORT` | config | routers, hosts, servers | Stop a program. With `tcp-slow`: Stop the TCP slow-reader service on a port. |
+| `service tcp-dialog PORT` | config | routers, hosts, servers | Programs this device runs. With `tcp-dialog`: Listen on a TCP port for a test line protocol: a banner, one numbered answer for each line, and a goodbye for QUIT. |
+| `no service tcp-dialog PORT` | config | routers, hosts, servers | Stop a program. With `tcp-dialog`: Stop the TCP dialog service on a port. |
 | `clear ip dhcp binding TARGET` | privileged | routers, hosts, servers | Reset a table. With `ip`: IPv4; `dhcp`: DHCP server; `binding`: Forget what this server has handed out (clients keep their address until they renew). |
 | `no network` | DHCP pool | all devices | Undo a setting. With `network`: Remove the pool's address range. |
 | `no range` | DHCP pool | all devices | Undo a setting. With `range`: Remove the pool's address range. |
@@ -308,6 +310,22 @@ What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo, discard a
 | `no service tftp` | config | hosts, servers | Stop a service. With `tftp`: Stop serving files and keep them in storage. |
 | `tftp file NAME DATA` | config | hosts, servers | TFTP files. With `file`: Store a file. |
 | `no tftp file NAME` | config | hosts, servers | Undo a setting. With `tftp`: TFTP files; `file`: Remove a stored file. |
+| `service ftp` | config | hosts, servers | Serve files over FTP |
+| `no service ftp` | config | hosts, servers | Stop the service and clear its configuration |
+| `ftp user USER PASSWORD` | config | hosts, servers | Add or update an account |
+| `no ftp user USER` | config | hosts, servers | Remove an account |
+| `service mail` | config | hosts, servers | Accept SMTP mail and serve POP3 mailboxes |
+| `no service mail` | config | hosts, servers | Stop the service and clear its configuration |
+| `mail user USER PASSWORD` | config | hosts, servers | Add or update an account |
+| `no mail user USER` | config | hosts, servers | Remove an account |
+| `ftp file NAME DATA` | config | hosts, servers | Store a file on the FTP server |
+| `no ftp file NAME` | config | hosts, servers | Remove a configured FTP file |
+| `ftp HOST MODE USER PASSWORD ls` | user, privileged | hosts, servers | Connect to an FTP server. With `ls`: List files. |
+| `ftp HOST MODE USER PASSWORD get NAME` | user, privileged | hosts, servers | Connect to an FTP server. With `get`: Read a file. |
+| `ftp HOST MODE USER PASSWORD put NAME` | user, privileged | hosts, servers | Connect to an FTP server. With `put`: Upload a file saved on this device. |
+| `ftp HOST MODE USER PASSWORD put NAME DATA` | user, privileged | hosts, servers | Connect to an FTP server. With `put`: Upload a file saved on this device |
+| `mail send HOST FROM TO SUBJECT BODY` | user, privileged | hosts, servers | Send a message through an SMTP server |
+| `mail receive HOST USER PASSWORD` | user, privileged | hosts, servers | Read messages from a POP3 mailbox |
 
 ### Rip
 

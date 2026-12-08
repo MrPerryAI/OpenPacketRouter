@@ -232,7 +232,7 @@ export const SHOWS = {
   "show.ntp-status": ctx => {
     const r = ctx.state().ntpClient;
     if (!r) return {json: {synchronized: false}, text: "This device follows no NTP server (ntp server A.B.C.D)"};
-    return {json: r, text: r.synchronized ? `Clock is synchronized at stratum ${r.stratum}, reference is ${r.reference}` : "Clock is not synchronized (no NTP server has answered yet)"};
+    return {json: r, text: r.synchronized ? `Clock is synchronized at stratum ${r.stratum}, reference is ${r.reference}` : "Clock is not synchronized"};
   },
   "show.ntp-associations": ctx => {
     const r = ctx.state().ntpClient;

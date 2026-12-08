@@ -263,6 +263,13 @@ export function configLines(model, {kind, ports}) {
     out.push("!");
   }
   if (s.tcp) { for (const [port, app] of Object.entries(s.tcp)) if (["echo", "discard", "http", "slow", "dialog"].includes(app)) out.push(`service tcp-${app} ${port}`); for (const [path, text] of Object.entries(s.http || {})) out.push(`http page ${path} ${encodeURIComponent(text)}`); out.push("!"); }
+  for (const service of ["ftp", "mail"]) {
+    const config = s[service];
+    if (!config) continue;
+    out.push(`service ${service}`);
+    for (const [user, password] of Object.entries(config.users)) out.push(`${service} user ${user} ${password}`);
+    for (const [name, file] of Object.entries(config.files || {})) out.push(`${service} file ${name} ${encodeURIComponent(JSON.stringify(file))}`);
+  }
   if (s.tftp) {
     if (s.tftp.enabled !== false) out.push("service tftp");
     for (const [name, file] of Object.entries(s.tftp.files || {})) out.push(`tftp file ${name} ${encodeURIComponent(JSON.stringify(file))}`);

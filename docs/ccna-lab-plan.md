@@ -12,6 +12,7 @@ Rules for a lab: the start network is cabled and has no configuration; the guide
 | ITN | Addressing | itn-03-ipv4-addressing, itn-04-subnetting, itn-06-ipv6-addressing, itn-07-ipv6-slaac |
 | ITN | Ethernet and ARP | itn-05-arp-and-mac |
 | ITN | Testing and services | itn-08-ping-and-traceroute, itn-09-dns-and-dhcp-client |
+| ITN | Application layer | itn-10-file-transfer-and-email |
 | SRWE | Switching | srwe-01-switch-basics, srwe-02-vlans, srwe-03-trunks |
 | SRWE | Inter-VLAN routing | srwe-04-router-on-a-stick, srwe-05-svi-intervlan |
 | SRWE | Spanning tree and EtherChannel | srwe-06-stp-root, srwe-07-rapid-pvst, srwe-08-etherchannel |

@@ -15,6 +15,8 @@ import {captureStartup, hostnameOf, managementProblems, startupProblems, validHo
 export {startupProblems} from "./management.js";
 import {tcpAction, managementAction} from "./tcp.js";
 import {dialogAction} from "./stream.js";
+import {validFtp, ftpAction} from "./ftp.js";
+import {validMail, mailSend, mailReceive} from "./mail.js";
 import {dhcp, dhcpRelease, dhcpRenew, dhcpWarmup, dhcpClearBindings} from "./dhcp.js";
 import {ping, traceroute, dns, resolve, byName, udpRequest, syslogSend, ntpQuery, FACILITIES, SEVERITIES, stackOf} from "./apps.js";
 import {parseCidr, inSubnet, ipToInt} from "./addr.js";
@@ -787,6 +789,11 @@ export function validateSpec(spec) {
         if (n.kind !== "router" || !(Array.isArray(t) && t.length && t.every(x => typeof x === "string" && isObj(n.ifaces) && x in n.ifaces)))
           err(`${p}.services.dhcpRelayTrusted`, `node "${n.name}": dhcpRelayTrusted lists the router's own interfaces (like ["eth0"]) that accept DHCP messages carrying option 82 with giaddr 0.0.0.0`);
       }
+      for (const [service, check] of [["ftp", validFtp], ["mail", validMail]]) {
+        const config = n.services?.[service];
+        if (config !== undefined && (!["host", "server"].includes(n.kind) || !isObj(config) || !check(config)))
+          err(`${p}.services.${service}`, "Use a host or server with valid accounts and passwords");
+      }
       const tftp = n.services?.tftp;
       if (tftp !== undefined && (!["host", "server"].includes(n.kind) || !isObj(tftp) ||
           Object.keys(tftp).some(k => k !== "files" && k !== "enabled") ||
@@ -908,6 +915,9 @@ export const ACTIONS = {
   dhcpRelease: {required: ["src"], run: (net, a) => dhcpRelease(net, a.src, {iface: a.iface})},
   dhcpRenew: {required: ["src"], run: (net, a) => dhcpRenew(net, a.src, {iface: a.iface})},
   dhcp: {required: ["src"], run: (net, a) => dhcp(net, a.src, {iface: a.iface, tries: a.tries ?? 3, interval: a.interval ?? 1})},
+  ftp: {required: ["src", "dst", "user", "password", "mode", "operation"], run: ftpAction},
+  mailSend: {required: ["src", "dst", "from", "to", "subject", "body"], run: mailSend},
+  mailReceive: {required: ["src", "dst", "user", "password"], run: mailReceive},
   tcp: {required: ["src", "dst", "port"], run: (net, a) => a.dialog ? dialogAction(net, a) : tcpAction(net, a)},
   // Arm a one-time loss: the `dataSegment`-th TCP segment that carries payload and leaves `cable` ("C:eth0") is lost at the far end
   // of the cable (counted on the cable, never received). ARP, SYNs, ACKs and FINs do not count; a retransmission is a new segment.

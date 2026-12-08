@@ -1,6 +1,7 @@
 // Things clients do: ping, traceroute, DNS lookups, a UDP request.
 // Each runs the simulation until an answer arrives or the timeout passes.
 
+import {deviceOffset, ntpTime} from "./device-clock.js";
 import {ICMP6, errName6} from "./ipv6.js";
 const ICMP_ERR = {11: "time exceeded", 3: {0: "net unreachable", 1: "host unreachable", 2: "protocol unreachable", 3: "port unreachable", 13: "administratively prohibited"}};
 const errName = i => i.type === 11 ? ICMP_ERR[11] : (ICMP_ERR[3][i.code] || "unreachable");
@@ -147,7 +148,7 @@ export function syslogSend(net, src, dst, opts) {
 export const NTP_SIZE = 48;
 /** One client query from `src` to the NTP service on `dst`. Returns {ok, from, stratum, version} from the server's answer. */
 export function ntpQuery(net, src, dst, {version = 4, timeout = 2} = {}) {
-  const r = udpRequest(net, src, dst, 123, {ntp: {li: 0, vn: version, mode: 3, stratum: 0, poll: 0, tx: net.time}}, {timeout, size: NTP_SIZE});
+  const r = udpRequest(net, src, dst, 123, {ntp: {li: 0, vn: version, mode: 3, stratum: 0, poll: 0, tx: ntpTime(stackOf(net, src))}}, {timeout, size: NTP_SIZE});
   if (!r.ok) return r;
   const n = r.payload && r.payload.ntp;
   if (!n || n.mode !== 4) return {ok: false, from: r.from, error: "not an NTP server answer"};
@@ -160,15 +161,14 @@ export function ntpServer(node, stratum) {
     if (!q || q.mode !== 3) return undefined;
     (node.ntpLog ||= []).push({vn: q.vn, mode: q.mode, size: NTP_SIZE});
     node.log("ntp", `client query (version ${q.vn}): answered at stratum ${stratum}`);
-    const t = node.net.time;
+    const t = ntpTime(node);
     return {ntp: {li: 0, vn: q.vn, mode: 4, stratum, poll: q.poll, ref: t, orig: q.tx, rx: t, tx: t}, wireSize: NTP_SIZE};
   };
 }
 
 // ---- NTP client on routers and switches (management.ntp.servers): a router or switch told to follow a server asks it with the same mode 3
 // packet as ntpQuery, a few seconds after it starts and then every 64 seconds. The first valid answer makes the device synchronized at the server's
-// stratum + 1. Teaching model: a real client waits for several agreeing answers before it trusts a source, and the simulated clock has no wall
-// time to adjust, so only the state (which server, its stratum, whether it answered) is kept.
+// stratum + 1 and steps its clock by the four-timestamp offset (RFC 5905). The clock keeps ticking if the source stops answering.
 export const NTP_FIRST_POLL = 5, NTP_POLL = 64, NTP_TIMEOUT = 2;
 
 export function startNtpClient(node, cfg) {
@@ -188,16 +188,25 @@ export function startNtpClient(node, cfg) {
         s.reachable = ok;
         if (!ok && state.synced === s.address) state.synced = null;
       };
-      node.udpHandlers.set(sport, payload => {
-        const n = payload && payload.ntp;
-        if (!n || n.mode !== 4 || !n.stratum) return finish(false);
+      const sentAt = ntpTime(node);
+      const offset = node.clockOffset;
+      node.udpHandlers.set(sport, (payload, packet) => {
+        const n = payload?.ntp;
+        if (node.ntpClient !== state) return finish(false);
+        if (packet.src !== s.address || packet.udp.sport !== 123 || n?.orig !== sentAt) return;
+        if (n.mode !== 4 || n.li === 3 || n.stratum < 1 || n.stratum > 15 ||
+            !Number.isFinite(n.rx) || !Number.isFinite(n.tx)) return finish(false);
         s.stratum = n.stratum; s.answers++;
-        if (!state.synced || state.synced === s.address) state.synced = s.address;
+        if ((!state.synced || state.synced === s.address) && node.clockOffset === offset) {
+          state.synced = s.address;
+          const correction = ((n.rx - sentAt) + (n.tx - ntpTime(node))) * 500;
+          node.clockOffset = deviceOffset(node) + correction;
+        }
         node.log("ntp", `answer from ${s.address}: stratum ${n.stratum}`);
         finish(true);
       });
       s.polls++; s.lastPoll = net.time;
-      const sent = node.sendIp({dst: s.address, ttl: 64, proto: "udp", udp: {sport, dport: 123, payload: {ntp: {li: 0, vn: 4, mode: 3, stratum: 0, poll: 6, tx: net.time}}, size: NTP_SIZE}});
+      const sent = node.sendIp({dst: s.address, ttl: 64, proto: "udp", udp: {sport, dport: 123, payload: {ntp: {li: 0, vn: 4, mode: 3, stratum: 0, poll: 6, tx: sentAt}}, size: NTP_SIZE}});
       if (!sent) { finish(false); continue; }
       net._after(NTP_TIMEOUT, () => finish(false), true);
     }

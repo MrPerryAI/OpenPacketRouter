@@ -7,6 +7,13 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 ## Unreleased (v1.0 candidate)
 
+### Services
+
+- TCP carries several exchanges over one connection. Queued writes retain their order through retransmission and close. The Linux dialog validator compares reply lines, segment order in each direction, and cable frame counts.
+- FTP adds accounts, file listings, downloads and uploads in active and passive mode. Studio has an FTP service panel and a PC FTP tool. The Linux validator compares reply codes and transfers with vsftpd and ftplib.
+- The Mail service and PC Email app model local SMTP delivery and POP3 retrieval. The new ITN file transfer and email lab covers all three protocols.
+- `clock set` sets the UTC clock. `show clock` and datetime logs follow the NTP-adjusted time. The ENSA time and logging lab now checks synchronization, and the services validator compares a clock adjustment with NTPsec.
+
 ### Fixes found writing the CCNA labs
 
 - Shutting down a switch port drops the carrier on both ends like a cut cable: the neighbour's spanning tree loses the port and an LACP member shows down on the peer (before, BPDUs and LACPDUs still crossed). The syslog message a router sends carries the router's own date and time, the same as its local log. New console command `ntp query ADDRESS`; the NTP lab uses it instead of a Studio action.

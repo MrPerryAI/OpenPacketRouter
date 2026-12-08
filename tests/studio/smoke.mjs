@@ -1653,6 +1653,40 @@ try {
   check(/Welcome/.test(await frame.locator("h1").innerText()) && await page.locator("iframe.dw-render").getAttribute("sandbox") === "", "Desktop: an HTML page is rendered in a frame that runs no scripts");
   await closeWin("PC1");
 
+  // FTP and Email use the same network as the other Desktop tools.
+  await page.evaluate(spec => {
+    const server = spec.nodes.find(n => n.name === "S");
+    server.services = {...server.services, ftp: {users: {student: "practice"}, files: {"lesson.txt": "File from S"}},
+      mail: {users: {"student@lab.test": "practice"}}};
+    window.studio.load(spec);
+  }, httpSpec);
+  w = await fxWin("C");
+  await w.getByRole("tab", {name: "Desktop"}).click();
+  await w.getByRole("button", {name: "FTP", exact: true}).click();
+  await w.getByLabel("Server", {exact: true}).fill("10.0.0.2");
+  await w.getByLabel("Username", {exact: true}).fill("student");
+  await w.getByLabel("Password", {exact: true}).fill("practice");
+  await w.getByLabel("Mode", {exact: true}).selectOption("active");
+  await w.getByLabel("Action", {exact: true}).selectOption("get");
+  await w.getByLabel("File name", {exact: true}).fill("lesson.txt");
+  await w.getByRole("button", {name: "Get file"}).click();
+  check(/File from S/.test(await w.innerText()), "Desktop FTP retrieves a file in active mode");
+  await w.getByRole("button", {name: "Email", exact: true}).click();
+  await w.getByLabel("Outgoing server (SMTP)", {exact: true}).fill("10.0.0.2");
+  await w.getByLabel("Incoming server (POP3)", {exact: true}).fill("10.0.0.2");
+  await w.getByLabel("Email address", {exact: true}).fill("student@lab.test");
+  await w.getByLabel("Password", {exact: true}).fill("practice");
+  await w.getByLabel("To", {exact: true}).fill("student@lab.test");
+  await w.getByLabel("Subject", {exact: true}).fill("Lab message");
+  await w.getByLabel("Message", {exact: true}).fill("Hello from the PC.");
+  await w.getByRole("button", {name: "Send", exact: true}).click();
+  check(/Message sent/.test(await w.innerText()), "Desktop Email sends through SMTP");
+  await w.getByRole("button", {name: "Receive", exact: true}).click();
+  const message = w.getByText("Lab message — student@lab.test", {exact: true});
+  await message.click();
+  check(/Hello from the PC/.test(await w.innerText()), "Desktop Email retrieves the message through POP3");
+  await closeWin("C");
+
   // Simulation authoring
   await fxLab("routed-lan-dns");
   await page.locator("#pduBox summary").click();

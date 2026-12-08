@@ -80,6 +80,29 @@ const numberedList = (ctx, number) => {
 };
 
 export const HANDLERS = {
+  "application.start": ({model}, _, service) => { M.services(model)[service] ||= {users: {}}; },
+  "application.stop": ({model}, _, service) => { delete M.services(model)[service]; },
+  "application.account": ({model}, [user, password], service) => {
+    const config = M.services(model)[service] ||= {users: {}};
+    config.users = {...config.users, [user]: password};
+  },
+  "application.remove-account": ({model}, [user], service) => {
+    const config = M.services(model)[service];
+    need(config && Object.hasOwn(config.users, user), "Account not found");
+    delete config.users[user];
+  },
+  "application.file": ({model}, [name, encoded]) => {
+    let file;
+    try { file = JSON.parse(decodeURIComponent(encoded)); } catch { /* Checked below. */ }
+    need(files.validFile(file), "Enter text or a file size");
+    const config = M.services(model).ftp ||= {users: {}};
+    config.files = {...config.files, [name]: file};
+  },
+  "application.remove-file": ({model}, [name]) => {
+    const config = M.services(model).ftp;
+    need(config?.files && Object.hasOwn(config.files, name), "File not found");
+    delete config.files[name];
+  },
   "tftp.on": ({model}) => {
     const s = M.services(model);
     s.tftp ||= {files: {}};
