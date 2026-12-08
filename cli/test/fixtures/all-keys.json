@@ -16,6 +16,11 @@
    "services": {"dhcpRelay": {"helpers": {"vlan10": ["10.0.10.30", "10.0.10.31"]}}},
    "ipRouting": false,
    "ethernet": {"p1": {"speed": 100}},
+   "ifaces6": {"vlan10": "2001:db8:10::2/64"},
+   "gw6": "2001:db8:10::1",
+   "routes6": [["2001:db8:40::/64", "2001:db8:10::1"]],
+   "dad": true,
+   "acl6": {"lists": {"V6": [{"action": "permit"}]}, "bind": {"vlan10": {"in": "V6"}}},
    "acl": {"lists": {"VTY": [{"action": "permit", "src": "10.0.10.0/24"}]}},
    "management": {"vty": {"last": 4, "login": "local", "transport": "ssh", "accessClass": "VTY"}, "logging": {"console": "off", "buffered": false, "timestamps": "none"}},
    "startupConfig": {"node": {"name": "SW", "kind": "switch"}},
@@ -273,8 +278,13 @@
      "preempt": false
     }
    ],
+   "acl6": {"lists": {"FILTER6": [{"action": "permit", "proto": "icmp6", "src": "2001:db8:10::/64", "icmpType": 128, "seq": 5}, {"action": "deny", "proto": "tcp", "sport": "1000-2000", "dport": 443, "established": true, "seq": 20}]}},
+   "dhcp6": {"e0": {"mode": "address", "start": "2001:db8:10::100", "end": "2001:db8:10::1ff", "dns": "2001:db8:10::30"}},
    "ra": {
     "e0": {
+     "managed": true,
+     "other": true,
+     "autonomous": false,
      "prefix": "2001:db8:10::/64",
      "interval": 300,
      "routerLifetime": 900,
@@ -334,6 +344,7 @@
     ]
    ],
    "gw6": "2001:db8:10::1",
+   "dhcp6": {"eth0": {"mode": "client"}},
    "slaac": [
     "eth0"
    ],
@@ -383,6 +394,7 @@
      "80": "http"
     }
    },
+   "dhcp6": {"eth0": {"mode": "client"}},
    "slaac": [
     "eth0"
    ],

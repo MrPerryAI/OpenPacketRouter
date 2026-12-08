@@ -18,6 +18,8 @@
 #   validate/docker/run.sh ripng      # just the RIPng check (FRRouting ripngd)
 #   validate/docker/run.sh ospf6      # just the OSPFv3 check (FRRouting ospf6d)
 #   validate/docker/run.sh frrstatic  # just the static-route proof of the FRR rendering (zebra + staticd)
+#   validate/docker/run.sh acl6       # IPv6 on SVIs and routed ports, with nftables access lists
+#   validate/docker/run.sh dhcp6      # router advertisements and DHCPv6 against radvd and dnsmasq
 #   validate/docker/run.sh ipv6       # just the IPv6 check (addresses, neighbor discovery, ICMPv6 echo, static routes)
 #   validate/docker/run.sh cli        # the device CLI's Linux rendering vs the engine (validate/cli)
 #   validate/docker/run.sh intervlan  # just the inter-VLAN routing check (subinterfaces + SVIs)
@@ -53,9 +55,11 @@ span='python3 validate/span/run_kernel_span.py'
 ipv6='python3 validate/ipv6/run_kernel_ipv6.py'
 vrrp='python3 validate/vrrp/run_kernel_vrrp.py'
 ripng='python3 validate/ripng/run_kernel_ripng.py'
+acl6='python3 validate/ipv6/run_routing6.py ipv6-switch-acl'
+dhcp6='python3 validate/ipv6/run_routing6.py ipv6-dhcp'
 ospf6='python3 validate/ospf6/run_kernel_ospf6.py'
 frrstatic='python3 validate/frr-static/run_frr_static.py'
-full='set -e; python3 tools/build_web.py --check; (cd poc/storm-math && python3 -m pytest -q); python3 -m pytest -q tests; (cd engine && npm test); (cd cli && npm test); '"$l3"'; '"$l2"'; '"$links"'; '"$dhcp"'; '"$tcp"'; '"$tftp"'; '"$cli"'; '"$intervlan"'; '"$ospf"'; '"$lldp"'; '"$aging"'; '"$rip"'; '"$tcn"'; '"$acl"'; '"$lacp"'; '"$nat"'; '"$span"'; '"$ipv6"'; '"$services"'; '"$vrrp"'; '"$ripng"'; '"$frrstatic"'; ('"$storm"')'
+full='set -e; python3 tools/build_web.py --check; (cd poc/storm-math && python3 -m pytest -q); python3 -m pytest -q tests; (cd engine && npm test); (cd cli && npm test); '"$l3"'; '"$l2"'; '"$links"'; '"$dhcp"'; '"$tcp"'; '"$tftp"'; '"$cli"'; '"$intervlan"'; '"$ospf"'; '"$lldp"'; '"$aging"'; '"$rip"'; '"$tcn"'; '"$acl"'; '"$lacp"'; '"$nat"'; '"$span"'; '"$ipv6"'; '"$acl6"'; '"$dhcp6"'; '"$ospf6"'; '"$services"'; '"$vrrp"'; '"$ripng"'; '"$frrstatic"'; ('"$storm"')'
 
 case "${1:-all}" in
   l3)    cmd="$l3" ;;
@@ -79,13 +83,15 @@ case "${1:-all}" in
   span)  cmd="$span" ;;
   ipv6)  cmd="$ipv6" ;;
   ripng) cmd="$ripng" ;;
+  acl6)  cmd="$acl6" ;;
+  dhcp6) cmd="$dhcp6" ;;
   ospf6) cmd="$ospf6" ;;
   frrstatic) cmd="$frrstatic" ;;
   vrrp)  cmd="$vrrp" ;;
-  all)   cmd="set -e; $l3; $l2; $links; $dhcp; $tcp; $tftp; $cli; $intervlan; $ospf; $lldp; $aging; $rip; $tcn; $acl; $lacp; $nat; $span; $ipv6; $services; $vrrp; $ripng; $frrstatic; ($storm)" ;;
+  all)   cmd="set -e; $l3; $l2; $links; $dhcp; $tcp; $tftp; $cli; $intervlan; $ospf; $lldp; $aging; $rip; $tcn; $acl; $lacp; $nat; $span; $ipv6; $acl6; $dhcp6; $ospf6; $services; $vrrp; $ripng; $frrstatic; ($storm)" ;;
   full)  cmd="$full" ;;
   --)    shift; cmd="$*" ;;
-  *)     echo "usage: $0 [l3|l2|links|dhcp|tcp|tftp|cli|intervlan|ospf|lldp|aging|rip|tcn|acl|lacp|nat|span|services|vrrp|ripng|ospf6|frrstatic|storm|all|full|-- CMD...]" >&2; exit 2 ;;
+  *)     echo "usage: $0 [l3|l2|links|dhcp|tcp|tftp|cli|intervlan|ospf|lldp|aging|rip|tcn|acl|lacp|nat|span|ipv6|acl6|dhcp6|services|vrrp|ripng|ospf6|frrstatic|storm|all|full|-- CMD...]" >&2; exit 2 ;;
 esac
 
 # --privileged: namespaces, veth, bridges, qdiscs and sysctls need CAP_SYS_ADMIN/CAP_NET_ADMIN.

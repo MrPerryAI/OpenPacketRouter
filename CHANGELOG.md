@@ -7,6 +7,13 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 ## Unreleased (v1.0 candidate)
 
+### IPv6 routing, filters and address configuration
+
+- Assign IPv6 addresses to switch VLAN interfaces and routed ports. Switches show IPv6 routes, neighbors and addresses in the CLI. Studio shows the addresses and neighbors in the device panel.
+- Configure named IPv6 access lists with `ipv6 access-list` and apply them with `ipv6 traffic-filter`. The rules match IPv6 addresses or prefixes, TCP and UDP ports, and ICMPv6 types. Rules run in sequence order and count matches. Neighbor and router discovery pass through the filters.
+- Use stateful DHCPv6 for addresses and DNS settings, or stateless DHCPv6 for DNS settings alongside SLAAC. Router advertisements announce which service is available. `show ipv6 dhcp` displays leases and DNS settings, and Studio decodes the exchanges. The client gets its default route from the router advertisement.
+- HSRP groups on VLAN subinterfaces follow the physical link. A standby uses the hold time announced by its active peer.
+
 ### CCNA labs for HSRP, NAT pools and OSPFv3
 
 - New guided labs `srwe-16-hsrp`, `ensa-11-dynamic-nat-pool` and `ensa-12-ospfv3`. `show ipv6 ospf neighbor`, `show ipv6 ospf interface`, and OSPFv3 routes (code O) in `show ipv6 route`.

@@ -68,7 +68,7 @@ function adopt(net, next, config) {
   if (next.l3) {
     next.l3.net = net;
     next.l3mac = net._mac();
-    for (const iface of Object.values(next.l3.ifaces)) iface.mac = next.l3mac;
+    for (const iface of Object.values(next.l3.ifaces)) iface.mac = iface.routedOf ? net._mac() : next.l3mac;
   }
   for (const iface of Object.values(next.ifaces)) { iface.link = null; iface.peer = null; iface.shaper = undefined; }
 }

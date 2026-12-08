@@ -13,6 +13,11 @@ import {dhcpWarmup, dhcpClientInfo, dhcpBindings} from "../../engine/src/dhcp.js
 import {intToIp, inSubnet} from "../../engine/src/addr.js";
 import {stateOf} from "../../cli/src/backends/engine.js";
 
+export const dhcp6MessageName = type => ({
+  solicit: "Solicit", advertise: "Advertise", request: "Request", renew: "Renew", rebind: "Rebind",
+  reply: "Reply", information: "Information-request",
+})[type] || type;
+
 export const MAX_STEPS = 4000;
 
 const tcpName = t => ({S: "SYN", SA: "SYN+ACK", A: "ACK", PA: "PSH+ACK", FA: "FIN+ACK", R: "RST", RA: "RST+ACK"})[t.flags] || t.flags;
@@ -24,6 +29,7 @@ const connKey = p => { const a = `${p.src}:${p.tcp.sport}`, b = `${p.dst}:${p.tc
 
 /** Short kind used for colors and filters: arp, icmp, tcp, udp, dhcp, dns, bpdu, lacp, rip, ospf, lldp. */
 export function frameKind(f) {
+  if (f.type === "ipv6" && f.ip6.udp?.payload?.dhcp6) return "dhcp6";
   if (f.type === "ipv6" && f.ip6.proto === "udp" && [f.ip6.udp.sport, f.ip6.udp.dport].includes(521)) return "ripng";
   if (f.type === "ipv6") return f.ip6.icmp && (f.ip6.icmp.type === 133 || f.ip6.icmp.type === 134) ? "ra" : f.ip6.icmp && (f.ip6.icmp.type === 135 || f.ip6.icmp.type === 136) ? "ndp" : f.ip6.proto === "icmp6" ? "icmp6" : f.ip6.proto;
   if (f.type === "bpdu") return "bpdu";
@@ -65,6 +71,8 @@ export function describeFrame(f) {
   if (f.type === "ipv6") {
     const p = f.ip6, i = p.icmp || {};
     if (frameKind(f) === "ripng") { const r = (p.udp.payload || {}).ripng || {}; return `RIPng ${r.command || "message"}${r.entries ? `, ${r.entries.length} route(s)` : ""}: ${p.src} → ${p.dst}, hop limit ${p.hl}${tag}`; }
+    const dhcp6 = p.udp?.payload?.dhcp6;
+    if (dhcp6) return `DHCPv6 ${dhcp6MessageName(dhcp6.type)} · ${p.src} → ${p.dst}${tag}`;
     if (p.proto === "udp") return `IPv6 ${p.src} → ${p.dst} UDP ${p.udp.sport}→${p.udp.dport}, hop limit ${p.hl}${tag}`;
     const what = i.type === 133 ? "router solicitation: is there a router here?" : i.type === 134 ? `router advertisement: prefix ${i.prefix ? i.prefix.cidr : "none"}${i.routerLifetime > 0 ? `, default router for ${i.routerLifetime} s` : ", not a default router"}`
       : i.type === 135 ? `neighbor solicitation: who has ${i.target || "?"}?` : i.type === 136 ? `neighbor advertisement: ${i.target || "?"} is at ${i.tlla || "its MAC"}`
@@ -144,9 +152,6 @@ export function snapshotDevices(net) {
         nameServers: n.nameServers ? n.nameServers().map(address => ({address, source: address === n.nameServer ? "configured" : "dhcp"})) : [],
         dhcpBindings: dhcpBindings(n),
       };
-      if (n.v6) out[n.name].v6 = {addrs: n.v6.addrs.map(a => ({iface: a.iface, ip: `${a.ip}/${a.prefix}`, slaac: !!a.slaac})), routes: n.v6.routes.map(r => ({dst: r.cidr, via: r.via, learned: !!r.learned})),
-        ra: Object.entries(n.v6.ra || {}).map(([iface, r]) => ({iface, prefix: r.prefix, interval: r.interval, routerLifetime: r.routerLifetime})), slaac: n.v6.slaac || [],
-        neighbors: [...n.v6.cache].map(([ip, e]) => ({ip, mac: e.mac, iface: e.iface}))};
       if (n.ripng && n.ripng.started) out[n.name].ripng = n.ripng.describe();
       if (n.rip && n.rip.started) out[n.name].rip = n.rip.describe();
       if (n.ospf && n.ospf.started) out[n.name].ospf = {neighbors: n.ospf.neighbors(), interfaces: n.ospf.interfaces(), routes: n.ospf.describe(), areas: n.ospf.areas(), abr: n.ospf.isAbr(), asbr: n.ospf.redist ? n.ospf.redist.length > 0 : false, lsdb: n.ospf.database()};
@@ -159,6 +164,14 @@ export function snapshotDevices(net) {
       if (n.nat) out[n.name].nat = n.nat.translations();
       if (n.aclHits) out[n.name].aclHits = {...n.aclHits};
     }
+    const v6 = (n.l3 || n).v6;
+    if (v6) out[n.name].v6 = {
+      addrs: v6.addrs.map(a => ({iface: a.iface, ip: `${a.ip}/${a.prefix}`, slaac: !!a.slaac, dhcp6: !!a.dhcp6})),
+      routes: v6.routes.map(r => ({dst: r.cidr, via: r.via, learned: !!r.learned})),
+      ra: Object.entries(v6.ra).map(([iface, r]) => ({iface, prefix: r.prefix, interval: r.interval, routerLifetime: r.routerLifetime})),
+      neighbors: [...v6.cache].map(([ip, e]) => ({ip, mac: e.mac, iface: e.iface})),
+      dhcp: v6.dhcp?.status(),
+    };
   }
   for (const station of net.wireless.stations()) out[station.node].wifi = station;
   for (const ap of net.wireless.aps()) out[ap.node].wlan = ap;

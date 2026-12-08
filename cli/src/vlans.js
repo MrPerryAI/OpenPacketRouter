@@ -89,7 +89,7 @@ export const VLAN_HANDLERS = {
     } else {
       need(i["openpacketrouter:routed"], `${name} is already a switching port`);
       delete i["openpacketrouter:routed"];
-      for (const k of ["openpacketrouter:acl", "openpacketrouter:nat"]) delete i[k];
+      for (const k of ["openpacketrouter:acl", "openpacketrouter:acl6", "openpacketrouter:nat"]) delete i[k];
       delete i.subinterfaces;   // its addresses
       const o = M.ospf(ctx.model); if (o) delete o.areas.area["0"].interfaces.interface[name];
     }

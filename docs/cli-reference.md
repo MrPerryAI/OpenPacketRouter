@@ -101,8 +101,8 @@ Moving between modes, the device name, saving.
 | `enable` | user | all devices | Go to privileged mode (configuration and every show command) |
 | `disable` | privileged | all devices | Go back to user mode |
 | `configure terminal` | privileged | all devices | Change the configuration. With `terminal`: Type the changes here, one command per line. |
-| `exit` | user, privileged, config, interface, routing, OSPF routing, config-ripng, vlan, DHCP pool, config-acl, line | all devices | Leave this mode (in user or privileged mode: close the session) |
-| `end` | config, interface, routing, OSPF routing, config-ripng, vlan, DHCP pool, config-acl, line | all devices | Finish configuring and go back to privileged mode |
+| `exit` | user, privileged, config, interface, routing, OSPF routing, config-ripng, vlan, DHCP pool, config-acl, config-acl6, line | all devices | Leave this mode (in user or privileged mode: close the session) |
+| `end` | config, interface, routing, OSPF routing, config-ripng, vlan, DHCP pool, config-acl, config-acl6, line | all devices | Finish configuring and go back to privileged mode |
 | `write` | privileged | all devices | Save the configuration |
 | `write memory` | privileged | all devices | Save the configuration. With `memory`: Save it where it is loaded from at start. |
 | `hostname NAME` | config | all devices | Rename this device |
@@ -130,10 +130,10 @@ Selecting an interface; turning it off and on; addresses; shaping.
 | `no delay` | interface | all devices | Back to the default cable delay |
 | `loss pattern TOBAD TOGOOD INBAD INGOOD` | interface | all devices | Drop frames this interface sends, following a two-state (good/bad) pattern. With `pattern`: The four settings, each 0 or 1. |
 | `no loss` | interface | all devices | Stop dropping frames |
-| `ipv6 address PREFIX` | interface | routers, hosts, servers | IPv6 settings of this interface. With `address`: Set the interface's IPv6 address. |
-| `no ipv6 address` | interface | routers, hosts, servers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `address`: Remove the interface's IPv6 address. |
-| `ipv6 dad` | config | routers, hosts, servers | IPv6 settings of this device. With `dad`: Check every address on the cable before using it: one probe from ::, and an address someone answers for is not used. |
-| `no ipv6 dad` | config | routers, hosts, servers | Undo a setting. With `ipv6`: IPv6 settings of this device; `dad`: Use addresses at once without probing for a duplicate (the default). |
+| `ipv6 address PREFIX` | interface | routers, switches, hosts, servers | IPv6 settings of this interface. With `address`: Set the interface's IPv6 address. |
+| `no ipv6 address` | interface | routers, switches, hosts, servers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `address`: Remove the interface's IPv6 address. |
+| `ipv6 dad` | config | routers, switches, hosts, servers | IPv6 settings of this device. With `dad`: Check every address on the cable before using it: one probe from ::, and an address someone answers for is not used. |
+| `no ipv6 dad` | config | routers, switches, hosts, servers | Undo a setting. With `ipv6`: IPv6 settings of this device; `dad`: Use addresses at once without probing for a duplicate (the default). |
 | `ipv6 address autoconfig` | interface | hosts, servers | IPv6 settings of this interface. With `address`: Set the interface's IPv6 address; `autoconfig`: Build an address and a default gateway from router advertisements heard on this cable. |
 | `no ipv6 address autoconfig` | interface | hosts, servers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `address`: Remove the interface's IPv6 address. With `autoconfig`: Stop listening for router advertisements here. |
 | `ipv6 nd prefix PREFIX` | interface | routers | IPv6 settings of this interface. With `nd`: Neighbor discovery: the router advertisements this interface sends; `prefix`: Advertise this /64 network so hosts on the cable can build addresses in it. |
@@ -144,6 +144,12 @@ Selecting an interface; turning it off and on; addresses; shaping.
 | `no ipv6 nd` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `nd`: Stop sending router advertisements on this interface and forget their settings. |
 | `no interface IFNAME` | config | all devices | Undo a setting. With `interface`: Delete a logical interface (VLAN, port-channel, loopback, subinterface). |
 | `default interface IFNAME` | config | all devices | Return something to its default. With `interface`: Clear every setting of one interface. |
+| `ipv6 nd managed-config-flag` | interface | routers | IPv6 settings. With `nd`: Router advertisements; `managed-config-flag`: Advertise that DHCPv6 supplies addresses. |
+| `no ipv6 nd managed-config-flag` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `nd`: Stop sending router advertisements on this interface and forget their settings. With `managed-config-flag`: Advertise that DHCPv6 supplies addresses. |
+| `ipv6 nd other-config-flag` | interface | routers | IPv6 settings. With `nd`: Router advertisements; `other-config-flag`: Advertise that DHCPv6 supplies other settings. |
+| `no ipv6 nd other-config-flag` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `nd`: Stop sending router advertisements on this interface and forget their settings. With `other-config-flag`: Advertise that DHCPv6 supplies other settings. |
+| `ipv6 nd autonomous` | interface | routers | IPv6 settings. With `nd`: Router advertisements; `autonomous`: Allow hosts to build addresses from the advertised prefix. |
+| `no ipv6 nd autonomous` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `nd`: Stop sending router advertisements on this interface and forget their settings. With `autonomous`: Allow hosts to build addresses from the advertised prefix. |
 
 ### Ip-routing
 
@@ -158,9 +164,9 @@ Static routes in FRRouting's style (ip route PREFIX NEXTHOP); the mask form and 
 | `no ip route NETWORK MASK NEXTHOP` | config | routers, hosts, servers, switches | Remove a static route |
 | `ip default-gateway GATEWAY` | config | routers, hosts, servers, switches | Send traffic for unknown networks to this router (same as ip route 0.0.0.0/0; a switch uses it for its own VLAN interfaces, so it needs one first) |
 | `no ip default-gateway` | config | routers, hosts, servers, switches | Remove the default route |
-| `ipv6 route PREFIX NEXTHOP` | config | routers, hosts, servers | IPv6 settings. With `route`: Add an IPv6 static route. |
-| `no ipv6 route PREFIX NEXTHOP` | config | routers, hosts, servers | Remove an IPv6 static route |
-| `no ipv6 route PREFIX` | config | routers, hosts, servers | Remove an IPv6 static route |
+| `ipv6 route PREFIX NEXTHOP` | config | routers, switches, hosts, servers | IPv6 settings. With `route`: Add an IPv6 static route. |
+| `no ipv6 route PREFIX NEXTHOP` | config | routers, switches, hosts, servers | Remove an IPv6 static route |
+| `no ipv6 route PREFIX` | config | routers, switches, hosts, servers | Remove an IPv6 static route |
 
 ### Switching
 
@@ -308,6 +314,12 @@ What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo, discard a
 | `no service tftp` | config | hosts, servers | Stop a service. With `tftp`: Stop serving files and keep them in storage. |
 | `tftp file NAME DATA` | config | hosts, servers | TFTP files. With `file`: Store a file. |
 | `no tftp file NAME` | config | hosts, servers | Undo a setting. With `tftp`: TFTP files; `file`: Remove a stored file. |
+| `ipv6 dhcp client` | interface | hosts, servers | IPv6 settings. With `dhcp`: DHCPv6 settings; `client`: Use the DHCPv6 settings announced by a router. |
+| `no ipv6 dhcp client` | interface | hosts, servers | Undo a setting. With `ipv6`: IPv6 settings; `dhcp`: DHCPv6 settings; `client`: Turn off DHCPv6 on this interface. |
+| `ipv6 dhcp server information dns-server DNS` | interface | routers | IPv6 settings. With `dhcp`: DHCPv6 settings; `server`: Provide settings on this interface; `information`: Provide settings without assigning addresses; `dns-server`: DNS resolver to announce. |
+| `ipv6 dhcp server address START END dns-server DNS` | interface | routers | IPv6 settings. With `dhcp`: DHCPv6 settings; `server`: Provide settings on this interface; `address`: Provide addresses from a range; `dns-server`: DNS resolver to announce. |
+| `no ipv6 dhcp server` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings; `dhcp`: DHCPv6 settings; `server`: Turn off the DHCPv6 server on this interface. |
+| `show ipv6 dhcp` | user, privileged | routers, hosts, servers | Display information. With `ipv6`: IPv6 information; `dhcp`: Show DHCPv6 state, addresses and DNS servers. |
 
 ### Rip
 
@@ -429,6 +441,81 @@ IPv4 access lists on routers: ip access-list NAME with permit/deny rules, applie
 | `no SEQ` | config-acl | routers, switches | Undo a setting |
 | `remark TEXT` | config-acl | routers, switches | A note kept with the list (numbered lists) |
 | `SEQ remark TEXT` | config-acl | routers, switches | A note kept with the list (numbered lists) |
+
+### Acl6
+
+Filter IPv6 packets by protocol, address, port or ICMPv6 type.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `ipv6 access-list NAME` | config | routers, switches | IPv6 settings. With `access-list`: Configure a named IPv6 packet filter. |
+| `no ipv6 access-list NAME` | config | routers, switches | Undo a setting. With `ipv6`: IPv6 settings; `access-list`: Delete an IPv6 access list. |
+| `ipv6 traffic-filter NAME in` | interface | routers, switches | IPv6 settings. With `traffic-filter`: Apply a filter to this interface; `in`: Received packets. |
+| `no ipv6 traffic-filter NAME in` | interface | routers, switches | Undo a setting. With `ipv6`: IPv6 settings; `traffic-filter`: Remove the interface filter; `in`: Received packets. |
+| `ipv6 traffic-filter NAME out` | interface | routers, switches | IPv6 settings. With `traffic-filter`: Apply a filter to this interface; `out`: Forwarded packets leaving this interface. |
+| `no ipv6 traffic-filter NAME out` | interface | routers, switches | Undo a setting. With `ipv6`: IPv6 settings; `traffic-filter`: Remove the interface filter; `out`: Forwarded packets leaving this interface. |
+| `no SEQ` | config-acl6 | routers, switches | Undo a setting |
+| `permit ipv6 SRC DST` | config-acl6 | routers, switches | Allow matching packets. With `ipv6`: Any IPv6 packet. |
+| `SEQ permit ipv6 SRC DST` | config-acl6 | routers, switches | Allow matching packets. With `ipv6`: Any IPv6 packet. |
+| `permit icmp SRC DST` | config-acl6 | routers, switches | Allow matching packets. With `icmp`: ICMPv6. |
+| `permit icmp SRC DST type TYPE` | config-acl6 | routers, switches | Allow matching packets. With `icmp`: ICMPv6. With `type`: Match an ICMPv6 type. |
+| `SEQ permit icmp SRC DST` | config-acl6 | routers, switches | Allow matching packets. With `icmp`: ICMPv6. |
+| `SEQ permit icmp SRC DST type TYPE` | config-acl6 | routers, switches | Allow matching packets. With `icmp`: ICMPv6. With `type`: Match an ICMPv6 type. |
+| `permit tcp SRC DST` | config-acl6 | routers, switches | Allow matching packets. With `tcp`: TCP. |
+| `permit tcp SRC DST sport SPORT` | config-acl6 | routers, switches | Allow matching packets. With `tcp`: TCP. With `sport`: Match the source port. |
+| `permit tcp SRC DST dport DPORT` | config-acl6 | routers, switches | Allow matching packets. With `tcp`: TCP. With `dport`: Match the destination port. |
+| `permit tcp SRC DST sport SPORT dport DPORT` | config-acl6 | routers, switches | Allow matching packets. With `tcp`: TCP. With `sport`: Match the source port. With `dport`: Match the destination port. |
+| `permit tcp SRC DST established` | config-acl6 | routers, switches | Allow matching packets. With `tcp`: TCP. With `established`: Match TCP packets with ACK or RST set. |
+| `permit tcp SRC DST sport SPORT established` | config-acl6 | routers, switches | Allow matching packets. With `tcp`: TCP. With `sport`: Match the source port. With `established`: Match TCP packets with ACK or RST set. |
+| `permit tcp SRC DST dport DPORT established` | config-acl6 | routers, switches | Allow matching packets. With `tcp`: TCP. With `dport`: Match the destination port. With `established`: Match TCP packets with ACK or RST set. |
+| `permit tcp SRC DST sport SPORT dport DPORT established` | config-acl6 | routers, switches | Allow matching packets. With `tcp`: TCP. With `sport`: Match the source port. With `dport`: Match the destination port. With `established`: Match TCP packets with ACK or RST set. |
+| `SEQ permit tcp SRC DST` | config-acl6 | routers, switches | Allow matching packets. With `tcp`: TCP. |
+| `SEQ permit tcp SRC DST sport SPORT` | config-acl6 | routers, switches | Allow matching packets. With `tcp`: TCP. With `sport`: Match the source port. |
+| `SEQ permit tcp SRC DST dport DPORT` | config-acl6 | routers, switches | Allow matching packets. With `tcp`: TCP. With `dport`: Match the destination port. |
+| `SEQ permit tcp SRC DST sport SPORT dport DPORT` | config-acl6 | routers, switches | Allow matching packets. With `tcp`: TCP. With `sport`: Match the source port. With `dport`: Match the destination port. |
+| `SEQ permit tcp SRC DST established` | config-acl6 | routers, switches | Allow matching packets. With `tcp`: TCP. With `established`: Match TCP packets with ACK or RST set. |
+| `SEQ permit tcp SRC DST sport SPORT established` | config-acl6 | routers, switches | Allow matching packets. With `tcp`: TCP. With `sport`: Match the source port. With `established`: Match TCP packets with ACK or RST set. |
+| `SEQ permit tcp SRC DST dport DPORT established` | config-acl6 | routers, switches | Allow matching packets. With `tcp`: TCP. With `dport`: Match the destination port. With `established`: Match TCP packets with ACK or RST set. |
+| `SEQ permit tcp SRC DST sport SPORT dport DPORT established` | config-acl6 | routers, switches | Allow matching packets. With `tcp`: TCP. With `sport`: Match the source port. With `dport`: Match the destination port. With `established`: Match TCP packets with ACK or RST set. |
+| `permit udp SRC DST` | config-acl6 | routers, switches | Allow matching packets. With `udp`: UDP. |
+| `permit udp SRC DST sport SPORT` | config-acl6 | routers, switches | Allow matching packets. With `udp`: UDP. With `sport`: Match the source port. |
+| `permit udp SRC DST dport DPORT` | config-acl6 | routers, switches | Allow matching packets. With `udp`: UDP. With `dport`: Match the destination port. |
+| `permit udp SRC DST sport SPORT dport DPORT` | config-acl6 | routers, switches | Allow matching packets. With `udp`: UDP. With `sport`: Match the source port. With `dport`: Match the destination port. |
+| `SEQ permit udp SRC DST` | config-acl6 | routers, switches | Allow matching packets. With `udp`: UDP. |
+| `SEQ permit udp SRC DST sport SPORT` | config-acl6 | routers, switches | Allow matching packets. With `udp`: UDP. With `sport`: Match the source port. |
+| `SEQ permit udp SRC DST dport DPORT` | config-acl6 | routers, switches | Allow matching packets. With `udp`: UDP. With `dport`: Match the destination port. |
+| `SEQ permit udp SRC DST sport SPORT dport DPORT` | config-acl6 | routers, switches | Allow matching packets. With `udp`: UDP. With `sport`: Match the source port. With `dport`: Match the destination port. |
+| `deny ipv6 SRC DST` | config-acl6 | routers, switches | Drop matching packets. With `ipv6`: Any IPv6 packet. |
+| `SEQ deny ipv6 SRC DST` | config-acl6 | routers, switches | Drop matching packets. With `ipv6`: Any IPv6 packet. |
+| `deny icmp SRC DST` | config-acl6 | routers, switches | Drop matching packets. With `icmp`: ICMPv6. |
+| `deny icmp SRC DST type TYPE` | config-acl6 | routers, switches | Drop matching packets. With `icmp`: ICMPv6. With `type`: Match an ICMPv6 type. |
+| `SEQ deny icmp SRC DST` | config-acl6 | routers, switches | Drop matching packets. With `icmp`: ICMPv6. |
+| `SEQ deny icmp SRC DST type TYPE` | config-acl6 | routers, switches | Drop matching packets. With `icmp`: ICMPv6. With `type`: Match an ICMPv6 type. |
+| `deny tcp SRC DST` | config-acl6 | routers, switches | Drop matching packets. With `tcp`: TCP. |
+| `deny tcp SRC DST sport SPORT` | config-acl6 | routers, switches | Drop matching packets. With `tcp`: TCP. With `sport`: Match the source port. |
+| `deny tcp SRC DST dport DPORT` | config-acl6 | routers, switches | Drop matching packets. With `tcp`: TCP. With `dport`: Match the destination port. |
+| `deny tcp SRC DST sport SPORT dport DPORT` | config-acl6 | routers, switches | Drop matching packets. With `tcp`: TCP. With `sport`: Match the source port. With `dport`: Match the destination port. |
+| `deny tcp SRC DST established` | config-acl6 | routers, switches | Drop matching packets. With `tcp`: TCP. With `established`: Match TCP packets with ACK or RST set. |
+| `deny tcp SRC DST sport SPORT established` | config-acl6 | routers, switches | Drop matching packets. With `tcp`: TCP. With `sport`: Match the source port. With `established`: Match TCP packets with ACK or RST set. |
+| `deny tcp SRC DST dport DPORT established` | config-acl6 | routers, switches | Drop matching packets. With `tcp`: TCP. With `dport`: Match the destination port. With `established`: Match TCP packets with ACK or RST set. |
+| `deny tcp SRC DST sport SPORT dport DPORT established` | config-acl6 | routers, switches | Drop matching packets. With `tcp`: TCP. With `sport`: Match the source port. With `dport`: Match the destination port. With `established`: Match TCP packets with ACK or RST set. |
+| `SEQ deny tcp SRC DST` | config-acl6 | routers, switches | Drop matching packets. With `tcp`: TCP. |
+| `SEQ deny tcp SRC DST sport SPORT` | config-acl6 | routers, switches | Drop matching packets. With `tcp`: TCP. With `sport`: Match the source port. |
+| `SEQ deny tcp SRC DST dport DPORT` | config-acl6 | routers, switches | Drop matching packets. With `tcp`: TCP. With `dport`: Match the destination port. |
+| `SEQ deny tcp SRC DST sport SPORT dport DPORT` | config-acl6 | routers, switches | Drop matching packets. With `tcp`: TCP. With `sport`: Match the source port. With `dport`: Match the destination port. |
+| `SEQ deny tcp SRC DST established` | config-acl6 | routers, switches | Drop matching packets. With `tcp`: TCP. With `established`: Match TCP packets with ACK or RST set. |
+| `SEQ deny tcp SRC DST sport SPORT established` | config-acl6 | routers, switches | Drop matching packets. With `tcp`: TCP. With `sport`: Match the source port. With `established`: Match TCP packets with ACK or RST set. |
+| `SEQ deny tcp SRC DST dport DPORT established` | config-acl6 | routers, switches | Drop matching packets. With `tcp`: TCP. With `dport`: Match the destination port. With `established`: Match TCP packets with ACK or RST set. |
+| `SEQ deny tcp SRC DST sport SPORT dport DPORT established` | config-acl6 | routers, switches | Drop matching packets. With `tcp`: TCP. With `sport`: Match the source port. With `dport`: Match the destination port. With `established`: Match TCP packets with ACK or RST set. |
+| `deny udp SRC DST` | config-acl6 | routers, switches | Drop matching packets. With `udp`: UDP. |
+| `deny udp SRC DST sport SPORT` | config-acl6 | routers, switches | Drop matching packets. With `udp`: UDP. With `sport`: Match the source port. |
+| `deny udp SRC DST dport DPORT` | config-acl6 | routers, switches | Drop matching packets. With `udp`: UDP. With `dport`: Match the destination port. |
+| `deny udp SRC DST sport SPORT dport DPORT` | config-acl6 | routers, switches | Drop matching packets. With `udp`: UDP. With `sport`: Match the source port. With `dport`: Match the destination port. |
+| `SEQ deny udp SRC DST` | config-acl6 | routers, switches | Drop matching packets. With `udp`: UDP. |
+| `SEQ deny udp SRC DST sport SPORT` | config-acl6 | routers, switches | Drop matching packets. With `udp`: UDP. With `sport`: Match the source port. |
+| `SEQ deny udp SRC DST dport DPORT` | config-acl6 | routers, switches | Drop matching packets. With `udp`: UDP. With `dport`: Match the destination port. |
+| `SEQ deny udp SRC DST sport SPORT dport DPORT` | config-acl6 | routers, switches | Drop matching packets. With `udp`: UDP. With `sport`: Match the source port. With `dport`: Match the destination port. |
+| `show ipv6 access-list` | user, privileged | routers, switches | Display information. With `ipv6`: IPv6 information; `access-list`: Show IPv6 rules and their match counts. |
 
 ### Nat
 
@@ -557,11 +644,11 @@ Show commands. Use | json or filter output with | include, | exclude, | begin an
 | `show ntp` | user, privileged | routers, hosts, servers | The NTP service's stratum and how many queries it has answered |
 | `show syslog` | user, privileged | routers, hosts, servers | Log messages this device has collected (needs service syslog) |
 | `show ip rip` | user, privileged | routers | IPv4 status. With `rip`: The RIP table: connected and learned networks with metric and next hop. |
-| `show ipv6 route` | user, privileged | routers, hosts, servers | IPv6 status. With `route`: IPv6 routes: connected, static and learned by RIPng. |
-| `show ipv6 interface brief` | user, privileged | routers, hosts, servers | IPv6 status. With `interface`: Interfaces; `brief`: One block per interface: link-local and global addresses, and whether each is usable (duplicate address detection). |
+| `show ipv6 route` | user, privileged | routers, switches, hosts, servers | IPv6 status. With `route`: IPv6 routes: connected, static and learned by RIPng. |
+| `show ipv6 interface brief` | user, privileged | routers, switches, hosts, servers | IPv6 status. With `interface`: Interfaces; `brief`: One block per interface: link-local and global addresses, and whether each is usable (duplicate address detection). |
 | `show ipv6 autoconfig` | user, privileged | hosts, servers | Addresses and default gateways built from router advertisements, per interface |
 | `show ipv6 nd` | user, privileged | routers | The router advertisements each interface sends: network, interval and lifetimes |
-| `show ipv6 neighbors` | user, privileged | routers, hosts, servers | IPv6 address to MAC address table (neighbor discovery cache) |
+| `show ipv6 neighbors` | user, privileged | routers, switches, hosts, servers | IPv6 address to MAC address table (neighbor discovery cache) |
 | `show ipv6 ripng` | user, privileged | routers | The RIPng table: connected and learned prefixes with metric and next hop |
 | `show arp` | user, privileged | routers, hosts, servers, switches | IPv4 address to MAC address table |
 | `show access-lists` | user, privileged | routers, switches | Packet filters, their rules and where they are applied |

@@ -6,7 +6,7 @@
 import {files} from "./engine-modules.js";
 import {WIRELESS_HANDLERS} from "./wireless.js";
 import * as M from "./model.js";
-import {addr6} from "./engine-modules.js";
+import {addr6, acl as aclModule} from "./engine-modules.js";
 const {parseCidr6, intToIp6, ip6ToInt} = addr6;
 import {maskToPrefix, networkOf, isPrefix, prefixToMask, aclEndpoint, ipToInt, intToIp} from "./types.js";
 
@@ -277,6 +277,23 @@ export const HANDLERS = {
       need(ra, "Give the interface a network to advertise first: ipv6 nd prefix PREFIX");
       ra[key] = +n;
     }])),
+  "ipv6.nd.flag": (ctx, args, flag) => {
+    const ra = M.raOf(curIface(ctx)), [key, value] = flag.split("/");
+    need(ra, "Give the interface a network to advertise first: ipv6 nd prefix PREFIX");
+    ra[key] = value === "true";
+  },
+  "dhcp6.client": ctx => { curIface(ctx)["openpacketrouter:dhcp6"] = {mode: "client"}; },
+  "dhcp6.server": (ctx, args, mode) => {
+    const iface = curIface(ctx);
+    need(M.addressesOf6(iface).length, "Assign an IPv6 address to this interface first");
+    const [start, end, dns] = mode === "address" ? args : [undefined, undefined, args[0]];
+    iface["openpacketrouter:dhcp6"] = {mode, ...(start ? {start, end} : {}), dns};
+  },
+  "dhcp6.remove": (ctx, args, role) => {
+    const iface = curIface(ctx);
+    need(iface["openpacketrouter:dhcp6"], `No DHCPv6 ${role} on this interface`);
+    delete iface["openpacketrouter:dhcp6"];
+  },
   "ipv6.nd.remove": ctx => {
     const v6 = M.ipv6(curIface(ctx), false);
     need(v6?.["router-advertisement"], "This interface sends no router advertisements");
@@ -592,6 +609,57 @@ export const HANDLERS = {
   "rip.no-timer": (ctx, args, key) => { const r = rip(ctx); need(r.timers && r.timers[key] !== undefined, `The ${key} timer is not set`); delete r.timers[key]; if (!Object.keys(r.timers).length) delete r.timers; },
   "rip.split": (ctx, args, v) => { const r = rip(ctx); if (v === "simple") delete r.splitHorizon; else r.splitHorizon = v; },
   "rip.triggered": (ctx, args, v) => { const r = rip(ctx); if (v === "true") delete r.triggered; else r.triggered = false; },
+
+  "acl6.enter": (ctx, [name]) => {
+    const lists = (M.services(ctx.model).acl6 ||= {lists: {}}).lists;
+    if (!Object.hasOwn(lists, name)) Object.defineProperty(lists, name, {value: [], enumerable: true, configurable: true});
+    ctx.s.acl6 = name;
+  },
+  "acl6.remove": (ctx, [name]) => {
+    const services = M.services(ctx.model), lists = services.acl6?.lists;
+    need(lists && Object.hasOwn(lists, name), `No IPv6 access list named ${name}`);
+    delete lists[name];
+    if (!Object.keys(lists).length) delete services.acl6;
+  },
+  "acl6.bind": (ctx, [name], direction) => {
+    const iface = curIface(ctx);
+    need(M.addressesOf6(iface).length, "Assign an IPv6 address to this interface first");
+    (iface["openpacketrouter:acl6"] ||= {})[direction] = name;
+  },
+  "acl6.unbind": (ctx, [name], direction) => {
+    const iface = curIface(ctx), bind = iface["openpacketrouter:acl6"];
+    need(bind?.[direction] === name, `${name} is not applied in that direction`);
+    delete bind[direction];
+    if (!Object.keys(bind).length) delete iface["openpacketrouter:acl6"];
+  },
+  "acl6.rule": (ctx, args, form) => {
+    const [action, proto, flags, order] = form.split("/");
+    const list = M.services(ctx.model).acl6.lists[ctx.s.acl6];
+    const seqs = aclModule.effectiveSeqs(list), seq = order === "seq" ? +args[0] : (seqs.at(-1) || 0) + 10;
+    const [src, dst, first, second] = args.slice(order === "seq" ? 1 : 0);
+    need(seq <= aclModule.SEQ_MAX && !seqs.includes(seq), `Sequence number ${seq} is unavailable`);
+    const port = value => value.includes("-") ? value : +value;
+    const rule = {action, ...(proto !== "ip" ? {proto} : {}), ...(src !== "any" ? {src} : {}), ...(dst !== "any" ? {dst} : {})};
+    if (flags === "type") rule.icmpType = +first;
+    if (flags.startsWith("sport") || flags.startsWith("ports")) rule.sport = port(first);
+    if (flags.startsWith("dport")) rule.dport = port(first);
+    if (flags.startsWith("ports")) rule.dport = port(second);
+    if (flags.endsWith("established")) rule.established = true;
+    if (order === "seq") rule.seq = seq;
+    const index = seqs.findIndex(n => n > seq);
+    if (index < 0) list.push(rule);
+    else {
+      list.forEach((r, i) => { r.seq = seqs[i]; });
+      list.splice(index, 0, rule);
+    }
+  },
+  "acl6.no-rule": (ctx, [seq]) => {
+    const list = M.services(ctx.model).acl6.lists[ctx.s.acl6], seqs = aclModule.effectiveSeqs(list);
+    const index = seqs.indexOf(+seq);
+    need(index >= 0, `No IPv6 access list rule numbered ${seq}`);
+    list.forEach((r, i) => { r.seq = seqs[i]; });
+    list.splice(index, 1);
+  },
 
   // ---- IPv4 access lists (services.acl.lists, shaped like the spec's acl.lists; the binding is on the interface)
   "acl.enter": (ctx, [name]) => { const s = M.services(ctx.model); s.acl ||= {lists: {}}; if (!Object.hasOwn(s.acl.lists, name)) Object.defineProperty(s.acl.lists, name, {value: [], enumerable: true, configurable: true}); ctx.s.acl = name; },

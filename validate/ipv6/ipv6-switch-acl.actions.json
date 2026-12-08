@@ -1,0 +1,6 @@
+[
+  {"do": "ping", "src": "A", "dst": "2001:db8:10::1"},
+  {"do": "ping", "src": "A", "dst": "2001:db8:20::c"},
+  {"do": "ping", "src": "B", "dst": "2001:db8:20::c"},
+  {"do": "ping", "src": "A", "dst": "2001:db8:20::d"}
+]

@@ -26,6 +26,8 @@
 // previous number plus 10, so an unnumbered list is 10, 20, 30, ...). Every explicit rule counts the packets it matched.
 import {ipToInt, parseCidr, inSubnet} from "./addr.js";
 
+import {parseCidr6, inSubnet6} from "./addr6.js";
+
 export const ACL_REJECT = {type: 3, code: 13};
 
 /** "any" | "10.0.0.5" | "10.0.0.0/24" → {net, mask} or null (any). */
@@ -64,13 +66,15 @@ export function effectiveSeqs(rules) {
 }
 
 export class Acl {
-  constructor(cfg) {
+  constructor(cfg, ipv6 = false) {
+    this.ipv6 = ipv6;
+    const address = ipv6 ? x => x === undefined || x === "any" ? null : parseCidr6(x.includes("/") ? x : `${x}/128`) : parseAddr;
     this.lists = Object.create(null);
     this.seqs = Object.create(null);   // per list: the sequence number of every entry (same order as lists[name])
     for (const [name, rules] of Object.entries(cfg.lists || {})) {
       this.seqs[name] = effectiveSeqs(rules) || rules.map((r, i) => (i + 1) * SEQ_STEP);
       this.lists[name] = rules.map(r => r.remark !== undefined ? null : ({
-        permit: r.action === "permit", proto: r.proto || "ip", src: parseAddr(r.src), dst: parseAddr(r.dst),
+        permit: r.action === "permit", proto: r.proto || "ip", src: address(r.src), dst: address(r.dst),
         sport: parsePort(r.sport), dport: parsePort(r.dport), icmpType: r.icmpType, established: !!r.established, hits: 0,
       }));
     }
@@ -96,20 +100,22 @@ export class Acl {
 
   /** Carry the counters of an older instance over to the rules that kept their list name and sequence number. */
   carryCounters(old) {
+    const signature = r => JSON.stringify({...r, hits: 0}, (_, value) => typeof value === "bigint" ? value.toString() : value);
     for (const [name, rules] of Object.entries(this.lists)) {
       const was = old.lists[name]; if (!was) continue;
       const at = new Map(old.seqs[name].map((s, i) => [s, i]));
-      rules.forEach((r, i) => { const j = at.get(this.seqs[name][i]); if (r && j !== undefined && was[j] && JSON.stringify(Object.assign({}, was[j], {hits: 0})) === JSON.stringify(Object.assign({}, r, {hits: 0}))) r.hits = was[j].hits; });
+      rules.forEach((r, i) => { const j = at.get(this.seqs[name][i]); if (r && j !== undefined && was[j] && signature(was[j]) === signature(r)) r.hits = was[j].hits; });
     }
   }
 
   matches(rule, p) {
     if (rule.proto !== "ip" && rule.proto !== p.proto) return false;
-    if (!inNet(rule.src, p.src) || !inNet(rule.dst, p.dst)) return false;
+    const contains = this.ipv6 ? (net, ip) => net === null || inSubnet6(ip, net.net, net.mask) : inNet;
+    if (!contains(rule.src, p.src) || !contains(rule.dst, p.dst)) return false;
     if (rule.proto === "tcp" && (!inRange(rule.sport, p.tcp.sport) || !inRange(rule.dport, p.tcp.dport))) return false;
     if (rule.proto === "tcp" && rule.established && !/[AR]/.test(p.tcp.flags)) return false;
     if (rule.proto === "udp" && (!inRange(rule.sport, p.udp.sport) || !inRange(rule.dport, p.udp.dport))) return false;
-    if (rule.proto === "icmp" && rule.icmpType !== undefined && p.icmp.type !== rule.icmpType) return false;
+    if ((rule.proto === "icmp" || rule.proto === "icmp6") && rule.icmpType !== undefined && p.icmp.type !== rule.icmpType) return false;
     return true;
   }
 
@@ -117,7 +123,7 @@ export class Acl {
   check(dir, ifname, p) {
     const name = this.bind[ifname]?.[dir];
     if (!name || !this.lists[name]) return {permit: true, list: null, rule: null};
-    if (p.dst === "255.255.255.255" || (ipToInt(p.dst) >>> 28) === 14) return {permit: true, list: name, rule: null};
+    if (!this.ipv6 && (p.dst === "255.255.255.255" || (ipToInt(p.dst) >>> 28) === 14)) return {permit: true, list: name, rule: null};
     return this.checkList(name, p);
   }
 

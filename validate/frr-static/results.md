@@ -41,8 +41,8 @@
 | validate/l3/fti-routed.json | ping NOC-MON → 10.2.0.10 (cable restored) | ok from 10.2.0.10 (same in Linux with FRR staticd) | ✓ |
 | validate/frr-static/static-floating.json | H1 | 1 static + 1 connected | ✓ |
 | validate/frr-static/static-floating.json | H2 | 1 static + 1 connected | ✓ |
-| validate/frr-static/static-floating.json | R1 | 2 static + 3 connected | ✗ |
-| validate/frr-static/static-floating.json | R2 | 2 static + 3 connected | ✗ |
+| validate/frr-static/static-floating.json | R1 | 1 static + 3 connected | ✓ |
+| validate/frr-static/static-floating.json | R2 | 1 static + 3 connected | ✓ |
 | validate/frr-static/static-floating.json | R3 | 2 static + 2 connected | ✓ |
 | validate/frr-static/static-floating.json | ping H1 → 10.2.0.10 | ok from 10.2.0.10 (same in Linux with FRR staticd) | ✓ |
 | validate/frr-static/static-floating.json | ping H2 → 10.1.0.10 | ok from 10.1.0.10 (same in Linux with FRR staticd) | ✓ |
@@ -55,8 +55,8 @@
 | validate/frr-static/static-floating.json | ping H2 → 10.1.0.10 (cable cut) | ok from 10.1.0.10 (same in Linux with FRR staticd) | ✓ |
 | validate/frr-static/static-floating.json | H1 (cable restored) | 1 static + 1 connected | ✓ |
 | validate/frr-static/static-floating.json | H2 (cable restored) | 1 static + 1 connected | ✓ |
-| validate/frr-static/static-floating.json | R1 (cable restored) | 2 static + 3 connected | ✗ |
-| validate/frr-static/static-floating.json | R2 (cable restored) | 2 static + 3 connected | ✗ |
+| validate/frr-static/static-floating.json | R1 (cable restored) | 1 static + 3 connected | ✓ |
+| validate/frr-static/static-floating.json | R2 (cable restored) | 1 static + 3 connected | ✓ |
 | validate/frr-static/static-floating.json | R3 (cable restored) | 2 static + 2 connected | ✓ |
 | validate/frr-static/static-floating.json | ping H1 → 10.2.0.10 (cable restored) | ok from 10.2.0.10 (same in Linux with FRR staticd) | ✓ |
 | validate/frr-static/static-floating.json | ping H2 → 10.1.0.10 (cable restored) | ok from 10.1.0.10 (same in Linux with FRR staticd) | ✓ |

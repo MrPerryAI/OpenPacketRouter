@@ -8,6 +8,7 @@ import services from "./services.json" with {type: "json"};
 import rip from "./rip.json" with {type: "json"};
 import ripng from "./ripng.json" with {type: "json"};
 import show from "./show.json" with {type: "json"};
+import acl6 from "./acl6.json" with {type: "json"};
 import acl from "./acl.json" with {type: "json"};
 import lldp from "./lldp.json" with {type: "json"};
 import cdp from "./cdp.json" with {type: "json"};
@@ -27,4 +28,4 @@ import logging from "./logging.json" with {type: "json"};
 
 import wireless from "./wireless.json" with {type: "json"};
 
-export const DEFINITIONS = [base, interfaces, ipRouting, switching, services, rip, ripng, acl, nat, lldp, cdp, vrrp, hsrp, show, exec, ospf, ospf6, cables, classic, management, logging, pvst, l2sec, wireless];
+export const DEFINITIONS = [base, interfaces, ipRouting, switching, services, rip, ripng, acl, acl6, nat, lldp, cdp, vrrp, hsrp, show, exec, ospf, ospf6, cables, classic, management, logging, pvst, l2sec, wireless];

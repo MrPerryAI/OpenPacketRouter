@@ -9,6 +9,7 @@
 // an agent editing a spec can fix them all in one pass. Keys a later engine feature adds (VLANs, link
 // capacity, DHCP …) are reported as warnings, not errors, until they are registered here.
 
+import {DHCP6_TYPE} from "./dhcp6.js";
 import {effectiveSeqs} from "./acl.js";
 import {validFiles, fileSize, FLASH_CAPACITY} from "./files.js";
 import {Network} from "./network.js";
@@ -18,7 +19,7 @@ import {tcpAction, managementAction} from "./tcp.js";
 import {dhcp, dhcpRelease, dhcpRenew, dhcpWarmup, dhcpClearBindings} from "./dhcp.js";
 import {ping, traceroute, dns, resolve, byName, udpRequest, syslogSend, ntpQuery, FACILITIES, SEVERITIES, stackOf} from "./apps.js";
 import {parseCidr, inSubnet, ipToInt} from "./addr.js";
-import {isIp6, isCidr6, parseCidr6, inSubnet6} from "./addr6.js";
+import {ip6ToInt, isIp6, isCidr6, parseCidr6, inSubnet6} from "./addr6.js";
 import {parseRate, queueStats} from "./link.js";
 import {analyzeCable, mediaOf, CABLES, MEDIA, ENCAPSULATIONS, CLOCK_RATE_RANGE} from "./cable.js";
 import {isBuiltinVlan, VLAN_STATES} from "./vlandb.js";
@@ -33,11 +34,11 @@ export const RESULT_FORMAT = "openpacketrouter.result/1";
 const KINDS = ["switch", "router", "host", "server"];
 const NODE_KEYS = {
   common: ["name", "hostname", "kind", "about", "model", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
-  switch: ["flash", "services", "ipRouting", "acl", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
-  router: ["flash", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "routes6", "gw6", "ra", "dad", "routes", "gw", "services", "ospf", "rip", "ripng", "ospf6", "bandwidth", "acl", "nat", "lldp", "cdp", "vrrp", "hsrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
+  switch: ["flash", "services", "ipRouting", "acl", "acl6", "ifaces6", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
+  router: ["flash", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "routes6", "gw6", "ra", "dhcp6", "dad", "routes", "gw", "services", "ospf", "rip", "ripng", "ospf6", "bandwidth", "acl", "acl6", "nat", "lldp", "cdp", "vrrp", "hsrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
 
-  host: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
-  server: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],
+  host: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dhcp6", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
+  server: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dhcp6", "dad", "routes", "gw", "services", "lldp"],
 };
 /** Features add their node keys here: registerNodeKeys("switch", ["stp", "vlans"]). */
 /** Every node key the format accepts for a kind (the CLI coverage test reads this). */
@@ -100,6 +101,7 @@ const SUBIF_RE = /^([^.]+)\.(\d+)$/;
 const ambiguousIfname = n => IP_LINK_KEYWORDS.find(k => k.startsWith(n));
 
 const RA_KEYS = {prefix: v => isCidr6(v) && parseCidr6(v).prefix === 64, interval: v => typeof v === "number" && v >= 1, routerLifetime: v => Number.isInteger(v) && v >= 0 && v <= 9000,
+  managed: v => typeof v === "boolean", other: v => typeof v === "boolean", autonomous: v => typeof v === "boolean",
   validLifetime: v => Number.isInteger(v) && v >= 0, preferredLifetime: v => Number.isInteger(v) && v >= 0};
 /** Router advertisements and SLAAC (ipv6.js): ra {eth0: {prefix: "2001:db8:1::/64", interval, routerLifetime, validLifetime, preferredLifetime}} on a router, slaac ["eth0"] on a host. */
 function checkRa(n, p, err) {
@@ -115,6 +117,30 @@ function checkRa(n, p, err) {
       if (!(k in RA_KEYS)) err(`${rp}.${k}`, `node "${n.name}": unknown router advertisement setting "${k}" (${Object.keys(RA_KEYS).join(", ")})`);
       else if (!RA_KEYS[k](v)) err(`${rp}.${k}`, `node "${n.name}": ra.${ifn}.${k} is not valid` + (k === "prefix" ? " (a /64 prefix, since hosts build 64-bit interface identifiers)" : ""));
     }
+  }
+}
+
+function checkDhcp6(n, p, err) {
+  if (!isObj(n.dhcp6)) return err(`${p}.dhcp6`, "DHCPv6 settings must be grouped by interface");
+  for (const [iface, cfg] of Object.entries(n.dhcp6)) {
+    const path = `${p}.dhcp6.${iface}`;
+    if (!isObj(cfg)) { err(path, "Expected DHCPv6 interface settings"); continue; }
+    if (n.kind === "host" || n.kind === "server") {
+      if (cfg.mode !== "client" || Object.keys(cfg).length !== 1) err(path, "Set mode to client");
+      continue;
+    }
+    if (n.kind !== "router" || !["address", "information"].includes(cfg.mode)) {
+      err(path, "Set DHCPv6 server mode to address or information on a router"); continue;
+    }
+    const allowed = cfg.mode === "address" ? ["mode", "dns", "start", "end"] : ["mode", "dns"];
+    if (Object.keys(cfg).some(k => !allowed.includes(k))) err(path, "Unexpected DHCPv6 server setting");
+    if (!isIp6(cfg.dns)) err(path, "Set an IPv6 DNS server address");
+    const local = n.ifaces6?.[iface];
+    if (!isCidr6(local)) { err(path, "Give the DHCPv6 server interface an IPv6 address first"); continue; }
+    if (cfg.mode === "information") continue;
+    const net = parseCidr6(local);
+    if (![cfg.start, cfg.end].every(x => isIp6(x) && inSubnet6(x, net.net, net.mask)) ||
+        ip6ToInt(cfg.start) > ip6ToInt(cfg.end)) err(path, "Give an ordered address range within the interface prefix");
   }
 }
 
@@ -206,16 +232,18 @@ function checkOspf(n, p, err) {
 const ACL_RULE_KEYS = ["seq", "action", "proto", "src", "dst", "sport", "dport", "icmpType", "established"];
 const isAddrOrAny = x => x === "any" || (typeof x === "string" && (isIp(x) || isCidr(x)));
 const isPortSpec = x => (Number.isInteger(x) && x >= 0 && x <= 65535) || (typeof x === "string" && /^\d+-\d+$/.test(x) && x.split("-").every(v => +v <= 65535) && +x.split("-")[0] <= +x.split("-")[1]);
-function checkAcl(n, p, err) {
-  const a = n.acl, names = Object.keys(isObj(n.ifaces) ? n.ifaces : {});
-  if (!isObj(a)) return err(`${p}.acl`, `node "${n.name}": acl must be an object like {"lists": {...}, "bind": {...}}`);
-  for (const k of Object.keys(a)) if (!["lists", "bind"].includes(k)) err(`${p}.acl.${k}`, `node "${n.name}": unknown acl key "${k}" (lists, bind)`);
+function checkAcl(n, p, err, key = "acl") {
+  const ipv6 = key === "acl6", icmp = ipv6 ? "icmp6" : "icmp";
+  const a = n[key], names = Object.keys(isObj(ipv6 ? n.ifaces6 : n.ifaces) ? (ipv6 ? n.ifaces6 : n.ifaces) : {});
+  const validAddress = ipv6 ? x => x === "any" || isIp6(x) || isCidr6(x) : isAddrOrAny;
+  if (!isObj(a)) return err(`${p}.${key}`, `node "${n.name}": acl must be an object like {"lists": {...}, "bind": {...}}`);
+  for (const k of Object.keys(a)) if (!["lists", "bind"].includes(k)) err(`${p}.${key}.${k}`, `node "${n.name}": unknown acl key "${k}" (lists, bind)`);
   const lists = isObj(a.lists) ? a.lists : {};
-  if (a.lists !== undefined && !isObj(a.lists)) err(`${p}.acl.lists`, `node "${n.name}": acl.lists maps a list name to an array of rules`);
+  if (a.lists !== undefined && !isObj(a.lists)) err(`${p}.${key}.lists`, `node "${n.name}": acl.lists maps a list name to an array of rules`);
   for (const [name, rules] of Object.entries(lists)) {
-    const lp = `${p}.acl.lists.${name}`;
-    const numbered = /^(?:[1-9]\d?|1\d\d)$/.test(name);
-    if (/^\d+$/.test(name) && !numbered) err(lp, "Numbered access lists run from 1 to 199");
+    const lp = `${p}.${key}.lists.${name}`;
+    const numbered = !ipv6 && /^(?:[1-9]\d?|1\d\d)$/.test(name);
+    if (!ipv6 && /^\d+$/.test(name) && !numbered) err(lp, "Numbered access lists run from 1 to 199");
     if (!Array.isArray(rules)) { err(lp, `node "${n.name}": list ${name} must be an array of rules`); continue; }
     if (rules.every(r => isObj(r)) && rules.some(r => r.seq !== undefined) && effectiveSeqs(rules) === null)
       err(lp, `node "${n.name}": ${name}: sequence numbers must be whole numbers from 1 to 2147483647 and increase down the list`);
@@ -232,21 +260,21 @@ function checkAcl(n, p, err) {
       for (const k of Object.keys(r)) if (!ACL_RULE_KEYS.includes(k)) err(`${rp}.${k}`, `node "${n.name}": ${name}: unknown rule key "${k}" (${ACL_RULE_KEYS.join(", ")})`);
       if (!["permit", "deny"].includes(r.action)) err(`${rp}.action`, `node "${n.name}": ${name}: action is "permit" or "deny"`);
       const proto = r.proto ?? "ip";
-      if (!["ip", "icmp", "tcp", "udp"].includes(proto)) err(`${rp}.proto`, `node "${n.name}": ${name}: proto is ip, icmp, tcp or udp`);
-      for (const k of ["src", "dst"]) if (r[k] !== undefined && !isAddrOrAny(r[k])) err(`${rp}.${k}`, `node "${n.name}": ${name}: ${k} is "any", an address or a prefix like 10.0.0.0/24`);
+      if (!["ip", icmp, "tcp", "udp"].includes(proto)) err(`${rp}.proto`, `node "${n.name}": ${name}: proto is ip, ${icmp}, tcp or udp`);
+      for (const k of ["src", "dst"]) if (r[k] !== undefined && !validAddress(r[k])) err(`${rp}.${k}`, `node "${n.name}": ${name}: ${k} is "any", an address or a prefix like ${ipv6 ? "2001:db8::/64" : "10.0.0.0/24"}`);
       for (const k of ["sport", "dport"]) {
         if (r[k] !== undefined && !isPortSpec(r[k])) err(`${rp}.${k}`, `node "${n.name}": ${name}: ${k} is a port number or "lo-hi"`);
         if (r[k] !== undefined && !["tcp", "udp"].includes(proto)) err(`${rp}.${k}`, `node "${n.name}": ${name}: ${k} needs proto tcp or udp`);
       }
-      if (r.icmpType !== undefined && (proto !== "icmp" || !Number.isInteger(r.icmpType) || r.icmpType < 0 || r.icmpType > 255)) err(`${rp}.icmpType`, `node "${n.name}": ${name}: icmpType is a number 0-255 and needs proto icmp`);
+      if (r.icmpType !== undefined && (proto !== icmp || !Number.isInteger(r.icmpType) || r.icmpType < 0 || r.icmpType > 255)) err(`${rp}.icmpType`, `node "${n.name}": ${name}: icmpType is a number 0-255 and needs proto ${icmp}`);
       if (r.established !== undefined && (typeof r.established !== "boolean" || proto !== "tcp")) err(`${rp}.established`, `node "${n.name}": ${name}: established is true/false and needs proto tcp`);
     });
   }
   if (a.bind !== undefined) {
-    if (n.kind !== "router" && !(n.kind === "switch" && isObj(n.ifaces))) return err(`${p}.acl.bind`, "interface access lists are available on routers and Layer 3 switches (on their routed ports and VLAN interfaces)");
-    if (!isObj(a.bind)) return err(`${p}.acl.bind`, `node "${n.name}": acl.bind maps interface names to {"in": list, "out": list}`);
+    if (n.kind !== "router" && !(n.kind === "switch" && names.length)) return err(`${p}.${key}.bind`, "interface access lists are available on routers and Layer 3 switches (on their routed ports and VLAN interfaces)");
+    if (!isObj(a.bind)) return err(`${p}.${key}.bind`, `node "${n.name}": acl.bind maps interface names to {"in": list, "out": list}`);
     for (const [ifn, b] of Object.entries(a.bind)) {
-      const bp = `${p}.acl.bind.${ifn}`;
+      const bp = `${p}.${key}.bind.${ifn}`;
       if (!names.includes(ifn)) err(bp, `node "${n.name}": ${ifn} is not one of its interfaces (${names.join(", ")})`);
       if (!isObj(b)) { err(bp, `node "${n.name}": ${ifn}: expected {"in": list, "out": list}`); continue; }
       for (const [d, l] of Object.entries(b)) {
@@ -565,7 +593,7 @@ export function validateSpec(spec) {
     }
     const fixed = nodeModelPorts(n).map(port => port.name);
     const hasPort = pn => fixed.includes(pn) || (Array.isArray(spec.links) ? spec.links : []).some(l => Array.isArray(l) && l.slice(0, 2).includes(`${n.name}:${pn}`));
-    const names = [...new Set([...Object.keys(isObj(n.ifaces) ? n.ifaces : {}), ...(n.kind !== "switch" ? [...Object.keys(isObj(n.ifaces6) ? n.ifaces6 : {}), ...(Array.isArray(n.slaac) ? n.slaac.filter(x => typeof x === "string") : []), ...Object.keys(isObj(n.ra) ? n.ra : {})] : [])])];   // ifaces6 names count too
+    const names = [...new Set([...Object.keys(isObj(n.ifaces) ? n.ifaces : {}), ...Object.keys(isObj(n.ifaces6) ? n.ifaces6 : {}), ...(Array.isArray(n.slaac) ? n.slaac.filter(x => typeof x === "string") : []), ...Object.keys(isObj(n.ra) ? n.ra : {}), ...Object.keys(isObj(n.dhcp6) ? n.dhcp6 : {})])];   // ifaces6 names count too
     // "eth0.10" is an 802.1Q subinterface of eth0: eth0 exists (and is what gets cabled) even if it has no address
     const subifs = new Set(n.kind === "switch" ? [] : names.filter(x => SUBIF_RE.test(x)));
     const parents = [...subifs].map(x => x.match(SUBIF_RE)[1]);
@@ -801,9 +829,8 @@ export function validateSpec(spec) {
         for (const d of dests) if (srcs.has(d)) err(`${p}.monitor`, `node "${n.name}": port ${d} cannot be a monitor destination and a monitor source`);
         if (n.stp !== undefined) err(`${p}.monitor`, `node "${n.name}": port mirroring together with spanning tree is not modeled yet`);
       }
-      if (n.ifaces === undefined) {
-        for (const k of ["routes", "gw", "services"]) if (n[k] !== undefined) err(`${p}.${k}`, `node "${n.name}": a switch needs SVIs ("ifaces": {"vlan10": ...}) before it can have ${k}`);
-        return;
+      if (!names.length) {
+        for (const k of ["routes", "gw", "services"]) if (n[k] !== undefined) err(`${p}.${k}`, `node "${n.name}": a switch needs a Layer 3 interface before it can have ${k}`);
       }
       // Layer 3 switch: check SVI names and VLAN membership.
 
@@ -811,7 +838,7 @@ export function validateSpec(spec) {
         for (const v of [c.access, ...(Array.isArray(c.trunk) ? c.trunk : c.trunk === "all" ? Array.from({length: 4094}, (_, i) => i + 1) : []), ...(c.strictAllowed ? [] : [c.native])]) if (v !== undefined && v !== null) carried.add(v);
       for (const x of names) {
         const m = x.match(/^vlan(\d+)$/);
-        if (!m) {   // a routed port (`no switchport`): a physical port that is an IPv4 interface and no longer a bridge port
+        if (!m) {   // a routed port (`no switchport`): a physical port that is an IP interface and no longer a bridge port
           if (isObj(n.vlans) && x in n.vlans) err(`${p}.ifaces.${x}`, `node "${n.name}": ${x} is a routed port (it has an address): it cannot also have a "vlans" access or trunk setting`);
           if (isObj(n.channels) && Object.values(n.channels).some(c => isObj(c) && Array.isArray(c.ports) && c.ports.includes(x))) err(`${p}.ifaces.${x}`, `node "${n.name}": ${x} is a routed port: it cannot be a member of a channel`);
           if (n.model && !mp.includes(x)) err(`${p}.ifaces.${x}`, `node "${n.name}": "${x}" is not a port of model ${n.model} (its ports: ${portSummary(n.model)})`);
@@ -854,6 +881,7 @@ export function validateSpec(spec) {
     }
     checkIpv6(n, p, err);
     checkRa(n, p, err);
+    if (n.dhcp6 !== undefined) checkDhcp6(n, p, err);
     if (n.ospf !== undefined) checkOspf(n, p, err);
     if (n.rip !== undefined) checkRip(n, p, err);
     if (n.ripng !== undefined) checkRipng(n, p, err);
@@ -863,6 +891,7 @@ export function validateSpec(spec) {
     if (n.vrrp !== undefined) checkVrrp(n, p, err);
     if (n.hsrp !== undefined) checkHsrp(n, p, err);
     if (n.acl !== undefined) checkAcl(n, p, err);
+    if (n.acl6 !== undefined) checkAcl(n, p, err, "acl6");
     if (n.nat !== undefined) checkNat(n, p, err);
     if (n.kind === "switch" && isObj(n.services)) for (const k of Object.keys(n.services)) if (k !== "dhcpRelay")
       err(`${p}.services.${k}`, `node "${n.name}": a Layer 3 switch relays DHCP (services.dhcpRelay) and can ask for an SVI address; it runs no "${k}" service`);
@@ -1160,16 +1189,25 @@ export function runActions(spec, actions, {trace = false} = {}) {
       (mirrored[`${node.name}:${ifname}>${peer.node.name}:${peer.name}`] ||= []).push(`${nm(f.src)}>${nm(f.dst)} ${what}`);
     });
   }
-  const withV6 = [...net.nodes.values()].some(n => n.v6);
+  const withV6 = [...net.nodes.values()].some(n => (n.l3 || n).v6);
+  let dhcp6Packets = {}, raFlags = {};
+  const withDhcp6 = [...net.nodes.values()].some(n => n.v6?.dhcp);
   let icmp6 = {};   // ICMPv6 message types sent per cable direction during the current action (validate/ipv6 compares them with tcpdump)
   if (withV6) net.taps.add((node, ifname, f) => {
-    if (f.type !== "ipv6" || f.ip6.proto !== "icmp6") return;
+    if (f.type !== "ipv6") return;
     const peer = node.ifaces[ifname].peer, key = `${node.name}:${ifname}>${peer.node.name}:${peer.name}`;
+    const msg = f.ip6.udp?.payload?.dhcp6;
+    if (msg) (dhcp6Packets[key] ||= []).push(DHCP6_TYPE[msg.type]);
+    if (f.ip6.proto !== "icmp6") return;
     (icmp6[key] ||= []).push(f.ip6.icmp.type);
+    if (withDhcp6 && f.ip6.icmp.type === 134) {
+      const {managed, other, prefix} = f.ip6.icmp;
+      (raFlags[key] ||= []).push([!!managed, !!other, !!prefix?.autonomous]);
+    }
   });
   for (const a of actions) {
     mirrored = {};
-    icmp6 = {};
+    icmp6 = {}; dhcp6Packets = {}; raFlags = {};
     if (a.at !== undefined && a.at > net.time) net.run(a.at);   // "at": the action starts at that network time (the same meaning as a step's `at` in engine/tools/run_aging.mjs); without it, where the last one ended
     if (!a.keepCaches) net.flushCaches();   // keepCaches: carry ARP caches and MAC tables over from the last action
     const before = net.snapshot(); const t0 = net.trace.length; const qBefore = queueStats(net);
@@ -1184,6 +1222,13 @@ export function runActions(spec, actions, {trace = false} = {}) {
     if (autoconf.length) entry.slaac = Object.fromEntries(autoconf.map(n => [n.name, n.v6.learned()]));   // what autoconfiguration built (validate/ipv6 compares it with the kernel)
     const nats = [...net.nodes.values()].filter(n => n.nat);
     if (nats.length) entry.nat = Object.fromEntries(nats.map(n => [n.name, n.nat.conntrack()]));   // live tracking entries, in conntrack's shape (validate/nat compares them)
+    if (withDhcp6) {
+      entry.dhcp6Packets = dhcp6Packets;
+      entry.raFlags = raFlags;
+      entry.dhcp6 = Object.fromEntries([...net.nodes.values()].filter(n => n.v6?.dhcp).map(n => [n.name, n.v6.dhcp.status()]));
+    }
+    const acls6 = [...net.nodes.values()].map(n => n.l3 || n).filter(n => n.v6?.acl);
+    if (acls6.length) entry.acl6Counters = Object.fromEntries(acls6.map(n => [n.name, n.v6.acl.counters()]));
     const acls = [...net.nodes.values()].filter(n => (n.l3 || n).acl);
     if (acls.length) entry.aclCounters = Object.fromEntries(acls.map(n => [n.name, (n.l3 || n).acl.counters()]));   // cumulative match counts per list and rule (validate/acl compares them with nftables counters)
     if (trace) entry.trace = net.trace.slice(t0);

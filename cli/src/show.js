@@ -3,7 +3,7 @@
 
 import {WIRELESS_SHOWS} from "./wireless.js";
 import * as M from "./model.js";
-import {runningConfig, ruleText} from "./render.js";
+import {runningConfig, ruleText, ruleText6} from "./render.js";
 import {numberedRuleText} from "./classic.js";
 import {formatVlanList, prefixToMask as prefixMask} from "./types.js";
 import {models, logbus, acl as aclMod} from "./engine-modules.js";
@@ -39,6 +39,23 @@ const table = (head, rows) => {
 };
 
 export const SHOWS = {
+  "show.dhcp6": ctx => {
+    const rows = ctx.state().dhcp6 || [];
+    const phases = {waiting: "Waiting for a router advertisement", solicit: "Looking for a server", request: "Requesting an address",
+      information: "Requesting DNS settings", informed: "DNS settings received", bound: "Address leased", renew: "Renewing",
+      rebind: "Looking for a server to renew the lease"};
+    return {json: rows, text: rows.length ? table(["Interface", "DHCPv6", "Address", "DNS server"],
+      rows.map(r => [r.interface, phases[r.state] ?? (r.mode === "address" ? "Address server" : "Information server"), r.address ?? r.leases?.join(", "), r.dns]))
+      : "DHCPv6 is off"};
+  },
+  "show.acl6": ctx => {
+    const counters = ctx.state().acl6Counters || {};
+    const rows = Object.entries(M.services(ctx.model).acl6?.lists || {}).map(([name, rules]) => {
+      const sequences = aclMod.effectiveSeqs(rules);
+      return {name, rules: rules.map((rule, i) => ({...rule, seq: sequences[i], matches: counters[name]?.[i]?.matches ?? 0}))};
+    });
+    return {json: rows, text: rows.map(({name, rules}) => [name, ...rules.map(r => `  ${r.seq} ${ruleText6(r)} (${r.matches} matches)`)].join("\n")).join("\n") || "No IPv6 access lists"};
+  },
   /** Logging settings and counters, then the buffer (oldest first). The settings come from the device's configuration, the messages from the running network. */
   "show.logging": ctx => {
     const bus = ctx.backend.logbus, m = ctx.model["openpacketrouter:management"] || {}, cfg = logbus.loggingOf(m);

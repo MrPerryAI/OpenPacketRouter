@@ -26,9 +26,9 @@ const abbrOf = (w, full, min) => w.length >= min && full.startsWith(w.toLowerCas
 const joinRange = words => words.length > 3 && abbrOf(words[0], "interface", 2) && abbrOf(words[1], "range", 1) ? [words[0], words[1], words.slice(2).join("")] : words;
 
 export const PROMPTS = {user: ">", priv: "#", config: "(config)#", "config-if": "(config-if)#", "config-router": "(config-router)#", "config-ospf": "(config-router)#", "config-ripng": "(config-router)#", "config-ospf6": "(config-router)#",
-  "config-vlan": "(config-vlan)#", "config-dhcp": "(config-dhcp)#", "config-acl": "(config-acl)#", "config-arp-nacl": "(config-arp-nacl)#", "config-line": "(config-line)#"};
-const CONFIG_MODES = new Set(["config", "config-if", "config-router", "config-ospf", "config-ripng", "config-ospf6", "config-vlan", "config-dhcp", "config-acl", "config-arp-nacl", "config-line"]);
-const SELECTION = ["iface", "range", "pool", "vlan", "router", "acl", "arpAcl", "line"];
+  "config-vlan": "(config-vlan)#", "config-dhcp": "(config-dhcp)#", "config-acl6": "(config-ipv6-acl)#", "config-acl": "(config-acl)#", "config-arp-nacl": "(config-arp-nacl)#", "config-line": "(config-line)#"};
+const CONFIG_MODES = new Set(["config", "config-if", "config-router", "config-ospf", "config-ripng", "config-ospf6", "config-vlan", "config-dhcp", "config-acl", "config-acl6", "config-arp-nacl", "config-line"]);
+const SELECTION = ["iface", "range", "pool", "vlan", "router", "acl", "acl6", "arpAcl", "line"];
 const PIPE_HELP = [
   ["json", "Format the original data as JSON"],
   ["include", "Keep lines matching a regular expression"],

@@ -163,6 +163,8 @@ function carry(old, next, oldConfig) {
     for (const r of old.routes || [])
       if (r.via && !own.has(`${r.cidr}|${r.via}`) && inSubnet(r.via, o.net, o.mask) && !next.routes.some(x => x.cidr === r.cidr && x.via === r.via)) next.routes.push(r);
   }
+  const oldAcl6 = (old.l3 || old).v6?.acl, nextAcl6 = (next.l3 || next).v6?.acl;
+  if (oldAcl6 && nextAcl6) nextAcl6.carryCounters(oldAcl6);
   if ((old.l3 || old).acl && (next.l3 || next).acl) (next.l3 || next).acl.carryCounters((old.l3 || old).acl);
   if (old.nat && next.nat) { next.nat.conns = old.nat.conns; next.nat.simple = old.nat.simple.filter(x => next.nat.pools[x.pool]); for (const [k, v] of Object.entries(old.nat.pools)) if (next.nat.pools[k]) next.nat.pools[k].misses = v.misses; next.nat.hits = old.nat.hits; next.nat.misses = old.nat.misses; }
   for (const key of ["ntpLog", "syslogLog", "dhcpLeases"]) if (old[key]) next[key] = old[key];

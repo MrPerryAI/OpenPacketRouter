@@ -123,6 +123,12 @@ jobs:
           validate/docker/run.sh ipv6
           # same comparison, but every device is configured only by the device CLI's Linux rendering (opr-cli --render linux)
           IPV6_RENDER=cli validate/docker/run.sh ipv6
+      - name: IPv6 switch routing and access lists vs Linux
+        if: ${{ !cancelled() }}
+        run: validate/docker/run.sh acl6
+      - name: Stateless and stateful DHCPv6 vs radvd and dnsmasq
+        if: ${{ !cancelled() }}
+        run: validate/docker/run.sh dhcp6
       - name: RIPv2 vs FRRouting ripd (tables and packets on every cable)
         if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
         # Runs in the project's privileged container (validate/docker/Dockerfile has frr), like `run.sh rip` locally.

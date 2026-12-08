@@ -118,7 +118,7 @@ test("spec: subinterfaces and SVIs validate; misuse is reported", () => {
   assert.match(all, /vlan77: .*no port carries VLAN 77/);
   assert.match(all, /eth5: .*routed port needs a cable/);
   assert.match(all, /nodes\[2\]\.ifaces\.vlan10: .*VLAN-aware/);
-  assert.match(all, /nodes\[3\]\.gw: .*needs SVIs/);
+  assert.match(all, /nodes\[3\]\.gw: .*needs a Layer 3 interface/);
   assert.match(all, /R:eth0\.10 is a virtual interface .*cable eth0/);
   assert.match(all, /SW:vlan10 is a virtual interface \(an SVI\)/);
   assert.equal(validateSpec({nodes: bad.nodes.slice(0, 1), links: [["R:eth0", "R:eth0.10"]]}).errors.length > 0, true);

@@ -47,7 +47,7 @@ export function configLines(model, {kind, ports}) {
     if (hw) out.splice(1, 0, `! hardware model ${hw.model} (fixed ports; not a command)`);
     if (hw ? mdix !== hw.autoMdix : mdix) out.push(mdix ? "mdix auto" : "no mdix auto", "!");
   }
-  if (!sw && M.services(model).dad) out.push("ipv6 dad", "!");
+  if (M.services(model).dad) out.push("ipv6 dad", "!");
   if (sw && M.services(model).ipRouting !== undefined) out.push(M.services(model).ipRouting ? "ip routing" : "no ip routing", "!");
   if (sw && M.services(model).dhcpSnooping) out.push("ip dhcp snooping", ...l2secGlobalLines(model), "!");
   else if (sw && M.services(model).arpInspectionVlans?.length) out.push(...l2secGlobalLines(model), "!");
@@ -127,8 +127,14 @@ export function configLines(model, {kind, ports}) {
       const ra = M.raOf(ifc);
       if (ra) {
         out.push(` ipv6 nd prefix ${ra.prefix}`);
+        for (const [key, word] of [["managed", "managed-config-flag"], ["other", "other-config-flag"], ["autonomous", "autonomous"]])
+          if (ra[key] !== undefined) out.push(` ${ra[key] ? "" : "no "}ipv6 nd ${word}`);
         for (const [cmd, key] of [["interval", "interval"], ["router-lifetime", "routerLifetime"], ["valid-lifetime", "validLifetime"], ["preferred-lifetime", "preferredLifetime"]]) if (ra[key] !== undefined) out.push(` ipv6 nd ${cmd} ${ra[key]}`);
       }
+      const dhcp6 = ifc["openpacketrouter:dhcp6"];
+      if (dhcp6?.mode === "client") out.push(" ipv6 dhcp client");
+      if (dhcp6?.mode === "information") out.push(` ipv6 dhcp server information dns-server ${dhcp6.dns}`);
+      if (dhcp6?.mode === "address") out.push(` ipv6 dhcp server address ${dhcp6.start} ${dhcp6.end} dns-server ${dhcp6.dns}`);
       // media comes after the address (a serial port needs its address before the spec can name it), then its serial settings
       if (ifc["openpacketrouter:media"]) out.push(` media ${ifc["openpacketrouter:media"]}`);
       if (ifc["openpacketrouter:clock-rate"] !== undefined) out.push(` clock rate ${ifc["openpacketrouter:clock-rate"]}`);
@@ -172,6 +178,7 @@ export function configLines(model, {kind, ports}) {
       if (sp && sp["openpacketrouter:bpdu-guard"]) out.push(" spanning-tree bpdu-guard");
       if (sp && sp["openpacketrouter:root-guard"]) out.push(" spanning-tree root-guard");
       if (ifc["openpacketrouter:nat"]) out.push(` ip nat ${ifc["openpacketrouter:nat"]}`);
+      for (const d of ["in", "out"]) if (ifc["openpacketrouter:acl6"]?.[d]) out.push(` ipv6 traffic-filter ${ifc["openpacketrouter:acl6"][d]} ${d}`);
       for (const d of ["in", "out"]) if (ifc["openpacketrouter:acl"]?.[d]) out.push(` ip access-group ${ifc["openpacketrouter:acl"][d]} ${d}`);
       { const sv = M.services(model); if (sv.hsrpVersion?.[name] === 2) out.push(" standby version 2");
         for (const g of (sv.hsrp || []).filter(x => x.iface === name)) {
@@ -230,6 +237,9 @@ export function configLines(model, {kind, ports}) {
     else out.push(`ip access-list ${/^\d+$/.test(name) ? "extended " : ""}${name}`, ...rules.map((r, i) => ` ${plain ? "" : seqs[i] + " "}${r.remark !== undefined ? "remark " + r.remark : ruleText(r)}`), "!");
   }
 
+  for (const [name, rules] of Object.entries(M.services(model).acl6?.lists || {})) {
+    out.push(`ipv6 access-list ${name}`, ...rules.map(rule => ` ${rule.seq === undefined ? "" : rule.seq + " "}${ruleText6(rule)}`), "!");
+  }
   for (const d of nat?.dynamic || []) out.push(`ip nat inside source list ${d.acl} pool ${d.pool}${d.overload ? " overload" : ""}`, "!");
   if (nat?.overload?.acl) out.push(`ip nat inside source list ${nat.overload.acl} interface ${nat.overload.interface} overload`, "!");
   const routes = M.staticList(model);
@@ -306,3 +316,12 @@ export function ruleText(r) {
 }
 
 export const runningConfig = (model, opts) => configLines(model, opts).join("\n");
+
+export function ruleText6(rule) {
+  const label = rule.proto === "icmp6" ? "icmp" : rule.proto && rule.proto !== "ip" ? rule.proto : "ipv6";
+  return [rule.action, label, rule.src ?? "any", rule.dst ?? "any",
+    ...(rule.icmpType === undefined ? [] : ["type", rule.icmpType]),
+    ...(rule.sport === undefined ? [] : ["sport", rule.sport]),
+    ...(rule.dport === undefined ? [] : ["dport", rule.dport]),
+    ...(rule.established ? ["established"] : [])].join(" ");
+}

@@ -2,7 +2,7 @@
 // Every field shown comes from the frame object; the only derived things are labels (EtherType of the frame type, the name of an
 // ICMP type or TCP flag set, broadcast/multicast of a destination MAC), each marked as such by being plain captions.
 import {decodeTftp} from "../../engine/src/tftp.js";
-import {frameKind} from "./sim.js";
+import {dhcp6MessageName, frameKind} from "./sim.js";
 import {kindName} from "./constants.js";
 
 const TCP_FLAGS = {S: "SYN", SA: "SYN+ACK", A: "ACK", PA: "PSH+ACK", FA: "FIN+ACK", R: "RST", RA: "RST+ACK"};
@@ -87,6 +87,14 @@ export function decodeStep(st, spec) {
           "Error code": packet.code, "Message": packet.message,
         })] : [["Packet", "Malformed"]];
         out.push({layer: 7, id: "l7", title: "Application · TFTP", rows});
+      } else if (kind === "dhcp6") {
+        const d = pl.dhcp6;
+        out.push({layer: 7, id: "l7", title: "Application · DHCPv6", rows: [
+          ["Message type", dhcp6MessageName(d.type)],
+          ...rowsOf({"Transaction ID": d.xid, "Client ID": d.clientId, "Server ID": d.serverId,
+            "Identity association": d.iaid, "Address": d.address, "DNS server": d.dns,
+            "Preferred lifetime (s)": d.preferredLifetime, "Valid lifetime (s)": d.validLifetime, "Status": d.status}),
+        ]});
       } else if (typeof pl === "string") out.push({layer: 7, id: "l7", title: `Application · ${name}`, rows: [], text: pl});
       else if (pl && pl.dhcp !== undefined) out.push({layer: 7, id: "l7", title: "Application · DHCP", rows: [["Message type", String(pl.dhcp)], ...rowsOf(pl, ["dhcp"])]});
       else out.push({layer: 7, id: "l7", title: `Application · ${name}`, rows: rowsOf(pl)}); }

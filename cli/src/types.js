@@ -109,6 +109,8 @@ export const TYPES = {
   "ospf-area": {hint: "A.B.C.D|N", help: "OSPF area, as a number or like 0.0.0.1", test: s => isIp(s) || (/^\d+$/.test(s) && +s <= 0xffffffff), normalize: s => isIp(s) ? s : [24, 16, 8, 0].map(b => (+s >>> b) & 255).join(".")},
   "ipv4-mask": {hint: "A.B.C.D", help: "Network mask", test: s => maskToPrefix(s) !== null},
   "ipv4-prefix": {hint: "A.B.C.D/M", help: "IPv4 network and prefix length", test: isPrefix},
+  "ipv6-acl-address": {hint: "ADDRESS", help: "IPv6 address, prefix or any", test: s => s === "any" || isIp6(s) || isCidr6(s)},
+  "acl-port": {hint: "PORT", help: "Port number or low-high range", test: s => /^\d+(?:-\d+)?$/.test(s) && s.split("-").every(n => +n <= 65535) && (!s.includes("-") || +s.split("-")[0] <= +s.split("-")[1])},
   "ipv6-address": {hint: "X:X::X", help: "IPv6 address", test: isIp6},
   "ipv6-prefix": {hint: "X:X::X/M", help: "IPv6 network and prefix length", test: isCidr6},
   "vlan-id": {...uint(1, 4094), help: "VLAN number"},

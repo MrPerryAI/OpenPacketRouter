@@ -55,9 +55,10 @@ function FeaturePanels({n, d}) {
         <Table head={["#", "rule", "hits"]} rows={rules.map((r, i) => [seqs[i], ruleText(r), hits[`${name}:${i}`] || 0]).concat([["", "implicit deny", hits[`${name}:deny`] || 0]])} /></div>;
     })}
     {d.v6 && <>
-      <Section title="IPv6 addresses" head={["iface", "address"]} rows={d.v6.addrs.map(a => [a.iface, a.ip + (a.slaac ? " (from a router advertisement)" : "")])} />
+      <Section title="IPv6 addresses" head={["iface", "address"]} rows={d.v6.addrs.map(a => [a.iface, a.ip + (a.slaac ? " (SLAAC)" : a.dhcp6 ? " (DHCPv6)" : "")])} />
       {d.v6.ra.length > 0 && <Section title="Router advertisements sent" head={["iface", "prefix", "every (s)", "default router for (s)"]} rows={d.v6.ra.map(r => [r.iface, r.prefix, r.interval, r.routerLifetime])} />}
-      {d.v6.slaac.length > 0 && <p className="hint">Builds its address and default route from router advertisements on {d.v6.slaac.join(", ")}.</p>}
+      {d.v6.dhcp?.some(r => r.dns || r.address) && <Section title="DHCPv6" head={["Interface", "Role", "Leased addresses", "DNS server"]}
+        rows={d.v6.dhcp.map(r => [r.interface, r.mode === "client" ? "Client" : "Server", r.address ?? r.leases?.join(", "), r.dns])} />}
       {d.v6.routes.length > 0 && <Section title="IPv6 routes" head={["destination", "via"]} rows={d.v6.routes.map(r => [r.dst, r.via + (r.learned ? " (learned from a router advertisement)" : "")])} />}
       <Section title="IPv6 neighbors" head={["address", "MAC", "iface"]} rows={d.v6.neighbors.map(x => [x.ip, x.mac, x.iface])} />
     </>}

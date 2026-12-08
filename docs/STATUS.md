@@ -1,6 +1,6 @@
 # Project status and hand-off
 
-*Last updated 7 Dec 2026. Read this first in a new session. CLAUDE.md has the rules; this file has the state.*
+*Last updated 8 Dec 2026. Read this first in a new session. CLAUDE.md has the rules; this file has the state.*
 
 ## Direction
 
@@ -10,10 +10,10 @@
 
 ## Beta (9 Dec 2026)
 
-- **Labs:** 34 CCNA-order labs (`tools/ccna-labs/`, generated into `examples/` and `docs/labs/`; plan and to-do list in `docs/ccna-lab-plan.md`). Each answer is applied and checked by `cli/test/ccna-labs.test.js`. After editing a lab definition, run `node tools/gen-ccna-labs.mjs` (and `node cli/tools/gen-commands.mjs`).
+- **Labs:** 37 CCNA-order labs (`tools/ccna-labs/`, generated into `examples/` and `docs/labs/`; plan and to-do list in `docs/ccna-lab-plan.md`). Each answer is applied and checked by `cli/test/ccna-labs.test.js`. After editing a lab definition, run `node tools/gen-ccna-labs.mjs` (and `node cli/tools/gen-commands.mjs`).
 - **Desktop builds:** `npm --prefix desktop run dist` (macOS dmg arm64 and x64, Windows NSIS and zip, Linux AppImage x64 and arm64 and a deb). electron-builder cross-builds Windows from macOS without Wine. Builds are unsigned; the owner publishes.
 - **Beta text:** README "Beta" section and `docs/release-notes-beta.md` list what works and the known gaps; update both when a track merges (HSRP, wireless, TFTP, BGP, EIGRP).
-- **Found while writing labs (branch beta/fixes):** a shut switch port now drops carrier on both ends, so the peer's spanning tree and LACP see it go down (was: BPDUs and LACPDUs kept crossing); a syslog datagram forwarded by a device carries the device's own date and time like its local log (was: simulation uptime on 1 Jan); `ntp query ADDRESS` lets a console ask an NTP server. Still open: dynamic NAT pools, ACL match counters (routing track).
+- **Found while writing labs (branch beta/fixes):** a shut switch port now drops carrier on both ends, so the peer's spanning tree and LACP see it go down (was: BPDUs and LACPDUs kept crossing); a syslog datagram forwarded by a device carries the device's own date and time like its local log (was: simulation uptime on 1 Jan); `ntp query ADDRESS` lets a console ask an NTP server. Dynamic NAT pools and ACL match counters are covered under Phase 4a.
 
 ## v1.0 definition of done
 
@@ -31,7 +31,7 @@ v1.0 is a free, CLI-first teaching simulator. An item is ticked only when its pu
 - [ ] BGP basics (eBGP, iBGP, prefixes, basic path selection) vs bgpd [checker]
 - [x] Fully specified static routes (next hop + exit interface) and floating statics with distance, compared with zebra/staticd by `validate/frr-static` network `static-floating` (cable cut and restored) [docs]
 - [x] OSPF interface costs from bandwidth against a 100 Mb/s reference (Fast/Gigabit Ethernet 1, serial 65), `bandwidth` interface command, `auto-cost reference-bandwidth`; default compared with ospfd by `validate/ospf` network `ospf-defaultcost` [docs]
-- [x] HSRP v1 and v2 (`standby` commands, `show standby`, priority, preempt with delay, hello/hold, interface tracking, virtual MACs): a teaching model with no Linux counterpart, so engine unit tests and the `hsrp-gateway` lab rather than a validator. Not modelled: authentication, HSRP for IPv6, several addresses per group [docs]
+- [x] HSRP v1 and v2 (`standby` commands, `show standby`, priority, preempt with delay, hello/hold, interface tracking, virtual MACs): a teaching model with no Linux counterpart, so engine unit tests and the `hsrp-gateway` and `srwe-16-hsrp` labs cover it. Groups on VLAN subinterfaces follow the parent link, and standbys use the active peer’s advertised hold time. Not modelled: authentication, HSRP for IPv6, several addresses per group [docs]
 - [x] VRRP first-hop redundancy vs keepalived (`validate/vrrp/`), CLI in our own words (CLI, validator, labs: #203, #216) [docs]
 
 **C. Switching**
@@ -42,10 +42,13 @@ v1.0 is a free, CLI-first teaching simulator. An item is ticked only when its pu
 
 **D. Mirroring and IPv6**
 - [x] SPAN port mirroring vs tc mirred [dhcp-tcp] (`validate/span/`, PR #144: frame counts and the ordered frames each monitor port sends)
-- [x] IPv6 router advertisements + SLAAC vs Linux [dhcp-tcp] (PR #307) (spec keys `ra` on routers and `slaac` on hosts, CLI `ipv6 nd ...` and `ipv6 address autoconfig`; `validate/ipv6` case `ipv6-ra` against radvd and the kernel's accept_ra, with Linux's MACs set to the engine's so the EUI-64 addresses are compared). Validated: solicitation, unicast advertisement, built address, default route via the router's link-local address, pings on and off the LAN. Not modelled / not validatable: the burst of unsolicited advertisements radvd sends at start (the validator waits it out), jitter between min and max interval (the engine is exact; no window is longer than the minimum interval), lifetimes that expire, DHCPv6 flags (M/O), RDNSS/route-information options, privacy addresses.
+- [x] IPv6 router advertisements + SLAAC vs Linux [dhcp-tcp] (PR #307) (spec keys `ra` on routers and `slaac` on hosts, CLI `ipv6 nd ...` and `ipv6 address autoconfig`; `validate/ipv6` case `ipv6-ra` against radvd and the kernel's accept_ra, with Linux's MACs set to the engine's so the EUI-64 addresses are compared). Validated: solicitation, unicast advertisement, built address, default route via the router's link-local address, pings on and off the LAN. Not modelled / not validatable: the burst of unsolicited advertisements radvd sends at start (the validator waits it out), jitter between min and max interval (the engine is exact; no window is longer than the minimum interval), preferred-lifetime deprecation, RDNSS and route information options, and privacy addresses.
 - [x] IPv6: addresses, NDP, ICMPv6, static routes vs Linux [dhcp-tcp] (PR #155). Modelled = global addresses, NS/NA, echo, static routes. Not modelled yet = link-local addresses as routing targets (they are used only as solicitation sources), NUD re-probing of used neighbors (the validator pins Linux's delay_first_probe_time high), MLD (the validator drops MLD chatter on output, so it is absent from the comparison). Duplicate address detection is modelled behind the node key `dad` (CLI `ipv6 dad`; PR on top of #307): the probes from `::`, the defending advertisement and a failed duplicate are compared frame for frame in validate/ipv6 (`ipv6-lab`, `ipv6-ra` hosts and the new `ipv6-dad` case). It is off by default so the other validators, which pin Linux with nodad, are unchanged.
 - [x] RIPng vs FRRouting ripngd [dhcp-tcp] (`validate/ripng/`; tables and packets on every cable; link-local next hops). Not modelled: next-hop entries naming another router, route maps, redistribution.
 - [x] OSPFv3 vs FRRouting ospf6d [dhcp-tcp] (single area, broadcast networks: neighbors, interfaces, LSDB, zebra and kernel routes, packets per cable, a cable cut and restore; CLI `ipv6 router ospf`, `ipv6 ospf PID area 0`). Not modelled: multiple areas, point-to-point networks, external routes, authentication.
+
+- IPv6 addresses, static routes, and neighbor discovery work on switch SVIs and routed ports. `ipv6 access-list`, `ipv6 traffic-filter`, and `show ipv6 access-list` configure and report the filters independently of IPv4. The Linux bridge and nftables comparison in `validate/ipv6` is wired into CI as `acl6` and awaits a Docker run.
+- DHCPv6 supports address leases, renewal and rebinding, and stateless DNS settings alongside SLAAC. Router advertisements carry the managed and other-configuration flags and provide the default route. DNS settings are visible in the CLI and Studio; IPv6 DNS queries, prefix delegation, and relay are outside this implementation. The comparison with radvd and dnsmasq is wired into CI as `dhcp6` and awaits a Docker run.
 
 **E. Transport and links**
 - [x] TCP data retransmission and window behaviour vs Linux (segments and retransmission timer, PR #133; receive window with zero-window stall, persist probes and window update, PR #176; `validate/tcp` `tcp-window`). Not modelled: congestion control beyond the ten-segment initial window, SACK, fast retransmit [ui]
