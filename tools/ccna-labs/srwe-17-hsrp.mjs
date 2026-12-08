@@ -1,7 +1,7 @@
 import {ping} from "./lib.mjs";
 
 export default {
-  id: "srwe-16-hsrp",
+  id: "srwe-17-hsrp",
   course: "SRWE",
   topic: "First-hop redundancy",
   title: "Share a default gateway with HSRP",

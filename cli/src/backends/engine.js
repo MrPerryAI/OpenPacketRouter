@@ -68,7 +68,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
   if (Object.hasOwn(n, "startupConfig")) m[startupKey] = clone(n.startupConfig);
   const ports = portsOf(spec, device);
   for (const p of ports) M.iface(m, p);
-  for (const key of ["wlan", "wifi", "range", "pos"]) if (n[key] !== undefined) M.services(m)[key] = clone(n[key]);
+  for (const key of ["wlan", "wifi", "range", "pos", "wlc", "controller"]) if (n[key] !== undefined) M.services(m)[key] = clone(n[key]);
 
   for (const [p, settings] of Object.entries(n.ethernet || {})) M.iface(m, p)["openpacketrouter:ethernet"] = {...settings};
   for (const [p, text] of Object.entries(n.descriptions || {})) M.iface(m, p).config.description = text;
@@ -169,6 +169,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     for (const [dst, via, distance, out] of n.routes || []) addRoute(dst, via, distance, out);
     if (n.gw) addRoute("0.0.0.0/0", n.gw);
     const sv = n.services || {}, out = M.services(m);
+    if (sv.radius) out.radius = clone(sv.radius);
     if (sv.tftp) out.tftp = clone(sv.tftp);
     if (sv.dns) out.dns = {enabled: true, hosts: {...sv.dns}};
     if (sv.dhcpExcluded) out.dhcpExcluded = clone(sv.dhcpExcluded);
@@ -289,8 +290,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const old = out.nodes[i], name = M.hostname(m);
   const n = {name: device, kind: old.kind};
   if (name !== device) n.hostname = name;
-  for (const [k, v] of Object.entries(old)) if (!["name", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "ospf6", "hsrp", "acl", "acl6", "nat", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "wlan", "wifi", "range", "pos"].includes(k)) n[k] = v;
-
+  for (const [k, v] of Object.entries(old)) if (!["name", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "ospf6", "hsrp", "acl", "acl6", "nat", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "wlan", "wifi", "range", "pos", "wlc", "controller"].includes(k)) n[k] = v;
   if (Object.keys(m[managementKey] || {}).length) n.management = clone(m[managementKey]);
   if (Object.hasOwn(m, startupKey)) n.startupConfig = clone(m[startupKey]);
   const ports = portsOf(spec, device), isPhysical = p => ports.includes(p) && !/^vlan\d+$/.test(p);   // (a switch's `ports` also lists its SVIs)
@@ -304,7 +304,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const shut = Object.entries(ifs).filter(([p, i]) => i.config.enabled === false && (old.kind !== "switch" || !isPhysical(p))).map(([p]) => p);
   if (shut.length) n.shutdown = shut;
   cdpToSpec(m, n, old);
-  for (const key of ["wlan", "wifi", "range", "pos"]) if (M.services(m)[key] !== undefined) n[key] = clone(M.services(m)[key]);
+  for (const key of ["wlan", "wifi", "range", "pos", "wlc", "controller"]) if (M.services(m)[key] !== undefined) n[key] = clone(M.services(m)[key]);
 
   const ifaces6 = {};
   for (const [p, ifc] of Object.entries(ifs)) {
@@ -472,6 +472,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     if (s.tcp) svc.tcp = {...s.tcp};
     if (s.http) svc.http = {...s.http};
     if (s.ntp) svc.ntp = s.ntp;
+    if (s.radius) svc.radius = clone(s.radius);
     if (s.tftp) svc.tftp = clone(s.tftp);
     if (s.syslog) svc.syslog = true;
     if (s.lldp) n.lldp = {...s.lldp};
@@ -553,6 +554,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
 
 function convergeTime(spec) {
   let t = (spec.nodes || []).some(n => n.wifi?.ssid) ? 3.5 : 0;
+  if ((spec.nodes || []).some(n => n.model === "LAP" && n.controller)) t = Math.max(t, 7);
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.stp) t = Math.max(t, 2 * (n.stp.forwardDelay ?? 15) + (n.stp.maxAge ?? 20) + 1);
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.channels) t = Math.max(t, 6);   // LACP bundles the cables about 3 s after the switches start
   // OSPF: adjacencies need a few dead intervals (broadcast networks wait one for the DR election), then SPF runs
@@ -659,12 +661,16 @@ export function stateOf(net, device, spec, baseline = new Map()) {
     return {...base, ...ipv6State(n.l3), ...(n.l3.acl ? {aclCounters: n.l3.acl.counters()} : {}), routes: routesOf(n.l3), arp: [...n.l3.arp].map(([ip, e]) => ({ip, mac: e.mac, interface: e.iface}))};
   }
   const routes = routesOf(n), clients = dhcpMod.dhcpClientInfo(n);
+  const wlc = net.wireless.controllers().find(controller => controller.node === n.name);
+  const lightweightAp = net.wireless.lightweightAps().find(ap => ap.node === n.name);
   const wlan = net.wireless.aps().find(ap => ap.node === n.name);
   const stations = net.wireless.stations();
   const wifi = stations.find(station => station.node === n.name);
   return {
     time: net.time,
-    ...(wlan ? {wlan, wlanClients: stations.filter(station => station.ap === n.name && station.state === "associated")} : {}),
+    ...(wlc ? {wlc} : {}),
+    ...(lightweightAp ? {controller: lightweightAp} : {}),
+    ...(wlan && !lightweightAp ? {wlan, wlanClients: stations.filter(station => station.ap === n.name && station.state === "associated")} : {}),
     ...(wifi ? {wifi} : {}),
     ...(n.isPhone ? {phone: n.phoneStatus()} : {}),
     nameServers: n.nameServers().map(address => ({address, source: address === n.nameServer ? "configured" : "dhcp"})),

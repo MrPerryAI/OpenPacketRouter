@@ -1144,7 +1144,7 @@ Enable DHCP snooping to learn bindings for Dynamic ARP Inspection and IP Source 
 
 ### Wireless
 
-Configure a wireless station or access point. Use double quotes around SSIDs and passphrases that contain spaces.
+Configure wireless stations, access points and WLAN controllers. Use double quotes around SSIDs and passphrases that contain spaces.
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
@@ -1172,6 +1172,33 @@ Configure a wireless station or access point. Use double quotes around SSIDs and
 | `no wifi range` | config | hosts | Use the access point’s radio range |
 | `no wifi ssid` | config | hosts | Clear the selected network |
 | `no wireless position` | config | hosts | Clear the device coordinates |
+| `wlc` | config | WLC | Initialize an empty WLAN list |
+| `wlan ID ssid NAME` | config | WLC | WLAN settings. With `ssid`: Set the network name. |
+| `wlan ID security open` | config | WLC | Set WLAN security. With `open`: Allow association without a passphrase. |
+| `wlan ID security wpa2-psk PASSPHRASE` | config | WLC | Require a shared passphrase |
+| `wlan ID vlan VLAN` | config | WLC | Tag traffic on the access point uplink |
+| `no wlan ID vlan` | config | WLC | Remove a WLAN. With `vlan`: Send traffic untagged on the access point uplink. |
+| `wlan ID disable` | config | WLC | Stop serving this WLAN |
+| `no wlan ID disable` | config | WLC | Remove a WLAN. With `disable`: Serve this WLAN. |
+| `wlan ID hidden` | config | WLC | Omit the SSID from beacons |
+| `no wlan ID hidden` | config | WLC | Remove a WLAN. With `hidden`: Include the SSID in beacons. |
+| `no wlan ID` | config | WLC | Remove a WLAN |
+| `show wlc wlans` | exec, privileged | WLC | WLAN controller status. With `wlans`: List configured WLANs and client counts. |
+| `show wlc aps` | exec, privileged | WLC | List access points and their join state |
+| `controller ADDRESS` | config | LAP | Set the WLAN controller address |
+| `no controller` | config | LAP | Clear the WLAN controller address |
+| `show controller` | exec, privileged | LAP | Show the controller address and join state |
+| `no wlc` | config | WLC | Remove the controller WLAN and RADIUS settings |
+| `wlc radius ADDRESS secret SECRET` | config | WLC | Initialize an empty WLAN list. With `radius`: Set the authentication server. |
+| `no wlc radius` | config | WLC | Remove the controller WLAN and RADIUS settings. With `radius`: Remove the authentication server. |
+| `wlan ID security wpa2-enterprise` | config | WLC | Require individual credentials checked by RADIUS |
+| `wifi ssid NAME username USER password PASSWORD` | config | hosts | Station settings. With `ssid`: Choose a network. With `username`: Supply a WPA2-Enterprise username; `password`: Supply the user password. |
+| `radius server` | config | servers | Authentication server settings. With `server`: Enable the RADIUS service. |
+| `no radius server` | config | servers | Turn off RADIUS and remove its clients and users |
+| `radius client ADDRESS secret SECRET` | config | servers | Allow a RADIUS client |
+| `no radius client ADDRESS` | config | servers | Remove a RADIUS client |
+| `radius user USER password PASSWORD` | config | servers | Set a login for wireless authentication |
+| `no radius user USER` | config | servers | Remove a wireless login |
 
 ## Examples
 

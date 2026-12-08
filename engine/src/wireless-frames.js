@@ -20,6 +20,9 @@ const rates = channel => channel <= 11
 const extraRates = channel => channel <= 11 ? ie(50, [48, 72, 96, 108]) : [];
 // RSN version 1, CCMP for group and pairwise traffic, one AKM (PSK), capabilities 0.
 export const RSN = ie(48, [1, 0, 0, 15, 172, 4, 1, 0, 0, 15, 172, 4, 1, 0, 0, 15, 172, 2, 0, 0]);
+const enterpriseRsn = RSN.slice();
+enterpriseRsn[19] = 1; // 802.1X AKM selector
+const rsn = security => security === "open" ? [] : security === "enterprise" ? enterpriseRsn : RSN;
 const capabilities = secured => le16(1 | (secured ? 16 : 0));
 const subtypes = {
   "Association Request": 0, "Association Response": 1, "Probe Request": 4, "Probe Response": 5,
@@ -35,12 +38,12 @@ export function advertisement(wlan, time, beacon) {
   const channel = wlan.channel;
   return bytes(fixed, ie(0, textBytes(wlan.hidden && beacon ? "" : wlan.ssid)), rates(channel),
     channel <= 11 ? ie(3, [channel]) : [], beacon ? ie(5, [0, 1, 0, 0]) : [],
-    extraRates(channel), wlan.security === "open" ? [] : RSN);
+    extraRates(channel), rsn(wlan.security));
 }
 export const probeBody = (ssid, channel) => bytes(ie(0, textBytes(ssid)), rates(channel), extraRates(channel));
 export const authBody = (transaction, status = 0) => bytes([0, 0], le16(transaction), le16(status));
 export const assocRequest = wlan => bytes(capabilities(wlan.security !== "open"), le16(10),
-  probeBody(wlan.ssid, wlan.channel), wlan.security === "open" ? [] : RSN);
+  probeBody(wlan.ssid, wlan.channel), rsn(wlan.security));
 export const assocResponse = (wlan, aid, status = 0) => bytes(capabilities(wlan.security !== "open"),
   le16(status), le16(status ? 0 : (aid | 0xc000)), rates(wlan.channel), extraRates(wlan.channel));
 export const reasonBody = le16;
@@ -69,11 +72,12 @@ export function keyMic(kck, eapol) {
 }
 export const readMic = eapol => eapol.subarray(MIC_OFFSET, MIC_OFFSET + 16);
 
-export function eapolKey(message, replay, nonce, ptk, gtk) {
-  let data = message === 2 ? RSN : [];
+export function eapolKey(message, replay, nonce, ptk, gtk, security) {
+  const networkRsn = rsn(security);
+  let data = message === 2 ? networkRsn : [];
   if (message === 3) {
     const kde = ie(221, bytes([0, 15, 172, 1, 1, 0], gtk));
-    const plain = bytes(RSN, kde);
+    const plain = bytes(networkRsn, kde);
     const pad = new Uint8Array((8 - plain.length % 8) % 8);
     if (pad.length) pad[0] = 221;
     data = wrapKey(ptk.subarray(16, 32), bytes(plain, pad));
@@ -91,4 +95,11 @@ export function eapolKey(message, replay, nonce, ptk, gtk) {
   frame.set(data, 99);
   if (ptk) frame.set(keyMic(ptk.subarray(0, 16), frame), MIC_OFFSET);
   return frame;
+}
+
+// EAP packet inside an EAPOL data frame. Codes 1 and 2 carry EAP Identity (type 1).
+export function eapIdentity(code, id, identity = "") {
+  const data = code <= 2 ? bytes([1], textBytes(identity)) : [];
+  const length = data.length + 4;
+  return bytes([2, 0, length >>> 8, length & 255, code, id, length >>> 8, length & 255], data);
 }

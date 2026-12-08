@@ -16,7 +16,7 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 ### CCNA labs for HSRP, NAT pools and OSPFv3
 
-- New guided labs `srwe-16-hsrp`, `ensa-11-dynamic-nat-pool` and `ensa-12-ospfv3`. `show ipv6 ospf neighbor`, `show ipv6 ospf interface`, and OSPFv3 routes (code O) in `show ipv6 route`.
+- New guided labs `srwe-17-hsrp`, `ensa-11-dynamic-nat-pool` and `ensa-12-ospfv3`. `show ipv6 ospf neighbor`, `show ipv6 ospf interface`, and OSPFv3 routes (code O) in `show ipv6 route`.
 
 ### OSPFv3 commands in IOS form
 
@@ -44,6 +44,11 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - A router with a hardware model (`R2`, `R4`) accepts VLAN subinterfaces from the console (`interface g0/0.10`, `encapsulation dot1q 10`), so router on a stick works with real port names.
 - README has a Beta section (what works, known gaps, how to report problems); `docs/release-notes-beta.md` is the draft release notes. Desktop packaging: `npm --prefix desktop run dist` builds macOS, Windows and Linux installers; Windows also gets a zip and Linux an x64 and arm64 AppImage.
 ### Wireless
+
+- Corrected the home router and access point window headers, separated the home router's LAN port labels from its address, and removed Services and Desktop from access point windows.
+- Lightweight APs join a controller at a configured IPv4 address and stop serving its WLANs after three missed echo replies. The **Join a lightweight access point** lab shows join, loss, and recovery.
+- The controller's Wireless tab configures up to 16 WLANs, their security and VLAN assignments. The SRWE lab verifies that Staff and Guest receive addresses and reach gateways on different VLANs.
+- WPA2-Enterprise uses per-user credentials. The controller exchanges RADIUS PAP packets with a server configured under Services. The Enterprise lab demonstrates an accepted and a rejected login. The wired VLAN and RADIUS comparisons are wired into CI and await a Docker run.
 
 - Added open and WPA2-PSK wireless networks, DHCP and IP traffic over the AP bridge, optional VLAN tagging, and 802.11 frames in Studio. Hosts with wireless adapters have a Wireless tool on the Desktop. The WPA2 lab demonstrates a successful connection and a wrong passphrase.
 - New CCNA lab srwe-15-wireless-lan (SRWE: join a laptop to a WPA2 wireless network), built through tools/ccna-labs with a start project and an answer.

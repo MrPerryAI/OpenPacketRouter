@@ -8,7 +8,10 @@ const STATE = {
   scanning: "Scanning",
   authenticating: "Authenticating",
   associating: "Associating",
-  handshake: "Checking passphrase",
+  handshake: "Installing session keys",
+  "checking credentials": "Checking credentials",
+  "credentials rejected": "Username or password rejected",
+  "radius unavailable": "RADIUS server unavailable",
   associated: "Connected",
   "failed (wrong key)": "Wrong passphrase",
   "not in range": "Out of range",
@@ -17,4 +20,7 @@ const STATE = {
   disassociated: "Disconnected",
 };
 export const stationLabel = state => STATE[state] || "Disconnected";
-export const securityLabel = security => security === "open" ? "Open" : security;
+export const securityLabel = security => security === "open" ? "Open" : security === "WPA2-PSK" ? "WPA2 personal" : security;
+
+const AP_JOIN = {"not configured": "No controller configured", discovering: "Looking for controller", joined: "Joined", lost: "Controller unreachable"};
+export const apJoinState = state => AP_JOIN[state] ?? "No controller configured";

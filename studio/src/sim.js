@@ -7,6 +7,8 @@
 
 import {loadSpec, validateActions, SpecError, ACTIONS} from "../../engine/src/spec.js";
 import {stormAnalysis} from "../../engine/src/storm.js";
+import {describeRadius} from "../../engine/src/radius.js";
+import {decodeApJoin, apJoinLabel} from "../../engine/src/ap-join.js";
 import {describeTftp} from "../../engine/src/tftp.js";
 import {describeResult} from "../../engine/src/report.js";
 import {dhcpWarmup, dhcpClientInfo, dhcpBindings} from "../../engine/src/dhcp.js";
@@ -41,6 +43,8 @@ export function frameKind(f) {
   if (p.proto === "ospf") return "ospf";
   if (p.proto === "vrrp" || p.vrrp) return "vrrp";
   if (p.proto === "hsrp" || p.hsrp) return "hsrp";
+  if (p.proto === "udp" && typeof p.udp.payload?.apJoin === "string") return "ap-join";
+  if (p.proto === "udp" && typeof p.udp.payload?.radius === "string") return "radius";
   if (p.proto === "udp" && typeof p.udp.payload?.tftp === "string") return "tftp";
   if (p.proto === "udp") { const ports = [p.udp.sport, p.udp.dport]; if (ports.includes(520)) return "rip"; return ports.includes(67) || ports.includes(68) ? "dhcp" : ports.includes(53) ? "dns" : ports.includes(123) ? "ntp" : ports.includes(514) ? "syslog" : "udp"; }
   if (p.proto === "tcp" && isHttpPayload(p.tcp.data)) return "http";   // by what the segment carries, not by port 80: a listener may sit on any port, and an echo service on 80 is not HTTP
@@ -84,6 +88,12 @@ export function describeFrame(f) {
   if (frameKind(f) === "hsrp") return `HSRP v${p.hsrp.version} ${p.hsrp.op} (${p.hsrp.state}) group ${p.hsrp.group} priority ${p.hsrp.priority}: ${p.src} → ${p.dst}${tag}`;
   if (frameKind(f) === "vrrp") return `VRRP advert vrid ${p.vrrp ? p.vrrp.vrid : "?"} priority ${p.vrrp ? p.vrrp.priority : "?"}: ${p.src} → ${p.dst}${tag}`;
   if (frameKind(f) === "rip") { const r = p.udp.rip || p.udp.payload || {}; return `RIP ${r.command || "message"}${r.entries ? `, ${r.entries.length} route(s)` : ""}: ${p.src} → ${p.dst}${tag}`; }
+  if (frameKind(f) === "ap-join") {
+    const message = decodeApJoin(p.udp.payload.apJoin);
+    const summary = message ? `AP ${apJoinLabel(message.type).toLowerCase()}` : "Malformed AP join message";
+    return `IPv4 ${p.src} → ${p.dst} UDP ${p.udp.sport}→${p.udp.dport} ${summary}, TTL ${p.ttl}${tag}`;
+  }
+  if (frameKind(f) === "radius") return `IPv4 ${p.src} → ${p.dst} RADIUS ${describeRadius(p.udp.payload.radius)?.message ?? "malformed packet"}${tag}`;
   if (frameKind(f) === "tftp") return `IPv4 ${p.src} → ${p.dst} UDP ${p.udp.sport}→${p.udp.dport} ${describeTftp(p.udp.payload.tftp)}, TTL ${p.ttl}${tag}`;
   const http = p.proto === "tcp" && typeof p.tcp.data === "string" && /^(GET |HTTP\/1\.)/.test(p.tcp.data) ? ` (${p.tcp.data.split("\r\n")[0]})` : "";
   const l4 = p.proto === "icmp" ? `ICMP ${icmpName(p.icmp)}` : p.proto === "tcp" ? `TCP ${p.tcp.sport}→${p.tcp.dport} ${tcpName(p.tcp)}${p.tcp.len ? ` ${p.tcp.len} B` : ""}${p.tcp.win !== undefined ? `, window ${p.tcp.win} B${p.tcp.win === 0 ? " (full: the sender must wait)" : ""}` : ""}${http}`
@@ -174,7 +184,9 @@ export function snapshotDevices(net) {
     };
   }
   for (const station of net.wireless.stations()) out[station.node].wifi = station;
-  for (const ap of net.wireless.aps()) out[ap.node].wlan = ap;
+  for (const ap of net.wireless.lightweightAps()) out[ap.node].controller = ap;
+  for (const ap of net.wireless.aps()) if (!out[ap.node].controller) out[ap.node].wlan = ap;
+  for (const controller of net.wireless.controllers()) out[controller.node].wlc = controller;
   for (const n of net.nodes.values()) if (n.lldp && out[n.name]) out[n.name].lldp = n.lldp.neighbors();
   return out;
 }

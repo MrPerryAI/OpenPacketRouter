@@ -49,6 +49,7 @@ import {Dtp, portConfig} from "./dtp.js";
 import {Cdp, cdpConfig} from "./cdp.js";
 import {attachManagement, bootSpec, captureStartup, factoryNode, withFactoryDefaults} from "./management.js";
 import {Ip6} from "./ipv6.js";
+import {RADIUS_PORT, radiusReply} from "./radius.js";
 import {Wireless} from "./wireless.js";
 import {phoneClass, PHONE_MODEL} from "./phone.js";
 
@@ -78,7 +79,7 @@ const icmpName = i => ({0: "echo reply", 8: "echo request", 11: "time exceeded",
 class Device {
   constructor(net, name, kind) { this.net = net; this.name = name; this.kind = kind; this.ifaces = {}; }
   /** (an interface with `serial` is point-to-point and gets no MAC) */
-  addIface(name, extra = {}) { const i = {name, node: this, link: null, ...extra, mac: extra.mac ?? (extra.serial ? null : this.net._mac())}; this.ifaces[name] = i; return i; }
+  addIface(name, extra = {}) { const i = {name, node: this, link: null, ...extra, mac: extra.mac ?? (extra.serial ? null : this.net._mac(extra.bssBlock))}; this.ifaces[name] = i; return i; }
   send(ifname, frame) { this.net._transmit(this, ifname, frame); }
   log(event, detail) { this.net.log(this.name, event, detail); }
   flush() {}
@@ -352,7 +353,7 @@ export class IpNode extends Device {
     this.nameServer = nameServer;      // the resolver (spec key nameServer; `ip name-server`): asked first, before a DNS server learned from DHCP
     this.forwarding = kind === "router";
     // ports: a hardware model's fixed ports (models.js [{name, media}]): they exist cabled or not, in the model's order; a serial one is point-to-point
-    for (const p of ports) this.addIface(p.name, {fixed: true, media: p.media, ...(p.media === "serial" ? {serial: {encap: encapsulation?.[p.name] ?? "hdlc", clockRate: clockRate?.[p.name] ?? null, dce: false}} : {})});
+    for (const p of ports) this.addIface(p.name, {fixed: true, media: p.media, bssBlock: p.bssBlock, ...(p.media === "serial" ? {serial: {encap: encapsulation?.[p.name] ?? "hdlc", clockRate: clockRate?.[p.name] ?? null, dce: false}} : {})});
     // media {"s0/0": "serial"}, encapsulation {"s0/0": "ppp"}, clockRate {"s0/0": 64000}: serial interfaces (cable.js, teaching model)
     for (const [n, cidr] of Object.entries(ifaces)) this.addAddr(n, cidr, media && media[n] === "serial" ? {serial: {encap: encapsulation?.[n] ?? "hdlc", clockRate: clockRate?.[n] ?? null, dce: false}} : {});
     this.routes = routes.map(([dst, target, distance, out]) => ({...parseCidr(dst), ...(/^\d+\.\d+\.\d+\.\d+$/.test(target) ? {via: target, ...(out ? {out} : {})} : {exit: target}), distance: distance ?? undefined}));   // [dst, next hop, distance?, exit interface?]: with an exit interface the route is fully specified and goes away with that interface
@@ -599,6 +600,10 @@ export class IpNode extends Device {
     }
   }
   udpService(port) {
+    if (port === RADIUS_PORT && this.services.radius) return (payload, ip) => {
+      const radius = this.owns(ip.dst) && radiusReply(this.services.radius, ip.src, payload?.radius);
+      if (radius) return {radius, wireSize: radius.length};
+    };
     if (port === TFTP_PORT && tftpEnabled(this.services.tftp)) return (_, ip) => { if (this.owns(ip.dst)) tftpServerRequest(this, ip); };
     if (port === 67 && (this.services.dhcp || this.services.dhcpRelay)) return dhcpPort67(this);
     if (port === 53 && this.services.dns) return payload => { const a = this.dnsAnswer(payload.q);
@@ -679,7 +684,13 @@ export class Network {
     this.live = 0; this.started = false; this.counters = new Map(); this.trace = []; this.traceLimit = 50000; this.events = 0; this.listeners = new Set(); this.taps = new Set();
   }
   /** this.consoles: [{from, to}], the spec's console cables (they carry no frames) */
-  _mac() { return macFor(++this.macN); }
+  _mac(bssBlock) {
+    if (!bssBlock) return macFor(++this.macN);
+    let base = this.macN + 1;
+    if ((base & 255) > 239) base += 256 - (base & 255);
+    this.macN = base + 16;
+    return macFor(base);
+  }
   _add(node) { if (this.nodes.has(node.name)) throw new Error(`duplicate device ${node.name}`); this.nodes.set(node.name, node); return node; }
   addSwitch(name, opts) { return this._add(new Switch(this, name, opts)); }
   addRouter(name, opts) { return this._add(new IpNode(this, name, "router", opts)); }
@@ -821,7 +832,7 @@ export class Network {
     for (const unit of [next.stp, next.guard, next.dtp, next.cdp, next.ospf, next.rip, next.ripng, next.vrrp, next.hsrp, next.lldp, ...(next.channels?.values() || [])])
       if (unit) unit.net = this;
     for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent)
-      iface.mac = old.ifaces[iface.name]?.mac || this._mac();
+      iface.mac = (old.ifaces[iface.name]?.bssBlock === iface.bssBlock && old.ifaces[iface.name]?.mac) || this._mac(iface.bssBlock);
     for (const iface of Object.values(next.ifaces)) if (iface.parent) iface.mac = next.ifaces[iface.parent].mac;
     if (next.stp && !config.stp.mac) next.stp.mac = old.stp && !running.stp.mac ? old.stp.mac : this._mac();
     if (next.l3) {
@@ -870,7 +881,7 @@ export class Network {
     net.autoDhcp = autoDhcp;   // interfaces in DHCP mode start their client by themselves when the network starts and when carrier returns (dhcp.js)
     for (const n of spec.nodes) {
       const opts = {ifaces: n.ifaces, ipRouting: n.ipRouting, channels: n.channels, gw: n.gw, routes: n.routes || [], services: n.services || {}, ospf: n.ospf, rip: n.rip, ripng: n.ripng, ospf6: n.ospf6, acl: n.acl, acl6: n.acl6, nat: n.nat, vrrp: n.vrrp, hsrp: n.hsrp, ifaces6: n.ifaces6, routes6: n.routes6 || [], gw6: n.gw6, ra: n.ra, slaac: n.slaac, dhcp6: n.dhcp6, dad: n.dad, lldp: n.lldp, forwardLldp: n.forwardLldp, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, vlanDb: n.vlanDb, defaultMode: defaultSwitchportMode(n), cdp: cdpOpts(n), agingTime: n.agingTime, portSecurity: n.portSecurity, errdisable: n.errdisable, stormControl: n.stormControl, dhcpSnooping: n.dhcpSnooping, media: n.media, encapsulation: n.encapsulation, clockRate: n.clockRate, bandwidth: n.bandwidth, nameServer: n.nameServer,
-        ports: nodeModelPorts(n).map(x => ({name: x.name, media: mediaOf(n, x.name)}))};
+        ports: nodeModelPorts(n).map(x => ({name: x.name, media: mediaOf(n, x.name), bssBlock: n.model === "LAP" && x.media === "wireless"}))};
       const device = ({switch: () => net.addSwitch(n.name, opts), router: () => net.addRouter(n.name, opts), host: () => n.model === PHONE_MODEL ? net.addPhone(n.name, {...opts, hostname: n.hostname ?? n.name, cdp: n.cdp}) : net.addHost(n.name, opts), server: () => net.addServer(n.name, opts)})[n.kind]();
       attachManagement(device.l3 || device, n.management, n.acl);
     }

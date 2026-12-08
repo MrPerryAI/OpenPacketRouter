@@ -41,12 +41,12 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Share a default gateway with HSRP** in the Lab list, or open `examples/srwe-16-hsrp/srwe-16-hsrp.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Share a default gateway with HSRP** in the Lab list, or open `examples/srwe-17-hsrp/srwe-17-hsrp.opr` with Open project. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 
 ```bash
-node cli/bin/opr-cli.mjs examples/srwe-16-hsrp/spec.json DEVICE
+node cli/bin/opr-cli.mjs examples/srwe-17-hsrp/spec.json DEVICE
 ```
 
 ## Tasks
@@ -109,7 +109,7 @@ You should see: The PC reaches the server through the virtual gateway.
 
 ## The finished configuration
 
-The answer for every device is in [answer.cfg](../../examples/srwe-16-hsrp/answer.cfg). Compare it with what you typed using `show running-config`.
+The answer for every device is in [answer.cfg](../../examples/srwe-17-hsrp/answer.cfg). Compare it with what you typed using `show running-config`.
 
 ## Go further
 

@@ -1,8 +1,9 @@
 // The device panel: every table a device has, at the current frame (or at rest). Tables are plain data -> <Table>.
 import {useStore, currentState, portState, openDeviceWindow, openConsole} from "../store.js";
-import {stationLabel, securityLabel} from "../wireless.js";
+import {apJoinState, stationLabel, securityLabel} from "../wireless.js";
 import {EditForm} from "./Editor.jsx";
 import {vlanLabel} from "../vlanview.js";
+import {MODELS} from "../../../engine/src/models.js";
 
 const Table = ({head, rows}) => rows.length
   ? <table><thead><tr>{head.map(h => <th key={h}>{h}</th>)}</tr></thead>
@@ -34,6 +35,18 @@ function FeaturePanels({n, d}) {
   return <>
     {d.wifi && <Section title="Wireless" head={["SSID", "Channel", "Access point", "State"]}
       rows={[[d.wifi.ssid, d.wifi.channel, d.wifi.ap, stationLabel(d.wifi.state)]]} />}
+    {d.controller && <>
+      <Section title="Controller" head={["IPv4 address", "Join state", "Clients"]}
+        rows={[[d.controller.controller ?? "—", apJoinState(d.controller.state), d.controller.clients]]} />
+      <Section title="WLANs" head={["ID", "SSID", "VLAN", "Clients"]}
+        rows={d.controller.wlans.map(w => [w.id, w.ssid, w.vlan ?? "Untagged", w.clients.length])} />
+    </>}
+    {d.wlc && <>
+      <Section title="Lightweight access points" head={["Access point", "IPv4 address", "Join state", "Clients"]}
+        rows={d.wlc.aps.map(ap => [ap.node, ap.address ?? "—", apJoinState(ap.state), ap.clients])} />
+      <Section title="WLANs" head={["ID", "SSID", "Security", "VLAN", "State"]}
+        rows={d.wlc.wlans.map(w => [w.id, w.ssid, securityLabel(w.security), w.vlan ?? "Untagged", w.enabled ? "Enabled" : "Disabled"])} />
+    </>}
     {d.wlan && <Section title="Wireless" head={["SSID", "Channel", "Security", "Range"]}
       rows={[[d.wlan.ssid, d.wlan.channel, securityLabel(d.wlan.security), `${d.wlan.range} m`]]} />}
     {d.tcp && d.tcp.length > 0 && <Section title="TCP connections" head={["local", "remote", "state", "unacked", "queued B", "window", "retx", "fast retx"]}
@@ -109,7 +122,7 @@ export default function DevicePanel() {
     `Current network state, t = ${S.clock.t.toFixed(1)} s. Tables age and fill as time passes.`;
   return <section id="device" className="device">
     <h2>Device</h2>
-    <h3>{n.hostname || n.name} <small>{n.kind}{n.hostname && n.hostname !== n.name ? ` · id ${n.name}` : ""}</small></h3>
+    <h3>{n.hostname || n.name} <small>{["WLC", "LAP"].includes(n.model) ? MODELS[n.model].title : n.kind}{n.hostname && n.hostname !== n.name ? ` · id ${n.name}` : ""}</small></h3>
     <button onClick={e => { e.currentTarget.focus(); openDeviceWindow(n.name); }}>Open device</button>
     <When>{when}</When>
     {n.kind === "switch" ? <SwitchPanel S={S} n={n} d={d} /> : <>

@@ -73,6 +73,10 @@
               "enabled": {"const": false, "description": "Stop serving files while keeping them"},
               "files": {"$ref": "#/$defs/files"}
             }},
+            "radius": {"type": "object", "required": ["clients", "users"], "additionalProperties": false, "properties": {
+              "clients": {"type": "object", "propertyNames": {"$ref": "#/$defs/ipv4"}, "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 253}},
+              "users": {"type": "object", "propertyNames": {"minLength": 1, "maxLength": 253}, "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 128}}
+            }},
             "syslog": {"type": "boolean", "description": "true: a UDP 514 log receiver that stores every message"},
             "dhcpRelayTrustAll": {"const": true, "description": "a router (DHCP server or relay) accepts client DHCP messages that carry option 82 with giaddr 0.0.0.0, as a snooping switch's insertion gives; without it they are dropped (teaching model, CLI `ip dhcp relay information trust-all`)"},
             "dhcpRelayTrusted": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string"}, "description": "a router's own interfaces that accept client DHCP messages carrying option 82 with giaddr 0.0.0.0 (teaching model, CLI `ip dhcp relay information trusted` on the interface); services.dhcpRelayTrustAll accepts them on every interface"},
@@ -219,7 +223,25 @@
           "security": {"oneOf": [{"const": "open"}, {"type": "object", "required": ["wpa2psk"], "additionalProperties": false, "properties": {"wpa2psk": {"type": "string", "pattern": "^[ -~]{8,63}$"}}}]},
           "hidden": {"type": "boolean"}, "vlan": {"type": "integer", "minimum": 1, "maximum": 4094}
         }},
-        "wifi": {"type": "object", "additionalProperties": false, "properties": {"ssid": {"type": "string", "maxLength": 32}, "psk": {"type": "string"}}, "dependentRequired": {"psk": ["ssid"]}},
+        "controller": {"$ref": "#/$defs/ipv4"},
+        "wlc": {"type": "object", "required": ["wlans"], "additionalProperties": false, "properties": {
+          "radius": {"type": "object", "required": ["address", "secret"], "additionalProperties": false, "properties": {
+            "address": {"$ref": "#/$defs/ipv4"}, "secret": {"type": "string", "minLength": 1, "maxLength": 253}
+          }},
+          "wlans": {"type": "object", "propertyNames": {"pattern": "^(?:[1-9]|1[0-6])$"}, "additionalProperties": {
+            "type": "object", "required": ["ssid", "security"], "additionalProperties": false, "properties": {
+              "ssid": {"type": "string", "minLength": 1, "maxLength": 32},
+              "security": {"oneOf": [{"enum": ["open", "enterprise"]}, {"type": "object", "required": ["wpa2psk"], "additionalProperties": false, "properties": {"wpa2psk": {"type": "string", "pattern": "^[ -~]{8,63}$"}}}]},
+              "vlan": {"type": "integer", "minimum": 1, "maximum": 4094}, "hidden": {"type": "boolean"}, "enabled": {"type": "boolean"}
+            }
+          }}
+        }},
+        "wifi": {"type": "object", "additionalProperties": false, "properties": {
+          "ssid": {"type": "string", "maxLength": 32}, "psk": {"type": "string"},
+          "enterprise": {"type": "object", "required": ["username", "password"], "additionalProperties": false, "properties": {
+            "username": {"type": "string", "minLength": 1, "maxLength": 253}, "password": {"type": "string", "minLength": 1, "maxLength": 128}
+          }}
+        }, "dependentRequired": {"psk": ["ssid"], "enterprise": ["ssid"]}, "not": {"required": ["psk", "enterprise"]}},
         "range": {"type": "number", "exclusiveMinimum": 0},
         "pos": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}},
         "name": {"type": "string", "pattern": "^[^:]+$"},
@@ -231,7 +253,7 @@
         "flash": {"$ref": "#/$defs/files", "description": "Router or switch flash contents. An empty map means the drive is empty."},
         "shutdown": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}, "description": "interfaces turned off by the administrator (a switch: VLAN interfaces and port-channels; a switch's ports use blocked)"},
         "descriptions": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1, "pattern": "^[^\\r\\n]+$"}, "description": "one-line notes per interface; no behaviour"},
-        "model": {"type": "string", "description": "A hardware model with fixed ports (S8, S24, L3-24, R2, R4, PC, LAPTOP, WPC, WLAPTOP, AP, SERVER, IP-PHONE; engine/src/models.js). Its ports exist from the start, cabled or not, with the standard names (FastEthernet0/1, GigabitEthernet0/1, Serial0/1/0); an uncabled port is notconnect. Its autoMdix default applies unless the node says otherwise"},
+        "model": {"type": "string", "description": "A hardware model with fixed ports (S8, S24, L3-24, R2, R4, PC, LAPTOP, WPC, WLAPTOP, AP, LAP, WLC, SERVER, IP-PHONE; engine/src/models.js). Its ports exist from the start, cabled or not, with the standard names (FastEthernet0/1, GigabitEthernet0/1, Serial0/1/0); an uncabled port is notconnect. Its autoMdix default applies unless the node says otherwise"},
         "autoMdix": {"type": "boolean", "description": "true: this device's ports adapt to the cable, so a straight or crossover copper cable works either way (default false; for a node with a model, the model's default: true on switches and routers)"},
         "ethernet": {"type": "object", "additionalProperties": {"type": "object", "minProperties": 1, "additionalProperties": false,
           "properties": {"speed": {"enum": [10, 100, 1000]}, "duplex": {"enum": ["half", "full"]}}}},

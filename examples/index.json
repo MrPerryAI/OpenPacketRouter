@@ -363,14 +363,24 @@
    "project": "srwe-15-wireless-lan/srwe-15-wireless-lan.opr"
   },
   {
-   "id": "srwe-16-hsrp",
+   "id": "srwe-16-wlc-wlans",
+   "name": "Serve two WLANs from a controller",
+   "about": "Join a lightweight access point to a controller and connect one laptop to each WLAN.",
+   "group": "SRWE: Wireless LANs",
+   "spec": "srwe-16-wlc-wlans/spec.json",
+   "actions": "srwe-16-wlc-wlans/actions.json",
+   "readme": "srwe-16-wlc-wlans/README.md",
+   "project": "srwe-16-wlc-wlans/srwe-16-wlc-wlans.opr"
+  },
+  {
+   "id": "srwe-17-hsrp",
    "name": "Share a default gateway with HSRP",
    "about": "Give two routers one virtual gateway address, choose the active router with a priority and read the state.",
    "group": "SRWE: First-hop redundancy",
-   "spec": "srwe-16-hsrp/spec.json",
-   "actions": "srwe-16-hsrp/actions.json",
-   "readme": "srwe-16-hsrp/README.md",
-   "project": "srwe-16-hsrp/srwe-16-hsrp.opr"
+   "spec": "srwe-17-hsrp/spec.json",
+   "actions": "srwe-17-hsrp/actions.json",
+   "readme": "srwe-17-hsrp/README.md",
+   "project": "srwe-17-hsrp/srwe-17-hsrp.opr"
   },
   {
    "id": "tftp-backup",
@@ -739,6 +749,22 @@
    "spec": "home-wireless-router/spec.json",
    "actions": "home-wireless-router/actions.json",
    "readme": "home-wireless-router/README.md"
+  },
+  {
+   "id": "wlc-join",
+   "name": "Join a lightweight access point",
+   "about": "Follow an access point as it joins, loses, and rediscovers its controller.",
+   "spec": "wlc-join/spec.json",
+   "actions": "wlc-join/actions.json",
+   "readme": "wlc-join/README.md"
+  },
+  {
+   "id": "wlc-enterprise",
+   "name": "Authenticate wireless users with RADIUS",
+   "about": "Compare a user who can join an enterprise WLAN with a user whose password is rejected.",
+   "spec": "wlc-enterprise/spec.json",
+   "actions": "wlc-enterprise/actions.json",
+   "readme": "wlc-enterprise/README.md"
   }
  ]
 }
