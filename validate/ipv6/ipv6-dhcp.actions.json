@@ -1,0 +1,5 @@
+[
+  {"do": "wait", "seconds": 6, "settle": 0},
+  {"do": "ping", "src": "Managed", "dst": "2001:db8:20::1"},
+  {"do": "ping", "src": "Stateless", "dst": "2001:db8:10::100"}
+]
