@@ -1016,6 +1016,17 @@ Configure wireless stations, access points and WLAN controllers. Use double quot
 | `controller ADDRESS` | config | LAP | Set the WLAN controller address |
 | `no controller` | config | LAP | Clear the WLAN controller address |
 | `show controller` | exec, privileged | LAP | Show the controller address and join state |
+| `no wlc` | config | WLC | Remove the controller WLAN and RADIUS settings |
+| `wlc radius ADDRESS secret SECRET` | config | WLC | Initialize an empty WLAN list. With `radius`: Set the authentication server. |
+| `no wlc radius` | config | WLC | Remove the controller WLAN and RADIUS settings. With `radius`: Remove the authentication server. |
+| `wlan ID security wpa2-enterprise` | config | WLC | Require individual credentials checked by RADIUS |
+| `wifi ssid NAME username USER password PASSWORD` | config | hosts | Station settings. With `ssid`: Choose a network. With `username`: Supply a WPA2-Enterprise username; `password`: Supply the user password. |
+| `radius server` | config | servers | Authentication server settings. With `server`: Enable the RADIUS service. |
+| `no radius server` | config | servers | Turn off RADIUS and remove its clients and users |
+| `radius client ADDRESS secret SECRET` | config | servers | Allow a RADIUS client |
+| `no radius client ADDRESS` | config | servers | Remove a RADIUS client |
+| `radius user USER password PASSWORD` | config | servers | Set a login for wireless authentication |
+| `no radius user USER` | config | servers | Remove a wireless login |
 
 ## Examples
 

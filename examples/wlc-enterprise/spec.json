@@ -1,0 +1,129 @@
+{
+ "version": 1,
+ "name": "Authenticate wireless users with RADIUS",
+ "about": "Compare a user who can join an enterprise WLAN with a user whose password is rejected.",
+ "nodes": [
+  {
+   "name": "WLC1",
+   "kind": "server",
+   "model": "WLC",
+   "ifaces": {
+    "GigabitEthernet0": "10.55.0.2/24"
+   },
+   "wlc": {
+    "radius": {
+     "address": "10.55.0.10",
+     "secret": "lab-radius-shared"
+    },
+    "wlans": {
+     "1": {
+      "ssid": "Staff",
+      "security": "enterprise"
+     }
+    }
+   }
+  },
+  {
+   "name": "LAP1",
+   "kind": "host",
+   "model": "LAP",
+   "ifaces": {
+    "Ethernet0": "10.55.0.3/24"
+   },
+   "controller": "10.55.0.2"
+  },
+  {
+   "name": "SW1",
+   "kind": "switch"
+  },
+  {
+   "name": "AAA",
+   "kind": "server",
+   "model": "SERVER",
+   "ifaces": {
+    "GigabitEthernet0": "10.55.0.10/24"
+   },
+   "services": {
+    "radius": {
+     "clients": {
+      "10.55.0.2": "lab-radius-shared"
+     },
+     "users": {
+      "alice": "classroom-password",
+      "bob": "bob-class-password"
+     }
+    }
+   }
+  },
+  {
+   "name": "Alice",
+   "kind": "host",
+   "model": "WLAPTOP",
+   "ifaces": {
+    "Wlan0": "10.55.0.20/24"
+   },
+   "wifi": {
+    "ssid": "Staff",
+    "enterprise": {
+     "username": "alice",
+     "password": "classroom-password"
+    }
+   }
+  },
+  {
+   "name": "Bob",
+   "kind": "host",
+   "model": "WLAPTOP",
+   "ifaces": {
+    "Wlan0": "10.55.0.21/24"
+   },
+   "wifi": {
+    "ssid": "Staff",
+    "enterprise": {
+     "username": "bob",
+     "password": "wrong-password"
+    }
+   }
+  }
+ ],
+ "links": [
+  [
+   "WLC1:GigabitEthernet0",
+   "SW1:p1"
+  ],
+  [
+   "LAP1:Ethernet0",
+   "SW1:p2"
+  ],
+  [
+   "AAA:GigabitEthernet0",
+   "SW1:p3"
+  ]
+ ],
+ "layout": {
+  "WLC1": {
+   "x": 70.0,
+   "y": 21.25
+  },
+  "SW1": {
+   "x": 70.0,
+   "y": 49.5
+  },
+  "LAP1": {
+   "x": 106.25,
+   "y": 49.5
+  },
+  "AAA": {
+   "x": 33.75,
+   "y": 49.5
+  },
+  "Alice": {
+   "x": 106.25,
+   "y": 77.75
+  },
+  "Bob": {
+   "x": 142.5,
+   "y": 49.5
+  }
+ }
+}

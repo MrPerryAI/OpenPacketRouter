@@ -109,3 +109,5 @@ One lab per topic, in course order. Each has a start project, a guide with tasks
 | [Wireless with WPA2 and DHCP](wifi-wpa2.md) | Follow a successful WPA2 handshake and see what happens when a station uses the wrong passphrase. |
 | [Access point on a VLAN](ap-on-vlan.md) | Carry a wireless network on its own VLAN over a trunk and see where its DHCP addresses come from. |
 | [Home wireless router](home-wireless-router.md) | Share one Internet address between a wired PC and a wireless laptop through a home router's DHCP, NAT and radio. |
+| [Join a lightweight access point](wlc-join.md) | Follow the AP as it joins, loses and rediscovers its controller. |
+| [Authenticate wireless users with RADIUS](wlc-enterprise.md) | Inspect an accepted login and a refused login, then connect both laptops. |

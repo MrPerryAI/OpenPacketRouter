@@ -1,11 +1,12 @@
 // Infrastructure BSS. The medium delivers whole frames after a short simulated delay.
 // Ethernet payloads pass through as engine packets; there is no PHY or CCMP data plane.
 import {listenForAps, startApJoin} from "./ap-join.js";
+import {authenticateRadius} from "./radius.js";
 import {BROADCAST_MAC} from "./addr.js";
 import {equal, nonce, pmk} from "./wireless-crypto.js";
 import {
   advertisement, assocRequest, assocResponse, authBody, BEACON_INTERVAL, bytes, CHANNELS,
-  derivePtk, eapolKey, hex, keyMic, macFrame, probeBody, RADIO, readMic, reasonBody, snap,
+  derivePtk, eapIdentity, eapolKey, hex, keyMic, macFrame, probeBody, RADIO, readMic, reasonBody, snap,
 } from "./wireless-frames.js";
 
 export {pmk as derivePmk} from "./wireless-crypto.js";
@@ -17,8 +18,12 @@ const PAIRWISE_ATTEMPTS = 4;
 const DEFAULT_RANGE = 40;
 const CONTROLLER_CHANNEL = 6;
 const bssidFor = (mac, id) => mac.slice(0, -2) + (parseInt(mac.slice(-2), 16) + id).toString(16).padStart(2, "0");
+const securityName = security => security === "open" ? "open" : security === "enterprise" ? "WPA2-Enterprise" : "WPA2-PSK";
 const sameNetwork = (a, b) => a.ssid === b.ssid && a.channel === b.channel && a.vlan === b.vlan &&
-  (a.security === "open" ? b.security === "open" : b.security?.wpa2psk === a.security.wpa2psk);
+  (a.security === b.security || (a.security?.wpa2psk !== undefined && a.security.wpa2psk === b.security?.wpa2psk));
+const sameRadius = (a, b) => a?.address === b?.address && a?.secret === b?.secret;
+const matchesProfile = (sta, ap) => ap.wlan.ssid === sta.wifi?.ssid &&
+  (ap.wlan.security === "enterprise") === !!sta.wifi?.enterprise;
 const multicast = mac => (parseInt(mac, 16) & 1) !== 0;
 const etherTypes = {arp: 0x0806, ipv4: 0x0800, ipv6: 0x86dd};
 
@@ -55,13 +60,13 @@ export class Wireless {
       const node = this.net.nodes.get(config.name);
       if (config.model === "WLC" && node && !node.retired) {
         if (this.wlcs.get(node.name)?.node !== node) listenForAps(node);
-        controllers.set(node.name, {node, wlans: config.wlc?.wlans || {}});
+        controllers.set(node.name, {node, wlans: config.wlc?.wlans || {}, radius: config.wlc?.radius});
       }
       const iface = node?.ifaces[RADIO];
       if (node?.retired || iface?.media !== "wireless" || (config.model === "AP" && !config.wlan)) continue;
       const radio = previous.get(node) || {node, iface, seq: 0, gen: 0, state: "not configured", seen: new Map(), bsses: new Map(), bridgeTables: new Map(), joinSequence: 0};
       if (config.model === "LAP" && (!radio.join || radio.controller !== config.controller)) {
-        radio.join = {state: "discovering", wlans: {}};
+        radio.join = {state: config.controller ? "discovering" : "not configured", wlans: {}};
       }
       Object.assign(radio, {wlan: config.wlan, wifi: config.wifi, controller: config.controller,
         range: config.range, position: positionOf(spec, config)});
@@ -96,7 +101,11 @@ export class Wireless {
 
   syncBsses(radio) {
     const {join} = radio;
-    if (join?.state === "joined") join.wlans = this.wlcs.get(join.controller)?.wlans ?? join.wlans;
+    const controller = join?.state === "joined" && this.wlcs.get(join.controller);
+    if (controller && controller.node.ifaces.GigabitEthernet0.ip === radio.controller) {
+      join.wlans = controller.wlans;
+      join.radius = controller.radius;
+    }
     const networks = radio.wlan ? [[null, radio.wlan]] :
       Object.entries(join?.wlans || {}).filter(([, wlan]) => wlan.enabled !== false)
         .map(([id, wlan]) => [Number(id), {...wlan, channel: CONTROLLER_CHANNEL}]);
@@ -105,11 +114,12 @@ export class Wireless {
     radio.bridgeTables = tables;
     radio.bsses = new Map(networks.map(([id, wlan]) => {
       let ap = previous.get(id);
-      if (!ap || !sameNetwork(ap.wlan, wlan)) {
+      const radius = wlan.security === "enterprise" ? join?.radius : undefined;
+      if (!ap || !sameNetwork(ap.wlan, wlan) || !sameRadius(ap.radius, radius)) {
         ap = {radio, id, node: radio.node, seq: 0,
           bssid: id === null ? radio.iface.mac : bssidFor(radio.iface.mac, id)};
       }
-      Object.assign(ap, {wlan, table: tables.get(wlan.vlan), wire: radio.wire, range: radio.range, pos: radio.pos});
+      Object.assign(ap, {wlan, radius, table: tables.get(wlan.vlan), wire: radio.wire, range: radio.range, pos: radio.pos});
       return [id, ap];
     }));
     return previous.size !== radio.bsses.size || [...radio.bsses].some(([id, ap]) => previous.get(id) !== ap);
@@ -132,7 +142,7 @@ export class Wireless {
       const address = node.ifaces.GigabitEthernet0.ip ?? null;
       const managed = aps.filter(ap => ap.controllerNode === node.name || (address && ap.controller === address));
       return {node: node.name, address, aps: managed, wlans: Object.entries(wlans).map(([id, wlan]) => ({
-        id: Number(id), ssid: wlan.ssid, security: wlan.security === "open" ? "open" : "WPA2-PSK",
+        id: Number(id), ssid: wlan.ssid, security: securityName(wlan.security),
         hidden: !!wlan.hidden, enabled: wlan.enabled !== false, vlan: wlan.vlan ?? null,
         clients: managed.flatMap(ap => ap.wlans.filter(w => w.id === Number(id)).flatMap(w => w.clients)),
       }))};
@@ -145,7 +155,7 @@ export class Wireless {
 
   describeAp(ap) {
     const {ssid, channel, vlan, hidden} = ap.wlan;
-    return {node: ap.node.name, ssid, channel, security: ap.wlan.security === "open" ? "open" : "WPA2-PSK",
+    return {node: ap.node.name, ssid, channel, security: securityName(ap.wlan.security),
       bssid: ap.bssid, hidden: !!hidden, vlan: vlan ?? null, range: ap.range ?? DEFAULT_RANGE,
       state: this.active(ap) ? "up" : "down", wiredPort: ap.wire?.name ?? null};
   }
@@ -190,7 +200,7 @@ export class Wireless {
     }
     for (const sta of this.radios.values()) {
       if (sta.wlan || sta.join) continue;
-      const matches = bsses.filter(ap => ap.wlan.ssid === sta.wifi?.ssid);
+      const matches = bsses.filter(ap => matchesProfile(sta, ap));
       const targets = matches.filter(ap => this.active(ap) && this.inRange(sta, ap));
       const previous = sta.target;
       sta.target = targets[0] || matches[0] || null;
@@ -208,7 +218,7 @@ export class Wireless {
         if (!bssesChanged && previous === sta.target) continue;
         sta.gen++;
       }
-      if (sta.state === "failed (wrong key)" && targets.includes(sta.failedAp)) continue;
+      if (targets.includes(sta.failedAp) && ["failed (wrong key)", "credentials rejected"].includes(sta.state)) continue;
       if (sta.state === "not in range" && !targets.length) continue;
       this.scan(sta);
     }
@@ -253,7 +263,7 @@ export class Wireless {
       }
       this.emit(sta, null, "Probe Request", probeBody(sta.wifi.ssid, channel), {channel, ssid: sta.wifi.ssid});
       for (const ap of this.bsses()) {
-        if (!this.active(ap) || ap.wlan.channel !== channel || ap.wlan.ssid !== sta.wifi.ssid || !this.inRange(sta, ap)) continue;
+        if (!this.active(ap) || ap.wlan.channel !== channel || !matchesProfile(sta, ap) || !this.inRange(sta, ap)) continue;
         this.after(sta, AIR_DELAY, () => {
           if (!this.active(ap) || !this.inRange(sta, ap)) return;
           this.emit(ap, sta, "Probe Response", advertisement(ap.wlan, this.net.time, false), {channel, ssid: ap.wlan.ssid});
@@ -285,6 +295,7 @@ export class Wireless {
           exchange(ap, sta, "Association Response", assocResponse(ap.wlan, aid, status), {status, aid: sta.aid}, () => {
             if (status) { sta.ap = null; sta.state = "association refused"; }
             else if (ap.wlan.security === "open") this.associated(sta);
+            else if (ap.wlan.security === "enterprise") this.enterprise(sta, ap, details, exchange);
             else this.handshake(sta, ap, details, exchange);
           });
         });
@@ -292,18 +303,48 @@ export class Wireless {
     });
   }
 
-  handshake(sta, ap, details, exchange) {
+  enterprise(sta, ap, details, exchange) {
+    sta.state = "checking credentials";
+    const credentials = sta.wifi.enterprise;
+    const id = sta.seq & 255, generation = sta.gen;
+    const send = (code, label, next) => {
+      const fromStation = code === 2;
+      exchange(fromStation ? sta : ap, fromStation ? ap : sta, "EAP",
+        bytes(snap(0x888e), eapIdentity(code, id, fromStation ? credentials.username : "")),
+        {...details, ds: fromStation ? 1 : 2, eap: label}, next);
+    };
+    send(1, "Request Identity", () => send(2, "Response Identity", () => {
+      const wlc = this.wlcs.get(ap.radio.join.controller)?.node;
+      const done = result => {
+        if (sta.gen !== generation || sta.node.retired || !this.active(ap)) return;
+        const accepted = result === "accepted";
+        send(accepted ? 3 : 4, accepted ? "Success" : "Failure", () => {
+          if (accepted) {
+            // The EAP method is abstracted. It supplies a fresh PMK to both peers.
+            this.handshake(sta, ap, details, exchange, nonce(32));
+          } else {
+            sta.failedAp = ap;
+            this.leave(sta, result, 23);
+          }
+        });
+      };
+      if (!ap.radius || !wlc) done("radius unavailable");
+      else authenticateRadius(wlc, ap.radius, credentials, done);
+    }));
+  }
+
+  handshake(sta, ap, details, exchange, enterpriseKey) {
     sta.state = "handshake";
-    ap.pmk ||= pmk(ap.wlan.security.wpa2psk, ap.wlan.ssid);
+    const authenticatorPmk = enterpriseKey ?? (ap.pmk ||= pmk(ap.wlan.security.wpa2psk, ap.wlan.ssid));
     ap.gtk ||= nonce(16);
     const anonce = nonce(32), snonce = nonce(32);
-    const stationPmk = pmk(sta.wifi.psk || "", sta.wifi.ssid);
+    const stationPmk = enterpriseKey ?? pmk(sta.wifi.psk || "", sta.wifi.ssid);
     const ptk = (key, a, s) => derivePtk(key, ap.bssid, sta.iface.mac, a, s);
     const verifies = (key, frame, replay) => new DataView(frame.buffer).getBigUint64(9) === replay &&
       equal(keyMic(key.subarray(0, 16), frame), readMic(frame));
     const sendKey = (message, replay, key, next) => {
       const fromAp = message % 2 === 1;
-      const body = eapolKey(message, replay, [anonce, snonce, anonce, null][message - 1], key, ap.gtk);
+      const body = eapolKey(message, replay, [anonce, snonce, anonce, null][message - 1], key, ap.gtk, ap.wlan.security);
       exchange(fromAp ? ap : sta, fromAp ? sta : ap, "EAPOL-Key", bytes(snap(0x888e), body),
         {...details, ds: fromAp ? 2 : 1, message, replay: Number(replay)}, () => next(body));
     };
@@ -313,7 +354,7 @@ export class Wireless {
       sendKey(1, replay, null, msg1 => {
         const supplicant = ptk(stationPmk, msg1.subarray(17, 49), snonce);
         sendKey(2, replay, supplicant, msg2 => {
-          const authenticator = ptk(ap.pmk, anonce, msg2.subarray(17, 49));
+          const authenticator = ptk(authenticatorPmk, anonce, msg2.subarray(17, 49));
           if (!verifies(authenticator, msg2, replay)) return;
           const install = nextReplay();
           sendKey(3, install, authenticator, msg3 => {
@@ -399,7 +440,7 @@ export class Wireless {
       : decoded.bssid || (subtype === "Probe Request" ? BROADCAST_MAC : ds === 1 ? addr1 : addr2);
     const seq = from.seq++ % 4096;
     const summary = decoded.message ? `EAPOL-Key ${decoded.message}/4`
-      : decoded.reason ? `${subtype} (reason ${decoded.reason})` : subtype;
+      : decoded.eap ? `EAP ${decoded.eap}` : decoded.reason ? `${subtype} (reason ${decoded.reason})` : subtype;
     const wire = macFrame({subtype, addr1, addr2, addr3, seq, body, ds});
     const frame = {type: "802.11", src: addr2, dst: addr1, wifi: {type: (wire[0] >>> 2) & 3, subtypeCode: wire[0] >>> 4, subtype, summary, addr1, addr2, addr3, seq,
       ...decoded, bytes: hex(wire)}, ...(payload ? {payload} : {})};

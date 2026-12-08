@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {createHash, createHmac} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {Live} from "../../studio/src/live/project.js";
 import {autoLayout} from "../../studio/src/layout.js";
 import {radioLayout, stationLabel} from "../../studio/src/wireless.js";
 import {decodeStep} from "../../studio/src/pdu.js";
-import {pmk, wrapKey} from "../../studio/src/wireless-crypto.js";
+import {md5, md5Hmac, pmk, wrapKey} from "../../studio/src/wireless-crypto.js";
 
 const spec = JSON.parse(readFileSync(new URL("../../examples/wifi-wpa2/spec.json", import.meta.url), "utf8"));
 
@@ -31,4 +32,13 @@ test("the browser crypto port matches the WPA2 PBKDF2 and RFC 3394 key wrap vect
   const key = Buffer.from("000102030405060708090a0b0c0d0e0f", "hex");
   const data = Buffer.from("00112233445566778899aabbccddeeff", "hex");
   assert.equal(Buffer.from(wrapKey(key, data)).toString("hex"), "1fa68b0a8112b447aef34bd8fb5a7b829d3e862371d2cfe5");
+});
+
+test("browser RADIUS digests match Node across block boundaries", () => {
+  const key = Buffer.alloc(70, "R");
+  for (const size of [0, 16, 55, 56, 64, 107, 253]) {
+    const data = Buffer.alloc(size, "W");
+    assert.deepEqual(Buffer.from(md5(data)), createHash("md5").update(data).digest());
+    assert.deepEqual(Buffer.from(md5Hmac(key, data)), createHmac("md5", key).update(data).digest());
+  }
 });

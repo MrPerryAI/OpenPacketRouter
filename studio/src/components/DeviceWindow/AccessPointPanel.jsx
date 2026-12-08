@@ -1,6 +1,6 @@
 import {portState, liveNetwork} from "../../store.js";
 import {portsOf} from "../../ports.js";
-import {stationLabel} from "../../wireless.js";
+import {apJoinState, stationLabel} from "../../wireless.js";
 
 /** Front of an access point: the Ethernet socket and a radio light with the stations on it. */
 export default function AccessPointPanel({S, n}) {
@@ -28,7 +28,7 @@ export default function AccessPointPanel({S, n}) {
       </g>}
     </svg>
     <p>Ethernet: {eth?.linkedTo ? <code>{eth.linkedTo}</code> : "nothing plugged in"}</p>
-    {lightweight && <><p>Controller: {n.controller || "none"}</p><p>Join state: {lap?.state ?? "discovering"}</p></>}
+    {lightweight && <><p>Controller: {n.controller || "none"}</p><p>Join state: {apJoinState(lap?.state)}</p></>}
     {!controller && <p>Radio: {ap ? `${lightweight ? `${lap.wlans.length} WLANs` : ap.ssid}, channel ${ap.channel}, ${clients.length} station${clients.length === 1 ? "" : "s"} connected` : "no network set up"}</p>}
     {clients.length > 0 && <ul>{clients.map(c => <li key={c.node}>{c.node}: {stationLabel(c.state)}</li>)}</ul>}
   </div>;

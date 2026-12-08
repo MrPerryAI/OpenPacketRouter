@@ -47,6 +47,7 @@ import {Dtp, portConfig} from "./dtp.js";
 import {Cdp, cdpConfig} from "./cdp.js";
 import {attachManagement, bootSpec, captureStartup, factoryNode, withFactoryDefaults} from "./management.js";
 import {Ip6} from "./ipv6.js";
+import {RADIUS_PORT, radiusReply} from "./radius.js";
 import {Wireless} from "./wireless.js";
 import {phoneClass, PHONE_MODEL} from "./phone.js";
 
@@ -576,6 +577,10 @@ export class IpNode extends Device {
     }
   }
   udpService(port) {
+    if (port === RADIUS_PORT && this.services.radius) return (payload, ip) => {
+      const radius = this.owns(ip.dst) && radiusReply(this.services.radius, ip.src, payload?.radius);
+      if (radius) return {radius, wireSize: radius.length};
+    };
     if (port === TFTP_PORT && tftpEnabled(this.services.tftp)) return (_, ip) => { if (this.owns(ip.dst)) tftpServerRequest(this, ip); };
     if (port === 67 && (this.services.dhcp || this.services.dhcpRelay)) return dhcpPort67(this);
     if (port === 53 && this.services.dns) return payload => { const a = this.dnsAnswer(payload.q);

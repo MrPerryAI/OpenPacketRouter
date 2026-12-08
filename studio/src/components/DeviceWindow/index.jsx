@@ -104,7 +104,7 @@ function startPos(slot, big) {
 }
 function DeviceWindow({S, n, w, depth, front}) {
   const home = isHomeRouter(S.spec, n.name);
-  const tabs = n.model === "WLC" ? ["Physical", "Wireless", "CLI"] : n.model === "LAP" ? ["Physical", "Controller", "CLI"] : home ? ["Physical", "Setup", "CLI"] : n.model === "AP" || n.wlan ? ["Physical", "Wireless", "CLI"] : ["Physical", ...(n.kind === "host" ? [] : ["Config"]), ...(n.kind !== "switch" ? ["Services"] : []), "CLI", ...(n.kind === "switch" || n.kind === "router" ? [] : ["Desktop"])];
+  const tabs = n.model === "WLC" ? ["Physical", "Config", "Wireless", "CLI"] : n.model === "LAP" ? ["Physical", "Config", "Controller", "CLI"] : home ? ["Physical", "Setup", "CLI"] : n.model === "AP" || n.wlan ? ["Physical", "Wireless", "CLI"] : ["Physical", ...(n.kind === "host" ? [] : ["Config"]), ...(n.kind !== "switch" ? ["Services"] : []), "CLI", ...(n.kind === "switch" || n.kind === "router" ? [] : ["Desktop"])];
   const [tab, setTab] = useState(tabs.includes(w.tab) ? w.tab : "Physical"), box = useRef(null), drag = useRef(null);
   const opener = useRef(null), closeButton = useRef(null);
   useLayoutEffect(() => {

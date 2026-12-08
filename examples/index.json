@@ -711,6 +711,22 @@
    "spec": "home-wireless-router/spec.json",
    "actions": "home-wireless-router/actions.json",
    "readme": "home-wireless-router/README.md"
+  },
+  {
+   "id": "wlc-join",
+   "name": "Join a lightweight access point",
+   "about": "Follow an access point as it joins, loses, and rediscovers its controller.",
+   "spec": "wlc-join/spec.json",
+   "actions": "wlc-join/actions.json",
+   "readme": "wlc-join/README.md"
+  },
+  {
+   "id": "wlc-enterprise",
+   "name": "Authenticate wireless users with RADIUS",
+   "about": "Compare a user who can join an enterprise WLAN with a user whose password is rejected.",
+   "spec": "wlc-enterprise/spec.json",
+   "actions": "wlc-enterprise/actions.json",
+   "readme": "wlc-enterprise/README.md"
   }
  ]
 }

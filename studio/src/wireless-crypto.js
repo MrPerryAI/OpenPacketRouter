@@ -34,11 +34,11 @@ function sha1(input) {
   return out;
 }
 
-function hmac(key) {
+function hmac(key, digest = sha1) {
   const block = new Uint8Array(64);
-  block.set(key.length > 64 ? sha1(key) : key);
+  block.set(key.length > 64 ? digest(key) : key);
   const inner = block.map(b => b ^ 0x36), outer = block.map(b => b ^ 0x5c);
-  return data => sha1(join(outer, sha1(join(inner, data))));
+  return data => digest(join(outer, digest(join(inner, data))));
 }
 export const sha1Hmac = (key, data) => hmac(key)(data);
 export function pmk(passphrase, ssid) {
@@ -123,3 +123,35 @@ export function wrapKey(key, data) {
   }
   return blocks.reduce(join, a);
 }
+
+// MD5 is required by classic RADIUS (RFC 1321).
+const md5Shifts = [[7, 12, 17, 22], [5, 9, 14, 20], [4, 11, 16, 23], [6, 10, 15, 21]];
+const md5Constants = Int32Array.from({length: 64}, (_, i) => Math.floor(2 ** 32 * Math.abs(Math.sin(i + 1))));
+export function md5(input) {
+  const size = Math.ceil((input.length + 9) / 64) * 64;
+  const padded = new Uint8Array(size);
+  padded.set(input);
+  padded[input.length] = 128;
+  const view = new DataView(padded.buffer);
+  view.setBigUint64(size - 8, BigInt(input.length) * 8n, true);
+  const state = new Int32Array([0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476]);
+  for (let offset = 0; offset < size; offset += 64) {
+    let [a, b, c, d] = state;
+    for (let i = 0; i < 64; i++) {
+      const round = i >>> 4;
+      let f, word;
+      if (round === 0) { f = (b & c) | (~b & d); word = i; }
+      else if (round === 1) { f = (d & b) | (~d & c); word = (5 * i + 1) % 16; }
+      else if (round === 2) { f = b ^ c ^ d; word = (3 * i + 5) % 16; }
+      else { f = c ^ (b | ~d); word = (7 * i) % 16; }
+      const next = b + rot(a + f + md5Constants[i] + view.getInt32(offset + word * 4, true), md5Shifts[round][i % 4]);
+      a = d; d = c; c = b; b = next | 0;
+    }
+    [a, b, c, d].forEach((value, i) => { state[i] += value; });
+  }
+  const out = new Uint8Array(16);
+  const digest = new DataView(out.buffer);
+  state.forEach((value, i) => digest.setInt32(i * 4, value, true));
+  return out;
+}
+export const md5Hmac = (key, data) => hmac(key, md5)(data);

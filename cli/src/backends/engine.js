@@ -159,6 +159,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     for (const [dst, via] of n.routes6 || []) addRoute(parseCidr6(dst).cidr, intToIp6(ip6ToInt(via)));
     if (n.gw6) addRoute("::/0", intToIp6(ip6ToInt(n.gw6)));
     const sv = n.services || {}, out = M.services(m);
+    if (sv.radius) out.radius = clone(sv.radius);
     if (sv.tftp) out.tftp = clone(sv.tftp);
     if (sv.dns) out.dns = {enabled: true, hosts: {...sv.dns}};
     if (sv.dhcpExcluded) out.dhcpExcluded = clone(sv.dhcpExcluded);
@@ -443,6 +444,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     if (s.tcp) svc.tcp = {...s.tcp};
     if (s.http) svc.http = {...s.http};
     if (s.ntp) svc.ntp = s.ntp;
+    if (s.radius) svc.radius = clone(s.radius);
     if (s.tftp) svc.tftp = clone(s.tftp);
     if (s.syslog) svc.syslog = true;
     if (s.lldp) n.lldp = {...s.lldp};

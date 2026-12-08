@@ -1,13 +1,38 @@
 import {useState} from "react";
 import {configureDevice, liveNetwork} from "../../store.js";
+import {apJoinState, securityLabel} from "../../wireless.js";
 import {wirelessWord} from "../../../../cli/src/wireless.js";
 
 const ids = Array.from({length: 16}, (_, i) => String(i + 1));
 const formFor = (id, wlan = {}) => ({
   id, ssid: wlan.ssid ?? "", psk: wlan.security?.wpa2psk ?? "",
-  security: wlan.security?.wpa2psk === undefined ? "open" : "wpa2",
+  security: wlan.security === "enterprise" ? "enterprise" : wlan.security?.wpa2psk === undefined ? "open" : "wpa2",
   vlan: wlan.vlan ?? "", enabled: wlan.enabled !== false,
 });
+
+function RadiusTarget({node}) {
+  const radius = node.wlc?.radius;
+  const [error, setError] = useState("");
+  function save(commands) {
+    const result = configureDevice(node.name, commands);
+    setError(result.error.replace(/^%\s*/, ""));
+    return !result.error;
+  }
+  return <>
+    <h4>RADIUS server</h4>
+    <form className="dw-form ap-form" onSubmit={event => {
+      event.preventDefault();
+      const fields = event.currentTarget.elements;
+      if (save([`wlc radius ${fields.address.value.trim()} secret ${wirelessWord(fields.secret.value)}`])) fields.secret.value = "";
+    }}>
+      <label>RADIUS IPv4 address<input name="address" key={radius?.address} defaultValue={radius?.address} required /></label>
+      <label>Shared secret<input name="secret" type="password" autoComplete="new-password" required /></label>
+      <button type="submit">Save RADIUS server</button>
+      {radius && <button type="button" onClick={() => save(["no wlc radius"])}>Remove RADIUS server</button>}
+    </form>
+    {error && <p role="alert">{error}</p>}
+  </>;
+}
 
 export default function WlanController({node}) {
   const wlans = node.wlc?.wlans || {};
@@ -29,7 +54,8 @@ export default function WlanController({node}) {
     const command = `wlan ${id}`;
     const commands = [
       `${command} ssid ${wirelessWord(form.ssid)}`,
-      form.security === "open" ? `${command} security open` : `${command} security wpa2-psk ${wirelessWord(form.psk)}`,
+      form.security === "wpa2" ? `${command} security wpa2-psk ${wirelessWord(form.psk)}` :
+        `${command} security ${form.security === "enterprise" ? "wpa2-enterprise" : "open"}`,
       form.vlan ? `${command} vlan ${form.vlan}` : `no ${command} vlan`,
       form.enabled ? `no ${command} disable` : `${command} disable`,
     ];
@@ -49,24 +75,24 @@ export default function WlanController({node}) {
 
   return <>
     <h3>WLANs</h3>
-    {Object.keys(wlans).length > 0 && <table className="dw-table">
+    {Object.keys(wlans).length > 0 && <div className="dw-table-scroll"><table className="dw-table">
       <thead><tr><th scope="col">ID</th><th scope="col">SSID</th><th scope="col">Security</th><th scope="col">VLAN</th>
         <th scope="col">State</th><th scope="col">Clients</th><th scope="col">Actions</th></tr></thead>
       <tbody>{Object.entries(wlans).map(([id, wlan]) => <tr key={id}>
-        <td>{id}</td><td>{wlan.ssid}</td><td>{wlan.security === "open" ? "Open" : "WPA2 personal"}</td>
+        <td>{id}</td><td>{wlan.ssid}</td><td>{securityLabel(wlan.security === "enterprise" ? "WPA2-Enterprise" : wlan.security === "open" ? "open" : "WPA2-PSK")}</td>
         <td>{wlan.vlan ?? "Untagged"}</td><td>{wlan.enabled === false ? "Disabled" : "Enabled"}</td>
         <td>{state?.wlans.find(w => w.id === Number(id))?.clients.length ?? 0}</td>
         <td><button aria-label={`Edit WLAN ${id}`} onClick={() => edit(id)}>Edit</button>{" "}
           <button aria-label={`Remove WLAN ${id}`} onClick={() => remove(id)}>Remove</button></td>
       </tr>)}</tbody>
-    </table>}
+    </table></div>}
     {id && <form className="dw-form ap-form" onSubmit={apply}>
       <label>WLAN ID<select value={id} disabled={editing !== null} onChange={e => setForm({...form, id: e.target.value})}>
         {available.map(id => <option key={id}>{id}</option>)}
       </select></label>
       <label>SSID<input value={form.ssid} onChange={e => setForm({...form, ssid: e.target.value})} required /></label>
       <label>Security<select value={form.security} onChange={e => setForm({...form, security: e.target.value})}>
-        <option value="open">Open</option><option value="wpa2">WPA2 personal</option>
+        <option value="open">Open</option><option value="wpa2">WPA2 personal</option><option value="enterprise">WPA2-Enterprise</option>
       </select></label>
       {form.security === "wpa2" && <label>Passphrase<input type="password" autoComplete="new-password"
         value={form.psk} onChange={e => setForm({...form, psk: e.target.value})} required minLength={8} maxLength={63} /></label>}
@@ -76,12 +102,13 @@ export default function WlanController({node}) {
       {editing && Object.keys(wlans).length < ids.length && <button type="button" onClick={() => edit(null)}>New WLAN</button>}
     </form>}
     {error && <p role="alert">{error}</p>}
+    <RadiusTarget node={node} />
     <h4>Lightweight access points</h4>
-    {state?.aps.length ? <table className="dw-table">
+    {state?.aps.length ? <div className="dw-table-scroll"><table className="dw-table">
       <thead><tr><th scope="col">Access point</th><th scope="col">Address</th><th scope="col">State</th><th scope="col">Clients</th></tr></thead>
       <tbody>{state.aps.map(ap => <tr key={ap.node}><td>{ap.node}</td><td>{ap.address ?? "—"}</td>
-        <td>{ap.state}</td><td>{ap.clients}</td></tr>)}</tbody>
-    </table> : <p>No access points have selected this controller.</p>}
+        <td>{apJoinState(ap.state)}</td><td>{ap.clients}</td></tr>)}</tbody>
+    </table></div> : <p>No access points have selected this controller.</p>}
   </>;
 }
 
@@ -102,6 +129,6 @@ export function LapController({node}) {
       <button type="submit">Apply</button>
     </form>
     {error && <p role="alert">{error}</p>}
-    <p>Join state: {ap?.state ?? "discovering"}</p>
+    <p role="status">{apJoinState(ap?.state)}</p>
   </>;
 }

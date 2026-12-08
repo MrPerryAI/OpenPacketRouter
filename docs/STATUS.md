@@ -1,6 +1,6 @@
 # Project status and hand-off
 
-*Last updated 7 Dec 2026. Read this first in a new session. CLAUDE.md has the rules; this file has the state.*
+*Last updated 8 Dec 2026. Read this first in a new session. CLAUDE.md has the rules; this file has the state.*
 
 ## Direction
 
@@ -10,7 +10,7 @@
 
 ## Beta (9 Dec 2026)
 
-- **Labs:** 34 CCNA-order labs (`tools/ccna-labs/`, generated into `examples/` and `docs/labs/`; plan and to-do list in `docs/ccna-lab-plan.md`). Each answer is applied and checked by `cli/test/ccna-labs.test.js`. After editing a lab definition, run `node tools/gen-ccna-labs.mjs` (and `node cli/tools/gen-commands.mjs`).
+- **Labs:** 35 CCNA-order labs (`tools/ccna-labs/`, generated into `examples/` and `docs/labs/`; plan and to-do list in `docs/ccna-lab-plan.md`). Each answer is applied and checked by `cli/test/ccna-labs.test.js`. After editing a lab definition, run `node tools/gen-ccna-labs.mjs` (and `node cli/tools/gen-commands.mjs`).
 - **Desktop builds:** `npm --prefix desktop run dist` (macOS dmg arm64 and x64, Windows NSIS and zip, Linux AppImage x64 and arm64 and a deb). electron-builder cross-builds Windows from macOS without Wine. Builds are unsigned; the owner publishes.
 - **Beta text:** README "Beta" section and `docs/release-notes-beta.md` list what works and the known gaps; update both when a track merges (HSRP, wireless, TFTP, BGP, EIGRP).
 - **Found while writing labs (branch beta/fixes):** a shut switch port now drops carrier on both ends, so the peer's spanning tree and LACP see it go down (was: BPDUs and LACPDUs kept crossing); a syslog datagram forwarded by a device carries the device's own date and time like its local log (was: simulation uptime on 1 Jan); `ntp query ADDRESS` lets a console ask an NTP server. Still open: dynamic NAT pools, ACL match counters (routing track).
@@ -81,9 +81,14 @@ Radio reach depends on distance and both devices' ranges. The model omits RF pro
 
 Access points have a Wireless tab (SSID, channel, WPA2 passphrase, VLAN) and wireless PCs and laptops a Wireless tool. **+ Home router** places one device on the map and in its window (Internet and LAN1 to LAN4 sockets, radio, a Setup page). In the spec it is three engine devices: a router (WAN by DHCP, LAN 192.168.0.1/24, DHCP server, NAT), a four-socket switch with no spanning tree (NAME-LAN) and an access point (NAME-AP); Studio hides the two parts, draws them as one icon, and translates LAN1 to LAN4 and Internet to their real ports. The CLI sees three devices. The home router remains three engine nodes.
 
-A WLC manages up to 16 open or WPA2-personal WLANs. Lightweight access points discover their configured controller over UDP port 5246 and stop serving after three missed echoes. The join and echo exchanges use OpenPacketRouter's simplified UDP messages rather than the CAPWAP wire format. Joined APs serve one BSS per enabled WLAN, apply controller changes immediately and bridge traffic locally, with optional VLAN tags. WPA2-Enterprise, controller discovery by broadcast and tunnelling client traffic through the controller are outside this model. The CCNA lab `srwe-16-wlc-wlans` covers controller setup and two WLANs.
+- The home router window shows a home router icon and model name. The map gives its LAN labels and address separate space. An access point shows its own icon and offers Physical, Wireless, and CLI.
+- **AP join:** lightweight APs discover their configured controller over UDP port 5246 and stop serving after three missed echoes. This is a teaching model of CAPWAP join and keepalive. The **Join a lightweight access point** lab covers loss and recovery.
+- **Controller WLANs:** Studio and the CLI configure up to 16 WLANs, each with a security setting, a VLAN assignment, and an enabled state. Joined APs bridge each WLAN locally. The **Serve two WLANs from a controller** SRWE lab covers tagged Staff and Guest traffic and separate DHCP pools.
+- **WPA2-Enterprise:** the EAP method and session-key delivery are abstracted. The controller uses RADIUS PAP over UDP 1812, and the AP completes the four-way handshake before allowing IP traffic. Studio shows the RADIUS decision. The **Authenticate wireless users with RADIUS** lab covers accepted and rejected credentials.
+- `validate/docker/run.sh wireless` compares the wired VLAN path with Linux bridges and RADIUS packets with FreeRADIUS. It is wired into CI and awaits a Docker run. The validator does not require a simulated radio.
+- Open items include protected EAP methods, CAPWAP tunnels and automatic controller discovery. Hostapd and wpa_supplicant comparisons require a Linux kernel with `mac80211_hwsim`.
 
-Labs: wifi-wpa2, ap-on-vlan, home-wireless-router. Validation against hostapd and wpa_supplicant is not possible: Docker Desktop's kernel has no `mac80211_hwsim`.
+Other labs: wifi-wpa2, ap-on-vlan, home-wireless-router.
 
 ## Phase 2: one live network (branch parity/p2-live)
 

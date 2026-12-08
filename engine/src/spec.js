@@ -49,6 +49,14 @@ registerNodeKeys("server", ["wlc"]);
 /** "FastEthernet0/1-FastEthernet0/24, GigabitEthernet0/1-GigabitEthernet0/2" style summary of a model's ports, for messages. */
 const portSummary = model => { const ps = modelPorts(model); return ps.length > 6 ? `${ps.length} ports, ${ps[0].name} to ${ps[ps.length - 1].name}` : ps.map(x => x.name).join(", "); };
 const isObj = x => x !== null && typeof x === "object" && !Array.isArray(x);
+const radiusText = (value, max) => typeof value === "string" && value.length > 0 &&
+  textBytes(value).length <= max && !/[\x00-\x1f\x7f]/.test(value);
+const radiusSettings = value => isObj(value) && Object.keys(value).every(k => k === "address" || k === "secret") &&
+  isIp(value.address) && radiusText(value.secret, 253);
+const radiusService = value => isObj(value) && Object.keys(value).every(k => k === "clients" || k === "users") &&
+  isObj(value.clients) && Object.entries(value.clients).every(([ip, secret]) => isIp(ip) && radiusText(secret, 253)) &&
+  isObj(value.users) && Object.entries(value.users).every(([name, password]) => radiusText(name, 253) && radiusText(password, 128));
+
 function checkWireless(n, path, err) {
   const fail = (key, message) => err(`${path}.${key}`, message);
   const ssid = s => typeof s === "string" && textBytes(s).length >= 1 && textBytes(s).length <= 32;
@@ -57,9 +65,9 @@ function checkWireless(n, path, err) {
     if (value !== "open" && !(isObj(value) && Object.keys(value).length === 1 && passphrase(value.wpa2psk)))
       fail(key, "Choose open security or a WPA2 passphrase of 8 to 63 printable ASCII characters.");
   };
-  const wlanSettings = (w, key) => {
+  const wlanSettings = (w, key, managed = false) => {
     if (!ssid(w.ssid)) fail(`${key}.ssid`, "An SSID must be 1 to 32 bytes.");
-    security(w.security, `${key}.security`);
+    if (!managed || w.security !== "enterprise") security(w.security, `${key}.security`);
     if (w.hidden !== undefined && typeof w.hidden !== "boolean") fail(`${key}.hidden`, "Hidden must be true or false.");
     if (w.vlan !== undefined && !(Number.isInteger(w.vlan) && w.vlan >= 1 && w.vlan <= 4094))
       fail(`${key}.vlan`, "Choose a VLAN from 1 to 4094.");
@@ -72,12 +80,13 @@ function checkWireless(n, path, err) {
     if (n.model !== "WLC") fail("wlc", "WLAN controller settings require the WLC model.");
     else if (!isObj(n.wlc) || !isObj(n.wlc.wlans)) fail("wlc", "Enter WLANs by ID under wlans.");
     else {
-      for (const key of Object.keys(n.wlc)) if (key !== "wlans") fail(`wlc.${key}`, "Unknown controller setting.");
+      if (n.wlc.radius !== undefined && !radiusSettings(n.wlc.radius)) fail("wlc.radius", "Enter the RADIUS server IPv4 address and shared secret.");
+      for (const key of Object.keys(n.wlc)) if (key !== "wlans" && key !== "radius") fail(`wlc.${key}`, "Unknown controller setting.");
       for (const [id, w] of Object.entries(n.wlc.wlans)) {
         const key = `wlc.wlans.${id}`;
         if (!/^(?:[1-9]|1[0-6])$/.test(id)) fail(key, "Choose a WLAN ID from 1 to 16.");
         if (!isObj(w)) { fail(key, "Enter an SSID and security setting."); continue; }
-        wlanSettings(w, key);
+        wlanSettings(w, key, true);
         if (w.enabled !== undefined && typeof w.enabled !== "boolean") fail(`${key}.enabled`, "Enabled must be true or false.");
         for (const field of Object.keys(w)) if (!["ssid", "security", "vlan", "hidden", "enabled"].includes(field))
           fail(`${key}.${field}`, "Unknown WLAN setting.");
@@ -105,7 +114,12 @@ function checkWireless(n, path, err) {
       if (n.wifi.ssid !== undefined && n.wifi.ssid !== "" && !ssid(n.wifi.ssid)) fail("wifi.ssid", "An SSID must be 1 to 32 bytes.");
       if (n.wifi.psk !== undefined && typeof n.wifi.psk !== "string") fail("wifi.psk", "Enter the passphrase as text.");
       if (n.wifi.psk !== undefined && n.wifi.ssid === undefined) fail("wifi.ssid", "Enter an SSID to use a passphrase.");
-      for (const key of Object.keys(n.wifi)) if (!["ssid", "psk"].includes(key)) fail(`wifi.${key}`, "Unknown station setting.");
+      const profile = n.wifi.enterprise;
+      if (profile !== undefined && (!n.wifi.ssid || n.wifi.psk !== undefined || !isObj(profile) ||
+          Object.keys(profile).some(key => key !== "username" && key !== "password") ||
+          !radiusText(profile.username, 253) || !radiusText(profile.password, 128)))
+        fail("wifi.enterprise", "Enter an SSID, username and password for WPA2-Enterprise.");
+      for (const key of Object.keys(n.wifi)) if (!["ssid", "psk", "enterprise"].includes(key)) fail(`wifi.${key}`, "Unknown station setting.");
     }
   }
   if (hasRadio && n.media?.[RADIO] !== undefined) fail(`media.${RADIO}`, "The wireless interface has fixed media.");
@@ -814,6 +828,8 @@ export function validateSpec(spec) {
         if (n.kind !== "router" || !(Array.isArray(t) && t.length && t.every(x => typeof x === "string" && isObj(n.ifaces) && x in n.ifaces)))
           err(`${p}.services.dhcpRelayTrusted`, `node "${n.name}": dhcpRelayTrusted lists the router's own interfaces (like ["eth0"]) that accept DHCP messages carrying option 82 with giaddr 0.0.0.0`);
       }
+      if (n.services?.radius !== undefined && (n.kind !== "server" || !radiusService(n.services.radius)))
+        err(`${p}.services.radius`, "RADIUS requires a server with client IPv4 addresses and secrets, and usernames and passwords.");
       const tftp = n.services?.tftp;
       if (tftp !== undefined && (!["host", "server"].includes(n.kind) || !isObj(tftp) ||
           Object.keys(tftp).some(k => k !== "files" && k !== "enabled") ||

@@ -664,6 +664,195 @@
       "help": {
         "controller": "Show the controller address and join state"
       }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "server"
+      ],
+      "models": [
+        "WLC"
+      ],
+      "syntax": "no wlc",
+      "handler": "wlc.reset",
+      "help": {
+        "wlc": "Remove the controller WLAN and RADIUS settings"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "server"
+      ],
+      "models": [
+        "WLC"
+      ],
+      "syntax": "wlc radius ADDRESS secret SECRET",
+      "handler": "wlc.radius",
+      "help": {
+        "radius": "Set the authentication server",
+        "ADDRESS": "Server IPv4 address",
+        "SECRET": "Shared secret"
+      },
+      "args": {
+        "ADDRESS": "ipv4-address",
+        "SECRET": "wireless-text"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "server"
+      ],
+      "models": [
+        "WLC"
+      ],
+      "syntax": "no wlc radius",
+      "handler": "wlc.no-radius",
+      "help": {
+        "radius": "Remove the authentication server"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "server"
+      ],
+      "models": [
+        "WLC"
+      ],
+      "syntax": "wlan ID security wpa2-enterprise",
+      "handler": "wlc.enterprise",
+      "help": {
+        "wpa2-enterprise": "Require individual credentials checked by RADIUS"
+      },
+      "args": {
+        "ID": "uint:1-16"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "host"
+      ],
+      "syntax": "wifi ssid NAME username USER password PASSWORD",
+      "handler": "wifi.enterprise",
+      "help": {
+        "username": "Supply a WPA2-Enterprise username",
+        "password": "Supply the user password"
+      },
+      "args": {
+        "NAME": "wireless-text",
+        "USER": "wireless-text",
+        "PASSWORD": "wireless-text"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "server"
+      ],
+      "syntax": "radius server",
+      "handler": "radius.init",
+      "help": {
+        "radius": "Authentication server settings",
+        "server": "Enable the RADIUS service"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "server"
+      ],
+      "syntax": "no radius server",
+      "handler": "radius.reset",
+      "help": {
+        "server": "Turn off RADIUS and remove its clients and users"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "server"
+      ],
+      "syntax": "radius client ADDRESS secret SECRET",
+      "handler": "radius.client",
+      "help": {
+        "client": "Allow a RADIUS client",
+        "ADDRESS": "Client IPv4 address",
+        "SECRET": "Shared secret"
+      },
+      "args": {
+        "ADDRESS": "ipv4-address",
+        "SECRET": "wireless-text"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "server"
+      ],
+      "syntax": "no radius client ADDRESS",
+      "handler": "radius.client",
+      "help": {
+        "client": "Remove a RADIUS client"
+      },
+      "args": {
+        "ADDRESS": "ipv4-address"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "server"
+      ],
+      "syntax": "radius user USER password PASSWORD",
+      "handler": "radius.user",
+      "help": {
+        "user": "Set a login for wireless authentication",
+        "USER": "Username",
+        "PASSWORD": "User password"
+      },
+      "args": {
+        "USER": "wireless-text",
+        "PASSWORD": "wireless-text"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "server"
+      ],
+      "syntax": "no radius user USER",
+      "handler": "radius.user",
+      "help": {
+        "user": "Remove a wireless login"
+      },
+      "args": {
+        "USER": "wireless-text"
+      }
     }
   ]
 }

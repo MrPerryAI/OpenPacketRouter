@@ -66,7 +66,9 @@ export function startApJoin(net, radio, changed) {
       if (++join.missed < MAX_MISSED) return;
       join.state = "lost";
       join.session = null;
+      join.controller = null;
       join.wlans = {};
+      join.radius = undefined;
       changed();
       later(DISCOVERY_INTERVAL, discover);
     });

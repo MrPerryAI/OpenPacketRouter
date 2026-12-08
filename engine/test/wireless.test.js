@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {createHmac} from "node:crypto";
 import {applySpec, loadSpec, validateSpec} from "../src/spec.js";
+import {decodeApJoin} from "../src/ap-join.js";
+import {describeRadius} from "../src/radius.js";
 import {ping} from "../src/apps.js";
 import {BEACON_INTERVAL, CHANNELS, derivePmk, derivePtk, keyMic, prfSha1} from "../src/wireless.js";
 
@@ -175,4 +178,57 @@ test("wireless specs report invalid channels, keys, positions and cables", () =>
   const {errors} = validateSpec(spec);
   for (const suffix of ["wlan.channel", "wlan.security", "wlan.vlan", "pos", "range", "links[1]"])
     assert.ok(errors.some(e => e.path.endsWith(suffix)), suffix);
+});
+
+const example = id => JSON.parse(readFileSync(new URL(`../../examples/${id}/spec.json`, import.meta.url), "utf8"));
+
+test("a lightweight AP joins over UDP, loses its BSS after three missed echoes, and rejoins", () => {
+  const spec = example("wlc-join");
+  spec.nodes.find(n => n.model === "WLC").wlc = {wlans: {1: {ssid: "Guest", security: "open", vlan: 20}}};
+  const {net, seen} = capture(spec);
+  const ap = () => net.wireless.lightweightAps()[0];
+  net.run(1);
+  assert.equal(ap().state, "joined");
+  assert.deepEqual(ap().wlans.map(w => [w.id, w.ssid, w.vlan]), [[1, "Guest", 20]]);
+  const controlFrames = () => seen.flatMap(({frame}) => decodeApJoin(frame.ip?.udp?.payload?.apJoin)?.type ?? []);
+  assert.deepEqual(controlFrames(), ["join", "join", "joined", "joined"]);
+  net.setLink("WLC1:GigabitEthernet0", false);
+  net.run(92);
+  assert.equal(ap().state, "joined");
+  net.run(94);
+  assert.equal(ap().state, "lost");
+  assert.equal(ap().wlans.length, 0);
+  assert.equal(controlFrames().filter(type => type === "echo").length, 3);
+  net.setLink("WLC1:GigabitEthernet0", true);
+  net.run(100);
+  assert.equal(ap().state, "joined");
+  assert.equal(ap().wlans.length, 1);
+});
+
+test("Enterprise blocks rejected credentials and opens the link after EAP success and key installation", () => {
+  const spec = example("wlc-enterprise");
+  const {net, seen} = capture(spec);
+  net.run(1);
+  const station = name => net.wireless.stations().find(s => s.node === name);
+  assert.equal(station("Alice").state, "associated");
+  assert.equal(station("Bob").state, "credentials rejected");
+  assert.equal(net.wireless.controllers()[0].wlans[0].clients.length, 1);
+  assert.equal(ping(net, "Alice", "10.55.0.10").ok, true);
+  assert.equal(ping(net, "Bob", "10.55.0.10").ok, false);
+  const radiusFrames = seen.filter(e => e.node === "AAA" || e.node === "WLC1")
+    .map(e => describeRadius(e.frame.ip?.udp?.payload?.radius)?.message).filter(Boolean);
+  assert.deepEqual(radiusFrames, ["Access-Request", "Access-Request", "Access-Accept", "Access-Reject"]);
+  assert.deepEqual(seen.filter(e => e.frame.wifi?.eap).map(e => e.frame.wifi.eap),
+    ["Request Identity", "Request Identity", "Response Identity", "Response Identity", "Success", "Failure"]);
+  const beacon = seen.find(e => e.frame.wifi?.subtype === "Beacon").frame.wifi.bytes;
+  assert.ok(beacon.endsWith("30140100000fac040100000fac040100000fac010000"), "the RSN selects the 802.1X AKM");
+  assert.equal(seen.filter(e => e.frame.wifi?.message).length, 4);
+
+  const next = structuredClone(spec);
+  next.nodes.find(n => n.model === "WLC").wlc.radius.secret = "wrong-shared-secret";
+  assert.equal(applySpec(net, next).ok, true);
+  net.run(net.time + 4);
+  assert.equal(station("Alice").state, "radius unavailable");
+  assert.equal(net.wireless.controllers()[0].wlans[0].clients.length, 0);
+  assert.equal(ping(net, "Alice", "10.55.0.10").ok, false);
 });
