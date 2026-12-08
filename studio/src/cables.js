@@ -6,6 +6,7 @@
 import {mediaOf as engineMediaOf} from "../../engine/src/cable.js";
 import {modelOf, nodeModelPorts, shortName} from "../../engine/src/models.js";
 import {portsOf} from "./ports.js";
+import {isHomeRouter, homePorts} from "./homeRouter.js";
 
 /** The palette. `media` is the port media the cable plugs into; `hint` is the one-line help under the palette. */
 export const CABLES = [
@@ -67,6 +68,12 @@ export function mediaProblem(cable, media, port) {
  * A switch makes ports when they are cabled (p1, p2…), so it lists p1…p8 and then an "add port" row.
  */
 export function portChoices(spec, name, cable) {
+  if (isHomeRouter(spec, name)) {   // a home router shows Internet and LAN1..LAN4, whichever of its parts they are on
+    const used = cabledMap(spec), need = cableInfo(cable).media || "copper";
+    const rows = homePorts(name).map(h => { const u = used.get(`${h.node}:${h.port}`), reason = u ? `${h.name} is cabled to ${u.peer}` : need !== "copper" ? `${h.name} is a copper port; a ${cableInfo(cable).short.toLowerCase()} cable needs a ${need} port.` : "";
+      return {name: h.name, short: h.name, media: "copper", peer: u ? u.peer : null, index: u ? u.index : -1, disabled: !!reason, reason}; });
+    return {rows, add: null, note: ""};
+  }
   const n = nodeOf(spec, name), used = cabledMap(spec), need = cableInfo(cable).media || "copper", model = !!modelOf(n);
   // the ports come from portsOf (ports.js): a hardware model lists ALL its fixed ports, cabled or not, with the model's media
   const listed = portsOf(n, spec).filter(r => isRealPort(r.name));

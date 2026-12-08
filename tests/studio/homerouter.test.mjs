@@ -25,3 +25,20 @@ test("applying the settings page changes router, DHCP, NAT and radio together", 
   assert.deepEqual(s.nodes[2].wlan, {ssid: "Flat 2", channel: 6, security: {wpa2psk: "flat-two-wifi"}});
   assert.equal(applySetup(s, "WRT1", {...readSetup(s, "WRT1"), dhcp: false}).nodes[0].services, undefined);
 });
+
+import {addLink, removeNode} from "../../studio/src/editor.js";
+import {homePortLabel, isInternalLink, homeRouterOfPart} from "../../studio/src/homeRouter.js";
+
+test("cables to a home router use Internet and LAN1 to LAN4, and its parts are one device", () => {
+  let s = spec();
+  s.nodes.push({name: "PC1", kind: "host", model: "PC"}, {name: "ISP", kind: "server", model: "SERVER"});
+  s = addLink(s, "PC1", "WRT1");                    // Auto: the first free LAN socket
+  s = addLink(s, "ISP", "WRT1", undefined, "Internet");
+  assert.deepEqual(s.links.slice(-2), [["PC1:FastEthernet0", "WRT1-LAN:FastEthernet0/1"], ["ISP:GigabitEthernet0", "WRT1:GigabitEthernet0/0"]]);
+  assert.equal(homePortLabel(s, "WRT1-LAN", "FastEthernet0/1"), "LAN1");
+  assert.equal(homePortLabel(s, "WRT1", "GigabitEthernet0/0"), "Internet");
+  assert.equal(isInternalLink(s, s.links[0]), true);
+  assert.equal(isInternalLink(s, s.links.at(-1)), false);
+  assert.equal(homeRouterOfPart(s, "WRT1-AP"), "WRT1");
+  assert.equal(removeNode(s, "WRT1").spec.nodes.map(n => n.name).join(), "PC1,ISP");
+});

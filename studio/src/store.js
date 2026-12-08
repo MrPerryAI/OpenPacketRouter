@@ -10,10 +10,10 @@ import {wrapText} from "../../cli/src/pager.js";
 import {engineBackend, shutdownLinks} from "../../cli/src/backends/engine.js";
 import {Live} from "./live/project.js";
 import {canPause} from "../../engine/src/pdu.js";
-import {radioLayout} from "./wireless.js";
+import {radioLayout, MAP_UNITS_PER_METRE} from "./wireless.js";
 import {autoLayout} from "./layout.js";
 import * as ed from "./editor.js";
-import {newHomeRouter, applySetup, homeRouterParts} from "./homeRouter.js";
+import {newHomeRouter, applySetup, homeRouterParts, isHomeRouter, snapParts} from "./homeRouter.js";
 import {EXAMPLES} from "./examples.js";
 import {renderGuide} from "./guide.js";
 import {validatedAgainst} from "./validated.js";
@@ -83,6 +83,9 @@ async function exampleList() {
   return EXAMPLES.map(e => ({...e, spec: new URL(`${e.id}/spec.json`, dataBase()).href, actions: new URL(`${e.id}/actions.json`, dataBase()).href}));
 }
 
+/** A lab's own `layout` (metres, as the engine reads it) as map positions, when it places every device. */
+const specLayout = spec => validLayout(spec.layout, spec) ? Object.fromEntries(Object.entries(spec.layout).map(([n, p]) => [n, {x: p.x * MAP_UNITS_PER_METRE, y: p.y * MAP_UNITS_PER_METRE}])) : undefined;
+
 async function loadExample(ex, index, initial = false) {
   const request = ++replacementRequest;
   let spec, actions, layout;
@@ -96,7 +99,7 @@ async function loadExample(ex, index, initial = false) {
   }
   if (request !== replacementRequest) return;
   const open = () => {
-    if (!load(spec, actions, ex.id, {id: `lab:${ex.id}`, layout: validLayout(layout, spec) ? layout : undefined, labValue: String(index), keepHash: initial})) return;
+    if (!load(spec, actions, ex.id, {id: `lab:${ex.id}`, layout: validLayout(layout, spec) ? layout : specLayout(spec), labValue: String(index), keepHash: initial})) return;
     return showGuide(ex, spec, loadRevision);
   };
   return initial ? open() : replaceProject("Open example", open);
@@ -147,7 +150,7 @@ export function load(spec, actions = [], name = "", options = {}) {
   for (const console of state.sessions.values()) disposeConsole(console);
   backend.resetManagement();
   set({spec, actions: errs.length ? [] : actions, actionsMsg: "", name, cut: new Set(), selected: null, selCable: null, pending: null, picker: null, serialAsk: null, cableMsg: "", sessions: new Map(), console: null, guide: null, badge: validatedAgainst(spec),
-    pos: options.layout ?? savedLayout(spec) ?? autoLayout(spec), dirty: false, replacement: null, undoDelete: null, deleteMsg: "", projectMsg: "", shareMsg: "",
+    pos: snapParts(spec, options.layout ?? savedLayout(spec) ?? autoLayout(spec)), dirty: false, replacement: null, undoDelete: null, deleteMsg: "", projectMsg: "", shareMsg: "",
     tool: "select", placing: null, labValue: options.labValue ?? ""});   // a guide belongs to the example it came with; loadExample shows it again
   rebuildLive();
   savedProject = projectToFile(currentProject());
@@ -558,7 +561,8 @@ export function select(name) { set({selected: state.selected === name ? null : n
 export const clearSelection = () => set({selected: null});
 
 export function moveNode(name, p, save = true) {
-  set({pos: {...state.pos, [name]: p}});
+  const parts = state.spec && isHomeRouter(state.spec, name) ? Object.values(homeRouterParts(name)) : [];   // a home router's switch and radio sit under its icon
+  set({pos: {...state.pos, [name]: p, ...Object.fromEntries(parts.map(x => [x, p]))}});
   live.setLayout(radioLayout(state.pos));
   if (save) saveLayout();
 }
@@ -569,7 +573,8 @@ export function edit(spec, actions = state.actions, keepSessions = false, cut) {
   if (!v.ok) { showErrors(v.errors.map(networkProblem)); return false; }
   const kept = actions.filter(a => validateActions([a], spec).ok), dropped = actions.length - kept.length;
   showErrors(v.warnings.map(w => `Warning: ${networkProblem(w)}`).concat(dropped ? [`${dropped} action(s) no longer fit this network and were removed`] : []));
-  const pos = {}; for (const n of spec.nodes) pos[n.name] = state.pos[n.name] || freeSpot();
+  let pos = {}; for (const n of spec.nodes) pos[n.name] = state.pos[n.name] || freeSpot();
+  pos = snapParts(spec, pos);
   if (!keepSessions) for (const console of state.sessions.values()) disposeConsole(console);
   else for (const [name, console] of state.sessions) if (!spec.nodes.some(n => n.name === name)) { disposeConsole(console); state.sessions.delete(name); }   // a device that was removed takes its console with it
   const old = state.spec, sel = state.selCable;
@@ -653,7 +658,7 @@ export function addHomeRouter(at = null) {
   let i = 1; while (Object.values(homeRouterParts("WRT" + i)).some(n => used.has(n))) i++;
   const name = "WRT" + i, part = newHomeRouter(name), p = homeRouterParts(name), base = at ? {x: Math.round(at.x), y: Math.round(at.y)} : freeSpot();
   const oldPos = state.pos;
-  set({pos: {...state.pos, [p.router]: base, [p.lan]: {x: base.x + 120, y: base.y}, [p.ap]: {x: base.x + 120, y: base.y - 90}}});
+  set({pos: {...state.pos, [p.router]: base, [p.lan]: base, [p.ap]: base}});
   if (edit({...state.spec, nodes: [...state.spec.nodes, ...part.nodes], links: [...state.spec.links, ...part.links]}, state.actions, true)) {
     set({selected: name, cableMsg: `${name} placed: WAN port GigabitEthernet0/0, LAN sockets on ${p.lan}.`});
     return name;

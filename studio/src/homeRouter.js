@@ -1,4 +1,4 @@
-// A home wireless router is three devices of the engine in one box: a router (WAN port, LAN address, DHCP server, NAT), a
+// A home wireless router is one device on the map and in its window. In the spec it is three devices of the engine in one box: a router (WAN port, LAN address, DHCP server, NAT), a
 // four-port switch for the LAN sockets and an access point for the radio. Studio places them together and the setup page
 // edits all three. The switch carries an empty VLAN database so it does not start with a Catalyst-style factory spanning tree: a home router's LAN sockets forward at once. Parts are found by name: NAME, NAME-LAN and NAME-AP.
 const WAN = "GigabitEthernet0/0", LAN = "GigabitEthernet0/1", SWITCH_UPLINK = "GigabitEthernet0/1", AP_PORT = "FastEthernet0/8";
@@ -55,5 +55,51 @@ export function applySetup(spec, name, s) {
   else delete services.dhcp;
   if (Object.keys(services).length) r.services = services; else delete r.services;
   ap.wlan = {ssid: s.ssid, channel: Number(s.channel), security: s.security === "wpa2" ? {wpa2psk: s.passphrase} : "open"};
+  return out;
+}
+
+const PART = /^(.+)-(LAN|AP)$/;
+
+/** The router a hidden part (NAME-LAN or NAME-AP) belongs to, or null. */
+export function homeRouterOfPart(spec, name) {
+  const m = PART.exec(name);
+  return m && isHomeRouter(spec, m[1]) ? m[1] : null;
+}
+/** The home router a node is the router or a part of, or null. */
+export const homeGroupOf = (spec, name) => homeRouterOfPart(spec, name) || (spec.nodes.some(n => n.name === name) && isHomeRouter(spec, name) ? name : null);
+/** True for the cables inside a home router: they are not drawn. */
+export const isInternalLink = (spec, link) => {
+  const g = link.slice(0, 2).map(r => homeGroupOf(spec, r.slice(0, r.indexOf(":"))));
+  return !!g[0] && g[0] === g[1];
+};
+
+/** The ports a student sees on a home router: Internet and LAN1 to LAN4, each on one of its parts. */
+export function homePorts(name) {
+  const p = homeRouterParts(name);
+  return [{name: "Internet", node: p.router, port: WAN}, ...LAN_SOCKETS.map((port, i) => ({name: `LAN${i + 1}`, node: p.lan, port}))];
+}
+/** A port name typed by the student (Internet, LAN1 ...) as the part and port it really is. Other names pass through. */
+export function resolveHomePort(spec, node, port) {
+  if (!isHomeRouter(spec, node)) return {node, port};
+  if (port === undefined) {   // Auto: the first free LAN socket
+    const used = new Set(spec.links.flatMap(l => l.slice(0, 2)));
+    const free = homePorts(node).slice(1).find(x => !used.has(`${x.node}:${x.port}`));
+    if (!free) throw new Error(`${node} has no free LAN socket left`);
+    return {node: free.node, port: free.port};
+  }
+  const hit = homePorts(node).find(x => x.name === port);
+  return hit ? {node: hit.node, port: hit.port} : {node, port};
+}
+/** What the map and front panel call a part's port: Internet, LAN3, or null when it is an ordinary port. */
+export function homePortLabel(spec, node, port) {
+  const g = homeGroupOf(spec, node);
+  if (!g) return null;
+  return homePorts(g).find(x => x.node === node && x.port === port)?.name ?? null;
+}
+
+/** Map positions with each home router's switch and radio moved under the router's icon. */
+export function snapParts(spec, pos) {
+  const out = {...pos};
+  for (const n of spec.nodes) if (isHomeRouter(spec, n.name) && pos[n.name]) for (const part of Object.values(homeRouterParts(n.name))) out[part] = pos[n.name];
   return out;
 }
