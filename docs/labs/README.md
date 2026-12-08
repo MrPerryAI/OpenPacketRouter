@@ -56,6 +56,7 @@ One lab per topic, in course order. Each has a start project, a guide with tasks
 | [Harden a routed office network](ensa-08-device-hardening.md) | Network management |
 | [Route between sites over a serial WAN](ensa-09-wan-serial-and-ospf.md) | OSPF |
 | [Back up a router and load an image with TFTP](ensa-10-tftp-backup.md) | Network management |
+| [Exchange routes between two networks with eBGP](ensa-11-ebgp-basics.md) | WAN routing |
 
 <!-- ccna-labs:end -->
 

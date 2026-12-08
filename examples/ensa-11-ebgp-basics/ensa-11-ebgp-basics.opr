@@ -1,0 +1,64 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Exchange routes between two networks with eBGP",
+    "about": "Configure an eBGP session and advertise a LAN from each side.",
+    "nodes": [
+      {
+        "name": "CAMPUS",
+        "kind": "router",
+        "model": "R2"
+      },
+      {
+        "name": "ISP",
+        "kind": "router",
+        "model": "R2"
+      },
+      {
+        "name": "CPC",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "IPC",
+        "kind": "host",
+        "model": "PC"
+      }
+    ],
+    "links": [
+      [
+        "CPC:FastEthernet0",
+        "CAMPUS:GigabitEthernet0/0"
+      ],
+      [
+        "CAMPUS:GigabitEthernet0/1",
+        "ISP:GigabitEthernet0/1"
+      ],
+      [
+        "ISP:GigabitEthernet0/0",
+        "IPC:FastEthernet0"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "CAMPUS": {
+      "x": 377,
+      "y": 225
+    },
+    "ISP": {
+      "x": 523,
+      "y": 335
+    },
+    "CPC": {
+      "x": 512,
+      "y": 70
+    },
+    "IPC": {
+      "x": 388,
+      "y": 490
+    }
+  }
+}

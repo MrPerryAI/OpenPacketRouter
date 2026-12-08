@@ -103,6 +103,16 @@
    "project": "ensa-10-tftp-backup/ensa-10-tftp-backup.opr"
   },
   {
+   "id": "ensa-11-ebgp-basics",
+   "name": "Exchange routes between two networks with eBGP",
+   "about": "Configure an eBGP session and advertise a LAN from each side.",
+   "group": "ENSA: WAN routing",
+   "spec": "ensa-11-ebgp-basics/spec.json",
+   "actions": "ensa-11-ebgp-basics/actions.json",
+   "readme": "ensa-11-ebgp-basics/README.md",
+   "project": "ensa-11-ebgp-basics/ensa-11-ebgp-basics.opr"
+  },
+  {
    "id": "itn-01-first-config",
    "name": "First configuration of a switch and a router",
    "about": "Name two devices, lock them with passwords and a banner, address them and save the result.",
