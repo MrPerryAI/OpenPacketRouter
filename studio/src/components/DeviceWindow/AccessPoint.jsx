@@ -27,7 +27,7 @@ export default function AccessPoint({node}) {
   }
   return <>
     <h3>Wireless network</h3>
-    <form className="dw-form" onSubmit={apply} onChange={() => setSaved(false)}>
+    <form className="dw-form ap-form" onSubmit={apply} onChange={() => setSaved(false)}>
       <label>SSID<input value={ssid} onChange={e => setSsid(e.target.value)} autoComplete="off" required /></label>
       <label>Channel<select value={channel} onChange={e => setChannel(e.target.value)}>
         {CHANNELS.map(c => <option key={c} value={c}>{c < 36 ? `${c} (2.4 GHz)` : `${c} (5 GHz)`}</option>)}</select></label>

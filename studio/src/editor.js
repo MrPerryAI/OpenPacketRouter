@@ -3,6 +3,7 @@
 
 import {autoPort, mediaOf, mediaProblem} from "./cables.js";
 import {nodeModelPorts, MODELS} from "../../engine/src/models.js";
+import {resolveHomePort, isHomeRouter, homeRouterParts} from "./homeRouter.js";
 
 const clone = x => JSON.parse(JSON.stringify(x));
 const PREFIX = {switch: "SW", router: "R", host: "PC", server: "SRV"};
@@ -65,6 +66,8 @@ export function addNode(spec, kind, name, model) {
  * Generic devices can gain a port here. New interfaces have no address; new router ports start shut down.
  */
 export function addLink(spec, a, b, pa, pb, opts = {}) {
+  if (a === b) throw new Error("A cable needs two different devices");
+  ({node: a, port: pa} = resolveHomePort(spec, a, pa)); ({node: b, port: pb} = resolveHomePort(spec, b, pb));   // a home router's Internet and LAN1..LAN4 are ports of its parts
   if (a === b) throw new Error("A cable needs two different devices");
   const s = clone(spec), cable = opts.cable && opts.cable !== "auto" ? opts.cable : null, media = cable === "fiber" ? "fiber" : cable === "serial" ? "serial" : "copper";
   if (!pa && !pb) [pa, pb] = freePortPair(s, a, b, cable ? media : undefined); else { pa = pa || freePort(s, a, media); pb = pb || freePort(s, b, media); }
@@ -133,9 +136,9 @@ export function removeLink(spec, i) { const s = clone(spec); s.links.splice(i, 1
 
 /** Remove a device, its cables, and the actions that mention it (returned as `actions`). */
 export function removeNode(spec, name, actions = []) {
-  const s = clone(spec);
-  s.nodes = s.nodes.filter(n => n.name !== name);
-  s.links = s.links.filter(l => !l.slice(0, 2).some(r => r.startsWith(name + ":")));
+  const s = clone(spec), gone = isHomeRouter(spec, name) ? Object.values(homeRouterParts(name)) : [name];   // a home router takes its switch and radio with it
+  s.nodes = s.nodes.filter(n => !gone.includes(n.name));
+  s.links = s.links.filter(l => !l.slice(0, 2).some(r => gone.some(g => r.startsWith(g + ":"))));
   if (s.consoles) { s.consoles = s.consoles.filter(c => !c.includes(name)); if (!s.consoles.length) delete s.consoles; }
   return {spec: s, actions: actions.filter(a => !Object.values(a).includes(name))};
 }

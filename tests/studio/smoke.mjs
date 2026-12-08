@@ -264,9 +264,11 @@ try {
     const cold = await page.evaluate(() => { const S = window.studio.S; return {t: S.clock.t, ran: S.sim.actions.length, scheduled: S.sim.scheduled, want: S.actions.length}; });
     check(cold.t === 0 && cold.ran === 0 && cold.scheduled === cold.want, `${lab}: opens at t = 0 with its ${cold.want} scripted action(s) scheduled, none run yet`, JSON.stringify(cold));
     await page.evaluate(() => window.studio.advance(window.studio.S.sim.scriptStart + 150));   // the lab comes up and its script runs on the live network
-    const r = await page.evaluate(() => { const S = window.studio.S; return {
+    const r = await page.evaluate(() => { const S = window.studio.S, names = new Set(S.spec.nodes.map(n => n.name));
+      const hidden = x => /-(LAN|AP)$/.test(x) && names.has(x.replace(/-(LAN|AP)$/, "")) && names.has(x.replace(/-(LAN|AP)$/, "") + "-LAN") && names.has(x.replace(/-(LAN|AP)$/, "") + "-AP");   // a home router's switch and radio are not drawn
+      const group = x => hidden(x) ? x.replace(/-(LAN|AP)$/, "") : names.has(x + "-LAN") && names.has(x + "-AP") ? x : null; return {
       nodes: document.querySelectorAll("#map .node").length, cables: document.querySelectorAll("#map path.cable").length,
-      specNodes: S.spec.nodes.length, specLinks: S.spec.links.length, steps: S.sim.steps.length, actions: document.querySelectorAll("#actions li[data-action]").length,
+      specNodes: S.spec.nodes.filter(n => !hidden(n.name)).length, specLinks: S.spec.links.filter(l => group(l[0].split(":")[0]) !== group(l[1].split(":")[0]) || !group(l[0].split(":")[0])).length, steps: S.sim.steps.length, actions: document.querySelectorAll("#actions li[data-action]").length,
       wantActions: S.actions.length, errors: document.querySelector("#errors").hidden ? "" : document.querySelector("#errors").textContent}; });
     const blankStart = indexedStart.has(lab);   // the guided CCNA labs start cabled and unconfigured: nothing may be on the wire until the student configures it
     check(r.nodes === r.specNodes && r.cables === r.specLinks && r.actions === r.wantActions && (r.steps > 0 || blankStart) && (!r.errors || ((lab === "cables-lab" || lab === "ensa-09-wan-serial-and-ospf") && /^Warning: The network file has a problem at .*stays down\)$/.test(r.errors))),   // the cables lab deliberately has a wrong cable: a warning, shown
@@ -634,12 +636,23 @@ try {
   check(await wrt.getByRole("status").filter({hasText: "Settings saved"}).count() === 1 && await page.evaluate(() => { const n = window.studio.S.spec.nodes; return n.find(x => x.name === "WRT1-AP").wlan.ssid === "Flat 2" && n.find(x => x.name === "WRT1").ifaces["GigabitEthernet0/1"] === "10.5.5.1/24"; }), "the home router Setup page changes the LAN address, DHCP range and wireless network");
   await wrt.getByLabel("First address").fill("192.168.9.50"); await wrt.getByRole("button", {name: "Save settings"}).click();
   check(await wrt.getByRole("alert").count() === 1, "a DHCP range outside the LAN is refused with a message");
+  await page.goto(BASE + "?lab=home-wireless-router"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await page.evaluate(() => window.studio.advance(8));
+  check(await page.locator('#map .node[data-node="WRT1-LAN"], #map .node[data-node="WRT1-AP"]').count() === 0 && await page.locator('#map .node[data-node="WRT1"]').count() === 1, "a home router is one device on the map");
+  await page.evaluate(() => window.studio.openDeviceWindow("WRT1", "Physical"));
+  const home = page.getByRole("dialog", {name: "WRT1 device window"});
+  check(await home.getByRole("tab").allInnerTexts().then(t => t.join() === "Physical,Setup,CLI") && await home.getByRole("button", {name: /^LAN1: /}).count() === 1 && await home.getByRole("button", {name: /^Internet: connected/}).count() === 1 && /1 station connected/.test(await home.innerText()), "the home router window shows Internet, LAN1 to LAN4 and the radio on one front panel");
+  await home.getByRole("button", {name: "Close WRT1"}).click();
   // new wireless devices from the palette, and the access point's settings tab
   await page.goto(BASE); await page.waitForFunction(() => document.body.dataset.ready === "1");
-  await page.selectOption('select[data-model="host"]', "AP"); await page.evaluate(() => window.studio.addDevice("host"));
-  await page.selectOption('select[data-model="host"]', "WLAPTOP"); await page.evaluate(() => window.studio.addDevice("host"));
+  await page.evaluate(() => window.studio.newBlankProject());
+  await page.selectOption('select[data-model="host"]', "AP"); await page.click('[data-add="host"]'); await page.click("#map", {position: {x: 300, y: 200}});
+  await page.selectOption('select[data-model="host"]', "WLAPTOP"); await page.click('[data-add="host"]'); await page.click("#map", {position: {x: 380, y: 260}});
   const newAp = await page.evaluate(() => window.studio.S.spec.nodes.find(n => n.model === "AP")), newSta = await page.evaluate(() => window.studio.S.spec.nodes.find(n => n.model === "WLAPTOP"));
   check(newAp?.wlan?.security === "open" && newSta?.wifi && newSta.ifaces?.Wlan0 === "dhcp", "the Host model menu adds an access point with an open SSID and a wireless laptop on DHCP", JSON.stringify([newAp, newSta]));
+  await page.evaluate(n => window.studio.openDeviceWindow(n, "Physical"), newAp.name);
+  const apPhys = page.getByRole("dialog", {name: newAp.name + " device window"});
+  check(await apPhys.getByRole("group", {name: /front panel/}).count() === 1 && /Radio: .*0 stations connected/.test(await apPhys.innerText()), "an access point's Physical tab shows its Ethernet socket and a radio light with the station count");
   await page.evaluate(n => window.studio.openDeviceWindow(n, "Wireless"), newAp.name);
   const apWin = page.getByRole("dialog", {name: newAp.name + " device window"});
   await apWin.getByLabel("SSID").fill("Office"); await apWin.getByLabel("Channel").selectOption("11");
