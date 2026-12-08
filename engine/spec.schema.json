@@ -50,7 +50,7 @@
         "ra": {"type": "object", "description": "router advertisements: interface name → {prefix (a /64), interval, routerLifetime, validLifetime, preferredLifetime, managed, other, autonomous} (routers only)", "additionalProperties": {"type": "object", "required": ["prefix"], "additionalProperties": false, "properties": {"prefix": {"$ref": "#/$defs/cidr6"}, "interval": {"type": "number", "minimum": 1}, "routerLifetime": {"type": "integer", "minimum": 0, "maximum": 9000}, "validLifetime": {"type": "integer", "minimum": 0}, "preferredLifetime": {"type": "integer", "minimum": 0}, "managed": {"type": "boolean"}, "other": {"type": "boolean"}, "autonomous": {"type": "boolean"}}}},
         "routes6": {"type": "array", "description": "[[prefix/len, next hop]]", "items": {"type": "array", "prefixItems": [{"$ref": "#/$defs/cidr6"}, {"$ref": "#/$defs/ipv6"}], "minItems": 2, "maxItems": 2}},
         "gw": {"$ref": "#/$defs/ipv4"},
-        "routes": {"type": "array", "items": {"type": "array", "prefixItems": [{"$ref": "#/$defs/cidr"}, {"anyOf": [{"$ref": "#/$defs/ipv4"}, {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_./-]*$"}]}, {"type": "integer", "minimum": 1, "maximum": 254}], "minItems": 2, "maxItems": 3}},
+        "routes": {"type": "array", "items": {"type": "array", "prefixItems": [{"$ref": "#/$defs/cidr"}, {"anyOf": [{"$ref": "#/$defs/ipv4"}, {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_./-]*$"}]}, {"type": ["integer", "null"], "minimum": 1, "maximum": 254}, {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_./-]*$"}], "minItems": 2, "maxItems": 4}},
         "ospf": {"type": "object", "description": "OSPFv2 (engine/src/ospf.js)", "required": ["networks"], "properties": {
           "routerId": {"$ref": "#/$defs/ipv4"},
           "defaultOriginate": {"enum": ["conditional", "always"]},
@@ -296,7 +296,7 @@
           "vlans": {"type": "object", "additionalProperties": {"$ref": "#/$defs/vlanPort"}},
           "vlanDb": {"type": "object", "description": "The VLAN database (authoritative when present): VLAN number -> {name, state, shutdown}. A VLAN that is not here, or not active, forwards nothing; an access port in it is inactive. Without this key the database is implied by the ports.", "propertyNames": {"pattern": "^[0-9]+$"}, "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 32}, "state": {"enum": ["active", "suspend"]}, "shutdown": {"const": true}}}},
           "vlanNames": {"type": "object", "propertyNames": {"pattern": "^[0-9]+$"}, "additionalProperties": {"type": "string", "minLength": 1}},
-          "ifaces": {"type": "object", "description": "SVIs: makes a VLAN-aware switch a Layer 3 switch", "propertyNames": {"pattern": "^vlan[0-9]{1,4}$"}, "additionalProperties": {"$ref": "#/$defs/cidr"}},
+          "ifaces": {"type": "object", "description": "SVIs (vlanN) make a VLAN-aware switch a Layer 3 switch; any other name is a routed port", "propertyNames": {"pattern": "^(vlan[0-9]{1,4}|[A-Za-z][A-Za-z0-9_./-]*)$"}, "additionalProperties": {"$ref": "#/$defs/cidr"}},
           "gw": {"$ref": "#/$defs/ipv4"},
           "routes": {"$ref": "#/$defs/ipNode/properties/routes"}
         }}},
