@@ -47,6 +47,10 @@ import {Lldp, LLDP_MAC} from "./lldp.js";
 import {VlanDb} from "./vlandb.js";
 import {Dtp, portConfig} from "./dtp.js";
 import {Cdp, cdpConfig} from "./cdp.js";
+import {streamServices} from "./stream.js";
+import {setDeviceClock} from "./device-clock.js";
+import {acceptFtp} from "./ftp.js";
+import {mailListener} from "./mail.js";
 import {attachManagement, bootSpec, captureStartup, factoryNode, withFactoryDefaults} from "./management.js";
 import {Ip6} from "./ipv6.js";
 import {RADIUS_PORT, radiusReply} from "./radius.js";
@@ -678,6 +682,10 @@ export class IpNode extends Device {
 const Phone = phoneClass(IpNode);   // phone.js
 
 export class Network {
+  streamServices(node, port) {
+    if (port === 21 && node.services.ftp) return acceptFtp;
+    return (node.services.mail && mailListener(port)) || streamServices(node, port);
+  }
   constructor() {
     this.nodes = new Map(); this.links = []; this.consoles = []; this.time = 0; this.q = new Heap(); this.seq = 0; this.macN = 0;
     this.wireless = new Wireless(this);
@@ -840,6 +848,7 @@ export class Network {
       next.l3mac = old.l3mac || this._mac();
       for (const iface of Object.values(next.l3.ifaces)) iface.mac = iface.routedOf ? (old.l3?.ifaces[iface.name]?.mac || this._mac()) : next.l3mac;   // a routed port keeps its own MAC
     }
+    setDeviceClock(next.l3 || next, config.management?.clock);
     this.nodes = new Map([...this.nodes].map(([key, node]) => node === old ? [next.name, next] : [key, node]));
     this.aliases ||= new Map();
     for (const [alias, node] of this.aliases) if (node === old) this.aliases.set(alias, next);

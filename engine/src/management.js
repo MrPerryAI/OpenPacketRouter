@@ -1,3 +1,4 @@
+import {setDeviceClock} from "./device-clock.js";
 // Shared configuration and authentication primitives for the simulator's management plane.
 import {startNtpClient} from "./apps.js";
 import {Acl} from "./acl.js";
@@ -85,6 +86,7 @@ export function remoteLine(node, protocol, packet) {
 }
 
 export function attachManagement(node, cfg, acl) {
+  if (node.management?.clock !== cfg?.clock) setDeviceClock(node, cfg?.clock);
   node.management = cfg;
   startNtpClient(node, cfg?.ntp);
   node.managementAcl = cfg?.vty?.accessClass && acl ? node.acl || new Acl(acl) : null;

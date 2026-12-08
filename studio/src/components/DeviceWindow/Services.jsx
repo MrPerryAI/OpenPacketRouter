@@ -157,6 +157,65 @@ function Tftp({sv, run}) {
   </>;
 }
 
+function Accounts({service, config, run}) {
+  const [message, setMessage] = useState("");
+  const mail = service === "mail";
+  function add(event) {
+    event.preventDefault();
+    const form = event.currentTarget, data = new FormData(form);
+    const user = data.get("user").trim(), password = data.get("password");
+    const valid = mail ? /^[\w.+-]+@[\w-]+(?:\.[\w-]+)*$/.test(user) : /^[\w.-]{1,64}$/.test(user);
+    if (!valid || !/^[!-~]{1,128}$/.test(password)) {
+      setMessage(mail ? "Enter a mailbox address and a password without spaces." : "Enter an account name and password without spaces.");
+      return;
+    }
+    setMessage("");
+    if (run(`${service} user ${user} ${password}`)) form.reset();
+  }
+  return <>
+    {config ? <button onClick={() => run(`no service ${service}`)}>Remove service and accounts</button> :
+      <button onClick={() => run(`service ${service}`)}>Start service</button>}
+    {config && <>
+      <h4>{mail ? "Mailboxes" : "Accounts"}</h4>
+      <ul>{Object.keys(config.users).map(user => <li key={user}>{user}{" "}
+        <button aria-label={`Remove ${user}`} onClick={() => run(`no ${service} user ${user}`)}>Remove</button>
+      </li>)}</ul>
+      <form className="dw-form" onSubmit={add}>
+        <label>{mail ? "Email address" : "Username"}<input name="user" required autoComplete="off"/></label>
+        <label>Password<input name="password" type="password" required autoComplete="off"/></label>
+        <button>Save account</button>
+      </form>
+      {message && <p role="alert">{message}</p>}
+    </>}
+  </>;
+}
+
+function FtpServer({sv, run}) {
+  const [message, setMessage] = useState("");
+  function add(event) {
+    event.preventDefault();
+    const form = event.currentTarget, data = new FormData(form), name = data.get("filename").trim();
+    if (!validFileName(name)) { setMessage("Enter a file name using letters, numbers, dots, underscores or hyphens."); return; }
+    setMessage("");
+    if (run(`ftp file ${name} ${encodeURIComponent(JSON.stringify(data.get("contents")))}`)) form.reset();
+  }
+  return <>
+    <Accounts service="ftp" config={sv.ftp} run={run}/>
+    {sv.ftp && <>
+      <h4>Files</h4>
+      <ul>{sv.ftpFileNames.map(name => <li key={name}>{name}{" "}
+        {Object.hasOwn(sv.ftp.files || {}, name) && <button aria-label={`Remove ${name}`} onClick={() => run(`no ftp file ${name}`)}>Remove</button>}
+      </li>)}</ul>
+      <form className="dw-form" onSubmit={add}>
+        <label>File name<input name="filename" required spellCheck={false}/></label>
+        <label>File text<textarea name="contents" rows="4"/></label>
+        <button>Save file</button>
+      </form>
+      {message && <p role="alert">{message}</p>}
+    </>}
+  </>;
+}
+
 function Radius({node}) {
   const radius = node.services?.radius;
   const [error, setError] = useState("");
@@ -200,7 +259,7 @@ function Radius({node}) {
 }
 
 export default function Services({n}) {
-  const sections = ["DHCP", "DNS", "HTTP", ...(n.kind === "router" ? [] : ["TFTP"]), ...(n.kind === "server" ? ["RADIUS"] : []), "Time and logs"], [section, choose] = useState("DHCP");
+  const sections = ["DHCP", "DNS", "HTTP", ...(n.kind === "router" ? [] : ["TFTP", "FTP", "Mail"]), ...(n.kind === "server" ? ["RADIUS"] : []), "Time and logs"], [section, choose] = useState("DHCP");
   const {run, log, error, setError} = useRunner(n), sv = servicesOf(n.name);
   return <><div className="dw-layout"><aside>{sections.map(s => <button key={s} aria-pressed={s === section} onClick={() => { choose(s); setError(""); }}>{s}</button>)}</aside>
     <div className="dw-content"><h3>{section === "DHCP" ? (n.kind === "router" ? "DHCP pools and relay" : "DHCP server") : section === "DNS" ? "DNS server" : section === "HTTP" ? "HTTP server" : section}</h3>
@@ -208,6 +267,8 @@ export default function Services({n}) {
       {section === "DNS" && <Dns sv={sv} run={run}/>}
       {section === "HTTP" && <Http sv={sv} run={run}/>}
       {section === "TFTP" && <Tftp sv={sv} run={run}/>}
+      {section === "FTP" && <FtpServer sv={sv} run={run}/>}
+      {section === "Mail" && <Accounts service="mail" config={sv.mail} run={run}/>}
       {section === "RADIUS" && <Radius node={n}/>}
       {section === "Time and logs" && <Clock n={n} sv={sv} run={run}/>}
       {error && <pre role="alert">{error}</pre>}</div></div>

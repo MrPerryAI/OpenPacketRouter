@@ -114,6 +114,9 @@ jobs:
       - name: TFTP client and server vs Linux (frame for frame)
         if: ${{ !cancelled() }}
         run: validate/docker/run.sh tftp
+      - name: FTP vs vsftpd and ftplib
+        if: ${{ !cancelled() }}
+        run: validate/docker/run.sh ftp
       - name: RADIUS vs FreeRADIUS and WLAN VLAN forwarding vs Linux bridges
         if: ${{ !cancelled() }}
         run: validate/docker/run.sh wireless

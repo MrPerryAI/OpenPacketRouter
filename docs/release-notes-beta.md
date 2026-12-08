@@ -25,14 +25,13 @@ You can also run Studio in a browser from the repository: `npm ci --prefix studi
 - **Hardware port names.** Switch and router models (`S8`, `S24`, `L3-24`, `R2`, `R4`) have real port names such as `GigabitEthernet0/1`. Router-on-a-stick subinterfaces such as `GigabitEthernet0/0.10` can be created on them from the console.
 - **Wireless.** Open and WPA2-personal networks: access points (SSID, channel, VLAN), wireless PCs and laptops with a Wireless tool, a home wireless router, and 802.11 frames you can follow in Simulation (beacons, authentication, association, the four-message handshake). A wrong passphrase fails as it does on real gear. A wireless LAN controller manages VLAN assignments and open, WPA2-personal, and WPA2-Enterprise WLANs on lightweight access points. Studio includes labs for AP join, WLAN VLAN assignments, and RADIUS authentication.
 - **Switching.** VLANs and trunks, STP, RSTP, PVST+ and Rapid PVST+, EtherChannel (LACP), port security, DHCP snooping, dynamic ARP inspection, storm control, SPAN, CDP and LLDP.
-- **Routing and services.** Static and default routes, router-on-a-stick and layer 3 switch inter-VLAN routing, RIP, RIPng, OSPFv2 (several areas), VRRP, DHCP and relay, DNS, NAT and PAT, access lists, NTP, syslog, SSH, IPv6 addressing and autoconfiguration.
+- **Routing and services.** Static and default routes, router-on-a-stick and layer 3 switch inter-VLAN routing, RIP, RIPng, OSPFv2 (several areas), VRRP, DHCP and relay, DNS, NAT and PAT, access lists, NTP clock synchronization, syslog, SSH, TFTP configuration copies, active and passive FTP, SMTP and POP3 email, IPv6 addressing and autoconfiguration.
 - **Checked against real software.** Most protocols are compared frame for frame with Linux, FRRouting and other open-source tools in CI. Where there is nothing to compare with (Cisco-only behaviour such as DTP, PVST+ and port security), the guides say so.
 
 ## Known gaps
 
 - No BGP, EIGRP or OSPFv3. No HSRP. Dynamic NAT with an address pool is refused by the CLI.
 - Wireless is a teaching model. It abstracts CAPWAP join and the protected EAP method. Data traffic is unencrypted. The radio model omits interference and roaming. The Docker validation kernel lacks the wireless module needed for comparison with hostapd and wpa_supplicant.
-- No TFTP.
 - Builds are unsigned and there is no auto-update; install a newer build over the old one.
 - Random link loss and some IPv6 router advertisement timing are not modelled. [docs/STATUS.md](STATUS.md) has the full list.
 

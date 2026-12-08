@@ -34,6 +34,13 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 - HSRP version 1 and 2 on routers: `standby GROUP ip|priority|preempt [delay minimum N]|timers|track IFACE [decrement N]|name`, `standby version 2`, `show standby [brief]` (also `| json`). The active router answers ARP for the virtual address with the virtual MAC (`0000.0c07.acGG`, or `0000.0c9f.fGGG` for version 2), hellos go to 224.0.0.2 or 224.0.0.102 over UDP 1985, a standby router with preempt takes over from a lower priority active router (optionally after a delay), and tracking an interface lowers the priority while it has no link. Studio shows HSRP groups in the device panel and decodes HSRP hellos in the Frame Inspector. New lab: `hsrp-gateway`. This is a teaching model: Linux has no HSRP, so it is covered by unit tests and the lab, not a validator. Not modelled: authentication, HSRP for IPv6, several virtual addresses per group.
 
+### Services
+
+- TCP carries several exchanges over one connection. Queued writes retain their order through retransmission and close. The Linux dialog validator compares reply lines, segment order in each direction, and cable frame counts.
+- FTP adds accounts, file listings, downloads and uploads in active and passive mode. Studio has an FTP service panel and a PC FTP tool. The Linux validator compares reply codes and transfers with vsftpd and ftplib.
+- The Mail service and PC Email app model local SMTP delivery and POP3 retrieval. The new ITN file transfer and email lab covers all three protocols.
+- `clock set` sets the UTC clock. `show clock` and datetime logs follow the NTP-adjusted time. The ENSA time and logging lab now checks synchronization, and the services validator compares a clock adjustment with NTPsec.
+
 ### Fixes found writing the CCNA labs
 
 - Shutting down a switch port drops the carrier on both ends like a cut cable: the neighbour's spanning tree loses the port and an LACP member shows down on the peer (before, BPDUs and LACPDUs still crossed). The syslog message a router sends carries the router's own date and time, the same as its local log. New console command `ntp query ADDRESS`; the NTP lab uses it instead of a Studio action.

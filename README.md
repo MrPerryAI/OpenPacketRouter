@@ -64,13 +64,13 @@ This is the first public beta. It is meant for trying in a class or a home lab, 
 - Studio in the browser and as a desktop app (macOS, Windows, Linux): draw a network, configure each device from its console, run it live or step frame by frame, save and open `.opr` project files.
 - Switching: VLANs and trunks, spanning tree (STP, RSTP, PVST+, Rapid PVST+), EtherChannel, port security, DHCP snooping, dynamic ARP inspection, storm control, CDP and LLDP.
 - Routing: static and default routes, inter-VLAN routing (router on a stick and layer 3 switch), RIP, RIPng, OSPFv2 with several areas, VRRP.
-- Services: DHCP and relay, DNS, NAT and PAT, access lists, NTP, syslog, SSH, IPv6 addressing and autoconfiguration.
+- Services: DHCP and relay, DNS, NAT and PAT, access lists, NTP clock synchronization, syslog, SSH, TFTP configuration copies, active and passive FTP, SMTP and POP3 email, IPv6 addressing and autoconfiguration.
 - Wireless: access points, wireless PCs and laptops, a home wireless router, and controllers with WLAN-to-VLAN mapping. Studio shows association, security handshakes, and WPA2-Enterprise authentication decisions.
-- 35 CCNA labs in order of the three courses (Introduction to Networks, Switching, Routing and Wireless Essentials, Enterprise Networking, Security and Automation). Each lab has a start project, a guide with numbered tasks and checks, and an answer file. See [docs/labs/](docs/labs/README.md). Every answer is tested: a test applies it and checks the pings and show output the guide lists.
+- A CCNA lab set in order of the three courses (Introduction to Networks, Switching, Routing and Wireless Essentials, Enterprise Networking, Security and Automation). Each lab has a start project, a guide with numbered tasks and checks, and an answer file. See [docs/labs/](docs/labs/README.md). Every answer is tested: a test applies it and checks the pings and show output the guide lists.
 
 **Known gaps**
 
-- No BGP, EIGRP or OSPFv3. No HSRP (VRRP is there). No TFTP. Wireless models AP join and WPA2-Enterprise authentication for teaching. It abstracts protected EAP methods and omits encrypted data frames.
+- No BGP, EIGRP or OSPFv3. No HSRP (VRRP is there). Wireless models AP join and WPA2-Enterprise authentication for teaching. It abstracts protected EAP methods and omits encrypted data frames.
 - Cisco-only behaviour (hardware port names, DTP, PVST+, port security, DHCP snooping) follows documented device behaviour but has no Linux equivalent to compare with. The guides say so where it applies.
 - Desktop builds are not signed. macOS and Windows warn on first start; see [desktop/README.md](desktop/README.md).
 - Random link loss and a few advanced IPv6 router advertisement details are not modelled. [docs/STATUS.md](docs/STATUS.md) has the full list.

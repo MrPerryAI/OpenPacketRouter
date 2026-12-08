@@ -7,6 +7,7 @@
 #   validate/docker/run.sh services   # just the server-services check (syslog via util-linux logger, NTP via ntpdate)
 #   validate/docker/run.sh wireless   # RADIUS vs FreeRADIUS and WLAN forwarding vs Linux bridges
 #   validate/docker/run.sh tftp       # TFTP client and server against Linux tools
+#   validate/docker/run.sh ftp        # FTP against vsftpd and ftplib
 #   validate/docker/run.sh tcp        # just the TCP check (python sockets)
 #   validate/docker/run.sh dhcp       # just the DHCP check (dnsmasq + udhcpc)
 #   validate/docker/run.sh ospf       # just the OSPFv2 check (FRRouting ospfd)
@@ -40,6 +41,7 @@ storm='cd poc/storm-math && python3 run_kernel.py'
 links='python3 validate/links/run_kernel_links.py'
 dhcp='python3 validate/dhcp/run_kernel_dhcp.py'
 tftp='python3 validate/tftp/run_kernel_tftp.py'
+ftp='python3 validate/ftp/run_kernel_ftp.py'
 wireless='python3 validate/wireless/run_kernel_wireless.py'
 tcp='python3 validate/tcp/run_kernel_tcp.py'
 services='python3 validate/services/run_kernel_services.py'
@@ -61,7 +63,7 @@ acl6='python3 validate/ipv6/run_routing6.py ipv6-switch-acl'
 dhcp6='python3 validate/ipv6/run_routing6.py ipv6-dhcp'
 ospf6='python3 validate/ospf6/run_kernel_ospf6.py'
 frrstatic='python3 validate/frr-static/run_frr_static.py'
-full='set -e; python3 tools/build_web.py --check; (cd poc/storm-math && python3 -m pytest -q); python3 -m pytest -q tests; (cd engine && npm test); (cd cli && npm test); '"$l3"'; '"$l2"'; '"$links"'; '"$dhcp"'; '"$tcp"'; '"$tftp"'; '"$wireless"'; '"$cli"'; '"$intervlan"'; '"$ospf"'; '"$lldp"'; '"$aging"'; '"$rip"'; '"$tcn"'; '"$acl"'; '"$lacp"'; '"$nat"'; '"$span"'; '"$ipv6"'; '"$acl6"'; '"$dhcp6"'; '"$ospf6"'; '"$services"'; '"$vrrp"'; '"$ripng"'; '"$frrstatic"'; ('"$storm"')'
+full='set -e; python3 tools/build_web.py --check; (cd poc/storm-math && python3 -m pytest -q); python3 -m pytest -q tests; (cd engine && npm test); (cd cli && npm test); '"$l3"'; '"$l2"'; '"$links"'; '"$dhcp"'; '"$tcp"'; '"$tftp"'; '"$ftp"'; '"$wireless"'; '"$cli"'; '"$intervlan"'; '"$ospf"'; '"$lldp"'; '"$aging"'; '"$rip"'; '"$tcn"'; '"$acl"'; '"$lacp"'; '"$nat"'; '"$span"'; '"$ipv6"'; '"$acl6"'; '"$dhcp6"'; '"$ospf6"'; '"$services"'; '"$vrrp"'; '"$ripng"'; '"$frrstatic"'; ('"$storm"')'
 
 case "${1:-all}" in
   l3)    cmd="$l3" ;;
@@ -72,6 +74,7 @@ case "${1:-all}" in
   tftp)  cmd="$tftp" ;;
   wireless) cmd="$wireless" ;;
   tcp)   cmd="$tcp" ;;
+  ftp)   cmd="$ftp" ;;
   services) cmd="$services" ;;
   cli)   cmd="$cli" ;;
   intervlan) cmd="$intervlan" ;;
@@ -91,10 +94,10 @@ case "${1:-all}" in
   ospf6) cmd="$ospf6" ;;
   frrstatic) cmd="$frrstatic" ;;
   vrrp)  cmd="$vrrp" ;;
-  all)   cmd="set -e; $l3; $l2; $links; $dhcp; $tcp; $tftp; $wireless; $cli; $intervlan; $ospf; $lldp; $aging; $rip; $tcn; $acl; $lacp; $nat; $span; $ipv6; $acl6; $dhcp6; $ospf6; $services; $vrrp; $ripng; $frrstatic; ($storm)" ;;
+  all)   cmd="set -e; $l3; $l2; $links; $dhcp; $tcp; $tftp; $ftp; $wireless; $cli; $intervlan; $ospf; $lldp; $aging; $rip; $tcn; $acl; $lacp; $nat; $span; $ipv6; $acl6; $dhcp6; $ospf6; $services; $vrrp; $ripng; $frrstatic; ($storm)" ;;
   full)  cmd="$full" ;;
   --)    shift; cmd="$*" ;;
-  *)     echo "usage: $0 [l3|l2|links|dhcp|tcp|tftp|wireless|cli|intervlan|ospf|lldp|aging|rip|tcn|acl|lacp|nat|span|ipv6|acl6|dhcp6|services|vrrp|ripng|ospf6|frrstatic|storm|all|full|-- CMD...]" >&2; exit 2 ;;
+  *)     echo "usage: $0 [l3|l2|links|dhcp|tcp|ftp|wireless|tftp|cli|intervlan|ospf|lldp|aging|rip|tcn|acl|lacp|nat|span|ipv6|acl6|dhcp6|services|vrrp|ripng|ospf6|frrstatic|storm|all|full|-- CMD...]" >&2; exit 2 ;;
 esac
 
 # --privileged: namespaces, veth, bridges, qdiscs and sysctls need CAP_SYS_ADMIN/CAP_NET_ADMIN.

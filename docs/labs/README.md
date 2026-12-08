@@ -21,6 +21,7 @@ One lab per topic, in course order. Each has a start project, a guide with tasks
 | [Learn an IPv6 address with SLAAC](itn-07-ipv6-slaac.md) | IPv6 addressing |
 | [Trace an IPv4 path through three routers](itn-08-ping-and-traceroute.md) | Network troubleshooting |
 | [Get an address and resolve a name](itn-09-dns-and-dhcp-client.md) | Network services |
+| [Transfer a file and deliver email](itn-10-file-transfer-and-email.md) | Application layer |
 
 ### SRWE: Switching, Routing and Wireless Essentials
 

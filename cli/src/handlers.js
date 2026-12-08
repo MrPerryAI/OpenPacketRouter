@@ -96,6 +96,29 @@ const numberedList = (ctx, number) => {
 };
 
 export const HANDLERS = {
+  "application.start": ({model}, _, service) => { M.services(model)[service] ||= {users: {}}; },
+  "application.stop": ({model}, _, service) => { delete M.services(model)[service]; },
+  "application.account": ({model}, [user, password], service) => {
+    const config = M.services(model)[service] ||= {users: {}};
+    config.users = {...config.users, [user]: password};
+  },
+  "application.remove-account": ({model}, [user], service) => {
+    const config = M.services(model)[service];
+    need(config && Object.hasOwn(config.users, user), "Account not found");
+    delete config.users[user];
+  },
+  "application.file": ({model}, [name, encoded]) => {
+    let file;
+    try { file = JSON.parse(decodeURIComponent(encoded)); } catch { /* Checked below. */ }
+    need(files.validFile(file), "Enter text or a file size");
+    const config = M.services(model).ftp ||= {users: {}};
+    config.files = {...config.files, [name]: file};
+  },
+  "application.remove-file": ({model}, [name]) => {
+    const config = M.services(model).ftp;
+    need(config?.files && Object.hasOwn(config.files, name), "File not found");
+    delete config.files[name];
+  },
   "tftp.on": ({model}) => {
     const s = M.services(model);
     s.tftp ||= {files: {}};
@@ -734,6 +757,7 @@ export const HANDLERS = {
   "ntp.off": ctx => { const s = M.services(ctx.model); need(s.ntp, "The NTP service is not running"); delete s.ntp; },
   "syslog.on": ctx => { M.services(ctx.model).syslog = true; },
   "syslog.off": ctx => { const s = M.services(ctx.model); need(s.syslog, "The syslog service is not running"); delete s.syslog; },
+  "tcp.dialog": (ctx, [port]) => { const s = M.services(ctx.model); s.tcp ||= {}; s.tcp[port] = "dialog"; },
   "tcp.slow": (ctx, [port]) => { const s = M.services(ctx.model); s.tcp ||= {}; s.tcp[port] = "slow"; },
   "tcp.no-echo": (ctx, [port]) => { const t = M.services(ctx.model).tcp; need(t && t[port], `Nothing listens on TCP port ${port}`); delete t[port]; if (!Object.keys(t).length) delete M.services(ctx.model).tcp; },
 };

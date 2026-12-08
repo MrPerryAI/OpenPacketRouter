@@ -16,6 +16,9 @@ import {Network} from "./network.js";
 import {captureStartup, hostnameOf, managementProblems, startupProblems, validHostname} from "./management.js";
 export {startupProblems} from "./management.js";
 import {tcpAction, managementAction} from "./tcp.js";
+import {dialogAction} from "./stream.js";
+import {validFtp, ftpAction} from "./ftp.js";
+import {validMail, mailSend, mailReceive} from "./mail.js";
 import {dhcp, dhcpRelease, dhcpRenew, dhcpWarmup, dhcpClearBindings} from "./dhcp.js";
 import {ping, traceroute, dns, resolve, byName, udpRequest, syslogSend, ntpQuery, FACILITIES, SEVERITIES, stackOf} from "./apps.js";
 import {parseCidr, inSubnet, ipToInt} from "./addr.js";
@@ -943,8 +946,8 @@ export function validateSpec(spec) {
         err(`${p}.services.dns`, `node "${n.name}": dns must map names to IPv4 addresses`);
       if (isObj(n.services) && n.services.tcp !== undefined) {
         const t = n.services.tcp;
-        if (!isObj(t) || !Object.entries(t).every(([port, kind]) => /^[0-9]{1,5}$/.test(port) && ["echo", "discard", "http", "slow"].includes(kind)))
-          err(`${p}.services.tcp`, `node "${n.name}": tcp maps a port to "echo", "discard", "slow" or "http" (like {"80": "http"})`);
+        if (!isObj(t) || !Object.entries(t).every(([port, kind]) => /^[0-9]{1,5}$/.test(port) && ["echo", "discard", "http", "slow", "dialog"].includes(kind)))
+          err(`${p}.services.tcp`, `node "${n.name}": tcp maps a port to "echo", "discard", "slow", "dialog" or "http" (like {"80": "http"})`);
       }
       if (isObj(n.services) && n.services.http !== undefined && !(isObj(n.services.http) && Object.entries(n.services.http).every(([path, body]) => path.startsWith("/") && typeof body === "string")))
         err(`${p}.services.http`, `node "${n.name}": http maps a path starting with / to the page text`);
@@ -955,6 +958,11 @@ export function validateSpec(spec) {
         const t = n.services.dhcpRelayTrusted;
         if (n.kind !== "router" || !(Array.isArray(t) && t.length && t.every(x => typeof x === "string" && isObj(n.ifaces) && x in n.ifaces)))
           err(`${p}.services.dhcpRelayTrusted`, `node "${n.name}": dhcpRelayTrusted lists the router's own interfaces (like ["eth0"]) that accept DHCP messages carrying option 82 with giaddr 0.0.0.0`);
+      }
+      for (const [service, check] of [["ftp", validFtp], ["mail", validMail]]) {
+        const config = n.services?.[service];
+        if (config !== undefined && (!["host", "server"].includes(n.kind) || !isObj(config) || !check(config)))
+          err(`${p}.services.${service}`, "Use a host or server with valid accounts and passwords");
       }
       if (n.services?.radius !== undefined && (n.kind !== "server" || !radiusService(n.services.radius)))
         err(`${p}.services.radius`, "RADIUS requires a server with client IPv4 addresses and secrets, and usernames and passwords.");
@@ -1079,7 +1087,10 @@ export const ACTIONS = {
   dhcpRelease: {required: ["src"], run: (net, a) => dhcpRelease(net, a.src, {iface: a.iface})},
   dhcpRenew: {required: ["src"], run: (net, a) => dhcpRenew(net, a.src, {iface: a.iface})},
   dhcp: {required: ["src"], run: (net, a) => dhcp(net, a.src, {iface: a.iface, tries: a.tries ?? 3, interval: a.interval ?? 1})},
-  tcp: {required: ["src", "dst", "port"], run: (net, a) => tcpAction(net, a)},
+  ftp: {required: ["src", "dst", "user", "password", "mode", "operation"], run: ftpAction},
+  mailSend: {required: ["src", "dst", "from", "to", "subject", "body"], run: mailSend},
+  mailReceive: {required: ["src", "dst", "user", "password"], run: mailReceive},
+  tcp: {required: ["src", "dst", "port"], run: (net, a) => a.dialog ? dialogAction(net, a) : tcpAction(net, a)},
   // Arm a one-time loss: the `dataSegment`-th TCP segment that carries payload and leaves `cable` ("C:eth0") is lost at the far end
   // of the cable (counted on the cable, never received). ARP, SYNs, ACKs and FINs do not count; a retransmission is a new segment.
   dropOnce: {required: ["cable", "dataSegment"], run: (net, a) => {

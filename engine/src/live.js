@@ -15,6 +15,7 @@
 // `Network.reload` (network.js) is the same swap for a device restarting from its startup configuration, with carrier loss around it.
 
 import {withFactoryDefaults, attachManagement} from "./management.js";
+import {setDeviceClock} from "./device-clock.js";
 import {Network} from "./network.js";
 import {inSubnet, parseCidr} from "./addr.js";
 import {reshape, retune} from "./liveshape.js";
@@ -168,6 +169,23 @@ function carry(old, next, oldConfig) {
   if (oldAcl6 && nextAcl6) nextAcl6.carryCounters(oldAcl6);
   if ((old.l3 || old).acl && (next.l3 || next).acl) (next.l3 || next).acl.carryCounters((old.l3 || old).acl);
   if (old.nat && next.nat) { next.nat.conns = old.nat.conns; next.nat.simple = old.nat.simple.filter(x => next.nat.pools[x.pool]); for (const [k, v] of Object.entries(old.nat.pools)) if (next.nat.pools[k]) next.nat.pools[k].misses = v.misses; next.nat.hits = old.nat.hits; next.nat.misses = old.nat.misses; }
+  if (old.ftpDownloads) next.ftpDownloads = old.ftpDownloads;
+  if (old.ftpFiles && next.services?.ftp) {
+    const previous = old.services.ftp.files || {}, configured = next.services.ftp.files || {};
+    next.ftpFiles = new Map(old.ftpFiles);
+    for (const name of Object.keys(previous)) if (!Object.hasOwn(configured, name)) next.ftpFiles.delete(name);
+    for (const [name, file] of Object.entries(configured)) {
+      if (!same(previous[name], file)) next.ftpFiles.set(name, file);
+    }
+  }
+  if (next.services?.mail && old.mailboxes) {
+    next.mailboxes = new Map([...old.mailboxes].filter(([user]) => Object.hasOwn(next.services.mail.users, user)));
+  }
+  for (const [before, after] of [[old, next], [old.l3, next.l3]]) {
+    if (!before || !after) continue;
+    if (before.management?.clock === after.management?.clock) after.clockOffset = before.clockOffset;
+    else setDeviceClock(after, after.management?.clock);
+  }
   for (const key of ["ntpLog", "syslogLog", "dhcpLeases"]) if (old[key]) next[key] = old[key];
   if (old.v6?.cache && next.v6?.cache) for (const [ip, e] of old.v6.cache) if (next.ifaces[e.iface]) next.v6.cache.set(ip, e);
   if (old.table && next.table) {   // a switch: the MAC table, for the ports it still has

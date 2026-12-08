@@ -123,7 +123,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   const settings = () => management(backend.getConfig(s.device));
   const initialSettings = settings();
   const greeting = initialSettings.banner || "";
-  backend.clock?.(device, initialSettings.clock);
+  backend.initClock?.(device, initialSettings.clock);
   const line = () => { const m = settings(), raw = m[s.lineType]; return m.aaa?.local && raw ? {...raw, login: "local"} : raw; };   // aaa authentication login default local
   const clearSelection = () => { for (const key of SELECTION) s[key] = null; };
   const trimHistory = () => s.history.splice(0, Math.max(0, s.history.length - s.terminal.historySize));
@@ -485,6 +485,23 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       const out = r.ok ? [`Server:  ${r.server}`, `Name:    ${r.name}`, `Address: ${r.address}`] : [...(r.server ? [`Server:  ${r.server}`] : []), `*** ${r.error}`];
       return {out: out.join("\n"), changed: "actions", json: r};
     },
+    "tools.ftp": ([dst, mode, user, password, name, data], operation) => {
+      const file = data === undefined ? undefined : JSON.parse(decodeURIComponent(data));
+      const r = backend.application?.(s.device, {do: "ftp", dst, mode, user, password, operation, name, file});
+      if (!r?.ok) return {out: `% ${r?.error ?? "FTP is unavailable in this session"}`};
+      const out = operation === "ls" ? r.names.join("\n") || "No files" :
+        operation === "get" ? (typeof r.file === "string" && r.file ? r.file : `Downloaded ${r.bytes} bytes`) : `Uploaded ${r.bytes} bytes`;
+      return {out, changed: "actions", json: r};
+    },
+    "tools.mail-send": ([dst, from, to, subject, body]) => {
+      const r = backend.application?.(s.device, {do: "mailSend", dst, from, to, subject: JSON.parse(decodeURIComponent(subject)), body: JSON.parse(decodeURIComponent(body))});
+      return r?.ok ? {out: "Message sent", changed: "actions", json: r} : {out: `% ${r?.error ?? "Email is unavailable in this session"}`};
+    },
+    "tools.mail-receive": ([dst, user, password]) => {
+      const r = backend.application?.(s.device, {do: "mailReceive", dst, user, password});
+      const out = r?.messages?.map(message => `From: ${message.from}\nSubject: ${message.subject}\n\n${message.body}`).join("\n\n");
+      return r?.ok ? {out: out || "No messages", changed: "actions", json: r} : {out: `% ${r?.error ?? "Email is unavailable in this session"}`};
+    },
     "tools.ntp": ([address]) => {
       let r; try { r = backend.run ? backend.run(s.device, {do: "ntp", dst: address}) : null; } catch (e) { return {out: `% ${e.message}`}; }
       if (!r) return {out: "% ntp query is not available in this session."};
@@ -550,7 +567,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
           s.auth = null;
           s = frame(result.device, "user", "vty", s);
           s.username = username;
-          backend.clock?.(s.device, settings().clock);
+          backend.initClock?.(s.device, settings().clock);
           registry.add(s);
           return {output: [`Connected to ${s.device}.`, settings().banner].filter(Boolean).join("\n"), changed};
         }
@@ -624,7 +641,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       }
     }
     const full = r.live?.filter(x => isComplete(x, words)) || [];
-    const credential = full[0]?.c.handler === "management.credential" || full[0]?.c.handler.startsWith("management.credential:");
+    const credential = /^(management\.credential(?:$|:)|application\.account:|tools\.ftp:|tools\.mail-receive$)/.test(full[0]?.c.handler ?? "");
     if (!configurationFile && text.endsWith("?") && !filterPatternStarted(text.slice(0, -1)) && !credential && !(isTail && full.length) && (!rawTail || /\s\?$/.test(text))) return {output: help(text), changed: null};
     if (!credential && !/^startup-config\s/i.test(text)) { s.history.push(text); trimHistory(); }
     if (offset && full.length && ["session.configure", "session.exit", "session.disable"].includes(full[0].c.handler))

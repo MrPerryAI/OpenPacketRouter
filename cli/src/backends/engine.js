@@ -13,7 +13,7 @@
 // vlans, spanning tree <-> stp, shutdown on a switch port <-> blocked, shutdown elsewhere (SVI, port-channel, router/host interface) <-> shutdown, description <-> descriptions, shaping <-> the cable's shape/shapeBack,
 // helper addresses <-> services.dhcpRelay, DNS / DHCP pools / TCP echo <-> services.*.
 
-import {addr6, spec as specMod, models, management as wire, dhcp as dhcpMod, logbus as logMod, cdp as cdpMod, pdu as pduMod, files, tftp, apps} from "../engine-modules.js";
+import {addr6, spec as specMod, models, management as wire, dhcp as dhcpMod, logbus as logMod, cdp as cdpMod, pdu as pduMod, files, tftp, apps, deviceClock, ftp} from "../engine-modules.js";
 const {validateSpec, loadSpec, ACTIONS, applySpec} = specMod;   // (applySpec: engine/src/live.js, re-exported by spec.js so a bundler needs no extra module)
 const {parseCidr6, intToIp6, ip6ToInt, inSubnet6} = addr6;
 import {createSession} from "../session.js";
@@ -169,8 +169,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     for (const [dst, via, distance, out] of n.routes || []) addRoute(dst, via, distance, out);
     if (n.gw) addRoute("0.0.0.0/0", n.gw);
     const sv = n.services || {}, out = M.services(m);
-    if (sv.radius) out.radius = clone(sv.radius);
-    if (sv.tftp) out.tftp = clone(sv.tftp);
+    for (const key of ["radius", "tftp", "ftp", "mail"]) if (sv[key]) out[key] = clone(sv[key]);
     if (sv.dns) out.dns = {enabled: true, hosts: {...sv.dns}};
     if (sv.dhcpExcluded) out.dhcpExcluded = clone(sv.dhcpExcluded);
     if (sv.dhcpRelayTrustAll) out.dhcpRelayTrustAll = true;
@@ -472,8 +471,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     if (s.tcp) svc.tcp = {...s.tcp};
     if (s.http) svc.http = {...s.http};
     if (s.ntp) svc.ntp = s.ntp;
-    if (s.radius) svc.radius = clone(s.radius);
-    if (s.tftp) svc.tftp = clone(s.tftp);
+    for (const key of ["radius", "tftp", "ftp", "mail"]) if (s[key]) svc[key] = clone(s[key]);
     if (s.syslog) svc.syslog = true;
     if (s.lldp) n.lldp = {...s.lldp};
     if (s.hsrp?.some(g => g.ip)) n.hsrp = s.hsrp.filter(g => g.ip).map(g => { const {version: v, ...rest} = g; const ver = s.hsrpVersion?.[g.iface]; return {...rest, ...(ver === 2 ? {version: 2} : {}), ...(g.track ? {track: g.track.map(t => ({...t}))} : {})}; });
@@ -658,7 +656,7 @@ export function stateOf(net, device, spec, baseline = new Map()) {
       l2guard: n.l2guardState(),
     };
     if (!n.l3) return base;
-    return {...base, ...ipv6State(n.l3), ...(n.l3.acl ? {aclCounters: n.l3.acl.counters()} : {}), routes: routesOf(n.l3), arp: [...n.l3.arp].map(([ip, e]) => ({ip, mac: e.mac, interface: e.iface}))};
+    return {...base, ...(n.l3.ntpClient ? {ntpClient: apps.ntpClientState(n.l3)} : {}), ...ipv6State(n.l3), ...(n.l3.acl ? {aclCounters: n.l3.acl.counters()} : {}), routes: routesOf(n.l3), arp: [...n.l3.arp].map(([ip, e]) => ({ip, mac: e.mac, interface: e.iface}))};
   }
   const routes = routesOf(n), clients = dhcpMod.dhcpClientInfo(n);
   const wlc = net.wireless.controllers().find(controller => controller.node === n.name);
@@ -1006,14 +1004,26 @@ export function engineBackend(init, opts = {}) {
       if (Object.keys(saved.pending || {}).length) cache.set(device, {key: keyOf(), model: bootModel(spec(), device, saved)});
       return hostnameOf(node(device));
     },
-    clock(device, setting) {
+    initClock(device, setting) {
       const stamp = setting ?? "2000-01-01T00:00:00Z";
       if (clocks.get(device)?.stamp !== stamp) clocks.set(device, {stamp, at: now()});
-      return new Date(Date.parse(stamp) + now() - clocks.get(device).at).toISOString().replace(/\.\d+Z$/, "Z");
+    },
+    clock(device, setting) {
+      const running = net || o.network ? network() : null;
+      const n = running?.node(device), stack = n?.l3 || n;
+      if (stack && (!o.now || stack.ntpClient?.synced))
+        return new Date(Math.round(deviceClock.deviceTime(stack))).toISOString().replace(/\.\d+Z$/, "Z");
+      this.initClock(device, setting);
+      const {stamp, at} = clocks.get(device);
+      return new Date(Date.parse(stamp) + now() - at).toISOString().replace(/\.\d+Z$/, "Z");
     },
     resetClock(device) {
       clocks.delete(device);
-      this.clock(device, node(device)?.management?.clock);
+      const running = net || o.network ? network() : null;
+      const n = running?.node(device), stack = n?.l3 || n;
+      const setting = node(device)?.management?.clock;
+      if (stack) deviceClock.setDeviceClock(stack, setting);
+      this.initClock(device, setting);
     },
     kind: device => spec().nodes.find(n => n.name === device)?.kind ?? null,
     devices: () => spec().nodes.map(n => n.name),
@@ -1056,6 +1066,19 @@ export function engineBackend(init, opts = {}) {
       if (o.state) return o.state(device);
       const running = network();
       return running ? stateOf(running, device, spec(), baseline) : {};
+    },
+    ftpFileNames(device) {
+      const n = network()?.node(device);
+      return n?.services?.ftp ? [...ftp.ftpFiles(n).keys()].sort() : [];
+    },
+    // Application inputs stay out of the project's saved action script.
+    application(device, action) {
+      const running = network();
+      if (!running) return {ok: false, error: "The network has configuration errors"};
+      const result = ACTIONS[action.do].run(running, {...action, src: device});
+      running.settle(1);
+      o.onFileTransfer?.();
+      return result;
     },
     /** Run an action (ping, traceroute, dhcp, tcp, dns, ntp, syslog ... see ACTIONS in engine/src/spec.js) from `device` on the live network
      *  and let the traffic it started settle. Nothing is flushed: ARP caches, MAC tables, NAT translations and counters are the running ones. */

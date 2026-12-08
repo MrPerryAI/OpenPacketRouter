@@ -5,4 +5,4 @@
 
 const load = (name) => import("../../engine/src/" + name).catch(() => import("@openpacketrouter/engine/src/" + name));
 
-export const [addr, addr6, spec, yaml, models, management, dhcp, logbus, clock, cdp, pdu, acl, files, tftp, apps] = await Promise.all(["addr.js", "addr6.js", "spec.js", "yaml.js", "models.js", "management.js", "dhcp.js", "logbus.js", "clock.js", "cdp.js", "pdu.js", "acl.js", "files.js", "tftp.js", "apps.js"].map(load));
+export const [addr, addr6, spec, yaml, models, management, dhcp, logbus, clock, cdp, pdu, acl, files, tftp, apps, ftp, mail, deviceClock] = await Promise.all(["addr.js", "addr6.js", "spec.js", "yaml.js", "models.js", "management.js", "dhcp.js", "logbus.js", "clock.js", "cdp.js", "pdu.js", "acl.js", "files.js", "tftp.js", "apps.js", "ftp.js", "mail.js", "device-clock.js"].map(load));
