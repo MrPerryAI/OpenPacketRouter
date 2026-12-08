@@ -38,7 +38,11 @@ export class Hsrp {
   _after(dt, fn) { const tok = {}; this.net._after(dt, () => { if (!tok.off) fn(); }, true); return tok; }
   _off(tok) { if (tok) tok.off = true; return null; }
   _iface(g) { return this.node.ifaces[g.iface]; }
-  _up(g) { const i = this._iface(g); return !!(i && !i.adminDown && i.link && i.link.up); }
+  _hasCarrier(name) {
+    const i = this.node.ifaces[name], port = i?.parent ? this.node.ifaces[i.parent] : i;
+    return !!(port?.link?.up && this.node.linkUp(i));
+  }
+  _up(g) { return !!this._iface(g)?.ip && this._hasCarrier(g.iface); }
   _tag(g) { return `${g.iface} group ${g.group}`; }
   _addr(g) { return g.version === 2 ? HSRP_GROUP_V2 : HSRP_GROUP_V1; }
   _mcmac(g) { return g.version === 2 ? HSRP_MAC_V2 : HSRP_MAC_V1; }
@@ -46,7 +50,7 @@ export class Hsrp {
   /** The priority in use: the configured one minus the decrement of every tracked interface that has no carrier. */
   priorityOf(g) {
     let p = g.priority;
-    for (const t of g.track) { const i = this.node.ifaces[t.iface]; if (!i || i.adminDown || !i.link || !i.link.up) p -= t.decrement; }
+    for (const t of g.track) if (!this._hasCarrier(t.iface)) p -= t.decrement;
     return Math.max(0, p);
   }
   _rank(prio, ip) { return prio * 2 ** 32 + ipNum(ip); }
@@ -69,11 +73,12 @@ export class Hsrp {
   start() { this.started = true; for (const g of this.groups) this._begin(g); }
   linkChange(ifname, up) {
     if (!this.started) return;
+    const affected = name => name === ifname || this.node.ifaces[name]?.parent === ifname;
     for (const g of this.groups) {
-      if (g.iface === ifname) {
+      if (affected(g.iface)) {
         if (up) this._begin(g);
         else if (g.state !== "init") this._reset(g, "carrier lost");
-      } else if (g.track.some(t => t.iface === ifname) && g.state !== "init") this._priorityChanged(g);
+      } else if (g.track.some(t => affected(t.iface)) && g.state !== "init") this._priorityChanged(g);
     }
   }
   /** A tracked interface changed (or `shutdown` was applied): tell the group about its new priority. */
@@ -121,13 +126,15 @@ export class Hsrp {
       const better = this._fresh(g).some(p => p.state === "speak" && this._rank(p.priority, p.ip) > this._mine(g));
       if (!stb && !better && now - g.since >= g.hello - 1e-9) {
         this._set(g, "standby", "no standby router heard");
-        if (!act) { g.activeTimer = this._after(g.hello, () => { if (g.state === "standby" && !this._peer(g, "active")) this._toActive(g, "no active router heard"); }); }
+        if (act) this._armActive(g, act);
+        else { g.activeTimer = this._after(g.hello, () => { if (g.state === "standby" && !this._peer(g, "active")) this._toActive(g, "no active router heard"); }); }
       }
     }
   }
-  _armActive(g) {
+  _armActive(g, active = this._peer(g, "active")) {
     g.activeTimer = this._off(g.activeTimer);
-    g.activeTimer = this._after(g.hold, () => { if (g.state === "standby") this._toActive(g, "active router timed out"); });
+    const remaining = active ? Math.max(0, active.t + active.hold - this.net.time) : g.hold;
+    g.activeTimer = this._after(remaining, () => { if (g.state === "standby") this._toActive(g, "active router timed out"); });
   }
   _toActive(g, why, coup = false) {
     g.preemptTimer = this._off(g.preemptTimer);
@@ -162,13 +169,13 @@ export class Hsrp {
     if (h.state === "active") {
       if (g.state === "active") { if (theirs > mineRank) { this._set(g, "speak", `${p.src} is active with a higher rank`); g.peers.set(p.src, {state: "active", priority: h.priority, hold: h.hold, t: this.net.time}); } else this._hello(g); return; }
       if (g.state === "standby") this._armActive(g);
-      if ((g.state === "standby" || g.state === "speak") && g.preempt && myPrio > h.priority) this._preempt(g, p.src, h.priority);
+      if ((g.state === "standby" || g.state === "speak") && g.preempt && myPrio > h.priority) this._preempt(g);
     } else if (h.state === "standby") {
       if (g.state === "standby" && theirs > mineRank) this._set(g, "speak", `${p.src} is standby with a higher rank`);
       else if (g.state === "speak" && mineRank > theirs) { this._set(g, "standby", `outranks standby ${p.src}`); this._armActive(g); }
     }
   }
-  _preempt(g, from, prio) {
+  _preempt(g) {
     if (g.preemptTimer) return;
     const go = () => {
       g.preemptTimer = null;
@@ -185,7 +192,7 @@ export class Hsrp {
       const stb = g.state === "standby" ? this._iface(g).ip : this._peer(g, "standby")?.ip ?? null;
       return {iface: g.iface, group: g.group, ip: g.ip, version: g.version, priority: g.priority, effectivePriority: this.priorityOf(g), preempt: g.preempt, preemptDelay: g.preemptDelay,
         hello: g.hello, hold: g.hold, name: g.name ?? null, virtualMac: this.vmac(g), state: g.state, activeIp: act, standbyIp: stb,
-        track: g.track.map(t => { const i = this.node.ifaces[t.iface]; return {iface: t.iface, decrement: t.decrement, up: !!(i && !i.adminDown && i.link && i.link.up)}; })};
+        track: g.track.map(t => ({iface: t.iface, decrement: t.decrement, up: this._hasCarrier(t.iface)}))};
     });
   }
 }

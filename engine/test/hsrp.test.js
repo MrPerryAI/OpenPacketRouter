@@ -110,3 +110,31 @@ test("hello and hold timers decide how long the standby waits", () => {
   net.setLink("R1:eth0", false); at(net, net.time + 5);
   assert.equal(st(net, "R2"), "active");
 });
+
+test("the standby uses the advertised active hold time", () => {
+  const net = build({hello: 2, hold: 18}, {hello: 2, hold: 30}, 50);
+  assert.equal(st(net, "R1"), "active");
+  assert.equal(st(net, "R2"), "standby");
+  net.setLink("R1:eth0", false);
+  at(net, 60); assert.equal(st(net, "R2"), "standby");
+  at(net, 70); assert.equal(st(net, "R2"), "active");
+});
+
+test("an HSRP group on a VLAN subinterface follows its physical link", () => {
+  const topology = spec();
+  topology.nodes[1].vlans = {p1: {access: 10}, p2: {trunk: [10]}, p3: {trunk: [10]}};
+  for (const router of topology.nodes.slice(2, 4)) {
+    router.ifaces["eth0.10"] = router.ifaces.eth0;
+    delete router.ifaces.eth0;
+    router.hsrp[0].iface = "eth0.10";
+  }
+  const net = Network.fromSpec(topology);
+  at(net, 60);
+  assert.equal(st(net, "R1"), "active");
+  assert.equal(st(net, "R2"), "standby");
+  assert.ok(ping(net, "H1", "10.0.0.254").ok);
+  net.setLink("R1:eth0", false);
+  at(net, 75);
+  assert.equal(st(net, "R1"), "init");
+  assert.equal(st(net, "R2"), "active");
+});
