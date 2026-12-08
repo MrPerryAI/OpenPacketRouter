@@ -221,11 +221,11 @@ export const SHOWS = {
   "show.ipv6-route": ctx => {
     const rows = ctx.state().routes6;
     if (!rows) return {json: [], text: "IPv6 is not configured on this device (give an interface an address with ipv6 address)"};
-    const legend = [rows.some(r => r.protocol === "ra") && ", A = learned from a router advertisement", rows.some(r => r.protocol === "ripng") && ", R = learned by RIPng"].filter(Boolean).join("");
+    const legend = [rows.some(r => r.protocol === "ra") && ", A = learned from a router advertisement", rows.some(r => r.protocol === "ripng") && ", R = learned by RIPng", rows.some(r => r.protocol === "ospf6") && ", O = learned by OSPFv3"].filter(Boolean).join("");
     const lines = [`Legend: C = connected network, S = static route${legend}`, ""];
     for (const r of rows) lines.push(r.protocol === "connected"
       ? `C  ${r.prefix} on ${r.interface} (directly connected)`
-      : `${r.protocol === "ripng" ? "R" : r.protocol === "ra" ? "A" : "S"}  ${r.prefix} via ${r.nextHop}${r.interface ? `, out ${r.interface}` : ", next hop not on any connected network"}${r.protocol === "ripng" ? ` [metric ${r.metric}]` : ""}`);
+      : `${r.protocol === "ripng" ? "R" : r.protocol === "ospf6" ? "O" : r.protocol === "ra" ? "A" : "S"}  ${r.prefix} via ${r.nextHop}${r.interface ? `, out ${r.interface}` : ", next hop not on any connected network"}${r.protocol === "ripng" || r.protocol === "ospf6" ? ` [metric ${r.metric}]` : ""}`);
     return {json: rows, text: lines.join("\n")};
   },
 
@@ -461,6 +461,14 @@ export const SHOWS = {
   "show.ospf-neighbor": ctx => {
     const o = ctx.state().ospf; if (!o) return {json: null, text: "OSPF is not running on this router"};
     return {json: o.neighbors, text: o.neighbors.length ? table(["Neighbor ID", "State", "Role", "Address", "Interface"], o.neighbors.map(n => [n.routerId, n.state, n.role, n.address, n.iface])) : "No OSPF neighbors yet"};
+  },
+  "show.ospf6-neighbor": ctx => {
+    const o = ctx.state().ospf6; if (!o) return {json: null, text: "OSPFv3 is not running on this router"};
+    return {json: o.neighbors, text: o.neighbors.length ? table(["Neighbor ID", "State", "Role", "Interface"], o.neighbors.map(n => [n.routerId, n.state, n.role, n.iface])) : "No OSPFv3 neighbors yet"};
+  },
+  "show.ospf6-interface": ctx => {
+    const o = ctx.state().ospf6; if (!o) return {json: null, text: "OSPFv3 is not running on this router"};
+    return {json: o.interfaces, text: o.interfaces.length ? table(["Interface", "State", "Cost", "Priority", "DR", "BDR"], o.interfaces.map(i => [i.iface, i.state, i.cost, i.priority, i.dr, i.bdr])) : "OSPFv3 is not enabled on any interface"};
   },
   "show.ospf-interface": ctx => {
     const o = ctx.state().ospf; if (!o) return {json: null, text: "OSPF is not running on this router"};

@@ -7,6 +7,10 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 ## Unreleased (v1.0 candidate)
 
+### CCNA labs for HSRP, NAT pools and OSPFv3
+
+- New guided labs `srwe-16-hsrp`, `ensa-11-dynamic-nat-pool` and `ensa-12-ospfv3`. `show ipv6 ospf neighbor`, `show ipv6 ospf interface`, and OSPFv3 routes (code O) in `show ipv6 route`.
+
 ### OSPFv3 commands in IOS form
 
 - OSPFv3 is configured as on real routers: `ipv6 router ospf PID` with `router-id` and `passive-interface`, and on each interface `ipv6 ospf PID area 0` plus `ipv6 ospf cost|priority|hello-interval|dead-interval|retransmit-interval`. The interface command starts the process if it is not running. The earlier `router ospf6` and `ospf6 ...` commands are gone. New spec key `ospf6.processId` (only one process is modelled; area 0 only).

@@ -41,6 +41,7 @@ One lab per topic, in course order. Each has a start project, a guide with tasks
 | [Secure an access port with sticky MAC learning](srwe-13-port-security.md) | Switch security |
 | [Filter DHCP replies and validate ARP](srwe-14-dhcp-snooping.md) | Switch security |
 | [Join a laptop to a WPA2 wireless network](srwe-15-wireless-lan.md) | Wireless LANs |
+| [Share a default gateway with HSRP](srwe-16-hsrp.md) | First-hop redundancy |
 
 ### ENSA: Enterprise Networking, Security and Automation
 
@@ -56,6 +57,8 @@ One lab per topic, in course order. Each has a start project, a guide with tasks
 | [Harden a routed office network](ensa-08-device-hardening.md) | Network management |
 | [Route between sites over a serial WAN](ensa-09-wan-serial-and-ospf.md) | OSPF |
 | [Back up a router and load an image with TFTP](ensa-10-tftp-backup.md) | Network management |
+| [Translate inside hosts with a NAT pool](ensa-11-dynamic-nat-pool.md) | IPv4 address translation |
+| [Route IPv6 with single-area OSPFv3](ensa-12-ospfv3.md) | OSPFv3 |
 
 <!-- ccna-labs:end -->
 

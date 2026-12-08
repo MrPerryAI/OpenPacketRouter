@@ -325,6 +325,40 @@
     "no": "Undo a setting",
     "retransmit-interval": "Use the default again"
    }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "show ipv6 ospf neighbor",
+   "handler": "show.ospf6-neighbor",
+   "help": {
+    "show": "Show status and settings",
+    "ipv6": "IPv6 status",
+    "ospf": "OSPFv3",
+    "neighbor": "Routers this one has met through OSPFv3"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "show ipv6 ospf interface",
+   "handler": "show.ospf6-interface",
+   "help": {
+    "show": "Show status and settings",
+    "ipv6": "IPv6 status",
+    "ospf": "OSPFv3",
+    "interface": "State, cost and designated router of each OSPFv3 interface"
+   }
   }
  ]
 }

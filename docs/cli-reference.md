@@ -705,6 +705,8 @@ OSPFv3, OSPF for IPv6, one area: ipv6 router ospf with a router ID, then ipv6 os
 | `no ipv6 ospf dead-interval` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings; `ospf`: OSPFv3 settings of this interface; `dead-interval`: Use the default again. |
 | `ipv6 ospf retransmit-interval N` | interface | routers | IPv6 settings. With `ospf`: OSPFv3 settings of this interface; `retransmit-interval`: Seconds before an unacknowledged update is sent again (default 5). |
 | `no ipv6 ospf retransmit-interval` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings; `ospf`: OSPFv3 settings of this interface; `retransmit-interval`: Use the default again. |
+| `show ipv6 ospf neighbor` | user, privileged | routers | Show status and settings. With `ipv6`: IPv6 status; `ospf`: OSPFv3; `neighbor`: Routers this one has met through OSPFv3. |
+| `show ipv6 ospf interface` | user, privileged | routers | Show status and settings. With `ipv6`: IPv6 status; `ospf`: OSPFv3; `interface`: State, cost and designated router of each OSPFv3 interface. |
 
 ### Cables
 

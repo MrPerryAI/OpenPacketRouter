@@ -18,16 +18,15 @@ Rules for a lab: the start network is cabled and has no configuration; the guide
 | SRWE | Discovery, DHCP, static routes | srwe-09-cdp-lldp, srwe-10-dhcpv4-server, srwe-11-dhcpv4-relay, srwe-12-static-and-default-routes |
 | SRWE | Switch security | srwe-13-port-security, srwe-14-dhcp-snooping |
 | SRWE | Wireless LANs | srwe-15-wireless-lan |
-| ENSA | OSPF | ensa-01-ospf-single-area, ensa-02-ospf-tuning, ensa-09-wan-serial-and-ospf |
-| ENSA | ACLs and NAT | ensa-03-standard-acl, ensa-04-extended-acl, ensa-05-static-nat, ensa-06-pat-overload |
+| SRWE | First-hop redundancy | srwe-16-hsrp |
+| ENSA | OSPF | ensa-01-ospf-single-area, ensa-02-ospf-tuning, ensa-09-wan-serial-and-ospf, ensa-12-ospfv3 |
+| ENSA | ACLs and NAT | ensa-03-standard-acl, ensa-04-extended-acl, ensa-05-static-nat, ensa-06-pat-overload, ensa-11-dynamic-nat-pool |
 | ENSA | Management | ensa-07-ntp-and-syslog, ensa-08-device-hardening, ensa-10-tftp-backup |
 
 ## To do
 
 These need features that other tracks are still building, or that the simulator does not have.
 
-- TODO srwe: first-hop redundancy with HSRP (VRRP has a demo lab, `vrrp-gateway`, but no CCNA-order lab yet).
-- TODO ensa: dynamic NAT with a pool. The CLI refuses pools today.
-- TODO ensa: EIGRP lab, and an OSPFv3 lab, after those exist.
+- TODO ensa: EIGRP lab, after it exists.
 - TODO ensa: BGP basics after the routing track lands it.
 - TODO ensa: network programmability and REST labs. Not planned for the simulator.

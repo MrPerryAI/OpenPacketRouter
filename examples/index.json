@@ -103,6 +103,26 @@
    "project": "ensa-10-tftp-backup/ensa-10-tftp-backup.opr"
   },
   {
+   "id": "ensa-11-dynamic-nat-pool",
+   "name": "Translate inside hosts with a NAT pool",
+   "about": "Give inside hosts addresses from a pool of public addresses, then share one pool address by port.",
+   "group": "ENSA: IPv4 address translation",
+   "spec": "ensa-11-dynamic-nat-pool/spec.json",
+   "actions": "ensa-11-dynamic-nat-pool/actions.json",
+   "readme": "ensa-11-dynamic-nat-pool/README.md",
+   "project": "ensa-11-dynamic-nat-pool/ensa-11-dynamic-nat-pool.opr"
+  },
+  {
+   "id": "ensa-12-ospfv3",
+   "name": "Route IPv6 with single-area OSPFv3",
+   "about": "Run OSPFv3 in area 0 on three routers and check neighbors and learned IPv6 routes.",
+   "group": "ENSA: OSPFv3",
+   "spec": "ensa-12-ospfv3/spec.json",
+   "actions": "ensa-12-ospfv3/actions.json",
+   "readme": "ensa-12-ospfv3/README.md",
+   "project": "ensa-12-ospfv3/ensa-12-ospfv3.opr"
+  },
+  {
    "id": "itn-01-first-config",
    "name": "First configuration of a switch and a router",
    "about": "Name two devices, lock them with passwords and a banner, address them and save the result.",
@@ -341,6 +361,16 @@
    "actions": "srwe-15-wireless-lan/actions.json",
    "readme": "srwe-15-wireless-lan/README.md",
    "project": "srwe-15-wireless-lan/srwe-15-wireless-lan.opr"
+  },
+  {
+   "id": "srwe-16-hsrp",
+   "name": "Share a default gateway with HSRP",
+   "about": "Give two routers one virtual gateway address, choose the active router with a priority and read the state.",
+   "group": "SRWE: First-hop redundancy",
+   "spec": "srwe-16-hsrp/spec.json",
+   "actions": "srwe-16-hsrp/actions.json",
+   "readme": "srwe-16-hsrp/README.md",
+   "project": "srwe-16-hsrp/srwe-16-hsrp.opr"
   },
   {
    "id": "tftp-backup",

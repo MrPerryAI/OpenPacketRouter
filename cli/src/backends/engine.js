@@ -590,6 +590,7 @@ function routes6Of(n) {
     routes.push({prefix: r.cidr, protocol: r.learned ? "ra" : "static", nextHop: r.via, interface: out ? out.iface : null});
   }
   if (n.ripng) for (const r of n.ripng.fib()) routes.push({prefix: r.cidr, protocol: "ripng", nextHop: r.gw, interface: r.iface ?? null, metric: r.metric});
+  if (n.ospf6) for (const r of n.ospf6.fib()) routes.push({prefix: r.cidr, protocol: "ospf6", nextHop: r.gw, interface: r.iface ?? null, metric: r.metric});
   return routes;
 }
 
@@ -655,6 +656,7 @@ export function stateOf(net, device, spec, baseline = new Map()) {
     ...(n.nat ? {nat: {translations: n.nat.translations(), hits: n.nat.hits, misses: n.nat.misses, pools: n.nat.poolStats()}} : {}),
     ospf: n.ospf ? {routerId: n.ospf.routerId(), neighbors: n.ospf.neighbors(), interfaces: n.ospf.interfaces(), routes: n.ospf.describe(), database: n.ospf.database()} : null,
     ...(n.vrrp ? {vrrp: n.vrrp.describe()} : {}),
+    ...(n.ospf6 ? {ospf6: {neighbors: n.ospf6.neighbors(), interfaces: n.ospf6.interfaces(), routes: n.ospf6.describe()}} : {}),
     ...(n.hsrp ? {hsrp: n.hsrp.describe()} : {}),
     ...(n.cdp ? {cdp: n.cdp.describe()} : {}),
     ...(n.lldp ? {lldp: {txInterval: n.lldp.txInterval, holdMultiplier: n.lldp.holdMultiplier, description: n.lldp.description, neighbors: n.lldp.neighbors()}} : {}),
