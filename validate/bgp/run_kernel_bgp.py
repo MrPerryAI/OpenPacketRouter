@@ -420,7 +420,7 @@ def compare(name, eng, kr):
                 d["updates"] = {c: {"engine": eu.get(c), "linux": ku.get(c)} for c in sorted(set(eu) | set(ku)) if eu.get(c) != ku.get(c)}
             if not checks["KEEPALIVE counts (aligned window)"]:
                 d["keepalives"] = {c: {"engine": eka.get(c), "linux": kka.get(c)} for c in sorted(set(eka) | set(kka)) if eka.get(c) != kka.get(c)}
-                kt_ = lambda win: {c: [round(q["t"] - win[0]["t"], 3) for q in win if q["cable"] == c and q["type"] == "keepalive"][:5] + [q["t"] - win[0]["t"] for q in win if q["cable"] == c and q["type"] == "keepalive"][-1:] for c in sorted({q["cable"] for q in win})}
+                kt_ = lambda win: {c: [round(q["t"] - win[0]["t"], 3) for q in win if q["cable"] == c and q["type"] == "keepalive"]for c in sorted({q["cable"] for q in win})}
                 d["keepalive times"] = {"engine": kt_(ewin), "linux": kt_(kwin)}
             detail[f'{name}: {es["snapshot"]}'] = d
     for ep_, kp_ in zip([s for s in eng["steps"] if "ping" in s], [s for s in kr["steps"] if "ping" in s]):
