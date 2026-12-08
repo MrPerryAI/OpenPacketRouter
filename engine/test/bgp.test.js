@@ -126,3 +126,31 @@ test("path selection: the lower MED from the same neighbor AS wins over a lower 
   assert.ok(a.node("R1").bgp.describe().every(x => x.med === 0));
   assert.deepEqual(a.node("R4").bgp.describe().filter(x => x.prefix === "10.1.0.0/24").map(x => `${x.from} med ${x.med}`), ["10.24.0.2 med 50", "10.34.0.3 med 10"]);;
 });
+
+const wire = net => { const out = []; net.taps.add((n, i, f) => { const m = f.type === "ipv4" && f.ip.tcp?.data?.bgp; if (m) out.push({t: net.time, cable: `${n.name}:${i}`, ...m}); }); return out; };
+
+test("a new best path from another neighbor is announced again even when the attributes sent are unchanged", () => {
+  const net = Network.fromSpec(load("bgp-med")), sent = wire(net);
+  at(net, 25); net.setLink("R3:eth1", false); const cut = net.time; at(net, 30);
+  assert.equal(sent.filter(m => m.t > cut && m.cable === "R4:eth0" && m.type === "update" && m.nlri.includes("10.1.0.0/24")).length, 1);   // R4 tells R2 10.1.0.0/24 again: now its best path comes from R2
+});
+
+test("a router whose neighbor is still shut down accepts the connection, receives the OPEN and closes it", () => {
+  const spec = load("bgp-chain"), sent = [];
+  const net = Network.fromSpec(spec);
+  net.taps.add((n, i, f) => { const m = f.type === "ipv4" && f.ip.tcp?.data?.bgp; if (m) sent.push({t: net.time, cable: `${n.name}:${i}`, ...m}); });
+  at(net, 0.5);
+  for (const p of net.node("R2").bgp.peers.values()) p.enabledAt = 5;   // R2's neighbors stay shut down until 5 s
+  at(net, 4);
+  assert.ok(sent.some(m => m.type === "open" && m.cable === "R1:eth0"));   // R1 dials R2: the OPEN goes out and R2 answers with none
+  assert.ok(!sent.some(m => m.cable === "R2:eth0" && m.type === "open"));
+  at(net, 25);
+  assert.deepEqual(up(net, "R2"), ["10.12.0.1 Established", "10.23.0.3 Established"]);
+});
+
+test("an iBGP session that expires with the cable out sends nothing when the cable returns", () => {
+  const net = Network.fromSpec(load("bgp-ibgp")), sent = wire(net);
+  at(net, 25); net.setLink("R1:eth0", false); at(net, 50); net.setLink("R1:eth0", true); const back = net.time; at(net, 60);
+  assert.deepEqual(sent.filter(m => m.t >= back && m.type === "notification"), []);
+  assert.equal(sent.filter(m => m.t >= back && m.type === "update" && m.withdrawn.length && m.cable.endsWith("eth0") && m.cable.startsWith("R1")).length, 0);
+});

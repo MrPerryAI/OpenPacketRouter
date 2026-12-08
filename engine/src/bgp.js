@@ -40,7 +40,7 @@ export class Bgp {
     for (const n of cfg.neighbors || []) {
       const t = {...this.timers, ...(n.timers || {})}; if (t.keepalive == null) t.keepalive = Math.floor(t.hold / 3);
       this.peers.set(n.ip, {ip: n.ip, remoteAs: n.remoteAs, ebgp: n.remoteAs !== cfg.asn, localPref: n.localPref ?? null, med: n.med ?? null, nextHopSelf: !!n.nextHopSelf, passive: !!n.passive, t,
-        state: "Idle", conn: null, cur: null, cands: [], initDone: false, connectAt: 0, rid: null, hold: null, keepalive: null, adjIn: new Map(), adjOut: new Map(), gen: 0, timers: {}});
+        state: "Idle", conn: null, cur: null, cands: [], initDone: false, connectAt: 0, rid: null, hold: null, keepalive: null, adjIn: new Map(), adjOut: new Map(), adjOutFrom: new Map(), gen: 0, timers: {}});
     }
     this.paths = new Map();   // cidr -> [path]; path {cidr, net, mask, len, from: peer ip | null, ebgp, rid, t, origin, asPath, nextHop, localPref}
     this.best = new Map();    // cidr -> best path
@@ -122,7 +122,9 @@ export class Bgp {
   _replay(p, c) { const q = c.queue; c.queue = []; for (const [ev, data] of q) { if (c.dead) break; this._cevent(p, c, ev, data); } }
   _accept(conn) {
     const p = this.peers.get(conn.raddr);
-    if (!p || p.enabledAt > this.net.time || p.cur || p.state === "Established" || p.cands.some(c => c.role === "in")) return false;
+    // bgpd's socket accepts every connection: while the neighbor is still shut down (not yet enabled), it closes the connection at once, after the dialer's OPEN is already on its way
+    if (!p || p.enabledAt > this.net.time) { conn.onEvent = ev => { if (ev === "connected") tcpClose(conn); }; return true; }
+    if (p.cur || p.state === "Established" || p.cands.some(c => c.role === "in")) return false;
     const c = {role: "in", conn, sent: false, parked: !p.passive && !p.cands.some(x => x.role === "out") && (p.state === "Idle") && p.connectAt - this.net.time <= 2, queue: [], dead: false};
     conn.onEvent = (ev, n, data) => this._cevent(p, c, ev, data);
     p.cands.push(c); if (p.state === "Idle" || p.state === "Active") this._setState(p, "Connect");
@@ -222,9 +224,9 @@ export class Bgp {
     this._scheduleKeepalives();
     this.initPending.delete(p);
     for (const c of [...p.cands]) this._kill(p, c, false);
-    if (p.conn) { const c = p.conn; p.conn = null; p.cur = null; if (close) tcpClose(c); else tcpAbort(c); }
+    if (p.conn) { const c = p.conn; p.conn = null; p.cur = null; if (close && this._cableUp(p)) tcpClose(c); else tcpAbort(c); }   // with the cable out the closing segments cannot leave, and bgpd's socket does not send them when the cable returns
     p.cur = null; p.initDone = false;
-    p.adjOut.clear(); p.rid = null;
+    p.adjOut.clear(); p.adjOutFrom.clear(); p.rid = null;
     const lost = [...p.adjIn.keys()]; p.adjIn.clear();
     for (const cidr of lost) this._removePath(cidr, p.ip);
     this._setState(p, p.passive ? "Active" : "Idle");
@@ -301,8 +303,10 @@ export class Bgp {
   _export(p, b) {
     if (b.from === p.ip && !p.ebgp) return null;       // iBGP: never back to the peer it came from. eBGP: ospf-style split horizon is not applied (bgpd sends it back, with the peer's own AS in the path; the peer drops it as a loop)
     if (!p.ebgp && b.from !== null && !b.ebgp && this.peers.get(b.from) && !this.peers.get(b.from).ebgp) return null;   // iBGP to iBGP: no
-    const r = this.node.route(p.ip, true); if (!r) return null;
-    const mine = this.node.ifaces[r.iface].ip, i = this.node.ifaces[r.iface];
+    const r = this.node.route(p.ip, true);
+    if (!r && (p.ebgp || !p.cur)) return null;
+    const mine = r ? this.node.ifaces[r.iface].ip : p.cur.conn.laddr;   // an iBGP session outlives a cable cut until the hold timer expires: what it was told stays announced, and bgpd keeps using the session's own address
+    const i = r && this.node.ifaces[r.iface];
     if (p.ebgp) {
       const third = b.from !== null && !p.nextHopSelf && b.nextHop !== p.ip && inSubnet(b.nextHop, i.net, i.mask);
       return {origin: b.origin, asPath: [this.asn, ...b.asPath], nextHop: third ? b.nextHop : mine, ...(p.med != null ? {med: p.med} : {})};   // MED is not passed on to another AS: only the one a peer's out policy sets
@@ -311,11 +315,13 @@ export class Bgp {
   }
   _sendAll(p) {
     const want = new Map();
-    for (const [cidr, b] of this.best) { const a = this._export(p, b); if (a) want.set(cidr, JSON.stringify(a)); }
+    const via = new Map();
+    for (const [cidr, b] of this.best) { const a = this._export(p, b); if (a) { want.set(cidr, JSON.stringify(a)); via.set(cidr, b.from); } }
     const withdrawn = [...p.adjOut.keys()].filter(c => !want.has(c)).sort();
-    if (withdrawn.length) { for (const c of withdrawn) p.adjOut.delete(c); this._send(p, {type: "update", withdrawn, nlri: []}); }
+    if (withdrawn.length) { for (const c of withdrawn) { p.adjOut.delete(c); p.adjOutFrom.delete(c); } this._send(p, {type: "update", withdrawn, nlri: []}); }
     const groups = new Map();
-    for (const [cidr, sig] of [...want].sort((a, b) => ((this.rank.get(a[0]) || 0) - (this.rank.get(b[0]) || 0)) || (a[0] < b[0] ? -1 : 1))) if (p.adjOut.get(cidr) !== sig) { p.adjOut.set(cidr, sig); (groups.get(sig) || groups.set(sig, []).get(sig)).push(cidr); }
+    // bgpd announces again whenever the best path changes to one learned from another neighbor, even if the attributes it sends are the same as before
+    for (const [cidr, sig] of [...want].sort((a, b) => ((this.rank.get(a[0]) || 0) - (this.rank.get(b[0]) || 0)) || (a[0] < b[0] ? -1 : 1))) if (p.adjOut.get(cidr) !== sig || p.adjOutFrom.get(cidr) !== via.get(cidr)) { p.adjOut.set(cidr, sig); p.adjOutFrom.set(cidr, via.get(cidr)); (groups.get(sig) || groups.set(sig, []).get(sig)).push(cidr); }
     for (const [sig, nlri] of groups) this._send(p, {type: "update", withdrawn: [], attrs: JSON.parse(sig), nlri});
   }
 
