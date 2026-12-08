@@ -806,6 +806,10 @@ html { scroll-padding-bottom: 7.5rem; }   /* a focused control is never hidden b
 .dw-form .wireless-clear { background: transparent; color: var(--opr-accent); }
 .dw-form .wireless-clear:hover:not(:disabled) { background: #e5eeef; }
 
+.home-panel .fp-badge { font: 600 10px system-ui, sans-serif; fill: #fff; } .home-panel .fp-label { font: 9px system-ui, sans-serif; fill: #1d3a40; }
+.home-panel .led { stroke: #1f4e5a; stroke-width: .8; }
+.home-panel .led.green { fill: #86d65d; } .home-panel .led.amber { fill: #f5a524; } .home-panel .led.red { fill: #ee4b3d; } .home-panel .led.off { fill: #8b9d9f; }
+.ap-form { align-items: flex-end; flex-wrap: wrap; } .ap-form label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; flex: 1 1 8rem; } .ap-form input, .ap-form select { width: 100%; box-sizing: border-box; height: 34px; }
 /* Home router setup page: one column of labelled fields under three headings. */
 .home-setup { display: flex; flex-direction: column; gap: 4px; max-width: 26rem; align-items: stretch; }
 .home-setup h3 { margin: 12px 0 0; }
