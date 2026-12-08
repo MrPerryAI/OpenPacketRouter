@@ -1,0 +1,42 @@
+{
+ "version": 1,
+ "name": "TCP dialog",
+ "about": "C and a line-protocol server S exchange several lines in each direction on one connection: a banner, each command waiting for its answer, then QUIT.",
+ "nodes": [
+  {
+   "name": "SW",
+   "kind": "switch"
+  },
+  {
+   "name": "C",
+   "kind": "host",
+   "ifaces": {
+    "eth0": "10.0.0.1/24"
+   }
+  },
+  {
+   "name": "S",
+   "kind": "server",
+   "ifaces": {
+    "eth0": "10.0.0.2/24"
+   },
+   "services": {
+    "tcp": {
+     "110": "dialog"
+    }
+   }
+  }
+ ],
+ "links": [
+  [
+   "C:eth0",
+   "SW:p1",
+   0
+  ],
+  [
+   "SW:p2",
+   "S:eth0",
+   0
+  ]
+ ]
+}

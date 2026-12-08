@@ -65,7 +65,7 @@
           "type": "object",
           "properties": {
             "dns": {"type": "object", "additionalProperties": {"$ref": "#/$defs/ipv4"}},
-            "tcp": {"type": "object", "propertyNames": {"pattern": "^[0-9]{1,5}$"}, "additionalProperties": {"enum": ["echo", "discard", "slow", "http"]}, "description": "port → server kind; \"http\" answers GET from services.http"},
+            "tcp": {"type": "object", "propertyNames": {"pattern": "^[0-9]{1,5}$"}, "additionalProperties": {"enum": ["echo", "discard", "slow", "http", "dialog"]}, "description": "port → server kind; \"http\" answers GET from services.http"},
             "http": {"type": "object", "propertyNames": {"pattern": "^/"}, "additionalProperties": {"type": "string"}, "description": "path → page text, served by an \"http\" tcp listener (HTTP/1.0, closes after the response)"},
             "ntp": {"type": "integer", "minimum": 1, "maximum": 15, "description": "an NTP server on UDP 123 that answers client queries at this stratum"},
             "tftp": {"type": "object", "additionalProperties": false, "properties": {

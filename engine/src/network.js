@@ -45,6 +45,7 @@ import {Lldp, LLDP_MAC} from "./lldp.js";
 import {VlanDb} from "./vlandb.js";
 import {Dtp, portConfig} from "./dtp.js";
 import {Cdp, cdpConfig} from "./cdp.js";
+import {streamServices} from "./stream.js";
 import {attachManagement, bootSpec, captureStartup, factoryNode, withFactoryDefaults} from "./management.js";
 import {Ip6} from "./ipv6.js";
 import {Wireless} from "./wireless.js";
@@ -650,6 +651,7 @@ export class IpNode extends Device {
 const Phone = phoneClass(IpNode);   // phone.js
 
 export class Network {
+  streamServices = streamServices;   // line-protocol services (stream.js), asked when a SYN arrives
   constructor() {
     this.nodes = new Map(); this.links = []; this.consoles = []; this.time = 0; this.q = new Heap(); this.seq = 0; this.macN = 0;
     this.wireless = new Wireless(this);
