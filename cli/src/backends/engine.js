@@ -13,9 +13,10 @@
 // vlans, spanning tree <-> stp, shutdown on a switch port <-> blocked, shutdown elsewhere (SVI, port-channel, router/host interface) <-> shutdown, description <-> descriptions, shaping <-> the cable's shape/shapeBack,
 // helper addresses <-> services.dhcpRelay, DNS / DHCP pools / TCP echo <-> services.*.
 
-import {addr6, spec as specMod, models, management as wire, dhcp as dhcpMod, logbus as logMod, cdp as cdpMod, pdu as pduMod} from "../engine-modules.js";
+import {addr6, spec as specMod, models, management as wire, dhcp as dhcpMod, logbus as logMod, cdp as cdpMod, pdu as pduMod, files, tftp, apps} from "../engine-modules.js";
 const {validateSpec, loadSpec, ACTIONS, applySpec} = specMod;   // (applySpec: engine/src/live.js, re-exported by spec.js so a bundler needs no extra module)
 const {parseCidr6, intToIp6, ip6ToInt, inSubnet6} = addr6;
+import {createSession} from "../session.js";
 import {runningConfig} from "../render.js";
 import {publicConfig} from "../management.js";
 import {snoopingSpec, snoopingModel} from "../l2sec.js";
@@ -67,6 +68,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
   if (Object.hasOwn(n, "startupConfig")) m[startupKey] = clone(n.startupConfig);
   const ports = portsOf(spec, device);
   for (const p of ports) M.iface(m, p);
+  for (const key of ["wlan", "wifi", "range", "pos"]) if (n[key] !== undefined) M.services(m)[key] = clone(n[key]);
 
   for (const [p, settings] of Object.entries(n.ethernet || {})) M.iface(m, p)["openpacketrouter:ethernet"] = {...settings};
   for (const [p, text] of Object.entries(n.descriptions || {})) M.iface(m, p).config.description = text;
@@ -159,6 +161,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     for (const [dst, via] of n.routes6 || []) addRoute(parseCidr6(dst).cidr, intToIp6(ip6ToInt(via)));
     if (n.gw6) addRoute("::/0", intToIp6(ip6ToInt(n.gw6)));
     const sv = n.services || {}, out = M.services(m);
+    if (sv.tftp) out.tftp = clone(sv.tftp);
     if (sv.dns) out.dns = {enabled: true, hosts: {...sv.dns}};
     if (sv.dhcpExcluded) out.dhcpExcluded = clone(sv.dhcpExcluded);
     if (sv.dhcpRelayTrustAll) out.dhcpRelayTrustAll = true;
@@ -278,7 +281,8 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const old = out.nodes[i], name = M.hostname(m);
   const n = {name: device, kind: old.kind};
   if (name !== device) n.hostname = name;
-  for (const [k, v] of Object.entries(old)) if (!["name", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "ra", "slaac", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "ospf6", "hsrp", "acl", "nat", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "ra", "slaac", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "ospf6", "hsrp", "acl", "nat", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "wlan", "wifi", "range", "pos"].includes(k)) n[k] = v;
+
   if (Object.keys(m[managementKey] || {}).length) n.management = clone(m[managementKey]);
   if (Object.hasOwn(m, startupKey)) n.startupConfig = clone(m[startupKey]);
   const ports = portsOf(spec, device), isPhysical = p => ports.includes(p) && !/^vlan\d+$/.test(p);   // (a switch's `ports` also lists its SVIs)
@@ -292,6 +296,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const shut = Object.entries(ifs).filter(([p, i]) => i.config.enabled === false && (old.kind !== "switch" || !isPhysical(p))).map(([p]) => p);
   if (shut.length) n.shutdown = shut;
   cdpToSpec(m, n, old);
+  for (const key of ["wlan", "wifi", "range", "pos"]) if (M.services(m)[key] !== undefined) n[key] = clone(M.services(m)[key]);
 
   if (old.kind === "switch") {
     for (const p of Object.keys(ifs)) if (!ports.includes(p) && !/^vlan\d+$/.test(p) && !M.isLagName(p)) throw new Error(`${p}: a switch's ports come from its cables, and nothing is plugged into ${p}`);
@@ -377,15 +382,20 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
       throw new Error("Spanning tree is off on this switch: turn it on first (spanning-tree)");
   } else {
     const ifaces = {};
+    const modeledRouter = old.kind === "router" && models.modelOf(old);
     for (const [p, ifc] of Object.entries(ifs)) {
       const addrs = M.addressesOf(ifc);
       if (addrs.length > 1) throw new Error(`${p}: the engine keeps one address per interface`);
       if (M.dhcpClientOf(ifc)) ifaces[p] = "dhcp";
       else if (addrs.length) ifaces[p] = `${addrs[0].ip}/${addrs[0].prefixLength}`;
+      // On a model router, selecting a subinterface creates it even before it has an address.
+      else if (modeledRouter && /^[^.]+\.\d+$/.test(p) &&
+        (old.ifaces?.[p] === null || (!M.addressesOf6(ifc).length && !M.raOf(ifc)))) ifaces[p] = null;
       if (M.switchedVlan(ifc, false)?.["interface-mode"]) throw new Error(`${p}: switchport settings are for switches`);
     }
     // a cabled interface that lost its address stays in the spec with no address (null)
     for (const p of Object.keys(old.ifaces || {})) if (!(p in ifaces) && linkIndex(spec, device, p) >= 0) ifaces[p] = null;
+    if (!n.model && old.wlan && !n.wlan && linkIndex(spec, device, "Ethernet0") >= 0) ifaces.Ethernet0 ??= null;
     if (Object.keys(ifaces).length) n.ifaces = ifaces;
     const ifaces6 = {};
     for (const [p, ifc] of Object.entries(ifs)) {
@@ -444,6 +454,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     if (s.tcp) svc.tcp = {...s.tcp};
     if (s.http) svc.http = {...s.http};
     if (s.ntp) svc.ntp = s.ntp;
+    if (s.tftp) svc.tftp = clone(s.tftp);
     if (s.syslog) svc.syslog = true;
     if (s.lldp) n.lldp = {...s.lldp};
     if (s.hsrp?.some(g => g.ip)) n.hsrp = s.hsrp.filter(g => g.ip).map(g => { const {version: v, ...rest} = g; const ver = s.hsrpVersion?.[g.iface]; return {...rest, ...(ver === 2 ? {version: 2} : {}), ...(g.track ? {track: g.track.map(t => ({...t}))} : {})}; });
@@ -522,7 +533,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
 // ---------------------------------------------------------------- running the engine for show and ping
 
 function convergeTime(spec) {
-  let t = 0;
+  let t = (spec.nodes || []).some(n => n.wifi?.ssid) ? 3.5 : 0;
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.stp) t = Math.max(t, 2 * (n.stp.forwardDelay ?? 15) + (n.stp.maxAge ?? 20) + 1);
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.channels) t = Math.max(t, 6);   // LACP bundles the cables about 3 s after the switches start
   // OSPF: adjacencies need a few dead intervals (broadcast networks wait one for the DR election), then SPF runs
@@ -624,13 +635,18 @@ export function stateOf(net, device, spec, baseline = new Map()) {
     return {...base, ...(n.l3.acl ? {aclCounters: n.l3.acl.counters()} : {}), routes: routesOf(n.l3), arp: [...n.l3.arp].map(([ip, e]) => ({ip, mac: e.mac, interface: e.iface}))};
   }
   const routes = routesOf(n), clients = dhcpMod.dhcpClientInfo(n);
+  const wlan = net.wireless.aps().find(ap => ap.node === n.name);
+  const stations = net.wireless.stations();
+  const wifi = stations.find(station => station.node === n.name);
   return {
     time: net.time,
+    ...(wlan ? {wlan, wlanClients: stations.filter(station => station.ap === n.name && station.state === "associated")} : {}),
+    ...(wifi ? {wifi} : {}),
     ...(n.isPhone ? {phone: n.phoneStatus()} : {}),
     nameServers: n.nameServers().map(address => ({address, source: address === n.nameServer ? "configured" : "dhcp"})),
     dhcpBindings: dhcpMod.dhcpBindings(n), dhcpPools: dhcpMod.dhcpPoolInfo(n),
     interfaces: Object.values(n.ifaces).map(i => ({name: i.name, address: i.ip ? `${i.ip}/${i.prefix}` : null, dhcp: !!i.dhcp, ...(i.dhcp ? {lease: clients.find(c => c.iface === i.name) ?? null} : {}), mac: i.mac, ...portInfo(i.name), ...frames(i),
-      status: i.adminDown || (i.parent && n.ifaces[i.parent]?.adminDown) ? "admin-down" : i.parent ? (n.linkUp(i) ? "up" : "down") : !i.link ? "down" : i.link.reason ? "down" : i.link.up === false ? "down" : "up",   // a subinterface follows its parent's cable
+      status: i.adminDown || (i.parent && n.ifaces[i.parent]?.adminDown) ? "admin-down" : i.parent || i.media === "wireless" ? (n.linkUp(i) ? "up" : "down") : !i.link ? "down" : i.link.reason ? "down" : i.link.up === false ? "down" : "up",   // a subinterface follows its parent's cable
       ...(i.link && i.link.reason ? {reason: i.link.reason} : {}), ...ethernetState(i),
       ...(i.serial ? {media: "serial", serial: {line: i.link && (i.link.up !== false || i.link.reason) ? "up" : "down", protocol: i.link && i.link.up !== false ? "up" : "down", encapsulation: i.serial.encap, clockRate: i.serial.clockRate, dce: !!i.serial.dce}} : {})})),
     routes,
@@ -646,6 +662,7 @@ export function stateOf(net, device, spec, baseline = new Map()) {
     ...(n.ripng ? {ripng: n.ripng.describe()} : {}),
     ...(n.v6 ? {addresses6: addresses6Of(n), routes6: routes6Of(n), slaac: n.v6.learned(), neighbors6: [...n.v6.cache].map(([ip, e]) => ({address: ip, mac: e.mac, interface: e.iface}))} : {}),
     ...(n.services.ntp ? {ntp: {stratum: n.services.ntp, requests: [...(n.ntpLog || [])]}} : {}),
+    ...(n.ntpClient ? {ntpClient: apps.ntpClientState(n)} : {}),
     ...(n.services.syslog ? {syslog: [...(n.syslogLog || [])]} : {}),
     leases: n.dhcpLeases ? [...n.dhcpLeases].map(([mac, ip]) => ({mac, ip})) : [],
   };
@@ -778,6 +795,61 @@ export function engineBackend(init, opts = {}) {
     if (net) { const at = next.nodes.findIndex(n => n.name === device); net.spec = {...net.spec, nodes: net.spec.nodes.map((n, i) => i === at ? {...n, startupConfig: value} : n)}; }   // what Network.reload reads; no behaviour changes
   }
 
+  function putFlash(device, name, file) {
+    if (!files.validFileName(name)) throw new Error("Invalid file name");
+    const current = files.flashFiles(node(device));
+    if (file === undefined && !Object.hasOwn(current, name)) throw new Error("File not found in flash");
+    const flash = {...current};
+    if (file === undefined) delete flash[name];
+    else Object.defineProperty(flash, name, {value: file, enumerable: true});
+    if (Object.values(flash).reduce((size, entry) => size + files.fileSize(entry), 0) > files.FLASH_CAPACITY)
+      throw new Error("Flash is full");
+    const next = {...spec(), nodes: spec().nodes.map(n => n.name === device ? {...n, flash} : n)};
+    installFiles(next);
+  }
+
+  function installFiles(next, stores = new Map()) {
+    const oldKey = keyOf();
+    const errors = install(next);
+    if (errors.length) throw new Error(errors[0]);
+    const newKey = keyOf();
+    for (const [device, entry] of cache) {
+      if (entry.key !== oldKey) continue;
+      entry.key = newKey;
+      if (stores.has(device)) M.services(entry.model).tftp = clone(stores.get(device));
+    }
+  }
+
+  function replayConfig(device, text, running, currentModel) {
+    const current = spec();
+    const {kind, model, about, media, ifaces} = node(device);
+    const blank = model ? factoryNode(node(device), current.links) : {name: device, kind, about, media,
+      ...(kind === "router" && ifaces ? {ifaces: Object.fromEntries(Object.keys(ifaces).map(name => [name, null]))} : {})};
+    const base = running ? current : bootSpec(current, device, {node: blank});
+    const staged = engineBackend(base, {cut: cut()});
+    if (running) {
+      const errors = staged.setConfig(device, currentModel);
+      if (errors.length) throw new Error(errors[0]);
+    }
+    const session = createSession(staged, device, {mode: "config", configurationFile: true});
+    try {
+      let ended = false, count = 0;
+      for (const [i, raw] of text.split(/\r?\n/).entries()) {
+        const line = raw.trim();
+        if (!line || line.startsWith("!")) continue;
+        if (!ended && /^end$/i.test(line)) { ended = true; continue; }
+        if (ended) throw new Error(`Unexpected text after end (line ${i + 1})`);
+        const {output} = session.exec(line);
+        if (/^%/m.test(output))
+          throw new Error(`Configuration line ${i + 1}: ${output.split("\n").at(-1).replace(/^% /, "")}`);
+        if (!session.mode.startsWith("config")) throw new Error(`Expected a configuration command on line ${i + 1}`);
+        count++;
+      }
+      if (!count && !ended) throw new Error("The file contains no configuration commands");
+    } finally { session.close(); }
+    return staged;
+  }
+
   return {
     name: "engine",
     now,
@@ -798,6 +870,60 @@ export function engineBackend(init, opts = {}) {
       }
     },
     eraseStartup(device) { storeStartup(device, null); },
+    flashFiles(device) { return files.flashFiles(node(device)); },
+    deleteFlash(device, name) { putFlash(device, name); },
+    copyFile(device, {download, local, localName, host, name}) {
+      const running = local === "running-config", flash = local === "flash:";
+      const filename = localName || name;
+      let file;
+      try {
+        if (flash && !files.validFileName(filename)) throw new Error("Invalid file name in flash");
+        if (!download) {
+          if (flash) {
+            const stored = files.flashFiles(node(device));
+            if (!Object.hasOwn(stored, filename)) throw new Error("File not found in flash");
+            file = stored[filename];
+          } else if (running) {
+            file = runningConfig(this.getConfig(device), {kind: this.kind(device), ports: this.ports(device)}) + "\n";
+          } else {
+            const saved = this.showStartup(device);
+            if (saved.json === null) throw new Error("No startup configuration is saved");
+            file = saved.text + "\n";
+          }
+        }
+        const active = network();
+        if (!active) throw new Error("The network has configuration errors");
+        let result;
+        try {
+          const before = active.spec;
+          result = tftp.tftpCopy(active, device, host, name, {file});
+          const after = active.spec;
+          if (before !== after) {
+            const written = new Map(after.nodes.filter((n, i) => n.services?.tftp !== before.nodes[i]?.services?.tftp).map(n => [n.name, n.services.tftp]));
+            if (written.size) {
+              const current = spec();
+              installFiles({...current, nodes: current.nodes.map(n => written.has(n.name)
+                ? {...n, services: {...n.services, tftp: written.get(n.name)}} : n)}, written);
+              result.changed = true;
+            }
+          }
+        } finally { o.onFileTransfer?.(); }
+        if (!result.ok || !download) return result;
+        if (flash) putFlash(device, filename, result.file);
+        else {
+          if (typeof result.file !== "string" || result.file.includes("\0")) throw new Error("The file is not a text configuration");
+          const staged = replayConfig(device, result.file, running, this.getConfig(device));
+          if (running) {
+            const errors = this.setConfig(device, staged.getConfig(device));
+            if (errors.length) throw new Error(errors[0]);
+          } else {
+            staged.saveStartup(device);
+            storeStartup(device, staged.spec().nodes.find(n => n.name === device).startupConfig);
+          }
+        }
+        return {...result, changed: true};
+      } catch (e) { return {ok: false, error: e.message}; }
+    },
     /** Do the running settings differ from the saved ones (what `reload` offers to save)? With nothing saved, from a factory boot. */
     unsaved(device) {
       const saved = startup(device);

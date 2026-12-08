@@ -1,4 +1,5 @@
 // Shared configuration and authentication primitives for the simulator's management plane.
+import {startNtpClient} from "./apps.js";
 import {Acl} from "./acl.js";
 import {nodeModelPorts} from "./models.js";
 
@@ -72,7 +73,7 @@ export const managementPort = protocol => protocol === "ssh" ? 22 : 23;
 /** The listening line is selected using the TCP SYN's actual source and destination. */
 export function remoteLine(node, protocol, packet) {
   const m = node.management;
-  const line = m?.vty;
+  const line = m?.vty && m.aaa?.local ? {...m.vty, login: "local"} : m?.vty;   // aaa authentication login default local: every line signs in with a local account
   if (!line?.login || (line.login === "password" && !line.password)) return null;
   if (line.transport !== protocol && line.transport !== "all") return null;
   if (protocol === "ssh" && (!sshReady(m) || line.login !== "local")) return null;
@@ -85,6 +86,7 @@ export function remoteLine(node, protocol, packet) {
 
 export function attachManagement(node, cfg, acl) {
   node.management = cfg;
+  startNtpClient(node, cfg?.ntp);
   node.managementAcl = cfg?.vty?.accessClass && acl ? node.acl || new Acl(acl) : null;
 }
 
@@ -96,9 +98,9 @@ const direction = [["shape", "loss"], ["shapeBack", "lossBack"]];
 // Teaching model for documented router and switch factory settings. Generic
 // switches in existing specs also represent Linux bridges, with STP opt-in.
 export function factoryNode(node, links) {
-  const {name, kind, about, model, media} = node;
+  const {name, kind, about, model, media, flash} = node;
   const fresh = {name, kind, ...(about !== undefined ? {about} : {}), ...(model !== undefined ? {model} : {}),
-    ...(media !== undefined ? {media: clone(media)} : {})};
+    ...(media !== undefined ? {media: clone(media)} : {}), ...(flash !== undefined ? {flash: clone(flash)} : {})};
   const fixed = nodeModelPorts(node).map(p => p.name);
   const ports = fixed.length ? fixed : [...new Set([
     ...links.flatMap(link => link.slice(0, 2).filter(ref => localEnd(ref, name)).map(ref => ref.slice(name.length + 1))),
@@ -118,7 +120,7 @@ export function factoryNode(node, links) {
 
 export function isBareModel(node) {
   return (node.kind === "router" || node.kind === "switch") && nodeModelPorts(node).length > 0 &&
-    Object.keys(node).every(key => ["name", "kind", "about", "model", "media"].includes(key));
+    Object.keys(node).every(key => ["name", "kind", "about", "model", "media", "flash"].includes(key));
 }
 
 export function withFactoryDefaults(spec) {
@@ -127,7 +129,7 @@ export function withFactoryDefaults(spec) {
 }
 
 export function captureStartup(spec, name) {
-  const {startupConfig, ...node} = spec.nodes.find(n => n.name === name);
+  const {startupConfig, flash, ...node} = spec.nodes.find(n => n.name === name);
   const ports = {};
   for (const link of spec.links) for (const end of [0, 1]) {
     if (!localEnd(link[end], name)) continue;
@@ -148,6 +150,7 @@ export function bootSpec(spec, name, startup) {
   const {name: previousName, ...config} = saved.node;
   // Older snapshots stored the configured hostname as the node name.
   if (!Object.hasOwn(config, "hostname") && previousName !== name) config.hostname = previousName;
+  if (old.flash !== undefined) config.flash = old.flash;
   if (old.model !== undefined) config.model = old.model;
   if (old.media !== undefined) config.media = {...config.media, ...old.media};
   next.nodes[index] = {name, ...config, ...(Object.hasOwn(old, "startupConfig") ? {startupConfig: old.startupConfig} : {})};
@@ -193,6 +196,8 @@ export function managementProblems(value, name) {
     rsa: v => integer(v, 512, 4096) && word(value.domainName) && !defaultHostname(name), sshVersion: v => v === 2,
     logging: v => !objectProblems(v, {console: l => l === "off" || integer(l, 0, 7), buffered: b => b === false || (object(b) && !objectProblems(b, {size: n => integer(n, 4096, 2147483647), level: l => integer(l, 0, 7)}).length),
       timestamps: t => ["uptime", "datetime", "none"].includes(t), trap: l => integer(l, 0, 7), hosts: h => Array.isArray(h) && h.length > 0 && h.length <= 4 && h.every(x => typeof x === "string" && /^(\d{1,3}\.){3}\d{1,3}$/.test(x)) && new Set(h).size === h.length}).length,
+    ntp: v => !objectProblems(v, {servers: h => Array.isArray(h) && h.length > 0 && h.length <= 4 && h.every(x => typeof x === "string" && /^(\d{1,3}\.){3}\d{1,3}$/.test(x)) && new Set(h).size === h.length}).length,
+    aaa: v => !objectProblems(v, {newModel: x => x === true, local: x => x === true}).length && v.newModel === true,
     console: v => !objectProblems(v, line).length,
     vty: v => object(v) && [4, 15].includes(v.last) && !objectProblems(v, {...line,
       last: v => [4, 15].includes(v), transport: v => ["ssh", "telnet", "all", "none"].includes(v),
@@ -203,10 +208,10 @@ export function managementProblems(value, name) {
 
 export function startupProblems(value, kind) {
   if (value === null) return [];
-  if (!object(value) || !object(value.node) || Object.hasOwn(value.node, "startupConfig") ||
+  if (!object(value) || !object(value.node) || ["startupConfig", "flash"].some(key => Object.hasOwn(value.node, key)) ||
       typeof value.node.name !== "string" || !value.node.name || value.node.name.includes(":") ||
       !["switch", "router", "host", "server"].includes(value.node.kind) || (kind && value.node.kind !== kind))
-    return [["node", "expected a saved node of the same kind without a nested startupConfig"]];
+    return [["node", "expected a saved node of the same kind without startup or flash storage"]];
   const out = objectProblems(value, {node: () => true, ports: object, pending: object});   // pending: CLI settings the spec cannot hold yet (a DHCP pool without its range), by model section
   if (value.node.hostname !== undefined && !validHostname(value.node.hostname)) out.push(["node.hostname", "hostname must start with a letter and use letters, digits, hyphens or underscores"]);
   if (value.node.management !== undefined) out.push(...managementProblems(value.node.management, hostnameOf(value.node)).map(([key, msg]) => [`node.management.${key}`, msg]));

@@ -40,10 +40,10 @@ module.exports = {
       entitlementsInherit: "build/entitlements.mac.plist",
     } : {identity: null}),
   },
-  win: {icon: "build/icon.ico", target: [{target: "nsis", arch: ["x64"]}]},
+  win: {icon: "build/icon.ico", target: [{target: "nsis", arch: ["x64"]}, {target: "zip", arch: ["x64"]}]},
   linux: {
     icon: "build/icon.png",
-    target: ["AppImage", "deb"],
+    target: [{target: "AppImage", arch: ["x64", "arm64"]}, {target: "deb", arch: ["x64"]}],
     category: "Education",
     mimeTypes: ["application/x-openpacketrouter-project"],
     maintainer: "OpenPacketRouter contributors <MrPerryAI@users.noreply.github.com>",

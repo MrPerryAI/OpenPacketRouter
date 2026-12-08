@@ -1,0 +1,32 @@
+{
+ "version": 1,
+ "name": "Route between VLANs on a Layer 3 switch",
+ "about": "Use VLAN interfaces as default gateways for two subnets.",
+ "nodes": [
+  {
+   "name": "CORE",
+   "kind": "switch",
+   "model": "L3-24"
+  },
+  {
+   "name": "DESIGN",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "FLOOR",
+   "kind": "host",
+   "model": "PC"
+  }
+ ],
+ "links": [
+  [
+   "DESIGN:FastEthernet0",
+   "CORE:GigabitEthernet1/0/1"
+  ],
+  [
+   "FLOOR:FastEthernet0",
+   "CORE:GigabitEthernet1/0/2"
+  ]
+ ]
+}

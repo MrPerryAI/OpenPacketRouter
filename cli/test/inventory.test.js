@@ -27,7 +27,7 @@ test("show version names the platform, uptime, interfaces and config register", 
 
 test("show flash:, dir and show inventory reflect the device", () => {
   const s = createSession(engineBackend(load("switch-hardware")), "SW1", {mode: "priv"});
-  assert.match(s.exec("show flash:").output, /opr-teaching-image\.bin/);
+  assert.match(s.exec("show flash:").output, /c2960-lanbasek9-mz\.150-2\.SE4\.bin/);
   assert.match(s.exec("show flash").output, /bytes free/);
   assert.equal(s.exec("dir").output, s.exec("dir flash:").output);
   assert.match(s.exec("dir nvram:").output, /startup-config/);

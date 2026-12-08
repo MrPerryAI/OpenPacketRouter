@@ -1,0 +1,51 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Learn an IPv6 address with SLAAC",
+    "about": "Use router advertisements to give a PC an IPv6 prefix and a default router.",
+    "nodes": [
+      {
+        "name": "R1",
+        "kind": "router",
+        "model": "R2"
+      },
+      {
+        "name": "EDIT",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "ARCHIVE",
+        "kind": "server",
+        "model": "SERVER"
+      }
+    ],
+    "links": [
+      [
+        "EDIT:FastEthernet0",
+        "R1:GigabitEthernet0/0"
+      ],
+      [
+        "R1:GigabitEthernet0/1",
+        "ARCHIVE:GigabitEthernet0"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "R1": {
+      "x": 450,
+      "y": 280
+    },
+    "EDIT": {
+      "x": 658,
+      "y": 280
+    },
+    "ARCHIVE": {
+      "x": 242,
+      "y": 280
+    }
+  }
+}

@@ -1,0 +1,147 @@
+{
+ "version": 1,
+ "name": "Home wireless router",
+ "about": "A home router shares one Internet address between a wired PC and a wireless laptop. WRT1 is three devices in one box: the router (WAN, DHCP, NAT), a four-port switch (WRT1-LAN) and the radio (WRT1-AP). The ISP gives the router its WAN address by DHCP.",
+ "nodes": [
+  {
+   "name": "ISP",
+   "kind": "server",
+   "model": "SERVER",
+   "ifaces": {
+    "GigabitEthernet0": "203.0.113.1/24"
+   },
+   "services": {
+    "dhcp": {
+     "name": "ISP",
+     "range": [
+      "203.0.113.50",
+      "203.0.113.60"
+     ],
+     "router": "203.0.113.1"
+    },
+    "tcp": {
+     "80": "http"
+    },
+    "http": {
+     "/": "Welcome to the ISP test page.\n"
+    }
+   }
+  },
+  {
+   "name": "WRT1",
+   "kind": "router",
+   "model": "R2",
+   "about": "Home router: router part. WAN is GigabitEthernet0/0, LAN is GigabitEthernet0/1.",
+   "ifaces": {
+    "GigabitEthernet0/0": "dhcp",
+    "GigabitEthernet0/1": "192.168.0.1/24"
+   },
+   "nat": {
+    "inside": [
+     "GigabitEthernet0/1"
+    ],
+    "outside": [
+     "GigabitEthernet0/0"
+    ],
+    "overload": {
+     "src": "192.168.0.0/24"
+    }
+   },
+   "services": {
+    "dhcp": {
+     "name": "HOME",
+     "range": [
+      "192.168.0.100",
+      "192.168.0.199"
+     ],
+     "router": "192.168.0.1",
+     "lease": 86400
+    }
+   }
+  },
+  {
+   "name": "WRT1-LAN",
+   "kind": "switch",
+   "model": "S8",
+   "vlanDb": {},
+   "about": "Home router: LAN sockets FastEthernet0/1 to 0/4 of WRT1."
+  },
+  {
+   "name": "WRT1-AP",
+   "kind": "host",
+   "model": "AP",
+   "about": "Home router: radio of WRT1.",
+   "wlan": {
+    "ssid": "HomeNet",
+    "channel": 6,
+    "security": {
+     "wpa2psk": "home-net-2026"
+    }
+   }
+  },
+  {
+   "name": "Desk",
+   "kind": "host",
+   "model": "PC",
+   "ifaces": {
+    "FastEthernet0": "dhcp"
+   }
+  },
+  {
+   "name": "Laptop",
+   "kind": "host",
+   "model": "WLAPTOP",
+   "ifaces": {
+    "Wlan0": "dhcp"
+   },
+   "wifi": {
+    "ssid": "HomeNet",
+    "psk": "home-net-2026"
+   }
+  }
+ ],
+ "layout": {
+  "ISP": {
+   "x": 15,
+   "y": 30
+  },
+  "WRT1": {
+   "x": 50,
+   "y": 30
+  },
+  "WRT1-LAN": {
+   "x": 85,
+   "y": 30
+  },
+  "WRT1-AP": {
+   "x": 120,
+   "y": 30
+  },
+  "Desk": {
+   "x": 85,
+   "y": 70
+  },
+  "Laptop": {
+   "x": 125,
+   "y": 60
+  }
+ },
+ "links": [
+  [
+   "ISP:GigabitEthernet0",
+   "WRT1:GigabitEthernet0/0"
+  ],
+  [
+   "WRT1:GigabitEthernet0/1",
+   "WRT1-LAN:GigabitEthernet0/1"
+  ],
+  [
+   "WRT1-AP:Ethernet0",
+   "WRT1-LAN:FastEthernet0/8"
+  ],
+  [
+   "Desk:FastEthernet0",
+   "WRT1-LAN:FastEthernet0/1"
+  ]
+ ]
+}

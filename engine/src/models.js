@@ -14,13 +14,16 @@
 //   prefix  what comes between the type and the port number: "0/" gives FastEthernet0/1 ... FastEthernet0/24; "" gives FastEthernet0
 //   first   number of the first port in the group (default 1)
 //   count   how many ports (a "first": 0 group of 2 is 0 and 1)
-//   media   "copper" | "fiber" | "serial"
+//   media   "copper" | "fiber" | "serial" | "wireless"
 //   speed   the port's rated speed in Mbit/s (null for serial: that is the clock rate). Shown by the CLI; the engine does not
 //           limit a copper link to it (a fiber link does run at 1 Gbit/s, see cable.js)
 //   role    "access" (a switch port for hosts), "uplink", "routed" (a router or Layer 3 port), "wan" (serial), "nic" (a host's own port)
 // `switchportDefault` (switch models): the mode of a port nobody configured, "dynamic-auto" as on a real Catalyst 2960-class switch (defaultSwitchportMode below).
 // `autoMdix` is the model's default for the whole device (cable.js): modern switches and routers sense the cable, PCs do not, so
 // "PC to PC with a straight cable stays down" remains a lesson. A node's own `autoMdix` key overrides it.
+
+const RADIO_NIC = {type: "Wlan", prefix: "", first: 0, count: 1, media: "wireless", speed: null, role: "nic"};
+const AP_ETHERNET = {type: "Ethernet", prefix: "", first: 0, count: 1, media: "copper", speed: 100, role: "uplink"};
 
 export const MODELS = {
   S8: {
@@ -73,6 +76,9 @@ export const MODELS = {
     about: "One Fast Ethernet network port, like the desktop PC.",
     groups: [{type: "FastEthernet", prefix: "", first: 0, count: 1, media: "copper", speed: 100, role: "nic"}],
   },
+  WPC: {kind: "host", title: "Wireless PC", about: "One wireless network interface.", autoMdix: false, groups: [RADIO_NIC]},
+  WLAPTOP: {kind: "host", title: "Wireless laptop", about: "One wireless network interface.", autoMdix: false, groups: [RADIO_NIC]},
+  AP: {kind: "host", title: "Access point", about: "One radio and one Ethernet uplink.", autoMdix: true, groups: [AP_ETHERNET, RADIO_NIC]},
   "IP-PHONE": {
     kind: "host", title: "IP phone", autoMdix: true, phone: true,
     about: "A desk IP phone (teaching model): FastEthernet0 goes to the switch, FastEthernet1 to a PC behind it. It learns its voice VLAN from the switch's CDP, gets an address by DHCP in that VLAN, and passes the PC's traffic through untagged. It registers no calls; it models the network side only.",
@@ -116,8 +122,12 @@ export function modelPorts(model) {
 /** The model of a spec node, or null. */
 export const modelOf = node => (isObj(node) && typeof node.model === "string" && MODELS[node.model] ? MODELS[node.model] : null);
 
-/** The model's ports of a spec node ([] without a model). */
-export const nodeModelPorts = node => (modelOf(node) ? modelPorts(node.model) : []);
+/** Model ports and the ports supplied by wireless settings on generic hosts. */
+export const nodeModelPorts = node => modelOf(node) ? modelPorts(node.model)
+  : node?.kind === "host" && (node.wifi !== undefined || node.wlan !== undefined)
+    ? [...(node.wlan !== undefined ? [{...AP_ETHERNET, name: "Ethernet0", short: "Ethernet0", index: 0}] : []),
+      {...RADIO_NIC, name: "Wlan0", short: "Wlan0", index: node.wlan === undefined ? 0 : 1}]
+    : [];
 
 /** The rated speed (Mbit/s) of "NODE:PORT" in a spec, or null (no model, serial, unknown port). */
 export const ratingOf = (spec, ref) => { const [n, p] = String(ref).split(":"); return nodeModelPorts((spec?.nodes || []).find(x => x.name === n)).find(x => x.name === p)?.speed ?? null; };

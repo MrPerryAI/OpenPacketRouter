@@ -1,6 +1,7 @@
 // Run OSPFv3 steps on a spec; print neighbors, interfaces, routes and database at each snapshot and every OSPFv3 packet on every cable.
 //   node tools/run_ospf6.mjs spec.net steps.json
 // steps: {"wait": s} run s simulated seconds; {"snapshot": label}; {"ping": [src, dst]};
+//        {"until": s} run to the absolute time s;
 //        {"linkDown": "node:iface"} / {"linkUp": "node:iface"} (carrier lost / back on both ends).
 // validate/ospf6/run_kernel_ospf6.py reads this; keep it bare JSON.
 import fs from "node:fs";
@@ -25,6 +26,7 @@ net.taps.add((n, i, f) => {
 });
 for (const s of steps) {
   if (s.wait !== undefined) { clock += s.wait; net.run(clock); if (net.time < clock) net.time = clock; }
+  else if (s.until !== undefined) { clock = Math.max(clock, s.until); net.run(clock); if (net.time < clock) net.time = clock; }   // an absolute time (the kernel run's ping takes real time)
   else if (s.linkDown) net.setLink(s.linkDown, false);
   else if (s.linkUp) net.setLink(s.linkUp, true);
   else if (s.ping) {

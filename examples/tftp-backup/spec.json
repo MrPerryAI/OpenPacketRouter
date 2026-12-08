@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "name": "Back up a router with TFTP",
+  "about": "Save and restore a router configuration, then copy a practice image to flash.",
+  "nodes": [
+    {
+      "name": "R1",
+      "kind": "router",
+      "ifaces": {"eth0": "192.0.2.1/24"},
+      "descriptions": {"eth0": "Uplink to R2"},
+      "routes": [["198.51.100.0/24", "192.0.2.2"]]
+    },
+    {
+      "name": "R2",
+      "kind": "router",
+      "ifaces": {"eth0": "192.0.2.2/24", "eth1": "198.51.100.1/24"}
+    },
+    {
+      "name": "SRV",
+      "kind": "server",
+      "ifaces": {"eth0": "198.51.100.10/24"},
+      "gw": "198.51.100.1",
+      "services": {"tftp": {"files": {"c2900-training-update.bin": {"size": 1536}}}}
+    }
+  ],
+  "links": [["R1:eth0", "R2:eth0"], ["R2:eth1", "SRV:eth0"]]
+}

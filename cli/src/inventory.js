@@ -3,9 +3,9 @@
 // simulated device since it started or was reloaded) and are plainly marked where the build has no such thing (an
 // operating-system image file, a changeable configuration register).
 import * as M from "./model.js";
-import {models} from "./engine-modules.js";
+import {models, files as storage} from "./engine-modules.js";
 
-const SIM_FLASH_BYTES = 64 * 1024 * 1024, IMAGE_NAME = "opr-teaching-image.bin", IMAGE_BYTES = 12 * 1024 * 1024;
+const SIM_FLASH_BYTES = storage.FLASH_CAPACITY;
 const REGISTER = "0x2102";   // the usual value; changing it (password recovery, boot from ROM) is not modelled
 
 // uptime: the clock starts when the device is first looked at in a session and restarts on reload (markBoot)
@@ -50,7 +50,7 @@ export const INVENTORY_SHOWS = {
       "OpenPacketRouter CLI (Apache-2.0), a teaching simulator",
       `Platform: ${p.title}${p.fixed ? ` (model ${p.model}, fixed ports)` : ""}, a ${ctx.kind}, on the ${ctx.backend.name} backend`,
       `${ctx.device} uptime is ${uptimeText(up)}`,
-      "System image: none (the simulator has no operating-system image file)",
+      "System image: none (flash images are practice files)",
       ...fam.map(f => `${f.count} ${f.type} interface${f.count === 1 ? "" : "s"}`),
       `${startup ? `${startup.bytes} bytes` : "No"} startup-config in NVRAM; ${Math.round(SIM_FLASH_BYTES / 1048576)} MB of simulated flash`,
       `Configuration register is ${REGISTER} (teaching model: the register is shown, not changeable)`,
@@ -59,11 +59,11 @@ export const INVENTORY_SHOWS = {
   },
   "show.flash": (ctx, values, where = "flash") => {
     const startup = startupFile(ctx);
-    const files = where === "nvram" ? (startup ? [startup] : []) : [{name: IMAGE_NAME, bytes: IMAGE_BYTES}];
+    const files = where === "nvram" ? (startup ? [startup] : []) : Object.entries(ctx.backend.flashFiles?.(ctx.device) || storage.flashFiles({kind: ctx.kind, model: platformOf(ctx).model})).map(([name, file]) => ({name, bytes: storage.fileSize(file)}));
     const total = where === "nvram" ? 256 * 1024 : SIM_FLASH_BYTES, used = files.reduce((n, f) => n + f.bytes, 0);
     const json = {filesystem: `${where}:`, files, totalBytes: total, freeBytes: total - used};
     const rows = files.map((f, i) => `  ${String(i + 1).padStart(2)}  ${String(f.bytes).padStart(10)}  ${f.name}`);
-    return {json, text: [`Directory of ${where}:/ (teaching model: the files listed are what this build has)`, ...(rows.length ? rows : ["  (no files)"]),
+    return {json, text: [`Files in ${where}:`, ...(rows.length ? rows : ["  (no files)"]),
       `${total} bytes total (${total - used} bytes free)`].join("\n")};
   },
   "show.inventory": ctx => {

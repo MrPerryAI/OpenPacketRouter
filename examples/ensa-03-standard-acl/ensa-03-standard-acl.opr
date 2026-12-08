@@ -1,0 +1,90 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Filter source addresses near the destination",
+    "about": "Use numbered and named access lists to enforce different source policies on two destination networks.",
+    "nodes": [
+      {
+        "name": "R1",
+        "kind": "router",
+        "model": "R4"
+      },
+      {
+        "name": "SW",
+        "kind": "switch",
+        "model": "S8"
+      },
+      {
+        "name": "STAFF",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "GUEST",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "RECORDS",
+        "kind": "server",
+        "model": "SERVER"
+      },
+      {
+        "name": "HELP",
+        "kind": "server",
+        "model": "SERVER"
+      }
+    ],
+    "links": [
+      [
+        "STAFF:FastEthernet0",
+        "SW:FastEthernet0/1"
+      ],
+      [
+        "GUEST:FastEthernet0",
+        "SW:FastEthernet0/2"
+      ],
+      [
+        "SW:GigabitEthernet0/1",
+        "R1:GigabitEthernet0/0"
+      ],
+      [
+        "R1:GigabitEthernet0/1",
+        "RECORDS:GigabitEthernet0"
+      ],
+      [
+        "R1:GigabitEthernet0/2",
+        "HELP:GigabitEthernet0"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "R1": {
+      "x": 480,
+      "y": 219
+    },
+    "SW": {
+      "x": 420,
+      "y": 341
+    },
+    "STAFF": {
+      "x": 576,
+      "y": 384
+    },
+    "GUEST": {
+      "x": 376,
+      "y": 490
+    },
+    "RECORDS": {
+      "x": 324,
+      "y": 176
+    },
+    "HELP": {
+      "x": 524,
+      "y": 70
+    }
+  }
+}

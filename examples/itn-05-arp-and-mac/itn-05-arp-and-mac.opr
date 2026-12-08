@@ -1,0 +1,64 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Watch ARP and MAC addresses relearn",
+    "about": "Compare a PC's ARP cache with a switch's MAC table before and after sending traffic.",
+    "nodes": [
+      {
+        "name": "SW1",
+        "kind": "switch",
+        "model": "S8"
+      },
+      {
+        "name": "PC1",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "PC2",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "PC3",
+        "kind": "host",
+        "model": "PC"
+      }
+    ],
+    "links": [
+      [
+        "PC1:FastEthernet0",
+        "SW1:FastEthernet0/1"
+      ],
+      [
+        "PC2:FastEthernet0",
+        "SW1:FastEthernet0/2"
+      ],
+      [
+        "PC3:FastEthernet0",
+        "SW1:FastEthernet0/3"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "SW1": {
+      "x": 450,
+      "y": 227
+    },
+    "PC1": {
+      "x": 632,
+      "y": 122
+    },
+    "PC2": {
+      "x": 450,
+      "y": 438
+    },
+    "PC3": {
+      "x": 268,
+      "y": 122
+    }
+  }
+}

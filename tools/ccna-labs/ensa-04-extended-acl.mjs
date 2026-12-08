@@ -1,0 +1,104 @@
+import {noPing, ping} from "./lib.mjs";
+
+export default {
+  id: "ensa-04-extended-acl",
+  course: "ENSA",
+  topic: "IPv4 access lists",
+  title: "Filter web, echo and management traffic",
+  about: "Filter routed traffic by protocol and port and restrict remote logins with a separate line ACL.",
+  minutes: 35,
+  goal: "Allow readers to reach the web service while reserving TCP echo and router management for the administrator.",
+  scenario: "A community media center has a reader PC and an administrator PC on a shared switch. The switch plugs into the router's client port, and a server offering web and TCP echo services plugs into its other port.",
+  roles: {R1: "Policy router", SW: "Client switch", ADMIN: "Administrator PC", READER: "Reader PC", WEB: "Web and echo server"},
+  nodes: [
+    {name: "R1", kind: "router", model: "R2"},
+    {name: "SW", kind: "switch", model: "S8"},
+    {name: "ADMIN", kind: "host", model: "PC"},
+    {name: "READER", kind: "host", model: "PC"},
+    {name: "WEB", kind: "server", model: "SERVER"},
+  ],
+  links: [
+    ["ADMIN:FastEthernet0", "SW:FastEthernet0/1"],
+    ["READER:FastEthernet0", "SW:FastEthernet0/2"],
+    ["SW:GigabitEthernet0/1", "R1:GigabitEthernet0/0"],
+    ["R1:GigabitEthernet0/1", "WEB:GigabitEthernet0"],
+  ],
+  plan: {
+    columns: ["Device", "Interface", "Address", "Default gateway"],
+    rows: [
+      ["R1", "Gi0/0", "10.14.1.1/24", ""],
+      ["R1", "Gi0/1", "10.14.2.1/24", ""],
+      ["ADMIN", "Fa0", "10.14.1.10/24", "10.14.1.1"],
+      ["READER", "Fa0", "10.14.1.20/24", "10.14.1.1"],
+      ["WEB", "Gi0", "10.14.2.10/24", "10.14.2.1"],
+    ],
+  },
+  tasks: [
+    {title: "Address the devices and start the services", text: "Use the addressing plan and bring up both routed ports. On WEB, enable TCP echo on port 7 and HTTP on port 80. Serve the text `Reading room` at path `/`. Write the space as %20 in the page command."},
+    {title: "Filter client requests", text: "On R1, create CLIENT-IN. Permit TCP from the client subnet to WEB port 80, TCP from ADMIN to WEB port 7, ICMP from ADMIN to WEB, and TCP from the client subnet to the router’s own port 22. Apply it inbound on Gi0/0 and let the implicit deny cover other traffic.", hint: "Write a destination port as part of the endpoint, for example `10.14.2.10:80`."},
+    {title: "Filter server replies", text: "Create CLIENT-OUT and apply it outbound on Gi0/0. Permit TCP from WEB to the client subnet only when the ACK or RST flag is set, permit ICMP from WEB to ADMIN, and permit established TCP from the router’s port 22 to the client subnet.", hint: "Add `established` after the TCP endpoints."},
+    {title: "Restrict remote logins", text: "On R1, create the local user `operator` with password `ops14lab`, set the domain to `lab.example`, generate an RSA identity and select SSH version 2. Set vty lines 0 through 15 to use local login and SSH. Apply a numbered standard ACL 14 with `access-class` to allow only ADMIN to open a session. Try `ssh -l operator 10.14.1.1` from both PCs and sign in from ADMIN."},
+    {title: "Test the ports in Studio", text: "Use Add PDU to send HTTP GET requests for `/` from both PCs to WEB on port 80. Both should succeed. Send a TCP connection to WEB port 7 from each PC and confirm that only ADMIN gets an echo."},
+  ],
+  answer: {
+    R1: `
+      hostname R1
+      username operator password ops14lab
+      ip domain-name lab.example
+      crypto key generate rsa
+      ip ssh version 2
+      access-list 14 permit host 10.14.1.10
+      line vty 0 15
+       login local
+       transport input ssh
+       access-class 14 in
+       exit
+      ip access-list CLIENT-IN
+       permit tcp 10.14.1.0/24 10.14.2.10:80
+       permit tcp 10.14.1.10 10.14.2.10:7
+       permit icmp 10.14.1.10 10.14.2.10
+       permit tcp 10.14.1.0/24 10.14.1.1:22
+       exit
+      ip access-list CLIENT-OUT
+       permit tcp 10.14.2.10 10.14.1.0/24 established
+       permit icmp 10.14.2.10 10.14.1.10
+       permit tcp 10.14.1.1:22 10.14.1.0/24 established
+       exit
+      interface g0/0
+       ip address 10.14.1.1 255.255.255.0
+       ip access-group CLIENT-IN in
+       ip access-group CLIENT-OUT out
+       no shutdown
+      interface g0/1
+       ip address 10.14.2.1 255.255.255.0
+       no shutdown`,
+    ADMIN: `
+      interface fa0
+       ip address 10.14.1.10 255.255.255.0
+      ip default-gateway 10.14.1.1`,
+    READER: `
+      interface fa0
+       ip address 10.14.1.20 255.255.255.0
+      ip default-gateway 10.14.1.1`,
+    WEB: `
+      interface GigabitEthernet0
+       ip address 10.14.2.10 255.255.255.0
+      ip default-gateway 10.14.2.1
+      service tcp-http 80
+      http page / Reading%20room
+      service tcp-echo 7`,
+  },
+  checks: [
+    ping("ADMIN", "10.14.2.10", "ADMIN can ping WEB."),
+    noPing("READER", "10.14.2.10", "READER cannot ping WEB."),
+    {device: "R1", command: "show access-lists", expect: [/CLIENT-IN \(applied in on GigabitEthernet0\/0\)/, /10\.14\.2\.10:80/, /10\.14\.2\.10:7/, /CLIENT-OUT \(applied out on GigabitEthernet0\/0\)/, /established/], says: "The client port has both directional filters, including the web and echo port rules and the TCP return rule."},
+    {device: "WEB", command: "show running-config", expect: [/service tcp-http 80/, /service tcp-echo 7/, /http page \/ Reading%20room/], says: "WEB has both services configured."},
+    {device: "READER", command: "ssh -l operator 10.14.1.1", expect: /SSH connection failed: refused/, says: "The router refuses the reader's SSH connection."},
+    {device: "R1", command: "show running-config", expect: [/line vty 0 15/, /access-class 14 in/], says: "The vty configuration applies list 14 to incoming sessions."},
+  ],
+  troubleshooting: [
+    "If HTTP fails for both PCs, check the port 80 permit and the established TCP rule in the reverse direction.",
+    "If ADMIN cannot open an SSH session, compare the source address in list 14 with the addressing plan and check `show ip ssh`.",
+  ],
+  further: ["Try initiating a TCP connection from WEB to a TCP echo service on ADMIN and explain why the first SYN is denied."],
+};

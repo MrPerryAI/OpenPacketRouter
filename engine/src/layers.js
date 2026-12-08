@@ -11,6 +11,7 @@ const BCAST = "ff:ff:ff:ff:ff:ff";
 const TCP_FLAGS = {S: "SYN", SA: "SYN+ACK", A: "ACK", PA: "PSH+ACK", FA: "FIN+ACK", R: "RST", RA: "RST+ACK"};
 const ICMP = {0: "echo reply", 3: "destination unreachable", 8: "echo request", 11: "time exceeded"};
 const isMulticast = m => typeof m === "string" && (parseInt(m.slice(0, 2), 16) & 1) === 1 && m.toLowerCase() !== BCAST;
+import {describeTftp} from "./tftp.js";
 const L = (layer, title, lines) => ({layer, title, lines: lines.filter(Boolean)});
 
 /** The protocol the frame carries, for the layer 4 / 7 lines. */
@@ -22,7 +23,7 @@ function inner(f) {
   if (p.proto === "tcp") return {name: `TCP ${p.tcp.sport} → ${p.tcp.dport} ${TCP_FLAGS[p.tcp.flags] || p.tcp.flags}`, l4: "tcp", p};
   if (p.proto === "udp") {
     const ports = [p.udp.sport, p.udp.dport];
-    const app = ports.includes(67) || ports.includes(68) ? "dhcp" : ports.includes(53) ? "dns" : ports.includes(520) ? "rip" : ports.includes(514) ? "syslog" : ports.includes(123) ? "ntp" : null;
+    const app = typeof p.udp.payload?.tftp === "string" ? "tftp" : ports.includes(67) || ports.includes(68) ? "dhcp" : ports.includes(53) ? "dns" : ports.includes(520) ? "rip" : ports.includes(514) ? "syslog" : ports.includes(123) ? "ntp" : null;
     return {name: `UDP ${p.udp.sport} → ${p.udp.dport}`, l4: "udp", app, p};
   }
   return {name: p.proto, l4: p.proto, p};
@@ -36,6 +37,7 @@ function appLines(i, side) {
       : `DHCP ${kind || "message"}: ${kind === "DISCOVER" || kind === "REQUEST" ? "a server with a pool for this subnet answers" : "the client takes the offer or the lease"}.`]; }
   if (i.app === "dns") return [side === "out" ? "DNS: the resolver asks the name server about a name." : "DNS: the name server looks the name up in its records and answers."];
   if (i.app === "rip") return [side === "out" ? "RIP: the routing process puts its table into a response." : "RIP: the routing process merges the advertised routes into its table."];
+  if (i.app === "tftp") return [describeTftp(p.udp.payload.tftp)];
   if (i.app === "syslog") return [side === "out" ? "Syslog: a log message leaves for the collector." : "Syslog: the collector stores the message."];
   if (i.l4 === "tcp" && typeof p.tcp.data === "string" && /^(GET|POST|HEAD) |^HTTP\//.test(p.tcp.data)) return [`HTTP: ${p.tcp.data.split("\r\n")[0]}`];
   return [];
@@ -53,6 +55,11 @@ function l4Lines(i, side) {
 
 /** Layer-by-layer processing of one frame at its sender (`out`) and at its receiver (`in`). */
 export function processing(f, {from = "?", to = "?", fromKind = "host", toKind = "host", lost = false, fromIf = "", toIf = ""} = {}) {
+  if (f?.type === "802.11") {
+    return {out: [L(1, "Layer 1 · Physical", [`${from} transmits on channel ${f.wifi.channel}.`]),
+      L(2, "Layer 2 · Data link", [f.wifi.summary])],
+    in: toIf ? [L(1, "Layer 1 · Physical", [`${to} receives the frame on ${toIf}.`])] : []};
+  }
   const out = [], inn = [];
   const i = f ? inner(f) : null;
   const eth = f && f.type !== "hdlc" && f.type !== "ppp";

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {Network, ping, traceroute} from "../src/index.js";
-import {validateSpec, validateActions, runActions} from "../src/spec.js";
+import {loadSpec, validateSpec, validateActions, runActions} from "../src/spec.js";
 
 const spec = name => JSON.parse(fs.readFileSync(new URL(`../../validate/intervlan/${name}.json`, import.meta.url), "utf8"));
 
@@ -43,6 +43,35 @@ test("router on a stick: a tagged frame for a VLAN with no subinterface is dropp
   net.settle();
   assert.ok(net.trace.some(e => e.node === "R" && e.event === "vlan-drop"));
   assert.equal(net.counters.get("R:eth0>SW:up"), undefined);
+});
+
+test("hardware router subinterfaces share their Ethernet port and send tagged frames", () => {
+  const parent = "GigabitEthernet0/0", trunk = "GigabitEthernet0/1";
+  const router = {name: "R", kind: "router", model: "R2", ifaces: {
+    [`${parent}.10`]: "10.0.10.1/24", [`${parent}.20`]: "10.0.20.1/24",
+  }};
+  const spec = {
+    nodes: [router,
+      {name: "SW", kind: "switch", model: "S8", vlans: {
+        [trunk]: {trunk: [10, 20]}, "FastEthernet0/1": {access: 10}, "FastEthernet0/2": {access: 20},
+      }},
+      {name: "A", kind: "host", model: "PC", ifaces: {FastEthernet0: "10.0.10.11/24"}, gw: "10.0.10.1"},
+      {name: "B", kind: "host", model: "PC", ifaces: {FastEthernet0: "10.0.20.12/24"}, gw: "10.0.20.1"},
+    ],
+    links: [[`R:${parent}`, `SW:${trunk}`], ["A:FastEthernet0", "SW:FastEthernet0/1"], ["B:FastEthernet0", "SW:FastEthernet0/2"]],
+  };
+  const net = loadSpec(spec), sw = net.node("SW"), receive = sw.receive.bind(sw), frames = [];
+  sw.receive = (port, frame) => {
+    if (port === trunk && frame.type === "ipv4") frames.push([frame.vlan, frame.src]);
+    receive(port, frame);
+  };
+  assert.equal(net.node("R").ifaces[parent].ip, undefined);
+  assert.equal(ping(net, "A", "10.0.20.12").ok, true);
+  const mac = net.node("R").ifaces[parent].mac;
+  assert.deepEqual(frames, [[20, mac], [10, mac]]);
+
+  router.ifaces["Serial0/1/0.10"] = "10.0.30.1/24";
+  assert.match(validateSpec(spec).errors[0].message, /Serial0\/1\/0 is serial.*VLAN subinterfaces require an Ethernet port/);
 });
 
 // SW is a Layer 3 switch: SVIs vlan10 / vlan20 route between its own access ports

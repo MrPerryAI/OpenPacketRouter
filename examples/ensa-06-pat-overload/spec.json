@@ -1,0 +1,50 @@
+{
+ "version": 1,
+ "name": "Share an outside address with PAT",
+ "about": "Use interface overload to let two inside hosts share the router's outside address.",
+ "nodes": [
+  {
+   "name": "EDGE",
+   "kind": "router",
+   "model": "R2"
+  },
+  {
+   "name": "SW",
+   "kind": "switch",
+   "model": "S8"
+  },
+  {
+   "name": "PICK",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "PACK",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "ORDERS",
+   "kind": "server",
+   "model": "SERVER"
+  }
+ ],
+ "links": [
+  [
+   "PICK:FastEthernet0",
+   "SW:FastEthernet0/1"
+  ],
+  [
+   "PACK:FastEthernet0",
+   "SW:FastEthernet0/2"
+  ],
+  [
+   "SW:GigabitEthernet0/1",
+   "EDGE:GigabitEthernet0/0"
+  ],
+  [
+   "EDGE:GigabitEthernet0/1",
+   "ORDERS:GigabitEthernet0"
+  ]
+ ]
+}

@@ -14,3 +14,5 @@ export {LogBus, LEVELS, DEBUGS, levelNumber, levelName, loggingOf, LOGGING_DEFAU
 export {Ospf6, OSPF6_DEFAULTS} from "./ospf6.js";
 export {Clock} from "./clock.js";
 export {processing} from "./layers.js";
+export {tftpCopy, decodeTftp, describeTftp, TFTP_PORT} from "./tftp.js";
+export {Wireless, BEACON_INTERVAL, CHANNELS, derivePmk, derivePtk, keyMic, prfSha1} from "./wireless.js";

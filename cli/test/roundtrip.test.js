@@ -9,7 +9,7 @@ import {allSpecs, blankDevice, dotted} from "./helpers.js";
 // spec may spell them out. Only spellings the engine reads identically are folded together (engine/src/ospf.js normArea, rip.js `splitHorizon ?? "simple"`);
 // cli/test/roundtrip-nested.test.js pins the forms that matter one by one.
 function canon(node) {
-  const n = structuredClone(node);
+  const {flash, ...n} = structuredClone(node);  // Flash contents round-trip with the project, alongside the startup snapshot.
   if (n.ospf?.networks) n.ospf.networks = n.ospf.networks.map(e => {
     if (typeof e !== "object") return e;
     const o = {...e}; if (o.area !== undefined) o.area = dotted(o.area); if (o.area === "0.0.0.0") delete o.area;
@@ -25,10 +25,12 @@ const specs = allSpecs();
 
 test("there are specs to round-trip", () => assert.ok(specs.length >= 15, `found ${specs.length}`));
 
-for (const {file, spec} of specs) {
+for (const {file, spec: fixture} of specs) {
   test(`round trip: ${file}`, () => {
+    const source = engineBackend(fixture);
+    const spec = source.spec();   // a bare hardware model starts with its factory configuration
     for (const node of spec.nodes) {
-      const s = createSession(engineBackend(spec), node.name, {mode: "priv"});
+      const s = createSession(source, node.name, {mode: "priv"});
       const text = s.exec("show running-config").output;
       assert.ok(text.startsWith(`hostname ${node.hostname ?? node.name}`), text);
 

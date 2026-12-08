@@ -1,0 +1,81 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Choose the spanning-tree root",
+    "about": "Elect a root bridge and find the port that blocks a loop.",
+    "nodes": [
+      {
+        "name": "ROOM",
+        "kind": "switch",
+        "model": "S8"
+      },
+      {
+        "name": "BAY",
+        "kind": "switch",
+        "model": "S8"
+      },
+      {
+        "name": "YARD",
+        "kind": "switch",
+        "model": "S8"
+      },
+      {
+        "name": "TECH",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "DISPATCH",
+        "kind": "host",
+        "model": "PC"
+      }
+    ],
+    "links": [
+      [
+        "ROOM:FastEthernet0/7",
+        "BAY:FastEthernet0/7"
+      ],
+      [
+        "ROOM:FastEthernet0/8",
+        "YARD:FastEthernet0/7"
+      ],
+      [
+        "BAY:FastEthernet0/8",
+        "YARD:FastEthernet0/8"
+      ],
+      [
+        "TECH:FastEthernet0",
+        "BAY:FastEthernet0/1"
+      ],
+      [
+        "DISPATCH:FastEthernet0",
+        "YARD:FastEthernet0/1"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "ROOM": {
+      "x": 450,
+      "y": 150
+    },
+    "BAY": {
+      "x": 544,
+      "y": 322
+    },
+    "YARD": {
+      "x": 356,
+      "y": 322
+    },
+    "TECH": {
+      "x": 729,
+      "y": 410
+    },
+    "DISPATCH": {
+      "x": 171,
+      "y": 410
+    }
+  }
+}

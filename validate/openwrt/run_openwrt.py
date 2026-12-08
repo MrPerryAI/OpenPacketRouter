@@ -121,7 +121,10 @@ def check(spec, node, secs):
     if nat:
         zones = {v.get("name"): v for k, v in secs.items() if v.get("_type") == "zone"}
         for z, key in (("lan", "inside"), ("wan", "outside")):
-            if sorted((zones.get(z) or {}).get("network", [])) != sorted(nat.get(key, [])): errs.append(f"zone {z}: want networks {nat.get(key)}, have {(zones.get(z) or {}).get('network')}")
+            want = sorted(re.sub(r"[^A-Za-z0-9_]", "_", n) for n in nat.get(key, []))   # a zone lists UCI interface sections, whose names cannot hold "/"
+            if sorted((zones.get(z) or {}).get("network", [])) != want: errs.append(f"zone {z}: want networks {want}, have {(zones.get(z) or {}).get('network')}")
+            for n in want:
+                if f"network.{n}" not in secs: errs.append(f"zone {z}: network {n} has no interface section")
         wanm = zones.get("wan") or {}
         if bool(nat.get("overload")) != (wanm.get("masq") == "1"): errs.append(f"wan masq: want {bool(nat.get('overload'))}, have {wanm.get('masq')}")
         if nat.get("overload", {}).get("src") and nat["overload"]["src"] not in wanm.get("masq_src", []): errs.append(f"masq_src {nat['overload']['src']} missing")

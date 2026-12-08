@@ -1,7 +1,7 @@
 // The same project file codec runs in the browser and through the desktop bridge.
 import test from "node:test";
 import assert from "node:assert/strict";
-import {projectToFile, fileToProject} from "../../studio/src/store.js";
+import {configureDevice, deviceCli, fileToProject, getState, load, projectToFile, servicesOf, setMode, specJson} from "../../studio/src/store.js";
 import {dumpYaml} from "../../engine/src/yaml.js";
 
 const spec = {version: 1, name: "Two hosts", nodes: [
@@ -34,4 +34,28 @@ test("malformed projects fail with a reason before they can replace work", () =>
   assert.throws(() => fileToProject(JSON.stringify({...file, actions: [{do: "ping", src: "Z", dst: "10.0.0.2"}]})), /The actions file has a problem at.*no node/);
   assert.throws(() => fileToProject(JSON.stringify({...file, layout: {A: {x: "10", y: 20}}})), /Invalid layout/);
   assert.throws(() => fileToProject(JSON.stringify({...file, layout: {...project.layout, C: null}})), /Invalid layout/);
+});
+
+test("Studio saves TFTP files and flash and records the transfer on its live network", () => {
+  setMode("sim");
+  const tftpSpec = {nodes: [
+    {name: "R", kind: "router", ifaces: {eth0: "192.0.2.1/24"}},
+    {name: "S", kind: "server", ifaces: {eth0: "192.0.2.2/24"}},
+  ], links: [["R:eth0", "S:eth0"]]};
+  assert.equal(load(tftpSpec, [], "", {keepHash: true}), true);
+  assert.equal(configureDevice("S", ["service tftp", "tftp file image.bin %7B%22size%22%3A512%7D"]).error, "");
+  const cli = deviceCli("R");
+  try {
+    cli.exec("enable");
+    assert.match(cli.exec("copy tftp://192.0.2.2/image.bin flash:").output, /Copied 512 bytes/);
+    assert.match(cli.exec("copy flash:image.bin tftp://192.0.2.2/renamed.bin").output, /Copied 512 bytes/);
+    assert.deepEqual(servicesOf("S").tftp.files["renamed.bin"], {size: 512});
+    const frames = getState().sim.steps.filter(frame => frame.kind === "tftp");
+    assert.ok(frames.some(frame => /TFTP RRQ image.bin/.test(frame.desc)));
+    assert.ok(frames.some(frame => /TFTP DATA 2 \(0 bytes\)/.test(frame.desc)));
+    const saved = projectToFile({spec: JSON.parse(specJson()), actions: [], layout: null});
+    const restored = fileToProject(saved).spec;
+    assert.deepEqual(restored.nodes[0].flash["image.bin"], {size: 512});
+    assert.deepEqual(restored.nodes[1].services.tftp.files["renamed.bin"], {size: 512});
+  } finally { cli.close(); }
 });

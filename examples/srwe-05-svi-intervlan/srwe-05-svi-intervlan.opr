@@ -1,0 +1,51 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Route between VLANs on a Layer 3 switch",
+    "about": "Use VLAN interfaces as default gateways for two subnets.",
+    "nodes": [
+      {
+        "name": "CORE",
+        "kind": "switch",
+        "model": "L3-24"
+      },
+      {
+        "name": "DESIGN",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "FLOOR",
+        "kind": "host",
+        "model": "PC"
+      }
+    ],
+    "links": [
+      [
+        "DESIGN:FastEthernet0",
+        "CORE:GigabitEthernet1/0/1"
+      ],
+      [
+        "FLOOR:FastEthernet0",
+        "CORE:GigabitEthernet1/0/2"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "CORE": {
+      "x": 450,
+      "y": 280
+    },
+    "DESIGN": {
+      "x": 658,
+      "y": 280
+    },
+    "FLOOR": {
+      "x": 242,
+      "y": 280
+    }
+  }
+}

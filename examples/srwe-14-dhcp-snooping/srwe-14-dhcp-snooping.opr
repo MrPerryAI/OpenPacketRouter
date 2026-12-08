@@ -1,0 +1,77 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Filter DHCP replies and validate ARP",
+    "about": "Trust the authorised DHCP uplink and use its client bindings to check ARP.",
+    "nodes": [
+      {
+        "name": "SW1",
+        "kind": "switch",
+        "model": "S8"
+      },
+      {
+        "name": "R1",
+        "kind": "router",
+        "model": "R2"
+      },
+      {
+        "name": "EXTRA",
+        "kind": "server",
+        "model": "SERVER"
+      },
+      {
+        "name": "CLIENT",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "FIXED",
+        "kind": "host",
+        "model": "PC"
+      }
+    ],
+    "links": [
+      [
+        "R1:GigabitEthernet0/0",
+        "SW1:GigabitEthernet0/1"
+      ],
+      [
+        "EXTRA:GigabitEthernet0",
+        "SW1:FastEthernet0/2"
+      ],
+      [
+        "CLIENT:FastEthernet0",
+        "SW1:FastEthernet0/1"
+      ],
+      [
+        "FIXED:FastEthernet0",
+        "SW1:FastEthernet0/3"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "SW1": {
+      "x": 450,
+      "y": 292
+    },
+    "R1": {
+      "x": 450,
+      "y": 478
+    },
+    "EXTRA": {
+      "x": 664,
+      "y": 279
+    },
+    "CLIENT": {
+      "x": 450,
+      "y": 82
+    },
+    "FIXED": {
+      "x": 236,
+      "y": 279
+    }
+  }
+}

@@ -1,0 +1,365 @@
+{
+  "feature": "wireless",
+  "about": "Configure a wireless station or access point. Use double quotes around SSIDs and passphrases that contain spaces.",
+  "commands": [
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "host"
+      ],
+      "syntax": "wlan ssid NAME",
+      "handler": "wlan.ssid",
+      "help": {
+        "wlan": "Access point settings",
+        "ssid": "Set the network name",
+        "NAME": "SSID, 1 to 32 bytes"
+      },
+      "args": {
+        "NAME": "wireless-text"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "host"
+      ],
+      "syntax": "wlan channel N",
+      "handler": "wlan.channel",
+      "help": {
+        "channel": "Set the radio channel",
+        "N": "1 to 11, 36, 40, 44 or 48"
+      },
+      "args": {
+        "N": "uint:1-48"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "host"
+      ],
+      "syntax": "wlan security open",
+      "handler": "wlan.security",
+      "help": {
+        "security": "Set network security",
+        "open": "Allow association without a passphrase"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "host"
+      ],
+      "syntax": "wlan security wpa2-psk PASSPHRASE",
+      "handler": "wlan.security",
+      "help": {
+        "wpa2-psk": "Require a shared passphrase",
+        "PASSPHRASE": "8 to 63 printable ASCII characters"
+      },
+      "args": {
+        "PASSPHRASE": "wireless-text"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "host"
+      ],
+      "syntax": "wlan vlan N",
+      "handler": "wlan.vlan",
+      "help": {
+        "vlan": "Tag wireless traffic on the Ethernet uplink",
+        "N": "VLAN number"
+      },
+      "args": {
+        "N": "uint:1-4094"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "host"
+      ],
+      "syntax": "no wlan vlan",
+      "handler": "wlan.no-vlan",
+      "help": {
+        "vlan": "Send wireless traffic untagged on the Ethernet uplink"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "host"
+      ],
+      "syntax": "wlan hidden",
+      "handler": "wlan.hidden:on",
+      "help": {
+        "hidden": "Omit the SSID from beacons"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "host"
+      ],
+      "syntax": "no wlan hidden",
+      "handler": "wlan.hidden:off",
+      "help": {
+        "hidden": "Include the SSID in beacons"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "host"
+      ],
+      "syntax": "wlan range N",
+      "handler": "wireless.range",
+      "help": {
+        "range": "Set the radio range",
+        "N": "Range in metres"
+      },
+      "args": {
+        "N": "wireless-number"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "host"
+      ],
+      "syntax": "wifi range N",
+      "handler": "wireless.range",
+      "help": {
+        "range": "Set the radio range",
+        "N": "Range in metres"
+      },
+      "args": {
+        "N": "wireless-number"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "host"
+      ],
+      "syntax": "wifi ssid NAME",
+      "handler": "wifi.ssid",
+      "help": {
+        "wifi": "Station settings",
+        "ssid": "Choose a network",
+        "NAME": "SSID, 1 to 32 bytes"
+      },
+      "args": {
+        "NAME": "wireless-text"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "host"
+      ],
+      "syntax": "wifi ssid NAME psk KEY",
+      "handler": "wifi.ssid",
+      "help": {
+        "psk": "Use a WPA2 passphrase",
+        "KEY": "Passphrase"
+      },
+      "args": {
+        "NAME": "wireless-text",
+        "KEY": "wireless-text"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "host"
+      ],
+      "syntax": "wifi disconnect",
+      "handler": "wifi.disconnect",
+      "help": {
+        "disconnect": "Clear the selected network"
+      },
+      "undo": "Use wifi ssid to choose a network again."
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "host"
+      ],
+      "syntax": "wireless position X Y",
+      "handler": "wireless.position",
+      "help": {
+        "wireless": "Radio position",
+        "position": "Set the device coordinates",
+        "X": "X coordinate in metres",
+        "Y": "Y coordinate in metres"
+      },
+      "args": {
+        "X": "wireless-number",
+        "Y": "wireless-number"
+      }
+    },
+    {
+      "modes": [
+        "user",
+        "priv"
+      ],
+      "kinds": [
+        "host"
+      ],
+      "syntax": "show wlan",
+      "handler": "show.wlan",
+      "help": {
+        "wlan": "Show access point settings"
+      }
+    },
+    {
+      "modes": [
+        "user",
+        "priv"
+      ],
+      "kinds": [
+        "host"
+      ],
+      "syntax": "show wlan clients",
+      "handler": "show.wlan-clients",
+      "help": {
+        "clients": "List associated stations"
+      }
+    },
+    {
+      "modes": [
+        "user",
+        "priv"
+      ],
+      "kinds": [
+        "host"
+      ],
+      "syntax": "show wifi",
+      "handler": "show.wifi",
+      "help": {
+        "wifi": "Show the station connection"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "host"
+      ],
+      "syntax": "no wlan ssid",
+      "handler": "wlan.no-ssid",
+      "help": {
+        "ssid": "Remove this access point\u2019s network"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "host"
+      ],
+      "syntax": "no wlan channel",
+      "handler": "wlan.default-channel",
+      "help": {
+        "channel": "Return to channel 1"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "host"
+      ],
+      "syntax": "no wlan security",
+      "handler": "wlan.security",
+      "help": {
+        "security": "Use open security"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "host"
+      ],
+      "syntax": "no wlan range",
+      "handler": "wireless.no-range",
+      "help": {
+        "range": "Return to the default radio range"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "host"
+      ],
+      "syntax": "no wifi range",
+      "handler": "wireless.no-range",
+      "help": {
+        "range": "Use the access point\u2019s radio range"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "host"
+      ],
+      "syntax": "no wifi ssid",
+      "handler": "wifi.disconnect",
+      "help": {
+        "ssid": "Clear the selected network"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "host"
+      ],
+      "syntax": "no wireless position",
+      "handler": "wireless.no-position",
+      "help": {
+        "position": "Clear the device coordinates"
+      }
+    }
+  ]
+}

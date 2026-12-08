@@ -1,0 +1,51 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "First configuration of a switch and a router",
+    "about": "Name two devices, lock them with passwords and a banner, address them and save the result.",
+    "nodes": [
+      {
+        "name": "BR1",
+        "kind": "router",
+        "model": "R2"
+      },
+      {
+        "name": "SW1",
+        "kind": "switch",
+        "model": "S8"
+      },
+      {
+        "name": "ADMIN",
+        "kind": "host",
+        "model": "PC"
+      }
+    ],
+    "links": [
+      [
+        "BR1:GigabitEthernet0/0",
+        "SW1:GigabitEthernet0/1"
+      ],
+      [
+        "ADMIN:FastEthernet0",
+        "SW1:FastEthernet0/1"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "BR1": {
+      "x": 450,
+      "y": 87
+    },
+    "SW1": {
+      "x": 450,
+      "y": 269
+    },
+    "ADMIN": {
+      "x": 450,
+      "y": 473
+    }
+  }
+}

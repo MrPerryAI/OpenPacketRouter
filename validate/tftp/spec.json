@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "name": "TFTP on one cable",
+  "nodes": [
+    {"name": "A", "kind": "host", "ifaces": {"eth0": "192.0.2.1/24"}},
+    {"name": "S", "kind": "server", "ifaces": {"eth0": "192.0.2.2/24"}, "services": {"tftp": {"files": {
+      "small.txt": "A short file.\n",
+      "exact.bin": {"size": 512}
+    }}}}
+  ],
+  "links": [["A:eth0", "S:eth0"]]
+}

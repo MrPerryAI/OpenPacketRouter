@@ -111,6 +111,9 @@ jobs:
       - name: Server services vs real Linux tools (syslog with util-linux logger, NTP with ntpdate; stored messages and frames)
         if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
         run: validate/docker/run.sh services
+      - name: TFTP client and server vs Linux (frame for frame)
+        if: ${{ !cancelled() }}
+        run: validate/docker/run.sh tftp
       - name: NAT vs Linux nftables (masquerade, snat and dnat; frames, pings, TCP and UDP)
         if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
         run: validate/docker/run.sh nat

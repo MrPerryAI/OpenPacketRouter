@@ -130,7 +130,7 @@ All devices may have these keys:
 
 | Key | Shape and meaning |
 |---|---|
-| `management` | Optional object with `banner` (one line), `domainName`, `noDomainLookup: true`, `passwordEncryption: true`, `rsa` (modulus bits, 512–4096), `sshVersion: 2`, and `clock` (UTC, e.g. `2026-12-01T12:00:00Z`). |
+| `management` | Optional object with `banner` (one line), `aaa` (`{newModel: true, local: true}`: lines sign in with local accounts), `ntp` (`{servers: [IPv4 addresses]}`, up to four NTP servers the device asks), `domainName`, `noDomainLookup: true`, `passwordEncryption: true`, `rsa` (modulus bits, 512–4096), `sshVersion: 2`, and `clock` (UTC, e.g. `2026-12-01T12:00:00Z`). |
 | `management.enable` | `{secret, password}`, with either or both fields. A secret is a lowercase 64-digit SHA-256 digest. The enable secret takes precedence. Password values in the spec are printable words. |
 | `management.users` | Map of local account names to `{secret}` or `{password}`. |
 | `management.console` | Line object with optional `password`, `login` (`password` or `local`), `execTimeout` in seconds, and `loggingSynchronous: true`. |
@@ -188,6 +188,16 @@ A node key `"model"` gives a device a real box's fixed set of ports, with indust
 - **CLI.** `model` is fixed hardware, not configuration, so it has no command (and `cli/test/roundtrip.test.js` replays a model device onto a blank device of the same model). `show running-config` names it in a comment line (`! hardware model S24 (fixed ports; not a command)`), leaves out the empty blocks of ports nobody configured, and prints `mdix auto` / `no mdix auto` only when the device differs from its model's default. The CLI accepts `fa0/1`, `Gi0/1`, `g1/0/24`, `s0/1/0` for the full names, and `interface range fa0/1 - 12`; `show interfaces status` lists every port.
 - **Not covered:** Linux validators and the Linux/FRR/OpenWrt renderers do not support model port names (they contain `/`; Linux interface names cannot).
 
+## Wireless
+
+Use a host with model `AP` for an access point, or add `wlan` to a generic host. Specify `wlan: {ssid, channel, security, hidden?, vlan?}`. An SSID is 1 to 32 UTF-8 bytes. Channels are 1 through 11, 36, 40, 44 and 48. Security is `"open"` or `{"wpa2psk": "passphrase"}` with 8 to 63 printable ASCII characters. A hidden network leaves its name out of beacons and responds to a probe for its exact SSID.
+
+The AP bridges traffic through `Ethernet0`. A generic AP can use its first cabled Ethernet interface when `Ethernet0` is uncabled. With `wlan.vlan` (1 through 4094), the AP tags traffic sent to the wire and accepts frames tagged with that VLAN. Use `shutdown: ["Wlan0"]` to turn the radio off.
+
+A host with model `WPC` or `WLAPTOP` has a `Wlan0` interface. A generic host gains the interface when it has `wifi`. Set `wifi: {ssid, psk?}` to select a network or `wifi: {}` to leave the station unconfigured. Set `ifaces.Wlan0` to `"dhcp"` or a static address to use IPv4.
+
+Distances are in metres. Set `layout` at the top level with node names mapped to `{x, y}`, or set a node's `pos: [x, y]`. A device without coordinates starts at the origin. In Studio, moving a device sets its position from the map. The AP has a default `range` of 40 m. A station may set its own `range` to limit the connection further.
+
 ## Actions
 
 A JSON array. Each action starts from a cold network (ARP caches and switch MAC tables flushed), so its
@@ -242,3 +252,10 @@ default changes without bumping `version` (and `format`).
 `enabled: false` keeps the settings but limits nothing; `addresses` are fixed secure MACs, `sticky: true` keeps learned addresses and `stickyAddresses`
 lists the ones already kept; fixed and sticky addresses together may not exceed `max`. `errdisable` is `{recovery: [cause...], interval: seconds}`
 (causes: `psecure-violation`; interval 30 to 86400, default 300): a listed cause brings its port back by itself. See `docs/errdisable.md`.
+
+
+## TFTP and flash files
+
+On a host or server, set `services.tftp.files` to a map from file name to contents. A string holds UTF-8 text, `{"size": 1536}` holds 1,536 zero bytes, and `{"hex": "ff00"}` holds two binary bytes. Set `services.tftp.enabled` to `false` to stop serving files while keeping them. Names may use letters, digits, dots, underscores and hyphens. The service uses octet mode and accepts uploads under new names.
+
+A router or switch can store the same file map under `flash`. Omit the key for the default practice image, or use an empty map for empty flash. Studio saves this map in the project alongside `startupConfig`. Use `dir flash:`, `copy`, and `delete flash:NAME` to work with it. Saving or restoring device settings leaves flash contents in place.

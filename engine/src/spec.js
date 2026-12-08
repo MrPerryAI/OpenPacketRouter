@@ -10,6 +10,7 @@
 // capacity, DHCP …) are reported as warnings, not errors, until they are registered here.
 
 import {effectiveSeqs} from "./acl.js";
+import {validFiles, fileSize, FLASH_CAPACITY} from "./files.js";
 import {Network} from "./network.js";
 import {captureStartup, hostnameOf, managementProblems, startupProblems, validHostname} from "./management.js";
 export {startupProblems} from "./management.js";
@@ -24,14 +25,17 @@ import {isBuiltinVlan, VLAN_STATES} from "./vlandb.js";
 import {DTP_MODES} from "./dtp.js";
 import {MODELS, modelNames, modelPorts, nodeModelPorts} from "./models.js";
 
+import {CHANNELS, RADIO, textBytes} from "./wireless-frames.js";
+
 export const SPEC_VERSION = 1;
 export const RESULT_FORMAT = "openpacketrouter.result/1";
 
 const KINDS = ["switch", "router", "host", "server"];
 const NODE_KEYS = {
   common: ["name", "hostname", "kind", "about", "model", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
-  switch: ["services", "ipRouting", "acl", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
-  router: ["nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "routes6", "gw6", "ra", "dad", "routes", "gw", "services", "ospf", "rip", "ripng", "ospf6", "bandwidth", "acl", "nat", "lldp", "cdp", "vrrp", "hsrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
+  switch: ["flash", "services", "ipRouting", "acl", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
+  router: ["flash", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "routes6", "gw6", "ra", "dad", "routes", "gw", "services", "ospf", "rip", "ripng", "ospf6", "bandwidth", "acl", "nat", "lldp", "cdp", "vrrp", "hsrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
+
   host: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
   server: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dad", "routes", "gw", "services", "lldp"],
 };
@@ -41,10 +45,48 @@ export const nodeKeys = kind => [...NODE_KEYS.common, ...(NODE_KEYS[kind] || [])
 /** Causes that can err-disable a port (and be listed in a node's errdisable.recovery). A feature that err-disables ports adds its cause here. */
 export const ERRDISABLE_CAUSES = ["psecure-violation", "bpduguard", "dhcp-rate-limit", "arp-inspection"];
 export function registerNodeKeys(kind, keys) { (NODE_KEYS[kind] ||= []).push(...keys); }
+registerNodeKeys("host", ["wlan", "wifi", "range", "pos"]);
 
 /** "FastEthernet0/1-FastEthernet0/24, GigabitEthernet0/1-GigabitEthernet0/2" style summary of a model's ports, for messages. */
 const portSummary = model => { const ps = modelPorts(model); return ps.length > 6 ? `${ps.length} ports, ${ps[0].name} to ${ps[ps.length - 1].name}` : ps.map(x => x.name).join(", "); };
 const isObj = x => x !== null && typeof x === "object" && !Array.isArray(x);
+function checkWireless(n, path, err) {
+  const fail = (key, message) => err(`${path}.${key}`, message);
+  const ssid = s => typeof s === "string" && textBytes(s).length >= 1 && textBytes(s).length <= 32;
+  const passphrase = s => typeof s === "string" && /^[ -~]{8,63}$/.test(s);
+  const hasRadio = nodeModelPorts(n).some(p => p.name === RADIO && p.media === "wireless");
+  if (n.kind !== "host" && ["wifi", "wlan", "range", "pos"].some(k => n[k] !== undefined))
+    return fail("kind", "Wireless settings are for hosts and access points.");
+  if (n.wlan !== undefined && n.wifi !== undefined) fail("wifi", "Choose access point settings or station settings for this radio.");
+  if (n.wlan !== undefined) {
+    if (!hasRadio || (n.model && n.model !== "AP")) fail("wlan", "An access point needs an AP radio and an Ethernet port.");
+    const w = n.wlan;
+    if (!isObj(w)) fail("wlan", "Enter an SSID, channel and security setting.");
+    else {
+      if (!ssid(w.ssid)) fail("wlan.ssid", "An SSID must be 1 to 32 bytes.");
+      if (!CHANNELS.includes(w.channel)) fail("wlan.channel", "Choose a channel from 1 to 11, 36, 40, 44 or 48.");
+      if (w.security !== "open" && !(isObj(w.security) && Object.keys(w.security).length === 1 && passphrase(w.security.wpa2psk)))
+        fail("wlan.security", "Choose open security or a WPA2 passphrase of 8 to 63 printable ASCII characters.");
+      if (w.hidden !== undefined && typeof w.hidden !== "boolean") fail("wlan.hidden", "Hidden must be true or false.");
+      if (w.vlan !== undefined && !(Number.isInteger(w.vlan) && w.vlan >= 1 && w.vlan <= 4094)) fail("wlan.vlan", "Choose a VLAN from 1 to 4094.");
+      for (const key of Object.keys(w)) if (!["ssid", "channel", "security", "hidden", "vlan"].includes(key)) fail(`wlan.${key}`, "Unknown access point setting.");
+    }
+  }
+  if (n.wifi !== undefined) {
+    if (!hasRadio || n.model === "AP") fail("wifi", "This station needs a wireless network interface.");
+    if (!isObj(n.wifi)) fail("wifi", "Enter an SSID and an optional passphrase.");
+    else {
+      if (n.wifi.ssid !== undefined && n.wifi.ssid !== "" && !ssid(n.wifi.ssid)) fail("wifi.ssid", "An SSID must be 1 to 32 bytes.");
+      if (n.wifi.psk !== undefined && typeof n.wifi.psk !== "string") fail("wifi.psk", "Enter the passphrase as text.");
+      if (n.wifi.psk !== undefined && n.wifi.ssid === undefined) fail("wifi.ssid", "Enter an SSID to use a passphrase.");
+      for (const key of Object.keys(n.wifi)) if (!["ssid", "psk"].includes(key)) fail(`wifi.${key}`, "Unknown station setting.");
+    }
+  }
+  if (hasRadio && n.media?.[RADIO] !== undefined) fail(`media.${RADIO}`, "The wireless interface has fixed media.");
+  if (n.range !== undefined && !(Number.isFinite(n.range) && n.range > 0)) fail("range", "Range must be a positive number of metres.");
+  if (n.pos !== undefined && !(Array.isArray(n.pos) && n.pos.length === 2 && n.pos.every(Number.isFinite))) fail("pos", "Enter two finite coordinates in metres.");
+}
+
 const IP_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 const isIp = s => typeof s === "string" && IP_RE.test(s) && s.split(".").every(o => +o <= 255);
 const isCidr = s => { if (typeof s !== "string") return false; const [ip, p, ...rest] = s.split("/");
@@ -490,7 +532,9 @@ export function validateSpec(spec) {
   if (!isObj(spec)) { err("$", "a spec must be a JSON object"); return {ok: false, errors, warnings}; }
   if (spec.version !== undefined && spec.version !== SPEC_VERSION)
     err("$.version", `unsupported spec version ${JSON.stringify(spec.version)} (this engine reads version ${SPEC_VERSION})`);
-  for (const k of Object.keys(spec)) if (!["version", "name", "about", "nodes", "links", "consoles"].includes(k)) warn(`$.${k}`, `unknown top-level key "${k}" (ignored)`);
+  for (const k of Object.keys(spec)) if (!["version", "name", "about", "nodes", "links", "consoles", "layout"].includes(k)) warn(`$.${k}`, `unknown top-level key "${k}" (ignored)`);
+  if (spec.layout !== undefined && (!isObj(spec.layout) || Object.values(spec.layout).some(p => !Number.isFinite(p?.x) || !Number.isFinite(p?.y))))
+    err("$.layout", "Layout entries need finite x and y coordinates.");
   if (!Array.isArray(spec.nodes)) err("$.nodes", "nodes must be an array");
   if (!Array.isArray(spec.links)) err("$.links", "links must be an array");
 
@@ -504,29 +548,36 @@ export function validateSpec(spec) {
     if (n.management !== undefined) for (const [key, msg] of managementProblems(n.management, hostnameOf(n)))
       err(`${p}.management${key ? "." + key : ""}`, msg);
     if (n.management?.logging !== undefined && n.kind !== "router" && n.kind !== "switch") err(`${p}.management.logging`, `node "${n.name}": event logging (console, buffer, syslog hosts) is for routers and switches`);
+    if (n.flash !== undefined && (!["router", "switch"].includes(n.kind) || !validFiles(n.flash) ||
+      Object.values(n.flash).reduce((total, file) => total + fileSize(file), 0) > FLASH_CAPACITY))
+      err(`${p}.flash`, "Flash must map file names to files totaling at most 64 MiB on a router or switch");
     if (n.startupConfig !== undefined) for (const [key, msg] of startupProblems(n.startupConfig, n.kind))
       err(`${p}.startupConfig${key ? "." + key : ""}`, msg);
     const dup = ifaces.has(n.name);
     if (dup) err(`${p}.name`, `duplicate node name "${n.name}"`);
     if (!KINDS.includes(n.kind)) return err(`${p}.kind`, `node "${n.name}": kind must be one of ${KINDS.join(", ")}`);
+    checkWireless(n, p, err);
     let mp = [];   // the ports of the node's hardware model (models.js): they exist from the start, cabled or not
     if (n.model !== undefined) {
       if (typeof n.model !== "string" || !MODELS[n.model]) err(`${p}.model`, `node "${n.name}": model must be one of ${modelNames().map(m => `"${m}"`).join(", ")}, not ${JSON.stringify(n.model)}`);
       else if (MODELS[n.model].kind !== n.kind) err(`${p}.model`, `node "${n.name}": model ${n.model} is a ${MODELS[n.model].kind}, and this node is a ${n.kind} (models for a ${n.kind}: ${modelNames(n.kind).join(", ") || "none"})`);
       else mp = modelPorts(n.model).map(x => x.name);
     }
-    const hasPort = pn => mp.includes(pn) || (Array.isArray(spec.links) ? spec.links : []).some(l => Array.isArray(l) && l.slice(0, 2).includes(`${n.name}:${pn}`));
+    const fixed = nodeModelPorts(n).map(port => port.name);
+    const hasPort = pn => fixed.includes(pn) || (Array.isArray(spec.links) ? spec.links : []).some(l => Array.isArray(l) && l.slice(0, 2).includes(`${n.name}:${pn}`));
     const names = [...new Set([...Object.keys(isObj(n.ifaces) ? n.ifaces : {}), ...(n.kind !== "switch" ? [...Object.keys(isObj(n.ifaces6) ? n.ifaces6 : {}), ...(Array.isArray(n.slaac) ? n.slaac.filter(x => typeof x === "string") : []), ...Object.keys(isObj(n.ra) ? n.ra : {})] : [])])];   // ifaces6 names count too
     // "eth0.10" is an 802.1Q subinterface of eth0: eth0 exists (and is what gets cabled) even if it has no address
     const subifs = new Set(n.kind === "switch" ? [] : names.filter(x => SUBIF_RE.test(x)));
     const parents = [...subifs].map(x => x.match(SUBIF_RE)[1]);
-    if (!dup) ifaces.set(n.name, {kind: n.kind, ifaces: new Set([...names.filter(x => !subifs.has(x)), ...parents, ...mp]), virtual: new Set(n.kind === "switch" ? names.filter(x => /^vlan\d+$/.test(x)) : subifs), model: mp.length ? n.model : null});
+    if (!dup) ifaces.set(n.name, {kind: n.kind, ifaces: new Set([...names.filter(x => !subifs.has(x)), ...parents, ...fixed]), virtual: new Set(n.kind === "switch" ? names.filter(x => /^vlan\d+$/.test(x)) : subifs), model: mp.length ? n.model : null});
     if (mp.length && n.kind !== "switch") for (const x of [...names.filter(x => !subifs.has(x)), ...parents]) if (!mp.includes(x))
       err(`${p}.ifaces.${x}`, `node "${n.name}": "${x}" is not a port of model ${n.model} (its ports: ${portSummary(n.model)})`);
     if (n.model === "IP-PHONE" && names.length) err(`${p}.ifaces`, `node "${n.name}": an IP phone takes no interfaces: its address always comes from DHCP in the voice VLAN it learns from the switch's CDP (engine/src/phone.js)`);
     for (const x of subifs) {
-      const vid = +x.match(SUBIF_RE)[2];
+      const [, parent, vlan] = x.match(SUBIF_RE), vid = +vlan;
       if (!(vid >= 1 && vid <= 4094)) err(`${p}.ifaces.${x}`, `node "${n.name}": subinterface ${x}: VLAN ${vid} is not 1-4094`);
+      if (mp.length && n.kind === "router" && mediaOf(n, parent) === "serial")
+        err(`${p}.ifaces.${x}`, `node "${n.name}": ${parent} is serial. VLAN subinterfaces require an Ethernet port.`);
       if (x.length > 15) warn(`${p}.ifaces.${x}`, `node "${n.name}": Linux interface names are at most 15 characters ("${x}")`);
     }
     for (const x of names) if (n.kind !== "switch" && x.includes(".") && !subifs.has(x))
@@ -834,6 +885,11 @@ export function validateSpec(spec) {
         if (n.kind !== "router" || !(Array.isArray(t) && t.length && t.every(x => typeof x === "string" && isObj(n.ifaces) && x in n.ifaces)))
           err(`${p}.services.dhcpRelayTrusted`, `node "${n.name}": dhcpRelayTrusted lists the router's own interfaces (like ["eth0"]) that accept DHCP messages carrying option 82 with giaddr 0.0.0.0`);
       }
+      const tftp = n.services?.tftp;
+      if (tftp !== undefined && (!["host", "server"].includes(n.kind) || !isObj(tftp) ||
+          Object.keys(tftp).some(k => k !== "files" && k !== "enabled") ||
+          (tftp.enabled !== undefined && tftp.enabled !== false) || (tftp.files !== undefined && !validFiles(tftp.files))))
+        err(`${p}.services.tftp`, "TFTP on a host or server takes a file list and an optional enabled: false setting");
       const excluded = n.services?.dhcpExcluded;
       if (excluded !== undefined && (!Array.isArray(excluded) || !excluded.length || !excluded.every(r =>
         Array.isArray(r) && r.length === 2 && r.every(isIp) && ipToInt(r[0]) <= ipToInt(r[1]))))
@@ -1088,6 +1144,7 @@ export function runActions(spec, actions, {trace = false} = {}) {
   const net = loadSpec(spec, {autoDhcp: !(Array.isArray(actions) && actions.some(a => a && a.do === "dhcp"))});
   const va = validateActions(actions, spec);
   if (!va.ok) throw new SpecError("actions", va.errors);
+  if (actions[0]?.at === undefined && net.wireless.stations().some(s => s.ssid)) net.run(0.2);
   dhcpWarmup(net);
   const out = [];
   // Port mirroring: the frames that leave each monitor port, in order, as "A:eth0>B:eth0 icmp 8" (validate/span compares them with tcpdump).

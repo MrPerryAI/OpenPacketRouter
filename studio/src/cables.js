@@ -4,7 +4,7 @@
 //   node.media {port: "copper"|"fiber"|"serial"}, node.clockRate {port: bps}, node.autoMdix, top-level consoles [[pc, device]].
 
 import {mediaOf as engineMediaOf} from "../../engine/src/cable.js";
-import {nodeModelPorts, shortName} from "../../engine/src/models.js";
+import {modelOf, nodeModelPorts, shortName} from "../../engine/src/models.js";
 import {portsOf} from "./ports.js";
 
 /** The palette. `media` is the port media the cable plugs into; `hint` is the one-line help under the palette. */
@@ -67,7 +67,7 @@ export function mediaProblem(cable, media, port) {
  * A switch makes ports when they are cabled (p1, p2…), so it lists p1…p8 and then an "add port" row.
  */
 export function portChoices(spec, name, cable) {
-  const n = nodeOf(spec, name), used = cabledMap(spec), need = cableInfo(cable).media || "copper", model = nodeModelPorts(n).length > 0;
+  const n = nodeOf(spec, name), used = cabledMap(spec), need = cableInfo(cable).media || "copper", model = !!modelOf(n);
   // the ports come from portsOf (ports.js): a hardware model lists ALL its fixed ports, cabled or not, with the model's media
   const listed = portsOf(n, spec).filter(r => isRealPort(r.name));
   const names = new Map(listed.map(r => [r.name, r]));
@@ -93,7 +93,7 @@ export function portChoices(spec, name, cable) {
 /** The next free port of a given media, for Auto: the first uncabled interface, else a new one. */
 export function autoPort(spec, name, media = "copper") {
   const n = nodeOf(spec, name), used = cabledMap(spec);
-  if (nodeModelPorts(n).length) {   // a hardware model has its ports: the first free one of this media, never a new one
+  if (modelOf(n)) {   // a hardware model has its ports: the first free one of this media, never a new one
     const p = nodeModelPorts(n).find(x => !used.has(`${name}:${x.name}`) && mediaOf(n, x.name) === media);
     if (!p) throw new Error(`${name} has no free ${media} port left`);
     return p.name;

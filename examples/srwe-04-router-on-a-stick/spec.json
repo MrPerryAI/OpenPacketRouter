@@ -1,0 +1,41 @@
+{
+ "version": 1,
+ "name": "Route between VLANs over one trunk",
+ "about": "Use two router subinterfaces as default gateways on a shared 802.1Q link.",
+ "nodes": [
+  {
+   "name": "SW1",
+   "kind": "switch",
+   "model": "S8"
+  },
+  {
+   "name": "R1",
+   "kind": "router",
+   "model": "R2"
+  },
+  {
+   "name": "DESK",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "OFFICE",
+   "kind": "host",
+   "model": "PC"
+  }
+ ],
+ "links": [
+  [
+   "SW1:GigabitEthernet0/1",
+   "R1:GigabitEthernet0/0"
+  ],
+  [
+   "DESK:FastEthernet0",
+   "SW1:FastEthernet0/1"
+  ],
+  [
+   "OFFICE:FastEthernet0",
+   "SW1:FastEthernet0/2"
+  ]
+ ]
+}

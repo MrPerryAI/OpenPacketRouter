@@ -1,0 +1,50 @@
+{
+ "version": 1,
+ "name": "Trace an IPv4 path through three routers",
+ "about": "Use ping to verify two-way connectivity and traceroute to identify each hop.",
+ "nodes": [
+  {
+   "name": "R1",
+   "kind": "router",
+   "model": "R2"
+  },
+  {
+   "name": "R2",
+   "kind": "router",
+   "model": "R2"
+  },
+  {
+   "name": "R3",
+   "kind": "router",
+   "model": "R2"
+  },
+  {
+   "name": "FIELD",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "RECORDS",
+   "kind": "host",
+   "model": "PC"
+  }
+ ],
+ "links": [
+  [
+   "FIELD:FastEthernet0",
+   "R1:GigabitEthernet0/0"
+  ],
+  [
+   "R1:GigabitEthernet0/1",
+   "R2:GigabitEthernet0/0"
+  ],
+  [
+   "R2:GigabitEthernet0/1",
+   "R3:GigabitEthernet0/0"
+  ],
+  [
+   "R3:GigabitEthernet0/1",
+   "RECORDS:FastEthernet0"
+  ]
+ ]
+}

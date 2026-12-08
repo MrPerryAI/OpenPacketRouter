@@ -3,6 +3,354 @@
  "about": "Machine-readable list of the example labs. Paths are relative to this file.",
  "labs": [
   {
+   "id": "ensa-01-ospf-single-area",
+   "name": "Route between sites with single-area OSPF",
+   "about": "Use OSPFv2 to exchange IPv4 routes across three routers in area 0.",
+   "group": "ENSA: OSPF",
+   "spec": "ensa-01-ospf-single-area/spec.json",
+   "actions": "ensa-01-ospf-single-area/actions.json",
+   "readme": "ensa-01-ospf-single-area/README.md",
+   "project": "ensa-01-ospf-single-area/ensa-01-ospf-single-area.opr"
+  },
+  {
+   "id": "ensa-02-ospf-tuning",
+   "name": "Tune OSPF and advertise a default route",
+   "about": "Set OSPF costs, choose a designated router and advertise a default route.",
+   "group": "ENSA: OSPF",
+   "spec": "ensa-02-ospf-tuning/spec.json",
+   "actions": "ensa-02-ospf-tuning/actions.json",
+   "readme": "ensa-02-ospf-tuning/README.md",
+   "project": "ensa-02-ospf-tuning/ensa-02-ospf-tuning.opr"
+  },
+  {
+   "id": "ensa-03-standard-acl",
+   "name": "Filter source addresses near the destination",
+   "about": "Use numbered and named access lists to enforce different source policies on two destination networks.",
+   "group": "ENSA: IPv4 access lists",
+   "spec": "ensa-03-standard-acl/spec.json",
+   "actions": "ensa-03-standard-acl/actions.json",
+   "readme": "ensa-03-standard-acl/README.md",
+   "project": "ensa-03-standard-acl/ensa-03-standard-acl.opr"
+  },
+  {
+   "id": "ensa-04-extended-acl",
+   "name": "Filter web, echo and management traffic",
+   "about": "Filter routed traffic by protocol and port and restrict remote logins with a separate line ACL.",
+   "group": "ENSA: IPv4 access lists",
+   "spec": "ensa-04-extended-acl/spec.json",
+   "actions": "ensa-04-extended-acl/actions.json",
+   "readme": "ensa-04-extended-acl/README.md",
+   "project": "ensa-04-extended-acl/ensa-04-extended-acl.opr"
+  },
+  {
+   "id": "ensa-05-static-nat",
+   "name": "Publish a server with static NAT",
+   "about": "Map one private server to a fixed outside address and test the mapping in both directions.",
+   "group": "ENSA: IPv4 address translation",
+   "spec": "ensa-05-static-nat/spec.json",
+   "actions": "ensa-05-static-nat/actions.json",
+   "readme": "ensa-05-static-nat/README.md",
+   "project": "ensa-05-static-nat/ensa-05-static-nat.opr"
+  },
+  {
+   "id": "ensa-06-pat-overload",
+   "name": "Share an outside address with PAT",
+   "about": "Use interface overload to let two inside hosts share the router's outside address.",
+   "group": "ENSA: IPv4 address translation",
+   "spec": "ensa-06-pat-overload/spec.json",
+   "actions": "ensa-06-pat-overload/actions.json",
+   "readme": "ensa-06-pat-overload/README.md",
+   "project": "ensa-06-pat-overload/ensa-06-pat-overload.opr"
+  },
+  {
+   "id": "ensa-07-ntp-and-syslog",
+   "name": "Answer time queries and collect event logs",
+   "about": "Run NTP and syslog on a management server and check timestamped router events at both ends.",
+   "group": "ENSA: Network management",
+   "spec": "ensa-07-ntp-and-syslog/spec.json",
+   "actions": "ensa-07-ntp-and-syslog/actions.json",
+   "readme": "ensa-07-ntp-and-syslog/README.md",
+   "project": "ensa-07-ntp-and-syslog/ensa-07-ntp-and-syslog.opr"
+  },
+  {
+   "id": "ensa-08-device-hardening",
+   "name": "Harden a routed office network",
+   "about": "Protect console and remote access and secure unused and host-facing switch ports.",
+   "group": "ENSA: Network management",
+   "spec": "ensa-08-device-hardening/spec.json",
+   "actions": "ensa-08-device-hardening/actions.json",
+   "readme": "ensa-08-device-hardening/README.md",
+   "project": "ensa-08-device-hardening/ensa-08-device-hardening.opr"
+  },
+  {
+   "id": "ensa-09-wan-serial-and-ospf",
+   "name": "Route between sites over a serial WAN",
+   "about": "Bring up a clocked serial link and exchange LAN routes over it with OSPF.",
+   "group": "ENSA: OSPF",
+   "spec": "ensa-09-wan-serial-and-ospf/spec.json",
+   "actions": "ensa-09-wan-serial-and-ospf/actions.json",
+   "readme": "ensa-09-wan-serial-and-ospf/README.md",
+   "project": "ensa-09-wan-serial-and-ospf/ensa-09-wan-serial-and-ospf.opr"
+  },
+  {
+   "id": "ensa-10-tftp-backup",
+   "name": "Back up a router and load an image with TFTP",
+   "about": "Copy a router's configuration to a TFTP server, bring it back, and copy an image from the server into flash.",
+   "group": "ENSA: Network management",
+   "spec": "ensa-10-tftp-backup/spec.json",
+   "actions": "ensa-10-tftp-backup/actions.json",
+   "readme": "ensa-10-tftp-backup/README.md",
+   "project": "ensa-10-tftp-backup/ensa-10-tftp-backup.opr"
+  },
+  {
+   "id": "itn-01-first-config",
+   "name": "First configuration of a switch and a router",
+   "about": "Name two devices, lock them with passwords and a banner, address them and save the result.",
+   "group": "ITN: Basic device configuration",
+   "spec": "itn-01-first-config/spec.json",
+   "actions": "itn-01-first-config/actions.json",
+   "readme": "itn-01-first-config/README.md",
+   "project": "itn-01-first-config/itn-01-first-config.opr"
+  },
+  {
+   "id": "itn-02-ssh-access",
+   "name": "Manage a router over SSH",
+   "about": "Set up a local account and use SSH to sign in to a router from a PC.",
+   "group": "ITN: Basic device configuration",
+   "spec": "itn-02-ssh-access/spec.json",
+   "actions": "itn-02-ssh-access/actions.json",
+   "readme": "itn-02-ssh-access/README.md",
+   "project": "itn-02-ssh-access/itn-02-ssh-access.opr"
+  },
+  {
+   "id": "itn-03-ipv4-addressing",
+   "name": "Connect two IPv4 LANs",
+   "about": "Configure IPv4 addresses and default gateways on two LANs connected by a router.",
+   "group": "ITN: IPv4 addressing",
+   "spec": "itn-03-ipv4-addressing/spec.json",
+   "actions": "itn-03-ipv4-addressing/actions.json",
+   "readme": "itn-03-ipv4-addressing/README.md",
+   "project": "itn-03-ipv4-addressing/itn-03-ipv4-addressing.opr"
+  },
+  {
+   "id": "itn-04-subnetting",
+   "name": "Divide a /24 into four /26 subnets",
+   "about": "Calculate four equal subnets and use three of them on a router and its attached PCs.",
+   "group": "ITN: IPv4 addressing",
+   "spec": "itn-04-subnetting/spec.json",
+   "actions": "itn-04-subnetting/actions.json",
+   "readme": "itn-04-subnetting/README.md",
+   "project": "itn-04-subnetting/itn-04-subnetting.opr"
+  },
+  {
+   "id": "itn-05-arp-and-mac",
+   "name": "Watch ARP and MAC addresses relearn",
+   "about": "Compare a PC's ARP cache with a switch's MAC table before and after sending traffic.",
+   "group": "ITN: Ethernet and ARP",
+   "spec": "itn-05-arp-and-mac/spec.json",
+   "actions": "itn-05-arp-and-mac/actions.json",
+   "readme": "itn-05-arp-and-mac/README.md",
+   "project": "itn-05-arp-and-mac/itn-05-arp-and-mac.opr"
+  },
+  {
+   "id": "itn-06-ipv6-addressing",
+   "name": "Route between two IPv6 subnets",
+   "about": "Assign IPv6 addresses, inspect link-local addresses, and ping across a router.",
+   "group": "ITN: IPv6 addressing",
+   "spec": "itn-06-ipv6-addressing/spec.json",
+   "actions": "itn-06-ipv6-addressing/actions.json",
+   "readme": "itn-06-ipv6-addressing/README.md",
+   "project": "itn-06-ipv6-addressing/itn-06-ipv6-addressing.opr"
+  },
+  {
+   "id": "itn-07-ipv6-slaac",
+   "name": "Learn an IPv6 address with SLAAC",
+   "about": "Use router advertisements to give a PC an IPv6 prefix and a default router.",
+   "group": "ITN: IPv6 addressing",
+   "spec": "itn-07-ipv6-slaac/spec.json",
+   "actions": "itn-07-ipv6-slaac/actions.json",
+   "readme": "itn-07-ipv6-slaac/README.md",
+   "project": "itn-07-ipv6-slaac/itn-07-ipv6-slaac.opr"
+  },
+  {
+   "id": "itn-08-ping-and-traceroute",
+   "name": "Trace an IPv4 path through three routers",
+   "about": "Use ping to verify two-way connectivity and traceroute to identify each hop.",
+   "group": "ITN: Network troubleshooting",
+   "spec": "itn-08-ping-and-traceroute/spec.json",
+   "actions": "itn-08-ping-and-traceroute/actions.json",
+   "readme": "itn-08-ping-and-traceroute/README.md",
+   "project": "itn-08-ping-and-traceroute/itn-08-ping-and-traceroute.opr"
+  },
+  {
+   "id": "itn-09-dns-and-dhcp-client",
+   "name": "Get an address and resolve a name",
+   "about": "Give two PCs IPv4 and DNS settings through DHCP, then look up and ping a server by name.",
+   "group": "ITN: Network services",
+   "spec": "itn-09-dns-and-dhcp-client/spec.json",
+   "actions": "itn-09-dns-and-dhcp-client/actions.json",
+   "readme": "itn-09-dns-and-dhcp-client/README.md",
+   "project": "itn-09-dns-and-dhcp-client/itn-09-dns-and-dhcp-client.opr"
+  },
+  {
+   "id": "srwe-01-switch-basics",
+   "name": "Set up a switch for remote management",
+   "about": "Configure switch ports and verify that the switch answers a PC on another subnet.",
+   "group": "SRWE: Switch configuration",
+   "spec": "srwe-01-switch-basics/spec.json",
+   "actions": "srwe-01-switch-basics/actions.json",
+   "readme": "srwe-01-switch-basics/README.md",
+   "project": "srwe-01-switch-basics/srwe-01-switch-basics.opr"
+  },
+  {
+   "id": "srwe-02-vlans",
+   "name": "Separate access ports into VLANs",
+   "about": "Assign access ports to named VLANs and test where Ethernet traffic can go.",
+   "group": "SRWE: VLANs and trunks",
+   "spec": "srwe-02-vlans/spec.json",
+   "actions": "srwe-02-vlans/actions.json",
+   "readme": "srwe-02-vlans/README.md",
+   "project": "srwe-02-vlans/srwe-02-vlans.opr"
+  },
+  {
+   "id": "srwe-03-trunks",
+   "name": "Carry two VLANs over one trunk",
+   "about": "Compare negotiated and static trunks and restrict which VLANs can cross the link.",
+   "group": "SRWE: VLANs and trunks",
+   "spec": "srwe-03-trunks/spec.json",
+   "actions": "srwe-03-trunks/actions.json",
+   "readme": "srwe-03-trunks/README.md",
+   "project": "srwe-03-trunks/srwe-03-trunks.opr"
+  },
+  {
+   "id": "srwe-04-router-on-a-stick",
+   "name": "Route between VLANs over one trunk",
+   "about": "Use two router subinterfaces as default gateways on a shared 802.1Q link.",
+   "group": "SRWE: Inter-VLAN routing",
+   "spec": "srwe-04-router-on-a-stick/spec.json",
+   "actions": "srwe-04-router-on-a-stick/actions.json",
+   "readme": "srwe-04-router-on-a-stick/README.md",
+   "project": "srwe-04-router-on-a-stick/srwe-04-router-on-a-stick.opr"
+  },
+  {
+   "id": "srwe-05-svi-intervlan",
+   "name": "Route between VLANs on a Layer 3 switch",
+   "about": "Use VLAN interfaces as default gateways for two subnets.",
+   "group": "SRWE: Inter-VLAN routing",
+   "spec": "srwe-05-svi-intervlan/spec.json",
+   "actions": "srwe-05-svi-intervlan/actions.json",
+   "readme": "srwe-05-svi-intervlan/README.md",
+   "project": "srwe-05-svi-intervlan/srwe-05-svi-intervlan.opr"
+  },
+  {
+   "id": "srwe-06-stp-root",
+   "name": "Choose the spanning-tree root",
+   "about": "Elect a root bridge and find the port that blocks a loop.",
+   "group": "SRWE: Spanning tree and EtherChannel",
+   "spec": "srwe-06-stp-root/spec.json",
+   "actions": "srwe-06-stp-root/actions.json",
+   "readme": "srwe-06-stp-root/README.md",
+   "project": "srwe-06-stp-root/srwe-06-stp-root.opr"
+  },
+  {
+   "id": "srwe-07-rapid-pvst",
+   "name": "Set per-VLAN roots and protect switch ports",
+   "about": "Choose separate Rapid PVST+ roots and configure BPDU guard and root guard.",
+   "group": "SRWE: Spanning tree and EtherChannel",
+   "spec": "srwe-07-rapid-pvst/spec.json",
+   "actions": "srwe-07-rapid-pvst/actions.json",
+   "readme": "srwe-07-rapid-pvst/README.md",
+   "project": "srwe-07-rapid-pvst/srwe-07-rapid-pvst.opr"
+  },
+  {
+   "id": "srwe-08-etherchannel",
+   "name": "Bundle two links with LACP",
+   "about": "Configure an LACP EtherChannel and verify that both member ports join.",
+   "group": "SRWE: Spanning tree and EtherChannel",
+   "spec": "srwe-08-etherchannel/spec.json",
+   "actions": "srwe-08-etherchannel/actions.json",
+   "readme": "srwe-08-etherchannel/README.md",
+   "project": "srwe-08-etherchannel/srwe-08-etherchannel.opr"
+  },
+  {
+   "id": "srwe-09-cdp-lldp",
+   "name": "Map direct neighbours with CDP and LLDP",
+   "about": "Use discovery tables to identify the device and port at the far end of a cable.",
+   "group": "SRWE: Device discovery",
+   "spec": "srwe-09-cdp-lldp/spec.json",
+   "actions": "srwe-09-cdp-lldp/actions.json",
+   "readme": "srwe-09-cdp-lldp/README.md",
+   "project": "srwe-09-cdp-lldp/srwe-09-cdp-lldp.opr"
+  },
+  {
+   "id": "srwe-10-dhcpv4-server",
+   "name": "Lease IPv4 addresses from a branch router",
+   "about": "Set aside fixed addresses and verify that two PCs receive leases from a router.",
+   "group": "SRWE: DHCPv4",
+   "spec": "srwe-10-dhcpv4-server/spec.json",
+   "actions": "srwe-10-dhcpv4-server/actions.json",
+   "readme": "srwe-10-dhcpv4-server/README.md",
+   "project": "srwe-10-dhcpv4-server/srwe-10-dhcpv4-server.opr"
+  },
+  {
+   "id": "srwe-11-dhcpv4-relay",
+   "name": "Relay DHCP to a server on another subnet",
+   "about": "Forward client DHCP requests to a server beyond the local subnet.",
+   "group": "SRWE: DHCPv4",
+   "spec": "srwe-11-dhcpv4-relay/spec.json",
+   "actions": "srwe-11-dhcpv4-relay/actions.json",
+   "readme": "srwe-11-dhcpv4-relay/README.md",
+   "project": "srwe-11-dhcpv4-relay/srwe-11-dhcpv4-relay.opr"
+  },
+  {
+   "id": "srwe-12-static-and-default-routes",
+   "name": "Set primary, backup and default routes",
+   "about": "Connect three routers with static routes and prefer a direct path over a backup.",
+   "group": "SRWE: Static routing",
+   "spec": "srwe-12-static-and-default-routes/spec.json",
+   "actions": "srwe-12-static-and-default-routes/actions.json",
+   "readme": "srwe-12-static-and-default-routes/README.md",
+   "project": "srwe-12-static-and-default-routes/srwe-12-static-and-default-routes.opr"
+  },
+  {
+   "id": "srwe-13-port-security",
+   "name": "Secure an access port with sticky MAC learning",
+   "about": "Limit an access port to one learned MAC address and recover it after a violation.",
+   "group": "SRWE: Switch security",
+   "spec": "srwe-13-port-security/spec.json",
+   "actions": "srwe-13-port-security/actions.json",
+   "readme": "srwe-13-port-security/README.md",
+   "project": "srwe-13-port-security/srwe-13-port-security.opr"
+  },
+  {
+   "id": "srwe-14-dhcp-snooping",
+   "name": "Filter DHCP replies and validate ARP",
+   "about": "Trust the authorised DHCP uplink and use its client bindings to check ARP.",
+   "group": "SRWE: Switch security",
+   "spec": "srwe-14-dhcp-snooping/spec.json",
+   "actions": "srwe-14-dhcp-snooping/actions.json",
+   "readme": "srwe-14-dhcp-snooping/README.md",
+   "project": "srwe-14-dhcp-snooping/srwe-14-dhcp-snooping.opr"
+  },
+  {
+   "id": "srwe-15-wireless-lan",
+   "name": "Join a laptop to a WPA2 wireless network",
+   "about": "Set up an access point with an SSID and a WPA2 passphrase, then connect a laptop and check that it receives an address.",
+   "group": "SRWE: Wireless LANs",
+   "spec": "srwe-15-wireless-lan/spec.json",
+   "actions": "srwe-15-wireless-lan/actions.json",
+   "readme": "srwe-15-wireless-lan/README.md",
+   "project": "srwe-15-wireless-lan/srwe-15-wireless-lan.opr"
+  },
+  {
+   "id": "tftp-backup",
+   "name": "Back up a router with TFTP",
+   "about": "Back up and restore a configuration and copy an image to flash.",
+   "spec": "tftp-backup/spec.json",
+   "actions": "tftp-backup/actions.json",
+   "readme": "tftp-backup/README.md"
+  },
+  {
    "id": "bottleneck",
    "name": "A 1 Mbit bottleneck",
    "about": "Compare two bursts in Actions. The longer one overflows the queue on the PC’s 1 Mbit/s cable.",
@@ -337,6 +685,30 @@
    "spec": "voice-vlan/spec.json",
    "actions": "voice-vlan/actions.json",
    "readme": "voice-vlan/README.md"
+  },
+  {
+   "id": "wifi-wpa2",
+   "name": "Wireless with WPA2 and DHCP",
+   "about": "Two stations try to join the same network. One gets a DHCP address from the wired server. The other has the wrong passphrase.",
+   "spec": "wifi-wpa2/spec.json",
+   "actions": "wifi-wpa2/actions.json",
+   "readme": "wifi-wpa2/README.md"
+  },
+  {
+   "id": "ap-on-vlan",
+   "name": "Access point on a VLAN",
+   "about": "An access point carries its wireless network on VLAN 20 over a trunk. Wireless clients get a DHCP address from that VLAN's pool.",
+   "spec": "ap-on-vlan/spec.json",
+   "actions": "ap-on-vlan/actions.json",
+   "readme": "ap-on-vlan/README.md"
+  },
+  {
+   "id": "home-wireless-router",
+   "name": "Home wireless router",
+   "about": "A home router with a WAN port, DHCP, NAT and a radio shares one Internet address between a wired PC and a wireless laptop.",
+   "spec": "home-wireless-router/spec.json",
+   "actions": "home-wireless-router/actions.json",
+   "readme": "home-wireless-router/README.md"
   }
  ]
 }

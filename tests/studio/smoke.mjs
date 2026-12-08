@@ -257,6 +257,7 @@ try {
 
   await page.goto(BASE + "?cold"); await page.waitForFunction(() => document.body.dataset.ready === "1");   // (the first lab is the one the page opened with: open it cold from the start, not warm and then flagged cold)
   await page.evaluate(() => { window.__oprWarmStart = false; });   // every lab opens COLD (t = 0, devices just powered on), then the check waits for it to come up and run its script
+  const indexedStart = new Set(JSON.parse(fs.readFileSync(path.join(root, "examples", "index.json"), "utf8")).labs.filter(l => l.project).map(l => l.id));
   for (const [i, lab] of (await page.evaluate(() => window.studio.S.examples.map(e => e.id))).entries()) {
     if (await page.inputValue("#examples") !== String(i)) await page.selectOption("#examples", String(i));
     await page.waitForFunction(id => window.studio.S.name === id, lab);
@@ -267,7 +268,8 @@ try {
       nodes: document.querySelectorAll("#map .node").length, cables: document.querySelectorAll("#map path.cable").length,
       specNodes: S.spec.nodes.length, specLinks: S.spec.links.length, steps: S.sim.steps.length, actions: document.querySelectorAll("#actions li[data-action]").length,
       wantActions: S.actions.length, errors: document.querySelector("#errors").hidden ? "" : document.querySelector("#errors").textContent}; });
-    check(r.nodes === r.specNodes && r.cables === r.specLinks && r.actions === r.wantActions && r.steps > 0 && (!r.errors || (lab === "cables-lab" && /^Warning: The network file has a problem at .*stays down\)$/.test(r.errors))),   // the cables lab deliberately has a wrong cable: a warning, shown
+    const blankStart = indexedStart.has(lab);   // the guided CCNA labs start cabled and unconfigured: nothing may be on the wire until the student configures it
+    check(r.nodes === r.specNodes && r.cables === r.specLinks && r.actions === r.wantActions && (r.steps > 0 || blankStart) && (!r.errors || ((lab === "cables-lab" || lab === "ensa-09-wan-serial-and-ospf") && /^Warning: The network file has a problem at .*stays down\)$/.test(r.errors))),   // the cables lab deliberately has a wrong cable: a warning, shown
       `${lab}: draws ${r.nodes} devices, ${r.cables} cables, runs ${r.actions} actions`, `${r.steps} frames${r.errors ? "; " + r.errors : ""}`);
     const q = await page.evaluate(() => { const st = window.studio.S.sim.steps; const filt = [...document.querySelectorAll("#filters input[data-kind]")].map(x => x.dataset.kind);
       return {badDesc: st.filter(x => /undefined|NaN|\[object|\?\?/.test(x.desc || "")).map(x => x.desc).slice(0, 2), noDesc: st.filter(x => !x.desc).length,
@@ -600,6 +602,53 @@ try {
   const pc2 = await winOf("PC2");
   check(await pc2.getByRole("button", {name: "Terminal"}).getAttribute("aria-disabled") === "true" && /console cable/.test(await pc2.getByRole("button", {name: "Terminal"}).getAttribute("title")), "Terminal is disabled with a tooltip when the PC has no console cable");
   await pc2.getByRole("button", {name: "Close PC2"}).click();
+  await page.goto(BASE + "?lab=wifi-wpa2"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await page.evaluate(() => window.studio.advance(4));
+  const guest = await winOf("Guest");
+  await guest.getByRole("button", {name: "Wireless", exact: true}).click();
+  check(await guest.getByRole("status").filter({hasText: "Wrong passphrase"}).count() === 1 &&
+    await guest.getByRole("button", {name: "Classroom Wi-Fi", exact: true}).count() === 1, "Wireless lists the network and explains a wrong passphrase");
+  await guest.getByLabel("Passphrase").fill("classroom-26");
+  await guest.getByRole("button", {name: "Connect", exact: true}).click();
+  await page.evaluate(() => window.studio.advance(0.25));
+  check(await guest.getByRole("status").filter({hasText: "Connected"}).count() === 1 &&
+    await page.locator("#map .wireless-link:not(.down)").count() === 2, "Guest can join from the Wireless tool and both links show as connected");
+  await guest.getByRole("button", {name: "Close Guest"}).click();
+  await page.evaluate(() => window.studio.select("AP1"));
+  check(await page.locator("#map .wireless-range").count() === 1, "The map shows range for the selected AP");
+  await page.evaluate(() => window.studio.moveNode("Guest", {x: 750, y: 490}));
+  check(await page.locator('#map .wireless-link.down[aria-label*="Guest"]').count() === 1, "Moving Guest out of range changes the link state");
+  await page.goto(BASE + "?lab=srwe-15-wireless-lan"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  check(await page.evaluate(() => { const p = window.studio.S.pos; return Math.hypot(p.AP1.x - p.LT1.x, p.AP1.y - p.LT1.y) / 4 < 40; }), "the wireless CCNA lab opens with the laptop inside the access point's range");
+  await page.goto(BASE + "?lab=ap-on-vlan"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await page.evaluate(() => window.studio.advance(8));
+  check(await page.locator("#map .wireless-link:not(.down)").count() === 1 && await page.evaluate(() => (window.studio.liveNetwork().nodes.get("Laptop").ifaces.Wlan0.ip || "").startsWith("10.0.20.")), "AP on a VLAN: Laptop joins Staff and gets a VLAN 20 address");
+  await page.goto(BASE); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await page.click('[data-add="homerouter"]');
+  check(await page.evaluate(() => ["WRT1", "WRT1-LAN", "WRT1-AP"].every(n => window.studio.S.spec.nodes.some(x => x.name === n)) && window.studio.S.spec.links.length >= 2), "+ Home router adds a router, a LAN switch and an access point");
+  await page.evaluate(() => window.studio.openDeviceWindow("WRT1", "Setup"));
+  const wrt = page.getByRole("dialog", {name: "WRT1 device window"});
+  await wrt.getByLabel("Network name (SSID)").fill("Flat 2"); await wrt.getByLabel("Security").selectOption("wpa2"); await wrt.getByLabel("Passphrase").fill("flat-two-wifi");
+  await wrt.getByLabel("Router address and prefix").fill("10.5.5.1/24"); await wrt.getByLabel("First address").fill("10.5.5.50"); await wrt.getByLabel("Last address").fill("10.5.5.80");
+  await wrt.getByRole("button", {name: "Save settings"}).click();
+  check(await wrt.getByRole("status").filter({hasText: "Settings saved"}).count() === 1 && await page.evaluate(() => { const n = window.studio.S.spec.nodes; return n.find(x => x.name === "WRT1-AP").wlan.ssid === "Flat 2" && n.find(x => x.name === "WRT1").ifaces["GigabitEthernet0/1"] === "10.5.5.1/24"; }), "the home router Setup page changes the LAN address, DHCP range and wireless network");
+  await wrt.getByLabel("First address").fill("192.168.9.50"); await wrt.getByRole("button", {name: "Save settings"}).click();
+  check(await wrt.getByRole("alert").count() === 1, "a DHCP range outside the LAN is refused with a message");
+  // new wireless devices from the palette, and the access point's settings tab
+  await page.goto(BASE); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await page.selectOption('select[data-model="host"]', "AP"); await page.evaluate(() => window.studio.addDevice("host"));
+  await page.selectOption('select[data-model="host"]', "WLAPTOP"); await page.evaluate(() => window.studio.addDevice("host"));
+  const newAp = await page.evaluate(() => window.studio.S.spec.nodes.find(n => n.model === "AP")), newSta = await page.evaluate(() => window.studio.S.spec.nodes.find(n => n.model === "WLAPTOP"));
+  check(newAp?.wlan?.security === "open" && newSta?.wifi && newSta.ifaces?.Wlan0 === "dhcp", "the Host model menu adds an access point with an open SSID and a wireless laptop on DHCP", JSON.stringify([newAp, newSta]));
+  await page.evaluate(n => window.studio.openDeviceWindow(n, "Wireless"), newAp.name);
+  const apWin = page.getByRole("dialog", {name: newAp.name + " device window"});
+  await apWin.getByLabel("SSID").fill("Office"); await apWin.getByLabel("Channel").selectOption("11");
+  await apWin.getByLabel("Security").selectOption("wpa2"); await apWin.getByLabel("Passphrase").fill("office-pass-1"); await apWin.getByLabel("VLAN").fill("20");
+  await apWin.getByRole("button", {name: "Apply", exact: true}).click();
+  const apSpec = await page.evaluate(n => window.studio.S.spec.nodes.find(x => x.name === n).wlan, newAp.name);
+  check(JSON.stringify(apSpec) === JSON.stringify({ssid: "Office", channel: 11, security: {wpa2psk: "office-pass-1"}, vlan: 20}), "the access point's Wireless tab sets SSID, channel, WPA2 passphrase and VLAN", JSON.stringify(apSpec));
+  await apWin.getByLabel("Passphrase").fill("short"); await apWin.getByRole("button", {name: "Apply", exact: true}).click();
+  check(await page.evaluate(n => window.studio.S.spec.nodes.find(x => x.name === n).wlan.security.wpa2psk, newAp.name) === "office-pass-1", "a passphrase that is too short is not applied");
   // engine labs: a wrong cable shows red port lights with the engine's reason; the serial line is drawn with its DCE mark
   await page.goto(BASE + "?lab=cables-lab"); await page.waitForFunction(() => document.body.dataset.ready === "1");
   check(await page.$$eval(".port-dot.fault", d => d.length) === 2 && /wrong cable: .*needs straight-through/.test(await page.$eval(".port-dot.fault title", t => t.textContent)), "a link down for a wrong cable has red port lights with the engine's reason");
@@ -1561,6 +1610,20 @@ try {
   check(/eth0/.test(pr) && /Reply from|answered/.test(pr) && /10\.0\.0\.1/.test(pr), "Desktop: Command Prompt routes ipconfig, ping and tracert to the device CLI", pr.replace(/\s+/g, " ").slice(-90));
   await fxShot("desktop-command-prompt.png");
   await closeWin("PC1");
+  // PC Command Prompt: ssh opens a remote session on the router, with a masked password, and Back returns to the prompt
+  await fxLab("device-security");
+  await page.evaluate(() => window.studio.configureDevice("SW1", ["username student secret remote-lab", "ip domain-name lab.test", "crypto key generate rsa", "ip ssh version 2", "line vty 0 4", "login local", "transport input ssh"]));
+  w = await fxWin("PC1");
+  await w.getByRole("tab", {name: "Desktop"}).click();
+  await w.getByRole("button", {name: "Command Prompt"}).click();
+  await w.getByLabel("Prompt command").fill("ssh -l student 192.0.2.2"); await w.getByLabel("Prompt command").press("Enter");
+  check(await w.getByLabel("CLI command").getAttribute("type") === "password", "Desktop: ssh at the Command Prompt asks for a masked password", (await w.locator(".dw-terminal").last().innerText()).slice(-200));
+  await w.getByLabel("CLI command").fill("remote-lab"); await w.getByLabel("CLI command").press("Enter");
+  check(/SW1>/.test(await w.locator(".dw-terminal b").last().innerText()), "Desktop: after the password the Command Prompt holds the router's session");
+  await w.getByRole("button", {name: "Back to Command Prompt"}).click();
+  check(await w.getByLabel("Prompt command").count() === 1, "Desktop: Back to Command Prompt leaves the remote session");
+  await closeWin("PC1");
+  await fxLab("dhcp-router");
   await page.evaluate(() => { const s = JSON.parse(JSON.stringify(window.studio.S.spec)); const sv = s.nodes.find(n => n.name === "WEB"); sv.services = {...sv.services, tcp: {"8080": "http"}, http: {"/": "web on 8080\n"}}; window.studio.load(s); });
   w = await fxWin("PC1");
   await w.getByRole("tab", {name: "Desktop"}).click(); await w.getByRole("button", {name: "Web Browser"}).click();
@@ -1572,6 +1635,15 @@ try {
   const hostPage = await w.locator(".dw-page").innerText();
   check(/HTTP 200/.test(hostPage) && /www\.school\.lan is 10\.1\.0\.53/.test(hostPage) && /web on 8080/.test(hostPage), "Desktop: a host name is resolved by a real DNS query (nslookup) and the page is fetched", hostPage.replace(/\s+/g, " ").slice(0, 120));
   await fxShot("desktop-browser-hostname.png");
+  await closeWin("PC1");
+  // an HTML page is drawn, not shown as text, and a script in it does not run
+  await page.evaluate(() => { const s = JSON.parse(JSON.stringify(window.studio.S.spec)); const sv = s.nodes.find(n => n.name === "WEB"); sv.services.http = {"/": "<h1>Welcome</h1><p>Class server</p>"}; window.studio.load(s); });
+  w = await fxWin("PC1");
+  await w.getByRole("tab", {name: "Desktop"}).click(); await w.getByRole("button", {name: "Web Browser"}).click();
+  await w.getByLabel("Address", {exact: true}).fill("http://10.1.0.53:8080/");
+  await w.getByRole("button", {name: "Fetch"}).click();
+  const frame = w.frameLocator("iframe.dw-render");
+  check(/Welcome/.test(await frame.locator("h1").innerText()) && await page.locator("iframe.dw-render").getAttribute("sandbox") === "", "Desktop: an HTML page is rendered in a frame that runs no scripts");
   await closeWin("PC1");
 
   // Simulation authoring

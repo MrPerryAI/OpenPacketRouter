@@ -175,6 +175,8 @@ def kernel_run(name):
         for s in steps:
             if "wait" in s:
                 clock += s["wait"]; time.sleep(max(0.0, k.t0 + clock - time.time()))
+            elif "until" in s:   # an absolute time: the steps after a ping must not drift by how long the ping took
+                clock = max(clock, s["until"]); time.sleep(max(0.0, k.t0 + clock - time.time()))
             elif "linkDown" in s: k.link(s["linkDown"], False)
             elif "linkUp" in s: k.link(s["linkUp"], True)
             elif "ping" in s:

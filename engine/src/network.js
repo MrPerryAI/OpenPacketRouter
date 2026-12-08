@@ -29,6 +29,7 @@ import {L2Guard} from "./l2guard.js";
 import {Channel, LACP_MAC} from "./lacp.js";
 import {dhcpPort67, startDhcpClients, dhcpClientFrame, dhcpLinkChange} from "./dhcp.js";
 import {tcpInput, tcpIcmpError} from "./tcp.js";
+import {TFTP_PORT, tftpEnabled, tftpServerRequest} from "./tftp.js";
 import {BROADCAST_MAC, ipToInt, intToIp, parseCidr, inSubnet, macFor} from "./addr.js";
 import {shape, lineRate, parseRate, Police, lossModel} from "./link.js";
 import {analyzeCable, mediaOf, FIBER_SHAPE, SERIAL_QUEUE} from "./cable.js";
@@ -48,6 +49,7 @@ import {Dtp, portConfig} from "./dtp.js";
 import {Cdp, cdpConfig} from "./cdp.js";
 import {attachManagement, bootSpec, captureStartup, factoryNode, withFactoryDefaults} from "./management.js";
 import {Ip6} from "./ipv6.js";
+import {Wireless} from "./wireless.js";
 import {phoneClass, PHONE_MODEL} from "./phone.js";
 
 class Heap {
@@ -357,6 +359,9 @@ export class IpNode extends Device {
     this.arp = new Map();              // ip -> {mac, iface}
     this.pending = new Map();          // next-hop ip -> {iface, frames: [ip packets], tries}
     this.nextPort = 33000;
+    this.udpHandlers = new Map();
+    this.tftpTransfers = new Map();
+    this.tftpWrites = new Set();
     this.sockets = new Set();         // UDP ports a client app has open (no "port unreachable" for these)
     this.ospf = ospf ? new Ospf(this, ospf) : null;   // OSPFv2 (ospf.js)
     this.rip = rip ? new Rip(this, rip) : null;   // RIPv2 (rip.js)
@@ -414,6 +419,7 @@ export class IpNode extends Device {
     if (i.routedOf) return i.routedOf.ifaces[ifname] ? i.routedOf.send(ifname, f) : undefined;   // a routed port with no cable yet has nowhere to send
     if (i.parent) return super.send(i.parent, {...f, vlan: i.vid});
     if (i.serial) return this.serialOut(i, f);
+    if (i.media === "wireless") return this.net.wireless.send(this, f);
     super.send(ifname, f);
   }
   /** A serial interface (a teaching model: Linux has no HDLC on veth): only IPv4 goes out, wrapped in the interface's framing, with no MAC and no ARP.
@@ -435,6 +441,7 @@ export class IpNode extends Device {
     if (i.routedOf) { const p = i.routedOf.ifaces[i.name]; return !!p?.link && p.link.up !== false && !i.routedOf.blocked.has(i.name); }
     if (i.svi) return i.svi.bridgePorts().some(p => i.svi.ifaces[p].link?.up && i.svi._fwd(p, i.vid) && i.svi.vcfg(p).member.has(i.vid));
     const port = i.parent ? this.ifaces[i.parent] : i;
+    if (port.media === "wireless") return this.net.wireless.up(this);
     return port.link ? port.link.up !== false : !port.fixed;   // a fixed (model) port with no cable has no carrier; a dynamic interface with no cable counts as up, as it always did
   }
   /** Static candidates whose exit interface is up. Next-hop routes also require a connected subnet to the gateway. */
@@ -479,6 +486,7 @@ export class IpNode extends Device {
   }
 
   receive(ifname, f) {
+    if (this.net.wireless.wired(this, ifname, f)) return;
     if (f.type === "hdlc" || f.type === "ppp") {   // a serial frame: no NIC filter (there is no MAC), unwrap and hand the IP packet up
       const i = this.ifaces[ifname];
       if (!i.serial || i.serial.encap !== f.type) { this.log("serial-drop", `${describe(f)}: ${ifname} speaks ${i.serial ? i.serial.encap.toUpperCase() : "Ethernet"}, dropped`); return; }
@@ -577,6 +585,8 @@ export class IpNode extends Device {
     if (p.proto === "ospf") { if (this.ospf) this.ospf.receive(ifname, p); return; }
     if (p.proto === "tcp") return tcpInput(this, p);
     if (p.proto === "udp") {
+      const handler = this.udpHandlers.get(p.udp.dport);
+      if (handler) return handler(p.udp.payload, p);
       if (this.sockets.has(p.udp.dport)) return;   // an app is waiting on this port
       if (p.udp.dport === RIP_PORT && this.rip) return this.rip.receive(ifname, p);
       const svc = this.udpService(p.udp.dport);
@@ -587,6 +597,7 @@ export class IpNode extends Device {
     }
   }
   udpService(port) {
+    if (port === TFTP_PORT && tftpEnabled(this.services.tftp)) return (_, ip) => { if (this.owns(ip.dst)) tftpServerRequest(this, ip); };
     if (port === 67 && (this.services.dhcp || this.services.dhcpRelay)) return dhcpPort67(this);
     if (port === 53 && this.services.dns) return payload => { const a = this.dnsAnswer(payload.q);
       this.log("dns", `query ${payload.q} → ${a ?? "not found"}`); return {q: payload.q, a}; };
@@ -662,6 +673,7 @@ const Phone = phoneClass(IpNode);   // phone.js
 export class Network {
   constructor() {
     this.nodes = new Map(); this.links = []; this.consoles = []; this.time = 0; this.q = new Heap(); this.seq = 0; this.macN = 0;
+    this.wireless = new Wireless(this);
     this.live = 0; this.started = false; this.counters = new Map(); this.trace = []; this.traceLimit = 50000; this.events = 0; this.listeners = new Set(); this.taps = new Set();
   }
   /** this.consoles: [{from, to}], the spec's console cables (they carry no frames) */
@@ -678,6 +690,7 @@ export class Network {
   link(aRef, bRef, {delay = 0.001} = {}) {
     const end = ref => { const [n, i] = ref.split(":"); const node = this.node(n);
       const iface = node.ifaces[i] || (node.kind === "switch" ? node.addIface(i) : null);
+      if (iface?.media === "wireless") throw new Error("A wireless interface cannot take a cable");
       if (!iface) throw new Error(`${n} has no interface ${i}`); if (iface.link) throw new Error(`${ref} is already cabled`); return iface; };
     const a = end(aRef), b = end(bRef);
     // cable: what the spec says ("auto" by default); media: copper | fiber | serial; reason: why the link is down from the start (wrong cable, serial line protocol), else null; serial/speed: cable.js
@@ -743,7 +756,7 @@ export class Network {
     if (!daemon) this.live++;
     this.q.push({t: this.time + dt, seq: ++this.seq, fn, daemon, owner: this.timerOwner});
   }
-  _start() { if (this.started) return; this.started = true; for (const n of this.nodes.values()) this._forDevice(n, () => n.start()); }
+  _start() { if (this.started) return; this.started = true; for (const n of this.nodes.values()) this._forDevice(n, () => n.start()); this.wireless.refresh(); }
 
   _local(node, p) { for (const fn of this.listeners) fn(node, p); }
   log(node, event, detail) { if (this.trace.length < this.traceLimit) this.trace.push({t: this.time, node, event, detail}); if (this.logbus) this.logbus.onTrace(node, event, detail); }
@@ -797,6 +810,7 @@ export class Network {
       this.setLink(`${name}:${iface.name}`, false);
       if (wasUp) this.log(name, "link-down", `${iface.name} lost carrier for reload`);
     }
+    this.wireless.suspend(old);
     this.run(this.time + 1);
     old.retired = true;
     if (old.l3) old.l3.retired = true;
@@ -834,6 +848,7 @@ export class Network {
       if (peer.node !== old && peer.serial && planned[other].serial) Object.assign(peer.serial, planned[other].serial);
     }
     this.spec = boot;
+    this.wireless.sync(boot);
     this.consoles = template.consoles;
     this._forDevice(next, () => next.start());
     for (const iface of links) if (up.delete(iface.link.id)) {
@@ -899,7 +914,11 @@ export class Network {
       if (n.kind === "switch") { if (d.channels.has(name)) d.blocked.add(name); else if (d.l3?.ifaces[name]) d.l3.ifaces[name].adminDown = true; }
       else if (d.ifaces[name]) d.ifaces[name].adminDown = true;
     }
+    // a switch port that is shut down (`blocked`) loses its carrier on both ends, as `ip link set down` does: the neighbour sees the cable go down, spanning tree
+    // and LACP stop on it, and no BPDU or LACPDU crosses (the port was bridging nothing but still talking before)
+    for (const n of spec.nodes) if (n.kind === "switch") for (const port of n.blocked || []) { const i = net.node(n.name).ifaces[port]; if (i) i.adminDown = true; }
     net.syncAdmin();
+    net.wireless.sync(spec);
     return net;
   }
 }

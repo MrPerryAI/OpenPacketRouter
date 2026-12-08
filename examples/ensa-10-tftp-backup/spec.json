@@ -1,0 +1,23 @@
+{
+ "version": 1,
+ "name": "Back up a router and load an image with TFTP",
+ "about": "Copy a router's configuration to a TFTP server, bring it back, and copy an image from the server into flash.",
+ "nodes": [
+  {
+   "name": "SITE",
+   "kind": "router",
+   "model": "R2"
+  },
+  {
+   "name": "BACKUP",
+   "kind": "server",
+   "model": "SERVER"
+  }
+ ],
+ "links": [
+  [
+   "SITE:GigabitEthernet0/0",
+   "BACKUP:GigabitEthernet0"
+  ]
+ ]
+}

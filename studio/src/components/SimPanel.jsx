@@ -213,7 +213,7 @@ function StepDetail({S}) {
       {other.length > 0 && <details className="more"><summary>{other.length} note{other.length === 1 ? "" : "s"} from other devices</summary><ul>{other.map((e, i) => <li key={i}><b>{e.node}</b> {e.detail}</li>)}</ul></details>}
     </div>
     <div className="sd-sec"><h4>Out</h4>
-      <p className="out">Frame on cable <b>{st.from}</b>:{st.fromIf} → <b>{st.to}</b>:{st.toIf}{st.vlan ? ` (VLAN ${st.vlan})` : ""}</p>
+      <p className="out">{st.kind === "802.11" ? "Wireless frame" : "Frame on cable"} <b>{st.from}</b>:{st.fromIf} → <b>{st.to}</b>{st.toIf ? `:${st.toIf}` : ""}{st.vlan ? ` (VLAN ${st.vlan})` : ""}</p>
       <p className="desc">{st.desc}{st.lost && <b className="lostmark"> · Lost on arrival</b>}</p>
     </div>
   </div>;

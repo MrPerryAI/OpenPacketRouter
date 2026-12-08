@@ -1,0 +1,59 @@
+{
+ "version": 1,
+ "name": "Filter source addresses near the destination",
+ "about": "Use numbered and named access lists to enforce different source policies on two destination networks.",
+ "nodes": [
+  {
+   "name": "R1",
+   "kind": "router",
+   "model": "R4"
+  },
+  {
+   "name": "SW",
+   "kind": "switch",
+   "model": "S8"
+  },
+  {
+   "name": "STAFF",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "GUEST",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "RECORDS",
+   "kind": "server",
+   "model": "SERVER"
+  },
+  {
+   "name": "HELP",
+   "kind": "server",
+   "model": "SERVER"
+  }
+ ],
+ "links": [
+  [
+   "STAFF:FastEthernet0",
+   "SW:FastEthernet0/1"
+  ],
+  [
+   "GUEST:FastEthernet0",
+   "SW:FastEthernet0/2"
+  ],
+  [
+   "SW:GigabitEthernet0/1",
+   "R1:GigabitEthernet0/0"
+  ],
+  [
+   "R1:GigabitEthernet0/1",
+   "RECORDS:GigabitEthernet0"
+  ],
+  [
+   "R1:GigabitEthernet0/2",
+   "HELP:GigabitEthernet0"
+  ]
+ ]
+}

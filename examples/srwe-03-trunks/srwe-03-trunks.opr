@@ -1,0 +1,90 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Carry two VLANs over one trunk",
+    "about": "Compare negotiated and static trunks and restrict which VLANs can cross the link.",
+    "nodes": [
+      {
+        "name": "LOWER",
+        "kind": "switch",
+        "model": "S8"
+      },
+      {
+        "name": "UPPER",
+        "kind": "switch",
+        "model": "S8"
+      },
+      {
+        "name": "REC1",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "REC2",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "FILE1",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "FILE2",
+        "kind": "host",
+        "model": "PC"
+      }
+    ],
+    "links": [
+      [
+        "LOWER:GigabitEthernet0/1",
+        "UPPER:GigabitEthernet0/1"
+      ],
+      [
+        "REC1:FastEthernet0",
+        "LOWER:FastEthernet0/1"
+      ],
+      [
+        "REC2:FastEthernet0",
+        "UPPER:FastEthernet0/1"
+      ],
+      [
+        "FILE1:FastEthernet0",
+        "LOWER:FastEthernet0/2"
+      ],
+      [
+        "FILE2:FastEthernet0",
+        "UPPER:FastEthernet0/2"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "LOWER": {
+      "x": 461,
+      "y": 195
+    },
+    "UPPER": {
+      "x": 461,
+      "y": 365
+    },
+    "REC1": {
+      "x": 611,
+      "y": 70
+    },
+    "REC2": {
+      "x": 611,
+      "y": 490
+    },
+    "FILE1": {
+      "x": 289,
+      "y": 102
+    },
+    "FILE2": {
+      "x": 289,
+      "y": 458
+    }
+  }
+}

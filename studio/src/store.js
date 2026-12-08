@@ -10,8 +10,10 @@ import {wrapText} from "../../cli/src/pager.js";
 import {engineBackend, shutdownLinks} from "../../cli/src/backends/engine.js";
 import {Live} from "./live/project.js";
 import {canPause} from "../../engine/src/pdu.js";
+import {radioLayout} from "./wireless.js";
 import {autoLayout} from "./layout.js";
 import * as ed from "./editor.js";
+import {newHomeRouter, applySetup, homeRouterParts} from "./homeRouter.js";
 import {EXAMPLES} from "./examples.js";
 import {renderGuide} from "./guide.js";
 import {validatedAgainst} from "./validated.js";
@@ -76,24 +78,25 @@ async function exampleList() {
   try {
     const idx = await fetchJson(new URL("index.json", dataBase()));
     if (Array.isArray(idx.labs)) return idx.labs.map(l => ({id: l.id, title: l.name || l.id,
-      spec: new URL(l.spec, dataBase()).href, actions: l.actions && new URL(l.actions, dataBase()).href}));
+      group: l.group, spec: new URL(l.spec, dataBase()).href, actions: l.actions && new URL(l.actions, dataBase()).href, project: l.project && new URL(l.project, dataBase()).href}));
   } catch { /* not there yet */ }
   return EXAMPLES.map(e => ({...e, spec: new URL(`${e.id}/spec.json`, dataBase()).href, actions: new URL(`${e.id}/actions.json`, dataBase()).href}));
 }
 
 async function loadExample(ex, index, initial = false) {
   const request = ++replacementRequest;
-  let spec, actions;
+  let spec, actions, layout;
   try {
     spec = await fetchJson(ex.spec);
     actions = ex.actions ? await fetchJson(ex.actions).catch(() => []) : [];
+    layout = ex.project ? (await fetchJson(ex.project).catch(() => null))?.layout : undefined;   // a lab's start project places its devices (wireless labs need the radios in range)
   } catch (error) {
     if (request === replacementRequest) throw error;
     return;
   }
   if (request !== replacementRequest) return;
   const open = () => {
-    if (!load(spec, actions, ex.id, {id: `lab:${ex.id}`, labValue: String(index), keepHash: initial})) return;
+    if (!load(spec, actions, ex.id, {id: `lab:${ex.id}`, layout: validLayout(layout, spec) ? layout : undefined, labValue: String(index), keepHash: initial})) return;
     return showGuide(ex, spec, loadRevision);
   };
   return initial ? open() : replaceProject("Open example", open);
@@ -429,7 +432,7 @@ function abortRebuiltProbes() {
 /** Start the project's network from the spec and schedule its scripted actions from the beginning. */
 function rebuildLive(actions = state.actions) {
   stop();
-  try { live.build(state.spec, actions, state.cut, {warm: warmStart()}); }
+  try { live.build(state.spec, actions, state.cut, {warm: warmStart(), layout: radioLayout(state.pos)}); }
   catch (e) { showErrors([String(e.message || e)]); return false; }
   abortRebuiltProbes();   // any console probe belonged to the old network
   live.setScript(actions);
@@ -443,7 +446,7 @@ function rebuildLive(actions = state.actions) {
 /** Make the running network match the project (a configuration edit, a cable cut or restored). The network is not rebuilt unless its shape changed. */
 export function rerun(record = true) {
   let r;
-  try { live.setScript(state.actions); r = live.reconcile(state.spec, state.cut); }
+  try { live.setLayout(radioLayout(state.pos)); live.setScript(state.actions); r = live.reconcile(state.spec, state.cut); }
   catch (e) { showErrors([String(e.message || e)]); return; }
   if (r.rebuilt) {
     abortRebuiltProbes();
@@ -555,7 +558,9 @@ export function select(name) { set({selected: state.selected === name ? null : n
 export const clearSelection = () => set({selected: null});
 
 export function moveNode(name, p, save = true) {
-  set({pos: {...state.pos, [name]: p}}); if (save) saveLayout();
+  set({pos: {...state.pos, [name]: p}});
+  live.setLayout(radioLayout(state.pos));
+  if (save) saveLayout();
 }
 
 /** Apply an edited spec if the spec validator accepts it; otherwise show why and change nothing. Actions that no longer fit are dropped. */
@@ -639,6 +644,27 @@ export function addDevice(kind, model = state.models[kind], at = null) {
     return name;
   }
   set({pos: oldPos}); return null;
+}
+
+/** A home wireless router: a router, a four-socket switch and an access point placed side by side (studio/src/homeRouter.js). */
+export function addHomeRouter(at = null) {
+  if (!state.spec) return null;
+  const used = new Set(state.spec.nodes.map(n => n.name));
+  let i = 1; while (Object.values(homeRouterParts("WRT" + i)).some(n => used.has(n))) i++;
+  const name = "WRT" + i, part = newHomeRouter(name), p = homeRouterParts(name), base = at ? {x: Math.round(at.x), y: Math.round(at.y)} : freeSpot();
+  const oldPos = state.pos;
+  set({pos: {...state.pos, [p.router]: base, [p.lan]: {x: base.x + 120, y: base.y}, [p.ap]: {x: base.x + 120, y: base.y - 90}}});
+  if (edit({...state.spec, nodes: [...state.spec.nodes, ...part.nodes], links: [...state.spec.links, ...part.links]}, state.actions, true)) {
+    set({selected: name, cableMsg: `${name} placed: WAN port GigabitEthernet0/0, LAN sockets on ${p.lan}.`});
+    return name;
+  }
+  set({pos: oldPos}); return null;
+}
+/** Apply the home router setup page. Returns an error message, or "" when the settings were applied. */
+export function setHomeRouterSetup(name, setup) {
+  const next = applySetup(state.spec, name, setup), v = validateSpec(next);
+  if (!v.ok) return networkProblem(v.errors[0]);
+  return edit(next, state.actions, true) ? "" : "These settings were not accepted.";
 }
 
 function applyDelete(spec, actions, label) {
@@ -796,6 +822,7 @@ const backend = engineBackend({
   setCut(c) { set({cut: new Set(c)}); try { live.reconcile(state.spec, state.cut); } catch { /* shown by the next rerun */ } },   // a shutdown is not a cut: it is saved in the spec (spec.shutdown) and drawn from there
   /** The console, the Config tab, the inspector and the Desktop all read and write this one network. */
   network: () => live.net,
+  onFileTransfer: () => live.publish(),
   /** Simulation mode: a console ping or traceroute does not block. Each echo request is put on the paused network like Add PDU (one action each, as the blocking path adds one per request);
    *  its answer or timeout reaches `onEnd` as the learner steps Forward or the clock runs, and the console prints it then. */
   streaming: () => state.mode === "sim" && !!live.net,
@@ -922,7 +949,7 @@ export function servicesOf(name) {
   const relay = {};
   for (const [iface, r] of Object.entries(M.relayInterfaces(m))) if ((r.config["helper-address"] || []).length) relay[iface] = [...r.config["helper-address"]];
   return {pools, excluded: (s.dhcpExcluded || []).map(x => [...x]), dnsOn: !!(s.dns && s.dns.enabled), hosts: {...((s.dns && s.dns.hosts) || {})}, tcp: {...(s.tcp || {})},
-    http: {...(s.http || {})}, ntp: s.ntp || 0, syslog: !!s.syslog, relay};
+    http: {...(s.http || {})}, tftp: s.tftp, ntp: s.ntp || 0, syslog: !!s.syslog, relay};
 }
 
 function disposeConsole(c) {

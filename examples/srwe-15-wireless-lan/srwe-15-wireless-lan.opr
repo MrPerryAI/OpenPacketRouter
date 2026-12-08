@@ -1,0 +1,60 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Join a laptop to a WPA2 wireless network",
+    "about": "Set up an access point with an SSID and a WPA2 passphrase, then connect a laptop and check that it receives an address.",
+    "nodes": [
+      {
+        "name": "R1",
+        "kind": "router",
+        "model": "R2"
+      },
+      {
+        "name": "SW1",
+        "kind": "switch",
+        "model": "S8"
+      },
+      {
+        "name": "AP1",
+        "kind": "host",
+        "model": "AP"
+      },
+      {
+        "name": "LT1",
+        "kind": "host",
+        "model": "WLAPTOP"
+      }
+    ],
+    "links": [
+      [
+        "R1:GigabitEthernet0/0",
+        "SW1:GigabitEthernet0/1"
+      ],
+      [
+        "AP1:Ethernet0",
+        "SW1:FastEthernet0/1"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "R1": {
+      "x": 120,
+      "y": 200
+    },
+    "SW1": {
+      "x": 330,
+      "y": 200
+    },
+    "AP1": {
+      "x": 540,
+      "y": 200
+    },
+    "LT1": {
+      "x": 600,
+      "y": 300
+    }
+  }
+}

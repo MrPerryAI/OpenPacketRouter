@@ -1,0 +1,32 @@
+{
+ "version": 1,
+ "name": "Map direct neighbours with CDP and LLDP",
+ "about": "Use discovery tables to identify the device and port at the far end of a cable.",
+ "nodes": [
+  {
+   "name": "EDGE",
+   "kind": "router",
+   "model": "R2"
+  },
+  {
+   "name": "WAN",
+   "kind": "router",
+   "model": "R2"
+  },
+  {
+   "name": "SW1",
+   "kind": "switch",
+   "model": "S8"
+  }
+ ],
+ "links": [
+  [
+   "EDGE:GigabitEthernet0/0",
+   "SW1:GigabitEthernet0/1"
+  ],
+  [
+   "EDGE:GigabitEthernet0/1",
+   "WAN:GigabitEthernet0/0"
+  ]
+ ]
+}
