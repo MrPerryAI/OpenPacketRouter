@@ -36,7 +36,7 @@ function caption(n) {
 
 /** The footprint of a device: its icon and the label block under it. Used to find where a cable leaves it. */
 function footprint(n) {
-  const [hw, hh] = iconHalf(n), cap = caption(n), lw = Math.max(n.name.length * 7.2, cap.length * 5.6) / 2 + 4;
+  const [hw, hh] = iconHalf(n), cap = caption(n), lw = Math.max((n.hostname || n.name).length * 7.2, cap.length * 5.6) / 2 + 4;
   return {hw, hh, lw, labelH: cap ? 30 : 18};
 }
 /** Distance from the device center to where the ray (ux, uy) leaves its icon + label, plus a small margin. */
@@ -68,7 +68,7 @@ function useGeometry(S) {
   return useMemo(() => {
     if (!S.spec) return [];
     const byName = Object.fromEntries(S.spec.nodes.map(n => [n.name, n])), fps = {}, pairs = new Map(), out = [];
-    const fp = name => fps[name] ||= footprint(byName[name]), pairKey = (a, b) => [a, b].sort().join("|");
+    const fp = name => fps[name] ||= footprint(byName[homeRouterOfPart(S.spec, name) || name]), pairKey = (a, b) => [a, b].sort().join("|");
     S.spec.links.forEach((l, i) => { const [a, b] = [l[0], l[1]].map(r => r.split(":")[0]); const k = pairKey(a, b); pairs.set(k, [...(pairs.get(k) || []), i]); });
     S.spec.links.forEach((l, i) => {
       const info = linkInfo(S.spec, l, i), A = S.pos[info.a.node], B = S.pos[info.b.node];

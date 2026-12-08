@@ -19,8 +19,9 @@ import {portVlan, vlanLabel} from "../../vlanview.js";
 import {LINUX_BRIDGE} from "../../constants.js";
 
 const icons = import.meta.glob("../../assets/icons/*.svg", {eager: true, import: "default"});
-function DeviceImage({n}) {
-  return <img alt="" src={icons[`../../assets/icons/${["AP", "LAP", "WLC"].includes(n.model) ? iconKind(n) : n.model === "IP-PHONE" ? "phone" : n.kind === "host" ? "pc" : n.kind}.svg`]} />;
+function DeviceImage({n, home}) {
+  const kind = home ? "wrt" : iconKind(n);
+  return <img alt="" data-icon={kind} src={icons[`../../assets/icons/${kind}.svg`]} />;
 }
 function portsFor(S, n) {
   const ports = new Map([...nodeModelPorts(n).map(p => p.name), ...Object.keys({...n.ifaces, ...n.vlans, ...n.media})].map(name => [name, {name, state: "down", media: mediaOf(n, name)}]));   // a hardware model's ports exist cabled or not
@@ -103,7 +104,7 @@ function startPos(slot, big) {
 }
 function DeviceWindow({S, n, w, depth, front}) {
   const home = isHomeRouter(S.spec, n.name);
-  const tabs = n.model === "WLC" ? ["Physical", "Wireless", "CLI"] : n.model === "LAP" ? ["Physical", "Controller", "CLI"] : home ? ["Physical", "Setup", "CLI"] : ["Physical", ...(n.kind === "host" ? [] : ["Config"]), ...(n.wlan ? ["Wireless"] : []), ...(isHomeRouter(S.spec, n.name) ? ["Setup"] : []), ...(n.kind !== "switch" ? ["Services"] : []), "CLI", ...(n.kind === "switch" || n.kind === "router" ? [] : ["Desktop"])];
+  const tabs = n.model === "WLC" ? ["Physical", "Wireless", "CLI"] : n.model === "LAP" ? ["Physical", "Controller", "CLI"] : home ? ["Physical", "Setup", "CLI"] : n.model === "AP" || n.wlan ? ["Physical", "Wireless", "CLI"] : ["Physical", ...(n.kind === "host" ? [] : ["Config"]), ...(n.kind !== "switch" ? ["Services"] : []), "CLI", ...(n.kind === "switch" || n.kind === "router" ? [] : ["Desktop"])];
   const [tab, setTab] = useState(tabs.includes(w.tab) ? w.tab : "Physical"), box = useRef(null), drag = useRef(null);
   const opener = useRef(null), closeButton = useRef(null);
   useLayoutEffect(() => {
@@ -135,12 +136,12 @@ function DeviceWindow({S, n, w, depth, front}) {
       const el=box.current;
       el.style.left=Math.max(0,Math.min(innerWidth-el.offsetWidth,e.clientX-drag.current[0]))+'px';
       el.style.top=Math.max(0,Math.min(innerHeight-48,e.clientY-drag.current[1]))+'px';
-    }}><DeviceImage n={n}/><strong>{n.name}</strong><small className={n.kind === "switch" && !n.model ? "exact" : undefined}>{MODELS[n.model]?.title ?? (n.kind === "switch" ? LINUX_BRIDGE.label : n.kind)}</small><button ref={closeButton} aria-label={'Close '+n.name} onClick={close}>×</button></header>
+    }}><DeviceImage n={n} home={home}/><strong>{n.name}</strong><small className={n.kind === "switch" && !n.model ? "exact" : undefined}>{home ? "Home wireless router" : MODELS[n.model]?.title ?? (n.wlan ? "Access point" : n.kind === "switch" ? LINUX_BRIDGE.label : n.kind)}</small><button ref={closeButton} aria-label={'Close '+n.name} onClick={close}>×</button></header>
     <nav role="tablist" aria-label="Device tabs" onKeyDown={e => arrowKeys(e, '[role="tab"]')}>{tabs.map(t => <button role="tab" id={`device-${w.id}-${t}`} aria-controls={`device-${w.id}-panel`} aria-selected={tab===t} tabIndex={tab===t ? 0 : -1} key={t} onClick={() => setTab(t)}>{t}</button>)}</nav>
     <div className="dw-body" role="tabpanel" id={`device-${w.id}-panel`} aria-labelledby={`device-${w.id}-${tab}`}>
       <div hidden={tab!=="Physical"}>{home ? <HomeRouterPanel S={S} n={n}/> : ["AP", "LAP", "WLC"].includes(n.model) ? <AccessPointPanel S={S} n={n}/> : <Physical n={n} ports={ports} S={S}/>}</div>
       {tabs.includes("Config") && <div hidden={tab!=="Config"}><Config n={n} ports={ports}/></div>}
-      {tab==="Wireless" && (n.model === "WLC" ? <WlanController node={n}/> : n.wlan && <AccessPoint node={n}/>)}
+      {tab==="Wireless" && (n.model === "WLC" ? <WlanController node={n}/> : <AccessPoint node={n}/>)}
       {tab==="Controller" && <LapController node={n}/>}
       {tab==="Setup" && <div><HomeRouterSetup node={n}/></div>}
       {tab==="Services" && <div><Services n={n}/></div>}
