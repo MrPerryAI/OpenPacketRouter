@@ -15,11 +15,12 @@ Compared at every snapshot, for every router:
   - the routes bgpd put in the kernel: prefix, next hop, interface;
   - what every router has told every neighbor: per cable direction the prefixes announced (their AS path, next hop and
     origin as last sent) and not withdrawn since;
-  - which message types other than KEEPALIVE crossed every cable direction since the previous snapshot;
+  - which message types crossed each cable direction, and exact message counts since the previous snapshot;
   - ping results at the steps that ask for one.
-Not compared: exact times, MED and everything else the engine does not model.
+Packet timestamps set the snapshot boundaries. Route-table MED is compared in the BGP table.
 """
-import json, os, shutil, struct, subprocess, sys, tempfile, time
+import json, os, re, shutil, struct, subprocess, sys, tempfile, time
+from datetime import datetime
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -38,7 +39,7 @@ def ip4(b): return ".".join(str(x) for x in b)
 def ip2int(s): return struct.unpack("!I", bytes(int(x) for x in s.split(".")))[0]
 
 
-STAGGER = 0.1   # seconds between router config loads; the engine's start-up stagger (engine/src/bgp.js) is the same
+STAGGER = 0.1   # minimum time between router activations
 
 class BgpNet(l3.KernelNet):
     def __init__(self, spec):
@@ -64,40 +65,49 @@ class BgpNet(l3.KernelNet):
                                                 "-z", f"{d}/zserv.api", "--vty_socket", d, "-P", "0"],
                                                stdout=open(f"{self.tmp}/bgpd-{n['name']}.log", "w"), stderr=subprocess.STDOUT))
         time.sleep(1)
-        self.t0 = time.time()
-        # Load the config through vtysh, last router first. A neighbor pair has one dialing end (the earlier router in the spec) and one
-        # passive end (`neighbor X passive`), so there are no connection collisions to race, and the passive end is always configured and
-        # listening before the dialing end's config is loaded. A load takes 33-37 ms on the CI runner, which depends on the runner's speed, so
-        # the loads do not follow each other as fast as they can: the load of router k (after the first two) starts at base + (k-1) * STAGGER
-        # (STAGGER is well above a load), and the engine's start-up stagger between routers is the same STAGGER. The offsets actually
-        # reached are printed ("bgp load offsets").
-        base, offs = None, []
+        # Finish loading policies and prefixes with peers disabled, then enable the
+        # passive side of each pair before its dialing side. bgpd logs the
+        # activation commands at receipt, independently of vtysh's runtime.
+        for n in routers:
+            self.vtysh(n["name"], "-f", f"{self.conf_dir(n['name'])}/bgpd.conf")
+        time.sleep(2)   # bgpd holds every peer for about a second after its config is read ("released from config-pending hold" in its log); activate only after that
+        self.epoch = time.time()
+        self.t0 = time.monotonic()
         for i, n in enumerate(reversed(routers)):
-            if i == 1: time.sleep(6)   # the first router loaded is passive toward everyone: give its listening socket time before anyone dials it
-            if i >= 1:
-                if base is None: base = time.time()
-                time.sleep(max(0.0, base + (i - 1) * STAGGER - time.time())); offs.append(round(time.time() - base - (i - 1) * STAGGER, 4))
-            d = self.frr[n["name"]]; c = self.conf_dir(n["name"])
-            r = subprocess.run(["ip", "netns", "exec", self.ns[n["name"]], "vtysh", "--vty_socket", d, "-f", f"{c}/bgpd.conf"], capture_output=True, text=True)
-            if r.returncode: raise RuntimeError(f"vtysh -f failed on {n['name']}: {r.stdout[-800:]}{r.stderr[-800:]}")
-        print(f"bgp load offsets (s late against the {STAGGER} s schedule): {offs}", file=sys.stderr, flush=True)
-        self.t0 = time.time()
+            if i:
+                time.sleep(STAGGER)
+            commands = ["configure terminal", f"router bgp {n['bgp']['asn']}"]
+            commands += [f"no neighbor {peer['ip']} shutdown" for peer in n["bgp"]["neighbors"]]
+            self.vtysh(n["name"], *[arg for cmd in commands for arg in ("-c", cmd)])
+
+    def elapsed(self):
+        return time.monotonic() - self.t0
 
     def conf_dir(self, name): return f"{self.tmp}/frr-{name}"
+
+    def starts(self):
+        starts = {}
+        for n in self.spec["nodes"]:
+            if n.get("bgp"):
+                name = n["name"]
+                peers = {peer["ip"] for peer in n["bgp"]["neighbors"]}
+                starts[name] = activation_times(Path(self.frr[name]) / "commands.log", peers, self.epoch)
+        print(f"BGP activation times: {starts}", file=sys.stderr, flush=True)
+        return starts
 
     def write_conf(self, n):
         """Config files go in a temp dir; every runtime path goes in a per-router dir under /run/frr (see validate/ospf). Returns the latter."""
         d = self.conf_dir(n["name"]); os.makedirs(d)
+        rd = f"/run/frr/opr-{os.path.basename(self.tmp)}-{n['name']}"
         b = n["bgp"]; t = b.get("timers") or {}
         conf = [f"hostname {n['name']}", "!"]
         for v in sorted({x["localPref"] for x in b["neighbors"] if x.get("localPref") is not None}):   # route maps first: defining one later makes bgpd re-evaluate its sessions
             conf += [f"route-map LP{v} permit 10", f" set local-preference {v}", "!"]
         for v in sorted({x["med"] for x in b["neighbors"] if x.get("med") is not None}):
             conf += [f"route-map MED{v} permit 10", f" set metric {v}", "!"]
-        lp = any(x.get("localPref") is not None for x in b["neighbors"])
         conf += ["router bgp %d" % b["asn"]]
         if b.get("routerId"): conf += [f" bgp router-id {b['routerId']}"]
-        conf += [" no bgp ebgp-requires-policy", " no bgp network import-check"] if False else [" no bgp ebgp-requires-policy"]
+        conf += [" no bgp ebgp-requires-policy"]
         if t.get("keepalive") or t.get("hold"):
             hold = t.get("hold", 180); conf += [f" timers bgp {t.get('keepalive', hold // 3)} {hold}"]
         for x in b["neighbors"]:
@@ -120,28 +130,32 @@ class BgpNet(l3.KernelNet):
             # addresses, routes and "end" belong to the namespace setup, not to bgpd's own config
             conf = [l for l in out.splitlines() if not l.strip().startswith(("ip address", "ipv6 address", "ip route", "ipv6 route", "end", "shutdown")) and l.strip()]
             assert any(l.strip() == f"router bgp {b['asn']}" for l in conf), f"{n['name']}: the rendering has no router bgp:\n{out}"
+        process = conf.index(next(line for line in conf if line.strip() == f"router bgp {b['asn']}"))
+        last = max(i for i, line in enumerate(conf) if i > process and line.startswith(" neighbor "))
+        conf[last + 1:last + 1] = [f" neighbor {x['ip']} shutdown" for x in b["neighbors"]]
+        conf[:0] = [f"log file {rd}/commands.log debugging", "log timestamp precision 6", "log commands", "debug bgp neighbor-events", "!"]
         Path(f"{d}/bgpd.conf").write_text("\n".join(conf) + "\n")
         Path(f"{d}/zebra.conf").write_text(f"hostname {n['name']}\n")
         shutil.chown(d, "frr", "frr")
         for f in os.listdir(d): shutil.chown(f"{d}/{f}", "frr", "frr"); os.chmod(f"{d}/{f}", 0o666)
         os.chmod(d, 0o777)
         os.makedirs("/run/frr", exist_ok=True); shutil.chown("/run/frr", "frr", "frr"); os.chmod("/run/frr", 0o775)
-        rd = f"/run/frr/opr-{os.path.basename(self.tmp)}-{n['name']}"; os.makedirs(rd, exist_ok=True)
+        os.makedirs(rd, exist_ok=True)
         shutil.chown(rd, "frr", "frr"); os.chmod(rd, 0o775)
         return rd
 
-    def vty(self, name, cmd):
-        r = subprocess.run(["ip", "netns", "exec", self.ns[name], "vtysh", "--vty_socket", self.frr[name], "-c", cmd], capture_output=True, text=True)
+    def vtysh(self, name, *args):
+        r = subprocess.run(["ip", "netns", "exec", self.ns[name], "vtysh", "--vty_socket", self.frr[name], *args], capture_output=True, text=True)
         if r.returncode:
             logs = "".join(f"\n--- {f}\n" + Path(f"{self.tmp}/{f}").read_text()[-1500:] for f in sorted(os.listdir(self.tmp)) if f.endswith(".log"))
-            raise RuntimeError(f"vtysh {cmd!r} failed ({r.returncode}) on {name}: {r.stderr[-1500:]}{r.stdout[-500:]}\n{logs}")
+            raise RuntimeError(f"vtysh {args!r} failed ({r.returncode}) on {name}: {r.stderr[-1500:]}{r.stdout[-500:]}\n{logs}")
         return r.stdout
 
     def state(self, name):
         """What bgpd says, in the engine's terms."""
         raw = os.environ.get("BGP_RAW")   # a file to append the raw vtysh JSON to (for developing the parsers)
-        nb = json.loads(self.vty(name, "show bgp neighbors json") or "{}")
-        tb = json.loads(self.vty(name, "show bgp ipv4 unicast json") or "{}")
+        nb = json.loads(self.vtysh(name, "-c", "show bgp neighbors json") or "{}")
+        tb = json.loads(self.vtysh(name, "-c", "show bgp ipv4 unicast json") or "{}")
         if raw: print(f"=== {name} neighbors", json.dumps(nb, indent=1), f"=== {name} table", json.dumps(tb, indent=1), file=open(raw, "a"))
         return {"neighbors": parse_neighbors(nb), "routes": parse_table(tb), "fib": self.fib(name)}
 
@@ -166,7 +180,7 @@ class BgpNet(l3.KernelNet):
         for _, _, p in self.caps: p.terminate()
         for _, _, p in self.caps: p.wait()
         out = []
-        for cable, f, _ in self.caps: out += [{**pkt, "cable": cable, "t": pkt["t"] - self.t0} for pkt in read_pcap(f)]
+        for cable, f, _ in self.caps: out += [{**pkt, "cable": cable, "t": pkt["t"] - self.epoch} for pkt in read_pcap(f)]
         return sorted(out, key=lambda p: p["t"])
 
 
@@ -176,6 +190,19 @@ def parse_neighbors(js):
         up = v.get("bgpState") == "Established"
         out.append({"ip": ip, "remoteAs": v.get("remoteAs"), "up": up, "routerId": v.get("remoteRouterId") if up else None})
     return sorted(out, key=lambda n: ip2int(n["ip"]))
+
+
+def activation_times(path, peers, epoch):
+    starts = {}
+    for line in path.read_text().splitlines():
+        match = re.match(r"^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d\.\d+).* (\S+) went from Idle to Connect\s*$", line)
+        if match:
+            timestamp, ip = match.groups()
+            if ip in starts: continue   # later Idle to Connect transitions are retries after a session ended
+            starts[ip] = datetime.strptime(timestamp, "%Y/%m/%d %H:%M:%S.%f").timestamp() - epoch
+    if starts.keys() != peers or any(t < 0 for t in starts.values()):
+        raise RuntimeError(f"{path}: expected activation times for {sorted(peers)}, got {starts}")
+    return starts
 
 
 def parse_table(js):
@@ -251,19 +278,27 @@ def kernel_run(name):
     try:
         for s in steps:
             if "wait" in s:
-                clock += s["wait"]; time.sleep(max(0.0, k.t0 + clock - time.time()))
-            elif "linkDown" in s: k.link(s["linkDown"], False); out.append({"t": time.time() - k.t0, "link": s["linkDown"]})
-            elif "linkUp" in s: k.link(s["linkUp"], True); out.append({"t": time.time() - k.t0, "link": s["linkUp"]})
+                clock += s["wait"]; time.sleep(max(0.0, clock - k.elapsed()))
+            elif "linkDown" in s or "linkUp" in s:
+                up = "linkUp" in s
+                link = s["linkUp" if up else "linkDown"]
+                k.link(link, up)
+                out.append({"t": k.elapsed(), "link": link})
+                clock = out[-1]["t"]
             elif "ping" in s:
-                k.flush(); r = k.act({"do": "ping", "src": s["ping"][0], "dst": s["ping"][1], "timeout": 2})
-                out.append({"t": time.time() - k.t0, "ping": s["ping"], "result": r}); clock = max(clock, time.time() - k.t0)
+                k.flush()
+                start = k.elapsed()
+                r = k.act({"do": "ping", "src": s["ping"][0], "dst": s["ping"][1], "timeout": 2})
+                clock = k.elapsed()
+                out.append({"t": clock, "start": start, "ping": s["ping"], "result": r})
             elif "snapshot" in s:
-                out.append({"t": time.time() - k.t0, "snapshot": s["snapshot"], "routers": {n["name"]: k.state(n["name"]) for n in spec["nodes"] if n.get("bgp")}})
+                out.append({"t": k.elapsed(), "snapshot": s["snapshot"], "routers": {n["name"]: k.state(n["name"]) for n in spec["nodes"] if n.get("bgp")}})
         packets = k.packets()
+        starts = k.starts()
         if os.environ.get("BGP_RAW"): print(f"=== {name} packets", json.dumps([p for p in packets if p["type"] != "keepalive"]), file=open(os.environ["BGP_RAW"], "a"))
     finally:
         k.close()
-    return {"steps": out, "packets": packets}
+    return {"steps": out, "packets": packets, "starts": starts}
 
 
 def inner():
@@ -302,7 +337,7 @@ def opens(pkts):
 def kinds(win):
     t = {}
     for p in win:
-        if p["type"] != "keepalive": t.setdefault(p["cable"], set()).add(p["type"])
+        t.setdefault(p["cable"], set()).add(p["type"])
     return {c: sorted(v, key=str) for c, v in sorted(t.items())}
 
 
@@ -330,43 +365,13 @@ def updates(win):
     return {c: v for c, v in sorted(t.items())}
 
 
-def since_link(run, snap, win):
-    """The packets of a snapshot's window that come after the last cable cut or restore in that window. KEEPALIVEs are counted from there:
-    before it the window still holds the steady state of the previous snapshot, whose timers are phased arbitrarily against the cut."""
-    steps = run["steps"]; i = steps.index(snap)
-    start = max([y["t"] for y in steps[:i] if "snapshot" in y] or [-1])
-    cuts = [x["t"] for x in steps[:i] if "link" in x and x["t"] >= start]
-    j = max(cuts) if cuts else None
-    return win if j is None else [p for p in win if p["t"] >= j]
-
-
-def keepalives(wins, end):
-    """KEEPALIVEs per cable direction over a window aligned on both sides, as the VRRP validator counts adverts: from the first KEEPALIVE
-    in the window, over a whole number of intervals that ends before `end` (mid-interval). The number of intervals is the same on both
-    sides (computed from the later of the two first KEEPALIVEs), so both count the same span however the timers are phased. A cable
-    with KEEPALIVEs on one side only is a mismatch (the other side counts 0), never skipped."""
-    per = []
-    for win in wins:
-        d = {}
-        for p in win:
-            if p["type"] == "keepalive": d.setdefault(p["cable"], []).append(p["t"])
-        per.append(d)
-    out = [{}, {}]
-    for c in sorted(set(per[0]) | set(per[1])):
-        ts = [sorted(d.get(c, [])) for d in per]
-        ivs = []
-        for x in ts:
-            g = sorted(b - a for a, b in zip(x, x[1:]))
-            ivs.append(g[len(g) // 2] if g else None)
-        iv = max([i for i in ivs if i] or [None]) if any(ivs) else None
-        if not all(ts) or iv is None:
-            for k in (0, 1): out[k][c] = len(ts[k])
-            continue
-        n = max(0, int((end - max(x[0] for x in ts)) / iv) - 1)
-        for k in (0, 1): out[k][c] = sum(1 for x in ts[k] if x < ts[k][0] + (n + 0.5) * iv)
-    return out
-
-
+def keepalives(win):
+    per_cable = {}
+    for packet in win:
+        if packet["type"] == "keepalive":
+            cable = packet["cable"]
+            per_cable[cable] = per_cable.get(cable, 0) + 1
+    return per_cable
 
 
 def up_text(r): return ", ".join(f'{n["ip"]} {"Established" if n["up"] else "down"}' for n in r["neighbors"]) or "no neighbors"
@@ -388,7 +393,8 @@ def compare(name, eng, kr):
         checks["message types on every cable"] = kinds(ewin) == kinds(kwin)
         checks["OPEN and NOTIFICATION counts"] = counts(ewin) == counts(kwin)
         checks["UPDATEs and End-of-RIB per prefix on every cable"] = updates(ewin) == updates(kwin)
-        eka, kka = keepalives((since_link(eng, es, ewin), since_link(kr, ks, kwin)), min(es["t"], ks["t"])); checks["KEEPALIVE counts (aligned window)"] = eka == kka
+        eka, kka = keepalives(ewin), keepalives(kwin)
+        checks["KEEPALIVE counts"] = eka == kka
         ok = all(v is not False for v in checks.values())
         rows.append((name, es["snapshot"], "; ".join(f"{r}: {up_text(v)}" for r, v in es["routers"].items()),
                      ", ".join(f'{c} {"–" if v is None else "✓" if v else "✗"}' for c, v in checks.items()), "✓" if ok else "✗"))
@@ -418,9 +424,9 @@ def compare(name, eng, kr):
                 d["update hops"] = {"engine": hops(ewin), "linux": hops(kwin)}
                 eu, ku = updates(ewin), updates(kwin)
                 d["updates"] = {c: {"engine": eu.get(c), "linux": ku.get(c)} for c in sorted(set(eu) | set(ku)) if eu.get(c) != ku.get(c)}
-            if not checks["KEEPALIVE counts (aligned window)"]:
+            if not checks["KEEPALIVE counts"]:
                 d["keepalives"] = {c: {"engine": eka.get(c), "linux": kka.get(c)} for c in sorted(set(eka) | set(kka)) if eka.get(c) != kka.get(c)}
-                kt_ = lambda win: {c: [round(q["t"] - win[0]["t"], 3) for q in win if q["cable"] == c and q["type"] == "keepalive"]for c in sorted({q["cable"] for q in win})}
+                kt_ = lambda win: {c: [round(q["t"] - win[0]["t"], 3) for q in win if q["cable"] == c and q["type"] == "keepalive"] for c in sorted({q["cable"] for q in win})}
                 d["keepalive times"] = {"engine": kt_(ewin), "linux": kt_(kwin)}
             detail[f'{name}: {es["snapshot"]}'] = d
     for ep_, kp_ in zip([s for s in eng["steps"] if "ping" in s], [s for s in kr["steps"] if "ping" in s]):
@@ -449,13 +455,22 @@ def main():
     names = sys.argv[1:] or SPECS
     res = subprocess.run(["unshare", "-n", "-m", sys.executable, __file__, "--inner", *names], capture_output=True, text=True, timeout=1800)
     for ln in res.stderr.splitlines():
-        if "load offsets" in ln: print(ln)   # diagnostic: how late bgpd was loaded against its schedule
+        if ln.startswith("BGP activation times:"): print(ln)
     try: kern = json.loads(res.stdout)
     except ValueError:
         print(f"inner run exit {res.returncode}, stdout {len(res.stdout)} bytes; stderr (last 4000):\n{res.stderr[-4000:]}", file=sys.stderr); return 1
     rows, detail = [], {}
     for name in names:
-        eng = json.loads(l3.sh("node", str(ROOT / "engine" / "tools" / "run_bgp.mjs"), str(netfile(name)), str(HERE / f"{name}.steps.json")))
+        kr = kern[name]
+        replay = {"starts": kr["starts"], "steps": [
+            {key: step[key] for key in ("t", "start", "snapshot", "ping", "link") if key in step}
+            for step in kr["steps"]
+        ]}
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".json") as replay_file:
+            json.dump(replay, replay_file)
+            replay_file.flush()
+            eng = json.loads(l3.sh("node", str(ROOT / "engine" / "tools" / "run_bgp.mjs"),
+                                   str(netfile(name)), str(HERE / f"{name}.steps.json"), replay_file.name))
         nrows, ndetail = compare(name, eng, kern[name])
         print(f"UPDATE order {name} (diagnostic, not compared): " + json.dumps({"linux": update_order(kern[name]), "engine": update_order(eng)}, separators=(",", ":")))
         rows += nrows; detail.update(ndetail)

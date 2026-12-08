@@ -34,6 +34,33 @@ test("eBGP chain: sessions come up, every AS learns every prefix with the AS pat
   assert.ok(ping(net, "H1", "10.3.0.10", {timeout: 2}).ok);
 });
 
+test("a reachable next hop wakes an active peer before its connect-retry timer", () => {
+  const net = Network.fromSpec(load("bgp-chain"));
+  at(net, 25);
+  net.setLink("R2:eth1", false);
+  at(net, 27); // The one-second start timer has expired, but there is no route.
+  assert.deepEqual(up(net, "R2"), ["10.12.0.1 Established", "10.23.0.3 Active"]);
+  net.setLink("R2:eth1", true);
+  at(net, 27.1);
+  assert.deepEqual(up(net, "R2"), ["10.12.0.1 Established", "10.23.0.3 Established"]);
+});
+
+test("the router sends near-due keepalives on the same wake", () => {
+  const spec = load("bgp-chain");
+  // Add transit time on R2–R3 so the keepalive deadlines at R2
+  // fall inside one FRR keepalive worker wake.
+  spec.links.find(([a]) => a === "R2:eth1")[2] = 20;
+  const net = Network.fromSpec(spec);
+  const byTime = new Map();
+  net.taps.add((node, iface, frame) => {
+    if (node.name !== "R2" || net.time < 5 || frame.ip?.tcp?.data?.bgp?.type !== "keepalive") return;
+    byTime.set(net.time, [...(byTime.get(net.time) || []), iface]);
+  });
+  at(net, 8);
+  assert.ok(byTime.size >= 2);
+  for (const interfaces of byTime.values()) assert.deepEqual(interfaces.sort(), ["eth0", "eth1"]);
+});
+
 test("BGP connection collision keeps the TCP connection opened by the higher router ID", () => {
   const spec = load("bgp-chain");
   const link = ["10.12.0.1", "10.12.0.2"];

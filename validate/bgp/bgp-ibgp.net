@@ -17,8 +17,8 @@
      "10.1.0.0/24"
     ],
     "timers": {
-     "keepalive": 1,
-     "hold": 3,
+     "keepalive": 2,
+     "hold": 7,
      "connect": 5
     },
     "neighbors": [
@@ -41,8 +41,8 @@
     "routerId": "2.2.2.2",
     "networks": [],
     "timers": {
-     "keepalive": 1,
-     "hold": 3,
+     "keepalive": 2,
+     "hold": 7,
      "connect": 5
     },
     "neighbors": [
@@ -73,8 +73,8 @@
      "10.3.0.0/24"
     ],
     "timers": {
-     "keepalive": 1,
-     "hold": 3,
+     "keepalive": 2,
+     "hold": 7,
      "connect": 5
     },
     "neighbors": [

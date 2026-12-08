@@ -6,9 +6,8 @@
 //           neighbors: [{ip, remoteAs, localPref?, med?, nextHopSelf?, passive?, timers?}]}. A passive neighbor never dials, it only accepts. The router ID is `routerId`, or the
 //           highest interface address. A neighbor in another AS is an eBGP peer, in our AS an iBGP peer.
 //   - Messages (OPEN, KEEPALIVE, UPDATE, NOTIFICATION) ride the engine's TCP (tcp.js) as `tcp.data = {bgp: {...}}`.
-//     Router k of the topology (in spec order) opens its connections 1 + 0.1 k seconds after start (and retries 0.1 k s late), so the first
-//     router configured connects first and the others accept: no connection collisions in the usual case. A
-//     failed or lost session is retried every `connect` seconds (default 120, like bgpd's ConnectRetry).
+//     Active peers start after one second. On a simultaneous boot routers stagger their first attempt by 0.1 s.
+//     A failed connection is retried after `connect` seconds, or when an unreachable peer becomes reachable.
 //   - Hold time is negotiated to the smaller of the two OPENs, keepalives go out every `keepalive` seconds (a third
 //     of the hold time by default). An eBGP session over a directly connected cable ends at once when the cable
 //     loses carrier; an iBGP one ends when the hold timer runs out.
@@ -46,6 +45,7 @@ export class Bgp {
     this.paths = new Map();   // cidr -> [path]; path {cidr, net, mask, len, from: peer ip | null, ebgp, rid, t, origin, asPath, nextHop, localPref}
     this.best = new Map();    // cidr -> best path
     this.started = false; this.advTimer = null; this.decTimer = null; this.rank = new Map(); this.rankN = 0; this.initTimer = null; this.initPending = new Map();
+    this.keepaliveTimer = null;
   }
   log(ev, d) { this.node.log(ev, d); }
   _after(dt, fn) { const tok = {}; this.net._after(dt, () => { if (!tok.off) fn(); }, true); return tok; }
@@ -58,27 +58,41 @@ export class Bgp {
   }
 
   // ----- lifecycle -----
-  start() {
+  start({stagger = this._stagger(), peerStarts = null} = {}) {
     if (this.started) return; this.started = true; this.routerId();
     tcpListen(this.node, PORT, conn => this._accept(conn));
-    for (const p of this.peers.values()) if (p.passive) this._setState(p, "Active"); else this._arm(p, "connect", 1 + this._stagger(), () => this._connect(p));
+    for (const p of this.peers.values()) {
+      // `peerStarts`: when bgpd took the peer out of Idle (Idle to Connect in its log), a second or more after the peer was enabled.
+      // Until then it refuses incoming connections, and the dialer tries again after its connect timer.
+      p.enabledAt = peerStarts?.[p.ip] ?? this.net.time + 1;
+      const delay = p.enabledAt - this.net.time;
+      if (!p.passive) this._arm(p, "connect", delay + stagger, () => this._connect(p));
+      else this._after(delay, () => { if (p.state === "Idle") this._setState(p, "Active"); });
+    }
     this._scan();
   }
-  /** Router k from the end of the topology waits 0.1 k s: the harness (validate/bgp/run_kernel_bgp.py, STAGGER) starts the config load of each router 0.1 s after the previous one, well above a load (33-37 ms on CI), so the OPENs of consecutive routers are 0.1 s apart. Two routers never open their connections at the same instant. */
+  /** Give routers that boot together distinct first connection times. */
   _stagger() { const r = [...this.net.nodes.values()].filter(n => n.bgp); return 0.1 * (r.length - 1 - r.indexOf(this.node)); }
   _arm(p, name, dt, fn) { if (name === "connect") p.connectAt = this.net.time + dt; this._off(p.timers[name]); p.timers[name] = this._after(dt, fn); }
   _disarm(p, name) { p.timers[name] = this._off(p.timers[name]); }
   /** Every second: does a `network` prefix come or go, does a next hop become reachable or not. */
   _scan() { if (!this.started) return; this._originate(); this._after(1, () => this._scan()); }
   linkChange(ifname, up) {
-    if (!this.started || up) return;
+    if (!this.started) return;
     const i = this.node.ifaces[ifname]; if (!i || !i.ip) return;
-    for (const p of this.peers.values()) if (p.ebgp && p.state !== "Idle" && inSubnet(p.ip, i.net, i.mask)) { this.log("bgp", `${ifname} lost carrier: session with ${p.ip} ends`); this._down(p, false); }
+    for (const p of this.peers.values()) {
+      if (!inSubnet(p.ip, i.net, i.mask)) continue;
+      if (up && p.waitingForRoute && this.node.route(p.ip, true)) this._retry(p, 0);
+      if (!up && p.ebgp && p.state !== "Idle") {
+        this.log("bgp", `${ifname} lost carrier: session with ${p.ip} ends`);
+        this._down(p, false);
+      }
+    }
     this._originate();
   }
 
   // ----- sessions -----
-  // Both ends dial (each router's connect timer fires 0.035 s later than the previous router's, like bgpd processes starting in turn), so a
+  // If both ends dial around the same instant, a
   // pair usually opens two TCP connections: a connection collision (RFC 4271 6.8). Until an OPEN picks the survivor, a peer holds up to two
   // candidate connections in p.cands ({role: "out"|"in", conn, sent, parked, queue}). The survivor is the one opened by the router with the
   // higher BGP identifier; the other is closed quietly. A router that has not dialed yet parks an incoming connection: it sends no OPEN on it
@@ -92,6 +106,12 @@ export class Bgp {
   _retry(p, dt) { if (p.passive) return; this._arm(p, "connect", dt, () => { if (p.state !== "Established" && !p.cur) { for (const c of [...p.cands]) this._kill(p, c, false); this._connect(p); } }); }
   _connect(p) {
     if (p.state === "Established" || p.cur || p.cands.some(c => c.role === "out")) return;
+    p.waitingForRoute = !this.node.route(p.ip, true);
+    if (p.waitingForRoute) {
+      if (!p.cands.length) this._setState(p, "Active");
+      this._retry(p, p.t.connect);
+      return;
+    }
     const c = {role: "out", conn: null, sent: false, parked: false, queue: [], dead: false};
     c.conn = tcpConnect(this.node, p.ip, PORT, (ev, n, data) => this._cevent(p, c, ev, data));
     if (!c.conn) { if (!p.cands.length) this._setState(p, "Active"); this._retry(p, p.t.connect); return; }
@@ -102,7 +122,7 @@ export class Bgp {
   _replay(p, c) { const q = c.queue; c.queue = []; for (const [ev, data] of q) { if (c.dead) break; this._cevent(p, c, ev, data); } }
   _accept(conn) {
     const p = this.peers.get(conn.raddr);
-    if (!p || p.cur || p.state === "Established" || p.cands.some(c => c.role === "in")) return false;
+    if (!p || p.enabledAt > this.net.time || p.cur || p.state === "Established" || p.cands.some(c => c.role === "in")) return false;
     const c = {role: "in", conn, sent: false, parked: !p.passive && !p.cands.some(x => x.role === "out") && (p.state === "Idle") && p.connectAt - this.net.time <= 2, queue: [], dead: false};
     conn.onEvent = (ev, n, data) => this._cevent(p, c, ev, data);
     p.cands.push(c); if (p.state === "Idle" || p.state === "Active") this._setState(p, "Connect");
@@ -142,13 +162,19 @@ export class Bgp {
       this._openOn(p, c); p.cur = c; p.conn = c.conn; p.cands = [];
       p.rid = m.routerId; p.hold = Math.min(p.t.hold, m.hold); p.keepalive = Math.min(p.t.keepalive, Math.floor(p.hold / 3)) || 0;
       this._disarm(p, "connect");
-      this._send(p, {type: "keepalive"}); this._setState(p, "OpenConfirm"); this._armHold(p); this._armKeepalive(p);
+      this._send(p, {type: "keepalive"}); this._setState(p, "OpenConfirm"); this._armHold(p);
+      this._startKeepalives(p);
       return;
     }
     if (c !== p.cur) return;
     if (m.type === "notification") return this._down(p, false);
     if (m.type === "keepalive") {
-      if (p.state === "OpenConfirm") { this._setState(p, "Established"); p.upAt = this.net.time; this._armHold(p); this._initial(p); }
+      if (p.state === "OpenConfirm") {
+        this._setState(p, "Established"); p.upAt = this.net.time; this._armHold(p);
+        // FRR transfers an accepted connection to its configured peer here.
+        if (c.role === "in") this._startKeepalives(p);
+        this._initial(p);
+      }
       else if (p.state === "Established") this._armHold(p);
     } else if (m.type === "update") {
       if (p.state !== "Established") return;
@@ -168,11 +194,32 @@ export class Bgp {
     });
   }
   _armHold(p) { if (p.hold) this._arm(p, "hold", p.hold, () => { this.log("bgp", `neighbor ${p.ip}: hold timer expired`); this._send(p, {type: "notification", code: 4, sub: 0}); this._down(p, true); }); }
-  _armKeepalive(p) { if (p.keepalive) this._arm(p, "keepalive", p.keepalive, () => { this._send(p, {type: "keepalive"}); this._armKeepalive(p); }); }
+  _startKeepalives(p) {
+    if (!p.keepalive) return;
+    p.keepaliveAt = this.net.time + p.keepalive;
+    this._scheduleKeepalives();
+  }
+  // FRR 8.4 wakes one keepalive worker per router at the earliest deadline.
+  // On that wake it also sends for peers whose deadlines are less than 100 ms away.
+  _scheduleKeepalives() {
+    this.keepaliveTimer = this._off(this.keepaliveTimer);
+    const due = Math.min(...[...this.peers.values()].map(p => p.keepaliveAt ?? Infinity));
+    if (!Number.isFinite(due)) return;
+    this.keepaliveTimer = this._after(due - this.net.time, () => {
+      for (const p of this.peers.values()) {
+        if (p.keepaliveAt == null || p.keepaliveAt >= this.net.time + 0.1) continue;
+        this._send(p, {type: "keepalive"});
+        p.keepaliveAt = this.net.time + p.keepalive;
+      }
+      this._scheduleKeepalives();
+    });
+  }
   /** End a session: forget its routes, close the connection (FIN if the cable lets it out), retry later. */
   _down(p, close) {
     const had = p.state === "Established";
-    for (const n of ["hold", "keepalive"]) this._disarm(p, n);
+    this._disarm(p, "hold");
+    p.keepaliveAt = null;
+    this._scheduleKeepalives();
     this.initPending.delete(p);
     for (const c of [...p.cands]) this._kill(p, c, false);
     if (p.conn) { const c = p.conn; p.conn = null; p.cur = null; if (close) tcpClose(c); else tcpAbort(c); }
@@ -181,7 +228,7 @@ export class Bgp {
     const lost = [...p.adjIn.keys()]; p.adjIn.clear();
     for (const cidr of lost) this._removePath(cidr, p.ip);
     this._setState(p, p.passive ? "Active" : "Idle");
-    this._retry(p, p.t.connect);
+    this._retry(p, 1);
     if (had || lost.length) this._decide();
   }
   _cableUp(p) { const r = this.node.route(p.ip, true); const i = r && this.node.ifaces[r.iface]; return !!(i && i.link && i.link.up); }
