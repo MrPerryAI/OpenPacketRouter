@@ -7,7 +7,7 @@ import {resolveHomePort, isHomeRouter, homeRouterParts} from "./homeRouter.js";
 
 const clone = x => JSON.parse(JSON.stringify(x));
 const PREFIX = {switch: "SW", router: "R", host: "PC", server: "SRV"};
-const MODEL_PREFIX = {LAPTOP: "LT", WLAPTOP: "LT", AP: "AP", "IP-PHONE": "PH"};
+const MODEL_PREFIX = {LAPTOP: "LT", WLAPTOP: "LT", AP: "AP", LAP: "LAP", WLC: "WLC", "IP-PHONE": "PH"};
 
 /** A node name not used yet: SW1, SW2, … (a laptop model gets LT1, LT2, …) */
 export function freeName(spec, kind, model) {
@@ -55,6 +55,7 @@ export function addNode(spec, kind, name, model) {
   if ((kind === "host" || kind === "server") && model !== "IP-PHONE" && model !== "AP") {   // an IP phone has no interfaces: its address comes from DHCP in the voice VLAN it learns
     n.ifaces = Object.fromEntries((model ? ports : ["eth0"]).map(port => [port, "dhcp"]));
   }
+  if (model === "LAP") n.ifaces = {Ethernet0: "dhcp"};
   if (model === "AP") n.wlan = {ssid: name, channel: 6, security: "open"};   // a new access point broadcasts straight away; set a passphrase in its Wireless settings
   if (model === "WPC" || model === "WLAPTOP") n.wifi = {};
   s.nodes.push(n); return s;

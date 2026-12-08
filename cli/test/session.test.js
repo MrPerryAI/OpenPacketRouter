@@ -111,11 +111,11 @@ test("switch ports: access, trunk, spanning tree, shutdown", () => {
 
 test("every show command answers | json with JSON", () => {
   const table = compile(DEFINITIONS);
-  for (const [specName, dev] of [["routed-lan-dns", "R1"], ["loop-with-stp", null], ["dhcp-relay", "DHCP"]]) {
+  for (const [specName, dev] of [["routed-lan-dns", "R1"], ["loop-with-stp", null], ["dhcp-relay", "DHCP"], ["srwe-16-wlc-wlans", "WLC1"], ["srwe-16-wlc-wlans", "LAP1"]]) {
     const b = engineBackend(load(specName)), device = dev || b.spec().nodes.find(n => n.kind === "switch").name;
     const s = createSession(b, device, {mode: "priv"});
-    const kind = b.kind(device);
-    for (const c of table.commands.filter(c => c.handler.startsWith("show.") && c.modes.includes("priv") && (!c.kinds || c.kinds.includes(kind)))) {
+    const kind = b.kind(device), model = b.spec().nodes.find(n => n.name === device).model;
+    for (const c of table.commands.filter(c => c.handler.startsWith("show.") && c.modes.includes("priv") && (!c.kinds || c.kinds.includes(kind)) && (!c.models || c.models.includes(model)))) {
       const r = s.exec(`${c.syntax.replace("IFNAME", b.ports(device)[0]).replace(/ VLAN\b/, " 1")} | json`);
       assert.doesNotThrow(() => JSON.parse(r.output), `${device}: ${c.syntax} | json -> ${r.output}`);
     }

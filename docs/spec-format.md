@@ -192,7 +192,15 @@ Use a host with model `AP` for an access point, or add `wlan` to a generic host.
 
 The AP bridges traffic through `Ethernet0`. A generic AP can use its first cabled Ethernet interface when `Ethernet0` is uncabled. With `wlan.vlan` (1 through 4094), the AP tags traffic sent to the wire and accepts frames tagged with that VLAN. Use `shutdown: ["Wlan0"]` to turn the radio off.
 
+Use a server with model `WLC` for a wireless LAN controller. Set its IPv4 address on `GigabitEthernet0`. Configure `wlc: {wlans: {"1": {ssid, security, vlan?, hidden?, enabled?}}}` with IDs from 1 to 16. SSID, VLAN, and hidden use the same values as on an access point. Managed WLANs also accept `security: "enterprise"`. WLANs are enabled by default. An empty WLAN list is valid.
+
+Use a host with model `LAP` for a lightweight access point. Set its IPv4 address on `Ethernet0`, either statically or with DHCP, and set `controller` to the WLC's IPv4 address. The same `range` and `pos` settings apply as on an AP. A joined LAP serves the controller's enabled WLANs on channel 6 with one BSSID per WLAN. It bridges each WLAN to its configured VLAN on Ethernet0. Leave VLAN unset for untagged traffic.
+
 A host with model `WPC` or `WLAPTOP` has a `Wlan0` interface. A generic host gains the interface when it has `wifi`. Set `wifi: {ssid, psk?}` to select a network or `wifi: {}` to leave the station unconfigured. Set `ifaces.Wlan0` to `"dhcp"` or a static address to use IPv4.
+
+For WPA2-Enterprise, set `wlc.radius: {address, secret}` on the controller. Set `services.radius: {clients, users}` on the server. The clients map pairs each controller IPv4 address with its shared secret. The users map pairs usernames with their passwords. On a station, set `wifi: {ssid, enterprise: {username, password}}`. The controller uses UDP 1812 and must be able to reach the RADIUS server from its management interface. Use lab credentials in these fields. They are saved in the project.
+
+In Studio, the controller's **Wireless** tab manages WLANs and the RADIUS target. The **Controller** tab on a lightweight AP configures its controller address. Configure accounts and client secrets on the server's **Services → RADIUS** page. The equivalent CLI commands are `wlan ID security wpa2-enterprise`, `wlc radius ADDRESS secret SECRET`, `radius client ADDRESS secret SECRET`, `radius user USER password PASSWORD`, and `wifi ssid NAME username USER password PASSWORD`.
 
 Distances are in metres. Set `layout` at the top level with node names mapped to `{x, y}`, or set a node's `pos: [x, y]`. A device without coordinates starts at the origin. In Studio, moving a device sets its position from the map. The AP has a default `range` of 40 m. A station may set its own `range` to limit the connection further.
 

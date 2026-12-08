@@ -1,6 +1,8 @@
 // Decodes a recorded frame (the plain copy sim.js keeps in step.frame) into the layer cards of the PDU inspector.
 // Every field shown comes from the frame object; the only derived things are labels (EtherType of the frame type, the name of an
 // ICMP type or TCP flag set, broadcast/multicast of a destination MAC), each marked as such by being plain captions.
+import {describeRadius} from "../../engine/src/radius.js";
+import {decodeApJoin, apJoinLabel} from "../../engine/src/ap-join.js";
 import {decodeTftp} from "../../engine/src/tftp.js";
 import {frameKind} from "./sim.js";
 import {kindName} from "./constants.js";
@@ -78,7 +80,16 @@ export function decodeStep(st, spec) {
     if (ip.ospf) out.push({layer: 3, id: "ippay", title: `Layer 3 · OSPF ${ip.ospf.type || ""}, carried directly in IP`.replace(/ ,/, ","), rows: [["Carried in", "IP protocol 89 (no TCP or UDP)"], ...rowsOf(ip.ospf)]});
     else if (ip.vrrp) out.push({layer: 3, id: "ippay", title: "Layer 3 · VRRP advertisement, carried directly in IP", rows: [["Carried in", "IP protocol 112 (no TCP or UDP)"], ...rowsOf(ip.vrrp)]});
     else if (ip.udp && ip.udp.payload !== undefined) { const pl = ip.udp.payload;
-      if (kind === "tftp") {
+      if (kind === "ap-join") {
+        const packet = decodeApJoin(pl.apJoin);
+        const rows = packet ? rowsOf({"Message": apJoinLabel(packet.type), "Access point": packet.name,
+          "AP MAC address": packet.mac, "Controller": packet.controller, "Sequence": packet.sequence}) : [["Message", "Malformed"]];
+        out.push({layer: 7, id: "l7", title: "Application · AP join", rows});
+      } else if (kind === "radius") {
+        const packet = describeRadius(pl.radius);
+        const rows = packet ? rowsOf({"Message": packet.message, "Identifier": packet.id, "Username": packet.username}) : [["Message", "Malformed"]];
+        out.push({layer: 7, id: "l7", title: "Application · RADIUS", rows});
+      } else if (kind === "tftp") {
         const packet = decodeTftp(pl.tftp);
         const labels = ["", "Read request (RRQ)", "Write request (WRQ)", "Data", "Acknowledgement", "Error"];
         const rows = packet ? [["Operation", labels[packet.op]], ...rowsOf({

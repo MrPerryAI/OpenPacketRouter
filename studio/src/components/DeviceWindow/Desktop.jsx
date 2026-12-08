@@ -162,7 +162,7 @@ function Browser({n}) {
 
 export default function Desktop({n, S}) {
   const [tool, select] = useState("IP Configuration"), [choice, choose] = useState("");
-  const station = n.model !== "AP" && !n.wlan && nodeModelPorts(n).some(p => p.media === "wireless");
+  const station = !["AP", "LAP"].includes(n.model) && !n.wlan && nodeModelPorts(n).some(p => p.media === "wireless");
   const names = [...new Set([...Object.keys(n.ifaces || {}), ...(station ? ["Wlan0"] : [])])], iface = names.includes(choice) ? choice : names[0];
   const anyHttp = S.spec.nodes.some(d => Object.values(d.services?.tcp || {}).includes("http"));
   const consoleTo = (S.spec.consoles || []).find(c => c[0] === n.name)?.[1], target = consoleTo && S.spec.nodes.find(d => d.name === consoleTo);

@@ -1,6 +1,6 @@
 // Turns command definition files (cli/commands/*.json) into a matcher with help and completion.
 //
-// A definition: {"modes": [...], "kinds": [...]?, "syntax": "ip route PREFIX NEXTHOP", "args": {"PREFIX": "ipv4-prefix"},
+// A definition: {"modes": [...], "kinds": [...]?, "models": [...]?, "syntax": "ip route PREFIX NEXTHOP", "args": {"PREFIX": "ipv4-prefix"},
 //                "help": {"ip": "...", "PREFIX": "..."}, "handler": "static.add", "enter": "config-if"?}
 // Lower-case words are keywords (any unique prefix is accepted); UPPER-CASE words are typed arguments.
 
@@ -25,7 +25,7 @@ export function compile(files) {
         return {lit: w};
       });
       if (tokens.slice(0, -1).some(t => t.type?.rest)) problems.push(`${where}: a rest argument must be last`);
-      commands.push({feature: file.feature, syntax: d.syntax.trim(), modes: d.modes || [], kinds: d.kinds || null,
+      commands.push({feature: file.feature, syntax: d.syntax.trim(), modes: d.modes || [], kinds: d.kinds || null, models: d.models || null,
         tokens, help: d.help || {}, handler: d.handler, enter: d.enter || null});
     }
   }
@@ -43,8 +43,9 @@ export function compile(files) {
   };
 }
 
-/** The commands available in a mode for a device kind. */
-export const available = (table, mode, kind) => table.commands.filter(c => c.modes.includes(mode) && (!c.kinds || c.kinds.includes(kind)));
+/** The commands available in a mode for a device kind and model. */
+export const available = (table, mode, kind, model) => table.commands.filter(c => c.modes.includes(mode) &&
+  (!c.kinds || c.kinds.includes(kind)) && (!c.models || c.models.includes(model)));
 
 /**
  * Match whole words against commands. Returns {live: [{c, values}]} with the commands still possible after the

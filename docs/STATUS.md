@@ -79,11 +79,20 @@ v1.0 is a free, CLI-first teaching simulator. An item is ticked only when its pu
 
 ## Wireless
 
-The teaching model covers one infrastructure BSS per access point, channel scanning and beacons, open-system authentication and association, and the WPA2-PSK four-way handshake. The AP bridges associated stations to Ethernet, with optional 802.1Q tagging. Studio shows networks in range and records the wireless exchanges. Unit tests check management and EAPOL-Key frame layouts against the IEEE 802.11 formats and check the key calculations with published vectors.
+The teaching model covers one infrastructure BSS per standalone access point, channel scanning and beacons, open-system authentication and association, and the WPA2-PSK four-way handshake. The AP bridges associated stations to Ethernet, with optional 802.1Q tagging. Studio shows networks in range and records the wireless exchanges. Unit tests check management and EAPOL-Key frame layouts against the IEEE 802.11 formats and check the key calculations with published vectors.
 
 Radio reach depends on distance and both devices' ranges. The model omits RF propagation beyond range, contention and collisions, 802.11n/ac rates, roaming and CCMP encryption of data traffic.
 
-Access points have a Wireless tab (SSID, channel, WPA2 passphrase, VLAN) and wireless PCs and laptops a Wireless tool. **+ Home router** places one device on the map and in its window (Internet and LAN1 to LAN4 sockets, radio, a Setup page). In the spec it is three engine devices: a router (WAN by DHCP, LAN 192.168.0.1/24, DHCP server, NAT), a four-socket switch with no spanning tree (NAME-LAN) and an access point (NAME-AP); Studio hides the two parts, draws them as one icon, and translates LAN1 to LAN4 and Internet to their real ports. The CLI sees three devices. There is no single engine node, and there is no WLAN controller, lightweight AP or WPA2-Enterprise yet. Labs: wifi-wpa2, ap-on-vlan, home-wireless-router. Validation against hostapd and wpa_supplicant is not possible: Docker Desktop's kernel has no `mac80211_hwsim`.
+Access points have a Wireless tab (SSID, channel, WPA2 passphrase, VLAN) and wireless PCs and laptops a Wireless tool. **+ Home router** places one device on the map and in its window (Internet and LAN1 to LAN4 sockets, radio, a Setup page). In the spec it is three engine devices: a router (WAN by DHCP, LAN 192.168.0.1/24, DHCP server, NAT), a four-socket switch with no spanning tree (NAME-LAN) and an access point (NAME-AP); Studio hides the two parts, draws them as one icon, and translates LAN1 to LAN4 and Internet to their real ports. The CLI sees three devices. The home router remains three engine nodes.
+
+- The home router window shows a home router icon and model name. The map gives its LAN labels and address separate space. An access point shows its own icon and offers Physical, Wireless, and CLI.
+- **AP join:** lightweight APs discover their configured controller over UDP port 5246 and stop serving after three missed echoes. This is a teaching model of CAPWAP join and keepalive. The **Join a lightweight access point** lab covers loss and recovery.
+- **Controller WLANs:** Studio and the CLI configure up to 16 WLANs, each with a security setting, a VLAN assignment, and an enabled state. Joined APs bridge each WLAN locally. The **Serve two WLANs from a controller** SRWE lab covers tagged Staff and Guest traffic and separate DHCP pools.
+- **WPA2-Enterprise:** the EAP method and session-key delivery are abstracted. The controller uses RADIUS PAP over UDP 1812, and the AP completes the four-way handshake before allowing IP traffic. Studio shows the RADIUS decision. The **Authenticate wireless users with RADIUS** lab covers accepted and rejected credentials.
+- `validate/docker/run.sh wireless` compares the wired VLAN path with Linux bridges and RADIUS packets with FreeRADIUS. It is wired into CI and awaits a Docker run. The validator does not require a simulated radio.
+- Open items include protected EAP methods, CAPWAP tunnels and automatic controller discovery. Hostapd and wpa_supplicant comparisons require a Linux kernel with `mac80211_hwsim`.
+
+Other labs: wifi-wpa2, ap-on-vlan, home-wireless-router.
 
 ## Phase 2: one live network (branch parity/p2-live)
 

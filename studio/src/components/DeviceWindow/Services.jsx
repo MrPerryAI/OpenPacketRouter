@@ -1,8 +1,9 @@
 // The Services tab: what a server or router serves (DHCP pools and relay, DNS names, HTTP, NTP, syslog).
 // It reads the CLI's own model (servicesOf) and writes by sending the CLI commands a student would type, all or nothing.
+import {wirelessWord} from "../../../../cli/src/wireless.js";
 import {useState} from "react";
 import {fileSize, validFileName} from "../../../../engine/src/files.js";
-import {servicesOf, cliState, useStore} from "../../store.js";
+import {configureDevice, servicesOf, cliState, useStore} from "../../store.js";
 import {Field, Why, useRunner, CommandLog} from "./Config.jsx";
 
 const ipRe = /^\d{1,3}(\.\d{1,3}){3}$/;
@@ -215,8 +216,50 @@ function FtpServer({sv, run}) {
   </>;
 }
 
+function Radius({node}) {
+  const radius = node.services?.radius;
+  const [error, setError] = useState("");
+  function apply(command) {
+    const result = configureDevice(node.name, [command]);
+    setError(result.error.replace(/^%\s*/, ""));
+    return !result.error;
+  }
+  function entry(event, type, valueName) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const key = form.elements.key.value;
+    const value = form.elements.value.value;
+    const command = `radius ${type} ${type === "client" ? key.trim() : wirelessWord(key)} ${valueName} ${wirelessWord(value)}`;
+    if (apply(command)) form.reset();
+  }
+  return <>
+    <button onClick={() => apply(radius ? "no radius server" : "radius server")}>{radius ? "Turn off RADIUS and clear settings" : "Enable RADIUS"}</button>
+    {radius && <>
+      <h4>RADIUS clients</h4>
+      <ul className="dw-list">{Object.keys(radius.clients).map(address => <li key={address}>
+        {address} <button aria-label={`Remove client ${address}`} onClick={() => apply(`no radius client ${address}`)}>Remove</button>
+      </li>)}</ul>
+      <form className="dw-form" aria-label="Add RADIUS client" onSubmit={event => entry(event, "client", "secret")}>
+        <label>Client IPv4 address<input name="key" required /></label>
+        <label>Client shared secret<input name="value" type="password" autoComplete="new-password" required /></label>
+        <button>Save client</button>
+      </form>
+      <h4>Users</h4>
+      <ul className="dw-list">{Object.keys(radius.users).map(username => <li key={username}>
+        {username} <button aria-label={`Remove user ${username}`} onClick={() => apply(`no radius user ${wirelessWord(username)}`)}>Remove</button>
+      </li>)}</ul>
+      <form className="dw-form" aria-label="Add RADIUS user" onSubmit={event => entry(event, "user", "password")}>
+        <label>Username<input name="key" autoComplete="off" required /></label>
+        <label>User password<input name="value" type="password" autoComplete="new-password" required /></label>
+        <button>Save user</button>
+      </form>
+    </>}
+    {error && <p role="alert">{error}</p>}
+  </>;
+}
+
 export default function Services({n}) {
-  const sections = ["DHCP", "DNS", "HTTP", ...(n.kind === "router" ? [] : ["TFTP", "FTP", "Mail"]), "Time and logs"], [section, choose] = useState("DHCP");
+  const sections = ["DHCP", "DNS", "HTTP", ...(n.kind === "router" ? [] : ["TFTP", "FTP", "Mail"]), ...(n.kind === "server" ? ["RADIUS"] : []), "Time and logs"], [section, choose] = useState("DHCP");
   const {run, log, error, setError} = useRunner(n), sv = servicesOf(n.name);
   return <><div className="dw-layout"><aside>{sections.map(s => <button key={s} aria-pressed={s === section} onClick={() => { choose(s); setError(""); }}>{s}</button>)}</aside>
     <div className="dw-content"><h3>{section === "DHCP" ? (n.kind === "router" ? "DHCP pools and relay" : "DHCP server") : section === "DNS" ? "DNS server" : section === "HTTP" ? "HTTP server" : section}</h3>
@@ -226,6 +269,7 @@ export default function Services({n}) {
       {section === "TFTP" && <Tftp sv={sv} run={run}/>}
       {section === "FTP" && <FtpServer sv={sv} run={run}/>}
       {section === "Mail" && <Accounts service="mail" config={sv.mail} run={run}/>}
+      {section === "RADIUS" && <Radius node={n}/>}
       {section === "Time and logs" && <Clock n={n} sv={sv} run={run}/>}
       {error && <pre role="alert">{error}</pre>}</div></div>
     <CommandLog log={log}/></>;

@@ -1,0 +1,82 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Serve two WLANs from a controller",
+    "about": "Join a lightweight access point to a controller and connect one laptop to each WLAN.",
+    "nodes": [
+      {
+        "name": "R1",
+        "kind": "router",
+        "model": "R2"
+      },
+      {
+        "name": "SW1",
+        "kind": "switch",
+        "model": "S8"
+      },
+      {
+        "name": "WLC1",
+        "kind": "server",
+        "model": "WLC"
+      },
+      {
+        "name": "LAP1",
+        "kind": "host",
+        "model": "LAP"
+      },
+      {
+        "name": "LT1",
+        "kind": "host",
+        "model": "WLAPTOP"
+      },
+      {
+        "name": "LT2",
+        "kind": "host",
+        "model": "WLAPTOP"
+      }
+    ],
+    "links": [
+      [
+        "R1:GigabitEthernet0/0",
+        "SW1:GigabitEthernet0/1"
+      ],
+      [
+        "WLC1:GigabitEthernet0",
+        "SW1:FastEthernet0/1"
+      ],
+      [
+        "LAP1:Ethernet0",
+        "SW1:FastEthernet0/2"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "R1": {
+      "x": 120,
+      "y": 180
+    },
+    "SW1": {
+      "x": 320,
+      "y": 180
+    },
+    "WLC1": {
+      "x": 320,
+      "y": 75
+    },
+    "LAP1": {
+      "x": 520,
+      "y": 180
+    },
+    "LT1": {
+      "x": 595,
+      "y": 275
+    },
+    "LT2": {
+      "x": 445,
+      "y": 275
+    }
+  }
+}

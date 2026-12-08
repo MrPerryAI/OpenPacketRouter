@@ -13,7 +13,7 @@ import {compile, available, walk, nextChoices, completions} from "./parser.js";
 import {HANDLERS} from "./handlers.js";
 import {SHOWS} from "./show.js";
 import {DEFINITIONS} from "../commands/index.js";
-import {clone, hostname} from "./model.js";
+import {clone, hostname, services} from "./model.js";
 import {management} from "./management.js";
 import {copyRequest, copyQuestion, answerCopy} from "./file-operations.js";
 import {markBoot} from "./inventory.js";
@@ -218,7 +218,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
 
   /** "do …" in a configuration mode runs a privileged command. */
   const split = words => CONFIG_MODES.has(s.mode) && words.length && words[0].toLowerCase() === "do" ? {mode: "priv", words: words.slice(1)} : {mode: s.mode, words};
-  const cmdsFor = m => available(table, m, kind());
+  const cmdsFor = m => available(table, m, kind(), services(backend.getConfig(s.device)).hardware?.model);
   const ambiguous = (r, words) => '% Ambiguous command at "' + words[r.at] + '" (' + r.options.join(", ") + ')';
   const invalid = (raw, at, reason = "unrecognized word") => {
     const token = [...raw.matchAll(/\S+/g)][at];

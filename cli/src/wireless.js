@@ -7,7 +7,45 @@ function wlan(ctx) {
   return ap;
 }
 
+const controller = ctx => settings(ctx).wlc ||= {wlans: {}};
+const wlans = ctx => controller(ctx).wlans;
+const radius = ctx => settings(ctx).radius ||= {clients: {}, users: {}};
+function setRadiusEntry(ctx, field, key, value) {
+  const config = value === undefined ? settings(ctx).radius : radius(ctx);
+  if (!config) return;
+  if (value === undefined) delete config[field][key];
+  else config[field] = {...config[field], [key]: value};
+}
+function wlcWlan(ctx, id) {
+  const wlan = wlans(ctx)[id];
+  if (!wlan) throw new Error(`Set the SSID with wlan ${id} ssid first.`);
+  return wlan;
+}
+
 export const WIRELESS_HANDLERS = {
+  "wlc.init": ctx => { controller(ctx); },
+  "wlc.reset": ctx => { delete settings(ctx).wlc; },
+  "wlc.radius": (ctx, [address, secret]) => { controller(ctx).radius = {address, secret}; },
+  "wlc.no-radius": ctx => { if (settings(ctx).wlc) delete settings(ctx).wlc.radius; },
+  "wlc.enterprise": (ctx, [id]) => { wlcWlan(ctx, id).security = "enterprise"; },
+  "radius.init": ctx => { radius(ctx); },
+  "radius.reset": ctx => { delete settings(ctx).radius; },
+  "radius.client": (ctx, [address, secret]) => setRadiusEntry(ctx, "clients", address, secret),
+  "radius.user": (ctx, [username, password]) => setRadiusEntry(ctx, "users", username, password),
+  "wlc.ssid": (ctx, [id, ssid]) => {
+    const networks = wlans(ctx);
+    networks[id] = {...(networks[id] || {security: "open"}), ssid};
+  },
+  "wlc.security": (ctx, [id, passphrase]) => {
+    wlcWlan(ctx, id).security = passphrase === undefined ? "open" : {wpa2psk: passphrase};
+  },
+  "wlc.vlan": (ctx, [id, vlan]) => { wlcWlan(ctx, id).vlan = vlan; },
+  "wlc.no-vlan": (ctx, [id]) => { delete wlcWlan(ctx, id).vlan; },
+  "wlc.enabled": (ctx, [id], value) => { wlcWlan(ctx, id).enabled = value === "on"; },
+  "wlc.hidden": (ctx, [id], value) => { wlcWlan(ctx, id).hidden = value === "on"; },
+  "wlc.remove": (ctx, [id]) => { if (settings(ctx).wlc) delete wlans(ctx)[id]; },
+  "controller.set": (ctx, [address]) => { settings(ctx).controller = address; },
+  "controller.remove": ctx => { delete settings(ctx).controller; },
   "wlan.ssid": (ctx, [ssid]) => { settings(ctx).wlan = {...(settings(ctx).wlan || {channel: 1, security: "open"}), ssid}; },
   "wlan.no-ssid": ctx => { delete settings(ctx).wlan; },
   "wlan.default-channel": ctx => { wlan(ctx).channel = 1; },
@@ -21,13 +59,14 @@ export const WIRELESS_HANDLERS = {
   "wireless.no-position": ctx => { delete settings(ctx).pos; },
   "wireless.position": (ctx, pos) => { settings(ctx).pos = pos; },
   "wifi.ssid": (ctx, [ssid, psk]) => { settings(ctx).wifi = {ssid, ...(psk === undefined ? {} : {psk})}; },
+  "wifi.enterprise": (ctx, [ssid, username, password]) => { settings(ctx).wifi = {ssid, enterprise: {username, password}}; },
   "wifi.disconnect": ctx => { settings(ctx).wifi = {}; },
 };
 
 export const wirelessWord = value => /^[!-~]+$/.test(value) && !/["\\|?]/.test(value) ? value : JSON.stringify(value);
 
 export function wirelessLines(model) {
-  const {wlan, wifi, range, pos} = M.services(model);
+  const {wlan, wifi, range, pos, wlc, controller, radius} = M.services(model);
   const lines = [];
   if (wlan) {
     lines.push(`wlan ssid ${wirelessWord(wlan.ssid)}`, `wlan channel ${wlan.channel}`,
@@ -35,7 +74,27 @@ export function wirelessLines(model) {
     if (wlan.vlan !== undefined) lines.push(`wlan vlan ${wlan.vlan}`);
     if (wlan.hidden !== undefined) lines.push(wlan.hidden ? "wlan hidden" : "no wlan hidden");
   }
-  if (wifi) lines.push(wifi.ssid !== undefined ? `wifi ssid ${wirelessWord(wifi.ssid)}${wifi.psk === undefined ? "" : " psk " + wirelessWord(wifi.psk)}` : "wifi disconnect");
+  if (wlc) {
+    if (wlc.radius) lines.push(`wlc radius ${wlc.radius.address} secret ${wirelessWord(wlc.radius.secret)}`);
+    else if (!Object.keys(wlc.wlans).length) lines.push("wlc");
+    for (const [id, network] of Object.entries(wlc.wlans)) {
+      const command = `wlan ${id}`;
+      lines.push(`${command} ssid ${wirelessWord(network.ssid)}`,
+        network.security === "open" ? `${command} security open` : network.security === "enterprise" ?
+          `${command} security wpa2-enterprise` : `${command} security wpa2-psk ${wirelessWord(network.security.wpa2psk)}`);
+      if (network.vlan !== undefined) lines.push(`${command} vlan ${network.vlan}`);
+      if (network.hidden !== undefined) lines.push(`${network.hidden ? "" : "no "}${command} hidden`);
+      if (network.enabled !== undefined) lines.push(`${network.enabled ? "no " : ""}${command} disable`);
+    }
+  }
+  if (controller) lines.push(`controller ${controller}`);
+  if (wifi?.enterprise) lines.push(`wifi ssid ${wirelessWord(wifi.ssid)} username ${wirelessWord(wifi.enterprise.username)} password ${wirelessWord(wifi.enterprise.password)}`);
+  else if (wifi) lines.push(wifi.ssid !== undefined ? `wifi ssid ${wirelessWord(wifi.ssid)}${wifi.psk === undefined ? "" : " psk " + wirelessWord(wifi.psk)}` : "wifi disconnect");
+  if (radius) {
+    lines.push("radius server");
+    for (const [ip, secret] of Object.entries(radius.clients)) lines.push(`radius client ${ip} secret ${wirelessWord(secret)}`);
+    for (const [user, password] of Object.entries(radius.users)) lines.push(`radius user ${wirelessWord(user)} password ${wirelessWord(password)}`);
+  }
   if (range !== undefined) lines.push(`${wifi || ["WPC", "WLAPTOP"].includes(M.services(model).hardware?.model) ? "wifi" : "wlan"} range ${range}`);
   if (pos) lines.push(`wireless position ${pos.join(" ")}`);
   return lines.length ? [...lines, "!"] : [];
@@ -49,6 +108,22 @@ const describe = ({ssid, state, channel, bssid, security, range, vlan, hidden}) 
 ].filter(Boolean).join("\n");
 
 export const WIRELESS_SHOWS = {
+  "show.wlc-wlans": ctx => {
+    const json = ctx.state().wlc?.wlans || [];
+    return {json, text: json.length ? ["ID  SSID  Security  VLAN  State  Clients",
+      ...json.map(w => `${w.id}  ${w.ssid}  ${w.security}  ${w.vlan ?? "-"}  ${w.enabled ? "enabled" : "disabled"}  ${w.clients.length}`)].join("\n")
+      : "No WLANs configured."};
+  },
+  "show.wlc-aps": ctx => {
+    const json = ctx.state().wlc?.aps || [];
+    return {json, text: json.length ? ["AP  Address  State  Clients",
+      ...json.map(ap => `${ap.node}  ${ap.address ?? "-"}  ${ap.state}  ${ap.clients}`)].join("\n")
+      : "No access points have selected this controller."};
+  },
+  "show.controller": ctx => {
+    const json = ctx.state().controller || null;
+    return {json, text: json ? `Controller  ${json.controller ?? "none"}\nState       ${json.state}` : "No controller configured."};
+  },
   "show.wlan": ctx => {
     const json = ctx.state().wlan || null;
     return {json, text: json ? describe(json) : "No access point configured."};

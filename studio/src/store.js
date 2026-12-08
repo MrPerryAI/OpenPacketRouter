@@ -872,11 +872,13 @@ export function openDeviceWindow(name, tab) {
   const w = existing ? (tab ? {...existing, tab, req: (existing.req || 0) + 1} : existing) : {id: ++nextWindowId, name, slot, tab, req: 0};
   set({deviceWindows: [...windows.filter(x => x !== existing), w]});
 }
-/** The map's double-click: routers and switches open on their CLI tab, hosts and servers on the Desktop tab. */
+/** Open the main controls for the selected device. */
 export function openDeviceDefault(name) {
   const n = node(name); if (!n) return;
   set({selected: name});
-  openDeviceWindow(name, n.kind === "router" || n.kind === "switch" ? "CLI" : "Desktop");
+  const preferred = {WLC: "Wireless", LAP: "Controller", AP: "Physical"}[n.model];
+  openDeviceWindow(name, isHomeRouter(state.spec, name) ? "Physical" :
+    preferred ?? (n.kind === "router" || n.kind === "switch" ? "CLI" : "Desktop"));
 }
 export function closeDeviceWindow(name) {
   set({deviceWindows: state.deviceWindows.filter(w => w.name !== name)});
