@@ -47,11 +47,14 @@ def radvd_conf(n):
     for ifn, r in n["ra"].items():
         mx = r.get("interval", 600); mn = max(3, int(mx / 3))
         out.append(f"interface {ifn} {{\n  AdvSendAdvert on;\n  MinRtrAdvInterval {mn};\n  MaxRtrAdvInterval {mx};\n  AdvDefaultLifetime {r.get('routerLifetime', 1800)};\n"
-                   f"  prefix {r['prefix']} {{\n    AdvOnLink on;\n    AdvAutonomous on;\n    AdvValidLifetime {r.get('validLifetime', 86400)};\n    AdvPreferredLifetime {r.get('preferredLifetime', 14400)};\n  }};\n}};\n")
+                   f"  AdvManagedFlag {'on' if r.get('managed') else 'off'};\n  AdvOtherConfigFlag {'on' if r.get('other') else 'off'};\n"
+                   f"  prefix {r['prefix']} {{\n    AdvOnLink on;\n    AdvAutonomous {'on' if r.get('autonomous', True) else 'off'};\n    AdvValidLifetime {r.get('validLifetime', 86400)};\n    AdvPreferredLifetime {r.get('preferredLifetime', 14400)};\n  }};\n}};\n")
     return "\n".join(out)
 
 
 class Net6(l3.KernelNet):
+    capture_filter = "icmp6"
+
     def __init__(self, spec):
         keep = l3.no_ipv6
         l3.no_ipv6 = lambda ns=None, iface=None: None     # leave IPv6 on; the switches are quieted below
@@ -90,7 +93,7 @@ class Net6(l3.KernelNet):
                     self.run_cmd(n["name"], c)
                 continue
             if n["kind"] == "switch":
-                l3.nsx(ns, "sysctl", "-qw", "net.ipv6.conf.all.disable_ipv6=1", "net.ipv6.conf.default.disable_ipv6=1")
+                self.configure_switch(n)
                 continue
             for k, v in [("net.ipv6.conf.all.accept_dad", dadv), ("net.ipv6.conf.default.accept_dad", dadv), ("net.ipv6.conf.all.router_solicitations", 0),
                          ("net.ipv6.conf.default.router_solicitations", 0), ("net.ipv6.conf.all.accept_ra", 0), ("net.ipv6.conf.default.accept_ra", 0),
@@ -111,12 +114,13 @@ class Net6(l3.KernelNet):
             subprocess.run(["ip", "netns", "exec", ns, "nft", "-f", "-"], input=CHATTER_RA if self.auto else CHATTER, text=True, check=True)
             if not n.get("dad"): self.configure(n)
         # tcpdump on every cable end, outgoing frames only: the ICMPv6 message type of each one, so a wrong solicitation or advertisement shows up
-        self.tmp = tempfile.mkdtemp(); self.caps = []; self.seen = {}
+        self.caps = []; self.seen = {}
         for (node, ifn), peer in self.ifmap.items():
             f = f"{self.tmp}/{node}-{ifn}.pcap"
-            p = subprocess.Popen(["ip", "netns", "exec", self.ns[node], "tcpdump", "--immediate-mode", "-i", ifn, "-Q", "out", "-U", "-n", "-s", "0", "-Z", "root", "-w", f, "icmp6"],
+            p = subprocess.Popen(["ip", "netns", "exec", self.ns[node], "tcpdump", "--immediate-mode", "-i", ifn, "-Q", "out", "-U", "-n", "-s", "0", "-Z", "root", "-w", f, self.capture_filter],
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             self.procs.append(p); self.caps.append((f"{node}:{ifn}>{peer}", f))
+        self.setup_services()
         self.radvd = []
         for n in spec["nodes"]:
             if not n.get("ra"): continue
@@ -128,6 +132,15 @@ class Net6(l3.KernelNet):
         # solicitation causes. Its next unsolicited one is at least a third of the interval away. Otherwise just let the start-up chatter (MLD, DAD) pass.
         time.sleep(55 if self.radvd else 3)
         self.types()    # remember how much each capture holds now: only later packets belong to an action
+
+    def setup_services(self):
+        pass
+
+    def configure_switch(self, node):
+        l3.nsx(self.ns[node["name"]], "sysctl", "-qw", "net.ipv6.conf.all.disable_ipv6=1", "net.ipv6.conf.default.disable_ipv6=1")
+
+    def inspect_packet(self, key, packet):
+        pass
 
     def run_cmd(self, name, c):
         r = subprocess.run(["ip", "netns", "exec", self.ns[name], *shlex.split(c)], capture_output=True, text=True)
@@ -165,6 +178,7 @@ class Net6(l3.KernelNet):
                 if pos + 16 + incl > len(data): break
                 pkt = data[pos + 16:pos + 16 + incl]; pos += 16 + incl; n += 1
                 if n <= self.seen.get(key, 0): continue
+                self.inspect_packet(key, pkt)
                 if len(pkt) > 54 and pkt[12:14] == b"\x86\xdd" and pkt[20] == 58:
                     out.setdefault(key, []).append(pkt[54])
                     # a readable trace of what Linux sent (time since the capture started, type, addresses, neighbor target), printed with any mismatch

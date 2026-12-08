@@ -14,7 +14,7 @@
     "eth0": "10.12.0.1/24",
     "eth1": "10.1.0.1/24"
    },
-   "ospf": {
+   "ospf": {"referenceBandwidth": 0, 
     "routerId": "1.1.1.1",
     "networks": [
      {
@@ -46,7 +46,7 @@
     "eth0": "10.12.0.2/24",
     "eth1": "10.0.0.2/24"
    },
-   "ospf": {
+   "ospf": {"referenceBandwidth": 0, 
     "routerId": "2.2.2.2",
     "networks": [
      {
@@ -80,7 +80,7 @@
     "eth0": "10.0.0.3/24",
     "eth1": "10.3.0.1/24"
    },
-   "ospf": {
+   "ospf": {"referenceBandwidth": 0, 
     "routerId": "3.3.3.3",
     "networks": [
      "10.0.0.0/8"
@@ -109,7 +109,7 @@
     "eth0": "10.0.0.4/24",
     "eth1": "10.45.0.4/24"
    },
-   "ospf": {
+   "ospf": {"referenceBandwidth": 0, 
     "routerId": "4.4.4.4",
     "networks": [
      {
@@ -144,7 +144,7 @@
     "eth0": "10.45.0.5/24",
     "eth1": "10.5.0.1/24"
    },
-   "ospf": {
+   "ospf": {"referenceBandwidth": 0, 
     "routerId": "5.5.5.5",
     "networks": [
      {

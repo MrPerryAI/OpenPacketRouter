@@ -31,7 +31,7 @@ A node with `services.syslog` runs `syslog_server.py` (UDP 514), which stores ea
 
 - Timestamps in NTP replies and syslog headers, offset and delay, and NTP version as printed by `ntpdate` (it is dropped from the comparison; the server's own log carries the version).
 - Syslog over TCP, RFC 5424 format, and relaying.
-- NTP authentication, poll intervals and clock discipline.
+- NTP authentication, source selection and clock discipline over successive polls. A separate clock sample compares the adjustment and resulting UTC time exactly with NTPsec's client calculation.
 - The Linux servers are small stand-in scripts, not `rsyslog` or `ntpd`.
 
 Output: `results.md` and `mismatches.json` here.

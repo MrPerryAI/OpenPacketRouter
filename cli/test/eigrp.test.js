@@ -36,7 +36,7 @@ test("configure EIGRP by hand, then read it back", () => {
   s.exec("exit");
   for (const l of ["interface eth1", "bandwidth 10000", "ip hello-interval eigrp 10 10", "ip hold-time eigrp 10 30"]) assert.ok(!s.exec(l).output.startsWith("%"), l);
   assert.deepEqual(b.spec().nodes[0].eigrp, {asn: 10, routerId: "1.1.1.1", networks: [{network: "10.0.0.0", wildcard: "0.0.0.255"}, {network: "192.168.1.0"}],
-    passiveDefault: true, noPassive: ["eth0"], k: [1, 1, 1, 0, 0], variance: 2, maximumPaths: 6, interfaces: {eth1: {bandwidth: 10000, hello: 10, hold: 30}}});
+    passiveDefault: true, noPassive: ["eth0"], k: [1, 1, 1, 0, 0], variance: 2, maximumPaths: 6, interfaces: {eth1: {hello: 10, hold: 30}}});
   assert.match(s.exec("network 10.9.0.0 0.0.0.254").output, /% Invalid/);   // an interface is selected now: network belongs to router eigrp
   s.exec("exit"); s.exec("router eigrp 10");
   assert.match(s.exec("network 10.9.0.0 0.0.0.254").output, /^%.*inverse of a contiguous/);

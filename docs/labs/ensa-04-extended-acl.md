@@ -80,19 +80,19 @@ You should see: The client port has both directional filters, including the web 
 
 ```text
 Access list 14 (not applied)
-  1  permit host 10.14.1.10
+  10  permit host 10.14.1.10
   (implicit deny: anything else is dropped)
 
 Access list CLIENT-IN (applied in on GigabitEthernet0/0)
-  1  permit tcp 10.14.1.0/24 10.14.2.10:80
-  2  permit tcp 10.14.1.10 10.14.2.10:7
-  3  permit icmp 10.14.1.10 10.14.2.10
-  4  permit tcp 10.14.1.0/24 10.14.1.1:22
+  10  permit tcp 10.14.1.0/24 10.14.2.10:80
+  20  permit tcp 10.14.1.10 10.14.2.10:7
+  30  permit icmp 10.14.1.10 10.14.2.10 (1 match)
+  40  permit tcp 10.14.1.0/24 10.14.1.1:22
   (implicit deny: anything else is dropped)
 
 Access list CLIENT-OUT (applied out on GigabitEthernet0/0)
-  1  permit tcp 10.14.2.10 10.14.1.0/24 established
-  2  permit icmp 10.14.2.10 10.14.1.10
+  10  permit tcp 10.14.2.10 10.14.1.0/24 established
+  20  permit icmp 10.14.2.10 10.14.1.10 (1 match)
 ...
 ```
 

@@ -33,13 +33,15 @@ export default {
     {title: "Start the server services", text: "On MON, enable NTP at stratum 3 and start the syslog receiver. Use `show ntp` on MON to check the server's stratum and query count."},
     {title: "Set up timestamped logging", text: "On SITE, set the clock to 09:00 UTC on 6 May 2026. Enable the local log buffer, send informational and higher severity events to 10.17.1.10, and use date and time timestamps."},
     {title: "Generate link events", text: "Wait one second after configuring logging. Shut down SITE Gi0/1, wait another second and bring it back up. Leave Gi0/0 up so the router can deliver both events. Use `show logging` on SITE and `show syslog` on MON to compare the messages."},
-    {title: "Query NTP from the technician PC", text: "On TECH, ask MON for the time with `ntp query 10.17.1.10`. Then use `show ntp` on MON to see one answered query."},
+    {title: "Query NTP from the technician PC", text: "On TECH, run `ntp query 10.17.1.10`. Use `show ntp` on MON to see the answered queries."},
+    {title: "Synchronize the router", text: "Set MON to 09:30 UTC on 6 May 2026. On SITE, run `ntp server 10.17.1.10` in configuration mode. Wait ten seconds, then check `show ntp status` and `show clock`."},
   ],
   answer: {
     MON: `
       interface GigabitEthernet0
        ip address 10.17.1.10 255.255.255.0
       ip default-gateway 10.17.1.1
+      clock set 09:30:00 6 May 2026
       service ntp 3
       service syslog`,
     TECH: `
@@ -63,18 +65,22 @@ export default {
       interface g0/1
        shutdown
        do wait 1
-       no shutdown`,
+       no shutdown
+       exit
+      ntp server 10.17.1.10`,
   },
   checks: [
     ping("TECH", "10.17.1.10", "TECH can reach the management server after Gi0/1 comes back up."),
     {device: "TECH", command: "ntp query 10.17.1.10", expect: /answered: stratum 3/, says: "MON answers at stratum 3."},
-    {device: "MON", command: "show ntp", expect: /NTP server at stratum 3; 1 client quer/, says: "MON reports stratum 3 and one answered query.", sample: false},
+    {device: "MON", command: "show ntp", expect: /NTP server at stratum 3; [1-9]\d* client quer/, says: "MON reports stratum 3 and has answered a query.", sample: false},
     {device: "SITE", command: "show logging", expect: [/Syslog servers: 10\.17\.1\.10/, /Timestamps: datetime/, /May\s+6\s+\d\d:\d\d:\d\d\.\d+: %LINK-5-CHANGED: Interface GigabitEthernet0\/1 is now administratively down/], says: "SITE shows the collector address, date and time timestamps, and a link-down event for Gi0/1."},
     {device: "MON", command: "show syslog", expect: [/<189>May\s+6 09:\d\d:\d\d SITE.*%LINK-5-CHANGED: Interface GigabitEthernet0\/1 is now administratively down/, /SITE.*%LINK-3-UPDOWN: Interface GigabitEthernet0\/1 is now up/], says: "MON received both Gi0/1 link events from SITE."},
+    {device: "SITE", command: "show ntp status", wait: 10, expect: /synchronized at stratum 4/, says: "SITE follows MON at stratum 4."},
+    {device: "SITE", command: "show clock", expect: /^2026-05-06T09:[3-5]\d:/, sample: false, says: "SITE shows MON's time in UTC."},
   ],
   troubleshooting: [
     "If MON receives no logs, check that syslog is running and that Gi0/0 stays up while you cycle Gi0/1.",
     "If no NTP query is counted, confirm the query source can reach MON and that NTP is enabled on MON.",
   ],
-  further: ["After the checks, make SITE follow the server: `ntp server 10.17.1.10`, wait ten seconds, then `show ntp status` and `show ntp associations` (SITE becomes stratum 4). MON now also counts SITE's queries.", "Set the trap level to warnings, cycle Gi0/1 again and compare which new messages reach MON."],
+  further: ["Set the trap level to warnings, cycle Gi0/1 again and compare which new messages reach MON."],
 };

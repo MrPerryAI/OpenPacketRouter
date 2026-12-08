@@ -1,6 +1,6 @@
 {
  "feature": "eigrp",
- "about": "EIGRP for IPv4 in classic and named mode: router eigrp ASN (or NAME with address-family, af-interface and topology base), network with a wildcard, passive-interface, auto-summary, metric weights, variance, per-interface bandwidth and timers, and the show ip eigrp commands.",
+ "about": "EIGRP for IPv4 in classic and named mode: router eigrp ASN (or NAME with address-family, af-interface and topology base), network with a wildcard, passive-interface, auto-summary, metric weights, variance, per-interface timers, and the show ip eigrp commands.",
  "commands": [
   {
    "modes": [
@@ -347,37 +347,6 @@
    "help": {
     "no": "Undo a setting",
     "maximum-paths": "Back to 4"
-   }
-  },
-  {
-   "modes": [
-    "config-if"
-   ],
-   "kinds": [
-    "router"
-   ],
-   "syntax": "bandwidth KBPS",
-   "args": {
-    "KBPS": "uint:1-10000000"
-   },
-   "handler": "eigrp.bandwidth",
-   "help": {
-    "bandwidth": "Bandwidth EIGRP puts in this interface's metric; the line speed does not change",
-    "KBPS": "Kilobits per second (1-10000000)"
-   }
-  },
-  {
-   "modes": [
-    "config-if"
-   ],
-   "kinds": [
-    "router"
-   ],
-   "syntax": "no bandwidth",
-   "handler": "eigrp.no-bandwidth",
-   "help": {
-    "no": "Undo a setting",
-    "bandwidth": "Use the interface's own speed"
    }
   },
   {

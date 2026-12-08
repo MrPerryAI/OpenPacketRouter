@@ -1,0 +1,18 @@
+{
+  "name": "DHCPv6 with router advertisements",
+  "nodes": [
+    {"name": "R", "kind": "router",
+     "ifaces6": {"eth0": "2001:db8:10::1/64", "eth1": "2001:db8:20::1/64"},
+     "ra": {
+       "eth0": {"prefix": "2001:db8:10::/64", "managed": true, "autonomous": false},
+       "eth1": {"prefix": "2001:db8:20::/64", "other": true}
+     },
+     "dhcp6": {
+       "eth0": {"mode": "address", "start": "2001:db8:10::100", "end": "2001:db8:10::100", "dns": "2001:db8:10::1"},
+       "eth1": {"mode": "information", "dns": "2001:db8:20::1"}
+     }},
+    {"name": "Managed", "kind": "host", "slaac": ["eth0"], "dhcp6": {"eth0": {"mode": "client"}}},
+    {"name": "Stateless", "kind": "host", "slaac": ["eth0"], "dhcp6": {"eth0": {"mode": "client"}}}
+  ],
+  "links": [["R:eth0", "Managed:eth0"], ["R:eth1", "Stateless:eth0"]]
+}

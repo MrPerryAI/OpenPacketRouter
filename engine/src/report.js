@@ -20,6 +20,7 @@ export function describeResult(a, r) {
   if (a.do === "addr6") return `${a.src} adds ${a.address} on ${a.iface}: ` + (r.added ? "in use" : "not used (duplicate address detected)");
   if (a.do === "link") return `cable at ${a.end} ${r.up ? "restored" : "cut"}`;
   if (a.do === "vrrpState") return `VRRP on ${a.src} at ${+r.t.toFixed(3)} s: ` + (r.groups.map(g => `${g.iface} group ${g.vrid} (${g.ip}) ${g.state}${g.masterIp ? ", master " + g.masterIp : ""}`).join("; ") || "no groups");
+  if (a.do === "hsrpState") return `HSRP on ${a.src} at ${+r.t.toFixed(3)} s: ` + (r.groups.map(g => `${g.iface} group ${g.group} (${g.ip}) ${g.state}${g.activeIp ? ", active " + g.activeIp : ""}`).join("; ") || "no groups");
   if (a.do === "lldpNeighbors") return `LLDP neighbors of ${a.src} at ${+r.t.toFixed(3)} s: ` + (r.neighbors.map(n => `${n.iface} sees ${n.sysName} (${n.portDescr})`).join("; ") || "none");
   if (a.do === "ripTable") return `RIP table of ${a.src} at ${+r.t.toFixed(3)} s: ` + (r.routes.map(x => `${x.type} ${x.network}${x.type === "R" ? " via " + x.nextHop : ""} metric ${x.metric}`).join(", ") || "empty");
   if (a.do === "bgpTable") return `BGP on ${a.src} (AS ${r.asn}) at ${+r.t.toFixed(3)} s: ${r.neighbors.filter(n => n.state === "Established").length} of ${r.neighbors.length} neighbors up; ` + (r.routes.filter(x => x.best && x.from !== "local").map(x => `${x.prefix} via ${x.nextHop} path ${x.asPath}`).join("; ") || "no learned routes");

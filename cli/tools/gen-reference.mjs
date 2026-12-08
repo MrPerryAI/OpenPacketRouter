@@ -60,7 +60,7 @@ function describe(c) {
 }
 const description = c => esc(describe(c));
 const modeList = c => c.modes.map(m => MODE[m] || m).join(", ");
-const kindList = c => c.kinds ? c.kinds.map(k => KIND[k] || k).join(", ") : "all devices";
+const kindList = c => c.models ? c.models.join(", ") : c.kinds ? c.kinds.map(k => KIND[k] || k).join(", ") : "all devices";
 
 function tables() {
   const out = [];

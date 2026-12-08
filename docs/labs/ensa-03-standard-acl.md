@@ -95,12 +95,12 @@ You should see: List 10 and HELP-CLIENTS are attached to the two server-facing p
 
 ```text
 Access list 10 (applied out on GigabitEthernet0/1)
-  1  deny host 10.13.1.20
-  2  permit 10.13.1.0 0.0.0.255
+  10  deny host 10.13.1.20 (1 match)
+  20  permit 10.13.1.0 0.0.0.255 (1 match)
   (implicit deny: anything else is dropped)
 
 Access list HELP-CLIENTS (applied out on GigabitEthernet0/2)
-  1  permit ip 10.13.1.0/24 any
+  10  permit ip 10.13.1.0/24 any (2 matches)
   (implicit deny: anything else is dropped)
 ```
 

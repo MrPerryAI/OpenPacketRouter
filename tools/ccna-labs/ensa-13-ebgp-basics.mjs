@@ -1,7 +1,7 @@
 import {ping} from "./lib.mjs";
 
 export default {
-  id: "ensa-11-ebgp-basics",
+  id: "ensa-13-ebgp-basics",
   course: "ENSA",
   topic: "WAN routing",
   title: "Exchange routes between two networks with eBGP",

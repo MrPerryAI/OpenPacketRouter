@@ -12,7 +12,7 @@
     "eth2": "10.1.2.1/24",
     "eth3": "10.2.1.1/24"
    },
-   "ospf": {
+   "ospf": {"referenceBandwidth": 0, 
     "routerId": "1.1.1.1",
     "networks": [
      {
@@ -54,7 +54,7 @@
     "eth0": "10.12.0.2/24",
     "eth1": "10.23.0.2/24"
    },
-   "ospf": {
+   "ospf": {"referenceBandwidth": 0, 
     "routerId": "2.2.2.2",
     "networks": [
      {
@@ -100,7 +100,7 @@
     "eth0": "10.23.0.3/24",
     "eth1": "10.3.0.1/24"
    },
-   "ospf": {
+   "ospf": {"referenceBandwidth": 0, 
     "routerId": "3.3.3.3",
     "networks": [
      {

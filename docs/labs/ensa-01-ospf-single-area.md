@@ -83,8 +83,8 @@ Legend: C = connected network, S = static route, O = learned through OSPF
 
 C  10.11.1.0/24 on GigabitEthernet0/0 (directly connected)
 C  10.11.12.0/30 on GigabitEthernet0/1 (directly connected)
-O  10.11.3.0/24 via 10.11.12.2 (cost 30), out GigabitEthernet0/1
-O  10.11.23.0/30 via 10.11.12.2 (cost 20), out GigabitEthernet0/1
+O  10.11.3.0/24 via 10.11.12.2 (cost 3), out GigabitEthernet0/1
+O  10.11.23.0/30 via 10.11.12.2 (cost 2), out GigabitEthernet0/1
 ```
 
 ```console
@@ -99,8 +99,8 @@ Legend: C = connected network, S = static route, O = learned through OSPF
 
 C  10.11.3.0/24 on GigabitEthernet0/0 (directly connected)
 C  10.11.23.0/30 on GigabitEthernet0/1 (directly connected)
-O  10.11.1.0/24 via 10.11.23.1 (cost 30), out GigabitEthernet0/1
-O  10.11.12.0/30 via 10.11.23.1 (cost 20), out GigabitEthernet0/1
+O  10.11.1.0/24 via 10.11.23.1 (cost 3), out GigabitEthernet0/1
+O  10.11.12.0/30 via 10.11.23.1 (cost 2), out GigabitEthernet0/1
 ```
 
 ```console

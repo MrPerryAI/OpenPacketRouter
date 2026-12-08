@@ -35,12 +35,10 @@
         ],
         "passive": [
           "eth0"
-        ],
-        "interfaces": {
-          "eth2": {
-            "bandwidth": 10000
-          }
-        }
+        ]
+      },
+      "bandwidth": {
+        "eth2": 10000
       },
       "ethernet": {
         "eth0": {

@@ -639,9 +639,19 @@ try {
   await page.goto(BASE + "?lab=home-wireless-router"); await page.waitForFunction(() => document.body.dataset.ready === "1");
   await page.evaluate(() => window.studio.advance(8));
   check(await page.locator('#map .node[data-node="WRT1-LAN"], #map .node[data-node="WRT1-AP"]').count() === 0 && await page.locator('#map .node[data-node="WRT1"]').count() === 1, "a home router is one device on the map");
+  const separated = await page.evaluate(() => {
+    const port = [...document.querySelectorAll("#map .port-tag")].find(tag => tag.textContent === "LAN1");
+    const address = document.querySelector('#map [data-node="WRT1"] .sub');
+    const a = address?.getBoundingClientRect(), b = port?.getBoundingClientRect();
+    return address?.textContent === "dhcp +1" && a && b &&
+      (a.bottom < b.top || b.bottom < a.top || a.left > b.right || b.left > a.right);
+  });
+  check(separated, "LAN1 and the home router address caption do not overlap");
   await page.evaluate(() => window.studio.openDeviceWindow("WRT1", "Physical"));
   const home = page.getByRole("dialog", {name: "WRT1 device window"});
   check(await home.getByRole("tab").allInnerTexts().then(t => t.join() === "Physical,Setup,CLI") && await home.getByRole("button", {name: /^LAN1: /}).count() === 1 && await home.getByRole("button", {name: /^Internet: connected/}).count() === 1 && /1 station connected/.test(await home.innerText()), "the home router window shows Internet, LAN1 to LAN4 and the radio on one front panel");
+  check(/Home wireless router/i.test(await home.locator(".dw-title").innerText()) &&
+    await home.locator('.dw-title [data-icon="wrt"]').count() === 1, "the home router window identifies the model and uses the home router icon");
   await home.getByRole("button", {name: "Close WRT1"}).click();
   // new wireless devices from the palette, and the access point's settings tab
   await page.goto(BASE); await page.waitForFunction(() => document.body.dataset.ready === "1");
@@ -653,6 +663,8 @@ try {
   await page.evaluate(n => window.studio.openDeviceWindow(n, "Physical"), newAp.name);
   const apPhys = page.getByRole("dialog", {name: newAp.name + " device window"});
   check(await apPhys.getByRole("group", {name: /front panel/}).count() === 1 && /Radio: .*0 stations connected/.test(await apPhys.innerText()), "an access point's Physical tab shows its Ethernet socket and a radio light with the station count");
+  check(await apPhys.locator('.dw-title [data-icon="ap"]').count() === 1 &&
+    (await apPhys.getByRole("tab").allInnerTexts()).join() === "Physical,Wireless,CLI", "the access point uses its own icon and only offers Physical, Wireless, and CLI");
   await page.evaluate(n => window.studio.openDeviceWindow(n, "Wireless"), newAp.name);
   const apWin = page.getByRole("dialog", {name: newAp.name + " device window"});
   await apWin.getByLabel("SSID").fill("Office"); await apWin.getByLabel("Channel").selectOption("11");
@@ -662,6 +674,68 @@ try {
   check(JSON.stringify(apSpec) === JSON.stringify({ssid: "Office", channel: 11, security: {wpa2psk: "office-pass-1"}, vlan: 20}), "the access point's Wireless tab sets SSID, channel, WPA2 passphrase and VLAN", JSON.stringify(apSpec));
   await apWin.getByLabel("Passphrase").fill("short"); await apWin.getByRole("button", {name: "Apply", exact: true}).click();
   check(await page.evaluate(n => window.studio.S.spec.nodes.find(x => x.name === n).wlan.security.wpa2psk, newAp.name) === "office-pass-1", "a passphrase that is too short is not applied");
+  await page.goto(BASE + "?lab=wlc-join"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await page.evaluate(() => window.studio.advance(1));
+  await page.locator('#map [data-node="LAP1"] .device-icon').dblclick();
+  const lapWin = page.getByRole("dialog", {name: "LAP1 device window"});
+  check(await lapWin.getByRole("status").innerText() === "Joined", "the lightweight AP joins and opens on the Controller tab");
+  await lapWin.getByLabel("Controller IPv4 address").fill("10.55.0.9");
+  await lapWin.getByRole("button", {name: "Apply"}).click();
+  check(await lapWin.getByRole("status").innerText() === "Looking for controller", "the AP searches for a new controller after its address changes");
+  await lapWin.getByLabel("Controller IPv4 address").fill("10.55.0.2");
+  await lapWin.getByRole("button", {name: "Apply"}).click();
+  await page.evaluate(() => window.studio.advance(1));
+  check(await lapWin.getByRole("status").innerText() === "Joined", "the AP rejoins after restoring the correct controller address");
+  await lapWin.getByRole("button", {name: "Close LAP1"}).click();
+  await page.locator('#map [data-node="WLC1"] .device-icon').dblclick();
+  const controller = page.getByRole("dialog", {name: "WLC1 device window"});
+  await controller.getByLabel("SSID", {exact: true}).fill("Guest");
+  await controller.getByLabel("VLAN", {exact: true}).fill("30");
+  await controller.getByRole("button", {name: "Add WLAN"}).click();
+  check(await controller.getByRole("row").filter({hasText: /Guest.*Open.*30.*Enabled/}).count() === 1 &&
+    await page.evaluate(() => window.studio.liveNetwork().wireless.aps().some(ap => ap.node === "LAP1" && ap.ssid === "Guest" && ap.vlan === 30)),
+    "the controller page applies the WLAN VLAN to the joined AP");
+  await controller.getByLabel("Enabled", {exact: true}).uncheck();
+  await controller.getByRole("button", {name: "Save WLAN"}).click();
+  check(await controller.getByRole("row").filter({hasText: /Guest.*Disabled/}).count() === 1 &&
+    await page.evaluate(() => window.studio.liveNetwork().wireless.aps().length === 0), "disabling a WLAN from the page stops its BSS");
+  await controller.getByRole("button", {name: "Close WLC1"}).click();
+  check(await page.locator("#device").getByText("Lightweight access points", {exact: true}).count() === 1,
+    "the device inspector shows the controller's access points");
+  await page.goto(BASE); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await page.evaluate(() => window.studio.newBlankProject());
+  await page.selectOption('select[data-model="host"]', "LAP");
+  await page.click('[data-add="host"]'); await page.click("#map", {position: {x: 245, y: 220}});
+  await page.selectOption('select[data-model="server"]', "WLC");
+  await page.click('[data-add="server"]'); await page.click("#map", {position: {x: 420, y: 220}});
+  check(await page.locator('#map [data-node="LAP1"] [data-icon="ap"]').count() === 1 &&
+    await page.locator('#map [data-node="WLC1"] [data-icon="wlc"]').count() === 1,
+    "the Host and Server model menus place a lightweight AP and a WLAN controller");
+
+  await page.goto(BASE + "?lab=wlc-enterprise"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await page.evaluate(() => window.studio.advance(3));
+  await page.evaluate(() => window.studio.openDeviceWindow("AAA", "Services"));
+  const aaa = page.getByRole("dialog", {name: "AAA device window"});
+  await aaa.getByRole("button", {name: "RADIUS", exact: true}).click();
+  check(await aaa.getByRole("button", {name: "Remove client 10.55.0.2"}).count() === 1 &&
+    await aaa.getByRole("button", {name: "Remove user bob"}).count() === 1, "the RADIUS server page lists its controller and users");
+  await aaa.getByLabel("Username", {exact: true}).fill("bob");
+  await aaa.getByLabel("User password").fill("revised-class-password");
+  await aaa.getByRole("button", {name: "Save user"}).click();
+  check(await aaa.getByRole("alert").count() === 0, "the RADIUS page saves a user's new password");
+  await aaa.getByRole("button", {name: "Close AAA"}).click();
+  const bob = await winOf("Bob");
+  await bob.getByRole("button", {name: "Wireless", exact: true}).click();
+  check(await bob.getByRole("status").filter({hasText: "Username or password rejected"}).count() === 1, "the Wireless tool shows the rejected login");
+  await bob.getByRole("button", {name: "Staff", exact: true}).click();
+  await bob.getByLabel("Username", {exact: true}).fill("bob");
+  await bob.getByLabel("Password", {exact: true}).fill("revised-class-password");
+  await bob.getByRole("button", {name: "Connect", exact: true}).click();
+  await page.evaluate(() => window.studio.advance(1));
+  check(await bob.getByRole("status").filter({hasText: "Connected"}).count() === 1 &&
+    await page.evaluate(() => window.studio.S.sim.steps.some(step => step.kind === "radius" && step.desc.includes("Access-Accept"))),
+    "a valid enterprise login opens the wireless link and records the RADIUS decision");
+  await bob.getByRole("button", {name: "Close Bob"}).click();
   // engine labs: a wrong cable shows red port lights with the engine's reason; the serial line is drawn with its DCE mark
   await page.goto(BASE + "?lab=cables-lab"); await page.waitForFunction(() => document.body.dataset.ready === "1");
   check(await page.$$eval(".port-dot.fault", d => d.length) === 2 && /wrong cable: .*needs straight-through/.test(await page.$eval(".port-dot.fault title", t => t.textContent)), "a link down for a wrong cable has red port lights with the engine's reason");
@@ -1299,6 +1373,12 @@ try {
     check(/TCP connections/.test(tp) && /ESTABLISHED|SYN|FIN/.test(tp), "the device panel shows a TCP connections table", tp.slice(0, 120));
   }
 
+  { const hs = JSON.parse(fs.readFileSync(path.join(root, "examples/hsrp-gateway/spec.json"), "utf8")), ha = JSON.parse(fs.readFileSync(path.join(root, "examples/hsrp-gateway/actions.json"), "utf8"));
+    const hv = await page.evaluate(([sp, ac]) => { const ok = window.studio.load(sp, ac, "t"); return {ok, errors: document.querySelector("#errors").hidden ? "" : document.querySelector("#errors").textContent}; }, [hs, ha.slice(0, 2)]);
+    check(hv.ok && !/The network file has a problem at/.test(hv.errors), "HSRP spec loads", hv.errors.slice(0, 120));
+    await page.evaluate(() => { window.studio.select("R1"); window.studio.goto(window.studio.S.sim.steps.length - 1); });
+    check(await page.evaluate(() => window.studio.S.sim.steps.some(st => /HSRP v1 hello/.test(st.desc))), "HSRP hellos are named in playback");
+    check(await page.$$eval("#filters input[data-kind]", i => i.some(x => x.dataset.kind === "hsrp")), "HSRP frames get a filter checkbox"); }
   const rv = await page.evaluate(([sp, ac]) => { const ok = window.studio.load(sp, ac, "t"); return {ok, errors: document.querySelector("#errors").hidden ? "" : document.querySelector("#errors").textContent}; },
     [vfile("vrrp/vrrp-preempt.net"), [{do: "wait", seconds: 8}, {do: "ping", src: "H1", dst: "10.0.0.254"}, {do: "link", end: "R1:eth0", up: false}, {do: "wait", seconds: 8}, {do: "ping", src: "H1", dst: "10.0.0.254"}]]);
   check(rv.ok && !/The network file has a problem at/.test(rv.errors), "VRRP spec loads", rv.errors.slice(0, 120));
@@ -1654,6 +1734,40 @@ try {
   const frame = w.frameLocator("iframe.dw-render");
   check(/Welcome/.test(await frame.locator("h1").innerText()) && await page.locator("iframe.dw-render").getAttribute("sandbox") === "", "Desktop: an HTML page is rendered in a frame that runs no scripts");
   await closeWin("PC1");
+
+  // FTP and Email use the same network as the other Desktop tools.
+  await page.evaluate(spec => {
+    const server = spec.nodes.find(n => n.name === "S");
+    server.services = {...server.services, ftp: {users: {student: "practice"}, files: {"lesson.txt": "File from S"}},
+      mail: {users: {"student@lab.test": "practice"}}};
+    window.studio.load(spec);
+  }, httpSpec);
+  w = await fxWin("C");
+  await w.getByRole("tab", {name: "Desktop"}).click();
+  await w.getByRole("button", {name: "FTP", exact: true}).click();
+  await w.getByLabel("Server", {exact: true}).fill("10.0.0.2");
+  await w.getByLabel("Username", {exact: true}).fill("student");
+  await w.getByLabel("Password", {exact: true}).fill("practice");
+  await w.getByLabel("Mode", {exact: true}).selectOption("active");
+  await w.getByLabel("Action", {exact: true}).selectOption("get");
+  await w.getByLabel("File name", {exact: true}).fill("lesson.txt");
+  await w.getByRole("button", {name: "Get file"}).click();
+  check(/File from S/.test(await w.innerText()), "Desktop FTP retrieves a file in active mode");
+  await w.getByRole("button", {name: "Email", exact: true}).click();
+  await w.getByLabel("Outgoing server (SMTP)", {exact: true}).fill("10.0.0.2");
+  await w.getByLabel("Incoming server (POP3)", {exact: true}).fill("10.0.0.2");
+  await w.getByLabel("Email address", {exact: true}).fill("student@lab.test");
+  await w.getByLabel("Password", {exact: true}).fill("practice");
+  await w.getByLabel("To", {exact: true}).fill("student@lab.test");
+  await w.getByLabel("Subject", {exact: true}).fill("Lab message");
+  await w.getByLabel("Message", {exact: true}).fill("Hello from the PC.");
+  await w.getByRole("button", {name: "Send", exact: true}).click();
+  check(/Message sent/.test(await w.innerText()), "Desktop Email sends through SMTP");
+  await w.getByRole("button", {name: "Receive", exact: true}).click();
+  const message = w.getByText("Lab message — student@lab.test", {exact: true});
+  await message.click();
+  check(/Hello from the PC/.test(await w.innerText()), "Desktop Email retrieves the message through POP3");
+  await closeWin("C");
 
   // Simulation authoring
   await fxLab("routed-lan-dns");

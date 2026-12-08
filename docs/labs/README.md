@@ -21,6 +21,7 @@ One lab per topic, in course order. Each has a start project, a guide with tasks
 | [Learn an IPv6 address with SLAAC](itn-07-ipv6-slaac.md) | IPv6 addressing |
 | [Trace an IPv4 path through three routers](itn-08-ping-and-traceroute.md) | Network troubleshooting |
 | [Get an address and resolve a name](itn-09-dns-and-dhcp-client.md) | Network services |
+| [Transfer a file and deliver email](itn-10-file-transfer-and-email.md) | Application layer |
 
 ### SRWE: Switching, Routing and Wireless Essentials
 
@@ -41,6 +42,8 @@ One lab per topic, in course order. Each has a start project, a guide with tasks
 | [Secure an access port with sticky MAC learning](srwe-13-port-security.md) | Switch security |
 | [Filter DHCP replies and validate ARP](srwe-14-dhcp-snooping.md) | Switch security |
 | [Join a laptop to a WPA2 wireless network](srwe-15-wireless-lan.md) | Wireless LANs |
+| [Serve two WLANs from a controller](srwe-16-wlc-wlans.md) | Wireless LANs |
+| [Share a default gateway with HSRP](srwe-17-hsrp.md) | First-hop redundancy |
 
 ### ENSA: Enterprise Networking, Security and Automation
 
@@ -56,7 +59,9 @@ One lab per topic, in course order. Each has a start project, a guide with tasks
 | [Harden a routed office network](ensa-08-device-hardening.md) | Network management |
 | [Route between sites over a serial WAN](ensa-09-wan-serial-and-ospf.md) | OSPF |
 | [Back up a router and load an image with TFTP](ensa-10-tftp-backup.md) | Network management |
-| [Exchange routes between two networks with eBGP](ensa-11-ebgp-basics.md) | WAN routing |
+| [Translate inside hosts with a NAT pool](ensa-11-dynamic-nat-pool.md) | IPv4 address translation |
+| [Route IPv6 with single-area OSPFv3](ensa-12-ospfv3.md) | OSPFv3 |
+| [Exchange routes between two networks with eBGP](ensa-13-ebgp-basics.md) | WAN routing |
 
 <!-- ccna-labs:end -->
 
@@ -100,6 +105,7 @@ One lab per topic, in course order. Each has a start project, a guide with tasks
 | [Access lists on a router](acl-lab.md) | Filtering traffic with ordered permit/deny rules on an interface, and what a denied sender is told. |
 | [NAT on a router](nat-lab.md) | Private addresses sharing one public address (overload), a fixed 1:1 mapping, and a port forward. |
 | [VRRP gateway](vrrp-gateway.md) | Two routers sharing a virtual gateway address: cut the master's cable and the backup takes over. |
+| [HSRP gateway](hsrp-gateway.md) | The same with Cisco's HSRP: virtual MAC, priority, preempt and tracking an interface. |
 | [Back up a router with TFTP](tftp-backup.md) | Save and restore router settings and copy an image to flash. |
 | [Syslog and NTP services](services-lab.md) | A server with a log receiver and a time server, and a client using both. |
 | [RIPng on a chain of routers](ripng-chain.md) | RIP for IPv6: routers learn prefixes, a cut cable makes a route unreachable, and restoring it brings it back. |
@@ -112,3 +118,5 @@ One lab per topic, in course order. Each has a start project, a guide with tasks
 | [Wireless with WPA2 and DHCP](wifi-wpa2.md) | Follow a successful WPA2 handshake and see what happens when a station uses the wrong passphrase. |
 | [Access point on a VLAN](ap-on-vlan.md) | Carry a wireless network on its own VLAN over a trunk and see where its DHCP addresses come from. |
 | [Home wireless router](home-wireless-router.md) | Share one Internet address between a wired PC and a wireless laptop through a home router's DHCP, NAT and radio. |
+| [Join a lightweight access point](wlc-join.md) | Follow the AP as it joins, loses and rediscovers its controller. |
+| [Authenticate wireless users with RADIUS](wlc-enterprise.md) | Inspect an accepted login and a refused login, then connect both laptops. |

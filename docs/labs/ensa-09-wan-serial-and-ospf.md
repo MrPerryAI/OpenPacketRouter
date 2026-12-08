@@ -76,8 +76,8 @@ You should see: OSPF treats the serial interface as point-to-point.
 
 ```text
 Interface           State           Type            Cost  Priority  DR         BDR
-GigabitEthernet0/0  DR              broadcast       10    1         10.19.1.1  0.0.0.0
-Serial0/1/0         Point-To-Point  point-to-point  10    1         0.0.0.0    0.0.0.0
+GigabitEthernet0/0  DR              broadcast       1     1         10.19.1.1  0.0.0.0
+Serial0/1/0         Point-To-Point  point-to-point  65    1         0.0.0.0    0.0.0.0
 ```
 
 ```console
@@ -102,7 +102,7 @@ Legend: C = connected network, S = static route, O = learned through OSPF
 
 C  10.19.1.0/24 on GigabitEthernet0/0 (directly connected)
 C  10.19.12.0/30 on Serial0/1/0 (directly connected)
-O  10.19.2.0/24 via 10.19.12.2 (cost 20), out Serial0/1/0
+O  10.19.2.0/24 via 10.19.12.2 (cost 66), out Serial0/1/0
 ```
 
 ```console
@@ -117,7 +117,7 @@ Legend: C = connected network, S = static route, O = learned through OSPF
 
 C  10.19.2.0/24 on GigabitEthernet0/0 (directly connected)
 C  10.19.12.0/30 on Serial0/1/0 (directly connected)
-O  10.19.1.0/24 via 10.19.12.1 (cost 20), out Serial0/1/0
+O  10.19.1.0/24 via 10.19.12.1 (cost 66), out Serial0/1/0
 ```
 
 ```console

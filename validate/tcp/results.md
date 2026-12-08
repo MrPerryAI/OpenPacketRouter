@@ -15,3 +15,6 @@
 | tcp-close | tcp C → 10.0.0.2:9 (2896 bytes) | echo of 2896 bytes · >S <SA >A >A 1448 >PA 1448 >FA <A <A >FA <FA >A | 25 frames on 4 cable directions | ✓ |
 | tcp-fastrx | drop segment 2 on C:eth0 | armed | 0 frames | ✓ |
 | tcp-fastrx | tcp C → 10.0.0.2:9 (7240 bytes) | echo of 7240 bytes · >S <SA >A >A 1448 >A 1448 >A 1448 >A 1448 >PA 1448 <A <A <A <A >A 1448 <A >FA <FA >A | 37 frames on 4 cable directions | ✓ |
+| tcp-dialog | tcp C → 10.0.0.2:110 (100 bytes) | 4 answers · >S <SA >A <PA 11 >A >PA 8 <A <PA 7 >A >PA 8 <A <PA 7 >A >PA 6 <A <PA 9 <FA >A >FA <A | 44 frames on 4 cable directions | ✓ |
+| tcp-dialog | tcp C → 10.0.0.2:110 (100 bytes) | 9 answers · >S <SA >A <PA 11 >A >PA 8 <A <PA 7 >A >PA 8 <A <PA 7 >A >PA 6 <A <PA 7 >A >PA 8 <A <PA 7 >A >PA 8 <A <PA 7 >A >PA 6 <A <PA 7 >A >PA 6 <A <PA 7 >A >PA 6 <A <PA 9 <FA >A >FA <A | 84 frames on 4 cable directions | ✓ |
+| tcp-dialog | tcp C → 10.0.0.2:110 (100 bytes) | 2 answers · >S <SA >A <PA 11 >A >PA 6 <A <PA 9 <FA >A >FA <A | 28 frames on 4 cable directions | ✓ |

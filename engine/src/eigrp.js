@@ -88,7 +88,7 @@ export class Eigrp {
     const a = this.node.ifaces[ifname], o = this.opts[ifname] || {}, d = eigrpInterfaceDefaults(a, a.link);
     const parent = a.parent ? this.node.ifaces[a.parent] : a;
     const dd = a.parent ? eigrpInterfaceDefaults(parent, parent.link) : d;
-    const i = {name: ifname, ip: a.ip, net: a.net, mask: a.mask, prefix: a.prefix, bw: o.bandwidth ?? dd.bw, delay: Math.round((o.delay ?? dd.delay) / 10) === 0 ? 1 : (o.delay ?? dd.delay) / 10,
+    const i = {name: ifname, ip: a.ip, net: a.net, mask: a.mask, prefix: a.prefix, bw: o.bandwidth ?? this.node.bandwidth?.[ifname] ?? dd.bw, delay: Math.round((o.delay ?? dd.delay) / 10) === 0 ? 1 : (o.delay ?? dd.delay) / 10,
       hello: o.hello ?? EIGRP_DEFAULTS.hello, hold: o.hold ?? EIGRP_DEFAULTS.hold,
       passive: this.passive.has(ifname) || (this.cfg.passiveDefault && !(this.cfg.noPassive || []).includes(ifname)),
       nbrs: new Map(), tHello: null};

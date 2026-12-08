@@ -7,11 +7,18 @@
 
 import {loadSpec, validateActions, SpecError, ACTIONS} from "../../engine/src/spec.js";
 import {stormAnalysis} from "../../engine/src/storm.js";
+import {describeRadius} from "../../engine/src/radius.js";
+import {decodeApJoin, apJoinLabel} from "../../engine/src/ap-join.js";
 import {describeTftp} from "../../engine/src/tftp.js";
 import {describeResult} from "../../engine/src/report.js";
 import {dhcpWarmup, dhcpClientInfo, dhcpBindings} from "../../engine/src/dhcp.js";
 import {intToIp, inSubnet} from "../../engine/src/addr.js";
 import {stateOf} from "../../cli/src/backends/engine.js";
+
+export const dhcp6MessageName = type => ({
+  solicit: "Solicit", advertise: "Advertise", request: "Request", renew: "Renew", rebind: "Rebind",
+  reply: "Reply", information: "Information-request",
+})[type] || type;
 
 export const MAX_STEPS = 4000;
 
@@ -24,6 +31,7 @@ const connKey = p => { const a = `${p.src}:${p.tcp.sport}`, b = `${p.dst}:${p.tc
 
 /** Short kind used for colors and filters: arp, icmp, tcp, udp, dhcp, dns, bpdu, lacp, rip, ospf, lldp. */
 export function frameKind(f) {
+  if (f.type === "ipv6" && f.ip6.udp?.payload?.dhcp6) return "dhcp6";
   if (f.type === "ipv6" && f.ip6.proto === "udp" && [f.ip6.udp.sport, f.ip6.udp.dport].includes(521)) return "ripng";
   if (f.type === "ipv6") return f.ip6.icmp && (f.ip6.icmp.type === 133 || f.ip6.icmp.type === 134) ? "ra" : f.ip6.icmp && (f.ip6.icmp.type === 135 || f.ip6.icmp.type === 136) ? "ndp" : f.ip6.proto === "icmp6" ? "icmp6" : f.ip6.proto;
   if (f.type === "bpdu") return "bpdu";
@@ -35,6 +43,9 @@ export function frameKind(f) {
   if (p.proto === "ospf") return "ospf";
   if (p.proto === "eigrp") return "eigrp";
   if (p.proto === "vrrp" || p.vrrp) return "vrrp";
+  if (p.proto === "hsrp" || p.hsrp) return "hsrp";
+  if (p.proto === "udp" && typeof p.udp.payload?.apJoin === "string") return "ap-join";
+  if (p.proto === "udp" && typeof p.udp.payload?.radius === "string") return "radius";
   if (p.proto === "udp" && typeof p.udp.payload?.tftp === "string") return "tftp";
   if (p.proto === "udp") { const ports = [p.udp.sport, p.udp.dport]; if (ports.includes(520)) return "rip"; return ports.includes(67) || ports.includes(68) ? "dhcp" : ports.includes(53) ? "dns" : ports.includes(123) ? "ntp" : ports.includes(514) ? "syslog" : "udp"; }
   if (p.proto === "tcp" && isHttpPayload(p.tcp.data)) return "http";   // by what the segment carries, not by port 80: a listener may sit on any port, and an echo service on 80 is not HTTP
@@ -65,6 +76,8 @@ export function describeFrame(f) {
   if (f.type === "ipv6") {
     const p = f.ip6, i = p.icmp || {};
     if (frameKind(f) === "ripng") { const r = (p.udp.payload || {}).ripng || {}; return `RIPng ${r.command || "message"}${r.entries ? `, ${r.entries.length} route(s)` : ""}: ${p.src} → ${p.dst}, hop limit ${p.hl}${tag}`; }
+    const dhcp6 = p.udp?.payload?.dhcp6;
+    if (dhcp6) return `DHCPv6 ${dhcp6MessageName(dhcp6.type)} · ${p.src} → ${p.dst}${tag}`;
     if (p.proto === "udp") return `IPv6 ${p.src} → ${p.dst} UDP ${p.udp.sport}→${p.udp.dport}, hop limit ${p.hl}${tag}`;
     const what = i.type === 133 ? "router solicitation: is there a router here?" : i.type === 134 ? `router advertisement: prefix ${i.prefix ? i.prefix.cidr : "none"}${i.routerLifetime > 0 ? `, default router for ${i.routerLifetime} s` : ", not a default router"}`
       : i.type === 135 ? `neighbor solicitation: who has ${i.target || "?"}?` : i.type === 136 ? `neighbor advertisement: ${i.target || "?"} is at ${i.tlla || "its MAC"}`
@@ -74,8 +87,15 @@ export function describeFrame(f) {
   const p = f.ip;
   if (p.proto === "eigrp") return `EIGRP ${p.eigrp.op}${p.eigrp.entries ? `, ${p.eigrp.entries.length} route(s)` : ""}: ${p.src} → ${p.dst}${tag}`;
   if (p.proto === "ospf") return `OSPF ${p.ospf.type} from ${p.ospf.routerId}: ${p.src} → ${p.dst}${p.ospf.neighbors ? `, ${p.ospf.neighbors.length} neighbor(s) listed` : ""}${tag}`;
+  if (frameKind(f) === "hsrp") return `HSRP v${p.hsrp.version} ${p.hsrp.op} (${p.hsrp.state}) group ${p.hsrp.group} priority ${p.hsrp.priority}: ${p.src} → ${p.dst}${tag}`;
   if (frameKind(f) === "vrrp") return `VRRP advert vrid ${p.vrrp ? p.vrrp.vrid : "?"} priority ${p.vrrp ? p.vrrp.priority : "?"}: ${p.src} → ${p.dst}${tag}`;
   if (frameKind(f) === "rip") { const r = p.udp.rip || p.udp.payload || {}; return `RIP ${r.command || "message"}${r.entries ? `, ${r.entries.length} route(s)` : ""}: ${p.src} → ${p.dst}${tag}`; }
+  if (frameKind(f) === "ap-join") {
+    const message = decodeApJoin(p.udp.payload.apJoin);
+    const summary = message ? `AP ${apJoinLabel(message.type).toLowerCase()}` : "Malformed AP join message";
+    return `IPv4 ${p.src} → ${p.dst} UDP ${p.udp.sport}→${p.udp.dport} ${summary}, TTL ${p.ttl}${tag}`;
+  }
+  if (frameKind(f) === "radius") return `IPv4 ${p.src} → ${p.dst} RADIUS ${describeRadius(p.udp.payload.radius)?.message ?? "malformed packet"}${tag}`;
   if (frameKind(f) === "tftp") return `IPv4 ${p.src} → ${p.dst} UDP ${p.udp.sport}→${p.udp.dport} ${describeTftp(p.udp.payload.tftp)}, TTL ${p.ttl}${tag}`;
   const http = p.proto === "tcp" && typeof p.tcp.data === "string" && /^(GET |HTTP\/1\.)/.test(p.tcp.data) ? ` (${p.tcp.data.split("\r\n")[0]})` : "";
   const l4 = p.proto === "icmp" ? `ICMP ${icmpName(p.icmp)}` : p.proto === "tcp" ? `TCP ${p.tcp.sport}→${p.tcp.dport} ${tcpName(p.tcp)}${p.tcp.len ? ` ${p.tcp.len} B` : ""}${p.tcp.win !== undefined ? `, window ${p.tcp.win} B${p.tcp.win === 0 ? " (full: the sender must wait)" : ""}` : ""}${http}`
@@ -144,9 +164,6 @@ export function snapshotDevices(net) {
         nameServers: n.nameServers ? n.nameServers().map(address => ({address, source: address === n.nameServer ? "configured" : "dhcp"})) : [],
         dhcpBindings: dhcpBindings(n),
       };
-      if (n.v6) out[n.name].v6 = {addrs: n.v6.addrs.map(a => ({iface: a.iface, ip: `${a.ip}/${a.prefix}`, slaac: !!a.slaac})), routes: n.v6.routes.map(r => ({dst: r.cidr, via: r.via, learned: !!r.learned})),
-        ra: Object.entries(n.v6.ra || {}).map(([iface, r]) => ({iface, prefix: r.prefix, interval: r.interval, routerLifetime: r.routerLifetime})), slaac: n.v6.slaac || [],
-        neighbors: [...n.v6.cache].map(([ip, e]) => ({ip, mac: e.mac, iface: e.iface}))};
       if (n.ripng && n.ripng.started) out[n.name].ripng = n.ripng.describe();
       if (n.rip && n.rip.started) out[n.name].rip = n.rip.describe();
       if (n.eigrp && n.eigrp.started) out[n.name].eigrp = {asn: n.eigrp.asn, neighbors: n.eigrp.neighbors(), topology: n.eigrp.topology(), interfaces: n.eigrp.interfaces()};
@@ -155,14 +172,25 @@ export function snapshotDevices(net) {
       const sv = n.services || {};
       if (sv.syslog || sv.ntp) out[n.name].services = {...(sv.syslog ? {syslog: [...(n.syslogLog || [])]} : {}), ...(sv.ntp ? {ntp: {stratum: sv.ntp, queries: (n.ntpLog || []).length}} : {})};
       if (n.vrrp) out[n.name].vrrp = n.vrrp.describe();
+      if (n.hsrp) out[n.name].hsrp = n.hsrp.describe();
       if (n.isPhone) out[n.name].phone = n.phoneStatus();   // an IP phone: voice VLAN, address, state (engine/src/phone.js)
       if (n.tcpConns && n.tcpConns.size) out[n.name].tcp = [...n.tcpConns.values()].map(c => ({local: `${c.laddr}:${c.lport}`, remote: `${c.raddr}:${c.rport}`, state: c.state, unacked: (c.unacked || []).length, pending: c.pend || 0, peerWindow: c.pwnd === undefined ? "" : c.pwnd, retransmits: c.retransmits || 0, fastRetransmits: c.fastRetransmits || 0}));
       if (n.nat) out[n.name].nat = n.nat.translations();
       if (n.aclHits) out[n.name].aclHits = {...n.aclHits};
     }
+    const v6 = (n.l3 || n).v6;
+    if (v6) out[n.name].v6 = {
+      addrs: v6.addrs.map(a => ({iface: a.iface, ip: `${a.ip}/${a.prefix}`, slaac: !!a.slaac, dhcp6: !!a.dhcp6})),
+      routes: v6.routes.map(r => ({dst: r.cidr, via: r.via, learned: !!r.learned})),
+      ra: Object.entries(v6.ra).map(([iface, r]) => ({iface, prefix: r.prefix, interval: r.interval, routerLifetime: r.routerLifetime})),
+      neighbors: [...v6.cache].map(([ip, e]) => ({ip, mac: e.mac, iface: e.iface})),
+      dhcp: v6.dhcp?.status(),
+    };
   }
   for (const station of net.wireless.stations()) out[station.node].wifi = station;
-  for (const ap of net.wireless.aps()) out[ap.node].wlan = ap;
+  for (const ap of net.wireless.lightweightAps()) out[ap.node].controller = ap;
+  for (const ap of net.wireless.aps()) if (!out[ap.node].controller) out[ap.node].wlan = ap;
+  for (const controller of net.wireless.controllers()) out[controller.node].wlc = controller;
   for (const n of net.nodes.values()) if (n.lldp && out[n.name]) out[n.name].lldp = n.lldp.neighbors();
   return out;
 }

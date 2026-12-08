@@ -1,0 +1,9 @@
+[
+ {"do": "ping", "src": "A", "dst": "10.0.2.10"},
+ {"do": "ping", "src": "A", "dst": "10.0.1.1"},
+ {"do": "ping", "src": "A", "dst": "10.0.10.10"},
+ {"do": "ping", "src": "C", "dst": "10.0.2.10"},
+ {"do": "ping", "src": "C", "dst": "10.0.10.11"},
+ {"do": "traceroute", "src": "A", "dst": "10.0.2.10"},
+ {"do": "ping", "src": "A", "dst": "10.0.2.99", "settle": 3}
+]

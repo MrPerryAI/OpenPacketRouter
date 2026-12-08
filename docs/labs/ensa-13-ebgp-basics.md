@@ -34,12 +34,12 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Exchange routes between two networks with eBGP** in the Lab list, or open `examples/ensa-11-ebgp-basics/ensa-11-ebgp-basics.opr` with Open project. Every device is cabled and has no configuration.
+In Studio, choose **Exchange routes between two networks with eBGP** in the Lab list, or open `examples/ensa-13-ebgp-basics/ensa-13-ebgp-basics.opr` with Open project. Every device is cabled and has no configuration.
 
 ## Run it from a terminal
 
 ```bash
-node cli/bin/opr-cli.mjs examples/ensa-11-ebgp-basics/spec.json DEVICE
+node cli/bin/opr-cli.mjs examples/ensa-13-ebgp-basics/spec.json DEVICE
 ```
 
 ## Tasks
@@ -116,4 +116,4 @@ You should see: The provider test PC reaches the campus PC.
 
 ## The finished configuration
 
-The answer for every device is in [answer.cfg](../../examples/ensa-11-ebgp-basics/answer.cfg). Compare it with what you typed using `show running-config`.
+The answer for every device is in [answer.cfg](../../examples/ensa-13-ebgp-basics/answer.cfg). Compare it with what you typed using `show running-config`.

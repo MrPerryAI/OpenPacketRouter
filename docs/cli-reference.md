@@ -101,8 +101,8 @@ Moving between modes, the device name, saving.
 | `enable` | user | all devices | Go to privileged mode (configuration and every show command) |
 | `disable` | privileged | all devices | Go back to user mode |
 | `configure terminal` | privileged | all devices | Change the configuration. With `terminal`: Type the changes here, one command per line. |
-| `exit` | user, privileged, config, interface, routing, OSPF routing, config-ripng, vlan, DHCP pool, config-acl, line, config-eigrp-named, config-eigrp-af, config-eigrp-afi, config-eigrp-topo | all devices | Leave this mode (in user or privileged mode: close the session) |
-| `end` | config, interface, routing, OSPF routing, config-ripng, vlan, DHCP pool, config-acl, line, config-eigrp-named, config-eigrp-af, config-eigrp-afi, config-eigrp-topo | all devices | Finish configuring and go back to privileged mode |
+| `exit` | user, privileged, config, interface, routing, OSPF routing, config-ripng, vlan, DHCP pool, config-acl, config-acl6, line, config-eigrp-named, config-eigrp-af, config-eigrp-afi, config-eigrp-topo | all devices | Leave this mode (in user or privileged mode: close the session) |
+| `end` | config, interface, routing, OSPF routing, config-ripng, vlan, DHCP pool, config-acl, config-acl6, line, config-eigrp-named, config-eigrp-af, config-eigrp-afi, config-eigrp-topo | all devices | Finish configuring and go back to privileged mode |
 | `write` | privileged | all devices | Save the configuration |
 | `write memory` | privileged | all devices | Save the configuration. With `memory`: Save it where it is loaded from at start. |
 | `hostname NAME` | config | all devices | Rename this device |
@@ -130,10 +130,10 @@ Selecting an interface; turning it off and on; addresses; shaping.
 | `no delay` | interface | all devices | Back to the default cable delay |
 | `loss pattern TOBAD TOGOOD INBAD INGOOD` | interface | all devices | Drop frames this interface sends, following a two-state (good/bad) pattern. With `pattern`: The four settings, each 0 or 1. |
 | `no loss` | interface | all devices | Stop dropping frames |
-| `ipv6 address PREFIX` | interface | routers, hosts, servers | IPv6 settings of this interface. With `address`: Set the interface's IPv6 address. |
-| `no ipv6 address` | interface | routers, hosts, servers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `address`: Remove the interface's IPv6 address. |
-| `ipv6 dad` | config | routers, hosts, servers | IPv6 settings of this device. With `dad`: Check every address on the cable before using it: one probe from ::, and an address someone answers for is not used. |
-| `no ipv6 dad` | config | routers, hosts, servers | Undo a setting. With `ipv6`: IPv6 settings of this device; `dad`: Use addresses at once without probing for a duplicate (the default). |
+| `ipv6 address PREFIX` | interface | routers, switches, hosts, servers | IPv6 settings of this interface. With `address`: Set the interface's IPv6 address. |
+| `no ipv6 address` | interface | routers, switches, hosts, servers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `address`: Remove the interface's IPv6 address. |
+| `ipv6 dad` | config | routers, switches, hosts, servers | IPv6 settings of this device. With `dad`: Check every address on the cable before using it: one probe from ::, and an address someone answers for is not used. |
+| `no ipv6 dad` | config | routers, switches, hosts, servers | Undo a setting. With `ipv6`: IPv6 settings of this device; `dad`: Use addresses at once without probing for a duplicate (the default). |
 | `ipv6 address autoconfig` | interface | hosts, servers | IPv6 settings of this interface. With `address`: Set the interface's IPv6 address; `autoconfig`: Build an address and a default gateway from router advertisements heard on this cable. |
 | `no ipv6 address autoconfig` | interface | hosts, servers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `address`: Remove the interface's IPv6 address. With `autoconfig`: Stop listening for router advertisements here. |
 | `ipv6 nd prefix PREFIX` | interface | routers | IPv6 settings of this interface. With `nd`: Neighbor discovery: the router advertisements this interface sends; `prefix`: Advertise this /64 network so hosts on the cable can build addresses in it. |
@@ -144,6 +144,12 @@ Selecting an interface; turning it off and on; addresses; shaping.
 | `no ipv6 nd` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `nd`: Stop sending router advertisements on this interface and forget their settings. |
 | `no interface IFNAME` | config | all devices | Undo a setting. With `interface`: Delete a logical interface (VLAN, port-channel, loopback, subinterface). |
 | `default interface IFNAME` | config | all devices | Return something to its default. With `interface`: Clear every setting of one interface. |
+| `ipv6 nd managed-config-flag` | interface | routers | IPv6 settings. With `nd`: Router advertisements; `managed-config-flag`: Advertise that DHCPv6 supplies addresses. |
+| `no ipv6 nd managed-config-flag` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `nd`: Stop sending router advertisements on this interface and forget their settings. With `managed-config-flag`: Advertise that DHCPv6 supplies addresses. |
+| `ipv6 nd other-config-flag` | interface | routers | IPv6 settings. With `nd`: Router advertisements; `other-config-flag`: Advertise that DHCPv6 supplies other settings. |
+| `no ipv6 nd other-config-flag` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `nd`: Stop sending router advertisements on this interface and forget their settings. With `other-config-flag`: Advertise that DHCPv6 supplies other settings. |
+| `ipv6 nd autonomous` | interface | routers | IPv6 settings. With `nd`: Router advertisements; `autonomous`: Allow hosts to build addresses from the advertised prefix. |
+| `no ipv6 nd autonomous` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `nd`: Stop sending router advertisements on this interface and forget their settings. With `autonomous`: Allow hosts to build addresses from the advertised prefix. |
 
 ### Ip-routing
 
@@ -158,9 +164,9 @@ Static routes in FRRouting's style (ip route PREFIX NEXTHOP); the mask form and 
 | `no ip route NETWORK MASK NEXTHOP` | config | routers, hosts, servers, switches | Remove a static route |
 | `ip default-gateway GATEWAY` | config | routers, hosts, servers, switches | Send traffic for unknown networks to this router (same as ip route 0.0.0.0/0; a switch uses it for its own VLAN interfaces, so it needs one first) |
 | `no ip default-gateway` | config | routers, hosts, servers, switches | Remove the default route |
-| `ipv6 route PREFIX NEXTHOP` | config | routers, hosts, servers | IPv6 settings. With `route`: Add an IPv6 static route. |
-| `no ipv6 route PREFIX NEXTHOP` | config | routers, hosts, servers | Remove an IPv6 static route |
-| `no ipv6 route PREFIX` | config | routers, hosts, servers | Remove an IPv6 static route |
+| `ipv6 route PREFIX NEXTHOP` | config | routers, switches, hosts, servers | IPv6 settings. With `route`: Add an IPv6 static route. |
+| `no ipv6 route PREFIX NEXTHOP` | config | routers, switches, hosts, servers | Remove an IPv6 static route |
+| `no ipv6 route PREFIX` | config | routers, switches, hosts, servers | Remove an IPv6 static route |
 
 ### Switching
 
@@ -172,24 +178,24 @@ Access and trunk ports, spanning tree. Common industry syntax.
 | `no vlan VLAN` | config | switches | Delete a VLAN from the configuration |
 | `name NAME` | vlan | all devices | Give this VLAN a label shown in show vlan |
 | `no name` | vlan | all devices | Remove the label |
-| `switchport mode access` | interface | switches | VLAN settings of this switch port. With `mode`: Access port (one VLAN), trunk (several, tagged) or dynamic (negotiated); `access`: Carry one VLAN, untagged. |
-| `switchport mode trunk` | interface | switches | Carry several VLANs, tagged |
+| `switchport mode access` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `mode`: Access port (one VLAN), trunk (several, tagged) or dynamic (negotiated); `access`: Carry one VLAN, untagged. |
+| `switchport mode trunk` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `trunk`: Carry several VLANs, tagged. |
 | `state active` | vlan | all devices | Whether this VLAN forwards. With `active`: Forward traffic (the default). |
 | `state suspend` | vlan | all devices | Forward nothing: ports in this VLAN stay assigned but pass no traffic until it is active again |
 | `shutdown` | vlan | all devices | Shut this VLAN down locally: it forwards nothing (shown as act/lshut) |
 | `no shutdown` | vlan | all devices | Undo a setting. With `shutdown`: Let this VLAN forward again. |
-| `switchport mode dynamic auto` | interface | switches | Negotiate trunking with the neighbor using DTP (teaching model, 802.1Q only). With `auto`: Become a trunk if the neighbor asks for one (trunk or desirable); otherwise stay an access port. |
-| `switchport mode dynamic desirable` | interface | switches | Ask the neighbor to form a trunk (it agrees if it is trunk, desirable or auto) |
-| `switchport nonegotiate` | interface | switches | Send and read no DTP on this access or trunk port |
-| `no switchport nonegotiate` | interface | switches | Convert to a routed port (unsupported on this switch model). With `nonegotiate`: Send and read DTP again. |
-| `switchport voice vlan VLAN` | interface | switches | Voice (IP phone) settings of an access port. With `vlan`: The VLAN the phone's voice frames are tagged with; data stays untagged in the access VLAN. |
-| `no switchport voice vlan` | interface | switches | Convert to a routed port (unsupported on this switch model). With `voice`: Voice settings; `vlan`: Remove the voice VLAN. |
-| `switchport access vlan VLAN` | interface | switches | Settings for an access port. With `vlan`: The VLAN this port belongs to. |
-| `switchport trunk allowed vlan VLANS` | interface | switches | Settings for a trunk port. With `allowed`: Which VLANs the trunk carries; `vlan`: VLAN list. |
-| `switchport trunk native vlan VLAN` | interface | switches | The VLAN sent untagged on this trunk |
-| `no switchport access vlan` | interface | switches | Convert to a routed port (unsupported on this switch model). With `access`: Put the port back in VLAN 1. |
-| `no switchport trunk native vlan` | interface | switches | Convert to a routed port (unsupported on this switch model). With `native`: Use the default native VLAN again. |
-| `no switchport mode` | interface | switches | Convert to a routed port (unsupported on this switch model). With `mode`: Forget this port's VLAN settings. |
+| `switchport mode dynamic auto` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `dynamic`: Negotiate trunking with the neighbor using DTP (teaching model, 802.1Q only); `auto`: Become a trunk if the neighbor asks for one (trunk or desirable); otherwise stay an access port. |
+| `switchport mode dynamic desirable` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `desirable`: Ask the neighbor to form a trunk (it agrees if it is trunk, desirable or auto). |
+| `switchport nonegotiate` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `nonegotiate`: Send and read no DTP on this access or trunk port. |
+| `no switchport nonegotiate` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `nonegotiate`: Send and read DTP again. |
+| `switchport voice vlan VLAN` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `voice`: Voice (IP phone) settings of an access port; `vlan`: The VLAN the phone's voice frames are tagged with; data stays untagged in the access VLAN. |
+| `no switchport voice vlan` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `voice`: Voice settings; `vlan`: Remove the voice VLAN. |
+| `switchport access vlan VLAN` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `access`: Settings for an access port; `vlan`: The VLAN this port belongs to. |
+| `switchport trunk allowed vlan VLANS` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `trunk`: Settings for a trunk port; `allowed`: Which VLANs the trunk carries; `vlan`: VLAN list. |
+| `switchport trunk native vlan VLAN` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `native`: The VLAN sent untagged on this trunk. |
+| `no switchport access vlan` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `access`: Put the port back in VLAN 1. |
+| `no switchport trunk native vlan` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `native`: Use the default native VLAN again. |
+| `no switchport mode` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `mode`: Forget this port's VLAN settings. |
 | `channel-group NUMBER mode active` | interface | switches | Bundle this port with others into a port-channel (LACP, 802.3ad). With `mode`: How the channel is negotiated; `active`: Send LACPDUs and start the exchange. |
 | `channel-group NUMBER mode passive` | interface | switches | Bundle this port with others into a port-channel (LACP, 802.3ad). With `mode`: How the channel is negotiated; `passive`: Answer LACPDUs but never start the exchange: bundles with an active partner; two passive ends never bundle. |
 | `no channel-group` | interface | switches | Undo a setting. With `channel-group`: Take this port out of its port-channel. |
@@ -203,10 +209,10 @@ Access and trunk ports, spanning tree. Common industry syntax.
 | `no ip dhcp snooping trust` | interface | switches | Undo a setting. With `ip`: IP settings; `dhcp`: DHCP; `snooping`: DHCP snooping; `trust`: Stop trusting this port. |
 | `lldp forward` | config | switches | Link Layer Discovery Protocol. With `forward`: Pass LLDP frames through this switch instead of dropping them (the switch itself does not speak LLDP). |
 | `no lldp forward` | config | switches | Undo a setting. With `lldp`: Link Layer Discovery Protocol; `forward`: Drop LLDP frames again (the default). |
-| `switchport port-security maximum COUNT` | interface | switches | Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `maximum`: How many different source MAC addresses the port accepts (the first ones heard stay secured). |
-| `switchport port-security violation protect` | interface | switches | Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `violation`: What happens to a frame from an address over the limit; `protect`: Drop it and keep counting. |
-| `switchport port-security violation restrict` | interface | switches | Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `restrict`: Drop it, count it and log it. |
-| `switchport port-security violation shutdown` | interface | switches | Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `shutdown`: Drop it and take the port down (err-disabled). |
+| `switchport port-security maximum COUNT` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `port-security`: Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `maximum`: How many different source MAC addresses the port accepts (the first ones heard stay secured). |
+| `switchport port-security violation protect` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `port-security`: Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `violation`: What happens to a frame from an address over the limit; `protect`: Drop it and keep counting. |
+| `switchport port-security violation restrict` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `port-security`: Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `restrict`: Drop it, count it and log it. |
+| `switchport port-security violation shutdown` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `port-security`: Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `shutdown`: Drop it and take the port down (err-disabled). |
 | `storm-control broadcast rate RATE burst BYTES` | interface | switches | Limit the traffic this port accepts from the host. With `broadcast`: Broadcast frames (sent to every host); `rate`: How fast the port refills its allowance; `burst`: How much may arrive at once. |
 | `no storm-control broadcast` | interface | switches | Undo a setting. With `storm-control`: Remove the broadcast limit from this port; `broadcast`: Broadcast frames. |
 | `mac address-table aging-time SECONDS` | config | switches | MAC address table settings. With `address-table`: The table of which port each MAC address lives on; `aging-time`: Seconds an unused entry is kept (default 300). |
@@ -244,16 +250,16 @@ Access and trunk ports, spanning tree. Common industry syntax.
 | `no monitor session N source interface IF` | config | switches | Undo a setting. With `monitor`: Copy traffic from some ports to a port where an analyzer listens; `session`: A numbered mirroring session. With `source`: Stop copying this port; `interface`: A switch port. |
 | `no monitor session N` | config | switches | Undo a setting. With `monitor`: Copy traffic from some ports to a port where an analyzer listens; `session`: A numbered mirroring session. |
 | `no lacp rate` | interface | switches | Undo a setting. With `lacp`: LACP settings; `rate`: Go back to the slow (30 s) LACP rate. |
-| `switchport port-security` | interface | switches | Limit which hosts may send through this port (turns the feature on; until then no limit applies) |
-| `no switchport port-security` | interface | switches | Convert to a routed port (unsupported on this switch model). With `port-security`: Turn port security off and forget this port's limits and secure addresses. |
-| `no switchport port-security maximum` | interface | switches | Convert to a routed port (unsupported on this switch model). With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `maximum`: Back to one secure address. |
-| `no switchport port-security violation` | interface | switches | Convert to a routed port (unsupported on this switch model). With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `violation`: Back to shutdown (the default). |
-| `switchport port-security mac-address MAC` | interface | switches | Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `mac-address`: Secure one fixed address on this port (it counts toward the maximum). |
-| `no switchport port-security mac-address MAC` | interface | switches | Convert to a routed port (unsupported on this switch model). With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `mac-address`: Remove one secure address. |
-| `switchport port-security mac-address sticky` | interface | switches | Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `sticky`: Keep the addresses this port learns, show them in the configuration and save them with write. |
-| `switchport port-security mac-address sticky MAC` | interface | switches | Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `sticky`: Keep the addresses this port learns, show them in the configuration and save them with write |
-| `no switchport port-security mac-address sticky` | interface | switches | Convert to a routed port (unsupported on this switch model). With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `sticky`: Stop keeping learned addresses (the ones already kept are forgotten). |
-| `no switchport port-security mac-address sticky MAC` | interface | switches | Convert to a routed port (unsupported on this switch model). With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `sticky`: Stop keeping learned addresses (the ones already kept are forgotten) |
+| `switchport port-security` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `port-security`: Limit which hosts may send through this port (turns the feature on; until then no limit applies). |
+| `no switchport port-security` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `port-security`: Turn port security off and forget this port's limits and secure addresses. |
+| `no switchport port-security maximum` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `maximum`: Back to one secure address. |
+| `no switchport port-security violation` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `violation`: Back to shutdown (the default). |
+| `switchport port-security mac-address MAC` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `port-security`: Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `mac-address`: Secure one fixed address on this port (it counts toward the maximum). |
+| `no switchport port-security mac-address MAC` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `mac-address`: Remove one secure address. |
+| `switchport port-security mac-address sticky` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `port-security`: Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `sticky`: Keep the addresses this port learns, show them in the configuration and save them with write. |
+| `switchport port-security mac-address sticky MAC` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `port-security`: Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `sticky`: Keep the addresses this port learns, show them in the configuration and save them with write |
+| `no switchport port-security mac-address sticky` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `sticky`: Stop keeping learned addresses (the ones already kept are forgotten). |
+| `no switchport port-security mac-address sticky MAC` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `sticky`: Stop keeping learned addresses (the ones already kept are forgotten) |
 | `errdisable recovery cause psecure-violation` | config | switches | Ports a switch feature has taken down (err-disabled). With `recovery`: Bring such ports back by themselves; `cause`: Which cause; `psecure-violation`: A port-security violation in shutdown mode. |
 | `errdisable recovery cause all` | config | switches | Every cause this switch knows |
 | `no errdisable recovery cause psecure-violation` | config | switches | Undo a setting. With `errdisable`: Ports a switch feature has taken down; `recovery`: Automatic recovery; `cause`: Which cause; `psecure-violation`: Stop recovering port-security violations by themselves. |
@@ -301,6 +307,8 @@ What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo, discard a
 | `no service syslog` | config | routers, hosts, servers | Stop a program. With `syslog`: Stop collecting log messages. |
 | `service tcp-slow PORT` | config | routers, hosts, servers | Programs this device runs. With `tcp-slow`: Listen on a TCP port with a small receive buffer; the application reads nothing for one second. |
 | `no service tcp-slow PORT` | config | routers, hosts, servers | Stop a program. With `tcp-slow`: Stop the TCP slow-reader service on a port. |
+| `service tcp-dialog PORT` | config | routers, hosts, servers | Programs this device runs. With `tcp-dialog`: Listen on a TCP port for a test line protocol: a banner, one numbered answer for each line, and a goodbye for QUIT. |
+| `no service tcp-dialog PORT` | config | routers, hosts, servers | Stop a program. With `tcp-dialog`: Stop the TCP dialog service on a port. |
 | `clear ip dhcp binding TARGET` | privileged | routers, hosts, servers | Reset a table. With `ip`: IPv4; `dhcp`: DHCP server; `binding`: Forget what this server has handed out (clients keep their address until they renew). |
 | `no network` | DHCP pool | all devices | Undo a setting. With `network`: Remove the pool's address range. |
 | `no range` | DHCP pool | all devices | Undo a setting. With `range`: Remove the pool's address range. |
@@ -308,6 +316,28 @@ What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo, discard a
 | `no service tftp` | config | hosts, servers | Stop a service. With `tftp`: Stop serving files and keep them in storage. |
 | `tftp file NAME DATA` | config | hosts, servers | TFTP files. With `file`: Store a file. |
 | `no tftp file NAME` | config | hosts, servers | Undo a setting. With `tftp`: TFTP files; `file`: Remove a stored file. |
+| `ipv6 dhcp client` | interface | hosts, servers | IPv6 settings. With `dhcp`: DHCPv6 settings; `client`: Use the DHCPv6 settings announced by a router. |
+| `no ipv6 dhcp client` | interface | hosts, servers | Undo a setting. With `ipv6`: IPv6 settings; `dhcp`: DHCPv6 settings; `client`: Turn off DHCPv6 on this interface. |
+| `ipv6 dhcp server information dns-server DNS` | interface | routers | IPv6 settings. With `dhcp`: DHCPv6 settings; `server`: Provide settings on this interface; `information`: Provide settings without assigning addresses; `dns-server`: DNS resolver to announce. |
+| `ipv6 dhcp server address START END dns-server DNS` | interface | routers | IPv6 settings. With `dhcp`: DHCPv6 settings; `server`: Provide settings on this interface; `address`: Provide addresses from a range; `dns-server`: DNS resolver to announce. |
+| `no ipv6 dhcp server` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings; `dhcp`: DHCPv6 settings; `server`: Turn off the DHCPv6 server on this interface. |
+| `show ipv6 dhcp` | user, privileged | routers, hosts, servers | Display information. With `ipv6`: IPv6 information; `dhcp`: Show DHCPv6 state, addresses and DNS servers. |
+| `service ftp` | config | hosts, servers | Serve files over FTP |
+| `no service ftp` | config | hosts, servers | Stop the service and clear its configuration |
+| `ftp user USER PASSWORD` | config | hosts, servers | Add or update an account |
+| `no ftp user USER` | config | hosts, servers | Remove an account |
+| `service mail` | config | hosts, servers | Accept SMTP mail and serve POP3 mailboxes |
+| `no service mail` | config | hosts, servers | Stop the service and clear its configuration |
+| `mail user USER PASSWORD` | config | hosts, servers | Add or update an account |
+| `no mail user USER` | config | hosts, servers | Remove an account |
+| `ftp file NAME DATA` | config | hosts, servers | Store a file on the FTP server |
+| `no ftp file NAME` | config | hosts, servers | Remove a configured FTP file |
+| `ftp HOST MODE USER PASSWORD ls` | user, privileged | hosts, servers | Connect to an FTP server. With `ls`: List files. |
+| `ftp HOST MODE USER PASSWORD get NAME` | user, privileged | hosts, servers | Connect to an FTP server. With `get`: Read a file. |
+| `ftp HOST MODE USER PASSWORD put NAME` | user, privileged | hosts, servers | Connect to an FTP server. With `put`: Upload a file saved on this device. |
+| `ftp HOST MODE USER PASSWORD put NAME DATA` | user, privileged | hosts, servers | Connect to an FTP server. With `put`: Upload a file saved on this device |
+| `mail send HOST FROM TO SUBJECT BODY` | user, privileged | hosts, servers | Send a message through an SMTP server |
+| `mail receive HOST USER PASSWORD` | user, privileged | hosts, servers | Read messages from a POP3 mailbox |
 
 ### Rip
 
@@ -384,10 +414,10 @@ IPv4 access lists on routers: ip access-list NAME with permit/deny rules, applie
 | `ip access-list NAME` | config | routers, switches | IPv4 settings. With `access-list`: A packet filter: rules checked top to bottom, then an implicit deny. |
 | `no ip access-list NAME` | config | routers, switches | Undo a setting. With `ip`: IPv4 settings; `access-list`: Delete a list (it must not be applied to an interface). |
 | `no rule NUMBER` | config-acl | routers, switches | Undo a setting. With `rule`: Delete one rule of this list. |
-| `ip access-group NAME in` | interface | routers | IPv4 settings of this interface. With `access-group`: Filter packets with an access list; `in`: Packets arriving on this interface (checked before routing). |
-| `ip access-group NAME out` | interface | routers | Packets this router forwards out of this interface |
-| `no ip access-group in` | interface | routers | Undo a setting. With `ip`: IPv4 settings of this interface; `access-group`: Stop filtering with an access list; `in`: The inbound list. |
-| `no ip access-group out` | interface | routers | The outbound list |
+| `ip access-group NAME in` | interface | routers, switches | IPv4 settings of this interface. With `access-group`: Filter packets with an access list; `in`: Packets arriving on this interface (checked before routing). |
+| `ip access-group NAME out` | interface | routers, switches | Packets this router forwards out of this interface |
+| `no ip access-group in` | interface | routers, switches | Undo a setting. With `ip`: IPv4 settings of this interface; `access-group`: Stop filtering with an access list; `in`: The inbound list. |
+| `no ip access-group out` | interface | routers, switches | The outbound list |
 | `permit ip SRC DST` | config-acl | routers, switches | Let matching packets through. With `ip`: Any IPv4 packet. |
 | `permit icmp SRC DST` | config-acl | routers, switches | Let matching packets through. With `icmp`: ICMP (ping and errors). |
 | `permit icmp SRC DST type TYPE` | config-acl | routers, switches | Let matching packets through. With `icmp`: ICMP (ping and errors). With `type`: Only this ICMP type. |
@@ -412,6 +442,98 @@ IPv4 access lists on routers: ip access-list NAME with permit/deny rules, applie
 | `no deny tcp SRC DST` | config-acl | routers, switches | Undo a setting. With `deny`: Delete the first rule written exactly like this. |
 | `no deny tcp SRC DST established` | config-acl | routers, switches | Undo a setting. With `deny`: Delete the first rule written exactly like this |
 | `no deny udp SRC DST` | config-acl | routers, switches | Undo a setting. With `deny`: Delete the first rule written exactly like this. |
+| `SEQ permit ip SRC DST` | config-acl | routers, switches | Let matching packets through. With `ip`: Any IPv4 packet. |
+| `SEQ permit icmp SRC DST` | config-acl | routers, switches | Let matching packets through. With `icmp`: ICMP (ping and errors). |
+| `SEQ permit icmp SRC DST type TYPE` | config-acl | routers, switches | Let matching packets through. With `icmp`: ICMP (ping and errors). With `type`: Only this ICMP type. |
+| `SEQ permit tcp SRC DST` | config-acl | routers, switches | Let matching packets through. With `tcp`: TCP. |
+| `SEQ permit tcp SRC DST established` | config-acl | routers, switches | Let matching packets through. With `tcp`: TCP. With `established`: Only segments with ACK or RST set (not the first SYN). |
+| `SEQ permit udp SRC DST` | config-acl | routers, switches | Let matching packets through. With `udp`: UDP. |
+| `SEQ deny ip SRC DST` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `ip`: Any IPv4 packet. |
+| `SEQ deny icmp SRC DST` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `icmp`: ICMP (ping and errors). |
+| `SEQ deny icmp SRC DST type TYPE` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `icmp`: ICMP (ping and errors). With `type`: Only this ICMP type. |
+| `SEQ deny tcp SRC DST` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `tcp`: TCP. |
+| `SEQ deny tcp SRC DST established` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `tcp`: TCP. With `established`: Only segments with ACK or RST set (not the first SYN). |
+| `SEQ deny udp SRC DST` | config-acl | routers, switches | Drop matching packets and tell the sender (ICMP administratively prohibited). With `udp`: UDP. |
+| `ip access-list extended NAME` | config | routers, switches | IPv4 settings. With `access-list`: A packet filter: rules checked in sequence-number order, then an implicit deny; `extended`: Rules may match protocol, ports and both addresses. |
+| `ip access-list resequence NAME START STEP` | config | routers, switches | IPv4 settings. With `access-list`: Access lists; `resequence`: Renumber the rules of a list. |
+| `no SEQ` | config-acl | routers, switches | Undo a setting |
+| `remark TEXT` | config-acl | routers, switches | A note kept with the list (numbered lists) |
+| `SEQ remark TEXT` | config-acl | routers, switches | A note kept with the list (numbered lists) |
+
+### Acl6
+
+Filter IPv6 packets by protocol, address, port or ICMPv6 type.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `ipv6 access-list NAME` | config | routers, switches | IPv6 settings. With `access-list`: Configure a named IPv6 packet filter. |
+| `no ipv6 access-list NAME` | config | routers, switches | Undo a setting. With `ipv6`: IPv6 settings; `access-list`: Delete an IPv6 access list. |
+| `ipv6 traffic-filter NAME in` | interface | routers, switches | IPv6 settings. With `traffic-filter`: Apply a filter to this interface; `in`: Received packets. |
+| `no ipv6 traffic-filter NAME in` | interface | routers, switches | Undo a setting. With `ipv6`: IPv6 settings; `traffic-filter`: Remove the interface filter; `in`: Received packets. |
+| `ipv6 traffic-filter NAME out` | interface | routers, switches | IPv6 settings. With `traffic-filter`: Apply a filter to this interface; `out`: Forwarded packets leaving this interface. |
+| `no ipv6 traffic-filter NAME out` | interface | routers, switches | Undo a setting. With `ipv6`: IPv6 settings; `traffic-filter`: Remove the interface filter; `out`: Forwarded packets leaving this interface. |
+| `no SEQ` | config-acl6 | routers, switches | Undo a setting |
+| `permit ipv6 SRC DST` | config-acl6 | routers, switches | Allow matching packets. With `ipv6`: Any IPv6 packet. |
+| `SEQ permit ipv6 SRC DST` | config-acl6 | routers, switches | Allow matching packets. With `ipv6`: Any IPv6 packet. |
+| `permit icmp SRC DST` | config-acl6 | routers, switches | Allow matching packets. With `icmp`: ICMPv6. |
+| `permit icmp SRC DST type TYPE` | config-acl6 | routers, switches | Allow matching packets. With `icmp`: ICMPv6. With `type`: Match an ICMPv6 type. |
+| `SEQ permit icmp SRC DST` | config-acl6 | routers, switches | Allow matching packets. With `icmp`: ICMPv6. |
+| `SEQ permit icmp SRC DST type TYPE` | config-acl6 | routers, switches | Allow matching packets. With `icmp`: ICMPv6. With `type`: Match an ICMPv6 type. |
+| `permit tcp SRC DST` | config-acl6 | routers, switches | Allow matching packets. With `tcp`: TCP. |
+| `permit tcp SRC DST sport SPORT` | config-acl6 | routers, switches | Allow matching packets. With `tcp`: TCP. With `sport`: Match the source port. |
+| `permit tcp SRC DST dport DPORT` | config-acl6 | routers, switches | Allow matching packets. With `tcp`: TCP. With `dport`: Match the destination port. |
+| `permit tcp SRC DST sport SPORT dport DPORT` | config-acl6 | routers, switches | Allow matching packets. With `tcp`: TCP. With `sport`: Match the source port. With `dport`: Match the destination port. |
+| `permit tcp SRC DST established` | config-acl6 | routers, switches | Allow matching packets. With `tcp`: TCP. With `established`: Match TCP packets with ACK or RST set. |
+| `permit tcp SRC DST sport SPORT established` | config-acl6 | routers, switches | Allow matching packets. With `tcp`: TCP. With `sport`: Match the source port. With `established`: Match TCP packets with ACK or RST set. |
+| `permit tcp SRC DST dport DPORT established` | config-acl6 | routers, switches | Allow matching packets. With `tcp`: TCP. With `dport`: Match the destination port. With `established`: Match TCP packets with ACK or RST set. |
+| `permit tcp SRC DST sport SPORT dport DPORT established` | config-acl6 | routers, switches | Allow matching packets. With `tcp`: TCP. With `sport`: Match the source port. With `dport`: Match the destination port. With `established`: Match TCP packets with ACK or RST set. |
+| `SEQ permit tcp SRC DST` | config-acl6 | routers, switches | Allow matching packets. With `tcp`: TCP. |
+| `SEQ permit tcp SRC DST sport SPORT` | config-acl6 | routers, switches | Allow matching packets. With `tcp`: TCP. With `sport`: Match the source port. |
+| `SEQ permit tcp SRC DST dport DPORT` | config-acl6 | routers, switches | Allow matching packets. With `tcp`: TCP. With `dport`: Match the destination port. |
+| `SEQ permit tcp SRC DST sport SPORT dport DPORT` | config-acl6 | routers, switches | Allow matching packets. With `tcp`: TCP. With `sport`: Match the source port. With `dport`: Match the destination port. |
+| `SEQ permit tcp SRC DST established` | config-acl6 | routers, switches | Allow matching packets. With `tcp`: TCP. With `established`: Match TCP packets with ACK or RST set. |
+| `SEQ permit tcp SRC DST sport SPORT established` | config-acl6 | routers, switches | Allow matching packets. With `tcp`: TCP. With `sport`: Match the source port. With `established`: Match TCP packets with ACK or RST set. |
+| `SEQ permit tcp SRC DST dport DPORT established` | config-acl6 | routers, switches | Allow matching packets. With `tcp`: TCP. With `dport`: Match the destination port. With `established`: Match TCP packets with ACK or RST set. |
+| `SEQ permit tcp SRC DST sport SPORT dport DPORT established` | config-acl6 | routers, switches | Allow matching packets. With `tcp`: TCP. With `sport`: Match the source port. With `dport`: Match the destination port. With `established`: Match TCP packets with ACK or RST set. |
+| `permit udp SRC DST` | config-acl6 | routers, switches | Allow matching packets. With `udp`: UDP. |
+| `permit udp SRC DST sport SPORT` | config-acl6 | routers, switches | Allow matching packets. With `udp`: UDP. With `sport`: Match the source port. |
+| `permit udp SRC DST dport DPORT` | config-acl6 | routers, switches | Allow matching packets. With `udp`: UDP. With `dport`: Match the destination port. |
+| `permit udp SRC DST sport SPORT dport DPORT` | config-acl6 | routers, switches | Allow matching packets. With `udp`: UDP. With `sport`: Match the source port. With `dport`: Match the destination port. |
+| `SEQ permit udp SRC DST` | config-acl6 | routers, switches | Allow matching packets. With `udp`: UDP. |
+| `SEQ permit udp SRC DST sport SPORT` | config-acl6 | routers, switches | Allow matching packets. With `udp`: UDP. With `sport`: Match the source port. |
+| `SEQ permit udp SRC DST dport DPORT` | config-acl6 | routers, switches | Allow matching packets. With `udp`: UDP. With `dport`: Match the destination port. |
+| `SEQ permit udp SRC DST sport SPORT dport DPORT` | config-acl6 | routers, switches | Allow matching packets. With `udp`: UDP. With `sport`: Match the source port. With `dport`: Match the destination port. |
+| `deny ipv6 SRC DST` | config-acl6 | routers, switches | Drop matching packets. With `ipv6`: Any IPv6 packet. |
+| `SEQ deny ipv6 SRC DST` | config-acl6 | routers, switches | Drop matching packets. With `ipv6`: Any IPv6 packet. |
+| `deny icmp SRC DST` | config-acl6 | routers, switches | Drop matching packets. With `icmp`: ICMPv6. |
+| `deny icmp SRC DST type TYPE` | config-acl6 | routers, switches | Drop matching packets. With `icmp`: ICMPv6. With `type`: Match an ICMPv6 type. |
+| `SEQ deny icmp SRC DST` | config-acl6 | routers, switches | Drop matching packets. With `icmp`: ICMPv6. |
+| `SEQ deny icmp SRC DST type TYPE` | config-acl6 | routers, switches | Drop matching packets. With `icmp`: ICMPv6. With `type`: Match an ICMPv6 type. |
+| `deny tcp SRC DST` | config-acl6 | routers, switches | Drop matching packets. With `tcp`: TCP. |
+| `deny tcp SRC DST sport SPORT` | config-acl6 | routers, switches | Drop matching packets. With `tcp`: TCP. With `sport`: Match the source port. |
+| `deny tcp SRC DST dport DPORT` | config-acl6 | routers, switches | Drop matching packets. With `tcp`: TCP. With `dport`: Match the destination port. |
+| `deny tcp SRC DST sport SPORT dport DPORT` | config-acl6 | routers, switches | Drop matching packets. With `tcp`: TCP. With `sport`: Match the source port. With `dport`: Match the destination port. |
+| `deny tcp SRC DST established` | config-acl6 | routers, switches | Drop matching packets. With `tcp`: TCP. With `established`: Match TCP packets with ACK or RST set. |
+| `deny tcp SRC DST sport SPORT established` | config-acl6 | routers, switches | Drop matching packets. With `tcp`: TCP. With `sport`: Match the source port. With `established`: Match TCP packets with ACK or RST set. |
+| `deny tcp SRC DST dport DPORT established` | config-acl6 | routers, switches | Drop matching packets. With `tcp`: TCP. With `dport`: Match the destination port. With `established`: Match TCP packets with ACK or RST set. |
+| `deny tcp SRC DST sport SPORT dport DPORT established` | config-acl6 | routers, switches | Drop matching packets. With `tcp`: TCP. With `sport`: Match the source port. With `dport`: Match the destination port. With `established`: Match TCP packets with ACK or RST set. |
+| `SEQ deny tcp SRC DST` | config-acl6 | routers, switches | Drop matching packets. With `tcp`: TCP. |
+| `SEQ deny tcp SRC DST sport SPORT` | config-acl6 | routers, switches | Drop matching packets. With `tcp`: TCP. With `sport`: Match the source port. |
+| `SEQ deny tcp SRC DST dport DPORT` | config-acl6 | routers, switches | Drop matching packets. With `tcp`: TCP. With `dport`: Match the destination port. |
+| `SEQ deny tcp SRC DST sport SPORT dport DPORT` | config-acl6 | routers, switches | Drop matching packets. With `tcp`: TCP. With `sport`: Match the source port. With `dport`: Match the destination port. |
+| `SEQ deny tcp SRC DST established` | config-acl6 | routers, switches | Drop matching packets. With `tcp`: TCP. With `established`: Match TCP packets with ACK or RST set. |
+| `SEQ deny tcp SRC DST sport SPORT established` | config-acl6 | routers, switches | Drop matching packets. With `tcp`: TCP. With `sport`: Match the source port. With `established`: Match TCP packets with ACK or RST set. |
+| `SEQ deny tcp SRC DST dport DPORT established` | config-acl6 | routers, switches | Drop matching packets. With `tcp`: TCP. With `dport`: Match the destination port. With `established`: Match TCP packets with ACK or RST set. |
+| `SEQ deny tcp SRC DST sport SPORT dport DPORT established` | config-acl6 | routers, switches | Drop matching packets. With `tcp`: TCP. With `sport`: Match the source port. With `dport`: Match the destination port. With `established`: Match TCP packets with ACK or RST set. |
+| `deny udp SRC DST` | config-acl6 | routers, switches | Drop matching packets. With `udp`: UDP. |
+| `deny udp SRC DST sport SPORT` | config-acl6 | routers, switches | Drop matching packets. With `udp`: UDP. With `sport`: Match the source port. |
+| `deny udp SRC DST dport DPORT` | config-acl6 | routers, switches | Drop matching packets. With `udp`: UDP. With `dport`: Match the destination port. |
+| `deny udp SRC DST sport SPORT dport DPORT` | config-acl6 | routers, switches | Drop matching packets. With `udp`: UDP. With `sport`: Match the source port. With `dport`: Match the destination port. |
+| `SEQ deny udp SRC DST` | config-acl6 | routers, switches | Drop matching packets. With `udp`: UDP. |
+| `SEQ deny udp SRC DST sport SPORT` | config-acl6 | routers, switches | Drop matching packets. With `udp`: UDP. With `sport`: Match the source port. |
+| `SEQ deny udp SRC DST dport DPORT` | config-acl6 | routers, switches | Drop matching packets. With `udp`: UDP. With `dport`: Match the destination port. |
+| `SEQ deny udp SRC DST sport SPORT dport DPORT` | config-acl6 | routers, switches | Drop matching packets. With `udp`: UDP. With `sport`: Match the source port. With `dport`: Match the destination port. |
+| `show ipv6 access-list` | user, privileged | routers, switches | Display information. With `ipv6`: IPv6 information; `access-list`: Show IPv6 rules and their match counts. |
 
 ### Nat
 
@@ -495,6 +617,31 @@ First-hop redundancy on routers: two or more routers on one LAN share a virtual 
 | `no vrrp GROUP` | interface | routers | Undo a setting. With `vrrp`: Leave the group and forget its settings. |
 | `show vrrp` | user, privileged | routers | Show status and settings. With `vrrp`: Each group: its state, who is master, priority and timers. |
 
+### Hsrp
+
+First-hop redundancy on routers (Cisco's protocol, a teaching model without a Linux counterpart): routers on one LAN share a virtual gateway address; the active router owns it and the standby router takes over when it falls silent. Set up per interface with `standby GROUP ...`.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `standby version VERSION` | interface | routers | Shared gateway address with other routers (HSRP). With `version`: Protocol version for every group on this interface (default 1; version 2 allows groups up to 4095). |
+| `standby GROUP ip ADDRESS` | interface | routers | Shared gateway address with other routers (HSRP). With `ip`: The virtual address hosts use as their gateway. |
+| `no standby GROUP ip` | interface | routers | Undo a setting. With `standby`: Shared gateway address with other routers (HSRP); `ip`: Leave the group (the address is the group). |
+| `standby GROUP priority PRIORITY` | interface | routers | Shared gateway address with other routers (HSRP). With `priority`: Who wins the election: the higher number (default 100). |
+| `standby GROUP preempt` | interface | routers | Shared gateway address with other routers (HSRP). With `preempt`: Take over from an active router with a lower priority (off by default). |
+| `standby GROUP preempt delay minimum SECONDS` | interface | routers | Shared gateway address with other routers (HSRP). With `preempt`: Take over from an active router with a lower priority (off by default). With `delay`: Wait before taking over; `minimum`: Least time to wait. |
+| `no standby GROUP preempt` | interface | routers | Undo a setting. With `standby`: Shared gateway address with other routers (HSRP); `preempt`: Never take over from a working active router. |
+| `standby GROUP timers HELLO HOLD` | interface | routers | Shared gateway address with other routers (HSRP). With `timers`: Hello and hold times in seconds (defaults 3 and 10; every router of the group should agree). |
+| `no standby GROUP timers` | interface | routers | Undo a setting. With `standby`: Shared gateway address with other routers (HSRP); `timers`: Use the default hello and hold times (3 and 10). |
+| `standby GROUP track IFNAME` | interface | routers | Shared gateway address with other routers (HSRP). With `track`: Lower this router's priority while an interface has no link. |
+| `standby GROUP track IFNAME decrement AMOUNT` | interface | routers | Shared gateway address with other routers (HSRP). With `track`: Lower this router's priority while an interface has no link. With `decrement`: How much the priority drops. |
+| `no standby GROUP track IFNAME` | interface | routers | Undo a setting. With `standby`: Shared gateway address with other routers (HSRP); `track`: Stop watching an interface. |
+| `standby GROUP name NAME` | interface | routers | Shared gateway address with other routers (HSRP). With `name`: A label shown in show standby. |
+| `show standby` | user, privileged | routers | Show status and settings. With `standby`: Each HSRP group: state, active and standby routers, virtual MAC, timers and tracking. |
+| `show standby brief` | user, privileged | routers | Show status and settings. With `standby`: Each HSRP group: state, active and standby routers, virtual MAC, timers and tracking. With `brief`: One line per group. |
+| `no standby version` | interface | routers | Undo a setting. With `standby`: Shared gateway address with other routers (HSRP); `version`: Go back to version 1. |
+| `no standby GROUP priority` | interface | routers | Undo a setting. With `standby`: Shared gateway address with other routers (HSRP); `priority`: Use the default priority (100). |
+| `no standby GROUP name` | interface | routers | Undo a setting. With `standby`: Shared gateway address with other routers (HSRP); `name`: Remove the group's label. |
+
 ### Show
 
 Show commands. Use | json or filter output with | include, | exclude, | begin and | section.
@@ -515,11 +662,11 @@ Show commands. Use | json or filter output with | include, | exclude, | begin an
 | `show ntp` | user, privileged | routers, hosts, servers | The NTP service's stratum and how many queries it has answered |
 | `show syslog` | user, privileged | routers, hosts, servers | Log messages this device has collected (needs service syslog) |
 | `show ip rip` | user, privileged | routers | IPv4 status. With `rip`: The RIP table: connected and learned networks with metric and next hop. |
-| `show ipv6 route` | user, privileged | routers, hosts, servers | IPv6 status. With `route`: IPv6 routes: connected, static and learned by RIPng. |
-| `show ipv6 interface brief` | user, privileged | routers, hosts, servers | IPv6 status. With `interface`: Interfaces; `brief`: One block per interface: link-local and global addresses, and whether each is usable (duplicate address detection). |
+| `show ipv6 route` | user, privileged | routers, switches, hosts, servers | IPv6 status. With `route`: IPv6 routes: connected, static and learned by RIPng. |
+| `show ipv6 interface brief` | user, privileged | routers, switches, hosts, servers | IPv6 status. With `interface`: Interfaces; `brief`: One block per interface: link-local and global addresses, and whether each is usable (duplicate address detection). |
 | `show ipv6 autoconfig` | user, privileged | hosts, servers | Addresses and default gateways built from router advertisements, per interface |
 | `show ipv6 nd` | user, privileged | routers | The router advertisements each interface sends: network, interval and lifetimes |
-| `show ipv6 neighbors` | user, privileged | routers, hosts, servers | IPv6 address to MAC address table (neighbor discovery cache) |
+| `show ipv6 neighbors` | user, privileged | routers, switches, hosts, servers | IPv6 address to MAC address table (neighbor discovery cache) |
 | `show ipv6 ripng` | user, privileged | routers | The RIPng table: connected and learned prefixes with metric and next hop |
 | `show ip bgp` | user, privileged | routers | IPv4 status. With `bgp`: The BGP table: every path with next hop, local preference and AS path (* valid, > best). |
 | `show ip bgp neighbors` | user, privileged | routers | IPv4 status. With `bgp`: The BGP table: every path with next hop, local preference and AS path (* valid, > best). With `neighbors`: Each neighbor in detail: link type, state, timers, prefixes received and advertised. |
@@ -574,6 +721,8 @@ Commands that run something on the device now instead of reading or changing con
 | `clear ip bgp ADDRESS` | privileged | routers | Empty a table or counter. With `ip`: IPv4 tables; `bgp`: End a BGP session and start it again. |
 | `clear ip nat translation ALL` | privileged | routers | Empty a table or counter. With `ip`: IPv4 tables; `nat`: Address translation; `translation`: The flows being translated (fixed mappings stay). |
 | `clear ip nat translations ALL` | privileged | routers | The flows being translated (fixed mappings stay) |
+| `clear access-list counters` | privileged | routers, switches | Empty a table or counter. With `access-list`: Packet filters; `counters`: Start the match counts of every rule at zero (show access-lists). |
+| `clear access-list counters NAME` | privileged | routers, switches | Empty a table or counter. With `access-list`: Packet filters; `counters`: Start the match counts of every rule at zero (show access-lists) |
 | `clear arp` | privileged | routers, hosts, servers, switches | Empty a table or counter. With `arp`: Forget every learned IPv4 / IPv6 neighbor address (they are learned again as traffic needs them). |
 | `clear mac address-table dynamic` | privileged | switches | Empty a table or counter. With `mac`: MAC addresses; `address-table`: The switch's table of which port each MAC address was seen on; `dynamic`: Every learned entry (they are learned again from the next frames). |
 | `clear counters` | privileged | routers, hosts, servers, switches | Empty a table or counter. With `counters`: Start the frame counts of this device's interfaces (show interfaces) from zero. |
@@ -657,6 +806,33 @@ OSPFv2 (several areas, ABRs): router ospf, network (optionally with an area), pe
 | `no redistribute rip` | OSPF routing | routers | Stop announcing routes from outside OSPF. With `rip`: Stop announcing the routes RIP has learned. |
 | `no redistribute bgp` | OSPF routing | routers | Stop announcing routes from outside OSPF. With `bgp`: Stop announcing the routes BGP has learned. |
 
+### Ospf6
+
+OSPFv3, OSPF for IPv6, one area: ipv6 router ospf with a router ID, then ipv6 ospf PID area 0 and the timers and cost on each interface.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `ipv6 router ospf PID` | config | routers | IPv6 settings. With `router`: Routing protocols; `ospf`: OSPFv3: OSPF for IPv6, one area. |
+| `no ipv6 router ospf PID` | config | routers | Undo a setting. With `ipv6`: IPv6 settings; `router`: Routing protocols; `ospf`: Turn OSPFv3 off and forget its settings. |
+| `router-id ID` | config-ospf6 | routers | The router's name in OSPF: a number written like an IPv4 address |
+| `no router-id` | config-ospf6 | routers | Undo a setting. With `router-id`: Forget the router ID (OSPFv3 stops until one is set). |
+| `passive-interface IFNAME` | config-ospf6 | routers | Advertise an interface's prefixes but send and accept no OSPFv3 packets on it |
+| `no passive-interface IFNAME` | config-ospf6 | routers | Undo a setting. With `passive-interface`: Send and accept OSPFv3 packets on the interface again. |
+| `ipv6 ospf PID area AREA` | interface | routers | IPv6 settings. With `ospf`: OSPFv3 settings of this interface; `area`: The OSPF area of this interface. |
+| `no ipv6 ospf PID area AREA` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings; `ospf`: OSPFv3 settings of this interface; `area`: Stop running OSPFv3 on this interface. |
+| `ipv6 ospf cost N` | interface | routers | IPv6 settings. With `ospf`: OSPFv3 settings of this interface; `cost`: Cost of sending a packet out of this interface (default 1, or from its bandwidth). |
+| `no ipv6 ospf cost` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings; `ospf`: OSPFv3 settings of this interface; `cost`: Use the default again. |
+| `ipv6 ospf priority N` | interface | routers | IPv6 settings. With `ospf`: OSPFv3 settings of this interface; `priority`: Chance of becoming the designated router; 0 never (default 1). |
+| `no ipv6 ospf priority` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings; `ospf`: OSPFv3 settings of this interface; `priority`: Use the default again. |
+| `ipv6 ospf hello-interval N` | interface | routers | IPv6 settings. With `ospf`: OSPFv3 settings of this interface; `hello-interval`: Seconds between Hellos (default 10). |
+| `no ipv6 ospf hello-interval` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings; `ospf`: OSPFv3 settings of this interface; `hello-interval`: Use the default again. |
+| `ipv6 ospf dead-interval N` | interface | routers | IPv6 settings. With `ospf`: OSPFv3 settings of this interface; `dead-interval`: Seconds of silence before a neighbor is dead (default 4 times the hello interval). |
+| `no ipv6 ospf dead-interval` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings; `ospf`: OSPFv3 settings of this interface; `dead-interval`: Use the default again. |
+| `ipv6 ospf retransmit-interval N` | interface | routers | IPv6 settings. With `ospf`: OSPFv3 settings of this interface; `retransmit-interval`: Seconds before an unacknowledged update is sent again (default 5). |
+| `no ipv6 ospf retransmit-interval` | interface | routers | Undo a setting. With `ipv6`: IPv6 settings; `ospf`: OSPFv3 settings of this interface; `retransmit-interval`: Use the default again. |
+| `show ipv6 ospf neighbor` | user, privileged | routers | Show status and settings. With `ipv6`: IPv6 status; `ospf`: OSPFv3; `neighbor`: Routers this one has met through OSPFv3. |
+| `show ipv6 ospf interface` | user, privileged | routers | Show status and settings. With `ipv6`: IPv6 status; `ospf`: OSPFv3; `interface`: State, cost and designated router of each OSPFv3 interface. |
+
 ### Cables
 
 What a port is made for and how it connects: the media of a port (copper, fiber, serial), whether the device's ports adapt to the cable (mdix auto), and the settings of a serial WAN port (clock rate, encapsulation). The cable itself (straight, crossover, fiber, serial) belongs to the link, not to a device: it is chosen where the cable is plugged in (Studio's cable palette, or the spec's links). Linux has no equivalent, so none of this was compared with Linux.
@@ -675,6 +851,8 @@ What a port is made for and how it connects: the media of a port (copper, fiber,
 | `no encapsulation` | interface | routers | Undo a setting. With `encapsulation`: Back to the default, HDLC. |
 | `mdix auto` | config | all devices | Whether this device's ports adapt to the cable. With `auto`: Every copper port senses the cable and swaps its pairs if need be, so a straight or a crossover cable works either way (for the whole device). |
 | `no mdix auto` | config | all devices | Undo a setting. With `mdix`: Whether this device's ports adapt to the cable; `auto`: Ports do not adapt: the cable must be the right type (the default). |
+| `bandwidth KBPS` | interface | routers | The speed routing protocols assume for this interface when they work out a cost (it does not limit traffic) |
+| `no bandwidth` | interface | routers | Undo a setting. With `bandwidth`: Use the interface's real speed again (1544 for a serial line). |
 
 ### Classic
 
@@ -690,7 +868,7 @@ Classic configuration syntax for routing, filtering, switching and interface set
 | `default-information originate always` | OSPF routing | routers | Advertise a default route. With `originate`: Advertise while a local default route is installed. With `always`: Advertise even without a local default route. |
 | `no default-information originate` | OSPF routing | routers | Stop advertising a default route |
 | `auto-cost reference-bandwidth MBPS` | OSPF routing | routers | Set how OSPF derives interface cost. With `reference-bandwidth`: Bandwidth corresponding to a cost of one. |
-| `no auto-cost reference-bandwidth` | OSPF routing | routers | Restore fixed default interface costs |
+| `no auto-cost reference-bandwidth` | OSPF routing | routers | Use the default reference rate of 100 Mb/s again |
 | `show ip ospf` | user, privileged | routers | OSPF process and area summary |
 | `show ip protocols` | user, privileged | routers | Configured IPv4 routing processes and their settings |
 | `version 1` | routing | routers | Use classful RIP with broadcast updates |
@@ -715,20 +893,23 @@ Classic configuration syntax for routing, filtering, switching and interface set
 | `access-list NUMBER remark TEXT` | config | routers, switches | Create an empty numbered list (1–199). With `remark`: Add a note to the list. |
 | `access-list NUMBER` | config | routers, switches | Create an empty numbered list (1–199) |
 | `no access-list NUMBER` | config | routers, switches | Remove a numbered list |
-| `ip access-group NUMBER in` | interface | routers | Numbered access list (1–199) |
-| `ip access-group NUMBER out` | interface | routers | Numbered access list (1–199) |
+| `ip access-group NUMBER in` | interface | routers, switches | Numbered access list (1–199) |
+| `ip access-group NUMBER out` | interface | routers, switches | Numbered access list (1–199) |
 | `show access-lists NUMBER` | user, privileged | routers, switches | Packet filters, their rules and where they are applied |
 | `ip dhcp excluded-address LOW` | config | routers, hosts, servers | Reserve addresses across every DHCP pool |
 | `ip dhcp excluded-address LOW HIGH` | config | routers, hosts, servers | Reserve addresses across every DHCP pool |
 | `no ip dhcp excluded-address LOW` | config | routers, hosts, servers | Reserve addresses across every DHCP pool |
 | `no ip dhcp excluded-address LOW HIGH` | config | routers, hosts, servers | Reserve addresses across every DHCP pool |
 | `network ADDRESS MASK` | DHCP pool | routers, hosts, servers | Use the usable host addresses of a subnet |
-| `ip nat pool NAME START END netmask VALUE` | config | routers | Public address pool (unavailable here). With `netmask`: Subnet for the pool. |
-| `ip nat pool NAME START END prefix-length VALUE` | config | routers | Public address pool (unavailable here). With `prefix-length`: Subnet for the pool. |
-| `ip nat inside source list ACL pool NAME` | config | routers | Select traffic with an access list. With `pool`: Translate through an address pool (unsupported). |
-| `ip nat inside source list ACL pool NAME overload` | config | routers | Select traffic with an access list. With `pool`: Translate through an address pool (unsupported) |
 | `ip nat inside source list ACL interface IFNAME overload` | config | routers | Select traffic with an access list. With `interface`: Use the named outside interface address. |
 | `no ip nat inside source list ACL interface IFNAME overload` | config | routers | Remove this interface overload rule |
+| `ip nat pool NAME START END netmask VALUE` | config | routers | IPv4 settings. With `nat`: Address translation; `pool`: A range of public addresses to translate to; `netmask`: The subnet the pool addresses belong to. |
+| `ip nat pool NAME START END prefix-length VALUE` | config | routers | The subnet size the pool addresses belong to |
+| `no ip nat pool NAME` | config | routers | Undo a setting. With `pool`: Delete a pool (no rule may use it). |
+| `ip nat inside source list ACL pool NAME` | config | routers | Select traffic with an access list. With `pool`: Translate through an address pool: each inside host takes its own pool address while it is in use. |
+| `ip nat inside source list ACL pool NAME overload` | config | routers | Select traffic with an access list. With `pool`: Translate through an address pool: each inside host takes its own pool address while it is in use. With `overload`: Let the hosts share the pool addresses, told apart by port. |
+| `no ip nat inside source list ACL pool NAME` | config | routers | Remove this pool rule. With `pool`: The pool of the rule. |
+| `no ip nat inside source list ACL pool NAME overload` | config | routers | Remove this pool rule. With `pool`: The pool of the rule. With `overload`: The rule shares addresses by port. |
 | `ip route NETWORK MASK IFNAME DISTANCE` | config | routers, switches, hosts, servers | Send directly to the destination on this interface |
 | `ip route NETWORK MASK IFNAME` | config | routers, switches, hosts, servers | Send directly to the destination on this interface |
 | `ip route PREFIX IFNAME DISTANCE` | config | routers, switches, hosts, servers | Send directly to the destination on this interface |
@@ -741,13 +922,22 @@ Classic configuration syntax for routing, filtering, switching and interface set
 | `no ip route PREFIX IFNAME` | config | routers, switches, hosts, servers | Remove a static route |
 | `no ip route NETWORK MASK NEXTHOP DISTANCE` | config | routers, switches, hosts, servers | Remove a static route |
 | `no ip route PREFIX NEXTHOP DISTANCE` | config | routers, switches, hosts, servers | Remove a static route |
-| `switchport trunk allowed vlan add LIST` | interface | switches | Add VLANs in the allowed set |
-| `switchport trunk allowed vlan remove LIST` | interface | switches | Remove VLANs in the allowed set |
-| `switchport trunk allowed vlan all` | interface | switches | All VLANs in the allowed set |
-| `switchport trunk allowed vlan none` | interface | switches | None VLANs in the allowed set |
+| `ip route NETWORK MASK IFNAME NEXTHOP` | config | routers, switches, hosts, servers | Send directly to the destination on this interface |
+| `no ip route NETWORK MASK IFNAME NEXTHOP` | config | routers, switches, hosts, servers | Send directly to the destination on this interface |
+| `ip route NETWORK MASK IFNAME NEXTHOP DISTANCE` | config | routers, switches, hosts, servers | Send directly to the destination on this interface |
+| `no ip route NETWORK MASK IFNAME NEXTHOP DISTANCE` | config | routers, switches, hosts, servers | Send directly to the destination on this interface |
+| `ip route PREFIX IFNAME NEXTHOP` | config | routers, switches, hosts, servers | Send directly to the destination on this interface |
+| `no ip route PREFIX IFNAME NEXTHOP` | config | routers, switches, hosts, servers | Remove a static route |
+| `ip route PREFIX IFNAME NEXTHOP DISTANCE` | config | routers, switches, hosts, servers | Send directly to the destination on this interface |
+| `no ip route PREFIX IFNAME NEXTHOP DISTANCE` | config | routers, switches, hosts, servers | Remove a static route |
+| `switchport trunk allowed vlan add LIST` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `add`: Add VLANs in the allowed set. |
+| `switchport trunk allowed vlan remove LIST` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `remove`: Remove VLANs in the allowed set. |
+| `switchport trunk allowed vlan all` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `all`: All VLANs in the allowed set. |
+| `switchport trunk allowed vlan none` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `none`: None VLANs in the allowed set. |
 | `ip routing` | config | switches | Control IPv4 forwarding between VLAN interfaces |
 | `no ip routing` | config | switches | Control IPv4 forwarding between VLAN interfaces |
-| `no switchport` | interface | switches | Convert to a routed port (unsupported on this switch model) |
+| `no switchport` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. |
+| `switchport` | interface | switches | Make this routed port a switching port again (its IP settings are removed) |
 | `show interfaces trunk` | user, privileged | switches | Details of every interface: state, MAC, addresses, VLANs, shaping. With `trunk`: List trunk state and allowed VLANs. |
 | `show interfaces switchport` | user, privileged | switches | Details of every interface: state, MAC, addresses, VLANs, shaping. With `switchport`: Show access and trunk settings. |
 | `show interfaces IFNAME switchport` | user, privileged | switches | Details of every interface: state, MAC, addresses, VLANs, shaping. With `switchport`: Show access and trunk settings of this port. |
@@ -1019,7 +1209,7 @@ BGP-4 in FRRouting's style: router bgp ASN, then bgp router-id, neighbor ADDRESS
 
 ### Eigrp
 
-EIGRP for IPv4 in classic and named mode: router eigrp ASN (or NAME with address-family, af-interface and topology base), network with a wildcard, passive-interface, auto-summary, metric weights, variance, per-interface bandwidth and timers, and the show ip eigrp commands.
+EIGRP for IPv4 in classic and named mode: router eigrp ASN (or NAME with address-family, af-interface and topology base), network with a wildcard, passive-interface, auto-summary, metric weights, variance, per-interface timers, and the show ip eigrp commands.
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
@@ -1043,8 +1233,6 @@ EIGRP for IPv4 in classic and named mode: router eigrp ASN (or NAME with address
 | `no variance` | config-eigrp, config-eigrp-topo | routers | Undo a setting. With `variance`: Use only the best path. |
 | `maximum-paths N` | config-eigrp, config-eigrp-topo | routers | Most equal-cost paths used at once |
 | `no maximum-paths` | config-eigrp, config-eigrp-topo | routers | Undo a setting. With `maximum-paths`: Back to 4. |
-| `bandwidth KBPS` | interface | routers | Bandwidth EIGRP puts in this interface's metric; the line speed does not change |
-| `no bandwidth` | interface | routers | Undo a setting. With `bandwidth`: Use the interface's own speed. |
 | `ip hello-interval eigrp ASN SECONDS` | interface | routers | IPv4 settings. With `hello-interval`: Seconds between hellos; `eigrp`: EIGRP. |
 | `no ip hello-interval eigrp ASN` | interface | routers | Undo a setting. With `ip`: IPv4 settings; `hello-interval`: Back to 5 seconds; `eigrp`: EIGRP. |
 | `ip hold-time eigrp ASN SECONDS` | interface | routers | IPv4 settings. With `hold-time`: Seconds a neighbor waits for a hello before it drops this router; `eigrp`: EIGRP. |
@@ -1087,7 +1275,7 @@ EIGRP for IPv4 in classic and named mode: router eigrp ASN (or NAME with address
 
 ### Wireless
 
-Configure a wireless station or access point. Use double quotes around SSIDs and passphrases that contain spaces.
+Configure wireless stations, access points and WLAN controllers. Use double quotes around SSIDs and passphrases that contain spaces.
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
@@ -1115,6 +1303,33 @@ Configure a wireless station or access point. Use double quotes around SSIDs and
 | `no wifi range` | config | hosts | Use the access point’s radio range |
 | `no wifi ssid` | config | hosts | Clear the selected network |
 | `no wireless position` | config | hosts | Clear the device coordinates |
+| `wlc` | config | WLC | Initialize an empty WLAN list |
+| `wlan ID ssid NAME` | config | WLC | WLAN settings. With `ssid`: Set the network name. |
+| `wlan ID security open` | config | WLC | Set WLAN security. With `open`: Allow association without a passphrase. |
+| `wlan ID security wpa2-psk PASSPHRASE` | config | WLC | Require a shared passphrase |
+| `wlan ID vlan VLAN` | config | WLC | Tag traffic on the access point uplink |
+| `no wlan ID vlan` | config | WLC | Remove a WLAN. With `vlan`: Send traffic untagged on the access point uplink. |
+| `wlan ID disable` | config | WLC | Stop serving this WLAN |
+| `no wlan ID disable` | config | WLC | Remove a WLAN. With `disable`: Serve this WLAN. |
+| `wlan ID hidden` | config | WLC | Omit the SSID from beacons |
+| `no wlan ID hidden` | config | WLC | Remove a WLAN. With `hidden`: Include the SSID in beacons. |
+| `no wlan ID` | config | WLC | Remove a WLAN |
+| `show wlc wlans` | exec, privileged | WLC | WLAN controller status. With `wlans`: List configured WLANs and client counts. |
+| `show wlc aps` | exec, privileged | WLC | List access points and their join state |
+| `controller ADDRESS` | config | LAP | Set the WLAN controller address |
+| `no controller` | config | LAP | Clear the WLAN controller address |
+| `show controller` | exec, privileged | LAP | Show the controller address and join state |
+| `no wlc` | config | WLC | Remove the controller WLAN and RADIUS settings |
+| `wlc radius ADDRESS secret SECRET` | config | WLC | Initialize an empty WLAN list. With `radius`: Set the authentication server. |
+| `no wlc radius` | config | WLC | Remove the controller WLAN and RADIUS settings. With `radius`: Remove the authentication server. |
+| `wlan ID security wpa2-enterprise` | config | WLC | Require individual credentials checked by RADIUS |
+| `wifi ssid NAME username USER password PASSWORD` | config | hosts | Station settings. With `ssid`: Choose a network. With `username`: Supply a WPA2-Enterprise username; `password`: Supply the user password. |
+| `radius server` | config | servers | Authentication server settings. With `server`: Enable the RADIUS service. |
+| `no radius server` | config | servers | Turn off RADIUS and remove its clients and users |
+| `radius client ADDRESS secret SECRET` | config | servers | Allow a RADIUS client |
+| `no radius client ADDRESS` | config | servers | Remove a RADIUS client |
+| `radius user USER password PASSWORD` | config | servers | Set a login for wireless authentication |
+| `no radius user USER` | config | servers | Remove a wireless login |
 
 ## Examples
 

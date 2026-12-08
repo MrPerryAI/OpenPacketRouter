@@ -1,3 +1,4 @@
+import {Email, FtpClient} from "./ApplicationTools.jsx";
 import Wireless from "./Wireless.jsx";
 import {nodeModelPorts} from "../../../../engine/src/models.js";
 import {useEffect, useId, useRef, useState} from "react";
@@ -25,6 +26,7 @@ export function promptCommand(name, line) {
   if (cmd === "nslookup") return cliSupports(name, "nslookup") ? runCli(name, text).output : `nslookup: ${SUPPORT_HINT} (names need the DNS client).`;
   if (cmd === "telnet") return "Usage: telnet <ip>";
   if (cmd === "ssh") return "Usage: ssh -l <user> <ip>  (or ssh <user>@<ip>)";
+  if (cmd === "ftp" || cmd === "mail") return runCli(name, text).output;
   if (cmd === "arp") return runCli(name, "show arp").output;
   return `'${word}' is not a command here. ${HOST_HELP}`;
 }
@@ -160,16 +162,18 @@ function Browser({n}) {
 
 export default function Desktop({n, S}) {
   const [tool, select] = useState("IP Configuration"), [choice, choose] = useState("");
-  const station = n.model !== "AP" && !n.wlan && nodeModelPorts(n).some(p => p.media === "wireless");
+  const station = !["AP", "LAP"].includes(n.model) && !n.wlan && nodeModelPorts(n).some(p => p.media === "wireless");
   const names = [...new Set([...Object.keys(n.ifaces || {}), ...(station ? ["Wlan0"] : [])])], iface = names.includes(choice) ? choice : names[0];
   const anyHttp = S.spec.nodes.some(d => Object.values(d.services?.tcp || {}).includes("http"));
   const consoleTo = (S.spec.consoles || []).find(c => c[0] === n.name)?.[1], target = consoleTo && S.spec.nodes.find(d => d.name === consoleTo);
   const off = t => t === "Web Browser" && !anyHttp ? "No device in this lab serves HTTP. Start an HTTP listener on a server's Services tab first." : t === "Terminal" && !target ? "Connect a console cable from this device to a router or switch to use the Terminal" : undefined;
-  return <div className="dw-layout"><aside>{["IP Configuration", ...(station ? ["Wireless"] : []), "Command Prompt", "Web Browser", "Terminal"].map(t => <button key={t} data-tool={t} aria-disabled={off(t) ? true : undefined} title={off(t) || (t === "Terminal" ? `Open ${consoleTo}'s command line over the console cable` : undefined)} aria-pressed={t === tool} onClick={() => { if (!off(t)) select(t); }}>{t}</button>)}
+  return <div className="dw-layout"><aside>{["IP Configuration", ...(station ? ["Wireless"] : []), "Command Prompt", "Web Browser", "FTP", "Email", "Terminal"].map(t => <button key={t} data-tool={t} aria-disabled={off(t) ? true : undefined} title={off(t) || (t === "Terminal" ? `Open ${consoleTo}'s command line over the console cable` : undefined)} aria-pressed={t === tool} onClick={() => { if (!off(t)) select(t); }}>{t}</button>)}
     {["Web Browser", "Terminal"].filter(off).map(t => <Why key={t}>{t}: {off(t)}</Why>)}</aside>
     <div className="dw-content"><div hidden={tool !== "IP Configuration"}><h3>IP Configuration</h3>{iface ? <><label>Interface<select value={iface} onChange={e => choose(e.target.value)}>{names.map(i => <option key={i}>{i}</option>)}</select></label><IpConfig key={[iface, n.ifaces?.[iface], n.gw].join("/")} n={n} S={S} iface={iface}/></> : <p>No interfaces configured: plug a cable into this device first.</p>}</div>
     {tool === "Wireless" && station && <Wireless node={n}/> }
     <div hidden={tool !== "Command Prompt"}><Terminal n={n}/></div>
     {tool === "Terminal" && target && <div><h3>Terminal</h3><Terminal key={target.name} n={target} cli label={`Console cable to ${target.name}`}/></div>}
+    {tool === "FTP" && <div><FtpClient n={n}/></div>}
+    {tool === "Email" && <div><Email n={n}/></div>}
     <div hidden={tool !== "Web Browser"}><h3>Web Browser</h3>{anyHttp ? <Browser n={n}/> : <p>{off("Web Browser")}</p>}</div></div></div>;
 }

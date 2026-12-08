@@ -311,3 +311,17 @@ test("run_ospf tool: the ospf-areas run records OSPF packets per cable (the vali
   assert.ok(out.packets.length > 100, "packets: " + out.packets.length);
   for (const t of ["hello", "dd", "lsr", "lsu", "ack"]) assert.ok(out.packets.some(p => p.type === t), "has " + t);
 });
+
+test("the default cost follows the interface bandwidth against a 100 Mb/s reference: Ethernet 1, a serial line about 65, and `bandwidth` changes it", () => {
+  const spec = (bandwidth = undefined) => ({version: 1, nodes: [
+    {name: "R1", kind: "router", ifaces: {eth0: "10.0.0.1/24", s0: "10.9.0.1/30"}, media: {s0: "serial"}, clockRate: {s0: 64000}, ...(bandwidth ? {bandwidth} : {}), ospf: {routerId: "1.1.1.1", networks: ["10.0.0.0/8"]}},
+    {name: "R2", kind: "router", ifaces: {s0: "10.9.0.2/30"}, media: {s0: "serial"}, ospf: {routerId: "2.2.2.2", networks: ["10.0.0.0/8"]}},
+    {name: "S1", kind: "switch"}],
+    links: [["R1:s0", "R2:s0", 1, {cable: "serial", dce: "R1:s0"}], ["R1:eth0", "S1:p1"]]});
+  const cost = (net, i) => net.node("R1").ospf.interfaces().find(x => x.iface === i).cost;
+  const a = Network.fromSpec(spec()); a.run(5);
+  assert.equal(cost(a, "eth0"), 1); assert.equal(cost(a, "s0"), 65);       // 100 / 1.544 = 64.8: the clock rate (64 kb/s) is not the interface bandwidth
+  const b = Network.fromSpec(spec({s0: 64, eth0: 10000})); b.run(5);
+  assert.equal(cost(b, "s0"), 1563); assert.equal(cost(b, "eth0"), 10);   // 10000 kb/s is 10 Mb/s
+  const bad = spec({nope: 5}); assert.ok(!validateSpec(bad).ok);
+});

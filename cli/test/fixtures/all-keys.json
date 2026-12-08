@@ -4,6 +4,8 @@
  "about": "Test fixture: every node key at least once, so the CLI round trip covers all of them.",
  "nodes": [
     {"name": "AP1", "kind": "host", "model": "AP", "wlan": {"ssid": "Room | 2", "channel": 48, "security": {"wpa2psk": "let me in"}, "hidden": false, "vlan": 10}, "range": 35.5, "pos": [10, -22.5]},
+    {"name": "WLC1", "kind": "server", "model": "WLC", "ifaces": {"GigabitEthernet0": "10.25.0.2/24"}, "wlc": {"wlans": {"1": {"ssid": "Staff | 1", "security": {"wpa2psk": "let me in"}, "vlan": 20, "hidden": true, "enabled": false}, "16": {"ssid": "Guest", "security": "open", "hidden": false, "enabled": true}}}},
+    {"name": "LAP1", "kind": "host", "model": "LAP", "ifaces": {"Ethernet0": "dhcp"}, "controller": "10.25.0.2", "range": 35, "pos": [0, 1]},
     {"name": "Station", "kind": "host", "wifi": {"ssid": "Room | 2", "psk": "let me in"}, "ifaces": {"Wlan0": "dhcp"}, "range": 40},
   {
    "name": "SW",
@@ -16,6 +18,11 @@
    "services": {"dhcpRelay": {"helpers": {"vlan10": ["10.0.10.30", "10.0.10.31"]}}},
    "ipRouting": false,
    "ethernet": {"p1": {"speed": 100}},
+   "ifaces6": {"vlan10": "2001:db8:10::2/64"},
+   "gw6": "2001:db8:10::1",
+   "routes6": [["2001:db8:40::/64", "2001:db8:10::1"]],
+   "dad": true,
+   "acl6": {"lists": {"V6": [{"action": "permit"}]}, "bind": {"vlan10": {"in": "V6"}}},
    "acl": {"lists": {"VTY": [{"action": "permit", "src": "10.0.10.0/24"}]}},
    "management": {"vty": {"last": 4, "login": "local", "transport": "ssh", "accessClass": "VTY"}, "logging": {"console": "off", "buffered": false, "timestamps": "none"}},
    "startupConfig": {"node": {"name": "SW", "kind": "switch"}},
@@ -120,6 +127,7 @@
    "descriptions": {"e0": "to the switch", "s0": "serial line to R2"},
    "nameServer": "10.0.10.30",
    "ethernet": {"e0": {"duplex": "half"}},
+   "bandwidth": {"e0": 64},
    "startupConfig": null,
    "management": {"domainName": "lab.test", "rsa": 2048, "sshVersion": 2, "noDomainLookup": true, "passwordEncryption": true, "banner": "Training | console", "enable": {"password": "practice"}, "console": {"login": "password", "password": "console-one", "execTimeout": 600, "loggingSynchronous": true}, "logging": {"console": 4, "buffered": {"size": 8192, "level": 5}, "timestamps": "datetime", "trap": 3, "hosts": ["10.0.0.9", "10.0.0.8"]}},
    "about": "edge router",
@@ -143,7 +151,9 @@
     [
      "10.8.0.0/24",
      "10.0.10.9"
-    ]
+    ],
+    ["10.8.1.0/24", "10.0.10.9", null, "e0"],
+    ["10.8.2.0/24", "10.0.10.9", 150, "e0"]
    ],
    "gw": "10.0.10.9",
    "lldp": {
@@ -184,6 +194,20 @@
      "garbage": 10
     },
     "triggered": false
+   },
+   "ospf6": {
+    "routerId": "6.6.6.6",
+    "processId": 4,
+    "interfaces": {
+     "e0": {
+      "passive": true,
+      "priority": 2,
+      "cost": 20,
+      "hello": 5,
+      "dead": 20,
+      "retransmit": 3
+     }
+    }
    },
    "nat": {
     "inside": [
@@ -226,6 +250,26 @@
      ]
     }
    },
+   "hsrp": [
+    {
+     "iface": "e1",
+     "group": 3,
+     "ip": "10.1.0.253",
+     "version": 2,
+     "priority": 120,
+     "preempt": true,
+     "preemptDelay": 30,
+     "hello": 1,
+     "hold": 4,
+     "name": "gw",
+     "track": [
+      {
+       "iface": "e0",
+       "decrement": 15
+      }
+     ]
+    }
+   ],
    "vrrp": [
     {
      "iface": "e0",
@@ -236,8 +280,13 @@
      "preempt": false
     }
    ],
+   "acl6": {"lists": {"FILTER6": [{"action": "permit", "proto": "icmp6", "src": "2001:db8:10::/64", "icmpType": 128, "seq": 5}, {"action": "deny", "proto": "tcp", "sport": "1000-2000", "dport": 443, "established": true, "seq": 20}]}},
+   "dhcp6": {"e0": {"mode": "address", "start": "2001:db8:10::100", "end": "2001:db8:10::1ff", "dns": "2001:db8:10::30"}},
    "ra": {
     "e0": {
+     "managed": true,
+     "other": true,
+     "autonomous": false,
      "prefix": "2001:db8:10::/64",
      "interval": 300,
      "routerLifetime": 900,
@@ -294,7 +343,6 @@
     "maximumPaths": 6,
     "interfaces": {
      "e0": {
-      "bandwidth": 10000,
       "hello": 10,
       "hold": 30
      }
@@ -352,6 +400,7 @@
     ]
    ],
    "gw6": "2001:db8:10::1",
+   "dhcp6": {"eth0": {"mode": "client"}},
    "slaac": [
     "eth0"
    ],
@@ -396,11 +445,14 @@
     "holdMultiplier": 4
    },
    "services": {
+    "ftp": {"users": {"student": "practice"}, "files": {"lesson.txt": "Hello"}},
+    "mail": {"users": {"student@lab.test": "practice"}},
     "dhcp": {"name": "STAFF", "range": ["10.0.10.100", "10.0.10.110"], "lease": 600, "router": "10.0.10.1", "dns": "10.0.10.30"},
     "tcp": {
      "80": "http"
     }
    },
+   "dhcp6": {"eth0": {"mode": "client"}},
    "slaac": [
     "eth0"
    ],

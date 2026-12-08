@@ -1,8 +1,9 @@
 // The device panel: every table a device has, at the current frame (or at rest). Tables are plain data -> <Table>.
 import {useStore, currentState, portState, openDeviceWindow, openConsole} from "../store.js";
-import {stationLabel, securityLabel} from "../wireless.js";
+import {apJoinState, stationLabel, securityLabel} from "../wireless.js";
 import {EditForm} from "./Editor.jsx";
 import {vlanLabel} from "../vlanview.js";
+import {MODELS} from "../../../engine/src/models.js";
 
 const Table = ({head, rows}) => rows.length
   ? <table><thead><tr>{head.map(h => <th key={h}>{h}</th>)}</tr></thead>
@@ -34,12 +35,26 @@ function FeaturePanels({n, d}) {
   return <>
     {d.wifi && <Section title="Wireless" head={["SSID", "Channel", "Access point", "State"]}
       rows={[[d.wifi.ssid, d.wifi.channel, d.wifi.ap, stationLabel(d.wifi.state)]]} />}
+    {d.controller && <>
+      <Section title="Controller" head={["IPv4 address", "Join state", "Clients"]}
+        rows={[[d.controller.controller ?? "—", apJoinState(d.controller.state), d.controller.clients]]} />
+      <Section title="WLANs" head={["ID", "SSID", "VLAN", "Clients"]}
+        rows={d.controller.wlans.map(w => [w.id, w.ssid, w.vlan ?? "Untagged", w.clients.length])} />
+    </>}
+    {d.wlc && <>
+      <Section title="Lightweight access points" head={["Access point", "IPv4 address", "Join state", "Clients"]}
+        rows={d.wlc.aps.map(ap => [ap.node, ap.address ?? "—", apJoinState(ap.state), ap.clients])} />
+      <Section title="WLANs" head={["ID", "SSID", "Security", "VLAN", "State"]}
+        rows={d.wlc.wlans.map(w => [w.id, w.ssid, securityLabel(w.security), w.vlan ?? "Untagged", w.enabled ? "Enabled" : "Disabled"])} />
+    </>}
     {d.wlan && <Section title="Wireless" head={["SSID", "Channel", "Security", "Range"]}
       rows={[[d.wlan.ssid, d.wlan.channel, securityLabel(d.wlan.security), `${d.wlan.range} m`]]} />}
     {d.tcp && d.tcp.length > 0 && <Section title="TCP connections" head={["local", "remote", "state", "unacked", "queued B", "window", "retx", "fast retx"]}
       rows={d.tcp.map(c => [c.local, c.remote, c.state, c.unacked, c.pending, c.peerWindow, c.retransmits, c.fastRetransmits])} />}
     {d.vrrp && d.vrrp.length > 0 && <Section title="VRRP" head={["iface", "vrid", "virtual IP", "priority", "state", "master"]}
       rows={d.vrrp.map(g => [g.iface, g.vrid, g.ip, g.priority + (g.preempt ? "" : " (no preempt)"), g.state.toUpperCase(), g.masterIp || ""])} />}
+    {d.hsrp && d.hsrp.length > 0 && <Section title="HSRP" head={["iface", "group", "virtual IP", "priority", "state", "active", "standby"]}
+      rows={d.hsrp.map(g => [g.iface, g.group, g.ip, g.effectivePriority + (g.preempt ? " (preempt)" : ""), g.state.toUpperCase(), g.activeIp || "", g.standbyIp || ""])} />}
     {d.ripng && <Section title="RIPng routes" head={["prefix", "next hop", "metric", "type", "iface"]} rows={d.ripng.map(r => [r.network, r.nextHop, r.metric, r.type, r.iface])} />}
     {d.rip && <Section title="RIP routes" head={["network", "next hop", "metric", "type", "iface"]} rows={d.rip.map(r => [r.network, r.nextHop, r.metric, r.type, r.iface])} />}
     {d.ospf && <OspfPanel d={d} />}
@@ -57,14 +72,16 @@ function FeaturePanels({n, d}) {
       rows={d.nat.map(x => [x.proto, x.insideGlobal, x.insideLocal, x.outsideGlobal, x.static ? "static" : x.secondsLeft === undefined ? "" : `${x.secondsLeft} s`])} />}
     {n.acl && n.acl.lists && Object.entries(n.acl.lists).map(([name, rules]) => {
       const hits = d.aclHits || {};
+      let prev = 0; const seqs = rules.map(r => (prev = r.seq !== undefined ? r.seq : prev + 10));   // sequence numbers: explicit, or the previous plus 10
       const binds = Object.entries(n.acl.bind || {}).flatMap(([i, b]) => Object.entries(b).filter(([, l]) => l === name).map(([dir]) => `${i} ${dir}`));
       return <div key={name}><h4>ACL {name}{binds.length > 0 && <> <small>({binds.join(", ")})</small></>}</h4>
-        <Table head={["#", "rule", "hits"]} rows={rules.map((r, i) => [i + 1, ruleText(r), hits[`${name}:${i}`] || 0]).concat([["", "implicit deny", hits[`${name}:deny`] || 0]])} /></div>;
+        <Table head={["#", "rule", "hits"]} rows={rules.map((r, i) => [seqs[i], ruleText(r), hits[`${name}:${i}`] || 0]).concat([["", "implicit deny", hits[`${name}:deny`] || 0]])} /></div>;
     })}
     {d.v6 && <>
-      <Section title="IPv6 addresses" head={["iface", "address"]} rows={d.v6.addrs.map(a => [a.iface, a.ip + (a.slaac ? " (from a router advertisement)" : "")])} />
+      <Section title="IPv6 addresses" head={["iface", "address"]} rows={d.v6.addrs.map(a => [a.iface, a.ip + (a.slaac ? " (SLAAC)" : a.dhcp6 ? " (DHCPv6)" : "")])} />
       {d.v6.ra.length > 0 && <Section title="Router advertisements sent" head={["iface", "prefix", "every (s)", "default router for (s)"]} rows={d.v6.ra.map(r => [r.iface, r.prefix, r.interval, r.routerLifetime])} />}
-      {d.v6.slaac.length > 0 && <p className="hint">Builds its address and default route from router advertisements on {d.v6.slaac.join(", ")}.</p>}
+      {d.v6.dhcp?.some(r => r.dns || r.address) && <Section title="DHCPv6" head={["Interface", "Role", "Leased addresses", "DNS server"]}
+        rows={d.v6.dhcp.map(r => [r.interface, r.mode === "client" ? "Client" : "Server", r.address ?? r.leases?.join(", "), r.dns])} />}
       {d.v6.routes.length > 0 && <Section title="IPv6 routes" head={["destination", "via"]} rows={d.v6.routes.map(r => [r.dst, r.via + (r.learned ? " (learned from a router advertisement)" : "")])} />}
       <Section title="IPv6 neighbors" head={["address", "MAC", "iface"]} rows={d.v6.neighbors.map(x => [x.ip, x.mac, x.iface])} />
     </>}
@@ -115,7 +132,7 @@ export default function DevicePanel() {
     `Current network state, t = ${S.clock.t.toFixed(1)} s. Tables age and fill as time passes.`;
   return <section id="device" className="device">
     <h2>Device</h2>
-    <h3>{n.hostname || n.name} <small>{n.kind}{n.hostname && n.hostname !== n.name ? ` · id ${n.name}` : ""}</small></h3>
+    <h3>{n.hostname || n.name} <small>{["WLC", "LAP"].includes(n.model) ? MODELS[n.model].title : n.kind}{n.hostname && n.hostname !== n.name ? ` · id ${n.name}` : ""}</small></h3>
     <button onClick={e => { e.currentTarget.focus(); openDeviceWindow(n.name); }}>Open device</button>
     <When>{when}</When>
     {n.kind === "switch" ? <SwitchPanel S={S} n={n} d={d} /> : <>

@@ -1,0 +1,40 @@
+{
+ "version": 1,
+ "name": "Transfer a file and deliver email",
+ "about": "Use FTP, SMTP and POP3 on a small LAN. Compare who starts each TCP connection.",
+ "nodes": [
+  {
+   "name": "SERVER",
+   "kind": "server",
+   "model": "SERVER"
+  },
+  {
+   "name": "ALICE",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "BOB",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "SW",
+   "kind": "switch"
+  }
+ ],
+ "links": [
+  [
+   "SERVER:GigabitEthernet0",
+   "SW:p1"
+  ],
+  [
+   "ALICE:FastEthernet0",
+   "SW:p2"
+  ],
+  [
+   "BOB:FastEthernet0",
+   "SW:p3"
+  ]
+ ]
+}

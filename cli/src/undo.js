@@ -4,6 +4,7 @@
 import * as M from "./model.js";
 import {management} from "./management.js";
 import {aclEndpoint} from "./types.js";
+import {removeAt} from "./aclseq.js";
 
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
 const mgmt = model => model["openpacketrouter:management"];
@@ -32,6 +33,8 @@ function resetInterface(model, name) {
   if (model.lacp) delete model.lacp.interfaces.interface[name];
   const ospf = M.ospf(model); if (ospf) delete ospf.areas.area["0"].interfaces.interface[name];
   const s = M.services(model);
+  if (s.hsrp) { s.hsrp = s.hsrp.filter(g => g.iface !== name); if (!s.hsrp.length) delete s.hsrp; }
+  if (s.hsrpVersion) { delete s.hsrpVersion[name]; if (!Object.keys(s.hsrpVersion).length) delete s.hsrpVersion; }
   if (s.vrrp) { s.vrrp = s.vrrp.filter(g => g.iface !== name); if (!s.vrrp.length) delete s.vrrp; }
   for (const key of ["rip", "ripng"]) if (s[key]?.passive) { s[key].passive = s[key].passive.filter(x => x !== name); if (!s[key].passive.length) delete s[key].passive; }
 }
@@ -69,7 +72,7 @@ export const UNDO_HANDLERS = {
     const list = M.services(ctx.model).acl?.lists[ctx.s.acl] || [], rule = JSON.stringify(aclRule(src, dst, type, leaf));
     const at = list.findIndex(r => JSON.stringify(r) === rule);
     need(at >= 0, "No rule like that in this list");
-    list.splice(at, 1);
+    removeAt(list, at);
   },
   "interface.delete": (ctx, [name]) => {
     need(logical(name), `${name} is a physical port and cannot be deleted. "default interface ${name}" clears its settings instead.`);

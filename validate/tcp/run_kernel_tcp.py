@@ -17,7 +17,7 @@ ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT / "validate" / "l3"))
 import run_kernel_l3 as l3  # noqa: E402
 
-SPECS = ["tcp-lan", "tcp-loss", "tcp-http", "tcp-http-big", "tcp-window", "tcp-close", "tcp-fastrx"]
+SPECS = ["tcp-lan", "tcp-loss", "tcp-http", "tcp-http-big", "tcp-window", "tcp-close", "tcp-fastrx", "tcp-dialog"]
 
 
 class TcpNet(l3.KernelNet):
@@ -66,7 +66,7 @@ class TcpNet(l3.KernelNet):
         ifn = next(iter(node["ifaces"]))
         p = subprocess.run(["ip", "netns", "exec", self.ns[a["src"]], sys.executable, str(HERE / "tcp_probe.py"), ifn, a["dst"], str(a["port"]),
                             str(a.get("size", 100)), str(a.get("timeout", 5)), "1" if a.get("discard") else "0", str(a.get("pause", 0))],
-                           capture_output=True, text=True, timeout=60, env={**os.environ, **({"OPR_HTTP_PATH": a["http"]} if "http" in a else {})})
+                           capture_output=True, text=True, timeout=60, env={**os.environ, **({"OPR_HTTP_PATH": a["http"]} if "http" in a else {}), **({"OPR_DIALOG": json.dumps(a["dialog"])} if "dialog" in a else {})})
         return json.loads(p.stdout)
 
 
@@ -91,7 +91,7 @@ def inner():
 # Linux over a zero-latency veth pair sends the first segment of a write, then handles its ACK (softirq) before the
 # rest of the write leaves; the engine sends the whole write at one instant. The segments and ACKs and their order
 # within each direction are identical, so for these specs the two directions are compared separately.
-PER_DIRECTION = {"tcp-loss", "tcp-close", "tcp-fastrx", "tcp-http", "tcp-http-big", "tcp-window"}
+PER_DIRECTION = {"tcp-loss", "tcp-close", "tcp-fastrx", "tcp-http", "tcp-http-big", "tcp-window", "tcp-dialog"}
 
 
 def comparable(r, name=None):
@@ -104,7 +104,7 @@ def comparable(r, name=None):
 
 def main():
     if os.geteuid() != 0 or not shutil.which("unshare") or not shutil.which("ip"):
-        print("Needs root, `unshare` and iproute2. Skipping."); return 0
+        print("Needs root, `unshare` and iproute2."); return 1
     proc = subprocess.run(["unshare", "-n", "-m", sys.executable, __file__, "--inner"], capture_output=True, text=True, timeout=600)
     if proc.returncode:
         print("kernel side failed:\n" + proc.stderr[-3000:]); l3.gh_note("error", "TCP kernel side failed", proc.stderr[-6000:]); return 1
@@ -112,7 +112,7 @@ def main():
     rows, detail = [], {}
     for name in SPECS:
         eng = json.loads(l3.sh("node", str(ROOT / "engine" / "tools" / "run_spec.mjs"), str(HERE / f"{name}.json"), str(HERE / f"{name}.actions.json")))
-        for e, k in zip(eng, kern[name]):
+        for e, k in zip(eng, kern[name], strict=True):
             a = e["action"]; same = comparable(e["result"], name) == comparable(k["result"], name)
             keys = sorted(set(e["frames"]) | set(k["frames"]))
             fd = {key: (e["frames"].get(key, 0), k["frames"].get(key, 0)) for key in keys if e["frames"].get(key, 0) != k["frames"].get(key, 0)}
@@ -123,9 +123,9 @@ def main():
                 if not ok: detail[f"{name}: dropOnce"] = {"engine": e["result"], "kernel": k["result"], "frame_diffs": fd}
                 continue
             what = f'tcp {a["src"]} → {a["dst"]}:{a["port"]}' + (f' (GET {a["http"]})' if "http" in a and res.get("ok") else f' ({a.get("size", 100)} bytes)' if res.get("ok") else "")
-            summary = ((f'HTTP {res["status"]}, {res["bytes"]} body bytes' if "status" in res else f'echo of {res["bytes"]} bytes') if res.get("ok") else res.get("error")) + " · " + " ".join(w.replace("out ", ">").replace("in ", "<") for w in res["wire"])
+            summary = ((f'HTTP {res["status"]}, {res["bytes"]} body bytes' if "status" in res else f'{len(res["replies"])} answers' if "replies" in res else f'echo of {res["bytes"]} bytes') if res.get("ok") else res.get("error")) + " · " + " ".join(w.replace("out ", ">").replace("in ", "<") for w in res["wire"])
             rows.append((name, what, summary, f'{sum(e["frames"].values())} frames on {len(e["frames"])} cable directions', "✓" if ok else "✗"))
-            if not ok: detail[f"{name}: {what}"] = {"engine": comparable(e["result"], name), "kernel": comparable(k["result"], name), "kernel_times_s": k["result"].get("times_s"), "frame_diffs": fd}
+            if not ok: detail[f"{name} #{sum(1 for k in detail if k.startswith(name))}: {what}"] = {"engine": comparable(e["result"], name), "kernel": comparable(k["result"], name), "kernel_times_s": k["result"].get("times_s"), "frame_diffs": fd}
     md = ["| Network | Action | Engine result and client-side segments (same in Linux?) | Frames (engine = Linux, cable by cable?) | Match |", "|---|---|---|---|---|"]
     md += [f"| {a} | {b} | {c} | {d} | {e} |" for a, b, c, d, e in rows]
     (HERE / "results.md").write_text("\n".join(md) + "\n")

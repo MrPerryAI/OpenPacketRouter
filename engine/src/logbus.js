@@ -1,3 +1,4 @@
+import {deviceOffset, deviceTime} from "./device-clock.js";
 // Console logging and debug output for a running Network.
 //
 //   const bus = new LogBus().attach(net);
@@ -103,8 +104,8 @@ export class LogBus {
     if (mode === "none") return "";
     const ms = Math.floor((t % 1) * 1000), s = Math.floor(t);
     if (mode === "datetime") {
-      const base = Date.parse(this.node(device)?.management?.clock ?? "2000-01-01T00:00:00Z") + s * 1000, d = new Date(base);
-      return `${MONTHS[d.getUTCMonth()]} ${String(d.getUTCDate()).padStart(2)} ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}:${two(d.getUTCSeconds())}.${String(ms).padStart(3, "0")}: `;
+      const node = this.net?.nodes.get(device), d = new Date(deviceTime(node?.l3 || node || {}, t));
+      return `${MONTHS[d.getUTCMonth()]} ${String(d.getUTCDate()).padStart(2)} ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}:${two(d.getUTCSeconds())}.${String(d.getUTCMilliseconds()).padStart(3, "0")}: `;
     }
     return `${two(Math.floor(s / 3600))}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}.${String(ms).padStart(3, "0")}: `;
   }
@@ -142,7 +143,7 @@ export class LogBus {
     this.silent++;
     try {
       for (const dst of cfg.hosts) {
-        const payload = syslogText(msg.device, msg.t, {message: `%${msg.facility}-${msg.severity}-${msg.mnemonic}: ${msg.text}`, tag: msg.facility, facility: "local7", severity: sev}, Date.parse(this.node(msg.device)?.management?.clock ?? "2000-01-01T00:00:00Z"));
+        const payload = syslogText(msg.device, msg.t, {message: `%${msg.facility}-${msg.severity}-${msg.mnemonic}: ${msg.text}`, tag: msg.facility, facility: "local7", severity: sev}, deviceOffset(stack));
         this.net._forDevice(stack, () => stack.sendIp({dst, ttl: 64, proto: "udp", udp: {sport: stack.nextPort++, dport: 514, payload}}));
       }
     } finally { this.silent--; }

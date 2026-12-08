@@ -3,6 +3,7 @@
 
 import {wirelessLines} from "./wireless.js";
 import {numberedRuleText} from "./classic.js";
+import {acl as aclMod} from "./engine-modules.js";
 import * as M from "./model.js";
 import {formatVlanList, prefixToMask} from "./types.js";
 
@@ -46,7 +47,7 @@ export function configLines(model, {kind, ports}) {
     if (hw) out.splice(1, 0, `! hardware model ${hw.model} (fixed ports; not a command)`);
     if (hw ? mdix !== hw.autoMdix : mdix) out.push(mdix ? "mdix auto" : "no mdix auto", "!");
   }
-  if (!sw && M.services(model).dad) out.push("ipv6 dad", "!");
+  if (M.services(model).dad) out.push("ipv6 dad", "!");
   if (sw && M.services(model).ipRouting !== undefined) out.push(M.services(model).ipRouting ? "ip routing" : "no ip routing", "!");
   if (sw && M.services(model).dhcpSnooping) out.push("ip dhcp snooping", ...l2secGlobalLines(model), "!");
   else if (sw && M.services(model).arpInspectionVlans?.length) out.push(...l2secGlobalLines(model), "!");
@@ -89,7 +90,7 @@ export function configLines(model, {kind, ports}) {
     const def = og.global.config["openpacketrouter:default-originate"];
     const ref = og.global.config["openpacketrouter:reference-bandwidth"];
     if (def) out.push(" default-information originate" + (def === "always" ? " always" : ""));
-    if (ref) out.push(" auto-cost reference-bandwidth " + ref);
+    if (ref !== undefined) out.push(" auto-cost reference-bandwidth " + ref);
     for (const e of ospfNets) {
       const text = ` network ${/^\d/.test(e.network) ? "" : "interface "}${e.network}${e.area !== undefined && !/^(0|0\.0\.0\.0)$/.test(String(e.area)) ? ` area ${areaText(e.area)}` : ""}`;
       (lateNets ? ospfLate : out).push(text);
@@ -102,11 +103,14 @@ export function configLines(model, {kind, ports}) {
 
   const nat = M.services(model).nat;
   if (nat) {
+    for (const [pn, pl] of Object.entries(nat.pools || {})) out.push(`ip nat pool ${pn} ${pl.start} ${pl.end} netmask ${prefixToMask(pl.prefix)}`);
     if (nat.overload && !nat.overload.acl) out.push(`ip nat inside source overload${nat.overload.src ? " " + nat.overload.src : ""}`);
     for (const s of nat.static || []) out.push(`ip nat inside source static ${s.proto ? `${s.proto} ${s.inside} ${s.insidePort !== undefined ? `${s.insidePort} ` : ""}${s.outside}${s.outsidePort !== undefined ? ` ${s.outsidePort}` : ""}` : `${s.inside} ${s.outside}`}`);
     out.push("!");
   }
 
+  const o6 = M.services(model).ospf6;   // before the interfaces: their ospf6 lines need the process
+  if (o6) out.push(`ipv6 router ospf ${o6.processId ?? 1}`, ...(o6.routerId ? [` router-id ${o6.routerId}`] : []), ...(o6.passive || []).map(p => ` passive-interface ${p}`), "!");
   const names = [...new Set([...ports, ...Object.keys(M.interfaces(model))])];
   const hw = M.services(model).hardware;
   for (const name of names) {
@@ -115,6 +119,7 @@ export function configLines(model, {kind, ports}) {
     out.push(`interface ${name}`);
     if (ifc) {
       if (kind !== "switch" && /^.+\.\d+$/.test(name)) out.push(` encapsulation dot1q ${name.split(".").pop()}`);   // the VLAN is in the name here; the line is what a student trained on IOS looks for
+      if (ifc["openpacketrouter:routed"]) out.push(" no switchport");
       for (const a of M.addressesOf(ifc)) out.push(` ip address ${a.ip} ${prefixToMask(a.prefixLength)}`);   // address and mask, as students type it
       if (M.dhcpClientOf(ifc)) out.push(" ip address dhcp");
       for (const a of M.addressesOf6(ifc)) out.push(` ipv6 address ${a.ip}/${a.prefixLength}`);
@@ -122,11 +127,18 @@ export function configLines(model, {kind, ports}) {
       const ra = M.raOf(ifc);
       if (ra) {
         out.push(` ipv6 nd prefix ${ra.prefix}`);
+        for (const [key, word] of [["managed", "managed-config-flag"], ["other", "other-config-flag"], ["autonomous", "autonomous"]])
+          if (ra[key] !== undefined) out.push(` ${ra[key] ? "" : "no "}ipv6 nd ${word}`);
         for (const [cmd, key] of [["interval", "interval"], ["router-lifetime", "routerLifetime"], ["valid-lifetime", "validLifetime"], ["preferred-lifetime", "preferredLifetime"]]) if (ra[key] !== undefined) out.push(` ipv6 nd ${cmd} ${ra[key]}`);
       }
+      const dhcp6 = ifc["openpacketrouter:dhcp6"];
+      if (dhcp6?.mode === "client") out.push(" ipv6 dhcp client");
+      if (dhcp6?.mode === "information") out.push(` ipv6 dhcp server information dns-server ${dhcp6.dns}`);
+      if (dhcp6?.mode === "address") out.push(` ipv6 dhcp server address ${dhcp6.start} ${dhcp6.end} dns-server ${dhcp6.dns}`);
       // media comes after the address (a serial port needs its address before the spec can name it), then its serial settings
       if (ifc["openpacketrouter:media"]) out.push(` media ${ifc["openpacketrouter:media"]}`);
       if (ifc["openpacketrouter:clock-rate"] !== undefined) out.push(` clock rate ${ifc["openpacketrouter:clock-rate"]}`);
+      if (ifc["openpacketrouter:bandwidth"] !== undefined) out.push(` bandwidth ${ifc["openpacketrouter:bandwidth"]}`);
       if (ifc["openpacketrouter:encapsulation"]) out.push(` encapsulation ${ifc["openpacketrouter:encapsulation"]}`);
       for (const [key, value] of Object.entries(ifc["openpacketrouter:ethernet"] || {})) out.push(` ${key} ${value}`);
       for (const h of M.relayHelpers(model, name, false)) out.push(` ip helper-address ${h}`);
@@ -166,11 +178,20 @@ export function configLines(model, {kind, ports}) {
       if (sp && sp["openpacketrouter:bpdu-guard"]) out.push(" spanning-tree bpdu-guard");
       if (sp && sp["openpacketrouter:root-guard"]) out.push(" spanning-tree root-guard");
       if (ifc["openpacketrouter:nat"]) out.push(` ip nat ${ifc["openpacketrouter:nat"]}`);
+      for (const d of ["in", "out"]) if (ifc["openpacketrouter:acl6"]?.[d]) out.push(` ipv6 traffic-filter ${ifc["openpacketrouter:acl6"][d]} ${d}`);
       for (const d of ["in", "out"]) if (ifc["openpacketrouter:acl"]?.[d]) out.push(` ip access-group ${ifc["openpacketrouter:acl"][d]} ${d}`);
-      if (ifc["openpacketrouter:bandwidth"] !== undefined) out.push(` bandwidth ${ifc["openpacketrouter:bandwidth"]}`);
       const eo = ifc["openpacketrouter:eigrp"];
       if (eo?.hello !== undefined && M.services(model).eigrp?.mode !== "named") out.push(` ip hello-interval eigrp ${eo.asn} ${eo.hello}`);   // in named mode they sit under af-interface
       if (eo?.hold !== undefined && M.services(model).eigrp?.mode !== "named") out.push(` ip hold-time eigrp ${eo.asn} ${eo.hold}`);
+      { const sv = M.services(model); if (sv.hsrpVersion?.[name] === 2) out.push(" standby version 2");
+        for (const g of (sv.hsrp || []).filter(x => x.iface === name)) {
+          if (g.ip) out.push(` standby ${g.group} ip ${g.ip}`);
+          if (g.priority !== undefined) out.push(` standby ${g.group} priority ${g.priority}`);
+          if (g.preempt) out.push(g.preemptDelay ? ` standby ${g.group} preempt delay minimum ${g.preemptDelay}` : ` standby ${g.group} preempt`);
+          if (g.hello !== undefined) out.push(` standby ${g.group} timers ${g.hello} ${g.hold ?? 10}`);
+          for (const t of g.track || []) out.push(` standby ${g.group} track ${t.iface}${t.decrement !== undefined ? ` decrement ${t.decrement}` : ""}`);
+          if (g.name) out.push(` standby ${g.group} name ${g.name}`);
+        } }
       for (const g of (M.services(model).vrrp || []).filter(x => x.iface === name)) {
         if (g.ip) out.push(` vrrp ${g.vrid} address ${g.ip}`);
         if (g.priority !== undefined) out.push(` vrrp ${g.vrid} priority ${g.priority}`);
@@ -187,6 +208,11 @@ export function configLines(model, {kind, ports}) {
         if (t["hello-interval"] !== undefined) out.push(` ospf hello-interval ${t["hello-interval"]}`);
         if (t["dead-interval"] !== undefined) out.push(` ospf dead-interval ${t["dead-interval"]}`);
         if (t["retransmission-interval"] !== undefined) out.push(` ospf retransmit-interval ${t["retransmission-interval"]}`);
+      }
+      const o6i = M.services(model).ospf6?.interfaces?.[name];
+      if (o6i) {
+        out.push(` ipv6 ospf ${M.services(model).ospf6.processId ?? 1} area 0`);
+        for (const [leaf, kw] of [["cost", "cost"], ["priority", "priority"], ["hello", "hello-interval"], ["dead", "dead-interval"], ["retransmit", "retransmit-interval"]]) if (o6i[leaf] !== undefined) out.push(` ipv6 ospf ${kw} ${o6i[leaf]}`);
       }
       const sh = ifc["openpacketrouter:shaper"];
       if (sh) out.push(` shape rate ${sh.rate} burst ${sh.burst} limit ${sh.limit}`);
@@ -207,13 +233,20 @@ export function configLines(model, {kind, ports}) {
   // (it then permits everything until the list is created), so replaying this text in order works.
   const acls = M.services(model).acl;
   if (acls) for (const [name, rules] of Object.entries(acls.lists)) {
-    if (/^\d+$/.test(name)) out.push(...(rules.length ? rules.map(r => `access-list ${name} ${numberedRuleText(name, r)}`) : [`access-list ${name}`]), "!");
-    else out.push(`ip access-list ${name}`, ...rules.map(r => ` ${ruleText(r)}`), "!");
+    // A list whose numbers are not the plain 10, 20, 30, ... (after `NN permit`, `no NN` or a resequence) is written as a block with its numbers,
+    // which replays to the same list; a numbered list in that state uses the block form too.
+    const seqs = aclMod.effectiveSeqs(rules) || [], plain = !rules.some(r => r.seq !== undefined) || seqs.every((n, i) => n === (i + 1) * 10);
+    if (/^\d+$/.test(name) && plain) out.push(...(rules.length ? rules.map(r => `access-list ${name} ${numberedRuleText(name, r)}`) : [`access-list ${name}`]), "!");
+    else out.push(`ip access-list ${/^\d+$/.test(name) ? "extended " : ""}${name}`, ...rules.map((r, i) => ` ${plain ? "" : seqs[i] + " "}${r.remark !== undefined ? "remark " + r.remark : ruleText(r)}`), "!");
   }
 
+  for (const [name, rules] of Object.entries(M.services(model).acl6?.lists || {})) {
+    out.push(`ipv6 access-list ${name}`, ...rules.map(rule => ` ${rule.seq === undefined ? "" : rule.seq + " "}${ruleText6(rule)}`), "!");
+  }
+  for (const d of nat?.dynamic || []) out.push(`ip nat inside source list ${d.acl} pool ${d.pool}${d.overload ? " overload" : ""}`, "!");
   if (nat?.overload?.acl) out.push(`ip nat inside source list ${nat.overload.acl} interface ${nat.overload.interface} overload`, "!");
   const routes = M.staticList(model);
-  for (const r of routes) out.push(`ip route ${r.prefix.split("/")[0]} ${prefixToMask(+r.prefix.split("/")[1])} ${r.nextHop}${r.distance !== undefined ? " " + r.distance : ""}`);
+  for (const r of routes) out.push(`ip route ${r.prefix.split("/")[0]} ${prefixToMask(+r.prefix.split("/")[1])} ${r.interface !== undefined ? r.interface + " " : ""}${r.nextHop}${r.distance !== undefined ? " " + r.distance : ""}`);
   if (routes.length) out.push("!");
   const routes6 = M.staticList6(model);
   for (const r of routes6) out.push(`ipv6 route ${r.prefix} ${r.nextHop}`);
@@ -333,7 +366,14 @@ export function configLines(model, {kind, ports}) {
     if (typeof s.lldp.description === "string" && /^[^\s\r\n](?:[^\r\n]*[^\s\r\n])?$/.test(s.lldp.description)) out.push(`lldp description ${s.lldp.description}`);
     out.push("!");
   }
-  if (s.tcp) { for (const [port, app] of Object.entries(s.tcp)) if (["echo", "discard", "http", "slow"].includes(app)) out.push(`service tcp-${app} ${port}`); for (const [path, text] of Object.entries(s.http || {})) out.push(`http page ${path} ${encodeURIComponent(text)}`); out.push("!"); }
+  if (s.tcp) { for (const [port, app] of Object.entries(s.tcp)) if (["echo", "discard", "http", "slow", "dialog"].includes(app)) out.push(`service tcp-${app} ${port}`); for (const [path, text] of Object.entries(s.http || {})) out.push(`http page ${path} ${encodeURIComponent(text)}`); out.push("!"); }
+  for (const service of ["ftp", "mail"]) {
+    const config = s[service];
+    if (!config) continue;
+    out.push(`service ${service}`);
+    for (const [user, password] of Object.entries(config.users)) out.push(`${service} user ${user} ${password}`);
+    for (const [name, file] of Object.entries(config.files || {})) out.push(`${service} file ${name} ${encodeURIComponent(JSON.stringify(file))}`);
+  }
   if (s.tftp) {
     if (s.tftp.enabled !== false) out.push("service tftp");
     for (const [name, file] of Object.entries(s.tftp.files || {})) out.push(`tftp file ${name} ${encodeURIComponent(JSON.stringify(file))}`);
@@ -353,3 +393,12 @@ export function ruleText(r) {
 }
 
 export const runningConfig = (model, opts) => configLines(model, opts).join("\n");
+
+export function ruleText6(rule) {
+  const label = rule.proto === "icmp6" ? "icmp" : rule.proto && rule.proto !== "ip" ? rule.proto : "ipv6";
+  return [rule.action, label, rule.src ?? "any", rule.dst ?? "any",
+    ...(rule.icmpType === undefined ? [] : ["type", rule.icmpType]),
+    ...(rule.sport === undefined ? [] : ["sport", rule.sport]),
+    ...(rule.dport === undefined ? [] : ["dport", rule.dport]),
+    ...(rule.established ? ["established"] : [])].join(" ");
+}

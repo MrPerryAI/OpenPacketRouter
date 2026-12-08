@@ -872,11 +872,13 @@ export function openDeviceWindow(name, tab) {
   const w = existing ? (tab ? {...existing, tab, req: (existing.req || 0) + 1} : existing) : {id: ++nextWindowId, name, slot, tab, req: 0};
   set({deviceWindows: [...windows.filter(x => x !== existing), w]});
 }
-/** The map's double-click: routers and switches open on their CLI tab, hosts and servers on the Desktop tab. */
+/** Open the main controls for the selected device. */
 export function openDeviceDefault(name) {
   const n = node(name); if (!n) return;
   set({selected: name});
-  openDeviceWindow(name, n.kind === "router" || n.kind === "switch" ? "CLI" : "Desktop");
+  const preferred = {WLC: "Wireless", LAP: "Controller", AP: "Physical"}[n.model];
+  openDeviceWindow(name, isHomeRouter(state.spec, name) ? "Physical" :
+    preferred ?? (n.kind === "router" || n.kind === "switch" ? "CLI" : "Desktop"));
 }
 export function closeDeviceWindow(name) {
   set({deviceWindows: state.deviceWindows.filter(w => w.name !== name)});
@@ -898,6 +900,11 @@ subscribe(() => {
 export const deviceCli = name => createSession(backend, name);
 /** Event and debug messages go to the console log as they happen. The console's input line is separate from its log, so a message never lands in the middle of what is being typed (what `logging synchronous` does on a terminal). */
 function listenConsole(c) { c.cli.onMessage(m => { c.log += m.text + "\n"; touch(); }); }
+export function runApplication(name, action) {
+  try { return backend.application(name, action); }
+  catch (e) { return {ok: false, error: e.message}; }
+}
+
 export const runDeviceAction = (name, action) => backend.run(name, action);
 /**
  * Send configuration to a device through its CLI, as a student would type it. All or nothing: when a command is refused, the commands that came
@@ -954,7 +961,7 @@ export function servicesOf(name) {
   const relay = {};
   for (const [iface, r] of Object.entries(M.relayInterfaces(m))) if ((r.config["helper-address"] || []).length) relay[iface] = [...r.config["helper-address"]];
   return {pools, excluded: (s.dhcpExcluded || []).map(x => [...x]), dnsOn: !!(s.dns && s.dns.enabled), hosts: {...((s.dns && s.dns.hosts) || {})}, tcp: {...(s.tcp || {})},
-    http: {...(s.http || {})}, tftp: s.tftp, ntp: s.ntp || 0, syslog: !!s.syslog, relay};
+    http: {...(s.http || {})}, tftp: s.tftp, ftp: s.ftp, ftpFileNames: s.ftp ? backend.ftpFileNames(name) : [], mail: s.mail, ntp: s.ntp || 0, syslog: !!s.syslog, relay};
 }
 
 function disposeConsole(c) {

@@ -83,7 +83,7 @@ export default {
     noPing("GUEST", "10.13.2.10", "The guest PC cannot reach the records server."),
     ping("STAFF", "10.13.3.10", "The staff PC can reach the help desk."),
     ping("GUEST", "10.13.3.10", "The guest PC can still reach the help desk."),
-    {device: "R1", command: "show access-lists", expect: [/Access list 10 \(applied out on GigabitEthernet0\/1\)/, /1\s+deny host 10\.13\.1\.20/, /2\s+permit 10\.13\.1\.0 0\.0\.0\.255/, /Access list HELP-CLIENTS \(applied out on GigabitEthernet0\/2\)/, /permit ip 10\.13\.1\.0\/24 any/], says: "List 10 and HELP-CLIENTS are attached to the two server-facing ports."},
+    {device: "R1", command: "show access-lists", expect: [/Access list 10 \(applied out on GigabitEthernet0\/1\)/, /10\s+deny host 10\.13\.1\.20/, /20\s+permit 10\.13\.1\.0 0\.0\.0\.255/, /Access list HELP-CLIENTS \(applied out on GigabitEthernet0\/2\)/, /permit ip 10\.13\.1\.0\/24 any/], says: "List 10 and HELP-CLIENTS are attached to the two server-facing ports."},
   ],
   troubleshooting: [
     "If the guest can reach records, check that the host deny precedes the subnet permit.",

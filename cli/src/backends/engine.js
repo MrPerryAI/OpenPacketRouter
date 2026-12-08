@@ -13,7 +13,7 @@
 // vlans, spanning tree <-> stp, shutdown on a switch port <-> blocked, shutdown elsewhere (SVI, port-channel, router/host interface) <-> shutdown, description <-> descriptions, shaping <-> the cable's shape/shapeBack,
 // helper addresses <-> services.dhcpRelay, DNS / DHCP pools / TCP echo <-> services.*.
 
-import {addr6, spec as specMod, models, management as wire, dhcp as dhcpMod, logbus as logMod, cdp as cdpMod, pdu as pduMod, files, tftp, apps} from "../engine-modules.js";
+import {addr6, spec as specMod, models, management as wire, dhcp as dhcpMod, logbus as logMod, cdp as cdpMod, pdu as pduMod, files, tftp, apps, deviceClock, ftp} from "../engine-modules.js";
 const {validateSpec, loadSpec, ACTIONS, applySpec} = specMod;   // (applySpec: engine/src/live.js, re-exported by spec.js so a bundler needs no extra module)
 const {parseCidr6, intToIp6, ip6ToInt, inSubnet6} = addr6;
 import {createSession} from "../session.js";
@@ -54,7 +54,7 @@ export function portsOf(spec, device) {
   const cabled = [];
   for (const l of spec.links) for (const r of l.slice(0, 2)) if (typeof r === "string" && r.startsWith(device + ":")) cabled.push(r.slice(device.length + 1));
   const own = models.nodeModelPorts(n).map(p => p.name);   // a hardware model's fixed ports come first, in the model's order, cabled or not
-  return [...new Set([...own, ...(n.kind === "switch" ? [...cabled, ...Object.keys(n.ifaces || {})] : [...cabled, ...Object.keys(n.ifaces || {}), ...Object.keys(n.ifaces6 || {}), ...(n.slaac || []), ...Object.keys(n.ra || {})])])];   // then cable order: stable
+  return [...new Set([...own, ...(n.kind === "switch" ? [...cabled, ...Object.keys(n.ifaces || {}), ...Object.keys(n.ifaces6 || {})] : [...cabled, ...Object.keys(n.ifaces || {}), ...Object.keys(n.ifaces6 || {}), ...(n.slaac || []), ...Object.keys(n.ra || {}), ...Object.keys(n.dhcp6 || {})])])];   // then cable order: stable
 }
 const linkIndex = (spec, device, port) => spec.links.findIndex(l => l[0] === ref(device, port) || l[1] === ref(device, port));
 
@@ -68,11 +68,22 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
   if (Object.hasOwn(n, "startupConfig")) m[startupKey] = clone(n.startupConfig);
   const ports = portsOf(spec, device);
   for (const p of ports) M.iface(m, p);
-  for (const key of ["wlan", "wifi", "range", "pos"]) if (n[key] !== undefined) M.services(m)[key] = clone(n[key]);
+  for (const key of ["wlan", "wifi", "range", "pos", "wlc", "controller"]) if (n[key] !== undefined) M.services(m)[key] = clone(n[key]);
 
   for (const [p, settings] of Object.entries(n.ethernet || {})) M.iface(m, p)["openpacketrouter:ethernet"] = {...settings};
   for (const [p, text] of Object.entries(n.descriptions || {})) M.iface(m, p).config.description = text;
   for (const p of n.shutdown || []) M.iface(m, p).config.enabled = false;   // an SVI, a port-channel, a router or host interface (a switch's ports: blocked, below)
+  if (n.dad) M.services(m).dad = true;
+  for (const [name, address] of Object.entries(n.ifaces6 || {})) {
+    const ifc = M.iface(m, name), c = parseCidr6(address);
+    M.ipv6(ifc).addresses.address[c.ip] = {config: {ip: c.ip, "prefix-length": c.prefix}};
+    if (n.kind === "switch" && !/^vlan\d+$/.test(name)) ifc["openpacketrouter:routed"] = true;
+  }
+  for (const [dst, via] of [...(n.routes6 || []), ...(n.gw6 ? [["::/0", n.gw6]] : [])]) {
+    const prefix = parseCidr6(dst).cidr, hop = intToIp6(ip6ToInt(via));
+    const route = M.statics(m)[prefix] ||= {prefix, config: {prefix}, "next-hops": {"next-hop": {}}};
+    route["next-hops"]["next-hop"][hop] = {index: hop, config: {index: hop, "next-hop": hop}};
+  }
   if (n.kind === "switch") {
     if (n.ipRouting !== undefined) M.services(m).ipRouting = n.ipRouting;
     for (const p of n.blocked || []) M.iface(m, p).config.enabled = false;
@@ -82,13 +93,15 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     if (n.dhcpSnooping) snoopingModel(m, n.dhcpSnooping);
     // a Layer 3 switch: SVIs (vlanN with an address) and static routes
     for (const [name, a] of Object.entries(n.ifaces || {})) {
+      if (!/^vlan\d+$/.test(name)) M.iface(m, name)["openpacketrouter:routed"] = true;   // a routed port (`no switchport`)
+      if (a === null) continue;
       if (a === "dhcp") { M.ipv4(M.iface(m, name)).config["dhcp-client"] = true; continue; }   // an SVI that asks DHCP for its address
       const [ip, pl] = a.split("/"); M.ipv4(M.iface(m, name)).addresses.address[ip] = {config: {ip, "prefix-length": +pl}};
     }
     if (n.services?.dhcpRelay) relayFromSpec(m, n.services.dhcpRelay, Object.keys(n.ifaces || {}));
-    for (const [dst, via, distance] of n.routes || []) {
+    for (const [dst, via, distance, out] of n.routes || []) {
       const r = M.statics(m)[dst] ||= {prefix: dst, config: {prefix: dst}, "next-hops": {"next-hop": {}}};
-      r["next-hops"]["next-hop"][via] = {index: via, config: {index: via, "next-hop": via, ...(distance !== undefined ? {distance} : {})}};
+      r["next-hops"]["next-hop"][via] = {index: via, config: {index: via, "next-hop": via, ...(distance !== undefined && distance !== null ? {distance} : {}), ...(out ? {interface: out} : {})}};
     }
     if (n.gw) { const r = M.statics(m)["0.0.0.0/0"] ||= {prefix: "0.0.0.0/0", config: {prefix: "0.0.0.0/0"}, "next-hops": {"next-hop": {}}}; r["next-hops"]["next-hop"][n.gw] = {index: n.gw, config: {index: n.gw, "next-hop": n.gw}}; }
     for (const id of n.vlanIds || []) M.vlans(m)[id] = {"vlan-id": +id, config: {"vlan-id": +id}};
@@ -145,21 +158,18 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
       if (a === "dhcp") v4.config["dhcp-client"] = true;
       else { const [ip, p] = a.split("/"); v4.addresses.address[ip] = {config: {ip, "prefix-length": +p}}; }
     }
-    if (n.dad) M.services(m).dad = true;
+    for (const [name, cfg] of Object.entries(n.dhcp6 || {})) M.iface(m, name)["openpacketrouter:dhcp6"] = {...cfg};
     for (const name of n.slaac || []) { const v6 = M.ipv6(M.iface(m, name)); v6.config = {...v6.config, autoconfig: true}; }
     for (const [name, r] of Object.entries(n.ra || {})) M.ipv6(M.iface(m, name))["router-advertisement"] = {config: {...r, prefix: parseCidr6(r.prefix).cidr}};
-    for (const [name, a] of Object.entries(n.ifaces6 || {})) { const c = parseCidr6(a); M.ipv6(M.iface(m, name)).addresses.address[c.ip] = {config: {ip: c.ip, "prefix-length": c.prefix}}; }
     const st = M.statics(m);
-    const addRoute = (prefix, via, distance) => {
+    const addRoute = (prefix, via, distance, out) => {
       const r = st[prefix] ||= {prefix, config: {prefix}, "next-hops": {"next-hop": {}}};
-      r["next-hops"]["next-hop"][via] = {index: via, config: {index: via, "next-hop": via, ...(distance !== undefined ? {distance} : {})}};
+      r["next-hops"]["next-hop"][via] = {index: via, config: {index: via, "next-hop": via, ...(distance !== undefined && distance !== null ? {distance} : {}), ...(out ? {interface: out} : {})}};
     };
-    for (const [dst, via, distance] of n.routes || []) addRoute(dst, via, distance);
+    for (const [dst, via, distance, out] of n.routes || []) addRoute(dst, via, distance, out);
     if (n.gw) addRoute("0.0.0.0/0", n.gw);
-    for (const [dst, via] of n.routes6 || []) addRoute(parseCidr6(dst).cidr, intToIp6(ip6ToInt(via)));
-    if (n.gw6) addRoute("::/0", intToIp6(ip6ToInt(n.gw6)));
     const sv = n.services || {}, out = M.services(m);
-    if (sv.tftp) out.tftp = clone(sv.tftp);
+    for (const key of ["radius", "tftp", "ftp", "mail"]) if (sv[key]) out[key] = clone(sv[key]);
     if (sv.dns) out.dns = {enabled: true, hosts: {...sv.dns}};
     if (sv.dhcpExcluded) out.dhcpExcluded = clone(sv.dhcpExcluded);
     if (sv.dhcpRelayTrustAll) out.dhcpRelayTrustAll = true;
@@ -182,8 +192,10 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     if (sv.syslog) out.syslog = true;
     if (n.lldp) out.lldp = {...n.lldp};
     if (n.vrrp) out.vrrp = n.vrrp.map(g => ({...g}));
+    if (n.hsrp) { out.hsrp = n.hsrp.map(g => ({...g, ...(g.track ? {track: g.track.map(t => ({...t}))} : {})})); for (const g of n.hsrp) if (g.version === 2) (out.hsrpVersion ||= {})[g.iface] = 2; }
     if (n.nat) {
-      out.nat = {...(n.nat.overload ? {overload: n.nat.overload === true ? true : {...n.nat.overload}} : {}), ...(n.nat.static?.length ? {static: n.nat.static.map(x => ({...x}))} : {})};
+      out.nat = {...(n.nat.overload ? {overload: n.nat.overload === true ? true : {...n.nat.overload}} : {}), ...(n.nat.static?.length ? {static: n.nat.static.map(x => ({...x}))} : {}),
+        ...(n.nat.pools && Object.keys(n.nat.pools).length ? {pools: clone(n.nat.pools)} : {}), ...(n.nat.dynamic?.length ? {dynamic: clone(n.nat.dynamic)} : {})};
       if (!Object.keys(out.nat).length) delete out.nat;
       for (const side of ["inside", "outside"]) for (const ifn of n.nat[side] || []) M.iface(m, ifn)["openpacketrouter:nat"] = side;
     }
@@ -199,12 +211,14 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
       for (const [ifn, o] of Object.entries(interfaces || {})) { const ifc = M.iface(m, ifn); if (o.bandwidth !== undefined) ifc["openpacketrouter:bandwidth"] = o.bandwidth; if (o.hello !== undefined || o.hold !== undefined) ifc["openpacketrouter:eigrp"] = {asn: n.eigrp.asn, ...(o.hello !== undefined ? {hello: o.hello} : {}), ...(o.hold !== undefined ? {hold: o.hold} : {})}; }
     }
     if (n.bgp) out.bgp = JSON.parse(JSON.stringify({networks: [], ...n.bgp, neighbors: n.bgp.neighbors.map(x => ({...x}))}));
+    if (n.ospf6) { out.ospf6 = {...(n.ospf6.routerId ? {routerId: n.ospf6.routerId} : {}), ...(n.ospf6.processId !== undefined ? {processId: n.ospf6.processId} : {}), interfaces: JSON.parse(JSON.stringify(n.ospf6.interfaces))};
+      const pas = Object.entries(out.ospf6.interfaces).filter(([, c]) => c.passive).map(([ifn]) => ifn); for (const ifn of pas) delete out.ospf6.interfaces[ifn].passive; if (pas.length) out.ospf6.passive = pas; }
     if (n.ospf) {
       const o = M.ospf(m, true);
       if (n.ospf.routerId) o.global.config["router-id"] = n.ospf.routerId;
       if (n.ospf.processId !== undefined) o.global.config["openpacketrouter:process-id"] = n.ospf.processId;
       if (n.ospf.defaultOriginate) o.global.config["openpacketrouter:default-originate"] = n.ospf.defaultOriginate;
-      if (n.ospf.referenceBandwidth) o.global.config["openpacketrouter:reference-bandwidth"] = n.ospf.referenceBandwidth;
+      if (n.ospf.referenceBandwidth !== undefined) o.global.config["openpacketrouter:reference-bandwidth"] = n.ospf.referenceBandwidth;
       o["openpacketrouter:networks"].push(...n.ospf.networks);
       for (const r of n.ospf.redistribute || []) o["openpacketrouter:redistribute"].push({...r});
       for (const r of n.ospf.ranges || []) o["openpacketrouter:ranges"].push({...r});
@@ -225,14 +239,15 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     if (c) { M.services(m).cdp = {...(o.timer !== undefined ? {timer: o.timer} : {}), ...(o.holdtime !== undefined ? {holdtime: o.holdtime} : {})}; for (const p of o.disabled || []) M.iface(m, p)["openpacketrouter:cdp-disabled"] = true; }
     else if (n.model) M.services(m).cdp = false;
   }
-  if (n.acl) {
-    M.services(m).acl = {lists: clone(n.acl.lists || {})};
-    for (const [ifn, b] of Object.entries(n.acl.bind || {})) M.iface(m, ifn)["openpacketrouter:acl"] = {...b};
+  for (const key of ["acl", "acl6"]) if (n[key]) {
+    M.services(m)[key] = {lists: clone(n[key].lists || {})};
+    for (const [ifn, b] of Object.entries(n[key].bind || {})) M.iface(m, ifn)[`openpacketrouter:${key}`] = {...b};
   }
   if (models.autoMdixOf(n)) M.services(m).autoMdix = true;   // (a hardware model has a default, models.js) cables (engine/src/cable.js): the port media, and a serial port's clock rate and framing
   if (models.modelOf(n)) M.services(m).hardware = {model: n.model, autoMdix: models.modelOf(n).autoMdix, media: Object.fromEntries(models.nodeModelPorts(n).map(p => [p.name, p.media]))};   // fixed hardware: not a setting (cli/src/render.js prints it as a comment)
   for (const [p, v] of Object.entries(n.media || {})) M.iface(m, p)["openpacketrouter:media"] = v;
   for (const [p, v] of Object.entries(n.clockRate || {})) M.iface(m, p)["openpacketrouter:clock-rate"] = v;
+  for (const [p, v] of Object.entries(n.bandwidth || {})) M.iface(m, p)["openpacketrouter:bandwidth"] = v;
   for (const [p, v] of Object.entries(n.encapsulation || {})) M.iface(m, p)["openpacketrouter:encapsulation"] = v;
   spec.links.forEach(l => {
     const o = l[3] || {};
@@ -280,7 +295,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const old = out.nodes[i], name = M.hostname(m);
   const n = {name: device, kind: old.kind};
   if (name !== device) n.hostname = name;
-  for (const [k, v] of Object.entries(old)) if (!["name", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "ra", "slaac", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "acl", "nat", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "wlan", "wifi", "range", "pos"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "wlan", "wifi", "range", "pos", "wlc", "controller"].includes(k)) n[k] = v;
   if (Object.keys(m[managementKey] || {}).length) n.management = clone(m[managementKey]);
   if (Object.hasOwn(m, startupKey)) n.startupConfig = clone(m[startupKey]);
   const ports = portsOf(spec, device), isPhysical = p => ports.includes(p) && !/^vlan\d+$/.test(p);   // (a switch's `ports` also lists its SVIs)
@@ -294,16 +309,36 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const shut = Object.entries(ifs).filter(([p, i]) => i.config.enabled === false && (old.kind !== "switch" || !isPhysical(p))).map(([p]) => p);
   if (shut.length) n.shutdown = shut;
   cdpToSpec(m, n, old);
-  for (const key of ["wlan", "wifi", "range", "pos"]) if (M.services(m)[key] !== undefined) n[key] = clone(M.services(m)[key]);
+  for (const key of ["wlan", "wifi", "range", "pos", "wlc", "controller"]) if (M.services(m)[key] !== undefined) n[key] = clone(M.services(m)[key]);
 
+  const ifaces6 = {};
+  for (const [p, ifc] of Object.entries(ifs)) {
+    const a6 = M.addressesOf6(ifc);
+    if (a6.length > 1) throw new Error(`${p}: the engine keeps one IPv6 address per interface`);
+    if (a6.length && old.kind === "switch" && !/^vlan\d+$/.test(p) && !ifc["openpacketrouter:routed"])
+      throw new Error(`${p}: use a VLAN interface or enter no switchport before assigning an IPv6 address`);
+    if (a6.length) ifaces6[p] = `${a6[0].ip}/${a6[0].prefixLength}`;
+  }
+  if (Object.keys(ifaces6).length) n.ifaces6 = ifaces6;
+  if (M.services(m).dad) n.dad = true;
+  const routes6 = [];
+  for (const r of M.staticList6(m)) {
+    if (r.prefix === "::/0") { if (n.gw6) throw new Error("The engine keeps one IPv6 default route"); n.gw6 = r.nextHop; }
+    else routes6.push([r.prefix, r.nextHop]);
+  }
+  if (routes6.length) n.routes6 = routes6;
   if (old.kind === "switch") {
     for (const p of Object.keys(ifs)) if (!ports.includes(p) && !/^vlan\d+$/.test(p) && !M.isLagName(p)) throw new Error(`${p}: a switch's ports come from its cables, and nothing is plugged into ${p}`);
     const svis = {};
     for (const [p, ifc] of Object.entries(ifs)) {
       const addrs = M.addressesOf(ifc);
       if (addrs.length > 1) throw new Error(`${p}: the engine keeps one address per interface`);
-      if (addrs.length || M.dhcpClientOf(ifc)) {
-        if (!/^vlan\d+$/.test(p)) throw new Error(`${p}: only a VLAN interface (vlanN) of a switch takes an address`);
+      if (ifc["openpacketrouter:routed"]) {   // a routed port: listed even without an address
+        if (!isPhysical(p)) throw new Error(`${p}: only a physical port can be a routed port`);
+        if (!ifaces6[p] || addrs.length || M.dhcpClientOf(ifc))
+          svis[p] = M.dhcpClientOf(ifc) ? "dhcp" : addrs.length ? `${addrs[0].ip}/${addrs[0].prefixLength}` : null;
+      } else if (addrs.length || M.dhcpClientOf(ifc)) {
+        if (!/^vlan\d+$/.test(p)) throw new Error(`${p}: only a VLAN interface (vlanN) or a routed port (\`no switchport\`) of a switch takes an address`);
         svis[p] = M.dhcpClientOf(ifc) ? "dhcp" : `${addrs[0].ip}/${addrs[0].prefixLength}`;
       }
     }
@@ -312,8 +347,8 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     if (M.services(m).ipRouting !== undefined) n.ipRouting = M.services(m).ipRouting;
     const srt = [];
     for (const r of M.staticList(m)) {
-      if (r.prefix === "0.0.0.0/0" && r.distance === undefined && isIp(r.nextHop) && !n.gw) n.gw = r.nextHop;
-      else srt.push([r.prefix, r.nextHop, ...(r.distance !== undefined ? [r.distance] : [])]);
+      if (r.prefix === "0.0.0.0/0" && r.distance === undefined && r.interface === undefined && isIp(r.nextHop) && !n.gw) n.gw = r.nextHop;
+      else srt.push([r.prefix, r.nextHop, ...(r.interface !== undefined ? [r.distance ?? null, r.interface] : r.distance !== undefined ? [r.distance] : [])]);
     }
     if (srt.length) n.routes = srt;
     const blocked = ports.filter(p => isPhysical(p) && ifs[p] && ifs[p].config.enabled === false);
@@ -392,32 +427,25 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     for (const p of Object.keys(old.ifaces || {})) if (!(p in ifaces) && linkIndex(spec, device, p) >= 0) ifaces[p] = null;
     if (!n.model && old.wlan && !n.wlan && linkIndex(spec, device, "Ethernet0") >= 0) ifaces.Ethernet0 ??= null;
     if (Object.keys(ifaces).length) n.ifaces = ifaces;
-    const ifaces6 = {};
-    for (const [p, ifc] of Object.entries(ifs)) {
-      const a6 = M.addressesOf6(ifc);
-      if (a6.length > 1) throw new Error(`${p}: the engine keeps one IPv6 address per interface`);
-      if (a6.length) ifaces6[p] = `${a6[0].ip}/${a6[0].prefixLength}`;
-    }
-    for (const p of Object.keys(old.ifaces6 || {})) if (!(p in ifaces6) && !(p in ifaces) && linkIndex(spec, device, p) >= 0)
-      throw new Error(`${p} has a cable, and the engine needs an address on every cabled interface: change it with ipv6 address instead of removing it`);
-    if (Object.keys(ifaces6).length) n.ifaces6 = ifaces6;
+    for (const p of Object.keys(old.ifaces6 || {})) if (!(p in ifaces6) && !(p in ifaces) && !old.dhcp6?.[p] && linkIndex(spec, device, p) >= 0)
+      throw new Error(`${p} has a cable. Change the IPv6 address or assign an IPv4 address first.`);
     const slaac = Object.entries(ifs).filter(([, ifc]) => M.autoconfig6(ifc)).map(([p]) => p), ra = {};
     for (const [p, ifc] of Object.entries(ifs)) { const r = M.raOf(ifc); if (r) ra[p] = {...r}; }
-    for (const p of old.slaac || []) if (!slaac.includes(p) && !(p in ifaces) && !(p in ifaces6) && linkIndex(spec, device, p) >= 0)
+    for (const p of old.slaac || []) if (!slaac.includes(p) && !(p in ifaces) && !(p in (n.ifaces6 || {})) && linkIndex(spec, device, p) >= 0)
       throw new Error(`${p} has a cable, and the engine needs an address on every cabled interface: give it one (ipv6 address, or ip address) instead of only removing autoconfiguration`);
-    if (M.services(m).dad) n.dad = true;
     if (slaac.length) n.slaac = slaac;
-    if (Object.keys(ra).length) n.ra = ra;
-    const routes6 = [];
-    for (const r of M.staticList6(m)) {
-      if (r.prefix === "::/0") { if (n.gw6) throw new Error("The engine keeps one IPv6 default route"); n.gw6 = r.nextHop; }
-      else routes6.push([r.prefix, r.nextHop]);
+    for (const [name, iface] of Object.entries(ifs)) {
+      const dhcp6 = iface["openpacketrouter:dhcp6"];
+      if (dhcp6) (n.dhcp6 ||= {})[name] = {...dhcp6};
     }
-    if (routes6.length) n.routes6 = routes6;
+    for (const p of Object.keys(old.dhcp6 || {})) {
+      if (!n.dhcp6?.[p] && !n.ifaces6?.[p] && !slaac.includes(p) && linkIndex(spec, device, p) >= 0) (n.ifaces ||= {})[p] ??= null;
+    }
+    if (Object.keys(ra).length) n.ra = ra;
     const routes = [];
     for (const r of M.staticList(m)) {
-      if (r.prefix === "0.0.0.0/0" && r.distance === undefined && isIp(r.nextHop) && !n.gw) n.gw = r.nextHop;
-      else routes.push([r.prefix, r.nextHop, ...(r.distance !== undefined ? [r.distance] : [])]);
+      if (r.prefix === "0.0.0.0/0" && r.distance === undefined && r.interface === undefined && isIp(r.nextHop) && !n.gw) n.gw = r.nextHop;
+      else routes.push([r.prefix, r.nextHop, ...(r.interface !== undefined ? [r.distance ?? null, r.interface] : r.distance !== undefined ? [r.distance] : [])]);
     }
     if (routes.length) n.routes = routes;
     const s = M.services(m), svc = {};
@@ -449,17 +477,19 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     if (s.tcp) svc.tcp = {...s.tcp};
     if (s.http) svc.http = {...s.http};
     if (s.ntp) svc.ntp = s.ntp;
-    if (s.tftp) svc.tftp = clone(s.tftp);
+    for (const key of ["radius", "tftp", "ftp", "mail"]) if (s[key]) svc[key] = clone(s[key]);
     if (s.syslog) svc.syslog = true;
     if (s.lldp) n.lldp = {...s.lldp};
+    if (s.hsrp?.some(g => g.ip)) n.hsrp = s.hsrp.filter(g => g.ip).map(g => { const {version: v, ...rest} = g; const ver = s.hsrpVersion?.[g.iface]; return {...rest, ...(ver === 2 ? {version: 2} : {}), ...(g.track ? {track: g.track.map(t => ({...t}))} : {})}; });
     if (s.vrrp?.some(g => g.ip)) n.vrrp = s.vrrp.filter(g => g.ip).map(g => ({...g}));
     if (s.rip && s.rip.networks.length) n.rip = JSON.parse(JSON.stringify(s.rip));
+    if (s.ospf6 && s.ospf6.routerId && Object.keys(s.ospf6.interfaces).length) { const {passive, ...o6} = JSON.parse(JSON.stringify(s.ospf6)); for (const ifn of passive || []) if (o6.interfaces[ifn]) o6.interfaces[ifn].passive = true; n.ospf6 = o6; }
     if (s.ripng && s.ripng.networks.length) n.ripng = JSON.parse(JSON.stringify(s.ripng));
     if (s.bgp?.neighbors.length) n.bgp = clone(s.bgp);
     if (s.eigrp && s.eigrp.asn !== undefined && s.eigrp.networks.length) {
       n.eigrp = clone(s.eigrp);
       for (const [ifn, ifc] of Object.entries(ifs)) {
-        const o = {...(ifc["openpacketrouter:bandwidth"] !== undefined ? {bandwidth: ifc["openpacketrouter:bandwidth"]} : {}), ...(ifc["openpacketrouter:eigrp"]?.asn === s.eigrp.asn ? {hello: ifc["openpacketrouter:eigrp"].hello, hold: ifc["openpacketrouter:eigrp"].hold} : {})};
+        const o = {...(ifc["openpacketrouter:eigrp"]?.asn === s.eigrp.asn ? {hello: ifc["openpacketrouter:eigrp"].hello, hold: ifc["openpacketrouter:eigrp"].hold} : {})};
         for (const k of Object.keys(o)) if (o[k] === undefined) delete o[k];
         if (Object.keys(o).length) (n.eigrp.interfaces ||= {})[ifn] = o;
       }
@@ -475,7 +505,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
       if (o.global.config["router-id"]) sp.routerId = o.global.config["router-id"];
       if (o.global.config["openpacketrouter:process-id"] !== undefined) sp.processId = o.global.config["openpacketrouter:process-id"];
       if (o.global.config["openpacketrouter:default-originate"]) sp.defaultOriginate = o.global.config["openpacketrouter:default-originate"];
-      if (o.global.config["openpacketrouter:reference-bandwidth"]) sp.referenceBandwidth = o.global.config["openpacketrouter:reference-bandwidth"];
+      if (o.global.config["openpacketrouter:reference-bandwidth"] !== undefined) sp.referenceBandwidth = o.global.config["openpacketrouter:reference-bandwidth"];
       const ifc = {}, pas = [];
       for (const [p, e] of Object.entries(o.areas.area["0"].interfaces.interface)) {
         const c = e.config, t = e.timers.config, r = {};
@@ -496,16 +526,17 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     }
   }
 
-  {
-    const bind = Object.fromEntries(Object.entries(ifs).filter(([, ifc]) => ifc["openpacketrouter:acl"])
-      .map(([name, ifc]) => [name, {...ifc["openpacketrouter:acl"]}]));
-    if (M.services(m).acl || Object.keys(bind).length) n.acl = {lists: clone(M.services(m).acl?.lists ?? {}), ...(Object.keys(bind).length ? {bind} : {})};
+  for (const key of ["acl", "acl6"]) {
+    const field = `openpacketrouter:${key}`;
+    const bind = Object.fromEntries(Object.entries(ifs).filter(([, ifc]) => ifc[field])
+      .map(([name, ifc]) => [name, {...ifc[field]}]));
+    if (M.services(m)[key] || Object.keys(bind).length) n[key] = {lists: clone(M.services(m)[key]?.lists ?? {}), ...(Object.keys(bind).length ? {bind} : {})};
   }
   {   // a hardware model's own default autoMdix is not written; a different choice is, as an explicit true/false
     const eff = !!M.services(m).autoMdix, mdl = models.modelOf(old);
     if (mdl) { if (eff !== mdl.autoMdix || old.autoMdix === eff) n.autoMdix = eff; } else if (eff) n.autoMdix = true;
   }
-  for (const [key, leaf] of [["media", "openpacketrouter:media"], ["clockRate", "openpacketrouter:clock-rate"], ["encapsulation", "openpacketrouter:encapsulation"]]) {
+  for (const [key, leaf] of [["media", "openpacketrouter:media"], ["clockRate", "openpacketrouter:clock-rate"], ["bandwidth", "openpacketrouter:bandwidth"], ["encapsulation", "openpacketrouter:encapsulation"]]) {
     const v = {}; for (const p of Object.keys(ifs)) if (ifs[p][leaf] !== undefined) v[p] = ifs[p][leaf];
     if (Object.keys(v).length) n[key] = v;
   }
@@ -536,6 +567,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
 
 function convergeTime(spec) {
   let t = (spec.nodes || []).some(n => n.wifi?.ssid) ? 3.5 : 0;
+  if ((spec.nodes || []).some(n => n.model === "LAP" && n.controller)) t = Math.max(t, 7);
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.stp) t = Math.max(t, 2 * (n.stp.forwardDelay ?? 15) + (n.stp.maxAge ?? 20) + 1);
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.channels) t = Math.max(t, 6);   // LACP bundles the cables about 3 s after the switches start
   // OSPF: adjacencies need a few dead intervals (broadcast networks wait one for the DR election), then SPF runs
@@ -543,6 +575,7 @@ function convergeTime(spec) {
     const dead = Math.max(1, ...Object.keys(n.ifaces || {}).map(p => { const c = n.ospf.interfaces?.[p] || {}; return c.dead ?? 4 * (c.hello ?? 10); }));
     t = Math.max(t, Math.ceil(1.5 * dead) + 10);
   }
+  for (const n of spec.nodes || []) for (const g of n.hsrp || []) t = Math.max(t, (g.hold ?? 10) + 3 * (g.hello ?? 3) + 2);   // listen for the hold time, then one hello per step to standby and to active
   for (const n of spec.nodes || []) for (const g of n.vrrp || []) t = Math.max(t, 3 * (g.interval ?? 1) + (g.interval ?? 1) + 1);   // the master-down timer runs 3 intervals + skew, then the winner speaks
   { const h = (spec.nodes || []).filter(n => n.slaac).length; if (h) t = Math.max(t, h + 2); }   // the hosts ask for a router advertisement 1 s apart and build their address on the answer
   if ((spec.nodes || []).some(n => n.lldp)) t = Math.max(t, 3);   // the first LLDPDU leaves 1 s after start
@@ -596,6 +629,7 @@ function routes6Of(n) {
     routes.push({prefix: r.cidr, protocol: r.learned ? "ra" : "static", nextHop: r.via, interface: out ? out.iface : null});
   }
   if (n.ripng) for (const r of n.ripng.fib()) routes.push({prefix: r.cidr, protocol: "ripng", nextHop: r.gw, interface: r.iface ?? null, metric: r.metric});
+  if (n.ospf6) for (const r of n.ospf6.fib()) routes.push({prefix: r.cidr, protocol: "ospf6", nextHop: r.gw, interface: r.iface ?? null, metric: r.metric});
   return routes;
 }
 
@@ -603,7 +637,11 @@ function routes6Of(n) {
 function addresses6Of(n) {
   const v = n.v6, state = a => v.dadState.get(`${a.iface}|${a.ip}`) === "failed" ? "duplicate" : v.dadState.get(`${a.iface}|${a.ip}`) === "tentative" ? "tentative" : "preferred";
   return v.ifaceNames().filter(name => n.ifaces[name]).map(name => ({interface: name, linkLocal: v.linkLocal(name),
-    addresses: v.addrs.filter(a => a.iface === name).map(a => ({address: `${a.ip}/${a.prefix}`, state: state(a), ...(a.slaac ? {slaac: true} : {})}))}));
+    addresses: v.addrs.filter(a => a.iface === name).map(a => ({address: `${a.ip}/${a.prefix}`, state: state(a), ...(a.slaac ? {slaac: true} : {}), ...(a.dhcp6 ? {dhcp6: true} : {})}))}));
+}
+
+function ipv6State(n) {
+  return {...(n.v6 ? {addresses6: addresses6Of(n), routes6: routes6Of(n), slaac: n.v6.learned(), ...(n.v6.dhcp ? {dhcp6: n.v6.dhcp.status()} : {}), ...(n.v6.acl ? {acl6Counters: n.v6.acl.counters()} : {}), neighbors6: [...n.v6.cache].map(([ip, e]) => ({address: ip, mac: e.mac, interface: e.iface}))} : {})};
 }
 
 export function stateOf(net, device, spec, baseline = new Map()) {
@@ -620,12 +658,12 @@ export function stateOf(net, device, spec, baseline = new Map()) {
   const portInfo = p => { const peer = n.ifaces[p]?.peer, speed = peer ? models.linkSpeed(spec, `${device}:${p}`, `${peer.node.name}:${peer.name}`) : models.ratingOf(spec, `${device}:${p}`);
     return {media: n.ifaces[p]?.media ?? "copper", ...(speed ? {ratedSpeed: speed} : {})}; };   // ratedSpeed: the hardware's Mb/s (`speed` is the configured speed, ethernetState)
   if (n.kind === "switch") {
-    const svis = n.l3 ? Object.values(n.l3.ifaces) : [];
+    const svis = n.l3 ? Object.values(n.l3.ifaces) : [], routedState = p => { const i = n.l3.ifaces[p]; return i ? {address: i.ip ? `${i.ip}/${i.prefix}` : null, mac: i.mac, routed: true, ...(i.adminDown ? {} : {})} : {}; };
     // An SVI is up while some cabled, forwarding port carries its VLAN (as a Linux vlan device on a bridge follows its ports).
     const sviUp = i => n.l3.linkUp(i);
     const base = {
-      interfaces: [...Object.keys(n.ifaces).map(p => ({name: p, status: !cabledUp(p) ? "down" : n.blocked.has(p) ? "admin-down" : "up", ...(n.ifaces[p].link?.reason ? {reason: n.ifaces[p].link.reason} : {}), ...portInfo(p), ...ethernetState(n.ifaces[p]), ...frames(n.ifaces[p])})),
-        ...svis.map(i => ({name: i.name, address: i.ip ? `${i.ip}/${i.prefix}` : null, dhcp: !!i.dhcp, ...(i.dhcp ? {lease: dhcpMod.dhcpClientInfo(n.l3).find(c => c.iface === i.name) ?? null} : {}), mac: i.mac, status: i.adminDown ? "admin-down" : sviUp(i) ? "up" : "down"}))],
+      interfaces: [...Object.keys(n.ifaces).map(p => ({name: p, ...(n.routed.has(p) ? routedState(p) : {}), status: !cabledUp(p) ? "down" : n.blocked.has(p) ? "admin-down" : "up", ...(n.ifaces[p].link?.reason ? {reason: n.ifaces[p].link.reason} : {}), ...portInfo(p), ...ethernetState(n.ifaces[p]), ...frames(n.ifaces[p])})),
+        ...svis.filter(i => !i.routedOf || !n.ifaces[i.name]).map(i => ({name: i.name, ...(i.routedOf ? {routed: true} : {}), address: i.ip ? `${i.ip}/${i.prefix}` : null, dhcp: !!i.dhcp, ...(i.dhcp ? {lease: dhcpMod.dhcpClientInfo(n.l3).find(c => c.iface === i.name) ?? null} : {}), mac: i.mac, status: i.adminDown || n.blocked.has(i.name) ? "admin-down" : sviUp(i) ? "up" : "down"}))],
       portSecurity: n.portSecurity(),
       errdisabled: n.errdisabledPorts(),
       stormControl: n.stormControl(),
@@ -638,15 +676,19 @@ export function stateOf(net, device, spec, baseline = new Map()) {
       l2guard: n.l2guardState(),
     };
     if (!n.l3) return base;
-    return {...base, routes: routesOf(n.l3), arp: [...n.l3.arp].map(([ip, e]) => ({ip, mac: e.mac, interface: e.iface}))};
+    return {...base, ...(n.l3.ntpClient ? {ntpClient: apps.ntpClientState(n.l3)} : {}), ...ipv6State(n.l3), ...(n.l3.acl ? {aclCounters: n.l3.acl.counters()} : {}), routes: routesOf(n.l3), arp: [...n.l3.arp].map(([ip, e]) => ({ip, mac: e.mac, interface: e.iface}))};
   }
   const routes = routesOf(n), clients = dhcpMod.dhcpClientInfo(n);
+  const wlc = net.wireless.controllers().find(controller => controller.node === n.name);
+  const lightweightAp = net.wireless.lightweightAps().find(ap => ap.node === n.name);
   const wlan = net.wireless.aps().find(ap => ap.node === n.name);
   const stations = net.wireless.stations();
   const wifi = stations.find(station => station.node === n.name);
   return {
     time: net.time,
-    ...(wlan ? {wlan, wlanClients: stations.filter(station => station.ap === n.name && station.state === "associated")} : {}),
+    ...(wlc ? {wlc} : {}),
+    ...(lightweightAp ? {controller: lightweightAp} : {}),
+    ...(wlan && !lightweightAp ? {wlan, wlanClients: stations.filter(station => station.ap === n.name && station.state === "associated")} : {}),
     ...(wifi ? {wifi} : {}),
     ...(n.isPhone ? {phone: n.phoneStatus()} : {}),
     nameServers: n.nameServers().map(address => ({address, source: address === n.nameServer ? "configured" : "dhcp"})),
@@ -657,14 +699,17 @@ export function stateOf(net, device, spec, baseline = new Map()) {
       ...(i.serial ? {media: "serial", serial: {line: i.link && (i.link.up !== false || i.link.reason) ? "up" : "down", protocol: i.link && i.link.up !== false ? "up" : "down", encapsulation: i.serial.encap, clockRate: i.serial.clockRate, dce: !!i.serial.dce}} : {})})),
     routes,
     arp: [...n.arp].map(([ip, e]) => ({ip, mac: e.mac, interface: e.iface})),
-    ...(n.nat ? {nat: {translations: n.nat.translations(), hits: n.nat.hits, misses: n.nat.misses}} : {}),
+    ...(n.acl ? {aclCounters: n.acl.counters()} : {}),
+    ...(n.nat ? {nat: {translations: n.nat.translations(), hits: n.nat.hits, misses: n.nat.misses, pools: n.nat.poolStats()}} : {}),
     ospf: n.ospf ? {routerId: n.ospf.routerId(), neighbors: n.ospf.neighbors(), interfaces: n.ospf.interfaces(), routes: n.ospf.describe(), database: n.ospf.database()} : null,
     ...(n.vrrp ? {vrrp: n.vrrp.describe()} : {}),
+    ...(n.ospf6 ? {ospf6: {neighbors: n.ospf6.neighbors(), interfaces: n.ospf6.interfaces(), routes: n.ospf6.describe()}} : {}),
+    ...(n.hsrp ? {hsrp: n.hsrp.describe()} : {}),
     ...(n.cdp ? {cdp: n.cdp.describe()} : {}),
     ...(n.lldp ? {lldp: {txInterval: n.lldp.txInterval, holdMultiplier: n.lldp.holdMultiplier, description: n.lldp.description, neighbors: n.lldp.neighbors()}} : {}),
     ...(n.rip ? {rip: n.rip.describe()} : {}),
     ...(n.ripng ? {ripng: n.ripng.describe()} : {}),
-    ...(n.v6 ? {addresses6: addresses6Of(n), routes6: routes6Of(n), slaac: n.v6.learned(), neighbors6: [...n.v6.cache].map(([ip, e]) => ({address: ip, mac: e.mac, interface: e.iface}))} : {}),
+    ...ipv6State(n),
     ...(n.services.ntp ? {ntp: {stratum: n.services.ntp, requests: [...(n.ntpLog || [])]}} : {}),
     ...(n.ntpClient ? {ntpClient: apps.ntpClientState(n)} : {}),
     ...(n.services.syslog ? {syslog: [...(n.syslogLog || [])]} : {}),
@@ -981,14 +1026,26 @@ export function engineBackend(init, opts = {}) {
       if (Object.keys(saved.pending || {}).length) cache.set(device, {key: keyOf(), model: bootModel(spec(), device, saved)});
       return hostnameOf(node(device));
     },
-    clock(device, setting) {
+    initClock(device, setting) {
       const stamp = setting ?? "2000-01-01T00:00:00Z";
       if (clocks.get(device)?.stamp !== stamp) clocks.set(device, {stamp, at: now()});
-      return new Date(Date.parse(stamp) + now() - clocks.get(device).at).toISOString().replace(/\.\d+Z$/, "Z");
+    },
+    clock(device, setting) {
+      const running = net || o.network ? network() : null;
+      const n = running?.node(device), stack = n?.l3 || n;
+      if (stack && (!o.now || stack.ntpClient?.synced))
+        return new Date(Math.round(deviceClock.deviceTime(stack))).toISOString().replace(/\.\d+Z$/, "Z");
+      this.initClock(device, setting);
+      const {stamp, at} = clocks.get(device);
+      return new Date(Date.parse(stamp) + now() - at).toISOString().replace(/\.\d+Z$/, "Z");
     },
     resetClock(device) {
       clocks.delete(device);
-      this.clock(device, node(device)?.management?.clock);
+      const running = net || o.network ? network() : null;
+      const n = running?.node(device), stack = n?.l3 || n;
+      const setting = node(device)?.management?.clock;
+      if (stack) deviceClock.setDeviceClock(stack, setting);
+      this.initClock(device, setting);
     },
     kind: device => spec().nodes.find(n => n.name === device)?.kind ?? null,
     devices: () => spec().nodes.map(n => n.name),
@@ -1031,6 +1088,19 @@ export function engineBackend(init, opts = {}) {
       if (o.state) return o.state(device);
       const running = network();
       return running ? stateOf(running, device, spec(), baseline) : {};
+    },
+    ftpFileNames(device) {
+      const n = network()?.node(device);
+      return n?.services?.ftp ? [...ftp.ftpFiles(n).keys()].sort() : [];
+    },
+    // Application inputs stay out of the project's saved action script.
+    application(device, action) {
+      const running = network();
+      if (!running) return {ok: false, error: "The network has configuration errors"};
+      const result = ACTIONS[action.do].run(running, {...action, src: device});
+      running.settle(1);
+      o.onFileTransfer?.();
+      return result;
     },
     /** Run an action (ping, traceroute, dhcp, tcp, dns, ntp, syslog ... see ACTIONS in engine/src/spec.js) from `device` on the live network
      *  and let the traffic it started settle. Nothing is flushed: ARP caches, MAC tables, NAT translations and counters are the running ones. */
@@ -1075,6 +1145,7 @@ export function engineBackend(init, opts = {}) {
       if (what === "mac") { if (n.kind !== "switch") throw new Error("Only a switch has a MAC address table"); const k = n.table.size; n.table.clear(); n.seen.clear(); return k; }
       if (what === "cdp" || what === "cdp-counters") { if (!n.cdp) throw new Error("CDP is not running on this device"); if (what === "cdp") { const k = n.cdp.neighbors().length; n.cdp.clearTable(); return k; } n.cdp.clearCounters(); return 1; }
       if (what === "bgp") { if (!n.bgp) throw new Error("BGP is not running on this device"); const k = n.bgp.reset(arg === "*" ? null : arg); if (k === null) throw new Error(`No BGP neighbor ${arg}`); return k; }
+      if (what === "acl") { const a = stack.acl; if (arg !== undefined && !a?.lists[arg]) throw new Error(`No access list named ${arg}`); return a ? a.clearCounters(arg) : 0; }
       if (what === "nat") { if (!n.nat) throw new Error("NAT is not configured on this device"); const k = n.nat.table().length; n.nat.clear(); return k; }
       if (what === "counters") {   // the counters are the network's (the peer's "received" is this device's "sent"): remember where they stood instead of changing them
         let k = 0; for (const [key, v] of running.counters) if (key.startsWith(device + ":") || key.includes(">" + device + ":")) { baseline.set(key, v); k++; }

@@ -17,9 +17,11 @@ ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT / "validate" / "l3"))
 import run_kernel_l3 as l3  # noqa: E402
 
-SPECS = [str(Path("validate/l3/fti-routed.json"))]
-CUTS = {"validate/l3/fti-routed.json": ("R-ZME:to-eld", "R-ELD:to-zme")}   # the cable cut and restored after the first comparison (static routes behind it must go and come back)
-PINGS = {"validate/l3/fti-routed.json": [["NOC-MON", "172.16.20.10"], ["ELD-RADIO", "10.0.0.5"], ["NOC-MON", "10.2.0.10"]]}   # across the cut cable, from behind it, and elsewhere
+SPECS = [str(Path("validate/l3/fti-routed.json")), str(Path("validate/frr-static/static-floating.json"))]
+CUTS = {"validate/l3/fti-routed.json": ("R-ZME:to-eld", "R-ELD:to-zme"),
+        "validate/frr-static/static-floating.json": ("R1:eth1", "R2:eth0")}   # the cable cut and restored after the first comparison (static routes behind it must go and come back)
+PINGS = {"validate/l3/fti-routed.json": [["NOC-MON", "172.16.20.10"], ["ELD-RADIO", "10.0.0.5"], ["NOC-MON", "10.2.0.10"]],
+         "validate/frr-static/static-floating.json": [["H1", "10.2.0.10"], ["H2", "10.1.0.10"]]}   # across the cut cable, from behind it, and elsewhere
 SETTLE = 4   # seconds for zebra to withdraw / reinstall after a link change
 FRR = "/usr/lib/frr"
 STATIC_PROTOS = {"static", "196"}

@@ -2,7 +2,7 @@
 // Each type: {hint, help, test(word, ctx) -> boolean, normalize?(word, ctx) -> value, complete?(ctx) -> [words]}.
 // `hint` is what `?` shows in place of the argument; `help` is the default help line for it.
 
-import {addr6, models, logbus} from "./engine-modules.js";
+import {addr6, models, logbus, ftp, mail} from "./engine-modules.js";
 const {isIp6, isCidr6} = addr6;
 const IP_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 export const isIp = s => IP_RE.test(s) && s.split(".").every(o => +o <= 255);
@@ -109,6 +109,8 @@ export const TYPES = {
   "ospf-area": {hint: "A.B.C.D|N", help: "OSPF area, as a number or like 0.0.0.1", test: s => isIp(s) || (/^\d+$/.test(s) && +s <= 0xffffffff), normalize: s => isIp(s) ? s : [24, 16, 8, 0].map(b => (+s >>> b) & 255).join(".")},
   "ipv4-mask": {hint: "A.B.C.D", help: "Network mask", test: s => maskToPrefix(s) !== null},
   "ipv4-prefix": {hint: "A.B.C.D/M", help: "IPv4 network and prefix length", test: isPrefix},
+  "ipv6-acl-address": {hint: "ADDRESS", help: "IPv6 address, prefix or any", test: s => s === "any" || isIp6(s) || isCidr6(s)},
+  "acl-port": {hint: "PORT", help: "Port number or low-high range", test: s => /^\d+(?:-\d+)?$/.test(s) && s.split("-").every(n => +n <= 65535) && (!s.includes("-") || +s.split("-")[0] <= +s.split("-")[1])},
   "ipv6-address": {hint: "X:X::X", help: "IPv6 address", test: isIp6},
   "ipv6-prefix": {hint: "X:X::X/M", help: "IPv6 network and prefix length", test: isCidr6},
   "vlan-id": {...uint(1, 4094), help: "VLAN number"},
@@ -126,6 +128,10 @@ export const TYPES = {
   "credential": {hint: "WORD", help: "One printable word", allowKeywordAtEnd: true, test: s => /^[!-~]{1,128}$/.test(s)},
   "digest": {hint: "HEX", help: "Saved credential digest", test: s => /^[a-f0-9]{64}$/.test(s)},
   "obfuscated": {hint: "HEX", help: "Saved password bytes", test: s => /^(?:[a-f0-9]{2}){1,128}$/.test(s)},
+  "host-name": {hint: "HOST", help: "IPv4 address or host name", test: s => /^[a-z0-9][a-z0-9.-]*$/i.test(s)},
+  "ftp-user": {hint: "USER", help: "FTP account name", test: ftp.ftpUser},
+  "ftp-mode": {hint: "active|passive", help: "Who opens the data connection", test: s => ["active", "passive"].includes(s.toLowerCase()), normalize: s => s.toLowerCase()},
+  "mail-address": {hint: "USER@DOMAIN", help: "Mailbox address", test: mail.mailAddress},
   "tftp-url": {hint: "tftp://ADDRESS/NAME", help: "TFTP server address and file name", test: s => /^tftp:\/\/[^/]+\/[^/]+$/i.test(s)},
   "file-name": {hint: "NAME", help: "File name", test: s => /^[A-Za-z0-9._-]{1,255}$/.test(s) && s !== "." && s !== ".."},
   "file-data": {hint: "DATA", help: "URL-encoded JSON file contents", test: s => /^\S+$/.test(s)},

@@ -1,8 +1,10 @@
 // Decodes a recorded frame (the plain copy sim.js keeps in step.frame) into the layer cards of the PDU inspector.
 // Every field shown comes from the frame object; the only derived things are labels (EtherType of the frame type, the name of an
 // ICMP type or TCP flag set, broadcast/multicast of a destination MAC), each marked as such by being plain captions.
+import {describeRadius} from "../../engine/src/radius.js";
+import {decodeApJoin, apJoinLabel} from "../../engine/src/ap-join.js";
 import {decodeTftp} from "../../engine/src/tftp.js";
-import {frameKind} from "./sim.js";
+import {dhcp6MessageName, frameKind} from "./sim.js";
 import {kindName} from "./constants.js";
 
 const TCP_FLAGS = {S: "SYN", SA: "SYN+ACK", A: "ACK", PA: "PSH+ACK", FA: "FIN+ACK", R: "RST", RA: "RST+ACK"};
@@ -62,7 +64,7 @@ export function decodeStep(st, spec) {
   const ip = f.type === "ipv4" || serial ? f.ip : f.type === "ipv6" ? f.ip6 : null, v6 = f.type === "ipv6";
   if (ip) {
     const names = v6 ? {src: "Source IPv6", dst: "Destination IPv6", hl: "Hop limit", proto: "Next header"} : {src: "Source IP", dst: "Destination IP", ttl: "TTL", proto: "Protocol"};
-    const sub = ["tcp", "udp", "icmp", "ospf", "eigrp", "vrrp"];
+    const sub = ["tcp", "udp", "icmp", "ospf", "eigrp", "vrrp", "hsrp"];
     const order = (v6 ? ["src", "dst", "hl", "proto"] : ["src", "dst", "ttl", "proto"]).filter(k => ip[k] !== undefined);
     const rest = Object.keys(ip).filter(k => !order.includes(k) && !sub.includes(k) && prim(ip[k]));
     out.push({layer: 3, id: "l3", title: v6 ? "Layer 3 · IPv6" : "Layer 3 · IPv4", rows: [...order, ...rest].map(k => [names[k] || k, fmt(ip[k])])});
@@ -77,9 +79,19 @@ export function decodeStep(st, spec) {
     // OSPF and VRRP are not applications on TCP/UDP: they ride directly in the IP payload (IP protocol 89 and 112), so the card is layer 3.
     if (ip.eigrp) out.push({layer: 3, id: "ippay", title: `Layer 3 · EIGRP ${ip.eigrp.op || ""}, carried directly in IP`.replace(/ ,/, ","), rows: [["Carried in", "IP protocol 88 (no TCP or UDP)"], ...rowsOf(ip.eigrp, ["entries"])]});
     if (ip.ospf) out.push({layer: 3, id: "ippay", title: `Layer 3 · OSPF ${ip.ospf.type || ""}, carried directly in IP`.replace(/ ,/, ","), rows: [["Carried in", "IP protocol 89 (no TCP or UDP)"], ...rowsOf(ip.ospf)]});
+    else if (ip.hsrp) out.push({layer: 3, id: "ippay", title: `Layer 3 · HSRP ${ip.hsrp.op}, UDP port 1985`, rows: [["Carried in", `UDP 1985 to ${ip.dst}, TTL ${ip.ttl}`], ...rowsOf(ip.hsrp)]});
     else if (ip.vrrp) out.push({layer: 3, id: "ippay", title: "Layer 3 · VRRP advertisement, carried directly in IP", rows: [["Carried in", "IP protocol 112 (no TCP or UDP)"], ...rowsOf(ip.vrrp)]});
     else if (ip.udp && ip.udp.payload !== undefined) { const pl = ip.udp.payload;
-      if (kind === "tftp") {
+      if (kind === "ap-join") {
+        const packet = decodeApJoin(pl.apJoin);
+        const rows = packet ? rowsOf({"Message": apJoinLabel(packet.type), "Access point": packet.name,
+          "AP MAC address": packet.mac, "Controller": packet.controller, "Sequence": packet.sequence}) : [["Message", "Malformed"]];
+        out.push({layer: 7, id: "l7", title: "Application · AP join", rows});
+      } else if (kind === "radius") {
+        const packet = describeRadius(pl.radius);
+        const rows = packet ? rowsOf({"Message": packet.message, "Identifier": packet.id, "Username": packet.username}) : [["Message", "Malformed"]];
+        out.push({layer: 7, id: "l7", title: "Application · RADIUS", rows});
+      } else if (kind === "tftp") {
         const packet = decodeTftp(pl.tftp);
         const labels = ["", "Read request (RRQ)", "Write request (WRQ)", "Data", "Acknowledgement", "Error"];
         const rows = packet ? [["Operation", labels[packet.op]], ...rowsOf({
@@ -87,6 +99,14 @@ export function decodeStep(st, spec) {
           "Error code": packet.code, "Message": packet.message,
         })] : [["Packet", "Malformed"]];
         out.push({layer: 7, id: "l7", title: "Application · TFTP", rows});
+      } else if (kind === "dhcp6") {
+        const d = pl.dhcp6;
+        out.push({layer: 7, id: "l7", title: "Application · DHCPv6", rows: [
+          ["Message type", dhcp6MessageName(d.type)],
+          ...rowsOf({"Transaction ID": d.xid, "Client ID": d.clientId, "Server ID": d.serverId,
+            "Identity association": d.iaid, "Address": d.address, "DNS server": d.dns,
+            "Preferred lifetime (s)": d.preferredLifetime, "Valid lifetime (s)": d.validLifetime, "Status": d.status}),
+        ]});
       } else if (typeof pl === "string") out.push({layer: 7, id: "l7", title: `Application · ${name}`, rows: [], text: pl});
       else if (pl && pl.dhcp !== undefined) out.push({layer: 7, id: "l7", title: "Application · DHCP", rows: [["Message type", String(pl.dhcp)], ...rowsOf(pl, ["dhcp"])]});
       else out.push({layer: 7, id: "l7", title: `Application · ${name}`, rows: rowsOf(pl)}); }

@@ -9,10 +9,11 @@
   --opr-icon-fill: #f2f4f7; --opr-icon-stroke: #344054;
   --opr-switch: #e0eaff; --opr-router: #fef0c7; --opr-host: #f2f4f7; --opr-server: #dcfae6;
   --opr-console-bg: #0c111d; --opr-console-bar: #1d2939; --opr-console-ink: #e4e7ec;
-  --pkt-arp: #d97706; --pkt-icmp: #2563eb; --pkt-tcp: #059669; --pkt-udp: #7c3aed; --pkt-dhcp: #db2777; --pkt-dns: #0891b2; --pkt-ntp: #0e7490; --pkt-syslog: #a16207; --pkt-tftp: #41636e;
+  --pkt-arp: #d97706; --pkt-icmp: #2563eb; --pkt-tcp: #059669; --pkt-udp: #7c3aed; --pkt-dhcp: #db2777; --pkt-dhcp6: #a91b62; --pkt-dns: #0891b2; --pkt-ntp: #0e7490; --pkt-syslog: #a16207; --pkt-tftp: #41636e;
+  --pkt-ap-join: #0e7490; --pkt-radius: #216079;
   --pkt-802-11: #0e7490;
   --pkt-http: #15803d; --pkt-bpdu: #64748b; --pkt-lacp: #0d9488; --pkt-rip: #b45309; --pkt-ripng: #92400e; --pkt-ospf: #4f46e5; --pkt-eigrp: #0f766e; --pkt-lldp: #65a30d; --pkt-cdp: #0e7490; --pkt-dtp: #a21caf;
-  --pkt-icmp6: #1d4ed8; --pkt-ndp: #c2410c; --pkt-ra: #be123c; --pkt-vrrp: #be185d;
+  --pkt-icmp6: #1d4ed8; --pkt-ndp: #c2410c; --pkt-ra: #be123c; --pkt-vrrp: #be185d; --pkt-hsrp: #0369a1;
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--opr-ink); background: var(--opr-page);
 }
 * { box-sizing: border-box; }
@@ -810,6 +811,9 @@ html { scroll-padding-bottom: 7.5rem; }   /* a focused control is never hidden b
 .home-panel .led { stroke: #1f4e5a; stroke-width: .8; }
 .home-panel .led.green { fill: #86d65d; } .home-panel .led.amber { fill: #f5a524; } .home-panel .led.red { fill: #ee4b3d; } .home-panel .led.off { fill: #8b9d9f; }
 .ap-form { align-items: flex-end; flex-wrap: wrap; } .ap-form label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; flex: 1 1 8rem; } .ap-form input, .ap-form select { width: 100%; box-sizing: border-box; height: 34px; }
+.ap-form .wlc-enabled { flex: 0 0 auto; flex-direction: row; align-items: center; min-height: 34px; }
+.dw-table-scroll { overflow-x: auto; }
+.ap-form .wlc-enabled input { width: auto; height: auto; }
 /* Home router setup page: one column of labelled fields under three headings. */
 .home-setup { display: flex; flex-direction: column; gap: 4px; max-width: 26rem; align-items: stretch; }
 .home-setup h3 { margin: 12px 0 0; }

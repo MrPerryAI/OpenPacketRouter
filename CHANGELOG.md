@@ -7,6 +7,40 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 ## Unreleased (v1.0 candidate)
 
+### IPv6 routing, filters and address configuration
+
+- Assign IPv6 addresses to switch VLAN interfaces and routed ports. Switches show IPv6 routes, neighbors and addresses in the CLI. Studio shows the addresses and neighbors in the device panel.
+- Configure named IPv6 access lists with `ipv6 access-list` and apply them with `ipv6 traffic-filter`. The rules match IPv6 addresses or prefixes, TCP and UDP ports, and ICMPv6 types. Rules run in sequence order and count matches. Neighbor and router discovery pass through the filters.
+- Use stateful DHCPv6 for addresses and DNS settings, or stateless DHCPv6 for DNS settings alongside SLAAC. Router advertisements announce which service is available. `show ipv6 dhcp` displays leases and DNS settings, and Studio decodes the exchanges. The client gets its default route from the router advertisement.
+- HSRP groups on VLAN subinterfaces follow the physical link. A standby uses the hold time announced by its active peer.
+
+### CCNA labs for HSRP, NAT pools and OSPFv3
+
+- New guided labs `srwe-17-hsrp`, `ensa-11-dynamic-nat-pool` and `ensa-12-ospfv3`. `show ipv6 ospf neighbor`, `show ipv6 ospf interface`, and OSPFv3 routes (code O) in `show ipv6 route`.
+
+### OSPFv3 commands in IOS form
+
+- OSPFv3 is configured as on real routers: `ipv6 router ospf PID` with `router-id` and `passive-interface`, and on each interface `ipv6 ospf PID area 0` plus `ipv6 ospf cost|priority|hello-interval|dead-interval|retransmit-interval`. The interface command starts the process if it is not running. The earlier `router ospf6` and `ospf6 ...` commands are gone. New spec key `ospf6.processId` (only one process is modelled; area 0 only).
+
+### Fully specified and floating static routes
+
+- `ip route NETWORK MASK INTERFACE NEXTHOP [DISTANCE]` (also with a prefix) names the next hop and the interface it is reached through; the route is used only while that interface has a link. A higher distance makes a floating backup route that takes over when the primary goes away (spec: `[prefix, nextHop, distance or null, exitInterface]`). The engine's routing tables are compared with FRRouting zebra and staticd, with a cable cut and restored, by the new `static-floating` network in `validate/frr-static`.
+
+### OSPF interface costs like real routers
+
+- OSPF now derives an interface's cost from its bandwidth against a 100 Mb/s reference unless the spec sets one: Fast and Gigabit Ethernet cost 1, a serial line (1.544 Mb/s, whatever its clock rate) costs 65. `auto-cost reference-bandwidth MBPS` changes the reference, `no auto-cost reference-bandwidth` returns to 100, and the new interface command `bandwidth KBPS` (spec key `bandwidth`, kilobits per second) sets the speed OSPF assumes for one interface. A reference bandwidth of 0 keeps the old fixed cost of 10 on every interface; the validation networks use it. The default is compared with FRRouting ospfd by the new `ospf-defaultcost` network in `validate/ospf`.
+
+### HSRP
+
+- HSRP version 1 and 2 on routers: `standby GROUP ip|priority|preempt [delay minimum N]|timers|track IFACE [decrement N]|name`, `standby version 2`, `show standby [brief]` (also `| json`). The active router answers ARP for the virtual address with the virtual MAC (`0000.0c07.acGG`, or `0000.0c9f.fGGG` for version 2), hellos go to 224.0.0.2 or 224.0.0.102 over UDP 1985, a standby router with preempt takes over from a lower priority active router (optionally after a delay), and tracking an interface lowers the priority while it has no link. Studio shows HSRP groups in the device panel and decodes HSRP hellos in the Frame Inspector. New lab: `hsrp-gateway`. This is a teaching model: Linux has no HSRP, so it is covered by unit tests and the lab, not a validator. Not modelled: authentication, HSRP for IPv6, several virtual addresses per group.
+
+### Services
+
+- TCP carries several exchanges over one connection. Queued writes retain their order through retransmission and close. The Linux dialog validator compares reply lines, segment order in each direction, and cable frame counts.
+- FTP adds accounts, file listings, downloads and uploads in active and passive mode. Studio has an FTP service panel and a PC FTP tool. The Linux validator compares reply codes and transfers with vsftpd and ftplib.
+- The Mail service and PC Email app model local SMTP delivery and POP3 retrieval. The new ITN file transfer and email lab covers all three protocols.
+- `clock set` sets the UTC clock. `show clock` and datetime logs follow the NTP-adjusted time. The ENSA time and logging lab now checks synchronization, and the services validator compares a clock adjustment with NTPsec.
+
 ### BGP and EIGRP
 
 - BGP-4 for IPv4 (eBGP and iBGP over the engine's TCP, network statements, AS path, local preference and MED path selection, next-hop-self) with the `router bgp` commands, `show ip bgp` (also `summary` and `neighbors`), `clear ip bgp`, B routes in `show ip route`, and the lab BGP: the shorter AS path wins. The FRRouting comparison runs in CI (`validate/bgp/`).
@@ -24,6 +58,11 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - A router with a hardware model (`R2`, `R4`) accepts VLAN subinterfaces from the console (`interface g0/0.10`, `encapsulation dot1q 10`), so router on a stick works with real port names.
 - README has a Beta section (what works, known gaps, how to report problems); `docs/release-notes-beta.md` is the draft release notes. Desktop packaging: `npm --prefix desktop run dist` builds macOS, Windows and Linux installers; Windows also gets a zip and Linux an x64 and arm64 AppImage.
 ### Wireless
+
+- Corrected the home router and access point window headers, separated the home router's LAN port labels from its address, and removed Services and Desktop from access point windows.
+- Lightweight APs join a controller at a configured IPv4 address and stop serving its WLANs after three missed echo replies. The **Join a lightweight access point** lab shows join, loss, and recovery.
+- The controller's Wireless tab configures up to 16 WLANs, their security and VLAN assignments. The SRWE lab verifies that Staff and Guest receive addresses and reach gateways on different VLANs.
+- WPA2-Enterprise uses per-user credentials. The controller exchanges RADIUS PAP packets with a server configured under Services. The Enterprise lab demonstrates an accepted and a rejected login. The wired VLAN and RADIUS comparisons are wired into CI and await a Docker run.
 
 - Added open and WPA2-PSK wireless networks, DHCP and IP traffic over the AP bridge, optional VLAN tagging, and 802.11 frames in Studio. Hosts with wireless adapters have a Wireless tool on the Desktop. The WPA2 lab demonstrates a successful connection and a wrong passphrase.
 - New CCNA lab srwe-15-wireless-lan (SRWE: join a laptop to a WPA2 wireless network), built through tools/ccna-labs with a start project and an answer.
@@ -373,3 +412,9 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 - Actions and Realtime events use ruled rows with written outcomes and keyboard focus. On narrow screens, the Simulation table shows the frame, time, route and protocol, with the full description in **Current step**.
 - Playback shows one notice when earlier frames expire. The Frame Inspector shows the selected frame and retained count, and actual packet loss is marked **Lost on arrival**.
+
+### Phase 4a: routing core (branch `parity/p4a-routing`)
+
+- ACL sequence numbers and match counters: every rule of a numbered or named list has a sequence number (10, 20, 30, ... unless set; spec key `seq`). In `ip access-list [extended] NAME`: `NN permit|deny ...` inserts at that number, `no NN` deletes by number, `ip access-list resequence NAME START STEP` renumbers (all of this in our own rule syntax: prefixes and `:PORT`). `show access-lists` prints the sequence number and "(N matches)" per rule; `clear access-list counters [NAME]` zeroes them. The running configuration writes numbers only when they differ from 10, 20, 30, ... The engine's per-rule match counts are compared with nftables counters by `validate/acl` after every action. A log line for a denied packet now names the sequence number ("denied by rule 10"). Not done: wildcard (`host`, `eq`) rule syntax inside `ip access-list extended`, `ip access-list standard`.
+- Routed switch ports on a Layer 3 switch: `no switchport` on a physical port makes it a routed interface (an addressed port outside the bridge with its own MAC: `ip address`, connected route, static routes, `ip access-group`, `show ip interface brief`, ping/traceroute through it); `switchport` returns it (its IP settings and ACL binding are removed; the port starts clean in each role, which differs from real gear that keeps the other role's settings stored but inactive). Spec: an `ifaces` key naming a cabled port on a switch. `ip routing` / `no ip routing` governs forwarding between routed ports and VLAN interfaces. Routing protocols (OSPF/RIP) on a switch are not modelled. Validated against Linux with a new `routed` network in `validate/intervlan` (7 actions, results and frames match).
+- Dynamic NAT with pools: `ip nat pool NAME START END netmask M|prefix-length N`, `ip nat inside source list ACL pool NAME [overload]` and their `no` forms (spec `nat.pools` and `nat.dynamic`). Overload pools share the first pool address by port; plain pools give each inside host its own pool address (first free, host mapping idle for 24 h is released), and when the pool is empty the sender gets ICMP host unreachable and `show ip nat statistics` counts a miss. `show ip nat translations` shows the host mappings with their remaining time, `show ip nat statistics` the pools (addresses, in use, misses, rules), `clear ip nat translation *` frees them. The overload-pool translation is validated against nftables `snat to FIRST-LAST` (`validate/nat`, network `nat-pool-lab`, 7 actions); pool exhaustion and the 24 h mappings are a teaching model (Linux has no allocator). Found, not changed: a ping to a non-existent outside host through NAT overload makes Linux send an ICMP host unreachable back to the inside host after its ARP tries and the engine sends fewer frames (ARP-failure path of NAT, also with plain overload); not part of the validated actions.

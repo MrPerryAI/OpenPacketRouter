@@ -48,7 +48,7 @@ export function frrConfig(model, {ports = Object.keys(M.interfaces(model))} = {}
     }) : [];
     out.push(`interface ${p}`, ...addrs.map(a => ` ip address ${a.ip}/${a.prefixLength}`), ...addrs6.map(a => ` ipv6 address ${a.ip}/${a.prefixLength}`), ...(ifc.config.enabled === false ? [" shutdown"] : []), ...(reference && addrs.length ? [" bandwidth " + (ifc["openpacketrouter:ethernet"]?.speed ?? 1000)] : []), ...ospfIfLines(oi), ...areas, ...(rip && rip.splitHorizon && RIP_SPLIT[rip.splitHorizon] ? [RIP_SPLIT[rip.splitHorizon]] : []), ...(ripng && addrs6.length && ripng.splitHorizon && RIPNG_SPLIT[ripng.splitHorizon] ? [RIPNG_SPLIT[ripng.splitHorizon]] : []), "exit", "!");
   }
-  for (const r of M.staticList(model)) out.push(`ip route ${r.prefix} ${r.nextHop}${r.distance !== undefined ? " " + r.distance : ""}`);
+  for (const r of M.staticList(model)) out.push(`ip route ${r.prefix} ${r.nextHop}${r.interface !== undefined ? " " + r.interface : ""}${r.distance !== undefined ? " " + r.distance : ""}`);
   for (const r of M.staticList6(model)) out.push(`ipv6 route ${r.prefix} ${r.nextHop}`);
   if (og && og["openpacketrouter:networks"].length) {
     out.push("router ospf");

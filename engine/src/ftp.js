@@ -1,0 +1,205 @@
+import {validFile, validFileName, validFiles, fileReader, fileSize, receivedFile} from "./files.js";
+import {connectStream, listenStream, unlistenStream, streamEvents, runStream} from "./stream.js";
+
+export const servicePassword = value => typeof value === "string" && /^[\x21-\x7e]{1,128}$/.test(value);
+export const ftpUser = value => typeof value === "string" && /^[a-zA-Z0-9._-]{1,64}$/.test(value);
+export const validFtp = config => config && Object.keys(config).every(key => ["users", "files"].includes(key)) &&
+  config.users && typeof config.users === "object" && !Array.isArray(config.users) &&
+  Object.entries(config.users).every(([user, password]) => ftpUser(user) && servicePassword(password)) &&
+  (config.files === undefined || validFiles(config.files));
+
+const addressPort = (address, port) => [...address.split("."), port >> 8, port & 255].join(",");
+function parseAddressPort(text) {
+  const parts = text.split(",");
+  if (parts.length !== 6 || parts.some(part => !/^\d{1,3}$/.test(part) || +part > 255)) return {};
+  const numbers = parts.map(Number);
+  return {address: numbers.slice(0, 4).join("."), port: numbers[4] * 256 + numbers[5]};
+}
+function writeFile(stream, file) {
+  const read = fileReader(file), length = fileSize(file);
+  // Fill each TCP write with a bounded chunk of bytes, including binary files.
+  for (let offset = 0; offset < length;) {
+    const blocks = [];
+    for (let i = 0; i < 32 && offset < length; i++, offset += 512) blocks.push(read(offset));
+    stream.write(blocks.join(""));
+  }
+}
+
+export const ftpFiles = node => node.ftpFiles ??= new Map(Object.entries(node.services.ftp.files || {}));
+export const ftpDownloads = node => node.ftpDownloads ??= new Map();
+
+function ftpServer(control, config) {
+  const files = ftpFiles(control.node);
+  let user, signedIn = false, passive, active, data, transfer;
+  const reply = line => control.write(line + "\r\n");
+  function clearData() {
+    if (passive) unlistenStream(control.node, passive);
+    passive = active = data = transfer = undefined;
+  }
+  function cleanup() {
+    data?.close();
+    clearData();
+  }
+  function moveData() {
+    if (!data || !transfer || data.conn.state !== "ESTABLISHED" || transfer.started) return;
+    transfer.started = true;
+    if (transfer.command === "STOR") return;
+    writeFile(data, transfer.file);
+    data.close();
+  }
+  const handlers = {
+    open(stream) { data = stream; moveData(); },
+    data(stream, bytes) { if (transfer?.command === "STOR") transfer.blocks.push(bytes); },
+    eof() {
+      if (!transfer?.started) return;
+      if (transfer.command === "STOR") {
+        const bytes = transfer.blocks.reduce((total, block) => total + block.length, 0);
+        files.set(transfer.name, receivedFile(transfer.blocks, bytes));
+      }
+      reply("226 Transfer complete");
+      clearData();
+    },
+    fail() { reply("425 Data connection failed"); clearData(); },
+  };
+  function command(line) {
+    const [verb] = line.split(" "), arg = line.slice(verb.length + 1);
+    switch (verb.toUpperCase()) {
+      case "USER": user = arg; signedIn = false; return reply("331 Password required");
+      case "PASS":
+        signedIn = Object.hasOwn(config.users, user) && config.users[user] === arg;
+        return reply(signedIn ? "230 Signed in" : "530 Sign-in failed");
+      case "QUIT": cleanup(); reply("221 Goodbye"); return control.close();
+    }
+    if (!signedIn) return reply("530 Sign in first");
+    switch (verb.toUpperCase()) {
+      case "TYPE": return reply(/^[IA]$/.test(arg) ? "200 Transfer type set" : "504 Transfer type unavailable");
+      case "PASV":
+        cleanup();
+        passive = control.node.nextPort++;
+        listenStream(control.node, passive, handlers, conn => {
+          if (conn.raddr !== control.peer || conn.laddr !== control.local) return false;
+          unlistenStream(control.node, conn.lport);
+          return true;
+        });
+        return reply(`227 Entering Passive Mode (${addressPort(control.local, passive)})`);
+      case "PORT": {
+        cleanup();
+        const target = parseAddressPort(arg);
+        if (target.address !== control.peer || target.port < 1024) return reply("501 Invalid data endpoint");
+        active = target.port;
+        return reply("200 Data endpoint accepted");
+      }
+      case "NLST": case "RETR": case "STOR": {
+        if (transfer) return reply("425 Transfer already in progress");
+        if (!passive && !active) return reply("425 Choose a data endpoint first");
+        const op = verb.toUpperCase();
+        if (op !== "NLST" && (!validFileName(arg) || (op === "RETR" && !files.has(arg)))) {
+          cleanup();
+          return reply("550 File unavailable");
+        }
+        const file = op === "NLST" ? [...files.keys()].sort().map(name => name + "\r\n").join("") : files.get(arg);
+        transfer = {command: op, name: arg, file, blocks: []};
+        reply("150 Opening data connection");
+        if (active) data = connectStream(control.node, control.peer, active, handlers, {address: control.local, port: 20});
+        moveData();
+        return;
+      }
+      default: return reply("502 Command unavailable");
+    }
+  }
+  return {
+    open() { reply("220 FTP ready"); },
+    data(stream, text) { for (const line of stream.lines(text)) { if (stream.closed) break; command(line); } },
+    eof: cleanup, fail: cleanup,
+  };
+}
+
+export function acceptFtp(conn) {
+  let handlers;
+  conn.onEvent = streamEvents(conn, {
+    open(stream) { handlers = ftpServer(stream, conn.node.services.ftp); handlers.open(); },
+    data(...args) { handlers?.data(...args); },
+    eof() { handlers?.eof(); },
+    fail() { handlers?.fail(); },
+  });
+  return true;
+}
+
+export function ftpAction(net, a) {
+  const node = net.node(a.src);
+  const local = ftpDownloads(node);
+  const uploadFile = a.file ?? local.get(a.name);
+  if (!ftpUser(a.user) || !servicePassword(a.password) || !["active", "passive"].includes(a.mode) ||
+      !["ls", "get", "put"].includes(a.operation) || (a.operation !== "ls" && !validFileName(a.name)) ||
+      (a.file !== undefined && !validFile(a.file))) return {ok: false, error: "Invalid FTP request"};
+  if (a.operation === "put" && !validFile(uploadFile)) return {ok: false, error: "File unavailable on this device"};
+  return runStream(net, a, 21, ({node, connect, finish, cleanup}) => {
+    const commands = [`USER ${a.user}`, `PASS ${a.password}`, "TYPE I"];
+    const codes = [], blocks = [];
+    const operation = {ls: "NLST", get: `RETR ${a.name}`, put: `STOR ${a.name}`}[a.operation];
+    let control, listener, data, refused, preliminary = false, complete = false, ended = false;
+    function fail(error) { finish({ok: false, error, codes}); }
+    function done() {
+      if (complete && ended) control.write("QUIT\r\n");
+    }
+    function upload() {
+      if (a.operation === "put" && preliminary && data && !data.closed) {
+        writeFile(data, uploadFile);
+        data.close();
+      }
+    }
+    const dataHandlers = {
+      open(stream) {
+        data = stream;
+        upload();
+        if (a.mode === "passive") control.write(operation + "\r\n");
+      },
+      data(stream, bytes) { blocks.push(bytes); },
+      eof() { ended = true; done(); },
+      fail(stream, error) { fail(error); },
+    };
+    cleanup(() => { if (listener) unlistenStream(node, listener); });
+    return {
+      open(stream) { control = stream; },
+      data(stream, text) {
+        for (const line of stream.lines(text)) {
+          const code = Number(line.slice(0, 3));
+          codes.push(code);
+          if (refused && code === 221) return fail(refused);
+          if (code === 530) { refused = line; stream.write("QUIT\r\n"); continue; }   // like ftplib, say goodbye after a refused sign-in
+          if (code >= 400) return fail(line);
+          if (commands.length) stream.write(commands.shift() + "\r\n");
+          else if (code === 200 && codes.length === 4) {
+            if (a.mode === "passive") stream.write("PASV\r\n");
+            else {
+              listener = node.nextPort++;
+              listenStream(node, listener, {...dataHandlers, open(data) {
+                cleanup(() => data.closed || data.close());
+                dataHandlers.open(data);
+              }}, conn => conn.raddr === stream.peer && conn.laddr === stream.local);
+              stream.write(`PORT ${addressPort(stream.local, listener)}\r\n`);
+            }
+          } else if (code === 227) {
+            const {port} = parseAddressPort(/\(([^)]+)\)/.exec(line)?.[1] ?? "");
+            if (!port) return fail("Invalid passive data endpoint");
+            connect(port, dataHandlers);
+          } else if (code === 200) stream.write(operation + "\r\n");
+          else if (code === 150) { preliminary = true; upload(); }
+          else if (code === 226) { complete = true; done(); }
+          else if (code === 221) {
+            const bytes = blocks.reduce((total, block) => total + block.length, 0);
+            if (a.operation === "ls") finish({ok: true, names: blocks.join("").split("\r\n").filter(Boolean), codes});
+            else if (a.operation === "get") {
+              const file = receivedFile(blocks, bytes);
+              local.set(a.name, file);
+              finish({ok: true, file, bytes, codes});
+            }
+            else finish({ok: true, bytes: fileSize(uploadFile), codes});
+          }
+        }
+      },
+      eof() { if (!complete) fail("FTP connection closed before the transfer finished"); },
+      fail(stream, error) { fail(error); },
+    };
+  });
+}

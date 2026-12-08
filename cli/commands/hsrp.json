@@ -1,0 +1,352 @@
+{
+ "feature": "hsrp",
+ "about": "First-hop redundancy on routers (Cisco's protocol, a teaching model without a Linux counterpart): routers on one LAN share a virtual gateway address; the active router owns it and the standby router takes over when it falls silent. Set up per interface with `standby GROUP ...`.",
+ "commands": [
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "standby version VERSION",
+   "args": {
+    "VERSION": "uint:1-2"
+   },
+   "handler": "hsrp.version",
+   "help": {
+    "standby": "Shared gateway address with other routers (HSRP)",
+    "version": "Protocol version for every group on this interface (default 1; version 2 allows groups up to 4095)",
+    "VERSION": "1 or 2"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "standby GROUP ip ADDRESS",
+   "args": {
+    "GROUP": "uint:0-4095",
+    "ADDRESS": "ipv4-address"
+   },
+   "handler": "hsrp.address",
+   "help": {
+    "standby": "Shared gateway address with other routers (HSRP)",
+    "GROUP": "Group number, the same on every router of the group",
+    "ip": "The virtual address hosts use as their gateway",
+    "ADDRESS": "An unused address on this interface's subnet"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no standby GROUP ip",
+   "args": {
+    "GROUP": "uint:0-4095"
+   },
+   "handler": "hsrp.no-address",
+   "help": {
+    "no": "Undo a setting",
+    "standby": "Shared gateway address with other routers (HSRP)",
+    "GROUP": "Group number",
+    "ip": "Leave the group (the address is the group)"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "standby GROUP priority PRIORITY",
+   "args": {
+    "GROUP": "uint:0-4095",
+    "PRIORITY": "uint:0-255"
+   },
+   "handler": "hsrp.priority",
+   "help": {
+    "standby": "Shared gateway address with other routers (HSRP)",
+    "GROUP": "Group number",
+    "priority": "Who wins the election: the higher number (default 100)",
+    "PRIORITY": "0 to 255"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "standby GROUP preempt",
+   "args": {
+    "GROUP": "uint:0-4095"
+   },
+   "handler": "hsrp.preempt",
+   "help": {
+    "standby": "Shared gateway address with other routers (HSRP)",
+    "GROUP": "Group number",
+    "preempt": "Take over from an active router with a lower priority (off by default)"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "standby GROUP preempt delay minimum SECONDS",
+   "args": {
+    "GROUP": "uint:0-4095",
+    "SECONDS": "uint:0-3600"
+   },
+   "handler": "hsrp.preempt-delay",
+   "help": {
+    "standby": "Shared gateway address with other routers (HSRP)",
+    "GROUP": "Group number",
+    "preempt": "Take over from an active router with a lower priority",
+    "delay": "Wait before taking over",
+    "minimum": "Least time to wait",
+    "SECONDS": "0 to 3600"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no standby GROUP preempt",
+   "args": {
+    "GROUP": "uint:0-4095"
+   },
+   "handler": "hsrp.no-preempt",
+   "help": {
+    "no": "Undo a setting",
+    "standby": "Shared gateway address with other routers (HSRP)",
+    "GROUP": "Group number",
+    "preempt": "Never take over from a working active router"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "standby GROUP timers HELLO HOLD",
+   "args": {
+    "GROUP": "uint:0-4095",
+    "HELLO": "uint:1-254",
+    "HOLD": "uint:2-255"
+   },
+   "handler": "hsrp.timers",
+   "help": {
+    "standby": "Shared gateway address with other routers (HSRP)",
+    "GROUP": "Group number",
+    "timers": "Hello and hold times in seconds (defaults 3 and 10; every router of the group should agree)",
+    "HELLO": "Seconds between hellos",
+    "HOLD": "Seconds without a hello before the active router is considered down; longer than the hello time"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no standby GROUP timers",
+   "args": {
+    "GROUP": "uint:0-4095"
+   },
+   "handler": "hsrp.no-timers",
+   "help": {
+    "no": "Undo a setting",
+    "standby": "Shared gateway address with other routers (HSRP)",
+    "GROUP": "Group number",
+    "timers": "Use the default hello and hold times (3 and 10)"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "standby GROUP track IFNAME",
+   "args": {
+    "GROUP": "uint:0-4095",
+    "IFNAME": "ifname"
+   },
+   "handler": "hsrp.track",
+   "help": {
+    "standby": "Shared gateway address with other routers (HSRP)",
+    "GROUP": "Group number",
+    "track": "Lower this router's priority while an interface has no link",
+    "IFNAME": "Interface to watch (the priority drops by 10)"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "standby GROUP track IFNAME decrement AMOUNT",
+   "args": {
+    "GROUP": "uint:0-4095",
+    "IFNAME": "ifname",
+    "AMOUNT": "uint:1-255"
+   },
+   "handler": "hsrp.track",
+   "help": {
+    "standby": "Shared gateway address with other routers (HSRP)",
+    "GROUP": "Group number",
+    "track": "Lower this router's priority while an interface has no link",
+    "IFNAME": "Interface to watch",
+    "decrement": "How much the priority drops",
+    "AMOUNT": "1 to 255"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no standby GROUP track IFNAME",
+   "args": {
+    "GROUP": "uint:0-4095",
+    "IFNAME": "ifname"
+   },
+   "handler": "hsrp.no-track",
+   "help": {
+    "no": "Undo a setting",
+    "standby": "Shared gateway address with other routers (HSRP)",
+    "GROUP": "Group number",
+    "track": "Stop watching an interface",
+    "IFNAME": "Interface"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "standby GROUP name NAME",
+   "args": {
+    "GROUP": "uint:0-4095",
+    "NAME": "word"
+   },
+   "handler": "hsrp.name",
+   "help": {
+    "standby": "Shared gateway address with other routers (HSRP)",
+    "GROUP": "Group number",
+    "name": "A label shown in show standby",
+    "NAME": "Group name"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "show standby",
+   "handler": "show.standby",
+   "help": {
+    "show": "Show status and settings",
+    "standby": "Each HSRP group: state, active and standby routers, virtual MAC, timers and tracking"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "show standby brief",
+   "handler": "show.standby-brief",
+   "help": {
+    "show": "Show status and settings",
+    "standby": "HSRP groups",
+    "brief": "One line per group"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no standby version",
+   "args": {},
+   "handler": "hsrp.no-version",
+   "help": {
+    "no": "Undo a setting",
+    "standby": "Shared gateway address with other routers (HSRP)",
+    "version": "Go back to version 1"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no standby GROUP priority",
+   "args": {
+    "GROUP": "uint:0-4095"
+   },
+   "handler": "hsrp.no-priority",
+   "help": {
+    "no": "Undo a setting",
+    "standby": "Shared gateway address with other routers (HSRP)",
+    "GROUP": "Group number",
+    "priority": "Use the default priority (100)"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no standby GROUP name",
+   "args": {
+    "GROUP": "uint:0-4095"
+   },
+   "handler": "hsrp.no-name",
+   "help": {
+    "no": "Undo a setting",
+    "standby": "Shared gateway address with other routers (HSRP)",
+    "GROUP": "Group number",
+    "name": "Remove the group's label"
+   }
+  }
+ ]
+}

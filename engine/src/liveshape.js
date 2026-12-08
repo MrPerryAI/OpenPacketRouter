@@ -61,14 +61,14 @@ export function retune(net, link, planned) {
 /** Make `device` (built by a throwaway network) a device of `net`: its own clock and MAC addresses, no cables. */
 function adopt(net, next, config) {
   next.net = net;
-  for (const unit of [next.stp, next.guard, next.dtp, next.cdp, next.ospf, next.bgp, next.eigrp, next.rip, next.ripng, next.vrrp, next.lldp, ...(next.channels?.values() || [])]) if (unit) unit.net = net;
-  for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent) iface.mac = net._mac();
+  for (const unit of [next.stp, next.guard, next.dtp, next.cdp, next.ospf, next.bgp, next.eigrp, next.rip, next.ripng, next.vrrp, next.hsrp, next.lldp, ...(next.channels?.values() || [])]) if (unit) unit.net = net;
+  for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent) iface.mac = net._mac(iface.bssBlock);
   for (const iface of Object.values(next.ifaces)) if (iface.parent) iface.mac = next.ifaces[iface.parent].mac;
   if (next.stp && !config.stp.mac) next.stp.mac = net._mac();
   if (next.l3) {
     next.l3.net = net;
     next.l3mac = net._mac();
-    for (const iface of Object.values(next.l3.ifaces)) iface.mac = next.l3mac;
+    for (const iface of Object.values(next.l3.ifaces)) iface.mac = iface.routedOf ? net._mac() : next.l3mac;
   }
   for (const iface of Object.values(next.ifaces)) { iface.link = null; iface.peer = null; iface.shaper = undefined; }
 }

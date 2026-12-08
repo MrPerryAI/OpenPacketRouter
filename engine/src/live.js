@@ -15,15 +15,16 @@
 // `Network.reload` (network.js) is the same swap for a device restarting from its startup configuration, with carrier loss around it.
 
 import {withFactoryDefaults, attachManagement} from "./management.js";
+import {setDeviceClock} from "./device-clock.js";
 import {Network} from "./network.js";
 import {inSubnet, parseCidr} from "./addr.js";
 import {reshape, retune} from "./liveshape.js";
 
 const canon = v => Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canon(v[k])])) : v;
 const same = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));   // key order is not a change
-/** Configuration that needs a device swap. File storage and the TFTP service can change on a running device. */
+/** Configuration that needs a device swap. File storage, TFTP and controller settings can change on a running device. */
 const core = n => {
-  const {startupConfig, flash, hostname, management, descriptions, about, shutdown, pos, services, ...rest} = n;
+  const {startupConfig, flash, hostname, management, descriptions, about, shutdown, pos, wlc, controller, services, ...rest} = n;
   const {tftp, ...otherServices} = services || {};
   return {...rest, ...(Object.keys(otherServices).length ? {services: otherServices} : {})};
 };
@@ -52,7 +53,8 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
   before.nodes.forEach((n, i) => {
     const now = spec.nodes[i];
     if (!same(core(n), core(now))) changed.add(n.name);
-    else if (!same(n.shutdown || [], now.shutdown || []) || !same(n.management ?? null, now.management ?? null)) light.add(n.name);
+    else if (!same(n.shutdown || [], now.shutdown || []) || !same(n.management ?? null, now.management ?? null) ||
+      !same(n.wlc, now.wlc) || n.controller !== now.controller) light.add(n.name);
   });
   const retuned = [];   // cables that stay but whose settings changed: applied to the cable in place, the devices at its ends keep running
   for (let j = 0; j < before.links.length; j++) {
@@ -102,14 +104,14 @@ function swap(net, template, name, spec) {
   const links = [...new Map(Object.values(old.ifaces).filter(i => i.link).map(i => [i.link.id, i])).values()];
 
   next.net = net;
-  for (const unit of [next.stp, next.guard, next.dtp, next.cdp, next.ospf, next.bgp, next.eigrp, next.rip, next.ripng, next.vrrp, next.lldp, ...(next.channels?.values() || [])]) if (unit) unit.net = net;
-  for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent) iface.mac = old.ifaces[iface.name]?.mac || net._mac();
+  for (const unit of [next.stp, next.guard, next.dtp, next.cdp, next.ospf, next.bgp, next.eigrp, next.rip, next.ripng, next.vrrp, next.hsrp, next.lldp, ...(next.channels?.values() || [])]) if (unit) unit.net = net;
+  for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent) iface.mac = (old.ifaces[iface.name]?.bssBlock === iface.bssBlock && old.ifaces[iface.name]?.mac) || net._mac(iface.bssBlock);
   for (const iface of Object.values(next.ifaces)) if (iface.parent) iface.mac = next.ifaces[iface.parent].mac;
   if (next.stp && !config.stp.mac) next.stp.mac = old.stp && !net.spec.nodes[index].stp?.mac ? old.stp.mac : net._mac();
   if (next.l3) {
     next.l3.net = net;
     next.l3mac = old.l3mac || net._mac();
-    for (const iface of Object.values(next.l3.ifaces)) iface.mac = next.l3mac;
+    for (const iface of Object.values(next.l3.ifaces)) iface.mac = iface.routedOf ? (old.l3?.ifaces[iface.name]?.mac || net._mac()) : next.l3mac;   // a routed port keeps its own MAC
   }
   carry(old, next, net.spec.nodes[index]);
 
@@ -163,7 +165,27 @@ function carry(old, next, oldConfig) {
     for (const r of old.routes || [])
       if (r.via && !own.has(`${r.cidr}|${r.via}`) && inSubnet(r.via, o.net, o.mask) && !next.routes.some(x => x.cidr === r.cidr && x.via === r.via)) next.routes.push(r);
   }
-  if (old.nat && next.nat) { next.nat.conns = old.nat.conns; next.nat.hits = old.nat.hits; next.nat.misses = old.nat.misses; }
+  const oldAcl6 = (old.l3 || old).v6?.acl, nextAcl6 = (next.l3 || next).v6?.acl;
+  if (oldAcl6 && nextAcl6) nextAcl6.carryCounters(oldAcl6);
+  if ((old.l3 || old).acl && (next.l3 || next).acl) (next.l3 || next).acl.carryCounters((old.l3 || old).acl);
+  if (old.nat && next.nat) { next.nat.conns = old.nat.conns; next.nat.simple = old.nat.simple.filter(x => next.nat.pools[x.pool]); for (const [k, v] of Object.entries(old.nat.pools)) if (next.nat.pools[k]) next.nat.pools[k].misses = v.misses; next.nat.hits = old.nat.hits; next.nat.misses = old.nat.misses; }
+  if (old.ftpDownloads) next.ftpDownloads = old.ftpDownloads;
+  if (old.ftpFiles && next.services?.ftp) {
+    const previous = old.services.ftp.files || {}, configured = next.services.ftp.files || {};
+    next.ftpFiles = new Map(old.ftpFiles);
+    for (const name of Object.keys(previous)) if (!Object.hasOwn(configured, name)) next.ftpFiles.delete(name);
+    for (const [name, file] of Object.entries(configured)) {
+      if (!same(previous[name], file)) next.ftpFiles.set(name, file);
+    }
+  }
+  if (next.services?.mail && old.mailboxes) {
+    next.mailboxes = new Map([...old.mailboxes].filter(([user]) => Object.hasOwn(next.services.mail.users, user)));
+  }
+  for (const [before, after] of [[old, next], [old.l3, next.l3]]) {
+    if (!before || !after) continue;
+    if (before.management?.clock === after.management?.clock) after.clockOffset = before.clockOffset;
+    else setDeviceClock(after, after.management?.clock);
+  }
   for (const key of ["ntpLog", "syslogLog", "dhcpLeases"]) if (old[key]) next[key] = old[key];
   if (old.v6?.cache && next.v6?.cache) for (const [ip, e] of old.v6.cache) if (next.ifaces[e.iface]) next.v6.cache.set(ip, e);
   if (old.table && next.table) {   // a switch: the MAC table, for the ports it still has

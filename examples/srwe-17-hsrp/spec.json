@@ -1,0 +1,63 @@
+{
+ "version": 1,
+ "name": "Share a default gateway with HSRP",
+ "about": "Give two routers one virtual gateway address, choose the active router with a priority and read the state.",
+ "nodes": [
+  {
+   "name": "R1",
+   "kind": "router",
+   "model": "R4"
+  },
+  {
+   "name": "R2",
+   "kind": "router",
+   "model": "R4"
+  },
+  {
+   "name": "SWA",
+   "kind": "switch",
+   "model": "S8"
+  },
+  {
+   "name": "SWB",
+   "kind": "switch",
+   "model": "S8"
+  },
+  {
+   "name": "DESK",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "RECORDS",
+   "kind": "server",
+   "model": "SERVER"
+  }
+ ],
+ "links": [
+  [
+   "DESK:FastEthernet0",
+   "SWA:FastEthernet0/1"
+  ],
+  [
+   "R1:GigabitEthernet0/0",
+   "SWA:FastEthernet0/2"
+  ],
+  [
+   "R2:GigabitEthernet0/0",
+   "SWA:FastEthernet0/3"
+  ],
+  [
+   "R1:GigabitEthernet0/1",
+   "SWB:FastEthernet0/1"
+  ],
+  [
+   "R2:GigabitEthernet0/1",
+   "SWB:FastEthernet0/2"
+  ],
+  [
+   "RECORDS:GigabitEthernet0",
+   "SWB:FastEthernet0/3"
+  ]
+ ]
+}

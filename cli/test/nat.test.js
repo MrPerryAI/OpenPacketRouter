@@ -68,3 +68,32 @@ test("Linux rendering: dnat, snat, masquerade and the secondary outside address"
   assert.ok(cmds.includes("ip addr add 203.0.113.10/24 dev eth1")); assert.equal(cmds.filter(c => c.startsWith("ip addr add 203.0.113.1/")).length, 1)   // R's own address is not added twice;
   assert.deepEqual(linuxCommands(b.getConfig("A"), {kind: "host"}).filter(c => c.includes("opr_nat")), []);
 });
+
+test("dynamic NAT with a pool: ip nat pool, ip nat inside source list ACL pool NAME [overload], statistics, translations, clear", () => {
+  const sp = JSON.parse(fs.readFileSync(path.join(ROOT, "validate/nat/nat-pool-lab.json"), "utf8"));
+  sp.nodes = sp.nodes.map(n => n.name === "R" ? (({nat, ...r}) => r)(n) : n);
+  const b = engineBackend(sp), s = createSession(b, "R", {mode: "config"});
+  const out = run(s, ["interface eth0", "ip nat inside", "exit", "interface eth1", "ip nat outside", "exit",
+    "ip nat pool SMALL 203.0.113.101 203.0.113.102 netmask 255.255.255.0", "ip nat inside source list LAN pool SMALL", "end"]);
+  assert.deepEqual(out.filter(Boolean), []);
+  assert.deepEqual(b.spec().nodes.find(n => n.name === "R").nat.dynamic, [{acl: "LAN", pool: "SMALL"}]);
+  const p = createSession(b, "R", {mode: "priv"});
+  assert.match(p.exec("show running-config").output, /ip nat pool SMALL 203.0.113.101 203.0.113.102 netmask 255.255.255.0[\s\S]*ip nat inside source list LAN pool SMALL\n/);
+  for (const h of ["B", "W", "A"]) createSession(b, h, {mode: "priv"}).exec("ping 203.0.113.50");
+  const st = p.exec("show ip nat statistics").output;
+  assert.match(st, /Pool SMALL: 203.0.113.101 - 203.0.113.102, netmask 255.255.255.0, 2 addresses, 2 in use \(100%\), 1 miss; used by list LAN/);
+  const tr = p.exec("show ip nat translations").output;
+  assert.match(tr, /---\s+203\.0\.113\.101\s+10\.1\.0\.11[\s\S]*---\s+203\.0\.113\.102\s+10\.1\.0\.20/);
+  assert.match(tr, /86\d{3}s/);
+  const lin = linuxCommands(b.getConfig("R"), {kind: "router"}).filter(c => /opr_nat|ip addr add 203/.test(c));
+  assert.ok(lin.some(c => c.includes("snat to 203.0.113.101-203.0.113.102")), lin.join("\n"));
+  assert.ok(lin.includes("ip addr add 203.0.113.101/24 dev eth1"), lin.join("\n"));
+  assert.match(p.exec("clear ip nat translation *").output, /Cleared \d+ NAT translations/);
+  assert.match(p.exec("show ip nat statistics").output, /2 addresses, 0 in use \(0%\), 1 miss/);
+  const c = createSession(b, "R", {mode: "config"});
+  assert.match(c.exec("no ip nat pool SMALL").output, /used by an `ip nat inside source` rule/);
+  assert.match(c.exec("no access-list LAN").output, /./); assert.match(c.exec("no ip access-list LAN").output, /still used by an `ip nat inside source/);
+  assert.equal(c.exec("no ip nat inside source list LAN pool SMALL").output, "");
+  assert.equal(c.exec("no ip nat pool SMALL").output, "");
+  assert.equal(b.spec().nodes.find(n => n.name === "R").nat.pools, undefined);
+});

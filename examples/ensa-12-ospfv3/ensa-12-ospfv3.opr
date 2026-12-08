@@ -1,0 +1,77 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Route IPv6 with single-area OSPFv3",
+    "about": "Run OSPFv3 in area 0 on three routers and check neighbors and learned IPv6 routes.",
+    "nodes": [
+      {
+        "name": "WEST",
+        "kind": "router",
+        "model": "R4"
+      },
+      {
+        "name": "MID",
+        "kind": "router",
+        "model": "R4"
+      },
+      {
+        "name": "EAST",
+        "kind": "router",
+        "model": "R4"
+      },
+      {
+        "name": "H1",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "H2",
+        "kind": "host",
+        "model": "PC"
+      }
+    ],
+    "links": [
+      [
+        "H1:FastEthernet0",
+        "WEST:GigabitEthernet0/0"
+      ],
+      [
+        "WEST:GigabitEthernet0/1",
+        "MID:GigabitEthernet0/0"
+      ],
+      [
+        "MID:GigabitEthernet0/1",
+        "EAST:GigabitEthernet0/0"
+      ],
+      [
+        "EAST:GigabitEthernet0/1",
+        "H2:FastEthernet0"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "WEST": {
+      "x": 497,
+      "y": 261
+    },
+    "MID": {
+      "x": 639,
+      "y": 401
+    },
+    "EAST": {
+      "x": 446,
+      "y": 390
+    },
+    "H1": {
+      "x": 595,
+      "y": 76
+    },
+    "H2": {
+      "x": 261,
+      "y": 484
+    }
+  }
+}

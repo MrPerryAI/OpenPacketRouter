@@ -114,6 +114,12 @@ jobs:
       - name: TFTP client and server vs Linux (frame for frame)
         if: ${{ !cancelled() }}
         run: validate/docker/run.sh tftp
+      - name: FTP vs vsftpd and ftplib
+        if: ${{ !cancelled() }}
+        run: validate/docker/run.sh ftp
+      - name: RADIUS vs FreeRADIUS and WLAN VLAN forwarding vs Linux bridges
+        if: ${{ !cancelled() }}
+        run: validate/docker/run.sh wireless
       - name: NAT vs Linux nftables (masquerade, snat and dnat; frames, pings, TCP and UDP)
         if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
         run: validate/docker/run.sh nat
@@ -123,6 +129,12 @@ jobs:
           validate/docker/run.sh ipv6
           # same comparison, but every device is configured only by the device CLI's Linux rendering (opr-cli --render linux)
           IPV6_RENDER=cli validate/docker/run.sh ipv6
+      - name: IPv6 switch routing and access lists vs Linux
+        if: ${{ !cancelled() }}
+        run: validate/docker/run.sh acl6
+      - name: Stateless and stateful DHCPv6 vs radvd and dnsmasq
+        if: ${{ !cancelled() }}
+        run: validate/docker/run.sh dhcp6
       - name: RIPv2 vs FRRouting ripd (tables and packets on every cable)
         if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
         # Runs in the project's privileged container (validate/docker/Dockerfile has frr), like `run.sh rip` locally.
@@ -146,6 +158,13 @@ jobs:
           validate/docker/run.sh ripng
           # same comparison, but ripngd's config comes only from the device CLI's FRR rendering
           RIPNG_RENDER=cli validate/docker/run.sh ripng
+      - name: OSPFv3 vs FRRouting ospf6d (neighbors, DR/BDR, LSDB, routes and packets)
+        if: ${{ !cancelled() }}
+        run: |
+          # Same AppArmor handling as for ripd above.
+          f=$(grep -lE '^ *profile +ospf6d\b' /etc/apparmor.d/* 2>/dev/null | head -1)
+          if [ -n "$f" ]; then echo "unloading AppArmor profile $f"; sudo apparmor_parser -R "$f"; fi
+          validate/docker/run.sh ospf6
       - name: Static routes from the CLI's FRR rendering, loaded in real FRR (zebra + staticd), kernel routing tables vs engine
         run: |
           # Same AppArmor handling as for ripd above (the runner may ship profiles for zebra and staticd too).

@@ -13,7 +13,7 @@ import {compile, available, walk, nextChoices, completions} from "./parser.js";
 import {HANDLERS} from "./handlers.js";
 import {SHOWS} from "./show.js";
 import {DEFINITIONS} from "../commands/index.js";
-import {clone, hostname} from "./model.js";
+import {clone, hostname, services} from "./model.js";
 import {management} from "./management.js";
 import {copyRequest, copyQuestion, answerCopy} from "./file-operations.js";
 import {markBoot} from "./inventory.js";
@@ -25,10 +25,10 @@ import {models, logbus as logmod} from "./engine-modules.js";
 const abbrOf = (w, full, min) => w.length >= min && full.startsWith(w.toLowerCase());
 const joinRange = words => words.length > 3 && abbrOf(words[0], "interface", 2) && abbrOf(words[1], "range", 1) ? [words[0], words[1], words.slice(2).join("")] : words;
 
-export const PROMPTS = {user: ">", priv: "#", config: "(config)#", "config-if": "(config-if)#", "config-router": "(config-router)#", "config-ospf": "(config-router)#", "config-ripng": "(config-router)#", "config-bgp": "(config-router)#", "config-eigrp": "(config-router)#", "config-eigrp-named": "(config-router)#", "config-eigrp-af": "(config-router-af)#", "config-eigrp-afi": "(config-router-af-interface)#", "config-eigrp-topo": "(config-router-af-topology)#",
-  "config-vlan": "(config-vlan)#", "config-dhcp": "(config-dhcp)#", "config-acl": "(config-acl)#", "config-arp-nacl": "(config-arp-nacl)#", "config-line": "(config-line)#"};
-const CONFIG_MODES = new Set(["config", "config-if", "config-router", "config-ospf", "config-ripng", "config-bgp", "config-eigrp", "config-eigrp-named", "config-eigrp-af", "config-eigrp-afi", "config-eigrp-topo", "config-vlan", "config-dhcp", "config-acl", "config-arp-nacl", "config-line"]);
-const SELECTION = ["iface", "range", "pool", "vlan", "router", "acl", "arpAcl", "line", "eigrpIf"];
+export const PROMPTS = {user: ">", priv: "#", config: "(config)#", "config-if": "(config-if)#", "config-router": "(config-router)#", "config-ospf": "(config-router)#", "config-ripng": "(config-router)#", "config-ospf6": "(config-router)#", "config-bgp": "(config-router)#", "config-eigrp": "(config-router)#", "config-eigrp-named": "(config-router)#", "config-eigrp-af": "(config-router-af)#", "config-eigrp-afi": "(config-router-af-interface)#", "config-eigrp-topo": "(config-router-af-topology)#",
+  "config-vlan": "(config-vlan)#", "config-dhcp": "(config-dhcp)#", "config-acl6": "(config-ipv6-acl)#", "config-acl": "(config-acl)#", "config-arp-nacl": "(config-arp-nacl)#", "config-line": "(config-line)#"};
+const CONFIG_MODES = new Set(["config", "config-if", "config-router", "config-ospf", "config-ripng", "config-ospf6", "config-bgp", "config-eigrp", "config-eigrp-named", "config-eigrp-af", "config-eigrp-afi", "config-eigrp-topo", "config-vlan", "config-dhcp", "config-acl", "config-acl6", "config-arp-nacl", "config-line"]);
+const SELECTION = ["iface", "range", "pool", "vlan", "router", "acl", "acl6", "arpAcl", "line", "eigrpIf"];
 const PIPE_HELP = [
   ["json", "Format the original data as JSON"],
   ["include", "Keep lines matching a regular expression"],
@@ -123,7 +123,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   const settings = () => management(backend.getConfig(s.device));
   const initialSettings = settings();
   const greeting = initialSettings.banner || "";
-  backend.clock?.(device, initialSettings.clock);
+  backend.initClock?.(device, initialSettings.clock);
   const line = () => { const m = settings(), raw = m[s.lineType]; return m.aaa?.local && raw ? {...raw, login: "local"} : raw; };   // aaa authentication login default local
   const clearSelection = () => { for (const key of SELECTION) s[key] = null; };
   const trimHistory = () => s.history.splice(0, Math.max(0, s.history.length - s.terminal.historySize));
@@ -218,7 +218,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
 
   /** "do …" in a configuration mode runs a privileged command. */
   const split = words => CONFIG_MODES.has(s.mode) && words.length && words[0].toLowerCase() === "do" ? {mode: "priv", words: words.slice(1)} : {mode: s.mode, words};
-  const cmdsFor = m => available(table, m, kind());
+  const cmdsFor = m => available(table, m, kind(), services(backend.getConfig(s.device)).hardware?.model);
   const ambiguous = (r, words) => '% Ambiguous command at "' + words[r.at] + '" (' + r.options.join(", ") + ')';
   const invalid = (raw, at, reason = "unrecognized word") => {
     const token = [...raw.matchAll(/\S+/g)][at];
@@ -380,6 +380,11 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       const words = {nat: ["NAT translation", "NAT translations"], arp: ["neighbor entry", "neighbor entries"], mac: ["MAC address entry", "MAC address entries"], counters: ["counter", "counters"], cdp: ["CDP neighbor", "CDP neighbors"], bgp: ["BGP session", "BGP sessions"], "cdp-counters": ["CDP counter set", "CDP counter sets"]}[what];
       return {out: `Cleared ${n} ${words[n === 1 ? 0 : 1]}.`, changed: "actions"};
     },
+    "session.clear-acl": ([name]) => {
+      if (!backend.clear) return {out: "% This backend keeps no live tables to clear."};
+      let n; try { n = backend.clear(s.device, "acl", name); } catch (e) { return {out: "% " + e.message}; }
+      return {out: `Cleared the match counters of ${n} rule${n === 1 ? "" : "s"}.`, changed: "actions"};
+    },
     "tools.ping": ([ip, options = ""]) => {
       const opt = {repeat: 1}, seen = new Set(), w = options.split(/\s+/).filter(Boolean);
       for (let k = 0; k < w.length; k += 2) {
@@ -482,6 +487,23 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       const out = r.ok ? [`Server:  ${r.server}`, `Name:    ${r.name}`, `Address: ${r.address}`] : [...(r.server ? [`Server:  ${r.server}`] : []), `*** ${r.error}`];
       return {out: out.join("\n"), changed: "actions", json: r};
     },
+    "tools.ftp": ([dst, mode, user, password, name, data], operation) => {
+      const file = data === undefined ? undefined : JSON.parse(decodeURIComponent(data));
+      const r = backend.application?.(s.device, {do: "ftp", dst, mode, user, password, operation, name, file});
+      if (!r?.ok) return {out: `% ${r?.error ?? "FTP is unavailable in this session"}`};
+      const out = operation === "ls" ? r.names.join("\n") || "No files" :
+        operation === "get" ? (typeof r.file === "string" && r.file ? r.file : `Downloaded ${r.bytes} bytes`) : `Uploaded ${r.bytes} bytes`;
+      return {out, changed: "actions", json: r};
+    },
+    "tools.mail-send": ([dst, from, to, subject, body]) => {
+      const r = backend.application?.(s.device, {do: "mailSend", dst, from, to, subject: JSON.parse(decodeURIComponent(subject)), body: JSON.parse(decodeURIComponent(body))});
+      return r?.ok ? {out: "Message sent", changed: "actions", json: r} : {out: `% ${r?.error ?? "Email is unavailable in this session"}`};
+    },
+    "tools.mail-receive": ([dst, user, password]) => {
+      const r = backend.application?.(s.device, {do: "mailReceive", dst, user, password});
+      const out = r?.messages?.map(message => `From: ${message.from}\nSubject: ${message.subject}\n\n${message.body}`).join("\n\n");
+      return r?.ok ? {out: out || "No messages", changed: "actions", json: r} : {out: `% ${r?.error ?? "Email is unavailable in this session"}`};
+    },
     "tools.ntp": ([address]) => {
       let r; try { r = backend.run ? backend.run(s.device, {do: "ntp", dst: address}) : null; } catch (e) { return {out: `% ${e.message}`}; }
       if (!r) return {out: "% ntp query is not available in this session."};
@@ -547,7 +569,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
           s.auth = null;
           s = frame(result.device, "user", "vty", s);
           s.username = username;
-          backend.clock?.(s.device, settings().clock);
+          backend.initClock?.(s.device, settings().clock);
           registry.add(s);
           return {output: [`Connected to ${s.device}.`, settings().banner].filter(Boolean).join("\n"), changed};
         }
@@ -621,7 +643,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       }
     }
     const full = r.live?.filter(x => isComplete(x, words)) || [];
-    const credential = full[0]?.c.handler === "management.credential" || full[0]?.c.handler.startsWith("management.credential:");
+    const credential = /^(management\.credential(?:$|:)|application\.account:|tools\.ftp:|tools\.mail-receive$)/.test(full[0]?.c.handler ?? "");
     if (!configurationFile && text.endsWith("?") && !filterPatternStarted(text.slice(0, -1)) && !credential && !(isTail && full.length) && (!rawTail || /\s\?$/.test(text))) return {output: help(text), changed: null};
     if (!credential && !/^startup-config\s/i.test(text)) { s.history.push(text); trimHistory(); }
     if (offset && full.length && ["session.configure", "session.exit", "session.disable"].includes(full[0].c.handler))

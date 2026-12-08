@@ -4,6 +4,8 @@
 //   "nat": {
 //     "inside": ["eth0"], "outside": ["eth1"],
 //     "overload": {"src": "10.1.0.0/24"},        // true or {src}: inside hosts share the address of the outside interface
+//     "pools": {"PUB": {"start": "203.0.113.10", "end": "203.0.113.12", "prefix": 24}},       // dynamic NAT: addresses to hand out
+//     "dynamic": [{"acl": "LAN", "pool": "PUB"}, {"acl": "GUEST", "pool": "ONE", "overload": true}],
 //     "static": [{"inside": "10.1.0.10", "outside": "203.0.113.10"},                       // 1:1, both directions
 //                {"proto": "tcp", "inside": "10.1.0.11", "insidePort": 80, "outside": "203.0.113.10", "outsidePort": 8080}]
 //   }
@@ -24,9 +26,17 @@
 // the frames do not). Idle timeouts follow Linux: UDP 30 s unanswered / 120 s, ICMP 30 s, TCP 120 s while opening or
 // closing, 5 days established, 10 s after a reset.
 //
+// Dynamic NAT with pools (nat.pools + nat.dynamic; CLI `ip nat pool` and `ip nat inside source list ACL pool NAME [overload]`):
+//   overload: every inside host the ACL permits shares the first pool address (ports told apart, as with the interface address; the kernel
+//             side is `snat to FIRST-LAST`, which spreads hosts over the range: the validator compares the flows with the pool address abstracted);
+//   without overload: each inside host takes its own pool address (first free, in order) for as long as it is in use: one simple entry per host that
+//             lives 24 h after its last packet (default of Cisco's dynamic simple entries), and the flows of that host are translated to it with the
+//             port unchanged. When every pool address is taken, the packet of a new host is dropped and the sender gets ICMP host unreachable
+//             (type 3 code 1), the miss is counted. Linux has no such allocator (teaching model: follows the documented behaviour, not compared
+//             frame-for-frame with real equipment); the translation of the flows themselves is compared with nftables.
 // Not modelled: translating errors about flows that were destination-translated, hairpin NAT (an inside host reaching
 // another inside host through the outside address), protocols other than TCP, UDP and ICMP.
-import {parseCidr, inSubnet} from "./addr.js";
+import {parseCidr, inSubnet, ipToInt} from "./addr.js";
 
 const tracked = p => p.proto === "tcp" || p.proto === "udp" || (p.proto === "icmp" && (p.icmp.type === 8 || p.icmp.type === 0));
 const ports = p => p.proto === "tcp" ? [p.tcp.sport, p.tcp.dport] : p.proto === "udp" ? [p.udp.sport, p.udp.dport] : [p.icmp.id, p.icmp.id];
@@ -55,6 +65,9 @@ function timeoutOf(c) {
   return c.replied ? 432000 : 120;
 }
 
+const SIMPLE_TIMEOUT = 86400;   // idle seconds before a dynamic (non-overload) host mapping is released
+const addrOf = n => `${n >>> 24}.${(n >>> 16) & 255}.${(n >>> 8) & 255}.${n & 255}`;
+
 export class Nat {
   constructor(node, cfg) {
     this.node = node;
@@ -64,6 +77,13 @@ export class Nat {
     this.overload = ov ? {acl: ov.acl, interface: ov.interface, src: ov.src && ov.src !== "any" ? (c => ({net: c.net, mask: c.mask}))(parseCidr(String(ov.src).includes("/") ? ov.src : `${ov.src}/32`)) : null} : null;
     this.static = (cfg.static || []).map(s => ({proto: s.proto || null, inside: s.inside, outside: s.outside,
       insidePort: s.insidePort ?? null, outsidePort: s.outsidePort ?? null}));
+    this.pools = {};   // NAME -> {start, end, prefix, addrs: [ip...]}
+    for (const [name, p] of Object.entries(cfg.pools || {})) {
+      const lo = ipToInt(p.start), hi = ipToInt(p.end);
+      this.pools[name] = {start: p.start, end: p.end, prefix: p.prefix, addrs: Array.from({length: hi - lo + 1}, (_, i) => addrOf(lo + i)), misses: 0};
+    }
+    this.dynamic = (cfg.dynamic || []).map(d => ({acl: d.acl, pool: d.pool, overload: !!d.overload}));
+    this.simple = [];   // non-overload mappings: {local, global, pool, last}
     this.conns = [];
     this.hits = 0; this.misses = 0;
   }
@@ -71,11 +91,15 @@ export class Nat {
   now() { return this.node.net.time; }
   alive(c) { return !c.dead && this.now() - c.last < timeoutOf(c); }
   /** Live entries, oldest first (expired ones are dropped here). */
-  table() { this.conns = this.conns.filter(c => this.alive(c)); return this.conns; }
-  clear() { this.conns = []; }
+  table() {
+    this.conns = this.conns.filter(c => this.alive(c));
+    if (this.simple.length) this.simple = this.simple.filter(x => this.now() - x.last < SIMPLE_TIMEOUT || this.conns.some(c => c.simple === x));
+    return this.conns;
+  }
+  clear() { this.conns = []; this.simple = []; }
 
   /** Does the router answer ARP on outside interface `ifname` for this static outside address? */
-  proxies(ifname, ip) { return this.outside.has(ifname) && this.static.some(s => s.outside === ip); }
+  proxies(ifname, ip) { return this.outside.has(ifname) && (this.static.some(s => s.outside === ip) || this.dynamic.some(d => this.pools[d.pool]?.addrs.includes(ip))); }
 
   find(t) {
     for (const c of this.table()) {
@@ -89,6 +113,7 @@ export class Nat {
     // Linux kills the entry when the very first answer to the opening SYN is a reset (a refused connection leaves nothing behind).
     if (dir === "reply" && c.proto === "tcp" && !c.replied && /R/.test(p.tcp.flags)) c.dead = true;
     c.last = this.now();
+    if (c.simple) c.simple.last = c.last;
     if (dir === "reply") c.replied = true;
     if (c.proto === "tcp") { const f = p.tcp.flags; if (/R/.test(f)) c.closing = "R"; else if (/F/.test(f) && c.closing !== "R") c.closing = "F"; }
   }
@@ -140,14 +165,31 @@ export class Nat {
     const t = tuple(p);
     let to = null;
     const st = this.static.find(x => !x.proto && x.inside === p.src);
+    let simple = null;
+    const dyn = st ? null : this.dynamic.find(d => this.pools[d.pool] && this.node.acl?.checkList(d.acl, p).permit);
     if (st) to = st.outside;
+    else if (dyn) {
+      const pool = this.pools[dyn.pool];
+      if (dyn.overload) to = pool.addrs[0];
+      else {
+        this.table();
+        simple = this.simple.find(x => x.pool === dyn.pool && x.local === p.src);
+        if (!simple) {
+          const free = pool.addrs.find(a => !this.simple.some(x => x.global === a));
+          if (!free) { pool.misses++; this.node.log("nat", `${p.src}: pool ${dyn.pool} has no free address, dropped`); return null; }
+          simple = {local: p.src, global: free, pool: dyn.pool, last: this.now()}; this.simple.push(simple);
+          this.node.log("nat", `${p.src} takes ${free} from pool ${dyn.pool}`);
+        }
+        to = simple.global;
+      }
+    }
     else if (this.overload && (!this.overload.src || inSubnet(p.src, this.overload.src.net, this.overload.src.mask)) &&
       (!this.overload.acl || this.node.acl?.checkList(this.overload.acl, p).permit) &&
       (!this.overload.interface || this.overload.interface === out)) to = this.node.ifaces[out].ip;
     if (!to) return p;
     const gp = this.freePort(t, to);
     const reply = {proto: t.proto, src: t.dst, sport: t.dport, dst: to, dport: gp};
-    const c = {proto: p.proto, kind: "snat", orig: t, reply, last: this.now(), replied: false, closing: null, static: !!st};
+    const c = {proto: p.proto, kind: "snat", orig: t, reply, last: this.now(), replied: false, closing: null, static: !!st, ...(simple ? {simple} : {})};
     this.conns.push(c);
     this.node.log("nat", `new ${p.proto} flow ${t.src}:${t.sport} → ${t.dst}:${t.dport}: source becomes ${to}:${gp}`);
     return rewrite(p, reverse(reply), "src");
@@ -168,12 +210,26 @@ export class Nat {
   /** The live entries as Linux conntrack lists them: original and reply tuples (validate/nat compares them with /proc/net/nf_conntrack). */
   conntrack() { return this.table().map(c => ({proto: c.proto, orig: {...c.orig}, reply: {...c.reply}})); }
 
+  /** `show ip nat statistics`: the pools with how many of their addresses are in use, and the dynamic rules. */
+  poolStats() {
+    this.table();
+    return Object.entries(this.pools).map(([name, p]) => {
+      const rules = this.dynamic.filter(d => d.pool === name);
+      const used = new Set([...this.simple.filter(x => x.pool === name).map(x => x.global),
+        ...(rules.some(d => d.overload) ? this.conns.filter(c => c.kind === "snat" && p.addrs.includes(c.reply.dst)).map(c => c.reply.dst) : [])]);
+      return {name, start: p.start, end: p.end, prefix: p.prefix, total: p.addrs.length, allocated: used.size, misses: p.misses,
+        rules: rules.map(d => ({acl: d.acl, overload: d.overload}))};
+    });
+  }
+
   /** `show ip nat translations`: one row per live entry. */
   translations() {
     const rows = this.static.filter(s => !s.proto).map(s => ({proto: "---", insideGlobal: s.outside, insideLocal: s.inside, outsideLocal: "---", outsideGlobal: "---", static: true}));
     for (const s of this.static.filter(x => x.proto)) rows.push({proto: s.proto, insideGlobal: `${s.outside}:${s.outsidePort ?? "*"}`, insideLocal: `${s.inside}:${s.insidePort ?? "*"}`, outsideLocal: "---", outsideGlobal: "---", static: true});
     const ep = (ip, port) => `${ip}:${port}`;
-    for (const c of this.table()) {
+    const flows = this.table();
+    for (const x of this.simple) rows.push({proto: "---", insideGlobal: x.global, insideLocal: x.local, outsideLocal: "---", outsideGlobal: "---", secondsLeft: Math.max(0, Math.round(SIMPLE_TIMEOUT - (this.now() - x.last)))});
+    for (const c of flows) {
       const o = c.orig, r = c.reply;
       const left = Math.max(0, Math.round(timeoutOf(c) - (this.now() - c.last)));
       if (c.kind === "snat") rows.push({proto: c.proto, insideGlobal: ep(r.dst, r.dport), insideLocal: ep(o.src, o.sport), outsideLocal: ep(o.dst, o.dport), outsideGlobal: ep(r.src, r.sport), secondsLeft: left});

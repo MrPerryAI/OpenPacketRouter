@@ -11,6 +11,7 @@ export {analyzeCable, copperNeeds, mediaOf, CABLES, MEDIA, ENCAPSULATIONS, FIBER
 export {LineRate} from "./link.js";
 export {MODELS, modelNames, modelPorts, nodeModelPorts, modelOf, shortName, resolvePortName, autoMdixOf, ratingOf, linkSpeed} from "./models.js";
 export {LogBus, LEVELS, DEBUGS, levelNumber, levelName, loggingOf, LOGGING_DEFAULTS} from "./logbus.js";
+export {Ospf6, OSPF6_DEFAULTS} from "./ospf6.js";
 export {Clock} from "./clock.js";
 export {processing} from "./layers.js";
 export {tftpCopy, decodeTftp, describeTftp, TFTP_PORT} from "./tftp.js";

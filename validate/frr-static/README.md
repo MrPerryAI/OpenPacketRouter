@@ -8,5 +8,7 @@ cable are gone: R-ELD keeps only its connected route, R-ZME loses 172.16.20.0/24
 routes). The engine's side is its state after `setLink` (`dump_routes.mjs SPEC CABLE`).
 The routes FRR installed must carry zebra's static protocol, so a route placed by anything else cannot make the comparison pass.
 
+A second network, `static-floating.json`, adds routes with a next hop and an exit interface (`ip route PREFIX NEXTHOP IFNAME`) and floating routes (distance 150, `ip route PREFIX NEXTHOP IFNAME 150`) through a third router. The cable R1-R2 is cut and restored: the primary routes go away with their interface, the floating ones take over, and then they swap back.
+
 Run it with `validate/docker/run.sh frrstatic` (CI step "Static routes from the CLI's FRR rendering"). `results.md` and `mismatches.json`
 are written by the run; in CI a mismatch is also printed and annotated.

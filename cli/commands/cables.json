@@ -27,6 +27,10 @@
     {"modes": ["config"], "syntax": "mdix auto", "handler": "mdix.auto",
      "help": {"mdix": "Whether this device's ports adapt to the cable", "auto": "Every copper port senses the cable and swaps its pairs if need be, so a straight or a crossover cable works either way (for the whole device)"}},
     {"modes": ["config"], "syntax": "no mdix auto", "handler": "mdix.no-auto",
-     "help": {"no": "Undo a setting", "mdix": "Whether this device's ports adapt to the cable", "auto": "Ports do not adapt: the cable must be the right type (the default)"}}
+     "help": {"no": "Undo a setting", "mdix": "Whether this device's ports adapt to the cable", "auto": "Ports do not adapt: the cable must be the right type (the default)"}},
+    {"modes": ["config-if"], "kinds": ["router"], "syntax": "bandwidth KBPS", "args": {"KBPS": "uint:1-10000000"}, "handler": "line.bandwidth",
+     "help": {"bandwidth": "The speed routing protocols assume for this interface when they work out a cost (it does not limit traffic)", "KBPS": "Kilobits per second, like 64 for a 64 kb/s line"}},
+    {"modes": ["config-if"], "kinds": ["router"], "syntax": "no bandwidth", "handler": "line.no-bandwidth",
+     "help": {"no": "Undo a setting", "bandwidth": "Use the interface's real speed again (1544 for a serial line)"}}
   ]
 }

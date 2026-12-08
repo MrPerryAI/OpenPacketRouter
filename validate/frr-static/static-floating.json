@@ -1,0 +1,109 @@
+{
+ "version": 1,
+ "name": "Static routes: fully specified and floating",
+ "about": "R1 reaches the LAN behind R2 with a fully specified static route (next hop and exit interface) and a floating backup through R3 with distance 150. Cut the R1-R2 cable and the floating route takes over; R2 does the same for the way back.",
+ "nodes": [
+  {
+   "name": "H1",
+   "kind": "host",
+   "ifaces": {
+    "eth0": "10.1.0.10/24"
+   },
+   "gw": "10.1.0.1"
+  },
+  {
+   "name": "H2",
+   "kind": "host",
+   "ifaces": {
+    "eth0": "10.2.0.10/24"
+   },
+   "gw": "10.2.0.1"
+  },
+  {
+   "name": "R1",
+   "kind": "router",
+   "ifaces": {
+    "eth0": "10.1.0.1/24",
+    "eth1": "10.12.0.1/24",
+    "eth2": "10.13.0.1/24"
+   },
+   "routes": [
+    [
+     "10.2.0.0/24",
+     "10.12.0.2",
+     null,
+     "eth1"
+    ],
+    [
+     "10.2.0.0/24",
+     "10.13.0.3",
+     150,
+     "eth2"
+    ]
+   ]
+  },
+  {
+   "name": "R2",
+   "kind": "router",
+   "ifaces": {
+    "eth0": "10.12.0.2/24",
+    "eth1": "10.2.0.1/24",
+    "eth2": "10.23.0.2/24"
+   },
+   "routes": [
+    [
+     "10.1.0.0/24",
+     "10.12.0.1",
+     null,
+     "eth0"
+    ],
+    [
+     "10.1.0.0/24",
+     "10.23.0.3",
+     150,
+     "eth2"
+    ]
+   ]
+  },
+  {
+   "name": "R3",
+   "kind": "router",
+   "ifaces": {
+    "eth0": "10.13.0.3/24",
+    "eth1": "10.23.0.3/24"
+   },
+   "routes": [
+    [
+     "10.1.0.0/24",
+     "10.13.0.1"
+    ],
+    [
+     "10.2.0.0/24",
+     "10.23.0.2"
+    ]
+   ]
+  }
+ ],
+ "links": [
+  [
+   "H1:eth0",
+   "R1:eth0"
+  ],
+  [
+   "R1:eth1",
+   "R2:eth0"
+  ],
+  [
+   "R1:eth2",
+   "R3:eth0"
+  ],
+  [
+   "R2:eth2",
+   "R3:eth1"
+  ],
+  [
+   "R2:eth1",
+   "H2:eth0"
+  ]
+ ]
+}

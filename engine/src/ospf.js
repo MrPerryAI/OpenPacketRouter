@@ -4,7 +4,8 @@
 //   - A router runs OSPF on the interfaces its `networks` list names (an interface name, or a prefix that holds
 //     the interface's address). Its router ID is `routerId`, or its highest interface address.
 //   - Every interface is a broadcast network (Ethernet) or, with `interfaces.<if>.type: "point-to-point"`, a
-//     point-to-point one. Defaults: hello 10 s, dead 40 s, retransmit 5 s, priority 1, cost 10.
+//     point-to-point one. Defaults: hello 10 s, dead 40 s, retransmit 5 s, priority 1, cost from the interface bandwidth against a 100 Mb/s
+//     reference (`referenceBandwidth`; 0 keeps a fixed cost of 10).
 //   - Packets are IP protocol 89 with TTL 1. Hellos go to 224.0.0.5 (MAC 01:00:5e:00:00:05). On a broadcast
 //     network Database Description, Link State Request and direct acknowledgments are unicast to the neighbor,
 //     flooded updates go to 224.0.0.5 (from the DR and BDR) or to 224.0.0.6, the DR/BDR group (from the others);
@@ -54,7 +55,7 @@ export class Ospf {
     this.networks = (cfg.networks || []).map(x => { const m = typeof x === "object" ? x.network : x; return {m: m.includes("/") ? parseCidr(m) : m, area: typeof x === "object" && x.area !== undefined ? normArea(x.area) : AREA0}; });
     this.opts = cfg.interfaces || {};
     this.defaultOriginate = cfg.defaultOriginate;
-    this.referenceBandwidth = cfg.referenceBandwidth;
+    this.referenceBandwidth = cfg.referenceBandwidth ?? 100;   // Mb/s, as real routers (100 unless set): Fast and Gigabit Ethernet cost 1, a 1.544 Mb/s serial line 65. 0 keeps the old fixed cost of 10 on every interface (the validation networks use it)
     this.passive = new Set(cfg.passive || []);
     // ranges: [{area, network: "10.1.0.0/16", notAdvertise?}]: an ABR summarizes the intra-area routes of `area` inside the prefix as one summary LSA (12.4.3)
     this.ranges = (cfg.ranges || []).map(r => { const c = parseCidr(r.network); return {area: normArea(r.area), net: c.net, mask: c.mask, notAdvertise: !!r.notAdvertise}; });
@@ -120,7 +121,9 @@ export class Ospf {
   _ifUp(ifname) {
     const a = this.node.ifaces[ifname], o = this.opts[ifname] || {};
     const parent = a.parent ? this.node.ifaces[a.parent] : a;
-    const bandwidth = a.serial ? (a.link?.serial?.clockRate ?? a.serial.clockRate ?? 1544000) / 1e6 : parent.ethernet?.speed ?? 1000;
+    // Mb/s: the `bandwidth` setting, else 1.544 for a serial line (as real routers: the clock rate does not matter) or the Ethernet speed
+    const kbps = this.node.bandwidth?.[ifname] ?? this.node.bandwidth?.[a.parent];
+    const bandwidth = kbps ? kbps / 1000 : a.serial ? 1.544 : parent.ethernet?.speed ?? 1000;
     const cost = this.referenceBandwidth ? Math.min(65535, Math.max(1, Math.round(this.referenceBandwidth / bandwidth))) : OSPF_DEFAULTS.cost;
     const i = {name: ifname, area: this.areaOf(ifname), ip: a.ip, mask: intToIp(a.mask), net: a.net, prefix: a.prefix, type: o.type || (a.serial ? "point-to-point" : "broadcast"),   // a serial line is point-to-point (cable.js)
       priority: o.priority ?? OSPF_DEFAULTS.priority, cost: o.cost ?? cost,

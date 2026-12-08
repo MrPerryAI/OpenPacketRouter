@@ -26,8 +26,8 @@ interface eth1
 !
 interface eth2
  ip address 10.13.0.1 255.255.255.0
- speed 100
  bandwidth 10000
+ speed 100
 !
 router eigrp 10
  eigrp router-id 1.1.1.1

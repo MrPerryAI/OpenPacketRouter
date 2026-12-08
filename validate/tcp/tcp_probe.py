@@ -36,6 +36,26 @@ c = socket.socket(); c.settimeout(timeout)
 try:
     c.connect((dst, port)); got = b""
     path = os.environ.get("OPR_HTTP_PATH")
+    dialog = os.environ.get("OPR_DIALOG")
+    if dialog is not None:      # a line protocol: read each answer line, send the next command, QUIT last
+        c.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        lines, replies, rx = json.loads(dialog) + ["QUIT"], [], b""
+        while True:
+            d = c.recv(65535)
+            if not d: break
+            c.setsockopt(socket.IPPROTO_TCP, socket.TCP_QUICKACK, 1)
+            rx += d
+            while b"\r\n" in rx:
+                reply, rx = rx.split(b"\r\n", 1); replies.append(reply.decode())
+                if lines: c.sendall(lines.pop(0).encode() + b"\r\n")
+            if replies and replies[-1] == "+OK bye": break
+        if c.recv(1) or not replies or replies[-1] != "+OK bye" or lines or rx:
+            raise RuntimeError("Incomplete dialog")
+        c.setsockopt(socket.IPPROTO_TCP, socket.TCP_QUICKACK, 1)
+        c.close()
+        out = {"ok": True, "from": dst, "replies": replies}
+        time.sleep(0.8); stop.set(); th.join(); out["wire"] = wire; out["times_s"] = times; out["win"] = []
+        print(json.dumps(out)); sys.exit(0)
     c.sendall(f"GET {path} HTTP/1.0\r\nHost: {dst}\r\n\r\n".encode() if path else b"x" * size)
     if discard: time.sleep(pause)
     while path and True:             # HTTP: read until the server closes

@@ -1,0 +1,18 @@
+{
+  "name": "IPv6 on a Layer 3 switch",
+  "nodes": [
+    {"name": "A", "kind": "host", "ifaces6": {"eth0": "2001:db8:10::a/64"}, "gw6": "2001:db8:10::1"},
+    {"name": "B", "kind": "host", "ifaces6": {"eth0": "2001:db8:10::b/64"}, "gw6": "2001:db8:10::1"},
+    {"name": "SW", "kind": "switch", "vlans": {"p1": {"access": 10}, "p2": {"access": 10}},
+     "ifaces6": {"vlan10": "2001:db8:10::1/64", "p3": "2001:db8:20::1/64"},
+     "acl6": {
+       "lists": {
+         "LAN": [{"action": "deny", "src": "2001:db8:10::b", "dst": "2001:db8:20::/64", "seq": 5}, {"action": "permit"}],
+         "UPLINK": [{"action": "permit", "proto": "icmp6", "icmpType": 128, "dst": "2001:db8:20::c"}]
+       },
+       "bind": {"vlan10": {"in": "LAN"}, "p3": {"out": "UPLINK"}}
+     }},
+    {"name": "C", "kind": "host", "ifaces6": {"eth0": "2001:db8:20::c/64"}, "gw6": "2001:db8:20::1"}
+  ],
+  "links": [["A:eth0", "SW:p1"], ["B:eth0", "SW:p2"], ["SW:p3", "C:eth0"]]
+}

@@ -31,7 +31,7 @@ ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT / "validate" / "l3"))
 import run_kernel_l3 as l3  # noqa: E402
 
-SPECS = ["ospf-p2p", "ospf-timers", "ospf-lan", "ospf-priority", "ospf-mixed", "ospf-areas", "ospf-redist", "ospf-ranges"]
+SPECS = ["ospf-p2p", "ospf-defaultcost", "ospf-timers", "ospf-lan", "ospf-priority", "ospf-mixed", "ospf-areas", "ospf-redist", "ospf-ranges"]
 FRR = "/usr/lib/frr"
 DEFAULTS = {"type": "broadcast", "priority": 1, "cost": 10, "hello": 10, "retransmit": 5}
 PTYPES = {1: "hello", 2: "dd", 3: "lsr", 4: "lsu", 5: "ack"}
@@ -116,14 +116,14 @@ class OspfNet(l3.KernelNet):
             conf += [f"interface {ifn}", f" ip ospf network {'point-to-point' if c['type'] == 'point-to-point' else 'broadcast'}",
                      f" ip ospf hello-interval {hello}", f" ip ospf dead-interval {dead}",
                      f" ip ospf priority {c['priority']}", f" ip ospf retransmit-interval {c['retransmit']}"]
-            if not o.get("referenceBandwidth") or "cost" in ifc.get(ifn, {}):
+            if not o.get("referenceBandwidth", 100) or "cost" in ifc.get(ifn, {}):   # absent: the 100 Mb/s default; 0: a fixed cost
                 conf.append(f" ip ospf cost {c['cost']}")
             else:
                 bandwidth = n.get("ethernet", {}).get(ifn, {}).get("speed", 1000)
                 zebra += [f"interface {ifn}", f" bandwidth {bandwidth}", "!"]
             conf.append("!")
         conf += ["router ospf"]
-        if o.get("referenceBandwidth"): conf.append(f" auto-cost reference-bandwidth {o['referenceBandwidth']}")
+        if o.get("referenceBandwidth", 100): conf.append(f" auto-cost reference-bandwidth {o.get('referenceBandwidth', 100)}")
         if o.get("defaultOriginate"):
             conf.append(" default-information originate" + (" always" if o["defaultOriginate"] == "always" else ""))
         if o.get("routerId"): conf += [f" ospf router-id {o['routerId']}"]
