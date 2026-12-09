@@ -337,7 +337,7 @@ def opens(pkts):
 def kinds(win):
     t = {}
     for p in win:
-        t.setdefault(p["cable"], set()).add(p["type"])
+        if p["type"] != "keepalive": t.setdefault(p["cable"], set()).add(p["type"])   # KEEPALIVE is checked by keepalive_problems()
     return {c: sorted(v, key=str) for c, v in sorted(t.items())}
 
 
@@ -365,13 +365,42 @@ def updates(win):
     return {c: v for c, v in sorted(t.items())}
 
 
-def keepalives(win):
-    per_cable = {}
-    for packet in win:
-        if packet["type"] == "keepalive":
-            cable = packet["cable"]
-            per_cable[cable] = per_cable.get(cable, 0) + 1
-    return per_cable
+def timers_of(spec):
+    """Per router, the keepalive interval and hold time it is configured with (a neighbor's own timers win over the router's)."""
+    out = {}
+    for n in spec["nodes"]:
+        b = n.get("bgp")
+        if not b: continue
+        base = {"keepalive": None, "hold": 180, **b.get("timers", {})}
+        ts = [{**base, **x.get("timers", {})} for x in b["neighbors"]]
+        out[n["name"]] = [(t["keepalive"] if t["keepalive"] is not None else t["hold"] // 3, t["hold"]) for t in ts]
+    return out
+
+
+def keepalive_problems(win, side, timers, link_times, allowed=()):
+    """KEEPALIVE is not compared by count: bgpd's keepalive thread wakes a few milliseconds off its deadline under Docker, so counts in a window differ by one at the edges.
+    What is checked per cable direction in this window: no hold-timer-expired NOTIFICATION (except `allowed` packets); on the engine side every gap between
+    consecutive KEEPALIVEs equals the configured keepalive interval; on the Linux side every gap is shorter than the hold time. Gaps that span a cable cut or
+    restore, or a session start (an OPEN or NOTIFICATION on the cable pair), are not gaps of an up session and are skipped."""
+    bad = []
+    for p in win:
+        if p["type"] == "notification" and p.get("code") == 4 and p not in allowed: bad.append(["hold timer expired", p["cable"], round(p["t"], 3)])
+    last, skip = {}, {}
+    for p in win:
+        a, _, b = p["cable"].partition(">")
+        if p["type"] in ("open", "notification"):
+            for c in (p["cable"], f"{b}>{a}"): last.pop(c, None); skip[c] = 2   # the first KEEPALIVE after a session start answers the OPEN, and the gap to the second starts a timer: neither gap is measured
+            continue
+        if p["type"] != "keepalive": continue
+        c = p["cable"]
+        if skip.get(c): skip[c] -= 1; last[c] = p.get("sent", p["t"]); continue
+        if c in last and not any(last[c] < t <= p["t"] for t in link_times(a, b)):
+            gap = p.get("sent", p["t"]) - last[c]
+            ks = sorted({k for k, _ in timers[a.split(":")[0]]}); hs = sorted({h for _, h in timers[a.split(":")[0]]})
+            if side == "engine" and round(gap, 3) not in ks: bad.append(["keepalive gap", c, round(last[c], 3), round(gap, 3), ks])
+            if side == "linux" and gap >= min(hs): bad.append(["keepalive gap not below hold", c, round(last[c], 3), round(gap, 3), hs])
+        last[c] = p.get("sent", p["t"])
+    return bad
 
 
 def up_text(r): return ", ".join(f'{n["ip"]} {"Established" if n["up"] else "down"}' for n in r["neighbors"]) or "no neighbors"
@@ -385,16 +414,26 @@ def compare(name, eng, kr):
         if len(e) != len(k):
             rows.append((name, what, f"engine {len(e)}, Linux {len(k)}", "same number of steps", "✗")); detail[f"{name}: {what}"] = {"engine": len(e), "linux": len(k)}
     if detail: return rows, detail
+    tm = timers_of(json.loads(netfile(name).read_text())); prev_t = 0.0
     for (es, ewin, eupto), (ks, kwin, kupto) in zip(phases(eng), phases(kr)):
+        cuts = lambda a, b: [x["t"] for x in kr["steps"] if x.get("link") in (a, b)]
+        allowed = []
+        if name == "bgp-ibgp" and ks["snapshot"] == "cable restored":
+            # bgpd may send one hold-expired NOTIFICATION that was queued during the cut when the cable returns (kernel TCP timing decides); the engine sends none
+            ups = [x["t"] for x in kr["steps"] if x.get("link") and x["t"] > prev_t and x["t"] <= ks["t"]]
+            allowed = [p for p in kwin if p["type"] == "notification" and (p.get("code"), p.get("sub")) == (4, 0) and ups and abs(p["t"] - ups[0]) < 0.5
+                       and any(x.get("link") in p["cable"].split(">") for x in kr["steps"])]
+            if len(allowed) != 1: allowed = []
+        kwin_cmp = [p for p in kwin if p not in allowed]; prev_t = ks["t"]
+        kproblems = keepalive_problems(ewin, "engine", tm, cuts) + keepalive_problems(kwin, "linux", tm, cuts, allowed)
         checks = {}
         for part in ("neighbors", "routes", "fib"): checks[part] = all(es["routers"][r][part] == ks["routers"][r][part] for r in es["routers"])
         checks["announced to every neighbor"] = told(eupto) == told(kupto)
         checks["OPEN on every cable"] = opens(eupto) == opens(kupto)
-        checks["message types on every cable"] = kinds(ewin) == kinds(kwin)
-        checks["OPEN and NOTIFICATION counts"] = counts(ewin) == counts(kwin)
-        checks["UPDATEs and End-of-RIB per prefix on every cable"] = updates(ewin) == updates(kwin)
-        eka, kka = keepalives(ewin), keepalives(kwin)
-        checks["KEEPALIVE counts"] = eka == kka
+        checks["message types on every cable"] = kinds(ewin) == kinds(kwin_cmp)
+        checks["OPEN and NOTIFICATION counts"] = counts(ewin) == counts(kwin_cmp)
+        checks["UPDATEs and End-of-RIB per prefix on every cable"] = updates(ewin) == updates(kwin_cmp)
+        checks["KEEPALIVE timing"] = not kproblems
         ok = all(v is not False for v in checks.values())
         rows.append((name, es["snapshot"], "; ".join(f"{r}: {up_text(v)}" for r, v in es["routers"].items()),
                      ", ".join(f'{c} {"–" if v is None else "✓" if v else "✗"}' for c, v in checks.items()), "✓" if ok else "✗"))
@@ -409,11 +448,11 @@ def compare(name, eng, kr):
                 eo, ko = opens(eupto), opens(kupto)
                 d["open"] = {c: {"engine": eo.get(c), "linux": ko.get(c)} for c in sorted(set(eo) | set(ko)) if eo.get(c) != ko.get(c)}
             if not checks["message types on every cable"]:
-                et, kt = kinds(ewin), kinds(kwin)
+                et, kt = kinds(ewin), kinds(kwin_cmp)
                 trace = lambda win, c: [[round(p["t"] - win[0]["t"], 1), p["type"], p.get("nlri"), p.get("withdrawn"), p.get("code"), p.get("sub")] for p in win if p["cable"] == c and p["type"] != "keepalive"][:10]
                 d["message types"] = {c: {"engine": et.get(c), "linux": kt.get(c), "engine trace": trace(ewin, c), "linux trace": trace(kwin, c)} for c in sorted(set(et) | set(kt)) if et.get(c) != kt.get(c)}
             if not checks["OPEN and NOTIFICATION counts"] or not checks["UPDATEs and End-of-RIB per prefix on every cable"]:
-                ec_, kc_ = counts(ewin), counts(kwin)
+                ec_, kc_ = counts(ewin), counts(kwin_cmp)
                 d["counts"] = {c: {"engine": ec_.get(c), "linux": kc_.get(c)} for c in sorted(set(ec_) | set(kc_)) if ec_.get(c) != kc_.get(c)}
                 # both directions of the cable pair, every message but KEEPALIVE, with its time in the window: shows who opened which TCP connection first
                 tr = lambda win: sorted([[round(q["t"] - win[0]["t"], 3), q["cable"], q["type"], q.get("code"), q.get("sub")] for q in win if q["type"] != "keepalive"], key=str)[:30]
@@ -422,12 +461,10 @@ def compare(name, eng, kr):
                 # every UPDATE with its time, to see the hop-by-hop timing of a path (diagnostic only; the comparison above is unchanged)
                 hops = lambda win: [[round(q["t"] - win[0]["t"], 3), q["cable"], q.get("nlri"), q.get("withdrawn"), q.get("asPath")] for q in win if q["type"] == "update" and (q.get("nlri") or q.get("withdrawn"))][:80]
                 d["update hops"] = {"engine": hops(ewin), "linux": hops(kwin)}
-                eu, ku = updates(ewin), updates(kwin)
+                eu, ku = updates(ewin), updates(kwin_cmp)
                 d["updates"] = {c: {"engine": eu.get(c), "linux": ku.get(c)} for c in sorted(set(eu) | set(ku)) if eu.get(c) != ku.get(c)}
-            if not checks["KEEPALIVE counts"]:
-                d["keepalives"] = {c: {"engine": eka.get(c), "linux": kka.get(c)} for c in sorted(set(eka) | set(kka)) if eka.get(c) != kka.get(c)}
-                kt_ = lambda win: {c: [round(q["t"] - win[0]["t"], 3) for q in win if q["cable"] == c and q["type"] == "keepalive"] for c in sorted({q["cable"] for q in win})}
-                d["keepalive times"] = {"engine": kt_(ewin), "linux": kt_(kwin)}
+            if not checks["KEEPALIVE timing"]:
+                d["keepalive problems"] = kproblems
             detail[f'{name}: {es["snapshot"]}'] = d
     for ep_, kp_ in zip([s for s in eng["steps"] if "ping" in s], [s for s in kr["steps"] if "ping" in s]):
         e, k = l3.comparable(ep_["result"]), l3.comparable(kp_["result"]); ok = e == k

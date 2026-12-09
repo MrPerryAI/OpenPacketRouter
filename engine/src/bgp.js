@@ -147,7 +147,7 @@ export class Bgp {
     if (!p.cur && !p.cands.length && p.state !== "Established") { this._setState(p, "Active"); this._retry(p, p.t.connect); }
   }
   _openOn(p, c) { if (c.sent) return; c.sent = true; this._sendOn(p, c, {type: "open", as: this.asn, hold: p.t.hold, routerId: this.routerId()}); if (p.state !== "OpenConfirm") this._setState(p, "OpenSent"); }
-  _sendOn(p, c, m) { if (!c || !c.conn) return; this.log("bgp", `to ${p.ip}: ${m.type}${m.nlri && m.nlri.length ? " " + m.nlri.join(",") : ""}${m.withdrawn && m.withdrawn.length ? " withdraw " + m.withdrawn.join(",") : ""}`); tcpWrite(c.conn, MSG_LEN(m), {bgp: m}); }
+  _sendOn(p, c, m) { if (!c || !c.conn) return; this.log("bgp", `to ${p.ip}: ${m.type}${m.nlri && m.nlri.length ? " " + m.nlri.join(",") : ""}${m.withdrawn && m.withdrawn.length ? " withdraw " + m.withdrawn.join(",") : ""}`); m.sentAt = this.net.time; tcpWrite(c.conn, MSG_LEN(m), {bgp: m}); }
   _send(p, m) { this._sendOn(p, p.cur, m); }
   _recv(p, c, m) {
     this.log("bgp", `from ${p.ip}: ${m.type}`);
@@ -201,15 +201,14 @@ export class Bgp {
     p.keepaliveAt = this.net.time + p.keepalive;
     this._scheduleKeepalives();
   }
-  // FRR 8.4 wakes one keepalive worker per router at the earliest deadline.
-  // On that wake it also sends for peers whose deadlines are less than 100 ms away.
+  // One timer per router wakes at the earliest keepalive deadline and sends for the peers due then; every peer's keepalives are exactly one keepalive interval apart.
   _scheduleKeepalives() {
     this.keepaliveTimer = this._off(this.keepaliveTimer);
     const due = Math.min(...[...this.peers.values()].map(p => p.keepaliveAt ?? Infinity));
     if (!Number.isFinite(due)) return;
     this.keepaliveTimer = this._after(due - this.net.time, () => {
       for (const p of this.peers.values()) {
-        if (p.keepaliveAt == null || p.keepaliveAt >= this.net.time + 0.1) continue;
+        if (p.keepaliveAt == null || p.keepaliveAt > this.net.time + 1e-9) continue;
         this._send(p, {type: "keepalive"});
         p.keepaliveAt = this.net.time + p.keepalive;
       }
