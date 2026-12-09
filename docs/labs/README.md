@@ -75,6 +75,10 @@ These labs are also listed by task in [task-coverage.md](task-coverage.md).
 | [Restore a branch office WAN link](net-04-fix-wan-faults.md) | Troubleshooting |
 | [Manage two routers with Telnet and SSH](net-05-telnet-and-ssh.md) | Remote management |
 | [Predict the path from the routing table](net-06-routing-table-and-path.md) | Routing tables |
+| [Stop a rogue DHCP server and a false gateway claim](net-07-rogue-dhcp-and-arp.md) | Network attacks and defences |
+| [Limit how many MAC addresses a port may use](net-08-mac-flooding.md) | Network attacks and defences |
+| [Share files peer to peer and from a server](net-09-peer-and-client-server.md) | Logical topologies |
+| [Find each layer of the OSI model in one request](net-10-osi-layers.md) | Network models |
 
 <!-- ccna-labs:end -->
 

@@ -419,6 +419,67 @@
    "project": "net-06-routing-table-and-path/net-06-routing-table-and-path.opr"
   },
   {
+   "id": "net-07-rogue-dhcp-and-arp",
+   "name": "Stop a rogue DHCP server and a false gateway claim",
+   "about": "A new PC is plugged into a switch that has two DHCP servers and a device claiming the router's address. Switch features block both.",
+   "group": "NET: Network attacks and defences",
+   "tasks": [
+    "tcpip-vulnerabilities",
+    "device-security",
+    "addressing-schemes"
+   ],
+   "spec": "net-07-rogue-dhcp-and-arp/spec.json",
+   "actions": "net-07-rogue-dhcp-and-arp/actions.json",
+   "readme": "net-07-rogue-dhcp-and-arp/README.md",
+   "project": "net-07-rogue-dhcp-and-arp/net-07-rogue-dhcp-and-arp.opr"
+  },
+  {
+   "id": "net-08-mac-flooding",
+   "name": "Limit how many MAC addresses a port may use",
+   "about": "Four PCs sit behind one access port of a switch. Port security keeps that port from filling the switch's address table.",
+   "group": "NET: Network attacks and defences",
+   "tasks": [
+    "tcpip-vulnerabilities",
+    "device-security",
+    "switch-features"
+   ],
+   "spec": "net-08-mac-flooding/spec.json",
+   "actions": "net-08-mac-flooding/actions.json",
+   "readme": "net-08-mac-flooding/README.md",
+   "project": "net-08-mac-flooding/net-08-mac-flooding.opr"
+  },
+  {
+   "id": "net-09-peer-and-client-server",
+   "name": "Share files peer to peer and from a server",
+   "about": "Serve one file from a PC and another from a server on the same star-shaped network, and see how the two logical designs differ.",
+   "group": "NET: Logical topologies",
+   "tasks": [
+    "logical-topologies",
+    "physical-topologies",
+    "tcpip-suite"
+   ],
+   "spec": "net-09-peer-and-client-server/spec.json",
+   "actions": "net-09-peer-and-client-server/actions.json",
+   "readme": "net-09-peer-and-client-server/README.md",
+   "project": "net-09-peer-and-client-server/net-09-peer-and-client-server.opr"
+  },
+  {
+   "id": "net-10-osi-layers",
+   "name": "Find each layer of the OSI model in one request",
+   "about": "Send one request across a switch and a router and find the evidence for each layer, in Simulation mode and on the command line.",
+   "group": "NET: Network models",
+   "tasks": [
+    "osi-tcpip-layers",
+    "tcpip-suite",
+    "well-known-ports",
+    "cli-tools"
+   ],
+   "spec": "net-10-osi-layers/spec.json",
+   "actions": "net-10-osi-layers/actions.json",
+   "readme": "net-10-osi-layers/README.md",
+   "project": "net-10-osi-layers/net-10-osi-layers.opr"
+  },
+  {
    "id": "srwe-01-switch-basics",
    "name": "Set up a switch for remote management",
    "about": "Configure switch ports and verify that the switch answers a PC on another subnet.",

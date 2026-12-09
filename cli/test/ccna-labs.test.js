@@ -10,8 +10,6 @@ import {validateSpec} from "../../engine/src/spec.js";
 
 const defs = await loadDefs();
 const taskList = loadTasks();
-// Sim tasks that no lab teaches yet. Shrink this list; it must end up empty.
-const SIM_WITHOUT_LAB = new Set(["logical-topologies", "connectivity-faults", "wan-faults"]);
 const ALLOWED_START_KEYS = new Set(["name", "kind", "model"]);
 
 test("the lab set covers all three courses", () => {
@@ -31,7 +29,7 @@ test("the task list is well formed and every lab names real tasks", () => {
 
 test("every sim task has a lab", () => {
   const without = taskList.tasks.filter(t => t.scope === "sim" && !defs.some(d => d.covers.includes(t.slug))).map(t => t.slug);
-  assert.deepEqual(without.filter(s => !SIM_WITHOUT_LAB.has(s)), [], "sim tasks with no lab");
+  assert.deepEqual(without, [], "sim tasks with no lab");
 });
 
 for (const def of defs) {

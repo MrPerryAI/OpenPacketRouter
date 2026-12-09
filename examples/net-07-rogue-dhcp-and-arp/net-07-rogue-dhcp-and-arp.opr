@@ -1,0 +1,177 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Stop a rogue DHCP server and a false gateway claim",
+    "about": "A new PC is plugged into a switch that has two DHCP servers and a device claiming the router's address. Switch features block both.",
+    "nodes": [
+      {
+        "name": "SW1",
+        "kind": "switch",
+        "hostname": "Switch",
+        "model": "S8",
+        "vlans": {
+          "FastEthernet0/1": {
+            "mode": "access",
+            "access": 90
+          },
+          "FastEthernet0/2": {
+            "mode": "access",
+            "access": 90
+          },
+          "FastEthernet0/3": {
+            "mode": "access",
+            "access": 90
+          },
+          "GigabitEthernet0/1": {
+            "mode": "access",
+            "access": 90
+          }
+        },
+        "vlanDb": {
+          "90": {}
+        },
+        "stp": {
+          "mode": "pvst"
+        },
+        "startupConfig": {
+          "node": {
+            "name": "SW1",
+            "kind": "switch",
+            "model": "S8",
+            "hostname": "Switch",
+            "stp": {
+              "mode": "pvst"
+            },
+            "vlanDb": {}
+          }
+        }
+      },
+      {
+        "name": "R1",
+        "kind": "router",
+        "hostname": "Router",
+        "model": "R2",
+        "shutdown": [
+          "GigabitEthernet0/1",
+          "Serial0/1/0",
+          "Serial0/1/1"
+        ],
+        "ifaces": {
+          "GigabitEthernet0/0": "10.90.9.1/24"
+        },
+        "services": {
+          "dhcp": {
+            "name": "REAL",
+            "range": [
+              "10.90.9.100",
+              "10.90.9.109"
+            ],
+            "router": "10.90.9.1"
+          }
+        },
+        "startupConfig": {
+          "node": {
+            "name": "R1",
+            "kind": "router",
+            "model": "R2",
+            "hostname": "Router",
+            "shutdown": [
+              "GigabitEthernet0/0",
+              "GigabitEthernet0/1",
+              "Serial0/1/0",
+              "Serial0/1/1"
+            ]
+          }
+        }
+      },
+      {
+        "name": "ROGUE",
+        "kind": "server",
+        "model": "SERVER",
+        "ifaces": {
+          "GigabitEthernet0": "10.90.9.66/24"
+        },
+        "services": {
+          "dhcp": {
+            "name": "FAKE",
+            "range": [
+              "10.90.9.200",
+              "10.90.9.209"
+            ],
+            "router": "10.90.9.66"
+          }
+        },
+        "startupConfig": {
+          "node": {
+            "name": "ROGUE",
+            "kind": "server",
+            "model": "SERVER"
+          }
+        }
+      },
+      {
+        "name": "SPOOF",
+        "kind": "host",
+        "model": "PC",
+        "ifaces": {
+          "FastEthernet0": "10.90.9.1/24"
+        },
+        "startupConfig": {
+          "node": {
+            "name": "SPOOF",
+            "kind": "host",
+            "model": "PC"
+          }
+        }
+      },
+      {
+        "name": "VICTIM",
+        "kind": "host",
+        "model": "PC"
+      }
+    ],
+    "links": [
+      [
+        "R1:GigabitEthernet0/0",
+        "SW1:GigabitEthernet0/1"
+      ],
+      [
+        "ROGUE:GigabitEthernet0",
+        "SW1:FastEthernet0/2"
+      ],
+      [
+        "SPOOF:FastEthernet0",
+        "SW1:FastEthernet0/3"
+      ],
+      [
+        "VICTIM:FastEthernet0",
+        "SW1:FastEthernet0/1"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "SW1": {
+      "x": 450,
+      "y": 292
+    },
+    "R1": {
+      "x": 450,
+      "y": 478
+    },
+    "ROGUE": {
+      "x": 664,
+      "y": 279
+    },
+    "SPOOF": {
+      "x": 450,
+      "y": 82
+    },
+    "VICTIM": {
+      "x": 236,
+      "y": 279
+    }
+  }
+}

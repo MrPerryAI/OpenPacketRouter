@@ -1,0 +1,68 @@
+{
+ "version": 1,
+ "name": "Limit how many MAC addresses a port may use",
+ "about": "Four PCs sit behind one access port of a switch. Port security keeps that port from filling the switch's address table.",
+ "nodes": [
+  {
+   "name": "SW1",
+   "kind": "switch",
+   "model": "S8"
+  },
+  {
+   "name": "MINI",
+   "kind": "switch",
+   "model": "S8"
+  },
+  {
+   "name": "FLOOD1",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "FLOOD2",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "FLOOD3",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "FLOOD4",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "SRV",
+   "kind": "server",
+   "model": "SERVER"
+  }
+ ],
+ "links": [
+  [
+   "MINI:GigabitEthernet0/1",
+   "SW1:FastEthernet0/1"
+  ],
+  [
+   "FLOOD1:FastEthernet0",
+   "MINI:FastEthernet0/1"
+  ],
+  [
+   "FLOOD2:FastEthernet0",
+   "MINI:FastEthernet0/2"
+  ],
+  [
+   "FLOOD3:FastEthernet0",
+   "MINI:FastEthernet0/3"
+  ],
+  [
+   "FLOOD4:FastEthernet0",
+   "MINI:FastEthernet0/4"
+  ],
+  [
+   "SRV:GigabitEthernet0",
+   "SW1:FastEthernet0/2"
+  ]
+ ]
+}

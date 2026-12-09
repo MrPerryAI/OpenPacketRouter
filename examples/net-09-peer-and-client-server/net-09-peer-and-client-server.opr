@@ -1,0 +1,77 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Share files peer to peer and from a server",
+    "about": "Serve one file from a PC and another from a server on the same star-shaped network, and see how the two logical designs differ.",
+    "nodes": [
+      {
+        "name": "SW1",
+        "kind": "switch",
+        "model": "S8"
+      },
+      {
+        "name": "ANA",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "BEN",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "CARA",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "SRV",
+        "kind": "server",
+        "model": "SERVER"
+      }
+    ],
+    "links": [
+      [
+        "ANA:FastEthernet0",
+        "SW1:FastEthernet0/1"
+      ],
+      [
+        "BEN:FastEthernet0",
+        "SW1:FastEthernet0/2"
+      ],
+      [
+        "CARA:FastEthernet0",
+        "SW1:FastEthernet0/3"
+      ],
+      [
+        "SRV:GigabitEthernet0",
+        "SW1:FastEthernet0/4"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "SW1": {
+      "x": 450,
+      "y": 280
+    },
+    "ANA": {
+      "x": 601,
+      "y": 129
+    },
+    "BEN": {
+      "x": 601,
+      "y": 431
+    },
+    "CARA": {
+      "x": 299,
+      "y": 431
+    },
+    "SRV": {
+      "x": 299,
+      "y": 129
+    }
+  }
+}
