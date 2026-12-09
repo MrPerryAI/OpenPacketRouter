@@ -184,3 +184,12 @@ test("shape, delay and loss on a subinterface or an SVI are refused and say wher
   const sw = config(engineBackend(lab("l3-switch")), "SW1");
   sw.exec("interface vlan10"); assert.match(sw.exec("delay 5").output, /^% vlan10 is a logical interface/);
 });
+
+test("FRR rendering gives zebra each OSPF interface's bandwidth unless the cost is fixed", () => {
+  const spec = (ospf, bandwidth) => ({nodes: [{name: "R", kind: "router", ifaces: {lan: "10.0.1.1/24"}, ospf: {routerId: "1.1.1.1", networks: ["10.0.0.0/8"], ...ospf}, ...(bandwidth ? {bandwidth} : {})}], links: []});
+  const frr = (ospf, bandwidth) => frrConfig(engineBackend(spec(ospf, bandwidth)).getConfig("R"));
+  assert.match(frr({}), /interface lan[\s\S]*? bandwidth 100000\n/);              // no reference set: the 100 Mb/s default still needs a link speed
+  assert.match(frr({referenceBandwidth: 10000}), / bandwidth 100000\n/);
+  assert.doesNotMatch(frr({referenceBandwidth: 0}), / bandwidth /);            // fixed cost: no bandwidth involved
+  assert.match(frr({}, {lan: 64}), / bandwidth 64\n/);                      // the bandwidth setting wins; kbit/s in FRR too
+});

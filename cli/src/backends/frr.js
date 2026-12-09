@@ -25,6 +25,7 @@ const RIP_SPLIT = {simple: " ip rip split-horizon", poisoned: " ip rip split-hor
 
 export function frrConfig(model, {ports = Object.keys(M.interfaces(model))} = {}) {
   const out = [`hostname ${M.hostname(model)}`, "!"];
+  // zebra's `bandwidth` is in kbit/s and accepts at most 100000; ospfd with a 100 Mb/s reference costs every link at or above that rate 1, as the engine does
   const og = M.ospf(model), reference = og?.global.config["openpacketrouter:reference-bandwidth"];
   const ospfNets = (og?.["openpacketrouter:networks"] || []).map(e => typeof e === "string" ? {network: e} : e);
   const prefixCovers = (prefix, ip) => {
@@ -46,7 +47,7 @@ export function frrConfig(model, {ports = Object.keys(M.interfaces(model))} = {}
       const match = ospfNets.find(e => e.network === p || prefixCovers(e.network, a.ip));
       return match ? [" ip ospf area " + (match.area ?? 0) + " " + a.ip] : [];
     }) : [];
-    out.push(`interface ${p}`, ...addrs.map(a => ` ip address ${a.ip}/${a.prefixLength}`), ...addrs6.map(a => ` ipv6 address ${a.ip}/${a.prefixLength}`), ...(ifc.config.enabled === false ? [" shutdown"] : []), ...(reference && addrs.length ? [" bandwidth " + (ifc["openpacketrouter:ethernet"]?.speed ?? 1000)] : []), ...ospfIfLines(oi), ...areas, ...(rip && rip.splitHorizon && RIP_SPLIT[rip.splitHorizon] ? [RIP_SPLIT[rip.splitHorizon]] : []), ...(ripng && addrs6.length && ripng.splitHorizon && RIPNG_SPLIT[ripng.splitHorizon] ? [RIPNG_SPLIT[ripng.splitHorizon]] : []), "exit", "!");
+    out.push(`interface ${p}`, ...addrs.map(a => ` ip address ${a.ip}/${a.prefixLength}`), ...addrs6.map(a => ` ipv6 address ${a.ip}/${a.prefixLength}`), ...(ifc.config.enabled === false ? [" shutdown"] : []), ...(og && reference !== 0 && oi?.config.metric === undefined && addrs.length ? [" bandwidth " + Math.min(100000, ifc["openpacketrouter:bandwidth"] ?? (ifc["openpacketrouter:ethernet"]?.speed ?? 1000) * 1000)] : []), ...ospfIfLines(oi), ...areas, ...(rip && rip.splitHorizon && RIP_SPLIT[rip.splitHorizon] ? [RIP_SPLIT[rip.splitHorizon]] : []), ...(ripng && addrs6.length && ripng.splitHorizon && RIPNG_SPLIT[ripng.splitHorizon] ? [RIPNG_SPLIT[ripng.splitHorizon]] : []), "exit", "!");
   }
   for (const r of M.staticList(model)) out.push(`ip route ${r.prefix} ${r.nextHop}${r.interface !== undefined ? " " + r.interface : ""}${r.distance !== undefined ? " " + r.distance : ""}`);
   for (const r of M.staticList6(model)) out.push(`ipv6 route ${r.prefix} ${r.nextHop}`);
