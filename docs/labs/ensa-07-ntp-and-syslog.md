@@ -4,6 +4,10 @@
 
 Verify that a routed client can query the time server and that the server receives timestamped link events from the router.
 
+Task list:
+
+- Conduct network monitoring to identify performance and connectivity issues, such as packet sniffers, connectivity software, load testing, throughput testers, system logs, history logs, and event logs.
+
 ## The network
 
 A maintenance team uses one server for time queries and event logs. The server and a technician's PC plug into different ports on the site router, so the technician reaches the server across a routed link.

@@ -4,6 +4,7 @@ export default {
   id: "ensa-13-ebgp-basics",
   course: "ENSA",
   topic: "WAN routing",
+  covers: ["routing-protocols", "routing-tables-paths", "wan-technologies"],
   title: "Exchange routes between two networks with eBGP",
   about: "Configure an eBGP session and advertise a LAN from each side.",
   minutes: 20,

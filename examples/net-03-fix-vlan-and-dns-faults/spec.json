@@ -1,0 +1,107 @@
+{
+ "version": 1,
+ "name": "Find a VLAN mismatch, a trunk fault and a wrong DNS server",
+ "about": "Two switches carry one VLAN. Three faults keep a PC from reaching a neighbour, the server and a name.",
+ "nodes": [
+  {
+   "name": "SW1",
+   "kind": "switch",
+   "model": "S8",
+   "vlans": {
+    "FastEthernet0/1": {
+     "mode": "access",
+     "access": 10
+    },
+    "GigabitEthernet0/1": {
+     "mode": "trunk",
+     "trunk": [
+      20
+     ]
+    }
+   },
+   "vlanDb": {
+    "10": {}
+   },
+   "stp": {
+    "mode": "pvst"
+   }
+  },
+  {
+   "name": "SW2",
+   "kind": "switch",
+   "model": "S8",
+   "vlans": {
+    "FastEthernet0/1": {
+     "mode": "access",
+     "access": 20
+    },
+    "FastEthernet0/2": {
+     "mode": "access",
+     "access": 10
+    },
+    "GigabitEthernet0/1": {
+     "mode": "trunk",
+     "trunk": [
+      10
+     ]
+    }
+   },
+   "vlanDb": {
+    "10": {},
+    "20": {}
+   },
+   "stp": {
+    "mode": "pvst"
+   }
+  },
+  {
+   "name": "COUNTER",
+   "kind": "host",
+   "model": "PC",
+   "ifaces": {
+    "FastEthernet0": "10.61.10.11/24"
+   },
+   "nameServer": "10.61.10.55"
+  },
+  {
+   "name": "DESIGN",
+   "kind": "host",
+   "model": "PC",
+   "ifaces": {
+    "FastEthernet0": "10.61.10.12/24"
+   },
+   "nameServer": "10.61.10.53"
+  },
+  {
+   "name": "SRV",
+   "kind": "server",
+   "model": "SERVER",
+   "ifaces": {
+    "GigabitEthernet0": "10.61.10.53/24"
+   },
+   "services": {
+    "dns": {
+     "printer.shop.test": "10.61.10.53"
+    }
+   }
+  }
+ ],
+ "links": [
+  [
+   "SW1:GigabitEthernet0/1",
+   "SW2:GigabitEthernet0/1"
+  ],
+  [
+   "COUNTER:FastEthernet0",
+   "SW1:FastEthernet0/1"
+  ],
+  [
+   "DESIGN:FastEthernet0",
+   "SW2:FastEthernet0/1"
+  ],
+  [
+   "SRV:GigabitEthernet0",
+   "SW2:FastEthernet0/2"
+  ]
+ ]
+}

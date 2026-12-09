@@ -4,6 +4,12 @@
 
 Observe a port-security shutdown and restore service after removing the extra device.
 
+Task list:
+
+- Evaluate issues that affect device security, such as physical security and network access.
+- Explain the advanced features of a switch, such as PoE, spanning tree, VLAN, trunking, port mirroring, port authentication.
+- Configure network access security, such as access control lists, filtering, and VPN tunneling and encryption.
+
 ## The network
 
 A stockroom has a small desk switch cabled to the building access switch. STOCK and an extra PC named EXTRA are cabled to the desk switch, and a file server is on the building switch. Only STOCK should use the desk uplink.

@@ -4,6 +4,7 @@ export default {
   id: "srwe-02-vlans",
   course: "SRWE",
   topic: "VLANs and trunks",
+  covers: ["switch-features", "poe-and-vlans"],
   title: "Separate access ports into VLANs",
   about: "Assign access ports to named VLANs and test where Ethernet traffic can go.",
   minutes: 20,

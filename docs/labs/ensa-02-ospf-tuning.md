@@ -4,6 +4,11 @@
 
 Keep OSPF hellos off the branch LAN and give its clients a route to an upstream test address.
 
+Task list:
+
+- Identify common IPv4 and IPv6 routing protocols, including link state, distance vector, and hybrid protocols.
+- Explain the purpose and properties of routing, including IGP vs. EGP, static vs. dynamic, next hop, interpret routing tables and how they pertain to path selection, convergence (steady state).
+
 ## The network
 
 A clinic connects its branch router and its edge router through a shared Ethernet switch. A PC plugs into the branch router, and an upstream provider router plugs into the edge router on a separate link. A test PC plugs into another port on the provider router.

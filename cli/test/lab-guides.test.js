@@ -8,7 +8,7 @@ import {engineBackend} from "../src/backends/engine.js";
 import {ROOT} from "./helpers.js";
 
 const dir = path.join(ROOT, "docs/labs");
-const guides = fs.readdirSync(dir).filter(f => f.endsWith(".md") && f !== "README.md");
+const guides = fs.readdirSync(dir).filter(f => f.endsWith(".md") && f !== "README.md" && f !== "task-coverage.md");   // the coverage page is generated from the task list, not a lab guide
 
 test("there is a guide for every example lab, and the index lists them", () => {
   const labs = fs.readdirSync(path.join(ROOT, "examples"), {withFileTypes: true}).filter(e => e.isDirectory()).map(e => e.name).sort();

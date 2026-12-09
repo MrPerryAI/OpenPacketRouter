@@ -4,6 +4,7 @@ export default {
   id: "srwe-08-etherchannel",
   course: "SRWE",
   topic: "Spanning tree and EtherChannel",
+  covers: ["switch-features", "lan-technologies"],
   title: "Bundle two links with LACP",
   about: "Configure an LACP EtherChannel and verify that both member ports join.",
   minutes: 20,

@@ -4,6 +4,7 @@ export default {
   id: "ensa-04-extended-acl",
   course: "ENSA",
   topic: "IPv4 access lists",
+  covers: ["access-security", "firewall-features", "well-known-ports"],
   title: "Filter web, echo and management traffic",
   about: "Filter routed traffic by protocol and port and restrict remote logins with a separate line ACL.",
   minutes: 35,

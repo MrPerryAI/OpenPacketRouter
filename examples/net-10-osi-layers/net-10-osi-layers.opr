@@ -1,0 +1,64 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Find each layer of the OSI model in one request",
+    "about": "Send one request across a switch and a router and find the evidence for each layer, in Simulation mode and on the command line.",
+    "nodes": [
+      {
+        "name": "PC1",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "SW1",
+        "kind": "switch",
+        "model": "S8"
+      },
+      {
+        "name": "R1",
+        "kind": "router",
+        "model": "R2"
+      },
+      {
+        "name": "SRV",
+        "kind": "server",
+        "model": "SERVER"
+      }
+    ],
+    "links": [
+      [
+        "PC1:FastEthernet0",
+        "SW1:FastEthernet0/1"
+      ],
+      [
+        "SW1:GigabitEthernet0/1",
+        "R1:GigabitEthernet0/0"
+      ],
+      [
+        "R1:GigabitEthernet0/1",
+        "SRV:GigabitEthernet0"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "SW1": {
+      "x": 377,
+      "y": 225
+    },
+    "R1": {
+      "x": 523,
+      "y": 335
+    },
+    "PC1": {
+      "x": 512,
+      "y": 70
+    },
+    "SRV": {
+      "x": 388,
+      "y": 490
+    }
+  }
+}

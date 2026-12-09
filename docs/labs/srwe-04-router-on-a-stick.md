@@ -4,6 +4,11 @@
 
 Route between VLANs 10 and 20 using one Ethernet cable between the switch and router.
 
+Task list:
+
+- Explain the advanced features of a switch, such as PoE, spanning tree, VLAN, trunking, port mirroring, port authentication.
+- Install, configure, and differentiate between common network connectivity devices, including IoT and industrial devices.
+
 ## The network
 
 A library connects its circulation desk and its office to the same switch. The PCs are in separate VLANs and need to reach each other through the branch router.

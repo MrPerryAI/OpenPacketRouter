@@ -4,6 +4,11 @@
 
 Let an IPv6 host on one LAN reach an IPv6 host on another through OSPFv3 routes.
 
+Task list:
+
+- Identify common IPv4 and IPv6 routing protocols, including link state, distance vector, and hybrid protocols.
+- Identify address formats, including IPv6, IPv4, MAC.
+
 ## The network
 
 A school has three routers in a row: WEST, MID and EAST. A host is cabled to WEST and another to EAST. All addresses are IPv6.

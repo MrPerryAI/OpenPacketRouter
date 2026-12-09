@@ -4,6 +4,10 @@
 
 List, download and upload files using FTP, then send an email with SMTP and read it with POP3.
 
+Task list:
+
+- Explain the function of the TCP/IP protocol suite, such as FTP, DHCP, DNS.
+
 ## The network
 
 Two classmates use a shared server to exchange a worksheet and send a message about it.

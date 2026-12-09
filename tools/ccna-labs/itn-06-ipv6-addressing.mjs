@@ -4,6 +4,7 @@ export default {
   id: "itn-06-ipv6-addressing",
   course: "ITN",
   topic: "IPv6 addressing",
+  covers: ["address-formats", "routing-tables-paths"],
   title: "Route between two IPv6 subnets",
   about: "Assign IPv6 addresses, inspect link-local addresses, and ping across a router.",
   minutes: 25,

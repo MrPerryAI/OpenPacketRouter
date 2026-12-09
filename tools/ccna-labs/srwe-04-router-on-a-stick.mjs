@@ -4,6 +4,7 @@ export default {
   id: "srwe-04-router-on-a-stick",
   course: "SRWE",
   topic: "Inter-VLAN routing",
+  covers: ["switch-features", "connectivity-devices"],
   title: "Route between VLANs over one trunk",
   about: "Use two router subinterfaces as default gateways on a shared 802.1Q link.",
   minutes: 25,

@@ -4,6 +4,11 @@
 
 Use two IPv6 prefixes and host default routes to carry traffic between the PCs.
 
+Task list:
+
+- Identify address formats, including IPv6, IPv4, MAC.
+- Explain the purpose and properties of routing, including IGP vs. EGP, static vs. dynamic, next hop, interpret routing tables and how they pertain to path selection, convergence (steady state).
+
 ## The network
 
 A training room has two PCs for an IPv6 routing exercise. Each PC is cabled directly to a different Ethernet port on R1.

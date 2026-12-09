@@ -4,6 +4,7 @@ export default {
   id: "srwe-14-dhcp-snooping",
   course: "SRWE",
   topic: "Switch security",
+  covers: ["device-security", "tcpip-vulnerabilities"],
   title: "Filter DHCP replies and validate ARP",
   about: "Trust the authorised DHCP uplink and use its client bindings to check ARP.",
   minutes: 30,

@@ -4,6 +4,7 @@ export default {
   id: "ensa-11-dynamic-nat-pool",
   course: "ENSA",
   topic: "IPv4 address translation",
+  covers: ["addressing-schemes"],
   title: "Translate inside hosts with a NAT pool",
   about: "Give inside hosts addresses from a pool of public addresses, then share one pool address by port.",
   minutes: 25,

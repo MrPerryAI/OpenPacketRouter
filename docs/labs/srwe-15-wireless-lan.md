@@ -4,6 +4,12 @@
 
 Configure an access point, connect a wireless client with the passphrase, and verify the association and the client's DHCP lease.
 
+Task list:
+
+- Install a basic wireless network, including client configuration, access point placement and installation.
+- Configure appropriate encryption, configure channels and frequencies, set ESSID and beacon, and verify installation.
+- Identify the characteristics of wireless communication, including 802.11 and 802.15 standards: speeds, distance, channels, frequency, authentication, and encryption.
+
 ## The network
 
 A meeting room needs a wireless network named Meeting. The access point is cabled to the room switch, and the branch router already hands out addresses once its pool exists. The laptop is within range of the access point. Use channel 6 and the passphrase meeting-room-26.

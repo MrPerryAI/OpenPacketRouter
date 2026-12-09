@@ -1,0 +1,103 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Predict the path from the routing table",
+    "about": "Give one router a default route, a broad route and a narrow route to the same address block, then predict and trace which next hop each destination uses.",
+    "nodes": [
+      {
+        "name": "R1",
+        "kind": "router",
+        "model": "R4"
+      },
+      {
+        "name": "R2",
+        "kind": "router",
+        "model": "R2"
+      },
+      {
+        "name": "R3",
+        "kind": "router",
+        "model": "R4"
+      },
+      {
+        "name": "OFFICE",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "REGION",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "DEPOT",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "WEB",
+        "kind": "server",
+        "model": "SERVER"
+      }
+    ],
+    "links": [
+      [
+        "OFFICE:FastEthernet0",
+        "R1:GigabitEthernet0/0"
+      ],
+      [
+        "R1:GigabitEthernet0/1",
+        "R2:GigabitEthernet0/0"
+      ],
+      [
+        "R1:GigabitEthernet0/2",
+        "R3:GigabitEthernet0/0"
+      ],
+      [
+        "R2:GigabitEthernet0/1",
+        "REGION:FastEthernet0"
+      ],
+      [
+        "R3:GigabitEthernet0/1",
+        "DEPOT:FastEthernet0"
+      ],
+      [
+        "R3:GigabitEthernet0/2",
+        "WEB:GigabitEthernet0"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "R1": {
+      "x": 449,
+      "y": 216
+    },
+    "R2": {
+      "x": 503,
+      "y": 348
+    },
+    "R3": {
+      "x": 393,
+      "y": 347
+    },
+    "OFFICE": {
+      "x": 494,
+      "y": 70
+    },
+    "REGION": {
+      "x": 647,
+      "y": 404
+    },
+    "DEPOT": {
+      "x": 332,
+      "y": 490
+    },
+    "WEB": {
+      "x": 253,
+      "y": 272
+    }
+  }
+}

@@ -4,6 +4,7 @@ export default {
   id: "srwe-16-wlc-wlans",
   course: "SRWE",
   topic: "Wireless LANs",
+  covers: ["basic-wireless", "wireless-security-setup"],
   title: "Serve two WLANs from a controller",
   about: "Join a lightweight access point to a controller and connect one laptop to each WLAN.",
   minutes: 30,

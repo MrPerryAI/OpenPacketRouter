@@ -6,6 +6,7 @@ export default {
   id: "itn-10-file-transfer-and-email",
   course: "ITN",
   topic: "Application layer",
+  covers: ["tcpip-suite"],
   title: "Transfer a file and deliver email",
   about: "Use FTP, SMTP and POP3 on a small LAN. Compare who starts each TCP connection.",
   minutes: 25,

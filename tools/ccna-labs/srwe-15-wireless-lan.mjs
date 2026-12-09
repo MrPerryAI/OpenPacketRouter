@@ -4,6 +4,7 @@ export default {
   id: "srwe-15-wireless-lan",
   course: "SRWE",
   topic: "Wireless LANs",
+  covers: ["basic-wireless", "wireless-security-setup", "wireless-characteristics"],
   title: "Join a laptop to a WPA2 wireless network",
   about: "Set up an access point with an SSID and a WPA2 passphrase, then connect a laptop and check that it receives an address.",
   minutes: 25,

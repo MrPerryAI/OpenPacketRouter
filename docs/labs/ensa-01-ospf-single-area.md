@@ -4,6 +4,11 @@
 
 Build two OSPF adjacencies so hosts at opposite ends can reach each other.
 
+Task list:
+
+- Identify common IPv4 and IPv6 routing protocols, including link state, distance vector, and hybrid protocols.
+- Explain the purpose and properties of routing, including IGP vs. EGP, static vs. dynamic, next hop, interpret routing tables and how they pertain to path selection, convergence (steady state).
+
 ## The network
 
 A district library links its East and West branches through a router at the district office. Each branch has one PC cabled to its local router, and each branch router has a separate Ethernet link to the district router.

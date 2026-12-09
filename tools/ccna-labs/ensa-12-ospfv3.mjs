@@ -4,6 +4,7 @@ export default {
   id: "ensa-12-ospfv3",
   course: "ENSA",
   topic: "OSPFv3",
+  covers: ["routing-protocols", "address-formats"],
   title: "Route IPv6 with single-area OSPFv3",
   about: "Run OSPFv3 in area 0 on three routers and check neighbors and learned IPv6 routes.",
   minutes: 30,

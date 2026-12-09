@@ -1,0 +1,650 @@
+{
+ "source": "PA CIP 11.0901 Computer Networking task list, proposed draft wording (Nov 2026)",
+ "about": "Slugs are stable names for the task wording; task numbers change between revisions. scope: sim = OpenPacketRouter can teach it, partial = it can teach part of it, outside = hardware, safety, operating systems, tools or skills the simulator does not teach.",
+ "tasks": [
+  {
+   "slug": "ppe",
+   "number": "102",
+   "section": "Personal and Environmental Safety",
+   "task": "Wear personal protective equipment.",
+   "scope": "outside"
+  },
+  {
+   "slug": "hazards-sds",
+   "number": "103",
+   "section": "Personal and Environmental Safety",
+   "task": "Practice responsible material and hazard safety, including recognizing hazard symbols and reading Safety Data Sheets (SDS).",
+   "scope": "outside"
+  },
+  {
+   "slug": "fire-extinguishers",
+   "number": "105",
+   "section": "Personal and Environmental Safety",
+   "task": "Describe types of fire extinguishers and explain which types to use for extinguishing various fires.",
+   "scope": "outside"
+  },
+  {
+   "slug": "lifting",
+   "number": "106",
+   "section": "Personal and Environmental Safety",
+   "task": "Use safe procedures when lifting and carrying heavy objects.",
+   "scope": "outside"
+  },
+  {
+   "slug": "environmental-safety",
+   "number": "107",
+   "section": "Personal and Environmental Safety",
+   "task": "Describe the importance of safety as it relates to environmental issues.",
+   "scope": "outside"
+  },
+  {
+   "slug": "power-supply-hazards",
+   "number": "108",
+   "section": "Personal and Environmental Safety",
+   "task": "Identify potential hazards with power supplies.",
+   "scope": "outside"
+  },
+  {
+   "slug": "disposal",
+   "number": "109",
+   "section": "Personal and Environmental Safety",
+   "task": "Identify and follow disposal procedures for batteries, display devices, and all other electronic equipment, including chemicals and pressurized cans.",
+   "scope": "outside"
+  },
+  {
+   "slug": "esd",
+   "number": "111",
+   "section": "Personal and Environmental Safety",
+   "task": "Prevent electrostatic discharge conditions.",
+   "scope": "outside"
+  },
+  {
+   "slug": "safe-work-area",
+   "number": "114",
+   "section": "Personal and Environmental Safety",
+   "task": "Maintain a safe work area and identify specific hazards to people and equipment, such as tripping hazards, cabling, and high voltage in power supplies and CRT displays.",
+   "scope": "outside"
+  },
+  {
+   "slug": "ladders",
+   "number": "115",
+   "section": "Personal and Environmental Safety",
+   "task": "Demonstrate safe procedures when using ladders.",
+   "scope": "outside"
+  },
+  {
+   "slug": "storage-raid",
+   "number": "201",
+   "section": "Computer Hardware",
+   "task": "Categorize storage devices, backup media, and RAID.",
+   "scope": "outside"
+  },
+  {
+   "slug": "motherboards",
+   "number": "203",
+   "section": "Computer Hardware",
+   "task": "Explain motherboard components, types, and features.",
+   "scope": "outside"
+  },
+  {
+   "slug": "power-supplies",
+   "number": "204",
+   "section": "Computer Hardware",
+   "task": "Categorize power supply types and characteristics.",
+   "scope": "outside"
+  },
+  {
+   "slug": "cpus",
+   "number": "205",
+   "section": "Computer Hardware",
+   "task": "Explain the purpose and characteristics of CPUs and their features.",
+   "scope": "outside"
+  },
+  {
+   "slug": "cooling",
+   "number": "206",
+   "section": "Computer Hardware",
+   "task": "Explain cooling methods and devices.",
+   "scope": "outside"
+  },
+  {
+   "slug": "memory",
+   "number": "207",
+   "section": "Computer Hardware",
+   "task": "Compare and contrast memory types, characteristics, and their purpose.",
+   "scope": "outside"
+  },
+  {
+   "slug": "displays",
+   "number": "208",
+   "section": "Computer Hardware",
+   "task": "Distinguish among different display devices and their characteristics.",
+   "scope": "outside"
+  },
+  {
+   "slug": "adapter-cards",
+   "number": "209",
+   "section": "Computer Hardware",
+   "task": "Summarize the function and types of adapter cards.",
+   "scope": "outside"
+  },
+  {
+   "slug": "peripherals",
+   "number": "210",
+   "section": "Computer Hardware",
+   "task": "Install and configure peripherals and input devices.",
+   "scope": "outside"
+  },
+  {
+   "slug": "portable-devices",
+   "number": "211",
+   "section": "Computer Hardware",
+   "task": "Configure, optimize, and maintain portable devices, such as laptops, tablets, phones, wearables, and other PAN devices.",
+   "scope": "outside"
+  },
+  {
+   "slug": "printers",
+   "number": "212",
+   "section": "Computer Hardware",
+   "task": "Install and configure printers.",
+   "scope": "outside"
+  },
+  {
+   "slug": "pc-components",
+   "number": "213",
+   "section": "Computer Hardware",
+   "task": "Install, configure, and maintain personal computer components, including selecting components compatible with the case, form factor, and proprietary manufacturer designs.",
+   "scope": "outside"
+  },
+  {
+   "slug": "replace-components",
+   "number": "214",
+   "section": "Computer Hardware",
+   "task": "Replace desktop and laptop computer components.",
+   "scope": "outside"
+  },
+  {
+   "slug": "troubleshooting-documentation",
+   "number": "301",
+   "section": "Troubleshooting, Repair and Maintenance",
+   "task": "Apply industry-standard troubleshooting and documentation methods, including AI-assisted tools such as log analysis and scanning, and verify their results.",
+   "scope": "outside"
+  },
+  {
+   "slug": "hardware-os-symptoms",
+   "number": "302",
+   "section": "Troubleshooting, Repair and Maintenance",
+   "task": "Troubleshoot common hardware and operating system symptoms and their causes.",
+   "scope": "outside"
+  },
+  {
+   "slug": "laptop-issues",
+   "number": "304",
+   "section": "Troubleshooting, Repair and Maintenance",
+   "task": "Identify common laptop issues and determine the appropriate basic troubleshooting method.",
+   "scope": "outside"
+  },
+  {
+   "slug": "preventative-maintenance",
+   "number": "305",
+   "section": "Troubleshooting, Repair and Maintenance",
+   "task": "Integrate common preventative maintenance techniques.",
+   "scope": "outside"
+  },
+  {
+   "slug": "printer-repair",
+   "number": "307",
+   "section": "Troubleshooting, Repair and Maintenance",
+   "task": "Diagnose and repair common printer issues.",
+   "scope": "outside"
+  },
+  {
+   "slug": "os-identify",
+   "number": "401",
+   "section": "Operating Systems and Software",
+   "task": "Identify different operating systems by their features.",
+   "scope": "outside"
+  },
+  {
+   "slug": "user-interfaces",
+   "number": "402",
+   "section": "Operating Systems and Software",
+   "task": "Use various user interfaces, including accessibility features.",
+   "scope": "outside"
+  },
+  {
+   "slug": "client-os-install",
+   "number": "403",
+   "section": "Operating Systems and Software",
+   "task": "Install, configure, and update a client operating system.",
+   "scope": "outside"
+  },
+  {
+   "slug": "boot-sequences",
+   "number": "404",
+   "section": "Operating Systems and Software",
+   "task": "Explain boot sequences, methods, and startup utilities for various operating systems.",
+   "scope": "outside"
+  },
+  {
+   "slug": "directory-structures",
+   "number": "406",
+   "section": "Operating Systems and Software",
+   "task": "Differentiate between various operating system directory structures.",
+   "scope": "outside"
+  },
+  {
+   "slug": "system-utilities",
+   "number": "407",
+   "section": "Operating Systems and Software",
+   "task": "Use system utilities/tools and evaluate the results.",
+   "scope": "outside"
+  },
+  {
+   "slug": "os-software-issues",
+   "number": "408",
+   "section": "Operating Systems and Software",
+   "task": "Troubleshoot common OS and software issues.",
+   "scope": "outside"
+  },
+  {
+   "slug": "users-groups-policies",
+   "number": "409",
+   "section": "Operating Systems and Software",
+   "task": "Manage local and directory-based users, groups, and security policies, both on-premises and in the cloud.",
+   "scope": "outside"
+  },
+  {
+   "slug": "server-os-install",
+   "number": "410",
+   "section": "Operating Systems and Software",
+   "task": "Install, configure, and update a server operating system.",
+   "scope": "outside"
+  },
+  {
+   "slug": "tcpip-suite",
+   "number": "501",
+   "section": "Network Technologies",
+   "task": "Explain the function of the TCP/IP protocol suite, such as FTP, DHCP, DNS.",
+   "scope": "sim"
+  },
+  {
+   "slug": "well-known-ports",
+   "number": "502",
+   "section": "Network Technologies",
+   "task": "Identify commonly used well-known TCP and UDP ports and their services.",
+   "scope": "sim"
+  },
+  {
+   "slug": "address-formats",
+   "number": "503",
+   "section": "Network Technologies",
+   "task": "Identify address formats, including IPv6, IPv4, MAC.",
+   "scope": "sim"
+  },
+  {
+   "slug": "addressing-schemes",
+   "number": "504",
+   "section": "Network Technologies",
+   "task": "Evaluate the proper use of addressing technologies and addressing schemes, including: subnetting: classful vs. classless, NAT, PAT, SNAT, public vs. private, DHCP, addressing schemes (unicast, multicast, broadcast).",
+   "scope": "sim"
+  },
+  {
+   "slug": "routing-protocols",
+   "number": "505",
+   "section": "Network Technologies",
+   "task": "Identify common IPv4 and IPv6 routing protocols, including link state, distance vector, and hybrid protocols.",
+   "scope": "sim"
+  },
+  {
+   "slug": "routing-tables-paths",
+   "number": "506",
+   "section": "Network Technologies",
+   "task": "Explain the purpose and properties of routing, including IGP vs. EGP, static vs. dynamic, next hop, interpret routing tables and how they pertain to path selection, convergence (steady state).",
+   "scope": "sim"
+  },
+  {
+   "slug": "wireless-characteristics",
+   "number": "507",
+   "section": "Network Technologies",
+   "task": "Identify the characteristics of wireless communication, including 802.11 and 802.15 standards: speeds, distance, channels, frequency, authentication, and encryption.",
+   "scope": "partial"
+  },
+  {
+   "slug": "unified-communications",
+   "number": "508",
+   "section": "Network Technologies",
+   "task": "Identify the basic elements of unified communication technology, such as VoIP, video, real time services, POS, and UC devices",
+   "scope": "partial"
+  },
+  {
+   "slug": "cloud-models",
+   "number": "509",
+   "section": "Network Technologies",
+   "task": "Categorize cloud models and the technologies that support cloud computing.",
+   "scope": "outside"
+  },
+  {
+   "slug": "virtualization",
+   "number": "510",
+   "section": "Network Technologies",
+   "task": "Implement virtualization technologies.",
+   "scope": "outside"
+  },
+  {
+   "slug": "cable-types",
+   "number": "601",
+   "section": "Network Media and Topologies",
+   "task": "Categorize standard cable types and their properties, e.g., UTP, STP, coaxial, fiber; plenum vs. non-plenum properties: transmission speeds, distance, duplex, noise immunity, frequency.",
+   "scope": "partial"
+  },
+  {
+   "slug": "connector-types",
+   "number": "602",
+   "section": "Network Media and Topologies",
+   "task": "Identify common connector types, including UTP, STP, coaxial, and fiber.",
+   "scope": "partial"
+  },
+  {
+   "slug": "physical-topologies",
+   "number": "603",
+   "section": "Network Media and Topologies",
+   "task": "Identify common physical network topologies.",
+   "scope": "sim"
+  },
+  {
+   "slug": "cable-fabrication",
+   "number": "604",
+   "section": "Network Media and Topologies",
+   "task": "Fabricate cables according to TIA/EIA 568A and 568B standards, including patch, crossover, and rollover cables.",
+   "scope": "outside"
+  },
+  {
+   "slug": "wan-technologies",
+   "number": "605",
+   "section": "Network Media and Topologies",
+   "task": "Categorize common WAN technology types and properties.",
+   "scope": "partial"
+  },
+  {
+   "slug": "lan-technologies",
+   "number": "606",
+   "section": "Network Media and Topologies",
+   "task": "Categorize common LAN technology types and ethernet properties, e.g., CSMA/CD, broadcast, collision, bonding, speed, distance.",
+   "scope": "partial"
+  },
+  {
+   "slug": "logical-topologies",
+   "number": "607",
+   "section": "Network Media and Topologies",
+   "task": "Explain common logical network topologies and their characteristics, including peer to peer and client/server.",
+   "scope": "sim"
+  },
+  {
+   "slug": "wiring-distribution",
+   "number": "608",
+   "section": "Network Media and Topologies",
+   "task": "Install components of wiring distribution, including vertical and horizontal cross connects, verify installation and termination and environmental requirements.",
+   "scope": "outside"
+  },
+  {
+   "slug": "connectivity-devices",
+   "number": "701",
+   "section": "Network Devices",
+   "task": "Install, configure, and differentiate between common network connectivity devices, including IoT and industrial devices.",
+   "scope": "partial"
+  },
+  {
+   "slug": "specialized-devices",
+   "number": "702",
+   "section": "Network Devices",
+   "task": "Identify the functions of specialized network devices, such as multilayer switch, content switch, IDS/IPS, load balancer, multifunction network devices, DNS server, bandwidth shaper, proxy server, CSU/DSU.",
+   "scope": "partial"
+  },
+  {
+   "slug": "switch-features",
+   "number": "703",
+   "section": "Network Devices",
+   "task": "Explain the advanced features of a switch, such as PoE, spanning tree, VLAN, trunking, port mirroring, port authentication.",
+   "scope": "partial"
+  },
+  {
+   "slug": "basic-wireless",
+   "number": "704",
+   "section": "Network Devices",
+   "task": "Install a basic wireless network, including client configuration, access point placement and installation.",
+   "scope": "sim"
+  },
+  {
+   "slug": "wireless-security-setup",
+   "number": "705",
+   "section": "Network Devices",
+   "task": "Configure appropriate encryption, configure channels and frequencies, set ESSID and beacon, and verify installation.",
+   "scope": "sim"
+  },
+  {
+   "slug": "poe-and-vlans",
+   "number": "706",
+   "section": "Network Devices",
+   "task": "Configure a PoE switch and VLANs.",
+   "scope": "partial"
+  },
+  {
+   "slug": "osi-tcpip-layers",
+   "number": "801",
+   "section": "Network Management",
+   "task": "Explain, compare, and contrast the layers of the TCP/IP and OSI models.",
+   "scope": "sim"
+  },
+  {
+   "slug": "diagrams-baselines",
+   "number": "802",
+   "section": "Network Management",
+   "task": "Prepare physical and logical network diagrams, baselines, policies, procedures, and configurations and regulations.",
+   "scope": "partial"
+  },
+  {
+   "slug": "evaluate-documentation",
+   "number": "803",
+   "section": "Network Management",
+   "task": "Evaluate the network based on configuration management documentation, such as wiring schematics; physical and logical network diagrams; baselines; policies, procedures, and configurations to network devices and infrastructure; and job logs.",
+   "scope": "partial"
+  },
+  {
+   "slug": "network-monitoring",
+   "number": "804",
+   "section": "Network Management",
+   "task": "Conduct network monitoring to identify performance and connectivity issues, such as packet sniffers, connectivity software, load testing, throughput testers, system logs, history logs, and event logs.",
+   "scope": "partial"
+  },
+  {
+   "slug": "remote-management",
+   "number": "806",
+   "section": "Network Management",
+   "task": "Implement remote management technologies.",
+   "scope": "sim"
+  },
+  {
+   "slug": "cli-tools",
+   "number": "901",
+   "section": "Network Tools and Troubleshooting",
+   "task": "Utilize command line/graphical tools and interpret the output to verify functionality including, Traceroute, Ipconfig, Ifconfig, and Ping.",
+   "scope": "sim"
+  },
+  {
+   "slug": "scanners",
+   "number": "902",
+   "section": "Network Tools and Troubleshooting",
+   "task": "Use network scanners, such as packet sniffers, intrusion detection software, Intrusion prevention software, and port scanners.",
+   "scope": "partial"
+  },
+  {
+   "slug": "hardware-tools",
+   "number": "903",
+   "section": "Network Tools and Troubleshooting",
+   "task": "Utilize the appropriate hardware tools for cable fabrication and troubleshooting.",
+   "scope": "outside"
+  },
+  {
+   "slug": "troubleshooting-methodology",
+   "number": "904",
+   "section": "Network Tools and Troubleshooting",
+   "task": "Implement network troubleshooting methodologies.",
+   "scope": "sim"
+  },
+  {
+   "slug": "connectivity-faults",
+   "number": "906",
+   "section": "Network Tools and Troubleshooting",
+   "task": "Troubleshoot common wired and wireless connectivity issues and select an appropriate solution to include physical and logical issues.",
+   "scope": "sim"
+  },
+  {
+   "slug": "wan-faults",
+   "number": "907",
+   "section": "Network Tools and Troubleshooting",
+   "task": "Troubleshoot and resolve common WAN issues, such as loss of connectivity, DNS, router configurations, and default gateways.",
+   "scope": "sim"
+  },
+  {
+   "slug": "security-devices",
+   "number": "1001",
+   "section": "Security Fundamentals",
+   "task": "Configure hardware and software security devices, such as network-based firewall, host-based firewall, DMZ, IDS, IPS, VPN concentrator.",
+   "scope": "partial"
+  },
+  {
+   "slug": "firewall-features",
+   "number": "1002",
+   "section": "Security Fundamentals",
+   "task": "Implement features of a network firewall, such as application layer vs. network layer, stateful vs. stateless, scanning services, content filtering, signature identification, zones.",
+   "scope": "partial"
+  },
+  {
+   "slug": "access-security",
+   "number": "1003",
+   "section": "Security Fundamentals",
+   "task": "Configure network access security, such as access control lists, filtering, and VPN tunneling and encryption.",
+   "scope": "partial"
+  },
+  {
+   "slug": "authentication",
+   "number": "1004",
+   "section": "Security Fundamentals",
+   "task": "Differentiate the principals of user authentication, such as PKI, Kerberos, AAA: RADIUS, TACACS+, network access control: 802.1x, CHAP, MS-CHAP, EAP.",
+   "scope": "partial"
+  },
+  {
+   "slug": "device-security",
+   "number": "1005",
+   "section": "Security Fundamentals",
+   "task": "Evaluate issues that affect device security, such as physical security and network access.",
+   "scope": "sim"
+  },
+  {
+   "slug": "social-engineering",
+   "number": "1006",
+   "section": "Security Fundamentals",
+   "task": "Identify and mitigate common security threats, including social engineering and AI-enabled threats such as deepfakes.",
+   "scope": "outside"
+  },
+  {
+   "slug": "security-features",
+   "number": "1007",
+   "section": "Security Fundamentals",
+   "task": "Implement security features, such as BIOS security, password management, locking workstations and power management settings, two-factor authentication, biometrics, and operating system security.",
+   "scope": "outside"
+  },
+  {
+   "slug": "forensics",
+   "number": "1008",
+   "section": "Security Fundamentals",
+   "task": "Demonstrate basic forensic concepts, such as incident response, chain of custody, evidence preservation, and documentation.",
+   "scope": "outside"
+  },
+  {
+   "slug": "disaster-recovery",
+   "number": "1009",
+   "section": "Security Fundamentals",
+   "task": "Explain disaster recovery and business continuity best practices, such as cold site, warm site, hot site, cloud site, UPS, system imaging, and redundancy.",
+   "scope": "outside"
+  },
+  {
+   "slug": "security-principles",
+   "number": "1010",
+   "section": "Security Fundamentals",
+   "task": "Define essential security principles, including vulnerabilities, threats, and risks; types of and reasons for attacks; and a code of ethics.",
+   "scope": "outside"
+  },
+  {
+   "slug": "encryption",
+   "number": "1011",
+   "section": "Security Fundamentals",
+   "task": "Explain encryption methods and applications.",
+   "scope": "partial"
+  },
+  {
+   "slug": "tcpip-vulnerabilities",
+   "number": "1012",
+   "section": "Security Fundamentals",
+   "task": "Describe TCP/IP protocol vulnerabilities.",
+   "scope": "sim"
+  },
+  {
+   "slug": "malware",
+   "number": "1013",
+   "section": "Security Fundamentals",
+   "task": "Scan systems, review scan logs, and remediate malware.",
+   "scope": "outside"
+  },
+  {
+   "slug": "threat-intelligence",
+   "number": "1014",
+   "section": "Security Fundamentals",
+   "task": "Use threat intelligence techniques to identify potential network vulnerabilities.",
+   "scope": "outside"
+  },
+  {
+   "slug": "soft-skills",
+   "number": "1101",
+   "section": "Communication and Professionalism",
+   "task": "Use effective soft skills such as proper etiquette, active listening, and cultural sensitivity.",
+   "scope": "outside"
+  },
+  {
+   "slug": "customer-problems",
+   "number": "1102",
+   "section": "Communication and Professionalism",
+   "task": "Solve customer problems.",
+   "scope": "outside"
+  },
+  {
+   "slug": "acceptable-use",
+   "number": "1103",
+   "section": "Communication and Professionalism",
+   "task": "Implement and adhere to acceptable use policies.",
+   "scope": "outside"
+  },
+  {
+   "slug": "confidentiality",
+   "number": "1104",
+   "section": "Communication and Professionalism",
+   "task": "Maintain confidentiality.",
+   "scope": "outside"
+  },
+  {
+   "slug": "asset-inventory",
+   "number": "1105",
+   "section": "Communication and Professionalism",
+   "task": "Maintain asset inventory.",
+   "scope": "outside"
+  },
+  {
+   "slug": "emerging-technology",
+   "number": "1106",
+   "section": "Communication and Professionalism",
+   "task": "Evaluate the impact of new and emerging technologies.",
+   "scope": "outside"
+  }
+ ]
+}

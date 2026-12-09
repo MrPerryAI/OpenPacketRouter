@@ -4,6 +4,7 @@ export default {
   id: "itn-01-first-config",
   course: "ITN",
   topic: "Basic device configuration",
+  covers: ["connectivity-devices"],
   title: "First configuration of a switch and a router",
   about: "Name two devices, lock them with passwords and a banner, address them and save the result.",
   minutes: 30,

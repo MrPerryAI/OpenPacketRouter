@@ -4,6 +4,12 @@
 
 Sign in to the router over SSH from ADMIN and verify that the router refuses Telnet.
 
+Task list:
+
+- Implement remote management technologies.
+- Evaluate issues that affect device security, such as physical security and network access.
+- Explain encryption methods and applications.
+
 ## The network
 
 A library technician needs to manage the circulation desk router from an administrator PC. ADMIN and the router R1 are cabled to the same access switch.

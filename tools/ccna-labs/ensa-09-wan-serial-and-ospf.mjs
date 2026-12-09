@@ -4,6 +4,7 @@ export default {
   id: "ensa-09-wan-serial-and-ospf",
   course: "ENSA",
   topic: "OSPF",
+  covers: ["wan-technologies", "routing-protocols"],
   title: "Route between sites over a serial WAN",
   about: "Bring up a clocked serial link and exchange LAN routes over it with OSPF.",
   minutes: 25,

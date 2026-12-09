@@ -70,6 +70,18 @@ try {
   check(listed === labs.length, "every lab in examples/ is in the dropdown", `${listed} listed, ${labs.length} folders`);
   const labGroups = await page.$$eval("#examples optgroup", g => g.map(x => x.label));
   check(labGroups.length >= 5 && !labGroups.includes("Other") && await page.$$eval("#examples optgroup option", o => o.length) === labs.length, "the lab picker groups every lab by topic (none left under Other)", labGroups.join(","));
+  {   // the Lab list can also be grouped by the sections of the task list (labs name their tasks in examples/index.json)
+    const index = JSON.parse(fs.readFileSync(path.join(root, "examples", "index.json"), "utf8"));
+    const before = await page.inputValue("#examples");
+    await page.selectOption("#labGrouping", "tasks");
+    const byTask = await page.$$eval("#examples optgroup", g => g.map(x => x.label));
+    const inTask = await page.$$eval("#examples optgroup option", o => o.length);
+    check(index.taskSections.every(s => s.name) && byTask.includes("Network Technologies") && byTask.includes("Security Fundamentals") && byTask.includes("Network Tools and Troubleshooting") && !byTask.includes("Other") && inTask === labs.length,
+      "grouping the lab list by task-list section keeps every lab and uses the section names", byTask.join(","));
+    check(await page.inputValue("#examples") === before, "changing the grouping keeps the chosen lab");
+    await page.selectOption("#labGrouping", "course");
+    check((await page.$$eval("#examples optgroup", g => g.map(x => x.label))).join() === labGroups.join(), "grouping by course again restores the course groups");
+  }
 
   // Use a seeded lab to exercise both CLI windows without a pointer or programmatic focus.
   await page.goto(BASE + "?lab=routed-lan-dns"); await page.waitForFunction(() => document.body.dataset.ready === "1");

@@ -1,0 +1,51 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Open only the ports a server needs",
+    "about": "Start four services on a server, then let a router pass only the TCP and UDP ports those services use.",
+    "nodes": [
+      {
+        "name": "R1",
+        "kind": "router",
+        "model": "R2"
+      },
+      {
+        "name": "OFFICE",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "SRV",
+        "kind": "server",
+        "model": "SERVER"
+      }
+    ],
+    "links": [
+      [
+        "OFFICE:FastEthernet0",
+        "R1:GigabitEthernet0/0"
+      ],
+      [
+        "R1:GigabitEthernet0/1",
+        "SRV:GigabitEthernet0"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "R1": {
+      "x": 450,
+      "y": 280
+    },
+    "OFFICE": {
+      "x": 658,
+      "y": 280
+    },
+    "SRV": {
+      "x": 242,
+      "y": 280
+    }
+  }
+}

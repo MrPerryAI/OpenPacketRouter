@@ -4,6 +4,7 @@ export default {
   id: "ensa-10-tftp-backup",
   course: "ENSA",
   topic: "Network management",
+  covers: ["diagrams-baselines", "tcpip-suite"],
   title: "Back up a router and load an image with TFTP",
   about: "Copy a router's configuration to a TFTP server, bring it back, and copy an image from the server into flash.",
   minutes: 30,

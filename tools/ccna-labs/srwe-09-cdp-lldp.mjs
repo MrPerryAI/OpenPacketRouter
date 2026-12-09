@@ -4,6 +4,7 @@ export default {
   id: "srwe-09-cdp-lldp",
   course: "SRWE",
   topic: "Device discovery",
+  covers: ["physical-topologies", "diagrams-baselines"],
   title: "Map direct neighbours with CDP and LLDP",
   about: "Use discovery tables to identify the device and port at the far end of a cable.",
   minutes: 15,

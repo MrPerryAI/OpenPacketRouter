@@ -4,6 +4,10 @@
 
 Generate traffic from both inside PCs and identify their separate translations under one outside address.
 
+Task list:
+
+- Evaluate the proper use of addressing technologies and addressing schemes, including: subnetting: classful vs. classless, NAT, PAT, SNAT, public vs. private, DHCP, addressing schemes (unicast, multicast, broadcast).
+
 ## The network
 
 A small parts distributor has two warehouse PCs on a switch connected to its edge router. An order test server plugs into the router's outside port and has an address only on the outside subnet.

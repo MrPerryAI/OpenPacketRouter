@@ -13,7 +13,13 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 - Intrusion detection: `ids` raises an alert when one source touches many ports of a host (port scan) or many hosts (sweep) within a window (`ids threshold`, `ids window`); `ids mode block` also drops that source for `ids block-time` seconds. `show ids alerts`, `clear ids alerts`, `%IDS-4-ALERT` in the log. A teaching model: Linux has no equivalent to compare with.
 - Port scanner for PCs and servers: a Port Scanner tool on the Studio Desktop, `portscan HOST [PORTS]` on the command line and in the Command Prompt, and a `scan` action. It tries a TCP connection to every port and reports open, closed and filtered.
 - Zones, policy and connection tracking are compared with Linux nftables and conntrack, stateful and stateless, frame for frame, including a port scan (`validate/firewall`, `validate/docker/run.sh firewall`, in CI).
-- New labs `net-01-dmz-stateful-firewall` and `net-02-detect-port-scan` (new course code NET).
+- New labs `net-11-dmz-stateful-firewall` and `net-12-detect-port-scan` (new course code NET).
+### Labs follow the PA 11.0901 task list
+
+- The proposed Pennsylvania CIP 11.0901 Computer Networking task list is in `docs/tasks/pa-11.0901.json`: 92 tasks, each with a stable slug (task numbers change between revisions) and a scope of sim, partial or outside the simulator.
+- Every lab names the tasks it teaches, the student guide shows them under "Task list", and `docs/labs/task-coverage.md` lists, per section, the labs for each task. A test fails when a lab names an unknown task or a sim task has no lab.
+- Ten new labs for course `NET`: ports and services, routing table and path selection, Telnet and SSH, the OSI layers in one request, peer to peer and client and server, a rogue DHCP server with a false gateway claim, MAC address limits, and three troubleshooting labs that start broken (address, VLAN and DNS, and WAN faults). The generator accepts a `start` configuration, so a lab can begin with faults; a test requires at least one failing check per listed fault.
+- Studio: the Lab list can be grouped by task-list section as well as by course and topic.
 
 ### IPv6 routing, filters and address configuration
 

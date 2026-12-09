@@ -4,6 +4,12 @@
 
 Use a peer's IPv4 address to find its MAC address on a PC and its learned port on a switch.
 
+Task list:
+
+- Identify address formats, including IPv6, IPv4, MAC.
+- Explain, compare, and contrast the layers of the TCP/IP and OSI models.
+- Categorize common LAN technology types and ethernet properties, e.g., CSMA/CD, broadcast, collision, bonding, speed, distance.
+
 ## The network
 
 A repair bench has three PCs connected to SW1 on a single LAN. The technician uses the bench to see what the sender and the switch learn when two PCs exchange traffic.

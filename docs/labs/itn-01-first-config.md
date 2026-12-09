@@ -4,6 +4,10 @@
 
 Give a new switch and router a name, protect the console and privileged mode, put a management address on each and save the configuration.
 
+Task list:
+
+- Install, configure, and differentiate between common network connectivity devices, including IoT and industrial devices.
+
 ## The network
 
 A branch office has one router (BR1), one switch (SW1) and an administrator's PC (ADMIN). Nothing is configured. The PC, the switch and the router share one subnet, 192.168.1.0/24, so you can reach each device from the PC once it has an address.

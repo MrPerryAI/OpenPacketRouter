@@ -4,6 +4,11 @@
 
 Connect two switches with one logical link built from two physical links.
 
+Task list:
+
+- Explain the advanced features of a switch, such as PoE, spanning tree, VLAN, trunking, port mirroring, port authentication.
+- Categorize common LAN technology types and ethernet properties, e.g., CSMA/CD, broadcast, collision, bonding, speed, distance.
+
 ## The network
 
 A warehouse has one switch at receiving and another at packing. Two cables join the switches, and one PC is cabled to each switch. The warehouse wants the uplink to keep carrying traffic if one member link fails.

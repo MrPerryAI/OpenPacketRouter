@@ -22,7 +22,7 @@ import * as M from "../../cli/src/model.js";
 import {reportDirty, reportLoaded, connectDesktop} from "./desktop.js";
 
 let state = {hidden: new Set(), sessions: new Map(), console: null, focusTick: 0, tick: 0, spec: null, actions: [], name: "", cut: new Set(), sim: null, an: null, pos: {}, shut: new Set(),
-  step: -1, playing: false, speedExp: 0, speed: 1, selected: null, errors: [], tool: "select", placing: null, pending: null, cableType: "auto", picker: null, serialAsk: null, selCable: null, cableMsg: "", examples: [], labValue: "", guide: null, badge: [],
+  step: -1, playing: false, speedExp: 0, speed: 1, selected: null, errors: [], tool: "select", placing: null, pending: null, cableType: "auto", picker: null, serialAsk: null, selCable: null, cableMsg: "", examples: [], labSections: [], labGrouping: "course", labValue: "", guide: null, badge: [],
   shareMsg: "", actionsMsg: "", projectMsg: "", dirty: false, savingProject: false,
   replacement: null, autosaves: [], undoDelete: null, deleteMsg: "", ready: false,
   models: {switch: "S24", router: "R2", host: "PC", server: "SERVER"},   // the hardware model the palette gives a new device of each kind ("" = generic: ports appear as you cable)
@@ -73,12 +73,14 @@ export function nextShown(dir) {
 async function fetchJson(url) { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`); return r.json(); }
 const dataBase = () => new URL("examples/", document.baseURI);   // examples/ and docs/labs/ sit next to index.html (see vite.config.js)
 
+export const setLabGrouping = by => set({labGrouping: by === "tasks" ? "tasks" : "course"});
+let labSections = [];   // the task-list sections of examples/index.json, for grouping the Lab list by task
 /** The example list: examples/index.json when it exists, else the built-in list. */
 async function exampleList() {
   try {
     const idx = await fetchJson(new URL("index.json", dataBase()));
-    if (Array.isArray(idx.labs)) return idx.labs.map(l => ({id: l.id, title: l.name || l.id,
-      group: l.group, spec: new URL(l.spec, dataBase()).href, actions: l.actions && new URL(l.actions, dataBase()).href, project: l.project && new URL(l.project, dataBase()).href}));
+    if (Array.isArray(idx.labs)) { labSections = Array.isArray(idx.taskSections) ? idx.taskSections : []; return idx.labs.map(l => ({id: l.id, title: l.name || l.id,
+      group: l.group, tasks: l.tasks, spec: new URL(l.spec, dataBase()).href, actions: l.actions && new URL(l.actions, dataBase()).href, project: l.project && new URL(l.project, dataBase()).href})); }
   } catch { /* not there yet */ }
   return EXAMPLES.map(e => ({...e, spec: new URL(`${e.id}/spec.json`, dataBase()).href, actions: new URL(`${e.id}/actions.json`, dataBase()).href}));
 }
@@ -1251,7 +1253,7 @@ export async function init() {
   const want = new URLSearchParams(location.search).get("lab");
   const i = Math.max(0, list.findIndex(e => e.id === want));
   migrateAutosave();
-  set({examples: list, autosaves: recoveryEntries()});
+  set({examples: list, labSections, autosaves: recoveryEntries()});
   if (location.hash.startsWith(SHARE_PREFIX)) await loadShareHash(location.hash); else await loadExample(list[i], i, true);
   set({ready: true});
   connectDesktop({specJson, getState, newBlankProject, openDesktopProject, saveProject});

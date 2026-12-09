@@ -4,6 +4,11 @@
 
 Map a router's two Ethernet links and compare CDP and LLDP on the router-to-router link.
 
+Task list:
+
+- Identify common physical network topologies.
+- Prepare physical and logical network diagrams, baselines, policies, procedures, and configurations and regulations.
+
 ## The network
 
 A museum technician is checking a replacement router against the patch schedule. EDGE is cabled to SW1 on one port and to WAN on the other. The technician needs to confirm the neighbour and remote port on each link.

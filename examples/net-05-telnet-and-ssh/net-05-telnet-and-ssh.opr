@@ -1,0 +1,64 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Manage two routers with Telnet and SSH",
+    "about": "Open a remote session over Telnet on an old router and over SSH on a new one, then see why each router refuses the other protocol.",
+    "nodes": [
+      {
+        "name": "SW1",
+        "kind": "switch",
+        "model": "S8"
+      },
+      {
+        "name": "LEGACY",
+        "kind": "router",
+        "model": "R2"
+      },
+      {
+        "name": "MODERN",
+        "kind": "router",
+        "model": "R2"
+      },
+      {
+        "name": "ADMIN",
+        "kind": "host",
+        "model": "PC"
+      }
+    ],
+    "links": [
+      [
+        "ADMIN:FastEthernet0",
+        "SW1:FastEthernet0/1"
+      ],
+      [
+        "LEGACY:GigabitEthernet0/0",
+        "SW1:FastEthernet0/2"
+      ],
+      [
+        "MODERN:GigabitEthernet0/0",
+        "SW1:FastEthernet0/3"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "SW1": {
+      "x": 450,
+      "y": 295
+    },
+    "LEGACY": {
+      "x": 531,
+      "y": 469
+    },
+    "MODERN": {
+      "x": 369,
+      "y": 469
+    },
+    "ADMIN": {
+      "x": 450,
+      "y": 91
+    }
+  }
+}

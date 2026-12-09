@@ -4,6 +4,11 @@
 
 Use classic spanning tree to keep one of three inter-switch links in reserve.
 
+Task list:
+
+- Explain the advanced features of a switch, such as PoE, spanning tree, VLAN, trunking, port mirroring, port authentication.
+- Categorize common LAN technology types and ethernet properties, e.g., CSMA/CD, broadcast, collision, bonding, speed, distance.
+
 ## The network
 
 A bus depot has three switches cabled in a triangle so a single inter-switch cable can fail without isolating a switch. A PC is cabled to each of BAY and YARD. The depot wants the wiring-room switch to be the root.

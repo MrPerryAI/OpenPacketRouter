@@ -4,6 +4,11 @@
 
 Keep a guest PC away from records while letting it reach the help desk.
 
+Task list:
+
+- Configure network access security, such as access control lists, filtering, and VPN tunneling and encryption.
+- Implement features of a network firewall, such as application layer vs. network layer, stateful vs. stateless, scanning services, content filtering, signature identification, zones.
+
 ## The network
 
 A training center gives staff and guests a shared access switch connected to one router. The records server and help desk server each plug into a separate routed port, so permissions can differ by destination network.

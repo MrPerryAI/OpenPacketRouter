@@ -4,6 +4,7 @@ export default {
   id: "srwe-11-dhcpv4-relay",
   course: "SRWE",
   topic: "DHCPv4",
+  covers: ["addressing-schemes", "tcpip-suite"],
   title: "Relay DHCP to a server on another subnet",
   about: "Forward client DHCP requests to a server beyond the local subnet.",
   minutes: 25,

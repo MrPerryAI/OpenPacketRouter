@@ -4,6 +4,11 @@
 
 Keep each VLAN's root on its assigned switch and verify how root guard handles a superior BPDU.
 
+Task list:
+
+- Explain the advanced features of a switch, such as PoE, spanning tree, VLAN, trunking, port mirroring, port authentication.
+- Evaluate issues that affect device security, such as physical security and network access.
+
 ## The network
 
 A campus has an EAST and a WEST distribution switch joined by a trunk, with a lab PC cabled to each. A tenant switch is cabled to EAST. The campus must retain control of the spanning-tree root even if the tenant advertises a lower priority.
