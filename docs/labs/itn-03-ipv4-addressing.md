@@ -4,6 +4,11 @@
 
 Use connected routes and host default gateways to carry IPv4 traffic between two LANs.
 
+Task list:
+
+- Evaluate the proper use of addressing technologies and addressing schemes, including: subnetting: classful vs. classless, NAT, PAT, SNAT, public vs. private, DHCP, addressing schemes (unicast, multicast, broadcast).
+- Identify address formats, including IPv6, IPv4, MAC.
+
 ## The network
 
 A workshop has a PC at the reception desk and another on the shop floor. Each PC is cabled to its own access switch, and each switch is cabled to a different interface on R1.

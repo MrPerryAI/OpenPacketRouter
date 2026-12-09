@@ -4,6 +4,7 @@ export default {
   id: "itn-02-ssh-access",
   course: "ITN",
   topic: "Basic device configuration",
+  covers: ["remote-management", "device-security", "encryption"],
   title: "Manage a router over SSH",
   about: "Set up a local account and use SSH to sign in to a router from a PC.",
   minutes: 20,

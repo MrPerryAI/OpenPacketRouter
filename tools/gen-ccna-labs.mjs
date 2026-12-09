@@ -4,11 +4,13 @@
 //   examples/<id>/answer.cfg                          the finished configuration, one section per device
 //   examples/<id>/README.md                           a pointer to the guide
 //   docs/labs/<id>.md                                 the student guide (tasks, check your work)
+//   docs/labs/task-coverage.md                        which labs teach each task of the PA 11.0901 task list (docs/tasks/pa-11.0901.json)
+// A lab with `start` begins as a broken network (the faults are typed through the devices' consoles); its answer is the fixes.
 // and updates the generated blocks in examples/index.json and docs/labs/README.md. `--check` exits 1 when a file is out of date.
 // Sample output in the guides is what the engine prints after the answer is applied, so it cannot drift from the product.
 import fs from "node:fs";
 import path from "node:path";
-import {ROOT, COURSES, loadDefs, startSpec, answerFile, freshBackend, applyAnswer, runChecks} from "./ccna-labs/lib.mjs";
+import {ROOT, COURSES, loadDefs, loadTasks, startSpec, answerFile, freshBackend, applyAnswer, runChecks} from "./ccna-labs/lib.mjs";
 import {autoLayout} from "../studio/src/layout.js";
 
 const check = process.argv.includes("--check");
@@ -20,6 +22,7 @@ const write = (file, text) => {
 };
 const json = o => JSON.stringify(o, null, 1) + "\n";
 const MAX_SAMPLE = 14;
+const taskList = loadTasks();
 // A start network has nothing to run yet, so the script is a one-second wait: the Actions list stays empty of noise, and the file is a valid non-empty script.
 const ACTIONS = [{do: "wait", seconds: 1}];
 
@@ -27,7 +30,7 @@ function guide(def, results) {
   const L = [];
   const spec = startSpec(def);
   L.push(`# ${def.title}`, "", `**Course:** ${def.course}, ${COURSES[def.course]}. **Topic:** ${def.topic}. **Time:** about ${def.minutes} minutes.`, "",
-    def.goal, "", "## The network", "", def.scenario, "");
+    def.goal, "", "Task list:", "", ...def.covers.map(slug => `- ${taskList.bySlug.get(slug).task}`), "", "## The network", "", def.scenario, "");
   L.push("| Device | Model | Role |", "|---|---|---|");
   for (const n of spec.nodes) L.push(`| ${n.name} | ${n.model || n.kind} | ${def.roles?.[n.name] || n.kind} |`);
   L.push("", "Cables:", "");
@@ -37,7 +40,7 @@ function guide(def, results) {
     for (const r of def.plan.rows) L.push(`| ${r.join(" | ")} |`);
   }
   L.push("", "## Start", "",
-    `In Studio, choose **${def.title}** in the Lab list, or open \`examples/${def.id}/${def.id}.opr\` with Open project. Every device is cabled and has no configuration.`, "",
+    `In Studio, choose **${def.title}** in the Lab list, or open \`examples/${def.id}/${def.id}.opr\` with Open project. ${def.start ? "Every device is cabled and configured, but the network has faults you must find." : "Every device is cabled and has no configuration."}`, "",
     "## Run it from a terminal", "", "```bash", `node cli/bin/opr-cli.mjs examples/${def.id}/spec.json DEVICE`, "```", "", "## Tasks", "");
   def.tasks.forEach((t, i) => { L.push(`${i + 1}. **${t.title}.** ${t.text}`); if (t.hint) L.push(`   Hint: ${t.hint}`); });
   L.push("", "## Check your work", "", "On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.", "");
@@ -54,7 +57,7 @@ function guide(def, results) {
     }
   }
   if (def.troubleshooting?.length) { L.push("## If a check fails", ""); for (const t of def.troubleshooting) L.push(`- ${t}`); L.push(""); }
-  L.push("## The finished configuration", "", `The answer for every device is in [answer.cfg](../../examples/${def.id}/answer.cfg). Compare it with what you typed using \`show running-config\`.`, "");
+  L.push(`## ${def.start ? "The fixes" : "The finished configuration"}`, "", `${def.start ? "The faults and the fix for every device are" : "The answer for every device is"} in [answer.cfg](../../examples/${def.id}/answer.cfg). Compare it with what you typed using \`show running-config\`.`, "");
   if (def.further?.length) { L.push("## Go further", ""); for (const t of def.further) L.push(`- ${t}`); L.push(""); }
   return L.join("\n");
 }
@@ -75,7 +78,30 @@ for (const def of defs) {
   write(`${dir}/answer.cfg`, answerFile(def));
   write(`${dir}/README.md`, `# ${def.title}\n\nA ${def.course} lab: ${def.about}\n\nStudent guide: [docs/labs/${def.id}.md](../../docs/labs/${def.id}.md). The start file is \`${def.id}.opr\`, the finished configuration \`answer.cfg\`. Both are generated from \`tools/ccna-labs/${def.id}.mjs\` by \`node tools/gen-ccna-labs.mjs\`.\n`);
   write(`docs/labs/${def.id}.md`, guide(def, results));
-  entries.push({id: def.id, name: def.title, about: def.about, group: `${def.course}: ${def.topic}`, spec: `${def.id}/spec.json`, actions: `${def.id}/actions.json`, readme: `${def.id}/README.md`, project: `${def.id}/${def.id}.opr`});
+  entries.push({id: def.id, name: def.title, about: def.about, group: `${def.course}: ${def.topic}`, tasks: def.covers, spec: `${def.id}/spec.json`, actions: `${def.id}/actions.json`, readme: `${def.id}/README.md`, project: `${def.id}/${def.id}.opr`});
+}
+
+// docs/labs/task-coverage.md: per task-list section, what the simulator can teach and which labs do.
+{
+  const labsFor = slug => defs.filter(d => d.covers.includes(slug));
+  const L = ["# Labs by task list", "",
+    `The labs follow the ${taskList.source}. Each lab names the tasks it teaches; the task wording is what matters, because task numbers change between revisions (the stable name of a task is its slug in [docs/tasks/pa-11.0901.json](../tasks/pa-11.0901.json)). Scope: **sim** means the simulator teaches the whole task, **partial** means it teaches part of it. Hardware, safety, operating systems, tools and soft-skill tasks are outside the simulator and are not listed.`,
+    "", "This file is generated by `node tools/gen-ccna-labs.mjs`.", ""];
+  const sections = [...new Set(taskList.tasks.map(t => t.section))];
+  for (const sec of sections) {
+    const mine = taskList.tasks.filter(t => t.section === sec && t.scope !== "outside");
+    if (!mine.length) continue;
+    L.push(`## ${sec}`, "", "| Task | No. | Scope | Labs |", "|---|---|---|---|");
+    for (const t of mine) L.push(`| ${t.task} | ${t.number} | ${t.scope} | ${labsFor(t.slug).map(d => `[${d.id}](${d.id}.md)`).join(", ") || "none yet"} |`);
+    L.push("");
+  }
+  const missing = taskList.tasks.filter(t => t.scope !== "outside" && !labsFor(t.slug).length);
+  const sim = taskList.tasks.filter(t => t.scope === "sim"), partial = taskList.tasks.filter(t => t.scope === "partial");
+  L.push("## Not covered yet", "");
+  if (missing.length) L.push(...missing.map(t => `- ${t.task} (${t.number}, ${t.scope})`));
+  else L.push("Every sim and partial task has at least one lab.");
+  L.push("", "## Totals", "", `- sim tasks with a lab: ${sim.filter(t => labsFor(t.slug).length).length} of ${sim.length}`, `- partial tasks with a lab: ${partial.filter(t => labsFor(t.slug).length).length} of ${partial.length}`, `- outside the simulator: ${taskList.tasks.filter(t => t.scope === "outside").length} tasks`, "");
+  write("docs/labs/task-coverage.md", L.join("\n"));
 }
 
 // examples/index.json: the generated labs come first, in course order; the older feature demos follow.
@@ -88,7 +114,7 @@ write("examples/index.json", json(index));
 // docs/labs/README.md: a generated block between two markers.
 const readmeFile = path.join(ROOT, "docs/labs/README.md");
 let text = fs.readFileSync(readmeFile, "utf8");
-const block = ["<!-- ccna-labs:start (generated by tools/gen-ccna-labs.mjs) -->", ""];
+const block = ["<!-- ccna-labs:start (generated by tools/gen-ccna-labs.mjs) -->", "", "These labs are also listed by task in [task-coverage.md](task-coverage.md).", ""];
 for (const course of Object.keys(COURSES)) {
   const mine = defs.filter(d => d.course === course);
   if (!mine.length) continue;

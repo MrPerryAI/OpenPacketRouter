@@ -4,6 +4,11 @@
 
 Use a helper address on the client-facing router interface to obtain a lease from a remote pool.
 
+Task list:
+
+- Evaluate the proper use of addressing technologies and addressing schemes, including: subnetting: classful vs. classless, NAT, PAT, SNAT, public vs. private, DHCP, addressing schemes (unicast, multicast, broadcast).
+- Explain the function of the TCP/IP protocol suite, such as FTP, DHCP, DNS.
+
 ## The network
 
 A community centre keeps its DHCP server in a separate subnet from the front desk. The desk PC is cabled through a switch to R1 Gi0/0. R1 Gi0/1, the server and a maintenance PC are cabled to the server-room switch.

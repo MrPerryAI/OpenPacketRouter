@@ -4,6 +4,7 @@ export default {
   id: "ensa-06-pat-overload",
   course: "ENSA",
   topic: "IPv4 address translation",
+  covers: ["addressing-schemes"],
   title: "Share an outside address with PAT",
   about: "Use interface overload to let two inside hosts share the router's outside address.",
   minutes: 25,

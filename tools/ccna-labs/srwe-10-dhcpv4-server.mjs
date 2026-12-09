@@ -4,6 +4,7 @@ export default {
   id: "srwe-10-dhcpv4-server",
   course: "SRWE",
   topic: "DHCPv4",
+  covers: ["addressing-schemes", "tcpip-suite"],
   title: "Lease IPv4 addresses from a branch router",
   about: "Set aside fixed addresses and verify that two PCs receive leases from a router.",
   minutes: 20,

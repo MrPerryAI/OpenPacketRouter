@@ -4,6 +4,7 @@ export default {
   id: "ensa-05-static-nat",
   course: "ENSA",
   topic: "IPv4 address translation",
+  covers: ["addressing-schemes"],
   title: "Publish a server with static NAT",
   about: "Map one private server to a fixed outside address and test the mapping in both directions.",
   minutes: 20,

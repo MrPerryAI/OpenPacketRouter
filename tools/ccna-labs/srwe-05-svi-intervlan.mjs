@@ -4,6 +4,7 @@ export default {
   id: "srwe-05-svi-intervlan",
   course: "SRWE",
   topic: "Inter-VLAN routing",
+  covers: ["specialized-devices", "switch-features"],
   title: "Route between VLANs on a Layer 3 switch",
   about: "Use VLAN interfaces as default gateways for two subnets.",
   minutes: 20,

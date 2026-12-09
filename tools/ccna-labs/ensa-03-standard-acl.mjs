@@ -4,6 +4,7 @@ export default {
   id: "ensa-03-standard-acl",
   course: "ENSA",
   topic: "IPv4 access lists",
+  covers: ["access-security", "firewall-features"],
   title: "Filter source addresses near the destination",
   about: "Use numbered and named access lists to enforce different source policies on two destination networks.",
   minutes: 25,

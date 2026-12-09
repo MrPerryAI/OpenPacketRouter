@@ -4,6 +4,11 @@
 
 Configure an SVI for each VLAN and enable IPv4 routing on the switch.
 
+Task list:
+
+- Identify the functions of specialized network devices, such as multilayer switch, content switch, IDS/IPS, load balancer, multifunction network devices, DNS server, bandwidth shaper, proxy server, CSU/DSU.
+- Explain the advanced features of a switch, such as PoE, spanning tree, VLAN, trunking, port mirroring, port authentication.
+
 ## The network
 
 A fabrication shop has a design PC and a floor PC on separate subnets. Both PCs are cabled to CORE. CORE will be the gateway for both subnets.

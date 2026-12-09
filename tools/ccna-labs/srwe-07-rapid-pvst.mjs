@@ -4,6 +4,7 @@ export default {
   id: "srwe-07-rapid-pvst",
   course: "SRWE",
   topic: "Spanning tree and EtherChannel",
+  covers: ["switch-features", "device-security"],
   title: "Set per-VLAN roots and protect switch ports",
   about: "Choose separate Rapid PVST+ roots and configure BPDU guard and root guard.",
   minutes: 30,

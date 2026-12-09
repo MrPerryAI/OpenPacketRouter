@@ -4,6 +4,10 @@
 
 Carry two departments across one 802.1Q trunk with an explicit allowed list and native VLAN.
 
+Task list:
+
+- Explain the advanced features of a switch, such as PoE, spanning tree, VLAN, trunking, port mirroring, port authentication.
+
 ## The network
 
 A clinic has a switch on each floor with one cable between them. Each switch has a reception PC and a records PC attached. The same department needs connectivity between floors.

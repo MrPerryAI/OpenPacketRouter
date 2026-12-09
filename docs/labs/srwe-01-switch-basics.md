@@ -4,6 +4,11 @@
 
 Document two switch ports and use a management SVI and a default gateway to reach the switch.
 
+Task list:
+
+- Implement remote management technologies.
+- Install, configure, and differentiate between common network connectivity devices, including IoT and industrial devices.
+
 ## The network
 
 A library technician is commissioning SW1 in a wiring closet. The closet PC and one router port are cabled to SW1. The technician's desk PC is cabled to a second router port on a separate subnet.

@@ -4,6 +4,7 @@ export default {
   id: "ensa-01-ospf-single-area",
   course: "ENSA",
   topic: "OSPF",
+  covers: ["routing-protocols", "routing-tables-paths"],
   title: "Route between sites with single-area OSPF",
   about: "Use OSPFv2 to exchange IPv4 routes across three routers in area 0.",
   minutes: 30,

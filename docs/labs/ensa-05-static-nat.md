@@ -4,6 +4,10 @@
 
 Make an inside server reachable from the outside by its assigned public address.
 
+Task list:
+
+- Evaluate the proper use of addressing technologies and addressing schemes, including: subnetting: classful vs. classless, NAT, PAT, SNAT, public vs. private, DHCP, addressing schemes (unicast, multicast, broadcast).
+
 ## The network
 
 A surveying firm keeps its reports server on a private subnet. The server plugs into the inside port of the edge router, and a partner's test PC plugs into the outside port.

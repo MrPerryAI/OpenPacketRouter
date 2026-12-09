@@ -4,6 +4,11 @@
 
 Keep a client on an authorised lease and verify that unbound ARP is dropped on access ports.
 
+Task list:
+
+- Evaluate issues that affect device security, such as physical security and network access.
+- Describe TCP/IP protocol vulnerabilities.
+
 ## The network
 
 A media workshop uses its router to lease addresses to workstations. The router, a second DHCP server, a DHCP client and a PC with a fixed address are cabled to one switch. The second server represents a device that was connected without the workshop's approval.

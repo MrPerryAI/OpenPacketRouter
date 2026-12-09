@@ -4,6 +4,11 @@
 
 Extend one VLAN across two switches with an access link and keep a second VLAN separate.
 
+Task list:
+
+- Explain the advanced features of a switch, such as PoE, spanning tree, VLAN, trunking, port mirroring, port authentication.
+- Configure a PoE switch and VLANs.
+
 ## The network
 
 A print shop has two production PCs and one office PC. A switch at each end of the shop connects to the other over one cable. CUT and OFFICE connect to WEST, and PRESS connects to EAST.

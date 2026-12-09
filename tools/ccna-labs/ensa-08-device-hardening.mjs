@@ -4,6 +4,7 @@ export default {
   id: "ensa-08-device-hardening",
   course: "ENSA",
   topic: "Network management",
+  covers: ["device-security", "remote-management", "access-security"],
   title: "Harden a routed office network",
   about: "Protect console and remote access and secure unused and host-facing switch ports.",
   minutes: 40,

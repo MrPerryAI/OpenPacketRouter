@@ -11,6 +11,7 @@ export const COURSES = {
   ITN: "Introduction to Networks",
   SRWE: "Switching, Routing and Wireless Essentials",
   ENSA: "Enterprise Networking, Security and Automation",
+  NET: "Computer Networking task list",
 };
 
 /** A check that a ping reaches (or does not reach) an address. */
@@ -19,7 +20,7 @@ export const noPing = (device, to, says = `${to} does not answer.`) => ({device,
 
 export async function loadDefs() {
   const dir = path.join(ROOT, "tools/ccna-labs");
-  const files = fs.readdirSync(dir).filter(f => /^(itn|srwe|ensa)-\d+-.*\.mjs$/.test(f)).sort();
+  const files = fs.readdirSync(dir).filter(f => /^(itn|srwe|ensa|net)-\d+-.*\.mjs$/.test(f)).sort();
   const defs = [];
   for (const f of files) {
     const def = (await import(path.join(dir, f))).default;
@@ -29,25 +30,48 @@ export async function loadDefs() {
   return defs;
 }
 
-/** The starting network: devices placed and cabled, nothing configured. */
+/** The task list the labs teach (docs/tasks/pa-11.0901.json): {tasks, bySlug}. A lab names the tasks it teaches by slug in `covers`. */
+export function loadTasks() {
+  const file = JSON.parse(fs.readFileSync(path.join(ROOT, "docs/tasks/pa-11.0901.json"), "utf8"));
+  return {...file, bySlug: new Map(file.tasks.map(t => [t.slug, t]))};
+}
+
+const starts = new WeakMap();
+/**
+ * The starting network: devices placed and cabled. Normally nothing is configured. A lab with a `start` ({DEVICE: "lines typed in
+ * configuration mode"}) is a broken network: the faults are typed through the devices' own consoles and the result is saved as the
+ * spec, so the student opens a network that already has them. The lab's answer is then the set of fixes.
+ */
 export function startSpec(def) {
-  return {version: 1, name: def.title, about: def.about, nodes: structuredClone(def.nodes), links: structuredClone(def.links)};
+  if (starts.has(def)) return structuredClone(starts.get(def));
+  const base = {version: 1, name: def.title, about: def.about, nodes: structuredClone(def.nodes), links: structuredClone(def.links)};
+  if (def.start) {
+    const backend = engineBackend(base), {refused} = applyConfig(def.start, backend);
+    if (refused.length) throw new Error(`${def.id}: the starting configuration was refused:\n${refused.join("\n")}`);
+    const done = backend.exportSpec();
+    base.nodes = done.nodes; base.links = done.links;
+  }
+  starts.set(def, base);
+  return structuredClone(base);
 }
 
 /** answer: {DEVICE: "lines typed in configuration mode"}. Blank lines and lines starting with "!" are ignored. */
 export const answerLines = text => text.split("\n").map(l => l.trim()).filter(l => l && !l.startsWith("!"));
 
 export function answerFile(def) {
-  const out = [`! ${def.title}: the finished configuration of each device.`,
-    `! Type these lines in configuration mode (enable, then configure terminal), or paste them into the device console.`];
+  const out = def.start
+    ? [`! ${def.title}: the fixes for each device.`, ...(def.faults || []).map((f, i) => `! Fault ${i + 1}: ${f}`),
+      `! Type these lines in configuration mode (enable, then configure terminal), or paste them into the device console.`]
+    : [`! ${def.title}: the finished configuration of each device.`,
+      `! Type these lines in configuration mode (enable, then configure terminal), or paste them into the device console.`];
   for (const [device, text] of Object.entries(def.answer)) out.push("", `! ===== ${device} =====`, ...answerLines(text));
   return out.join("\n") + "\n";
 }
 
-/** Type the answer into every device's console. Returns the list of refused lines (should be empty). */
-export function applyAnswer(def, backend) {
+/** Type lines into each device's console in configuration mode: {DEVICE: text}. Returns the refused lines (should be empty) and the sessions. */
+export function applyConfig(config, backend) {
   const refused = [], sessions = {};
-  for (const [device, text] of Object.entries(def.answer)) {
+  for (const [device, text] of Object.entries(config)) {
     const s = sessions[device] = createSession(backend, device);
     s.exec("enable"); s.exec("configure terminal");
     for (const line of answerLines(text)) {
@@ -58,6 +82,9 @@ export function applyAnswer(def, backend) {
   }
   return {refused, sessions};
 }
+
+/** Type the answer into every device's console (on a broken-start lab, the fixes). */
+export const applyAnswer = (def, backend) => applyConfig(def.answer, backend);
 
 /** Run every check in order. Returns [{check, output, ok}]. A check with `wait` lets that many seconds pass first. */
 export function runChecks(def, backend, sessions = {}) {

@@ -4,6 +4,7 @@ export default {
   id: "srwe-01-switch-basics",
   course: "SRWE",
   topic: "Switch configuration",
+  covers: ["remote-management", "connectivity-devices"],
   title: "Set up a switch for remote management",
   about: "Configure switch ports and verify that the switch answers a PC on another subnet.",
   minutes: 20,

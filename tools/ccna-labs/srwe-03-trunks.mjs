@@ -4,6 +4,7 @@ export default {
   id: "srwe-03-trunks",
   course: "SRWE",
   topic: "VLANs and trunks",
+  covers: ["switch-features"],
   title: "Carry two VLANs over one trunk",
   about: "Compare negotiated and static trunks and restrict which VLANs can cross the link.",
   minutes: 25,

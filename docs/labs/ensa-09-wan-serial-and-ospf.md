@@ -4,6 +4,11 @@
 
 Make two site LANs reachable over a point-to-point OSPF adjacency on a serial line.
 
+Task list:
+
+- Categorize common WAN technology types and properties.
+- Identify common IPv4 and IPv6 routing protocols, including link state, distance vector, and hybrid protocols.
+
 ## The network
 
 A water utility connects its dispatch office to a pump station over a serial line. A PC at each site plugs into its local router's Ethernet port. The dispatch router is cabled to the DCE end of the serial line.

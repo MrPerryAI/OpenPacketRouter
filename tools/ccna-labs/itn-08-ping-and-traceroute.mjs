@@ -4,6 +4,7 @@ export default {
   id: "itn-08-ping-and-traceroute",
   course: "ITN",
   topic: "Network troubleshooting",
+  covers: ["cli-tools", "troubleshooting-methodology", "routing-tables-paths"],
   title: "Trace an IPv4 path through three routers",
   about: "Use ping to verify two-way connectivity and traceroute to identify each hop.",
   minutes: 30,

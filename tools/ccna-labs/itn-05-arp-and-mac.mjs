@@ -4,6 +4,7 @@ export default {
   id: "itn-05-arp-and-mac",
   course: "ITN",
   topic: "Ethernet and ARP",
+  covers: ["address-formats", "osi-tcpip-layers", "lan-technologies"],
   title: "Watch ARP and MAC addresses relearn",
   about: "Compare a PC's ARP cache with a switch's MAC table before and after sending traffic.",
   minutes: 20,

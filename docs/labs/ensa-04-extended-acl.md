@@ -4,6 +4,12 @@
 
 Allow readers to reach the web service while reserving TCP echo and router management for the administrator.
 
+Task list:
+
+- Configure network access security, such as access control lists, filtering, and VPN tunneling and encryption.
+- Implement features of a network firewall, such as application layer vs. network layer, stateful vs. stateless, scanning services, content filtering, signature identification, zones.
+- Identify commonly used well-known TCP and UDP ports and their services.
+
 ## The network
 
 A community media center has a reader PC and an administrator PC on a shared switch. The switch plugs into the router's client port, and a server offering web and TCP echo services plugs into its other port.

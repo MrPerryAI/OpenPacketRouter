@@ -4,6 +4,7 @@ export default {
   id: "ensa-02-ospf-tuning",
   course: "ENSA",
   topic: "OSPF",
+  covers: ["routing-protocols", "routing-tables-paths"],
   title: "Tune OSPF and advertise a default route",
   about: "Set OSPF costs, choose a designated router and advertise a default route.",
   minutes: 35,

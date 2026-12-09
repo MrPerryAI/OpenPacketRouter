@@ -4,6 +4,12 @@
 
 Keep the office network reachable while allowing only the administrator to open remote sessions on the router and switch.
 
+Task list:
+
+- Evaluate issues that affect device security, such as physical security and network access.
+- Implement remote management technologies.
+- Configure network access security, such as access control lists, filtering, and VPN tunneling and encryption.
+
 ## The network
 
 An office PC plugs into an access switch, and the switch uplink connects to the site router. The administrator's PC plugs into a separate routed port so management sessions to the switch cross the router.

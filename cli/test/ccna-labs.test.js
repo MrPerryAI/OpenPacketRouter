@@ -5,15 +5,33 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import {execFileSync} from "node:child_process";
-import {ROOT, COURSES, loadDefs, startSpec, freshBackend, applyAnswer, runChecks} from "../../tools/ccna-labs/lib.mjs";
+import {ROOT, COURSES, loadDefs, loadTasks, startSpec, freshBackend, applyAnswer, runChecks} from "../../tools/ccna-labs/lib.mjs";
 import {validateSpec} from "../../engine/src/spec.js";
 
 const defs = await loadDefs();
+const taskList = loadTasks();
+// Sim tasks that no lab teaches yet. Shrink this list; it must end up empty.
+const SIM_WITHOUT_LAB = new Set(["logical-topologies", "connectivity-faults", "wan-faults"]);
 const ALLOWED_START_KEYS = new Set(["name", "kind", "model"]);
 
 test("the lab set covers all three courses", () => {
   for (const c of Object.keys(COURSES)) assert.ok(defs.some(d => d.course === c), `no ${c} lab`);
   assert.equal(new Set(defs.map(d => d.id)).size, defs.length);
+});
+
+test("the task list is well formed and every lab names real tasks", () => {
+  assert.equal(taskList.tasks.length, 92);
+  assert.equal(taskList.bySlug.size, 92, "slugs are unique");
+  for (const t of taskList.tasks) assert.ok(/^[a-z0-9]+(-[a-z0-9]+)*$/.test(t.slug) && ["sim", "partial", "outside"].includes(t.scope) && t.task && t.number && t.section, t.slug);
+  for (const d of defs) {
+    assert.ok(d.covers?.length >= 1 && d.covers.length <= 4, `${d.id}: name one to four tasks in covers`);
+    for (const slug of d.covers) assert.ok(taskList.bySlug.get(slug)?.scope !== undefined && taskList.bySlug.get(slug).scope !== "outside", `${d.id}: ${slug} is not a task the simulator teaches`);
+  }
+});
+
+test("every sim task has a lab", () => {
+  const without = taskList.tasks.filter(t => t.scope === "sim" && !defs.some(d => d.covers.includes(t.slug))).map(t => t.slug);
+  assert.deepEqual(without.filter(s => !SIM_WITHOUT_LAB.has(s)), [], "sim tasks with no lab");
 });
 
 for (const def of defs) {
@@ -24,7 +42,7 @@ for (const def of defs) {
     assert.ok(def.checks.length >= 2 && def.checks.every(c => c.device && c.command && c.expect && c.says), "checks");
     const spec = startSpec(def), names = new Set(spec.nodes.map(n => n.name));
     assert.ok(validateSpec(spec).ok, JSON.stringify(validateSpec(spec).errors));
-    for (const n of spec.nodes) for (const k of Object.keys(n)) assert.ok(ALLOWED_START_KEYS.has(k), `${n.name} starts with ${k}: nothing may be configured`);
+    if (!def.start) for (const n of spec.nodes) for (const k of Object.keys(n)) assert.ok(ALLOWED_START_KEYS.has(k), `${n.name} starts with ${k}: nothing may be configured`);
     for (const l of spec.links) for (const e of l.slice(0, 2)) assert.ok(names.has(e.split(":")[0]), `cable end ${e}`);
     for (const d of Object.keys(def.answer)) assert.ok(names.has(d), `answer device ${d}`);
     for (const c of def.checks) assert.ok(names.has(c.device), `check device ${c.device}`);

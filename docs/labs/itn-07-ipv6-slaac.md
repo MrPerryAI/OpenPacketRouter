@@ -4,6 +4,11 @@
 
 Verify that a PC builds its own IPv6 address, learns a default router, and reaches another subnet.
 
+Task list:
+
+- Identify address formats, including IPv6, IPv4, MAC.
+- Evaluate the proper use of addressing technologies and addressing schemes, including: subnetting: classful vs. classless, NAT, PAT, SNAT, public vs. private, DHCP, addressing schemes (unicast, multicast, broadcast).
+
 ## The network
 
 A media lab wants its editing PC to configure IPv6 automatically. EDIT is cabled to GigabitEthernet0/0 on R1, and the archive server is cabled directly to a second router port on a separate subnet.

@@ -4,6 +4,12 @@
 
 Match traceroute replies to router interfaces and use the routing table to explain where traffic goes next.
 
+Task list:
+
+- Utilize command line/graphical tools and interpret the output to verify functionality including, Traceroute, Ipconfig, Ifconfig, and Ping.
+- Implement network troubleshooting methodologies.
+- Explain the purpose and properties of routing, including IGP vs. EGP, static vs. dynamic, next hop, interpret routing tables and how they pertain to path selection, convergence (steady state).
+
 ## The network
 
 A field office technician needs to reach a records PC at the main office. Each PC is cabled directly to its local router, and the office routers are joined through a transit router.

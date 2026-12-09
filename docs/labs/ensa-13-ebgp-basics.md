@@ -4,6 +4,12 @@
 
 Use eBGP to exchange IPv4 routes between two autonomous systems.
 
+Task list:
+
+- Identify common IPv4 and IPv6 routing protocols, including link state, distance vector, and hybrid protocols.
+- Explain the purpose and properties of routing, including IGP vs. EGP, static vs. dynamic, next hop, interpret routing tables and how they pertain to path selection, convergence (steady state).
+- Categorize common WAN technology types and properties.
+
 ## The network
 
 A campus and its service provider share an Ethernet link. Each router has a local LAN. Configure the routers so a campus PC can reach the provider’s test PC.

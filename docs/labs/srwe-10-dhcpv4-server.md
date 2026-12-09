@@ -4,6 +4,11 @@
 
 Use a DHCP pool to give clients an IPv4 address, subnet mask and default gateway.
 
+Task list:
+
+- Evaluate the proper use of addressing technologies and addressing schemes, including: subnetting: classful vs. classless, NAT, PAT, SNAT, public vs. private, DHCP, addressing schemes (unicast, multicast, broadcast).
+- Explain the function of the TCP/IP protocol suite, such as FTP, DHCP, DNS.
+
 ## The network
 
 A training room needs automatic addressing for two PCs. Both PCs and the LAN port of the branch router are cabled to the same switch. The first five usable addresses are reserved for infrastructure.

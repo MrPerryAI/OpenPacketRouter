@@ -4,6 +4,10 @@
 
 Let a PC and a server keep one gateway address, whichever of two routers is forwarding.
 
+Task list:
+
+- Explain the purpose and properties of routing, including IGP vs. EGP, static vs. dynamic, next hop, interpret routing tables and how they pertain to path selection, convergence (steady state).
+
 ## The network
 
 A dental clinic has two routers, R1 and R2, between its front-desk network and its records network. Both routers connect to a switch on each side. The PC and the server should use one gateway address on each side, so that either router can take over.

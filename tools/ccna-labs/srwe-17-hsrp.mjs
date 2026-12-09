@@ -4,6 +4,7 @@ export default {
   id: "srwe-17-hsrp",
   course: "SRWE",
   topic: "First-hop redundancy",
+  covers: ["routing-tables-paths"],
   title: "Share a default gateway with HSRP",
   about: "Give two routers one virtual gateway address, choose the active router with a priority and read the state.",
   minutes: 30,

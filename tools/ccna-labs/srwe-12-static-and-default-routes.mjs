@@ -4,6 +4,7 @@ export default {
   id: "srwe-12-static-and-default-routes",
   course: "SRWE",
   topic: "Static routing",
+  covers: ["routing-tables-paths"],
   title: "Set primary, backup and default routes",
   about: "Connect three routers with static routes and prefer a direct path over a backup.",
   minutes: 30,

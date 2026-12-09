@@ -4,6 +4,11 @@
 
 Verify that each PC receives its own lease and can use the DNS server advertised by DHCP.
 
+Task list:
+
+- Explain the function of the TCP/IP protocol suite, such as FTP, DHCP, DNS.
+- Evaluate the proper use of addressing technologies and addressing schemes, including: subnetting: classful vs. classless, NAT, PAT, SNAT, public vs. private, DHCP, addressing schemes (unicast, multicast, broadcast).
+
 ## The network
 
 A makerspace wants two shared PCs to get their network settings automatically and reach the inventory server by name. Both PCs and the server are cabled to SW1 on the same LAN. The server provides DHCP and DNS on this LAN.

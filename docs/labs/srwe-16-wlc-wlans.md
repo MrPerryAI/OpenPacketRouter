@@ -4,6 +4,11 @@
 
 Configure a wireless LAN controller, join a lightweight access point, and verify that each WLAN puts its clients in the assigned VLAN.
 
+Task list:
+
+- Install a basic wireless network, including client configuration, access point placement and installation.
+- Configure appropriate encryption, configure channels and frequencies, set ESSID and beacon, and verify installation.
+
 ## The network
 
 An office needs a staff WLAN with a shared passphrase and an open guest WLAN. Staff uses VLAN 20 and Guest uses VLAN 30. The AP uplink carries both WLAN VLANs and uses the native VLAN for management. R1 routes the three networks and provides DHCP.

@@ -4,6 +4,10 @@
 
 Route a branch PC to a remote LAN over a preferred static route and use a default route for other traffic.
 
+Task list:
+
+- Explain the purpose and properties of routing, including IGP vs. EGP, static vs. dynamic, next hop, interpret routing tables and how they pertain to path selection, convergence (steady state).
+
 ## The network
 
 A ferry operator has three routers named TICKET, HUB and OPS cabled in a triangle. A ticket-office PC is cabled to TICKET, and a support PC is cabled to OPS. The direct TICKET–OPS link is the preferred path between the PCs, with HUB available as a backup.

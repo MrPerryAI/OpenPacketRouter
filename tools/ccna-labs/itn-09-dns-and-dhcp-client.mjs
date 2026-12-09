@@ -4,6 +4,7 @@ export default {
   id: "itn-09-dns-and-dhcp-client",
   course: "ITN",
   topic: "Network services",
+  covers: ["tcpip-suite", "addressing-schemes"],
   title: "Get an address and resolve a name",
   about: "Give two PCs IPv4 and DNS settings through DHCP, then look up and ping a server by name.",
   minutes: 25,

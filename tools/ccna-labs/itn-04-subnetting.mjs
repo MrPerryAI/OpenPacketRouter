@@ -4,6 +4,7 @@ export default {
   id: "itn-04-subnetting",
   course: "ITN",
   topic: "IPv4 addressing",
+  covers: ["addressing-schemes", "address-formats"],
   title: "Divide a /24 into four /26 subnets",
   about: "Calculate four equal subnets and use three of them on a router and its attached PCs.",
   minutes: 30,

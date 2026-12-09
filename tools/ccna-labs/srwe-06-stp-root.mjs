@@ -4,6 +4,7 @@ export default {
   id: "srwe-06-stp-root",
   course: "SRWE",
   topic: "Spanning tree and EtherChannel",
+  covers: ["switch-features", "lan-technologies"],
   title: "Choose the spanning-tree root",
   about: "Elect a root bridge and find the port that blocks a loop.",
   minutes: 25,

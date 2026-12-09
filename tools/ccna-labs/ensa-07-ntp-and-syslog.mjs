@@ -4,6 +4,7 @@ export default {
   id: "ensa-07-ntp-and-syslog",
   course: "ENSA",
   topic: "Network management",
+  covers: ["network-monitoring"],
   title: "Answer time queries and collect event logs",
   about: "Run NTP and syslog on a management server and check timestamped router events at both ends.",
   minutes: 30,

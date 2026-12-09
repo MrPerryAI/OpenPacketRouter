@@ -4,6 +4,7 @@ export default {
   id: "itn-03-ipv4-addressing",
   course: "ITN",
   topic: "IPv4 addressing",
+  covers: ["addressing-schemes", "address-formats"],
   title: "Connect two IPv4 LANs",
   about: "Configure IPv4 addresses and default gateways on two LANs connected by a router.",
   minutes: 20,

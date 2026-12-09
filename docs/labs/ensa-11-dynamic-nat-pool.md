@@ -4,6 +4,10 @@
 
 Let two inside PCs reach an outside server using addresses taken from a pool.
 
+Task list:
+
+- Evaluate the proper use of addressing technologies and addressing schemes, including: subnetting: classful vs. classless, NAT, PAT, SNAT, public vs. private, DHCP, addressing schemes (unicast, multicast, broadcast).
+
 ## The network
 
 A print shop has one router, EDGE. Two PCs sit on the inside network and a web server sits on the outside network. The provider gave the shop the public addresses 203.0.113.20 to 203.0.113.21.

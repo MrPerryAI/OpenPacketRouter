@@ -4,6 +4,11 @@
 
 Derive the network, usable host range, and broadcast address for each /26 and route between three of them.
 
+Task list:
+
+- Evaluate the proper use of addressing technologies and addressing schemes, including: subnetting: classful vs. classless, NAT, PAT, SNAT, public vs. private, DHCP, addressing schemes (unicast, multicast, broadcast).
+- Identify address formats, including IPv6, IPv4, MAC.
+
 ## The network
 
 A community centre wants separate subnets for the office, studio, and classroom, with one block reserved for later. Each room's PC is cabled directly to a different port on R1 for the initial setup.

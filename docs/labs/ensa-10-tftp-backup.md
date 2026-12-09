@@ -4,6 +4,11 @@
 
 Save the running configuration to a TFTP server, restore it from there, and copy a software image into the router's flash.
 
+Task list:
+
+- Prepare physical and logical network diagrams, baselines, policies, procedures, and configurations and regulations.
+- Explain the function of the TCP/IP protocol suite, such as FTP, DHCP, DNS.
+
 ## The network
 
 Before an upgrade the team keeps a copy of the router's configuration on a file server and loads the new image from the same server.

@@ -4,6 +4,7 @@ export default {
   id: "srwe-13-port-security",
   course: "SRWE",
   topic: "Switch security",
+  covers: ["device-security", "switch-features", "access-security"],
   title: "Secure an access port with sticky MAC learning",
   about: "Limit an access port to one learned MAC address and recover it after a violation.",
   minutes: 25,

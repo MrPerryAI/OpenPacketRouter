@@ -4,6 +4,7 @@ export default {
   id: "itn-07-ipv6-slaac",
   course: "ITN",
   topic: "IPv6 addressing",
+  covers: ["address-formats", "addressing-schemes"],
   title: "Learn an IPv6 address with SLAAC",
   about: "Use router advertisements to give a PC an IPv6 prefix and a default router.",
   minutes: 25,
