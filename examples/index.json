@@ -340,6 +340,85 @@
    "project": "net-01-ports-and-services/net-01-ports-and-services.opr"
   },
   {
+   "id": "net-02-fix-address-faults",
+   "name": "Find three addressing faults",
+   "about": "A user cannot reach a file server. Work from the PC to the server and fix each fault you find.",
+   "group": "NET: Troubleshooting",
+   "tasks": [
+    "troubleshooting-methodology",
+    "connectivity-faults",
+    "addressing-schemes",
+    "cli-tools"
+   ],
+   "spec": "net-02-fix-address-faults/spec.json",
+   "actions": "net-02-fix-address-faults/actions.json",
+   "readme": "net-02-fix-address-faults/README.md",
+   "project": "net-02-fix-address-faults/net-02-fix-address-faults.opr"
+  },
+  {
+   "id": "net-03-fix-vlan-and-dns-faults",
+   "name": "Find a VLAN mismatch, a trunk fault and a wrong DNS server",
+   "about": "Two switches carry one VLAN. Three faults keep a PC from reaching a neighbour, the server and a name.",
+   "group": "NET: Troubleshooting",
+   "tasks": [
+    "troubleshooting-methodology",
+    "connectivity-faults",
+    "switch-features",
+    "cli-tools"
+   ],
+   "spec": "net-03-fix-vlan-and-dns-faults/spec.json",
+   "actions": "net-03-fix-vlan-and-dns-faults/actions.json",
+   "readme": "net-03-fix-vlan-and-dns-faults/README.md",
+   "project": "net-03-fix-vlan-and-dns-faults/net-03-fix-vlan-and-dns-faults.opr"
+  },
+  {
+   "id": "net-04-fix-wan-faults",
+   "name": "Restore a branch office WAN link",
+   "about": "A branch cannot reach headquarters or its server names. Four faults hide on the serial link, the routes and the PC's DNS setting.",
+   "group": "NET: Troubleshooting",
+   "tasks": [
+    "wan-faults",
+    "troubleshooting-methodology",
+    "routing-tables-paths",
+    "wan-technologies"
+   ],
+   "spec": "net-04-fix-wan-faults/spec.json",
+   "actions": "net-04-fix-wan-faults/actions.json",
+   "readme": "net-04-fix-wan-faults/README.md",
+   "project": "net-04-fix-wan-faults/net-04-fix-wan-faults.opr"
+  },
+  {
+   "id": "net-05-telnet-and-ssh",
+   "name": "Manage two routers with Telnet and SSH",
+   "about": "Open a remote session over Telnet on an old router and over SSH on a new one, then see why each router refuses the other protocol.",
+   "group": "NET: Remote management",
+   "tasks": [
+    "remote-management",
+    "device-security",
+    "encryption",
+    "tcpip-suite"
+   ],
+   "spec": "net-05-telnet-and-ssh/spec.json",
+   "actions": "net-05-telnet-and-ssh/actions.json",
+   "readme": "net-05-telnet-and-ssh/README.md",
+   "project": "net-05-telnet-and-ssh/net-05-telnet-and-ssh.opr"
+  },
+  {
+   "id": "net-06-routing-table-and-path",
+   "name": "Predict the path from the routing table",
+   "about": "Give one router a default route, a broad route and a narrow route to the same address block, then predict and trace which next hop each destination uses.",
+   "group": "NET: Routing tables",
+   "tasks": [
+    "routing-tables-paths",
+    "cli-tools",
+    "address-formats"
+   ],
+   "spec": "net-06-routing-table-and-path/spec.json",
+   "actions": "net-06-routing-table-and-path/actions.json",
+   "readme": "net-06-routing-table-and-path/README.md",
+   "project": "net-06-routing-table-and-path/net-06-routing-table-and-path.opr"
+  },
+  {
    "id": "srwe-01-switch-basics",
    "name": "Set up a switch for remote management",
    "about": "Configure switch ports and verify that the switch answers a PC on another subnet.",

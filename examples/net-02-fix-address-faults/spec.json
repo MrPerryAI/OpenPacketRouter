@@ -1,0 +1,78 @@
+{
+ "version": 1,
+ "name": "Find three addressing faults",
+ "about": "A user cannot reach a file server. Work from the PC to the server and fix each fault you find.",
+ "nodes": [
+  {
+   "name": "USER",
+   "kind": "host",
+   "model": "PC",
+   "ifaces": {
+    "FastEthernet0": "10.60.1.10/24"
+   },
+   "gw": "10.60.1.254",
+   "startupConfig": {
+    "node": {
+     "name": "USER",
+     "kind": "host",
+     "model": "PC"
+    }
+   }
+  },
+  {
+   "name": "R1",
+   "kind": "router",
+   "hostname": "Router",
+   "model": "R2",
+   "shutdown": [
+    "GigabitEthernet0/1",
+    "Serial0/1/0",
+    "Serial0/1/1"
+   ],
+   "ifaces": {
+    "GigabitEthernet0/0": "10.60.1.1/24",
+    "GigabitEthernet0/1": "10.60.2.1/25"
+   },
+   "startupConfig": {
+    "node": {
+     "name": "R1",
+     "kind": "router",
+     "model": "R2",
+     "hostname": "Router",
+     "shutdown": [
+      "GigabitEthernet0/0",
+      "GigabitEthernet0/1",
+      "Serial0/1/0",
+      "Serial0/1/1"
+     ]
+    }
+   }
+  },
+  {
+   "name": "FILES",
+   "kind": "server",
+   "model": "SERVER",
+   "ifaces": {
+    "GigabitEthernet0": "10.60.2.200/24"
+   },
+   "gw": "10.60.2.1",
+   "startupConfig": {
+    "node": {
+     "name": "FILES",
+     "kind": "server",
+     "model": "SERVER"
+    }
+   }
+  }
+ ],
+ "links": [
+  [
+   "USER:FastEthernet0",
+   "R1:GigabitEthernet0/0"
+  ],
+  [
+   "R1:GigabitEthernet0/1",
+   "FILES:GigabitEthernet0"
+  ]
+ ]
+}

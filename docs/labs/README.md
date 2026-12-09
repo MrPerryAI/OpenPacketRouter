@@ -70,6 +70,11 @@ These labs are also listed by task in [task-coverage.md](task-coverage.md).
 | Lab | Topic |
 |---|---|
 | [Open only the ports a server needs](net-01-ports-and-services.md) | Ports and services |
+| [Find three addressing faults](net-02-fix-address-faults.md) | Troubleshooting |
+| [Find a VLAN mismatch, a trunk fault and a wrong DNS server](net-03-fix-vlan-and-dns-faults.md) | Troubleshooting |
+| [Restore a branch office WAN link](net-04-fix-wan-faults.md) | Troubleshooting |
+| [Manage two routers with Telnet and SSH](net-05-telnet-and-ssh.md) | Remote management |
+| [Predict the path from the routing table](net-06-routing-table-and-path.md) | Routing tables |
 
 <!-- ccna-labs:end -->
 

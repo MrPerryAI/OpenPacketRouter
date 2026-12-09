@@ -45,6 +45,10 @@ for (const def of defs) {
     if (!def.start) for (const n of spec.nodes) for (const k of Object.keys(n)) assert.ok(ALLOWED_START_KEYS.has(k), `${n.name} starts with ${k}: nothing may be configured`);
     for (const l of spec.links) for (const e of l.slice(0, 2)) assert.ok(names.has(e.split(":")[0]), `cable end ${e}`);
     for (const d of Object.keys(def.answer)) assert.ok(names.has(d), `answer device ${d}`);
+    if (def.start) {   // a broken-start lab lists its faults, and every start device exists
+      assert.ok(def.faults?.length >= 2 && def.faults.every(f => typeof f === "string" && f), "a broken-start lab lists at least two faults");
+      for (const d of Object.keys(def.start)) assert.ok(names.has(d), `start device ${d}`);
+    } else assert.ok(!def.faults, "faults belong to a broken-start lab");
     for (const c of def.checks) assert.ok(names.has(c.device), `check device ${c.device}`);
   });
 
@@ -57,6 +61,7 @@ for (const def of defs) {
   test(`${def.id}: at least one check fails before the answer`, () => {
     const results = runChecks(def, freshBackend(def));
     assert.ok(results.some(r => !r.ok), "every check already passes on the unconfigured network");
+    if (def.start) assert.ok(results.filter(r => !r.ok).length >= def.faults.length, `${def.faults.length} faults need at least that many failing checks, found ${results.filter(r => !r.ok).length}`);
     assert.ok(results.filter(r => /^ping /.test(r.check.command) && /answered/.test(String(r.check.expect)) && !/\b0 answered/.test(String(r.check.expect))).every(r => !r.ok), "a ping that should work already works before the answer");
   });
 }

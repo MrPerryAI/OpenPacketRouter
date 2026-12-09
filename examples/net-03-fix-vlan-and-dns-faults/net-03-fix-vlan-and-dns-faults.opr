@@ -1,0 +1,181 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Find a VLAN mismatch, a trunk fault and a wrong DNS server",
+    "about": "Two switches carry one VLAN. Three faults keep a PC from reaching a neighbour, the server and a name.",
+    "nodes": [
+      {
+        "name": "SW1",
+        "kind": "switch",
+        "hostname": "Switch",
+        "model": "S8",
+        "vlans": {
+          "FastEthernet0/1": {
+            "mode": "access",
+            "access": 10
+          },
+          "GigabitEthernet0/1": {
+            "mode": "trunk",
+            "trunk": [
+              20
+            ]
+          }
+        },
+        "vlanDb": {
+          "10": {}
+        },
+        "stp": {
+          "mode": "pvst"
+        },
+        "startupConfig": {
+          "node": {
+            "name": "SW1",
+            "kind": "switch",
+            "model": "S8",
+            "hostname": "Switch",
+            "stp": {
+              "mode": "pvst"
+            },
+            "vlanDb": {}
+          }
+        }
+      },
+      {
+        "name": "SW2",
+        "kind": "switch",
+        "hostname": "Switch",
+        "model": "S8",
+        "vlans": {
+          "FastEthernet0/1": {
+            "mode": "access",
+            "access": 20
+          },
+          "FastEthernet0/2": {
+            "mode": "access",
+            "access": 10
+          },
+          "GigabitEthernet0/1": {
+            "mode": "trunk",
+            "trunk": [
+              10
+            ]
+          }
+        },
+        "vlanDb": {
+          "10": {},
+          "20": {}
+        },
+        "stp": {
+          "mode": "pvst"
+        },
+        "startupConfig": {
+          "node": {
+            "name": "SW2",
+            "kind": "switch",
+            "model": "S8",
+            "hostname": "Switch",
+            "stp": {
+              "mode": "pvst"
+            },
+            "vlanDb": {}
+          }
+        }
+      },
+      {
+        "name": "COUNTER",
+        "kind": "host",
+        "model": "PC",
+        "ifaces": {
+          "FastEthernet0": "10.61.10.11/24"
+        },
+        "nameServer": "10.61.10.55",
+        "startupConfig": {
+          "node": {
+            "name": "COUNTER",
+            "kind": "host",
+            "model": "PC"
+          }
+        }
+      },
+      {
+        "name": "DESIGN",
+        "kind": "host",
+        "model": "PC",
+        "ifaces": {
+          "FastEthernet0": "10.61.10.12/24"
+        },
+        "nameServer": "10.61.10.53",
+        "startupConfig": {
+          "node": {
+            "name": "DESIGN",
+            "kind": "host",
+            "model": "PC"
+          }
+        }
+      },
+      {
+        "name": "SRV",
+        "kind": "server",
+        "model": "SERVER",
+        "ifaces": {
+          "GigabitEthernet0": "10.61.10.53/24"
+        },
+        "services": {
+          "dns": {
+            "printer.shop.test": "10.61.10.53"
+          }
+        },
+        "startupConfig": {
+          "node": {
+            "name": "SRV",
+            "kind": "server",
+            "model": "SERVER"
+          }
+        }
+      }
+    ],
+    "links": [
+      [
+        "SW1:GigabitEthernet0/1",
+        "SW2:GigabitEthernet0/1"
+      ],
+      [
+        "COUNTER:FastEthernet0",
+        "SW1:FastEthernet0/1"
+      ],
+      [
+        "DESIGN:FastEthernet0",
+        "SW2:FastEthernet0/1"
+      ],
+      [
+        "SRV:GigabitEthernet0",
+        "SW2:FastEthernet0/2"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "SW1": {
+      "x": 400,
+      "y": 205
+    },
+    "SW2": {
+      "x": 503,
+      "y": 325
+    },
+    "COUNTER": {
+      "x": 519,
+      "y": 70
+    },
+    "DESIGN": {
+      "x": 568,
+      "y": 490
+    },
+    "SRV": {
+      "x": 332,
+      "y": 396
+    }
+  }
+}
