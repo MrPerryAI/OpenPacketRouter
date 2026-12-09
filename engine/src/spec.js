@@ -17,6 +17,7 @@ import {captureStartup, hostnameOf, managementProblems, startupProblems, validHo
 export {startupProblems} from "./management.js";
 import {tcpAction, managementAction} from "./tcp.js";
 import {dialogAction} from "./stream.js";
+import {scanAction, parsePorts} from "./scan.js";
 import {validFtp, ftpAction} from "./ftp.js";
 import {validMail, mailSend, mailReceive} from "./mail.js";
 import {dhcp, dhcpRelease, dhcpRenew, dhcpWarmup, dhcpClearBindings} from "./dhcp.js";
@@ -38,7 +39,7 @@ const KINDS = ["switch", "router", "host", "server"];
 const NODE_KEYS = {
   common: ["name", "hostname", "kind", "about", "model", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
   switch: ["flash", "services", "ipRouting", "acl", "acl6", "ifaces6", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
-  router: ["flash", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "routes6", "gw6", "ra", "dhcp6", "dad", "routes", "gw", "services", "ospf", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "acl", "acl6", "nat", "lldp", "cdp", "vrrp", "hsrp"],      // ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
+  router: ["flash", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "routes6", "gw6", "ra", "dhcp6", "dad", "routes", "gw", "services", "ospf", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "acl", "acl6", "nat", "firewall", "lldp", "cdp", "vrrp", "hsrp"],      // firewall: engine/src/firewall.js, ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
 
   host: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dhcp6", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
   server: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dhcp6", "dad", "routes", "gw", "services", "lldp"],
@@ -353,6 +354,65 @@ function checkAcl(n, p, err, key = "acl") {
         else if (typeof l !== "string" || !l) err(`${bp}.${d}`, `node "${n.name}": ${ifn} ${d}: expected a list name`);   // a list that does not exist (yet) permits everything
       }
     }
+  }
+}
+
+const FW_RULE_KEYS = ["action", "proto", "src", "dst", "sport", "dport", "icmpType", "established"];
+const FW_ZONE = /^[a-z][a-z0-9-]{0,31}$/;
+/** firewall: {zones: {interface: zone}, stateful?, policy: [{from, to, rules}], ids?: {threshold, window, mode, blockTime}} (engine/src/firewall.js) */
+function checkFirewall(n, p, err) {
+  const f = n.firewall, fp = `${p}.firewall`;
+  if (n.kind !== "router") return err(fp, `node "${n.name}": only a router can be a firewall`);
+  if (!isObj(f)) return err(fp, `node "${n.name}": firewall must be an object like {"zones": {"GigabitEthernet0/0": "inside"}, "policy": [...]}`);
+  for (const k of Object.keys(f)) if (!["zones", "stateful", "policy", "ids"].includes(k)) err(`${fp}.${k}`, `node "${n.name}": unknown firewall key "${k}" (zones, stateful, policy, ids)`);
+  const names = new Set([...Object.keys(isObj(n.ifaces) ? n.ifaces : {}), ...nodeModelPorts(n).map(x => x.name)]);
+  const used = new Set();
+  if (f.zones !== undefined) {
+    if (!isObj(f.zones)) err(`${fp}.zones`, `node "${n.name}": firewall.zones maps an interface to its zone name, like {"GigabitEthernet0/0": "inside"}`);
+    else for (const [ifn, z] of Object.entries(f.zones)) {
+      if (!names.has(ifn)) err(`${fp}.zones.${ifn}`, `node "${n.name}": ${ifn} is not one of its interfaces`);
+      if (typeof z !== "string" || !FW_ZONE.test(z)) err(`${fp}.zones.${ifn}`, `node "${n.name}": a zone name is lower-case letters, digits and "-", starting with a letter`);
+      else used.add(z);
+    }
+  }
+  if (f.stateful !== undefined && typeof f.stateful !== "boolean") err(`${fp}.stateful`, `node "${n.name}": firewall.stateful is true or false`);
+  if (f.policy !== undefined) {
+    if (!Array.isArray(f.policy)) err(`${fp}.policy`, `node "${n.name}": firewall.policy is an array of {"from": zone, "to": zone, "rules": [...]}`);
+    else {
+      const seen = new Set();
+      f.policy.forEach((g, i) => {
+        const gp = `${fp}.policy[${i}]`;
+        if (!isObj(g)) return err(gp, `node "${n.name}": a policy is {"from": zone, "to": zone, "rules": [...]}`);
+        for (const k of Object.keys(g)) if (!["from", "to", "rules"].includes(k)) err(`${gp}.${k}`, `node "${n.name}": unknown policy key "${k}" (from, to, rules)`);
+        for (const k of ["from", "to"]) if (typeof g[k] !== "string" || !used.has(g[k])) err(`${gp}.${k}`, `node "${n.name}": policy ${k} must be a zone that has an interface`);
+        if (g.from === g.to) err(gp, `node "${n.name}": traffic inside one zone is always allowed: a policy needs two different zones`);
+        if (seen.has(`${g.from}>${g.to}`)) err(gp, `node "${n.name}": there is already a policy from ${g.from} to ${g.to}`);
+        seen.add(`${g.from}>${g.to}`);
+        if (!Array.isArray(g.rules) || !g.rules.length) return err(`${gp}.rules`, `node "${n.name}": a policy lists at least one rule`);
+        g.rules.forEach((r, j) => {
+          const rp = `${gp}.rules[${j}]`;
+          if (!isObj(r)) return err(rp, `node "${n.name}": a rule is an object like {"action": "permit", "proto": "tcp", "dport": 80}`);
+          for (const k of Object.keys(r)) if (!FW_RULE_KEYS.includes(k)) err(`${rp}.${k}`, `node "${n.name}": unknown rule key "${k}" (${FW_RULE_KEYS.join(", ")})`);
+          if (!["permit", "deny"].includes(r.action)) err(`${rp}.action`, `node "${n.name}": action is "permit" or "deny"`);
+          const proto = r.proto ?? "ip";
+          if (!["ip", "icmp", "tcp", "udp"].includes(proto)) err(`${rp}.proto`, `node "${n.name}": proto is ip, icmp, tcp or udp`);
+          for (const k of ["src", "dst"]) if (r[k] !== undefined && !isAddrOrAny(r[k])) err(`${rp}.${k}`, `node "${n.name}": ${k} is "any", an address or a prefix like 10.0.0.0/24`);
+          for (const k of ["sport", "dport"]) {
+            if (r[k] !== undefined && !isPortSpec(r[k])) err(`${rp}.${k}`, `node "${n.name}": ${k} is a port number or "lo-hi"`);
+            if (r[k] !== undefined && !["tcp", "udp"].includes(proto)) err(`${rp}.${k}`, `node "${n.name}": ${k} needs proto tcp or udp`);
+          }
+          if (r.icmpType !== undefined && (proto !== "icmp" || !Number.isInteger(r.icmpType) || r.icmpType < 0 || r.icmpType > 255)) err(`${rp}.icmpType`, `node "${n.name}": icmpType is a number 0-255 and needs proto icmp`);
+          if (r.established !== undefined && (r.established !== true || proto !== "tcp")) err(`${rp}.established`, `node "${n.name}": established is true and needs proto tcp`);
+        });
+      });
+    }
+  }
+  if (f.ids !== undefined) {
+    const ip = `${fp}.ids`;
+    if (!isObj(f.ids)) return err(ip, `node "${n.name}": firewall.ids is an object like {"threshold": 10, "window": 10, "mode": "alert"} (use {} for the defaults)`);
+    for (const k of Object.keys(f.ids)) if (!["threshold", "window", "mode", "blockTime"].includes(k)) err(`${ip}.${k}`, `node "${n.name}": unknown ids key "${k}" (threshold, window, mode, blockTime)`);
+    for (const [k, hi] of [["threshold", 10000], ["window", 3600], ["blockTime", 86400]]) if (f.ids[k] !== undefined && !(Number.isInteger(f.ids[k]) && f.ids[k] >= (k === "threshold" ? 2 : 1) && f.ids[k] <= hi)) err(`${ip}.${k}`, `node "${n.name}": ids.${k} is a whole number from ${k === "threshold" ? 2 : 1} to ${hi}`);
+    if (f.ids.mode !== undefined && !["alert", "block"].includes(f.ids.mode)) err(`${ip}.mode`, `node "${n.name}": ids.mode is "alert" (log only) or "block" (also drop the source)`);
   }
 }
 
@@ -1009,6 +1069,7 @@ export function validateSpec(spec) {
     if (n.acl !== undefined) checkAcl(n, p, err);
     if (n.acl6 !== undefined) checkAcl(n, p, err, "acl6");
     if (n.nat !== undefined) checkNat(n, p, err);
+    if (n.firewall !== undefined) checkFirewall(n, p, err);
     if (n.kind === "switch" && isObj(n.services)) for (const k of Object.keys(n.services)) if (k !== "dhcpRelay")
       err(`${p}.services.${k}`, `node "${n.name}": a Layer 3 switch relays DHCP (services.dhcpRelay) and can ask for an SVI address; it runs no "${k}" service`);
     if (n.services !== undefined) {
@@ -1161,6 +1222,8 @@ export const ACTIONS = {
   ftp: {required: ["src", "dst", "user", "password", "mode", "operation"], run: ftpAction},
   mailSend: {required: ["src", "dst", "from", "to", "subject", "body"], run: mailSend},
   mailReceive: {required: ["src", "dst", "user", "password"], run: mailReceive},
+  // A TCP connect scan of a host: {src, dst, ports?: "1-1024", timeout?} -> {open, closed, filtered, results: [{port, state}]} (engine/src/scan.js)
+  scan: {required: ["src", "dst"], run: scanAction},
   tcp: {required: ["src", "dst", "port"], run: (net, a) => a.dialog ? dialogAction(net, a) : tcpAction(net, a)},
   // Arm a one-time loss: the `dataSegment`-th TCP segment that carries payload and leaves `cable` ("C:eth0") is lost at the far end
   // of the cable (counted on the cable, never received). ARP, SYNs, ACKs and FINs do not count; a retransmission is a new segment.
@@ -1272,6 +1335,7 @@ export function validateActions(actions, spec = null) {
     }
     if (a.do === "ping" && a.size !== undefined && !(Number.isInteger(a.size) && a.size >= 0 && a.size <= 65000)) errors.push({path: `${p}.size`, message: "size is a whole number of payload bytes, 0 to 65000"});
     if (a.do === "ping" && a.source !== undefined && !isIp(a.source)) errors.push({path: `${p}.source`, message: "source is an IPv4 address of the sending device"});
+    if (a.do === "scan" && a.ports !== undefined && !(typeof a.ports === "string" && parsePorts(a.ports))) errors.push({path: `${p}.ports`, message: "ports is a list like 22,80,1000-1024 (at most 4096 ports)"});
     if (a.do === "wait" && !(typeof a.seconds === "number" && a.seconds >= 0)) errors.push({path: `${p}.seconds`, message: "seconds must be a number ≥ 0"});
     if (a.switch !== undefined && !(spec && Array.isArray(spec.nodes) ? spec.nodes.some(n => n && n.name === a.switch && n.kind === "switch") : typeof a.switch === "string")) errors.push({path: `${p}.switch`, message: `no switch named "${a.switch}"`});
     if (a.keepCaches !== undefined && typeof a.keepCaches !== "boolean") errors.push({path: `${p}.keepCaches`, message: "keepCaches must be true or false"});
@@ -1361,6 +1425,8 @@ export function runActions(spec, actions, {trace = false} = {}) {
     if (acls6.length) entry.acl6Counters = Object.fromEntries(acls6.map(n => [n.name, n.v6.acl.counters()]));
     const acls = [...net.nodes.values()].filter(n => (n.l3 || n).acl);
     if (acls.length) entry.aclCounters = Object.fromEntries(acls.map(n => [n.name, (n.l3 || n).acl.counters()]));   // cumulative match counts per list and rule (validate/acl compares them with nftables counters)
+    const fws = [...net.nodes.values()].filter(n => n.firewall && n.firewall.policy.length);
+    if (fws.length) entry.firewallCounters = Object.fromEntries(fws.map(n => [n.name, n.firewall.acl.counters()]));   // cumulative match counts per policy and rule (validate/firewall compares them with nftables counters)
     if (trace) entry.trace = net.trace.slice(t0);
     out.push(entry);
   }

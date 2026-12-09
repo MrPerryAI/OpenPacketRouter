@@ -560,6 +560,43 @@ Address translation on routers: mark interfaces ip nat inside / ip nat outside; 
 | `no ip nat inside source static tcp INSIDE OUTSIDE` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `inside`: Traffic from inside hosts; `source`: Rewrite the source address of that traffic; `static`: Remove a fixed mapping; `tcp`: TCP-only mapping. |
 | `no ip nat inside source static udp INSIDE OUTSIDE` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `inside`: Traffic from inside hosts; `source`: Rewrite the source address of that traffic; `static`: Remove a fixed mapping; `udp`: UDP-only mapping. |
 
+### Firewall
+
+A firewall is a router with zones (the FW model has one built in: with no zones it drops everything it would forward; any router becomes one when you put an interface in a zone). Put each interface in a zone (zone inside), then write what may pass from one zone to another with policy FROM to TO permit ...; anything not permitted is dropped without a reply. By default it remembers permitted connections, so replies come back by themselves (firewall stateless turns that off). ids turns on a detector that raises an alert when one source probes many ports or hosts, and ids mode block also drops that source. A teaching model: it judges addresses, ports and TCP state, not application payloads.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `zone ZONE` | interface | routers | The firewall zone this interface belongs to (inside, outside, dmz or a name of your own) |
+| `no zone` | interface | routers | Undo a setting. With `zone`: Take this interface out of its zone. |
+| `firewall stateless` | config | routers | Firewall behaviour. With `stateless`: Judge every packet on its own: replies need rules of their own. |
+| `no firewall stateless` | config | routers | Undo a setting. With `firewall`: Firewall behaviour; `stateless`: Go back to remembering permitted connections, so their replies pass by themselves (the default). |
+| `policy FROM to TO permit ip SRC DST` | config | routers | Rules for traffic from one zone to another (anything not permitted is dropped). With `to`: Towards this zone; `permit`: Let matching packets through; `ip`: Any IPv4 packet. |
+| `policy FROM to TO permit icmp SRC DST` | config | routers | Rules for traffic from one zone to another (anything not permitted is dropped). With `to`: Towards this zone; `permit`: Let matching packets through; `icmp`: ICMP (ping and errors). |
+| `policy FROM to TO permit icmp SRC DST type TYPE` | config | routers | Rules for traffic from one zone to another (anything not permitted is dropped). With `to`: Towards this zone; `permit`: Let matching packets through; `icmp`: ICMP (ping and errors). With `type`: ICMP type number (8 is an echo request). |
+| `policy FROM to TO permit tcp SRC DST` | config | routers | Rules for traffic from one zone to another (anything not permitted is dropped). With `to`: Towards this zone; `permit`: Let matching packets through; `tcp`: TCP. |
+| `policy FROM to TO permit tcp SRC DST established` | config | routers | Rules for traffic from one zone to another (anything not permitted is dropped). With `to`: Towards this zone; `permit`: Let matching packets through; `tcp`: TCP. With `established`: Only segments that belong to a connection already open (ACK or RST set). |
+| `policy FROM to TO permit udp SRC DST` | config | routers | Rules for traffic from one zone to another (anything not permitted is dropped). With `to`: Towards this zone; `permit`: Let matching packets through; `udp`: UDP. |
+| `policy FROM to TO deny ip SRC DST` | config | routers | Rules for traffic from one zone to another (anything not permitted is dropped). With `to`: Towards this zone; `deny`: Drop matching packets; `ip`: Any IPv4 packet. |
+| `policy FROM to TO deny icmp SRC DST` | config | routers | Rules for traffic from one zone to another (anything not permitted is dropped). With `to`: Towards this zone; `deny`: Drop matching packets; `icmp`: ICMP (ping and errors). |
+| `policy FROM to TO deny icmp SRC DST type TYPE` | config | routers | Rules for traffic from one zone to another (anything not permitted is dropped). With `to`: Towards this zone; `deny`: Drop matching packets; `icmp`: ICMP (ping and errors). With `type`: ICMP type number (8 is an echo request). |
+| `policy FROM to TO deny tcp SRC DST` | config | routers | Rules for traffic from one zone to another (anything not permitted is dropped). With `to`: Towards this zone; `deny`: Drop matching packets; `tcp`: TCP. |
+| `policy FROM to TO deny tcp SRC DST established` | config | routers | Rules for traffic from one zone to another (anything not permitted is dropped). With `to`: Towards this zone; `deny`: Drop matching packets; `tcp`: TCP. With `established`: Only segments that belong to a connection already open (ACK or RST set). |
+| `policy FROM to TO deny udp SRC DST` | config | routers | Rules for traffic from one zone to another (anything not permitted is dropped). With `to`: Towards this zone; `deny`: Drop matching packets; `udp`: UDP. |
+| `no policy FROM to TO` | config | routers | Undo a setting. With `policy`: Remove every rule from one zone to another; `to`: Towards this zone. |
+| `no policy FROM to TO rule NUMBER` | config | routers | Undo a setting. With `policy`: Remove every rule from one zone to another; `to`: Towards this zone. With `rule`: Which rule, counted from 1 in show firewall policy order. |
+| `ids` | config | routers | Intrusion detector: raises an alert when one source probes many ports or hosts |
+| `no ids` | config | routers | Undo a setting. With `ids`: Turn the intrusion detector off. |
+| `ids threshold N` | config | routers | Intrusion detector: raises an alert when one source probes many ports or hosts. With `threshold`: How many different ports of one host, or different hosts, raise an alert (default 10). |
+| `ids window SECONDS` | config | routers | Intrusion detector: raises an alert when one source probes many ports or hosts. With `window`: The time the probes are counted over (default 10). |
+| `ids mode alert` | config | routers | Intrusion detector: raises an alert when one source probes many ports or hosts. With `mode`: What to do about a detected source; `alert`: Log an alert and let the traffic through (the default). |
+| `ids mode block` | config | routers | Intrusion detector: raises an alert when one source probes many ports or hosts. With `mode`: What to do about a detected source; `block`: Also drop everything from that source for a while (intrusion prevention). |
+| `ids block-time SECONDS` | config | routers | Intrusion detector: raises an alert when one source probes many ports or hosts. With `block-time`: How long a blocked source stays blocked (default 60). |
+| `show firewall policy` | user, privileged | routers | Show device state. With `firewall`: The firewall; `policy`: Zones, the rules between them and how many packets each decided. |
+| `show firewall sessions` | user, privileged | routers | Show device state. With `firewall`: The firewall; `sessions`: The connections it remembers. |
+| `show ids alerts` | user, privileged | routers | Show device state. With `ids`: Intrusion detector; `alerts`: What it noticed, and which sources are blocked. |
+| `clear firewall sessions` | privileged | routers | Empty a table or counter. With `firewall`: The firewall; `sessions`: Forget every tracked connection. |
+| `clear ids alerts` | privileged | routers | Empty a table or counter. With `ids`: Intrusion detector; `alerts`: Forget the alerts and release blocked sources. |
+
 ### Lldp
 
 LLDP (neighbor discovery) on routers, hosts and servers: `lldp run` turns it on, then timer and hold-multiplier set how often it speaks and how long neighbors are believed. Switches do not take part (a bridge never forwards LLDP).
@@ -734,6 +771,8 @@ Commands that run something on the device now instead of reading or changing con
 | `ipconfig /release` | user, privileged | hosts, servers | Show this computer's IP settings: address, mask, gateway. With `/release`: Give the DHCP lease back and drop the address. |
 | `nslookup NAME` | user, privileged | routers, hosts, servers | Ask the name server for a host name's address (a real DNS query on the wire) |
 | `nslookup NAME SERVER` | user, privileged | routers, hosts, servers | Ask the name server for a host name's address (a real DNS query on the wire) |
+| `portscan HOST` | user, privileged | hosts, servers | Try to open a TCP connection to each of ports 1-1024 on a host and say which are open, closed or filtered |
+| `portscan HOST PORTS` | user, privileged | hosts, servers | Try to open a TCP connection to each of ports 1-1024 on a host and say which are open, closed or filtered |
 | `ntp query ADDRESS` | user, privileged | routers, hosts, servers | Network time. With `query`: Ask an NTP server for the time (one request on UDP port 123). |
 
 ### Ospf

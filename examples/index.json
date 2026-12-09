@@ -233,6 +233,26 @@
    "project": "itn-10-file-transfer-and-email/itn-10-file-transfer-and-email.opr"
   },
   {
+   "id": "net-01-dmz-stateful-firewall",
+   "name": "Build a DMZ with a stateful firewall",
+   "about": "Put a firewall between an inside network, the internet and a DMZ, and write the policy that decides what crosses each boundary.",
+   "group": "NET: Firewalls and zones",
+   "spec": "net-01-dmz-stateful-firewall/spec.json",
+   "actions": "net-01-dmz-stateful-firewall/actions.json",
+   "readme": "net-01-dmz-stateful-firewall/README.md",
+   "project": "net-01-dmz-stateful-firewall/net-01-dmz-stateful-firewall.opr"
+  },
+  {
+   "id": "net-02-detect-port-scan",
+   "name": "Detect a port scan",
+   "about": "Turn on the firewall's intrusion detector, scan a server from the internet and read the alert it raises.",
+   "group": "NET: Intrusion detection",
+   "spec": "net-02-detect-port-scan/spec.json",
+   "actions": "net-02-detect-port-scan/actions.json",
+   "readme": "net-02-detect-port-scan/README.md",
+   "project": "net-02-detect-port-scan/net-02-detect-port-scan.opr"
+  },
+  {
    "id": "srwe-01-switch-basics",
    "name": "Set up a switch for remote management",
    "about": "Configure switch ports and verify that the switch answers a PC on another subnet.",

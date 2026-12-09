@@ -74,3 +74,28 @@ export function Email({n}) {
     {result && (result.ok ? <p role="status">Message sent.</p> : <p role="alert">{result.error}</p>)}
   </>;
 }
+
+/** A TCP connect scan of one host: which ports accept a connection, which refuse it and which give no answer (engine/src/scan.js). */
+export function PortScanner({n}) {
+  const [result, setResult] = useState(null);
+  function submit(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setResult(runApplication(n.name, {do: "scan", dst: form.get("target").trim(), ports: form.get("ports").trim() || "1-1024"}));
+  }
+  const rows = result?.ok ? result.results.filter(r => r.state !== "closed") : [];
+  return <>
+    <h3>Port Scanner</h3>
+    <form className="dw-form" onSubmit={submit}>
+      <label>Host<input name="target" required spellCheck={false} placeholder="10.2.0.10"/></label>
+      <label>Ports<input name="ports" spellCheck={false} defaultValue="1-1024" placeholder="22,80,1000-1024"/></label>
+      <button>Scan</button>
+    </form>
+    {result && (result.ok ? <div role="status">
+      <p>{result.scanned} port{result.scanned === 1 ? "" : "s"} tried on {result.target}: {result.open.length} open, {result.closed.length} closed, {result.filtered.length} filtered.</p>
+      {rows.length > 0 && <table><thead><tr><th>Port</th><th>State</th></tr></thead><tbody>{rows.slice(0, 200).map(r => <tr key={r.port}><td>{r.port}</td><td>{r.state}</td></tr>)}</tbody></table>}
+      {rows.length > 200 && <p>The first 200 of {rows.length} open or filtered ports are listed.</p>}
+      {result.filtered.length > 0 && <p>A filtered port gave no answer: a firewall or another device on the way drops those connections.</p>}
+    </div> : <p role="alert">{result.error}</p>)}
+  </>;
+}

@@ -16,3 +16,5 @@ export {Clock} from "./clock.js";
 export {processing} from "./layers.js";
 export {tftpCopy, decodeTftp, describeTftp, TFTP_PORT} from "./tftp.js";
 export {Wireless, BEACON_INTERVAL, CHANNELS, derivePmk, derivePtk, keyMic, prfSha1} from "./wireless.js";
+export {scanAction, parsePorts} from "./scan.js";
+export {Firewall, IDS_DEFAULTS} from "./firewall.js";

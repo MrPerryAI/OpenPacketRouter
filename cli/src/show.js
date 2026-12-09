@@ -13,6 +13,7 @@ import {INVENTORY_SHOWS} from "./inventory.js";
 import {PORTSEC_SHOWS, withLearnedSticky} from "./portsec.js";
 import {VLAN_SHOWS, portView, vlanStatus} from "./vlans.js";
 import {CDP_SHOWS} from "./cdp.js";
+import {FIREWALL_SHOWS} from "./firewall.js";
 import {PVST_SHOWS, pvstInterfaceText} from "./pvst.js";
 import {L2SEC_SHOWS} from "./l2sec.js";
 
@@ -82,6 +83,7 @@ export const SHOWS = {
   ...VLAN_SHOWS,
   ...WIRELESS_SHOWS,
   ...CDP_SHOWS,
+  ...FIREWALL_SHOWS,
   ...PVST_SHOWS,
   ...L2SEC_SHOWS,
   "show.ospf": ctx => {

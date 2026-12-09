@@ -13,6 +13,7 @@ const RULES = [
   ["LLDP", n => has(n, "lldp"), "LLDP neighbour discovery (LLDP software on Linux)"],
   ["NAT", n => has(n, "nat"), "Address translation (Linux firewall and connection tracking)"],
   ["Access lists", n => has(n, "acl"), "Access lists (Linux firewall rules)"],
+  ["Firewall zones", n => has(n, "firewall") && n.firewall.policy?.length > 0, "Zone policy and connection tracking (Linux firewall, nft and conntrack); the intrusion detector is a teaching model with no Linux comparison"],
   ["Port security", n => has(n, "portSecurity"), "Port security (Linux bridge filtering)"],
   ["DHCP snooping", n => has(n, "dhcpSnooping"), "DHCP snooping (Linux bridge filtering)"],
   ["DHCP", n => n.services && has(n.services, "dhcp"), "DHCP address assignment (DHCP server on Linux)"],

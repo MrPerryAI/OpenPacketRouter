@@ -16,6 +16,26 @@ const ruleText = r => `${r.action} ${r.proto || "ip"} ${r.src || "any"}${r.sport
 const OSPF_KIND = {inter: "inter-area", intra: "intra-area", e1: "external E1", e2: "external E2", discard: "area range (discard)"};
 const lsaDetail = l => l.type === "router" ? `${l.abr ? "ABR " : ""}${l.asbr ? "ASBR " : ""}${l.links.length} link(s)` : l.type === "network" ? `${l.mask}, attached ${l.attached.join(" ")}` : l.type === "external" ? `${l.mask}, metric ${l.metric} (E${l.eType})` : `${l.mask || ""} metric ${l.metric}`;
 
+/** The FW device (engine/src/firewall.js): zones, what each direction permits and how often, the connections it remembers, the detector's alerts. */
+function FirewallPanel({n, fw}) {
+  const zoneRows = Object.entries(Object.entries(fw.zones).reduce((z, [i, name]) => ({...z, [name]: [...(z[name] || []), i]}), {})).map(([z, ifs]) => [z, ifs.join(", ")]);
+  const ids = fw.ids;
+  return <>
+    <When>{fw.stateful ? "Stateful: replies to permitted connections pass by themselves. Anything between zones that no rule permits is dropped without a reply." : "Stateless: every packet is judged alone, so replies need rules of their own. Anything no rule permits is dropped without a reply."}</When>
+    <Section title="Zones" head={["zone", "interfaces"]} rows={zoneRows} />
+    {fw.policy.map(g => <div key={`${g.from}>${g.to}`}><h4>From {g.from} to {g.to}</h4>
+      <Table head={["#", "rule", "matches"]} rows={g.rules.map(r => [r.seq, ruleText(r), r.matches])} /></div>)}
+    {fw.stateful && <Section title="Connections" head={["proto", "source", "destination", "zones", "state", "left"]}
+      rows={fw.sessions.map(c => [c.proto, c.sourcePort === null ? c.source : `${c.source}:${c.sourcePort}`, c.destinationPort === null ? c.destination : `${c.destination}:${c.destinationPort}`, `${c.from} to ${c.to}`, c.state, `${c.secondsLeft} s`])} />}
+    <When>{`Permitted ${fw.stats.permitted}, dropped ${fw.stats.dropped}.`}</When>
+    {ids.enabled && <>
+      <When>{`Intrusion detector: ${ids.settings.threshold} different ports or hosts within ${ids.settings.window} s raise an alert (${ids.settings.mode === "block" ? `then the source is blocked for ${ids.settings.blockTime} s` : "alert only"}).`}</When>
+      <Section title="Intrusion alerts" head={["at", "kind", "source", "target", "count", "action"]} rows={ids.alerts.map(a => [`${a.time.toFixed(1)} s`, a.kind, a.source, a.target ?? "several hosts", a.count, a.action])} />
+      {ids.blocked.length > 0 && <Section title="Blocked sources" head={["source", "left"]} rows={ids.blocked.map(b => [b.source, `${b.secondsLeft} s`])} />}
+    </>}
+  </>;
+}
+
 function OspfPanel({d}) {
   const o = d.ospf, byArea = new Map();
   for (const l of o.lsdb || []) { const a = l.type === "external" ? "AS external" : "area " + (l.area || "0.0.0.0"); if (!byArea.has(a)) byArea.set(a, []); byArea.get(a).push(l); }
@@ -70,6 +90,7 @@ function FeaturePanels({n, d}) {
     </>}
     {d.nat && <Section title="NAT translations" head={["proto", "inside global", "inside local", "outside global", "left"]}
       rows={d.nat.map(x => [x.proto, x.insideGlobal, x.insideLocal, x.outsideGlobal, x.static ? "static" : x.secondsLeft === undefined ? "" : `${x.secondsLeft} s`])} />}
+    {d.firewall && <FirewallPanel n={n} fw={d.firewall} />}
     {n.acl && n.acl.lists && Object.entries(n.acl.lists).map(([name, rules]) => {
       const hits = d.aclHits || {};
       let prev = 0; const seqs = rules.map(r => (prev = r.seq !== undefined ? r.seq : prev + 10));   // sequence numbers: explicit, or the previous plus 10

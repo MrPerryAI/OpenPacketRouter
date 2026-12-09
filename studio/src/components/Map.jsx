@@ -31,6 +31,10 @@ function caption(n) {
     const l3 = ips[0] ? ips[0] + (ips.length > 1 ? ` +${ips.length - 1}` : "") : "";
     return l3 || (n.stp ? ({rstp: "RSTP", pvst: "PVST+", "rapid-pvst": "Rapid PVST+"}[n.stp.mode] || "STP") : n.vlans ? "VLANs" : "");
   }
+  if (n.model === "FW" || n.firewall) {   // a firewall: how it judges traffic and how many zones it has, rather than an address
+    const zones = new Set(Object.values(n.firewall?.zones || {})).size;
+    return `${n.firewall?.stateful === false ? "stateless" : "stateful"} · ${zones === 0 ? "no zones" : `${zones} zone${zones === 1 ? "" : "s"}`}`;
+  }
   return ips[0] ? ips[0] + (ips.length > 1 ? ` +${ips.length - 1}` : "") : "";
 }
 

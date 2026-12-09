@@ -52,6 +52,10 @@
      "help": {"nslookup": "Ask the name server for a host name's address (a real DNS query on the wire)", "NAME": "Host name, like web.lan"}},
     {"modes": ["user", "priv"], "kinds": ["router", "host", "server"], "syntax": "nslookup NAME SERVER", "args": {"NAME": "dns-name", "SERVER": "ipv4-address"}, "handler": "tools.nslookup",
      "help": {"SERVER": "Ask this DNS server instead of the configured one"}},
+    {"modes": ["user", "priv"], "kinds": ["host", "server"], "syntax": "portscan HOST", "args": {"HOST": "host-or-ipv4"}, "handler": "tools.portscan",
+     "help": {"portscan": "Try to open a TCP connection to each of ports 1-1024 on a host and say which are open, closed or filtered", "HOST": "The host to scan: an address, or a name (looked up first)"}},
+    {"modes": ["user", "priv"], "kinds": ["host", "server"], "syntax": "portscan HOST PORTS", "args": {"HOST": "host-or-ipv4", "PORTS": "port-list"}, "handler": "tools.portscan",
+     "help": {"PORTS": "Which ports: a list like 22,80,1000-1024 (at most 4096)"}},
     {"modes": ["user", "priv"], "kinds": ["router", "host", "server"], "syntax": "ntp query ADDRESS", "args": {"ADDRESS": "ipv4-address"}, "handler": "tools.ntp",
      "help": {"ntp": "Network time", "query": "Ask an NTP server for the time (one request on UDP port 123)", "ADDRESS": "The NTP server's address"}}
   ]

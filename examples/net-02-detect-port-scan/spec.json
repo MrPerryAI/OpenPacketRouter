@@ -1,0 +1,32 @@
+{
+ "version": 1,
+ "name": "Detect a port scan",
+ "about": "Turn on the firewall's intrusion detector, scan a server from the internet and read the alert it raises.",
+ "nodes": [
+  {
+   "name": "FW",
+   "kind": "router",
+   "model": "FW"
+  },
+  {
+   "name": "SCANNER",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "WEB",
+   "kind": "server",
+   "model": "SERVER"
+  }
+ ],
+ "links": [
+  [
+   "SCANNER:FastEthernet0",
+   "FW:GigabitEthernet0/1"
+  ],
+  [
+   "WEB:GigabitEthernet0",
+   "FW:GigabitEthernet0/2"
+  ]
+ ]
+}

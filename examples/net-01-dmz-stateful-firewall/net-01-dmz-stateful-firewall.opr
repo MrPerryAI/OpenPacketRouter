@@ -1,0 +1,64 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Build a DMZ with a stateful firewall",
+    "about": "Put a firewall between an inside network, the internet and a DMZ, and write the policy that decides what crosses each boundary.",
+    "nodes": [
+      {
+        "name": "FW",
+        "kind": "router",
+        "model": "FW"
+      },
+      {
+        "name": "PC1",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "WEB",
+        "kind": "server",
+        "model": "SERVER"
+      },
+      {
+        "name": "OUTSIDE",
+        "kind": "server",
+        "model": "SERVER"
+      }
+    ],
+    "links": [
+      [
+        "PC1:FastEthernet0",
+        "FW:GigabitEthernet0/0"
+      ],
+      [
+        "OUTSIDE:GigabitEthernet0",
+        "FW:GigabitEthernet0/1"
+      ],
+      [
+        "WEB:GigabitEthernet0",
+        "FW:GigabitEthernet0/2"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "FW": {
+      "x": 450,
+      "y": 227
+    },
+    "PC1": {
+      "x": 632,
+      "y": 122
+    },
+    "WEB": {
+      "x": 450,
+      "y": 438
+    },
+    "OUTSIDE": {
+      "x": 268,
+      "y": 122
+    }
+  }
+}

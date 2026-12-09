@@ -11,6 +11,7 @@ import {portSecurityLines} from "./portsec.js";
 import {managementLines, managementLineSections} from "./management.js";
 import {pvstGlobalLines, pvstIfaceLines} from "./pvst.js";
 import {l2secGlobalLines, l2secIfaceLines} from "./l2sec.js";
+import {firewallLines} from "./firewall.js";
 
 const STP_GLOBAL = [["bridge-priority", "priority"], ["hello-time", "hello-time"], ["max-age", "max-age"],
   ["forwarding-delay", "forward-time"], ["openpacketrouter:bridge-address", "bridge-address"]];
@@ -178,6 +179,7 @@ export function configLines(model, {kind, ports}) {
       if (sp && sp["openpacketrouter:bpdu-guard"]) out.push(" spanning-tree bpdu-guard");
       if (sp && sp["openpacketrouter:root-guard"]) out.push(" spanning-tree root-guard");
       if (ifc["openpacketrouter:nat"]) out.push(` ip nat ${ifc["openpacketrouter:nat"]}`);
+      if (ifc["openpacketrouter:zone"]) out.push(` zone ${ifc["openpacketrouter:zone"]}`);
       for (const d of ["in", "out"]) if (ifc["openpacketrouter:acl6"]?.[d]) out.push(` ipv6 traffic-filter ${ifc["openpacketrouter:acl6"][d]} ${d}`);
       for (const d of ["in", "out"]) if (ifc["openpacketrouter:acl"]?.[d]) out.push(` ip access-group ${ifc["openpacketrouter:acl"][d]} ${d}`);
       const eo = ifc["openpacketrouter:eigrp"];
@@ -245,6 +247,7 @@ export function configLines(model, {kind, ports}) {
   }
   for (const d of nat?.dynamic || []) out.push(`ip nat inside source list ${d.acl} pool ${d.pool}${d.overload ? " overload" : ""}`, "!");
   if (nat?.overload?.acl) out.push(`ip nat inside source list ${nat.overload.acl} interface ${nat.overload.interface} overload`, "!");
+  out.push(...firewallLines(model));
   const routes = M.staticList(model);
   for (const r of routes) out.push(`ip route ${r.prefix.split("/")[0]} ${prefixToMask(+r.prefix.split("/")[1])} ${r.interface !== undefined ? r.interface + " " : ""}${r.nextHop}${r.distance !== undefined ? " " + r.distance : ""}`);
   if (routes.length) out.push("!");

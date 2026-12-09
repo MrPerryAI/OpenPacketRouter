@@ -38,13 +38,13 @@
 // another inside host through the outside address), protocols other than TCP, UDP and ICMP.
 import {parseCidr, inSubnet, ipToInt} from "./addr.js";
 
-const tracked = p => p.proto === "tcp" || p.proto === "udp" || (p.proto === "icmp" && (p.icmp.type === 8 || p.icmp.type === 0));
+export const tracked = p => p.proto === "tcp" || p.proto === "udp" || (p.proto === "icmp" && (p.icmp.type === 8 || p.icmp.type === 0));
 const ports = p => p.proto === "tcp" ? [p.tcp.sport, p.tcp.dport] : p.proto === "udp" ? [p.udp.sport, p.udp.dport] : [p.icmp.id, p.icmp.id];
 
 /** The packet as a flow tuple. */
 export const tuple = p => { const [sport, dport] = ports(p); return {proto: p.proto, src: p.src, sport, dst: p.dst, dport}; };
-const reverse = t => ({proto: t.proto, src: t.dst, sport: t.dport, dst: t.src, dport: t.sport});
-const same = (a, b) => a.proto === b.proto && a.src === b.src && a.sport === b.sport && a.dst === b.dst && a.dport === b.dport;
+export const reverse = t => ({proto: t.proto, src: t.dst, sport: t.dport, dst: t.src, dport: t.sport});
+export const same = (a, b) => a.proto === b.proto && a.src === b.src && a.sport === b.sport && a.dst === b.dst && a.dport === b.dport;
 
 /** A copy of p with the given part of tuple t written in: "dst" = destination address and port, "src" = source. */
 function rewrite(p, t, part) {
@@ -58,7 +58,7 @@ function rewrite(p, t, part) {
 }
 
 /** Idle timeout in seconds for a connection in its current state. */
-function timeoutOf(c) {
+export function timeoutOf(c) {
   if (c.proto === "icmp") return 30;
   if (c.proto === "udp") return c.replied ? 120 : 30;
   if (c.closing) return c.closing === "R" ? 10 : 120;

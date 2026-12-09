@@ -377,7 +377,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     "session.clear": (values, what) => {
       if (!backend.clear) return {out: "% Nothing to clear."};
       const n = backend.clear(s.device, what, values[0]);
-      const words = {nat: ["NAT translation", "NAT translations"], arp: ["neighbor entry", "neighbor entries"], mac: ["MAC address entry", "MAC address entries"], counters: ["counter", "counters"], cdp: ["CDP neighbor", "CDP neighbors"], bgp: ["BGP session", "BGP sessions"], "cdp-counters": ["CDP counter set", "CDP counter sets"]}[what];
+      const words = {nat: ["NAT translation", "NAT translations"], arp: ["neighbor entry", "neighbor entries"], mac: ["MAC address entry", "MAC address entries"], counters: ["counter", "counters"], cdp: ["CDP neighbor", "CDP neighbors"], firewall: ["firewall connection", "firewall connections"], ids: ["intrusion alert or block", "intrusion alerts and blocks"], bgp: ["BGP session", "BGP sessions"], "cdp-counters": ["CDP counter set", "CDP counter sets"]}[what];
       return {out: `Cleared ${n} ${words[n === 1 ? 0 : 1]}.`, changed: "actions"};
     },
     "session.clear-acl": ([name]) => {
@@ -486,6 +486,16 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       if (!r) return {out: "% nslookup is not available in this session."};
       const out = r.ok ? [`Server:  ${r.server}`, `Name:    ${r.name}`, `Address: ${r.address}`] : [...(r.server ? [`Server:  ${r.server}`] : []), `*** ${r.error}`];
       return {out: out.join("\n"), changed: "actions", json: r};
+    },
+    "tools.portscan": ([dst, ports]) => {
+      let r; try { r = backend.application?.(s.device, {do: "scan", dst, ...(ports ? {ports} : {})}); } catch (e) { return {out: `% ${e.message}`}; }
+      if (!r?.ok) return {out: `% ${r?.error ?? "Port scanning is unavailable in this session"}`};
+      const span = list => { const out = []; for (const p of list) { const last = out.at(-1); if (last && last[1] === p - 1) last[1] = p; else out.push([p, p]); } return out.map(([a, b]) => a === b ? `${a}` : `${a}-${b}`).join(","); };
+      const row = (word, list) => list.length ? [`${word.padEnd(9)}${span(list).length <= 40 ? span(list) : `${list.length} ports`}`] : [];
+      const lines = [`Scan of ${r.name ? `${r.name} (${r.target})` : r.target}: ${r.scanned} port${r.scanned === 1 ? "" : "s"} tried`, ...row("open", r.open), ...row("closed", r.closed), ...row("filtered", r.filtered)];
+      if (r.filtered.length && !r.open.length && !r.closed.length) lines.push("Nothing answered: a firewall or a missing route is dropping the connections.");
+      else if (r.filtered.length) lines.push("Filtered ports gave no answer: something between here and the host drops those connections.");
+      return {out: lines.join("\n"), changed: "actions", json: r};
     },
     "tools.ftp": ([dst, mode, user, password, name, data], operation) => {
       const file = data === undefined ? undefined : JSON.parse(decodeURIComponent(data));

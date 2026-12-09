@@ -470,5 +470,7 @@ export function tcpClose(conn) {
   if (conn.dead) return;
   if (conn.state === "ESTABLISHED") closeConn(conn); else drop(conn);
 }
+/** Abort with a reset, as closing a socket with a zero linger time does: RST+ACK to the peer, then forget the connection. */
+export function tcpReset(conn) { if (conn.dead) return; seg(conn, "RA"); conn.unacked = []; conn.rtoGen = -1; drop(conn); }
 /** Forget the connection without a word (the cable is down). */
 export function tcpAbort(conn) { if (!conn.dead) { conn.unacked = []; conn.rtoGen = -1; drop(conn); } }

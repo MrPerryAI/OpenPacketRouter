@@ -169,6 +169,10 @@ function carry(old, next, oldConfig) {
   if (oldAcl6 && nextAcl6) nextAcl6.carryCounters(oldAcl6);
   if ((old.l3 || old).acl && (next.l3 || next).acl) (next.l3 || next).acl.carryCounters((old.l3 || old).acl);
   if (old.nat && next.nat) { next.nat.conns = old.nat.conns; next.nat.simple = old.nat.simple.filter(x => next.nat.pools[x.pool]); for (const [k, v] of Object.entries(old.nat.pools)) if (next.nat.pools[k]) next.nat.pools[k].misses = v.misses; next.nat.hits = old.nat.hits; next.nat.misses = old.nat.misses; }
+  if (old.firewall && next.firewall) {   // the connection table, the detector's memory and the counters outlive a configuration change
+    for (const k of ["conns", "stats", "seen", "alerts", "barred", "lastAlert"]) next.firewall[k] = old.firewall[k];
+    next.firewall.acl.carryCounters(old.firewall.acl);
+  }
   if (old.ftpDownloads) next.ftpDownloads = old.ftpDownloads;
   if (old.ftpFiles && next.services?.ftp) {
     const previous = old.services.ftp.files || {}, configured = next.services.ftp.files || {};

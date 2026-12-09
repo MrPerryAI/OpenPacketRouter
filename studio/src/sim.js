@@ -176,6 +176,7 @@ export function snapshotDevices(net) {
       if (n.isPhone) out[n.name].phone = n.phoneStatus();   // an IP phone: voice VLAN, address, state (engine/src/phone.js)
       if (n.tcpConns && n.tcpConns.size) out[n.name].tcp = [...n.tcpConns.values()].map(c => ({local: `${c.laddr}:${c.lport}`, remote: `${c.raddr}:${c.rport}`, state: c.state, unacked: (c.unacked || []).length, pending: c.pend || 0, peerWindow: c.pwnd === undefined ? "" : c.pwnd, retransmits: c.retransmits || 0, fastRetransmits: c.fastRetransmits || 0}));
       if (n.nat) out[n.name].nat = n.nat.translations();
+      if (n.firewall) out[n.name].firewall = {...n.firewall.describe(), sessions: n.firewall.sessions(), ids: n.firewall.alertState()};
       if (n.aclHits) out[n.name].aclHits = {...n.aclHits};
     }
     const v6 = (n.l3 || n).v6;

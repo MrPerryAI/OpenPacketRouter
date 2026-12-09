@@ -1029,6 +1029,24 @@ try {
   check(/BGP neighbors/.test(await panel("bgp-paths", "R4")) && /BGP table/.test(await page.textContent("#device")), "BGP neighbor and table panels on a BGP router");
   const nat = await panel("nat-lab", "R"); check(/NAT translations/.test(nat), "NAT translations panel");
   check(/ACL/.test(await panel("acl-lab", "R")), "ACL panel lists the rules");
+  // the FW device: palette entry, firewall icon, map label, device panel tables, and the Desktop port scanner
+  const fwLab = JSON.parse(fs.readFileSync(path.join(root, "validate/firewall/firewall-lab.json"), "utf8"));
+  await page.evaluate(spec => window.studio.load(spec), fwLab);
+  check(await page.$$eval("[data-model=router] option", o => o.map(x => x.value)).then(v => v.includes("FW")), "the palette's router menu offers the FW firewall");
+  check(await page.$eval('#map .node[data-node="FW"] svg[data-icon]', e => e.dataset.icon) === "firewall", "an FW is drawn with the firewall icon");
+  check(await page.$eval('#map .node[data-node="FW"] .sub', e => e.textContent) === "stateful · 3 zones", "the map label of an FW says how it judges traffic and how many zones it has");
+  await page.evaluate(() => window.studio.select("FW"));
+  const fwPanel = await page.textContent("#device");
+  check(/Zones/.test(fwPanel) && /From outside to dmz/.test(fwPanel) && /permit tcp any → 10\.2\.0\.10:80/.test(fwPanel) && /Stateful/.test(fwPanel), "the device panel of an FW lists its zones and the rules from one zone to another", fwPanel.replace(/\s+/g, " ").slice(0, 200));
+  await page.evaluate(() => window.studio.openDeviceWindow("OUT", "Desktop"));
+  const scanWin = page.getByRole("dialog", {name: "OUT device window"});
+  await scanWin.locator('[data-tool="Port Scanner"]').click();
+  await scanWin.getByRole("textbox", {name: "Host", exact: true}).fill("10.2.0.10"); await scanWin.getByRole("textbox", {name: "Ports", exact: true}).fill("20-25,80");
+  await scanWin.getByRole("button", {name: "Scan", exact: true}).click();
+  await scanWin.getByRole("status").waitFor();
+  check(/7 ports tried on 10\.2\.0\.10: 1 open, 0 closed, 6 filtered/.test(await scanWin.getByRole("status").innerText()) && /80\s+open/.test(await scanWin.innerText()), "the Desktop port scanner shows open and filtered ports through the firewall", (await scanWin.getByRole("status").innerText()).replace(/\s+/g, " "));
+  await page.evaluate(() => window.studio.closeDeviceWindow("OUT"));
+  check(/ACL/.test(await panel("acl-lab", "R")), "back on the ACL lab after the firewall checks");
   await page.evaluate(() => window.studio.goto(window.studio.S.sim.steps.length - 1));
   const aclHits = await page.evaluate(() => Object.values(window.studio.S.sim.steps.at(-1).state.R.aclHits || {}).reduce((a, b) => a + b, 0));
   check(aclHits > 0 && /<td>[1-9]\d*<\/td>/.test(await page.innerHTML("#device")), "ACL hit counts grow as packets are filtered", String(aclHits));

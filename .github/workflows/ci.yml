@@ -123,6 +123,9 @@ jobs:
       - name: NAT vs Linux nftables (masquerade, snat and dnat; frames, pings, TCP and UDP)
         if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
         run: validate/docker/run.sh nat
+      - name: Firewall zones vs Linux nftables with conntrack (stateful and stateless; frames, pings, TCP and UDP, port scans)
+        if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
+        run: validate/docker/run.sh firewall
       - name: IPv6 vs Linux (neighbor discovery, ICMPv6 echo, static routes; frames on every cable)
         if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
         run: |

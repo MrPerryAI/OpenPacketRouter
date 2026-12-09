@@ -60,8 +60,10 @@ Tab to an action button and press Enter or Space to jump to its first frame. On 
 
 Click a device on the map. The **Device** section shows its interfaces and MAC addresses, routing table, ARP cache and, depending on
 what it runs, a MAC table, spanning tree ports, DHCP leases, RIP/RIPng/OSPF/BGP neighbors and routes, NAT translations, ACL hit
-counts, LACP bundles, LLDP neighbors, VRRP groups and service logs. The tables are those at the frame you are looking at, so step
+counts, LACP bundles, LLDP neighbors, VRRP groups and service logs. A firewall (the **FW** model in the router menu, drawn with a firewall icon) shows its zones, the rules between them with how many packets each decided, the connections it remembers and the alerts of its intrusion detector. The tables are those at the frame you are looking at, so step
 forward and watch them change.
+
+A PC or server's **Desktop** tab has a **Port Scanner**: it tries a TCP connection to each port of a host you name and lists the ports that are open or filtered (a filtered port gave no answer, as when a firewall drops the connection). The same scan is `portscan HOST [PORTS]` in the Command Prompt and on the device CLI.
 
 ![A router's tables at the last frame](img/studio/3-device-panel.png)
 

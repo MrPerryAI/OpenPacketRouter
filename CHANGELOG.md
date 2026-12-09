@@ -7,6 +7,14 @@ Versions are not tagged or published yet: the owner decides when v1.0 is release
 
 ## Unreleased (v1.0 candidate)
 
+### Firewall device, zones, intrusion detection and a port scanner
+
+- New `FW` device (four Gigabit ports, firewall icon in Studio) and a `firewall` spec key on routers. Put each interface in a zone (`zone inside`), write what may pass from one zone to another (`policy outside to dmz permit tcp any 10.2.0.10:80`) and everything else is dropped without a reply. By default the firewall remembers permitted connections (TCP, UDP, ICMP echo), so replies and ICMP errors come back by themselves; `firewall stateless` judges every packet alone. Drops reach the syslog as `%FIREWALL-6-DROP`. `show firewall policy`, `show firewall sessions`, `clear firewall sessions`, each with `| json`.
+- Intrusion detection: `ids` raises an alert when one source touches many ports of a host (port scan) or many hosts (sweep) within a window (`ids threshold`, `ids window`); `ids mode block` also drops that source for `ids block-time` seconds. `show ids alerts`, `clear ids alerts`, `%IDS-4-ALERT` in the log. A teaching model: Linux has no equivalent to compare with.
+- Port scanner for PCs and servers: a Port Scanner tool on the Studio Desktop, `portscan HOST [PORTS]` on the command line and in the Command Prompt, and a `scan` action. It tries a TCP connection to every port and reports open, closed and filtered.
+- Zones, policy and connection tracking are compared with Linux nftables and conntrack, stateful and stateless, frame for frame, including a port scan (`validate/firewall`, `validate/docker/run.sh firewall`, in CI).
+- New labs `net-01-dmz-stateful-firewall` and `net-02-detect-port-scan` (new course code NET).
+
 ### IPv6 routing, filters and address configuration
 
 - Assign IPv6 addresses to switch VLAN interfaces and routed ports. Switches show IPv6 routes, neighbors and addresses in the CLI. Studio shows the addresses and neighbors in the device panel.

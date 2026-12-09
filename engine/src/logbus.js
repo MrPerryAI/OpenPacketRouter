@@ -219,6 +219,8 @@ export class LogBus {
   _event(device, event, detail) {
     if (!this.logs(device)) return;
     let m;
+    if (event === "firewall-drop") return void this.emit(device, {facility: "FIREWALL", severity: 6, mnemonic: "DROP", text: detail});
+    if (event === "ids-alert") return void this.emit(device, {facility: "IDS", severity: 4, mnemonic: /blocked for/.test(detail) ? "BLOCKED" : "ALERT", text: detail});
     if (event === "port-security") {
       const node = this.net.nodes.get(device), port = /on (\S+) \(/.exec(detail)?.[1], mode = /\((\w+)\)$/.exec(detail)?.[1] ?? "shutdown";
       const mac = /: (\S+) is not one/.exec(detail)?.[1] ?? "?";

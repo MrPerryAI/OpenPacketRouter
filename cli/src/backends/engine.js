@@ -199,6 +199,12 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
       if (!Object.keys(out.nat).length) delete out.nat;
       for (const side of ["inside", "outside"]) for (const ifn of n.nat[side] || []) M.iface(m, ifn)["openpacketrouter:nat"] = side;
     }
+    if (n.firewall) {
+      const f = n.firewall;
+      out.firewall = {...(f.stateful === false ? {stateless: true} : {}), ...(f.policy?.length ? {policy: clone(f.policy)} : {}), ...(f.ids ? {ids: {...f.ids}} : {})};
+      if (!Object.keys(out.firewall).length) delete out.firewall;
+      for (const [ifn, z] of Object.entries(f.zones || {})) M.iface(m, ifn)["openpacketrouter:zone"] = z;
+    }
     if (n.rip) { const {networks, passive, timers, splitHorizon, triggered, version} = n.rip;
       out.rip = {networks: [...networks], ...(version !== undefined ? {version} : {}), ...(passive ? {passive: [...passive]} : {}), ...(timers ? {timers: {...timers}} : {}),
         ...(splitHorizon !== undefined ? {splitHorizon} : {}), ...(triggered !== undefined ? {triggered} : {})}; }
@@ -295,7 +301,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const old = out.nodes[i], name = M.hostname(m);
   const n = {name: device, kind: old.kind};
   if (name !== device) n.hostname = name;
-  for (const [k, v] of Object.entries(old)) if (!["name", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "wlan", "wifi", "range", "pos", "wlc", "controller"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "wlan", "wifi", "range", "pos", "wlc", "controller"].includes(k)) n[k] = v;
   if (Object.keys(m[managementKey] || {}).length) n.management = clone(m[managementKey]);
   if (Object.hasOwn(m, startupKey)) n.startupConfig = clone(m[startupKey]);
   const ports = portsOf(spec, device), isPhysical = p => ports.includes(p) && !/^vlan\d+$/.test(p);   // (a switch's `ports` also lists its SVIs)
@@ -496,6 +502,10 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     }
     const sides = {inside: [], outside: []};
     for (const [ifn, ifc] of Object.entries(ifs)) if (ifc["openpacketrouter:nat"]) sides[ifc["openpacketrouter:nat"]].push(ifn);
+    {
+      const zones = Object.fromEntries(Object.entries(ifs).filter(([, ifc]) => ifc["openpacketrouter:zone"]).map(([name, ifc]) => [name, ifc["openpacketrouter:zone"]]));
+      if (s.firewall || Object.keys(zones).length) n.firewall = {...(Object.keys(zones).length ? {zones} : {}), ...(s.firewall?.stateless ? {stateful: false} : {}), ...(s.firewall?.policy ? {policy: clone(s.firewall.policy)} : {}), ...(s.firewall?.ids ? {ids: {...s.firewall.ids}} : {})};
+    }
     if (s.nat || sides.inside.length || sides.outside.length) n.nat = {inside: sides.inside, outside: sides.outside, ...(s.nat ? JSON.parse(JSON.stringify(s.nat)) : {})};
     if (Object.keys(svc).length) n.services = svc;
     const o = M.ospf(m);
@@ -700,6 +710,7 @@ export function stateOf(net, device, spec, baseline = new Map()) {
     routes,
     arp: [...n.arp].map(([ip, e]) => ({ip, mac: e.mac, interface: e.iface})),
     ...(n.acl ? {aclCounters: n.acl.counters()} : {}),
+    ...(n.firewall ? {firewall: {...n.firewall.describe(), sessions: n.firewall.sessions(), ids: n.firewall.alertState()}} : {}),
     ...(n.nat ? {nat: {translations: n.nat.translations(), hits: n.nat.hits, misses: n.nat.misses, pools: n.nat.poolStats()}} : {}),
     ospf: n.ospf ? {routerId: n.ospf.routerId(), neighbors: n.ospf.neighbors(), interfaces: n.ospf.interfaces(), routes: n.ospf.describe(), database: n.ospf.database()} : null,
     ...(n.vrrp ? {vrrp: n.vrrp.describe()} : {}),
@@ -1146,6 +1157,8 @@ export function engineBackend(init, opts = {}) {
       if (what === "cdp" || what === "cdp-counters") { if (!n.cdp) throw new Error("CDP is not running on this device"); if (what === "cdp") { const k = n.cdp.neighbors().length; n.cdp.clearTable(); return k; } n.cdp.clearCounters(); return 1; }
       if (what === "bgp") { if (!n.bgp) throw new Error("BGP is not running on this device"); const k = n.bgp.reset(arg === "*" ? null : arg); if (k === null) throw new Error(`No BGP neighbor ${arg}`); return k; }
       if (what === "acl") { const a = stack.acl; if (arg !== undefined && !a?.lists[arg]) throw new Error(`No access list named ${arg}`); return a ? a.clearCounters(arg) : 0; }
+      if (what === "firewall") { if (!n.firewall) throw new Error("This device is not a firewall"); return n.firewall.clearSessions(); }
+      if (what === "ids") { if (!n.firewall) throw new Error("This device is not a firewall"); return n.firewall.clearAlerts(); }
       if (what === "nat") { if (!n.nat) throw new Error("NAT is not configured on this device"); const k = n.nat.table().length; n.nat.clear(); return k; }
       if (what === "counters") {   // the counters are the network's (the peer's "received" is this device's "sent"): remember where they stood instead of changing them
         let k = 0; for (const [key, v] of running.counters) if (key.startsWith(device + ":") || key.includes(">" + device + ":")) { baseline.set(key, v); k++; }

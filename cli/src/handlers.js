@@ -91,6 +91,7 @@ import {UNDO_HANDLERS, aclRule} from "./undo.js";
 import {PORTSEC_HANDLERS} from "./portsec.js";
 import {VLAN_HANDLERS} from "./vlans.js";
 import {CDP_HANDLERS} from "./cdp.js";
+import {FIREWALL_HANDLERS} from "./firewall.js";
 import {PVST_HANDLERS} from "./pvst.js";
 import {L2SEC_HANDLERS} from "./l2sec.js";
 import {ACLSEQ_HANDLERS, append, removeAt} from "./aclseq.js";
@@ -153,6 +154,7 @@ export const HANDLERS = {
   ...VLAN_HANDLERS,
   ...WIRELESS_HANDLERS,
   ...CDP_HANDLERS,
+  ...FIREWALL_HANDLERS,
   ...PVST_HANDLERS,
   ...L2SEC_HANDLERS,
   ...ACLSEQ_HANDLERS,

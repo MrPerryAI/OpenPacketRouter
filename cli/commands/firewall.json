@@ -1,0 +1,620 @@
+{
+ "feature": "firewall",
+ "about": "A firewall is a router with zones (the FW model has one built in: with no zones it drops everything it would forward; any router becomes one when you put an interface in a zone). Put each interface in a zone (zone inside), then write what may pass from one zone to another with policy FROM to TO permit ...; anything not permitted is dropped without a reply. By default it remembers permitted connections, so replies come back by themselves (firewall stateless turns that off). ids turns on a detector that raises an alert when one source probes many ports or hosts, and ids mode block also drops that source. A teaching model: it judges addresses, ports and TCP state, not application payloads.",
+ "commands": [
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "zone ZONE",
+   "args": {
+    "ZONE": "zone-name"
+   },
+   "handler": "firewall.zone",
+   "help": {
+    "zone": "The firewall zone this interface belongs to (inside, outside, dmz or a name of your own)",
+    "ZONE": "Zone name"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no zone",
+   "handler": "firewall.no-zone",
+   "help": {
+    "no": "Undo a setting",
+    "zone": "Take this interface out of its zone"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "firewall stateless",
+   "handler": "firewall.mode:stateless",
+   "help": {
+    "firewall": "Firewall behaviour",
+    "stateless": "Judge every packet on its own: replies need rules of their own"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no firewall stateless",
+   "handler": "firewall.mode:stateful",
+   "help": {
+    "no": "Undo a setting",
+    "firewall": "Firewall behaviour",
+    "stateless": "Go back to remembering permitted connections, so their replies pass by themselves (the default)"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "policy FROM to TO permit ip SRC DST",
+   "args": {
+    "FROM": "zone-name",
+    "TO": "zone-name",
+    "SRC": "acl-endpoint",
+    "DST": "acl-endpoint"
+   },
+   "handler": "firewall.rule:permit/ip",
+   "help": {
+    "policy": "Rules for traffic from one zone to another (anything not permitted is dropped)",
+    "to": "Towards this zone",
+    "FROM": "Zone the traffic comes from",
+    "TO": "Zone the traffic goes to",
+    "SRC": "Sender: any, an address, a prefix (tcp/udp: add :PORT or :LOW-HIGH)",
+    "DST": "Receiver, written the same way",
+    "permit": "Let matching packets through",
+    "ip": "Any IPv4 packet"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "policy FROM to TO permit icmp SRC DST",
+   "args": {
+    "FROM": "zone-name",
+    "TO": "zone-name",
+    "SRC": "acl-endpoint",
+    "DST": "acl-endpoint"
+   },
+   "handler": "firewall.rule:permit/icmp",
+   "help": {
+    "policy": "Rules for traffic from one zone to another (anything not permitted is dropped)",
+    "to": "Towards this zone",
+    "FROM": "Zone the traffic comes from",
+    "TO": "Zone the traffic goes to",
+    "SRC": "Sender: any, an address, a prefix (tcp/udp: add :PORT or :LOW-HIGH)",
+    "DST": "Receiver, written the same way",
+    "permit": "Let matching packets through",
+    "icmp": "ICMP (ping and errors)"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "policy FROM to TO permit icmp SRC DST type TYPE",
+   "args": {
+    "FROM": "zone-name",
+    "TO": "zone-name",
+    "SRC": "acl-endpoint",
+    "DST": "acl-endpoint",
+    "TYPE": "uint:0-255"
+   },
+   "handler": "firewall.rule:permit/icmp-type",
+   "help": {
+    "policy": "Rules for traffic from one zone to another (anything not permitted is dropped)",
+    "to": "Towards this zone",
+    "FROM": "Zone the traffic comes from",
+    "TO": "Zone the traffic goes to",
+    "SRC": "Sender: any, an address, a prefix (tcp/udp: add :PORT or :LOW-HIGH)",
+    "DST": "Receiver, written the same way",
+    "permit": "Let matching packets through",
+    "icmp": "ICMP (ping and errors)",
+    "type": "ICMP type number (8 is an echo request)",
+    "TYPE": "ICMP type, 0-255"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "policy FROM to TO permit tcp SRC DST",
+   "args": {
+    "FROM": "zone-name",
+    "TO": "zone-name",
+    "SRC": "acl-endpoint",
+    "DST": "acl-endpoint"
+   },
+   "handler": "firewall.rule:permit/tcp",
+   "help": {
+    "policy": "Rules for traffic from one zone to another (anything not permitted is dropped)",
+    "to": "Towards this zone",
+    "FROM": "Zone the traffic comes from",
+    "TO": "Zone the traffic goes to",
+    "SRC": "Sender: any, an address, a prefix (tcp/udp: add :PORT or :LOW-HIGH)",
+    "DST": "Receiver, written the same way",
+    "permit": "Let matching packets through",
+    "tcp": "TCP"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "policy FROM to TO permit tcp SRC DST established",
+   "args": {
+    "FROM": "zone-name",
+    "TO": "zone-name",
+    "SRC": "acl-endpoint",
+    "DST": "acl-endpoint"
+   },
+   "handler": "firewall.rule:permit/tcp-est",
+   "help": {
+    "policy": "Rules for traffic from one zone to another (anything not permitted is dropped)",
+    "to": "Towards this zone",
+    "FROM": "Zone the traffic comes from",
+    "TO": "Zone the traffic goes to",
+    "SRC": "Sender: any, an address, a prefix (tcp/udp: add :PORT or :LOW-HIGH)",
+    "DST": "Receiver, written the same way",
+    "permit": "Let matching packets through",
+    "tcp": "TCP",
+    "established": "Only segments that belong to a connection already open (ACK or RST set)"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "policy FROM to TO permit udp SRC DST",
+   "args": {
+    "FROM": "zone-name",
+    "TO": "zone-name",
+    "SRC": "acl-endpoint",
+    "DST": "acl-endpoint"
+   },
+   "handler": "firewall.rule:permit/udp",
+   "help": {
+    "policy": "Rules for traffic from one zone to another (anything not permitted is dropped)",
+    "to": "Towards this zone",
+    "FROM": "Zone the traffic comes from",
+    "TO": "Zone the traffic goes to",
+    "SRC": "Sender: any, an address, a prefix (tcp/udp: add :PORT or :LOW-HIGH)",
+    "DST": "Receiver, written the same way",
+    "permit": "Let matching packets through",
+    "udp": "UDP"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "policy FROM to TO deny ip SRC DST",
+   "args": {
+    "FROM": "zone-name",
+    "TO": "zone-name",
+    "SRC": "acl-endpoint",
+    "DST": "acl-endpoint"
+   },
+   "handler": "firewall.rule:deny/ip",
+   "help": {
+    "policy": "Rules for traffic from one zone to another (anything not permitted is dropped)",
+    "to": "Towards this zone",
+    "FROM": "Zone the traffic comes from",
+    "TO": "Zone the traffic goes to",
+    "SRC": "Sender: any, an address, a prefix (tcp/udp: add :PORT or :LOW-HIGH)",
+    "DST": "Receiver, written the same way",
+    "deny": "Drop matching packets",
+    "ip": "Any IPv4 packet"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "policy FROM to TO deny icmp SRC DST",
+   "args": {
+    "FROM": "zone-name",
+    "TO": "zone-name",
+    "SRC": "acl-endpoint",
+    "DST": "acl-endpoint"
+   },
+   "handler": "firewall.rule:deny/icmp",
+   "help": {
+    "policy": "Rules for traffic from one zone to another (anything not permitted is dropped)",
+    "to": "Towards this zone",
+    "FROM": "Zone the traffic comes from",
+    "TO": "Zone the traffic goes to",
+    "SRC": "Sender: any, an address, a prefix (tcp/udp: add :PORT or :LOW-HIGH)",
+    "DST": "Receiver, written the same way",
+    "deny": "Drop matching packets",
+    "icmp": "ICMP (ping and errors)"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "policy FROM to TO deny icmp SRC DST type TYPE",
+   "args": {
+    "FROM": "zone-name",
+    "TO": "zone-name",
+    "SRC": "acl-endpoint",
+    "DST": "acl-endpoint",
+    "TYPE": "uint:0-255"
+   },
+   "handler": "firewall.rule:deny/icmp-type",
+   "help": {
+    "policy": "Rules for traffic from one zone to another (anything not permitted is dropped)",
+    "to": "Towards this zone",
+    "FROM": "Zone the traffic comes from",
+    "TO": "Zone the traffic goes to",
+    "SRC": "Sender: any, an address, a prefix (tcp/udp: add :PORT or :LOW-HIGH)",
+    "DST": "Receiver, written the same way",
+    "deny": "Drop matching packets",
+    "icmp": "ICMP (ping and errors)",
+    "type": "ICMP type number (8 is an echo request)",
+    "TYPE": "ICMP type, 0-255"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "policy FROM to TO deny tcp SRC DST",
+   "args": {
+    "FROM": "zone-name",
+    "TO": "zone-name",
+    "SRC": "acl-endpoint",
+    "DST": "acl-endpoint"
+   },
+   "handler": "firewall.rule:deny/tcp",
+   "help": {
+    "policy": "Rules for traffic from one zone to another (anything not permitted is dropped)",
+    "to": "Towards this zone",
+    "FROM": "Zone the traffic comes from",
+    "TO": "Zone the traffic goes to",
+    "SRC": "Sender: any, an address, a prefix (tcp/udp: add :PORT or :LOW-HIGH)",
+    "DST": "Receiver, written the same way",
+    "deny": "Drop matching packets",
+    "tcp": "TCP"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "policy FROM to TO deny tcp SRC DST established",
+   "args": {
+    "FROM": "zone-name",
+    "TO": "zone-name",
+    "SRC": "acl-endpoint",
+    "DST": "acl-endpoint"
+   },
+   "handler": "firewall.rule:deny/tcp-est",
+   "help": {
+    "policy": "Rules for traffic from one zone to another (anything not permitted is dropped)",
+    "to": "Towards this zone",
+    "FROM": "Zone the traffic comes from",
+    "TO": "Zone the traffic goes to",
+    "SRC": "Sender: any, an address, a prefix (tcp/udp: add :PORT or :LOW-HIGH)",
+    "DST": "Receiver, written the same way",
+    "deny": "Drop matching packets",
+    "tcp": "TCP",
+    "established": "Only segments that belong to a connection already open (ACK or RST set)"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "policy FROM to TO deny udp SRC DST",
+   "args": {
+    "FROM": "zone-name",
+    "TO": "zone-name",
+    "SRC": "acl-endpoint",
+    "DST": "acl-endpoint"
+   },
+   "handler": "firewall.rule:deny/udp",
+   "help": {
+    "policy": "Rules for traffic from one zone to another (anything not permitted is dropped)",
+    "to": "Towards this zone",
+    "FROM": "Zone the traffic comes from",
+    "TO": "Zone the traffic goes to",
+    "SRC": "Sender: any, an address, a prefix (tcp/udp: add :PORT or :LOW-HIGH)",
+    "DST": "Receiver, written the same way",
+    "deny": "Drop matching packets",
+    "udp": "UDP"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no policy FROM to TO",
+   "args": {
+    "FROM": "zone-name",
+    "TO": "zone-name"
+   },
+   "handler": "firewall.no-policy",
+   "help": {
+    "no": "Undo a setting",
+    "policy": "Remove every rule from one zone to another",
+    "FROM": "Zone the traffic comes from",
+    "TO": "Zone the traffic goes to",
+    "to": "Towards this zone"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no policy FROM to TO rule NUMBER",
+   "args": {
+    "FROM": "zone-name",
+    "TO": "zone-name",
+    "NUMBER": "uint:1-1000"
+   },
+   "handler": "firewall.no-rule",
+   "help": {
+    "no": "Undo a setting",
+    "policy": "Remove one rule",
+    "rule": "Which rule, counted from 1 in show firewall policy order",
+    "NUMBER": "Rule number",
+    "FROM": "Zone the traffic comes from",
+    "TO": "Zone the traffic goes to",
+    "to": "Towards this zone"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "ids",
+   "handler": "ids.on",
+   "help": {
+    "ids": "Intrusion detector: raises an alert when one source probes many ports or hosts"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no ids",
+   "handler": "ids.off",
+   "help": {
+    "no": "Undo a setting",
+    "ids": "Turn the intrusion detector off"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "ids threshold N",
+   "args": {
+    "N": "uint:2-10000"
+   },
+   "handler": "ids.set:threshold",
+   "help": {
+    "ids": "Intrusion detector",
+    "threshold": "How many different ports of one host, or different hosts, raise an alert (default 10)",
+    "N": "Count"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "ids window SECONDS",
+   "args": {
+    "SECONDS": "uint:1-3600"
+   },
+   "handler": "ids.set:window",
+   "help": {
+    "ids": "Intrusion detector",
+    "window": "The time the probes are counted over (default 10)",
+    "SECONDS": "Seconds"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "ids mode alert",
+   "handler": "ids.mode:alert",
+   "help": {
+    "ids": "Intrusion detector",
+    "mode": "What to do about a detected source",
+    "alert": "Log an alert and let the traffic through (the default)"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "ids mode block",
+   "handler": "ids.mode:block",
+   "help": {
+    "ids": "Intrusion detector",
+    "mode": "What to do about a detected source",
+    "block": "Also drop everything from that source for a while (intrusion prevention)"
+   }
+  },
+  {
+   "modes": [
+    "config"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "ids block-time SECONDS",
+   "args": {
+    "SECONDS": "uint:1-86400"
+   },
+   "handler": "ids.set:blockTime",
+   "help": {
+    "ids": "Intrusion detector",
+    "block-time": "How long a blocked source stays blocked (default 60)",
+    "SECONDS": "Seconds"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "show firewall policy",
+   "handler": "show.firewall-policy",
+   "help": {
+    "show": "Show device state",
+    "firewall": "The firewall",
+    "policy": "Zones, the rules between them and how many packets each decided"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "show firewall sessions",
+   "handler": "show.firewall-sessions",
+   "help": {
+    "show": "Show device state",
+    "firewall": "The firewall",
+    "sessions": "The connections it remembers"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "show ids alerts",
+   "handler": "show.ids-alerts",
+   "help": {
+    "show": "Show device state",
+    "ids": "Intrusion detector",
+    "alerts": "What it noticed, and which sources are blocked"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "clear firewall sessions",
+   "handler": "session.clear:firewall",
+   "help": {
+    "clear": "Empty a table or counter",
+    "firewall": "The firewall",
+    "sessions": "Forget every tracked connection"
+   }
+  },
+  {
+   "modes": [
+    "priv"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "clear ids alerts",
+   "handler": "session.clear:ids",
+   "help": {
+    "clear": "Empty a table or counter",
+    "ids": "Intrusion detector",
+    "alerts": "Forget the alerts and release blocked sources"
+   }
+  }
+ ]
+}

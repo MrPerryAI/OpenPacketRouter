@@ -66,6 +66,11 @@ export const MODELS = {
       {type: "Serial", prefix: "0/1/", first: 0, count: 2, media: "serial", speed: null, role: "wan"},
     ],
   },
+  FW: {
+    kind: "router", title: "FW firewall", autoMdix: true,
+    about: "Four Gigabit copper ports, meant for an inside network, an outside network and a DMZ. It routes, and filters what crosses between zones: give each port a zone and write a policy for each direction. Stateful by default, with an optional port-scan detector.",
+    groups: [{type: "GigabitEthernet", prefix: "0/", first: 0, count: 4, media: "copper", speed: 1000, role: "routed"}],
+  },
   PC: {
     kind: "host", title: "Desktop PC", autoMdix: false,
     about: "One Fast Ethernet network card. It does not sense the cable: plugged straight into another PC it needs a crossover cable.",

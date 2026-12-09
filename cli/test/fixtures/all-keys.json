@@ -611,6 +611,74 @@
    "ifaces": {
     "GigabitEthernet0": "192.168.8.5/24"
    }
+  },
+  {
+   "name": "HF",
+   "kind": "router",
+   "model": "FW",
+   "ifaces": {
+    "GigabitEthernet0/0": "10.20.0.1/24",
+    "GigabitEthernet0/1": "198.51.100.1/24",
+    "GigabitEthernet0/2": "10.30.0.1/24"
+   },
+   "firewall": {
+    "zones": {
+     "GigabitEthernet0/0": "inside",
+     "GigabitEthernet0/1": "outside",
+     "GigabitEthernet0/2": "dmz"
+    },
+    "stateful": false,
+    "policy": [
+     {
+      "from": "inside",
+      "to": "outside",
+      "rules": [
+       {
+        "action": "permit"
+       }
+      ]
+     },
+     {
+      "from": "outside",
+      "to": "dmz",
+      "rules": [
+       {
+        "action": "permit",
+        "proto": "tcp",
+        "dst": "10.30.0.10",
+        "dport": 80
+       },
+       {
+        "action": "permit",
+        "proto": "icmp",
+        "icmpType": 8
+       },
+       {
+        "action": "deny",
+        "proto": "udp",
+        "sport": "1000-2000"
+       }
+      ]
+     },
+     {
+      "from": "dmz",
+      "to": "outside",
+      "rules": [
+       {
+        "action": "permit",
+        "proto": "tcp",
+        "established": true
+       }
+      ]
+     }
+    ],
+    "ids": {
+     "threshold": 20,
+     "window": 5,
+     "mode": "block",
+     "blockTime": 120
+    }
+   }
   }
  ],
  "links": [

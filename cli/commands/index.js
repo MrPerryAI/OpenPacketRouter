@@ -15,6 +15,7 @@ import cdp from "./cdp.json" with {type: "json"};
 import vrrp from "./vrrp.json" with {type: "json"};
 import hsrp from "./hsrp.json" with {type: "json"};
 import nat from "./nat.json" with {type: "json"};
+import firewall from "./firewall.json" with {type: "json"};
 import exec from "./exec.json" with {type: "json"};
 import ospf from "./ospf.json" with {type: "json"};
 import ospf6 from "./ospf6.json" with {type: "json"};
@@ -30,4 +31,4 @@ import bgp from "./bgp.json" with {type: "json"};
 import eigrp from "./eigrp.json" with {type: "json"};
 import wireless from "./wireless.json" with {type: "json"};
 
-export const DEFINITIONS = [base, interfaces, ipRouting, switching, services, rip, ripng, acl, acl6, nat, lldp, cdp, vrrp, hsrp, show, exec, ospf, ospf6, cables, classic, management, logging, pvst, l2sec, bgp, eigrp, wireless];
+export const DEFINITIONS = [base, interfaces, ipRouting, switching, services, rip, ripng, acl, acl6, nat, firewall, lldp, cdp, vrrp, hsrp, show, exec, ospf, ospf6, cables, classic, management, logging, pvst, l2sec, bgp, eigrp, wireless];

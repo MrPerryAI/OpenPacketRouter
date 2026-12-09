@@ -1,6 +1,6 @@
 # CCNA lab plan
 
-The lab set follows the order of the three CCNA courses. Each lab is one file in `tools/ccna-labs/`, named `itn-NN-…`, `srwe-NN-…` or `ensa-NN-…`. `node tools/gen-ccna-labs.mjs` turns the files into the start project, the answer file and the student guide, and `cli/test/ccna-labs.test.js` applies every answer and checks the results the guide lists. To add a lab, copy a finished file, change it, and run `node tools/ccna-labs/try.mjs <id>` until it exits 0.
+The lab set follows the order of the three CCNA courses, then adds network security. Each lab is one file in `tools/ccna-labs/`, named `itn-NN-…`, `srwe-NN-…`, `ensa-NN-…` or `net-NN-…` (network security, beyond the three CCNA courses). `node tools/gen-ccna-labs.mjs` turns the files into the start project, the answer file and the student guide, and `cli/test/ccna-labs.test.js` applies every answer and checks the results the guide lists. To add a lab, copy a finished file, change it, and run `node tools/ccna-labs/try.mjs <id>` until it exits 0.
 
 Rules for a lab: the start network is cabled and has no configuration; the guide names the work, and the answer holds the commands; every check in the guide is a command whose result the test verifies; no text is copied from vendor course material.
 
@@ -24,6 +24,7 @@ Rules for a lab: the start network is cabled and has no configuration; the guide
 | ENSA | ACLs and NAT | ensa-03-standard-acl, ensa-04-extended-acl, ensa-05-static-nat, ensa-06-pat-overload, ensa-11-dynamic-nat-pool |
 | ENSA | Management | ensa-07-ntp-and-syslog, ensa-08-device-hardening, ensa-10-tftp-backup |
 | ENSA | WAN routing extension | ensa-13-ebgp-basics |
+| NET | Firewalls and intrusion detection | net-01-dmz-stateful-firewall, net-02-detect-port-scan |
 
 EIGRP configuration is covered in Cisco’s [CCNP ENARSI course](https://www.cisco.com/site/us/en/learn/training-certifications/training/courses/enarsi.html). For practice beyond the CCNA lab set, use [EIGRP failover](labs/eigrp-failover.md) and [EIGRP and OSPF redistribution](labs/eigrp-ospf-border.md).
 

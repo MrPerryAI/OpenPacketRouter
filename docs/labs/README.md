@@ -63,6 +63,13 @@ One lab per topic, in course order. Each has a start project, a guide with tasks
 | [Route IPv6 with single-area OSPFv3](ensa-12-ospfv3.md) | OSPFv3 |
 | [Exchange routes between two networks with eBGP](ensa-13-ebgp-basics.md) | WAN routing |
 
+### NET: Network Security
+
+| Lab | Topic |
+|---|---|
+| [Build a DMZ with a stateful firewall](net-01-dmz-stateful-firewall.md) | Firewalls and zones |
+| [Detect a port scan](net-02-detect-port-scan.md) | Intrusion detection |
+
 <!-- ccna-labs:end -->
 
 ## Feature demos

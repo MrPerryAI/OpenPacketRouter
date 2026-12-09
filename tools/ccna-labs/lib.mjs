@@ -11,6 +11,7 @@ export const COURSES = {
   ITN: "Introduction to Networks",
   SRWE: "Switching, Routing and Wireless Essentials",
   ENSA: "Enterprise Networking, Security and Automation",
+  NET: "Network Security",
 };
 
 /** A check that a ping reaches (or does not reach) an address. */
@@ -19,7 +20,7 @@ export const noPing = (device, to, says = `${to} does not answer.`) => ({device,
 
 export async function loadDefs() {
   const dir = path.join(ROOT, "tools/ccna-labs");
-  const files = fs.readdirSync(dir).filter(f => /^(itn|srwe|ensa)-\d+-.*\.mjs$/.test(f)).sort();
+  const files = fs.readdirSync(dir).filter(f => /^(itn|srwe|ensa|net)-\d+-.*\.mjs$/.test(f)).sort();
   const defs = [];
   for (const f of files) {
     const def = (await import(path.join(dir, f))).default;
