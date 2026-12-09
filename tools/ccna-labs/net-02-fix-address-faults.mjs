@@ -31,6 +31,7 @@ export default {
   },
   start: {
     R1: `
+      hostname R1
       interface g0/0
        ip address 10.60.1.1 255.255.255.0
        no shutdown

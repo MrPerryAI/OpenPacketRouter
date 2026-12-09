@@ -66,7 +66,7 @@ This is the first public beta. It is meant for trying in a class or a home lab, 
 - Routing: static and default routes, inter-VLAN routing (router on a stick and layer 3 switch), RIP, RIPng, OSPFv2 with several areas, OSPFv3, IPv4 BGP and EIGRP, VRRP, HSRP, routed switch ports.
 - Services: DHCP and relay, DHCPv6, DNS, NAT and PAT with address pools, IPv4 and IPv6 access lists, NTP clock synchronization, syslog, SSH, TFTP configuration copies, active and passive FTP, SMTP and POP3 email, IPv6 addressing and autoconfiguration.
 - Wireless: access points, wireless PCs and laptops, a home wireless router, and controllers with WLAN-to-VLAN mapping. Studio shows association, security handshakes, and WPA2-Enterprise authentication decisions.
-- A CCNA lab set in order of the three courses (Introduction to Networks, Switching, Routing and Wireless Essentials, Enterprise Networking, Security and Automation). Each lab has a start project, a guide with numbered tasks and checks, and an answer file. See [docs/labs/](docs/labs/README.md). Every answer is tested: a test applies it and checks the pings and show output the guide lists.
+- 50 guided labs: 40 in the order of the three CCNA courses (Introduction to Networks, Switching, Routing and Wireless Essentials, Enterprise Networking, Security and Automation) and 10 for the Pennsylvania 11.0901 Computer Networking task list, including labs that start with a broken network. Studio can group the Lab list by course or by task-list section. Each lab has a start project, a guide with numbered tasks and checks, and an answer file. See [docs/labs/](docs/labs/README.md). Every answer is tested: a test applies it and checks the pings and show output the guide lists.
 
 **Known gaps**
 

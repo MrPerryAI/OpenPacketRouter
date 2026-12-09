@@ -1,8 +1,10 @@
-# CCNA lab plan
+# CCNA and task-list lab plan
 
-The lab set follows the order of the three CCNA courses. Each lab is one file in `tools/ccna-labs/`, named `itn-NN-…`, `srwe-NN-…` or `ensa-NN-…`. `node tools/gen-ccna-labs.mjs` turns the files into the start project, the answer file and the student guide, and `cli/test/ccna-labs.test.js` applies every answer and checks the results the guide lists. To add a lab, copy a finished file, change it, and run `node tools/ccna-labs/try.mjs <id>` until it exits 0.
+The lab set follows the order of the three CCNA courses, and a fourth set (course `NET`) teaches the tasks of the Pennsylvania 11.0901 Computer Networking task list that no CCNA lab covers. Each lab is one file in `tools/ccna-labs/`, named `itn-NN-…`, `srwe-NN-…`, `ensa-NN-…` or `net-NN-…`. `node tools/gen-ccna-labs.mjs` turns the files into the start project, the answer file and the student guide, and `cli/test/ccna-labs.test.js` applies every answer and checks the results the guide lists. To add a lab, copy a finished file, change it, and run `node tools/ccna-labs/try.mjs <id>` until it exits 0.
 
-Rules for a lab: the start network is cabled and has no configuration; the guide names the work, and the answer holds the commands; every check in the guide is a command whose result the test verifies; no text is copied from vendor course material.
+Every lab names the tasks it teaches in `covers: [slug, …]` (one to four slugs from `docs/tasks/pa-11.0901.json`; the task wording matters, not the number). `docs/labs/task-coverage.md` is generated from them. A troubleshooting lab sets `start` (the faulty configuration, typed through the device consoles) and `faults` (one line per fault); its answer is then the fixes, and the test needs at least as many failing checks as faults.
+
+Rules for a lab: the start network is cabled and has no configuration (except in a troubleshooting lab, which starts with the faults); the guide names the work, and the answer holds the commands; every check in the guide is a command whose result the test verifies; no text is copied from vendor course material.
 
 ## Done
 
@@ -24,6 +26,10 @@ Rules for a lab: the start network is cabled and has no configuration; the guide
 | ENSA | ACLs and NAT | ensa-03-standard-acl, ensa-04-extended-acl, ensa-05-static-nat, ensa-06-pat-overload, ensa-11-dynamic-nat-pool |
 | ENSA | Management | ensa-07-ntp-and-syslog, ensa-08-device-hardening, ensa-10-tftp-backup |
 | ENSA | WAN routing extension | ensa-13-ebgp-basics |
+| NET | Ports, models, topologies | net-01-ports-and-services, net-10-osi-layers, net-09-peer-and-client-server |
+| NET | Routing and remote management | net-06-routing-table-and-path, net-05-telnet-and-ssh |
+| NET | Attacks and defences | net-07-rogue-dhcp-and-arp, net-08-mac-flooding |
+| NET | Troubleshooting (broken start) | net-02-fix-address-faults, net-03-fix-vlan-and-dns-faults, net-04-fix-wan-faults |
 
 EIGRP configuration is covered in Cisco’s [CCNP ENARSI course](https://www.cisco.com/site/us/en/learn/training-certifications/training/courses/enarsi.html). For practice beyond the CCNA lab set, use [EIGRP failover](labs/eigrp-failover.md) and [EIGRP and OSPF redistribution](labs/eigrp-ospf-border.md).
 

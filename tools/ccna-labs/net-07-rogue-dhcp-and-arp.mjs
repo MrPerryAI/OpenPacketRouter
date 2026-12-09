@@ -35,12 +35,14 @@ export default {
   },
   start: {
     SW1: `
+      hostname SW1
       vlan 90
       exit
       interface range fa0/1-3,gi0/1
        switchport mode access
        switchport access vlan 90`,
     R1: `
+      hostname R1
       interface gi0/0
        ip address 10.90.9.1 255.255.255.0
        no shutdown

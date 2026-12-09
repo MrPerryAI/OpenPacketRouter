@@ -1,7 +1,7 @@
 {
  "version": 1,
  "name": "Restore a branch office WAN link",
- "about": "A branch cannot reach headquarters or its server names. Four faults hide on the serial link, the routes and the PC's DNS setting.",
+ "about": "A branch cannot reach headquarters or its server names. Four faults hide on the serial link address, the routes and the PC's DNS setting.",
  "nodes": [
   {
    "name": "BRPC",
@@ -11,19 +11,11 @@
     "FastEthernet0": "10.70.1.10/24"
    },
    "gw": "10.70.1.1",
-   "nameServer": "10.70.2.35",
-   "startupConfig": {
-    "node": {
-     "name": "BRPC",
-     "kind": "host",
-     "model": "PC"
-    }
-   }
+   "nameServer": "10.70.2.35"
   },
   {
    "name": "BR",
    "kind": "router",
-   "hostname": "Router",
    "model": "R2",
    "shutdown": [
     "GigabitEthernet0/1",
@@ -39,31 +31,11 @@
    },
    "encapsulation": {
     "Serial0/1/0": "hdlc"
-   },
-   "startupConfig": {
-    "node": {
-     "name": "BR",
-     "kind": "router",
-     "model": "R2",
-     "hostname": "Router",
-     "shutdown": [
-      "GigabitEthernet0/0",
-      "GigabitEthernet0/1",
-      "Serial0/1/0",
-      "Serial0/1/1"
-     ]
-    },
-    "ports": {
-     "Serial0/1/0": {
-      "delay": 1
-     }
-    }
    }
   },
   {
    "name": "HQ",
    "kind": "router",
-   "hostname": "Router",
    "model": "R2",
    "shutdown": [
     "GigabitEthernet0/1",
@@ -71,29 +43,10 @@
    ],
    "ifaces": {
     "GigabitEthernet0/0": "10.70.2.1/24",
-    "Serial0/1/0": "10.70.12.2/30"
+    "Serial0/1/0": "10.70.12.6/30"
    },
    "encapsulation": {
-    "Serial0/1/0": "ppp"
-   },
-   "startupConfig": {
-    "node": {
-     "name": "HQ",
-     "kind": "router",
-     "model": "R2",
-     "hostname": "Router",
-     "shutdown": [
-      "GigabitEthernet0/0",
-      "GigabitEthernet0/1",
-      "Serial0/1/0",
-      "Serial0/1/1"
-     ]
-    },
-    "ports": {
-     "Serial0/1/0": {
-      "delay": 1
-     }
-    }
+    "Serial0/1/0": "hdlc"
    }
   },
   {
@@ -107,13 +60,6 @@
    "services": {
     "dns": {
      "www.hq.test": "10.70.2.53"
-    }
-   },
-   "startupConfig": {
-    "node": {
-     "name": "SRV",
-     "kind": "server",
-     "model": "SERVER"
     }
    }
   }

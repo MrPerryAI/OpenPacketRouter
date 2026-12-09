@@ -10,8 +10,20 @@ export const LAB_GROUPS = [
   ["Traffic and TCP", ["tcp", "tcp-recovery", "bottleneck", "link-loss"]],
 ];
 
-/** [[group title, [{e, i}]]] for the examples list, i being the index the picker's value uses; empty groups are left out. */
-export function groupLabs(examples) {
+/**
+ * [[group title, [{e, i}]]] for the examples list, i being the index the picker's value uses; empty groups are left out.
+ * With by === "tasks", a lab that names tasks (`tasks`: slugs) sits under the task-list section of its first task, and `sections`
+ * ([{name, tasks: [slug]}], from examples/index.json) gives the section order; other labs keep the groups they have by course.
+ */
+export function groupLabs(examples, by = "course", sections = []) {
+  if (by === "tasks" && sections.length) {
+    const sectionOf = new Map(sections.flatMap(s => s.tasks.map(t => [t, s.name])));
+    const named = e => sectionOf.get(e.tasks?.[0]);
+    const groups = new Map(sections.map(s => [s.name, []]));
+    examples.forEach((e, i) => { if (named(e)) groups.get(named(e)).push({e, i}); });
+    const rest = examples.filter(e => !named(e));
+    return [...[...groups].filter(([, l]) => l.length), ...groupLabs(rest).map(([g, list]) => [g, list.map(({e}) => ({e, i: examples.indexOf(e)}))])];
+  }
   const home = new Map(LAB_GROUPS.flatMap(([g, ids]) => ids.map(id => [id, g])));
   // A lab that names its own group (the CCNA set: "ITN: Basic device configuration") gets it, in the order the index lists them, ahead of the topic groups.
   const own = [...new Set(examples.filter(e => e.group).map(e => e.group))];

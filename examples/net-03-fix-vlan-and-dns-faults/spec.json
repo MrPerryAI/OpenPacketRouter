@@ -6,7 +6,6 @@
   {
    "name": "SW1",
    "kind": "switch",
-   "hostname": "Switch",
    "model": "S8",
    "vlans": {
     "FastEthernet0/1": {
@@ -25,24 +24,11 @@
    },
    "stp": {
     "mode": "pvst"
-   },
-   "startupConfig": {
-    "node": {
-     "name": "SW1",
-     "kind": "switch",
-     "model": "S8",
-     "hostname": "Switch",
-     "stp": {
-      "mode": "pvst"
-     },
-     "vlanDb": {}
-    }
    }
   },
   {
    "name": "SW2",
    "kind": "switch",
-   "hostname": "Switch",
    "model": "S8",
    "vlans": {
     "FastEthernet0/1": {
@@ -66,18 +52,6 @@
    },
    "stp": {
     "mode": "pvst"
-   },
-   "startupConfig": {
-    "node": {
-     "name": "SW2",
-     "kind": "switch",
-     "model": "S8",
-     "hostname": "Switch",
-     "stp": {
-      "mode": "pvst"
-     },
-     "vlanDb": {}
-    }
    }
   },
   {
@@ -87,14 +61,7 @@
    "ifaces": {
     "FastEthernet0": "10.61.10.11/24"
    },
-   "nameServer": "10.61.10.55",
-   "startupConfig": {
-    "node": {
-     "name": "COUNTER",
-     "kind": "host",
-     "model": "PC"
-    }
-   }
+   "nameServer": "10.61.10.55"
   },
   {
    "name": "DESIGN",
@@ -103,14 +70,7 @@
    "ifaces": {
     "FastEthernet0": "10.61.10.12/24"
    },
-   "nameServer": "10.61.10.53",
-   "startupConfig": {
-    "node": {
-     "name": "DESIGN",
-     "kind": "host",
-     "model": "PC"
-    }
-   }
+   "nameServer": "10.61.10.53"
   },
   {
    "name": "SRV",
@@ -122,13 +82,6 @@
    "services": {
     "dns": {
      "printer.shop.test": "10.61.10.53"
-    }
-   },
-   "startupConfig": {
-    "node": {
-     "name": "SRV",
-     "kind": "server",
-     "model": "SERVER"
     }
    }
   }

@@ -3,7 +3,7 @@ import {groupLabs} from "../labGroups.js";
 import {ms} from "../constants.js";
 import {useEffect, useLayoutEffect, useRef, useState} from "react";
 import {useStore, newBlankProject, chooseLab, openSpecFile, openActionsFile, saveSpec, saveYaml, saveActions,
-  shareLink, openProjectFile, openDesktopProject, saveProject, answerReplacement, refreshAutosaves, restoreAutosave, undoDelete} from "../store.js";
+  shareLink, openProjectFile, openDesktopProject, saveProject, answerReplacement, refreshAutosaves, restoreAutosave, undoDelete, setLabGrouping} from "../store.js";
 
 /** What one broadcast would do on the network as cabled now. */
 function Storm({an}) {
@@ -100,9 +100,12 @@ export default function Toolbar() {
   return <header className="bar">
     <h1>OpenPacketRouter <span>Studio</span></h1>
     <label>Lab <select id="examples" aria-label="Example lab" value={S.labValue} onChange={e => e.target.value !== "" && chooseLab(e.target.value)}>
-      {groupLabs(S.examples).map(([g, list]) => <optgroup key={g} label={g}>{list.map(({e, i}) => <option key={e.id} value={String(i)}>{e.title}</option>)}</optgroup>)}
+      {groupLabs(S.examples, S.labGrouping, S.labSections).map(([g, list]) => <optgroup key={g} label={g}>{list.map(({e, i}) => <option key={e.id} value={String(i)}>{e.title}</option>)}</optgroup>)}
       <option value="" disabled hidden>(your file)</option>
     </select></label>
+    {S.labSections.length > 0 && <label>Group by <select id="labGrouping" aria-label="Group labs by" value={S.labGrouping} onChange={e => setLabGrouping(e.target.value)}>
+      <option value="course">Course and topic</option><option value="tasks">Task list</option>
+    </select></label>}
     {phone ? <details className="project-menu"><summary>Project</summary><div className="project-files">{files}</div></details> : files}
     <span id="shareMsg" role="status">{S.shareMsg}</span>
     <span id="actionsMsg" role="status">{S.actionsMsg}</span>

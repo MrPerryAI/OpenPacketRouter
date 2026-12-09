@@ -109,6 +109,9 @@ const indexFile = path.join(ROOT, "examples/index.json");
 const index = JSON.parse(fs.readFileSync(indexFile, "utf8"));
 const ours = new Set(entries.map(e => e.id));
 index.labs = [...entries, ...index.labs.filter(l => !l.group && !ours.has(l.id))];
+// Studio can group the Lab list by task-list section: each section with the slugs of the tasks the simulator teaches.
+index.taskSections = [...new Set(taskList.tasks.map(t => t.section))]
+  .map(name => ({name, tasks: taskList.tasks.filter(t => t.section === name && t.scope !== "outside").map(t => t.slug)})).filter(s => s.tasks.length);
 write("examples/index.json", json(index));
 
 // docs/labs/README.md: a generated block between two markers.

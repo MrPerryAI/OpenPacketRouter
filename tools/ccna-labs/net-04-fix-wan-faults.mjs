@@ -6,9 +6,9 @@ export default {
   topic: "Troubleshooting",
   covers: ["wan-faults", "troubleshooting-methodology", "routing-tables-paths", "wan-technologies"],
   title: "Restore a branch office WAN link",
-  about: "A branch cannot reach headquarters or its server names. Four faults hide on the serial link, the routes and the PC's DNS setting.",
+  about: "A branch cannot reach headquarters or its server names. Four faults hide on the serial link address, the routes and the PC's DNS setting.",
   minutes: 45,
-  goal: "Work from the cable up: link state, next hop, return route and name server, and prove each fix with a show command.",
+  goal: "Work from the cable up: link address, next hop, return route and name server, and prove each fix with a show command.",
   scenario: "A branch office reaches the headquarters server over a serial WAN link between two routers. Since a maintenance window, the branch PC cannot reach the server by address or by name. Both routers are powered and cabled correctly.",
   roles: {BRPC: "Branch PC", BR: "Branch router", HQ: "Headquarters router", SRV: "Headquarters server and DNS"},
   nodes: [
@@ -35,6 +35,7 @@ export default {
   },
   start: {
     BR: `
+      hostname BR
       interface g0/0
        ip address 10.70.1.1 255.255.255.0
        no shutdown
@@ -46,12 +47,13 @@ export default {
       exit
       ip route 0.0.0.0/0 10.70.12.3`,
     HQ: `
+      hostname HQ
       interface g0/0
        ip address 10.70.2.1 255.255.255.0
        no shutdown
       interface s0/1/0
-       ip address 10.70.12.2 255.255.255.252
-       encapsulation ppp
+       ip address 10.70.12.6 255.255.255.252
+       encapsulation hdlc
        no shutdown`,
     BRPC: `
       interface fa0
@@ -66,13 +68,13 @@ export default {
       ip host www.hq.test 10.70.2.53`,
   },
   faults: [
-    "HQ Se0/1/0 uses PPP and BR uses HDLC, so the line protocol is down.",
+    "HQ Se0/1/0 has the address 10.70.12.6/30, which is not in the same subnet as BR Se0/1/0 (10.70.12.1/30).",
     "BR's default route points at 10.70.12.3, which is not HQ.",
     "HQ has no route back to the branch LAN 10.70.1.0/24.",
     "BRPC asks a DNS server at 10.70.2.35 instead of 10.70.2.53.",
   ],
   tasks: [
-    {title: "Start at the bottom", text: "On BR run `show interfaces s0/1/0` and `show ip interface brief`. A serial link needs the same encapsulation at both ends. Compare with HQ."},
+    {title: "Start at the bottom", text: "On BR run `show interfaces s0/1/0` and `show ip interface brief`. Both ends of a serial link need the same encapsulation, and addresses in the same subnet. Compare the address and encapsulation with HQ."},
     {title: "Follow the path out", text: "From BRPC ping its gateway, then the BR serial address, then the HQ serial address 10.70.12.2, then SRV at 10.70.2.53. The first address that fails marks the layer to look at. Read `show ip route` on BR for the next hop of the default route."},
     {title: "Follow the path back", text: "A reply needs a route too. Run `show ip route` on HQ and look for the branch LAN."},
     {title: "Check names last", text: "When ping to SRV works, run `nslookup www.hq.test` from BRPC. A failure here with a working ping points to the DNS setting on the PC."},
@@ -81,7 +83,7 @@ export default {
   answer: {
     HQ: `
       interface s0/1/0
-       encapsulation hdlc
+       ip address 10.70.12.2 255.255.255.252
       exit
       ip route 10.70.1.0/24 10.70.12.1`,
     BR: `
@@ -91,7 +93,7 @@ export default {
       ip name-server 10.70.2.53`,
   },
   checks: [
-    {device: "HQ", command: "show interfaces s0/1/0", expect: [/line protocol is up/i, /hdlc/i], says: "The serial line is up and HQ uses HDLC like BR."},
+    {device: "HQ", command: "show interfaces s0/1/0", expect: [/line protocol is up/i, /IPv4 address 10\.70\.12\.2\/30/], says: "The serial line is up and HQ has the second address of the 10.70.12.0/30 subnet."},
     {device: "BR", command: "show ip route", expect: /S\s+0\.0\.0\.0\/0 via 10\.70\.12\.2/, reject: /10\.70\.12\.3/, says: "BR's default route uses HQ as the next hop."},
     {device: "HQ", command: "show ip route", expect: /S\s+10\.70\.1\.0\/24 via 10\.70\.12\.1/, says: "HQ has a route to the branch LAN."},
     ping("BRPC", "10.70.12.2", "BRPC reaches the HQ end of the WAN."),
@@ -99,7 +101,7 @@ export default {
     {device: "BRPC", command: "nslookup www.hq.test", expect: "Address: 10.70.2.53", says: "The name resolves through the headquarters DNS server."},
   ],
   troubleshooting: [
-    "If the line protocol stays down, compare `show interfaces s0/1/0` on both routers: encapsulation and clock rate.",
+    "If the first hop fails, compare `show interfaces s0/1/0` on both routers: the address, the subnet, the encapsulation and the clock rate.",
     "If BRPC reaches HQ's serial address but not SRV, HQ probably has no route back to the branch LAN.",
   ],
   further: ["Replace the static routes with OSPF on both routers and repeat the checks."],

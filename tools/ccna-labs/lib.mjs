@@ -49,7 +49,8 @@ export function startSpec(def) {
     const backend = engineBackend(base), {refused} = applyConfig(def.start, backend);
     if (refused.length) throw new Error(`${def.id}: the starting configuration was refused:\n${refused.join("\n")}`);
     const done = backend.exportSpec();
-    base.nodes = done.nodes; base.links = done.links;
+    // The export adds a blank startupConfig to every device it changed; a device without one boots with the configuration the spec holds.
+    base.nodes = done.nodes.map(({startupConfig, ...n}) => n); base.links = done.links;
   }
   starts.set(def, base);
   return structuredClone(base);

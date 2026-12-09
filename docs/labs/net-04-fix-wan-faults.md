@@ -2,7 +2,7 @@
 
 **Course:** NET, Computer Networking task list. **Topic:** Troubleshooting. **Time:** about 45 minutes.
 
-Work from the cable up: link state, next hop, return route and name server, and prove each fix with a show command.
+Work from the cable up: link address, next hop, return route and name server, and prove each fix with a show command.
 
 Task list:
 
@@ -51,7 +51,7 @@ node cli/bin/opr-cli.mjs examples/net-04-fix-wan-faults/spec.json DEVICE
 
 ## Tasks
 
-1. **Start at the bottom.** On BR run `show interfaces s0/1/0` and `show ip interface brief`. A serial link needs the same encapsulation at both ends. Compare with HQ.
+1. **Start at the bottom.** On BR run `show interfaces s0/1/0` and `show ip interface brief`. Both ends of a serial link need the same encapsulation, and addresses in the same subnet. Compare the address and encapsulation with HQ.
 2. **Follow the path out.** From BRPC ping its gateway, then the BR serial address, then the HQ serial address 10.70.12.2, then SRV at 10.70.2.53. The first address that fails marks the layer to look at. Read `show ip route` on BR for the next hop of the default route.
 3. **Follow the path back.** A reply needs a route too. Run `show ip route` on HQ and look for the branch LAN.
 4. **Check names last.** When ping to SRV works, run `nslookup www.hq.test` from BRPC. A failure here with a working ping points to the DNS setting on the PC.
@@ -66,7 +66,7 @@ HQ> enable
 HQ> show interfaces s0/1/0
 ```
 
-You should see: The serial line is up and HQ uses HDLC like BR.
+You should see: The serial line is up and HQ has the second address of the 10.70.12.0/30 subnet.
 
 ```text
 Serial0/1/0 is up, line protocol is up
@@ -132,7 +132,7 @@ Address: 10.70.2.53
 
 ## If a check fails
 
-- If the line protocol stays down, compare `show interfaces s0/1/0` on both routers: encapsulation and clock rate.
+- If the first hop fails, compare `show interfaces s0/1/0` on both routers: the address, the subnet, the encapsulation and the clock rate.
 - If BRPC reaches HQ's serial address but not SRV, HQ probably has no route back to the branch LAN.
 
 ## The fixes

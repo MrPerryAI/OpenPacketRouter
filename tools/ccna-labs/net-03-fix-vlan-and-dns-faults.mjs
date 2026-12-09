@@ -35,6 +35,7 @@ export default {
   },
   start: {
     SW1: `
+      hostname SW1
       vlan 10
       exit
       interface fa0/1
@@ -44,6 +45,7 @@ export default {
        switchport mode trunk
        switchport trunk allowed vlan 20`,
     SW2: `
+      hostname SW2
       vlan 10
       exit
       vlan 20

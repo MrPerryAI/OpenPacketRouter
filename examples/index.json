@@ -374,7 +374,7 @@
   {
    "id": "net-04-fix-wan-faults",
    "name": "Restore a branch office WAN link",
-   "about": "A branch cannot reach headquarters or its server names. Four faults hide on the serial link, the routes and the PC's DNS setting.",
+   "about": "A branch cannot reach headquarters or its server names. Four faults hide on the serial link address, the routes and the PC's DNS setting.",
    "group": "NET: Troubleshooting",
    "tasks": [
     "wan-faults",
@@ -1123,6 +1123,75 @@
    "spec": "wlc-enterprise/spec.json",
    "actions": "wlc-enterprise/actions.json",
    "readme": "wlc-enterprise/README.md"
+  }
+ ],
+ "taskSections": [
+  {
+   "name": "Network Technologies",
+   "tasks": [
+    "tcpip-suite",
+    "well-known-ports",
+    "address-formats",
+    "addressing-schemes",
+    "routing-protocols",
+    "routing-tables-paths",
+    "wireless-characteristics",
+    "unified-communications"
+   ]
+  },
+  {
+   "name": "Network Media and Topologies",
+   "tasks": [
+    "cable-types",
+    "connector-types",
+    "physical-topologies",
+    "wan-technologies",
+    "lan-technologies",
+    "logical-topologies"
+   ]
+  },
+  {
+   "name": "Network Devices",
+   "tasks": [
+    "connectivity-devices",
+    "specialized-devices",
+    "switch-features",
+    "basic-wireless",
+    "wireless-security-setup",
+    "poe-and-vlans"
+   ]
+  },
+  {
+   "name": "Network Management",
+   "tasks": [
+    "osi-tcpip-layers",
+    "diagrams-baselines",
+    "evaluate-documentation",
+    "network-monitoring",
+    "remote-management"
+   ]
+  },
+  {
+   "name": "Network Tools and Troubleshooting",
+   "tasks": [
+    "cli-tools",
+    "scanners",
+    "troubleshooting-methodology",
+    "connectivity-faults",
+    "wan-faults"
+   ]
+  },
+  {
+   "name": "Security Fundamentals",
+   "tasks": [
+    "security-devices",
+    "firewall-features",
+    "access-security",
+    "authentication",
+    "device-security",
+    "encryption",
+    "tcpip-vulnerabilities"
+   ]
   }
  ]
 }
