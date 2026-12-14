@@ -53,6 +53,16 @@ and [project status](docs/STATUS.md) for details.
 
 OpenPacketRouter Desktop runs Studio, example labs, guides and a simulated device terminal offline on macOS, Windows and Linux. The native File menu opens and saves the same one-file `.opr` project as browser Studio's Save project, and still opens a plain spec JSON or YAML (with its `.actions.json` if present).
 
+### Install
+
+Download the installer for your computer from the [latest release](https://github.com/MrPerryAI/OpenPacketRouter/releases):
+
+- **Windows:** `OpenPacketRouter Setup <version>.exe`. The installer is not signed yet, so Windows SmartScreen may say it protected your PC. Select **More info**, then **Run anyway**.
+- **macOS:** the `.dmg` ending in `arm64` for Apple silicon, or `x64` for Intel. The app is not signed yet, so the first time macOS will refuse to open it. Close the message, open **System Settings**, then **Privacy & Security**, scroll down and select **Open Anyway** next to OpenPacketRouter.
+- **Linux:** the `.AppImage` (make it executable, then run it) or the `.deb`.
+
+### Build from source
+
 Use `npm run desktop:dev` to launch from source or `npm run desktop:build` for the current platform’s installer. See [desktop/README.md](desktop/README.md) for dependencies and build instructions.
 
 ## Beta

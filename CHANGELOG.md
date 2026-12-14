@@ -3,9 +3,11 @@
 All notable changes to OpenPacketRouter. Every feature listed under "Validated" is compared frame for frame against
 real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` and `docs/STATUS.md`.
 
-Versions are not tagged or published yet: the owner decides when v1.0 is released.
+0.9.0-beta is the first public beta. The owner decides when v1.0 is released.
 
-## Unreleased (v1.0 candidate)
+## 0.9.0-beta (2026-12-14)
+
+First public beta, with installers for Windows, macOS and Linux. It includes everything below.
 
 ### Firewall device, zones, intrusion detection and a port scanner
 
