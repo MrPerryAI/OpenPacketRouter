@@ -28,7 +28,7 @@
     "NOTICE"
   ],
   "dependencies": {
-    "@openpacketrouter/engine": "0.1.0"
+    "@openpacketrouter/engine": "0.9.0-beta"
   },
   "engines": {
     "node": ">=18"
