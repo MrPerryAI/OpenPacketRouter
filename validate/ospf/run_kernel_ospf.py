@@ -461,7 +461,41 @@ def kinds(win, switches=()):
             if sw: t.setdefault(f"{sw}:*", set()).add("lsr"); continue
         if p["type"] != "hello": t.setdefault(p["cable"], set()).add(p["type"])
         if p["type"] == "hello": hello[p["cable"]] = hello.get(p["cable"], 0) + 1
+    # Acknowledgments on a cable between two routers: see ack_duty(). Where the other end sent Link State Updates in this window, an
+    # explicit Link State Ack is one of two ways to satisfy the duty, so its presence is not compared there; the duty itself is checked
+    # on both sides (compare(), "every LSA acknowledged"). Where nothing was sent to acknowledge, an Ack is still compared as before.
+    for c in list(t):
+        if "ack" in t[c] and any(p["type"] == "lsu" and p["cable"] == reverse(c) for p in win) and not any(f"{n}:" in c for n in switches):
+            t[c].discard("ack")
+            if not t[c]: del t[c]
     return {c: sorted(v) for c, v in t.items()}, hello
+
+
+def reverse(cable):
+    a, _, b = cable.partition(">")
+    return f"{b}>{a}"
+
+
+def ack_duty(win, switches=()):
+    """RFC 2328 section 13.5: every LSA instance a router receives in a Link State Update is acknowledged, explicitly by a Link State
+    Acknowledgment or implicitly (section 13, step 7a): the receiver sends that same LSA instance back in an Update of its own, which
+    the sender takes as the acknowledgment. Which of the two a router uses depends on which copy of the LSA reached it first when
+    the same LSA arrives by two paths (a triangle, as in ospf-p2p after R1-R2 comes back), so ospfd varies from run to run (see README). What does not vary
+    is the duty. Returns, per cable direction between two routers, the LSAs sent in an Update in this window that the far end
+    neither acknowledged nor sent back in an Update of its own in this window, itself or at a later sequence number (empty when every LSA was acknowledged)."""
+    out = {}
+    for p in win:
+        if p["type"] != "lsu" or any(f"{n}:" in p["cable"] for n in switches): continue
+        back = [q for q in win if q["cable"] == reverse(p["cable"]) and q["type"] in ("ack", "lsu")]
+        # A router that already holds a newer instance does not need the older one acknowledged (it flooded the newer one, which is what the
+        # sender needs to see), so the same LSA at a later sequence number counts too. Sequence numbers are the last byte of the number: enough here
+        # because an LSA is reoriginated a handful of times in a window, not 256.
+        seen = {}
+        for q in back:
+            for y in q.get("lsas") or []: seen[y.rsplit("#", 1)[0]] = max(seen.get(y.rsplit("#", 1)[0], -1), int(y.rsplit("#", 1)[1], 16))
+        missing = [x for x in p.get("lsas") or [] if seen.get(x.rsplit("#", 1)[0], -1) < int(x.rsplit("#", 1)[1], 16)]
+        if missing: out.setdefault(p["cable"], set()).update(missing)
+    return {c: sorted(v) for c, v in sorted(out.items())}
 
 
 def nbr_text(r): return ", ".join(f'{n["iface"]}: {n["routerId"]} {n["state"]}/{n["role"]}' for n in r["neighbors"]) or "no neighbors"
@@ -481,6 +515,8 @@ def compare(name, eng, kr):
         if want: checks["last hello on every cable"] = last_hellos(eupto) == last_hellos(kupto)
         et, eh = kinds(ewin, switches); kt, kh = kinds(kwin, switches)
         checks["packet types on every cable"] = et == kt
+        eduty, kduty = ack_duty(ewin, switches), ack_duty(kwin, switches)
+        checks["every LSA acknowledged"] = not eduty and not kduty
         ok = all(checks.values())
         rows.append((name, es["snapshot"], "; ".join(f"{r}: {nbr_text(v)}" for r, v in es["routers"].items()),
                      ", ".join(f'{c} {"✓" if v else "✗"}' for c, v in checks.items()) + f' · hellos {sum(eh.values())} (Linux {sum(kh.values())})', "✓" if ok else "✗"))
@@ -497,6 +533,8 @@ def compare(name, eng, kr):
             if not checks.get("last hello on every cable", True):
                 el, kl = last_hellos(eupto), last_hellos(kupto)
                 d["last hello"] = {c: {"engine": el.get(c), "linux": kl.get(c)} for c in sorted(set(el) | set(kl)) if el.get(c) != kl.get(c)}
+            if not checks["every LSA acknowledged"]:
+                d["unacknowledged LSAs (sent in an Update, neither acked nor sent back)"] = {"engine": eduty, "linux": kduty}
             if not checks["packet types on every cable"]:
                 d["packet types"] = {c: {"engine": et.get(c), "linux": kt.get(c)} for c in sorted(set(et) | set(kt)) if et.get(c) != kt.get(c)}
                 trace = lambda win, c: [[round(p["t"] - win[0]["t"], 1), p.get("dst"), p["type"], p.get("lsas")] for p in win if p["cable"] == c and p["type"] != "hello"][:40]   # what crossed, for finding the cause

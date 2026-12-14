@@ -29,7 +29,7 @@ the comparison is of states after convergence, not of exact send times: Hello co
 which packet types crossed each cable (other than Hello) is compared, not how many.
 One exception: a Link State Request on a switched LAN is compared per switch ("one crossed SW"), not per cable. A router that rejoins a LAN is adjacent to two or more routers at once and asks each only for the LSAs still missing when that neighbor's Database Description arrives; which neighbor's updates arrive first is a race in real time, so ospfd skips the request to one of them in some runs (seen in 6 of 9 runs of `ospf-lan` under CPU load). The engine asks both.
 
-## Acknowledgments on point-to-point cables, and the retry
+## Acknowledgments on point-to-point cables
 
 Which Acknowledgment packets ospfd sends is not one fixed behavior when the same LSA reaches a router over two paths
 at about the same time (a triangle, as in `ospf-p2p` after the R1-R2 cable returns). In passing runs ospfd sent a
@@ -37,13 +37,16 @@ delayed ack about 1 s after the Updates (49.9 s in one capture), or none until b
 answered with a direct ack (52.9 s). In two failing runs (2 of 24 runs of `ospf-p2p` under CPU load, always "cable
 restored", `R2:eth0>R1:eth0`) R2 never acknowledged R1's router LSA, R1 never retransmitted it, and R3's copy of the
 same LSA reached R2 eight seconds after R1's direct one; R2 then sent that LSA back to R1 twice and R1 acknowledged
-the second. Which copy arrives first decides it, so the engine (delayed ack after 1 s, implied ack, direct ack of a
-duplicate, as RFC 2328 13.5) cannot match every run.
+the second. Which copy arrives first decides it. RFC 2328 13.5 requires every LSA received in an Update to be
+acknowledged, and allows the acknowledgment to be implied: the receiver sends the same LSA instance back in an Update
+of its own (section 13, step 7a, from the sender's side).
 
-The comparison stays strict. If a network's only differences are Acknowledgments on point-to-point cables, its Linux
-side is run again in fresh namespaces, up to two more times, and the network passes if one real ospfd run matches the
-engine on every row; the results table then says "matched on run N of 3". Any other difference (another packet type,
-a cable on a switch, neighbors, routes, database, Hellos) fails at once with no retry.
+So on a cable between two routers, where one end sent Link State Updates in a window, the presence of an explicit Ack
+from the other end is not compared (a cable on a switch, and a direction that had nothing to acknowledge, are compared
+as before). What is checked instead, on the engine and on ospfd alike, is the duty itself ("every LSA acknowledged"):
+every LSA instance sent in an Update is, in the same window, named in an Ack or sent back in an Update by the far end. A
+router that forgets an acknowledgment, or acknowledges the wrong LSA, still fails. Any other difference (another packet
+type, neighbors, routes, database, Hellos) fails at once.
 
 With `OSPF_RENDER=cli`, redistribution comes from the device CLI too (`redistribute connected|static [metric N] [metric-type 1|2]` under `router ospf`, rendered by the FRR backend). The only translation: `redistribute static` becomes `redistribute kernel`, because the namespace setup adds static routes with `ip route`.
 
