@@ -79,6 +79,22 @@ class BgpNet(l3.KernelNet):
             commands = ["configure terminal", f"router bgp {n['bgp']['asn']}"]
             commands += [f"no neighbor {peer['ip']} shutdown" for peer in n["bgp"]["neighbors"]]
             self.vtysh(n["name"], *[arg for cmd in commands for arg in ("-c", cmd)])
+            self.wait_activated(n)
+
+    def wait_activated(self, n):
+        """Return once bgpd has taken every peer of router `n` out of Idle ("Idle to Connect" in its log). vtysh returns when the command is
+        accepted, but bgpd leaves Idle for each peer on its own timer, a few ms to a second or more later (longer on a loaded machine). The
+        engine is told these log times, and the next router is the one that dials the routers enabled before it: if it were enabled while a
+        passive neighbor was still in Idle, that neighbor would close the connection or accept it depending on a race of a few milliseconds
+        that the log times cannot show. Waiting for the log makes every router that accepts a connection ready before anyone dials it."""
+        peers = {peer["ip"] for peer in n["bgp"]["neighbors"]}
+        deadline = time.monotonic() + 15
+        while True:
+            try:
+                activation_times(Path(self.frr[n["name"]]) / "commands.log", peers, self.epoch); return
+            except (RuntimeError, FileNotFoundError):
+                if time.monotonic() > deadline: raise RuntimeError(f"{n['name']}: bgpd did not take {sorted(peers)} out of Idle within 15 s")
+                time.sleep(0.05)
 
     def elapsed(self):
         return time.monotonic() - self.t0

@@ -15,7 +15,7 @@ Files carry the `.net` extension so the CLI's round-trip test (which reads every
 
 Not modelled: the IGP metric to the next hop, weight, communities, route maps, multipath, route reflectors, confederations, IPv6, graceful restart.
 
-The harness loads each configuration with its peers shut down, then enables the routers in reverse spec order. Each pair has one passive end, so the accepting router is enabled first. The engine replays the activation times from bgpd’s command log alongside the recorded cable, ping and snapshot times. The snapshots fall between nominal keepalive deadlines. Every message from startup through the last snapshot contributes to the comparison.
+The harness loads each configuration with its peers shut down, then enables the routers in reverse spec order. Each pair has one passive end, so the accepting router is enabled first, and the next router is enabled only after bgpd's log shows every peer of the previous one out of Idle (bgpd leaves Idle on its own timer, up to a second or more after the command returns; without the wait, a dialing router could reach a neighbor that is still in Idle and the outcome would be a race of milliseconds). The engine replays the activation times from bgpd’s command log alongside the recorded cable, ping and snapshot times. The snapshots fall between nominal keepalive deadlines. Every message from startup through the last snapshot contributes to the comparison.
 
 When a previously unreachable next hop becomes reachable, the connection can start before the connect-retry timer expires. The engine models this. [Keepalive worker](https://github.com/FRRouting/frr/blob/frr-8.4.4/bgpd/bgp_keepalives.c) · [Session state machine](https://github.com/FRRouting/frr/blob/frr-8.4.4/bgpd/bgp_fsm.c)
 
