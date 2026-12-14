@@ -43,7 +43,10 @@ try:
         while True:
             d = c.recv(65535)
             if not d: break
-            c.setsockopt(socket.IPPROTO_TCP, socket.TCP_QUICKACK, 1)
+            # An ACK for every segment, as the engine sends. Not for the closing reply: "+OK bye" and the server's FIN leave back to
+            # back, and one ACK covers both. Forcing an ACK of the reply the instant it is read races the FIN's arrival on the
+            # same CPU: sometimes the kernel sends a separate ACK first. (The same race is why the FIN is not acked by hand either.)
+            if not d.endswith(b"+OK bye\r\n"): c.setsockopt(socket.IPPROTO_TCP, socket.TCP_QUICKACK, 1)
             rx += d
             while b"\r\n" in rx:
                 reply, rx = rx.split(b"\r\n", 1); replies.append(reply.decode())

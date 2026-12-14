@@ -102,6 +102,42 @@ def comparable(r, name=None):
     return r
 
 
+def fin_ack_delta(e, k):
+    """The one difference between the engine and Linux that is allowed: one bare ACK right before a host's own FIN.
+
+    A host that closes right after it received data or a FIN either acknowledges at once (a bare ACK, then its FIN) or lets its delayed ACK
+    ride on the FIN (RFC 1122 4.2.3.2: an ACK may be delayed, and a FIN carries one). Linux does either, depending on whether its receiver is in
+    quick-ACK mode at that instant (credit left from earlier segments, or a gap longer than the RTO since the last data), which a few ms of
+    scheduling decide; the engine always merges them (its ACK and FIN leave at the same instant).
+
+    `e` and `k` are the comparable() results. Returns {"out": n, "in": n}, how many more such bare ACKs Linux sent than the engine in each direction
+    (client to server, server to client), when the results are equal otherwise: the same segments in the same order, except that one side has one
+    extra bare ACK directly before an FA. Returns None when they differ in anything else (that is a mismatch)."""
+    if e == k: return {"out": 0, "in": 0}
+    ew, kw = e.get("wire"), k.get("wire")
+    if not isinstance(ew, dict) or not isinstance(kw, dict) or {**e, "wire": 0, "win": 0} != {**k, "wire": 0, "win": 0}: return None
+    # "win" is the window every incoming segment advertised, one per "in" entry of the wire (tcp-window compares it): an extra incoming ACK is one more entry
+    delta, win_e, win_k = {}, e.get("win"), k.get("win")
+    for d in ("out", "in"):
+        a, b = ew[d], kw[d]
+        if a == b: delta[d] = 0; continue
+        sign = 1 if len(b) == len(a) + 1 else -1 if len(a) == len(b) + 1 else 0
+        if not sign: return None
+        long, short = (b, a) if sign == 1 else (a, b)
+        for i in range(len(long) - 1):
+            j = i
+            while j < len(long) - 1 and long[j] == f"{d} A": j += 1   # a run of bare ACKs: which of them is the extra one cannot be told, so any may be
+            if long[i] == f"{d} A" and long[j] == f"{d} FA" and long[:i] + long[i + 1:] == short:
+                if d == "in" and win_e is not None:
+                    wl, ws = (win_k, win_e) if sign == 1 else (win_e, win_k)
+                    if wl[:i] + wl[i + 1:] != ws: continue
+                break
+        else: return None
+        delta[d] = sign
+    if (delta["in"] == 0 or win_e is None) and win_e != win_k: return None
+    return delta
+
+
 def main():
     if os.geteuid() != 0 or not shutil.which("unshare") or not shutil.which("ip"):
         print("Needs root, `unshare` and iproute2."); return 1
@@ -110,12 +146,20 @@ def main():
         print("kernel side failed:\n" + proc.stderr[-3000:]); l3.gh_note("error", "TCP kernel side failed", proc.stderr[-6000:]); return 1
     kern = json.loads(proc.stdout)
     rows, detail = [], {}
+    specs = {name: json.loads((HERE / f"{name}.json").read_text()) for name in SPECS}
     for name in SPECS:
         eng = json.loads(l3.sh("node", str(ROOT / "engine" / "tools" / "run_spec.mjs"), str(HERE / f"{name}.json"), str(HERE / f"{name}.actions.json")))
         for e, k in zip(eng, kern[name], strict=True):
-            a = e["action"]; same = comparable(e["result"], name) == comparable(k["result"], name)
+            a = e["action"]; delta = fin_ack_delta(comparable(e["result"], name), comparable(k["result"], name)); same = delta is not None
             keys = sorted(set(e["frames"]) | set(k["frames"]))
             fd = {key: (e["frames"].get(key, 0), k["frames"].get(key, 0)) for key in keys if e["frames"].get(key, 0) != k["frames"].get(key, 0)}
+            if delta and any(delta.values()):
+                # the extra or missing bare ACK is also one frame more or less on each cable that carries that direction (C and S are the end hosts, SW between them)
+                client = a["src"]; ends = {n["name"] for n in specs[name]["nodes"] if n["kind"] != "switch"} - {client}
+                def direction(key):
+                    x, y = (n.split(":")[0] for n in key.split(">"))
+                    return "out" if x == client or y in ends else "in"
+                fd = {key: v for key, v in fd.items() if v[1] - v[0] != delta[direction(key)]}
             ok = same and not fd
             res = e["result"]
             if a["do"] == "dropOnce":      # not a TCP action: arms one lost segment (see act)
