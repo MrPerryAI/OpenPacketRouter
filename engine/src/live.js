@@ -38,7 +38,7 @@ const protocols = ["ospf", "ospf6", "rip", "ripng", "bgp", "eigrp", "lldp", "cdp
 const independent = new Set([
   ...protocols, "services", "routes", "gw", "routes6", "gw6", "acl", "acl6", "nat", "firewall", "nameServer",
   "errdisable", "stormControl", "portSecurity", "dhcpSnooping", "blocked", "agingTime", "forwardLldp",
-  "ipRouting", "vlans", "vlanDb", "vlanNames", "vlanIds", "stp",
+  "ipRouting", "vlans", "vlanDb", "vlanNames", "vlanIds", "stp", "poe", "powerAdapter",
 ]);
 
 function canPatch(a, b) {
@@ -274,13 +274,14 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
   const settle = [...light].some(name => {
     const i = before.nodes.findIndex(n => n.name === name);
     const a = before.nodes[i], b = spec.nodes[i];
-    return [...protocols, "forwardLldp", "blocked", "shutdown", "vlans"].some(k => !same(a[k], b[k])) ||
+    return [...protocols, "forwardLldp", "blocked", "shutdown", "vlans", "poe", "powerAdapter"].some(k => !same(a[k], b[k])) ||
       !same({...a.stp, edge:null}, {...b.stp, edge:null});
   });
   return {ok: true, swapped, patched, settle, ...(shape.shaped ? {shaped: true, added: shape.added, removed: shape.removed, linkMap: shape.linkMap} : {})};
 }
 
-function swap(net, template, name, spec) {
+/** `fresh`: a device that lost power (poe.js). It takes the old one's place with nothing carried over, and starts when power returns. */
+export function swap(net, template, name, spec, {fresh = false} = {}) {
   const old = net.node(name);
   name = old.name;
   const index = net.spec.nodes.findIndex(n => n.name === name);
@@ -297,7 +298,8 @@ function swap(net, template, name, spec) {
     next.l3mac = old.l3mac || net._mac();
     for (const iface of Object.values(next.l3.ifaces)) iface.mac = iface.routedOf ? (old.l3?.ifaces[iface.name]?.mac || net._mac()) : next.l3mac;   // a routed port keeps its own MAC
   }
-  carry(old, next, net.spec.nodes[index]);
+  if (fresh) Object.assign(next, {off: true, unpowered: true});
+  else carry(old, next, net.spec.nodes[index]);
 
   old.retired = true;
   if (old.l3) old.l3.retired = true;
@@ -324,10 +326,10 @@ function swap(net, template, name, spec) {
     if (peer.node !== old && peer.serial && planned[other].serial) Object.assign(peer.serial, planned[other].serial);
     if (!!hadReason !== !!link.reason) cableChanged.push(link);
   }
-  net._forDevice(next, () => next.start());
+  if (!fresh) net._forDevice(next, () => next.start());
   for (const port of next.errdisableCleared || []) net.setLink(`${next.name}:${port}`, true);   // the cable was held down by the err-disable; now only the shutdown holds the port
-  for (const link of cableChanged) net.setLink(`${link.a.node.name}:${link.a.name}`, link.requestedUp !== false);
-  net.log(next.name, "reconfigured", "The device took a new configuration");
+  for (const link of cableChanged) net._setLink(`${link.a.node.name}:${link.a.name}`, link.requestedUp !== false);
+  if (!fresh) net.log(next.name, "reconfigured", "The device took a new configuration");
 }
 
 /** What a restart in this model would lose but the device would not. */

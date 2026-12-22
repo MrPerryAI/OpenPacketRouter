@@ -1,6 +1,8 @@
 import {useState} from "react";
 import {configureDevice} from "../../store.js";
 import {protocolOn, route6Command} from "../../editor.js";
+import {PortPower} from "./Power.jsx";
+import {poePorts} from "../../../../engine/src/poe.js";
 
 /** A control the student cannot use right now says why, in words next to it (and as its tooltip). */
 export const Why = ({children}) => children ? <span className="why-off" role="note">{children}</span> : null;
@@ -66,6 +68,7 @@ function Interface({n, p, run}) {
       {n.kind !== "switch" ? <Field label="IPv6 address / prefix" value={n.ifaces6?.[p.name]} placeholder="2001:db8:1::1/64" action="Apply IPv6" apply={v => change(v ? "ipv6 address " + v : "no ipv6 address")}
         extra={n.ifaces6?.[p.name] ? <button type="button" onClick={() => change("no ipv6 address")}>Remove</button> : null}/>
         : <p className="dw-note">IPv6 addresses cannot be set on a switch's VLAN interfaces here.</p>}</>}
+    {poePorts(n.model).includes(p.name) && <PortPower key={p.name + JSON.stringify(n.poe?.[p.name])} n={n} port={p.name} run={run}/>}
     <div className="dw-setting"><span>Administrative state{shutdown ? " (shut down)" : ""}</span>
       <button disabled={!!shutOff} title={shutOff || undefined} onClick={() => change(shutdown ? "no shutdown" : "shutdown")}>{shutdown ? "Bring up" : "Shut down"}</button></div>
     <Why>{shutOff}</Why></>;

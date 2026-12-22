@@ -105,7 +105,7 @@ export function phoneClass(IpNode) {
       const up = this.ifaces[this.uplink], i = this.ownIface();
       const nb = this.cdp.neighbors()[0] || null;
       const linked = !!(up?.link && up.link.up !== false);
-      const state = !linked ? "no link" : i?.ip ? "ready" : this.voice !== null ? "requesting an address in the voice VLAN" : this.untaggedStarted ? "requesting an address (untagged)" : "waiting for a voice VLAN from CDP";
+      const state = this.unpowered ? "no power" : !linked ? "no link" : i?.ip ? "ready" : this.voice !== null ? "requesting an address in the voice VLAN" : this.untaggedStarted ? "requesting an address (untagged)" : "waiting for a voice VLAN from CDP";
       return {model: PHONE_MODEL, state, ip: i?.ip ?? null, prefix: i?.prefix ?? null, voiceVlan: this.voice, tagged: this.voice !== null, uplink: this.uplink, pcPort: this.pcPort,
         switch: nb?.deviceId ?? null, switchPort: nb?.portId ?? null, registered: false, note: "registers no calls; models the network side only"};
     }

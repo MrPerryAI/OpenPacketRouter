@@ -55,7 +55,7 @@ export function retune(net, link, planned) {
     live.ethernet = want.ethernet;
   }
   link.generation = (link.generation || 0) + 1;   // frames queued or in flight under the old settings are gone, as when a cable is swapped
-  if (!!hadReason !== !!link.reason) net.setLink(refOf(link.a), link.requestedUp !== false);
+  if (!!hadReason !== !!link.reason) net._setLink(refOf(link.a), link.requestedUp !== false);
 }
 
 /** Make `device` (built by a throwaway network) a device of `net`: its own clock and MAC addresses, no cables. */
@@ -120,7 +120,7 @@ export function reshape(net, spec, {cut = new Set()} = {}) {
   const pulled = removedLinks.map(linkOf);
   const oldIds = new Map(net.links.map(l => [l, l.id]));
   for (const l of pulled) {
-    if (l.up) net.setLink(refOf(l.a), false);
+    if (l.up) net._setLink(refOf(l.a), false);
     l.generation = (l.generation || 0) + 1;
     for (const e of [l.a, l.b]) { e.link = null; e.peer = null; e.shaper = undefined; if (e.serial) e.serial.line = "down"; }
     net.links.splice(net.links.indexOf(l), 1);
@@ -129,7 +129,7 @@ export function reshape(net, spec, {cut = new Set()} = {}) {
   for (const name of removedNodes) {
     const old = net.node(name);
     for (const e of Object.values(old.ifaces)) if (e.link) {   // a device's cable to a device that stays was in removedLinks; nothing is left, but be safe
-      const l = e.link; if (l.up) net.setLink(refOf(l.a), false); l.generation = (l.generation || 0) + 1;
+      const l = e.link; if (l.up) net._setLink(refOf(l.a), false); l.generation = (l.generation || 0) + 1;
       for (const x of [l.a, l.b]) { x.link = null; x.peer = null; x.shaper = undefined; }
       const at = net.links.indexOf(l); if (at >= 0) net.links.splice(at, 1);
     }
@@ -191,6 +191,6 @@ export function reshape(net, spec, {cut = new Set()} = {}) {
     net.log(next.name, "added", "The device was added to the network and powered on");
   }
   net.syncAdmin(cut, true);
-  for (const l of fresh) if (!l.held) net.setLink(refOf(l.a), true);
+  for (const l of fresh) if (!l.held) net._setLink(refOf(l.a), true);
   return {ok: true, shaped: true, added: {nodes: addedNodes, links: addedLinks}, removed: {nodes: removedNodes, links: removedLinks}, linkMap, template};
 }

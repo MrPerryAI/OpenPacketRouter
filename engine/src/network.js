@@ -59,6 +59,7 @@ import {Ip6} from "./ipv6.js";
 import {RADIUS_PORT, radiusReply} from "./radius.js";
 import {Wireless} from "./wireless.js";
 import {phoneClass, PHONE_MODEL} from "./phone.js";
+import {Power} from "./poe.js";
 
 class Heap {
   constructor() { this.a = []; }
@@ -335,8 +336,9 @@ export class Switch extends Device {
   errdisable(port, cause) {
     if (this.errdisabled.has(port)) return;
     const entry = {cause, since: this.net.time}; this.errdisabled.set(port, entry);
-    for (const c of this._cables(port)) this.net.setLink(`${this.name}:${c}`, false);
+    for (const c of this._cables(port)) this.net._setLink(`${this.name}:${c}`, false);
     if (this.net.logbus) this.net.logbus.errdisabled(this.name, port, cause);
+    this.net.syncPower();
     this._armErrdisable(port, entry, this.errdisableConfig.interval);
   }
   _armErrdisable(port, entry, delay) {
@@ -350,7 +352,8 @@ export class Switch extends Device {
     this.errdisabled.delete(port);
     if (entry.cause === "psecure-violation") { const c = this.portSec.get(port); if (c) { c.secure = new Set([...c.configured, ...c.sticky]); c.dynamic.clear(); } }   // dynamic secured addresses are forgotten when the port goes down
     if (this.net.logbus) this.net.logbus.errdisableRecovered(this.name, port, entry.cause);
-    for (const c of this._cables(port)) { const l = this.ifaces[c]?.link; if (l && !l.held) this.net.setLink(`${this.name}:${c}`, true); }
+    for (const c of this._cables(port)) { const l = this.ifaces[c]?.link; if (l && !l.held) this.net._setLink(`${this.name}:${c}`, true); }
+    this.net.syncPower();
     return true;
   }
   /** `shutdown` by the administrator: clears an err-disable (the port is now administratively down, no longer err-disabled), so `no shutdown` gives a fresh start. */
@@ -713,6 +716,7 @@ export class Network {
   constructor() {
     this.nodes = new Map(); this.links = []; this.consoles = []; this.time = 0; this.q = new Heap(); this.seq = 0; this.macN = 0;
     this.wireless = new Wireless(this);
+    this.power = new Power(this); this.cut = new Set();
     this.live = 0; this.started = false; this.counters = new Map(); this.trace = []; this.traceLimit = 50000; this.events = 0; this.listeners = new Set(); this.taps = new Set();
   }
   /** this.consoles: [{from, to}], the spec's console cables (they carry no frames) */
@@ -742,9 +746,17 @@ export class Network {
     const l = {id: this.links.length, a, b, delay, up: true, name: `${aRef}—${bRef}`, cable: "auto", media: "copper", reason: null, serial: null, speed: null};
     a.link = b.link = l; a.peer = b; b.peer = a; this.links.push(l); return l;
   }
+  /** A cable is pulled or plugged back (or a port taken down and brought back); a PoE port follows. */
   setLink(aRef, up) {
+    const [n, i] = aRef.split(":"); this.node(n).ifaces[i].link.pulled = !up;
+    this._setLink(aRef, up);
+    this.syncPower();
+  }
+  /** Power over Ethernet (poe.js): decide again who is powered, when this network has any of it. */
+  syncPower() { if (this.power.active) this.syncAdmin(this.cut, true); }
+  _setLink(aRef, up) {
     const [n, i] = aRef.split(":"); const iface = this.node(n).ifaces[i]; const l = iface.link;
-    const next = l.reason ? false : up, was = l.up;
+    const next = l.reason || l.a.node.unpowered || l.b.node.unpowered ? false : up, was = l.up;
     l.requestedUp = up; l.up = next;
     if (this.logbus) this.logbus.linkState(l, was);   // logbus.js: link and line-protocol messages   // a link that is down because of its cable or its serial line stays down until the spec changes
     for (const e of [iface, iface.peer]) this._forDevice(e.node, () => e.node.linkChange(e.name, l.up));   // switches running STP react to carrier
@@ -753,18 +765,29 @@ export class Network {
    *  Only cables whose held state changes are touched (a port that port security err-disabled stays down). `notify` tells the devices
    *  (a running network); without it the state is set silently (a network not started yet). */
   syncAdmin(cut = new Set(), notify = false) {
-    for (const l of this.links) {
-      const held = cut.has(l.id) || !!l.a.adminDown || !!l.b.adminDown;
-      if (!!l.held === held) continue;
-      l.held = held;
-      if (held) for (const e of [l.a, l.b]) if (e.adminDown) e.node.adminShutdown?.(e.name);   // shutdown clears an err-disable: no shutdown then starts clean
-      if (notify) this.setLink(`${l.a.node.name}:${l.a.name}`, !held);
-      else if (held) { l.requestedUp = false; l.up = false; } else { l.requestedUp = true; l.up = !l.reason; }
-    }
+    this.cut = cut;
+    if (this.syncing) { this.again = true; return; }
+    this.syncing = true;
+    do {
+      this.again = false;
+      this.power.update(cut);
+      const booted = this.power.boot();   // before their cables come up, so they hear the carrier
+      for (const l of this.links) {
+        for (const e of [l.a, l.b]) if (e.adminDown) e.node.adminShutdown?.(e.name);   // shutdown clears an err-disable: no shutdown then starts clean
+        const held = cut.has(l.id) || !!l.a.adminDown || !!l.b.adminDown || !!l.a.node.unpowered || !!l.b.node.unpowered;
+        if (!!l.held === held) continue;
+        l.held = held;
+        if (!held) l.pulled = false;
+        if (notify) this._setLink(`${l.a.node.name}:${l.a.name}`, !held);
+        else if (held) { l.requestedUp = false; l.up = false; } else { l.requestedUp = true; l.up = !l.reason; }
+      }
+      if (this.power.kill() || booted) this.wireless.sync(this.spec);
+    } while (this.again);
+    this.syncing = false;
   }
   /** Every cable's state for a front end: [{index, name, a, b, cable, media, up, reason, speed, serial}]. `up` is false for a cut cable and for a
    *  wrong cable (then `reason` says why); `speed` is bits/s when the cable limits it (fiber, serial), else null. */
-  linkStatus() { return this.links.map(l => ({index: l.id, name: l.name, a: `${l.a.node.name}:${l.a.name}`, b: `${l.b.node.name}:${l.b.name}`, cable: l.cable, media: l.media, up: l.up !== false, reason: l.reason, speed: l.speed, serial: l.serial})); }
+  linkStatus() { return this.links.map(l => ({index: l.id, name: l.name, a: `${l.a.node.name}:${l.a.name}`, b: `${l.b.node.name}:${l.b.name}`, cable: l.cable, media: l.media, up: l.up !== false, reason: l.reason ?? ([l.a.node, l.b.node].filter(n => n.unpowered).map(n => `${n.name} has no power`)[0] || null), speed: l.speed, serial: l.serial})); }
 
   _transmit(node, ifname, frame) {
     const i = node.ifaces[ifname]; const l = i.link;
@@ -807,7 +830,7 @@ export class Network {
     if (!daemon) this.live++;
     this.q.push({t: this.time + dt, seq: ++this.seq, fn, daemon, owner: this.timerOwner});
   }
-  _start() { if (this.started) return; this.started = true; for (const n of this.nodes.values()) this._forDevice(n, () => n.start()); this.wireless.refresh(); }
+  _start() { if (this.started) return; this.started = true; for (const n of this.nodes.values()) { if (n.unpowered) n.off = true; else this._forDevice(n, () => n.start()); } this.power.flush(); this.wireless.refresh(); }
 
   _local(node, p) { for (const fn of this.listeners) fn(node, p); }
   log(node, event, detail) { if (this.trace.length < this.traceLimit) this.trace.push({t: this.time, node, event, detail}); if (this.logbus) this.logbus.onTrace(node, event, detail); }
@@ -858,7 +881,7 @@ export class Network {
     for (const iface of links) {
       const wasUp = iface.link.up;
       iface.link.generation = (iface.link.generation || 0) + 1;
-      this.setLink(`${name}:${iface.name}`, false);
+      this._setLink(`${name}:${iface.name}`, false);
       if (wasUp) this.log(name, "link-down", `${iface.name} lost carrier for reload`);
     }
     this.wireless.suspend(old);
@@ -880,6 +903,7 @@ export class Network {
       for (const iface of Object.values(next.l3.ifaces)) iface.mac = iface.routedOf ? (old.l3?.ifaces[iface.name]?.mac || this._mac()) : next.l3mac;   // a routed port keeps its own MAC
     }
     setDeviceClock(next.l3 || next, config.management?.clock);
+    next.unpowered = old.unpowered;
     this.nodes = new Map([...this.nodes].map(([key, node]) => node === old ? [next.name, next] : [key, node]));
     this.aliases ||= new Map();
     for (const [alias, node] of this.aliases) if (node === old) this.aliases.set(alias, next);
@@ -903,9 +927,11 @@ export class Network {
     this.spec = boot;
     this.wireless.sync(boot);
     this.consoles = template.consoles;
-    this._forDevice(next, () => next.start());
+    if (next.unpowered) next.off = true;
+    else this._forDevice(next, () => next.start());
+    if (this.power.describe(next.name)) { this.power.forget(next.name); this.syncAdmin(this.cut, true); }   // a restarting switch stops supplying power
     for (const iface of links) if (up.delete(iface.link.id)) {
-      this.setLink(`${next.name}:${iface.name}`, true);
+      this._setLink(`${next.name}:${iface.name}`, true);
       if (iface.link.up) this.log(next.name, "link-up", `${iface.name} has carrier after reload`);
     }
     this.log(next.name, "reload", "The device restarted");

@@ -102,6 +102,14 @@ export const MODELS = {
   },
 };
 
+// The same switches with Power over Ethernet on their access ports (poe.js). `budget` is the watts the whole switch can supply at once.
+const withPoe = (model, budget, title, extra) => ({...MODELS[model], title, poe: {budget}, about: `${MODELS[model].about} ${extra}`});
+Object.assign(MODELS, {
+  "S8-PoE": withPoe("S8", 67, "S8-PoE access switch", "Its eight access ports also supply power (802.3af and 802.3at), 67 W in all."),
+  "S24-PoE": withPoe("S24", 370, "S24-PoE access switch", "Its access ports also supply power (802.3af and 802.3at), 370 W in all."),
+  "L3-24-PoE": withPoe("L3-24", 370, "L3-24-PoE multilayer switch", "Its copper ports also supply power (802.3af and 802.3at), 370 W in all."),
+});
+
 /** Interface type -> the short form shown in tables, and the letters a student may type. */
 const SHORT = {FastEthernet: "Fa", GigabitEthernet: "Gi", Serial: "Se"};
 

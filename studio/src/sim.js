@@ -183,6 +183,7 @@ export function snapshotDevices(net) {
       const mac = n.macTable().map(({vlan, mac: m, port, age, stale}) => ({vlan, mac: m, port, age, stale}));
       out[n.name] = {mac, stp: n.stp && n.stp.started ? n.stp.describe() : null, aging: {time: n.agingTime, hold: n.holdTime()},
         channels: [...n.channels.values()].map(c => c.describe()), snooping: n.dhcpSnoopingState ? n.dhcpSnoopingState() : null,
+        ...(net.power.describe(n.name) ? {poe: net.power.describe(n.name)} : {}),
         ...(n.portSec.size ? {secure: n.portSecurity()} : {})};   // port security: which ports it shut down (the front panel's err-disabled light)
     } else {
       out[n.name] = {
@@ -203,6 +204,7 @@ export function snapshotDevices(net) {
       if (sv.syslog || sv.ntp) out[n.name].services = {...(sv.syslog ? {syslog: [...(n.syslogLog || [])]} : {}), ...(sv.ntp ? {ntp: {stratum: sv.ntp, queries: (n.ntpLog || []).length}} : {})};
       if (n.vrrp) out[n.name].vrrp = n.vrrp.describe();
       if (n.hsrp) out[n.name].hsrp = n.hsrp.describe();
+      if (n.unpowered) out[n.name].unpowered = true;
       if (n.isPhone) out[n.name].phone = n.phoneStatus();   // an IP phone: voice VLAN, address, state (engine/src/phone.js)
       if (n.tcpConns && n.tcpConns.size) out[n.name].tcp = [...n.tcpConns.values()].map(c => ({local: `${c.laddr}:${c.lport}`, remote: `${c.raddr}:${c.rport}`, state: c.state, unacked: (c.unacked || []).length, pending: c.pend || 0, peerWindow: c.pwnd === undefined ? "" : c.pwnd, retransmits: c.retransmits || 0, fastRetransmits: c.fastRetransmits || 0}));
       if (n.nat) out[n.name].nat = n.nat.translations();
@@ -260,7 +262,7 @@ export function portStates(net) {
 }
 
 function cutLinks(net, cut) {
-  for (const id of cut || []) if (net.links[id]) net.links[id].up = net.links[id].requestedUp = false;   // before start: STP sees the carrier down
+  net.syncAdmin(new Set(cut));   // before start: STP sees the carrier down, and a powered device on a cut cable has no power
 }
 
 /**

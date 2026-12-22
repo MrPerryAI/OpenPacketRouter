@@ -1,0 +1,131 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Power phones and access points from a switch",
+    "about": "Put IP phones and access points in their VLANs, then share out a PoE budget that is too small to power all of them.",
+    "nodes": [
+      {
+        "name": "R1",
+        "kind": "router",
+        "model": "R2"
+      },
+      {
+        "name": "SW1",
+        "kind": "switch",
+        "model": "S8-PoE"
+      },
+      {
+        "name": "PH1",
+        "kind": "host",
+        "model": "IP-PHONE",
+        "powerAdapter": false
+      },
+      {
+        "name": "AP1",
+        "kind": "host",
+        "model": "AP",
+        "powerAdapter": false
+      },
+      {
+        "name": "AP2",
+        "kind": "host",
+        "model": "AP",
+        "powerAdapter": false
+      },
+      {
+        "name": "AP3",
+        "kind": "host",
+        "model": "AP",
+        "powerAdapter": false
+      },
+      {
+        "name": "AP4",
+        "kind": "host",
+        "model": "AP",
+        "powerAdapter": false
+      },
+      {
+        "name": "PH2",
+        "kind": "host",
+        "model": "IP-PHONE",
+        "powerAdapter": false
+      },
+      {
+        "name": "LT1",
+        "kind": "host",
+        "model": "WLAPTOP"
+      }
+    ],
+    "links": [
+      [
+        "R1:GigabitEthernet0/0",
+        "SW1:GigabitEthernet0/1"
+      ],
+      [
+        "PH1:FastEthernet0",
+        "SW1:FastEthernet0/1"
+      ],
+      [
+        "AP1:Ethernet0",
+        "SW1:FastEthernet0/2"
+      ],
+      [
+        "AP2:Ethernet0",
+        "SW1:FastEthernet0/3"
+      ],
+      [
+        "AP3:Ethernet0",
+        "SW1:FastEthernet0/4"
+      ],
+      [
+        "AP4:Ethernet0",
+        "SW1:FastEthernet0/5"
+      ],
+      [
+        "PH2:FastEthernet0",
+        "SW1:FastEthernet0/6"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "R1": {
+      "x": 90,
+      "y": 200
+    },
+    "SW1": {
+      "x": 300,
+      "y": 200
+    },
+    "PH1": {
+      "x": 180,
+      "y": 70
+    },
+    "AP1": {
+      "x": 320,
+      "y": 70
+    },
+    "AP2": {
+      "x": 460,
+      "y": 80
+    },
+    "AP3": {
+      "x": 520,
+      "y": 200
+    },
+    "AP4": {
+      "x": 500,
+      "y": 320
+    },
+    "PH2": {
+      "x": 240,
+      "y": 340
+    },
+    "LT1": {
+      "x": 640,
+      "y": 340
+    }
+  }
+}

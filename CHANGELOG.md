@@ -7,6 +7,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- Power over Ethernet. New PoE switch models (S8-PoE, S24-PoE, L3-24-PoE) power IP phones and access points, with `power inline`, `show power inline`, a power budget and a device that is off when it has no power. Phones and access points placed from now on need power from the cable or their own supply; saved projects are unchanged. Try the [guided lab](docs/labs/srwe-19-poe-and-vlans.md).
 - Routing and gateway edits now apply without restarting the process: OSPF, EIGRP, RIP and BGP network, neighbor, passive, cost, priority and redistribution changes keep unrelated neighbors up, and HSRP and VRRP keep their role through a priority change. Fixed: EIGRP routers lost every route after an edit, emptied VLANs kept a spanning tree, and a link-local static route was refused on an interface with an automatic address.
 - IPv6 static and default routes now accept a link-local next hop with an exit interface and optional administrative distance. Configure them in Studio or the CLI, inspect them with `show ipv6 route`, and export them to Linux or FRR. Try the [guided lab](docs/labs/srwe-18-ipv6-link-local.md).
 - Static routes, access lists, VLANs and interface descriptions now apply on running devices. Editing them keeps unrelated neighbors, learned addresses, timers and connections.

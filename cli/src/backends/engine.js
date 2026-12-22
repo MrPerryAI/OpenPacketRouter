@@ -68,7 +68,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
   if (Object.hasOwn(n, "startupConfig")) m[startupKey] = clone(n.startupConfig);
   const ports = portsOf(spec, device);
   for (const p of ports) M.iface(m, p);
-  for (const key of ["wlan", "wifi", "range", "pos", "wlc", "controller"]) if (n[key] !== undefined) M.services(m)[key] = clone(n[key]);
+  for (const key of ["wlan", "wifi", "range", "pos", "wlc", "controller", "powerAdapter"]) if (n[key] !== undefined) M.services(m)[key] = clone(n[key]);
 
   for (const [p, settings] of Object.entries(n.ethernet || {})) M.iface(m, p)["openpacketrouter:ethernet"] = {...settings};
   for (const [p, text] of Object.entries(n.descriptions || {})) M.iface(m, p).config.description = text;
@@ -86,6 +86,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
   if (n.kind === "switch") {
     if (n.ipRouting !== undefined) M.services(m).ipRouting = n.ipRouting;
     for (const p of n.blocked || []) M.iface(m, p).config.enabled = false;
+    for (const [p, c] of Object.entries(n.poe || {})) M.iface(m, p)["openpacketrouter:poe"] = {...c};
     if (n.agingTime !== undefined) M.fdb(m)["mac-aging-time"] = n.agingTime;
     if (n.forwardLldp) M.services(m).forwardLldp = true;
     if (n.monitor) m.monitor = JSON.parse(JSON.stringify(n.monitor));
@@ -300,7 +301,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const old = out.nodes[i], name = M.hostname(m);
   const n = {name: device, kind: old.kind};
   if (name !== device) n.hostname = name;
-  for (const [k, v] of Object.entries(old)) if (!["name", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "wlan", "wifi", "range", "pos", "wlc", "controller"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter"].includes(k)) n[k] = v;
   if (Object.keys(m[managementKey] || {}).length) n.management = clone(m[managementKey]);
   if (Object.hasOwn(m, startupKey)) n.startupConfig = clone(m[startupKey]);
   const ports = portsOf(spec, device), isPhysical = p => ports.includes(p) && !/^vlan\d+$/.test(p);   // (a switch's `ports` also lists its SVIs)
@@ -314,7 +315,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const shut = Object.entries(ifs).filter(([p, i]) => i.config.enabled === false && (old.kind !== "switch" || !isPhysical(p))).map(([p]) => p);
   if (shut.length) n.shutdown = shut;
   cdpToSpec(m, n, old);
-  for (const key of ["wlan", "wifi", "range", "pos", "wlc", "controller"]) if (M.services(m)[key] !== undefined) n[key] = clone(M.services(m)[key]);
+  for (const key of ["wlan", "wifi", "range", "pos", "wlc", "controller", "powerAdapter"]) if (M.services(m)[key] !== undefined) n[key] = clone(M.services(m)[key]);
 
   const ifaces6 = {};
   for (const [p, ifc] of Object.entries(ifs)) {
@@ -383,6 +384,8 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     if (M.services(m).errdisable) n.errdisable = JSON.parse(JSON.stringify(M.services(m).errdisable));
     const storm = {}; for (const p of ports) { const c = ifs[p]?.["openpacketrouter:storm-control"]; if (c) storm[p] = {broadcast: {...c.broadcast}}; }
     if (Object.keys(storm).length) n.stormControl = storm;
+    const power = Object.fromEntries(ports.filter(p => ifs[p]?.["openpacketrouter:poe"]).map(p => [p, {...ifs[p]["openpacketrouter:poe"]}]));
+    if (Object.keys(power).length) n.poe = power;
     if (M.vlanDbExplicit(m)) {   // the explicit VLAN database (engine/src/vlandb.js): every VLAN with its name and state
       n.vlanDb = Object.fromEntries(Object.entries(M.vlans(m)).sort((a, b) => a[0] - b[0]).map(([id, v]) => [id, {...(v.config?.name ? {name: v.config.name} : {}), ...(v.config?.status === "SUSPENDED" ? {state: "suspend"} : {}), ...(v.config?.["openpacketrouter:shutdown"] ? {shutdown: true} : {})}]));
     } else {
@@ -677,6 +680,7 @@ export function stateOf(net, device, spec, baseline = new Map()) {
       interfaces: [...Object.keys(n.ifaces).map(p => ({name: p, ...(n.routed.has(p) ? routedState(p) : {}), status: !cabledUp(p) ? "down" : n.blocked.has(p) ? "admin-down" : "up", ...(n.ifaces[p].link?.reason ? {reason: n.ifaces[p].link.reason} : {}), ...portInfo(p), ...ethernetState(n.ifaces[p]), ...frames(n.ifaces[p])})),
         ...svis.filter(i => !i.routedOf || !n.ifaces[i.name]).map(i => ({name: i.name, ...(i.routedOf ? {routed: true} : {}), address: i.ip ? `${i.ip}/${i.prefix}` : null, dhcp: !!i.dhcp, ...(i.dhcp ? {lease: dhcpMod.dhcpClientInfo(n.l3).find(c => c.iface === i.name) ?? null} : {}), mac: i.mac, status: i.adminDown || n.blocked.has(i.name) ? "admin-down" : sviUp(i) ? "up" : "down"}))],
       portSecurity: n.portSecurity(),
+      ...(net.power.describe(n.name) ? {poe: net.power.describe(n.name)} : {}),
       errdisabled: n.errdisabledPorts(),
       stormControl: n.stormControl(),
       mac: n.macTable().map(e => ({...e, vlan: e.vlan || 1})),

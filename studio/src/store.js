@@ -653,6 +653,7 @@ export function addDevice(kind, model = state.models[kind], at = null) {
   if (edit(spec, state.actions, true)) {
     set({selected: name, cableMsg: kind === "router"
       ? `${name} starts at factory defaults with its ports shut down (teaching model).`
+      : spec.nodes.at(-1).powerAdapter === false ? `${name} takes its power from the cable: connect it to a PoE switch, or plug in its own supply in its Physical tab.`
       : `${name} starts at factory defaults.`});
     return name;
   }

@@ -142,6 +142,8 @@ function SwitchPanel({S, n, d}) {
       rows={(d.mac || []).map(m => (n.vlans ? [m.vlan, m.mac, m.port] : [m.mac, m.port]).concat([`${m.age} s`, left(m)]))} />
     {d.snooping && <><h4>DHCP snooping</h4><When>{`DHCP server messages are accepted only on trusted ports: ${d.snooping.trusted.join(", ") || "none"}.`}</When>
       <Table head={["port", "trusted", "server messages dropped"]} rows={ports0.map(p => [p, d.snooping.trusted.includes(p) ? "yes" : "no", d.snooping.dropped[p] || 0])} /></>}
+    {d.poe && <><h4>Power over Ethernet</h4><When>{`${d.poe.used.toFixed(1)} W of ${d.poe.budget.toFixed(1)} W in use.`}</When>
+      <Table head={["port", "setting", "power", "watts", "device"]} rows={d.poe.ports.filter(p => p.neighbor || p.mode !== "auto").map(p => [p.port, p.mode, p.status, p.watts.toFixed(1), p.neighbor])} /></>}
     {(d.channels || []).length > 0 && <Section title="Port-channels (LACP)" head={["channel", "member", "link", "mux", "partner state", "bundled"]}
       rows={d.channels.flatMap(c => c.members.map(m => [`${c.name} (${c.rate})`, m.port, m.up ? "up" : "down", m.mux, `0x${(m.partner.state || 0).toString(16)}`, m.aggregated ? "yes" : "no"]))} />}
     {d.stp ? <>
@@ -167,6 +169,7 @@ export default function DevicePanel() {
     <h3>{n.hostname || n.name} <small>{["WLC", "LAP"].includes(n.model) ? MODELS[n.model].title : n.kind}{n.hostname && n.hostname !== n.name ? ` · id ${n.name}` : ""}</small></h3>
     <button onClick={e => { e.currentTarget.focus(); openDeviceWindow(n.name); }}>Open device</button>
     <When>{when}</When>
+    {d.unpowered && <p className="hint">No power. Connect it to a port that supplies power, or plug in its own supply in its Physical tab.</p>}
     {n.kind === "switch" ? <SwitchPanel S={S} n={n} d={d} /> : <>
       <Section title="Interfaces" head={["iface", "address", "MAC"]} rows={(d.ifaces || []).map(i => [i.name, i.ip, i.mac])} />
       <Section title="Routing table" head={["destination", "via", "iface"]} rows={(S.sim.routes[n.name] || []).map(r => [r.dst, r.via, r.iface])} />

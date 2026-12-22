@@ -13,7 +13,8 @@ import AccessPointPanel from "./AccessPointPanel.jsx";
 import {isHomeRouter} from "../../homeRouter.js";
 import FrontPanel from "./FrontPanel.jsx";
 import {arrowKeys} from "../roving.js";
-import {portsOf} from "../../ports.js";
+import {portsOf, unpoweredNames} from "../../ports.js";
+import {PowerSupply} from "./Power.jsx";
 import {MODELS, nodeModelPorts} from "../../../../engine/src/models.js";
 import {portVlan, vlanLabel} from "../../vlanview.js";
 import {LINUX_BRIDGE} from "../../constants.js";
@@ -36,7 +37,7 @@ function portsFor(S, n) {
 const MEDIA_TEXT = {copper: "Copper", fiber: "Fiber", serial: "Serial", wireless: "Wireless"};
 const SPEED = (s, bits) => bits ? (bits >= 1e6 ? `${bits / 1e6} Mbit/s` : `${bits / 1000} kbit/s`) + " (clock rate)" : s ? (s >= 1000 ? `${s / 1000} Gbit/s` : `${s} Mbit/s`) : "-";
 /** Details of the selected port of a hardware model: what `show interfaces status` would say, and what it is plugged into. */
-function PortDetails({n, row}) {
+function PortDetails({n, row, power}) {
   if (!row) return <p className="fp-hint">Select a port to see its details.</p>;
   const v = n.vlans?.[row.name];
   return <div className="fp-details" data-port={row.name}>
@@ -48,6 +49,7 @@ function PortDetails({n, row}) {
       <dt>Port type</dt><dd>{row.media}{row.role ? `, ${row.role}` : ""}</dd>
       <dt>Speed</dt><dd>{SPEED(row.speed, row.bitrate)}</dd>{row.dce !== undefined && <><dt>Serial end</dt><dd>{row.dce ? "DCE: supplies the clock" : "DTE: follows the clock"}</dd></>}
       {n.kind === "switch" && <><dt>VLAN</dt><dd>{portVlan(v).trunk ? `Trunk, VLANs ${portVlan(v).allowedAll ? "all" : portVlan(v).list.join(", ")}${v.native ? `, native ${v.native}` : ""}` : portVlan(v).dynamic ? `${v.mode.replace("-", " ")}, access VLAN ${portVlan(v).access}` : `Access, VLAN ${portVlan(v).access}`}</dd></>}
+      {power && <><dt>Power over Ethernet</dt><dd>{power.mode === "auto" ? "" : `${power.mode}: `}{power.status === "on" ? `on, ${power.watts.toFixed(1)} W to ${power.neighbor}` : power.status === "denied" ? <span className="bad">denied, {power.reason}</span> : "off"}</dd></>}
       {row.reason && <><dt>Why</dt><dd className={row.fault || row.status === "err-disabled" ? "bad" : ""}>{row.reason}</dd></>}
     </dl>
     {row.linkedTo && <button onClick={() => toggleCut(row.linkIndex)} title={row.cut ? "Plug the cable back in" : row.admin && n.kind !== "switch" ? "Undo the shutdown on this cable" : "Unplug the cable (a physical fault, separate from shutdown)"}>{row.cut ? "Replug cable" : row.admin && n.kind !== "switch" ? "Bring up (undo shutdown)" : "Unplug cable"}</button>}
@@ -71,7 +73,7 @@ function PhoneStatus({S, n}) {
 function ModelPhysical({S, n}) {
   const m = MODELS[n.model];
   const d = (currentState(S) || {})[n.name], bad = new Set((d?.secure || []).filter(x => x.errdisabled).map(x => x.port));
-  const rows = portsOf(n, S.spec, {cut: S.cut, shut: S.shut, portState: p => portState(S, n.name, p), errDisabled: bad});
+  const rows = portsOf(n, S.spec, {cut: S.cut, shut: S.shut, portState: p => portState(S, n.name, p), errDisabled: bad, unpowered: unpoweredNames(currentState(S))});
   const [sel, setSel] = useState(() => (rows.find(r => r.linkedTo) || {}).name ?? null);   // opens on the first cabled port, so the details are never empty
   const row = rows.find(r => r.name === sel) ?? null;
   const up = rows.filter(r => r.status === "connected").length;
@@ -79,8 +81,9 @@ function ModelPhysical({S, n}) {
     <div className="dw-device compact"><p className="dw-summary">{up} of {rows.length} port{rows.length === 1 ? "" : "s"} connected</p>{n.model !== "IP-PHONE" && <p>{m.about}</p>}</div>
     <FrontPanel node={n} ports={rows} selected={sel} onSelect={name => setSel(sel === name ? null : name)} />
     <ul className="fp-legend" aria-label="Port lights"><li><i className="led green"/>connected</li><li><i className="led amber"/>blocked (spanning tree)</li><li><i className="led red"/>err-disabled or wrong cable</li><li><i className="led off"/>notconnect (nothing plugged in, or unplugged)</li><li><i className="led admin"/>disabled (shut down)</li></ul>
+    <PowerSupply n={n}/>
     {n.model === "IP-PHONE" && <PhoneStatus S={S} n={n}/>}
-    <PortDetails n={n} row={row}/>
+    <PortDetails n={n} row={row} power={d?.poe?.ports.find(p => p.port === row?.name)}/>
   </>;
 }
 function Physical({n, ports, S}) {

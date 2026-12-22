@@ -63,7 +63,7 @@ export class Wireless {
         controllers.set(node.name, {node, wlans: config.wlc?.wlans || {}, radius: config.wlc?.radius});
       }
       const iface = node?.ifaces[RADIO];
-      if (node?.retired || iface?.media !== "wireless" || (config.model === "AP" && !config.wlan)) continue;
+      if (node?.retired || node?.unpowered || iface?.media !== "wireless" || (config.model === "AP" && !config.wlan)) continue;
       const radio = previous.get(node) || {node, iface, seq: 0, gen: 0, state: "not configured", seen: new Map(), bsses: new Map(), bridgeTables: new Map(), joinSequence: 0};
       if (config.model === "LAP" && (!radio.join || radio.controller !== config.controller)) {
         radio.join = {state: config.controller ? "discovering" : "not configured", wlans: {}};
