@@ -21,7 +21,7 @@ const tacacsServer = fields({...shared, name: word, address: ipv4, port: v => in
 const servers = check => v => Array.isArray(v) && v.length <= 8 && v.every(check);
 
 export const AAA_SETTINGS = {
-  aaa: fields({newModel: v => v === true, local: v => v === true, login: named(loginList), enable: loginList, console: v => v === true,
+  aaa: fields({newModel: v => v === true, local: v => v === true, login: named(loginList), enable: loginList, console: v => v === true, dot1x: fields({default: listOf(["radius"])}, ["default"]),
     exec: named(listOf(EXEC_METHODS)), acct: fields({default: fields({when: v => ["start-stop", "stop-only"].includes(v), methods: listOf(ACCOUNTING_METHODS)}, ["when", "methods"])})}, ["newModel"]),
   radius: fields({...shared, retransmit: v => integer(v, 0, 100), source: v => typeof v === "string" && !!v, servers: servers(radiusServer)}),
   tacacs: fields({...shared, source: v => typeof v === "string" && !!v, servers: servers(tacacsServer)}),

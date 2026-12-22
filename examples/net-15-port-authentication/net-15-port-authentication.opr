@@ -1,0 +1,90 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Let only known devices use a switch port",
+    "about": "Turn on 802.1X so a switch asks a RADIUS server before a port passes traffic: a known laptop gets its VLAN from the server, an unknown one is refused, a printer is let in by its MAC address, and then the server is unplugged.",
+    "nodes": [
+      {
+        "name": "SRV",
+        "kind": "server",
+        "model": "SERVER"
+      },
+      {
+        "name": "FILES",
+        "kind": "server",
+        "model": "SERVER"
+      },
+      {
+        "name": "LAPTOP",
+        "kind": "host",
+        "model": "LAPTOP"
+      },
+      {
+        "name": "VISITOR",
+        "kind": "host",
+        "model": "LAPTOP"
+      },
+      {
+        "name": "PRINTER",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "SW1",
+        "kind": "switch",
+        "model": "S8"
+      }
+    ],
+    "links": [
+      [
+        "LAPTOP:FastEthernet0",
+        "SW1:FastEthernet0/1"
+      ],
+      [
+        "VISITOR:FastEthernet0",
+        "SW1:FastEthernet0/2"
+      ],
+      [
+        "PRINTER:FastEthernet0",
+        "SW1:FastEthernet0/3"
+      ],
+      [
+        "FILES:GigabitEthernet0",
+        "SW1:FastEthernet0/4"
+      ],
+      [
+        "SRV:GigabitEthernet0",
+        "SW1:FastEthernet0/8"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "SW1": {
+      "x": 450,
+      "y": 259
+    },
+    "SRV": {
+      "x": 578,
+      "y": 83
+    },
+    "FILES": {
+      "x": 657,
+      "y": 326
+    },
+    "LAPTOP": {
+      "x": 450,
+      "y": 477
+    },
+    "VISITOR": {
+      "x": 243,
+      "y": 326
+    },
+    "PRINTER": {
+      "x": 322,
+      "y": 83
+    }
+  }
+}

@@ -14,6 +14,7 @@ import {pvstGlobalLines, pvstIfaceLines} from "./pvst.js";
 import {l2secGlobalLines, l2secIfaceLines} from "./l2sec.js";
 import {firewallLines} from "./firewall.js";
 import {poeLines, adapterLines} from "./poe.js";
+import {dot1xIfaceLines, dot1xLines} from "./dot1x.js";
 
 const STP_GLOBAL = [["bridge-priority", "priority"], ["hello-time", "hello-time"], ["max-age", "max-age"],
   ["forwarding-delay", "forward-time"], ["openpacketrouter:bridge-address", "bridge-address"]];
@@ -35,7 +36,7 @@ function ripTimerLines(t, split) {
 }
 
 export function configLines(model, {kind, ports}) {
-  const out = [`hostname ${M.hostname(model)}`, "!", ...managementLines(model), ...wirelessLines(model), ...adapterLines(model)];
+  const out = [`hostname ${M.hostname(model)}`, "!", ...managementLines(model), ...wirelessLines(model), ...adapterLines(model), ...dot1xLines(model)];
   const sw = kind === "switch";
 
   if (sw && M.fdb(model)["mac-aging-time"] !== undefined) out.push(`mac address-table aging-time ${M.fdb(model)["mac-aging-time"]}`, "!");
@@ -171,6 +172,7 @@ export function configLines(model, {kind, ports}) {
       const ps = ifc["openpacketrouter:port-security"];
       if (ps) out.push(...portSecurityLines(ps));
       out.push(...poeLines(ifc));
+      out.push(...dot1xIfaceLines(ifc));
       const sc = ifc["openpacketrouter:storm-control"]?.broadcast;
       if (sc) out.push(` storm-control broadcast rate ${sc.rate} burst ${sc.burst}`);
       const sp = M.stpPort(model, name, false);

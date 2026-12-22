@@ -71,6 +71,8 @@ export function processing(f, {from = "?", to = "?", fromKind = "host", toKind =
   if (f.type === "bpdu") {
     out.push(L(2, "Layer 2 · Data link", [`Spanning tree builds a BPDU: root ${Array.isArray(f.bpdu.root) ? f.bpdu.root[1] : "?"}, cost ${f.bpdu.cost ?? "?"}${f.bpdu.tcn ? " (a topology change notice)" : ""}.`,
       "Sent to the reserved spanning-tree group address: switches process it, ordinary hosts ignore it."]));
+  } else if (f.type === "eapol") {
+    out.push(L(2, "Layer 2 · Data link", ["802.1X: the device and the switch port talk directly in EAPOL frames, before the port passes anything else.", "A switch never forwards them; it turns the EAP message into RADIUS for the server."]));
   } else if (f.type === "lacpdu" || f.type === "lldp") {
     out.push(L(2, "Layer 2 · Data link", [f.type === "lldp" ? "LLDP: the device announces its name and port to its direct neighbour." : "LACP: the port-channel sends its state so the other end can bundle the links.", "Link-local group address: a switch never forwards it on."]));
   } else if (f.type === "arp") {
@@ -101,6 +103,8 @@ export function processing(f, {from = "?", to = "?", fromKind = "host", toKind =
   if (lost) return {out, in: inn};
   if (f.type === "bpdu") {
     inn.push(L(2, "Layer 2 · Data link", [toKind === "switch" ? "The switch recognises the spanning-tree group address and passes the BPDU to its spanning-tree process: it compares the root and cost with what it has and may change a port role." : "A host does not run spanning tree: the frame is ignored."]));
+  } else if (f.type === "eapol") {
+    inn.push(L(2, "Layer 2 · Data link", [toKind === "switch" ? "The port reads the EAP message: it asks the RADIUS server, and opens or keeps closed accordingly." : "The device's 802.1X client answers, using its user name and a hash made from its password."]));
   } else if (f.type === "lacpdu" || f.type === "lldp") {
     inn.push(L(2, "Layer 2 · Data link", [f.type === "lldp" ? "Link-local multicast: the device records the neighbour (name, port) and does not forward it." : "The port-channel process updates its view of the partner and the port's state."]));
   } else if (f.type === "arp") {

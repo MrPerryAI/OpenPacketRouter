@@ -132,11 +132,12 @@ SW1> show errdisable recovery
 You should see: BPDU Guard recovery is enabled with a 60-second interval.
 
 ```text
-Cause              Auto-recovery
-psecure-violation  disabled
-bpduguard          enabled
-dhcp-rate-limit    disabled
-arp-inspection     disabled
+Cause               Auto-recovery
+psecure-violation   disabled
+bpduguard           enabled
+dhcp-rate-limit     disabled
+arp-inspection      disabled
+security-violation  disabled
 Recovery interval: 60 s
 ```
 

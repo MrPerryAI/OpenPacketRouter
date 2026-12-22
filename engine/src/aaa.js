@@ -19,7 +19,7 @@ export function serversOf(node, type) {
     source: settings.source,
   }));
 }
-function sourceAddress(node, server) {
+export function sourceAddress(node, server) {
   const route = node.route?.(server.address);   // a switch without an IP interface can reach no server
   if (!route) return null;
   return (server.source ? node.ifaces[server.source]?.ip : node.ifaces[route.iface].ip) ?? null;
@@ -32,7 +32,7 @@ function statsOf(node, type, server) {
 }
 
 /** Send one UDP request up to 1 + retransmit times; `done(payload)` for the first reply `accept` takes, `done(undefined)` when none comes. */
-function radiusExchange(node, server, port, src, build, accept, done) {
+export function radiusExchange(node, server, port, src, build, accept, done) {
   let sport = node.radiusPort ?? 49152;
   for (let n = 0; n < 16384; n++) {
     sport = sport === 65535 ? 49152 : sport + 1;
@@ -73,8 +73,8 @@ function askServer(node, type, server, request, done) {
 }
 
 /** Try each server of a group until one answers. The counters are of password checks (`count`); authorization and accounting only move the state. */
-function askGroup(node, type, request, ask, done, count = false) {
-  const servers = serversOf(node, type);
+export function askGroup(node, type, request, ask, done, count = false) {
+  const servers = serversOf(node, type).filter(s => !request.only || s.name === request.only);
   const next = i => {
     const server = servers[i];
     if (!server) return done(undefined);
@@ -90,7 +90,7 @@ function askGroup(node, type, request, ask, done, count = false) {
       }
       tally("responses");
       stats.state = "up";
-      tally(result.status === "pass" ? "accepts" : "rejects");
+      if (result.status !== "challenge") tally(result.status === "pass" ? "accepts" : "rejects");
       done(result);
     });
   };

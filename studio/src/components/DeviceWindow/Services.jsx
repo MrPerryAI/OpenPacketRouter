@@ -243,6 +243,11 @@ function AaaService({node, type}) {
     const full = form.elements.full;
     if (full && full.checked) apply(`${type} user ${wirelessWord(key)} privilege 15`);
     else if (full && config.privilege?.[key] !== undefined) apply(`no ${type} user ${wirelessWord(key)} privilege`);
+    if (kind === "user" && type === "radius") {
+      const user = wirelessWord(key), vlan = form.elements.vlan.value.trim();
+      if (vlan) apply(`radius user ${user} vlan ${wirelessWord(vlan)}`); else if (config.vlan?.[key]) apply(`no radius user ${user} vlan`);
+      if (form.elements.voice.checked) apply(`radius user ${user} voice`); else if (config.voice?.[key]) apply(`no radius user ${user} voice`);
+    }
     form.reset();
   }
   return <>
@@ -259,12 +264,13 @@ function AaaService({node, type}) {
       </form>
       <h4>Users</h4>
       <ul className="dw-list">{Object.keys(config.users).map(username => <li key={username}>
-        {username}{config.privilege?.[username] === 15 ? " (full access)" : ""} <button aria-label={`Remove user ${username}`} onClick={() => apply(`no ${type} user ${wirelessWord(username)}`)}>Remove</button>
+        {username}{config.privilege?.[username] === 15 ? " (full access)" : ""}{config.vlan?.[username] ? ` (VLAN ${config.vlan[username]})` : ""}{config.voice?.[username] ? " (telephone)" : ""} <button aria-label={`Remove user ${username}`} onClick={() => apply(`no ${type} user ${wirelessWord(username)}`)}>Remove</button>
       </li>)}</ul>
       <form className="dw-form" aria-label={`Add ${name} user`} onSubmit={event => entry(event, "user", "password")}>
         <label>Username<input name="key" autoComplete="off" required /></label>
         <label>User password<input name="value" type="password" autoComplete="new-password" required /></label>
         <label className="dw-check"><input name="full" type="checkbox" /> Full access (privilege 15)</label>
+        {type === "radius" && <><label>VLAN for a switch port<input name="vlan" placeholder="none" /></label><label className="dw-check"><input name="voice" type="checkbox" /> Telephone</label></>}
         <button>Save user</button>
       </form>
       <h4>Accounting log</h4>

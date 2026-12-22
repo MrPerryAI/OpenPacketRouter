@@ -42,7 +42,7 @@ const protocols = ["ospf", "ospf6", "rip", "ripng", "bgp", "eigrp", "lldp", "cdp
 const independent = new Set([
   ...protocols, "services", "routes", "gw", "routes6", "gw6", "acl", "acl6", "nat", "firewall", "nameServer",
   "errdisable", "stormControl", "portSecurity", "dhcpSnooping", "blocked", "agingTime", "forwardLldp",
-  "ipRouting", "vlans", "vlanDb", "vlanNames", "vlanIds", "stp", "poe", "powerAdapter",
+  "ipRouting", "vlans", "vlanDb", "vlanNames", "vlanIds", "stp", "poe", "powerAdapter", "dot1x", "supplicant",
 ]);
 
 function canPatch(a, b) {
@@ -94,6 +94,7 @@ function patchSettings(device, plan, was, now) {
     ip[key] = target[key];
     if (ip[key]) ip[key].node = ip;
   }
+  if (changed("supplicant")) patchSupplicant(device, plan);
   if (device.table) patchSwitch(device, plan, was, now, changed);
 }
 
@@ -142,7 +143,29 @@ function patchSwitch(device, plan, was, now, changed) {
   if (changed("agingTime")) device.setAgingTime(plan.agingTime);
   if (changed("forwardLldp")) device.forwardLldp = plan.forwardLldp;
   if (changed("stp")) patchTree(device, plan, was, now);
-  if (changed("vlans") || changed("vlanDb")) patchVlans(device, plan, was, now);
+  if (changed("vlans") || changed("vlanDb") || (plan.dot1x && !device.vlans)) patchVlans(device, plan, was, now);
+  if (changed("dot1x") || changed("vlanNames")) patchDot1x(device, plan);
+}
+
+function patchDot1x(device, plan) {
+  if (device.dot1x) {
+    device.dot1x.configure(plan.dot1x?.config ?? {ports: {}});
+    if (!plan.dot1x) device.dot1x = null;
+  } else if (plan.dot1x) {
+    device.dot1x = plan.dot1x;
+    device.dot1x.sw = device;
+    for (const port of Object.keys(plan.dot1x.config.ports || {})) if (device.dot1x.enforced(port)) device.flushPort(port);
+    if (device.net.started) device.dot1x.start();
+  }
+}
+
+/** A PC's 802.1X settings changed: it logs off what it was and starts again. */
+function patchSupplicant(device, plan) {
+  const old = device.supplicant;
+  if (old) for (const [port, s] of old.ports) { s.gen++; if (s.status === "authorized") old.send(port, "Logoff"); }
+  device.supplicant = plan.supplicant ?? null;
+  if (device.supplicant) device.supplicant.node = device;
+  if (device.net.started) device.supplicant?.start();
 }
 
 function patchTree(device, plan, was, now) {

@@ -32,7 +32,7 @@ Each generated lab keeps its solution in `examples/<lab-id>/answer.cfg`. Give st
 | ENSA | Management | ensa-07-ntp-and-syslog, ensa-08-device-hardening, ensa-10-tftp-backup |
 | ENSA | WAN routing extension | ensa-13-ebgp-basics |
 | NET | Ports, models, topologies | net-01-ports-and-services, net-10-osi-layers, net-09-peer-and-client-server |
-| NET | Routing and remote management | net-06-routing-table-and-path, net-05-telnet-and-ssh, net-14-server-logins |
+| NET | Routing and remote management | net-06-routing-table-and-path, net-05-telnet-and-ssh, net-14-server-logins, net-15-port-authentication |
 | NET | Attacks and defences | net-07-rogue-dhcp-and-arp, net-08-mac-flooding |
 | NET | Firewalls and intrusion detection | net-11-dmz-stateful-firewall, net-12-detect-port-scan |
 | NET | Troubleshooting (broken start) | net-02-fix-address-faults, net-03-fix-vlan-and-dns-faults, net-04-fix-wan-faults |

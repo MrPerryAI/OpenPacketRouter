@@ -1,10 +1,11 @@
-// RADIUS PAP (RFC 2865) with Message-Authenticator (RFC 3579).
+// RADIUS PAP (RFC 2865) and EAP (RFC 3579) with Message-Authenticator, and the VLAN attributes of RFC 3580.
 import {equal, md5, md5Hmac, nonce} from "./wireless-crypto.js";
+import {decodeEap, encodeEap, md5Response} from "./eap.js";
 import {bytes, textBytes} from "./wireless-frames.js";
 
 export const RADIUS_PORT = 1812;
 export const RADIUS_ACCT_PORT = 1813;
-const labels = {1: "Access-Request", 2: "Access-Accept", 3: "Access-Reject", 4: "Accounting-Request", 5: "Accounting-Response"};
+const labels = {1: "Access-Request", 2: "Access-Accept", 3: "Access-Reject", 4: "Accounting-Request", 5: "Accounting-Response", 11: "Access-Challenge"};
 const attribute = (type, value) => bytes([type, value.length + 2], value);
 const toWire = data => String.fromCharCode(...data);
 const decodeText = new TextDecoder();
@@ -31,7 +32,9 @@ export function describeRadius(wire) {
   if (!packet) return null;
   const username = packet.attributes.get(1)?.value;
   const status = {1: "Start", 2: "Stop"}[packet.attributes.get(40)?.value[3]];
-  return {message: labels[packet.code], id: packet.id, ...(username ? {username: decodeText.decode(username)} : {}), ...(status ? {status} : {})};
+  const eap = decodeEap(packet.attributes.get(79)?.value);
+  return {message: labels[packet.code], id: packet.id, ...(username ? {username: decodeText.decode(username)} : {}), ...(status ? {status} : {}),
+    ...(eap ? {eap: [eap.code, eap.method].filter(Boolean).join(" ")} : {})};
 }
 
 function makePacket(code, id, authenticator, attributes, secret) {
@@ -73,12 +76,44 @@ export function radiusRequest({username, password, id, nasAddress, secret, authe
     attribute(4, nasAddress.split(".").map(Number)), attribute(61, [0, 0, 0, portType])), key);
 }
 
+const number = (type, value) => attribute(type, [0, 0, value >>> 8, value & 255]);
+const hexBytes = text => Uint8Array.from(text.match(/../g) || [], b => parseInt(b, 16));
+const toHex = data => Array.from(data, b => b.toString(16).padStart(2, "0")).join("");
+
+/** What an accepted account is given: the VLAN (RFC 3580 3.31) and, for a telephone, the voice domain (a Cisco vendor attribute). */
+function grants(config, name) {
+  const out = [];
+  if (config.privilege?.[name] === 15) out.push(number(6, 6));   // Service-Type 6, Administrative (RFC 2865 5.6)
+  if (Object.hasOwn(config.vlan || {}, name)) out.push(number(64, 13), number(65, 6), attribute(81, textBytes(String(config.vlan[name]))));
+  if (config.voice?.[name]) out.push(attribute(26, bytes([0, 0, 0, 9, 1, 28], textBytes("device-traffic-class=voice"))));
+  return bytes(...out);
+}
+
+// The EAP server keeps no table: the State attribute is the challenge, signed with the client's secret.
+const sign = (key, name, challenge) => md5Hmac(key, bytes(textBytes(name), challenge));
+
+function eapReply(config, request, key) {
+  const eap = decodeEap(request.attributes.get(79).value), name = decodeText.decode(request.attributes.get(1)?.value ?? new Uint8Array(0));
+  if (eap?.code !== "Response") return;
+  const answer = (code, body, extra = []) => makePacket(code, request.id, request.authenticator, bytes(attribute(79, encodeEap(body)), extra), key);
+  if (eap.method === "Identity") {
+    const challenge = nonce(16);
+    return answer(11, {code: "Request", id: (eap.id + 1) & 255, method: "MD5-Challenge", challenge: toHex(challenge)},
+      attribute(24, bytes(challenge, sign(key, name, challenge))));
+  }
+  const state = request.attributes.get(24)?.value, challenge = state?.subarray(0, 16);
+  const accept = eap.method === "MD5-Challenge" && state?.length === 32 && equal(state.subarray(16), sign(key, name, challenge)) &&
+    Object.hasOwn(config.users, name) && equal(textBytes(eap.response), textBytes(md5Response(eap.id, config.users[name], toHex(challenge))));
+  return answer(accept ? 2 : 3, {code: accept ? "Success" : "Failure", id: eap.id}, accept ? grants(config, name) : []);
+}
+
 export function radiusReply(config, source, wire) {
   if (!Object.hasOwn(config.clients, source)) return;
   const request = parse(wire);
   if (request?.code !== 1) return;
   const key = textBytes(config.clients[source]);
   if (!validMessage(request, key, request.authenticator)) return;
+  if (request.attributes.has(79)) return eapReply(config, request, key);
   const user = request.attributes.get(1)?.value, password = request.attributes.get(2)?.value;
   if (!user?.length || !password?.length || password.length > 128 || password.length % 16) return;
   const name = decodeText.decode(user);
@@ -86,8 +121,33 @@ export function radiusReply(config, source, wire) {
   let end = plain.length;
   while (end && plain[end - 1] === 0) end--;
   const accept = Object.hasOwn(config.users, name) && equal(plain.subarray(0, end), textBytes(config.users[name]));
-  const admin = accept && config.privilege?.[name] === 15;   // Service-Type 6, Administrative (RFC 2865 5.6)
-  return makePacket(accept ? 2 : 3, request.id, request.authenticator, admin ? attribute(6, [0, 0, 0, 6]) : [], key);
+  return makePacket(accept ? 2 : 3, request.id, request.authenticator, accept ? grants(config, name) : [], key);
+}
+
+/** The NAS attributes of a port's Access-Request (RFC 3580 3): who is asking, from which port, for which device. */
+const portAttributes = ({username, nasAddress, mac, service}) => bytes(attribute(1, textBytes(username)), attribute(4, nasAddress.split(".").map(Number)),
+  number(6, service), attribute(31, textBytes(mac.toUpperCase().replace(/:/g, "-"))), number(61, 15));
+
+/** Access-Request carrying the supplicant's EAP packet (RFC 3579), with the State the server last sent. */
+export function eapRequest({username, nasAddress, mac, secret, id, authenticator, eap, state}) {
+  return makePacket(1, id, authenticator, bytes(portAttributes({username, nasAddress, mac, service: 2}), attribute(79, encodeEap(eap)),
+    state ? attribute(24, hexBytes(state)) : []), textBytes(secret));
+}
+/** MAC authentication bypass: the MAC address is the user name and the password, Service-Type Call Check (RFC 2865 5.6). */
+export function mabRequest({nasAddress, mac, secret, id, authenticator}) {
+  const username = mac.replace(/:/g, ""), key = textBytes(secret), padded = new Uint8Array(16);
+  padded.set(textBytes(username));
+  return makePacket(1, id, authenticator, bytes(portAttributes({username, nasAddress, mac, service: 10}), attribute(2, passwordBlocks(padded, key, authenticator, true))), key);
+}
+/** A verified reply to a port's request: {code: "accept"|"reject"|"challenge", eap, state, vlan, voice} or null. */
+export function portReply(wire, id, authenticator, secret) {
+  const reply = parse(wire), key = textBytes(secret);
+  if (!reply || ![2, 3, 11].includes(reply.code) || reply.id !== id) return null;
+  const expected = md5(bytes(reply.data.subarray(0, 4), authenticator, reply.data.subarray(20), key));
+  if (!equal(reply.authenticator, expected) || !validMessage(reply, key, authenticator)) return null;
+  const vlan = reply.attributes.get(81)?.value, state = reply.attributes.get(24)?.value;
+  return {code: {2: "accept", 3: "reject", 11: "challenge"}[reply.code], eap: decodeEap(reply.attributes.get(79)?.value), state: state && toHex(state),
+    vlan: vlan && decodeText.decode(vlan), voice: decodeText.decode(reply.attributes.get(26)?.value ?? new Uint8Array(0)).includes("device-traffic-class=voice")};
 }
 
 export function radiusResult(wire, id, authenticator, secret) {

@@ -2,6 +2,7 @@ import {useState} from "react";
 import {configureDevice} from "../../store.js";
 import {protocolOn, route6Command} from "../../editor.js";
 import {PortPower} from "./Power.jsx";
+import {PortAuth, SwitchAuth} from "./Dot1x.jsx";
 import {poePorts} from "../../../../engine/src/poe.js";
 
 /** A control the student cannot use right now says why, in words next to it (and as its tooltip). */
@@ -63,7 +64,8 @@ function Interface({n, p, run}) {
   const shutOff = p.state === "cut" ? "This cable is unplugged (a physical fault). Replug it on the Physical tab first; shutdown is a separate setting." : p.name.includes(".") ? "A subinterface follows its parent port: shut the parent port down instead." : noPeer ? "Plug a cable into this interface first: with no cable there is nothing to shut down." : "";
   return <>
     {Object.values(n.monitor || {}).some(s => s.destination === p.name) && <p>Monitor destination. Incoming traffic is discarded.</p>}
-    {switched ? <SwitchPort key={p.name + JSON.stringify(n.vlans?.[p.name])} n={n} p={p} run={run}/> : <>
+    {switched ? <><SwitchPort key={"vlan" + p.name + JSON.stringify(n.vlans?.[p.name])} n={n} p={p} run={run}/>
+      {!n.vlans?.[p.name]?.trunk && !Object.values(n.channels || {}).some(c => c.ports.includes(p.name)) && !/^Po\d+$/.test(p.name) && <PortAuth key={"auth" + p.name + JSON.stringify(n.dot1x?.ports?.[p.name])} n={n} port={p.name} run={run}/>}</> : <>
       <Field label="IPv4 address / prefix" value={n.ifaces?.[p.name]} placeholder="10.0.0.1/24, or dhcp" apply={v => change(v ? "ip address " + v : "no ip address")}/>
       {n.kind !== "switch" ? <Field label="IPv6 address / prefix" value={n.ifaces6?.[p.name]} placeholder="2001:db8:1::1/64" action="Apply IPv6" apply={v => change(v ? "ipv6 address " + v : "no ipv6 address")}
         extra={n.ifaces6?.[p.name] ? <button type="button" onClick={() => change("no ipv6 address")}>Remove</button> : null}/>
@@ -168,7 +170,7 @@ export default function Config({n, ports}) {
   const sections = ["Device", "Interfaces", ...(n.kind === "switch" ? ["VLAN interfaces", "Static routes"] : []), ...(n.kind === "router" ? ["Subinterfaces", "Static routes", "Routing protocols"] : [])];
   return <><div className="dw-layout"><aside>{sections.map(s => <button key={s} aria-pressed={s === section} onClick={() => { choose(s); setError(""); }}>{s}</button>)}</aside>
     <div className="dw-content"><h3>{section}</h3>
-      {section === "Device" && <Field label="Hostname" value={n.name} apply={v => run("hostname " + v)}/>}
+      {section === "Device" && <><Field label="Hostname" value={n.name} apply={v => run("hostname " + v)}/>{n.kind === "switch" && <SwitchAuth n={n} run={run}/>}</>}
       {["Interfaces", "Routing protocols"].includes(section) && (p ? <><label>Interface<select value={p.name} onChange={e => select(e.target.value)}>{ports.map(i => <option key={i.name}>{i.name}</option>)}</select></label>
         {section === "Interfaces" ? <Interface key={p.name} n={n} p={p} run={run}/> : <Protocols n={n} p={p} run={run}/>}</> : <p>No interfaces configured.</p>)}
       {section === "VLAN interfaces" && <Svis n={n} run={run}/>}

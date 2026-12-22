@@ -12,7 +12,7 @@ const TCP_FLAGS = {S: "SYN", SA: "SYN+ACK", A: "ACK", PA: "PSH+ACK", FA: "FIN+AC
 const ICMP4 = {0: "echo reply", 3: "destination unreachable", 8: "echo request", 11: "time exceeded"};
 const ICMP4_CODE3 = ["net unreachable", "host unreachable", "protocol unreachable", "port unreachable"];
 const ICMP6 = {1: "destination unreachable", 3: "time exceeded", 128: "echo request", 129: "echo reply", 133: "router solicitation", 134: "router advertisement", 135: "neighbor solicitation", 136: "neighbor advertisement"};
-const ETHERTYPE = {ipv4: "0x0800 (IPv4)", ipv6: "0x86DD (IPv6)", arp: "0x0806 (ARP)", lacpdu: "0x8809 (slow protocols: LACP)", lldp: "0x88CC (LLDP)", cdp: "802.3 length + LLC/SNAP 0x2000 (CDP)", dtp: "802.3 length + LLC/SNAP 0x2004 (DTP)", bpdu: "802.3 length + LLC (STP BPDU)"};
+const ETHERTYPE = {ipv4: "0x0800 (IPv4)", ipv6: "0x86DD (IPv6)", arp: "0x0806 (ARP)", eapol: "0x888E (EAPOL)", lacpdu: "0x8809 (slow protocols: LACP)", lldp: "0x88CC (LLDP)", cdp: "802.3 length + LLC/SNAP 0x2000 (CDP)", dtp: "802.3 length + LLC/SNAP 0x2004 (DTP)", bpdu: "802.3 length + LLC (STP BPDU)"};
 
 const prim = v => v === null || ["string", "number", "boolean"].includes(typeof v);
 const fmt = v => Array.isArray(v) ? (v.every(prim) ? v.join(" / ") : v.map(x => prim(x) ? String(x) : flatText(x)).join("; ")) : String(v);
@@ -55,6 +55,7 @@ export function decodeStep(st, spec) {
   if (serial) out.push({layer: 2, id: "l2", title: `Layer 2 · ${f.type === "ppp" ? "PPP" : "HDLC"} frame (serial line)`, rows: [["Addressing", "none: a point-to-point line has no MAC"], ...rowsOf(f.header || {}), ["Carries", f.proto === "ipv4" ? "IPv4" : String(f.proto)]]});
   else if (f.type === "bpdu") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, spanning tree BPDU", rows: [...eth, ...rowsOf(f.bpdu)]});
   else if (f.type === "lacpdu") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, LACPDU", rows: [...eth, ...rowsOf(f.lacpdu).map(([k, v]) => [k, /state$/.test(k) && /^\d+$/.test(v) ? `${v} (0x${(+v).toString(16)})` : v])]});
+  else if (f.type === "eapol") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, 802.1X (EAPOL)", rows: [...eth, ["Version", String(f.eapol.version)], ["Type", f.eapol.type === "EAP" ? "EAP packet" : `EAPOL-${f.eapol.type}`], ...rowsOf(f.eapol.eap || {}).map(([k, v]) => [{code: "EAP code", id: "Identifier", method: "EAP method", identity: "Identity"}[k] || k, v])]});
   else if (f.type === "lldp") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, LLDPDU", rows: [...eth, ...rowsOf(f.lldp)]});
   else if (f.type === "cdp") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, CDP advertisement (teaching model)", rows: [...eth, ...rowsOf(f.cdp)]});
   else if (f.type === "dtp") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, DTP frame (teaching model)", rows: [...eth, ...rowsOf(f.dtp)]});

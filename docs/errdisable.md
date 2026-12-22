@@ -19,7 +19,7 @@ A port that a switch feature takes down by itself is **err-disabled**. The engin
 | Valid causes | `ERRDISABLE_CAUSES` in `engine/src/spec.js` |
 | Display | `show interfaces status` (status `err-disabled`) and `show interfaces status err-disabled` (cause and time left) read `state().errdisabled` |
 
-Causes so far: `psecure-violation` (port security), `bpduguard` (a BPDU on a guarded port under rstp, pvst or rapid-pvst), `dhcp-rate-limit` (more DHCP packets per second than `ip dhcp snooping limit rate`), `arp-inspection` (more ARP packets per second than `ip arp inspection limit rate`, default 15). Err-disabling a port-channel takes every member cable down.
+Causes so far: `psecure-violation` (port security), `bpduguard` (a BPDU on a guarded port under rstp, pvst or rapid-pvst), `dhcp-rate-limit` (more DHCP packets per second than `ip dhcp snooping limit rate`), `security-violation` (a second device on an 802.1X port), `arp-inspection` (more ARP packets per second than `ip arp inspection limit rate`, default 15). Err-disabling a port-channel takes every member cable down.
 
 To add a cause (for example loop guard): add its name to `ERRDISABLE_CAUSES`, call `this.errdisable(port, "bpduguard")` where the
 guard trips, and, if the cause keeps state of its own, clean it in `errdisableRecover` and `adminShutdown`. Nothing else is needed: the status

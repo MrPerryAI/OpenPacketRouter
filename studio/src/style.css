@@ -12,7 +12,7 @@
   --pkt-arp: #d97706; --pkt-icmp: #2563eb; --pkt-tcp: #059669; --pkt-udp: #7c3aed; --pkt-dhcp: #db2777; --pkt-dhcp6: #a91b62; --pkt-dns: #0891b2; --pkt-ntp: #0e7490; --pkt-syslog: #a16207; --pkt-tftp: #41636e;
   --pkt-ap-join: #0e7490; --pkt-radius: #216079; --pkt-tacacs: #8a3b12;
   --pkt-802-11: #0e7490;
-  --pkt-http: #15803d; --pkt-bpdu: #64748b; --pkt-lacp: #0d9488; --pkt-rip: #b45309; --pkt-ripng: #92400e; --pkt-ospf: #4f46e5; --pkt-ospf6: #4338ca; --pkt-bgp: #7e22ce; --pkt-eigrp: #0f766e; --pkt-lldp: #65a30d; --pkt-cdp: #0e7490; --pkt-dtp: #a21caf;
+  --pkt-http: #15803d; --pkt-bpdu: #64748b; --pkt-lacp: #0d9488; --pkt-rip: #b45309; --pkt-ripng: #92400e; --pkt-ospf: #4f46e5; --pkt-ospf6: #4338ca; --pkt-bgp: #7e22ce; --pkt-eigrp: #0f766e; --pkt-lldp: #65a30d; --pkt-cdp: #0e7490; --pkt-dtp: #a21caf; --pkt-eapol: #be185d;
   --pkt-icmp6: #1d4ed8; --pkt-ndp: #c2410c; --pkt-ra: #be123c; --pkt-vrrp: #be185d; --pkt-hsrp: #0369a1;
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--opr-ink); background: var(--opr-page);
 }
@@ -680,6 +680,7 @@ svg .led.admin, .led.admin { fill: none; stroke: #b54708; stroke-width: 1.4; }
 .dw-form.row label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; } .dw-form.row input, .dw-form.row select { width: 120px; min-width: 0; box-sizing: border-box; }
 .dw-form.row.pool { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); } .dw-form.row.pool input { width: 100%; } .dw-form.row.pool button { grid-column: 1 / -1; justify-self: start; }
 .dw-form.row .why-off { flex-basis: 100%; grid-column: 1 / -1; }
+.dw-window .dw-form.row[aria-label="Port authentication"] label { flex: 0 0 auto; } .dw-window .dw-form.row[aria-label="Port authentication"] select { width: 190px; } .dw-window .dw-form.row[aria-label="Port authentication"] input:not([type="checkbox"]) { width: 100px; }
 .tftp-name { overflow-wrap: anywhere; }
 .tftp-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .tftp-form .tftp-text, .tftp-form .why-off { grid-column: 1 / -1; }
