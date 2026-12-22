@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {loadSpec, validateSpec, applySpec} from "../src/spec.js";
+import {ping} from "../src/index.js";
 
 const spec = (extra = {}) => ({version: 1, nodes: ["A", "B"].map(name => ({name, kind: "switch", channels: {Po1: {ports: ["p1", "p2"]}}, ...extra[name]})),
   links: [["A:p1", "B:p1"], ["A:p2", "B:p2"]]});
@@ -42,4 +43,26 @@ test("a port-channel with no members yet is valid and runs nothing", () => {
   const s = spec({A: {channels: {Po1: {ports: ["p1", "p2"]}, Po2: {ports: []}}, shutdown: ["Po2"], descriptions: {Po2: "later"}}});
   assert.deepEqual(validateSpec(s).errors, []);
   assert.deepEqual([...boot(s).node("A").channels.keys()], ["Po1"]);
+});
+test("ports moved to a second port-channel take their own addresses with them, live and through a restart", () => {
+  const four = channels => ({version: 1, nodes: [
+    {name: "A", kind: "switch", channels}, {name: "B", kind: "switch", channels: {Po1: {ports: ["p1", "p2", "p3", "p4"]}}},
+    {name: "H1", kind: "host", ifaces: {e: "10.0.0.1/24"}}, {name: "H2", kind: "host", ifaces: {e: "10.0.0.2/24"}}],
+    links: [...["p1", "p2", "p3", "p4"].map(p => [`A:${p}`, `B:${p}`]), ["H1:e", "A:h"], ["H2:e", "B:h"]]});
+  const mac = (net, p) => net.node("A").ifaces[p].mac;
+  const split = {Po1: {ports: ["p1", "p2"]}, Po2: {ports: ["p3", "p4"]}};
+  const check = (net, what) => {
+    assert.notEqual(mac(net, "Po1"), mac(net, "Po2"), `${what}: each bundle has its own address`);
+    assert.equal(net.node("B").channels.get("Po1").distributing().length, 2, `${what}: the neighbor keeps one bundle of two`);
+    assert.ok(ping(net, "H2", "10.0.0.1").ok, `${what}: hosts reach each other`);
+  };
+  const net = boot(four({Po1: {ports: ["p1", "p2", "p3", "p4"]}})), own = mac(net, "p1");
+  assert.equal(mac(net, "p3"), own);
+  assert.equal(applySpec(net, four(split)).ok, true);
+  net.run(net.time + 200);
+  check(net, "moved");
+  net.reload("A", {node: four(split).nodes[0]}, validateSpec);
+  net.run(net.time + 200);
+  check(net, "restarted");
+  check((() => { const f = boot(four(split)); f.run(f.time + 200); return f; })(), "fresh");
 });

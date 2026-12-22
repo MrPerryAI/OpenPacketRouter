@@ -19,6 +19,9 @@ import {nodeModelPorts, shortName, linkSpeed, ratingOf} from "../../engine/src/m
 
 const isObj = x => x !== null && typeof x === "object" && !Array.isArray(x);
 
+/** The devices that have no power, from the device tables of a running network. */
+export const unpoweredNames = devices => new Set(Object.entries(devices || {}).filter(([, d]) => d.unpowered).map(([name]) => name));
+
 /** The cable that ends at `ref` ("SW1:FastEthernet0/1"): {index, other, link} or null. */
 export function linkAt(spec, ref) {
   const index = spec.links.findIndex(l => l[0] === ref || l[1] === ref);
@@ -49,7 +52,7 @@ function serialOf(spec, ref, at) {
   return {dce: o.dce === ref, bitrate: rate ?? null};
 }
 
-export function portsOf(node, spec, {cut = new Set(), shut = new Set(), portState = () => null, errDisabled = new Set()} = {}) {
+export function portsOf(node, spec, {cut = new Set(), shut = new Set(), portState = () => null, errDisabled = new Set(), unpowered = new Set()} = {}) {
   const model = new Map(nodeModelPorts(node).map(p => [p.name, p]));
   return namesOf(node, spec).map(name => {
     const ref = `${node.name}:${name}`, m = model.get(name), at = linkAt(spec, ref);
@@ -59,6 +62,8 @@ export function portsOf(node, spec, {cut = new Set(), shut = new Set(), portStat
       cable: at ? (isObj(at.link[3]) && at.link[3].cable) || "auto" : null, status: "notconnect", led: "off", reason: null, fault: false, cut: false, admin, ...serialOf(spec, ref, at)};
     if (errDisabled.has(name)) return {...row, status: "err-disabled", led: "red", reason: "port security shut the port down (a second MAC address appeared)"};
     if (admin) return {...row, status: "disabled", reason: "shut down (administratively)"};
+    const dead = [node.name, at?.other.split(":")[0]].find(x => unpowered.has(x));
+    if (dead && (at || row.media === "wireless")) return {...row, reason: `${dead} has no power`};
     if (row.media === "wireless") {
       const up = portState(name) === "up";
       if (node.shutdown?.includes(name)) return {...row, status: "disabled", admin: true, reason: "Radio off"};

@@ -47,6 +47,7 @@ These labs are also listed by task in [task-coverage.md](task-coverage.md).
 | [Serve two WLANs from a controller](srwe-16-wlc-wlans.md) | Wireless LANs |
 | [Share a default gateway with HSRP](srwe-17-hsrp.md) | First-hop redundancy |
 | [Choose the link for an IPv6 default route](srwe-18-ipv6-link-local.md) | IPv6 static routing |
+| [Power phones and access points from a switch](srwe-19-poe-and-vlans.md) | Power over Ethernet |
 
 ### ENSA: Enterprise Networking, Security and Automation
 

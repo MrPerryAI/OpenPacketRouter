@@ -1497,6 +1497,23 @@ Sign-ins checked by a RADIUS or TACACS+ server: method lists, servers, accountin
 | `show accounting log` | user, privileged | servers | Show information. With `accounting`: Records sent by devices; `log`: Sessions that devices reported. |
 | `no address ipv4` | config-radius, config-tacacs | routers, switches | Undo a setting. With `address`: Where the server is; `ipv4`: Forget the address. |
 
+### Poe
+
+Power over Ethernet: PoE switch models power IP phones and access points from their access ports. A phone or access point with no power adapter and no powered port is off.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `power inline auto` | interface | S8-PoE, S24-PoE, L3-24-PoE | Power over Ethernet. With `inline`: Power sent to a device on the port's cable; `auto`: Power a device when it asks and the budget allows (default). |
+| `power inline auto max MILLIWATTS` | interface | S8-PoE, S24-PoE, L3-24-PoE | Power over Ethernet. With `inline`: Power sent to a device on the port's cable; `auto`: Power a device when it asks and the budget allows (default). With `max`: The most this port may give. |
+| `power inline static` | interface | S8-PoE, S24-PoE, L3-24-PoE | Power over Ethernet. With `inline`: Power sent to a device on the port's cable; `static`: Set power aside for this port ahead of the automatic ports. |
+| `power inline static max MILLIWATTS` | interface | S8-PoE, S24-PoE, L3-24-PoE | Power over Ethernet. With `inline`: Power sent to a device on the port's cable; `static`: Set power aside for this port ahead of the automatic ports. With `max`: The power to set aside. |
+| `power inline never` | interface | S8-PoE, S24-PoE, L3-24-PoE | Power over Ethernet. With `inline`: Power sent to a device on the port's cable; `never`: Turn power off on this port. |
+| `no power inline` | interface | S8-PoE, S24-PoE, L3-24-PoE | Undo a setting. With `power`: Power over Ethernet; `inline`: Back to auto. |
+| `show power inline` | user, privileged | S8-PoE, S24-PoE, L3-24-PoE | Show status and settings. With `power`: Power over Ethernet; `inline`: Power sent to a device on the port's cable. |
+| `show power inline IFNAME` | user, privileged | S8-PoE, S24-PoE, L3-24-PoE | Show status and settings. With `power`: Power over Ethernet; `inline`: Power sent to a device on the port's cable |
+| `power adapter` | config | IP-PHONE, AP, LAP | Where this device gets its power. With `adapter`: Plug in its own power supply. |
+| `no power adapter` | config | IP-PHONE, AP, LAP | Undo a setting. With `power`: Where this device gets its power; `adapter`: Unplug its own supply: it runs on power from the cable. |
+
 ## Examples
 
 ### Look at a router: addresses, routes, neighbours, `| json`

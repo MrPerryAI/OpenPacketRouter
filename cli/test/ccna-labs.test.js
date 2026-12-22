@@ -10,7 +10,7 @@ import {validateSpec} from "../../engine/src/spec.js";
 
 const defs = await loadDefs();
 const taskList = loadTasks();
-const ALLOWED_START_KEYS = new Set(["name", "kind", "model"]);
+const ALLOWED_START_KEYS = new Set(["name", "kind", "model", "powerAdapter"]);   // powerAdapter: false is how the device is built (no supply of its own), not configuration
 
 test("the lab set covers all three courses", () => {
   for (const c of Object.keys(COURSES)) assert.ok(defs.some(d => d.course === c), `no ${c} lab`);

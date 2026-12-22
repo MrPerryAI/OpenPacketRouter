@@ -825,3 +825,10 @@ html { scroll-padding-bottom: 7.5rem; }   /* a focused control is never hidden b
 .home-setup input:not([type="checkbox"]), .home-setup select { width: 100%; box-sizing: border-box; }
 .home-setup button { align-self: flex-start; background: var(--opr-accent); color: #fff; border-color: var(--opr-accent); padding: 7px 14px; }
 .dw-render{display:block;width:100%;min-height:160px;margin-top:8px;border:1px solid #dae5e4;border-radius:6px;background:#fff}
+
+/* Power over Ethernet: a device with no power is drawn grey; its own-supply tick box sits beside its words. */
+.node.unpowered .device-icon { filter: grayscale(1); opacity: .45; }
+.power-supply p { margin: 0 0 8px; font-size: 13px; }
+.power-supply p.bad, .fp-details .bad { color: var(--opr-danger); }
+.dw-window label.dw-check { display: flex; align-items: center; gap: 8px; }
+.dw-window label.dw-check input { width: auto; margin: 0; }

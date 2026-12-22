@@ -13,6 +13,7 @@ import {tacacsServiceLines} from "./aaa.js";
 import {pvstGlobalLines, pvstIfaceLines} from "./pvst.js";
 import {l2secGlobalLines, l2secIfaceLines} from "./l2sec.js";
 import {firewallLines} from "./firewall.js";
+import {poeLines, adapterLines} from "./poe.js";
 
 const STP_GLOBAL = [["bridge-priority", "priority"], ["hello-time", "hello-time"], ["max-age", "max-age"],
   ["forwarding-delay", "forward-time"], ["openpacketrouter:bridge-address", "bridge-address"]];
@@ -34,16 +35,11 @@ function ripTimerLines(t, split) {
 }
 
 export function configLines(model, {kind, ports}) {
-  const out = [`hostname ${M.hostname(model)}`, "!", ...managementLines(model), ...wirelessLines(model)];
+  const out = [`hostname ${M.hostname(model)}`, "!", ...managementLines(model), ...wirelessLines(model), ...adapterLines(model)];
   const sw = kind === "switch";
 
   if (sw && M.fdb(model)["mac-aging-time"] !== undefined) out.push(`mac address-table aging-time ${M.fdb(model)["mac-aging-time"]}`, "!");
   if (sw && M.services(model).forwardLldp) out.push("lldp forward", "!");
-  if (sw) for (const [n, s] of Object.entries(M.monitor(model, false))) {
-    if (s.destination) out.push(`monitor session ${n} destination interface ${s.destination}`);
-    for (const [p, d] of Object.entries(s.sources)) out.push(`monitor session ${n} source interface ${p} ${d}`);
-    out.push("!");
-  }
   {   // a hardware model (engine/src/models.js) is fixed: a comment names it; its own autoMdix default is not a setting, a different choice is
     const hw = M.services(model).hardware, mdix = !!M.services(model).autoMdix;
     if (hw) out.splice(1, 0, `! hardware model ${hw.model} (fixed ports; not a command)`);
@@ -174,6 +170,7 @@ export function configLines(model, {kind, ports}) {
       if (ifc["openpacketrouter:cdp-disabled"] && (kind === "router" || kind === "switch")) out.push(" no cdp enable");
       const ps = ifc["openpacketrouter:port-security"];
       if (ps) out.push(...portSecurityLines(ps));
+      out.push(...poeLines(ifc));
       const sc = ifc["openpacketrouter:storm-control"]?.broadcast;
       if (sc) out.push(` storm-control broadcast rate ${sc.rate} burst ${sc.burst}`);
       const sp = M.stpPort(model, name, false);
@@ -392,6 +389,12 @@ export function configLines(model, {kind, ports}) {
   if (s.ntp) out.push(`service ntp ${s.ntp}`, "!");
   if (s.syslog) out.push("service syslog", "!");
   out.push(...tacacsServiceLines(s));
+  // after the interfaces: a session may name a port-channel, which has to exist first
+  if (sw) for (const [n, s] of Object.entries(M.monitor(model, false))) {
+    if (s.destination) out.push(`monitor session ${n} destination interface ${s.destination}`);
+    for (const [p, d] of Object.entries(s.sources)) out.push(`monitor session ${n} source interface ${p} ${d}`);
+    out.push("!");
+  }
   out.push(...managementLineSections(model), "end");
   return out;
 }

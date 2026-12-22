@@ -39,7 +39,7 @@ export function iconKind(n) {
   if (!n) return "pc";
   const k = typeof n === "string" ? n : n.kind;
   if (typeof n === "object" && (n.model === "FW" || n.firewall)) return "firewall";
-  if (typeof n === "object" && n.model === "L3-24") return "l3switch";   // hardware models (engine/src/models.js) pick their own art
+  if (typeof n === "object" && ["L3-24", "L3-24-PoE"].includes(n.model)) return "l3switch";   // hardware models (engine/src/models.js) pick their own art
   if (typeof n === "object" && ["LAPTOP", "WLAPTOP"].includes(n.model)) return "laptop";
   if (typeof n === "object" && n.model === "IP-PHONE") return "phone";
   if (typeof n === "object" && n.model === "WLC") return "wlc";

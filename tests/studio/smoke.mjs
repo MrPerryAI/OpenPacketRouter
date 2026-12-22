@@ -695,6 +695,9 @@ try {
   check(newAp?.wlan?.security === "open" && newSta?.wifi && newSta.ifaces?.Wlan0 === "dhcp", "the Host model menu adds an access point with an open SSID and a wireless laptop on DHCP", JSON.stringify([newAp, newSta]));
   await page.evaluate(n => window.studio.openDeviceWindow(n, "Physical"), newAp.name);
   const apPhys = page.getByRole("dialog", {name: newAp.name + " device window"});
+  check(await apPhys.getByRole("group", {name: /front panel/}).count() === 1 && /No power\./.test(await apPhys.innerText()) && /Radio: off/.test(await apPhys.innerText()) &&
+    await page.locator(`#map .node.unpowered[data-node="${newAp.name}"]`).count() === 1, "a newly placed access point with no cable and no supply of its own says it has no power");
+  await apPhys.getByLabel("Own power supply plugged in").check();
   check(await apPhys.getByRole("group", {name: /front panel/}).count() === 1 && /Radio: .*0 stations connected/.test(await apPhys.innerText()), "an access point's Physical tab shows its Ethernet socket and a radio light with the station count");
   check(await apPhys.locator('.dw-title [data-icon="ap"]').count() === 1 &&
     (await apPhys.getByRole("tab").allInnerTexts()).join() === "Physical,Wireless,CLI", "the access point uses its own icon and only offers Physical, Wireless, and CLI");

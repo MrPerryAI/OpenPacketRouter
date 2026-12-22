@@ -793,6 +793,20 @@
    "project": "srwe-18-ipv6-link-local/srwe-18-ipv6-link-local.opr"
   },
   {
+   "id": "srwe-19-poe-and-vlans",
+   "name": "Power phones and access points from a switch",
+   "about": "Put IP phones and access points in their VLANs, then share out a PoE budget that is too small to power all of them.",
+   "group": "SRWE: Power over Ethernet",
+   "tasks": [
+    "poe-and-vlans",
+    "switch-features"
+   ],
+   "spec": "srwe-19-poe-and-vlans/spec.json",
+   "actions": "srwe-19-poe-and-vlans/actions.json",
+   "readme": "srwe-19-poe-and-vlans/README.md",
+   "project": "srwe-19-poe-and-vlans/srwe-19-poe-and-vlans.opr"
+  },
+  {
    "id": "tftp-backup",
    "name": "Back up a router with TFTP",
    "about": "Back up and restore a configuration and copy an image to flash.",

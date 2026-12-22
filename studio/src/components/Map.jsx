@@ -1,5 +1,5 @@
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
-import {useStore, placeDevice, select, clearSelection, moveNode, saveLayout, deleteLink, deleteConsole, toolClick, selectCable, clearCable, openConsole, openDeviceDefault, liveNetwork, portState, playbackInterval, shown} from "../store.js";
+import {useStore, placeDevice, select, clearSelection, moveNode, saveLayout, deleteLink, deleteConsole, toolClick, selectCable, clearCable, openConsole, openDeviceDefault, liveNetwork, portState, currentState, playbackInterval, shown} from "../store.js";
 import {MAP_UNITS_PER_METRE, stationLabel} from "../wireless.js";
 import {vlanColor} from "../constants.js";
 import {homeRouterOfPart, isInternalLink, homePortLabel} from "../homeRouter.js";
@@ -201,9 +201,9 @@ function Device({S, n}) {
   const p = S.pos[n.name]; if (!p) return null;
   const st = S.sim.steps[S.step], busy = !!st && st.to === n.name, fp = footprint(n), cap = caption(n);
   const cls = `node ${n.kind}${S.selected === n.name ? " selected" : ""}${S.pending && S.pending.node === n.name ? " pending" : ""}${busy ? " busy" : ""}`;
-  const hw = fp.hw + 9, hh = fp.hh + 9;
-  return <g className={cls} data-node={n.name} transform={`translate(${p.x},${p.y})`} tabIndex={0} role="button"
-    aria-label={`${n.kind} ${n.name}${S.selected === n.name ? ", selected" : ""}. Enter selects, double-click opens its device window, C opens the console, arrow keys move it.`}
+  const hw = fp.hw + 9, hh = fp.hh + 9, dead = !!currentState(S)?.[n.name]?.unpowered;
+  return <g className={dead ? `${cls} unpowered` : cls} data-node={n.name} transform={`translate(${p.x},${p.y})`} tabIndex={0} role="button"
+    aria-label={`${n.kind} ${n.name}${dead ? ", no power" : ""}${S.selected === n.name ? ", selected" : ""}. Enter selects, double-click opens its device window, C opens the console, arrow keys move it.`}
     onPointerDown={e => {
       if (e.button !== 0) return;
       if (S.tool === "select") startDrag(e, n.name);
@@ -214,7 +214,7 @@ function Device({S, n}) {
     <rect className="node-hit" x={-0.5} y={-0.5} width={1} height={1} />
     <DeviceIcon node={n} />
     <text className="name" y={fp.hh + 15}>{n.hostname || n.name}</text>
-    {cap && <text className="sub" y={fp.hh + 28}>{cap}</text>}
+    {(dead || cap) && <text className="sub" y={fp.hh + 28}>{dead ? "No power" : cap}</text>}
   </g>;
 }
 

@@ -26,6 +26,7 @@ Each generated lab keeps its solution in `examples/<lab-id>/answer.cfg`. Give st
 | SRWE | Switch security | srwe-13-port-security, srwe-14-dhcp-snooping |
 | SRWE | Wireless LANs | srwe-15-wireless-lan, srwe-16-wlc-wlans |
 | SRWE | First-hop redundancy | srwe-17-hsrp |
+| SRWE | Power over Ethernet | srwe-19-poe-and-vlans |
 | ENSA | OSPF | ensa-01-ospf-single-area, ensa-02-ospf-tuning, ensa-09-wan-serial-and-ospf, ensa-12-ospfv3 |
 | ENSA | ACLs and NAT | ensa-03-standard-acl, ensa-04-extended-acl, ensa-05-static-nat, ensa-06-pat-overload, ensa-11-dynamic-nat-pool |
 | ENSA | Management | ensa-07-ntp-and-syslog, ensa-08-device-hardening, ensa-10-tftp-backup |

@@ -350,3 +350,40 @@ test("removing or adding a mirroring session never leaves a port forwarding outs
     assert.ok(ping(net, "A", "10.0.0.2").ok, mode);
   }
 });
+
+test("EIGRP: edits with no time between them, or on both ends at nearly the same moment, settle instead of restarting the neighbors forever", () => {
+  const settles = (net, what) => {
+    later(net, 60);
+    const starts = net.eigrpStarts;
+    later(net, 5);
+    assert.equal(net.eigrpStarts - starts, 0, `${what}: no more start-up updates`);
+    assert.ok(uptime(net, "R1", "10.12.0.2") > 30, `${what}: the neighbor stays up`);
+    assert.ok(has(net, "R1", "eigrp", "10.2.0.0/24"), `${what}: routes are back`);
+  };
+  {
+    const {net, edit} = live(eigrp());
+    edit(s => { N(s, "R1").eigrp.interfaces = {e12: {delay: 500}}; });
+    edit(s => { delete N(s, "R1").eigrp.interfaces; });
+    settles(net, "delay set and removed");
+  }
+  for (const gap of [0, 0.001, 0.002]) {
+    const {net, edit} = live(eigrp());
+    edit(s => { N(s, "R1").eigrp.routerId = "1.1.1.1"; });
+    if (gap) later(net, gap);
+    edit(s => { N(s, "R2").eigrp.routerId = "2.2.2.2"; });
+    settles(net, `router IDs changed ${gap * 1000} ms apart`);
+  }
+});
+
+test("EIGRP: two metric edits on different routers end on the same path as a fresh network", () => {
+  const {net, edit} = live(eigrp());
+  edit(s => { N(s, "R1").eigrp.interfaces = {e12: {delay: 500}}; });
+  later(net, 20);
+  edit(s => { N(s, "R2").eigrp.interfaces = {e23: {delay: 500}}; });
+  later(net, 600);
+  const fresh = Network.fromSpec(net.spec); at(fresh, net.time);
+  for (const r of ["R1", "R2", "R3"]) {
+    const table = n => n.node(r).routingTable().filter(x => x.protocol === "eigrp").map(x => `${x.cidr} ${x.nextHop} ${x.metric}`).sort();
+    assert.deepEqual(table(net), table(fresh), r);
+  }
+});
