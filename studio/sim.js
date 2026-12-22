@@ -25,6 +25,7 @@ export function frameKind(f) {
   if (f.type === "lldp") return "lldp";
   const p = f.ip;
   if (p.proto === "ospf") return "ospf";
+  if (p.proto === "igmp") return "igmp";
   if (p.proto === "vrrp" || p.vrrp) return "vrrp";
   if (p.proto === "udp") { const ports = [p.udp.sport, p.udp.dport]; if (ports.includes(520)) return "rip"; return ports.includes(67) || ports.includes(68) ? "dhcp" : ports.includes(53) ? "dns" : ports.includes(123) ? "ntp" : ports.includes(514) ? "syslog" : "udp"; }
   if (p.proto === "tcp" && [p.tcp.sport, p.tcp.dport].includes(80)) return "http";
@@ -48,6 +49,12 @@ export function describeFrame(f) {
     return `IPv6 ${p.src} → ${p.dst} ICMPv6 ${what}, hop limit ${p.hl}${tag}`;
   }
   const p = f.ip;
+  if (p.proto === "igmp") {
+    const m = p.igmp || {}, all = !m.group || m.group === "0.0.0.0";
+    const what = m.type === "query" ? (all ? "membership query: who wants multicast? (general query)" : `membership query: does anyone still want ${m.group}? (group-specific)`)
+      : m.type === "leave" ? `leave: ${p.src} no longer wants ${m.group}` : `membership report: ${p.src === "0.0.0.0" ? "the switch" : p.src} wants ${m.group}`;
+    return `IGMP ${what}, ${p.src} → ${p.dst}${tag}`;
+  }
   if (p.proto === "ospf") return `OSPF ${p.ospf.type} from ${p.ospf.routerId}: ${p.src} → ${p.dst}${p.ospf.neighbors ? `, ${p.ospf.neighbors.length} neighbor(s) listed` : ""}${tag}`;
   if (frameKind(f) === "vrrp") return `VRRP advert vrid ${p.vrrp ? p.vrrp.vrid : "?"} priority ${p.vrrp ? p.vrrp.priority : "?"}: ${p.src} → ${p.dst}${tag}`;
   if (frameKind(f) === "rip") { const r = p.udp.rip || p.udp.payload || {}; return `RIP ${r.command || "message"}${r.entries ? `, ${r.entries.length} route(s)` : ""}: ${p.src} → ${p.dst}${tag}`; }
@@ -107,7 +114,7 @@ export function snapshotDevices(net) {
     if (n.kind === "switch") {
       const mac = n.macTable().map(({vlan, mac: m, port, age, stale}) => ({vlan, mac: m, port, age, stale}));
       out[n.name] = {mac, stp: n.stp && n.stp.started ? n.stp.describe() : null, aging: {time: n.agingTime, hold: n.holdTime()},
-        channels: [...n.channels.values()].map(c => c.describe()), snooping: n.dhcpSnoopingState ? n.dhcpSnoopingState() : null};
+        channels: [...n.channels.values()].map(c => c.describe()), snooping: n.dhcpSnoopingState ? n.dhcpSnoopingState() : null, igmp: n.igmp ? n.igmp.describe() : null};
     } else {
       out[n.name] = {
         arp: [...n.arp].map(([ip, e]) => ({ip, mac: e.mac, iface: e.iface})),

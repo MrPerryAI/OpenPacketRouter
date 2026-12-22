@@ -269,6 +269,14 @@ try {
   check(/Port-channels \(LACP\)/.test(await panel("lacp-channel", "SW1")), "LACP bundle panel on a switch with a port-channel");
   await panel("mac-aging", "SW1"); await page.evaluate(() => window.studio.goto(window.studio.S.sim.actions[0].last));
   check(/expires in/.test(await page.textContent("#device")) && /Aging time 5 s/.test(await page.textContent("#device")), "MAC table shows aging time and time left");
+  // IGMP snooping: frames described, an IGMP filter, and the switch panel (groups, router ports, querier)
+  await panel("igmp-snooping", "SW");
+  const igmpKinds = await page.$$eval("#filters input", i => i.map(x => x.dataset.kind));
+  const igmpEv = await page.textContent("#events");
+  check(igmpKinds.includes("igmp") && /IGMP membership report/.test(igmpEv) && /IGMP membership query/.test(igmpEv) && !/undefined/.test(igmpEv), "IGMP frames are described in plain English and filterable", igmpKinds.join(","));
+  await page.evaluate(() => window.studio.goto(window.studio.S.sim.steps.length - 1));
+  const igp = await page.textContent("#device");
+  check(/IGMP snooping/.test(igp) && /239\.1\.1\.1/.test(igp) && /Router ports/.test(igp) && /Querier present on the segment: yes/.test(igp), "switch panel shows snooping groups, member ports, router ports and the querier", igp.replace(/\s+/g, " ").slice(0, 200));
   await page.evaluate(() => window.studio.load({version: 1, name: "OSPF+LLDP", nodes: [
     {name: "R1", kind: "router", ifaces: {eth0: "10.0.0.1/24"}, ospf: {networks: ["10.0.0.0/24"]}, lldp: {}},
     {name: "R2", kind: "router", ifaces: {eth0: "10.0.0.2/24"}, ospf: {networks: ["10.0.0.0/24"]}, lldp: {}}], links: [["R1:eth0", "R2:eth0"]]}));

@@ -15,7 +15,7 @@ const SVG = "http://www.w3.org/2000/svg";
 const el = (tag, attrs = {}, parent = null) => { const e = document.createElementNS(SVG, tag);
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (parent) parent.appendChild(e); return e; };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
-const KINDS = ["arp", "icmp", "tcp", "udp", "dhcp", "dns", "ntp", "syslog", "http", "bpdu", "lacp", "rip", "ripng", "ospf", "lldp", "icmp6", "ndp", "ra", "vrrp"];
+const KINDS = ["arp", "icmp", "tcp", "udp", "dhcp", "dns", "ntp", "syslog", "http", "bpdu", "lacp", "rip", "ripng", "ospf", "igmp", "lldp", "icmp6", "ndp", "ra", "vrrp"];
 const KIND_LABEL = {bpdu: "STP", icmp6: "ICMPv6", ndp: "IPv6 ND", ra: "IPv6 RA/RS"};   // the filter and the list say STP for spanning-tree BPDUs
 const kindName = k => KIND_LABEL[k] || k.toUpperCase();
 const VLAN_COLORS = ["#2563eb", "#dc2626", "#16a34a", "#9333ea", "#ea580c", "#0891b2", "#ca8a04", "#db2777"];
@@ -495,6 +495,8 @@ function drawDevice() {
     h += `<h4>MAC address table</h4>` + (d.aging ? `<div class="when">Aging time ${d.aging.time} s${d.aging.hold !== d.aging.time ? ` (shortened to ${d.aging.hold} s by a topology change)` : ""}.</div>` : "") +
       table(n.vlans ? ["VLAN", "MAC", "port", "age", "expires in"] : ["MAC", "port", "age", "expires in"],
         (d.mac || []).map(m => (n.vlans ? [m.vlan, m.mac, m.port] : [m.mac, m.port]).concat([`${m.age} s`, left(m)])));
+    if (d.igmp) h += `<h4>IGMP snooping</h4><div class="when">${d.igmp.querier ? "This switch is the querier (it asks for members every few seconds)." : "This switch only listens (no querier of its own)."} Querier present on the segment: ${d.igmp.querierExists ? "yes" : "no"}. Multicast goes only to the member ports and router ports below${d.igmp.querierExists ? "" : "; with no querier it is flooded to every port"}.</div>` +
+      table(["group", "member ports"], Object.entries(d.igmp.groups).map(([g, ps]) => [g, ps.join(", ")])) + `<div class="when">Router ports: ${esc(d.igmp.routers.join(", ") || "none")}.</div>`;
     if (d.snooping) h += `<h4>DHCP snooping</h4><div class="when">DHCP server messages are accepted only on trusted ports: ${esc(d.snooping.trusted.join(", ") || "none")}.</div>` +
       table(["port", "trusted", "server messages dropped"], ports0(n).map(p => [p, d.snooping.trusted.includes(p) ? "yes" : "no", d.snooping.dropped[p] || 0]));
     if ((d.channels || []).length) h += `<h4>Port-channels (LACP)</h4>` + table(["channel", "member", "link", "mux", "partner state", "bundled"],
