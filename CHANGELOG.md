@@ -5,6 +5,11 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 0.9.0-beta is the first public beta. The owner decides when v1.0 is released.
 
+## Unreleased
+
+- Studio names and filters OSPFv3 packets and BGP messages. The Frame Inspector shows their fields, and the device panel shows OSPFv3 neighbors, interface elections, costs and routes.
+- IPv6 frames with an unrecognized protocol now show its name instead of an undefined ICMPv6 type.
+
 ## 0.9.0-beta (2026-12-14)
 
 First public beta, with installers for Windows, macOS and Linux. It includes everything below.

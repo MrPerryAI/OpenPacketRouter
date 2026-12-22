@@ -36,6 +36,16 @@ function FirewallPanel({n, fw}) {
   </>;
 }
 
+function Ospf6Panel({o}) {
+  return <>
+    <Section title="OSPFv3 neighbors" head={["router ID", "iface", "state", "role"]} rows={o.neighbors.map(x => [x.routerId, x.iface, x.state, x.role])} />
+    <Section title="OSPFv3 interfaces" head={["iface", "state", "cost", "priority", "DR", "BDR", "passive"]}
+      rows={o.interfaces.map(x => [x.iface, x.state, x.cost, x.priority, x.dr, x.bdr, x.passive ? "yes" : "no"])} />
+    <Section title="OSPFv3 routes" head={["prefix", "cost", "via"]}
+      rows={o.routes.map(x => [x.network, x.cost, x.via.map(v => `${v.gw} (${v.iface})`).join(", ")])} />
+  </>;
+}
+
 function OspfPanel({d}) {
   const o = d.ospf, byArea = new Map();
   for (const l of o.lsdb || []) { const a = l.type === "external" ? "AS external" : "area " + (l.area || "0.0.0.0"); if (!byArea.has(a)) byArea.set(a, []); byArea.get(a).push(l); }
@@ -77,6 +87,7 @@ function FeaturePanels({n, d}) {
       rows={d.hsrp.map(g => [g.iface, g.group, g.ip, g.effectivePriority + (g.preempt ? " (preempt)" : ""), g.state.toUpperCase(), g.activeIp || "", g.standbyIp || ""])} />}
     {d.ripng && <Section title="RIPng routes" head={["prefix", "next hop", "metric", "type", "iface"]} rows={d.ripng.map(r => [r.network, r.nextHop, r.metric, r.type, r.iface])} />}
     {d.rip && <Section title="RIP routes" head={["network", "next hop", "metric", "type", "iface"]} rows={d.rip.map(r => [r.network, r.nextHop, r.metric, r.type, r.iface])} />}
+    {d.ospf6 && <Ospf6Panel o={d.ospf6} />}
     {d.ospf && <OspfPanel d={d} />}
     {d.eigrp && <>
       <Section title={`EIGRP neighbors (AS ${d.eigrp.asn})`} head={["address", "iface", "hold (s)", "uptime (s)", "SRTT (ms)", "queued"]} rows={d.eigrp.neighbors.map(x => [x.address, x.iface, x.hold, x.uptime, x.srtt, x.queue])} />

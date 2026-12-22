@@ -37,6 +37,8 @@ marked "the network running on its own"). The lab's scripted actions start once 
   1,500 frames and may omit them during heavy traffic. The **Inspector** shows, for the frame you selected, what the
   sender and the receiver do at each layer (Ethernet, ARP, IPv4, ICMP, UDP, TCP, DHCP, DNS, spanning tree ...). Protocols that ride directly in the IP
   payload (ICMP, OSPF, VRRP) are shown as layer 3 cards "carried in IP", not as transport or application layers; only TCP and UDP get a layer 4 card.
+  Filter by **OSPFv3** to follow Hello, Database Description, Link State Request, Link State Update and Link State Acknowledgment packets at layer 3.
+  Filter by **BGP** to inspect OPEN, UPDATE, KEEPALIVE and NOTIFICATION messages alongside their TCP headers. TCP handshakes stay under **TCP**.
   Expand **Raw frame (JSON)** to see the recorded fields.
 - The console, the Config tab, the Desktop and the device panel read this one network, so `show` always reflects the current time. Routers and
   switches log events to their console as they happen (`logging console`, `show logging`, `terminal monitor`, `debug ...`).
@@ -62,6 +64,7 @@ Click a device on the map. The **Device** section shows its interfaces and MAC a
 what it runs, a MAC table, spanning tree ports, DHCP leases, RIP/RIPng/OSPF/BGP neighbors and routes, NAT translations, ACL hit
 counts, LACP bundles, LLDP neighbors, VRRP groups and service logs. A firewall (the **FW** model in the router menu, drawn with a firewall icon) shows its zones, the rules between them with how many packets each decided, the connections it remembers and the alerts of its intrusion detector. The tables are those at the frame you are looking at, so step
 forward and watch them change.
+On an OSPFv3 router, check neighbor states and roles, interface costs and the designated and backup routers (DR and BDR). The OSPFv3 routes table lists each IPv6 prefix, cost and next hop.
 
 A PC or server's **Desktop** tab has a **Port Scanner**: it tries a TCP connection to each port of a host you name and lists the ports that are open or filtered (a filtered port gave no answer, as when a firewall drops the connection). The same scan is `portscan HOST [PORTS]` in the Command Prompt and on the device CLI.
 
