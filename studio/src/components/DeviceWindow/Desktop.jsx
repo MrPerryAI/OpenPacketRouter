@@ -6,11 +6,12 @@ import {consoleEnter, consoleComplete, consoleHelp, consoleHistory, consolePromp
 import {httpResponse} from "../../../../engine/src/tcp.js";
 import {ConsoleBanner} from "../Console.jsx";
 import {Why} from "./Config.jsx";
+import {ipv6Commands, ipv6Settings} from "../../ipv6-settings.js";
 import {SupplicantSettings} from "./Dot1x.jsx";
 
 // ---------------------------------------------------------------- the Command Prompt: host commands go to the device's own CLI
 // ipconfig, ping, tracert, nslookup and arp are typed as on a PC and answered by the same CLI the CLI tab uses, so both always agree.
-const HOST_HELP = "Commands: ipconfig [/all|/renew|/release], ping <name or ip>, tracert <name or ip>, nslookup <name>, portscan <name or ip> [ports], arp -a, telnet <ip>, ssh -l <user> <ip>";
+const HOST_HELP = "Commands: ipconfig [/all|/renew|/release], ipv6config, netstat [-a], ping <name or ip>, tracert <name or ip>, nslookup <name>, portscan <name or ip> [ports], arp -a, telnet <ip>, ssh -l <user> <ip>";
 const SUPPORT_HINT = "this build's CLI does not have that command yet";
 
 /** Run one Command Prompt line. */
@@ -22,6 +23,7 @@ export function promptCommand(name, line) {
     if (rest.length) return `ipconfig ${rest.join(" ")}: ${SUPPORT_HINT}. Plain "ipconfig" lists the interfaces.`;
     return runCli(name, "show ip interface brief").output;
   }
+  if (cmd === "ipv6config" || cmd === "netstat") return runCli(name, text).output;
   if (cmd === "ping") return rest.length === 1 ? runCli(name, text).output : "Usage: ping <name or ip>";
   if (cmd === "tracert" || cmd === "traceroute") return rest.length === 1 ? runCli(name, "traceroute " + rest[0]).output : "Usage: tracert <name or ip>";
   if (cmd === "nslookup") return cliSupports(name, "nslookup") ? runCli(name, text).output : `nslookup: ${SUPPORT_HINT} (names need the DNS client).`;
@@ -125,6 +127,25 @@ function IpConfig({n, S, iface}) {
     {mode === "DHCP" && <DhcpStatus n={n} S={S} iface={iface}/>}</>;
 }
 
+function Ipv6Config({n, S, iface}) {
+  const now = ipv6Settings(n, iface), [mode, setMode] = useState(now.mode), [message, setMessage] = useState({text: "", bad: false});
+  const live = (cliState(n.name, S).addresses6 || []).find(a => a.interface === iface);
+  const gateway = (cliState(n.name, S).routes6 || []).find(r => r.prefix === "::/0" && r.interface === iface)?.nextHop;
+  const submit = e => {
+    e.preventDefault(); const f = e.currentTarget.elements;
+    const next = {mode, address: mode === "static" ? f.address6.value.trim() : "", gateway: mode === "static" ? f.gateway6.value.trim() : ""};
+    const r = configureDevice(n.name, ipv6Commands(n, iface, next));
+    setMessage(r.error ? {text: r.error, bad: true} : {text: "IPv6 settings saved.", bad: false});
+  };
+  return <form onSubmit={submit} data-form="ipv6"><h4>IPv6</h4><label>IPv6 assignment<select value={mode} onChange={e => setMode(e.target.value)}><option value="off">Off</option><option value="auto">Automatic</option><option value="static">Static</option></select></label>
+    {mode === "static" && <><label>IPv6 address / prefix<input required name="address6" defaultValue={now.address} placeholder="2001:db8:1::10/64" spellCheck={false}/></label>
+      <label>IPv6 gateway<input name="gateway6" defaultValue={now.gateway} placeholder="2001:db8:1::1" spellCheck={false}/></label></>}
+    <button className="dw-primary">Apply IPv6 settings</button>
+    <p role="status" className={message.bad ? "bad" : ""}>{message.text}</p>
+    {live && now.mode !== "off" && <div className="dw-status"><dl aria-label="IPv6 addresses now"><dt>Link-local</dt><dd>{live.linkLocal}</dd>
+      <dt>Address</dt><dd>{live.addresses.map(a => a.address).join(", ") || "none yet"}</dd><dt>Gateway</dt><dd>{gateway || "none"}</dd></dl></div>}</form>;
+}
+
 // ---------------------------------------------------------------- Web Browser: http://host[:port]/path, host a name or an address
 
 const parseUrl = text => { const m = /^(?:http:\/\/)?([^\s/:]+)(?::(\d{1,5}))?(\/[^\s#]*)?$/.exec(text.trim()); return m ? {host: m[1], port: m[2] ? +m[2] : 80, path: m[3] || "/"} : null; };
@@ -165,13 +186,15 @@ function Browser({n}) {
 export default function Desktop({n, S}) {
   const [tool, select] = useState("IP Configuration"), [choice, choose] = useState("");
   const station = !["AP", "LAP"].includes(n.model) && !n.wlan && nodeModelPorts(n).some(p => p.media === "wireless");
-  const names = [...new Set([...Object.keys(n.ifaces || {}), ...(station ? ["Wlan0"] : [])])], iface = names.includes(choice) ? choice : names[0];
+  const cabled = S.spec.links.flatMap(l => l.slice(0, 2)).filter(end => end.startsWith(n.name + ":")).map(end => end.slice(n.name.length + 1));
+  // A port with only IPv6, or none yet on a cabled port, is still one to configure.
+  const names = [...new Set([...Object.keys(n.ifaces || {}), ...Object.keys(n.ifaces6 || {}), ...(n.slaac || []), ...cabled, ...(station ? ["Wlan0"] : [])])], iface = names.includes(choice) ? choice : names[0];
   const anyHttp = S.spec.nodes.some(d => Object.values(d.services?.tcp || {}).includes("http"));
   const consoleTo = (S.spec.consoles || []).find(c => c[0] === n.name)?.[1], target = consoleTo && S.spec.nodes.find(d => d.name === consoleTo);
   const off = t => t === "Web Browser" && !anyHttp ? "No device in this lab serves HTTP. Start an HTTP listener on a server's Services tab first." : t === "Terminal" && !target ? "Connect a console cable from this device to a router or switch to use the Terminal" : undefined;
   return <div className="dw-layout"><aside>{["IP Configuration", ...(station ? ["Wireless"] : []), "Command Prompt", "Web Browser", "FTP", "Email", "Port Scanner", "Terminal"].map(t => <button key={t} data-tool={t} aria-disabled={off(t) ? true : undefined} title={off(t) || (t === "Terminal" ? `Open ${consoleTo}'s command line over the console cable` : undefined)} aria-pressed={t === tool} onClick={() => { if (!off(t)) select(t); }}>{t}</button>)}
     {["Web Browser", "Terminal"].filter(off).map(t => <Why key={t}>{t}: {off(t)}</Why>)}</aside>
-    <div className="dw-content"><div hidden={tool !== "IP Configuration"}><h3>IP Configuration</h3>{iface ? <><label>Interface<select value={iface} onChange={e => choose(e.target.value)}>{names.map(i => <option key={i}>{i}</option>)}</select></label><IpConfig key={[iface, n.ifaces?.[iface], n.gw].join("/")} n={n} S={S} iface={iface}/></> : <p>No interfaces configured: plug a cable into this device first.</p>}{n.kind === "host" && n.model !== "IP-PHONE" && iface !== "Wlan0" && <SupplicantSettings n={n}/>}</div>
+    <div className="dw-content"><div hidden={tool !== "IP Configuration"}><h3>IP Configuration</h3>{iface ? <><label>Interface<select value={iface} onChange={e => choose(e.target.value)}>{names.map(i => <option key={i}>{i}</option>)}</select></label><IpConfig key={[iface, n.ifaces?.[iface], n.gw].join("/")} n={n} S={S} iface={iface}/>{n.model !== "IP-PHONE" && <Ipv6Config key={"6" + iface} n={n} S={S} iface={iface}/>}</> : <p>No interfaces configured: plug a cable into this device first.</p>}{n.kind === "host" && n.model !== "IP-PHONE" && iface !== "Wlan0" && <SupplicantSettings n={n}/>}</div>
     {tool === "Wireless" && station && <Wireless node={n}/> }
     <div hidden={tool !== "Command Prompt"}><Terminal n={n}/></div>
     {tool === "Terminal" && target && <div><h3>Terminal</h3><Terminal key={target.name} n={target} cli label={`Console cable to ${target.name}`}/></div>}

@@ -7,6 +7,8 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- Text notes and boxes on the Studio map, saved in projects and share links, with undo and redo. Try the [documentation lab](docs/labs/net-17-document-a-network.md). The older example labs are now listed by task as well.
+- PCs and servers show their IPv6 addresses and gateway in `ipconfig`, and take `ipv6config`, `netstat` (`-a`, `-n`) and `tracert` to IPv6 addresses. A DNS server can answer a name with an IPv6 address. IP Configuration in Studio sets IPv6 automatically or by hand.
 - Practice checks: a project can list things that should work, and **Check my work** tries them on a copy of the network and says what is not done yet and what was seen, with hints. Teachers write them in Studio; `opr-cli FILE --check` runs them from a terminal. The generated course labs come with checks for each task that leaves something to check. A check that something must fail counts only when a rule stops the traffic. Nothing is graded.
 - Hubs and repeaters. A hub repeats every frame to every port at half duplex, frames sent at the same moment collide and are sent again, and `show interfaces` counts it. A duplex mismatch now loses frames under load, as on real equipment.
 - Layer 3 switches run OSPF, EIGRP and RIP over VLAN interfaces and routed ports, back each other up with HSRP and VRRP, and serve DHCP, with the same commands and show output as routers. Layer 2 switch models refuse these commands. A VLAN interface goes down when no port in its VLAN is up. Try the [guided lab](docs/labs/srwe-20-layer3-switch-gateways.md). Fixed: HSRP and VRRP over a fiber or rate-limited cable stopped the simulation.

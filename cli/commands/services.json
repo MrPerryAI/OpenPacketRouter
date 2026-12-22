@@ -12,6 +12,8 @@
      "help": {"no": "Undo a setting", "server": "Stop answering DNS questions (and forget the names)"}},
     {"modes": ["config"], "kinds": ["router", "host", "server"], "syntax": "ip host NAME ADDRESS", "args": {"NAME": "word", "ADDRESS": "ipv4-address"}, "handler": "dns.host",
      "help": {"host": "A name this device's DNS server answers", "NAME": "Name, like pc1.lan", "ADDRESS": "Its IPv4 address"}},
+    {"modes": ["config"], "kinds": ["router", "host", "server"], "syntax": "ip host NAME IPV6", "args": {"NAME": "word", "IPV6": "ipv6-address"}, "handler": "dns.host",
+     "help": {"host": "A name this device's DNS server answers", "NAME": "Name, like pc1.lan", "IPV6": "Its IPv6 address"}},
     {"modes": ["config"], "kinds": ["router", "host", "server"], "syntax": "no ip host NAME", "args": {"NAME": "word"}, "handler": "dns.no-host",
      "help": {"host": "Forget a name"}},
 

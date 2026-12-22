@@ -13,7 +13,7 @@
 // vlans, spanning tree <-> stp, shutdown on a switch port <-> blocked, shutdown elsewhere (SVI, port-channel, router/host interface) <-> shutdown, description <-> descriptions, shaping <-> the cable's shape/shapeBack,
 // helper addresses <-> services.dhcpRelay, DNS / DHCP pools / TCP echo <-> services.*.
 
-import {dtp, addr6, spec as specMod, models, management as wire, dhcp as dhcpMod, logbus as logMod, cdp as cdpMod, pdu as pduMod, files, tftp, apps, deviceClock, ftp, duplex as duplexMod} from "../engine-modules.js";
+import {dtp, addr6, spec as specMod, models, management as wire, dhcp as dhcpMod, logbus as logMod, cdp as cdpMod, pdu as pduMod, files, tftp, apps, deviceClock, ftp, duplex as duplexMod, socketsMod} from "../engine-modules.js";
 const {validateSpec, loadSpec, ACTIONS, applySpec} = specMod;   // (applySpec: engine/src/live.js, re-exported by spec.js so a bundler needs no extra module)
 const {parseCidr6, intToIp6, ip6ToInt, inSubnet6} = addr6;
 import {createSession} from "../session.js";
@@ -1121,6 +1121,11 @@ export function engineBackend(init, opts = {}) {
     kind: device => spec().nodes.find(n => n.name === device)?.kind ?? null,
     devices: () => spec().nodes.filter(n => n.kind !== "hub").map(n => n.name),   // the devices with a console: a hub has none
     ports: device => portsOf(spec(), device),
+    /** A PC's or server's open connections and listening ports on the running network (`netstat`). */
+    sockets(device) {
+      const n = network()?.node(device);
+      return n ? socketsMod.sockets(n) : {connections: [], tcp: [], udp: []};
+    },
     canCreatePorts: () => false,   // a device's interfaces are the spec's: its ifaces and its cables
     getConfig(device) {
       const c = cache.get(device);

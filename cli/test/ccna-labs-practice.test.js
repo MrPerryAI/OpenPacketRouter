@@ -10,6 +10,7 @@ const defs = await loadDefs();
 /** Numbered tasks with nothing to check: {lab: {task number: why}}. */
 const OBSERVE = "It only reads what the network is doing and leaves nothing behind.";
 const PAPER = "It is worked out or written down on paper.";
+const DRAWN = "It is drawn on the map, and there is more than one right drawing.";
 const TRAFFIC = "It sends test traffic; what it shows is tried by the other checks.";
 const NOT_CHECKABLE = {
   "ensa-07-ntp-and-syslog": {5: OBSERVE},
@@ -29,6 +30,7 @@ const NOT_CHECKABLE = {
   "net-14-server-logins": {5: "A sign-in and a look at the log: neither is kept in a configuration.", 6: TRAFFIC, 7: "The server is unplugged for one sign-in and plugged back.",
     8: "It ends with RADIUS in place of TACACS+ at login; the login check accepts either."},
   "net-16-hub-and-switch": {2: OBSERVE, 3: "Two pings are sent at once and the counters are read.", 4: "The student may name the new switch anything; the reachability checks still hold.", 5: OBSERVE},
+  "net-17-document-a-network": {2: PAPER, 3: DRAWN, 4: DRAWN},
   "srwe-20-layer3-switch-gateways": {5: "Cables are pulled and plugged back."},
   "srwe-03-trunks": {2: "Dynamic modes are tried and then replaced in task 3."},
   "srwe-08-etherchannel": {5: "A cable is pulled and plugged back."},

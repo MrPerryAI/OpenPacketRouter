@@ -74,13 +74,19 @@ export const vtyTransport = m => m?.vty?.transport ?? (m?.vty && (m.vty.login ==
 export const managementPort = protocol => protocol === "ssh" ? 22 : 23;
 
 /** The listening line is selected using the TCP SYN's actual source and destination. */
-export function remoteLine(node, protocol, packet) {
+export function remoteLineOpen(node, protocol) {
   const m = node.management;
   const line = m?.vty && m.aaa?.newModel ? {...m.vty, login: "aaa"} : m?.vty;   // aaa new-model: the method list decides (aaa.js)
   if (!line?.login || (line.login === "password" && !line.password)) return null;
   const transport = vtyTransport(m);
   if (transport !== protocol && transport !== "all") return null;
   if (protocol === "ssh" && (!sshReady(m) || !["local", "aaa"].includes(line.login))) return null;
+  return line;
+}
+
+export function remoteLine(node, protocol, packet) {
+  const line = remoteLineOpen(node, protocol);
+  if (!line) return null;
   if (line.accessClass) {
     const rules = node.managementAcl?.lists[line.accessClass];
     if (!rules?.find(rule => node.managementAcl.matches(rule, packet))?.permit) return null;

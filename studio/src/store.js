@@ -20,9 +20,10 @@ import {validatedAgainst} from "./validated.js";
 import {cableInfo, linkCable, portChoices} from "./cables.js";
 import * as M from "../../cli/src/model.js";
 import {reportDirty, reportLoaded, connectDesktop} from "./desktop.js";
+import {cleanAnnotation, cleanAnnotations, MAX_ITEMS} from "./annotations.js";
 
 let state = {hidden: new Set(), sessions: new Map(), console: null, focusTick: 0, tick: 0, spec: null, actions: [], name: "", cut: new Set(), sim: null, an: null, pos: {}, shut: new Set(),
-  step: -1, playing: false, speedExp: 0, speed: 1, selected: null, errors: [], tool: "select", placing: null, pending: null, cableType: "auto", picker: null, serialAsk: null, selCable: null, cableMsg: "", examples: [], labSections: [], labGrouping: "course", labValue: "", guide: null, badge: [],
+  step: -1, playing: false, speedExp: 0, speed: 1, selected: null, errors: [], tool: "select", placing: null, pending: null, cableType: "auto", picker: null, serialAsk: null, selCable: null, cableMsg: "", annotations: [], selNote: null, noteUndo: [], noteRedo: [], noteFocus: null, examples: [], labSections: [], labGrouping: "course", labValue: "", guide: null, badge: [],
   shareMsg: "", actionsMsg: "", projectMsg: "", dirty: false, savingProject: false,
   replacement: null, autosaves: [], undoDelete: null, deleteMsg: "", ready: false,
   models: {switch: "S24", router: "R2", host: "PC", server: "SERVER", hub: "HUB"},   // the hardware model the palette gives a new device of each kind ("" = generic: ports appear as you cable)
@@ -96,18 +97,19 @@ const specLayout = spec => validLayout(spec.layout, spec) ? Object.fromEntries(O
 
 async function loadExample(ex, index, initial = false) {
   const request = ++replacementRequest;
-  let spec, actions, layout;
+  let spec, actions, layout, annotations;
   try {
     spec = await fetchJson(ex.spec);
     actions = ex.actions ? await fetchJson(ex.actions).catch(() => []) : [];
-    layout = ex.project ? (await fetchJson(ex.project).catch(() => null))?.layout : undefined;   // a lab's start project places its devices (wireless labs need the radios in range)
+    const start = ex.project ? await fetchJson(ex.project).catch(() => null) : null;   // a lab's start project places its devices (wireless labs need the radios in range)
+    layout = start?.layout; annotations = start?.annotations;
   } catch (error) {
     if (request === replacementRequest) throw error;
     return;
   }
   if (request !== replacementRequest) return;
   const open = () => {
-    if (!load(spec, actions, ex.id, {id: `lab:${ex.id}`, layout: validLayout(layout, spec) ? layout : specLayout(spec), labValue: String(index), keepHash: initial})) return;
+    if (!load(spec, actions, ex.id, {id: `lab:${ex.id}`, layout: validLayout(layout, spec) ? layout : specLayout(spec), labValue: String(index), keepHash: initial, annotations})) return;
     return showGuide(ex, spec, loadRevision);
   };
   return initial ? open() : replaceProject("Open example", open);
@@ -157,6 +159,8 @@ export function load(spec, actions = [], name = "", options = {}) {
   projectId = options.id ?? newProjectId();
   for (const console of state.sessions.values()) disposeConsole(console);
   backend.resetManagement();
+  noteBefore = null;
+  set({annotations: withIds(cleanAnnotations(options.annotations)), selNote: null, noteFocus: null, noteUndo: [], noteRedo: []});
   set({spec, actions: errs.length ? [] : actions, actionsMsg: "", name, cut: new Set(), selected: null, selCable: null, pending: null, picker: null, serialAsk: null, cableMsg: "", sessions: new Map(), console: null, guide: null, badge: validatedAgainst(spec),
     pos: snapParts(spec, options.layout ?? savedLayout(spec) ?? autoLayout(spec)), dirty: false, replacement: null, undoDelete: null, deleteMsg: "", projectMsg: "", shareMsg: "",
     tool: "select", placing: null, labValue: options.labValue ?? "", project: loadRevision, editingChecks: false});   // a guide belongs to the example it came with; loadExample shows it again
@@ -183,9 +187,10 @@ const isRecord = value => value !== null && typeof value === "object" && !Array.
 const validLayout = (layout, spec) => isRecord(layout) && spec.nodes.every(({name}) => Object.hasOwn(layout, name)) &&
   Object.values(layout).every(point => Number.isFinite(point?.x) && Number.isFinite(point?.y));
 
-export function projectToFile({spec, actions = [], layout = null, id}) {
+export function projectToFile({spec, actions = [], layout = null, id, annotations}) {
   layout ??= autoLayout(spec);
-  return JSON.stringify({format: PROJECT_FORMAT, version: PROJECT_VERSION, spec, actions, layout, id}, null, 2) + "\n";
+  const drawn = cleanAnnotations(annotations);   // beside `layout`, not in it: versions without notes still open the file
+  return JSON.stringify({format: PROJECT_FORMAT, version: PROJECT_VERSION, spec, actions, layout, ...(drawn.length ? {annotations: drawn} : {}), id}, null, 2) + "\n";
 }
 
 export function fileToProject(text, {includeId = false} = {}) {
@@ -210,11 +215,13 @@ export function fileToProject(text, {includeId = false} = {}) {
     if (!validLayout(layout, spec)) throw new Error("Invalid layout. Each device needs finite x and y coordinates.");
   }
   const project = {spec, actions, layout};
+  const drawn = bundled ? cleanAnnotations(data.annotations) : [];
+  if (drawn.length) project.annotations = drawn;
   if (includeId && bundled && typeof data.id === "string" && /^[\w:-]{1,80}$/.test(data.id)) project.id = data.id;
   return project;
 }
 
-const currentProject = () => ({spec: backend.exportSpec(), actions: state.actions, layout: state.pos, id: projectId});
+const currentProject = () => ({spec: backend.exportSpec(), actions: state.actions, layout: state.pos, id: projectId, annotations: state.annotations});
 
 export async function saveProject() {
   if (!state.spec || state.savingProject) return;
@@ -238,7 +245,7 @@ export async function saveProject() {
 }
 
 function openProjectContents(text, name, {actionsText, fromFile = false} = {}) {
-  const {spec, actions, layout, id} = fileToProject(text, {includeId: true});
+  const {spec, actions, layout, id, annotations} = fileToProject(text, {includeId: true});
   let script = actions;
   if (actionsText != null) {   // a plain spec opened together with the actions file that sits beside it
     try { script = JSON.parse(actionsText); }
@@ -246,7 +253,7 @@ function openProjectContents(text, name, {actionsText, fromFile = false} = {}) {
     const v = validateActions(script, spec);
     if (!v.ok) throw new Error(actionsProblem(v.errors[0]));
   }
-  return replaceProject("Open project", () => load(spec, script, name, {layout, id, fromFile}));
+  return replaceProject("Open project", () => load(spec, script, name, {layout, id, fromFile, annotations}));
 }
 
 /** The desktop hook: `window.oprDesktop.openProject()` resolves to the project file's text, or `{text, name, actionsText?}`
@@ -318,8 +325,8 @@ export function refreshAutosaves() { set({autosaves: recoveryEntries()}); }
 export function restoreAutosave(entry = state.autosaves[0]) {
   if (!entry) return false;
   try {
-    const {spec, actions, layout} = fileToProject(entry.contents);
-    return replaceProject("Restore autosave", () => load(spec, actions, entry.label, {id: entry.id, layout}));
+    const {spec, actions, layout, annotations} = fileToProject(entry.contents);
+    return replaceProject("Restore autosave", () => load(spec, actions, entry.label, {id: entry.id, layout, annotations}));
   } catch (error) { showErrors([`Could not restore autosave. ${error.message}`]); return false; }
 }
 
@@ -346,7 +353,7 @@ const unb64url = t => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/
 async function pipe(bytes, stream) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()); }
 /** The hash that restores this network: deflated JSON of the spec, actions and map positions. */
 export async function shareHash() {
-  const raw = new TextEncoder().encode(JSON.stringify({v: 1, spec: backend.exportSpec(), actions: state.actions, name: state.name, pos: state.pos}));
+  const raw = new TextEncoder().encode(JSON.stringify({v: 1, spec: backend.exportSpec(), actions: state.actions, name: state.name, pos: state.pos, ...(state.annotations.length ? {annotations: cleanAnnotations(state.annotations)} : {})}));
   return SHARE_PREFIX + b64url(await pipe(raw, new CompressionStream("deflate-raw")));
 }
 /** Load what a share hash holds. Returns false (and shows why) when it is not a valid share link. */
@@ -355,7 +362,7 @@ export async function loadShareHash(hash) {
     const a = JSON.parse(new TextDecoder().decode(await pipe(unb64url(hash.slice(SHARE_PREFIX.length)), new DecompressionStream("deflate-raw"))));
     if (!a || !a.spec || !Array.isArray(a.spec.nodes)) throw new Error("no network in it");
     return load(a.spec, Array.isArray(a.actions) ? a.actions : [], a.name || "shared",
-      {keepHash: true, layout: validLayout(a.pos, a.spec) ? a.pos : null});
+      {keepHash: true, layout: validLayout(a.pos, a.spec) ? a.pos : null, annotations: a.annotations});
   } catch (e) { showErrors([`The share link could not be opened: ${e.message || e}`]); return false; }
 }
 export async function shareLink() {
@@ -573,8 +580,68 @@ export const liveBus = () => live.bus;
 
 // ---------------------------------------------------------------- selection, dragging, editing
 
-export function select(name) { set({selected: state.selected === name ? null : name, selCable: null}); }
+export function select(name) { commitAnnotations(); set({selected: state.selected === name ? null : name, selCable: null, selNote: null}); }
 export const clearSelection = () => set({selected: null});
+
+// ---------------------------------------------------------------- notes and boxes on the map (annotations.js)
+// A change is shown at once (changeAnnotation) and becomes one undo step, saved with the project, on commitAnnotations:
+// a drag or the typing of a note is one step. The network is never touched.
+
+const NOTE_HISTORY = 100;
+let noteId = 0, noteBefore = null;
+const withIds = list => list.map(a => ({...a, id: ++noteId}));
+
+export function commitAnnotations() {
+  const before = noteBefore;
+  noteBefore = null;
+  if (!before || JSON.stringify(before) === JSON.stringify(state.annotations)) return;
+  set({noteUndo: [...state.noteUndo, before].slice(-NOTE_HISTORY), noteRedo: []});
+  autosave();
+}
+export function changeAnnotation(id, patch) {
+  noteBefore ??= state.annotations;
+  set({annotations: state.annotations.map(a => a.id === id ? {...cleanAnnotation({...a, ...patch}) ?? a, id} : a)});
+}
+/** Add a note or a box with its top left corner at `at`. Returns its id, or null when the map is full. */
+export function addAnnotation(type, at) {
+  commitAnnotations();
+  if (!state.spec || state.annotations.length >= MAX_ITEMS) return null;
+  const item = {...cleanAnnotation({type, ...at}), id: ++noteId};
+  noteBefore = state.annotations;
+  set({annotations: [...state.annotations, item], selNote: item.id, selected: null, selCable: null, tool: "select", placing: null, ...reset()});
+  commitAnnotations();
+  return item.id;
+}
+export function selectAnnotation(id) {
+  if (id !== state.selNote) commitAnnotations();
+  set({selNote: id, ...(id === null ? {} : {selected: null, selCable: null})});
+}
+export function removeAnnotation(id) {
+  commitAnnotations();
+  noteBefore = state.annotations;
+  set({annotations: state.annotations.filter(a => a.id !== id), selNote: state.selNote === id ? null : state.selNote});
+  commitAnnotations();
+}
+function stepAnnotations(from, to) {
+  commitAnnotations();
+  const list = state[from].at(-1);
+  if (!list) return false;
+  set({[from]: state[from].slice(0, -1), [to]: [...state[to], state.annotations], annotations: list, selNote: list.some(a => a.id === state.selNote) ? state.selNote : null});
+  autosave();
+  return true;
+}
+/** The toolbar's "+ Note" and "+ Box": placed near the top left of what the map shows now, and ready to type in. */
+let viewCorner = () => ({x: 20, y: 20});
+export const setViewCorner = fn => { viewCorner = fn; };
+export function addAnnotationInView(type) {
+  let {x, y} = viewCorner();
+  while (state.annotations.some(a => a.type === type && Math.abs(a.x - x) < 60 && Math.abs(a.y - y) < 36))
+    if (type === "box") x += 280; else y += 40;   // a new box goes beside the last one, a new note under it
+  const id = addAnnotation(type, {x, y});
+  if (id !== null) set({noteFocus: {id}});
+}
+export const undoAnnotations = () => stepAnnotations("noteUndo", "noteRedo");
+export const redoAnnotations = () => stepAnnotations("noteRedo", "noteUndo");
 
 export function moveNode(name, p, save = true) {
   const parts = state.spec && isHomeRouter(state.spec, name) ? Object.values(homeRouterParts(name)) : [];   // a home router's switch and radio sit under its icon
@@ -631,7 +698,7 @@ function freeSpot() {
 export const setDeviceModel = (kind, model) => set({models: {...state.models, [kind]: model}});
 
 /** A palette button arms placement: the next click on the map puts the device where it was clicked (Esc cancels). */
-export function armPlace(kind, model = state.models[kind]) { set({tool: "place", placing: {kind, model}, selCable: null, ...reset()}); }
+export function armPlace(kind, model = state.models[kind]) { set({tool: "place", placing: {kind, model}, selCable: null, selNote: null, ...reset()}); }
 /** Put the armed device at the pointer location, or place and focus it at the next free spot. */
 export function placeDevice(at) {
   const p = state.placing; if (!p) return null;
@@ -717,9 +784,9 @@ const say = cableMsg => set({cableMsg});
 const reset = () => ({pending: null, picker: null, serialAsk: null, cableMsg: ""});
 
 /** The palette: pick a cable type and enter cable mode (Esc leaves it). */
-export function chooseCable(type) { set({tool: "cable", cableType: cableInfo(type).id, selCable: null, ...reset()}); }
+export function chooseCable(type) { commitAnnotations(); set({tool: "cable", cableType: cableInfo(type).id, selCable: null, selNote: null, ...reset()}); }
 export const cancelCable = () => set({tool: "select", placing: null, ...reset()});
-export const setTool = t => set({tool: t, placing: null, ...reset(), ...(t === "delete" ? {selCable: null} : {})});
+export const setTool = t => { commitAnnotations(); set({tool: t, placing: null, ...reset(), ...(t === "delete" ? {selCable: null, selNote: null} : {})}); };
 export const closePicker = () => set({picker: null, serialAsk: null});
 /** Escape, one layer at a time: an open picker or serial question, then cable mode, then a selected cable. True when it did something. */
 export function escape() {
@@ -786,7 +853,7 @@ function connectConsole(a, b) {
   } catch (e) { showErrors([e.message]); set(reset()); }
 }
 
-export const selectCable = sel => set({selCable: sel, selected: null});
+export const selectCable = sel => { commitAnnotations(); set({selCable: sel, selected: null, selNote: null}); };
 export const clearCable = () => state.selCable && set({selCable: null});
 /** Change the type of one cable (its ports stay). Serial makes its first end the DCE. */
 export function changeCable(i, type) {
@@ -1286,7 +1353,7 @@ export async function init() {
 /** The page's test and scripting seam: window.studio. `S` always reads the current state; assigning to it patches the state. */
 export const api = {
   S: new Proxy({}, {get: (_, k) => state[k], set: (_, k, v) => { set({[k]: v}); return true; }, has: (_, k) => k in state, ownKeys: () => Object.keys(state), getOwnPropertyDescriptor: (_, k) => ({value: state[k], enumerable: true, configurable: true})}),
-  dumpYaml, edit, moveNode, addDevice, armPlace, placeDevice, newBlankProject, cliSupports, runCli, addPdu, setActionAt, addEvent, configureDevice, servicesOf, cliState, setDeviceModel, setTool, restoreAutosave, shareHash, loadShareHash, specJson, closeTab, consoleAbort, load, rerun, goto, play, stop, setMode, browse, followLive, fastForward, setSpeed, togglePlay, liveNetwork, liveBus, advance: sec => { live.advance(sec); syncLive(true); }, inspectStep, jumpToKind, setAllFilters, setSimInterval, select, toggleCut, chooseCable, cancelCable, toolClick, pickPort, selectCable, changeCable, deleteLink, deleteNode, deleteConsole, openConsole, runInConsole, openDeviceWindow, closeDeviceWindow, openDeviceDefault,
+  dumpYaml, edit, moveNode, addDevice, armPlace, placeDevice, newBlankProject, cliSupports, runCli, addPdu, setActionAt, addEvent, configureDevice, servicesOf, cliState, setDeviceModel, setTool, restoreAutosave, shareHash, loadShareHash, specJson, closeTab, consoleAbort, load, rerun, goto, play, stop, setMode, browse, followLive, fastForward, setSpeed, togglePlay, liveNetwork, liveBus, advance: sec => { live.advance(sec); syncLive(true); }, inspectStep, jumpToKind, setAllFilters, setSimInterval, select, toggleCut, chooseCable, cancelCable, toolClick, pickPort, selectCable, changeCable, addAnnotation, selectAnnotation, undoAnnotations, redoAnnotations, deleteLink, deleteNode, deleteConsole, openConsole, runInConsole, openDeviceWindow, closeDeviceWindow, openDeviceDefault,
 };
 
 // === map visuals === (PDU inspector state: `inspect` is null when closed, else {pin}: pin is a step index, or null to follow playback)

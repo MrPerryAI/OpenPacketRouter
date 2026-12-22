@@ -1,5 +1,5 @@
 import {useEffect} from "react";
-import {useStore, getState, closeConsole, escape as escapeCable, togglePlay, stepForward, stepBack, toStart, undoDelete} from "./store.js";
+import {useStore, getState, closeConsole, escape as escapeCable, togglePlay, stepForward, stepBack, toStart, undoDelete, undoAnnotations, redoAnnotations} from "./store.js";
 import Toolbar from "./components/Toolbar.jsx";
 import {Toolbar as EditorBar} from "./components/Editor.jsx";
 import NetMap from "./components/Map.jsx";
@@ -16,16 +16,15 @@ import {Checks, CheckEditor} from "./components/Checks.jsx";
 function useShortcuts() {
   useEffect(() => {
     const on = e => {
-      if (!e.defaultPrevented && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z" &&
-          !e.target.closest?.('input, select, textarea, [contenteditable]') && undoDelete()) {
-        e.preventDefault();
-        return;
+      if (!e.defaultPrevented && (e.ctrlKey || e.metaKey) && !e.altKey && !e.target.closest?.('input, select, textarea, [contenteditable]')) {
+        const key = e.key.toLowerCase(), redo = key === "y" || (key === "z" && e.shiftKey);
+        if (redo ? redoAnnotations() : key === "z" && (undoDelete() || undoAnnotations())) { e.preventDefault(); return; }
       }
       if (e.defaultPrevented) return;
       if (e.key === "Escape" && (getState().tool === "cable" || getState().tool === "place" || getState().picker || getState().serialAsk) && escapeCable()) return;   // cable mode: Esc closes the picker, then leaves the mode
       if (e.key === "Escape" && getState().console !== null) { closeConsole(); return; }
       if (e.key === "Escape" && getState().selCable && !(e.target.closest && e.target.closest("input, select, textarea")) && escapeCable()) return;
-      if (e.target.closest && e.target.closest("input, select, textarea, button, summary, label.file, .node, .cable-hit")) return;
+      if (e.target.closest && e.target.closest("input, select, textarea, button, summary, label.file, .node, .cable-hit, .annotation")) return;
       if (!getState().sim) return;
       if (e.key === " ") { e.preventDefault(); togglePlay(); }
       else if (e.key === "ArrowRight") stepForward();
