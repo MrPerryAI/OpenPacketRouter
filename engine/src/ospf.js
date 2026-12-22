@@ -16,8 +16,9 @@
 //     election, except that a hello naming a DR/BDR ends the wait at once. There is no preemption.
 //   - Router LSAs (a point-to-point link and a stub for each point-to-point interface; a transit link to the DR
 //     or a stub for each broadcast one) and network LSAs (from the DR, listing fully adjacent routers).
-//     A changed LSA is reoriginated at most once every 5 s (MinLSInterval); a received copy newer than ours
-//     that claims to be ours is superseded or flushed (13.4).
+//     Unlike RFC 2328 (MinLSInterval), and like ospfd 8.4, a changed LSA is reoriginated at once, so a neighbor may get two
+//     instances within MinLSArrival and drop the second until it is retransmitted. A received copy newer than ours that claims
+//     to be ours is superseded or flushed (13.4).
 //   - SPF (16) over the LSDB with the usual back-link checks; routes cost the path plus the stub metric.
 //     Equal-cost paths are kept in the table (`describe().routes`) but forwarding uses the lowest next hop.
 //
@@ -37,7 +38,7 @@ export const OSPF_ALL_SPF = "224.0.0.5", OSPF_ALL_SPF_MAC = "01:00:5e:00:00:05";
 export const OSPF_ALL_DR = "224.0.0.6", OSPF_ALL_DR_MAC = "01:00:5e:00:00:06";
 export const OSPF_DEFAULTS = {hello: 10, dead: 40, retransmit: 5, priority: 1, cost: 10};
 const TYPES = ["broadcast", "point-to-point"];
-const MAX_AGE = 3600, MAX_AGE_DIFF = 900, MIN_LS_INTERVAL = 5, MIN_LS_ARRIVAL = 1, MAXAGE_KEEP = 60, SPF_DELAY = 0.05, SPF_HOLD_INIT = 0.05, SPF_HOLD_MAX = 5, REFRESH = 1800, INITIAL_SEQ = 0x80000001;
+const MAX_AGE = 3600, MAX_AGE_DIFF = 900, MIN_LS_ARRIVAL = 1, MAXAGE_KEEP = 60, SPF_DELAY = 0.05, SPF_HOLD_INIT = 0.05, SPF_HOLD_MAX = 5, REFRESH = 1800, ABR_TASK_DELAY = 7, INITIAL_SEQ = 0x80000001;
 const ST = {Down: 0, Init: 1, "2-Way": 2, ExStart: 3, Exchange: 4, Loading: 5, Full: 6};
 const MAX_DD_HEADERS = 72;                   // (1500 MTU - 20 IP - 24 OSPF header - 8 DD fields) / 20 bytes per LSA header
 const key = (area, type, id, adv) => `${type === 5 ? "-" : area}|${type}|${id}|${adv}`;       // type 5 (AS external) is flooded in every area; the rest belong to one
@@ -66,8 +67,7 @@ export class Ospf {
     this.cfgRouterId = cfg.routerId || null; this.processId = cfg.processId ?? 1;
     this.rid = null;
     this.ifs = new Map();                    // ifname -> interface state
-    this.lsdb = new Map();                   // "type|id|adv" -> LSA {type, id, adv, seq, age0, t0, body, maxAge}
-    this.originated = new Map();             // key -> {t, pending}
+    this.lsdb = new Map();                   // "type|id|adv" -> LSA {type, id, adv, seq, age0, t0, rcvd, body, maxAge}
     this.removerPasses = [];                 // when the MaxAge remover ran (for the validator)
     this.routes = []; this.started = false; this.spfTimer = null; this.ddCounter = 0;
   }
@@ -165,7 +165,7 @@ export class Ospf {
       if (hello && !i.passive) { this._off(i.tHello); this._helloTick(i); }   // a neighbor with other timers now stops hearing us, and times out
     }
     const areas = new Set(this.areas());
-    for (const [k, l] of this.lsdb) if (l.area !== null && !areas.has(l.area)) { this._off(l.tRefresh); this.lsdb.delete(k); this.originated.delete(k); }
+    for (const [k, l] of this.lsdb) if (l.area !== null && !areas.has(l.area)) { this._off(l.tRefresh); this.lsdb.delete(k); }
     for (const ifname of Object.keys(this.node.ifaces).sort()) if (!this.ifs.has(ifname) && this.enabled(ifname) && this._linkUp(ifname)) this._ifUp(ifname);
     for (const i of elect) this._elect(i);
     this.tRedist = this._off(this.tRedist);
@@ -244,6 +244,7 @@ export class Ospf {
   _setState(n, s) {
     const old = n.state; if (old === s) return;
     n.state = s;
+    if (s === "Exchange") this._armRxmt(n.i, n);
     this.log("ospf-nbr", `${n.rid} (${n.ip}) on ${n.i.name}: ${old} → ${s}`);
     if (this.node.net.logbus) this.node.net.logbus.ospfNeighbor(this.node, n, old, s, s === "Full" ? "databases are in sync" : "");
     if (n.i.type === "broadcast" && (ST[old] >= 2) !== (ST[s] >= 2)) n.i.changed = true;
@@ -334,7 +335,7 @@ export class Ospf {
       else return;
       n.tDD = this._off(n.tDD);
       n.summary = [...this.lsdb.values()].filter(l => !this._isMaxAge(l) && this._inScope(l, i)).sort((a, b) => a.type - b.type || cmpIp(a.id, b.id) || cmpIp(a.adv, b.adv)).map(l => this._hdr(l));
-      for (const [k, l] of this.lsdb) if (this._isMaxAge(l) && this._inScope(l, i)) { n.rxmt.set(k, l); this._armRxmt(i, n); }   // 10.3: MaxAge LSAs go on the retransmission list, not into the summary
+      for (const [k, l] of this.lsdb) if (this._isMaxAge(l) && this._inScope(l, i)) { n.rxmt.set(k, l); }   // 10.3: MaxAge LSAs go on the retransmission list, not into the summary
       this.log("ospf-nbr", `${n.rid}: ${n.iAmMaster ? "we are the master" : "the neighbor is the master"}, exchanging ${n.summary.length} LSA header(s)`);
       this._setState(n, "Exchange");
       return this._exchange(i, n, d, true);
@@ -435,7 +436,7 @@ export class Ospf {
           if (req) { const c = this._cmp(lsa, req); if (c < 0) continue; n.reqList.delete(k); if (c === 0) continue; }
         }
         if (from && n === from) continue;
-        n.rxmt.set(k, lsa); added = true; this._armRxmt(i, n);
+        n.rxmt.set(k, lsa); added = true;
       }
       if (!added) continue;
       const here = from && from.i === i;
@@ -446,12 +447,15 @@ export class Ospf {
     }
     return back;
   }
+  /** ospfd's retransmission timer: one per neighbor, started when the adjacency enters Exchange and running every retransmit interval. A
+   *  tick resends only the LSAs that were received (or originated, or flushed) longer than the interval ago, so one that is younger
+   *  than that at a tick waits for the next one, almost two intervals in all. */
   _armRxmt(i, n) {
     if (n.tRxmt) return;
     n.tRxmt = this._after(i.rxmt, () => {
       n.tRxmt = null;
-      if (ST[n.state] < ST.Exchange || !n.rxmt.size) return;
-      this._sendLsu(i, this._to(i, n), [...n.rxmt.values()]);
+      if (ST[n.state] < ST.Exchange) return;
+      this._sendLsu(i, this._to(i, n), [...n.rxmt.values()].filter(l => this.net.time - l.rcvd > i.rxmt + 1e-9));
       this._armRxmt(i, n);
     });
   }
@@ -518,11 +522,13 @@ export class Ospf {
   }
   _install(r, self) {
     const k = key(r.area, r.type, r.id, r.adv), old = this.lsdb.get(k);
-    const l = {type: r.type, area: r.type === 5 ? null : r.area, id: r.id, adv: r.adv, seq: r.seq, age0: r.age, t0: this.net.time, body: r.body, maxAge: r.age >= MAX_AGE, self};
+    const l = {type: r.type, area: r.type === 5 ? null : r.area, id: r.id, adv: r.adv, seq: r.seq, age0: r.age, t0: this.net.time, rcvd: this.net.time, body: r.body, maxAge: r.age >= MAX_AGE, self};
     if (old && old.tRefresh) old.tRefresh = this._off(old.tRefresh);
     this.lsdb.set(k, l);
     if (self && !l.maxAge) l.tRefresh = this._after(REFRESH, () => { l.tRefresh = null; this._reoriginate(l, true); });
-    if (!old || JSON.stringify(old.body) !== JSON.stringify(l.body) || old.maxAge !== l.maxAge) this._spf();
+    // ospfd schedules no SPF when a copy of one of its own summary LSAs comes back: the ABR task looks after those (_fightBack)
+    const ownSummaryBack = !self && (l.type === 3 || l.type === 4) && this._isSelf(l);
+    if (!ownSummaryBack && (!old || JSON.stringify(old.body) !== JSON.stringify(l.body) || old.maxAge !== l.maxAge)) this._spf();
     if (l.maxAge) this._gcMaxAge();
     return l;
   }
@@ -533,10 +539,18 @@ export class Ospf {
   /** We received a copy of an LSA we originated that is newer than ours (13.4): supersede or flush it. */
   _fightBack(r) {
     const k = key(r.area, r.type, r.id, r.adv), got = this.lsdb.get(k);
+    if (got.type === 3 || got.type === 4) { got.self = true; this._abrLater(); return; }
     const want = this._wantBody(got);
-    if (!want) { this.log("ospf-lsa", `${this._name(r)}: a stale copy of one of ours came back, flushing it`); got.maxAge = true; this._flood(got, null); return; }
+    if (!want) { this.log("ospf-lsa", `${this._name(r)}: a stale copy of one of ours came back, flushing it`); this._flush(got); return; }
     got.self = true; this._reoriginate(got, true, Math.max(got.seq + 1, r.seq + 1));
   }
+  /** ospfd does not answer a returned copy of one of its summary LSAs at once: it runs its ABR task ABR_TASK_DELAY seconds later (one pending
+   *  timer), which originates the summaries it still wants and flushes the rest. */
+  _abrLater() {
+    if (this.tAbr) return;
+    this.tAbr = this._after(ABR_TASK_DELAY, () => { this.tAbr = null; this._originateSummaries(); this._gcMaxAge(); });
+  }
+  _flush(l) { l.maxAge = true; l.rcvd = this.net.time; this._flood(l, null); }
   /** What we'd put in our own LSA `l` now, or null if we would not originate it. */
   _wantBody(l) {
     if (l.type === 1) return this._routerBody(l.area);
@@ -558,7 +572,7 @@ export class Ospf {
     for (const i of this.ifs.values()) if (i.type === "broadcast") { const b = this._networkBody(i.ip); if (b) { seen.add(i.ip); this._originate(2, i.ip, b, trigger, i.area); } }
     for (const l of [...this.lsdb.values()]) if (l.type === 2 && l.adv === this.routerId() && !seen.has(l.id) && !l.maxAge) {
       this.log("ospf-lsa", `${this._name(l)}: no longer the DR with neighbors: flushing it`);
-      l.maxAge = true; if (l.tRefresh) l.tRefresh = this._off(l.tRefresh); this._flood(l, null); this._spf();
+      if (l.tRefresh) l.tRefresh = this._off(l.tRefresh); this._flush(l); this._spf();
     }
     this._originateSummaries();
     if (this.defaultOriginate || this.redist.length || this.externals.size) this._originateExternals();
@@ -596,12 +610,13 @@ export class Ospf {
     for (const l of [...this.lsdb.values()]) if (l.type === 3 && l.adv === this.routerId() && l.maxAge && !l.reflushed && !want.has(`${l.area}|${l.id}`)) { l.reflushed = true; this._flood(l, null); }
     // ospfd runs its ABR task at the end of every SPF run (ospf_spf.c: ospf_abr_task) and originates or refreshes the summary LSAs right then (ospf_abr.c:
     // ospf_abr_announce_network_to_area), with no delay of its own: the 5 s spacing seen between the summaries of learned routes is the retransmission
-    // interval of the router LSAs that carry the route. (ospfd's separate 5 s ABR timer, OSPF_ABR_TASK_DELAY, is armed by area-range, virtual-link, NSSA and self-originated-summary events; not modelled.)
+    // interval of the router LSAs that carry the route. (ospfd's separate 7 s ABR timer, OSPF_ABR_TASK_DELAY, is also armed by area-range, virtual-link and NSSA events, not
+    // modelled, and by a returned copy of one of its own summary LSAs: _abrLater.)
     for (const [k, body] of want) { const [area, id] = k.split("|"); this._originate(3, id, body, false, area); }
     for (const [k, body] of wantAsbr) { const [area, id] = k.split("|"); this._originate(4, id, body, false, area); }
     for (const l of [...this.lsdb.values()]) if ((l.type === 3 || l.type === 4) && l.adv === this.routerId() && !l.maxAge && !(l.type === 3 ? want : wantAsbr).has(`${l.area}|${l.id}`)) {
       this.log("ospf-lsa", `${this._name(l)}: no longer reachable outside area ${l.area}: flushing it`);
-      l.maxAge = true; if (l.tRefresh) l.tRefresh = this._off(l.tRefresh); this._flood(l, null); this._spf();
+      if (l.tRefresh) l.tRefresh = this._off(l.tRefresh); this._flush(l); this._spf();
     }
   }
   /** As an ASBR, one type 5 LSA per redistributed prefix: connected subnets of interfaces that do not run OSPF, and static routes
@@ -627,7 +642,7 @@ export class Ospf {
     for (const [id, body] of want) this._originate(5, id, body, false, null);
     for (const l of [...this.lsdb.values()]) if (l.type === 5 && l.adv === this.routerId() && !l.maxAge && !want.has(l.id)) {
       this.log("ospf-lsa", `${this._name(l)}: no longer redistributed: flushing it`);
-      l.maxAge = true; if (l.tRefresh) l.tRefresh = this._off(l.tRefresh); this._flood(l, null); this._spf();
+      if (l.tRefresh) l.tRefresh = this._off(l.tRefresh); this._flush(l); this._spf();
     }
   }
   _routerBody(area) {
@@ -657,15 +672,9 @@ export class Ospf {
     return {mask: i.mask, attached: [this.routerId(), ...full].sort(cmpIp)};
   }
   _originate(type, id, body, trigger, area) {
-    const k = key(area, type, id, this.routerId()), cur = this.lsdb.get(k), rec = this.originated.get(k) || {t: -Infinity, timer: null, pending: false};
-    this.originated.set(k, rec);
+    const cur = this.lsdb.get(key(area, type, id, this.routerId()));
     const differs = !cur || cur.maxAge || JSON.stringify(cur.body) !== JSON.stringify(body);
-    if (!(trigger || rec.pending || differs)) return;
-    const wait = rec.t + MIN_LS_INTERVAL - this.net.time;                     // MinLSInterval: at most one new instance every 5 s
-    if (wait > 0) { rec.pending = true; if (!rec.timer) rec.timer = this._after(wait, () => { rec.timer = null; this._originateAll(false); }); return; }
-    rec.pending = false;
-    this._emit(type, id, body, cur ? cur.seq + 1 : INITIAL_SEQ, area);
-    rec.t = this.net.time;
+    if (trigger || differs) this._emit(type, id, body, cur ? cur.seq + 1 : INITIAL_SEQ, area);
   }
   _emit(type, id, body, seq, area) {
     const l = this._install({type, area, id, adv: this.routerId(), seq, age: 0, body}, true);
@@ -676,7 +685,6 @@ export class Ospf {
     const body = this._wantBody(l);
     if (!body) return;
     this._emit(l.type, l.id, body, seq ?? l.seq + 1, l.area);
-    const rec = this.originated.get(key(l.area, l.type, l.id, l.adv)); if (rec) rec.t = this.net.time;
   }
 
   // ----- SPF (16) -----

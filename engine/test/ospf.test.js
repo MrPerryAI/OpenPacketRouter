@@ -241,7 +241,9 @@ test("ABR: the originator keeps its flushed summary LSA until the remover timer 
   net.setLink("SW:p3", false); at(net, 40);
   assert.equal(get(r2, "10.5.0.0")?.maxAge, true, "R2 flushed it and still holds the MaxAge copy");
   net.setLink("SW:p3", true);
-  at(net, 47);
+  // ospfd 8.4.4, 12 runs of this repair: R2 has the route again after about 5.5 s in some runs and about 11 s or 15 s in others (whether a
+  // second router LSA lands within MinLSArrival of the first). The engine takes the 11 s path.
+  at(net, 55);
   assert.equal(net.node("R2").ospf.describe().some(r => r.network === "10.5.0.0/24"), true, "R2 has the route again");
   at(net, 70);
   const l = get(r2, "10.5.0.0");
@@ -324,4 +326,34 @@ test("the default cost follows the interface bandwidth against a 100 Mb/s refere
   const b = Network.fromSpec(spec({s0: 64, eth0: 10000})); b.run(5);
   assert.equal(cost(b, "s0"), 1563); assert.equal(cost(b, "eth0"), 10);   // 10000 kb/s is 10 Mb/s
   const bad = spec({nope: 5}); assert.ok(!validateSpec(bad).ok);
+});
+
+// ospfd 8.4.4 around "R1-R2 restored" in ospf-areas (measured; times after the cable comes back):
+//   R1's second router LSA reaches R2 within MinLSArrival of the first and is dropped. R1's retransmission timer has run
+//   since the adjacency entered Exchange and resends only copies it has held for the whole interval, so the tick at +6 s
+//   passes over it and R2 gets it at +11 s. Only then does R2 reach 10.1.0.0/24 again.
+const restored = startup => {
+  const net = Network.fromSpec(load("ospf-areas")), floods = [];
+  for (const n of net.nodes.values()) if (n.ospf) n.ospf.removerStartup(n.name === "R2" ? startup : null);
+  net.taps.add((n, i, f) => {
+    const o = f.type === "ipv4" && f.ip.ospf;
+    if (o && o.type === "lsu" && n.name === "R2" && i === "eth1") for (const l of o.lsas) if (l.type === 3 && l.id === "10.1.0.0" && l.age < 3600) floods.push([net.time, l.seq & 255]);
+  });
+  at(net, 28.6); for (const n of net.nodes.values()) if (n.ospf) n.ospf.removerRelease();
+  net.setLink("R1:eth0", false); at(net, 57.6); floods.length = 0; net.setLink("R1:eth0", true); at(net, 82);
+  return floods.map(([t, seq]) => [t - 57.6, seq]);
+};
+
+test("retransmission: a timer running since Exchange resends only what it has held for the whole interval, so R2 reaches R1's LAN again 11 s after the repair", () => {
+  const floods = restored(null);                                     // R2 still holds its flushed copy: the new instance is #2
+  assert.ok(floods.length, "10.1.0.0 is advertised again");
+  assert.ok(floods[0][0] > 10 && floods[0][0] < 12, "at +11 s: " + JSON.stringify(floods));
+  assert.equal(floods[0][1], 2);
+});
+
+test("a flushed summary of ours that comes back is replaced by the ABR task 7 s later, not at once", () => {
+  const floods = restored(3.3);                                      // R2's remover ran at +5.7 s: #1 again, and R3 returns the MaxAge #1
+  const one = floods.find(f => f[1] === 1), two = floods.find(f => f[1] === 2);
+  assert.ok(one && one[0] > 10 && one[0] < 12, "#1 at +11 s: " + JSON.stringify(floods));
+  assert.ok(two && two[0] - one[0] > 6.9 && two[0] - one[0] < 7.2, "#2 7 s later: " + JSON.stringify(floods));
 });
