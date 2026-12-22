@@ -28,7 +28,7 @@ import {stormAnalysis} from "../../../engine/src/storm.js";
 import {describeResult} from "../../../engine/src/report.js";
 import {dhcpWarmup} from "../../../engine/src/dhcp.js";
 import {startPdu, canPause} from "../../../engine/src/pdu.js";
-import {describeFrame, tcpRecovery, httpAware, cloneFrame, snapshotDevices, routingTable, portStates, countAclHits, convergeTime} from "../sim.js";
+import {describeFrame, tcpRecovery, httpAware, cloneFrame, snapshotDevices, routingTable, portStates, countAclHits, convergeTime, markCollided} from "../sim.js";
 
 export const RING = 10000;        // frames kept
 const TRIM = 1000;                // dropped in one go when the ring is full
@@ -67,7 +67,7 @@ export class Live {
     this.queue = []; this.items = []; this.tagging = [];
     this.steps = []; this.actions = []; this.dropped = 0; this.current = -1; this.tcpState = new Map(); this.httpConns = new Set(); this.lossAt = 0;
     this.bus.attach(net);
-    net.taps = new Set([(node, ifname, f, air) => this._tap(node, ifname, f, air)]);
+    net.taps = new Set([(node, ifname, f, air, tx) => this._tap(node, ifname, f, air, tx)]);
     const origLog = net.log.bind(net);
     net.log = (node, event, detail) => {   // the frame a `dropOnce` loses was just recorded: mark it
       if (event === "drop-once" && this.steps.length) this.steps[this.steps.length - 1].lost = true;
@@ -121,7 +121,7 @@ export class Live {
   }
 
   // ---------------------------------------------------------------- recording
-  _tap(node, ifname, f, air) {
+  _tap(node, ifname, f, air, tx) {
     const net = this.net, i = node.ifaces[ifname], peer = air ? air.peer : i.peer;
     const notes = net.trace.splice(0, net.trace.length);
     // A burst (a broadcast storm puts thousands of frames on cables in one simulated millisecond) keeps each frame's line but not a copy of every
@@ -136,6 +136,7 @@ export class Live {
       kind: httpAware(f, this.httpConns), vlan: f.vlan, notes: busy ? [] : notes, state: busy ? null : snapshotDevices(net), frame: busy ? null : cloneFrame(f)};
     if (busy) step.thin = true;
     this.steps.push(step); this.dirty = true;
+    if (tx) markCollided(net, step, tx);
     if (action >= 0 && this.actions[action]) {
       const r = this.actions[action];
       if (!r.count) r.first = step.i;

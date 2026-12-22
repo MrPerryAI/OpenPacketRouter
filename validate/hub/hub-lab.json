@@ -1,0 +1,17 @@
+{
+  "name": "Hub beside a switch",
+  "about": "Three PCs on a hub, which also uplinks to a switch with two more PCs.",
+  "nodes": [
+    {"name": "HUB1", "kind": "hub", "model": "HUB"},
+    {"name": "SW1", "kind": "switch"},
+    {"name": "PC1", "kind": "host", "ifaces": {"eth0": "10.0.0.1/24"}},
+    {"name": "PC2", "kind": "host", "ifaces": {"eth0": "10.0.0.2/24"}},
+    {"name": "PC3", "kind": "host", "ifaces": {"eth0": "10.0.0.3/24"}},
+    {"name": "PC4", "kind": "host", "ifaces": {"eth0": "10.0.0.4/24"}},
+    {"name": "PC5", "kind": "host", "ifaces": {"eth0": "10.0.0.5/24"}}
+  ],
+  "links": [
+    ["PC1:eth0", "HUB1:Ethernet0/1"], ["PC2:eth0", "HUB1:Ethernet0/2"], ["PC3:eth0", "HUB1:Ethernet0/3"],
+    ["HUB1:Ethernet0/4", "SW1:p1"], ["PC4:eth0", "SW1:p2"], ["PC5:eth0", "SW1:p3"]
+  ]
+}

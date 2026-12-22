@@ -25,7 +25,7 @@ let state = {hidden: new Set(), sessions: new Map(), console: null, focusTick: 0
   step: -1, playing: false, speedExp: 0, speed: 1, selected: null, errors: [], tool: "select", placing: null, pending: null, cableType: "auto", picker: null, serialAsk: null, selCable: null, cableMsg: "", examples: [], labSections: [], labGrouping: "course", labValue: "", guide: null, badge: [],
   shareMsg: "", actionsMsg: "", projectMsg: "", dirty: false, savingProject: false,
   replacement: null, autosaves: [], undoDelete: null, deleteMsg: "", ready: false,
-  models: {switch: "S24", router: "R2", host: "PC", server: "SERVER"},   // the hardware model the palette gives a new device of each kind ("" = generic: ports appear as you cable)
+  models: {switch: "S24", router: "R2", host: "PC", server: "SERVER", hub: "HUB"},   // the hardware model the palette gives a new device of each kind ("" = generic: ports appear as you cable)
   follow: false, clock: {running: false, scale: 1, lagging: false, t: 0},   // follow: the frame shown is the newest one as it happens (Realtime)
   followedTest: null, onlyTest: false,
   ...simInit()};   // simulation mode: mode, simMs, inspect
@@ -662,6 +662,7 @@ export function addDevice(kind, model = state.models[kind], at = null) {
     set({selected: name, cableMsg: kind === "router"
       ? `${name} starts at factory defaults with its ports shut down (teaching model).`
       : spec.nodes.at(-1).powerAdapter === false ? `${name} takes its power from the cable: connect it to a PoE switch, or plug in its own supply in its Physical tab.`
+      : kind === "hub" ? `${name} is on the map. It has nothing to set up.`
       : `${name} starts at factory defaults.`});
     return name;
   }
@@ -899,7 +900,7 @@ export function openDeviceWindow(name, tab) {
 export function openDeviceDefault(name) {
   const n = node(name); if (!n) return;
   set({selected: name});
-  const preferred = {WLC: "Wireless", LAP: "Controller", AP: "Physical"}[n.model];
+  const preferred = n.kind === "hub" ? "Physical" : {WLC: "Wireless", LAP: "Controller", AP: "Physical"}[n.model];
   openDeviceWindow(name, isHomeRouter(state.spec, name) ? "Physical" :
     preferred ?? (n.kind === "router" || n.kind === "switch" ? "CLI" : "Desktop"));
 }
@@ -1016,6 +1017,7 @@ export function windowConsole(name) {
   return state.sessions.get(name);
 }
 export function openConsole(name) {
+  if (node(name)?.kind === "hub") { set({selected: name}); return openDeviceWindow(name, "Physical"); }   // a hub has no console
   windowConsole(name);
   set({selected: name, console: name, focusTick: state.focusTick + 1});
 }
@@ -1092,7 +1094,7 @@ export function consoleHistory(dir, name = state.console) {
 // === end device windows ===
 /** Type a guide command into a device's console tab and press Enter. */
 export function runInConsole(device, cmd) {
-  if (!state.spec || !state.spec.nodes.some(n => n.name === device)) return false;
+  if (!state.spec || !state.spec.nodes.some(n => n.name === device && n.kind !== "hub")) return false;   // a hub has no console
   openConsole(device); consoleEnter(cmd); return true;
 }
 

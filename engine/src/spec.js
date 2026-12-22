@@ -37,13 +37,14 @@ import {CHANNELS, RADIO, textBytes} from "./wireless-frames.js";
 export const SPEC_VERSION = 1;
 export const RESULT_FORMAT = "openpacketrouter.result/1";
 
-const KINDS = ["switch", "router", "host", "server"];
+const KINDS = ["switch", "router", "host", "server", "hub"];
 const NODE_KEYS = {
   common: ["name", "hostname", "kind", "about", "model", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
   switch: ["flash", "services", "ipRouting", "acl", "acl6", "ifaces6", "linkLocal6", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe", "dot1x"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
   router: ["flash", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "ra", "dhcp6", "dad", "routes", "gw", "services", "ospf", "ospfInterfaces", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "acl", "acl6", "nat", "firewall", "lldp", "cdp", "vrrp", "hsrp"],      // firewall: engine/src/firewall.js, ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
 
   host: ["powerAdapter", "nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "slaac", "dhcp6", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
+  hub: [],   // a hub or repeater takes no settings (engine/src/network.js Hub, duplex.js)
   server: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "slaac", "dhcp6", "dad", "routes", "gw", "services", "lldp"],
 };
 /** Features add their node keys here: registerNodeKeys("switch", ["stp", "vlans"]). */
@@ -791,6 +792,10 @@ export function validateSpec(spec) {
     if (!KINDS.includes(n.kind)) return err(`${p}.kind`, `node "${n.name}": kind must be one of ${KINDS.join(", ")}`);
     checkWireless(n, p, err);
     checkPower(n, p, err);
+    if (n.kind === "hub") {
+      if (n.model === undefined) err(`${p}.model`, `node "${n.name}": a hub needs a model (${modelNames("hub").join(", ")})`);
+      for (const k of ["hostname", "management", "startupConfig", "shutdown"]) if (n[k] !== undefined) err(`${p}.${k}`, `node "${n.name}": a hub has no settings, so it cannot have ${k}`);
+    }
     let mp = [];   // the ports of the node's hardware model (models.js): they exist from the start, cabled or not
     if (n.model !== undefined) {
       if (typeof n.model !== "string" || !MODELS[n.model]) err(`${p}.model`, `node "${n.name}": model must be one of ${modelNames().map(m => `"${m}"`).join(", ")}, not ${JSON.stringify(n.model)}`);
@@ -1215,7 +1220,7 @@ export function validateSpec(spec) {
       if (!n) { err(p, `no node named "${node}"`); continue; }
       if (n.virtual.has(ifn)) { err(p, `${node}:${ifn} is a virtual interface (${n.kind === "switch" ? "an SVI" : "a VLAN subinterface"}); cable ${n.kind === "switch" ? "a switch port" : ifn.match(SUBIF_RE)[1]} instead`); continue; }
       if (n.model && !n.ifaces.has(ifn)) { err(p, `${node} has no port "${ifn}": a ${n.model} has ${portSummary(n.model)}`); continue; }
-      if (n.kind !== "switch" && !n.ifaces.has(ifn)) err(p, `${node} has no interface "${ifn}" (it has ${[...n.ifaces].join(", ") || "none"})`);
+      if (n.kind !== "switch" && n.kind !== "hub" && !n.ifaces.has(ifn)) err(p, `${node} has no interface "${ifn}" (it has ${[...n.ifaces].join(", ") || "none"})`);
       if (n.kind === "switch" && ambiguousIfname(ifn)) warn(p, `${node}: port name "${ifn}" reads as \`ip link\` keyword "${ambiguousIfname(ifn)}": the Linux validators can't build it (use e.g. p1)`);
       if (cabled.has(ref)) err(p, `${ref} is cabled twice`);
       cabled.add(ref);

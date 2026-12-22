@@ -5,6 +5,7 @@ import path from "node:path";
 import {fileURLToPath} from "node:url";
 import {createSession} from "../../cli/src/index.js";
 import {engineBackend} from "../../cli/src/backends/engine.js";
+import {startPdu} from "../../engine/src/pdu.js";
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 export const COURSES = {
@@ -89,7 +90,7 @@ export function applyConfig(config, backend) {
 export const applyAnswer = (def, backend) => applyConfig(def.answer, backend);
 
 /** Run every check in order. Returns [{check, output, ok}]. A check with `unplug: "DEVICE:PORT"` pulls that cable first (it stays out for the checks
- *  that follow); one with `wait` lets that many seconds pass first. */
+ *  that follow); one with `wait` lets that many seconds pass first; one with `atOnce: [[device, address]...]` first sends those pings at the same instant. */
 export function runChecks(def, backend, sessions = {}) {
   const results = [];
   const session = d => { if (!sessions[d]) { sessions[d] = createSession(backend, d); sessions[d].exec("enable"); } return sessions[d]; };
@@ -97,6 +98,11 @@ export function runChecks(def, backend, sessions = {}) {
     const s = session(c.device);
     if (c.unplug) backend.unplugged.add(def.links.findIndex(l => l[0] === c.unplug || l[1] === c.unplug));
     if (c.wait) s.exec(`wait ${c.wait}`);
+    if (c.atOnce) {
+      const net = backend.network();
+      for (const [src, dst] of c.atOnce) startPdu(net, {do: "ping", src, dst}, () => {});
+      net.run(net.time + 3);
+    }
     const output = s.exec(c.command).output;
     const patterns = [].concat(c.expect);
     const ok = patterns.every(p => p instanceof RegExp ? p.test(output) : output.includes(p)) && !(c.reject && [].concat(c.reject).some(p => p instanceof RegExp ? p.test(output) : output.includes(p)));

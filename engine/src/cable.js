@@ -26,7 +26,7 @@ export const FIBER_SHAPE = {rate: 1e9, burst: 125000, limit: 1000000};
 export const SERIAL_QUEUE = 50000;
 export const CLOCK_RATE_RANGE = [1200, 100000000];
 
-const GROUP = {host: "end", server: "end", router: "end", switch: "network"};
+const GROUP = {host: "end", server: "end", router: "end", switch: "network", hub: "network"};
 const LABEL = {straight: "straight-through", crossover: "crossover"};
 const isObj = x => x !== null && typeof x === "object" && !Array.isArray(x);
 

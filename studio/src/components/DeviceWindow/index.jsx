@@ -55,7 +55,7 @@ function Bundles({S, n}) {
 const MEDIA_TEXT = {copper: "Copper", fiber: "Fiber", serial: "Serial", wireless: "Wireless"};
 const SPEED = (s, bits) => bits ? (bits >= 1e6 ? `${bits / 1e6} Mbit/s` : `${bits / 1000} kbit/s`) + " (clock rate)" : s ? (s >= 1000 ? `${s / 1000} Gbit/s` : `${s} Mbit/s`) : "-";
 /** Details of the selected port of a hardware model: what `show interfaces status` would say, and what it is plugged into. */
-function PortDetails({n, row, power}) {
+function PortDetails({n, row, power, counters}) {
   if (!row) return <p className="fp-hint">Select a port to see its details.</p>;
   const v = n.vlans?.[row.name];
   return <div className="fp-details" data-port={row.name}>
@@ -64,9 +64,11 @@ function PortDetails({n, row, power}) {
       <dt>Status</dt><dd>{row.status}</dd>
       <dt>Plugged into</dt><dd>{row.linkedTo ? <code>{row.linkedTo}</code> : "nothing"}</dd>
       <dt>Cable</dt><dd>{row.linkedTo ? row.cable : "-"}</dd>
-      <dt>Port type</dt><dd>{row.media}{row.role ? `, ${row.role}` : ""}</dd>
+      <dt>Port type</dt><dd>{row.media}{row.role && n.kind !== "hub" ? `, ${row.role}` : ""}</dd>
       {row.channel && <><dt>Port-channel</dt><dd>part of {row.channel}</dd></>}
-      <dt>Speed</dt><dd>{SPEED(row.speed, row.bitrate)}</dd>{row.dce !== undefined && <><dt>Serial end</dt><dd>{row.dce ? "DCE: supplies the clock" : "DTE: follows the clock"}</dd></>}
+      <dt>Speed</dt><dd>{SPEED(row.speed, row.bitrate)}</dd>
+      {n.kind === "hub" && <><dt>Duplex</dt><dd>half</dd></>}
+      {counters && <><dt>Duplex</dt><dd>{counters.duplex}</dd><dt>Collisions</dt><dd>{counters.collisions}</dd><dt>Late collisions</dt><dd>{counters.lateCollisions}</dd><dt>CRC errors</dt><dd>{counters.crc}</dd><dt>Runts</dt><dd>{counters.runts}</dd></>}{row.dce !== undefined && <><dt>Serial end</dt><dd>{row.dce ? "DCE: supplies the clock" : "DTE: follows the clock"}</dd></>}
       {n.kind === "switch" && <><dt>VLAN</dt><dd>{portVlan(v).trunk ? `Trunk, VLANs ${portVlan(v).allowedAll ? "all" : portVlan(v).list.join(", ")}${v.native ? `, native ${v.native}` : ""}` : portVlan(v).dynamic ? `${v.mode.replace("-", " ")}, access VLAN ${portVlan(v).access}` : `Access, VLAN ${portVlan(v).access}`}</dd></>}
       {power && <><dt>Power over Ethernet</dt><dd>{power.mode === "auto" ? "" : `${power.mode}: `}{power.status === "on" ? `on, ${power.watts.toFixed(1)} W to ${power.neighbor}` : power.status === "denied" ? <span className="bad">denied, {power.reason}</span> : "off"}</dd></>}
       {row.reason && <><dt>Why</dt><dd className={row.fault || row.status === "err-disabled" ? "bad" : ""}>{row.reason}</dd></>}
@@ -99,10 +101,10 @@ function ModelPhysical({S, n}) {
   return <>
     <div className="dw-device compact"><p className="dw-summary">{up} of {rows.length} port{rows.length === 1 ? "" : "s"} connected</p>{n.model !== "IP-PHONE" && <p>{m.about}</p>}</div>
     <FrontPanel node={n} ports={rows} selected={sel} onSelect={name => setSel(sel === name ? null : name)} />
-    <ul className="fp-legend" aria-label="Port lights"><li><i className="led green"/>connected</li><li><i className="led amber"/>blocked (spanning tree)</li><li><i className="led red"/>err-disabled or wrong cable</li><li><i className="led off"/>notconnect (nothing plugged in, or unplugged)</li><li><i className="led admin"/>disabled (shut down)</li></ul>
+    <ul className="fp-legend" aria-label="Port lights"><li><i className="led green"/>connected</li>{n.kind !== "hub" && <><li><i className="led amber"/>blocked (spanning tree)</li><li><i className="led red"/>err-disabled or wrong cable</li></>}{n.kind === "hub" && <li><i className="led red"/>wrong cable</li>}<li><i className="led off"/>notconnect (nothing plugged in, or unplugged)</li>{n.kind !== "hub" && <li><i className="led admin"/>disabled (shut down)</li>}</ul>
     <PowerSupply n={n}/>
     {n.model === "IP-PHONE" && <PhoneStatus S={S} n={n}/>}
-    <PortDetails n={n} row={row} power={d?.poe?.ports.find(p => p.port === row?.name)}/>
+    <PortDetails n={n} row={row} power={d?.poe?.ports.find(p => p.port === row?.name)} counters={d?.counters?.[row?.name]}/>
     <Bundles S={S} n={n}/>
   </>;
 }
@@ -127,7 +129,7 @@ function startPos(slot, big) {
 }
 function DeviceWindow({S, n, w, depth, front}) {
   const home = isHomeRouter(S.spec, n.name);
-  const tabs = n.model === "WLC" ? ["Physical", "Config", "Wireless", "CLI"] : n.model === "LAP" ? ["Physical", "Config", "Controller", "CLI"] : home ? ["Physical", "Setup", "CLI"] : n.model === "AP" || n.wlan ? ["Physical", "Wireless", "CLI"] : ["Physical", ...(n.kind === "host" ? [] : ["Config"]), ...(n.kind !== "switch" ? ["Services"] : []), "CLI", ...(n.kind === "switch" || n.kind === "router" ? [] : ["Desktop"])];
+  const tabs = n.kind === "hub" ? ["Physical"] : n.model === "WLC" ? ["Physical", "Config", "Wireless", "CLI"] : n.model === "LAP" ? ["Physical", "Config", "Controller", "CLI"] : home ? ["Physical", "Setup", "CLI"] : n.model === "AP" || n.wlan ? ["Physical", "Wireless", "CLI"] : ["Physical", ...(n.kind === "host" ? [] : ["Config"]), ...(n.kind !== "switch" ? ["Services"] : []), "CLI", ...(n.kind === "switch" || n.kind === "router" ? [] : ["Desktop"])];
   const [tab, setTab] = useState(tabs.includes(w.tab) ? w.tab : "Physical"), box = useRef(null), drag = useRef(null);
   const opener = useRef(null), closeButton = useRef(null);
   useLayoutEffect(() => {
@@ -159,7 +161,7 @@ function DeviceWindow({S, n, w, depth, front}) {
       const el=box.current;
       el.style.left=Math.max(0,Math.min(innerWidth-el.offsetWidth,e.clientX-drag.current[0]))+'px';
       el.style.top=Math.max(0,Math.min(innerHeight-48,e.clientY-drag.current[1]))+'px';
-    }}><DeviceImage n={n} home={home}/><strong>{n.name}</strong><small className={n.kind === "switch" && !n.model ? "exact" : undefined}>{home ? "Home wireless router" : MODELS[n.model]?.title ?? (n.wlan ? "Access point" : n.kind === "switch" ? LINUX_BRIDGE.label : n.kind)}</small><button ref={closeButton} aria-label={'Close '+n.name} onClick={close}>×</button></header>
+    }}><DeviceImage n={n} home={home}/><strong>{n.name}</strong><small className={n.kind === "hub" || n.kind === "switch" && !n.model ? "exact" : undefined}>{home ? "Home wireless router" : MODELS[n.model]?.title ?? (n.wlan ? "Access point" : n.kind === "switch" ? LINUX_BRIDGE.label : n.kind)}</small><button ref={closeButton} aria-label={'Close '+n.name} onClick={close}>×</button></header>
     <nav role="tablist" aria-label="Device tabs" onKeyDown={e => arrowKeys(e, '[role="tab"]')}>{tabs.map(t => <button role="tab" id={`device-${w.id}-${t}`} aria-controls={`device-${w.id}-panel`} aria-selected={tab===t} tabIndex={tab===t ? 0 : -1} key={t} onClick={() => setTab(t)}>{t}</button>)}</nav>
     <div className="dw-body" role="tabpanel" id={`device-${w.id}-panel`} aria-labelledby={`device-${w.id}-${tab}`}>
       <div hidden={tab!=="Physical"}>{home ? <HomeRouterPanel S={S} n={n}/> : ["AP", "LAP", "WLC"].includes(n.model) ? <AccessPointPanel S={S} n={n}/> : <Physical n={n} ports={ports} S={S}/>}</div>

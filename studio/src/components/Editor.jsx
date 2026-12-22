@@ -32,11 +32,11 @@ export function Toolbar() {
       <button type="button" className="add-toggle" ref={addToggle} aria-expanded={addOpen} aria-controls="add-tools"
         onClick={() => setAddOpen(open => !open)}>Add device</button>
       <div id="add-tools" className="tool-group add-tools" role="group" aria-label="Add devices">
-        {[["switch", "Switch"], ["router", "Router"], ["host", "Host"], ["server", "Server"]].map(([kind, label]) => <span className="add-group" key={kind}>
+        {[["switch", "Switch"], ["router", "Router"], ["host", "Host"], ["server", "Server"], ["hub", "Hub"]].map(([kind, label]) => <span className="add-group" key={kind}>
           <button data-add={kind} aria-describedby="placement-help" className={S.tool === "place" && S.placing?.kind === kind && S.placing?.model !== "IP-PHONE" ? "on" : ""} onClick={e => add(e, kind)}>+ {label}</button>
           <select className="model-menu" data-model={kind} aria-label={`${label} model`} title={`Which ${label.toLowerCase()} the + ${label} button adds: its model decides the ports${kind === "switch" ? `. ${LINUX_BRIDGE.label}: ${LINUX_BRIDGE.about}` : ""}`} value={S.models[kind]} onChange={e => setDeviceModel(kind, e.target.value)}>
             {modelNames(kind).filter(m => !MODELS[m].phone).map(m => <option key={m} value={m}>{m}</option>)}
-            <option value="" title={kind === "switch" ? `${LINUX_BRIDGE.label}. ${LINUX_BRIDGE.about}` : undefined}>{kind === "switch" ? LINUX_BRIDGE.short : "Generic"}</option>
+            {kind !== "hub" && <option value="" title={kind === "switch" ? `${LINUX_BRIDGE.label}. ${LINUX_BRIDGE.about}` : undefined}>{kind === "switch" ? LINUX_BRIDGE.short : "Generic"}</option>}
           </select></span>)}
         <button data-add="homerouter" aria-describedby="placement-help" onClick={() => addHomeRouter()}>+ Home router</button>
         <button data-add="phone" aria-describedby="placement-help" className={S.tool === "place" && S.placing?.model === "IP-PHONE" ? "on" : ""} onClick={e => add(e, "host", "IP-PHONE")}>+ IP phone</button>
@@ -77,8 +77,8 @@ export function EditForm({n, spec}) {
   return <>
     <h4>Edit</h4>
     <div className="edit">
-      <label><span>Hostname</span><Field field="name" name={n.name} value={n.name} aria-label="Hostname" onCommit={v => editField(n, "name", v)} /></label>
-      {n.kind === "switch"
+      <label><span>{n.kind === "hub" ? "Name" : "Hostname"}</span><Field field="name" name={n.name} value={n.name} aria-label={n.kind === "hub" ? "Name" : "Hostname"} onCommit={v => editField(n, "name", v)} /></label>
+      {n.kind === "hub" ? null : n.kind === "switch"
         ? [...new Set(cabledPorts(spec, n.name))].map(p => <label key={p}><span>{p}</span>
           <Field field="vlan" name={n.name + p} value={vlanText(p)} data-port={p} placeholder="VLAN 1 (access)" aria-label={`VLAN of ${p}`} onCommit={v => editField(n, "vlan", v, p)} /></label>)
         : <>

@@ -1338,9 +1338,10 @@ try {
   for (const id of await page.evaluate(() => window.studio.S.examples.map(e => e.id))) {
     await page.goto(BASE + "?lab=" + id); await page.waitForFunction(() => document.body.dataset.ready === "1");
     const r = await page.evaluate(() => { const st = window.studio, bad = [];
-      for (const nd of st.S.spec.nodes) { st.runInConsole(nd.name, "enable"); st.runInConsole(nd.name, "show running-config");
+      const consoles = st.S.spec.nodes.filter(nd => nd.kind !== "hub");   // a hub has no console
+      for (const nd of consoles) { st.runInConsole(nd.name, "enable"); st.runInConsole(nd.name, "show running-config");
         const tail = document.querySelector("#consoleOut").textContent.split("show running-config").pop(); if (!tail.trim() || /% /.test(tail)) bad.push(nd.name); }
-      const n0 = st.S.spec.nodes[0].name; st.runInConsole(n0, "conf t"); st.runInConsole(n0, "hostname ZZ9");
+      const n0 = consoles[0].name; st.runInConsole(n0, "conf t"); st.runInConsole(n0, "hostname ZZ9");
       return {over: document.documentElement.scrollWidth > innerWidth, bad, renamed: [...document.querySelectorAll('#map .node[data-node="' + n0 + '"] text.name')].map(t => t.textContent).join() === "ZZ9"}; });
     if (r.over || r.bad.length || !r.renamed) audit.push(id + ": " + JSON.stringify(r));
   }

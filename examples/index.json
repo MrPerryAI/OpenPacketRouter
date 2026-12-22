@@ -557,6 +557,21 @@
    "project": "net-15-port-authentication/net-15-port-authentication.opr"
   },
   {
+   "id": "net-16-hub-and-switch",
+   "name": "Compare a hub with a switch",
+   "about": "See what a hub repeats, count collisions when two PCs send at once, then put a switch in its place.",
+   "group": "NET: Hubs and switches",
+   "tasks": [
+    "lan-technologies",
+    "connectivity-devices",
+    "physical-topologies"
+   ],
+   "spec": "net-16-hub-and-switch/spec.json",
+   "actions": "net-16-hub-and-switch/actions.json",
+   "readme": "net-16-hub-and-switch/README.md",
+   "project": "net-16-hub-and-switch/net-16-hub-and-switch.opr"
+  },
+  {
    "id": "srwe-01-switch-basics",
    "name": "Set up a switch for remote management",
    "about": "Configure switch ports and verify that the switch answers a PC on another subnet.",

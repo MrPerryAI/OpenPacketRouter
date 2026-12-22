@@ -18,7 +18,7 @@ export const STORM_DEFAULTS = {frameBits: 84 * 8, switchLatency: 5e-6, capacity:
 
 /** Can this switch port carry data frames? (the `blocked` list and, with spanning tree on, the port's STP state) */
 function forwards(node, port) {
-  if (node.kind !== "switch") return true;
+  if (node.kind !== "switch") return true;   // (a hub repeats out of every port)
   if (typeof node._fwd === "function") return node._fwd(port);    // Switch: blocked list + spanning-tree port state
   return !(node.blocked && node.blocked.has(port));
 }
@@ -35,7 +35,7 @@ export function stormEdges(net, opts = {}) {
     for (const [t, h] of [[l.a, l.b], [l.b, l.a]]) {
       // capacity of this direction: a token-bucket shaper on the sending interface (link.js) sets it
       const delay = o.frameBits / (t.shaper?.rate ?? l.capacity ?? o.capacity) + l.delay + o.switchLatency;
-      edges.push({link: l.id, tail: t.node.name, head: h.node.name, headIsSwitch: h.node.kind === "switch",
+      edges.push({link: l.id, tail: t.node.name, head: h.node.name, headIsSwitch: h.node.kind === "switch" || h.node.kind === "hub",
         label: `${t.node.name}:${t.name}>${h.node.name}:${h.name}`, delay});
     }
   }
@@ -128,7 +128,7 @@ export function stormAnalysis(net, opts = {}) {
     loopEdges: sortIdx(loopSet).map(i => edges[i].label),
     reachEdges: sortIdx(reach).map(i => edges[i].label),
     devicesReached: [...devices].sort(),
-    hostsReached: [...devices].filter(d => net.node(d).kind !== "switch").sort(),
+    hostsReached: [...devices].filter(d => !["switch", "hub"].includes(net.node(d).kind)).sort(),
     edges: edges.map(({label, delay}) => ({label, delay})),
   };
 }

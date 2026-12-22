@@ -117,6 +117,7 @@ const tableFor = defs => { if (!compiled.has(defs)) compiled.set(defs, compile(d
 const registries = new WeakMap();
 
 export function createSession(backend, device, {definitions = DEFINITIONS, mode = "user", authenticate = mode === "user", interactive = false, configurationFile = false, console = false} = {}) {
+  if (backend.kind?.(device) === "hub") throw new Error(`${device} is a hub: it has no console and nothing to configure`);
   const table = tableFor(definitions), now = backend.now || Date.now;
   if (!registries.has(backend)) registries.set(backend, new Set());
   const registry = registries.get(backend);

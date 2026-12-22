@@ -95,6 +95,21 @@ export const MODELS = {
       {type: "FastEthernet", prefix: "", first: 1, count: 1, media: "copper", speed: 100, role: "pc"},
     ],
   },
+  HUB: {
+    kind: "hub", title: "Hub, 10 Mb/s", autoMdix: false,
+    about: "Eight Ethernet ports that repeat every frame out of every other port. No settings and no console. All ports share one collision domain and run at half duplex, 10 Mb/s.",
+    groups: [{type: "Ethernet", prefix: "0/", count: 8, media: "copper", speed: 10, role: "access"}],
+  },
+  "HUB-100": {
+    kind: "hub", title: "Hub, 100 Mb/s", autoMdix: false,
+    about: "Eight Fast Ethernet ports that repeat every frame out of every other port. No settings and no console. All ports share one collision domain and run at half duplex, 100 Mb/s.",
+    groups: [{type: "FastEthernet", prefix: "0/", count: 8, media: "copper", speed: 100, role: "access"}],
+  },
+  REPEATER: {
+    kind: "hub", title: "Repeater", autoMdix: false,
+    about: "Two Ethernet ports: what arrives on one is repeated out of the other, to make a cable run longer. 10 Mb/s, half duplex. No settings and no console.",
+    groups: [{type: "Ethernet", prefix: "0/", count: 2, media: "copper", speed: 10, role: "access"}],
+  },
   SERVER: {
     kind: "server", title: "Server", autoMdix: false,
     about: "One Gigabit Ethernet network card.",

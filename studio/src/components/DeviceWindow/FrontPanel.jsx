@@ -120,7 +120,7 @@ export default function FrontPanel({node, ports, selected, onSelect}) {
         <text className="badge-sub dim" x={24} y={54}>{portsLine(ports)}</text>
         {L.kind !== "router" && two && <g className="vents">{[0, 1, 2].map(k => <path key={k} d={`M24 ${H - 44 + k * 6}h40`} />)}</g>}
         
-        {L.kind !== "router" && <g className="console-port"><rect className="console-body" x={66} y={H - 24} width={24} height={14} rx={2} /><path className="sock" d={`M70 ${H - 21}h16v8h-16z`} /><text className="badge-sub tiny" x={78} y={H - 5}>CONSOLE</text></g>}
+        {L.kind !== "router" && L.kind !== "hub" && <g className="console-port"><rect className="console-body" x={66} y={H - 24} width={24} height={14} rx={2} /><path className="sock" d={`M70 ${H - 21}h16v8h-16z`} /><text className="badge-sub tiny" x={78} y={H - 5}>CONSOLE</text></g>}
       </g>}
       <rect className="inset" x={ix} y={iy} width={iw} height={ih} rx={2.5} />
       {L.divider && L.divider.map((d, k) => <path key={k} className="divider" d={`M${d} ${iy + 4}v${ih - 8}`} />)}

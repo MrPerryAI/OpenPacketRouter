@@ -13,7 +13,7 @@
 // vlans, spanning tree <-> stp, shutdown on a switch port <-> blocked, shutdown elsewhere (SVI, port-channel, router/host interface) <-> shutdown, description <-> descriptions, shaping <-> the cable's shape/shapeBack,
 // helper addresses <-> services.dhcpRelay, DNS / DHCP pools / TCP echo <-> services.*.
 
-import {dtp, addr6, spec as specMod, models, management as wire, dhcp as dhcpMod, logbus as logMod, cdp as cdpMod, pdu as pduMod, files, tftp, apps, deviceClock, ftp} from "../engine-modules.js";
+import {dtp, addr6, spec as specMod, models, management as wire, dhcp as dhcpMod, logbus as logMod, cdp as cdpMod, pdu as pduMod, files, tftp, apps, deviceClock, ftp, duplex as duplexMod} from "../engine-modules.js";
 const {validateSpec, loadSpec, ACTIONS, applySpec} = specMod;   // (applySpec: engine/src/live.js, re-exported by spec.js so a bundler needs no extra module)
 const {parseCidr6, intToIp6, ip6ToInt, inSubnet6} = addr6;
 import {createSession} from "../session.js";
@@ -645,7 +645,9 @@ function ethernetState(i) {
     ...(i.link?.up !== false && i.link?.ethernetSpeed ? {
       operationalSpeed: i.link.ethernetSpeed,
       duplexMismatch: i.link.duplexMismatch,
-    } : {})};
+    } : {}),
+    ...(i.link?.up !== false && i.link && duplexMod.duplexOf(i.link, i) === "half" ? {operationalDuplex: "half"} : {}),
+    ...(i.errors || (i.link && duplexMod.isHalf(i.link)) ? {errors: {collisions: 0, lateCollisions: 0, excessiveCollisions: 0, crc: 0, runts: 0, ...i.errors}} : {})};
 }
 function routes6Of(n) {
   const v = n.v6, routes = [];
@@ -674,7 +676,7 @@ function ipv6State(n) {
 }
 
 export function stateOf(net, device, spec, baseline = new Map()) {
-  const n = net.node(device); if (!n) return {};
+  const n = net.node(device); if (!n || n.kind === "hub") return {};   // a hub has no console, so no state to show
   // frames each cable end sent and received (the network's own counters, less what `clear counters` last zeroed)
   const frames = i => {
     if (!i.link || !i.peer) return {};
@@ -1093,7 +1095,7 @@ export function engineBackend(init, opts = {}) {
       this.initClock(device, setting);
     },
     kind: device => spec().nodes.find(n => n.name === device)?.kind ?? null,
-    devices: () => spec().nodes.map(n => n.name),
+    devices: () => spec().nodes.filter(n => n.kind !== "hub").map(n => n.name),   // the devices with a console: a hub has none
     ports: device => portsOf(spec(), device),
     canCreatePorts: () => false,   // a device's interfaces are the spec's: its ifaces and its cables
     getConfig(device) {
@@ -1197,6 +1199,7 @@ export function engineBackend(init, opts = {}) {
       if (what === "ids") { if (!n.firewall) throw new Error("This device is not a firewall"); return n.firewall.clearAlerts(); }
       if (what === "nat") { if (!n.nat) throw new Error("NAT is not configured on this device"); const k = n.nat.table().length; n.nat.clear(); return k; }
       if (what === "counters") {   // the counters are the network's (the peer's "received" is this device's "sent"): remember where they stood instead of changing them
+        for (const i of Object.values(n.ifaces)) delete i.errors;   // collisions and frame errors are this port's own
         let k = 0; for (const [key, v] of running.counters) if (key.startsWith(device + ":") || key.includes(">" + device + ":")) { baseline.set(key, v); k++; }
         if (n.nat) n.nat.hits = n.nat.misses = 0;
         return k;

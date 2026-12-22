@@ -55,7 +55,7 @@ export const portNames = (spec, name) => {
     ...Object.keys(isObj(n.channels) ? n.channels : {})])];
 };
 const resolvePort = (spec, name, word) => models.resolvePortName(portNames(spec, name), word);
-const hasIp = n => n.kind !== "switch" || Object.keys(n.ifaces || {}).length || Object.keys(n.ifaces6 || {}).length;
+const hasIp = n => !["switch", "hub"].includes(n.kind) || Object.keys(n.ifaces || {}).length || Object.keys(n.ifaces6 || {}).length;
 const vlanList = value => {
   const parts = String(value).split(",").map(x => x.trim());
   return parts.length <= 64 && parts.every(x => /^\d{1,4}$/.test(x) && +x >= 1 && +x <= 4094) ? parts.map(Number) : null;

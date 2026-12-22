@@ -6,12 +6,13 @@ import {kindName, pktVar, ms} from "../constants.js";
 import {decodeStep, decisions} from "../pdu.js";
 import {processing} from "../../../engine/src/layers.js";
 import {TestBadge} from "./ActionsPanel.jsx";
+import {lostText} from "../pdu.js";
 
 /** What a device does with the frame, layer by layer (engine/src/layers.js): at the sender (out) and at the receiver (in). */
 function Processing({st, spec}) {
   if (!st.frame) return <p className="hint">This frame's details were not retained. Only the newest frames keep them.</p>;
   const kind = name => (spec.nodes.find(n => n.name === name) || {}).kind;
-  const p = processing(st.frame, {from: st.from, to: st.to, fromKind: kind(st.from), toKind: kind(st.to), lost: !!st.lost, fromIf: st.fromIf, toIf: st.toIf});
+  const p = processing(st.frame, {from: st.from, to: st.to, fromKind: kind(st.from), toKind: kind(st.to), lost: !!st.lost, collided: !!st.collided, toMac: st.cli?.[st.to]?.interfaces?.find(i => i.name === st.toIf)?.mac ?? st.state?.[st.to]?.ifaces?.find(i => i.name === st.toIf)?.mac, fromIf: st.fromIf, toIf: st.toIf});
   const side = (title, layers, id) => <div className="osi-side" data-side={id}><h4>{title}</h4>{layers.map(l => <section key={l.layer} className="osi-step" data-layer={l.layer}><b>{l.layer === 7 ? "L7" : `L${l.layer}`} · {l.title.replace(/^Layer \d · /, "")}</b><ul>{l.lines.map((t, i) => <li key={i}>{t}</li>)}</ul></section>)}</div>;
   return <div className="osi-proc">{side(`Out at ${st.from}`, p.out, "out")}{side(`In at ${st.to}`, p.in, "in")}</div>;
 }
@@ -68,7 +69,7 @@ export default function Inspector() {
         {isFollowedFrame(S, st) && <TestBadge />}
         {a?.test && <button className="pdu-follow test-follow" type="button" aria-pressed={S.followedTest === a} onClick={() => toggleTestFollow(a)}>Follow this test</button>}
         {pinned !== null && pinned !== S.step && <button className="pdu-follow" onClick={followInspector}>Follow playback</button>}
-        {st.lost && <b className="lostmark"> · Lost on arrival</b>}</div>
+        {st.lost && <b className="lostmark"> · {lostText(st)}</b>}</div>
     </header>
     <div className="pdu-body">
       <div className="pdu-desc">{st.desc}</div>

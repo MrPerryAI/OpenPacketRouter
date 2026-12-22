@@ -127,6 +127,18 @@ function FeaturePanels({n, d}) {
   </>;
 }
 
+/** A hub has no tables: say what it does and list what is plugged in. */
+function HubPanel({S, n}) {
+  const rows = S.spec.links.flatMap(l => [[l[0], l[1]], [l[1], l[0]]]).filter(([end]) => end.startsWith(n.name + ":")).map(([end, peer]) => [end.slice(n.name.length + 1), peer]);
+  return <>
+    <When>A hub reads no addresses. It repeats every frame out of every other port, so all its ports share one collision domain at half duplex. It has no settings and no console.</When>
+    <Section title="Ports" head={["port", "plugged into"]} rows={rows} />
+  </>;
+}
+
+const PortCounters = ({counters}) => <Section title="Port counters" head={["port", "duplex", "collisions", "late collisions", "CRC errors", "runts"]}
+  rows={Object.entries(counters).map(([p, c]) => [p, c.duplex, c.collisions, c.lateCollisions, c.crc, c.runts])} />;
+
 function SwitchPanel({S, n, d}) {
   const left = m => m.stale ? "aged out (waiting for the collector)" : `${Math.max(0, Math.round(((d.aging ? d.aging.hold : 300) - m.age) * 10) / 10)} s`;
   const ports = [...new Set(S.spec.links.flat().filter(r => typeof r === "string" && r.startsWith(n.name + ":")).map(r => r.split(":")[1]))];
@@ -170,7 +182,8 @@ export default function DevicePanel() {
     <button onClick={e => { e.currentTarget.focus(); openDeviceWindow(n.name); }}>Open device</button>
     <When>{when}</When>
     {d.unpowered && <p className="hint">No power. Connect it to a port that supplies power, or plug in its own supply in its Physical tab.</p>}
-    {n.kind === "switch" ? <SwitchPanel S={S} n={n} d={d} /> : <>
+    {d.counters && <PortCounters counters={d.counters} />}
+    {n.kind === "hub" ? <HubPanel S={S} n={n} /> : n.kind === "switch" ? <SwitchPanel S={S} n={n} d={d} /> : <>
       <Section title="Interfaces" head={["iface", "address", "MAC"]} rows={(d.ifaces || []).map(i => [i.name, i.ip, i.mac])} />
       <Section title="Routing table" head={["destination", "via", "iface"]} rows={(S.sim.routes[n.name] || []).map(r => [r.dst, r.via, r.iface])} />
       <Section title="ARP cache" head={["IP", "MAC", "iface"]} rows={(d.arp || []).map(a => [a.ip, a.mac, a.iface])} />
@@ -178,6 +191,6 @@ export default function DevicePanel() {
     </>}
     <FeaturePanels n={n} d={d} />
     <EditForm n={n} spec={S.spec} />
-    <button className="open-console" data-console={n.name} onClick={e => { e.currentTarget.focus(); openConsole(n.name); }}>Open console on {n.name}</button>
+    {n.kind !== "hub" && <button className="open-console" data-console={n.name} onClick={e => { e.currentTarget.focus(); openConsole(n.name); }}>Open console on {n.name}</button>}
   </section>;
 }

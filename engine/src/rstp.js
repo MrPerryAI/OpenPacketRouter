@@ -12,6 +12,7 @@
 // root guard stops a port becoming the root port, so a superior BPDU on it leaves it an alternate (blocked) port until the superior BPDUs stop.
 // Not modeled: MSTP (regions, instances), BPDU filter, restricted TCN, BA assurance.
 
+import {sharedPort} from "./duplex.js";
 import {STP_MAC} from "./stp.js";
 
 const BLOCKING = "blocking", LEARNING = "learning", FORWARDING = "forwarding", DISABLED = "disabled";
@@ -84,7 +85,7 @@ export class Rstp {
     Object.assign(p, {rcvdBpdu: false, rcvdMsg: false, rcvdRSTP: false, rcvdSTP: false, bpdu: null, rcvdTc: false, rcvdTcn: false, rcvdTcAck: false, tcProp: false, tcAck: false,
       proposed: false, proposing: false, agree: false, agreed: false, synced: false, disputed: false, learn: false, forward: false,
       learning: false, forwarding: false, reselect: false, selected: false, updtInfo: false, infoIs: "disabled", rcvdInfo: null, newInfo: false, txCount: 0, fdbFlush: false,
-      sync: true, reRoot: true, operEdge: p.adminEdge, autoEdgeOn: this.autoEdge, mcheck: false, sendRSTP: true, operP2P: true,
+      sync: true, reRoot: true, operEdge: p.adminEdge, autoEdgeOn: this.autoEdge, mcheck: false, sendRSTP: true, operP2P: !sharedPort(this.sw, p.name),
       edgeDelayWhile: MIGRATE, fdWhile: this.maxAge, rrWhile: this.forwardDelay, rbWhile: 0, rcvdInfoWhile: 0, tcWhile: 0, helloWhen: 0, mdelayWhile: MIGRATE});
     p.pim = "DISABLED"; p.prx = "DISCARD"; p.ppm = "CHECKING_RSTP"; p.bdm = p.adminEdge ? "EDGE" : "NOT_EDGE"; p.ptx = "TRANSMIT_INIT"; p.prt = "INIT_PORT"; p.pst = "DISCARDING"; p.tcm = "INACTIVE";
     p.role = "disabled"; p.selectedRole = "disabled"; p.newInfo = true;
@@ -94,7 +95,7 @@ export class Rstp {
   linkChange(name, up) {
     if (!this.started) return;
     const p = this.ports.get(name); if (!p) return;
-    p.portEnabled = up; this._run();
+    p.portEnabled = up; p.operP2P = !sharedPort(this.sw, name); this._run();   // a half-duplex cable is not point-to-point
   }
 
   // ----- timers: one tick a second -----
@@ -142,7 +143,8 @@ export class Rstp {
     const p = this.ports.get(ifname); if (!p || !p.portEnabled) return;
     const b = f.bpdu;
     if (this.bpduGuard[ifname]) { this.sw.log("stp", `BPDU received on guarded port ${ifname}: port err-disabled (bpduguard)`); this.sw.errdisable(ifname, "bpduguard"); return; }
-    if (!b.tcn && cmpId(b.bridge, this.bid) === 0) return;          // our own BPDU back: loop or reflection
+    // our own BPDU back: loop or reflection, unless it came over a shared cable (a hub) from a lower-numbered port, which makes this one a backup port
+    if (!b.tcn && cmpId(b.bridge, this.bid) === 0 && !(sharedPort(this.sw, ifname) && b.port < p.id)) return;
     if (!b.tcn && b.age >= b.maxAge) return;                        // message age reached max age
     p.bpdu = b; p.rcvdBpdu = true; this._run();
   }

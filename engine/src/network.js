@@ -62,6 +62,7 @@ import {TACACS_PORT, tacacsListener} from "./tacacs.js";
 import {Wireless} from "./wireless.js";
 import {phoneClass, PHONE_MODEL} from "./phone.js";
 import {Power} from "./poe.js";
+import {Medium, isHalf, duplexOf} from "./duplex.js";
 
 class Heap {
   constructor() { this.a = []; }
@@ -381,6 +382,18 @@ export class Switch extends Device {
   /** Storm control per port: [{port, broadcast: {rate, burst, passed, dropped}}]. */
   stormControl() { return [...this.storm].map(([port, c]) => ({port, ...(c.broadcast ? {broadcast: {rate: c.broadcast.rateSpec, burst: c.broadcast.burstBytes, passed: c.broadcast.passed, dropped: c.broadcast.dropped}} : {})})); }
   flush() { this.table.clear(); this.seen.clear(); if (this.l3) this.l3.flush(); }
+}
+
+/** A hub or repeater: what arrives on one port is repeated out of every other. No addresses are read, no table is kept and nothing is configured.
+ *  The collision domain its ports share is duplex.js. */
+export class Hub extends Device {
+  constructor(net, name, {ports = []} = {}) { super(net, name, "hub"); for (const p of ports) this.addIface(p.name, {fixed: true, media: p.media}); }
+  addIface(name) { const i = {name, node: this, link: null, fixed: true, mac: null}; this.ifaces[name] = i; return i; }
+  receive(ifname, f) {
+    const ports = Object.keys(this.ifaces).filter(p => p !== ifname && this.ifaces[p].link && this.ifaces[p].link.up !== false);
+    this.log("repeat", `${describe(f)}: a hub reads no addresses, so it repeats the frame out of every other port → ${ports.join(", ") || "nowhere"}`);
+    for (const p of ports) this.send(p, {...f});
+  }
 }
 
 export class IpNode extends Device {
@@ -751,7 +764,7 @@ export class Network {
   }
   constructor() {
     this.nodes = new Map(); this.links = []; this.consoles = []; this.time = 0; this.q = new Heap(); this.seq = 0; this.macN = 0;
-    this.wireless = new Wireless(this);
+    this.wireless = new Wireless(this); this.medium = new Medium(this);
     this.power = new Power(this); this.cut = new Set();
     this.live = 0; this.started = false; this.counters = new Map(); this.trace = []; this.traceLimit = 50000; this.events = 0; this.listeners = new Set(); this.taps = new Set();
   }
@@ -767,6 +780,7 @@ export class Network {
   addSwitch(name, opts) { return this._add(new Switch(this, name, opts)); }
   addRouter(name, opts) { return this._add(new IpNode(this, name, "router", opts)); }
   addHost(name, opts) { return this._add(new IpNode(this, name, "host", opts)); }
+  addHub(name, opts) { return this._add(new Hub(this, name, opts)); }
   addPhone(name, opts) { return this._add(new Phone(this, name, opts)); }   // an IP phone (phone.js): a host with the model IP-PHONE
   addServer(name, opts) { return this._add(new IpNode(this, name, "server", opts)); }
   node(name) { const n = this.nodes.get(name) || this.aliases?.get(name); if (!n) throw new Error(`no device ${name}`); return n; }
@@ -824,7 +838,7 @@ export class Network {
   }
   /** Every cable's state for a front end: [{index, name, a, b, cable, media, up, reason, speed, serial}]. `up` is false for a cut cable and for a
    *  wrong cable (then `reason` says why); `speed` is bits/s when the cable limits it (fiber, serial), else null. */
-  linkStatus() { return this.links.map(l => ({index: l.id, name: l.name, a: `${l.a.node.name}:${l.a.name}`, b: `${l.b.node.name}:${l.b.name}`, cable: l.cable, media: l.media, up: l.up !== false, reason: l.reason ?? ([l.a.node, l.b.node].filter(n => n.unpowered).map(n => `${n.name} has no power`)[0] || null), speed: l.speed, serial: l.serial})); }
+  linkStatus() { return this.links.map(l => ({...(isHalf(l) ? {half: true} : {}), index: l.id, name: l.name, a: `${l.a.node.name}:${l.a.name}`, b: `${l.b.node.name}:${l.b.name}`, cable: l.cable, media: l.media, up: l.up !== false, reason: l.reason ?? ([l.a.node, l.b.node].filter(n => n.unpowered).map(n => `${n.name} has no power`)[0] || null), speed: l.speed, serial: l.serial})); }
 
   _transmit(node, ifname, frame) {
     const i = node.ifaces[ifname]; const l = i.link;
@@ -835,9 +849,12 @@ export class Network {
     }, node.name);   // link.js
     this._wire(node, ifname, frame);
   }
-  _wire(node, ifname, frame) {
+  /** `tx`: the transmission this frame is part of on a half-duplex cable (duplex.js); hubs repeat within the same one. */
+  _wire(node, ifname, frame, tx) {
     const i = node.ifaces[ifname]; const l = i.link;
     if (!l || !l.up) return;
+    if (node.kind === "hub") tx = this.repeating;
+    else if (!tx && isHalf(l)) return this.medium.send(node, ifname, frame);
     const key = `${node.name}:${ifname}>${i.peer.node.name}:${i.peer.name}`;
     this.counters.set(key, (this.counters.get(key) || 0) + 1);
     const peer = i.peer;
@@ -847,15 +864,17 @@ export class Network {
       const channel = node.memberOf.get(ifname);
       if (channel && frame.type !== "lacpdu") node._mirror(node.mirrorOut, channel.name, frame, "sends");
     }
-    if (this.taps) for (const t of this.taps) t(node, ifname, frame);
+    if (this.taps) for (const t of this.taps) t(node, ifname, frame, undefined, tx);
     if (this.dropOnce) {   // the `dropOnce` action: the cable carries the frame, the far end loses it (Linux: an nft ingress rule on the peer's device)
       const r = this.dropOnce.find(x => !x.done && x.cable === `${node.name}:${ifname}`);
       if (r && (frame.type === "ipv4" || frame.proto === "ipv4") && frame.ip.proto === "tcp" && frame.ip.tcp.len > 0 && ++r.seen === r.n) { r.done = true; this.log(i.peer.node.name, "drop-once", `TCP segment ${r.n} with payload from ${r.cable} dropped on arrival`); return; }
     }
     const generation = l.generation;
-    this._after(l.delay, () => {
-      if (l.generation === generation && !peer.node.retired)
-        this._forDevice(peer.node, () => peer.node.receive(peer.name, frame));
+    // A damaged frame is not delivered. A frame cannot arrive before its last bit has left, which matters only on a slow half-duplex cable.
+    this._after(tx && node.kind !== "hub" ? Math.max(l.delay, tx.time) : l.delay, () => {
+      if (tx?.lost || l.generation !== generation || peer.node.retired) return;
+      const before = this.repeating; this.repeating = tx;
+      try { this._forDevice(peer.node, () => peer.node.receive(peer.name, frame)); } finally { this.repeating = before; }
     });
   }
   /** daemon events (protocol timers) don't keep run() going when nothing else is pending. */
@@ -986,7 +1005,7 @@ export class Network {
     for (const n of spec.nodes) {
       const opts = {ifaces: n.ifaces, ipRouting: n.ipRouting, channels: n.channels, gw: n.gw, routes: n.routes || [], services: n.services || {}, ospf: n.ospf, rip: n.rip, bgp: n.bgp, eigrp: n.eigrp, ripng: n.ripng, ospf6: n.ospf6, acl: n.acl, acl6: n.acl6, nat: n.nat, firewall: n.firewall ?? (n.model === "FW" ? {} : null), vrrp: n.vrrp, hsrp: n.hsrp, ifaces6: n.ifaces6, linkLocal6: n.linkLocal6, routes6: n.routes6 || [], gw6: n.gw6, ra: n.ra, slaac: n.slaac, dhcp6: n.dhcp6, dad: n.dad, lldp: n.lldp, forwardLldp: n.forwardLldp, dot1x: n.dot1x && {...n.dot1x, names: {...n.vlanNames, ...Object.fromEntries(Object.entries(n.vlanDb || {}).flatMap(([id, v]) => v.name ? [[id, v.name]] : []))}}, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, vlanDb: n.vlanDb, defaultMode: defaultSwitchportMode(n), cdp: cdpOpts(n), agingTime: n.agingTime, portSecurity: n.portSecurity, errdisable: n.errdisable, stormControl: n.stormControl, dhcpSnooping: n.dhcpSnooping, media: n.media, encapsulation: n.encapsulation, clockRate: n.clockRate, bandwidth: n.bandwidth, nameServer: n.nameServer,
         ports: nodeModelPorts(n).map(x => ({name: x.name, media: mediaOf(n, x.name), bssBlock: n.model === "LAP" && x.media === "wireless"}))};
-      const device = ({switch: () => net.addSwitch(n.name, opts), router: () => net.addRouter(n.name, opts), host: () => n.model === PHONE_MODEL ? net.addPhone(n.name, {...opts, hostname: n.hostname ?? n.name, cdp: n.cdp}) : net.addHost(n.name, opts), server: () => net.addServer(n.name, opts)})[n.kind]();
+      const device = ({switch: () => net.addSwitch(n.name, opts), router: () => net.addRouter(n.name, opts), hub: () => net.addHub(n.name, opts), host: () => n.model === PHONE_MODEL ? net.addPhone(n.name, {...opts, hostname: n.hostname ?? n.name, cdp: n.cdp}) : net.addHost(n.name, opts), server: () => net.addServer(n.name, opts)})[n.kind]();
       attachManagement(device.l3 || device, n.management, n.acl);
       if (n.supplicant) device.supplicant = new Supplicant(device, n.supplicant);
     }
@@ -1005,8 +1024,7 @@ export class Network {
         }
         const speed = Math.min(l.a.ethernet?.speed ?? Infinity, l.b.ethernet?.speed ?? Infinity, linkSpeed(spec, a, b) ?? Infinity);   // the configured speeds and the hardware's rating (models.js)
         l.ethernetSpeed = Number.isFinite(speed) ? speed : 1000;
-        const aDuplex = l.a.ethernet?.duplex ?? "full", bDuplex = l.b.ethernet?.duplex ?? "full";
-        l.duplexMismatch = aDuplex !== bDuplex;
+        l.duplexMismatch = duplexOf(l, l.a) !== duplexOf(l, l.b);
       }
       let dflt = null;   // the speed the cable itself sets (an explicit shape on that end wins; so does a loss model, which takes the one root qdisc)
       if (info.media === "fiber") dflt = {rate: FIBER_SHAPE.rate, make: ref => shape(net, ref, FIBER_SHAPE)};

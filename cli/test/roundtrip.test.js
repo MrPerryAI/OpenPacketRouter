@@ -30,6 +30,11 @@ for (const {file, spec: fixture} of specs) {
     const source = engineBackend(fixture);
     const spec = source.spec();   // a bare hardware model starts with its factory configuration
     for (const node of spec.nodes) {
+      if (node.kind === "hub") {   // no console and no configuration: nothing to print or replay, only the cables to keep
+        assert.deepEqual(Object.keys(node).sort(), ["kind", "model", "name"]);
+        assert.throws(() => createSession(source, node.name, {mode: "priv"}), /is a hub/);
+        continue;
+      }
       const s = createSession(source, node.name, {mode: "priv"});
       const text = s.exec("show running-config").output;
       assert.ok(text.startsWith(`hostname ${node.hostname ?? node.name}`), text);

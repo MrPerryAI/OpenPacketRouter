@@ -3,6 +3,7 @@ import {memo, useEffect, useRef, useState} from "react";
 import {useStore, browse, shown, addLoss, addPdu, addEvent, addressesOf, hasTcpAction, setActionAt,
   startupWait, retryTest, toggleTestFollow, setOnlyTest, isFollowedFrame} from "../store.js";
 import {kindName, pktVar, ms} from "../constants.js";
+import {lostText} from "../pdu.js";
 
 function LossControl({S}) {
   const ends = S.spec ? S.spec.links.flatMap(l => l.slice(0, 2)) : [];
@@ -22,7 +23,7 @@ const PROTOS = [["ping", "Ping (ICMP echo)"], ["udp", "UDP datagram"], ["tcp", "
 
 function useTestEndpoints(S, ipv6) {
   const [src, setSrc] = useState(""), [dstKey, setDst] = useState("");
-  const nodes = S.spec?.nodes.filter(n => n.kind !== "switch" || Object.keys(n.ifaces || {}).length) || [];
+  const nodes = S.spec?.nodes.filter(n => n.kind !== "hub" && (n.kind !== "switch" || Object.keys(n.ifaces || {}).length)) || [];
   const from = nodes.find(n => n.name === src) || nodes[0];
   const targets = nodes.filter(n => n !== from).flatMap(n => addressesOf(n.name, S, from?.name)
     .filter(a => ipv6 || !a.ip.includes(":"))
@@ -172,10 +173,10 @@ const Rows = memo(function Rows({sim, hidden, current, followedTest, onlyTest}) 
     <div className="ev-head" aria-hidden="true"><span>Frame</span><span>Time</span><span>Summary</span></div>
     <ul className="event-rows" role="list">{rows.slice(-EVENT_CAP).map(st => <li key={st.i}><button type="button" className={`event-button ev${st.i === current ? " current" : ""}`} data-step={st.i}
       aria-current={st.i === current ? "step" : undefined}
-      aria-label={`Frame ${st.i + 1}, ${ms(st.t)}, ${kindName(st.kind)}, ${st.from} → ${st.to}: ${st.desc}${st.lost ? ", lost on arrival" : ""}`}
+      aria-label={`Frame ${st.i + 1}, ${ms(st.t)}, ${kindName(st.kind)}, ${st.from} → ${st.to}: ${st.desc}${st.lost ? `, ${lostText(st).toLowerCase()}` : ""}`}
       onClick={() => browse(st.i)}>
       <span>{st.i + 1}</span><span>{ms(st.t)}</span>
-      <span>{isFollowedFrame(view, st) && <TestBadge />}<span className="proto"><i style={{background: pktVar(st.kind)}} />{kindName(st.kind)}</span> {`${st.from} → ${st.to}: ${st.desc}`}{st.lost && " · Lost on arrival"}</span>
+      <span>{isFollowedFrame(view, st) && <TestBadge />}<span className="proto"><i style={{background: pktVar(st.kind)}} />{kindName(st.kind)}</span> {`${st.from} → ${st.to}: ${st.desc}`}{st.lost && ` · ${lostText(st)}`}</span>
     </button></li>)}</ul>
   </>;
 });

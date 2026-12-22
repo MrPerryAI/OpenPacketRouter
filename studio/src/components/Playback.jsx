@@ -6,6 +6,7 @@ import {KINDS, kindName, pktVar, ms} from "../constants.js";
 import PauseNote from "./PauseNote.jsx";
 import {SimControls, SimFilters, SimDock} from "./SimPanel.jsx";
 import {QuickPing, actionSummary} from "./ActionsPanel.jsx";
+import {lostText} from "../pdu.js";
 
 /** Realtime (play the recording at a speed) or Simulation (step event by event). The choice persists. */
 let refocusMode = false;   // the switch is drawn in a different place in each mode, so a keyboard change re-focuses the new copy
@@ -79,7 +80,7 @@ function Reason({S}) {
     <div className="where">{a ? `Action ${st.action + 1}: ${actionSummary(a)} · t = ${ms(st.t - (S.sim.steps[a.first]?.t ?? st.t))}` : `Network activity (no action running) · t = ${st.t.toFixed(3)} s`}</div>
     <button type="button" className="frame" onClick={() => openInspector()}>
       <span className="proto"><i style={{background: pktVar(st.kind)}} />{kindName(st.kind)}</span>{" "}
-      {`${st.from}:${st.fromIf} → ${st.to}${st.toIf ? `:${st.toIf}` : ""}`} · {st.desc}{st.lost && <> · <b className="lostmark">Lost on arrival</b></>}
+      {`${st.from}:${st.fromIf} → ${st.to}${st.toIf ? `:${st.toIf}` : ""}`} · {st.desc}{st.lost && <> · <b className="lostmark">{lostText(st)}</b></>}
     </button>
     {notes.length ? <ul>{notes.map((e, i) => <li key={i} className={e.node === st.from ? "mine" : ""}><span className="who">{e.node}</span> {e.detail}</li>)}</ul>
       : prev && prev.t === st.t && prev.from === st.from ? <ul><li>(same decision as the frame before)</li></ul> : null}

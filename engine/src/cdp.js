@@ -18,6 +18,7 @@
 // `model` runs CDP when the key is absent (as a real router or Catalyst does); one without a model does not, so every scenario written before
 // CDP keeps its frames exactly.
 
+import {duplexOf} from "./duplex.js";
 import {SYS_DESCR} from "./lldp.js";
 
 export const CDP_MAC = "01:00:0c:cc:cc:cc";
@@ -69,9 +70,9 @@ export class Cdp {
   capabilities() { const n = this.node; return n.kind === "router" ? ["router"] : n.l3 ? ["router", "switch"] : ["switch"]; }
   _send(port) {
     if (!this._up(port) || !this._enabled(port)) return;
-    const n = this.node, i = n.ifaces[port], sw = n.kind === "switch";
+    const n = this.node, i = n.ifaces[port], sw = n.kind === "switch", duplex = i.link ? duplexOf(i.link, i) : "full";
     const info = {deviceId: this.hostname, portId: port, platform: this.platform, caps: this.capabilities(), address: this.address(), holdtime: this.holdtime,
-      version: this.version ?? `${SYS_DESCR} ${n.kind}`, ...(sw && n.dtp?.oper(port) === "access" && n.dtp.cfg(port).voice ? {voiceVlan: n.dtp.cfg(port).voice} : {}), ...(sw && n.vlans ? {nativeVlan: n.vcfg(port).pvid, duplex: "full"} : sw ? {duplex: "full"} : {})};
+      version: this.version ?? `${SYS_DESCR} ${n.kind}`, ...(sw && n.dtp?.oper(port) === "access" && n.dtp.cfg(port).voice ? {voiceVlan: n.dtp.cfg(port).voice} : {}), ...(sw && n.vlans ? {nativeVlan: n.vcfg(port).pvid, duplex} : sw ? {duplex} : {})};
     this.counters.out++;
     n.send(port, {type: "cdp", src: i.mac, dst: CDP_MAC, cdp: info});
   }

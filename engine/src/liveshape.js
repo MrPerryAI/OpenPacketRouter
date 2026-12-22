@@ -106,7 +106,7 @@ export function reshape(net, spec, {cut = new Set()} = {}) {
       if (!oldSet.has(name)) continue;   // a new device builds its own ports
       const device = net.node(name);
       if (device.ifaces[p]) { if (device.ifaces[p].link) return {ok: false, reason: `${ref} is already cabled`}; continue; }
-      if (device.kind !== "switch" && !(gains.get(name) || []).includes(p)) return {ok: false, reason: `${ref} does not exist on the running device`};
+      if (device.kind !== "switch" && device.kind !== "hub" && !(gains.get(name) || []).includes(p)) return {ok: false, reason: `${ref} does not exist on the running device`};
     }
   }
   for (const k of removedLinks) {

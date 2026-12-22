@@ -18,6 +18,7 @@
 // While a bridge has the flag, its MAC entries expire after one forward delay instead of the aging time (it
 // does not flush its table; Linux ages entries faster). Config BPDUs leave a port at most once a second (the kernel's hold timer). Per-VLAN trees (PVST+) are in pvst.js, which runs one of these per VLAN.
 
+import {sharedPort} from "./duplex.js";
 export const STP_MAC = "01:80:c2:00:00:00";
 export const BLOCKING = "blocking", LISTENING = "listening", LEARNING = "learning", FORWARDING = "forwarding", DISABLED = "disabled";
 
@@ -245,7 +246,8 @@ export class Stp {
       if (this._isDesignated(p)) { this.sw.log("stp", `TCN on ${ifname}: acknowledging it`); this._topologyChange(); p.tcAck = true; this._transmit(p); }
       return;
     }
-    if (cmpId(b.bridge, this.bid) === 0) { this.sw.log("stp", `BPDU from myself on ${ifname}: loop or reflection, ignored`); return; }
+    // My own BPDU back. On a shared cable (a hub) the port with the lower number wins and the other blocks, as 802.1D says; otherwise it is a reflection.
+    if (cmpId(b.bridge, this.bid) === 0 && !(sharedPort(this.sw, ifname) && b.port < p.id)) { this.sw.log("stp", `BPDU from myself on ${ifname}: loop or reflection, ignored`); return; }
     if (this._supersedes(p, b)) {
       const wasRoot = this.isRoot();
       p.desRoot = b.root; p.desCost = b.cost; p.desBridge = b.bridge; p.desPort = b.port;

@@ -519,6 +519,7 @@ export const SHOWS = {
         speed: live.speed ?? ifc?.["openpacketrouter:ethernet"]?.speed ?? "auto",
         duplex: live.duplex ?? ifc?.["openpacketrouter:ethernet"]?.duplex ?? "auto",
         ...(live.operationalSpeed !== undefined ? {operationalSpeed: live.operationalSpeed, duplexMismatch: live.duplexMismatch} : {}),
+        ...(live.operationalDuplex ? {operationalDuplex: live.operationalDuplex} : {}), ...(live.errors ? {errors: live.errors} : {}),
       });
       if (live.reason) row.reason = live.reason;
       return row;
@@ -528,6 +529,8 @@ export const SHOWS = {
       ...(r.serial ? [`  Serial line, point-to-point: no MAC address, no ARP`] : []),
       ...(r.speed !== undefined ? [`  Speed ${r.speed === "auto" ? "auto" : r.speed + " Mb/s"}, duplex ${r.duplex}${r.operationalSpeed ? ", link rate " + r.operationalSpeed + " Mb/s" : ""}`] : []),
       ...(r.duplexMismatch ? ["  Warning: duplex mismatch with the port at the other end of the cable"] : []),
+      ...(r.operationalDuplex === "half" ? ["  Running at half duplex"] : []),
+      ...(r.errors ? [`  ${r.errors.collisions} collisions, ${r.errors.lateCollisions} late collisions, ${r.errors.crc} CRC errors, ${r.errors.runts} runts${r.errors.excessiveCollisions ? `, ${r.errors.excessiveCollisions} frames dropped after 16 collisions` : ""}`] : []),
       ...(r.mac ? [`  MAC address ${r.mac}`] : []),
       ...(r.frames ? [`  Frames on the cable: ${r.frames.sent} sent, ${r.frames.received} received`] : []),
       ...(r.parent ? [`  802.1Q subinterface of ${r.parent}, VLAN ${r.vlan}`] : r.vlan && !r.vlanMode ? [`  Layer 3 interface for VLAN ${r.vlan}`] : []),

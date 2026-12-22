@@ -55,7 +55,7 @@ YAML too.
 | `version` | Format version. Optional; missing means `1`. Any other number is rejected. |
 | `checks` | Practice checks: a list of `{"type": "ping", "text": "PC1 can reach PC2", "from": "PC1", "to": "10.0.0.2", "hint": "..."}`. The engine ignores them; Studio and `opr-cli FILE --check` run them (kinds and fields: `CHECK_KINDS` in `cli/src/checks.js`). |
 | `name`, `about` | Free text. `name` is echoed in CLI results. |
-| `nodes[]` | Devices. `name` is unique and has no `:`. `kind` is `switch`, `router`, `host` or `server`. |
+| `nodes[]` | Devices. `name` is unique and has no `:`. `kind` is `switch`, `router`, `host`, `server` or `hub` (a hub needs a `model` and takes no other keys, see [Hubs and half duplex](#hubs-and-half-duplex)). |
 | `ifaces` | Routers/hosts/servers: interface name → `"a.b.c.d/len"`, `"dhcp"` for an interface that gets its address from a DHCP server, or `null` for a cabled interface with no address (CLI: `no ip address`). Switch ports are created by `links`. A name like `eth0.10` is an 802.1Q **subinterface** of `eth0` in VLAN 10 (router on a stick): it shares `eth0`'s MAC and cable and sends and receives frames tagged 10; untagged frames stay with `eth0`. Cable the parent (`R:eth0`), never the subinterface; `eth0` needs no address of its own. **Layer 3 switch:** on a VLAN-aware switch, `ifaces` holds SVIs named `vlanN` (`{"vlan10": "10.0.10.1/24"}`): the switch routes between its VLANs, like Linux vlan devices on a `vlan_filtering` bridge. A switch with SVIs may also have `gw` and `routes`, and can be the `src` of an action. |
 | `gw` | Default gateway. Must be on one of the node's subnets. |
 | `routes` | Static routes: `[["10.2.0.0/24", "10.0.0.2"], …]`. The next hop must be on one of the node's subnets. |
@@ -129,7 +129,7 @@ Use names like `eth0` for hosts and routers, and `p1` for switch ports.
 | `vlans.PORT.strictAllowed` | `true` makes the trunk list authoritative for both tagged and native VLAN membership. Older specs with a separate `native` carry the native VLAN implicitly. |
 | `ifaces` (switch ports) | On a Layer 3 switch an `ifaces` key that is a cabled port name (not `vlanN`) is a **routed port** (CLI `no switchport`, then `ip address`; `switchport` returns it): an addressed interface with its own MAC, outside the bridge (no VLAN, STP, learning or flooding on it), cannot also appear in `vlans` or a channel. `acl.bind` may name routed ports and SVIs on a switch. Shut one down by listing it in `blocked`. Validated against Linux (`validate/intervlan`, network `routed`). |
 | `ipRouting` | On switches, `false` disables forwarding between SVIs and routed ports. Omit to enable. The switch still bridges frames and responds at its own SVI addresses. |
-| `ethernet.PORT.speed`, `ethernet.PORT.duplex` | Physical Ethernet port settings for the teaching model. Choose 10, 100 or 1000 Mb/s and `"half"` or `"full"`. Omit a setting for auto. The CLI reports duplex mismatches without simulating collisions. |
+| `ethernet.PORT.speed`, `ethernet.PORT.duplex` | Physical Ethernet port settings for the teaching model. Choose 10, 100 or 1000 Mb/s and `"half"` or `"full"`. Omit a setting for auto. A half-duplex end makes its cable a shared one, so frames can collide, and two ends that disagree cause damaged frames under load (see [Hubs and half duplex](#hubs-and-half-duplex)). |
 
 ## Device management
 
@@ -188,6 +188,9 @@ A node key `"model"` gives a device a real box's fixed set of ports, with indust
 | `PC`, `LAPTOP` | host | `FastEthernet0` copper | false |
 | `SERVER` | server | `GigabitEthernet0` copper | false |
 | `IP-PHONE` | host | `FastEthernet0` (toward the switch) and `FastEthernet1` (the PC behind it), copper | true |
+| `HUB` | hub | `Ethernet0/1-8` copper, 10 Mb/s | false |
+| `HUB-100` | hub | `FastEthernet0/1-8` copper, 100 Mb/s | false |
+| `REPEATER` | hub | `Ethernet0/1-2` copper, 10 Mb/s | false |
 
 - **Switch defaults.** The ports of a switch model are `dynamic auto` when nothing is configured on them (as on a real Catalyst 2960-class switch; one place to change it: `switchportDefault` in `engine/src/models.js`), the model runs CDP unless `cdp` is false, and a factory-fresh one starts with an explicit VLAN database (`"vlanDb": {}`: VLAN 1 and 1002-1005 only; `switchport access vlan N` and `switchport voice vlan N` create the VLAN they name, as a real switch does). A switch without a model keeps static access ports in VLAN 1, no DTP and no CDP unless asked, which is what the Linux-validated scenarios need.
 - **IP phone (`"model": "IP-PHONE"`, teaching model, `engine/src/phone.js`).** A desk IP phone with an internal three-port switch: uplink `FastEthernet0`, PC port `FastEthernet1`, and the phone itself. The PC's frames pass through untouched and untagged. The phone's own frames go out the uplink tagged with its **voice VLAN**, which it learns from the switch's CDP (a switch access port with `voice` advertises it; before it has learned one the phone is untagged, and after 5 s without one it asks for an address untagged). It gets its address by DHCP (the engine's DHCP client) on the subinterface `FastEthernet0.<vlan>`, sends CDP itself (capabilities host and phone, so `show cdp neighbors` on the switch lists it) and drops frames tagged with any other VLAN. It takes no `ifaces` (the address is always DHCP; the spec check refuses them). **It registers no calls: it models the network side only** (no SIP or call setup). No Linux equivalent, so not validated against Linux. Console: `show phone`. Lab: `examples/voice-vlan`.
@@ -199,6 +202,19 @@ A node key `"model"` gives a device a real box's fixed set of ports, with indust
 - **Speed.** The ports' rated speed (Fast Ethernet 100, Gigabit 1000 Mbit/s) is shown by the CLI (`show interfaces status`: the slower end of a link) and the Studio; the engine does not limit a copper link to it (fiber does run at 1 Gbit/s, see above). Serial speed is the clock rate.
 - **CLI.** `model` is fixed hardware, not configuration, so it has no command (and `cli/test/roundtrip.test.js` replays a model device onto a blank device of the same model). `show running-config` names it in a comment line (`! hardware model S24 (fixed ports; not a command)`), leaves out the empty blocks of ports nobody configured, and prints `mdix auto` / `no mdix auto` only when the device differs from its model's default. The CLI accepts `fa0/1`, `Gi0/1`, `g1/0/24`, `s0/1/0` for the full names, and `interface range fa0/1 - 12`; `show interfaces status` lists every port.
 - **Not covered:** Linux validators and the Linux/FRR/OpenWrt renderers do not support model port names (they contain `/`; Linux interface names cannot).
+
+## Hubs and half duplex
+
+**Teaching model (`engine/src/duplex.js`).** A node of kind `hub` repeats every frame out of every other port. It has no addresses, MAC table, settings or console, and it needs a `model`. A cable with a hub on it, or with an end set to `duplex: "half"`, is half duplex; a port left on auto opposite a hub comes up half duplex.
+
+- Only half-duplex cables take time to carry a frame (its length at the port's speed). Everything else behaves as before.
+- All ports of one hub, and the cables to them, are one collision domain. A station that hears another one waits. Two that start within the same 512 bit times collide, send a jam signal, back off and try again, up to 16 times. The backoff is worked out from the MAC address and attempt number, so a run repeats exactly.
+- A collision seen after the first 512 bit times is a late collision: the frame is not sent again.
+- When the ends of a cable disagree, the full-duplex end sends without listening. The half-duplex end counts collisions and late collisions, the full-duplex end counts CRC errors and runts, and frames are lost. A single ping still works.
+- `show interfaces` names half duplex and prints the counts; `clear counters` resets them.
+- Hubs joined in a loop repeat a frame forever. Spanning tree on a switch with two ports into one hub blocks the higher port.
+
+Linux has no half duplex or collisions, so none of those are compared with it. Forwarding through a hub is compared with a Linux bridge that forgets every address at once (`validate/hub`).
 
 ## Wireless
 

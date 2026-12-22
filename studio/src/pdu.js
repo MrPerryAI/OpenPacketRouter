@@ -45,7 +45,7 @@ export function decodeStep(st, spec) {
       ...(f.payload ? decodeStep({...st, frame: f.payload}, spec).filter(layer => layer.layer > 2) : []),
     ];
   }
-  const l1 = [["Sent on", `${st.from}:${st.fromIf}`], st.lost ? ["Lost on arrival at", `${st.to}:${st.toIf} (the frame never reached it)`] : ["Received on", `${st.to}:${st.toIf}`], ["Cable", link ? `${link[0]} — ${link[1]}` : `cable ${st.link}`],
+  const l1 = [["Sent on", `${st.from}:${st.fromIf}`], st.collided ? ["Damaged by a collision", `${st.to}:${st.toIf} gets no usable frame`] : st.lost ? ["Lost on arrival at", `${st.to}:${st.toIf} (the frame never reached it)`] : ["Received on", `${st.to}:${st.toIf}`], ["Cable", link ? `${link[0]} — ${link[1]}` : `cable ${st.link}`],
     ["Propagation delay", link ? `${link[2] ?? 1} ms` : `${((st.arrive - st.t) * 1000).toFixed(1)} ms`]];
   if (link && link[3]) l1.push(["Link shaping", flatText(link[3])]);
   out.push({layer: 1, id: "l1", title: "Layer 1 · Cable and port", rows: l1});
@@ -134,3 +134,6 @@ export function decisions(sim, i) {
   const st = sim.steps[i], a = sim.actions[st.action], next = sim.steps[i + 1];
   return st.notes.concat(a && (!next || next.action !== st.action) ? a.tail : []);
 }
+
+/** The mark on a frame that did not arrive whole. */
+export const lostText = st => st.collided ? "Lost in a collision" : "Lost on arrival";

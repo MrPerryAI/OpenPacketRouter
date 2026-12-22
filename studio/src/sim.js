@@ -7,6 +7,7 @@
 
 import {loadSpec, validateActions, SpecError, ACTIONS} from "../../engine/src/spec.js";
 import {stormAnalysis} from "../../engine/src/storm.js";
+import {isHalf, duplexOf} from "../../engine/src/duplex.js";
 import {describeRadius} from "../../engine/src/radius.js";
 import {describeEapol} from "../../engine/src/dot1x.js";
 import {describeTacacs} from "../../engine/src/tacacs.js";
@@ -181,18 +182,30 @@ export function countAclHits(net) {
   }
 }
 
+/** Collision and frame error counts of the ports of one device that share a half-duplex cable: {port: {...}}, or nothing. */
+function portCounters(n) {
+  const rows = Object.values(n.ifaces).filter(i => i.link?.a && (i.errors || isHalf(i.link)))
+    .map(i => [i.name, {duplex: duplexOf(i.link, i), collisions: 0, lateCollisions: 0, excessiveCollisions: 0, crc: 0, runts: 0, ...i.errors}]);
+  return rows.length ? {counters: Object.fromEntries(rows)} : {};
+}
+
+/** A frame that collides before it arrives is marked lost on its step. */
+export const markCollided = (net, step, tx) => tx.onLost.push(() => { if (net.time < step.arrive) { step.lost = true; step.collided = true; } });
+
 /** Plain copy of every device's tables (what the side panels show). */
 export function snapshotDevices(net) {
   const out = {};
   for (const n of net.nodes.values()) {
+    if (n.kind === "hub") { out[n.name] = {}; continue; }   // a hub keeps no tables
     if (n.kind === "switch") {
       const mac = n.macTable().map(({vlan, mac: m, port, age, stale}) => ({vlan, mac: m, port, age, stale}));
-      out[n.name] = {mac, stp: n.stp && n.stp.started ? n.stp.describe() : null, aging: {time: n.agingTime, hold: n.holdTime()},
+      out[n.name] = {...portCounters(n), mac, stp: n.stp && n.stp.started ? n.stp.describe() : null, aging: {time: n.agingTime, hold: n.holdTime()},
         channels: [...n.channels.values()].map(c => c.describe()), snooping: n.dhcpSnoopingState ? n.dhcpSnoopingState() : null,
         ...(net.power.describe(n.name) ? {poe: net.power.describe(n.name)} : {}),
         ...(n.portSec.size ? {secure: n.portSecurity()} : {})};   // port security: which ports it shut down (the front panel's err-disabled light)
     } else {
       out[n.name] = {
+        ...portCounters(n),
         arp: [...n.arp].map(([ip, e]) => ({ip, mac: e.mac, iface: e.iface})),
         leases: n.dhcpLeases ? [...n.dhcpLeases].map(([mac, ip]) => ({mac, ip})) : [],
         ifaces: Object.values(n.ifaces).map(i => ({name: i.name, ip: i.ip ? `${i.ip}/${i.prefix}` : i.dhcp ? "dhcp (none yet)" : "", mac: i.mac, ...(i.dhcp ? {dhcp: dhcpClientInfo(n).find(c => c.iface === i.name) ?? null} : {})})),
@@ -247,7 +260,7 @@ export function cliSnapshot(net, spec) {
 
 /** Routing table of an IP node: connected subnets, then static routes (the default route last). */
 export function routingTable(node) {
-  if (node.kind === "switch") return [];
+  if (node.kind === "switch" || node.kind === "hub") return [];
   const rows = [];
   for (const i of Object.values(node.ifaces)) if (i.ip) rows.push({dst: `${intToIp(i.net)}/${i.prefix}`, via: "connected", iface: i.name});
   for (const r of node.routes) {
@@ -297,13 +310,14 @@ export function simulate(spec, actions, {cut = [], maxSteps = MAX_STEPS} = {}) {
   dhcpWarmup(net);
   const steps = [], tcpState = new Map(), httpConns = new Set(); let traceAt = 0, current = 0, truncated = false;
   const notes = () => { const n = net.trace.slice(traceAt); traceAt = net.trace.length; return n; };
-  net.taps = new Set([(node, ifname, f, air) => {
+  net.taps = new Set([(node, ifname, f, air, tx) => {
     if (steps.length >= maxSteps) { truncated = true; return; }
     const i = node.ifaces[ifname], peer = air ? air.peer : i.peer;
     steps.push({i: steps.length, action: current, t: net.time, arrive: net.time + (air?.delay ?? i.link.delay), link: i.link?.id,
       from: node.name, fromIf: ifname, to: peer?.node.name ?? `Channel ${f.wifi.channel}`, toIf: peer?.name ?? "", desc: (node.mirrorDest?.has(ifname) ? "Monitor copy · " : "") + describeFrame(f) + tcpRecovery(tcpState, f, `${node.name}/${ifname}`), kind: httpAware(f, httpConns),
       vlan: f.vlan, notes: notes(), state: snapshotDevices(net), cli: cliSnapshot(net, spec),
       /* === map visuals === */ frame: cloneFrame(f)});   // tables as they are when the frame leaves
+    if (tx) markCollided(net, steps.at(-1), tx);
   }]);
   const origLog = net.log.bind(net);   // the frame a `dropOnce` loses was just recorded: mark it
   net.log = (node, event, detail) => { if (event === "drop-once" && steps.length) steps[steps.length - 1].lost = true; origLog(node, event, detail); };

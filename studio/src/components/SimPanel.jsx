@@ -4,6 +4,7 @@ import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {useStore, stop, browse, shown, togglePlay, stepForward, stepBack, toStart, setFilter, setAllFilters, jumpToKind, setSimInterval, inspectStep, fastForward, isFollowedFrame} from "../store.js";
 import {KINDS, kindName, pktVar} from "../constants.js";
 import {TestBadge, actionSummary} from "./ActionsPanel.jsx";
+import {lostText} from "../pdu.js";
 
 const ROW = 28;   // px: every table row (frame or group header) has this height, which is what makes the list cheap to virtualize
 const rowKey = it => it.head ? it.key : String(it.i);
@@ -180,15 +181,15 @@ function EventTable({S}) {
           const protocol = <span className="proto"><i style={{background: pktVar(st.kind)}} />{st.desc.startsWith("Monitor copy") ? "Copy · " : ""}{kindName(st.kind)}</span>;
           return <div key={it.i} className={`sim-row sim-ev${on ? " current" : ""}${st.lost ? " lost" : ""}`} role="row" aria-rowindex={index + 2} data-step={it.i} style={{top: y}} title={st.desc}>
             <span role="cell" className="num"><button type="button" className="event-button frame-jump" {...buttonProps(it, index)}
-              aria-current={on ? "step" : undefined} aria-label={`Frame ${it.i + 1}, ${kindName(st.kind)}, ${st.from} → ${st.to}: ${st.desc}${st.lost ? ", lost on arrival" : ""}`}
+              aria-current={on ? "step" : undefined} aria-label={`Frame ${it.i + 1}, ${kindName(st.kind)}, ${st.from} → ${st.to}: ${st.desc}${st.lost ? `, ${lostText(st).toLowerCase()}` : ""}`}
               onClick={() => browse(it.i)}>{it.i + 1}</button></span><span role="cell" className="num">{relMs(it.t0, st)}</span>
             {view.compact ? <span role="cell" className="compact-summary">
               <span>{st.from} → {st.to}</span>
-              <span>{protocol}{isFollowedFrame(S, st) && <TestBadge />}{st.lost && <b className="lostmark"> · Lost on arrival</b>}</span>
+              <span>{protocol}{isFollowedFrame(S, st) && <TestBadge />}{st.lost && <b className="lostmark"> · {lostText(st)}</b>}</span>
             </span> : <>
               <span role="cell" className="dev">{st.from} <small>{st.fromIf}</small></span><span role="cell" className="dev">{st.to} <small>{st.toIf}</small></span>
               <span role="cell">{protocol}</span>
-              <span role="cell" className="sum">{isFollowedFrame(S, st) && <TestBadge />}{st.desc}{st.lost && <b className="lostmark"> · Lost on arrival</b>}</span>
+              <span role="cell" className="sum">{isFollowedFrame(S, st) && <TestBadge />}{st.desc}{st.lost && <b className="lostmark"> · {lostText(st)}</b>}</span>
             </>}
           </div>;
         })}
@@ -214,7 +215,7 @@ function StepDetail({S}) {
     </div>
     <div className="sd-sec"><h4>Out</h4>
       <p className="out">{st.kind === "802.11" ? "Wireless frame" : "Frame on cable"} <b>{st.from}</b>:{st.fromIf} → <b>{st.to}</b>{st.toIf ? `:${st.toIf}` : ""}{st.vlan ? ` (VLAN ${st.vlan})` : ""}</p>
-      <p className="desc">{st.desc}{st.lost && <b className="lostmark"> · Lost on arrival</b>}</p>
+      <p className="desc">{st.desc}{st.lost && <b className="lostmark"> · {lostText(st)}</b>}</p>
     </div>
   </div>;
 }

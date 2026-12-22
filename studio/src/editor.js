@@ -7,7 +7,7 @@ import {POWERED} from "../../engine/src/poe.js";
 import {resolveHomePort, isHomeRouter, homeRouterParts} from "./homeRouter.js";
 
 const clone = x => JSON.parse(JSON.stringify(x));
-const PREFIX = {switch: "SW", router: "R", host: "PC", server: "SRV"};
+const PREFIX = {switch: "SW", router: "R", host: "PC", server: "SRV", hub: "HUB"};
 const MODEL_PREFIX = {LAPTOP: "LT", WLAPTOP: "LT", AP: "AP", LAP: "LAP", WLC: "WLC", "IP-PHONE": "PH"};
 
 /** A node name not used yet: SW1, SW2, … (a laptop model gets LT1, LT2, …) */

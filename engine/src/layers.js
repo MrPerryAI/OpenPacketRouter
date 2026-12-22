@@ -54,7 +54,7 @@ function l4Lines(i, side) {
 }
 
 /** Layer-by-layer processing of one frame at its sender (`out`) and at its receiver (`in`). */
-export function processing(f, {from = "?", to = "?", fromKind = "host", toKind = "host", lost = false, fromIf = "", toIf = ""} = {}) {
+export function processing(f, {from = "?", to = "?", fromKind = "host", toKind = "host", lost = false, collided = false, toMac, fromIf = "", toIf = ""} = {}) {
   if (f?.type === "802.11") {
     return {out: [L(1, "Layer 1 · Physical", [`${from} transmits on channel ${f.wifi.channel}.`]),
       L(2, "Layer 2 · Data link", [f.wifi.summary])],
@@ -65,6 +65,8 @@ export function processing(f, {from = "?", to = "?", fromKind = "host", toKind =
   const eth = f && f.type !== "hdlc" && f.type !== "ppp";
   const kindName = k => ({switch: "switch", router: "router", host: "host", server: "server"})[k] || "device";
 
+  if (fromKind === "hub") out.push(L(1, "Layer 1 · Physical", ["A hub repeats the signal out of every other port. It reads no addresses and keeps no table, so it cannot choose a port."]));
+  else {
   // ---------------- sender
   out.push(L(1, "Layer 1 · Physical", [`${from} turns the frame into a signal on ${fromIf || "its port"}.`, "The link is up, so the signal travels the cable to the far end."]));
   if (!f) { return {out, in: inn}; }
@@ -98,9 +100,21 @@ export function processing(f, {from = "?", to = "?", fromKind = "host", toKind =
     out.push(L(3, "Layer 3 · Network", [`IPv6 ${f.ip6.src} → ${f.ip6.dst}, hop limit ${f.ip6.hl}.`]));
   }
 
+  }
+  if (!f) return {out, in: inn};
+
   // ---------------- receiver
+  if (toKind === "hub") {
+    inn.push(L(1, "Layer 1 · Physical", collided ? ["The frame collided with another one, so only a damaged signal arrives."] : [`${to} receives the signal on ${toIf || "its port"} and passes it on to every other port. It reads nothing in the frame.`]));
+    return {out, in: inn};
+  }
+  if (collided) { inn.push(L(1, "Layer 1 · Physical", [`Another device sent at the same time: the signals mixed, and ${to} gets no usable frame.`])); return {out, in: inn}; }
   inn.push(L(1, "Layer 1 · Physical", lost ? [`The frame was lost on the cable before it reached ${to}.`] : [`${to} receives the signal on ${toIf || "its port"} and rebuilds the frame.`]));
   if (lost) return {out, in: inn};
+  if (toKind !== "switch" && toMac && eth && f.dst !== BCAST && !isMulticast(f.dst) && f.dst.toLowerCase() !== toMac.toLowerCase()) {
+    inn.push(L(2, "Layer 2 · Data link", [`The destination ${f.dst} is not this card's address (${toMac}), so the card drops the frame. A capture on ${to} would still record it.`]));
+    return {out, in: inn};
+  }
   if (f.type === "bpdu") {
     inn.push(L(2, "Layer 2 · Data link", [toKind === "switch" ? "The switch recognises the spanning-tree group address and passes the BPDU to its spanning-tree process: it compares the root and cost with what it has and may change a port role." : "A host does not run spanning tree: the frame is ignored."]));
   } else if (f.type === "eapol") {
