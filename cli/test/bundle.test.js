@@ -100,3 +100,11 @@ test("a structural change restarts a switch with a bundle without crashing", () 
   a("wait 60","conf t","int po1","lacp rate fast","end","show etherchannel summary");
   assert.match(a("wait 60","show etherchannel summary"),/Po1\(SU\).*fast/);
 });
+test("a running configuration that mirrors a port-channel can be pasted into a new switch", () => {
+  const [a,b] = pair();
+  a(...group, "conf t", "monitor session 1 source interface po1 both", "monitor session 1 destination interface fa0/2", "end");
+  const run = a("show running-config");
+  assert.ok(run.indexOf("monitor session 1") > run.lastIndexOf("\ninterface "), "after the interfaces");
+  b("conf t", ...run.split("\n").map(l => l.trim()).filter(l => l && !l.startsWith("!") && l !== "end" && !l.startsWith("hostname")), "end");
+  assert.match(b("show running-config"), /monitor session 1 source interface Po1 both/);
+});

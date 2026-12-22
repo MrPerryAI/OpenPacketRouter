@@ -885,7 +885,7 @@ export class Network {
     for (const unit of [next.stp, next.guard, next.dtp, next.cdp, next.ospf, next.bgp, next.eigrp, next.rip, next.ripng, next.vrrp, next.hsrp, next.lldp, ...(next.channels?.values() || [])])
       if (unit) unit.net = this;
     for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent)
-      iface.mac = (old.ifaces[iface.name]?.bssBlock === iface.bssBlock && old.ifaces[iface.name]?.mac) || this._mac(iface.bssBlock);
+      iface.mac = (old.ifaces[iface.name]?.bssBlock === iface.bssBlock && (old.ifaces[iface.name]?.ownMac || old.ifaces[iface.name]?.mac)) || this._mac(iface.bssBlock);
     for (const iface of Object.values(next.ifaces)) if (iface.parent) iface.mac = next.ifaces[iface.parent].mac;
     for (const ch of next.channels?.values() || []) ch.adoptMac();
     if (next.stp && !config.stp.mac) next.stp.mac = old.stp && !running.stp.mac ? old.stp.mac : this._mac();

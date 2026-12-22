@@ -38,11 +38,6 @@ export function configLines(model, {kind, ports}) {
 
   if (sw && M.fdb(model)["mac-aging-time"] !== undefined) out.push(`mac address-table aging-time ${M.fdb(model)["mac-aging-time"]}`, "!");
   if (sw && M.services(model).forwardLldp) out.push("lldp forward", "!");
-  if (sw) for (const [n, s] of Object.entries(M.monitor(model, false))) {
-    if (s.destination) out.push(`monitor session ${n} destination interface ${s.destination}`);
-    for (const [p, d] of Object.entries(s.sources)) out.push(`monitor session ${n} source interface ${p} ${d}`);
-    out.push("!");
-  }
   {   // a hardware model (engine/src/models.js) is fixed: a comment names it; its own autoMdix default is not a setting, a different choice is
     const hw = M.services(model).hardware, mdix = !!M.services(model).autoMdix;
     if (hw) out.splice(1, 0, `! hardware model ${hw.model} (fixed ports; not a command)`);
@@ -390,6 +385,12 @@ export function configLines(model, {kind, ports}) {
   }
   if (s.ntp) out.push(`service ntp ${s.ntp}`, "!");
   if (s.syslog) out.push("service syslog", "!");
+  // after the interfaces: a session may name a port-channel, which has to exist first
+  if (sw) for (const [n, s] of Object.entries(M.monitor(model, false))) {
+    if (s.destination) out.push(`monitor session ${n} destination interface ${s.destination}`);
+    for (const [p, d] of Object.entries(s.sources)) out.push(`monitor session ${n} source interface ${p} ${d}`);
+    out.push("!");
+  }
   out.push(...managementLineSections(model), "end");
   return out;
 }

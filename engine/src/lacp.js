@@ -50,10 +50,11 @@ export class Channel {
     Object.defineProperty(this.iface, "link", {get: () => this.distributing().length ? {up: true, delay: 0} : null, enumerable: true});
     sw.ifaces[name] = this.iface;
   }
-  /** Like a bond, every member uses the first member's MAC (again after a restart has handed out the ports' addresses). */
+  /** Like a bond, every member uses the first member's MAC (again after a restart has handed out the ports' addresses).
+   *  `ownMac` keeps the port's address for when it leaves: two bundles with one address look like one to the neighbor. */
   adoptMac() {
     this.mac = this.sw.ifaces[this.members[0].name].mac;
-    for (const m of this.members) this.sw.ifaces[m.name].mac = this.mac;
+    for (const m of this.members) { const i = this.sw.ifaces[m.name]; i.ownMac = i.mac; i.mac = this.mac; }
     this.iface.mac = this.mac;
   }
   /** Members that are collecting and distributing, in port order. */
