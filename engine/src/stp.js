@@ -69,7 +69,7 @@ export class Stp {
   renumber() {
     const order = this.sw.bridgePorts();
     for (const p of this.ports.values()) {
-      const no = this.sw.portNumber ? this.sw.portNumber(p.name) : order.indexOf(p.name) + 1, mine = this._isDesignated(p);
+      const no = this.sw.portNumber ? this.sw.portNumber(p.name) : order.indexOf(p.name) + 1, mine = !!p.desBridge && this._isDesignated(p);   // a port that was never up holds nothing yet
       p.id += no - p.no; p.no = no;
       if (mine) p.desPort = p.id;
     }
@@ -111,6 +111,7 @@ export class Stp {
     this.sw.log("stp", `port ${p.name}: ${p.state} → ${state}`);
     p.state = state;
     if (state === DISABLED) this.sw.flushPort(p.name);    // Linux deletes a port's learned entries only when the port goes down
+    this.sw.syncSvis?.();
   }
 
   // ----- topology changes (802.1D 8.6.14, the kernel's br_topology_change_detection) -----

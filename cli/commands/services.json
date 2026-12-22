@@ -15,9 +15,9 @@
     {"modes": ["config"], "kinds": ["router", "host", "server"], "syntax": "no ip host NAME", "args": {"NAME": "word"}, "handler": "dns.no-host",
      "help": {"host": "Forget a name"}},
 
-    {"modes": ["config"], "kinds": ["router", "host", "server"], "syntax": "ip dhcp pool NAME", "args": {"NAME": "word"}, "handler": "dhcp.pool", "enter": "config-dhcp",
+    {"modes": ["config"], "kinds": ["router", "switch", "host", "server"], "layer3": true, "syntax": "ip dhcp pool NAME", "args": {"NAME": "word"}, "handler": "dhcp.pool", "enter": "config-dhcp",
      "help": {"dhcp": "DHCP server", "pool": "Create or change a pool of addresses to hand out (the first pool serves this device's own network)", "NAME": "Pool name"}},
-    {"modes": ["config"], "kinds": ["router", "host", "server"], "syntax": "no ip dhcp pool NAME", "args": {"NAME": "word"}, "handler": "dhcp.no-pool",
+    {"modes": ["config"], "kinds": ["router", "switch", "host", "server"], "layer3": true, "syntax": "no ip dhcp pool NAME", "args": {"NAME": "word"}, "handler": "dhcp.no-pool",
      "help": {"pool": "Delete a pool"}},
     {"modes": ["config-dhcp"], "syntax": "range FIRST LAST", "args": {"FIRST": "ipv4-address", "LAST": "ipv4-address"}, "handler": "dhcp.range",
      "help": {"range": "Addresses to hand out", "FIRST": "First address", "LAST": "Last address"}},
@@ -74,7 +74,7 @@
     {"modes": ["config"], "kinds": ["router", "host", "server"], "syntax": "no service tcp-dialog PORT", "args": {"PORT": "port"}, "handler": "tcp.no-echo",
      "help": {"service": "Stop a program", "tcp-dialog": "Stop the TCP dialog service on a port"}},
 
-    {"modes": ["priv"], "kinds": ["router", "host", "server"], "syntax": "clear ip dhcp binding TARGET", "args": {"TARGET": "dhcp-target"}, "handler": "tools.dhcp-clear",
+    {"modes": ["priv"], "kinds": ["router", "switch", "host", "server"], "layer3": true, "syntax": "clear ip dhcp binding TARGET", "args": {"TARGET": "dhcp-target"}, "handler": "tools.dhcp-clear",
      "help": {"clear": "Reset a table", "ip": "IPv4", "dhcp": "DHCP server", "binding": "Forget what this server has handed out (clients keep their address until they renew)", "TARGET": "* for every binding, or one address"}},
     {"modes": ["config-dhcp"], "syntax": "no network", "handler": "undo.dhcp-network", "help": {"no": "Undo a setting", "network": "Remove the pool's address range"}},
     {"modes": ["config-dhcp"], "syntax": "no range", "handler": "undo.dhcp-network", "help": {"no": "Undo a setting", "range": "Remove the pool's address range"}},

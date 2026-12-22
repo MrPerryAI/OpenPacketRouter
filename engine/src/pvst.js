@@ -36,6 +36,7 @@ class VlanView {
   portCostFor(name, def) { return this.sw.portCostFor(name, def); }
   log(event, detail) { this.sw.log(event, `VLAN ${this.vid}: ${detail}`); }
   flushPort(name) { this.sw.flushPort(name, this.vid); }
+  syncSvis() { this.sw.syncSvis(); }
   errdisable(port, cause) { this.sw.errdisable(port, cause); }
   send(name, frame) {
     const untagged = !this.sw.vlans || this.sw.vcfg(name).untagged.has(this.vid);

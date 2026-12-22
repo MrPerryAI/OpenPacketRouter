@@ -55,7 +55,10 @@ export const portNames = (spec, name) => {
     ...spec.links.flatMap(l => l.slice(0, 2)).filter(e => e.startsWith(name + ":")).map(e => e.slice(name.length + 1)),
     ...Object.keys(isObj(n.channels) ? n.channels : {})])];
 };
-const resolvePort = (spec, name, word) => models.resolvePortName(portNames(spec, name), word);
+const resolvePort = (spec, name, word) => {
+  const vlan = nodeOf(spec, name)?.kind === "switch" && /^vlan ?(\d{1,4})$/i.exec(String(word).trim());   // a VLAN interface is there once someone creates it
+  return vlan && +vlan[1] >= 1 && +vlan[1] <= 4094 ? `vlan${+vlan[1]}` : models.resolvePortName(portNames(spec, name), word);
+};
 const hasIp = n => !["switch", "hub"].includes(n.kind) || Object.keys(n.ifaces || {}).length || Object.keys(n.ifaces6 || {}).length;
 const vlanList = value => {
   const parts = String(value).split(",").map(x => x.trim());
@@ -348,7 +351,7 @@ const TESTS = {
       const block = lines.filter(l => {
         if (/^\s/.test(l.line)) return inside;
         // Remote lines 0 to 4 are among lines 0 to 15.
-        inside = l.text === one || l.text.replace(/ /g, "") === one.replace(/ /g, "") || one === "line vty 0 4" && l.text === "line vty 0 15";
+        inside = l.text === one || l.text.replace(/ /g, "") === one.replace(/ /g, "") || one === "line vty 0 4" && l.text === "line vty 0 15" || one === "router ospf" && /^router ospf \d+$/.test(l.text);
         found ||= inside;
         return false;
       });

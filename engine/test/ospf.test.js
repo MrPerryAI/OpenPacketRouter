@@ -378,3 +378,11 @@ test("a router that reloads while it is cut off from the backbone lets its old s
   const o = net.node("R4").ospf;
   assert.deepEqual([...o.lsdb.values()].filter(l => l.type === 3 && l.adv === o.routerId() && !l.maxAge && !l.tRefresh && net.time - l.t0 + l.age0 >= 3600), []);
 });
+
+test("a reloaded ABR that is cut off for longer than the refresh time still refreshes its summaries once the backbone is back", () => {
+  const net = Network.fromSpec(load("ospf-areas"));
+  at(net, 60); net.setLink("R4:eth0", false); at(net, 105); net.reload("R4"); at(net, 2105); net.setLink("R4:eth0", true); at(net, 2300);
+  const routes = () => net.node("R3").ospf.describe().map(r => r.network).sort(), before = routes();
+  assert.ok(before.includes("10.45.0.0/24"));
+  at(net, 6700); assert.deepEqual(routes(), before);
+});

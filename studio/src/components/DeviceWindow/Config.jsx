@@ -4,6 +4,7 @@ import {protocolOn, route6Command} from "../../editor.js";
 import {PortPower} from "./Power.jsx";
 import {PortAuth, SwitchAuth} from "./Dot1x.jsx";
 import {poePorts} from "../../../../engine/src/poe.js";
+import {isLayer2} from "../../../../engine/src/models.js";
 
 /** A control the student cannot use right now says why, in words next to it (and as its tooltip). */
 export const Why = ({children}) => children ? <span className="why-off" role="note">{children}</span> : null;
@@ -65,11 +66,13 @@ function Interface({n, p, run}) {
   return <>
     {Object.values(n.monitor || {}).some(s => s.destination === p.name) && <p>Monitor destination. Incoming traffic is discarded.</p>}
     {switched ? <><SwitchPort key={"vlan" + p.name + JSON.stringify(n.vlans?.[p.name])} n={n} p={p} run={run}/>
-      {!n.vlans?.[p.name]?.trunk && !Object.values(n.channels || {}).some(c => c.ports.includes(p.name)) && !/^Po\d+$/.test(p.name) && <PortAuth key={"auth" + p.name + JSON.stringify(n.dot1x?.ports?.[p.name])} n={n} port={p.name} run={run}/>}</> : <>
+      {!n.vlans?.[p.name]?.trunk && !Object.values(n.channels || {}).some(c => c.ports.includes(p.name)) && !/^Po\d+$/.test(p.name) && <PortAuth key={"auth" + p.name + JSON.stringify(n.dot1x?.ports?.[p.name])} n={n} port={p.name} run={run}/>}
+      {!isLayer2(n) && <Field label="Routed port: IPv4 address / prefix" placeholder="10.0.0.1/30" action="Make routed" apply={v => v && change("no switchport", "ip address " + v)}/>}</> : <>
       <Field label="IPv4 address / prefix" value={n.ifaces?.[p.name]} placeholder="10.0.0.1/24, or dhcp" apply={v => change(v ? "ip address " + v : "no ip address")}/>
       {n.kind !== "switch" ? <Field label="IPv6 address / prefix" value={n.ifaces6?.[p.name]} placeholder="2001:db8:1::1/64" action="Apply IPv6" apply={v => change(v ? "ipv6 address " + v : "no ipv6 address")}
         extra={n.ifaces6?.[p.name] ? <button type="button" onClick={() => change("no ipv6 address")}>Remove</button> : null}/>
-        : <p className="dw-note">IPv6 addresses cannot be set on a switch's VLAN interfaces here.</p>}</>}
+        : <p className="dw-note">IPv6 addresses cannot be set on a switch's interfaces here.</p>}
+      {n.kind === "switch" && !/^vlan\d+$/.test(p.name) && <div className="dw-setting"><span>Routed port</span><button onClick={() => change("switchport")}>Make it a switch port</button></div>}</>}
     {poePorts(n.model).includes(p.name) && <PortPower key={"poe:" + p.name + JSON.stringify(n.poe?.[p.name])} n={n} port={p.name} run={run}/>}
     <div className="dw-setting"><span>Administrative state{shutdown ? " (shut down)" : ""}</span>
       <button disabled={!!shutOff} title={shutOff || undefined} onClick={() => change(shutdown ? "no shutdown" : "shutdown")}>{shutdown ? "Bring up" : "Shut down"}</button></div>
@@ -134,7 +137,7 @@ function Routes6({n, run}) {
 /** Static routes with their administrative distance; on a switch they point out of its VLAN interfaces. */
 function Routes({n, run}) {
   const routes = [...(n.gw ? [["0.0.0.0/0", n.gw]] : []), ...(n.routes || [])], [msg, setMsg] = useState("");
-  const off = n.kind === "switch" && !Object.keys(n.ifaces || {}).length ? "Create a VLAN interface (SVI) first: a multilayer switch routes only through its VLAN interfaces, so a next hop must sit on one of their subnets." : "";
+  const off = n.kind === "switch" && !Object.keys(n.ifaces || {}).length ? "Give a VLAN interface or a routed port an address first: a next hop must sit on one of their subnets." : "";
   return <>
     {n.kind === "switch" && <p className="dw-note">Static routes on a multilayer switch. A lower administrative distance wins; 1 is the default for a static route, a higher number makes a backup (floating) route.</p>}
     {routes.length ? <table className="dw-table"><thead><tr><th>Destination</th><th>Next hop</th><th>Distance</th><th/></tr></thead><tbody>{routes.map(([dst, via, distance]) => <tr key={dst + via + (distance ?? "")}>
@@ -167,12 +170,16 @@ export default function Config({n, ports}) {
   const [section, choose] = useState("Device"), [iface, select] = useState("");
   const {run, log, error, setError} = useRunner(n);
   const p = ports.find(p => p.name === iface) || ports[0];
-  const sections = ["Device", "Interfaces", ...(n.kind === "switch" ? ["VLAN interfaces", "Static routes"] : []), ...(n.kind === "router" ? ["Subinterfaces", "Static routes", "Routing protocols"] : [])];
+  // routing protocols run on a switch's VLAN interfaces and routed ports
+  const routed = n.kind === "switch" ? Object.keys(n.ifaces || {}).map(name => ({name})) : ports, q = routed.find(i => i.name === iface) || routed[0];
+  const sections = ["Device", "Interfaces", ...(n.kind === "switch" ? ["VLAN interfaces", "Static routes", ...(isLayer2(n) ? [] : ["Routing protocols"])] : []), ...(n.kind === "router" ? ["Subinterfaces", "Static routes", "Routing protocols"] : [])];
   return <><div className="dw-layout"><aside>{sections.map(s => <button key={s} aria-pressed={s === section} onClick={() => { choose(s); setError(""); }}>{s}</button>)}</aside>
     <div className="dw-content"><h3>{section}</h3>
       {section === "Device" && <><Field label="Hostname" value={n.name} apply={v => run("hostname " + v)}/>{n.kind === "switch" && <SwitchAuth n={n} run={run}/>}</>}
-      {["Interfaces", "Routing protocols"].includes(section) && (p ? <><label>Interface<select value={p.name} onChange={e => select(e.target.value)}>{ports.map(i => <option key={i.name}>{i.name}</option>)}</select></label>
-        {section === "Interfaces" ? <Interface key={p.name} n={n} p={p} run={run}/> : <Protocols n={n} p={p} run={run}/>}</> : <p>No interfaces configured.</p>)}
+      {section === "Interfaces" && (p ? <><label>Interface<select value={p.name} onChange={e => select(e.target.value)}>{ports.map(i => <option key={i.name}>{i.name}</option>)}</select></label>
+        <Interface key={p.name} n={n} p={p} run={run}/></> : <p>No interfaces configured.</p>)}
+      {section === "Routing protocols" && (q ? <><label>Interface<select value={q.name} onChange={e => select(e.target.value)}>{routed.map(i => <option key={i.name}>{i.name}</option>)}</select></label>
+        <Protocols n={n} p={q} run={run}/></> : <p>{n.kind === "switch" ? "Give a VLAN interface or a routed port an address first." : "No interfaces configured."}</p>)}
       {section === "VLAN interfaces" && <Svis n={n} run={run}/>}
       {section === "Subinterfaces" && <Subinterfaces n={n} ports={ports} run={run}/>}
       {section === "Static routes" && <Routes n={n} run={run}/>}

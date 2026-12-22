@@ -52,6 +52,8 @@ export function frameBytes(f) {
   if (p.proto === "eigrp") return 14 + tag + 20 + 20 + 28 * (p.eigrp.entries?.length ?? 0);   // 20-byte EIGRP header, about 28 bytes per route
   if (p.proto === "tcp") return 14 + tag + 20 + (p.tcp.flags === "S" || p.tcp.flags === "SA" ? 40 : p.tcp.flags[0] === "R" ? 20 : 32) + (p.tcp.len || 0);   // Linux options: SYNs 40 bytes, resets none, the rest timestamps
   if (p.proto === "udp") l4 = 8 + (p.udp.size ?? JSON.stringify(p.udp.payload ?? null).length);
+  else if (p.proto === "hsrp") l4 = 8 + 20;                // UDP + the HSRP hello
+  else if (p.proto === "vrrp") l4 = 8 + 4 * p.vrrp.ips.length + 8;
   else if (p.icmp.type === 0 || p.icmp.type === 8) l4 = 8 + (p.icmp.size ?? 16);
   else l4 = 8 + 28;                                        // ICMP error: original IP header + 8 bytes
   return 14 + tag + 20 + l4;

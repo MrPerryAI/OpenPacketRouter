@@ -311,3 +311,20 @@ test("other ways a teacher may write an address, a gateway or the remote lines",
   for (const line of ["enable", "configure terminal", "line vty 0 15", "transport input ssh", "end"]) s.exec(line);
   done({type: "config", text: "x", device: "R1", under: "line vty 0 4", line: "transport input ssh"}, backend.exportSpec());
 });
+
+test("a VLAN interface that does not exist yet is not done; it is not a broken check", () => {
+  const spec = {version: 1, nodes: [{name: "D1", kind: "switch", model: "L3-24"}, {name: "PC", kind: "host", model: "PC"}], links: [["PC:FastEthernet0", "D1:GigabitEthernet1/0/1"]]};
+  const run = (nodes, port) => runPracticeChecks({...spec, nodes, checks: [{type: "address", text: "D1 has its address in VLAN 10", device: "D1", port, address: "10.0.10.2/24"}]}, {})[0];
+  assert.equal(run(spec.nodes, "vlan10").status, "no");
+  const done = [{...spec.nodes[0], ifaces: {vlan10: "10.0.10.2/24"}}, spec.nodes[1]];
+  for (const port of ["vlan10", "Vlan 10", "VLAN10"]) assert.equal(run(done, port).status, "done", port);
+  assert.equal(run(spec.nodes, "vlan5000").status, "broken");
+});
+
+test("a line under router ospf counts whatever process number was chosen", () => {
+  for (const processId of [undefined, 1, 10]) {
+    const spec = {version: 1, nodes: [{name: "R1", kind: "router", ifaces: {g0: "10.0.0.1/24"}, ospf: {...(processId ? {processId} : {}), routerId: "1.1.1.1", networks: ["10.0.0.0/24"]}}], links: [],
+      checks: [{type: "config", text: "R1 uses router ID 1.1.1.1", device: "R1", under: "router ospf", line: "router-id 1.1.1.1"}]};
+    assert.equal(runPracticeChecks(spec, {})[0].status, "done", String(processId));
+  }
+});

@@ -19,6 +19,7 @@
    "services": {"dhcpRelay": {"helpers": {"vlan10": ["10.0.10.30", "10.0.10.31"]}}},
    "ipRouting": false,
    "ethernet": {"p1": {"speed": 100}},
+   "ospfInterfaces": {"vlan10": {"cost": 5}},
    "ifaces6": {"vlan10": "2001:db8:10::2/64"},
    "linkLocal6": {"vlan10": "fe80::2"},
    "gw6": "2001:db8:10::1",
@@ -585,6 +586,12 @@
      "access": 10
     }
    },
+   "ospf": {"processId": 1, "networks": ["10.10.0.0/16"]},
+   "rip": {"networks": ["10.10.0.0/16"]},
+   "eigrp": {"asn": 7, "networks": [{"network": "10.10.0.0", "wildcard": "0.0.255.255"}]},
+   "hsrp": [{"iface": "vlan10", "group": 1, "ip": "10.10.0.254", "priority": 120}],
+   "vrrp": [{"iface": "vlan10", "vrid": 2, "ip": "10.10.0.253"}],
+   "bandwidth": {"vlan10": 50000},
    "ifaces": {
     "vlan10": "10.10.0.1/24"
    }

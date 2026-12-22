@@ -38,7 +38,7 @@ export class Vrrp {
   _after(dt, fn) { const tok = {}; this.net._after(dt, () => { if (!this.retired && !tok.off) fn(); }, true); return tok; }
   _off(tok) { if (tok) tok.off = true; return null; }
   _iface(g) { return this.node.ifaces[g.iface]; }
-  _up(g) { const i = this._iface(g); return !!(i && i.link && i.link.up); }
+  _up(g) { return this.node.carrier(g.iface); }
   _mac(g) { return g.virtualMac ? vmacOf(g.vrid) : this._iface(g).mac; }
   _skew(g) { return (256 - g.priority) / 256 * g.interval; }
   _down(g) { return 3 * g.interval + this._skew(g); }

@@ -76,7 +76,7 @@ export class Ospf {
   log(ev, d) { this.node.log(ev, d); }
   _after(dt, fn) { const tok = {}; this.net._after(dt, () => { if (!this.retired && !tok.off) fn(); }, true); return tok; }
   _off(tok) { if (tok) tok.off = true; return null; }
-  _linkUp(ifname) { const i = this.node.ifaces[ifname]; return !!(i && i.link && i.link.up); }
+  _linkUp(ifname) { return this.node.carrier(ifname); }
   /** The area an interface runs OSPF in (the first matching `networks` entry), or null. */
   areaOf(ifname) {
     const i = this.node.ifaces[ifname]; if (!i || !i.ip) return null;
@@ -678,7 +678,8 @@ export class Ospf {
   _originate(type, id, body, trigger, area) {
     const cur = this.lsdb.get(key(area, type, id, this.routerId()));
     const differs = !cur || cur.maxAge || JSON.stringify(cur.body) !== JSON.stringify(body);
-    if (trigger || differs) this._emit(type, id, body, cur ? cur.seq + 1 : INITIAL_SEQ, area);
+    const overdue = cur?.self && !cur.tRefresh && this._age(cur) >= REFRESH;   // it came due while we had nothing to say about it
+    if (trigger || differs || overdue) this._emit(type, id, body, cur ? cur.seq + 1 : INITIAL_SEQ, area);
   }
   _emit(type, id, body, seq, area) {
     const l = this._install({type, area, id, adv: this.routerId(), seq, age: 0, body}, true);

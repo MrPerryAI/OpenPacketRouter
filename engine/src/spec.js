@@ -29,7 +29,7 @@ import {parseRate, queueStats} from "./link.js";
 import {analyzeCable, mediaOf, CABLES, MEDIA, ENCAPSULATIONS, CLOCK_RATE_RANGE} from "./cable.js";
 import {isBuiltinVlan, VLAN_STATES} from "./vlandb.js";
 import {DTP_MODES} from "./dtp.js";
-import {MODELS, modelNames, modelPorts, nodeModelPorts} from "./models.js";
+import {MODELS, modelNames, modelPorts, nodeModelPorts, isLayer2} from "./models.js";
 import {checkPower} from "./poe.js";
 
 import {CHANNELS, RADIO, textBytes} from "./wireless-frames.js";
@@ -52,6 +52,7 @@ const NODE_KEYS = {
 export const nodeKeys = kind => [...NODE_KEYS.common, ...(NODE_KEYS[kind] || [])];
 /** Causes that can err-disable a port (and be listed in a node's errdisable.recovery). A feature that err-disables ports adds its cause here. */
 export const ERRDISABLE_CAUSES = ["psecure-violation", "bpduguard", "dhcp-rate-limit", "arp-inspection", "security-violation"];
+registerNodeKeys("switch", ["ospf", "ospfInterfaces", "rip", "eigrp", "hsrp", "vrrp", "bandwidth"]);   // Layer 3 switches
 export function registerNodeKeys(kind, keys) { (NODE_KEYS[kind] ||= []).push(...keys); }
 registerNodeKeys("host", ["wlan", "wifi", "range", "pos", "controller"]);
 registerNodeKeys("server", ["wlc"]);
@@ -722,7 +723,7 @@ function checkCableKeys(n, p, err, warn, ports) {
   if (n.bandwidth !== undefined) {
     if (!isObj(n.bandwidth)) err(`${p}.bandwidth`, `node "${n.name}": bandwidth maps a port to kilobits per second, like {"s0/0": 64}`);
     else for (const [port, v] of Object.entries(n.bandwidth)) {
-      if (!ports.has(port)) err(`${p}.bandwidth.${port}`, `node "${n.name}": ${port} is not one of its interfaces`);
+      if (!ports.has(port) && !(n.kind === "switch" && Object.hasOwn(n.ifaces || {}, port))) err(`${p}.bandwidth.${port}`, `node "${n.name}": ${port} is not one of its interfaces`);
       else if (!(Number.isInteger(v) && v >= 1 && v <= 10000000)) err(`${p}.bandwidth.${port}`, `node "${n.name}": bandwidth of ${port} is a whole number of kilobits per second, 1 to 10000000`);
     }
   }
@@ -1093,8 +1094,7 @@ export function validateSpec(spec) {
         if (r.length === 4 && isCidr(n.ifaces[r[3]] || "")) { const o = parseCidr(n.ifaces[r[3]]); if (!inSubnet(r[1], o.net, o.mask)) err(rp, `node "${n.name}": next hop ${r[1]} is not on the subnet of ${r[3]}`); }
         if (!isCidr(r[0])) err(rp, `node "${n.name}": route destination "${r[0]}" is not like 10.1.0.0/24`);
         if (!isIp(r[1])) {
-          if (typeof r[1] !== "string" || !Object.hasOwn(n.ifaces || {}, r[1]) ||
-            (n.kind === "switch" && !/^vlan\d+$/.test(r[1]))) err(rp, "An exit route needs a configured IPv4 interface");
+          if (typeof r[1] !== "string" || !Object.hasOwn(n.ifaces || {}, r[1])) err(rp, "An exit route needs a configured IPv4 interface");
         } else if (nets.length && !reachable(r[1])) err(rp, `node "${n.name}": next hop ${r[1]} is not on any of its subnets`);
       });
     }
@@ -1116,8 +1116,10 @@ export function validateSpec(spec) {
     if (n.acl6 !== undefined) checkAcl(n, p, err, "acl6");
     if (n.nat !== undefined) checkNat(n, p, err);
     if (n.firewall !== undefined) checkFirewall(n, p, err);
-    if (n.kind === "switch" && isObj(n.services)) for (const k of Object.keys(n.services)) if (k !== "dhcpRelay")
-      err(`${p}.services.${k}`, `node "${n.name}": a Layer 3 switch relays DHCP (services.dhcpRelay) and can ask for an SVI address; it runs no "${k}" service`);
+    if (isLayer2(n)) for (const k of ["ospf", "rip", "eigrp", "hsrp", "vrrp", "services"]) if (n[k] !== undefined && !(k === "services" && !n.services?.dhcp))
+      err(`${p}.${k}`, `node "${n.name}": ${n.model} is a switch that works at layer 2 only: routing, backup gateways and DHCP pools need an L3-24 switch or a router`);
+    if (n.kind === "switch" && isObj(n.services)) for (const k of Object.keys(n.services)) if (!["dhcpRelay", "dhcp", "dhcpExcluded"].includes(k))
+      err(`${p}.services.${k}`, `node "${n.name}": a switch can serve or relay DHCP; it runs no "${k}" service`);
     if (n.services !== undefined) {
       if (!isObj(n.services)) err(`${p}.services`, `node "${n.name}": services must be an object`);
       else if (n.services.dns !== undefined && !(isObj(n.services.dns) && Object.values(n.services.dns).every(isIp)))

@@ -1,0 +1,440 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Two layer 3 switches that back each other up",
+    "about": "Route between VLANs on two layer 3 switches, share the gateways with HSRP, run OSPF to a router, then fail one switch.",
+    "nodes": [
+      {
+        "name": "D1",
+        "kind": "switch",
+        "model": "L3-24"
+      },
+      {
+        "name": "D2",
+        "kind": "switch",
+        "model": "L3-24"
+      },
+      {
+        "name": "ACCESS",
+        "kind": "switch",
+        "model": "S24"
+      },
+      {
+        "name": "R1",
+        "kind": "router",
+        "model": "R4"
+      },
+      {
+        "name": "STAFF",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "PUBLIC",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "CATALOG",
+        "kind": "server",
+        "model": "SERVER"
+      }
+    ],
+    "links": [
+      [
+        "STAFF:FastEthernet0",
+        "ACCESS:FastEthernet0/1"
+      ],
+      [
+        "PUBLIC:FastEthernet0",
+        "ACCESS:FastEthernet0/2"
+      ],
+      [
+        "ACCESS:FastEthernet0/23",
+        "D1:GigabitEthernet1/0/1"
+      ],
+      [
+        "ACCESS:FastEthernet0/24",
+        "D2:GigabitEthernet1/0/1"
+      ],
+      [
+        "D1:GigabitEthernet1/0/24",
+        "R1:GigabitEthernet0/0"
+      ],
+      [
+        "D2:GigabitEthernet1/0/24",
+        "R1:GigabitEthernet0/1"
+      ],
+      [
+        "CATALOG:GigabitEthernet0",
+        "R1:GigabitEthernet0/2"
+      ]
+    ],
+    "checks": [
+      {
+        "type": "access",
+        "task": 1,
+        "text": "The staff PC's port is in VLAN 10",
+        "device": "ACCESS",
+        "port": "fa0/1",
+        "vlan": 10,
+        "hint": "Make it an access port in that VLAN."
+      },
+      {
+        "type": "access",
+        "task": 1,
+        "text": "The public PC's port is in VLAN 20",
+        "device": "ACCESS",
+        "port": "fa0/2",
+        "vlan": 20,
+        "hint": "Make it an access port in that VLAN."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "ACCESS Fa0/1 is set as an access port",
+        "device": "ACCESS",
+        "under": "interface fa0/1",
+        "line": "switchport mode access",
+        "hint": "Set the port mode as well as the VLAN."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "ACCESS Fa0/2 is set as an access port",
+        "device": "ACCESS",
+        "under": "interface fa0/2",
+        "line": "switchport mode access",
+        "hint": "Set the port mode as well as the VLAN."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "ACCESS Fa0/23 is set as a trunk",
+        "device": "ACCESS",
+        "under": "interface fa0/23",
+        "line": "switchport mode trunk",
+        "hint": "Set the port mode on both ends."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "ACCESS Fa0/24 is set as a trunk",
+        "device": "ACCESS",
+        "under": "interface fa0/24",
+        "line": "switchport mode trunk",
+        "hint": "Set the port mode on both ends."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "D1 Gi1/0/1 is set as a trunk",
+        "device": "D1",
+        "under": "interface g1/0/1",
+        "line": "switchport mode trunk",
+        "hint": "Set the port mode on both ends."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "D2 Gi1/0/1 is set as a trunk",
+        "device": "D2",
+        "under": "interface g1/0/1",
+        "line": "switchport mode trunk",
+        "hint": "Set the port mode on both ends."
+      },
+      {
+        "type": "address",
+        "task": 2,
+        "text": "D1 Gi1/0/24 is a routed port with its address",
+        "device": "D1",
+        "port": "g1/0/24",
+        "address": "10.50.0.2/30",
+        "hint": "Make the port a routed port before you give it an address."
+      },
+      {
+        "type": "address",
+        "task": 2,
+        "text": "D1 has its address in VLAN 10",
+        "device": "D1",
+        "port": "vlan10",
+        "address": "10.50.10.2/24",
+        "hint": "Set it on the VLAN interface."
+      },
+      {
+        "type": "address",
+        "task": 2,
+        "text": "D1 has its address in VLAN 20",
+        "device": "D1",
+        "port": "vlan20",
+        "address": "10.50.20.2/24",
+        "hint": "Set it on the VLAN interface."
+      },
+      {
+        "type": "hsrp",
+        "task": 3,
+        "text": "D1 is the active gateway for VLAN 10",
+        "device": "D1",
+        "state": "active",
+        "group": 10,
+        "hint": "The higher priority wins, and preempt lets it take the role back."
+      },
+      {
+        "type": "hsrp",
+        "task": 3,
+        "text": "D1 is waiting as standby for VLAN 20",
+        "device": "D1",
+        "state": "standby",
+        "group": 20,
+        "hint": "Both switches need the same group and virtual address, and VLAN trunks between them."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "D1 has priority 110 for VLAN 10",
+        "device": "D1",
+        "under": "interface vlan10",
+        "line": "standby 10 priority 110",
+        "hint": "Set the priority of the group."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "D1 has preempt on for VLAN 10",
+        "device": "D1",
+        "under": "interface vlan10",
+        "line": "standby 10 preempt",
+        "hint": "Turn on preempt."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "D1 tracks its link to R1 for VLAN 10",
+        "device": "D1",
+        "under": "interface vlan10",
+        "line": "standby 10 track",
+        "hint": "Track Gi1/0/24, so the switch gives the role up when it loses its way out."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "D1 has preempt on for VLAN 20",
+        "device": "D1",
+        "under": "interface vlan20",
+        "line": "standby 20 preempt",
+        "hint": "Turn on preempt."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "D1 tracks its link to R1 for VLAN 20",
+        "device": "D1",
+        "under": "interface vlan20",
+        "line": "standby 20 track",
+        "hint": "Track Gi1/0/24, so the switch gives the role up when it loses its way out."
+      },
+      {
+        "type": "neighbor",
+        "task": 4,
+        "text": "D1 and R1 are OSPF neighbors",
+        "device": "D1",
+        "protocol": "ospf",
+        "neighbor": "R1",
+        "hint": "Both ends need OSPF on their shared link, in the same area."
+      },
+      {
+        "type": "config",
+        "task": 4,
+        "text": "D1 uses router ID 1.1.1.1",
+        "device": "D1",
+        "under": "router ospf",
+        "line": "router-id 1.1.1.1",
+        "hint": "Set the router ID inside the routing process."
+      },
+      {
+        "type": "trunk",
+        "task": 1,
+        "text": "D1 Gi1/0/1 is a trunk",
+        "device": "D1",
+        "port": "g1/0/1",
+        "vlans": "10,20",
+        "hint": "Set the port mode on both ends."
+      },
+      {
+        "type": "address",
+        "task": 2,
+        "text": "D2 Gi1/0/24 is a routed port with its address",
+        "device": "D2",
+        "port": "g1/0/24",
+        "address": "10.50.0.6/30",
+        "hint": "Make the port a routed port before you give it an address."
+      },
+      {
+        "type": "address",
+        "task": 2,
+        "text": "D2 has its address in VLAN 10",
+        "device": "D2",
+        "port": "vlan10",
+        "address": "10.50.10.3/24",
+        "hint": "Set it on the VLAN interface."
+      },
+      {
+        "type": "address",
+        "task": 2,
+        "text": "D2 has its address in VLAN 20",
+        "device": "D2",
+        "port": "vlan20",
+        "address": "10.50.20.3/24",
+        "hint": "Set it on the VLAN interface."
+      },
+      {
+        "type": "hsrp",
+        "task": 3,
+        "text": "D2 is the active gateway for VLAN 20",
+        "device": "D2",
+        "state": "active",
+        "group": 20,
+        "hint": "The higher priority wins, and preempt lets it take the role back."
+      },
+      {
+        "type": "hsrp",
+        "task": 3,
+        "text": "D2 is waiting as standby for VLAN 10",
+        "device": "D2",
+        "state": "standby",
+        "group": 10,
+        "hint": "Both switches need the same group and virtual address, and VLAN trunks between them."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "D2 has priority 110 for VLAN 20",
+        "device": "D2",
+        "under": "interface vlan20",
+        "line": "standby 20 priority 110",
+        "hint": "Set the priority of the group."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "D2 has preempt on for VLAN 10",
+        "device": "D2",
+        "under": "interface vlan10",
+        "line": "standby 10 preempt",
+        "hint": "Turn on preempt."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "D2 tracks its link to R1 for VLAN 10",
+        "device": "D2",
+        "under": "interface vlan10",
+        "line": "standby 10 track",
+        "hint": "Track Gi1/0/24, so the switch gives the role up when it loses its way out."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "D2 has preempt on for VLAN 20",
+        "device": "D2",
+        "under": "interface vlan20",
+        "line": "standby 20 preempt",
+        "hint": "Turn on preempt."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "D2 tracks its link to R1 for VLAN 20",
+        "device": "D2",
+        "under": "interface vlan20",
+        "line": "standby 20 track",
+        "hint": "Track Gi1/0/24, so the switch gives the role up when it loses its way out."
+      },
+      {
+        "type": "neighbor",
+        "task": 4,
+        "text": "D2 and R1 are OSPF neighbors",
+        "device": "D2",
+        "protocol": "ospf",
+        "neighbor": "R1",
+        "hint": "Both ends need OSPF on their shared link, in the same area."
+      },
+      {
+        "type": "config",
+        "task": 4,
+        "text": "D2 uses router ID 2.2.2.2",
+        "device": "D2",
+        "under": "router ospf",
+        "line": "router-id 2.2.2.2",
+        "hint": "Set the router ID inside the routing process."
+      },
+      {
+        "type": "trunk",
+        "task": 1,
+        "text": "D2 Gi1/0/1 is a trunk",
+        "device": "D2",
+        "port": "g1/0/1",
+        "vlans": "10,20",
+        "hint": "Set the port mode on both ends."
+      },
+      {
+        "type": "config",
+        "task": 4,
+        "text": "R1 uses router ID 3.3.3.3",
+        "device": "R1",
+        "under": "router ospf",
+        "line": "router-id 3.3.3.3",
+        "hint": "Set the router ID inside the routing process."
+      },
+      {
+        "type": "ping",
+        "task": 4,
+        "text": "The staff PC can reach the catalog server",
+        "from": "STAFF",
+        "to": "10.50.99.10",
+        "hint": "Check the PC's gateway, then the routes on each switch."
+      },
+      {
+        "type": "ping",
+        "task": 4,
+        "text": "The public PC can reach the catalog server",
+        "from": "PUBLIC",
+        "to": "10.50.99.10",
+        "hint": "Check the PC's gateway, then the routes on each switch."
+      }
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "D1": {
+      "x": 517,
+      "y": 74
+    },
+    "D2": {
+      "x": 617,
+      "y": 155
+    },
+    "ACCESS": {
+      "x": 501,
+      "y": 299
+    },
+    "R1": {
+      "x": 401,
+      "y": 217
+    },
+    "STAFF": {
+      "x": 692,
+      "y": 401
+    },
+    "PUBLIC": {
+      "x": 396,
+      "y": 486
+    },
+    "CATALOG": {
+      "x": 208,
+      "y": 127
+    }
+  }
+}

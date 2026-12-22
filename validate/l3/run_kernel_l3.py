@@ -67,6 +67,20 @@ class KernelNet:
                 sysctl(ns, f"net.ipv4.conf.{ifn}.send_redirects", 0); sysctl(ns, f"net.ipv4.conf.{ifn}.rp_filter", 0)
             self.ifmap[(a.split(":")[0], a.split(":")[1])] = b
             self.ifmap[(b.split(":")[0], b.split(":")[1])] = a
+        for n in spec["nodes"]:   # a Layer 3 switch: VLAN interfaces are vlan devices on the bridge itself, and it routes between them
+            if n["kind"] != "switch" or not any(i.startswith("vlan") for i in n.get("ifaces") or {}): continue
+            ns = self.ns[n["name"]]
+            sh("ip", "-n", ns, "link", "set", "br0", "type", "bridge", "vlan_filtering", "1")
+            for port, v in n.get("vlans", {}).items():
+                sh("bridge", "-n", ns, "vlan", "del", "dev", port, "vid", "1")
+                sh("bridge", "-n", ns, "vlan", "add", "dev", port, "vid", str(v["access"]), "pvid", "untagged")
+            for ifn in n["ifaces"]:
+                vid = ifn[4:]
+                sh("bridge", "-n", ns, "vlan", "add", "dev", "br0", "vid", vid, "self")
+                sh("ip", "-n", ns, "link", "add", "link", "br0", "name", ifn, "type", "vlan", "id", vid); no_ipv6(ns, ifn)
+                sh("ip", "-n", ns, "link", "set", ifn, "up")
+                sysctl(ns, f"net.ipv4.conf.{ifn}.send_redirects", 0); sysctl(ns, f"net.ipv4.conf.{ifn}.rp_filter", 0)
+            sysctl(ns, "net.ipv4.ip_forward", 1)
         for n in spec["nodes"]:
             ns = self.ns[n["name"]]
             for ifn, cidr in (n.get("ifaces") or {}).items(): sh("ip", "-n", ns, "addr", "add", cidr, "dev", ifn)
@@ -88,7 +102,9 @@ class KernelNet:
     def flush(self):
         for n in self.spec["nodes"]:
             ns = self.ns[n["name"]]
-            if n["kind"] == "switch": sh("ip", "-n", ns, "link", "set", "br0", "type", "bridge", "fdb_flush")
+            if n["kind"] == "switch":
+                sh("ip", "-n", ns, "link", "set", "br0", "type", "bridge", "fdb_flush")
+                if n.get("ifaces"): sh("ip", "-n", ns, "neigh", "flush", "all")
             else: sh("ip", "-n", ns, "neigh", "flush", "all")
 
     def counters(self):

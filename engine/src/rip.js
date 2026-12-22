@@ -62,7 +62,7 @@ export class Rip {
   log(ev, d) { this.node.log(ev, d); }
   _after(dt, fn) { const tok = {}; this.net._after(dt, () => { if (!this.retired && !tok.off) fn(); }, true); return tok; }
   _off(tok) { if (tok) tok.off = true; return null; }
-  _up(ifname) { const i = this.node.ifaces[ifname]; return !!(i && i.link && i.link.up); }
+  _up(ifname) { return this.node.carrier(ifname); }
   enabled(ifname) {
     const i = this.node.ifaces[ifname]; if (!i || !i.ip) return false;
     return this.networks.some(n => typeof n === "string" ? n === ifname : i.prefix >= n.prefix && inSubnet(i.ip, n.net, n.mask));

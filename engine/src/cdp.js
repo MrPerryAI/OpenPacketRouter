@@ -49,7 +49,7 @@ export class Cdp {
   _off(tok) { if (tok) tok.off = true; return null; }
   _ports() {
     const n = this.node;
-    if (n.kind === "switch") return n.bridgePorts().filter(p => n.ifaces[p].link);
+    if (n.kind === "switch") return [...n.bridgePorts(), ...(n.routed || [])].filter(p => n.ifaces[p]?.link);
     return Object.values(n.ifaces).filter(i => !i.parent && !i.serial && i.link).map(i => i.name);
   }
   _up(port) { const i = this.node.ifaces[port]; return !!(i && i.link && i.link.up && !i.adminDown && !this.node.blocked?.has(port)); }

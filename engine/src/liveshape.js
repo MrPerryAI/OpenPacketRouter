@@ -17,7 +17,7 @@
 // cable that stays keeps its OLD entry. applySpec then applies the remaining configuration changes (a device that changed restarts its protocols) exactly as
 // it always did for a change of the same shape. It refuses ({ok: false}) only for cases it cannot do without guessing; the caller then rebuilds.
 
-import {Network} from "./network.js";
+import {Network, l3Units} from "./network.js";
 
 const refOf = e => `${e.node.name}:${e.name}`;
 const key = (a, b) => `${a}|${b}`;
@@ -62,7 +62,7 @@ export function retune(net, link, planned) {
 function adopt(net, next, config) {
   next.net = net;
   next.bootTime = net.time;
-  for (const unit of [next.stp, next.guard, next.dtp, next.cdp, next.ospf, next.bgp, next.eigrp, next.rip, next.ripng, next.vrrp, next.hsrp, next.lldp, ...(next.channels?.values() || [])]) if (unit) unit.net = net;
+  for (const unit of [next.stp, next.guard, next.dtp, next.cdp, next.ospf, next.bgp, next.eigrp, next.rip, next.ripng, next.vrrp, next.hsrp, next.lldp, ...(next.channels?.values() || []), ...l3Units(next)]) if (unit) unit.net = net;
   for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent) iface.mac = net._mac(iface.bssBlock);
   for (const iface of Object.values(next.ifaces)) if (iface.parent) iface.mac = next.ifaces[iface.parent].mac;
   for (const ch of next.channels?.values() || []) ch.adoptMac();

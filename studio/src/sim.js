@@ -165,6 +165,9 @@ export function convergeTime(spec) {
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.stp) t = Math.max(t, 2 * (n.stp.forwardDelay ?? 15) + (n.stp.maxAge ?? 20) + 1);
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.channels) t = Math.max(t, 6);   // LACP bundles the cables about 3 s after the switches start
   for (const n of spec.nodes || []) { if (n.ospf || n.ospf6) t = Math.max(t, 50); if (n.eigrp) t = Math.max(t, 20); if (n.bgp) t = Math.max(t, 30); if (n.rip || n.ripng) t = Math.max(t, 40); if (n.lldp) t = Math.max(t, 3); if (n.cdp || n.model) t = Math.max(t, n.model === "IP-PHONE" ? 7 : 3); if (n.kind === "switch" && (n.model || Object.values(n.vlans || {}).some(c => c.mode && !c.nonegotiate))) t = Math.max(t, 6); }   // adjacencies, first RIP updates, first LLDPDUs
+  // a layer 3 switch's VLAN interfaces come up only once spanning tree forwards, so its protocols start after that
+  const stp = (spec.nodes || []).filter(n => n.kind === "switch" && n.stp);
+  if (stp.length && (spec.nodes || []).some(n => n.kind === "switch" && (n.ospf || n.rip || n.eigrp))) t += 2 * Math.max(...stp.map(n => n.stp.forwardDelay ?? 15));
   return t;
 }
 
@@ -173,13 +176,43 @@ export function convergeTime(spec) {
  * which rule decided each packet. Counts: node.aclHits = {"LIST:0": n, "LIST:deny": n}.
  */
 export function countAclHits(net) {
-  for (const n of net.nodes.values()) {
+  for (const node of net.nodes.values()) {
+    const n = node.l3 || node;   // a layer 3 switch filters on its routing side
     if (!n.acl || n.acl._counted) continue;
     const check = n.acl.check.bind(n.acl); n.aclHits = {}; n.acl._counted = true;
     n.acl.check = (dir, ifname, p) => { const r = check(dir, ifname, p);
       if (r.list && r.rule !== null) { const k = `${r.list}:${r.rule === -1 ? "deny" : r.rule}`; n.aclHits[k] = (n.aclHits[k] || 0) + 1; }
       return r; };
   }
+}
+
+/** The tables of an IP device (or of a layer 3 switch's routing side). */
+function ipTables(n) {
+  const d = {
+    arp: [...n.arp].map(([ip, e]) => ({ip, mac: e.mac, iface: e.iface})),
+    leases: n.dhcpLeases ? [...n.dhcpLeases].map(([mac, ip]) => ({mac, ip})) : [],
+    ifaces: Object.values(n.ifaces).map(i => ({name: i.name, ip: i.ip ? `${i.ip}/${i.prefix}` : i.dhcp ? "dhcp (none yet)" : "", mac: i.mac, ...(i.dhcp ? {dhcp: dhcpClientInfo(n).find(c => c.iface === i.name) ?? null} : {})})),
+    // the DHCP lease each client holds, the resolvers it uses (configured or learned) and the leases a server has handed out, as stateOf reports them
+    nameServers: n.nameServers ? n.nameServers().map(address => ({address, source: address === n.nameServer ? "configured" : "dhcp"})) : [],
+    dhcpBindings: dhcpBindings(n),
+  };
+  if (n.ripng && n.ripng.started) d.ripng = n.ripng.describe();
+  if (n.rip && n.rip.started) d.rip = n.rip.describe();
+  if (n.eigrp && n.eigrp.started) d.eigrp = {asn: n.eigrp.asn, neighbors: n.eigrp.neighbors(), topology: n.eigrp.topology(), interfaces: n.eigrp.interfaces()};
+  if (n.bgp && n.bgp.started) d.bgp = {asn: n.bgp.asn, neighbors: n.bgp.neighbors(), routes: n.bgp.describe()};
+  if (n.ospf && n.ospf.started) d.ospf = {neighbors: n.ospf.neighbors(), interfaces: n.ospf.interfaces(), routes: n.ospf.describe(), areas: n.ospf.areas(), abr: n.ospf.isAbr(), asbr: n.ospf.redist ? n.ospf.redist.length > 0 : false, lsdb: n.ospf.database()};
+  if (n.ospf6?.started) d.ospf6 = {neighbors: n.ospf6.neighbors(), interfaces: n.ospf6.interfaces(), routes: n.ospf6.describe()};
+  const sv = n.services || {};
+  if (sv.syslog || sv.ntp) d.services = {...(sv.syslog ? {syslog: [...(n.syslogLog || [])]} : {}), ...(sv.ntp ? {ntp: {stratum: sv.ntp, queries: (n.ntpLog || []).length}} : {})};
+  if (n.vrrp) d.vrrp = n.vrrp.describe();
+  if (n.hsrp) d.hsrp = n.hsrp.describe();
+  if (n.unpowered) d.unpowered = true;
+  if (n.isPhone) d.phone = n.phoneStatus();   // an IP phone: voice VLAN, address, state (engine/src/phone.js)
+  if (n.tcpConns && n.tcpConns.size) d.tcp = [...n.tcpConns.values()].map(c => ({local: `${c.laddr}:${c.lport}`, remote: `${c.raddr}:${c.rport}`, state: c.state, unacked: (c.unacked || []).length, pending: c.pend || 0, peerWindow: c.pwnd === undefined ? "" : c.pwnd, retransmits: c.retransmits || 0, fastRetransmits: c.fastRetransmits || 0}));
+  if (n.nat) d.nat = n.nat.translations();
+  if (n.firewall) d.firewall = {...n.firewall.describe(), sessions: n.firewall.sessions(), ids: n.firewall.alertState()};
+  if (n.aclHits) d.aclHits = {...n.aclHits};
+  return d;
 }
 
 /** Collision and frame error counts of the ports of one device that share a half-duplex cable: {port: {...}}, or nothing. */
@@ -199,37 +232,13 @@ export function snapshotDevices(net) {
     if (n.kind === "hub") { out[n.name] = {}; continue; }   // a hub keeps no tables
     if (n.kind === "switch") {
       const mac = n.macTable().map(({vlan, mac: m, port, age, stale}) => ({vlan, mac: m, port, age, stale}));
-      out[n.name] = {...portCounters(n), mac, stp: n.stp && n.stp.started ? n.stp.describe() : null, aging: {time: n.agingTime, hold: n.holdTime()},
+      out[n.name] = {mac, stp: n.stp && n.stp.started ? n.stp.describe() : null, aging: {time: n.agingTime, hold: n.holdTime()},
         channels: [...n.channels.values()].map(c => c.describe()), snooping: n.dhcpSnoopingState ? n.dhcpSnoopingState() : null,
         ...(net.power.describe(n.name) ? {poe: net.power.describe(n.name)} : {}),
         ...(n.portSec.size ? {secure: n.portSecurity()} : {})};   // port security: which ports it shut down (the front panel's err-disabled light)
-    } else {
-      out[n.name] = {
-        ...portCounters(n),
-        arp: [...n.arp].map(([ip, e]) => ({ip, mac: e.mac, iface: e.iface})),
-        leases: n.dhcpLeases ? [...n.dhcpLeases].map(([mac, ip]) => ({mac, ip})) : [],
-        ifaces: Object.values(n.ifaces).map(i => ({name: i.name, ip: i.ip ? `${i.ip}/${i.prefix}` : i.dhcp ? "dhcp (none yet)" : "", mac: i.mac, ...(i.dhcp ? {dhcp: dhcpClientInfo(n).find(c => c.iface === i.name) ?? null} : {})})),
-        // the DHCP lease each client holds, the resolvers it uses (configured or learned) and the leases a server has handed out, as stateOf reports them
-        nameServers: n.nameServers ? n.nameServers().map(address => ({address, source: address === n.nameServer ? "configured" : "dhcp"})) : [],
-        dhcpBindings: dhcpBindings(n),
-      };
-      if (n.ripng && n.ripng.started) out[n.name].ripng = n.ripng.describe();
-      if (n.rip && n.rip.started) out[n.name].rip = n.rip.describe();
-      if (n.eigrp && n.eigrp.started) out[n.name].eigrp = {asn: n.eigrp.asn, neighbors: n.eigrp.neighbors(), topology: n.eigrp.topology(), interfaces: n.eigrp.interfaces()};
-      if (n.bgp && n.bgp.started) out[n.name].bgp = {asn: n.bgp.asn, neighbors: n.bgp.neighbors(), routes: n.bgp.describe()};
-      if (n.ospf && n.ospf.started) out[n.name].ospf = {neighbors: n.ospf.neighbors(), interfaces: n.ospf.interfaces(), routes: n.ospf.describe(), areas: n.ospf.areas(), abr: n.ospf.isAbr(), asbr: n.ospf.redist ? n.ospf.redist.length > 0 : false, lsdb: n.ospf.database()};
-      if (n.ospf6?.started) out[n.name].ospf6 = {neighbors: n.ospf6.neighbors(), interfaces: n.ospf6.interfaces(), routes: n.ospf6.describe()};
-      const sv = n.services || {};
-      if (sv.syslog || sv.ntp) out[n.name].services = {...(sv.syslog ? {syslog: [...(n.syslogLog || [])]} : {}), ...(sv.ntp ? {ntp: {stratum: sv.ntp, queries: (n.ntpLog || []).length}} : {})};
-      if (n.vrrp) out[n.name].vrrp = n.vrrp.describe();
-      if (n.hsrp) out[n.name].hsrp = n.hsrp.describe();
-      if (n.unpowered) out[n.name].unpowered = true;
-      if (n.isPhone) out[n.name].phone = n.phoneStatus();   // an IP phone: voice VLAN, address, state (engine/src/phone.js)
-      if (n.tcpConns && n.tcpConns.size) out[n.name].tcp = [...n.tcpConns.values()].map(c => ({local: `${c.laddr}:${c.lport}`, remote: `${c.raddr}:${c.rport}`, state: c.state, unacked: (c.unacked || []).length, pending: c.pend || 0, peerWindow: c.pwnd === undefined ? "" : c.pwnd, retransmits: c.retransmits || 0, fastRetransmits: c.fastRetransmits || 0}));
-      if (n.nat) out[n.name].nat = n.nat.translations();
-      if (n.firewall) out[n.name].firewall = {...n.firewall.describe(), sessions: n.firewall.sessions(), ids: n.firewall.alertState()};
-      if (n.aclHits) out[n.name].aclHits = {...n.aclHits};
     }
+    const ip = n.kind === "switch" ? n.l3 : n;   // a layer 3 switch also has a routing side, with the same tables as a router
+    out[n.name] = {...portCounters(n), ...out[n.name], ...(ip ? ipTables(ip) : {})};
     const v6 = (n.l3 || n).v6;
     if (v6) out[n.name].v6 = {
       addrs: v6.addrs.map(a => ({iface: a.iface, ip: `${a.ip}/${a.prefix}`, slaac: !!a.slaac, dhcp6: !!a.dhcp6})),
@@ -260,7 +269,8 @@ export function cliSnapshot(net, spec) {
 
 /** Routing table of an IP node: connected subnets, then static routes (the default route last). */
 export function routingTable(node) {
-  if (node.kind === "switch" || node.kind === "hub") return [];
+  if (node.kind === "hub") return [];
+  if (node.kind === "switch") { if (!node.l3) return []; node = node.l3; }
   const rows = [];
   for (const i of Object.values(node.ifaces)) if (i.ip) rows.push({dst: `${intToIp(i.net)}/${i.prefix}`, via: "connected", iface: i.name});
   for (const r of node.routes) {

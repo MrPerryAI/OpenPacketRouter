@@ -183,7 +183,9 @@ export default function DevicePanel() {
     <When>{when}</When>
     {d.unpowered && <p className="hint">No power. Connect it to a port that supplies power, or plug in its own supply in its Physical tab.</p>}
     {d.counters && <PortCounters counters={d.counters} />}
-    {n.kind === "hub" ? <HubPanel S={S} n={n} /> : n.kind === "switch" ? <SwitchPanel S={S} n={n} d={d} /> : <>
+    {n.kind === "hub" && <HubPanel S={S} n={n} />}
+    {n.kind === "switch" && <SwitchPanel S={S} n={n} d={d} />}
+    {n.kind !== "hub" && (n.kind !== "switch" || d.ifaces?.length > 0) && <>
       <Section title="Interfaces" head={["iface", "address", "MAC"]} rows={(d.ifaces || []).map(i => [i.name, i.ip, i.mac])} />
       <Section title="Routing table" head={["destination", "via", "iface"]} rows={(S.sim.routes[n.name] || []).map(r => [r.dst, r.via, r.iface])} />
       <Section title="ARP cache" head={["IP", "MAC", "iface"]} rows={(d.arp || []).map(a => [a.ip, a.mac, a.iface])} />

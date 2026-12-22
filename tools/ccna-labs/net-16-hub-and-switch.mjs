@@ -26,9 +26,9 @@ export default {
   ],
   answer: {PC1: address(1), PC2: address(2), WATCH: address(3)},
   practice: [
-    ...[["PC1", 1], ["PC2", 2], ["WATCH", 3]].map(([device, host]) => ({type: "address", text: `${device} has its address`, device, address: `192.0.2.${host}/24`, hint: "Use a /24 mask."})),
-    {type: "ping", text: "PC1 can reach PC2", from: "PC1", to: "192.0.2.2", hint: "Check both addresses and cables."},
-    {type: "ping", text: "PC2 can reach WATCH", from: "PC2", to: "192.0.2.3", hint: "Check both addresses and cables."},
+    ...[["PC1", 1], ["PC2", 2], ["WATCH", 3]].map(([device, host]) => ({type: "address", task: 1, text: `${device} has its address`, device, address: `192.0.2.${host}/24`, hint: "Use a /24 mask."})),
+    {type: "ping", task: 1, text: "PC1 can reach PC2", from: "PC1", to: "192.0.2.2", hint: "Check both addresses and cables."},
+    {type: "ping", task: 1, text: "PC2 can reach WATCH", from: "PC2", to: "192.0.2.3", hint: "Check both addresses and cables."},
   ],
   checks: [
     ping("PC1", "192.0.2.2"),
