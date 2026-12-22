@@ -87,6 +87,7 @@ These labs are also listed by task in [task-coverage.md](task-coverage.md).
 | [Check router logins on a server](net-14-server-logins.md) | Authentication servers |
 | [Let only known devices use a switch port](net-15-port-authentication.md) | Port authentication (802.1X) |
 | [Compare a hub with a switch](net-16-hub-and-switch.md) | Hubs and switches |
+| [Document a network from CDP](net-17-document-a-network.md) | Network documentation |
 
 <!-- ccna-labs:end -->
 

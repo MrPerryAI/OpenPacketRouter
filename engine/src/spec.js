@@ -1120,8 +1120,8 @@ export function validateSpec(spec) {
       err(`${p}.services.${k}`, `node "${n.name}": a Layer 3 switch relays DHCP (services.dhcpRelay) and can ask for an SVI address; it runs no "${k}" service`);
     if (n.services !== undefined) {
       if (!isObj(n.services)) err(`${p}.services`, `node "${n.name}": services must be an object`);
-      else if (n.services.dns !== undefined && !(isObj(n.services.dns) && Object.values(n.services.dns).every(isIp)))
-        err(`${p}.services.dns`, `node "${n.name}": dns must map names to IPv4 addresses`);
+      else if (n.services.dns !== undefined && !(isObj(n.services.dns) && Object.values(n.services.dns).every(a => isIp(a) || isIp6(a))))
+        err(`${p}.services.dns`, `node "${n.name}": dns must map names to IPv4 or IPv6 addresses`);
       if (isObj(n.services) && n.services.tcp !== undefined) {
         const t = n.services.tcp;
         if (!isObj(t) || !Object.entries(t).every(([port, kind]) => /^[0-9]{1,5}$/.test(port) && ["echo", "discard", "http", "slow", "dialog"].includes(kind)))

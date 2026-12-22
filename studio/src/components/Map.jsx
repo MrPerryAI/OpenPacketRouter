@@ -1,5 +1,6 @@
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
-import {useStore, placeDevice, select, clearSelection, moveNode, saveLayout, deleteLink, deleteConsole, toolClick, selectCable, clearCable, openConsole, openDeviceDefault, liveNetwork, portState, currentState, playbackInterval, shown} from "../store.js";
+import {useStore, placeDevice, select, clearSelection, moveNode, saveLayout, deleteLink, deleteConsole, toolClick, selectCable, clearCable, openConsole, openDeviceDefault, liveNetwork, portState, currentState, playbackInterval, shown, selectAnnotation, setViewCorner} from "../store.js";
+import Annotations, {AnnotationCard} from "./Notes.jsx";
 import {MAP_UNITS_PER_METRE, stationLabel} from "../wireless.js";
 import {vlanColor} from "../constants.js";
 import {homeRouterOfPart, isInternalLink, homePortLabel} from "../homeRouter.js";
@@ -417,9 +418,13 @@ export default function NetMap() {
     if (svgRef.current?.contains(active) && active.matches(".node:focus-visible")) reveal(active);
   }, [S.pos]);
 
+  setViewCorner(() => {
+    const t = tfRef.current;
+    return {x: Math.round((viewLeft + 16 - t.x) / t.k), y: Math.round((viewTop + 16 - t.y) / t.k)};
+  });
   if (!ok) return <svg id="map" viewBox={viewBox} />;
   const pan = e => {   // drag on empty space moves the view; a plain click places the armed device
-    if (e.button !== 0 || !e.isPrimary || e.target.closest(".node, .cable-hit, .packet-token")) return;
+    if (e.button !== 0 || !e.isPrimary || e.target.closest(".node, .cable-hit, .packet-token, .annotation")) return;
     const svg = svgRef.current, t0 = tfRef.current, sx = e.clientX, sy = e.clientY;
     let moved = false;
     const move = ev => {
@@ -437,7 +442,7 @@ export default function NetMap() {
       if (S.tool === "place" && S.placing) {
         const vp = svg.querySelector(".viewport");
         placeDevice(new DOMPoint(ev.clientX, ev.clientY).matrixTransform(vp.getScreenCTM().inverse()));
-      } else clearCable();
+      } else { clearCable(); selectAnnotation(null); }
     };
     svg.classList.add("panning");
     window.addEventListener("pointermove", move);
@@ -453,11 +458,12 @@ export default function NetMap() {
   return <div className="map-wrap" ref={wrapRef}>
     <span id="map-help" hidden>Tab to move between devices and cables. Use Zoom in, Zoom out, or Fit to change the view.</span>
     <svg id="map" ref={svgRef} viewBox={viewBox} className={`tool-${S.tool}${S.tool === "cable" ? ` cabling t-${S.cableType}` : ""}`} onPointerMove={track} role="region" aria-label="Network map" aria-describedby="map-help" tabIndex={-1} onPointerDown={pan}
-      onFocus={e => { if (e.target.matches(".node:focus-visible, .cable-hit:focus-visible")) reveal(e.target); }}>
+      onFocus={e => { if (e.target.matches(".node:focus-visible, .cable-hit:focus-visible, .annotation:focus-visible")) reveal(e.target); }}>
       <defs><pattern id="mapgrid" width={24} height={24} patternUnits="userSpaceOnUse"><circle cx={1} cy={1} r={1} className="grid-dot" /></pattern></defs>
       <g className="viewport" transform={`translate(${tf.x} ${tf.y}) scale(${tf.k})`}>
         <rect className="canvas" x={-4000} y={-4000} width={8000} height={8000} fill="url(#mapgrid)" />
         <g ref={networkRef} className="network">
+          <Annotations />
           <WirelessLinks S={S} />
           <g className="links">{(S.spec.consoles || []).map((c, i) => G.consoles[i] ? <ConsoleCable key={"c" + i} S={S} g={G.consoles[i]} c={c} i={i} /> : null)}
             {S.spec.links.map((l, i) => G[i] ? <Cable key={i} S={S} g={G[i]} l={l} i={i} flight={flight.has(i)} /> : null)}</g>
@@ -474,6 +480,7 @@ export default function NetMap() {
       <button id="fit" title="Fit the network to the view" onClick={() => { manualView.current = false; setTf(fitView(networkRef.current, size)); }}>Fit</button>
     </div>
     <CableCard tf={tf} wrap={wrapRef} />
+    <AnnotationCard tf={tf} />
     <Inspector />
   </div>;
 }

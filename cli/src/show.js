@@ -54,6 +54,18 @@ function interfaceStates(ctx) {
   });
 }
 
+const ipv6Of = (st, name) => {
+  const a = (st.addresses6 || []).find(x => x.interface === name);
+  if (!a) return null;
+  const gw = (st.routes6 || []).find(r => r.prefix === "::/0" && r.interface === name);
+  return {linkLocal: a.linkLocal, addresses: a.addresses.map(x => x.address), gateway: gw ? gw.nextHop : null};
+};
+// As Windows lists two gateways: the IPv6 one first, the IPv4 one under it.
+function gatewayRows(row, a) {
+  const [first = "", ...rest] = [a.ipv6?.gateway, a.gateway].filter(Boolean);
+  return [row("Default gateway ", first), ...rest.map(g => `${" ".repeat(21)}${g}`)];
+}
+
 export const SHOWS = {
   "show.dhcp6": ctx => {
     const rows = ctx.state().dhcp6 || [];
@@ -634,8 +646,8 @@ export const SHOWS = {
     const left = s => s === null || s === undefined ? "never" : `${Math.max(0, Math.round(s))} s`;
     const adapters = (st.interfaces || []).filter(i => !/\.\d+$/.test(i.name) || i.address).map(i => {
       const [ip, prefix] = i.address ? i.address.split("/") : [null, null], gw = routes.find(r => r.prefix === "0.0.0.0/0" && r.interface === i.name);
-      const l = i.lease ?? null;
-      return {name: i.name, status: i.status, mac: i.mac ?? null, source: i.dhcp ? "dhcp" : "static", address: ip, mask: prefix === null ? null : prefixMask(+prefix), gateway: gw ? gw.nextHop : null,
+      const l = i.lease ?? null, v6 = ipv6Of(st, i.name);
+      return {...(v6 ? {ipv6: v6} : {}), name: i.name, status: i.status, mac: i.mac ?? null, source: i.dhcp ? "dhcp" : "static", address: ip, mask: prefix === null ? null : prefixMask(+prefix), gateway: gw ? gw.nextHop : null,
         ...(i.dhcp ? {dhcp: l ? {state: l.state, server: l.server ?? null, leaseSeconds: l.lease ?? null, obtained: l.bound ?? null, renewIn: l.t1 === undefined || l.t1 === null ? null : l.t1 - now, rebindIn: l.t2 === undefined || l.t2 === null ? null : l.t2 - now, expiresIn: l.remaining ?? null} : {state: "idle"}} : {})};
     });
     const json = {host: ctx.device, adapters, dnsServers: servers};
@@ -643,10 +655,27 @@ export const SHOWS = {
       const d = a.dhcp, row = (k, v) => `  ${k.padEnd(18, ".")} ${v}`;
       return ["", `Adapter ${a.name}${a.status === "up" ? "" : ` (${a.status})`}`,
         ...(all ? [row("Address source ", a.source === "dhcp" ? "DHCP" : "static"), ...(a.mac ? [row("MAC address ", a.mac)] : [])] : []),
-        row("IPv4 address ", a.address ?? (d ? `none yet (DHCP ${d.state})` : "none")), ...(a.mask ? [row("Subnet mask ", a.mask)] : []), row("Default gateway ", a.gateway ?? ""),
+        ...(a.ipv6 ? [row("Link-local IPv6 ", a.ipv6.linkLocal), ...a.ipv6.addresses.map(x => row("IPv6 address ", x))] : []),
+        row("IPv4 address ", a.address ?? (d ? `none yet (DHCP ${d.state})` : "none")), ...(a.mask ? [row("Subnet mask ", a.mask)] : []), ...gatewayRows(row, a),
         ...(all && d && d.state !== "idle" && d.server ? [row("DHCP state ", d.state), row("DHCP server ", d.server), row("Lease time ", d.leaseSeconds === null ? "" : `${d.leaseSeconds} s`),
           row("Lease expires in ", left(d.expiresIn)), row("Renew in (T1) ", left(d.renewIn)), row("Rebind in (T2) ", left(d.rebindIn))] : all && d ? [row("DHCP state ", d.state)] : [])];
     }), ...(all ? ["", `DNS servers: ${servers.length ? servers.map(s => `${s.address} (${s.source === "dhcp" ? "from DHCP" : "configured"})`).join(", ") : "none"}`] : [])].join("\n");
     return {json, text};
+  },
+  "show.ipv6config": ctx => {
+    const st = ctx.state(), adapters = (st.addresses6 || []).map(a => ({name: a.interface, ...ipv6Of(st, a.interface)}));
+    const row = (k, v) => `  ${k.padEnd(18, ".")} ${v}`;
+    const text = adapters.length ? [`IPv6 configuration for ${ctx.device}`, ...adapters.flatMap(a => ["", `Adapter ${a.name}`, row("Link-local IPv6 ", a.linkLocal),
+      ...a.addresses.map(x => row("IPv6 address ", x)), row("Default gateway ", a.gateway ?? "")])].join("\n") : "IPv6 is not set up on this computer.";
+    return {json: {host: ctx.device, adapters}, text};
+  },
+  "show.netstat": (ctx, values, all) => {
+    const open = ctx.backend.sockets?.(ctx.device) ?? {connections: [], tcp: [], udp: []};
+    const rows = [...open.connections.map(c => ["TCP", `${c.localAddress}:${c.localPort}`, `${c.remoteAddress}:${c.remotePort}`, c.state]),
+      ...(all ? [...open.tcp.map(p => ["TCP", `0.0.0.0:${p}`, "0.0.0.0:0", "LISTENING"]), ...open.udp.map(p => ["UDP", `0.0.0.0:${p}`, "*:*", ""])] : [])];
+    const lines = [["Proto", "Local address", "Foreign address", "State"], ...rows];
+    const wide = [1, 2].map(k => Math.max(...lines.map(r => r[k].length)) + 3);
+    const json = {connections: open.connections, ...(all ? {listening: {tcp: open.tcp, udp: open.udp}} : {})};
+    return {json, text: ["Active connections", "", ...lines.map(([p, l, f, st]) => `  ${p.padEnd(7)}${l.padEnd(wide[0])}${f.padEnd(wide[1])}${st}`.trimEnd())].join("\n")};
   },
 };

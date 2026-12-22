@@ -97,3 +97,17 @@ for (const def of defs.filter(d => d.practice)) {
 test("generated files are up to date", () => {
   execFileSync("node", [path.join(ROOT, "tools/gen-ccna-labs.mjs"), "--check"], {stdio: "pipe"});
 });
+
+test("every lab in the Lab list, hand-made ones included, is tagged and listed under its tasks", () => {
+  const index = JSON.parse(fs.readFileSync(path.join(ROOT, "examples/index.json"), "utf8"));
+  const coverage = fs.readFileSync(path.join(ROOT, "docs/labs/task-coverage.md"), "utf8").split("\n");
+  for (const lab of index.labs) {
+    assert.ok(lab.tasks?.length >= 1 && lab.tasks.length <= 4, `${lab.id}: name one to four tasks`);
+    for (const slug of lab.tasks) {
+      const task = taskList.bySlug.get(slug);
+      assert.ok(task && task.scope !== "outside", `${lab.id}: ${slug} is not a task the simulator teaches`);
+      assert.ok(coverage.find(l => l.startsWith(`| ${task.task} |`))?.includes(`[${lab.id}](`), `${lab.id} is missing from the ${slug} row`);
+    }
+  }
+  for (const line of coverage) for (const [, target] of line.matchAll(/\]\(([^)]+\.md)\)/g)) assert.ok(fs.existsSync(path.join(ROOT, "docs/labs", target)), target);
+});

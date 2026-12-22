@@ -66,6 +66,8 @@ counts, LACP bundles, LLDP neighbors, VRRP groups and service logs. A firewall (
 forward and watch them change.
 On an OSPFv3 router, check neighbor states and roles, interface costs and the designated and backup routers (DR and BDR). The OSPFv3 routes table lists each IPv6 prefix, cost and next hop.
 
+**IP Configuration** on the same tab sets the IPv4 address and, under **IPv6**, turns IPv6 off, takes the address from the router (**Automatic**) or sets it by hand (**Static**). In the Command Prompt, `ipconfig` shows both, `ipv6config` shows the IPv6 settings only, `ping` and `tracert` take IPv6 addresses and names, and `netstat` lists open connections (`netstat -a` adds the ports the computer is listening on). A connection is listed only while it is open, so most short requests are gone by the time you look.
+
 A PC or server's **Desktop** tab has a **Port Scanner**: it tries a TCP connection to each port of a host you name and lists the ports that are open or filtered (a filtered port gave no answer, as when a firewall drops the connection). The same scan is `portscan HOST [PORTS]` in the Command Prompt and on the device CLI.
 
 ![A router's tables at the last frame](img/studio/3-device-panel.png)
@@ -98,6 +100,7 @@ Use the toolbar above the map to build and edit the network. On a phone, open **
 3. Choose **Select**, click a device, and edit its hostname, addresses and gateway in the **Device** section. Studio checks every change
    with the same validator as `openpacketrouter check` and shows the problem instead of applying a bad change.
 4. Drag devices to arrange them.
+5. **+ Note** puts a text note on the map and **+ Box** a box you can label, to show what belongs together. Drag a note, or a box by its edge or label, and resize a box from its bottom right corner. With the keyboard, Tab to one, press **Enter** to edit it, use the arrow keys to move it (Shift and the arrow keys resize a box) and **Delete** to remove it. **Ctrl+Z** undoes a note or box change and **Ctrl+Y** redoes it. Notes and boxes are saved with the project and in share links; they never change the network and are not part of a downloaded network file.
 
 A newly placed IP phone or access point takes its power from the cable: connect it to an access port of a PoE switch, or tick **Own power supply plugged in** on its **Physical** tab. Until then the map shows **No power** and its links stay down. On a PoE switch, set a port's power under **Config**, **Interfaces**, and see the watts in use under **Device** or with `show power inline`.
 
@@ -221,7 +224,8 @@ associated project data such as the device position and attached cables.
 ### For developers: Desktop bridge
 
 Studio's `projectToFile(project)` writes a JSON string with `format: "opr-project"`, `version: 1`,
-`spec`, `actions`, and `layout`. The layout maps device names to numeric `{x, y}` coordinates. Studio
+`spec`, `actions`, and `layout`. The layout maps device names to numeric `{x, y}` coordinates. Notes and
+boxes on the map are an optional `annotations` list. Studio
 can also write an optional `id` to track recovery history across opens. `fileToProject(text)` returns
 `{spec, actions, layout}` or throws an error for invalid input. A standalone spec yields empty actions
 and a null layout so Studio can supply its own.

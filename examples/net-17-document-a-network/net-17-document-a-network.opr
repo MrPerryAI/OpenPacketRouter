@@ -1,0 +1,116 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Document a network from CDP",
+    "about": "Find out how an undocumented network is connected, then record it on the map with notes and boxes.",
+    "nodes": [
+      {
+        "name": "HQ",
+        "kind": "router",
+        "model": "R2",
+        "shutdown": [
+          "Serial0/1/0",
+          "Serial0/1/1"
+        ],
+        "cdp": false,
+        "ifaces": {
+          "GigabitEthernet0/0": "10.71.1.1/24",
+          "GigabitEthernet0/1": "10.71.0.1/30"
+        }
+      },
+      {
+        "name": "BRANCH",
+        "kind": "router",
+        "model": "R2",
+        "shutdown": [
+          "GigabitEthernet0/1",
+          "Serial0/1/0",
+          "Serial0/1/1"
+        ],
+        "ifaces": {
+          "GigabitEthernet0/0": "10.71.0.2/30",
+          "GigabitEthernet0/1": "10.71.2.1/24"
+        }
+      },
+      {
+        "name": "SW1",
+        "kind": "switch",
+        "model": "S8",
+        "stp": {
+          "mode": "pvst"
+        },
+        "vlanDb": {}
+      },
+      {
+        "name": "SW2",
+        "kind": "switch",
+        "model": "S8",
+        "stp": {
+          "mode": "pvst"
+        },
+        "vlanDb": {}
+      }
+    ],
+    "links": [
+      [
+        "HQ:GigabitEthernet0/0",
+        "SW1:GigabitEthernet0/1"
+      ],
+      [
+        "HQ:GigabitEthernet0/1",
+        "BRANCH:GigabitEthernet0/0"
+      ],
+      [
+        "BRANCH:GigabitEthernet0/1",
+        "SW2:GigabitEthernet0/1"
+      ]
+    ],
+    "checks": [
+      {
+        "type": "neighbor",
+        "text": "HQ sees SW1 with CDP",
+        "device": "HQ",
+        "protocol": "cdp",
+        "neighbor": "SW1",
+        "hint": "CDP has to run on both ends of the link."
+      },
+      {
+        "type": "neighbor",
+        "text": "HQ sees BRANCH with CDP",
+        "device": "HQ",
+        "protocol": "cdp",
+        "neighbor": "BRANCH",
+        "hint": "Check whether CDP is running at each end."
+      },
+      {
+        "type": "neighbor",
+        "text": "BRANCH sees SW2 with CDP",
+        "device": "BRANCH",
+        "protocol": "cdp",
+        "neighbor": "SW2",
+        "hint": "A port that is turned off has no neighbor."
+      }
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "HQ": {
+      "x": 300,
+      "y": 200
+    },
+    "SW1": {
+      "x": 300,
+      "y": 370
+    },
+    "BRANCH": {
+      "x": 600,
+      "y": 200
+    },
+    "SW2": {
+      "x": 600,
+      "y": 370
+    }
+  }
+}

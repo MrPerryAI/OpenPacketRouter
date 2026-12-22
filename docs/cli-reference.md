@@ -289,6 +289,7 @@ What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo, discard a
 | `ip dns server` | config | routers, hosts, servers | IPv4 settings. With `dns`: DNS service; `server`: Answer DNS questions for the names set with ip host. |
 | `no ip dns server` | config | routers, hosts, servers | Undo a setting. With `server`: Stop answering DNS questions (and forget the names). |
 | `ip host NAME ADDRESS` | config | routers, hosts, servers | A name this device's DNS server answers |
+| `ip host NAME IPV6` | config | routers, hosts, servers | A name this device's DNS server answers |
 | `no ip host NAME` | config | routers, hosts, servers | Forget a name |
 | `ip dhcp pool NAME` | config | routers, hosts, servers | DHCP server. With `pool`: Create or change a pool of addresses to hand out (the first pool serves this device's own network). |
 | `no ip dhcp pool NAME` | config | routers, hosts, servers | Delete a pool |
@@ -785,6 +786,13 @@ Commands that run something on the device now instead of reading or changing con
 | `clear counters` | privileged | routers, hosts, servers, switches | Empty a table or counter. With `counters`: Start the frame counts of this device's interfaces (show interfaces) from zero. |
 | `traceroute HOST` | user, privileged | routers, hosts, servers, switches | List the routers on the way to an address, one probe per hop |
 | `tracert HOST` | user, privileged | hosts, servers | Same as traceroute: list the routers on the way to an address |
+| `traceroute ADDRESS` | user, privileged | routers, hosts, servers | List the routers on the way to an address, one probe per hop |
+| `tracert ADDRESS` | user, privileged | hosts, servers | Same as traceroute: list the routers on the way to an address |
+| `ipv6config` | user, privileged | hosts, servers | Show this computer's IPv6 addresses and gateway |
+| `netstat` | user, privileged | hosts, servers | Show this computer's open connections |
+| `netstat -a` | user, privileged | hosts, servers | Show this computer's open connections. With `-a`: Also the ports it is listening on. |
+| `netstat -n` | user, privileged | hosts, servers | Show this computer's open connections. With `-n`: Open connections, with addresses and ports as numbers. |
+| `netstat -an` | user, privileged | hosts, servers | Show this computer's open connections. With `-an`: Connections and listening ports, as numbers. |
 | `ipconfig` | user, privileged | hosts, servers | Show this computer's IP settings: address, mask, gateway |
 | `ipconfig /all` | user, privileged | hosts, servers | Show this computer's IP settings: address, mask, gateway. With `/all`: Everything: MAC address, DHCP lease and its timers, DNS servers. |
 | `ipconfig /renew` | user, privileged | hosts, servers | Show this computer's IP settings: address, mask, gateway. With `/renew`: Renew the DHCP lease (ask for a new one when there is none). |

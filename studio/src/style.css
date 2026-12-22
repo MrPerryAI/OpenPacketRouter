@@ -869,3 +869,29 @@ html { scroll-padding-bottom: 7.5rem; }   /* a focused control is never hidden b
 .power-supply p.bad, .fp-details .bad { color: var(--opr-danger); }
 .dw-window label.dw-check { display: flex; align-items: center; gap: 8px; }
 .dw-window label.dw-check input { width: auto; margin: 0; }
+
+/* Notes and boxes on the map. The colors group things; the plain one is for everything else. */
+.annotation { --note: var(--opr-muted); --note-fill: var(--opr-body); outline: none; cursor: move; }
+.annotation.c-blue { --note: #1d5fbf; --note-fill: #e8f1fd; }
+.annotation.c-green { --note: #067647; --note-fill: #e3f6ea; }
+.annotation.c-orange { --note: #b54708; --note-fill: #fdefdc; }
+.annotation .paper { fill: var(--note-fill); stroke: var(--note); }
+.annotation text { font-size: 12px; fill: var(--opr-ink); }
+.annotation text.empty { fill: var(--opr-muted); }
+.annotation .label { font-weight: 600; fill: var(--note); }
+.annotation .area { fill: var(--note); fill-opacity: .05; stroke: var(--note); stroke-width: 1.5; pointer-events: none; }
+.annotation .edge { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; }
+.annotation .resize { fill: var(--opr-body); stroke: var(--note); cursor: nwse-resize; opacity: 0; }
+.annotation:hover .resize, .annotation.selected .resize, .annotation:focus .resize { opacity: 1; }
+.annotation.selected .paper, .annotation.selected .area { stroke-width: 2.5; }
+.annotation:focus-visible .paper, .annotation:focus-visible .area { stroke: var(--opr-focus); stroke-width: 3; }
+#map.tool-cable .annotation, #map.tool-place .annotation { pointer-events: none; }
+#map.tool-cable .annotation *, #map.tool-place .annotation * { pointer-events: none; }
+#map.tool-delete .annotation { cursor: crosshair; }
+.note-tools { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.note-card { position: absolute; top: 8px; width: 210px; max-width: calc(100% - 16px); padding: 10px; display: grid; gap: 8px; background: var(--opr-body); border: 1px solid var(--opr-line); border-radius: var(--opr-radius); box-shadow: var(--opr-shadow); }
+.note-card.left { left: 8px; }
+.note-card.right { right: 8px; }
+.note-card label { display: grid; gap: 3px; }
+.note-card textarea { resize: vertical; font: inherit; }
+.note-actions { display: flex; justify-content: space-between; gap: 6px; }

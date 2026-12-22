@@ -384,6 +384,7 @@ export function tcpAction(net, a) {
   if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(dst) && !String(dst).includes(":")) {   // a host name: a DNS query first (UDP 53), then the connection to what it answered
     const r = resolve(net, a.src, dst);
     if (!r.ok) { net.settle(a.settle ?? 1); return {ok: false, error: r.error, wire: [], name: dst, ...(r.server ? {server: r.server} : {})}; }
+    if (r.address.includes(":")) { net.settle(a.settle ?? 1); return {ok: false, error: `${dst} has an IPv6 address, and TCP over IPv6 is not simulated`, wire: [], name: dst, server: r.server}; }
     named = {name: dst, address: r.address, server: r.server}; dst = r.address;
   }
   const tap = (node, ifname, f) => {

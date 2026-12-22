@@ -1,6 +1,7 @@
 // Topology editor: the palette above the map (add / cable / delete) and the per-device edit form used by the device panel.
 import {useEffect, useId, useRef, useState} from "react";
-import {useStore, getState, armPlace, placeDevice, addHomeRouter, setDeviceModel, setTool, toolHint, editField, deleteNode, showErrors} from "../store.js";
+import {useStore, getState, armPlace, placeDevice, addHomeRouter, setDeviceModel, setTool, toolHint, editField, deleteNode, showErrors, addAnnotationInView, undoAnnotations, redoAnnotations} from "../store.js";
+import {MAX_ITEMS} from "../annotations.js";
 import {cabledPorts} from "../editor.js";
 import {CablePalette} from "./Cables.jsx";
 import {MODELS, modelNames} from "../../../engine/src/models.js";
@@ -40,6 +41,14 @@ export function Toolbar() {
           </select></span>)}
         <button data-add="homerouter" aria-describedby="placement-help" onClick={() => addHomeRouter()}>+ Home router</button>
         <button data-add="phone" aria-describedby="placement-help" className={S.tool === "place" && S.placing?.model === "IP-PHONE" ? "on" : ""} onClick={e => add(e, "host", "IP-PHONE")}>+ IP phone</button>
+        <span className="note-tools" role="group" aria-label="Notes and boxes">
+          {[["note", "Note", "Add a text note to the map"], ["box", "Box", "Add a box to the map, to group devices"]].map(([type, label, title]) =>
+            <button key={type} type="button" data-annotate={type} disabled={!S.spec || S.annotations.length >= MAX_ITEMS} title={S.annotations.length >= MAX_ITEMS ? `The map holds at most ${MAX_ITEMS} notes and boxes` : title} onClick={() => { if (addOpen) closeAdd(); addAnnotationInView(type); }}>+ {label}</button>)}
+          {(S.noteUndo.length > 0 || S.noteRedo.length > 0) && <>
+            <button type="button" data-annotate="undo" disabled={!S.noteUndo.length} title="Undo the last note or box change (Ctrl+Z)" aria-label="Undo note or box change" onClick={undoAnnotations}>Undo</button>
+            <button type="button" data-annotate="redo" disabled={!S.noteRedo.length} title="Redo the note or box change (Ctrl+Y)" aria-label="Redo note or box change" onClick={redoAnnotations}>Redo</button>
+          </>}
+        </span>
         <span id="placement-help" hidden>Press Enter or Space to place at the next free position. To choose a position, click the device button, then the map.</span>
       </div>
     </div>
