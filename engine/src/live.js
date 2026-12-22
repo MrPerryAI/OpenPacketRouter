@@ -259,6 +259,7 @@ function patchDot1x(device, plan) {
     device.dot1x = plan.dot1x;
     device.dot1x.sw = device;
     for (const port of Object.keys(plan.dot1x.config.ports || {})) if (device.dot1x.enforced(port)) device.flushPort(port);
+    device.syncSvis();
     if (device.net.started) device.dot1x.start();
   }
 }
@@ -345,6 +346,7 @@ function patchVlans(device, plan, was, now) {
       device.table.delete(key); device.seen.delete(key);
     }
   }
+  device.dot1x?.checkVlans();
 }
 
 function preserveFlows(old, next, key) {

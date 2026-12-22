@@ -35,7 +35,7 @@ class VlanView {
   portNumber(name) { return this.sw.bridgePorts().indexOf(name) + 1; }
   portCostFor(name, def) { return this.sw.portCostFor(name, def); }
   log(event, detail) { this.sw.log(event, `VLAN ${this.vid}: ${detail}`); }
-  flushPort(name) { this.sw.flushPort(name, this.vid); }
+  flushPort(name) { this.sw.flushPort(name, this.sw.vlans ? this.vid : undefined); }   // a switch with no VLAN settings files its addresses under no VLAN
   syncSvis() { this.sw.syncSvis(); }
   errdisable(port, cause) { this.sw.errdisable(port, cause); }
   send(name, frame) {

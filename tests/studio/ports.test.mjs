@@ -155,3 +155,11 @@ test("a port in a port-channel says which one", () => {
   assert.equal(p["FastEthernet0/1"].channel, "Po1");
   assert.equal(p["FastEthernet0/2"].channel, undefined);
 });
+
+test("the map names a device by its own name until it is given a hostname", async () => {
+  const {deviceLabel} = await import("../../studio/src/layout.js");
+  assert.equal(deviceLabel({name: "D1", hostname: "Switch"}), "D1");
+  assert.equal(deviceLabel({name: "E1", hostname: "Router"}), "E1");
+  assert.equal(deviceLabel({name: "D1"}), "D1");
+  assert.equal(deviceLabel({name: "D1", hostname: "CORE"}), "CORE");
+});

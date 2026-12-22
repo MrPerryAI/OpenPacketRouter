@@ -258,3 +258,141 @@ test("a phone powered by the switch is authenticated and stays powered while its
   assert.equal(net.node("PHONE").unpowered, false);
   assert.deepEqual(sessions(net).map(s => `${s.domain}:${s.status}`), ["voice:authorized"]);
 });
+
+// ---- review fixes ----
+const hubbed = (spec, speed = {}) => {
+  spec.links = spec.links.filter(l => l[0] !== "PC:eth0");
+  spec.nodes.push({name: "H", kind: "hub", model: "HUB"}, {name: "PC2", kind: "host", model: "PC", ifaces: {FastEthernet0: "10.0.10.13/24"}, ...speed});
+  spec.links.push(["H:Ethernet0/1", "SW:p1"], ["PC:eth0", "H:Ethernet0/2"], ["PC2:FastEthernet0", "H:Ethernet0/3"]);
+  return spec;
+};
+
+test("802.1X works through a hub, on a half-duplex port and on fiber (every frame has a size)", () => {
+  for (const spec of [
+    hubbed(lab()),
+    lab({extra: {ethernet: {p1: {duplex: "half", speed: 10}}}}),
+    lab({extra: {media: {p1: "fiber"}}, pcExtra: {media: {eth0: "fiber"}}}),
+  ]) {
+    const net = build(spec);
+    run(net, 10);
+    assert.equal(session(net, "p1")?.status, "authorized");
+  }
+});
+
+test("multi-host: once one device is authorized the others ride on it, and cannot move or break the port", () => {
+  for (const [second, extra] of [[{username: "bob", password: "bad"}, {authFailVlan: 30}], [{username: "bob", password: "Bob1Pass"}, {}], [{username: "bob", password: "bad"}, {}]]) {
+    const spec = hubbed(lab({ports: {p1: port({hostMode: "multi-host", ...extra})}, radius: server({vlan: {alice: "20", bob: "10"}})}));
+    const late = spec.nodes.find(n => n.name === "PC2");
+    const net = build(spec);
+    run(net, 10);
+    assert.equal(session(net, "p1").vlan, 20);
+    Object.assign(late, {supplicant: second});
+    const joined = build(spec);
+    joined.setLink("PC2:FastEthernet0", false);
+    run(joined, 10);
+    joined.setLink("PC2:FastEthernet0", true);
+    run(joined, 100);
+    assert.equal(joined.node("SW").vcfg("p1").pvid, 20, "the port stays in the first user's VLAN");
+    assert.deepEqual(sessions(joined).map(s => `${s.username}:${s.status}:${s.vlan}`), ["alice:authorized:20"]);
+  }
+});
+
+test("multi-domain: a PC that has not authenticated behind an authorized phone receives no data-VLAN traffic", () => {
+  const spec = lab({ports: {p4: port({hostMode: "multi-domain", mab: true})}, pc: null});
+  spec.nodes = spec.nodes.filter(n => n.name !== "PC");
+  spec.nodes.push({name: "PHONE", kind: "host", model: "IP-PHONE"}, {name: "BAD", kind: "host", model: "PC", ifaces: {FastEthernet0: "10.0.10.66/24"}});
+  spec.links = spec.links.filter(l => l[1] !== "SW:p4" && !l[0].startsWith("PC:"));
+  spec.links.push(["PHONE:FastEthernet0", "SW:p4"], ["BAD:FastEthernet0", "PHONE:FastEthernet1"]);
+  const mac = Network.fromSpec(spec).node("PHONE").ifaces.FastEthernet0.mac.replace(/:/g, "");
+  Object.assign(spec.nodes.find(n => n.name === "SRV").services.radius, {users: {[mac]: mac}, voice: {[mac]: true}});
+  const net = build(spec);
+  run(net, 40);
+  assert.deepEqual(sessions(net).map(s => `${s.domain}:${s.status}`).filter(x => x.startsWith("voice")), ["voice:authorized"]);
+  const seen = [];
+  net.taps = new Set([(node, ifname, f) => { if (node.name === "PHONE" && ifname === "FastEthernet1" && f.type === "arp" && f.src === net.node("PEER10").ifaces.eth0.mac) seen.push(f); }]);
+  ping(net, "PEER10", "10.0.10.99");
+  run(net, 3);
+  assert.equal(seen.length, 0);
+});
+
+test("CDP and BPDU frames from an unauthorized port are dropped by a switch that does not run that protocol", () => {
+  const net = build(lab({pc: null, extra: {cdp: false, stp: undefined}}));
+  run(net, 5);
+  const got = [];
+  net.taps = new Set([(node, ifname, f) => { if (node.name === "SW" && f.src === MAC(77)) got.push(`${ifname} ${f.type}`); }]);
+  for (const [type, dst] of [["cdp", "01:00:0c:cc:cc:cc"], ["bpdu", "01:80:c2:00:00:00"], ["lldp", "01:80:c2:00:00:0e"]])
+    net.node("SW").receive("p1", {src: MAC(77), dst, type, cdp: {deviceId: "x", portId: "y"}, lldp: {sysName: "x", portDescr: "y"}, bpdu: {root: [1, "a"], bridge: [1, "a"], cost: 0}});
+  run(net, 1);
+  assert.deepEqual(got, []);
+  assert.equal(net.node("SW").macTable().some(e => e.mac === MAC(77)), false);
+});
+
+test("802.1X is refused on a port that is an IP interface (routed port)", () => {
+  for (const key of ["ifaces", "ifaces6", "linkLocal6"]) {
+    const spec = lab({ports: {p6: port()}});
+    spec.nodes[0][key] = {...spec.nodes[0][key], p6: key === "ifaces" ? "10.0.66.1/24" : key === "ifaces6" ? ["2001:db8::1/64"] : "fe80::1"};
+    spec.links.push(["PEER:eth0", "SW:p6"]);
+    spec.links = spec.links.filter(l => l[1] !== "SW:p5");
+    assert.match(validate(spec).errors.map(e => e.message).join("\n"), /switched port/, key);
+  }
+});
+
+test("a session with no server answering is told apart from a refusal", () => {
+  const net = build(lab({ports: {p1: port()}, extra: {}, radius: server({clients: {}})}));
+  run(net, 15);
+  assert.equal(session(net, "p1").status, "unauthorized");
+  assert.equal(session(net, "p1").noServer, true);
+});
+
+test("show follows the port: a later access VLAN change is reported, and a removed VLAN ends the session", () => {
+  const spec = lab({ports: {p1: port()}, radius: server({vlan: {}})});
+  const net = build(spec);
+  run(net, 5);
+  assert.equal(session(net, "p1").vlan, 10);
+  const moved = structuredClone(spec);
+  moved.nodes[0].vlans.p1.access = 20;
+  assert.equal(applySpec(net, moved).ok, true);
+  run(net, 5);
+  assert.equal(session(net, "p1").vlan, net.node("SW").vcfg("p1").pvid);
+  assert.equal(session(net, "p1").vlan, 20);
+
+  const assigned = lab({ports: {p1: port()}, extra: {vlanDb: {10: {}, 20: {}, 40: {}, 99: {}}}});
+  const other = build(assigned);
+  run(other, 5);
+  assert.equal(session(other, "p1").vlan, 20);
+  const removed = structuredClone(assigned);
+  delete removed.nodes[0].vlanDb[20];
+  assert.equal(applySpec(other, removed).ok, true);
+  run(other, 10);
+  assert.equal(session(other, "p1").status, "unauthorized");
+});
+
+test("the violation count survives the port being shut down by the violation", () => {
+  const net = build(lab());
+  run(net, 5);
+  net.node("SW").receive("p1", {src: MAC(77), dst: MAC(88), type: "arp", arp: {op: "request", sha: MAC(77), spa: "10.0.10.77", tpa: "10.0.10.20", tha: MAC(0)}});
+  run(net, 2);
+  assert.equal(net.node("SW").errdisabledPorts()[0]?.cause, "security-violation");
+  assert.equal(net.node("SW").dot1x.describePorts().find(p => p.interface === "p1").violations, 1);
+});
+
+test("a VLAN interface follows the ports 802.1X opens and closes: up when a device is authorized, down on logoff, and protocols hear it", () => {
+  const spec = lab({ports: {p1: port()}, radius: server({vlan: {}}), });
+  Object.assign(spec.nodes[0], {ifaces: {vlan99: "10.0.99.2/24", vlan10: "10.0.10.1/24"}, hsrp: [{iface: "vlan10", group: 10, ip: "10.0.10.254"}]});
+  spec.nodes = spec.nodes.filter(n => !["PRN", "PEER", "PEER10"].includes(n.name));
+  spec.links = spec.links.filter(l => ["SRV:eth0", "PC:eth0"].includes(l[0]));
+  const net = build(spec);
+  const sw = net.node("SW"), svi = () => !!sw.l3.ifaces.vlan10.oper;
+  run(net, 40);
+  assert.equal(session(net, "p1").status, "authorized");
+  assert.equal(svi(), true, "up once the only port of the VLAN is authorized");
+  run(net, 15);
+  assert.deepEqual(sw.l3.hsrp.describe().map(g => g.state), ["active"]);
+  assert.equal(pings(net, "PC", "10.0.10.254"), true);
+  net.node("PC").supplicant.send("eth0", "Logoff");
+  run(net, 5);
+  assert.equal(svi(), false, "down again when nobody is authorized");
+  sw.dot1x.clear("p1");
+  run(net, 40);
+  assert.equal(svi(), true);
+});

@@ -1,5 +1,5 @@
 import {useEffect} from "react";
-import {useStore, getState, closeConsole, escape as escapeCable, togglePlay, stepForward, stepBack, toStart, undoDelete, undoAnnotations, redoAnnotations} from "./store.js";
+import {useStore, getState, closeConsole, escape as escapeCable, togglePlay, stepForward, stepBack, toStart, undoDelete, undoAnnotations, redoAnnotations, restartSimulation} from "./store.js";
 import Toolbar from "./components/Toolbar.jsx";
 import {Toolbar as EditorBar} from "./components/Editor.jsx";
 import NetMap from "./components/Map.jsx";
@@ -48,6 +48,8 @@ export default function App() {
       <section className="stage">
         <div id="title" className="title">{spec ? (spec.name || S.name || "Untitled network") : ""}{spec?.about && !S.guide && <small>{spec.about}</small>}</div>
         <div id="errors" className="errors" role="alert" hidden={!S.errors.length}>{S.errors.join("\n")}</div>
+        {S.stopped && <div id="simStopped" className="errors sim-stopped" role="alert"><span>The simulation stopped because of an error. Your devices and their settings are kept.</span>
+          <button type="button" onClick={restartSimulation}>Restart the simulation</button></div>}
         <EditorBar />
         <NetMap />
         <Playback />

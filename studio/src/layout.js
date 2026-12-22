@@ -4,6 +4,9 @@ import {MAP_UNITS_PER_METRE} from "./wireless.js";
 // Automatic layout for a spec's devices: a small, deterministic force-directed placement.
 // Switches and routers are pulled to the middle; hosts and servers sit around the devices they are cabled to.
 
+/** What the map calls a device: the hostname it was given, or (while it still has the factory's "Switch" or "Router") its name in the project. */
+export const deviceLabel = n => n.hostname && !/^(switch|router)$/i.test(n.hostname) ? n.hostname : n.name;
+
 /** positions: {name: {x, y}} inside a w × h box. */
 export function autoLayout(spec, w = 900, h = 560) {
   const nodes = spec.nodes.map(n => n.name), kind = Object.fromEntries(spec.nodes.map(n => [n.name, n.kind]));

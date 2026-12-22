@@ -822,6 +822,7 @@ html { scroll-padding-bottom: 7.5rem; }   /* a focused control is never hidden b
 .edit label:has(.field-err) { flex-wrap: wrap; }
 .edit input[aria-invalid="true"] { border-color: #b42318; border-width: 2px; }
 .errors { color: #7a271a; }
+.sim-stopped { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
 
 /* device window: no boxed summary, ruled rows, narrow-width stacking */
 .dw-device, .dw-device.compact { background: none; border: 0; border-radius: 0; padding: 0 0 12px; margin-bottom: 12px; border-bottom: 1px solid #dce5e5; gap: 4px 18px; }

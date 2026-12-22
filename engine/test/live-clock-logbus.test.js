@@ -346,3 +346,14 @@ test("OSPF advertises an added static or default route and withdraws a removed o
   net.run(net.time + 60);
   assert.deepEqual(learned(), []);
 });
+
+test("Clock: an exception in the simulation stops the run and is reported, never left looking like it runs", () => {
+  const net = Network.fromSpec(load("ospf-p2p")), w = fake(), seen = [];
+  const clock = new Clock(net, {now: w.now, setTimer: w.setTimer, clearTimer: w.clearTimer, onError: e => seen.push(e.message)});
+  clock.start();
+  net.stepEvent = () => { throw new Error("boom"); };
+  w.wall(1000);
+  assert.deepEqual(seen, ["boom"]);
+  assert.equal(clock.running, false);
+  clock.pause(); clock.setScale(4);
+});

@@ -16,6 +16,7 @@
 import {BROADCAST_MAC} from "./addr.js";
 import {nonce} from "./wireless-crypto.js";
 import {md5Response} from "./eap.js";
+import {PVST_MAC} from "./pvst.js";
 import {eapRequest, mabRequest, portReply} from "./radius.js";
 import {askGroup, radiusExchange, sourceAddress} from "./aaa.js";
 import {dhcpLinkChange} from "./dhcp.js";
@@ -83,7 +84,7 @@ export class Supplicant {
 
 export class Dot1x {
   constructor(sw, config) {
-    Object.assign(this, {sw, config, ports: new Map(), nextId: 0, nextSession: 0});
+    Object.assign(this, {sw, config, ports: new Map(), violations: new Map(), nextId: 0, nextSession: 0});
   }
   get net() { return this.sw.net; }
   get node() { return this.sw.l3 || this.sw; }
@@ -95,13 +96,17 @@ export class Dot1x {
     return this.uses8021x(port) || !!c.mab || (c.control === "force-unauthorized" && !!this.config.system);
   }
   state(port) {
-    return this.ports.get(port) || this.ports.set(port, {port, gen: 0, sessions: new Map(), guest: false, heard: false, fallback: false, violations: 0, vlan: null}).get(port);
+    return this.ports.get(port) || this.ports.set(port, {port, gen: 0, sessions: new Map(), guest: false, heard: false, fallback: false, vlan: null}).get(port);
   }
-  /** May data be sent out of (or taken from) this port at all? */
-  open(port) {
+  /** May data be sent out of (or taken from) this port at all, or (with `vid`) in that VLAN? */
+  open(port, vid) {
     if (!this.enforced(port)) return true;
     const s = this.ports.get(port);
-    return !!s && (s.guest || [...s.sessions.values()].some(x => x.status === "authorized"));
+    if (!s) return false;
+    const voice = this.sw.vlans?.[port]?.voice, split = vid !== undefined && this.cfg(port).hostMode === "multi-domain";
+    const domain = split && voice !== undefined && vid === voice ? "voice" : "data";   // a phone being let in does not open the data VLAN, or the other way round
+    if (s.guest) return !split || domain === "data";
+    return [...s.sessions.values()].some(x => x.status === "authorized" && (!split || x.domain === domain));
   }
   /** The VLAN the authentication put this port in, or null for its configured one. */
   vlanOf(port) { return this.ports.get(port)?.vlan ?? null; }
@@ -121,13 +126,17 @@ export class Dot1x {
     this.ports.delete(port);
     this.sw.flushPort(port);
     if (s.vlan !== null) this.vlanChanged();
+    this.sync();
   }
+  /** A port opened or closed to traffic: the VLAN interfaces (and the gateways and routing protocols on them) follow. */
+  sync() { this.sw.syncSvis?.(); }
   /** Install changed settings: ports whose settings changed start over. */
   configure(config) {
     const before = this.config, ports = new Set([...Object.keys(before.ports || {}), ...Object.keys(config.ports || {})]);
     const changed = [...ports].filter(p => before.system !== config.system || JSON.stringify(before.ports?.[p]) !== JSON.stringify(config.ports?.[p]));
     for (const p of changed) this.reset(p);
     this.config = config;
+    if (changed.length) this.sync();
     if (this.net.started) for (const p of changed) if (this.sw.ifaces[p]?.link?.up) this.linkUp(p);
   }
   vlanChanged() {
@@ -180,6 +189,7 @@ export class Dot1x {
     s.sessions.clear();
     s.guest = true;
     this.setVlan(s, vlan);
+    this.sync();
     this.sw.log("dot1x", `${s.port}: no 802.1X supplicant, port moved to guest VLAN ${vlan}`);
   }
   setVlan(s, vlan) {
@@ -191,7 +201,8 @@ export class Dot1x {
 
   /** A frame arriving on an enforced port: true lets the switch handle it. */
   admit(port, f) {
-    if (!this.enforced(port) || LINK_PROTOCOLS.has(f.type)) return true;
+    if (!this.enforced(port)) return true;
+    if (LINK_PROTOCOLS.has(f.type)) return this.consumes(f) || this.letIn(port, f.src);   // one the switch does not run would be flooded on
     const c = this.cfg(port);
     if (c.control === "force-unauthorized") return false;
     const s = this.state(port), mine = s.sessions.get(f.src);
@@ -207,6 +218,20 @@ export class Dot1x {
     if (!mine) this.newSession(s, f.src, s.fallback && c.mab);
     return false;
   }
+  /** Does the switch take this link protocol's frame itself? */
+  consumes(f) {
+    const sw = this.sw;
+    if (f.type === "cdp") return !!sw.cdp;
+    if (f.type === "bpdu") return !!sw.stp && (sw.stp.perVlan || f.dst !== PVST_MAC);
+    if (f.type === "lldp") return !sw.forwardLldp;
+    if (f.type === "dtp") return !!sw.dtp;
+    return true;
+  }
+  /** Is this device already allowed through the port? */
+  letIn(port, mac) {
+    const s = this.ports.get(port);
+    return !!s && (s.guest || s.sessions.get(mac)?.status === "authorized" || (this.cfg(port).hostMode === "multi-host" && this.open(port)));
+  }
   newSession(s, mac, mab) {
     const session = {mac, username: null, method: null, status: "waiting", domain: "data", vlan: null, via: null, gen: 0, fails: 0, id: (++this.nextSession).toString(16).toUpperCase().padStart(8, "0")};
     s.sessions.set(mac, session);
@@ -217,7 +242,7 @@ export class Dot1x {
     const action = this.cfg(s.port).violation ?? "shutdown";
     if (s.lastViolation === mac && action !== "shutdown") return;
     s.lastViolation = mac;
-    s.violations++;
+    this.violations.set(s.port, (this.violations.get(s.port) ?? 0) + 1);
     this.sw.log("dot1x", `${s.port}: security violation, a second device (${mac}) on an authenticated port (${action})`);
     if (action === "shutdown") this.sw.errdisable(s.port, "security-violation");
   }
@@ -242,8 +267,10 @@ export class Dot1x {
       this.ended(s, session);
       return;
     }
+    // multi-host authenticates the first device only; the others ride on it and cannot move or break the port
+    if (mode === "multi-host" && [...s.sessions.values()].some(x => x !== session && x.status === "authorized")) return;
     s.heard = true;
-    if (s.guest) { s.guest = false; this.setVlan(s, null); }
+    if (s.guest) { s.guest = false; this.setVlan(s, null); this.sync(); }
     const others = [...s.sessions.values()].filter(x => x !== session && x.status === "authorized" && x.domain === "data");
     if (!session && mode === "single-host" && others.length) return this.violation(s, f.src);
     session ||= this.newSession(s, f.src, false);
@@ -284,6 +311,7 @@ export class Dot1x {
 
   /** One round with the RADIUS server: the supplicant's EAP packet, or the MAB request. */
   askServer(s, session, eap) {
+    session.noServer = false;
     const node = this.node, methods = node.management?.aaa?.dot1x?.default, gen = session.gen;
     const current = () => session.gen === gen && s.sessions.get(session.mac) === session;
     if (!methods) {
@@ -331,12 +359,15 @@ export class Dot1x {
     this.authorize(s, session, {domain, vlan, via: "server"});
   }
   authorize(s, session, {domain = "data", vlan = null, via}) {
+    const mode = this.cfg(s.port).hostMode ?? "single-host";
+    if (mode === "multi-host" && [...s.sessions.values()].some(x => x !== session && x.status === "authorized")) { session.gen++; s.sessions.delete(session.mac); return; }   // it was checked at the same time as the first, which won
     const taken = [...s.sessions.values()].some(x => x !== session && x.status === "authorized" && x.domain === domain);
-    if (taken && (this.cfg(s.port).hostMode ?? "single-host") !== "multi-host") return this.violation(s, session.mac);
+    if (taken) return this.violation(s, session.mac);
     const first = session.status !== "authorized";
     Object.assign(session, {status: "authorized", domain, via, fails: 0, vlan: domain === "voice" ? this.sw.vlans?.[s.port]?.voice ?? null : vlan});
     if (domain === "data") this.setVlan(s, vlan);
     if (session.vlan === null) session.vlan = this.sw.vlans ? this.sw.vcfg(s.port).pvid : 1;
+    this.sync();
     this.sw.log("dot1x", `${s.port}: ${session.username ?? session.mac} authorized (${via === "server" ? session.method : via}), VLAN ${session.vlan}`);
     if (session.method === "dot1x") this.sendEap(s.port, session.mac, {code: "Success", id: this.nextId & 255});
     else if (first) { const host = this.sw.ifaces[s.port]?.peer?.node; if (host?.kind === "host") refreshAddress(host); }
@@ -377,12 +408,18 @@ export class Dot1x {
     if (session.status === "authorized" && session.via === "server") return this.later(s, session);   // a re-authentication: keep what was granted
     if (c.criticalVlan !== undefined && this.sw.vlanActive(c.criticalVlan)) return this.authorize(s, session, {vlan: c.criticalVlan, via: "critical"});
     session.status = "unauthorized";
+    session.noServer = true;
     this.later(s, session);
+  }
+  /** The VLAN database changed: a port that was given a VLAN which is gone starts over, as the server's answer no longer works. */
+  checkVlans() {
+    for (const s of [...this.ports.values()]) if (s.vlan !== null && !this.sw.vlanActive(s.vlan)) this.clear(s.port);
   }
   /** A session is gone: give the port its own VLAN back and forget what was learned. */
   ended(s, session) {
     if (![...s.sessions.values()].some(x => x.status === "authorized" && x.domain === "data") && session.domain === "data") this.setVlan(s, null);
     this.sw.flushPort(s.port);
+    this.sync();
     if (!s.sessions.size) { s.heard = false; s.lastViolation = null; }
   }
 
@@ -395,12 +432,17 @@ export class Dot1x {
   /** [{interface, mac, username, method, status, domain, vlan, via, sessionId}] */
   sessions() {
     return [...this.ports.values()].sort((a, b) => a.port.localeCompare(b.port, "en", {numeric: true})).flatMap(s => [...s.sessions.values()].filter(x => x.method).map(x => ({interface: s.port, mac: x.mac, username: x.username,
-      method: x.method, status: x.status, domain: x.domain, vlan: x.status === "authorized" ? x.vlan : null, via: x.via, sessionId: x.id})));
+      method: x.method, status: x.status, domain: x.domain, vlan: x.status === "authorized" ? this.liveVlan(s, x) : null, via: x.via, sessionId: x.id, ...(x.noServer && x.status !== "authorized" ? {noServer: true} : {})})));
+  }
+  /** The VLAN the session's traffic is in now (the port's own settings may have changed since it signed in). */
+  liveVlan(s, session) {
+    if (!this.sw.vlans) return session.vlan;
+    return (session.domain === "voice" ? this.sw.vlans[s.port]?.voice : this.sw.vcfg(s.port).pvid) ?? session.vlan;
   }
   describePorts() {
     return Object.entries(this.config.ports || {}).map(([port, c]) => {
       const s = this.ports.get(port);
-      return {interface: port, ...c, enforced: this.enforced(port), authorized: this.open(port), guest: !!s?.guest, violations: s?.violations ?? 0};
+      return {interface: port, ...c, enforced: this.enforced(port), authorized: this.open(port), guest: !!s?.guest, violations: this.violations.get(port) ?? 0};
     });
   }
 }
