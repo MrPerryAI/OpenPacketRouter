@@ -357,3 +357,24 @@ test("a flushed summary of ours that comes back is replaced by the ABR task 7 s 
   assert.ok(one && one[0] > 10 && one[0] < 12, "#1 at +11 s: " + JSON.stringify(floods));
   assert.ok(two && two[0] - one[0] > 6.9 && two[0] - one[0] < 7.2, "#2 7 s later: " + JSON.stringify(floods));
 });
+
+test("an ABR that reloads gets its old summaries back and keeps refreshing them, so inter-area routes outlive LSA MaxAge", () => {
+  const net = Network.fromSpec(load("ospf-areas"));
+  const routes = name => net.node(name).ospf.describe().map(r => r.network).sort();
+  at(net, 60); net.reload("R4"); at(net, 200);
+  const before = {R3: routes("R3"), R5: routes("R5")};
+  assert.ok(before.R5.includes("10.0.0.0/24") && before.R3.includes("10.45.0.0/24"));
+  const timed = [...net.node("R4").ospf.lsdb.values()].filter(l => l.type === 3 && l.adv === net.node("R4").ospf.routerId() && !l.maxAge);
+  assert.ok(timed.length && timed.every(l => l.tRefresh), "every summary of its own has a refresh timer");
+  at(net, 4300);
+  assert.deepEqual({R3: routes("R3"), R5: routes("R5")}, before);
+});
+
+test("a router that reloads while it is cut off from the backbone lets its old summaries age out", () => {
+  const net = Network.fromSpec(load("ospf-areas"));
+  at(net, 60); net.setLink("R4:eth0", false); at(net, 105); net.reload("R4"); at(net, 200);
+  assert.ok([...net.node("R4").ospf.lsdb.values()].some(l => l.type === 3 && l.adv === net.node("R4").ospf.routerId()), "its old summaries came back");
+  at(net, 4300);
+  const o = net.node("R4").ospf;
+  assert.deepEqual([...o.lsdb.values()].filter(l => l.type === 3 && l.adv === o.routerId() && !l.maxAge && !l.tRefresh && net.time - l.t0 + l.age0 >= 3600), []);
+});
