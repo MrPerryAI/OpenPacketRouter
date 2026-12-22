@@ -520,6 +520,7 @@
    "name": "R2",
    "kind": "router",
    "cdp": true,
+   "ospfInterfaces": {"s0": {"cost": 40, "hello": 5}},
    "ifaces": {
     "s0": "10.99.0.2/30"
    },

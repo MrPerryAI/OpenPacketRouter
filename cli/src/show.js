@@ -490,7 +490,7 @@ export const SHOWS = {
       const v6 = (ctx.state().addresses6 || []).find(x => x.interface === p), a6 = M.addressesOf6(ifc || {}).map(a => `${a.ip}/${a.prefixLength}`);
       for (const a of v6?.addresses || []) if (!a6.includes(a.address)) a6.push(a.address);   // addresses built from router advertisements are not in the configuration
       const row = {name: p, description: ifc?.config.description ?? null, admin: ifc && ifc.config.enabled === false ? "down" : "up",
-        link: live.status ? (live.status === "up" ? "up" : "down") : "unknown", mac: live.mac ?? null,
+        link: live.status ? (live.status === "up" ? "up" : "down") : ifc && M.isLagName(p) ? "down" : "unknown", mac: live.mac ?? null,   // (a port-channel with no members runs nothing: down)
         ...(live.frames ? {frames: live.frames} : {}), addresses: addrs, dhcpClient: !!(ifc && M.dhcpClientOf(ifc)), ...(a6.length || v6 ? {addresses6: a6, ...(v6 ? {linkLocal6: v6.linkLocal} : {})} : {})};
       if (sub && ctx.kind !== "switch") Object.assign(row, {parent: sub[1], vlan: +sub[2]});
       if (svi && ctx.kind === "switch") row.vlan = +svi[1];

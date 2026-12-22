@@ -57,7 +57,8 @@ export function portsOf(node, spec, {cut = new Set(), shut = new Set(), portStat
   return namesOf(node, spec).map(name => {
     const ref = `${node.name}:${name}`, m = model.get(name), at = linkAt(spec, ref);
     const admin = node.kind === "switch" && Array.isArray(node.blocked) && node.blocked.includes(name);
-    const row = {name, short: shortName(name), media: mediaOf(node, name), speed: ratingOf(spec, ref), role: m?.role ?? null, fixed: !!m,
+    const channel = Object.keys(node.channels || {}).find(c => node.channels[c].ports.includes(name));
+    const row = {...(channel ? {channel} : {}), name, short: shortName(name), media: mediaOf(node, name), speed: ratingOf(spec, ref), role: m?.role ?? null, fixed: !!m,
       linkedTo: at ? at.other : null, linkedToShort: at ? `${at.other.split(":")[0]} ${shortName(at.other.split(":").slice(1).join(":"))}` : null, linkIndex: at ? at.index : null,
       cable: at ? (isObj(at.link[3]) && at.link[3].cable) || "auto" : null, status: "notconnect", led: "off", reason: null, fault: false, cut: false, admin, ...serialOf(spec, ref, at)};
     if (errDisabled.has(name)) return {...row, status: "err-disabled", led: "red", reason: "port security shut the port down (a second MAC address appeared)"};

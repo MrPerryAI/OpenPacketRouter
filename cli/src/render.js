@@ -203,7 +203,7 @@ export function configLines(model, {kind, ports}) {
         if (g.preempt === false) out.push(` no vrrp ${g.vrid} preempt`);
         if (g.virtualMac) out.push(` vrrp ${g.vrid} virtual-mac`);
       }
-      const oi = M.ospfIf(model, name, false);
+      const oi = M.ospfInterfaces(model)[name];
       if (oi) {
         const c = oi.config, t = oi.timers.config;
         if (c["network-type"]) out.push(` ip ospf network ${c["network-type"] === "POINT_TO_POINT_NETWORK" ? "point-to-point" : "broadcast"}`);

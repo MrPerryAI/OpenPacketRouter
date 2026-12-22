@@ -40,7 +40,7 @@ const KINDS = ["switch", "router", "host", "server"];
 const NODE_KEYS = {
   common: ["name", "hostname", "kind", "about", "model", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
   switch: ["flash", "services", "ipRouting", "acl", "acl6", "ifaces6", "linkLocal6", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
-  router: ["flash", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "ra", "dhcp6", "dad", "routes", "gw", "services", "ospf", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "acl", "acl6", "nat", "firewall", "lldp", "cdp", "vrrp", "hsrp"],      // firewall: engine/src/firewall.js, ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
+  router: ["flash", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "ra", "dhcp6", "dad", "routes", "gw", "services", "ospf", "ospfInterfaces", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "acl", "acl6", "nat", "firewall", "lldp", "cdp", "vrrp", "hsrp"],      // firewall: engine/src/firewall.js, ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
 
   host: ["powerAdapter", "nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "slaac", "dhcp6", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
   server: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "slaac", "dhcp6", "dad", "routes", "gw", "services", "lldp"],
@@ -240,6 +240,11 @@ function checkIpv6(n, p, err) {
 
 const OSPF_IF_KEYS = {type: v => ["broadcast", "point-to-point"].includes(v), priority: v => Number.isInteger(v) && v >= 0 && v <= 255,
   cost: v => Number.isInteger(v) && v >= 1 && v <= 65535, hello: v => Number.isInteger(v) && v >= 1, dead: v => Number.isInteger(v) && v >= 1, retransmit: v => Number.isInteger(v) && v >= 1};
+/** ospfInterfaces: `ip ospf` settings typed while the router runs no OSPF. They are kept and nothing uses them. */
+function checkOspfWaiting(n, p, err) {
+  if (!isObj(n.ospfInterfaces) || !Object.values(n.ospfInterfaces).every(c => isObj(c) && Object.entries(c).every(([k, v]) => OSPF_IF_KEYS[k]?.(v))))
+    err(`${p}.ospfInterfaces`, `node "${n.name}": ospfInterfaces maps interface names to {type, priority, cost, hello, dead, retransmit}`);
+}
 function checkOspf(n, p, err) {
   const o = n.ospf, names = Object.keys(isObj(n.ifaces) ? n.ifaces : {});
   if (!isObj(o)) return err(`${p}.ospf`, `node "${n.name}": ospf must be an object like {"networks": ["10.0.0.0/8"]}`);
@@ -633,7 +638,7 @@ function checkEigrp(n, p, err) {
   }
 }
 function checkOspf6(n, p, err) {
-  const o = n.ospf6, names = Object.keys(isObj(n.ifaces6) ? n.ifaces6 : {});
+  const o = n.ospf6, names = [...new Set([...Object.keys(isObj(n.ifaces6) ? n.ifaces6 : {}), ...Object.keys(isObj(n.linkLocal6) ? n.linkLocal6 : {})])];   // a link-local address is enough
   if (!isObj(o)) return err(`${p}.ospf6`, `node "${n.name}": ospf6 must be an object like {"routerId": "1.1.1.1", "interfaces": {"eth0": {}}}`);
   for (const k of Object.keys(o)) if (!["routerId", "processId", "interfaces"].includes(k)) err(`${p}.ospf6.${k}`, `node "${n.name}": unknown ospf6 key "${k}" (routerId, processId, interfaces)`);
   if (o.processId !== undefined && !(Number.isInteger(o.processId) && o.processId >= 1 && o.processId <= 65535)) err(`${p}.ospf6.processId`, `node "${n.name}": ospf6 processId is a whole number from 1 to 65535`);
@@ -852,7 +857,8 @@ export function validateSpec(spec) {
           for (const pn of ds.trusted || []) if (!hasPort(pn) && !(isObj(n.channels) && pn in n.channels)) err(`${q}.trusted`, `node "${n.name}": dhcpSnooping trusts port "${pn}", which has no cable in the links`);
           // the extras (engine/src/l2guard.js, teaching model): vlans, rateLimit, arpInspection {vlans, trusted, limit}, ipSourceGuard
           const vlanList = (v, w) => { if (!(Array.isArray(v) && v.every(x => Number.isInteger(x) && x >= 1 && x <= 4094))) err(w, `node "${n.name}": ${w.slice(p.length + 1)} is a list of VLAN numbers (1-4094)`); };
-          const rates = (v, w) => { if (!(isObj(v) && Object.entries(v).every(([pn, r]) => hasPort(pn) && Number.isInteger(r) && r >= 1 && r <= 2048))) err(w, `node "${n.name}": ${w.slice(p.length + 1)} must map cabled ports to packets per second (1-2048), like {"p2": 15}`); };
+          const switchPort = pn => hasPort(pn) || (isObj(n.channels) && pn in n.channels);
+          const rates = (v, w) => { if (!(isObj(v) && Object.entries(v).every(([pn, r]) => switchPort(pn) && Number.isInteger(r) && r >= 1 && r <= 2048))) err(w, `node "${n.name}": ${w.slice(p.length + 1)} must map cabled ports to packets per second (1-2048), like {"p2": 15}`); };
           for (const k of Object.keys(ds)) if (!["trusted", "vlans", "rateLimit", "arpInspection", "ipSourceGuard", "option82", "option82AllowUntrusted"].includes(k)) warn(`${q}.${k}`, `node "${n.name}": dhcpSnooping: unknown key "${k}" (ignored)`);
           if (ds.vlans !== undefined) vlanList(ds.vlans, `${q}.vlans`);
           for (const k of ["option82", "option82AllowUntrusted"]) if (ds[k] !== undefined && typeof ds[k] !== "boolean") err(`${q}.${k}`, `node "${n.name}": dhcpSnooping.${k} is true or false`);
@@ -863,7 +869,7 @@ export function validateSpec(spec) {
             if (!isObj(a)) err(`${q}.arpInspection`, `node "${n.name}": dhcpSnooping.arpInspection must be an object like {"vlans": [10], "trusted": ["p1"]}`);
             else {
               vlanList(a.vlans, `${q}.arpInspection.vlans`);
-              if (a.trusted !== undefined && !(Array.isArray(a.trusted) && a.trusted.every(pn => hasPort(pn)))) err(`${q}.arpInspection.trusted`, `node "${n.name}": dhcpSnooping.arpInspection.trusted is a list of cabled ports`);
+              if (a.trusted !== undefined && !(Array.isArray(a.trusted) && a.trusted.every(switchPort))) err(`${q}.arpInspection.trusted`, `node "${n.name}": dhcpSnooping.arpInspection.trusted is a list of cabled ports`);
               if (a.limit !== undefined) rates(a.limit, `${q}.arpInspection.limit`);
               for (const k of Object.keys(a)) if (!["vlans", "trusted", "limit", "acls", "filters"].includes(k)) warn(`${q}.arpInspection.${k}`, `node "${n.name}": dhcpSnooping.arpInspection: unknown key "${k}" (ignored)`);
               // static ARP ACLs (l2guard.js): acls {NAME: [{action, ip, mac}]} and the per-VLAN filters {"10": {acl, static}}
@@ -1080,6 +1086,7 @@ export function validateSpec(spec) {
     checkRa(n, p, err);
     if (n.dhcp6 !== undefined) checkDhcp6(n, p, err);
     if (n.ospf !== undefined) checkOspf(n, p, err);
+    if (n.ospfInterfaces !== undefined) checkOspfWaiting(n, p, err);
     if (n.bgp !== undefined) checkBgp(n, p, err);
     if (n.eigrp !== undefined) checkEigrp(n, p, err);
     if (n.rip !== undefined) checkRip(n, p, err);

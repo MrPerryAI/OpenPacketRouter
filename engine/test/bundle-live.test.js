@@ -66,3 +66,23 @@ test("ports moved to a second port-channel take their own addresses with them, l
   check(net, "restarted");
   check((() => { const f = boot(four(split)); f.run(f.time + 200); return f; })(), "fresh");
 });
+test("a port joining or leaving a running port-channel goes down and up at both ends, so no address stays on the wrong port", () => {
+  const two = A => ({version: 1, nodes: [{name: "A", kind: "switch", channels: A}, {name: "B", kind: "switch", channels: {Po1: {ports: ["p1", "p2"]}}},
+    {name: "H1", kind: "host", ifaces: {e: "10.0.0.1/24"}}, {name: "H2", kind: "host", ifaces: {e: "10.0.0.2/24"}}],
+    links: [["A:p1", "B:p1"], ["A:p2", "B:p2"], ["H1:e", "A:h"], ["H2:e", "B:h"]]});
+  const both = {Po1: {ports: ["p1", "p2"]}}, one = {Po1: {ports: ["p1"]}};
+  for (const [from, to, what] of [[both, one, "leaving"], [one, both, "joining"]]) {
+    const net = boot(two(from)), b = () => net.node("B").channels.get("Po1").distributing().map(m => m.name);
+    assert.ok(ping(net, "H2", "10.0.0.1").ok);
+    const down = [];
+    const real = net._setLink.bind(net);
+    net._setLink = (ref, on) => { down.push(`${ref} ${on}`); real(ref, on); };
+    assert.equal(applySpec(net, two(to)).ok, true);
+    assert.deepEqual(down, ["A:p2 false", "A:p2 true"], `${what}: the moved port's link goes down and up`);
+    assert.ok(!b().includes("p2"), `${what}: the neighbor stops using the port at once`);
+    for (const sw of ["A", "B"]) assert.ok(!net.node(sw).macTable().some(e => e.port === "p2"), `${what}: ${sw} forgot the addresses on it`);
+    net.run(net.time + 10);
+    assert.ok(ping(net, "H1", "10.0.0.2").ok && ping(net, "H2", "10.0.0.1").ok, `${what}: hosts reach each other`);
+    assert.deepEqual(b(), to.Po1.ports, `${what}: the bundle settles`);
+  }
+});

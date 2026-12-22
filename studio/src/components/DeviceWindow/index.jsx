@@ -65,6 +65,7 @@ function PortDetails({n, row, power}) {
       <dt>Plugged into</dt><dd>{row.linkedTo ? <code>{row.linkedTo}</code> : "nothing"}</dd>
       <dt>Cable</dt><dd>{row.linkedTo ? row.cable : "-"}</dd>
       <dt>Port type</dt><dd>{row.media}{row.role ? `, ${row.role}` : ""}</dd>
+      {row.channel && <><dt>Port-channel</dt><dd>part of {row.channel}</dd></>}
       <dt>Speed</dt><dd>{SPEED(row.speed, row.bitrate)}</dd>{row.dce !== undefined && <><dt>Serial end</dt><dd>{row.dce ? "DCE: supplies the clock" : "DTE: follows the clock"}</dd></>}
       {n.kind === "switch" && <><dt>VLAN</dt><dd>{portVlan(v).trunk ? `Trunk, VLANs ${portVlan(v).allowedAll ? "all" : portVlan(v).list.join(", ")}${v.native ? `, native ${v.native}` : ""}` : portVlan(v).dynamic ? `${v.mode.replace("-", " ")}, access VLAN ${portVlan(v).access}` : `Access, VLAN ${portVlan(v).access}`}</dd></>}
       {power && <><dt>Power over Ethernet</dt><dd>{power.mode === "auto" ? "" : `${power.mode}: `}{power.status === "on" ? `on, ${power.watts.toFixed(1)} W to ${power.neighbor}` : power.status === "denied" ? <span className="bad">denied, {power.reason}</span> : "off"}</dd></>}

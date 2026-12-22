@@ -66,6 +66,16 @@ export class Rstp {
     this.ports.set(name, p); this._begin(p);
   }
 
+  /** See Stp.renumber. */
+  renumber() {
+    const order = this.sw.bridgePorts();
+    for (const p of this.ports.values()) {
+      const no = this.sw.portNumber ? this.sw.portNumber(p.name) : order.indexOf(p.name) + 1;
+      p.id += no - p.no; p.no = no; p.reselect = true; p.selected = false;
+    }
+    this._run();
+  }
+
   // ----- BEGIN: every machine in its initial state -----
   _begin(p) {
     p.portEnabled = this._up(p) && this.started;

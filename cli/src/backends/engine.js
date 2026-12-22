@@ -34,6 +34,21 @@ import {maskToPrefix, prefixToMask, isIp} from "../types.js";
 const clone = o => JSON.parse(JSON.stringify(o));
 const ref = (dev, port) => `${dev}:${port}`;
 
+/** The model's per-interface OSPF settings -> the spec's {name: {type, priority, cost, hello, dead, retransmit}}. */
+function ospfIfSpec(all) {
+  const out = {};
+  for (const [p, {config: c, timers: {config: t}}] of Object.entries(all)) {
+    const r = {};
+    if (c["network-type"]) r.type = c["network-type"] === "POINT_TO_POINT_NETWORK" ? "point-to-point" : "broadcast";
+    if (c.priority !== undefined) r.priority = c.priority;
+    if (c.metric !== undefined) r.cost = c.metric;
+    if (t["hello-interval"] !== undefined) r.hello = t["hello-interval"];
+    if (t["dead-interval"] !== undefined) r.dead = t["dead-interval"];
+    if (t["retransmission-interval"] !== undefined) r.retransmit = t["retransmission-interval"];
+    if (Object.keys(r).length) out[p] = r;
+  }
+  return out;
+}
 /** services.dhcpRelay -> the model's helper addresses per interface ({server, clients?} or {helpers: {iface: [servers]}}). */
 function relayFromSpec(m, relay, allIfaces) {
   if (relay.helpers) for (const [c, list] of Object.entries(relay.helpers)) for (const s of list) M.relayHelpers(m, c).push(s);
@@ -239,15 +254,15 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
       for (const r of n.ospf.redistribute || []) o["openpacketrouter:redistribute"].push({...r});
       for (const r of n.ospf.ranges || []) o["openpacketrouter:ranges"].push({...r});
       for (const p of n.ospf.passive || []) M.ospfIf(m, p).config.passive = true;
-      for (const [p, c] of Object.entries(n.ospf.interfaces || {})) {
-        const e = M.ospfIf(m, p), t = e.timers.config;
-        if (c.type) e.config["network-type"] = c.type === "point-to-point" ? "POINT_TO_POINT_NETWORK" : "BROADCAST_NETWORK";
-        if (c.cost !== undefined) e.config.metric = c.cost;
-        if (c.priority !== undefined) e.config.priority = c.priority;
-        if (c.hello !== undefined) t["hello-interval"] = c.hello;
-        if (c.dead !== undefined) t["dead-interval"] = c.dead;
-        if (c.retransmit !== undefined) t["retransmission-interval"] = c.retransmit;
-      }
+    }
+    for (const [p, c] of Object.entries((n.ospf ? n.ospf.interfaces : n.ospfInterfaces) || {})) {
+      const e = M.ospfSettings(m, p), t = e.timers.config;
+      if (c.type) e.config["network-type"] = c.type === "point-to-point" ? "POINT_TO_POINT_NETWORK" : "BROADCAST_NETWORK";
+      if (c.cost !== undefined) e.config.metric = c.cost;
+      if (c.priority !== undefined) e.config.priority = c.priority;
+      if (c.hello !== undefined) t["hello-interval"] = c.hello;
+      if (c.dead !== undefined) t["dead-interval"] = c.dead;
+      if (c.retransmit !== undefined) t["retransmission-interval"] = c.retransmit;
     }
   }
   if (n.kind === "router" || n.kind === "switch") {   // CDP (engine/src/cdp.js): a hardware-model device runs it unless cdp is false
@@ -294,7 +309,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const old = out.nodes[i], name = M.hostname(m);
   const n = {name: device, kind: old.kind};
   if (name !== device) n.hostname = name;
-  for (const [k, v] of Object.entries(old)) if (!["name", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter"].includes(k)) n[k] = v;
   if (Object.keys(m[managementKey] || {}).length) n.management = clone(m[managementKey]);
   if (Object.hasOwn(m, startupKey)) n.startupConfig = clone(m[startupKey]);
   const ports = portsOf(spec, device), isPhysical = p => ports.includes(p) && !/^vlan\d+$/.test(p) && !(old.kind === "switch" && M.isLagName(p));   // (a switch's `ports` also lists its SVIs and port-channels)
@@ -352,6 +367,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
       else srt.push([r.prefix, r.nextHop, ...(r.interface !== undefined ? [r.distance ?? null, r.interface] : r.distance !== undefined ? [r.distance] : [])]);
     }
     if (srt.length) n.routes = srt;
+    if (n.gw && !n.ifaces) n.ifaces = {vlan1: null};   // a default gateway may be typed first: a real switch always has its VLAN 1 interface
     const blocked = ports.filter(p => isPhysical(p) && ifs[p] && ifs[p].config.enabled === false);
     if (blocked.length) n.blocked = blocked;
     if (M.fdb(m)["mac-aging-time"] !== undefined) n.agingTime = M.fdb(m)["mac-aging-time"];
@@ -518,23 +534,15 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
       if (o.global.config["openpacketrouter:process-id"] !== undefined) sp.processId = o.global.config["openpacketrouter:process-id"];
       if (o.global.config["openpacketrouter:default-originate"]) sp.defaultOriginate = o.global.config["openpacketrouter:default-originate"];
       if (o.global.config["openpacketrouter:reference-bandwidth"] !== undefined) sp.referenceBandwidth = o.global.config["openpacketrouter:reference-bandwidth"];
-      const ifc = {}, pas = [];
-      for (const [p, e] of Object.entries(o.areas.area["0"].interfaces.interface)) {
-        const c = e.config, t = e.timers.config, r = {};
-        if (c["network-type"]) r.type = c["network-type"] === "POINT_TO_POINT_NETWORK" ? "point-to-point" : "broadcast";
-        if (c.priority !== undefined) r.priority = c.priority;
-        if (c.metric !== undefined) r.cost = c.metric;
-        if (t["hello-interval"] !== undefined) r.hello = t["hello-interval"];
-        if (t["dead-interval"] !== undefined) r.dead = t["dead-interval"];
-        if (t["retransmission-interval"] !== undefined) r.retransmit = t["retransmission-interval"];
-        if (c.passive) pas.push(p);
-        if (Object.keys(r).length) ifc[p] = r;
-      }
+      const ifc = ospfIfSpec(o.areas.area["0"].interfaces.interface), pas = Object.entries(o.areas.area["0"].interfaces.interface).filter(([, e]) => e.config.passive).map(([p]) => p);
       if (pas.length) sp.passive = pas;
       if (o["openpacketrouter:ranges"]?.length) sp.ranges = o["openpacketrouter:ranges"].map(r => ({...r}));
       if (o["openpacketrouter:redistribute"]?.length) sp.redistribute = o["openpacketrouter:redistribute"].map(r => ({...r}));
       if (Object.keys(ifc).length) sp.interfaces = ifc;
       n.ospf = sp;
+    } else {   // `ip ospf ...` with no process to use it yet
+      const waiting = ospfIfSpec(M.ospfInterfaces(m));
+      if (Object.keys(waiting).length) n.ospfInterfaces = waiting;
     }
   }
 

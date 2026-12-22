@@ -33,6 +33,22 @@ function compatible(model, a, b) {
 }
 const suspendedLine = (port, id) => `${models.shortName(port)} has different VLAN settings from ${id}: it is suspended until they match`;
 
+// A bundled cable's frames are judged as the port-channel's (engine/src/network.js receive), so these settings would do nothing on a member.
+const TRUST_KEYS = {"openpacketrouter:dhcp-snooping-trust": "ip dhcp snooping trust", "openpacketrouter:arp-inspection-trust": "ip arp inspection trust",
+  "openpacketrouter:dhcp-snooping-limit": "ip dhcp snooping limit rate", "openpacketrouter:arp-inspection-limit": "ip arp inspection limit rate"};
+/** Refuse a command on a port that is part of a port-channel; `why` is what to tell the user instead of pointing at the port-channel. */
+export function notMember(ifc, why) {
+  const id = M.lagOf(ifc);
+  if (id) throw new Error(`${ifc.config.name} is part of ${id}: ${why ?? `set this on interface port-channel ${id.slice(2)}`}`);
+}
+/** Refuse to bundle a port that has a setting its port-channel would hide. */
+export function canJoin(ifc, id) {
+  const name = ifc.config.name, po = `interface port-channel ${id.slice(2)}`;
+  for (const [key, command] of Object.entries(TRUST_KEYS)) if (ifc[key] !== undefined) throw new Error(`${name} has ${command}: remove it first, then set it on ${po}`);
+  if (ifc["openpacketrouter:ip-verify-source"]) throw new Error(`${name} has ip verify source, which does not work in a port-channel: remove it first (no ip verify source)`);
+  if (ifc["openpacketrouter:port-security"]?.enabled) throw new Error(`${name} has port security, which does not work in ${id}: remove it first (no switchport port-security)`);
+}
+
 /** A port has just joined `id`. A new port-channel copies the settings of its first port; an existing one keeps its own, and a port that differs is suspended.
  *  Returns the line to tell the user, or nothing. */
 export function joinBundle(model, port, id) {

@@ -31,6 +31,7 @@ carrier (it is "blocked"); recovering an err-disabled port by `shutdown` brings 
 
 ## Port security
 
+* Physical ports only: a port in a port-channel cannot have it, and a port that has it cannot join one.
 * `switchport port-security` turns it on; before that, `maximum`, `violation` and `mac-address` are accepted and kept, but nothing is limited
   (spec: `enabled: false`). Once on: maximum 1, violation shutdown.
 * `violation protect` drops; `restrict` drops, counts and logs; `shutdown` also err-disables the port (cause `psecure-violation`).

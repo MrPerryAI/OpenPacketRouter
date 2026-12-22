@@ -10,6 +10,7 @@
 //    when the port goes down again.
 //  - Not modelled: secure-address aging (`switchport port-security aging ...`): addresses never age; the show output says so.
 import * as M from "./model.js";
+import {notMember} from "./switchport.js";
 
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
 const KEY = "openpacketrouter:port-security";
@@ -19,6 +20,7 @@ const curIface = ctx => { need(ctx.s.iface, "No interface selected"); const i = 
 const settings = ctx => {
   const i = curIface(ctx);
   need(ctx.kind === "switch" && !/^(vlan\d+|Po\d+)$/.test(ctx.s.iface), "Port security is for the physical ports of a switch");
+  notMember(i, "port security does not work in a port-channel");
   return (i[KEY] ||= {enabled: false, max: 1, violation: "shutdown"});
 };
 const held = c => (c.addresses?.length || 0) + (c.stickyAddresses?.length || 0);

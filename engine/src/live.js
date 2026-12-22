@@ -42,7 +42,7 @@ const protocols = ["ospf", "ospf6", "rip", "ripng", "bgp", "eigrp", "lldp", "cdp
 const independent = new Set([
   ...protocols, "services", "routes", "gw", "routes6", "gw6", "acl", "acl6", "nat", "firewall", "nameServer",
   "errdisable", "stormControl", "portSecurity", "dhcpSnooping", "blocked", "agingTime", "forwardLldp",
-  "ipRouting", "vlans", "vlanDb", "vlanNames", "vlanIds", "stp", "poe", "powerAdapter",
+  "ipRouting", "vlans", "vlanDb", "vlanNames", "vlanIds", "stp", "poe", "powerAdapter", "monitor", "ospfInterfaces",
 ]);
 
 function canPatch(a, b) {
@@ -141,8 +141,28 @@ function patchSwitch(device, plan, was, now, changed) {
   }
   if (changed("agingTime")) device.setAgingTime(plan.agingTime);
   if (changed("forwardLldp")) device.forwardLldp = plan.forwardLldp;
+  if (changed("monitor")) patchMirror(device, now);   // before the tree: a replaced tree must see the new destinations
   if (changed("stp")) patchTree(device, plan, was, now);
   if (changed("vlans") || changed("vlanDb")) patchVlans(device, plan, was, now);
+}
+
+/** Only the destination ports change: a new destination leaves spanning tree, a freed one joins it as a port that has just come up. */
+function patchMirror(device, now) {
+  const before = device.mirrorDest;
+  device._setupMonitor(now.monitor);
+  const moved = [...new Set([...before, ...device.mirrorDest])].filter(p => before.has(p) !== device.mirrorDest.has(p));
+  if (!moved.length) return;
+  const tree = device.stp, trees = () => !tree ? [] : tree.perVlan ? [...tree.inst.values()] : [tree];
+  for (const port of moved) {
+    const freed = !device.mirrorDest.has(port), up = freed && !!device.ifaces[port]?.link?.up;
+    device.flushPort(port);
+    device.dtp?.linkChange(port, up);
+    device.cdp?.linkChange(port, up);
+    if (!freed) for (const t of trees()) { t.linkChange(port, false); t.ports.delete(port); }
+    else if (tree && !tree.perVlan) { tree.addPort(port); if (up) tree.linkChange(port, true); }
+  }
+  tree?.perVlan && tree.syncMembership();
+  for (const t of trees()) t.renumber();
 }
 
 function patchTree(device, plan, was, now) {
@@ -279,14 +299,33 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
   if (template) net.consoles = template.consoles;
   net.syncAdmin(cut, true);
   net.wireless.sync(spec);
+  bounceMoved(net, before.nodes, spec.nodes);
   // Batch consoles settle topology or protocol changes, never fast-forward a policy edit.
   const settle = [...light].some(name => {
     const i = before.nodes.findIndex(n => n.name === name);
     const a = before.nodes[i], b = spec.nodes[i];
-    return [...protocols, "forwardLldp", "blocked", "shutdown", "vlans", "poe", "powerAdapter"].some(k => !same(a[k], b[k])) ||
+    return [...protocols, "forwardLldp", "blocked", "shutdown", "vlans", "poe", "powerAdapter", "monitor"].some(k => !same(a[k], b[k])) ||
       !same({...a.stp, edge:null}, {...b.stp, edge:null});
   });
   return {ok: true, swapped, patched, settle, ...(shape.shaped ? {shaped: true, added: shape.added, removed: shape.removed, linkMap: shape.linkMap} : {})};
+}
+
+/** A port that joins or leaves a port-channel goes down and up again, as on a real switch: both ends forget what they learned on it and LACP starts over. */
+function bounceMoved(net, before, now) {
+  const bundle = (n, p) => Object.keys(n.channels || {}).find(c => n.channels[c].ports.includes(p));
+  const moved = new Map();   // cable -> one of its ends (both may have moved)
+  now.forEach((n, i) => {
+    for (const p of new Set([before[i], n].flatMap(x => Object.values(x.channels || {}).flatMap(c => c.ports)))) {
+      const end = bundle(before[i], p) !== bundle(n, p) && net.node(n.name).ifaces[p];
+      if (end?.link) moved.set(end.link, end);
+    }
+  });
+  for (const [link, end] of moved) {
+    for (const e of [end, end.peer]) e.node.flushPort?.(e.name);
+    if (!link.up) continue;
+    link.generation = (link.generation || 0) + 1;   // frames in flight are lost
+    for (const up of [false, true]) net._setLink(`${end.node.name}:${end.name}`, up);
+  }
 }
 
 /** `fresh`: a device that lost power (poe.js). It takes the old one's place with nothing carried over, and starts when power returns. */

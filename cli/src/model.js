@@ -71,18 +71,44 @@ export function addStatic6(m, prefix, hop, distance, out) {
   route["next-hops"]["next-hop"][index] = {index, config: {index, "next-hop": hop,
     ...(out ? {interface: out} : {}), ...(distance != null ? {distance} : {})}};
 }
+/** `ip ospf ...` typed on an interface while there is no `router ospf` waits here: {name: the same entry as under the process}. */
+const WAITING = "openpacketrouter:ospf-interfaces";
+const ospfEntry = name => ({config: {id: name}, timers: {config: {}}});
 /** OSPFv2 (openconfig-ospfv2): null until `router ospf`. Its networks are under "openpacketrouter:networks" (OpenConfig selects interfaces per area instead). */
 export const ospf = (m, make = false) => {
   const all = ni(m).protocols.protocol;
-  if (!all.OSPF) { if (!make) return null; all.OSPF = {identifier: "OSPF", config: {identifier: "OSPF", name: "ospf"}, ospfv2: {global: {config: {}}, "openpacketrouter:networks": [], "openpacketrouter:redistribute": [], "openpacketrouter:ranges": [], areas: {area: {"0": {interfaces: {interface: {}}}}}}}; }
+  if (!all.OSPF) {
+    if (!make) return null;
+    all.OSPF = {identifier: "OSPF", config: {identifier: "OSPF", name: "ospf"}, ospfv2: {global: {config: {}}, "openpacketrouter:networks": [], "openpacketrouter:redistribute": [], "openpacketrouter:ranges": [], areas: {area: {"0": {interfaces: {interface: m[WAITING] ?? {}}}}}}};
+    delete m[WAITING];
+  }
   return all.OSPF.ospfv2;
 };
-export const ospfDelete = m => { delete ni(m).protocols.protocol.OSPF; };
+/** `no router ospf`: what was set on the interfaces stays with them; passive-interface belongs to the process and goes. */
+export const ospfDelete = m => {
+  for (const [name, e] of Object.entries(ospf(m)?.areas.area["0"].interfaces.interface ?? {})) {
+    const {passive, ...config} = e.config;
+    if (Object.keys(config).length > 1 || Object.keys(e.timers.config).length) (m[WAITING] ||= {})[name] = {config, timers: e.timers};
+  }
+  delete ni(m).protocols.protocol.OSPF;
+};
 /** One interface's OSPF settings: {config: {metric, priority, "network-type"}, timers: {config: {...}}}. */
 export const ospfIf = (m, name, make = true) => {
   const all = ospf(m, make)?.areas.area["0"].interfaces.interface; if (!all) return null;
-  if (!all[name]) { if (!make) return null; all[name] = {config: {id: name}, timers: {config: {}}}; }
+  if (!all[name]) { if (!make) return null; all[name] = ospfEntry(name); }
   return all[name];
+};
+/** Every interface's OSPF settings, with or without a process. */
+export const ospfInterfaces = m => ospf(m)?.areas.area["0"].interfaces.interface ?? m[WAITING] ?? {};
+/** ospfIf for the `ip ospf` commands, which do not start a process. */
+export const ospfSettings = (m, name, make = true) => {
+  if (ospf(m)) return ospfIf(m, name, make);
+  if (make) ((m[WAITING] ||= {})[name] ||= ospfEntry(name));
+  return m[WAITING]?.[name] ?? null;
+};
+export const forgetOspfInterface = (m, name) => {
+  delete ospfInterfaces(m)[name];
+  if (m[WAITING] && !Object.keys(m[WAITING]).length) delete m[WAITING];
 };
 export const vlans = m => ni(m).vlans.vlan;
 /** Is the VLAN database explicit (engine spec key vlanDb)? Then a VLAN exists only if it is in vlans(m) (plus VLAN 1 and 1002-1005, which always exist), and a port in a missing VLAN is inactive. */

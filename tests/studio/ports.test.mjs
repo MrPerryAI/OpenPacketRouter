@@ -148,3 +148,10 @@ test("setLinkDelay changes only the delay and keeps the cable's other settings",
   assert.equal(out.links[i][2], 12); assert.equal(out.links[i][3].cable, "serial"); assert.equal(s.links[i][2], 1);
   assert.throws(() => ed.setLinkDelay(s, 0, -3), /Delay/);
 });
+
+test("a port in a port-channel says which one", () => {
+  const s = spec(); s.nodes[0].channels = {Po1: {ports: ["FastEthernet0/1"]}};
+  const p = by(portsOf(s.nodes[0], s));
+  assert.equal(p["FastEthernet0/1"].channel, "Po1");
+  assert.equal(p["FastEthernet0/2"].channel, undefined);
+});

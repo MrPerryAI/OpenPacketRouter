@@ -12,9 +12,11 @@
 // nothing. Not modelled: I (stand-alone: a member that does not bundle keeps working as an ordinary port), H (hot standby), R (Layer 3 channel).
 import * as M from "./model.js";
 import {models} from "./engine-modules.js";
+import {notMember} from "./switchport.js";
 import {formatVlanList} from "./types.js";
 
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
+const NO_GUARD = "IP source guard is not available on a port-channel or its member ports";
 const curIface = ctx => { need(ctx.s.iface, "No interface selected"); return M.iface(ctx.model, ctx.s.iface); };
 
 const pad = (s, n) => String(s ?? "").padEnd(n);
@@ -64,6 +66,7 @@ export const L2SEC_SHOWS = {
 const SNOOP_KEYS = ["openpacketrouter:dhcp-snooping-limit", "openpacketrouter:arp-inspection-trust", "openpacketrouter:arp-inspection-limit", "openpacketrouter:ip-verify-source"];
 const snoopOn = ctx => need(M.services(ctx.model).dhcpSnooping, "Turn DHCP snooping on first (ip dhcp snooping)");
 const physical = ctx => { need(ctx.kind === "switch" && !/^(vlan\d+)$/.test(ctx.s.iface), "This is set on a switch port"); return curIface(ctx); };
+const unbundled = ctx => { const i = physical(ctx); notMember(i); return i; };
 const arpList = ctx => { need(ctx.s.arpAcl && M.services(ctx.model).arpAccessLists?.[ctx.s.arpAcl], "Not in ARP access-list configuration"); return M.services(ctx.model).arpAccessLists[ctx.s.arpAcl]; };
 /** One entry from a command's leaf "permit/hh" (ip host, mac host), "deny/aa" (any, any) ... and its arguments in order. */
 const arpRule = (args, leaf) => { const [action, shape] = leaf.split("/"), a = [...args]; return {action, ip: shape[0] === "h" ? a.shift() : "any", mac: shape[1] === "h" ? a.shift() : "any"}; };
@@ -80,19 +83,20 @@ export const L2SEC_HANDLERS = {
     const left = setList(sv.dhcpSnoopingVlans, [], vlans); need(left.length, "That would leave no VLAN: use no ip dhcp snooping vlan (without numbers) to go back to every VLAN");
     sv.dhcpSnoopingVlans = left;
   },
-  "snoop.limit": (ctx, [n]) => { snoopOn(ctx); physical(ctx)["openpacketrouter:dhcp-snooping-limit"] = n; },
+  "snoop.limit": (ctx, [n]) => { snoopOn(ctx); unbundled(ctx)["openpacketrouter:dhcp-snooping-limit"] = n; },
   "snoop.no-limit": ctx => { delete curIface(ctx)["openpacketrouter:dhcp-snooping-limit"]; },
   "dai.vlan": (ctx, [vlans]) => { snoopOn(ctx); const sv = M.services(ctx.model); sv.arpInspectionVlans = setList(sv.arpInspectionVlans, vlans, []); },
   "dai.no-vlan": (ctx, [vlans]) => {
     const sv = M.services(ctx.model); need(sv.arpInspectionVlans?.length, "ARP inspection is not on for any VLAN");
     const left = setList(sv.arpInspectionVlans, [], vlans); if (left.length) sv.arpInspectionVlans = left; else delete sv.arpInspectionVlans;
   },
-  "dai.trust": ctx => { snoopOn(ctx); physical(ctx)["openpacketrouter:arp-inspection-trust"] = true; },
+  "dai.trust": ctx => { snoopOn(ctx); unbundled(ctx)["openpacketrouter:arp-inspection-trust"] = true; },
   "dai.no-trust": ctx => { delete curIface(ctx)["openpacketrouter:arp-inspection-trust"]; },
-  "dai.limit": (ctx, [n]) => { snoopOn(ctx); physical(ctx)["openpacketrouter:arp-inspection-limit"] = n; },
+  "dai.limit": (ctx, [n]) => { snoopOn(ctx); unbundled(ctx)["openpacketrouter:arp-inspection-limit"] = n; },
   "dai.no-limit": ctx => { delete curIface(ctx)["openpacketrouter:arp-inspection-limit"]; },
   "ipsg.on": ctx => {
     snoopOn(ctx); const i = physical(ctx);
+    notMember(i, NO_GUARD); need(!M.isLagName(ctx.s.iface), NO_GUARD);
     need(!i["openpacketrouter:dhcp-snooping-trust"], "IP source guard is for untrusted ports: this port is trusted for DHCP snooping");
     i["openpacketrouter:ip-verify-source"] = true;
   },

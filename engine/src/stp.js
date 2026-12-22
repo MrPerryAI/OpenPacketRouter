@@ -64,6 +64,17 @@ export class Stp {
       desRoot: null, desCost: 0, desBridge: null, desPort: 0, role: "disabled", ageAt: 0});
   }
 
+  /** Port numbers as a switch that started with these ports would have them (they break ties between parallel links). */
+  renumber() {
+    const order = this.sw.bridgePorts();
+    for (const p of this.ports.values()) {
+      const no = this.sw.portNumber ? this.sw.portNumber(p.name) : order.indexOf(p.name) + 1, mine = this._isDesignated(p);
+      p.id += no - p.no; p.no = no;
+      if (mine) p.desPort = p.id;
+    }
+    this._configUpdate(); this._portStateSelection();
+  }
+
   // ----- timers (a restart or cancel invalidates the pending event) -----
   _timer(key, dt, fn) { const g = this.gen[key] = (this.gen[key] || 0) + 1; this.net._after(dt, () => { if (!this.retired && this.gen[key] === g) fn(); }, true); }
   _cancel(key) { this.gen[key] = (this.gen[key] || 0) + 1; }

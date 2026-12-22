@@ -31,7 +31,7 @@ function resetInterface(model, name) {
   delete model.stp?.interfaces?.interface?.[name];
   delete model["relay-agent"]?.dhcp?.interfaces?.interface?.[name];
   if (model.lacp) delete model.lacp.interfaces.interface[name];
-  const ospf = M.ospf(model); if (ospf) delete ospf.areas.area["0"].interfaces.interface[name];
+  M.forgetOspfInterface(model, name);
   const s = M.services(model);
   if (s.hsrp) { s.hsrp = s.hsrp.filter(g => g.iface !== name); if (!s.hsrp.length) delete s.hsrp; }
   if (s.hsrpVersion) { delete s.hsrpVersion[name]; if (!Object.keys(s.hsrpVersion).length) delete s.hsrpVersion; }
@@ -80,6 +80,10 @@ export const UNDO_HANDLERS = {
     for (const ifc of Object.values(all)) if (M.lagOf(ifc) === name) M.clearLag(ifc);
     resetInterface(ctx.model, name); delete all[name];
     if (ctx.s.iface === name) ctx.s.iface = null;
+    // a mirroring session that reads this interface would name something that is gone
+    const read = Object.entries(M.monitor(ctx.model, false)).filter(([, s]) => name in s.sources);
+    for (const [, s] of read) delete s.sources[name];
+    if (read.length) return {out: `${name} is no longer a source of monitor session ${read.map(([n]) => n).join(", ")}`};
   },
   "interface.default": (ctx, [name]) => { M.iface(ctx.model, name); resetInterface(ctx.model, name); },
 };

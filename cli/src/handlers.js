@@ -11,7 +11,7 @@ const {parseCidr6, intToIp6, ip6ToInt, isLinkLocal6} = addr6;
 import {maskToPrefix, networkOf, isPrefix, prefixToMask, aclEndpoint, ipToInt, intToIp} from "./types.js";
 
 import {extendedRule, wildcardPrefix} from "./classic.js";
-import {joinBundle} from "./switchport.js";
+import {joinBundle, notMember, canJoin} from "./switchport.js";
 
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
 const cidrOf = (args) => {   // [prefix] or [ip, mask]
@@ -21,6 +21,14 @@ const cidrOf = (args) => {   // [prefix] or [ip, mask]
 const ospfG = ctx => { need(M.ospf(ctx.model), "OSPF is not running: use router ospf first"); return M.ospf(ctx.model); };
 const TIMERS = new Set(["hello-interval", "dead-interval", "retransmission-interval"]);
 const ospfIfCtx = ctx => { need(M.ospf(ctx.model), "OSPF is not running: use router ospf first"); return M.ospfIf(ctx.model, curIface(ctx).config.name); };
+/** The `ip ospf ...` forms are kept before `router ospf` too, as on real routers. */
+const ipOspfIf = ctx => M.ospfSettings(ctx.model, curIface(ctx).config.name);
+const ospfSet = entry => (ctx, [v], leaf) => { const e = entry(ctx); (TIMERS.has(leaf) ? e.timers.config : e.config)[leaf] = v; };
+const ospfType = entry => (ctx, args, type) => { entry(ctx).config["network-type"] = type; };
+const ospfUnset = entry => (ctx, args, leaf) => {
+  const e = entry(ctx); delete (TIMERS.has(leaf) ? e.timers.config : e.config)[leaf];
+  if (!M.ospf(ctx.model) && Object.keys(e.config).length === 1 && !Object.keys(e.timers.config).length) M.forgetOspfInterface(ctx.model, curIface(ctx).config.name);
+};
 /** Is the selected port serial: by its own `media serial`, or because the hardware model made it a serial port (services.hardware.media). */
 const isSerial = ctx => (curIface(ctx)["openpacketrouter:media"] ?? M.services(ctx.model).hardware?.media?.[ctx.s.iface]) === "serial";
 /** Cable settings (shape, delay, loss) go on a physical port. A subinterface rides its parent's cable; an SVI or port-channel has none. */
@@ -272,7 +280,11 @@ export const HANDLERS = {
     need(+m[2] === +vid, `Here the subinterface's name carries its VLAN: ${name} is VLAN ${m[2]}. Select interface ${m[1]}.${vid} for VLAN ${vid}.`);
   },
   "interface.shutdown": ctx => { curIface(ctx).config.enabled = false; },
-  "interface.no-shutdown": ctx => { curIface(ctx).config.enabled = true; },
+  "interface.no-shutdown": ctx => {
+    const ifc = curIface(ctx), id = ctx.kind === "switch" && M.lagOf(ifc);
+    need(!id || M.iface(ctx.model, id, false)?.config.enabled !== false, `${ifc.config.name} is part of ${id}, which is shut down: use no shutdown on interface port-channel ${id?.slice?.(2)}`);
+    ifc.config.enabled = true;
+  },
   "interface.description": (ctx, [text]) => { curIface(ctx).config.description = text; },
   "interface.no-description": ctx => { delete curIface(ctx).config.description; },
 
@@ -289,10 +301,11 @@ export const HANDLERS = {
     need(ip6ToInt(c.ip) !== ip6ToInt(c.cidr.split("/")[0]) || c.prefix >= 127, `${prefix} is the network itself, not a host address on it`);
     M.ipv6(curIface(ctx)).addresses.address = {[c.ip]: {config: {ip: c.ip, "prefix-length": c.prefix}}};
   },
-  "ipv6.address.remove": ctx => {
-    const v6 = M.ipv6(curIface(ctx), false);
-    need(v6 && Object.keys(v6.addresses.address).length, "This interface has no IPv6 address");
+  "ipv6.address.remove": ctx => {   // every IPv6 address, the hand-set link-local one too
+    const v6 = M.ipv6(curIface(ctx), false), linkLocal = v6?.config?.["openpacketrouter:link-local"];
+    need(v6 && (linkLocal || Object.keys(v6.addresses.address).length), "This interface has no IPv6 address");
     v6.addresses.address = {};
+    delete v6.config?.["openpacketrouter:link-local"];
   },
   "ipv6.link-local": (ctx, [address]) => {
     need(isLinkLocal6(address), `${address} is not a link-local address: those start with fe80:`);
@@ -421,6 +434,7 @@ export const HANDLERS = {
   "lag.join": (ctx, [n], mode = "active") => {
     const ifc = curIface(ctx); need(!M.isLagName(ifc.config.name), "A port-channel cannot join a channel");
     const id = `Po${n}`;
+    canJoin(ifc, id);
     const others = Object.values(M.interfaces(ctx.model)).filter(i => M.lagOf(i) === id && i !== ifc);
     need(others.every(i => (i["openpacketrouter:channel-mode"] ?? "active") === mode), `The other members of ${id} use mode ${mode === "active" ? "passive" : "active"}: every member of a channel must use the same mode`);
     if (mode === "passive") ifc["openpacketrouter:channel-mode"] = "passive"; else delete ifc["openpacketrouter:channel-mode"];
@@ -440,7 +454,7 @@ export const HANDLERS = {
   // ---- LLDP passes through a switch (bridge group_fwd_mask bit 14)
   // ---- DHCP snooping (engine/src/network.js dhcpSnooping; the trust flag is an extension on the interface)
   "snoop.on": ctx => { M.services(ctx.model).dhcpSnooping = true; },
-  "snoop.trust": ctx => { need(M.services(ctx.model).dhcpSnooping, "Turn DHCP snooping on first (ip dhcp snooping)"); need(!curIface(ctx)["openpacketrouter:ip-verify-source"], "This port has ip verify source: IP source guard is for untrusted ports"); curIface(ctx)["openpacketrouter:dhcp-snooping-trust"] = true; },
+  "snoop.trust": ctx => { need(M.services(ctx.model).dhcpSnooping, "Turn DHCP snooping on first (ip dhcp snooping)"); notMember(curIface(ctx)); need(!curIface(ctx)["openpacketrouter:ip-verify-source"], "This port has ip verify source: IP source guard is for untrusted ports"); curIface(ctx)["openpacketrouter:dhcp-snooping-trust"] = true; },
   "snoop.untrust": ctx => { delete curIface(ctx)["openpacketrouter:dhcp-snooping-trust"]; },
   "bridge.lldp-forward": ctx => { M.services(ctx.model).forwardLldp = true; },
   "bridge.no-lldp-forward": ctx => { delete M.services(ctx.model).forwardLldp; },
@@ -535,12 +549,16 @@ export const HANDLERS = {
   "ospf.network-if": (ctx, [p, area]) => ospfNet(ctx, p, area),
   "ospf.no-network": (ctx, [p]) => ospfNoNet(ctx, p),
   "ospf.no-network-if": (ctx, [p]) => ospfNoNet(ctx, p),
-  "ospf.set": (ctx, [v], leaf) => { const e = ospfIfCtx(ctx); (TIMERS.has(leaf) ? e.timers.config : e.config)[leaf] = v; },
-  "ospf.network-type": (ctx, args, type) => { ospfIfCtx(ctx).config["network-type"] = type; },
-  "ospf.unset": (ctx, args, leaf) => { const e = ospfIfCtx(ctx); delete (TIMERS.has(leaf) ? e.timers.config : e.config)[leaf]; },
+  "ospf.set": ospfSet(ospfIfCtx), "ip-ospf.set": ospfSet(ipOspfIf),
+  "ospf.network-type": ospfType(ospfIfCtx), "ip-ospf.network-type": ospfType(ipOspfIf),
+  "ospf.unset": ospfUnset(ospfIfCtx), "ip-ospf.unset": ospfUnset(ipOspfIf),
 
   // ---- DHCP relay (openconfig-relay-agent helper addresses)
-  "relay.add": (ctx, [ip]) => { const h = M.relayHelpers(ctx.model, curIface(ctx).config.name); if (!h.includes(ip)) h.push(ip); },
+  "relay.add": (ctx, [ip]) => {
+    const i = curIface(ctx), name = i.config.name;
+    need(ctx.kind !== "switch" || /^vlan\d+$/.test(name) || i["openpacketrouter:routed"], `${name} is a switch port: ip helper-address goes on an interface with an address (a VLAN interface or a routed port)`);
+    const h = M.relayHelpers(ctx.model, curIface(ctx).config.name); if (!h.includes(ip)) h.push(ip);
+  },
   "relay.remove": (ctx, [ip]) => {
     const name = curIface(ctx).config.name, all = M.relayInterfaces(ctx.model);
     need(all[name], "This interface relays nothing");
