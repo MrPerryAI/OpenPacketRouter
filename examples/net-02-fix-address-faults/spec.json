@@ -49,6 +49,7 @@
  "checks": [
   {
    "type": "port",
+   "task": 3,
    "text": "R1's port to the server is up",
    "device": "R1",
    "port": "g0/1",
@@ -57,6 +58,7 @@
   },
   {
    "type": "ping",
+   "task": 5,
    "text": "USER can reach the file server",
    "from": "USER",
    "to": "10.60.2.200",
@@ -64,6 +66,7 @@
   },
   {
    "type": "ping",
+   "task": 5,
    "text": "The file server can reach USER",
    "from": "FILES",
    "to": "10.60.1.10",

@@ -51,6 +51,7 @@
  "checks": [
   {
    "type": "address",
+   "task": 5,
    "text": "The staff laptop got an address",
    "device": "LT1",
    "port": "wlan0",
@@ -59,6 +60,7 @@
   },
   {
    "type": "address",
+   "task": 5,
    "text": "The guest laptop got an address",
    "device": "LT2",
    "port": "wlan0",
@@ -67,6 +69,7 @@
   },
   {
    "type": "ping",
+   "task": 6,
    "text": "The staff laptop reaches the staff gateway",
    "from": "LT1",
    "to": "10.41.20.1",
@@ -74,10 +77,164 @@
   },
   {
    "type": "ping",
+   "task": 6,
    "text": "The guest laptop reaches the guest gateway",
    "from": "LT2",
    "to": "10.41.30.1",
    "hint": "The Guest network must be on VLAN 30."
+  },
+  {
+   "type": "config",
+   "task": 1,
+   "text": "Gi0/0.20 carries VLAN 20",
+   "device": "R1",
+   "under": "interface GigabitEthernet0/0.20",
+   "line": "encapsulation dot1q 20",
+   "hint": "Set the encapsulation."
+  },
+  {
+   "type": "config",
+   "task": 1,
+   "text": "Gi0/0.30 carries VLAN 30",
+   "device": "R1",
+   "under": "interface GigabitEthernet0/0.30",
+   "line": "encapsulation dot1q 30",
+   "hint": "Set the encapsulation."
+  },
+  {
+   "type": "config",
+   "task": 1,
+   "text": "The first nine addresses of 10.41.0.0 are excluded",
+   "device": "R1",
+   "line": "ip dhcp excluded-address 10.41.0.1 10.41.0.9",
+   "hint": "Exclude them."
+  },
+  {
+   "type": "config",
+   "task": 1,
+   "text": "The first nine addresses of 10.41.20.0 are excluded",
+   "device": "R1",
+   "line": "ip dhcp excluded-address 10.41.20.1 10.41.20.9",
+   "hint": "Exclude them."
+  },
+  {
+   "type": "config",
+   "task": 1,
+   "text": "The first nine addresses of 10.41.30.0 are excluded",
+   "device": "R1",
+   "line": "ip dhcp excluded-address 10.41.30.1 10.41.30.9",
+   "hint": "Exclude them."
+  },
+  {
+   "type": "config",
+   "task": 1,
+   "text": "The OFFICE pool gives out its gateway",
+   "device": "R1",
+   "under": "ip dhcp pool OFFICE",
+   "line": "default-router 10.41.0.1",
+   "hint": "Set the default router."
+  },
+  {
+   "type": "config",
+   "task": 1,
+   "text": "The STAFF pool gives out its gateway",
+   "device": "R1",
+   "under": "ip dhcp pool STAFF",
+   "line": "default-router 10.41.20.1",
+   "hint": "Set the default router."
+  },
+  {
+   "type": "config",
+   "task": 1,
+   "text": "The GUEST pool gives out its gateway",
+   "device": "R1",
+   "under": "ip dhcp pool GUEST",
+   "line": "default-router 10.41.30.1",
+   "hint": "Set the default router."
+  },
+  {
+   "type": "vlan",
+   "task": 2,
+   "text": "SW1 has VLAN 20",
+   "device": "SW1",
+   "vlan": 20,
+   "hint": "Create the VLAN on the switch."
+  },
+  {
+   "type": "vlan",
+   "task": 2,
+   "text": "SW1 has VLAN 30",
+   "device": "SW1",
+   "vlan": 30,
+   "hint": "Create the VLAN on the switch."
+  },
+  {
+   "type": "config",
+   "task": 2,
+   "text": "Gi0/1 and Fa0/2 are trunks",
+   "device": "SW1",
+   "under": "interface g0/1, fa0/2",
+   "line": "switchport mode trunk",
+   "hint": "Use `switchport mode trunk` on each of those ports."
+  },
+  {
+   "type": "config",
+   "task": 2,
+   "text": "Both trunks allow VLANs 1, 20 and 30",
+   "device": "SW1",
+   "under": "interface g0/1, fa0/2",
+   "line": "switchport trunk allowed vlan 1,20,30",
+   "hint": "Set the allowed list."
+  },
+  {
+   "type": "access",
+   "task": 2,
+   "text": "SW1 fa0/1 is an access port in VLAN 1",
+   "device": "SW1",
+   "port": "fa0/1",
+   "vlan": 1,
+   "set": true,
+   "hint": "Set the port to access mode and give it its VLAN."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "Staff needs a passphrase",
+   "device": "WLC1",
+   "line": "wlan 1 security wpa2-psk",
+   "hint": "Set WPA2 on WLAN 1."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "Guest is open",
+   "device": "WLC1",
+   "line": "wlan 2 security open",
+   "hint": "Set the security of WLAN 2."
+  },
+  {
+   "type": "config",
+   "task": 4,
+   "text": "LAP1 has the controller address",
+   "device": "LAP1",
+   "line": "controller 10.41.0.2",
+   "hint": "Set the controller."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "Staff is on VLAN 20",
+   "device": "WLC1",
+   "line": "wlan 1 vlan 20",
+   "hint": "Set the VLAN of WLAN 1."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "Guest is on VLAN 30",
+   "device": "WLC1",
+   "line": "wlan 2 vlan 30",
+   "hint": "Set the VLAN of WLAN 2."
   }
  ]
 }

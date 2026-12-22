@@ -68,6 +68,7 @@
  "checks": [
   {
    "type": "route",
+   "task": 2,
    "text": "R1 has the broad route through R2",
    "device": "R1",
    "prefix": "10.90.0.0/16",
@@ -76,6 +77,7 @@
   },
   {
    "type": "route",
+   "task": 2,
    "text": "R1 has the narrower route through R3",
    "device": "R1",
    "prefix": "10.90.4.0/24",
@@ -84,6 +86,7 @@
   },
   {
    "type": "route",
+   "task": 2,
    "text": "R1 has a default route through R3",
    "device": "R1",
    "prefix": "0.0.0.0/0",
@@ -92,6 +95,7 @@
   },
   {
    "type": "ping",
+   "task": 4,
    "text": "OFFICE can reach REGION",
    "from": "OFFICE",
    "to": "10.90.7.10",
@@ -99,6 +103,7 @@
   },
   {
    "type": "ping",
+   "task": 4,
    "text": "OFFICE can reach DEPOT",
    "from": "OFFICE",
    "to": "10.90.4.10",
@@ -106,10 +111,27 @@
   },
   {
    "type": "ping",
+   "task": 4,
    "text": "OFFICE can reach the web server",
    "from": "OFFICE",
    "to": "203.0.113.10",
    "hint": "Check the default route."
+  },
+  {
+   "type": "ping",
+   "task": 1,
+   "text": "REGION can reach OFFICE",
+   "from": "REGION",
+   "to": "10.90.1.10",
+   "hint": "R2 needs a default route back."
+  },
+  {
+   "type": "ping",
+   "task": 1,
+   "text": "DEPOT can reach OFFICE",
+   "from": "DEPOT",
+   "to": "10.90.1.10",
+   "hint": "R3 needs a default route back."
   }
  ]
 }

@@ -56,10 +56,13 @@ export default {
        ip address dhcp`,
   },
   practice: [
-    {type: "config", text: "The access point advertises the network Meeting", device: "AP1", line: "wlan ssid Meeting", hint: "Set the network name on AP1."},
-    {type: "config", text: "The access point requires a passphrase", device: "AP1", line: "wlan security wpa2-psk", hint: "Choose the WPA2 security setting."},
-    {type: "address", text: "LT1 got an address over wireless", device: "LT1", port: "wlan0", dhcp: true, hint: "The name and passphrase on the laptop must match the access point."},
-    {type: "ping", text: "LT1 can reach its gateway", from: "LT1", to: "10.40.0.1", hint: "Check the router, its pool, and the laptop's connection."},
+    {type: "config", task: 2, text: "The access point advertises the network Meeting", device: "AP1", line: "wlan ssid Meeting", hint: "Set the network name on AP1."},
+    {type: "config", task: 2, text: "The access point requires a passphrase", device: "AP1", line: "wlan security wpa2-psk", hint: "Choose the WPA2 security setting."},
+    {type: "address", task: 3, text: "LT1 got an address over wireless", device: "LT1", port: "wlan0", dhcp: true, hint: "The name and passphrase on the laptop must match the access point."},
+    {type: "ping", task: 4, text: "LT1 can reach its gateway", from: "LT1", to: "10.40.0.1", hint: "Check the router, its pool, and the laptop's connection."},
+    {type: "config", task: 1, text: "The pool gives out the gateway", device: "R1", under: "ip dhcp pool MEETING", line: "default-router 10.40.0.1", hint: "Set the default router."},
+    {type: "config", task: 1, text: "The first nine addresses are excluded", device: "R1", line: "ip dhcp excluded-address 10.40.0.1 10.40.0.9", hint: "Exclude them."},
+    {type: "config", task: 2, text: "AP1 uses channel 6", device: "AP1", line: "wlan channel 6", hint: "Set the channel."},
   ],
   checks: [
     {device: "AP1", command: "show wlan", wait: 5, expect: [/Meeting/, /WPA2/], says: "The access point advertises Meeting on channel 6 with WPA2 security."},

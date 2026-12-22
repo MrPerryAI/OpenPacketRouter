@@ -7,7 +7,7 @@
 // anyone may have written, so each one is validated before use (no patterns or code, only names, addresses and numbers), the list
 // and its texts are bounded, and the copy has an event budget so a broadcast storm ends with a message instead of a frozen page.
 // No node: imports: Studio runs this in the browser.
-import {spec as specMod, models, dhcp as dhcpMod} from "./engine-modules.js";
+import {spec as specMod, models, dhcp as dhcpMod, addr6} from "./engine-modules.js";
 import {engineBackend, stateOf, convergeTime} from "./backends/engine.js";
 import {runningConfig} from "./render.js";
 
@@ -32,7 +32,7 @@ export const CHECK_KINDS = {
   lookup: {label: "Name lookup", fields: [device("from", "From"), text("name", "Name"), text("address", "Expected address", {optional: true}), text("server", "Ask this DNS server", {optional: true})]},
   address: {label: "IP address", fields: [device(), port("port", {optional: true}), text("address", "Address, such as 10.0.0.1/24", {optional: true}), {key: "dhcp", label: "Must come from DHCP", type: "flag"}]},
   vlan: {label: "VLAN exists", fields: [device(), number("vlan", "VLAN", 1, 4094), text("name", "VLAN name", {optional: true})]},
-  access: {label: "Port in a VLAN", fields: [device(), port(), number("vlan", "VLAN", 1, 4094)]},
+  access: {label: "Port in a VLAN", fields: [device(), port(), number("vlan", "VLAN", 1, 4094), {key: "set", label: "Must be set with switchport mode access", type: "flag"}]},
   trunk: {label: "Trunk port", fields: [device(), port(), text("vlans", "VLANs it must carry, such as 10,20", {optional: true})]},
   port: {label: "Port state", fields: [device(), port(), choice("state", "State", ["up", "down", "forwarding", "blocking", "in a port-channel", "err-disabled"])]},
   route: {label: "Route", fields: [device(), text("prefix", "Network, such as 10.2.0.0/24"), choice("protocol", "Learned by", ["", "static", "connected", "ospf", "eigrp", "rip", "bgp"], {optional: true}), text("via", "Next hop", {optional: true})]},
@@ -40,7 +40,8 @@ export const CHECK_KINDS = {
   root: {label: "Spanning tree root", fields: [device(), number("vlan", "VLAN", 1, 4094)]},
   hsrp: {label: "HSRP role", fields: [device(), choice("state", "Role", ["active", "standby"]), number("group", "Group", 0, 4095, {optional: true})]},
   file: {label: "Stored file", fields: [device(), text("name", "File name")]},
-  config: {label: "Configuration line", fields: [device(), text("under", "Under this line, such as interface fa0/1", {optional: true}), text("line", "Line that begins with")]},
+  config: {label: "Configuration line", fields: [device(), text("under", "Under this line, such as interface fa0/1", {optional: true}), text("line", "Line that begins with"), {key: "exact", label: "The whole line must match", type: "flag"}, {key: "absent", label: "Must not be there", type: "flag"}]},
+  saved: {label: "Configuration saved", fields: [device()]},
 };
 
 const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
@@ -86,12 +87,30 @@ export function checkProblem(check, spec) {
   if (["vlan", "access", "trunk", "root"].includes(check.type) && n.kind !== "switch") return `${check.device} is not a switch.`;
   if (check.type === "trunk" && !blank(check.vlans) && !vlanList(check.vlans)) return "List the VLANs as numbers, such as 10,20.";
   if (check.type === "route" && !isPrefix(String(check.prefix))) return "Write the network with its prefix length, such as 10.2.0.0/24.";
+  if (check.type === "saved" && !["router", "switch"].includes(n.kind)) return `${check.device} has no configuration to save.`;
   return "";
 }
 
 // ---------------------------------------------------------------- looking at the copy
 
-const isIp = s => /^(\d{1,3}\.){3}\d{1,3}$/.test(s) || (/^[0-9a-fA-F:]+$/.test(s) && s.includes(":"));
+const isIp4 = s => /^(\d{1,3}\.){3}\d{1,3}$/.test(s) && s.split(".").every(x => +x <= 255);
+const isIp = s => isIp4(s) || addr6.isIp6(s);
+
+/** One spelling per address, so that two ways of writing it compare equal. */
+const canonIp = s => addr6.isIp6(s) ? addr6.normIp6(s) : isIp4(s) ? s.split(".").map(Number).join(".") : String(s).toLowerCase();
+/** An address or prefix as written, keeping the length. */
+const canonAddress = s => { const [a, len, ...more] = String(s).split("/"); return more.length || len === undefined ? canonIp(String(s)) : `${canonIp(a)}/${+len}`; };
+/** A network: the address with the host bits cleared, and the length. */
+const canonPrefix = s => {
+  const [a, len] = String(s).split("/"), v6 = addr6.isIp6(a);
+  if (!(v6 ? +len <= 128 : isIp4(a) && +len <= 32)) return String(s).toLowerCase();
+  if (v6) return `${addr6.intToIp6(addr6.ip6ToInt(a) & addr6.maskOf6(+len))}/${+len}`;
+  const n = a.split(".").reduce((all, x) => all * 256 + +x, 0), step = 2 ** (32 - +len), net = n - n % step;
+  return `${[24, 16, 8, 0].map(shift => Math.floor(net / 2 ** shift) % 256).join(".")}/${+len}`;
+};
+
+/** A test that would tell nothing: shown as "Cannot run". */
+class CannotRun extends Error {}
 
 function context(spec, net, cut) {
   const backend = engineBackend({spec: () => spec, network: () => net, setSpec: () => [], cut: () => cut});
@@ -112,13 +131,27 @@ const act = (net, action) => {
   return result;
 };
 
-/** The address a ping or connection goes to: a device's own name means its address now. {to} or {seen} when there is none. */
-function target(c, to) {
+/**
+ * The address a ping or connection goes to: a device's own name means its address now. {to} or {seen} when there is none.
+ * A test that must fail has to know what it is failing against, so a name is looked up first.
+ */
+function target(c, k) {
+  const to = String(k.to), positive = k.reach !== false;
   if (nodeOf(c.spec, to)) {
     const [first] = c.addresses(to);
-    return first ? {to: first} : {seen: `${to} has no IP address.`};
+    return first ? {to: first, shown: first, device: to} : {seen: `${to} has no IP address.`};
   }
-  return {to};
+  if (isIp(to)) return {to: canonIp(to), shown: to};
+  if (positive) return {to, shown: to};
+  const why = noAddress(c, k.from);
+  if (why) return {seen: why};
+  // Digits and dots are a mistyped address, not a name.
+  if (/^[\d.]+$/.test(to)) throw new CannotRun(`${to} is not an address, and ${k.from} could not look up ${to} as a name.`);
+  let r;
+  try { r = act(c.net, {do: "nslookup", src: k.from, name: to}); }
+  catch (e) { if (/event limit/.test(e.message)) throw e; r = {ok: false, error: "it is not a name"}; }
+  if (!r.ok || !r.address) throw new CannotRun(`There is no device called ${to}, and ${k.from} could not look up ${to} as a name: ${r.error}.`);
+  return {to: r.address, shown: r.address};
 }
 
 /** Why nothing can be sent from here yet. */
@@ -126,9 +159,33 @@ const noAddress = (c, from) => c.addresses(from).length ? "" : `${from} has no I
 
 /** A "must fail" test would pass for the wrong reason while there is nobody there to reach. */
 const nobody = (c, dst) => {
-  if (isIp(dst) && !c.spec.nodes.some(n => c.addresses(n.name).includes(dst))) return `No device has ${dst} yet.`;
+  if (isIp(dst) && !c.spec.nodes.some(n => c.addresses(n.name).map(canonIp).includes(canonIp(dst)))) return `No device has ${dst} yet.`;
   return "";
 };
+
+/** Up to three pings: the first may be lost while addresses are being resolved. */
+const pings = (net, src, dst) => {
+  let r;
+  for (let i = 0; i < 3; i++) {
+    r = act(net, {do: "ping", src, dst});
+    if (r.ok) break;
+  }
+  return r;
+};
+const because = r => r.ok || r.error === "timeout" ? "" : ` (${r.error}${r.from ? `, reported by ${r.from}` : ""})`;
+
+/**
+ * Something that must fail failed. It counts when the same test works on a copy with the rules taken away
+ * (access lists, firewall, port rules, VLAN separation): otherwise the path is broken anyway and nothing was blocked.
+ */
+function blockedBy(c, k, t, works, result) {
+  if (c.open.some(o => {
+    o.forget();
+    const dst = t.device ? o.addresses(t.device)[0] : t.to;
+    return dst && o.addresses(k.from).length && works(o, dst);
+  })) return "";
+  return `${t.shown} could not be reached from ${k.from} even with no access lists, firewall, port rules or VLANs in the way${because(result)}. Check addresses, gateways, routes and that the ports are up.`;
+}
 
 function sameVlans(c, device, port) {
   const sw = c.net.node(device), channel = sw.memberOf.get(port)?.name;
@@ -140,29 +197,31 @@ const protocolName = {cdp: "CDP", lldp: "LLDP", ospf: "OSPF", eigrp: "EIGRP", bg
 /** One test on the copy: "" when it passes, else what was seen. */
 const TESTS = {
   ping(c, k) {
-    const t = target(c, k.to), positive = k.reach !== false;
+    const positive = k.reach !== false;
+    const t = target(c, k);
     if (t.seen) return t.seen;
     const why = noAddress(c, k.from) || (!positive && nobody(c, t.to));
     if (why) return why;
-    let r;
-    for (let i = 0; i < 3; i++) {
-      r = act(c.net, {do: "ping", src: k.from, dst: t.to});
-      if (r.ok) break;
-    }
+    const r = pings(c.net, k.from, t.to);
     if (positive && !r.ok && /name server|unknown host/.test(r.error)) return `${k.from} could not look up ${t.to}.`;
-    if (positive) return r.ok ? "" : r.error === "timeout" ? `No reply from ${t.to}.` : `No reply from ${t.to} (${r.error}${r.from ? `, reported by ${r.from}` : ""}).`;
-    return r.ok ? `${t.to} replied.` : "";
+    if (positive) return r.ok ? "" : `No reply from ${t.to}${because(r)}.`;
+    return r.ok ? `${t.shown} replied.` : blockedBy(c, k, t, (o, dst) => pings(o.net, k.from, dst).ok, r);
   },
   connect(c, k) {
-    const t = target(c, k.to), positive = k.reach !== false, number = +k.port;
+    const positive = k.reach !== false, number = +k.port;
+    const t = target(c, k);
     if (t.seen) return t.seen;
     const why = noAddress(c, k.from) || (!positive && nobody(c, t.to));
     if (why) return why;
-    const r = act(c.net, {do: "scan", src: k.from, dst: t.to, ports: String(number)});
-    if (!r.ok) return positive ? `Could not reach ${t.to} (${r.error}).` : "";
-    const found = r.results[0].state;
-    if (positive) return found === "open" ? "" : found === "closed" ? `${t.to} refused the connection on port ${number}.` : `No answer from ${t.to} on port ${number}.`;
-    return found === "open" ? `${t.to} accepted the connection on port ${number}.` : "";
+    const scan = (net, dst) => act(net, {do: "scan", src: k.from, dst, ports: String(number)});
+    const r = scan(c.net, t.to), found = r.ok ? r.results[0].state : "";
+    if (positive) {
+      if (!r.ok) return `Could not reach ${t.to} (${r.error}).`;
+      return found === "open" ? "" : found === "closed" ? `${t.to} refused the connection on port ${number}.` : `No answer from ${t.to} on port ${number}.`;
+    }
+    if (found === "open") return `${t.shown} accepted the connection on port ${number}.`;
+    // A refusal comes from the far end, so the path to it works.
+    return found === "closed" ? "" : blockedBy(c, k, t, (o, dst) => { const again = scan(o.net, dst); return again.ok && again.results[0].state !== "filtered"; }, r);
   },
   lookup(c, k) {
     const r = act(c.net, {do: "nslookup", src: k.from, name: String(k.name), ...(blank(k.server) ? {} : {server: String(k.server)})});
@@ -176,8 +235,8 @@ const TESTS = {
       ...(s.addresses6 || []).flatMap(a => a.addresses.map(x => ({name: a.interface, address: x.address, dhcp: !!x.dhcp6})))].filter(r => r.address && (!only || r.name === only));
     const where = only ? `${k.device} ${only}` : k.device;
     if (!rows.length) return `${where} has no address.`;
-    const wanted = blank(k.address) ? "" : String(k.address).toLowerCase();
-    const matching = rows.filter(r => !wanted || r.address.toLowerCase() === wanted || (!wanted.includes("/") && r.address.split("/")[0].toLowerCase() === wanted));
+    const wanted = blank(k.address) ? "" : canonAddress(k.address);
+    const matching = rows.filter(r => !wanted || canonAddress(r.address) === wanted || (!wanted.includes("/") && canonIp(r.address.split("/")[0]) === wanted));
     if (!matching.length) return `${where} has ${rows.map(r => r.address).join(" and ")}.`;
     return k.dhcp && !matching.some(r => r.dhcp) ? `The address of ${where} was typed in, not received from DHCP.` : "";
   },
@@ -195,6 +254,7 @@ const TESTS = {
     if (operating(sw, name) === "trunk") return `${k.device} ${port} is a trunk.`;
     const pvid = sw.vlans ? sw.vcfg(name).pvid : 1;
     if (pvid !== id) return `${k.device} ${port} is in VLAN ${pvid}.`;
+    if (k.set && nodeOf(c.spec, k.device).vlans?.[name]?.mode !== "access") return `${k.device} ${port} is not set with switchport mode access.`;
     return !sw.vlans || sw.vcfg(name).member.has(id) ? "" : `VLAN ${id} is not active on ${k.device}.`;
   },
   trunk(c, k) {
@@ -226,14 +286,14 @@ const TESTS = {
     return blocked ? "" : `${k.device} ${port} is ${roles.find(p => p.state !== "blocking" && p.state !== "discarding").state}.`;
   },
   route(c, k) {
-    const s = c.state(k.device), [want, length] = String(k.prefix).toLowerCase().split("/");
+    const s = c.state(k.device), want = canonPrefix(k.prefix);
     const all = [...(s.routes || []), ...(s.routes6 || [])];
-    const found = all.filter(r => { const [net, len] = r.prefix.toLowerCase().split("/"); return net === want && len === length; });
+    const found = all.filter(r => canonPrefix(r.prefix) === want);
     if (!found.length) return `${k.device} has no route to ${k.prefix}.`;
     const protocol = blank(k.protocol) ? null : k.protocol;
     const right = found.filter(r => !protocol || r.protocol === protocol || r.protocol.startsWith(protocol));
     if (!right.length) return `${k.device} learned ${k.prefix} from ${found[0].protocol}.`;
-    return blank(k.via) || right.some(r => r.nextHop === k.via) ? "" : `${k.device} sends ${k.prefix} to ${right[0].nextHop || right[0].interface}.`;
+    return blank(k.via) || right.some(r => r.nextHop && canonIp(r.nextHop) === canonIp(String(k.via))) ? "" : `${k.device} sends ${k.prefix} to ${right[0].nextHop || right[0].interface}.`;
   },
   neighbor(c, k) {
     const s = c.state(k.device), name = protocolName[k.protocol];
@@ -262,33 +322,47 @@ const TESTS = {
   },
   file(c, k) {
     const n = c.net.spec.nodes.find(x => x.name === k.device), name = String(k.name);
-    return own(n.flash || {}, name) || own(n.services?.tftp?.files || {}, name) ? "" : `${k.device} has no file called ${name}.`;
+    return [n.flash, n.services?.tftp?.files, n.services?.ftp?.files].some(files => own(files || {}, name)) ? "" : `${k.device} has no file called ${name}.`;
   },
   config(c, k) {
-    const b = c.backend, ports = b.ports(k.device);
-    const squash = s => String(s).trim().replace(/\s+/g, " ").toLowerCase();
-    const lines = runningConfig(b.getConfig(k.device), {kind: b.kind(k.device), ports}).split("\n");
-    const interfaceLine = value => {
-      const m = /^interface (.+)$/.exec(squash(value));
-      const name = m && resolvePort(c.spec, k.device, m[1].replace(/ /g, ""));
-      return name ? `interface ${name.toLowerCase()}` : squash(value);
-    };
-    const begins = (line, want) => squash(line) === want || squash(line).startsWith(want + " ");
-    let block = lines;
-    if (!blank(k.under)) {
+    const b = c.backend, ports = b.ports(k.device), kind = b.kind(k.device);
+    // Spacing, capital letters, "int" for "interface" and the way an IPv6 address is written do not matter.
+    const squash = s => String(s).trim().replace(/\s+/g, " ").toLowerCase().split(" ")
+      .map((word, i) => i === 0 && word.length >= 3 && "interface".startsWith(word) ? "interface" : word.includes(":") ? canonAddress(word) : word).join(" ");
+    const lines = runningConfig(b.getConfig(k.device), {kind, ports}).split("\n").map(line => ({line, text: squash(line)}));
+    let want = squash(k.line);
+    // Every device but a router prints its default gateway as a default route.
+    if (kind !== "router") want = want.replace(/^ip default-gateway(?= |$)/, "ip route 0.0.0.0 0.0.0.0");
+    const has = block => block.some(l => l.text === want || !k.exact && l.text.startsWith(want + " "));
+    const where = under => blank(under) ? "" : ` under ${under}`;
+    const verdict = (block, under) => has(block) === !k.absent ? ""
+      : k.absent ? `The setting is still in ${k.device}'s configuration${where(under)}.` : `The setting is not in ${k.device}'s configuration${where(under)}.`;
+    if (blank(k.under)) return verdict(lines);
+    const heading = squash(k.under), names = /^interface (.+)$/.exec(heading);
+    // "interface fa0/1, fa0/2" means each of those interfaces.
+    const headings = !names ? [{text: heading}] : names[1].split(",").map(x => x.replace(/^\s*interface /, "").replace(/ /g, ""))
+      .filter(Boolean).map(x => ({written: x, text: `interface ${(resolvePort(c.spec, k.device, x) || x).toLowerCase()}`}));
+    for (const {text: one, written} of headings) {
       // A heading can appear more than once (router settings are printed in two places), so every block under it counts.
-      const want = interfaceLine(k.under);
       let inside = false, found = false;
-      block = lines.filter(l => {
-        if (/^\s/.test(l)) return inside;
-        inside = squash(l) === want;
+      const block = lines.filter(l => {
+        if (/^\s/.test(l.line)) return inside;
+        // Remote lines 0 to 4 are among lines 0 to 15.
+        inside = l.text === one || l.text.replace(/ /g, "") === one.replace(/ /g, "") || one === "line vty 0 4" && l.text === "line vty 0 15";
         found ||= inside;
         return false;
       });
-      if (!found) return `"${k.under}" is not in ${k.device}'s configuration.`;
+      const label = headings.length > 1 ? `interface ${written}` : k.under;
+      if (!found) return `"${label}" is not in ${k.device}'s configuration.`;
+      const seen = verdict(block, label);
+      if (seen) return seen;
     }
-    const want = squash(k.line);
-    return block.some(l => begins(l, want)) ? "" : `The setting is not in ${k.device}'s configuration${blank(k.under) ? "" : ` under ${k.under}`}.`;
+    return "";
+  },
+  saved(c, k) {
+    const saved = c.backend.showStartup(k.device), now = runningConfig(c.backend.getConfig(k.device), {kind: c.backend.kind(k.device), ports: c.backend.ports(k.device)});
+    // A device that has never been saved has no startup configuration of its own.
+    return Object.hasOwn(nodeOf(c.spec, k.device), "startupConfig") && saved.json !== null && saved.text === now ? "" : `The configuration of ${k.device} is not saved. A restart would lose changes.`;
   },
 };
 
@@ -301,10 +375,12 @@ const treePorts = s => {
   return trees.flatMap(t => Object.entries(t.ports).map(([port, p]) => ({port, ...p})));
 };
 
-/** Is something still on its way: a port on the way to forwarding, a routing neighbor being formed, a DHCP client asking? */
+/** Is something still on its way: a port on the way to forwarding or still being authenticated, or a routing neighbor being formed? */
 function settling(c) {
   c.forget();
   for (const n of c.spec.nodes) {
+    // A port still waiting to hear who is connected (802.1X, then the MAC address).
+    if ([...(c.net.node(n.name).dot1x?.ports.values() ?? [])].flatMap(p => [...p.sessions.values()]).some(x => ["waiting", "authenticating"].includes(x.status))) return true;
     const s = c.state(n.name);
     if (treePorts(s).some(p => p.state === "listening" || p.state === "learning")) return true;
     if ([...(s.ospf?.neighbors || []), ...(s.ospf6?.neighbors || [])].some(x => !["Full", "2-Way"].includes(String(x.state).split("/")[0]))) return true;
@@ -333,6 +409,43 @@ function* advance(net, until) {
     net.trace.length = 0;
     yield;
   }
+}
+
+/** The same network with everything that filters or separates traffic taken away; `flat` also puts every access port in one VLAN. */
+function withoutRules(spec, flat) {
+  const open = JSON.parse(JSON.stringify(spec));
+  for (const n of open.nodes) {
+    for (const key of ["portSecurity", "dhcpSnooping", "dot1x", "errdisable", "stormControl", "monitor"]) delete n[key];
+    // A firewall forwards nothing without zones, so its ports are all put in one, where traffic passes.
+    if (n.model === "FW" || n.firewall) n.firewall = {zones: Object.fromEntries(portNames(spec, n.name).map(p => [p, "open"]))};
+    if (isObj(n.acl)) delete n.acl.bind;
+    if (isObj(n.acl6)) delete n.acl6.bind;
+    if (flat && n.kind === "switch" && isObj(n.vlans)) for (const p of Object.values(n.vlans)) if (p?.mode !== "trunk" && !p?.trunk) { p.access = 1; delete p.voice; }
+  }
+  return open;
+}
+
+/** Long enough for a port to give up on a sign-in and try the MAC address. */
+const DOT1X_SECONDS = 30;
+
+/** Start a copy and let it settle. */
+function* start(spec, cut, layout, settleSeconds) {
+  const net = copyNetwork(spec, cut, layout);
+  const settle = settleSeconds ?? Math.max(convergeTime(spec), spec.nodes.some(n => n.ospf6) ? 50 : 0);
+  net._start();
+  yield* advance(net, settle);
+  if (settleSeconds === null) dhcpMod.dhcpWarmup(net, {max: settle ? 70 : 10});
+  // 802.1X ports ask who is connected as soon as they come up, maybe before the server can be reached.
+  // Whoever was turned away then asks again now that the network is up.
+  if (settleSeconds === null) {
+    let again = false;
+    for (const n of spec.nodes) {
+      const dot1x = net.node(n.name).dot1x;
+      for (const p of dot1x ? [...dot1x.ports.values()] : []) if ([...p.sessions.values()].some(x => x.status !== "authorized")) { dot1x.clear(p.port); again = true; }
+    }
+    if (again) yield* advance(net, net.time + DOT1X_SECONDS);
+  }
+  return context(spec, net, cut);
 }
 
 /** Text from a project file, safe to show on a page or a terminal. */
@@ -372,21 +485,26 @@ function* steps(source, {cut = new Set(), layout = null, settleSeconds = null, e
       r.seen = TESTS[list[i].type](c, list[i]);
       r.status = r.seen ? "no" : "done";
     } catch (e) {
-      if (/event limit/.test(e.message)) { flooded = true; r.status = "no"; r.seen = FLOODED; }
+      if (e instanceof CannotRun) { r.status = "broken"; r.seen = e.message; }
+      else if (/event limit/.test(e.message)) { flooded = true; r.status = "no"; r.seen = FLOODED; }
       else { r.status = "broken"; r.seen = "This check could not be run on this network."; }
     }
   };
   try {
-    net = copyNetwork(spec, down, layout);
-    const settle = settleSeconds ?? Math.max(convergeTime(spec), spec.nodes.some(n => n.ospf6) ? 50 : 0);
-    net._start();
-    yield* advance(net, settle);
-    if (settleSeconds === null) dhcpMod.dhcpWarmup(net, {max: settle ? 70 : 10});
-    c = context(spec, net, down);
+    c = yield* start(spec, down, layout, settleSeconds);
+    net = c.net;
   } catch (e) {
-    if (!/event limit/.test(e.message) || !net) return all("broken", "This network could not be started.");
+    if (!/event limit/.test(e.message)) return all("broken", "This network could not be started.");
     // A storm from the start: there is nothing sensible to test.
     return results.map((r, i) => pending.includes(i) ? {...r, status: "no", seen: FLOODED} : r);
+  }
+  // Checks that must fail are compared with copies that have no rules (blockedBy).
+  c.open = [];
+  if (pending.some(i => ["ping", "connect"].includes(list[i].type) && list[i].reach === false)) for (const flat of [false, true]) {
+    try {
+      const bare = withoutRules(spec, flat);
+      if (specMod.validateSpec(bare).ok) c.open.push(yield* start(bare, down, layout, settleSeconds));
+    } catch { /* without this copy a failure is not counted */ }
   }
 
   for (const i of pending) { attempt(i); yield; }
@@ -397,6 +515,7 @@ function* steps(source, {cut = new Set(), layout = null, settleSeconds = null, e
     try {
       if (!settling(c)) break;
       yield* advance(net, net.time + seconds);
+      for (const o of c.open) yield* advance(o.net, o.net.time + seconds);
     } catch (e) { if (!/event limit/.test(e.message)) break; flooded = true; }
     for (const i of failed) { attempt(i); yield; }
   }

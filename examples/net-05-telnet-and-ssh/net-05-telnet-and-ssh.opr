@@ -44,6 +44,7 @@
     "checks": [
       {
         "type": "connect",
+        "task": 4,
         "text": "LEGACY accepts Telnet",
         "from": "ADMIN",
         "to": "10.80.1.1",
@@ -52,6 +53,7 @@
       },
       {
         "type": "connect",
+        "task": 5,
         "text": "LEGACY refuses SSH",
         "from": "ADMIN",
         "to": "10.80.1.1",
@@ -61,6 +63,7 @@
       },
       {
         "type": "connect",
+        "task": 4,
         "text": "MODERN accepts SSH",
         "from": "ADMIN",
         "to": "10.80.1.2",
@@ -69,12 +72,89 @@
       },
       {
         "type": "connect",
+        "task": 5,
         "text": "MODERN refuses Telnet",
         "from": "ADMIN",
         "to": "10.80.1.2",
         "port": 23,
         "reach": false,
         "hint": "Choose which protocols its remote lines accept."
+      },
+      {
+        "type": "address",
+        "task": 1,
+        "text": "MODERN g0/0 has its address",
+        "device": "MODERN",
+        "port": "g0/0",
+        "address": "10.80.1.2/24",
+        "hint": "Use the address in the plan."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "LEGACY has its hostname",
+        "device": "LEGACY",
+        "line": "hostname LEGACY",
+        "hint": "Set the hostname."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "LEGACY asks for a password on remote lines",
+        "device": "LEGACY",
+        "under": "line vty 0 4",
+        "line": "login",
+        "hint": "A password alone is not asked for."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "MODERN has its hostname",
+        "device": "MODERN",
+        "line": "hostname MODERN",
+        "hint": "Set the hostname."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "MODERN has the user admin80",
+        "device": "MODERN",
+        "line": "username admin80",
+        "hint": "Create a local user."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "MODERN has its domain name",
+        "device": "MODERN",
+        "line": "ip domain-name closet.example",
+        "hint": "Set the domain name."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "MODERN uses SSH version 2",
+        "device": "MODERN",
+        "line": "ip ssh version 2",
+        "hint": "Select the version."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "MODERN allows SSH only",
+        "device": "MODERN",
+        "under": "line vty 0 4",
+        "line": "transport input ssh",
+        "hint": "Set this on the vty lines."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "MODERN asks for a local user",
+        "device": "MODERN",
+        "under": "line vty 0 4",
+        "line": "login local",
+        "hint": "Set this on the vty lines."
       }
     ]
   },

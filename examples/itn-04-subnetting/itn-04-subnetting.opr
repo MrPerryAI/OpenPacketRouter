@@ -44,6 +44,7 @@
     "checks": [
       {
         "type": "ping",
+        "task": 4,
         "text": "OFFICE can reach STUDIO",
         "from": "OFFICE",
         "to": "192.168.10.126",
@@ -51,6 +52,7 @@
       },
       {
         "type": "ping",
+        "task": 4,
         "text": "STUDIO can reach CLASS",
         "from": "STUDIO",
         "to": "192.168.10.190",
@@ -58,6 +60,7 @@
       },
       {
         "type": "ping",
+        "task": 4,
         "text": "CLASS can reach OFFICE",
         "from": "CLASS",
         "to": "192.168.10.62",
@@ -65,11 +68,57 @@
       },
       {
         "type": "address",
+        "task": 3,
         "text": "R1's first interface uses a /26 mask",
         "device": "R1",
         "port": "g0/0",
         "address": "192.168.10.1/26",
         "hint": "Work out the mask for four equal blocks."
+      },
+      {
+        "type": "address",
+        "task": 3,
+        "text": "R1 g0/1 has its address",
+        "device": "R1",
+        "port": "g0/1",
+        "address": "192.168.10.65/26",
+        "hint": "Use the address in the plan."
+      },
+      {
+        "type": "address",
+        "task": 3,
+        "text": "R1 g0/2 has its address",
+        "device": "R1",
+        "port": "g0/2",
+        "address": "192.168.10.129/26",
+        "hint": "Use the address in the plan."
+      },
+      {
+        "type": "address",
+        "task": 3,
+        "text": "OFFICE fa0 has its address",
+        "device": "OFFICE",
+        "port": "fa0",
+        "address": "192.168.10.62/26",
+        "hint": "Use the address in the plan."
+      },
+      {
+        "type": "address",
+        "task": 3,
+        "text": "STUDIO fa0 has its address",
+        "device": "STUDIO",
+        "port": "fa0",
+        "address": "192.168.10.126/26",
+        "hint": "Use the address in the plan."
+      },
+      {
+        "type": "address",
+        "task": 3,
+        "text": "CLASS fa0 has its address",
+        "device": "CLASS",
+        "port": "fa0",
+        "address": "192.168.10.190/26",
+        "hint": "Use the address in the plan."
       }
     ]
   },

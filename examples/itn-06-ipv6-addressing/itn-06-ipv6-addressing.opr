@@ -35,6 +35,7 @@
     "checks": [
       {
         "type": "ping",
+        "task": 4,
         "text": "PC1 can reach R1",
         "from": "PC1",
         "to": "2001:db8:60:1::1",
@@ -42,6 +43,7 @@
       },
       {
         "type": "route",
+        "task": 3,
         "text": "PC1 has an IPv6 default route",
         "device": "PC1",
         "prefix": "::/0",
@@ -49,6 +51,7 @@
       },
       {
         "type": "route",
+        "task": 3,
         "text": "PC2 has an IPv6 default route",
         "device": "PC2",
         "prefix": "::/0",
@@ -56,10 +59,29 @@
       },
       {
         "type": "ping",
+        "task": 4,
         "text": "PC1 can reach PC2",
         "from": "PC1",
         "to": "2001:db8:60:2::10",
         "hint": "Each PC needs a route that leads through R1."
+      },
+      {
+        "type": "address",
+        "task": 1,
+        "text": "R1 g0/0 has its address",
+        "device": "R1",
+        "port": "g0/0",
+        "address": "2001:db8:60:1::1/64",
+        "hint": "Use the address in the plan."
+      },
+      {
+        "type": "address",
+        "task": 1,
+        "text": "R1 g0/1 has its address",
+        "device": "R1",
+        "port": "g0/1",
+        "address": "2001:db8:60:2::1/64",
+        "hint": "Use the address in the plan."
       }
     ]
   },

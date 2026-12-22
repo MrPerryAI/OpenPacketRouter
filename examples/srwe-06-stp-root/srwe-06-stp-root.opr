@@ -57,29 +57,15 @@
     "checks": [
       {
         "type": "config",
+        "task": 2,
         "text": "ROOM is first choice for root",
         "device": "ROOM",
         "line": "spanning-tree priority 4096",
         "hint": "The lowest priority wins, so do not leave it to chance."
       },
       {
-        "type": "port",
-        "text": "YARD blocks its link to BAY",
-        "device": "YARD",
-        "port": "fa0/8",
-        "state": "blocking",
-        "hint": "BAY should have a lower priority than YARD."
-      },
-      {
-        "type": "port",
-        "text": "BAY forwards on its link to YARD",
-        "device": "BAY",
-        "port": "fa0/8",
-        "state": "forwarding",
-        "hint": "BAY should have a lower priority than YARD."
-      },
-      {
         "type": "config",
+        "task": 2,
         "text": "BAY is second choice for root",
         "device": "BAY",
         "line": "spanning-tree priority 8192",
@@ -87,10 +73,53 @@
       },
       {
         "type": "ping",
+        "task": 3,
         "text": "TECH can reach DISPATCH",
         "from": "TECH",
         "to": "10.26.1.12",
         "hint": "Check the PC addresses."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "ROOM runs classic spanning tree",
+        "device": "ROOM",
+        "line": "spanning-tree mode stp",
+        "hint": "Set the mode."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "BAY runs classic spanning tree",
+        "device": "BAY",
+        "line": "spanning-tree mode stp",
+        "hint": "Set the mode."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "YARD runs classic spanning tree",
+        "device": "YARD",
+        "line": "spanning-tree mode stp",
+        "hint": "Set the mode."
+      },
+      {
+        "type": "address",
+        "task": 3,
+        "text": "TECH fa0 has its address",
+        "device": "TECH",
+        "port": "fa0",
+        "address": "10.26.1.11/24",
+        "hint": "Use the address in the plan."
+      },
+      {
+        "type": "address",
+        "task": 3,
+        "text": "DISPATCH fa0 has its address",
+        "device": "DISPATCH",
+        "port": "fa0",
+        "address": "10.26.1.12/24",
+        "hint": "Use the address in the plan."
       }
     ]
   },

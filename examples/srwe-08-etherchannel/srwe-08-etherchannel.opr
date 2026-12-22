@@ -66,6 +66,7 @@
     "checks": [
       {
         "type": "port",
+        "task": 2,
         "text": "RECV's Fa0/7 is part of a port-channel",
         "device": "RECV",
         "port": "fa0/7",
@@ -74,6 +75,7 @@
       },
       {
         "type": "port",
+        "task": 2,
         "text": "RECV's Fa0/8 is part of the port-channel",
         "device": "RECV",
         "port": "fa0/8",
@@ -82,6 +84,7 @@
       },
       {
         "type": "trunk",
+        "task": 3,
         "text": "The bundle carries VLANs 10 and 20",
         "device": "PACK",
         "port": "fa0/8",
@@ -90,6 +93,7 @@
       },
       {
         "type": "ping",
+        "task": 4,
         "text": "DOCK can reach the packing office PC in VLAN 10",
         "from": "DOCK",
         "to": "10.28.10.12",
@@ -97,10 +101,137 @@
       },
       {
         "type": "ping",
+        "task": 4,
         "text": "SCAN can reach the packing scanner in VLAN 20",
         "from": "SCAN",
         "to": "10.28.20.12",
         "hint": "Check the PC ports and the bundle."
+      },
+      {
+        "type": "vlan",
+        "task": 1,
+        "text": "RECV has VLAN 10",
+        "device": "RECV",
+        "vlan": 10,
+        "hint": "Create the VLAN on the switch."
+      },
+      {
+        "type": "vlan",
+        "task": 1,
+        "text": "RECV has VLAN 20",
+        "device": "RECV",
+        "vlan": 20,
+        "hint": "Create the VLAN on the switch."
+      },
+      {
+        "type": "access",
+        "task": 1,
+        "text": "RECV fa0/1 is an access port in VLAN 10",
+        "device": "RECV",
+        "port": "fa0/1",
+        "vlan": 10,
+        "set": true,
+        "hint": "Set the port to access mode and give it its VLAN."
+      },
+      {
+        "type": "access",
+        "task": 1,
+        "text": "RECV fa0/2 is an access port in VLAN 20",
+        "device": "RECV",
+        "port": "fa0/2",
+        "vlan": 20,
+        "set": true,
+        "hint": "Set the port to access mode and give it its VLAN."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "RECV Fa0/7 and Fa0/8 use LACP active",
+        "device": "RECV",
+        "under": "interface fa0/7, fa0/8",
+        "line": "channel-group 1 mode active",
+        "hint": "Add both ports to group 1."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "RECV port-channel 1 is set as a trunk",
+        "device": "RECV",
+        "under": "interface po1",
+        "line": "switchport mode trunk",
+        "hint": "Use `switchport mode trunk` on each of those ports."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "RECV po1 allows only the listed VLANs on the trunk",
+        "device": "RECV",
+        "under": "interface po1",
+        "line": "switchport trunk allowed vlan 10,20",
+        "hint": "Replace the allowed list with the VLANs in the task."
+      },
+      {
+        "type": "vlan",
+        "task": 1,
+        "text": "PACK has VLAN 10",
+        "device": "PACK",
+        "vlan": 10,
+        "hint": "Create the VLAN on the switch."
+      },
+      {
+        "type": "vlan",
+        "task": 1,
+        "text": "PACK has VLAN 20",
+        "device": "PACK",
+        "vlan": 20,
+        "hint": "Create the VLAN on the switch."
+      },
+      {
+        "type": "access",
+        "task": 1,
+        "text": "PACK fa0/1 is an access port in VLAN 10",
+        "device": "PACK",
+        "port": "fa0/1",
+        "vlan": 10,
+        "set": true,
+        "hint": "Set the port to access mode and give it its VLAN."
+      },
+      {
+        "type": "access",
+        "task": 1,
+        "text": "PACK fa0/2 is an access port in VLAN 20",
+        "device": "PACK",
+        "port": "fa0/2",
+        "vlan": 20,
+        "set": true,
+        "hint": "Set the port to access mode and give it its VLAN."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "PACK Fa0/7 and Fa0/8 use LACP active",
+        "device": "PACK",
+        "under": "interface fa0/7, fa0/8",
+        "line": "channel-group 1 mode active",
+        "hint": "Add both ports to group 1."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "PACK port-channel 1 is set as a trunk",
+        "device": "PACK",
+        "under": "interface po1",
+        "line": "switchport mode trunk",
+        "hint": "Use `switchport mode trunk` on each of those ports."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "PACK po1 allows only the listed VLANs on the trunk",
+        "device": "PACK",
+        "under": "interface po1",
+        "line": "switchport trunk allowed vlan 10,20",
+        "hint": "Replace the allowed list with the VLANs in the task."
       }
     ]
   },

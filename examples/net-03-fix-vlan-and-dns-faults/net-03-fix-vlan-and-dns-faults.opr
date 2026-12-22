@@ -110,6 +110,7 @@
     "checks": [
       {
         "type": "ping",
+        "task": 4,
         "text": "COUNTER can reach DESIGN",
         "from": "COUNTER",
         "to": "10.61.10.12",
@@ -117,6 +118,7 @@
       },
       {
         "type": "ping",
+        "task": 4,
         "text": "COUNTER can reach the server",
         "from": "COUNTER",
         "to": "10.61.10.53",
@@ -124,6 +126,7 @@
       },
       {
         "type": "ping",
+        "task": 4,
         "text": "DESIGN can reach the server",
         "from": "DESIGN",
         "to": "10.61.10.53",
@@ -131,6 +134,7 @@
       },
       {
         "type": "lookup",
+        "task": 5,
         "text": "COUNTER can look up printer.shop.test",
         "from": "COUNTER",
         "name": "printer.shop.test",

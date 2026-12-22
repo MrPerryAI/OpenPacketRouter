@@ -51,10 +51,14 @@ export default {
        ip address 192.168.12.10 255.255.255.0`,
   },
   practice: [
-    {type: "ping", text: "ADMIN can reach R1", from: "ADMIN", to: "192.168.12.1", hint: "Both ends need an address in the same network, and the router interface must be on."},
-    {type: "connect", text: "R1 accepts SSH connections", from: "ADMIN", to: "192.168.12.1", port: 22, hint: "SSH needs a domain name, a key pair and remote lines that allow it."},
-    {type: "connect", text: "R1 refuses Telnet connections", from: "ADMIN", to: "192.168.12.1", port: 23, reach: false, hint: "Choose which protocols the remote lines accept."},
-    {type: "config", text: "R1 checks remote logins against its own user list", device: "R1", under: "line vty 0 4", line: "login local", hint: "Look under the remote lines."},
+    {type: "ping", task: 1, text: "ADMIN can reach R1", from: "ADMIN", to: "192.168.12.1", hint: "Both ends need an address in the same network, and the router interface must be on."},
+    {type: "connect", task: 4, text: "R1 accepts SSH connections", from: "ADMIN", to: "192.168.12.1", port: 22, hint: "SSH needs a domain name, a key pair and remote lines that allow it."},
+    {type: "connect", task: 4, text: "R1 refuses Telnet connections", from: "ADMIN", to: "192.168.12.1", port: 23, reach: false, hint: "Choose which protocols the remote lines accept."},
+    {type: "config", task: 3, text: "R1 checks remote logins against its own user list", device: "R1", under: "line vty 0 4", line: "login local", hint: "Look under the remote lines."},
+    {type: "config", task: 2, text: "R1 has its hostname", device: "R1", line: "hostname R1", hint: "Set the hostname."},
+    {type: "config", task: 2, text: "R1 has its domain name", device: "R1", line: "ip domain-name library.example", hint: "Set the domain name."},
+    {type: "config", task: 3, text: "R1 has the user operator", device: "R1", line: "username operator", hint: "Create a local user."},
+    {type: "config", task: 3, text: "Remote lines accept SSH only", device: "R1", under: "line vty 0 4", line: "transport input ssh", hint: "Set this on the vty lines."},
   ],
   checks: [
     ping("ADMIN", "192.168.12.1", "R1 answers from the local subnet."),

@@ -50,6 +50,7 @@
     "checks": [
       {
         "type": "route",
+        "task": 3,
         "text": "PC1 has an IPv6 default route",
         "device": "PC1",
         "prefix": "::/0",
@@ -57,6 +58,7 @@
       },
       {
         "type": "route",
+        "task": 3,
         "text": "PC2 has an IPv6 default route",
         "device": "PC2",
         "prefix": "::/0",
@@ -64,6 +66,7 @@
       },
       {
         "type": "ping",
+        "task": 3,
         "text": "PC1 can reach PC2",
         "from": "PC1",
         "to": "2001:db8:60:2::10",

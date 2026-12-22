@@ -32,6 +32,7 @@
  "checks": [
   {
    "type": "address",
+   "task": 3,
    "text": "EDIT built an address from the router's advertisement",
    "device": "EDIT",
    "port": "fa0",
@@ -39,6 +40,7 @@
   },
   {
    "type": "route",
+   "task": 3,
    "text": "EDIT learned a default route",
    "device": "EDIT",
    "prefix": "::/0",
@@ -46,6 +48,7 @@
   },
   {
    "type": "ping",
+   "task": 4,
    "text": "EDIT can reach R1",
    "from": "EDIT",
    "to": "2001:db8:70:1::1",
@@ -53,10 +56,29 @@
   },
   {
    "type": "ping",
+   "task": 4,
    "text": "EDIT can reach ARCHIVE",
    "from": "EDIT",
    "to": "2001:db8:70:2::20",
    "hint": "ARCHIVE needs an address and a way back."
+  },
+  {
+   "type": "address",
+   "task": 1,
+   "text": "R1 g0/0 has its address",
+   "device": "R1",
+   "port": "g0/0",
+   "address": "2001:db8:70:1::1/64",
+   "hint": "Use the address in the plan."
+  },
+  {
+   "type": "address",
+   "task": 2,
+   "text": "ARCHIVE g0 has its address",
+   "device": "ARCHIVE",
+   "port": "g0",
+   "address": "2001:db8:70:2::20/64",
+   "hint": "Use the address in the plan."
   }
  ]
 }

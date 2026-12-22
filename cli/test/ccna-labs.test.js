@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import {execFileSync} from "node:child_process";
-import {ROOT, COURSES, loadDefs, loadTasks, startSpec, freshBackend, applyAnswer, runChecks} from "../../tools/ccna-labs/lib.mjs";
+import {ROOT, COURSES, loadDefs, loadTasks, startSpec, freshBackend, applyConfig, applyAnswer, runChecks} from "../../tools/ccna-labs/lib.mjs";
 import {validateSpec} from "../../engine/src/spec.js";
 import {runPracticeChecks} from "../src/checks.js";
 
@@ -89,6 +89,7 @@ for (const def of defs.filter(d => d.practice)) {
   test(`${def.id}: every practice check passes after the answer`, () => {
     const backend = freshBackend(def), {refused} = applyAnswer(def, backend);
     assert.deepEqual(refused, []);
+    if (def.finish) assert.deepEqual(applyConfig(def.finish, backend).refused, []);   // steps of the guide the answer file stops short of
     const results = runPracticeChecks(backend.exportSpec(), {layout: metres(def.layout)});
     assert.ok(results.every(r => r.status === "done"), show(results));
   });

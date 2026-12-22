@@ -47,9 +47,12 @@ export default {
        ip address 192.168.50.13 255.255.255.0`,
   },
   practice: [
-    {type: "ping", text: "PC1 can reach PC2", from: "PC1", to: "192.168.50.12", hint: "Both PCs need an address from the same network."},
-    {type: "ping", text: "PC1 can reach PC3", from: "PC1", to: "192.168.50.13", hint: "Check PC3's address and mask."},
-    {type: "ping", text: "PC3 can reach PC2", from: "PC3", to: "192.168.50.12", hint: "Check all three masks match."},
+    {type: "ping", task: 2, text: "PC1 can reach PC2", from: "PC1", to: "192.168.50.12", hint: "Both PCs need an address from the same network."},
+    {type: "ping", task: 3, text: "PC1 can reach PC3", from: "PC1", to: "192.168.50.13", hint: "Check PC3's address and mask."},
+    {type: "ping", task: 1, text: "PC3 can reach PC2", from: "PC3", to: "192.168.50.12", hint: "Check all three masks match."},
+    {type: "address", task: 1, text: "PC1 fa0 has its address", device: "PC1", port: "fa0", address: "192.168.50.11/24", hint: "Use the address in the plan."},
+    {type: "address", task: 1, text: "PC2 fa0 has its address", device: "PC2", port: "fa0", address: "192.168.50.12/24", hint: "Use the address in the plan."},
+    {type: "address", task: 1, text: "PC3 fa0 has its address", device: "PC3", port: "fa0", address: "192.168.50.13/24", hint: "Use the address in the plan."},
   ],
   checks: [
     ping("PC1", "192.168.50.12", "PC2 answers PC1 on the local LAN."),

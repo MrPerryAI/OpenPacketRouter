@@ -72,10 +72,14 @@ export default {
        ip address dhcp`,
   },
   practice: [
-    {type: "address", text: "DESK got an address from the server on the other network", device: "DESK", port: "fa0", dhcp: true, hint: "Broadcasts stop at a router unless it passes them on."},
-    {type: "address", text: "MAINT got an address", device: "MAINT", port: "fa0", dhcp: true, hint: "The server needs a pool for its own network too."},
-    {type: "ping", text: "DESK can reach its gateway", from: "DESK", to: "10.31.10.1", hint: "Check the DESK pool."},
-    {type: "ping", text: "DESK can reach the server", from: "DESK", to: "10.31.20.10", hint: "The server needs a default gateway to answer."},
+    {type: "address", task: 3, text: "DESK got an address from the server on the other network", device: "DESK", port: "fa0", dhcp: true, hint: "Broadcasts stop at a router unless it passes them on."},
+    {type: "address", task: 3, text: "MAINT got an address", device: "MAINT", port: "fa0", dhcp: true, hint: "The server needs a pool for its own network too."},
+    {type: "ping", task: 3, text: "DESK can reach its gateway", from: "DESK", to: "10.31.10.1", hint: "Check the DESK pool."},
+    {type: "ping", task: 3, text: "DESK can reach the server", from: "DESK", to: "10.31.20.10", hint: "The server needs a default gateway to answer."},
+    {type: "address", task: 1, text: "LEASES g0 has its address", device: "LEASES", port: "g0", address: "10.31.20.10/24", hint: "Use the address in the plan."},
+    {type: "config", task: 2, text: "The first 20 addresses of the DESK subnet are excluded", device: "LEASES", line: "ip dhcp excluded-address 10.31.10.1 10.31.10.20", hint: "Exclude them before the pool."},
+    {type: "config", task: 2, text: "The first 20 addresses of the MAINT subnet are excluded", device: "LEASES", line: "ip dhcp excluded-address 10.31.20.1 10.31.20.20", hint: "Exclude them before the pool."},
+    {type: "config", task: 2, text: "The MAINT pool gives out its gateway", device: "LEASES", under: "ip dhcp pool MAINT", line: "default-router 10.31.20.1", hint: "Set the default router in the pool."},
   ],
   checks: [
     {device: "R1", command: "show running-config", expect: /interface GigabitEthernet0\/0\n(?: [^\n]+\n)* ip helper-address 10\.31\.20\.10/, says: "The helper address is on the client-facing interface."},

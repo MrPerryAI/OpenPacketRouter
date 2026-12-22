@@ -62,9 +62,12 @@ export default {
       ftp file readme.txt %22Layers%22`,
   },
   practice: [
-    {type: "ping", text: "PC1 can reach the server", from: "PC1", to: "10.93.2.10", hint: "Work up from the cables: ports, addresses, gateway."},
-    {type: "lookup", text: "PC1 can look up files.lab.test", from: "PC1", name: "files.lab.test", server: "10.93.2.10", hint: "The server needs the DNS service and a record."},
-    {type: "connect", text: "PC1 can connect to the file service", from: "PC1", to: "10.93.2.10", port: 21, hint: "Turn the file service on."},
+    {type: "ping", task: 3, text: "PC1 can reach the server", from: "PC1", to: "10.93.2.10", hint: "Work up from the cables: ports, addresses, gateway."},
+    {type: "lookup", task: 5, text: "PC1 can look up files.lab.test", from: "PC1", name: "files.lab.test", server: "10.93.2.10", hint: "The server needs the DNS service and a record."},
+    {type: "connect", task: 5, text: "PC1 can connect to the file service", from: "PC1", to: "10.93.2.10", port: 21, hint: "Turn the file service on."},
+    {type: "address", task: 1, text: "R1 g0/1 has its address", device: "R1", port: "g0/1", address: "10.93.2.1/24", hint: "Use the address in the plan."},
+    {type: "config", task: 1, text: "SRV has the FTP user lab", device: "SRV", line: "ftp user lab", hint: "Add the account."},
+    {type: "file", task: 1, text: "SRV publishes readme.txt", device: "SRV", name: "readme.txt", hint: "Publish the file on SRV."},
   ],
   checks: [
     {device: "SW1", command: "show interfaces status", expect: [/Fa0\/1\s+connected/, /Gi0\/1\s+connected/], says: "Layer 1: both used ports are connected.", sample: false},

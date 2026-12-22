@@ -96,10 +96,10 @@ export default {
       ip name-server 10.61.10.53`,
   },
   practice: [
-    {type: "ping", text: "COUNTER can reach DESIGN", from: "COUNTER", to: "10.61.10.12", hint: "Follow the VLAN from one port to the other, including the trunk."},
-    {type: "ping", text: "COUNTER can reach the server", from: "COUNTER", to: "10.61.10.53", hint: "Check which VLANs the trunk allows."},
-    {type: "ping", text: "DESIGN can reach the server", from: "DESIGN", to: "10.61.10.53", hint: "Check the VLAN of DESIGN's port."},
-    {type: "lookup", text: "COUNTER can look up printer.shop.test", from: "COUNTER", name: "printer.shop.test", hint: "Check which DNS server COUNTER asks."},
+    {type: "ping", task: 4, text: "COUNTER can reach DESIGN", from: "COUNTER", to: "10.61.10.12", hint: "Follow the VLAN from one port to the other, including the trunk."},
+    {type: "ping", task: 4, text: "COUNTER can reach the server", from: "COUNTER", to: "10.61.10.53", hint: "Check which VLANs the trunk allows."},
+    {type: "ping", task: 4, text: "DESIGN can reach the server", from: "DESIGN", to: "10.61.10.53", hint: "Check the VLAN of DESIGN's port."},
+    {type: "lookup", task: 5, text: "COUNTER can look up printer.shop.test", from: "COUNTER", name: "printer.shop.test", hint: "Check which DNS server COUNTER asks."},
   ],
   checks: [
     {device: "SW2", command: "show vlan brief", expect: /^10\s+\S+\s+active\s+.*Fa0\/1/m, says: "VLAN 10 includes Fa0/1, the port of DESIGN."},

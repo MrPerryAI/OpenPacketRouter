@@ -62,11 +62,13 @@ export default {
       service tcp-echo 22`,
   },
   practice: [
-    {type: "connect", text: "The scanner can reach port 80 of the web server", from: "SCANNER", to: "10.60.2.10", port: 80, hint: "Permit the listed range from outside to the DMZ."},
-    {type: "connect", text: "Port 443 is blocked", from: "SCANNER", to: "10.60.2.10", port: 443, reach: false, hint: "The policy covers only the range in the task."},
-    {type: "ping", text: "Ping to the web server is blocked", from: "SCANNER", to: "10.60.2.10", reach: false, hint: "The policy permits only TCP."},
-    {type: "config", text: "The firewall watches for port scans", device: "FW", line: "ids", hint: "Turn detection on."},
-    {type: "config", text: "The alert comes after 8 ports", device: "FW", line: "ids threshold 8", hint: "Set the threshold."},
+    {type: "connect", task: 1, text: "The scanner can reach port 80 of the web server", from: "SCANNER", to: "10.60.2.10", port: 80, hint: "Permit the listed range from outside to the DMZ."},
+    {type: "connect", task: 5, text: "Port 443 is blocked", from: "SCANNER", to: "10.60.2.10", port: 443, reach: false, hint: "The policy covers only the range in the task."},
+    {type: "ping", task: 5, text: "Ping to the web server is blocked", from: "SCANNER", to: "10.60.2.10", reach: false, hint: "The policy permits only TCP."},
+    {type: "config", task: 2, text: "The firewall watches for port scans", device: "FW", line: "ids", hint: "Turn detection on."},
+    {type: "config", task: 2, text: "The alert comes after 8 ports", device: "FW", line: "ids threshold 8", hint: "Set the threshold."},
+    {type: "config", task: 1, text: "WEB runs an echo service on port 22", device: "WEB", line: "service tcp-echo 22", hint: "Start the service on WEB."},
+    {type: "config", task: 1, text: "FW g0/1 is in zone outside", device: "FW", under: "interface g0/1", line: "zone outside", hint: "Set the zone."},
   ],
   checks: [
     {device: "FW", command: "show ids alerts", expect: [/No alerts/, /Detector on: 8 different/], says: "The detector is on and has seen nothing yet."},

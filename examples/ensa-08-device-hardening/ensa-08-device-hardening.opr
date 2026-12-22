@@ -44,6 +44,7 @@
     "checks": [
       {
         "type": "ping",
+        "task": 1,
         "text": "ADMIN can reach the office PC",
         "from": "ADMIN",
         "to": "10.18.30.10",
@@ -51,6 +52,7 @@
       },
       {
         "type": "ping",
+        "task": 5,
         "text": "ADMIN can reach the switch",
         "from": "ADMIN",
         "to": "10.18.30.2",
@@ -58,6 +60,7 @@
       },
       {
         "type": "connect",
+        "task": 5,
         "text": "R1 accepts SSH from ADMIN",
         "from": "ADMIN",
         "to": "10.18.1.1",
@@ -66,6 +69,7 @@
       },
       {
         "type": "connect",
+        "task": 3,
         "text": "R1 refuses Telnet",
         "from": "ADMIN",
         "to": "10.18.1.1",
@@ -75,6 +79,7 @@
       },
       {
         "type": "config",
+        "task": 4,
         "text": "An unused switch port is turned off",
         "device": "SW1",
         "under": "interface fa0/5",
@@ -83,10 +88,340 @@
       },
       {
         "type": "config",
+        "task": 4,
         "text": "A port that shuts after BPDU Guard comes back by itself",
         "device": "SW1",
         "line": "errdisable recovery cause bpduguard",
         "hint": "Turn on recovery for that cause."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "R1 has its hostname",
+        "device": "R1",
+        "line": "hostname R1",
+        "hint": "Set the hostname."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "R1 has the user netadmin",
+        "device": "R1",
+        "line": "username netadmin",
+        "hint": "Create a local user."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "R1 has an enable secret",
+        "device": "R1",
+        "line": "enable secret",
+        "hint": "Set the enable secret."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "R1 hides stored passwords",
+        "device": "R1",
+        "line": "service password-encryption",
+        "hint": "Turn on password encryption."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "R1 shows a login banner",
+        "device": "R1",
+        "line": "banner motd",
+        "hint": "Add a message-of-the-day banner."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "R1's console asks for a local user",
+        "device": "R1",
+        "under": "line console 0",
+        "line": "login local",
+        "hint": "Set this on console 0."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "R1's console logs out when idle",
+        "device": "R1",
+        "under": "line console 0",
+        "line": "exec-timeout 5",
+        "hint": "Set the idle timeout on console 0."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "R1 has its domain name",
+        "device": "R1",
+        "line": "ip domain-name lab.example",
+        "hint": "Set the domain name."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "R1 uses SSH version 2",
+        "device": "R1",
+        "line": "ip ssh version 2",
+        "hint": "Select the version."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "ACL 18 on R1 permits ADMIN",
+        "device": "R1",
+        "line": "access-list 18 permit host 10.18.1.10",
+        "hint": "Create the standard list."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "R1's remote lines ask for a local user",
+        "device": "R1",
+        "under": "line vty 0 15",
+        "line": "login local",
+        "hint": "Set this on the vty lines."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "R1's remote lines accept SSH only",
+        "device": "R1",
+        "under": "line vty 0 15",
+        "line": "transport input ssh",
+        "hint": "Set this on the vty lines."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "R1's remote lines log out when idle",
+        "device": "R1",
+        "under": "line vty 0 15",
+        "line": "exec-timeout 5",
+        "hint": "Set the idle timeout on the vty lines."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "Only ADMIN may open a session on R1",
+        "device": "R1",
+        "under": "line vty 0 15",
+        "line": "access-class 18 in",
+        "hint": "Apply the list to the vty lines."
+      },
+      {
+        "type": "saved",
+        "task": 5,
+        "text": "R1's configuration is saved",
+        "device": "R1",
+        "hint": "Copy the running configuration to the startup configuration."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "SW1 has its hostname",
+        "device": "SW1",
+        "line": "hostname SW1",
+        "hint": "Set the hostname."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "SW1 has the user netadmin",
+        "device": "SW1",
+        "line": "username netadmin",
+        "hint": "Create a local user."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "SW1 has an enable secret",
+        "device": "SW1",
+        "line": "enable secret",
+        "hint": "Set the enable secret."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "SW1 hides stored passwords",
+        "device": "SW1",
+        "line": "service password-encryption",
+        "hint": "Turn on password encryption."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "SW1 shows a login banner",
+        "device": "SW1",
+        "line": "banner motd",
+        "hint": "Add a message-of-the-day banner."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "SW1's console asks for a local user",
+        "device": "SW1",
+        "under": "line console 0",
+        "line": "login local",
+        "hint": "Set this on console 0."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "SW1's console logs out when idle",
+        "device": "SW1",
+        "under": "line console 0",
+        "line": "exec-timeout 5",
+        "hint": "Set the idle timeout on console 0."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "SW1 has its domain name",
+        "device": "SW1",
+        "line": "ip domain-name lab.example",
+        "hint": "Set the domain name."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "SW1 uses SSH version 2",
+        "device": "SW1",
+        "line": "ip ssh version 2",
+        "hint": "Select the version."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "ACL 18 on SW1 permits ADMIN",
+        "device": "SW1",
+        "line": "access-list 18 permit host 10.18.1.10",
+        "hint": "Create the standard list."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "SW1's remote lines ask for a local user",
+        "device": "SW1",
+        "under": "line vty 0 15",
+        "line": "login local",
+        "hint": "Set this on the vty lines."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "SW1's remote lines accept SSH only",
+        "device": "SW1",
+        "under": "line vty 0 15",
+        "line": "transport input ssh",
+        "hint": "Set this on the vty lines."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "SW1's remote lines log out when idle",
+        "device": "SW1",
+        "under": "line vty 0 15",
+        "line": "exec-timeout 5",
+        "hint": "Set the idle timeout on the vty lines."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "Only ADMIN may open a session on SW1",
+        "device": "SW1",
+        "under": "line vty 0 15",
+        "line": "access-class 18 in",
+        "hint": "Apply the list to the vty lines."
+      },
+      {
+        "type": "saved",
+        "task": 5,
+        "text": "SW1's configuration is saved",
+        "device": "SW1",
+        "hint": "Copy the running configuration to the startup configuration."
+      },
+      {
+        "type": "access",
+        "task": 1,
+        "text": "SW1 fa0/1 is an access port in VLAN 30",
+        "device": "SW1",
+        "port": "fa0/1",
+        "vlan": 30,
+        "set": true,
+        "hint": "Set the port to access mode and give it its VLAN."
+      },
+      {
+        "type": "access",
+        "task": 1,
+        "text": "SW1 g0/1 is an access port in VLAN 30",
+        "device": "SW1",
+        "port": "g0/1",
+        "vlan": 30,
+        "set": true,
+        "hint": "Set the port to access mode and give it its VLAN."
+      },
+      {
+        "type": "config",
+        "task": 4,
+        "text": "Unused ports are shut down",
+        "device": "SW1",
+        "under": "interface fa0/2, fa0/3, fa0/4, fa0/6, fa0/7, fa0/8",
+        "line": "shutdown",
+        "hint": "Shut Fa0/2 through Fa0/8."
+      },
+      {
+        "type": "config",
+        "task": 4,
+        "text": "SW1 runs rapid PVST+",
+        "device": "SW1",
+        "line": "spanning-tree mode rapid-pvst",
+        "hint": "Change the spanning-tree mode."
+      },
+      {
+        "type": "config",
+        "task": 4,
+        "text": "The OFFICE port uses PortFast",
+        "device": "SW1",
+        "under": "interface fa0/1",
+        "line": "spanning-tree portfast",
+        "hint": "Enable it on Fa0/1."
+      },
+      {
+        "type": "config",
+        "task": 4,
+        "text": "The OFFICE port has BPDU Guard",
+        "device": "SW1",
+        "under": "interface fa0/1",
+        "line": "spanning-tree bpdu-guard",
+        "hint": "Enable it on Fa0/1."
+      },
+      {
+        "type": "config",
+        "task": 4,
+        "text": "Recovery waits 60 seconds",
+        "device": "SW1",
+        "line": "errdisable recovery interval 60",
+        "hint": "Set the recovery interval."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "SW1 has an RSA key",
+        "device": "SW1",
+        "line": "crypto key generate rsa",
+        "hint": "Generate the key."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "R1 has an RSA key",
+        "device": "R1",
+        "line": "crypto key generate rsa",
+        "hint": "Generate the key."
       }
     ]
   },

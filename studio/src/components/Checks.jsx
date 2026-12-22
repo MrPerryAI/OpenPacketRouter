@@ -1,9 +1,9 @@
 // Practice checks: "Check my work" for students, and the editor a teacher writes them in. Checks run on a copy of the network
 // (cli/src/checks.js); they are stored in the project under `checks`. A project without checks shows nothing here.
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
-import {useStore, set, setChecks, specJson} from "../store.js";
+import {useStore, set, setChecks, specJson, cliState} from "../store.js";
 import {CHECK_KINDS, MAX_CHECKS, checkProblem, portNames, runPracticeChecksSlowly} from "../../../cli/src/checks.js";
-import {cleanCheck, draftFields, moveCheck} from "../checkEdit.js";
+import {cleanCheck, draftFields, moveCheck, errDisabledNow} from "../checkEdit.js";
 import {radioLayout} from "../wireless.js";
 
 const STATE = {done: "Done", no: "Not yet", wait: "Settling", broken: "Cannot run"};
@@ -39,7 +39,9 @@ export function Checks() {
   };
   const message = busy ? "Checking a copy of your network…" : !current ? ""
     : changed ? "The network has changed since this check."
-      : current.results.every(r => r.status === "done") ? "All done." : "Some are not done yet.";
+      : current.results.every(r => r.status === "done") ? "All checks pass." : "Some are not done yet.";
+  // The copy starts from the settings, so what has happened in the running network since is not in it.
+  const disabled = current && !changed && S.spec ? errDisabledNow(S.spec.nodes, cliState) : [];
   return <section id="checks" aria-labelledby="checksHead">
     <h2 id="checksHead">Checks</h2>
     <div className="check-actions">
@@ -47,6 +49,8 @@ export function Checks() {
       <button id="checkEdit" type="button" onClick={() => set({editingChecks: true})}>Edit checks</button>
     </div>
     <p className="hint" id="checkStatus" role="status">{message}</p>
+    {current && <p className="hint" id="checkScope">These results are for your current settings, with every device freshly started.
+      {disabled.length > 0 && ` Err-disabled in your network now: ${disabled.join(", ")}.`}</p>}
     <ol className={`check-list${changed ? " stale" : ""}`}>{rows.map((r, i) => <li key={`${current ? "r" : "c"}${i}`} data-status={r.status}>
       <span className="check-text">{r.text}</span>
       {r.status && <Result result={r} />}
@@ -161,7 +165,7 @@ function Editor({S}) {
     close();
   };
   return <dialog ref={dialog} className="project-dialog check-editor" aria-labelledby="checkEditorTitle" onKeyDown={e => e.stopPropagation()}
-    onCancel={e => {
+    onClose={() => { if (!dialog.current?.open) close(); }} onCancel={e => {
       e.preventDefault();
       if (JSON.stringify(stored()) === started) close(); else setMessage("Choose Save, or Cancel to discard your changes.");
     }}>

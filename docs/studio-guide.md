@@ -126,8 +126,10 @@ A lab with practice checks has a **Checks** list at the top of the right side. C
 - **Cannot run**: the check itself has a problem, such as a device that is no longer there. Tell your teacher.
 
 Open **Hint** if you are stuck. Fix something and check again. The checks run on a copy of your network started from your current
-settings, so your own network is not changed, and things it has learned while running (MAC tables, counters, a port shut down by a
-violation) are not part of the copy. This is for practice: nothing is graded or sent anywhere.
+settings, with every device freshly started, so your own network is not changed. Things it has learned while running (MAC tables,
+counters, a port shut down by a violation) are not part of the copy; the panel names the ports that are err-disabled now.
+**All checks pass** means the listed checks pass, not that every step of a lab has been done. This is for practice: nothing is
+graded or sent anywhere.
 
 ## 6c. Practice checks (teachers)
 
@@ -136,8 +138,11 @@ also has an **Edit checks** button beside them.
 
 1. **Add check** and write the sentence the student reads, such as "PC1 can reach the file server".
 2. Choose the kind: a ping or connection that must work or must fail, a name lookup, an address, VLAN, trunk, port state, route,
-   neighbor, spanning tree root, HSRP role, stored file or configuration line. Prefer results (a ping) over exact configuration, so
-   that any correct solution passes. A configuration line matches lines that begin with your text, as `show running-config` prints them.
+   neighbor, spanning tree root, HSRP role, stored file, configuration line or saved configuration. Prefer results (a ping) over exact
+   configuration, so that any correct solution passes. A configuration line matches lines that begin with your text, as
+   `show running-config` prints them; `int` may stand for `interface`, and `interface fa0/1, fa0/2` asks for the line under each of
+   those ports. You can also require the whole line to match, or the line to be absent. Settings that are on by default are often
+   not printed, so they cannot be checked this way.
 3. Add a hint if you like, and use **Move up** and **Move down** to order the list.
 4. **Try checks** runs them on the network as it is now. On your finished network they should all pass; on the starting one they should not.
 5. **Save checks**, then **Save project**. The checks are stored in the project file as plain text; students can read them.
@@ -149,7 +154,12 @@ node cli/bin/opr-cli.mjs mylab.opr --check          # exit status 0: all done, 1
 node cli/bin/opr-cli.mjs mylab.opr --check --hints
 ```
 
-Up to 50 checks run. A "must fail" check is not counted as done until the sender has an address and some device holds the target address.
+Up to 50 checks run. A "must fail" check counts only when something stops the traffic:
+
+- It says **Not yet** if the sender has no address, or if the target could not be reached even with access lists, firewall rules,
+  port security, DHCP snooping, ARP inspection, 802.1X and VLAN separation taken away (no route, a port down, a wrong gateway).
+- A refused connection counts: the target answered and said no.
+- It says **Cannot run** if the target is not an address, a device name or a name the sender can look up.
 
 ## 7. Linux comparisons
 

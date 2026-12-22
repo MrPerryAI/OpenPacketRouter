@@ -53,11 +53,12 @@ export default {
        ip address dhcp`,
   },
   practice: [
-    {type: "address", text: "SEAT1 got an address from DHCP", device: "SEAT1", port: "fa0", dhcp: true, hint: "The router needs a pool for this network."},
-    {type: "address", text: "SEAT2 got an address from DHCP", device: "SEAT2", port: "fa0", dhcp: true, hint: "The PC has to ask for an address."},
-    {type: "ping", text: "SEAT1 can reach its gateway", from: "SEAT1", to: "10.30.0.1", hint: "Check the router's address and the pool's network."},
-    {type: "route", text: "SEAT1 learned a default gateway", device: "SEAT1", prefix: "0.0.0.0/0", hint: "The pool can hand one out."},
-    {type: "config", text: "The low addresses are kept out of the pool", device: "R1", line: "ip dhcp excluded-address 10.30.0.1 10.30.0.5", hint: "Exclude them before the clients ask."},
+    {type: "address", task: 3, text: "SEAT1 got an address from DHCP", device: "SEAT1", port: "fa0", dhcp: true, hint: "The router needs a pool for this network."},
+    {type: "address", task: 3, text: "SEAT2 got an address from DHCP", device: "SEAT2", port: "fa0", dhcp: true, hint: "The PC has to ask for an address."},
+    {type: "ping", task: 3, text: "SEAT1 can reach its gateway", from: "SEAT1", to: "10.30.0.1", hint: "Check the router's address and the pool's network."},
+    {type: "route", task: 3, text: "SEAT1 learned a default gateway", device: "SEAT1", prefix: "0.0.0.0/0", hint: "The pool can hand one out."},
+    {type: "config", task: 2, text: "The low addresses are kept out of the pool", device: "R1", line: "ip dhcp excluded-address 10.30.0.1 10.30.0.5", hint: "Exclude them before the clients ask."},
+    {type: "address", task: 1, text: "R1 g0/0 has its address", device: "R1", port: "g0/0", address: "10.30.0.1/28", hint: "Use the address in the plan."},
   ],
   checks: [
     ping("SEAT1", "10.30.0.1", "The first PC can reach its gateway."),

@@ -51,10 +51,13 @@ export default {
       cdp run`,
   },
   practice: [
-    {type: "ping", text: "EDGE can reach the upstream router", from: "EDGE", to: "10.29.0.2", hint: "Check both addresses and that the ports are on."},
-    {type: "neighbor", text: "EDGE sees SW1 with CDP", device: "EDGE", protocol: "cdp", neighbor: "SW1", hint: "CDP has to run on both devices and the link has to be up."},
-    {type: "neighbor", text: "EDGE sees WAN with LLDP", device: "EDGE", protocol: "lldp", neighbor: "WAN", hint: "LLDP is off until you turn it on, on both routers."},
-    {type: "neighbor", text: "WAN sees EDGE with LLDP", device: "WAN", protocol: "lldp", neighbor: "EDGE", hint: "Turn LLDP on at both ends."},
+    {type: "ping", task: 3, text: "EDGE can reach the upstream router", from: "EDGE", to: "10.29.0.2", hint: "Check both addresses and that the ports are on."},
+    {type: "neighbor", task: 2, text: "EDGE sees SW1 with CDP", device: "EDGE", protocol: "cdp", neighbor: "SW1", hint: "CDP has to run on both devices and the link has to be up."},
+    {type: "neighbor", task: 3, text: "EDGE sees WAN with LLDP", device: "EDGE", protocol: "lldp", neighbor: "WAN", hint: "LLDP is off until you turn it on, on both routers."},
+    {type: "neighbor", task: 3, text: "WAN sees EDGE with LLDP", device: "WAN", protocol: "lldp", neighbor: "EDGE", hint: "Turn LLDP on at both ends."},
+    {type: "config", task: 1, text: "EDGE has its hostname", device: "EDGE", line: "hostname EDGE", hint: "Set the hostname."},
+    {type: "config", task: 1, text: "WAN has its hostname", device: "WAN", line: "hostname WAN", hint: "Set the hostname."},
+    {type: "config", task: 1, text: "SW1 has its hostname", device: "SW1", line: "hostname SW1", hint: "Set the hostname."},
   ],
   checks: [
     ping("EDGE", "10.29.0.2", "EDGE reaches the upstream router."),

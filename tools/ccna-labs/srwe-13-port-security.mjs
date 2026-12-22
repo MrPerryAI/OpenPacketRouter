@@ -34,6 +34,8 @@ export default {
     {title: "Observe the violation", text: "Ping FILES from EXTRA. Check `show port-security` and the err-disabled port list on SW1 before recovering the port."},
     {title: "Recover the port", text: "After the checks, shut down DESKSW Fa0/2 to isolate EXTRA. Shut down and re-enable SW1 Fa0/8, then confirm that STOCK can reach FILES again."},
   ],
+  // Task 4's lasting step. The answer stops after task 3, where Fa0/8 is err-disabled for the guide's checks.
+  finish: {DESKSW: "interface fa0/2\n shutdown"},
   answer: {
     DESKSW: `
       no cdp run
@@ -61,10 +63,14 @@ export default {
       do ping 10.33.0.10`,
   },
   practice: [
-    {type: "ping", text: "STOCK can reach the file server", from: "STOCK", to: "10.33.0.10", hint: "The small switch must not send frames of its own towards SW1."},
-    {type: "ping", text: "A second PC on the same port is blocked", from: "EXTRA", to: "10.33.0.10", reach: false, hint: "Allow only one address on the port that faces the small switch."},
-    {type: "port", text: "SW1 shut the port down after the violation", device: "SW1", port: "fa0/8", state: "err-disabled", hint: "The violation mode decides what happens."},
-    {type: "config", text: "SW1 remembers the address it learned", device: "SW1", under: "interface fa0/8", line: "switchport port-security mac-address sticky", hint: "Sticky learning does this."},
+    {type: "ping", task: 4, text: "STOCK can reach the file server", from: "STOCK", to: "10.33.0.10", hint: "The small switch must not send frames of its own towards SW1."},
+    {type: "config", task: 2, text: "SW1 remembers the address it learned", device: "SW1", under: "interface fa0/8", line: "switchport port-security mac-address sticky", hint: "Sticky learning does this."},
+    {type: "config", task: 1, text: "CDP is off on DESKSW", device: "DESKSW", line: "no cdp run", hint: "Disable CDP globally."},
+    {type: "config", task: 1, text: "DESKSW ports are access ports", device: "DESKSW", under: "interface fa0/1, fa0/2, fa0/8", line: "switchport mode access", hint: "Set the mode."},
+    {type: "config", task: 1, text: "SW1 cabled ports are access ports", device: "SW1", under: "interface fa0/8, g0/1", line: "switchport mode access", hint: "Set the mode."},
+    {type: "config", task: 2, text: "Port security is on for Fa0/8", device: "SW1", under: "interface fa0/8", line: "switchport port-security", exact: true, hint: "Turn it on."},
+    {type: "address", task: 1, text: "EXTRA fa0 has its address", device: "EXTRA", port: "fa0", address: "10.33.0.12/24", hint: "Use the address in the plan."},
+    {type: "config", task: 4, text: "EXTRA is cut off at DESKSW", device: "DESKSW", under: "interface fa0/2", line: "shutdown", hint: "Shut down DESKSW Fa0/2."},
   ],
   checks: [
     {device: "SW1", command: "show port-security", expect: [/^Fa0\/8\s+1\s+1\s+[1-9]\d*\s+shutdown\s+secure-shutdown/m], says: "SW1 reports a shutdown-mode violation on Fa0/8."},

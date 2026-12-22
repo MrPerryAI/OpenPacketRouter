@@ -46,6 +46,7 @@
  "checks": [
   {
    "type": "ping",
+   "task": 4,
    "text": "The dispatch PC can reach the pump station PC",
    "from": "DESK",
    "to": "10.19.2.10",
@@ -53,6 +54,7 @@
   },
   {
    "type": "ping",
+   "task": 4,
    "text": "The pump station PC can reach the dispatch PC",
    "from": "CONTROL",
    "to": "10.19.1.10",
@@ -60,6 +62,7 @@
   },
   {
    "type": "neighbor",
+   "task": 4,
    "text": "DISPATCH and PUMP are OSPF neighbors",
    "device": "DISPATCH",
    "protocol": "ospf",
@@ -68,11 +71,65 @@
   },
   {
    "type": "route",
+   "task": 4,
    "text": "DISPATCH learned the pump station LAN",
    "device": "DISPATCH",
    "prefix": "10.19.2.0/24",
    "protocol": "ospf",
    "hint": "PUMP has to include its LAN."
+  },
+  {
+   "type": "ping",
+   "task": 1,
+   "text": "DESK can reach its gateway",
+   "from": "DESK",
+   "to": "10.19.1.1",
+   "hint": "Check the address and that the port is up."
+  },
+  {
+   "type": "config",
+   "task": 2,
+   "text": "DISPATCH sets the serial clock rate",
+   "device": "DISPATCH",
+   "under": "interface s0/1/0",
+   "line": "clock rate 64000",
+   "hint": "Set it on the DCE end."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "DISPATCH uses router ID 1.1.1.1",
+   "device": "DISPATCH",
+   "under": "router ospf",
+   "line": "router-id 1.1.1.1",
+   "hint": "Set the router ID inside the routing process."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "PUMP uses router ID 2.2.2.2",
+   "device": "PUMP",
+   "under": "router ospf",
+   "line": "router-id 2.2.2.2",
+   "hint": "Set the router ID inside the routing process."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "DISPATCH sends no hellos toward its PC",
+   "device": "DISPATCH",
+   "under": "router ospf",
+   "line": "passive-interface GigabitEthernet0/0",
+   "hint": "Make the LAN port passive."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "PUMP sends no hellos toward its PC",
+   "device": "PUMP",
+   "under": "router ospf",
+   "line": "passive-interface GigabitEthernet0/0",
+   "hint": "Make the LAN port passive."
   }
  ]
 }

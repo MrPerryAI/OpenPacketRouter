@@ -70,11 +70,12 @@ export default {
       ip default-gateway 10.13.0.1`,
   },
   practice: [
-    {type: "neighbor", text: "CAMPUS has a BGP session with ISP", device: "CAMPUS", protocol: "bgp", neighbor: "ISP", hint: "Each side names the other's address and AS number."},
-    {type: "route", text: "CAMPUS learned the provider LAN from BGP", device: "CAMPUS", prefix: "10.13.0.0/24", protocol: "bgp", hint: "ISP has to announce its network."},
-    {type: "route", text: "ISP learned the campus LAN from BGP", device: "ISP", prefix: "10.12.0.0/24", protocol: "bgp", hint: "CAMPUS has to announce its network."},
-    {type: "ping", text: "The campus PC can reach the provider test PC", from: "CPC", to: "10.13.0.10", hint: "Check the PC gateways."},
-    {type: "ping", text: "The provider test PC can reach the campus PC", from: "IPC", to: "10.12.0.10", hint: "Check the PC gateways."},
+    {type: "neighbor", task: 2, text: "CAMPUS has a BGP session with ISP", device: "CAMPUS", protocol: "bgp", neighbor: "ISP", hint: "Each side names the other's address and AS number."},
+    {type: "route", task: 3, text: "CAMPUS learned the provider LAN from BGP", device: "CAMPUS", prefix: "10.13.0.0/24", protocol: "bgp", hint: "ISP has to announce its network."},
+    {type: "route", task: 3, text: "ISP learned the campus LAN from BGP", device: "ISP", prefix: "10.12.0.0/24", protocol: "bgp", hint: "CAMPUS has to announce its network."},
+    {type: "ping", task: 4, text: "The campus PC can reach the provider test PC", from: "CPC", to: "10.13.0.10", hint: "Check the PC gateways."},
+    {type: "ping", task: 4, text: "The provider test PC can reach the campus PC", from: "IPC", to: "10.12.0.10", hint: "Check the PC gateways."},
+    {type: "address", task: 1, text: "CAMPUS g0/0 has its address", device: "CAMPUS", port: "g0/0", address: "10.12.0.1/24", hint: "Use the address in the plan."},
   ],
   checks: [
     {device: "CAMPUS", command: "show ip bgp summary", expect: /192\.0\.2\.2\s+64513\s+Established/, says: "The session with ISP is Established."},

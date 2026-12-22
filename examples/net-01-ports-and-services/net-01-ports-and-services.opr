@@ -35,6 +35,7 @@
     "checks": [
       {
         "type": "lookup",
+        "task": 2,
         "text": "OFFICE can look up www.lab.test",
         "from": "OFFICE",
         "name": "www.lab.test",
@@ -43,6 +44,7 @@
       },
       {
         "type": "connect",
+        "task": 3,
         "text": "Mail can be sent to the server",
         "from": "OFFICE",
         "to": "10.50.2.10",
@@ -51,6 +53,7 @@
       },
       {
         "type": "connect",
+        "task": 3,
         "text": "Mail can be read from the server",
         "from": "OFFICE",
         "to": "10.50.2.10",
@@ -59,6 +62,7 @@
       },
       {
         "type": "connect",
+        "task": 4,
         "text": "File transfer is blocked",
         "from": "OFFICE",
         "to": "10.50.2.10",
@@ -68,11 +72,62 @@
       },
       {
         "type": "ping",
+        "task": 4,
         "text": "Ping is blocked",
         "from": "OFFICE",
         "to": "10.50.2.10",
         "reach": false,
         "hint": "Permit only the services in the task."
+      },
+      {
+        "type": "address",
+        "task": 1,
+        "text": "R1 g0/1 has its address",
+        "device": "R1",
+        "port": "g0/1",
+        "address": "10.50.2.1/24",
+        "hint": "Use the address in the plan."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "SRV answers time queries at stratum 3",
+        "device": "SRV",
+        "line": "service ntp 3",
+        "hint": "Start NTP on SRV."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "SRV runs FTP",
+        "device": "SRV",
+        "line": "service ftp",
+        "hint": "Start FTP on SRV."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "SRV has the FTP user staff",
+        "device": "SRV",
+        "line": "ftp user staff",
+        "hint": "Add the account."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "SRV has a mailbox for Bob",
+        "device": "SRV",
+        "line": "mail user bob@lab.test",
+        "hint": "Add the mailbox."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "OFFICE-IN permits time queries",
+        "device": "R1",
+        "under": "ip access-list OFFICE-IN",
+        "line": "permit udp 10.50.1.0/24 10.50.2.10:123",
+        "hint": "NTP uses UDP 123."
       }
     ]
   },
