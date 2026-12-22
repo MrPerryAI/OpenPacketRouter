@@ -1333,14 +1333,15 @@ try {
   await page.evaluate(() => window.studio.openConsole("SW1"));
   const c = await page.evaluate(() => { const r = document.querySelector("#console").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; });
   check(c, "the console fits a phone screen");
-  // every lab at phone width: no sideways scrolling, every device's console prints its running-config, a console rename reaches the map
+  // every lab at phone width: no sideways scrolling, every powered device's console prints its running-config, a console rename reaches the map
   const audit = [];
   for (const id of await page.evaluate(() => window.studio.S.examples.map(e => e.id))) {
     await page.goto(BASE + "?lab=" + id); await page.waitForFunction(() => document.body.dataset.ready === "1");
     const r = await page.evaluate(() => { const st = window.studio, bad = [];
       const consoles = st.S.spec.nodes.filter(nd => nd.kind !== "hub");   // a hub has no console
       for (const nd of consoles) { st.runInConsole(nd.name, "enable"); st.runInConsole(nd.name, "show running-config");
-        const tail = document.querySelector("#consoleOut").textContent.split("show running-config").pop(); if (!tail.trim() || /% /.test(tail)) bad.push(nd.name); }
+        const tail = document.querySelector("#consoleOut").textContent.split("show running-config").pop(); const dead = !!document.querySelector('#map .node.unpowered[data-node="' + nd.name + '"]');   // a phone or access point with no power says so and nothing else
+        if (dead ? !tail.includes("% " + nd.name + " has no power.") : !tail.trim() || /% /.test(tail)) bad.push(nd.name); }
       const n0 = consoles[0].name; st.runInConsole(n0, "conf t"); st.runInConsole(n0, "hostname ZZ9");
       return {over: document.documentElement.scrollWidth > innerWidth, bad, renamed: [...document.querySelectorAll('#map .node[data-node="' + n0 + '"] text.name')].map(t => t.textContent).join() === "ZZ9"}; });
     if (r.over || r.bad.length || !r.renamed) audit.push(id + ": " + JSON.stringify(r));
