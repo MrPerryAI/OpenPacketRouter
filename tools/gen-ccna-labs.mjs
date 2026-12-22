@@ -57,7 +57,6 @@ function guide(def, results) {
     }
   }
   if (def.troubleshooting?.length) { L.push("## If a check fails", ""); for (const t of def.troubleshooting) L.push(`- ${t}`); L.push(""); }
-  L.push(`## ${def.start ? "The fixes" : "The finished configuration"}`, "", `${def.start ? "The faults and the fix for every device are" : "The answer for every device is"} in [answer.cfg](../../examples/${def.id}/answer.cfg). Compare it with what you typed using \`show running-config\`.`, "");
   if (def.further?.length) { L.push("## Go further", ""); for (const t of def.further) L.push(`- ${t}`); L.push(""); }
   return L.join("\n");
 }

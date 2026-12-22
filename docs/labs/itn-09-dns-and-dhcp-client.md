@@ -143,10 +143,6 @@ You should see: The name resolves and the inventory server replies.
 - If a PC has no lease, check that its port uses DHCP and that the pool range is on the server's subnet.
 - If an IP ping to 192.168.90.53 works but the name lookup fails, check the offered DNS server and the record on INVENTORY.
 
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/itn-09-dns-and-dhcp-client/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - Use `ipconfig /release` on one PC and check the bindings on INVENTORY. Use `ipconfig /renew` to request a lease again.

@@ -10,6 +10,7 @@ import {fileURLToPath} from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "..");
 const DATA_DIRS = ["examples", "docs/labs"];
+const teacherFile = file => path.basename(file).toLowerCase() === "answer.cfg";
 const TYPES = {".json": "application/json", ".md": "text/markdown; charset=utf-8"};
 
 function labData() {
@@ -18,6 +19,7 @@ function labData() {
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const p = decodeURIComponent((req.url || "").split("?")[0]).replace(/^\/+/, "");
+        if (teacherFile(p)) { res.statusCode = 404; return res.end(); }
         if (!DATA_DIRS.some(d => p.startsWith(d + "/"))) return next();
         const f = path.join(repo, p);
         if (!f.startsWith(repo) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { res.statusCode = 404; return res.end(); }
@@ -27,7 +29,7 @@ function labData() {
     },
     writeBundle(opts) {
       const out = opts.dir || path.join(here, "dist");
-      for (const d of DATA_DIRS) fs.cpSync(path.join(repo, d), path.join(out, d), {recursive: true, filter: s => !s.endsWith(".DS_Store")});
+      for (const d of DATA_DIRS) fs.cpSync(path.join(repo, d), path.join(out, d), {recursive: true, filter: s => !teacherFile(s) && !s.endsWith(".DS_Store")});
     },
   };
 }

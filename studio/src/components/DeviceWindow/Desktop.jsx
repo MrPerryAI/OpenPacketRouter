@@ -53,9 +53,9 @@ export function Terminal({n, cli: cliProp = false, label}) {
     <pre ref={out}>{cli ? <><ConsoleBanner id={hint} device={n.name} />{output}</> : output || HOST_HELP}</pre>
     <form onSubmit={e => { e.preventDefault(); issue(); }}><b>{cli ? consolePrompt(c) : n.name + ">"}</b><input type={c?.cli.hiddenInput ? "password" : "text"} readOnly={!!(c?.cli.closed || c?.lookupTimer)} placeholder={c?.cli.closed ? "Press Enter to start a session" : undefined} autoComplete="off" spellCheck={false} aria-label={cli ? "CLI command" : "Prompt command"} aria-describedby={cli ? hint : undefined} aria-keyshortcuts={cli ? "Control+Space" : undefined} value={value} onChange={e => setValue(e.target.value)} onKeyDown={e => {
       if (!cli || c.cli.authenticating || c.cli.closed || c.lookupTimer) return;
-      if (canComplete && e.key === " " && e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
+      if (canComplete && ((e.key === " " && e.ctrlKey) || (e.key === "Tab" && !e.ctrlKey && value.trim())) && !e.altKey && !e.metaKey && !e.shiftKey) {
         e.preventDefault();
-        complete();
+        if (e.key !== "Tab" || c.cli.complete(value).options.length === 1) complete();
       }
       if (e.key === "?") { e.preventDefault(); consoleHelp(value, n.name); }
       if (["ArrowUp", "ArrowDown"].includes(e.key)) { e.preventDefault(); setValue(consoleHistory(e.key === "ArrowUp" ? -1 : 1, n.name)); }

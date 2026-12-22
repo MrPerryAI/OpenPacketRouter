@@ -1,5 +1,8 @@
 import {ping} from "./lib.mjs";
 
+// The statistics check counts one translation per PC.
+const probe = (device, address, says) => ({...ping(device, address, says), command: `ping ${address} repeat 1`});
+
 export default {
   id: "ensa-06-pat-overload",
   course: "ENSA",
@@ -65,8 +68,8 @@ export default {
        ip address 198.51.100.50 255.255.255.0`,
   },
   checks: [
-    ping("PICK", "198.51.100.50", "PICK reaches the outside server."),
-    ping("PACK", "198.51.100.50", "PACK also reaches the outside server."),
+    probe("PICK", "198.51.100.50", "PICK reaches the outside server."),
+    probe("PACK", "198.51.100.50", "PACK also reaches the outside server."),
     {device: "EDGE", command: "show ip nat translations", expect: [/icmp\s+198\.51\.100\.1:\d+\s+10\.16\.1\.10:\d+/, /icmp\s+198\.51\.100\.1:\d+\s+10\.16\.1\.11:\d+/], says: "Both inside local addresses have separate ICMP entries under the same inside global address."},
     {device: "EDGE", command: "show ip nat statistics", expect: [/Inside interfaces:\s+GigabitEthernet0\/0/, /Outside interfaces:\s+GigabitEthernet0\/1/, /Overload: list 16 via GigabitEthernet0\/1/, /Flows being translated: 2\b/], says: "The NAT statistics show the inside and outside ports and ACL 16 as the overload selector."},
   ],

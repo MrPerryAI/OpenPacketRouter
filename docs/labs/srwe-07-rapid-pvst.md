@@ -116,10 +116,6 @@ You should see: VLAN 70 still connects the two lab PCs.
 
 - If the wrong switch becomes root for VLAN 70, check the priority and root guard on EAST and the access VLAN at each end of the tenant link.
 
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/srwe-07-rapid-pvst/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - Raise TENANT's VLAN 70 priority to 32768 and check that EAST's tenant-facing port returns to forwarding.

@@ -127,10 +127,6 @@ You should see: The West PC reaches the East PC.
 - If a neighbor is missing, check that the transit interfaces are up and their subnets are in area 0 on both ends.
 - If the routes are present but pings fail, check the default gateway on each PC.
 
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/ensa-01-ospf-single-area/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - Use `show ip ospf database` on CORE to find the advertisements from both branch routers.

@@ -111,10 +111,6 @@ You should see: The laptop reaches its gateway across the access point and the s
 - If LT1 is associated but has no address, check the DHCP pool network and mask against R1 Gi0/0, and that the port to SW1 is up.
 - If LT1 does not see the network, check that the SSID is spelled the same on both devices.
 
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/srwe-15-wireless-lan/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - Change the passphrase on AP1 and watch what LT1 reports. Then type the new passphrase on LT1.

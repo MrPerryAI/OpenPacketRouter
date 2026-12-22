@@ -92,7 +92,7 @@ test("ping repeat / size / source, and wait", () => {
   assert.match(s.exec("ping 203.0.113.50 source 10.9.9.9").output, /^% 10\.9\.9\.9 is not an address of B/);
   assert.match(s.exec("ping 203.0.113.50 source nope").output, /^% nope is neither/);
   const own = Object.values(node(b, "B").ifaces)[0].split("/")[0];
-  assert.match(s.exec(`ping 203.0.113.50 source ${own}`).output, /1 sent, 1 answered/);
+  assert.match(s.exec(`ping 203.0.113.50 source ${own}`).output, /4 sent, 4 answered/);
   assert.match(s.exec("ping 203.0.113.50 repeat 0").output, /^% repeat is a whole number from 1 to 100/);
   assert.match(s.exec("ping 203.0.113.50 colour red").output, /^% Unknown ping option "colour"/);
   const t0 = b.network().time;

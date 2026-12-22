@@ -61,14 +61,14 @@ On a device console (double-click the device, then CLI), run these commands on t
 
 ```console
 PICK> enable
-PICK> ping 198.51.100.50
+PICK> ping 198.51.100.50 repeat 1
 ```
 
 You should see: PICK reaches the outside server.
 
 ```console
 PACK> enable
-PACK> ping 198.51.100.50
+PACK> ping 198.51.100.50 repeat 1
 ```
 
 You should see: PACK also reaches the outside server.
@@ -103,10 +103,6 @@ Flows being translated: 2   Table hits: 2   Misses: 2
 
 - If both pings fail, check the NAT interface markings and the overload rule's outside interface.
 - If one PC is absent from the table, check its address, default gateway and the wildcard in ACL 16.
-
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/ensa-06-pat-overload/answer.cfg). Compare it with what you typed using `show running-config`.
 
 ## Go further
 

@@ -27,8 +27,9 @@ R1(config)#ip route 10.9.0.0/16 10.1.0.53
 R1(config)#end
 R1#show ip route | json
 [{"prefix": "10.0.0.0/24", "protocol": "connected", "interface": "eth0"}, …]
-R1#ping 10.1.0.53
+R1#ping 10.1.0.53 repeat 1
 Reply from 10.1.0.53: time 8 ms
+ping 10.1.0.53: 1 sent, 1 answered (100% success)
 ```
 
 For scripts:
@@ -131,6 +132,8 @@ configuration, including console sign-in. From exec mode, use `telnet ADDRESS` o
 See the [device security lab](../docs/labs/device-security.md) for a complete exercise.
 
 ## Live console: logging and debug
+
+Console `ping` sends five requests on routers and switches and four on hosts and servers. Set `repeat 1` for one request and the single-result JSON format. Scripted ping actions still send one request.
 
 At a terminal a `ping` or `traceroute` runs on that clock and holds the console, as on a real router: each reply line appears when its answer arrives, typed keys are ignored, and the prompt returns when it ends. Press Ctrl-Shift-6 (Ctrl-^) to abort it: the remaining probes are cancelled and the partial result is printed (in Studio the probe in flight is also removed from the actions list). (Piped and `-c` runs are unchanged.)
 

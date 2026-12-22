@@ -30,14 +30,17 @@ test("nothing is flushed between actions: the second ping to the same host needs
   assert.ok(!kinds(1).includes("arp"), "the ARP cache survived to the next action");
 });
 
-test("a configuration edit is applied to the running network: same Network object, same clock, tables kept, the changed device restarts", () => {
+test("a configuration edit is applied to the running network: same Network object, same clock, tables kept, the changed device stays up", () => {
   const {spec, actions} = lab("routed-lan-dns"), live = new Live({manual: true});
   live.build(spec, actions); live.advance(live.settleSeconds + 60);
   const net = live.net, t = net.time, arp = [...net.nodes.values()].map(n => (n.arp ? n.arp.size : 0));
   const next = clone(spec), r = next.nodes.find(n => n.kind === "router");
   r.routes = [...(r.routes || []), ["192.0.2.0/24", "10.0.0.99"]];
+  const router = net.node(r.name);
   const out = live.reconcile(next, new Set());
-  assert.equal(out.rebuilt, false); assert.deepEqual(out.swapped, [r.name]);
+  assert.equal(out.rebuilt, false); assert.deepEqual(out.swapped, []);
+  assert.equal(net.node(r.name), router);
+  assert.ok(router.routes.some(x => x.cidr === "192.0.2.0/24"));
   assert.equal(live.net, net); assert.equal(net.time, t);
   assert.deepEqual([...net.nodes.values()].map(n => (n.arp ? n.arp.size : 0)), arp, "ARP caches were not flushed");
 });

@@ -57,7 +57,7 @@ export class Ospf6 {
   // ----- helpers -----
   get v6() { return this.node.v6; }
   log(ev, d) { this.node.log(ev, d); }
-  _after(dt, fn) { const tok = {}; this.net._after(dt, () => { if (!tok.off) fn(); }, true); return tok; }
+  _after(dt, fn) { const tok = {}; this.net._after(dt, () => { if (!this.retired && !tok.off) fn(); }, true); return tok; }
   _off(tok) { if (tok) tok.off = true; return null; }
   _linkUp(ifname) { const i = this.node.ifaces[ifname]; return !!(i && i.link && i.link.up); }
   enabled(ifname) { return Object.prototype.hasOwnProperty.call(this.opts, ifname); }

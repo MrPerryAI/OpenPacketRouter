@@ -44,7 +44,7 @@ export class Cdp {
     this.started = false;
   }
   log(ev, d) { this.node.log(ev, d); }
-  _after(dt, fn) { const tok = {}; this.net._after(dt, () => { if (!tok.off) fn(); }, true); return tok; }
+  _after(dt, fn) { const tok = {}; this.net._after(dt, () => { if (!this.retired && !tok.off) fn(); }, true); return tok; }
   _off(tok) { if (tok) tok.off = true; return null; }
   _ports() {
     const n = this.node;

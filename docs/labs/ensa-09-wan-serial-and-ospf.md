@@ -144,10 +144,6 @@ You should see: The pump station PC reaches the dispatch PC.
 - If line protocol is down, check the clock rate on DISPATCH, matching HDLC encapsulation and that both serial ports are enabled.
 - If the line is up but there is no neighbor, check that both serial addresses belong to 10.19.12.0/30 and that both routers include it in area 0.
 
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/ensa-09-wan-serial-and-ospf/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - Change encapsulation to PPP on one end, check line protocol, then match it on the other end and verify that connectivity returns.

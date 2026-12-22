@@ -1392,7 +1392,11 @@ eth0       10.0.0.1/24  manual  up     up
 eth1       10.1.0.1/24  manual  up     up
 R1#ping 10.1.0.53
 Reply from 10.1.0.53: time 8 ms
-ping 10.1.0.53: 1 sent, 1 answered
+Reply from 10.1.0.53: time 4 ms
+Reply from 10.1.0.53: time 4 ms
+Reply from 10.1.0.53: time 4 ms
+Reply from 10.1.0.53: time 4 ms
+ping 10.1.0.53: 5 sent, 5 answered (100% success)
 R1#show arp
 Address    MAC                Interface
 10.1.0.53  02:00:00:00:00:04  eth1

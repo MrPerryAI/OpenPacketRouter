@@ -28,5 +28,5 @@ test("ipconfig /release persists: ping fails and time passing does not bring the
   pc.exec("wait 120");
   assert.match(pc.exec("ipconfig").output, /none yet \(DHCP released\)/, "a released client does not ask again by itself");
   assert.match(pc.exec("ipconfig /renew").output, /Renewed: 10\.0\.0\.100/);
-  assert.match(pc.exec("ping 10.1.0.53").output, /1 answered/);
+  assert.match(pc.exec("ping 10.1.0.53").output, /4 answered/);
 });

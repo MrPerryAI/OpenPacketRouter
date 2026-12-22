@@ -105,7 +105,7 @@ You should see: VLAN 1 has dynamic MAC entries on the closet PC port and the rou
 
 ```text
 VLAN  MAC                Port                Age (s)
-1     02:00:00:00:00:0e  FastEthernet0/1     2
+1     02:00:00:00:00:0e  FastEthernet0/1     5
 1     02:00:00:00:00:0c  GigabitEthernet0/1  1
 2 entries
 ```
@@ -113,10 +113,6 @@ VLAN  MAC                Port                Age (s)
 ## If a check fails
 
 - If only the desk PC fails to reach SW1, check the switch's default gateway and the desk PC's gateway.
-
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/srwe-01-switch-basics/answer.cfg). Compare it with what you typed using `show running-config`.
 
 ## Go further
 

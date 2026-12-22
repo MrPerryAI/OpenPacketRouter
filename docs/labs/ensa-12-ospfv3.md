@@ -102,10 +102,6 @@ You should see: H1 reaches H2 across the three routers.
 - If no neighbor appears, check that both ends of the link are in area 0 and have IPv6 addresses.
 - If routes are missing, check the router ID: each router needs a different one, written like an IPv4 address.
 
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/ensa-12-ospfv3/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - Shut down the MID Gi0/1 interface and watch the neighbor and the routes disappear on EAST's side.

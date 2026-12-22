@@ -81,6 +81,9 @@ You should see: The firewall remembers the ping, from the inside zone to the out
 ```text
 Proto  Source      Destination   Zones              State        Expires in
 icmp   10.50.1.10  203.0.113.50  inside to outside  established  29s
+icmp   10.50.1.10  203.0.113.50  inside to outside  established  30s
+icmp   10.50.1.10  203.0.113.50  inside to outside  established  30s
+icmp   10.50.1.10  203.0.113.50  inside to outside  established  30s
 ```
 
 ```console
@@ -129,12 +132,12 @@ Zone outside: GigabitEthernet0/1
 Zone dmz: GigabitEthernet0/2
 
 From inside to outside
-  10  permit ip any any (1 match)
+  10  permit ip any any (4 matches)
   anything else: dropped
 
 From inside to dmz
   10  permit tcp any 10.50.2.10:80
-  20  permit icmp any any (1 match)
+  20  permit icmp any any (4 matches)
   anything else: dropped
 
 ...
@@ -145,10 +148,6 @@ From inside to dmz
 - If nothing crosses the firewall, show firewall policy lists the zones. A port with no zone drops everything.
 - If the web server is reachable from the office but not from the internet, check the outside to dmz policy and the address in it.
 - If a reply never arrives, remember that policies describe who may start a connection: the reply of a permitted connection needs no rule.
-
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/net-11-dmz-stateful-firewall/answer.cfg). Compare it with what you typed using `show running-config`.
 
 ## Go further
 

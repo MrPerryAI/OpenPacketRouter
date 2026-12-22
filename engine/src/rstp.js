@@ -89,6 +89,7 @@ export class Rstp {
 
   // ----- timers: one tick a second -----
   _tick() {
+    if (this.retired) return;
     for (const p of this.ports.values()) {
       for (const k of ["helloWhen", "mdelayWhile", "edgeDelayWhile", "txCount", "fdWhile", "rrWhile", "rbWhile", "rcvdInfoWhile"]) if (p[k]) p[k]--;
       if (p.tcWhile && --p.tcWhile === 0) this._setTc();

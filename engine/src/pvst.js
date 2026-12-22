@@ -94,11 +94,29 @@ export class Pvst {
   addPort(name) {
     if (!this.started) return;
     for (const inst of this.inst.values()) if (inst.sw.carries(name)) inst.addPort(name);
+    this._addMissingTrees();
+  }
+  _addMissingTrees() {
     for (const vid of this.vlanIds()) if (!this.inst.has(vid)) {
       const view = new VlanView(this.sw, vid, this), o = this._vopts(vid);
       const inst = this.rapid ? new VRstp(view, o) : new VStp(view, o);
       inst.vid = vid; this.inst.set(vid, inst); inst.start();
     }
+  }
+  /** A live VLAN edit can move a port between trees without any carrier change.
+   * Leave its existing memberships alone, including their timers and roles. */
+  syncMembership() {
+    if (!this.started) return;
+    for (const name of this.sw.bridgePorts()) for (const inst of this.inst.values()) {
+      if (inst.ports.has(name) && !inst.sw.carries(name)) {
+        inst.linkChange(name, false);
+        inst.ports.delete(name);
+      } else if (!inst.ports.has(name) && inst.sw.carries(name)) {
+        inst.addPort(name);
+        if (this.sw.ifaces[name].link?.up) inst.linkChange(name, true);
+      }
+    }
+    this._addMissingTrees();
   }
   /** State of port `name` in VLAN `vid`: blocking, listening, learning, forwarding, disabled. A port the VLAN's tree does not include forwards (the VLAN check drops it). */
   stateOf(name, vid) { const p = this.inst.get(vid || 1)?.ports.get(name); return p ? p.state : FORWARDING; }

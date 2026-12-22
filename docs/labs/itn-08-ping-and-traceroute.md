@@ -113,10 +113,6 @@ S  192.168.83.0/24 via 10.8.23.2, out GigabitEthernet0/1
 - If the first hop fails to answer, check FIELD's gateway and R1's LAN interface.
 - If a later hop is silent, check routes both toward the destination and back toward FIELD. ICMP error replies also need a return path.
 
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/itn-08-ping-and-traceroute/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - Trace from RECORDS back to FIELD. Compare the order of the routers and match the reverse hop addresses to the plan.

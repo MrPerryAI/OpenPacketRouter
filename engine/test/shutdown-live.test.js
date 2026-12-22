@@ -39,7 +39,7 @@ test("shutdown on a router interface takes the cable down for both ends", () => 
   assert.equal(up(net, "A", "203.0.113.50"), false);
 });
 
-test("a changed spec applies to a running network: state survives, only the changed device restarts", () => {
+test("a changed spec applies to a running network: state survives, a route does not restart either device", () => {
   const s = load("nat-lab"), net = start(s);
   net.flushCaches();
   assert.ok(ping(net, "B", "203.0.113.50").ok);
@@ -48,7 +48,8 @@ test("a changed spec applies to a running network: state survives, only the chan
   const next = clone(s); next.nodes.find(n => n.name === "S").about = "touched"; next.nodes.find(n => n.name === "A").routes = [...(next.nodes.find(n => n.name === "A").routes || []), ["198.51.100.0/24", "10.1.0.1"]];
   const r = applySpec(net, next);
   assert.ok(r.ok);
-  assert.deepEqual([...r.swapped].sort(), ["A"], "S only got a new note (about): nothing about it restarts");
+  assert.deepEqual(r.swapped, []);
+  assert.deepEqual(r.patched, ["A"], "S only got a new note (about): nothing about it restarts");
   assert.equal(net.node("R").nat.table().length, before, "the router's NAT table is untouched");
   assert.equal(net.time, time, "the clock did not restart");
   assert.ok(net.counters.size >= frames);

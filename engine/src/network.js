@@ -84,7 +84,7 @@ const describe = f => f.type === "hdlc" || f.type === "ppp" ? `${f.type.toUpperC
 const icmpName = i => ({0: "echo reply", 8: "echo request", 11: "time exceeded", 3: {0: "net unreachable", 1: "host unreachable", 2: "protocol unreachable", 3: "port unreachable", 13: "administratively prohibited"}[i.code] || "unreachable"})[i.type] || `icmp ${i.type}`;
 
 class Device {
-  constructor(net, name, kind) { this.net = net; this.name = name; this.kind = kind; this.ifaces = {}; }
+  constructor(net, name, kind) { this.net = net; this.bootTime = net.time; this.name = name; this.kind = kind; this.ifaces = {}; }
   /** (an interface with `serial` is point-to-point and gets no MAC) */
   addIface(name, extra = {}) { const i = {name, node: this, link: null, ...extra, mac: extra.mac ?? (extra.serial ? null : this.net._mac(extra.bssBlock))}; this.ifaces[name] = i; return i; }
   send(ifname, frame) { this.net._transmit(this, ifname, frame); }
@@ -853,6 +853,7 @@ export class Network {
     if (old.l3) old.l3.retired = true;
 
     next.net = this;
+    next.bootTime = this.time;
     for (const unit of [next.stp, next.guard, next.dtp, next.cdp, next.ospf, next.bgp, next.eigrp, next.rip, next.ripng, next.vrrp, next.hsrp, next.lldp, ...(next.channels?.values() || [])])
       if (unit) unit.net = this;
     for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent)

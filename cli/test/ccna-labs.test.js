@@ -34,6 +34,7 @@ test("every sim task has a lab", () => {
 
 for (const def of defs) {
   test(`${def.id}: definition is complete and the start network is unconfigured`, () => {
+    assert.doesNotMatch(fs.readFileSync(path.join(ROOT, "docs/labs", def.id + ".md"), "utf8"), /answer\.cfg/i);
     for (const k of ["title", "about", "goal", "scenario", "topic", "minutes"]) assert.ok(def[k], `${k} is set`);
     assert.ok(COURSES[def.course], "course");
     assert.ok(def.tasks.length >= 3 && def.tasks.every(t => t.title && t.text), "tasks");

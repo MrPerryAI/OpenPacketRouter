@@ -74,7 +74,13 @@ A PC or server's **Desktop** tab has a **Port Scanner**: it tries a TCP connecti
 
 Press **C** on a focused device or use its console button, such as **Open console on R1**, in the **Device** panel. To use the CLI inside a device window, select the device, choose **Open device** in its panel, then choose **CLI**. Double-clicking a router or switch opens its device window on that tab.
 
-In both places, press **Ctrl+Space** in the command field or activate **Complete** to complete a command. **Tab** and **Shift+Tab** move focus between the CLI and the rest of Studio, including the Simulation controls. **Escape** inside the console or device window closes it and returns focus to the control that opened it. Type `?` to list commands. Several consoles can be open as tabs.
+In either command field, press **Tab** to finish a unique abbreviation such as `sh` for `show`. If several commands match, the text stays as typed. **Ctrl+Space** and **Complete** also work. Press **Shift+Tab** to leave the field with your text intact, or **Tab** to move forward from an empty field. **Escape** inside the console or device window closes it and returns focus to the control that opened it. Type `?` to list commands. Several consoles can be open as tabs.
+
+A console `ping` sends five requests on a router or switch and four on a PC. Read the last line for the success rate. Use `ping 10.1.0.53 repeat 1` for a single request. Each request appears separately in Simulation.
+
+Use `show version` to see how long the device has been running. Adding a static route, naming a VLAN, editing an access list or changing a port description keeps unrelated neighbors and learned addresses.
+
+Save the project before refreshing or closing the page. Your browser may ask you to confirm leaving with unsaved changes. Saving a device’s startup configuration updates that device inside the project. Use **Save project** to keep the whole network.
 
 Configuration typed in a console changes the network on the map straight away, and `ping` and `traceroute` add their frames to the
 playback.

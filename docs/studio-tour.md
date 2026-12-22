@@ -20,7 +20,7 @@ A short look at what the Studio does. Start it with `npm run studio` from the re
 
 ![The console on router R](img/studio/4-console.png)
 
-**Consoles.** Double-click a router or switch to open its **CLI** tab. Press **Ctrl+Space** or choose **Complete** to complete a command. Configuration you type there changes the network on the map.
+**Consoles.** Double-click a router or switch to open its **CLI** tab. Press **Tab** to complete a unique command or **Shift+Tab** to leave the field. Configuration you type there changes the network on the map.
 
 ![A router's OSPF panel](img/studio/10-ospf-panel.png)
 

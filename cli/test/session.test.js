@@ -158,7 +158,7 @@ test("hosted backend: the host owns the spec and the unplugged cables (Studio's 
   assert.doesNotMatch(s.exec("do show running-config").output, /shutdown/);
   assert.ok(host.cut.has(i), "no shutdown does not plug a cable back in");
   ok(s, "end"); ok(s, "ping 10.1.0.53");
-  assert.deepEqual(host.runs, [{do: "ping", dst: "10.1.0.53", src: "R1"}]);
+  assert.deepEqual(host.runs, Array(5).fill({do: "ping", dst: "10.1.0.53", src: "R1"}));
 });
 
 test("interfaces are the device's own; a cabled interface can lose its address and stays in the spec", () => {

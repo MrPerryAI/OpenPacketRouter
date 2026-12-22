@@ -78,8 +78,8 @@ You should see: The two leases use the first available addresses, 10.30.0.6 and 
 
 ```text
 Address    Client MAC         Pool      Lease  Time left
-10.30.0.6  02:00:00:00:00:0d  TRAINING  3600   3577 s
-10.30.0.7  02:00:00:00:00:0e  TRAINING  3600   3577 s
+10.30.0.6  02:00:00:00:00:0d  TRAINING  3600   3571 s
+10.30.0.7  02:00:00:00:00:0e  TRAINING  3600   3571 s
 ```
 
 ```console
@@ -98,10 +98,6 @@ S  0.0.0.0/0 via 10.30.0.1, out FastEthernet0
 ## If a check fails
 
 - If only the leases are missing, check the pool network and mask against R1 Gi0/0 and verify that both PCs request DHCP.
-
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/srwe-10-dhcpv4-server/answer.cfg). Compare it with what you typed using `show running-config`.
 
 ## Go further
 

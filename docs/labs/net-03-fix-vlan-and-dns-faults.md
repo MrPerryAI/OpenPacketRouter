@@ -140,10 +140,6 @@ Address: 10.61.10.53
 - If DESIGN still cannot reach the server, check the SW2 port of the server (Fa0/2) with show vlan brief.
 - If the ping works but the name does not resolve, run `ipconfig /all` and read the DNS server line.
 
-## The fixes
-
-The faults and the fix for every device are in [answer.cfg](../../examples/net-03-fix-vlan-and-dns-faults/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - Move the server's port to VLAN 20 and predict which pings fail before you run them.

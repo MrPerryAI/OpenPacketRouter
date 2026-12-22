@@ -147,10 +147,6 @@ You should see: LEGACY refuses SSH.
 - If Telnet times out, check the address of LEGACY and ping it first.
 - If SSH is refused on MODERN, check the domain name, the RSA key and `transport input ssh` on the remote lines.
 
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/net-05-telnet-and-ssh/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - Make LEGACY refuse Telnet from every address except ADMIN with an access list on its remote lines.

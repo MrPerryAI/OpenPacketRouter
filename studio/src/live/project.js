@@ -7,8 +7,8 @@
 //     that want a settled network at once: it fast-forwards the startup and runs the scripted actions straight away);
 //   - a Clock (engine/src/clock.js) moves it forward in scaled real time, or it is paused (Simulation mode) and moved by hand, one event
 //     at a time (stepToNextFrame) or in jumps (advance);
-//   - configuration changes are applied to the running devices (engine/src/live.js applySpec: the changed device restarts its protocols,
-//     everything else keeps running, MAC and ARP tables are not flushed); a change in the SHAPE of the network is applied live as well, as on real
+//   - configuration changes are applied to the running devices (engine/src/live.js applySpec keeps independent settings,
+//     protocols and learned tables live during routine edits); a change in the SHAPE of the network is applied live as well, as on real
 //     gear (engine/src/liveshape.js): a cable added comes up, a cable removed goes down as a pull does, a device added boots fresh, a device
 //     removed is powered off; the clock does not move, the scripted actions already run do not run again, the frames recorded so far keep
 //     their cable (their cable numbers follow the renumbering). Only what cannot be done without guessing (a device changed kind, a rename

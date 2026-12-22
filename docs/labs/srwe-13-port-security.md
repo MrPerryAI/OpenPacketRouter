@@ -104,10 +104,6 @@ You should see: The shutdown also interrupts the authorised PC.
 
 - If the first ping causes a violation, check which address was learned and make sure STOCK sends the first test traffic.
 
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/srwe-13-port-security/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - After recovery, try restrict mode, re-enable DESKSW Fa0/2 and compare both PCs' pings and the violation counter.

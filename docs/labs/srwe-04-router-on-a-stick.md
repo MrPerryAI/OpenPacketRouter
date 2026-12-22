@@ -138,10 +138,6 @@ You should see: The office PC reaches the desk PC through R1.
 - If both subinterfaces show a down link, check that R1 Gi0/0 is up and that SW1 Gi0/1 is trunking.
 - If one gateway fails to answer, check that its VLAN is allowed on the trunk, that the PC's access port is in that VLAN, and that the router subinterface uses the same tag.
 
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/srwe-04-router-on-a-stick/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - Shut down Gi0/0.20 on R1 and try both gateway pings again. Bring it back up with `no shutdown`.

@@ -82,10 +82,6 @@ You should see: STUDIO reaches CLASS at the last usable address in the third blo
 - If R1 lists a /24 route, check that the mask on every cabled router port is 255.255.255.192.
 - If a PC can reach its gateway only, check the other PC's mask and default gateway.
 
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/itn-04-subnetting/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - Compare your calculations with the completed plan.

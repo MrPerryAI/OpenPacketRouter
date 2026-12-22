@@ -56,3 +56,24 @@ test("running-config writes addresses and static routes as address and mask", ()
   assert.match(text, / ip address 10\.0\.0\.1 255\.255\.255\.0/);
   assert.match(text, /^ip route 9\.9\.9\.0 255\.255\.255\.0 10\.1\.0\.9$/m);
 });
+
+test("the first version query includes time before the console opened", () => {
+  let t = 100000;
+  const backend = engineBackend(load("switch-hardware"), {now: () => t});
+  t += 21000;
+  assert.equal(createSession(backend, "SW1", {mode:"priv"}).exec("show version | json").json.uptimeSeconds, 21);
+});
+
+test("hosted uptime uses simulation time and the individual device boot time", async () => {
+  const {Network, applySpec} = await import("../../engine/src/index.js");
+  const network = Network.fromSpec(load("switch-hardware"));
+  network.run(20);
+  const spec = structuredClone(network.spec);
+  spec.nodes.push({kind:"switch", name:"New"});
+  assert.ok(applySpec(network, spec).ok);
+  network.run(26);
+  const backend = engineBackend({spec: () => network.spec, network: () => network});
+  const uptime = name => createSession(backend, name, {mode:"priv"}).exec("show version | json").json.uptimeSeconds;
+  assert.equal(uptime("SW1"), 26);
+  assert.equal(uptime("New"), 6);
+});

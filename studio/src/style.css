@@ -206,7 +206,7 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap:
   --map-tag-bg: #ffffff; --map-tag-line: #c5d2d0;
 }
 .map-wrap { position: relative; }
-#map { display: block; max-height: 68vh; background: var(--map-bg); border-color: var(--map-tag-line); cursor: grab; touch-action: none; }
+#map { display: block; max-height: min(68vh, max(240px, 100vh - 350px)); background: var(--map-bg); border-color: var(--map-tag-line); cursor: grab; touch-action: none; }
 #map.panning { cursor: grabbing; }
 #map.tool-cable, #map.tool-delete { cursor: default; }
 #map.tool-place { cursor: copy; }

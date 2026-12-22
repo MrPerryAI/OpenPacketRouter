@@ -142,10 +142,6 @@ You should see: The PCs can communicate over the forwarding path through ROOM.
 
 - If ports are listening or learning, wait for convergence. If the wrong switch wins, compare all three priorities.
 
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/srwe-06-stp-root/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - Lower YARD’s priority to 0, wait 55 seconds and find the new root and blocked port. Return YARD to priority 32768 afterward.

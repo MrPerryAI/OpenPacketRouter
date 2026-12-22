@@ -127,10 +127,6 @@ You should see: The router reaches the PC.
 - A ping to the router fails: check `show ip interface brief` on BR1. An interface that is administratively down needs `no shutdown`.
 - A ping to the switch fails: the VLAN 1 interface also needs `no shutdown`.
 
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/itn-01-first-config/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - Run `copy running-config startup-config`, then `reload`, and see which settings survive.

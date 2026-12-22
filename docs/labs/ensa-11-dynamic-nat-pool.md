@@ -84,10 +84,16 @@ You should see: Each PC took its own address from the pool.
 
 ```text
 Proto  Inside global   Inside local  Outside local   Outside global  Expires in
----    203.0.113.20    10.41.1.10    ---             ---             86398s
+---    203.0.113.20    10.41.1.10    ---             ---             86395s
 ---    203.0.113.21    10.41.1.11    ---             ---             86399s
-icmp   203.0.113.20:1  10.41.1.10:1  203.0.113.50:1  203.0.113.50:1  28s
-icmp   203.0.113.21:2  10.41.1.11:2  203.0.113.50:2  203.0.113.50:2  29s
+icmp   203.0.113.20:1  10.41.1.10:1  203.0.113.50:1  203.0.113.50:1  22s
+icmp   203.0.113.20:2  10.41.1.10:2  203.0.113.50:2  203.0.113.50:2  23s
+icmp   203.0.113.20:3  10.41.1.10:3  203.0.113.50:3  203.0.113.50:3  24s
+icmp   203.0.113.20:4  10.41.1.10:4  203.0.113.50:4  203.0.113.50:4  25s
+icmp   203.0.113.21:5  10.41.1.11:5  203.0.113.50:5  203.0.113.50:5  26s
+icmp   203.0.113.21:6  10.41.1.11:6  203.0.113.50:6  203.0.113.50:6  27s
+icmp   203.0.113.21:7  10.41.1.11:7  203.0.113.50:7  203.0.113.50:7  28s
+icmp   203.0.113.21:8  10.41.1.11:8  203.0.113.50:8  203.0.113.50:8  29s
 ```
 
 ```console
@@ -100,7 +106,7 @@ You should see: The statistics list the pool.
 Inside interfaces:  GigabitEthernet0/0
 Outside interfaces: GigabitEthernet0/1
 Overload: off   Fixed mappings: 0
-Flows being translated: 4   Table hits: 2   Misses: 2
+Flows being translated: 10   Table hits: 8   Misses: 8
 Pool PUBLIC: 203.0.113.20 - 203.0.113.21, netmask 255.255.255.0, 2 addresses, 2 in use (100%), 0 misses; used by list 1
 ```
 
@@ -108,10 +114,6 @@ Pool PUBLIC: 203.0.113.20 - 203.0.113.21, netmask 255.255.255.0, 2 addresses, 2 
 
 - If no ping works, check the inside and outside markings and the access list.
 - If a PC gets no translation, check that the access list permits its address and that the rule names the pool.
-
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/ensa-11-dynamic-nat-pool/answer.cfg). Compare it with what you typed using `show running-config`.
 
 ## Go further
 

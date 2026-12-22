@@ -115,10 +115,6 @@ You should see: R1 refuses Telnet on the remote lines.
 - If SSH fails to connect after a successful ping, check the domain, RSA key, and VTY transport settings.
 - If the password is rejected, check that the account name matches and the VTY lines use local authentication.
 
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/itn-02-ssh-access/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - While signed in over SSH, use `show users` to find the operator session on a VTY line.

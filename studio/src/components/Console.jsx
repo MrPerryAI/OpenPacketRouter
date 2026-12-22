@@ -35,9 +35,9 @@ export default function Console() {
     }
     if (e.key === "Enter") { const line = value; setValue(""); consoleEnter(line); }
     else if (c.cli.authenticating || c.cli.closed || c.lookupTimer) return;
-    else if (canComplete && e.key === " " && e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
+    else if (canComplete && ((e.key === " " && e.ctrlKey) || (e.key === "Tab" && !e.ctrlKey && value.trim())) && !e.altKey && !e.metaKey && !e.shiftKey) {
       e.preventDefault();
-      complete();
+      if (e.key !== "Tab" || c.cli.complete(value).options.length === 1) complete();
     }
     else if (e.key === "?") { e.preventDefault(); consoleHelp(value); }
     else if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); setValue(consoleHistory(e.key === "ArrowUp" ? -1 : 1)); }

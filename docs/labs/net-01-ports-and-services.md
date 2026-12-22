@@ -130,10 +130,6 @@ You should see: Each of the four rules has counted matches; FTP has no rule.
 - If a service fails, ping is not a useful test here because the list drops it. Check the port in that service's rule and the address of SRV.
 - If every test fails, check that the list is applied inbound on Gi0/0 and not outbound.
 
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/net-01-ports-and-services/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - Add a rule for FTP and repeat the `ftp` check. Then read the rule's match count.

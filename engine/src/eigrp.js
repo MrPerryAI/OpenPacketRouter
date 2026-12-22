@@ -67,7 +67,7 @@ export class Eigrp {
 
   // ----- helpers -----
   log(ev, d) { this.node.log(ev, d); }
-  _after(dt, fn) { const tok = {}; this.net._after(dt, () => { if (!tok.off) fn(); }, true); return tok; }
+  _after(dt, fn) { const tok = {}; this.net._after(dt, () => { if (!this.retired && !tok.off) fn(); }, true); return tok; }
   _off(tok) { if (tok) tok.off = true; return null; }
   routerId() { return this.cfg.routerId || [...Object.values(this.node.ifaces)].filter(i => i.ip).map(i => i.ip).sort((a, b) => ipToInt(b) - ipToInt(a))[0] || "0.0.0.0"; }
   _up(ifname) { const i = this.node.ifaces[ifname]; return !!(i && i.ip && this.node.linkUp(i)); }

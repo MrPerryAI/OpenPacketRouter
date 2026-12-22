@@ -109,10 +109,6 @@ You should see: The office PC is isolated in VLAN 30.
 
 - If the production ping fails, check Fa0/8 at both ends and both production PC ports for VLAN 20.
 
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/srwe-02-vlans/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - Temporarily move OFFICE to VLAN 20, repeat the ping, then return the port to VLAN 30.

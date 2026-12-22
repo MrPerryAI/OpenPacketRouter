@@ -82,20 +82,22 @@ EDGE> show ip nat translations
 You should see: The inside global and inside local addresses appear as a permanent mapping.
 
 ```text
-Proto  Inside global   Inside local  Outside local   Outside global  Expires in
----    203.0.113.10    10.15.1.10    ---             ---             never
-icmp   203.0.113.10:1  10.15.1.10:1  203.0.113.50:1  203.0.113.50:1  29s
-icmp   203.0.113.10:3  10.15.1.10:3  203.0.113.50:3  203.0.113.50:3  30s
+Proto  Inside global    Inside local   Outside local    Outside global   Expires in
+---    203.0.113.10     10.15.1.10     ---              ---              never
+icmp   203.0.113.10:1   10.15.1.10:1   203.0.113.50:1   203.0.113.50:1   29s
+icmp   203.0.113.10:2   10.15.1.10:2   203.0.113.50:2   203.0.113.50:2   30s
+icmp   203.0.113.10:3   10.15.1.10:3   203.0.113.50:3   203.0.113.50:3   30s
+icmp   203.0.113.10:4   10.15.1.10:4   203.0.113.50:4   203.0.113.50:4   30s
+icmp   203.0.113.10:9   10.15.1.10:9   203.0.113.50:9   203.0.113.50:9   30s
+icmp   203.0.113.10:10  10.15.1.10:10  203.0.113.50:10  203.0.113.50:10  30s
+icmp   203.0.113.10:11  10.15.1.10:11  203.0.113.50:11  203.0.113.50:11  30s
+icmp   203.0.113.10:12  10.15.1.10:12  203.0.113.50:12  203.0.113.50:12  30s
 ```
 
 ## If a check fails
 
 - If neither ping works, check the inside and outside markings on EDGE.
 - If the public address fails, check the order of the two addresses in the mapping and the server's default gateway.
-
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/ensa-05-static-nat/answer.cfg). Compare it with what you typed using `show running-config`.
 
 ## Go further
 

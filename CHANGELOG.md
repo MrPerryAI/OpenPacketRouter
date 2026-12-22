@@ -7,6 +7,11 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- Static routes, access lists, VLANs and interface descriptions now apply on running devices. Editing them keeps unrelated neighbors, learned addresses, timers and connections.
+- Console ping sends five requests on routers and switches and four on PCs. The summary shows the success rate. Device uptime starts at boot.
+- Studio completes unique commands with Tab. Shift+Tab leaves the field. Zoom and Fit stay clear of playback on short laptop screens.
+- Studio warns before leaving an unsaved project. Student guides omit solution links, and Studio builds exclude teacher answer files.
+
 - Studio names and filters OSPFv3 packets and BGP messages. The Frame Inspector shows their fields, and the device panel shows OSPFv3 neighbors, interface elections, costs and routes.
 - IPv6 frames with an unrecognized protocol now show its name instead of an undefined ICMPv6 type.
 
