@@ -84,6 +84,11 @@ export default {
        ipv6 address 2001:db8:42:3::10/64
       ipv6 route ::/0 2001:db8:42:3::3`,
   },
+  practice: [
+    {type: "route", text: "WEST learned the far LAN from OSPFv3", device: "WEST", prefix: "2001:db8:42:3::/64", protocol: "ospf", hint: "Turn OSPFv3 on for each interface."},
+    {type: "route", text: "EAST learned the first LAN from OSPFv3", device: "EAST", prefix: "2001:db8:42:1::/64", protocol: "ospf", hint: "Turn OSPFv3 on for each interface."},
+    {type: "ping", text: "H1 can reach H2", from: "H1", to: "2001:db8:42:3::10", hint: "Each router needs a router ID, and each PC a default route."},
+  ],
   checks: [
     {device: "WEST", command: "show ipv6 ospf neighbor", wait: 60, expect: /2\.2\.2\.2/, says: "WEST has MID as a neighbor."},
     {device: "WEST", command: "show ipv6 route", expect: [/O\s+2001:db8:42:3::\/64/, /O\s+2001:db8:42:23::\/64/], says: "WEST learned the far networks."},

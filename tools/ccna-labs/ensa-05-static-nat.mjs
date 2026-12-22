@@ -54,6 +54,11 @@ export default {
       interface fa0
        ip address 203.0.113.50 255.255.255.0`,
   },
+  practice: [
+    {type: "ping", text: "PARTNER can reach the public address of REPORTS", from: "PARTNER", to: "203.0.113.10", hint: "Map the private address to the public one and mark the inside and outside ports."},
+    {type: "ping", text: "PARTNER cannot reach the private address", from: "PARTNER", to: "10.15.1.10", reach: false, hint: "PARTNER should have no route to the private network."},
+    {type: "ping", text: "REPORTS can reach PARTNER", from: "REPORTS", to: "203.0.113.50", hint: "Check the server's gateway."},
+  ],
   checks: [
     ping("PARTNER", "203.0.113.10", "PARTNER reaches the mapped address."),
     noPing("PARTNER", "10.15.1.10", "PARTNER has no route to the private address."),

@@ -66,6 +66,13 @@ export default {
     LABEL: address("10.28.10.12"),
     SCALE: address("10.28.20.12"),
   },
+  practice: [
+    {type: "port", text: "RECV's Fa0/7 is part of a port-channel", device: "RECV", port: "fa0/7", state: "in a port-channel", hint: "Both ends have to agree to form the bundle."},
+    {type: "port", text: "RECV's Fa0/8 is part of the port-channel", device: "RECV", port: "fa0/8", state: "in a port-channel", hint: "Add both links to the same group."},
+    {type: "trunk", text: "The bundle carries VLANs 10 and 20", device: "PACK", port: "fa0/8", vlans: "10,20", hint: "Configure the trunk on the port-channel interface."},
+    {type: "ping", text: "DOCK can reach the packing office PC in VLAN 10", from: "DOCK", to: "10.28.10.12", hint: "Check the PC ports and the bundle."},
+    {type: "ping", text: "SCAN can reach the packing scanner in VLAN 20", from: "SCAN", to: "10.28.20.12", hint: "Check the PC ports and the bundle."},
+  ],
   checks: [
     {device: "RECV", command: "show etherchannel summary", expect: UPLINKS, says: "Port-channel 1 is up at Layer 2 and both links are bundled."},
     {device: "PACK", command: "show etherchannel summary", expect: UPLINKS, says: "Packing also has two bundled links in Port-channel 1."},

@@ -28,5 +28,35 @@
    "R1:GigabitEthernet0/1",
    "ARCHIVE:GigabitEthernet0"
   ]
+ ],
+ "checks": [
+  {
+   "type": "address",
+   "text": "EDIT built an address from the router's advertisement",
+   "device": "EDIT",
+   "port": "fa0",
+   "hint": "EDIT asks for one with autoconfiguration, and R1 has to advertise the prefix."
+  },
+  {
+   "type": "route",
+   "text": "EDIT learned a default route",
+   "device": "EDIT",
+   "prefix": "::/0",
+   "hint": "It arrives in the router advertisement."
+  },
+  {
+   "type": "ping",
+   "text": "EDIT can reach R1",
+   "from": "EDIT",
+   "to": "2001:db8:70:1::1",
+   "hint": "Check R1's address on the editing LAN."
+  },
+  {
+   "type": "ping",
+   "text": "EDIT can reach ARCHIVE",
+   "from": "EDIT",
+   "to": "2001:db8:70:2::20",
+   "hint": "ARCHIVE needs an address and a way back."
+  }
  ]
 }

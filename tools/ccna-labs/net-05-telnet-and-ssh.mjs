@@ -65,6 +65,12 @@ export default {
       interface fa0
        ip address 10.80.1.10 255.255.255.0`,
   },
+  practice: [
+    {type: "connect", text: "LEGACY accepts Telnet", from: "ADMIN", to: "10.80.1.1", port: 23, hint: "Telnet needs a line password."},
+    {type: "connect", text: "LEGACY refuses SSH", from: "ADMIN", to: "10.80.1.1", port: 22, reach: false, hint: "Choose which protocols its remote lines accept."},
+    {type: "connect", text: "MODERN accepts SSH", from: "ADMIN", to: "10.80.1.2", port: 22, hint: "SSH needs a domain name, a key pair and a user."},
+    {type: "connect", text: "MODERN refuses Telnet", from: "ADMIN", to: "10.80.1.2", port: 23, reach: false, hint: "Choose which protocols its remote lines accept."},
+  ],
   checks: [
     ping("ADMIN", "10.80.1.1", "LEGACY answers."),
     ping("ADMIN", "10.80.1.2", "MODERN answers."),

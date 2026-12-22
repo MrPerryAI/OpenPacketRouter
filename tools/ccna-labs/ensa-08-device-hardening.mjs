@@ -117,6 +117,14 @@ export default {
        ip address 10.18.30.10 255.255.255.0
       ip default-gateway 10.18.30.1`,
   },
+  practice: [
+    {type: "ping", text: "ADMIN can reach the office PC", from: "ADMIN", to: "10.18.30.10", hint: "Check addresses and the access VLAN."},
+    {type: "ping", text: "ADMIN can reach the switch", from: "ADMIN", to: "10.18.30.2", hint: "The switch needs a VLAN interface and a gateway."},
+    {type: "connect", text: "R1 accepts SSH from ADMIN", from: "ADMIN", to: "10.18.1.1", port: 22, hint: "SSH needs a domain name, a key pair and a user."},
+    {type: "connect", text: "R1 refuses Telnet", from: "ADMIN", to: "10.18.1.1", port: 23, reach: false, hint: "Choose which protocols the remote lines accept."},
+    {type: "config", text: "An unused switch port is turned off", device: "SW1", under: "interface fa0/5", line: "shutdown", hint: "Unused ports can be shut down as a range."},
+    {type: "config", text: "A port that shuts after BPDU Guard comes back by itself", device: "SW1", line: "errdisable recovery cause bpduguard", hint: "Turn on recovery for that cause."},
+  ],
   checks: [
     ping("ADMIN", "10.18.30.10", "ADMIN reaches the office PC across the router."),
     ping("ADMIN", "10.18.30.2", "ADMIN reaches the switch management address across the router."),

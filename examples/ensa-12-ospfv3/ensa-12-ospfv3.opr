@@ -49,6 +49,31 @@
         "EAST:GigabitEthernet0/1",
         "H2:FastEthernet0"
       ]
+    ],
+    "checks": [
+      {
+        "type": "route",
+        "text": "WEST learned the far LAN from OSPFv3",
+        "device": "WEST",
+        "prefix": "2001:db8:42:3::/64",
+        "protocol": "ospf",
+        "hint": "Turn OSPFv3 on for each interface."
+      },
+      {
+        "type": "route",
+        "text": "EAST learned the first LAN from OSPFv3",
+        "device": "EAST",
+        "prefix": "2001:db8:42:1::/64",
+        "protocol": "ospf",
+        "hint": "Turn OSPFv3 on for each interface."
+      },
+      {
+        "type": "ping",
+        "text": "H1 can reach H2",
+        "from": "H1",
+        "to": "2001:db8:42:3::10",
+        "hint": "Each router needs a router ID, and each PC a default route."
+      }
     ]
   },
   "actions": [],

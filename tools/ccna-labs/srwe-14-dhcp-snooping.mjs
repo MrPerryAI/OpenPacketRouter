@@ -72,6 +72,12 @@ export default {
       interface FastEthernet0
        ip address 10.34.34.50 255.255.255.0`,
   },
+  practice: [
+    {type: "address", text: "CLIENT got an address from R1's pool", device: "CLIENT", port: "fa0", dhcp: true, hint: "Snooping has to trust the port that leads to the real server."},
+    {type: "ping", text: "CLIENT can reach R1", from: "CLIENT", to: "10.34.34.1", hint: "Check which DHCP server answered."},
+    {type: "ping", text: "The PC with a typed-in address cannot reach R1", from: "FIXED", to: "10.34.34.1", reach: false, hint: "ARP inspection checks senders against the DHCP bindings."},
+    {type: "config", text: "SW1 runs DHCP snooping on VLAN 34", device: "SW1", line: "ip dhcp snooping vlan 34", hint: "Turn it on and name the VLAN."},
+  ],
   checks: [
     ping("CLIENT", "10.34.34.1", "The client reaches R1 using its authorised lease."),
     noPing("FIXED", "10.34.34.1", "ARP inspection stops the unbound PC from resolving R1."),

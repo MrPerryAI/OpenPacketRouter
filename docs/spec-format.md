@@ -53,6 +53,7 @@ YAML too.
 | Key | Meaning |
 |---|---|
 | `version` | Format version. Optional; missing means `1`. Any other number is rejected. |
+| `checks` | Practice checks: a list of `{"type": "ping", "text": "PC1 can reach PC2", "from": "PC1", "to": "10.0.0.2", "hint": "..."}`. The engine ignores them; Studio and `opr-cli FILE --check` run them (kinds and fields: `CHECK_KINDS` in `cli/src/checks.js`). |
 | `name`, `about` | Free text. `name` is echoed in CLI results. |
 | `nodes[]` | Devices. `name` is unique and has no `:`. `kind` is `switch`, `router`, `host` or `server`. |
 | `ifaces` | Routers/hosts/servers: interface name → `"a.b.c.d/len"`, `"dhcp"` for an interface that gets its address from a DHCP server, or `null` for a cabled interface with no address (CLI: `no ip address`). Switch ports are created by `links`. A name like `eth0.10` is an 802.1Q **subinterface** of `eth0` in VLAN 10 (router on a stick): it shares `eth0`'s MAC and cable and sends and receives frames tagged 10; untagged frames stay with `eth0`. Cable the parent (`R:eth0`), never the subinterface; `eth0` needs no address of its own. **Layer 3 switch:** on a VLAN-aware switch, `ifaces` holds SVIs named `vlanN` (`{"vlan10": "10.0.10.1/24"}`): the switch routes between its VLANs, like Linux vlan devices on a `vlan_filtering` bridge. A switch with SVIs may also have `gw` and `routes`, and can be the `src` of an action. |

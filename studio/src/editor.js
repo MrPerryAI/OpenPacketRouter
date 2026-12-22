@@ -153,6 +153,8 @@ export function renameNode(spec, old, name, actions = []) {
   s.nodes.find(n => n.name === old).name = name;
   s.links = s.links.map(l => l.map((x, i) => i < 2 && x.startsWith(old + ":") ? name + x.slice(old.length) : i === 3 && x && x.dce && x.dce.startsWith(old + ":") ? {...x, dce: name + x.dce.slice(old.length)} : x));
   if (s.consoles) s.consoles = s.consoles.map(c => c.map(x => x === old ? name : x));
+  if (Array.isArray(s.checks)) for (const c of s.checks) if (c && typeof c === "object")
+    for (const key of ["device", "from", "to", "neighbor"]) if (c[key] === old) c[key] = name;   // practice checks follow the device
   return {spec: s, actions: actions.map(a => Object.fromEntries(Object.entries(a).map(([k, v]) => [k, v === old ? name : v])))};
 }
 

@@ -57,6 +57,13 @@ export default {
       exit
       ip default-gateway 192.168.22.1`,
   },
+  practice: [
+    {type: "address", text: "R1 has the planned address on the reception LAN", device: "R1", port: "g0/0", address: "192.168.21.1/24", hint: "Compare with the addressing plan."},
+    {type: "address", text: "R1 has the planned address on the shop floor LAN", device: "R1", port: "g0/1", address: "192.168.22.1/24", hint: "Compare with the addressing plan."},
+    {type: "ping", text: "DESK can reach its gateway", from: "DESK", to: "192.168.21.1", hint: "Check DESK's address and mask, and whether the router port is on."},
+    {type: "ping", text: "SHOP can reach its gateway", from: "SHOP", to: "192.168.22.1", hint: "Check SHOP's address and mask, and whether the router port is on."},
+    {type: "ping", text: "DESK can reach SHOP", from: "DESK", to: "192.168.22.10", hint: "A PC needs a default gateway to reach another network."},
+  ],
   checks: [
     {device: "R1", command: "show ip interface brief", expect: [/Gi0\/0\s+192\.168\.21\.1\/24\s+manual\s+up\s+up/, /Gi0\/1\s+192\.168\.22\.1\/24\s+manual\s+up\s+up/], says: "Both router interfaces have the planned addresses and are up and up."},
     {device: "R1", command: "show ip route", expect: [/C\s+192\.168\.21\.0\/24/, /C\s+192\.168\.22\.0\/24/], says: "R1 has one connected route for each LAN."},

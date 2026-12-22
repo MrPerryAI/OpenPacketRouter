@@ -46,6 +46,13 @@ export default {
       interface fa0
        ip address 192.0.2.22 255.255.255.0`,
   },
+  practice: [
+    {type: "ping", text: "ALICE can reach the server", from: "ALICE", to: "192.0.2.10", hint: "Check the addresses and masks."},
+    {type: "ping", text: "BOB can reach the server", from: "BOB", to: "192.0.2.10", hint: "Check BOB's address."},
+    {type: "connect", text: "The server accepts file transfer connections", from: "ALICE", to: "192.0.2.10", port: 21, hint: "Turn the file service on."},
+    {type: "connect", text: "The server accepts mail for sending", from: "ALICE", to: "192.0.2.10", port: 25, hint: "Turn the mail service on."},
+    {type: "connect", text: "The server accepts connections for reading mail", from: "BOB", to: "192.0.2.10", port: 110, hint: "The same mail service handles both."},
+  ],
   checks: [
     ping("ALICE", "192.0.2.10", "The server answers."),
     {device: "ALICE", command: "ftp 192.0.2.10 passive alice class-ftp ls", expect: "worksheet.txt", says: "The directory contains the worksheet."},

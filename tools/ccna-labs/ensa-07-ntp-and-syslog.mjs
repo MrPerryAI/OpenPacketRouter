@@ -70,6 +70,13 @@ export default {
        exit
       ntp server 10.17.1.10`,
   },
+  practice: [
+    {type: "ping", text: "TECH can reach the management server", from: "TECH", to: "10.17.1.10", hint: "Check that both router ports are on."},
+    {type: "config", text: "MON answers time requests", device: "MON", line: "service ntp 3", hint: "Turn the time service on."},
+    {type: "config", text: "SITE takes its time from MON", device: "SITE", line: "ntp server 10.17.1.10", hint: "Name the server on the router."},
+    {type: "config", text: "SITE sends its log messages to MON", device: "SITE", line: "logging host 10.17.1.10", hint: "Name the collector on the router."},
+    {type: "config", text: "SITE stamps log messages with the date and time", device: "SITE", line: "service timestamps log datetime", hint: "Look at the timestamp settings."},
+  ],
   checks: [
     ping("TECH", "10.17.1.10", "TECH can reach the management server after Gi0/1 comes back up."),
     {device: "TECH", command: "ntp query 10.17.1.10", expect: /answered: stratum 3/, says: "MON answers at stratum 3."},

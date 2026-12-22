@@ -22,6 +22,29 @@
         "SITE:GigabitEthernet0/0",
         "BACKUP:GigabitEthernet0"
       ]
+    ],
+    "checks": [
+      {
+        "type": "ping",
+        "text": "SITE can reach the TFTP server",
+        "from": "SITE",
+        "to": "10.18.1.10",
+        "hint": "Check the addresses and that the router port is on."
+      },
+      {
+        "type": "file",
+        "text": "The server holds a backup of SITE's configuration",
+        "device": "BACKUP",
+        "name": "site-confg",
+        "hint": "Copy the running configuration to the server."
+      },
+      {
+        "type": "file",
+        "text": "The new image is in SITE's flash",
+        "device": "SITE",
+        "name": "c2900-update.bin",
+        "hint": "Copy it from the server."
+      }
     ]
   },
   "actions": [],

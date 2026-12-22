@@ -86,6 +86,14 @@ export default {
        ip address 10.11.3.10 255.255.255.0
       ip default-gateway 10.11.3.1`,
   },
+  practice: [
+    {type: "neighbor", text: "CORE and EAST are OSPF neighbors", device: "CORE", protocol: "ospf", neighbor: "EAST", hint: "Both ends need OSPF on their shared link, in the same area."},
+    {type: "neighbor", text: "CORE and WEST are OSPF neighbors", device: "CORE", protocol: "ospf", neighbor: "WEST", hint: "Both ends need OSPF on their shared link, in the same area."},
+    {type: "route", text: "EAST learned the West LAN from OSPF", device: "EAST", prefix: "10.11.3.0/24", protocol: "ospf", hint: "WEST has to include its LAN in OSPF."},
+    {type: "route", text: "WEST learned the East LAN from OSPF", device: "WEST", prefix: "10.11.1.0/24", protocol: "ospf", hint: "EAST has to include its LAN in OSPF."},
+    {type: "ping", text: "The East PC can reach the West PC", from: "EPC", to: "10.11.3.10", hint: "Check the PC gateways, then the routes on each router."},
+    {type: "ping", text: "The West PC can reach the East PC", from: "WPC", to: "10.11.1.10", hint: "Check the PC gateways, then the routes on each router."},
+  ],
   checks: [
     {device: "CORE", command: "show ip ospf neighbor", expect: [/1\.1\.1\.1.*Full/, /3\.3\.3\.3.*Full/], says: "Both branch routers are in the FULL state."},
     {device: "EAST", command: "show ip route", expect: /O\s+10\.11\.3\.0\/24.*via 10\.11\.12\.2/, says: "The West LAN appears as an OSPF route through CORE."},

@@ -81,6 +81,14 @@ export default {
       interface FastEthernet0
        ip address 10.23.30.12 255.255.255.0`,
   },
+  practice: [
+    {type: "trunk", text: "LOWER's uplink is a trunk for the three VLANs", device: "LOWER", port: "g0/1", vlans: "20,30,99", hint: "Check the port mode and the allowed list."},
+    {type: "trunk", text: "UPPER's uplink is a trunk for the three VLANs", device: "UPPER", port: "g0/1", vlans: "20,30,99", hint: "Both ends of a trunk are configured separately."},
+    {type: "config", text: "LOWER sends VLAN 99 untagged on the trunk", device: "LOWER", under: "interface g0/1", line: "switchport trunk native vlan 99", hint: "This is the native VLAN."},
+    {type: "ping", text: "Reception can reach the other floor", from: "REC1", to: "10.23.20.12", hint: "Check the access VLAN on both PC ports, then the trunk."},
+    {type: "ping", text: "Records can reach the other floor", from: "FILE1", to: "10.23.30.12", hint: "Check the access VLAN on both PC ports, then the trunk."},
+    {type: "ping", text: "Reception cannot reach records", from: "REC1", to: "10.23.30.12", reach: false, hint: "The two groups stay in separate VLANs."},
+  ],
   checks: [
     {device: "LOWER", command: "show interfaces trunk", expect: [/Gi0\/1.*trunking.*99/, /20,30,99/], says: "Gi0/1 trunks with native VLAN 99 and allows VLANs 20, 30 and 99."},
     {device: "UPPER", command: "show interfaces trunk", expect: [/Gi0\/1.*trunking.*99/, /20,30,99/], says: "The other end lists the same native and allowed VLANs."},

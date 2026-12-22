@@ -76,6 +76,12 @@ export default {
        ip address 10.19.2.10 255.255.255.0
       ip default-gateway 10.19.2.1`,
   },
+  practice: [
+    {type: "ping", text: "The dispatch PC can reach the pump station PC", from: "DESK", to: "10.19.2.10", hint: "Check the serial link first, then routing."},
+    {type: "ping", text: "The pump station PC can reach the dispatch PC", from: "CONTROL", to: "10.19.1.10", hint: "A serial link needs a clock rate on one end."},
+    {type: "neighbor", text: "DISPATCH and PUMP are OSPF neighbors", device: "DISPATCH", protocol: "ospf", neighbor: "PUMP", hint: "Include the serial network in OSPF on both routers."},
+    {type: "route", text: "DISPATCH learned the pump station LAN", device: "DISPATCH", prefix: "10.19.2.0/24", protocol: "ospf", hint: "PUMP has to include its LAN."},
+  ],
   checks: [
     {device: "DISPATCH", command: "show interfaces s0/1/0", expect: [/line protocol is up/i, /64000/, /hdlc/i], says: "The serial line protocol is up and DISPATCH uses HDLC at 64000 bits per second."},
     {device: "DISPATCH", command: "show ip ospf interface", expect: /Serial0\/1\/0.*point-to-point/, says: "OSPF treats the serial interface as point-to-point."},

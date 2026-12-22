@@ -73,6 +73,14 @@ export default {
        ip address 192.168.1.10 255.255.255.0
       ip default-gateway 192.168.1.1`,
   },
+  practice: [
+    {type: "config", text: "BR1 is named BR1", device: "BR1", line: "hostname BR1", hint: "The name is set in global configuration mode."},
+    {type: "ping", text: "ADMIN can reach the router", from: "ADMIN", to: "192.168.1.1", hint: "Check the address and whether the router interface is turned on."},
+    {type: "ping", text: "ADMIN can reach the switch", from: "ADMIN", to: "192.168.1.2", hint: "A switch gets its address on a VLAN interface, which also has to be turned on."},
+    {type: "config", text: "SW1 asks for a secret before privileged mode", device: "SW1", line: "enable secret", hint: "Use the form of the command that hides the secret."},
+    {type: "config", text: "BR1 shows a banner at login", device: "BR1", line: "banner motd", hint: "Look up the banner command with ?."},
+    {type: "config", text: "SW1 has a default gateway", device: "SW1", line: "ip route 0.0.0.0 0.0.0.0", hint: "A switch needs one to answer devices on other networks."},
+  ],
   checks: [
     {device: "BR1", command: "show ip interface brief", expect: /Gi0\/0\s+192\.168\.1\.1\/24\s+manual\s+up\s+up/, says: "GigabitEthernet0/0 has 192.168.1.1/24 and is up and up."},
     {device: "SW1", command: "show running-config", expect: [/hostname SW1/, /enable secret/, /banner motd/], reject: /class123/, says: "The hostname, an enable secret and the banner are there, and the secret itself is not shown in plain text."},

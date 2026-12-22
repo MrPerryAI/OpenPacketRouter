@@ -37,5 +37,44 @@
    "ADMIN:FastEthernet0",
    "SW1:FastEthernet0/3"
   ]
+ ],
+ "checks": [
+  {
+   "type": "ping",
+   "text": "ADMIN can reach R1",
+   "from": "ADMIN",
+   "to": "10.90.1.1",
+   "hint": "Check the addresses."
+  },
+  {
+   "type": "connect",
+   "text": "R1 accepts SSH",
+   "from": "ADMIN",
+   "to": "10.90.1.1",
+   "port": 22,
+   "hint": "SSH needs a domain name, a key pair and remote lines that allow it."
+  },
+  {
+   "type": "config",
+   "text": "R1 asks the server first and keeps a local fallback",
+   "device": "R1",
+   "line": "aaa authentication login default group tacacs+ local",
+   "hint": "The method list names the server group, then local."
+  },
+  {
+   "type": "config",
+   "text": "R1 knows where the server is",
+   "device": "R1",
+   "under": "tacacs server SRV-TACACS",
+   "line": "address ipv4 10.90.1.10",
+   "hint": "Define the server by name."
+  },
+  {
+   "type": "config",
+   "text": "R1 reports sessions to the server",
+   "device": "R1",
+   "line": "aaa accounting exec default start-stop group tacacs+",
+   "hint": "Look at the accounting commands."
+  }
  ]
 }

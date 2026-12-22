@@ -55,6 +55,12 @@ export default {
       exit
       ip default-gateway 192.168.10.129`,
   },
+  practice: [
+    {type: "ping", text: "OFFICE can reach STUDIO", from: "OFFICE", to: "192.168.10.126", hint: "Check each mask and gateway against your subnet table."},
+    {type: "ping", text: "STUDIO can reach CLASS", from: "STUDIO", to: "192.168.10.190", hint: "Each PC's gateway is the router address in its own block."},
+    {type: "ping", text: "CLASS can reach OFFICE", from: "CLASS", to: "192.168.10.62", hint: "Check each mask and gateway against your subnet table."},
+    {type: "address", text: "R1's first interface uses a /26 mask", device: "R1", port: "g0/0", address: "192.168.10.1/26", hint: "Work out the mask for four equal blocks."},
+  ],
   checks: [
     {device: "R1", command: "show ip route", expect: [/C\s+192\.168\.10\.0\/26/, /C\s+192\.168\.10\.64\/26/, /C\s+192\.168\.10\.128\/26/], reject: /192\.168\.10\.192\/26/, says: "R1 has three connected /26 routes. The reserved fourth block is absent."},
     ping("OFFICE", "192.168.10.126", "OFFICE reaches STUDIO at the last usable address in the second block."),

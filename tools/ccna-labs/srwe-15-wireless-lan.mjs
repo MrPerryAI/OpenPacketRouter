@@ -55,6 +55,12 @@ export default {
       interface Wlan0
        ip address dhcp`,
   },
+  practice: [
+    {type: "config", text: "The access point advertises the network Meeting", device: "AP1", line: "wlan ssid Meeting", hint: "Set the network name on AP1."},
+    {type: "config", text: "The access point requires a passphrase", device: "AP1", line: "wlan security wpa2-psk", hint: "Choose the WPA2 security setting."},
+    {type: "address", text: "LT1 got an address over wireless", device: "LT1", port: "wlan0", dhcp: true, hint: "The name and passphrase on the laptop must match the access point."},
+    {type: "ping", text: "LT1 can reach its gateway", from: "LT1", to: "10.40.0.1", hint: "Check the router, its pool, and the laptop's connection."},
+  ],
   checks: [
     {device: "AP1", command: "show wlan", wait: 5, expect: [/Meeting/, /WPA2/], says: "The access point advertises Meeting on channel 6 with WPA2 security."},
     {device: "AP1", command: "show wlan clients", expect: /LT1\s.*associated/, says: "LT1 is associated with AP1."},

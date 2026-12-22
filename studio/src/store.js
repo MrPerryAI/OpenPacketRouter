@@ -159,13 +159,21 @@ export function load(spec, actions = [], name = "", options = {}) {
   backend.resetManagement();
   set({spec, actions: errs.length ? [] : actions, actionsMsg: "", name, cut: new Set(), selected: null, selCable: null, pending: null, picker: null, serialAsk: null, cableMsg: "", sessions: new Map(), console: null, guide: null, badge: validatedAgainst(spec),
     pos: snapParts(spec, options.layout ?? savedLayout(spec) ?? autoLayout(spec)), dirty: false, replacement: null, undoDelete: null, deleteMsg: "", projectMsg: "", shareMsg: "",
-    tool: "select", placing: null, labValue: options.labValue ?? ""});   // a guide belongs to the example it came with; loadExample shows it again
+    tool: "select", placing: null, labValue: options.labValue ?? "", project: loadRevision, editingChecks: false});   // a guide belongs to the example it came with; loadExample shows it again
   rebuildLive();
   savedProject = projectToFile(currentProject());
   loading = false;
   if (!options.keepHash) clearShareHash();
   reportLoaded(options.fromFile);
   return true;
+}
+
+/** Save the teacher's practice checks in the project. The network itself does not change. */
+export function setChecks(checks) {
+  const spec = {...state.spec};
+  if (checks.length) spec.checks = checks; else delete spec.checks;
+  set({spec});
+  autosave();
 }
 
 // ---------------------------------------------------------------- project file format (browser and desktop)

@@ -50,6 +50,12 @@ export default {
       interface fa0
        ip address 192.168.12.10 255.255.255.0`,
   },
+  practice: [
+    {type: "ping", text: "ADMIN can reach R1", from: "ADMIN", to: "192.168.12.1", hint: "Both ends need an address in the same network, and the router interface must be on."},
+    {type: "connect", text: "R1 accepts SSH connections", from: "ADMIN", to: "192.168.12.1", port: 22, hint: "SSH needs a domain name, a key pair and remote lines that allow it."},
+    {type: "connect", text: "R1 refuses Telnet connections", from: "ADMIN", to: "192.168.12.1", port: 23, reach: false, hint: "Choose which protocols the remote lines accept."},
+    {type: "config", text: "R1 checks remote logins against its own user list", device: "R1", under: "line vty 0 4", line: "login local", hint: "Look under the remote lines."},
+  ],
   checks: [
     ping("ADMIN", "192.168.12.1", "R1 answers from the local subnet."),
     {device: "R1", command: "show ip ssh", expect: [/SSH identity ready/i, /R1\.library\.example/i], says: "SSH is enabled for R1.library.example."},

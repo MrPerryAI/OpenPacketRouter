@@ -85,6 +85,13 @@ export default {
        ip address 10.32.20.10 255.255.255.0
       ip default-gateway 10.32.20.1`,
   },
+  practice: [
+    {type: "route", text: "TICKET has a static route to the operations LAN", device: "TICKET", prefix: "10.32.20.0/24", protocol: "static", via: "10.32.0.2", hint: "Point it at the direct link."},
+    {type: "route", text: "TICKET has a default route through HUB", device: "TICKET", prefix: "0.0.0.0/0", via: "10.32.0.6", hint: "It matches anything with no better route."},
+    {type: "config", text: "OPS keeps a backup route through HUB", device: "OPS", line: "ip route 10.32.10.0 255.255.255.0 10.32.0.9 20", hint: "A larger distance makes it wait until the first route is gone."},
+    {type: "ping", text: "DESK can reach HELP", from: "DESK", to: "10.32.20.10", hint: "Check the routes in both directions."},
+    {type: "ping", text: "DESK can reach the far side of HUB", from: "DESK", to: "10.32.0.9", hint: "HUB needs a route back to DESK's network."},
+  ],
   checks: [
     {device: "TICKET", command: "show ip route", expect: [/^S\s+10\.32\.20\.0\/24.*10\.32\.0\.2/m, /^S\s+0\.0\.0\.0\/0.*10\.32\.0\.6/m], says: "The direct route to the operations LAN and the default route through HUB are present."},
     {device: "OPS", command: "show running-config", expect: /^ip route 10\.32\.10\.0 255\.255\.255\.0 10\.32\.0\.9 20$/m, says: "The backup route from OPS through HUB is configured with distance 20."},

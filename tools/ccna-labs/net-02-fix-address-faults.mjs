@@ -67,6 +67,11 @@ export default {
     USER: `
       ip default-gateway 10.60.1.1`,
   },
+  practice: [
+    {type: "port", text: "R1's port to the server is up", device: "R1", port: "g0/1", state: "up", hint: "Look for a port that is turned off."},
+    {type: "ping", text: "USER can reach the file server", from: "USER", to: "10.60.2.200", hint: "Compare the mask on the router with the server's address, and USER's gateway with the router's address."},
+    {type: "ping", text: "The file server can reach USER", from: "FILES", to: "10.60.1.10", hint: "Replies need a working path too."},
+  ],
   checks: [
     {device: "USER", command: "ipconfig", expect: /10\.60\.1\.1\b/, reject: /10\.60\.1\.254/, says: "USER's default gateway is the router's LAN address."},
     {device: "R1", command: "show ip interface brief", expect: /Gi0\/1\s+10\.60\.2\.1\/24\s+manual\s+up\s+up\s+up/, says: "Gi0/1 is up with its address."},

@@ -69,6 +69,13 @@ export default {
        ip address 10.13.0.10 255.255.255.0
       ip default-gateway 10.13.0.1`,
   },
+  practice: [
+    {type: "neighbor", text: "CAMPUS has a BGP session with ISP", device: "CAMPUS", protocol: "bgp", neighbor: "ISP", hint: "Each side names the other's address and AS number."},
+    {type: "route", text: "CAMPUS learned the provider LAN from BGP", device: "CAMPUS", prefix: "10.13.0.0/24", protocol: "bgp", hint: "ISP has to announce its network."},
+    {type: "route", text: "ISP learned the campus LAN from BGP", device: "ISP", prefix: "10.12.0.0/24", protocol: "bgp", hint: "CAMPUS has to announce its network."},
+    {type: "ping", text: "The campus PC can reach the provider test PC", from: "CPC", to: "10.13.0.10", hint: "Check the PC gateways."},
+    {type: "ping", text: "The provider test PC can reach the campus PC", from: "IPC", to: "10.12.0.10", hint: "Check the PC gateways."},
+  ],
   checks: [
     {device: "CAMPUS", command: "show ip bgp summary", expect: /192\.0\.2\.2\s+64513\s+Established/, says: "The session with ISP is Established."},
     {device: "CAMPUS", command: "show ip bgp", expect: /10\.13\.0\.0\/24\s+192\.0\.2\.2[^\n]*64513/, says: "The provider LAN has next hop 192.0.2.2 and AS path 64513."},

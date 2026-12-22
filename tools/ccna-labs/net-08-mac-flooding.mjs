@@ -66,6 +66,13 @@ export default {
       interface fa0
        ip address 10.91.0.14 255.255.255.0`,
   },
+  practice: [
+    {type: "ping", text: "The first PC works", from: "FLOOD1", to: "10.91.0.10", hint: "Check the address."},
+    {type: "ping", text: "The second PC works", from: "FLOOD2", to: "10.91.0.10", hint: "Allow two addresses on the port."},
+    {type: "ping", text: "A third PC is turned away", from: "FLOOD3", to: "10.91.0.10", reach: false, hint: "Limit how many addresses the port may learn."},
+    {type: "ping", text: "A fourth PC is turned away", from: "FLOOD4", to: "10.91.0.10", reach: false, hint: "Limit how many addresses the port may learn."},
+    {type: "config", text: "The port drops the extra PCs without shutting down", device: "SW1", under: "interface fa0/1", line: "switchport port-security violation restrict", hint: "One violation mode drops frames and counts them."},
+  ],
   checks: [
     ping("FLOOD1", "10.91.0.10", "The first address on the port is learned and works."),
     ping("FLOOD2", "10.91.0.10", "The second address is within the limit."),

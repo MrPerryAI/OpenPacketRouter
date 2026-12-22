@@ -70,6 +70,12 @@ export default {
        ip address 10.21.2.10 255.255.255.0
       ip default-gateway 10.21.2.1`,
   },
+  practice: [
+    {type: "ping", text: "CLOSET can reach the switch", from: "CLOSET", to: "10.21.1.2", hint: "The switch's address goes on its VLAN 1 interface."},
+    {type: "ping", text: "DESK can reach the switch through the router", from: "DESK", to: "10.21.1.2", hint: "The switch needs a default gateway to answer another network."},
+    {type: "config", text: "Fa0/1 runs at a fixed speed", device: "SW1", under: "interface fa0/1", line: "speed 100", hint: "Set it under the interface, on both ends of the link."},
+    {type: "config", text: "Fa0/1 runs full duplex", device: "SW1", under: "interface fa0/1", line: "duplex full", hint: "Set it under the interface."},
+  ],
   checks: [
     {device: "SW1", command: "show interfaces status", expect: [/Fa0\/1\s+Closet PC.*connected\s+1\s+100/, /Gi0\/1\s+Router uplink.*connected/], says: "Both labelled ports are connected, and Fa0/1 runs at 100 Mb/s."},
     {device: "SW1", command: "show running-config", expect: [/speed 100/, /duplex full/, /ip route 0\.0\.0\.0 0\.0\.0\.0 10\.21\.1\.1/], says: "The configuration has fixed speed and duplex settings and the management default gateway."},

@@ -67,6 +67,11 @@ export default {
       interface GigabitEthernet0
        ip address 203.0.113.50 255.255.255.0`,
   },
+  practice: [
+    {type: "ping", text: "PC1 can reach the web server", from: "PC1", to: "203.0.113.50", hint: "Mark the inside and outside ports and give the pool."},
+    {type: "ping", text: "PC2 can reach the web server", from: "PC2", to: "203.0.113.50", hint: "The pool needs an address for each PC."},
+    {type: "config", text: "EDGE translates from a pool of addresses", device: "EDGE", line: "ip nat inside source list 1 pool PUBLIC", hint: "Tie the list to the pool."},
+  ],
   checks: [
     ping("PC1", "203.0.113.50", "PC1 reaches WEB."),
     ping("PC2", "203.0.113.50", "PC2 reaches WEB."),

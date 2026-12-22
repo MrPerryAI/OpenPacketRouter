@@ -50,6 +50,38 @@
         "LAP1:Ethernet0",
         "SW1:FastEthernet0/2"
       ]
+    ],
+    "checks": [
+      {
+        "type": "address",
+        "text": "The staff laptop got an address",
+        "device": "LT1",
+        "port": "wlan0",
+        "dhcp": true,
+        "hint": "The controller, the trunks and the VLAN 20 pool all have to be in place."
+      },
+      {
+        "type": "address",
+        "text": "The guest laptop got an address",
+        "device": "LT2",
+        "port": "wlan0",
+        "dhcp": true,
+        "hint": "Follow VLAN 30 from the controller to the router."
+      },
+      {
+        "type": "ping",
+        "text": "The staff laptop reaches the staff gateway",
+        "from": "LT1",
+        "to": "10.41.20.1",
+        "hint": "The Staff network must be on VLAN 20."
+      },
+      {
+        "type": "ping",
+        "text": "The guest laptop reaches the guest gateway",
+        "from": "LT2",
+        "to": "10.41.30.1",
+        "hint": "The Guest network must be on VLAN 30."
+      }
     ]
   },
   "actions": [],

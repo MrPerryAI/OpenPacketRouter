@@ -37,5 +37,28 @@
    "PC3:FastEthernet0",
    "SW1:FastEthernet0/3"
   ]
+ ],
+ "checks": [
+  {
+   "type": "ping",
+   "text": "PC1 can reach PC2",
+   "from": "PC1",
+   "to": "192.168.50.12",
+   "hint": "Both PCs need an address from the same network."
+  },
+  {
+   "type": "ping",
+   "text": "PC1 can reach PC3",
+   "from": "PC1",
+   "to": "192.168.50.13",
+   "hint": "Check PC3's address and mask."
+  },
+  {
+   "type": "ping",
+   "text": "PC3 can reach PC2",
+   "from": "PC3",
+   "to": "192.168.50.12",
+   "hint": "Check all three masks match."
+  }
  ]
 }

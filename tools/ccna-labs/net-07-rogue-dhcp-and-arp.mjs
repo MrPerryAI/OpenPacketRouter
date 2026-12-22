@@ -84,6 +84,13 @@ export default {
       interface fa0
        ip address dhcp`,
   },
+  practice: [
+    {type: "address", text: "VICTIM has an address from DHCP", device: "VICTIM", dhcp: true, port: "fa0", hint: "The PC has to ask for an address."},
+    {type: "route", text: "VICTIM's gateway is the real router", device: "VICTIM", prefix: "0.0.0.0/0", via: "10.90.9.1", hint: "Only the port to the real server should be trusted."},
+    {type: "ping", text: "VICTIM can reach the router", from: "VICTIM", to: "10.90.9.1", hint: "Inspection needs a binding, which the PC gets with its lease."},
+    {type: "ping", text: "SPOOF cannot reach VICTIM", from: "SPOOF", to: "VICTIM", reach: false, hint: "Check the ARP messages on that VLAN."},
+    {type: "config", text: "SW1 checks ARP on VLAN 90", device: "SW1", line: "ip arp inspection vlan 90", hint: "Turn inspection on for the VLAN."},
+  ],
   checks: [
     {device: "VICTIM", command: "ipconfig /all", expect: [/IPv4 address \.+ 10\.90\.9\.10\d\b/, /Default gateway \.+ 10\.90\.9\.1\b/, /DHCP server \.+ 10\.90\.9\.1\b/], says: "VICTIM's lease comes from R1: an address in 10.90.9.100 to .109 and the real gateway."},
     {device: "SW1", command: "show ip dhcp snooping", expect: [/^Gi0\/1\s+yes\s/m, /^Fa0\/2\s+no\s+unlimited\s+[1-9]\d*$/m], says: "Gi0/1 is trusted and snooping has dropped server replies that came in on Fa0/2.", sample: false},

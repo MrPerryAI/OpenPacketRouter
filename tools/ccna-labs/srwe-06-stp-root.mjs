@@ -50,6 +50,13 @@ export default {
       interface FastEthernet0
        ip address 10.26.1.12 255.255.255.0`,
   },
+  practice: [
+    {type: "config", text: "ROOM is first choice for root", device: "ROOM", line: "spanning-tree priority 4096", hint: "The lowest priority wins, so do not leave it to chance."},
+    {type: "port", text: "YARD blocks its link to BAY", device: "YARD", port: "fa0/8", state: "blocking", hint: "BAY should have a lower priority than YARD."},
+    {type: "port", text: "BAY forwards on its link to YARD", device: "BAY", port: "fa0/8", state: "forwarding", hint: "BAY should have a lower priority than YARD."},
+    {type: "config", text: "BAY is second choice for root", device: "BAY", line: "spanning-tree priority 8192", hint: "Give it a priority between ROOM and the default."},
+    {type: "ping", text: "TECH can reach DISPATCH", from: "TECH", to: "10.26.1.12", hint: "Check the PC addresses."},
+  ],
   checks: [
     {device: "ROOM", command: "show spanning-tree", wait: 35, expect: /this switch is the root/i, says: "ROOM is the root bridge."},
     {device: "BAY", command: "show spanning-tree", expect: [/FastEthernet0\/7.*root.*forwarding/i, /FastEthernet0\/8.*designated.*forwarding/i], says: "BAY forwards on its root port Fa0/7 and its designated port Fa0/8."},

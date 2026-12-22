@@ -43,5 +43,28 @@
    "PC2:FastEthernet0",
    "R1:GigabitEthernet0/1"
   ]
+ ],
+ "checks": [
+  {
+   "type": "route",
+   "text": "PC1 has an IPv6 default route",
+   "device": "PC1",
+   "prefix": "::/0",
+   "hint": "A link-local next hop needs the name of the exit interface."
+  },
+  {
+   "type": "route",
+   "text": "PC2 has an IPv6 default route",
+   "device": "PC2",
+   "prefix": "::/0",
+   "hint": "Replies need a way back."
+  },
+  {
+   "type": "ping",
+   "text": "PC1 can reach PC2",
+   "from": "PC1",
+   "to": "2001:db8:60:2::10",
+   "hint": "Compare each PC's next hop with R1's link-local address on that side."
+  }
  ]
 }

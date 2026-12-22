@@ -70,6 +70,12 @@ export default {
        ip address 10.24.20.10 255.255.255.0
       ip default-gateway 10.24.20.1`,
   },
+  practice: [
+    {type: "trunk", text: "The link to the router is a trunk for VLANs 10 and 20", device: "SW1", port: "g0/1", vlans: "10,20", hint: "The switch port facing the router carries both VLANs."},
+    {type: "ping", text: "DESK can reach its gateway", from: "DESK", to: "10.24.10.1", hint: "Check the subinterface for VLAN 10."},
+    {type: "ping", text: "OFFICE can reach its gateway", from: "OFFICE", to: "10.24.20.1", hint: "Check the subinterface for VLAN 20."},
+    {type: "ping", text: "DESK can reach OFFICE", from: "DESK", to: "10.24.20.10", hint: "Both PCs need a default gateway, and the router's port must be on."},
+  ],
   checks: [
     {device: "SW1", command: "show interfaces trunk", expect: [/Gi0\/1.*trunking/, /10,20/], says: "Gi0/1 is trunking and carries VLANs 10 and 20."},
     {device: "R1", command: "show ip interface brief", expect: [/^Gi0\/0\.10\s+10\.24\.10\.1\/24\s+manual\s+up\s+up/m, /^Gi0\/0\.20\s+10\.24\.20\.1\/24\s+manual\s+up\s+up/m], says: "Both subinterfaces are up with their gateway addresses."},

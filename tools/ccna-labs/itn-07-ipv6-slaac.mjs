@@ -53,6 +53,12 @@ export default {
       interface fa0
        ipv6 address autoconfig`,
   },
+  practice: [
+    {type: "address", text: "EDIT built an address from the router's advertisement", device: "EDIT", port: "fa0", hint: "EDIT asks for one with autoconfiguration, and R1 has to advertise the prefix."},
+    {type: "route", text: "EDIT learned a default route", device: "EDIT", prefix: "::/0", hint: "It arrives in the router advertisement."},
+    {type: "ping", text: "EDIT can reach R1", from: "EDIT", to: "2001:db8:70:1::1", hint: "Check R1's address on the editing LAN."},
+    {type: "ping", text: "EDIT can reach ARCHIVE", from: "EDIT", to: "2001:db8:70:2::20", hint: "ARCHIVE needs an address and a way back."},
+  ],
   checks: [
     {device: "R1", command: "show ipv6 nd", expect: [/GigabitEthernet0\/0/, /2001:db8:70:1::\/64/], says: "R1 advertises the editing prefix on GigabitEthernet0/0."},
     {device: "EDIT", command: "show ipv6 autoconfig", expect: [/2001:db8:70:1:(?:0)?:[a-f0-9:]+\/64/i, /fe80::[a-f0-9:]+/i], says: "EDIT has built an address in the advertised prefix and learned a link-local gateway."},

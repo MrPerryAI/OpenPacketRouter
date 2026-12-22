@@ -113,6 +113,12 @@ export default {
       interface Wlan0
        ip address dhcp`,
   },
+  practice: [
+    {type: "address", text: "The staff laptop got an address", device: "LT1", port: "wlan0", dhcp: true, hint: "The controller, the trunks and the VLAN 20 pool all have to be in place."},
+    {type: "address", text: "The guest laptop got an address", device: "LT2", port: "wlan0", dhcp: true, hint: "Follow VLAN 30 from the controller to the router."},
+    {type: "ping", text: "The staff laptop reaches the staff gateway", from: "LT1", to: "10.41.20.1", hint: "The Staff network must be on VLAN 20."},
+    {type: "ping", text: "The guest laptop reaches the guest gateway", from: "LT2", to: "10.41.30.1", hint: "The Guest network must be on VLAN 30."},
+  ],
   checks: [
     {device: "WLC1", command: "show wlc aps", wait: 8, expect: /LAP1\s+10\.41\.0\.\d+\s+joined\s+2/, says: "LAP1 has joined with a DHCP address and two clients."},
     {device: "WLC1", command: "show wlc wlans", expect: [/1\s+Staff\s+WPA2-PSK\s+20\s+enabled\s+1/, /2\s+Guest\s+open\s+30\s+enabled\s+1/], says: "Staff is on VLAN 20 and Guest is on VLAN 30. Each has one client."},

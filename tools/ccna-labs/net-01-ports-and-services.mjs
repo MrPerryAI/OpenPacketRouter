@@ -68,6 +68,13 @@ export default {
       service mail
       mail user bob@lab.test mail50`,
   },
+  practice: [
+    {type: "lookup", text: "OFFICE can look up www.lab.test", from: "OFFICE", name: "www.lab.test", server: "10.50.2.10", hint: "DNS uses UDP, and the server needs the record."},
+    {type: "connect", text: "Mail can be sent to the server", from: "OFFICE", to: "10.50.2.10", port: 25, hint: "The router has to permit that port."},
+    {type: "connect", text: "Mail can be read from the server", from: "OFFICE", to: "10.50.2.10", port: 110, hint: "The router has to permit that port."},
+    {type: "connect", text: "File transfer is blocked", from: "OFFICE", to: "10.50.2.10", port: 21, reach: false, hint: "Leave this port out of the list."},
+    {type: "ping", text: "Ping is blocked", from: "OFFICE", to: "10.50.2.10", reach: false, hint: "Permit only the services in the task."},
+  ],
   checks: [
     {device: "OFFICE", command: "nslookup www.lab.test 10.50.2.10", expect: "Address: 10.50.2.10", says: "DNS answers on UDP 53."},
     {device: "OFFICE", command: "ntp query 10.50.2.10", expect: /answered: stratum 3/, says: "NTP answers on UDP 123."},

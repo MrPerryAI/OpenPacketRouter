@@ -38,6 +38,7 @@ For scripts:
 node cli/bin/opr-cli.mjs lab.json SW1 -c enable -c "show vlan brief | json"         # print each command and its output
 node cli/bin/opr-cli.mjs lab.json SW1 --json -c enable -c "show spanning-tree"     # one JSON array
 printf 'enable\nconf t\ninterface p3\nswitchport access vlan 20\nend\nwrite\n' | node cli/bin/opr-cli.mjs lab.json SW1
+node cli/bin/opr-cli.mjs lab.json --check                                           # practice checks (exit 1: some not done)
 node cli/bin/opr-cli.mjs lab.json R1 --render linux                                # the same config as iproute2 commands
 node cli/bin/opr-cli.mjs lab.json R1 --render linux --lab-parity                   # plus what makes Linux's frames match the engine's
 ```
