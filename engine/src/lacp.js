@@ -147,6 +147,8 @@ export class Channel {
   }
   _select(m) {   // simplified ad_port_selection_logic: ports whose partner is known and equal share the aggregator
     if (m.suspended) { m.selected = false; return; }   // its settings differ from the port-channel's (Switch.checkBundles): LACP runs, but the port is not in the bundle
+    // the last port of the active aggregator is gone: the ports standing by choose again, or a neighbor that changed its system ID never comes back
+    if (this.agg && !this._aggPorts().length) { this.agg = null; for (const x of this.members) if (x.standby) { x.selected = false; x.standby = false; } }
     if (m.selected || !m.up) return;
     const real = m.partner.sys !== "00:00:00:00:00:00";
     if (!real) { if (m.partner.state & DEFAULTED) { /* individual until a partner is heard */ } return; }

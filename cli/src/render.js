@@ -9,6 +9,7 @@ import {formatVlanList, prefixToMask} from "./types.js";
 
 import {portSecurityLines} from "./portsec.js";
 import {managementLines, managementLineSections} from "./management.js";
+import {tacacsServiceLines} from "./aaa.js";
 import {pvstGlobalLines, pvstIfaceLines} from "./pvst.js";
 import {l2secGlobalLines, l2secIfaceLines} from "./l2sec.js";
 import {firewallLines} from "./firewall.js";
@@ -387,6 +388,7 @@ export function configLines(model, {kind, ports}) {
   }
   if (s.ntp) out.push(`service ntp ${s.ntp}`, "!");
   if (s.syslog) out.push("service syslog", "!");
+  out.push(...tacacsServiceLines(s));
   // after the interfaces: a session may name a port-channel, which has to exist first
   if (sw) for (const [n, s] of Object.entries(M.monitor(model, false))) {
     if (s.destination) out.push(`monitor session ${n} destination interface ${s.destination}`);

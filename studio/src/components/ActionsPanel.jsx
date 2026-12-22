@@ -96,7 +96,7 @@ function EventControl({S}) {
 }
 
 /** One line for an action of the script. */
-const label = a => a.do === "wait" ? `wait ${a.seconds} s` : a.do === "link" ? `cable ${a.end} ${a.up ? "up" : "down"}` : `${a.do}${a.src ? " " + a.src : ""}${a.dst ? " → " + a.dst : ""}${a.port ? ":" + a.port : ""}`;
+const label = a => a.do === "aaa" ? `sign-in check on ${a.src}` : a.do === "wait" ? `wait ${a.seconds} s` : a.do === "link" ? `cable ${a.end} ${a.up ? "up" : "down"}` : `${a.do}${a.src ? " " + a.src : ""}${a.dst ? " → " + a.dst : ""}${a.port ? ":" + a.port : ""}`;
 const secs = t => +Number(t).toFixed(2);
 
 // Completed summaries already describe the outcome. Give in-flight actions the same wording in both lists.

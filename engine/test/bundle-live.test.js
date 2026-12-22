@@ -86,3 +86,18 @@ test("a port joining or leaving a running port-channel goes down and up at both 
     assert.deepEqual(b(), to.Po1.ports, `${what}: the bundle settles`);
   }
 });
+test("the bundle carries on when its first member leaves, and when a lower port joins one end first", () => {
+  const net4 = (a, b) => ({version: 1, nodes: [["A", a], ["B", b]].map(([name, ports]) => ({name, kind: "switch", channels: {Po1: {ports}}})),
+    links: ["p1", "p2", "p3", "p4"].map(p => [`A:${p}`, `B:${p}`])});
+  const all = ["p1", "p2", "p3", "p4"], rest = all.slice(1);
+  const bundled = net => ["A", "B"].map(n => net.node(n).channels.get("Po1").distributing().map(m => m.name));
+  const change = (net, a, b) => { assert.equal(applySpec(net, net4(a, b)).ok, true); net.run(net.time + 200); };
+  let net = boot(net4(all, all));
+  change(net, rest, all);
+  assert.deepEqual(bundled(net), [rest, rest], "first member removed at one end");
+  net = boot(net4(rest, rest));
+  change(net, all, rest);
+  assert.deepEqual(bundled(net), [rest, rest], "a lower port added at one end");
+  change(net, all, all);
+  assert.deepEqual(bundled(net), [all, all], "and at the other");
+});

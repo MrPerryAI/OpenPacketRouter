@@ -24,7 +24,9 @@
 // the client does; {"9": "discard"} reads and acknowledges but never answers.
 
 import {resolve} from "./apps.js";
-import {credentialDigest, lineCredential, managementPort, matchesCredential, remoteLine} from "./management.js";
+import {credentialDigest, lineCredential, managementPort, matchesCredential, remoteLine, revealPassword} from "./management.js";
+import {account, authenticate} from "./aaa.js";
+import {loginPrompt} from "./aaa-config.js";
 
 const seg = (conn, flags, len = 0, extra = {}) => { conn.ackPending = null; return conn.node.sendIp({src: conn.laddr, dst: conn.raddr, ttl: 64, proto: "tcp",
   tcp: {sport: conn.lport, dport: conn.rport, flags, seq: conn.snd, ack: conn.rcv, len, ...(conn.rcap ? {win: advWindow(conn)} : {}), ...extra}}); };
@@ -416,8 +418,26 @@ function managementServer(conn, request, line) {
     if (action.protocol === "telnet") text += data;
     if (received < wire.length) return;
     const m = conn.node.management;
-    let result = {ok: true, device: conn.node.name, login: line.login};
-    let reply = line.login === "local" && action.protocol === "telnet" ? "Username: " : "Password: ";
+    const respond = (result, reply) => {
+      const payload = action.protocol === "ssh" ? opaqueBytes(32, conn.rport + 1) : reply;
+      request.result = result;
+      request.responseLength = payload.length;
+      sendData(conn, payload.length, payload);
+    };
+    // Under aaa new-model the line asks for what its method list needs.
+    const login = line.login !== "aaa" ? line.login : {username: "local", password: "password", none: "none"}[loginPrompt(m, "vty")];
+    let result = {ok: true, device: conn.node.name, login, ...(line.login === "aaa" ? {aaa: true} : {})};
+    let reply = login === "local" && action.protocol === "telnet" ? "Username: " : "Password: ";
+    if (action.stage === "authenticate" && line.login === "aaa") {
+      const typed = text.split("\r\n");
+      const username = action.protocol === "ssh" ? action.username : (login === "local" ? typed[0] : undefined);
+      const password = action.protocol === "ssh" ? revealPassword(action.sealed || "") : typed[login === "local" ? 1 : 0] ?? "";
+      return authenticate(conn.node, {line: "vty", username: username ?? "", password}, outcome => {
+        if (conn.dead) return;
+        if (outcome.ok) respond({...result, level: outcome.level}, "Signed in.\r\n");
+        else respond({ok: false, error: outcome.reason === "not authorized" ? "not authorized" : "credentials refused"}, "Credentials refused.\r\n");
+      });
+    }
     if (action.stage === "authenticate") {
       const [first, second] = text.split("\r\n");
       const username = action.protocol === "ssh" ? action.username : (line.login === "local" ? first : undefined);
@@ -427,12 +447,10 @@ function managementServer(conn, request, line) {
         reply = "Credentials refused.\r\n";
       } else {
         reply = "Signed in.\r\n";
+        if (line.login === "local" && m.privileges?.[username] === 15) result = {...result, level: 15};
       }
     }
-    const payload = action.protocol === "ssh" ? opaqueBytes(32, conn.rport + 1) : reply;
-    request.result = result;
-    request.responseLength = payload.length;
-    sendData(conn, payload.length, payload);
+    respond(result, reply);
   };
 }
 
@@ -442,9 +460,22 @@ export function managementAction(net, a) {
   if (!stack) return {ok: false, error: "no IP interface"};
   const wire = a.protocol === "ssh" ? opaqueBytes(32 + (a.length ?? 0), stack.nextPort) :
     a.stage === "probe" ? "\r\n" : `${a.username === undefined ? "" : a.username + "\r\n"}${a.password}\r\n`;
-  return tcpRequest(net, a.src, a.dst, managementPort(a.protocol), {exchange: {action: a, wire}});
+  // A login may wait through several silent servers before the device answers.
+  return tcpRequest(net, a.src, a.dst, managementPort(a.protocol), {exchange: {action: a, wire}, ...(a.stage === "authenticate" ? {timeout: 600} : {})});
 }
 
+
+/** A console login or `enable` checked by the device's method list ({kind: "login" | "enable"}), or the end of a session ({kind: "stop"}). */
+export function aaaAction(net, a) {
+  const device = net.node(a.src), node = device.l3 || device;
+  if (!node.management) return {ok: false, reason: "no method answered"};
+  let result = null;
+  const done = r => { result = r || {ok: true}; };
+  if (a.kind === "stop") account(node, {username: a.username, status: "stop"}, done);
+  else authenticate(node, {kind: a.kind, line: a.line, username: a.username, password: a.sealed ? revealPassword(a.sealed) : a.password ?? ""}, done);
+  if (!result) net.run(net.time + 600, () => result);
+  return result ?? {ok: false, reason: "no method answered"};
+}
 
 // ---- API for in-engine applications that keep a connection (BGP) -------------------------------------------------
 /** Listen on `port`: accept(conn) is called for every SYN, sets conn.onEvent and returns true to answer SYN+ACK (false: RST). */

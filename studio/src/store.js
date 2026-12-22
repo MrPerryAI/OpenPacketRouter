@@ -822,6 +822,9 @@ export function cliState(dev) {
   try { return JSON.parse(JSON.stringify(backend.state(dev) || {})); } catch { return {}; }   // the live network, now: a plain copy, the engine keeps editing its tables
 }
 
+/** What `aaa accounting` has sent to a server device on the running network. */
+export const accountingRecords = name => [...(live.net?.node(name)?.accountingLog || [])];
+
 const backend = engineBackend({
   spec: () => state.spec,
   logbus: live.bus,   // event and debug messages of the running network reach every console that is open on the device

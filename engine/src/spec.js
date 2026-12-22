@@ -15,7 +15,7 @@ import {validFiles, fileSize, FLASH_CAPACITY} from "./files.js";
 import {Network} from "./network.js";
 import {captureStartup, hostnameOf, managementProblems, startupProblems, validHostname} from "./management.js";
 export {startupProblems} from "./management.js";
-import {tcpAction, managementAction} from "./tcp.js";
+import {tcpAction, managementAction, aaaAction} from "./tcp.js";
 import {dialogAction} from "./stream.js";
 import {scanAction, parsePorts} from "./scan.js";
 import {validFtp, ftpAction} from "./ftp.js";
@@ -61,7 +61,9 @@ const radiusText = (value, max) => typeof value === "string" && value.length > 0
   textBytes(value).length <= max && !/[\x00-\x1f\x7f]/.test(value);
 const radiusSettings = value => isObj(value) && Object.keys(value).every(k => k === "address" || k === "secret") &&
   isIp(value.address) && radiusText(value.secret, 253);
-const radiusService = value => isObj(value) && Object.keys(value).every(k => k === "clients" || k === "users") &&
+const privilegeMap = value => value === undefined || (isObj(value) && Object.values(value).every(n => Number.isInteger(n) && n >= 0 && n <= 15));
+const sealedText = v => typeof v === "string" && /^(?:[a-f0-9]{2}){0,128}$/.test(v);   // a password in its saved form
+const radiusService = value => isObj(value) && Object.keys(value).every(k => k === "clients" || k === "users" || k === "privilege") && privilegeMap(value.privilege) &&
   isObj(value.clients) && Object.entries(value.clients).every(([ip, secret]) => isIp(ip) && radiusText(secret, 253)) &&
   isObj(value.users) && Object.entries(value.users).every(([name, password]) => radiusText(name, 253) && radiusText(password, 128));
 
@@ -1126,6 +1128,8 @@ export function validateSpec(spec) {
         if (config !== undefined && (!["host", "server"].includes(n.kind) || !isObj(config) || !check(config)))
           err(`${p}.services.${service}`, "Use a host or server with valid accounts and passwords");
       }
+      if (n.services?.tacacs !== undefined && (n.kind !== "server" || !radiusService(n.services.tacacs)))
+        err(`${p}.services.tacacs`, "TACACS+ requires a server with client IPv4 addresses and keys, and usernames and passwords.");
       if (n.services?.radius !== undefined && (n.kind !== "server" || !radiusService(n.services.radius)))
         err(`${p}.services.radius`, "RADIUS requires a server with client IPv4 addresses and secrets, and usernames and passwords.");
       const tftp = n.services?.tftp;
@@ -1319,6 +1323,7 @@ export const ACTIONS = {
 // Time and cables, for protocols that need them (RIP): advance the clock; cut or restore a cable (both ends lose
 // carrier); read a router's RIP table.
 ACTIONS.management = {required: ["src", "dst", "protocol", "stage"], run: managementAction};
+ACTIONS.aaa = {required: ["src", "kind"], run: aaaAction};
 ACTIONS.reload = {required: ["src"], run: (net, a) => net.reload(a.src, a.current ? captureStartup(net.spec, a.src) : undefined, validateSpec)};
 ACTIONS.link = {required: ["end", "up"], run: (net, a) => { net.setLink(a.end, !!a.up); return {end: a.end, up: !!a.up}; }};
 // A node's LLDP neighbor table: {t, neighbors: [{iface, chassisId, portId, portDescr, sysName, sysDescr, caps, ttl}]}
@@ -1350,7 +1355,7 @@ export function validateActions(actions, spec = null) {
     for (const k of def.required) if (a[k] === undefined) errors.push({path: `${p}.${k}`, message: `${a.do} needs "${k}"`});
     if (spec && a.src !== undefined && !names.has(a.src)) errors.push({path: `${p}.src`, message: `no node named "${a.src}"`});
     const sn = spec && Array.isArray(spec.nodes) && spec.nodes.find(n => n && n.name === a.src);
-    if (sn && sn.kind === "switch" && !isObj(sn.ifaces) && a.do !== "reload") errors.push({path: `${p}.src`, message: `${a.src} is a switch with no IP interfaces (give it SVIs: "ifaces": {"vlan10": ...})`});
+    if (sn && sn.kind === "switch" && !isObj(sn.ifaces) && a.do !== "reload" && a.do !== "aaa") errors.push({path: `${p}.src`, message: `${a.src} is a switch with no IP interfaces (give it SVIs: "ifaces": {"vlan10": ...})`});
     if (a.do === "management" && (!["ssh", "telnet"].includes(a.protocol) || !["probe", "authenticate"].includes(a.stage) || !isIp(a.dst)))
       errors.push({path: p, message: "management needs an IPv4 destination, protocol ssh or telnet, and stage probe or authenticate"});
     if (a.do === "management" && a.readyAt !== undefined && !(Number.isFinite(a.readyAt) && a.readyAt >= 0))
@@ -1358,11 +1363,13 @@ export function validateActions(actions, spec = null) {
     if (a.do === "management" && a.stage === "authenticate") {
       if (a.username !== undefined && !(typeof a.username === "string" && /^[A-Za-z][\w.-]*$/.test(a.username)))
         errors.push({path: p + ".username", message: "expected a local account name"});
-      if (a.protocol === "ssh" && !(typeof a.digest === "string" && /^[a-f0-9]{64}$/.test(a.digest) && Number.isInteger(a.length) && a.length >= 0 && a.length <= 128))
+      if (a.protocol === "ssh" && !((sealedText(a.sealed) || (typeof a.digest === "string" && /^[a-f0-9]{64}$/.test(a.digest))) && Number.isInteger(a.length) && a.length >= 0 && a.length <= 128))
         errors.push({path: p, message: "SSH authentication needs a credential digest and length"});
       if (a.protocol === "telnet" && !(typeof a.password === "string" && /^[ -~]{0,128}$/.test(a.password)))
         errors.push({path: p, message: "Telnet authentication needs a password of at most 128 printable characters"});
     }
+    if (a.do === "aaa" && (!["login", "enable", "stop"].includes(a.kind) || (a.sealed !== undefined && !sealedText(a.sealed))))
+      errors.push({path: p, message: "aaa needs kind login, enable or stop"});
     if (a.do === "ping" && a.size !== undefined && !(Number.isInteger(a.size) && a.size >= 0 && a.size <= 65000)) errors.push({path: `${p}.size`, message: "size is a whole number of payload bytes, 0 to 65000"});
     if (a.do === "ping" && a.source !== undefined && !isIp(a.source)) errors.push({path: `${p}.source`, message: "source is an IPv4 address of the sending device"});
     if (a.do === "scan" && a.ports !== undefined && !(typeof a.ports === "string" && parsePorts(a.ports))) errors.push({path: `${p}.ports`, message: "ports is a list like 22,80,1000-1024 (at most 4096 ports)"});

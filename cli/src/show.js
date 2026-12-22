@@ -9,6 +9,7 @@ import {formatVlanList, prefixToMask as prefixMask} from "./types.js";
 import {models, logbus, acl as aclMod} from "./engine-modules.js";
 
 import {MANAGEMENT_SHOWS, publicConfig} from "./management.js";
+import {AAA_SHOWS} from "./aaa.js";
 import {INVENTORY_SHOWS} from "./inventory.js";
 import {PORTSEC_SHOWS, withLearnedSticky} from "./portsec.js";
 import {VLAN_SHOWS, portView, vlanStatus} from "./vlans.js";
@@ -91,6 +92,7 @@ export const SHOWS = {
     return {json: flags, text: flags.length ? ["The following debug output is on:", ...flags.map(f => `  ${logbus.DEBUGS[f].show}`)].join("\n") : "No debug output is on."};
   },
   ...MANAGEMENT_SHOWS,
+  ...AAA_SHOWS,
   ...INVENTORY_SHOWS,
   ...PORTSEC_SHOWS,
   ...VLAN_SHOWS,

@@ -51,12 +51,13 @@ import {VlanDb} from "./vlandb.js";
 import {Dtp, portConfig, bundleCompatible} from "./dtp.js";
 import {Cdp, cdpConfig} from "./cdp.js";
 import {streamServices} from "./stream.js";
-import {setDeviceClock} from "./device-clock.js";
+import {setDeviceClock, deviceTime} from "./device-clock.js";
 import {acceptFtp} from "./ftp.js";
 import {mailListener} from "./mail.js";
 import {attachManagement, bootSpec, captureStartup, factoryNode, withFactoryDefaults} from "./management.js";
 import {Ip6} from "./ipv6.js";
-import {RADIUS_PORT, radiusReply} from "./radius.js";
+import {RADIUS_PORT, RADIUS_ACCT_PORT, radiusReply, radiusAccounting} from "./radius.js";
+import {TACACS_PORT, tacacsListener} from "./tacacs.js";
 import {Wireless} from "./wireless.js";
 import {phoneClass, PHONE_MODEL} from "./phone.js";
 import {Power} from "./poe.js";
@@ -646,6 +647,12 @@ export class IpNode extends Device {
       const radius = this.owns(ip.dst) && radiusReply(this.services.radius, ip.src, payload?.radius);
       if (radius) return {radius, wireSize: radius.length};
     };
+    if (port === RADIUS_ACCT_PORT && this.services.radius) return (payload, ip) => {
+      const got = this.owns(ip.dst) && radiusAccounting(this.services.radius, ip.src, payload?.radius);
+      if (!got) return;
+      this.recordAccounting({user: got.user, action: got.action, client: ip.src, protocol: "RADIUS"});
+      return {radius: got.reply, wireSize: got.reply.length};
+    };
     if (port === TFTP_PORT && tftpEnabled(this.services.tftp)) return (_, ip) => { if (this.owns(ip.dst)) tftpServerRequest(this, ip); };
     if (port === 67 && (this.services.dhcp || this.services.dhcpRelay)) return dhcpPort67(this);
     if (port === 53 && this.services.dns) return payload => { const a = this.dnsAnswer(payload.q);
@@ -653,6 +660,13 @@ export class IpNode extends Device {
     if (port === 514 && this.services.syslog) return payload => { (this.syslogLog ||= []).push(String(payload)); this.log("syslog", `received: ${payload}`); };
     if (port === 123 && this.services.ntp) return this._ntpd ||= ntpServer(this, this.services.ntp);
     return this.services.udp && this.services.udp[port];
+  }
+
+  /** What `aaa accounting` sent to this server, newest last. */
+  recordAccounting(entry) {
+    const log = this.accountingLog ||= [];
+    log.push({time: deviceTime(this, this.net.time), ...entry});
+    if (log.length > 200) log.shift();
   }
 
   /** The address this node's DNS service has for a name (names are case-insensitive, a trailing dot is ignored), or null. */
@@ -725,7 +739,7 @@ const Phone = phoneClass(IpNode);   // phone.js
 export class Network {
   streamServices(node, port) {
     if (port === 21 && node.services.ftp) return acceptFtp;
-    return (node.services.mail && mailListener(port)) || streamServices(node, port);
+    return (node.services.mail && mailListener(port)) || (port === TACACS_PORT && node.services.tacacs && tacacsListener(node)) || streamServices(node, port);
   }
   constructor() {
     this.nodes = new Map(); this.links = []; this.consoles = []; this.time = 0; this.q = new Heap(); this.seq = 0; this.macN = 0;

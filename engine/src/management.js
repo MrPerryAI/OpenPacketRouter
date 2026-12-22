@@ -3,6 +3,7 @@ import {setDeviceClock} from "./device-clock.js";
 import {startNtpClient} from "./apps.js";
 import {Acl} from "./acl.js";
 import {nodeModelPorts} from "./models.js";
+import {AAA_SETTINGS} from "./aaa-config.js";
 
 export const toHex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
 export const fromHex = text => Uint8Array.from(text.match(/../g) || [], s => parseInt(s, 16));
@@ -69,17 +70,17 @@ export const hostnameOf = node => node.hostname ?? node.name;
 export const validHostname = name => typeof name === "string" && /^[A-Za-z][\w-]*$/.test(name);
 export const defaultHostname = name => /^(router|switch|host|server|new)$/i.test(name);
 export const sshReady = m => !!m?.rsa && (m.sshVersion ?? 2) === 2;
-export const vtyTransport = m => m?.vty?.transport ?? (m?.vty && (m.vty.login === "local" || m.aaa?.local) ? "ssh" : "none");
+export const vtyTransport = m => m?.vty?.transport ?? (m?.vty && (m.vty.login === "local" || m.aaa?.newModel) ? "ssh" : "none");
 export const managementPort = protocol => protocol === "ssh" ? 22 : 23;
 
 /** The listening line is selected using the TCP SYN's actual source and destination. */
 export function remoteLine(node, protocol, packet) {
   const m = node.management;
-  const line = m?.vty && m.aaa?.local ? {...m.vty, login: "local"} : m?.vty;   // aaa authentication login default local: every line signs in with a local account
+  const line = m?.vty && m.aaa?.newModel ? {...m.vty, login: "aaa"} : m?.vty;   // aaa new-model: the method list decides (aaa.js)
   if (!line?.login || (line.login === "password" && !line.password)) return null;
   const transport = vtyTransport(m);
   if (transport !== protocol && transport !== "all") return null;
-  if (protocol === "ssh" && (!sshReady(m) || line.login !== "local")) return null;
+  if (protocol === "ssh" && (!sshReady(m) || !["local", "aaa"].includes(line.login))) return null;
   if (line.accessClass) {
     const rules = node.managementAcl?.lists[line.accessClass];
     if (!rules?.find(rule => node.managementAcl.matches(rule, packet))?.permit) return null;
@@ -194,7 +195,7 @@ function objectProblems(value, checks, prefix = "") {
 const message = v => typeof v === "string" && !!v && !v.includes("\r");
 export function managementProblems(value, name) {
   const credential = data => !objectProblems(data, {password, secret: digest}).length && Object.keys(data).length > 0;
-  const line = {password, login: v => ["local", "password"].includes(v),
+  const line = {password, login: v => ["local", "password"].includes(v), authList: word, execList: word,
     execTimeout: v => integer(v, 0, 35791 * 60 + 59), loggingSynchronous: v => v === true};
   const out = objectProblems(value, {
     domainName: word, noDomainLookup: v => v === true, passwordEncryption: v => v === true,
@@ -204,7 +205,7 @@ export function managementProblems(value, name) {
     logging: v => !objectProblems(v, {console: l => l === "off" || integer(l, 0, 7), buffered: b => b === false || (object(b) && !objectProblems(b, {size: n => integer(n, 4096, 2147483647), level: l => integer(l, 0, 7)}).length),
       timestamps: t => ["uptime", "datetime", "none"].includes(t), trap: l => integer(l, 0, 7), hosts: h => Array.isArray(h) && h.length > 0 && h.length <= 4 && h.every(x => typeof x === "string" && /^(\d{1,3}\.){3}\d{1,3}$/.test(x)) && new Set(h).size === h.length}).length,
     ntp: v => !objectProblems(v, {servers: h => Array.isArray(h) && h.length > 0 && h.length <= 4 && h.every(x => typeof x === "string" && /^(\d{1,3}\.){3}\d{1,3}$/.test(x)) && new Set(h).size === h.length}).length,
-    aaa: v => !objectProblems(v, {newModel: x => x === true, local: x => x === true}).length && v.newModel === true,
+    ...AAA_SETTINGS,
     console: v => !objectProblems(v, line).length,
     vty: v => object(v) && [4, 15].includes(v.last) && !objectProblems(v, {...line,
       last: v => [4, 15].includes(v), transport: v => ["ssh", "telnet", "all", "none"].includes(v),

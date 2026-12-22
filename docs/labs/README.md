@@ -84,6 +84,7 @@ These labs are also listed by task in [task-coverage.md](task-coverage.md).
 | [Build a DMZ with a stateful firewall](net-11-dmz-stateful-firewall.md) | Firewalls and zones |
 | [Detect a port scan](net-12-detect-port-scan.md) | Intrusion detection |
 | [Watch a ping across a trunk](net-13-port-mirroring.md) | Traffic capture |
+| [Check router logins on a server](net-14-server-logins.md) | Authentication servers |
 
 <!-- ccna-labs:end -->
 

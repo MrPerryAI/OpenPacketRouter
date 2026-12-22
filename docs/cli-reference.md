@@ -1116,9 +1116,7 @@ Startup configuration, line authentication, device identity, time and remote ter
 | `ntp server ADDRESS` | config | routers, switches | Time from a network time server. With `server`: Follow this NTP server (asked every 64 seconds, UDP port 123). |
 | `no ntp server ADDRESS` | config | routers, switches | Undo a setting. With `ntp`: Time from a network time server; `server`: Stop following this NTP server. |
 | `aaa new-model` | config | routers, switches | Sign-in and access control. With `new-model`: Turn on the account-based sign-in model. |
-| `aaa authentication login default local` | config | routers, switches | Sign-in and access control. With `authentication`: Who may sign in; `login`: Console and remote sign-in; `default`: Every line that has no list of its own; `local`: Check the usernames configured on this device. |
 | `no aaa new-model` | config | routers, switches | Undo a setting. With `aaa`: Sign-in and access control; `new-model`: Go back to per-line passwords. |
-| `no aaa authentication login default local` | config | routers, switches | Undo a setting. With `aaa`: Sign-in and access control; `authentication`: Who may sign in; `login`: Console and remote sign-in; `default`: Every line that has no list of its own; `local`: Go back to the password on each line. |
 
 ### Logging
 
@@ -1406,6 +1404,98 @@ Configure wireless stations, access points and WLAN controllers. Use double quot
 | `no radius client ADDRESS` | config | servers | Remove a RADIUS client |
 | `radius user USER password PASSWORD` | config | servers | Set a login for wireless authentication |
 | `no radius user USER` | config | servers | Remove a wireless login |
+
+### AAA
+
+Sign-ins checked by a RADIUS or TACACS+ server: method lists, servers, accounting, and the services on a server device.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `aaa authentication login NAME METHOD` | config | routers, switches | Authentication, authorization and accounting. With `authentication`: How sign-ins are checked; `login`: Signing in. |
+| `no aaa authentication login NAME` | config | routers, switches | Undo a setting. With `aaa`: Authentication, authorization and accounting; `authentication`: How sign-ins are checked; `login`: Signing in. |
+| `aaa authentication enable default METHOD` | config | routers, switches | Authentication, authorization and accounting. With `authentication`: How sign-ins are checked; `enable`: Privileged mode; `default`: The list used when no other is named. |
+| `no aaa authentication enable default` | config | routers, switches | Undo a setting. With `aaa`: Authentication, authorization and accounting; `authentication`: How sign-ins are checked; `enable`: Privileged mode; `default`: The list used when no other is named. |
+| `aaa authorization exec NAME METHOD` | config | routers, switches | Authentication, authorization and accounting. With `authorization`: What a signed-in user may do; `exec`: Command line sessions. |
+| `no aaa authorization exec NAME` | config | routers, switches | Undo a setting. With `aaa`: Authentication, authorization and accounting; `authorization`: What a signed-in user may do; `exec`: Command line sessions. |
+| `aaa authorization console` | config | routers, switches | Authentication, authorization and accounting. With `authorization`: What a signed-in user may do; `console`: Also check authorization on the console. |
+| `no aaa authorization console` | config | routers, switches | Undo a setting. With `aaa`: Authentication, authorization and accounting; `authorization`: What a signed-in user may do; `console`: Also check authorization on the console. |
+| `aaa accounting exec default start-stop METHOD` | config | routers, switches | Authentication, authorization and accounting. With `accounting`: Record sessions on a server; `exec`: Command line sessions; `default`: The list used when no other is named; `start-stop`: Record when a session starts and ends. |
+| `aaa accounting exec default stop-only METHOD` | config | routers, switches | Authentication, authorization and accounting. With `accounting`: Record sessions on a server; `exec`: Command line sessions; `default`: The list used when no other is named; `stop-only`: Record only when a session ends. |
+| `no aaa accounting exec default` | config | routers, switches | Undo a setting. With `aaa`: Authentication, authorization and accounting; `accounting`: Record sessions on a server; `exec`: Command line sessions; `default`: The list used when no other is named. |
+| `radius server NAME` | config | routers, switches | Authentication server settings. With `server`: Enable the RADIUS service |
+| `no radius server NAME` | config | routers, switches | Turn off RADIUS and remove its clients and users |
+| `radius-server host A` | config | routers, switches | RADIUS server settings. With `host`: A server by address. |
+| `radius-server host A auth-port P acct-port Q` | config | routers, switches | RADIUS server settings. With `host`: A server by address. With `auth-port`: UDP port for sign-ins (default 1812); `acct-port`: UDP port for accounting (default 1813). |
+| `radius-server host A key KEY` | config | routers, switches | RADIUS server settings. With `host`: A server by address. With `key`: Shared key. |
+| `radius-server host A auth-port P acct-port Q key KEY` | config | routers, switches | RADIUS server settings. With `host`: A server by address. With `auth-port`: UDP port for sign-ins (default 1812); `acct-port`: UDP port for accounting (default 1813). With `key`: Shared key. |
+| `radius-server host A key 7 VALUE` | config | routers, switches | RADIUS server settings. With `host`: A server by address. With `key`: Shared key; `7`: Use the exported representation. |
+| `radius-server host A auth-port P acct-port Q key 7 VALUE` | config | routers, switches | RADIUS server settings. With `host`: A server by address. With `auth-port`: UDP port for sign-ins (default 1812); `acct-port`: UDP port for accounting (default 1813). With `key`: Shared key; `7`: Use the exported representation. |
+| `no radius-server host A` | config | routers, switches | Undo a setting. With `radius-server`: RADIUS server settings; `host`: A server by address. |
+| `radius-server key KEY` | config | routers, switches | RADIUS server settings. With `key`: Shared key. |
+| `radius-server key 7 VALUE` | config | routers, switches | RADIUS server settings. With `key`: Shared key; `7`: Use the exported representation. |
+| `no radius-server key` | config | routers, switches | Undo a setting. With `radius-server`: RADIUS server settings; `key`: Shared key. |
+| `radius-server timeout SECONDS` | config | routers, switches | RADIUS server settings. With `timeout`: Seconds to wait for an answer (default 5). |
+| `no radius-server timeout` | config | routers, switches | Undo a setting. With `radius-server`: RADIUS server settings; `timeout`: Seconds to wait for an answer (default 5). |
+| `ip radius source-interface IF` | config | routers, switches | IPv4 settings. With `radius`: RADIUS servers; `source-interface`: Send requests from this interface's address. |
+| `no ip radius source-interface` | config | routers, switches | Undo a setting. With `ip`: IPv4 settings; `radius`: RADIUS servers; `source-interface`: Send requests from this interface's address. |
+| `key KEY` | config-radius | routers, switches | Shared key |
+| `key 7 VALUE` | config-radius | routers, switches | Shared key. With `7`: Use the exported representation. |
+| `no key` | config-radius | routers, switches | Undo a setting. With `key`: Shared key. |
+| `timeout SECONDS` | config-radius | routers, switches | Seconds to wait for an answer (default 5) |
+| `no timeout` | config-radius | routers, switches | Undo a setting. With `timeout`: Seconds to wait for an answer (default 5). |
+| `tacacs server NAME` | config | routers, switches | TACACS+ servers. With `server`: A server to ask. |
+| `no tacacs server NAME` | config | routers, switches | Undo a setting. With `tacacs`: TACACS+ servers; `server`: A server to ask. |
+| `tacacs-server host A` | config | routers, switches | TACACS+ server settings. With `host`: A server by address. |
+| `tacacs-server host A port P` | config | routers, switches | TACACS+ server settings. With `host`: A server by address. With `port`: TCP port (default 49). |
+| `tacacs-server host A key KEY` | config | routers, switches | TACACS+ server settings. With `host`: A server by address. With `key`: Shared key. |
+| `tacacs-server host A port P key KEY` | config | routers, switches | TACACS+ server settings. With `host`: A server by address. With `port`: TCP port (default 49). With `key`: Shared key. |
+| `tacacs-server host A key 7 VALUE` | config | routers, switches | TACACS+ server settings. With `host`: A server by address. With `key`: Shared key; `7`: Use the exported representation. |
+| `tacacs-server host A port P key 7 VALUE` | config | routers, switches | TACACS+ server settings. With `host`: A server by address. With `port`: TCP port (default 49). With `key`: Shared key; `7`: Use the exported representation. |
+| `no tacacs-server host A` | config | routers, switches | Undo a setting. With `tacacs-server`: TACACS+ server settings; `host`: A server by address. |
+| `tacacs-server key KEY` | config | routers, switches | TACACS+ server settings. With `key`: Shared key. |
+| `tacacs-server key 7 VALUE` | config | routers, switches | TACACS+ server settings. With `key`: Shared key; `7`: Use the exported representation. |
+| `no tacacs-server key` | config | routers, switches | Undo a setting. With `tacacs-server`: TACACS+ server settings; `key`: Shared key. |
+| `tacacs-server timeout SECONDS` | config | routers, switches | TACACS+ server settings. With `timeout`: Seconds to wait for an answer (default 5). |
+| `no tacacs-server timeout` | config | routers, switches | Undo a setting. With `tacacs-server`: TACACS+ server settings; `timeout`: Seconds to wait for an answer (default 5). |
+| `ip tacacs source-interface IF` | config | routers, switches | IPv4 settings. With `tacacs`: TACACS+ servers; `source-interface`: Send requests from this interface's address. |
+| `no ip tacacs source-interface` | config | routers, switches | Undo a setting. With `ip`: IPv4 settings; `tacacs`: TACACS+ servers; `source-interface`: Send requests from this interface's address. |
+| `key KEY` | config-tacacs | routers, switches | Shared key |
+| `key 7 VALUE` | config-tacacs | routers, switches | Shared key. With `7`: Use the exported representation. |
+| `no key` | config-tacacs | routers, switches | Undo a setting. With `key`: Shared key. |
+| `timeout SECONDS` | config-tacacs | routers, switches | Seconds to wait for an answer (default 5) |
+| `no timeout` | config-tacacs | routers, switches | Undo a setting. With `timeout`: Seconds to wait for an answer (default 5). |
+| `radius-server retransmit N` | config | routers, switches | RADIUS server settings. With `retransmit`: Times to send again (default 3). |
+| `no radius-server retransmit` | config | routers, switches | Undo a setting. With `radius-server`: RADIUS server settings; `retransmit`: Times to send again (default 3). |
+| `address ipv4 A` | config-radius, config-tacacs | routers, switches | Where the server is. With `ipv4`: IPv4 address. |
+| `address ipv4 A auth-port P acct-port Q` | config-radius | routers, switches | Where the server is. With `ipv4`: IPv4 address. With `auth-port`: UDP port for sign-ins (default 1812); `acct-port`: UDP port for accounting (default 1813). |
+| `retransmit N` | config-radius | routers, switches | Times to send again (default 3) |
+| `no retransmit` | config-radius | routers, switches | Undo a setting. With `retransmit`: Times to send again (default 3). |
+| `port P` | config-tacacs | routers, switches | TCP port (default 49) |
+| `no port` | config-tacacs | routers, switches | Undo a setting. With `port`: TCP port (default 49). |
+| `login authentication NAME` | line | routers, switches | Ask for the line password at sign-in. With `authentication`: Use a named method list. |
+| `no login authentication` | line | routers, switches | Undo a setting. With `login`: Clear the sign-in method. With `authentication`: Use the default list. |
+| `authorization exec NAME` | line | routers, switches | What a signed-in user may do. With `exec`: Command line sessions. |
+| `no authorization exec` | line | routers, switches | Undo a setting. With `authorization`: What a signed-in user may do; `exec`: Use the default list. |
+| `username NAME privilege LEVEL secret WORD` | config | all devices | Create or change a local account. With `privilege`: Level at sign-in (15 is full access); `secret`: Set the account credential. |
+| `username NAME privilege LEVEL secret digest DIGEST` | config | all devices | Create or change a local account. With `privilege`: Level at sign-in (15 is full access); `secret`: Set the account credential; `digest`: Use the exported representation. |
+| `username NAME privilege LEVEL password WORD` | config | all devices | Create or change a local account. With `privilege`: Level at sign-in (15 is full access); `password`: Set the account credential. |
+| `username NAME privilege LEVEL password 7 VALUE` | config | all devices | Create or change a local account. With `privilege`: Level at sign-in (15 is full access); `password`: Set the account credential; `7`: Use the exported representation. |
+| `show aaa servers` | user, privileged | routers, switches | Show information. With `aaa`: Authentication, authorization and accounting; `servers`: Configured servers and how they answered. |
+| `show tacacs` | user, privileged | routers, switches | Show information. With `tacacs`: TACACS+ servers and how they answered. |
+| `debug aaa authentication` | privileged | routers, switches | Turn on debug output for one subsystem. With `aaa`: Sign-in checks; `authentication`: Which method is tried and what it answers. |
+| `no debug aaa authentication` | privileged | routers, switches | Undo a setting. With `debug`: Debug output; `aaa`: Sign-in checks; `authentication`: Stop showing sign-in checks. |
+| `tacacs service` | config | servers | TACACS+ service. With `service`: Answer device sign-ins on TCP port 49. |
+| `no tacacs service` | config | servers | Undo a setting. With `tacacs`: TACACS+ service; `service`: Stop it and forget its accounts. |
+| `tacacs client A key KEY` | config | servers | TACACS+ servers. With `client`: A device allowed to ask; `key`: Shared key. |
+| `no tacacs client A` | config | servers | Undo a setting. With `tacacs`: TACACS+ service; `client`: A device allowed to ask. |
+| `tacacs user USER password PASSWORD` | config | servers | TACACS+ servers. With `user`: An account on this server; `password`: Set the account credential. |
+| `no tacacs user USER` | config | servers | Undo a setting. With `tacacs`: TACACS+ service; `user`: An account on this server. |
+| `tacacs user USER privilege LEVEL` | config | servers | TACACS+ settings. With `user`: An account on this server; `privilege`: Level at sign-in (15 is full access). |
+| `no tacacs user USER privilege` | config | servers | Undo a setting. With `tacacs`: TACACS+ service; `user`: An account on this server. With `privilege`: Level at sign-in (15 is full access). |
+| `radius user USER privilege LEVEL` | config | servers | Authentication server settings. With `user`: An account on this server; `privilege`: Level at sign-in (15 is full access). |
+| `no radius user USER privilege` | config | servers | Remove a wireless login. With `privilege`: Level at sign-in (15 is full access). |
+| `show accounting log` | user, privileged | servers | Show information. With `accounting`: Records sent by devices; `log`: Sessions that devices reported. |
+| `no address ipv4` | config-radius, config-tacacs | routers, switches | Undo a setting. With `address`: Where the server is; `ipv4`: Forget the address. |
 
 ### Poe
 

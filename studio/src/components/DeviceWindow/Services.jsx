@@ -3,7 +3,7 @@
 import {wirelessWord} from "../../../../cli/src/wireless.js";
 import {useState} from "react";
 import {fileSize, validFileName} from "../../../../engine/src/files.js";
-import {configureDevice, servicesOf, cliState, useStore} from "../../store.js";
+import {configureDevice, servicesOf, cliState, accountingRecords, useStore} from "../../store.js";
 import {Field, Why, useRunner, CommandLog} from "./Config.jsx";
 
 const ipRe = /^\d{1,3}(\.\d{1,3}){3}$/;
@@ -216,50 +216,68 @@ function FtpServer({sv, run}) {
   </>;
 }
 
-function Radius({node}) {
-  const radius = node.services?.radius;
+// The two sign-in services of a server device. A TACACS+ client has a key and a RADIUS client a secret; both keep their own accounts.
+const AAA = {
+  radius: {name: "RADIUS", enable: "radius server", disable: "no radius server", key: "secret", keyLabel: "Client shared secret", records: "RADIUS"},
+  tacacs: {name: "TACACS+", enable: "tacacs service", disable: "no tacacs service", key: "key", keyLabel: "Client key", records: "TACACS+"},
+};
+
+function AaaService({node, type}) {
+  const {name, enable, disable, key: keyWord, keyLabel, records} = AAA[type];
+  const config = node.services?.[type];
   const [error, setError] = useState("");
+  useStore(S => S.clock?.t);   // records arrive while the network runs
+  const log = accountingRecords(node.name).filter(e => e.protocol === records);
   function apply(command) {
     const result = configureDevice(node.name, [command]);
     setError(result.error.replace(/^%\s*/, ""));
     return !result.error;
   }
-  function entry(event, type, valueName) {
+  function entry(event, kind, valueName) {
     event.preventDefault();
     const form = event.currentTarget;
     const key = form.elements.key.value;
     const value = form.elements.value.value;
-    const command = `radius ${type} ${type === "client" ? key.trim() : wirelessWord(key)} ${valueName} ${wirelessWord(value)}`;
-    if (apply(command)) form.reset();
+    const command = `${type} ${kind} ${kind === "client" ? key.trim() : wirelessWord(key)} ${valueName} ${wirelessWord(value)}`;
+    if (!apply(command)) return;
+    const full = form.elements.full;
+    if (full && full.checked) apply(`${type} user ${wirelessWord(key)} privilege 15`);
+    else if (full && config.privilege?.[key] !== undefined) apply(`no ${type} user ${wirelessWord(key)} privilege`);
+    form.reset();
   }
   return <>
-    <button onClick={() => apply(radius ? "no radius server" : "radius server")}>{radius ? "Turn off RADIUS and clear settings" : "Enable RADIUS"}</button>
-    {radius && <>
-      <h4>RADIUS clients</h4>
-      <ul className="dw-list">{Object.keys(radius.clients).map(address => <li key={address}>
-        {address} <button aria-label={`Remove client ${address}`} onClick={() => apply(`no radius client ${address}`)}>Remove</button>
+    <button onClick={() => apply(config ? disable : enable)}>{config ? `Turn off ${name} and clear settings` : `Enable ${name}`}</button>
+    {config && <>
+      <h4>{name} clients</h4>
+      <ul className="dw-list">{Object.keys(config.clients).map(address => <li key={address}>
+        {address} <button aria-label={`Remove client ${address}`} onClick={() => apply(`no ${type} client ${address}`)}>Remove</button>
       </li>)}</ul>
-      <form className="dw-form" aria-label="Add RADIUS client" onSubmit={event => entry(event, "client", "secret")}>
+      <form className="dw-form" aria-label={`Add ${name} client`} onSubmit={event => entry(event, "client", keyWord)}>
         <label>Client IPv4 address<input name="key" required /></label>
-        <label>Client shared secret<input name="value" type="password" autoComplete="new-password" required /></label>
+        <label>{keyLabel}<input name="value" type="password" autoComplete="new-password" required /></label>
         <button>Save client</button>
       </form>
       <h4>Users</h4>
-      <ul className="dw-list">{Object.keys(radius.users).map(username => <li key={username}>
-        {username} <button aria-label={`Remove user ${username}`} onClick={() => apply(`no radius user ${wirelessWord(username)}`)}>Remove</button>
+      <ul className="dw-list">{Object.keys(config.users).map(username => <li key={username}>
+        {username}{config.privilege?.[username] === 15 ? " (full access)" : ""} <button aria-label={`Remove user ${username}`} onClick={() => apply(`no ${type} user ${wirelessWord(username)}`)}>Remove</button>
       </li>)}</ul>
-      <form className="dw-form" aria-label="Add RADIUS user" onSubmit={event => entry(event, "user", "password")}>
+      <form className="dw-form" aria-label={`Add ${name} user`} onSubmit={event => entry(event, "user", "password")}>
         <label>Username<input name="key" autoComplete="off" required /></label>
         <label>User password<input name="value" type="password" autoComplete="new-password" required /></label>
+        <label className="dw-check"><input name="full" type="checkbox" /> Full access (privilege 15)</label>
         <button>Save user</button>
       </form>
+      <h4>Accounting log</h4>
+      {log.length ? <table className="dw-table" aria-label={`${name} accounting log`}><thead><tr><th>Time</th><th>Session</th><th>User</th><th>Device</th></tr></thead>
+        <tbody>{log.map((e, i) => <tr key={i}><td>{new Date(e.time).toISOString().slice(11, 19)}</td><td>{e.action === "start" ? "Started" : "Ended"}</td><td>{e.user || "no name"}</td><td>{e.client}</td></tr>)}</tbody></table>
+        : <p>No sessions recorded.</p>}
     </>}
     {error && <p role="alert">{error}</p>}
   </>;
 }
 
 export default function Services({n}) {
-  const sections = ["DHCP", "DNS", "HTTP", ...(n.kind === "router" ? [] : ["TFTP", "FTP", "Mail"]), ...(n.kind === "server" ? ["RADIUS"] : []), "Time and logs"], [section, choose] = useState("DHCP");
+  const sections = ["DHCP", "DNS", "HTTP", ...(n.kind === "router" ? [] : ["TFTP", "FTP", "Mail"]), ...(n.kind === "server" ? ["RADIUS", "TACACS+"] : []), "Time and logs"], [section, choose] = useState("DHCP");
   const {run, log, error, setError} = useRunner(n), sv = servicesOf(n.name);
   return <><div className="dw-layout"><aside>{sections.map(s => <button key={s} aria-pressed={s === section} onClick={() => { choose(s); setError(""); }}>{s}</button>)}</aside>
     <div className="dw-content"><h3>{section === "DHCP" ? (n.kind === "router" ? "DHCP pools and relay" : "DHCP server") : section === "DNS" ? "DNS server" : section === "HTTP" ? "HTTP server" : section}</h3>
@@ -269,7 +287,8 @@ export default function Services({n}) {
       {section === "TFTP" && <Tftp sv={sv} run={run}/>}
       {section === "FTP" && <FtpServer sv={sv} run={run}/>}
       {section === "Mail" && <Accounts service="mail" config={sv.mail} run={run}/>}
-      {section === "RADIUS" && <Radius node={n}/>}
+      {section === "RADIUS" && <AaaService key="radius" node={n} type="radius"/>}
+      {section === "TACACS+" && <AaaService key="tacacs" node={n} type="tacacs"/>}
       {section === "Time and logs" && <Clock n={n} sv={sv} run={run}/>}
       {error && <pre role="alert">{error}</pre>}</div></div>
     <CommandLog log={log}/></>;
