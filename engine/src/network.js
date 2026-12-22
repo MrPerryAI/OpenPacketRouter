@@ -33,7 +33,7 @@ import {tcpInput, tcpIcmpError} from "./tcp.js";
 import {TFTP_PORT, tftpEnabled, tftpServerRequest} from "./tftp.js";
 import {BROADCAST_MAC, ipToInt, intToIp, parseCidr, inSubnet, macFor} from "./addr.js";
 import {shape, lineRate, parseRate, Police, lossModel} from "./link.js";
-import {analyzeCable, mediaOf, FIBER_SHAPE, SERIAL_QUEUE} from "./cable.js";
+import {analyzeCable, hasDetail, mediaOf, FIBER_SHAPE, SERIAL_QUEUE} from "./cable.js";
 import {nodeModelPorts, linkSpeed, defaultSwitchportMode, MODELS} from "./models.js";
 import {Bgp} from "./bgp.js";
 import {Eigrp, EIGRP_GROUP, EIGRP_MAC} from "./eigrp.js";
@@ -888,7 +888,7 @@ export class Network {
   }
   /** Every cable's state for a front end: [{index, name, a, b, cable, media, up, reason, speed, serial}]. `up` is false for a cut cable and for a
    *  wrong cable (then `reason` says why); `speed` is bits/s when the cable limits it (fiber, serial), else null. */
-  linkStatus() { return this.links.map(l => ({...(isHalf(l) ? {half: true} : {}), index: l.id, name: l.name, a: `${l.a.node.name}:${l.a.name}`, b: `${l.b.node.name}:${l.b.name}`, cable: l.cable, media: l.media, up: l.up !== false, reason: l.reason ?? ([l.a.node, l.b.node].filter(n => n.unpowered).map(n => `${n.name} has no power`)[0] || null), speed: l.speed, serial: l.serial})); }
+  linkStatus() { return this.links.map(l => ({...(isHalf(l) ? {half: true} : {}), index: l.id, name: l.name, a: `${l.a.node.name}:${l.a.name}`, b: `${l.b.node.name}:${l.b.name}`, cable: l.cable, media: l.media, up: l.up !== false, reason: l.reason ?? ([l.a.node, l.b.node].filter(n => n.unpowered).map(n => `${n.name} has no power`)[0] || null), speed: l.speed, serial: l.serial, ...(l.facts ? {facts: l.facts} : {})})); }
 
   _transmit(node, ifname, frame) {
     const i = node.ifaces[ifname]; const l = i.link;
@@ -1028,7 +1028,7 @@ export class Network {
         replacement.peer = peer;
       }
       link[end] = replacement; replacement.link = link;
-      for (const k of ["name", "delay", "cable", "media", "reason", "serial", "speed"]) link[k] = planned[k];
+      for (const k of ["name", "delay", "cable", "media", "reason", "serial", "speed", "facts"]) link[k] = planned[k];
       if (peer.node !== old && peer.serial && planned[other].serial) Object.assign(peer.serial, planned[other].serial);
     }
     this.spec = boot;
@@ -1067,12 +1067,13 @@ export class Network {
       const info = analyzeCable({ref: a, node: specNode.get(a.split(":")[0])}, {ref: b, node: specNode.get(b.split(":")[0])}, opts || {});
       if (info.errors.length) throw new Error(`link ${a}—${b}: ${info.errors[0]}`);
       l.cable = info.cable; l.media = info.media; l.reason = info.reason; l.serial = info.serial;
+      if (hasDetail(opts || {})) l.facts = info.facts;   // the cable in words, only for a cable that says something about itself
       if (l.reason) l.up = false;
       if (info.media !== "serial") {
         for (const end of [l.a, l.b]) {
           end.ethernet = specNode.get(end.node.name).ethernet?.[end.name];
         }
-        const speed = Math.min(l.a.ethernet?.speed ?? Infinity, l.b.ethernet?.speed ?? Infinity, linkSpeed(spec, a, b) ?? Infinity);   // the configured speeds and the hardware's rating (models.js)
+        const speed = Math.min(l.a.ethernet?.speed ?? Infinity, l.b.ethernet?.speed ?? Infinity, linkSpeed(spec, a, b) ?? Infinity, info.media === "coax" ? info.facts.best / 1e6 || 10 : Infinity);   // the configured speeds and the hardware's rating (models.js)
         l.ethernetSpeed = Number.isFinite(speed) ? speed : 1000;
         l.duplexMismatch = duplexOf(l, l.a) !== duplexOf(l, l.b);
       }

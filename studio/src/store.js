@@ -1,3 +1,4 @@
+import {hasDetail} from "../../engine/src/cable.js";
 import {factoryNode} from "../../engine/src/management.js";
 // The Studio's state and everything that changes it: one small external store (no library), read in components with
 // useStore(). The logic is the old app.js, unchanged in behaviour: load a spec, run it on the engine (sim.js), play the
@@ -128,6 +129,10 @@ async function showGuide(ex, spec, revision) {
 
 export const showErrors = list => set({errors: list});
 const networkProblem = ({path, message}) => `The network file has a problem at ${path}: ${message}`;
+// A cable run that cannot work (too long, wrong connector or fiber) is something to find on the map, where the cable shows why: not a
+// problem with the file, so it gets no notice.
+const notices = (spec, warnings) => warnings.filter(({path, message}) => { const i = /^\$\.links\[(\d+)\]/.exec(path); return !(i && message.endsWith("stays down)") && hasDetail(spec.links[+i[1]][3])); })
+  .map(w => `Warning: ${networkProblem(w)}`);
 const actionsProblem = ({path, message}) => `The actions file has a problem at ${path}: ${message}`;
 const fileTypeHelp = "That file is not a project, network file or actions file. Choose a .opr, .json or .yaml file.";
 
@@ -148,7 +153,7 @@ export function load(spec, actions = [], name = "", options = {}) {
   const v = validateSpec(spec);
   const errs = v.errors.map(networkProblem);
   if (v.ok) for (const e of validateActions(actions, spec).errors) errs.push(actionsProblem(e));
-  showErrors(errs.concat(v.warnings.map(w => `Warning: ${networkProblem(w)}`)));
+  showErrors(errs.concat(notices(spec, v.warnings)));
   if (!v.ok) return false;
   stop();
   loading = true;
@@ -588,7 +593,7 @@ export function edit(spec, actions = state.actions, keepSessions = false, cut) {
   const v = validateSpec(spec);
   if (!v.ok) { showErrors(v.errors.map(networkProblem)); return false; }
   const kept = actions.filter(a => validateActions([a], spec).ok), dropped = actions.length - kept.length;
-  showErrors(v.warnings.map(w => `Warning: ${networkProblem(w)}`).concat(dropped ? [`${dropped} action(s) no longer fit this network and were removed`] : []));
+  showErrors(notices(spec, v.warnings).concat(dropped ? [`${dropped} action(s) no longer fit this network and were removed`] : []));
   let pos = {}; for (const n of spec.nodes) pos[n.name] = state.pos[n.name] || freeSpot();
   pos = snapParts(spec, pos);
   if (!keepSessions) for (const console of state.sessions.values()) disposeConsole(console);
@@ -1227,6 +1232,11 @@ export const hasTcpAction = (S = state) => S.actions.some(a => a.do === "tcp");
 /** Change the propagation delay of cable i (ms). */
 export function setCableDelay(i, text) {
   try { return edit(ed.setLinkDelay(state.spec, i, Number(text)), state.actions, true); } catch (e) { showErrors([e.message]); return false; }
+}
+
+/** Set what cable i says about its run: category, length, fiber type and so on (editor.setCableDetails). */
+export function setCableDetails(i, details) {
+  try { return edit(ed.setCableDetails(state.spec, i, details), state.actions, true); } catch (e) { showErrors([e.message]); return false; }
 }
 
 // === simulation mode (store) =================================================================================================

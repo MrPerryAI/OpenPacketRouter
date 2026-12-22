@@ -12,6 +12,8 @@ import fs from "node:fs";
 import path from "node:path";
 import {ROOT, COURSES, loadDefs, loadTasks, startSpec, answerFile, freshBackend, applyAnswer, runChecks} from "./ccna-labs/lib.mjs";
 import {autoLayout} from "../studio/src/layout.js";
+import {linkFacts} from "../studio/src/cables.js";
+import {hasDetail} from "../engine/src/cable.js";
 
 const check = process.argv.includes("--check");
 let stale = 0;
@@ -34,7 +36,10 @@ function guide(def, results) {
   L.push("| Device | Model | Role |", "|---|---|---|");
   for (const n of spec.nodes) L.push(`| ${n.name} | ${n.model || n.kind} | ${def.roles?.[n.name] || n.kind} |`);
   L.push("", "Cables:", "");
-  for (const [a, b, , o] of spec.links) L.push(`- ${a} to ${b}${o?.cable ? ` (${o.cable} cable)` : ""}`);
+  for (const l of spec.links) {
+    const [a, b, , o] = l, f = o && hasDetail(o) ? linkFacts(spec, l) : null;
+    L.push(`- ${a} to ${b}${f ? ` (${f.type}, ${f.connector}, ${f.length} m)` : o?.cable ? ` (${o.cable} cable)` : ""}`);
+  }
   if (def.plan) {
     L.push("", "Addressing plan:", "", `| ${def.plan.columns.join(" | ")} |`, `|${def.plan.columns.map(() => "---").join("|")}|`);
     for (const r of def.plan.rows) L.push(`| ${r.join(" | ")} |`);

@@ -72,6 +72,7 @@ const PLACE = /^(interface |line |router |ipv6 router |vlan \d+$|exit$|end$|ip d
 const metres = layout => layout && Object.fromEntries(Object.entries(layout).map(([n, p]) => [n, {x: p.x / 4, y: p.y / 4}]));
 const allDone = (def, answer) => {
   const backend = freshBackend(def);
+  backend.recable?.();   // the cables a lab has the student change
   applyConfig(answer, backend);
   if (def.finish) applyConfig(def.finish, backend);
   return runPracticeChecks(backend.exportSpec(), {layout: metres(def.layout)}).every(r => r.status === "done");

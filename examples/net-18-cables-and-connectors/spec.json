@@ -1,0 +1,162 @@
+{
+ "version": 1,
+ "name": "Choose the right cable for four runs",
+ "about": "Read the type, connector and length of four cable runs, find the two that cannot work and replace them.",
+ "nodes": [
+  {
+   "name": "CORE",
+   "kind": "switch",
+   "model": "L3-24",
+   "hostname": "Switch",
+   "stp": {
+    "mode": "pvst"
+   },
+   "vlanDb": {}
+  },
+  {
+   "name": "RACK",
+   "kind": "switch",
+   "model": "S24",
+   "hostname": "Switch",
+   "stp": {
+    "mode": "pvst"
+   },
+   "vlanDb": {}
+  },
+  {
+   "name": "ANNEX",
+   "kind": "switch",
+   "model": "S24",
+   "hostname": "Switch",
+   "stp": {
+    "mode": "pvst"
+   },
+   "vlanDb": {}
+  },
+  {
+   "name": "BRANCH",
+   "kind": "switch",
+   "model": "S24",
+   "hostname": "Switch",
+   "stp": {
+    "mode": "pvst"
+   },
+   "vlanDb": {}
+  },
+  {
+   "name": "SERVER",
+   "kind": "server",
+   "model": "SERVER",
+   "ifaces": {
+    "GigabitEthernet0": "192.168.14.10/24"
+   }
+  },
+  {
+   "name": "OFFICE",
+   "kind": "host",
+   "model": "PC",
+   "ifaces": {
+    "FastEthernet0": "192.168.14.21/24"
+   }
+  },
+  {
+   "name": "ANNEXPC",
+   "kind": "host",
+   "model": "PC",
+   "ifaces": {
+    "FastEthernet0": "192.168.14.31/24"
+   }
+  },
+  {
+   "name": "BRANCHPC",
+   "kind": "host",
+   "model": "PC",
+   "ifaces": {
+    "FastEthernet0": "192.168.14.41/24"
+   }
+  }
+ ],
+ "links": [
+  [
+   "CORE:GigabitEthernet1/1/1",
+   "RACK:GigabitEthernet0/1",
+   1,
+   {
+    "cable": "dac",
+    "length": 3
+   }
+  ],
+  [
+   "CORE:GigabitEthernet1/0/1",
+   "OFFICE:FastEthernet0",
+   1,
+   {
+    "category": "cat6",
+    "length": 95,
+    "plenum": true
+   }
+  ],
+  [
+   "CORE:GigabitEthernet1/0/2",
+   "ANNEX:FastEthernet0/24",
+   1,
+   {
+    "category": "cat6",
+    "length": 160
+   }
+  ],
+  [
+   "CORE:GigabitEthernet1/1/2",
+   "BRANCH:GigabitEthernet0/1",
+   1,
+   {
+    "cable": "fiber",
+    "fiber": "om3",
+    "connector": "lc",
+    "length": 900,
+    "transceivers": [
+     "sx",
+     "sx"
+    ]
+   }
+  ],
+  [
+   "SERVER:GigabitEthernet0",
+   "RACK:FastEthernet0/1"
+  ],
+  [
+   "ANNEXPC:FastEthernet0",
+   "ANNEX:FastEthernet0/1"
+  ],
+  [
+   "BRANCHPC:FastEthernet0",
+   "BRANCH:FastEthernet0/1"
+  ]
+ ],
+ "checks": [
+  {
+   "type": "ping",
+   "task": 1,
+   "text": "The office PC can reach the server",
+   "from": "OFFICE",
+   "to": "192.168.14.10",
+   "hint": "Check the office run and the rack run."
+  },
+  {
+   "type": "ping",
+   "task": 2,
+   "text": "The annex PC can reach the server",
+   "from": "ANNEXPC",
+   "to": "192.168.14.10",
+   "hint": "Twisted pair stops at 100 m."
+  },
+  {
+   "type": "ping",
+   "task": 3,
+   "text": "The PC in the other building can reach the server",
+   "from": "BRANCHPC",
+   "to": "192.168.14.10",
+   "hint": "Compare the length with what the fiber and the modules can reach."
+  }
+ ]
+}

@@ -572,6 +572,20 @@
    "project": "net-16-hub-and-switch/net-16-hub-and-switch.opr"
   },
   {
+   "id": "net-18-cables-and-connectors",
+   "name": "Choose the right cable for four runs",
+   "about": "Read the type, connector and length of four cable runs, find the two that cannot work and replace them.",
+   "group": "NET: Cables and connectors",
+   "tasks": [
+    "cable-types",
+    "connector-types"
+   ],
+   "spec": "net-18-cables-and-connectors/spec.json",
+   "actions": "net-18-cables-and-connectors/actions.json",
+   "readme": "net-18-cables-and-connectors/README.md",
+   "project": "net-18-cables-and-connectors/net-18-cables-and-connectors.opr"
+  },
+  {
    "id": "srwe-01-switch-basics",
    "name": "Set up a switch for remote management",
    "about": "Configure switch ports and verify that the switch answers a PC on another subnet.",

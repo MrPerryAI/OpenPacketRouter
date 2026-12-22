@@ -909,12 +909,13 @@ OSPFv3, OSPF for IPv6, one area: ipv6 router ospf with a router ID, then ipv6 os
 
 ### Cables
 
-What a port is made for and how it connects: the media of a port (copper, fiber, serial), whether the device's ports adapt to the cable (mdix auto), and the settings of a serial WAN port (clock rate, encapsulation). The cable itself (straight, crossover, fiber, serial) belongs to the link, not to a device: it is chosen where the cable is plugged in (Studio's cable palette, or the spec's links). Linux has no equivalent, so none of this was compared with Linux.
+What a port is made for and how it connects: the media of a port (copper, fiber, coax, serial), whether the device's ports adapt to the cable (mdix auto), and the settings of a serial WAN port (clock rate, encapsulation). The cable itself (its type, category, connector and length) belongs to the link, not to a device: it is chosen where the cable is plugged in (Studio's cable palette, or the spec's links). Linux has no equivalent, so none of this was compared with Linux.
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
 | `media copper` | interface | all devices | What kind of port this is (a cable must match it). With `copper`: A copper port (the default): straight or crossover cables plug into it. |
 | `media fiber` | interface | all devices | A fiber port: only a fiber cable plugs into it (the link runs at 1 Gbit/s unless it is shaped) |
+| `media coax` | interface | all devices | A coax port (BNC): only a coax cable plugs into it, and the link runs at 10 Mb/s |
 | `media serial` | interface | routers | A serial WAN port: point-to-point, no MAC address and no ARP; routers only |
 | `no media` | interface | all devices | Undo a setting. With `media`: Back to a copper port. |
 | `clock rate BPS` | interface | routers | Timing of a serial line. With `rate`: Bits per second this port clocks the line at: it is also the line's speed. Needed on the DCE end of the cable. |

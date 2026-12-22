@@ -12,13 +12,40 @@
 //   media         Ports are copper unless the node's `media` says "fiber" or "serial". Fiber cables need fiber ports
 //                 at both ends, copper cables copper ports, serial cables serial ports (routers only). A mismatch
 //                 cannot be plugged in, so it is a spec error.
+//   categories    A copper cable may name its `category`, `shielded` and `plenum`; a fiber one its `fiber` type, `connector` and
+//                 the `transceivers` in the two ports; any cable its `length` in metres. All are optional and a cable without them
+//                 behaves as before. A wrong connector or module, single-mode against multimode, or a run over its limit leaves
+//                 the link down with a reason. Shielding and plenum jackets are recorded and shown; they change nothing here.
+//                 A real over-length run may link and lose frames: here it simply does not come up, so every run is the same.
 //   serial        One end is the DCE (the link's `dce`) and must have a `clockRate`; both ends must use the same
 //                 `encapsulation` (hdlc by default, or ppp). Otherwise the line protocol is down, with a reason.
 
 import {nodeModelPorts, autoMdixOf} from "./models.js";
 
-export const CABLES = ["auto", "straight", "crossover", "fiber", "serial"];
-export const MEDIA = ["copper", "fiber", "serial"];
+export const CABLES = ["auto", "straight", "crossover", "rollover", "fiber", "dac", "coax", "serial"];
+export const MEDIA = ["copper", "fiber", "serial", "coax"];
+export const CATEGORIES = ["cat5e", "cat6", "cat6a", "cat8"];
+export const FIBER_TYPES = ["om3", "om4", "os2"];
+export const CONNECTORS = ["lc", "sc", "st", "mpo"];
+/** sx: 1000BASE-SX, 850 nm, for multimode. lx: 1000BASE-LX, 1310 nm, for single-mode (IEEE 802.3 clause 38). */
+export const TRANSCEIVERS = ["sx", "lx"];
+export const MAX_LENGTH = 100000;
+/** The link options that describe the cable run itself. */
+export const DETAIL_KEYS = ["category", "shielded", "plenum", "length", "fiber", "connector", "transceivers"];
+
+// Reach in metres by speed (bits/s), fastest first. Sources:
+//   twisted pair  100 m channel: ANSI/TIA-568.2-D and IEEE 802.3 (1000BASE-T clause 40, 10GBASE-T clause 55).
+//                 Cat 6 carries 10GBASE-T only to 55 m (TIA TSB-155, IEEE 802.3 clause 55). Cat 8 is specified for 25/40GBASE-T
+//                 to 30 m (TIA-568.2-D, IEEE 802.3bq); longer, it is treated as the Cat 6A cable it also is.
+//   multimode     1000BASE-SX on 50 um fiber: 550 m (IEEE 802.3 clause 38). 10GBASE-SR: 300 m on OM3, 400 m on OM4 (clause 52).
+//   single-mode   1000BASE-LX: 5 km (clause 38). 10GBASE-LR: 10 km (clause 52).
+//   twinax        passive SFP+ direct attach: 7 m (SFF-8431).
+//   coax          10BASE2 thin coax: 185 m at 10 Mb/s (IEEE 802.3 clause 10).
+const REACH = {
+  cat5e: [[1e9, 100]], cat6: [[1e10, 55], [1e9, 100]], cat6a: [[1e10, 100]], cat8: [[4e10, 30], [1e10, 100]],
+  om3: [[1e10, 300], [1e9, 550]], om4: [[1e10, 400], [1e9, 550]], os2: [[1e10, 10000]],
+  dac: [[1e10, 7]], coax: [[1e7, 185]],
+};
 export const ENCAPSULATIONS = ["hdlc", "ppp"];
 /** Default speed of a fiber link (bits/s), as a shaper: 1 Gbit/s, one millisecond of tokens, a megabyte of queue. */
 export const FIBER_SHAPE = {rate: 1e9, burst: 125000, limit: 1000000};
@@ -32,6 +59,88 @@ const isObj = x => x !== null && typeof x === "object" && !Array.isArray(x);
 
 /** The port's media: what the node's `media` says, else what its hardware model says (models.js), else "copper". */
 export const mediaOf = (node, port) => (isObj(node?.media) && MEDIA.includes(node.media[port]) ? node.media[port] : nodeModelPorts(node).find(p => p.name === port)?.media ?? "copper");
+
+const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const NAMES = {cat5e: "Cat 5e", cat6: "Cat 6", cat6a: "Cat 6a", cat8: "Cat 8", om3: "multimode OM3", om4: "multimode OM4", os2: "single-mode OS2"};
+const MODE = {om3: "multimode", om4: "multimode", os2: "single-mode", sx: "multimode", lx: "single-mode"};
+const metresText = m => m >= 1000 ? `${m / 1000} km` : `${m} m`;
+export const speedText = bits => bits >= 1e9 ? `${bits / 1e9} Gb/s` : bits >= 1e6 ? `${bits / 1e6} Mb/s` : `${bits / 1000} kb/s`;
+
+/** Is anything about the run itself written on this cable? */
+export const hasDetail = (opts = {}) => ["rollover", "dac", "coax"].includes(opts.cable) || DETAIL_KEYS.some(k => opts[k] !== undefined);
+
+/** Why the cable settings in `opts` are not usable (messages), given the media the cable plugs into. */
+function detailErrors(opts, cable, media) {
+  const errors = [], list = a => a.map(x => `"${x}"`).join(", ");
+  const only = (key, ok, where) => { if (opts[key] !== undefined && !ok) errors.push(`${key} only applies to ${where}`); };
+  only("category", media === "copper", "a twisted pair cable");
+  only("shielded", media === "copper", "a twisted pair cable");
+  only("plenum", media !== "serial", "a network cable");
+  for (const key of ["fiber", "connector", "transceivers"]) only(key, media === "fiber" && cable !== "dac", "a fiber cable");
+  if (errors.length) return errors;
+  for (const [key, values] of [["category", CATEGORIES], ["fiber", FIBER_TYPES], ["connector", CONNECTORS]])
+    if (opts[key] !== undefined && !values.includes(opts[key])) errors.push(`${key} must be one of ${list(values)}`);
+  for (const key of ["shielded", "plenum"]) if (opts[key] !== undefined && typeof opts[key] !== "boolean") errors.push(`${key} must be true or false`);
+  const n = opts.length;
+  if (n !== undefined && !(typeof n === "number" && n > 0 && n <= MAX_LENGTH)) errors.push(`length must be a number of metres, more than 0 and at most ${MAX_LENGTH}`);
+  const t = opts.transceivers;
+  if (t !== undefined && !(Array.isArray(t) && t.length === 2 && t.every(x => x === null || TRANSCEIVERS.includes(x))))
+    errors.push(`transceivers lists one for each end of the cable: ${list(TRANSCEIVERS)} or null`);
+  return errors;
+}
+
+/** The reaches that apply to this cable, or null when no type is known. */
+function reachOf(cable, media, opts) {
+  if (cable === "dac" || media === "coax") return REACH[cable === "dac" ? "dac" : "coax"];
+  if (media === "copper") return opts.category ? REACH[opts.category] : null;
+  if (media === "fiber") return opts.fiber ? REACH[opts.fiber] : null;
+  return null;
+}
+
+/** Why this run cannot carry a link (null when it can). */
+function detailReason(a, b, cable, media, opts) {
+  const pair = `${a.ref}–${b.ref}`, refs = [a.ref, b.ref], t = opts.transceivers || [null, null];
+  if (cable === "rollover") return `${pair}: a rollover cable is for a console port (PC to router or switch); it cannot carry a network link`;
+  if (opts.connector && opts.connector !== "lc")
+    return `${pair}: an ${opts.connector.toUpperCase()} connector does not fit these ports, which take LC` + (opts.connector === "mpo" ? " (MPO is for 40 and 100 Gb/s fiber)" : "");
+  if (media === "fiber" && cable !== "dac") {
+    if (t[0] && t[1] && t[0] !== t[1]) return `${pair}: ${refs[0]} has a ${MODE[t[0]]} transceiver and ${refs[1]} a ${MODE[t[1]]} one; both ends must match`;
+    for (let i = 0; i < 2; i++) if (opts.fiber && t[i] && MODE[t[i]] !== MODE[opts.fiber])
+      return `${pair}: ${MODE[opts.fiber]} fiber is plugged into the ${MODE[t[i]]} transceiver in ${refs[i]}`;
+  }
+  if (opts.length === undefined) return null;
+  const mode = t[0] || t[1];
+  // a run of no stated type is held to the loosest limit its media has: 100 m of twisted pair; fiber as its transceivers, else single-mode
+  const reach = reachOf(cable, media, opts) ?? (media === "copper" ? REACH.cat5e : media === "fiber" ? REACH[mode === "sx" ? "om3" : "os2"] : null);
+  if (!reach) return null;
+  // the ports here run at 1 Gb/s at most; 1000BASE-LX stops at 5 km although 10GBASE-LR goes further
+  const limit = reach === REACH.os2 ? 5000 : reach[reach.length - 1][1];
+  if (opts.length <= limit) return null;
+  const what = cable === "dac" ? "twinax" : media === "coax" ? "coax" : media === "fiber" ? `${opts.fiber || mode ? MODE[opts.fiber || mode] + " " : ""}fiber` : `${NAMES[opts.category] || "twisted pair"}`;
+  return `${pair}: ${opts.length} m of ${what} is over the ${metresText(limit)} limit`;
+}
+
+/**
+ * The cable in words: {type, connector, length, best}. `best` is the fastest speed (bits/s) this kind of run can carry at this
+ * length, or null when its category or fiber type is not stated (or nothing can run).
+ */
+function factsOf(cable, media, needs, opts) {
+  const words = [];
+  if (cable === "dac") words.push("Twinax direct attach (DAC)");
+  else if (media === "coax") words.push("Coax");
+  else if (media === "serial") words.push("Serial");
+  else if (media === "fiber") words.push(opts.fiber ? `${MODE[opts.fiber][0].toUpperCase() + MODE[opts.fiber].slice(1)} fiber (${opts.fiber.toUpperCase()})` : "Fiber");
+  else {
+    words.push(`${opts.category ? NAMES[opts.category] + " t" : "T"}wisted pair`);
+    words.push(cable === "rollover" ? "rollover" : (cable === "auto" ? needs : cable) === "crossover" ? "crossover" : "straight-through");
+  }
+  if (opts.shielded) words.push("shielded");
+  if (opts.plenum) words.push("plenum");
+  const connector = cable === "dac" ? "SFP+" : media === "copper" ? "RJ-45" : media === "coax" ? "BNC" : media === "serial" ? "Serial" : (opts.connector || "lc").toUpperCase();
+  const reach = cable === "rollover" ? null : reachOf(cable, media, opts);
+  const best = reach?.find(([, m]) => opts.length === undefined || opts.length <= m)?.[0] ?? null;
+  return {type: words.join(", "), connector, length: opts.length ?? null, best};
+}
 
 /** Which copper cable two kinds of device need. */
 export const copperNeeds = (kindA, kindB) => GROUP[kindA] === GROUP[kindB] ? "crossover" : "straight";
@@ -51,10 +160,11 @@ export function analyzeCable(a, b, opts = {}) {
   const ma = mediaOf(a.node, pa), mb = mediaOf(b.node, pb);
   if (!CABLES.includes(cable)) { out.errors.push(`cable "${cable}" is not one of ${CABLES.join(", ")}`); return out; }
   if (ma === "wireless" || mb === "wireless") { out.errors.push("A wireless interface cannot take a cable"); return out; }
-  const wants = {straight: "copper", crossover: "copper", fiber: "fiber", serial: "serial"}[cable];
+  const wants = {straight: "copper", crossover: "copper", rollover: "copper", fiber: "fiber", dac: "fiber", coax: "coax", serial: "serial"}[cable];
   if (wants) {
+    const what = cable === "dac" ? "a twinax (DAC) cable needs an SFP port" : `a ${cable} cable needs a ${wants} port`;
     for (const [e, m] of [[a, ma], [b, mb]]) if (m !== wants)
-      out.errors.push(`a ${cable} cable needs a ${wants} port, but ${e.ref} is ${m}` + (wants === "copper" ? "" : ` (set "media": {"${e.ref.split(":")[1]}": "${wants}"} on ${e.ref.split(":")[0]})`));
+      out.errors.push(`${what}, but ${e.ref} is ${m}` + (wants === "copper" || cable === "dac" ? "" : ` (set "media": {"${e.ref.split(":")[1]}": "${wants}"} on ${e.ref.split(":")[0]})`));
     if (out.errors.length) return out;
     out.media = wants;
   } else {
@@ -62,12 +172,17 @@ export function analyzeCable(a, b, opts = {}) {
     out.media = ma;
   }
   if (opts.dce !== undefined && out.media !== "serial") out.errors.push(`dce only applies to a serial cable`);
+  out.errors.push(...detailErrors(opts, cable, out.media));
+  if (out.errors.length) return out;
 
   if (out.media === "copper" && (cable === "straight" || cable === "crossover")) {
     const needs = copperNeeds(a.node?.kind, b.node?.kind);
     if (cable !== needs && !autoMdixOf(a.node) && !autoMdixOf(b.node))
       out.reason = `wrong cable: ${a.ref}–${b.ref} needs ${LABEL[needs]} (${a.node?.kind} to ${b.node?.kind}); ${LABEL[cable]} used`;
   }
+
+  if (out.media !== "serial") out.reason ??= detailReason(a, b, cable, out.media, opts);
+  out.facts = factsOf(cable, out.media, copperNeeds(a.node?.kind, b.node?.kind), opts);
 
   if (out.media === "serial") {
     let dce = null, dte = null;

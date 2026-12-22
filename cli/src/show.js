@@ -522,6 +522,7 @@ export const SHOWS = {
         ...(live.operationalDuplex ? {operationalDuplex: live.operationalDuplex} : {}), ...(live.errors ? {errors: live.errors} : {}),
       });
       if (live.reason) row.reason = live.reason;
+      if (live.cable) row.cable = live.cable;
       return row;
     });
     const text = rows.map(r => [
@@ -547,6 +548,7 @@ export const SHOWS = {
       ...(r.dhcpRelayTrusted ? ["  DHCP relay information: trusted (accepts option 82 with giaddr 0.0.0.0)"] : []),
       ...(r.media && r.media !== "serial" ? [`  Port media: ${r.media}`] : []),
       ...(r.serial ? [`  Encapsulation ${r.serial.encapsulation.toUpperCase()}, ${r.serial.clockRate === null ? "no clock rate set" : `clock rate ${r.serial.clockRate} bit/s`}${r.serial.dce ? " (this end is the DCE: it supplies the clock)" : ""}`] : []),
+      ...(r.cable ? [`  Cable: ${r.cable.type}, ${r.cable.connector} connector${r.cable.length === null ? "" : `, ${r.cable.length} m`}, ${r.cable.speed ? `running at ${models.speedName(r.cable.speed)}` : "not linked"}`] : []),
       ...(r.reason ? [`  Down because: ${r.reason}`] : []),
     ].join("\n")).join("\n\n");
     return {json: values && values[0] ? rows[0] : rows, text};
