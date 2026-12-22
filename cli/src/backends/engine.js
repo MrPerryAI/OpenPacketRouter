@@ -13,10 +13,12 @@
 // vlans, spanning tree <-> stp, shutdown on a switch port <-> blocked, shutdown elsewhere (SVI, port-channel, router/host interface) <-> shutdown, description <-> descriptions, shaping <-> the cable's shape/shapeBack,
 // helper addresses <-> services.dhcpRelay, DNS / DHCP pools / TCP echo <-> services.*.
 
-import {dtp, addr6, spec as specMod, models, management as wire, dhcp as dhcpMod, logbus as logMod, cdp as cdpMod, pdu as pduMod, files, tftp, apps, deviceClock, ftp, duplex as duplexMod, socketsMod} from "../engine-modules.js";
+import {dtp, addr6, spec as specMod, models, management as wire, dhcp as dhcpMod, logbus as logMod, cdp as cdpMod, pdu as pduMod, files, tftp, apps, deviceClock, ftp, duplex as duplexMod, socketsMod, gre as greMod} from "../engine-modules.js";
 const {validateSpec, loadSpec, ACTIONS, applySpec} = specMod;   // (applySpec: engine/src/live.js, re-exported by spec.js so a bundler needs no extra module)
 const {parseCidr6, intToIp6, ip6ToInt, inSubnet6} = addr6;
 import {createSession} from "../session.js";
+import {TUNNEL} from "../tunnel.js";
+import {loadCrypto, cryptoSpec} from "../ipsec.js";
 import {runningConfig} from "../render.js";
 import {publicConfig} from "../management.js";
 import {dot1xFromSpec, dot1xToSpec} from "../dot1x.js";
@@ -167,6 +169,8 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
   for (const [p, settings] of Object.entries(n.ethernet || {})) M.iface(m, p)["openpacketrouter:ethernet"] = {...settings};
   for (const [p, text] of Object.entries(n.descriptions || {})) M.iface(m, p).config.description = text;
   for (const p of n.shutdown || []) M.iface(m, p).config.enabled = false;   // an SVI, a port-channel, a router or host interface (a switch's ports: blocked, below)
+  for (const [p, t] of Object.entries(n.tunnels || {})) M.iface(m, p)[TUNNEL] = clone(t);
+  loadCrypto(m, n.crypto);
   if (n.dad) M.services(m).dad = true;
   for (const [name, address] of Object.entries(n.ifaces6 || {})) {
     const ifc = M.iface(m, name), c = parseCidr6(address);
@@ -397,7 +401,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const old = out.nodes[i], name = M.hostname(m);
   const n = {name: device, kind: old.kind};
   if (name !== device) n.hostname = name;
-  for (const [k, v] of Object.entries(old)) if (!["name", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter", "tunnels", "crypto"].includes(k)) n[k] = v;
   if (Object.keys(m[managementKey] || {}).length) n.management = clone(m[managementKey]);
   dot1xToSpec(m, n);
   if (Object.hasOwn(m, startupKey)) n.startupConfig = clone(m[startupKey]);
@@ -412,6 +416,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const shut = Object.entries(ifs).filter(([p, i]) => i.config.enabled === false && (old.kind !== "switch" || !isPhysical(p))).map(([p]) => p);
   if (shut.length) n.shutdown = shut;
   cdpToSpec(m, n, old);
+  if (cryptoSpec(m)) n.crypto = cryptoSpec(m);
   for (const key of ["wlan", "wifi", "range", "pos", "wlc", "controller", "powerAdapter"]) if (M.services(m)[key] !== undefined) n[key] = clone(M.services(m)[key]);
 
   const ifaces6 = {};
@@ -537,6 +542,10 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
       if (M.switchedVlan(ifc, false)?.["interface-mode"]) throw new Error(`${p}: switchport settings are for switches`);
     }
     // a cabled interface that lost its address stays in the spec with no address (null)
+    for (const [p, ifc] of Object.entries(ifs)) if (ifc[TUNNEL]) {   // a tunnel is an interface with no cable: listed with its address or without one
+      ifaces[p] ??= null;
+      (n.tunnels ||= {})[p] = clone(ifc[TUNNEL]);
+    }
     for (const p of Object.keys(old.ifaces || {})) if (!(p in ifaces) && linkIndex(spec, device, p) >= 0) ifaces[p] = null;
     if (!n.model && old.wlan && !n.wlan && linkIndex(spec, device, "Ethernet0") >= 0) ifaces.Ethernet0 ??= null;
     if (Object.keys(ifaces).length) n.ifaces = ifaces;
@@ -625,6 +634,7 @@ export function convergeTime(spec) {
   if ((spec.nodes || []).some(n => cdpMod.cdpConfig(n, !!n.model))) t = Math.max(t, 3);   // the first CDP frame leaves 1 s after start
   if ((spec.nodes || []).some(n => n.kind === "switch" && (models.defaultSwitchportMode(n) || Object.values(n.vlans || {}).some(c => c.mode && !c.nonegotiate)))) t = Math.max(t, 6);   // DTP: four frames a second apart settle a negotiation
   // RIP learns routes over a few update periods
+  for (const n of spec.nodes || []) for (const tunnel of Object.values(n.tunnels || {})) t = Math.max(t, 2, tunnel.keepalive ? tunnel.keepalive.seconds * (tunnel.keepalive.retries + 1) + 2 : 0);   // a dead far end shows after the unanswered keepalives
   for (const n of spec.nodes || []) if (n.rip) t = Math.max(t, 3 * (n.rip.timers?.update ?? 30));
   for (const n of spec.nodes || []) if (n.ripng) t = Math.max(t, 3 * (n.ripng.timers?.update ?? 30));
   // BGP: sessions open 1 s after start (a little later for each router) and exchange tables at once
@@ -658,8 +668,11 @@ function routesOf(n) {
     ...(r.metric !== undefined ? {metric: r.metric} : {}),
     ...(r.protocol === "static" && r.distance !== 1 ? {distance: r.distance} : {})}));
 }
+/** What a tunnel interface is doing (engine/src/gre.js). */
+const tunnelState = (n, i) => ({protocol: i.tunnel.up ? "up" : "down", ...(i.tunnel.up ? {} : {reason: i.tunnel.reason}), ...i.tunnel.cfg,
+  address: n.tunnels.sourceAddress(i.tunnel.cfg), mtu: greMod.tunnelMtu(i.tunnel.cfg)});
 function ethernetState(i) {
-  if (i.serial || i.parent || i.svi || i.channel || i.link?.media === "serial") return {};
+  if (i.serial || i.parent || i.svi || i.channel || i.tunnel || i.link?.media === "serial") return {};
   return {speed: i.ethernet?.speed ?? "auto", duplex: i.ethernet?.duplex ?? "auto",
     ...(i.link?.up !== false && i.link?.ethernetSpeed ? {
       operationalSpeed: i.link.ethernetSpeed,
@@ -759,13 +772,14 @@ export function stateOf(net, device, spec, baseline = new Map()) {
     nameServers: n.nameServers().map(address => ({address, source: address === n.nameServer ? "configured" : "dhcp"})),
     dhcpBindings: dhcpMod.dhcpBindings(n), dhcpPools: dhcpMod.dhcpPoolInfo(n),
     interfaces: Object.values(n.ifaces).map(i => ({name: i.name, address: i.ip ? `${i.ip}/${i.prefix}` : null, dhcp: !!i.dhcp, ...(i.dhcp ? {lease: clients.find(c => c.iface === i.name) ?? null} : {}), mac: i.mac, ...portInfo(i.name), ...frames(i),
-      status: i.adminDown || (i.parent && n.ifaces[i.parent]?.adminDown) ? "admin-down" : i.parent || i.media === "wireless" ? (n.linkUp(i) ? "up" : "down") : !i.link ? "down" : i.link.reason ? "down" : i.link.up === false ? "down" : "up",   // a subinterface follows its parent's cable
-      ...(i.link && i.link.reason ? {reason: i.link.reason} : {}), ...ethernetState(i),
+      status: i.adminDown || (i.parent && n.ifaces[i.parent]?.adminDown) ? "admin-down" : i.tunnel ? (i.tunnel.up ? "up" : "down") : i.parent || i.media === "wireless" ? (n.linkUp(i) ? "up" : "down") : !i.link ? "down" : i.link.reason ? "down" : i.link.up === false ? "down" : "up",   // a subinterface follows its parent's cable
+      ...(i.link && i.link.reason ? {reason: i.link.reason} : {}), ...ethernetState(i), ...(i.tunnel ? {tunnel: tunnelState(n, i)} : {}),
       ...(i.serial ? {media: "serial", serial: {line: i.link && (i.link.up !== false || i.link.reason) ? "up" : "down", protocol: i.link && i.link.up !== false ? "up" : "down", encapsulation: i.serial.encap, clockRate: i.serial.clockRate, dce: !!i.serial.dce}} : {})})),
     routes,
     arp: [...n.arp].map(([ip, e]) => ({ip, mac: e.mac, interface: e.iface})),
     ...(n.acl ? {aclCounters: n.acl.counters()} : {}),
     ...(n.firewall ? {firewall: {...n.firewall.describe(), sessions: n.firewall.sessions(), ids: n.firewall.alertState()}} : {}),
+    ...(n.ipsec?.enabled ? {crypto: {isakmp: n.ipsec.isakmpSas(), ikev2: n.ipsec.ikev2Sas(), ipsec: n.ipsec.ipsecSas()}} : {}),
     ...(n.nat ? {nat: {translations: n.nat.translations(), hits: n.nat.hits, misses: n.nat.misses, pools: n.nat.poolStats()}} : {}),
     ...routingState(n),
     ...(n.cdp ? {cdp: n.cdp.describe()} : {}),
@@ -793,7 +807,7 @@ export function shutdownLinks(spec) {
 const plain = (message, device) => message
   .replace(/^node "([^"]*)": /, (_, name) => name === device ? "" : `${name}: `)
   .replace(/a switch needs a Layer 3 interface before it can have \w+/, "give a VLAN interface (interface vlan 1) or a routed port an address first")
-  .replace(/ \((?:ifaces6)\)/g, "").replace(/remove its ifaces6 entry/, "remove its IPv6 address");
+  .replace(/ \((?:ifaces6)\)/g, "").replace(/remove its (?:ifaces6|linkLocal6) entry/, "remove its IPv6 address");
 
 export function engineBackend(init, opts = {}) {
   const hosted = typeof init === "object" && typeof init.spec === "function";
@@ -1230,6 +1244,12 @@ export function engineBackend(init, opts = {}) {
       if (what === "acl") { const a = stack.acl; if (arg !== undefined && !a?.lists[arg]) throw new Error(`No access list named ${arg}`); return a ? a.clearCounters(arg) : 0; }
       if (what === "firewall") { if (!n.firewall) throw new Error("This device is not a firewall"); return n.firewall.clearSessions(); }
       if (what === "ids") { if (!n.firewall) throw new Error("This device is not a firewall"); return n.firewall.clearAlerts(); }
+      if (what.startsWith("crypto-")) {
+        if (!n.ipsec) throw new Error("Only a router has IPsec");
+        const k = what === "crypto-sa" ? n.ipsec.clearSas(arg) : what === "crypto-counters" ? (n.ipsec.clearCounters(), 1) : n.ipsec.clearIke(what === "crypto-ikev2" ? 2 : 1);
+        running.run(running.time + 1);   // the peer hears that they are gone
+        return k;
+      }
       if (what === "nat") { if (!n.nat) throw new Error("NAT is not configured on this device"); const k = n.nat.table().length; n.nat.clear(); return k; }
       if (what === "counters") {   // the counters are the network's (the peer's "received" is this device's "sent"): remember where they stood instead of changing them
         for (const i of Object.values(n.ifaces)) delete i.errors;   // collisions and frame errors are this port's own

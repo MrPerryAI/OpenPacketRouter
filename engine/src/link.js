@@ -10,6 +10,7 @@
 // Like the kernel, every frame is first offered to the queue (dropped if backlog + len > limit), then the
 // queue is drained in order while the bucket has tokens for the head frame; otherwise a timer fires when it
 // will. Tokens are kept as time (seconds of transmission at `rate`), capped at burst/rate.
+import {espLength} from "./ipsec.js";
 
 // Non-IP protocols. Linux hands the qdisc an skb of Ethernet header + (802.3 LLC for spanning tree) + PDU, no FCS.
 // Every frame type that can be on a cable has an entry here (test/link.test.js checks the sources against it).
@@ -54,7 +55,10 @@ export function frameBytes(f) { return Object.hasOwn(SIZES, f.type) ? SIZES[f.ty
 
 function ipv4Bytes(f) {
   const tag = tagOf(f), p = f.ip;
+  if (p.frag) return 14 + tag + 20 + p.frag.bytes;          // one IPv4 fragment
   let l4;
+  if (p.proto === "gre") return 14 + tag + 20 + 4 + (p.gre.key !== undefined ? 4 : 0) + (p.gre.inner ? frameBytes({type: "ipv4", ip: p.gre.inner}) - 14 : 0);   // GRE header, then the packet it carries (a keepalive's reply carries none)
+  if (p.proto === "esp") return 14 + tag + 20 + espLength(p.esp);
   if (p.proto === "ospf") return 14 + tag + 20 + p.ospf.size;
   if (p.proto === "eigrp") return 14 + tag + 20 + 20 + 28 * (p.eigrp.entries?.length ?? 0);   // 20-byte EIGRP header, about 28 bytes per route
   if (p.proto === "tcp") return 14 + tag + 20 + (p.tcp.flags === "S" || p.tcp.flags === "SA" ? 40 : p.tcp.flags[0] === "R" ? 20 : 32) + (p.tcp.len || 0);   // Linux options: SYNs 40 bytes, resets none, the rest timestamps

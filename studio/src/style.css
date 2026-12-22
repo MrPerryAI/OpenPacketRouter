@@ -13,7 +13,7 @@
   --pkt-ap-join: #0e7490; --pkt-radius: #216079; --pkt-tacacs: #8a3b12;
   --pkt-802-11: #0e7490;
   --pkt-http: #15803d; --pkt-bpdu: #64748b; --pkt-lacp: #0d9488; --pkt-rip: #b45309; --pkt-ripng: #92400e; --pkt-ospf: #4f46e5; --pkt-ospf6: #4338ca; --pkt-bgp: #7e22ce; --pkt-eigrp: #0f766e; --pkt-lldp: #65a30d; --pkt-cdp: #0e7490; --pkt-dtp: #a21caf; --pkt-eapol: #be185d;
-  --pkt-icmp6: #1d4ed8; --pkt-ndp: #c2410c; --pkt-ra: #be123c; --pkt-vrrp: #be185d; --pkt-hsrp: #0369a1;
+  --pkt-icmp6: #1d4ed8; --pkt-ndp: #c2410c; --pkt-ra: #be123c; --pkt-vrrp: #be185d; --pkt-hsrp: #0369a1; --pkt-gre: #9f580a; --pkt-ike: #6d4c41; --pkt-esp: #475569;
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--opr-ink); background: var(--opr-page);
 }
 * { box-sizing: border-box; }

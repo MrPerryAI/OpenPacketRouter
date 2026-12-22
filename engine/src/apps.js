@@ -4,7 +4,7 @@
 import {deviceOffset, ntpTime} from "./device-clock.js";
 import {ICMP6, errName6} from "./ipv6.js";
 import {intToIp6, ip6ToInt, isIp6} from "./addr6.js";
-const ICMP_ERR = {11: "time exceeded", 3: {0: "net unreachable", 1: "host unreachable", 2: "protocol unreachable", 3: "port unreachable", 13: "administratively prohibited"}};
+const ICMP_ERR = {11: "time exceeded", 3: {0: "net unreachable", 1: "host unreachable", 2: "protocol unreachable", 3: "port unreachable", 4: "fragmentation needed", 13: "administratively prohibited"}};
 const errName = i => i.type === 11 ? ICMP_ERR[11] : (ICMP_ERR[3][i.code] || "unreachable");
 
 /** The IP stack of a device: a Layer 3 switch's lives in `l3` (its SVIs); routers and hosts are their own. */
@@ -29,11 +29,11 @@ export function await_(net, srcName, send, match, timeout, later = null) {
 
 /** One echo request and its answer. Options: ttl, timeout (s), `size` (payload bytes, default 16: it only changes how many bytes the frames occupy on the cables, so shaping
  *  sees it; there is no MTU or fragmentation) and `source` (an IPv4 address of this device to send from; the reply comes back to it). */
-export function ping(net, src, dst, {ttl = 64, timeout = 2, size, source, later = null} = {}) {
+export function ping(net, src, dst, {ttl = 64, timeout = 2, size, source, df, later = null} = {}) {
   if (dst.includes(":")) return ping6(net, src, dst, {ttl, timeout, size, later});
   if (source !== undefined && !stackOf(net, src).owns(source)) return {ok: false, error: `${source} is not an address of ${src}`};
   const id = net._pingId = ((net._pingId || 0) + 1) & 0xffff;
-  const r = await_(net, src, n => n.sendIp({dst, ttl, proto: "icmp", ...(source !== undefined ? {src: source} : {}), icmp: {type: 8, code: 0, id, seq: 1, ...(size !== undefined ? {size} : {})}}), p => {
+  const r = await_(net, src, n => n.sendIp({dst, ttl, proto: "icmp", ...(source !== undefined ? {src: source} : {}), ...(df ? {df: true} : {}), icmp: {type: 8, code: 0, id, seq: 1, ...(size !== undefined ? {size} : {})}}), p => {
     if (p.proto !== "icmp") return null;
     if (p.icmp.type === 0 && p.icmp.id === id) return {ok: true, from: p.src};
     if ((p.icmp.type === 3 || p.icmp.type === 11) && p.icmp.orig && p.icmp.orig.id === id) return {ok: false, from: p.src, error: errName(p.icmp)};

@@ -56,6 +56,8 @@ export const portNames = (spec, name) => {
     ...Object.keys(isObj(n.channels) ? n.channels : {})])];
 };
 const resolvePort = (spec, name, word) => {
+  const tunnel = nodeOf(spec, name)?.kind === "router" && /^tunnel ?(\d{1,10})$/i.exec(String(word).trim());   // so is a tunnel
+  if (tunnel) return `Tunnel${+tunnel[1]}`;
   const vlan = nodeOf(spec, name)?.kind === "switch" && /^vlan ?(\d{1,4})$/i.exec(String(word).trim());   // a VLAN interface is there once someone creates it
   return vlan && +vlan[1] >= 1 && +vlan[1] <= 4094 ? `vlan${+vlan[1]}` : models.resolvePortName(portNames(spec, name), word);
 };

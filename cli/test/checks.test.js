@@ -328,3 +328,10 @@ test("a line under router ospf counts whatever process number was chosen", () =>
     assert.equal(runPracticeChecks(spec, {})[0].status, "done", String(processId));
   }
 });
+
+test("a tunnel that does not exist yet is not done; it is not a broken check", () => {
+  const spec = {version: 1, nodes: [{name: "R1", kind: "router", ifaces: {g0: "10.0.0.1/24"}}], links: []};
+  for (const port of ["Tunnel0", "tunnel 0", "TUNNEL0"]) assert.equal(one({type: "address", text: "x", device: "R1", port, address: "172.16.0.1/30"}, spec).status, "no", port);
+  const built = {...spec, nodes: [{...spec.nodes[0], ifaces: {g0: "10.0.0.1/24", Tunnel0: "172.16.0.1/30"}, tunnels: {Tunnel0: {source: "g0", destination: "10.0.0.2"}}}]};
+  done({type: "address", text: "x", device: "R1", port: "tunnel 0", address: "172.16.0.1/30"}, built);
+});

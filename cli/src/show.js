@@ -1,6 +1,8 @@
 // Show handlers. Each returns {text, json}: `| json` prints json, so every show command has a JSON form by
 // construction. ctx: {model, kind, ports, device, backend, state()}.
 
+import {IPSEC_SHOWS} from "./ipsec.js";
+import {tunnelText} from "./tunnel.js";
 import {WIRELESS_SHOWS} from "./wireless.js";
 import * as M from "./model.js";
 import {runningConfig, ruleText, ruleText6} from "./render.js";
@@ -50,7 +52,7 @@ function interfaceStates(ctx) {
     const up = !shut && l.status === "up" ? "up" : "down";
     const addresses = M.addressesOf(ifc || {}).map(a => `${a.ip}/${a.prefixLength}`);
     if (!addresses.length && l.address) addresses.push(l.address);
-    return {interface: p, status: shut ? "administratively down" : up, protocol: up, description: ifc?.config.description ?? "", addresses};
+    return {interface: p, status: shut ? "administratively down" : l.tunnel ? "up" : up, protocol: up, description: ifc?.config.description ?? "", addresses};
   });
 }
 
@@ -66,7 +68,14 @@ function gatewayRows(row, a) {
   return [row("Default gateway ", first), ...rest.map(g => `${" ".repeat(21)}${g}`)];
 }
 
+/** Where an access list is applied as a filter, and what else chooses traffic with it. */
+function listUse(l) {
+  const use = [...(l.applied.length ? [`applied ${l.applied.map(a => `${a.direction} on ${a.interface}`).join(", ")}`] : []), ...(l.usedBy ? [`used by ${l.usedBy.join(" and ")}`] : [])];
+  return ` (${use.join("; ") || "not applied"})`;
+}
+
 export const SHOWS = {
+  ...IPSEC_SHOWS,
   "show.dhcp6": ctx => {
     const rows = ctx.state().dhcp6 || [];
     const phases = {waiting: "Waiting for a router advertisement", solicit: "Looking for a server", request: "Requesting an address",
@@ -222,6 +231,7 @@ export const SHOWS = {
       const row = {name: p, address, method, admin, link: live.status ? (live.status === "up" ? "up" : "down") : "unknown"};
       // a serial port has a line protocol of its own (cable.js, teaching model); a link that is down from its cable says why
       if (live.serial) { row.line = live.serial.line; row.protocol = live.serial.protocol; row.link = live.serial.line; }
+      if (live.tunnel) { row.line = "up"; row.protocol = live.tunnel.protocol; row.link = "up"; }
       if (live.reason) row.reason = live.reason;
       return row;
     });
@@ -458,12 +468,16 @@ export const SHOWS = {
     for (const [ifn, ifc] of Object.entries(M.interfaces(ctx.model))) for (const d of ["in", "out"]) {
       const n = ifc["openpacketrouter:acl"]?.[d]; if (n) (applied[n] ||= []).push({interface: ifn, direction: d});
     }
+    // lists that choose traffic for something else than a filter
+    const node = ctx.backend.spec().nodes.find(n => n.name === ctx.device) || {}, usedBy = {};
+    for (const [name, map] of Object.entries(node.crypto?.maps || {})) for (const [seq, e] of Object.entries(map)) if (e.acl) (usedBy[e.acl] ||= []).push(`crypto map ${name} ${seq}`);
+    for (const x of new Set([node.nat?.overload?.acl, ...(node.nat?.dynamic || []).map(d => d.acl)])) if (x) (usedBy[x] ||= []).push("NAT");
     const counts = (ctx.state() || {}).aclCounters || {}, live = (ctx.state() || {}).aclCounters !== undefined;
     const lists = Object.entries(acl ? acl.lists : {}).filter(([n]) => !only || n === only).map(([name, rules]) => {
       const seqs = aclMod.effectiveSeqs(rules) || rules.map((r, i) => (i + 1) * 10), matches = new Map((counts[name] || []).map(c => [c.seq, c.matches]));
-      return {name, applied: applied[name] || [], implicitDeny: true, rules: rules.map((r, i) => ({number: i + 1, seq: seqs[i], ...r, ...(r.remark === undefined && live ? {matches: matches.get(seqs[i]) ?? 0} : {}), text: /^\d+$/.test(name) ? numberedRuleText(name, r) : ruleText(r)}))};
+      return {name, applied: applied[name] || [], ...(usedBy[name] ? {usedBy: usedBy[name]} : {}), implicitDeny: true, rules: rules.map((r, i) => ({number: i + 1, seq: seqs[i], ...r, ...(r.remark === undefined && live ? {matches: matches.get(seqs[i]) ?? 0} : {}), text: /^\d+$/.test(name) ? numberedRuleText(name, r) : ruleText(r)}))};
     });
-    const text = lists.length ? lists.map(l => [`Access list ${l.name}${l.applied.length ? ` (applied ${l.applied.map(a => `${a.direction} on ${a.interface}`).join(", ")})` : " (not applied)"}`,
+    const text = lists.length ? lists.map(l => [`Access list ${l.name}${listUse(l)}`,
       ...l.rules.map(r => `  ${r.seq}  ${r.text}${r.matches ? ` (${r.matches} match${r.matches === 1 ? "" : "es"})` : ""}`), "  (implicit deny: anything else is dropped)"].join("\n")).join("\n\n") : "No access lists";
     return {json: {accessLists: lists}, text};
   },
@@ -527,7 +541,8 @@ export const SHOWS = {
           clockRate: ifc?.["openpacketrouter:clock-rate"] ?? ser.clockRate ?? null, dce: ser.dce ?? false};
         row.link = row.serial.line;
       }
-      if (!row.serial && !sub && !svi && !M.isLagName(p)) Object.assign(row, {
+      if (live.tunnel) row.tunnel = live.tunnel;
+      if (!row.serial && !row.tunnel && !sub && !svi && !M.isLagName(p)) Object.assign(row, {
         speed: live.speed ?? ifc?.["openpacketrouter:ethernet"]?.speed ?? "auto",
         duplex: live.duplex ?? ifc?.["openpacketrouter:ethernet"]?.duplex ?? "auto",
         ...(live.operationalSpeed !== undefined ? {operationalSpeed: live.operationalSpeed, duplexMismatch: live.duplexMismatch} : {}),
@@ -536,7 +551,7 @@ export const SHOWS = {
       if (live.reason) row.reason = live.reason;
       return row;
     });
-    const text = rows.map(r => [
+    const text = rows.map(r => r.tunnel ? tunnelText(r) : [
       `${r.name} is ${r.admin === "down" ? "administratively down" : r.link}${r.serial && r.admin !== "down" ? `, line protocol is ${r.serial.protocol}` : ""}${r.description ? `, ${r.description}` : ""}`,
       ...(r.serial ? [`  Serial line, point-to-point: no MAC address, no ARP`] : []),
       ...(r.speed !== undefined ? [`  Speed ${r.speed === "auto" ? "auto" : r.speed + " Mb/s"}, duplex ${r.duplex}${r.operationalSpeed ? ", link rate " + r.operationalSpeed + " Mb/s" : ""}`] : []),
