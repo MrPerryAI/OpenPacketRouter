@@ -57,7 +57,7 @@ if (render) {
 }
 
 // Only a person at a terminal gets paging (terminal length defaults to 24 there); scripts and -c runs are never paged.
-const session = createSession(backend, device, {interactive: !cmds.length && !!process.stdin.isTTY});
+const session = createSession(backend, device, {console: true, interactive: !cmds.length && !!process.stdin.isTTY});
 
 async function batch(lines) {
   const results = [];

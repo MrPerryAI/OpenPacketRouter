@@ -91,3 +91,12 @@ test("Linux, FRR and OpenWrt output is the same with or without power settings",
   ok(console_(b, "SW"), "configure terminal", "interface fa0/1", "power inline never", "end");
   assert.deepEqual([linuxCommands, frrConfig, uciCommands].map(f => f(b.getConfig("SW"), {kind: "switch", ports: b.ports("SW")})), before);
 });
+
+test("the console of a device with no power is dead; its settings can still be prepared, and power brings it back", () => {
+  const b = engineBackend(spec()), typed = createSession(b, "AP4", {mode: "priv", console: true});
+  assert.equal(typed.exec("show running-config").output, "% AP4 has no power.");
+  ok(console_(b, "AP4"), "configure terminal", "hostname LOBBY", "end");
+  ok(console_(b, "SW"), "configure terminal", "interface fa0/2", "power inline never", "end");
+  const net = b.network(); net.run(net.time + 10);
+  assert.match(typed.exec("show running-config").output, /hostname LOBBY/);
+});

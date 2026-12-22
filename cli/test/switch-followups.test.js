@@ -81,3 +81,14 @@ test("OSPFv3 runs on interfaces that only have a link-local address, and no ipv6
   assert.equal(run(r, "interface g0", "no ipv6 ospf 1 area 0", "no ipv6 address"), "");
   assert.equal(node("R1").linkLocal6, undefined);
 });
+
+test("ip ospf settings on an interface without an address wait for one, and network commands keep working", () => {
+  const {on, node} = rig([{name: "R1", kind: "router", model: "R2", ifaces: {"GigabitEthernet0/0": "10.0.0.1/24"}}, {name: "H", kind: "host", ifaces: {e: "10.0.0.2/24"}}], [["R1:GigabitEthernet0/0", "H:e"]]);
+  const r = on("R1");
+  assert.equal(run(r, "router ospf 1", "network 10.0.0.0/24 area 0", "exit", "interface g0/1", "ip ospf cost 5"), "");
+  assert.equal(run(r, "exit", "router ospf 1", "network 10.1.0.0/24 area 0"), "");
+  assert.match(run(r, "do show running-config"), /ip ospf cost 5/);
+  assert.equal(run(r, "exit", "interface g0/1", "ip address 10.1.0.1 255.255.255.0"), "");
+  assert.deepEqual(node("R1").ospf.interfaces["GigabitEthernet0/1"], {cost: 5});
+  assert.equal(node("R1").ospfInterfaces, undefined);
+});

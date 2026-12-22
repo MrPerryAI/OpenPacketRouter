@@ -115,7 +115,7 @@ const tableFor = defs => { if (!compiled.has(defs)) compiled.set(defs, compile(d
 
 const registries = new WeakMap();
 
-export function createSession(backend, device, {definitions = DEFINITIONS, mode = "user", authenticate = mode === "user", interactive = false, configurationFile = false} = {}) {
+export function createSession(backend, device, {definitions = DEFINITIONS, mode = "user", authenticate = mode === "user", interactive = false, configurationFile = false, console = false} = {}) {
   const table = tableFor(definitions), now = backend.now || Date.now;
   if (!registries.has(backend)) registries.set(backend, new Set());
   const registry = registries.get(backend);
@@ -702,6 +702,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     if (running) return {output: "", changed: null, busy: true};   // a ping or traceroute is running: like a real router's console, the line is not taken (nothing is run, echoed or put in the history)
     const raw = String(input ?? ""), text = raw.trim();
     s.lastInput = now();
+    if (console && backend.unpowered?.(s.device)) return {output: `% ${s.device} has no power.`, changed: null};
     if (s.auth) {
       try { return respond(raw); } catch (e) { return {output: `% ${e.message}`, changed: null}; }
     }

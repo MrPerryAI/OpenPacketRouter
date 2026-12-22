@@ -909,7 +909,7 @@ subscribe(() => {
   });
   set({deviceWindows: windows});
 });
-export const deviceCli = name => createSession(backend, name);
+export const deviceCli = (name, options) => createSession(backend, name, options);
 /** Event and debug messages go to the console log as they happen. The console's input line is separate from its log, so a message never lands in the middle of what is being typed (what `logging synchronous` does on a terminal). */
 function listenConsole(c) { c.cli.onMessage(m => { c.log += m.text + "\n"; touch(); }); }
 export function runApplication(name, action) {
@@ -996,7 +996,7 @@ function armConsoleIdle(c) {
 function greet(c) { if (c.cli.greeting) c.log += c.cli.greeting + "\n"; }
 export function windowConsole(name) {
   if (!state.sessions.has(name)) {
-    const c = {cli: deviceCli(name), log: "", at: 0};
+    const c = {cli: deviceCli(name, {console: true}), log: "", at: 0};
     listenConsole(c);
     greet(c);
     state.sessions.set(name, c);
@@ -1041,7 +1041,7 @@ export const consolePrompt = c => c ? (c.more ? " --More-- " : c.cli.prompt()) :
 export function consoleEnter(line, name = state.console) {
   const c = state.sessions.get(name); if (!c) return;
   if (c.cli.closed) {
-    c.cli = deviceCli(name); listenConsole(c);
+    c.cli = deviceCli(name, {console: true}); listenConsole(c);
     greet(c); armConsoleIdle(c); touch();
     return;
   }

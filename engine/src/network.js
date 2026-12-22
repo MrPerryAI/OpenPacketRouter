@@ -806,8 +806,9 @@ export class Network {
         if (!!l.held === held) continue;
         l.held = held;
         if (!held) l.pulled = false;
-        if (notify) this._setLink(`${l.a.node.name}:${l.a.name}`, !held);
-        else if (held) { l.requestedUp = false; l.up = false; } else { l.requestedUp = true; l.up = !l.reason; }
+        const down = held || [l.a, l.b].some(e => e.node.errdisabled && [...e.node.errdisabled.keys()].some(p => e.node._cables(p).includes(e.name)));   // an err-disabled port stays down
+        if (notify) this._setLink(`${l.a.node.name}:${l.a.name}`, !down);
+        else if (down) { l.requestedUp = false; l.up = false; } else { l.requestedUp = true; l.up = !l.reason; }
       }
       if (this.power.kill() || booted) this.wireless.sync(this.spec);
     } while (this.again);

@@ -1413,6 +1413,7 @@ Sign-ins checked by a RADIUS or TACACS+ server: method lists, servers, accountin
 |---|---|---|---|
 | `aaa authentication login NAME METHOD` | config | routers, switches | Authentication, authorization and accounting. With `authentication`: How sign-ins are checked; `login`: Signing in. |
 | `no aaa authentication login NAME` | config | routers, switches | Undo a setting. With `aaa`: Authentication, authorization and accounting; `authentication`: How sign-ins are checked; `login`: Signing in. |
+| `no aaa authentication login NAME METHOD` | config | routers, switches | Undo a setting. With `aaa`: Authentication, authorization and accounting; `authentication`: How sign-ins are checked; `login`: Signing in |
 | `aaa authentication enable default METHOD` | config | routers, switches | Authentication, authorization and accounting. With `authentication`: How sign-ins are checked; `enable`: Privileged mode; `default`: The list used when no other is named. |
 | `no aaa authentication enable default` | config | routers, switches | Undo a setting. With `aaa`: Authentication, authorization and accounting; `authentication`: How sign-ins are checked; `enable`: Privileged mode; `default`: The list used when no other is named. |
 | `aaa authorization exec NAME METHOD` | config | routers, switches | Authentication, authorization and accounting. With `authorization`: What a signed-in user may do; `exec`: Command line sessions. |

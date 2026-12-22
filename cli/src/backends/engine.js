@@ -255,7 +255,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
       for (const r of n.ospf.ranges || []) o["openpacketrouter:ranges"].push({...r});
       for (const p of n.ospf.passive || []) M.ospfIf(m, p).config.passive = true;
     }
-    for (const [p, c] of Object.entries((n.ospf ? n.ospf.interfaces : n.ospfInterfaces) || {})) {
+    for (const [p, c] of Object.entries({...n.ospfInterfaces, ...n.ospf?.interfaces})) {
       const e = M.ospfSettings(m, p), t = e.timers.config;
       if (c.type) e.config["network-type"] = c.type === "point-to-point" ? "POINT_TO_POINT_NETWORK" : "BROADCAST_NETWORK";
       if (c.cost !== undefined) e.config.metric = c.cost;
@@ -538,7 +538,10 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
       if (pas.length) sp.passive = pas;
       if (o["openpacketrouter:ranges"]?.length) sp.ranges = o["openpacketrouter:ranges"].map(r => ({...r}));
       if (o["openpacketrouter:redistribute"]?.length) sp.redistribute = o["openpacketrouter:redistribute"].map(r => ({...r}));
-      if (Object.keys(ifc).length) sp.interfaces = ifc;
+      // a setting on an interface that has no address yet waits until it has one
+      const [ready, waiting] = [true, false].map(on => Object.fromEntries(Object.entries(ifc).filter(([p]) => p in (n.ifaces || {}) === on)));
+      if (Object.keys(ready).length) sp.interfaces = ready;
+      if (Object.keys(waiting).length) n.ospfInterfaces = waiting;
       n.ospf = sp;
     } else {   // `ip ospf ...` with no process to use it yet
       const waiting = ospfIfSpec(M.ospfInterfaces(m));
@@ -1123,6 +1126,8 @@ export function engineBackend(init, opts = {}) {
       { const sw = net?.nodes.get(device); if (sw?.errdisabled?.size || sw?.portSec?.size) network(); }
       return [];
     },
+    /** Is this a phone or access point that gets no power (engine/src/poe.js)? Its console is dead; its settings can still be edited. */
+    unpowered(device) { return !!network()?.nodes.get(device)?.unpowered; },
     state(device) {
       if (o.state) return o.state(device);
       const running = network();

@@ -185,3 +185,13 @@ test("a settled network rebuilt from the same spec gives the same power decision
   const s = spec(["phone", "ap", "ap", "ap", "ap", "phone"]);
   assert.deepEqual(build(s).power.describe("SW"), build(clone(s)).power.describe("SW"));
 });
+
+test("an err-disabled port stays down when its cable is plugged in again", () => {
+  const net = Network.fromSpec({version: 1, nodes: [{name: "SW", kind: "switch"}, {name: "H", kind: "host", ifaces: {e: "10.0.0.1/24"}}], links: [["H:e", "SW:p1"]]});
+  net._start(); net.run(5);
+  net.node("SW").errdisable("p1", "psecure-violation");
+  net.syncAdmin(new Set([0]), true); net.syncAdmin(new Set(), true); net.run(net.time + 5);
+  assert.equal(net.links[0].up, false);
+  net.node("SW").errdisableRecover("p1"); net.run(net.time + 5);
+  assert.equal(net.links[0].up, true);
+});

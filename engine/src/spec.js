@@ -242,7 +242,7 @@ function checkIpv6(n, p, err) {
 
 const OSPF_IF_KEYS = {type: v => ["broadcast", "point-to-point"].includes(v), priority: v => Number.isInteger(v) && v >= 0 && v <= 255,
   cost: v => Number.isInteger(v) && v >= 1 && v <= 65535, hello: v => Number.isInteger(v) && v >= 1, dead: v => Number.isInteger(v) && v >= 1, retransmit: v => Number.isInteger(v) && v >= 1};
-/** ospfInterfaces: `ip ospf` settings typed while the router runs no OSPF. They are kept and nothing uses them. */
+/** ospfInterfaces: `ip ospf` settings typed while the router runs no OSPF, or on an interface with no address yet. They are kept and nothing uses them. */
 function checkOspfWaiting(n, p, err) {
   if (!isObj(n.ospfInterfaces) || !Object.values(n.ospfInterfaces).every(c => isObj(c) && Object.entries(c).every(([k, v]) => OSPF_IF_KEYS[k]?.(v))))
     err(`${p}.ospfInterfaces`, `node "${n.name}": ospfInterfaces maps interface names to {type, priority, cost, hello, dead, retransmit}`);
