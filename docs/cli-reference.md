@@ -1424,6 +1424,31 @@ Power over Ethernet: PoE switch models power IP phones and access points from th
 | `power adapter` | config | IP-PHONE, AP, LAP | Where this device gets its power. With `adapter`: Plug in its own power supply. |
 | `no power adapter` | config | IP-PHONE, AP, LAP | Undo a setting. With `power`: Where this device gets its power; `adapter`: Unplug its own supply: it runs on power from the cable. |
 
+### Tunnels
+
+GRE tunnel interfaces of a router: interface tunnel N, where the tunnel starts and ends, keepalives, MTU, and static routes into a tunnel.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `tunnel source IFNAME` | interface | routers | Settings of a tunnel interface. With `source`: Where the tunnel's outer packets come from. |
+| `tunnel source ADDRESS` | interface | routers | An address of this router |
+| `no tunnel source` | interface | routers | Undo a setting. With `tunnel`: Settings of a tunnel interface; `source`: Remove the tunnel source. |
+| `tunnel destination ADDRESS` | interface | routers | The far router's address that the outer packets are sent to |
+| `no tunnel destination` | interface | routers | Remove the tunnel destination |
+| `tunnel mode gre ip` | interface | routers | How packets are wrapped. With `gre`: Generic Routing Encapsulation; `ip`: Carried over IPv4 (the default). |
+| `tunnel key KEY` | interface | routers | A number both ends must have |
+| `no tunnel key` | interface | routers | Send no key |
+| `keepalive` | interface | routers | Check that the far end of the tunnel answers, and mark the tunnel down when it does not |
+| `keepalive SECONDS` | interface | routers | Check that the far end of the tunnel answers, and mark the tunnel down when it does not |
+| `keepalive SECONDS RETRIES` | interface | routers | Check that the far end of the tunnel answers, and mark the tunnel down when it does not |
+| `no keepalive` | interface | routers | Send no keepalives |
+| `ip mtu BYTES` | interface | routers | The largest IP packet the tunnel carries without fragmenting it |
+| `no ip mtu` | interface | routers | Back to the largest the tunnel allows |
+| `ip route PREFIX TUNNEL` | config | routers | IPv4 settings. With `route`: Add a static route. |
+| `ip route NETWORK MASK TUNNEL` | config | routers | A tunnel interface to send it into, like tunnel0 |
+| `no ip route PREFIX TUNNEL` | config | routers | Remove a static route |
+| `no ip route NETWORK MASK TUNNEL` | config | routers | Undo a setting. With `route`: Remove a static route. |
+
 ## Examples
 
 ### Look at a router: addresses, routes, neighbours, `| json`

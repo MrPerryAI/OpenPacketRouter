@@ -184,6 +184,21 @@
    "project": "ensa-13-ebgp-basics/ensa-13-ebgp-basics.opr"
   },
   {
+   "id": "ensa-14-gre-tunnel",
+   "name": "Join two offices with a GRE tunnel",
+   "about": "Build a tunnel across a provider network and run OSPF through it.",
+   "group": "ENSA: Site-to-site VPN",
+   "tasks": [
+    "wan-technologies",
+    "access-security",
+    "routing-protocols"
+   ],
+   "spec": "ensa-14-gre-tunnel/spec.json",
+   "actions": "ensa-14-gre-tunnel/actions.json",
+   "readme": "ensa-14-gre-tunnel/README.md",
+   "project": "ensa-14-gre-tunnel/ensa-14-gre-tunnel.opr"
+  },
+  {
    "id": "itn-01-first-config",
    "name": "First configuration of a switch and a router",
    "about": "Name two devices, lock them with passwords and a banner, address them and save the result.",

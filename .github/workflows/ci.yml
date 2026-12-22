@@ -103,6 +103,9 @@ jobs:
       - name: Port mirroring (SPAN) vs Linux tc mirred (frame for frame, monitor cables included)
         if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
         run: sudo env "PATH=$PATH" GITHUB_ACTIONS=true python3 validate/span/run_kernel_span.py
+      - name: GRE tunnels vs real Linux gre devices (packet for packet)
+        if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
+        run: sudo env "PATH=$PATH" GITHUB_ACTIONS=true python3 validate/gre/run_kernel_gre.py
       - name: Link shaping vs real Linux tbf (frame for frame)
         if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
         run: sudo env "PATH=$PATH" GITHUB_ACTIONS=true python3 validate/links/run_kernel_links.py

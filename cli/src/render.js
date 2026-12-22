@@ -1,6 +1,7 @@
 // show running-config: the commands that rebuild the model when replayed in configuration mode.
 // cli/test/roundtrip.test.js replays this for every device of every spec in the repository.
 
+import {TUNNEL, tunnelLines} from "./tunnel.js";
 import {wirelessLines} from "./wireless.js";
 import {numberedRuleText} from "./classic.js";
 import {acl as aclMod} from "./engine-modules.js";
@@ -122,6 +123,7 @@ export function configLines(model, {kind, ports}) {
       if (ifc["openpacketrouter:routed"]) out.push(" no switchport");
       for (const a of M.addressesOf(ifc)) out.push(` ip address ${a.ip} ${prefixToMask(a.prefixLength)}`);   // address and mask, as students type it
       if (M.dhcpClientOf(ifc)) out.push(" ip address dhcp");
+      out.push(...tunnelLines(ifc));
       for (const a of M.addressesOf6(ifc)) out.push(` ipv6 address ${a.ip}/${a.prefixLength}`);
       const linkLocal = M.linkLocal6(ifc);
       if (linkLocal) out.push(` ipv6 address ${linkLocal} link-local`);
@@ -225,7 +227,7 @@ export function configLines(model, {kind, ports}) {
       if (ls) out.push(` loss pattern ${ls.toBad} ${ls.toGood} ${ls.inBad} ${ls.inGood}`);
       if (ifc.config.description) out.push(` description ${ifc.config.description}`);   // after the settings that create a logical interface (an SVI, a port-channel), so replaying finds it
       if (ifc.config.enabled === false) out.push(" shutdown");
-      else if (hw && kind === "router" && !sw && !/^.+\.\d+$/.test(name) && ports.includes(name)) out.push(" no shutdown");   // a router's own ports boot shut: an enabled one says so
+      else if (hw && kind === "router" && !sw && !/^.+\.\d+$/.test(name) && ports.includes(name) && !ifc[TUNNEL]) out.push(" no shutdown");   // a router's own ports boot shut: an enabled one says so
     }
     // A fixed port nobody configured still prints, as bare `interface NAME` (a router's boots with `shutdown`), as on real gear.
     out.push("!");

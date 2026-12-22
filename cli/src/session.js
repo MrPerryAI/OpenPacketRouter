@@ -404,8 +404,9 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     "tools.ping": ([ip, options = ""]) => {
       const opt = {repeat: ["router", "switch"].includes(kind()) ? 5 : 4}, seen = new Set(), w = options.split(/\s+/).filter(Boolean);
       for (let k = 0; k < w.length; k += 2) {
+        if (w[k].length >= 2 && "df-bit".startsWith(w[k].toLowerCase())) { opt.df = true; k--; continue; }   // a flag: no value after it
         const key = ["repeat", "size", "source"].find(x => x.startsWith(w[k].toLowerCase())), val = w[k + 1];
-        if (!key) return {out: `% Unknown ping option "${w[k]}": use repeat COUNT, size BYTES, source ADDRESS|INTERFACE`};
+        if (!key) return {out: `% Unknown ping option "${w[k]}": use repeat COUNT, size BYTES, source ADDRESS|INTERFACE, df-bit`};
         if (val === undefined) return {out: `% ${key} needs a value`};
         if (seen.has(key)) return {out: `% ${key} was given twice`};
         seen.add(key);
@@ -438,7 +439,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
             run.cancel = () => inflight?.cancel?.();
             const probe = () => {
               waiting = true; inflight = null; let ended = false;
-              const h = backend.stream(device, {do: "ping", dst: ip, ...(opt.size !== undefined ? {size: opt.size} : {}), ...(opt.source !== undefined ? {source: opt.source} : {})}, r => {
+              const h = backend.stream(device, {do: "ping", dst: ip, ...(opt.size !== undefined ? {size: opt.size} : {}), ...(opt.source !== undefined ? {source: opt.source} : {}), ...(opt.df ? {df: true} : {})}, r => {
                 ended = true; if (running !== run) return;   // aborted: a late answer is dropped
                 waiting = false; got.push(r); say(line(r));
                 if (got.length < opt.repeat) probe(); else finish(summary(got.length, got.filter(x => x.ok).length));
@@ -452,7 +453,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       }
       const results = [];
       for (let k = 0; k < opt.repeat; k++) {
-        let r; try { r = backend.run ? backend.run(s.device, {do: "ping", dst: ip, ...(opt.size !== undefined ? {size: opt.size} : {}), ...(opt.source !== undefined ? {source: opt.source} : {})}) : null; } catch (e) { return {out: `% ${e.message}`}; }
+        let r; try { r = backend.run ? backend.run(s.device, {do: "ping", dst: ip, ...(opt.size !== undefined ? {size: opt.size} : {}), ...(opt.source !== undefined ? {source: opt.source} : {}), ...(opt.df ? {df: true} : {})}) : null; } catch (e) { return {out: `% ${e.message}`}; }
         if (!r) return {out: "% ping is not available in this session."};
         if (r.error && !r.from && /is not an address of/.test(r.error)) return {out: `% ${r.error}`};
         // a host name is asked of the name server first (a real DNS query); a lookup that fails says why and ends the command

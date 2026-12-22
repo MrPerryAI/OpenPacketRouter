@@ -172,6 +172,7 @@ export default function DevicePanel() {
     {d.unpowered && <p className="hint">No power. Connect it to a port that supplies power, or plug in its own supply in its Physical tab.</p>}
     {n.kind === "switch" ? <SwitchPanel S={S} n={n} d={d} /> : <>
       <Section title="Interfaces" head={["iface", "address", "MAC"]} rows={(d.ifaces || []).map(i => [i.name, i.ip, i.mac])} />
+      {d.tunnels && <Section title="Tunnels" head={["iface", "source", "destination", "line protocol"]} rows={d.tunnels.map(t => [t.name, t.source, t.destination, t.state])} />}
       <Section title="Routing table" head={["destination", "via", "iface"]} rows={(S.sim.routes[n.name] || []).map(r => [r.dst, r.via, r.iface])} />
       <Section title="ARP cache" head={["IP", "MAC", "iface"]} rows={(d.arp || []).map(a => [a.ip, a.mac, a.iface])} />
       {n.services && n.services.dhcp && <Section title="DHCP leases" head={["MAC", "IP"]} rows={(d.leases || []).map(l => [l.mac, l.ip])} />}

@@ -23,7 +23,7 @@ export const dhcp6MessageName = type => ({
 export const MAX_STEPS = 4000;
 
 const tcpName = t => ({S: "SYN", SA: "SYN+ACK", A: "ACK", PA: "PSH+ACK", FA: "FIN+ACK", R: "RST", RA: "RST+ACK"})[t.flags] || t.flags;
-const icmpName = i => ({0: "echo reply", 8: "echo request", 11: "time exceeded", 3: ["net unreachable", "host unreachable", "protocol unreachable", "port unreachable"][i.code] || "unreachable"})[i.type] || `icmp ${i.type}`;
+const icmpName = i => ({0: "echo reply", 8: "echo request", 11: "time exceeded", 3: ["net unreachable", "host unreachable", "protocol unreachable", "port unreachable", "fragmentation needed"][i.code] || "unreachable"})[i.type] || `icmp ${i.type}`;
 
 /** True when a TCP segment's data is an HTTP request or response (its first line says so). */
 export const isHttpPayload = d => typeof d === "string" && /^(GET|POST|HEAD|PUT|DELETE|OPTIONS) |^HTTP\/1\.\d /.test(d);
@@ -42,6 +42,7 @@ export function frameKind(f) {
   const p = f.ip;
   if (p.proto === "ospf") return "ospf";
   if (p.proto === "eigrp") return "eigrp";
+  if (p.proto === "gre") return "gre";
   if (p.proto === "vrrp" || p.vrrp) return "vrrp";
   if (p.proto === "hsrp" || p.hsrp) return "hsrp";
   if (p.proto === "udp" && typeof p.udp.payload?.apJoin === "string") return "ap-join";
@@ -114,6 +115,10 @@ export function describeFrame(f) {
     return `IPv6 ${p.src} → ${p.dst} ICMPv6 ${what}, hop limit ${p.hl}${tag}`;
   }
   const p = f.ip;
+  if (p.proto === "gre") {
+    const inner = p.gre.inner && p.gre.protocol === 0x0800 ? describeFrame({type: "ipv4", ip: p.gre.inner}).replace(/^IPv4 /, "").replace(/, TTL \d+$/, "").replace(/^(\S+ → \S+) (.*)$/, "$2 $1") : null;
+    return `GRE ${p.src} → ${p.dst} ${inner ? `carrying ${inner}` : "keepalive"}, TTL ${p.ttl}${tag}`;
+  }
   if (p.proto === "eigrp") return `EIGRP ${p.eigrp.op}${p.eigrp.entries ? `, ${p.eigrp.entries.length} route(s)` : ""}: ${p.src} → ${p.dst}${tag}`;
   if (p.proto === "ospf") return `OSPF ${p.ospf.type} from ${p.ospf.routerId}: ${p.src} → ${p.dst}${p.ospf.neighbors ? `, ${p.ospf.neighbors.length} neighbor(s) listed` : ""}${tag}`;
   if (frameKind(f) === "hsrp") return `HSRP v${p.hsrp.version} ${p.hsrp.op} (${p.hsrp.state}) group ${p.hsrp.group} priority ${p.hsrp.priority}: ${p.src} → ${p.dst}${tag}`;
@@ -189,7 +194,8 @@ export function snapshotDevices(net) {
       out[n.name] = {
         arp: [...n.arp].map(([ip, e]) => ({ip, mac: e.mac, iface: e.iface})),
         leases: n.dhcpLeases ? [...n.dhcpLeases].map(([mac, ip]) => ({mac, ip})) : [],
-        ifaces: Object.values(n.ifaces).map(i => ({name: i.name, ip: i.ip ? `${i.ip}/${i.prefix}` : i.dhcp ? "dhcp (none yet)" : "", mac: i.mac, ...(i.dhcp ? {dhcp: dhcpClientInfo(n).find(c => c.iface === i.name) ?? null} : {})})),
+        ...(n.tunnels?.list().length ? {tunnels: n.tunnels.list().map(i => ({name: i.name, source: i.tunnel.cfg.source ?? "", destination: i.tunnel.cfg.destination ?? "", state: i.tunnel.up ? "up" : `down: ${i.tunnel.reason}`}))} : {}),
+        ifaces: Object.values(n.ifaces).map(i => ({name: i.name, ip: i.ip ? `${i.ip}/${i.prefix}` : i.dhcp ? "dhcp (none yet)" : "", mac: i.mac ?? "", ...(i.dhcp ? {dhcp: dhcpClientInfo(n).find(c => c.iface === i.name) ?? null} : {})})),
         // the DHCP lease each client holds, the resolvers it uses (configured or learned) and the leases a server has handed out, as stateOf reports them
         nameServers: n.nameServers ? n.nameServers().map(address => ({address, source: address === n.nameServer ? "configured" : "dhcp"})) : [],
         dhcpBindings: dhcpBindings(n),
@@ -243,10 +249,12 @@ export function cliSnapshot(net, spec) {
 export function routingTable(node) {
   if (node.kind === "switch") return [];
   const rows = [];
-  for (const i of Object.values(node.ifaces)) if (i.ip) rows.push({dst: `${intToIp(i.net)}/${i.prefix}`, via: "connected", iface: i.name});
+  for (const i of Object.values(node.ifaces)) if (i.ip && (!i.tunnel || i.tunnel.up)) rows.push({dst: `${intToIp(i.net)}/${i.prefix}`, via: "connected", iface: i.name});
   for (const r of node.routes) {
-    const out = Object.values(node.ifaces).find(i => i.ip && inSubnet(r.via, i.net, i.mask));
-    rows.push({dst: r.cidr, via: r.via, iface: out ? out.name : "?"});
+    // a route with only an exit interface (`exit`) has no next hop address; one into a tunnel that is down is not in the table
+    const out = r.exit ? node.ifaces[r.exit] : Object.values(node.ifaces).find(i => i.ip && (!i.tunnel || i.tunnel.up) && inSubnet(r.via, i.net, i.mask));
+    if (out?.tunnel && !out.tunnel.up) continue;
+    rows.push({dst: r.cidr, via: r.exit ? "directly attached" : r.via, iface: out ? out.name : "?"});
   }
   return rows;
 }

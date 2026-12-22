@@ -30,6 +30,7 @@ import {isBuiltinVlan, VLAN_STATES} from "./vlandb.js";
 import {DTP_MODES} from "./dtp.js";
 import {MODELS, modelNames, modelPorts, nodeModelPorts} from "./models.js";
 import {checkPower} from "./poe.js";
+import {isTunnelName} from "./gre.js";
 
 import {CHANNELS, RADIO, textBytes} from "./wireless-frames.js";
 
@@ -40,7 +41,7 @@ const KINDS = ["switch", "router", "host", "server"];
 const NODE_KEYS = {
   common: ["name", "hostname", "kind", "about", "model", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
   switch: ["flash", "services", "ipRouting", "acl", "acl6", "ifaces6", "linkLocal6", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
-  router: ["flash", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "ra", "dhcp6", "dad", "routes", "gw", "services", "ospf", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "acl", "acl6", "nat", "firewall", "lldp", "cdp", "vrrp", "hsrp"],      // firewall: engine/src/firewall.js, ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
+  router: ["flash", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "ra", "dhcp6", "dad", "routes", "gw", "services", "ospf", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "acl", "acl6", "nat", "firewall", "lldp", "cdp", "vrrp", "hsrp", "tunnels"],      // tunnels: engine/src/gre.js; firewall: engine/src/firewall.js, ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
 
   host: ["powerAdapter", "nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "slaac", "dhcp6", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
   server: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "slaac", "dhcp6", "dad", "routes", "gw", "services", "lldp"],
@@ -669,6 +670,25 @@ function checkRip(n, p, err) {
   if (r.triggered !== undefined && typeof r.triggered !== "boolean") err(`${p}.rip.triggered`, `node "${n.name}": triggered is true or false`);
 }
 
+/** GRE tunnel interfaces of a router (gre.js): `tunnels` {"Tunnel0": {source, destination, key, mtu, keepalive}}; the address is in `ifaces`. */
+function checkTunnels(n, p, err) {
+  if (!isObj(n.tunnels)) return err(`${p}.tunnels`, `node "${n.name}": tunnels maps a tunnel name to its settings, like {"Tunnel0": {"source": "eth0", "destination": "198.51.100.1"}}`);
+  const ports = Object.keys(isObj(n.ifaces) ? n.ifaces : {}).filter(x => !isTunnelName(x));
+  for (const [name, t] of Object.entries(n.tunnels)) {
+    const at = `${p}.tunnels.${name}`, bad = (k, m) => err(`${at}.${k}`, `node "${n.name}": ${name}: ${m}`);
+    if (!isTunnelName(name)) { err(at, `node "${n.name}": a tunnel is named Tunnel and a number, not "${name}"`); continue; }
+    if (!isObj(t)) { err(at, `node "${n.name}": ${name}'s settings are an object like {"source": "eth0", "destination": "198.51.100.1"}`); continue; }
+    if (t.source !== undefined && !isIp(t.source) && !ports.includes(t.source)) bad("source", `the source is one of the router's interfaces or addresses, not ${JSON.stringify(t.source)}`);
+    if (t.destination !== undefined && !isIp(t.destination)) bad("destination", `the destination is an IPv4 address, not ${JSON.stringify(t.destination)}`);
+    if (t.key !== undefined && !(Number.isInteger(t.key) && t.key >= 0 && t.key <= 0xffffffff)) bad("key", "the key is a number from 0 to 4294967295");
+    if (t.mtu !== undefined && !(Number.isInteger(t.mtu) && t.mtu >= 68 && t.mtu <= 1476)) bad("mtu", "the MTU is from 68 to 1476 bytes");
+    const k = t.keepalive;
+    if (k !== undefined && !(isObj(k) && Number.isInteger(k.seconds) && k.seconds >= 1 && k.seconds <= 32767 && Number.isInteger(k.retries) && k.retries >= 1 && k.retries <= 255))
+      bad("keepalive", "keepalive is {seconds: 1-32767, retries: 1-255}");
+    for (const x of Object.keys(t)) if (!["source", "destination", "key", "mtu", "keepalive"].includes(x)) bad(x, `unknown tunnel setting "${x}"`);
+  }
+}
+
 /** Cable keys of a node (cable.js, a teaching model): autoMdix, media, and on routers clockRate and encapsulation. `ports` are the names `media` etc. may mention. */
 function checkCableKeys(n, p, err, warn, ports) {
   if (n.ethernet !== undefined && !isObj(n.ethernet)) err(p + ".ethernet", "Ethernet settings must map port names to speed and duplex");
@@ -794,7 +814,8 @@ export function validateSpec(spec) {
     const subifs = new Set(n.kind === "switch" ? [] : names.filter(x => SUBIF_RE.test(x)));
     const parents = [...subifs].map(x => x.match(SUBIF_RE)[1]);
     if (!dup) ifaces.set(n.name, {kind: n.kind, ifaces: new Set([...names.filter(x => !subifs.has(x)), ...parents, ...fixed]), virtual: new Set(n.kind === "switch" ? names.filter(x => /^vlan\d+$/.test(x)) : subifs), model: mp.length ? n.model : null});
-    if (mp.length && n.kind !== "switch") for (const x of [...names.filter(x => !subifs.has(x)), ...parents]) if (!mp.includes(x))
+    const tunnel = x => n.kind === "router" && isObj(n.tunnels) && x in n.tunnels;   // no port behind a tunnel interface
+    if (mp.length && n.kind !== "switch") for (const x of [...names.filter(x => !subifs.has(x)), ...parents]) if (!mp.includes(x) && !tunnel(x))
       err(`${p}.ifaces.${x}`, `node "${n.name}": "${x}" is not a port of model ${n.model} (its ports: ${portSummary(n.model)})`);
     if (n.model === "IP-PHONE" && names.length) err(`${p}.ifaces`, `node "${n.name}": an IP phone takes no interfaces: its address always comes from DHCP in the voice VLAN it learns from the switch's CDP (engine/src/phone.js)`);
     for (const x of subifs) {
@@ -1089,6 +1110,7 @@ export function validateSpec(spec) {
     if (n.cdp !== undefined) checkCdp(n, p, err);
     if (n.vrrp !== undefined) checkVrrp(n, p, err);
     if (n.hsrp !== undefined) checkHsrp(n, p, err);
+    if (n.tunnels !== undefined && n.kind === "router") checkTunnels(n, p, err);
     if (n.acl !== undefined) checkAcl(n, p, err);
     if (n.acl6 !== undefined) checkAcl(n, p, err, "acl6");
     if (n.nat !== undefined) checkNat(n, p, err);
@@ -1197,6 +1219,7 @@ export function validateSpec(spec) {
       if (n.model && !n.ifaces.has(ifn)) { err(p, `${node} has no port "${ifn}": a ${n.model} has ${portSummary(n.model)}`); continue; }
       if (n.kind !== "switch" && !n.ifaces.has(ifn)) err(p, `${node} has no interface "${ifn}" (it has ${[...n.ifaces].join(", ") || "none"})`);
       if (n.kind === "switch" && ambiguousIfname(ifn)) warn(p, `${node}: port name "${ifn}" reads as \`ip link\` keyword "${ambiguousIfname(ifn)}": the Linux validators can't build it (use e.g. p1)`);
+      if (isTunnelName(ifn) && n.kind === "router") err(p, `${ref} is a tunnel interface: it takes no cable`);
       if (cabled.has(ref)) err(p, `${ref} is cabled twice`);
       cabled.add(ref);
     }
@@ -1217,7 +1240,7 @@ export function validateSpec(spec) {
 /** Actions: each entry runs on a cold network (caches flushed). Features register theirs here. */
 export const ACTIONS = {
   // ping, traceroute and the tcp action take a host name for `dst`: the client asks its name server first (a real DNS query, UDP 53)
-  ping: {required: ["src", "dst"], run: (net, a) => byName(net, a.src, a.dst, ip => ping(net, a.src, ip, {ttl: a.ttl ?? 64, timeout: a.timeout ?? 2, size: a.size, source: a.source}))},
+  ping: {required: ["src", "dst"], run: (net, a) => byName(net, a.src, a.dst, ip => ping(net, a.src, ip, {ttl: a.ttl ?? 64, timeout: a.timeout ?? 2, size: a.size, source: a.source, df: a.df}))},
   // Give a running node one more IPv6 address (like `ip addr add`); with `dad` on it is probed first and a duplicate is not used.
   addr6: {required: ["src", "iface", "address"], run: (net, a) => {
     const n = net.node(a.src); if (!n.v6) throw new Error(`${a.src} has no IPv6`);

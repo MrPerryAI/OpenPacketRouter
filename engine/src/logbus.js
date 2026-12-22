@@ -62,7 +62,7 @@ const DHCP_CLIENT = /^(DISCOVER \(try|OFFER .* requesting|no offer|no ACK|NAK fr
 
 const two = n => String(n).padStart(2, "0");
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const ipSummary = p => `${p.src} → ${p.dst} ${p.proto === "icmp" ? `ICMP ${{0: "echo reply", 8: "echo request", 3: "destination unreachable", 11: "time exceeded"}[p.icmp.type] || "type " + p.icmp.type}` : p.proto === "tcp" ? `TCP ${p.tcp.sport}→${p.tcp.dport}` : p.proto === "udp" ? `UDP ${p.udp.sport}→${p.udp.dport}` : p.proto}, TTL ${p.ttl}`;
+const ipSummary = p => `${p.src} → ${p.dst} ${p.proto === "icmp" ? `ICMP ${{0: "echo reply", 8: "echo request", 3: "destination unreachable", 11: "time exceeded"}[p.icmp.type] || "type " + p.icmp.type}` : p.proto === "tcp" ? `TCP ${p.tcp.sport}→${p.tcp.dport}` : p.proto === "udp" ? `UDP ${p.udp.sport}→${p.udp.dport}` : p.proto === "gre" ? (p.gre.inner ? `GRE carrying ${p.gre.inner.src} → ${p.gre.inner.dst}` : "GRE keepalive") : p.proto}, TTL ${p.ttl}`;
 
 export class LogBus {
   constructor() {

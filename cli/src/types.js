@@ -4,6 +4,8 @@
 
 import {addr6, models, logbus, ftp, mail} from "./engine-modules.js";
 const {isIp6, isCidr6} = addr6;
+// (here and not in tunnel.js, which imports this file)
+export const tunnelName = word => { const m = /^(?:tunnel|tun|tu)(\d+)$/i.exec(word); return m ? `Tunnel${+m[1]}` : null; };
 const IP_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 export const isIp = s => IP_RE.test(s) && s.split(".").every(o => +o <= 255);
 export const ipToInt = s => s.split(".").reduce((a, o) => a * 256 + +o, 0) >>> 0;
@@ -63,6 +65,7 @@ const IFNAME_RE = /^[A-Za-z][\w./-]*$/;
 const matchPort = (word, ctx) => models.resolvePortName(ctx.ports(), word);
 
 function interfaceName(word, ctx) {
+  if (ctx.kind === "router" && tunnelName(word)) return tunnelName(word);   // a tunnel is made by naming it
   // port-channel1, po1 and Po1 are one interface of a switch, made by naming it
   const bundle = ctx.kind === "switch" && /^(?:port-channel|po)(\d+)$/i.exec(word);
   if (bundle) return +bundle[1] >= 1 && +bundle[1] <= 64 ? `Po${+bundle[1]}` : null;
@@ -119,7 +122,8 @@ export const TYPES = {
   "vlan-id": {...uint(1, 4094), help: "VLAN number"},
   "vlan-list": {hint: "VLAN-LIST", help: "VLANs, like 10,20,30-35", test: s => parseVlanList(s) !== null, normalize: parseVlanList},
   "star": {hint: "*", help: "Everything (type *)", test: s => s === "*"},
-  "ping-options": {hint: "OPTIONS", help: "repeat COUNT, size BYTES, source ADDRESS|INTERFACE, in any order", test: () => true, rest: true},
+  "tunnel-name": {hint: "TUNNEL", help: "Tunnel interface", test: s => !!tunnelName(s), normalize: s => tunnelName(s)},
+  "ping-options": {hint: "OPTIONS", help: "repeat COUNT, size BYTES, source ADDRESS|INTERFACE, df-bit, in any order", test: () => true, rest: true},
   "rest": {hint: "TEXT", help: "Text through the end of the command", test: () => true, rest: true},
   "line-text": {hint: "TEXT", help: "Text through the end of the command", test: () => true, rest: true, literal: true},
   "acl-standard": {hint: "<1-99>", help: "Standard access list number", test: s => /^[1-9]\d?$/.test(s)},

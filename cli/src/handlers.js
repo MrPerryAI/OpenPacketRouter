@@ -3,6 +3,7 @@
 // message. A handler name may carry a parameter after a colon ("stp.set:hello-time"), so one function serves a
 // family of commands.
 
+import {TUNNEL, TUNNEL_HANDLERS, isTunnelName} from "./tunnel.js";
 import {files} from "./engine-modules.js";
 import {WIRELESS_HANDLERS} from "./wireless.js";
 import * as M from "./model.js";
@@ -151,6 +152,7 @@ export const HANDLERS = {
     delete tftp.files[name];
   },
   ...MANAGEMENT_HANDLERS,
+  ...TUNNEL_HANDLERS,
   ...UNDO_HANDLERS,
   ...PORTSEC_HANDLERS,
   ...VLAN_HANDLERS,
@@ -262,6 +264,7 @@ export const HANDLERS = {
   "interface.select": (ctx, [name]) => {
     const ifc = M.iface(ctx.model, name);
     if (ctx.kind === "switch" && M.isLagName(name)) { ifc.config.type = "ieee8023adLag"; ifc.aggregation = {config: {"lag-type": "LACP"}}; }
+    if (ctx.kind === "router" && isTunnelName(name)) ifc[TUNNEL] ||= {};
     ctx.s.iface = name; ctx.s.range = null;
   },
   // `interface range fa0/1 - 12`: the session then runs each interface command on every port of the range (cli/src/session.js)

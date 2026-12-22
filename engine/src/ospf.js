@@ -76,7 +76,7 @@ export class Ospf {
   log(ev, d) { this.node.log(ev, d); }
   _after(dt, fn) { const tok = {}; this.net._after(dt, () => { if (!this.retired && !tok.off) fn(); }, true); return tok; }
   _off(tok) { if (tok) tok.off = true; return null; }
-  _linkUp(ifname) { const i = this.node.ifaces[ifname]; return !!(i && i.link && i.link.up); }
+  _linkUp(ifname) { const i = this.node.ifaces[ifname]; return !!(i && (i.tunnel ? i.tunnel.up && !i.adminDown : i.link && i.link.up)); }
   /** The area an interface runs OSPF in (the first matching `networks` entry), or null. */
   areaOf(ifname) {
     const i = this.node.ifaces[ifname]; if (!i || !i.ip) return null;
@@ -124,9 +124,9 @@ export class Ospf {
     const parent = a.parent ? this.node.ifaces[a.parent] : a;
     // Mb/s: the `bandwidth` setting, else 1.544 for a serial line (as real routers: the clock rate does not matter) or the Ethernet speed
     const kbps = this.node.bandwidth?.[ifname] ?? this.node.bandwidth?.[a.parent];
-    const bandwidth = kbps ? kbps / 1000 : a.serial ? 1.544 : parent.ethernet?.speed ?? 1000;
+    const bandwidth = kbps ? kbps / 1000 : a.tunnel ? 0.1 : a.serial ? 1.544 : parent.ethernet?.speed ?? 1000;
     const cost = this.referenceBandwidth ? Math.min(65535, Math.max(1, Math.round(this.referenceBandwidth / bandwidth))) : OSPF_DEFAULTS.cost;
-    return {name: ifname, area: this.areaOf(ifname), ip: a.ip, mask: intToIp(a.mask), net: a.net, prefix: a.prefix, type: o.type || (a.serial ? "point-to-point" : "broadcast"),   // a serial line is point-to-point (cable.js)
+    return {name: ifname, area: this.areaOf(ifname), ip: a.ip, mask: intToIp(a.mask), net: a.net, prefix: a.prefix, type: o.type || (a.serial || a.tunnel ? "point-to-point" : "broadcast"),   // a serial line (cable.js) and a tunnel (gre.js) are point-to-point
       priority: o.priority ?? OSPF_DEFAULTS.priority, cost: o.cost ?? cost,
       hello: o.hello ?? OSPF_DEFAULTS.hello, dead: o.dead ?? (o.hello ? o.hello * 4 : OSPF_DEFAULTS.dead), rxmt: o.retransmit ?? OSPF_DEFAULTS.retransmit,
       passive: this.passive.has(ifname)};

@@ -66,6 +66,7 @@ These labs are also listed by task in [task-coverage.md](task-coverage.md).
 | [Translate inside hosts with a NAT pool](ensa-11-dynamic-nat-pool.md) | IPv4 address translation |
 | [Route IPv6 with single-area OSPFv3](ensa-12-ospfv3.md) | OSPFv3 |
 | [Exchange routes between two networks with eBGP](ensa-13-ebgp-basics.md) | WAN routing |
+| [Join two offices with a GRE tunnel](ensa-14-gre-tunnel.md) | Site-to-site VPN |
 
 ### NET: Computer Networking task list
 

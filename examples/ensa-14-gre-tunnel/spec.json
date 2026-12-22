@@ -1,0 +1,50 @@
+{
+ "version": 1,
+ "name": "Join two offices with a GRE tunnel",
+ "about": "Build a tunnel across a provider network and run OSPF through it.",
+ "nodes": [
+  {
+   "name": "HQ",
+   "kind": "router",
+   "model": "R2"
+  },
+  {
+   "name": "ISP",
+   "kind": "router",
+   "model": "R2"
+  },
+  {
+   "name": "BRANCH",
+   "kind": "router",
+   "model": "R2"
+  },
+  {
+   "name": "HPC",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "BPC",
+   "kind": "host",
+   "model": "PC"
+  }
+ ],
+ "links": [
+  [
+   "HPC:FastEthernet0",
+   "HQ:GigabitEthernet0/0"
+  ],
+  [
+   "HQ:GigabitEthernet0/1",
+   "ISP:GigabitEthernet0/0"
+  ],
+  [
+   "ISP:GigabitEthernet0/1",
+   "BRANCH:GigabitEthernet0/1"
+  ],
+  [
+   "BRANCH:GigabitEthernet0/0",
+   "BPC:FastEthernet0"
+  ]
+ ]
+}
