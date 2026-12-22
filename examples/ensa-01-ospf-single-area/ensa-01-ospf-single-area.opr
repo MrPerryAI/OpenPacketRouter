@@ -53,6 +53,7 @@
     "checks": [
       {
         "type": "neighbor",
+        "task": 4,
         "text": "CORE and EAST are OSPF neighbors",
         "device": "CORE",
         "protocol": "ospf",
@@ -61,6 +62,7 @@
       },
       {
         "type": "neighbor",
+        "task": 4,
         "text": "CORE and WEST are OSPF neighbors",
         "device": "CORE",
         "protocol": "ospf",
@@ -69,6 +71,7 @@
       },
       {
         "type": "route",
+        "task": 3,
         "text": "EAST learned the West LAN from OSPF",
         "device": "EAST",
         "prefix": "10.11.3.0/24",
@@ -77,6 +80,7 @@
       },
       {
         "type": "route",
+        "task": 3,
         "text": "WEST learned the East LAN from OSPF",
         "device": "WEST",
         "prefix": "10.11.1.0/24",
@@ -85,6 +89,7 @@
       },
       {
         "type": "ping",
+        "task": 4,
         "text": "The East PC can reach the West PC",
         "from": "EPC",
         "to": "10.11.3.10",
@@ -92,10 +97,46 @@
       },
       {
         "type": "ping",
+        "task": 4,
         "text": "The West PC can reach the East PC",
         "from": "WPC",
         "to": "10.11.1.10",
         "hint": "Check the PC gateways, then the routes on each router."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "EAST uses router ID 1.1.1.1",
+        "device": "EAST",
+        "under": "router ospf",
+        "line": "router-id 1.1.1.1",
+        "hint": "Set the router ID inside the routing process."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "CORE uses router ID 2.2.2.2",
+        "device": "CORE",
+        "under": "router ospf",
+        "line": "router-id 2.2.2.2",
+        "hint": "Set the router ID inside the routing process."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "WEST uses router ID 3.3.3.3",
+        "device": "WEST",
+        "under": "router ospf",
+        "line": "router-id 3.3.3.3",
+        "hint": "Set the router ID inside the routing process."
+      },
+      {
+        "type": "ping",
+        "task": 1,
+        "text": "EPC can reach its gateway",
+        "from": "EPC",
+        "to": "10.11.1.1",
+        "hint": "Check the address, mask and that the port is up."
       }
     ]
   },

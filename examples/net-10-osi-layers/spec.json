@@ -41,6 +41,7 @@
  "checks": [
   {
    "type": "ping",
+   "task": 3,
    "text": "PC1 can reach the server",
    "from": "PC1",
    "to": "10.93.2.10",
@@ -48,6 +49,7 @@
   },
   {
    "type": "lookup",
+   "task": 5,
    "text": "PC1 can look up files.lab.test",
    "from": "PC1",
    "name": "files.lab.test",
@@ -56,11 +58,37 @@
   },
   {
    "type": "connect",
+   "task": 5,
    "text": "PC1 can connect to the file service",
    "from": "PC1",
    "to": "10.93.2.10",
    "port": 21,
    "hint": "Turn the file service on."
+  },
+  {
+   "type": "address",
+   "task": 1,
+   "text": "R1 g0/1 has its address",
+   "device": "R1",
+   "port": "g0/1",
+   "address": "10.93.2.1/24",
+   "hint": "Use the address in the plan."
+  },
+  {
+   "type": "config",
+   "task": 1,
+   "text": "SRV has the FTP user lab",
+   "device": "SRV",
+   "line": "ftp user lab",
+   "hint": "Add the account."
+  },
+  {
+   "type": "file",
+   "task": 1,
+   "text": "SRV publishes readme.txt",
+   "device": "SRV",
+   "name": "readme.txt",
+   "hint": "Publish the file on SRV."
   }
  ]
 }

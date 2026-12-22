@@ -63,6 +63,7 @@
  "checks": [
   {
    "type": "hsrp",
+   "task": 4,
    "text": "R1 is the active router for the desk LAN",
    "device": "R1",
    "state": "active",
@@ -71,6 +72,7 @@
   },
   {
    "type": "hsrp",
+   "task": 4,
    "text": "R2 is waiting as standby for the desk LAN",
    "device": "R2",
    "state": "standby",
@@ -79,6 +81,7 @@
   },
   {
    "type": "hsrp",
+   "task": 4,
    "text": "R1 is the active router for the server LAN",
    "device": "R1",
    "state": "active",
@@ -87,6 +90,7 @@
   },
   {
    "type": "ping",
+   "task": 4,
    "text": "DESK can reach the virtual gateway",
    "from": "DESK",
    "to": "10.40.1.1",
@@ -94,10 +98,83 @@
   },
   {
    "type": "ping",
+   "task": 4,
    "text": "DESK can reach the records server",
    "from": "DESK",
    "to": "10.40.2.10",
    "hint": "The server also uses a virtual address as its gateway."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "R1 takes back the active role in group 1",
+   "device": "R1",
+   "under": "interface g0/0",
+   "line": "standby 1 preempt",
+   "hint": "Turn on preempt."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "R1 takes back the active role in group 2",
+   "device": "R1",
+   "under": "interface g0/1",
+   "line": "standby 2 preempt",
+   "hint": "Turn on preempt."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "R1 has priority 110 in group 1",
+   "device": "R1",
+   "under": "interface g0/0",
+   "line": "standby 1 priority 110",
+   "hint": "Set the priority."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "R1 has priority 110 in group 2",
+   "device": "R1",
+   "under": "interface g0/1",
+   "line": "standby 2 priority 110",
+   "hint": "Set the priority."
+  },
+  {
+   "type": "hsrp",
+   "task": 2,
+   "text": "R2 is standby in group 2",
+   "device": "R2",
+   "state": "standby",
+   "group": 2,
+   "hint": "Create group 2 on R2."
+  },
+  {
+   "type": "address",
+   "task": 1,
+   "text": "DESK fa0 has its address",
+   "device": "DESK",
+   "port": "fa0",
+   "address": "10.40.1.10/24",
+   "hint": "Use the address in the plan."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "R2 has preempt in group 1",
+   "device": "R2",
+   "under": "interface g0/0",
+   "line": "standby 1 preempt",
+   "hint": "Turn on preempt."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "R2 has preempt in group 2",
+   "device": "R2",
+   "under": "interface g0/1",
+   "line": "standby 2 preempt",
+   "hint": "Turn on preempt."
   }
  ]
 }

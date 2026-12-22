@@ -93,9 +93,10 @@ export default {
       ip name-server 10.70.2.53`,
   },
   practice: [
-    {type: "ping", text: "The branch PC can reach the HQ end of the WAN", from: "BRPC", to: "10.70.12.2", hint: "Check the serial addresses and the branch default route."},
-    {type: "ping", text: "The branch PC can reach the server", from: "BRPC", to: "10.70.2.53", hint: "HQ needs a route back to the branch."},
-    {type: "lookup", text: "The branch PC can look up www.hq.test", from: "BRPC", name: "www.hq.test", hint: "Check which DNS server the PC asks."},
+    {type: "ping", task: 2, text: "The branch PC can reach the HQ end of the WAN", from: "BRPC", to: "10.70.12.2", hint: "Check the serial addresses and the branch default route."},
+    {type: "ping", task: 3, text: "The branch PC can reach the server", from: "BRPC", to: "10.70.2.53", hint: "HQ needs a route back to the branch."},
+    {type: "lookup", task: 4, text: "The branch PC can look up www.hq.test", from: "BRPC", name: "www.hq.test", hint: "Check which DNS server the PC asks."},
+    {type: "config", task: 2, text: "The wrong default route is gone", device: "BR", line: "ip route 0.0.0.0 0.0.0.0 10.70.12.3", absent: true, hint: "Remove the route to the address that is not HQ."},
   ],
   checks: [
     {device: "HQ", command: "show interfaces s0/1/0", expect: [/line protocol is up/i, /IPv4 address 10\.70\.12\.2\/30/], says: "The serial line is up and HQ has the second address of the 10.70.12.0/30 subnet."},

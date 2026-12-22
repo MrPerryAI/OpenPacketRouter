@@ -30,3 +30,8 @@ export function moveCheck(list, i, by) {
   [next[i], next[j]] = [next[j], next[i]];
   return next;
 }
+
+/** "SW1 FastEthernet0/8" for every port that is err-disabled in the running network. `stateOf` is the live state of a device. */
+export function errDisabledNow(nodes, stateOf) {
+  return nodes.filter(n => n.kind === "switch").flatMap(n => (stateOf(n.name).errdisabled ?? []).map(e => `${n.name} ${e.port}`));
+}

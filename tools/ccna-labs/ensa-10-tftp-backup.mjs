@@ -49,9 +49,12 @@ export default {
       do copy tftp://10.18.1.10/site-confg running-config`,
   },
   practice: [
-    {type: "ping", text: "SITE can reach the TFTP server", from: "SITE", to: "10.18.1.10", hint: "Check the addresses and that the router port is on."},
-    {type: "file", text: "The server holds a backup of SITE's configuration", device: "BACKUP", name: "site-confg", hint: "Copy the running configuration to the server."},
-    {type: "file", text: "The new image is in SITE's flash", device: "SITE", name: "c2900-update.bin", hint: "Copy it from the server."},
+    {type: "ping", task: 1, text: "SITE can reach the TFTP server", from: "SITE", to: "10.18.1.10", hint: "Check the addresses and that the router port is on."},
+    {type: "file", task: 3, text: "The server holds a backup of SITE's configuration", device: "BACKUP", name: "site-confg", hint: "Copy the running configuration to the server."},
+    {type: "file", task: 4, text: "The new image is in SITE's flash", device: "SITE", name: "c2900-update.bin", hint: "Copy it from the server."},
+    {type: "file", task: 2, text: "BACKUP has the practice image", device: "BACKUP", name: "c2900-update.bin", hint: "Start TFTP and add the file."},
+    {type: "config", task: 5, text: "SITE Gi0/0 kept the description you added", device: "SITE", under: "interface g0/0", line: "description lab change", hint: "Merging the saved file leaves settings it does not mention."},
+    {type: "config", task: 1, text: "BACKUP has its default gateway", device: "BACKUP", line: "ip default-gateway 10.18.1.1", hint: "Use the router address."},
   ],
   checks: [
     ping("SITE", "10.18.1.10", "SITE can reach the TFTP server."),

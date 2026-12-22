@@ -53,6 +53,7 @@
     "checks": [
       {
         "type": "vlan",
+        "task": 1,
         "text": "WEST has a VLAN 20 named Production",
         "device": "WEST",
         "vlan": 20,
@@ -61,6 +62,7 @@
       },
       {
         "type": "vlan",
+        "task": 1,
         "text": "EAST has a VLAN 20 named Production",
         "device": "EAST",
         "vlan": 20,
@@ -69,14 +71,17 @@
       },
       {
         "type": "access",
+        "task": 2,
         "text": "The link between the switches carries VLAN 20",
         "device": "EAST",
         "port": "fa0/8",
         "vlan": 20,
+        "set": true,
         "hint": "Look at Fa0/8 on both switches."
       },
       {
         "type": "ping",
+        "task": 3,
         "text": "CUT can reach PRESS",
         "from": "CUT",
         "to": "10.22.0.12",
@@ -84,11 +89,70 @@
       },
       {
         "type": "ping",
+        "task": 3,
         "text": "CUT cannot reach the office PC",
         "from": "CUT",
         "to": "10.22.0.21",
         "reach": false,
         "hint": "The office PC belongs to a different VLAN."
+      },
+      {
+        "type": "vlan",
+        "task": 1,
+        "text": "WEST has VLAN 30 named Office",
+        "device": "WEST",
+        "vlan": 30,
+        "name": "Office",
+        "hint": "Create the VLAN and give it its name."
+      },
+      {
+        "type": "vlan",
+        "task": 1,
+        "text": "EAST has VLAN 30 named Office",
+        "device": "EAST",
+        "vlan": 30,
+        "name": "Office",
+        "hint": "Create the VLAN and give it its name."
+      },
+      {
+        "type": "access",
+        "task": 2,
+        "text": "WEST fa0/1 is an access port in VLAN 20",
+        "device": "WEST",
+        "port": "fa0/1",
+        "vlan": 20,
+        "set": true,
+        "hint": "Set the port to access mode and give it its VLAN."
+      },
+      {
+        "type": "access",
+        "task": 2,
+        "text": "WEST fa0/8 is an access port in VLAN 20",
+        "device": "WEST",
+        "port": "fa0/8",
+        "vlan": 20,
+        "set": true,
+        "hint": "Set the port to access mode and give it its VLAN."
+      },
+      {
+        "type": "access",
+        "task": 2,
+        "text": "WEST fa0/2 is an access port in VLAN 30",
+        "device": "WEST",
+        "port": "fa0/2",
+        "vlan": 30,
+        "set": true,
+        "hint": "Set the port to access mode and give it its VLAN."
+      },
+      {
+        "type": "access",
+        "task": 2,
+        "text": "EAST fa0/1 is an access port in VLAN 20",
+        "device": "EAST",
+        "port": "fa0/1",
+        "vlan": 20,
+        "set": true,
+        "hint": "Set the port to access mode and give it its VLAN."
       }
     ]
   },

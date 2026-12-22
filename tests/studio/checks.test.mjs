@@ -1,7 +1,7 @@
 // Practice checks in Studio: the editor's drafts, checks following a renamed device, and checks kept in the project.
 import test from "node:test";
 import assert from "node:assert/strict";
-import {cleanCheck, draftFields, moveCheck} from "../../studio/src/checkEdit.js";
+import {cleanCheck, draftFields, moveCheck, errDisabledNow} from "../../studio/src/checkEdit.js";
 import {renameNode} from "../../studio/src/editor.js";
 import {fileToProject, getState, load, projectToFile, setChecks, setMode, specJson, configureDevice} from "../../studio/src/store.js";
 import {runPracticeChecks} from "../../cli/src/checks.js";
@@ -77,4 +77,11 @@ test("each opened project has its own number, so old results are not shown on a 
   const first = getState().project;
   load(structuredClone(spec), [], "two", {keepHash: true});
   assert.notEqual(getState().project, first);
+});
+
+test("ports that are err-disabled now are named beside the results", () => {
+  const live = {SW1: {errdisabled: [{port: "FastEthernet0/8", reason: "psecure-violation"}]}, SW2: {errdisabled: []}};
+  const nodes = [{name: "PC", kind: "host"}, {name: "SW1", kind: "switch"}, {name: "SW2", kind: "switch"}];
+  assert.deepEqual(errDisabledNow(nodes, name => live[name] ?? {}), ["SW1 FastEthernet0/8"]);
+  assert.deepEqual(errDisabledNow(nodes, () => ({})), []);
 });

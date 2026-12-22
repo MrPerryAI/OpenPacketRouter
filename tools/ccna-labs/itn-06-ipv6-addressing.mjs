@@ -55,10 +55,12 @@ export default {
       ipv6 route ::/0 2001:db8:60:2::1`,
   },
   practice: [
-    {type: "ping", text: "PC1 can reach R1", from: "PC1", to: "2001:db8:60:1::1", hint: "Give both ends an IPv6 address in the same /64 and turn the router port on."},
-    {type: "route", text: "PC1 has an IPv6 default route", device: "PC1", prefix: "::/0", hint: "It is written as ::/0."},
-    {type: "route", text: "PC2 has an IPv6 default route", device: "PC2", prefix: "::/0", hint: "A reply needs a way back."},
-    {type: "ping", text: "PC1 can reach PC2", from: "PC1", to: "2001:db8:60:2::10", hint: "Each PC needs a route that leads through R1."},
+    {type: "ping", task: 4, text: "PC1 can reach R1", from: "PC1", to: "2001:db8:60:1::1", hint: "Give both ends an IPv6 address in the same /64 and turn the router port on."},
+    {type: "route", task: 3, text: "PC1 has an IPv6 default route", device: "PC1", prefix: "::/0", hint: "It is written as ::/0."},
+    {type: "route", task: 3, text: "PC2 has an IPv6 default route", device: "PC2", prefix: "::/0", hint: "A reply needs a way back."},
+    {type: "ping", task: 4, text: "PC1 can reach PC2", from: "PC1", to: "2001:db8:60:2::10", hint: "Each PC needs a route that leads through R1."},
+    {type: "address", task: 1, text: "R1 g0/0 has its address", device: "R1", port: "g0/0", address: "2001:db8:60:1::1/64", hint: "Use the address in the plan."},
+    {type: "address", task: 1, text: "R1 g0/1 has its address", device: "R1", port: "g0/1", address: "2001:db8:60:2::1/64", hint: "Use the address in the plan."},
   ],
   checks: [
     {device: "R1", command: "show ipv6 interface brief", expect: [/Gi0\/0 \[up\]\s+link-local fe80::\S+\s+2001:db8:60:1::1\/64/, /Gi0\/1 \[up\]\s+link-local fe80::\S+\s+2001:db8:60:2::1\/64/], says: "Each cabled port is up and lists its link-local and configured IPv6 addresses."},

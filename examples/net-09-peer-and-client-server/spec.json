@@ -50,6 +50,7 @@
  "checks": [
   {
    "type": "ping",
+   "task": 1,
    "text": "CARA can reach ANA",
    "from": "CARA",
    "to": "10.92.0.11",
@@ -57,6 +58,7 @@
   },
   {
    "type": "ping",
+   "task": 1,
    "text": "CARA can reach the server",
    "from": "CARA",
    "to": "10.92.0.10",
@@ -64,6 +66,7 @@
   },
   {
    "type": "connect",
+   "task": 4,
    "text": "ANA's PC serves files",
    "from": "CARA",
    "to": "10.92.0.11",
@@ -72,6 +75,7 @@
   },
   {
    "type": "connect",
+   "task": 4,
    "text": "The server serves files",
    "from": "BEN",
    "to": "10.92.0.10",
@@ -80,10 +84,43 @@
   },
   {
    "type": "ping",
+   "task": 4,
    "text": "BEN can reach ANA",
    "from": "BEN",
    "to": "10.92.0.11",
    "hint": "Check BEN's address."
+  },
+  {
+   "type": "config",
+   "task": 2,
+   "text": "ANA has the FTP user share",
+   "device": "ANA",
+   "line": "ftp user share",
+   "hint": "Add the account."
+  },
+  {
+   "type": "file",
+   "task": 2,
+   "text": "ANA publishes sketch.txt",
+   "device": "ANA",
+   "name": "sketch.txt",
+   "hint": "Publish the file on ANA."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "SRV has the FTP user staff",
+   "device": "SRV",
+   "line": "ftp user staff",
+   "hint": "Add the account."
+  },
+  {
+   "type": "file",
+   "task": 3,
+   "text": "SRV publishes prices.txt",
+   "device": "SRV",
+   "name": "prices.txt",
+   "hint": "Publish the file on SRV."
   }
  ]
 }

@@ -35,6 +35,7 @@
     "checks": [
       {
         "type": "connect",
+        "task": 1,
         "text": "The scanner can reach port 80 of the web server",
         "from": "SCANNER",
         "to": "10.60.2.10",
@@ -43,6 +44,7 @@
       },
       {
         "type": "connect",
+        "task": 5,
         "text": "Port 443 is blocked",
         "from": "SCANNER",
         "to": "10.60.2.10",
@@ -52,6 +54,7 @@
       },
       {
         "type": "ping",
+        "task": 5,
         "text": "Ping to the web server is blocked",
         "from": "SCANNER",
         "to": "10.60.2.10",
@@ -60,6 +63,7 @@
       },
       {
         "type": "config",
+        "task": 2,
         "text": "The firewall watches for port scans",
         "device": "FW",
         "line": "ids",
@@ -67,10 +71,28 @@
       },
       {
         "type": "config",
+        "task": 2,
         "text": "The alert comes after 8 ports",
         "device": "FW",
         "line": "ids threshold 8",
         "hint": "Set the threshold."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "WEB runs an echo service on port 22",
+        "device": "WEB",
+        "line": "service tcp-echo 22",
+        "hint": "Start the service on WEB."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "FW g0/1 is in zone outside",
+        "device": "FW",
+        "under": "interface g0/1",
+        "line": "zone outside",
+        "hint": "Set the zone."
       }
     ]
   },

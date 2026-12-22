@@ -9,6 +9,8 @@ import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {runPracticeChecks, checkProblem, CHECK_KINDS, MAX_CHECKS} from "../src/checks.js";
 import {validateSpec} from "../../engine/src/spec.js";
+import {createSession} from "../src/index.js";
+import {engineBackend} from "../src/backends/engine.js";
 
 const CLI = fileURLToPath(new URL("../bin/opr-cli.mjs", import.meta.url));
 const lan = () => ({version: 1, name: "LAN", nodes: [
@@ -205,4 +207,107 @@ test("a file in a device's storage or on its TFTP server", () => {
 test("a name lookup can ask a particular server", () => {
   done({type: "lookup", text: "x", from: "PC1", name: "files.lab", server: "10.0.0.10"});
   notYet({type: "lookup", text: "x", from: "PC1", name: "files.lab"}, /could not look up/);
+});
+
+// ---------------------------------------------------------------- must-fail checks count only when something blocks the traffic
+const cannot = (check, seen, spec) => { const r = one(check, spec); assert.equal(r.status, "broken", `${JSON.stringify(check)}: ${r.status} ${r.seen}`); assert.match(r.seen, seen); };
+const routed = () => ({version: 1, name: "R", nodes: [
+  {name: "PC1", kind: "host", model: "PC", ifaces: {FastEthernet0: "10.0.1.10/24"}, gw: "10.0.1.1"},
+  {name: "SRV", kind: "server", ifaces: {eth0: "10.0.2.10/24"}, gw: "10.0.2.1", services: {tcp: {"80": "http"}, http: {"/": "hi\n"}}},
+  {name: "R1", kind: "router", ifaces: {eth0: "10.0.1.1/24", eth1: "10.0.2.1/24"}},
+], links: [["PC1:FastEthernet0", "R1:eth0"], ["SRV:eth0", "R1:eth1"]]});
+const filtered = () => { const s = routed(); s.nodes[2].acl = {lists: {BLOCK: [{action: "deny", proto: "ip", src: "10.0.1.0/24"}, {action: "permit", proto: "ip"}]}, bind: {eth0: {in: "BLOCK"}}}; return s; };
+
+test("a must-fail target that is no device, no address and no known name cannot run", () => {
+  for (const to of ["pc2", "PC3", "server.example.com", "10.999.0.1"]) cannot({type: "ping", text: "x", from: "PC1", to, reach: false}, new RegExp(`could not look up ${to.replaceAll(".", "\\.")}`));
+  cannot({type: "connect", text: "x", from: "PC1", to: "nosuchname", port: 80, reach: false}, /nosuchname/);
+});
+
+test("a must-fail name that resolves is tried like its address", () => {
+  const spec = lan(); spec.nodes[0].nameServer = "10.0.0.10";
+  notYet({type: "ping", text: "x", from: "PC1", to: "files.lab", reach: false}, /10\.0\.0\.10 replied/, spec);
+});
+
+test("a must-fail check counts when a rule stops the traffic", () => {
+  done({type: "ping", text: "x", from: "PC1", to: "10.0.2.10", reach: false}, filtered());
+  done({type: "connect", text: "x", from: "PC1", to: "10.0.2.10", port: 80, reach: false}, filtered());
+});
+
+test("a must-fail check does not count when the path is broken anyway", () => {
+  const shut = routed(); shut.nodes[2].shutdown = ["eth1"];
+  const unaddressed = routed(); unaddressed.nodes[2].ifaces.eth1 = null;
+  const noGateway = routed(); delete noGateway.nodes[0].gw;
+  const unplugged = routed(); unplugged.links.pop();
+  for (const spec of [shut, unaddressed, noGateway, unplugged]) for (const to of ["10.0.2.10", "SRV"]) {
+    notYet({type: "ping", text: "x", from: "PC1", to, reach: false}, /could not be reached/, spec);
+    notYet({type: "connect", text: "x", from: "PC1", to, port: 80, reach: false}, /could not be reached/, spec);
+  }
+  const both = filtered(); both.nodes[2].shutdown = ["eth1"];
+  notYet({type: "ping", text: "x", from: "PC1", to: "10.0.2.10", reach: false}, /could not be reached/, both);
+});
+
+test("addresses and prefixes are compared by value", () => {
+  const spec = routed();
+  spec.nodes[2].ifaces6 = {eth0: "2001:db8:60:1::1/64"};
+  spec.nodes[2].routes6 = [["2001:db8:60:2::/64", "2001:db8:60:1::2"]];
+  assert.ok(validateSpec(spec).ok, JSON.stringify(validateSpec(spec).errors));
+  for (const address of ["2001:DB8:60:1:0:0:0:1/64", "2001:0db8:0060:0001::1"]) done({type: "address", text: "x", device: "R1", address}, spec);
+  for (const prefix of ["2001:0db8:60:2:0::/64", "2001:db8:60:2::99/64"]) done({type: "route", text: "x", device: "R1", prefix, via: "2001:DB8:60:1:0::2"}, spec);
+  done({type: "route", text: "x", device: "R1", prefix: "10.0.2.99/24"}, spec);
+  done({type: "address", text: "x", device: "R1", address: "10.0.1.1/24"}, spec);
+});
+
+test("a configuration line may be written the other usual ways", () => {
+  const spec = routed();
+  spec.nodes[2].ifaces6 = {eth0: "2001:db8:60:1::1/64"};
+  spec.nodes.push({name: "SW1", kind: "switch", model: "S8", gw: "10.0.1.1", ifaces: {vlan1: "10.0.1.2/24"}});
+  const names = runPracticeChecks({...spec, checks: [{type: "config", text: "x", device: "SW1", line: "ip default-gateway 10.0.1.1"}]});
+  assert.equal(names[0].status, "done", names[0].seen);
+  notYet({type: "config", text: "x", device: "SW1", line: "ip default-gateway 10.0.1.9"}, /not in SW1/, spec);
+  for (const under of ["int eth0", "inter eth0", "interface eth0"]) done({type: "config", text: "x", device: "R1", under, line: "ipv6 address 2001:DB8:60:1:0::1/64"}, spec);
+});
+
+test("one configuration check can name several ports, and can ask for a line to be gone", () => {
+  const spec = lan();
+  done({type: "config", text: "x", device: "SW1", under: "interface fa0/1, fa0/2", line: "switchport access vlan 10"}, spec);
+  notYet({type: "config", text: "x", device: "SW1", under: "interface fa0/1, fa0/8", line: "switchport access vlan 10"}, /fa0\/8/i, spec);
+  done({type: "config", text: "x", device: "SW1", line: "hostname Other", absent: true}, spec);
+  notYet({type: "config", text: "x", device: "SW1", under: "int fa0/1", line: "switchport mode access", absent: true}, /still/, spec);
+});
+
+test("an access port can be required to be set as one", () => {
+  const spec = lan(); spec.nodes[3].vlans["FastEthernet0/1"] = {access: 10};
+  done({type: "access", text: "x", device: "SW1", port: "fa0/1", vlan: 10}, spec);
+  notYet({type: "access", text: "x", device: "SW1", port: "fa0/1", vlan: 10, set: true}, /switchport mode access/, spec);
+  done({type: "access", text: "x", device: "SW1", port: "fa0/2", vlan: 10, set: true}, spec);
+});
+
+test("the configuration is saved", () => {
+  const spec = routed();
+  notYet({type: "saved", text: "x", device: "R1"}, /not saved/, spec);   // nothing has been saved yet
+  const backend = engineBackend(spec), s = createSession(backend, "R1");
+  for (const line of ["enable", "configure terminal", "hostname Edge", "end"]) s.exec(line);
+  notYet({type: "saved", text: "x", device: "R1"}, /not saved/, backend.exportSpec());
+  s.exec("copy running-config startup-config"); s.exec("");
+  done({type: "saved", text: "x", device: "R1"}, backend.exportSpec());
+});
+
+test("a configuration line can be asked for whole", () => {
+  const spec = lan(); spec.nodes[3].portSecurity = {"FastEthernet0/1": {max: 2}};
+  const check = {type: "config", text: "x", device: "SW1", under: "interface fa0/1", line: "switchport port-security maximum"};
+  done(check, spec);
+  notYet({...check, exact: true}, /not in SW1/, spec);
+  done({...check, line: "switchport port-security", exact: true}, spec);
+});
+
+test("other ways a teacher may write an address, a gateway or the remote lines", () => {
+  const spec = routed();
+  spec.nodes[0].ifaces6 = {FastEthernet0: "2001:db8:1::10/64"}; spec.nodes[0].gw6 = "2001:db8:1::1";
+  spec.nodes[1].ifaces6 = {eth0: "2001:db8:2::10/64"}; spec.nodes[1].gw6 = "2001:db8:2::1";
+  spec.nodes[2].ifaces6 = {eth0: "2001:db8:1::1/64", eth1: "2001:db8:2::1/64"};
+  done({type: "ping", text: "x", from: "PC1", to: "2001:0DB8:2:0::10"}, spec);
+  done({type: "config", text: "x", device: "PC1", line: "ip default-gateway"}, spec);
+  const backend = engineBackend(routed()), s = createSession(backend, "R1");
+  for (const line of ["enable", "configure terminal", "line vty 0 15", "transport input ssh", "end"]) s.exec(line);
+  done({type: "config", text: "x", device: "R1", under: "line vty 0 4", line: "transport input ssh"}, backend.exportSpec());
 });

@@ -41,6 +41,7 @@
  "checks": [
   {
    "type": "ping",
+   "task": 1,
    "text": "ADMIN can reach R1",
    "from": "ADMIN",
    "to": "10.90.1.1",
@@ -48,6 +49,7 @@
   },
   {
    "type": "connect",
+   "task": 3,
    "text": "R1 accepts SSH",
    "from": "ADMIN",
    "to": "10.90.1.1",
@@ -56,13 +58,15 @@
   },
   {
    "type": "config",
-   "text": "R1 asks the server first and keeps a local fallback",
+   "task": 4,
+   "text": "R1 asks a server who may log in",
    "device": "R1",
-   "line": "aaa authentication login default group tacacs+ local",
+   "line": "aaa authentication login default group",
    "hint": "The method list names the server group, then local."
   },
   {
    "type": "config",
+   "task": 4,
    "text": "R1 knows where the server is",
    "device": "R1",
    "under": "tacacs server SRV-TACACS",
@@ -71,10 +75,152 @@
   },
   {
    "type": "config",
+   "task": 4,
    "text": "R1 reports sessions to the server",
    "device": "R1",
    "line": "aaa accounting exec default start-stop group tacacs+",
    "hint": "Look at the accounting commands."
+  },
+  {
+   "type": "config",
+   "task": 2,
+   "text": "SRV runs TACACS+",
+   "device": "SRV",
+   "line": "tacacs service",
+   "hint": "Add this under Services on SRV."
+  },
+  {
+   "type": "config",
+   "task": 2,
+   "text": "SRV has R1 as a TACACS+ client",
+   "device": "SRV",
+   "line": "tacacs client 10.90.1.1",
+   "hint": "Add this under Services on SRV."
+  },
+  {
+   "type": "config",
+   "task": 2,
+   "text": "SRV has the TACACS+ user netadmin",
+   "device": "SRV",
+   "line": "tacacs user netadmin password",
+   "hint": "Add this under Services on SRV."
+  },
+  {
+   "type": "config",
+   "task": 2,
+   "text": "The TACACS+ user has full access",
+   "device": "SRV",
+   "line": "tacacs user netadmin privilege 15",
+   "hint": "Add this under Services on SRV."
+  },
+  {
+   "type": "config",
+   "task": 2,
+   "text": "SRV runs RADIUS",
+   "device": "SRV",
+   "line": "radius server",
+   "hint": "Add this under Services on SRV."
+  },
+  {
+   "type": "config",
+   "task": 2,
+   "text": "SRV has R1 as a RADIUS client",
+   "device": "SRV",
+   "line": "radius client 10.90.1.1",
+   "hint": "Add this under Services on SRV."
+  },
+  {
+   "type": "config",
+   "task": 2,
+   "text": "SRV has the RADIUS user netadmin",
+   "device": "SRV",
+   "line": "radius user netadmin password",
+   "hint": "Add this under Services on SRV."
+  },
+  {
+   "type": "config",
+   "task": 1,
+   "text": "R1 has its name",
+   "device": "R1",
+   "line": "hostname R1",
+   "hint": "Set the hostname."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "R1 has its domain name",
+   "device": "R1",
+   "line": "ip domain-name corp.example",
+   "hint": "Set the domain name."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "R1 uses SSH version 2",
+   "device": "R1",
+   "line": "ip ssh version 2",
+   "hint": "Select the version."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "R1 has the local user",
+   "device": "R1",
+   "line": "username local90",
+   "hint": "Create the user."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "R1 allows SSH only",
+   "device": "R1",
+   "under": "line vty 0 4",
+   "line": "transport input ssh",
+   "hint": "Set this on the vty lines."
+  },
+  {
+   "type": "config",
+   "task": 4,
+   "text": "R1 knows the RADIUS server address",
+   "device": "R1",
+   "under": "radius server SRV-RADIUS",
+   "line": "address ipv4 10.90.1.10",
+   "hint": "Describe the server."
+  },
+  {
+   "type": "config",
+   "task": 4,
+   "text": "R1 has the TACACS+ key",
+   "device": "R1",
+   "under": "tacacs server SRV-TACACS",
+   "line": "key",
+   "hint": "Set the key."
+  },
+  {
+   "type": "config",
+   "task": 4,
+   "text": "R1 has the RADIUS key",
+   "device": "R1",
+   "under": "radius server SRV-RADIUS",
+   "line": "key",
+   "hint": "Set the key."
+  },
+  {
+   "type": "config",
+   "task": 4,
+   "text": "R1 asks the server what a user may do",
+   "device": "R1",
+   "line": "aaa authorization exec default group tacacs+ local",
+   "hint": "Set exec authorization."
+  },
+  {
+   "type": "address",
+   "task": 1,
+   "text": "SRV g0 has its address",
+   "device": "SRV",
+   "port": "g0",
+   "address": "10.90.1.10/24",
+   "hint": "Use the address in the plan."
   }
  ]
 }

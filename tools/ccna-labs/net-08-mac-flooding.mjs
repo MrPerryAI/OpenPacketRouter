@@ -67,11 +67,13 @@ export default {
        ip address 10.91.0.14 255.255.255.0`,
   },
   practice: [
-    {type: "ping", text: "The first PC works", from: "FLOOD1", to: "10.91.0.10", hint: "Check the address."},
-    {type: "ping", text: "The second PC works", from: "FLOOD2", to: "10.91.0.10", hint: "Allow two addresses on the port."},
-    {type: "ping", text: "A third PC is turned away", from: "FLOOD3", to: "10.91.0.10", reach: false, hint: "Limit how many addresses the port may learn."},
-    {type: "ping", text: "A fourth PC is turned away", from: "FLOOD4", to: "10.91.0.10", reach: false, hint: "Limit how many addresses the port may learn."},
-    {type: "config", text: "The port drops the extra PCs without shutting down", device: "SW1", under: "interface fa0/1", line: "switchport port-security violation restrict", hint: "One violation mode drops frames and counts them."},
+    {type: "ping", task: 1, text: "The first PC works", from: "FLOOD1", to: "10.91.0.10", hint: "Check the address."},
+    {type: "ping", task: 1, text: "The second PC works", from: "FLOOD2", to: "10.91.0.10", hint: "Allow two addresses on the port."},
+    {type: "ping", task: 3, text: "A third PC is turned away", from: "FLOOD3", to: "10.91.0.10", reach: false, hint: "Limit how many addresses the port may learn."},
+    {type: "ping", task: 3, text: "A fourth PC is turned away", from: "FLOOD4", to: "10.91.0.10", reach: false, hint: "Limit how many addresses the port may learn."},
+    {type: "config", task: 2, text: "The port drops the extra PCs without shutting down", device: "SW1", under: "interface fa0/1", line: "switchport port-security violation restrict", hint: "One violation mode drops frames and counts them."},
+    {type: "access", task: 2, text: "SW1 fa0/1 is an access port in VLAN 1", device: "SW1", port: "fa0/1", vlan: 1, set: true, hint: "Set the port to access mode and give it its VLAN."},
+    {type: "config", task: 2, text: "Fa0/1 allows two addresses", device: "SW1", under: "interface fa0/1", line: "switchport port-security maximum 2", hint: "Set the limit on the port."},
   ],
   checks: [
     ping("FLOOD1", "10.91.0.10", "The first address on the port is learned and works."),

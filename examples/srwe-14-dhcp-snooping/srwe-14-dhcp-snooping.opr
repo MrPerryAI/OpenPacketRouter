@@ -53,6 +53,7 @@
     "checks": [
       {
         "type": "address",
+        "task": 4,
         "text": "CLIENT got an address from R1's pool",
         "device": "CLIENT",
         "port": "fa0",
@@ -61,6 +62,7 @@
       },
       {
         "type": "ping",
+        "task": 4,
         "text": "CLIENT can reach R1",
         "from": "CLIENT",
         "to": "10.34.34.1",
@@ -68,6 +70,7 @@
       },
       {
         "type": "ping",
+        "task": 4,
         "text": "The PC with a typed-in address cannot reach R1",
         "from": "FIXED",
         "to": "10.34.34.1",
@@ -76,10 +79,90 @@
       },
       {
         "type": "config",
+        "task": 2,
         "text": "SW1 runs DHCP snooping on VLAN 34",
         "device": "SW1",
         "line": "ip dhcp snooping vlan 34",
         "hint": "Turn it on and name the VLAN."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "The four cabled ports are in VLAN 34",
+        "device": "SW1",
+        "under": "interface fa0/1, fa0/2, fa0/3, g0/1",
+        "line": "switchport access vlan 34",
+        "hint": "Set the access VLAN."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "The four cabled ports are access ports",
+        "device": "SW1",
+        "under": "interface fa0/1, fa0/2, fa0/3, g0/1",
+        "line": "switchport mode access",
+        "hint": "Set the mode."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "Gi0/1 is trusted for DHCP replies",
+        "device": "SW1",
+        "under": "interface g0/1",
+        "line": "ip dhcp snooping trust",
+        "hint": "Trust the port to R1."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "Option 82 insertion is off",
+        "device": "SW1",
+        "line": "no ip dhcp snooping information option",
+        "hint": "Turn it off for this LAN."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "ARP inspection covers VLAN 34",
+        "device": "SW1",
+        "line": "ip arp inspection vlan 34",
+        "hint": "Turn it on for the VLAN."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "EXTRA has its address pool",
+        "device": "EXTRA",
+        "under": "ip dhcp pool EXTRA",
+        "line": "range 10.34.34.200 10.34.34.209",
+        "hint": "Set the range in the pool."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "R1 has its address pool",
+        "device": "R1",
+        "under": "ip dhcp pool WORKSHOP",
+        "line": "range 10.34.34.100 10.34.34.109",
+        "hint": "Set the range in the pool."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "The pool on R1 gives out its gateway",
+        "device": "R1",
+        "under": "ip dhcp pool WORKSHOP",
+        "line": "default-router 10.34.34.1",
+        "hint": "Set the default router."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "The pool on EXTRA gives out its gateway",
+        "device": "EXTRA",
+        "under": "ip dhcp pool EXTRA",
+        "line": "default-router 10.34.34.2",
+        "hint": "Set the default router."
       }
     ]
   },

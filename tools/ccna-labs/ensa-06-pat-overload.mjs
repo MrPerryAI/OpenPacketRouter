@@ -68,9 +68,13 @@ export default {
        ip address 198.51.100.50 255.255.255.0`,
   },
   practice: [
-    {type: "ping", text: "PICK can reach the outside server", from: "PICK", to: "198.51.100.50", hint: "The outside server has no route to the private addresses, so they must be translated."},
-    {type: "ping", text: "PACK can reach the outside server", from: "PACK", to: "198.51.100.50", hint: "Both PCs must match the list used for translation."},
-    {type: "config", text: "Both PCs share the outside interface's address", device: "EDGE", line: "ip nat inside source list 16 interface GigabitEthernet0/1 overload", hint: "Overload lets many inside addresses use one."},
+    {type: "ping", task: 4, text: "PICK can reach the outside server", from: "PICK", to: "198.51.100.50", hint: "The outside server has no route to the private addresses, so they must be translated."},
+    {type: "ping", task: 4, text: "PACK can reach the outside server", from: "PACK", to: "198.51.100.50", hint: "Both PCs must match the list used for translation."},
+    {type: "config", task: 3, text: "Both PCs share the outside interface's address", device: "EDGE", line: "ip nat inside source list 16 interface GigabitEthernet0/1 overload", hint: "Overload lets many inside addresses use one."},
+    {type: "config", task: 2, text: "ACL 16 permits the inside subnet", device: "EDGE", line: "access-list 16 permit 10.16.1.0 0.0.0.255", hint: "Create the standard list."},
+    {type: "config", task: 2, text: "Gi0/0 is the NAT inside port", device: "EDGE", under: "interface g0/0", line: "ip nat inside", hint: "Mark the inside port."},
+    {type: "config", task: 2, text: "Gi0/1 is the NAT outside port", device: "EDGE", under: "interface g0/1", line: "ip nat outside", hint: "Mark the outside port."},
+    {type: "address", task: 1, text: "EDGE g0/1 has its address", device: "EDGE", port: "g0/1", address: "198.51.100.1/24", hint: "Use the address in the plan."},
   ],
   checks: [
     probe("PICK", "198.51.100.50", "PICK reaches the outside server."),

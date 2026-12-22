@@ -84,10 +84,12 @@ export default {
       ip default-gateway 192.168.83.1`,
   },
   practice: [
-    {type: "ping", text: "FIELD can reach its gateway", from: "FIELD", to: "192.168.81.1", hint: "Start at the first hop."},
-    {type: "route", text: "R1 knows the way to the records office", device: "R1", prefix: "192.168.83.0/24", hint: "A router only knows the networks it is connected to until you add a route."},
-    {type: "route", text: "R3 knows the way back to the field office", device: "R3", prefix: "192.168.81.0/24", hint: "Replies need a route too."},
-    {type: "ping", text: "FIELD can reach RECORDS", from: "FIELD", to: "192.168.83.10", hint: "Follow the path one router at a time, in both directions."},
+    {type: "ping", task: 1, text: "FIELD can reach its gateway", from: "FIELD", to: "192.168.81.1", hint: "Start at the first hop."},
+    {type: "route", task: 2, text: "R1 knows the way to the records office", device: "R1", prefix: "192.168.83.0/24", hint: "A router only knows the networks it is connected to until you add a route."},
+    {type: "route", task: 2, text: "R3 knows the way back to the field office", device: "R3", prefix: "192.168.81.0/24", hint: "Replies need a route too."},
+    {type: "ping", task: 3, text: "FIELD can reach RECORDS", from: "FIELD", to: "192.168.83.10", hint: "Follow the path one router at a time, in both directions."},
+    {type: "route", task: 2, text: "R2 has a route to the FIELD LAN", device: "R2", prefix: "192.168.81.0/24", via: "10.8.12.1", hint: "Add the static route on R2."},
+    {type: "route", task: 2, text: "R2 has a route to the RECORDS LAN", device: "R2", prefix: "192.168.83.0/24", via: "10.8.23.2", hint: "Add the static route on R2."},
   ],
   checks: [
     ping("FIELD", "192.168.81.1", "FIELD reaches its first hop."),

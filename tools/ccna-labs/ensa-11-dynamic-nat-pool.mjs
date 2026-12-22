@@ -68,9 +68,13 @@ export default {
        ip address 203.0.113.50 255.255.255.0`,
   },
   practice: [
-    {type: "ping", text: "PC1 can reach the web server", from: "PC1", to: "203.0.113.50", hint: "Mark the inside and outside ports and give the pool."},
-    {type: "ping", text: "PC2 can reach the web server", from: "PC2", to: "203.0.113.50", hint: "The pool needs an address for each PC."},
-    {type: "config", text: "EDGE translates from a pool of addresses", device: "EDGE", line: "ip nat inside source list 1 pool PUBLIC", hint: "Tie the list to the pool."},
+    {type: "ping", task: 5, text: "PC1 can reach the web server", from: "PC1", to: "203.0.113.50", hint: "Mark the inside and outside ports and give the pool."},
+    {type: "ping", task: 5, text: "PC2 can reach the web server", from: "PC2", to: "203.0.113.50", hint: "The pool needs an address for each PC."},
+    {type: "config", task: 4, text: "EDGE translates from a pool of addresses", device: "EDGE", line: "ip nat inside source list 1 pool PUBLIC", hint: "Tie the list to the pool."},
+    {type: "address", task: 1, text: "WEB g0 has its address", device: "WEB", port: "g0", address: "203.0.113.50/24", hint: "Use the address in the plan."},
+    {type: "config", task: 2, text: "Gi0/0 is the NAT inside port", device: "EDGE", under: "interface g0/0", line: "ip nat inside", hint: "Mark the inside port."},
+    {type: "config", task: 2, text: "Gi0/1 is the NAT outside port", device: "EDGE", under: "interface g0/1", line: "ip nat outside", hint: "Mark the outside port."},
+    {type: "config", task: 3, text: "List 1 permits the inside subnet", device: "EDGE", line: "access-list 1 permit 10.41.1.0 0.0.0.255", hint: "Create the standard list."},
   ],
   checks: [
     ping("PC1", "203.0.113.50", "PC1 reaches WEB."),

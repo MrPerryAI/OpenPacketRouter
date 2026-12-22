@@ -32,6 +32,7 @@
  "checks": [
   {
    "type": "config",
+   "task": 1,
    "text": "BR1 is named BR1",
    "device": "BR1",
    "line": "hostname BR1",
@@ -39,6 +40,7 @@
   },
   {
    "type": "ping",
+   "task": 6,
    "text": "ADMIN can reach the router",
    "from": "ADMIN",
    "to": "192.168.1.1",
@@ -46,6 +48,7 @@
   },
   {
    "type": "ping",
+   "task": 7,
    "text": "ADMIN can reach the switch",
    "from": "ADMIN",
    "to": "192.168.1.2",
@@ -53,6 +56,7 @@
   },
   {
    "type": "config",
+   "task": 2,
    "text": "SW1 asks for a secret before privileged mode",
    "device": "SW1",
    "line": "enable secret",
@@ -60,6 +64,7 @@
   },
   {
    "type": "config",
+   "task": 5,
    "text": "BR1 shows a banner at login",
    "device": "BR1",
    "line": "banner motd",
@@ -67,10 +72,126 @@
   },
   {
    "type": "config",
+   "task": 7,
    "text": "SW1 has a default gateway",
    "device": "SW1",
    "line": "ip route 0.0.0.0 0.0.0.0",
    "hint": "A switch needs one to answer devices on other networks."
+  },
+  {
+   "type": "config",
+   "task": 2,
+   "text": "BR1 has an enable secret",
+   "device": "BR1",
+   "line": "enable secret",
+   "hint": "Set the enable secret."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "BR1's console has a password",
+   "device": "BR1",
+   "under": "line console 0",
+   "line": "password",
+   "hint": "Set it on line console 0."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "BR1's console asks for the password",
+   "device": "BR1",
+   "under": "line console 0",
+   "line": "login",
+   "hint": "A password alone is not asked for."
+  },
+  {
+   "type": "config",
+   "task": 4,
+   "text": "BR1 hides stored passwords",
+   "device": "BR1",
+   "line": "service password-encryption",
+   "hint": "Turn on password encryption."
+  },
+  {
+   "type": "saved",
+   "task": 8,
+   "text": "BR1's configuration is saved",
+   "device": "BR1",
+   "hint": "Copy the running configuration to the startup configuration."
+  },
+  {
+   "type": "config",
+   "task": 2,
+   "text": "SW1 has an enable secret",
+   "device": "SW1",
+   "line": "enable secret",
+   "hint": "Set the enable secret."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "SW1's console has a password",
+   "device": "SW1",
+   "under": "line console 0",
+   "line": "password",
+   "hint": "Set it on line console 0."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "SW1's console asks for the password",
+   "device": "SW1",
+   "under": "line console 0",
+   "line": "login",
+   "hint": "A password alone is not asked for."
+  },
+  {
+   "type": "config",
+   "task": 4,
+   "text": "SW1 hides stored passwords",
+   "device": "SW1",
+   "line": "service password-encryption",
+   "hint": "Turn on password encryption."
+  },
+  {
+   "type": "saved",
+   "task": 8,
+   "text": "SW1's configuration is saved",
+   "device": "SW1",
+   "hint": "Copy the running configuration to the startup configuration."
+  },
+  {
+   "type": "config",
+   "task": 1,
+   "text": "SW1 has its hostname",
+   "device": "SW1",
+   "line": "hostname SW1",
+   "hint": "Set the hostname."
+  },
+  {
+   "type": "config",
+   "task": 5,
+   "text": "SW1 shows a login banner",
+   "device": "SW1",
+   "line": "banner motd",
+   "hint": "Add a message-of-the-day banner."
+  },
+  {
+   "type": "config",
+   "task": 7,
+   "text": "The two cabled ports are access ports",
+   "device": "SW1",
+   "under": "interface fa0/1, g0/1",
+   "line": "switchport mode access",
+   "hint": "Set the mode on both ports."
+  },
+  {
+   "type": "config",
+   "task": 6,
+   "text": "ADMIN has its default gateway",
+   "device": "ADMIN",
+   "line": "ip default-gateway 192.168.1.1",
+   "hint": "Use the router address."
   }
  ]
 }

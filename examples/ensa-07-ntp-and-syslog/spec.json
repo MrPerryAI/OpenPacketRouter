@@ -32,6 +32,7 @@
  "checks": [
   {
    "type": "ping",
+   "task": 1,
    "text": "TECH can reach the management server",
    "from": "TECH",
    "to": "10.17.1.10",
@@ -39,6 +40,7 @@
   },
   {
    "type": "config",
+   "task": 2,
    "text": "MON answers time requests",
    "device": "MON",
    "line": "service ntp 3",
@@ -46,6 +48,7 @@
   },
   {
    "type": "config",
+   "task": 6,
    "text": "SITE takes its time from MON",
    "device": "SITE",
    "line": "ntp server 10.17.1.10",
@@ -53,6 +56,7 @@
   },
   {
    "type": "config",
+   "task": 3,
    "text": "SITE sends its log messages to MON",
    "device": "SITE",
    "line": "logging host 10.17.1.10",
@@ -60,10 +64,44 @@
   },
   {
    "type": "config",
+   "task": 3,
    "text": "SITE stamps log messages with the date and time",
    "device": "SITE",
    "line": "service timestamps log datetime",
    "hint": "Look at the timestamp settings."
+  },
+  {
+   "type": "config",
+   "task": 2,
+   "text": "MON receives syslog messages",
+   "device": "MON",
+   "line": "service syslog",
+   "hint": "Start the syslog service on MON."
+  },
+  {
+   "type": "port",
+   "task": 4,
+   "text": "SITE Gi0/1 is up again",
+   "device": "SITE",
+   "port": "g0/1",
+   "state": "up",
+   "hint": "Bring the port back up."
+  },
+  {
+   "type": "config",
+   "task": 6,
+   "text": "MON has its clock set",
+   "device": "MON",
+   "line": "clock set",
+   "hint": "Set the clock on MON."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "SITE has its clock set",
+   "device": "SITE",
+   "line": "clock set",
+   "hint": "Set the clock on SITE."
   }
  ]
 }

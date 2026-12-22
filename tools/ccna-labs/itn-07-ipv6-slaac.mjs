@@ -54,10 +54,12 @@ export default {
        ipv6 address autoconfig`,
   },
   practice: [
-    {type: "address", text: "EDIT built an address from the router's advertisement", device: "EDIT", port: "fa0", hint: "EDIT asks for one with autoconfiguration, and R1 has to advertise the prefix."},
-    {type: "route", text: "EDIT learned a default route", device: "EDIT", prefix: "::/0", hint: "It arrives in the router advertisement."},
-    {type: "ping", text: "EDIT can reach R1", from: "EDIT", to: "2001:db8:70:1::1", hint: "Check R1's address on the editing LAN."},
-    {type: "ping", text: "EDIT can reach ARCHIVE", from: "EDIT", to: "2001:db8:70:2::20", hint: "ARCHIVE needs an address and a way back."},
+    {type: "address", task: 3, text: "EDIT built an address from the router's advertisement", device: "EDIT", port: "fa0", hint: "EDIT asks for one with autoconfiguration, and R1 has to advertise the prefix."},
+    {type: "route", task: 3, text: "EDIT learned a default route", device: "EDIT", prefix: "::/0", hint: "It arrives in the router advertisement."},
+    {type: "ping", task: 4, text: "EDIT can reach R1", from: "EDIT", to: "2001:db8:70:1::1", hint: "Check R1's address on the editing LAN."},
+    {type: "ping", task: 4, text: "EDIT can reach ARCHIVE", from: "EDIT", to: "2001:db8:70:2::20", hint: "ARCHIVE needs an address and a way back."},
+    {type: "address", task: 1, text: "R1 g0/0 has its address", device: "R1", port: "g0/0", address: "2001:db8:70:1::1/64", hint: "Use the address in the plan."},
+    {type: "address", task: 2, text: "ARCHIVE g0 has its address", device: "ARCHIVE", port: "g0", address: "2001:db8:70:2::20/64", hint: "Use the address in the plan."},
   ],
   checks: [
     {device: "R1", command: "show ipv6 nd", expect: [/GigabitEthernet0\/0/, /2001:db8:70:1::\/64/], says: "R1 advertises the editing prefix on GigabitEthernet0/0."},

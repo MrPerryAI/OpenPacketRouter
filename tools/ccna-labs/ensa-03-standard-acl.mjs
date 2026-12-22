@@ -80,11 +80,13 @@ export default {
       ip default-gateway 10.13.3.1`,
   },
   practice: [
-    {type: "ping", text: "The staff PC can reach the records server", from: "STAFF", to: "10.13.2.10", hint: "Check addresses first, then what the access list permits."},
-    {type: "ping", text: "The guest PC cannot reach the records server", from: "GUEST", to: "10.13.2.10", reach: false, hint: "Deny the one host, permit the rest, and apply the list near the server."},
-    {type: "ping", text: "The staff PC can reach the help desk", from: "STAFF", to: "10.13.3.10", hint: "An access list ends with a hidden deny."},
-    {type: "ping", text: "The guest PC can still reach the help desk", from: "GUEST", to: "10.13.3.10", hint: "Permit the whole client network to the help desk."},
-    {type: "config", text: "The port to the records server filters outgoing traffic", device: "R1", under: "interface g0/1", line: "ip access-group 10 out", hint: "A standard list goes close to the destination."},
+    {type: "ping", task: 1, text: "The staff PC can reach the records server", from: "STAFF", to: "10.13.2.10", hint: "Check addresses first, then what the access list permits."},
+    {type: "ping", task: 2, text: "The guest PC cannot reach the records server", from: "GUEST", to: "10.13.2.10", reach: false, hint: "Deny the one host, permit the rest, and apply the list near the server."},
+    {type: "ping", task: 3, text: "The staff PC can reach the help desk", from: "STAFF", to: "10.13.3.10", hint: "An access list ends with a hidden deny."},
+    {type: "ping", task: 4, text: "The guest PC can still reach the help desk", from: "GUEST", to: "10.13.3.10", hint: "Permit the whole client network to the help desk."},
+    {type: "config", task: 2, text: "The port to the records server filters outgoing traffic", device: "R1", under: "interface g0/1", line: "ip access-group 10 out", hint: "A standard list goes close to the destination."},
+    {type: "config", task: 2, text: "List 10 denies the guest host", device: "R1", line: "access-list 10 deny host 10.13.1.20", hint: "Deny the one host before the permit line."},
+    {type: "config", task: 3, text: "HELP-CLIENTS is applied toward HELP", device: "R1", under: "interface g0/2", line: "ip access-group HELP-CLIENTS out", hint: "Apply the list on the port that faces the server."},
   ],
   checks: [
     ping("STAFF", "10.13.2.10", "The staff PC can reach the records server."),

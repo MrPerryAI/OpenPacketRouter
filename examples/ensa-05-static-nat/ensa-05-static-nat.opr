@@ -35,6 +35,7 @@
     "checks": [
       {
         "type": "ping",
+        "task": 3,
         "text": "PARTNER can reach the public address of REPORTS",
         "from": "PARTNER",
         "to": "203.0.113.10",
@@ -42,18 +43,38 @@
       },
       {
         "type": "ping",
-        "text": "PARTNER cannot reach the private address",
-        "from": "PARTNER",
-        "to": "10.15.1.10",
-        "reach": false,
-        "hint": "PARTNER should have no route to the private network."
-      },
-      {
-        "type": "ping",
+        "task": 3,
         "text": "REPORTS can reach PARTNER",
         "from": "REPORTS",
         "to": "203.0.113.50",
         "hint": "Check the server's gateway."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "Gi0/0 is the NAT inside port",
+        "device": "EDGE",
+        "under": "interface g0/0",
+        "line": "ip nat inside",
+        "hint": "Mark the side the server is on."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "Gi0/1 is the NAT outside port",
+        "device": "EDGE",
+        "under": "interface g0/1",
+        "line": "ip nat outside",
+        "hint": "Mark the side that faces the partner."
+      },
+      {
+        "type": "address",
+        "task": 1,
+        "text": "PARTNER fa0 has its address",
+        "device": "PARTNER",
+        "port": "fa0",
+        "address": "203.0.113.50/24",
+        "hint": "Use the address in the plan."
       }
     ]
   },

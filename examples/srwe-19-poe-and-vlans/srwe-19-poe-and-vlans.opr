@@ -91,6 +91,7 @@
     "checks": [
       {
         "type": "address",
+        "task": 6,
         "text": "The office phone has an address on the voice VLAN",
         "device": "PH1",
         "dhcp": true,
@@ -98,6 +99,7 @@
       },
       {
         "type": "address",
+        "task": 6,
         "text": "The front desk phone has an address",
         "device": "PH2",
         "dhcp": true,
@@ -105,6 +107,7 @@
       },
       {
         "type": "config",
+        "task": 4,
         "text": "Fa0/4 never supplies power",
         "device": "SW1",
         "under": "interface fa0/4",
@@ -113,6 +116,7 @@
       },
       {
         "type": "access",
+        "task": 2,
         "text": "The access point on Fa0/5 is in VLAN 30",
         "device": "SW1",
         "port": "fa0/5",
@@ -121,10 +125,150 @@
       },
       {
         "type": "ping",
+        "task": 6,
         "text": "The meeting room laptop reaches its gateway",
         "from": "LT1",
         "to": "10.6.30.1",
         "hint": "AP4 needs power, a network name and its VLAN."
+      },
+      {
+        "type": "vlan",
+        "task": 2,
+        "text": "SW1 has VLAN 20 named VOICE",
+        "device": "SW1",
+        "vlan": 20,
+        "name": "VOICE",
+        "hint": "Create the VLAN and give it its name."
+      },
+      {
+        "type": "vlan",
+        "task": 2,
+        "text": "SW1 has VLAN 30 named WIRELESS",
+        "device": "SW1",
+        "vlan": 30,
+        "name": "WIRELESS",
+        "hint": "Create the VLAN and give it its name."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "Fa0/1 and Fa0/6 carry voice VLAN 20",
+        "device": "SW1",
+        "under": "interface fa0/1, fa0/6",
+        "line": "switchport voice vlan 20",
+        "hint": "Set the voice VLAN."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "The phone and access point ports are access ports",
+        "device": "SW1",
+        "under": "interface fa0/1, fa0/2, fa0/3, fa0/4, fa0/5, fa0/6",
+        "line": "switchport mode access",
+        "hint": "Use `switchport mode access` on each of those ports."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "Fa0/2 to Fa0/5 are in VLAN 30",
+        "device": "SW1",
+        "under": "interface fa0/2, fa0/3, fa0/4, fa0/5",
+        "line": "switchport access vlan 30",
+        "hint": "Set the access VLAN."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "SW1 Gi0/1 is set as a trunk",
+        "device": "SW1",
+        "under": "interface g0/1",
+        "line": "switchport mode trunk",
+        "hint": "Use `switchport mode trunk` on each of those ports."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "Gi0/0.20 carries VLAN 20",
+        "device": "R1",
+        "under": "interface GigabitEthernet0/0.20",
+        "line": "encapsulation dot1q 20",
+        "hint": "Set the encapsulation."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "Gi0/0.30 carries VLAN 30",
+        "device": "R1",
+        "under": "interface GigabitEthernet0/0.30",
+        "line": "encapsulation dot1q 30",
+        "hint": "Set the encapsulation."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "The first nine addresses of 10.6.20.0 are excluded",
+        "device": "R1",
+        "line": "ip dhcp excluded-address 10.6.20.1 10.6.20.9",
+        "hint": "Exclude them."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "The first nine addresses of 10.6.30.0 are excluded",
+        "device": "R1",
+        "line": "ip dhcp excluded-address 10.6.30.1 10.6.30.9",
+        "hint": "Exclude them."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "The VOICE pool gives out its gateway",
+        "device": "R1",
+        "under": "ip dhcp pool VOICE",
+        "line": "default-router 10.6.20.1",
+        "hint": "Set the default router."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "The WIRELESS pool gives out its gateway",
+        "device": "R1",
+        "under": "ip dhcp pool WIRELESS",
+        "line": "default-router 10.6.30.1",
+        "hint": "Set the default router."
+      },
+      {
+        "type": "config",
+        "task": 5,
+        "text": "Fa0/6 has 7 W set aside",
+        "device": "SW1",
+        "under": "interface fa0/6",
+        "line": "power inline static max 7000",
+        "hint": "Give the port a static allocation."
+      },
+      {
+        "type": "config",
+        "task": 6,
+        "text": "AP4 has the Meeting network",
+        "device": "AP4",
+        "line": "wlan ssid Meeting",
+        "hint": "Set the SSID."
+      },
+      {
+        "type": "config",
+        "task": 6,
+        "text": "AP4 uses channel 11",
+        "device": "AP4",
+        "line": "wlan channel 11",
+        "hint": "Set the channel."
+      },
+      {
+        "type": "config",
+        "task": 6,
+        "text": "AP4 asks for a passphrase",
+        "device": "AP4",
+        "line": "wlan security wpa2-psk",
+        "hint": "Set WPA2."
       }
     ]
   },

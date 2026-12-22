@@ -41,6 +41,7 @@
  "checks": [
   {
    "type": "ping",
+   "task": 4,
    "text": "CLOSET can reach the switch",
    "from": "CLOSET",
    "to": "10.21.1.2",
@@ -48,6 +49,7 @@
   },
   {
    "type": "ping",
+   "task": 4,
    "text": "DESK can reach the switch through the router",
    "from": "DESK",
    "to": "10.21.1.2",
@@ -55,6 +57,7 @@
   },
   {
    "type": "config",
+   "task": 2,
    "text": "Fa0/1 runs at a fixed speed",
    "device": "SW1",
    "under": "interface fa0/1",
@@ -63,11 +66,73 @@
   },
   {
    "type": "config",
+   "task": 2,
    "text": "Fa0/1 runs full duplex",
    "device": "SW1",
    "under": "interface fa0/1",
    "line": "duplex full",
    "hint": "Set it under the interface."
+  },
+  {
+   "type": "config",
+   "task": 1,
+   "text": "Fa0/1 is described",
+   "device": "SW1",
+   "under": "interface fa0/1",
+   "line": "description Closet PC",
+   "hint": "Add the description."
+  },
+  {
+   "type": "config",
+   "task": 1,
+   "text": "Gi0/1 is described",
+   "device": "SW1",
+   "under": "interface g0/1",
+   "line": "description Router uplink",
+   "hint": "Add the description."
+  },
+  {
+   "type": "config",
+   "task": 1,
+   "text": "Fa0/1 and Gi0/1 are access ports",
+   "device": "SW1",
+   "under": "interface fa0/1, g0/1",
+   "line": "switchport mode access",
+   "hint": "Use `switchport mode access` on each of those ports."
+  },
+  {
+   "type": "config",
+   "task": 2,
+   "text": "CLOSET runs at 100 Mb/s",
+   "device": "CLOSET",
+   "under": "interface fa0",
+   "line": "speed 100",
+   "hint": "Set the speed on the PC port."
+  },
+  {
+   "type": "config",
+   "task": 2,
+   "text": "CLOSET uses full duplex",
+   "device": "CLOSET",
+   "under": "interface fa0",
+   "line": "duplex full",
+   "hint": "Set the duplex on the PC port."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "CLOSET has its default gateway",
+   "device": "CLOSET",
+   "line": "ip default-gateway 10.21.1.1",
+   "hint": "Use the router address."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "SW1 has its default gateway",
+   "device": "SW1",
+   "line": "ip default-gateway 10.21.1.1",
+   "hint": "Set it on the switch."
   }
  ]
 }

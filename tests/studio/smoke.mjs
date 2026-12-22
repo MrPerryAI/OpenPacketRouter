@@ -2349,6 +2349,21 @@ try {
       "the monitoring PC sees both sides of a ping across the trunk but cannot inject traffic");
   }
 
+  // practice checks: the result line, and an editor that Escape cannot leave half closed
+  await page.goto(BASE + "?lab=srwe-02-vlans");
+  await page.waitForFunction(() => document.body.dataset.ready === "1");
+  await page.click("#checkRun");
+  await page.locator("#checkScope").waitFor();
+  check(/every device freshly started/.test(await page.locator("#checkScope").innerText()), "the results say what was checked");
+  await page.click("#checkEdit");
+  await page.locator(".check-editor summary").first().click();
+  await page.locator(".check-editor .check-fields input").first().fill("A changed sentence");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Escape");
+  await page.waitForTimeout(200);
+  if (!await page.locator(".check-editor").count()) await page.click("#checkEdit");
+  check(await page.locator(".check-editor").isVisible(), "Edit checks still opens after Escape is pressed several times");
+  await page.click("#checkCancel");
+
   // a spec with an error is reported, not thrown
   const bad = await page.evaluate(() => { const ok = window.studio.load({nodes: [{name: "X", kind: "toaster"}], links: []});
     return {ok, text: document.querySelector("#errors").textContent}; });
