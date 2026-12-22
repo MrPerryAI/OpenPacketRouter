@@ -539,7 +539,11 @@ export class Ospf {
   /** We received a copy of an LSA we originated that is newer than ours (13.4): supersede or flush it. */
   _fightBack(r) {
     const k = key(r.area, r.type, r.id, r.adv), got = this.lsdb.get(k);
-    if (got.type === 3 || got.type === 4) { got.self = true; this._abrLater(); return; }
+    if (got.type === 3 || got.type === 4) {   // ours again: it is refreshed like the rest, also when the ABR task finds nothing to change
+      got.self = true; this._abrLater();
+      if (!got.maxAge) got.tRefresh = this._after(Math.max(0, REFRESH - got.age0), () => { got.tRefresh = null; this._reoriginate(got, true); });
+      return;
+    }
     const want = this._wantBody(got);
     if (!want) { this.log("ospf-lsa", `${this._name(r)}: a stale copy of one of ours came back, flushing it`); this._flush(got); return; }
     got.self = true; this._reoriginate(got, true, Math.max(got.seq + 1, r.seq + 1));
@@ -555,8 +559,8 @@ export class Ospf {
   _wantBody(l) {
     if (l.type === 1) return this._routerBody(l.area);
     if (l.type === 2) return this._networkBody(l.id);
-    if (l.type === 3) return this.summaries.get(`${l.area}|${l.id}`) || null;
-    if (l.type === 4) return this.asbrSummaries.get(`${l.area}|${l.id}`) || null;
+    if (l.type === 3) return this.summaries?.get(`${l.area}|${l.id}`) || null;
+    if (l.type === 4) return this.asbrSummaries?.get(`${l.area}|${l.id}`) || null;
     if (l.type === 5) return this.externals.get(l.id) || null;
     return null;
   }
