@@ -84,14 +84,17 @@ export class Eigrp {
     for (const ifname of Object.keys(this.node.ifaces).sort()) if (this.enabled(ifname) && this._up(ifname)) this._ifUp(ifname);
     if (this.redist.length) this._scanExternals();
   }
-  _ifUp(ifname) {
+  /** The settings of one interface, from the configuration. */
+  _params(ifname) {
     const a = this.node.ifaces[ifname], o = this.opts[ifname] || {}, d = eigrpInterfaceDefaults(a, a.link);
     const parent = a.parent ? this.node.ifaces[a.parent] : a;
     const dd = a.parent ? eigrpInterfaceDefaults(parent, parent.link) : d;
-    const i = {name: ifname, ip: a.ip, net: a.net, mask: a.mask, prefix: a.prefix, bw: o.bandwidth ?? this.node.bandwidth?.[ifname] ?? dd.bw, delay: Math.round((o.delay ?? dd.delay) / 10) === 0 ? 1 : (o.delay ?? dd.delay) / 10,
+    return {name: ifname, ip: a.ip, net: a.net, mask: a.mask, prefix: a.prefix, bw: o.bandwidth ?? this.node.bandwidth?.[ifname] ?? dd.bw, delay: Math.round((o.delay ?? dd.delay) / 10) === 0 ? 1 : (o.delay ?? dd.delay) / 10,
       hello: o.hello ?? EIGRP_DEFAULTS.hello, hold: o.hold ?? EIGRP_DEFAULTS.hold,
-      passive: this.passive.has(ifname) || (this.cfg.passiveDefault && !(this.cfg.noPassive || []).includes(ifname)),
-      nbrs: new Map(), tHello: null};
+      passive: this.passive.has(ifname) || !!(this.cfg.passiveDefault && !(this.cfg.noPassive || []).includes(ifname))};
+  }
+  _ifUp(ifname) {
+    const i = {...this._params(ifname), nbrs: new Map(), tHello: null};
     this.ifs.set(ifname, i);
     this.log("eigrp", `${ifname} (${i.ip}/${i.prefix}) runs EIGRP ${this.asn}${i.passive ? " as a passive interface: no hellos" : `: hello ${i.hello} s, hold ${i.hold} s`}`);
     this._recompute(key(i.net, i.prefix), {net: i.net, len: i.prefix});
@@ -110,6 +113,35 @@ export class Eigrp {
     this.log("eigrp", `${ifname} lost carrier: its neighbors are gone`);
     this._ifDown(i);
   }
+
+  // ----- configuration changes -----
+  /** Take a changed configuration (`next`: a process parsed from it) without restarting. False when a real router restarts the
+   *  neighbor relations for it anyway: AS number, router ID, K values, classic or named mode. */
+  reconfigure(next) {
+    if (next.asn !== this.asn || next.mode !== this.mode || next.name !== this.name || next.cfg.routerId !== this.cfg.routerId || next.k.join() !== this.k.join()) return false;
+    const resync = next.autoSummary !== this.autoSummary;
+    for (const k of ["cfg", "networks", "opts", "passive", "variance", "maximumPaths", "autoSummary", "redist", "defaultMetric"]) this[k] = next[k];
+    if (!this.started) return true;
+    for (const i of [...this.ifs.values()]) {
+      const want = this.enabled(i.name) && this._up(i.name) ? this._params(i.name) : null;
+      if (!want || want.bw !== i.bw || want.delay !== i.delay) { this._goodbye(i); this._ifDown(i); continue; }
+      const hellos = !want.passive && (i.passive || want.hello !== i.hello || want.hold !== i.hold);
+      const drop = (want.passive && !i.passive) || resync;
+      if (drop) this._goodbye(i);
+      Object.assign(i, {passive: want.passive, hello: want.hello, hold: want.hold});
+      if (i.passive) i.tHello = this._off(i.tHello);
+      if (drop) for (const n of [...i.nbrs.values()]) this._nbrDown(i, n, "configuration changed");
+      if (hellos) this._hello(i);
+    }
+    for (const ifname of Object.keys(this.node.ifaces).sort()) if (!this.ifs.has(ifname) && this.enabled(ifname) && this._up(ifname)) this._ifUp(ifname);
+    if (this.redist.length || this.ext.size) this._scanExternals();
+    if (!this.redist.length) this.tScan = this._off(this.tScan);
+    for (const t of [...this.topo.values()]) if (!t.dead) this._recompute(t.cidr, t);
+    return true;
+  }
+  /** The process is going away: tell the neighbors, so they do not wait for the hold time. */
+  shutdown() { for (const i of this.ifs.values()) this._goodbye(i); }
+  _goodbye(i) { if (!i.passive) this._multicast(i, {op: "hello", goodbye: true, hold: i.hold}); }
 
   // ----- hellos and neighbors -----
   _hello(i) {
@@ -132,7 +164,14 @@ export class Eigrp {
     if (e.asn !== this.asn) return;
     if (!inSubnet(p.src, i.net, ipToInt(intToIp(i.mask)))) { this.log("eigrp-drop", `${e.op} from ${p.src}: not on ${ifname}'s subnet`); return; }
     if (e.op === "hello") return this._onHello(i, p, e);
-    const n = i.nbrs.get(p.src); if (!n) return;
+    let n = i.nbrs.get(p.src); if (!n) return;
+    if (e.op === "update" && e.init && n.initSeen !== e.initId) {
+      if (n.initSeen !== undefined) {                   // a second start-up update: the neighbor restarted and lost our table
+        this._nbrDown(i, n, "it restarted");
+        n = this._addNbr(i, p.src, e.routerId, n.hold);
+      }
+      n.initSeen = e.initId; n.seqIn = e.seq - 1;
+    }
     this._refreshHold(i, n);
     if (e.ack) this._onAck(n, e.ack);
     if (e.op === "ack") return;
@@ -146,13 +185,18 @@ export class Eigrp {
   _onHello(i, p, e) {
     if (i.passive) return;
     if (e.k.join() !== this.k.join()) { this.log("eigrp-drop", `hello from ${p.src}: K values ${e.k.join(",")} differ from ours ${this.k.join(",")}`); return; }
-    let n = i.nbrs.get(p.src);
+    const n = i.nbrs.get(p.src);
+    if (e.goodbye) { if (n) this._nbrDown(i, n, "it said goodbye"); return; }
     if (n) { this._refreshHold(i, n, e.hold); return; }
-    n = {ip: p.src, rid: e.routerId, iface: i.name, hold: e.hold, up: this.net.time, seqIn: 0, tHold: null, out: [], srtt: 0, rto: 0, sentSeq: 0, lastSent: 0};
-    i.nbrs.set(p.src, n); this._refreshHold(i, n, e.hold);
-    this.log("eigrp", `new neighbor ${p.src} on ${i.name}`);
+    this._addNbr(i, p.src, e.routerId, e.hold);
+  }
+  _addNbr(i, ip, rid, hold) {
+    const n = {ip, rid, iface: i.name, hold, up: this.net.time, seqIn: 0, tHold: null, out: [], srtt: 0, rto: 0, sentSeq: 0, lastSent: 0};
+    i.nbrs.set(ip, n); this._refreshHold(i, n, hold);
+    this.log("eigrp", `new neighbor ${ip} on ${i.name}`);
     this._hello(i);                                     // let it hear us now rather than at the next interval
     this._sendFull(i, n);
+    return n;
   }
   _refreshHold(i, n, hold) {
     if (hold !== undefined) n.hold = hold;
@@ -307,7 +351,8 @@ export class Eigrp {
   _sendFull(i, n) {
     const ts = [...this.topo.values()].filter(t => t.state === "passive" && (t.succ !== undefined));
     const entries = this._entriesFor(i, ts);
-    this._send(i, n, {op: "update", init: true, entries});
+    this.net.eigrpStarts = (this.net.eigrpStarts || 0) + 1;   // tells one start-up update from the next, across restarts
+    this._send(i, n, {op: "update", init: true, initId: this.net.eigrpStarts, entries});
   }
 
   // ----- receiving routing information -----

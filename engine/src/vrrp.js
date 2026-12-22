@@ -55,6 +55,36 @@ export class Vrrp {
   }
 
   start() { this.started = true; for (const g of this.groups) this._begin(g); }
+  /** Take changed groups without restarting: a group keeps its state. A new virtual address starts the group over. */
+  reconfigure(next) {
+    const id = g => `${g.iface}|${g.vrid}|${g.ip}`, old = new Map(this.groups.map(g => [id(g), g])), fresh = [], kept = [];
+    this.groups = next.groups.map(n => {
+      const g = old.get(id(n));
+      if (!g) { fresh.push(n); return n; }
+      old.delete(id(n));
+      const {state, timer, masterIp, ...cfg} = n;
+      if (["priority", "interval", "preempt", "virtualMac"].some(k => g[k] !== cfg[k])) kept.push({g, virtualMac: g.virtualMac});
+      return Object.assign(g, cfg);
+    });
+    for (const g of old.values()) this._leave(g);
+    if (!this.started) return true;
+    for (const g of fresh) this._begin(g);
+    for (const {g, virtualMac} of kept) {
+      g.deaf = false;
+      if (g.state === "backup") { if (g.priority === 255) this._toMaster(g, "address owner"); else this._toBackup(g, "reconfigured"); }
+      else if (g.state === "master") {
+        if (g.virtualMac !== virtualMac) this._toMaster(g, "reconfigured");
+        else { g.timer = this._off(g.timer); this._advert(g); this._tick(g); }
+      }
+    }
+    return true;
+  }
+  shutdown() { for (const g of this.groups) this._leave(g); }
+  /** The group is being removed: a master says so (priority 0), and the backups take over after the skew time. */
+  _leave(g) {
+    if (g.state === "master") this._advert(g, 0);
+    g.timer = this._off(g.timer); g.state = "init"; g.masterIp = null;
+  }
   linkChange(ifname, up) {
     if (!this.started) return;
     for (const g of this.groups) if (g.iface === ifname) {

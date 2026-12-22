@@ -71,6 +71,35 @@ export class Hsrp {
   }
 
   start() { this.started = true; for (const g of this.groups) this._begin(g); }
+  /** Take changed groups without restarting: a group keeps its state, as on a real router. A new virtual address starts the group over. */
+  reconfigure(next) {
+    const id = g => `${g.iface}|${g.group}|${g.version}|${g.ip}`, old = new Map(this.groups.map(g => [id(g), g])), fresh = [], kept = [];
+    this.groups = next.groups.map(n => {
+      const g = old.get(id(n));
+      if (!g) { fresh.push(n); return n; }
+      old.delete(id(n));
+      const {state, timer, activeTimer, preemptTimer, peers, since, lastPrio, ...cfg} = n;
+      kept.push({g, hello: g.hello, hold: g.hold});
+      delete g.name; delete g.preemptDelay;
+      return Object.assign(g, {preemptDelay: 0}, cfg);
+    });
+    for (const g of old.values()) this._leave(g);
+    if (!this.started) return true;
+    for (const g of fresh) this._begin(g);
+    for (const {g, hello, hold} of kept) {
+      if (g.state === "init") continue;
+      if (g.hello !== hello) { this._off(g.timer); this._tick(g); }
+      if (g.hello !== hello || g.hold !== hold) this._hello(g);
+      this._priorityChanged(g);
+    }
+    return true;
+  }
+  shutdown() { for (const g of this.groups) this._leave(g); }
+  /** The group is being removed: an active router resigns so the standby takes over at once. */
+  _leave(g) {
+    if (g.state === "active") this._send(g, "resign");
+    if (g.state !== "init") this._reset(g, "removed");
+  }
   linkChange(ifname, up) {
     if (!this.started) return;
     const affected = name => name === ifname || this.node.ifaces[name]?.parent === ifname;

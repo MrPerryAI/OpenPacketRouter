@@ -61,15 +61,46 @@ export class Bgp {
   start({stagger = this._stagger(), peerStarts = null} = {}) {
     if (this.started) return; this.started = true; this.routerId();
     tcpListen(this.node, PORT, conn => this._accept(conn));
-    for (const p of this.peers.values()) {
-      // `peerStarts`: when bgpd took the peer out of Idle (Idle to Connect in its log), a second or more after the peer was enabled.
-      // Until then it refuses incoming connections, and the dialer tries again after its connect timer.
-      p.enabledAt = peerStarts?.[p.ip] ?? this.net.time + 1;
-      const delay = p.enabledAt - this.net.time;
-      if (!p.passive) this._arm(p, "connect", delay + stagger, () => this._connect(p));
-      else this._after(delay, () => { if (p.state === "Idle") this._setState(p, "Active"); });
-    }
+    // `peerStarts`: when bgpd took the peer out of Idle (Idle to Connect in its log), a second or more after the peer was enabled.
+    // Until then it refuses incoming connections, and the dialer tries again after its connect timer.
+    for (const p of this.peers.values()) this._enable(p, stagger, peerStarts?.[p.ip]);
     this._scan();
+  }
+  _enable(p, stagger, at) {
+    p.enabledAt = at ?? this.net.time + 1;
+    const delay = p.enabledAt - this.net.time;
+    if (!p.passive) this._arm(p, "connect", delay + stagger, () => this._connect(p));
+    else this._after(delay, () => { if (p.state === "Idle") this._setState(p, "Active"); });
+  }
+
+  // ----- configuration changes -----
+  /** Take changed `network` and `neighbor` statements without restarting: only a neighbor that is removed or moved to another AS
+   *  loses its session. A new AS number or router ID restarts the process. New timers apply from the next session, as on real routers. */
+  reconfigure(next) {
+    if (next.asn !== this.asn || next.cfgRouterId !== this.cfgRouterId) return false;
+    this.timers = next.timers;
+    for (const n of this.networks) if (!next.networks.some(x => x.cidr === n.cidr)) this._removePath(n.cidr, null);
+    this.networks = next.networks;
+    for (const p of [...this.peers.values()]) if (next.peers.get(p.ip)?.remoteAs !== p.remoteAs) this._forget(p);
+    for (const q of next.peers.values()) {
+      const p = this.peers.get(q.ip);
+      if (!p) { this.peers.set(q.ip, q); if (this.started) this._enable(q, 0); continue; }
+      const dial = p.passive !== q.passive, pref = p.localPref !== q.localPref;
+      Object.assign(p, {localPref: q.localPref, med: q.med, nextHopSelf: q.nextHopSelf, passive: q.passive, t: q.t});
+      if (pref && p.ebgp) for (const [cidr, l] of this.paths) this.paths.set(cidr, l.map(x => x.from === p.ip ? {...x, localPref: p.localPref ?? 100} : x));
+      if (dial && this.started && p.state !== "Established") { if (p.passive) this._disarm(p, "connect"); else this._retry(p, 0); }
+    }
+    if (this.started) { this._originate(); this._decide(); this._scheduleAdv(); }
+    return true;
+  }
+  /** `no neighbor`: end its session (Cease, peer de-configured) and drop what it sent. */
+  _forget(p) {
+    if (p.state === "Established") this._send(p, {type: "notification", code: 6, sub: 3});
+    for (const c of [...p.cands]) this._kill(p, c, true);
+    if (p.cur) { p.cur.dead = true; this._down(p, true); }   // dead: what still arrives on that connection is nobody's
+    for (const name of Object.keys(p.timers)) this._disarm(p, name);
+    this.peers.delete(p.ip);
+    this._scheduleKeepalives();
   }
   /** Give routers that boot together distinct first connection times. */
   _stagger() { const r = [...this.net.nodes.values()].filter(n => n.bgp); return 0.1 * (r.length - 1 - r.indexOf(this.node)); }

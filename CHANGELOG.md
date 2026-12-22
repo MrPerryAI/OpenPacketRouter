@@ -7,6 +7,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- Routing and gateway edits now apply without restarting the process: OSPF, EIGRP, RIP and BGP network, neighbor, passive, cost, priority and redistribution changes keep unrelated neighbors up, and HSRP and VRRP keep their role through a priority change. Fixed: EIGRP routers lost every route after an edit, emptied VLANs kept a spanning tree, and a link-local static route was refused on an interface with an automatic address.
 - IPv6 static and default routes now accept a link-local next hop with an exit interface and optional administrative distance. Configure them in Studio or the CLI, inspect them with `show ipv6 route`, and export them to Linux or FRR. Try the [guided lab](docs/labs/srwe-18-ipv6-link-local.md).
 - Static routes, access lists, VLANs and interface descriptions now apply on running devices. Editing them keeps unrelated neighbors, learned addresses, timers and connections.
 - Console ping sends five requests on routers and switches and four on PCs. The summary shows the success rate. Device uptime starts at boot.
