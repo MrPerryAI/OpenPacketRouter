@@ -291,3 +291,58 @@ test("legacy VLAN labels leave the running tree and learned addresses alone", ()
     assert.equal(net.spec.nodes[0].vlanNames?.[99], labels.vlanNames?.[99]);
   }
 });
+
+// An edit must also take effect on the neighbors, not only leave the device running.
+test("editing BGP closes the old session, so the neighbor is Established again within a minute", () => {
+  const router = (name, asn, ip, peer, remoteAs, lan) => ({name, kind:"router", ifaces:{e:ip + "/24", lan:lan + ".1/24"},
+    bgp:{asn, neighbors:[{ip:peer, remoteAs}], networks:[lan + ".0/24"]}});
+  const net = Network.fromSpec({version:1, nodes:[router("R1",65001,"10.0.0.1","10.0.0.2",65002,"10.1.0"), router("R2",65002,"10.0.0.2","10.0.0.1",65001,"10.2.0")],
+    links:[["R1:e","R2:e"]]});
+  const state = n => [...net.node(n).bgp.peers.values()][0].state;
+  net.run(90);
+  assert.equal(state("R1"), "Established");
+  const next = clone(net.spec);
+  next.nodes[0].bgp.networks = [];
+  assert.equal(applySpec(net, next).ok, true);
+  net.run(net.time + 60);
+  assert.deepEqual([state("R1"), state("R2")], ["Established", "Established"]);
+  assert.ok(!net.node("R2").bgp.fib().some(r => r.cidr === "10.1.0.0/24"), "the withdrawn network is gone");
+});
+
+test("an edited DHCP pool serves the next client and keeps the leases already given", () => {
+  const net = Network.fromSpec({version:1, nodes:[
+    {name:"R", kind:"router", ifaces:{lan:"10.5.0.1/24"}, services:{dhcp:{range:["10.5.0.100","10.5.0.120"], router:"10.5.0.1"}}}, {name:"SW", kind:"switch"},
+    {name:"A", kind:"host", ifaces:{e:"dhcp"}}, {name:"B", kind:"host", ifaces:{e:"dhcp"}}], links:[["R:lan","SW:p1"],["A:e","SW:p2"],["B:e","SW:p3"]]});
+  net.setLink("B:e", false);
+  net.run(30);
+  assert.equal(net.node("A").ifaces.e.ip, "10.5.0.100");
+  const next = clone(net.spec);
+  Object.assign(next.nodes[0].services.dhcp, {range:["10.5.0.200","10.5.0.210"], dns:"10.5.0.53"});
+  assert.equal(applySpec(net, next).ok, true);
+  net.setLink("B:e", true);
+  net.run(net.time + 90);
+  assert.equal(net.node("B").ifaces.e.ip, "10.5.0.200");
+  assert.equal(net.node("B").ifaces.e.dhcpLease.dns, "10.5.0.53");
+  assert.equal(net.node("A").ifaces.e.ip, "10.5.0.100");
+  assert.equal(net.node("R").dhcpLeases.size, 2);
+});
+
+test("OSPF advertises an added static or default route and withdraws a removed one", () => {
+  const router = (name, ip, ospf) => ({name, kind:"router", ifaces:{e:ip + "/24", ...(name === "R1" ? {out:"203.0.113.1/24"} : {})}, ospf:{interfaces:{e:{}}, networks:["10.0.0.0/24"], ...ospf}});
+  const spec = {version:1, nodes:[router("R1","10.0.0.1",{redistribute:[{source:"static"}], defaultOriginate:true}), router("R2","10.0.0.2",{}), {name:"H", kind:"host", ifaces:{e:"203.0.113.2/24"}}],
+    links:[["R1:e","R2:e"],["R1:out","H:e"]]};
+  const net = Network.fromSpec(spec);
+  const learned = () => net.node("R2").ospf.fib().map(r => r.cidr).filter(c => ["192.168.50.0/24","0.0.0.0/0"].includes(c)).sort();
+  net.run(90);
+  assert.deepEqual(learned(), []);
+  const next = clone(net.spec);
+  Object.assign(next.nodes[0], {routes:[["192.168.50.0/24","203.0.113.2"]], gw:"203.0.113.2"});
+  assert.equal(applySpec(net, next).ok, true);
+  net.run(net.time + 60);
+  assert.deepEqual(learned(), ["0.0.0.0/0","192.168.50.0/24"]);
+  const back = clone(next);
+  delete back.nodes[0].routes; delete back.nodes[0].gw;
+  assert.equal(applySpec(net, back).ok, true);
+  net.run(net.time + 60);
+  assert.deepEqual(learned(), []);
+});
