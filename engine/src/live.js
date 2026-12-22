@@ -51,6 +51,7 @@ function patchSettings(device, plan, was, now) {
   if (device.cdp && changed("hostname")) device.cdp.hostname = now.hostname ?? now.name;
   for (const key of protocols) {
     if (!changed(key)) continue;
+    if (key === "bgp") closeSessions(device.bgp);
     // Each scheduled callback checks the old instance's retirement flag.
     if (device[key]) device[key].retired = true;
     device[key] = plan[key];
@@ -64,10 +65,12 @@ function patchSettings(device, plan, was, now) {
     for (const key of ["ftpFiles", "mailboxes"]) ip[key] = target[key];
     if (!same(was.services?.ntp, now.services?.ntp)) ip._ntpd = null;
     ip.services = target.services;
+    ip._dhcpd = ip._dhcpRelay = null;   // built from the old settings; leases and bindings are kept on the device
   }
   if (changed("routes") || changed("gw")) {
     if (ip.routes) ip.routes = [...target.routes, ...ip.routes.filter(r => r.dhcp)];
     ip.parkedStatic = [];
+    if (ip.ospf?.started) { ip.ospf._originateExternals(); ip.ospf._gcMaxAge(); }   // a redistributed or default route may have come or gone
   }
   if (ip.v6 && (changed("routes6") || changed("gw6")))
     ip.v6.routes = [...target.v6.routes, ...ip.v6.routes.filter(r => r.learned)];
@@ -85,6 +88,15 @@ function patchSettings(device, plan, was, now) {
     if (ip[key]) ip[key].node = ip;
   }
   if (device.table) patchSwitch(device, plan, was, now, changed);
+}
+
+/** Tell each BGP neighbor the session is over; otherwise it holds the old one until its hold timer runs out. */
+function closeSessions(bgp) {
+  for (const p of bgp?.peers.values() || []) {
+    if (p.state === "Established") bgp._send(p, {type: "notification", code: 6, sub: 6});
+    for (const c of [...p.cands]) bgp._kill(p, c, true);
+    if (p.cur) bgp._down(p, true);
+  }
 }
 
 function patchSwitch(device, plan, was, now, changed) {
