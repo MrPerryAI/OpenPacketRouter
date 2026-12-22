@@ -34,9 +34,10 @@ function Dhcp({n, sv, run, setError}) {
   };
   const clients = Object.keys(n.ifaces || {});
   return <>
-    <p className="dw-note">{n.kind === "router" ? "A router hands out addresses on its own LANs." : "This server hands out addresses to clients on its LAN, or to clients a router relays for."} The first pool serves the network this device is directly on; later pools serve relayed networks (their network mask is part of the pool).</p>
+    <p className="dw-note">{n.kind === "switch" ? "A switch hands out addresses on its VLANs: add one pool for each VLAN network."
+      : `${n.kind === "router" ? "A router hands out addresses on its own LANs." : "This server hands out addresses to clients on its LAN, or to clients a router relays for."} The first pool serves the network this device is directly on; later pools serve relayed networks (their network mask is part of the pool).`}</p>
     {sv.pools.length ? <table className="dw-table"><thead><tr><th>Pool</th><th>Range</th><th>Mask</th><th>Gateway</th><th>DNS</th><th>Lease</th><th/></tr></thead><tbody>{sv.pools.map(p => <tr key={p.name} data-pool={p.name}>
-      <td><code>{p.name}</code>{p.first ? " (local)" : " (relayed)"}</td><td>{p.range ? `${p.range[0]} - ${p.range[1]}` : "not set"}</td><td>{p.netmask || (p.first ? "from the interface" : "not set")}</td><td>{p.router || "none"}</td><td>{p.dns || "none"}</td><td>{lease(p.lease)}</td>
+      <td><code>{p.name}</code>{n.kind === "switch" ? "" : p.first ? " (local)" : " (relayed)"}</td><td>{p.range ? `${p.range[0]} - ${p.range[1]}` : "not set"}</td><td>{p.netmask || (p.first ? "from the interface" : "not set")}</td><td>{p.router || "none"}</td><td>{p.dns || "none"}</td><td>{lease(p.lease)}</td>
       <td><button onClick={() => edit(p)}>Edit</button> <button onClick={() => run(`no ip dhcp pool ${p.name}`)}>Delete</button></td></tr>)}</tbody></table> : <p>No DHCP pools yet.</p>}
     <h4 className="dw-sub">Add or change a pool</h4>
     <form className="dw-form row pool" onSubmit={submit} aria-label="DHCP pool">
@@ -52,7 +53,7 @@ function Dhcp({n, sv, run, setError}) {
     <h4 className="dw-sub">Excluded addresses (never handed out, in every pool)</h4>
     {sv.excluded.length ? <ul className="dw-list">{sv.excluded.map(([lo, hi]) => <li key={lo + hi}><code>{lo === hi ? lo : `${lo} - ${hi}`}</code> <button onClick={() => run(`no ip dhcp excluded-address ${lo}${lo === hi ? "" : " " + hi}`)}>Remove</button></li>)}</ul> : <p>None.</p>}
     <form className="dw-form row" onSubmit={excl} aria-label="Excluded addresses"><label>First<input name="lo" size="12" placeholder="10.0.0.1" spellCheck={false}/></label><label>Last (optional)<input name="hi" size="12" placeholder="10.0.0.10" spellCheck={false}/></label><button>Exclude</button></form>
-    {n.kind === "router" && <Relay n={n} sv={sv} run={run} clients={clients}/>}</>;
+    {(n.kind === "router" || n.kind === "switch") && <Relay n={n} sv={sv} run={run} clients={clients}/>}</>;
 }
 
 function Relay({n, sv, run, clients}) {
@@ -277,10 +278,10 @@ function AaaService({node, type}) {
 }
 
 export default function Services({n}) {
-  const sections = ["DHCP", "DNS", "HTTP", ...(n.kind === "router" ? [] : ["TFTP", "FTP", "Mail"]), ...(n.kind === "server" ? ["RADIUS", "TACACS+"] : []), "Time and logs"], [section, choose] = useState("DHCP");
+  const sections = n.kind === "switch" ? ["DHCP"] : ["DHCP", "DNS", "HTTP", ...(n.kind === "router" ? [] : ["TFTP", "FTP", "Mail"]), ...(n.kind === "server" ? ["RADIUS", "TACACS+"] : []), "Time and logs"], [section, choose] = useState("DHCP");
   const {run, log, error, setError} = useRunner(n), sv = servicesOf(n.name);
   return <><div className="dw-layout"><aside>{sections.map(s => <button key={s} aria-pressed={s === section} onClick={() => { choose(s); setError(""); }}>{s}</button>)}</aside>
-    <div className="dw-content"><h3>{section === "DHCP" ? (n.kind === "router" ? "DHCP pools and relay" : "DHCP server") : section === "DNS" ? "DNS server" : section === "HTTP" ? "HTTP server" : section}</h3>
+    <div className="dw-content"><h3>{section === "DHCP" ? (n.kind === "router" || n.kind === "switch" ? "DHCP pools and relay" : "DHCP server") : section === "DNS" ? "DNS server" : section === "HTTP" ? "HTTP server" : section}</h3>
       {section === "DHCP" && <Dhcp n={n} sv={sv} run={run} setError={setError}/>}
       {section === "DNS" && <Dns sv={sv} run={run}/>}
       {section === "HTTP" && <Http sv={sv} run={run}/>}

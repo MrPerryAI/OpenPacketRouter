@@ -76,7 +76,7 @@ export class Ospf {
   log(ev, d) { this.node.log(ev, d); }
   _after(dt, fn) { const tok = {}; this.net._after(dt, () => { if (!this.retired && !tok.off) fn(); }, true); return tok; }
   _off(tok) { if (tok) tok.off = true; return null; }
-  _linkUp(ifname) { const i = this.node.ifaces[ifname]; return !!(i && i.link && i.link.up); }
+  _linkUp(ifname) { return this.node.carrier(ifname); }
   /** The area an interface runs OSPF in (the first matching `networks` entry), or null. */
   areaOf(ifname) {
     const i = this.node.ifaces[ifname]; if (!i || !i.ip) return null;

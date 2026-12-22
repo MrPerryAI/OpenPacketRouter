@@ -69,3 +69,7 @@
 | ospf-ranges | ping H3 → 10.1.2.10 at 25 s | ok from 10.1.2.10 | result | ✓ |
 | ospf-ranges | ping H3 → 10.1.1.10 at 104 s | ok from 10.1.1.10 | result | ✓ |
 | ospf-ranges | (whole run) | - | MaxAge remover passes: 0 in ospfd, engine's own 60 s rule | ✓ |
+| ospf-svi | converged | SW: vlan20: 2.2.2.2 Full/DR; R1: eth0: 1.1.1.1 Full/Backup | neighbors ✓, interfaces ✓, routes ✓, database ✓, last hello on every cable ✓, packet types on every cable ✓, every LSA acknowledged ✓ · hellos 92 (Linux 92) | ✓ |
+| ospf-svi | ping H1 → 10.2.0.10 at 22 s | ok from 10.2.0.10 | result | ✓ |
+| ospf-svi | ping H2 → 10.1.0.10 at 22 s | ok from 10.1.0.10 | result | ✓ |
+| ospf-svi | (whole run) | - | MaxAge remover passes: 0 in ospfd, engine's own 60 s rule | ✓ |

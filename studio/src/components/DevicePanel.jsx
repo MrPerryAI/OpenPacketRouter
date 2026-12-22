@@ -170,7 +170,8 @@ export default function DevicePanel() {
     <button onClick={e => { e.currentTarget.focus(); openDeviceWindow(n.name); }}>Open device</button>
     <When>{when}</When>
     {d.unpowered && <p className="hint">No power. Connect it to a port that supplies power, or plug in its own supply in its Physical tab.</p>}
-    {n.kind === "switch" ? <SwitchPanel S={S} n={n} d={d} /> : <>
+    {n.kind === "switch" && <SwitchPanel S={S} n={n} d={d} />}
+    {(n.kind !== "switch" || d.ifaces?.length > 0) && <>
       <Section title="Interfaces" head={["iface", "address", "MAC"]} rows={(d.ifaces || []).map(i => [i.name, i.ip, i.mac])} />
       <Section title="Routing table" head={["destination", "via", "iface"]} rows={(S.sim.routes[n.name] || []).map(r => [r.dst, r.via, r.iface])} />
       <Section title="ARP cache" head={["IP", "MAC", "iface"]} rows={(d.arp || []).map(a => [a.ip, a.mac, a.iface])} />

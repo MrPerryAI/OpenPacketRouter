@@ -7,8 +7,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "standby version VERSION",
    "args": {
     "VERSION": "uint:1-2"
@@ -25,8 +27,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "standby GROUP ip ADDRESS",
    "args": {
     "GROUP": "uint:0-4095",
@@ -45,8 +49,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no standby GROUP ip",
    "args": {
     "GROUP": "uint:0-4095"
@@ -64,8 +70,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "standby GROUP priority PRIORITY",
    "args": {
     "GROUP": "uint:0-4095",
@@ -84,8 +92,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "standby GROUP preempt",
    "args": {
     "GROUP": "uint:0-4095"
@@ -102,8 +112,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "standby GROUP preempt delay minimum SECONDS",
    "args": {
     "GROUP": "uint:0-4095",
@@ -124,8 +136,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no standby GROUP preempt",
    "args": {
     "GROUP": "uint:0-4095"
@@ -143,8 +157,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "standby GROUP timers HELLO HOLD",
    "args": {
     "GROUP": "uint:0-4095",
@@ -165,8 +181,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no standby GROUP timers",
    "args": {
     "GROUP": "uint:0-4095"
@@ -184,8 +202,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "standby GROUP track IFNAME",
    "args": {
     "GROUP": "uint:0-4095",
@@ -204,8 +224,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "standby GROUP track IFNAME decrement AMOUNT",
    "args": {
     "GROUP": "uint:0-4095",
@@ -227,8 +249,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no standby GROUP track IFNAME",
    "args": {
     "GROUP": "uint:0-4095",
@@ -248,8 +272,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "standby GROUP name NAME",
    "args": {
     "GROUP": "uint:0-4095",
@@ -269,8 +295,10 @@
     "priv"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "show standby",
    "handler": "show.standby",
    "help": {
@@ -284,8 +312,10 @@
     "priv"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "show standby brief",
    "handler": "show.standby-brief",
    "help": {
@@ -299,8 +329,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no standby version",
    "args": {},
    "handler": "hsrp.no-version",
@@ -315,8 +347,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no standby GROUP priority",
    "args": {
     "GROUP": "uint:0-4095"
@@ -334,8 +368,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no standby GROUP name",
    "args": {
     "GROUP": "uint:0-4095"

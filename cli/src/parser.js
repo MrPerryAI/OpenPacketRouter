@@ -1,7 +1,8 @@
 // Turns command definition files (cli/commands/*.json) into a matcher with help and completion.
 //
 // A definition: {"modes": [...], "kinds": [...]?, "models": [...]?, "syntax": "ip route PREFIX NEXTHOP", "args": {"PREFIX": "ipv4-prefix"},
-//                "help": {"ip": "...", "PREFIX": "..."}, "handler": "static.add", "enter": "config-if"?}
+//                "help": {"ip": "...", "PREFIX": "..."}, "handler": "static.add", "enter": "config-if"?, "layer3": true?}
+// "layer3" marks a routing command: a switch model that works at layer 2 only refuses it.
 // Lower-case words are keywords (any unique prefix is accepted); UPPER-CASE words are typed arguments.
 
 import {typeOf} from "./types.js";
@@ -25,7 +26,7 @@ export function compile(files) {
         return {lit: w};
       });
       if (tokens.slice(0, -1).some(t => t.type?.rest)) problems.push(`${where}: a rest argument must be last`);
-      commands.push({feature: file.feature, syntax: d.syntax.trim(), modes: d.modes || [], kinds: d.kinds || null, models: d.models || null,
+      commands.push({feature: file.feature, syntax: d.syntax.trim(), modes: d.modes || [], kinds: d.kinds || null, models: d.models || null, layer3: !!d.layer3,
         tokens, help: d.help || {}, handler: d.handler, enter: d.enter || null});
     }
   }

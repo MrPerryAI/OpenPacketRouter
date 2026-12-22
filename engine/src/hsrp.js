@@ -39,6 +39,7 @@ export class Hsrp {
   _off(tok) { if (tok) tok.off = true; return null; }
   _iface(g) { return this.node.ifaces[g.iface]; }
   _hasCarrier(name) {
+    if (this.node.bridge && !this.node.ifaces[name]?.parent) return this.node.carrier(name);   // a switch: a VLAN interface, a routed port or a switch port
     const i = this.node.ifaces[name], port = i?.parent ? this.node.ifaces[i.parent] : i;
     return !!(port?.link?.up && this.node.linkUp(i));
   }

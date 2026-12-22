@@ -11,7 +11,8 @@
 
 import {withFactoryDefaults, attachManagement} from "./management.js";
 import {setDeviceClock} from "./device-clock.js";
-import {Network} from "./network.js";
+import {startDhcpClients} from "./dhcp.js";
+import {Network, IpNode, l3Units} from "./network.js";
 import {inSubnet, parseCidr} from "./addr.js";
 import {reshape, retune} from "./liveshape.js";
 
@@ -30,6 +31,8 @@ const shutdownPatch = (net, before, now) => {
   const device = net.nodes.get(before.name) || net.aliases?.get(before.name);
   const names = new Set([...(before.shutdown || []), ...(now.shutdown || [])]);
   if (!device) return null;
+  // (a VLAN interface that was shut and has just been removed needs nothing)
+  if (before.kind === "switch") for (const x of [...names]) if (!device.l3?.ifaces[x] && !(now.shutdown || []).includes(x) && !before.channels?.[x]) names.delete(x);
   const iface = x => before.kind === "switch" ? device.l3?.ifaces[x] : device.ifaces[x];
   // a port-channel carries no address: shut, it drops what it is given (its member ports are shut separately, in `blocked`); one without members does not run
   const bundle = x => before.kind === "switch" && (device.channels.has(x) || [before, now].some(n => n.channels?.[x]));
@@ -45,26 +48,42 @@ const independent = new Set([
   "ipRouting", "vlans", "vlanDb", "vlanNames", "vlanIds", "stp", "poe", "powerAdapter", "monitor", "ospfInterfaces",
 ]);
 
+// A switch takes changes to its VLAN interfaces and routed ports in place too: it keeps its MAC table, spanning tree and protocols.
+const switchIndependent = new Set(["ifaces", "ifaces6", "linkLocal6", "dad", "bandwidth"]);
+
 function canPatch(a, b) {
-  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every(key => independent.has(key) || same(a[key], b[key]));
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every(key => independent.has(key) || (b.kind === "switch" && switchIndependent.has(key)) || same(a[key], b[key]));
 }
 
 function patchSettings(device, plan, was, now) {
   const changed = key => !same(was[key], now[key]);
-  const ip = device.l3 || device, target = plan.l3 || plan;
+  const sw = !!device.table;
+  if (sw && !device.l3 && plan.l3) addL3(device, plan, now);
+  const ip = device.l3 || device, target = plan.l3 || (sw && device.l3 ? emptyL3(device, now) : plan);
+  if (sw && device.l3) {
+    if (changed("ifaces") || changed("ifaces6") || changed("linkLocal6")) patchL3Ifaces(device, target);
+    if (changed("ifaces6") || changed("linkLocal6") || changed("dad")) patchL3v6(device, target);
+    if (changed("bandwidth")) ip.bandwidth = target.bandwidth;
+    if (changed("ipRouting")) ip.forwarding = now.ipRouting ?? true;
+  }
   if (device.cdp && changed("hostname")) device.cdp.hostname = now.hostname ?? now.name;
   for (const key of protocols) {
-    if (!changed(key)) continue;
+    const routed = sw && (key === "ospf" || key === "rip" || key === "eigrp");
+    if (!changed(key) && !(routed && (changed("ipRouting") || changed("bandwidth")))) continue;
+    // on a switch the routing protocols and backup gateways live on its Layer 3 side
+    const own = sw && key !== "cdp" && key !== "lldp";
+    const host = own ? device.l3 : device, next = own ? plan.l3 : plan;
+    if (!host) continue;
     // Most edits go into the running process, as on real equipment, so neighbors the edit does not touch stay up.
-    if (device[key] && plan[key] && device[key].reconfigure?.(plan[key])) continue;
-    if (key === "bgp") closeSessions(device.bgp);
-    else device[key]?.shutdown?.();
+    if (host[key] && next?.[key] && host[key].reconfigure?.(next[key])) continue;
+    if (key === "bgp") closeSessions(host.bgp);
+    else host[key]?.shutdown?.();
     // Each scheduled callback checks the old instance's retirement flag.
-    if (device[key]) device[key].retired = true;
-    device[key] = plan[key];
-    if (device[key]) {
-      Object.assign(device[key], {node: device, net: device.net});
-      if (device.net.started) device[key].start();
+    if (host[key]) host[key].retired = true;
+    host[key] = next?.[key] ?? null;
+    if (host[key]) {
+      Object.assign(host[key], {node: host, net: device.net});
+      if (device.net.started) host[key].start();
     }
   }
   if (changed("services")) {
@@ -88,13 +107,97 @@ function patchSettings(device, plan, was, now) {
   }
   if (changed("acl")) attachManagement(ip, now.management, now.acl);
   if (changed("nameServer")) ip.nameServer = target.nameServer;
-  if (changed("ipRouting")) ip.forwarding = target.forwarding;
+  if (changed("ipRouting") && !sw) ip.forwarding = target.forwarding;
   for (const key of ["nat", "firewall"]) if (changed(key)) {
     preserveFlows(ip, target, key);
     ip[key] = target[key];
     if (ip[key]) ip[key].node = ip;
   }
   if (device.table) patchSwitch(device, plan, was, now, changed);
+}
+
+/** A Layer 3 side with nothing on it: what a switch without interfaces or protocols would have. */
+function emptyL3(device, now) {
+  const l3 = new IpNode(device.net, device.name, "router", {});
+  l3.forwarding = now.ipRouting ?? true;
+  return l3;
+}
+
+/** The switch gets its first VLAN interface, routed port or routing protocol while it runs. */
+function addL3(device, plan, now) {
+  device.l3 = emptyL3(device, now);
+  device.l3.bridge = device;
+  device.l3.services = plan.l3.services;
+  device.l3mac ||= device.net._mac();
+  attachManagement(device.l3, now.management, now.acl);
+  device.sviStarted = device.net.started;
+}
+
+const addressOf = i => i.dhcp ? "dhcp" : i.ip ? `${i.ip}/${i.prefix}` : null;
+
+/** VLAN interfaces and routed ports come, go and change address: only the interfaces that changed go down for the protocols and come back. */
+function patchL3Ifaces(device, target) {
+  const ip = device.l3, moved = [];
+  const drop = name => {
+    for (const [a, e] of ip.arp) if (e.iface === name) ip.arp.delete(a);
+    for (const [a, q] of ip.pending) if (q.iface === name) ip.pending.delete(a);
+    const c = ip.dhcpClients?.get(name);
+    if (c) { c.gen++; ip.dhcpClients.delete(name); ip.routes = ip.routes.filter(r => r.dhcp !== name); }
+  };
+  const want = name => target.ifaces[name];
+  for (const [name, i] of Object.entries(ip.ifaces)) {
+    const next = want(name);
+    if (next && !i.dhcp === !next.dhcp && (next.dhcp || addressOf(i) === addressOf(next))) continue;
+    if (device.net.started) ip.linkChange(name, false);
+    drop(name);
+    for (const k of ["ip", "prefix", "net", "mask", "dhcp", "dhcpLease"]) delete i[k];
+    if (!next) {
+      delete ip.ifaces[name];
+      if (i.routedOf) { device.routed.delete(name); moved.push(name); }
+    }
+  }
+  const fresh = [];
+  for (const [name, next] of Object.entries(target.ifaces)) {
+    let i = ip.ifaces[name];
+    if (i && addressOf(i) === addressOf(next)) continue;
+    const routed = !/^vlan\d+$/.test(name);
+    if (!i) { i = device.addL3Iface(name, null); if (routed) moved.push(name); }
+    for (const k of ["ip", "prefix", "net", "mask", "dhcp"]) if (next[k] !== undefined) i[k] = next[k];
+    i.adminDown = next.adminDown;
+    fresh.push(name);
+  }
+  if (moved.length) moveBridgePorts(device, moved);
+  if (!device.net.started) return;
+  for (const name of fresh) {
+    const i = ip.ifaces[name];
+    if (i.svi) i.oper = ip.linkUp(i);
+    if (i.dhcp && device.net.autoDhcp) startDhcpClients(ip);
+    if (ip.linkUp(i)) ip.linkChange(name, true);
+  }
+}
+
+function patchL3v6(device, target) {
+  const ip = device.l3;
+  ip.v6 = target.v6;
+  if (!ip.v6) return;
+  ip.v6.node = ip;
+  if (ip.v6.acl) ip.v6.acl.node = ip;
+  for (const name of ip.v6.ifaceNames()) if (!ip.ifaces[name]) { device.addL3Iface(name, null); if (!/^vlan\d+$/.test(name)) moveBridgePorts(device, [name]); }
+  if (device.net.started) ip.v6.start();
+}
+
+/** Ports that became routed ports leave the bridge; ones that stopped being routed join it as ports that have just come up. */
+function moveBridgePorts(device, moved) {
+  const tree = device.stp, trees = () => !tree ? [] : tree.perVlan ? [...tree.inst.values()] : [tree];
+  for (const port of moved) {
+    const freed = !device.routed.has(port), up = freed && !!device.ifaces[port]?.link?.up;
+    device.flushPort(port);
+    device.dtp?.linkChange(port, up);
+    if (!freed) for (const t of trees()) { t.linkChange(port, false); t.ports.delete(port); }
+    else if (tree && !tree.perVlan) { tree.addPort(port); if (up) tree.linkChange(port, true); }
+  }
+  tree?.perVlan && tree.syncMembership();
+  for (const t of trees()) t.renumber();
 }
 
 /** Tell each BGP neighbor the session is over; otherwise it holds the old one until its hold timer runs out. */
@@ -266,6 +369,11 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
   for (const name of light) {
     if (changed.has(name)) continue;
     const i = before.nodes.findIndex(n => n.name === name), was = before.nodes[i], now = spec.nodes[i];
+    if (!same(was.management ?? null, now.management ?? null)) { const device = net.nodes.get(name) || net.aliases?.get(name); attachManagement(device.l3 || device, now.management, now.acl); }
+    if (settings.has(name)) {
+      const device = net.node(name);
+      net._forDevice(device, () => patchSettings(device, plan.node(name), was, now));
+    }
     if (!same(was.shutdown || [], now.shutdown || [])) {
       const patch = shutdownPatch(net, was, now);
       if (!patch) { changed.add(name); continue; }
@@ -274,11 +382,6 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
         else if (patch.now.has(x)) patch.device.blocked.add(x);
         else patch.device.blocked.delete(x);
       }
-    }
-    if (!same(was.management ?? null, now.management ?? null)) { const device = net.nodes.get(name) || net.aliases?.get(name); attachManagement(device.l3 || device, now.management, now.acl); }
-    if (settings.has(name)) {
-      const device = net.node(name);
-      net._forDevice(device, () => patchSettings(device, plan.node(name), was, now));
     }
     patched.push(name);
   }
@@ -298,13 +401,14 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
   net.spec = spec;
   if (template) net.consoles = template.consoles;
   net.syncAdmin(cut, true);
+  for (const name of patched) net.node(renames.get(name) ?? name).syncSvis?.();
   net.wireless.sync(spec);
   bounceMoved(net, before.nodes, spec.nodes);
   // Batch consoles settle topology or protocol changes, never fast-forward a policy edit.
   const settle = [...light].some(name => {
     const i = before.nodes.findIndex(n => n.name === name);
     const a = before.nodes[i], b = spec.nodes[i];
-    return [...protocols, "forwardLldp", "blocked", "shutdown", "vlans", "poe", "powerAdapter", "monitor"].some(k => !same(a[k], b[k])) ||
+    return [...protocols, ...switchIndependent, "ipRouting", "forwardLldp", "blocked", "shutdown", "vlans", "poe", "powerAdapter", "monitor"].some(k => !same(a[k], b[k])) ||
       !same({...a.stp, edge:null}, {...b.stp, edge:null});
   });
   return {ok: true, swapped, patched, settle, ...(shape.shaped ? {shaped: true, added: shape.added, removed: shape.removed, linkMap: shape.linkMap} : {})};
@@ -337,7 +441,7 @@ export function swap(net, template, name, spec, {fresh = false} = {}) {
   const links = [...new Map(Object.values(old.ifaces).filter(i => i.link && !i.channel).map(i => [i.link.id, i])).values()];   // (a port-channel is not a cable)
 
   next.net = net; next.bootTime = old.bootTime;
-  for (const unit of [next.stp, next.guard, next.dtp, next.cdp, next.ospf, next.bgp, next.eigrp, next.rip, next.ripng, next.vrrp, next.hsrp, next.lldp, ...(next.channels?.values() || [])]) if (unit) unit.net = net;
+  for (const unit of [next.stp, next.guard, next.dtp, next.cdp, next.ospf, next.bgp, next.eigrp, next.rip, next.ripng, next.vrrp, next.hsrp, next.lldp, ...(next.channels?.values() || []), ...l3Units(next)]) if (unit) unit.net = net;
   for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent) iface.mac = (old.ifaces[iface.name]?.bssBlock === iface.bssBlock && (old.ifaces[iface.name]?.ownMac || old.ifaces[iface.name]?.mac)) || net._mac(iface.bssBlock);
   for (const iface of Object.values(next.ifaces)) if (iface.parent) iface.mac = next.ifaces[iface.parent].mac;
   for (const ch of next.channels?.values() || []) ch.adoptMac();

@@ -7,8 +7,10 @@
     "config"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "router eigrp ASN",
    "args": {
     "ASN": "uint:1-65535"
@@ -26,8 +28,10 @@
     "config"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no router eigrp",
    "handler": "eigrp.remove",
    "help": {
@@ -42,8 +46,10 @@
     "config-eigrp-af"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "network ADDRESS",
    "args": {
     "ADDRESS": "ipv4-address"
@@ -60,8 +66,10 @@
     "config-eigrp-af"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "network ADDRESS WILDCARD",
    "args": {
     "ADDRESS": "ipv4-address",
@@ -78,8 +86,10 @@
     "config-eigrp-af"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no network ADDRESS",
    "args": {
     "ADDRESS": "ipv4-address"
@@ -97,8 +107,10 @@
     "config-eigrp-af"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no network ADDRESS WILDCARD",
    "args": {
     "ADDRESS": "ipv4-address",
@@ -116,8 +128,10 @@
     "config-eigrp"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "passive-interface IFNAME",
    "args": {
     "IFNAME": "ifname"
@@ -133,8 +147,10 @@
     "config-eigrp"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "passive-interface default",
    "handler": "eigrp.passive-default",
    "help": {
@@ -146,8 +162,10 @@
     "config-eigrp"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no passive-interface IFNAME",
    "args": {
     "IFNAME": "ifname"
@@ -164,8 +182,10 @@
     "config-eigrp"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no passive-interface default",
    "handler": "eigrp.no-passive-default",
    "help": {
@@ -180,8 +200,10 @@
     "config-eigrp-af"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "eigrp router-id ADDRESS",
    "args": {
     "ADDRESS": "ipv4-address"
@@ -199,8 +221,10 @@
     "config-eigrp-af"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no eigrp router-id",
    "handler": "eigrp.no-router-id",
    "help": {
@@ -215,8 +239,10 @@
     "config-eigrp-af"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "auto-summary",
    "handler": "eigrp.auto-summary:on",
    "help": {
@@ -229,8 +255,10 @@
     "config-eigrp-af"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no auto-summary",
    "handler": "eigrp.auto-summary:off",
    "help": {
@@ -244,8 +272,10 @@
     "config-eigrp-topo"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "metric weights TOS K1 K2 K3 K4 K5",
    "args": {
     "TOS": "uint:0-0",
@@ -273,8 +303,10 @@
     "config-eigrp-topo"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no metric weights",
    "handler": "eigrp.no-weights",
    "help": {
@@ -289,8 +321,10 @@
     "config-eigrp-topo"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "variance N",
    "args": {
     "N": "uint:1-128"
@@ -307,8 +341,10 @@
     "config-eigrp-topo"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no variance",
    "handler": "eigrp.no-variance",
    "help": {
@@ -322,8 +358,10 @@
     "config-eigrp-topo"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "maximum-paths N",
    "args": {
     "N": "uint:1-32"
@@ -340,8 +378,10 @@
     "config-eigrp-topo"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no maximum-paths",
    "handler": "eigrp.no-maximum-paths",
    "help": {
@@ -354,8 +394,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "ip hello-interval eigrp ASN SECONDS",
    "args": {
     "ASN": "uint:1-65535",
@@ -375,8 +417,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no ip hello-interval eigrp ASN",
    "args": {
     "ASN": "uint:1-65535"
@@ -395,8 +439,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "ip hold-time eigrp ASN SECONDS",
    "args": {
     "ASN": "uint:1-65535",
@@ -416,8 +462,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no ip hold-time eigrp ASN",
    "args": {
     "ASN": "uint:1-65535"
@@ -437,8 +485,10 @@
     "priv"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "show ip eigrp neighbors",
    "handler": "show.ip-eigrp-neighbors",
    "help": {
@@ -453,8 +503,10 @@
     "priv"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "show ip eigrp topology",
    "handler": "show.ip-eigrp-topology",
    "help": {
@@ -469,8 +521,10 @@
     "priv"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "show ip eigrp interfaces",
    "handler": "show.ip-eigrp-interfaces",
    "help": {
@@ -484,8 +538,10 @@
     "config"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "router eigrp NAME",
    "args": {
     "NAME": "word"
@@ -503,8 +559,10 @@
     "config-eigrp-named"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "address-family ipv4 unicast autonomous-system ASN",
    "args": {
     "ASN": "uint:1-65535"
@@ -525,8 +583,10 @@
     "config-eigrp-named"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "address-family ipv4 autonomous-system ASN",
    "args": {
     "ASN": "uint:1-65535"
@@ -546,8 +606,10 @@
     "config-eigrp-af"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "af-interface IFNAME",
    "args": {
     "IFNAME": "ifname"
@@ -565,8 +627,10 @@
     "config-eigrp-af"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "af-interface default",
    "undo": "It only selects the default interface settings to configure; undo the settings inside it.",
    "handler": "eigrp.af-interface",
@@ -580,8 +644,10 @@
     "config-eigrp-af"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "topology base",
    "undo": "It only selects the topology settings to configure; undo the settings inside it.",
    "handler": "eigrp.topology",
@@ -596,8 +662,10 @@
     "config-eigrp-af"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "exit-address-family",
    "undo": "It only moves back one level; it changes no setting, so there is nothing to undo.",
    "handler": "session.exit",
@@ -610,8 +678,10 @@
     "config-eigrp-afi"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "passive-interface",
    "handler": "eigrp.afi-passive:on",
    "help": {
@@ -623,8 +693,10 @@
     "config-eigrp-afi"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no passive-interface",
    "handler": "eigrp.afi-passive:off",
    "help": {
@@ -637,8 +709,10 @@
     "config-eigrp-afi"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "hello-interval SECONDS",
    "args": {
     "SECONDS": "seconds"
@@ -654,8 +728,10 @@
     "config-eigrp-afi"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no hello-interval",
    "handler": "eigrp.afi-no-timer:hello",
    "help": {
@@ -668,8 +744,10 @@
     "config-eigrp-afi"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "hold-time SECONDS",
    "args": {
     "SECONDS": "seconds"
@@ -685,8 +763,10 @@
     "config-eigrp-afi"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no hold-time",
    "handler": "eigrp.afi-no-timer:hold",
    "help": {
@@ -699,8 +779,10 @@
     "config-eigrp-afi"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "exit-af-interface",
    "undo": "It only moves back one level; it changes no setting, so there is nothing to undo.",
    "handler": "session.exit",
@@ -713,8 +795,10 @@
     "config-eigrp-topo"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "exit-af-topology",
    "undo": "It only moves back one level; it changes no setting, so there is nothing to undo.",
    "handler": "session.exit",
@@ -728,8 +812,10 @@
     "config-eigrp-topo"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "redistribute static",
    "handler": "eigrp.redist:static",
    "help": {
@@ -743,8 +829,10 @@
     "config-eigrp-topo"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "redistribute static metric B D R L MTU",
    "args": {
     "B": "uint:1-10000000",
@@ -771,8 +859,10 @@
     "config-eigrp-topo"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no redistribute static",
    "handler": "eigrp.no-redist:static",
    "help": {
@@ -787,8 +877,10 @@
     "config-eigrp-topo"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "redistribute connected",
    "handler": "eigrp.redist:connected",
    "help": {
@@ -802,8 +894,10 @@
     "config-eigrp-topo"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "redistribute connected metric B D R L MTU",
    "args": {
     "B": "uint:1-10000000",
@@ -830,8 +924,10 @@
     "config-eigrp-topo"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no redistribute connected",
    "handler": "eigrp.no-redist:connected",
    "help": {
@@ -846,8 +942,10 @@
     "config-eigrp-topo"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "redistribute rip",
    "handler": "eigrp.redist:rip",
    "help": {
@@ -861,8 +959,10 @@
     "config-eigrp-topo"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "redistribute rip metric B D R L MTU",
    "args": {
     "B": "uint:1-10000000",
@@ -889,8 +989,10 @@
     "config-eigrp-topo"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no redistribute rip",
    "handler": "eigrp.no-redist:rip",
    "help": {
@@ -905,8 +1007,10 @@
     "config-eigrp-topo"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "redistribute ospf PID",
    "args": {
     "PID": "uint:1-65535"
@@ -924,8 +1028,10 @@
     "config-eigrp-topo"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "redistribute ospf PID metric B D R L MTU",
    "args": {
     "PID": "uint:1-65535",
@@ -954,8 +1060,10 @@
     "config-eigrp-topo"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no redistribute ospf PID",
    "args": {
     "PID": "uint:1-65535"
@@ -974,8 +1082,10 @@
     "config-eigrp-topo"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "redistribute bgp ASN",
    "args": {
     "ASN": "uint:1-65535"
@@ -993,8 +1103,10 @@
     "config-eigrp-topo"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "redistribute bgp ASN metric B D R L MTU",
    "args": {
     "ASN": "uint:1-65535",
@@ -1023,8 +1135,10 @@
     "config-eigrp-topo"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no redistribute bgp ASN",
    "args": {
     "ASN": "uint:1-65535"
@@ -1043,8 +1157,10 @@
     "config-eigrp-topo"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "default-metric B D R L MTU",
    "args": {
     "B": "uint:1-10000000",
@@ -1069,8 +1185,10 @@
     "config-eigrp-topo"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no default-metric",
    "handler": "eigrp.no-default-metric",
    "help": {

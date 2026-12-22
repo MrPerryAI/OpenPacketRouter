@@ -244,8 +244,14 @@ export const HANDLERS = {
     HANDLERS["nat.no-overload"](ctx);
   },
   "classic.routing": (ctx, args, mode) => {
-    if (mode === "off") M.services(ctx.model).ipRouting = false;
-    else delete M.services(ctx.model).ipRouting;
+    const svc = M.services(ctx.model);
+    if (mode !== "off") { delete svc.ipRouting; return; }
+    svc.ipRouting = false;
+    // the routing protocols go with it, as on real switches
+    if (M.ospf(ctx.model) || svc.rip || svc.eigrp) {
+      M.ospfDelete(ctx.model); delete svc.rip; delete svc.eigrp;
+      return {out: "Routing is off: the routing protocol settings were removed."};
+    }
   },
   "classic.ethernet": (ctx, args, setting) => {
     const [key, value] = setting.split("/"), iface = curIface(ctx);

@@ -382,6 +382,7 @@ export class Rstp {
     if (s === p.state) return;
     this.sw.log("stp", `port ${p.name}: ${p.state} → ${s} (${p.role})`); p.state = s;
     if (s === DISABLED) this.sw.flushPort(p.name);
+    this.sw.syncSvis?.();
   }
 
   // ----- TCM: topology change -----

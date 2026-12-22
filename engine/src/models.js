@@ -43,7 +43,7 @@ export const MODELS = {
     ],
   },
   "L3-24": {
-    kind: "switch", title: "L3-24 multilayer switch", autoMdix: true, switchportDefault: "dynamic-auto",
+    kind: "switch", layer3: true, title: "L3-24 multilayer switch", autoMdix: true, switchportDefault: "dynamic-auto",
     about: "Twenty-four Gigabit copper ports and four Gigabit fiber uplinks. It routes between VLANs: give it SVIs (interface vlan10) and it acts as a Layer 3 switch.",
     groups: [
       {type: "GigabitEthernet", prefix: "1/0/", count: 24, media: "copper", speed: 1000, role: "access"},
@@ -134,6 +134,9 @@ export function modelPorts(model) {
   }
   return out;
 }
+
+/** A switch model that only switches: it cannot run routing protocols, backup gateways or a DHCP server. A switch with no model is not one. */
+export const isLayer2 = node => node?.kind === "switch" && !!modelOf(node) && !modelOf(node).layer3;
 
 /** The model of a spec node, or null. */
 export const modelOf = node => (isObj(node) && typeof node.model === "string" && MODELS[node.model] ? MODELS[node.model] : null);

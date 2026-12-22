@@ -360,8 +360,10 @@
     "priv"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "debug ip icmp",
    "handler": "session.debug:ip-icmp",
    "help": {
@@ -375,8 +377,10 @@
     "priv"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no debug ip icmp",
    "handler": "session.debug-off:ip-icmp",
    "help": {
@@ -391,8 +395,10 @@
     "priv"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "debug ip packet",
    "handler": "session.debug:ip-packet",
    "help": {
@@ -406,8 +412,10 @@
     "priv"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no debug ip packet",
    "handler": "session.debug-off:ip-packet",
    "help": {
@@ -422,8 +430,10 @@
     "priv"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "debug ip ospf adj",
    "handler": "session.debug:ip-ospf-adj",
    "help": {
@@ -438,8 +448,10 @@
     "priv"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no debug ip ospf adj",
    "handler": "session.debug-off:ip-ospf-adj",
    "help": {
@@ -455,8 +467,10 @@
     "priv"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "debug ip ospf events",
    "handler": "session.debug:ip-ospf-events",
    "help": {
@@ -471,8 +485,10 @@
     "priv"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no debug ip ospf events",
    "handler": "session.debug-off:ip-ospf-events",
    "help": {
@@ -488,8 +504,10 @@
     "priv"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "debug ip rip",
    "handler": "session.debug:ip-rip",
    "help": {
@@ -503,8 +521,10 @@
     "priv"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no debug ip rip",
    "handler": "session.debug-off:ip-rip",
    "help": {
@@ -519,8 +539,10 @@
     "priv"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "debug ip dhcp server events",
    "handler": "session.debug:ip-dhcp-server-events",
    "help": {
@@ -536,8 +558,10 @@
     "priv"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no debug ip dhcp server events",
    "handler": "session.debug-off:ip-dhcp-server-events",
    "help": {
@@ -585,8 +609,10 @@
     "priv"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "debug arp",
    "handler": "session.debug:arp",
    "help": {
@@ -599,8 +625,10 @@
     "priv"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no debug arp",
    "handler": "session.debug-off:arp",
    "help": {

@@ -1,0 +1,17 @@
+{
+ "version": 1,
+ "name": "OSPF over VLAN interfaces",
+ "about": "A Layer 3 switch runs OSPF on its VLAN interfaces: H1 is in VLAN 10, router R1 is reached in VLAN 20 and has H2 behind it.",
+ "nodes": [
+  {"name": "SW", "kind": "switch", "vlans": {"p1": {"access": 10}, "p2": {"access": 20}},
+   "ifaces": {"vlan10": "10.1.0.1/24", "vlan20": "10.0.0.1/24"},
+   "ospf": {"referenceBandwidth": 0, "routerId": "1.1.1.1", "networks": ["10.0.0.0/8"],
+    "interfaces": {"vlan10": {"hello": 1, "dead": 4}, "vlan20": {"hello": 1, "dead": 4}}}},
+  {"name": "R1", "kind": "router", "ifaces": {"eth0": "10.0.0.2/24", "eth1": "10.2.0.1/24"},
+   "ospf": {"referenceBandwidth": 0, "routerId": "2.2.2.2", "networks": ["10.0.0.0/8"],
+    "interfaces": {"eth0": {"hello": 1, "dead": 4}, "eth1": {"hello": 1, "dead": 4}}}},
+  {"name": "H1", "kind": "host", "ifaces": {"eth0": "10.1.0.10/24"}, "gw": "10.1.0.1"},
+  {"name": "H2", "kind": "host", "ifaces": {"eth0": "10.2.0.10/24"}, "gw": "10.2.0.1"}
+ ],
+ "links": [["H1:eth0", "SW:p1"], ["SW:p2", "R1:eth0"], ["H2:eth0", "R1:eth1"]]
+}

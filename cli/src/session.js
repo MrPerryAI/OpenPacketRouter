@@ -271,6 +271,14 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
 
   function run(c, values, m) {
     const cut = c.handler.indexOf(":"), name = cut < 0 ? c.handler : c.handler.slice(0, cut), param = cut < 0 ? undefined : c.handler.slice(cut + 1);
+    if (c.layer3 && kind() === "switch") {   // a routing command: not for a layer 2 switch, and the protocols need `ip routing`
+      const svc = services(backend.getConfig(s.device));
+      if (models.isLayer2({kind: "switch", model: svc.hardware?.model})) return {out: "% This switch works at layer 2 only. Routing needs an L3-24 switch or a router."};
+      const port = m === "config-if" && /^(hsrp|vrrp|ospf|ip-ospf|eigrp)\./.test(name) && (s.range?.[0] ?? s.iface);
+      if (port && !/^vlan\d+$/i.test(port) && !backend.getConfig(s.device).interfaces?.interface?.[port]?.["openpacketrouter:routed"])
+        return {out: `% ${port} is a switch port: this goes on a VLAN interface or a routed port (no switchport)`};
+      if (/^(ospf\.enter|ospf\.if-area|rip\.enter|eigrp\.enter)/.test(name) && svc.ipRouting === false) return {out: "% Routing is off on this switch: turn it on first with ip routing"};
+    }
     if (name.startsWith("show.")) {
       const model = backend.getConfig(s.device);
       return {kind: "show", ...SHOWS[name]({model, session: sessionView, kind: kind(), device: s.device, backend, ports: () => backend.ports(s.device), state: () => backend.state(s.device) || {}}, values, param)};

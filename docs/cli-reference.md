@@ -290,8 +290,8 @@ What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo, discard a
 | `no ip dns server` | config | routers, hosts, servers | Undo a setting. With `server`: Stop answering DNS questions (and forget the names). |
 | `ip host NAME ADDRESS` | config | routers, hosts, servers | A name this device's DNS server answers |
 | `no ip host NAME` | config | routers, hosts, servers | Forget a name |
-| `ip dhcp pool NAME` | config | routers, hosts, servers | DHCP server. With `pool`: Create or change a pool of addresses to hand out (the first pool serves this device's own network). |
-| `no ip dhcp pool NAME` | config | routers, hosts, servers | Delete a pool |
+| `ip dhcp pool NAME` | config | routers, switches, hosts, servers | DHCP server. With `pool`: Create or change a pool of addresses to hand out (the first pool serves this device's own network). |
+| `no ip dhcp pool NAME` | config | routers, switches, hosts, servers | Delete a pool |
 | `range FIRST LAST` | DHCP pool | all devices | Addresses to hand out |
 | `netmask MASK` | DHCP pool | all devices | Mask of this pool's network (default: the mask of the interface it is on; 255.255.255.0 for a relayed network) |
 | `default-router ADDRESS` | DHCP pool | all devices | Gateway to tell clients about |
@@ -320,7 +320,7 @@ What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo, discard a
 | `no service tcp-slow PORT` | config | routers, hosts, servers | Stop a program. With `tcp-slow`: Stop the TCP slow-reader service on a port. |
 | `service tcp-dialog PORT` | config | routers, hosts, servers | Programs this device runs. With `tcp-dialog`: Listen on a TCP port for a test line protocol: a banner, one numbered answer for each line, and a goodbye for QUIT. |
 | `no service tcp-dialog PORT` | config | routers, hosts, servers | Stop a program. With `tcp-dialog`: Stop the TCP dialog service on a port. |
-| `clear ip dhcp binding TARGET` | privileged | routers, hosts, servers | Reset a table. With `ip`: IPv4; `dhcp`: DHCP server; `binding`: Forget what this server has handed out (clients keep their address until they renew). |
+| `clear ip dhcp binding TARGET` | privileged | routers, switches, hosts, servers | Reset a table. With `ip`: IPv4; `dhcp`: DHCP server; `binding`: Forget what this server has handed out (clients keep their address until they renew). |
 | `no network` | DHCP pool | all devices | Undo a setting. With `network`: Remove the pool's address range. |
 | `no range` | DHCP pool | all devices | Undo a setting. With `range`: Remove the pool's address range. |
 | `service tftp` | config | hosts, servers | Programs this device runs. With `tftp`: Serve files over TFTP on UDP port 69. |
@@ -356,31 +356,31 @@ RIPv2 in FRRouting's style: router rip, then network, passive-interface and time
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
-| `router rip` | config | routers | Routing protocols. With `rip`: Routing Information Protocol (version 1 or 2). |
-| `no router rip` | config | routers | Undo a setting. With `router`: Routing protocols; `rip`: Turn RIP off. |
-| `version 2` | routing | routers | RIP version. With `2`: Use classless RIP with multicast updates. |
-| `network PREFIX` | routing | routers | Run RIP on interfaces inside this network |
-| `network IFNAME` | routing | routers | Run RIP on this interface |
-| `no network PREFIX` | routing | routers | Undo a setting. With `network`: Stop RIP on this network. |
-| `no network IFNAME` | routing | routers | Interface name |
-| `passive-interface IFNAME` | routing | routers | Hear RIP on this interface but do not send updates |
-| `passive-interface default` | routing | routers | Make every interface that has an address passive now (interfaces added later are not); undo one with no passive-interface IFNAME |
-| `no passive-interface IFNAME` | routing | routers | Undo a setting. With `passive-interface`: Send updates on this interface again. |
-| `timers basic UPDATE TIMEOUT GARBAGE` | routing | routers | RIP timers. With `basic`: Update, timeout and garbage-collection timers. |
-| `no timers basic` | routing | routers | Undo a setting. With `timers`: RIP timers; `basic`: Back to the default timers. |
-| `timers update SECONDS` | routing | routers | RIP timers. With `update`: Seconds between updates (this one timer; timers basic sets the three together). |
-| `timers timeout SECONDS` | routing | routers | RIP timers. With `timeout`: Seconds before a silent route is invalid (this one timer; timers basic sets the three together). |
-| `timers garbage SECONDS` | routing | routers | RIP timers. With `garbage`: Seconds an invalid route is kept (this one timer; timers basic sets the three together). |
-| `timers holdoff SECONDS` | routing | routers | RIP timers. With `holdoff`: Minimum time between triggered updates (default 3 s). |
-| `no timers update` | routing | routers | Undo a setting. With `timers`: RIP timers; `update`: Back to the default for this timer. |
-| `no timers timeout` | routing | routers | Undo a setting. With `timers`: RIP timers; `timeout`: Back to the default for this timer. |
-| `no timers garbage` | routing | routers | Undo a setting. With `timers`: RIP timers; `garbage`: Back to the default for this timer. |
-| `no timers holdoff` | routing | routers | Undo a setting. With `timers`: RIP timers; `holdoff`: Back to the default for this timer. |
-| `split-horizon simple` | routing | routers | How routes learned on an interface are advertised back out of it. With `simple`: Leave them out (the default). |
-| `split-horizon poisoned-reverse` | routing | routers | Advertise them with metric 16 |
-| `no split-horizon` | routing | routers | Undo a setting. With `split-horizon`: Advertise everything everywhere. |
-| `triggered-updates` | routing | routers | Send changes at once (the default) |
-| `no triggered-updates` | routing | routers | Undo a setting. With `triggered-updates`: Wait for the update timer (a teaching setting, not in FRR). |
+| `router rip` | config | routers, switches | Routing protocols. With `rip`: Routing Information Protocol (version 1 or 2). |
+| `no router rip` | config | routers, switches | Undo a setting. With `router`: Routing protocols; `rip`: Turn RIP off. |
+| `version 2` | routing | routers, switches | RIP version. With `2`: Use classless RIP with multicast updates. |
+| `network PREFIX` | routing | routers, switches | Run RIP on interfaces inside this network |
+| `network IFNAME` | routing | routers, switches | Run RIP on this interface |
+| `no network PREFIX` | routing | routers, switches | Undo a setting. With `network`: Stop RIP on this network. |
+| `no network IFNAME` | routing | routers, switches | Interface name |
+| `passive-interface IFNAME` | routing | routers, switches | Hear RIP on this interface but do not send updates |
+| `passive-interface default` | routing | routers, switches | Make every interface that has an address passive now (interfaces added later are not); undo one with no passive-interface IFNAME |
+| `no passive-interface IFNAME` | routing | routers, switches | Undo a setting. With `passive-interface`: Send updates on this interface again. |
+| `timers basic UPDATE TIMEOUT GARBAGE` | routing | routers, switches | RIP timers. With `basic`: Update, timeout and garbage-collection timers. |
+| `no timers basic` | routing | routers, switches | Undo a setting. With `timers`: RIP timers; `basic`: Back to the default timers. |
+| `timers update SECONDS` | routing | routers, switches | RIP timers. With `update`: Seconds between updates (this one timer; timers basic sets the three together). |
+| `timers timeout SECONDS` | routing | routers, switches | RIP timers. With `timeout`: Seconds before a silent route is invalid (this one timer; timers basic sets the three together). |
+| `timers garbage SECONDS` | routing | routers, switches | RIP timers. With `garbage`: Seconds an invalid route is kept (this one timer; timers basic sets the three together). |
+| `timers holdoff SECONDS` | routing | routers, switches | RIP timers. With `holdoff`: Minimum time between triggered updates (default 3 s). |
+| `no timers update` | routing | routers, switches | Undo a setting. With `timers`: RIP timers; `update`: Back to the default for this timer. |
+| `no timers timeout` | routing | routers, switches | Undo a setting. With `timers`: RIP timers; `timeout`: Back to the default for this timer. |
+| `no timers garbage` | routing | routers, switches | Undo a setting. With `timers`: RIP timers; `garbage`: Back to the default for this timer. |
+| `no timers holdoff` | routing | routers, switches | Undo a setting. With `timers`: RIP timers; `holdoff`: Back to the default for this timer. |
+| `split-horizon simple` | routing | routers, switches | How routes learned on an interface are advertised back out of it. With `simple`: Leave them out (the default). |
+| `split-horizon poisoned-reverse` | routing | routers, switches | Advertise them with metric 16 |
+| `no split-horizon` | routing | routers, switches | Undo a setting. With `split-horizon`: Advertise everything everywhere. |
+| `triggered-updates` | routing | routers, switches | Send changes at once (the default) |
+| `no triggered-updates` | routing | routers, switches | Undo a setting. With `triggered-updates`: Wait for the update timer (a teaching setting, not in FRR). |
 | `no version` | routing | all devices | Undo a setting. With `version`: Go back to RIP version 2. |
 | `no passive-interface default` | routing | all devices | Undo a setting. With `passive-interface`: Passive interfaces; `default`: Make every interface send updates again. |
 
@@ -655,15 +655,15 @@ First-hop redundancy on routers: two or more routers on one LAN share a virtual 
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
-| `vrrp GROUP address ADDRESS` | interface | routers | Shared gateway address with other routers. With `address`: The virtual address hosts use as their gateway. |
-| `vrrp GROUP priority PRIORITY` | interface | routers | Shared gateway address with other routers. With `priority`: Who wins the election: the higher number (default 100; 255 means this router owns the address). |
-| `vrrp GROUP interval SECONDS` | interface | routers | Shared gateway address with other routers. With `interval`: Seconds between the master's announcements (default 1; every router of the group must agree). |
-| `vrrp GROUP preempt` | interface | routers | Shared gateway address with other routers. With `preempt`: Take the address back from a lower-priority master (the default). |
-| `no vrrp GROUP preempt` | interface | routers | Undo a setting. With `vrrp`: Leave the group and forget its settings. With `preempt`: Stay backup even with a higher priority until the master fails. |
-| `vrrp GROUP virtual-mac` | interface | routers | Shared gateway address with other routers. With `virtual-mac`: Answer ARP for the address with the group's own MAC 00:00:5e:00:01:GROUP instead of the interface's MAC. |
-| `no vrrp GROUP virtual-mac` | interface | routers | Undo a setting. With `vrrp`: Leave the group and forget its settings. With `virtual-mac`: Use the interface's own MAC again (the default). |
-| `no vrrp GROUP` | interface | routers | Undo a setting. With `vrrp`: Leave the group and forget its settings. |
-| `show vrrp` | user, privileged | routers | Show status and settings. With `vrrp`: Each group: its state, who is master, priority and timers. |
+| `vrrp GROUP address ADDRESS` | interface | routers, switches | Shared gateway address with other routers. With `address`: The virtual address hosts use as their gateway. |
+| `vrrp GROUP priority PRIORITY` | interface | routers, switches | Shared gateway address with other routers. With `priority`: Who wins the election: the higher number (default 100; 255 means this router owns the address). |
+| `vrrp GROUP interval SECONDS` | interface | routers, switches | Shared gateway address with other routers. With `interval`: Seconds between the master's announcements (default 1; every router of the group must agree). |
+| `vrrp GROUP preempt` | interface | routers, switches | Shared gateway address with other routers. With `preempt`: Take the address back from a lower-priority master (the default). |
+| `no vrrp GROUP preempt` | interface | routers, switches | Undo a setting. With `vrrp`: Leave the group and forget its settings. With `preempt`: Stay backup even with a higher priority until the master fails. |
+| `vrrp GROUP virtual-mac` | interface | routers, switches | Shared gateway address with other routers. With `virtual-mac`: Answer ARP for the address with the group's own MAC 00:00:5e:00:01:GROUP instead of the interface's MAC. |
+| `no vrrp GROUP virtual-mac` | interface | routers, switches | Undo a setting. With `vrrp`: Leave the group and forget its settings. With `virtual-mac`: Use the interface's own MAC again (the default). |
+| `no vrrp GROUP` | interface | routers, switches | Undo a setting. With `vrrp`: Leave the group and forget its settings. |
+| `show vrrp` | user, privileged | routers, switches | Show status and settings. With `vrrp`: Each group: its state, who is master, priority and timers. |
 
 ### Hsrp
 
@@ -671,24 +671,24 @@ First-hop redundancy on routers (Cisco's protocol, a teaching model without a Li
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
-| `standby version VERSION` | interface | routers | Shared gateway address with other routers (HSRP). With `version`: Protocol version for every group on this interface (default 1; version 2 allows groups up to 4095). |
-| `standby GROUP ip ADDRESS` | interface | routers | Shared gateway address with other routers (HSRP). With `ip`: The virtual address hosts use as their gateway. |
-| `no standby GROUP ip` | interface | routers | Undo a setting. With `standby`: Shared gateway address with other routers (HSRP); `ip`: Leave the group (the address is the group). |
-| `standby GROUP priority PRIORITY` | interface | routers | Shared gateway address with other routers (HSRP). With `priority`: Who wins the election: the higher number (default 100). |
-| `standby GROUP preempt` | interface | routers | Shared gateway address with other routers (HSRP). With `preempt`: Take over from an active router with a lower priority (off by default). |
-| `standby GROUP preempt delay minimum SECONDS` | interface | routers | Shared gateway address with other routers (HSRP). With `preempt`: Take over from an active router with a lower priority (off by default). With `delay`: Wait before taking over; `minimum`: Least time to wait. |
-| `no standby GROUP preempt` | interface | routers | Undo a setting. With `standby`: Shared gateway address with other routers (HSRP); `preempt`: Never take over from a working active router. |
-| `standby GROUP timers HELLO HOLD` | interface | routers | Shared gateway address with other routers (HSRP). With `timers`: Hello and hold times in seconds (defaults 3 and 10; every router of the group should agree). |
-| `no standby GROUP timers` | interface | routers | Undo a setting. With `standby`: Shared gateway address with other routers (HSRP); `timers`: Use the default hello and hold times (3 and 10). |
-| `standby GROUP track IFNAME` | interface | routers | Shared gateway address with other routers (HSRP). With `track`: Lower this router's priority while an interface has no link. |
-| `standby GROUP track IFNAME decrement AMOUNT` | interface | routers | Shared gateway address with other routers (HSRP). With `track`: Lower this router's priority while an interface has no link. With `decrement`: How much the priority drops. |
-| `no standby GROUP track IFNAME` | interface | routers | Undo a setting. With `standby`: Shared gateway address with other routers (HSRP); `track`: Stop watching an interface. |
-| `standby GROUP name NAME` | interface | routers | Shared gateway address with other routers (HSRP). With `name`: A label shown in show standby. |
-| `show standby` | user, privileged | routers | Show status and settings. With `standby`: Each HSRP group: state, active and standby routers, virtual MAC, timers and tracking. |
-| `show standby brief` | user, privileged | routers | Show status and settings. With `standby`: Each HSRP group: state, active and standby routers, virtual MAC, timers and tracking. With `brief`: One line per group. |
-| `no standby version` | interface | routers | Undo a setting. With `standby`: Shared gateway address with other routers (HSRP); `version`: Go back to version 1. |
-| `no standby GROUP priority` | interface | routers | Undo a setting. With `standby`: Shared gateway address with other routers (HSRP); `priority`: Use the default priority (100). |
-| `no standby GROUP name` | interface | routers | Undo a setting. With `standby`: Shared gateway address with other routers (HSRP); `name`: Remove the group's label. |
+| `standby version VERSION` | interface | routers, switches | Shared gateway address with other routers (HSRP). With `version`: Protocol version for every group on this interface (default 1; version 2 allows groups up to 4095). |
+| `standby GROUP ip ADDRESS` | interface | routers, switches | Shared gateway address with other routers (HSRP). With `ip`: The virtual address hosts use as their gateway. |
+| `no standby GROUP ip` | interface | routers, switches | Undo a setting. With `standby`: Shared gateway address with other routers (HSRP); `ip`: Leave the group (the address is the group). |
+| `standby GROUP priority PRIORITY` | interface | routers, switches | Shared gateway address with other routers (HSRP). With `priority`: Who wins the election: the higher number (default 100). |
+| `standby GROUP preempt` | interface | routers, switches | Shared gateway address with other routers (HSRP). With `preempt`: Take over from an active router with a lower priority (off by default). |
+| `standby GROUP preempt delay minimum SECONDS` | interface | routers, switches | Shared gateway address with other routers (HSRP). With `preempt`: Take over from an active router with a lower priority (off by default). With `delay`: Wait before taking over; `minimum`: Least time to wait. |
+| `no standby GROUP preempt` | interface | routers, switches | Undo a setting. With `standby`: Shared gateway address with other routers (HSRP); `preempt`: Never take over from a working active router. |
+| `standby GROUP timers HELLO HOLD` | interface | routers, switches | Shared gateway address with other routers (HSRP). With `timers`: Hello and hold times in seconds (defaults 3 and 10; every router of the group should agree). |
+| `no standby GROUP timers` | interface | routers, switches | Undo a setting. With `standby`: Shared gateway address with other routers (HSRP); `timers`: Use the default hello and hold times (3 and 10). |
+| `standby GROUP track IFNAME` | interface | routers, switches | Shared gateway address with other routers (HSRP). With `track`: Lower this router's priority while an interface has no link. |
+| `standby GROUP track IFNAME decrement AMOUNT` | interface | routers, switches | Shared gateway address with other routers (HSRP). With `track`: Lower this router's priority while an interface has no link. With `decrement`: How much the priority drops. |
+| `no standby GROUP track IFNAME` | interface | routers, switches | Undo a setting. With `standby`: Shared gateway address with other routers (HSRP); `track`: Stop watching an interface. |
+| `standby GROUP name NAME` | interface | routers, switches | Shared gateway address with other routers (HSRP). With `name`: A label shown in show standby. |
+| `show standby` | user, privileged | routers, switches | Show status and settings. With `standby`: Each HSRP group: state, active and standby routers, virtual MAC, timers and tracking. |
+| `show standby brief` | user, privileged | routers, switches | Show status and settings. With `standby`: Each HSRP group: state, active and standby routers, virtual MAC, timers and tracking. With `brief`: One line per group. |
+| `no standby version` | interface | routers, switches | Undo a setting. With `standby`: Shared gateway address with other routers (HSRP); `version`: Go back to version 1. |
+| `no standby GROUP priority` | interface | routers, switches | Undo a setting. With `standby`: Shared gateway address with other routers (HSRP); `priority`: Use the default priority (100). |
+| `no standby GROUP name` | interface | routers, switches | Undo a setting. With `standby`: Shared gateway address with other routers (HSRP); `name`: Remove the group's label. |
 
 ### Show
 
@@ -718,7 +718,7 @@ Show commands. Use | json or filter output with | include, | exclude, | begin an
 | `show ip dhcp snooping` | user, privileged | switches | DHCP. With `snooping`: Whether DHCP snooping is on, which ports are trusted and what was dropped. |
 | `show ntp` | user, privileged | routers, hosts, servers | The NTP service's stratum and how many queries it has answered |
 | `show syslog` | user, privileged | routers, hosts, servers | Log messages this device has collected (needs service syslog) |
-| `show ip rip` | user, privileged | routers | IPv4 status. With `rip`: The RIP table: connected and learned networks with metric and next hop. |
+| `show ip rip` | user, privileged | routers, switches | IPv4 status. With `rip`: The RIP table: connected and learned networks with metric and next hop. |
 | `show ipv6 route` | user, privileged | routers, switches, hosts, servers | IPv6 status. With `route`: IPv6 routes: connected, static and learned by RIPng. |
 | `show ipv6 interface brief` | user, privileged | routers, switches, hosts, servers | IPv6 status. With `interface`: Interfaces; `brief`: One block per interface: link-local and global addresses, and whether each is usable (duplicate address detection). |
 | `show ipv6 autoconfig` | user, privileged | hosts, servers | Addresses and default gateways built from router advertisements, per interface |
@@ -733,7 +733,7 @@ Show commands. Use | json or filter output with | include, | exclude, | begin an
 | `show access-lists NAME` | user, privileged | routers, switches | Packet filters, their rules and where they are applied |
 | `show ip nat translations` | user, privileged | routers | Address translation. With `translations`: The fixed mappings and the flows being translated now. |
 | `show ip nat statistics` | user, privileged | routers | Interfaces, rules and how often the table was used |
-| `show ip dhcp binding` | user, privileged | routers, hosts, servers | DHCP server. With `binding`: Addresses this server has handed out: client, pool, lease time and time left. |
+| `show ip dhcp binding` | user, privileged | routers, switches, hosts, servers | DHCP server. With `binding`: Addresses this server has handed out: client, pool, lease time and time left. |
 | `show mac address-table` | user, privileged | switches | MAC addresses. With `address-table`: Which port each MAC address was seen on. |
 | `show mac address-table aging-time` | user, privileged | switches | MAC addresses. With `address-table`: Which port each MAC address was seen on. With `aging-time`: How long an unused entry is kept before it is forgotten. |
 | `show port-security` | user, privileged | switches | Limits on how many hosts a switch port accepts, and the violations so far |
@@ -746,7 +746,7 @@ Show commands. Use | json or filter output with | include, | exclude, | begin an
 | `show vlan id VLAN` | user, privileged | switches | VLANs. With `id`: One VLAN. |
 | `show vlan brief` | user, privileged | switches | VLANs. With `brief`: VLANs with their access ports, and the trunks. |
 | `show vlan` | user, privileged | switches | VLANs |
-| `show ip dhcp pool` | user, privileged | routers, hosts, servers | Each pool: its network, range, options, lease time and how many addresses are in use |
+| `show ip dhcp pool` | user, privileged | routers, switches, hosts, servers | Each pool: its network, range, options, lease time and how many addresses are in use |
 | `show hosts` | user, privileged | routers, hosts, servers | The name servers this device asks (configured, and from DHCP) and the names its own DNS service answers |
 | `show flash:` | user, privileged | all devices | Files in the simulated flash memory |
 | `show inventory` | user, privileged | all devices | The device model and its fixed ports |
@@ -801,84 +801,84 @@ OSPFv2 (several areas, ABRs): router ospf, network (optionally with an area), pe
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
-| `router ospf` | config | routers | Routing protocols. With `ospf`: OSPF: routers learn each other's networks automatically. |
-| `no router ospf` | config | routers | Turn OSPF off and forget its settings |
-| `router-id ADDRESS` | OSPF routing | routers | The name this router uses in OSPF (default: its highest address) |
-| `no router-id` | OSPF routing | routers | Go back to the default router ID |
-| `redistribute connected` | OSPF routing | routers | Announce routes from outside OSPF into it (this router becomes an ASBR). With `connected`: Announce networks directly attached to this router. |
-| `redistribute connected metric N` | OSPF routing | routers | Announce routes from outside OSPF into it (this router becomes an ASBR). With `connected`: Announce networks directly attached to this router. With `metric`: Cost the other routers see for these routes (default 20). |
-| `redistribute connected metric-type T` | OSPF routing | routers | Announce routes from outside OSPF into it (this router becomes an ASBR). With `connected`: Announce networks directly attached to this router. With `metric-type`: 1: add the internal cost on the way (E1); 2: the cost stays as announced (E2, default). |
-| `redistribute connected metric N metric-type T` | OSPF routing | routers | Announce routes from outside OSPF into it (this router becomes an ASBR). With `connected`: Announce networks directly attached to this router. With `metric`: Cost the other routers see for these routes (default 20). With `metric-type`: 1: add the internal cost on the way (E1); 2: the cost stays as announced (E2, default). |
-| `no redistribute connected` | OSPF routing | routers | Stop announcing routes from outside OSPF. With `connected`: Stop announcing networks directly attached to this router. |
-| `redistribute static` | OSPF routing | routers | Announce routes from outside OSPF into it (this router becomes an ASBR). With `static`: Announce the static routes configured on this router. |
-| `redistribute static metric N` | OSPF routing | routers | Announce routes from outside OSPF into it (this router becomes an ASBR). With `static`: Announce the static routes configured on this router. With `metric`: Cost the other routers see for these routes (default 20). |
-| `redistribute static metric-type T` | OSPF routing | routers | Announce routes from outside OSPF into it (this router becomes an ASBR). With `static`: Announce the static routes configured on this router. With `metric-type`: 1: add the internal cost on the way (E1); 2: the cost stays as announced (E2, default). |
-| `redistribute static metric N metric-type T` | OSPF routing | routers | Announce routes from outside OSPF into it (this router becomes an ASBR). With `static`: Announce the static routes configured on this router. With `metric`: Cost the other routers see for these routes (default 20). With `metric-type`: 1: add the internal cost on the way (E1); 2: the cost stays as announced (E2, default). |
-| `no redistribute static` | OSPF routing | routers | Stop announcing routes from outside OSPF. With `static`: Stop announcing the static routes configured on this router. |
-| `network PREFIX` | OSPF routing | routers | Run OSPF on interfaces inside this network |
-| `passive-interface IFNAME` | OSPF routing | routers | Announce this interface's network but send no OSPF packets on it |
-| `no passive-interface IFNAME` | OSPF routing | routers | Undo a setting. With `passive-interface`: Speak OSPF on this interface again. |
-| `network interface IFNAME` | OSPF routing | routers | Run OSPF on interfaces inside this network. With `interface`: Pick one interface by name. |
-| `network PREFIX area AREA` | OSPF routing | routers | Run OSPF on interfaces inside this network. With `area`: Put these interfaces in an area. |
-| `network interface IFNAME area AREA` | OSPF routing | routers | Run OSPF on interfaces inside this network. With `interface`: Pick one interface by name. With `area`: Put this interface in an area. |
-| `no network PREFIX` | OSPF routing | routers | Stop running OSPF on this network |
-| `no network interface IFNAME` | OSPF routing | routers | Stop running OSPF on this interface. With `interface`: Pick one interface by name. |
-| `ospf cost N` | interface | routers | OSPF settings of this interface. With `cost`: Cost of sending traffic out of this interface (default 10). |
-| `ip ospf cost N` | interface | routers | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `cost`: Cost of sending traffic out of this interface (default 10). |
-| `no ospf cost` | interface | routers | OSPF settings of this interface. With `cost`: Go back to the default. |
-| `no ip ospf cost` | interface | routers | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `cost`: Go back to the default. |
-| `ospf hello-interval N` | interface | routers | OSPF settings of this interface. With `hello-interval`: Seconds between hello packets (default 10). |
-| `ip ospf hello-interval N` | interface | routers | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `hello-interval`: Seconds between hello packets (default 10). |
-| `no ospf hello-interval` | interface | routers | OSPF settings of this interface. With `hello-interval`: Go back to the default. |
-| `no ip ospf hello-interval` | interface | routers | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `hello-interval`: Go back to the default. |
-| `ospf dead-interval N` | interface | routers | OSPF settings of this interface. With `dead-interval`: Seconds of silence before a neighbor is declared gone (default: 4 x hello). |
-| `ip ospf dead-interval N` | interface | routers | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `dead-interval`: Seconds of silence before a neighbor is declared gone (default: 4 x hello). |
-| `no ospf dead-interval` | interface | routers | OSPF settings of this interface. With `dead-interval`: Go back to the default. |
-| `no ip ospf dead-interval` | interface | routers | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `dead-interval`: Go back to the default. |
-| `ospf retransmit-interval N` | interface | routers | OSPF settings of this interface. With `retransmit-interval`: Seconds before an unacknowledged update is sent again (default 5). |
-| `ip ospf retransmit-interval N` | interface | routers | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `retransmit-interval`: Seconds before an unacknowledged update is sent again (default 5). |
-| `no ospf retransmit-interval` | interface | routers | OSPF settings of this interface. With `retransmit-interval`: Go back to the default. |
-| `no ip ospf retransmit-interval` | interface | routers | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `retransmit-interval`: Go back to the default. |
-| `ospf priority N` | interface | routers | OSPF settings of this interface. With `priority`: Chance of becoming the designated router; 0 never (default 1). |
-| `ip ospf priority N` | interface | routers | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `priority`: Chance of becoming the designated router; 0 never (default 1). |
-| `no ospf priority` | interface | routers | OSPF settings of this interface. With `priority`: Go back to the default. |
-| `no ip ospf priority` | interface | routers | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `priority`: Go back to the default. |
-| `ospf network point-to-point` | interface | routers | OSPF settings of this interface. With `network`: What kind of cable this interface is on; `point-to-point`: Exactly one neighbor: no designated router election. |
-| `ip ospf network point-to-point` | interface | routers | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `network`: What kind of cable this interface is on; `point-to-point`: Exactly one neighbor: no designated router election. |
-| `ospf network broadcast` | interface | routers | OSPF settings of this interface. With `network`: What kind of cable this interface is on; `broadcast`: Several routers: elect a designated router. |
-| `ip ospf network broadcast` | interface | routers | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `network`: What kind of cable this interface is on; `broadcast`: Several routers: elect a designated router. |
-| `no ospf network` | interface | routers | OSPF settings of this interface. With `network`: Go back to the default (broadcast). |
-| `no ip ospf network` | interface | routers | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `network`: Go back to the default (broadcast). |
-| `show ip ospf neighbor` | user, privileged | routers | OSPF process and area summary. With `neighbor`: Routers this one has met through OSPF. |
-| `show ip ospf neighbor detail` | user, privileged | routers | OSPF process and area summary. With `neighbor`: Routers this one has met through OSPF. With `detail`: Everything known about each neighbor. |
-| `show ip ospf interface` | user, privileged | routers | OSPF process and area summary. With `interface`: OSPF state of each interface. |
-| `show ip ospf interface brief` | user, privileged | routers | OSPF process and area summary. With `interface`: OSPF state of each interface. With `brief`: One line per interface. |
-| `show ip ospf database` | user, privileged | routers | OSPF process and area summary. With `database`: The link-state database: what every router announced. |
-| `show ip ospf route` | user, privileged | routers | OSPF process and area summary. With `route`: Networks OSPF has computed. |
-| `area AREA range PREFIX` | OSPF routing | routers | Settings for one OSPF area. With `range`: Summarize this area's routes inside a prefix into one route (this router is the ABR). |
-| `area AREA range PREFIX not-advertise` | OSPF routing | routers | Settings for one OSPF area. With `range`: Summarize this area's routes inside a prefix into one route (this router is the ABR). With `not-advertise`: Do not announce anything for this prefix. |
-| `no area AREA range PREFIX` | OSPF routing | routers | Remove it. With `area`: Settings for one OSPF area; `range`: Summarize this area's routes inside a prefix into one route (this router is the ABR). |
-| `router ospf PID` | config | routers | Routing protocols. With `ospf`: OSPF: routers learn each other's networks automatically |
-| `no router ospf PID` | config | routers | Turn OSPF off and forget its settings |
-| `ip ospf PID area AREA` | interface | routers | IPv4 settings of this interface. With `ospf`: Run OSPF on this interface; `area`: Put this interface in an area (the same as network interface NAME area AREA under router ospf). |
-| `no ip ospf PID area AREA` | interface | routers | Undo a setting. With `ip`: IPv4 settings of this interface; `ospf`: OSPF on this interface; `area`: Stop running OSPF on this interface. |
-| `passive-interface default` | OSPF routing | routers | Hear OSPF on an interface but send no hellos there. With `default`: Make every interface that has an address passive now (interfaces added later are not); undo one with no passive-interface IFNAME. |
+| `router ospf` | config | routers, switches | Routing protocols. With `ospf`: OSPF: routers learn each other's networks automatically. |
+| `no router ospf` | config | routers, switches | Turn OSPF off and forget its settings |
+| `router-id ADDRESS` | OSPF routing | routers, switches | The name this router uses in OSPF (default: its highest address) |
+| `no router-id` | OSPF routing | routers, switches | Go back to the default router ID |
+| `redistribute connected` | OSPF routing | routers, switches | Announce routes from outside OSPF into it (this router becomes an ASBR). With `connected`: Announce networks directly attached to this router. |
+| `redistribute connected metric N` | OSPF routing | routers, switches | Announce routes from outside OSPF into it (this router becomes an ASBR). With `connected`: Announce networks directly attached to this router. With `metric`: Cost the other routers see for these routes (default 20). |
+| `redistribute connected metric-type T` | OSPF routing | routers, switches | Announce routes from outside OSPF into it (this router becomes an ASBR). With `connected`: Announce networks directly attached to this router. With `metric-type`: 1: add the internal cost on the way (E1); 2: the cost stays as announced (E2, default). |
+| `redistribute connected metric N metric-type T` | OSPF routing | routers, switches | Announce routes from outside OSPF into it (this router becomes an ASBR). With `connected`: Announce networks directly attached to this router. With `metric`: Cost the other routers see for these routes (default 20). With `metric-type`: 1: add the internal cost on the way (E1); 2: the cost stays as announced (E2, default). |
+| `no redistribute connected` | OSPF routing | routers, switches | Stop announcing routes from outside OSPF. With `connected`: Stop announcing networks directly attached to this router. |
+| `redistribute static` | OSPF routing | routers, switches | Announce routes from outside OSPF into it (this router becomes an ASBR). With `static`: Announce the static routes configured on this router. |
+| `redistribute static metric N` | OSPF routing | routers, switches | Announce routes from outside OSPF into it (this router becomes an ASBR). With `static`: Announce the static routes configured on this router. With `metric`: Cost the other routers see for these routes (default 20). |
+| `redistribute static metric-type T` | OSPF routing | routers, switches | Announce routes from outside OSPF into it (this router becomes an ASBR). With `static`: Announce the static routes configured on this router. With `metric-type`: 1: add the internal cost on the way (E1); 2: the cost stays as announced (E2, default). |
+| `redistribute static metric N metric-type T` | OSPF routing | routers, switches | Announce routes from outside OSPF into it (this router becomes an ASBR). With `static`: Announce the static routes configured on this router. With `metric`: Cost the other routers see for these routes (default 20). With `metric-type`: 1: add the internal cost on the way (E1); 2: the cost stays as announced (E2, default). |
+| `no redistribute static` | OSPF routing | routers, switches | Stop announcing routes from outside OSPF. With `static`: Stop announcing the static routes configured on this router. |
+| `network PREFIX` | OSPF routing | routers, switches | Run OSPF on interfaces inside this network |
+| `passive-interface IFNAME` | OSPF routing | routers, switches | Announce this interface's network but send no OSPF packets on it |
+| `no passive-interface IFNAME` | OSPF routing | routers, switches | Undo a setting. With `passive-interface`: Speak OSPF on this interface again. |
+| `network interface IFNAME` | OSPF routing | routers, switches | Run OSPF on interfaces inside this network. With `interface`: Pick one interface by name. |
+| `network PREFIX area AREA` | OSPF routing | routers, switches | Run OSPF on interfaces inside this network. With `area`: Put these interfaces in an area. |
+| `network interface IFNAME area AREA` | OSPF routing | routers, switches | Run OSPF on interfaces inside this network. With `interface`: Pick one interface by name. With `area`: Put this interface in an area. |
+| `no network PREFIX` | OSPF routing | routers, switches | Stop running OSPF on this network |
+| `no network interface IFNAME` | OSPF routing | routers, switches | Stop running OSPF on this interface. With `interface`: Pick one interface by name. |
+| `ospf cost N` | interface | routers, switches | OSPF settings of this interface. With `cost`: Cost of sending traffic out of this interface (default 10). |
+| `ip ospf cost N` | interface | routers, switches | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `cost`: Cost of sending traffic out of this interface (default 10). |
+| `no ospf cost` | interface | routers, switches | OSPF settings of this interface. With `cost`: Go back to the default. |
+| `no ip ospf cost` | interface | routers, switches | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `cost`: Go back to the default. |
+| `ospf hello-interval N` | interface | routers, switches | OSPF settings of this interface. With `hello-interval`: Seconds between hello packets (default 10). |
+| `ip ospf hello-interval N` | interface | routers, switches | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `hello-interval`: Seconds between hello packets (default 10). |
+| `no ospf hello-interval` | interface | routers, switches | OSPF settings of this interface. With `hello-interval`: Go back to the default. |
+| `no ip ospf hello-interval` | interface | routers, switches | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `hello-interval`: Go back to the default. |
+| `ospf dead-interval N` | interface | routers, switches | OSPF settings of this interface. With `dead-interval`: Seconds of silence before a neighbor is declared gone (default: 4 x hello). |
+| `ip ospf dead-interval N` | interface | routers, switches | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `dead-interval`: Seconds of silence before a neighbor is declared gone (default: 4 x hello). |
+| `no ospf dead-interval` | interface | routers, switches | OSPF settings of this interface. With `dead-interval`: Go back to the default. |
+| `no ip ospf dead-interval` | interface | routers, switches | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `dead-interval`: Go back to the default. |
+| `ospf retransmit-interval N` | interface | routers, switches | OSPF settings of this interface. With `retransmit-interval`: Seconds before an unacknowledged update is sent again (default 5). |
+| `ip ospf retransmit-interval N` | interface | routers, switches | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `retransmit-interval`: Seconds before an unacknowledged update is sent again (default 5). |
+| `no ospf retransmit-interval` | interface | routers, switches | OSPF settings of this interface. With `retransmit-interval`: Go back to the default. |
+| `no ip ospf retransmit-interval` | interface | routers, switches | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `retransmit-interval`: Go back to the default. |
+| `ospf priority N` | interface | routers, switches | OSPF settings of this interface. With `priority`: Chance of becoming the designated router; 0 never (default 1). |
+| `ip ospf priority N` | interface | routers, switches | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `priority`: Chance of becoming the designated router; 0 never (default 1). |
+| `no ospf priority` | interface | routers, switches | OSPF settings of this interface. With `priority`: Go back to the default. |
+| `no ip ospf priority` | interface | routers, switches | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `priority`: Go back to the default. |
+| `ospf network point-to-point` | interface | routers, switches | OSPF settings of this interface. With `network`: What kind of cable this interface is on; `point-to-point`: Exactly one neighbor: no designated router election. |
+| `ip ospf network point-to-point` | interface | routers, switches | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `network`: What kind of cable this interface is on; `point-to-point`: Exactly one neighbor: no designated router election. |
+| `ospf network broadcast` | interface | routers, switches | OSPF settings of this interface. With `network`: What kind of cable this interface is on; `broadcast`: Several routers: elect a designated router. |
+| `ip ospf network broadcast` | interface | routers, switches | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `network`: What kind of cable this interface is on; `broadcast`: Several routers: elect a designated router. |
+| `no ospf network` | interface | routers, switches | OSPF settings of this interface. With `network`: Go back to the default (broadcast). |
+| `no ip ospf network` | interface | routers, switches | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `network`: Go back to the default (broadcast). |
+| `show ip ospf neighbor` | user, privileged | routers, switches | OSPF process and area summary. With `neighbor`: Routers this one has met through OSPF. |
+| `show ip ospf neighbor detail` | user, privileged | routers, switches | OSPF process and area summary. With `neighbor`: Routers this one has met through OSPF. With `detail`: Everything known about each neighbor. |
+| `show ip ospf interface` | user, privileged | routers, switches | OSPF process and area summary. With `interface`: OSPF state of each interface. |
+| `show ip ospf interface brief` | user, privileged | routers, switches | OSPF process and area summary. With `interface`: OSPF state of each interface. With `brief`: One line per interface. |
+| `show ip ospf database` | user, privileged | routers, switches | OSPF process and area summary. With `database`: The link-state database: what every router announced. |
+| `show ip ospf route` | user, privileged | routers, switches | OSPF process and area summary. With `route`: Networks OSPF has computed. |
+| `area AREA range PREFIX` | OSPF routing | routers, switches | Settings for one OSPF area. With `range`: Summarize this area's routes inside a prefix into one route (this router is the ABR). |
+| `area AREA range PREFIX not-advertise` | OSPF routing | routers, switches | Settings for one OSPF area. With `range`: Summarize this area's routes inside a prefix into one route (this router is the ABR). With `not-advertise`: Do not announce anything for this prefix. |
+| `no area AREA range PREFIX` | OSPF routing | routers, switches | Remove it. With `area`: Settings for one OSPF area; `range`: Summarize this area's routes inside a prefix into one route (this router is the ABR). |
+| `router ospf PID` | config | routers, switches | Routing protocols. With `ospf`: OSPF: routers learn each other's networks automatically |
+| `no router ospf PID` | config | routers, switches | Turn OSPF off and forget its settings |
+| `ip ospf PID area AREA` | interface | routers, switches | IPv4 settings of this interface. With `ospf`: Run OSPF on this interface; `area`: Put this interface in an area (the same as network interface NAME area AREA under router ospf). |
+| `no ip ospf PID area AREA` | interface | routers, switches | Undo a setting. With `ip`: IPv4 settings of this interface; `ospf`: OSPF on this interface; `area`: Stop running OSPF on this interface. |
+| `passive-interface default` | OSPF routing | routers, switches | Hear OSPF on an interface but send no hellos there. With `default`: Make every interface that has an address passive now (interfaces added later are not); undo one with no passive-interface IFNAME. |
 | `no passive-interface default` | OSPF routing | all devices | Undo a setting. With `passive-interface`: Passive interfaces; `default`: Make every interface send hellos again. |
-| `redistribute eigrp` | OSPF routing | routers | Announce routes from outside OSPF into it (this router becomes an ASBR). With `eigrp`: Announce the routes EIGRP has learned. |
-| `redistribute rip` | OSPF routing | routers | Announce routes from outside OSPF into it (this router becomes an ASBR). With `rip`: Announce the routes RIP has learned. |
-| `redistribute bgp` | OSPF routing | routers | Announce routes from outside OSPF into it (this router becomes an ASBR). With `bgp`: Announce the routes BGP has learned. |
-| `redistribute eigrp metric N` | OSPF routing | routers | Announce routes from outside OSPF into it (this router becomes an ASBR). With `eigrp`: Announce the routes EIGRP has learned. With `metric`: Cost the other routers see for these routes (default 20). |
-| `redistribute rip metric N` | OSPF routing | routers | Announce routes from outside OSPF into it (this router becomes an ASBR). With `rip`: Announce the routes RIP has learned. With `metric`: Cost the other routers see for these routes (default 20). |
-| `redistribute bgp metric N` | OSPF routing | routers | Announce routes from outside OSPF into it (this router becomes an ASBR). With `bgp`: Announce the routes BGP has learned. With `metric`: Cost the other routers see for these routes (default 20). |
-| `redistribute eigrp metric-type T` | OSPF routing | routers | Announce routes from outside OSPF into it (this router becomes an ASBR). With `eigrp`: Announce the routes EIGRP has learned. With `metric-type`: 1: add the internal cost on the way (E1); 2: the cost stays as announced (E2, default). |
-| `redistribute rip metric-type T` | OSPF routing | routers | Announce routes from outside OSPF into it (this router becomes an ASBR). With `rip`: Announce the routes RIP has learned. With `metric-type`: 1: add the internal cost on the way (E1); 2: the cost stays as announced (E2, default). |
-| `redistribute bgp metric-type T` | OSPF routing | routers | Announce routes from outside OSPF into it (this router becomes an ASBR). With `bgp`: Announce the routes BGP has learned. With `metric-type`: 1: add the internal cost on the way (E1); 2: the cost stays as announced (E2, default). |
-| `redistribute eigrp metric N metric-type T` | OSPF routing | routers | Announce routes from outside OSPF into it (this router becomes an ASBR). With `eigrp`: Announce the routes EIGRP has learned. With `metric`: Cost the other routers see for these routes (default 20). With `metric-type`: 1: add the internal cost on the way (E1); 2: the cost stays as announced (E2, default). |
-| `redistribute rip metric N metric-type T` | OSPF routing | routers | Announce routes from outside OSPF into it (this router becomes an ASBR). With `rip`: Announce the routes RIP has learned. With `metric`: Cost the other routers see for these routes (default 20). With `metric-type`: 1: add the internal cost on the way (E1); 2: the cost stays as announced (E2, default). |
-| `redistribute bgp metric N metric-type T` | OSPF routing | routers | Announce routes from outside OSPF into it (this router becomes an ASBR). With `bgp`: Announce the routes BGP has learned. With `metric`: Cost the other routers see for these routes (default 20). With `metric-type`: 1: add the internal cost on the way (E1); 2: the cost stays as announced (E2, default). |
-| `no redistribute eigrp` | OSPF routing | routers | Stop announcing routes from outside OSPF. With `eigrp`: Stop announcing the routes EIGRP has learned. |
-| `no redistribute rip` | OSPF routing | routers | Stop announcing routes from outside OSPF. With `rip`: Stop announcing the routes RIP has learned. |
-| `no redistribute bgp` | OSPF routing | routers | Stop announcing routes from outside OSPF. With `bgp`: Stop announcing the routes BGP has learned. |
+| `redistribute eigrp` | OSPF routing | routers, switches | Announce routes from outside OSPF into it (this router becomes an ASBR). With `eigrp`: Announce the routes EIGRP has learned. |
+| `redistribute rip` | OSPF routing | routers, switches | Announce routes from outside OSPF into it (this router becomes an ASBR). With `rip`: Announce the routes RIP has learned. |
+| `redistribute bgp` | OSPF routing | routers, switches | Announce routes from outside OSPF into it (this router becomes an ASBR). With `bgp`: Announce the routes BGP has learned. |
+| `redistribute eigrp metric N` | OSPF routing | routers, switches | Announce routes from outside OSPF into it (this router becomes an ASBR). With `eigrp`: Announce the routes EIGRP has learned. With `metric`: Cost the other routers see for these routes (default 20). |
+| `redistribute rip metric N` | OSPF routing | routers, switches | Announce routes from outside OSPF into it (this router becomes an ASBR). With `rip`: Announce the routes RIP has learned. With `metric`: Cost the other routers see for these routes (default 20). |
+| `redistribute bgp metric N` | OSPF routing | routers, switches | Announce routes from outside OSPF into it (this router becomes an ASBR). With `bgp`: Announce the routes BGP has learned. With `metric`: Cost the other routers see for these routes (default 20). |
+| `redistribute eigrp metric-type T` | OSPF routing | routers, switches | Announce routes from outside OSPF into it (this router becomes an ASBR). With `eigrp`: Announce the routes EIGRP has learned. With `metric-type`: 1: add the internal cost on the way (E1); 2: the cost stays as announced (E2, default). |
+| `redistribute rip metric-type T` | OSPF routing | routers, switches | Announce routes from outside OSPF into it (this router becomes an ASBR). With `rip`: Announce the routes RIP has learned. With `metric-type`: 1: add the internal cost on the way (E1); 2: the cost stays as announced (E2, default). |
+| `redistribute bgp metric-type T` | OSPF routing | routers, switches | Announce routes from outside OSPF into it (this router becomes an ASBR). With `bgp`: Announce the routes BGP has learned. With `metric-type`: 1: add the internal cost on the way (E1); 2: the cost stays as announced (E2, default). |
+| `redistribute eigrp metric N metric-type T` | OSPF routing | routers, switches | Announce routes from outside OSPF into it (this router becomes an ASBR). With `eigrp`: Announce the routes EIGRP has learned. With `metric`: Cost the other routers see for these routes (default 20). With `metric-type`: 1: add the internal cost on the way (E1); 2: the cost stays as announced (E2, default). |
+| `redistribute rip metric N metric-type T` | OSPF routing | routers, switches | Announce routes from outside OSPF into it (this router becomes an ASBR). With `rip`: Announce the routes RIP has learned. With `metric`: Cost the other routers see for these routes (default 20). With `metric-type`: 1: add the internal cost on the way (E1); 2: the cost stays as announced (E2, default). |
+| `redistribute bgp metric N metric-type T` | OSPF routing | routers, switches | Announce routes from outside OSPF into it (this router becomes an ASBR). With `bgp`: Announce the routes BGP has learned. With `metric`: Cost the other routers see for these routes (default 20). With `metric-type`: 1: add the internal cost on the way (E1); 2: the cost stays as announced (E2, default). |
+| `no redistribute eigrp` | OSPF routing | routers, switches | Stop announcing routes from outside OSPF. With `eigrp`: Stop announcing the routes EIGRP has learned. |
+| `no redistribute rip` | OSPF routing | routers, switches | Stop announcing routes from outside OSPF. With `rip`: Stop announcing the routes RIP has learned. |
+| `no redistribute bgp` | OSPF routing | routers, switches | Stop announcing routes from outside OSPF. With `bgp`: Stop announcing the routes BGP has learned. |
 
 ### Ospf6
 
@@ -925,8 +925,8 @@ What a port is made for and how it connects: the media of a port (copper, fiber,
 | `no encapsulation` | interface | routers | Undo a setting. With `encapsulation`: Back to the default, HDLC. |
 | `mdix auto` | config | all devices | Whether this device's ports adapt to the cable. With `auto`: Every copper port senses the cable and swaps its pairs if need be, so a straight or a crossover cable works either way (for the whole device). |
 | `no mdix auto` | config | all devices | Undo a setting. With `mdix`: Whether this device's ports adapt to the cable; `auto`: Ports do not adapt: the cable must be the right type (the default). |
-| `bandwidth KBPS` | interface | routers | The speed routing protocols assume for this interface when they work out a cost (it does not limit traffic) |
-| `no bandwidth` | interface | routers | Undo a setting. With `bandwidth`: Use the interface's real speed again (1544 for a serial line). |
+| `bandwidth KBPS` | interface | routers, switches | The speed routing protocols assume for this interface when they work out a cost (it does not limit traffic) |
+| `no bandwidth` | interface | routers, switches | Undo a setting. With `bandwidth`: Use the interface's real speed again (1544 for a serial line). |
 
 ### Classic
 
@@ -934,20 +934,20 @@ Classic configuration syntax for routing, filtering, switching and interface set
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
-| `network ADDRESS WILDCARD area AREA` | OSPF routing | routers | Inverse of a contiguous IPv4 network mask |
-| `network ADDRESS` | routing | routers | IPv4 class A, B or C major network |
-| `no network ADDRESS WILDCARD area AREA` | OSPF routing | routers | Inverse of a contiguous IPv4 network mask |
-| `no network ADDRESS` | routing | routers | IPv4 class A, B or C major network |
-| `default-information originate` | OSPF routing | routers | Advertise a default route. With `originate`: Advertise while a local default route is installed. |
-| `default-information originate always` | OSPF routing | routers | Advertise a default route. With `originate`: Advertise while a local default route is installed. With `always`: Advertise even without a local default route. |
-| `no default-information originate` | OSPF routing | routers | Stop advertising a default route |
-| `auto-cost reference-bandwidth MBPS` | OSPF routing | routers | Set how OSPF derives interface cost. With `reference-bandwidth`: Bandwidth corresponding to a cost of one. |
-| `no auto-cost reference-bandwidth` | OSPF routing | routers | Use the default reference rate of 100 Mb/s again |
-| `show ip ospf` | user, privileged | routers | OSPF process and area summary |
-| `show ip protocols` | user, privileged | routers | Configured IPv4 routing processes and their settings |
-| `version 1` | routing | routers | Use classful RIP with broadcast updates |
-| `no auto-summary` | routing | routers | Send subnet masks with RIPv2 updates |
-| `auto-summary` | routing | routers | Summarize at major-network boundaries (built into RIPv1 only) |
+| `network ADDRESS WILDCARD area AREA` | OSPF routing | routers, switches | Inverse of a contiguous IPv4 network mask |
+| `network ADDRESS` | routing | routers, switches | IPv4 class A, B or C major network |
+| `no network ADDRESS WILDCARD area AREA` | OSPF routing | routers, switches | Inverse of a contiguous IPv4 network mask |
+| `no network ADDRESS` | routing | routers, switches | IPv4 class A, B or C major network |
+| `default-information originate` | OSPF routing | routers, switches | Advertise a default route. With `originate`: Advertise while a local default route is installed. |
+| `default-information originate always` | OSPF routing | routers, switches | Advertise a default route. With `originate`: Advertise while a local default route is installed. With `always`: Advertise even without a local default route. |
+| `no default-information originate` | OSPF routing | routers, switches | Stop advertising a default route |
+| `auto-cost reference-bandwidth MBPS` | OSPF routing | routers, switches | Set how OSPF derives interface cost. With `reference-bandwidth`: Bandwidth corresponding to a cost of one. |
+| `no auto-cost reference-bandwidth` | OSPF routing | routers, switches | Use the default reference rate of 100 Mb/s again |
+| `show ip ospf` | user, privileged | routers, switches | OSPF process and area summary |
+| `show ip protocols` | user, privileged | routers, switches | Configured IPv4 routing processes and their settings |
+| `version 1` | routing | routers, switches | Use classful RIP with broadcast updates |
+| `no auto-summary` | routing | routers, switches | Send subnet masks with RIPv2 updates |
+| `auto-summary` | routing | routers, switches | Summarize at major-network boundaries (built into RIPv1 only) |
 | `access-list NUMBER permit any` | config | routers, switches | Create an empty numbered list (1–199). With `permit`: Allow matching traffic; `any`: Match all addresses. |
 | `access-list NUMBER permit host ADDRESS` | config | routers, switches | Create an empty numbered list (1–199). With `permit`: Allow matching traffic; `host`: Match one address. |
 | `access-list NUMBER permit ADDRESS` | config | routers, switches | Create an empty numbered list (1–199). With `permit`: Allow matching traffic. |
@@ -970,11 +970,11 @@ Classic configuration syntax for routing, filtering, switching and interface set
 | `ip access-group NUMBER in` | interface | routers, switches | Numbered access list (1–199) |
 | `ip access-group NUMBER out` | interface | routers, switches | Numbered access list (1–199) |
 | `show access-lists NUMBER` | user, privileged | routers, switches | Packet filters, their rules and where they are applied |
-| `ip dhcp excluded-address LOW` | config | routers, hosts, servers | Reserve addresses across every DHCP pool |
-| `ip dhcp excluded-address LOW HIGH` | config | routers, hosts, servers | Reserve addresses across every DHCP pool |
-| `no ip dhcp excluded-address LOW` | config | routers, hosts, servers | Reserve addresses across every DHCP pool |
-| `no ip dhcp excluded-address LOW HIGH` | config | routers, hosts, servers | Reserve addresses across every DHCP pool |
-| `network ADDRESS MASK` | DHCP pool | routers, hosts, servers | Use the usable host addresses of a subnet |
+| `ip dhcp excluded-address LOW` | config | routers, switches, hosts, servers | Reserve addresses across every DHCP pool |
+| `ip dhcp excluded-address LOW HIGH` | config | routers, switches, hosts, servers | Reserve addresses across every DHCP pool |
+| `no ip dhcp excluded-address LOW` | config | routers, switches, hosts, servers | Reserve addresses across every DHCP pool |
+| `no ip dhcp excluded-address LOW HIGH` | config | routers, switches, hosts, servers | Reserve addresses across every DHCP pool |
+| `network ADDRESS MASK` | DHCP pool | routers, switches, hosts, servers | Use the usable host addresses of a subnet |
 | `ip nat inside source list ACL interface IFNAME overload` | config | routers | Select traffic with an access list. With `interface`: Use the named outside interface address. |
 | `no ip nat inside source list ACL interface IFNAME overload` | config | routers | Remove this interface overload rule |
 | `ip nat pool NAME START END netmask VALUE` | config | routers | IPv4 settings. With `nat`: Address translation; `pool`: A range of public addresses to translate to; `netmask`: The subnet the pool addresses belong to. |
@@ -1146,22 +1146,22 @@ Event messages on the console, the message buffer, syslog servers, and per-subsy
 | `show debugging` | privileged | routers, switches | Which debug outputs are on |
 | `undebug all` | privileged | routers, switches | Turn debug output off. With `all`: Every debug output on this device. |
 | `no debug all` | privileged | routers, switches | Undo a setting. With `debug`: Debug output; `all`: Every debug output on this device. |
-| `debug ip icmp` | privileged | routers | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `ip`: IPv4; `icmp`: ICMP messages this router sends and receives. |
-| `no debug ip icmp` | privileged | routers | Undo a setting. With `debug`: Debug output; `ip`: IPv4; `icmp`: ICMP messages this router sends and receives. |
-| `debug ip packet` | privileged | routers | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `ip`: IPv4; `packet`: Every IPv4 packet this router receives, sends or forwards; busy. |
-| `no debug ip packet` | privileged | routers | Undo a setting. With `debug`: Debug output; `ip`: IPv4; `packet`: Every IPv4 packet this router receives, sends or forwards; busy. |
-| `debug ip ospf adj` | privileged | routers | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `ip`: IPv4; `ospf`: OSPF; `adj`: Neighbor state changes and DR elections. |
-| `no debug ip ospf adj` | privileged | routers | Undo a setting. With `debug`: Debug output; `ip`: IPv4; `ospf`: OSPF; `adj`: Neighbor state changes and DR elections. |
-| `debug ip ospf events` | privileged | routers | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `ip`: IPv4; `ospf`: OSPF; `events`: OSPF events: hellos refused, LSAs, SPF runs. |
-| `no debug ip ospf events` | privileged | routers | Undo a setting. With `debug`: Debug output; `ip`: IPv4; `ospf`: OSPF; `events`: OSPF events: hellos refused, LSAs, SPF runs. |
-| `debug ip rip` | privileged | routers | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `ip`: IPv4; `rip`: RIP updates sent, routes learned and timed out. |
-| `no debug ip rip` | privileged | routers | Undo a setting. With `debug`: Debug output; `ip`: IPv4; `rip`: RIP updates sent, routes learned and timed out. |
-| `debug ip dhcp server events` | privileged | routers | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `ip`: IPv4; `dhcp`: DHCP; `server`: The DHCP server; `events`: Offers, acknowledgements, relay and lease events. |
-| `no debug ip dhcp server events` | privileged | routers | Undo a setting. With `debug`: Debug output; `ip`: IPv4; `dhcp`: DHCP; `server`: The DHCP server; `events`: Offers, acknowledgements, relay and lease events. |
+| `debug ip icmp` | privileged | routers, switches | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `ip`: IPv4; `icmp`: ICMP messages this router sends and receives. |
+| `no debug ip icmp` | privileged | routers, switches | Undo a setting. With `debug`: Debug output; `ip`: IPv4; `icmp`: ICMP messages this router sends and receives. |
+| `debug ip packet` | privileged | routers, switches | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `ip`: IPv4; `packet`: Every IPv4 packet this router receives, sends or forwards; busy. |
+| `no debug ip packet` | privileged | routers, switches | Undo a setting. With `debug`: Debug output; `ip`: IPv4; `packet`: Every IPv4 packet this router receives, sends or forwards; busy. |
+| `debug ip ospf adj` | privileged | routers, switches | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `ip`: IPv4; `ospf`: OSPF; `adj`: Neighbor state changes and DR elections. |
+| `no debug ip ospf adj` | privileged | routers, switches | Undo a setting. With `debug`: Debug output; `ip`: IPv4; `ospf`: OSPF; `adj`: Neighbor state changes and DR elections. |
+| `debug ip ospf events` | privileged | routers, switches | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `ip`: IPv4; `ospf`: OSPF; `events`: OSPF events: hellos refused, LSAs, SPF runs. |
+| `no debug ip ospf events` | privileged | routers, switches | Undo a setting. With `debug`: Debug output; `ip`: IPv4; `ospf`: OSPF; `events`: OSPF events: hellos refused, LSAs, SPF runs. |
+| `debug ip rip` | privileged | routers, switches | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `ip`: IPv4; `rip`: RIP updates sent, routes learned and timed out. |
+| `no debug ip rip` | privileged | routers, switches | Undo a setting. With `debug`: Debug output; `ip`: IPv4; `rip`: RIP updates sent, routes learned and timed out. |
+| `debug ip dhcp server events` | privileged | routers, switches | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `ip`: IPv4; `dhcp`: DHCP; `server`: The DHCP server; `events`: Offers, acknowledgements, relay and lease events. |
+| `no debug ip dhcp server events` | privileged | routers, switches | Undo a setting. With `debug`: Debug output; `ip`: IPv4; `dhcp`: DHCP; `server`: The DHCP server; `events`: Offers, acknowledgements, relay and lease events. |
 | `debug spanning-tree events` | privileged | switches | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `spanning-tree`: Spanning tree; `events`: Port state changes, topology changes, BPDU decisions. |
 | `no debug spanning-tree events` | privileged | switches | Undo a setting. With `debug`: Debug output; `spanning-tree`: Spanning tree; `events`: Port state changes, topology changes, BPDU decisions. |
-| `debug arp` | privileged | routers | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `arp`: ARP requests, replies and failures. |
-| `no debug arp` | privileged | routers | Undo a setting. With `debug`: Debug output; `arp`: ARP requests, replies and failures. |
+| `debug arp` | privileged | routers, switches | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `arp`: ARP requests, replies and failures. |
+| `no debug arp` | privileged | routers, switches | Undo a setting. With `debug`: Debug output; `arp`: ARP requests, replies and failures. |
 
 ### Pvst
 
@@ -1287,65 +1287,65 @@ EIGRP for IPv4 in classic and named mode: router eigrp ASN (or NAME with address
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
-| `router eigrp ASN` | config | routers | Routing protocols. With `eigrp`: EIGRP: distance-vector routing with fast failover to a backup path. |
-| `no router eigrp` | config | routers | Undo a setting. With `router`: Routing protocols; `eigrp`: Turn EIGRP off and forget its settings. |
-| `network ADDRESS` | config-eigrp, config-eigrp-af | routers | Run EIGRP on interfaces inside this network |
-| `network ADDRESS WILDCARD` | config-eigrp, config-eigrp-af | routers | Run EIGRP on interfaces inside this network |
-| `no network ADDRESS` | config-eigrp, config-eigrp-af | routers | Undo a setting. With `network`: Stop running EIGRP on this network. |
-| `no network ADDRESS WILDCARD` | config-eigrp, config-eigrp-af | routers | Undo a setting. With `network`: Stop running EIGRP on this network |
-| `passive-interface IFNAME` | config-eigrp | routers | Advertise this interface's network but send no hellos on it |
-| `passive-interface default` | config-eigrp | routers | Every interface is passive unless told otherwise with no passive-interface IFNAME |
-| `no passive-interface IFNAME` | config-eigrp | routers | Undo a setting. With `passive-interface`: Send hellos on this interface. |
-| `no passive-interface default` | config-eigrp | routers | Undo a setting. With `passive-interface`: Passive interfaces; `default`: Interfaces send hellos again. |
-| `eigrp router-id ADDRESS` | config-eigrp, config-eigrp-af | routers | EIGRP settings. With `router-id`: Router ID. |
-| `no eigrp router-id` | config-eigrp, config-eigrp-af | routers | Undo a setting. With `eigrp`: EIGRP settings; `router-id`: Use the highest interface address. |
-| `auto-summary` | config-eigrp, config-eigrp-af | routers | Advertise one classful summary when crossing into another major network |
-| `no auto-summary` | config-eigrp, config-eigrp-af | routers | Undo a setting. With `auto-summary`: Advertise every subnet (the default). |
-| `metric weights TOS K1 K2 K3 K4 K5` | config-eigrp, config-eigrp-topo | routers | Metric settings. With `weights`: K values; neighbors must use the same ones. |
-| `no metric weights` | config-eigrp, config-eigrp-topo | routers | Undo a setting. With `metric`: Metric settings; `weights`: Back to 1 0 1 0 0. |
-| `variance N` | config-eigrp, config-eigrp-topo | routers | Also use paths up to N times the best metric (they must be feasible successors) |
-| `no variance` | config-eigrp, config-eigrp-topo | routers | Undo a setting. With `variance`: Use only the best path. |
-| `maximum-paths N` | config-eigrp, config-eigrp-topo | routers | Most equal-cost paths used at once |
-| `no maximum-paths` | config-eigrp, config-eigrp-topo | routers | Undo a setting. With `maximum-paths`: Back to 4. |
-| `ip hello-interval eigrp ASN SECONDS` | interface | routers | IPv4 settings. With `hello-interval`: Seconds between hellos; `eigrp`: EIGRP. |
-| `no ip hello-interval eigrp ASN` | interface | routers | Undo a setting. With `ip`: IPv4 settings; `hello-interval`: Back to 5 seconds; `eigrp`: EIGRP. |
-| `ip hold-time eigrp ASN SECONDS` | interface | routers | IPv4 settings. With `hold-time`: Seconds a neighbor waits for a hello before it drops this router; `eigrp`: EIGRP. |
-| `no ip hold-time eigrp ASN` | interface | routers | Undo a setting. With `ip`: IPv4 settings; `hold-time`: Back to 15 seconds; `eigrp`: EIGRP. |
-| `show ip eigrp neighbors` | user, privileged | routers | IPv4 status. With `eigrp`: EIGRP status; `neighbors`: Routers this router has an EIGRP adjacency with. |
-| `show ip eigrp topology` | user, privileged | routers | IPv4 status. With `eigrp`: EIGRP status; `topology`: Every prefix with its successors and feasible successors, as (metric via this path / the neighbor's own metric). |
-| `show ip eigrp interfaces` | user, privileged | routers | IPv4 status. With `eigrp`: EIGRP status; `interfaces`: Interfaces running EIGRP and how many neighbors each has. |
-| `router eigrp NAME` | config | routers | Routing protocols. With `eigrp`: EIGRP. |
-| `address-family ipv4 unicast autonomous-system ASN` | config-eigrp-named | routers | Address family settings. With `ipv4`: IPv4; `unicast`: Unicast routes; `autonomous-system`: Autonomous system number. |
-| `address-family ipv4 autonomous-system ASN` | config-eigrp-named | routers | Address family settings. With `ipv4`: IPv4; `autonomous-system`: Autonomous system number. |
-| `af-interface IFNAME` | config-eigrp-af | routers | Settings for one interface, or for every interface with default |
-| `af-interface default` | config-eigrp-af | routers | Every interface not set separately |
-| `topology base` | config-eigrp-af | routers | Routing table settings. With `base`: The base topology: variance, maximum paths and metric weights. |
-| `exit-address-family` | config-eigrp-af | routers | Leave the address family |
-| `passive-interface` | config-eigrp-afi | routers | Advertise this interface's network but send no hellos on it |
-| `no passive-interface` | config-eigrp-afi | routers | Undo a setting. With `passive-interface`: Send hellos on this interface. |
-| `hello-interval SECONDS` | config-eigrp-afi | routers | Seconds between hellos |
-| `no hello-interval` | config-eigrp-afi | routers | Undo a setting. With `hello-interval`: Back to 5 seconds. |
-| `hold-time SECONDS` | config-eigrp-afi | routers | Seconds a neighbor waits for a hello before it drops this router |
-| `no hold-time` | config-eigrp-afi | routers | Undo a setting. With `hold-time`: Back to 15 seconds. |
-| `exit-af-interface` | config-eigrp-afi | routers | Leave the interface settings |
-| `exit-af-topology` | config-eigrp-topo | routers | Leave the topology settings |
-| `redistribute static` | config-eigrp, config-eigrp-topo | routers | Announce routes from another source as EIGRP external routes. With `static`: Static routes configured on this router. |
-| `redistribute static metric B D R L MTU` | config-eigrp, config-eigrp-topo | routers | Announce routes from another source as EIGRP external routes. With `static`: Static routes configured on this router. With `metric`: Starting metric of these routes. |
-| `no redistribute static` | config-eigrp, config-eigrp-topo | routers | Undo a setting. With `redistribute`: Stop announcing routes from another source; `static`: Static routes configured on this router. |
-| `redistribute connected` | config-eigrp, config-eigrp-topo | routers | Announce routes from another source as EIGRP external routes. With `connected`: Connected networks that EIGRP does not run on. |
-| `redistribute connected metric B D R L MTU` | config-eigrp, config-eigrp-topo | routers | Announce routes from another source as EIGRP external routes. With `connected`: Connected networks that EIGRP does not run on. With `metric`: Starting metric of these routes. |
-| `no redistribute connected` | config-eigrp, config-eigrp-topo | routers | Undo a setting. With `redistribute`: Stop announcing routes from another source; `connected`: Connected networks that EIGRP does not run on. |
-| `redistribute rip` | config-eigrp, config-eigrp-topo | routers | Announce routes from another source as EIGRP external routes. With `rip`: Routes learned by RIP. |
-| `redistribute rip metric B D R L MTU` | config-eigrp, config-eigrp-topo | routers | Announce routes from another source as EIGRP external routes. With `rip`: Routes learned by RIP. With `metric`: Starting metric of these routes. |
-| `no redistribute rip` | config-eigrp, config-eigrp-topo | routers | Undo a setting. With `redistribute`: Stop announcing routes from another source; `rip`: Routes learned by RIP. |
-| `redistribute ospf PID` | config-eigrp, config-eigrp-topo | routers | Announce routes from another source as EIGRP external routes. With `ospf`: Routes learned by OSPF. |
-| `redistribute ospf PID metric B D R L MTU` | config-eigrp, config-eigrp-topo | routers | Announce routes from another source as EIGRP external routes. With `ospf`: Routes learned by OSPF. With `metric`: Starting metric of these routes. |
-| `no redistribute ospf PID` | config-eigrp, config-eigrp-topo | routers | Undo a setting. With `redistribute`: Stop announcing routes from another source; `ospf`: Routes learned by OSPF. |
-| `redistribute bgp ASN` | config-eigrp, config-eigrp-topo | routers | Announce routes from another source as EIGRP external routes. With `bgp`: Routes learned by BGP. |
-| `redistribute bgp ASN metric B D R L MTU` | config-eigrp, config-eigrp-topo | routers | Announce routes from another source as EIGRP external routes. With `bgp`: Routes learned by BGP. With `metric`: Starting metric of these routes. |
-| `no redistribute bgp ASN` | config-eigrp, config-eigrp-topo | routers | Undo a setting. With `redistribute`: Stop announcing routes from another source; `bgp`: Routes learned by BGP. |
-| `default-metric B D R L MTU` | config-eigrp, config-eigrp-topo | routers | Starting metric for redistributed routes that name none |
-| `no default-metric` | config-eigrp, config-eigrp-topo | routers | Undo a setting. With `default-metric`: Routes with no metric of their own are not redistributed. |
+| `router eigrp ASN` | config | routers, switches | Routing protocols. With `eigrp`: EIGRP: distance-vector routing with fast failover to a backup path. |
+| `no router eigrp` | config | routers, switches | Undo a setting. With `router`: Routing protocols; `eigrp`: Turn EIGRP off and forget its settings. |
+| `network ADDRESS` | config-eigrp, config-eigrp-af | routers, switches | Run EIGRP on interfaces inside this network |
+| `network ADDRESS WILDCARD` | config-eigrp, config-eigrp-af | routers, switches | Run EIGRP on interfaces inside this network |
+| `no network ADDRESS` | config-eigrp, config-eigrp-af | routers, switches | Undo a setting. With `network`: Stop running EIGRP on this network. |
+| `no network ADDRESS WILDCARD` | config-eigrp, config-eigrp-af | routers, switches | Undo a setting. With `network`: Stop running EIGRP on this network |
+| `passive-interface IFNAME` | config-eigrp | routers, switches | Advertise this interface's network but send no hellos on it |
+| `passive-interface default` | config-eigrp | routers, switches | Every interface is passive unless told otherwise with no passive-interface IFNAME |
+| `no passive-interface IFNAME` | config-eigrp | routers, switches | Undo a setting. With `passive-interface`: Send hellos on this interface. |
+| `no passive-interface default` | config-eigrp | routers, switches | Undo a setting. With `passive-interface`: Passive interfaces; `default`: Interfaces send hellos again. |
+| `eigrp router-id ADDRESS` | config-eigrp, config-eigrp-af | routers, switches | EIGRP settings. With `router-id`: Router ID. |
+| `no eigrp router-id` | config-eigrp, config-eigrp-af | routers, switches | Undo a setting. With `eigrp`: EIGRP settings; `router-id`: Use the highest interface address. |
+| `auto-summary` | config-eigrp, config-eigrp-af | routers, switches | Advertise one classful summary when crossing into another major network |
+| `no auto-summary` | config-eigrp, config-eigrp-af | routers, switches | Undo a setting. With `auto-summary`: Advertise every subnet (the default). |
+| `metric weights TOS K1 K2 K3 K4 K5` | config-eigrp, config-eigrp-topo | routers, switches | Metric settings. With `weights`: K values; neighbors must use the same ones. |
+| `no metric weights` | config-eigrp, config-eigrp-topo | routers, switches | Undo a setting. With `metric`: Metric settings; `weights`: Back to 1 0 1 0 0. |
+| `variance N` | config-eigrp, config-eigrp-topo | routers, switches | Also use paths up to N times the best metric (they must be feasible successors) |
+| `no variance` | config-eigrp, config-eigrp-topo | routers, switches | Undo a setting. With `variance`: Use only the best path. |
+| `maximum-paths N` | config-eigrp, config-eigrp-topo | routers, switches | Most equal-cost paths used at once |
+| `no maximum-paths` | config-eigrp, config-eigrp-topo | routers, switches | Undo a setting. With `maximum-paths`: Back to 4. |
+| `ip hello-interval eigrp ASN SECONDS` | interface | routers, switches | IPv4 settings. With `hello-interval`: Seconds between hellos; `eigrp`: EIGRP. |
+| `no ip hello-interval eigrp ASN` | interface | routers, switches | Undo a setting. With `ip`: IPv4 settings; `hello-interval`: Back to 5 seconds; `eigrp`: EIGRP. |
+| `ip hold-time eigrp ASN SECONDS` | interface | routers, switches | IPv4 settings. With `hold-time`: Seconds a neighbor waits for a hello before it drops this router; `eigrp`: EIGRP. |
+| `no ip hold-time eigrp ASN` | interface | routers, switches | Undo a setting. With `ip`: IPv4 settings; `hold-time`: Back to 15 seconds; `eigrp`: EIGRP. |
+| `show ip eigrp neighbors` | user, privileged | routers, switches | IPv4 status. With `eigrp`: EIGRP status; `neighbors`: Routers this router has an EIGRP adjacency with. |
+| `show ip eigrp topology` | user, privileged | routers, switches | IPv4 status. With `eigrp`: EIGRP status; `topology`: Every prefix with its successors and feasible successors, as (metric via this path / the neighbor's own metric). |
+| `show ip eigrp interfaces` | user, privileged | routers, switches | IPv4 status. With `eigrp`: EIGRP status; `interfaces`: Interfaces running EIGRP and how many neighbors each has. |
+| `router eigrp NAME` | config | routers, switches | Routing protocols. With `eigrp`: EIGRP. |
+| `address-family ipv4 unicast autonomous-system ASN` | config-eigrp-named | routers, switches | Address family settings. With `ipv4`: IPv4; `unicast`: Unicast routes; `autonomous-system`: Autonomous system number. |
+| `address-family ipv4 autonomous-system ASN` | config-eigrp-named | routers, switches | Address family settings. With `ipv4`: IPv4; `autonomous-system`: Autonomous system number. |
+| `af-interface IFNAME` | config-eigrp-af | routers, switches | Settings for one interface, or for every interface with default |
+| `af-interface default` | config-eigrp-af | routers, switches | Every interface not set separately |
+| `topology base` | config-eigrp-af | routers, switches | Routing table settings. With `base`: The base topology: variance, maximum paths and metric weights. |
+| `exit-address-family` | config-eigrp-af | routers, switches | Leave the address family |
+| `passive-interface` | config-eigrp-afi | routers, switches | Advertise this interface's network but send no hellos on it |
+| `no passive-interface` | config-eigrp-afi | routers, switches | Undo a setting. With `passive-interface`: Send hellos on this interface. |
+| `hello-interval SECONDS` | config-eigrp-afi | routers, switches | Seconds between hellos |
+| `no hello-interval` | config-eigrp-afi | routers, switches | Undo a setting. With `hello-interval`: Back to 5 seconds. |
+| `hold-time SECONDS` | config-eigrp-afi | routers, switches | Seconds a neighbor waits for a hello before it drops this router |
+| `no hold-time` | config-eigrp-afi | routers, switches | Undo a setting. With `hold-time`: Back to 15 seconds. |
+| `exit-af-interface` | config-eigrp-afi | routers, switches | Leave the interface settings |
+| `exit-af-topology` | config-eigrp-topo | routers, switches | Leave the topology settings |
+| `redistribute static` | config-eigrp, config-eigrp-topo | routers, switches | Announce routes from another source as EIGRP external routes. With `static`: Static routes configured on this router. |
+| `redistribute static metric B D R L MTU` | config-eigrp, config-eigrp-topo | routers, switches | Announce routes from another source as EIGRP external routes. With `static`: Static routes configured on this router. With `metric`: Starting metric of these routes. |
+| `no redistribute static` | config-eigrp, config-eigrp-topo | routers, switches | Undo a setting. With `redistribute`: Stop announcing routes from another source; `static`: Static routes configured on this router. |
+| `redistribute connected` | config-eigrp, config-eigrp-topo | routers, switches | Announce routes from another source as EIGRP external routes. With `connected`: Connected networks that EIGRP does not run on. |
+| `redistribute connected metric B D R L MTU` | config-eigrp, config-eigrp-topo | routers, switches | Announce routes from another source as EIGRP external routes. With `connected`: Connected networks that EIGRP does not run on. With `metric`: Starting metric of these routes. |
+| `no redistribute connected` | config-eigrp, config-eigrp-topo | routers, switches | Undo a setting. With `redistribute`: Stop announcing routes from another source; `connected`: Connected networks that EIGRP does not run on. |
+| `redistribute rip` | config-eigrp, config-eigrp-topo | routers, switches | Announce routes from another source as EIGRP external routes. With `rip`: Routes learned by RIP. |
+| `redistribute rip metric B D R L MTU` | config-eigrp, config-eigrp-topo | routers, switches | Announce routes from another source as EIGRP external routes. With `rip`: Routes learned by RIP. With `metric`: Starting metric of these routes. |
+| `no redistribute rip` | config-eigrp, config-eigrp-topo | routers, switches | Undo a setting. With `redistribute`: Stop announcing routes from another source; `rip`: Routes learned by RIP. |
+| `redistribute ospf PID` | config-eigrp, config-eigrp-topo | routers, switches | Announce routes from another source as EIGRP external routes. With `ospf`: Routes learned by OSPF. |
+| `redistribute ospf PID metric B D R L MTU` | config-eigrp, config-eigrp-topo | routers, switches | Announce routes from another source as EIGRP external routes. With `ospf`: Routes learned by OSPF. With `metric`: Starting metric of these routes. |
+| `no redistribute ospf PID` | config-eigrp, config-eigrp-topo | routers, switches | Undo a setting. With `redistribute`: Stop announcing routes from another source; `ospf`: Routes learned by OSPF. |
+| `redistribute bgp ASN` | config-eigrp, config-eigrp-topo | routers, switches | Announce routes from another source as EIGRP external routes. With `bgp`: Routes learned by BGP. |
+| `redistribute bgp ASN metric B D R L MTU` | config-eigrp, config-eigrp-topo | routers, switches | Announce routes from another source as EIGRP external routes. With `bgp`: Routes learned by BGP. With `metric`: Starting metric of these routes. |
+| `no redistribute bgp ASN` | config-eigrp, config-eigrp-topo | routers, switches | Undo a setting. With `redistribute`: Stop announcing routes from another source; `bgp`: Routes learned by BGP. |
+| `default-metric B D R L MTU` | config-eigrp, config-eigrp-topo | routers, switches | Starting metric for redistributed routes that name none |
+| `no default-metric` | config-eigrp, config-eigrp-topo | routers, switches | Undo a setting. With `default-metric`: Routes with no metric of their own are not redistributed. |
 
 ### Wireless
 

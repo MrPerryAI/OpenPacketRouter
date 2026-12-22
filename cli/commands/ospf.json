@@ -7,8 +7,10 @@
     "config"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "router ospf",
    "handler": "ospf.enter",
    "enter": "config-ospf",
@@ -22,8 +24,10 @@
     "config"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no router ospf",
    "handler": "ospf.remove",
    "help": {
@@ -35,8 +39,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "router-id ADDRESS",
    "args": {
     "ADDRESS": "ipv4-address"
@@ -52,8 +58,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no router-id",
    "handler": "ospf.no-router-id",
    "help": {
@@ -65,8 +73,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "redistribute connected",
    "handler": "ospf.redist:connected",
    "help": {
@@ -79,8 +89,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "redistribute connected metric N",
    "args": {
     "N": "uint:0-16777214"
@@ -98,8 +110,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "redistribute connected metric-type T",
    "args": {
     "T": "uint:1-2"
@@ -117,8 +131,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "redistribute connected metric N metric-type T",
    "args": {
     "N": "uint:0-16777214",
@@ -139,8 +155,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no redistribute connected",
    "handler": "ospf.no-redist:connected",
    "help": {
@@ -153,8 +171,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "redistribute static",
    "handler": "ospf.redist:static",
    "help": {
@@ -167,8 +187,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "redistribute static metric N",
    "args": {
     "N": "uint:0-16777214"
@@ -186,8 +208,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "redistribute static metric-type T",
    "args": {
     "T": "uint:1-2"
@@ -205,8 +229,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "redistribute static metric N metric-type T",
    "args": {
     "N": "uint:0-16777214",
@@ -227,8 +253,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no redistribute static",
    "handler": "ospf.no-redist:static",
    "help": {
@@ -241,8 +269,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "network PREFIX",
    "args": {
     "PREFIX": "ipv4-prefix"
@@ -258,8 +288,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "passive-interface IFNAME",
    "args": {
     "IFNAME": "ifname"
@@ -275,8 +307,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no passive-interface IFNAME",
    "args": {
     "IFNAME": "ifname"
@@ -293,8 +327,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "network interface IFNAME",
    "args": {
     "IFNAME": "ifname"
@@ -311,8 +347,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "network PREFIX area AREA",
    "args": {
     "PREFIX": "ipv4-prefix",
@@ -331,8 +369,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "network interface IFNAME area AREA",
    "args": {
     "IFNAME": "ifname",
@@ -352,8 +392,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no network PREFIX",
    "args": {
     "PREFIX": "ipv4-prefix"
@@ -369,8 +411,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no network interface IFNAME",
    "args": {
     "IFNAME": "ifname"
@@ -387,8 +431,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "ospf cost N",
    "args": {
     "N": "uint:1-65535"
@@ -405,8 +451,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "ip ospf cost N",
    "args": {
     "N": "uint:1-65535"
@@ -424,8 +472,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no ospf cost",
    "handler": "ospf.unset:metric",
    "help": {
@@ -438,8 +488,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no ip ospf cost",
    "handler": "ip-ospf.unset:metric",
    "help": {
@@ -453,8 +505,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "ospf hello-interval N",
    "args": {
     "N": "uint:1-65535"
@@ -471,8 +525,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "ip ospf hello-interval N",
    "args": {
     "N": "uint:1-65535"
@@ -490,8 +546,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no ospf hello-interval",
    "handler": "ospf.unset:hello-interval",
    "help": {
@@ -504,8 +562,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no ip ospf hello-interval",
    "handler": "ip-ospf.unset:hello-interval",
    "help": {
@@ -519,8 +579,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "ospf dead-interval N",
    "args": {
     "N": "uint:1-65535"
@@ -537,8 +599,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "ip ospf dead-interval N",
    "args": {
     "N": "uint:1-65535"
@@ -556,8 +620,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no ospf dead-interval",
    "handler": "ospf.unset:dead-interval",
    "help": {
@@ -570,8 +636,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no ip ospf dead-interval",
    "handler": "ip-ospf.unset:dead-interval",
    "help": {
@@ -585,8 +653,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "ospf retransmit-interval N",
    "args": {
     "N": "uint:1-65535"
@@ -603,8 +673,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "ip ospf retransmit-interval N",
    "args": {
     "N": "uint:1-65535"
@@ -622,8 +694,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no ospf retransmit-interval",
    "handler": "ospf.unset:retransmission-interval",
    "help": {
@@ -636,8 +710,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no ip ospf retransmit-interval",
    "handler": "ip-ospf.unset:retransmission-interval",
    "help": {
@@ -651,8 +727,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "ospf priority N",
    "args": {
     "N": "uint:0-255"
@@ -669,8 +747,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "ip ospf priority N",
    "args": {
     "N": "uint:0-255"
@@ -688,8 +768,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no ospf priority",
    "handler": "ospf.unset:priority",
    "help": {
@@ -702,8 +784,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no ip ospf priority",
    "handler": "ip-ospf.unset:priority",
    "help": {
@@ -717,8 +801,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "ospf network point-to-point",
    "handler": "ospf.network-type:POINT_TO_POINT_NETWORK",
    "help": {
@@ -732,8 +818,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "ip ospf network point-to-point",
    "handler": "ip-ospf.network-type:POINT_TO_POINT_NETWORK",
    "help": {
@@ -748,8 +836,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "ospf network broadcast",
    "handler": "ospf.network-type:BROADCAST_NETWORK",
    "help": {
@@ -763,8 +853,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "ip ospf network broadcast",
    "handler": "ip-ospf.network-type:BROADCAST_NETWORK",
    "help": {
@@ -779,8 +871,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no ospf network",
    "handler": "ospf.unset:network-type",
    "help": {
@@ -793,8 +887,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no ip ospf network",
    "handler": "ip-ospf.unset:network-type",
    "help": {
@@ -809,8 +905,10 @@
     "priv"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "show ip ospf neighbor",
    "handler": "show.ospf-neighbor",
    "help": {
@@ -825,8 +923,10 @@
     "priv"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "show ip ospf neighbor detail",
    "handler": "show.ospf-neighbor-detail",
    "help": {
@@ -839,8 +939,10 @@
     "priv"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "show ip ospf interface",
    "handler": "show.ospf-interface",
    "help": {
@@ -855,8 +957,10 @@
     "priv"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "show ip ospf interface brief",
    "handler": "show.ospf-interface-brief",
    "help": {
@@ -869,8 +973,10 @@
     "priv"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "show ip ospf database",
    "handler": "show.ospf-database",
    "help": {
@@ -885,8 +991,10 @@
     "priv"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "show ip ospf route",
    "handler": "show.ospf-route",
    "help": {
@@ -900,8 +1008,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "area AREA range PREFIX",
    "args": {
     "AREA": "ospf-area",
@@ -920,8 +1030,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "area AREA range PREFIX not-advertise",
    "args": {
     "AREA": "ospf-area",
@@ -941,8 +1053,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no area AREA range PREFIX",
    "args": {
     "AREA": "ospf-area",
@@ -962,8 +1076,10 @@
     "config"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "router ospf PID",
    "args": {
     "PID": "uint:1-65535"
@@ -981,8 +1097,10 @@
     "config"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no router ospf PID",
    "args": {
     "PID": "uint:1-65535"
@@ -1000,8 +1118,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "ip ospf PID area AREA",
    "args": {
     "PID": "uint:1-65535",
@@ -1021,8 +1141,10 @@
     "config-if"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no ip ospf PID area AREA",
    "args": {
     "PID": "uint:1-65535",
@@ -1043,8 +1165,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "passive-interface default",
    "handler": "ospf.passive-default",
    "help": {
@@ -1069,8 +1193,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "redistribute eigrp",
    "handler": "ospf.redist:eigrp",
    "help": {
@@ -1083,8 +1209,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "redistribute rip",
    "handler": "ospf.redist:rip",
    "help": {
@@ -1097,8 +1225,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "redistribute bgp",
    "handler": "ospf.redist:bgp",
    "help": {
@@ -1111,8 +1241,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "redistribute eigrp metric N",
    "args": {
     "N": "uint:0-16777214"
@@ -1130,8 +1262,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "redistribute rip metric N",
    "args": {
     "N": "uint:0-16777214"
@@ -1149,8 +1283,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "redistribute bgp metric N",
    "args": {
     "N": "uint:0-16777214"
@@ -1168,8 +1304,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "redistribute eigrp metric-type T",
    "args": {
     "T": "uint:1-2"
@@ -1187,8 +1325,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "redistribute rip metric-type T",
    "args": {
     "T": "uint:1-2"
@@ -1206,8 +1346,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "redistribute bgp metric-type T",
    "args": {
     "T": "uint:1-2"
@@ -1225,8 +1367,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "redistribute eigrp metric N metric-type T",
    "args": {
     "N": "uint:0-16777214",
@@ -1247,8 +1391,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "redistribute rip metric N metric-type T",
    "args": {
     "N": "uint:0-16777214",
@@ -1269,8 +1415,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "redistribute bgp metric N metric-type T",
    "args": {
     "N": "uint:0-16777214",
@@ -1291,8 +1439,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no redistribute eigrp",
    "handler": "ospf.no-redist:eigrp",
    "help": {
@@ -1305,8 +1455,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no redistribute rip",
    "handler": "ospf.no-redist:rip",
    "help": {
@@ -1319,8 +1471,10 @@
     "config-ospf"
    ],
    "kinds": [
-    "router"
+    "router",
+    "switch"
    ],
+   "layer3": true,
    "syntax": "no redistribute bgp",
    "handler": "ospf.no-redist:bgp",
    "help": {

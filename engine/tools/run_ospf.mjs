@@ -13,6 +13,7 @@ const net = Network.fromSpec(JSON.parse(fs.readFileSync(specFile, "utf8")));
 const steps = JSON.parse(fs.readFileSync(stepsFile, "utf8"));
 const packets = [], out = [];
 let clock = 0, linkN = -1;
+const ospfOf = n => (n.l3 || n).ospf;   // a Layer 3 switch runs it on its routing side
 net.taps.add((n, i, f) => {
   const cable = `${n.name}:${i}>${n.ifaces[i].peer.node.name}:${n.ifaces[i].peer.name}`, t = net.time;
   const o = f.type === "ipv4" && f.ip.ospf;
@@ -32,9 +33,9 @@ const phase = phaseFile ? JSON.parse(fs.readFileSync(phaseFile, "utf8")) : null,
 // snapshot. Its pings take real time, so its cable events come later than the steps say; the engine does them at the same seconds, so timers armed at
 // start-up (the MaxAge remover above) sit at the same distance from each cable event in both runs. Without it the steps' own times are used.
 const replay = phase?._replay || null; let snapN = -1;
-if (phase) for (const [r, t] of Object.entries(phase)) if (r !== "_replay") net.node(r).ospf.removerStartup(t);
+if (phase) for (const [r, t] of Object.entries(phase)) if (r !== "_replay") ospfOf(net.node(r)).removerStartup(t);
 const at = t => { if (t !== undefined && t > net.time) net.run(t); if (net.time < t) net.time = t; clock = Math.max(clock, net.time); };
-const cableEvent = () => { linkTimes.push(net.time); if (phase && linkN === 0) for (const r of Object.keys(phase)) if (r !== "_replay") net.node(r).ospf.removerRelease(); };
+const cableEvent = () => { linkTimes.push(net.time); if (phase && linkN === 0) for (const r of Object.keys(phase)) if (r !== "_replay") ospfOf(net.node(r)).removerRelease(); };
 for (const s of steps) {
   if (s.wait !== undefined) { clock += s.wait; net.run(clock); if (net.time < clock) net.time = clock; }
   else if (s.linkDown) { linkN++; if (replay) at(replay.links[linkN]); net.setLink(s.linkDown, false); cableEvent(); }
@@ -47,9 +48,9 @@ for (const s of steps) {
   } else if (s.snapshot) {
     snapN++; if (replay) at(replay.snapshots[snapN]);
     const routers = {};
-    for (const n of net.nodes.values()) if (n.ospf) routers[n.name] = {neighbors: n.ospf.neighbors(), interfaces: n.ospf.interfaces(), routes: n.ospf.describe(), database: n.ospf.database()};
+    for (const n of net.nodes.values()) { const o = ospfOf(n); if (o) routers[n.name] = {neighbors: o.neighbors(), interfaces: o.interfaces(), routes: o.describe(), database: o.database()}; }
     out.push({t: net.time, snapshot: s.snapshot, routers, packets: packets.length});
   }
 }
-const removerPasses = {}; for (const n of net.nodes.values()) if (n.ospf) removerPasses[n.name] = n.ospf.removerPasses;
+const removerPasses = {}; for (const n of net.nodes.values()) if (ospfOf(n)) removerPasses[n.name] = ospfOf(n).removerPasses;
 process.stdout.write(JSON.stringify({steps: out, packets, removerPasses, linkTimes}, null, 1));

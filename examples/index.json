@@ -807,6 +807,19 @@
    "project": "srwe-19-poe-and-vlans/srwe-19-poe-and-vlans.opr"
   },
   {
+   "id": "srwe-20-layer3-switch-gateways",
+   "name": "Two layer 3 switches that back each other up",
+   "about": "Route between VLANs on two layer 3 switches, share the gateways with HSRP, run OSPF to a router, then fail one switch.",
+   "group": "SRWE: First-hop redundancy",
+   "tasks": [
+    "routing-tables-paths"
+   ],
+   "spec": "srwe-20-layer3-switch-gateways/spec.json",
+   "actions": "srwe-20-layer3-switch-gateways/actions.json",
+   "readme": "srwe-20-layer3-switch-gateways/README.md",
+   "project": "srwe-20-layer3-switch-gateways/srwe-20-layer3-switch-gateways.opr"
+  },
+  {
    "id": "tftp-backup",
    "name": "Back up a router with TFTP",
    "about": "Back up and restore a configuration and copy an image to flash.",

@@ -48,6 +48,7 @@ These labs are also listed by task in [task-coverage.md](task-coverage.md).
 | [Share a default gateway with HSRP](srwe-17-hsrp.md) | First-hop redundancy |
 | [Choose the link for an IPv6 default route](srwe-18-ipv6-link-local.md) | IPv6 static routing |
 | [Power phones and access points from a switch](srwe-19-poe-and-vlans.md) | Power over Ethernet |
+| [Two layer 3 switches that back each other up](srwe-20-layer3-switch-gateways.md) | First-hop redundancy |
 
 ### ENSA: Enterprise Networking, Security and Automation
 

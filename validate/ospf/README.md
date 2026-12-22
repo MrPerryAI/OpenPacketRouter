@@ -50,6 +50,8 @@ type, neighbors, routes, database, Hellos) fails at once.
 
 With `OSPF_RENDER=cli`, redistribution comes from the device CLI too (`redistribute connected|static [metric N] [metric-type 1|2]` under `router ospf`, rendered by the FRR backend). The only translation: `redistribute static` becomes `redistribute kernel`, because the namespace setup adds static routes with `ip route`.
 
+`ospf-svi` is a Layer 3 switch that runs OSPF on two VLAN interfaces (in Linux: VLAN devices on a filtering bridge), with a router behind one of them.
+
 ## MaxAge remover phase
 
 ospfd arms one MaxAge-remover timer per router when its first MaxAge LSA arrives (60 s later it deletes every MaxAge LSA not on a retransmission list).

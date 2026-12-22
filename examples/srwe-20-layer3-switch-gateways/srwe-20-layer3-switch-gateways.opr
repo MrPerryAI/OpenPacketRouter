@@ -1,0 +1,107 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Two layer 3 switches that back each other up",
+    "about": "Route between VLANs on two layer 3 switches, share the gateways with HSRP, run OSPF to a router, then fail one switch.",
+    "nodes": [
+      {
+        "name": "D1",
+        "kind": "switch",
+        "model": "L3-24"
+      },
+      {
+        "name": "D2",
+        "kind": "switch",
+        "model": "L3-24"
+      },
+      {
+        "name": "ACCESS",
+        "kind": "switch",
+        "model": "S24"
+      },
+      {
+        "name": "R1",
+        "kind": "router",
+        "model": "R4"
+      },
+      {
+        "name": "STAFF",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "PUBLIC",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "CATALOG",
+        "kind": "server",
+        "model": "SERVER"
+      }
+    ],
+    "links": [
+      [
+        "STAFF:FastEthernet0",
+        "ACCESS:FastEthernet0/1"
+      ],
+      [
+        "PUBLIC:FastEthernet0",
+        "ACCESS:FastEthernet0/2"
+      ],
+      [
+        "ACCESS:FastEthernet0/23",
+        "D1:GigabitEthernet1/0/1"
+      ],
+      [
+        "ACCESS:FastEthernet0/24",
+        "D2:GigabitEthernet1/0/1"
+      ],
+      [
+        "D1:GigabitEthernet1/0/24",
+        "R1:GigabitEthernet0/0"
+      ],
+      [
+        "D2:GigabitEthernet1/0/24",
+        "R1:GigabitEthernet0/1"
+      ],
+      [
+        "CATALOG:GigabitEthernet0",
+        "R1:GigabitEthernet0/2"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "D1": {
+      "x": 517,
+      "y": 74
+    },
+    "D2": {
+      "x": 617,
+      "y": 155
+    },
+    "ACCESS": {
+      "x": 501,
+      "y": 299
+    },
+    "R1": {
+      "x": 401,
+      "y": 217
+    },
+    "STAFF": {
+      "x": 692,
+      "y": 401
+    },
+    "PUBLIC": {
+      "x": 396,
+      "y": 486
+    },
+    "CATALOG": {
+      "x": 208,
+      "y": 127
+    }
+  }
+}
