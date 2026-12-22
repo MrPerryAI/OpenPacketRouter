@@ -133,6 +133,10 @@ Selecting an interface; turning it off and on; addresses; shaping.
 | `no loss` | interface | all devices | Stop dropping frames |
 | `ipv6 address PREFIX` | interface | routers, switches, hosts, servers | IPv6 settings of this interface. With `address`: Set the interface's IPv6 address. |
 | `no ipv6 address` | interface | routers, switches, hosts, servers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `address`: Remove the interface's IPv6 address. |
+| `ipv6 address ADDRESS link-local` | interface | routers, switches, hosts, servers | Use this as the interface's link-local address |
+| `no ipv6 address ADDRESS link-local` | interface | routers, switches, hosts, servers | Undo a setting. With `ipv6`: IPv6 settings of this interface; `address`: Remove the interface's IPv6 address. With `link-local`: Go back to the link-local address made from the MAC address. |
+| `ipv6 unicast-routing` | config | routers, switches | IPv6 settings of this device. With `unicast-routing`: Forward IPv6 packets between interfaces (always on here). |
+| `no ipv6 unicast-routing` | config | routers, switches | Undo a setting. With `ipv6`: IPv6 settings of this device; `unicast-routing`: Stop forwarding IPv6. |
 | `ipv6 dad` | config | routers, switches, hosts, servers | IPv6 settings of this device. With `dad`: Check every address on the cable before using it: one probe from ::, and an address someone answers for is not used. |
 | `no ipv6 dad` | config | routers, switches, hosts, servers | Undo a setting. With `ipv6`: IPv6 settings of this device; `dad`: Use addresses at once without probing for a duplicate (the default). |
 | `ipv6 address autoconfig` | interface | hosts, servers | IPv6 settings of this interface. With `address`: Set the interface's IPv6 address; `autoconfig`: Build an address and a default gateway from router advertisements heard on this cable. |
@@ -702,6 +706,15 @@ Show commands. Use | json or filter output with | include, | exclude, | begin an
 | `show ip interface brief` | user, privileged | all devices | IPv4 status. With `interface`: Interfaces; `brief`: One line per interface. |
 | `show terminal` | user, privileged | all devices | Screen and command history settings for this session |
 | `show ip route` | user, privileged | routers, hosts, servers, switches | Routing table: where each network is sent |
+| `show ip route connected` | user, privileged | routers, switches | Routing table: where each network is sent. With `connected`: Only the directly connected networks. |
+| `show ip route static` | user, privileged | routers, switches | Routing table: where each network is sent. With `static`: Only the static routes. |
+| `show ip route ospf` | user, privileged | routers, switches | Routing table: where each network is sent. With `ospf`: Only the routes learned through OSPF. |
+| `show ip route rip` | user, privileged | routers, switches | Routing table: where each network is sent. With `rip`: Only the routes learned by RIP. |
+| `show ip route eigrp` | user, privileged | routers, switches | Routing table: where each network is sent. With `eigrp`: Only the routes learned through EIGRP. |
+| `show ip route bgp` | user, privileged | routers, switches | Routing table: where each network is sent. With `bgp`: Only the routes learned through BGP. |
+| `show interfaces description` | user, privileged | all devices | Details of every interface: state, MAC, addresses, VLANs, shaping. With `description`: One line per interface: state and description. |
+| `show privilege` | user, privileged | all devices | The privilege level of this session |
+| `show protocols` | user, privileged | routers, switches | Every interface: up or down, and its address |
 | `show ip dhcp snooping` | user, privileged | switches | DHCP. With `snooping`: Whether DHCP snooping is on, which ports are trusted and what was dropped. |
 | `show ntp` | user, privileged | routers, hosts, servers | The NTP service's stratum and how many queries it has answered |
 | `show syslog` | user, privileged | routers, hosts, servers | Log messages this device has collected (needs service syslog) |
@@ -811,20 +824,35 @@ OSPFv2 (several areas, ABRs): router ospf, network (optionally with an area), pe
 | `no network PREFIX` | OSPF routing | routers | Stop running OSPF on this network |
 | `no network interface IFNAME` | OSPF routing | routers | Stop running OSPF on this interface. With `interface`: Pick one interface by name. |
 | `ospf cost N` | interface | routers | OSPF settings of this interface. With `cost`: Cost of sending traffic out of this interface (default 10). |
+| `ip ospf cost N` | interface | routers | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `cost`: Cost of sending traffic out of this interface (default 10). |
 | `no ospf cost` | interface | routers | OSPF settings of this interface. With `cost`: Go back to the default. |
+| `no ip ospf cost` | interface | routers | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `cost`: Go back to the default. |
 | `ospf hello-interval N` | interface | routers | OSPF settings of this interface. With `hello-interval`: Seconds between hello packets (default 10). |
+| `ip ospf hello-interval N` | interface | routers | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `hello-interval`: Seconds between hello packets (default 10). |
 | `no ospf hello-interval` | interface | routers | OSPF settings of this interface. With `hello-interval`: Go back to the default. |
+| `no ip ospf hello-interval` | interface | routers | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `hello-interval`: Go back to the default. |
 | `ospf dead-interval N` | interface | routers | OSPF settings of this interface. With `dead-interval`: Seconds of silence before a neighbor is declared gone (default: 4 x hello). |
+| `ip ospf dead-interval N` | interface | routers | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `dead-interval`: Seconds of silence before a neighbor is declared gone (default: 4 x hello). |
 | `no ospf dead-interval` | interface | routers | OSPF settings of this interface. With `dead-interval`: Go back to the default. |
+| `no ip ospf dead-interval` | interface | routers | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `dead-interval`: Go back to the default. |
 | `ospf retransmit-interval N` | interface | routers | OSPF settings of this interface. With `retransmit-interval`: Seconds before an unacknowledged update is sent again (default 5). |
+| `ip ospf retransmit-interval N` | interface | routers | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `retransmit-interval`: Seconds before an unacknowledged update is sent again (default 5). |
 | `no ospf retransmit-interval` | interface | routers | OSPF settings of this interface. With `retransmit-interval`: Go back to the default. |
+| `no ip ospf retransmit-interval` | interface | routers | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `retransmit-interval`: Go back to the default. |
 | `ospf priority N` | interface | routers | OSPF settings of this interface. With `priority`: Chance of becoming the designated router; 0 never (default 1). |
+| `ip ospf priority N` | interface | routers | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `priority`: Chance of becoming the designated router; 0 never (default 1). |
 | `no ospf priority` | interface | routers | OSPF settings of this interface. With `priority`: Go back to the default. |
+| `no ip ospf priority` | interface | routers | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `priority`: Go back to the default. |
 | `ospf network point-to-point` | interface | routers | OSPF settings of this interface. With `network`: What kind of cable this interface is on; `point-to-point`: Exactly one neighbor: no designated router election. |
+| `ip ospf network point-to-point` | interface | routers | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `network`: What kind of cable this interface is on; `point-to-point`: Exactly one neighbor: no designated router election. |
 | `ospf network broadcast` | interface | routers | OSPF settings of this interface. With `network`: What kind of cable this interface is on; `broadcast`: Several routers: elect a designated router. |
+| `ip ospf network broadcast` | interface | routers | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `network`: What kind of cable this interface is on; `broadcast`: Several routers: elect a designated router. |
 | `no ospf network` | interface | routers | OSPF settings of this interface. With `network`: Go back to the default (broadcast). |
+| `no ip ospf network` | interface | routers | IPv4 settings of this interface. With `ospf`: OSPF settings of this interface; `network`: Go back to the default (broadcast). |
 | `show ip ospf neighbor` | user, privileged | routers | OSPF process and area summary. With `neighbor`: Routers this one has met through OSPF. |
+| `show ip ospf neighbor detail` | user, privileged | routers | OSPF process and area summary. With `neighbor`: Routers this one has met through OSPF. With `detail`: Everything known about each neighbor. |
 | `show ip ospf interface` | user, privileged | routers | OSPF process and area summary. With `interface`: OSPF state of each interface. |
+| `show ip ospf interface brief` | user, privileged | routers | OSPF process and area summary. With `interface`: OSPF state of each interface. With `brief`: One line per interface. |
 | `show ip ospf database` | user, privileged | routers | OSPF process and area summary. With `database`: The link-state database: what every router announced. |
 | `show ip ospf route` | user, privileged | routers | OSPF process and area summary. With `route`: Networks OSPF has computed. |
 | `area AREA range PREFIX` | OSPF routing | routers | Settings for one OSPF area. With `range`: Summarize this area's routes inside a prefix into one route (this router is the ABR). |
@@ -1024,6 +1052,8 @@ Startup configuration, line authentication, device identity, time and remote ter
 | `username NAME password 7 VALUE` | config | all devices | Use the exported representation |
 | `service password-encryption` | config | all devices | Device-wide services. With `password-encryption`: Obscure plain passwords in configuration displays. |
 | `no service password-encryption` | config | all devices | Undo a setting. With `password-encryption`: Show plain passwords in command exports. |
+| `banner login MESSAGE` | config | all devices | Message shown before signing in |
+| `no banner login` | config | all devices | Undo a setting. With `login`: Remove the message shown before signing in. |
 | `banner motd MESSAGE` | config | all devices | Set a sign-in message. With `motd`: Message displayed at the start of a session. |
 | `no banner motd` | config | all devices | Undo a setting. With `motd`: Remove the sign-in message. |
 | `line console 0` | config | all devices | Configure a console or remote-access line. With `console`: Local console; `0`: The local console line. |
@@ -1652,7 +1682,7 @@ R1>enable
 R1#configure terminal
 Configuring from the terminal. Type end or press Ctrl-Z to finish.
 R1(config)#ip route 10.9.0.0/16 192.168.77.1
-% node "R1": next hop 192.168.77.1 is not on any of its subnets
+% next hop 192.168.77.1 is not on any of its subnets
 R1(config)#hostname bad name
                         ^
 % Invalid input: unrecognized word

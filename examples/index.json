@@ -626,7 +626,7 @@
   {
    "id": "srwe-08-etherchannel",
    "name": "Bundle two links with LACP",
-   "about": "Configure an LACP EtherChannel and verify that both member ports join.",
+   "about": "Bundle two cables with LACP, carry two VLANs over the bundle, and keep them working with one cable unplugged.",
    "group": "SRWE: Spanning tree and EtherChannel",
    "tasks": [
     "switch-features",

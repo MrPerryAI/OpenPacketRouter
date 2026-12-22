@@ -5,9 +5,6 @@
 ! ===== SW (switch) =====
 hostname SW
 !
-monitor session 1 destination interface p4
-monitor session 1 source interface p1 both
-!
 interface p1
 !
 interface p2
@@ -15,6 +12,9 @@ interface p2
 interface p3
 !
 interface p4
+!
+monitor session 1 destination interface p4
+monitor session 1 source interface p1 both
 !
 end
 

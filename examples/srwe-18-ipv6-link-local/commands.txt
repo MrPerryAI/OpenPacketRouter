@@ -6,6 +6,8 @@
 hostname Router
 ! hardware model R2 (fixed ports; not a command)
 !
+ipv6 unicast-routing
+!
 interface GigabitEthernet0/0
  ipv6 address 2001:db8:60:1::1/64
  no shutdown

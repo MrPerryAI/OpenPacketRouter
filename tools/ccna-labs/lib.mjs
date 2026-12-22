@@ -87,12 +87,14 @@ export function applyConfig(config, backend) {
 /** Type the answer into every device's console (on a broken-start lab, the fixes). */
 export const applyAnswer = (def, backend) => applyConfig(def.answer, backend);
 
-/** Run every check in order. Returns [{check, output, ok}]. A check with `wait` lets that many seconds pass first. */
+/** Run every check in order. Returns [{check, output, ok}]. A check with `unplug: "DEVICE:PORT"` pulls that cable first (it stays out for the checks
+ *  that follow); one with `wait` lets that many seconds pass first. */
 export function runChecks(def, backend, sessions = {}) {
   const results = [];
   const session = d => { if (!sessions[d]) { sessions[d] = createSession(backend, d); sessions[d].exec("enable"); } return sessions[d]; };
   for (const c of def.checks) {
     const s = session(c.device);
+    if (c.unplug) backend.unplugged.add(def.links.findIndex(l => l[0] === c.unplug || l[1] === c.unplug));
     if (c.wait) s.exec(`wait ${c.wait}`);
     const output = s.exec(c.command).output;
     const patterns = [].concat(c.expect);
@@ -102,4 +104,7 @@ export function runChecks(def, backend, sessions = {}) {
   return results;
 }
 
-export const freshBackend = def => engineBackend(startSpec(def));
+export const freshBackend = def => {
+  const unplugged = new Set();   // cable numbers pulled by a check
+  return Object.assign(engineBackend(startSpec(def), {cut: () => unplugged}), {unplugged});
+};

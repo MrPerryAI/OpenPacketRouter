@@ -32,7 +32,7 @@ export const errName6 = i => i.type === 3 ? ERR_NAME[3] : (ERR_NAME[1][i.code] |
 
 export class Ip6 {
   /** node: the IpNode; ifaces6: {eth0: "2001:db8::1/64"}; routes6: [["2001:db8:2::/64", "2001:db8::2"]]; gw6: default gateway. */
-  constructor(node, {ifaces6 = {}, routes6 = [], gw6 = null, ra = null, slaac = null, dad = false, acl6 = null, dhcp6 = null} = {}) {
+  constructor(node, {ifaces6 = {}, routes6 = [], gw6 = null, ra = null, slaac = null, dad = false, acl6 = null, dhcp6 = null, linkLocal6 = null} = {}) {
     this.node = node;
     this.acl = acl6 ? new Acl(acl6, true) : null;
     this.dad = !!dad;           // model duplicate address detection (Linux accept_dad=1, dad_transmits=1)
@@ -40,6 +40,7 @@ export class Ip6 {
     this.ra = ra ? Object.fromEntries(Object.entries(ra).map(([iface, r]) => [iface, {interval: 600, routerLifetime: 1800, validLifetime: 86400, preferredLifetime: 14400, ...r}])) : {};   // router advertisements per interface
     this.dhcp = dhcp6 ? new Dhcp6(this, dhcp6) : null;
     this.slaac = slaac || [];   // interfaces that build an address and a default route from router advertisements
+    this.configuredLinkLocal = linkLocal6 || {};   // interfaces whose link-local address is set by hand, not made from the MAC address
     this.addrs = Object.entries(ifaces6).map(([iface, cidr]) => ({iface, ...parseCidr6(cidr)}));
     this.routes = routes6.map(([dst, via, distance, iface]) => ({...parseCidr6(dst), via: intToIp6(ip6ToInt(via)), distance: distance ?? 1, iface, born: 0}));
     if (gw6) this.routes.push({...parseCidr6("::/0"), via: gw6, born: 0});
@@ -48,7 +49,7 @@ export class Ip6 {
     this.pending = new Map();   // iface|address -> {iface, packets, tries, forwarded}
   }
   /** Every interface this node uses IPv6 on (addresses, advertisements sent, or addresses learned from advertisements). */
-  ifaceNames() { return [...new Set([...this.addrs.map(a => a.iface), ...Object.keys(this.ra), ...Object.keys(this.dhcp?.config || {}), ...this.slaac])]; }
+  ifaceNames() { return [...new Set([...this.addrs.map(a => a.iface), ...Object.keys(this.ra), ...Object.keys(this.dhcp?.config || {}), ...this.slaac, ...Object.keys(this.configuredLinkLocal)])]; }
   listeners() { return [...new Set([...this.slaac, ...Object.keys(this.dhcp?.config || {}).filter(i => this.dhcp.config[i].mode === "client")])]; }
   /** Start-up: a host asks for advertisements on every autoconfigured interface; a router schedules its periodic ones.
    *  Not modelled: the initial burst of unsolicited advertisements a router sends when its daemon starts. */
@@ -111,7 +112,7 @@ export class Ip6 {
   owns(ip) { return this.addrs.some(a => a.ip === ip && this.usable(a.iface, a.ip)); }
   /** The interface's link-local address, built from its MAC like Linux (EUI-64): fe80::/64 with the U/L bit flipped. Used only as the
    *  source of solicitations for forwarded packets, and answered like any local address. */
-  linkLocal(iface) { return intToIp6((0xfe80n << 112n) | this.eui64(iface)); }
+  linkLocal(iface) { return this.configuredLinkLocal[iface] ? intToIp6(ip6ToInt(this.configuredLinkLocal[iface])) : intToIp6((0xfe80n << 112n) | this.eui64(iface)); }
   /** The 64-bit interface identifier Linux derives from the MAC (EUI-64: ff:fe in the middle, universal/local bit flipped). */
   eui64(iface) {
     const m = this.node.ifaces[iface].mac.split(":").map(x => parseInt(x, 16));

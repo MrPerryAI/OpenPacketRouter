@@ -97,3 +97,10 @@ test("the packet engine's own storm matches the math, cable by cable", () => {
   assert.deepEqual(Object.keys(seen).sort(), Object.keys(pred.rates).sort());
   for (const [k, v] of Object.entries(pred.rates)) assert.ok(Math.abs(seen[k] / 10 - v) / v < 0.01, `${k}: engine ${seen[k] / 10}/s vs math ${v}/s`);
 });
+
+test("a port-channel is one cable to a broadcast: a healthy bundle is a tree, a second cable beside it is a loop", () => {
+  const spec = extra => ({version: 1, nodes: ["A", "B"].map(name => ({name, kind: "switch", channels: {Po1: {ports: ["p1", "p2"]}}})), links: [["A:p1", "B:p1"], ["A:p2", "B:p2"], ...extra]});
+  const run = s => { const net = Network.fromSpec(s); net._start(); net.run(10); return stormAnalysis(net); };
+  assert.equal(run(spec([])).regime, "TREE");
+  assert.equal(run(spec([["A:p3", "B:p3"]])).regime, "CIRCULATING");
+});

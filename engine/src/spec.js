@@ -39,11 +39,11 @@ export const RESULT_FORMAT = "openpacketrouter.result/1";
 const KINDS = ["switch", "router", "host", "server"];
 const NODE_KEYS = {
   common: ["name", "hostname", "kind", "about", "model", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
-  switch: ["flash", "services", "ipRouting", "acl", "acl6", "ifaces6", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
-  router: ["flash", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "routes6", "gw6", "ra", "dhcp6", "dad", "routes", "gw", "services", "ospf", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "acl", "acl6", "nat", "firewall", "lldp", "cdp", "vrrp", "hsrp"],      // firewall: engine/src/firewall.js, ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
+  switch: ["flash", "services", "ipRouting", "acl", "acl6", "ifaces6", "linkLocal6", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
+  router: ["flash", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "ra", "dhcp6", "dad", "routes", "gw", "services", "ospf", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "acl", "acl6", "nat", "firewall", "lldp", "cdp", "vrrp", "hsrp"],      // firewall: engine/src/firewall.js, ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
 
-  host: ["powerAdapter", "nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dhcp6", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
-  server: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "routes6", "gw6", "slaac", "dhcp6", "dad", "routes", "gw", "services", "lldp"],
+  host: ["powerAdapter", "nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "slaac", "dhcp6", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
+  server: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "slaac", "dhcp6", "dad", "routes", "gw", "services", "lldp"],
 };
 /** Features add their node keys here: registerNodeKeys("switch", ["stp", "vlans"]). */
 /** Every node key the format accepts for a kind (the CLI coverage test reads this). */
@@ -191,8 +191,17 @@ function checkDhcp6(n, p, err) {
   }
 }
 
+/** linkLocal6 {eth0: "fe80::1"}: link-local addresses set by hand. */
+function checkLinkLocal(n, p, err) {
+  if (n.linkLocal6 === undefined) return;
+  if (!isObj(n.linkLocal6)) return err(`${p}.linkLocal6`, `node "${n.name}": linkLocal6 must map interface name to a link-local address like "fe80::1"`);
+  for (const [ifn, a] of Object.entries(n.linkLocal6))
+    if (typeof a !== "string" || !isCidr6(`${a}/64`) || !isLinkLocal6(a)) err(`${p}.linkLocal6.${ifn}`, `node "${n.name}": "${a}" is not a link-local address like fe80::1`);
+}
+
 /** IPv6 (ipv6.js): ifaces6 {eth0: "2001:db8::1/64"}, routes6 [["dst/len", "via"]], gw6. */
 function checkIpv6(n, p, err) {
+  checkLinkLocal(n, p, err);
   if (n.dad !== undefined && typeof n.dad !== "boolean") err(`${p}.dad`, `node "${n.name}": dad is true or false`);
   if (n.ifaces6 === undefined && n.routes6 === undefined && n.gw6 === undefined) return;
   if (n.ifaces6 !== undefined && !isObj(n.ifaces6)) return err(`${p}.ifaces6`, `node "${n.name}": ifaces6 must map interface name to "2001:db8::1/64"`);
@@ -840,7 +849,7 @@ export function validateSpec(spec) {
         const q = `${p}.dhcpSnooping`, ds = n.dhcpSnooping;
         if (!isObj(ds) || (ds.trusted !== undefined && !Array.isArray(ds.trusted))) err(q, `node "${n.name}": dhcpSnooping must be an object like {"trusted": ["p1"]}`);
         else {
-          for (const pn of ds.trusted || []) if (!hasPort(pn)) err(`${q}.trusted`, `node "${n.name}": dhcpSnooping trusts port "${pn}", which has no cable in the links`);
+          for (const pn of ds.trusted || []) if (!hasPort(pn) && !(isObj(n.channels) && pn in n.channels)) err(`${q}.trusted`, `node "${n.name}": dhcpSnooping trusts port "${pn}", which has no cable in the links`);
           // the extras (engine/src/l2guard.js, teaching model): vlans, rateLimit, arpInspection {vlans, trusted, limit}, ipSourceGuard
           const vlanList = (v, w) => { if (!(Array.isArray(v) && v.every(x => Number.isInteger(x) && x >= 1 && x <= 4094))) err(w, `node "${n.name}": ${w.slice(p.length + 1)} is a list of VLAN numbers (1-4094)`); };
           const rates = (v, w) => { if (!(isObj(v) && Object.entries(v).every(([pn, r]) => hasPort(pn) && Number.isInteger(r) && r >= 1 && r <= 2048))) err(w, `node "${n.name}": ${w.slice(p.length + 1)} must map cabled ports to packets per second (1-2048), like {"p2": 15}`); };
@@ -981,7 +990,7 @@ export function validateSpec(spec) {
         if (!isObj(n.channels)) err(`${p}.channels`, `node "${n.name}": channels must be an object like {"Po1": {"ports": ["p3", "p4"]}}`);
         else for (const [cn, c] of Object.entries(n.channels)) {
           const q = `${p}.channels.${cn}`;
-          if (!isObj(c) || !Array.isArray(c.ports) || !c.ports.length || !c.ports.every(x => typeof x === "string")) { err(q, `node "${n.name}": channel ${cn} needs "ports": a list of port names`); continue; }
+          if (!isObj(c) || !Array.isArray(c.ports) || !c.ports.every(x => typeof x === "string")) { err(q, `node "${n.name}": channel ${cn} needs "ports": a list of port names`); continue; }
           if (c.rate !== undefined && !["slow", "fast"].includes(c.rate)) err(`${q}.rate`, `node "${n.name}": channel ${cn}: rate must be "slow" (LACPDU every 30 s) or "fast" (every 1 s)`);
           if (c.mode !== undefined && !["active", "passive"].includes(c.mode)) err(`${q}.mode`, `node "${n.name}": channel ${cn}: mode is "active" (sends LACPDUs, the default) or "passive" (answers only; two passive ends never bundle)`);
           for (const k of Object.keys(c)) if (!["ports", "rate", "mode"].includes(k)) warn(`${q}.${k}`, `node "${n.name}": channel ${cn}: unknown key "${k}" (ignored)`);

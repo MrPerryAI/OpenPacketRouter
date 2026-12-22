@@ -4,6 +4,7 @@ import {clone} from "./model.js";
 
 const {credentialDigest, defaultHostname, encodeText, decodeText, obscurePassword, revealPassword, sshReady} = wire;
 export const management = model => model["openpacketrouter:management"] || {};
+const need = (ok, message) => { if (!ok) throw new Error(message); };
 const ensure = model => (model["openpacketrouter:management"] ||= {});
 const startupKey = "openpacketrouter:startup-config";
 const lineSettings = ({model, s}) => ensure(model)[s.line];
@@ -63,7 +64,13 @@ export const MANAGEMENT_HANDLERS = {
   "logging.timestamps": ({model}, _, mode) => { loggingOf(model).timestamps = mode; tidyLogging(model); },
   "management.set": ({model}, _, key) => { ensure(model)[key] = true; },
   "management.unset": ({model}, _, key) => { if (model["openpacketrouter:management"]) delete model["openpacketrouter:management"][key]; },
-  "management.banner": ({model}, [banner]) => { ensure(model).banner = banner; },
+  // the first character is the delimiter; without a second one the lines that follow are the message, up to a line holding it
+  "management.banner": ({model, s}, [typed], key) => {
+    const delim = typed[0], rest = typed.slice(1), end = rest.indexOf(delim);
+    if (end < 0) { s.pending = {type: "banner", key, delim, lines: rest ? [rest] : []}; return {out: `Enter the message. End with the character ${delim}`}; }
+    need(end > 0, "The message is empty");
+    ensure(model)[key] = rest.slice(0, end);
+  },
   "management.domain": ({model}, [name]) => { ensure(model).domainName = name.toLowerCase(); },
   "management.rsa": ({model}, [bits = 2048]) => {
     const name = model.system.config.hostname, m = management(model);
@@ -143,7 +150,10 @@ export function loggingLines(l) {
 export function managementLines(model) {
   const m = management(model), out = [];
   const password = value => m.passwordEncryption ? `7 ${obscurePassword(value)}` : value;
-  if (m.banner !== undefined) out.push(`banner motd ^${m.banner}^`);
+  for (const [key, name] of [["banner", "motd"], ["loginBanner", "login"]]) if (m[key] !== undefined) {
+    const d = [..."^#%~@|$&+=;:*"].find(c => !m[key].includes(c)) ?? "\x03";
+    out.push(m[key].includes("\n") ? `banner ${name} ${d}\n${m[key]}\n${d}` : `banner ${name} ${d}${m[key]}${d}`);
+  }
   if (m.noDomainLookup) out.push("no ip domain-lookup");
   if (m.domainName) out.push(`ip domain-name ${m.domainName}`);
   if (m.rsa) out.push(`crypto key generate rsa modulus ${m.rsa}`);

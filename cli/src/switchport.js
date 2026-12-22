@@ -1,0 +1,65 @@
+// One switch port's VLAN settings, and keeping a port-channel and its member ports in step (engine/src/network.js checkBundles).
+import * as M from "./model.js";
+import {models, dtp} from "./engine-modules.js";
+
+const clone = o => JSON.parse(JSON.stringify(o));
+
+/** An allowed-VLAN list -> the spec's trunk value: no list, or every VLAN listed, is the compact "all". */
+const trunkToSpec = list => !list || list.length === 4094 ? "all" : [...list];
+/** One switch port's settings -> the spec's vlans entry, or null when it is only the device's default. A port is "mode-bearing" (it takes part in DTP, engine/src/dtp.js)
+ *  on a hardware model's switch, with a dynamic mode, or with nonegotiate; every other port keeps the older static form ({access} / {trunk}), which sends no DTP. */
+export function portToSpec(sv, defMode) {
+  const names = {ACCESS: "access", TRUNK: "trunk", DYNAMIC_AUTO: "dynamic-auto", DYNAMIC_DESIRABLE: "dynamic-desirable"};
+  const mode = names[sv["interface-mode"]] ?? defMode ?? "access", nn = sv["openpacketrouter:nonegotiate"], voice = sv["openpacketrouter:voice-vlan"];
+  const bearing = defMode !== null || mode.startsWith("dynamic") || nn;
+  if (!bearing) {
+    if (!sv["interface-mode"]) return voice !== undefined ? {access: sv["access-vlan"] ?? 1, voice} : null;
+    return mode === "trunk" ? {trunk: trunkToSpec(sv["trunk-vlans"]), ...(sv["strict-allowed"] ? {strictAllowed: true} : {}), ...(sv["native-vlan"] !== undefined ? {native: sv["native-vlan"]} : {})}
+      : {access: sv["access-vlan"] ?? 1, ...(voice !== undefined ? {voice} : {})};
+  }
+  const e = {mode, ...(sv["access-vlan"] !== undefined ? {access: sv["access-vlan"]} : {}), ...(sv["trunk-vlans"] ? {trunk: trunkToSpec(sv["trunk-vlans"])} : {}),
+    ...(sv["strict-allowed"] ? {strictAllowed: true} : {}), ...(sv["native-vlan"] !== undefined ? {native: sv["native-vlan"]} : {}), ...(nn ? {nonegotiate: true} : {}), ...(voice !== undefined ? {voice} : {})};
+  return mode === defMode && Object.keys(e).length === 1 ? null : e;
+}
+/** The entry that says "nothing configured": for a member of a configured port-channel, which would otherwise follow the channel. */
+export const defaultEntry = defMode => defMode ? {mode: defMode} : {access: 1};
+
+const settings = ifc => ifc && M.switchedVlan(ifc, false);
+const setSettings = (ifc, sv) => { if (sv) (ifc.ethernet ||= {})["switched-vlan"] = {config: clone(sv)}; else if (ifc.ethernet) delete ifc.ethernet["switched-vlan"]; };
+export const membersOf = (model, id) => Object.keys(M.interfaces(model)).filter(p => M.lagOf(M.interfaces(model)[p]) === id);
+function compatible(model, a, b) {
+  const def = M.defaultPortMode(model), entry = ifc => { const sv = settings(ifc); return (sv && Object.keys(sv).length && portToSpec(sv, def)) || undefined; };
+  return dtp.bundleCompatible(entry(a), entry(b), def);
+}
+const suspendedLine = (port, id) => `${models.shortName(port)} has different VLAN settings from ${id}: it is suspended until they match`;
+
+/** A port has just joined `id`. A new port-channel copies the settings of its first port; an existing one keeps its own, and a port that differs is suspended.
+ *  Returns the line to tell the user, or nothing. */
+export function joinBundle(model, port, id) {
+  const all = M.interfaces(model), po = all[id], ifc = all[port];
+  if (!settings(po) && membersOf(model, id).length === 1) setSettings(po, settings(ifc));
+  if (po.config.enabled === false) ifc.config.enabled = false;
+  return compatible(model, ifc, po) ? undefined : suspendedLine(port, id);
+}
+
+/** After a command ran on `ports` (one, or every port of a range): what is set on a port-channel goes to its members; VLAN settings given to all of a
+ *  channel's members at once become the channel's. Returns the members the command left out of step. */
+export function syncBundles(model, ports, handler) {
+  const vlan = handler.startsWith("switchport."), power = handler === "interface.shutdown" || handler === "interface.no-shutdown", notes = [];
+  if (!vlan && !power) return notes;
+  const all = M.interfaces(model), channels = new Set();
+  for (const port of ports) {
+    if (!M.isLagName(port)) { const id = M.lagOf(all[port]); if (id && all[id] && vlan) channels.add(id); continue; }
+    for (const m of membersOf(model, port)) {
+      if (vlan) setSettings(all[m], settings(all[port]));
+      else all[m].config.enabled = all[port].config.enabled;
+    }
+  }
+  for (const id of channels) {
+    if (ports.includes(id)) continue;
+    const members = membersOf(model, id);
+    if (members.every(m => ports.includes(m)) && members.every(m => compatible(model, all[m], all[members[0]]))) setSettings(all[id], settings(all[members[0]]));
+    for (const m of members) if (ports.includes(m) && !compatible(model, all[m], all[id])) notes.push(suspendedLine(m, id));
+  }
+  return notes;
+}

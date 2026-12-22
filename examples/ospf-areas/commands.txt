@@ -22,15 +22,15 @@ router ospf
 !
 interface eth0
  ip address 10.12.0.1 255.255.255.0
- ospf network point-to-point
- ospf cost 5
- ospf hello-interval 1
- ospf dead-interval 4
+ ip ospf network point-to-point
+ ip ospf cost 5
+ ip ospf hello-interval 1
+ ip ospf dead-interval 4
 !
 interface eth1
  ip address 10.1.0.1 255.255.255.0
- ospf hello-interval 1
- ospf dead-interval 4
+ ip ospf hello-interval 1
+ ip ospf dead-interval 4
 !
 router ospf
  passive-interface eth1
@@ -45,16 +45,16 @@ router ospf
 !
 interface eth0
  ip address 10.12.0.2 255.255.255.0
- ospf network point-to-point
- ospf cost 5
- ospf hello-interval 1
- ospf dead-interval 4
+ ip ospf network point-to-point
+ ip ospf cost 5
+ ip ospf hello-interval 1
+ ip ospf dead-interval 4
 !
 interface eth1
  ip address 10.0.0.2 255.255.255.0
- ospf cost 20
- ospf hello-interval 1
- ospf dead-interval 4
+ ip ospf cost 20
+ ip ospf hello-interval 1
+ ip ospf dead-interval 4
 !
 router ospf
  network interface eth0 area 0.0.0.1
@@ -71,15 +71,15 @@ router ospf
 !
 interface eth0
  ip address 10.0.0.3 255.255.255.0
- ospf cost 15
- ospf priority 5
- ospf hello-interval 1
- ospf dead-interval 4
+ ip ospf cost 15
+ ip ospf priority 5
+ ip ospf hello-interval 1
+ ip ospf dead-interval 4
 !
 interface eth1
  ip address 10.3.0.1 255.255.255.0
- ospf hello-interval 1
- ospf dead-interval 4
+ ip ospf hello-interval 1
+ ip ospf dead-interval 4
 !
 router ospf
  passive-interface eth1
@@ -94,17 +94,17 @@ router ospf
 !
 interface eth0
  ip address 10.0.0.4 255.255.255.0
- ospf cost 10
- ospf priority 3
- ospf hello-interval 1
- ospf dead-interval 4
+ ip ospf cost 10
+ ip ospf priority 3
+ ip ospf hello-interval 1
+ ip ospf dead-interval 4
 !
 interface eth1
  ip address 10.45.0.4 255.255.255.0
- ospf network point-to-point
- ospf cost 7
- ospf hello-interval 1
- ospf dead-interval 4
+ ip ospf network point-to-point
+ ip ospf cost 7
+ ip ospf hello-interval 1
+ ip ospf dead-interval 4
 !
 router ospf
  network interface eth0
@@ -121,15 +121,15 @@ router ospf
 !
 interface eth0
  ip address 10.45.0.5 255.255.255.0
- ospf network point-to-point
- ospf cost 7
- ospf hello-interval 1
- ospf dead-interval 4
+ ip ospf network point-to-point
+ ip ospf cost 7
+ ip ospf hello-interval 1
+ ip ospf dead-interval 4
 !
 interface eth1
  ip address 10.5.0.1 255.255.255.0
- ospf hello-interval 1
- ospf dead-interval 4
+ ip ospf hello-interval 1
+ ip ospf dead-interval 4
 !
 router ospf
  passive-interface eth1

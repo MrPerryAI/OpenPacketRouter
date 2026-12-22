@@ -44,6 +44,15 @@ export function portConfig(entry, def = null) {
   return {admin: e.mode, access: e.access ?? 1, trunk: trunkList(e.trunk) ?? ALL_VLANS, native: e.native ?? 1, strict: !!e.strictAllowed, nonegotiate: !!e.nonegotiate, voice: e.voice ?? null, dtp: e.nonegotiate ? "off" : "active", legacy: false};
 }
 
+/** Do two port settings agree enough to share a port-channel: the same mode and the same VLANs that mode uses (access and voice, or native and allowed list). */
+export function bundleCompatible(a, b, def = null) {
+  const used = entry => {
+    const c = portConfig(entry, def), access = [c.access, c.voice], trunk = [c.native, c.strict, [...(c.trunk ?? [])].sort((x, y) => x - y)];
+    return JSON.stringify([c.admin, ...(c.admin === "access" ? [access] : c.admin === "trunk" ? [trunk] : [access, trunk])]);
+  };
+  return used(a) === used(b);
+}
+
 /** The operational mode a port ends up with, from its administrative mode and what the neighbour said (null: nothing heard). */
 export function negotiate(admin, peer) {
   if (admin === "trunk") return "trunk";

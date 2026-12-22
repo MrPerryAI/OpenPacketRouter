@@ -21,15 +21,19 @@ const same = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));   
 const core = n => {
   const {startupConfig, flash, hostname, management, descriptions, about, shutdown, pos, wlc, controller, services, ...rest} = n;
   const {tftp, ...otherServices} = services || {};
-  return {...rest, ...(Object.keys(otherServices).length ? {services: otherServices} : {})};
+  const channels = Object.entries(rest.channels || {}).filter(([, c]) => c.ports.length);   // a port-channel without members runs nothing
+  delete rest.channels;
+  return {...rest, ...(channels.length ? {channels: Object.fromEntries(channels)} : {}), ...(Object.keys(otherServices).length ? {services: otherServices} : {})};
 };
 /** Where `shutdown` / `no shutdown` of a router, host or server interface (or an SVI) can be applied in place: {device, names, iface} or null (a port-channel: restart). */
 const shutdownPatch = (net, before, now) => {
   const device = net.nodes.get(before.name) || net.aliases?.get(before.name);
   const names = new Set([...(before.shutdown || []), ...(now.shutdown || [])]);
-  if (!device || (before.kind === "switch" && [...names].some(x => device.channels?.has(x)))) return null;
+  if (!device) return null;
   const iface = x => before.kind === "switch" ? device.l3?.ifaces[x] : device.ifaces[x];
-  return [...names].every(x => iface(x)) ? {device, names, now: new Set(now.shutdown || []), iface} : null;
+  // a port-channel carries no address: shut, it drops what it is given (its member ports are shut separately, in `blocked`); one without members does not run
+  const bundle = x => before.kind === "switch" && (device.channels.has(x) || [before, now].some(n => n.channels?.[x]));
+  return [...names].every(x => bundle(x) || iface(x)) ? {device, names, now: new Set(now.shutdown || []), iface, bundle} : null;
 };
 
 // Use the same parsers and defaults as a cold boot, but install only the changed settings.
@@ -171,6 +175,7 @@ function patchVlans(device, plan, was, now) {
   device.vlanDb = plan.vlanDb;
   device.vlans = plan.vlans;
   device._vc.clear();
+  device.checkBundles();
   if (!device.dtp && plan.dtp) {
     device.dtp = plan.dtp;
     Object.assign(device.dtp, {sw:device, net:device.net});
@@ -244,7 +249,11 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
     if (!same(was.shutdown || [], now.shutdown || [])) {
       const patch = shutdownPatch(net, was, now);
       if (!patch) { changed.add(name); continue; }
-      for (const x of patch.names) patch.iface(x).adminDown = patch.now.has(x);
+      for (const x of patch.names) {
+        if (!patch.bundle(x)) patch.iface(x).adminDown = patch.now.has(x);
+        else if (patch.now.has(x)) patch.device.blocked.add(x);
+        else patch.device.blocked.delete(x);
+      }
     }
     if (!same(was.management ?? null, now.management ?? null)) { const device = net.nodes.get(name) || net.aliases?.get(name); attachManagement(device.l3 || device, now.management, now.acl); }
     if (settings.has(name)) {
@@ -286,12 +295,13 @@ export function swap(net, template, name, spec, {fresh = false} = {}) {
   name = old.name;
   const index = net.spec.nodes.findIndex(n => n.name === name);
   const config = spec.nodes[index], next = template.node(config.name);
-  const links = [...new Map(Object.values(old.ifaces).filter(i => i.link).map(i => [i.link.id, i])).values()];
+  const links = [...new Map(Object.values(old.ifaces).filter(i => i.link && !i.channel).map(i => [i.link.id, i])).values()];   // (a port-channel is not a cable)
 
   next.net = net; next.bootTime = old.bootTime;
   for (const unit of [next.stp, next.guard, next.dtp, next.cdp, next.ospf, next.bgp, next.eigrp, next.rip, next.ripng, next.vrrp, next.hsrp, next.lldp, ...(next.channels?.values() || [])]) if (unit) unit.net = net;
-  for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent) iface.mac = (old.ifaces[iface.name]?.bssBlock === iface.bssBlock && old.ifaces[iface.name]?.mac) || net._mac(iface.bssBlock);
+  for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent) iface.mac = (old.ifaces[iface.name]?.bssBlock === iface.bssBlock && (old.ifaces[iface.name]?.ownMac || old.ifaces[iface.name]?.mac)) || net._mac(iface.bssBlock);
   for (const iface of Object.values(next.ifaces)) if (iface.parent) iface.mac = next.ifaces[iface.parent].mac;
+  for (const ch of next.channels?.values() || []) ch.adoptMac();
   if (next.stp && !config.stp.mac) next.stp.mac = old.stp && !net.spec.nodes[index].stp?.mac ? old.stp.mac : net._mac();
   if (next.l3) {
     next.l3.net = net;

@@ -5,6 +5,8 @@
 ! ===== SW1 (switch) =====
 hostname SW1
 !
+interface Po1
+!
 interface p1
 !
 interface p2
@@ -17,14 +19,15 @@ interface p4
 !
 interface p5
  channel-group 1 mode active
-!
-interface Po1
 !
 end
 
 ! ===== SW2 (switch) =====
 hostname SW2
 !
+interface Po1
+ lacp rate fast
+!
 interface p1
 !
 interface p2
@@ -37,9 +40,6 @@ interface p4
 !
 interface p5
  channel-group 1 mode active
-!
-interface Po1
- lacp rate fast
 !
 end
 

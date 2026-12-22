@@ -59,7 +59,7 @@ node cli/bin/opr-cli.mjs examples/ensa-02-ospf-tuning/spec.json DEVICE
 2. **Set the transit priority.** Start the OSPF process on BR and EDGE, then set the priority on EDGE Gi0/0 to 100. Set BR Gi0/1 to priority 0 so it cannot become the designated router.
 3. **Advertise the internal networks.** Add network statements for area 0 on the transit subnet and branch LAN. Use router IDs 2.2.2.2 on BR and 1.1.1.1 on EDGE. Make BR Gi0/0 passive.
 4. **Set the costs.** Use an OSPF reference bandwidth of 10000 Mbps on both routers. Override the cost on BR Gi0/1 with 25.
-   Hint: Use `auto-cost reference-bandwidth` in OSPF mode and `ospf cost` in interface mode.
+   Hint: Use `auto-cost reference-bandwidth` in OSPF mode and `ip ospf cost` in interface mode.
 5. **Advertise the default route.** On EDGE, add a static default route via 192.0.2.2 and advertise it with `default-information originate`. Verify that BR learns the default and ping the provider test PC from PC.
 
 ## Check your work

@@ -48,6 +48,8 @@ export function ipv6(ifc, make = true) {
 export const autoconfig6 = ifc => !!ipv6(ifc, false)?.config?.autoconfig;
 export const raOf = ifc => ipv6(ifc, false)?.["router-advertisement"]?.config || null;
 export const addressesOf6 = ifc => Object.values(ipv6(ifc, false)?.addresses.address || {}).map(a => ({ip: a.config.ip, prefixLength: a.config["prefix-length"]}));
+/** The link-local address set by hand, if any. */
+export const linkLocal6 = ifc => ifc ? ipv6(ifc, false)?.config?.["openpacketrouter:link-local"] : undefined;
 /** [{ip, prefixLength}] of an interface. */
 export const addressesOf = ifc => Object.values(ipv4(ifc, false)?.addresses.address || {}).map(a => ({ip: a.config.ip, prefixLength: a.config["prefix-length"]}));
 export const dhcpClientOf = ifc => !!ipv4(ifc, false)?.config["dhcp-client"];

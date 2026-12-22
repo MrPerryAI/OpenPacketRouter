@@ -25,9 +25,13 @@ function forwards(node, port) {
 
 /** Directed edges that can carry a data frame, with hop delays, in the engine's counter naming. */
 export function stormEdges(net, opts = {}) {
-  const o = {...STORM_DEFAULTS, ...opts}; const edges = [];
+  const o = {...STORM_DEFAULTS, ...opts}; const edges = [], bundles = new Set();
   for (const l of net.links) {
     if (!l.up || !forwards(l.a.node, l.a.name) || !forwards(l.b.node, l.b.name)) continue;
+    // a port-channel is one cable to a broadcast: it leaves on one member and never comes back on another
+    const ends = [l.a, l.b].map(e => ({e, ch: e.node.memberOf?.get(e.name)})).filter(x => x.ch);
+    if (ends.some(({e, ch}) => !ch.collecting(e.name) || bundles.has(ch))) continue;
+    for (const {ch} of ends) bundles.add(ch);
     for (const [t, h] of [[l.a, l.b], [l.b, l.a]]) {
       // capacity of this direction: a token-bucket shaper on the sending interface (link.js) sets it
       const delay = o.frameBits / (t.shaper?.rate ?? l.capacity ?? o.capacity) + l.delay + o.switchLatency;
