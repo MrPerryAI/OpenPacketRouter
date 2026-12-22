@@ -13,7 +13,8 @@ import {compile, available, walk, nextChoices, completions} from "./parser.js";
 import {HANDLERS} from "./handlers.js";
 import {SHOWS} from "./show.js";
 import {DEFINITIONS} from "../commands/index.js";
-import {clone, hostname, services} from "./model.js";
+import {clone, hostname, services, isLagName} from "./model.js";
+import {syncBundles} from "./switchport.js";
 import {management} from "./management.js";
 import {copyRequest, copyQuestion, answerCopy} from "./file-operations.js";
 import {markBoot} from "./inventory.js";
@@ -24,6 +25,11 @@ import {models, logbus as logmod} from "./engine-modules.js";
 /** `interface range fa0/1 - 12` and `interface range g0/1 - 2, fa0/5`: the ranges are typed with spaces, so join everything after "range" into one word. */
 const abbrOf = (w, full, min) => w.length >= min && full.startsWith(w.toLowerCase());
 const joinRange = words => words.length > 3 && abbrOf(words[0], "interface", 2) && abbrOf(words[1], "range", 1) ? [words[0], words[1], words.slice(2).join("")] : words;
+/** An interface name typed with a space (`interface port-channel 1`, `int fa 0/1`, `show interfaces g 0/0`) is one word. `interface vlan 1` has its own command. */
+const joinName = words => {
+  const at = words.findIndex((w, i) => (abbrOf(w, "interfaces", 3) || w.toLowerCase() === "passive-interface") && /^[a-z][a-z-]*$/i.test(words[i + 1] ?? "") && /^\d+([/.]\d+)*$/.test(words[i + 2] ?? ""));
+  return at < 0 || (at === 0 && abbrOf(words[1], "vlan", 1)) ? words : [...words.slice(0, at + 1), words[at + 1] + words[at + 2], ...words.slice(at + 3)];
+};
 
 export const PROMPTS = {user: ">", priv: "#", config: "(config)#", "config-if": "(config-if)#", "config-router": "(config-router)#", "config-ospf": "(config-router)#", "config-ripng": "(config-router)#", "config-ospf6": "(config-router)#", "config-bgp": "(config-router)#", "config-eigrp": "(config-router)#", "config-eigrp-named": "(config-router)#", "config-eigrp-af": "(config-router-af)#", "config-eigrp-afi": "(config-router-af-interface)#", "config-eigrp-topo": "(config-router-af-topology)#",
   "config-vlan": "(config-vlan)#", "config-dhcp": "(config-dhcp)#", "config-acl6": "(config-ipv6-acl)#", "config-acl": "(config-acl)#", "config-arp-nacl": "(config-arp-nacl)#", "config-line": "(config-line)#"};
@@ -122,7 +128,9 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   let s = root, closed = false;
   const settings = () => management(backend.getConfig(s.device));
   const initialSettings = settings();
-  const greeting = initialSettings.banner || "";
+  /** What a person sees on connecting: the message of the day, then the login message. */
+  const banners = m => [m.banner, m.loginBanner].filter(Boolean).join("\n");
+  const greeting = banners(initialSettings);
   backend.initClock?.(device, initialSettings.clock);
   const line = () => { const m = settings(), raw = m[s.lineType]; return m.aaa?.local && raw ? {...raw, login: "local"} : raw; };   // aaa authentication login default local
   const clearSelection = () => { for (const key of SELECTION) s[key] = null; };
@@ -208,6 +216,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   startConsole(authenticate);
   const sessionView = {
     history: () => [...s.history],
+    get mode() { return s.mode; },
     terminal: () => ({...s.terminal}),
     users: name => [...registry].filter(entry => entry.device === name && now() < idleAt(entry)).map(entry => ({
       line: entry.lineType, username: entry.username ?? null,
@@ -227,7 +236,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   const errorText = (r, words, raw, offset, cmds) => {
     if (r.error === "ambiguous") return ambiguous(r, words);
     const before = walk(cmds, words.slice(0, r.at), ctx());
-    const ports = backend.ports(s.device);
+    const ports = backend.ports(s.device).filter(p => !isLagName(p));
     if (!before.error && before.live.some(x => x.c.tokens[r.at]?.type === TYPES.ifname))
       return invalid(raw, r.at + offset, `No interface ${words[r.at]} on ${s.device} (it has ${ports.length > 12 ? `${ports.length} ports, ${ports[0]} to ${ports[ports.length - 1]}` : ports.join(", ") || "none"})`);
     if (!before.error && before.live.some(x => x.c.tokens[r.at]?.type === TYPES.ifrange))
@@ -254,6 +263,11 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       try { const r = h({model, s: sel, kind: kind(), device: s.device}, values, param); if (r?.out) notes.push(r.out); } catch (e) { return {out: `% ${port ? port + ": " : ""}${e.message}`}; }
     }
     if (each[0]) sel.iface = s.iface;
+    if (m === "config-if" && kind() === "switch" && sel.iface) {
+      const ports = each[0] ? each : [sel.iface], bundle = ports.find(p => isLagName(p));
+      if (bundle && /^(portsec|storm)\./.test(name)) return {out: `% ${bundle}: port security and storm control are not available on a port-channel`};
+      notes.push(...syncBundles(model, ports, name));
+    }
     let changed = null;
     if (JSON.stringify(model) !== JSON.stringify(before)) {
       const errs = backend.setConfig(s.device, model, {hostnameOnly: name === "system.hostname" || name === "undo.hostname"});
@@ -262,7 +276,9 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     }
     if (changed && CONFIG_MODES.has(m)) s.configDirty = true;
     if (name === "management.clock") backend.resetClock?.(s.device);
-    Object.assign(s, sel);
+    const {pending, ...selection} = sel;
+    Object.assign(s, selection);
+    if (pending) s.auth = pending;   // the command takes more lines (a banner)
     if (c.enter) s.mode = c.enter; else if (CONFIG_MODES.has(m)) s.mode = m;   // `do` (m is priv) leaves the config mode alone
     return notes.length ? {changed, out: [...new Set(notes)].join("\n")} : {changed};
   }
@@ -342,7 +358,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       if (s.parent) return {out: `Reloaded ${name}. ${disconnect()}`, changed: "reload"};
       s.mode = "user"; s.lastInput = now(); s.username = null; s.history.length = 0; s.terminal = terminalDefaults(); registry.delete(s); clearSelection();
       startConsole(true);
-      return {out: [`Reloaded ${name}.`, settings().banner].filter(Boolean).join("\n"), changed: "reload"};
+      return {out: [`Reloaded ${name}.`, banners(settings())].filter(Boolean).join("\n"), changed: "reload"};
     },
     "session.remote": (values, protocol) => {
       const [username, dst] = protocol === "ssh" ? values : [undefined, values[0]];
@@ -553,8 +569,24 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     } catch (e) { return {output: `% ${e.message}`, changed: null}; }
   }
 
+  /** One more line of a banner being typed. The line holding the delimiter ends it; anything after the delimiter is ignored. */
+  function respondBanner(raw) {
+    const auth = s.auth, end = raw.indexOf(auth.delim);
+    if (end < 0) { auth.lines.push(raw); return {output: "", changed: null}; }
+    if (end > 0) auth.lines.push(raw.slice(0, end));
+    s.auth = null;
+    if (!auth.lines.join("")) return {output: "% The message is empty", changed: null};
+    const model = backend.getConfig(s.device), next = clone(model);
+    (next["openpacketrouter:management"] ||= {})[auth.key] = auth.lines.join("\n");
+    const errors = backend.setConfig(s.device, next);
+    if (errors.length) return {output: `% ${errors[0]}`, changed: null};
+    s.configDirty = true;
+    return {output: "", changed: "spec"};
+  }
+
   function respond(raw) {
     const auth = s.auth;
+    if (auth.type === "banner") return respondBanner(raw);
     if (auth.type === "copy") {
       answerCopy(auth.copy, raw.trim());
       if (copyQuestion(auth.copy)) return {output: "", changed: null};
@@ -582,7 +614,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
           s.username = username;
           backend.initClock?.(s.device, settings().clock);
           registry.add(s);
-          return {output: [`Connected to ${s.device}.`, settings().banner].filter(Boolean).join("\n"), changed};
+          return {output: [`Connected to ${s.device}.`, banners(settings())].filter(Boolean).join("\n"), changed};
         }
       }
     } else {
@@ -639,7 +671,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     const rawTail = literal && [...text.matchAll(/\S+/g)][literal.c.tokens.length - 1];
     if (rawTail) { cmdText = text; pipes = []; }
     const wordsOf = isTail ? tail.slice(1) : wirelessWords || cmdText.trim().split(/\s+/);
-    const sp = split(wordsOf), mode = sp.mode, words = joinRange(sp.words);
+    const sp = split(wordsOf), mode = sp.mode, words = joinName(joinRange(sp.words));
     const offset = wordsOf.length - sp.words.length;
     if (configurationFile && !CONFIG_MODES.has(mode)) return {output: "% Use configuration commands only", changed: null};
     if (!words.length) return {output: "% Incomplete command", changed: null};
@@ -699,7 +731,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     const body = String(text).replace(/\?$/, ""), trailing = !body.trim() || /\s$/.test(body);
     if (splitPipes(body).length > 1) return PIPE_HELP.map(([name, description]) => "  " + name.padEnd(10) + description).join("\n");
     const all = body.trim() ? body.trim().split(/\s+/) : [];
-    const sp = split(all), mode = sp.mode, words = joinRange(sp.words);
+    const sp = split(all), mode = sp.mode, words = joinName(joinRange(sp.words));
     const cmds = cmdsFor(mode);
     if (trailing) {
       let r = nextChoices(table, mode, cmds, words, ctx());
@@ -732,7 +764,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     return {line: head + (common.length > word.length ? common : word), options: opts};
   }
 
-  const prompt = () => closed ? "" : s.auth ? (s.auth.type === "copy" ? copyQuestion(s.auth.copy) : s.auth.type === "confirm" ? (s.auth.step === "save" ? "Save? [yes/no]: " : "Proceed with reload? [confirm]") : s.auth.step === "username" ? "Username: " : "Password: ") : hostname(backend.getConfig(s.device)) + (s.range && s.mode === "config-if" ? "(config-if-range)#" : PROMPTS[s.mode]);
+  const prompt = () => closed ? "" : s.auth ? (s.auth.type === "copy" ? copyQuestion(s.auth.copy) : s.auth.type === "confirm" ? (s.auth.step === "save" ? "Save? [yes/no]: " : "Proceed with reload? [confirm]") : s.auth.type === "banner" ? "" : s.auth.step === "username" ? "Username: " : "Password: ") : hostname(backend.getConfig(s.device)) + (s.range && s.mode === "config-if" ? "(config-if-range)#" : PROMPTS[s.mode]);
   return {
     exec, help, complete, prompt, close, expire, greeting, endConfig, onMessage, abort, onIdle,
     get busy() { return !!running; },

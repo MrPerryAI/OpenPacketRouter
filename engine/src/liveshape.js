@@ -65,13 +65,14 @@ function adopt(net, next, config) {
   for (const unit of [next.stp, next.guard, next.dtp, next.cdp, next.ospf, next.bgp, next.eigrp, next.rip, next.ripng, next.vrrp, next.hsrp, next.lldp, ...(next.channels?.values() || [])]) if (unit) unit.net = net;
   for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent) iface.mac = net._mac(iface.bssBlock);
   for (const iface of Object.values(next.ifaces)) if (iface.parent) iface.mac = next.ifaces[iface.parent].mac;
+  for (const ch of next.channels?.values() || []) ch.adoptMac();
   if (next.stp && !config.stp.mac) next.stp.mac = net._mac();
   if (next.l3) {
     next.l3.net = net;
     next.l3mac = net._mac();
     for (const iface of Object.values(next.l3.ifaces)) iface.mac = iface.routedOf ? net._mac() : next.l3mac;
   }
-  for (const iface of Object.values(next.ifaces)) { iface.link = null; iface.peer = null; iface.shaper = undefined; }
+  for (const iface of Object.values(next.ifaces)) if (!iface.channel) { iface.link = null; iface.peer = null; iface.shaper = undefined; }
 }
 
 export function reshape(net, spec, {cut = new Set()} = {}) {
@@ -128,7 +129,7 @@ export function reshape(net, spec, {cut = new Set()} = {}) {
   // ---- 2. devices that go: powered off (their cables are already pulled above, so the neighbours saw the carrier go)
   for (const name of removedNodes) {
     const old = net.node(name);
-    for (const e of Object.values(old.ifaces)) if (e.link) {   // a device's cable to a device that stays was in removedLinks; nothing is left, but be safe
+    for (const e of Object.values(old.ifaces)) if (e.link && !e.channel) {   // a device's cable to a device that stays was in removedLinks; nothing is left, but be safe
       const l = e.link; if (l.up) net.setLink(refOf(l.a), false); l.generation = (l.generation || 0) + 1;
       for (const x of [l.a, l.b]) { x.link = null; x.peer = null; x.shaper = undefined; }
       const at = net.links.indexOf(l); if (at >= 0) net.links.splice(at, 1);

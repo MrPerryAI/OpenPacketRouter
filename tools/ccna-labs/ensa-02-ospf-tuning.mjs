@@ -43,7 +43,7 @@ export default {
     {title: "Address the devices", text: "Use the plan and bring up the addressed interfaces. On ISP, add a return route for 10.12.1.0/24 through 192.0.2.1."},
     {title: "Set the transit priority", text: "Start the OSPF process on BR and EDGE, then set the priority on EDGE Gi0/0 to 100. Set BR Gi0/1 to priority 0 so it cannot become the designated router."},
     {title: "Advertise the internal networks", text: "Add network statements for area 0 on the transit subnet and branch LAN. Use router IDs 2.2.2.2 on BR and 1.1.1.1 on EDGE. Make BR Gi0/0 passive."},
-    {title: "Set the costs", text: "Use an OSPF reference bandwidth of 10000 Mbps on both routers. Override the cost on BR Gi0/1 with 25.", hint: "Use `auto-cost reference-bandwidth` in OSPF mode and `ospf cost` in interface mode."},
+    {title: "Set the costs", text: "Use an OSPF reference bandwidth of 10000 Mbps on both routers. Override the cost on BR Gi0/1 with 25.", hint: "Use `auto-cost reference-bandwidth` in OSPF mode and `ip ospf cost` in interface mode."},
     {title: "Advertise the default route", text: "On EDGE, add a static default route via 192.0.2.2 and advertise it with `default-information originate`. Verify that BR learns the default and ping the provider test PC from PC."},
   ],
   answer: {
@@ -56,8 +56,8 @@ export default {
       interface g0/1
        ip address 10.12.12.1 255.255.255.0
        no shutdown
-       ospf priority 0
-       ospf cost 25
+       ip ospf priority 0
+       ip ospf cost 25
       router ospf
        router-id 2.2.2.2
        auto-cost reference-bandwidth 10000
@@ -70,7 +70,7 @@ export default {
       interface g0/0
        ip address 10.12.12.2 255.255.255.0
        no shutdown
-       ospf priority 100
+       ip ospf priority 100
       interface g0/1
        ip address 192.0.2.1 255.255.255.252
        no shutdown

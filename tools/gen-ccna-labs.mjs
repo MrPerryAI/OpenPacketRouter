@@ -48,6 +48,7 @@ function guide(def, results) {
   for (const r of results) {
     const c = r.check;
     const first = !seen.has(c.device); seen.add(c.device);
+    if (c.unplug) { const [device, port] = c.unplug.split(":"); L.push(`Unplug the cable from ${device} ${port}. In Studio, double-click ${device}, select the port and choose **Unplug cable**.`, ""); }
     if (c.reply) L.push("```console", `Password: ${c.command}`, "```", "");   // the answer to a password prompt, not a command
     else L.push("```console", ...(first ? [`${c.device}> enable`] : []), `${c.device}> ${c.command}`, "```", "");
     L.push(`You should see: ${c.says}`, "");

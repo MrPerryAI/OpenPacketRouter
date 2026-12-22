@@ -39,6 +39,18 @@ const table = (head, rows) => {
   return [head.map((h, i) => pad(h, w[i])).join("").trimEnd(), ...rows.map(r => r.map((c, i) => pad(c, w[i])).join("").trimEnd())].join("\n");
 };
 
+/** One row per interface: how it is administratively and on the wire, what it is called and its IPv4 addresses. */
+function interfaceStates(ctx) {
+  const live = ctx.state().interfaces || [];
+  return ctx.ports().map(p => {
+    const ifc = M.iface(ctx.model, p, false), l = live.find(x => x.name === p) || {}, shut = ifc && ifc.config.enabled === false;
+    const up = !shut && l.status === "up" ? "up" : "down";
+    const addresses = M.addressesOf(ifc || {}).map(a => `${a.ip}/${a.prefixLength}`);
+    if (!addresses.length && l.address) addresses.push(l.address);
+    return {interface: p, status: shut ? "administratively down" : up, protocol: up, description: ifc?.config.description ?? "", addresses};
+  });
+}
+
 export const SHOWS = {
   "show.dhcp6": ctx => {
     const rows = ctx.state().dhcp6 || [];
@@ -203,9 +215,19 @@ export const SHOWS = {
 
   // One line per physical port, the way a student reads a switch: is a cable plugged in and working, which VLAN, how fast, what kind of port.
   // status: connected (carrier), notconnect (no cable, or a cable that cannot work: the reason follows the table), disabled (shutdown), err-disabled (a switch feature such as port security took it down).
+  "show.interfaces-description": ctx => {
+    const rows = interfaceStates(ctx);
+    return {json: rows, text: table(["Interface", "Status", "Protocol", "Description"], rows.map(r => [models.shortName(r.interface), r.status, r.protocol, r.description]))};
+  },
+  "show.protocols-state": ctx => {
+    const rows = interfaceStates(ctx), routing = ctx.kind === "router" || M.services(ctx.model).ipRouting === true;
+    return {json: rows, text: [`Internet Protocol routing is ${routing ? "enabled" : "disabled"}`, ...rows.flatMap(r => [
+      `${r.interface} is ${r.status}, line protocol is ${r.protocol}`, ...r.addresses.map(a => `  Internet address is ${a}`)])].join("\n")};
+  },
+  "show.privilege": ctx => { const level = ctx.session.mode === "user" ? 1 : 15; return {json: {level}, text: `Current privilege level is ${level}`}; },
   "show.interfaces-status": ctx => {
     const st = ctx.state(), live = st.interfaces || [], errdisabled = st.errdisabled || [];
-    const names = ctx.ports().filter(p => !/^vlan\d+$/.test(p) && !/^Po\d+$/.test(p) && !(ctx.kind !== "switch" && /\.\d+$/.test(p)));
+    const names = ctx.ports().filter(p => !/^vlan\d+$/.test(p) && !(ctx.kind !== "switch" && /\.\d+$/.test(p)));
     const rows = names.map(p => {
       const ifc = M.iface(ctx.model, p, false), l = live.find(x => x.name === p) || {}, sv = ifc && M.switchedVlan(ifc, false);
       const status = errdisabled.some(x => x.port === p) ? "err-disabled" : ifc && ifc.config.enabled === false ? "disabled" : l.status === "up" ? (ctx.kind === "switch" && portInactive(ctx, p) ? "inactive" : "connected") : "notconnect";
@@ -219,8 +241,8 @@ export const SHOWS = {
       ...rows.filter(r => r.reason).map(r => `${r.short} is notconnect: ${r.reason}`)].join("\n")};
   },
 
-  "show.ip-route": ctx => {
-    const rows = ctx.state().routes || [];
+  "show.ip-route": (ctx, values, only) => {
+    const rows = (ctx.state().routes || []).filter(r => !only || r.protocol === only);
     const code = r => r.protocol === "connected" ? "C" : r.protocol === "ospf" ? "O" : r.protocol === "rip" ? "R" : r.protocol === "bgp" ? "B" : r.protocol === "eigrp" ? (r.external ? "D EX" : "D") : "S";
     const legend = [rows.some(r => r.protocol === "ospf") && ", O = learned through OSPF", rows.some(r => r.protocol === "rip") && ", R = learned by RIP", rows.some(r => r.protocol === "bgp") && ", B = learned through BGP", rows.some(r => r.protocol === "eigrp") && ", D = learned through EIGRP (D EX: redistributed into EIGRP elsewhere)"].filter(Boolean).join("");
     const lines = [`Legend: C = connected network, S = static route${legend}`, ""];
@@ -539,6 +561,20 @@ export const SHOWS = {
   "show.ospf-neighbor": ctx => {
     const o = ctx.state().ospf; if (!o) return {json: null, text: "OSPF is not running on this router"};
     return {json: o.neighbors, text: o.neighbors.length ? table(["Neighbor ID", "State", "Role", "Address", "Interface"], o.neighbors.map(n => [n.routerId, n.state, n.role, n.address, n.iface])) : "No OSPF neighbors yet"};
+  },
+  "show.ospf-neighbor-detail": ctx => {
+    const o = ctx.state().ospf; if (!o) return {json: null, text: "OSPF is not running on this router"};
+    const rows = o.neighbors.map(n => { const i = o.interfaces.find(x => x.iface === n.iface) || {}; return {...n, area: i.area, dr: i.dr, bdr: i.bdr}; });
+    return {json: rows, text: rows.map(n => [`Neighbor ${n.routerId}, interface address ${n.address}`, `  In area ${n.area} via interface ${n.iface}`,
+      `  State is ${n.state}${n.role === "-" ? "" : `, role ${n.role}`}`, ...(n.role === "-" ? [] : [`  DR is ${n.dr}, BDR is ${n.bdr}`])].join("\n")).join("\n") || "No OSPF neighbors yet"};
+  },
+  "show.ospf-interface-brief": ctx => {
+    const o = ctx.state().ospf; if (!o) return {json: null, text: "OSPF is not running on this router"};
+    const rows = o.interfaces.map(i => {
+      const ifc = M.iface(ctx.model, i.iface, false), a = ifc && M.addressesOf(ifc)[0], near = o.neighbors.filter(n => n.iface === i.iface);
+      return {interface: i.iface, area: i.area, address: a ? `${a.ip}/${a.prefixLength}` : null, cost: i.cost, state: i.state, full: near.filter(n => /^full$/i.test(n.state)).length, neighbors: near.length};
+    });
+    return {json: rows, text: rows.length ? table(["Interface", "Area", "IP address/Mask", "Cost", "State", "Neighbors (full/all)"], rows.map(r => [r.interface, r.area, r.address ?? "-", r.cost, r.state, `${r.full}/${r.neighbors}`])) : "OSPF is running on no interface yet"};
   },
   "show.ospf6-neighbor": ctx => {
     const o = ctx.state().ospf6; if (!o) return {json: null, text: "OSPFv3 is not running on this router"};

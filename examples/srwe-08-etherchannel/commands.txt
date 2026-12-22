@@ -58,8 +58,24 @@ interface FastEthernet0
 !
 end
 
+! ===== SCAN (host) =====
+hostname SCAN
+! hardware model PC (fixed ports; not a command)
+!
+interface FastEthernet0
+!
+end
+
 ! ===== LABEL (host) =====
 hostname LABEL
+! hardware model PC (fixed ports; not a command)
+!
+interface FastEthernet0
+!
+end
+
+! ===== SCALE (host) =====
+hostname SCALE
 ! hardware model PC (fixed ports; not a command)
 !
 interface FastEthernet0

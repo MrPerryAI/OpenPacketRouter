@@ -13,7 +13,7 @@
 // vlans, spanning tree <-> stp, shutdown on a switch port <-> blocked, shutdown elsewhere (SVI, port-channel, router/host interface) <-> shutdown, description <-> descriptions, shaping <-> the cable's shape/shapeBack,
 // helper addresses <-> services.dhcpRelay, DNS / DHCP pools / TCP echo <-> services.*.
 
-import {addr6, spec as specMod, models, management as wire, dhcp as dhcpMod, logbus as logMod, cdp as cdpMod, pdu as pduMod, files, tftp, apps, deviceClock, ftp} from "../engine-modules.js";
+import {dtp, addr6, spec as specMod, models, management as wire, dhcp as dhcpMod, logbus as logMod, cdp as cdpMod, pdu as pduMod, files, tftp, apps, deviceClock, ftp} from "../engine-modules.js";
 const {validateSpec, loadSpec, ACTIONS, applySpec} = specMod;   // (applySpec: engine/src/live.js, re-exported by spec.js so a bundler needs no extra module)
 const {parseCidr6, intToIp6, ip6ToInt, inSubnet6} = addr6;
 import {createSession} from "../session.js";
@@ -28,6 +28,7 @@ const portSecModel = c => ({enabled: c.enabled !== false, max: c.max, violation:
 const portSecSpec = c => ({max: c.max ?? 1, violation: c.violation ?? "shutdown", ...(c.enabled === false ? {enabled: false} : {}), ...(c.sticky ? {sticky: true} : {}), ...(c.addresses?.length ? {addresses: [...c.addresses]} : {}), ...(c.stickyAddresses?.length ? {stickyAddresses: [...c.stickyAddresses]} : {})});
 const managementKey = "openpacketrouter:management", startupKey = "openpacketrouter:startup-config";
 import * as M from "../model.js";
+import {portToSpec, defaultEntry, membersOf} from "../switchport.js";
 import {maskToPrefix, prefixToMask, isIp} from "../types.js";
 
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -54,7 +55,8 @@ export function portsOf(spec, device) {
   const cabled = [];
   for (const l of spec.links) for (const r of l.slice(0, 2)) if (typeof r === "string" && r.startsWith(device + ":")) cabled.push(r.slice(device.length + 1));
   const own = models.nodeModelPorts(n).map(p => p.name);   // a hardware model's fixed ports come first, in the model's order, cabled or not
-  return [...new Set([...own, ...(n.kind === "switch" ? [...cabled, ...Object.keys(n.ifaces || {}), ...Object.keys(n.ifaces6 || {})] : [...cabled, ...Object.keys(n.ifaces || {}), ...Object.keys(n.ifaces6 || {}), ...(n.slaac || []), ...Object.keys(n.ra || {}), ...Object.keys(n.dhcp6 || {})])])];   // then cable order: stable
+  const channels = Object.keys(n.channels || {});   // a switch's port-channels, after its ports
+  return [...new Set([...own, ...(n.kind === "switch" ? [...cabled, ...Object.keys(n.ifaces || {}), ...Object.keys(n.ifaces6 || {}), ...channels] : [...cabled, ...Object.keys(n.ifaces || {}), ...Object.keys(n.ifaces6 || {}), ...(n.slaac || []), ...Object.keys(n.ra || {}), ...Object.keys(n.dhcp6 || {})])])];   // then cable order: stable
 }
 const linkIndex = (spec, device, port) => spec.links.findIndex(l => l[0] === ref(device, port) || l[1] === ref(device, port));
 
@@ -79,6 +81,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     M.ipv6(ifc).addresses.address[c.ip] = {config: {ip: c.ip, "prefix-length": c.prefix}};
     if (n.kind === "switch" && !/^vlan\d+$/.test(name)) ifc["openpacketrouter:routed"] = true;
   }
+  for (const [name, address] of Object.entries(n.linkLocal6 || {})) { const v6 = M.ipv6(M.iface(m, name)); v6.config = {...v6.config, "openpacketrouter:link-local": address}; }
   for (const [dst, via, distance, out] of [...(n.routes6 || []), ...(n.gw6 ? [["::/0", n.gw6]] : [])]) {
     const prefix = parseCidr6(dst).cidr, hop = intToIp6(ip6ToInt(via));
     M.addStatic6(m, prefix, hop, distance, out);
@@ -86,6 +89,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
   if (n.kind === "switch") {
     if (n.ipRouting !== undefined) M.services(m).ipRouting = n.ipRouting;
     for (const p of n.blocked || []) M.iface(m, p).config.enabled = false;
+    for (const cn of n.shutdown || []) for (const p of n.channels?.[cn]?.ports || []) M.iface(m, p).config.enabled = false;   // a shut port-channel's members are shut
     if (n.agingTime !== undefined) M.fdb(m)["mac-aging-time"] = n.agingTime;
     if (n.forwardLldp) M.services(m).forwardLldp = true;
     if (n.monitor) m.monitor = JSON.parse(JSON.stringify(n.monitor));
@@ -122,6 +126,12 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
       if (c.native !== undefined) sv["native-vlan"] = c.native;
       if (c.nonegotiate) sv["openpacketrouter:nonegotiate"] = true;
       if (c.voice !== undefined) sv["openpacketrouter:voice-vlan"] = c.voice;
+    }
+    // a member with no settings of its own follows its port-channel; a channel with none takes its members' when they agree (engine/src/network.js addChannel)
+    for (const [cn, c] of Object.entries(n.channels || {})) {
+      const entries = c.ports.map(p => n.vlans?.[p]), from = n.vlans?.[cn] ? cn : entries[0] && entries.every(e => e && dtp.bundleCompatible(e, entries[0], models.defaultSwitchportMode(n))) ? c.ports[0] : null;
+      const sv = from && M.switchedVlan(M.iface(m, from), false);
+      if (sv) for (const p of [cn, ...c.ports]) if (p !== from && !n.vlans?.[p]) (M.iface(m, p).ethernet ||= {})["switched-vlan"] = {config: clone(sv)};
     }
     for (const [p, c] of Object.entries(n.portSecurity || {})) M.iface(m, p)["openpacketrouter:port-security"] = portSecModel(c);
     if (n.errdisable) M.services(m).errdisable = JSON.parse(JSON.stringify(n.errdisable));
@@ -267,23 +277,6 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
 
 // ---------------------------------------------------------------- model -> spec
 
-/** An allowed-VLAN list -> the spec's trunk value: no list, or every VLAN listed, is the compact "all". */
-const trunkToSpec = list => !list || list.length === 4094 ? "all" : [...list];
-/** One switch port's settings -> the spec's vlans entry, or null when it is only the device's default. A port is "mode-bearing" (it takes part in DTP, engine/src/dtp.js)
- *  on a hardware model's switch, with a dynamic mode, or with nonegotiate; every other port keeps the older static form ({access} / {trunk}), which sends no DTP. */
-function portToSpec(sv, defMode) {
-  const names = {ACCESS: "access", TRUNK: "trunk", DYNAMIC_AUTO: "dynamic-auto", DYNAMIC_DESIRABLE: "dynamic-desirable"};
-  const mode = names[sv["interface-mode"]] ?? defMode ?? "access", nn = sv["openpacketrouter:nonegotiate"], voice = sv["openpacketrouter:voice-vlan"];
-  const bearing = defMode !== null || mode.startsWith("dynamic") || nn;
-  if (!bearing) {
-    if (!sv["interface-mode"]) return voice !== undefined ? {access: sv["access-vlan"] ?? 1, voice} : null;
-    return mode === "trunk" ? {trunk: trunkToSpec(sv["trunk-vlans"]), ...(sv["strict-allowed"] ? {strictAllowed: true} : {}), ...(sv["native-vlan"] !== undefined ? {native: sv["native-vlan"]} : {})}
-      : {access: sv["access-vlan"] ?? 1, ...(voice !== undefined ? {voice} : {})};
-  }
-  const e = {mode, ...(sv["access-vlan"] !== undefined ? {access: sv["access-vlan"]} : {}), ...(sv["trunk-vlans"] ? {trunk: trunkToSpec(sv["trunk-vlans"])} : {}),
-    ...(sv["strict-allowed"] ? {strictAllowed: true} : {}), ...(sv["native-vlan"] !== undefined ? {native: sv["native-vlan"]} : {}), ...(nn ? {nonegotiate: true} : {}), ...(voice !== undefined ? {voice} : {})};
-  return mode === defMode && Object.keys(e).length === 1 ? null : e;
-}
 /** The CDP settings of the model -> spec.cdp (engine/src/cdp.js): a model device runs CDP unless the key says false; any other runs it only when the key is there. */
 function cdpToSpec(m, n, old) {
   if (old.kind !== "router" && old.kind !== "switch") return;
@@ -300,10 +293,10 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const old = out.nodes[i], name = M.hostname(m);
   const n = {name: device, kind: old.kind};
   if (name !== device) n.hostname = name;
-  for (const [k, v] of Object.entries(old)) if (!["name", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "wlan", "wifi", "range", "pos", "wlc", "controller"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "wlan", "wifi", "range", "pos", "wlc", "controller"].includes(k)) n[k] = v;
   if (Object.keys(m[managementKey] || {}).length) n.management = clone(m[managementKey]);
   if (Object.hasOwn(m, startupKey)) n.startupConfig = clone(m[startupKey]);
-  const ports = portsOf(spec, device), isPhysical = p => ports.includes(p) && !/^vlan\d+$/.test(p);   // (a switch's `ports` also lists its SVIs)
+  const ports = portsOf(spec, device), isPhysical = p => ports.includes(p) && !/^vlan\d+$/.test(p) && !(old.kind === "switch" && M.isLagName(p));   // (a switch's `ports` also lists its SVIs and port-channels)
   const ifs = M.interfaces(m);
   const ethernet = Object.fromEntries(Object.entries(ifs).filter(([, i]) => i["openpacketrouter:ethernet"])
     .map(([p, i]) => [p, {...i["openpacketrouter:ethernet"]}]));
@@ -325,6 +318,8 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     if (a6.length) ifaces6[p] = `${a6[0].ip}/${a6[0].prefixLength}`;
   }
   if (Object.keys(ifaces6).length) n.ifaces6 = ifaces6;
+  const linkLocal6 = Object.fromEntries(Object.entries(ifs).map(([p, i]) => [p, M.linkLocal6(i)]).filter(([, a]) => a));
+  if (Object.keys(linkLocal6).length) n.linkLocal6 = linkLocal6;
   if (M.services(m).dad) n.dad = true;
   const routes6 = [];
   for (const r of M.staticList6(m)) {
@@ -348,7 +343,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
       }
     }
     if (Object.keys(svis).length) n.ifaces = svis;
-    { const relay = relayToSpec(m); if (relay) { if (!Object.keys(svis).length) throw new Error("ip helper-address on a switch needs an SVI (interface vlanN with an address) to relay for"); n.services = {dhcpRelay: relay}; } }
+    { const relay = relayToSpec(m); if (relay) { if (!Object.keys(svis).length) throw new Error("ip helper-address on a switch needs a VLAN interface (interface vlan N) with an address to relay for"); n.services = {dhcpRelay: relay}; } }
     if (M.services(m).ipRouting !== undefined) n.ipRouting = M.services(m).ipRouting;
     const srt = [];
     for (const r of M.staticList(m)) {
@@ -364,6 +359,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     const snoop = snoopingSpec(m, ports, ifs); if (snoop) n.dhcpSnooping = snoop;
     const channels = {};   // members in cable order; the channel's rate is slow unless `lacp rate fast`
     for (const p of ports) { const id = ifs[p] && M.lagOf(ifs[p]); if (id) (channels[id] ||= {ports: []}).ports.push(p); }
+    for (const p of Object.keys(ifs)) if (M.isLagName(p)) channels[p] ||= {ports: []};   // `interface port-channel N` makes the interface before any port joins it
     for (const [id, c] of Object.entries(channels)) if (M.lacpInterval(m, id, false)?.interval === "FAST") c.rate = "fast";
     for (const [id, c] of Object.entries(channels)) {   // the mode is per member port on the command line; the engine has one per channel
       const modes = new Set(c.ports.map(p => ifs[p]?.["openpacketrouter:channel-mode"] ?? "active"));
@@ -372,16 +368,20 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     }
     if (Object.keys(channels).length) n.channels = channels;
     const vl = {}, defMode = models.defaultSwitchportMode(old);
-    for (const p of [...ports, ...Object.keys(channels)]) {
+    for (const p of new Set([...ports, ...Object.keys(channels)])) {
       const sv = ifs[p] && M.switchedVlan(ifs[p], false);
       if (!sv || !(Object.keys(sv).length)) continue;
       const e = portToSpec(sv, defMode); if (e) vl[p] = e;
     }
+    // once a port-channel or one of its members has settings, all of them say what theirs are: the engine suspends a member that differs
+    for (const [id, c] of Object.entries(channels)) if ([id, ...membersOf(m, id)].some(p => vl[p])) for (const p of [id, ...c.ports]) vl[p] ||= defaultEntry(defMode);
     if (Object.keys(vl).length) n.vlans = vl;
-    const psec = {}; for (const p of ports) { const c = ifs[p]?.["openpacketrouter:port-security"]; if (c) psec[p] = portSecSpec(c); }
+    // a VLAN interface makes a switch with no VLAN settings use VLANs, every port in VLAN 1, as a real one does
+    else if (!old.model && !n.vlans && Object.keys(n.ifaces || {}).some(p => /^vlan\d+$/.test(p))) n.vlans = {};
+    const psec = {}; for (const p of ports.filter(isPhysical)) { const c = ifs[p]?.["openpacketrouter:port-security"]; if (c) psec[p] = portSecSpec(c); }
     if (Object.keys(psec).length) n.portSecurity = psec;
     if (M.services(m).errdisable) n.errdisable = JSON.parse(JSON.stringify(M.services(m).errdisable));
-    const storm = {}; for (const p of ports) { const c = ifs[p]?.["openpacketrouter:storm-control"]; if (c) storm[p] = {broadcast: {...c.broadcast}}; }
+    const storm = {}; for (const p of ports.filter(isPhysical)) { const c = ifs[p]?.["openpacketrouter:storm-control"]; if (c) storm[p] = {broadcast: {...c.broadcast}}; }
     if (Object.keys(storm).length) n.stormControl = storm;
     if (M.vlanDbExplicit(m)) {   // the explicit VLAN database (engine/src/vlandb.js): every VLAN with its name and state
       n.vlanDb = Object.fromEntries(Object.entries(M.vlans(m)).sort((a, b) => a[0] - b[0]).map(([id, v]) => [id, {...(v.config?.name ? {name: v.config.name} : {}), ...(v.config?.status === "SUSPENDED" ? {state: "suspend"} : {}), ...(v.config?.["openpacketrouter:shutdown"] ? {shutdown: true} : {})}]));
@@ -741,6 +741,12 @@ export function shutdownLinks(spec) {
   return new Set(spec.links.flatMap((l, i) => (down.has(l[0]) || down.has(l[1]) ? [i] : [])));
 }
 
+/** A validation message as the person at the console should read it: the device they are on is not named, and project-file names are put in their words. */
+const plain = (message, device) => message
+  .replace(/^node "([^"]*)": /, (_, name) => name === device ? "" : `${name}: `)
+  .replace(/a switch needs a Layer 3 interface before it can have \w+/, "give a VLAN interface (interface vlan 1) or a routed port an address first")
+  .replace(/ \((?:ifaces6)\)/g, "").replace(/remove its ifaces6 entry/, "remove its IPv6 address");
+
 export function engineBackend(init, opts = {}) {
   const hosted = typeof init === "object" && typeof init.spec === "function";
   const o = hosted ? init : opts;
@@ -901,6 +907,7 @@ export function engineBackend(init, opts = {}) {
       let ended = false, count = 0;
       for (const [i, raw] of text.split(/\r?\n/).entries()) {
         const line = raw.trim();
+        if (session.authenticating) { session.exec(raw); continue; }   // the lines of a banner are kept as they are
         if (!line || line.startsWith("!")) continue;
         if (!ended && /^end$/i.test(line)) { ended = true; continue; }
         if (ended) throw new Error(`Unexpected text after end (line ${i + 1})`);
@@ -910,6 +917,7 @@ export function engineBackend(init, opts = {}) {
         if (!session.mode.startsWith("config")) throw new Error(`Expected a configuration command on line ${i + 1}`);
         count++;
       }
+      if (session.authenticating) throw new Error("The last banner has no closing delimiter");
       if (!count && !ended) throw new Error("The file contains no configuration commands");
     } finally { session.close(); }
     return staged;
@@ -1016,7 +1024,7 @@ export function engineBackend(init, opts = {}) {
       const saved = startup(device);
       if (!saved) return false;
       const boot = bootSpec(spec(), device, saved), errors = validateSpec(boot).errors;
-      if (errors.length) throw new Error(`Cannot load the saved configuration: ${errors[0].message}`);
+      if (errors.length) throw new Error(`Cannot load the saved configuration: ${plain(errors[0].message, device)}`);
       const running = this.getConfig(device), merged = mergeModels(running, bootModel(boot, device, saved));
       if (Object.hasOwn(running, startupKey)) merged[startupKey] = running[startupKey]; else delete merged[startupKey];
       const errs = this.setConfig(device, merged);
@@ -1026,7 +1034,7 @@ export function engineBackend(init, opts = {}) {
     reload(device) {
       const saved = startup(device) ?? {node: factoryNode(node(device), spec().links)}, next = bootSpec(spec(), device, saved);
       const errors = validateSpec(next).errors;
-      if (errors.length) throw new Error(`Cannot boot the saved configuration: ${errors[0].message}`);
+      if (errors.length) throw new Error(`Cannot boot the saved configuration: ${plain(errors[0].message, device)}`);
       if (o.onReload) {
         const errs = install(next);
         if (errs.length) throw new Error(errs.join("\n"));
@@ -1091,7 +1099,7 @@ export function engineBackend(init, opts = {}) {
       // Refuse only problems the spec did not have before (a half-built device may already have some).
       const sig = e => `${e.path} ${e.message.replace(/\s*\(.*\)$/, "")}`;   // "(it has eth0)" changes as interfaces are added
       const before = new Set(validateSpec(spec()).errors.map(sig));
-      const fresh = validateSpec(next.spec).errors.filter(e => !before.has(sig(e))).map(e => e.message);
+      const fresh = validateSpec(next.spec).errors.filter(e => !before.has(sig(e))).map(e => plain(e.message, device));
       if (fresh.length) return fresh;
       remember(device);
       const errs = install(next.spec);

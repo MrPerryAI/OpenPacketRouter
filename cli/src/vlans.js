@@ -71,6 +71,9 @@ function ensureVlan(ctx, id, what) {
   return {out: `${what} VLAN ${id} does not exist: creating it`};
 }
 
+/** The VLANs config-vlan mode is working on. */
+const selected = ctx => [ctx.s.vlan].flat();
+
 export const VLAN_HANDLERS = {
   // `no switchport` / `switchport` on a Layer 3 switch: a physical port becomes a routed interface (an addressed port outside the bridge) and back.
   // The settings that only make sense on the other side are dropped, as the port starts clean in its new role (a real switch keeps some of them
@@ -94,37 +97,48 @@ export const VLAN_HANDLERS = {
       const o = M.ospf(ctx.model); if (o) delete o.areas.area["0"].interfaces.interface[name];
     }
   },
-  "vlan.select": (ctx, [id]) => {
-    if (isBuiltin(+id)) makeExplicit(ctx.model);   // `vlan 1` is what the running configuration of an explicit database starts with (so a replay is explicit too); other VLANs stay labels until a database-only command (no vlan, state, shutdown) is used
-    else M.vlans(ctx.model)[id] ||= {"vlan-id": +id, config: {"vlan-id": +id}};
-    ctx.s.vlan = +id;
+  "vlan.select": (ctx, [ids]) => {
+    for (const id of ids) {
+      if (isBuiltin(id)) makeExplicit(ctx.model);   // `vlan 1` is what the running configuration of an explicit database starts with (so a replay is explicit too); other VLANs stay labels until a database-only command (no vlan, state, shutdown) is used
+      else M.vlans(ctx.model)[id] ||= {"vlan-id": id, config: {"vlan-id": id}};
+    }
+    ctx.s.vlan = ids.length === 1 ? ids[0] : ids;   // several: the settings typed next apply to each of them
   },
-  "vlan.no-vlan": (ctx, [id]) => {
-    need(!isBuiltin(+id), `VLAN ${id} is a default VLAN and cannot be deleted`);
-    need(M.vlans(ctx.model)[id] || (!M.vlanDbExplicit(ctx.model) && usedVlans(ctx.model).has(+id)), `VLAN ${id} is not defined`);
-    makeExplicit(ctx.model);
-    delete M.vlans(ctx.model)[id];   // the ports that use it keep their setting and go inactive; creating the VLAN again brings them back
+  "vlan.no-vlan": (ctx, [ids]) => {
+    for (const id of ids) {
+      need(!isBuiltin(id), `VLAN ${id} is a default VLAN and cannot be deleted`);
+      need(M.vlans(ctx.model)[id] || (!M.vlanDbExplicit(ctx.model) && usedVlans(ctx.model).has(id)), `VLAN ${id} is not defined`);
+      makeExplicit(ctx.model);
+      delete M.vlans(ctx.model)[id];   // the ports that use it keep their setting and go inactive; creating the VLAN again brings them back
+    }
   },
   "vlan.name": (ctx, [name]) => {
     need(ctx.s.vlan, "No VLAN selected");
+    need(!Array.isArray(ctx.s.vlan), "A name can be given to one VLAN at a time: select one VLAN first");
     need(!isBuiltin(ctx.s.vlan), `The name of VLAN ${ctx.s.vlan} cannot be changed`);
     need(name.length <= 32, "A VLAN name is at most 32 characters");
     const clash = Object.entries(M.vlans(ctx.model)).find(([id, v]) => +id !== ctx.s.vlan && v.config?.name === name);
     need(!clash, `VLAN ${clash?.[0]} already has the name ${name}: VLAN names are unique`);
     M.vlans(ctx.model)[ctx.s.vlan].config.name = name;
   },
-  "vlan.no-name": ctx => { need(ctx.s.vlan, "No VLAN selected"); if (!isBuiltin(ctx.s.vlan)) delete M.vlans(ctx.model)[ctx.s.vlan].config.name; },
+  "vlan.no-name": ctx => { need(ctx.s.vlan, "No VLAN selected"); for (const id of selected(ctx)) if (!isBuiltin(id)) delete M.vlans(ctx.model)[id].config.name; },
   "vlan.state": (ctx, args, state) => {
-    need(ctx.s.vlan, "No VLAN selected"); need(!isBuiltin(ctx.s.vlan), `VLAN ${ctx.s.vlan} always exists and cannot be suspended`);
-    makeExplicit(ctx.model);
-    const c = M.vlans(ctx.model)[ctx.s.vlan].config;
-    if (state === "suspend") c.status = "SUSPENDED"; else delete c.status;
+    need(ctx.s.vlan, "No VLAN selected");
+    for (const id of selected(ctx)) {
+      need(!isBuiltin(id), `VLAN ${id} always exists and cannot be suspended`);
+      makeExplicit(ctx.model);
+      const c = M.vlans(ctx.model)[id].config;
+      if (state === "suspend") c.status = "SUSPENDED"; else delete c.status;
+    }
   },
   "vlan.shutdown": (ctx, args, on) => {
-    need(ctx.s.vlan, "No VLAN selected"); need(!isBuiltin(ctx.s.vlan), `VLAN ${ctx.s.vlan} always exists and cannot be shut down`);
-    makeExplicit(ctx.model);
-    const c = M.vlans(ctx.model)[ctx.s.vlan].config;
-    if (on === "on") c["openpacketrouter:shutdown"] = true; else delete c["openpacketrouter:shutdown"];
+    need(ctx.s.vlan, "No VLAN selected");
+    for (const id of selected(ctx)) {
+      need(!isBuiltin(id), `VLAN ${id} always exists and cannot be shut down`);
+      makeExplicit(ctx.model);
+      const c = M.vlans(ctx.model)[id].config;
+      if (on === "on") c["openpacketrouter:shutdown"] = true; else delete c["openpacketrouter:shutdown"];
+    }
   },
 
   // ---- ports
@@ -196,6 +210,8 @@ const table = (head, rows) => {
   return [head.map((h, i) => pad(h, w[i])).join("").trimEnd(), ...rows.map(r => r.map((c, i) => pad(c, w[i])).join("").trimEnd())].join("\n");
 };
 const physical = ctx => ctx.ports().filter(p => !/^vlan\d+$/.test(p));
+/** The ports the switch bridges: a port-channel stands for its member ports. */
+const bridged = ctx => physical(ctx).filter(p => !M.lagOf(M.iface(ctx.model, p, false)));
 
 /** Everything the show commands need to know about one switch port: configuration (the model) and what DTP made of it (engine state). */
 export function portView(ctx, port) {
@@ -218,8 +234,7 @@ export const VLAN_SHOWS = {
     const m = ctx.model, ids = new Set([1, 1002, 1003, 1004, 1005, ...Object.keys(M.vlans(m)).map(Number)]);
     if (!M.vlanDbExplicit(m)) for (const id of usedVlans(m)) ids.add(id);
     const access = new Map(), inactive = [], svis = [];
-    for (const p of physical(ctx)) {
-      if (/^Po\d+$/.test(p)) continue;
+    for (const p of bridged(ctx)) {
       const v = portView(ctx, p);
       if (v.oper === "trunk") continue;
       if (vlanStatus(m, v.access) === "active") (access.get(v.access) || access.set(v.access, []).get(v.access)).push(p);
@@ -228,7 +243,7 @@ export const VLAN_SHOWS = {
     for (const p of ctx.ports()) if (/^vlan\d+$/.test(p)) svis.push(p);
     const addr = Object.fromEntries(svis.map(s => [+s.slice(4), (ctx.state().interfaces || []).find(i => i.name === s)?.address || null]));
     const rows = [...ids].sort((a, b) => a - b).map(id => ({vlan: id, name: vlanName(m, id), status: vlanStatus(m, id) ?? "active", accessPorts: access.get(id) || [], ...(addr[id] !== undefined ? {svi: `vlan${id}`, address: addr[id]} : {})}));
-    const trunks = physical(ctx).map(p => portView(ctx, p)).filter(v => v.oper === "trunk").map(v => ({port: v.port, allowed: v.allowed, native: v.native}));
+    const trunks = bridged(ctx).map(p => portView(ctx, p)).filter(v => v.oper === "trunk").map(v => ({port: v.port, allowed: v.allowed, native: v.native}));
     const text = [table(svis.length ? ["VLAN", "Name", "Status", "Access ports", "SVI"] : ["VLAN", "Name", "Status", "Access ports"],
       rows.map(r => [r.vlan, r.name, r.status, r.accessPorts.map(models.shortName).join(", ") || "-", ...(svis.length ? [r.svi ? `${r.svi} ${r.address || "(no address)"}` : "-"] : [])])),
       ...(inactive.length ? ["", "Inactive access ports (their VLAN is not active here; they forward nothing until it is):", ...inactive.map(i => `  ${models.shortName(i.port)}: VLAN ${i.vlan} ${i.status ? `is ${i.status}` : "is not in the VLAN database"}`)] : []),
@@ -239,8 +254,7 @@ export const VLAN_SHOWS = {
   "show.vlan-id": (ctx, [vid]) => {
     const m = ctx.model, status = vlanStatus(m, vid), exists = status !== null && (M.vlanDbExplicit(m) || !!M.vlans(m)[vid] || usedVlans(m).has(vid));
     const access = [], inactive = [], trunks = [];
-    for (const p of physical(ctx)) {
-      if (/^Po\d+$/.test(p)) continue;
+    for (const p of bridged(ctx)) {
       const v = portView(ctx, p);
       if (v.oper === "trunk") { if (v.active.includes(vid)) trunks.push({port: p, native: v.native === vid}); }
       else if (v.access === vid) (status === "active" ? access : inactive).push(p);
@@ -256,7 +270,7 @@ export const VLAN_SHOWS = {
   },
   // Per-port administrative and operational mode, VLANs, negotiation (a Catalyst's `show interfaces switchport`, in our words).
   "show.switchports": (ctx, [port]) => {
-    const rows = physical(ctx).filter(p => !/^Po\d+$/.test(p) && (!port || p === port)).map(p => portView(ctx, p));
+    const rows = physical(ctx).filter(p => !port || p === port).map(p => portView(ctx, p));
     const json = rows.map(v => ({port: v.port, status: v.link ? "up" : "down", mode: v.oper, link: v.link ? "up" : "down", administrativeMode: v.adminWord, operationalMode: v.oper === "trunk" ? "trunk" : "static access", encapsulation: "dot1q",
       negotiation: !v.nonegotiate, accessVlan: v.access, accessVlanStatus: v.accessStatus, nativeVlan: v.native, voiceVlan: v.voice, trunkVlans: v.allowed.length === 4094 ? "ALL" : v.allowed}));
     const text = rows.map(v => [`Name: ${models.shortName(v.port)}`, "Switchport: Enabled", `Administrative Mode: ${v.adminWord}`, `Operational Mode: ${v.oper === "trunk" ? "trunk" : "static access"}`,
@@ -266,7 +280,7 @@ export const VLAN_SHOWS = {
     return {json, text: text || "No matching switch ports"};
   },
   "show.trunks": ctx => {
-    const rows = physical(ctx).filter(p => !/^Po\d+$/.test(p)).map(p => portView(ctx, p)).filter(v => v.oper === "trunk" || v.admin === "TRUNK");
+    const rows = bridged(ctx).map(p => portView(ctx, p)).filter(v => v.oper === "trunk" || v.admin === "TRUNK");
     const list = l => l.length === 4094 ? "1-4094" : formatVlanList(l) || "none";
     const status = v => v.link && v.oper === "trunk" ? "trunking" : "not-trunking";
     const json = rows.map(v => ({port: v.port, mode: portMode(v), encapsulation: "802.1q", status: status(v), native: v.native, nativeVlan: v.native, allowed: v.allowed, active: v.active, forwarding: v.forwarding,
@@ -280,7 +294,7 @@ export const VLAN_SHOWS = {
   },
   // DTP: global timers, then each port's administrative / operational mode, what the neighbour says and the frame counts.
   "show.dtp": (ctx, [port]) => {
-    const rows = physical(ctx).filter(p => !/^Po\d+$/.test(p) && (!port || p === port)).map(p => portView(ctx, p)).filter(v => v.dtp);
+    const rows = physical(ctx).filter(p => !port || p === port).map(p => portView(ctx, p)).filter(v => v.dtp);
     const json = {intervalSeconds: 30, holdSeconds: 90, ports: rows.map(v => ({port: v.port, administrativeMode: v.adminWord, operationalMode: v.oper, negotiation: !v.nonegotiate, neighbour: v.neighbour, framesSent: v.dtp.sent, framesReceived: v.dtp.received}))};
     const text = ["Global DTP information (teaching model: follows the published behaviour)", "  DTP frames every 30 seconds (every second for the first four after link-up)", "  A neighbour's status is forgotten after 90 seconds of silence",
       `  ${rows.filter(v => !v.nonegotiate && v.dtp.dtp !== "passive").length} port(s) negotiating`,

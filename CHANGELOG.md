@@ -7,6 +7,8 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- `interface port-channel 1` configures a bundle as on real switches: VLAN settings and shutdown set there apply to its members, a member that differs is suspended, and the VLAN, trunk and spanning-tree views name the port-channel. Changing configuration with a bundle up no longer fails with an internal error. The [EtherChannel lab](docs/labs/srwe-08-etherchannel.md) now carries two VLANs and has you unplug a cable.
+- More commands are accepted as typed on real equipment: `ip ospf cost` and the other `ip ospf` interface settings, `vlan 10,20`, `ipv6 unicast-routing`, `ipv6 address ... link-local`, `banner login` and banners over several lines, `show ip route ospf`, `show ip ospf interface brief`, `show ip ospf neighbor detail`, `show interfaces description`, `show privilege` and `show protocols`. Refused settings are explained in plain words, and `debug ip icmp` shows the source address of sent packets.
 - IPv6 static and default routes now accept a link-local next hop with an exit interface and optional administrative distance. Configure them in Studio or the CLI, inspect them with `show ipv6 route`, and export them to Linux or FRR. Try the [guided lab](docs/labs/srwe-18-ipv6-link-local.md).
 - Static routes, access lists, VLANs and interface descriptions now apply on running devices. Editing them keeps unrelated neighbors, learned addresses, timers and connections.
 - Console ping sends five requests on routers and switches and four on PCs. The summary shows the success rate. Device uptime starts at boot.

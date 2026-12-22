@@ -110,9 +110,12 @@ export function configLines(model, {kind, ports}) {
     out.push("!");
   }
 
+  if (kind === "router" && Object.values(M.interfaces(model)).some(i => M.addressesOf6(i).length || M.linkLocal6(i))) out.push("ipv6 unicast-routing", "!");
   const o6 = M.services(model).ospf6;   // before the interfaces: their ospf6 lines need the process
   if (o6) out.push(`ipv6 router ospf ${o6.processId ?? 1}`, ...(o6.routerId ? [` router-id ${o6.routerId}`] : []), ...(o6.passive || []).map(p => ` passive-interface ${p}`), "!");
-  const names = [...new Set([...ports, ...Object.keys(M.interfaces(model))])];
+  // a switch's port-channels come first, as on real gear: reading the text back, each member then joins a channel that already has its settings
+  const all = [...new Set([...ports, ...Object.keys(M.interfaces(model))])].filter(n => kind !== "switch" || !M.isLagName(n) || M.interfaces(model)[n]);
+  const names = kind === "switch" ? [...all.filter(M.isLagName).sort((a, b) => a.slice(2) - b.slice(2)), ...all.filter(n => !M.isLagName(n))] : all;
   const hw = M.services(model).hardware;
   for (const name of names) {
     const ifc = M.iface(model, name, false);
@@ -124,6 +127,8 @@ export function configLines(model, {kind, ports}) {
       for (const a of M.addressesOf(ifc)) out.push(` ip address ${a.ip} ${prefixToMask(a.prefixLength)}`);   // address and mask, as students type it
       if (M.dhcpClientOf(ifc)) out.push(" ip address dhcp");
       for (const a of M.addressesOf6(ifc)) out.push(` ipv6 address ${a.ip}/${a.prefixLength}`);
+      const linkLocal = M.linkLocal6(ifc);
+      if (linkLocal) out.push(` ipv6 address ${linkLocal} link-local`);
       if (M.autoconfig6(ifc)) out.push(" ipv6 address autoconfig");
       const ra = M.raOf(ifc);
       if (ra) {
@@ -144,7 +149,6 @@ export function configLines(model, {kind, ports}) {
       for (const [key, value] of Object.entries(ifc["openpacketrouter:ethernet"] || {})) out.push(` ${key} ${value}`);
       for (const h of M.relayHelpers(model, name, false)) out.push(` ip helper-address ${h}`);
       if (ifc["openpacketrouter:dhcp-relay-trusted"]) out.push(" ip dhcp relay information trusted");
-      if (M.lagOf(ifc)) out.push(` channel-group ${M.lagOf(ifc).slice(2)} mode ${ifc["openpacketrouter:channel-mode"] ?? "active"}`);
       if (M.lacpInterval(model, name, false)?.interval === "FAST") out.push(" lacp rate fast");
       if (ifc["openpacketrouter:dhcp-snooping-trust"]) out.push(" ip dhcp snooping trust");
       out.push(...l2secIfaceLines(ifc));
@@ -165,6 +169,7 @@ export function configLines(model, {kind, ports}) {
         if (sv["native-vlan"] !== undefined && (mode === "TRUNK" || bearing)) out.push(` switchport trunk native vlan ${sv["native-vlan"]}`);
         if (sv["openpacketrouter:nonegotiate"]) out.push(" switchport nonegotiate");
       }
+      if (M.lagOf(ifc)) out.push(` channel-group ${M.lagOf(ifc).slice(2)} mode ${ifc["openpacketrouter:channel-mode"] ?? "active"}`);   // after the VLAN settings, so a matching port joins as itself
       if (ifc["openpacketrouter:cdp-disabled"] && (kind === "router" || kind === "switch")) out.push(" no cdp enable");
       const ps = ifc["openpacketrouter:port-security"];
       if (ps) out.push(...portSecurityLines(ps));
@@ -204,12 +209,12 @@ export function configLines(model, {kind, ports}) {
       const oi = M.ospfIf(model, name, false);
       if (oi) {
         const c = oi.config, t = oi.timers.config;
-        if (c["network-type"]) out.push(` ospf network ${c["network-type"] === "POINT_TO_POINT_NETWORK" ? "point-to-point" : "broadcast"}`);
-        if (c.metric !== undefined) out.push(` ospf cost ${c.metric}`);
-        if (c.priority !== undefined) out.push(` ospf priority ${c.priority}`);
-        if (t["hello-interval"] !== undefined) out.push(` ospf hello-interval ${t["hello-interval"]}`);
-        if (t["dead-interval"] !== undefined) out.push(` ospf dead-interval ${t["dead-interval"]}`);
-        if (t["retransmission-interval"] !== undefined) out.push(` ospf retransmit-interval ${t["retransmission-interval"]}`);
+        if (c["network-type"]) out.push(` ip ospf network ${c["network-type"] === "POINT_TO_POINT_NETWORK" ? "point-to-point" : "broadcast"}`);
+        if (c.metric !== undefined) out.push(` ip ospf cost ${c.metric}`);
+        if (c.priority !== undefined) out.push(` ip ospf priority ${c.priority}`);
+        if (t["hello-interval"] !== undefined) out.push(` ip ospf hello-interval ${t["hello-interval"]}`);
+        if (t["dead-interval"] !== undefined) out.push(` ip ospf dead-interval ${t["dead-interval"]}`);
+        if (t["retransmission-interval"] !== undefined) out.push(` ip ospf retransmit-interval ${t["retransmission-interval"]}`);
       }
       const o6i = M.services(model).ospf6?.interfaces?.[name];
       if (o6i) {

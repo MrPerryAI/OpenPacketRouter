@@ -21,7 +21,7 @@ test("router ospf + network + interface settings land in the spec", () => {
     interfaces: {eth0: {type: "point-to-point", priority: 0, cost: 5, hello: 1, dead: 4}}});
   const cfg = s.exec("show running-config").output;
   assert.match(cfg, /router ospf\n router-id 1\.1\.1\.1\n network 10\.0\.0\.0\/8/);
-  assert.match(cfg, / ospf network point-to-point\n ospf cost 5\n ospf priority 0\n ospf hello-interval 1\n ospf dead-interval 4/);
+  assert.match(cfg, / ip ospf network point-to-point\n ip ospf cost 5\n ip ospf priority 0\n ip ospf hello-interval 1\n ip ospf dead-interval 4/);
 });
 
 test("no router ospf removes it; settings before a network stay pending", () => {

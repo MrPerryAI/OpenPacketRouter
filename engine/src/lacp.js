@@ -45,12 +45,16 @@ export class Channel {
     this.byName = new Map(this.members.map(m => [m.name, m]));
     this.agg = null;           // the active aggregator's partner {sys, key}; null until a port is selected
     this.gen = 0;
-    const first = sw.ifaces[ports[0]];
-    this.mac = first.mac;
-    for (const p of ports) sw.ifaces[p].mac = this.mac;   // like a bond, every member uses the first member's MAC
-    this.iface = {name, node: sw, mac: this.mac, channel: this, peer: null};
+    this.iface = {name, node: sw, mac: null, channel: this, peer: null};
+    this.adoptMac();
     Object.defineProperty(this.iface, "link", {get: () => this.distributing().length ? {up: true, delay: 0} : null, enumerable: true});
     sw.ifaces[name] = this.iface;
+  }
+  /** Like a bond, every member uses the first member's MAC (again after a restart has handed out the ports' addresses). */
+  adoptMac() {
+    this.mac = this.sw.ifaces[this.members[0].name].mac;
+    for (const m of this.members) this.sw.ifaces[m.name].mac = this.mac;
+    this.iface.mac = this.mac;
   }
   /** Members that are collecting and distributing, in port order. */
   distributing() { return this.members.filter(m => (m.actor & DIST) && m.up); }
@@ -89,7 +93,7 @@ export class Channel {
   /** The channel is one port to spanning tree: it comes up when its first member starts distributing and goes down when the last stops (a member failing while others carry on changes nothing). */
   _notifyTree() {
     const up = this.distributing().length > 0;
-    if (up !== !!this._treeUp) { this._treeUp = up; this.sw.stp?.linkChange(this.name, up); }
+    if (up !== !!this._treeUp) { this._treeUp = up; this.sw.dtp?.linkChange(this.name, up); this.sw.stp?.linkChange(this.name, up); }
   }
   _record(m, a) {   // the actor information of a received LACPDU becomes the partner information (record_pdu)
     m.partner = info(a.sysPrio, a.sys, a.key, a.portPrio, a.port, a.state); m.heardAt = this.net.time;
@@ -141,6 +145,7 @@ export class Channel {
     }
   }
   _select(m) {   // simplified ad_port_selection_logic: ports whose partner is known and equal share the aggregator
+    if (m.suspended) { m.selected = false; return; }   // its settings differ from the port-channel's (Switch.checkBundles): LACP runs, but the port is not in the bundle
     if (m.selected || !m.up) return;
     const real = m.partner.sys !== "00:00:00:00:00:00";
     if (!real) { if (m.partner.state & DEFAULTED) { /* individual until a partner is heard */ } return; }
@@ -192,6 +197,6 @@ export class Channel {
   /** Can a data frame arriving on member `p` be accepted? Only collecting members deliver. */
   collecting(p) { const m = this.byName.get(p); return !!(m && m.up && (m.actor & COLL)); }
   describe() {
-    return {name: this.name, rate: this.rate, mode: this.mode, mac: this.mac, members: this.members.map(m => ({port: m.name, number: m.no, up: m.up, state: m.actor, partner: {...m.partner}, mux: m.mux, rx: m.rx, aggregated: !!(m.actor & DIST), standby: !!m.standby, heardAgo: m.heardAt === undefined ? null : Math.round((this.net.time - m.heardAt) * 10) / 10}))};
+    return {name: this.name, rate: this.rate, mode: this.mode, mac: this.mac, members: this.members.map(m => ({port: m.name, number: m.no, up: m.up, state: m.actor, partner: {...m.partner}, mux: m.mux, rx: m.rx, aggregated: !!(m.actor & DIST), standby: !!m.standby, ...(m.suspended ? {suspended: true} : {}), heardAgo: m.heardAt === undefined ? null : Math.round((this.net.time - m.heardAt) * 10) / 10}))};
   }
 }

@@ -189,13 +189,14 @@ function objectProblems(value, checks, prefix = "") {
   if (!object(value)) return [[prefix, "expected an object"]];
   return Object.entries(value).flatMap(([key, data]) => Object.hasOwn(checks, key) && checks[key](data) ? [] : [[prefix + key, "invalid or unknown setting"]]);
 }
+const message = v => typeof v === "string" && !!v && !v.includes("\r");
 export function managementProblems(value, name) {
   const credential = data => !objectProblems(data, {password, secret: digest}).length && Object.keys(data).length > 0;
   const line = {password, login: v => ["local", "password"].includes(v),
     execTimeout: v => integer(v, 0, 35791 * 60 + 59), loggingSynchronous: v => v === true};
   const out = objectProblems(value, {
     domainName: word, noDomainLookup: v => v === true, passwordEncryption: v => v === true,
-    banner: v => typeof v === "string" && !!v && !/[\r\n]/.test(v), clock: date,
+    banner: message, loginBanner: message, clock: date,
     enable: credential, users: v => object(v) && Object.entries(v).every(([k, c]) => word(k) && credential(c) && Object.keys(c).length === 1),
     rsa: v => integer(v, 512, 4096) && word(value.domainName) && !defaultHostname(name), sshVersion: v => v === 2,
     logging: v => !objectProblems(v, {console: l => l === "off" || integer(l, 0, 7), buffered: b => b === false || (object(b) && !objectProblems(b, {size: n => integer(n, 4096, 2147483647), level: l => integer(l, 0, 7)}).length),

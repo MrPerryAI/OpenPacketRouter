@@ -4,7 +4,7 @@
   "spec": {
     "version": 1,
     "name": "Bundle two links with LACP",
-    "about": "Configure an LACP EtherChannel and verify that both member ports join.",
+    "about": "Bundle two cables with LACP, carry two VLANs over the bundle, and keep them working with one cable unplugged.",
     "nodes": [
       {
         "name": "RECV",
@@ -22,7 +22,17 @@
         "model": "PC"
       },
       {
+        "name": "SCAN",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
         "name": "LABEL",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "SCALE",
         "kind": "host",
         "model": "PC"
       }
@@ -41,28 +51,44 @@
         "RECV:FastEthernet0/1"
       ],
       [
+        "SCAN:FastEthernet0",
+        "RECV:FastEthernet0/2"
+      ],
+      [
         "LABEL:FastEthernet0",
         "PACK:FastEthernet0/1"
+      ],
+      [
+        "SCALE:FastEthernet0",
+        "PACK:FastEthernet0/2"
       ]
     ]
   },
   "actions": [],
   "layout": {
     "RECV": {
-      "x": 373,
-      "y": 222
+      "x": 415,
+      "y": 218
     },
     "PACK": {
-      "x": 527,
-      "y": 338
+      "x": 485,
+      "y": 342
     },
     "DOCK": {
-      "x": 515,
+      "x": 382,
       "y": 70
     },
+    "SCAN": {
+      "x": 569,
+      "y": 180
+    },
     "LABEL": {
-      "x": 385,
+      "x": 518,
       "y": 490
+    },
+    "SCALE": {
+      "x": 331,
+      "y": 380
     }
   }
 }

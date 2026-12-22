@@ -407,11 +407,45 @@
    "kinds": [
     "router"
    ],
+   "syntax": "ip ospf cost N",
+   "args": {
+    "N": "uint:1-65535"
+   },
+   "handler": "ospf.set:metric",
+   "help": {
+    "ospf": "OSPF settings of this interface",
+    "cost": "Cost of sending traffic out of this interface (default 10)",
+    "N": "Number",
+    "ip": "IPv4 settings of this interface"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
    "syntax": "no ospf cost",
    "handler": "ospf.unset:metric",
    "help": {
     "ospf": "OSPF settings of this interface",
     "cost": "Go back to the default"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no ip ospf cost",
+   "handler": "ospf.unset:metric",
+   "help": {
+    "ospf": "OSPF settings of this interface",
+    "cost": "Go back to the default",
+    "ip": "IPv4 settings of this interface"
    }
   },
   {
@@ -439,11 +473,45 @@
    "kinds": [
     "router"
    ],
+   "syntax": "ip ospf hello-interval N",
+   "args": {
+    "N": "uint:1-65535"
+   },
+   "handler": "ospf.set:hello-interval",
+   "help": {
+    "ospf": "OSPF settings of this interface",
+    "hello-interval": "Seconds between hello packets (default 10)",
+    "N": "Number",
+    "ip": "IPv4 settings of this interface"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
    "syntax": "no ospf hello-interval",
    "handler": "ospf.unset:hello-interval",
    "help": {
     "ospf": "OSPF settings of this interface",
     "hello-interval": "Go back to the default"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no ip ospf hello-interval",
+   "handler": "ospf.unset:hello-interval",
+   "help": {
+    "ospf": "OSPF settings of this interface",
+    "hello-interval": "Go back to the default",
+    "ip": "IPv4 settings of this interface"
    }
   },
   {
@@ -471,11 +539,45 @@
    "kinds": [
     "router"
    ],
+   "syntax": "ip ospf dead-interval N",
+   "args": {
+    "N": "uint:1-65535"
+   },
+   "handler": "ospf.set:dead-interval",
+   "help": {
+    "ospf": "OSPF settings of this interface",
+    "dead-interval": "Seconds of silence before a neighbor is declared gone (default: 4 x hello)",
+    "N": "Number",
+    "ip": "IPv4 settings of this interface"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
    "syntax": "no ospf dead-interval",
    "handler": "ospf.unset:dead-interval",
    "help": {
     "ospf": "OSPF settings of this interface",
     "dead-interval": "Go back to the default"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no ip ospf dead-interval",
+   "handler": "ospf.unset:dead-interval",
+   "help": {
+    "ospf": "OSPF settings of this interface",
+    "dead-interval": "Go back to the default",
+    "ip": "IPv4 settings of this interface"
    }
   },
   {
@@ -503,11 +605,45 @@
    "kinds": [
     "router"
    ],
+   "syntax": "ip ospf retransmit-interval N",
+   "args": {
+    "N": "uint:1-65535"
+   },
+   "handler": "ospf.set:retransmission-interval",
+   "help": {
+    "ospf": "OSPF settings of this interface",
+    "retransmit-interval": "Seconds before an unacknowledged update is sent again (default 5)",
+    "N": "Number",
+    "ip": "IPv4 settings of this interface"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
    "syntax": "no ospf retransmit-interval",
    "handler": "ospf.unset:retransmission-interval",
    "help": {
     "ospf": "OSPF settings of this interface",
     "retransmit-interval": "Go back to the default"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no ip ospf retransmit-interval",
+   "handler": "ospf.unset:retransmission-interval",
+   "help": {
+    "ospf": "OSPF settings of this interface",
+    "retransmit-interval": "Go back to the default",
+    "ip": "IPv4 settings of this interface"
    }
   },
   {
@@ -535,11 +671,45 @@
    "kinds": [
     "router"
    ],
+   "syntax": "ip ospf priority N",
+   "args": {
+    "N": "uint:0-255"
+   },
+   "handler": "ospf.set:priority",
+   "help": {
+    "ospf": "OSPF settings of this interface",
+    "priority": "Chance of becoming the designated router; 0 never (default 1)",
+    "N": "Number",
+    "ip": "IPv4 settings of this interface"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
    "syntax": "no ospf priority",
    "handler": "ospf.unset:priority",
    "help": {
     "ospf": "OSPF settings of this interface",
     "priority": "Go back to the default"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no ip ospf priority",
+   "handler": "ospf.unset:priority",
+   "help": {
+    "ospf": "OSPF settings of this interface",
+    "priority": "Go back to the default",
+    "ip": "IPv4 settings of this interface"
    }
   },
   {
@@ -564,6 +734,22 @@
    "kinds": [
     "router"
    ],
+   "syntax": "ip ospf network point-to-point",
+   "handler": "ospf.network-type:POINT_TO_POINT_NETWORK",
+   "help": {
+    "ospf": "OSPF settings of this interface",
+    "network": "What kind of cable this interface is on",
+    "point-to-point": "Exactly one neighbor: no designated router election",
+    "ip": "IPv4 settings of this interface"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
    "syntax": "ospf network broadcast",
    "handler": "ospf.network-type:BROADCAST_NETWORK",
    "help": {
@@ -579,11 +765,42 @@
    "kinds": [
     "router"
    ],
+   "syntax": "ip ospf network broadcast",
+   "handler": "ospf.network-type:BROADCAST_NETWORK",
+   "help": {
+    "ospf": "OSPF settings of this interface",
+    "network": "What kind of cable this interface is on",
+    "broadcast": "Several routers: elect a designated router",
+    "ip": "IPv4 settings of this interface"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
    "syntax": "no ospf network",
    "handler": "ospf.unset:network-type",
    "help": {
     "ospf": "OSPF settings of this interface",
     "network": "Go back to the default (broadcast)"
+   }
+  },
+  {
+   "modes": [
+    "config-if"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "no ip ospf network",
+   "handler": "ospf.unset:network-type",
+   "help": {
+    "ospf": "OSPF settings of this interface",
+    "network": "Go back to the default (broadcast)",
+    "ip": "IPv4 settings of this interface"
    }
   },
   {
@@ -610,12 +827,40 @@
    "kinds": [
     "router"
    ],
+   "syntax": "show ip ospf neighbor detail",
+   "handler": "show.ospf-neighbor-detail",
+   "help": {
+    "detail": "Everything known about each neighbor"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "kinds": [
+    "router"
+   ],
    "syntax": "show ip ospf interface",
    "handler": "show.ospf-interface",
    "help": {
     "ip": "IPv4 status",
     "ospf": "OSPF",
     "interface": "OSPF state of each interface"
+   }
+  },
+  {
+   "modes": [
+    "user",
+    "priv"
+   ],
+   "kinds": [
+    "router"
+   ],
+   "syntax": "show ip ospf interface brief",
+   "handler": "show.ospf-interface-brief",
+   "help": {
+    "brief": "One line per interface"
    }
   },
   {

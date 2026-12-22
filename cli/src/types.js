@@ -63,6 +63,9 @@ const IFNAME_RE = /^[A-Za-z][\w./-]*$/;
 const matchPort = (word, ctx) => models.resolvePortName(ctx.ports(), word);
 
 function interfaceName(word, ctx) {
+  // port-channel1, po1 and Po1 are one interface of a switch, made by naming it
+  const bundle = ctx.kind === "switch" && /^(?:port-channel|po)(\d+)$/i.exec(word);
+  if (bundle) return +bundle[1] >= 1 && +bundle[1] <= 64 ? `Po${+bundle[1]}` : null;
   // Resolve the parent before appending the VLAN so .1 cannot match an existing .10.
   if (ctx.kind === "router" && word.includes("/") && word.includes(".")) {
     const sub = /^([^.]+)\.(\d+)$/.exec(word);
@@ -138,7 +141,7 @@ export const TYPES = {
   "file-data": {hint: "DATA", help: "URL-encoded JSON file contents", test: s => /^\S+$/.test(s)},
   "flash-path": {hint: "flash:NAME", help: "File in flash", test: s => /^flash:[A-Za-z0-9._-]{1,255}$/i.test(s)},
   "snapshot": {hint: "DATA", help: "Encoded startup snapshot", test: s => s === "none" || /^(?:[a-f0-9]{2})+$/.test(s)},
-  "banner": {hint: "DELIM TEXT DELIM", help: "Delimited sign-in text", tail: true, test: s => s.length >= 3 && s[0] === s.at(-1), normalize: s => s.slice(1, -1)},
+  "banner": {hint: "DELIM TEXT DELIM", help: "Text between two copies of a character you choose, over as many lines as you need", tail: true, test: s => s.length >= 1},
   "clock-time": {hint: "HH:MM:SS", help: "Time in UTC", test: s => /^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(s)},
   "hostname": {hint: "WORD", help: "Device name", test: s => /^[A-Za-z][\w-]*$/.test(s)},
   "rate": {hint: "RATE", help: "Rate, like 1mbit, 500kbit or 1gbit", test: s => /^\d+(\.\d+)?(bit|kbit|mbit|gbit)$/i.test(s), normalize: s => s.toLowerCase()},

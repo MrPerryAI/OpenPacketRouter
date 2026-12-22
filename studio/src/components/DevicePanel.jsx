@@ -143,7 +143,7 @@ function SwitchPanel({S, n, d}) {
     {d.snooping && <><h4>DHCP snooping</h4><When>{`DHCP server messages are accepted only on trusted ports: ${d.snooping.trusted.join(", ") || "none"}.`}</When>
       <Table head={["port", "trusted", "server messages dropped"]} rows={ports0.map(p => [p, d.snooping.trusted.includes(p) ? "yes" : "no", d.snooping.dropped[p] || 0])} /></>}
     {(d.channels || []).length > 0 && <Section title="Port-channels (LACP)" head={["channel", "member", "link", "mux", "partner state", "bundled"]}
-      rows={d.channels.flatMap(c => c.members.map(m => [`${c.name} (${c.rate})`, m.port, m.up ? "up" : "down", m.mux, `0x${(m.partner.state || 0).toString(16)}`, m.aggregated ? "yes" : "no"]))} />}
+      rows={d.channels.flatMap(c => c.members.map(m => [`${c.name} (${c.rate})`, m.port, m.up ? "up" : "down", m.mux, `0x${(m.partner.state || 0).toString(16)}`, m.suspended ? "suspended" : m.aggregated ? "yes" : "no"]))} />}
     {d.stp ? <>
       <h4>Spanning tree</h4>
       <When>{`Bridge ${d.stp.bridgeId} · root ${d.stp.root}${d.stp.isRoot ? " (this switch is the root)" : ` · root port ${d.stp.rootPort}, cost ${d.stp.rootCost}`}`}</When>

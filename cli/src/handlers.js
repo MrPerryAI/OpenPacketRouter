@@ -7,10 +7,11 @@ import {files} from "./engine-modules.js";
 import {WIRELESS_HANDLERS} from "./wireless.js";
 import * as M from "./model.js";
 import {addr6, acl as aclModule} from "./engine-modules.js";
-const {parseCidr6, intToIp6, ip6ToInt} = addr6;
+const {parseCidr6, intToIp6, ip6ToInt, isLinkLocal6} = addr6;
 import {maskToPrefix, networkOf, isPrefix, prefixToMask, aclEndpoint, ipToInt, intToIp} from "./types.js";
 
 import {extendedRule, wildcardPrefix} from "./classic.js";
+import {joinBundle} from "./switchport.js";
 
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
 const cidrOf = (args) => {   // [prefix] or [ip, mask]
@@ -256,7 +257,11 @@ export const HANDLERS = {
 
   // ---- interfaces
   "interface.svi": (ctx, [id]) => { const name = "vlan" + id; M.iface(ctx.model, name); ctx.s.iface = name; ctx.s.range = null; },
-  "interface.select": (ctx, [name]) => { M.iface(ctx.model, name); ctx.s.iface = name; ctx.s.range = null; },
+  "interface.select": (ctx, [name]) => {
+    const ifc = M.iface(ctx.model, name);
+    if (ctx.kind === "switch" && M.isLagName(name)) { ifc.config.type = "ieee8023adLag"; ifc.aggregation = {config: {"lag-type": "LACP"}}; }
+    ctx.s.iface = name; ctx.s.range = null;
+  },
   // `interface range fa0/1 - 12`: the session then runs each interface command on every port of the range (cli/src/session.js)
   "interface.range": (ctx, [names]) => { need(names.length, "That range has no interfaces"); for (const n of names) M.iface(ctx.model, n); ctx.s.iface = names[0]; ctx.s.range = names.length > 1 ? names : null; },
   "subif.dot1q": (ctx, [vid]) => {
@@ -287,6 +292,18 @@ export const HANDLERS = {
     need(v6 && Object.keys(v6.addresses.address).length, "This interface has no IPv6 address");
     v6.addresses.address = {};
   },
+  "ipv6.link-local": (ctx, [address]) => {
+    need(isLinkLocal6(address), `${address} is not a link-local address: those start with fe80:`);
+    const v6 = M.ipv6(curIface(ctx));
+    v6.config = {...v6.config, "openpacketrouter:link-local": intToIp6(ip6ToInt(address))};
+  },
+  "ipv6.no-link-local": (ctx, [address]) => {
+    const v6 = M.ipv6(curIface(ctx), false), set = v6?.config?.["openpacketrouter:link-local"];
+    need(set && ip6ToInt(set) === ip6ToInt(address), `${address} is not this interface's link-local address`);
+    delete v6.config["openpacketrouter:link-local"];
+  },
+  "ipv6.unicast-routing": () => {},   // routers forward IPv6 already; the line is taken as on real gear
+  "ipv6.no-unicast-routing": () => need(false, "This device always forwards IPv6 between its interfaces; that cannot be turned off here"),
   "ipv6.dad": ctx => { M.services(ctx.model).dad = true; },
   "ipv6.no-dad": ctx => { delete M.services(ctx.model).dad; },
   "ipv6.autoconfig": ctx => { const v6 = M.ipv6(curIface(ctx)); v6.config = {...v6.config, autoconfig: true}; },
@@ -407,6 +424,8 @@ export const HANDLERS = {
     if (mode === "passive") ifc["openpacketrouter:channel-mode"] = "passive"; else delete ifc["openpacketrouter:channel-mode"];
     const po = M.iface(ctx.model, id); po.config.type = "ieee8023adLag"; po.aggregation = {config: {"lag-type": "LACP"}};
     M.setLag(ifc, id);
+    const out = joinBundle(ctx.model, ifc.config.name, id);
+    return out ? {out} : undefined;
   },
   "lag.leave": ctx => {
     const ifc = curIface(ctx), id = M.lagOf(ifc); M.clearLag(ifc); delete ifc["openpacketrouter:channel-mode"];

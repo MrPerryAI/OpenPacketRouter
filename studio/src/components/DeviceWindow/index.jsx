@@ -31,7 +31,25 @@ function portsFor(S, n) {
     const state = S.shut.has(index) ? "admin" : S.cut.has(index) ? "cut" : n.kind === "switch" && (n.blocked || []).includes(name) ? "admin" : live === "disabled" ? "down" : live === "forwarding" || live === "up" ? "up" : "blocked";
     ports.set(name, {name, peer: link[1-side], index, state, media: mediaOf(n, name), cable: linkCable(link)});
   }));
+  for (const name of Object.keys(n.channels || {})) ports.delete(name);   // a port-channel is not a socket: it is listed under Port-channels
   return [...ports.values()];
+}
+/** A switch's port-channels: the settings set on the channel and what each member port is doing. */
+function Bundles({S, n}) {
+  const channels = Object.entries(n.channels || {});
+  if (!channels.length) return null;
+  const live = (currentState(S) || {})[n.name]?.channels || [];
+  return <div className="fp-details dw-bundles">
+    <h3>Port-channels</h3>
+    <dl>{channels.map(([name, c]) => {
+      const state = live.find(x => x.name === name);
+      const member = port => { const m = state?.members.find(x => x.port === port); return `${port} ${!m ? "" : m.suspended ? "suspended" : !m.up ? "down" : m.aggregated ? "bundled" : "not bundled"}`.trim(); };
+      return [<dt key={name}>{name}</dt>, <dd key={name+"-settings"}>
+        {vlanLabel(n.vlans?.[name])}{n.shutdown?.includes(name) ? ", shut down" : ""}{n.descriptions?.[name] ? `, ${n.descriptions[name]}` : ""}
+        <br />{c.ports.length ? c.ports.map(member).join(", ") : "no member ports"}
+      </dd>];
+    })}</dl>
+  </div>;
 }
 const MEDIA_TEXT = {copper: "Copper", fiber: "Fiber", serial: "Serial", wireless: "Wireless"};
 const SPEED = (s, bits) => bits ? (bits >= 1e6 ? `${bits / 1e6} Mbit/s` : `${bits / 1000} kbit/s`) + " (clock rate)" : s ? (s >= 1000 ? `${s / 1000} Gbit/s` : `${s} Mbit/s`) : "-";
@@ -81,6 +99,7 @@ function ModelPhysical({S, n}) {
     <ul className="fp-legend" aria-label="Port lights"><li><i className="led green"/>connected</li><li><i className="led amber"/>blocked (spanning tree)</li><li><i className="led red"/>err-disabled or wrong cable</li><li><i className="led off"/>notconnect (nothing plugged in, or unplugged)</li><li><i className="led admin"/>disabled (shut down)</li></ul>
     {n.model === "IP-PHONE" && <PhoneStatus S={S} n={n}/>}
     <PortDetails n={n} row={row}/>
+    <Bundles S={S} n={n}/>
   </>;
 }
 function Physical({n, ports, S}) {
@@ -94,7 +113,7 @@ function Physical({n, ports, S}) {
         <small className="dw-media" data-media={p.media}>{MEDIA_TEXT[p.media]}{p.cable ? " · " + (p.cable === "auto" ? "Auto cable" : cableInfo(p.cable).label + " cable") : ""}</small>
         {n.kind === "switch" && <small>{portVlan(vlan).trunk ? 'Trunk · '+(portVlan(vlan).allowedAll ? "all" : portVlan(vlan).list.join(", "))+(vlan.native ? ' · native '+vlan.native : '') : portVlan(vlan).dynamic ? vlanLabel(vlan) : 'Access · VLAN '+portVlan(vlan).access}</small>}</button>;
     })}{consoles.map(c => <div key={c.join()} className="dw-console-port" data-console={c.join(">")}><strong>console</strong><span className="dw-state up">up</span><code>{c[0] === n.name ? c[1] : c[0]}</code>
-      <small className="dw-media" data-media="console">Console cable · {c[0] === n.name ? "to" : "from"} {c[0] === n.name ? c[1] : c[0]}</small></div>)}</div>{!ports.length && !consoles.length && <p>No ports configured.</p>}</>;
+      <small className="dw-media" data-media="console">Console cable · {c[0] === n.name ? "to" : "from"} {c[0] === n.name ? c[1] : c[0]}</small></div>)}</div>{!ports.length && !consoles.length && <p>No ports configured.</p>}{n.kind === "switch" && <Bundles S={S} n={n}/>}</>;
 }
 // A new window starts centred-ish and steps down and right by its cascade slot (the store hands out the first free one), and is
 // clamped so the whole window starts inside the viewport.
