@@ -135,7 +135,7 @@ All devices may have these keys:
 
 | Key | Shape and meaning |
 |---|---|
-| `management` | Optional object with `banner` (one line), `aaa` (`{newModel: true, local: true}`: lines sign in with local accounts), `ntp` (`{servers: [IPv4 addresses]}`, up to four NTP servers the device asks; the selected server adjusts the UTC clock), `domainName`, `noDomainLookup: true`, `passwordEncryption: true`, `rsa` (modulus bits, 512–4096), `sshVersion: 2`, and `clock` (UTC, e.g. `2026-12-01T12:00:00Z`). |
+| `management` | Optional object with `banner` (one line), `aaa` (`{newModel: true, login: {default: ["tacacs+", "local"]}, enable, exec, console, acct}`: method lists; see "Logins checked by a server" below), `radius` and `tacacs` (`{servers: [{name, address, key, ...}], key, timeout, retransmit, source}`), `privileges` (`{name: 15}` for local accounts), `ntp` (`{servers: [IPv4 addresses]}`, up to four NTP servers the device asks; the selected server adjusts the UTC clock), `domainName`, `noDomainLookup: true`, `passwordEncryption: true`, `rsa` (modulus bits, 512–4096), `sshVersion: 2`, and `clock` (UTC, e.g. `2026-12-01T12:00:00Z`). |
 | `management.enable` | `{secret, password}`, with either or both fields. A secret is a lowercase 64-digit SHA-256 digest. The enable secret takes precedence. Password values in the spec are printable words. |
 | `management.users` | Map of local account names to `{secret}` or `{password}`. |
 | `management.console` | Line object with optional `password`, `login` (`password` or `local`), `execTimeout` in seconds, and `loggingSynchronous: true`. |
@@ -205,6 +205,10 @@ Use a server with model `WLC` for a wireless LAN controller. Set its IPv4 addres
 Use a host with model `LAP` for a lightweight access point. Set its IPv4 address on `Ethernet0`, either statically or with DHCP, and set `controller` to the WLC's IPv4 address. The same `range` and `pos` settings apply as on an AP. A joined LAP serves the controller's enabled WLANs on channel 6 with one BSSID per WLAN. It bridges each WLAN to its configured VLAN on Ethernet0. Leave VLAN unset for untagged traffic.
 
 A host with model `WPC` or `WLAPTOP` has a `Wlan0` interface. A generic host gains the interface when it has `wifi`. Set `wifi: {ssid, psk?}` to select a network or `wifi: {}` to leave the station unconfigured. Set `ifaces.Wlan0` to `"dhcp"` or a static address to use IPv4.
+
+### Logins checked by a server
+
+A method list is tried in order. The next method is used only when one cannot answer (no server replies, the key is wrong, or there is nothing to check against); a refusal is final. Without a `default` list, `aaa new-model` makes remote lines use local accounts and lets the console straight in. `management.console` and `management.vty` take `authList` and `execList` to name another list. A server device holds `services.radius` and `services.tacacs`, each `{clients: {address: key}, users: {name: password}, privilege: {name: 15}}`. RADIUS listens on UDP 1812 and 1813, TACACS+ on TCP 49.
 
 For WPA2-Enterprise, set `wlc.radius: {address, secret}` on the controller. Set `services.radius: {clients, users}` on the server. The clients map pairs each controller IPv4 address with its shared secret. The users map pairs usernames with their passwords. On a station, set `wifi: {ssid, enterprise: {username, password}}`. The controller uses UDP 1812 and must be able to reach the RADIUS server from its management interface. Use lab credentials in these fields. They are saved in the project.
 

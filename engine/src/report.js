@@ -9,6 +9,10 @@ export function describeResult(a, r) {
     const activity = a.stage === "probe" ? "connect" : "sign in";
     return `${a.protocol.toUpperCase()} ${activity} from ${a.src} to ${a.dst}: ${r.ok ? "ok" : r.error}`;
   }
+  if (a.do === "aaa") {
+    const what = a.kind === "stop" ? `Session end reported by ${a.src}` : a.kind === "enable" ? `Enable password check on ${a.src}` : `${a.line === "vty" ? "Remote" : "Console"} sign-in on ${a.src}`;
+    return `${what}: ${r.ok ? "ok" : r.reason}`;
+  }
   if (a.do === "wait") return `wait ${a.seconds} s (now ${+r.time.toFixed(3)} s)`;
   if (a.do === "macTable") return `MAC table of ${r.switch}: ` + (r.entries.map(e => `vlan ${e.vlan} ${e.mac} on ${e.port} (age ${e.age} s)`).join("; ") || "empty");
   if (a.do === "portSecurity") return `port security on ${r.switch}: ` + (r.ports.map(p => `${p.port} ${p.secured.length}/${p.max} secured, ${p.violations} violation(s), ${p.violation}${p.errdisabled ? ", err-disabled" : ""}`).join("; ") || "off");

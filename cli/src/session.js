@@ -18,7 +18,7 @@ import {syncBundles} from "./switchport.js";
 import {management} from "./management.js";
 import {copyRequest, copyQuestion, answerCopy} from "./file-operations.js";
 import {markBoot} from "./inventory.js";
-import {management as wire} from "./engine-modules.js";
+import {management as wire, aaaConfig} from "./engine-modules.js";
 import {TYPES, parseRange} from "./types.js";
 import {models, logbus as logmod} from "./engine-modules.js";
 
@@ -32,9 +32,9 @@ const joinName = words => {
 };
 
 export const PROMPTS = {user: ">", priv: "#", config: "(config)#", "config-if": "(config-if)#", "config-router": "(config-router)#", "config-ospf": "(config-router)#", "config-ripng": "(config-router)#", "config-ospf6": "(config-router)#", "config-bgp": "(config-router)#", "config-eigrp": "(config-router)#", "config-eigrp-named": "(config-router)#", "config-eigrp-af": "(config-router-af)#", "config-eigrp-afi": "(config-router-af-interface)#", "config-eigrp-topo": "(config-router-af-topology)#",
-  "config-vlan": "(config-vlan)#", "config-dhcp": "(config-dhcp)#", "config-acl6": "(config-ipv6-acl)#", "config-acl": "(config-acl)#", "config-arp-nacl": "(config-arp-nacl)#", "config-line": "(config-line)#"};
-const CONFIG_MODES = new Set(["config", "config-if", "config-router", "config-ospf", "config-ripng", "config-ospf6", "config-bgp", "config-eigrp", "config-eigrp-named", "config-eigrp-af", "config-eigrp-afi", "config-eigrp-topo", "config-vlan", "config-dhcp", "config-acl", "config-acl6", "config-arp-nacl", "config-line"]);
-const SELECTION = ["iface", "range", "pool", "vlan", "router", "acl", "acl6", "arpAcl", "line", "eigrpIf"];
+  "config-vlan": "(config-vlan)#", "config-dhcp": "(config-dhcp)#", "config-acl6": "(config-ipv6-acl)#", "config-acl": "(config-acl)#", "config-arp-nacl": "(config-arp-nacl)#", "config-line": "(config-line)#", "config-radius": "(config-radius-server)#", "config-tacacs": "(config-server-tacacs)#"};
+const CONFIG_MODES = new Set(["config", "config-if", "config-router", "config-ospf", "config-ripng", "config-ospf6", "config-bgp", "config-eigrp", "config-eigrp-named", "config-eigrp-af", "config-eigrp-afi", "config-eigrp-topo", "config-vlan", "config-dhcp", "config-acl", "config-acl6", "config-arp-nacl", "config-line", "config-radius", "config-tacacs"]);
+const SELECTION = ["iface", "range", "pool", "vlan", "router", "acl", "acl6", "arpAcl", "line", "eigrpIf", "aaaServer"];
 const PIPE_HELP = [
   ["json", "Format the original data as JSON"],
   ["include", "Keep lines matching a regular expression"],
@@ -132,7 +132,26 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   const banners = m => [m.banner, m.loginBanner].filter(Boolean).join("\n");
   const greeting = banners(initialSettings);
   backend.initClock?.(device, initialSettings.clock);
-  const line = () => { const m = settings(), raw = m[s.lineType]; return m.aaa?.local && raw ? {...raw, login: "local"} : raw; };   // aaa authentication login default local
+  // Under aaa new-model the method list decides how a line signs in, whatever `login` says.
+  const line = () => { const m = settings(), raw = m[s.lineType]; return m.aaa?.newModel ? {...raw, login: "aaa"} : raw; };
+  /** Have the device itself check a login or `enable` (it may ask a server); the password travels in the action in its saved form. */
+  const deviceCheck = (kind, username, password) => {
+    if (!backend.run) return {ok: false, reason: "no method answered"};
+    try { return backend.run(s.device, {do: "aaa", kind, line: s.lineType, username: username ?? "", sealed: wire.obscurePassword(password)}); }
+    catch (e) { return {ok: false, reason: e.message}; }
+  };
+  const accounting = () => !!settings().aaa?.acct;
+  /** The start of a signed-in session: its level, and whether its end has to be reported to the accounting server. */
+  const signedIn = (result, username) => {
+    s.username = username || null;
+    if (result.level === 15) s.mode = "priv";
+    s.accounted = accounting();
+  };
+  const signedOut = frame => {
+    if (!frame.accounted || !backend.run || !backend.kind(frame.device)) return;
+    frame.accounted = false;
+    try { backend.run(frame.device, {do: "aaa", kind: "stop", line: frame.lineType, username: frame.username ?? ""}); } catch { /* the network cannot run: nothing to report */ }
+  };
   const clearSelection = () => { for (const key of SELECTION) s[key] = null; };
   const trimHistory = () => s.history.splice(0, Math.max(0, s.history.length - s.terminal.historySize));
   /** Leaving configuration mode after changing something says so on the device's own log, as real gear does. */
@@ -180,7 +199,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     return () => { unlisten?.(); unlisten = null; notify = null; };
   };
   const close = () => {
-    for (let current = s; current; current = current.parent) registry.delete(current);
+    for (let current = s; current; current = current.parent) { signedOut(current); registry.delete(current); }
     closed = true; running = null;
     unlisten?.(); unlisten = null;
   };
@@ -191,6 +210,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   }
   const disconnect = () => {
     if (!s.parent) { close(); return "Session closed."; }
+    signedOut(s);
     registry.delete(s);
     const name = s.device;
     s = s.parent;
@@ -209,7 +229,12 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   const startConsole = enforce => {
     const cfg = line();
     s.auth = null;
-    if (enforce && (cfg?.login === "local" || (cfg?.login === "password" && cfg.password))) {
+    if (enforce && cfg?.login === "aaa") {
+      const m = settings(), prompt = aaaConfig.loginPrompt(m, s.lineType);
+      if (prompt !== "none") { s.auth = {type: "console", login: "aaa", step: prompt, tries: 0}; return; }
+      registry.add(s);
+      if (m.aaa.acct || (m.aaa.exec && m.aaa.console)) { const result = deviceCheck("login", "", ""); if (result.ok) signedIn(result, ""); }
+    } else if (enforce && (cfg?.login === "local" || (cfg?.login === "password" && cfg.password))) {
       s.auth = {type: "console", login: cfg.login, step: cfg.login === "local" ? "username" : "password", tries: 0};
     } else registry.add(s);
   };
@@ -310,6 +335,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       return {};
     },
     "session.enable": () => {
+      if (settings().aaa?.enable) { s.auth = {type: "enable", aaa: true, step: "password", tries: 0}; return {}; }
       const credential = settings().enable;
       if (!credential) { s.mode = "priv"; return {}; }
       s.auth = {type: "enable", step: "password", tries: 0};
@@ -365,8 +391,10 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       const result = backend.run(s.device, {do: "management", stage: "probe", protocol, dst});
       if (!result.ok) return {out: `% ${protocol.toUpperCase()} connection failed: ${result.error}.`, changed: "actions"};
       const step = protocol === "telnet" && result.login === "local" ? "username" : "password";
-      s.auth = {type: "remote", protocol, dst, step, username, tries: 0, login: result.login};
-      return {changed: "actions"};
+      s.auth = {type: "remote", protocol, dst, step, username, tries: 0, login: result.login, aaa: result.aaa};
+      if (result.login !== "none") return {changed: "actions"};
+      const opened = remoteSignIn("");   // the device asks nothing
+      return {out: opened.output, changed: "actions"};
     },
     // debug output (teaching model): the live network's own trace of one subsystem goes to this device's console while the switch is on
     "session.debug": (values, flag) => {
@@ -601,26 +629,31 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       return {output: "", changed: null};
     }
     const digest = wire.credentialDigest(raw);
-    let accepted = false, changed = null;
+    let accepted = false, changed = null, denied = "Credentials did not match.";
     if (auth.type === "remote") {
-      const {dst, protocol, username} = auth;
-      if (/^[ -~]{0,128}$/.test(raw) && (username === undefined || TYPES.word.test(username))) {
-        const credentials = protocol === "ssh" ? {digest, length: raw.length} : {password: raw};
-        const result = backend.run(s.device, {do: "management", stage: "authenticate", protocol, dst, ...(username === undefined ? {} : {username}), ...credentials});
-        changed = "actions";
-        if (result.ok) {
-          s.auth = null;
-          s = frame(result.device, "user", "vty", s);
-          s.username = username;
-          backend.initClock?.(s.device, settings().clock);
-          registry.add(s);
-          return {output: [`Connected to ${s.device}.`, banners(settings())].filter(Boolean).join("\n"), changed};
-        }
+      const opened = remoteSignIn(raw);
+      if (opened.ok) return {output: opened.output, changed: "actions"};
+      changed = opened.changed;
+      if (opened.error === "not authorized") denied = "You are not authorized to start a command line.";
+    } else if (auth.type === "enable" && auth.aaa) {
+      const result = deviceCheck("enable", s.username, raw);
+      accepted = result.ok;
+      changed = "actions";
+    } else if (auth.login === "aaa") {
+      const result = deviceCheck("login", auth.username, raw);
+      changed = "actions";
+      if (result.ok) {
+        s.auth = null;
+        registry.add(s);
+        signedIn(result, auth.username);
+        return {output: "", changed};
       }
+      if (result.reason === "not authorized") denied = "You are not authorized to start a command line.";
     } else {
       const m = settings();
       const credential = auth.type === "enable" ? m.enable : wire.lineCredential(m, m.console, auth.username);
       accepted = wire.matchesCredential(credential, digest);
+      if (accepted && auth.type === "console" && auth.login === "local" && m.privileges?.[auth.username] === 15) s.mode = "priv";
     }
     if (accepted) {
       s.auth = null;
@@ -633,8 +666,26 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       if (auth.type === "console") close();
       return {output: "% Sign-in stopped after three incorrect attempts.", changed};
     }
-    if (auth.login === "local" && auth.protocol !== "ssh") auth.step = "username";
-    return {output: "% Credentials did not match. Try again.", changed};
+    if ((auth.login === "local" || auth.login === "aaa") && auth.protocol !== "ssh" && auth.type !== "enable") auth.step = auth.login === "aaa" ? aaaStep(auth) : "username";
+    return {output: `% ${denied} Try again.`, changed};
+  }
+
+  const aaaStep = auth => auth.type === "remote" ? (auth.first ?? "username") : aaaConfig.loginPrompt(settings(), s.lineType);
+
+  /** Send what was typed to the device being signed in to; on success the session moves there. */
+  function remoteSignIn(raw) {
+    const auth = s.auth, {dst, protocol, username} = auth;
+    if (!/^[ -~]{0,128}$/.test(raw) || (username !== undefined && !TYPES.word.test(username))) return {ok: false, changed: null};
+    // SSH hides what is typed; a device that asks a server gets the password in its saved form, one with local accounts only its digest.
+    const credentials = protocol !== "ssh" ? {password: raw} : auth.aaa ? {sealed: wire.obscurePassword(raw), length: raw.length} : {digest: wire.credentialDigest(raw), length: raw.length};
+    const result = backend.run(s.device, {do: "management", stage: "authenticate", protocol, dst, ...(username === undefined ? {} : {username}), ...credentials});
+    if (!result.ok) return {ok: false, changed: "actions", error: result.error};
+    s.auth = null;
+    s = frame(result.device, "user", "vty", s);
+    backend.initClock?.(s.device, settings().clock);
+    registry.add(s);
+    signedIn(result, username);
+    return {ok: true, output: [`Connected to ${s.device}.`, banners(settings())].filter(Boolean).join("\n")};
   }
 
   /** Run one line. After it, anything the backend did on its own (rebuilt the simulated network) is added to the output as a note. */
@@ -686,7 +737,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       }
     }
     const full = r.live?.filter(x => isComplete(x, words)) || [];
-    const credential = /^(management\.credential(?:$|:)|application\.account:|tools\.ftp:|tools\.mail-receive$)/.test(full[0]?.c.handler ?? "");
+    const credential = /^(management\.credential(?:$|:)|aaa\.key(?:$|:)|application\.account:|tools\.ftp:|tools\.mail-receive$)/.test(full[0]?.c.handler ?? "");
     if (!configurationFile && text.endsWith("?") && !filterPatternStarted(text.slice(0, -1)) && !credential && !(isTail && full.length) && (!rawTail || /\s\?$/.test(text))) return {output: help(text), changed: null};
     if (!credential && !/^startup-config\s/i.test(text)) { s.history.push(text); trimHistory(); }
     if (offset && full.length && ["session.configure", "session.exit", "session.disable"].includes(full[0].c.handler))

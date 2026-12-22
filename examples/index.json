@@ -527,6 +527,21 @@
    "project": "net-13-port-mirroring/net-13-port-mirroring.opr"
   },
   {
+   "id": "net-14-server-logins",
+   "name": "Check router logins on a server",
+   "about": "Sign in to a router over SSH with an account kept on a server, unplug the server and sign in with the local account, then compare RADIUS and TACACS+ frames.",
+   "group": "NET: Authentication servers",
+   "tasks": [
+    "authentication",
+    "access-security",
+    "remote-management"
+   ],
+   "spec": "net-14-server-logins/spec.json",
+   "actions": "net-14-server-logins/actions.json",
+   "readme": "net-14-server-logins/README.md",
+   "project": "net-14-server-logins/net-14-server-logins.opr"
+  },
+  {
    "id": "srwe-01-switch-basics",
    "name": "Set up a switch for remote management",
    "about": "Configure switch ports and verify that the switch answers a PC on another subnet.",

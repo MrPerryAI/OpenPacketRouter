@@ -84,7 +84,13 @@
             }},
             "radius": {"type": "object", "required": ["clients", "users"], "additionalProperties": false, "properties": {
               "clients": {"type": "object", "propertyNames": {"$ref": "#/$defs/ipv4"}, "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 253}},
-              "users": {"type": "object", "propertyNames": {"minLength": 1, "maxLength": 253}, "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 128}}
+              "users": {"type": "object", "propertyNames": {"minLength": 1, "maxLength": 253}, "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 128}},
+              "privilege": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0, "maximum": 15}}
+            }},
+            "tacacs": {"type": "object", "required": ["clients", "users"], "additionalProperties": false, "properties": {
+              "clients": {"type": "object", "propertyNames": {"$ref": "#/$defs/ipv4"}, "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 253}},
+              "users": {"type": "object", "propertyNames": {"minLength": 1, "maxLength": 253}, "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 128}},
+              "privilege": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0, "maximum": 15}}
             }},
             "syslog": {"type": "boolean", "description": "true: a UDP 514 log receiver that stores every message"},
             "dhcpRelayTrustAll": {"const": true, "description": "a router (DHCP server or relay) accepts client DHCP messages that carry option 82 with giaddr 0.0.0.0, as a snooping switch's insertion gives; without it they are dropped (teaching model, CLI `ip dhcp relay information trust-all`)"},
@@ -176,10 +182,18 @@
       "type": "object", "additionalProperties": false, "minProperties": 1,
       "properties": {"password": {"type": "string", "pattern": "^[!-~]{1,128}$"}, "secret": {"type": "string", "pattern": "^[a-f0-9]{64}$"}}
     },
+    "loginMethods": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"enum": ["radius", "tacacs+", "local", "enable", "line", "none"]}},
+    "aaaServers": {"type": "object", "additionalProperties": false, "properties": {
+      "key": {"type": "string", "pattern": "^[!-~]{1,128}$"}, "timeout": {"type": "integer", "minimum": 1, "maximum": 1000}, "retransmit": {"type": "integer", "minimum": 0, "maximum": 100}, "source": {"type": "string"},
+      "servers": {"type": "array", "maxItems": 8, "items": {"type": "object", "additionalProperties": false, "required": ["name"], "properties": {
+        "name": {"type": "string"}, "address": {"type": "string", "pattern": "^(\\d{1,3}\\.){3}\\d{1,3}$"}, "key": {"type": "string", "pattern": "^[!-~]{1,128}$"},
+        "port": {"type": "integer", "minimum": 1, "maximum": 65535}, "authPort": {"type": "integer", "minimum": 1, "maximum": 65535}, "acctPort": {"type": "integer", "minimum": 1, "maximum": 65535},
+        "timeout": {"type": "integer", "minimum": 1, "maximum": 1000}, "retransmit": {"type": "integer", "minimum": 0, "maximum": 100}, "oneLine": {"const": true}}}}}},
     "managementLine": {
       "type": "object", "properties": {
         "password": {"$ref": "#/$defs/credential/properties/password"},
         "login": {"enum": ["password", "local"]},
+        "authList": {"type": "string"}, "execList": {"type": "string"},
         "execTimeout": {"type": "integer", "minimum": 0, "maximum": 2147519},
         "loggingSynchronous": {"const": true}
       }
@@ -193,7 +207,14 @@
         "rsa": {"type": "integer", "minimum": 512, "maximum": 4096}, "sshVersion": {"const": 2},
         "enable": {"$ref": "#/$defs/credential"},
         "users": {"type": "object", "propertyNames": {"pattern": "^[A-Za-z][\\w.-]*$"}, "additionalProperties": {"allOf": [{"$ref": "#/$defs/credential"}, {"maxProperties": 1}]}},
-        "aaa": {"type": "object", "additionalProperties": false, "required": ["newModel"], "description": "Routers and switches: aaa new-model, with local accounts for every line sign-in when local is true (teaching model).", "properties": {"newModel": {"const": true}, "local": {"const": true}}},
+        "aaa": {"type": "object", "additionalProperties": false, "required": ["newModel"], "description": "Routers and switches: aaa new-model and its method lists. A list is tried in order; the next method is used only when one cannot answer. local is the older spelling of login.default [\"local\"].",
+          "properties": {"newModel": {"const": true}, "local": {"const": true},
+            "login": {"type": "object", "additionalProperties": {"$ref": "#/$defs/loginMethods"}}, "enable": {"$ref": "#/$defs/loginMethods"}, "console": {"const": true},
+            "exec": {"type": "object", "additionalProperties": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"enum": ["radius", "tacacs+", "local", "if-authenticated", "none"]}}},
+            "acct": {"type": "object", "additionalProperties": false, "properties": {"default": {"type": "object", "additionalProperties": false, "required": ["when", "methods"],
+              "properties": {"when": {"enum": ["start-stop", "stop-only"]}, "methods": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"enum": ["radius", "tacacs+"]}}}}}}}},
+        "radius": {"$ref": "#/$defs/aaaServers"}, "tacacs": {"$ref": "#/$defs/aaaServers"},
+        "privileges": {"type": "object", "description": "Privilege level of a local account.", "additionalProperties": {"type": "integer", "minimum": 0, "maximum": 15}},
         "ntp": {"type": "object", "additionalProperties": false, "description": "Routers and switches: follow these NTP servers (teaching model: the first answer synchronizes the device at the server's stratum plus one).",
           "required": ["servers"], "properties": {"servers": {"type": "array", "minItems": 1, "maxItems": 4, "uniqueItems": true, "items": {"type": "string", "pattern": "^(\\d{1,3}\\.){3}\\d{1,3}$"}}}},
         "logging": {"type": "object", "additionalProperties": false, "description": "Routers and switches: event messages (teaching model). Defaults when a key is absent: console level 7 (debugging), buffered 4096 bytes at level 7, timestamps uptime, trap level 6, no hosts.",

@@ -178,7 +178,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     for (const [dst, via, distance, out] of n.routes || []) addRoute(dst, via, distance, out);
     if (n.gw) addRoute("0.0.0.0/0", n.gw);
     const sv = n.services || {}, out = M.services(m);
-    for (const key of ["radius", "tftp", "ftp", "mail"]) if (sv[key]) out[key] = clone(sv[key]);
+    for (const key of ["radius", "tacacs", "tftp", "ftp", "mail"]) if (sv[key]) out[key] = clone(sv[key]);
     if (sv.dns) out.dns = {enabled: true, hosts: {...sv.dns}};
     if (sv.dhcpExcluded) out.dhcpExcluded = clone(sv.dhcpExcluded);
     if (sv.dhcpRelayTrustAll) out.dhcpRelayTrustAll = true;
@@ -482,7 +482,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     if (s.tcp) svc.tcp = {...s.tcp};
     if (s.http) svc.http = {...s.http};
     if (s.ntp) svc.ntp = s.ntp;
-    for (const key of ["radius", "tftp", "ftp", "mail"]) if (s[key]) svc[key] = clone(s[key]);
+    for (const key of ["radius", "tacacs", "tftp", "ftp", "mail"]) if (s[key]) svc[key] = clone(s[key]);
     if (s.syslog) svc.syslog = true;
     if (s.lldp) n.lldp = {...s.lldp};
     if (s.hsrp?.some(g => g.ip)) n.hsrp = s.hsrp.filter(g => g.ip).map(g => { const {version: v, ...rest} = g; const ver = s.hsrpVersion?.[g.iface]; return {...rest, ...(ver === 2 ? {version: 2} : {}), ...(g.track ? {track: g.track.map(t => ({...t}))} : {})}; });

@@ -49,6 +49,8 @@ export const UNDO_HANDLERS = {
   "undo.user": ({model}, [name]) => {
     const u = mgmt(model)?.users; need(u && Object.hasOwn(u, name), `There is no local user ${name}`);
     delete u[name]; if (!Object.keys(u).length) delete mgmt(model).users;
+    const levels = mgmt(model).privileges;
+    if (levels) { delete levels[name]; if (!Object.keys(levels).length) delete mgmt(model).privileges; }
   },
   // Removing the domain name also drops the SSH key that was bound to it: a key made for host.domain is no longer valid without it.
   "undo.domain": ({model}) => { const m = management(model); need(m.domainName, "No domain name is set"); delete m.domainName; delete m.rsa; },

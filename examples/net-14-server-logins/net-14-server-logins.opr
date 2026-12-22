@@ -1,0 +1,64 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Check router logins on a server",
+    "about": "Sign in to a router over SSH with an account kept on a server, unplug the server and sign in with the local account, then compare RADIUS and TACACS+ frames.",
+    "nodes": [
+      {
+        "name": "SW1",
+        "kind": "switch",
+        "model": "S8"
+      },
+      {
+        "name": "R1",
+        "kind": "router",
+        "model": "R2"
+      },
+      {
+        "name": "SRV",
+        "kind": "server",
+        "model": "SERVER"
+      },
+      {
+        "name": "ADMIN",
+        "kind": "host",
+        "model": "PC"
+      }
+    ],
+    "links": [
+      [
+        "R1:GigabitEthernet0/0",
+        "SW1:FastEthernet0/1"
+      ],
+      [
+        "SRV:GigabitEthernet0",
+        "SW1:FastEthernet0/2"
+      ],
+      [
+        "ADMIN:FastEthernet0",
+        "SW1:FastEthernet0/3"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "SW1": {
+      "x": 450,
+      "y": 245
+    },
+    "R1": {
+      "x": 450,
+      "y": 429
+    },
+    "SRV": {
+      "x": 624,
+      "y": 131
+    },
+    "ADMIN": {
+      "x": 276,
+      "y": 131
+    }
+  }
+}

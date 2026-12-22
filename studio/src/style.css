@@ -10,7 +10,7 @@
   --opr-switch: #e0eaff; --opr-router: #fef0c7; --opr-host: #f2f4f7; --opr-server: #dcfae6;
   --opr-console-bg: #0c111d; --opr-console-bar: #1d2939; --opr-console-ink: #e4e7ec;
   --pkt-arp: #d97706; --pkt-icmp: #2563eb; --pkt-tcp: #059669; --pkt-udp: #7c3aed; --pkt-dhcp: #db2777; --pkt-dhcp6: #a91b62; --pkt-dns: #0891b2; --pkt-ntp: #0e7490; --pkt-syslog: #a16207; --pkt-tftp: #41636e;
-  --pkt-ap-join: #0e7490; --pkt-radius: #216079;
+  --pkt-ap-join: #0e7490; --pkt-radius: #216079; --pkt-tacacs: #8a3b12;
   --pkt-802-11: #0e7490;
   --pkt-http: #15803d; --pkt-bpdu: #64748b; --pkt-lacp: #0d9488; --pkt-rip: #b45309; --pkt-ripng: #92400e; --pkt-ospf: #4f46e5; --pkt-ospf6: #4338ca; --pkt-bgp: #7e22ce; --pkt-eigrp: #0f766e; --pkt-lldp: #65a30d; --pkt-cdp: #0e7490; --pkt-dtp: #a21caf;
   --pkt-icmp6: #1d4ed8; --pkt-ndp: #c2410c; --pkt-ra: #be123c; --pkt-vrrp: #be185d; --pkt-hsrp: #0369a1;
@@ -819,6 +819,7 @@ html { scroll-padding-bottom: 7.5rem; }   /* a focused control is never hidden b
 .home-setup h3 { margin: 12px 0 0; }
 .home-setup h3:first-child { margin-top: 0; }
 .home-setup label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.dw-window .dw-form label.dw-check { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; min-height: 34px; } .dw-window .dw-form label.dw-check input { width: auto; margin: 0; }
 .home-setup label.check { flex-direction: row; align-items: center; justify-content: flex-start; gap: 6px; }
 .home-setup label.check input { width: auto; flex: none; margin: 0; }
 .home-setup input:not([type="checkbox"]), .home-setup select { width: 100%; box-sizing: border-box; }

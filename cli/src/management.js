@@ -1,6 +1,7 @@
 // Model edits and replayable output for the device-management commands.
 import {management as wire, spec as format, logbus as bus} from "./engine-modules.js";
 import {clone} from "./model.js";
+import {aaaLines, hideKeys} from "./aaa.js";
 
 const {credentialDigest, defaultHostname, encodeText, decodeText, obscurePassword, revealPassword, sshReady} = wire;
 export const management = model => model["openpacketrouter:management"] || {};
@@ -79,8 +80,6 @@ export const MANAGEMENT_HANDLERS = {
   },
   "management.ssh": ({model}) => { ensure(model).sshVersion = 2; },
   "aaa.new-model": ({model}) => { ensure(model).aaa ||= {newModel: true}; },
-  "aaa.local": ({model}) => { const a = ensure(model).aaa; if (!a) throw new Error("Turn on aaa new-model first."); a.local = true; },
-  "aaa.local-off": ({model}) => { const a = ensure(model).aaa; if (a) delete a.local; },
   "aaa.off": ({model}) => { delete ensure(model).aaa; },
   "management.credential": (ctx, values, param) => {
     const [where, kind, encoded] = param.split(":");
@@ -158,7 +157,7 @@ export function managementLines(model) {
   if (m.domainName) out.push(`ip domain-name ${m.domainName}`);
   if (m.rsa) out.push(`crypto key generate rsa modulus ${m.rsa}`);
   if (m.sshVersion) out.push(`ip ssh version ${m.sshVersion}`);
-  if (m.aaa) out.push("aaa new-model", ...(m.aaa.local ? ["aaa authentication login default local"] : []));
+  out.push(...aaaLines(m, password));
   if (m.clock) out.push(clockCommand(m.clock));
   out.push(...loggingLines(m.logging));
   for (const h of m.ntp?.servers || []) out.push(`ntp server ${h}`);
@@ -166,7 +165,10 @@ export function managementLines(model) {
   if (m.enable?.secret) out.push(`enable secret digest ${m.enable.secret}`);
   if (m.enable?.password) out.push(`enable password ${password(m.enable.password)}`);
   for (const [name, user] of Object.entries(m.users || {}))
-    out.push(user.secret ? `username ${name} secret digest ${user.secret}` : `username ${name} password ${password(user.password)}`);
+  {
+    const level = m.privileges?.[name] !== undefined ? ` privilege ${m.privileges[name]}` : "";
+    out.push(user.secret ? `username ${name}${level} secret digest ${user.secret}` : `username ${name}${level} password ${password(user.password)}`);
+  }
   if (out.length) out.push("!");
   return out;
 }
@@ -177,6 +179,8 @@ export function managementLineSections(model) {
     out.push(`line ${name}`);
     if (line.password) out.push(` password ${m.passwordEncryption ? `7 ${obscurePassword(line.password)}` : line.password}`);
     if (line.login) out.push(line.login === "local" ? " login local" : " login");
+    if (line.authList) out.push(` login authentication ${line.authList}`);
+    if (line.execList) out.push(` authorization exec ${line.execList}`);
     if (line.execTimeout !== undefined) out.push(` exec-timeout ${Math.floor(line.execTimeout / 60)} ${line.execTimeout % 60}`);
     if (line.loggingSynchronous) out.push(" logging synchronous");
     if (line.transport) out.push(` transport input ${line.transport}`);
@@ -191,6 +195,7 @@ export function publicConfig(model) {
     if (!m || (!m.passwordEncryption && !force)) return;
     for (const entry of [m.enable, m.console, m.vty, ...Object.values(m.users || {})])
       if (entry?.password) entry.password = `7 ${obscurePassword(entry.password)}`;
+    hideKeys(m, key => `7 ${obscurePassword(key)}`);
   }
   obscure(out["openpacketrouter:management"]);
   obscure(out[startupKey]?.node?.management, management(out).passwordEncryption);

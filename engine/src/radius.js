@@ -3,7 +3,8 @@ import {equal, md5, md5Hmac, nonce} from "./wireless-crypto.js";
 import {bytes, textBytes} from "./wireless-frames.js";
 
 export const RADIUS_PORT = 1812;
-const labels = {1: "Access-Request", 2: "Access-Accept", 3: "Access-Reject"};
+export const RADIUS_ACCT_PORT = 1813;
+const labels = {1: "Access-Request", 2: "Access-Accept", 3: "Access-Reject", 4: "Accounting-Request", 5: "Accounting-Response"};
 const attribute = (type, value) => bytes([type, value.length + 2], value);
 const toWire = data => String.fromCharCode(...data);
 const decodeText = new TextDecoder();
@@ -29,7 +30,8 @@ export function describeRadius(wire) {
   const packet = parse(wire);
   if (!packet) return null;
   const username = packet.attributes.get(1)?.value;
-  return {message: labels[packet.code], id: packet.id, ...(username ? {username: decodeText.decode(username)} : {})};
+  const status = {1: "Start", 2: "Stop"}[packet.attributes.get(40)?.value[3]];
+  return {message: labels[packet.code], id: packet.id, ...(username ? {username: decodeText.decode(username)} : {}), ...(status ? {status} : {})};
 }
 
 function makePacket(code, id, authenticator, attributes, secret) {
@@ -61,14 +63,14 @@ function passwordBlocks(input, key, authenticator, encrypt) {
   return out;
 }
 
-export function radiusRequest({username, password, id, nasAddress, secret, authenticator}) {
+export function radiusRequest({username, password, id, nasAddress, secret, authenticator, portType = 19}) {
   const key = textBytes(secret);
   const plain = textBytes(password);
   const padded = new Uint8Array(Math.max(16, Math.ceil(plain.length / 16) * 16));
   padded.set(plain);
   const encrypted = passwordBlocks(padded, key, authenticator, true);
   return makePacket(1, id, authenticator, bytes(attribute(1, textBytes(username)), attribute(2, encrypted),
-    attribute(4, nasAddress.split(".").map(Number)), attribute(61, [0, 0, 0, 19])), key);
+    attribute(4, nasAddress.split(".").map(Number)), attribute(61, [0, 0, 0, portType])), key);
 }
 
 export function radiusReply(config, source, wire) {
@@ -84,16 +86,48 @@ export function radiusReply(config, source, wire) {
   let end = plain.length;
   while (end && plain[end - 1] === 0) end--;
   const accept = Object.hasOwn(config.users, name) && equal(plain.subarray(0, end), textBytes(config.users[name]));
-  return makePacket(accept ? 2 : 3, request.id, request.authenticator, [], key);
+  const admin = accept && config.privilege?.[name] === 15;   // Service-Type 6, Administrative (RFC 2865 5.6)
+  return makePacket(accept ? 2 : 3, request.id, request.authenticator, admin ? attribute(6, [0, 0, 0, 6]) : [], key);
 }
 
 export function radiusResult(wire, id, authenticator, secret) {
   const reply = parse(wire);
-  if (!reply || reply.code === 1 || reply.id !== id) return null;
+  if (!reply || (reply.code !== 2 && reply.code !== 3) || reply.id !== id) return null;
   const key = textBytes(secret);
   const expected = md5(bytes(reply.data.subarray(0, 4), authenticator, reply.data.subarray(20), key));
   if (!equal(reply.authenticator, expected) || !validMessage(reply, key, authenticator)) return null;
   return reply.code === 2;
+}
+
+/** Service-Type Administrative in an accepted reply that already passed radiusResult. */
+export const radiusAdmin = wire => parse(wire)?.attributes.get(6)?.value[3] === 6;
+
+// Accounting (RFC 2866): the request authenticator is an MD5 over the packet with sixteen zero octets, then the secret.
+const zeros = () => new Uint8Array(16);
+function accountingPacket(code, id, authenticator, attributes, key) {
+  const size = 20 + attributes.length;
+  const packet = bytes([code, id, size >>> 8, size & 255], authenticator, attributes);
+  packet.set(md5(bytes(packet, key)), 4);
+  return toWire(packet);
+}
+export function accountingRequest({username, id, nasAddress, secret, status, session}) {
+  return accountingPacket(4, id, zeros(), bytes(attribute(40, [0, 0, 0, status === "start" ? 1 : 2]), attribute(1, textBytes(username)),
+    attribute(4, nasAddress.split(".").map(Number)), attribute(44, textBytes(session))), textBytes(secret));
+}
+const sealed = (packet, seed, key) => equal(packet.authenticator, md5(bytes(packet.data.subarray(0, 4), seed, packet.data.subarray(20), key)));
+/** The server's side: {reply, user, action} for a request from a known client with the right secret, else undefined (no answer). */
+export function radiusAccounting(config, source, wire) {
+  if (!Object.hasOwn(config.clients, source)) return;
+  const request = parse(wire), key = textBytes(config.clients[source]);
+  if (request?.code !== 4 || !sealed(request, zeros(), key)) return;
+  const action = {1: "start", 2: "stop"}[request.attributes.get(40)?.value[3]];
+  if (!action) return;
+  return {reply: accountingPacket(5, request.id, request.authenticator, new Uint8Array(0), key),
+    user: decodeText.decode(request.attributes.get(1)?.value ?? new Uint8Array(0)), action};
+}
+export function accountingResult(wire, request, secret) {
+  const reply = parse(wire), sent = parse(request);
+  return !!reply && reply.code === 5 && reply.id === sent.id && sealed(reply, sent.authenticator, textBytes(secret));
 }
 
 export function authenticateRadius(node, {address, secret}, credentials, done) {

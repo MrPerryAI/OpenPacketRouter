@@ -37,7 +37,7 @@ const KEEP_STATE = 1500;          // only the newest frames keep their device ta
 const clone = o => JSON.parse(JSON.stringify(o));
 
 /** One line for an action that has not ended yet. */
-const describePending = a => a.do === "wait" ? `wait ${a.seconds} s (in progress)` : `${a.do} ${a.src} → ${a.dst}${a.port ? ":" + a.port : ""}: in flight`;
+const describePending = a => a.do === "aaa" ? `sign-in check on ${a.src}: in progress` : a.do === "wait" ? `wait ${a.seconds} s (in progress)` : `${a.do} ${a.src} → ${a.dst}${a.port ? ":" + a.port : ""}: in flight`;
 
 export class Live {
   /** opts: onChange() after anything the page should redraw; manual: never start the wall-clock driver (tests); ring: frames kept. */

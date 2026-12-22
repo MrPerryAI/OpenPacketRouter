@@ -2,6 +2,7 @@
 // Every field shown comes from the frame object; the only derived things are labels (EtherType of the frame type, the name of an
 // ICMP type or TCP flag set, broadcast/multicast of a destination MAC), each marked as such by being plain captions.
 import {describeRadius} from "../../engine/src/radius.js";
+import {describeTacacs} from "../../engine/src/tacacs.js";
 import {decodeApJoin, apJoinLabel} from "../../engine/src/ap-join.js";
 import {decodeTftp} from "../../engine/src/tftp.js";
 import {dhcp6MessageName, frameKind, frameJsonValue, ospf6Name} from "./sim.js";
@@ -90,7 +91,8 @@ export function decodeStep(st, spec) {
         out.push({layer: 7, id: "l7", title: "Application · AP join", rows});
       } else if (kind === "radius") {
         const packet = describeRadius(pl.radius);
-        const rows = packet ? rowsOf({"Message": packet.message, "Identifier": packet.id, "Username": packet.username}) : [["Message", "Malformed"]];
+        const rows = packet ? rowsOf({"Message": packet.message, "Identifier": packet.id, "Username": packet.username, "Session": packet.status,
+          ...(packet.message === "Access-Request" ? {"Password": "hidden with the shared secret"} : {})}) : [["Message", "Malformed"]];
         out.push({layer: 7, id: "l7", title: "Application · RADIUS", rows});
       } else if (kind === "tftp") {
         const packet = decodeTftp(pl.tftp);
@@ -112,7 +114,11 @@ export function decodeStep(st, spec) {
       else if (pl && pl.dhcp !== undefined) out.push({layer: 7, id: "l7", title: "Application · DHCP", rows: [["Message type", String(pl.dhcp)], ...rowsOf(pl, ["dhcp"])]});
       else out.push({layer: 7, id: "l7", title: `Application · ${name}`, rows: rowsOf(pl)}); }
     else if (ip.tcp && ip.tcp.data !== undefined) { const d = ip.tcp.data;
-      if (kind === "bgp") out.push({layer: 7, id: "l7", title: `Application · BGP ${d.bgp.type.toUpperCase()}`, rows: rowsOf(d.bgp)});
+      if (kind === "tacacs") {
+        const t = describeTacacs(d);
+        out.push({layer: 7, id: "l7", title: "Application · TACACS+", rows: rowsOf({"Packet": t.type, "Sequence": t.sequence, "Session ID": t.session,
+          "Body": `${t.bodyBytes} bytes, encrypted with the shared key`})});
+      } else if (kind === "bgp") out.push({layer: 7, id: "l7", title: `Application · BGP ${d.bgp.type.toUpperCase()}`, rows: rowsOf(d.bgp)});
       else if (typeof d === "string") { const lines = d.split("\r\n"), http = /^(GET |POST |HEAD |HTTP\/1\.)/.test(d);
         out.push({layer: 7, id: "l7", title: http ? "Application · HTTP" : "Application · data", rows: http ? [[/^HTTP/.test(d) ? "Status line" : "Request line", lines[0]]] : [], text: http ? lines.slice(1).join("\n").trim() : d}); }
       else if (Array.isArray(d)) out.push({layer: 7, id: "l7", title: "Application · SSH teaching payload", rows: [],
