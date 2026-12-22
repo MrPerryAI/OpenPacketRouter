@@ -881,6 +881,7 @@ html { scroll-padding-bottom: 7.5rem; }   /* a focused control is never hidden b
 .annotation .label { font-weight: 600; fill: var(--note); }
 .annotation .area { fill: var(--note); fill-opacity: .05; stroke: var(--note); stroke-width: 1.5; pointer-events: none; }
 .annotation .edge { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; }
+.annotation .resize-hit { fill: transparent; cursor: nwse-resize; }
 .annotation .resize { fill: var(--opr-body); stroke: var(--note); cursor: nwse-resize; opacity: 0; }
 .annotation:hover .resize, .annotation.selected .resize, .annotation:focus .resize { opacity: 1; }
 .annotation.selected .paper, .annotation.selected .area { stroke-width: 2.5; }

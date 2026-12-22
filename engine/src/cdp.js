@@ -63,15 +63,20 @@ export class Cdp {
     if (up && this._enabled(port)) this._arm(port, FIRST_GAP);
   }
   _arm(port, dt) { const p = this._p(port); p.timer = this._off(p.timer); p.timer = this._after(dt, () => { this._send(port); this._arm(port, this.timer); }); }
-  address() {
-    const n = this.node, all = n.kind === "switch" ? Object.values(n.l3?.ifaces || {}) : Object.values(n.ifaces);
+  /** The address advertised out of `port`: that port's own, else the first of its subinterfaces, else (a switch port, an
+   *  unnumbered port) the device's first. */
+  address(port) {
+    const n = this.node, ifaces = n.kind === "switch" ? n.l3?.ifaces || {} : n.ifaces;
+    const own = [ifaces[port], ...Object.entries(ifaces).filter(([name]) => name.startsWith(port + ".")).map(([, i]) => i)].find(i => i?.ip && !i.adminDown);
+    if (own) return own.ip;
+    const all = n.kind === "switch" ? Object.values(n.l3?.ifaces || {}) : Object.values(n.ifaces);
     return all.find(i => i.ip && !i.adminDown)?.ip ?? null;
   }
   capabilities() { const n = this.node; return n.kind === "router" ? ["router"] : n.l3 ? ["router", "switch"] : ["switch"]; }
   _send(port) {
     if (!this._up(port) || !this._enabled(port)) return;
     const n = this.node, i = n.ifaces[port], sw = n.kind === "switch", duplex = i.link ? duplexOf(i.link, i) : "full";
-    const info = {deviceId: this.hostname, portId: port, platform: this.platform, caps: this.capabilities(), address: this.address(), holdtime: this.holdtime,
+    const info = {deviceId: this.hostname, portId: port, platform: this.platform, caps: this.capabilities(), address: this.address(port), holdtime: this.holdtime,
       version: this.version ?? `${SYS_DESCR} ${n.kind}`, ...(sw && n.dtp?.oper(port) === "access" && n.dtp.cfg(port).voice ? {voiceVlan: n.dtp.cfg(port).voice} : {}), ...(sw && n.vlans ? {nativeVlan: n.vcfg(port).pvid, duplex} : sw ? {duplex} : {})};
     this.counters.out++;
     n.send(port, {type: "cdp", src: i.mac, dst: CDP_MAC, cdp: info});

@@ -3,6 +3,7 @@
 
 import {deviceOffset, ntpTime} from "./device-clock.js";
 import {ICMP6, errName6} from "./ipv6.js";
+import {intToIp6, ip6ToInt, isIp6} from "./addr6.js";
 const ICMP_ERR = {11: "time exceeded", 3: {0: "net unreachable", 1: "host unreachable", 2: "protocol unreachable", 3: "port unreachable", 13: "administratively prohibited"}};
 const errName = i => i.type === 11 ? ICMP_ERR[11] : (ICMP_ERR[3][i.code] || "unreachable");
 
@@ -81,7 +82,12 @@ const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
  * configured one, then the one DHCP gave it) with a real DNS query, UDP 53, sent on the wire before anything else happens.
  * Returns {ok, name, address, server} or {ok: false, name, error, server?}. With no name server the error says so (no query is sent).
  */
-export function resolve(net, src, name, {timeout = 1, tries = 2} = {}) {
+export function resolve(net, src, name, opts) {
+  const r = lookUp(net, src, name, opts);
+  // An IPv6 address may be written in capitals or long form; the network compares the short form.
+  return r.ok && isIp6(r.address) ? {...r, address: intToIp6(ip6ToInt(r.address))} : r;
+}
+function lookUp(net, src, name, {timeout = 1, tries = 2} = {}) {
   if (IPV4.test(name) || name.includes(":")) return {ok: true, name, address: name, server: null};   // an address (IPv4 or IPv6) is used as it is
   const node = stackOf(net, src), servers = node.nameServers ? node.nameServers() : [];
   if (!servers.length) return {ok: false, name, error: "no name server configured (ip name-server A.B.C.D, or take one from DHCP)"};

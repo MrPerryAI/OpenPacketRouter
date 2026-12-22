@@ -793,6 +793,8 @@ Commands that run something on the device now instead of reading or changing con
 | `netstat -a` | user, privileged | hosts, servers | Show this computer's open connections. With `-a`: Also the ports it is listening on. |
 | `netstat -n` | user, privileged | hosts, servers | Show this computer's open connections. With `-n`: Open connections, with addresses and ports as numbers. |
 | `netstat -an` | user, privileged | hosts, servers | Show this computer's open connections. With `-an`: Connections and listening ports, as numbers. |
+| `netstat -na` | user, privileged | hosts, servers | Show this computer's open connections. With `-na`: Connections and listening ports, as numbers. |
+| `netstat -ano` | user, privileged | hosts, servers | Show this computer's open connections. With `-ano`: Connections and listening ports, as numbers. |
 | `ipconfig` | user, privileged | hosts, servers | Show this computer's IP settings: address, mask, gateway |
 | `ipconfig /all` | user, privileged | hosts, servers | Show this computer's IP settings: address, mask, gateway. With `/all`: Everything: MAC address, DHCP lease and its timers, DNS servers. |
 | `ipconfig /renew` | user, privileged | hosts, servers | Show this computer's IP settings: address, mask, gateway. With `/renew`: Renew the DHCP lease (ask for a new one when there is none). |

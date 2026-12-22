@@ -540,8 +540,12 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     for (const p of Object.keys(old.ifaces || {})) if (!(p in ifaces) && linkIndex(spec, device, p) >= 0) ifaces[p] = null;
     if (!n.model && old.wlan && !n.wlan && linkIndex(spec, device, "Ethernet0") >= 0) ifaces.Ethernet0 ??= null;
     if (Object.keys(ifaces).length) n.ifaces = ifaces;
-    for (const p of Object.keys(old.ifaces6 || {})) if (!(p in ifaces6) && !(p in ifaces) && !old.dhcp6?.[p] && linkIndex(spec, device, p) >= 0)
-      throw new Error(`${p} has a cable. Change the IPv6 address or assign an IPv4 address first.`);
+    // A PC or server may remove the address of a cabled port (IPv6 turned off, or taken from a router); other devices may not.
+    const computer = ["host", "server"].includes(n.kind), bare = p => { (n.ifaces ||= {})[p] = null; };
+    for (const p of Object.keys(old.ifaces6 || {})) if (!(p in ifaces6) && !(p in ifaces) && !old.dhcp6?.[p] && linkIndex(spec, device, p) >= 0) {
+      if (!computer) throw new Error(`${p} has a cable. Change the IPv6 address or assign an IPv4 address first.`);
+      bare(p);
+    }
     const slaac = Object.entries(ifs).filter(([, ifc]) => M.autoconfig6(ifc)).map(([p]) => p), ra = {};
     for (const [p, ifc] of Object.entries(ifs)) { const r = M.raOf(ifc); if (r) ra[p] = {...r}; }
     for (const p of old.slaac || []) if (!slaac.includes(p) && !(p in ifaces) && !(p in (n.ifaces6 || {})) && linkIndex(spec, device, p) >= 0)

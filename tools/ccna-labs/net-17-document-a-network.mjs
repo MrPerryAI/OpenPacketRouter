@@ -51,7 +51,7 @@ export default {
   tasks: [
     {title: "Make discovery work", text: "Run `show cdp neighbors` on HQ and BRANCH. Turn CDP on wherever it is off (`cdp run`), check each router's ports with `show ip interface brief` and turn on any port that should be in use."},
     {title: "Collect the facts", text: "On HQ and BRANCH, run `show cdp neighbors` and `show cdp neighbors detail`. For each link write down both device names, both ports and the addresses."},
-    {title: "Draw the sites", text: "Use + Box above the map to draw one box around each site, label it, and give the two sites different colors. Drag a box by its edge or label, and resize it from its bottom right corner."},
+    {title: "Draw the sites", text: "Use + Box above the map (on a phone, inside Add device) to draw one box around each site, label it, and give the two sites different colors. Drag a box by its edge or label, and resize it from its bottom right corner."},
     {title: "Label the links", text: "Use + Note to write beside each link its two ports and its subnet. Save the project, so the diagram travels with the network."},
   ],
   answer: {

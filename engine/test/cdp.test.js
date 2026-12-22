@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {Network, ping, validateSpec} from "../src/index.js";
+import {Network, loadSpec, ping, validateSpec} from "../src/index.js";
 import {CDP_MAC, cdpConfig} from "../src/cdp.js";
 
 const cdp = (extra = {}) => ({timer: 60, holdtime: 180, disabled: new Set(), ...extra});
@@ -106,4 +106,14 @@ test("CDP: a switch advertises its voice VLAN on an access port that has one", (
   net.addRouter("R1", {ifaces: {e0: "10.0.0.1/24"}, cdp: cdp({hostname: "R1"})}); net.addRouter("R2", {ifaces: {e0: "10.0.0.2/24"}, cdp: cdp({hostname: "R2"})});
   net.link("R1:e0", "SW:p1"); net.link("R2:e0", "SW:p2"); net.run(5);
   assert.equal(net.node("R1").cdp.neighbors()[0].voiceVlan, 20); assert.equal(net.node("R2").cdp.neighbors()[0].voiceVlan, null);
+});
+
+test("the address advertised is the one of the port the frame leaves from", () => {
+  const net = loadSpec({version: 1, nodes: [
+    {name: "HQ", kind: "router", ifaces: {eth0: "10.71.1.1/24", eth1: "10.71.0.1/30"}, cdp: {}},
+    {name: "BRANCH", kind: "router", ifaces: {eth0: "10.71.0.2/30"}, cdp: {}},
+    {name: "PC", kind: "host", ifaces: {eth0: "10.71.1.9/24"}},
+  ], links: [["HQ:eth1", "BRANCH:eth0"], ["HQ:eth0", "PC:eth0"]]});
+  net.run(70);
+  assert.equal(net.node("BRANCH").cdp.neighbors()[0].address, "10.71.0.1");
 });

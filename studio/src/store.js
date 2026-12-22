@@ -32,7 +32,9 @@ let state = {hidden: new Set(), sessions: new Map(), console: null, focusTick: 0
   ...simInit()};   // simulation mode: mode, simMs, inspect
 const listeners = new Set();
 export const getState = () => state;
+if (typeof window !== "undefined") window.addEventListener("pagehide", () => keepTyping());
 if (typeof window !== "undefined") window.addEventListener("beforeunload", event => {
+  keepTyping();
   if (!state.dirty) return;
   event.preventDefault();
   event.returnValue = true;
@@ -152,6 +154,7 @@ export function load(spec, actions = [], name = "", options = {}) {
   if (v.ok) for (const e of validateActions(actions, spec).errors) errs.push(actionsProblem(e));
   showErrors(errs.concat(v.warnings.map(w => `Warning: ${networkProblem(w)}`)));
   if (!v.ok) return false;
+  commitAnnotations();   // a note still being typed belongs to the project that is closing
   stop();
   loading = true;
   loadRevision++;
@@ -159,7 +162,6 @@ export function load(spec, actions = [], name = "", options = {}) {
   projectId = options.id ?? newProjectId();
   for (const console of state.sessions.values()) disposeConsole(console);
   backend.resetManagement();
-  noteBefore = null;
   set({annotations: withIds(cleanAnnotations(options.annotations)), selNote: null, noteFocus: null, noteUndo: [], noteRedo: []});
   set({spec, actions: errs.length ? [] : actions, actionsMsg: "", name, cut: new Set(), selected: null, selCable: null, pending: null, picker: null, serialAsk: null, cableMsg: "", sessions: new Map(), console: null, guide: null, badge: validatedAgainst(spec),
     pos: snapParts(spec, options.layout ?? savedLayout(spec) ?? autoLayout(spec)), dirty: false, replacement: null, undoDelete: null, deleteMsg: "", projectMsg: "", shareMsg: "",
@@ -307,15 +309,18 @@ function migrateAutosave() {
   } catch { /* Keep recovery available when this browser allows it. */ }
 }
 
-function autosave() {
+/** Mark the project changed and keep a recovery copy. `keepDelete`: a change to notes and boxes leaves "Undo delete" on offer.
+ *  `draft`: text still being typed; the next copy replaces it instead of pushing older recovery points out. */
+function autosave({keepDelete = false, draft = false} = {}) {
   if (loading || !state.spec) return;
   const contents = projectToFile(currentProject());
   const dirty = contents !== savedProject;
-  set({dirty, undoDelete: null, deleteMsg: "", projectMsg: ""});
+  set({dirty, projectMsg: "", ...(keepDelete ? {} : {undoDelete: null, deleteMsg: ""})});
   try {
-    const history = readHistory(projectId);
-    if (history[0]?.contents === contents || (!dirty && !history.length)) return;
-    const entry = {time: Date.now(), contents, label: state.spec.name || state.name || "Untitled", devices: state.spec.nodes.length};
+    let history = readHistory(projectId);
+    if (!history[0]?.draft && (history[0]?.contents === contents || (!dirty && !history.length))) return;
+    if (history[0]?.draft) history = history.slice(1);
+    const entry = {time: Date.now(), contents, label: state.spec.name || state.name || "Untitled", devices: state.spec.nodes.length, ...(draft ? {draft} : {})};
     localStorage.setItem(AUTOSAVE_PREFIX + projectId, JSON.stringify([entry, ...history].slice(0, RECOVERY_LIMIT)));
     set({autosaves: recoveryEntries()});
   } catch { /* A browser can block storage or run out of space. */ }
@@ -588,19 +593,29 @@ export const clearSelection = () => set({selected: null});
 // a drag or the typing of a note is one step. The network is never touched.
 
 const NOTE_HISTORY = 100;
-let noteId = 0, noteBefore = null;
+let noteId = 0, noteBefore = null, noteTimer = null;
+let changeSeq = 0;   // orders note changes against a delete, so that undo takes back the newest first
 const withIds = list => list.map(a => ({...a, id: ++noteId}));
 
+const noteStep = list => ({list, seq: ++changeSeq});
+/** A recovery copy of what is being typed now, without ending the edit. */
+function keepTyping() {
+  clearTimeout(noteTimer);
+  if (noteBefore) autosave({keepDelete: true, draft: true});
+}
 export function commitAnnotations() {
+  clearTimeout(noteTimer);
   const before = noteBefore;
   noteBefore = null;
-  if (!before || JSON.stringify(before) === JSON.stringify(state.annotations)) return;
-  set({noteUndo: [...state.noteUndo, before].slice(-NOTE_HISTORY), noteRedo: []});
-  autosave();
+  if (!before) return;
+  if (JSON.stringify(before) !== JSON.stringify(state.annotations)) set({noteUndo: [...state.noteUndo, noteStep(before)].slice(-NOTE_HISTORY), noteRedo: []});
+  autosave({keepDelete: true});
 }
 export function changeAnnotation(id, patch) {
   noteBefore ??= state.annotations;
-  set({annotations: state.annotations.map(a => a.id === id ? {...cleanAnnotation({...a, ...patch}) ?? a, id} : a)});
+  set({annotations: state.annotations.map(a => a.id === id ? {...cleanAnnotation({...a, ...patch}) ?? a, id} : a), dirty: true});
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(keepTyping, 500);
 }
 /** Add a note or a box with its top left corner at `at`. Returns its id, or null when the map is full. */
 export function addAnnotation(type, at) {
@@ -624,10 +639,11 @@ export function removeAnnotation(id) {
 }
 function stepAnnotations(from, to) {
   commitAnnotations();
-  const list = state[from].at(-1);
-  if (!list) return false;
-  set({[from]: state[from].slice(0, -1), [to]: [...state[to], state.annotations], annotations: list, selNote: list.some(a => a.id === state.selNote) ? state.selNote : null});
-  autosave();
+  const step = state[from].at(-1);
+  if (!step) return false;
+  const {list} = step;
+  set({[from]: state[from].slice(0, -1), [to]: [...state[to], noteStep(state.annotations)], annotations: list, selNote: list.some(a => a.id === state.selNote) ? state.selNote : null});
+  autosave({keepDelete: true});
   return true;
 }
 /** The toolbar's "+ Note" and "+ Box": placed near the top left of what the map shows now, and ready to type in. */
@@ -635,13 +651,23 @@ let viewCorner = () => ({x: 20, y: 20});
 export const setViewCorner = fn => { viewCorner = fn; };
 export function addAnnotationInView(type) {
   let {x, y} = viewCorner();
-  while (state.annotations.some(a => a.type === type && Math.abs(a.x - x) < 60 && Math.abs(a.y - y) < 36))
-    if (type === "box") x += 280; else y += 40;   // a new box goes beside the last one, a new note under it
+  if (type === "note") while (state.annotations.some(a => a.type === type && Math.abs(a.x - x) < 60 && Math.abs(a.y - y) < 36)) y += 40;
+  else {   // a box goes where its label is clear of the other boxes and of the devices, which are drawn above it
+    const taken = () => state.annotations.some(a => a.type === "box" && Math.abs(a.x - x) < 240 && Math.abs(a.y - y) < 36) ||
+      Object.values(state.pos).some(p => p.x > x - 40 && p.x < x + 140 && p.y > y - 50 && p.y < y + 52);
+    for (let k = 0, left = x; k < 200 && taken(); k++) { x += 40; if (x > left + 800) { x = left; y += 40; } }
+  }
   const id = addAnnotation(type, {x, y});
   if (id !== null) set({noteFocus: {id}});
 }
 export const undoAnnotations = () => stepAnnotations("noteUndo", "noteRedo");
 export const redoAnnotations = () => stepAnnotations("noteRedo", "noteUndo");
+/** Ctrl+Z: the newer of the last delete and the last note or box change. */
+export function undoLast() {
+  commitAnnotations();
+  const note = state.noteUndo.at(-1);
+  return state.undoDelete && !(note && note.seq > state.undoDelete.seq) ? undoDelete() : undoAnnotations();
+}
 
 export function moveNode(name, p, save = true) {
   const parts = state.spec && isHomeRouter(state.spec, name) ? Object.values(homeRouterParts(name)) : [];   // a home router's switch and radio sit under its icon
@@ -758,7 +784,8 @@ export function setHomeRouterSetup(name, setup) {
 }
 
 function applyDelete(spec, actions, label) {
-  const undoDelete = {spec: state.spec, actions: state.actions, pos: state.pos, cut: state.cut};
+  commitAnnotations();
+  const undoDelete = {spec: state.spec, actions: state.actions, pos: state.pos, cut: state.cut, seq: ++changeSeq};
   if (edit(spec, actions, true)) set({undoDelete, deleteMsg: `${label} deleted.`});
 }
 export function deleteLink(i) {

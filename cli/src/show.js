@@ -655,7 +655,7 @@ export const SHOWS = {
       const d = a.dhcp, row = (k, v) => `  ${k.padEnd(18, ".")} ${v}`;
       return ["", `Adapter ${a.name}${a.status === "up" ? "" : ` (${a.status})`}`,
         ...(all ? [row("Address source ", a.source === "dhcp" ? "DHCP" : "static"), ...(a.mac ? [row("MAC address ", a.mac)] : [])] : []),
-        ...(a.ipv6 ? [row("Link-local IPv6 ", a.ipv6.linkLocal), ...a.ipv6.addresses.map(x => row("IPv6 address ", x))] : []),
+        ...(a.ipv6 ? [row("Link-local IPv6 ", a.ipv6.linkLocal), ...a.ipv6.addresses.map(x => row("IPv6 address ", x.split("/")[0]))] : []),
         row("IPv4 address ", a.address ?? (d ? `none yet (DHCP ${d.state})` : "none")), ...(a.mask ? [row("Subnet mask ", a.mask)] : []), ...gatewayRows(row, a),
         ...(all && d && d.state !== "idle" && d.server ? [row("DHCP state ", d.state), row("DHCP server ", d.server), row("Lease time ", d.leaseSeconds === null ? "" : `${d.leaseSeconds} s`),
           row("Lease expires in ", left(d.expiresIn)), row("Renew in (T1) ", left(d.renewIn)), row("Rebind in (T2) ", left(d.rebindIn))] : all && d ? [row("DHCP state ", d.state)] : [])];
@@ -669,13 +669,14 @@ export const SHOWS = {
       ...a.addresses.map(x => row("IPv6 address ", x)), row("Default gateway ", a.gateway ?? "")])].join("\n") : "IPv6 is not set up on this computer.";
     return {json: {host: ctx.device, adapters}, text};
   },
-  "show.netstat": (ctx, values, all) => {
-    const open = ctx.backend.sockets?.(ctx.device) ?? {connections: [], tcp: [], udp: []};
-    const rows = [...open.connections.map(c => ["TCP", `${c.localAddress}:${c.localPort}`, `${c.remoteAddress}:${c.remotePort}`, c.state]),
+  "show.netstat": (ctx, values, param) => {
+    const all = !!param, open = ctx.backend.sockets?.(ctx.device) ?? {connections: [], tcp: [], udp: []};
+    const connections = [...open.connections, ...(ctx.session?.connections?.(ctx.device) ?? [])];
+    const rows = [...connections.map(c => ["TCP", `${c.localAddress}:${c.localPort}`, `${c.remoteAddress}:${c.remotePort}`, c.state]),
       ...(all ? [...open.tcp.map(p => ["TCP", `0.0.0.0:${p}`, "0.0.0.0:0", "LISTENING"]), ...open.udp.map(p => ["UDP", `0.0.0.0:${p}`, "*:*", ""])] : [])];
     const lines = [["Proto", "Local address", "Foreign address", "State"], ...rows];
     const wide = [1, 2].map(k => Math.max(...lines.map(r => r[k].length)) + 3);
-    const json = {connections: open.connections, ...(all ? {listening: {tcp: open.tcp, udp: open.udp}} : {})};
-    return {json, text: ["Active connections", "", ...lines.map(([p, l, f, st]) => `  ${p.padEnd(7)}${l.padEnd(wide[0])}${f.padEnd(wide[1])}${st}`.trimEnd())].join("\n")};
+    const json = {connections, ...(all ? {listening: {tcp: open.tcp, udp: open.udp}} : {})};
+    return {json, text: ["Active connections", "", ...lines.map(([p, l, f, st]) => `  ${p.padEnd(7)}${l.padEnd(wide[0])}${f.padEnd(wide[1])}${st}`.trimEnd()), ...(param === "ids" ? ["", "Process numbers are not simulated."] : [])].join("\n")};
   },
 };

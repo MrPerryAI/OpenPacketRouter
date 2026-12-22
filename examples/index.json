@@ -872,7 +872,8 @@
    "actions": "tftp-backup/actions.json",
    "readme": "tftp-backup/README.md",
    "tasks": [
-    "tcpip-suite"
+    "tcpip-suite",
+    "diagrams-baselines"
    ]
   },
   {
@@ -907,7 +908,8 @@
    "readme": "device-security/README.md",
    "tasks": [
     "device-security",
-    "remote-management"
+    "remote-management",
+    "encryption"
    ]
   },
   {
@@ -919,7 +921,8 @@
    "readme": "dhcp-dns-web/README.md",
    "tasks": [
     "tcpip-suite",
-    "addressing-schemes"
+    "addressing-schemes",
+    "cli-tools"
    ]
   },
   {
@@ -1033,7 +1036,8 @@
    "actions": "port-security/actions.json",
    "readme": "port-security/README.md",
    "tasks": [
-    "device-security"
+    "device-security",
+    "switch-features"
    ]
   },
   {
@@ -1055,7 +1059,8 @@
    "actions": "dhcp-snooping/actions.json",
    "readme": "dhcp-snooping/README.md",
    "tasks": [
-    "tcpip-vulnerabilities"
+    "tcpip-vulnerabilities",
+    "device-security"
    ]
   },
   {
@@ -1170,7 +1175,9 @@
    "actions": "acl-lab/actions.json",
    "readme": "acl-lab/README.md",
    "tasks": [
-    "access-security"
+    "access-security",
+    "firewall-features",
+    "well-known-ports"
    ]
   },
   {
@@ -1203,7 +1210,7 @@
    "actions": "vrrp-gateway/actions.json",
    "readme": "vrrp-gateway/README.md",
    "tasks": [
-    "routing-tables-paths"
+    "connectivity-devices"
    ]
   },
   {
@@ -1214,7 +1221,7 @@
    "actions": "hsrp-gateway/actions.json",
    "readme": "hsrp-gateway/README.md",
    "tasks": [
-    "routing-tables-paths"
+    "connectivity-devices"
    ]
   },
   {
@@ -1226,7 +1233,8 @@
    "readme": "services-lab/README.md",
    "tasks": [
     "tcpip-suite",
-    "network-monitoring"
+    "network-monitoring",
+    "well-known-ports"
    ]
   },
   {
@@ -1284,7 +1292,8 @@
    "readme": "span-mirror/README.md",
    "tasks": [
     "switch-features",
-    "network-monitoring"
+    "network-monitoring",
+    "scanners"
    ]
   },
   {
@@ -1376,7 +1385,7 @@
    "actions": "switch-hardware/actions.json",
    "readme": "switch-hardware/README.md",
    "tasks": [
-    "cli-tools"
+    "connectivity-devices"
    ]
   },
   {

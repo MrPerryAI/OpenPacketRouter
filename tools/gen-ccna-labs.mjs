@@ -135,4 +135,12 @@ if (!re.test(text)) throw new Error("docs/labs/README.md lost its ccna-labs mark
 text = text.replace(re, () => block.join("\n"));
 write("docs/labs/README.md", text);
 
+// docs/STATUS.md: the lab counts.
+{
+  const file = path.join(ROOT, "docs/STATUS.md"), net = defs.filter(d => d.course === "NET").length;
+  const marks = /(<!-- lab-counts -->)[\s\S]*?(<!-- \/lab-counts -->)/, status = fs.readFileSync(file, "utf8");
+  if (!marks.test(status)) throw new Error("docs/STATUS.md lost its lab-counts markers");
+  write("docs/STATUS.md", status.replace(marks, `$1${defs.length} generated labs (${defs.length - net} in CCNA course order, ${net} for the PA 11.0901 task list) and ${handMade.length} hand-made ones, ${index.labs.length} in all$2`));
+}
+
 if (stale) { console.error("run node tools/gen-ccna-labs.mjs"); process.exit(1); }

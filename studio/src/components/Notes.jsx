@@ -78,7 +78,10 @@ function Item({a, selected}) {
     <rect className="area" width={a.w} height={a.h} rx={6} />
     <rect className="edge" width={a.w} height={a.h} rx={6} onPointerDown={e => startDrag(e, a)} />
     {a.label && <text className="label" x={PAD} y={LINE} onPointerDown={e => startDrag(e, a)}>{a.label}</text>}
-    <rect className="resize" x={a.w - 6} y={a.h - 6} width={12} height={12} rx={2} onPointerDown={e => startDrag(e, a, true)} />
+    <g onPointerDown={e => startDrag(e, a, true)}>
+      <rect className="resize-hit" x={a.w - 16} y={a.h - 16} width={32} height={32} />
+      <rect className="resize" x={a.w - 6} y={a.h - 6} width={12} height={12} rx={2} />
+    </g>
   </g>;
 }
 
