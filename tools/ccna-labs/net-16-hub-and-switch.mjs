@@ -22,7 +22,7 @@ export default {
     {title: "Listen on the hub", text: "In Simulation, ping PC2 from PC1 and step through the frames. Each one reaches WATCH too. Click a frame to see why, then run `show interfaces` on WATCH and note how many frames it received."},
     {title: "Send at the same time", text: "In Simulation, send a ping from PC1 to WATCH and another from PC2 to WATCH before you step forward. The two frames collide, and each PC waits and sends again. Run `show interfaces` on PC1 and find the collisions and the duplex."},
     {title: "Use a switch instead", text: "Delete HUB1. Add an S8 switch and cable PC1 to Fa0/1, PC2 to Fa0/2 and WATCH to Fa0/3. Give the new switch a few seconds to start. Ping PC2 from PC1 again: only broadcasts reach WATCH."},
-    {title: "Compare", text: "Run `clear counters` on PC1, then send the two pings at the same time again. `show interfaces` on PC1 no longer mentions half duplex or collisions. Say what changed for WATCH and why."},
+    {title: "Compare", text: "Open the console on PC1, type `enable`, then `clear counters`. Send the two pings at the same time again. `show interfaces` on PC1 no longer mentions half duplex or collisions. Say what changed for WATCH and why."},
   ],
   answer: {PC1: address(1), PC2: address(2), WATCH: address(3)},
   practice: [
@@ -32,7 +32,7 @@ export default {
   ],
   checks: [
     ping("PC1", "192.0.2.2"),
-    {device: "WATCH", command: "show interfaces", expect: /, \d{2,} received/, says: "WATCH received the whole conversation between PC1 and PC2, though none of it was meant for it."},
-    {device: "PC1", atOnce: [["PC1", "192.0.2.3"], ["PC2", "192.0.2.3"]], command: "show interfaces", expect: [/Running at half duplex/, /[1-9]\d* collisions/], says: "PC1 runs at half duplex and has counted at least one collision."},
+    {device: "WATCH", command: "show interfaces", expect: /, \d{2,} received/, says: "WATCH received the whole conversation between PC1 and PC2, though none of it was meant for it. Your counts will differ.", sample: false},
+    {device: "PC1", atOnce: [["PC1", "192.0.2.3"], ["PC2", "192.0.2.3"]], command: "show interfaces", expect: [/Running at half duplex/, /[1-9]\d* collisions/], says: "PC1 runs at half duplex and has counted at least one collision. Your counts will differ.", sample: false},
   ],
 };

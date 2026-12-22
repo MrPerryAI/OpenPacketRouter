@@ -84,6 +84,7 @@ export const VLAN_HANDLERS = {
     need(i["openpacketrouter:media"] !== "serial", `${name} is not an Ethernet switch port`);
     if (mode === "on") {
       need(!i["openpacketrouter:routed"], `${name} is already a routed port`);
+      need(!i["openpacketrouter:dot1x"], `${name} has 802.1X settings: remove its 802.1X settings (\`no dot1x pae authenticator\`, \`no authentication port-control\`) before \`no switchport\``);
       need(!M.lagOf(i), `${name} is in a channel group: remove it with \`no channel-group\` before \`no switchport\``);
       if (i.ethernet) delete i.ethernet["switched-vlan"];
       for (const k of ["openpacketrouter:port-security", "openpacketrouter:storm-control", "openpacketrouter:dhcp-snooping-trust"]) delete i[k];

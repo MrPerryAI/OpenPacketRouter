@@ -9,6 +9,7 @@ import {shortName} from "../../../engine/src/models.js";
 import Inspector from "./Inspector.jsx";
 import {CableCard} from "./Cables.jsx";
 import {linkCable, linkView, linkState, splitRef} from "../cables.js";
+import {deviceLabel} from "../layout.js";
 import {portVlan} from "../vlanview.js";
 
 const W = 900, H = 560;
@@ -40,7 +41,7 @@ function caption(n) {
 
 /** The footprint of a device: its icon and the label block under it. Used to find where a cable leaves it. */
 function footprint(n) {
-  const [hw, hh] = iconHalf(n), cap = caption(n), lw = Math.max((n.hostname || n.name).length * 7.2, cap.length * 5.6) / 2 + 4;
+  const [hw, hh] = iconHalf(n), cap = caption(n), lw = Math.max(deviceLabel(n).length * 7.2, cap.length * 5.6) / 2 + 4;
   return {hw, hh, lw, labelH: cap ? 30 : 18};
 }
 /** Distance from the device center to where the ray (ux, uy) leaves its icon + label, plus a small margin. */
@@ -213,7 +214,7 @@ function Device({S, n}) {
     <rect className="halo" x={-hw} y={-hh} width={hw * 2} height={hh * 2} rx={14} />
     <rect className="node-hit" x={-0.5} y={-0.5} width={1} height={1} />
     <DeviceIcon node={n} />
-    <text className="name" y={fp.hh + 15}>{n.hostname || n.name}</text>
+    <text className="name" y={fp.hh + 15}>{deviceLabel(n)}</text>
     {(dead || cap) && <text className="sub" y={fp.hh + 28}>{dead ? "No power" : cap}</text>}
   </g>;
 }

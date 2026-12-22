@@ -26,6 +26,7 @@ let state = {hidden: new Set(), sessions: new Map(), console: null, focusTick: 0
   shareMsg: "", actionsMsg: "", projectMsg: "", dirty: false, savingProject: false,
   replacement: null, autosaves: [], undoDelete: null, deleteMsg: "", ready: false,
   models: {switch: "S24", router: "R2", host: "PC", server: "SERVER", hub: "HUB"},   // the hardware model the palette gives a new device of each kind ("" = generic: ports appear as you cable)
+  stopped: false,   // an error stopped the simulation (live/project.js fail)
   follow: false, clock: {running: false, scale: 1, lagging: false, t: 0},   // follow: the frame shown is the newest one as it happens (Realtime)
   followedTest: null, onlyTest: false,
   ...simInit()};   // simulation mode: mode, simMs, inspect
@@ -429,9 +430,9 @@ let lastAnalysis = 0;
 /** Copy what the live network published into the page state (the analysis at most 4 times a second: it walks every device). */
 function syncLive(force = false) {
   if (!live.net || !live.sim) return;
-  const t = Date.now(), patch = {sim: live.sim, clock: {running: live.running, scale: live.scale, lagging: !!live.clock?.lagging, t: live.net.time}};
-  if (force || t - lastAnalysis > 250 || !state.an) { patch.an = live.analysis(); lastAnalysis = t; }
-  if (state.mode === "realtime") patch.playing = live.running;
+  const t = Date.now(), patch = {sim: live.sim, stopped: !!live.failed, clock: {running: live.running, scale: live.scale, lagging: !!live.clock?.lagging, t: live.net.time}};
+  if (!live.failed && (force || t - lastAnalysis > 250 || !state.an)) { patch.an = live.analysis(); lastAnalysis = t; }
+  if (state.mode === "realtime" || live.failed) patch.playing = live.running;
   if (state.follow && state.mode === "realtime") { const n = newestShown(live.sim.steps); if (n !== state.step) patch.step = n; }
   set(patch);
 }
@@ -567,6 +568,8 @@ export const toStart = () => { stop(); set({follow: false}); goto(-1); };
 export const playbackInterval = interval;
 /** Fast forward: move the network `seconds` of simulated time at once (its frames are recorded like any other). */
 export function fastForward(seconds) { live.advance(+seconds || 0); syncLive(true); }
+/** Start the network again after an error stopped it (the project's configuration is kept; the network powers on anew). */
+export const restartSimulation = () => rebuildLive();
 /** The live network (the console, the tests and the logging layer attach to it). */
 export const liveNetwork = () => live.net;
 export const liveBus = () => live.bus;

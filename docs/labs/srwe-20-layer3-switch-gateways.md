@@ -151,7 +151,13 @@ Unplug the cable from ACCESS FastEthernet0/23. In Studio, double-click ACCESS, s
 D2> show standby brief
 ```
 
-You should see: D2 still answers for VLAN 20.
+You should see: With the access switch's cable to D1 pulled, D2 is now active for both VLANs.
+
+```text
+Interface  Grp  Pri  P  State   Active  Standby  Virtual IP
+vlan10     10   100  P  Active  local   unknown  10.50.10.1
+vlan20     20   110  P  Active  local   unknown  10.50.20.1
+```
 
 Unplug the cable from D1 GigabitEthernet1/0/24. In Studio, double-click D1, select the port and choose **Unplug cable**.
 
@@ -159,13 +165,7 @@ Unplug the cable from D1 GigabitEthernet1/0/24. In Studio, double-click D1, sele
 D2> show standby brief
 ```
 
-You should see: D2 is now active for both VLANs.
-
-```text
-Interface  Grp  Pri  P  State   Active  Standby  Virtual IP
-vlan10     10   100  P  Active  local   unknown  10.50.10.1
-vlan20     20   110  P  Active  local   unknown  10.50.20.1
-```
+You should see: D1 has now lost its way to the router too. D2 stays active for both VLANs.
 
 ```console
 STAFF> ping 10.50.99.10

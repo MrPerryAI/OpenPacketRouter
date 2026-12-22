@@ -48,7 +48,7 @@
      "help": {"ADDRESS": "A link-local address, like fe80::1", "link-local": "Use this as the interface's link-local address"}},
     {"modes": ["config-if"], "kinds": ["router", "switch", "host", "server"], "syntax": "no ipv6 address ADDRESS link-local", "args": {"ADDRESS": "ipv6-address"}, "handler": "ipv6.no-link-local",
      "help": {"ADDRESS": "The link-local address to remove", "link-local": "Go back to the link-local address made from the MAC address"}},
-    {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "ipv6 unicast-routing", "handler": "ipv6.unicast-routing",
+    {"layer3": true, "modes": ["config"], "kinds": ["router", "switch"], "syntax": "ipv6 unicast-routing", "handler": "ipv6.unicast-routing",
      "help": {"ipv6": "IPv6 settings of this device", "unicast-routing": "Forward IPv6 packets between interfaces (always on here)"}},
     {"modes": ["config"], "kinds": ["router", "switch"], "syntax": "no ipv6 unicast-routing", "handler": "ipv6.no-unicast-routing",
      "help": {"no": "Undo a setting", "ipv6": "IPv6 settings of this device", "unicast-routing": "Stop forwarding IPv6"}},
