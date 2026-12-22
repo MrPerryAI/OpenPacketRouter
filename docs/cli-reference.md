@@ -470,6 +470,12 @@ IPv4 access lists on routers: ip access-list NAME with permit/deny rules, applie
 | `no SEQ` | config-acl | routers, switches | Undo a setting |
 | `remark TEXT` | config-acl | routers, switches | A note kept with the list (numbered lists) |
 | `SEQ remark TEXT` | config-acl | routers, switches | A note kept with the list (numbered lists) |
+| `permit PROTO SRC DST` | config-acl | routers, switches | Let matching packets through |
+| `SEQ permit PROTO SRC DST` | config-acl | routers, switches | Let matching packets through |
+| `no permit PROTO SRC DST` | config-acl | routers, switches | Undo a setting. With `permit`: Delete the first rule written exactly like this. |
+| `deny PROTO SRC DST` | config-acl | routers, switches | Drop matching packets |
+| `SEQ deny PROTO SRC DST` | config-acl | routers, switches | Drop matching packets |
+| `no deny PROTO SRC DST` | config-acl | routers, switches | Undo a setting. With `deny`: Delete the first rule written exactly like this. |
 
 ### Acl6
 
@@ -964,6 +970,8 @@ Classic configuration syntax for routing, filtering, switching and interface set
 | `access-list NUMBER deny icmp MATCH` | config | routers, switches | Create an empty numbered list (1–199). With `icmp`: Match ICMP packets. |
 | `access-list NUMBER deny tcp MATCH` | config | routers, switches | Create an empty numbered list (1–199). With `tcp`: Match TCP packets. |
 | `access-list NUMBER deny udp MATCH` | config | routers, switches | Create an empty numbered list (1–199). With `udp`: Match UDP packets. |
+| `access-list NUMBER permit PROTO MATCH` | config | routers, switches | Create an empty numbered list (1–199) |
+| `access-list NUMBER deny PROTO MATCH` | config | routers, switches | Create an empty numbered list (1–199) |
 | `access-list NUMBER remark TEXT` | config | routers, switches | Create an empty numbered list (1–199). With `remark`: Add a note to the list. |
 | `access-list NUMBER` | config | routers, switches | Create an empty numbered list (1–199) |
 | `no access-list NUMBER` | config | routers, switches | Remove a numbered list |
@@ -1448,6 +1456,99 @@ GRE tunnel interfaces of a router: interface tunnel N, where the tunnel starts a
 | `ip route NETWORK MASK TUNNEL` | config | routers | A tunnel interface to send it into, like tunnel0 |
 | `no ip route PREFIX TUNNEL` | config | routers | Remove a static route |
 | `no ip route NETWORK MASK TUNNEL` | config | routers | Undo a setting. With `route`: Remove a static route. |
+| `tunnel protection ipsec profile NAME` | interface | routers | Encrypt everything this tunnel sends. With `ipsec`: With IPsec; `profile`: Using a profile (crypto ipsec profile). |
+| `no tunnel protection` | interface | routers | Undo a setting. With `tunnel`: Settings of a tunnel interface; `protection`: Stop protecting the tunnel. |
+
+### Vpn
+
+IPsec site-to-site VPNs on routers: IKE version 1 or 2 with pre-shared keys, transform sets, crypto maps with access lists, and IPsec protection of a GRE tunnel. The simulation encrypts nothing.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `crypto isakmp policy NUMBER` | config | routers | VPN settings (IPsec). With `isakmp`: IKE version 1; `policy`: How the two routers protect their negotiation; lower numbers are tried first. |
+| `no crypto isakmp policy NUMBER` | config | routers | Undo a setting. With `policy`: Delete a policy. |
+| `encryption ALGORITHM` | config-isakmp | routers | The cipher for the negotiation |
+| `no encryption` | config-isakmp | routers | Undo a setting. With `encryption`: Back to des. |
+| `hash ALGORITHM` | config-isakmp | routers | The integrity check for the negotiation |
+| `no hash` | config-isakmp | routers | Undo a setting. With `hash`: Back to sha. |
+| `group NUMBER` | config-isakmp, config-ikev2-proposal | routers | Diffie-Hellman group for the key exchange |
+| `no group` | config-isakmp, config-ikev2-proposal | routers | Undo a setting. With `group`: Remove the group. |
+| `authentication pre-share` | config-isakmp | routers | How each router proves who it is. With `pre-share`: With a key typed into both routers. |
+| `authentication rsa-sig` | config-isakmp | routers | With certificates (not simulated) |
+| `no authentication` | config-isakmp | routers | Undo a setting. With `authentication`: Back to certificates. |
+| `lifetime SECONDS` | config-isakmp | routers | How long the security association lasts |
+| `no lifetime` | config-isakmp | routers | Undo a setting. With `lifetime`: Back to one day. |
+| `crypto isakmp key KEY address ADDRESS` | config | routers | VPN settings (IPsec). With `isakmp`: IKE version 1; `key`: The pre-shared key for a peer; `address`: Which peer it is for. |
+| `crypto isakmp key KEY address ADDRESS MASK` | config | routers | VPN settings (IPsec). With `isakmp`: IKE version 1; `key`: The pre-shared key for a peer; `address`: Which peer it is for |
+| `no crypto isakmp key KEY address ADDRESS` | config | routers | Undo a setting. With `key`: Delete the key for a peer. |
+| `crypto ipsec transform-set NAME TRANSFORMS` | config | routers | VPN settings (IPsec). With `ipsec`: How the data itself is protected; `transform-set`: A named choice of ESP encryption and integrity. |
+| `no crypto ipsec transform-set NAME` | config | routers | Undo a setting. With `transform-set`: Delete a transform set. |
+| `mode tunnel` | config-crypto-trans | routers | What ESP carries. With `tunnel`: The whole packet, inside a new IP header (the default). |
+| `mode transport` | config-crypto-trans | routers | Only the data, keeping the IP header: for traffic between the two routers themselves, such as GRE |
+| `no mode` | config-crypto-trans | routers | Undo a setting. With `mode`: Back to tunnel mode. |
+| `crypto map NAME SEQ ipsec-isakmp` | config | routers | VPN settings (IPsec). With `map`: Which traffic to protect, for which peer; `ipsec-isakmp`: Keys negotiated by IKE. |
+| `no crypto map NAME SEQ` | config | routers | Undo a setting. With `map`: Delete a crypto map |
+| `no crypto map NAME` | config | routers | Undo a setting. With `map`: Delete a crypto map. |
+| `set peer ADDRESS` | config-crypto-map | routers | Set a value of this entry. With `peer`: The router at the other end. |
+| `no set peer` | config-crypto-map | routers | Undo a setting. With `peer`: Remove the peer. |
+| `set transform-set NAME` | config-crypto-map, config-ipsec-profile | routers | Set a value of this entry. With `transform-set`: How the data is protected. |
+| `no set transform-set` | config-crypto-map, config-ipsec-profile | routers | Undo a setting. With `transform-set`: Remove the transform set. |
+| `set ikev2-profile NAME` | config-crypto-map, config-ipsec-profile | routers | Negotiate with IKE version 2, using this profile |
+| `no set ikev2-profile` | config-crypto-map, config-ipsec-profile | routers | Undo a setting. With `ikev2-profile`: Back to IKE version 1. |
+| `match address ACL` | config-crypto-map | routers | Choose the traffic. With `address`: Protect what this access list permits. |
+| `no match address` | config-crypto-map | routers | Undo a setting. With `address`: Remove the access list. |
+| `crypto ipsec profile NAME` | config | routers | VPN settings (IPsec). With `ipsec`: How the data itself is protected; `profile`: Protection settings for a tunnel. |
+| `no crypto ipsec profile NAME` | config | routers | Undo a setting. With `profile`: Delete an IPsec profile. |
+| `crypto ikev2 proposal NAME` | config | routers | VPN settings (IPsec). With `ikev2`: IKE version 2; `proposal`: Algorithms for the negotiation. |
+| `no crypto ikev2 proposal NAME` | config | routers | Undo a setting. With `proposal`: Delete a proposal. |
+| `encryption ALGORITHM` | config-ikev2-proposal | routers | The cipher for the negotiation |
+| `no encryption` | config-ikev2-proposal | routers | Undo a setting. With `encryption`: Remove the cipher. |
+| `integrity ALGORITHM` | config-ikev2-proposal | routers | The integrity check for the negotiation |
+| `no integrity` | config-ikev2-proposal | routers | Undo a setting. With `integrity`: Remove the integrity check. |
+| `crypto ikev2 policy NAME` | config | routers | VPN settings (IPsec). With `ikev2`: IKE version 2; `policy`: Which proposals to offer and accept. |
+| `no crypto ikev2 policy NAME` | config | routers | Undo a setting. With `policy`: Delete a policy. |
+| `proposal NAME` | config-ikev2-policy | routers | Use a proposal |
+| `no proposal NAME` | config-ikev2-policy | routers | Undo a setting. With `proposal`: Take a proposal out. |
+| `crypto ikev2 keyring NAME` | config | routers | VPN settings (IPsec). With `ikev2`: IKE version 2; `keyring`: Pre-shared keys, one per peer. |
+| `no crypto ikev2 keyring NAME` | config | routers | Undo a setting. With `keyring`: Delete a keyring. |
+| `peer NAME` | config-ikev2-keyring | routers | One peer of this keyring |
+| `no peer NAME` | config-ikev2-keyring | routers | Undo a setting. With `peer`: Delete a peer. |
+| `address ADDRESS` | config-ikev2-keyring-peer | routers | The peer's address |
+| `address ADDRESS MASK` | config-ikev2-keyring-peer | routers | The peer's address |
+| `no address` | config-ikev2-keyring-peer | routers | Undo a setting. With `address`: Remove the address. |
+| `pre-shared-key KEY` | config-ikev2-keyring-peer | routers | The key shared with this peer |
+| `no pre-shared-key` | config-ikev2-keyring-peer | routers | Undo a setting. With `pre-shared-key`: Remove the key. |
+| `crypto ikev2 profile NAME` | config | routers | VPN settings (IPsec). With `ikev2`: IKE version 2; `profile`: Which peer, and how to authenticate with it. |
+| `no crypto ikev2 profile NAME` | config | routers | Undo a setting. With `profile`: Delete an IKEv2 profile. |
+| `match identity remote address ADDRESS` | config-ikev2-profile | routers | Choose the peer. With `identity`: By who it says it is; `remote`: The other router; `address`: Its address. |
+| `match identity remote address ADDRESS MASK` | config-ikev2-profile | routers | Choose the peer. With `identity`: By who it says it is; `remote`: The other router; `address`: Its address |
+| `no match identity remote address` | config-ikev2-profile | routers | Undo a setting. With `address`: Remove the peer. |
+| `authentication remote pre-share` | config-ikev2-profile | routers | How each router proves who it is. With `remote`: The other router; `pre-share`: With a pre-shared key. |
+| `authentication local pre-share` | config-ikev2-profile | routers | How each router proves who it is. With `local`: This router; `pre-share`: With a pre-shared key. |
+| `no authentication remote` | config-ikev2-profile | routers | Undo a setting. With `remote`: Remove how the peer proves itself. |
+| `no authentication local` | config-ikev2-profile | routers | Undo a setting. With `local`: Remove how this router proves itself. |
+| `keyring local NAME` | config-ikev2-profile | routers | Where the keys are. With `local`: A keyring configured on this router. |
+| `no keyring` | config-ikev2-profile | routers | Undo a setting. With `keyring`: Remove the keyring. |
+| `crypto map NAME` | interface | routers | VPN settings (IPsec). With `map`: Protect traffic leaving this interface with a crypto map. |
+| `no crypto map` | interface | routers | Undo a setting. With `map`: Take the crypto map off this interface. |
+| `no crypto map NAME` | interface | routers | Undo a setting. With `map`: Take the crypto map off this interface |
+| `show crypto isakmp sa` | privileged | routers | Show information. With `crypto`: VPN settings (IPsec); `isakmp`: IKE version 1; `sa`: Security associations between the two routers and their state. |
+| `show crypto isakmp policy` | privileged | routers | Show information. With `policy`: The configured policies with their values. |
+| `show crypto ipsec sa` | privileged | routers | Show information. With `ipsec`: Data protection; `sa`: Protected traffic, packet counters and SPIs. |
+| `show crypto ipsec transform-set` | privileged | routers | Show information. With `transform-set`: Configured transform sets. |
+| `show crypto map` | privileged | routers | Show information. With `map`: Crypto map entries and where they are applied. |
+| `show crypto ikev2 sa` | privileged | routers | Show information. With `ikev2`: IKE version 2; `sa`: Security associations between the two routers. |
+| `clear crypto sa` | privileged | routers | Empty a table or reset counters. With `crypto`: VPN security associations; `sa`: Delete the IPsec security associations (they are negotiated again when traffic needs them). |
+| `clear crypto sa peer ADDRESS` | privileged | routers | Empty a table or reset counters. With `crypto`: VPN security associations; `sa`: Delete the IPsec security associations (they are negotiated again when traffic needs them). With `peer`: Only the ones with one peer. |
+| `clear crypto sa counters` | privileged | routers | Empty a table or reset counters. With `crypto`: VPN security associations; `sa`: Delete the IPsec security associations (they are negotiated again when traffic needs them). With `counters`: Zero the packet counters. |
+| `clear crypto isakmp` | privileged | routers | Empty a table or reset counters. With `crypto`: VPN security associations; `isakmp`: Delete the IKE version 1 security associations. |
+| `clear crypto ikev2 sa` | privileged | routers | Empty a table or reset counters. With `crypto`: VPN security associations; `ikev2`: IKE version 2; `sa`: Delete the IPsec security associations (they are negotiated again when traffic needs them). |
+| `debug crypto isakmp` | privileged | routers | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `crypto`: VPN (IPsec); `isakmp`: IKE version 1 messages and what was decided about them. |
+| `no debug crypto isakmp` | privileged | routers | Undo a setting. With `debug`: Turn debug output off; `crypto`: VPN (IPsec); `isakmp`: Stop this output. |
+| `debug crypto ipsec` | privileged | routers | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `crypto`: VPN (IPsec); `ipsec`: IPsec security associations and dropped packets. |
+| `no debug crypto ipsec` | privileged | routers | Undo a setting. With `debug`: Turn debug output off; `crypto`: VPN (IPsec); `ipsec`: Stop this output. |
+| `debug crypto ikev2` | privileged | routers | Turn on debug output for one subsystem (messages go to the console as they happen; undebug all turns them off). With `crypto`: VPN (IPsec); `ikev2`: IKE version 2 messages and what was decided about them. |
+| `no debug crypto ikev2` | privileged | routers | Undo a setting. With `debug`: Turn debug output off; `crypto`: VPN (IPsec); `ikev2`: Stop this output. |
 
 ## Examples
 

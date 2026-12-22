@@ -17,6 +17,7 @@ import {deviceOffset, deviceTime} from "./device-clock.js";
 // extra work, so validated runs are unchanged. (Teaching model: the message identifiers follow the usual FACILITY-SEVERITY-MNEMONIC
 // convention; the texts are ours and the same facts a real device reports, not compared frame-for-frame with real equipment.)
 
+import {spiText} from "./ipsec.js";
 import {syslogText} from "./apps.js";
 
 export const LEVELS = ["emergencies", "alerts", "critical", "errors", "warnings", "notifications", "informational", "debugging"];
@@ -54,6 +55,9 @@ export const DEBUGS = {
   "ip-rip": {show: "RIP protocol debugging is on", events: ["rip", "rip-send", "rip-learn", "rip-timeout", "rip-garbage", "rip-drop"], tag: "RIP"},
   "ip-dhcp-server-events": {show: "DHCP server event debugging is on", events: ["dhcp-server", "dhcp-relay"], tag: "DHCPD"},
   "spanning-tree-events": {show: "Spanning tree event debugging is on", events: ["stp"], tag: "STP"},
+  "crypto-isakmp": {show: "IKEv1 (ISAKMP) debugging is on", events: ["isakmp"], tag: "ISAKMP"},
+  "crypto-ikev2": {show: "IKEv2 debugging is on", events: ["ikev2"], tag: "IKEv2"},
+  "crypto-ipsec": {show: "IPsec debugging is on", events: ["ipsec"], tag: "IPSEC"},
   "arp": {show: "ARP packet debugging is on", events: ["arp-request", "arp-reply", "arp-failed"], tag: "ARP"},
 };
 const FLAG_OF = {}; for (const [flag, d] of Object.entries(DEBUGS)) for (const e of d.events) (FLAG_OF[e] ||= []).push(flag);
@@ -62,7 +66,7 @@ const DHCP_CLIENT = /^(DISCOVER \(try|OFFER .* requesting|no offer|no ACK|NAK fr
 
 const two = n => String(n).padStart(2, "0");
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const ipSummary = p => `${p.src} → ${p.dst} ${p.proto === "icmp" ? `ICMP ${{0: "echo reply", 8: "echo request", 3: "destination unreachable", 11: "time exceeded"}[p.icmp.type] || "type " + p.icmp.type}` : p.proto === "tcp" ? `TCP ${p.tcp.sport}→${p.tcp.dport}` : p.proto === "udp" ? `UDP ${p.udp.sport}→${p.udp.dport}` : p.proto === "gre" ? (p.gre.inner ? `GRE carrying ${p.gre.inner.src} → ${p.gre.inner.dst}` : "GRE keepalive") : p.proto}, TTL ${p.ttl}`;
+const ipSummary = p => `${p.src} → ${p.dst} ${p.proto === "icmp" ? `ICMP ${{0: "echo reply", 8: "echo request", 3: "destination unreachable", 11: "time exceeded"}[p.icmp.type] || "type " + p.icmp.type}` : p.proto === "tcp" ? `TCP ${p.tcp.sport}→${p.tcp.dport}` : p.proto === "udp" ? `UDP ${p.udp.sport}→${p.udp.dport}` : p.proto === "gre" ? (p.gre.inner ? `GRE carrying ${p.gre.inner.src} → ${p.gre.inner.dst}` : "GRE keepalive") : p.proto === "esp" ? `ESP SPI ${spiText(p.esp.spi)} sequence ${p.esp.seq}` : p.proto}, TTL ${p.ttl}`;
 
 export class LogBus {
   constructor() {

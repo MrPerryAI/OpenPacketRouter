@@ -1,6 +1,7 @@
 // Decodes a recorded frame (the plain copy sim.js keeps in step.frame) into the layer cards of the PDU inspector.
 // Every field shown comes from the frame object; the only derived things are labels (EtherType of the frame type, the name of an
 // ICMP type or TCP flag set, broadcast/multicast of a destination MAC), each marked as such by being plain captions.
+import {spiText, ikeName, espLength} from "../../engine/src/ipsec.js";
 import {describeRadius} from "../../engine/src/radius.js";
 import {decodeApJoin, apJoinLabel} from "../../engine/src/ap-join.js";
 import {decodeTftp} from "../../engine/src/tftp.js";
@@ -62,7 +63,18 @@ export function decodeStep(st, spec) {
   if (f.type === "arp") { const a = f.arp, names = {op: "Operation", sha: "Sender MAC", spa: "Sender IP", tha: "Target MAC", tpa: "Target IP"};
     out.push({layer: 3, id: "l3", title: "Layer 3 · ARP", rows: Object.entries(a).filter(([, v]) => v !== undefined).map(([k, v]) => [names[k] || k, fmt(v)])}); }
   const ip = f.type === "ipv4" || serial ? f.ip : f.type === "ipv6" ? f.ip6 : null, v6 = f.type === "ipv6";
-  if (ip?.proto === "gre" && !v6) {
+  const ike = !v6 && ip?.udp?.payload?.ike;
+  if (ip?.proto === "esp" && !v6) {
+    // what an observer can read: the outer header and the two numbers in front of the encrypted part
+    out.push({layer: 3, id: "l3", title: "Layer 3 · IPv4 (outer)", rows: [["Source IP", ip.src], ["Destination IP", ip.dst], ["TTL", String(ip.ttl)], ["Protocol", "50 (ESP)"]]});
+    out.push({layer: 3, id: "esp", title: "ESP", rows: [["SPI", spiText(ip.esp.spi)], ["Sequence number", String(ip.esp.seq)], ["Encrypted part", `${espLength(ip.esp) - 8 - ip.esp.icv} bytes, including the IV`], ["Integrity value", `${ip.esp.icv} bytes`]]});
+  } else if (ike) {
+    out.push({layer: 3, id: "l3", title: "Layer 3 · IPv4", rows: [["Source IP", ip.src], ["Destination IP", ip.dst], ["TTL", String(ip.ttl)], ["Protocol", "17 (UDP)"]]});
+    out.push({layer: 4, id: "l4", title: "Layer 4 · UDP", rows: rowsOf(ip.udp, ["payload"])});
+    const offer = p => [p.priority !== undefined ? `policy ${p.priority}:` : "", [p.encryption, p.hash ?? p.integrity, p.authentication, p.group !== undefined ? `group ${p.group}` : ""].filter(Boolean).join(", ")].filter(Boolean).join(" ");
+    const clear = [...(ike.proposals || []).map((x, i) => [`Proposal ${i + 1}`, offer(x)]), ...(ike.chosen ? [["Chosen", offer(ike.chosen)]] : []), ...(ike.notify ? [["Notification", ike.notify]] : [])];
+    out.push({layer: 7, id: "l7", title: ikeName(ike), rows: ike.encrypted ? [["Contents", "encrypted"]] : clear.length ? clear : [["Contents", "key exchange values"]]});
+  } else if (ip?.proto === "gre" && !v6) {
     // the outer header, the GRE header, then the packet inside decoded like any other
     const g = ip.gre, {gre, proto, ...outer} = ip;
     out.push({layer: 3, id: "l3", title: "Layer 3 · IPv4 (outer)", rows: [["Source IP", ip.src], ["Destination IP", ip.dst], ["TTL", String(ip.ttl)], ["Protocol", "47 (GRE)"], ...rowsOf(outer, ["src", "dst", "ttl"])]});

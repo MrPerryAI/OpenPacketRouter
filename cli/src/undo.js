@@ -71,10 +71,11 @@ export const UNDO_HANDLERS = {
   "undo.acl-rule": (ctx, [src, dst, type], leaf) => {
     need(ctx.s.acl, "Not in access-list configuration");
     const list = M.services(ctx.model).acl?.lists[ctx.s.acl] || [], rule = JSON.stringify(aclRule(src, dst, type, leaf));
-    const at = list.findIndex(r => JSON.stringify(r) === rule);
+    const at = list.findIndex(({seq, ...r}) => JSON.stringify(r) === rule);   // a rule written by its text matches whatever number it has
     need(at >= 0, "No rule like that in this list");
     removeAt(list, at);
   },
+  "undo.acl-rule-proto": (ctx, [proto, src, dst], action) => UNDO_HANDLERS["undo.acl-rule"](ctx, [src, dst], `${action}/${proto}`),
   "interface.delete": (ctx, [name]) => {
     need(logical(name), `${name} is a physical port and cannot be deleted. "default interface ${name}" clears its settings instead.`);
     const all = M.interfaces(ctx.model); need(all[name], `${name} is not configured`);

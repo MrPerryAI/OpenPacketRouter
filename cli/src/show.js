@@ -1,6 +1,7 @@
 // Show handlers. Each returns {text, json}: `| json` prints json, so every show command has a JSON form by
 // construction. ctx: {model, kind, ports, device, backend, state()}.
 
+import {IPSEC_SHOWS} from "./ipsec.js";
 import {tunnelText} from "./tunnel.js";
 import {WIRELESS_SHOWS} from "./wireless.js";
 import * as M from "./model.js";
@@ -54,6 +55,7 @@ function interfaceStates(ctx) {
 }
 
 export const SHOWS = {
+  ...IPSEC_SHOWS,
   "show.dhcp6": ctx => {
     const rows = ctx.state().dhcp6 || [];
     const phases = {waiting: "Waiting for a router advertisement", solicit: "Looking for a server", request: "Requesting an address",

@@ -1,0 +1,77 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Encrypt the link between two offices with IPsec",
+    "about": "Build an IPsec site-to-site VPN across a provider network, keep NAT out of its way, and watch the packets change.",
+    "nodes": [
+      {
+        "name": "HQ",
+        "kind": "router",
+        "model": "R2"
+      },
+      {
+        "name": "ISP",
+        "kind": "router",
+        "model": "R2"
+      },
+      {
+        "name": "BRANCH",
+        "kind": "router",
+        "model": "R2"
+      },
+      {
+        "name": "HPC",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "BPC",
+        "kind": "host",
+        "model": "PC"
+      }
+    ],
+    "links": [
+      [
+        "HPC:FastEthernet0",
+        "HQ:GigabitEthernet0/0"
+      ],
+      [
+        "HQ:GigabitEthernet0/1",
+        "ISP:GigabitEthernet0/0"
+      ],
+      [
+        "ISP:GigabitEthernet0/1",
+        "BRANCH:GigabitEthernet0/1"
+      ],
+      [
+        "BRANCH:GigabitEthernet0/0",
+        "BPC:FastEthernet0"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "HQ": {
+      "x": 497,
+      "y": 261
+    },
+    "ISP": {
+      "x": 639,
+      "y": 401
+    },
+    "BRANCH": {
+      "x": 446,
+      "y": 390
+    },
+    "HPC": {
+      "x": 595,
+      "y": 76
+    },
+    "BPC": {
+      "x": 261,
+      "y": 484
+    }
+  }
+}

@@ -4,6 +4,7 @@
 // family of commands.
 
 import {TUNNEL, TUNNEL_HANDLERS, isTunnelName} from "./tunnel.js";
+import {IPSEC_HANDLERS} from "./ipsec.js";
 import {files} from "./engine-modules.js";
 import {WIRELESS_HANDLERS} from "./wireless.js";
 import * as M from "./model.js";
@@ -153,6 +154,7 @@ export const HANDLERS = {
   },
   ...MANAGEMENT_HANDLERS,
   ...TUNNEL_HANDLERS,
+  ...IPSEC_HANDLERS,
   ...UNDO_HANDLERS,
   ...PORTSEC_HANDLERS,
   ...VLAN_HANDLERS,
@@ -200,6 +202,7 @@ export const HANDLERS = {
     const [action, proto] = form.split("/");
     append(numberedList(ctx, number), extendedRule(action, proto, match));
   },
+  "classic.acl-proto": (ctx, [number, proto, match], action) => { append(numberedList(ctx, number), extendedRule(action, proto, match)); },
   "classic.acl-remark": (ctx, [number, remark]) => { append(numberedList(ctx, number), {remark}); },
   "classic.dhcp-exclusion": (ctx, [low, high = low], mode) => {
     need(ipToInt(low) <= ipToInt(high), "The last excluded address must be at or above the first");
@@ -798,6 +801,7 @@ export const HANDLERS = {
     delete a.lists[name]; if (!Object.keys(a.lists).length) delete M.services(ctx.model).acl;
   },
   "acl.rule": (ctx, [src, dst, type], leaf) => { append(acl(ctx), aclRule(src, dst, type, leaf)); },
+  "acl.rule-proto": (ctx, [proto, src, dst], action) => { append(acl(ctx), aclRule(src, dst, undefined, `${action}/${proto}`)); },
   "acl.no-rule": (ctx, [n]) => { const list = acl(ctx); need(n >= 1 && n <= list.length, `This list has ${list.length} rule${list.length === 1 ? "" : "s"}`); removeAt(list, n - 1); },
   "acl.group": (ctx, [name], dir) => {
     // A list that does not exist yet is accepted: the interface permits everything until the list is created.

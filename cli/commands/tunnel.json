@@ -37,6 +37,8 @@
     {"modes": ["config"], "kinds": ["router"], "syntax": "no ip route PREFIX TUNNEL", "args": {"PREFIX": "ipv4-prefix", "TUNNEL": "tunnel-name"}, "handler": "static.remove",
      "help": {"no": "Undo a setting", "route": "Remove a static route"}},
     {"modes": ["config"], "kinds": ["router"], "syntax": "no ip route NETWORK MASK TUNNEL", "args": {"NETWORK": "ipv4-address", "MASK": "ipv4-mask", "TUNNEL": "tunnel-name"}, "handler": "static.remove",
-     "help": {"no": "Undo a setting", "route": "Remove a static route"}}
+     "help": {"no": "Undo a setting", "route": "Remove a static route"}},
+    {"modes": ["config-if"], "kinds": ["router"], "syntax": "tunnel protection ipsec profile NAME", "args": {"NAME": "word"}, "handler": "tunnel.protection", "help": {"protection": "Encrypt everything this tunnel sends", "ipsec": "With IPsec", "profile": "Using a profile (crypto ipsec profile)", "NAME": "The profile"}},
+    {"modes": ["config-if"], "kinds": ["router"], "syntax": "no tunnel protection", "handler": "tunnel.no-protection", "help": {"no": "Undo a setting", "tunnel": "Settings of a tunnel interface", "protection": "Stop protecting the tunnel"}}
   ]
 }

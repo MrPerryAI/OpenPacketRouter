@@ -1,0 +1,216 @@
+{
+ "version": 1,
+ "name": "Repair a broken IPsec VPN",
+ "about": "Two offices should be joined by an encrypted link. Five faults stop it.",
+ "nodes": [
+  {
+   "name": "HQ",
+   "kind": "router",
+   "hostname": "Router",
+   "model": "R2",
+   "shutdown": [
+    "Serial0/1/0",
+    "Serial0/1/1"
+   ],
+   "crypto": {
+    "isakmp": {
+     "policies": {
+      "10": {
+       "encryption": "aes-256",
+       "hash": "sha256",
+       "authentication": "pre-share",
+       "group": 14
+      }
+     },
+     "keys": {
+      "198.51.100.1": "Office-Link-16"
+     }
+    },
+    "transformSets": {
+     "SITE": {
+      "encryption": "aes-256",
+      "integrity": "sha256"
+     }
+    },
+    "maps": {
+     "VPN": {
+      "10": {
+       "peer": "198.51.100.1",
+       "transformSet": "SITE",
+       "acl": "110"
+      }
+     }
+    },
+    "bind": {
+     "GigabitEthernet0/1": "VPN"
+    }
+   },
+   "ifaces": {
+    "GigabitEthernet0/0": "10.16.1.1/24",
+    "GigabitEthernet0/1": "203.0.113.1/30"
+   },
+   "gw": "203.0.113.2",
+   "nat": {
+    "inside": [
+     "GigabitEthernet0/0"
+    ],
+    "outside": [
+     "GigabitEthernet0/1"
+    ],
+    "overload": {
+     "acl": "101",
+     "interface": "GigabitEthernet0/1"
+    }
+   },
+   "acl": {
+    "lists": {
+     "101": [
+      {
+       "action": "permit",
+       "src": "10.16.1.0/24"
+      }
+     ],
+     "110": [
+      {
+       "action": "permit",
+       "src": "10.16.1.0/24",
+       "dst": "10.16.2.0/24"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "ISP",
+   "kind": "router",
+   "hostname": "Router",
+   "model": "R2",
+   "shutdown": [
+    "Serial0/1/0",
+    "Serial0/1/1"
+   ],
+   "ifaces": {
+    "GigabitEthernet0/0": "203.0.113.2/30",
+    "GigabitEthernet0/1": "198.51.100.2/30"
+   }
+  },
+  {
+   "name": "BRANCH",
+   "kind": "router",
+   "hostname": "Router",
+   "model": "R2",
+   "shutdown": [
+    "Serial0/1/0",
+    "Serial0/1/1"
+   ],
+   "crypto": {
+    "isakmp": {
+     "policies": {
+      "10": {
+       "encryption": "aes-256",
+       "hash": "sha256",
+       "authentication": "pre-share",
+       "group": 5
+      }
+     },
+     "keys": {
+      "203.0.113.1": "Office-Link-61"
+     }
+    },
+    "transformSets": {
+     "SITE": {
+      "encryption": "aes-256",
+      "integrity": "sha256"
+     }
+    },
+    "maps": {
+     "VPN": {
+      "10": {
+       "peer": "203.0.113.1",
+       "transformSet": "SITE",
+       "acl": "110"
+      }
+     }
+    },
+    "bind": {
+     "GigabitEthernet0/0": "VPN"
+    }
+   },
+   "ifaces": {
+    "GigabitEthernet0/0": "10.16.2.1/24",
+    "GigabitEthernet0/1": "198.51.100.1/30"
+   },
+   "gw": "198.51.100.2",
+   "nat": {
+    "inside": [
+     "GigabitEthernet0/0"
+    ],
+    "outside": [
+     "GigabitEthernet0/1"
+    ],
+    "overload": {
+     "acl": "101",
+     "interface": "GigabitEthernet0/1"
+    }
+   },
+   "acl": {
+    "lists": {
+     "101": [
+      {
+       "action": "deny",
+       "src": "10.16.2.0/24",
+       "dst": "10.16.1.0/24"
+      },
+      {
+       "action": "permit",
+       "src": "10.16.2.0/24"
+      }
+     ],
+     "110": [
+      {
+       "action": "permit",
+       "src": "10.16.2.0/24",
+       "dst": "10.16.11.0/24"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "HPC",
+   "kind": "host",
+   "model": "PC",
+   "ifaces": {
+    "FastEthernet0": "10.16.1.10/24"
+   },
+   "gw": "10.16.1.1"
+  },
+  {
+   "name": "BPC",
+   "kind": "host",
+   "model": "PC",
+   "ifaces": {
+    "FastEthernet0": "10.16.2.10/24"
+   },
+   "gw": "10.16.2.1"
+  }
+ ],
+ "links": [
+  [
+   "HPC:FastEthernet0",
+   "HQ:GigabitEthernet0/0"
+  ],
+  [
+   "HQ:GigabitEthernet0/1",
+   "ISP:GigabitEthernet0/0"
+  ],
+  [
+   "ISP:GigabitEthernet0/1",
+   "BRANCH:GigabitEthernet0/1"
+  ],
+  [
+   "BRANCH:GigabitEthernet0/0",
+   "BPC:FastEthernet0"
+  ]
+ ]
+}

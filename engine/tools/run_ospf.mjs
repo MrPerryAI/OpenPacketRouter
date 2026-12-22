@@ -10,6 +10,7 @@ import {Network, ping} from "../src/index.js";
 
 const [specFile, stepsFile, phaseFile] = process.argv.slice(2);
 const net = Network.fromSpec(JSON.parse(fs.readFileSync(specFile, "utf8")));
+net.kernelRoutes = true;   // compared with ospfd on Linux, where the kernel deletes static routes when a cable goes (network.js)
 const steps = JSON.parse(fs.readFileSync(stepsFile, "utf8"));
 const packets = [], out = [];
 let clock = 0, linkN = -1;

@@ -11,6 +11,7 @@ const BCAST = "ff:ff:ff:ff:ff:ff";
 const TCP_FLAGS = {S: "SYN", SA: "SYN+ACK", A: "ACK", PA: "PSH+ACK", FA: "FIN+ACK", R: "RST", RA: "RST+ACK"};
 const ICMP = {0: "echo reply", 3: "destination unreachable", 8: "echo request", 11: "time exceeded"};
 const isMulticast = m => typeof m === "string" && (parseInt(m.slice(0, 2), 16) & 1) === 1 && m.toLowerCase() !== BCAST;
+import {spiText, ikeName} from "./ipsec.js";
 import {describeTftp} from "./tftp.js";
 const L = (layer, title, lines) => ({layer, title, lines: lines.filter(Boolean)});
 
@@ -23,16 +24,19 @@ function inner(f) {
   if (p.proto === "tcp") return {name: `TCP ${p.tcp.sport} → ${p.tcp.dport} ${TCP_FLAGS[p.tcp.flags] || p.tcp.flags}`, l4: "tcp", p};
   if (p.proto === "udp") {
     const ports = [p.udp.sport, p.udp.dport];
-    const app = typeof p.udp.payload?.tftp === "string" ? "tftp" : ports.includes(67) || ports.includes(68) ? "dhcp" : ports.includes(53) ? "dns" : ports.includes(520) ? "rip" : ports.includes(514) ? "syslog" : ports.includes(123) ? "ntp" : null;
+    const app = p.udp.payload?.ike ? "ike" : typeof p.udp.payload?.tftp === "string" ? "tftp" : ports.includes(67) || ports.includes(68) ? "dhcp" : ports.includes(53) ? "dns" : ports.includes(520) ? "rip" : ports.includes(514) ? "syslog" : ports.includes(123) ? "ntp" : null;
     return {name: `UDP ${p.udp.sport} → ${p.udp.dport}`, l4: "udp", app, p};
   }
   if (p.proto === "gre") return {name: "GRE", l4: "gre", p};
+  if (p.proto === "esp") return {name: "ESP", l4: "esp", p};
   return {name: p.proto, l4: p.proto, p};
 }
 
 function appLines(i, side) {
   if (!i) return [];
   const p = i.p;
+  if (i.app === "ike") { const m = p.udp.payload.ike;
+    return [`${ikeName(m)}: the two routers ${m.encrypted ? "talk under the protection they have just agreed" : "agree how to protect the traffic between them"}${side === "in" && m.encrypted ? ", and an observer cannot read it" : ""}.`]; }
   if (i.app === "dhcp") { const d = p.udp.payload?.dhcp || p.udp.payload; const kind = String(p.udp.payload?.dhcp || d?.type || "").toUpperCase();
     return [side === "out" ? `DHCP ${kind || "message"}: the client or server builds the message${kind === "DISCOVER" ? " and broadcasts it because the client has no address yet" : ""}.`
       : `DHCP ${kind || "message"}: ${kind === "DISCOVER" || kind === "REQUEST" ? "a server with a pool for this subnet answers" : "the client takes the offer or the lease"}.`]; }
@@ -53,6 +57,8 @@ function l4Lines(i, side) {
     return [side === "out" ? `A GRE header (${size} bytes) wraps the packet ${inside.src} → ${inside.dst}, TTL ${inside.ttl}, so it can cross the network inside the outer packet.`
       : "The router that owns the outer destination address takes the GRE header off and receives the inner packet on its tunnel interface. A router in between only routes on the outer address and never reads the packet inside."];
   }
+  if (i.l4 === "esp") return [side === "out" ? `ESP: the whole packet is encrypted and checked against change. SPI ${spiText(p.esp.spi)} tells the far router which security association to use; the sequence number is ${p.esp.seq}.`
+    : "The router that owns the outer destination address finds the security association by its SPI, checks and decrypts the data, and handles the packet inside. A router in between sees only the outer addresses."];
   if (i.l4 === "icmp") return [side === "out" ? `ICMP ${ICMP[p.icmp.type] || "message"} built (no ports: ICMP rides directly on IP).` : `ICMP ${ICMP[p.icmp.type] || "message"} handed to the ICMP code${p.icmp.type === 8 ? ", which answers with an echo reply" : p.icmp.type === 0 ? ", which wakes the waiting ping" : ""}.`];
   if (i.l4 === "tcp") { const t = p.tcp; return [`TCP ${t.sport} → ${t.dport}, flags ${TCP_FLAGS[t.flags] || t.flags}${t.len ? `, ${t.len} data bytes` : ""}.`,
     side === "out" ? "TCP keeps this segment until it is acknowledged, and resends it if no ACK arrives in time." : t.flags === "S" ? "TCP: a listener on that port accepts the connection (or the port is closed and the answer is a RST)." : "TCP: the segment is matched to its connection, the sequence number checked, and an ACK follows when data arrived."]; }
@@ -123,7 +129,7 @@ export function processing(f, {from = "?", to = "?", fromKind = "host", toKind =
     inn.push(L(3, "Layer 3 · Network", group ? [`${p.dst} is a link-local multicast group: it is never routed (TTL ${p.ttl}). A ${toKind} that runs a protocol listening to that group hands it up, any other device ignores it.`]
       : toKind === "router" ? [`The router checks ${p.dst}: if it is one of its own addresses the packet goes up, otherwise it looks the destination up in the routing table, decrements TTL (${p.ttl} → ${p.ttl - 1}) and forwards it; at TTL 1 it answers ICMP time exceeded; with no route, ICMP destination unreachable.`]
       : [`The host checks that ${p.dst} is its own address${p.dst === "255.255.255.255" ? " or the limited broadcast" : ""}: if so, the packet goes up; otherwise a host drops it.`]));
-    inn.push(L(4, "Layer 4 · Transport", toKind === "router" && !["ospf", "rip", "gre"].includes(i?.app || i?.l4) ? ["A router that only forwards does not open the layer 4 header (unless it is the destination, or applies an ACL or NAT)."] : l4Lines(i, "in")));
+    inn.push(L(4, "Layer 4 · Transport", toKind === "router" && !["ospf", "rip", "gre", "esp", "ike"].includes(i?.app || i?.l4) ? ["A router that only forwards does not open the layer 4 header (unless it is the destination, or applies an ACL or NAT)."] : l4Lines(i, "in")));
     const app = toKind === "router" ? [] : appLines(i, "in"); if (app.length) inn.push(L(7, "Layer 7 · Application", app));
   }
   void kindName;

@@ -32,9 +32,12 @@ const joinName = words => {
 };
 
 export const PROMPTS = {user: ">", priv: "#", config: "(config)#", "config-if": "(config-if)#", "config-router": "(config-router)#", "config-ospf": "(config-router)#", "config-ripng": "(config-router)#", "config-ospf6": "(config-router)#", "config-bgp": "(config-router)#", "config-eigrp": "(config-router)#", "config-eigrp-named": "(config-router)#", "config-eigrp-af": "(config-router-af)#", "config-eigrp-afi": "(config-router-af-interface)#", "config-eigrp-topo": "(config-router-af-topology)#",
-  "config-vlan": "(config-vlan)#", "config-dhcp": "(config-dhcp)#", "config-acl6": "(config-ipv6-acl)#", "config-acl": "(config-acl)#", "config-arp-nacl": "(config-arp-nacl)#", "config-line": "(config-line)#"};
-const CONFIG_MODES = new Set(["config", "config-if", "config-router", "config-ospf", "config-ripng", "config-ospf6", "config-bgp", "config-eigrp", "config-eigrp-named", "config-eigrp-af", "config-eigrp-afi", "config-eigrp-topo", "config-vlan", "config-dhcp", "config-acl", "config-acl6", "config-arp-nacl", "config-line"]);
-const SELECTION = ["iface", "range", "pool", "vlan", "router", "acl", "acl6", "arpAcl", "line", "eigrpIf"];
+  "config-vlan": "(config-vlan)#", "config-dhcp": "(config-dhcp)#", "config-acl6": "(config-ipv6-acl)#", "config-acl": "(config-acl)#", "config-arp-nacl": "(config-arp-nacl)#", "config-line": "(config-line)#",
+  "config-isakmp": "(config-isakmp)#", "config-crypto-trans": "(cfg-crypto-trans)#", "config-crypto-map": "(config-crypto-map)#", "config-ipsec-profile": "(ipsec-profile)#", "config-ikev2-proposal": "(config-ikev2-proposal)#",
+  "config-ikev2-policy": "(config-ikev2-policy)#", "config-ikev2-keyring": "(config-ikev2-keyring)#", "config-ikev2-keyring-peer": "(config-ikev2-keyring-peer)#", "config-ikev2-profile": "(config-ikev2-profile)#"};
+const CONFIG_MODES = new Set(["config", "config-if", "config-router", "config-ospf", "config-ripng", "config-ospf6", "config-bgp", "config-eigrp", "config-eigrp-named", "config-eigrp-af", "config-eigrp-afi", "config-eigrp-topo", "config-vlan", "config-dhcp", "config-acl", "config-acl6", "config-arp-nacl", "config-line",
+  "config-isakmp", "config-crypto-trans", "config-crypto-map", "config-ipsec-profile", "config-ikev2-proposal", "config-ikev2-policy", "config-ikev2-keyring", "config-ikev2-keyring-peer", "config-ikev2-profile"]);
+const SELECTION = ["iface", "range", "pool", "vlan", "router", "acl", "acl6", "arpAcl", "line", "eigrpIf", "crypto"];
 const PIPE_HELP = [
   ["json", "Format the original data as JSON"],
   ["include", "Keep lines matching a regular expression"],
@@ -253,6 +256,8 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     if (name.startsWith("session.") || name.startsWith("tools.")) return SESSION[name](values, param, m);
     const h = HANDLERS[name];
     if (!h) return {out: `% No handler ${name} (a bug in the command definitions)`};
+    if (m === "config-if" && /^(ipv6|ospf6|acl6|dhcp6)\./.test(name) && c.tokens[0]?.word !== "no" && [s.iface, ...(s.range || [])].some(x => /^Tunnel\d+$/.test(x || "")))
+      return {out: "% IPv6 over a tunnel is not modeled yet"};
     const before = backend.getConfig(s.device), model = clone(before);
     const sel = Object.fromEntries(SELECTION.map(key => [key, m === "config" && s.mode !== m ? null : s[key]]));
     // In `interface range`, every interface command runs once per port, on the same copy of the model: all of them or none.
@@ -319,7 +324,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     "session.configure": () => { s.mode = "config"; return {out: "Configuring from the terminal. Type end or press Ctrl-Z to finish."}; },
     "session.exit": () => {
       if (s.mode === "user" || s.mode === "priv") return {out: disconnect()};
-      const up = {"config-eigrp-af": "config-eigrp-named", "config-eigrp-afi": "config-eigrp-af", "config-eigrp-topo": "config-eigrp-af"}[s.mode];   // EIGRP named mode nests three levels
+      const up = {"config-eigrp-af": "config-eigrp-named", "config-eigrp-afi": "config-eigrp-af", "config-eigrp-topo": "config-eigrp-af", "config-ikev2-keyring-peer": "config-ikev2-keyring"}[s.mode];   // EIGRP named mode nests three levels
       if (up) { s.mode = up; return {}; }
       if (s.mode === "config") { s.mode = "priv"; announceConfig(); } else { s.mode = "config"; clearSelection(); }
       return {};
@@ -393,7 +398,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     "session.clear": (values, what) => {
       if (!backend.clear) return {out: "% Nothing to clear."};
       const n = backend.clear(s.device, what, values[0]);
-      const words = {nat: ["NAT translation", "NAT translations"], arp: ["neighbor entry", "neighbor entries"], mac: ["MAC address entry", "MAC address entries"], counters: ["counter", "counters"], cdp: ["CDP neighbor", "CDP neighbors"], firewall: ["firewall connection", "firewall connections"], ids: ["intrusion alert or block", "intrusion alerts and blocks"], bgp: ["BGP session", "BGP sessions"], "cdp-counters": ["CDP counter set", "CDP counter sets"]}[what];
+      const words = {nat: ["NAT translation", "NAT translations"], arp: ["neighbor entry", "neighbor entries"], mac: ["MAC address entry", "MAC address entries"], counters: ["counter", "counters"], cdp: ["CDP neighbor", "CDP neighbors"], firewall: ["firewall connection", "firewall connections"], ids: ["intrusion alert or block", "intrusion alerts and blocks"], bgp: ["BGP session", "BGP sessions"], "crypto-sa": ["IPsec security association", "IPsec security associations"], "crypto-isakmp": ["ISAKMP security association", "ISAKMP security associations"], "crypto-ikev2": ["IKEv2 security association", "IKEv2 security associations"], "crypto-counters": ["set of counters", "sets of counters"], "cdp-counters": ["CDP counter set", "CDP counter sets"]}[what];
       return {out: `Cleared ${n} ${words[n === 1 ? 0 : 1]}.`, changed: "actions"};
     },
     "session.clear-acl": ([name]) => {

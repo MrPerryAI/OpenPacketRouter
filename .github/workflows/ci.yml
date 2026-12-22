@@ -106,6 +106,9 @@ jobs:
       - name: GRE tunnels vs real Linux gre devices (packet for packet)
         if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
         run: sudo env "PATH=$PATH" GITHUB_ACTIONS=true python3 validate/gre/run_kernel_gre.py
+      - name: IPsec ESP vs Linux xfrm (packet for packet)
+        if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
+        run: sudo env "PATH=$PATH" GITHUB_ACTIONS=true python3 validate/ipsec/run_kernel_ipsec.py
       - name: Link shaping vs real Linux tbf (frame for frame)
         if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
         run: sudo env "PATH=$PATH" GITHUB_ACTIONS=true python3 validate/links/run_kernel_links.py

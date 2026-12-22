@@ -123,6 +123,7 @@ export const TYPES = {
   "vlan-list": {hint: "VLAN-LIST", help: "VLANs, like 10,20,30-35", test: s => parseVlanList(s) !== null, normalize: parseVlanList},
   "star": {hint: "*", help: "Everything (type *)", test: s => s === "*"},
   "tunnel-name": {hint: "TUNNEL", help: "Tunnel interface", test: s => !!tunnelName(s), normalize: s => tunnelName(s)},
+  "ip-protocol": {hint: "gre|esp|47|50", help: "gre (47) or esp (50)", test: s => /^(gre|esp|47|50)$/i.test(s), normalize: s => ({47: "gre", 50: "esp"})[s] ?? s.toLowerCase()},
   "ping-options": {hint: "OPTIONS", help: "repeat COUNT, size BYTES, source ADDRESS|INTERFACE, df-bit, in any order", test: () => true, rest: true},
   "rest": {hint: "TEXT", help: "Text through the end of the command", test: () => true, rest: true},
   "line-text": {hint: "TEXT", help: "Text through the end of the command", test: () => true, rest: true, literal: true},

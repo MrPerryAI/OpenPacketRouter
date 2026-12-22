@@ -39,6 +39,7 @@ export function removeAt(rules, at) {
 
 export const ACLSEQ_HANDLERS = {
   "acl.rule-seq": (ctx, [seq, src, dst, type], leaf) => insert(list(ctx), +seq, aclRule(src, dst, type, leaf)),
+  "acl.rule-seq-proto": (ctx, [seq, proto, src, dst], action) => insert(list(ctx), +seq, aclRule(src, dst, undefined, `${action}/${proto}`)),
   "acl.remark": (ctx, [seq, text]) => {
     need(/^\d+$/.test(ctx.s.acl), "Remarks are kept in numbered access lists (named lists have no remark lines here)");
     if (text === undefined) append(list(ctx), {remark: seq}); else insert(list(ctx), +seq, {remark: text});

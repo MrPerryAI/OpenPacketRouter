@@ -10,6 +10,7 @@ import {stormAnalysis} from "../../engine/src/storm.js";
 import {describeRadius} from "../../engine/src/radius.js";
 import {decodeApJoin, apJoinLabel} from "../../engine/src/ap-join.js";
 import {describeTftp} from "../../engine/src/tftp.js";
+import {spiText, ikeName} from "../../engine/src/ipsec.js";
 import {describeResult} from "../../engine/src/report.js";
 import {dhcpWarmup, dhcpClientInfo, dhcpBindings} from "../../engine/src/dhcp.js";
 import {intToIp, inSubnet} from "../../engine/src/addr.js";
@@ -43,6 +44,8 @@ export function frameKind(f) {
   if (p.proto === "ospf") return "ospf";
   if (p.proto === "eigrp") return "eigrp";
   if (p.proto === "gre") return "gre";
+  if (p.proto === "esp") return "esp";
+  if (p.proto === "udp" && p.udp.payload?.ike) return "ike";
   if (p.proto === "vrrp" || p.vrrp) return "vrrp";
   if (p.proto === "hsrp" || p.hsrp) return "hsrp";
   if (p.proto === "udp" && typeof p.udp.payload?.apJoin === "string") return "ap-join";
@@ -119,6 +122,8 @@ export function describeFrame(f) {
     const inner = p.gre.inner && p.gre.protocol === 0x0800 ? describeFrame({type: "ipv4", ip: p.gre.inner}).replace(/^IPv4 /, "").replace(/, TTL \d+$/, "").replace(/^(\S+ → \S+) (.*)$/, "$2 $1") : null;
     return `GRE ${p.src} → ${p.dst} ${inner ? `carrying ${inner}` : "keepalive"}, TTL ${p.ttl}${tag}`;
   }
+  if (p.proto === "esp") return `ESP ${p.src} → ${p.dst}, SPI ${spiText(p.esp.spi)}, sequence ${p.esp.seq}, encrypted, TTL ${p.ttl}${tag}`;
+  if (p.proto === "udp" && p.udp.payload?.ike) return `${ikeName(p.udp.payload.ike)}: ${p.src} → ${p.dst}, TTL ${p.ttl}${tag}`;
   if (p.proto === "eigrp") return `EIGRP ${p.eigrp.op}${p.eigrp.entries ? `, ${p.eigrp.entries.length} route(s)` : ""}: ${p.src} → ${p.dst}${tag}`;
   if (p.proto === "ospf") return `OSPF ${p.ospf.type} from ${p.ospf.routerId}: ${p.src} → ${p.dst}${p.ospf.neighbors ? `, ${p.ospf.neighbors.length} neighbor(s) listed` : ""}${tag}`;
   if (frameKind(f) === "hsrp") return `HSRP v${p.hsrp.version} ${p.hsrp.op} (${p.hsrp.state}) group ${p.hsrp.group} priority ${p.hsrp.priority}: ${p.src} → ${p.dst}${tag}`;
@@ -195,6 +200,8 @@ export function snapshotDevices(net) {
         arp: [...n.arp].map(([ip, e]) => ({ip, mac: e.mac, iface: e.iface})),
         leases: n.dhcpLeases ? [...n.dhcpLeases].map(([mac, ip]) => ({mac, ip})) : [],
         ...(n.tunnels?.list().length ? {tunnels: n.tunnels.list().map(i => ({name: i.name, source: i.tunnel.cfg.source ?? "", destination: i.tunnel.cfg.destination ?? "", state: i.tunnel.up ? "up" : `down: ${i.tunnel.reason}`}))} : {}),
+        ...(n.ipsec?.enabled ? {ipsec: n.ipsec.ipsecSas().map(f => ({iface: f.iface, peer: f.peer, traffic: `${f.localIdent} to ${f.remoteIdent}${f.proto === "ip" ? "" : ` (${f.proto})`}`, state: f.sas.length ? "up" : "no security association", encaps: f.encaps, decaps: f.decaps})),
+          ike: [...n.ipsec.isakmpSas().map(x => ({peer: x.dst === x.src ? x.dst : n.owns(x.dst) ? x.src : x.dst, version: "IKEv1", state: x.state})), ...n.ipsec.ikev2Sas().map(x => ({peer: x.remote, version: "IKEv2", state: x.state}))]} : {}),
         ifaces: Object.values(n.ifaces).map(i => ({name: i.name, ip: i.ip ? `${i.ip}/${i.prefix}` : i.dhcp ? "dhcp (none yet)" : "", mac: i.mac ?? "", ...(i.dhcp ? {dhcp: dhcpClientInfo(n).find(c => c.iface === i.name) ?? null} : {})})),
         // the DHCP lease each client holds, the resolvers it uses (configured or learned) and the leases a server has handed out, as stateOf reports them
         nameServers: n.nameServers ? n.nameServers().map(address => ({address, source: address === n.nameServer ? "configured" : "dhcp"})) : [],

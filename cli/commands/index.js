@@ -32,5 +32,6 @@ import eigrp from "./eigrp.json" with {type: "json"};
 import wireless from "./wireless.json" with {type: "json"};
 import poe from "./poe.json" with {type: "json"};
 import tunnel from "./tunnel.json" with {type: "json"};
+import vpn from "./vpn.json" with {type: "json"};
 
-export const DEFINITIONS = [base, interfaces, ipRouting, switching, services, rip, ripng, acl, acl6, nat, firewall, lldp, cdp, vrrp, hsrp, show, exec, ospf, ospf6, cables, classic, management, logging, pvst, l2sec, bgp, eigrp, wireless, poe, tunnel];
+export const DEFINITIONS = [base, interfaces, ipRouting, switching, services, rip, ripng, acl, acl6, nat, firewall, lldp, cdp, vrrp, hsrp, show, exec, ospf, ospf6, cables, classic, management, logging, pvst, l2sec, bgp, eigrp, wireless, poe, tunnel, vpn];

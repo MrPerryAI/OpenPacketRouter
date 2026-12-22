@@ -30,6 +30,11 @@ export const TUNNEL_HANDLERS = {
   "tunnel.no-keepalive": unset("keepalive"),
   "tunnel.mtu": (ctx, [bytes]) => set("mtu", +bytes)(ctx),
   "tunnel.no-mtu": unset("mtu"),
+  "tunnel.protection": (ctx, [name]) => {
+    need(M.services(ctx.model).crypto?.profiles?.[name], `There is no IPsec profile named ${name}: create it first (crypto ipsec profile ${name})`);
+    set("protection", name)(ctx);
+  },
+  "tunnel.no-protection": unset("protection"),
   "tunnel.route": (ctx, args) => {   // ip route ... tunnelN: the route goes into the tunnel, with no next hop address
     const name = args.at(-1), prefix = args.length === 3 ? `${networkOf(args[0], maskToPrefix(args[1]))}/${maskToPrefix(args[1])}` : (([ip, p]) => `${networkOf(ip, +p)}/${p}`)(args[0].split("/"));
     need(M.interfaces(ctx.model)[name]?.[TUNNEL], `${name} does not exist: create it first (interface ${name.toLowerCase()})`);
@@ -57,6 +62,7 @@ export function tunnelLines(ifc) {
     ...(t.source !== undefined ? [` tunnel source ${t.source}`] : []),
     ...(t.destination !== undefined ? [` tunnel destination ${t.destination}`] : []),
     ...(t.key !== undefined ? [` tunnel key ${t.key}`] : []),
+    ...(t.protection !== undefined ? [` tunnel protection ipsec profile ${t.protection}`] : []),
   ];
 }
 
@@ -70,5 +76,6 @@ export function tunnelText(r) {
     `  Tunnel source ${t.address && t.address !== t.source ? `${t.address} (${t.source})` : t.source ?? "not set"}, destination ${t.destination ?? "not set"}`,
     `  Tunnel protocol is GRE over IPv4, ${t.key !== undefined ? `key ${t.key}` : "no key"}, outer TTL 255, MTU ${t.mtu} bytes`,
     `  ${t.keepalive ? `Keepalive every ${t.keepalive.seconds} s, down after ${t.keepalive.retries} unanswered` : "Keepalive is not set"}`,
+    ...(t.protection ? [`  Protected by IPsec profile ${t.protection}`] : []),
   ].join("\n");
 }

@@ -138,7 +138,8 @@
     "s0": "10.99.0.1/30",
     "Tunnel0": "10.200.0.1/30"
    },
-   "tunnels": {"Tunnel0": {"source": "e1", "destination": "10.1.0.2", "key": 5, "mtu": 1400, "keepalive": {"seconds": 10, "retries": 3}}},
+   "tunnels": {"Tunnel0": {"source": "e1", "destination": "10.1.0.2", "key": 5, "mtu": 1400, "keepalive": {"seconds": 10, "retries": 3}, "protection": "PROT"}},
+   "crypto": {"isakmp": {"policies": {"10": {"encryption": "aes", "hash": "sha", "authentication": "pre-share", "group": 14, "lifetime": 3600}}, "keys": {"10.1.0.2": "fixture-key"}}, "ikev2": {"proposals": {"P": {"encryption": "aes-256", "integrity": "sha256", "group": 14}}, "policies": {"POL": {"proposals": ["P"]}}, "keyrings": {"KR": {"FAR": {"address": "10.1.0.2", "key": "fixture-key"}}}, "profiles": {"PROF": {"remote": "10.1.0.2", "keyring": "KR", "authLocal": true, "authRemote": true}}}, "transformSets": {"TS": {"encryption": "aes-256", "integrity": "sha256", "mode": "transport"}}, "maps": {"VPN": {"10": {"peer": "10.1.0.2", "transformSet": "TS", "acl": "101", "ikev2Profile": "PROF"}}}, "profiles": {"PROT": {"transformSet": "TS", "ikev2Profile": "PROF"}}, "bind": {"e1": "VPN"}},
    "dad": true,
    "ifaces6": {
     "e0": "2001:db8:10::1/64"

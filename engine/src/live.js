@@ -51,7 +51,7 @@ const protocols = ["ospf", "ospf6", "rip", "ripng", "bgp", "eigrp", "lldp", "cdp
 const independent = new Set([
   ...protocols, "services", "routes", "gw", "routes6", "gw6", "acl", "acl6", "nat", "firewall", "nameServer",
   "errdisable", "stormControl", "portSecurity", "dhcpSnooping", "blocked", "agingTime", "forwardLldp",
-  "ipRouting", "vlans", "vlanDb", "vlanNames", "vlanIds", "stp", "poe", "powerAdapter", "tunnels",
+  "ipRouting", "vlans", "vlanDb", "vlanNames", "vlanIds", "stp", "poe", "powerAdapter", "tunnels", "crypto",
 ]);
 
 function canPatch(a, b) {
@@ -99,6 +99,8 @@ function patchSettings(device, plan, was, now) {
   if (changed("acl")) attachManagement(ip, now.management, now.acl);
   if (changed("nameServer")) ip.nameServer = target.nameServer;
   if (changed("ipRouting")) ip.forwarding = target.forwarding;
+  if (device.ipsec && changed("crypto")) device.ipsec.reconfigure(plan.ipsec.cfg);
+  else if (device.ipsec && (changed("acl") || changed("tunnels"))) device.ipsec.check();   // a list or tunnel an SA was agreed for may be gone
   for (const key of ["nat", "firewall"]) if (changed(key)) {
     preserveFlows(ip, target, key);
     ip[key] = target[key];

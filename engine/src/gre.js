@@ -9,7 +9,7 @@
 //   - with keepalives, the router sends a GRE packet that holds its own reply (inner packet addressed back to itself, GRE protocol type 0):
 //     the far router only has to decapsulate and route it. After `retries` periods with none back, line protocol goes down.
 //
-// Spec: a router's `tunnels` {"Tunnel0": {source: "eth0" | "a.b.c.d", destination: "a.b.c.d", key?, mtu?, keepalive?: {seconds, retries}}};
+// Spec: a router's `tunnels` {"Tunnel0": {source: "eth0" | "a.b.c.d", destination: "a.b.c.d", key?, mtu?, keepalive?: {seconds, retries}, protection?: "IPSEC-PROFILE"}};
 // the tunnel's address is in `ifaces` like any other interface's.
 // Not modeled: IPv6 in or around the tunnel, checksum and sequence number fields, path MTU discovery on the outer packet, multipoint tunnels.
 
@@ -24,8 +24,8 @@ export const greHeader = gre => 4 + (gre.key !== undefined ? 4 : 0);
 export const tunnelMtu = cfg => cfg.mtu ?? 1500 - 20 - greHeader(cfg);
 /** The IPv4 total length of a packet. */
 export const ipLength = p => frameBytes({type: "ipv4", ip: p}) - 14;
-/** The packet a GRE packet carries (itself otherwise): what a front end follows hop by hop. */
-export const innerPacket = p => p?.proto === "gre" && p.gre.inner ? innerPacket(p.gre.inner) : p;
+/** The packet a GRE or ESP packet carries (itself otherwise): what a front end follows hop by hop. ESP's is followed, never shown. */
+export const innerPacket = p => p?.proto === "gre" && p.gre.inner ? innerPacket(p.gre.inner) : p?.proto === "esp" ? innerPacket(p.esp.inner) : p;
 
 /** Cut a packet into IPv4 fragments that fit `mtu`. Every fragment keeps the whole message; `frag` says which bytes it stands for. */
 export function fragment(p, mtu, id) {
@@ -140,23 +140,29 @@ export class Tunnels {
     const t = i.tunnel, dst = t.cfg.destination;
     if (this._path(i.name, dst) === "recursive") return this._set(i, this._check(i));
     this.node.log("gre", `${inner.src} → ${inner.dst} goes into ${i.name}: a GRE header and a new IPv4 header to ${dst}`);
-    this.node.sendIp({src: this.sourceAddress(t.cfg), dst, ttl: TTL, proto: "gre", gre: {protocol: GRE_IPV4, ...(t.cfg.key !== undefined ? {key: t.cfg.key} : {}), inner}});
+    const outer = {src: this.sourceAddress(t.cfg), dst, ttl: TTL, proto: "gre", gre: {protocol: GRE_IPV4, ...(t.cfg.key !== undefined ? {key: t.cfg.key} : {}), inner}};
+    if (t.cfg.protection) return this.node.ipsec.tunnel(i.name, t.cfg.protection, outer);
+    this.node.sendIp(outer);
   }
 
   /** A GRE packet addressed to this router. */
-  receive(p) {
+  receive(p, decrypted = false) {
     const g = p.gre;
     const i = this.list().find(i => !i.adminDown && i.tunnel.cfg.destination === p.src && this.sourceAddress(i.tunnel.cfg) === p.dst && i.tunnel.cfg.key === g.key);
     if (!i) {
       this.node.log("gre-drop", `GRE from ${p.src}: no tunnel here has that source, destination${g.key !== undefined ? " and key " + g.key : " (without a key)"}`);
       return this.node.icmpError(p, 3, 3, p.dst);   // port unreachable, as a Linux router with GRE loaded answers (validate/gre)
     }
+    if (i.tunnel.cfg.protection && !decrypted) {
+      this.node.ipsec.counters(i.name, p.src, this.node.ipsec.tunnelWant(i.name, i.tunnel.cfg.protection, p.dst, p.src)?.proxy ?? {src: null, dst: null, proto: "gre"}).recvErrors++;
+      return this.node.log("ipsec", `dropped GRE from ${p.src}: ${i.name} is protected by IPsec and this was not encrypted`);
+    }
     if (g.protocol === GRE_KEEPALIVE_TYPE) {
       i.tunnel.missed = 0;
       return this.refresh();
     }
     this.node.log("gre", `GRE from ${p.src}: taken off, ${g.inner.src} → ${g.inner.dst} arrives on ${i.name}`);
-    this.node.onIp(i.name, g.inner);
+    this.node.onIp(i.name, g.inner);   // the inner packet is new to this interface: its access list applies
   }
 
   /** Take a changed configuration (`next`: the same router built from the new spec) without restarting anything else. */

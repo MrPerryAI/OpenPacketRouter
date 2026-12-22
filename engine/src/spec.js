@@ -9,6 +9,7 @@
 // an agent editing a spec can fix them all in one pass. Keys a later engine feature adds (VLANs, link
 // capacity, DHCP …) are reported as warnings, not errors, until they are registered here.
 
+import {ENCRYPTION, INTEGRITY, GROUPS} from "./ipsec.js";
 import {DHCP6_TYPE} from "./dhcp6.js";
 import {effectiveSeqs} from "./acl.js";
 import {validFiles, fileSize, FLASH_CAPACITY} from "./files.js";
@@ -41,7 +42,7 @@ const KINDS = ["switch", "router", "host", "server"];
 const NODE_KEYS = {
   common: ["name", "hostname", "kind", "about", "model", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
   switch: ["flash", "services", "ipRouting", "acl", "acl6", "ifaces6", "linkLocal6", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
-  router: ["flash", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "ra", "dhcp6", "dad", "routes", "gw", "services", "ospf", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "acl", "acl6", "nat", "firewall", "lldp", "cdp", "vrrp", "hsrp", "tunnels"],      // tunnels: engine/src/gre.js; firewall: engine/src/firewall.js, ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
+  router: ["flash", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "ra", "dhcp6", "dad", "routes", "gw", "services", "ospf", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "acl", "acl6", "nat", "firewall", "lldp", "cdp", "vrrp", "hsrp", "tunnels", "crypto"],      // tunnels: engine/src/gre.js; crypto: engine/src/ipsec.js; firewall: engine/src/firewall.js, ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
 
   host: ["powerAdapter", "nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "slaac", "dhcp6", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
   server: ["nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "slaac", "dhcp6", "dad", "routes", "gw", "services", "lldp"],
@@ -354,7 +355,8 @@ function checkAcl(n, p, err, key = "acl") {
       for (const k of Object.keys(r)) if (!ACL_RULE_KEYS.includes(k)) err(`${rp}.${k}`, `node "${n.name}": ${name}: unknown rule key "${k}" (${ACL_RULE_KEYS.join(", ")})`);
       if (!["permit", "deny"].includes(r.action)) err(`${rp}.action`, `node "${n.name}": ${name}: action is "permit" or "deny"`);
       const proto = r.proto ?? "ip";
-      if (!["ip", icmp, "tcp", "udp"].includes(proto)) err(`${rp}.proto`, `node "${n.name}": ${name}: proto is ip, ${icmp}, tcp or udp`);
+      const protos = ["ip", icmp, "tcp", "udp", ...(ipv6 ? [] : ["gre", "esp"])];
+      if (!protos.includes(proto)) err(`${rp}.proto`, `node "${n.name}": ${name}: proto is ${protos.slice(0, -1).join(", ")} or ${protos.at(-1)}`);
       for (const k of ["src", "dst"]) if (r[k] !== undefined && !validAddress(r[k])) err(`${rp}.${k}`, `node "${n.name}": ${name}: ${k} is "any", an address or a prefix like ${ipv6 ? "2001:db8::/64" : "10.0.0.0/24"}`);
       for (const k of ["sport", "dport"]) {
         if (r[k] !== undefined && !isPortSpec(r[k])) err(`${rp}.${k}`, `node "${n.name}": ${name}: ${k} is a port number or "lo-hi"`);
@@ -685,8 +687,74 @@ function checkTunnels(n, p, err) {
     const k = t.keepalive;
     if (k !== undefined && !(isObj(k) && Number.isInteger(k.seconds) && k.seconds >= 1 && k.seconds <= 32767 && Number.isInteger(k.retries) && k.retries >= 1 && k.retries <= 255))
       bad("keepalive", "keepalive is {seconds: 1-32767, retries: 1-255}");
-    for (const x of Object.keys(t)) if (!["source", "destination", "key", "mtu", "keepalive"].includes(x)) bad(x, `unknown tunnel setting "${x}"`);
+    if (t.protection !== undefined && !(typeof t.protection === "string" && t.protection)) bad("protection", "protection is the name of an IPsec profile");
+    for (const x of Object.keys(t)) if (!["source", "destination", "key", "mtu", "keepalive", "protection"].includes(x)) bad(x, `unknown tunnel setting "${x}"`);
   }
+}
+
+/** What a tunnel interface cannot have (yet): IPv6 in any form, and an address from DHCP (there is no Ethernet under it). */
+function checkTunnelLimits(n, p, err) {
+  const keys = x => Object.keys(isObj(x) ? x : {}).filter(isTunnelName);
+  for (const [key, value] of [["ifaces6", n.ifaces6], ["linkLocal6", n.linkLocal6], ["ra", n.ra], ["dhcp6", n.dhcp6], ["acl6.bind", n.acl6?.bind], ["ospf6.interfaces", n.ospf6?.interfaces]])
+    for (const name of keys(value)) err(`${p}.${key}.${name}`, `node "${n.name}": ${name}: IPv6 over a tunnel is not modeled yet (remove its ${key.split(".")[0]} entry)`);
+  for (const name of keys(n.ifaces)) if (n.ifaces[name] === "dhcp") err(`${p}.ifaces.${name}`, `node "${n.name}": ${name} is a tunnel: a DHCP address needs Ethernet, give it a fixed address`);
+}
+
+/** IPsec settings of a router (engine/src/ipsec.js). Names that point at something not there yet are allowed: the entry is just incomplete. */
+function checkCrypto(n, p, err) {
+  const c = n.crypto, root = `${p}.crypto`;
+  const bad = (at, m) => err(`${root}${at ? "." + at : ""}`, `node "${n.name}": ${m}`);
+  const object = (x, at, what) => { if (x === undefined) return []; if (!isObj(x)) { bad(at, `${what} is an object`); return []; } return Object.entries(x); };
+  const keys = (x, at, known) => { for (const k of Object.keys(isObj(x) ? x : {})) if (!known.includes(k)) bad(`${at}${at ? "." : ""}${k}`, `unknown setting "${k}" (${known.join(", ")})`); };
+  const oneOf = (x, at, list) => { if (x !== undefined && !list.includes(x)) bad(at, `${JSON.stringify(x)} is not one of ${list.join(", ")}`); };
+  const text = (x, at) => { if (x !== undefined && !(typeof x === "string" && x)) bad(at, "expected a name"); };
+  const address = (x, at) => { if (x !== undefined && !isIp(x)) bad(at, `${JSON.stringify(x)} is not an IPv4 address`); };
+  const secret = (x, at) => { if (!(typeof x === "string" && x)) bad(at, "a pre-shared key is a text that is not empty"); };
+  const algorithms = (x, at, integrity) => {
+    oneOf(x.encryption, `${at}.encryption`, Object.keys(ENCRYPTION)); oneOf(x[integrity], `${at}.${integrity}`, Object.keys(INTEGRITY)); oneOf(x.group, `${at}.group`, GROUPS);
+  };
+  if (!isObj(c)) return bad("", "crypto is an object");
+  keys(c, "", ["isakmp", "ikev2", "transformSets", "maps", "bind", "profiles"]);
+  keys(c.isakmp, "isakmp", ["policies", "keys"]);
+  for (const [number, x] of object(c.isakmp?.policies, "isakmp.policies", "policies")) {
+    const at = `isakmp.policies.${number}`;
+    if (!/^[1-9]\d{0,4}$/.test(number) || +number > 10000) bad(at, "a policy number is from 1 to 10000");
+    if (!isObj(x)) { bad(at, "a policy is an object"); continue; }
+    keys(x, at, ["encryption", "hash", "authentication", "group", "lifetime"]);
+    algorithms(x, at, "hash"); oneOf(x.authentication, `${at}.authentication`, ["pre-share", "rsa-sig"]);
+    if (x.lifetime !== undefined && !(Number.isInteger(x.lifetime) && x.lifetime >= 60 && x.lifetime <= 86400)) bad(`${at}.lifetime`, "the lifetime is from 60 to 86400 seconds");
+  }
+  for (const [peer, key] of object(c.isakmp?.keys, "isakmp.keys", "keys")) { address(peer, `isakmp.keys.${peer}`); secret(key, `isakmp.keys.${peer}`); }
+  const k = c.ikev2;
+  keys(k, "ikev2", ["proposals", "policies", "keyrings", "profiles"]);
+  for (const [name, x] of object(k?.proposals, "ikev2.proposals", "proposals")) { keys(x, `ikev2.proposals.${name}`, ["encryption", "integrity", "group"]); if (isObj(x)) algorithms(x, `ikev2.proposals.${name}`, "integrity"); }
+  for (const [name, x] of object(k?.policies, "ikev2.policies", "policies")) { keys(x, `ikev2.policies.${name}`, ["proposals"]); if (x?.proposals !== undefined && !Array.isArray(x.proposals)) bad(`ikev2.policies.${name}.proposals`, "proposals is a list of names"); }
+  for (const [name, ring] of object(k?.keyrings, "ikev2.keyrings", "keyrings")) for (const [peer, x] of object(ring, `ikev2.keyrings.${name}`, "a keyring")) {
+    const at = `ikev2.keyrings.${name}.${peer}`;
+    keys(x, at, ["address", "key"]); address(x?.address, `${at}.address`); if (x?.key !== undefined) secret(x.key, `${at}.key`);
+  }
+  for (const [name, x] of object(k?.profiles, "ikev2.profiles", "profiles")) {
+    const at = `ikev2.profiles.${name}`;
+    keys(x, at, ["remote", "keyring", "authLocal", "authRemote"]); address(x?.remote, `${at}.remote`); text(x?.keyring, `${at}.keyring`);
+    for (const flag of ["authLocal", "authRemote"]) if (x?.[flag] !== undefined && typeof x[flag] !== "boolean") bad(`${at}.${flag}`, "true or false");
+  }
+  for (const [name, x] of object(c.transformSets, "transformSets", "transformSets")) {
+    const at = `transformSets.${name}`;
+    if (!isObj(x)) { bad(at, "a transform set is an object"); continue; }
+    keys(x, at, ["encryption", "integrity", "mode"]);
+    if (x.encryption === undefined) bad(`${at}.encryption`, "a transform set needs an encryption");
+    oneOf(x.encryption, `${at}.encryption`, Object.keys(ENCRYPTION)); oneOf(x.integrity, `${at}.integrity`, Object.keys(INTEGRITY)); oneOf(x.mode, `${at}.mode`, ["tunnel", "transport"]);
+  }
+  for (const [name, entries] of object(c.maps, "maps", "maps")) for (const [seq, x] of object(entries, `maps.${name}`, "a crypto map")) {
+    const at = `maps.${name}.${seq}`;
+    if (!/^[1-9]\d{0,4}$/.test(seq) || +seq > 65535) bad(at, "an entry number is from 1 to 65535");
+    if (!isObj(x)) { bad(at, "a crypto map entry is an object"); continue; }
+    keys(x, at, ["peer", "transformSet", "acl", "ikev2Profile"]); address(x.peer, `${at}.peer`);
+    for (const key of ["transformSet", "acl", "ikev2Profile"]) text(x[key], `${at}.${key}`);
+  }
+  const ports = Object.keys(isObj(n.ifaces) ? n.ifaces : {}).filter(x => !isTunnelName(x));
+  for (const [port, map] of object(c.bind, "bind", "bind")) { if (!ports.includes(port)) bad(`bind.${port}`, `${port} is not one of its interfaces (${ports.join(", ")})`); text(map, `bind.${port}`); }
+  for (const [name, x] of object(c.profiles, "profiles", "profiles")) { keys(x, `profiles.${name}`, ["transformSet", "ikev2Profile"]); text(x?.transformSet, `profiles.${name}.transformSet`); text(x?.ikev2Profile, `profiles.${name}.ikev2Profile`); }
 }
 
 /** Cable keys of a node (cable.js, a teaching model): autoMdix, media, and on routers clockRate and encapsulation. `ports` are the names `media` etc. may mention. */
@@ -1111,6 +1179,8 @@ export function validateSpec(spec) {
     if (n.vrrp !== undefined) checkVrrp(n, p, err);
     if (n.hsrp !== undefined) checkHsrp(n, p, err);
     if (n.tunnels !== undefined && n.kind === "router") checkTunnels(n, p, err);
+    if (n.kind === "router") checkTunnelLimits(n, p, err);
+    if (n.crypto !== undefined && n.kind === "router") checkCrypto(n, p, err);
     if (n.acl !== undefined) checkAcl(n, p, err);
     if (n.acl6 !== undefined) checkAcl(n, p, err, "acl6");
     if (n.nat !== undefined) checkNat(n, p, err);
