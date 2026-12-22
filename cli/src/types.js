@@ -42,7 +42,7 @@ export function formatVlanList(list) {
 
 /** "any", "10.0.0.5", "10.0.0.0/24", each optionally followed by ":80" or ":8000-9100" -> {addr, port} | null. */
 export function aclEndpoint(s) {
-  const m = /^([^:]+)(?::(\d+(?:-\d+)?))?$/.exec(s); if (!m) return null;
+  const m = /^([^:]+)(?::(\d+(?:-\d+)?))?$/.exec(s.replace(/:(non500-)?isakmp$/i, (_, nat) => nat ? ":4500" : ":500")); if (!m) return null;
   const [, a, p] = m;
   if (a !== "any" && !isIp(a) && !isPrefix(a)) return null;
   let port;

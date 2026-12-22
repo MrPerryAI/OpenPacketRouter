@@ -1,3 +1,4 @@
+import {innerPacket} from "../../engine/src/gre.js";
 // Studio simulation layer: runs a spec + actions on the engine and records what the page plays back.
 // No DOM here, so Node can import it too (tests/studio/sim.test.mjs).
 //
@@ -10,7 +11,7 @@ import {stormAnalysis} from "../../engine/src/storm.js";
 import {describeRadius} from "../../engine/src/radius.js";
 import {decodeApJoin, apJoinLabel} from "../../engine/src/ap-join.js";
 import {describeTftp} from "../../engine/src/tftp.js";
-import {spiText, ikeName} from "../../engine/src/ipsec.js";
+import {spiText, ikeName, onWire, wireReplacer} from "../../engine/src/ipsec.js";
 import {describeResult} from "../../engine/src/report.js";
 import {dhcpWarmup, dhcpClientInfo, dhcpBindings} from "../../engine/src/dhcp.js";
 import {intToIp, inSubnet} from "../../engine/src/addr.js";
@@ -60,7 +61,18 @@ export function frameKind(f) {
 /* === map visuals === the PDU inspector decodes the frame itself: keep a plain copy (the engine reuses and edits frame objects as they travel) */
 // IPv6 prefixes in OSPFv3 LSAs contain BigInts. Preserve all digits in recorded frames.
 export const frameJsonValue = (_, value) => typeof value === "bigint" ? String(value) : value;
-export const cloneFrame = f => { try { return JSON.parse(JSON.stringify(f, frameJsonValue)); } catch { return null; } };
+// The copy holds only what a capture could show: nothing from inside ESP or an encrypted IKE message (engine/src/ipsec.js).
+export const cloneFrame = f => { try { return JSON.parse(JSON.stringify(f, (k, v) => wireReplacer(k, frameJsonValue(k, v)))); } catch { return null; } };
+
+/** The notes recorded with a frame. With hidden contents, lines that name the addresses inside are left out. */
+export function wireNotes(f, notes) {
+  const esp = f.ip?.esp, ike = f.ip?.udp?.payload?.ike;
+  if (esp?.inner) {
+    const inner = innerPacket(f.ip), names = new RegExp(`(^|[^\\d.])(${[inner.src, inner.dst].map(a => a.replaceAll(".", "\\.")).join("|")})(?![\\d.])`);
+    return notes.filter(n => !names.test(n.detail));
+  }
+  return ike?.encrypted ? notes.filter(n => !/\d+\.\d+\.\d+\.\d+\/\d+/.test(n.detail)) : notes;
+}
 
 /** frameKind, plus: later data segments of a connection that has carried an HTTP request or response are HTTP too (a long page spans segments). */
 export function httpAware(f, conns) {
@@ -123,7 +135,7 @@ export function describeFrame(f) {
     return `GRE ${p.src} → ${p.dst} ${inner ? `carrying ${inner}` : "keepalive"}, TTL ${p.ttl}${tag}`;
   }
   if (p.proto === "esp") return `ESP ${p.src} → ${p.dst}, SPI ${spiText(p.esp.spi)}, sequence ${p.esp.seq}, encrypted, TTL ${p.ttl}${tag}`;
-  if (p.proto === "udp" && p.udp.payload?.ike) return `${ikeName(p.udp.payload.ike)}: ${p.src} → ${p.dst}, TTL ${p.ttl}${tag}`;
+  if (p.proto === "udp" && p.udp.payload?.ike) return `${ikeName(onWire(p.udp.payload.ike))}: ${p.src} → ${p.dst}, TTL ${p.ttl}${tag}`;
   if (p.proto === "eigrp") return `EIGRP ${p.eigrp.op}${p.eigrp.entries ? `, ${p.eigrp.entries.length} route(s)` : ""}: ${p.src} → ${p.dst}${tag}`;
   if (p.proto === "ospf") return `OSPF ${p.ospf.type} from ${p.ospf.routerId}: ${p.src} → ${p.dst}${p.ospf.neighbors ? `, ${p.ospf.neighbors.length} neighbor(s) listed` : ""}${tag}`;
   if (frameKind(f) === "hsrp") return `HSRP v${p.hsrp.version} ${p.hsrp.op} (${p.hsrp.state}) group ${p.hsrp.group} priority ${p.hsrp.priority}: ${p.src} → ${p.dst}${tag}`;
@@ -311,7 +323,7 @@ export function simulate(spec, actions, {cut = [], maxSteps = MAX_STEPS} = {}) {
     const i = node.ifaces[ifname], peer = air ? air.peer : i.peer;
     steps.push({i: steps.length, action: current, t: net.time, arrive: net.time + (air?.delay ?? i.link.delay), link: i.link?.id,
       from: node.name, fromIf: ifname, to: peer?.node.name ?? `Channel ${f.wifi.channel}`, toIf: peer?.name ?? "", desc: (node.mirrorDest?.has(ifname) ? "Monitor copy · " : "") + describeFrame(f) + tcpRecovery(tcpState, f, `${node.name}/${ifname}`), kind: httpAware(f, httpConns),
-      vlan: f.vlan, notes: notes(), state: snapshotDevices(net), cli: cliSnapshot(net, spec),
+      vlan: f.vlan, notes: wireNotes(f, notes()), state: snapshotDevices(net), cli: cliSnapshot(net, spec),
       /* === map visuals === */ frame: cloneFrame(f)});   // tables as they are when the frame leaves
   }]);
   const origLog = net.log.bind(net);   // the frame a `dropOnce` loses was just recorded: mark it

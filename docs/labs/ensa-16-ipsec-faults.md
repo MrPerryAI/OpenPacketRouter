@@ -105,12 +105,12 @@ HQ> show access-lists
 You should see: HQ's NAT list leaves traffic for the branch alone.
 
 ```text
-Access list 101 (not applied)
+Access list 101 (used by NAT)
   5  deny ip 10.16.1.0 0.0.0.255 10.16.2.0 0.0.0.255 (8 matches)
   10  permit ip 10.16.1.0 0.0.0.255 any
   (implicit deny: anything else is dropped)
 
-Access list 110 (not applied)
+Access list 110 (used by crypto map VPN 10)
   10  permit ip 10.16.1.0 0.0.0.255 10.16.2.0 0.0.0.255 (8 matches)
   (implicit deny: anything else is dropped)
 ```

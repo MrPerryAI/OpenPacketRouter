@@ -10,6 +10,8 @@
 //     that should have been encrypted is dropped. NAT happens first, so a translated packet no longer matches the list;
 //   - tunnel protection on a GRE tunnel (gre.js): every GRE packet of the tunnel goes into ESP.
 // The first packet that needs a security association (SA) starts the negotiation and is dropped.
+// An IPsec SA that carried traffic is replaced a minute before its lifetime ends. An unanswered quick mode or CREATE_CHILD_SA is repeated, then
+// the IKE SA is given up. A silent peer is otherwise noticed only with dead peer detection (RFC 3706, `crypto isakmp keepalive`, IKEv2 `dpd`).
 // The data plane (ESP sizes, tunnel and transport mode, the MTU) follows the Linux kernel's xfrm (validate/ipsec). The negotiation states and
 // what each mismatch does follow the documented behaviour of real routers; they are not compared with equipment.
 //
@@ -31,7 +33,8 @@ export const INTEGRITY = {md5: 12, sha: 12, sha256: 16};   // bytes of the integ
 export const GROUPS = [1, 2, 5, 14, 19, 20];
 const ISAKMP_DEFAULT = {encryption: "des", hash: "sha", authentication: "rsa-sig", group: 1, lifetime: 86400};
 const IKEV2_DEFAULT = [{encryption: "aes-256", integrity: "sha256", group: 14}, {encryption: "aes", integrity: "sha", group: 5}];
-const RETRY = 10, RETRIES = 3, FAILED_HOLD = 60, IPSEC_LIFETIME = 3600, MTU = 1500;
+const RETRY = 10, RETRIES = 3, FAILED_HOLD = 60, IPSEC_LIFETIME = 3600, MTU = 1500, REKEY_BEFORE = 60, DPD_TRIES = 5;
+export const DPD_MODES = ["on-demand", "periodic"];
 const SIZES = {main: [168, 128, 304, 304, 108, 92], quick: [188, 188, 60], info: [92], "sa-init": [376, 376], auth: [268, 236], child: [220, 204]};
 export const transformText = t => `esp-${t.encryption === "aes-192" ? "aes 192" : t.encryption === "aes-256" ? "aes 256" : t.encryption}${t.integrity ? ` esp-${t.integrity}-hmac` : ""}`;
 
@@ -105,8 +108,11 @@ export class Ipsec {
     return s;
   }
 
+  /** Drop the IPsec SAs whose lifetime is over. */
+  expire() { this.sas = this.sas.filter(s => this.net.time - s.created < IPSEC_LIFETIME); }
+
   sa(iface, peer, local, proxy) {
-    this.sas = this.sas.filter(s => this.net.time - s.created < IPSEC_LIFETIME);
+    this.expire();
     return this.sas.findLast(s => s.iface === iface && s.peer === peer && s.local === local && proxyText(s.proxy) === proxyText(proxy));
   }
 
@@ -181,6 +187,9 @@ export class Ipsec {
     }
     const stats = this.counters(sa.iface, sa.peer, sa.proxy);
     stats.encaps++;
+    sa.used = true;
+    const ike = this.established(sa.version, sa.local, sa.peer), dpd = ike && this.dpdOf(ike);
+    if (dpd && dpd.mode !== "periodic" && this.net.time - ike.heard >= dpd.interval) this.probe(ike, dpd);
     const enc = ENCRYPTION[sa.transform.encryption] || {block: 4, iv: 0};
     this.log("esp", `${p.src} → ${p.dst} is encrypted into ESP to ${sa.peer} (SPI ${spiText(sa.spiOut)})`);
     // transport mode keeps the original IP header, so its TTL too (validate/ipsec); tunnel mode writes a new one
@@ -202,6 +211,8 @@ export class Ipsec {
       return this.log("ipsec", `dropped ${inner.src} → ${inner.dst}: it is not part of the traffic this security association was agreed for`);
     }
     stats.decaps++;
+    sa.used = true;
+    this.heard(sa.version, sa.local, sa.peer);
     this.log("esp", `ESP from ${p.src} (SPI ${spiText(e.spi)}) is decrypted: ${inner.src} → ${inner.dst}`);
     this.node.onIp(ifname, inner, true);
   }
@@ -296,6 +307,7 @@ export class Ipsec {
     const first = !m.reply && (m.exchange === "main" || m.exchange === "sa-init") && m.message === 1;
     if (first && !sa) { sa = this.newSa(m.version, p.dst, p.src, false); sa.ispi = m.ispi; sa.rspi = this.id(); }
     if (!sa) return this.log(tag, `nothing here matches this message from ${p.src}: ignored`);
+    sa.heard = this.net.time;
     if (m.rspi) sa.rspi = m.rspi;
     if (m.exchange === "info") return this.info(sa, m);
     if (sa.failed) return;
@@ -304,12 +316,19 @@ export class Ipsec {
     if (m.exchange === "quick") return this.quickInput(sa, m);
   }
 
-  notify(sa, notify, body = {}) { this.sendIke(sa, "info", 1, {notify, ...body}); }
+  notify(sa, notify, body = {}) { this.sendIke(sa, "info", 1, {notify, ...body, ...(sa.up ? {encrypted: true} : {})}); }
 
   info(sa, m) {
     const tag = sa.version === 2 ? "ikev2" : "isakmp";
+    if (m.notify === "R-U-THERE") return sa.up ? this.notify(sa, "R-U-THERE-ACK") : undefined;
+    if (m.notify === "R-U-THERE-ACK") return;
     if (m.notify === "delete") {
       if (!sa.up) { sa.step = (sa.step || 0) + 1; this.ike = this.ike.filter(x => x !== sa); return this.log(tag, `${sa.peer} gave up the negotiation`); }
+      if (m.ike) {
+        this.ike = this.ike.filter(x => x !== sa);
+        if (sa.version === 2) this.forgetSas(sa);   // the child associations go with the IKE one (RFC 7296)
+        return this.log(tag, `${sa.peer} deleted the ${sa.version === 2 ? "IKEv2" : "ISAKMP"} security association`);
+      }
       this.sas = this.sas.filter(s => !(s.peer === sa.peer && s.local === sa.local && m.spis.includes(s.spiOut)));
       return this.log("ipsec", `${sa.peer} deleted its security association`);
     }
@@ -365,6 +384,8 @@ export class Ipsec {
     sa.up = true; sa.step = (sa.step || 0) + 1;
     sa.state = sa.version === 2 ? "READY" : "QM_IDLE";
     sa.lifetime ||= 86400;
+    sa.heard = this.net.time;
+    this.watch(sa);
     // two routers that start at the same moment end up with two SAs, as real ones do; only older ones are replaced
     this.ike = this.ike.filter(x => x === sa || !(x.peer === sa.peer && x.local === sa.local && x.version === sa.version && x.created < sa.created - RETRY));
     this.log(sa.version === 2 ? "ikev2" : "isakmp", `the ${sa.version === 2 ? "IKEv2" : "ISAKMP"} security association with ${sa.peer} is up`);
@@ -378,16 +399,82 @@ export class Ipsec {
   }
 
   quick(sa, want) {
-    if ([...sa.children.values()].some(c => c.want.iface === want.iface && proxyText(c.want.proxy) === proxyText(want.proxy) && this.net.time - c.at < RETRY)) return;
+    if (this.asked(sa, want)) return;
     const body = this.offer(sa, want);
-    sa.children.get(body.id).at = this.net.time;
     this.log("ipsec", `asking ${sa.peer} for a security association for ${proxyText(want.proxy)}`);
-    this.sendIke(sa, "quick", 1, body);
+    this.askChild(sa, "quick", body);
+  }
+
+  /** Is a request for this traffic already waiting for its answer? */
+  asked(sa, want) { return [...sa.children.values()].some(c => c.want.iface === want.iface && proxyText(c.want.proxy) === proxyText(want.proxy)); }
+
+  /** Quick mode or CREATE_CHILD_SA: send, send again while there is no answer, then give the IKE association up as gone. */
+  askChild(sa, exchange, body) {
+    const p = this.sendIke(sa, exchange, 1, body);
+    let tries = 0;
+    const again = () => {
+      if (!this.ike.includes(sa) || !sa.children.has(body.id)) return;
+      if (++tries > RETRIES) return this.lost(sa, `no answer from ${sa.peer} after ${RETRIES} retransmissions`);
+      this.log(sa.version === 2 ? "ikev2" : "isakmp", `no answer yet: retransmitting to ${sa.peer} (${tries} of ${RETRIES})`);
+      this.node.sendIp(p);
+      this.net._after(RETRY, again, true);
+    };
+    this.net._after(RETRY, again, true);
+  }
+
+  /** The peer no longer answers on this IKE association: forget it and, unless a newer one is up, what was agreed with that peer. */
+  lost(sa, why) {
+    if (!this.ike.includes(sa)) return;
+    this.ike = this.ike.filter(x => x !== sa);
+    if (!this.established(sa.version, sa.local, sa.peer)) this.forgetSas(sa);
+    this.log(sa.version === 2 ? "ikev2" : "isakmp", `the security association with ${sa.peer} is given up: ${why}`);
+    this.syslog(4, "PEER_LOST", `${sa.peer} does not answer: its security associations are deleted`);
+  }
+
+  forgetSas(ike) { this.sas = this.sas.filter(s => !(s.peer === ike.peer && s.local === ike.local && s.version === ike.version)); }
+
+  // Dead peer detection (RFC 3706; an empty INFORMATIONAL exchange in IKEv2). On demand: ask when traffic goes to a peer not heard from
+  // for the interval. Periodic: ask whenever it has been silent that long.
+  dpdOf(sa) {
+    if (sa.version === 2) return this.cfg.ikev2?.profiles?.[sa.profile]?.dpd ?? null;
+    const k = this.cfg.isakmp?.keepalive;
+    return k ? {interval: k.seconds, retry: k.retry ?? 2, mode: k.periodic ? "periodic" : "on-demand"} : null;
+  }
+
+  heard(version, local, peer) { for (const x of this.ike) if (x.version === version && x.local === local && x.peer === peer) x.heard = this.net.time; }
+
+  probe(sa, dpd) {
+    if (sa.probing) return;
+    sa.probing = true;
+    const since = this.net.time;
+    let tries = 0;
+    const ask = () => {
+      if (!this.ike.includes(sa)) return;
+      if (sa.heard > since) { sa.probing = false; return; }
+      if (tries++ >= DPD_TRIES) return this.lost(sa, `no answer to ${DPD_TRIES} dead peer detection messages`);
+      this.notify(sa, "R-U-THERE");
+      this.net._after(dpd.retry, ask, true);
+    };
+    ask();
+  }
+
+  /** Periodic detection on an established association; started again when the settings change. */
+  watch(sa) {
+    const run = sa.watch = (sa.watch || 0) + 1, dpd = this.dpdOf(sa);
+    if (dpd?.mode !== "periodic") return;
+    const tick = () => {
+      if (sa.watch !== run || !this.ike.includes(sa)) return;
+      if (this.net.time - sa.heard >= dpd.interval - 0.5) this.probe(sa, dpd);
+      this.net._after(dpd.interval, tick, true);
+    };
+    this.net._after(dpd.interval, tick, true);
   }
 
   quickInput(sa, m) {
     if (!sa.up) return;
     if (m.message === 1) {
+      const sent = sa.children.get(`r${m.id}`);
+      if (sent) return this.sendIke(sa, "quick", 2, {id: m.id, spi: sent.spiIn, encrypted: true});   // a retransmission
       const answer = this.accept(sa, m);
       if (answer.refused) return this.notify(sa, answer.refused, {reason: answer.reason});
       sa.children.set(`r${m.id}`, answer);
@@ -430,7 +517,14 @@ export class Ipsec {
 
   /** The initiator got the answer: install both directions. */
   install(sa, child, spiOut) {
-    this.addSa(sa, {want: child.want, spiIn: child.spi, spiOut, transform: this.cfg.transformSets[child.want.transformSet]});
+    const pair = this.addSa(sa, {want: child.want, spiIn: child.spi, spiOut, transform: this.cfg.transformSets[child.want.transformSet]});
+    if (pair) this.net._after(IPSEC_LIFETIME - REKEY_BEFORE, () => this.rekey(pair, child.want), true);
+  }
+
+  /** Shortly before an association that carried traffic ends, the side that asked for it asks for the next one, so nothing is lost. */
+  rekey(pair, want) {
+    const newest = this.sas.findLast(s => s.iface === pair.iface && s.peer === pair.peer && proxyText(s.proxy) === proxyText(pair.proxy));
+    if (newest === pair && pair.used) this.initiate(want);
   }
 
   addSa(ike, {want, spiIn, spiOut, transform}) {
@@ -441,10 +535,12 @@ export class Ipsec {
     // the previous pair for this traffic stays for receiving (both ends may have negotiated at once); the newest one sends
     const older = this.sas.filter(s => s.iface === want.iface && s.peer === ike.peer && proxyText(s.proxy) === proxyText(proxy)).slice(0, -1);
     this.sas = this.sas.filter(s => !older.includes(s));
-    this.sas.push({iface: want.iface, local: ike.local, peer: ike.peer, proxy, spiIn, spiOut, transform: {...transform}, mode, seq: 0, created: this.net.time, version: ike.version, entry: want.entry, profile: want.profile});
+    const pair = {iface: want.iface, local: ike.local, peer: ike.peer, proxy, spiIn, spiOut, transform: {...transform}, mode, seq: 0, created: this.net.time, version: ike.version, entry: want.entry, profile: want.profile};
+    this.sas.push(pair);
     this.counters(want.iface, ike.peer, proxy);
     this.log("ipsec", `IPsec security associations with ${ike.peer} are up for ${proxyText(proxy)} (${transformText(transform)}, ${mode} mode)`);
     this.syslog(5, "SESSION_STATUS", `IPsec is up with ${ike.peer} on ${want.iface}`);
+    return pair;
   }
 
   // IKEv2: IKE_SA_INIT (algorithms and key exchange), then IKE_AUTH (identity and the first child SA), CREATE_CHILD_SA for more.
@@ -470,6 +566,7 @@ export class Ipsec {
         this.sendIke(sa, "auth", 2, {notify: "AUTHENTICATION_FAILED", reply: true, encrypted: true});
         return this.fail(sa, `authentication failed: ${why}`);
       }
+      sa.profile = profile[0];
       this.up(sa);
       const answer = this.accept(sa, m);
       if (answer.refused) return this.sendIke(sa, "auth", 2, {auth: proof(key, sa.ispi), id: m.id, notify: answer.refused, reply: true, encrypted: true});
@@ -486,18 +583,20 @@ export class Ipsec {
     }
     if (m.exchange === "child") {
       if (m.reply) return this.childAnswer(sa, m);
+      const sent = (sa.answered ||= new Map()).get(m.id);
+      if (sent) return this.sendIke(sa, "child", 2, sent);   // a retransmission
       const answer = this.accept(sa, m);
       if (answer.refused) return this.sendIke(sa, "child", 2, {id: m.id, notify: answer.refused, reply: true, encrypted: true});
       this.addSa(sa, answer);
-      return this.sendIke(sa, "child", 2, {id: m.id, spi: answer.spiIn, reply: true, encrypted: true});
+      const reply = {id: m.id, spi: answer.spiIn, reply: true, encrypted: true};
+      sa.answered.set(m.id, reply);
+      return this.sendIke(sa, "child", 2, reply);
     }
   }
 
   createChild(sa, want) {
-    if ([...sa.children.values()].some(c => c.want.iface === want.iface && proxyText(c.want.proxy) === proxyText(want.proxy) && this.net.time - c.at < RETRY)) return;
-    const body = this.offer(sa, want);
-    sa.children.get(body.id).at = this.net.time;
-    this.sendIke(sa, "child", 1, body);
+    if (this.asked(sa, want)) return;
+    this.askChild(sa, "child", this.offer(sa, want));
   }
 
   childAnswer(sa, m) {
@@ -522,9 +621,13 @@ export class Ipsec {
 
   clearSas(peer) { return this.drop(s => !peer || s.peer === peer); }
   clearIke(version) {
-    const before = this.ike.length;
-    this.ike = this.ike.filter(x => x.version !== version);
-    return before - this.ike.length;
+    const gone = this.ike.filter(x => x.version === version);
+    for (const sa of gone) if (!sa.failed) {
+      this.notify(sa, "delete", {ike: true, spis: []});
+      if (version === 2) this.forgetSas(sa);
+    }
+    this.ike = this.ike.filter(x => !gone.includes(x));
+    return gone.length;
   }
   clearCounters() { this.stats.clear(); }
 
@@ -534,7 +637,7 @@ export class Ipsec {
     this.cfg = cfg || {};
     for (const sa of this.ike) if (!sa.up && !sa.failed) this.notify(sa, "delete", {spis: []});   // or the peer keeps waiting for this negotiation
     this.ike = this.ike.filter(x => x.up);
-    for (const sa of this.ike) sa.children.clear();
+    for (const sa of this.ike) { sa.children.clear(); this.watch(sa); }
     this.check();
   }
 
@@ -561,6 +664,7 @@ export class Ipsec {
 
   /** One row for every protected flow: each permit line of each map entry, and each protected tunnel, whether or not an SA exists. */
   ipsecSas() {
+    this.expire();
     const flows = [];
     for (const iface of Object.keys(this.cfg.bind || {})) for (const e of this.entries(iface)) for (const {r} of this.rules(e.acl)) if (r.permit)
       flows.push({iface, tag: e.name, local: this.node.ifaces[iface]?.ip, peer: e.peer, proxy: {src: r.src, dst: r.dst, proto: r.proto}});
@@ -580,9 +684,20 @@ export class Ipsec {
 
 export const spiText = spi => `0x${spi.toString(16).padStart(8, "0").toUpperCase()}`;
 
+/** An IKE message as someone on the cable reads it: an encrypted one shows its header only. */
+export const onWire = m => !m.encrypted ? m : Object.fromEntries(["version", "exchange", "message", "reply", "ispi", "rspi", "encrypted"].filter(k => m[k] !== undefined).map(k => [k, m[k]]));
+
+/** A JSON.stringify replacer that turns a frame into what a capture can show: nothing from inside ESP or an encrypted IKE message.
+ *  Every front end copies frames through this before showing them. */
+export function wireReplacer(key, value) {
+  if (key === "esp" && value?.inner) return {spi: value.spi, seq: value.seq, encryptedBytes: espLength(value) - 8 - value.icv, integrityBytes: value.icv};
+  if (key === "ike" && value?.encrypted) return onWire(value);
+  return value;
+}
+
 /** One line naming an IKE message, for debug output and captures. */
 export function ikeName(m) {
-  if (m.exchange === "info") return `${m.version === 2 ? "IKEv2" : "ISAKMP"} notification ${m.notify}`;
+  if (m.exchange === "info") return `${m.version === 2 ? "IKEv2" : "ISAKMP"} ${m.notify ? `notification ${m.notify}` : "informational message (encrypted)"}`;
   if (m.version === 2) {
     const name = {"sa-init": "IKE_SA_INIT", auth: "IKE_AUTH", child: "CREATE_CHILD_SA"}[m.exchange];
     return `IKEv2 ${name} ${m.reply ? "response" : "request"}${m.notify ? ` (${m.notify})` : ""}`;

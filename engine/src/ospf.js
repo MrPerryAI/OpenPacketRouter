@@ -110,7 +110,7 @@ export class Ospf {
     if (this.redist.some(r => ["eigrp", "rip", "bgp"].includes(r.source))) this._after(0.5, () => { this._originateExternals(); this._gcMaxAge(); });
   }
   linkChange(ifname, up) {
-    if (this.started && this.node.routes.some(r => r.distance !== undefined || r.exit)) this._spf();
+    if (this.started && this.node.routes.length) this._spf();   // a static route coming or going can cover or uncover an OSPF one
     if (this.started && (this.defaultOriginate || this.redist.length) && !this.enabled(ifname)) this._after(0, () => { this._originateExternals(); this._gcMaxAge(); });   // a redistributed connected or static route may come or go
     if (!this.started || !this.enabled(ifname)) return;
     if (up) { if (!this.ifs.has(ifname)) { this.log("ospf", `${ifname} is up: OSPF starts on it again`); this._ifUp(ifname); this._lsas(); } return; }

@@ -72,3 +72,20 @@ test("a tunnel that rides a static default route comes back after the provider l
     likeFresh(net, tunnel(), ["R1", "ISP", "R2"]);
   }
 });
+
+// The static route wins while its link is up; OSPF's route to the same network takes over when it is not.
+const backup = () => ({version: 1, nodes: [
+  {name: "R1", kind: "router", ifaces: {eth0: "10.0.12.1/30", eth1: "10.0.13.1/30"}, routes: [["10.9.0.0/24", "10.0.13.2"]], ospf: {networks: ["10.0.12.0/30"]}},
+  {name: "R2", kind: "router", ifaces: {eth0: "10.0.12.2/30", eth1: "10.9.0.1/24"}, ospf: {networks: ["10.0.12.0/30", "10.9.0.0/24"]}},
+  {name: "R3", kind: "router", ifaces: {eth0: "10.0.13.2/30"}},
+  {name: "H", kind: "host", ifaces: {eth0: "10.9.0.10/24"}},
+], links: [["R1:eth0", "R2:eth0"], ["R1:eth1", "R3:eth0"], ["R2:eth1", "H:eth0"]]});
+
+test("when a static route goes out, the OSPF route to the same network is installed", () => {
+  const net = boot(backup());
+  assert.ok(table(net, "R1").includes("10.9.0.0/24 static 10.0.13.2"));
+  net.setLink("R1:eth1", false); net.run(net.time + 10);
+  assert.ok(table(net, "R1").includes("10.9.0.0/24 ospf 10.0.12.2"), table(net, "R1").join("\n"));
+  net.setLink("R1:eth1", true); net.run(net.time + 10);
+  likeFresh(net, backup(), ["R1", "R2", "R3"]);
+});

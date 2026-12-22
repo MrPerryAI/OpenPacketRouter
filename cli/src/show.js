@@ -54,6 +54,12 @@ function interfaceStates(ctx) {
   });
 }
 
+/** Where an access list is applied as a filter, and what else chooses traffic with it. */
+function listUse(l) {
+  const use = [...(l.applied.length ? [`applied ${l.applied.map(a => `${a.direction} on ${a.interface}`).join(", ")}`] : []), ...(l.usedBy ? [`used by ${l.usedBy.join(" and ")}`] : [])];
+  return ` (${use.join("; ") || "not applied"})`;
+}
+
 export const SHOWS = {
   ...IPSEC_SHOWS,
   "show.dhcp6": ctx => {
@@ -447,12 +453,16 @@ export const SHOWS = {
     for (const [ifn, ifc] of Object.entries(M.interfaces(ctx.model))) for (const d of ["in", "out"]) {
       const n = ifc["openpacketrouter:acl"]?.[d]; if (n) (applied[n] ||= []).push({interface: ifn, direction: d});
     }
+    // lists that choose traffic for something else than a filter
+    const node = ctx.backend.spec().nodes.find(n => n.name === ctx.device) || {}, usedBy = {};
+    for (const [name, map] of Object.entries(node.crypto?.maps || {})) for (const [seq, e] of Object.entries(map)) if (e.acl) (usedBy[e.acl] ||= []).push(`crypto map ${name} ${seq}`);
+    for (const x of new Set([node.nat?.overload?.acl, ...(node.nat?.dynamic || []).map(d => d.acl)])) if (x) (usedBy[x] ||= []).push("NAT");
     const counts = (ctx.state() || {}).aclCounters || {}, live = (ctx.state() || {}).aclCounters !== undefined;
     const lists = Object.entries(acl ? acl.lists : {}).filter(([n]) => !only || n === only).map(([name, rules]) => {
       const seqs = aclMod.effectiveSeqs(rules) || rules.map((r, i) => (i + 1) * 10), matches = new Map((counts[name] || []).map(c => [c.seq, c.matches]));
-      return {name, applied: applied[name] || [], implicitDeny: true, rules: rules.map((r, i) => ({number: i + 1, seq: seqs[i], ...r, ...(r.remark === undefined && live ? {matches: matches.get(seqs[i]) ?? 0} : {}), text: /^\d+$/.test(name) ? numberedRuleText(name, r) : ruleText(r)}))};
+      return {name, applied: applied[name] || [], ...(usedBy[name] ? {usedBy: usedBy[name]} : {}), implicitDeny: true, rules: rules.map((r, i) => ({number: i + 1, seq: seqs[i], ...r, ...(r.remark === undefined && live ? {matches: matches.get(seqs[i]) ?? 0} : {}), text: /^\d+$/.test(name) ? numberedRuleText(name, r) : ruleText(r)}))};
     });
-    const text = lists.length ? lists.map(l => [`Access list ${l.name}${l.applied.length ? ` (applied ${l.applied.map(a => `${a.direction} on ${a.interface}`).join(", ")})` : " (not applied)"}`,
+    const text = lists.length ? lists.map(l => [`Access list ${l.name}${listUse(l)}`,
       ...l.rules.map(r => `  ${r.seq}  ${r.text}${r.matches ? ` (${r.matches} match${r.matches === 1 ? "" : "es"})` : ""}`), "  (implicit deny: anything else is dropped)"].join("\n")).join("\n\n") : "No access lists";
     return {json: {accessLists: lists}, text};
   },

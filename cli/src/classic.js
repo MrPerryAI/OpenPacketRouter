@@ -24,13 +24,16 @@ function endpoint(words, role) {
   throw new Error(`Expected ${role} as any, host ADDRESS, or ADDRESS WILDCARD`);
 }
 
+// the port names a filter in front of a VPN is written with
+const PORT_NAMES = {isakmp: "500", "non500-isakmp": "4500"};
+
 function portMatch(words, proto) {
   const op = words[0]?.toLowerCase();
   if (!["eq", "gt", "lt", "range"].includes(op)) return;
   words.shift();
   if (!["tcp", "udp"].includes(proto)) throw new Error("Port operators require TCP or UDP");
   const read = () => {
-    const value = words.shift();
+    const word = words.shift(), value = PORT_NAMES[word?.toLowerCase()] ?? word;
     if (!/^\d+$/.test(value ?? "") || +value > 65535) throw new Error("Expected a port number from 0 to 65535");
     return +value;
   };

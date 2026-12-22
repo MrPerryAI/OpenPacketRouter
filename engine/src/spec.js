@@ -9,7 +9,7 @@
 // an agent editing a spec can fix them all in one pass. Keys a later engine feature adds (VLANs, link
 // capacity, DHCP …) are reported as warnings, not errors, until they are registered here.
 
-import {ENCRYPTION, INTEGRITY, GROUPS} from "./ipsec.js";
+import {ENCRYPTION, DPD_MODES, INTEGRITY, GROUPS} from "./ipsec.js";
 import {DHCP6_TYPE} from "./dhcp6.js";
 import {effectiveSeqs} from "./acl.js";
 import {validFiles, fileSize, FLASH_CAPACITY} from "./files.js";
@@ -445,8 +445,9 @@ function checkNat(n, p, err) {
   const a = n.nat, names = Object.keys(isObj(n.ifaces) ? n.ifaces : {});
   if (!isObj(a)) return err(`${p}.nat`, `node "${n.name}": nat must be an object like {"inside": ["eth0"], "outside": ["eth1"], "overload": true}`);
   for (const k of Object.keys(a)) if (!["inside", "outside", "overload", "static", "pools", "dynamic"].includes(k)) err(`${p}.nat.${k}`, `node "${n.name}": unknown nat key "${k}" (inside, outside, overload, static, pools, dynamic)`);
+  const ports = [...new Set([...names, ...nodeModelPorts(n).map(x => x.name)])];   // inside and outside may be set before the address
   for (const side of ["inside", "outside"]) {
-    if (!Array.isArray(a[side]) || !a[side].every(x => names.includes(x))) err(`${p}.nat.${side}`, `node "${n.name}": nat.${side} lists some of its interfaces (it may be empty) (${names.join(", ")})`);
+    if (!Array.isArray(a[side]) || !a[side].every(x => ports.includes(x))) err(`${p}.nat.${side}`, `node "${n.name}": nat.${side} lists some of its interfaces (it may be empty) (${ports.join(", ")})`);
   }
   if (Array.isArray(a.inside) && Array.isArray(a.outside) && a.inside.some(x => a.outside.includes(x))) err(`${p}.nat`, `node "${n.name}": an interface cannot be both inside and outside`);
   const ov = a.overload;
@@ -715,7 +716,16 @@ function checkCrypto(n, p, err) {
   };
   if (!isObj(c)) return bad("", "crypto is an object");
   keys(c, "", ["isakmp", "ikev2", "transformSets", "maps", "bind", "profiles"]);
-  keys(c.isakmp, "isakmp", ["policies", "keys"]);
+  for (const part of ["isakmp", "ikev2"]) if (c[part] !== undefined && !isObj(c[part])) bad(part, `${part} is an object`);
+  keys(c.isakmp, "isakmp", ["policies", "keys", "keepalive"]);
+  const alive = (x, at, first, known) => {
+    if (x === undefined) return;
+    if (!isObj(x)) return bad(at, "dead peer detection settings are an object");
+    keys(x, at, [first, "retry", ...known]);
+    if (!(Number.isInteger(x[first]) && x[first] >= 10 && x[first] <= 3600)) bad(`${at}.${first}`, "the interval is from 10 to 3600 seconds");
+    if (x.retry !== undefined && !(Number.isInteger(x.retry) && x.retry >= 2 && x.retry <= 60)) bad(`${at}.retry`, "the retry time is from 2 to 60 seconds");
+  };
+  alive(c.isakmp?.keepalive, "isakmp.keepalive", "seconds", ["periodic"]);
   for (const [number, x] of object(c.isakmp?.policies, "isakmp.policies", "policies")) {
     const at = `isakmp.policies.${number}`;
     if (!/^[1-9]\d{0,4}$/.test(number) || +number > 10000) bad(at, "a policy number is from 1 to 10000");
@@ -727,16 +737,20 @@ function checkCrypto(n, p, err) {
   for (const [peer, key] of object(c.isakmp?.keys, "isakmp.keys", "keys")) { address(peer, `isakmp.keys.${peer}`); secret(key, `isakmp.keys.${peer}`); }
   const k = c.ikev2;
   keys(k, "ikev2", ["proposals", "policies", "keyrings", "profiles"]);
-  for (const [name, x] of object(k?.proposals, "ikev2.proposals", "proposals")) { keys(x, `ikev2.proposals.${name}`, ["encryption", "integrity", "group"]); if (isObj(x)) algorithms(x, `ikev2.proposals.${name}`, "integrity"); }
-  for (const [name, x] of object(k?.policies, "ikev2.policies", "policies")) { keys(x, `ikev2.policies.${name}`, ["proposals"]); if (x?.proposals !== undefined && !Array.isArray(x.proposals)) bad(`ikev2.policies.${name}.proposals`, "proposals is a list of names"); }
-  for (const [name, ring] of object(k?.keyrings, "ikev2.keyrings", "keyrings")) for (const [peer, x] of object(ring, `ikev2.keyrings.${name}`, "a keyring")) {
+  /** The entries of a table, each of which must be an object. */
+  const each = (x, at, what) => object(x, at, what).filter(([name, v]) => isObj(v) || (bad(`${at}.${name}`, `${name} in ${at} is an object`), false));
+  for (const [name, x] of each(k?.proposals, "ikev2.proposals", "proposals")) { keys(x, `ikev2.proposals.${name}`, ["encryption", "integrity", "group"]); algorithms(x, `ikev2.proposals.${name}`, "integrity"); }
+  for (const [name, x] of each(k?.policies, "ikev2.policies", "policies")) { keys(x, `ikev2.policies.${name}`, ["proposals"]); if (x.proposals !== undefined && !Array.isArray(x.proposals)) bad(`ikev2.policies.${name}.proposals`, "proposals is a list of names"); }
+  for (const [name, ring] of object(k?.keyrings, "ikev2.keyrings", "keyrings")) for (const [peer, x] of each(ring, `ikev2.keyrings.${name}`, "a keyring")) {
     const at = `ikev2.keyrings.${name}.${peer}`;
-    keys(x, at, ["address", "key"]); address(x?.address, `${at}.address`); if (x?.key !== undefined) secret(x.key, `${at}.key`);
+    keys(x, at, ["address", "key"]); address(x.address, `${at}.address`); if (x.key !== undefined) secret(x.key, `${at}.key`);
   }
-  for (const [name, x] of object(k?.profiles, "ikev2.profiles", "profiles")) {
+  for (const [name, x] of each(k?.profiles, "ikev2.profiles", "profiles")) {
     const at = `ikev2.profiles.${name}`;
-    keys(x, at, ["remote", "keyring", "authLocal", "authRemote"]); address(x?.remote, `${at}.remote`); text(x?.keyring, `${at}.keyring`);
-    for (const flag of ["authLocal", "authRemote"]) if (x?.[flag] !== undefined && typeof x[flag] !== "boolean") bad(`${at}.${flag}`, "true or false");
+    keys(x, at, ["remote", "keyring", "authLocal", "authRemote", "dpd"]); address(x.remote, `${at}.remote`); text(x.keyring, `${at}.keyring`);
+    for (const flag of ["authLocal", "authRemote"]) if (x[flag] !== undefined && typeof x[flag] !== "boolean") bad(`${at}.${flag}`, "true or false");
+    alive(x.dpd, `${at}.dpd`, "interval", ["mode"]);
+    if (isObj(x.dpd)) oneOf(x.dpd.mode, `${at}.dpd.mode`, DPD_MODES);
   }
   for (const [name, x] of object(c.transformSets, "transformSets", "transformSets")) {
     const at = `transformSets.${name}`;
@@ -752,9 +766,9 @@ function checkCrypto(n, p, err) {
     keys(x, at, ["peer", "transformSet", "acl", "ikev2Profile"]); address(x.peer, `${at}.peer`);
     for (const key of ["transformSet", "acl", "ikev2Profile"]) text(x[key], `${at}.${key}`);
   }
-  const ports = Object.keys(isObj(n.ifaces) ? n.ifaces : {}).filter(x => !isTunnelName(x));
+  const ports = [...new Set([...Object.keys(isObj(n.ifaces) ? n.ifaces : {}), ...nodeModelPorts(n).map(x => x.name)])].filter(x => !isTunnelName(x));
   for (const [port, map] of object(c.bind, "bind", "bind")) { if (!ports.includes(port)) bad(`bind.${port}`, `${port} is not one of its interfaces (${ports.join(", ")})`); text(map, `bind.${port}`); }
-  for (const [name, x] of object(c.profiles, "profiles", "profiles")) { keys(x, `profiles.${name}`, ["transformSet", "ikev2Profile"]); text(x?.transformSet, `profiles.${name}.transformSet`); text(x?.ikev2Profile, `profiles.${name}.ikev2Profile`); }
+  for (const [name, x] of each(c.profiles, "profiles", "profiles")) { keys(x, `profiles.${name}`, ["transformSet", "ikev2Profile"]); text(x.transformSet, `profiles.${name}.transformSet`); text(x.ikev2Profile, `profiles.${name}.ikev2Profile`); }
 }
 
 /** Cable keys of a node (cable.js, a teaching model): autoMdix, media, and on routers clockRate and encapsulation. `ports` are the names `media` etc. may mention. */

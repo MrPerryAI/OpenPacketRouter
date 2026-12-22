@@ -1518,6 +1518,16 @@ IPsec site-to-site VPNs on routers: IKE version 1 or 2 with pre-shared keys, tra
 | `no address` | config-ikev2-keyring-peer | routers | Undo a setting. With `address`: Remove the address. |
 | `pre-shared-key KEY` | config-ikev2-keyring-peer | routers | The key shared with this peer |
 | `no pre-shared-key` | config-ikev2-keyring-peer | routers | Undo a setting. With `pre-shared-key`: Remove the key. |
+| `crypto isakmp keepalive SECONDS periodic` | config | routers | VPN settings (IPsec). With `isakmp`: IKE version 1; `keepalive`: Notice a peer that no longer answers (dead peer detection). With `periodic`: Ask whenever the peer is silent. |
+| `crypto isakmp keepalive SECONDS RETRY periodic` | config | routers | VPN settings (IPsec). With `isakmp`: IKE version 1; `keepalive`: Notice a peer that no longer answers (dead peer detection). With `periodic`: Ask whenever the peer is silent. |
+| `crypto isakmp keepalive SECONDS on-demand` | config | routers | VPN settings (IPsec). With `isakmp`: IKE version 1; `keepalive`: Notice a peer that no longer answers (dead peer detection). With `on-demand`: Ask only when there is traffic to send. |
+| `crypto isakmp keepalive SECONDS RETRY on-demand` | config | routers | VPN settings (IPsec). With `isakmp`: IKE version 1; `keepalive`: Notice a peer that no longer answers (dead peer detection). With `on-demand`: Ask only when there is traffic to send. |
+| `crypto isakmp keepalive SECONDS` | config | routers | VPN settings (IPsec). With `isakmp`: IKE version 1; `keepalive`: Notice a peer that no longer answers (dead peer detection). |
+| `crypto isakmp keepalive SECONDS RETRY` | config | routers | VPN settings (IPsec). With `isakmp`: IKE version 1; `keepalive`: Notice a peer that no longer answers (dead peer detection) |
+| `no crypto isakmp keepalive` | config | routers | Undo a setting. With `keepalive`: Stop asking a silent peer. |
+| `dpd INTERVAL RETRY periodic` | config-ikev2-profile | routers | Notice a peer that no longer answers (dead peer detection). With `periodic`: Ask whenever the peer is silent. |
+| `dpd INTERVAL RETRY on-demand` | config-ikev2-profile | routers | Notice a peer that no longer answers (dead peer detection). With `on-demand`: Ask only when there is traffic to send. |
+| `no dpd` | config-ikev2-profile | routers | Undo a setting. With `dpd`: Stop asking a silent peer. |
 | `crypto ikev2 profile NAME` | config | routers | VPN settings (IPsec). With `ikev2`: IKE version 2; `profile`: Which peer, and how to authenticate with it. |
 | `no crypto ikev2 profile NAME` | config | routers | Undo a setting. With `profile`: Delete an IKEv2 profile. |
 | `match identity remote address ADDRESS` | config-ikev2-profile | routers | Choose the peer. With `identity`: By who it says it is; `remote`: The other router; `address`: Its address. |

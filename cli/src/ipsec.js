@@ -100,6 +100,14 @@ export const IPSEC_HANDLERS = {
   },
   "crypto.no-key": (ctx, args) => remove(ctx.model, ["isakmp", "keys", args.at(-1)], `A key for ${args.at(-1)}`),
 
+  // handler "crypto.keepalive[:periodic|on-demand]": SECONDS [RETRY]
+  "crypto.keepalive": (ctx, [seconds, retry], mode) => {
+    make(ctx.model, ["isakmp"]).keepalive = {seconds: +seconds, ...(retry !== undefined ? {retry: +retry} : {}), ...(mode === "periodic" ? {periodic: true} : {})};
+  },
+  "crypto.no-keepalive": ctx => remove(ctx.model, ["isakmp", "keepalive"], "A keepalive"),
+  "crypto.dpd": (ctx, [interval, retry], mode) => { here(ctx).dpd = {interval: +interval, retry: +retry, mode}; },
+  "crypto.no-dpd": unset("dpd"),
+
   "crypto.transform-set": (ctx, [name, text]) => {
     const wanted = transforms(text), sets = make(ctx.model, ["transformSets"]), mode = sets[name]?.mode;
     sets[name] = {...wanted, ...(mode ? {mode} : {})};
@@ -210,6 +218,8 @@ export function cryptoLines(model) {
     ...line(p.encryption, v => `encryption ${cipherWords(v)}`), ...line(p.hash, v => `hash ${v}`), ...line(p.authentication, v => `authentication ${v}`),
     ...line(p.group, v => `group ${v}`), ...line(p.lifetime, v => `lifetime ${v}`)]));
   each(c.isakmp?.keys, (address, key) => [`crypto isakmp key ${key} address ${address}`]);
+  const alive = c.isakmp?.keepalive;
+  if (alive) out.push(`crypto isakmp keepalive ${alive.seconds}${alive.retry === undefined ? "" : ` ${alive.retry}`}${alive.periodic ? " periodic" : ""}`);
   each(c.ikev2?.proposals, (name, p) => block(`crypto ikev2 proposal ${name}`, [
     ...line(p.encryption, v => `encryption ${ikev2Cipher(v)}`), ...line(p.integrity, v => `integrity ${v}`), ...line(p.group, v => `group ${v}`)]));
   each(c.ikev2?.policies, (name, p) => block(`crypto ikev2 policy ${name}`, (p.proposals || []).map(n => ` proposal ${n}`)));
@@ -217,7 +227,7 @@ export function cryptoLines(model) {
     ...line(x.address, v => ` address ${v}`), ...line(x.key, v => ` pre-shared-key ${v}`), " exit"])));
   each(c.ikev2?.profiles, (name, p) => block(`crypto ikev2 profile ${name}`, [
     ...line(p.remote, v => `match identity remote address ${v} 255.255.255.255`), ...(p.authRemote ? [" authentication remote pre-share"] : []),
-    ...(p.authLocal ? [" authentication local pre-share"] : []), ...line(p.keyring, v => `keyring local ${v}`)]));
+    ...(p.authLocal ? [" authentication local pre-share"] : []), ...line(p.keyring, v => `keyring local ${v}`), ...line(p.dpd, d => `dpd ${d.interval} ${d.retry} ${d.mode}`)]));
   each(c.transformSets, (name, t) => block(`crypto ipsec transform-set ${name} ${transformWords(t)}`, t.mode === "transport" ? [" mode transport"] : []));
   each(c.profiles, (name, p) => block(`crypto ipsec profile ${name}`, setLines(p)));
   each(c.maps, (name, entries) => Object.entries(entries).sort((a, b) => a[0] - b[0]).flatMap(([seq, e]) => block(`crypto map ${name} ${seq} ipsec-isakmp`, setLines(e))));

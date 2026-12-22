@@ -11,7 +11,7 @@ const BCAST = "ff:ff:ff:ff:ff:ff";
 const TCP_FLAGS = {S: "SYN", SA: "SYN+ACK", A: "ACK", PA: "PSH+ACK", FA: "FIN+ACK", R: "RST", RA: "RST+ACK"};
 const ICMP = {0: "echo reply", 3: "destination unreachable", 8: "echo request", 11: "time exceeded"};
 const isMulticast = m => typeof m === "string" && (parseInt(m.slice(0, 2), 16) & 1) === 1 && m.toLowerCase() !== BCAST;
-import {spiText, ikeName} from "./ipsec.js";
+import {spiText, ikeName, onWire} from "./ipsec.js";
 import {describeTftp} from "./tftp.js";
 const L = (layer, title, lines) => ({layer, title, lines: lines.filter(Boolean)});
 
@@ -36,7 +36,7 @@ function appLines(i, side) {
   if (!i) return [];
   const p = i.p;
   if (i.app === "ike") { const m = p.udp.payload.ike;
-    return [`${ikeName(m)}: the two routers ${m.encrypted ? "talk under the protection they have just agreed" : "agree how to protect the traffic between them"}${side === "in" && m.encrypted ? ", and an observer cannot read it" : ""}.`]; }
+    return [`${ikeName(onWire(m))}: the two routers ${m.encrypted ? "talk under the protection they have just agreed" : "agree how to protect the traffic between them"}${side === "in" && m.encrypted ? ", and an observer cannot read it" : ""}.`]; }
   if (i.app === "dhcp") { const d = p.udp.payload?.dhcp || p.udp.payload; const kind = String(p.udp.payload?.dhcp || d?.type || "").toUpperCase();
     return [side === "out" ? `DHCP ${kind || "message"}: the client or server builds the message${kind === "DISCOVER" ? " and broadcasts it because the client has no address yet" : ""}.`
       : `DHCP ${kind || "message"}: ${kind === "DISCOVER" || kind === "REQUEST" ? "a server with a pool for this subnet answers" : "the client takes the offer or the lease"}.`]; }
