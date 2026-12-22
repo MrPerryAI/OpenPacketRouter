@@ -56,10 +56,15 @@ export default {
   },
   tasks: [
     {title: "Read the four runs", text: "Select each of the four cables that leave CORE and note its type, connector, length and speed. Ping the server (192.168.14.10) from OFFICE. Decide which two runs cannot work, and why.", hint: "A cable that cannot work is drawn as down, and its card gives the reason. The addresses are already set."},
-    {title: "Replace the annex run", text: "Choose a cable that reaches 160 m and use it between CORE and ANNEX, on ports that take it. Set what you chose under Type and length on the cable's card. Ping the server from ANNEXPC.", hint: "Both switches have SFP ports. Delete the old cable, then cable the SFP ports with fiber."},
-    {title: "Fix the run to the other building", text: "Choose fiber and modules that reach 900 m, and set them on the cable's card. Ping the server from BRANCHPC.", hint: "The fiber and the module at each end must be of the same mode."},
+    {title: "Replace the annex run", text: "Choose a cable that reaches 160 m and use it between CORE and ANNEX, on ports that take it. On the cable, open Type and length and give what you chose, the module at each end and the length of the run. Ping the server from ANNEXPC.", hint: "Both switches have SFP ports. Delete the old cable, then cable the SFP ports with fiber."},
+    {title: "Fix the run to the other building", text: "Choose fiber and modules that reach 900 m, and set them under Type and length, keeping the length of the run. Ping the server from BRANCHPC.", hint: "Put the same kind of module at both ends. An SX module works only on multimode fiber; LX works on both, within the fiber's reach."},
   ],
   practice: [
+    // the cables themselves: the length of a run belongs to the building, so a cable with none (or no type) is not finished
+    {type: "cable", task: 1, text: "The rack run is a cable of 3 m", device: "CORE", peer: "RACK", length: 3, hint: "The rack run is 3 m. Give the cable that length under Type and length."},
+    {type: "cable", task: 1, text: "The office run is Cat 6 twisted pair of 95 m", device: "CORE", peer: "OFFICE", length: 95, category: "cat6", connector: "RJ-45", hint: "Leave the office cable's category and length as the installer noted them."},
+    {type: "cable", task: 2, text: "The annex run has a cable that covers 160 m, with its type and both ends given", device: "CORE", peer: "ANNEX", length: 160, named: true, modules: true, hint: "Say what the cable is, how long the run is and what module is in each end."},
+    {type: "cable", task: 3, text: "The other building's run has a cable that covers 900 m, with its type and both ends given", device: "CORE", peer: "BRANCH", length: 900, named: true, modules: true, hint: "Say what the cable is, how long the run is and what module is in each end."},
     {type: "ping", task: 1, text: "The office PC can reach the server", from: "OFFICE", to: "192.168.14.10", hint: "Check the office run and the rack run."},
     {type: "ping", task: 2, text: "The annex PC can reach the server", from: "ANNEXPC", to: "192.168.14.10", hint: "Twisted pair stops at 100 m."},
     {type: "ping", task: 3, text: "The PC in the other building can reach the server", from: "BRANCHPC", to: "192.168.14.10", hint: "Compare the length with what the fiber and the modules can reach."},
@@ -71,8 +76,8 @@ export default {
     {device: "CORE", command: "show interfaces GigabitEthernet1/1/2", expect: [/Single-mode fiber \(OS2\), LC connector, 900 m, running at 1 Gb\/s/], says: "The run to the other building is single-mode fiber and is up."},
   ],
   troubleshooting: [
-    "If a new fiber cable stays down, read the reason on its card: the fiber and both modules must be the same mode.",
+    "If a new fiber cable stays down, read the reason on its card: both ends need the same kind of module, and SX works only on multimode fiber.",
     "If the annex PC still cannot reach the server, check that the new cable ends on ANNEX Gi0/1 or Gi0/2 and on a CORE SFP port.",
   ],
-  further: ["Change the rack cable to 10 m and read why twinax is kept for short runs.", "Change the connector on a fiber run to SC and see what the card says."],
+  further: ["Change the rack cable to 10 m and see what its card says about how far twinax reaches.", "Change the connector on a fiber run to SC and see what the card says."],
 };

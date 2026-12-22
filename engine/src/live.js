@@ -498,7 +498,7 @@ export function swap(net, template, name, spec, {fresh = false} = {}) {
     }
     link[end] = replacement; replacement.link = link;
     const hadReason = link.reason;
-    for (const k of ["name", "delay", "cable", "media", "reason", "serial", "speed", "ethernetSpeed", "duplexMismatch", "facts"]) link[k] = planned[k];
+    for (const k of ["name", "delay", "cable", "media", "reason", "serial", "speed", "ethernetSpeed", "duplexMismatch", "facts", "noPower"]) link[k] = planned[k];
     if (peer.node !== old && peer.serial && planned[other].serial) Object.assign(peer.serial, planned[other].serial);
     if (!!hadReason !== !!link.reason) cableChanged.push(link);
   }

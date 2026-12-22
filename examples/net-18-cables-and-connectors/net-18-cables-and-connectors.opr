@@ -138,6 +138,48 @@
     ],
     "checks": [
       {
+        "type": "cable",
+        "task": 1,
+        "text": "The rack run is a cable of 3 m",
+        "device": "CORE",
+        "peer": "RACK",
+        "length": 3,
+        "hint": "The rack run is 3 m. Give the cable that length under Type and length."
+      },
+      {
+        "type": "cable",
+        "task": 1,
+        "text": "The office run is Cat 6 twisted pair of 95 m",
+        "device": "CORE",
+        "peer": "OFFICE",
+        "length": 95,
+        "category": "cat6",
+        "connector": "RJ-45",
+        "hint": "Leave the office cable's category and length as the installer noted them."
+      },
+      {
+        "type": "cable",
+        "task": 2,
+        "text": "The annex run has a cable that covers 160 m, with its type and both ends given",
+        "device": "CORE",
+        "peer": "ANNEX",
+        "length": 160,
+        "named": true,
+        "modules": true,
+        "hint": "Say what the cable is, how long the run is and what module is in each end."
+      },
+      {
+        "type": "cable",
+        "task": 3,
+        "text": "The other building's run has a cable that covers 900 m, with its type and both ends given",
+        "device": "CORE",
+        "peer": "BRANCH",
+        "length": 900,
+        "named": true,
+        "modules": true,
+        "hint": "Say what the cable is, how long the run is and what module is in each end."
+      },
+      {
         "type": "ping",
         "task": 1,
         "text": "The office PC can reach the server",

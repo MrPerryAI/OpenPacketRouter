@@ -45,3 +45,8 @@ test("a project keeps the cable settings, and odd ones are refused in plain word
   const odd = structuredClone(good); odd.links[0][3].length = "far";
   assert.throws(() => fileToProject(JSON.stringify(odd)), /length must be a number of metres/);
 });
+
+test("a direct attach cable has an SFP plug", () => {
+  const s = setCable(spec, 0, "dac");
+  assert.equal(linkFacts(s, s.links[0], {up: true}).connector, "SFP");
+});

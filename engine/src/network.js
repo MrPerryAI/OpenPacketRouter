@@ -1028,7 +1028,7 @@ export class Network {
         replacement.peer = peer;
       }
       link[end] = replacement; replacement.link = link;
-      for (const k of ["name", "delay", "cable", "media", "reason", "serial", "speed", "facts"]) link[k] = planned[k];
+      for (const k of ["name", "delay", "cable", "media", "reason", "serial", "speed", "facts", "noPower"]) link[k] = planned[k];
       if (peer.node !== old && peer.serial && planned[other].serial) Object.assign(peer.serial, planned[other].serial);
     }
     this.spec = boot;
@@ -1067,6 +1067,7 @@ export class Network {
       const info = analyzeCable({ref: a, node: specNode.get(a.split(":")[0])}, {ref: b, node: specNode.get(b.split(":")[0])}, opts || {});
       if (info.errors.length) throw new Error(`link ${a}—${b}: ${info.errors[0]}`);
       l.cable = info.cable; l.media = info.media; l.reason = info.reason; l.serial = info.serial;
+      if (info.noPower) l.noPower = true;
       if (hasDetail(opts || {})) l.facts = info.facts;   // the cable in words, only for a cable that says something about itself
       if (l.reason) l.up = false;
       if (info.media !== "serial") {

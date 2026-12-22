@@ -51,10 +51,17 @@ test("multimode fiber reaches 550 m at 1 Gb/s, single-mode 5 km", () => {
   down(fiber({fiber: "os2", length: 6000}), /5 km/);
 });
 
+test("1000BASE-LX also runs on multimode fiber, to 550 m", () => {
+  works(fiber({fiber: "om3", length: 300, transceivers: ["lx", "lx"]}));
+  works(fiber({fiber: "om4", length: 550, transceivers: ["lx", "lx"]}));
+  down(fiber({fiber: "om3", length: 551, transceivers: ["lx", "lx"]}), /multimode fiber is over the 550 m limit/);
+  works(fiber({fiber: "os2", length: 5000, transceivers: ["lx", "lx"]}));
+});
+
 test("single-mode and multimode do not mix", () => {
   down(fiber({transceivers: ["sx", "lx"]}), /multimode.*single-mode|single-mode.*multimode/);
   down(fiber({fiber: "os2", transceivers: ["sx", "sx"]}), /single-mode fiber.*multimode/);
-  down(fiber({fiber: "om3", transceivers: ["lx", null]}), /multimode fiber.*single-mode/);
+  works(fiber({fiber: "om3", transceivers: ["lx", null]}));
   works(fiber({fiber: "om4", transceivers: ["sx", "sx"], connector: "lc"}));
 });
 
@@ -112,4 +119,29 @@ test("a cable made too long on a running network goes down, and comes back when 
   assert.ok(applySpec(net, spec(90)).ok);
   assert.equal(net.linkStatus()[0].up, true);
   assert.equal(net.linkStatus()[0].facts.length, 90);
+});
+
+test("no power goes down a cable that could not carry it", () => {
+  const poe = (opts, media) => {
+    const net = Network.fromSpec({nodes: [{name: "S", kind: "switch", model: "S8-PoE", ...(media ? {media: {"FastEthernet0/1": media}} : {})},
+      {name: "P", kind: "host", model: "IP-PHONE", powerAdapter: false, ...(media ? {media: {FastEthernet0: media}} : {})}], links: [["S:FastEthernet0/1", "P:FastEthernet0", 1, opts]]});
+    net.run(5);
+    return net.power.describe("S").ports[0].status;
+  };
+  assert.equal(poe({length: 100}), "on");
+  assert.equal(poe({category: "cat6", length: 300}), "off");
+  assert.equal(poe({length: 100000}), "off");
+  assert.equal(poe({cable: "rollover"}), "off");
+  assert.equal(poe({cable: "fiber"}, "fiber"), "off");
+});
+
+test("power stops when a running cable is made too long, and returns", async () => {
+  const {applySpec} = await import("../src/live.js");
+  const spec = length => ({nodes: [{name: "S", kind: "switch", model: "S8-PoE"}, {name: "P", kind: "host", model: "IP-PHONE", powerAdapter: false}], links: [["S:FastEthernet0/1", "P:FastEthernet0", 1, {length}]]});
+  const net = Network.fromSpec(spec(50)), status = () => net.power.describe("S").ports[0].status;
+  net.run(5);
+  applySpec(net, spec(150)); net.syncAdmin(new Set(), true); net.run(net.time + 5);
+  assert.equal(status(), "off");
+  applySpec(net, spec(60)); net.syncAdmin(new Set(), true); net.run(net.time + 5);
+  assert.equal(status(), "on");
 });

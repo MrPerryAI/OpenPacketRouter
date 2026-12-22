@@ -14,7 +14,7 @@
 //                 cannot be plugged in, so it is a spec error.
 //   categories    A copper cable may name its `category`, `shielded` and `plenum`; a fiber one its `fiber` type, `connector` and
 //                 the `transceivers` in the two ports; any cable its `length` in metres. All are optional and a cable without them
-//                 behaves as before. A wrong connector or module, single-mode against multimode, or a run over its limit leaves
+//                 behaves as before. A wrong connector or module, SX against LX or on single-mode fiber, or a run over its limit leaves
 //                 the link down with a reason. Shielding and plenum jackets are recorded and shown; they change nothing here.
 //                 A real over-length run may link and lose frames: here it simply does not come up, so every run is the same.
 //   serial        One end is the DCE (the link's `dce`) and must have a `clockRate`; both ends must use the same
@@ -27,20 +27,28 @@ export const MEDIA = ["copper", "fiber", "serial", "coax"];
 export const CATEGORIES = ["cat5e", "cat6", "cat6a", "cat8"];
 export const FIBER_TYPES = ["om3", "om4", "os2"];
 export const CONNECTORS = ["lc", "sc", "st", "mpo"];
-/** sx: 1000BASE-SX, 850 nm, for multimode. lx: 1000BASE-LX, 1310 nm, for single-mode (IEEE 802.3 clause 38). */
+/**
+ * sx: 1000BASE-SX, 850 nm, multimode only. lx: 1000BASE-LX, 1310 nm, single-mode or multimode (IEEE 802.3 clause 38). On the
+ * older OM1 and OM2 fiber LX also needs a mode-conditioning patch cord (Cisco SFP module data sheet); neither is offered here.
+ */
 export const TRANSCEIVERS = ["sx", "lx"];
 export const MAX_LENGTH = 100000;
 /** The link options that describe the cable run itself. */
 export const DETAIL_KEYS = ["category", "shielded", "plenum", "length", "fiber", "connector", "transceivers"];
 
-// Reach in metres by speed (bits/s), fastest first. Sources:
-//   twisted pair  100 m channel: ANSI/TIA-568.2-D and IEEE 802.3 (1000BASE-T clause 40, 10GBASE-T clause 55).
-//                 Cat 6 carries 10GBASE-T only to 55 m (TIA TSB-155, IEEE 802.3 clause 55). Cat 8 is specified for 25/40GBASE-T
-//                 to 30 m (TIA-568.2-D, IEEE 802.3bq); longer, it is treated as the Cat 6A cable it also is.
-//   multimode     1000BASE-SX on 50 um fiber: 550 m (IEEE 802.3 clause 38). 10GBASE-SR: 300 m on OM3, 400 m on OM4 (clause 52).
-//   single-mode   1000BASE-LX: 5 km (clause 38). 10GBASE-LR: 10 km (clause 52).
-//   twinax        passive SFP+ direct attach: 7 m (SFF-8431).
-//   coax          10BASE2 thin coax: 185 m at 10 Mb/s (IEEE 802.3 clause 10).
+// Reach in metres by speed (bits/s), fastest first. Standards, with what is simplified:
+//   twisted pair  100 m channel (ANSI/TIA-568; IEEE 802.3 clauses 40 and 55).
+//   Cat 5e        1000BASE-T. IEEE 802.3bz also runs 2.5 Gb/s on it; that is not modelled, nor 5 Gb/s on Cat 6.
+//   Cat 6         10GBASE-T to 55 m, the best case. TIA TSB-155 guarantees 37 m; from 37 to 55 m it depends on crosstalk from
+//                 neighbouring cables. Only the 55 m case is modelled.
+//   Cat 8         25 and 40GBASE-T to 30 m (IEEE 802.3bq, TIA-568); longer, it carries 10GBASE-T to 100 m as Cat 6A does.
+//   multimode     1000BASE-SX and -LX: 550 m on OM3 and OM4 (IEEE 802.3 clause 38; some makers rate SX modules further).
+//                 10GBASE-SR: 300 m on OM3, 400 m on OM4 (IEEE 802.3 clause 52).
+//   single-mode   1000BASE-LX: 5 km (clause 38; some makers' LX modules reach 10 km). 10GBASE-LR: 10 km (clause 52).
+//   twinax        passive SFP+ direct attach: up to 7 m (SFF-8431).
+//   coax          10BASE2 thin coax with BNC: 185 m at 10 Mb/s (IEEE 802.3 clause 10). F-type coax is not offered.
+// Connectors: SFP modules take LC; SC and ST are older; MPO carries the parallel fibers of 40 and 100 Gb/s. A plenum jacket is a
+// fire rating (CMP, US National Electrical Code) and changes nothing here.
 const REACH = {
   cat5e: [[1e9, 100]], cat6: [[1e10, 55], [1e9, 100]], cat6a: [[1e10, 100]], cat8: [[4e10, 30], [1e10, 100]],
   om3: [[1e10, 300], [1e9, 550]], om4: [[1e10, 400], [1e9, 550]], os2: [[1e10, 10000]],
@@ -62,7 +70,7 @@ export const mediaOf = (node, port) => (isObj(node?.media) && MEDIA.includes(nod
 
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const NAMES = {cat5e: "Cat 5e", cat6: "Cat 6", cat6a: "Cat 6a", cat8: "Cat 8", om3: "multimode OM3", om4: "multimode OM4", os2: "single-mode OS2"};
-const MODE = {om3: "multimode", om4: "multimode", os2: "single-mode", sx: "multimode", lx: "single-mode"};
+const MODE = {om3: "multimode", om4: "multimode", os2: "single-mode"};
 const metresText = m => m >= 1000 ? `${m / 1000} km` : `${m} m`;
 export const speedText = bits => bits >= 1e9 ? `${bits / 1e9} Gb/s` : bits >= 1e6 ? `${bits / 1e6} Mb/s` : `${bits / 1000} kb/s`;
 
@@ -104,9 +112,10 @@ function detailReason(a, b, cable, media, opts) {
   if (opts.connector && opts.connector !== "lc")
     return `${pair}: an ${opts.connector.toUpperCase()} connector does not fit these ports, which take LC` + (opts.connector === "mpo" ? " (MPO is for 40 and 100 Gb/s fiber)" : "");
   if (media === "fiber" && cable !== "dac") {
-    if (t[0] && t[1] && t[0] !== t[1]) return `${pair}: ${refs[0]} has a ${MODE[t[0]]} transceiver and ${refs[1]} a ${MODE[t[1]]} one; both ends must match`;
-    for (let i = 0; i < 2; i++) if (opts.fiber && t[i] && MODE[t[i]] !== MODE[opts.fiber])
-      return `${pair}: ${MODE[opts.fiber]} fiber is plugged into the ${MODE[t[i]]} transceiver in ${refs[i]}`;
+    if (t[0] && t[1] && t[0] !== t[1])
+      return `${pair}: ${refs[0]} has an ${t[0].toUpperCase()} transceiver and ${refs[1]} an ${t[1].toUpperCase()} one; SX (multimode) and LX (single-mode or multimode) use different wavelengths, so both ends must match`;
+    const sx = t.indexOf("sx");
+    if (opts.fiber === "os2" && sx >= 0) return `${pair}: single-mode fiber is plugged into the SX transceiver in ${refs[sx]}, which works only on multimode fiber`;
   }
   if (opts.length === undefined) return null;
   const mode = t[0] || t[1];
@@ -116,7 +125,8 @@ function detailReason(a, b, cable, media, opts) {
   // the ports here run at 1 Gb/s at most; 1000BASE-LX stops at 5 km although 10GBASE-LR goes further
   const limit = reach === REACH.os2 ? 5000 : reach[reach.length - 1][1];
   if (opts.length <= limit) return null;
-  const what = cable === "dac" ? "twinax" : media === "coax" ? "coax" : media === "fiber" ? `${opts.fiber || mode ? MODE[opts.fiber || mode] + " " : ""}fiber` : `${NAMES[opts.category] || "twisted pair"}`;
+  const kind = opts.fiber ? MODE[opts.fiber] : mode === "sx" ? "multimode" : "";
+  const what = cable === "dac" ? "twinax" : media === "coax" ? "coax" : media === "fiber" ? `${kind ? kind + " " : ""}fiber` : `${NAMES[opts.category] || "twisted pair"}`;
   return `${pair}: ${opts.length} m of ${what} is over the ${metresText(limit)} limit`;
 }
 
@@ -136,7 +146,7 @@ function factsOf(cable, media, needs, opts) {
   }
   if (opts.shielded) words.push("shielded");
   if (opts.plenum) words.push("plenum");
-  const connector = cable === "dac" ? "SFP+" : media === "copper" ? "RJ-45" : media === "coax" ? "BNC" : media === "serial" ? "Serial" : (opts.connector || "lc").toUpperCase();
+  const connector = cable === "dac" ? "SFP" : media === "copper" ? "RJ-45" : media === "coax" ? "BNC" : media === "serial" ? "Serial" : (opts.connector || "lc").toUpperCase();
   const reach = cable === "rollover" ? null : reachOf(cable, media, opts);
   const best = reach?.find(([, m]) => opts.length === undefined || opts.length <= m)?.[0] ?? null;
   return {type: words.join(", "), connector, length: opts.length ?? null, best};
@@ -155,7 +165,7 @@ export const copperNeeds = (kindA, kindB) => GROUP[kindA] === GROUP[kindB] ? "cr
  */
 export function analyzeCable(a, b, opts = {}) {
   const cable = opts.cable ?? "auto";
-  const out = {cable, media: null, errors: [], warnings: [], reason: null, serial: null};
+  const out = {cable, media: null, errors: [], warnings: [], reason: null, serial: null, noPower: false};
   const pa = a.ref.split(":")[1], pb = b.ref.split(":")[1];
   const ma = mediaOf(a.node, pa), mb = mediaOf(b.node, pb);
   if (!CABLES.includes(cable)) { out.errors.push(`cable "${cable}" is not one of ${CABLES.join(", ")}`); return out; }
@@ -182,6 +192,9 @@ export function analyzeCable(a, b, opts = {}) {
   }
 
   if (out.media !== "serial") out.reason ??= detailReason(a, b, cable, out.media, opts);
+  // Power over Ethernet (IEEE 802.3af, at, bt) needs twisted pair that could carry the link: not fiber or coax, not a rollover, not
+  // a run over the channel length
+  out.noPower = out.media !== "copper" || cable === "rollover" || opts.length > (REACH[opts.category] ?? REACH.cat5e).at(-1)[1];
   out.facts = factsOf(cable, out.media, copperNeeds(a.node?.kind, b.node?.kind), opts);
 
   if (out.media === "serial") {

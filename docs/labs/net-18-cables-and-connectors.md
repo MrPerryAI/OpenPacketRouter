@@ -26,7 +26,7 @@ A company has its file server in a rack next to the core switch, an office down 
 
 Cables:
 
-- CORE:GigabitEthernet1/1/1 to RACK:GigabitEthernet0/1 (Twinax direct attach (DAC), SFP+, 3 m)
+- CORE:GigabitEthernet1/1/1 to RACK:GigabitEthernet0/1 (Twinax direct attach (DAC), SFP, 3 m)
 - CORE:GigabitEthernet1/0/1 to OFFICE:FastEthernet0 (Cat 6 twisted pair, straight-through, plenum, RJ-45, 95 m)
 - CORE:GigabitEthernet1/0/2 to ANNEX:FastEthernet0/24 (Cat 6 twisted pair, crossover, RJ-45, 160 m)
 - CORE:GigabitEthernet1/1/2 to BRANCH:GigabitEthernet0/1 (Multimode fiber (OM3), LC, 900 m)
@@ -57,10 +57,10 @@ node cli/bin/opr-cli.mjs examples/net-18-cables-and-connectors/spec.json DEVICE
 
 1. **Read the four runs.** Select each of the four cables that leave CORE and note its type, connector, length and speed. Ping the server (192.168.14.10) from OFFICE. Decide which two runs cannot work, and why.
    Hint: A cable that cannot work is drawn as down, and its card gives the reason. The addresses are already set.
-2. **Replace the annex run.** Choose a cable that reaches 160 m and use it between CORE and ANNEX, on ports that take it. Set what you chose under Type and length on the cable's card. Ping the server from ANNEXPC.
+2. **Replace the annex run.** Choose a cable that reaches 160 m and use it between CORE and ANNEX, on ports that take it. On the cable, open Type and length and give what you chose, the module at each end and the length of the run. Ping the server from ANNEXPC.
    Hint: Both switches have SFP ports. Delete the old cable, then cable the SFP ports with fiber.
-3. **Fix the run to the other building.** Choose fiber and modules that reach 900 m, and set them on the cable's card. Ping the server from BRANCHPC.
-   Hint: The fiber and the module at each end must be of the same mode.
+3. **Fix the run to the other building.** Choose fiber and modules that reach 900 m, and set them under Type and length, keeping the length of the run. Ping the server from BRANCHPC.
+   Hint: Put the same kind of module at both ends. An SX module works only on multimode fiber; LX works on both, within the fiber's reach.
 
 ## Check your work
 
@@ -111,10 +111,10 @@ GigabitEthernet1/1/2 is up
 
 ## If a check fails
 
-- If a new fiber cable stays down, read the reason on its card: the fiber and both modules must be the same mode.
+- If a new fiber cable stays down, read the reason on its card: both ends need the same kind of module, and SX works only on multimode fiber.
 - If the annex PC still cannot reach the server, check that the new cable ends on ANNEX Gi0/1 or Gi0/2 and on a CORE SFP port.
 
 ## Go further
 
-- Change the rack cable to 10 m and read why twinax is kept for short runs.
+- Change the rack cable to 10 m and see what its card says about how far twinax reaches.
 - Change the connector on a fiber run to SC and see what the card says.

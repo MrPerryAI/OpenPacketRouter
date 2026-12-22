@@ -98,10 +98,10 @@ export function SerialDialog() {
 
 const CATEGORY_TEXT = {cat5e: "Cat 5e", cat6: "Cat 6", cat6a: "Cat 6a", cat8: "Cat 8"};
 const FIBER_TEXT = {om3: "Multimode OM3", om4: "Multimode OM4", os2: "Single-mode OS2"};
-const MODULE_TEXT = {sx: "1000BASE-SX (multimode)", lx: "1000BASE-LX (single-mode)"};
+const MODULE_TEXT = {sx: "1000BASE-SX (multimode)", lx: "1000BASE-LX (single-mode or multimode)"};
 
 /** What the cable run is made of: category or fiber type, connector, modules and length. Only what fits this kind of cable is asked. */
-function CableDetails({i, l, media, onToggle}) {
+function CableDetails({i, l, media}) {
   const o = l[3] || {}, fiber = media === "fiber" && o.cable !== "dac", copper = media === "copper";
   const select = (name, label, values, text, value) => <label>{label}<select name={name} defaultValue={value || ""}><option value="">Not set</option>
     {values.map(v => <option key={v} value={v}>{text[v] || v.toUpperCase()}</option>)}</select></label>;
@@ -112,24 +112,27 @@ function CableDetails({i, l, media, onToggle}) {
     setCableDetails(i, {category: value("category"), fiber: value("fiber"), connector: value("connector"), transceivers: modules.some(Boolean) ? modules : undefined,
       length: value("metres") === undefined ? undefined : Number(value("metres")), shielded: f.shielded?.checked || undefined, plenum: f.plenum?.checked || undefined});
   };
-  return <details className="cc-more" onToggle={onToggle}><summary>Type and length</summary>
+  // brought into view when opened: the card is short on a small screen
+  const show = useRef(null);
+  useEffect(() => { show.current?.scrollIntoView({block: "nearest"}); }, []);   // braces: newer browsers return a promise here, which is no cleanup
+  return <div className="cc-more" ref={show} role="group" aria-label="Type and length">
     <form key={JSON.stringify(o)} onSubmit={apply}>
       {copper && select("category", "Category", CATEGORIES, CATEGORY_TEXT, o.category)}
       {fiber && select("fiber", "Fiber", Object.keys(FIBER_TEXT), FIBER_TEXT, o.fiber)}
       {fiber && select("connector", "Connector", CONNECTORS, {}, o.connector)}
-      {fiber && [0, 1].map(k => <span key={k}>{select(`module${k}`, `Module in ${splitRef(l[k]).node}`, Object.keys(MODULE_TEXT), MODULE_TEXT, o.transceivers?.[k])}</span>)}
+      {fiber && [0, 1].map(k => <span className="cc-wide" key={k}>{select(`module${k}`, `Module in ${splitRef(l[k]).node}`, Object.keys(MODULE_TEXT), MODULE_TEXT, o.transceivers?.[k])}</span>)}
       <label>Length (m)<input name="metres" type="number" min="0.1" max="100000" step="any" defaultValue={o.length ?? ""} /></label>
       {copper && check("shielded", "Shielded")}
       {check("plenum", "Plenum jacket")}
       <button data-details="set">Apply</button>
     </form>
-  </details>;
+  </div>;
 }
 
 /** The info card for the selected cable: ends, type, delay, state (and why if it is down), and the explicit actions. */
 export function CableCard({tf, wrap}) {
   const S = useStore(), sel = S.selCable, ref = useRef(null), [pos, setPos] = useState({left: 12, top: 12}), [menu, setMenu] = useState(false), [more, setMore] = useState(false);
-  useEffect(() => setMenu(false), [sel && sel.i, sel && sel.kind]);
+  useEffect(() => { setMenu(false); setMore(false); }, [sel && sel.i, sel && sel.kind]);
   useLayoutEffect(() => {   // sits next to the middle of the cable, inside the map
     if (!sel || !wrap.current || !ref.current) return;
     const el = wrap.current.querySelector(`.cable-group[data-${sel.kind === "console" ? "console" : "link"}="${sel.i}"] .cable-hit`), w = wrap.current.getBoundingClientRect();
@@ -163,26 +166,27 @@ export function CableCard({tf, wrap}) {
   };
   return <aside ref={ref} className={`cable-card ${st.state}`} role="dialog" aria-label={`Cable ${l[0]} to ${l[1]}`} style={pos} data-state={st.state}>
     <header><img src={cableIcon(cur)} alt="" width={34} height={22} /><div><b>{l[0]} – {l[1]}</b><small>{cableName(v)}</small></div><button className="cc-x" aria-label="Close" onClick={clearCable}>×</button></header>
+    <div className="cc-body">
     <dl>
-      <dt>Ends</dt><dd>{splitRef(l[0]).node} <code>{v.a.port}</code> ↔ {v.b.node} <code>{v.b.port}</code></dd>
-      <dt>Cable</dt><dd>{cableName(v)}{["Fiber", "Coax", "Serial"].includes(cableName(v)) ? "" : `, ${media}`}{v.dce ? <>. DCE end: <code>{v.dce}</code></> : null}</dd>
-      {facts && <><dt>Type</dt><dd data-fact="type">{facts.type}</dd>
-        <dt>Plug</dt><dd data-fact="connector">{facts.connector}</dd>
-        <dt>Length</dt><dd data-fact="length">{facts.length === null ? "not set" : `${facts.length} m`}</dd>
+      <dt>State</dt><dd className={st.up ? "ok" : st.admin ? "warn" : "bad"}>{st.up ? "Up" : st.admin ? "Shut down (admin down)" : st.state === "cut" ? "Unplugged" : "Down"}{!st.up && <span className="why">{st.reason.replace(/^\S+–\S+: /, "")}</span>}</dd>
+      <dt>Cable</dt><dd data-fact="type">{facts ? facts.type : cableName(v)}{v.dce ? <>. DCE end: <code>{v.dce}</code></> : null}</dd>
+      {facts && <><dt>Connector</dt><dd><span data-fact="connector">{facts.connector}</span>, length <span data-fact="length">{facts.length === null ? "not set" : `${facts.length} m`}</span></dd>
         <dt>Speed</dt><dd data-fact="speed">{facts.speed === null ? "none" : speedText(facts.speed * 1e6)}{facts.speed && facts.best > facts.speed * 1e6 ? `, cable rated to ${speedText(facts.best)}` : ""}</dd></>}
+      <dt>Ends</dt><dd>{splitRef(l[0]).node} <code>{v.a.port}</code> ↔ {v.b.node} <code>{v.b.port}</code></dd>
       <dt>Delay</dt><dd><form className="cc-delay" key={`${sel.i}:${v.delay}`} onSubmit={e => { e.preventDefault(); setCableDelay(sel.i, e.currentTarget.elements.delay.value); }}>
         <input name="delay" type="number" min="0" max="100000" step="any" defaultValue={v.delay} aria-label="Cable delay in milliseconds" /> ms <button data-delay="set">Set</button></form>
         {shape ? `Shaped to ${shape.rate}` : ""}{shape && lossy ? ", " : ""}{lossy ? "lossy" : ""}</dd>
-      <dt>State</dt><dd className={st.up ? "ok" : st.admin ? "warn" : "bad"}>{st.up ? "Up" : st.admin ? "Shut down (admin down)" : st.state === "cut" ? "Unplugged" : "Down"}{!st.up && <span className="why">{st.reason}</span>}</dd>
     </dl>
-    {media !== "serial" && <CableDetails key={sel.i} i={sel.i} l={l} media={media} onToggle={e => setMore(e.currentTarget.open)} />}
-    <div className="cc-actions">
-      <button data-act="unplug" onClick={() => toggleCut(sel.i)} title={st.admin && v.shut ? "Undo the shutdown on this cable and run everything again" : S.cut.has(sel.i) ? "Plug the cable back in and run everything again" : "Unplug the cable (a physical fault, not a shutdown) and run everything again"}>{st.admin && v.shut ? "Bring up" : S.cut.has(sel.i) ? "Replug" : "Unplug"}</button>
-      <button data-act="change" aria-expanded={menu} onClick={() => setMenu(m => !m)}>Change cable type</button>
-      <button className="del" data-act="delete" onClick={() => deleteLink(sel.i)}>Delete</button>
-    </div>
+    {more && media !== "serial" && <CableDetails key={sel.i} i={sel.i} l={l} media={media} />}
     {menu && <div className="cc-types" role="group" aria-label="Cable type">{types.map(c => { const why = fits(c.id);
       return <button key={c.id} data-type={c.id} className={c.id === cur ? "on" : ""} aria-disabled={why ? true : undefined} title={why || (c.id === cur ? "This cable is already this type" : c.hint)}
         onClick={() => { if (why || c.id === cur) return; changeCable(sel.i, c.id); setMenu(false); }}><img src={cableIcon(c.id)} alt="" width={30} height={20} />{c.short || c.label}</button>; })}</div>}
+    </div>
+    <div className="cc-actions">
+      <button data-act="unplug" onClick={() => toggleCut(sel.i)} title={st.admin && v.shut ? "Undo the shutdown on this cable and run everything again" : S.cut.has(sel.i) ? "Plug the cable back in and run everything again" : "Unplug the cable (a physical fault, not a shutdown) and run everything again"}>{st.admin && v.shut ? "Bring up" : S.cut.has(sel.i) ? "Replug" : "Unplug"}</button>
+      {media !== "serial" && <button data-details="open" aria-expanded={more} onClick={() => { setMore(m => !m); setMenu(false); }}>Type and length</button>}
+      <button data-act="change" aria-expanded={menu} onClick={() => { setMenu(m => !m); setMore(false); }}>Change cable type</button>
+      <button className="del" data-act="delete" onClick={() => deleteLink(sel.i)}>Delete</button>
+    </div>
   </aside>;
 }

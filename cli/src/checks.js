@@ -7,7 +7,7 @@
 // anyone may have written, so each one is validated before use (no patterns or code, only names, addresses and numbers), the list
 // and its texts are bounded, and the copy has an event budget so a broadcast storm ends with a message instead of a frozen page.
 // No node: imports: Studio runs this in the browser.
-import {spec as specMod, models, dhcp as dhcpMod, addr6} from "./engine-modules.js";
+import {spec as specMod, models, dhcp as dhcpMod, addr6, cable as cableMod} from "./engine-modules.js";
 import {engineBackend, stateOf, convergeTime} from "./backends/engine.js";
 import {runningConfig} from "./render.js";
 
@@ -42,6 +42,14 @@ export const CHECK_KINDS = {
   file: {label: "Stored file", fields: [device(), text("name", "File name")]},
   config: {label: "Configuration line", fields: [device(), text("under", "Under this line, such as interface fa0/1", {optional: true}), text("line", "Line that begins with"), {key: "exact", label: "The whole line must match", type: "flag"}, {key: "absent", label: "Must not be there", type: "flag"}]},
   saved: {label: "Configuration saved", fields: [device()]},
+  cable: {label: "Cable between two devices", fields: [device(), device("peer", "Other device"),
+    number("length", "Length of the run in metres, at least", 1, 100000, {optional: true}),
+    choice("media", "Made of", ["", "twisted pair", "fiber", "twinax", "coax"], {optional: true}),
+    choice("category", "Category", ["", ...cableMod.CATEGORIES], {optional: true}),
+    choice("fiber", "Fiber type", ["", ...cableMod.FIBER_TYPES], {optional: true}),
+    choice("connector", "Connector", ["", "RJ-45", "LC", "SFP", "BNC"], {optional: true}),
+    {key: "named", label: "Its category or fiber type must be given", type: "flag"},
+    {key: "modules", label: "A fiber transceiver must be given at both ends", type: "flag"}]},
 };
 
 const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
@@ -362,12 +370,41 @@ const TESTS = {
     }
     return "";
   },
+  cable(c, k) {
+    const between = `between ${k.device} and ${k.peer}`, ends = l => l.slice(0, 2).map(r => r.slice(0, r.indexOf(":")));
+    const status = c.net.linkStatus(), seen = [];
+    c.spec.links.forEach((l, i) => {
+      const [a, b] = ends(l);
+      if (a === k.device && b === k.peer || a === k.peer && b === k.device) seen.push(cableProblem(c, k, l, status[i], between));
+    });
+    // any one cable between the two that meets the check will do
+    return !seen.length ? `There is no cable ${between}.` : seen.includes("") ? "" : seen[0];
+  },
   saved(c, k) {
     const saved = c.backend.showStartup(k.device), now = runningConfig(c.backend.getConfig(k.device), {kind: c.backend.kind(k.device), ports: c.backend.ports(k.device)});
     // A device that has never been saved has no startup configuration of its own.
     return Object.hasOwn(nodeOf(c.spec, k.device), "startupConfig") && saved.json !== null && saved.text === now ? "" : `The configuration of ${k.device} is not saved. A restart would lose changes.`;
   },
 };
+
+/** What the cable `l` still lacks for the check `k`, in words, or "". */
+function cableProblem(c, k, l, status, between) {
+  const o = isObj(l[3]) ? l[3] : {}, the = `The cable ${between}`, set = "Set it under Type and length on the cable.";
+  const [a, b] = l.slice(0, 2).map(ref => ({ref, node: nodeOf(c.spec, ref.slice(0, ref.indexOf(":")))}));
+  const info = cableMod.analyzeCable(a, b, o), want = key => !blank(k[key]);
+  const made = o.cable === "dac" ? "twinax" : {copper: "twisted pair", fiber: "fiber", coax: "coax"}[info.media] ?? info.media;
+  if (want("media") && made !== k.media) return `${the} is ${made}, not ${k.media}.`;
+  if (want("length") && o.length === undefined) return `${the} has no length yet. ${set}`;
+  if (want("length") && o.length < +k.length) return `${the} is set to ${o.length} m, and this run is ${+k.length} m.`;
+  if (k.named && made === "twisted pair" && !o.category) return `${the} has no category yet. ${set}`;
+  if (k.named && made === "fiber" && !o.fiber) return `${the} has no fiber type yet. ${set}`;
+  if (k.modules && made === "fiber" && !(o.transceivers?.[0] && o.transceivers[1])) return `${the} needs a transceiver given at both ends. ${set}`;
+  // the reason without the two port names in front of it: the sentence names the devices already
+  if (!status.up) return `${the} is down${status.reason ? `: ${status.reason.replace(/^\S+–\S+: /, "")}` : ""}.`;
+  for (const [key, label] of [["category", "category"], ["fiber", "fiber type"]])
+    if (want(key) && o[key] !== k[key]) return o[key] ? `${the} is ${o[key].toUpperCase()}, not ${k[key].toUpperCase()}.` : `${the} has no ${label} yet. ${set}`;
+  return want("connector") && info.facts.connector !== k.connector ? `${the} has ${info.facts.connector} connectors, not ${k.connector}.` : "";
+}
 
 /** "access" or "trunk": what the port is doing now (negotiation included). */
 const operating = (sw, port) => !sw.vlans ? "access" : sw.dtp ? sw.dtp.oper(port) : sw.vlans[port]?.mode === "trunk" || sw.vlans[port]?.trunk ? "trunk" : "access";
