@@ -41,7 +41,7 @@ const shutdownPatch = (net, before, now) => {
 const protocols = ["ospf", "ospf6", "rip", "ripng", "bgp", "eigrp", "lldp", "cdp", "hsrp", "vrrp"];
 const independent = new Set([
   ...protocols, "services", "routes", "gw", "routes6", "gw6", "acl", "acl6", "nat", "firewall", "nameServer",
-  "errdisable", "stormControl", "portSecurity", "dhcpSnooping", "blocked", "agingTime", "monitor", "forwardLldp",
+  "errdisable", "stormControl", "portSecurity", "dhcpSnooping", "blocked", "agingTime", "forwardLldp",
   "ipRouting", "vlans", "vlanDb", "vlanNames", "vlanIds", "stp",
 ]);
 
@@ -55,7 +55,10 @@ function patchSettings(device, plan, was, now) {
   if (device.cdp && changed("hostname")) device.cdp.hostname = now.hostname ?? now.name;
   for (const key of protocols) {
     if (!changed(key)) continue;
+    // Most edits go into the running process, as on real equipment, so neighbors the edit does not touch stay up.
+    if (device[key] && plan[key] && device[key].reconfigure?.(plan[key])) continue;
     if (key === "bgp") closeSessions(device.bgp);
+    else device[key]?.shutdown?.();
     // Each scheduled callback checks the old instance's retirement flag.
     if (device[key]) device[key].retired = true;
     device[key] = plan[key];
@@ -136,7 +139,6 @@ function patchSwitch(device, plan, was, now, changed) {
       if (device.ifaces[port]) device.ifaces[port].adminDown = down;
     }
   }
-  if (changed("monitor")) device._setupMonitor(now.monitor);
   if (changed("agingTime")) device.setAgingTime(plan.agingTime);
   if (changed("forwardLldp")) device.forwardLldp = plan.forwardLldp;
   if (changed("stp")) patchTree(device, plan, was, now);

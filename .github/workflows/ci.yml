@@ -7,8 +7,10 @@ on:
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+# Each job runs on its own machine at the same time, so one slow or failed group does not hold up the others and can be run again alone.
 jobs:
   test:
+    name: App, engine and command line tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -59,6 +61,19 @@ jobs:
         run: |
           node cli/tools/gen-reference.mjs --check
           node cli/tools/gen-commands.mjs --check
+  switching:
+    name: Switching and links vs Linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Python dependencies
+        run: pip install numpy matplotlib pytest jsonschema
       - name: Engine vs real Linux (frame for frame)
         if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
         run: sudo env "PATH=$PATH" GITHUB_ACTIONS=true python3 validate/l3/run_kernel_l3.py
@@ -91,14 +106,43 @@ jobs:
       - name: Link shaping vs real Linux tbf (frame for frame)
         if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
         run: sudo env "PATH=$PATH" GITHUB_ACTIONS=true python3 validate/links/run_kernel_links.py
+      - name: Link delay and loss vs Linux tc netem (RTTs, frames, drops)
+        if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
+        run: sudo env "PATH=$PATH" GITHUB_ACTIONS=true python3 validate/netem/run_kernel_netem.py
+      - name: Device CLI's Linux backend vs engine (devices configured only by the CLI, frame for frame)
+        if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
+        run: sudo env "PATH=$PATH" GITHUB_ACTIONS=true python3 validate/cli/run_kernel_cli.py
+      - name: Device CLI's OpenWrt rendering applied by real OpenWrt uci (official rootfs container), read back
+        if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
+        run: python3 validate/openwrt/run_openwrt.py
+      - name: Upload validator results and diagnostics
+        if: ${{ always() }}   # also when a validator failed: the files are for reading a mismatch
+        uses: actions/upload-artifact@v4
+        with:
+          name: validator-results-switching
+          if-no-files-found: ignore
+          path: |
+            validate/*/results.md
+            validate/*/mismatches.json
+            validate/ospf/diagnostics.json
+  services:
+    name: Services, security and IPv6 vs Linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Python dependencies
+        run: pip install numpy matplotlib pytest jsonschema
       - name: DHCP vs real Linux (dnsmasq + udhcpc, frame for frame)
         if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
         run: |
           sudo apt-get install -y --no-install-recommends dnsmasq-base busybox >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends dnsmasq-base busybox >/dev/null)
           sudo env "PATH=$PATH" GITHUB_ACTIONS=true python3 validate/dhcp/run_kernel_dhcp.py
-      - name: Link delay and loss vs Linux tc netem (RTTs, frames, drops)
-        if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
-        run: sudo env "PATH=$PATH" GITHUB_ACTIONS=true python3 validate/netem/run_kernel_netem.py
       - name: DHCP snooping vs Linux nftables (rogue server dropped on untrusted ports, frame for frame)
         if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
         run: sudo env "PATH=$PATH" GITHUB_ACTIONS=true python3 validate/dhcp-snooping/run_kernel_snoop.py
@@ -138,6 +182,49 @@ jobs:
       - name: Stateless and stateful DHCPv6 vs radvd and dnsmasq
         if: ${{ !cancelled() }}
         run: validate/docker/run.sh dhcp6
+      - name: LLDP vs lldpd (neighbor tables, LLDPDU contents and counts on every cable)
+        if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
+        # Runs in the project's privileged container (validate/docker/Dockerfile has lldpd), like `run.sh lldp` locally.
+        run: |
+          # The runner's AppArmor may confine a host "lldpd" profile onto the container's lldpd (as it does for ripd and
+          # ospfd); lldpd needs its control socket and /run dirs. Unload it for this job; the comparison is unchanged.
+          sudo aa-status 2>/dev/null | grep -iE 'lldpd' || true
+          f=$(grep -lE '^ *(profile +)?[^ ]*lldpd\b' /etc/apparmor.d/* 2>/dev/null | head -1)
+          if [ -n "$f" ]; then echo "unloading AppArmor profile $f"; sudo apparmor_parser -R "$f" || true; fi
+          validate/docker/run.sh lldp
+      - name: VRRP vs keepalived (master, ping to the virtual address, advertisements on every cable)
+        if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
+        # Runs in the project's privileged container (validate/docker/Dockerfile has keepalived), like `run.sh vrrp` locally.
+        run: |
+          # As for lldpd: unload a host AppArmor profile that could confine the container's keepalived.
+          f=$(grep -lE '^ *(profile +)?[^ ]*keepalived\b' /etc/apparmor.d/* 2>/dev/null | head -1)
+          if [ -n "$f" ]; then echo "unloading AppArmor profile $f"; sudo apparmor_parser -R "$f" || true; fi
+          validate/docker/run.sh vrrp
+          # same comparison, but keepalived's config comes only from the device CLI's Linux rendering (opr-cli --render linux)
+          VRRP_RENDER=cli validate/docker/run.sh vrrp
+      - name: Upload validator results and diagnostics
+        if: ${{ always() }}   # also when a validator failed: the files are for reading a mismatch
+        uses: actions/upload-artifact@v4
+        with:
+          name: validator-results-services
+          if-no-files-found: ignore
+          path: |
+            validate/*/results.md
+            validate/*/mismatches.json
+            validate/ospf/diagnostics.json
+  routing:
+    name: RIP, EIGRP, OSPFv3 and static routes vs FRRouting
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Python dependencies
+        run: pip install numpy matplotlib pytest jsonschema
       - name: RIPv2 vs FRRouting ripd (tables and packets on every cable)
         if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
         # Runs in the project's privileged container (validate/docker/Dockerfile has frr), like `run.sh rip` locally.
@@ -176,12 +263,40 @@ jobs:
             if [ -n "$f" ]; then echo "unloading AppArmor profile $f"; sudo apparmor_parser -R "$f"; fi
           done
           validate/docker/run.sh frrstatic
-      - name: Device CLI's Linux backend vs engine (devices configured only by the CLI, frame for frame)
+      - name: EIGRP vs FRRouting eigrpd (neighbors, topology table, kernel routes)
         if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
-        run: sudo env "PATH=$PATH" GITHUB_ACTIONS=true python3 validate/cli/run_kernel_cli.py
-      - name: Device CLI's OpenWrt rendering applied by real OpenWrt uci (official rootfs container), read back
-        if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
-        run: python3 validate/openwrt/run_openwrt.py
+        # Runs in the project's privileged container (validate/docker/Dockerfile has frr), like `run.sh eigrp` locally.
+        run: |
+          # Same AppArmor handling as the BGP step: a host "eigrpd" profile would deny its pid lock file in our per-router dirs.
+          sudo aa-status 2>/dev/null | grep -iE 'frr|eigrpd|zebra' || true
+          f=$(grep -lE '^ *profile +eigrpd\b' /etc/apparmor.d/* 2>/dev/null | head -1)
+          if [ -n "$f" ]; then echo "unloading AppArmor profile $f"; sudo apparmor_parser -R "$f"; fi
+          validate/docker/run.sh eigrp
+          # same comparison, but eigrpd's config comes only from the device CLI's FRR rendering
+          EIGRP_RENDER=cli validate/docker/run.sh eigrp
+      - name: Upload validator results and diagnostics
+        if: ${{ always() }}   # also when a validator failed: the files are for reading a mismatch
+        uses: actions/upload-artifact@v4
+        with:
+          name: validator-results-routing
+          if-no-files-found: ignore
+          path: |
+            validate/*/results.md
+            validate/*/mismatches.json
+            validate/ospf/diagnostics.json
+  ospf:
+    name: OSPFv2 vs FRRouting
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Python dependencies
+        run: pip install numpy matplotlib pytest jsonschema
       - name: OSPFv2 vs FRRouting ospfd (neighbors, DR/BDR, routes, LSDB and packets on every cable)
         if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
         # Runs in the project's privileged container (validate/docker/Dockerfile has frr), like `run.sh ospf` locally.
@@ -196,6 +311,29 @@ jobs:
           validate/docker/run.sh ospf
           # Same comparison again, but ospfd is configured from the device CLI (model -> FRR rendering); any mismatch fails
           OSPF_RENDER=cli validate/docker/run.sh ospf
+      - name: Upload validator results and diagnostics
+        if: ${{ always() }}   # also when a validator failed: the files are for reading a mismatch
+        uses: actions/upload-artifact@v4
+        with:
+          name: validator-results-ospf
+          if-no-files-found: ignore
+          path: |
+            validate/*/results.md
+            validate/*/mismatches.json
+            validate/ospf/diagnostics.json
+  bgp:
+    name: BGP vs FRRouting
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Python dependencies
+        run: pip install numpy matplotlib pytest jsonschema
       - name: BGP-4 vs FRRouting bgpd (sessions, best paths, kernel routes and messages on every cable)
         if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
         # Runs in the project's privileged container (validate/docker/Dockerfile has frr), like `run.sh bgp` locally.
@@ -208,42 +346,11 @@ jobs:
           validate/docker/run.sh bgp
           # same comparison, but bgpd's config comes only from the device CLI's FRR rendering
           BGP_RENDER=cli validate/docker/run.sh bgp
-      - name: EIGRP vs FRRouting eigrpd (neighbors, topology table, kernel routes)
-        if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
-        # Runs in the project's privileged container (validate/docker/Dockerfile has frr), like `run.sh eigrp` locally.
-        run: |
-          # Same AppArmor handling as the BGP step: a host "eigrpd" profile would deny its pid lock file in our per-router dirs.
-          sudo aa-status 2>/dev/null | grep -iE 'frr|eigrpd|zebra' || true
-          f=$(grep -lE '^ *profile +eigrpd\b' /etc/apparmor.d/* 2>/dev/null | head -1)
-          if [ -n "$f" ]; then echo "unloading AppArmor profile $f"; sudo apparmor_parser -R "$f"; fi
-          validate/docker/run.sh eigrp
-          # same comparison, but eigrpd's config comes only from the device CLI's FRR rendering
-          EIGRP_RENDER=cli validate/docker/run.sh eigrp
-      - name: LLDP vs lldpd (neighbor tables, LLDPDU contents and counts on every cable)
-        if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
-        # Runs in the project's privileged container (validate/docker/Dockerfile has lldpd), like `run.sh lldp` locally.
-        run: |
-          # The runner's AppArmor may confine a host "lldpd" profile onto the container's lldpd (as it does for ripd and
-          # ospfd); lldpd needs its control socket and /run dirs. Unload it for this job; the comparison is unchanged.
-          sudo aa-status 2>/dev/null | grep -iE 'lldpd' || true
-          f=$(grep -lE '^ *(profile +)?[^ ]*lldpd\b' /etc/apparmor.d/* 2>/dev/null | head -1)
-          if [ -n "$f" ]; then echo "unloading AppArmor profile $f"; sudo apparmor_parser -R "$f" || true; fi
-          validate/docker/run.sh lldp
-      - name: VRRP vs keepalived (master, ping to the virtual address, advertisements on every cable)
-        if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
-        # Runs in the project's privileged container (validate/docker/Dockerfile has keepalived), like `run.sh vrrp` locally.
-        run: |
-          # As for lldpd: unload a host AppArmor profile that could confine the container's keepalived.
-          f=$(grep -lE '^ *(profile +)?[^ ]*keepalived\b' /etc/apparmor.d/* 2>/dev/null | head -1)
-          if [ -n "$f" ]; then echo "unloading AppArmor profile $f"; sudo apparmor_parser -R "$f" || true; fi
-          validate/docker/run.sh vrrp
-          # same comparison, but keepalived's config comes only from the device CLI's Linux rendering (opr-cli --render linux)
-          VRRP_RENDER=cli validate/docker/run.sh vrrp
       - name: Upload validator results and diagnostics
         if: ${{ always() }}   # also when a validator failed: the files are for reading a mismatch
         uses: actions/upload-artifact@v4
         with:
-          name: validator-results
+          name: validator-results-bgp
           if-no-files-found: ignore
           path: |
             validate/*/results.md

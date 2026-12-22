@@ -209,6 +209,8 @@ function checkIpv6(n, p, err) {
     if (!isCidr6(cidr)) { err(`${p}.ifaces6.${ifn}`, `node "${n.name}": "${cidr}" is not an IPv6 address like 2001:db8::1/64`); continue; }
     nets.push({...parseCidr6(cidr), ifn});
   }
+  // a link-local next hop only needs the interface to speak IPv6: an address typed in, or one it gets by itself
+  const speaks = new Set([...nets.map(c => c.ifn), ...(Array.isArray(n.slaac) ? n.slaac : []), ...Object.keys(isObj(n.dhcp6) ? n.dhcp6 : {}), ...Object.keys(isObj(n.ra) ? n.ra : {})]);
   const reachable = via => nets.some(c => inSubnet6(via, c.net, c.mask));
   if (n.gw6 !== undefined && n.gw6 !== null) {
     if (!isIp6(n.gw6)) err(`${p}.gw6`, `node "${n.name}": gateway "${n.gw6}" is not an IPv6 address`);
@@ -223,7 +225,7 @@ function checkIpv6(n, p, err) {
       const [, via, distance, out] = r;
       if (r.length >= 3 && !(distance === null && r.length === 4) && !(Number.isInteger(distance) && distance >= 1 && distance <= 254))
         err(rp, "IPv6 route distance must be an integer from 1 to 254");
-      if (r.length === 4 && !nets.some(c => c.ifn === out)) err(rp, `Unknown IPv6 interface "${out}"`);
+      if (r.length === 4 && !speaks.has(out)) err(rp, isObj(n.ifaces) && Object.hasOwn(n.ifaces, out) ? `${out} has no IPv6 address` : `Unknown IPv6 interface "${out}"`);
       if (!isCidr6(r[0])) err(rp, `node "${n.name}": route destination "${r[0]}" is not like 2001:db8:2::/64`);
       if (!isIp6(r[1])) err(rp, `node "${n.name}": route next hop "${r[1]}" is not an IPv6 address`);
       else if (isLinkLocal6(via)) {

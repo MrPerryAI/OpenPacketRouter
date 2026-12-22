@@ -1092,7 +1092,7 @@ Startup configuration, line authentication, device identity, time and remote ter
 | `no password` | line | all devices | Undo a setting. With `password`: Remove this line's password. |
 | `no exec-timeout` | line | all devices | Undo a setting. With `exec-timeout`: Go back to the default idle timeout. |
 | `no logging synchronous` | line | all devices | Undo a setting. With `logging`: Console message display; `synchronous`: Stop redrawing the prompt after notices. |
-| `no transport input` | line | all devices | Undo a setting. With `transport`: Remote login protocols; `input`: Go back to the default (telnet and ssh both accepted). |
+| `no transport input` | line | all devices | Undo a setting. With `transport`: Remote login protocols; `input`: Go back to the default (SSH with a local login, otherwise no remote login). |
 | `no ip domain-name` | config | all devices | Undo a setting. With `ip`: IPv4 settings; `domain-name`: Remove the domain name (the SSH key made for it goes too). |
 | `crypto key zeroize rsa` | config | all devices | Manage the simulated identity key. With `key`: Manage identity keys; `zeroize`: Delete a key; `rsa`: Remove the recorded RSA key. |
 | `no ip ssh version` | config | all devices | Undo a setting. With `ssh`: The SSH teaching service; `version`: Forget the chosen version. |

@@ -117,6 +117,8 @@ export class Pvst {
       }
     }
     this._addMissingTrees();
+    const carried = new Set(this.vlanIds());   // a VLAN no port carries any more has no tree, as at boot
+    for (const [vid, inst] of this.inst) if (!carried.has(vid) && !inst.ports.size) { inst.retired = true; this.inst.delete(vid); }
   }
   /** State of port `name` in VLAN `vid`: blocking, listening, learning, forwarding, disabled. A port the VLAN's tree does not include forwards (the VLAN check drops it). */
   stateOf(name, vid) { const p = this.inst.get(vid || 1)?.ports.get(name); return p ? p.state : FORWARDING; }

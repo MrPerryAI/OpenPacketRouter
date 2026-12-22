@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {loadSpec, runActions, validateSpec} from "../src/index.js";
+import {loadSpec, ping, runActions, validateSpec} from "../src/index.js";
 import {ip6ToInt, intToIp6, parseCidr6, solicitedNode, multicastMac} from "../src/addr6.js";
 
 // The validator specs turn duplicate address detection on; these tests are about addressing and routing, so they run the same networks with it off
@@ -178,4 +178,27 @@ test("the same link-local neighbor address resolves independently on two links",
     ["eth0", "02:00:00:00:00:01", "2001:db8::a"],
     ["eth1", "02:00:00:00:00:02", "2001:db8::c"],
   ]);
+});
+
+test("a link-local route can leave through an interface that gets its address automatically", () => {
+  const spec = {version: 1, nodes: [
+    {name: "R1", kind: "router", ifaces6: {g0: "2001:db8:1::1/64", g1: "2001:db8:9::1/64"}, ra: {g0: {prefix: "2001:db8:1::/64"}}},
+    {name: "H1", kind: "host", slaac: ["eth0"]},
+    {name: "H2", kind: "host", ifaces6: {eth0: "2001:db8:9::10/64"}, gw6: "2001:db8:9::1"},
+  ], links: [["H1:eth0", "R1:g0"], ["H2:eth0", "R1:g1"]]};
+  const probe = loadSpec(spec), ll = probe.node("R1").v6.linkLocal("g0");
+  spec.nodes[1].routes6 = [["2001:db8:9::/64", ll, null, "eth0"]];
+  assert.deepEqual(validateSpec(spec).errors, []);
+  const net = loadSpec(spec); net.run(10);
+  const r = net.node("H1").v6.route("2001:db8:9::10");
+  assert.deepEqual([r.iface, r.nextHop, r.prefix], ["eth0", ll, 64]);
+  assert.ok(ping(net, "H1", "2001:db8:9::10").ok);
+  for (const [key, value] of [["dhcp6", {eth0: {mode: "client"}}]]) {
+    const client = JSON.parse(JSON.stringify(spec)); delete client.nodes[1].slaac; client.nodes[1][key] = value;
+    assert.deepEqual(validateSpec(client).errors, []);
+  }
+  const bare = JSON.parse(JSON.stringify(spec));
+  bare.nodes[0].ifaces = {g2: "10.0.0.1/24"}; bare.nodes[0].routes6 = [["2001:db8:5::/64", "fe80::1", null, "g2"]];
+  bare.links.push(["R1:g2", "H3:eth0"]); bare.nodes.push({name: "H3", kind: "host", ifaces: {eth0: "10.0.0.2/24"}});
+  assert.deepEqual(validateSpec(bare).errors.map(e => e.message), ["g2 has no IPv6 address"]);
 });

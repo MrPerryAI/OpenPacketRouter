@@ -63,7 +63,7 @@ export class Ospf {
     // redistribute: [{source: "connected" | "static", metric?: 20, metricType?: 2}] makes this router an ASBR (type 5 LSAs)
     this.redist = (cfg.redistribute || []).map(r => ({source: r.source, metric: r.metric ?? 20, eType: r.metricType ?? 2}));
     this.externals = new Map(); this.asbrSummaries = new Map(); this.asbrs = new Map();
-    this.cfgRouterId = cfg.routerId || null;
+    this.cfgRouterId = cfg.routerId || null; this.processId = cfg.processId ?? 1;
     this.rid = null;
     this.ifs = new Map();                    // ifname -> interface state
     this.lsdb = new Map();                   // "type|id|adv" -> LSA {type, id, adv, seq, age0, t0, body, maxAge}
@@ -118,17 +118,21 @@ export class Ospf {
     this.log("ospf", `${ifname} lost carrier: its neighbors are gone and its link leaves our router LSA`);
     this._ifDown(i); this._lsas();
   }
-  _ifUp(ifname) {
+  /** The settings of one interface, from the configuration. */
+  _params(ifname) {
     const a = this.node.ifaces[ifname], o = this.opts[ifname] || {};
     const parent = a.parent ? this.node.ifaces[a.parent] : a;
     // Mb/s: the `bandwidth` setting, else 1.544 for a serial line (as real routers: the clock rate does not matter) or the Ethernet speed
     const kbps = this.node.bandwidth?.[ifname] ?? this.node.bandwidth?.[a.parent];
     const bandwidth = kbps ? kbps / 1000 : a.serial ? 1.544 : parent.ethernet?.speed ?? 1000;
     const cost = this.referenceBandwidth ? Math.min(65535, Math.max(1, Math.round(this.referenceBandwidth / bandwidth))) : OSPF_DEFAULTS.cost;
-    const i = {name: ifname, area: this.areaOf(ifname), ip: a.ip, mask: intToIp(a.mask), net: a.net, prefix: a.prefix, type: o.type || (a.serial ? "point-to-point" : "broadcast"),   // a serial line is point-to-point (cable.js)
+    return {name: ifname, area: this.areaOf(ifname), ip: a.ip, mask: intToIp(a.mask), net: a.net, prefix: a.prefix, type: o.type || (a.serial ? "point-to-point" : "broadcast"),   // a serial line is point-to-point (cable.js)
       priority: o.priority ?? OSPF_DEFAULTS.priority, cost: o.cost ?? cost,
       hello: o.hello ?? OSPF_DEFAULTS.hello, dead: o.dead ?? (o.hello ? o.hello * 4 : OSPF_DEFAULTS.dead), rxmt: o.retransmit ?? OSPF_DEFAULTS.retransmit,
-      passive: this.passive.has(ifname), state: "Down", dr: "0.0.0.0", bdr: "0.0.0.0", nbrs: new Map(), running: true, tHello: null, tWait: null, tAck: null, acks: [], changed: false};
+      passive: this.passive.has(ifname)};
+  }
+  _ifUp(ifname) {
+    const i = {...this._params(ifname), state: "Down", dr: "0.0.0.0", bdr: "0.0.0.0", nbrs: new Map(), running: true, tHello: null, tWait: null, tAck: null, acks: [], changed: false};
     this.ifs.set(ifname, i);
     if (i.type === "point-to-point") i.state = "Point-To-Point";
     else if (i.priority === 0) i.state = "DROther";
@@ -142,6 +146,31 @@ export class Ospf {
     for (const n of [...i.nbrs.values()]) this._killNbr(i, n, false);
     i.tHello = this._off(i.tHello); i.tWait = this._off(i.tWait); i.tAck = this._off(i.tAck);
     i.running = false; i.state = "Down"; this.ifs.delete(i.name);
+  }
+
+  // ----- configuration changes -----
+  /** Take a changed configuration (`next`: a process parsed from it) without restarting. An interface's adjacencies are reset only
+   *  when its area, network type or passive setting changes. A new router ID or process ID restarts the process. */
+  reconfigure(next) {
+    if (next.cfgRouterId !== this.cfgRouterId || next.processId !== this.processId) return false;
+    for (const k of ["networks", "opts", "passive", "ranges", "redist", "defaultOriginate", "referenceBandwidth"]) this[k] = next[k];
+    if (!this.started) return true;
+    const elect = [];
+    for (const i of [...this.ifs.values()]) {
+      const want = this.enabled(i.name) ? this._params(i.name) : null;
+      if (!want || want.area !== i.area || want.type !== i.type || want.passive !== i.passive) { this._ifDown(i); continue; }
+      const hello = want.hello !== i.hello;
+      if (want.priority !== i.priority && i.type === "broadcast" && i.state !== "Waiting") elect.push(i);
+      Object.assign(i, {priority: want.priority, cost: want.cost, hello: want.hello, dead: want.dead, rxmt: want.rxmt});
+      if (hello && !i.passive) { this._off(i.tHello); this._helloTick(i); }   // a neighbor with other timers now stops hearing us, and times out
+    }
+    const areas = new Set(this.areas());
+    for (const [k, l] of this.lsdb) if (l.area !== null && !areas.has(l.area)) { this._off(l.tRefresh); this.lsdb.delete(k); this.originated.delete(k); }
+    for (const ifname of Object.keys(this.node.ifaces).sort()) if (!this.ifs.has(ifname) && this.enabled(ifname) && this._linkUp(ifname)) this._ifUp(ifname);
+    for (const i of elect) this._elect(i);
+    this.tRedist = this._off(this.tRedist);
+    this._lsas(); this._spf();
+    return true;
   }
 
   // ----- hello -----
