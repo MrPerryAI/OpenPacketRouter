@@ -166,9 +166,9 @@ export class Eigrp {
     if (e.op === "hello") return this._onHello(i, p, e);
     let n = i.nbrs.get(p.src); if (!n) return;
     if (e.op === "update" && e.init && n.initSeen !== e.initId) {
-      if (n.initSeen !== undefined) {                   // a second start-up update: the neighbor restarted and lost our table
+      if (n.initSeen !== undefined && !e.answer) {      // a second start-up update: the neighbor restarted and lost our table (one that only answers our own restart is not another restart)
         this._nbrDown(i, n, "it restarted");
-        n = this._addNbr(i, p.src, e.routerId, n.hold);
+        n = this._addNbr(i, p.src, e.routerId, n.hold, true);
       }
       n.initSeen = e.initId; n.seqIn = e.seq - 1;
     }
@@ -190,12 +190,12 @@ export class Eigrp {
     if (n) { this._refreshHold(i, n, e.hold); return; }
     this._addNbr(i, p.src, e.routerId, e.hold);
   }
-  _addNbr(i, ip, rid, hold) {
+  _addNbr(i, ip, rid, hold, answer = false) {
     const n = {ip, rid, iface: i.name, hold, up: this.net.time, seqIn: 0, tHold: null, out: [], srtt: 0, rto: 0, sentSeq: 0, lastSent: 0};
     i.nbrs.set(ip, n); this._refreshHold(i, n, hold);
     this.log("eigrp", `new neighbor ${ip} on ${i.name}`);
     this._hello(i);                                     // let it hear us now rather than at the next interval
-    this._sendFull(i, n);
+    this._sendFull(i, n, answer);
     return n;
   }
   _refreshHold(i, n, hold) {
@@ -297,7 +297,7 @@ export class Eigrp {
     this._answerOrigins(t);
   }
   _goActive(t) {
-    t.state = "active"; t.replies = new Set(); t.succ = undefined;
+    t.state = "active"; t.replies = new Set(); t.succ = undefined; t.advertised = "gone";   // the queries say so
     this.log("eigrp", `${t.cidr}: no feasible successor, now active: queries sent`);
     this._uninstall(t);
     let any = false;
@@ -348,11 +348,11 @@ export class Eigrp {
   _sendEntries(i, n, op, ts, poison) {
     const entries = this._entriesFor(i, ts, poison); if (entries.length) this._send(i, n, {op, entries});
   }
-  _sendFull(i, n) {
+  _sendFull(i, n, answer) {
     const ts = [...this.topo.values()].filter(t => t.state === "passive" && (t.succ !== undefined));
     const entries = this._entriesFor(i, ts);
     this.net.eigrpStarts = (this.net.eigrpStarts || 0) + 1;   // tells one start-up update from the next, across restarts
-    this._send(i, n, {op: "update", init: true, initId: this.net.eigrpStarts, entries});
+    this._send(i, n, {op: "update", init: true, initId: this.net.eigrpStarts, ...(answer ? {answer: true} : {}), entries});
   }
 
   // ----- receiving routing information -----
