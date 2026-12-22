@@ -9,6 +9,7 @@
 // Every configuration command is all-or-nothing: the handler edits a copy of the model, the backend applies it,
 // and if the backend refuses, the old configuration stays and the reason is printed.
 
+import {dot1xExec} from "./dot1x.js";
 import {compile, available, walk, nextChoices, completions} from "./parser.js";
 import {HANDLERS} from "./handlers.js";
 import {SHOWS} from "./show.js";
@@ -410,6 +411,8 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       bus.setDebug(s.device, flag, false);
       return {out: `${logmod.DEBUGS[flag].show.replace(/ is on$/, "")} is off`};
     },
+    "session.dot1x-clear": ([name]) => ({out: dot1xExec(backend, s.device, "clear", name)}),
+    "session.dot1x-reauthenticate": ([name]) => ({out: dot1xExec(backend, s.device, "again", name)}),
     "session.undebug-all": () => { backend.logbus?.clearDebug(s.device); return {out: "All debug output is off."}; },
     "session.clear-logging": () => { backend.logbus?.clearHistory(s.device); return {out: "Log buffer cleared."}; },
     "session.monitor": (values, on) => { s.monitor = on === "on"; return {out: ""}; },
@@ -738,7 +741,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       }
     }
     const full = r.live?.filter(x => isComplete(x, words)) || [];
-    const credential = /^(management\.credential(?:$|:)|aaa\.key(?:$|:)|application\.account:|tools\.ftp:|tools\.mail-receive$)/.test(full[0]?.c.handler ?? "");
+    const credential = /^(management\.credential(?:$|:)|(?:aaa|dot1x)\.key(?:$|:)|application\.account:|tools\.ftp:|tools\.mail-receive$)/.test(full[0]?.c.handler ?? "");
     if (!configurationFile && text.endsWith("?") && !filterPatternStarted(text.slice(0, -1)) && !credential && !(isTail && full.length) && (!rawTail || /\s\?$/.test(text))) return {output: help(text), changed: null};
     if (!credential && !/^startup-config\s/i.test(text)) { s.history.push(text); trimHistory(); }
     if (offset && full.length && ["session.configure", "session.exit", "session.disable"].includes(full[0].c.handler))

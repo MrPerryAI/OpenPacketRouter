@@ -8,6 +8,7 @@
 import {loadSpec, validateActions, SpecError, ACTIONS} from "../../engine/src/spec.js";
 import {stormAnalysis} from "../../engine/src/storm.js";
 import {describeRadius} from "../../engine/src/radius.js";
+import {describeEapol} from "../../engine/src/dot1x.js";
 import {describeTacacs} from "../../engine/src/tacacs.js";
 import {decodeApJoin, apJoinLabel} from "../../engine/src/ap-join.js";
 import {describeTftp} from "../../engine/src/tftp.js";
@@ -37,6 +38,7 @@ export function frameKind(f) {
   if (f.type === "ipv6") return f.ip6.icmp && (f.ip6.icmp.type === 133 || f.ip6.icmp.type === 134) ? "ra" : f.ip6.icmp && (f.ip6.icmp.type === 135 || f.ip6.icmp.type === 136) ? "ndp" : f.ip6.proto === "icmp6" ? "icmp6" : f.ip6.proto;
   if (f.type === "bpdu") return "bpdu";
   if (f.type === "lacpdu") return "lacp";
+  if (f.type === "eapol") return "eapol";
   if (f.type === "arp") return "arp";
   if (f.type === "lldp" || f.type === "802.11") return f.type;
   if (f.type === "cdp" || f.type === "dtp") return f.type;   // neighbour discovery and trunk negotiation (engine/src/cdp.js, dtp.js)
@@ -97,6 +99,7 @@ export function describeFrame(f) {
   if (f.type === "lldp") return `LLDP: ${f.lldp.sysName} port ${f.lldp.portDescr}, TTL ${f.lldp.ttl} s${tag}`;
   if (f.type === "cdp") return `CDP: ${f.cdp.deviceId} port ${f.cdp.portId}, holdtime ${f.cdp.holdtime} s${tag}`;
   if (f.type === "dtp") return `DTP: ${f.dtp.status}, ${f.dtp.type}${tag}`;
+  if (f.type === "eapol") return describeEapol(f) + (f.eapol.eap?.identity !== undefined ? ` as ${f.eapol.eap.identity}` : "") + tag;
   if (f.type === "arp") return (f.arp.op === "request" ? `ARP: who has ${f.arp.tpa}? tell ${f.arp.spa}` : `ARP: ${f.arp.spa} is at ${f.arp.sha}`) + tag;
   if (f.type === "ipv6") {
     const p = f.ip6, i = p.icmp || {};

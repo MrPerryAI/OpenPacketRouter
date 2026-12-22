@@ -19,6 +19,7 @@ const {parseCidr6, intToIp6, ip6ToInt, inSubnet6} = addr6;
 import {createSession} from "../session.js";
 import {runningConfig} from "../render.js";
 import {publicConfig} from "../management.js";
+import {dot1xFromSpec, dot1xToSpec} from "../dot1x.js";
 import {snoopingSpec, snoopingModel} from "../l2sec.js";
 const {captureStartup, bootSpec, factoryNode, hostnameOf, isBareModel, withFactoryDefaults} = wire;
 // Port security in the CLI model: {enabled, max, violation, sticky, addresses: [mac], stickyAddresses: [mac]}; in the spec the same keys, with
@@ -101,6 +102,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     const prefix = parseCidr6(dst).cidr, hop = intToIp6(ip6ToInt(via));
     M.addStatic6(m, prefix, hop, distance, out);
   }
+  dot1xFromSpec(m, n);
   if (n.kind === "switch") {
     if (n.ipRouting !== undefined) M.services(m).ipRouting = n.ipRouting;
     for (const p of n.blocked || []) M.iface(m, p).config.enabled = false;
@@ -309,8 +311,9 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const old = out.nodes[i], name = M.hostname(m);
   const n = {name: device, kind: old.kind};
   if (name !== device) n.hostname = name;
-  for (const [k, v] of Object.entries(old)) if (!["name", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter"].includes(k)) n[k] = v;
   if (Object.keys(m[managementKey] || {}).length) n.management = clone(m[managementKey]);
+  dot1xToSpec(m, n);
   if (Object.hasOwn(m, startupKey)) n.startupConfig = clone(m[startupKey]);
   const ports = portsOf(spec, device), isPhysical = p => ports.includes(p) && !/^vlan\d+$/.test(p) && !(old.kind === "switch" && M.isLagName(p));   // (a switch's `ports` also lists its SVIs and port-channels)
   const ifs = M.interfaces(m);

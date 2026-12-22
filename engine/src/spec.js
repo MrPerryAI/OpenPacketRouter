@@ -9,6 +9,7 @@
 // an agent editing a spec can fix them all in one pass. Keys a later engine feature adds (VLANs, link
 // capacity, DHCP …) are reported as warnings, not errors, until they are registered here.
 
+import {dot1xProblems} from "./dot1x-config.js";
 import {DHCP6_TYPE} from "./dhcp6.js";
 import {effectiveSeqs} from "./acl.js";
 import {validFiles, fileSize, FLASH_CAPACITY} from "./files.js";
@@ -39,7 +40,7 @@ export const RESULT_FORMAT = "openpacketrouter.result/1";
 const KINDS = ["switch", "router", "host", "server"];
 const NODE_KEYS = {
   common: ["name", "hostname", "kind", "about", "model", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
-  switch: ["flash", "services", "ipRouting", "acl", "acl6", "ifaces6", "linkLocal6", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
+  switch: ["flash", "services", "ipRouting", "acl", "acl6", "ifaces6", "linkLocal6", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe", "dot1x"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
   router: ["flash", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "ra", "dhcp6", "dad", "routes", "gw", "services", "ospf", "ospfInterfaces", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "acl", "acl6", "nat", "firewall", "lldp", "cdp", "vrrp", "hsrp"],      // firewall: engine/src/firewall.js, ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
 
   host: ["powerAdapter", "nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "slaac", "dhcp6", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
@@ -49,10 +50,11 @@ const NODE_KEYS = {
 /** Every node key the format accepts for a kind (the CLI coverage test reads this). */
 export const nodeKeys = kind => [...NODE_KEYS.common, ...(NODE_KEYS[kind] || [])];
 /** Causes that can err-disable a port (and be listed in a node's errdisable.recovery). A feature that err-disables ports adds its cause here. */
-export const ERRDISABLE_CAUSES = ["psecure-violation", "bpduguard", "dhcp-rate-limit", "arp-inspection"];
+export const ERRDISABLE_CAUSES = ["psecure-violation", "bpduguard", "dhcp-rate-limit", "arp-inspection", "security-violation"];
 export function registerNodeKeys(kind, keys) { (NODE_KEYS[kind] ||= []).push(...keys); }
 registerNodeKeys("host", ["wlan", "wifi", "range", "pos", "controller"]);
 registerNodeKeys("server", ["wlc"]);
+registerNodeKeys("host", ["supplicant"]);
 
 /** "FastEthernet0/1-FastEthernet0/24, GigabitEthernet0/1-GigabitEthernet0/2" style summary of a model's ports, for messages. */
 const portSummary = model => { const ps = modelPorts(model); return ps.length > 6 ? `${ps.length} ports, ${ps[0].name} to ${ps[ps.length - 1].name}` : ps.map(x => x.name).join(", "); };
@@ -63,7 +65,8 @@ const radiusSettings = value => isObj(value) && Object.keys(value).every(k => k 
   isIp(value.address) && radiusText(value.secret, 253);
 const privilegeMap = value => value === undefined || (isObj(value) && Object.values(value).every(n => Number.isInteger(n) && n >= 0 && n <= 15));
 const sealedText = v => typeof v === "string" && /^(?:[a-f0-9]{2}){0,128}$/.test(v);   // a password in its saved form
-const radiusService = value => isObj(value) && Object.keys(value).every(k => k === "clients" || k === "users" || k === "privilege") && privilegeMap(value.privilege) &&
+const radiusService = value => isObj(value) && Object.keys(value).every(k => ["clients", "users", "privilege", "vlan", "voice"].includes(k)) && privilegeMap(value.privilege) &&
+  (value.vlan === undefined || (isObj(value.vlan) && Object.values(value.vlan).every(v => radiusText(v, 32)))) && (value.voice === undefined || (isObj(value.voice) && Object.values(value.voice).every(v => v === true))) &&
   isObj(value.clients) && Object.entries(value.clients).every(([ip, secret]) => isIp(ip) && radiusText(secret, 253)) &&
   isObj(value.users) && Object.entries(value.users).every(([name, password]) => radiusText(name, 253) && radiusText(password, 128));
 
@@ -803,6 +806,11 @@ export function validateSpec(spec) {
     if (!dup) ifaces.set(n.name, {kind: n.kind, ifaces: new Set([...names.filter(x => !subifs.has(x)), ...parents, ...fixed]), virtual: new Set(n.kind === "switch" ? names.filter(x => /^vlan\d+$/.test(x)) : subifs), model: mp.length ? n.model : null});
     if (mp.length && n.kind !== "switch") for (const x of [...names.filter(x => !subifs.has(x)), ...parents]) if (!mp.includes(x))
       err(`${p}.ifaces.${x}`, `node "${n.name}": "${x}" is not a port of model ${n.model} (its ports: ${portSummary(n.model)})`);
+    if (n.supplicant !== undefined) {
+      const s = n.supplicant;
+      if (!isObj(s) || Object.keys(s).some(k => k !== "username" && k !== "password") || !radiusText(s.username, 253) || !radiusText(s.password, 128))
+        err(`${p}.supplicant`, `node "${n.name}": 802.1X on a PC needs a username and a password`);
+    }
     if (n.model === "IP-PHONE" && names.length) err(`${p}.ifaces`, `node "${n.name}": an IP phone takes no interfaces: its address always comes from DHCP in the voice VLAN it learns from the switch's CDP (engine/src/phone.js)`);
     for (const x of subifs) {
       const [, parent, vlan] = x.match(SUBIF_RE), vid = +vlan;
@@ -974,6 +982,7 @@ export function validateSpec(spec) {
           }
         }
       }
+      if (n.dot1x !== undefined) dot1xProblems(n, hasPort, (key, message) => err(`${p}.dot1x${key}`, `node "${n.name}": ${message}`));
       if (n.errdisable !== undefined) {   // {"recovery": ["psecure-violation"], "interval": 300}: causes that come back by themselves (Switch.errdisable in network.js)
         const q = `${p}.errdisable`, e = n.errdisable;
         if (!isObj(e)) err(q, `node "${n.name}": errdisable must be an object like {"recovery": ["psecure-violation"], "interval": 300}`);

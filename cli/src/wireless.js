@@ -1,3 +1,4 @@
+import {radiusGrantLines} from "./dot1x.js";
 import * as M from "./model.js";
 
 const settings = ctx => M.services(ctx.model);
@@ -13,7 +14,7 @@ const radius = ctx => settings(ctx).radius ||= {clients: {}, users: {}};
 function setRadiusEntry(ctx, field, key, value) {
   const config = value === undefined ? settings(ctx).radius : radius(ctx);
   if (!config) return;
-  if (value === undefined) delete config[field][key];
+  if (value === undefined) { delete config[field][key]; if (field === "users") for (const extra of ["vlan", "voice"]) { delete config[extra]?.[key]; if (config[extra] && !Object.keys(config[extra]).length) delete config[extra]; } }
   else config[field] = {...config[field], [key]: value};
 }
 function wlcWlan(ctx, id) {
@@ -94,6 +95,7 @@ export function wirelessLines(model) {
     lines.push("radius server");
     for (const [ip, secret] of Object.entries(radius.clients)) lines.push(`radius client ${ip} secret ${wirelessWord(secret)}`);
     for (const [user, password] of Object.entries(radius.users)) lines.push(`radius user ${wirelessWord(user)} password ${wirelessWord(password)}`);
+    lines.push(...radiusGrantLines(radius));
   }
   if (range !== undefined) lines.push(`${wifi || ["WPC", "WLAPTOP"].includes(M.services(model).hardware?.model) ? "wifi" : "wlan"} range ${range}`);
   if (pos) lines.push(`wireless position ${pos.join(" ")}`);

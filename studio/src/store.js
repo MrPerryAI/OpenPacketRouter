@@ -832,6 +832,9 @@ export function cliState(dev) {
 
 /** What `aaa accounting` has sent to a server device on the running network. */
 export const accountingRecords = name => [...(live.net?.node(name)?.accountingLog || [])];
+/** Wired 802.1X as the running network has it: the devices on a switch's ports, and how a PC's own authentication stands. */
+export const authSessions = name => live.net?.node(name)?.dot1x?.sessions() ?? [];
+export const supplicantStatus = name => live.net?.node(name)?.supplicant?.status() ?? "idle";
 
 const backend = engineBackend({
   spec: () => state.spec,

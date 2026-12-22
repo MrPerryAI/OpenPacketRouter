@@ -542,6 +542,21 @@
    "project": "net-14-server-logins/net-14-server-logins.opr"
   },
   {
+   "id": "net-15-port-authentication",
+   "name": "Let only known devices use a switch port",
+   "about": "Turn on 802.1X so a switch asks a RADIUS server before a port passes traffic: a known laptop gets its VLAN from the server, an unknown one is refused, a printer is let in by its MAC address, and then the server is unplugged.",
+   "group": "NET: Port authentication (802.1X)",
+   "tasks": [
+    "authentication",
+    "switch-features",
+    "access-security"
+   ],
+   "spec": "net-15-port-authentication/spec.json",
+   "actions": "net-15-port-authentication/actions.json",
+   "readme": "net-15-port-authentication/README.md",
+   "project": "net-15-port-authentication/net-15-port-authentication.opr"
+  },
+  {
    "id": "srwe-01-switch-basics",
    "name": "Set up a switch for remote management",
    "about": "Configure switch ports and verify that the switch answers a PC on another subnet.",

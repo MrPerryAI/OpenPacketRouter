@@ -15,6 +15,7 @@
 
 import {Cdp} from "./cdp.js";
 import {BROADCAST_MAC} from "./addr.js";
+import {eapol, PAE_MAC} from "./dot1x.js";
 import {startDhcpClients, dhcpLinkChange} from "./dhcp.js";
 
 export const PHONE_MODEL = "IP-PHONE";
@@ -78,6 +79,8 @@ export function phoneClass(IpNode) {
       if (i.parent) delete this.ifaces[i.name];
     }
     linkChange(ifname, up) {
+      // 802.1X: the phone logs off the PC behind it when that cable goes (the switch cannot see it happen)
+      if (ifname === this.pcPort && !up && this.pcMac) super.send(this.uplink, eapol(this.pcMac, PAE_MAC, "Logoff"));
       super.linkChange(ifname, up);
       if (ifname === this.uplink && this.voice !== null) dhcpLinkChange(this, `${this.uplink}.${this.voice}`, up);
     }
@@ -85,11 +88,13 @@ export function phoneClass(IpNode) {
     _toPc(f) { const g = {...f}; delete g.vlan; super.send(this.pcPort, g); }
     receive(ifname, f) {
       if (ifname === this.pcPort) {   // from the PC: through to the switch untouched; the phone itself only listens here while it is untagged (same VLAN as the PC)
+        this.pcMac = f.src;
         super.send(this.uplink, f);
         if (this.voice === null && (f.dst === BROADCAST_MAC || f.dst === this.ifaces[this.uplink].mac)) super.receive(this.uplink, f);
         return;
       }
       if (ifname !== this.uplink) return;
+      if (f.type === "eapol") { this.supplicant?.receive(this.uplink, f); return this._toPc(f); }
       if (f.vlan !== undefined) {   // tagged: only the voice VLAN, and it is the phone's own
         if (f.vlan === this.voice) return super.receive(this.uplink, f);
         this.log("vlan-drop", `tagged VLAN ${f.vlan} on the uplink: the phone's voice VLAN is ${this.voice ?? "not learned yet"}, dropped`); return;

@@ -1515,6 +1515,87 @@ Power over Ethernet: PoE switch models power IP phones and access points from th
 | `power adapter` | config | IP-PHONE, AP, LAP | Where this device gets its power. With `adapter`: Plug in its own power supply. |
 | `no power adapter` | config | IP-PHONE, AP, LAP | Undo a setting. With `power`: Where this device gets its power; `adapter`: Unplug its own supply: it runs on power from the cable. |
 
+### 802.1X
+
+Wired 802.1X and MAC authentication bypass on switch ports, the supplicant of a PC, and the VLAN a RADIUS account is given.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `aaa authentication dot1x default group radius` | config | switches | Authentication, authorization and accounting. With `authentication`: How sign-ins are checked; `dot1x`: 802.1X on the switch ports; `default`: The list used by every port; `group`: A group of servers; `radius`: The RADIUS servers. |
+| `no aaa authentication dot1x default` | config | switches | Undo a setting. With `aaa`: Authentication, authorization and accounting; `authentication`: How sign-ins are checked; `dot1x`: 802.1X on the switch ports; `default`: The list used by every port. |
+| `dot1x system-auth-control` | config | switches | 802.1X port authentication. With `system-auth-control`: Turn 802.1X on for the switch. |
+| `no dot1x system-auth-control` | config | switches | Undo a setting. With `dot1x`: 802.1X port authentication; `system-auth-control`: Turn 802.1X on for the switch. |
+| `authentication port-control auto` | interface | switches | How a device on a port is authenticated. With `port-control`: Whether the port waits for authentication; `auto`: Closed until the device is authenticated. |
+| `authentication port-control force-authorized` | interface | switches | How a device on a port is authenticated. With `port-control`: Whether the port waits for authentication; `force-authorized`: Always open, without asking (default). |
+| `authentication port-control force-unauthorized` | interface | switches | How a device on a port is authenticated. With `port-control`: Whether the port waits for authentication; `force-unauthorized`: Always closed. |
+| `no authentication port-control` | interface | switches | Undo a setting. With `authentication`: How a device on a port is authenticated; `port-control`: Whether the port waits for authentication. |
+| `dot1x port-control auto` | interface | switches | 802.1X port authentication. With `port-control`: Whether the port waits for authentication; `auto`: Closed until the device is authenticated. |
+| `dot1x port-control force-authorized` | interface | switches | 802.1X port authentication. With `port-control`: Whether the port waits for authentication; `force-authorized`: Always open, without asking (default). |
+| `dot1x port-control force-unauthorized` | interface | switches | 802.1X port authentication. With `port-control`: Whether the port waits for authentication; `force-unauthorized`: Always closed. |
+| `no dot1x port-control` | interface | switches | Undo a setting. With `dot1x`: 802.1X port authentication; `port-control`: Whether the port waits for authentication. |
+| `dot1x pae authenticator` | interface | switches | 802.1X port authentication. With `pae`: The part this port plays; `authenticator`: This port asks the device to authenticate. |
+| `no dot1x pae authenticator` | interface | switches | Undo a setting. With `dot1x`: 802.1X port authentication; `pae`: The part this port plays; `authenticator`: This port asks the device to authenticate. |
+| `mab` | interface | switches | Let a device without 802.1X in by its MAC address |
+| `no mab` | interface | switches | Undo a setting. With `mab`: Let a device without 802.1X in by its MAC address. |
+| `authentication host-mode single-host` | interface | switches | How a device on a port is authenticated. With `host-mode`: How many devices the port serves; `single-host`: One device (default). |
+| `authentication host-mode multi-host` | interface | switches | How a device on a port is authenticated. With `host-mode`: How many devices the port serves; `multi-host`: One device authenticates, all may pass. |
+| `authentication host-mode multi-domain` | interface | switches | How a device on a port is authenticated. With `host-mode`: How many devices the port serves; `multi-domain`: One device and one telephone. |
+| `dot1x host-mode single-host` | interface | switches | 802.1X port authentication. With `host-mode`: How many devices the port serves; `single-host`: One device (default). |
+| `dot1x host-mode multi-host` | interface | switches | 802.1X port authentication. With `host-mode`: How many devices the port serves; `multi-host`: One device authenticates, all may pass. |
+| `no authentication host-mode` | interface | switches | Undo a setting. With `authentication`: How a device on a port is authenticated; `host-mode`: How many devices the port serves. |
+| `no dot1x host-mode` | interface | switches | Undo a setting. With `dot1x`: 802.1X port authentication; `host-mode`: How many devices the port serves. |
+| `authentication violation shutdown` | interface | switches | How a device on a port is authenticated. With `violation`: What to do when a second device appears; `shutdown`: Turn the port off, err-disabled (default). |
+| `authentication violation restrict` | interface | switches | How a device on a port is authenticated. With `violation`: What to do when a second device appears; `restrict`: Drop the newcomer and log it. |
+| `authentication violation protect` | interface | switches | How a device on a port is authenticated. With `violation`: What to do when a second device appears; `protect`: Drop the newcomer quietly. |
+| `no authentication violation` | interface | switches | Undo a setting. With `authentication`: How a device on a port is authenticated; `violation`: What to do when a second device appears. |
+| `authentication periodic` | interface | switches | How a device on a port is authenticated. With `periodic`: Authenticate again from time to time. |
+| `no authentication periodic` | interface | switches | Undo a setting. With `authentication`: How a device on a port is authenticated; `periodic`: Authenticate again from time to time. |
+| `dot1x reauthentication` | interface | switches | 802.1X port authentication. With `reauthentication`: Authenticate again from time to time. |
+| `no dot1x reauthentication` | interface | switches | Undo a setting. With `dot1x`: 802.1X port authentication; `reauthentication`: Authenticate again from time to time. |
+| `authentication timer reauthenticate SECONDS` | interface | switches | How a device on a port is authenticated. With `timer`: Waiting times; `reauthenticate`: Seconds between re-authentications. |
+| `no authentication timer reauthenticate` | interface | switches | Undo a setting. With `authentication`: How a device on a port is authenticated; `timer`: Waiting times; `reauthenticate`: Seconds between re-authentications. |
+| `dot1x timeout reauth-period SECONDS` | interface | switches | 802.1X port authentication. With `timeout`: Waiting times; `reauth-period`: Seconds between re-authentications. |
+| `no dot1x timeout reauth-period` | interface | switches | Undo a setting. With `dot1x`: 802.1X port authentication; `timeout`: Waiting times; `reauth-period`: Seconds between re-authentications. |
+| `authentication timer restart SECONDS` | interface | switches | How a device on a port is authenticated. With `timer`: Waiting times; `restart`: Seconds to wait after a refusal. |
+| `no authentication timer restart` | interface | switches | Undo a setting. With `authentication`: How a device on a port is authenticated; `timer`: Waiting times; `restart`: Seconds to wait after a refusal. |
+| `dot1x timeout quiet-period SECONDS` | interface | switches | 802.1X port authentication. With `timeout`: Waiting times; `quiet-period`: Seconds to wait after a refusal. |
+| `no dot1x timeout quiet-period` | interface | switches | Undo a setting. With `dot1x`: 802.1X port authentication; `timeout`: Waiting times; `quiet-period`: Seconds to wait after a refusal. |
+| `dot1x timeout tx-period SECONDS` | interface | switches | 802.1X port authentication. With `timeout`: Waiting times; `tx-period`: Seconds between identity requests. |
+| `no dot1x timeout tx-period` | interface | switches | Undo a setting. With `dot1x`: 802.1X port authentication; `timeout`: Waiting times; `tx-period`: Seconds between identity requests. |
+| `authentication event no-response action authorize vlan ID` | interface | switches | How a device on a port is authenticated. With `event`: What to do when something happens; `no-response`: The device never answers 802.1X; `action`: What happens then; `authorize`: Open the port in a VLAN; `vlan`: VLAN. |
+| `no authentication event no-response` | interface | switches | Undo a setting. With `authentication`: How a device on a port is authenticated; `event`: What to do when something happens; `no-response`: The device never answers 802.1X. |
+| `dot1x guest-vlan ID` | interface | switches | 802.1X port authentication. With `guest-vlan`: VLAN for devices without 802.1X. |
+| `no dot1x guest-vlan` | interface | switches | Undo a setting. With `dot1x`: 802.1X port authentication; `guest-vlan`: VLAN for devices without 802.1X. |
+| `authentication event fail action authorize vlan ID` | interface | switches | How a device on a port is authenticated. With `event`: What to do when something happens; `fail`: The device is refused; `action`: What happens then; `authorize`: Open the port in a VLAN; `vlan`: VLAN. |
+| `no authentication event fail` | interface | switches | Undo a setting. With `authentication`: How a device on a port is authenticated; `event`: What to do when something happens; `fail`: The device is refused. |
+| `dot1x auth-fail vlan ID` | interface | switches | 802.1X port authentication. With `auth-fail`: Devices that are refused; `vlan`: VLAN. |
+| `no dot1x auth-fail vlan` | interface | switches | Undo a setting. With `dot1x`: 802.1X port authentication; `auth-fail`: Devices that are refused; `vlan`: VLAN. |
+| `authentication event server dead action authorize vlan ID` | interface | switches | How a device on a port is authenticated. With `event`: What to do when something happens; `server`: RADIUS servers; `dead`: No server answers; `action`: What happens then; `authorize`: Open the port in a VLAN; `vlan`: VLAN. |
+| `no authentication event server dead` | interface | switches | Undo a setting. With `authentication`: How a device on a port is authenticated; `event`: What to do when something happens; `server`: RADIUS servers; `dead`: No server answers. |
+| `dot1x critical vlan ID` | interface | switches | 802.1X port authentication. With `critical`: When no server answers; `vlan`: VLAN. |
+| `no dot1x critical vlan` | interface | switches | Undo a setting. With `dot1x`: 802.1X port authentication; `critical`: When no server answers; `vlan`: VLAN. |
+| `authentication event server alive action reinitialize` | interface | switches | How a device on a port is authenticated. With `event`: What to do when something happens; `server`: RADIUS servers; `alive`: A server answers again; `action`: What happens then; `reinitialize`: Authenticate again. |
+| `no authentication event server alive` | interface | switches | Undo a setting. With `authentication`: How a device on a port is authenticated; `event`: What to do when something happens; `server`: RADIUS servers; `alive`: A server answers again. |
+| `dot1x re-authenticate interface IFNAME` | privileged | switches | 802.1X port authentication. With `re-authenticate`: Authenticate a port again now; `interface`: One port. |
+| `clear authentication sessions` | privileged | switches | Reset something. With `authentication`: How a device on a port is authenticated; `sessions`: Devices on the ports. |
+| `clear authentication sessions interface IFNAME` | privileged | switches | Reset something. With `authentication`: How a device on a port is authenticated; `sessions`: Devices on the ports. With `interface`: One port. |
+| `show authentication sessions` | user, privileged | switches | Show status and settings. With `authentication`: How a device on a port is authenticated; `sessions`: Devices on the ports. |
+| `show authentication sessions interface IFNAME` | user, privileged | switches | Show status and settings. With `authentication`: How a device on a port is authenticated; `sessions`: Devices on the ports. With `interface`: One port. |
+| `show authentication sessions interface IFNAME details` | user, privileged | switches | Show status and settings. With `authentication`: How a device on a port is authenticated; `sessions`: Devices on the ports. With `interface`: One port. With `details`: Everything known about the port. |
+| `show dot1x all` | user, privileged | switches | Show status and settings. With `dot1x`: 802.1X port authentication; `all`: Every port. |
+| `show dot1x all summary` | user, privileged | switches | Show status and settings. With `dot1x`: 802.1X port authentication; `all`: Every port. With `summary`: One line for each port. |
+| `show dot1x interface IFNAME` | user, privileged | switches | Show status and settings. With `dot1x`: 802.1X port authentication; `interface`: One port. |
+| `show dot1x interface IFNAME details` | user, privileged | switches | Show status and settings. With `dot1x`: 802.1X port authentication; `interface`: One port. With `details`: Everything known about the port. |
+| `debug dot1x` | privileged | switches | Turn on debug output for one subsystem. With `dot1x`: 802.1X and MAC authentication on the ports. |
+| `no debug dot1x` | privileged | switches | Undo a setting. With `debug`: Debug output; `dot1x`: Stop showing port authentication. |
+| `dot1x supplicant username NAME password PASSWORD` | config | hosts | 802.1X port authentication. With `supplicant`: This PC authenticates itself to the switch; `username`: Account name; `password`: Password of the account. |
+| `dot1x supplicant username NAME password 7 VALUE` | config | hosts | 802.1X port authentication. With `supplicant`: This PC authenticates itself to the switch; `username`: Account name; `password`: Password of the account; `7`: Use the saved form. |
+| `no dot1x supplicant` | config | hosts | Undo a setting. With `dot1x`: 802.1X port authentication; `supplicant`: This PC authenticates itself to the switch. |
+| `radius user USER vlan VLAN` | config | servers | Authentication server settings. With `user`: An account on this server; `vlan`: VLAN the switch puts this account in. |
+| `no radius user USER vlan` | config | servers | Remove a wireless login. With `vlan`: VLAN assignment. |
+| `radius user USER voice` | config | servers | Authentication server settings. With `user`: An account on this server; `voice`: This account is a telephone (voice VLAN). |
+| `no radius user USER voice` | config | servers | Remove a wireless login. With `voice`: Telephone setting. |
+
 ## Examples
 
 ### Look at a router: addresses, routes, neighbours, `| json`

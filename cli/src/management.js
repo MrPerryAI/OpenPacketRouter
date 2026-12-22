@@ -198,6 +198,7 @@ export function publicConfig(model) {
     hideKeys(m, key => `7 ${obscurePassword(key)}`);
   }
   obscure(out["openpacketrouter:management"]);
+  for (const s of [out["openpacketrouter:services"]?.supplicant, out[startupKey]?.node?.supplicant]) if (s?.password) s.password = `7 ${obscurePassword(s.password)}`;
   obscure(out[startupKey]?.node?.management, management(out).passwordEncryption);
   return out;
 }

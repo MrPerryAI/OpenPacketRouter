@@ -154,6 +154,7 @@ export function aaaLines(m, password) {
     out.push("aaa new-model");
     const login = {...(a.local ? {default: ["local"]} : {}), ...a.login};
     for (const [name, list] of Object.entries(login)) out.push(`aaa authentication login ${name} ${written(list)}`);
+    if (a.dot1x) out.push(`aaa authentication dot1x default ${written(a.dot1x.default)}`);
     if (a.enable) out.push(`aaa authentication enable default ${written(a.enable)}`);
     if (a.console) out.push("aaa authorization console");
     for (const [name, list] of Object.entries(a.exec || {})) out.push(`aaa authorization exec ${name} ${written(list)}`);

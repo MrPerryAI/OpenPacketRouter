@@ -55,6 +55,7 @@ export const DEBUGS = {
   "ip-dhcp-server-events": {show: "DHCP server event debugging is on", events: ["dhcp-server", "dhcp-relay"], tag: "DHCPD"},
   "spanning-tree-events": {show: "Spanning tree event debugging is on", events: ["stp"], tag: "STP"},
   "aaa-authentication": {show: "AAA authentication debugging is on", events: ["aaa"], tag: "AAA"},
+  "dot1x": {show: "802.1X debugging is on", events: ["dot1x"], tag: "DOT1X"},
   "arp": {show: "ARP packet debugging is on", events: ["arp-request", "arp-reply", "arp-failed"], tag: "ARP"},
 };
 const FLAG_OF = {}; for (const [flag, d] of Object.entries(DEBUGS)) for (const e of d.events) (FLAG_OF[e] ||= []).push(flag);
