@@ -10,6 +10,7 @@ Files carry the `.net` extension so the CLI's round-trip test (which reads every
 | bgp-chain | eBGP over three ASes; an eBGP session ends at once when its cable loses carrier |
 | bgp-ibgp | iBGP, next-hop-self, an iBGP session that ends only when its hold timer runs out |
 | bgp-paths | shortest AS path wins; fall back and return |
+| bgp-med | lower MED (same neighbor AS) beats lower router ID; fall back and return |
 | bgp-localpref | a higher local preference beats a shorter AS path |
 
 Not modelled: the IGP metric to the next hop (a best-path step after eBGP-over-iBGP), MED, weight, communities, route maps, multipath, route reflectors, confederations, IPv6, graceful restart.

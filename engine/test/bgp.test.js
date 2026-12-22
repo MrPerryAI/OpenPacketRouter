@@ -9,7 +9,7 @@ const best = (net, r) => net.node(r).bgp.describe().filter(x => x.best).map(x =>
 const up = (net, r) => net.node(r).bgp.neighbors().map(n => `${n.ip} ${n.state}`);
 
 test("bgp specs pass the spec check without warnings", () => {
-  for (const n of ["bgp-chain", "bgp-ibgp", "bgp-paths", "bgp-localpref"]) { const v = validateSpec(load(n)); assert.ok(v.ok, JSON.stringify(v.errors)); assert.deepEqual(v.warnings, []); }
+  for (const n of ["bgp-chain", "bgp-ibgp", "bgp-paths", "bgp-localpref", "bgp-med"]) { const v = validateSpec(load(n)); assert.ok(v.ok, JSON.stringify(v.errors)); assert.deepEqual(v.warnings, []); }
 });
 
 test("the spec check catches bad bgp settings", () => {
@@ -68,4 +68,18 @@ test("eBGP: a route sent back to its source carries our own address as next hop,
   at(net, 40);
   const adj = net.node("R1").bgp.peers.get("10.12.0.2").adjOut;
   for (const c of ["10.2.0.0/24", "10.3.0.0/24"]) assert.equal(JSON.parse(adj.get(c)).nextHop, "10.12.0.1");
+});
+
+test("path selection: the lower MED from the same neighbor AS wins over a lower router ID; fall back and return", () => {
+  const a = Network.fromSpec(load("bgp-med")); at(a, 25);
+  const r4 = () => best(a, "R4").filter(x => x.startsWith("10.1."));
+  assert.deepEqual(r4(), ["10.1.0.0/24 from 10.34.0.3 path [65002 65001] nh 10.34.0.3"]);
+  assert.ok(ping(a, "H4", "10.1.0.10", {timeout: 2}).ok);
+  a.setLink("R3:eth1", false); at(a, 50);
+  assert.deepEqual(r4(), ["10.1.0.0/24 from 10.24.0.2 path [65002 65001] nh 10.24.0.2"]);
+  a.setLink("R3:eth1", true); at(a, 90);
+  assert.deepEqual(r4(), ["10.1.0.0/24 from 10.34.0.3 path [65002 65001] nh 10.34.0.3"]);
+  // MED is not passed to another AS: R1 sees every path with MED 0
+  assert.ok(a.node("R1").bgp.describe().every(x => x.med === 0));
+  assert.deepEqual(a.node("R4").bgp.describe().filter(x => x.prefix === "10.1.0.0/24").map(x => `${x.from} med ${x.med}`), ["10.24.0.2 med 50", "10.34.0.3 med 10"]);;
 });
