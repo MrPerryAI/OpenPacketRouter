@@ -119,10 +119,6 @@ You should see: The policy permits only TCP, so a ping to the web server gets no
 - If no alert appears, check that `ids` is on and the threshold is not higher than the number of ports scanned.
 - If every port is filtered, check the outside to dmz policy and the zone of both firewall ports.
 
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/net-12-detect-port-scan/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - Run `ids mode block` on FW, scan again and then scan once more: after the alert the firewall drops everything from the scanner for a minute. `clear ids alerts` releases it.

@@ -9,7 +9,7 @@ const address = host => `
    ip address 192.0.2.${host} 255.255.255.0`;
 
 export default {
-  id: "net-13-port-mirroring", course: "NET", linkAnswer: false,
+  id: "net-13-port-mirroring", course: "NET",
   covers: ["switch-features", "network-monitoring", "scanners"],
   topic: "Traffic capture", title: "Watch a ping across a trunk", minutes: 20,
   about: "Use a spare switch port to copy both directions of a conversation to a monitoring PC.",

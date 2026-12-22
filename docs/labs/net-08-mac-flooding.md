@@ -109,7 +109,7 @@ Port FastEthernet0/1
   Secured addresses now: 2 (configured 0, sticky 0, learned 2)
   Sticky learning: off
   Last violation source: 02:00:00:00:00:18 (VLAN 1)
-  Violation count: 6
+  Violation count: 24
 ```
 
 ```console
@@ -120,9 +120,9 @@ You should see: No more than two addresses are on Fa0/1.
 
 ```text
 VLAN  MAC                Port             Age (s)
-1     02:00:00:00:00:15  FastEthernet0/1  8
-1     02:00:00:00:00:19  FastEthernet0/2  7
-1     02:00:00:00:00:16  FastEthernet0/1  7
+1     02:00:00:00:00:15  FastEthernet0/1  29
+1     02:00:00:00:00:19  FastEthernet0/2  25
+1     02:00:00:00:00:16  FastEthernet0/1  25
 3 entries
 ```
 
@@ -130,10 +130,6 @@ VLAN  MAC                Port             Age (s)
 
 - If FLOOD3 still works, the port-security limit was probably set after the table was filled. Run `clear mac address-table dynamic`, then ping in the order FLOOD1, FLOOD2, FLOOD3, FLOOD4.
 - If FLOOD1 fails, check that Fa0/1 is an access port and that the addresses match the plan.
-
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/net-08-mac-flooding/answer.cfg). Compare it with what you typed using `show running-config`.
 
 ## Go further
 

@@ -140,10 +140,6 @@ You should see: PC reaches the provider test PC through the default route.
 - If EDGE is missing as DR, check the area and both interface priorities.
 - If the default is missing on BR, check the static default and the OSPF advertisement on EDGE.
 
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/ensa-02-ospf-tuning/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - Remove the static default on EDGE and check what happens to the default route on BR.

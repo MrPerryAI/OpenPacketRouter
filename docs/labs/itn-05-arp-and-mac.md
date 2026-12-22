@@ -142,10 +142,6 @@ VLAN  MAC                Port             Age (s)
 - If the ping fails, check that both PCs are up and have distinct addresses in 192.168.50.0/24.
 - If the tables are empty after a clear, repeat the ping before checking them again.
 
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/itn-05-arp-and-mac/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - After the checks, ping PC2 again and watch PC2's mappings return while PC3's entries are still present.

@@ -109,10 +109,6 @@ You should see: EDIT reaches ARCHIVE on the other subnet.
 - If EDIT has no learned address, verify that the advertised /64 matches R1's address on the port facing EDIT.
 - If EDIT can ping R1 but not ARCHIVE, check the archive server's default route and the status of R1's GigabitEthernet0/1.
 
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/itn-07-ipv6-slaac/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - Compare the host portion of EDIT's link-local address with the host portion of its SLAAC address. Both come from the same interface identifier.

@@ -105,10 +105,6 @@ You should see: DESK reaches the far HUB interface through TICKET's default rout
 
 - If a PC ping fails, check the route to its destination and the reverse route back to its source subnet.
 
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/srwe-12-static-and-default-routes/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - Shut down Gi0/0 on TICKET and OPS. Check both routing tables for the LAN routes via HUB and repeat the ping between the PCs. Bring both ports back up.

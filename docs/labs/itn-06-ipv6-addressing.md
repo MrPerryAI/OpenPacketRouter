@@ -102,10 +102,6 @@ You should see: PC2 answers from the other IPv6 subnet.
 - If the local ping fails, check that PC1 and its router interface share the first /64 and that R1's port is up.
 - If the local ping works but the remote ping fails, check the ::/0 route on both PCs.
 
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/itn-06-ipv6-addressing/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - After the remote ping, use `show ipv6 neighbors` on PC1 to find the MAC address of its next hop.

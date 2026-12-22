@@ -23,8 +23,8 @@ for (const [file, dev0, dst0] of [["validate/l3/fti-routed.json", null, null], [
     const s = sess(file, dev);
     for (const cmd of ["ping", "traceroute"]) {
       const [want] = runActions(s0, [{do: cmd, src: dev, dst}]).map(r => r.result);
-      assert.deepEqual(s.exec(`${cmd} ${dst} | json`).json, want);
-      assert.equal(s.exec(`${cmd} ${dst} | json`).changed, "actions");
+      assert.deepEqual(s.exec(`${cmd} ${dst}${cmd === "ping" ? " repeat 1" : ""} | json`).json, want);
+      assert.equal(s.exec(`${cmd} ${dst}${cmd === "ping" ? " repeat 1" : ""} | json`).changed, "actions");
     }
   });
 }
@@ -49,4 +49,16 @@ test("show interfaces: SVI, subinterface, trunk, access port, shaper", () => {
   const b = sess("examples/bottleneck/spec.json", "PC"); b.exec("enable");
   assert.equal(b.exec("show interfaces eth0 | json").json.shaper.rate, "1mbit");
   assert.equal(r.exec("show interfaces | json").json.length, 3);
+});
+
+test("console defaults send five echoes on network devices and four on a PC", () => {
+  for (const [file, device, dst, count] of [
+    ["validate/intervlan/svi.json", "SW1", "10.9.0.10", 5],
+    ["examples/routed-lan-dns/spec.json", "R1", "10.1.0.53", 5],
+    ["examples/intervlan-roas/spec.json", "A", "10.0.20.12", 4]
+  ]) {
+    const result = sess(file, device).exec(`ping ${dst}`).output;
+    assert.equal(result.match(/Reply from/g)?.length, count, result);
+    assert.ok(result.includes(`${count} sent, ${count} answered (100% success)`));
+  }
 });

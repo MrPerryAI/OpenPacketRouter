@@ -386,7 +386,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       return {out: `Cleared the match counters of ${n} rule${n === 1 ? "" : "s"}.`, changed: "actions"};
     },
     "tools.ping": ([ip, options = ""]) => {
-      const opt = {repeat: 1}, seen = new Set(), w = options.split(/\s+/).filter(Boolean);
+      const opt = {repeat: ["router", "switch"].includes(kind()) ? 5 : 4}, seen = new Set(), w = options.split(/\s+/).filter(Boolean);
       for (let k = 0; k < w.length; k += 2) {
         const key = ["repeat", "size", "source"].find(x => x.startsWith(w[k].toLowerCase())), val = w[k + 1];
         if (!key) return {out: `% Unknown ping option "${w[k]}": use repeat COUNT, size BYTES, source ADDRESS|INTERFACE`};
@@ -409,6 +409,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
           opt.source = live.address.split("/")[0];
         }
       }
+      const summary = (sent, answered) => `ping ${ip}: ${sent} sent, ${answered} answered (${Math.round(100 * answered / sent)}% success)`;
       const line = r => r.ok ? `Reply from ${r.from}: time ${r.rtt_ms} ms` : r.from ? `${r.from} says: ${r.error}` : `No answer (${r.error})`;
       // Simulation mode (backend.streaming): the ping does not block. Each echo request is a paused PDU; its line is printed when its answer (or its timeout) arrives
       // as the learner steps the network or lets the clock run, and the summary when the last one is done.
@@ -424,7 +425,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
               const h = backend.stream(device, {do: "ping", dst: ip, ...(opt.size !== undefined ? {size: opt.size} : {}), ...(opt.source !== undefined ? {source: opt.source} : {})}, r => {
                 ended = true; if (running !== run) return;   // aborted: a late answer is dropped
                 waiting = false; got.push(r); say(line(r));
-                if (got.length < opt.repeat) probe(); else finish(`ping ${ip}: ${got.length} sent, ${got.filter(x => x.ok).length} answered`);
+                if (got.length < opt.repeat) probe(); else finish(summary(got.length, got.filter(x => x.ok).length));
               });
               if (!ended) inflight = h;
             };
@@ -444,7 +445,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       }
       const named = results[0].name ? `${results[0].name} is ${results[0].address} (name server ${results[0].server} answered)\n` : "";
       const answered = results.filter(r => r.ok).length;
-      const text = `${named}${results.map(line).join("\n")}\nping ${ip}: ${results.length} sent, ${answered} answered`;
+      const text = `${named}${results.map(line).join("\n")}\n${summary(results.length, answered)}`;
       return {out: text, changed: "actions", json: results.length === 1 ? results[0] : {ok: answered === results.length, sent: results.length, answered, results}};
     },
     "tools.traceroute": ([ip]) => {

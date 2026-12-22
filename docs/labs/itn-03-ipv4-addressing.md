@@ -110,10 +110,6 @@ You should see: SHOP replies to DESK across R1.
 - If a local gateway fails to answer, compare the address and mask on both ends and check that the router port is up.
 - If both gateways answer locally but the remote PC fails to reply, check the default gateway on each PC.
 
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/itn-03-ipv4-addressing/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - Shut down R1's GigabitEthernet0/1, check which connected route disappears, then bring the interface back up.

@@ -159,10 +159,6 @@ You should see: The guest laptop reaches R1.
 - If LT1 cannot associate, compare its passphrase with the staff WLAN settings on WLC1.
 - If a laptop is associated but has no address, check the WLAN VLAN, both trunks and the DHCP pool for that VLAN.
 
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/srwe-16-wlc-wlans/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - Disable the Guest WLAN on WLC1 and check which laptop loses its association. Enable it again and check that the laptop reconnects.

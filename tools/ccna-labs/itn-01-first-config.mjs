@@ -3,7 +3,6 @@ import {ping} from "./lib.mjs";
 export default {
   id: "itn-01-first-config",
   course: "ITN",
-  linkAnswer: false,
   topic: "Basic device configuration",
   covers: ["connectivity-devices"],
   title: "First configuration of a switch and a router",

@@ -136,10 +136,6 @@ You should see: SITE shows MON's time in UTC.
 - If MON receives no logs, check that syslog is running and that Gi0/0 stays up while you cycle Gi0/1.
 - If no NTP query is counted, confirm the query source can reach MON and that NTP is enabled on MON.
 
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/ensa-07-ntp-and-syslog/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - Set the trap level to warnings, cycle Gi0/1 again and compare which new messages reach MON.

@@ -65,7 +65,7 @@ export class Stp {
   }
 
   // ----- timers (a restart or cancel invalidates the pending event) -----
-  _timer(key, dt, fn) { const g = this.gen[key] = (this.gen[key] || 0) + 1; this.net._after(dt, () => { if (this.gen[key] === g) fn(); }, true); }
+  _timer(key, dt, fn) { const g = this.gen[key] = (this.gen[key] || 0) + 1; this.net._after(dt, () => { if (!this.retired && this.gen[key] === g) fn(); }, true); }
   _cancel(key) { this.gen[key] = (this.gen[key] || 0) + 1; }
   _startHello() { this._timer("hello", this.curHello, () => { this._configGeneration(); this._startHello(); }); }
 

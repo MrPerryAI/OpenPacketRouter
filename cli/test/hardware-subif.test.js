@@ -54,7 +54,7 @@ test("a hardware router routes between VLANs on one trunk and its config replays
   assert.match(interfaces, /^GigabitEthernet0\/0\.10 is up$/m);
   assert.match(interfaces, /^GigabitEthernet0\/0\.20 is up$/m);
   assert.match(r.exec("show interfaces gi0/0.10").output, /^GigabitEthernet0\/0\.10 is up\n/);
-  assert.match(pc1.exec("ping 10.0.20.12").output, /1 sent, 1 answered/);
+  assert.match(pc1.exec("ping 10.0.20.12").output, /4 sent, 4 answered/);
 
   const config = r.exec("show running-config").output;
   assert.match(config, /^interface GigabitEthernet0\/0\.10\n encapsulation dot1q 10\n ip address 10\.0\.10\.1 255\.255\.255\.0$/m);
@@ -63,12 +63,12 @@ test("a hardware router routes between VLANs on one trunk and its config replays
   const replay = config.split("\n").filter(line => !/^\s*(!|end$)/.test(line)).map(line => line.trim());
   assert.equal(configure(rebuilt, "R1", replay).exec("show running-config").output, config);
   assert.deepEqual(rebuilt.spec(), b.spec());
-  assert.match(createSession(rebuilt, "PC1", {mode: "priv"}).exec("ping 10.0.20.12").output, /1 sent, 1 answered/);
+  assert.match(createSession(rebuilt, "PC1", {mode: "priv"}).exec("ping 10.0.20.12").output, /4 sent, 4 answered/);
 
   configure(b, "R1", ["no interface g0/0.10"]);
   assert.doesNotMatch(r.exec("show running-config").output, /GigabitEthernet0\/0\.10/);
   assert.doesNotMatch(r.exec("show ip route").output, /10\.0\.10\.0/);
-  assert.match(pc1.exec("ping 10.0.20.12").output, /1 sent, 0 answered/);
+  assert.match(pc1.exec("ping 10.0.20.12").output, /4 sent, 0 answered/);
 });
 
 test("R4 subinterfaces require an existing Ethernet parent and a VLAN from 1 to 4094", () => {

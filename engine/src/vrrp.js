@@ -35,7 +35,7 @@ export class Vrrp {
     this.started = false;
   }
   log(ev, d) { this.node.log(ev, d); }
-  _after(dt, fn) { const tok = {}; this.net._after(dt, () => { if (!tok.off) fn(); }, true); return tok; }
+  _after(dt, fn) { const tok = {}; this.net._after(dt, () => { if (!this.retired && !tok.off) fn(); }, true); return tok; }
   _off(tok) { if (tok) tok.off = true; return null; }
   _iface(g) { return this.node.ifaces[g.iface]; }
   _up(g) { const i = this._iface(g); return !!(i && i.link && i.link.up); }

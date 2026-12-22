@@ -111,10 +111,6 @@ You should see: The PC reaches the server through the virtual gateway.
 - If a router stays in Speak or Listen, wait longer: the election takes about half a minute.
 - If the PC cannot reach the server, check the default gateway on both end devices.
 
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/srwe-17-hsrp/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - Shut down Gi0/0 on R1 and wait for the hold time. Find out which router is active and whether the ping still works.

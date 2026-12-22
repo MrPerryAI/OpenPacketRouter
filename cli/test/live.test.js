@@ -16,9 +16,9 @@ test("NAT translations, ARP and counters accumulate across commands", () => {
   const b = engineBackend(load("nat-lab"));
   const nat = () => at(b, "R").exec("show ip nat translations | json").json.translations.filter(t => !t.static).length;
   assert.equal(nat(), 0);
-  assert.match(run(at(b, "B"), "ping 203.0.113.50"), /1 answered/);
+  assert.match(run(at(b, "B"), "ping 203.0.113.50"), /4 answered/);
   const first = nat(); assert.ok(first > 0, "the ping made a translation");
-  assert.match(run(at(b, "S"), "ping 203.0.113.1"), /1 answered/, "an unrelated ping");
+  assert.match(run(at(b, "S"), "ping 203.0.113.1"), /4 answered/, "an unrelated ping");
   assert.equal(nat(), first, "the translation is still there");
   const stats = at(b, "R").exec("show ip nat statistics | json").json;
   assert.ok(stats.hits >= 1);
@@ -63,7 +63,7 @@ test("a host that adds a device keeps the network running: what it learned stays
 test("shutdown on an SVI stops routing, shows in the config, and survives write and reload", () => {
   const b = engineBackend(load("l3-switch"));
   const ping = (d, ip) => run(at(b, d), `ping ${ip}`);
-  assert.match(ping("A", "10.0.20.12"), /1 answered/);
+  assert.match(ping("A", "10.0.20.12"), /4 answered/);
   const sw = at(b, "SW1", "config");
   ok(sw, "interface vlan20", "shutdown", "end");
   assert.equal(b.spec().nodes.find(n => n.name === "SW1").shutdown[0], "vlan20");
@@ -71,7 +71,7 @@ test("shutdown on an SVI stops routing, shows in the config, and survives write 
   assert.match(run(at(b, "SW1"), "show ip interface brief"), /vlan20\s+10\.0\.20\.1\/24\s+manual\s+down\s+down/);
   ok(at(b, "SW1"), "write");
   ok(at(b, "SW1", "config"), "interface vlan20", "no shutdown", "end");
-  assert.match(ping("A", "10.0.20.12"), /1 answered/, "no shutdown brings it back");
+  assert.match(ping("A", "10.0.20.12"), /4 answered/, "no shutdown brings it back");
   reload(at(b, "SW1"));
   assert.equal(b.spec().nodes.find(n => n.name === "SW1").shutdown[0], "vlan20", "the saved shutdown came back");
   assert.match(ping("A", "10.0.20.12"), /0 answered/);
@@ -88,7 +88,7 @@ test("shutdown on a router interface is an administrative state: separate from t
   assert.match(run(at(b, "R"), "show running-config"), /interface \S+\n[^!]*shutdown/);
   assert.match(run(at(b, "B"), "ping 203.0.113.50"), /0 answered/);
   ok(at(b, "R", "config"), `interface ${out}`, "no shutdown", "end");
-  assert.match(run(at(b, "B"), "ping 203.0.113.50"), /1 answered/);
+  assert.match(run(at(b, "B"), "ping 203.0.113.50"), /4 answered/);
 });
 
 test("router subinterfaces are up when the parent is, and follow its shutdown", () => {

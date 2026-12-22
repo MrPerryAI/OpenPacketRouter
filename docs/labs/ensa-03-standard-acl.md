@@ -100,12 +100,12 @@ You should see: List 10 and HELP-CLIENTS are attached to the two server-facing p
 
 ```text
 Access list 10 (applied out on GigabitEthernet0/1)
-  10  deny host 10.13.1.20 (1 match)
-  20  permit 10.13.1.0 0.0.0.255 (1 match)
+  10  deny host 10.13.1.20 (4 matches)
+  20  permit 10.13.1.0 0.0.0.255 (4 matches)
   (implicit deny: anything else is dropped)
 
 Access list HELP-CLIENTS (applied out on GigabitEthernet0/2)
-  10  permit ip 10.13.1.0/24 any (2 matches)
+  10  permit ip 10.13.1.0/24 any (8 matches)
   (implicit deny: anything else is dropped)
 ```
 
@@ -113,10 +113,6 @@ Access list HELP-CLIENTS (applied out on GigabitEthernet0/2)
 
 - If the guest can reach records, check that the host deny precedes the subnet permit.
 - If the guest loses access to both servers, check that list 10 is outbound on Gi0/1.
-
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/ensa-03-standard-acl/answer.cfg). Compare it with what you typed using `show running-config`.
 
 ## Go further
 

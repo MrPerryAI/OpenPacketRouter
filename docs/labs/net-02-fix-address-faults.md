@@ -119,10 +119,6 @@ You should see: USER answers FILES.
 - If ping to 10.60.1.1 fails, check USER's address and mask before anything on the router.
 - If the router shows Gi0/1 up but the ping to FILES still fails, compare the mask on Gi0/1 with the mask in the plan.
 
-## The fixes
-
-The faults and the fix for every device are in [answer.cfg](../../examples/net-02-fix-address-faults/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - Break one fault again on purpose, then predict which of USER's pings will fail before you run them.

@@ -34,7 +34,7 @@ export class Lldp {
     this.started = false;
   }
   log(ev, d) { this.node.log(ev, d); }
-  _after(dt, fn) { const tok = {}; this.net._after(dt, () => { if (!tok.off) fn(); }, true); return tok; }
+  _after(dt, fn) { const tok = {}; this.net._after(dt, () => { if (!this.retired && !tok.off) fn(); }, true); return tok; }
   _off(tok) { if (tok) tok.off = true; return null; }
   _physical() { return Object.values(this.node.ifaces).filter(i => !i.parent && i.link); }
   _up(i) { return !!(i && i.link && i.link.up); }

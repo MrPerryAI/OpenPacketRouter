@@ -87,7 +87,7 @@ You should see: The binding for 10.34.34.100 belongs to VLAN 34 on the client po
 
 ```text
 MAC address        IP address    Lease left (s)  Type           VLAN  Interface
-02:00:00:00:00:0e  10.34.34.100  3575            dhcp-snooping  34    Fa0/1
+02:00:00:00:00:0e  10.34.34.100  3563            dhcp-snooping  34    Fa0/1
 Total number of bindings: 1
 ```
 
@@ -102,16 +102,12 @@ Dynamic ARP inspection is on for VLAN 34. An ARP packet from an untrusted port i
 Rate limit on untrusted ports: 15 packets per second unless set; over it the port is err-disabled (arp-inspection).
 
 VLAN  Forwarded  Dropped
-34    1          3
+34    1          12
 ```
 
 ## If a check fails
 
 - If CLIENT gets no lease, check the server range and DHCP trust on Gi0/1. If the lease exists but the gateway fails, check the gateway port's ARP trust.
-
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/srwe-14-dhcp-snooping/answer.cfg). Compare it with what you typed using `show running-config`.
 
 ## Go further
 

@@ -120,7 +120,7 @@ test("debug ip icmp and debug ip packet show the pings a router handles", () => 
   assert.ok(ip.some(t => /forwarded/.test(t)), "the router forwarded the echo");
 });
 
-test("applySpec on a running network: a config change flaps only what changed, ARP/MAC state and the clock survive, no rebuild", () => {
+test("applySpec on a running network: a static route takes effect in place, ARP/MAC state and the clock survive, no rebuild", () => {
   const spec = load("ospf-p2p"), net = Network.fromSpec(spec);
   net.run(25);
   const host = spec.nodes.find(n => n.kind === "host"), dst = Object.values(spec.nodes.filter(n => n.kind === "host")[1].ifaces)[0].split("/")[0];
@@ -129,7 +129,8 @@ test("applySpec on a running network: a config change flaps only what changed, A
   const next = clone(spec); const r = next.nodes.find(n => n.kind === "router");
   r.routes = [...(r.routes || []), ["192.0.2.0/24", Object.values(r.ifaces)[0].split("/")[0].replace(/\.\d+$/, ".99")]];   // a static route that was not there
   const res = applySpec(net, next);
-  assert.equal(res.ok, true); assert.deepEqual(res.swapped, [r.name]);
+  assert.equal(res.ok, true); assert.deepEqual(res.swapped, []); assert.deepEqual(res.patched, [r.name]);
+  assert.ok(net.node(r.name).routes.some(x => x.cidr === "192.0.2.0/24"));
   assert.equal(net.time, t, "the clock did not restart"); assert.equal(net.node(host.name), same, "an unchanged device is the same object");
   assert.equal(net.node(host.name).arp.size, arp, "ARP cache not flushed");
 });
@@ -203,4 +204,90 @@ test("messages: a router's DHCP server that cannot honour a request says so", ()
   net.run(40);
   const got = bus.history("R");
   assert.ok(got.some(m => m.facility === "DHCPD" && m.severity === 4 && /no address available/.test(m.text)), JSON.stringify(got.map(m => m.line)));
+});
+
+test("independent router edits keep established OSPF neighbors, ARP and timers", () => {
+  const net = Network.fromSpec(load("ospf-p2p"));
+  net.run(25);
+  assert.ok(ping(net, "H1", "10.3.0.10").ok);
+  const r = net.node("R1"), ospf = r.ospf, arp = clone([...r.arp]), time = net.time;
+  const neighbors = ospf.neighbors();
+  assert.equal(neighbors.length, 2);
+  assert.ok(neighbors.every(n => n.state === "Full") && arp.length);
+  function change(settings) {
+    const spec = clone(net.spec);
+    Object.assign(spec.nodes.find(n => n.name === "R1"), settings);
+    assert.deepEqual(applySpec(net, spec).swapped, []);
+    assert.equal(net.node("R1"), r);
+    assert.equal(r.ospf, ospf);
+    assert.deepEqual(ospf.neighbors(), neighbors);
+    assert.deepEqual([...r.arp], arp);
+    assert.equal(net.time, time);
+    assert.equal(r.bootTime, 0);
+  }
+  change({routes: [["192.0.2.0/24", "10.12.0.2"]]});
+  assert.ok(r.routes.some(x => x.cidr === "192.0.2.0/24"));
+  change({descriptions: {eth0:"uplink"}});
+  assert.equal(net.spec.nodes[0].descriptions.eth0, "uplink");
+  change({acl: {lists: {LAN: [{action:"permit"}]}}});
+  assert.equal(r.acl.lists.LAN[0].permit, true);
+  change({nameServer:"10.12.0.2"});
+  assert.equal(r.nameServer, "10.12.0.2");
+  change({routes: []});
+  assert.equal(r.routes.length, 0);
+  change({rip: {networks:["10.0.0.0/8"]}});
+  const rip = r.rip;
+  change({rip: null});
+  assert.equal(r.rip, null);
+  assert.ok(rip.retired);
+  net.run(time + 10);
+  assert.deepEqual(ospf.neighbors(), neighbors);
+});
+
+test("VLAN creation, naming and unused port edits preserve forwarding, discovery and learned addresses", () => {
+  const net = Network.fromSpec({version:1, nodes:[
+    ...["S", "T"].map(name => ({name, kind:"switch", model:"S8", vlanDb:{}, stp:{mode:"pvst"}})),
+    {name:"A", kind:"host", ifaces:{e:"10.0.0.1/24"}}, {name:"B", kind:"host", ifaces:{e:"10.0.0.2/24"}}
+  ], links:[["S:FastEthernet0/1","T:FastEthernet0/1"], ["A:e","S:FastEthernet0/2"], ["B:e","T:FastEthernet0/2"]]});
+  net.run(70);
+  assert.ok(ping(net,"A","10.0.0.2").ok);
+  const s = net.node("S"), tree = s.stp.inst.get(1), neighbors = s.cdp.neighbors(), mac = [...s.table], time = net.time;
+  assert.ok(mac.length && neighbors.length);
+  for (const settings of [{vlanDb:{99:{}}}, {vlanDb:{99:{name:"Office"}}},
+    {stp:{mode:"pvst", edge:{"FastEthernet0/4":true}}}, {vlans:{"FastEthernet0/5":{access:99}}}]) {
+    const spec = clone(net.spec);
+    Object.assign(spec.nodes[0], settings);
+    assert.deepEqual(applySpec(net, spec).swapped, []);
+    assert.equal(net.node("S"), s);
+    assert.equal(s.stp.inst.get(1), tree);
+    assert.equal(s.stp.stateOf("FastEthernet0/1",1), "forwarding");
+    assert.deepEqual(s.cdp.neighbors(), neighbors);
+    assert.deepEqual([...s.table], mac);
+    assert.equal(net.time, time);
+    assert.equal(s.bootTime, 0);
+    assert.ok(s.vlanActive(99));
+  }
+  assert.equal(s.vlanDb.name(99), "Office");
+  assert.equal(s.stp.edgeOf["FastEthernet0/4"], true);
+  assert.equal(s.vcfg("FastEthernet0/5").pvid, 99);
+  assert.ok(ping(net,"A","10.0.0.2").ok);
+});
+
+test("legacy VLAN labels leave the running tree and learned addresses alone", () => {
+  const net = Network.fromSpec({version:1, nodes:[{kind:"switch", name:"S", stp:{}},
+    {kind:"host", name:"A", ifaces:{e:"10.0.0.1/24"}}, {kind:"host", name:"B", ifaces:{e:"10.0.0.2/24"}}],
+    links:[["S:p","A:e"], ["S:q","B:e"]]});
+  net.run(40);
+  assert.ok(ping(net, "A", "10.0.0.2").ok);
+  const tree = net.node("S").stp, mac = [...net.node("S").table];
+  assert.ok(mac.length);
+  for (const labels of [{vlanIds:[99]}, {vlanNames:{99:"Office"}}]) {
+    const next = clone(net.spec);
+    delete next.nodes[0].vlanIds;
+    Object.assign(next.nodes[0], labels);
+    assert.deepEqual(applySpec(net, next).swapped, []);
+    assert.equal(net.node("S").stp, tree);
+    assert.deepEqual([...net.node("S").table], mac);
+    assert.equal(net.spec.nodes[0].vlanNames?.[99], labels.vlanNames?.[99]);
+  }
 });

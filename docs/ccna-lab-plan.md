@@ -6,6 +6,10 @@ Every lab names the tasks it teaches in `covers: [slug, …]` (one to four slugs
 
 Rules for a lab: the start network is cabled and has no configuration (except in a troubleshooting lab, which starts with the faults); the guide names the work, and the answer holds the commands; every check in the guide is a command whose result the test verifies; no text is copied from vendor course material.
 
+## Teacher materials
+
+Each generated lab keeps its solution in `examples/<lab-id>/answer.cfg`. Give students the start project and guide. Keep the solution for checking work.
+
 ## Done
 
 | Course | Topic | Lab |

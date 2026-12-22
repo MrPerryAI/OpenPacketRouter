@@ -4,7 +4,7 @@
 import {describeRadius} from "../../engine/src/radius.js";
 import {decodeApJoin, apJoinLabel} from "../../engine/src/ap-join.js";
 import {decodeTftp} from "../../engine/src/tftp.js";
-import {dhcp6MessageName, frameKind} from "./sim.js";
+import {dhcp6MessageName, frameKind, frameJsonValue, ospf6Name} from "./sim.js";
 import {kindName} from "./constants.js";
 
 const TCP_FLAGS = {S: "SYN", SA: "SYN+ACK", A: "ACK", PA: "PSH+ACK", FA: "FIN+ACK", R: "RST", RA: "RST+ACK"};
@@ -15,7 +15,7 @@ const ETHERTYPE = {ipv4: "0x0800 (IPv4)", ipv6: "0x86DD (IPv6)", arp: "0x0806 (A
 
 const prim = v => v === null || ["string", "number", "boolean"].includes(typeof v);
 const fmt = v => Array.isArray(v) ? (v.every(prim) ? v.join(" / ") : v.map(x => prim(x) ? String(x) : flatText(x)).join("; ")) : String(v);
-const flatText = o => Object.entries(o).map(([k, v]) => `${k} ${prim(v) ? v : Array.isArray(v) && v.every(prim) ? v.join("/") : JSON.stringify(v)}`).join(", ");
+const flatText = o => Object.entries(o).map(([k, v]) => `${k} ${prim(v) ? v : Array.isArray(v) && v.every(prim) ? v.join("/") : JSON.stringify(v, frameJsonValue)}`).join(", ");
 
 /** [label, value] rows for every field of an object (nested objects get dotted names; arrays of objects one row per entry). */
 export function rowsOf(o, skip = [], prefix = "") {
@@ -78,7 +78,8 @@ export function decodeStep(st, spec) {
     const kind = frameKind(f), name = kindName(kind);
     // OSPF and VRRP are not applications on TCP/UDP: they ride directly in the IP payload (IP protocol 89 and 112), so the card is layer 3.
     if (ip.eigrp) out.push({layer: 3, id: "ippay", title: `Layer 3 · EIGRP ${ip.eigrp.op || ""}, carried directly in IP`.replace(/ ,/, ","), rows: [["Carried in", "IP protocol 88 (no TCP or UDP)"], ...rowsOf(ip.eigrp, ["entries"])]});
-    if (ip.ospf) out.push({layer: 3, id: "ippay", title: `Layer 3 · OSPF ${ip.ospf.type || ""}, carried directly in IP`.replace(/ ,/, ","), rows: [["Carried in", "IP protocol 89 (no TCP or UDP)"], ...rowsOf(ip.ospf)]});
+    if (ip.ospf6) out.push({layer: 3, id: "ippay", title: `Layer 3 · OSPFv3 ${ospf6Name(ip.ospf6)}`, rows: [["Carried in", "IPv6 next header 89"], ...rowsOf(ip.ospf6)]});
+    else if (ip.ospf) out.push({layer: 3, id: "ippay", title: `Layer 3 · OSPF ${ip.ospf.type || ""}, carried directly in IP`.replace(/ ,/, ","), rows: [["Carried in", "IP protocol 89 (no TCP or UDP)"], ...rowsOf(ip.ospf)]});
     else if (ip.hsrp) out.push({layer: 3, id: "ippay", title: `Layer 3 · HSRP ${ip.hsrp.op}, UDP port 1985`, rows: [["Carried in", `UDP 1985 to ${ip.dst}, TTL ${ip.ttl}`], ...rowsOf(ip.hsrp)]});
     else if (ip.vrrp) out.push({layer: 3, id: "ippay", title: "Layer 3 · VRRP advertisement, carried directly in IP", rows: [["Carried in", "IP protocol 112 (no TCP or UDP)"], ...rowsOf(ip.vrrp)]});
     else if (ip.udp && ip.udp.payload !== undefined) { const pl = ip.udp.payload;
@@ -111,7 +112,8 @@ export function decodeStep(st, spec) {
       else if (pl && pl.dhcp !== undefined) out.push({layer: 7, id: "l7", title: "Application · DHCP", rows: [["Message type", String(pl.dhcp)], ...rowsOf(pl, ["dhcp"])]});
       else out.push({layer: 7, id: "l7", title: `Application · ${name}`, rows: rowsOf(pl)}); }
     else if (ip.tcp && ip.tcp.data !== undefined) { const d = ip.tcp.data;
-      if (typeof d === "string") { const lines = d.split("\r\n"), http = /^(GET |POST |HEAD |HTTP\/1\.)/.test(d);
+      if (kind === "bgp") out.push({layer: 7, id: "l7", title: `Application · BGP ${d.bgp.type.toUpperCase()}`, rows: rowsOf(d.bgp)});
+      else if (typeof d === "string") { const lines = d.split("\r\n"), http = /^(GET |POST |HEAD |HTTP\/1\.)/.test(d);
         out.push({layer: 7, id: "l7", title: http ? "Application · HTTP" : "Application · data", rows: http ? [[/^HTTP/.test(d) ? "Status line" : "Request line", lines[0]]] : [], text: http ? lines.slice(1).join("\n").trim() : d}); }
       else if (Array.isArray(d)) out.push({layer: 7, id: "l7", title: "Application · SSH teaching payload", rows: [],
         text: d.map(byte => byte.toString(16).padStart(2, "0")).join(" ")});

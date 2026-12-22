@@ -37,6 +37,8 @@ marked "the network running on its own"). The lab's scripted actions start once 
   1,500 frames and may omit them during heavy traffic. The **Inspector** shows, for the frame you selected, what the
   sender and the receiver do at each layer (Ethernet, ARP, IPv4, ICMP, UDP, TCP, DHCP, DNS, spanning tree ...). Protocols that ride directly in the IP
   payload (ICMP, OSPF, VRRP) are shown as layer 3 cards "carried in IP", not as transport or application layers; only TCP and UDP get a layer 4 card.
+  Filter by **OSPFv3** to follow Hello, Database Description, Link State Request, Link State Update and Link State Acknowledgment packets at layer 3.
+  Filter by **BGP** to inspect OPEN, UPDATE, KEEPALIVE and NOTIFICATION messages alongside their TCP headers. TCP handshakes stay under **TCP**.
   Expand **Raw frame (JSON)** to see the recorded fields.
 - The console, the Config tab, the Desktop and the device panel read this one network, so `show` always reflects the current time. Routers and
   switches log events to their console as they happen (`logging console`, `show logging`, `terminal monitor`, `debug ...`).
@@ -62,6 +64,7 @@ Click a device on the map. The **Device** section shows its interfaces and MAC a
 what it runs, a MAC table, spanning tree ports, DHCP leases, RIP/RIPng/OSPF/BGP neighbors and routes, NAT translations, ACL hit
 counts, LACP bundles, LLDP neighbors, VRRP groups and service logs. A firewall (the **FW** model in the router menu, drawn with a firewall icon) shows its zones, the rules between them with how many packets each decided, the connections it remembers and the alerts of its intrusion detector. The tables are those at the frame you are looking at, so step
 forward and watch them change.
+On an OSPFv3 router, check neighbor states and roles, interface costs and the designated and backup routers (DR and BDR). The OSPFv3 routes table lists each IPv6 prefix, cost and next hop.
 
 A PC or server's **Desktop** tab has a **Port Scanner**: it tries a TCP connection to each port of a host you name and lists the ports that are open or filtered (a filtered port gave no answer, as when a firewall drops the connection). The same scan is `portscan HOST [PORTS]` in the Command Prompt and on the device CLI.
 
@@ -71,7 +74,13 @@ A PC or server's **Desktop** tab has a **Port Scanner**: it tries a TCP connecti
 
 Press **C** on a focused device or use its console button, such as **Open console on R1**, in the **Device** panel. To use the CLI inside a device window, select the device, choose **Open device** in its panel, then choose **CLI**. Double-clicking a router or switch opens its device window on that tab.
 
-In both places, press **Ctrl+Space** in the command field or activate **Complete** to complete a command. **Tab** and **Shift+Tab** move focus between the CLI and the rest of Studio, including the Simulation controls. **Escape** inside the console or device window closes it and returns focus to the control that opened it. Type `?` to list commands. Several consoles can be open as tabs.
+In either command field, press **Tab** to finish a unique abbreviation such as `sh` for `show`. If several commands match, the text stays as typed. **Ctrl+Space** and **Complete** also work. Press **Shift+Tab** to leave the field with your text intact, or **Tab** to move forward from an empty field. **Escape** inside the console or device window closes it and returns focus to the control that opened it. Type `?` to list commands. Several consoles can be open as tabs.
+
+A console `ping` sends five requests on a router or switch and four on a PC. Read the last line for the success rate. Use `ping 10.1.0.53 repeat 1` for a single request. Each request appears separately in Simulation.
+
+Use `show version` to see how long the device has been running. Adding a static route, naming a VLAN, editing an access list or changing a port description keeps unrelated neighbors and learned addresses.
+
+Save the project before refreshing or closing the page. Your browser may ask you to confirm leaving with unsaved changes. Saving a device’s startup configuration updates that device inside the project. Use **Save project** to keep the whole network.
 
 Configuration typed in a console changes the network on the map straight away, and `ping` and `traceroute` add their frames to the
 playback.

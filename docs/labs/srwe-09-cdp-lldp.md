@@ -67,8 +67,8 @@ You should see: CDP lists SW1 on EDGE Gi0/0 and WAN on EDGE Gi0/1, with their re
 ```text
 Capability codes: R = router, S = switch, H = host, P = phone
 Device ID  Local interface  Holdtime  Capability  Platform          Port ID
-SW1        Gi0/0            129       S           S8 access switch  GigabitEthernet0/1
-WAN        Gi0/1            129       R           R2 branch router  GigabitEthernet0/0
+SW1        Gi0/0            125       S           S8 access switch  GigabitEthernet0/1
+WAN        Gi0/1            125       R           R2 branch router  GigabitEthernet0/0
 ```
 
 ```console
@@ -97,10 +97,6 @@ GigabitEthernet0/0  EDGE      02:00:00:00:00:02  GigabitEthernet0/1  router     
 ## If a check fails
 
 - If a neighbour is missing, check that the link is up and the protocol is enabled at both ends. Allow a few seconds for an advertisement.
-
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/srwe-09-cdp-lldp/answer.cfg). Compare it with what you typed using `show running-config`.
 
 ## Go further
 

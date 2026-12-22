@@ -750,14 +750,15 @@ export function engineBackend(init, opts = {}) {
   // still without its range, an interface with no address) stay visible until the spec is changed from elsewhere.
   const cache = new Map(), initial = new Map(), clocks = new Map();
   const now = o.now || Date.now;
+  const startedAt = now();
   const keyOf = () => JSON.stringify(spec()) + "|" + [...cut()].sort().join(",");
   const spec = () => hosted ? withFactoryDefaults(o.spec()) : mine;
   const cut = () => o.cut ? new Set(typeof o.cut === "function" ? o.cut() : o.cut) : myCut;   // a Set, or a function returning one
 
   // ---- the live simulation (the standalone CLI's own; a host that owns one passes `network` instead)
   // One Network runs for the life of the backend: traffic, ARP / MAC / NAT tables, counters and the clock accumulate across commands.
-  // A configuration change is not applied when it is typed but when the network is next looked at: the devices whose settings changed
-  // are swapped in place (engine/src/live.js) and run on until their protocols have settled; a device or cable added or removed is applied live as well
+  // A configuration change is not applied when it is typed but when the network is next looked at: independent edits apply in place.
+  // Batch mode allows topology and protocol changes to settle (engine/src/live.js). a device or cable added or removed is applied live as well
   // (engine/src/liveshape.js); only what that cannot do (a device changed kind ...) rebuilds the network, and a note says so (see notes()).
   let net = null, appliedKey = null, pendingSettle = 0, realtime = false;   // realtime: simulated time follows a clock (opr-cli interactive), so a changed device is not fast-forwarded to its settled state
   // Event and debug messages (engine/src/logbus.js): a host that owns a live network passes its bus as `logbus`; otherwise the backend's own bus
@@ -777,7 +778,7 @@ export function engineBackend(init, opts = {}) {
     else {
       const r = applySpec(net, clone(sp), {cut: cut()});
       if (!r.ok) rebuild(r.reason);
-      else if ((r.swapped.length || r.patched.length || r.shaped) && !realtime) pendingSettle = Math.max(pendingSettle, reconvergeTime(sp));
+      else if ((r.swapped.length || r.settle || r.shaped) && !realtime) pendingSettle = Math.max(pendingSettle, reconvergeTime(sp));
     }
     appliedKey = key;
     return settleLive();
@@ -917,6 +918,11 @@ export function engineBackend(init, opts = {}) {
   return {
     name: "engine",
     now,
+    startedAt,
+    uptime(device) {
+      const live = o.network?.();
+      return live ? Math.floor(live.time - live.node(device).bootTime) : null;
+    },
     logbus: bus,
     /** A host that moves simulated time itself (a clock) turns this on: configuration changes are then applied as they are, and the protocols take their real time. */
     setRealtime(on) { realtime = !!on; },

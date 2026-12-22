@@ -82,10 +82,6 @@ You should see: PC2 replies across R1.
 
 - Use the router's address on the near link and the PC's own port name.
 
-## The fixes
-
-The faults and the fix for every device are in [answer.cfg](../../examples/srwe-18-ipv6-link-local/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - Remove the route with the same command prefixed by `no`. Which subnet can PC1 still reach?

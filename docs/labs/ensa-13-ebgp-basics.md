@@ -119,7 +119,3 @@ You should see: The provider test PC reaches the campus PC.
 
 - If the session stays down, check that each router can ping the other router’s transit address. Compare each remote AS with the AS on the other router.
 - If the session comes up but a LAN prefix is missing, check that the advertising router has that exact prefix in its routing table.
-
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/ensa-13-ebgp-basics/answer.cfg). Compare it with what you typed using `show running-config`.

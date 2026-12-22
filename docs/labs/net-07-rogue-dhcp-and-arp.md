@@ -127,10 +127,6 @@ You should see: For VLAN 90 the dropped ARP counter is above zero.
 - If VICTIM still leases from 10.90.9.66, check that snooping is on for VLAN 90 and that only Gi0/1 is trusted, then run `ipconfig /release` and `ipconfig /renew` again.
 - If VICTIM gets no lease, check that Gi0/1 is trusted: without it, the replies from R1 are dropped too.
 
-## The fixes
-
-The faults and the fix for every device are in [answer.cfg](../../examples/net-07-rogue-dhcp-and-arp/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - Move the real router to Fa0/2 and ROGUE to Gi0/1 on SW1 and explain what changes. Which port does snooping now trust?

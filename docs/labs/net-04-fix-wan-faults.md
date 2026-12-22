@@ -135,10 +135,6 @@ Address: 10.70.2.53
 - If the first hop fails, compare `show interfaces s0/1/0` on both routers: the address, the subnet, the encapsulation and the clock rate.
 - If BRPC reaches HQ's serial address but not SRV, HQ probably has no route back to the branch LAN.
 
-## The fixes
-
-The faults and the fix for every device are in [answer.cfg](../../examples/net-04-fix-wan-faults/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - Replace the static routes with OSPF on both routers and repeat the checks.

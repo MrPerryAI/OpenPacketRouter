@@ -35,7 +35,7 @@ test("ping in Simulation mode returns at once; the replies are printed as the ne
   step(net, 40);
   const replies = lines.filter(l => /^Reply from 10\.0\.20\.12: time /.test(l));
   assert.equal(replies.length, 2);
-  assert.equal(lines.at(-1), "ping 10.0.20.12: 2 sent, 2 answered");
+  assert.equal(lines.at(-1), "ping 10.0.20.12: 2 sent, 2 answered (100% success)");
   assert.equal(sent.length, 2);
 });
 
@@ -45,7 +45,7 @@ test("a ping that gets no answer says so when its timeout passes", () => {
   s.exec("ping 10.0.20.250");
   step(net, 400);
   assert.match(lines.find(l => /^No answer|says:/.test(l)) || "", /No answer \(timeout\)|says:/);
-  assert.equal(lines.at(-1), "ping 10.0.20.250: 1 sent, 0 answered");
+  assert.equal(lines.at(-1), "ping 10.0.20.250: 4 sent, 0 answered (0% success)");
 });
 
 test("traceroute in Simulation mode: one hop line per answer, then the verdict", () => {

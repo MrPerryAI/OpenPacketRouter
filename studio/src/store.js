@@ -31,6 +31,12 @@ let state = {hidden: new Set(), sessions: new Map(), console: null, focusTick: 0
   ...simInit()};   // simulation mode: mode, simMs, inspect
 const listeners = new Set();
 export const getState = () => state;
+if (typeof window !== "undefined") window.addEventListener("beforeunload", event => {
+  if (!state.dirty) return;
+  event.preventDefault();
+  event.returnValue = true;
+});
+
 /** `shut` (the cables with a `shutdown` interface at one end) is read from the spec every time the spec changes: shutdown is a saved setting, not an unplugged cable. */
 export function set(patch) { state = {...state, ...patch}; if ("dirty" in patch) reportDirty(state.dirty); if (patch.spec) state.shut = shutdownLinks(state.spec); for (const l of [...listeners]) l(); }
 const subscribe = l => { listeners.add(l); return () => listeners.delete(l); };

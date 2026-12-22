@@ -183,5 +183,5 @@ for (const model of ["S8", "S24", "L3-24"]) test(model + " VLAN 99 comes up only
   assert.match(s.exec("do show ip interface brief").output, /vlan99 .*up +down/i);
   configure("interface " + port, "switchport mode access", "switchport access vlan 99", "end");
   assert.match(s.exec("show ip interface brief").output, /vlan99 .*up +up/i);
-  assert.match(createSession(b, "PC", {mode: "priv"}).exec("ping 10.0.0.2").output, /1 answered/);
+  assert.match(createSession(b, "PC", {mode: "priv"}).exec("ping 10.0.0.2").output, /4 answered/);
 });

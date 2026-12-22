@@ -119,10 +119,6 @@ You should see: Records can reach the other floor.
 
 - If only one department loses connectivity, check its access VLAN and the trunk allowed list at both ends.
 
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/srwe-03-trunks/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - Remove VLAN 30 from the allowed list at both ends, repeat both pings and then restore VLAN 30.

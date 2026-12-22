@@ -145,10 +145,6 @@ You should see: Replies and new requests return to the office.
 - If a trace stops at hop 2, that router has no route back to 10.90.1.0/24. Give it a default route to R1.
 - If DEPOT goes through R2, check the prefix length of the route you gave R3's network.
 
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/net-06-routing-table-and-path/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - Remove the /24 route and trace DEPOT again. The trace bounces between R1 and R2 and never reaches DEPOT. Explain which route sends it to R2 and which route on R2 sends it back.

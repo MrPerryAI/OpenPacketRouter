@@ -48,12 +48,15 @@ export function frameKind(f) {
   if (p.proto === "udp" && typeof p.udp.payload?.radius === "string") return "radius";
   if (p.proto === "udp" && typeof p.udp.payload?.tftp === "string") return "tftp";
   if (p.proto === "udp") { const ports = [p.udp.sport, p.udp.dport]; if (ports.includes(520)) return "rip"; return ports.includes(67) || ports.includes(68) ? "dhcp" : ports.includes(53) ? "dns" : ports.includes(123) ? "ntp" : ports.includes(514) ? "syslog" : "udp"; }
+  if (p.proto === "tcp" && p.tcp.data?.bgp?.type) return "bgp";
   if (p.proto === "tcp" && isHttpPayload(p.tcp.data)) return "http";   // by what the segment carries, not by port 80: a listener may sit on any port, and an echo service on 80 is not HTTP
   return p.proto;
 }
 
 /* === map visuals === the PDU inspector decodes the frame itself: keep a plain copy (the engine reuses and edits frame objects as they travel) */
-export const cloneFrame = f => { try { return JSON.parse(JSON.stringify(f)); } catch { return null; } };
+// IPv6 prefixes in OSPFv3 LSAs contain BigInts. Preserve all digits in recorded frames.
+export const frameJsonValue = (_, value) => typeof value === "bigint" ? String(value) : value;
+export const cloneFrame = f => { try { return JSON.parse(JSON.stringify(f, frameJsonValue)); } catch { return null; } };
 
 /** frameKind, plus: later data segments of a connection that has carried an HTTP request or response are HTTP too (a long page spans segments). */
 export function httpAware(f, conns) {
@@ -61,6 +64,26 @@ export function httpAware(f, conns) {
   if (f.type !== "ipv4" || !f.ip || f.ip.proto !== "tcp") return k;
   if (k === "http") { conns.add(connKey(f.ip)); return k; }
   return f.ip.tcp.len > 0 && conns.has(connKey(f.ip)) ? "http" : k;
+}
+
+const ospf6Types = {
+  hello: ["Hello", "neighbors", "neighbors"],
+  dd: ["Database Description", "headers", "headers"],
+  lsr: ["Link State Request", "requests", "requests"],
+  lsu: ["Link State Update", "lsas", "LSAs"],
+  ack: ["Link State Acknowledgment", "headers", "headers"],
+};
+
+export function ospf6Name(packet) {
+  return ospf6Types[packet.type]?.[0] || packet.type || "";
+}
+
+function bgpSummary(m) {
+  const name = "BGP " + m.type.toUpperCase();
+  if (m.type === "open") return name + ` AS ${m.as}, router ID ${m.routerId}, hold ${m.hold} s`;
+  if (m.type === "notification") return name + ` code ${m.code}, subcode ${m.sub}`;
+  if (m.type === "update") return name + (m.eor ? " End of RIB" : ` announced ${m.nlri.length}, withdrawn ${m.withdrawn.length}`);
+  return name;
 }
 
 /** One line for a frame, in the engine's trace wording. */
@@ -79,6 +102,12 @@ export function describeFrame(f) {
     const dhcp6 = p.udp?.payload?.dhcp6;
     if (dhcp6) return `DHCPv6 ${dhcp6MessageName(dhcp6.type)} · ${p.src} → ${p.dst}${tag}`;
     if (p.proto === "udp") return `IPv6 ${p.src} → ${p.dst} UDP ${p.udp.sport}→${p.udp.dport}, hop limit ${p.hl}${tag}`;
+    if (p.ospf6) {
+      const o = p.ospf6, [, field, label] = ospf6Types[o.type] || [];
+      const count = o[field] ? `, ${label} ${o[field].length}` : "";
+      return `OSPFv3 ${ospf6Name(o)} from ${o.routerId}, area ${o.area}${count}: ${p.src} → ${p.dst}, hop limit ${p.hl}${tag}`;
+    }
+    if (p.proto !== "icmp6" || i.type == null) return `IPv6 ${p.src} → ${p.dst} ${(p.proto || "unknown").toUpperCase()}${tag}`;
     const what = i.type === 133 ? "router solicitation: is there a router here?" : i.type === 134 ? `router advertisement: prefix ${i.prefix ? i.prefix.cidr : "none"}${i.routerLifetime > 0 ? `, default router for ${i.routerLifetime} s` : ", not a default router"}`
       : i.type === 135 ? `neighbor solicitation: who has ${i.target || "?"}?` : i.type === 136 ? `neighbor advertisement: ${i.target || "?"} is at ${i.tlla || "its MAC"}`
       : i.type === 128 ? "echo request" : i.type === 129 ? "echo reply" : i.type === 1 ? "destination unreachable" : i.type === 3 ? "time exceeded" : `type ${i.type}`;
@@ -98,7 +127,7 @@ export function describeFrame(f) {
   if (frameKind(f) === "radius") return `IPv4 ${p.src} → ${p.dst} RADIUS ${describeRadius(p.udp.payload.radius)?.message ?? "malformed packet"}${tag}`;
   if (frameKind(f) === "tftp") return `IPv4 ${p.src} → ${p.dst} UDP ${p.udp.sport}→${p.udp.dport} ${describeTftp(p.udp.payload.tftp)}, TTL ${p.ttl}${tag}`;
   const http = p.proto === "tcp" && typeof p.tcp.data === "string" && /^(GET |HTTP\/1\.)/.test(p.tcp.data) ? ` (${p.tcp.data.split("\r\n")[0]})` : "";
-  const l4 = p.proto === "icmp" ? `ICMP ${icmpName(p.icmp)}` : p.proto === "tcp" ? `TCP ${p.tcp.sport}→${p.tcp.dport} ${tcpName(p.tcp)}${p.tcp.len ? ` ${p.tcp.len} B` : ""}${p.tcp.win !== undefined ? `, window ${p.tcp.win} B${p.tcp.win === 0 ? " (full: the sender must wait)" : ""}` : ""}${http}`
+  const l4 = p.proto === "icmp" ? `ICMP ${icmpName(p.icmp)}` : p.proto === "tcp" ? `TCP ${p.tcp.sport}→${p.tcp.dport} ${tcpName(p.tcp)}${p.tcp.len ? ` ${p.tcp.len} B` : ""}${p.tcp.win !== undefined ? `, window ${p.tcp.win} B${p.tcp.win === 0 ? " (full: the sender must wait)" : ""}` : ""}${http}${frameKind(f) === "bgp" ? " " + bgpSummary(p.tcp.data.bgp) : ""}`
     : `UDP ${p.udp.sport}→${p.udp.dport}${frameKind(f) === "dhcp" ? " (DHCP)" : frameKind(f) === "dns" ? " (DNS)" : frameKind(f) === "ntp" ? " (NTP)" : frameKind(f) === "syslog" ? " (syslog)" : ""}`;
   return `IPv4 ${p.src} → ${p.dst} ${l4}, TTL ${p.ttl}${tag}`;
 }
@@ -128,7 +157,7 @@ export function convergeTime(spec) {
   let t = (spec.nodes || []).some(n => n.wifi?.ssid) ? 3.5 : 0;
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.stp) t = Math.max(t, 2 * (n.stp.forwardDelay ?? 15) + (n.stp.maxAge ?? 20) + 1);
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.channels) t = Math.max(t, 6);   // LACP bundles the cables about 3 s after the switches start
-  for (const n of spec.nodes || []) { if (n.ospf) t = Math.max(t, 50); if (n.eigrp) t = Math.max(t, 20); if (n.bgp) t = Math.max(t, 30); if (n.rip || n.ripng) t = Math.max(t, 40); if (n.lldp) t = Math.max(t, 3); if (n.cdp || n.model) t = Math.max(t, n.model === "IP-PHONE" ? 7 : 3); if (n.kind === "switch" && (n.model || Object.values(n.vlans || {}).some(c => c.mode && !c.nonegotiate))) t = Math.max(t, 6); }   // adjacencies, first RIP updates, first LLDPDUs
+  for (const n of spec.nodes || []) { if (n.ospf || n.ospf6) t = Math.max(t, 50); if (n.eigrp) t = Math.max(t, 20); if (n.bgp) t = Math.max(t, 30); if (n.rip || n.ripng) t = Math.max(t, 40); if (n.lldp) t = Math.max(t, 3); if (n.cdp || n.model) t = Math.max(t, n.model === "IP-PHONE" ? 7 : 3); if (n.kind === "switch" && (n.model || Object.values(n.vlans || {}).some(c => c.mode && !c.nonegotiate))) t = Math.max(t, 6); }   // adjacencies, first RIP updates, first LLDPDUs
   return t;
 }
 
@@ -169,6 +198,7 @@ export function snapshotDevices(net) {
       if (n.eigrp && n.eigrp.started) out[n.name].eigrp = {asn: n.eigrp.asn, neighbors: n.eigrp.neighbors(), topology: n.eigrp.topology(), interfaces: n.eigrp.interfaces()};
       if (n.bgp && n.bgp.started) out[n.name].bgp = {asn: n.bgp.asn, neighbors: n.bgp.neighbors(), routes: n.bgp.describe()};
       if (n.ospf && n.ospf.started) out[n.name].ospf = {neighbors: n.ospf.neighbors(), interfaces: n.ospf.interfaces(), routes: n.ospf.describe(), areas: n.ospf.areas(), abr: n.ospf.isAbr(), asbr: n.ospf.redist ? n.ospf.redist.length > 0 : false, lsdb: n.ospf.database()};
+      if (n.ospf6?.started) out[n.name].ospf6 = {neighbors: n.ospf6.neighbors(), interfaces: n.ospf6.interfaces(), routes: n.ospf6.describe()};
       const sv = n.services || {};
       if (sv.syslog || sv.ntp) out[n.name].services = {...(sv.syslog ? {syslog: [...(n.syslogLog || [])]} : {}), ...(sv.ntp ? {ntp: {stratum: sv.ntp, queries: (n.ntpLog || []).length}} : {})};
       if (n.vrrp) out[n.name].vrrp = n.vrrp.describe();

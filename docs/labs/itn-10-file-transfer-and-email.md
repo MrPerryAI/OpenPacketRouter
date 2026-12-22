@@ -129,7 +129,3 @@ File received.
 
 - If FTP refuses the password, check the FTP account on SERVER. The mail account is separate.
 - For email, check the recipient address against the mailbox on SERVER, including the domain.
-
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/itn-10-file-transfer-and-email/answer.cfg). Compare it with what you typed using `show running-config`.

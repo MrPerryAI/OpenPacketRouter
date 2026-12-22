@@ -62,6 +62,19 @@ try {
   page.on("pageerror", e => errors.push(String(e)));
   page.on("console", m => { if (m.type() === "error" && !/favicon|404/.test(m.text())) errors.push(m.text()); });
   await page.goto(BASE); await page.waitForFunction(() => document.body.dataset.ready);
+  await page.goto(BASE + "?lab=net-02-fix-address-faults"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  check(labs.every(id => !fs.existsSync(path.join(dist, "examples", id, "answer.cfg"))), "teacher solutions are excluded from Studio");
+  check(await page.evaluate(() => window.dispatchEvent(new Event("beforeunload", {cancelable:true}))), "a clean project can close without a warning");
+  const originalSize = page.viewportSize();
+  for (const height of [768, 650]) {
+    await page.setViewportSize({width:1366, height});
+    check(await page.locator(".map-controls button").evaluateAll(bs => bs.length === 3 && bs.every(b => {
+      const r = b.getBoundingClientRect();
+      return b.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2));
+    })), `map controls clickable at 1366x${height}`);
+  }
+  await page.setViewportSize(originalSize);
+  await page.goto(BASE); await page.waitForFunction(() => document.body.dataset.ready);
   check(await page.evaluate(() => document.body.dataset.ready) === "1", "studio starts");
 
   const indexed = JSON.parse(fs.readFileSync(path.join(root, "examples", "index.json"), "utf8")).labs.map(l => l.id);
@@ -147,11 +160,16 @@ try {
     check(await input.inputValue() === "enable ", `${label}: Ctrl+Space completes the command`);
     await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.type("ena"); await page.keyboard.press("Tab");
-    check(await complete.and(page.locator(":focus")).count() === 1 && await input.inputValue() === "ena",
-      `${label}: Tab moves to Complete and leaves the command intact`);
+    check(await input.inputValue() === "enable ", `${label}: Tab completes a unique command`);
+    await input.fill("s"); await input.press("Tab");
+    check(await input.inputValue() === "s" && await input.evaluate(el => el === document.activeElement), `${label}: ambiguity keeps text and focus`);
+    await input.fill(""); await input.press("Tab");
+    check(await complete.and(page.locator(":focus")).count() === 1, `${label}: Tab leaves an empty command`);
     const buttonColor = await controlContrast(complete);
     check(buttonColor.width >= 24 && buttonColor.height >= 24 && buttonColor.ring && buttonColor.text >= 4.5 && buttonColor.border >= 3 && buttonColor.focus >= 3,
       `${label}: Complete meets target size, text, boundary and focus contrast`, JSON.stringify(buttonColor));
+    await input.fill("ena");
+    await complete.focus();
     await page.keyboard.press("Enter");
     check(await input.inputValue() === "enable " && await complete.and(page.locator(":focus")).count() === 1,
       `${label}: Enter on Complete fills the command without submitting it or moving focus`);
@@ -376,6 +394,8 @@ try {
   check(await page.isVisible("#console") && await page.textContent("#consolePrompt") === "R1>", "the device panel opens the console at R1>");
   const type = async line => { await page.fill("#consoleInput", line); await page.press("#consoleInput", "Enter"); };
   await type("en"); await type("conf t");
+  await page.fill("#consoleInput", "interface e"); await page.press("#consoleInput", "Tab");
+  check(await page.inputValue("#consoleInput") === "interface e", "ambiguous Tab leaves even the common prefix unchanged");
   await page.fill("#consoleInput", "int eth"); await page.press("#consoleInput", "?");
   check(/eth0/.test(await page.textContent("#consoleOut")) && /eth1/.test(await page.textContent("#consoleOut")), "? lists the interfaces");
   await page.fill("#consoleInput", "interface eth1"); await page.press("#consoleInput", "Enter");
@@ -383,13 +403,14 @@ try {
   await page.fill("#consoleInput", "shut"); await page.press("#consoleInput", "Control+Space");
   check(await page.inputValue("#consoleInput") === "shutdown ", "Ctrl+Space completes a word");
   await page.press("#consoleInput", "Enter");
+  check(await page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", {cancelable:true}))), "unsaved console edits warn before leaving");
   await type("do ping 10.1.0.53");   // the network is live: a ping now shows the effect of the shutdown (the earlier results stay as they were)
   const failed = await page.evaluate(() => window.studio.S.sim.actions.map(a => !!a.result.ok));
   const shutState = await page.evaluate(() => ({spec: window.studio.S.spec.nodes.find(n => n.name === "R1").shutdown, cut: window.studio.S.cut.size, shut: window.studio.S.shut.size}));
   check(await page.$$eval("path.cable.admin", l => l.length) === 1 && await page.$$eval("path.cable.cut", l => l.length) === 0 && await page.$$eval("#map .shutmark", l => l.length) === 1 && failed.at(-1) === false && failed[0] === true && shutState.spec?.join() === "eth1" && shutState.cut === 0 && shutState.shut === 1,
     "shutdown is saved in the spec and drawn as shut down (not unplugged), and the ping fails", JSON.stringify({failed, shutState}));
   await type("no shutdown"); await type("end"); await type("ping 10.1.0.53");
-  check(/1 sent, 1 answered/.test(await page.textContent("#consoleOut")) && await page.evaluate(() => window.studio.S.actions.length) === 6,
+  check(/5 sent, 5 answered/.test(await page.textContent("#consoleOut")) && await page.evaluate(() => window.studio.S.actions.length) === 14,
     "ping from the console succeeds and joins the playback");
   await page.press("#consoleInput", "ArrowUp");
   check(await page.inputValue("#consoleInput") === "ping 10.1.0.53", "↑ recalls history");
@@ -2161,7 +2182,7 @@ try {
   check(!(await ls()).busy && /Route to 10\.3\.0\.10: stopped by Ctrl-Shift-6/.test((await ls()).log), "the Stop button aborts a traceroute the same way");
   await page.click("#modeRealtime");
   const rt = await page.evaluate(() => { window.studio.runInConsole("H1", "ping 10.3.0.10"); const log = window.studio.S.sessions.get("H1").log; return log.slice(log.lastIndexOf("ping 10.3.0.10\n")); });
-  check(/Reply from 10\.3\.0\.10: time/.test(rt) && /1 sent, 1 answered/.test(rt), "Realtime: the console ping still runs to completion at once", rt.slice(-160));
+  check(/Reply from 10\.3\.0\.10: time/.test(rt) && /4 sent, 4 answered/.test(rt), "Realtime: the console ping still runs to completion at once", rt.slice(-160));
 
   // a scripted action with a start time: the list says when, the Start times box edits it
   await page.goto(BASE + "?lab=vlans&cold"); await page.waitForFunction(() => document.body.dataset.ready === "1");

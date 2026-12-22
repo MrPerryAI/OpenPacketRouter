@@ -92,13 +92,13 @@ Access list 14 (not applied)
 Access list CLIENT-IN (applied in on GigabitEthernet0/0)
   10  permit tcp 10.14.1.0/24 10.14.2.10:80
   20  permit tcp 10.14.1.10 10.14.2.10:7
-  30  permit icmp 10.14.1.10 10.14.2.10 (1 match)
+  30  permit icmp 10.14.1.10 10.14.2.10 (4 matches)
   40  permit tcp 10.14.1.0/24 10.14.1.1:22
   (implicit deny: anything else is dropped)
 
 Access list CLIENT-OUT (applied out on GigabitEthernet0/0)
   10  permit tcp 10.14.2.10 10.14.1.0/24 established
-  20  permit icmp 10.14.2.10 10.14.1.10 (1 match)
+  20  permit icmp 10.14.2.10 10.14.1.10 (4 matches)
 ...
 ```
 
@@ -129,10 +129,6 @@ You should see: The vty configuration applies list 14 to incoming sessions.
 
 - If HTTP fails for both PCs, check the port 80 permit and the established TCP rule in the reverse direction.
 - If ADMIN cannot open an SSH session, compare the source address in list 14 with the addressing plan and check `show ip ssh`.
-
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/ensa-04-extended-acl/answer.cfg). Compare it with what you typed using `show running-config`.
 
 ## Go further
 

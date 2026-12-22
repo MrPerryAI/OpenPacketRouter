@@ -96,7 +96,7 @@ test("sequence numbers: insert with NN, no NN, resequence; the running config sh
 test("an appended rule after a deletion takes the next free number; show access-lists prints sequence numbers and (N matches)", () => {
   const b = engineBackend(spec()), p = createSession(b, "R", {mode: "priv"});
   assert.match(p.exec("show access-lists FROM-LAN").output, /\n  10  permit udp any 10.2.0.10:53\n  20  /);
-  createSession(b, "A", {mode: "priv"}).exec("ping 10.2.0.10");
+  createSession(b, "A", {mode: "priv"}).exec("ping 10.2.0.10 repeat 1");
   const out = p.exec("show access-lists FROM-LAN").output;
   assert.match(out, /50  permit icmp 10.1.0.0\/24 10.2.0.0\/24 type 8 \(1 match\)/);
   assert.match(out, /10  permit udp .*53\n/, "a rule nothing matched shows no count");
@@ -125,7 +125,7 @@ test("routed ports (no switchport): address, show ip interface brief, route, pin
   assert.match(p.exec("show running-config").output, /interface p1\n no switchport\n ip address 10.0.1.1 255.255.255.0/);
   assert.match(p.exec("show ip interface brief").output, /p1\s+10\.0\.1\.1\/24\s+manual\s+up\s+up/);
   assert.match(p.exec("show ip route").output, /10\.0\.2\.0\/24 on p2/);
-  assert.match(createSession(b, "A", {mode: "priv"}).exec("ping 10.0.2.10").output, /1 answered/);
+  assert.match(createSession(b, "A", {mode: "priv"}).exec("ping 10.0.2.10").output, /4 answered/);
   s.exec("ip access-list DENY-ICMP"); s.exec("deny icmp any any"); s.exec("permit ip any any"); s.exec("exit");
   s.exec("interface p1"); assert.equal(s.exec("ip access-group DENY-ICMP in").output, ""); s.exec("exit");
   assert.match(createSession(b, "A", {mode: "priv"}).exec("ping 10.0.2.10").output, /administratively prohibited|0 answered/);

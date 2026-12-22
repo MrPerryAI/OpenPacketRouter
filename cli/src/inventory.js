@@ -8,12 +8,14 @@ import {models, files as storage} from "./engine-modules.js";
 const SIM_FLASH_BYTES = storage.FLASH_CAPACITY;
 const REGISTER = "0x2102";   // the usual value; changing it (password recovery, boot from ROM) is not modelled
 
-// uptime: the clock starts when the device is first looked at in a session and restarts on reload (markBoot)
+// Hosted simulations use their own clock. Standalone sessions use the backend clock.
 const boots = new WeakMap();
 export const markBoot = (backend, device) => { (boots.get(backend) || boots.set(backend, new Map()).get(backend)).set(device, backend.now ? backend.now() : Date.now()); };
 const uptimeSeconds = (backend, device) => {
+  const live = backend.uptime?.(device);
+  if (live != null) return live;
   const now = backend.now ? backend.now() : Date.now(), map = boots.get(backend) || boots.set(backend, new Map()).get(backend);
-  if (!map.has(device)) map.set(device, now);
+  if (!map.has(device)) map.set(device, backend.startedAt ?? now);
   return Math.max(0, Math.floor((now - map.get(device)) / 1000));
 };
 export function uptimeText(sec) {

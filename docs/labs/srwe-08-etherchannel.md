@@ -97,10 +97,6 @@ You should see: The receiving PC reaches the packing PC through the bundle.
 
 - If a port is missing from the bundle, check the channel group and LACP mode at both ends of that cable.
 
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/srwe-08-etherchannel/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - On RECV, select interface Po1 and set the LACP rate to fast. Confirm the rate and both bundled ports in the summary.

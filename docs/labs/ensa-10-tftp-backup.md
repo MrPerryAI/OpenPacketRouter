@@ -76,10 +76,6 @@ Files in flash:
 - If a copy times out, check that BACKUP runs the TFTP service and that SITE can ping 10.18.1.10.
 - If the server says the file was not found, check the file name: names are case-sensitive.
 
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/ensa-10-tftp-backup/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - Copy the saved startup configuration instead (`copy startup-config tftp://10.18.1.10/startup-confg`) and compare the two files in the TFTP panel.

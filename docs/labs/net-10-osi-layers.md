@@ -152,10 +152,6 @@ readme.txt
 - If the MAC table on SW1 is empty, run the ping first: a switch learns addresses from the frames it sees.
 - If traceroute shows the server as hop 1, the router is missing from the path: check the cabling and the gateway.
 
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/net-10-osi-layers/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - Fill in a table with the rows Application, Transport, Network, Data link and Physical, and write the evidence you found for each next to the command that showed it.

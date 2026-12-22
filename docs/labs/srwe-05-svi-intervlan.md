@@ -91,10 +91,6 @@ You should see: The floor PC can initiate a ping to the design PC.
 
 - If the local SVI answers but the remote PC cannot be reached, check IPv4 routing and the remote PC's gateway.
 
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/srwe-05-svi-intervlan/answer.cfg). Compare it with what you typed using `show running-config`.
-
 ## Go further
 
 - Disable IPv4 routing with `no ip routing`, compare the local and remote pings, and re-enable routing.

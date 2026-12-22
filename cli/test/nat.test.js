@@ -79,7 +79,7 @@ test("dynamic NAT with a pool: ip nat pool, ip nat inside source list ACL pool N
   assert.deepEqual(b.spec().nodes.find(n => n.name === "R").nat.dynamic, [{acl: "LAN", pool: "SMALL"}]);
   const p = createSession(b, "R", {mode: "priv"});
   assert.match(p.exec("show running-config").output, /ip nat pool SMALL 203.0.113.101 203.0.113.102 netmask 255.255.255.0[\s\S]*ip nat inside source list LAN pool SMALL\n/);
-  for (const h of ["B", "W", "A"]) createSession(b, h, {mode: "priv"}).exec("ping 203.0.113.50");
+  for (const h of ["B", "W", "A"]) createSession(b, h, {mode: "priv"}).exec("ping 203.0.113.50 repeat 1");
   const st = p.exec("show ip nat statistics").output;
   assert.match(st, /Pool SMALL: 203.0.113.101 - 203.0.113.102, netmask 255.255.255.0, 2 addresses, 2 in use \(100%\), 1 miss; used by list LAN/);
   const tr = p.exec("show ip nat translations").output;

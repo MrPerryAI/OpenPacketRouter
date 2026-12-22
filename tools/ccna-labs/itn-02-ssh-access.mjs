@@ -3,7 +3,6 @@ import {ping} from "./lib.mjs";
 export default {
   id: "itn-02-ssh-access",
   course: "ITN",
-  linkAnswer: false,
   topic: "Basic device configuration",
   covers: ["remote-management", "device-security", "encryption"],
   title: "Manage a router over SSH",
