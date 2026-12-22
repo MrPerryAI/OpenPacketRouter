@@ -5,7 +5,7 @@ import {TUNNEL, tunnelLines} from "./tunnel.js";
 import {CRYPTO_MAP, cryptoLines} from "./ipsec.js";
 import {wirelessLines} from "./wireless.js";
 import {numberedRuleText} from "./classic.js";
-import {acl as aclMod} from "./engine-modules.js";
+import {acl as aclMod, models} from "./engine-modules.js";
 import * as M from "./model.js";
 import {formatVlanList, prefixToMask} from "./types.js";
 
@@ -259,7 +259,8 @@ export function configLines(model, {kind, ports}) {
   if (nat?.overload?.acl) out.push(`ip nat inside source list ${nat.overload.acl} interface ${nat.overload.interface} overload`, "!");
   out.push(...firewallLines(model));
   const routes = M.staticList(model);
-  for (const r of routes) out.push(`ip route ${r.prefix.split("/")[0]} ${prefixToMask(+r.prefix.split("/")[1])} ${r.interface !== undefined ? r.interface + " " : ""}${r.nextHop}${r.distance !== undefined ? " " + r.distance : ""}`);
+  const l2 = models.isLayer2({kind, model: M.services(model).hardware?.model});   // it refuses `ip route`, so its gateway is written the way it is typed
+  for (const r of routes) out.push(l2 && r.prefix === "0.0.0.0/0" ? `ip default-gateway ${r.nextHop}` : `ip route ${r.prefix.split("/")[0]} ${prefixToMask(+r.prefix.split("/")[1])} ${r.interface !== undefined ? r.interface + " " : ""}${r.nextHop}${r.distance !== undefined ? " " + r.distance : ""}`);
   if (routes.length) out.push("!");
   const routes6 = M.staticList6(model);
   for (const r of routes6) out.push(`ipv6 route ${r.prefix} ${r.interface ? r.interface + " " : ""}${r.nextHop}${r.distance ? " " + r.distance : ""}`);

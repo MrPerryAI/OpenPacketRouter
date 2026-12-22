@@ -54,3 +54,27 @@ test("no switchport on an 802.1X port says to remove the 802.1X settings", () =>
   const out = type(b, "SW", ["configure terminal", "interface GigabitEthernet1/0/1", "switchport mode access", "dot1x pae authenticator", "authentication port-control auto", "no switchport"]);
   assert.match(out.at(-1), /remove its 802\.1X settings/);
 });
+
+test("a layer 2 switch shows its default gateway as a line it accepts, so a saved configuration brings it back", () => {
+  const spec = () => ({version: 1, nodes: [{name: "S", kind: "switch", model: "S24", ifaces: {vlan1: "10.0.0.2/24"}}], links: []});
+  const from = engineBackend(spec()), a = createSession(from, "S", {mode: "priv"});
+  a.exec("configure terminal"); assert.equal(a.exec("ip default-gateway 10.0.0.1").output, ""); a.exec("end");
+  const shown = a.exec("show running-config").output;
+  assert.match(shown, /^ip default-gateway 10\.0\.0\.1$/m);
+  assert.doesNotMatch(shown, /^ip route /m);
+  const to = engineBackend(spec()), b = createSession(to, "S", {mode: "priv"});
+  b.exec("configure terminal");
+  assert.equal(b.exec(shown.split("\n").find(line => /10\.0\.0\.1$/.test(line))).output, "");
+  b.exec("end");
+  assert.equal(b.exec("show running-config").output, shown);
+  // an older project wrote the same thing as a route
+  const old = spec(); old.nodes[0].routes = [["0.0.0.0/0", "10.0.0.1"]];
+  assert.match(createSession(engineBackend(old), "S", {mode: "priv"}).exec("show running-config").output, /^ip default-gateway 10\.0\.0\.1$/m);
+});
+
+test("a practice check for the gateway of a layer 2 switch passes however it is written", () => {
+  for (const line of ["ip default-gateway 10.0.0.1", "ip route 0.0.0.0 0.0.0.0 10.0.0.1"]) for (const model of ["S24", "L3-24", undefined]) {
+    const spec = {version: 1, nodes: [{name: "S", kind: "switch", ...(model ? {model} : {vlans: {p1: {access: 1}}}), ifaces: {vlan1: "10.0.0.2/24"}, gw: "10.0.0.1"}, {name: "PC", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}], links: [["PC:eth0", `S:${model === "S24" ? "FastEthernet0/1" : model ? "GigabitEthernet1/0/1" : "p1"}`]], checks: [{type: "config", text: "S has a gateway", device: "S", line}]};
+    assert.equal(runPracticeChecks(spec, {})[0].status, "done", `${model}: ${line}`);
+  }
+});
