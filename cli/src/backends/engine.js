@@ -585,7 +585,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
 
 // ---------------------------------------------------------------- running the engine for show and ping
 
-function convergeTime(spec) {
+export function convergeTime(spec) {
   let t = (spec.nodes || []).some(n => n.wifi?.ssid) ? 3.5 : 0;
   if ((spec.nodes || []).some(n => n.model === "LAP" && n.controller)) t = Math.max(t, 7);
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.stp) t = Math.max(t, 2 * (n.stp.forwardDelay ?? 15) + (n.stp.maxAge ?? 20) + 1);

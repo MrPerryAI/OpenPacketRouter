@@ -63,6 +63,13 @@ export default {
       ftp user staff srv92
       ftp file prices.txt ${encode("Rate card")}`,
   },
+  practice: [
+    {type: "ping", text: "CARA can reach ANA", from: "CARA", to: "10.92.0.11", hint: "Check the addresses."},
+    {type: "ping", text: "CARA can reach the server", from: "CARA", to: "10.92.0.10", hint: "Check the server's address."},
+    {type: "connect", text: "ANA's PC serves files", from: "CARA", to: "10.92.0.11", port: 21, hint: "A PC can run a file service too."},
+    {type: "connect", text: "The server serves files", from: "BEN", to: "10.92.0.10", port: 21, hint: "Turn the file service on."},
+    {type: "ping", text: "BEN can reach ANA", from: "BEN", to: "10.92.0.11", hint: "Check BEN's address."},
+  ],
   checks: [
     ping("CARA", "10.92.0.11", "CARA reaches ANA."),
     ping("CARA", "10.92.0.10", "CARA reaches the server."),

@@ -24,6 +24,11 @@ export default {
     {title: "Supply the exit", text: "Insert FastEthernet0 before the next hop. Repeat on PC2 using the link-local address of Gi0/1. Check each default in `show ipv6 route`, then from PC1 ping PC2 at 2001:db8:60:2::10."},
   ],
   answer: {PC1: "ipv6 route ::/0 FastEthernet0 fe80::ff:fe00:1", PC2: "ipv6 route ::/0 FastEthernet0 fe80::ff:fe00:2"},
+  practice: [
+    {type: "route", text: "PC1 has an IPv6 default route", device: "PC1", prefix: "::/0", hint: "A link-local next hop needs the name of the exit interface."},
+    {type: "route", text: "PC2 has an IPv6 default route", device: "PC2", prefix: "::/0", hint: "Replies need a way back."},
+    {type: "ping", text: "PC1 can reach PC2", from: "PC1", to: "2001:db8:60:2::10", hint: "Compare each PC's next hop with R1's link-local address on that side."},
+  ],
   checks: [
     {device: "PC1", command: "show ipv6 route", expect: /S\s+::\/0 via fe80::ff:fe00:1, out FastEthernet0/, says: "The default names PC1's exit and R1's address."},
     {device: "PC2", command: "show ipv6 route", expect: /S\s+::\/0 via fe80::ff:fe00:2, out FastEthernet0/, says: "The reply leaves through the second link."},

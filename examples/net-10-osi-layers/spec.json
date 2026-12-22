@@ -37,5 +37,30 @@
    "R1:GigabitEthernet0/1",
    "SRV:GigabitEthernet0"
   ]
+ ],
+ "checks": [
+  {
+   "type": "ping",
+   "text": "PC1 can reach the server",
+   "from": "PC1",
+   "to": "10.93.2.10",
+   "hint": "Work up from the cables: ports, addresses, gateway."
+  },
+  {
+   "type": "lookup",
+   "text": "PC1 can look up files.lab.test",
+   "from": "PC1",
+   "name": "files.lab.test",
+   "server": "10.93.2.10",
+   "hint": "The server needs the DNS service and a record."
+  },
+  {
+   "type": "connect",
+   "text": "PC1 can connect to the file service",
+   "from": "PC1",
+   "to": "10.93.2.10",
+   "port": 21,
+   "hint": "Turn the file service on."
+  }
  ]
 }

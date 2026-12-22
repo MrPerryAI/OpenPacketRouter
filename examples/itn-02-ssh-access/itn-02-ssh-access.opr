@@ -31,6 +31,40 @@
         "ADMIN:FastEthernet0",
         "SW1:FastEthernet0/1"
       ]
+    ],
+    "checks": [
+      {
+        "type": "ping",
+        "text": "ADMIN can reach R1",
+        "from": "ADMIN",
+        "to": "192.168.12.1",
+        "hint": "Both ends need an address in the same network, and the router interface must be on."
+      },
+      {
+        "type": "connect",
+        "text": "R1 accepts SSH connections",
+        "from": "ADMIN",
+        "to": "192.168.12.1",
+        "port": 22,
+        "hint": "SSH needs a domain name, a key pair and remote lines that allow it."
+      },
+      {
+        "type": "connect",
+        "text": "R1 refuses Telnet connections",
+        "from": "ADMIN",
+        "to": "192.168.12.1",
+        "port": 23,
+        "reach": false,
+        "hint": "Choose which protocols the remote lines accept."
+      },
+      {
+        "type": "config",
+        "text": "R1 checks remote logins against its own user list",
+        "device": "R1",
+        "under": "line vty 0 4",
+        "line": "login local",
+        "hint": "Look under the remote lines."
+      }
     ]
   },
   "actions": [],

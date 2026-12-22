@@ -49,6 +49,53 @@
         "LAB2:FastEthernet0",
         "WEST:FastEthernet0/1"
       ]
+    ],
+    "checks": [
+      {
+        "type": "root",
+        "text": "EAST is the root for VLAN 70",
+        "device": "EAST",
+        "vlan": 70,
+        "hint": "Set a priority for that VLAN."
+      },
+      {
+        "type": "root",
+        "text": "WEST is the root for VLAN 80",
+        "device": "WEST",
+        "vlan": 80,
+        "hint": "Set a priority for that VLAN."
+      },
+      {
+        "type": "config",
+        "text": "EAST's PC port starts forwarding at once",
+        "device": "EAST",
+        "under": "interface fa0/1",
+        "line": "spanning-tree portfast",
+        "hint": "This setting is for ports with a single end device."
+      },
+      {
+        "type": "config",
+        "text": "EAST's PC port shuts down if a switch is plugged in",
+        "device": "EAST",
+        "under": "interface fa0/1",
+        "line": "spanning-tree bpdu-guard",
+        "hint": "It guards against spanning tree messages on that port."
+      },
+      {
+        "type": "config",
+        "text": "The tenant switch cannot take over as root",
+        "device": "EAST",
+        "under": "interface fa0/8",
+        "line": "spanning-tree root-guard",
+        "hint": "Protect the port that faces the tenant."
+      },
+      {
+        "type": "ping",
+        "text": "LAB1 can reach LAB2",
+        "from": "LAB1",
+        "to": "10.27.70.12",
+        "hint": "Check the trunk between the two switches."
+      }
     ]
   },
   "actions": [],

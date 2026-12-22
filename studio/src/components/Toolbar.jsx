@@ -3,7 +3,7 @@ import {groupLabs} from "../labGroups.js";
 import {ms} from "../constants.js";
 import {useEffect, useLayoutEffect, useRef, useState} from "react";
 import {useStore, newBlankProject, chooseLab, openSpecFile, openActionsFile, saveSpec, saveYaml, saveActions,
-  shareLink, openProjectFile, openDesktopProject, saveProject, answerReplacement, refreshAutosaves, restoreAutosave, undoDelete, setLabGrouping} from "../store.js";
+  shareLink, openProjectFile, openDesktopProject, saveProject, answerReplacement, refreshAutosaves, restoreAutosave, undoDelete, setLabGrouping, set} from "../store.js";
 
 /** What one broadcast would do on the network as cabled now. */
 function Storm({an}) {
@@ -47,6 +47,7 @@ function ExportMenu() {
       <button id="saveActions" type="button" onClick={() => { saveActions(); close(); }}>Download actions (JSON)</button>
       <FileButton id="specFile" onFile={file => { close(); openSpecFile(file); }}>Open network file…</FileButton>
       <FileButton id="actionsFile" onFile={file => { close(); openActionsFile(file); }}>Open actions file…</FileButton>
+      <button id="editChecks" type="button" onClick={() => { close(); set({editingChecks: true}); }}>Edit checks…</button>
     </div>
   </details>;
 }

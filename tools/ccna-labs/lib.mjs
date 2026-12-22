@@ -52,6 +52,7 @@ export function startSpec(def) {
     // The export adds a blank startupConfig to every device it changed; a device without one boots with the configuration the spec holds.
     base.nodes = done.nodes.map(({startupConfig, ...n}) => n); base.links = done.links;
   }
+  if (def.practice) base.checks = structuredClone(def.practice);   // Studio's "Check my work" and `opr-cli --check` (cli/src/checks.js)
   starts.set(def, base);
   return structuredClone(base);
 }

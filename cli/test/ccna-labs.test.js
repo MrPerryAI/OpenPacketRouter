@@ -7,6 +7,7 @@ import path from "node:path";
 import {execFileSync} from "node:child_process";
 import {ROOT, COURSES, loadDefs, loadTasks, startSpec, freshBackend, applyAnswer, runChecks} from "../../tools/ccna-labs/lib.mjs";
 import {validateSpec} from "../../engine/src/spec.js";
+import {runPracticeChecks} from "../src/checks.js";
 
 const defs = await loadDefs();
 const taskList = loadTasks();
@@ -62,6 +63,34 @@ for (const def of defs) {
     assert.ok(results.some(r => !r.ok), "every check already passes on the unconfigured network");
     if (def.start) assert.ok(results.filter(r => !r.ok).length >= def.faults.length, `${def.faults.length} faults need at least that many failing checks, found ${results.filter(r => !r.ok).length}`);
     assert.ok(results.filter(r => /^ping /.test(r.check.command) && /answered/.test(String(r.check.expect)) && !/\b0 answered/.test(String(r.check.expect))).every(r => !r.ok), "a ping that should work already works before the answer");
+  });
+}
+
+test("the labs that have practice checks write them into their network files", () => {
+  assert.ok(defs.find(d => d.id === "srwe-02-vlans").practice?.length, "srwe-02 has practice checks");
+  for (const d of defs.filter(d => d.practice)) {
+    const spec = JSON.parse(fs.readFileSync(path.join(ROOT, "examples", d.id, "spec.json"), "utf8"));
+    const project = JSON.parse(fs.readFileSync(path.join(ROOT, "examples", d.id, d.id + ".opr"), "utf8"));
+    assert.deepEqual(spec.checks, d.practice, d.id);
+    assert.deepEqual(project.spec.checks, d.practice, d.id);
+  }
+});
+
+const metres = layout => layout && Object.fromEntries(Object.entries(layout).map(([n, p]) => [n, {x: p.x / 4, y: p.y / 4}]));   // lab layouts are in map units
+const show = results => results.map(r => `${r.status}  ${r.text}  ${r.seen}`).join("\n");
+for (const def of defs.filter(d => d.practice)) {
+  test(`${def.id}: practice checks can all run, and not all pass at the start`, () => {
+    const results = runPracticeChecks(startSpec(def), {layout: metres(def.layout)});
+    assert.equal(results.length, def.practice.length);
+    assert.ok(results.every(r => r.status !== "broken" && r.status !== "wait"), show(results));
+    assert.ok(results.some(r => r.status === "no"), show(results));
+    for (const r of results) assert.ok(r.hint, `${r.text}: give a hint`);
+  });
+  test(`${def.id}: every practice check passes after the answer`, () => {
+    const backend = freshBackend(def), {refused} = applyAnswer(def, backend);
+    assert.deepEqual(refused, []);
+    const results = runPracticeChecks(backend.exportSpec(), {layout: metres(def.layout)});
+    assert.ok(results.every(r => r.status === "done"), show(results));
   });
 }
 

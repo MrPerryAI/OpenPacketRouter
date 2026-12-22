@@ -104,6 +104,14 @@ export default {
        ip address 203.0.113.10 255.255.255.0
       ip default-gateway 203.0.113.1`,
   },
+  practice: [
+    {type: "route", text: "R1 has the broad route through R2", device: "R1", prefix: "10.90.0.0/16", via: "10.90.12.2", hint: "It covers every office network."},
+    {type: "route", text: "R1 has the narrower route through R3", device: "R1", prefix: "10.90.4.0/24", via: "10.90.13.2", hint: "The longer prefix wins."},
+    {type: "route", text: "R1 has a default route through R3", device: "R1", prefix: "0.0.0.0/0", via: "10.90.13.2", hint: "It matches anything else."},
+    {type: "ping", text: "OFFICE can reach REGION", from: "OFFICE", to: "10.90.7.10", hint: "Check the route on R1 and the way back on R2."},
+    {type: "ping", text: "OFFICE can reach DEPOT", from: "OFFICE", to: "10.90.4.10", hint: "Check the route on R1 and the way back on R3."},
+    {type: "ping", text: "OFFICE can reach the web server", from: "OFFICE", to: "203.0.113.10", hint: "Check the default route."},
+  ],
   checks: [
     {device: "R1", command: "show ip route", expect: [/S\s+10\.90\.0\.0\/16 via 10\.90\.12\.2/, /S\s+10\.90\.4\.0\/24 via 10\.90\.13\.2/, /S\s+0\.0\.0\.0\/0 via 10\.90\.13\.2/], says: "R1 holds the broad route, the narrow route and the default route."},
     {device: "OFFICE", command: "traceroute 10.90.7.10", expect: [/^\s*2\s+10\.90\.12\.2\b/m, "Destination 10.90.7.10 reached."], says: "REGION is reached through R2: only the /16 route matches."},

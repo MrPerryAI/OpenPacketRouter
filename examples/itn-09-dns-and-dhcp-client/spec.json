@@ -37,5 +37,38 @@
    "PC2:FastEthernet0",
    "SW1:FastEthernet0/2"
   ]
+ ],
+ "checks": [
+  {
+   "type": "address",
+   "text": "PC1 got an address from DHCP",
+   "device": "PC1",
+   "port": "fa0",
+   "dhcp": true,
+   "hint": "The server needs a pool, and the PC has to ask for an address."
+  },
+  {
+   "type": "address",
+   "text": "PC2 got an address from DHCP",
+   "device": "PC2",
+   "port": "fa0",
+   "dhcp": true,
+   "hint": "The PC has to ask for an address."
+  },
+  {
+   "type": "lookup",
+   "text": "PC1 can look up the inventory server by name",
+   "from": "PC1",
+   "name": "inventory.makerspace.example",
+   "address": "192.168.90.53",
+   "hint": "The server needs a DNS record, and the pool hands out the DNS server's address."
+  },
+  {
+   "type": "ping",
+   "text": "PC2 can reach the inventory server by name",
+   "from": "PC2",
+   "to": "inventory.makerspace.example",
+   "hint": "Test the name lookup and the ping separately."
+  }
  ]
 }

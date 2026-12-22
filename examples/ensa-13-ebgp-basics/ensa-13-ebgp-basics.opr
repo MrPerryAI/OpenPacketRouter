@@ -40,6 +40,46 @@
         "ISP:GigabitEthernet0/0",
         "IPC:FastEthernet0"
       ]
+    ],
+    "checks": [
+      {
+        "type": "neighbor",
+        "text": "CAMPUS has a BGP session with ISP",
+        "device": "CAMPUS",
+        "protocol": "bgp",
+        "neighbor": "ISP",
+        "hint": "Each side names the other's address and AS number."
+      },
+      {
+        "type": "route",
+        "text": "CAMPUS learned the provider LAN from BGP",
+        "device": "CAMPUS",
+        "prefix": "10.13.0.0/24",
+        "protocol": "bgp",
+        "hint": "ISP has to announce its network."
+      },
+      {
+        "type": "route",
+        "text": "ISP learned the campus LAN from BGP",
+        "device": "ISP",
+        "prefix": "10.12.0.0/24",
+        "protocol": "bgp",
+        "hint": "CAMPUS has to announce its network."
+      },
+      {
+        "type": "ping",
+        "text": "The campus PC can reach the provider test PC",
+        "from": "CPC",
+        "to": "10.13.0.10",
+        "hint": "Check the PC gateways."
+      },
+      {
+        "type": "ping",
+        "text": "The provider test PC can reach the campus PC",
+        "from": "IPC",
+        "to": "10.12.0.10",
+        "hint": "Check the PC gateways."
+      }
     ]
   },
   "actions": [],

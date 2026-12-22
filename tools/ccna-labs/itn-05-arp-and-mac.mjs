@@ -46,6 +46,11 @@ export default {
       interface fa0
        ip address 192.168.50.13 255.255.255.0`,
   },
+  practice: [
+    {type: "ping", text: "PC1 can reach PC2", from: "PC1", to: "192.168.50.12", hint: "Both PCs need an address from the same network."},
+    {type: "ping", text: "PC1 can reach PC3", from: "PC1", to: "192.168.50.13", hint: "Check PC3's address and mask."},
+    {type: "ping", text: "PC3 can reach PC2", from: "PC3", to: "192.168.50.12", hint: "Check all three masks match."},
+  ],
   checks: [
     ping("PC1", "192.168.50.12", "PC2 answers PC1 on the local LAN."),
     {device: "PC1", command: "show arp", expect: /192\.168\.50\.12\s+([0-9a-f]{2}:){5}[0-9a-f]{2}/i, says: "PC1 has an IPv4-to-MAC mapping for PC2."},

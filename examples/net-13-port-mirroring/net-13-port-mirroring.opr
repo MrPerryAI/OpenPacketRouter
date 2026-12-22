@@ -49,6 +49,44 @@
         "WATCH:FastEthernet0",
         "S1:FastEthernet0/3"
       ]
+    ],
+    "checks": [
+      {
+        "type": "trunk",
+        "text": "S1's uplink is a trunk",
+        "device": "S1",
+        "port": "g0/1",
+        "hint": "Set the port mode on both switches."
+      },
+      {
+        "type": "ping",
+        "text": "EAST can reach WEST",
+        "from": "EAST",
+        "to": "192.0.2.2",
+        "hint": "Check the trunk and the PC addresses."
+      },
+      {
+        "type": "config",
+        "text": "S1 copies EAST's traffic in both directions",
+        "device": "S1",
+        "line": "monitor session 1 source interface FastEthernet0/1 both",
+        "hint": "Name the source port of the session."
+      },
+      {
+        "type": "config",
+        "text": "The copies go to WATCH",
+        "device": "S1",
+        "line": "monitor session 1 destination interface FastEthernet0/3",
+        "hint": "Name the destination port."
+      },
+      {
+        "type": "ping",
+        "text": "WATCH's own frames go nowhere",
+        "from": "WATCH",
+        "to": "192.0.2.1",
+        "reach": false,
+        "hint": "A monitor destination does not forward what it receives."
+      }
     ]
   },
   "actions": [],

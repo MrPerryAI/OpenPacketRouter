@@ -71,6 +71,12 @@ export default {
       interface FastEthernet0
        ip address dhcp`,
   },
+  practice: [
+    {type: "address", text: "DESK got an address from the server on the other network", device: "DESK", port: "fa0", dhcp: true, hint: "Broadcasts stop at a router unless it passes them on."},
+    {type: "address", text: "MAINT got an address", device: "MAINT", port: "fa0", dhcp: true, hint: "The server needs a pool for its own network too."},
+    {type: "ping", text: "DESK can reach its gateway", from: "DESK", to: "10.31.10.1", hint: "Check the DESK pool."},
+    {type: "ping", text: "DESK can reach the server", from: "DESK", to: "10.31.20.10", hint: "The server needs a default gateway to answer."},
+  ],
   checks: [
     {device: "R1", command: "show running-config", expect: /interface GigabitEthernet0\/0\n(?: [^\n]+\n)* ip helper-address 10\.31\.20\.10/, says: "The helper address is on the client-facing interface."},
     ping("DESK", "10.31.10.1", "DESK can reach the gateway it learned by DHCP."),

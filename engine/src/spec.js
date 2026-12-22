@@ -762,7 +762,7 @@ export function validateSpec(spec) {
   if (!isObj(spec)) { err("$", "a spec must be a JSON object"); return {ok: false, errors, warnings}; }
   if (spec.version !== undefined && spec.version !== SPEC_VERSION)
     err("$.version", `unsupported spec version ${JSON.stringify(spec.version)} (this engine reads version ${SPEC_VERSION})`);
-  for (const k of Object.keys(spec)) if (!["version", "name", "about", "nodes", "links", "consoles", "layout"].includes(k)) warn(`$.${k}`, `unknown top-level key "${k}" (ignored)`);
+  for (const k of Object.keys(spec)) if (!["version", "name", "about", "nodes", "links", "consoles", "layout", "checks"].includes(k)) warn(`$.${k}`, `unknown top-level key "${k}" (ignored)`);
   if (spec.layout !== undefined && (!isObj(spec.layout) || Object.values(spec.layout).some(p => !Number.isFinite(p?.x) || !Number.isFinite(p?.y))))
     err("$.layout", "Layout entries need finite x and y coordinates.");
   if (!Array.isArray(spec.nodes)) err("$.nodes", "nodes must be an array");

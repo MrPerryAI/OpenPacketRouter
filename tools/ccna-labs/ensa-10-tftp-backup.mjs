@@ -48,6 +48,11 @@ export default {
        description lab change
       do copy tftp://10.18.1.10/site-confg running-config`,
   },
+  practice: [
+    {type: "ping", text: "SITE can reach the TFTP server", from: "SITE", to: "10.18.1.10", hint: "Check the addresses and that the router port is on."},
+    {type: "file", text: "The server holds a backup of SITE's configuration", device: "BACKUP", name: "site-confg", hint: "Copy the running configuration to the server."},
+    {type: "file", text: "The new image is in SITE's flash", device: "SITE", name: "c2900-update.bin", hint: "Copy it from the server."},
+  ],
   checks: [
     ping("SITE", "10.18.1.10", "SITE can reach the TFTP server."),
     {device: "SITE", command: "show flash:", expect: /c2900-update\.bin/, says: "The image is in SITE's flash."},

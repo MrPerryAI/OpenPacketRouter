@@ -103,5 +103,35 @@
    "SRV:GigabitEthernet0",
    "SW2:FastEthernet0/2"
   ]
+ ],
+ "checks": [
+  {
+   "type": "ping",
+   "text": "COUNTER can reach DESIGN",
+   "from": "COUNTER",
+   "to": "10.61.10.12",
+   "hint": "Follow the VLAN from one port to the other, including the trunk."
+  },
+  {
+   "type": "ping",
+   "text": "COUNTER can reach the server",
+   "from": "COUNTER",
+   "to": "10.61.10.53",
+   "hint": "Check which VLANs the trunk allows."
+  },
+  {
+   "type": "ping",
+   "text": "DESIGN can reach the server",
+   "from": "DESIGN",
+   "to": "10.61.10.53",
+   "hint": "Check the VLAN of DESIGN's port."
+  },
+  {
+   "type": "lookup",
+   "text": "COUNTER can look up printer.shop.test",
+   "from": "COUNTER",
+   "name": "printer.shop.test",
+   "hint": "Check which DNS server COUNTER asks."
+  }
  ]
 }

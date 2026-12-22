@@ -58,6 +58,12 @@ export default {
        ip address 10.25.70.10 255.255.255.0
       ip default-gateway 10.25.70.1`,
   },
+  practice: [
+    {type: "access", text: "DESIGN's port is in VLAN 60", device: "CORE", port: "g1/0/1", vlan: 60, hint: "Set the access VLAN on the port."},
+    {type: "access", text: "FLOOR's port is in VLAN 70", device: "CORE", port: "g1/0/2", vlan: 70, hint: "Set the access VLAN on the port."},
+    {type: "ping", text: "DESIGN can reach its gateway", from: "DESIGN", to: "10.25.60.1", hint: "The switch needs an address on the VLAN interface."},
+    {type: "ping", text: "DESIGN can reach FLOOR", from: "DESIGN", to: "10.25.70.10", hint: "A switch routes between VLANs only when routing is turned on."},
+  ],
   checks: [
     {device: "CORE", command: "show ip route", expect: [/^C\s+10\.25\.60\.0\/24.*vlan60/im, /^C\s+10\.25\.70\.0\/24.*vlan70/im], says: "The switch has connected routes through VLAN 60 and VLAN 70."},
     ping("DESIGN", "10.25.60.1", "The design PC reaches its local SVI."),

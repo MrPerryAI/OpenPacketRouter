@@ -76,6 +76,13 @@ export default {
        ip address 10.40.2.10 255.255.255.0
       ip default-gateway 10.40.2.1`,
   },
+  practice: [
+    {type: "hsrp", text: "R1 is the active router for the desk LAN", device: "R1", state: "active", group: 1, hint: "The higher priority wins, and preempt lets it take the role back."},
+    {type: "hsrp", text: "R2 is waiting as standby for the desk LAN", device: "R2", state: "standby", group: 1, hint: "R2 needs the same group and virtual address."},
+    {type: "hsrp", text: "R1 is the active router for the server LAN", device: "R1", state: "active", group: 2, hint: "Each LAN has its own group."},
+    {type: "ping", text: "DESK can reach the virtual gateway", from: "DESK", to: "10.40.1.1", hint: "Check the group's virtual address."},
+    {type: "ping", text: "DESK can reach the records server", from: "DESK", to: "10.40.2.10", hint: "The server also uses a virtual address as its gateway."},
+  ],
   checks: [
     {device: "R1", command: "show standby brief", wait: 60, expect: [/GigabitEthernet0\/0\s+1\s+110\s+P\s+Active\s+local/, /GigabitEthernet0\/1\s+2\s+110\s+P\s+Active\s+local/], says: "R1 is active in both groups."},
     {device: "R2", command: "show standby brief", expect: [/GigabitEthernet0\/0\s+1\s+100\s+P\s+Standby\s+10\.40\.1\.2\s+local/], says: "R2 is the standby router and R1 is active."},

@@ -79,6 +79,13 @@ export default {
        ip address 10.13.3.10 255.255.255.0
       ip default-gateway 10.13.3.1`,
   },
+  practice: [
+    {type: "ping", text: "The staff PC can reach the records server", from: "STAFF", to: "10.13.2.10", hint: "Check addresses first, then what the access list permits."},
+    {type: "ping", text: "The guest PC cannot reach the records server", from: "GUEST", to: "10.13.2.10", reach: false, hint: "Deny the one host, permit the rest, and apply the list near the server."},
+    {type: "ping", text: "The staff PC can reach the help desk", from: "STAFF", to: "10.13.3.10", hint: "An access list ends with a hidden deny."},
+    {type: "ping", text: "The guest PC can still reach the help desk", from: "GUEST", to: "10.13.3.10", hint: "Permit the whole client network to the help desk."},
+    {type: "config", text: "The port to the records server filters outgoing traffic", device: "R1", under: "interface g0/1", line: "ip access-group 10 out", hint: "A standard list goes close to the destination."},
+  ],
   checks: [
     ping("STAFF", "10.13.2.10", "The staff PC can reach the records server."),
     noPing("GUEST", "10.13.2.10", "The guest PC cannot reach the records server."),

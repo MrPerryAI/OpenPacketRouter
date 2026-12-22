@@ -59,6 +59,8 @@ node cli/bin/opr-cli.mjs examples/ensa-11-dynamic-nat-pool/spec.json DEVICE
 
 ## Check your work
 
+In Studio, **Check my work** tries the main results on a copy of your network and tells you which are not done yet. It does not change your network and nothing is scored.
+
 On a device console (double-click the device, then CLI), run these commands on the devices named. Each result below is what the device prints with the finished configuration.
 
 ```console

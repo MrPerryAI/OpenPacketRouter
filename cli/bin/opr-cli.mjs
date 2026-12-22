@@ -7,6 +7,7 @@
 //   opr-cli SPEC DEVICE --json -c ...           one JSON array: [{command, output, json?}], for scripts
 //   (interactive: the network runs in real time while you type, and the device's event and debug messages appear on the screen;
 //    --speed N runs it N times faster, --no-clock keeps it still between commands, as in -c runs)
+//   opr-cli FILE --check [--json] [--hints]     run the practice checks of a network or project file (exit 0: all done, 1: not yet)
 //   opr-cli SPEC DEVICE --render linux|frr|openwrt   what the device's configuration looks like on that system
 //                                               (--lab-parity with linux: also the settings that make the kernel's
 //                                               frames match the engine's, as the validators use)
@@ -25,19 +26,26 @@ import {linuxCommands} from "../src/backends/linux.js";
 import {frrConfig} from "../src/backends/frr.js";
 import {uciCommands, uciNotRendered, cableNotRendered} from "../src/backends/openwrt.js";
 
-const USAGE = "usage: opr-cli SPEC DEVICE [-c COMMAND]... [--json] [--render linux|frr|openwrt [--lab-parity]] [--speed N] [--no-clock]";
+const USAGE = "usage: opr-cli SPEC DEVICE [-c COMMAND]... [--json] [--render linux|frr|openwrt [--lab-parity]] [--speed N] [--no-clock]\n       opr-cli FILE --check [--json] [--hints]";
 const argv = process.argv.slice(2), cmds = [], pos = [];
-let json = false, render = null, labParity = false, speed = 1, clock = true;
+let check = false, hints = false, json = false, render = null, labParity = false, speed = 1, clock = true;
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a === "-c") cmds.push(argv[++i] ?? "");
   else if (a === "--json") json = true;
+  else if (a === "--check") check = true;
+  else if (a === "--hints") hints = true;
   else if (a === "--render") render = argv[++i];
   else if (a === "--lab-parity") labParity = true;
   else if (a === "--speed") { speed = Number(argv[++i]); if (!(speed > 0)) { console.error("opr-cli: --speed needs a number above 0 (1 is real time)"); process.exit(2); } }
   else if (a === "--no-clock") clock = false;
   else if (a === "-h" || a === "--help") { console.log(USAGE); process.exit(0); }
   else pos.push(a);
+}
+if (check) {
+  if (pos.length !== 1) { console.error(USAGE); process.exit(2); }
+  const {checkFile} = await import("../src/checkfile.js");
+  process.exit(checkFile(pos[0], {json, hints}));
 }
 if (pos.length !== 2) { console.error(USAGE); process.exit(2); }
 const [file, device] = pos;

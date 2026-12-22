@@ -40,6 +40,38 @@
         "R1:GigabitEthernet0/1",
         "DESK:FastEthernet0"
       ]
+    ],
+    "checks": [
+      {
+        "type": "ping",
+        "text": "CLOSET can reach the switch",
+        "from": "CLOSET",
+        "to": "10.21.1.2",
+        "hint": "The switch's address goes on its VLAN 1 interface."
+      },
+      {
+        "type": "ping",
+        "text": "DESK can reach the switch through the router",
+        "from": "DESK",
+        "to": "10.21.1.2",
+        "hint": "The switch needs a default gateway to answer another network."
+      },
+      {
+        "type": "config",
+        "text": "Fa0/1 runs at a fixed speed",
+        "device": "SW1",
+        "under": "interface fa0/1",
+        "line": "speed 100",
+        "hint": "Set it under the interface, on both ends of the link."
+      },
+      {
+        "type": "config",
+        "text": "Fa0/1 runs full duplex",
+        "device": "SW1",
+        "under": "interface fa0/1",
+        "line": "duplex full",
+        "hint": "Set it under the interface."
+      }
     ]
   },
   "actions": [],

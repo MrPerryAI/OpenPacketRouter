@@ -10,6 +10,7 @@ import DevicePanel from "./components/DevicePanel.jsx";
 import Console from "./components/Console.jsx";
 import {Guide, Badge} from "./components/Guide.jsx";
 import {PortPicker, SerialDialog} from "./components/Cables.jsx";
+import {Checks, CheckEditor} from "./components/Checks.jsx";
 
 /** Space, arrows and Home drive playback unless the keystroke belongs to a field, button, device or cable. Escape closes the console. */
 function useShortcuts() {
@@ -54,6 +55,7 @@ export default function App() {
         <Topology />
       </section>
       <aside className="side">
+        <Checks />
         <Badge />
         <Guide />
         <Actions />
@@ -64,5 +66,6 @@ export default function App() {
     <Console />
     <PortPicker />
     <SerialDialog />
+    <CheckEditor />
   </>;
 }

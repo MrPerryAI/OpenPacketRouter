@@ -1,0 +1,207 @@
+// Practice checks: "Check my work" for students, and the editor a teacher writes them in. Checks run on a copy of the network
+// (cli/src/checks.js); they are stored in the project under `checks`. A project without checks shows nothing here.
+import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
+import {useStore, set, setChecks, specJson} from "../store.js";
+import {CHECK_KINDS, MAX_CHECKS, checkProblem, portNames, runPracticeChecksSlowly} from "../../../cli/src/checks.js";
+import {cleanCheck, draftFields, moveCheck} from "../checkEdit.js";
+import {radioLayout} from "../wireless.js";
+
+const STATE = {done: "Done", no: "Not yet", wait: "Settling", broken: "Cannot run"};
+/** Run `checks` on a copy of the network as it is now (unplugged cables included). */
+const tryOnCopy = (S, checks) => runPracticeChecksSlowly({...JSON.parse(specJson()), checks}, {cut: new Set(S.cut), layout: radioLayout(S.pos)});
+
+function Result({result}) {
+  return <>
+    <span className="check-state">{STATE[result.status]}</span>
+    {result.seen && <span className="check-seen">{result.seen}</span>}
+  </>;
+}
+
+export function Checks() {
+  const S = useStore(), list = S.spec?.checks;
+  const [run, setRun] = useState(null), [busy, setBusy] = useState(false);
+  const listText = useMemo(() => JSON.stringify(list), [list]);   // the page redraws with every tick of the clock
+  if (list === undefined || (Array.isArray(list) && !list.length)) return null;
+  // Results belong to the project and the list they were run for.
+  const key = `${S.project} ${listText}`;
+  const current = run?.key === key ? run : null;
+  const changed = current && (current.spec !== S.spec || current.cut !== S.cut);
+  const rows = current?.results ?? (Array.isArray(list) ? list.slice(0, MAX_CHECKS).map((c, i) => ({
+    text: typeof c?.text === "string" && c.text ? c.text.slice(0, 200) : `Check ${i + 1}`, hint: typeof c?.hint === "string" ? c.hint.slice(0, 500) : "",
+  })) : []);
+  const check = async () => {
+    if (busy) return;
+    setBusy(true);
+    const about = {key, spec: S.spec, cut: S.cut};
+    try { setRun({...about, results: await tryOnCopy(S, list)}); }
+    catch { setRun({...about, results: [{text: "Checks", hint: "", status: "broken", seen: "The checks could not be run on this network."}]}); }
+    finally { setBusy(false); }
+  };
+  const message = busy ? "Checking a copy of your network…" : !current ? ""
+    : changed ? "The network has changed since this check."
+      : current.results.every(r => r.status === "done") ? "All done." : "Some are not done yet.";
+  return <section id="checks" aria-labelledby="checksHead">
+    <h2 id="checksHead">Checks</h2>
+    <div className="check-actions">
+      <button id="checkRun" type="button" aria-disabled={busy || undefined} onClick={check}>Check my work</button>
+      <button id="checkEdit" type="button" onClick={() => set({editingChecks: true})}>Edit checks</button>
+    </div>
+    <p className="hint" id="checkStatus" role="status">{message}</p>
+    <ol className={`check-list${changed ? " stale" : ""}`}>{rows.map((r, i) => <li key={`${current ? "r" : "c"}${i}`} data-status={r.status}>
+      <span className="check-text">{r.text}</span>
+      {r.status && <Result result={r} />}
+      {r.hint && <details><summary>Hint</summary><p>{r.hint}</p></details>}
+    </li>)}</ol>
+  </section>;
+}
+
+// ---------------------------------------------------------------- the editor
+
+function Field({field, draft, spec, id, change}) {
+  const value = draft[field.key];
+  const label = field.optional ? `${field.label} (optional)` : field.label;
+  const put = v => change({[field.key]: v});
+  if (field.type === "flag") return <label className="check-flag"><input type="checkbox" checked={value === true} onChange={e => put(e.target.checked)} /> {field.label}</label>;
+  if (field.type === "reach") return <label>{field.label}<select value={value === false ? "no" : "yes"} onChange={e => put(e.target.value === "yes")}>
+    <option value="yes">Must work</option><option value="no">Must fail</option>
+  </select></label>;
+  if (field.type === "choice" || field.type === "device") {
+    const options = field.type === "choice" ? field.options : spec.nodes.map(n => n.name);
+    return <label>{label}<select value={value ?? ""} onChange={e => put(e.target.value)}>
+      {field.type === "device" && <option value="">Choose a device</option>}
+      {value && !options.includes(value) && <option value={value}>{value}</option>}
+      {options.map(o => <option key={o} value={o}>{o || "Any"}</option>)}
+    </select></label>;
+  }
+  const suggestions = field.type === "port" ? portNames(spec, draft.device) : field.key === "to" ? spec.nodes.map(n => n.name) : null;
+  return <label>{label}<input value={value ?? ""} inputMode={field.type === "number" ? "numeric" : undefined} list={suggestions ? `${id}-${field.key}` : undefined} onChange={e => put(e.target.value)} />
+    {suggestions && <datalist id={`${id}-${field.key}`}>{suggestions.map(o => <option key={o} value={o} />)}</datalist>}
+  </label>;
+}
+
+/** The fields of a kind that start with a value: the first choice of a list that needs one. */
+const starting = type => Object.fromEntries((CHECK_KINDS[type]?.fields ?? []).filter(f => f.type === "choice").map(f => [f.key, f.options[0]]));
+let nextId = 0;
+const draftOf = check => ({...draftFields(check), id: ++nextId});
+
+function Editor({S}) {
+  const dialog = useRef(null), focus = useRef(null);
+  const saved = Array.isArray(S.spec.checks) ? S.spec.checks.slice(0, MAX_CHECKS) : [];
+  const [drafts, setDrafts] = useState(() => saved.map(draftOf));
+  const [open, setOpen] = useState(() => new Set());
+  const [results, setResults] = useState({}), [message, setMessage] = useState(""), [busy, setBusy] = useState(false);
+  const [started] = useState(() => JSON.stringify(saved.map(c => cleanCheck(draftFields(c)))));
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    element.showModal();
+    return () => element.close();
+  }, []);
+  useEffect(() => {
+    if (!focus.current) return;
+    for (const selector of focus.current) {
+      const target = dialog.current.querySelector(selector);
+      if (target && !target.disabled) { target.focus(); break; }
+    }
+    focus.current = null;
+  });
+  const close = () => {
+    set({editingChecks: false});
+    requestAnimationFrame(() => document.getElementById("checkEdit")?.focus());
+  };
+  const stored = () => drafts.map(({id, ...d}) => cleanCheck(d));
+  const change = (id, patch) => {
+    setDrafts(list => list.map(d => d.id !== id ? d : patch.type ? {id, type: patch.type, text: d.text, hint: d.hint, ...starting(patch.type)} : {...d, ...patch}));
+    setResults(({[id]: _, ...rest}) => rest);
+    setMessage("");
+  };
+  const add = () => {
+    const draft = draftOf({type: "ping", text: "", hint: ""});
+    setDrafts(list => [...list, draft]);
+    setOpen(o => new Set(o).add(draft.id));
+    focus.current = [`[data-check="${draft.id}"] input`];
+    setMessage("");
+  };
+  const move = (i, by) => {
+    const id = drafts[i].id, at = `[data-check="${id}"]`;
+    setDrafts(list => moveCheck(list, i, by));
+    focus.current = [`${at} [data-move="${by}"]`, `${at} [data-move="${-by}"]`];
+    setMessage(`Moved to place ${i + by + 1} of ${drafts.length}.`);
+  };
+  const remove = i => {
+    const rest = drafts.filter((_, k) => k !== i), next = rest[Math.min(i, rest.length - 1)];
+    setDrafts(rest);
+    focus.current = next ? [`[data-check="${next.id}"] summary`] : ["#checkAdd"];
+    setMessage("Check removed.");
+  };
+  /** The first draft that could not run, opened and named. */
+  const problem = list => {
+    const at = list.findIndex(c => checkProblem(c, S.spec));
+    if (at < 0) return false;
+    setOpen(o => new Set(o).add(drafts[at].id));
+    setMessage(`Check ${at + 1}: ${checkProblem(list[at], S.spec)}`);
+    return true;
+  };
+  const tryAll = async () => {
+    if (busy || !drafts.length) return;
+    setBusy(true); setMessage("Checking a copy of the network…");
+    const ids = drafts.map(d => d.id);
+    try {
+      const list = await tryOnCopy(S, stored());
+      setResults(Object.fromEntries(ids.map((id, i) => [id, list[i]])));
+      const done = list.every(r => r.status === "done");
+      setMessage(done ? "All of them pass on this network now." : "Some do not pass on this network now.");
+    } catch { setMessage("The checks could not be run on this network."); }
+    finally { setBusy(false); }
+  };
+  const save = e => {
+    e.preventDefault();
+    const list = stored();
+    if (problem(list)) return;
+    setChecks(list);
+    close();
+  };
+  return <dialog ref={dialog} className="project-dialog check-editor" aria-labelledby="checkEditorTitle" onKeyDown={e => e.stopPropagation()}
+    onCancel={e => {
+      e.preventDefault();
+      if (JSON.stringify(stored()) === started) close(); else setMessage("Choose Save, or Cancel to discard your changes.");
+    }}>
+    <h2 id="checkEditorTitle">Checks</h2>
+    <form onSubmit={save}>
+      {!drafts.length && <p className="hint">No checks yet.</p>}
+      <ol>{drafts.map((d, i) => <li key={d.id} data-check={d.id}>
+        <details open={open.has(d.id)} onToggle={e => { const now = e.currentTarget.open; setOpen(o => { if (o.has(d.id) === now) return o; const n = new Set(o); if (now) n.add(d.id); else n.delete(d.id); return n; }); }}>
+          <summary>{i + 1}. {d.text || "New check"}</summary>
+          <div className="check-fields">
+            <label>Sentence the student reads<input value={d.text ?? ""} maxLength={200} onChange={e => change(d.id, {text: e.target.value})} /></label>
+            <label>Kind<select value={Object.hasOwn(CHECK_KINDS, d.type) ? d.type : ""} onChange={e => change(d.id, {type: e.target.value})}>
+              {!Object.hasOwn(CHECK_KINDS, d.type) && <option value="">Choose a kind</option>}
+              {Object.entries(CHECK_KINDS).map(([type, k]) => <option key={type} value={type}>{k.label}</option>)}
+            </select></label>
+            {Object.hasOwn(CHECK_KINDS, d.type) && CHECK_KINDS[d.type].fields.map(f => <Field key={`${d.type}-${f.key}`} field={f} draft={d} spec={S.spec} id={`check${d.id}`} change={patch => change(d.id, patch)} />)}
+            <label>Hint (optional)<input value={d.hint ?? ""} maxLength={500} onChange={e => change(d.id, {hint: e.target.value})} /></label>
+          </div>
+        </details>
+        {results[d.id] && <p className="check-tried" data-status={results[d.id].status}><Result result={results[d.id]} /></p>}
+        <div className="check-order">
+          <button type="button" data-move="-1" disabled={i === 0} aria-label={`Move check ${i + 1} up`} onClick={() => move(i, -1)}>Move up</button>
+          <button type="button" data-move="1" disabled={i === drafts.length - 1} aria-label={`Move check ${i + 1} down`} onClick={() => move(i, 1)}>Move down</button>
+          <button type="button" aria-label={`Remove check ${i + 1}`} onClick={() => remove(i)}>Remove</button>
+        </div>
+      </li>)}</ol>
+      <div className="check-foot">
+        <p className="hint" role="status">{message}</p>
+        <button type="button" id="checkAdd" disabled={drafts.length >= MAX_CHECKS} onClick={add}>Add check</button>
+        <button type="button" id="checkTry" disabled={!drafts.length} onClick={tryAll}>Try checks</button>
+        <span className="check-end">
+          <button type="button" id="checkCancel" onClick={close}>Cancel</button>
+          <button type="submit" id="checkSave">Save checks</button>
+        </span>
+      </div>
+    </form>
+  </dialog>;
+}
+
+export function CheckEditor() {
+  const S = useStore();
+  return S.editingChecks && S.spec ? <Editor key={S.project} S={S} /> : null;
+}

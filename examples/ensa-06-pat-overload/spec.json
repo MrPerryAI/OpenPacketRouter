@@ -46,5 +46,28 @@
    "EDGE:GigabitEthernet0/1",
    "ORDERS:GigabitEthernet0"
   ]
+ ],
+ "checks": [
+  {
+   "type": "ping",
+   "text": "PICK can reach the outside server",
+   "from": "PICK",
+   "to": "198.51.100.50",
+   "hint": "The outside server has no route to the private addresses, so they must be translated."
+  },
+  {
+   "type": "ping",
+   "text": "PACK can reach the outside server",
+   "from": "PACK",
+   "to": "198.51.100.50",
+   "hint": "Both PCs must match the list used for translation."
+  },
+  {
+   "type": "config",
+   "text": "Both PCs share the outside interface's address",
+   "device": "EDGE",
+   "line": "ip nat inside source list 16 interface GigabitEthernet0/1 overload",
+   "hint": "Overload lets many inside addresses use one."
+  }
  ]
 }

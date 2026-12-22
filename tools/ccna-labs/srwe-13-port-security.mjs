@@ -60,6 +60,12 @@ export default {
        ip address 10.33.0.12 255.255.255.0
       do ping 10.33.0.10`,
   },
+  practice: [
+    {type: "ping", text: "STOCK can reach the file server", from: "STOCK", to: "10.33.0.10", hint: "The small switch must not send frames of its own towards SW1."},
+    {type: "ping", text: "A second PC on the same port is blocked", from: "EXTRA", to: "10.33.0.10", reach: false, hint: "Allow only one address on the port that faces the small switch."},
+    {type: "port", text: "SW1 shut the port down after the violation", device: "SW1", port: "fa0/8", state: "err-disabled", hint: "The violation mode decides what happens."},
+    {type: "config", text: "SW1 remembers the address it learned", device: "SW1", under: "interface fa0/8", line: "switchport port-security mac-address sticky", hint: "Sticky learning does this."},
+  ],
   checks: [
     {device: "SW1", command: "show port-security", expect: [/^Fa0\/8\s+1\s+1\s+[1-9]\d*\s+shutdown\s+secure-shutdown/m], says: "SW1 reports a shutdown-mode violation on Fa0/8."},
     {device: "SW1", command: "show port-security address", expect: /^1\s+[\da-f:]+\s+sticky\s+Fa0\/8$/im, says: "The secured address on Fa0/8 was learned as sticky."},

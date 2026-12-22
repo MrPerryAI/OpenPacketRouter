@@ -83,6 +83,12 @@ export default {
       exit
       ip default-gateway 192.168.83.1`,
   },
+  practice: [
+    {type: "ping", text: "FIELD can reach its gateway", from: "FIELD", to: "192.168.81.1", hint: "Start at the first hop."},
+    {type: "route", text: "R1 knows the way to the records office", device: "R1", prefix: "192.168.83.0/24", hint: "A router only knows the networks it is connected to until you add a route."},
+    {type: "route", text: "R3 knows the way back to the field office", device: "R3", prefix: "192.168.81.0/24", hint: "Replies need a route too."},
+    {type: "ping", text: "FIELD can reach RECORDS", from: "FIELD", to: "192.168.83.10", hint: "Follow the path one router at a time, in both directions."},
+  ],
   checks: [
     ping("FIELD", "192.168.81.1", "FIELD reaches its first hop."),
     ping("FIELD", "192.168.83.10", "RECORDS replies to FIELD across the routed path."),

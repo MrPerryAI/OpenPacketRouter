@@ -116,6 +116,41 @@ Open **Student guide** beside the map for the lab’s exercises. Use the run but
 
 ![The guide with run buttons](img/studio/6-student-guide.png)
 
+## 6b. Check your work (students)
+
+A lab with practice checks has a **Checks** list at the top of the right side. Choose **Check my work**. Each line then says:
+
+- **Done**: it works.
+- **Not yet**: it does not work yet. The line below says what was seen, such as `No reply from 10.0.2.10`.
+- **Settling**: the network had not finished starting. Check again.
+- **Cannot run**: the check itself has a problem, such as a device that is no longer there. Tell your teacher.
+
+Open **Hint** if you are stuck. Fix something and check again. The checks run on a copy of your network started from your current
+settings, so your own network is not changed, and things it has learned while running (MAC tables, counters, a port shut down by a
+violation) are not part of the copy. This is for practice: nothing is graded or sent anywhere.
+
+## 6c. Practice checks (teachers)
+
+To add checks to your own network, open **Network and actions files** and choose **Edit checks**. A project that already has checks
+also has an **Edit checks** button beside them.
+
+1. **Add check** and write the sentence the student reads, such as "PC1 can reach the file server".
+2. Choose the kind: a ping or connection that must work or must fail, a name lookup, an address, VLAN, trunk, port state, route,
+   neighbor, spanning tree root, HSRP role, stored file or configuration line. Prefer results (a ping) over exact configuration, so
+   that any correct solution passes. A configuration line matches lines that begin with your text, as `show running-config` prints them.
+3. Add a hint if you like, and use **Move up** and **Move down** to order the list.
+4. **Try checks** runs them on the network as it is now. On your finished network they should all pass; on the starting one they should not.
+5. **Save checks**, then **Save project**. The checks are stored in the project file as plain text; students can read them.
+
+The same checks run from a terminal, on a project or network file:
+
+```bash
+node cli/bin/opr-cli.mjs mylab.opr --check          # exit status 0: all done, 1: some not yet, 2: no usable file or no checks
+node cli/bin/opr-cli.mjs mylab.opr --check --hints
+```
+
+Up to 50 checks run. A "must fail" check is not counted as done until the sender has an address and some device holds the target address.
+
 ## 7. Linux comparisons
 
 Above the student guide, **Behaviour checked against real Linux** names the features in the lab that have a comparison.

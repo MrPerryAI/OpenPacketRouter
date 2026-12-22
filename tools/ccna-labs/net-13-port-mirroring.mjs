@@ -32,6 +32,13 @@ export default {
     exit
     monitor session 1 source interface fa0/1 both
     monitor session 1 destination interface fa0/3`, S2: trunk, EAST:address(1), WEST:address(2), WATCH:address(3)},
+  practice: [
+    {type: "trunk", text: "S1's uplink is a trunk", device: "S1", port: "g0/1", hint: "Set the port mode on both switches."},
+    {type: "ping", text: "EAST can reach WEST", from: "EAST", to: "192.0.2.2", hint: "Check the trunk and the PC addresses."},
+    {type: "config", text: "S1 copies EAST's traffic in both directions", device: "S1", line: "monitor session 1 source interface FastEthernet0/1 both", hint: "Name the source port of the session."},
+    {type: "config", text: "The copies go to WATCH", device: "S1", line: "monitor session 1 destination interface FastEthernet0/3", hint: "Name the destination port."},
+    {type: "ping", text: "WATCH's own frames go nowhere", from: "WATCH", to: "192.0.2.1", reach: false, hint: "A monitor destination does not forward what it receives."},
+  ],
   checks: [
     ...["S1","S2"].map(device => ({device, command:"show interfaces trunk", expect:/Gi0\/1 +on +802.1q +trunking +1/, says:"Gi0/1 carries VLAN 1."})),
     {device:"S1", command:"show monitor", expect:/FastEthernet0\/3.*FastEthernet0\/1\(both\)/, says:"The session copies both directions to WATCH."},

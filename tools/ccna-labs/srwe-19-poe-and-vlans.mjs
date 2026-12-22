@@ -100,6 +100,13 @@ export default {
       interface Wlan0
        ip address dhcp`,
   },
+  practice: [
+    {type: "address", text: "The office phone has an address on the voice VLAN", device: "PH1", dhcp: true, hint: "The port needs a voice VLAN and the router a pool for it."},
+    {type: "address", text: "The front desk phone has an address", device: "PH2", dhcp: true, hint: "It needs both power and a voice VLAN."},
+    {type: "config", text: "Fa0/4 never supplies power", device: "SW1", under: "interface fa0/4", line: "power inline never", hint: "There is a power setting for that."},
+    {type: "access", text: "The access point on Fa0/5 is in VLAN 30", device: "SW1", port: "fa0/5", vlan: 30, hint: "Set the access VLAN on the port."},
+    {type: "ping", text: "The meeting room laptop reaches its gateway", from: "LT1", to: "10.6.30.1", hint: "AP4 needs power, a network name and its VLAN."},
+  ],
   checks: [
     {device: "SW1", command: "show power inline", wait: 45, expect: [/Fa0\/4\s+never\s+off/, /Fa0\/5\s+auto\s+on/, /Fa0\/6\s+static\s+on/], says: "Fa0/4 is set to never and is off. The meeting room access point on Fa0/5 is powered, and Fa0/6 is static."},
     {device: "SW1", command: "show power inline fa0/6", expect: [/Fa0\/6\s+static\s+on\s+7\.0\s+IP phone\s+2\s+7\.0/], says: "The front desk phone has its 7 W set aside."},

@@ -61,6 +61,13 @@ export default {
       service tcp-http 80
       service tcp-echo 22`,
   },
+  practice: [
+    {type: "connect", text: "The scanner can reach port 80 of the web server", from: "SCANNER", to: "10.60.2.10", port: 80, hint: "Permit the listed range from outside to the DMZ."},
+    {type: "connect", text: "Port 443 is blocked", from: "SCANNER", to: "10.60.2.10", port: 443, reach: false, hint: "The policy covers only the range in the task."},
+    {type: "ping", text: "Ping to the web server is blocked", from: "SCANNER", to: "10.60.2.10", reach: false, hint: "The policy permits only TCP."},
+    {type: "config", text: "The firewall watches for port scans", device: "FW", line: "ids", hint: "Turn detection on."},
+    {type: "config", text: "The alert comes after 8 ports", device: "FW", line: "ids threshold 8", hint: "Set the threshold."},
+  ],
   checks: [
     {device: "FW", command: "show ids alerts", expect: [/No alerts/, /Detector on: 8 different/], says: "The detector is on and has seen nothing yet."},
     {device: "SCANNER", command: "portscan 10.60.2.10 20-90", expect: [/open\s+22,80/, /closed\s+20-21,23-79,81-90/], says: "Ports 22 and 80 are open and every other port from 20 to 90 is closed.", sample: true},

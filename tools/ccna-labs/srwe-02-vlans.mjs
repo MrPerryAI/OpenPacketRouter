@@ -73,6 +73,13 @@ export default {
       interface FastEthernet0
        ip address 10.22.0.21 255.255.255.0`,
   },
+  practice: [
+    {type: "vlan", text: "WEST has a VLAN 20 named Production", device: "WEST", vlan: 20, name: "Production", hint: "Create the VLAN, then name it."},
+    {type: "vlan", text: "EAST has a VLAN 20 named Production", device: "EAST", vlan: 20, name: "Production", hint: "Each switch keeps its own list of VLANs."},
+    {type: "access", text: "The link between the switches carries VLAN 20", device: "EAST", port: "fa0/8", vlan: 20, hint: "Look at Fa0/8 on both switches."},
+    {type: "ping", text: "CUT can reach PRESS", from: "CUT", to: "10.22.0.12", hint: "Every port on the path has to be in the same VLAN."},
+    {type: "ping", text: "CUT cannot reach the office PC", from: "CUT", to: "10.22.0.21", reach: false, hint: "The office PC belongs to a different VLAN."},
+  ],
   checks: [
     {device: "WEST", command: "show vlan brief", expect: [/^20\s+Production.*Fa0\/1.*Fa0\/8/m, /^30\s+Office.*Fa0\/2/m], says: "Production has Fa0/1 and Fa0/8, and Office has Fa0/2."},
     {device: "EAST", command: "show vlan brief", expect: [/^20\s+Production.*Fa0\/1.*Fa0\/8/m, /^30\s+Office/m], says: "Production has Fa0/1 and Fa0/8, and Office is present."},

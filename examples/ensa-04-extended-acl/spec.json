@@ -46,5 +46,55 @@
    "R1:GigabitEthernet0/1",
    "WEB:GigabitEthernet0"
   ]
+ ],
+ "checks": [
+  {
+   "type": "ping",
+   "text": "ADMIN can ping the web server",
+   "from": "ADMIN",
+   "to": "10.14.2.10",
+   "hint": "Permit ICMP from ADMIN, and let the replies back."
+  },
+  {
+   "type": "ping",
+   "text": "READER cannot ping the web server",
+   "from": "READER",
+   "to": "10.14.2.10",
+   "reach": false,
+   "hint": "Only ADMIN gets an ICMP rule."
+  },
+  {
+   "type": "connect",
+   "text": "READER can open the web page",
+   "from": "READER",
+   "to": "10.14.2.10",
+   "port": 80,
+   "hint": "Permit the web port from the whole client network and the returning traffic."
+  },
+  {
+   "type": "connect",
+   "text": "ADMIN can reach the echo service",
+   "from": "ADMIN",
+   "to": "10.14.2.10",
+   "port": 7,
+   "hint": "Permit this port for ADMIN only."
+  },
+  {
+   "type": "connect",
+   "text": "READER cannot reach the echo service",
+   "from": "READER",
+   "to": "10.14.2.10",
+   "port": 7,
+   "reach": false,
+   "hint": "Only ADMIN gets a rule for this port."
+  },
+  {
+   "type": "config",
+   "text": "Only the listed address may sign in to R1",
+   "device": "R1",
+   "under": "line vty 0 15",
+   "line": "access-class 14 in",
+   "hint": "Apply an access list to the remote lines."
+  }
  ]
 }

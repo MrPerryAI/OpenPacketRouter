@@ -54,6 +54,12 @@ export default {
       interface fa0
        ip address dhcp`,
   },
+  practice: [
+    {type: "address", text: "PC1 got an address from DHCP", device: "PC1", port: "fa0", dhcp: true, hint: "The server needs a pool, and the PC has to ask for an address."},
+    {type: "address", text: "PC2 got an address from DHCP", device: "PC2", port: "fa0", dhcp: true, hint: "The PC has to ask for an address."},
+    {type: "lookup", text: "PC1 can look up the inventory server by name", from: "PC1", name: "inventory.makerspace.example", address: "192.168.90.53", hint: "The server needs a DNS record, and the pool hands out the DNS server's address."},
+    {type: "ping", text: "PC2 can reach the inventory server by name", from: "PC2", to: "inventory.makerspace.example", hint: "Test the name lookup and the ping separately."},
+  ],
   checks: [
     {device: "PC1", command: "ipconfig /all", expect: [/192\.168\.90\.10[0-9]\b/, "255.255.255.0", /DNS[^\n]+192\.168\.90\.53/i], says: "PC1 has an address from the pool, a /24 mask, and 192.168.90.53 as its DNS server."},
     {device: "PC2", command: "ipconfig /all", expect: [/192\.168\.90\.10[0-9]\b/, "255.255.255.0", /DNS[^\n]+192\.168\.90\.53/i], says: "PC2 also has settings from the pool."},

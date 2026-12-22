@@ -61,6 +61,11 @@ export default {
       ftp user lab osi93
       ftp file readme.txt %22Layers%22`,
   },
+  practice: [
+    {type: "ping", text: "PC1 can reach the server", from: "PC1", to: "10.93.2.10", hint: "Work up from the cables: ports, addresses, gateway."},
+    {type: "lookup", text: "PC1 can look up files.lab.test", from: "PC1", name: "files.lab.test", server: "10.93.2.10", hint: "The server needs the DNS service and a record."},
+    {type: "connect", text: "PC1 can connect to the file service", from: "PC1", to: "10.93.2.10", port: 21, hint: "Turn the file service on."},
+  ],
   checks: [
     {device: "SW1", command: "show interfaces status", expect: [/Fa0\/1\s+connected/, /Gi0\/1\s+connected/], says: "Layer 1: both used ports are connected.", sample: false},
     ping("PC1", "10.93.2.10", "Layers 1 to 3 work end to end."),

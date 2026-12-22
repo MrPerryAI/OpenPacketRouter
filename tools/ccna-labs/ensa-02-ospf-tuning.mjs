@@ -97,6 +97,13 @@ export default {
        ip address 203.0.113.9 255.255.255.0
       ip default-gateway 203.0.113.1`,
   },
+  practice: [
+    {type: "neighbor", text: "BR and EDGE are OSPF neighbors", device: "BR", protocol: "ospf", neighbor: "EDGE", hint: "Check the network statements on both routers."},
+    {type: "config", text: "BR sends no OSPF hellos to the PC LAN", device: "BR", under: "router ospf", line: "passive-interface GigabitEthernet0/0", hint: "A passive interface is still advertised."},
+    {type: "config", text: "BR's transit interface has the planned cost", device: "BR", under: "interface g0/1", line: "ip ospf cost 25", hint: "Set it on the interface."},
+    {type: "route", text: "BR learned a default route from EDGE", device: "BR", prefix: "0.0.0.0/0", protocol: "ospf", hint: "EDGE has to have a default route and share it."},
+    {type: "ping", text: "PC can reach the provider test PC", from: "PC", to: "203.0.113.9", hint: "The provider also needs a route back."},
+  ],
   checks: [
     {device: "BR", command: "show ip ospf neighbor", expect: /1\.1\.1\.1\s+Full\s+DR/, says: "EDGE is fully adjacent and is the designated router."},
     {device: "BR", command: "show ip protocols", expect: /Passive interfaces: GigabitEthernet0\/0/, says: "Gi0/0 is listed as passive."},
