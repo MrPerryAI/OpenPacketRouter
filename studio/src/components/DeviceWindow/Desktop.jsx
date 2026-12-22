@@ -179,9 +179,9 @@ function Browser({n}) {
 export default function Desktop({n, S}) {
   const [tool, select] = useState("IP Configuration"), [choice, choose] = useState("");
   const station = !["AP", "LAP"].includes(n.model) && !n.wlan && nodeModelPorts(n).some(p => p.media === "wireless");
-  const cabled = S.spec.links.flatMap(l => l.slice(0, 2)).filter(end => end.startsWith(n.name + ":")).map(end => end.slice(n.name.length + 1));
-  // A port with only IPv6, or none yet on a cabled port, is still one to configure.
-  const names = [...new Set([...Object.keys(n.ifaces || {}), ...Object.keys(n.ifaces6 || {}), ...(n.slaac || []), ...cabled, ...(station ? ["Wlan0"] : [])])], iface = names.includes(choice) ? choice : names[0];
+  // Every port the device has can be given an address: the configured ones first (IPv4 or IPv6), then the model's wired ports and the cabled ones.
+  const wired = [...nodeModelPorts(n).filter(p => p.media !== "wireless").map(p => p.name), ...S.spec.links.flatMap(l => l.slice(0, 2)).filter(end => end.startsWith(n.name + ":")).map(end => end.slice(n.name.length + 1))];
+  const names = [...new Set([...Object.keys(n.ifaces || {}), ...Object.keys(n.ifaces6 || {}), ...(n.slaac || []), ...(n.model === "IP-PHONE" ? [] : wired), ...(station ? ["Wlan0"] : [])])], iface = names.includes(choice) ? choice : names[0];
   const anyHttp = S.spec.nodes.some(d => Object.values(d.services?.tcp || {}).includes("http"));
   const consoleTo = (S.spec.consoles || []).find(c => c[0] === n.name)?.[1], target = consoleTo && S.spec.nodes.find(d => d.name === consoleTo);
   const off = t => t === "Web Browser" && !anyHttp ? "No device in this lab serves HTTP. Start an HTTP listener on a server's Services tab first." : t === "Terminal" && !target ? "Connect a console cable from this device to a router or switch to use the Terminal" : undefined;

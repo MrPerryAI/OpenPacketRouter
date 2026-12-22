@@ -1,0 +1,56 @@
+// Findings of the review of layer 3 switches: saved lab work, practice checks, layer 2 models.
+import test from "node:test";
+import assert from "node:assert/strict";
+import {loadDefs, freshBackend, applyConfig, answerLines} from "../../tools/ccna-labs/lib.mjs";
+import {runPracticeChecks} from "../src/checks.js";
+import {createSession} from "../src/index.js";
+import {engineBackend} from "../src/backends/engine.js";
+import {validateSpec, ping} from "../../engine/src/index.js";
+
+const defs = await loadDefs();
+const answered = (def, answer = def.answer) => {
+  const backend = freshBackend(def);
+  applyConfig(answer, backend);
+  if (def.finish) applyConfig(def.finish, backend);
+  return backend;
+};
+
+test("no lab, saved after its answer, reopens with a warning", () => {
+  const warned = [];
+  for (const def of defs) for (const w of validateSpec(answered(def).exportSpec()).warnings) warned.push(`${def.id}: ${w.message}`);
+  assert.deepEqual(warned, []);
+});
+
+test("srwe-20: tracking the wrong port, or with a decrement too small to hand over, is not done", () => {
+  const def = defs.find(d => d.id === "srwe-20-layer3-switch-gateways");
+  const layout = def.layout && Object.fromEntries(Object.entries(def.layout).map(([n, p]) => [n, {x: p.x / 4, y: p.y / 4}]));
+  for (const [from, to] of [[/track g\S*1\/0\/24/i, "track g1/0/1"], [/ decrement \d+/, ""]]) {
+    const wrong = answerLines(def.answer.D1).map(l => /^standby \d+ track/.test(l) ? l.replace(from, to) : l);
+    assert.ok(wrong.join("\n") !== answerLines(def.answer.D1).join("\n"), `${to}: the answer was changed`);
+    const results = runPracticeChecks(answered(def, {...def.answer, D1: wrong.join("\n")}).exportSpec(), {layout});
+    assert.ok(results.some(r => r.status !== "done"), `"${to || "no decrement"}" passes`);
+  }
+});
+
+const s24 = () => ({version: 1, nodes: [{name: "SW", kind: "switch", model: "S24"}, {name: "A", kind: "host", model: "PC"}, {name: "B", kind: "host", model: "PC"}],
+  links: [["A:FastEthernet0", "SW:FastEthernet0/1"], ["B:FastEthernet0", "SW:FastEthernet0/2"]]});
+const type = (b, device, lines) => { const s = createSession(b, device, {mode: "priv"}); return lines.map(l => s.exec(l).output); };
+
+test("a layer 2 switch refuses routing commands and does not route between its VLAN interfaces", () => {
+  const b = engineBackend(s24());
+  const out = type(b, "SW", ["configure terminal", "ip routing", "ip route 10.9.0.0 255.255.255.0 10.0.10.2", "interface FastEthernet0/3", "no switchport"]);
+  for (const o of [out[1], out[2], out[4]]) assert.match(o, /layer 2 only/);
+  type(b, "SW", ["configure terminal", "vlan 10", "exit", "vlan 20", "exit", "interface FastEthernet0/1", "switchport mode access", "switchport access vlan 10", "exit",
+    "interface FastEthernet0/2", "switchport mode access", "switchport access vlan 20", "exit",
+    "interface vlan 10", "ip address 10.0.10.1 255.255.255.0", "no shutdown", "exit", "interface vlan 20", "ip address 10.0.20.1 255.255.255.0", "no shutdown", "end"]);
+  for (const [pc, net] of [["A", 10], ["B", 20]]) type(b, pc, ["configure terminal", "interface FastEthernet0", `ip address 10.0.${net}.2 255.255.255.0`, "exit", `ip default-gateway 10.0.${net}.1`, "end"]);
+  b.advance(60);
+  assert.match(type(b, "A", ["ping 10.0.10.1"])[0], /[1-9]\d* answered/, "its own address answers");
+  assert.match(type(b, "A", ["ping 10.0.20.2"])[0], /0 answered/);
+});
+
+test("no switchport on an 802.1X port says to remove the 802.1X settings", () => {
+  const b = engineBackend({version: 1, nodes: [{name: "SW", kind: "switch", model: "L3-24"}], links: []});
+  const out = type(b, "SW", ["configure terminal", "interface GigabitEthernet1/0/1", "switchport mode access", "dot1x pae authenticator", "authentication port-control auto", "no switchport"]);
+  assert.match(out.at(-1), /remove its 802\.1X settings/);
+});

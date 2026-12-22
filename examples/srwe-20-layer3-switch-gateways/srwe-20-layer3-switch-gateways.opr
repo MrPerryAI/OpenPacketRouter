@@ -214,8 +214,8 @@
         "text": "D1 tracks its link to R1 for VLAN 10",
         "device": "D1",
         "under": "interface vlan10",
-        "line": "standby 10 track",
-        "hint": "Track Gi1/0/24, so the switch gives the role up when it loses its way out."
+        "line": "standby 10 track GigabitEthernet1/0/24 decrement 20",
+        "hint": "Track Gi1/0/24 with a decrement of 20, so the switch gives the role up when it loses its way out."
       },
       {
         "type": "config",
@@ -232,8 +232,8 @@
         "text": "D1 tracks its link to R1 for VLAN 20",
         "device": "D1",
         "under": "interface vlan20",
-        "line": "standby 20 track",
-        "hint": "Track Gi1/0/24, so the switch gives the role up when it loses its way out."
+        "line": "standby 20 track GigabitEthernet1/0/24 decrement 20",
+        "hint": "Track Gi1/0/24 with a decrement of 20, so the switch gives the role up when it loses its way out."
       },
       {
         "type": "neighbor",
@@ -331,8 +331,8 @@
         "text": "D2 tracks its link to R1 for VLAN 10",
         "device": "D2",
         "under": "interface vlan10",
-        "line": "standby 10 track",
-        "hint": "Track Gi1/0/24, so the switch gives the role up when it loses its way out."
+        "line": "standby 10 track GigabitEthernet1/0/24 decrement 20",
+        "hint": "Track Gi1/0/24 with a decrement of 20, so the switch gives the role up when it loses its way out."
       },
       {
         "type": "config",
@@ -349,8 +349,8 @@
         "text": "D2 tracks its link to R1 for VLAN 20",
         "device": "D2",
         "under": "interface vlan20",
-        "line": "standby 20 track",
-        "hint": "Track Gi1/0/24, so the switch gives the role up when it loses its way out."
+        "line": "standby 20 track GigabitEthernet1/0/24 decrement 20",
+        "hint": "Track Gi1/0/24 with a decrement of 20, so the switch gives the role up when it loses its way out."
       },
       {
         "type": "neighbor",

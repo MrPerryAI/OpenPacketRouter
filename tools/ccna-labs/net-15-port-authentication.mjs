@@ -159,7 +159,7 @@ export default {
     ping("PRINTER", "10.15.10.2", "The printer reaches the switch's address in VLAN 10."),
     noPing("VISITOR", "10.15.10.2", "The visitor's laptop gets no answer."),
     {device: "SW1", unplug: "SRV:GigabitEthernet0", command: "clear authentication sessions interface FastEthernet0/1", expect: "cleared", says: "With the server unplugged, the laptop's port starts over.", sample: false},
-    {device: "SW1", wait: 60, command: "show authentication sessions interface FastEthernet0/1 details", expect: [/Status\s+Authorized/, /critical access/, /VLAN\s+20/], says: "No server answers, so the port gives the laptop critical access in VLAN 20."},
+    {device: "SW1", wait: 60, command: "show authentication sessions interface FastEthernet0/1 details", expect: [/Status\s+Authorized/, /critical access/, /VLAN\s+20/], says: "No server answers, so the port gives the laptop critical access in VLAN 20.", sample: false},
     ping("LAPTOP", "10.15.20.10", "Staff can still work."),
   ],
   troubleshooting: [

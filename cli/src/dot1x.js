@@ -133,6 +133,7 @@ const table = rows => {
   return rows.map(r => r.map((c, i) => String(c).padEnd(w[i])).join("").trimEnd()).join("\n");
 };
 const STATUS = {authorized: "Authorized", unauthorized: "Refused", authenticating: "Running", waiting: "Waiting"};
+const statusOf = s => s.noServer ? "No server" : STATUS[s.status];
 const VIA = {server: "RADIUS server", guest: "guest VLAN", "auth-fail": "auth-fail VLAN", critical: "critical access (no server answered)"};
 const matches = (name, port) => !name || name === port;
 
@@ -142,10 +143,10 @@ export const DOT1X_SHOWS = {
     const guests = (d?.describePorts() ?? []).filter(p => p.guest && matches(name, p.interface));
     if (!sessions.length && !guests.length) return {json: [], text: "No authentication sessions."};
     if (param === "details") return {json: sessions, text: [...sessions.map(s => [`Interface      ${s.interface}`, `MAC address    ${s.mac}`, `User name      ${s.username ?? "-"}`,
-      `Status         ${STATUS[s.status]}`, `Method         ${s.method}`, `Domain         ${s.domain}`, `VLAN           ${s.vlan ?? "-"}`, ...(s.via ? [`Authorized by  ${VIA[s.via]}`] : []), `Session ID     ${s.sessionId}`].join("\n")),
+      `Status         ${statusOf(s)}`, `Method         ${s.method}`, `Domain         ${s.domain}`, `VLAN           ${s.vlan ?? "-"}`, ...(s.via ? [`Authorized by  ${VIA[s.via]}`] : []), `Session ID     ${s.sessionId}`].join("\n")),
       ...guests.map(p => `Interface      ${p.interface}\nStatus         in the guest VLAN ${p.guestVlan} (no 802.1X supplicant)`)].join("\n\n")};
     return {json: sessions, text: table([["Interface", "MAC address", "Method", "Domain", "Status", "VLAN", "User name"],
-      ...sessions.map(s => [s.interface, s.mac, s.method, s.domain, STATUS[s.status], s.vlan ?? "-", s.username ?? "-"]),
+      ...sessions.map(s => [s.interface, s.mac, s.method, s.domain, statusOf(s), s.vlan ?? "-", s.username ?? "-"]),
       ...guests.map(p => [p.interface, "any", "none", "data", "Guest VLAN", p.guestVlan, "-"])])};
   },
   "show.dot1x": (ctx, [name], param) => {
@@ -160,7 +161,7 @@ export const DOT1X_SHOWS = {
       `  Host mode           ${p.hostMode ?? "single-host"}`, `  MAC bypass          ${p.mab ? "on" : "off"}`, `  Re-authentication   ${p.reauth ? `every ${p.reauthPeriod ?? 3600} s` : "off"}`,
       `  Tx period           ${p.txPeriod ?? 30} s`, `  Quiet period        ${p.quiet ?? 60} s`, `  Guest VLAN          ${p.guestVlan ?? "none"}`, `  Auth-fail VLAN      ${p.authFailVlan ?? "none"}`,
       `  Critical VLAN       ${p.criticalVlan ?? "none"}`, ...(p.violations ? [`  Violations          ${p.violations}`] : []),
-      ...(param === "details" ? sessions.filter(s => s.interface === p.interface).map(s => `  Client              ${s.mac}, ${STATUS[s.status].toLowerCase()} (${s.method})`) : [])].join("\n");
+      ...(param === "details" ? sessions.filter(s => s.interface === p.interface).map(s => `  Client              ${s.mac}, ${statusOf(s).toLowerCase()} (${s.method})`) : [])].join("\n");
     return {json, text: [`802.1X on this switch: ${on ? "enabled" : "disabled"}`, ...ports.map(one)].join("\n\n")};
   },
 };

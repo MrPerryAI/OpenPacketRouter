@@ -43,7 +43,7 @@ node cli/bin/opr-cli.mjs examples/net-16-hub-and-switch/spec.json DEVICE
 2. **Listen on the hub.** In Simulation, ping PC2 from PC1 and step through the frames. Each one reaches WATCH too. Click a frame to see why, then run `show interfaces` on WATCH and note how many frames it received.
 3. **Send at the same time.** In Simulation, send a ping from PC1 to WATCH and another from PC2 to WATCH before you step forward. The two frames collide, and each PC waits and sends again. Run `show interfaces` on PC1 and find the collisions and the duplex.
 4. **Use a switch instead.** Delete HUB1. Add an S8 switch and cable PC1 to Fa0/1, PC2 to Fa0/2 and WATCH to Fa0/3. Give the new switch a few seconds to start. Ping PC2 from PC1 again: only broadcasts reach WATCH.
-5. **Compare.** Run `clear counters` on PC1, then send the two pings at the same time again. `show interfaces` on PC1 no longer mentions half duplex or collisions. Say what changed for WATCH and why.
+5. **Compare.** Open the console on PC1, type `enable`, then `clear counters`. Send the two pings at the same time again. `show interfaces` on PC1 no longer mentions half duplex or collisions. Say what changed for WATCH and why.
 
 ## Check your work
 
@@ -63,17 +63,7 @@ WATCH> enable
 WATCH> show interfaces
 ```
 
-You should see: WATCH received the whole conversation between PC1 and PC2, though none of it was meant for it.
-
-```text
-FastEthernet0 is up
-  Speed auto, duplex auto, link rate 10 Mb/s
-  Running at half duplex
-  0 collisions, 0 late collisions, 0 CRC errors, 0 runts
-  MAC address 02:00:00:00:00:03
-  Frames on the cable: 0 sent, 10 received
-  IPv4 address 192.0.2.3/24
-```
+You should see: WATCH received the whole conversation between PC1 and PC2, though none of it was meant for it. Your counts will differ.
 
 In Simulation, send these pings before you step forward, so they start at the same time: PC1 to 192.0.2.3, PC2 to 192.0.2.3.
 
@@ -81,14 +71,4 @@ In Simulation, send these pings before you step forward, so they start at the sa
 PC1> show interfaces
 ```
 
-You should see: PC1 runs at half duplex and has counted at least one collision.
-
-```text
-FastEthernet0 is up
-  Speed auto, duplex auto, link rate 10 Mb/s
-  Running at half duplex
-  1 collisions, 0 late collisions, 0 CRC errors, 0 runts
-  MAC address 02:00:00:00:00:01
-  Frames on the cable: 8 sent, 11 received
-  IPv4 address 192.0.2.1/24
-```
+You should see: PC1 runs at half duplex and has counted at least one collision. Your counts will differ.

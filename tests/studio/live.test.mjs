@@ -202,3 +202,35 @@ test("a scripted action whose `at` is invalid is refused", async () => {
   assert.equal(validateActions([{do: "wait", seconds: 1, at: "soon"}]).ok, false);
   assert.equal(validateActions([{do: "wait", seconds: 1, at: 12.5}]).ok, true);
 });
+
+test("an exception in the simulation stops the run, is reported, and a restart brings it back", () => {
+  const {spec, actions} = lab("routed-lan-dns");
+  const probe = actions.find(a => a.do === "ping");
+  for (const poke of [live => live.advance(5), live => live.stepToNextFrame(), live => live.run(probe)]) {
+    let changes = 0;
+    const live = new Live({manual: true, onChange: () => changes++});
+    live.build(spec, []);
+    live.net.stepEvent = () => { throw new Error("boom"); };
+    live.net.settle = () => { throw new Error("boom"); };
+    const before = changes;
+    try { poke(live); } catch (e) { assert.match(e.message, /stopped/); }
+    assert.equal(live.failed, "boom");
+    assert.equal(live.running, false);
+    assert.ok(changes > before, "the page is told");
+    live.start();
+    assert.equal(live.running, false, "it does not quietly start again");
+    live.build(spec, []);
+    assert.equal(live.failed, null);
+    live.advance(5);
+  }
+  const storm = new Live({manual: true});
+  storm.build(spec, []);
+  storm.net.settle = () => { throw Object.assign(new Error("event limit reached"), {code: "EVENT_LIMIT"}); };
+  assert.throws(() => storm.run(probe), /event limit/);
+  assert.equal(storm.failed, null, "a storm is not a fault in the simulator");
+  const live = new Live({manual: true});
+  live.build(spec, []);
+  live.net.stepEvent = () => { throw new Error("boom"); };
+  live.advance(5);
+  assert.equal(live.failed, "boom");
+});

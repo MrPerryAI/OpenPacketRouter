@@ -118,18 +118,6 @@ SW1> show authentication sessions interface FastEthernet0/1 details
 
 You should see: No server answers, so the port gives the laptop critical access in VLAN 20.
 
-```text
-Interface      FastEthernet0/1
-MAC address    02:00:00:00:00:03
-User name      alice
-Status         Authorized
-Method         dot1x
-Domain         data
-VLAN           20
-Authorized by  critical access (no server answered)
-Session ID     00000004
-```
-
 ```console
 LAPTOP> ping 10.15.20.10
 ```

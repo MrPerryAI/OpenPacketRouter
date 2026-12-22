@@ -11,28 +11,27 @@
 // queue is drained in order while the bucket has tokens for the head frame; otherwise a timer fires when it
 // will. Tokens are kept as time (seconds of transmission at `rate`), capped at burst/rate.
 
-/** Bytes a frame occupies at the qdisc (Ethernet header + payload, no FCS), as Linux counts skb->len. */
-export function frameBytes(f) {
-  if (f.type === "802.11") return f.wifi.bytes.length / 2 + (f.payload ? frameBytes(f.payload) - 14 : 0);
-  if (f.type === "hdlc" || f.type === "ppp") return frameBytes({type: f.proto, ip: f.ip}) - 14 + 6;   // serial framing (a teaching model, network.js): 4 header bytes + the IP packet + 2 FCS, no Ethernet header
-  if (f.type === "arp") return 42;
-  const tag = f.vlan !== undefined ? 4 : 0;
-  // Non-IP protocols. Linux hands the qdisc an skb of Ethernet header + (802.3 LLC for spanning tree) + PDU, no FCS.
-  if (f.type === "bpdu") {   // 14 + 3 LLC + BPDU: config 35, RSTP 36, TCN 4 bytes
-    const b = f.bpdu;
-    return 14 + tag + 3 + (b.tcn ? 4 : b.version === 2 ? 36 : 35);
-  }
-  if (f.type === "lacpdu") return 14 + tag + 110;           // slow-protocols subtype + LACPDU, fixed 110 bytes
-  if (f.type === "lldp") {                                  // TLVs: chassis (MAC) 9, port (MAC) 9, TTL 4, description TLVs, capabilities 8, end 2
+// Non-IP protocols. Linux hands the qdisc an skb of Ethernet header + (802.3 LLC for spanning tree) + PDU, no FCS.
+// Every frame type that can be on a cable has an entry here (test/link.test.js checks the sources against it).
+const tagOf = f => f.vlan !== undefined ? 4 : 0;
+const serialBytes = f => frameBytes({type: f.proto, ip: f.ip}) - 14 + 6;   // serial framing (a teaching model, network.js): 4 header bytes + the IP packet + 2 FCS, no Ethernet header
+const SIZES = {
+  "802.11": f => f.wifi.bytes.length / 2 + (f.payload ? frameBytes(f.payload) - 14 : 0),
+  hdlc: serialBytes, ppp: serialBytes,
+  arp: () => 42,
+  eapol: f => f.size ?? 60,
+  bpdu: f => 14 + tagOf(f) + 3 + (f.bpdu.tcn ? 4 : f.bpdu.version === 2 ? 36 : 35),   // 3 LLC + BPDU: config 35, RSTP 36, TCN 4 bytes
+  lacpdu: f => 14 + tagOf(f) + 110,                         // slow-protocols subtype + LACPDU, fixed 110 bytes
+  lldp: f => {                                  // TLVs: chassis (MAC) 9, port (MAC) 9, TTL 4, description TLVs, capabilities 8, end 2
     const l = f.lldp, t = x => 2 + String(x ?? "").length;
-    return 14 + tag + 9 + 9 + 4 + t(l.portDescr) + t(l.sysName) + t(l.sysDescr) + 8 + 2;
-  }
-  if (f.type === "dtp") return 14 + tag + 8 + 1 + (4 + (f.dtp.domain || "").length) + 5 + 5 + 10;   // LLC/SNAP + version + domain, status, type and sender TLVs (teaching model, dtp.js)
-  if (f.type === "cdp") {                                   // LLC/SNAP + header + TLVs: device ID, address, port ID, capabilities, version, platform, (native VLAN, duplex) (teaching model, cdp.js)
+    return 14 + tagOf(f) + 9 + 9 + 4 + t(l.portDescr) + t(l.sysName) + t(l.sysDescr) + 8 + 2;
+  },
+  dtp: f => 14 + tagOf(f) + 8 + 1 + (4 + (f.dtp.domain || "").length) + 5 + 5 + 10,   // LLC/SNAP + version + domain, status, type and sender TLVs (teaching model, dtp.js)
+  cdp: f => {                                   // LLC/SNAP + header + TLVs: device ID, address, port ID, capabilities, version, platform, (native VLAN, duplex) (teaching model, cdp.js)
     const c = f.cdp, t = x => 4 + String(x ?? "").length;
-    return 14 + tag + 8 + 4 + t(c.deviceId) + 17 + t(c.portId) + 8 + t(c.version) + t(c.platform) + (c.nativeVlan !== undefined ? 6 : 0) + (c.duplex ? 5 : 0);
-  }
-  if (f.type === "ipv6") {
+    return 14 + tagOf(f) + 8 + 4 + t(c.deviceId) + 17 + t(c.portId) + 8 + t(c.version) + t(c.platform) + (c.nativeVlan !== undefined ? 6 : 0) + (c.duplex ? 5 : 0);
+  },
+  ipv6: f => {
     const p = f.ip6;
     let l4;
     if (p.proto === "icmp6") {
@@ -44,9 +43,17 @@ export function frameBytes(f) {
     else if (p.proto === "tcp") l4 = 20 + (p.tcp.len || 0);
     else if (p.proto === "ospf6") l4 = p.ospf6.size;
     else l4 = 0;
-    return 14 + tag + 40 + l4;
-  }
-  const p = f.ip;
+    return 14 + tagOf(f) + 40 + l4;
+  },
+  ipv4: f => ipv4Bytes(f),
+};
+export const SIZED_FRAMES = Object.keys(SIZES);
+
+/** Bytes a frame occupies at the qdisc (Ethernet header + payload, no FCS), as Linux counts skb->len. A type with no entry counts as a minimum frame. */
+export function frameBytes(f) { return Object.hasOwn(SIZES, f.type) ? SIZES[f.type](f) : 60; }
+
+function ipv4Bytes(f) {
+  const tag = tagOf(f), p = f.ip;
   let l4;
   if (p.proto === "ospf") return 14 + tag + 20 + p.ospf.size;
   if (p.proto === "eigrp") return 14 + tag + 20 + 20 + 28 * (p.eigrp.entries?.length ?? 0);   // 20-byte EIGRP header, about 28 bytes per route
@@ -54,6 +61,7 @@ export function frameBytes(f) {
   if (p.proto === "udp") l4 = 8 + (p.udp.size ?? JSON.stringify(p.udp.payload ?? null).length);
   else if (p.proto === "hsrp") l4 = 8 + 20;                // UDP + the HSRP hello
   else if (p.proto === "vrrp") l4 = 8 + 4 * p.vrrp.ips.length + 8;
+  else if (!p.icmp) l4 = p.size ?? 0;
   else if (p.icmp.type === 0 || p.icmp.type === 8) l4 = 8 + (p.icmp.size ?? 16);
   else l4 = 8 + 28;                                        // ICMP error: original IP header + 8 bytes
   return 14 + tag + 20 + l4;

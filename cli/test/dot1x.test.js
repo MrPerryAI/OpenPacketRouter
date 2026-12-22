@@ -134,3 +134,35 @@ test("clear authentication sessions starts a port again and debug dot1x shows th
   assert.match(sw.exec("show authentication sessions").output, /Authorized/);
   assert.equal(sw.exec("no debug dot1x").output, "802.1X debugging is off");
 });
+
+test("on a layer 3 switch an 802.1X port cannot become a routed port, a mirror destination or a channel member afterwards, nor the other way round", () => {
+  const s3 = spec();
+  s3.nodes[0].model = "L3-24";
+  s3.links = [["SRV:GigabitEthernet0", "SW1:FastEthernet0/8"], ["PC:FastEthernet0", "SW1:FastEthernet0/1"]];
+  const b = engineBackend(s3);
+  const s = type(b, "SW1", `
+    configure terminal
+    dot1x system-auth-control
+    interface FastEthernet0/1
+    switchport mode access
+    dot1x pae authenticator
+    authentication port-control auto`);
+  for (const line of ["no switchport", "switchport mode trunk", "channel-group 1 mode active"]) {
+    const out = s.exec(line).output;
+    assert.match(out, /^%.*802\.1X/, `${line}: ${out}`);
+    assert.doesNotMatch(out, /node "/);
+    s.exec("interface FastEthernet0/1");
+  }
+  s.exec("exit");
+  assert.match(s.exec("monitor session 1 destination interface FastEthernet0/1").output, /802\.1X/);
+});
+
+test("show says No server, not Refused, when nothing answered", () => {
+  const b = build();
+  type(b, "SW1", `
+    configure terminal
+    radius server S
+    key WrongKey1`);
+  b.advance(60);
+  assert.match(show(b, "SW1", "show authentication sessions"), /No server/);
+});
