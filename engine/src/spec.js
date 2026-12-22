@@ -1199,7 +1199,7 @@ export const ACTIONS = {
   addr6: {required: ["src", "iface", "address"], run: (net, a) => {
     const n = net.node(a.src); if (!n.v6) throw new Error(`${a.src} has no IPv6`);
     if (!n.ifaces[a.iface]) throw new Error(`${a.src} has no interface ${a.iface}`);
-    return {added: n.v6.addAddress(a.iface, a.address), address: a.address};
+    return {added: n.v6.addAddress(a.iface, a.address), address: a.address, dad: n.v6.dad};
   }},
   traceroute: {required: ["src", "dst"], run: (net, a) => byName(net, a.src, a.dst, ip => traceroute(net, a.src, ip, {maxHops: a.maxHops ?? 8}))},
   // One DNS query; `server` defaults to the client's own name server (nameServer, else the one DHCP gave it)
