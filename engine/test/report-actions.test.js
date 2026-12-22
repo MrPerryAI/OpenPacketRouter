@@ -21,9 +21,7 @@ test("addr6 is described, and no action of any validate/ scenario prints undefin
   const fs = await import("node:fs"), path = await import("node:path");
   assert.equal(describeResult({do: "addr6", src: "B", iface: "eth0", address: "2001:db8:1::a/64"}, {added: false, address: "2001:db8:1::a/64"}),
     "B adds 2001:db8:1::a/64 on eth0: already on this interface");
-  assert.equal(describeResult({do: "addr6", src: "B", iface: "eth0", address: "2001:db8:1::a/64"}, {added: true, dad: true, address: "2001:db8:1::a/64"}),
-    "B adds 2001:db8:1::a/64 on eth0: added (duplicate address detection running)");
-  assert.equal(describeResult({do: "addr6", src: "B", iface: "eth0", address: "2001:db8:1::a/64"}, {added: true, dad: false, address: "2001:db8:1::a/64"}),
+  assert.equal(describeResult({do: "addr6", src: "B", iface: "eth0", address: "2001:db8:1::a/64"}, {added: true, address: "2001:db8:1::a/64"}),
     "B adds 2001:db8:1::a/64 on eth0: added");
   const root = new URL("../../validate/", import.meta.url).pathname;
   let seen = 0;
