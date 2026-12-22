@@ -334,8 +334,9 @@ const TESTS = {
       .map((word, i) => i === 0 && word.length >= 3 && "interface".startsWith(word) ? "interface" : word.includes(":") ? canonAddress(word) : word).join(" ");
     const lines = runningConfig(b.getConfig(k.device), {kind, ports}).split("\n").map(line => ({line, text: squash(line)}));
     let want = squash(k.line);
-    // Every device but a router prints its default gateway as a default route.
-    if (kind !== "router") want = want.replace(/^ip default-gateway(?= |$)/, "ip route 0.0.0.0 0.0.0.0");
+    // A layer 2 switch prints its gateway as `ip default-gateway`; every other device but a router prints it as a default route.
+    if (models.isLayer2(nodeOf(c.spec, k.device))) want = want.replace(/^ip route 0\.0\.0\.0 0\.0\.0\.0(?= |$)/, "ip default-gateway");
+    else if (kind !== "router") want = want.replace(/^ip default-gateway(?= |$)/, "ip route 0.0.0.0 0.0.0.0");
     const has = block => block.some(l => l.text === want || !k.exact && l.text.startsWith(want + " "));
     const where = under => blank(under) ? "" : ` under ${under}`;
     const verdict = (block, under) => has(block) === !k.absent ? ""
