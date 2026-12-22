@@ -1,0 +1,47 @@
+{
+ "version": 1,
+ "name": "Choose the link for an IPv6 default route",
+ "about": "Find a router's link-local address and use it to reach another subnet.",
+ "nodes": [
+  {
+   "name": "R1",
+   "kind": "router",
+   "hostname": "Router",
+   "model": "R2",
+   "shutdown": [
+    "Serial0/1/0",
+    "Serial0/1/1"
+   ],
+   "ifaces6": {
+    "GigabitEthernet0/0": "2001:db8:60:1::1/64",
+    "GigabitEthernet0/1": "2001:db8:60:2::1/64"
+   }
+  },
+  {
+   "name": "PC1",
+   "kind": "host",
+   "model": "PC",
+   "ifaces6": {
+    "FastEthernet0": "2001:db8:60:1::10/64"
+   }
+  },
+  {
+   "name": "PC2",
+   "kind": "host",
+   "model": "PC",
+   "ifaces6": {
+    "FastEthernet0": "2001:db8:60:2::10/64"
+   }
+  }
+ ],
+ "links": [
+  [
+   "PC1:FastEthernet0",
+   "R1:GigabitEthernet0/0"
+  ],
+  [
+   "PC2:FastEthernet0",
+   "R1:GigabitEthernet0/1"
+  ]
+ ]
+}

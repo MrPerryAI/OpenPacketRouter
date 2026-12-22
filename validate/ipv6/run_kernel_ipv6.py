@@ -18,7 +18,7 @@ ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT / "validate" / "l3"))
 import run_kernel_l3 as l3  # noqa: E402
 
-SPECS = ["ipv6-lab", "ipv6-ra", "ipv6-dad"]
+SPECS = ["ipv6-lab", "ipv6-ra", "ipv6-dad", "ipv6-ll"]
 # IPV6_RENDER=cli covers the statically addressed network only: the Linux renderer does not yet write router-advertisement/SLAAC or duplicate-detection settings.
 if os.environ.get("IPV6_RENDER") == "cli": SPECS = [x for x in SPECS if x not in ("ipv6-ra", "ipv6-dad")]
 
@@ -64,7 +64,7 @@ class Net6(l3.KernelNet):
             l3.no_ipv6 = keep
         self.commands = {}
         self.auto = any(n.get("slaac") or n.get("ra") for n in spec["nodes"])
-        self.pin = self.auto or any(n.get("dad") for n in spec["nodes"])   # engine MACs, and interfaces of `dad` nodes stay off until the first action
+        self.pin = self.auto or any(n.get("dad") for n in spec["nodes"]) or any(len(r) == 4 for n in spec["nodes"] for r in n.get("routes6", []))   # engine MACs, and interfaces of `dad` nodes stay off until the first action
         self.tmp = tempfile.mkdtemp(); self.enabled = False
         if self.pin:
             # Addresses built from a MAC (link-local, SLAAC) must be the engine's: give every interface the engine's MAC. The kernel made the
@@ -150,7 +150,9 @@ class Net6(l3.KernelNet):
         """Addresses and routes of one node. A `dad` node gets them at the first action, so its probes are part of what is compared."""
         ns = self.ns[n["name"]]
         for ifn, cidr in (n.get("ifaces6") or {}).items(): l3.sh("ip", "-n", ns, "-6", "addr", "add", cidr, "dev", ifn, *([] if n.get("dad") else ["nodad"]))
-        for dst, via in n.get("routes6", []): l3.sh("ip", "-n", ns, "-6", "route", "add", dst, "via", via)
+        for dst, via, *options in n.get("routes6", []):
+            distance, dev = (options + [None, None])[:2]
+            l3.sh("ip", "-n", ns, "-6", "route", "add", "default" if dst == "::/0" else dst, "via", via, *(["dev", dev] if dev else []), *(["metric", str(distance)] if distance else []))
         if n.get("gw6"): l3.sh("ip", "-n", ns, "-6", "route", "add", "default", "via", n["gw6"])
 
     def enable(self):

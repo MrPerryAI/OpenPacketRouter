@@ -166,6 +166,12 @@ Static routes in FRRouting's style (ip route PREFIX NEXTHOP); the mask form and 
 | `no ip default-gateway` | config | routers, hosts, servers, switches | Remove the default route |
 | `ipv6 route PREFIX NEXTHOP` | config | routers, switches, hosts, servers | IPv6 settings. With `route`: Add an IPv6 static route. |
 | `no ipv6 route PREFIX NEXTHOP` | config | routers, switches, hosts, servers | Remove an IPv6 static route |
+| `ipv6 route PREFIX NEXTHOP DISTANCE` | config | routers, switches, hosts, servers | IPv6 settings. With `route`: Add an IPv6 static route |
+| `ipv6 route PREFIX IFNAME NEXTHOP` | config | routers, switches, hosts, servers | Exit interface, required for a link-local next hop |
+| `ipv6 route PREFIX IFNAME NEXTHOP DISTANCE` | config | routers, switches, hosts, servers | Exit interface, required for a link-local next hop |
+| `no ipv6 route PREFIX NEXTHOP DISTANCE` | config | routers, switches, hosts, servers | Remove an IPv6 static route |
+| `no ipv6 route PREFIX IFNAME NEXTHOP` | config | routers, switches, hosts, servers | Remove an IPv6 static route |
+| `no ipv6 route PREFIX IFNAME NEXTHOP DISTANCE` | config | routers, switches, hosts, servers | Remove an IPv6 static route |
 | `no ipv6 route PREFIX` | config | routers, switches, hosts, servers | Remove an IPv6 static route |
 
 ### Switching

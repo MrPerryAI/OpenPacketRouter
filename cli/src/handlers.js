@@ -328,16 +328,17 @@ export const HANDLERS = {
     need(v6?.["router-advertisement"], "This interface sends no router advertisements");
     delete v6["router-advertisement"];
   },
-  "static6.add": (ctx, [prefix, via]) => {
-    const net = parseCidr6(prefix).cidr, nh = intToIp6(ip6ToInt(via));
-    const r = M.statics(ctx.model)[net] ||= {prefix: net, config: {prefix: net}, "next-hops": {"next-hop": {}}};
-    r["next-hops"]["next-hop"][nh] = {index: nh, config: {index: nh, "next-hop": nh}};
+  "static6.add": (ctx, args) => {
+    const [prefix, hop, distance, out] = static6Args(args);
+    M.addStatic6(ctx.model, prefix, hop, distance, out);
   },
-  "static6.remove": (ctx, [prefix, via]) => {
-    const net = parseCidr6(prefix).cidr, all = M.statics(ctx.model), r = all[net], nh = via && intToIp6(ip6ToInt(via));
-    need(r && (!nh || r["next-hops"]["next-hop"][nh]), `There is no static route to ${net}${nh ? ` via ${nh}` : ""}`);
-    if (nh) delete r["next-hops"]["next-hop"][nh]; else delete all[net];
-    if (all[net] && !Object.keys(all[net]["next-hops"]["next-hop"]).length) delete all[net];
+  "static6.remove": (ctx, args) => {
+    const [prefix, hop, distance, out] = static6Args(args);
+    const all = M.statics(ctx.model), hops = all[prefix]?.["next-hops"]["next-hop"];
+    const index = out ? `${hop}%${out}` : hop;
+    need(hops && (!hop || (hops[index] && (!distance || (hops[index].config.distance ?? 1) === distance))), `There is no matching static route to ${prefix}`);
+    if (hop) delete hops[index];
+    if (!hop || !Object.keys(hops).length) delete all[prefix];
   },
   "ipv4.address.dhcp": ctx => { const v4 = M.ipv4(curIface(ctx)); v4.addresses.address = {}; v4.config["dhcp-client"] = true; },
   "ipv4.address.remove": ctx => {
@@ -837,3 +838,10 @@ export const HANDLERS = {
   "tcp.slow": (ctx, [port]) => { const s = M.services(ctx.model); s.tcp ||= {}; s.tcp[port] = "slow"; },
   "tcp.no-echo": (ctx, [port]) => { const t = M.services(ctx.model).tcp; need(t && t[port], `Nothing listens on TCP port ${port}`); delete t[port]; if (!Object.keys(t).length) delete M.services(ctx.model).tcp; },
 };
+
+function static6Args([prefix, first, second, third]) {
+  const out = typeof second === "string" ? first : undefined;
+  const via = out ? second : first;
+  need(!via || out || !addr6.isLinkLocal6(via), "A link-local next hop needs an exit interface before the address");
+  return [parseCidr6(prefix).cidr, via && intToIp6(ip6ToInt(via)), out ? third : second, out];
+}

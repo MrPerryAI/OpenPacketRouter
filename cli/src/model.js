@@ -57,10 +57,18 @@ const ni = m => m["network-instances"]["network-instance"].default;
 /** Static routes: {prefix: {"next-hops": {"next-hop": {index: {config: {"next-hop": ip}}}}}} in the order they were added. */
 export const statics = m => ni(m).protocols.protocol.STATIC["static-routes"].static;
 const isV6 = prefix => prefix.includes(":");   // IPv6 and IPv4 static routes share one table, told apart by the prefix
-export const staticList = m => Object.entries(statics(m)).filter(([prefix]) => !isV6(prefix)).flatMap(([prefix, r]) =>
+const staticRoutes = (m, v6) => Object.entries(statics(m)).filter(([prefix]) => isV6(prefix) === v6).flatMap(([prefix, r]) =>
   Object.values(r["next-hops"]["next-hop"]).map(h => ({prefix, nextHop: h.config["next-hop"],
     ...(h.config.distance !== undefined ? {distance: h.config.distance} : {}), ...(h.config.interface !== undefined ? {interface: h.config.interface} : {})})));
-export const staticList6 = m => Object.entries(statics(m)).filter(([prefix]) => isV6(prefix)).flatMap(([prefix, r]) => Object.values(r["next-hops"]["next-hop"]).map(h => ({prefix, nextHop: h.config["next-hop"]})));
+export const staticList = m => staticRoutes(m, false);
+export const staticList6 = m => staticRoutes(m, true);
+
+export function addStatic6(m, prefix, hop, distance, out) {
+  const route = statics(m)[prefix] ||= {prefix, config: {prefix}, "next-hops": {"next-hop": {}}};
+  const index = out ? `${hop}%${out}` : hop;
+  route["next-hops"]["next-hop"][index] = {index, config: {index, "next-hop": hop,
+    ...(out ? {interface: out} : {}), ...(distance != null ? {distance} : {})}};
+}
 /** OSPFv2 (openconfig-ospfv2): null until `router ospf`. Its networks are under "openpacketrouter:networks" (OpenConfig selects interfaces per area instead). */
 export const ospf = (m, make = false) => {
   const all = ni(m).protocols.protocol;

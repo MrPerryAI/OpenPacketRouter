@@ -103,7 +103,7 @@ function FeaturePanels({n, d}) {
       {d.v6.ra.length > 0 && <Section title="Router advertisements sent" head={["iface", "prefix", "every (s)", "default router for (s)"]} rows={d.v6.ra.map(r => [r.iface, r.prefix, r.interval, r.routerLifetime])} />}
       {d.v6.dhcp?.some(r => r.dns || r.address) && <Section title="DHCPv6" head={["Interface", "Role", "Leased addresses", "DNS server"]}
         rows={d.v6.dhcp.map(r => [r.interface, r.mode === "client" ? "Client" : "Server", r.address ?? r.leases?.join(", "), r.dns])} />}
-      {d.v6.routes.length > 0 && <Section title="IPv6 routes" head={["destination", "via"]} rows={d.v6.routes.map(r => [r.dst, r.via + (r.learned ? " (learned from a router advertisement)" : "")])} />}
+      {d.v6.routes.length > 0 && <Section title="IPv6 routes" head={["destination", "via"]} rows={d.v6.routes.map(r => [r.dst, r.via + (r.iface ? " on " + r.iface : "") + (r.distance > 1 ? " (distance " + r.distance + ")" : "") + (r.learned ? " (learned from a router advertisement)" : "")])} />}
       <Section title="IPv6 neighbors" head={["address", "MAC", "iface"]} rows={d.v6.neighbors.map(x => [x.ip, x.mac, x.iface])} />
     </>}
     {d.services && <>

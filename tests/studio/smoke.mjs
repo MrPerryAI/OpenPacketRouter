@@ -1688,6 +1688,15 @@ try {
   await w.getByLabel("IPv6 address / prefix").fill("2001:db8:30::1/64"); await w.getByRole("button", {name: "Apply IPv6"}).click();
   check((await specNode("R")).ifaces6?.eth0 === "2001:db8:30::1/64", "Config: an IPv6 address on an interface");
   await fxShot("config-ipv6.png");
+  await w.getByRole("button", {name: "Static routes"}).click();
+  await w.getByLabel("IPv6 destination").fill("::/0");
+  await w.getByLabel("IPv6 gateway").fill("fe80::1");
+  await w.getByLabel("Exit interface").selectOption("eth0");
+  await w.getByLabel("IPv6 distance").fill("20");
+  await w.getByRole("button", {name: "Add IPv6 route"}).click();
+  check(JSON.stringify((await specNode("R")).routes6) === '[["::/0","fe80::1",20,"eth0"]]', "Config: IPv6 floating default via a link-local gateway");
+  await w.getByRole("row").filter({hasText: "fe80::1"}).getByRole("button", {name: "Remove"}).click();
+  check(!(await specNode("R")).routes6, "Config: remove the scoped IPv6 default");
   await closeWin("R");
   await fxLab("ospf-areas");
   w = await fxWin("R1");

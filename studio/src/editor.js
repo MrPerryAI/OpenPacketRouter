@@ -218,3 +218,8 @@ export function protocolOn(node, proto, port) {
   }
   return {on: false, how: null, entry: null, area: null};
 }
+
+/** Turn a routes6 row into the same command used at the console. */
+export function route6Command([prefix, via, distance, out], remove = false) {
+  return [remove && "no", "ipv6 route", prefix, out, via, distance].filter(Boolean).join(" ");
+}

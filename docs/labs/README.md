@@ -46,6 +46,7 @@ These labs are also listed by task in [task-coverage.md](task-coverage.md).
 | [Join a laptop to a WPA2 wireless network](srwe-15-wireless-lan.md) | Wireless LANs |
 | [Serve two WLANs from a controller](srwe-16-wlc-wlans.md) | Wireless LANs |
 | [Share a default gateway with HSRP](srwe-17-hsrp.md) | First-hop redundancy |
+| [Choose the link for an IPv6 default route](srwe-18-ipv6-link-local.md) | IPv6 static routing |
 
 ### ENSA: Enterprise Networking, Security and Automation
 

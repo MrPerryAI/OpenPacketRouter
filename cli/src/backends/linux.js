@@ -123,7 +123,14 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     if (M.dhcpClientOf(ifc)) out.push(`busybox udhcpc -i ${p} -n -q`);
   }
   out.push(...M.staticList(model).map(staticRoute));
-  for (const r of M.staticList6(model)) out.push(`ip -6 route add ${r.prefix === "::/0" ? "default" : r.prefix} via ${r.nextHop}`);
+  // Linux assigns an omitted IPv6 metric 1024. Keep the primary ahead of a floating route.
+  const routes6 = M.staticList6(model);
+  const ranked = new Set(routes6.filter(r => r.distance).map(r => r.prefix));
+  for (const r of routes6) {
+    const dev = r.interface ? " dev " + r.interface : "";
+    const metric = ranked.has(r.prefix) ? " metric " + (r.distance ?? 1) : "";
+    out.push(`ip -6 route add ${r.prefix === "::/0" ? "default" : r.prefix} via ${r.nextHop}${dev}${metric}`);
+  }
 
   pushAcl(out, model);
   pushNat(out, model);

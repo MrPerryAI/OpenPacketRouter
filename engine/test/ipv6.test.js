@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {runActions, validateSpec} from "../src/index.js";
+import {loadSpec, runActions, validateSpec} from "../src/index.js";
 import {ip6ToInt, intToIp6, parseCidr6, solicitedNode, multicastMac} from "../src/addr6.js";
 
 // The validator specs turn duplicate address detection on; these tests are about addressing and routing, so they run the same networks with it off
@@ -136,4 +136,46 @@ test("dad: a second node adding a used address is answered for, and does not use
   // only A answers: B's copy is failed, so the echo reply came from A's MAC (one reply on A's cable, none on B's)
   assert.equal(out[2].icmp6["B:eth0>SW:p2"]?.includes(129) ?? false, false);
   assert.ok(out[2].icmp6["A:eth0>SW:p1"].includes(129));
+});
+
+test("static routes via a link-local next hop: the interface names the exit, pings cross the chain, errors come from the right router", () => {
+  const spec = JSON.parse(fs.readFileSync(new URL("../../validate/ipv6/ipv6-ll.json", import.meta.url)));
+  const acts = JSON.parse(fs.readFileSync(new URL("../../validate/ipv6/ipv6-ll.actions.json", import.meta.url)));
+  assert.ok(validateSpec(spec, acts).ok);
+  const r = runActions(spec, acts);
+  assert.deepEqual(r.map(x => x.result.ok), [true, true, true, true, false, false]);
+  assert.equal(r[5].result.from, "2001:db8:3::2");        // R2 has no route to 2001:db8:9::/64
+  const bad = JSON.parse(JSON.stringify(spec));
+  bad.nodes[0].routes6 = [["2001:db8:3::/64", "fe80::2"]];                // link-local without an interface
+  bad.nodes[1].routes6 = [["2001:db8:3::/64", "fe80::2", null, "eth9"]];        // an interface the node does not have
+  const paths = validateSpec(bad).errors.map(e => e.path);
+  for (const p of ["$.nodes[0].routes6[0]", "$.nodes[1].routes6[0]"]) assert.ok(paths.includes(p), p);
+});
+
+test("IPv6 floating defaults prefer distance and recover when the primary link returns", () => {
+  const spec = JSON.parse(fs.readFileSync(new URL("../../validate/ipv6/ipv6-ll.json", import.meta.url)));
+  spec.nodes[1].routes6 = [["::/0", "fe80::1", 20, "eth0"], ["::/0", "fe80::1", null, "eth1"]];
+  const net = loadSpec(spec), exit = () => net.node("R1").v6.route("2001:db8:9::1").iface;
+  assert.equal(exit(), "eth1");
+  net.setLink("R1:eth1", false);
+  assert.equal(exit(), "eth0");
+  net.setLink("R1:eth1", true);
+  assert.equal(exit(), "eth1");
+});
+
+test("the same link-local neighbor address resolves independently on two links", () => {
+  const spec = JSON.parse(fs.readFileSync(new URL("../../validate/ipv6/ipv6-ll.json", import.meta.url)));
+  const v6 = loadSpec(spec).node("R1").v6, sent = [];
+  v6.frameOut = (iface, mac, p) => sent.push([iface, mac, p.dst]);
+  const send = (iface, dst) => v6.out({iface, nextHop: "fe80::1"}, {dst}, true);
+  send("eth0", "2001:db8::a");
+  send("eth1", "2001:db8::b");
+  v6.learn("fe80::1", "02:00:00:00:00:02", "eth1");
+  v6.learn("fe80::1", "02:00:00:00:00:01", "eth0");
+  send("eth1", "2001:db8::c");
+  assert.deepEqual(sent, [
+    ["eth1", "02:00:00:00:00:02", "2001:db8::b"],
+    ["eth0", "02:00:00:00:00:01", "2001:db8::a"],
+    ["eth1", "02:00:00:00:00:02", "2001:db8::c"],
+  ]);
 });

@@ -5,6 +5,10 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 0.9.0-beta is the first public beta. The owner decides when v1.0 is released.
 
+## Unreleased
+
+- IPv6 static and default routes now accept a link-local next hop with an exit interface and optional administrative distance. Configure them in Studio or the CLI, inspect them with `show ipv6 route`, and export them to Linux or FRR. Try the [guided lab](docs/labs/srwe-18-ipv6-link-local.md).
+
 ## 0.9.0-beta (2026-12-14)
 
 First public beta, with installers for Windows, macOS and Linux. It includes everything below.

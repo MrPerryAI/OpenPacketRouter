@@ -749,6 +749,20 @@
    "project": "srwe-17-hsrp/srwe-17-hsrp.opr"
   },
   {
+   "id": "srwe-18-ipv6-link-local",
+   "name": "Choose the link for an IPv6 default route",
+   "about": "Find a router's link-local address and use it to reach another subnet.",
+   "group": "SRWE: IPv6 static routing",
+   "tasks": [
+    "address-formats",
+    "routing-tables-paths"
+   ],
+   "spec": "srwe-18-ipv6-link-local/spec.json",
+   "actions": "srwe-18-ipv6-link-local/actions.json",
+   "readme": "srwe-18-ipv6-link-local/README.md",
+   "project": "srwe-18-ipv6-link-local/srwe-18-ipv6-link-local.opr"
+  },
+  {
    "id": "tftp-backup",
    "name": "Back up a router with TFTP",
    "about": "Back up and restore a configuration and copy an image to flash.",

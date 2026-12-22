@@ -185,6 +185,22 @@ Operational state (`show ip route`, `show arp`, `show mac address-table`, `show 
 part of the configuration model; backends return it from `state(device)` in plain JSON that the show
 handlers format.
 
+### IPv6 static routes
+
+A link-local address identifies a neighbor only on a particular link. In configuration mode, put the local exit before the neighbor address. For example, on a router with IPv6 configured on both ports, the same address can identify two different neighbors.
+
+```
+ipv6 route ::/0 eth0 fe80::1
+ipv6 route ::/0 eth1 fe80::1 20
+do show ipv6 route
+do show running-config
+no ipv6 route ::/0 eth1 fe80::1 20
+```
+
+The first default has distance 1. The second takes over when eth0 goes down, until the last command removes it. Longest prefix wins before distance. A global next hop can omit the interface. Use `no ipv6 route PREFIX` to remove all static next hops for that prefix.
+
+In Studio, open **Config → Static routes** and choose an exit under **IPv6 static routes**. The [guided lab](labs/srwe-18-ipv6-link-local.md) shows how to find the neighbor's address. See the [spec format](spec-format.md) for the corresponding `routes6` entries.
+
 ## Backend interface
 
 ```js

@@ -182,9 +182,9 @@ export function snapshotDevices(net) {
     const v6 = (n.l3 || n).v6;
     if (v6) out[n.name].v6 = {
       addrs: v6.addrs.map(a => ({iface: a.iface, ip: `${a.ip}/${a.prefix}`, slaac: !!a.slaac, dhcp6: !!a.dhcp6})),
-      routes: v6.routes.map(r => ({dst: r.cidr, via: r.via, learned: !!r.learned})),
+      routes: v6.routes.map(r => ({dst: r.cidr, via: r.via, iface: r.iface, distance: r.distance, learned: !!r.learned})),
       ra: Object.entries(v6.ra).map(([iface, r]) => ({iface, prefix: r.prefix, interval: r.interval, routerLifetime: r.routerLifetime})),
-      neighbors: [...v6.cache].map(([ip, e]) => ({ip, mac: e.mac, iface: e.iface})),
+      neighbors: [...v6.cache.values()].map(e => ({...e})),
       dhcp: v6.dhcp?.status(),
     };
   }

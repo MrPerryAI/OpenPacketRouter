@@ -23,7 +23,7 @@ import {validMail, mailSend, mailReceive} from "./mail.js";
 import {dhcp, dhcpRelease, dhcpRenew, dhcpWarmup, dhcpClearBindings} from "./dhcp.js";
 import {ping, traceroute, dns, resolve, byName, udpRequest, syslogSend, ntpQuery, FACILITIES, SEVERITIES, stackOf} from "./apps.js";
 import {parseCidr, inSubnet, ipToInt} from "./addr.js";
-import {ip6ToInt, isIp6, isCidr6, parseCidr6, inSubnet6} from "./addr6.js";
+import {isLinkLocal6, ip6ToInt, isIp6, isCidr6, parseCidr6, inSubnet6} from "./addr6.js";
 import {parseRate, queueStats} from "./link.js";
 import {analyzeCable, mediaOf, CABLES, MEDIA, ENCAPSULATIONS, CLOCK_RATE_RANGE} from "./cable.js";
 import {isBuiltinVlan, VLAN_STATES} from "./vlandb.js";
@@ -198,20 +198,29 @@ function checkIpv6(n, p, err) {
   const nets = [];
   for (const [ifn, cidr] of Object.entries(n.ifaces6 || {})) {
     if (!isCidr6(cidr)) { err(`${p}.ifaces6.${ifn}`, `node "${n.name}": "${cidr}" is not an IPv6 address like 2001:db8::1/64`); continue; }
-    nets.push(parseCidr6(cidr));
+    nets.push({...parseCidr6(cidr), ifn});
   }
   const reachable = via => nets.some(c => inSubnet6(via, c.net, c.mask));
   if (n.gw6 !== undefined && n.gw6 !== null) {
     if (!isIp6(n.gw6)) err(`${p}.gw6`, `node "${n.name}": gateway "${n.gw6}" is not an IPv6 address`);
+    else if (isLinkLocal6(n.gw6)) err(`${p}.gw6`, "A link-local gateway needs an interface in routes6");
     else if (!reachable(n.gw6)) err(`${p}.gw6`, `node "${n.name}": gateway ${n.gw6} is not on any of its IPv6 prefixes`);
   }
   if (n.routes6 !== undefined) {
     if (!Array.isArray(n.routes6)) return err(`${p}.routes6`, `node "${n.name}": routes6 must be a list of ["prefix/len", "via"]`);
     n.routes6.forEach((r, j) => {
       const rp = `${p}.routes6[${j}]`;
-      if (!Array.isArray(r) || r.length !== 2) return err(rp, `node "${n.name}": a route is ["prefix/len", "via"]`);
+      if (!Array.isArray(r) || r.length < 2 || r.length > 4) return err(rp, 'Use [prefix, via, distance?, interface?]');
+      const [, via, distance, out] = r;
+      if (r.length >= 3 && !(distance === null && r.length === 4) && !(Number.isInteger(distance) && distance >= 1 && distance <= 254))
+        err(rp, "IPv6 route distance must be an integer from 1 to 254");
+      if (r.length === 4 && !nets.some(c => c.ifn === out)) err(rp, `Unknown IPv6 interface "${out}"`);
       if (!isCidr6(r[0])) err(rp, `node "${n.name}": route destination "${r[0]}" is not like 2001:db8:2::/64`);
       if (!isIp6(r[1])) err(rp, `node "${n.name}": route next hop "${r[1]}" is not an IPv6 address`);
+      else if (isLinkLocal6(via)) {
+        if (!out) err(rp, "A link-local next hop needs an exit interface");
+      } else if (out && !nets.some(c => c.ifn === out && inSubnet6(via, c.net, c.mask)))
+        err(rp, `Next hop ${via} is not on ${out}`);
       else if (!reachable(r[1])) err(rp, `node "${n.name}": next hop ${r[1]} is not on any of its IPv6 prefixes`);
     });
   }

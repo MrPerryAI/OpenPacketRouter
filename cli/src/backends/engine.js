@@ -79,10 +79,9 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     M.ipv6(ifc).addresses.address[c.ip] = {config: {ip: c.ip, "prefix-length": c.prefix}};
     if (n.kind === "switch" && !/^vlan\d+$/.test(name)) ifc["openpacketrouter:routed"] = true;
   }
-  for (const [dst, via] of [...(n.routes6 || []), ...(n.gw6 ? [["::/0", n.gw6]] : [])]) {
+  for (const [dst, via, distance, out] of [...(n.routes6 || []), ...(n.gw6 ? [["::/0", n.gw6]] : [])]) {
     const prefix = parseCidr6(dst).cidr, hop = intToIp6(ip6ToInt(via));
-    const route = M.statics(m)[prefix] ||= {prefix, config: {prefix}, "next-hops": {"next-hop": {}}};
-    route["next-hops"]["next-hop"][hop] = {index: hop, config: {index: hop, "next-hop": hop}};
+    M.addStatic6(m, prefix, hop, distance, out);
   }
   if (n.kind === "switch") {
     if (n.ipRouting !== undefined) M.services(m).ipRouting = n.ipRouting;
@@ -329,8 +328,8 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   if (M.services(m).dad) n.dad = true;
   const routes6 = [];
   for (const r of M.staticList6(m)) {
-    if (r.prefix === "::/0") { if (n.gw6) throw new Error("The engine keeps one IPv6 default route"); n.gw6 = r.nextHop; }
-    else routes6.push([r.prefix, r.nextHop]);
+    if (r.prefix === "::/0" && !r.interface && !r.distance && !n.gw6) n.gw6 = r.nextHop;
+    else routes6.push([r.prefix, r.nextHop, ...(r.interface ? [r.distance ?? null, r.interface] : r.distance ? [r.distance] : [])]);
   }
   if (routes6.length) n.routes6 = routes6;
   if (old.kind === "switch") {
@@ -636,7 +635,10 @@ function routes6Of(n) {
   for (const a of v.addrs) routes.push({prefix: `${intToIp6(a.net)}/${a.prefix}`, protocol: "connected", interface: a.iface});
   for (const r of v.routes) {
     const out = r.iface ? {iface: r.iface} : v.addrs.find(a => inSubnet6(r.via, a.net, a.mask));
-    routes.push({prefix: r.cidr, protocol: r.learned ? "ra" : "static", nextHop: r.via, interface: out ? out.iface : null});
+    // Look up this prefix without letting a more specific network hide it.
+    const active = v.route(intToIp6(r.net), r.prefix)?.route === r;
+    routes.push({prefix: r.cidr, protocol: r.learned ? "ra" : "static", nextHop: r.via, interface: out?.iface ?? null,
+      ...(!r.learned ? {distance: r.distance ?? 1, active} : {})});
   }
   if (n.ripng) for (const r of n.ripng.fib()) routes.push({prefix: r.cidr, protocol: "ripng", nextHop: r.gw, interface: r.iface ?? null, metric: r.metric});
   if (n.ospf6) for (const r of n.ospf6.fib()) routes.push({prefix: r.cidr, protocol: "ospf6", nextHop: r.gw, interface: r.iface ?? null, metric: r.metric});
@@ -651,7 +653,7 @@ function addresses6Of(n) {
 }
 
 function ipv6State(n) {
-  return {...(n.v6 ? {addresses6: addresses6Of(n), routes6: routes6Of(n), slaac: n.v6.learned(), ...(n.v6.dhcp ? {dhcp6: n.v6.dhcp.status()} : {}), ...(n.v6.acl ? {acl6Counters: n.v6.acl.counters()} : {}), neighbors6: [...n.v6.cache].map(([ip, e]) => ({address: ip, mac: e.mac, interface: e.iface}))} : {})};
+  return {...(n.v6 ? {addresses6: addresses6Of(n), routes6: routes6Of(n), slaac: n.v6.learned(), ...(n.v6.dhcp ? {dhcp6: n.v6.dhcp.status()} : {}), ...(n.v6.acl ? {acl6Counters: n.v6.acl.counters()} : {}), neighbors6: [...n.v6.cache.values()].map(e => ({address: e.ip, mac: e.mac, interface: e.iface}))} : {})};
 }
 
 export function stateOf(net, device, spec, baseline = new Map()) {

@@ -36,3 +36,5 @@ export const isCidr6 = s => { try { parseCidr6(s); return typeof s === "string" 
 export const solicitedNode = ip => intToIp6(ip6ToInt("ff02::1:ff00:0") | (ip6ToInt(ip) & 0xffffffn));
 export const multicastMac = ip => { const v = ip6ToInt(ip) & 0xffffffffn; return "33:33:" + [24n, 16n, 8n, 0n].map(s => ((v >> s) & 255n).toString(16).padStart(2, "0")).join(":"); };
 export const ALL_NODES = "ff02::1";
+
+export const isLinkLocal6 = ip => (ip6ToInt(ip) >> 118n) === 0x3fan;   // fe80::/10

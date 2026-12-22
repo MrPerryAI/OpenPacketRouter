@@ -1,6 +1,6 @@
 import {useState} from "react";
 import {configureDevice} from "../../store.js";
-import {protocolOn} from "../../editor.js";
+import {protocolOn, route6Command} from "../../editor.js";
 
 /** A control the student cannot use right now says why, in words next to it (and as its tooltip). */
 export const Why = ({children}) => children ? <span className="why-off" role="note">{children}</span> : null;
@@ -100,6 +100,31 @@ function Subinterfaces({n, ports, run}) {
       : <Why>This router has no Ethernet port yet: add a cable to one first.</Why>}</>;
 }
 
+function Routes6({n, run}) {
+  const routes = [...(n.gw6 ? [["::/0", n.gw6]] : []), ...(n.routes6 || [])];
+  return <>
+    <h4>IPv6 static routes</h4>
+    <p className="dw-note">For a link-local next hop, select the interface that faces the neighbor. Lower distances win for the same prefix.</p>
+    {!!routes.length && <table className="dw-table"><thead><tr><th>Destination</th><th>Next hop</th><th>Exit</th><th>Distance</th><th/></tr></thead>
+      <tbody>{routes.map(row => <tr key={route6Command(row)}>
+        <td>{row[0]}</td><td>{row[1]}</td><td>{row[3] || "Automatic"}</td><td>{row[2] ?? 1}</td>
+        <td><button onClick={() => run(route6Command(row, true))}>Remove</button></td>
+      </tr>)}</tbody></table>}
+    <form className="dw-form row" onSubmit={e => {
+      e.preventDefault();
+      const f = e.currentTarget.elements;
+      run(route6Command([f.prefix.value.trim(), f.hop.value.trim(), f.distance.value, f.exit.value]));
+    }}>
+      <label>IPv6 destination<input required name="prefix" placeholder="::/0" spellCheck={false}/></label>
+      <label>IPv6 gateway<input required name="hop" placeholder="fe80::1" spellCheck={false}/></label>
+      <label>Exit interface<select name="exit"><option value="">Automatic</option>
+        {Object.keys(n.ifaces6 || {}).map(p => <option key={p}>{p}</option>)}</select></label>
+      <label>IPv6 distance<input name="distance" type="number" min="1" max="254" placeholder="1"/></label>
+      <button>Add IPv6 route</button>
+    </form>
+  </>;
+}
+
 /** Static routes with their administrative distance; on a switch they point out of its VLAN interfaces. */
 function Routes({n, run}) {
   const routes = [...(n.gw ? [["0.0.0.0/0", n.gw]] : []), ...(n.routes || [])], [msg, setMsg] = useState("");
@@ -115,7 +140,8 @@ function Routes({n, run}) {
       <label>Destination prefix<input required name="prefix" placeholder="10.2.0.0/24" disabled={!!off} spellCheck={false}/></label>
       <label>Next hop<input required name="hop" placeholder="10.0.0.2" disabled={!!off} spellCheck={false}/></label>
       <label>Distance (optional)<input name="distance" size="8" placeholder="1" disabled={!!off}/></label>
-      <button disabled={!!off} title={off || undefined}>Add</button><Why>{off || msg}</Why></form></>;
+      <button disabled={!!off} title={off || undefined}>Add</button><Why>{off || msg}</Why></form>
+    <Routes6 n={n} run={run}/></>;
 }
 
 /** RIP / OSPF per interface. A `network` statement may name the interface or a prefix covering it: say which, and remove that one. */

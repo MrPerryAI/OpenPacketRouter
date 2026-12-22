@@ -14,7 +14,7 @@
 // Router advertisements (radvd on Linux) and SLAAC (kernel accept_ra) are validated in validate/ipv6 `ipv6-ra`.
 // Duplicate address detection is modelled when the node's `dad` key is true (validate/ipv6); otherwise addresses are used at once (nodad).
 // Not modelled (the validators pin Linux to match):
-// MLD reports, redirects, the deprecated (preferred lifetime) address state, the burst of advertisements a router daemon sends at start-up, link-local addresses as routing targets other than a default router learned from an advertisement (otherwise only as solicitation sources).
+// MLD reports, redirects, the deprecated (preferred lifetime) address state, the burst of advertisements a router daemon sends at start-up, link-local addresses as final ping destinations.
 import {RIPNG_GROUP, RIPNG_MAC, RIPNG_PORT} from "./ripng.js";
 import {OSPF6_ALL_SPF, OSPF6_ALL_SPF_MAC, OSPF6_ALL_DR, OSPF6_ALL_DR_MAC} from "./ospf6.js";
 import {ip6ToInt, intToIp6, parseCidr6, inSubnet6, solicitedNode, multicastMac} from "./addr6.js";
@@ -41,11 +41,11 @@ export class Ip6 {
     this.dhcp = dhcp6 ? new Dhcp6(this, dhcp6) : null;
     this.slaac = slaac || [];   // interfaces that build an address and a default route from router advertisements
     this.addrs = Object.entries(ifaces6).map(([iface, cidr]) => ({iface, ...parseCidr6(cidr)}));
-    this.routes = routes6.map(([dst, via]) => ({...parseCidr6(dst), via, born: 0}));
+    this.routes = routes6.map(([dst, via, distance, iface]) => ({...parseCidr6(dst), via: intToIp6(ip6ToInt(via)), distance: distance ?? 1, iface, born: 0}));
     if (gw6) this.routes.push({...parseCidr6("::/0"), via: gw6, born: 0});
     this.onLink = new Map();  // prefix information from advertisements without SLAAC
-    this.cache = new Map();     // next-hop address -> {mac, iface}
-    this.pending = new Map();   // next-hop address -> {iface, packets, tries, forwarded}
+    this.cache = new Map();     // iface|address -> {ip, mac, iface}
+    this.pending = new Map();   // iface|address -> {iface, packets, tries, forwarded}
   }
   /** Every interface this node uses IPv6 on (addresses, advertisements sent, or addresses learned from advertisements). */
   ifaceNames() { return [...new Set([...this.addrs.map(a => a.iface), ...Object.keys(this.ra), ...Object.keys(this.dhcp?.config || {}), ...this.slaac])]; }
@@ -128,24 +128,27 @@ export class Ip6 {
     if (mac === multicastMac(ALL_ROUTERS_GROUP) && this.node.forwarding) return true;
     return [...this.addrs.filter(a => a.iface === iface).map(a => a.ip), this.linkLocal(iface)].some(ip => multicastMac(solicitedNode(ip)) === mac);
   }
+  remember(iface, ip, mac) { this.cache.set(`${iface}|${ip}`, {ip, mac, iface}); }
   flush() { this.cache.clear(); this.pending.clear(); }
 
   /** Longest-prefix match over connected prefixes and static routes. */
-  route(dst) {
+  route(dst, maxPrefix = 128) {
     let best = null;
     const v = ip6ToInt(dst);
-    for (const a of this.addrs) if (this.node.linkUp(this.node.ifaces[a.iface]) && this.usable(a.iface, a.ip) && (v & a.mask) === a.net && (!best || a.prefix > best.prefix))
+    for (const a of this.addrs) if (a.prefix <= maxPrefix && this.node.linkUp(this.node.ifaces[a.iface]) && this.usable(a.iface, a.ip) && (v & a.mask) === a.net && (!best || a.prefix > best.prefix))
       best = {prefix: a.prefix, iface: a.iface, nextHop: dst, why: `connected ${intToIp6(a.net)}/${a.prefix} on ${a.iface}`};
-    for (const r of this.onLink.values()) if ((v & r.mask) === r.net && (!best || r.prefix > best.prefix) && this.node.linkUp(this.node.ifaces[r.iface]))
+    for (const r of this.onLink.values()) if (r.prefix <= maxPrefix && (v & r.mask) === r.net && (!best || r.prefix > best.prefix) && this.node.linkUp(this.node.ifaces[r.iface]))
       best = {prefix: r.prefix, iface: r.iface, nextHop: dst, why: `on-link ${r.cidr} on ${r.iface}`};
-    for (const r of this.routes) if ((v & r.mask) === r.net && (!best || r.prefix > best.prefix)) {
-      const out = r.iface ? {iface: r.iface} : this.addrs.find(a => inSubnet6(r.via, a.net, a.mask));   // a learned default route names its interface (its next hop is link-local)
-      if (out && this.node.linkUp(this.node.ifaces[out.iface])) best = {prefix: r.prefix, iface: out.iface, nextHop: r.via, route: r, why: `route ${r.cidr} via ${r.via}`};
+    const wins = (prefix, distance) => prefix <= maxPrefix && (!best || prefix > best.prefix ||
+      (prefix === best.prefix && distance < (best.distance ?? 0)));
+    for (const r of this.routes) if ((v & r.mask) === r.net && wins(r.prefix, r.distance ?? 1)) {
+      const out = r.iface ? {iface: r.iface} : this.addrs.find(a => inSubnet6(r.via, a.net, a.mask));
+      if (out && this.node.linkUp(this.node.ifaces[out.iface])) best = {prefix: r.prefix, iface: out.iface, nextHop: r.via, route: r, distance: r.distance ?? 1, why: `route ${r.cidr} via ${r.via}`};
     }
-    if (this.node.ripng) for (const r of this.node.ripng.fib()) if ((v & r.mask) === r.net && (!best || r.len > best.prefix))   // static beats RIPng on a tie
-      best = {prefix: r.len, iface: r.iface, nextHop: r.gw, why: `RIPng route ${r.cidr} via ${r.gw} (metric ${r.metric})`};
-    if (this.node.ospf6) for (const r of this.node.ospf6.fib()) if ((v & r.mask) === r.net && (!best || r.len > best.prefix))   // static and RIPng come first on a tie
-      best = {prefix: r.len, iface: r.iface, nextHop: r.gw, why: `OSPFv3 route ${r.cidr} via ${r.gw} (cost ${r.metric})`};
+    if (this.node.ripng) for (const r of this.node.ripng.fib()) if ((v & r.mask) === r.net && wins(r.len, 120))
+      best = {prefix: r.len, iface: r.iface, nextHop: r.gw, distance: 120, why: `RIPng route ${r.cidr} via ${r.gw} (metric ${r.metric})`};
+    if (this.node.ospf6) for (const r of this.node.ospf6.fib()) if ((v & r.mask) === r.net && wins(r.len, 110))
+      best = {prefix: r.len, iface: r.iface, nextHop: r.gw, distance: 110, why: `OSPFv3 route ${r.cidr} via ${r.gw} (cost ${r.metric})`};
     return best;
   }
 
@@ -168,12 +171,12 @@ export class Ip6 {
     return (addresses.find(a => inSubnet6(dst, a.net, a.mask)) || addresses[0])?.ip;
   }
   out(r, p, forwarded) {
-    const e = this.cache.get(r.nextHop);
-    if (e && e.iface === r.iface) return this.frameOut(r.iface, e.mac, p);
-    let q = this.pending.get(r.nextHop);
+    const e = this.cache.get(`${r.iface}|${r.nextHop}`);
+    if (e) return this.frameOut(r.iface, e.mac, p);
+    let q = this.pending.get(`${r.iface}|${r.nextHop}`);
     if (q) { q.packets.push(p); return; }
     q = {iface: r.iface, packets: [p], tries: 0, forwarded, probe: this.routeProbeDue(r, p) ? r.nextHop : null};
-    this.pending.set(r.nextHop, q);
+    this.pending.set(`${r.iface}|${r.nextHop}`, q);
     this.solicit(r.nextHop, q);
   }
   /** Router reachability probing (Linux rt6_probe, hosts only: a node that forwards does not do it). Using a route through a gateway whose
@@ -183,7 +186,7 @@ export class Ip6 {
    *  (the kernel does it from a work queue, so on the wire it follows the first packet). */
   routeProbeDue(r, p) {
     const rt = r.route, now = this.node.net.time;
-    if (this.node.forwarding || !rt || r.nextHop === p.dst || this.cache.has(r.nextHop)) return false;
+    if (this.node.forwarding || !rt || r.nextHop === p.dst || this.cache.has(`${r.iface}|${r.nextHop}`)) return false;
     if (now - (rt.probedAt ?? rt.born ?? 0) < PROBE_INTERVAL) return false;
     rt.probedAt = now;
     return true;
@@ -200,9 +203,9 @@ export class Ip6 {
       ip6: {src: this.linkLocal(iface), dst: group, hl: 255, proto: "icmp6", icmp: {type: ICMP6.ns, code: 0, target, slla: i.mac}}});
   }
   solicit(target, q) {
-    if (this.pending.get(target) !== q) return;
+    if (this.pending.get(`${q.iface}|${target}`) !== q) return;
     if (q.tries >= 3) {
-      this.pending.delete(target);
+      this.pending.delete(`${q.iface}|${target}`);
       this.node.log("ndp-failed", `no neighbor advertisement from ${target} after 3 tries: dropping ${q.packets.length} packet(s)`);
       for (const p of q.packets) if (q.forwarded) this.icmpError(p, ICMP6.unreach, 3);
       if (q.probe) this.sendProbe(q.iface, q.probe);
@@ -220,9 +223,9 @@ export class Ip6 {
     this.node.net._after(1.0, () => this.solicit(target, q));
   }
   learn(ip, mac, iface) {
-    this.cache.set(ip, {mac, iface});
-    const q = this.pending.get(ip);
-    if (q) { this.pending.delete(ip); for (const p of q.packets) this.frameOut(iface, mac, p); if (q.probe) this.sendProbe(iface, q.probe); }
+    this.remember(iface, ip, mac);
+    const q = this.pending.get(`${iface}|${ip}`);
+    if (q) { this.pending.delete(`${iface}|${ip}`); for (const p of q.packets) this.frameOut(iface, mac, p); if (q.probe) this.sendProbe(iface, q.probe); }
   }
 
   aclAllows(dir, iface, packet) {
@@ -274,7 +277,7 @@ export class Ip6 {
     if (!this.ra[iface] || !this.node.forwarding) return;
     // radvd answers a solicitation from a real address with a unicast advertisement; the engine does the same.
     if (p.src === "::" || !p.icmp.slla) return this.sendRa(iface);
-    if (this.dhcp?.config[iface]) this.cache.set(p.src, {mac: p.icmp.slla, iface});
+    if (this.dhcp?.config[iface]) this.remember(iface, p.src, p.icmp.slla);
     this.sendRa(iface, p.src, p.icmp.slla);
   }
   /** A router advertisement on an autoconfigured interface: remember the router (its link-layer address, from the source option), build an
@@ -285,7 +288,7 @@ export class Ip6 {
   onRa(iface, p) {
     const c = p.icmp;
     if (!this.listeners().includes(iface) || this.node.forwarding || p.hl !== 255 || !p.src.startsWith("fe80:")) return;
-    if (c.slla) this.cache.set(p.src, {mac: c.slla, iface});
+    if (c.slla) this.remember(iface, p.src, c.slla);
     const pf = c.prefix;
     const autonomous = pf?.autonomous && this.slaac.includes(iface);
     if (pf?.onLink && !autonomous) {
@@ -330,7 +333,7 @@ export class Ip6 {
         ip6: {src: c.target, dst: ALL_NODES_GROUP, hl: 255, proto: "icmp6", icmp: {type: ICMP6.na, code: 0, target: c.target, tlla: i.mac, flags: {R: this.node.forwarding, S: false, O: true}}}});
     }
     if (state) return;   // a tentative or failed address answers nothing
-    if (c.slla && p.src !== "::") this.cache.set(p.src, {mac: c.slla, iface});   // the asker is learned from the solicitation
+    if (c.slla && p.src !== "::") this.remember(iface, p.src, c.slla);   // the asker is learned from the solicitation
     this.node.log("na", `${p.src} asked who has ${c.target}: answering with ${i.mac}`);
     this.node.send(iface, {src: i.mac, dst: c.slla, type: "ipv6",
       ip6: {src: c.target, dst: p.src, hl: 255, proto: "icmp6", icmp: {type: ICMP6.na, code: 0, target: c.target, tlla: i.mac, flags: {R: this.node.forwarding, S: true, O: true}}}});
@@ -339,7 +342,7 @@ export class Ip6 {
     const c = p.icmp;
     if (this.dadState.get(`${iface}|${c.target}`) === "tentative") return this.dadFail(iface, c.target);   // someone answers for the address we are probing
     if (!this.ownsOn(iface, p.dst) || !c.tlla) return;
-    if (this.pending.has(c.target) || this.cache.has(c.target)) this.learn(c.target, c.tlla, iface);
+    if (this.pending.has(`${iface}|${c.target}`) || this.cache.has(`${iface}|${c.target}`)) this.learn(c.target, c.tlla, iface);
   }
   deliver(iface, p) {
     this.node.net._local(this.node, p);
