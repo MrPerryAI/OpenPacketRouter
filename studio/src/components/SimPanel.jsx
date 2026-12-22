@@ -177,7 +177,7 @@ function EventTable({S}) {
             </div>;
           }
           const st = S.sim.steps[it.i], on = it.i === S.step;
-          const protocol = <span className="proto"><i style={{background: pktVar(st.kind)}} />{kindName(st.kind)}</span>;
+          const protocol = <span className="proto"><i style={{background: pktVar(st.kind)}} />{st.desc.startsWith("Monitor copy") ? "Copy · " : ""}{kindName(st.kind)}</span>;
           return <div key={it.i} className={`sim-row sim-ev${on ? " current" : ""}${st.lost ? " lost" : ""}`} role="row" aria-rowindex={index + 2} data-step={it.i} style={{top: y}} title={st.desc}>
             <span role="cell" className="num"><button type="button" className="event-button frame-jump" {...buttonProps(it, index)}
               aria-current={on ? "step" : undefined} aria-label={`Frame ${it.i + 1}, ${kindName(st.kind)}, ${st.from} → ${st.to}: ${st.desc}${st.lost ? ", lost on arrival" : ""}`}

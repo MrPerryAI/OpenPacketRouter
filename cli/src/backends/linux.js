@@ -87,7 +87,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
       if (!bonds.includes(p)) out.push(`ip link set ${p} ${ifc && ifc.config.enabled === false ? "down" : "up"}`);
     }
     // port mirroring: a clsact qdisc on each source port, a matchall filter per direction with `mirred egress mirror` to the destination
-    for (const s of Object.values(M.monitor(model, false))) for (const [p, d] of Object.entries(s.sources)) {
+    for (const s of Object.values(M.monitor(model, false))) if (s.destination) for (const [p, d] of Object.entries(s.sources)) {
       if (!hooks.has(p)) { out.push(`tc qdisc add dev ${p} clsact`); hooks.add(p); }
       for (const h of {rx: ["ingress"], tx: ["egress"], both: ["ingress", "egress"]}[d])
         out.push(`tc filter add dev ${p} ${h} matchall action mirred egress mirror dev ${s.destination}`);

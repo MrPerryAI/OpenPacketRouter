@@ -990,30 +990,31 @@ export function validateSpec(spec) {
         }
       }
       if (n.monitor !== undefined) {   // port mirroring: {"1": {"destination": "p3", "sources": {"p1": "both", "p2": "rx"}}}; Switch._setupMonitor
-        const cabled = new Set([...mp, ...(Array.isArray(spec.links) ? spec.links : []).flatMap(l => Array.isArray(l) ? l.slice(0, 2) : []).filter(e => typeof e === "string" && e.startsWith(n.name + ":")).map(e => e.slice(n.name.length + 1))]);
+        const physicalPorts = new Set([...mp, ...(Array.isArray(spec.links) ? spec.links : []).flatMap(l => Array.isArray(l) ? l.slice(0, 2) : []).filter(e => typeof e === "string" && e.startsWith(n.name + ":")).map(e => e.slice(n.name.length + 1))]);
         const chPorts = new Set(Object.values(isObj(n.channels) ? n.channels : {}).flatMap(c => isObj(c) && Array.isArray(c.ports) ? c.ports : []));
         const dests = new Set(), srcs = new Set();
         if (!isObj(n.monitor)) err(`${p}.monitor`, `node "${n.name}": monitor must be an object like {"1": {"destination": "p3", "sources": {"p1": "both"}}}`);
         else for (const [sn, s] of Object.entries(n.monitor)) {
           const q = `${p}.monitor.${sn}`;
           if (!/^\d+$/.test(sn)) err(q, `node "${n.name}": monitor session "${sn}": the session id is a number`);
-          if (!isObj(s) || typeof s.destination !== "string" || !isObj(s.sources)) { err(q, `node "${n.name}": monitor session ${sn} needs "destination": a port name and "sources": {"port": "rx"|"tx"|"both"}`); continue; }
+          if (!isObj(s) || (s.destination !== undefined && typeof s.destination !== "string") || !isObj(s.sources)) { err(q, `node "${n.name}": monitor session ${sn} needs a list of source ports and an optional destination port`); continue; }
           for (const k of Object.keys(s)) if (!["destination", "sources"].includes(k)) warn(`${q}.${k}`, `node "${n.name}": monitor session ${sn}: unknown key "${k}" (ignored)`);
-          if (!cabled.has(s.destination) || chPorts.has(s.destination)) err(`${q}.destination`, `node "${n.name}": monitor session ${sn}: destination ${s.destination} must be a cabled port that is not in a channel`);
-          if (dests.has(s.destination)) err(`${q}.destination`, `node "${n.name}": port ${s.destination} is the destination of two monitor sessions`);
-          dests.add(s.destination);
+          if (s.destination !== undefined) {
+            if (!physicalPorts.has(s.destination) || chPorts.has(s.destination)) err(`${q}.destination`, `node "${n.name}": monitor session ${sn}: destination ${s.destination} must be a physical port that is not in a channel`);
+            if (dests.has(s.destination)) err(`${q}.destination`, `node "${n.name}": port ${s.destination} is the destination of two monitor sessions`);
+            dests.add(s.destination);
+          }
           for (const [port, dir] of Object.entries(s.sources)) {
-            if (!cabled.has(port) || chPorts.has(port)) err(`${q}.sources.${port}`, `node "${n.name}": monitor session ${sn}: source ${port} must be a cabled port that is not in a channel`);
+            if (!physicalPorts.has(port) && !Object.hasOwn(n.channels || {}, port)) err(`${q}.sources.${port}`, `node "${n.name}": monitor session ${sn}: source ${port} must be a switch port or port-channel`);
             if (!["rx", "tx", "both"].includes(dir)) err(`${q}.sources.${port}`, `node "${n.name}": monitor session ${sn}: direction of ${port} is "rx", "tx" or "both"`);
             if (port === s.destination) err(`${q}.sources.${port}`, `node "${n.name}": monitor session ${sn}: ${port} is both source and destination`);
             srcs.add(port);
           }
         }
         for (const d of dests) if (srcs.has(d)) err(`${p}.monitor`, `node "${n.name}": port ${d} cannot be a monitor destination and a monitor source`);
-        if (n.stp !== undefined) err(`${p}.monitor`, `node "${n.name}": port mirroring together with spanning tree is not modeled yet`);
       }
       if (!names.length) {
-        for (const k of ["routes", "gw", "services"]) if (n[k] !== undefined) err(`${p}.${k}`, `node "${n.name}": a switch needs a Layer 3 interface before it can have ${k}`);
+        for (const k of ["routes", "gw", "services"]) if (n[k] !== undefined && !(k === "gw" && n.model)) err(`${p}.${k}`, `node "${n.name}": a switch needs a Layer 3 interface before it can have ${k}`);
       }
       // Layer 3 switch: check SVI names and VLAN membership.
 
@@ -1030,8 +1031,8 @@ export function validateSpec(spec) {
           continue;
         }
         if (!(+m[1] >= 1 && +m[1] <= 4094)) err(`${p}.ifaces.${x}`, `node "${n.name}": ${x}: VLAN ${m[1]} is not 1-4094`);
-        else if (!isObj(n.vlans)) err(`${p}.ifaces.${x}`, `node "${n.name}": SVIs need a VLAN-aware switch (add "vlans")`);
-        else if (!carried.has(+m[1])) warn(`${p}.ifaces.${x}`, `node "${n.name}": no port carries VLAN ${m[1]}, so ${x} can't reach anyone`);
+        else if (!n.model && !isObj(n.vlans)) err(`${p}.ifaces.${x}`, `node "${n.name}": SVIs need a VLAN-aware switch (add "vlans")`);
+        else if (!n.model && !carried.has(+m[1])) warn(`${p}.ifaces.${x}`, `node "${n.name}": no port carries VLAN ${m[1]}, so ${x} can't reach anyone`);
       }
     }
     if (n.ifaces !== undefined && !isObj(n.ifaces)) err(`${p}.ifaces`, `node "${n.name}": ifaces must map interface name to "a.b.c.d/len"`);

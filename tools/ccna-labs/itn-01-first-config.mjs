@@ -3,6 +3,7 @@ import {ping} from "./lib.mjs";
 export default {
   id: "itn-01-first-config",
   course: "ITN",
+  linkAnswer: false,
   topic: "Basic device configuration",
   covers: ["connectivity-devices"],
   title: "First configuration of a switch and a router",
@@ -35,7 +36,7 @@ export default {
     {title: "Hide passwords in the configuration", text: "Turn on password encryption on both devices so line passwords are not shown in plain text by `show running-config`."},
     {title: "Add a login banner", text: "Set a message-of-the-day banner on both devices that warns that only authorised staff may log in."},
     {title: "Address BR1 and the PC", text: "Give BR1's GigabitEthernet0/0 the address from the plan and bring it up. Give ADMIN its address and default gateway."},
-    {title: "Address the switch", text: "A switch has no routed ports. Set the two cabled ports to access mode (the switch needs VLAN support before it can have an address), give its management address to the VLAN 1 interface, bring it up, and set the default gateway so the switch can answer pings from other subnets later."},
+    {title: "Address the switch", text: "Set the default gateway and assign the management address to interface VLAN 1. Bring the interface up, then set the two cabled ports to access mode. The switch can answer on VLAN 1 once a port in that VLAN is forwarding."},
     {title: "Save", text: "Save the configuration on BR1 and SW1 so it survives a reload."},
   ],
   answer: {
@@ -59,14 +60,14 @@ export default {
       line console 0
        password cisco123
        login
+      ip default-gateway 192.168.1.1
+      interface vlan1
+       ip address 192.168.1.2 255.255.255.0
+       no shutdown
       interface FastEthernet0/1
        switchport mode access
       interface GigabitEthernet0/1
        switchport mode access
-      interface vlan1
-       ip address 192.168.1.2 255.255.255.0
-       no shutdown
-      ip default-gateway 192.168.1.1
       do copy running-config startup-config`,
     ADMIN: `
       interface FastEthernet0

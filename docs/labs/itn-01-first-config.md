@@ -50,7 +50,7 @@ node cli/bin/opr-cli.mjs examples/itn-01-first-config/spec.json DEVICE
 4. **Hide passwords in the configuration.** Turn on password encryption on both devices so line passwords are not shown in plain text by `show running-config`.
 5. **Add a login banner.** Set a message-of-the-day banner on both devices that warns that only authorised staff may log in.
 6. **Address BR1 and the PC.** Give BR1's GigabitEthernet0/0 the address from the plan and bring it up. Give ADMIN its address and default gateway.
-7. **Address the switch.** A switch has no routed ports. Set the two cabled ports to access mode (the switch needs VLAN support before it can have an address), give its management address to the VLAN 1 interface, bring it up, and set the default gateway so the switch can answer pings from other subnets later.
+7. **Address the switch.** Set the default gateway and assign the management address to interface VLAN 1. Bring the interface up, then set the two cabled ports to access mode. The switch can answer on VLAN 1 once a port in that VLAN is forwarding.
 8. **Save.** Save the configuration on BR1 and SW1 so it survives a reload.
 
 ## Check your work
@@ -126,10 +126,6 @@ You should see: The router reaches the PC.
 
 - A ping to the router fails: check `show ip interface brief` on BR1. An interface that is administratively down needs `no shutdown`.
 - A ping to the switch fails: the VLAN 1 interface also needs `no shutdown`.
-
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/itn-01-first-config/answer.cfg). Compare it with what you typed using `show running-config`.
 
 ## Go further
 

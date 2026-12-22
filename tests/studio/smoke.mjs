@@ -2290,6 +2290,39 @@ try {
     await page.evaluate(() => window.studio.setMode("realtime"));
   }
 
+  // Drive the same live consoles as the guide buttons, including the time for STP to converge.
+  {
+    const dir = path.join(root, "examples", "net-13-port-mirroring");
+    const lab = JSON.parse(fs.readFileSync(path.join(dir, "spec.json"), "utf8"));
+    const answer = fs.readFileSync(path.join(dir, "answer.cfg"), "utf8");
+    const result = await page.evaluate(({lab, answer}) => {
+      const t = window.studio;
+      const configure = (device, lines) => {
+        for (const line of ["enable", "configure terminal", ...lines, "end"]) t.runInConsole(device, line);
+      };
+      const ping = device => {
+        t.runInConsole(device, "ping 192.0.2.2");
+        t.advance(12);
+        return t.S.sim.actions.at(-1)?.result?.ok;
+      };
+      t.load({...lab, nodes: lab.nodes.filter(n => ["S1", "EAST"].includes(n.name)), links: [lab.links[0]]});
+      configure("S1", ["ip default-gateway 192.0.2.254", "interface vlan 1", "ip address 192.0.2.2 255.255.255.0"]);
+      configure("EAST", ["interface fa0", "ip address 192.0.2.1 255.255.255.0"]);
+      t.advance(40);
+      const management = ping("EAST");
+      t.load(lab);
+      const parts = answer.split(/! ===== (\w+) =====/);
+      for (let i = 1; i < parts.length; i += 2) configure(parts[i], parts[i + 1].trim().split("\n"));
+      t.advance(45);
+      const across = ping("EAST");
+      const copies = t.S.sim.steps.filter(s => s.to === "WATCH" && s.desc.startsWith("Monitor copy")).map(s => s.desc);
+      return {management, across, isolated: ping("WATCH") === false, copies};
+    }, {lab, answer});
+    check(result.management, "a PC pings a new switch addressed before any port settings");
+    check(result.across && result.isolated && ["echo request", "echo reply"].every(text => result.copies.some(c => c.includes(text))),
+      "the monitoring PC sees both sides of a ping across the trunk but cannot inject traffic");
+  }
+
   // a spec with an error is reported, not thrown
   const bad = await page.evaluate(() => { const ok = window.studio.load({nodes: [{name: "X", kind: "toaster"}], links: []});
     return {ok, text: document.querySelector("#errors").textContent}; });

@@ -194,8 +194,8 @@ export const MANAGEMENT_SHOWS = {
   },
   "show.ip-ssh": ({model}) => {
     const m = management(model);
-    const json = {enabled: sshReady(m), version: m.sshVersion ?? null, modulus: m.rsa ?? null,
-      identity: m.domainName ? `${model.system.config.hostname}.${m.domainName}` : null, transport: m.vty?.transport ?? "none"};
+    const json = {enabled: sshReady(m), version: m.sshVersion ?? (sshReady(m) ? 2 : null), modulus: m.rsa ?? null,
+      identity: m.domainName ? `${model.system.config.hostname}.${m.domainName}` : null, transport: wire.vtyTransport(m)};
     return {json, text: [`SSH ${json.enabled ? "identity ready" : "identity incomplete"}`,
       `Version ${json.version ?? "unset"}, modulus ${json.modulus ?? "unset"}, identity ${json.identity ?? "unset"}, VTY transport ${json.transport}`].join("\n")};
   },

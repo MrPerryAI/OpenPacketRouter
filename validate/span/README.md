@@ -18,6 +18,10 @@ The switch is a kernel bridge (the `validate/l2` harness). For each monitor sess
 
 Switch `SW` has two sessions: session 1 mirrors p1 (both directions) and p2 (rx) to p4; session 2 mirrors p3 (tx) to p5. Hosts `A`, `B`, `C` are on the bridge ports, `M` and `N` are monitors. Pings: A→B, B→C, C→A, A→B again, and M→A (sent from a monitor host). ARP caches and MAC tables are flushed before each, so every ping starts with ARP.
 
+## Spanning tree (`span-stp`)
+
+The second bridge runs classic spanning tree. After 32 seconds both forwarding delays have elapsed. A ping from A to B runs between the 30 and 40 second hellos. Compare every cable count and both monitor captures during that ping.
+
 ## Compared, per action
 
 - The result.

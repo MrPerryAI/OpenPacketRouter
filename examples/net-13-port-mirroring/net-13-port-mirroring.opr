@@ -1,0 +1,77 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Watch a ping across a trunk",
+    "about": "Use a spare switch port to copy both directions of a conversation to a monitoring PC.",
+    "nodes": [
+      {
+        "name": "S1",
+        "kind": "switch",
+        "model": "S24"
+      },
+      {
+        "name": "S2",
+        "kind": "switch",
+        "model": "S24"
+      },
+      {
+        "name": "EAST",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "WEST",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "WATCH",
+        "kind": "host",
+        "model": "PC"
+      }
+    ],
+    "links": [
+      [
+        "EAST:FastEthernet0",
+        "S1:FastEthernet0/1"
+      ],
+      [
+        "S1:GigabitEthernet0/1",
+        "S2:GigabitEthernet0/1"
+      ],
+      [
+        "WEST:FastEthernet0",
+        "S2:FastEthernet0/1"
+      ],
+      [
+        "WATCH:FastEthernet0",
+        "S1:FastEthernet0/3"
+      ]
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "S1": {
+      "x": 450,
+      "y": 161
+    },
+    "S2": {
+      "x": 450,
+      "y": 315
+    },
+    "EAST": {
+      "x": 604,
+      "y": 70
+    },
+    "WEST": {
+      "x": 450,
+      "y": 490
+    },
+    "WATCH": {
+      "x": 296,
+      "y": 70
+    }
+  }
+}

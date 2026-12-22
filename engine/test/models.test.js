@@ -152,3 +152,12 @@ test("nodes without a model are untouched: ports appear when cables need them", 
   assert.deepEqual(names(net, "PC1"), ["eth0"]);
   assert.equal(net.node("PC1").ifaces.eth0.fixed, undefined);
 });
+
+for (const model of ["S8", "S24", "L3-24"]) test(model + " accepts gateway and management interfaces independently", () => {
+  const gw = "10.0.0.1";
+  for (const ifaces of [undefined, {vlan1: "10.0.0.2/24"}, {vlan99: "10.0.0.2/24"}])
+    for (const gateway of [undefined, gw]) {
+      const result = validateSpec({nodes: [{name: "SW", kind: "switch", model, gw: gateway, ifaces}], links: []});
+      assert.deepEqual(result.errors, []);
+    }
+});

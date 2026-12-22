@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {createSession} from "../src/index.js";
 import {engineBackend, stateOf} from "../src/backends/engine.js";
 import {loadSpec, ping} from "../../engine/src/index.js";
+import {factoryNode} from "../../engine/src/management.js";
 
 const lab = () => ({name: "hw", nodes: [
   {name: "SW1", kind: "switch", model: "S24", hostname: "SW1"},
@@ -145,4 +146,42 @@ test("the interface command set works on model ports: description, ip address, s
   assert.equal(n.ifaces["GigabitEthernet0/0"], "10.1.1.1/24"); assert.deepEqual(n.clockRate, {"Serial0/1/0": 64000}); assert.equal(n.media, undefined, "the media comes from the model, not from the spec");
   assert.match(s.exec("show interfaces s0/1/0").output, /^Serial0\/1\/0 is /);
   assert.match(s.exec("show ip interface brief").output, /^Gi0\/0\s+10\.1\.1\.1\/24/m);
+});
+
+for (const dev of ["SW1", "SW2", "L3"]) for (const first of [true, false]) test(dev + " management before port settings, gateway first " + first, () => {
+  const {s,b} = sess(dev);
+  const gateway = "ip default-gateway 10.0.0.254";
+  const lines = [first ? "interface vlan 1" : "interface vlan1", "ip address 10.0.0.3 255.255.255.0", "exit"];
+  if (first) lines.unshift(gateway); else lines.push(gateway);
+  for (const line of [...lines, "interface vlan99", "ip address 10.1.0.3 255.255.255.0", "end"])
+    assert.equal(s.exec(line).output, "", line);
+  assert.match(s.exec("show ip interface brief").output, /vlan99.*down/i);
+  assert.equal(engineBackend(b.spec()).spec().nodes.find(n => n.name === dev).gw, "10.0.0.254");
+  assert.match(createSession(engineBackend(b.spec()), dev, {mode:"priv"}).exec("show run").output, /ip route 0\.0\.0\.0 0\.0\.0\.0 10\.0\.0\.254/);
+  if (dev === "SW1") assert.match(createSession(b,"PC1",{mode:"priv"}).exec("ping 10.0.0.3").output, /100 percent|Reply from/i);
+});
+
+for (const dev of ["SW1", "L3"]) test(dev + " stores a gateway before any SVI across write and reload", () => {
+  const {s,b} = sess(dev);
+  for (const line of ["ip default-gateway 10.0.0.254", "end", "write memory", "reload"])
+    assert.doesNotMatch(s.exec(line).output, /^%/m);
+  const node = b.spec().nodes.find(n => n.name === dev);
+  assert.equal(node.startupConfig.node.gw, "10.0.0.254");
+  assert.equal(node.gw, "10.0.0.254");
+});
+
+for (const model of ["S8", "S24", "L3-24"]) test(model + " VLAN 99 comes up only after a port carries it", () => {
+  const port = model === "L3-24" ? "GigabitEthernet1/0/1" : "FastEthernet0/1";
+  const links = [["PC:FastEthernet0", "SW:" + port]];
+  const sw = factoryNode({model, name: "SW", kind: "switch"}, links);
+  const pc = {name: "PC", kind: "host", model: "PC", ifaces: {FastEthernet0: "10.0.0.1/24"}};
+  const {b, s} = sess("SW", "config", {nodes: [sw, pc], links});
+  const configure = (...lines) => {
+    for (const line of lines) assert.equal(s.exec(line).output, "", line);
+  };
+  configure("interface vlan 99", "ip address 10.0.0.2 255.255.255.0", "no shutdown", "exit", "vlan 99", "exit");
+  assert.match(s.exec("do show ip interface brief").output, /vlan99 .*up +down/i);
+  configure("interface " + port, "switchport mode access", "switchport access vlan 99", "end");
+  assert.match(s.exec("show ip interface brief").output, /vlan99 .*up +up/i);
+  assert.match(createSession(b, "PC", {mode: "priv"}).exec("ping 10.0.0.2").output, /1 answered/);
 });

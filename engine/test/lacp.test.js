@@ -105,3 +105,23 @@ test("LACP passive: spec validator accepts active/passive only", () => {
   assert.match(bad(s => { s.nodes[0].channels.Po1.mode = "on"; }), /mode is "active"/);
   assert.equal(bad(s => { s.nodes[0].channels.Po1.mode = "passive"; }), "");
 });
+
+test("a port-channel source copies both directions once across all members", () => {
+  const lab = spec();
+  lab.nodes.push({kind:"host",name:"M",ifaces:{eth0:"10.0.0.3/24"}});
+  lab.links.push(["S1:p2","M:eth0"]);
+  lab.nodes[0].monitor = {1:{destination:"p2",sources:{Po1:"both"}}};
+  assert.deepEqual(validateSpec(lab).errors, []);
+  const net = Network.fromSpec(lab);
+  net.run(6);
+  ping(net,"A","10.0.0.2"); net.settle();
+  assert.equal(net.counters.get("S1:p2>M:eth0"), 4);
+});
+
+test("monitoring a physical member includes LACP control frames", () => {
+  const lab = spec();
+  lab.nodes[0].monitor = {1:{destination:"p1",sources:{p3:"both"}}};
+  const net = Network.fromSpec(lab);
+  net.run(6);
+  assert.equal(net.counters.get("S1:p1>A:eth0"), net.counters.get("S1:p3>S2:p3") + net.counters.get("S2:p3>S1:p3"));
+});

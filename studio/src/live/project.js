@@ -132,7 +132,7 @@ export class Live {
     let action = this.current;
     if (action < 0) for (const rec of this.tagging) if (rec.pdu && rec.pdu.matches(f.payload ?? f) && (rec.pending || net.time <= rec.tagUntil)) { action = rec.k; break; }   // a frame of a PDU in flight
     const step = {i: this.steps.length, n: ++this.seq, action, t: net.time, arrive: net.time + (air?.delay ?? i.link.delay), link: i.link?.id,
-      from: node.name, fromIf: ifname, to: peer?.node.name ?? `Channel ${f.wifi.channel}`, toIf: peer?.name ?? "", desc: describeFrame(f) + tcpRecovery(this.tcpState, f, `${node.name}/${ifname}`),
+      from: node.name, fromIf: ifname, to: peer?.node.name ?? `Channel ${f.wifi.channel}`, toIf: peer?.name ?? "", desc: (node.mirrorDest?.has(ifname) ? "Monitor copy · " : "") + describeFrame(f) + tcpRecovery(this.tcpState, f, `${node.name}/${ifname}`),
       kind: httpAware(f, this.httpConns), vlan: f.vlan, notes: busy ? [] : notes, state: busy ? null : snapshotDevices(net), frame: busy ? null : cloneFrame(f)};
     if (busy) step.thin = true;
     this.steps.push(step); this.dirty = true;

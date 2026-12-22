@@ -82,6 +82,7 @@ These labs are also listed by task in [task-coverage.md](task-coverage.md).
 | [Find each layer of the OSI model in one request](net-10-osi-layers.md) | Network models |
 | [Build a DMZ with a stateful firewall](net-11-dmz-stateful-firewall.md) | Firewalls and zones |
 | [Detect a port scan](net-12-detect-port-scan.md) | Intrusion detection |
+| [Watch a ping across a trunk](net-13-port-mirroring.md) | Traffic capture |
 
 <!-- ccna-labs:end -->
 

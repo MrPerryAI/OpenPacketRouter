@@ -3,6 +3,7 @@ import {ping} from "./lib.mjs";
 export default {
   id: "itn-02-ssh-access",
   course: "ITN",
+  linkAnswer: false,
   topic: "Basic device configuration",
   covers: ["remote-management", "device-security", "encryption"],
   title: "Manage a router over SSH",
@@ -29,7 +30,7 @@ export default {
   },
   tasks: [
     {title: "Set up the management link", text: "Configure the addresses in the plan and bring up R1's GigabitEthernet0/0. Ping R1 from ADMIN before setting up remote access."},
-    {title: "Set the SSH identity", text: "Set the router hostname to R1 and its domain to `library.example`. Generate the RSA key and select SSH version 2.", hint: "`ip domain-name`, `crypto key generate rsa`, `ip ssh version 2`."},
+    {title: "Set the SSH identity", text: "Set the router hostname to R1 and its domain to `library.example`. Generate the RSA key. SSH uses version 2 by default. Confirm it with `show ip ssh`.", hint: "`ip domain-name`, `crypto key generate rsa`."},
     {title: "Secure the remote lines", text: "Create the local account `operator` with the lab secret `Library42`. On VTY lines 0 through 4, select local authentication and allow SSH only.", hint: "`username` with `secret`, then `login local` and `transport input ssh` under `line vty 0 4`."},
     {title: "Sign in from ADMIN", text: "Start SSH with the operator account. Enter the lab secret at the Password prompt, check that the prompt changes to R1, and use `exit` to return to ADMIN. Try Telnet to the same address."},
   ],
@@ -42,7 +43,6 @@ export default {
       exit
       ip domain-name library.example
       crypto key generate rsa
-      ip ssh version 2
       username operator secret Library42
       line vty 0 4
        login local

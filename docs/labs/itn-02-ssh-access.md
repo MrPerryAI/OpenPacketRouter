@@ -45,8 +45,8 @@ node cli/bin/opr-cli.mjs examples/itn-02-ssh-access/spec.json DEVICE
 ## Tasks
 
 1. **Set up the management link.** Configure the addresses in the plan and bring up R1's GigabitEthernet0/0. Ping R1 from ADMIN before setting up remote access.
-2. **Set the SSH identity.** Set the router hostname to R1 and its domain to `library.example`. Generate the RSA key and select SSH version 2.
-   Hint: `ip domain-name`, `crypto key generate rsa`, `ip ssh version 2`.
+2. **Set the SSH identity.** Set the router hostname to R1 and its domain to `library.example`. Generate the RSA key. SSH uses version 2 by default. Confirm it with `show ip ssh`.
+   Hint: `ip domain-name`, `crypto key generate rsa`.
 3. **Secure the remote lines.** Create the local account `operator` with the lab secret `Library42`. On VTY lines 0 through 4, select local authentication and allow SSH only.
    Hint: `username` with `secret`, then `login local` and `transport input ssh` under `line vty 0 4`.
 4. **Sign in from ADMIN.** Start SSH with the operator account. Enter the lab secret at the Password prompt, check that the prompt changes to R1, and use `exit` to return to ADMIN. Try Telnet to the same address.
@@ -114,10 +114,6 @@ You should see: R1 refuses Telnet on the remote lines.
 
 - If SSH fails to connect after a successful ping, check the domain, RSA key, and VTY transport settings.
 - If the password is rejected, check that the account name matches and the VTY lines use local authentication.
-
-## The finished configuration
-
-The answer for every device is in [answer.cfg](../../examples/itn-02-ssh-access/answer.cfg). Compare it with what you typed using `show running-config`.
 
 ## Go further
 

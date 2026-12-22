@@ -263,7 +263,7 @@ export function simulate(spec, actions, {cut = [], maxSteps = MAX_STEPS} = {}) {
     if (steps.length >= maxSteps) { truncated = true; return; }
     const i = node.ifaces[ifname], peer = air ? air.peer : i.peer;
     steps.push({i: steps.length, action: current, t: net.time, arrive: net.time + (air?.delay ?? i.link.delay), link: i.link?.id,
-      from: node.name, fromIf: ifname, to: peer?.node.name ?? `Channel ${f.wifi.channel}`, toIf: peer?.name ?? "", desc: describeFrame(f) + tcpRecovery(tcpState, f, `${node.name}/${ifname}`), kind: httpAware(f, httpConns),
+      from: node.name, fromIf: ifname, to: peer?.node.name ?? `Channel ${f.wifi.channel}`, toIf: peer?.name ?? "", desc: (node.mirrorDest?.has(ifname) ? "Monitor copy · " : "") + describeFrame(f) + tcpRecovery(tcpState, f, `${node.name}/${ifname}`), kind: httpAware(f, httpConns),
       vlan: f.vlan, notes: notes(), state: snapshotDevices(net), cli: cliSnapshot(net, spec),
       /* === map visuals === */ frame: cloneFrame(f)});   // tables as they are when the frame leaves
   }]);

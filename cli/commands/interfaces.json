@@ -2,6 +2,7 @@
   "feature": "interfaces",
   "about": "Selecting an interface; turning it off and on; addresses; shaping.",
   "commands": [
+    {"modes": ["config"], "kinds": ["switch"], "syntax": "interface vlan VLAN", "args": {"VLAN": "vlan-id"}, "handler": "interface.svi", "enter": "config-if", "help": {"vlan": "Select a VLAN interface", "VLAN": "VLAN number"}},
     {"modes": ["config"], "syntax": "interface IFNAME", "args": {"IFNAME": "ifname"}, "handler": "interface.select", "enter": "config-if",
      "help": {"interface": "Configure one interface", "IFNAME": "Interface name"}},
     {"modes": ["config"], "syntax": "interface range RANGE", "args": {"RANGE": "ifrange"}, "handler": "interface.range", "enter": "config-if",

@@ -60,6 +60,7 @@ function Interface({n, p, run}) {
   const noPeer = !p.peer && n.kind !== "switch" && !p.name.includes(".");
   const shutOff = p.state === "cut" ? "This cable is unplugged (a physical fault). Replug it on the Physical tab first; shutdown is a separate setting." : p.name.includes(".") ? "A subinterface follows its parent port: shut the parent port down instead." : noPeer ? "Plug a cable into this interface first: with no cable there is nothing to shut down." : "";
   return <>
+    {Object.values(n.monitor || {}).some(s => s.destination === p.name) && <p>Monitor destination. Incoming traffic is discarded.</p>}
     {switched ? <SwitchPort key={p.name + JSON.stringify(n.vlans?.[p.name])} n={n} p={p} run={run}/> : <>
       <Field label="IPv4 address / prefix" value={n.ifaces?.[p.name]} placeholder="10.0.0.1/24, or dhcp" apply={v => change(v ? "ip address " + v : "no ip address")}/>
       {n.kind !== "switch" ? <Field label="IPv6 address / prefix" value={n.ifaces6?.[p.name]} placeholder="2001:db8:1::1/64" action="Apply IPv6" apply={v => change(v ? "ipv6 address " + v : "no ipv6 address")}

@@ -1,3 +1,4 @@
+import {Network} from "../src/network.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -23,4 +24,32 @@ test("spec validation rejects a destination that is also a source, and unknown p
   assert.ok(validateSpec(bad).errors.some(e => /destination and a monitor source/.test(e.message || e)));
   const bad2 = JSON.parse(JSON.stringify(spec)); bad2.nodes[0].monitor["1"].destination = "p9";
   assert.ok(validateSpec(bad2).errors.length > 0);
+});
+
+for (const mode of ["stp","rstp","pvst","rapid-pvst"]) test("monitor destination excluded from " + mode, () => {
+  const lab = structuredClone(spec);
+  Object.assign(lab.nodes[0], {stp:{mode}, vlans:{}});
+  assert.deepEqual(validateSpec(lab).errors, []);
+  const sw = Network.fromSpec(lab).node("SW");
+  assert.equal(sw.stp.ports.has("p4"), false);
+  sw.net.counters.clear(); // Ignore startup BPDUs.
+  sw.receive("p1", {vlan:99,type:"arp",arp:{op:"request",spa:"10.0.0.1",tpa:"10.0.0.2"},src:"02:00:00:00:00:01",dst:"ff:ff:ff:ff:ff:ff"});
+  assert.equal(sw.net.counters.get("SW:p4>M:eth0"), 1);
+  assert.equal(sw.net.counters.has("SW:p5>N:eth0"), false); // The access port rejected VLAN 99.
+  sw.send("p3", {type:"arp",arp:{op:"request",spa:"10.0.0.1",tpa:"10.0.0.2"}});
+  assert.equal(sw.net.counters.get("SW:p5>N:eth0"), 1);
+});
+
+test("a disconnected source sends no copy and the destination never learns", () => {
+  const lab = structuredClone(spec);
+  lab.nodes[0].model = "S24";
+  const ports = lab.links.map((_,i) => "FastEthernet0/" + (i+1));
+  lab.links = lab.links.map(([a,b], i) => [a, "SW:" + ports[i]]);
+  lab.nodes[0].monitor = {1:{destination:ports[3],sources:{"FastEthernet0/6":"tx"}}};
+  const sw = Network.fromSpec(lab).node("SW");
+  const frame = {type:"arp",arp:{op:"request",spa:"10.0.0.1",tpa:"10.0.0.2"},src:"02:00:00:00:00:01",dst:"ff:ff:ff:ff:ff:ff"};
+  sw.send("FastEthernet0/6",frame);
+  sw.receive(ports[3],frame);
+  assert.equal(sw.net.counters.size,0);
+  assert.equal(sw.table.size,0);
 });

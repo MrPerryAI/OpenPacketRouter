@@ -18,7 +18,7 @@ from run_kernel_l3 import sh, nsx, comparable  # noqa: E402
 import run_kernel_l3 as l3  # noqa: E402
 from run_kernel_l2 import Net  # noqa: E402
 
-SPECS = ["span-lab"]
+SPECS = ["span-lab", "span-stp"]
 
 
 class SpanNet(Net):
@@ -82,6 +82,9 @@ def kernel_run(name):
     k = SpanNet(spec); out = []
     try:
         for a in acts:
+            if a["do"] == "wait":
+                time.sleep(a["seconds"])
+                continue
             k.flush(); k.mirrored(); before = k.counters(); r = k.ping(a["src"], a["dst"], a.get("timeout", 2)); time.sleep(a.get("settle", 1)); after = k.counters(); time.sleep(0.3)
             out.append({"action": a, "result": r, "mirrored": k.mirrored(), "frames": {x: after[x] - before.get(x, 0) for x in after if after[x] - before.get(x, 0)}})
     finally: k.close()
@@ -105,6 +108,8 @@ def main():
     md = ["| Network | Action | Result | Frames and mirrored frame contents (engine = Linux, in order?) | Match |", "|---|---|---|---|---|"]; detail = {}
     for name in SPECS:
         eng = json.loads(sh("node", str(ROOT / "engine/tools/run_spec.mjs"), str(HERE / f"{name}.json"), str(HERE / f"{name}.actions.json")))
+        # Compare each ping after convergence, between periodic hello frames.
+        eng = [e for e in eng if e["action"]["do"] != "wait"]
         assert len(eng) == len(kern[name]), f"{name}: engine ran {len(eng)} actions, Linux {len(kern[name])}"
         for e, k in zip(eng, kern[name]):
             a = e["action"]; same = comparable(e["result"]) == comparable(k["result"])

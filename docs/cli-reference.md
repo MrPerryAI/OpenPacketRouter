@@ -114,6 +114,7 @@ Selecting an interface; turning it off and on; addresses; shaping.
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
+| `interface vlan VLAN` | config | switches | Select a VLAN interface |
 | `interface IFNAME` | config | all devices | Configure one interface |
 | `interface range RANGE` | config | all devices | Configure one interface. With `range`: Configure several interfaces at once: the commands that follow apply to every port of the range. |
 | `shutdown` | interface | all devices | Turn this interface off |

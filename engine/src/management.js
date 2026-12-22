@@ -68,7 +68,8 @@ export function matchesCredential(credential, digest) {
 export const hostnameOf = node => node.hostname ?? node.name;
 export const validHostname = name => typeof name === "string" && /^[A-Za-z][\w-]*$/.test(name);
 export const defaultHostname = name => /^(router|switch|host|server|new)$/i.test(name);
-export const sshReady = m => m?.sshVersion === 2 && !!m.rsa;
+export const sshReady = m => !!m?.rsa && (m.sshVersion ?? 2) === 2;
+export const vtyTransport = m => m?.vty?.transport ?? (m?.vty && (m.vty.login === "local" || m.aaa?.local) ? "ssh" : "none");
 export const managementPort = protocol => protocol === "ssh" ? 22 : 23;
 
 /** The listening line is selected using the TCP SYN's actual source and destination. */
@@ -76,7 +77,8 @@ export function remoteLine(node, protocol, packet) {
   const m = node.management;
   const line = m?.vty && m.aaa?.local ? {...m.vty, login: "local"} : m?.vty;   // aaa authentication login default local: every line signs in with a local account
   if (!line?.login || (line.login === "password" && !line.password)) return null;
-  if (line.transport !== protocol && line.transport !== "all") return null;
+  const transport = vtyTransport(m);
+  if (transport !== protocol && transport !== "all") return null;
   if (protocol === "ssh" && (!sshReady(m) || line.login !== "local")) return null;
   if (line.accessClass) {
     const rules = node.managementAcl?.lists[line.accessClass];

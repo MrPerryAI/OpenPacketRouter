@@ -59,3 +59,23 @@ test("Linux rendering: destination leaves the bridge, clsact + matchall mirred p
   assert.ok(out.includes("tc filter add dev p3 egress matchall action mirred egress mirror dev p5"));
   assert.equal(out.filter(c => c === "tc qdisc add dev p1 clsact").length, 1);
 });
+
+for (const reverse of [false,true]) test("uncabled S24 monitor, source first " + reverse, () => {
+  const b = engineBackend({nodes:[{name:"SW", kind:"switch", model:"S24", stp:{mode:"pvst"}}], links:[]});
+  const s = createSession(b,"SW",{mode:"config"});
+  const lines = ["destination interface fa0/3", "source interface fa0/1"];
+  if (reverse) lines.reverse();
+  for (const line of lines) {
+    assert.equal(s.exec("monitor session 1 " + line).output, "");
+    assert.match(s.exec("do show monitor").output, /FastEthernet/);
+  }
+});
+
+test("a port-channel can be selected as the monitor source", () => {
+  const lab = blank();
+  lab.nodes[0].channels = {Po1:{ports:["p1","p2"]}};
+  const b = engineBackend(lab), s = createSession(b, "SW", {mode:"config"});
+  assert.equal(s.exec("monitor session 1 source interface Po1").output, "");
+  assert.equal(s.exec("monitor session 1 destination interface p4").output, "");
+  assert.deepEqual(swSpec(b).monitor[1].sources, {Po1:"both"});
+});

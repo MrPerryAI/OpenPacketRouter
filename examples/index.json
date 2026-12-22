@@ -512,6 +512,21 @@
    "project": "net-12-detect-port-scan/net-12-detect-port-scan.opr"
   },
   {
+   "id": "net-13-port-mirroring",
+   "name": "Watch a ping across a trunk",
+   "about": "Use a spare switch port to copy both directions of a conversation to a monitoring PC.",
+   "group": "NET: Traffic capture",
+   "tasks": [
+    "switch-features",
+    "network-monitoring",
+    "scanners"
+   ],
+   "spec": "net-13-port-mirroring/spec.json",
+   "actions": "net-13-port-mirroring/actions.json",
+   "readme": "net-13-port-mirroring/README.md",
+   "project": "net-13-port-mirroring/net-13-port-mirroring.opr"
+  },
+  {
    "id": "srwe-01-switch-basics",
    "name": "Set up a switch for remote management",
    "about": "Configure switch ports and verify that the switch answers a PC on another subnet.",

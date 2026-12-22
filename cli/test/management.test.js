@@ -212,3 +212,25 @@ test("startup: write saves what show running-config shows (descriptions, shutdow
   assert.doesNotMatch(afterErase, /uplink/);
   assert.match(afterErase, /interface eth0\n shutdown/, "an erased router boots with its cabled interfaces administratively down");
 });
+
+test("SSH accepts local login without an explicit version", () => {
+  const b = engineBackend(lab), pc = createSession(b, "PC1");
+  execute(createSession(b, "SW1", {mode: "config"}), "ip domain-name lab.example", "crypto key generate rsa",
+    "username student secret school", "line vty 0 4", "transport input ssh", "login local", "end");
+  execute(pc, "ssh -l student 192.0.2.2");
+  assert.equal(pc.prompt(), "Password: ");
+  execute(pc, "school");
+  assert.equal(pc.prompt(), "SW1>");
+});
+
+test("local VTY login permits SSH by default and an explicit transport restriction wins", () => {
+  const b = engineBackend(lab), pc = createSession(b, "PC1"), sw = createSession(b, "SW1", {mode:"config"});
+  execute(sw, "ip domain-name lab.example", "crypto key generate rsa", "username student secret school",
+    "line vty 0 4", "login local", "end");
+  execute(pc, "ssh -l student 192.0.2.2");
+  assert.equal(pc.prompt(), "Password: ");
+  execute(pc, "school", "exit");
+  assert.equal(sw.exec("show ip ssh | json").json.version, 2);
+  execute(sw, "conf t", "line vty 0 4", "transport input none", "end");
+  assert.match(pc.exec("ssh -l student 192.0.2.2").output, /connection failed/);
+});

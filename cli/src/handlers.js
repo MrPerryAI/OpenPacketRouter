@@ -255,6 +255,7 @@ export const HANDLERS = {
   "system.hostname": (ctx, [name]) => { ctx.model.system.config.hostname = name; },
 
   // ---- interfaces
+  "interface.svi": (ctx, [id]) => { const name = "vlan" + id; M.iface(ctx.model, name); ctx.s.iface = name; ctx.s.range = null; },
   "interface.select": (ctx, [name]) => { M.iface(ctx.model, name); ctx.s.iface = name; ctx.s.range = null; },
   // `interface range fa0/1 - 12`: the session then runs each interface command on every port of the range (cli/src/session.js)
   "interface.range": (ctx, [names]) => { need(names.length, "That range has no interfaces"); for (const n of names) M.iface(ctx.model, n); ctx.s.iface = names[0]; ctx.s.range = names.length > 1 ? names : null; },
@@ -430,12 +431,14 @@ export const HANDLERS = {
   "storm.off": ctx => { const i = curIface(ctx); need(i["openpacketrouter:storm-control"], "Storm control is not on for this port"); delete i["openpacketrouter:storm-control"]; },
   // ---- port mirroring (monitor sessions)
   "monitor.dest": (ctx, [n, port]) => {
+    need(!M.isLagName(port) && !M.lagOf(M.iface(ctx.model, port)) && !/^vlan\d+$/.test(port), "Choose a physical destination port outside a port-channel");
     const all = M.monitor(ctx.model), s = (all[n] ||= {sources: {}});
     need(!Object.entries(all).some(([k, x]) => k !== n && x.destination === port), `${port} is already the destination of another session`);
     need(!Object.values(all).some(x => port in x.sources), `${port} is a source of a session; a destination cannot also be a source`);
     s.destination = port;
   },
   "monitor.src": (ctx, [n, port], dir) => {
+    need(!/^vlan\d+$/.test(port), "Choose a switch port or port-channel as the source");
     const all = M.monitor(ctx.model), s = (all[n] ||= {sources: {}});
     need(!Object.values(all).some(x => x.destination === port), `${port} is a monitor destination; a destination cannot also be a source`);
     s.sources[port] = dir;
