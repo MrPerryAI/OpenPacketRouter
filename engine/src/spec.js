@@ -1677,10 +1677,11 @@ for (const kind of ["ping", "traceroute", "dns", "nslookup", "udp", "tcp"]) {
   ACTIONS[kind].run = (net, a) => { const why = notRunning(net, a.src); return why ? {ok: false, error: why} : run(net, a); };
 }
 
-export function runActions(spec, actions, {trace = false} = {}) {
+export function runActions(spec, actions, {trace = false, delayFirstProbe} = {}) {
   // A run that scripts `dhcp` actions is the DHCP client itself (the validators compare those exchanges with Linux, frame for frame), so no client
   // starts on its own; a run with none starts the interfaces in DHCP mode first and lets them get their leases before the first action.
   const net = loadSpec(spec, {autoDhcp: !(Array.isArray(actions) && actions.some(a => a && a.do === "dhcp"))});
+  if (delayFirstProbe) net.delayFirstProbe = delayFirstProbe;   // neigh.js
   const va = validateActions(actions, spec);
   if (!va.ok) throw new SpecError("actions", va.errors);
   if (actions[0]?.at === undefined && net.wireless.stations().some(s => s.ssid)) net.run(0.2);

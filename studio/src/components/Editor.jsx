@@ -54,14 +54,6 @@ export function Toolbar() {
             <option value="cable">Cable</option><option value="wifi">Wi-Fi</option>
           </select></span>
         <button data-add="wall" disabled={!S.spec} title="A box of walls that weakens Wi-Fi" onClick={() => { addWall(); if (addOpen) closeAdd(); }}>+ Wall</button>
-        <span className="note-tools" role="group" aria-label="Notes and boxes">
-          {[["note", "Note", "Add a text note to the map"], ["box", "Box", "Add a box to the map, to group devices"]].map(([type, label, title]) =>
-            <button key={type} type="button" data-annotate={type} disabled={!S.spec || S.annotations.length >= MAX_ITEMS} title={S.annotations.length >= MAX_ITEMS ? `The map holds at most ${MAX_ITEMS} notes and boxes` : title} onClick={() => { if (addOpen) closeAdd(); addAnnotationInView(type); }}>+ {label}</button>)}
-          {(S.noteUndo.length > 0 || S.noteRedo.length > 0) && <>
-            <button type="button" data-annotate="undo" disabled={!S.noteUndo.length} title="Undo the last note or box change (Ctrl+Z)" aria-label="Undo note or box change" onClick={undoAnnotations}>Undo</button>
-            <button type="button" data-annotate="redo" disabled={!S.noteRedo.length} title="Redo the note or box change (Ctrl+Y)" aria-label="Redo note or box change" onClick={redoAnnotations}>Redo</button>
-          </>}
-        </span>
         <span id="placement-help" hidden>Press Enter or Space to place at the next free position. To choose a position, click the device button, then the map.</span>
       </div>
     </div>
@@ -70,6 +62,14 @@ export function Toolbar() {
       {tool("delete", "Choose a cable or a device to delete it", "Delete")}
     </div>
     <div className="cable-tools"><CablePalette /></div>
+    <span className="note-tools" role="group" aria-label="Notes and boxes">
+      {[["note", "Note", "Add a text note to the map"], ["box", "Box", "Add a box to the map, to group devices"]].map(([type, label, title]) =>
+        <button key={type} type="button" data-annotate={type} disabled={!S.spec || S.annotations.length >= MAX_ITEMS} title={S.annotations.length >= MAX_ITEMS ? `The map holds at most ${MAX_ITEMS} notes and boxes` : title} onClick={() => { if (addOpen) closeAdd(); addAnnotationInView(type); }}>+ {label}</button>)}
+      {(S.noteUndo.length > 0 || S.noteRedo.length > 0) && <>
+        <button type="button" data-annotate="undo" disabled={!S.noteUndo.length} title="Undo the last note or box change (Ctrl+Z)" aria-label="Undo note or box change" onClick={undoAnnotations}>Undo</button>
+        <button type="button" data-annotate="redo" disabled={!S.noteRedo.length} title="Redo the note or box change (Ctrl+Y)" aria-label="Redo note or box change" onClick={redoAnnotations}>Redo</button>
+      </>}
+    </span>
     <span id="toolHint" className={`toolhint${S.tool === "cable" ? " cabling" : ""}`} role="status">{toolHint(S)}</span>
   </div>;
 }
