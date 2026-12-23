@@ -1056,6 +1056,7 @@ Classic configuration syntax for routing, filtering, switching and interface set
 | `ip access-group NUMBER out` | interface | routers, switches | Numbered access list (1–199) |
 | `show access-lists NUMBER` | user, privileged | routers, switches | Packet filters, their rules and where they are applied |
 | `ip dhcp ping packets COUNT` | config | routers, switches, hosts, servers | IPv4 settings. With `dhcp`: DHCP; `ping`: The server's check that an address is free before it offers it; `packets`: How many times it asks. |
+| `ip dhcp conflict logging` | config | routers, switches, hosts, servers | IPv4 settings. With `dhcp`: DHCP; `conflict`: Addresses found to be in use; `logging`: Record each one (always on). |
 | `no ip dhcp ping packets` | config | routers, switches, hosts, servers | Undo a setting. With `ping`: Check each new address again (2 times); `packets`: The number of checks. |
 | `ip dhcp excluded-address LOW` | config | routers, switches, hosts, servers | Reserve addresses across every DHCP pool |
 | `ip dhcp excluded-address LOW HIGH` | config | routers, switches, hosts, servers | Reserve addresses across every DHCP pool |
