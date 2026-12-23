@@ -57,6 +57,9 @@ export function frameKind(f) {
   if (p.proto === "udp" && typeof p.udp.payload?.apJoin === "string") return "ap-join";
   if (p.proto === "udp" && typeof p.udp.payload?.radius === "string") return "radius";
   if (p.proto === "udp" && typeof p.udp.payload?.tftp === "string") return "tftp";
+  if (p.proto === "udp" && p.udp.payload?.snmp) return "snmp";
+  if (p.proto === "udp" && p.udp.payload?.netflow) return "netflow";
+  if (p.proto === "udp" && p.udp.payload?.traffic) return "traffic";
   if (p.proto === "udp") { const ports = [p.udp.sport, p.udp.dport]; if (ports.includes(520)) return "rip"; return ports.includes(67) || ports.includes(68) ? "dhcp" : ports.includes(53) ? "dns" : ports.includes(123) ? "ntp" : ports.includes(514) ? "syslog" : "udp"; }
   if (p.proto === "tcp" && p.tcp.data?.bgp?.type) return "bgp";
   if (p.proto === "tcp" && (p.tcp.sport === 49 || p.tcp.dport === 49) && describeTacacs(p.tcp.data)) return "tacacs";
@@ -144,6 +147,10 @@ export function describeFrame(f) {
   if (p.proto === "udp" && p.udp.payload?.ike) return `${ikeName(onWire(p.udp.payload.ike))}: ${p.src} → ${p.dst}, TTL ${p.ttl}${tag}`;
   if (p.proto === "eigrp") return `EIGRP ${p.eigrp.op}${p.eigrp.entries ? `, ${p.eigrp.entries.length} route(s)` : ""}: ${p.src} → ${p.dst}${tag}`;
   if (p.proto === "ospf") return `OSPF ${p.ospf.type} from ${p.ospf.routerId}: ${p.src} → ${p.dst}${p.ospf.neighbors ? `, ${p.ospf.neighbors.length} neighbor(s) listed` : ""}${tag}`;
+  if (frameKind(f) === "snmp") { const m = p.udp.payload.snmp, what = {"get-request": "get", "get-next-request": "get next", "get-bulk-request": "get bulk", response: "answer", trap: "trap"}[m.pdu] ?? m.pdu;
+    return `SNMP ${what}, community ${m.community}: ${p.src} → ${p.dst}${tag}`; }
+  if (frameKind(f) === "netflow") return `NetFlow 9, ${p.udp.payload.netflow.records?.length ?? 0} flow record(s): ${p.src} → ${p.dst}${tag}`;
+  if (frameKind(f) === "traffic") return `Test traffic, ${p.udp.size} bytes: ${p.src} → ${p.dst}${tag}`;
   if (frameKind(f) === "hsrp") return `HSRP v${p.hsrp.version} ${p.hsrp.op} (${p.hsrp.state}) group ${p.hsrp.group} priority ${p.hsrp.priority}: ${p.src} → ${p.dst}${tag}`;
   if (frameKind(f) === "vrrp") return `VRRP advert vrid ${p.vrrp ? p.vrrp.vrid : "?"} priority ${p.vrrp ? p.vrrp.priority : "?"}: ${p.src} → ${p.dst}${tag}`;
   if (frameKind(f) === "rip") { const r = p.udp.rip || p.udp.payload || {}; return `RIP ${r.command || "message"}${r.entries ? `, ${r.entries.length} route(s)` : ""}: ${p.src} → ${p.dst}${tag}`; }

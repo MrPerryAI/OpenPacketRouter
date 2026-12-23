@@ -611,8 +611,8 @@ A firewall is a router with zones (the FW model has one built in: with no zones 
 |---|---|---|---|
 | `zone ZONE` | interface | routers | The firewall zone this interface belongs to (inside, outside, dmz or a name of your own) |
 | `no zone` | interface | routers | Undo a setting. With `zone`: Take this interface out of its zone. |
-| `firewall stateless` | config | routers | This computer's own firewall. With `stateless`: Judge every packet on its own: replies need rules of their own. |
-| `no firewall stateless` | config | routers | Remove or undo a setting. With `firewall`: Turn the firewall off and remove its rules. With `stateless`: Go back to remembering permitted connections, so their replies pass by themselves (the default). |
+| `firewall stateless` | config | routers | Firewall behaviour. With `stateless`: Judge every packet on its own: replies need rules of their own. |
+| `no firewall stateless` | config | routers | Undo a setting. With `firewall`: Firewall behaviour; `stateless`: Go back to remembering permitted connections, so their replies pass by themselves (the default). |
 | `policy FROM to TO permit ip SRC DST` | config | routers | Rules for traffic from one zone to another (anything not permitted is dropped). With `to`: Towards this zone; `permit`: Let matching packets through; `ip`: Any IPv4 packet. |
 | `policy FROM to TO permit icmp SRC DST` | config | routers | Rules for traffic from one zone to another (anything not permitted is dropped). With `to`: Towards this zone; `permit`: Let matching packets through; `icmp`: ICMP (ping and errors). |
 | `policy FROM to TO permit icmp SRC DST type TYPE` | config | routers | Rules for traffic from one zone to another (anything not permitted is dropped). With `to`: Towards this zone; `permit`: Let matching packets through; `icmp`: ICMP (ping and errors). With `type`: ICMP type number (8 is an echo request). |
@@ -634,8 +634,8 @@ A firewall is a router with zones (the FW model has one built in: with no zones 
 | `ids mode alert` | config | routers | Intrusion detector: raises an alert when one source probes many ports or hosts. With `mode`: What to do about a detected source; `alert`: Log an alert and let the traffic through (the default). |
 | `ids mode block` | config | routers | Intrusion detector: raises an alert when one source probes many ports or hosts. With `mode`: What to do about a detected source; `block`: Also drop everything from that source for a while (intrusion prevention). |
 | `ids block-time SECONDS` | config | routers | Intrusion detector: raises an alert when one source probes many ports or hosts. With `block-time`: How long a blocked source stays blocked (default 60). |
-| `show firewall policy` | user, privileged | routers | Show information. With `firewall`: This computer's firewall and its rule counts. With `policy`: Zones, the rules between them and how many packets each decided. |
-| `show firewall sessions` | user, privileged | routers | Show information. With `firewall`: This computer's firewall and its rule counts. With `sessions`: The connections it remembers. |
+| `show firewall policy` | user, privileged | routers | Show device state. With `firewall`: The firewall; `policy`: Zones, the rules between them and how many packets each decided. |
+| `show firewall sessions` | user, privileged | routers | Show device state. With `firewall`: The firewall; `sessions`: The connections it remembers. |
 | `show ids alerts` | user, privileged | routers | Show device state. With `ids`: Intrusion detector; `alerts`: What it noticed, and which sources are blocked. |
 | `clear firewall sessions` | privileged | routers | Empty a table or counter. With `firewall`: The firewall; `sessions`: Forget every tracked connection. |
 | `clear ids alerts` | privileged | routers | Empty a table or counter. With `ids`: Intrusion detector; `alerts`: Forget the alerts and release blocked sources. |
@@ -1493,8 +1493,8 @@ Sign-ins checked by a RADIUS or TACACS+ server: method lists, servers, accountin
 | `aaa accounting exec default start-stop METHOD` | config | routers, switches | Authentication, authorization and accounting. With `accounting`: Record sessions on a server; `exec`: Command line sessions; `default`: The list used when no other is named; `start-stop`: Record when a session starts and ends. |
 | `aaa accounting exec default stop-only METHOD` | config | routers, switches | Authentication, authorization and accounting. With `accounting`: Record sessions on a server; `exec`: Command line sessions; `default`: The list used when no other is named; `stop-only`: Record only when a session ends. |
 | `no aaa accounting exec default` | config | routers, switches | Undo a setting. With `aaa`: Authentication, authorization and accounting; `accounting`: Record sessions on a server; `exec`: Command line sessions; `default`: The list used when no other is named. |
-| `radius server NAME` | config | routers, switches | Authentication server settings. With `server`: Enable the RADIUS service |
-| `no radius server NAME` | config | routers, switches | Turn off RADIUS and remove its clients and users |
+| `radius server NAME` | config | routers, switches | RADIUS servers. With `server`: A server to ask. |
+| `no radius server NAME` | config | routers, switches | Undo a setting. With `radius`: RADIUS servers; `server`: A server to ask. |
 | `radius-server host A` | config | routers, switches | RADIUS server settings. With `host`: A server by address. |
 | `radius-server host A auth-port P acct-port Q` | config | routers, switches | RADIUS server settings. With `host`: A server by address. With `auth-port`: UDP port for sign-ins (default 1812); `acct-port`: UDP port for accounting (default 1813). |
 | `radius-server host A key KEY` | config | routers, switches | RADIUS server settings. With `host`: A server by address. With `key`: Shared key. |
@@ -1887,6 +1887,59 @@ A PC or server has its own firewall (firewall on, then ordered allow and block r
 | `webfilter hours START END` | user, privileged, config | servers | Web proxy that blocks sites. With `hours`: Block only between two times of this server's clock. |
 | `no webfilter hours` | user, privileged, config | servers | Remove or undo a setting. With `webfilter`: Stop the web proxy and forget its lists. With `hours`: Block all day. |
 | `no webfilter` | user, privileged, config | servers | Remove or undo a setting. With `webfilter`: Stop the web proxy and forget its lists. |
+
+### Monitoring
+
+Network monitoring: SNMP version 2c with traps, NetFlow version 9, a server that polls devices, steady traffic for practice, and snmpget / snmpwalk.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `snmp-server community NAME ro` | config | routers, switches | Let a monitoring station read this device over SNMP. With `community`: A name a station must send to read this device (it travels as plain text); `ro`: May read only. |
+| `snmp-server community NAME ro ACL` | config | routers, switches | Let a monitoring station read this device over SNMP. With `community`: A name a station must send to read this device (it travels as plain text); `ro`: May read only |
+| `snmp-server community NAME rw` | config | routers, switches | Let a monitoring station read this device over SNMP. With `community`: A name a station must send to read this device (it travels as plain text); `rw`: May read; writing is not simulated. |
+| `snmp-server community NAME rw ACL` | config | routers, switches | Let a monitoring station read this device over SNMP. With `community`: A name a station must send to read this device (it travels as plain text); `rw`: May read; writing is not simulated |
+| `no snmp-server community NAME` | config | routers, switches | Undo a setting. With `snmp-server`: Let a monitoring station read this device over SNMP; `community`: Remove a community. |
+| `snmp-server location TEXT` | config | routers, switches | Let a monitoring station read this device over SNMP. With `location`: Where the device is. |
+| `no snmp-server location` | config | routers, switches | Undo a setting. With `snmp-server`: Let a monitoring station read this device over SNMP; `location`: Forget: where the device is. |
+| `snmp-server contact TEXT` | config | routers, switches | Let a monitoring station read this device over SNMP. With `contact`: Who looks after it. |
+| `no snmp-server contact` | config | routers, switches | Undo a setting. With `snmp-server`: Let a monitoring station read this device over SNMP; `contact`: Forget: who looks after it. |
+| `snmp-server host ADDRESS version 2c NAME` | config | routers, switches | Let a monitoring station read this device over SNMP. With `host`: Send traps to a monitoring station; `version`: SNMP version; `2c`: Version 2c. |
+| `no snmp-server host ADDRESS` | config | routers, switches | Undo a setting. With `snmp-server`: Let a monitoring station read this device over SNMP; `host`: Stop sending traps to a station. |
+| `snmp-server enable traps` | config | routers, switches | Let a monitoring station read this device over SNMP. With `enable`: Turn on messages the device sends by itself; `traps`: Send a message when something changes. |
+| `no snmp-server enable traps` | config | routers, switches | Undo a setting. With `snmp-server`: Let a monitoring station read this device over SNMP; `enable`: Turn on messages the device sends by itself; `traps`: Send a message when something changes. |
+| `snmp-server enable traps snmp` | config | routers, switches | Let a monitoring station read this device over SNMP. With `enable`: Turn on messages the device sends by itself; `traps`: Send a message when something changes. With `snmp`: When a link goes up or down. |
+| `no snmp-server enable traps snmp` | config | routers, switches | Undo a setting. With `snmp-server`: Let a monitoring station read this device over SNMP; `enable`: Turn on messages the device sends by itself; `traps`: Send a message when something changes. With `snmp`: When a link goes up or down. |
+| `snmp-server enable traps config` | config | routers, switches | Let a monitoring station read this device over SNMP. With `enable`: Turn on messages the device sends by itself; `traps`: Send a message when something changes. With `config`: When the configuration changes. |
+| `no snmp-server enable traps config` | config | routers, switches | Undo a setting. With `snmp-server`: Let a monitoring station read this device over SNMP; `enable`: Turn on messages the device sends by itself; `traps`: Send a message when something changes. With `config`: When the configuration changes. |
+| `snmp-server user TEXT` | config | routers, switches | Let a monitoring station read this device over SNMP. With `user`: Version 3 accounts (not simulated). |
+| `snmp-server group TEXT` | config | routers, switches | Let a monitoring station read this device over SNMP. With `group`: Version 3 accounts (not simulated). |
+| `ip flow-export destination ADDRESS PORT` | config | routers | IP settings. With `flow-export`: Send flow records to a collector; `destination`: Where the records go. |
+| `no ip flow-export destination` | config | routers | Undo a setting. With `ip`: IP settings; `flow-export`: Send flow records to a collector; `destination`: Where the records go. |
+| `ip flow-export version 9` | config | routers | IP settings. With `flow-export`: Send flow records to a collector; `version`: Record format; `9`: NetFlow version 9. |
+| `no ip flow-export version` | config | routers | Undo a setting. With `ip`: IP settings; `flow-export`: Send flow records to a collector; `version`: Record format. |
+| `ip flow ingress` | interface | routers | IP settings. With `flow`: Keep a record of each conversation; `ingress`: Count packets that arrive on this interface. |
+| `no ip flow ingress` | interface | routers | Undo a setting. With `ip`: IP settings; `flow`: Keep a record of each conversation; `ingress`: Count packets that arrive on this interface. |
+| `ip flow egress` | interface | routers | IP settings. With `flow`: Keep a record of each conversation; `egress`: Count packets that leave by this interface. |
+| `no ip flow egress` | interface | routers | Undo a setting. With `ip`: IP settings; `flow`: Keep a record of each conversation; `egress`: Count packets that leave by this interface. |
+| `show snmp` | user, privileged | routers, switches | Display information. With `snmp`: SNMP settings. |
+| `show ip cache flow` | user, privileged | routers | Display information. With `ip`: IP information; `cache`: Cached information; `flow`: Conversations counted by NetFlow. |
+| `monitor device ADDRESS community NAME` | config | hosts, servers | Poll routers and switches over SNMP. With `device`: A device to poll; `community`: The community name it expects. |
+| `no monitor device ADDRESS` | config | hosts, servers | Undo a setting. With `monitor`: Stop monitoring and forget the devices. With `device`: A device to poll. |
+| `monitor interval SECONDS` | config | hosts, servers | Poll routers and switches over SNMP. With `interval`: How often to poll. |
+| `no monitor` | config | hosts, servers | Undo a setting. With `monitor`: Stop monitoring and forget the devices. |
+| `netflow collector` | config | hosts, servers | Flow records from routers. With `collector`: Receive them and list the top talkers. |
+| `netflow collector PORT` | config | hosts, servers | Flow records from routers. With `collector`: Receive them and list the top talkers |
+| `no netflow collector` | config | hosts, servers | Undo a setting. With `netflow`: Flow records from routers; `collector`: Receive them and list the top talkers. |
+| `show monitoring` | user, privileged | hosts, servers | Display information. With `monitoring`: Devices being polled, their interfaces and last traps. |
+| `show netflow` | user, privileged | hosts, servers | Display information. With `netflow`: Top talkers from the flow records received. |
+| `traffic ADDRESS rate RATE` | user, privileged, config | hosts, servers | Send a steady stream of data to another computer. With `rate`: How fast. |
+| `traffic ADDRESS rate RATE size BYTES` | user, privileged, config | hosts, servers | Send a steady stream of data to another computer. With `rate`: How fast. With `size`: Data in each packet. |
+| `no traffic` | user, privileged, config | hosts, servers | Undo a setting. With `traffic`: Stop all the streams. |
+| `no traffic ADDRESS` | user, privileged, config | hosts, servers | Undo a setting. With `traffic`: Stop all the streams |
+| `show traffic` | user, privileged | hosts, servers | Display information. With `traffic`: Streams this computer is sending. |
+| `snmpget -v 2c -c NAME ADDRESS OID` | user, privileged | hosts, servers | Read one value from a device over SNMP. With `-v`: SNMP version; `2c`: Version 2c; `-c`: Community name. |
+| `snmpwalk -v 2c -c NAME ADDRESS OID` | user, privileged | hosts, servers | Read every value under a name over SNMP. With `-v`: SNMP version; `2c`: Version 2c; `-c`: Community name |
+| `snmpwalk -v 2c -c NAME ADDRESS` | user, privileged | hosts, servers | Read every value under a name over SNMP. With `-v`: SNMP version; `2c`: Version 2c; `-c`: Community name. |
 
 ## Examples
 

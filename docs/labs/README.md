@@ -94,6 +94,7 @@ These labs are also listed by task in [task-coverage.md](task-coverage.md).
 | [Document a network from CDP](net-17-document-a-network.md) | Network documentation |
 | [Choose the right cable for four runs](net-18-cables-and-connectors.md) | Cables and connectors |
 | [Set up IP phones and make a call](net-19-ip-phones.md) | Voice over IP |
+| [Find a busy port and a failing link with SNMP](net-20-network-monitoring.md) | Network monitoring |
 | [Keep a site online and filter access](net-22-web-services.md) | Web services |
 
 <!-- ccna-labs:end -->

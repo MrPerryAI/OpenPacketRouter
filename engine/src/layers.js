@@ -24,7 +24,7 @@ function inner(f) {
   if (p.proto === "tcp") return {name: `TCP ${p.tcp.sport} → ${p.tcp.dport} ${TCP_FLAGS[p.tcp.flags] || p.tcp.flags}`, l4: "tcp", p};
   if (p.proto === "udp") {
     const ports = [p.udp.sport, p.udp.dport];
-    const app = p.udp.payload?.ike ? "ike" : typeof p.udp.payload?.tftp === "string" ? "tftp" : ports.includes(67) || ports.includes(68) ? "dhcp" : ports.includes(53) ? "dns" : ports.includes(520) ? "rip" : ports.includes(514) ? "syslog" : ports.includes(123) ? "ntp" : p.udp.payload?.rtp ? "rtp" : null;
+    const app = p.udp.payload?.ike ? "ike" : typeof p.udp.payload?.tftp === "string" ? "tftp" : ports.includes(67) || ports.includes(68) ? "dhcp" : ports.includes(53) ? "dns" : ports.includes(520) ? "rip" : ports.includes(514) ? "syslog" : ports.includes(123) ? "ntp" : ports.includes(161) || ports.includes(162) ? "snmp" : p.udp.payload?.netflow ? "netflow" : p.udp.payload?.traffic ? "traffic" : p.udp.payload?.rtp ? "rtp" : null;
     return {name: `UDP ${p.udp.sport} → ${p.udp.dport}`, l4: "udp", app, p};
   }
   if (p.proto === "gre") return {name: "GRE", l4: "gre", p};
@@ -45,6 +45,9 @@ function appLines(i, side) {
   if (i.app === "tftp") return [describeTftp(p.udp.payload.tftp)];
   if (i.app === "rtp") return [side === "out" ? `Voice: the phone puts a piece of sound in an RTP packet, marked DSCP EF so that it can be given priority.` : "Voice: the phone plays the sound, and uses the time each packet took to report delay and jitter."];
   if (i.l4 === "tcp" && p.tcp.data?.sccp) return [`Call control: ${p.tcp.data.sccp.type}, between a phone and its call manager, marked DSCP CS3.`];
+  if (i.app === "snmp") { const c = p.udp.payload?.snmp?.community; return [side === "out" ? `SNMP: the message carries the community name ${c ?? ""} as plain text.` : "SNMP: the community name is checked, and a message with a wrong one gets no answer."]; }
+  if (i.app === "netflow") return [side === "out" ? "NetFlow: the router sends what it counted about recent conversations." : "NetFlow: the collector adds the records to its totals."];
+  if (i.app === "traffic") return [side === "out" ? "A steady test stream leaves." : "Nothing listens for this test stream, so it is counted and thrown away."];
   if (i.app === "syslog") return [side === "out" ? "Syslog: a log message leaves for the collector." : "Syslog: the collector stores the message."];
   if (i.l4 === "tcp" && typeof p.tcp.data === "string" && /^(GET|POST|HEAD) |^HTTP\//.test(p.tcp.data)) return [`HTTP: ${p.tcp.data.split("\r\n")[0]}`];
   return [];

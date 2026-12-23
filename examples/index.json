@@ -660,6 +660,20 @@
    "project": "net-19-ip-phones/net-19-ip-phones.opr"
   },
   {
+   "id": "net-20-network-monitoring",
+   "name": "Find a busy port and a failing link with SNMP",
+   "about": "Set up SNMP and a monitoring server, record what a quiet network looks like, then use the numbers to find what slows it down.",
+   "group": "NET: Network monitoring",
+   "tasks": [
+    "network-monitoring",
+    "scanners"
+   ],
+   "spec": "net-20-network-monitoring/spec.json",
+   "actions": "net-20-network-monitoring/actions.json",
+   "readme": "net-20-network-monitoring/README.md",
+   "project": "net-20-network-monitoring/net-20-network-monitoring.opr"
+  },
+  {
    "id": "net-22-web-services",
    "name": "Keep a site online and filter access",
    "about": "Share a site between two web servers, survive one failing, block a site and close a port.",

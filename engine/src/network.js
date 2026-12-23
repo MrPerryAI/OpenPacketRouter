@@ -67,6 +67,7 @@ import {phoneClass, PHONE_MODEL} from "./phone.js";
 import {CallManager} from "./telephony.js";
 import {storedPhoneMacs} from "./phonemac.js";
 import {Power} from "./poe.js";
+import {countSent, countReceived, forgetCounters, linkTraps, flowSee, netmgmtService, discarded, startNetmgmtApps} from "./netmgmt.js";
 import {Medium, isHalf, duplexOf} from "./duplex.js";
 import {Tunnels, tunnelState} from "./gre.js";
 import {Ipsec, IKE_PORT, spiText, ikeName, onWire} from "./ipsec.js";
@@ -522,7 +523,7 @@ export class IpNode extends Device {
     this.ripng = ripng && this.v6 ? new RipNg(this, ripng) : null;   // RIPng (ripng.js)
     this.ospf6 = ospf6 && this.v6 ? new Ospf6(this, ospf6) : null;   // OSPFv3 (ospf6.js)
   }
-  start() { if (this.tunnels) this.tunnels.start(); this.supplicant?.start(); if (this.net.autoDhcp) startDhcpClients(this); if (this.ospf) this.ospf.start(); if (this.bgp) this.bgp.start(); if (this.eigrp) this.eigrp.start(); if (this.rip) this.rip.start(); if (this.ripng) this.ripng.start(); if (this.ospf6) this.ospf6.start(); if (this.lldp) this.lldp.start(); if (this.cdp) this.cdp.start(); if (this.vrrp) this.vrrp.start(); if (this.hsrp) this.hsrp.start(); if (this.v6) this.v6.start(); this.balancer?.start(); }
+  start() { if (this.tunnels) this.tunnels.start(); this.supplicant?.start(); if (this.net.autoDhcp) startDhcpClients(this); if (this.ospf) this.ospf.start(); if (this.bgp) this.bgp.start(); if (this.eigrp) this.eigrp.start(); if (this.rip) this.rip.start(); if (this.ripng) this.ripng.start(); if (this.ospf6) this.ospf6.start(); if (this.lldp) this.lldp.start(); if (this.cdp) this.cdp.start(); if (this.vrrp) this.vrrp.start(); if (this.hsrp) this.hsrp.start(); if (this.v6) this.v6.start(); this.balancer?.start(); startNetmgmtApps(this); }
   linkChange(ifname, up) {
     this.supplicant?.linkChange(ifname, up);
     // A configured static route stays configured: it is out of the table while its next hop is unreachable (activeStatic) and
@@ -740,6 +741,7 @@ export class IpNode extends Device {
     if (this.firewall && !this.firewall.forward(ifname, r.iface, p)) return;
     this.log("route", `${p.src} → ${p.dst}: ${r.why} (TTL ${p.ttl} → ${p.ttl - 1})`);
     if (this.net.logbus) this.net.logbus.packet(this, "fwd", r.iface, p);
+    if (this.management?.flow) flowSee(this, ifname, r.iface, p);
     if (this.nat) { const q = this.nat.post(ct, ifname, r.iface, p); if (!q) return this.icmpError(p, 3, 1); p = q; }   // null: no pool address left for this host (nat.js)
     this.out(r, {...p, ttl: p.ttl - 1}, true);
   }
@@ -776,6 +778,7 @@ export class IpNode extends Device {
       const handler = this.udpHandlers.get(p.udp.dport);
       if (handler) return handler(p.udp.payload, p);
       if (this.sockets.has(p.udp.dport)) return;   // an app is waiting on this port
+      if (discarded(p)) return;
       if (p.udp.dport === RIP_PORT && this.rip) return this.rip.receive(ifname, p);
       const svc = this.udpService(p.udp.dport);
       if (!svc && p.dst === "255.255.255.255") return;                // no ICMP errors for broadcasts
@@ -796,6 +799,7 @@ export class IpNode extends Device {
     return whole;
   }
   udpService(port) {
+    const managed = netmgmtService(this, port); if (managed) return managed;
     if (port === RADIUS_PORT && this.services.radius) return (payload, ip) => {
       const radius = this.owns(ip.dst) && radiusReply(this.services.radius, ip.src, payload?.radius);
       if (radius) return {radius, wireSize: radius.length};
@@ -952,7 +956,7 @@ export class Network {
     const [n, i] = aRef.split(":"); const iface = this.node(n).ifaces[i]; const l = iface.link;
     const next = l.reason || l.a.node.unpowered || l.b.node.unpowered ? false : up, was = l.up;
     l.requestedUp = up; l.up = next;
-    if (this.logbus) this.logbus.linkState(l, was);   // logbus.js: link and line-protocol messages   // a link that is down because of its cable or its serial line stays down until the spec changes
+    linkTraps(this, l, was); if (this.logbus) this.logbus.linkState(l, was);   // logbus.js: link and line-protocol messages   // a link that is down because of its cable or its serial line stays down until the spec changes
     for (const e of [iface, iface.peer]) this._forDevice(e.node, () => e.node.linkChange(e.name, l.up));   // switches running STP react to carrier
   }
   /** Hold cables down for what the administrator did: a cable in `cut` (Studio, unplugged), or an end whose interface is `shutdown` in the spec.
@@ -1002,6 +1006,7 @@ export class Network {
     const key = `${node.name}:${ifname}>${i.peer.node.name}:${i.peer.name}`;
     this.counters.set(key, (this.counters.get(key) || 0) + 1);
     const peer = i.peer;
+    countSent(this, node, ifname, frame);
     // Mirror only frames that made it through the egress queue onto a cable.
     if (node.mirrorOut?.size) {
       node._mirror(node.mirrorOut, ifname, frame, "sends");
@@ -1017,6 +1022,7 @@ export class Network {
     // A damaged frame is not delivered. A frame cannot arrive before its last bit has left, which matters only on a slow half-duplex cable.
     this._after(tx && node.kind !== "hub" ? Math.max(l.delay, tx.time) : l.delay, () => {
       if (tx?.lost || l.generation !== generation || peer.node.retired) return;
+      countReceived(this, peer.node, peer.name, frame);
       const before = this.repeating; this.repeating = tx;
       try { this._forDevice(peer.node, () => peer.node.receive(peer.name, frame)); } finally { this.repeating = before; }
     });
@@ -1086,6 +1092,7 @@ export class Network {
     }
     this.wireless.suspend(old);
     this.run(this.time + 1);
+    forgetCounters(this, name);
     old.retired = true;
     if (old.l3) old.l3.retired = true;
 

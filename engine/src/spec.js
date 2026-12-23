@@ -22,6 +22,8 @@ import {Network} from "./network.js";
 import {serviceProblems} from "./service-config.js";
 import {captureStartup, hostnameOf, managementProblems, startupProblems, validHostname} from "./management.js";
 export {startupProblems} from "./management.js";
+import {netmgmtProblems} from "./netmgmt.js";
+import {snmpAction} from "./snmp.js";
 import {tcpAction, managementAction, aaaAction} from "./tcp.js";
 import {dialogAction} from "./stream.js";
 import {scanAction, parsePorts} from "./scan.js";
@@ -1259,6 +1261,7 @@ export function validateSpec(spec) {
       err(`${p}.${k}`, `node "${n.name}": ${n.model} is a switch that works at layer 2 only: routing, backup gateways and DHCP pools need an L3-24 switch or a router`);
     if (n.kind === "switch" && isObj(n.services)) for (const k of Object.keys(n.services)) if (!["dhcpRelay", "dhcp", "dhcpExcluded", "dhcpPing"].includes(k))
       err(`${p}.services.${k}`, `node "${n.name}": a switch can serve or relay DHCP; it runs no "${k}" service`);
+    if (isObj(n.services)) for (const [key, msg] of netmgmtProblems(n)) err(`${p}.services.${key}`, `node "${n.name}": ${msg}`);
     if (n.services !== undefined) {
       if (!isObj(n.services)) err(`${p}.services`, `node "${n.name}": services must be an object`);
       else if (n.services.dns !== undefined && !(isObj(n.services.dns) && Object.values(n.services.dns).every(a => isIp(a) || isIp6(a))))
@@ -1483,6 +1486,7 @@ export const ACTIONS = {
 };
 // Time and cables, for protocols that need them (RIP): advance the clock; cut or restore a cable (both ends lose
 // carrier); read a router's RIP table.
+ACTIONS.snmp = {required: ["src", "dst", "community", "oid"], run: snmpAction};
 ACTIONS.management = {required: ["src", "dst", "protocol", "stage"], run: managementAction};
 ACTIONS.aaa = {required: ["src", "kind"], run: aaaAction};
 ACTIONS.phone = {required: ["src", "op"], run: phoneAction};

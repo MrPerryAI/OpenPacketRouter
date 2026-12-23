@@ -69,6 +69,9 @@ YAML too.
 | `services.mail` | Local SMTP delivery on TCP 25 and POP3 retrieval on TCP 110. For example, `{"users":{"student@lab.test":"practice"}}`. Account passwords are for the simulated lab. |
 | `services.ntp` | A stratum from 1 to 15: an NTP server on UDP 123 that answers each client query (mode 3) with a 48-byte server packet (mode 4) at that stratum. |
 | `services.syslog` | `true`: a log receiver on UDP 514 that stores each datagram (the `syslog` action sends one and returns what was stored). |
+| `services.monitor` | On a host or server: `{"interval": 10, "devices": [{"address": "10.0.0.1", "community": "netops"}]}`. Every `interval` seconds it reads each device over SNMP version 2c (UDP 161) and keeps the last 60 samples per interface; traps arrive on UDP 162. CLI `monitor device`, `monitor interval`, `show monitoring`. |
+| `services.netflow` | On a host or server: the UDP port (usually 2055) of a NetFlow version 9 collector. CLI `netflow collector`, `show netflow`. |
+| `services.traffic` | On a host or server: up to four steady streams `{"to", "rate", "size"}` (bits per second up to 2000000, at most 100 packets a second, data 64-1472 bytes, UDP port 9). CLI `traffic ADDRESS rate RATE [size BYTES]`, `no traffic`, `show traffic`. |
 | `services.tcp` | A TCP server: `{"7": "echo"}` listens on port 7 and echoes what it receives; `"discard"` reads and never answers; `"slow"` reads nothing for one second with a small receive buffer (a zero-window stall, see `validate/tcp`); `"http"` answers a GET with a page from `services.http`. |
 | `services.http` | Pages for an `http` listener: `{"/": "hello\n"}` maps a path to its text. The reply is HTTP/1.0 (status line, `Content-Type: text/plain`, `Content-Length`, the page), then the server closes; an unknown path gets a 404. Validated against a real Python socket server in `validate/tcp/`. |
 | `forwardLldp` | Switches: `true` lets LLDP frames (01:80:c2:00:00:0e) through, like a Linux bridge with `group_fwd_mask 0x4000`; default `false` (link-local, never forwarded). |
@@ -151,11 +154,19 @@ All devices may have these keys:
 | `management.users` | Map of local account names to `{secret}` or `{password}`. |
 | `management.console` | Line object with optional `password`, `login` (`password` or `local`), `execTimeout` in seconds, and `loggingSynchronous: true`. |
 | `management.logging` | Routers and switches only. Event messages (teaching model): `console` (`"off"` or a severity 0-7, default 7), `buffered` (`false` or `{size, level}`, default 4096 bytes at level 7), `timestamps` (`uptime`, `datetime` or `none`, default `uptime`), `trap` (severity sent to syslog servers, default 6) and `hosts` (up to four IPv4 syslog servers; each message is also sent as a UDP 514 datagram on the live network). Severities follow the usual 0 emergencies … 7 debugging scale. A value equal to its default is not stored. CLI: `logging console|buffered|trap|host`, `service timestamps log`. |
+| `management.snmp` | Routers and switches: `communities` (`{name, access: "ro"|"rw", acl}`), `location`, `contact`, `hosts` (trap receivers `{address, community}`) and `traps` (`link`, `config`). Version 2c only: the community travels as plain text. Objects can be read, not written (`rw` is accepted and behaves as `ro`). CLI `snmp-server ...`, `show snmp`. |
+| `management.flow` | Routers: `destination`, `port`, `version` (9) and `interfaces` (`{name: ["ingress", "egress"]}`). CLI `ip flow-export ...`, `ip flow ingress|egress`, `show ip cache flow`. |
 | `management.vty` | The same line fields plus `last` (4 or 15, first line is 0), `transport` (`ssh`, `telnet`, `all`, or `none`), and `accessClass` (an ACL name). The selected VTY range shares one configuration. Omitted transport leaves remote access closed. |
 | `startupConfig` | `{node, ports?}`. The saved node omits its own `startupConfig`. Each optional `ports` entry contains the link's `delay` in milliseconds and the device's outbound `shape` and/or `loss`. Omitting `startupConfig` uses the lab's initial configuration as the saved baseline. `null` represents an erased snapshot. |
 
 Switches may define `acl.lists` for VTY access classes. Interface ACL bindings are available on routers.
 See [the CLI design](cli-design.md#device-management) for the reboot and remote-access teaching models.
+
+## Interface counters and captures
+
+`show interfaces` and SNMP count the frames and bytes that really crossed the cable, with rates averaged over the last 30 seconds. CRC errors, runts and collisions come only from half duplex and duplex mismatch; output drops from a full send queue or a loss setting. Nothing in the simulator makes a giant frame or an input drop, so those stay 0. `clear counters` restarts what `show` prints; SNMP values keep counting. A reload starts them again.
+
+A capture can be saved as a `.pcap` file for Wireshark: Save capture on the Simulation tab, or `opr-cli SPEC DEVICE --pcap FILE [--pcap-at DEVICE:PORT]`. The file is built from the recorded frames. Each protocol the simulator models is written as its real packet; fields the simulator does not model are zero, and data that exists only inside the simulator (the contents of test streams and probes) is zeros of the right length. One file holds Ethernet, or one kind of serial line when every frame is one: wireless frames, and serial frames in a mixed capture, are left out and counted in the message. To capture a serial line, save its cable alone. The Studio list keeps one test traffic packet a second on each cable; `opr-cli --pcap` keeps them all.
 
 ## Cable types
 

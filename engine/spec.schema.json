@@ -104,6 +104,9 @@
               "privilege": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0, "maximum": 15}}
             }},
             "syslog": {"type": "boolean", "description": "true: a UDP 514 log receiver that stores every message"},
+            "monitor": {"type": "object", "additionalProperties": false, "required": ["devices"], "description": "host or server: polls devices over SNMP and receives their traps", "properties": {"interval": {"type": "integer", "minimum": 5, "maximum": 3600}, "devices": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["address", "community"], "properties": {"address": {"$ref": "#/$defs/ipv4"}, "community": {"type": "string"}}}}}},
+            "netflow": {"type": "integer", "minimum": 1024, "maximum": 65535, "description": "host or server: UDP port of a NetFlow version 9 collector"},
+            "traffic": {"type": "array", "maxItems": 4, "description": "host or server: steady UDP streams to port 9", "items": {"type": "object", "additionalProperties": false, "required": ["to", "rate"], "properties": {"to": {"$ref": "#/$defs/ipv4"}, "rate": {"type": "integer", "minimum": 1, "maximum": 2000000}, "size": {"type": "integer", "minimum": 64, "maximum": 1472}}}},
             "dhcpRelayTrustAll": {"const": true, "description": "a router (DHCP server or relay) accepts client DHCP messages that carry option 82 with giaddr 0.0.0.0, as a snooping switch's insertion gives; without it they are dropped (teaching model, CLI `ip dhcp relay information trust-all`)"},
             "dhcpRelayTrusted": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string"}, "description": "a router's own interfaces that accept client DHCP messages carrying option 82 with giaddr 0.0.0.0 (teaching model, CLI `ip dhcp relay information trusted` on the interface); services.dhcpRelayTrustAll accepts them on every interface"},
             "dhcpExcluded": {"type": "array", "minItems": 1, "items": {"type": "array", "prefixItems": [{"$ref": "#/$defs/ipv4"}, {"$ref": "#/$defs/ipv4"}], "minItems": 2, "maxItems": 2}},
@@ -214,6 +217,12 @@
       "properties": {
         "banner": {"type": "string", "minLength": 1, "pattern": "^[^\\r]+$"}, "loginBanner": {"type": "string", "minLength": 1, "pattern": "^[^\\r]+$"}, "clock": {"type": "string", "format": "date-time"},
         "domainName": {"type": "string", "pattern": "^[A-Za-z][\\w.-]*$"},
+        "snmp": {"type": "object", "additionalProperties": false, "properties": {"location": {"type": "string"}, "contact": {"type": "string"},
+          "communities": {"type": "array", "maxItems": 8, "items": {"type": "object", "additionalProperties": false, "required": ["name", "access"], "properties": {"name": {"type": "string"}, "access": {"enum": ["ro", "rw"]}, "acl": {"type": "string"}}}},
+          "hosts": {"type": "array", "maxItems": 4, "items": {"type": "object", "additionalProperties": false, "required": ["address", "community"], "properties": {"address": {"$ref": "#/$defs/ipv4"}, "community": {"type": "string"}}}},
+          "traps": {"type": "array", "items": {"enum": ["link", "config"]}}}},
+        "flow": {"type": "object", "additionalProperties": false, "properties": {"destination": {"$ref": "#/$defs/ipv4"}, "port": {"type": "integer", "minimum": 1, "maximum": 65535}, "version": {"const": 9},
+          "interfaces": {"type": "object", "additionalProperties": {"type": "array", "items": {"enum": ["ingress", "egress"]}}}}},
         "noDomainLookup": {"const": true}, "passwordEncryption": {"const": true},
         "rsa": {"type": "integer", "minimum": 512, "maximum": 4096}, "sshVersion": {"const": 2},
         "enable": {"$ref": "#/$defs/credential"},

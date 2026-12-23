@@ -6,6 +6,7 @@ import {describeRadius} from "../../engine/src/radius.js";
 import {describeTacacs} from "../../engine/src/tacacs.js";
 import {decodeApJoin, apJoinLabel} from "../../engine/src/ap-join.js";
 import {decodeTftp} from "../../engine/src/tftp.js";
+import {oidName} from "../../engine/src/snmp.js";
 import {dscpName, dhcp6MessageName, frameKind, frameJsonValue, ospf6Name} from "./sim.js";
 import {kindName} from "./constants.js";
 
@@ -125,6 +126,17 @@ export function decodeStep(st, spec) {
       } else if (kind === "rtp") {
         const v = pl.rtp;
         out.push({layer: 7, id: "l7", title: "Application · Voice (RTP)", rows: rowsOf({"Call": v.call, "Packet number": v.seq, "Sent at (s)": +v.sent.toFixed(3), "Bytes": ip.udp.size})});
+      } else if (kind === "snmp") {
+        const m = pl.snmp;
+        out.push({layer: 7, id: "l7", title: "Application · SNMP version 2c", rows: [["Community (plain text)", m.community], ["Message", m.pdu], ["Request ID", String(m.requestId)],
+          ...(m.errorStatus ? [["Error status", String(m.errorStatus)]] : []),
+          ...(m.bindings || []).map(b => [oidName(b.oid), b.value === undefined ? b.type && b.type !== "null" ? b.type : "(asked)" : String(b.value)])]});
+      } else if (kind === "netflow") {
+        const m = pl.netflow;
+        out.push({layer: 7, id: "l7", title: "Application · NetFlow version 9", rows: [["Sequence", String(m.sequence)],
+          ...(m.records || []).map((r, i) => [`Flow ${i + 1}`, `${r.src}:${r.sport} → ${r.dst}:${r.dport}, protocol ${r.proto}, ${r.packets} packets, ${r.bytes} bytes`])]});
+      } else if (kind === "traffic") {
+        out.push({layer: 7, id: "l7", title: "Application · test traffic", rows: [["Data bytes", String(ip.udp.size)]]});
       } else if (kind === "dhcp6") {
         const d = pl.dhcp6;
         out.push({layer: 7, id: "l7", title: "Application · DHCPv6", rows: [

@@ -22,6 +22,7 @@
 // IDs, authentication trailers, LSA aging out of the database (only the 30 minute refresh of our own LSAs), checksums, multi-packet
 // LSUs, virtual links, ECMP forwarding.
 
+import {lsaHeader, copyHeader} from "./wire-routing.js";
 import {intToIp6, ip6ToInt, parseCidr6, maskOf6} from "./addr6.js";
 
 export const OSPF6_ALL_SPF = "ff02::5", OSPF6_ALL_SPF_MAC = "33:33:00:00:00:05";
@@ -229,7 +230,7 @@ export class Ospf6 {
   _sendInitDD(i, n) { n.lastDD = {flags: {i: true, m: true, ms: true}, seq: n.ddSeq, headers: []}; this._emitDD(i, n); this._armDD(i, n); }
   _emitDD(i, n) {
     const d = n.lastDD;
-    this._send(i, this._to(i, n), {type: "dd", mtu: 1500, options: OPTIONS, flags: {...d.flags}, seq: d.seq, headers: d.headers.map(h => ({...h}))}, 16 + 12 + 20 * d.headers.length);
+    this._send(i, this._to(i, n), {type: "dd", mtu: 1500, options: OPTIONS, flags: {...d.flags}, seq: d.seq, headers: d.headers.map(copyHeader)}, 16 + 12 + 20 * d.headers.length);
   }
   _armDD(i, n) {
     n.tDD = this._off(n.tDD);
@@ -238,7 +239,7 @@ export class Ospf6 {
       if (n.state === "ExStart" || (n.state === "Exchange" && n.iAmMaster)) { this._emitDD(i, n); this._armDD(i, n); }
     });
   }
-  _hdr(l) { return {type: l.type, id: l.id, adv: l.adv, seq: l.seq, age: l.age ?? this._age(l)}; }
+  _hdr(l) { return lsaHeader(3, l, l.age ?? this._age(l)); }
   _nextDD(i, n, ms) {
     const chunk = n.summary.splice(0, MAX_DD_HEADERS);
     n.lastDD = {flags: {i: false, m: n.summary.length > 0, ms}, seq: n.ddSeq, headers: chunk};

@@ -1,7 +1,7 @@
 // Simulation mode: step through the recorded run one frame at a time. A controls row, a protocol filter bar (the same
 // `hidden` state as the Show checkboxes), a virtualized event table grouped by action, and a card for the current step.
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
-import {useStore, stop, browse, shown, togglePlay, stepForward, stepBack, toStart, setFilter, setAllFilters, jumpToKind, setSimInterval, inspectStep, fastForward, isFollowedFrame} from "../store.js";
+import {useStore, stop, browse, shown, togglePlay, stepForward, stepBack, toStart, setFilter, setAllFilters, jumpToKind, setSimInterval, inspectStep, fastForward, isFollowedFrame, saveCapture} from "../store.js";
 import {KINDS, kindName, pktVar} from "../constants.js";
 import {TestBadge, actionSummary} from "./ActionsPanel.jsx";
 import {decisions, sendingFallback, lostText} from "../pdu.js";
@@ -49,7 +49,9 @@ export function SimFilters({S}) {
       <input type="checkbox" data-kind={k} checked={!S.hidden.has(k)} onChange={e => setFilter(k, e.target.checked)} />
       <i />{kindName(k)}<span className="n">{count[k]}</span>
     </label>)}
-    <span className="sf-all"><button type="button" id="showAll" onClick={() => setAllFilters(true)}>Show all</button><button type="button" id="showNone" onClick={() => setAllFilters(false)}>Show none</button></span>
+    <span className="sf-all"><button type="button" id="showAll" onClick={() => setAllFilters(true)}>Show all</button><button type="button" id="showNone" onClick={() => setAllFilters(false)}>Show none</button>
+      <button type="button" id="saveCapture" title="A .pcap file for Wireshark: the frames of the protocols shown here. Click a cable first to save only that cable." onClick={saveCapture}>{S.selCable === null ? "Save capture" : "Save this cable's capture"}</button></span>
+    <p className="sf-note" role="status">{S.captureMsg}</p>
   </div>;
 }
 

@@ -37,5 +37,6 @@ import poe from "./poe.json" with {type: "json"};
 import dot1x from "./dot1x.json" with {type: "json"};
 import tunnel from "./tunnel.json" with {type: "json"};
 import vpn from "./vpn.json" with {type: "json"};
+import monitoring from "./monitoring.json" with {type: "json"};
 
-export const DEFINITIONS = [base, interfaces, ipRouting, switching, services, rip, ripng, acl, acl6, nat, firewall, lldp, cdp, vrrp, hsrp, show, exec, ospf, ospf6, cables, classic, management, logging, pvst, l2sec, bgp, eigrp, wireless, aaa, poe, dot1x, tunnel, vpn, telephony, web];
+export const DEFINITIONS = [base, interfaces, ipRouting, switching, services, rip, ripng, acl, acl6, nat, firewall, lldp, cdp, vrrp, hsrp, show, exec, ospf, ospf6, cables, classic, management, logging, pvst, l2sec, bgp, eigrp, wireless, aaa, poe, dot1x, tunnel, vpn, telephony, web, monitoring];

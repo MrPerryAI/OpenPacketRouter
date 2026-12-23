@@ -19,6 +19,7 @@ import {isTunnelName} from "./gre.js";
 import {syncBalancer} from "./webservices.js";
 import {pruneHostFirewallHits} from "./hostwall.js";
 import {reshape, retune} from "./liveshape.js";
+import {configTraps, startNetmgmtApps} from "./netmgmt.js";
 
 const canon = v => Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canon(v[k])])) : v;
 const same = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));   // key order is not a change
@@ -107,6 +108,7 @@ function patchSettings(device, plan, was, now) {
     pruneHostFirewallHits(ip);
     syncBalancer(ip);
     ip._dhcpd = ip._dhcpRelay = null;   // built from the old settings; leases and bindings are kept on the device
+    if (device.net.started) startNetmgmtApps(ip);
   }
   if (changed("routes") || changed("gw")) {
     if (ip.routes) ip.routes = [...target.routes, ...ip.routes.filter(r => r.dhcp)];
@@ -448,6 +450,7 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
   for (const name of patched) { const device = net.nodes.get(name) || net.aliases?.get(name); if (device?.tunnels) net._forDevice(device, () => device.tunnels.refresh()); }
   net.wireless.sync(spec);
   bounceMoved(net, before.nodes, spec.nodes);
+  configTraps(net, before, spec);
   // Batch consoles settle topology or protocol changes, never fast-forward a policy edit.
   const settle = [...light].some(name => {
     const i = before.nodes.findIndex(n => n.name === name);
@@ -562,7 +565,7 @@ function carry(old, next, oldConfig) {
     if (before.management?.clock === after.management?.clock) after.clockOffset = before.clockOffset;
     else setDeviceClock(after, after.management?.clock);
   }
-  for (const key of ["ntpLog", "syslogLog", "dhcpLeases", "dhcpConflicts", "webLog"]) if (old[key]) next[key] = old[key];
+  for (const key of ["ntpLog", "syslogLog", "dhcpLeases", "dhcpConflicts", "webLog", "monitorData", "flowData", "trafficSent"]) if (old[key]) next[key] = old[key];
   if (old.v6?.cache && next.v6?.cache) for (const [ip, e] of old.v6.cache) if (next.ifaces[e.iface]) next.v6.cache.set(ip, e);
   if (old.table && next.table) {   // a switch: the MAC table, for the ports it still has
     for (const [k, port] of old.table) if ((next.ifaces[port] || next.channels?.has(port)) && next.vlanActive(+k.split("|")[0])) { next.table.set(k, port); next.seen.set(k, old.seen.get(k)); }

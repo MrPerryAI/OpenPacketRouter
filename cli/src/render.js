@@ -11,6 +11,7 @@ import {formatVlanList, prefixToMask} from "./types.js";
 
 import {portSecurityLines} from "./portsec.js";
 import {managementLines, managementLineSections} from "./management.js";
+import {flowInterfaceLines, monitoringServiceLines} from "./monitoring.js";
 import {tacacsServiceLines} from "./aaa.js";
 import {pvstGlobalLines, pvstIfaceLines} from "./pvst.js";
 import {l2secGlobalLines, l2secIfaceLines} from "./l2sec.js";
@@ -201,6 +202,7 @@ export function configLines(model, {kind, ports}) {
       if (sp && sp["openpacketrouter:loop-guard"]) out.push(" spanning-tree guard loop");
       if (ifc["openpacketrouter:nat"]) out.push(` ip nat ${ifc["openpacketrouter:nat"]}`);
       if (ifc["openpacketrouter:zone"]) out.push(` zone ${ifc["openpacketrouter:zone"]}`);
+      out.push(...flowInterfaceLines(model, name));
       for (const d of ["in", "out"]) if (ifc["openpacketrouter:acl6"]?.[d]) out.push(` ipv6 traffic-filter ${ifc["openpacketrouter:acl6"][d]} ${d}`);
       for (const d of ["in", "out"]) if (ifc["openpacketrouter:acl"]?.[d]) out.push(` ip access-group ${ifc["openpacketrouter:acl"][d]} ${d}`);
       const eo = ifc["openpacketrouter:eigrp"];
@@ -415,6 +417,7 @@ export function configLines(model, {kind, ports}) {
   }
   if (s.ntp) out.push(`service ntp ${s.ntp}`, "!");
   if (s.syslog) out.push("service syslog", "!");
+  out.push(...monitoringServiceLines(s));
   out.push(...tacacsServiceLines(s));
   // after the interfaces: a session may name a port-channel, which has to exist first
   if (sw) for (const [n, s] of Object.entries(M.monitor(model, false))) {

@@ -79,6 +79,11 @@ You should see: The office run is Cat 6 and is up: 95 m is inside the 100 m limi
 GigabitEthernet1/0/1 is up
   Speed auto, duplex auto, link rate 100 Mb/s
   Frames on the cable: 53 sent, 0 received
+  30 second input rate 0 bits/sec, 0 packets/sec
+  30 second output rate 310 bits/sec, 1 packets/sec
+  0 packets input, 0 bytes, 0 input drops
+  0 input errors, 0 CRC, 0 runts, 0 giants
+  53 packets output, 3538 bytes, 0 output drops
   Cable: Cat 6 twisted pair, straight-through, plenum, RJ-45 connector, 95 m, running at 100 Mb/s
 ```
 
@@ -106,6 +111,11 @@ You should see: The run to the other building is single-mode fiber and is up.
 GigabitEthernet1/1/2 is up
   Speed auto, duplex auto, link rate 1000 Mb/s
   Frames on the cable: 66 sent, 16 received
+  30 second input rate 102 bits/sec, 0 packets/sec
+  30 second output rate 375 bits/sec, 1 packets/sec
+  16 packets input, 1154 bytes, 0 input drops
+  0 input errors, 0 CRC, 0 runts, 0 giants
+  66 packets output, 4370 bytes, 0 output drops
   Cable: Single-mode fiber (OS2), LC connector, 900 m, running at 1 Gb/s
 ```
 

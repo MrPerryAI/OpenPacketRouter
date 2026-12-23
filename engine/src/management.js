@@ -4,6 +4,8 @@ import {startNtpClient} from "./apps.js";
 import {Acl} from "./acl.js";
 import {nodeModelPorts} from "./models.js";
 import {AAA_SETTINGS} from "./aaa-config.js";
+import {snmpSettingsOk} from "./snmp.js";
+import {flowSettingsOk} from "./netmgmt.js";
 
 export const toHex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
 export const fromHex = text => Uint8Array.from(text.match(/../g) || [], s => parseInt(s, 16));
@@ -98,7 +100,7 @@ export function attachManagement(node, cfg, acl) {
   if (node.management?.clock !== cfg?.clock) setDeviceClock(node, cfg?.clock);
   node.management = cfg;
   startNtpClient(node, cfg?.ntp);
-  node.managementAcl = cfg?.vty?.accessClass && acl ? node.acl || new Acl(acl) : null;
+  node.managementAcl = (cfg?.vty?.accessClass || cfg?.snmp?.communities?.some(c => c.acl)) && acl ? node.acl || new Acl(acl) : null;
 }
 
 // The snapshot contains one node, the device's directions of cable settings, and the shared delay.
@@ -213,7 +215,7 @@ export function managementProblems(value, name) {
     logging: v => !objectProblems(v, {console: l => l === "off" || integer(l, 0, 7), buffered: b => b === false || (object(b) && !objectProblems(b, {size: n => integer(n, 4096, 2147483647), level: l => integer(l, 0, 7)}).length),
       timestamps: t => ["uptime", "datetime", "none"].includes(t), trap: l => integer(l, 0, 7), hosts: h => Array.isArray(h) && h.length > 0 && h.length <= 4 && h.every(x => typeof x === "string" && /^(\d{1,3}\.){3}\d{1,3}$/.test(x)) && new Set(h).size === h.length}).length,
     ntp: v => !objectProblems(v, {servers: h => Array.isArray(h) && h.length > 0 && h.length <= 4 && h.every(x => typeof x === "string" && /^(\d{1,3}\.){3}\d{1,3}$/.test(x)) && new Set(h).size === h.length}).length,
-    ...AAA_SETTINGS,
+    ...AAA_SETTINGS, snmp: snmpSettingsOk, flow: flowSettingsOk,
     console: v => !objectProblems(v, line).length,
     vty: v => object(v) && [4, 15].includes(v.last) && !objectProblems(v, {...line,
       last: v => [4, 15].includes(v), transport: v => ["ssh", "telnet", "all", "none"].includes(v),

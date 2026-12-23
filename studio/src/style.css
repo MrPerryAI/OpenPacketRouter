@@ -9,7 +9,7 @@
   --opr-icon-fill: #f2f4f7; --opr-icon-stroke: #344054;
   --opr-switch: #e0eaff; --opr-router: #fef0c7; --opr-host: #f2f4f7; --opr-server: #dcfae6;
   --opr-console-bg: #0c111d; --opr-console-bar: #1d2939; --opr-console-ink: #e4e7ec;
-  --pkt-arp: #d97706; --pkt-icmp: #2563eb; --pkt-tcp: #059669; --pkt-udp: #7c3aed; --pkt-dhcp: #db2777; --pkt-dhcp6: #a91b62; --pkt-dns: #0891b2; --pkt-ntp: #0e7490; --pkt-syslog: #a16207; --pkt-tftp: #41636e;
+  --pkt-arp: #d97706; --pkt-icmp: #2563eb; --pkt-tcp: #059669; --pkt-udp: #7c3aed; --pkt-dhcp: #db2777; --pkt-dhcp6: #a91b62; --pkt-dns: #0891b2; --pkt-ntp: #0e7490; --pkt-syslog: #a16207; --pkt-snmp: #9a3412; --pkt-netflow: #4d7c0f; --pkt-traffic: #64748b; --pkt-tftp: #41636e;
   --pkt-call-control: #7a4d0b; --pkt-rtp: #9d174d;
   --pkt-ap-join: #0e7490; --pkt-radius: #216079; --pkt-tacacs: #8a3b12;
   --pkt-802-11: #0e7490;
@@ -366,6 +366,7 @@ body[data-mode="sim"] #map { max-height: 44vh; }
 .chip.on i { background: var(--c); }
 .chip:focus-within { outline: 3px solid var(--opr-focus); outline-offset: 1px; }
 .sf-all { margin-left: auto; display: inline-flex; gap: 6px; }
+.sim-filters .sf-note { flex-basis: 100%; margin: 0; font-size: 12px; text-align: right; } .sim-filters .sf-note:empty { display: none; }
 .sf-all button { font-size: 12px; padding: 2px 10px; }
 
 .sim-dock { border-top: 1px solid var(--opr-line); }
@@ -924,3 +925,8 @@ html { scroll-padding-bottom: 7.5rem; }   /* a focused control is never hidden b
 .phone-keys button, .phone-actions button { padding: 7px; }
 .phone-actions { display: flex; gap: 6px; }
 .phone-actions button { flex: 1; }
+
+.mon-graph { margin: 6px 0 10px; } .mon-graph > svg { width: 100%; max-width: 560px; height: auto; display: block; } .mon-graph text { font-size: 11px; fill: #54686c; }
+.mon-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12.5px; margin-bottom: 4px; } .mon-legend svg { margin-right: 5px; vertical-align: middle; }
+.dw-content .mon-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dw-content .mon-collect { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; } .dw-content .mon-collect input { width: auto; margin: 0; }

@@ -33,6 +33,7 @@ const NOT_CHECKABLE = {
     8: "It ends with RADIUS in place of TACACS+ at login; the login check accepts either."},
   "net-16-hub-and-switch": {2: OBSERVE, 3: "Two pings are sent at once and the counters are read.", 4: "The student may name the new switch anything; the reachability checks still hold.", 5: OBSERVE},
   "net-17-document-a-network": {2: PAPER, 3: DRAWN, 4: DRAWN},
+  "net-20-network-monitoring": {3: PAPER, 7: "It reads captured frames."},
   "srwe-20-layer3-switch-gateways": {5: "Cables are pulled and plugged back."},
   "srwe-03-trunks": {2: "Dynamic modes are tried and then replaced in task 3."},
   "srwe-08-etherchannel": {5: "A cable is pulled and plugged back."},

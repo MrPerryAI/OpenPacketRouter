@@ -106,6 +106,7 @@ export function parseRange(word, ctx) {
 
 const DNS_NAME = s => !isIp(s) && !/^[\d.]+$/.test(s) && /^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?\.?$/.test(s);
 export const TYPES = {
+  "snmp-name": {hint: "NAME|OID", help: "A name such as sysName or ifOperStatus, or an object identifier", test: s => /^[A-Za-z0-9.]+$/.test(s)},
   "log-level": {hint: "LEVEL", help: "Severity: emergencies, alerts, critical, errors, warnings, notifications, informational or debugging (or a number 0-7)", test: s => logbus.levelNumber(s) !== null, normalize: s => logbus.levelNumber(s)},
   "log-level-name": {hint: "LEVEL", help: "Severity name: emergencies, alerts, critical, errors, warnings, notifications, informational or debugging", test: s => !/^\d+$/.test(s) && logbus.levelNumber(s) !== null, normalize: s => logbus.levelNumber(s)},
   "host-or-ipv4": {hint: "HOST|A.B.C.D", help: "Host name (looked up with the name server) or IPv4 address", test: s => isIp(s) || DNS_NAME(s)},

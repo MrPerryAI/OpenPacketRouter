@@ -20,13 +20,15 @@ import {EXAMPLES} from "./examples.js";
 import {renderGuide} from "./guide.js";
 import {validatedAgainst} from "./validated.js";
 import {cableInfo, linkCable, portChoices} from "./cables.js";
+import {pcapFile, leftOut} from "../../engine/src/pcap.js";
+import {lastTrap, trapText} from "../../engine/src/monitor.js";
 import * as M from "../../cli/src/model.js";
 import {reportDirty, reportLoaded, connectDesktop} from "./desktop.js";
 import {cleanAnnotation, cleanAnnotations, MAX_ITEMS} from "./annotations.js";
 
 let state = {hidden: new Set(), sessions: new Map(), console: null, focusTick: 0, tick: 0, spec: null, actions: [], name: "", cut: new Set(), sim: null, an: null, pos: {}, shut: new Set(),
   step: -1, playing: false, speedExp: 0, speed: 1, selected: null, errors: [], tool: "select", placing: null, pending: null, cableType: "auto", picker: null, serialAsk: null, selCable: null, cableMsg: "", annotations: [], selNote: null, noteUndo: [], noteRedo: [], noteFocus: null, examples: [], labSections: [], labGrouping: "course", labValue: "", guide: null, badge: [],
-  shareMsg: "", actionsMsg: "", projectMsg: "", dirty: false, savingProject: false,
+  shareMsg: "", actionsMsg: "", projectMsg: "", captureMsg: "", dirty: false, savingProject: false,
   replacement: null, autosaves: [], undoDelete: null, deleteMsg: "", ready: false,
   models: {switch: "S24", router: "R2", host: "PC", server: "SERVER", hub: "HUB"},   // the hardware model the palette gives a new device of each kind ("" = generic: ports appear as you cable)
   stopped: false,   // an error stopped the simulation (live/project.js fail)
@@ -173,7 +175,7 @@ export function load(spec, actions = [], name = "", options = {}) {
   backend.resetManagement();
   set({annotations: withIds(cleanAnnotations(options.annotations)), selNote: null, noteFocus: null, noteUndo: [], noteRedo: []});
   set({spec, actions: errs.length ? [] : actions, actionsMsg: "", name, cut: new Set(), selected: null, selCable: null, pending: null, picker: null, serialAsk: null, cableMsg: "", sessions: new Map(), console: null, guide: null, badge: validatedAgainst(spec),
-    pos: snapParts(spec, options.layout ?? savedLayout(spec) ?? autoLayout(spec)), dirty: false, replacement: null, undoDelete: null, deleteMsg: "", projectMsg: "", shareMsg: "",
+    pos: snapParts(spec, options.layout ?? savedLayout(spec) ?? autoLayout(spec)), dirty: false, replacement: null, undoDelete: null, deleteMsg: "", projectMsg: "", captureMsg: "", shareMsg: "",
     tool: "select", placing: null, labValue: options.labValue ?? "", project: loadRevision, editingChecks: false});   // a guide belongs to the example it came with; loadExample shows it again
   rebuildLive();
   savedProject = projectToFile(currentProject());
@@ -981,6 +983,22 @@ export function cliState(dev) {
   try { return JSON.parse(JSON.stringify(backend.state(dev) || {})); } catch { return {}; }   // the live network, now: a plain copy, the engine keeps editing its tables
 }
 
+/** What a monitoring server has gathered and what a computer's traffic streams have sent, on the running network. */
+export function monitoringState(name) {
+  const node = live.net?.node(name), stack = node?.l3 || node, data = stack?.monitorData;
+  const traps = {};
+  if (stack) for (const address of Object.keys(data?.devices || {})) { const t = lastTrap(stack, address); if (t) traps[address] = `${trapText(t)}, at ${Math.round(t.t)} s`; }
+  return {data, traps, top: stack?.flowData?.top, sent: stack?.trafficSent};
+}
+/** Save the recorded frames as a capture file for Wireshark: the chosen cable's, or every cable's (a frame once per cable it crossed). */
+export function saveCapture() {
+  if (!state.sim) return;
+  const chosen = state.sim.steps.filter(st => shown(state, st) && (state.selCable === null || st.link === state.selCable));
+  const made = pcapFile(chosen.map(st => ({t: st.t, frame: st.wire ?? st.frame}))), {bytes, written} = made;
+  const left = leftOut(made, "To save a serial line, click its cable and use Save this cable's capture.");
+  download(`${fileBase()}.pcap`, bytes, "application/vnd.tcpdump.pcap");
+  set({captureMsg: `Capture saved: ${written} frame${written === 1 ? "" : "s"}.${left ? ` ${left}` : ""}`});
+}
 /** What `aaa accounting` has sent to a server device on the running network. */
 export const accountingRecords = name => [...(live.net?.node(name)?.accountingLog || [])];
 /** Wired 802.1X as the running network has it: the devices on a switch's ports, and how a PC's own authentication stands. */
@@ -1135,7 +1153,7 @@ export function servicesOf(name) {
   const relay = {};
   for (const [iface, r] of Object.entries(M.relayInterfaces(m))) if ((r.config["helper-address"] || []).length) relay[iface] = [...r.config["helper-address"]];
   return {pools, excluded: (s.dhcpExcluded || []).map(x => [...x]), dnsOn: !!(s.dns && s.dns.enabled), hosts: {...((s.dns && s.dns.hosts) || {})}, tcp: {...(s.tcp || {})},
-    http: {...(s.http || {})}, tftp: s.tftp, ftp: s.ftp, ftpFileNames: s.ftp ? backend.ftpFileNames(name) : [], mail: s.mail, ntp: s.ntp || 0, syslog: !!s.syslog, relay};
+    http: {...(s.http || {})}, tftp: s.tftp, ftp: s.ftp, ftpFileNames: s.ftp ? backend.ftpFileNames(name) : [], mail: s.mail, ntp: s.ntp || 0, syslog: !!s.syslog, relay, monitor: s.monitor, netflow: s.netflow, traffic: s.traffic};
 }
 
 function disposeConsole(c) {
