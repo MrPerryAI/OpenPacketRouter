@@ -138,6 +138,16 @@ test("openwrt renders NAT chosen by an access list when the list only names netw
     assert.deepEqual(out(rules).masq, [], JSON.stringify(rules));
     assert.ok(out(rules).skipped.includes("ACL-selected NAT overload"), JSON.stringify(rules));
   }
+  const nat = change => {
+    const s = structuredClone(lab), n = s.nodes.find(x => x.name === "BRANCH"); change(n.nat);
+    const b = engineBackend(s), opts = {kind: "router", ports: b.ports("BRANCH")}, model = b.getConfig("BRANCH");
+    return {masq: uciCommands(model, opts).filter(l => l.includes("masq")).length, skipped: uciNotRendered(model, opts).map(x => x.what)};
+  };
+  const pool = nat(n => { n.pools = {P: {start: "203.0.113.50", end: "203.0.113.52", prefix: 24}}; n.dynamic = [{acl: "101", pool: "P"}]; });
+  assert.ok(pool.skipped.includes("NAT to a pool of addresses"), pool.skipped.join());
+  const inside = nat(n => { n.overload.interface = "GigabitEthernet0/0"; });
+  assert.equal(inside.masq, 0, "tied to an interface that is not the outside one");
+  assert.ok(inside.skipped.includes("ACL-selected NAT overload"));
 });
 
 test("openwrt renders router advertisements as odhcpd's ra server and SLAAC hosts as advertisement-only dhcpv6; lifetimes UCI lacks are named", () => {

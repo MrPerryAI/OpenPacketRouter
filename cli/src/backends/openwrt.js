@@ -106,6 +106,9 @@ function natNetworks(model) {
   const o = M.services(model).nat?.overload;
   if (!o) return null;
   if (!o.acl) return {src: o.src ? [o.src] : [], notTo: []};
+  // fw4 translates on every outside interface: a list limited to one address, or tied to another interface, says something else
+  const outside = Object.entries(model.interfaces?.interface ?? {}).filter(([, i]) => i["openpacketrouter:nat"] === "outside").map(([name]) => name);
+  if (o.src || (o.interface && (outside.length !== 1 || outside[0] !== o.interface))) return null;
   const rules = M.services(model).acl?.lists?.[o.acl] ?? [], plain = r => Object.keys(r).every(k => ["action", "src", "dst"].includes(k));
   const cut = rules.findIndex(r => r.action === "permit"), except = rules.slice(0, Math.max(cut, 0)), permits = rules.slice(Math.max(cut, 0));
   if (cut < 0 || !rules.every(plain) || !permits.every(r => r.action === "permit" && r.src && r.src !== "any" && !r.dst)) return null;
@@ -126,7 +129,8 @@ export const CABLE_SKIPPED = [
   [/^mdix\b/, "auto-MDIX", "teaching model: a Linux link is always plugged in the right way"],
 ];
 const SKIPPED = [
-  [/^ip nat inside source list\b/, "ACL-selected NAT overload", "render it with --render linux"],
+  [/^ip nat inside source list \S+ pool\b/, "NAT to a pool of addresses", "render it with --render linux"],
+  [/^ip nat inside source list \S+ interface\b/, "ACL-selected NAT overload", "render it with --render linux"],
   [/^no ip routing$/, "disabled IPv4 forwarding between SVIs"],
   [/^ip dhcp excluded-address\b/, "DHCP pools with address exclusions", "render them with --render linux"],
   [/^(?:access-list|ip (?:access-list|access-group))\b/, "ACLs (access lists)", "OpenWrt's fw4 has no faithful equivalent of the engine's rules; see docs/cli-design.md"],
