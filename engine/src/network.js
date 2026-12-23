@@ -323,7 +323,7 @@ export class Switch extends Device {
     if (sc?.broadcast && f.dst === BROADCAST_MAC && !sc.broadcast.admit(this.net, f)) { this.log("storm-control", `${describe(f)}: broadcast over the limit on ${ifname}, dropped`); return; }
     if (f.type === "cdp" && this.cdp) { if (f.vlan === undefined) this.cdp.receive(ifname, f); return; }   // a switch running CDP consumes it; one that does not (`no cdp run`, or a plain bridge) forwards it like any multicast, as a real switch does (cdp.js)
     const ch = this.memberOf.get(ifname);
-    if (ch) { if (f.type === "lacpdu") return ch.receivePdu(ifname, f); if (!ch.collecting(ifname)) return; ifname = ch.name; this._mirror(this.mirrorIn, ifname, f, "receives"); }   // a collecting member delivers as the channel
+    if (ch) { if (f.type === "lacpdu") return ch.receivePdu(ifname, f); if (!ch.collecting(ifname)) return; if (f.type === "bpdu" && ch.mode === "on" && this.stp) this._channelGuard(ch, ifname, f); ifname = ch.name; this._mirror(this.mirrorIn, ifname, f, "receives"); }   // a collecting member delivers as the channel
     else if (f.type === "lacpdu") return;   // slow-protocol frames are never bridged
     if (this.blocked.has(ifname)) return;
     if (f.type === "eapol") return this.dot1x?.receive(ifname, f);   // link-local: a switch consumes it or drops it, never forwards it
@@ -371,7 +371,7 @@ export class Switch extends Device {
     }
     if (this.guard && this.guard.inspect(ifname, f, vid)) return;   // DHCP snooping bindings / rate limit, ARP inspection, IP source guard (l2guard.js)
     const key = m => vid + "|" + m;
-    if (f.src !== BROADCAST_MAC) { this.table.set(key(f.src), ifname); this.seen.set(key(f.src), this.net.time); }
+    if (f.src !== BROADCAST_MAC) { const was = this.table.get(key(f.src)); if (was !== undefined && was !== ifname) this._macMoved(vid, f.src, was, ifname); this.table.set(key(f.src), ifname); this.seen.set(key(f.src), this.net.time); }
     if (st === "learning") return;
     const svi = this.vlans && this.l3 ? this.svi(vid) : null;
     if (svi && (f.dst === this.l3mac || (f.dst !== BROADCAST_MAC && !f.dst.startsWith("01:") && !f.dst.startsWith("33:") && this.l3.virtualAccepts(svi.name, f.dst)))) { const g = {...f}; delete g.vlan; return this.l3.receive(svi.name, g); }   // for the switch itself
@@ -385,6 +385,29 @@ export class Switch extends Device {
     this.log("flood", `${describe(f)}${vtag}: ${f.dst === BROADCAST_MAC ? "broadcast" : "unknown destination " + f.dst} → ${ports.join(", ") || "nowhere"}`);
     for (const p of ports) emit(p);
     if (svi && (f.dst === BROADCAST_MAC || (f.type === "ipv6" && f.dst.startsWith("33:33:")) || (f.dst.startsWith("01:00:5e") && this.l3.multicastAccepts(svi.name, f.dst)))) { const g = {...f}; delete g.vlan; this.l3.receive(svi.name, g); }   // and up to the SVI
+  }
+  /** A static channel (mode on) has nobody to agree with, so spanning tree watches what comes through it: a BPDU sent by a single port of
+   *  the far switch (or one of our own coming back) means that end did not bundle the cables. A real Catalyst's EtherChannel guard then
+   *  err-disables the channel; here it is reported and left up, so configuring one end a while before the other does not leave it shut. */
+  _channelGuard(ch, member, f) {
+    if (ch.members.filter(m => m.up).length < 2) return;
+    const far = this.ifaces[member].peer;
+    const why = f.src === ch.iface.mac ? `this switch's own BPDU came back on ${member}` : far?.node.stp && !far.node.memberOf.has(far.name) && f.src === far.mac ? `the far end of ${member} is not in a port-channel` : null;
+    if (!why) return;
+    const again = this.net.time - (ch.mismatchAt ?? -Infinity) < 60;   // said once for as long as it goes on
+    ch.mismatchAt = this.net.time;
+    if (!again) this._warn("PM", 4, "CHANNEL_MISCONFIG", `channel-misconfig (STP) detected on ${ch.name}: ${why}, so these cables form a loop`);
+  }
+  _warn(facility, severity, mnemonic, text) {
+    this.log("warning", text);
+    this.net.logbus?.emit(this.name, {facility, severity, mnemonic, text});
+  }
+  /** One source address moving back and forth between ports: a loop (or two devices with one address). Reported, at most every 30 s. */
+  _macMoved(vid, mac, from, to) {
+    const now = this.net.time, seen = (this.moves ||= new Map()), key = vid + "|" + mac;
+    const m = seen.get(key) || {times: [], told: -Infinity};
+    m.times.push(now); if (m.times.length > 4) m.times.shift(); seen.set(key, m);   // only the last four moves matter (a storm moves it millions of times)
+    if (m.times.length === 4 && now - m.times[0] < 10 && now - m.told >= 30) { m.told = now; this._warn("SW_MATM", 4, "MACFLAP_NOTIF", `Host ${mac}${vid ? ` in VLAN ${vid}` : ""} is flapping between port ${from} and port ${to}`); }
   }
   /** Port-security state per port: [{port, max, violation, secured: [mac], violations, errdisabled}]. */
   portSecurity() { return [...this.portSec].map(([port, c]) => ({port, max: c.max, violation: c.violation, secured: [...c.secure], configured: [...c.configured], sticky: [...c.sticky], stickyOn: c.stickyOn, violations: c.violations, lastViolation: c.last, errdisabled: this.errdisabled.has(port)})); }
@@ -439,6 +462,14 @@ export class Hub extends Device {
     this.log("repeat", `${describe(f)}: a hub reads no addresses, so it repeats the frame out of every other port → ${ports.join(", ") || "nowhere"}`);
     for (const p of ports) this.send(p, {...f});
   }
+}
+
+function flowHash(text) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return (h ^ (h >>> 16)) >>> 0;
 }
 
 export class IpNode extends Device {
@@ -610,9 +641,8 @@ export class IpNode extends Device {
     if (best?.paths?.length > 1) {
       const transport = packet.tcp || packet.udp || {};
       const flow = [packet.src, dst, packet.proto, transport.sport, transport.dport].join("|");
-      let hash = 0;
-      for (const ch of flow) hash = (Math.imul(hash,31) + ch.charCodeAt(0)) >>> 0;
-      const hop = best.paths[hash % best.paths.length];
+      // FNV-1a with a final mix, seeded with this router's ID: related flows spread over the paths, and the next router does not repeat the choice
+      const hop = best.paths[flowHash(`${this.ospf?.routerId() ?? this.name}|${flow}`) % best.paths.length];
       return {prefix:best.prefix, iface:hop.iface, nextHop:hop.gw ?? dst, why:`OSPF route ${best.cidr} via ${hop.gw} (cost ${best.metric})`};
     }
     return best ? {prefix: best.prefix, iface: best.iface, nextHop: best.nextHop ?? dst, why: best.why} : null;
@@ -665,11 +695,14 @@ export class IpNode extends Device {
         this.log("arp-reply", `${a.spa} asked who has ${a.tpa} (VRRP virtual address): answering with ${mac}`);
         return this.send(ifname, {src: mac, dst: a.sha, type: "arp", arp: {op: "reply", sha: mac, spa: a.tpa, tha: a.sha, tpa: a.spa}});
       }
-      if (a.tpa !== i.ip) { if (this.arp.has(a.spa)) this.learn(a.spa, a.sha, ifname); return; }
+      if (a.tpa !== i.ip || a.spa === "0.0.0.0") { if (a.tpa === i.ip) this.send(ifname, {src: i.mac, dst: a.sha, type: "arp", arp: {op: "reply", sha: i.mac, spa: i.ip, tha: a.sha, tpa: a.spa}}); else if (this.arp.has(a.spa)) this.learn(a.spa, a.sha, ifname); return; }
       this.learn(a.spa, a.sha, ifname);
       this.log("arp-reply", `${a.spa} asked who has ${i.ip}: answering with ${i.mac}`);
       this.send(ifname, {src: i.mac, dst: a.sha, type: "arp", arp: {op: "reply", sha: i.mac, spa: i.ip, tha: a.sha, tpa: a.spa}});
-    } else if (a.op === "reply" && (a.tpa === i.ip || this.owns(a.tpa) || (this.nat && this.nat.proxies(ifname, a.tpa)))) this.learn(a.spa, a.sha, ifname);
+    } else if (a.op === "reply" && (a.tpa === i.ip || this.owns(a.tpa) || (this.nat && this.nat.proxies(ifname, a.tpa)))) {
+      this.dhcpProbes?.get(a.spa)?.(a.sha);   // the DHCP server was asking whether this address is in use (dhcp.js)
+      this.learn(a.spa, a.sha, ifname);
+    }
   }
   learn(ip, mac, ifname) {
     this.arp.set(ip, {mac, iface: ifname});
@@ -714,6 +747,7 @@ export class IpNode extends Device {
   deliver(ifname, p, decrypted = false) {
     if (p.frag && !(p = this.reassemble(p))) return;
     this.net._local(this, p);
+    if (p.proto === "icmp" && p.icmp.type === 0) this.dhcpProbes?.get(p.src)?.();
     if (p.proto === "icmp" && this.net.logbus) this.net.logbus.packet(this, "icmp-rx", ifname, p);
     if (p.proto === "icmp" && p.icmp.type === 8) {
       this.log("echo-reply", `answering ping from ${p.src}`);

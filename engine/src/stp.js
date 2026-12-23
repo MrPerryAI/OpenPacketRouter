@@ -19,6 +19,13 @@
 // does not flush its table; Linux ages entries faster). Config BPDUs leave a port at most once a second (the kernel's hold timer). Per-VLAN trees (PVST+) are in pvst.js, which runs one of these per VLAN.
 
 import {sharedPort} from "./duplex.js";
+
+/** Loop guard blocking or releasing a port, for the event log and the device's messages. */
+export function loopGuardLog(sw, port, blocked) {
+  const text = blocked ? `Loop guard is blocking ${port}: BPDUs stopped arriving` : `Loop guard released ${port}: BPDUs are arriving again`;
+  sw.log("stp", text);
+  sw.net.logbus?.emit(sw.name, {facility: "SPANTREE", severity: 2, mnemonic: blocked ? "LOOPGUARD_BLOCK" : "LOOPGUARD_UNBLOCK", text});
+}
 export const STP_MAC = "01:80:c2:00:00:00";
 export const BLOCKING = "blocking", LISTENING = "listening", LEARNING = "learning", FORWARDING = "forwarding", DISABLED = "disabled";
 
@@ -256,7 +263,7 @@ export class Stp {
     }
     // My own BPDU back. On a shared cable (a hub) the port with the lower number wins and the other blocks, as 802.1D says; otherwise it is a reflection.
     if (cmpId(b.bridge, this.bid) === 0 && !(sharedPort(this.sw, ifname) && b.port < p.id)) { this.sw.log("stp", `BPDU from myself on ${ifname}: loop or reflection, ignored`); return; }
-    if (p.loopBlocked) { p.loopBlocked = false; this._portStateSelection(); }
+    if (p.loopBlocked) { p.loopBlocked = false; loopGuardLog(this.sw, ifname, false); this._portStateSelection(); }
     if (this._supersedes(p, b)) {
       const wasRoot = this.isRoot();
       p.desRoot = b.root; p.desCost = b.cost; p.desBridge = b.bridge; p.desPort = b.port;
@@ -277,7 +284,7 @@ export class Stp {
   }
   _ageExpired(p) {
     if (p.state === DISABLED || this._isDesignated(p)) return;
-    if (this.loopGuard[p.name]) { p.loopBlocked = true; this.sw.flushPort(p.name); this.sw.log("stp", "Loop guard blocked "+p.name); }
+    if (this.loopGuard[p.name]) { p.loopBlocked = true; this.sw.flushPort(p.name); loopGuardLog(this.sw, p.name, true); }
     this.sw.log("stp", `no BPDU on ${p.name} for max-age: its information expired`);
     const wasRoot = this.isRoot();
     this._becomeDesignated(p); this._configUpdate(); this._portStateSelection();

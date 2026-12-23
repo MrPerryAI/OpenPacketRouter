@@ -323,6 +323,7 @@ What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo, discard a
 | `service tcp-dialog PORT` | config | routers, hosts, servers | Programs this device runs. With `tcp-dialog`: Listen on a TCP port for a test line protocol: a banner, one numbered answer for each line, and a goodbye for QUIT. |
 | `no service tcp-dialog PORT` | config | routers, hosts, servers | Stop a program. With `tcp-dialog`: Stop the TCP dialog service on a port. |
 | `clear ip dhcp binding TARGET` | privileged | routers, switches, hosts, servers | Reset a table. With `ip`: IPv4; `dhcp`: DHCP server; `binding`: Forget what this server has handed out (clients keep their address until they renew). |
+| `clear ip dhcp conflict TARGET` | privileged | routers, switches, hosts, servers | Reset a table. With `ip`: IPv4; `dhcp`: DHCP server; `conflict`: Forget addresses found in use, so they can be handed out again. |
 | `no network` | DHCP pool | all devices | Undo a setting. With `network`: Remove the pool's address range. |
 | `no range` | DHCP pool | all devices | Undo a setting. With `range`: Remove the pool's address range. |
 | `service tftp` | config | hosts, servers | Programs this device runs. With `tftp`: Serve files over TFTP on UDP port 69. |
@@ -561,18 +562,25 @@ Address translation on routers: mark interfaces ip nat inside / ip nat outside; 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
 | `no ip nat translation finrst-timeout` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `finrst-timeout`: Closing TCP connections. |
+| `no ip nat translation finrst-timeout SECONDS` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `finrst-timeout`: Closing TCP connections |
 | `ip nat translation finrst-timeout SECONDS` | config | routers | IPv4 settings. With `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `finrst-timeout`: Closing TCP connections. |
 | `no ip nat translation syn-timeout` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `syn-timeout`: TCP connections waiting for a reply. |
+| `no ip nat translation syn-timeout SECONDS` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `syn-timeout`: TCP connections waiting for a reply |
 | `ip nat translation syn-timeout SECONDS` | config | routers | IPv4 settings. With `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `syn-timeout`: TCP connections waiting for a reply. |
 | `no ip nat translation dns-timeout` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `dns-timeout`: DNS queries over UDP. |
+| `no ip nat translation dns-timeout SECONDS` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `dns-timeout`: DNS queries over UDP |
 | `ip nat translation dns-timeout SECONDS` | config | routers | IPv4 settings. With `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `dns-timeout`: DNS queries over UDP. |
 | `no ip nat translation icmp-timeout` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `icmp-timeout`: ICMP exchanges. |
+| `no ip nat translation icmp-timeout SECONDS` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `icmp-timeout`: ICMP exchanges |
 | `ip nat translation icmp-timeout SECONDS` | config | routers | IPv4 settings. With `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `icmp-timeout`: ICMP exchanges. |
 | `no ip nat translation udp-timeout` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `udp-timeout`: UDP flows. |
+| `no ip nat translation udp-timeout SECONDS` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `udp-timeout`: UDP flows |
 | `ip nat translation udp-timeout SECONDS` | config | routers | IPv4 settings. With `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `udp-timeout`: UDP flows. |
 | `no ip nat translation tcp-timeout` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `tcp-timeout`: TCP connections. |
+| `no ip nat translation tcp-timeout SECONDS` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `tcp-timeout`: TCP connections |
 | `ip nat translation tcp-timeout SECONDS` | config | routers | IPv4 settings. With `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `tcp-timeout`: TCP connections. |
 | `no ip nat translation timeout` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `timeout`: Dynamic address mappings. |
+| `no ip nat translation timeout SECONDS` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `timeout`: Dynamic address mappings |
 | `ip nat translation timeout SECONDS` | config | routers | IPv4 settings. With `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `timeout`: Dynamic address mappings. |
 | `ip nat inside` | interface | routers | IPv4 settings of this interface. With `nat`: Address translation; `inside`: This interface faces the private network (its hosts get translated). |
 | `ip nat outside` | interface | routers | IPv4 settings of this interface. With `nat`: Address translation; `outside`: This interface faces the public side (translated traffic leaves here). |
@@ -1027,6 +1035,8 @@ Classic configuration syntax for routing, filtering, switching and interface set
 | `ip access-group NUMBER in` | interface | routers, switches | Numbered access list (1–199) |
 | `ip access-group NUMBER out` | interface | routers, switches | Numbered access list (1–199) |
 | `show access-lists NUMBER` | user, privileged | routers, switches | Packet filters, their rules and where they are applied |
+| `ip dhcp ping packets COUNT` | config | routers, switches, hosts, servers | IPv4 settings. With `dhcp`: DHCP; `ping`: The server's check that an address is free before it offers it; `packets`: How many times it asks. |
+| `no ip dhcp ping packets` | config | routers, switches, hosts, servers | Undo a setting. With `ping`: Check each new address again (2 times); `packets`: The number of checks. |
 | `ip dhcp excluded-address LOW` | config | routers, switches, hosts, servers | Reserve addresses across every DHCP pool |
 | `ip dhcp excluded-address LOW HIGH` | config | routers, switches, hosts, servers | Reserve addresses across every DHCP pool |
 | `no ip dhcp excluded-address LOW` | config | routers, switches, hosts, servers | Reserve addresses across every DHCP pool |
@@ -1247,7 +1257,7 @@ PVST+ and Rapid PVST+ run one spanning tree per VLAN, each with its own root, po
 | `spanning-tree bpduguard enable` | interface | switches | Spanning tree settings of this port. With `bpduguard`: BPDU guard; `enable`: Err-disable this port if a BPDU arrives on it (cause bpduguard). |
 | `no spanning-tree bpduguard` | interface | switches | Undo a setting. With `bpduguard`: BPDUs on this port are processed as usual. |
 | `spanning-tree guard root` | interface | switches | Guard against a wrong root. With `root`: This port may never become the root port: a better root heard here keeps it blocked. |
-| `no spanning-tree guard` | interface | switches | Undo a setting. With `guard`: This port may become the root port again. |
+| `no spanning-tree guard` | interface | switches | Undo a setting. With `guard`: Remove root guard or loop guard from this port. |
 | `show spanning-tree detail` | user, privileged | switches | Root bridge, port roles and states. With `detail`: Per-port detail in every VLAN. |
 | `show spanning-tree summary` | user, privileged | switches | Root bridge, port roles and states. With `summary`: Mode, and how many ports are blocking, listening, learning and forwarding. |
 | `show spanning-tree root` | user, privileged | switches | Root bridge, port roles and states. With `root`: The root bridge of each VLAN and the way to it. |
@@ -2024,9 +2034,9 @@ DHCP#show ip dhcp binding | json
     "ip": "10.0.0.100",
     "pool": "POOL1",
     "lease": 3600,
-    "bound": 0.006,
-    "expires": 3600.006,
-    "remaining": 3599.998
+    "bound": 1.0059999999999996,
+    "expires": 3601.006,
+    "remaining": 3599.498
   }
 ]
 ```

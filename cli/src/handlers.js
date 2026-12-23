@@ -94,6 +94,14 @@ const areaSetting = update => (ctx, [area]) => {
   if (!Object.keys(areas).length) delete config.areas;
 };
 const areaKey = a => /^\d+$/.test(String(a)) ? [24, 16, 8, 0].map(b => (+a >>> b) & 255).join(".") : String(a);
+/** Which MD5 key is the newest. The highest number needs no note; any other one is remembered (running-config lists it last). */
+const youngestKey = (c, id) => { if (id === Math.max(...Object.keys(c.messageDigestKeys).map(Number))) delete c.messageDigestYoungest; else c.messageDigestYoungest = id; };
+/** A note for a router whose areas are all stub areas: routes from outside OSPF cannot be sent into them. */
+const stubOnly = ctx => {
+  const c = ospfG(ctx), areas = c["openpacketrouter:networks"].map(x => areaKey(typeof x === "object" ? x.area ?? 0 : 0));
+  if (areas.length && areas.every(a => c.global.config.areas?.[a]?.type === "stub")) return {out: "Every area of this router is a stub area, so these routes are not sent into OSPF"};
+};
+const lldpPort = ctx => need(!M.isLagName(curIface(ctx).config.name), "LLDP is set on the member ports of a port-channel, not on the port-channel itself");
 const netName = x => typeof x === "object" ? x.network : x;
 function ospfNet(ctx, p, area) {
   const l = ospfG(ctx)["openpacketrouter:networks"], e = area && area !== "0.0.0.0" ? {network: p, area} : p;
@@ -195,6 +203,7 @@ export const HANDLERS = {
     const config = ospfG(ctx).global.config;
     if (mode) config["openpacketrouter:default-originate"] = mode;
     else delete config["openpacketrouter:default-originate"];
+    if (mode) return stubOnly(ctx);
   },
   "classic.ospf-bandwidth": (ctx, [mbps]) => {
     const config = ospfG(ctx).global.config;
@@ -222,6 +231,7 @@ export const HANDLERS = {
   },
   "classic.acl-proto": (ctx, [number, proto, match], action) => { append(numberedList(ctx, number), extendedRule(action, proto, match)); },
   "classic.acl-remark": (ctx, [number, remark]) => { append(numberedList(ctx, number), {remark}); },
+  "dhcp.ping": (ctx, [count]) => { const s = M.services(ctx.model); if (count === undefined || +count === 2) delete s.dhcpPing; else s.dhcpPing = +count; },
   "classic.dhcp-exclusion": (ctx, [low, high = low], mode) => {
     need(ipToInt(low) <= ipToInt(high), "The last excluded address must be at or above the first");
     const service = M.services(ctx.model), ranges = service.dhcpExcluded ||= [];
@@ -449,7 +459,7 @@ export const HANDLERS = {
     if (leaf === "loop-guard") delete c["openpacketrouter:root-guard"];
     if (leaf === "root-guard") delete c["openpacketrouter:loop-guard"];
     c["openpacketrouter:" + leaf] = true; },
-  "stp.guard.unset": (ctx, args, leaf) => { const c = M.stpPort(ctx.model, curIface(ctx).config.name, false); if (c) { delete c["openpacketrouter:" + leaf]; if (leaf === "root-guard") delete c["openpacketrouter:loop-guard"]; } },
+  "stp.guard.unset": (ctx, args, leaf) => { const c = M.stpPort(ctx.model, curIface(ctx).config.name, false); if (c) { for (const x of leaf === "guard" ? ["root-guard", "loop-guard"] : [leaf]) delete c["openpacketrouter:" + x]; } },
   "stp.auto-edge": (ctx, args, on) => {
     need(M.stpEnabled(ctx.model) && M.stpGlobal(ctx.model)["enabled-protocol"][0] === "RSTP", "Automatic edge detection belongs to rapid spanning tree: use spanning-tree mode rstp first");
     if (on === "on") delete M.stpGlobal(ctx.model)["openpacketrouter:auto-edge"]; else M.stpGlobal(ctx.model)["openpacketrouter:auto-edge"] = false;
@@ -565,6 +575,7 @@ export const HANDLERS = {
     const [source, kind = ""] = param.split(":"), l = ospfG(ctx)["openpacketrouter:redistribute"], e = {source};
     if (kind === "m") e.metric = args[0]; else if (kind === "t") e.metricType = args[0]; else if (kind === "mt") { e.metric = args[0]; e.metricType = args[1]; }
     const at = l.findIndex(x => x.source === source); if (at < 0) l.push(e); else l[at] = e;
+    return stubOnly(ctx);
   },
   "ospf.no-redist": (ctx, args, source) => { const l = ospfG(ctx)["openpacketrouter:redistribute"], at = l.findIndex(x => x.source === source); need(at >= 0, `${source} routes are not redistributed`); l.splice(at, 1); },
   "ospf.max": (ctx, [count]) => { ospfG(ctx).global.config.maximumPaths = +count; },
@@ -579,12 +590,18 @@ export const HANDLERS = {
   "ospf.md5": ctx => { ipOspfIf(ctx).config.authentication = "md5"; },
   "ospf.null": ctx => { ipOspfIf(ctx).config.authentication = "null"; },
   "ospf.key": (ctx, [key]) => { ipOspfIf(ctx).config.authenticationKey = key; },
-  "ospf.mdkey": (ctx, [id, key]) => { (ipOspfIf(ctx).config.messageDigestKeys ||= {})[id] = key; },
+  "ospf.mdkey": (ctx, [id, key]) => {
+    const c = ipOspfIf(ctx).config, keys = c.messageDigestKeys ||= {}, fresh = !keys[id];
+    keys[id] = key;
+    if (fresh) youngestKey(c, +id);
+  },
   "ospf.clear-auth": ctx => { delete ipOspfIf(ctx).config.authentication; },
   "ospf.clear-key": ctx => { delete ipOspfIf(ctx).config.authenticationKey; },
   "ospf.clear-md": (ctx, [id]) => {
     const c = ipOspfIf(ctx).config;
     delete c.messageDigestKeys?.[id];
+    if (c.messageDigestYoungest === +id) delete c.messageDigestYoungest;
+    else if (c.messageDigestYoungest !== undefined) youngestKey(c, c.messageDigestYoungest);
     if (!Object.keys(c.messageDigestKeys || {}).length) delete c.messageDigestKeys;
   },
   "ospf.range": (ctx, [area, prefix], flag) => {   // area ranges (12.4.3): `area A range PREFIX [not-advertise]`; naming one again replaces it
@@ -674,9 +691,9 @@ export const HANDLERS = {
   "hsrp.name": (ctx, [id, name]) => { hsrpGroup(ctx, id, true).name = name; },
   // ---- LLDP (kept under services.lldp, shaped like the spec's lldp block)
   "lldp.transmit": ctx => { delete curIface(ctx)["lldp-transmit"]; },
-  "lldp.notransmit": ctx => { curIface(ctx)["lldp-transmit"] = true; },
+  "lldp.notransmit": ctx => { lldpPort(ctx); curIface(ctx)["lldp-transmit"] = true; },
   "lldp.receive": ctx => { delete curIface(ctx)["lldp-receive"]; },
-  "lldp.noreceive": ctx => { curIface(ctx)["lldp-receive"] = true; },
+  "lldp.noreceive": ctx => { lldpPort(ctx); curIface(ctx)["lldp-receive"] = true; },
   "lldp.run": ctx => { const s = M.services(ctx.model); s.lldp ||= {}; },
   "lldp.remove": ctx => { const s = M.services(ctx.model); need(s.lldp, "LLDP is not running"); delete s.lldp; },
   "lldp.timer": (ctx, [n]) => { lldp(ctx).txInterval = +n; },

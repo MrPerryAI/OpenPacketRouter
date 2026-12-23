@@ -78,9 +78,9 @@ Adapter FastEthernet0
   DHCP state ....... bound
   DHCP server ...... 192.168.90.53
   Lease time ....... 3600 s
-  Lease expires in . 3579 s
-  Renew in (T1) .... 1779 s
-  Rebind in (T2) ... 3129 s
+  Lease expires in . 3581 s
+  Renew in (T1) .... 1781 s
+  Rebind in (T2) ... 3131 s
 ...
 ```
 
@@ -103,9 +103,9 @@ Adapter FastEthernet0
   DHCP state ....... bound
   DHCP server ...... 192.168.90.53
   Lease time ....... 3600 s
-  Lease expires in . 3579 s
-  Renew in (T1) .... 1779 s
-  Rebind in (T2) ... 3129 s
+  Lease expires in . 3581 s
+  Renew in (T1) .... 1781 s
+  Rebind in (T2) ... 3131 s
 ...
 ```
 
@@ -118,8 +118,8 @@ You should see: The server lists two distinct leased addresses.
 
 ```text
 Address         Client MAC         Pool    Lease  Time left
-192.168.90.100  02:00:00:00:00:0c  MAKERS  3600   3579 s
-192.168.90.101  02:00:00:00:00:0d  MAKERS  3600   3579 s
+192.168.90.100  02:00:00:00:00:0c  MAKERS  3600   3580 s
+192.168.90.101  02:00:00:00:00:0d  MAKERS  3600   3580 s
 ```
 
 ```console

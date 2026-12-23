@@ -91,8 +91,8 @@ You should see: The server has a lease for each client, from the remote DESK poo
 
 ```text
 Address      Client MAC         Pool   Lease  Time left
-10.31.20.21  02:00:00:00:00:19  MAINT  3600   3571 s
-10.31.10.21  02:00:00:00:00:0d  DESK   3600   3571 s
+10.31.20.21  02:00:00:00:00:19  MAINT  3600   3572 s
+10.31.10.21  02:00:00:00:00:0d  DESK   3600   3572 s
 ```
 
 ## If a check fails

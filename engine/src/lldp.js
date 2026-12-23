@@ -10,8 +10,8 @@
 //     interface name), System Name (the node name), System Description and System Capabilities (router,
 //     or station for hosts and servers). Not modeled: Management Address and organizationally specific TLVs
 //     (IEEE 802.3 and LLDP-MED), which lldpd also sends.
-//   - Received LLDPDUs fill a neighbor table, one entry per local interface (a second sender on the same
-//     interface, behind a switch that forwards LLDP, replaces the first). An entry lives for the TTL in the
+//   - Received LLDPDUs fill a neighbor table, one entry per sender and local interface (an IP phone and the PC
+//     behind it are two neighbors on one switch port). An entry lives for the TTL in the
 //     last frame; TTL 0 deletes it. A new neighbor does not make the receiver send early.
 //   - Carrier loss on an interface empties its entry at once and stops its timer.
 //
@@ -30,7 +30,7 @@ export class Lldp {
     this.txInterval = cfg.txInterval ?? LLDP_DEFAULTS.txInterval;
     this.holdMultiplier = cfg.holdMultiplier ?? LLDP_DEFAULTS.holdMultiplier;
     this.description = cfg.description ?? `${SYS_DESCR} ${node.kind}`;
-    this.ports = new Map();            // ifname -> {timer, nbr: {..., expires, token}}
+    this.ports = new Map();            // ifname -> {timer, nbrs: Map chassis|port -> {..., token}}
     this.disabled = cfg.disabled || {}; this.started = false;
   }
   log(ev, d) { this.node.log(ev, d); }
@@ -49,12 +49,13 @@ export class Lldp {
     if (!this.started) return;
     const i = this.node.ifaces[ifname]; if (!i || i.parent || !i.link) return;
     const p = this.ports.get(ifname);
-    if (p) { p.timer = this._off(p.timer); if (p.nbr) { this._drop(ifname, "carrier lost"); } }
+    if (p) { p.timer = this._off(p.timer); for (const k of [...p.nbrs.keys()]) this._drop(ifname, k, "carrier lost"); }
     if (up) this._arm(ifname, FIRST_GAP);
   }
+  _port(ifname) { const p = this.ports.get(ifname) || {timer: null, nbrs: new Map()}; this.ports.set(ifname, p); return p; }
   _arm(ifname, dt) {
     if (this.disabled[ifname]?.includes("transmit")) return;
-    const p = this.ports.get(ifname) || {timer: null, nbr: null}; this.ports.set(ifname, p);
+    const p = this._port(ifname);
     p.timer = this._off(p.timer);
     p.timer = this._after(dt, () => { this._send(ifname); this._arm(ifname, this.txInterval); });
   }
@@ -65,28 +66,28 @@ export class Lldp {
     const i = this.node.ifaces[ifname]; if (!this._up(i)) return;
     this.node.send(ifname, {type: "lldp", src: i.mac, dst: LLDP_MAC, lldp: {
       chassisId: this.chassisId(), portId: i.mac, portDescr: ifname, ttl, sysName: this.node.name,
-      sysDescr: this.description, caps: this.node.kind === "router" ? ["router"] : this.node.kind === "switch" ? ["bridge"] : ["station"]}});
+      sysDescr: this.description, caps: "voice" in this.node ? ["telephone"] : this.node.kind === "router" ? ["router"] : this.node.kind === "switch" ? ["bridge"] : ["station"]}});
   }
 
   receive(ifname, f) {
     if (this.disabled[ifname]?.includes("receive")) return;
-    const l = f.lldp, p = this.ports.get(ifname) || {timer: null, nbr: null}; this.ports.set(ifname, p);
+    const l = f.lldp;
     if (!l || l.chassisId === this.chassisId()) return;   // our own frame looped back
-    if (p.nbr) p.nbr.token && (p.nbr.token.off = true);
-    if (l.ttl === 0) { if (p.nbr) this._drop(ifname, "TTL 0"); return; }
-    const token = this._after(l.ttl, () => this._drop(ifname, "TTL expired"));
-    const fresh = !p.nbr;
-    p.nbr = {chassisId: l.chassisId, portId: l.portId, portDescr: l.portDescr, sysName: l.sysName, sysDescr: l.sysDescr, caps: [...(l.caps || [])], ttl: l.ttl, token, since: this.net.time};
-    if (fresh) this.log("lldp", `${ifname}: new neighbor ${l.sysName} (${l.portDescr})`);
+    const p = this._port(ifname), key = `${l.chassisId}|${l.portId}`, old = p.nbrs.get(key);
+    if (old) old.token.off = true;
+    if (l.ttl === 0) { if (old) this._drop(ifname, key, "TTL 0"); return; }
+    const token = this._after(l.ttl, () => this._drop(ifname, key, "TTL expired"));
+    p.nbrs.set(key, {chassisId: l.chassisId, portId: l.portId, portDescr: l.portDescr, sysName: l.sysName, sysDescr: l.sysDescr, caps: [...(l.caps || [])], ttl: l.ttl, token, since: this.net.time});
+    if (!old) this.log("lldp", `${ifname}: new neighbor ${l.sysName} (${l.portDescr})`);
   }
-  _drop(ifname, why) {
-    const p = this.ports.get(ifname); if (!p || !p.nbr) return;
-    p.nbr.token.off = true; this.log("lldp", `${ifname}: neighbor ${p.nbr.sysName} gone (${why})`); p.nbr = null;
+  _drop(ifname, key, why) {
+    const p = this.ports.get(ifname), nbr = p?.nbrs.get(key); if (!nbr) return;
+    nbr.token.off = true; this.log("lldp", `${ifname}: neighbor ${nbr.sysName} gone (${why})`); p.nbrs.delete(key);
   }
 
   /** The neighbor table, sorted by interface: [{iface, chassisId, portId, portDescr, sysName, sysDescr, caps, ttl}]. */
   neighbors() {
-    return [...this.ports].filter(([, p]) => p.nbr).map(([iface, p]) => ({iface, ...Object.fromEntries(Object.entries(p.nbr).filter(([k]) => !["token", "since"].includes(k)))}))
+    return [...this.ports].flatMap(([iface, p]) => [...p.nbrs.values()].map(nbr => ({iface, ...Object.fromEntries(Object.entries(nbr).filter(([k]) => !["token", "since"].includes(k)))})))
       .sort((a, b) => a.iface < b.iface ? -1 : a.iface > b.iface ? 1 : 0);
   }
 }

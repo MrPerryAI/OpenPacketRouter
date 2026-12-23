@@ -22,7 +22,7 @@ import {dialogAction} from "./stream.js";
 import {scanAction, parsePorts} from "./scan.js";
 import {validFtp, ftpAction} from "./ftp.js";
 import {validMail, mailSend, mailReceive} from "./mail.js";
-import {dhcp, dhcpRelease, dhcpRenew, dhcpWarmup, dhcpClearBindings} from "./dhcp.js";
+import {dhcp, dhcpRelease, dhcpRenew, dhcpWarmup, dhcpClearBindings, dhcpClearConflicts} from "./dhcp.js";
 import {ping, traceroute, dns, resolve, byName, udpRequest, syslogSend, ntpQuery, FACILITIES, SEVERITIES, stackOf} from "./apps.js";
 import {parseCidr, inSubnet, ipToInt} from "./addr.js";
 import {isLinkLocal6, ip6ToInt, isIp6, isCidr6, parseCidr6, inSubnet6} from "./addr6.js";
@@ -250,6 +250,7 @@ function checkIpv6(n, p, err) {
 const OSPF_IF_KEYS = {
   authentication: v => ["null","simple","md5"].includes(v),
   authenticationKey: v => typeof v === "string" && /^[!-~]{1,8}$/.test(v),
+  messageDigestYoungest: v => Number.isInteger(v) && v >= 1 && v <= 255,
   messageDigestKeys: v => isObj(v) && Object.entries(v).every(([id,k]) => /^[1-9]\d*$/.test(id) && +id <= 255 && typeof k === "string" && /^[!-~]{1,16}$/.test(k)),
   type: v => ["broadcast", "point-to-point"].includes(v), priority: v => Number.isInteger(v) && v >= 0 && v <= 255,
   cost: v => Number.isInteger(v) && v >= 1 && v <= 65535, hello: v => Number.isInteger(v) && v >= 1, dead: v => Number.isInteger(v) && v >= 1, retransmit: v => Number.isInteger(v) && v >= 1};
@@ -288,7 +289,8 @@ function checkOspf(n, p, err) {
   if (o.defaultOriginate !== undefined && !["conditional", "always"].includes(o.defaultOriginate))
     err(p + ".ospf.defaultOriginate", 'OSPF defaultOriginate is "conditional" or "always"');
   if (o.maximumPaths !== undefined && !(Number.isInteger(o.maximumPaths) && o.maximumPaths >= 1 && o.maximumPaths <= 32)) err(p+".ospf.maximumPaths","Choose 1 to 32 paths");
-  if (o.areas !== undefined && (!isObj(o.areas) || Object.entries(o.areas).some(([a,c]) =>
+  if (isObj(o.areas) && Object.entries(o.areas).some(([a, c]) => !a.split(".").some(Number) && c?.type === "stub")) err(p+".ospf.areas","Area 0 is the backbone: it cannot be a stub area");
+  else if (o.areas !== undefined && (!isObj(o.areas) || Object.entries(o.areas).some(([a,c]) =>
     !(/^[0-9]+$/.test(a) && +a <= 4294967295 || /^\d+(\.\d+){3}$/.test(a) && a.split(".").every(v => +v <= 255)) ||
     !isObj(c) || Object.keys(c).some(k => !["type","noSummary","authentication"].includes(k)) ||
     c.type !== undefined && (c.type !== "stub" || !a.split(".").some(Number)) ||
@@ -315,7 +317,8 @@ function checkOspf(n, p, err) {
       if (!names.includes(ifn)) err(`${p}.ospf.interfaces.${ifn}`, `node "${n.name}": ${ifn} is not one of its interfaces (${names.join(", ")})`);
       if (!isObj(c)) { err(`${p}.ospf.interfaces.${ifn}`, `node "${n.name}": ${ifn}: expected an object`); continue; }
       for (const [k, v] of Object.entries(c)) if (!OSPF_IF_KEYS[k]) err(`${p}.ospf.interfaces.${ifn}.${k}`, `node "${n.name}": unknown key "${k}" (${Object.keys(OSPF_IF_KEYS).join(", ")})`);
-        else if (!OSPF_IF_KEYS[k](v)) err(`${p}.ospf.interfaces.${ifn}.${k}`, `node "${n.name}": ${ifn}: bad ${k} ${JSON.stringify(v)}`);
+        else if (!OSPF_IF_KEYS[k](v)) err(`${p}.ospf.interfaces.${ifn}.${k}`, `node "${n.name}": ${ifn}: ${k === "authenticationKey" ? "an OSPF password is 1 to 8 characters, without spaces"
+          : k === "messageDigestKeys" ? "an OSPF MD5 key has a number from 1 to 255 and a password of 1 to 16 characters, without spaces" : `bad ${k} ${JSON.stringify(v)}`}`);
       if (c.hello !== undefined && c.dead !== undefined && c.dead <= c.hello) err(`${p}.ospf.interfaces.${ifn}.dead`, `node "${n.name}": ${ifn}: dead (${c.dead}) must be longer than hello (${c.hello})`);
     }
   }
@@ -1230,7 +1233,7 @@ export function validateSpec(spec) {
       if (!Array.isArray(a) || a.some(x => typeof x !== "string" || !/\.\d+$/.test(x) || !Object.hasOwn(n.ifaces || {},x)) || new Set(a.map(x => x.slice(0,x.lastIndexOf(".")))).size !== a.length)
         err(p+".nativeSubinterfaces","Choose one native subinterface per physical interface");
     }
-    if (n.lldpPorts !== undefined && (!isObj(n.lldpPorts) || Object.entries(n.lldpPorts).some(([port,v]) => !hasPort(port) || !Array.isArray(v) || v.some(d => !["transmit","receive"].includes(d))))) err(p+".lldpPorts","List disabled LLDP directions per port");
+    if (n.lldpPorts !== undefined && (!isObj(n.lldpPorts) || Object.entries(n.lldpPorts).some(([port,v]) => !hasPort(port) || !Array.isArray(v) || v.some(d => !["transmit","receive"].includes(d))))) err(p+".lldpPorts","LLDP sending and receiving are turned off on single cabled ports (not on a port-channel)");
     if (n.lldp !== undefined) checkLldp(n, p, err);
     if (n.cdp !== undefined) checkCdp(n, p, err);
     if (n.vrrp !== undefined) checkVrrp(n, p, err);
@@ -1244,7 +1247,7 @@ export function validateSpec(spec) {
     if (n.firewall !== undefined) checkFirewall(n, p, err);
     if (isLayer2(n)) for (const k of ["ospf", "rip", "eigrp", "hsrp", "vrrp", "services"]) if (n[k] !== undefined && !(k === "services" && !n.services?.dhcp))
       err(`${p}.${k}`, `node "${n.name}": ${n.model} is a switch that works at layer 2 only: routing, backup gateways and DHCP pools need an L3-24 switch or a router`);
-    if (n.kind === "switch" && isObj(n.services)) for (const k of Object.keys(n.services)) if (!["dhcpRelay", "dhcp", "dhcpExcluded"].includes(k))
+    if (n.kind === "switch" && isObj(n.services)) for (const k of Object.keys(n.services)) if (!["dhcpRelay", "dhcp", "dhcpExcluded", "dhcpPing"].includes(k))
       err(`${p}.services.${k}`, `node "${n.name}": a switch can serve or relay DHCP; it runs no "${k}" service`);
     if (n.services !== undefined) {
       if (!isObj(n.services)) err(`${p}.services`, `node "${n.name}": services must be an object`);
@@ -1279,6 +1282,8 @@ export function validateSpec(spec) {
           Object.keys(tftp).some(k => k !== "files" && k !== "enabled") ||
           (tftp.enabled !== undefined && tftp.enabled !== false) || (tftp.files !== undefined && !validFiles(tftp.files))))
         err(`${p}.services.tftp`, "TFTP on a host or server takes a file list and an optional enabled: false setting");
+      if (n.services?.dhcpPing !== undefined && !(Number.isInteger(n.services.dhcpPing) && n.services.dhcpPing >= 0 && n.services.dhcpPing <= 10))
+        err(p + ".services.dhcpPing", "The DHCP server sends 0 to 10 checks before it offers an address (0 turns the check off)");
       const excluded = n.services?.dhcpExcluded;
       if (excluded !== undefined && (!Array.isArray(excluded) || !excluded.length || !excluded.every(r =>
         Array.isArray(r) && r.length === 2 && r.every(isIp) && ipToInt(r[0]) <= ipToInt(r[1]))))
@@ -1393,7 +1398,8 @@ export const ACTIONS = {
       : {ok: false, name: a.name, server: a.server, error: `name server ${a.server} did not answer${r.error && r.error !== "timeout" ? ` (${r.error})` : ""}`};
   }},
   // `clear ip dhcp binding`: the server forgets its bindings (all, or the one for `ip`); the clients keep using their addresses until they renew
-  dhcpClear: {required: ["src"], run: (net, a) => ({ok: true, cleared: dhcpClearBindings(net.node(a.src), a.ip ?? null)})},
+  dhcpClear: {required: ["src"], run: (net, a) => ({ok: true, cleared: dhcpClearBindings(net.node(a.src).l3 || net.node(a.src), a.ip ?? null)})},
+  dhcpClearConflict: {required: ["src"], run: (net, a) => ({ok: true, cleared: dhcpClearConflicts(net.node(a.src).l3 || net.node(a.src), a.ip ?? null)})},
   dhcpRelease: {required: ["src"], run: (net, a) => dhcpRelease(net, a.src, {iface: a.iface})},
   dhcpRenew: {required: ["src"], run: (net, a) => dhcpRenew(net, a.src, {iface: a.iface})},
   dhcp: {required: ["src"], run: (net, a) => dhcp(net, a.src, {iface: a.iface, tries: a.tries ?? 3, interval: a.interval ?? 1})},

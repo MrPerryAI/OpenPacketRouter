@@ -60,7 +60,8 @@ function rewrite(p, t, part) {
 /** Idle timeout in seconds for a connection in its current state. */
 export function timeoutOf(c, settings = {}) {
   const state = c.proto === "tcp" ? c.closing ? "finrst" : !c.replied ? "syn" : null : c.proto === "udp" && c.orig?.dport === 53 ? "dns" : null;
-  const configured = settings[state] ?? settings[c.proto];
+  // SYN, closing and DNS flows have timers of their own (as on real routers): tcp-timeout and udp-timeout do not reach them
+  const configured = settings[state ?? c.proto];
   if (configured !== undefined) return configured;
   if (c.proto === "icmp") return 30;
   if (c.proto === "udp") return c.replied ? 120 : 30;

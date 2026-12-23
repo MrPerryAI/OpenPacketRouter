@@ -13,7 +13,7 @@
 // Not modeled: MSTP (regions, instances), BPDU filter, restricted TCN, BA assurance.
 
 import {sharedPort} from "./duplex.js";
-import {STP_MAC} from "./stp.js";
+import {STP_MAC, loopGuardLog} from "./stp.js";
 
 const BLOCKING = "blocking", LEARNING = "learning", FORWARDING = "forwarding", DISABLED = "disabled";
 const ROLE = {disabled: 0, alternate: 1, backup: 1, root: 2, designated: 3};
@@ -146,7 +146,7 @@ export class Rstp {
     // our own BPDU back: loop or reflection, unless it came over a shared cable (a hub) from a lower-numbered port, which makes this one a backup port
     if (!b.tcn && cmpId(b.bridge, this.bid) === 0 && !(sharedPort(this.sw, ifname) && b.port < p.id)) return;
     if (!b.tcn && b.age >= b.maxAge) return;                        // message age reached max age
-    if (!b.tcn && p.loopBlocked) { p.loopBlocked = false; p.reselect = true; p.selected = false; }
+    if (!b.tcn && p.loopBlocked) { loopGuardLog(this.sw, p.name, false); p.loopBlocked = false; p.reselect = true; p.selected = false; }
     p.bpdu = b; p.rcvdBpdu = true; this._run();
   }
   _prx(p) {
@@ -232,7 +232,7 @@ export class Rstp {
       case "CURRENT":
         if (p.rcvdMsg && !p.updtInfo) { p.pim = "RECEIVE"; p.rcvdInfo = this._rcvInfo(p); return true; }
         if (p.infoIs === "received" && p.rcvdInfoWhile === 0 && !p.updtInfo && !p.rcvdMsg) {
-          if (this.loopGuard[p.name]) { p.loopBlocked = true; this.sw.flushPort(p.name); this.sw.log("stp","Loop guard blocked "+p.name); }
+          if (this.loopGuard[p.name]) { p.loopBlocked = true; this.sw.flushPort(p.name); loopGuardLog(this.sw, p.name, true); }
           p.pim = "AGED"; p.infoIs = "aged"; p.reselect = true; p.selected = false; return true; }
         if (p.selected && p.updtInfo) return this._toUpdate(p);
         return false;

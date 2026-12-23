@@ -17,7 +17,7 @@ CI step: **DHCP vs real Linux (dnsmasq + udhcpc, frame for frame)**. It installs
 | `dhcp-lan` | `PC1` and `PC2` each get a lease from the server `SRV` on the same LAN (a bystander host `BYST` is on the switch) |
 | `dhcp-relay` | `PC1` gets a lease from a server on another subnet through a relay on router `R` (the Linux relay is dnsmasq's relay mode, because Debian/Ubuntu busybox has no `dhcprelay`) |
 
-Linux side: each interface marked `"dhcp"` in the spec starts with no address. A node with `services.dhcp` runs dnsmasq (no DNS, no ping check) with the spec's range, lease time, router option and any `pools` for subnets behind a relay. The `dhcp` action runs `udhcpc -n -q -t TRIES -T INTERVAL` with no script.
+Linux side: each interface marked `"dhcp"` in the spec starts with no address. A node with `services.dhcp` runs dnsmasq (no DNS, no ping check; the specs set `dhcpPing: 0`, the same on the engine side) with the spec's range, lease time, router option and any `pools` for subnets behind a relay. The `dhcp` action runs `udhcpc -n -q -a500 -t TRIES -T INTERVAL` with no script; `-a500` makes the client check the address by ARP before using it, as the engine's clients do. The server's check before an offer is not compared.
 
 ## Compared
 

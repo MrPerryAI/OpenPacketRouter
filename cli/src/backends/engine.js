@@ -42,7 +42,7 @@ function ospfIfSpec(all) {
   const out = {};
   for (const [p, {config: c, timers: {config: t}}] of Object.entries(all)) {
     const r = {};
-    for (const k of ["authentication", "authenticationKey", "messageDigestKeys"]) if (c[k] !== undefined) r[k] = clone(c[k]);
+    for (const k of ["authentication", "authenticationKey", "messageDigestKeys", "messageDigestYoungest"]) if (c[k] !== undefined) r[k] = clone(c[k]);
     if (c["network-type"]) r.type = c["network-type"] === "POINT_TO_POINT_NETWORK" ? "point-to-point" : "broadcast";
     if (c.priority !== undefined) r.priority = c.priority;
     if (c.metric !== undefined) r.cost = c.metric;
@@ -87,6 +87,7 @@ function loadServices(m, n) {
     for (const key of ["radius", "tacacs", "tftp", "ftp", "mail"]) if (sv[key]) out[key] = clone(sv[key]);
     if (sv.dns) out.dns = {enabled: true, hosts: {...sv.dns}};
     if (sv.dhcpExcluded) out.dhcpExcluded = clone(sv.dhcpExcluded);
+    if (sv.dhcpPing !== undefined) out.dhcpPing = sv.dhcpPing;
     if (sv.dhcpRelayTrustAll) out.dhcpRelayTrustAll = true;
     for (const p of sv.dhcpRelayTrusted || []) M.iface(m, p)["openpacketrouter:dhcp-relay-trusted"] = true;
     if (n.nameServer) out.nameServer = n.nameServer;
@@ -140,7 +141,12 @@ function loadServices(m, n) {
       if (n.ospf.routerId) o.global.config["router-id"] = n.ospf.routerId;
       if (n.ospf.processId !== undefined) o.global.config["openpacketrouter:process-id"] = n.ospf.processId;
       if (n.ospf.defaultOriginate) o.global.config["openpacketrouter:default-originate"] = n.ospf.defaultOriginate;
-      for (const k of ["areas", "maximumPaths"]) if (n.ospf[k] !== undefined) o.global.config[k] = clone(n.ospf[k]);
+      if (n.ospf.maximumPaths !== undefined) o.global.config.maximumPaths = n.ospf.maximumPaths;
+      // an area may be written as 1 or 0.0.0.1 in a project: the commands work with the dotted form
+      if (n.ospf.areas !== undefined) for (const [area, c] of Object.entries(n.ospf.areas)) {
+        const id = /^\d+$/.test(area) ? [24, 16, 8, 0].map(b => (+area >>> b) & 255).join(".") : area;
+        o.global.config.areas ||= {}; o.global.config.areas[id] = {...o.global.config.areas[id], ...clone(c)};
+      }
       if (n.ospf.referenceBandwidth !== undefined) o.global.config["openpacketrouter:reference-bandwidth"] = n.ospf.referenceBandwidth;
       o["openpacketrouter:networks"].push(...n.ospf.networks);
       for (const r of n.ospf.redistribute || []) o["openpacketrouter:redistribute"].push({...r});
@@ -149,7 +155,7 @@ function loadServices(m, n) {
     }
     for (const [p, c] of Object.entries({...n.ospfInterfaces, ...n.ospf?.interfaces})) {
       const e = M.ospfSettings(m, p), t = e.timers.config;
-      for (const k of ["authentication", "authenticationKey", "messageDigestKeys"]) if (c[k] !== undefined) e.config[k] = clone(c[k]);
+      for (const k of ["authentication", "authenticationKey", "messageDigestKeys", "messageDigestYoungest"]) if (c[k] !== undefined) e.config[k] = clone(c[k]);
       if (c.type) e.config["network-type"] = c.type === "point-to-point" ? "POINT_TO_POINT_NETWORK" : "BROADCAST_NETWORK";
       if (c.cost !== undefined) e.config.metric = c.cost;
       if (c.priority !== undefined) e.config.priority = c.priority;
@@ -331,6 +337,7 @@ function saveServices(m, n, ifs) {
       if (s.dns.enabled) svc.dns = {...s.dns.hosts};   // names without the server stay pending in the model
     }
     if (s.dhcpExcluded) svc.dhcpExcluded = clone(s.dhcpExcluded);
+    if (s.dhcpPing !== undefined) svc.dhcpPing = s.dhcpPing;
     if (s.dhcpRelayTrustAll) svc.dhcpRelayTrustAll = true;
     { const trusted = Object.entries(ifs).filter(([, i]) => i["openpacketrouter:dhcp-relay-trusted"]).map(([p]) => p);
       for (const p of trusted) if (!n.ifaces || !(p in n.ifaces)) throw new Error(`${p}: ip dhcp relay information trusted needs an address on the interface`);

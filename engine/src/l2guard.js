@@ -130,6 +130,7 @@ export class L2Guard {
       this.sw.errdisable(port, "arp-inspection"); st.dropped++; return true;
     }
     const a = f.arp, filter = this.dai.filters.get(vid);
+    if (a.spa === "0.0.0.0" && a.op === "request") return false;   // an ARP probe claims no address (a DHCP client checking its new one)
     if (filter) {   // a static ARP ACL on this VLAN (teaching model: documented behaviour)
       const hit = (this.dai.acls[filter.acl] || []).find(r => (r.ip === "any" || r.ip === a.spa) && (r.mac === "any" || r.mac === a.sha));
       if (hit?.action === "permit") { st.forwarded++; st.aclPermits++; return false; }

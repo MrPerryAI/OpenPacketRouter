@@ -111,6 +111,7 @@ test("NAT timeout commands and DHCP conflict view",()=>{
 test("show ip dhcp conflict lists an address already occupied on the LAN",()=>{
  const network=JSON.parse(fs.readFileSync(path.join(ROOT,"validate/dhcp/dhcp-lan.json"),"utf8"));
  network.nodes[1].services.dhcp.range=["10.0.0.9","10.0.0.12"];
+ delete network.nodes[1].services.dhcpPing;   // the validator turns the server's check off; here it is on
  const b=engineBackend(network), s=createSession(b,"SRV",{mode:"priv"});
  const rows=s.exec("show ip dhcp conflict | json").json;
  assert.deepEqual(rows.map(x=>x.ip),["10.0.0.9"]);

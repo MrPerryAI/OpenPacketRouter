@@ -80,9 +80,9 @@ Adapter FastEthernet0
   DHCP state ....... bound
   DHCP server ...... 10.90.9.1
   Lease time ....... 3600 s
-  Lease expires in . 3579 s
-  Renew in (T1) .... 1779 s
-  Rebind in (T2) ... 3129 s
+  Lease expires in . 3581 s
+  Renew in (T1) .... 1781 s
+  Rebind in (T2) ... 3131 s
 ...
 ```
 
@@ -101,7 +101,7 @@ You should see: SW1 recorded VICTIM's lease on Fa0/1.
 
 ```text
 MAC address        IP address   Lease left (s)  Type           VLAN  Interface
-02:00:00:00:00:0f  10.90.9.100  3579            dhcp-snooping  90    Fa0/1
+02:00:00:00:00:0f  10.90.9.100  3580            dhcp-snooping  90    Fa0/1
 Total number of bindings: 1
 ```
 

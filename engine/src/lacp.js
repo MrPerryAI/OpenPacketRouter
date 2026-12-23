@@ -138,6 +138,7 @@ export class Channel {
     if (m.rxTimer && !--m.rxTimer) {
       if (m.rx === "current") { m.rx = "expired"; m.matched = false; m.partner.state &= ~SYNC; m.partner.state |= TIMEOUT; m.rxTimer = SHORT_TO; m.actor |= EXPIRED; }
       else if (m.rx === "expired") {   // defaulted: forget the partner
+        if (m.heardAt === undefined) this.sw._warn("EC", 5, "L3DONTBNDL2", `${m.name} suspended: LACP currently not enabled on the remote port`);
         m.rx = "defaulted"; m.partner = defaultPartner(this.passive); m.actor |= DEFAULTED; m.actor &= ~EXPIRED; m.selected = false; m.matched = false;
       }
     }

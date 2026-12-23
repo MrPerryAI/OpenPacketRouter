@@ -22,7 +22,7 @@ function packetBytes(o, auth) {
   const ip = a => u32(ipToInt(a));
   const header = l => {
     u16(l.age); u8(l.options ?? 2); u8(l.type); ip(l.id); ip(l.adv); u32(l.seq);
-    u16(l.checksum ?? 0); u16(l.length ?? lsaLength(l));
+    u16(l.checksum ?? 0); u16(l.length ?? (l.body ? lsaLength(l) : 0));
   };
   const lsa = l => {
     header(l);
@@ -95,7 +95,8 @@ function equal(a, b) {
   return difference === 0;
 }
 
-export function signOspf(o, i, time) {
+/** Add the authentication of interface settings `i` to packet `o`; MD5 signs with `keyId` (the newest key unless said otherwise). */
+export function signOspf(o, i, time, keyId = i.txKeyId) {
   if (i.authType === "null") return;
   if (i.authType === "simple") {
     if (!i.authKey) return "no OSPF authentication key configured";
@@ -103,7 +104,6 @@ export function signOspf(o, i, time) {
     o.auth.checksum = checksum(packetBytes(o, o.auth));
     return;
   }
-  const keyId = i.txKeyId;
   if (keyId === undefined) return "no OSPF MD5 key configured";
   o.size += 16;  // IP length includes the trailer, OSPF length excludes it
   o.auth = {type: "md5", keyId, sequence: Math.floor(time) >>> 0};

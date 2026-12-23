@@ -138,9 +138,11 @@ export class Ospf {
     const bandwidth = kbps ? kbps / 1000 : a.tunnel ? 0.1 : a.serial ? 1.544 : parent.ethernet?.speed ?? 1000;
     const cost = this.referenceBandwidth ? Math.min(65535, Math.max(1, Math.round(this.referenceBandwidth / bandwidth))) : OSPF_DEFAULTS.cost;
     const area = this.areaOf(ifname), settings = this.areaConfig.get(area), md5Keys = o.messageDigestKeys || {};
+    const ids = Object.keys(md5Keys).map(Number).sort((a, b) => a - b);
     return {name: ifname, area, areaType: settings?.type ?? "normal", bandwidth,
       authType: o.authentication ?? settings?.authentication ?? "null", authKey: o.authenticationKey, md5Keys,
-      txKeyId: Object.keys(md5Keys).map(Number).sort((a,b) => b-a)[0], ip: a.ip, mask: intToIp(a.mask), net: a.net, prefix: a.prefix, type: o.type || (a.serial || a.tunnel ? "point-to-point" : "broadcast"),   // a serial line (cable.js) and a tunnel (gre.js) are point-to-point
+      // the newest MD5 key: the one added last (messageDigestYoungest), else the highest number
+      txKeyId: ids.includes(o.messageDigestYoungest) ? o.messageDigestYoungest : ids.at(-1), ip: a.ip, mask: intToIp(a.mask), net: a.net, prefix: a.prefix, type: o.type || (a.serial || a.tunnel ? "point-to-point" : "broadcast"),   // a serial line (cable.js) and a tunnel (gre.js) are point-to-point
       priority: o.priority ?? OSPF_DEFAULTS.priority, cost: o.cost ?? cost,
       hello: o.hello ?? OSPF_DEFAULTS.hello, dead: o.dead ?? (o.hello ? o.hello * 4 : OSPF_DEFAULTS.dead), rxmt: o.retransmit ?? OSPF_DEFAULTS.retransmit,
       passive: this.passive.has(ifname)};
@@ -164,25 +166,29 @@ export class Ospf {
 
   // ----- configuration changes -----
   /** Take a changed configuration (`next`: a process parsed from it) without restarting. An interface's adjacencies are reset only
-   *  when its area, network type or passive setting changes. A new router ID or process ID restarts the process. */
+   *  when its area, its area's type, its network type or its passive setting changes. Authentication settings are taken in place: a
+   *  neighbor they no longer match ages out by the dead timer. A new router ID or process ID restarts the process. */
   reconfigure(next) {
-    const security = o => JSON.stringify([[...o.areaConfig], Object.entries(o.opts).filter(([,v]) => v.authentication || v.authenticationKey || v.messageDigestKeys)]);
-    if (security(this) !== security(next)) return false;
-    this.maximumPaths = next.maximumPaths;
     if (next.cfgRouterId !== this.cfgRouterId || next.processId !== this.processId) return false;
-    for (const k of ["networks", "opts", "passive", "ranges", "redist", "defaultOriginate", "referenceBandwidth"]) this[k] = next[k];
+    const typeOf = (config, area) => config.get(area)?.type ?? "normal", was = this.areaConfig;
+    for (const k of ["networks", "opts", "passive", "ranges", "redist", "defaultOriginate", "referenceBandwidth", "maximumPaths", "areaConfig", "authConfigured"]) this[k] = next[k];
     if (!this.started) return true;
-    const elect = [];
+    const elect = [], retyped = new Set([...was.keys(), ...this.areaConfig.keys()].filter(a => typeOf(was, a) !== typeOf(this.areaConfig, a)));
     for (const i of [...this.ifs.values()]) {
       const want = this.enabled(i.name) ? this._params(i.name) : null;
-      if (!want || want.area !== i.area || want.type !== i.type || want.passive !== i.passive) { this._ifDown(i); continue; }
+      if (!want || want.area !== i.area || want.type !== i.type || want.passive !== i.passive || want.areaType !== i.areaType) { this._ifDown(i); continue; }
+      // a new newest key (or a new secret for it) starts a rollover: every neighbor has to show it has it
+      if (want.txKeyId !== i.txKeyId || want.md5Keys[want.txKeyId] !== i.md5Keys[i.txKeyId] || want.authType !== i.authType)
+        for (const n of i.nbrs.values()) { delete n.hasNewest; if (want.authType !== i.authType) delete n.authSequence; }
+      Object.assign(i, {authType: want.authType, authKey: want.authKey, md5Keys: want.md5Keys, txKeyId: want.txKeyId});
       const hello = want.hello !== i.hello;
       if (want.priority !== i.priority && i.type === "broadcast" && i.state !== "Waiting") elect.push(i);
       Object.assign(i, {priority: want.priority, cost: want.cost, hello: want.hello, dead: want.dead, rxmt: want.rxmt});
       if (hello && !i.passive) { this._off(i.tHello); this._helloTick(i); }   // a neighbor with other timers now stops hearing us, and times out
     }
-    const areas = new Set(this.areas());
-    for (const [k, l] of this.lsdb) if (l.area !== null && !areas.has(l.area)) { this._off(l.tRefresh); this.lsdb.delete(k); }
+    // the database of an area that is gone or changed type goes with it, and external routes when no normal area is left
+    const areas = new Set(this.areas()), external = [...areas].some(a => typeOf(this.areaConfig, a) === "normal");
+    for (const [k, l] of this.lsdb) if (l.area === null ? !external : !areas.has(l.area) || retyped.has(l.area)) { this._off(l.tRefresh); this.lsdb.delete(k); }
     for (const ifname of Object.keys(this.node.ifaces).sort()) if (!this.ifs.has(ifname) && this.enabled(ifname) && this._linkUp(ifname)) this._ifUp(ifname);
     for (const i of elect) this._elect(i);
     this.tRedist = this._off(this.tRedist);
@@ -202,8 +208,14 @@ export class Ospf {
       dr: i.dr, bdr: i.bdr, neighbors: nb}, 24 + 20 + 4 * nb.length);
   }
   _send(i, dst, body, size) {
+    // MD5 key rollover: while a neighbor has not used the newest key yet, the packet goes out once with each configured key
+    const ids = i.authType === "md5" ? Object.keys(i.md5Keys).map(Number) : [];
+    if (ids.length > 1 && [...i.nbrs.values()].some(n => !n.hasNewest)) for (const id of ids) this._sendOne(i, dst, body, size, id);
+    else this._sendOne(i, dst, body, size, i.txKeyId);
+  }
+  _sendOne(i, dst, body, size, keyId) {
     const a = this.node.ifaces[i.name], ospf = {version: 2, routerId: this.routerId(), area: i.area, ...body, size};
-    const failure = signOspf(ospf, i, this.net.time);
+    const failure = signOspf(ospf, i, this.net.time, keyId);
     if (failure) { this.mismatch(`${body.type} on ${i.name}: ${failure}`); return; }
     const ip = {src: i.ip, dst, ttl: 1, proto: "ospf", ospf};
     if (dst === OSPF_ALL_SPF || dst === OSPF_ALL_DR)
@@ -225,8 +237,12 @@ export class Ospf {
     if (o.routerId === this.routerId()) { this.log("ospf-drop", `${o.type} from ${p.src}: same router ID ${o.routerId} as mine`); return; }
     const n = i.nbrs.get(p.src);
     const failure = verifyOspf(o, i, n?.authSequence);
-    if (failure) { this.mismatch(`${o.type} from ${p.src} on ${ifname}: ${failure}`); return; }
-    if (n && i.authType === "md5") n.authSequence = o.auth.sequence;
+    if (failure) {
+      // a neighbor we authenticate, also sending a copy signed with a key we don't have (its key rollover), is not worth a message
+      if (n && i.authType === "md5" && o.auth?.type === "md5" && !i.md5Keys[o.auth.keyId]) return this.log("ospf-drop", `${o.type} from ${p.src} on ${ifname}: signed with key ${o.auth.keyId}, which is not configured here`);
+      return this.mismatch(`${o.type} from ${p.src} on ${ifname}: ${failure}`);
+    }
+    if (n && i.authType === "md5") { n.authSequence = o.auth.sequence; if (o.auth.keyId === i.txKeyId) n.hasNewest = true; }
     if (o.type === "hello") return this._onHello(i, p, o);
     if (!n) { this.log("ospf-drop", `${o.type} from ${p.src}: not a known neighbor`); return; }
     if (o.type === "dd") this._onDD(i, n, o);
@@ -246,7 +262,7 @@ export class Ospf {
     if (!n) {
       n = {ip: p.src, rid: h.routerId, prio: h.priority, dr: h.dr, bdr: h.bdr, state: "Down", i, tInact: null, tRxmt: null, tDD: null,
         reqList: new Map(), rxmt: new Map(), summary: [], iAmMaster: false, ddSeq: 0, lastDD: null, lastRecv: null};
-      if (i.authType === "md5") n.authSequence = h.auth.sequence;
+      if (i.authType === "md5") { n.authSequence = h.auth.sequence; if (h.auth.keyId === i.txKeyId) n.hasNewest = true; }
       i.nbrs.set(p.src, n);
     }
     const old = {prio: n.prio, isDr: n.dr === n.ip, isBdr: n.bdr === n.ip};
@@ -669,10 +685,11 @@ export class Ospf {
   /** As an ASBR, one type 5 LSA per redistributed prefix: connected subnets of interfaces that do not run OSPF, and static routes
    *  (other than the default route). The forwarding address is always 0.0.0.0: traffic comes to this router. */
   _originateExternals() {
-    const want = new Map();
-    if (this.defaultOriginate === "always" || (this.defaultOriginate && this.node.routingTable().some(route => route.prefix === 0 && route.protocol !== "ospf")))
+    const want = new Map(), areas = this.areas();
+    const onlyStub = areas.length && areas.every(a => this.areaConfig.get(a)?.type === "stub");   // a router inside stub areas only has nowhere to send external routes
+    if (!onlyStub && (this.defaultOriginate === "always" || (this.defaultOriginate && this.node.routingTable().some(route => route.prefix === 0 && route.protocol !== "ospf"))))
       want.set("0.0.0.0", {mask: "0.0.0.0", eType: 2, metric: 1, fwd: "0.0.0.0", tag: 0});
-    for (const r of this.redist) {
+    for (const r of onlyStub ? [] : this.redist) {
       if (r.source === "connected") {
         for (const [name, i] of Object.entries(this.node.ifaces)) if (i.ip && this._linkUp(name) && !this.enabled(name)) {
           const id = intToIp(i.net); if (!want.has(id)) want.set(id, {mask: intToIp(i.mask), eType: r.eType, metric: r.metric, fwd: "0.0.0.0", tag: 0});
@@ -877,7 +894,7 @@ export class Ospf {
   }
   /** [{network, cost, via: [{gw, iface}], type: "intra" | "inter" | "e1" | "e2"}]; an E2 route's cost is its external metric */
   describe() {
-    const out = this.routes.map(r => ({network: r.cidr, cost: r.cost, type: r.kind, via: r.hops.map(h => ({gw: h.gw, iface: h.iface}))}));
+    const out = this.routes.map(r => ({network: r.cidr, cost: r.cost, type: r.kind, via: r.hops.slice(0, this.maximumPaths).map(h => ({gw: h.gw, iface: h.iface}))}));
     for (const d of this.discardRoutes()) out.push({network: d.cidr, cost: 0, type: "discard", via: [{gw: null, iface: null}]});
     return out.sort((a, b) => cmpIp(a.network.split("/")[0], b.network.split("/")[0]) || a.network.localeCompare(b.network));
   }

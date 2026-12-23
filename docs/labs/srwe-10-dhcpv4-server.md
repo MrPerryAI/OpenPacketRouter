@@ -80,8 +80,8 @@ You should see: The two leases use the first available addresses, 10.30.0.6 and 
 
 ```text
 Address    Client MAC         Pool      Lease  Time left
-10.30.0.6  02:00:00:00:00:0d  TRAINING  3600   3571 s
-10.30.0.7  02:00:00:00:00:0e  TRAINING  3600   3571 s
+10.30.0.6  02:00:00:00:00:0d  TRAINING  3600   3572 s
+10.30.0.7  02:00:00:00:00:0e  TRAINING  3600   3572 s
 ```
 
 ```console

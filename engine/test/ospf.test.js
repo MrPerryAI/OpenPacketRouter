@@ -407,8 +407,9 @@ test("OSPF ECMP keeps a flow together and uses both equal paths",()=>{
  const r=net.node("R1"), route=r.ospf.routes.find(r=>r.cidr==="10.3.0.0/24");
  assert.equal(route.hops.length,2);
  const pick=sport=>r.route(route.cidr.split("/")[0],false,{src:"10.0.0.3",proto:"tcp",tcp:{sport,dport:80}}).iface;
- assert.equal(pick(1),pick(1));assert.notEqual(pick(1),pick(2));
- r.ospf.maximumPaths=1;assert.equal(pick(1),pick(2));
+ const flows=[1,2,3,4,5,6,7,8];
+ assert.equal(pick(1),pick(1));assert.equal(new Set(flows.map(pick)).size,2);
+ r.ospf.maximumPaths=1;assert.equal(new Set(flows.map(pick)).size,1);
 });
 
 test("a live area type mismatch takes down neighbors and records the reason",()=>{

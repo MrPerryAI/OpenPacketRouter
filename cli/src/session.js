@@ -597,9 +597,10 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
         : (r.ok ? `Released ${r.released} on ${r.iface} (the DHCP server at ${r.server} was told)` : `Release failed: ${r.error}`);
       return {out, changed: "actions", json: r};
     },
-    "tools.dhcp-clear": ([target]) => {
-      let r; try { r = backend.run ? backend.run(s.device, {do: "dhcpClear", ...(target === "*" ? {} : {ip: target})}) : null; } catch (e) { return {out: `% ${e.message}`}; }
+    "tools.dhcp-clear": ([target], table) => {
+      let r; try { r = backend.run ? backend.run(s.device, {do: table === "conflict" ? "dhcpClearConflict" : "dhcpClear", ...(target === "*" ? {} : {ip: target})}) : null; } catch (e) { return {out: `% ${e.message}`}; }
       if (!r) return {out: "% Nothing to clear."};
+      if (table === "conflict") return {out: r.cleared || target === "*" ? "" : `% No conflict is recorded for ${target}`, changed: "actions", json: r};
       return {out: r.cleared ? `Cleared ${r.cleared} binding${r.cleared === 1 ? "" : "s"}` : "No matching binding", changed: "actions", json: r};
     },
   };

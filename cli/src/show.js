@@ -641,7 +641,7 @@ export const SHOWS = {
 
   "show.dhcp-conflict": ctx => {
     const rows = ctx.state().dhcpConflicts || [];
-    return {json:rows,text:rows.length ? table(["IP address","Detection method","Time (s)"],rows.map(r => [r.ip,r.method,r.time])) : "No DHCP conflicts"};
+    return {json:rows,text:rows.length ? table(["IP address","Detection method","Time (s)"],rows.map(r => [r.ip,r.method,+r.time.toFixed(3)])) : "No DHCP conflicts"};
   },
   "show.dhcp-binding": ctx => {
     const st = ctx.state(), rows = st.dhcpBindings || (st.leases || []).map(r => ({...r, pool: null, lease: null, remaining: null}));

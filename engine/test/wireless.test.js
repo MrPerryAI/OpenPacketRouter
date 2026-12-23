@@ -135,7 +135,7 @@ test("channel change and radio shutdown drop associations and re-scan on recover
 
 for (const vlan of [undefined, 20]) test(`DHCP crosses the AP bridge ${vlan ? "on VLAN 20" : "untagged"}`, () => {
   const {net, seen} = capture(network({secured: true, dhcp: true, vlan}));
-  net.run(.3);
+  net.run(3);   // the server checks the address before it offers it, the client before it uses it
   const iface = net.node("PC").ifaces.Wlan0;
   assert.equal(iface.ip, "10.0.0.10");
   assert.equal(iface.dhcpLease.server, "10.0.0.1");

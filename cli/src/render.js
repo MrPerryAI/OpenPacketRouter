@@ -225,7 +225,8 @@ export function configLines(model, {kind, ports}) {
         if (c["network-type"]) out.push(` ip ospf network ${c["network-type"] === "POINT_TO_POINT_NETWORK" ? "point-to-point" : "broadcast"}`);
         if (c.authentication) out.push(" ip ospf authentication"+({md5:" message-digest",simple:"",null:" null"})[c.authentication]);
         if (c.authenticationKey) out.push(" ip ospf authentication-key "+c.authenticationKey);
-        for (const [id,key] of Object.entries(c.messageDigestKeys || {})) out.push(` ip ospf message-digest-key ${id} md5 ${key}`);
+        const youngest = String(c.messageDigestYoungest);   // the newest key is listed last, so that pasting the lines gives the same order
+        for (const [id,key] of Object.entries(c.messageDigestKeys || {}).sort(([a], [b]) => (a === youngest) - (b === youngest))) out.push(` ip ospf message-digest-key ${id} md5 ${key}`);
         if (c.metric !== undefined) out.push(` ip ospf cost ${c.metric}`);
         if (c.priority !== undefined) out.push(` ip ospf priority ${c.priority}`);
         if (t["hello-interval"] !== undefined) out.push(` ip ospf hello-interval ${t["hello-interval"]}`);
@@ -285,6 +286,7 @@ export function configLines(model, {kind, ports}) {
     out.push("!");
   }
   for (const [low, high] of s.dhcpExcluded || []) out.push("ip dhcp excluded-address " + low + (low === high ? "" : " " + high));
+  if (s.dhcpPing !== undefined) out.push("ip dhcp ping packets " + s.dhcpPing);
   if (s.dhcpRelayTrustAll) out.push("ip dhcp relay information trust-all");
   if (s["dhcp-server"]) for (const [name, p] of Object.entries(s["dhcp-server"].pools)) {
     out.push(`ip dhcp pool ${name}`);

@@ -63,7 +63,7 @@ class DhcpNet(l3.KernelNet):
             return super().act(a)
         node = next(n for n in self.spec["nodes"] if n["name"] == a["src"])
         ifn = a.get("iface") or next(k for k, v in node["ifaces"].items() if v == "dhcp")
-        p = subprocess.run(["ip", "netns", "exec", self.ns[a["src"]], "busybox", "udhcpc", "-i", ifn, "-n", "-q", "-f",
+        p = subprocess.run(["ip", "netns", "exec", self.ns[a["src"]], "busybox", "udhcpc", "-i", ifn, "-n", "-q", "-f", "-a500",   # -a500: check the address by ARP before using it, as the engine's clients do
                             "-s", "/bin/true", "-t", str(a.get("tries", 3)), "-T", str(a.get("interval", 1))],
                            capture_output=True, text=True, timeout=60)
         m = re.search(r"lease of (\S+) obtained from (\S+), lease time (\d+)", p.stdout + p.stderr)
