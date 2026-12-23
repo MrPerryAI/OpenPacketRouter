@@ -60,7 +60,7 @@ export class Ospf6 {
   log(ev, d) { this.node.log(ev, d); }
   _after(dt, fn) { const tok = {}; this.net._after(dt, () => { if (!this.retired && !tok.off) fn(); }, true); return tok; }
   _off(tok) { if (tok) tok.off = true; return null; }
-  _linkUp(ifname) { const i = this.node.ifaces[ifname]; return !!(i && i.link && i.link.up); }
+  _linkUp(ifname) { return this.node.carrier(ifname); }
   enabled(ifname) { return Object.prototype.hasOwnProperty.call(this.opts, ifname); }
   /** The interface ID: the order of the node's interfaces after the loopback (Linux numbers them like this in a fresh namespace; the validator compares them by interface name). */
   ifid(ifname) { return 2 + Object.keys(this.node.ifaces).sort().indexOf(ifname); }

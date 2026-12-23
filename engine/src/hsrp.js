@@ -105,7 +105,7 @@ export class Hsrp {
     if (!this.started) return;
     const affected = name => name === ifname || this.node.ifaces[name]?.parent === ifname;
     for (const g of this.groups) {
-      if (affected(g.iface)) {
+      if (g.iface === ifname) {   // (a subinterface is told by itself)
         if (up) this._begin(g);
         else if (g.state !== "init") this._reset(g, "carrier lost");
       } else if (g.track.some(t => affected(t.iface)) && g.state !== "init") this._priorityChanged(g);
