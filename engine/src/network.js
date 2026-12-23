@@ -116,7 +116,7 @@ export class Switch extends Device {
    *  ifaces: {"vlan10": "10.0.10.1/24"} gives a VLAN-aware switch switched virtual interfaces (SVIs) and makes it
    *  a Layer 3 switch: an IPv4 router whose interfaces sit inside the switch, like Linux vlan devices on a
    *  vlan_filtering bridge (`ip link add link br0 name vlan10 type vlan id 10`). routes/gw as for a router. */
-  constructor(net, name, {blocked = [], stp = null, vlans = null, ifaces = null, ospf = null, rip = null, eigrp = null, vrrp = null, hsrp = null, bandwidth = null, ifaces6 = null, linkLocal6 = null, routes6 = [], gw6 = null, dad = false, acl = null, acl6 = null, routes = [], gw = null, agingTime = 300, forwardLldp = false, portSecurity = null, errdisable = null, stormControl = null, monitor = null, dhcpSnooping = null, ports = [], ipRouting = true, services = {}, vlanDb = null, defaultMode = null, cdp = null, dot1x = null} = {}) {
+  constructor(net, name, {blocked = [], stp = null, vlans = null, ifaces = null, ospf = null, rip = null, eigrp = null, vrrp = null, hsrp = null, bandwidth = null, ifaces6 = null, linkLocal6 = null, routes6 = [], gw6 = null, dad = false, acl = null, acl6 = null, routes = [], gw = null, agingTime = 300, lldp = null, forwardLldp = false, portSecurity = null, errdisable = null, stormControl = null, monitor = null, dhcpSnooping = null, ports = [], ipRouting = true, services = {}, vlanDb = null, defaultMode = null, cdp = null, dot1x = null} = {}) {
     super(net, name, "switch");
     /** portSecurity: {port: {max: N, violation: "protect"|"restrict"|"shutdown"}}. The first N source MACs heard on the port are secured for good
      *  (they never age); a frame from any other MAC is a violation: dropped before the switch learns it (protect, restrict) and counted;
@@ -140,6 +140,7 @@ export class Switch extends Device {
      *  source guard (Linux has no equivalent to validate against). Linux reference: nftables bridge prerouting `udp sport 67 udp dport 68 drop` (validate/dhcp-snooping). */
     this.snooping = dhcpSnooping ? {trusted: new Set(dhcpSnooping.trusted || []), dropped: new Map()} : null;
     this.guard = dhcpSnooping ? new L2Guard(this, dhcpSnooping) : null;   // bindings, dynamic ARP inspection, IP source guard (l2guard.js): they only act when configured
+    this.lldp = lldp ? new Lldp(this, lldp) : null;
     this.forwardLldp = forwardLldp; this._setupMonitor(monitor); /* true: group_fwd_mask 0x4000, LLDP frames are forwarded like other multicast */ this.channels = new Map(); this.memberOf = new Map(); /* port-channels (lacp.js): name -> Channel, member port -> Channel */ this.table = new Map(); this.seen = new Map(); this.agingTime = agingTime; this.agingOverride = null; this.blocked = new Set(blocked);   // agingOverride: set while spanning tree has the topology-change flag
     this.stp = stp ? new (PVST_MODES.includes(stp.mode) ? Pvst : stp.mode === "rstp" ? Rstp : Stp)(this, {mac: net._mac(), ...stp}) : null;
     this.vlanDb = vlanDb ? new VlanDb(vlanDb) : null;   // vlandb.js: null = implicit database (every VLAN a port, SVI or label mentions exists and is active)
@@ -206,6 +207,7 @@ export class Switch extends Device {
       const own = this.vlans?.[m.name];
       m.suspended = !!own && !bundleCompatible(own, this.vlans[name], this.defaultMode);
     }
+    for (const ch of this.channels.values()) ch.refreshStatic();
   }
   /** Default spanning-tree path cost of port `name`. A port-channel is one logical port whose cost follows its bundle's bandwidth (teaching model: the cost of
    *  one member cable divided by the number of cables in the bundle, never below 1; it is fixed by the configured members, so a member failing does not change it
@@ -297,12 +299,13 @@ export class Switch extends Device {
     for (const p of ports) this._emit(p, f, vid);
   }
   linkChange(ifname, up) {
+    this.lldp?.linkChange(ifname, up);
     if (this.routed.has(ifname)) { this.cdp?.linkChange(ifname, up); return this.l3.linkChange(ifname, up); }
     const ch = this.memberOf.get(ifname); if (ch) ch.linkChange(ifname, up); if (this.dtp) this.dtp.linkChange(ifname, up); if (this.cdp) this.cdp.linkChange(ifname, up); if (this.stp) this.stp.linkChange(ifname, up); this.dot1x?.linkChange(ifname, up);
     this.l3?.hsrp?.linkChange(ifname, up);   // a backup gateway may track a switch port
     this.syncSvis();
   }
-  start() { if (this.stp) this.stp.start(); if (this.dtp) this.dtp.start(); if (this.cdp) this.cdp.start(); for (const c of this.channels.values()) c.start(); this.dot1x?.start(); this._gcArm(0.1); if (this.l3) this.startL3(); }   // the kernel starts the collector 0.1 s after the bridge comes up
+  start() { this.lldp?.start(); if (this.stp) this.stp.start(); if (this.dtp) this.dtp.start(); if (this.cdp) this.cdp.start(); for (const c of this.channels.values()) c.start(); this.dot1x?.start(); this._gcArm(0.1); if (this.l3) this.startL3(); }   // the kernel starts the collector 0.1 s after the bridge comes up
 
   startL3() {
     this.sviStarted = true;
@@ -315,6 +318,7 @@ export class Switch extends Device {
   dhcpSnoopingState() { return this.snooping && {trusted: [...this.snooping.trusted].sort(), dropped: Object.fromEntries([...this.snooping.dropped].sort())}; }
   receive(ifname, f) {
     if (this.mirrorDest.has(ifname)) return;   // a monitor port is not a bridge port: nothing it hears is switched
+    if (f.type === "lldp" && f.vlan === undefined) this.lldp?.receive(ifname,f);
     this._mirror(this.mirrorIn, ifname, f, "receives");
     if (this.routed.has(ifname)) {   // a routed port: straight up to the Layer 3 side
       if (this.blocked.has(ifname)) return;
@@ -325,7 +329,7 @@ export class Switch extends Device {
     if (sc?.broadcast && f.dst === BROADCAST_MAC && !sc.broadcast.admit(this.net, f)) { this.log("storm-control", `${describe(f)}: broadcast over the limit on ${ifname}, dropped`); return; }
     if (f.type === "cdp" && this.cdp) { if (f.vlan === undefined) this.cdp.receive(ifname, f); return; }   // a switch running CDP consumes it; one that does not (`no cdp run`, or a plain bridge) forwards it like any multicast, as a real switch does (cdp.js)
     const ch = this.memberOf.get(ifname);
-    if (ch) { if (f.type === "lacpdu") return ch.receivePdu(ifname, f); if (!ch.collecting(ifname)) return; ifname = ch.name; this._mirror(this.mirrorIn, ifname, f, "receives"); }   // a collecting member delivers as the channel
+    if (ch) { if (f.type === "lacpdu") return ch.receivePdu(ifname, f); if (!ch.collecting(ifname)) return; if (f.type === "bpdu" && ch.mode === "on" && this.stp) this._channelGuard(ch, ifname, f); ifname = ch.name; this._mirror(this.mirrorIn, ifname, f, "receives"); }   // a collecting member delivers as the channel
     else if (f.type === "lacpdu") return;   // slow-protocol frames are never bridged
     if (this.blocked.has(ifname)) return;
     if (f.type === "eapol") return this.dot1x?.receive(ifname, f);   // link-local: a switch consumes it or drops it, never forwards it
@@ -373,7 +377,7 @@ export class Switch extends Device {
     }
     if (this.guard && this.guard.inspect(ifname, f, vid)) return;   // DHCP snooping bindings / rate limit, ARP inspection, IP source guard (l2guard.js)
     const key = m => vid + "|" + m;
-    if (f.src !== BROADCAST_MAC) { this.table.set(key(f.src), ifname); this.seen.set(key(f.src), this.net.time); }
+    if (f.src !== BROADCAST_MAC) { const was = this.table.get(key(f.src)); if (was !== undefined && was !== ifname) this._macMoved(vid, f.src, was, ifname); this.table.set(key(f.src), ifname); this.seen.set(key(f.src), this.net.time); }
     if (st === "learning") return;
     const svi = this.vlans && this.l3 ? this.svi(vid) : null;
     if (svi && (f.dst === this.l3mac || (f.dst !== BROADCAST_MAC && !f.dst.startsWith("01:") && !f.dst.startsWith("33:") && this.l3.virtualAccepts(svi.name, f.dst)))) { const g = {...f}; delete g.vlan; return this.l3.receive(svi.name, g); }   // for the switch itself
@@ -387,6 +391,29 @@ export class Switch extends Device {
     this.log("flood", `${describe(f)}${vtag}: ${f.dst === BROADCAST_MAC ? "broadcast" : "unknown destination " + f.dst} → ${ports.join(", ") || "nowhere"}`);
     for (const p of ports) emit(p);
     if (svi && (f.dst === BROADCAST_MAC || (f.type === "ipv6" && f.dst.startsWith("33:33:")) || (f.dst.startsWith("01:00:5e") && this.l3.multicastAccepts(svi.name, f.dst)))) { const g = {...f}; delete g.vlan; this.l3.receive(svi.name, g); }   // and up to the SVI
+  }
+  /** A static channel (mode on) has nobody to agree with, so spanning tree watches what comes through it: a BPDU sent by a single port of
+   *  the far switch (or one of our own coming back) means that end did not bundle the cables. A real Catalyst's EtherChannel guard then
+   *  err-disables the channel; here it is reported and left up, so configuring one end a while before the other does not leave it shut. */
+  _channelGuard(ch, member, f) {
+    if (ch.members.filter(m => m.up).length < 2) return;
+    const far = this.ifaces[member].peer;
+    const why = f.src === ch.iface.mac ? `this switch's own BPDU came back on ${member}` : far?.node.stp && !far.node.memberOf.has(far.name) && f.src === far.mac ? `the far end of ${member} is not in a port-channel` : null;
+    if (!why) return;
+    const again = this.net.time - (ch.mismatchAt ?? -Infinity) < 60;   // said once for as long as it goes on
+    ch.mismatchAt = this.net.time;
+    if (!again) this._warn("PM", 4, "CHANNEL_MISCONFIG", `channel-misconfig (STP) detected on ${ch.name}: ${why}, so these cables form a loop`);
+  }
+  _warn(facility, severity, mnemonic, text) {
+    this.log("warning", text);
+    this.net.logbus?.emit(this.name, {facility, severity, mnemonic, text});
+  }
+  /** One source address moving back and forth between ports: a loop (or two devices with one address). Reported, at most every 30 s. */
+  _macMoved(vid, mac, from, to) {
+    const now = this.net.time, seen = (this.moves ||= new Map()), key = vid + "|" + mac;
+    const m = seen.get(key) || {times: [], told: -Infinity};
+    m.times.push(now); if (m.times.length > 4) m.times.shift(); seen.set(key, m);   // only the last four moves matter (a storm moves it millions of times)
+    if (m.times.length === 4 && now - m.times[0] < 10 && now - m.told >= 30) { m.told = now; this._warn("SW_MATM", 4, "MACFLAP_NOTIF", `Host ${mac}${vid ? ` in VLAN ${vid}` : ""} is flapping between port ${from} and port ${to}`); }
   }
   /** Port-security state per port: [{port, max, violation, secured: [mac], violations, errdisabled}]. */
   portSecurity() { return [...this.portSec].map(([port, c]) => ({port, max: c.max, violation: c.violation, secured: [...c.secure], configured: [...c.configured], sticky: [...c.sticky], stickyOn: c.stickyOn, violations: c.violations, lastViolation: c.last, errdisabled: this.errdisabled.has(port)})); }
@@ -443,8 +470,16 @@ export class Hub extends Device {
   }
 }
 
+function flowHash(text) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
 export class IpNode extends Device {
-  constructor(net, name, kind, {ifaces = {}, gw = null, routes = [], services = {}, ospf = null, rip = null, bgp = null, eigrp = null, ripng = null, ospf6 = null, acl = null, acl6 = null, nat = null, firewall = null, lldp = null, vrrp = null, hsrp = null, ifaces6 = null, routes6 = [], gw6 = null, ra = null, slaac = null, dhcp6 = null, linkLocal6 = null, dad = false, media = null, encapsulation = null, clockRate = null, bandwidth = null, ports = [], nameServer = null, cdp = null, tunnels = null, crypto = null} = {}) {
+  constructor(net, name, kind, {nativeSubinterfaces = [], ifaces = {}, gw = null, routes = [], services = {}, ospf = null, rip = null, bgp = null, eigrp = null, ripng = null, ospf6 = null, acl = null, acl6 = null, nat = null, firewall = null, lldp = null, vrrp = null, hsrp = null, ifaces6 = null, routes6 = [], gw6 = null, ra = null, slaac = null, dhcp6 = null, linkLocal6 = null, dad = false, media = null, encapsulation = null, clockRate = null, bandwidth = null, ports = [], nameServer = null, cdp = null, tunnels = null, crypto = null} = {}) {
     super(net, name, kind);
     this.nameServer = nameServer;      // the resolver (spec key nameServer; `ip name-server`): asked first, before a DNS server learned from DHCP
     this.forwarding = kind === "router";
@@ -452,6 +487,7 @@ export class IpNode extends Device {
     for (const p of ports) this.addIface(p.name, {fixed: true, media: p.media, bssBlock: p.bssBlock, ...(p.media === "serial" ? {serial: {encap: encapsulation?.[p.name] ?? "hdlc", clockRate: clockRate?.[p.name] ?? null, dce: false}} : {})});
     // media {"s0/0": "serial"}, encapsulation {"s0/0": "ppp"}, clockRate {"s0/0": 64000}: serial interfaces (cable.js, teaching model)
     if (kind !== "router") tunnels = null;   // only routers have tunnel interfaces
+    this.nativeSubinterfaces = nativeSubinterfaces;
     for (const [n, cidr] of Object.entries(ifaces)) this.addAddr(n, cidr, tunnels?.[n] ? {tunnel: tunnelState(tunnels[n])} : media && media[n] === "serial" ? {serial: {encap: encapsulation?.[n] ?? "hdlc", clockRate: clockRate?.[n] ?? null, dce: false}} : {});
     for (const n of Object.keys(tunnels || {})) if (!this.ifaces[n]) this.addAddr(n, null, {tunnel: tunnelState(tunnels[n])});
     this.tunnels = kind === "router" ? new Tunnels(this) : null;   // GRE tunnel interfaces (gre.js)
@@ -510,11 +546,11 @@ export class IpNode extends Device {
     if (this.tunnels && !this.ifaces[ifname]?.tunnel) this.tunnels.refresh();   // a tunnel depends on the other interfaces and the routes through them
   }
   /** Add interface n with address cidr ("dhcp": the address comes from DHCP, dhcp.js). "eth0.10" is an
-   *  802.1Q subinterface: it shares eth0's MAC and cable, and sends and receives VLAN 10 tagged frames. */
+   *  802.1Q subinterface: it shares eth0's MAC and cable, and carries VLAN 10, untagged when configured as native. */
   addAddr(n, cidr, extra = {}) {
     const addr = cidr === null ? {} : cidr === "dhcp" ? {dhcp: true} : (c => ({ip: c.ip, prefix: c.prefix, net: c.net, mask: c.mask}))(parseCidr(cidr));
     const m = !extra.svi && n.match(/^([^.]+)\.(\d+)$/);
-    if (m) { const parent = this.ifaces[m[1]] || this.addIface(m[1]); extra = {...extra, parent: m[1], vid: +m[2], mac: parent.mac}; }
+    if (m) { const parent = this.ifaces[m[1]] || this.addIface(m[1]); extra = {...extra, native: this.nativeSubinterfaces.includes(n), parent: m[1], vid: +m[2], mac: parent.mac}; }
     else if (this.ifaces[n]) return Object.assign(this.ifaces[n], extra, addr);   // a parent created earlier for its subinterface
     return this.addIface(n, {...extra, ...addr});
   }
@@ -525,7 +561,7 @@ export class IpNode extends Device {
     if (i.tunnel) { if (f.type === "ipv4") this.tunnels.send(i, f.ip); return; }
     if (i.svi) return i.svi.fromStack(i.vid, f);
     if (i.routedOf) return i.routedOf.ifaces[ifname] ? i.routedOf.send(ifname, f) : undefined;   // a routed port with no cable yet has nowhere to send
-    if (i.parent) return super.send(i.parent, {...f, vlan: i.vid});
+    if (i.parent) return super.send(i.parent, i.native ? f : {...f, vlan: i.vid});
     if (i.serial) return this.serialOut(i, f);
     if (i.media === "wireless") return this.net.wireless.send(this, f);
     super.send(ifname, f);
@@ -604,10 +640,17 @@ export class IpNode extends Device {
     return [...routes.values()];
   }
   /** Longest-prefix match over the installed routes. */
-  route(dst, noBgp = false) {
+  route(dst, noBgp = false, packet = {}) {
     let best = null;
     for (const r of this.routingTable(noBgp)) if (inSubnet(dst, r.net, r.mask) && (!best || r.prefix > best.prefix)) best = r;
     if (this.ospf) for (const r of this.ospf.discardRoutes()) if (inSubnet(dst, r.net, r.mask) && (!best || r.len > best.prefix)) return null;
+    if (best?.paths?.length > 1) {
+      const transport = packet.tcp || packet.udp || {};
+      const flow = [packet.src, dst, packet.proto, transport.sport, transport.dport].join("|");
+      // FNV-1a with a final mix, seeded with this router's ID: related flows spread over the paths, and the next router does not repeat the choice
+      const hop = best.paths[flowHash(`${this.ospf?.routerId() ?? this.name}|${flow}`) % best.paths.length];
+      return {prefix:best.prefix, iface:hop.iface, nextHop:hop.gw ?? dst, why:`OSPF route ${best.cidr} via ${hop.gw} (cost ${best.metric})`};
+    }
     return best ? {prefix: best.prefix, iface: best.iface, nextHop: best.nextHop ?? dst, why: best.why} : null;
   }
 
@@ -621,6 +664,7 @@ export class IpNode extends Device {
     }
     if (f.type === "lldp") { if (this.lldp && f.vlan === undefined) this.lldp.receive(ifname, f); return; }   // link-local, untagged only
     if (f.type === "cdp") { if (this.cdp && f.vlan === undefined) this.cdp.receive(ifname, f); return; }
+    if (f.vlan === undefined) ifname = Object.values(this.ifaces).find(s => s.parent === ifname && s.native)?.name ?? ifname;
     if (f.vlan !== undefined) {                       // 802.1Q tagged: only a subinterface for that VLAN takes it
       const sub = Object.values(this.ifaces).find(s => s.parent === ifname && s.vid === f.vlan);
       if (!sub) { this.log("vlan-drop", `${describe(f)}: tagged VLAN ${f.vlan}, no subinterface ${ifname}.${f.vlan}`); return; }
@@ -657,11 +701,14 @@ export class IpNode extends Device {
         this.log("arp-reply", `${a.spa} asked who has ${a.tpa} (VRRP virtual address): answering with ${mac}`);
         return this.send(ifname, {src: mac, dst: a.sha, type: "arp", arp: {op: "reply", sha: mac, spa: a.tpa, tha: a.sha, tpa: a.spa}});
       }
-      if (a.tpa !== i.ip) { if (this.arp.has(a.spa)) this.learn(a.spa, a.sha, ifname); return; }
+      if (a.tpa !== i.ip || a.spa === "0.0.0.0") { if (a.tpa === i.ip) this.send(ifname, {src: i.mac, dst: a.sha, type: "arp", arp: {op: "reply", sha: i.mac, spa: i.ip, tha: a.sha, tpa: a.spa}}); else if (this.arp.has(a.spa)) this.learn(a.spa, a.sha, ifname); return; }
       this.learn(a.spa, a.sha, ifname);
       this.log("arp-reply", `${a.spa} asked who has ${i.ip}: answering with ${i.mac}`);
       this.send(ifname, {src: i.mac, dst: a.sha, type: "arp", arp: {op: "reply", sha: i.mac, spa: i.ip, tha: a.sha, tpa: a.spa}});
-    } else if (a.op === "reply" && (a.tpa === i.ip || this.owns(a.tpa) || (this.nat && this.nat.proxies(ifname, a.tpa)))) this.learn(a.spa, a.sha, ifname);
+    } else if (a.op === "reply" && (a.tpa === i.ip || this.owns(a.tpa) || (this.nat && this.nat.proxies(ifname, a.tpa)))) {
+      this.dhcpProbes?.get(a.spa)?.(a.sha);   // the DHCP server was asking whether this address is in use (dhcp.js)
+      this.learn(a.spa, a.sha, ifname);
+    }
   }
   learn(ip, mac, ifname) {
     this.arp.set(ip, {mac, iface: ifname});
@@ -684,7 +731,7 @@ export class IpNode extends Device {
     if (p.dst === RIP_GROUP) { if (this.rip && this.rip.joined(ifname)) this.deliver(ifname, p); return; }   // link-local multicast: never routed
     if (!this.forwarding) { this.log("drop", `${describe({type: "ipv4", ip: p})}: not for me and I don't route`); return; }
     if (p.ttl <= 1) { this.log("ttl-expired", `${describe({type: "ipv4", ip: p})}: TTL ran out here`); return this.icmpError(p, 11, 0); }
-    const r = this.route(p.dst);
+    const r = this.route(p.dst,false,p);
     if (!r) { this.log("no-route", `no route to ${p.dst}`); return this.icmpError(p, 3, 0); }
     if (this.acl && !this.aclAllows("out", r.iface, p)) return;
     if (this.firewall && !this.firewall.forward(ifname, r.iface, p)) return;
@@ -706,6 +753,7 @@ export class IpNode extends Device {
   deliver(ifname, p, decrypted = false) {
     if (p.frag && !(p = this.reassemble(p))) return;
     this.net._local(this, p);
+    if (p.proto === "icmp" && p.icmp.type === 0) this.dhcpProbes?.get(p.src)?.();
     if (p.proto === "icmp" && this.net.logbus) this.net.logbus.packet(this, "icmp-rx", ifname, p);
     if (p.proto === "icmp" && p.icmp.type === 8) {
       this.log("echo-reply", `answering ping from ${p.src}`);
@@ -801,7 +849,7 @@ export class IpNode extends Device {
       logged({...p, src: p.src || i.ip});
       this.send(i.name, {src: i.mac, dst: BROADCAST_MAC, type: "ipv4", ip: {...p, src: p.src || i.ip}}); return true;
     }
-    const r = this.route(p.dst);
+    const r = this.route(p.dst,false,p);
     if (!r) { this.log("no-route", `no route to ${p.dst}`); return false; }
     if (!p.src) p = {...p, src: this.ifaces[r.iface].ip};
     logged(p);
@@ -1094,7 +1142,7 @@ export class Network {
     net.autoDhcp = autoDhcp;   // interfaces in DHCP mode start their client by themselves when the network starts and when carrier returns (dhcp.js)
     net.reserved = storedPhoneMacs(spec.nodes);
     for (const n of spec.nodes) {
-      const opts = {bandwidth: n.bandwidth, ifaces: n.ifaces, ipRouting: isLayer2(n) ? false : n.ipRouting, channels: n.channels, gw: n.gw, routes: ownRoutes(n, n.routes), services: n.services || {}, ospf: n.ospf, rip: n.rip, bgp: n.bgp, eigrp: n.eigrp, ripng: n.ripng, ospf6: n.ospf6, acl: n.acl, acl6: n.acl6, nat: n.nat, firewall: n.firewall ?? (n.model === "FW" ? {} : null), vrrp: n.vrrp, hsrp: n.hsrp, ifaces6: n.ifaces6, linkLocal6: n.linkLocal6, routes6: ownRoutes(n, n.routes6), gw6: n.gw6, ra: n.ra, slaac: n.slaac, dhcp6: n.dhcp6, dad: n.dad, lldp: n.lldp, forwardLldp: n.forwardLldp, dot1x: n.dot1x && {...n.dot1x, names: {...n.vlanNames, ...Object.fromEntries(Object.entries(n.vlanDb || {}).flatMap(([id, v]) => v.name ? [[id, v.name]] : []))}}, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, vlanDb: n.vlanDb, defaultMode: defaultSwitchportMode(n), cdp: cdpOpts(n), agingTime: n.agingTime, portSecurity: n.portSecurity, errdisable: n.errdisable, stormControl: n.stormControl, dhcpSnooping: n.dhcpSnooping, tunnels: n.tunnels, crypto: n.crypto, media: n.media, encapsulation: n.encapsulation, clockRate: n.clockRate, bandwidth: n.bandwidth, nameServer: n.nameServer,
+      const opts = {nativeSubinterfaces:n.nativeSubinterfaces, bandwidth: n.bandwidth, ifaces: n.ifaces, ipRouting: isLayer2(n) ? false : n.ipRouting, channels: n.channels, gw: n.gw, routes: ownRoutes(n, n.routes), services: n.services || {}, ospf: n.ospf, rip: n.rip, bgp: n.bgp, eigrp: n.eigrp, ripng: n.ripng, ospf6: n.ospf6, acl: n.acl, acl6: n.acl6, nat: n.nat, firewall: n.firewall ?? (n.model === "FW" ? {} : null), vrrp: n.vrrp, hsrp: n.hsrp, ifaces6: n.ifaces6, linkLocal6: n.linkLocal6, routes6: ownRoutes(n, n.routes6), gw6: n.gw6, ra: n.ra, slaac: n.slaac, dhcp6: n.dhcp6, dad: n.dad, lldp: n.lldp && {...n.lldp, disabled:n.lldpPorts}, forwardLldp: n.forwardLldp, dot1x: n.dot1x && {...n.dot1x, names: {...n.vlanNames, ...Object.fromEntries(Object.entries(n.vlanDb || {}).flatMap(([id, v]) => v.name ? [[id, v.name]] : []))}}, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, vlanDb: n.vlanDb, defaultMode: defaultSwitchportMode(n), cdp: cdpOpts(n), agingTime: n.agingTime, portSecurity: n.portSecurity, errdisable: n.errdisable, stormControl: n.stormControl, dhcpSnooping: n.dhcpSnooping, tunnels: n.tunnels, crypto: n.crypto, media: n.media, encapsulation: n.encapsulation, clockRate: n.clockRate, bandwidth: n.bandwidth, nameServer: n.nameServer,
         ports: nodeModelPorts(n).map(x => ({name: x.name, media: mediaOf(n, x.name), bssBlock: n.model === "LAP" && x.media === "wireless"}))};
       const device = ({switch: () => net.addSwitch(n.name, opts), router: () => net.addRouter(n.name, opts), hub: () => net.addHub(n.name, opts), host: () => n.model === PHONE_MODEL ? net.addPhone(n.name, {...opts, mac: n.mac, hostname: n.hostname ?? n.name, cdp: n.cdp}) : net.addHost(n.name, opts), server: () => net.addServer(n.name, opts)})[n.kind]();
       attachManagement(device.l3 || device, n.management, n.acl);

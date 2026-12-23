@@ -4,7 +4,10 @@
 //   - the client doesn't set the broadcast flag, so the server answers OFFER and ACK by unicast to the
 //     client's MAC (dnsmasq writes the ARP entry itself: no ARP request on the wire);
 //   - no answer: the client sends up to `tries` DISCOVERs, `interval` seconds apart, then gives up;
-//   - broadcasts nobody listens to are dropped silently (no ICMP for broadcast, like Linux).
+//   - broadcasts nobody listens to are dropped silently (no ICMP for broadcast, like Linux);
+//   - an address is checked twice before it is used, as real equipment does: the server asks for it before it offers it
+//     (`dnsmasq`'s ping check, `ip dhcp ping packets`), and the client asks by ARP after the ACK (`udhcpc -a`), declining
+//     an address somebody answers for.
 // Leases outlive cache flushes: they are server state, not caches.
 //
 // Beyond that validated first exchange the engine also models, as a TEACHING MODEL that validate/dhcp does not compare with
@@ -18,6 +21,10 @@ import {BROADCAST_MAC, ipToInt, intToIp, parseCidr, inSubnet} from "./addr.js";
 const BCAST_IP = "255.255.255.255";
 const OFFER_HOLD = 10;            // seconds a server keeps an offered address for the client that was offered it
 const INFINITE = 0xffffffff;      // a lease time that never expires
+const PING_PACKETS = 2, PING_WAIT = 0.5;   // the server's check before it offers a new address (`ip dhcp ping packets`; 0 turns it off)
+const ARP_CHECK_WAIT = 0.5;       // the client's check of the address it was given
+const DECLINE_WAIT = 10;          // seconds a client waits after DHCPDECLINE before it starts over (RFC 2131 3.1)
+const PING_ID = 0x4448;
 const maskLen = m => ipToInt(m).toString(2).replace(/0/g, "").length;
 
 /**
@@ -46,17 +53,42 @@ export function dhcpServer(node, cfg, excluded = []) {
   const bindings = node.dhcpBindings || (node.dhcpBindings = new Map());   // chaddr -> {mac, ip, pool, lease, bound, expires}
   const offers = node.dhcpOffers || (node.dhcpOffers = new Map());         // chaddr -> {ip, until}: an address held for a client between OFFER and REQUEST
   const now = () => node.net.time;
+  const conflicts = node.dhcpConflicts ||= new Map();   // ip -> {ip, method, time, mac}: not handed out until cleared
+  const record = (ip, method, mac = null) => {
+    conflicts.set(ip, {ip, method, time: now(), mac});
+    node.log("dhcp", `Address conflict at ${ip} (${method})`);
+    node.net.logbus?.emit(node.name, {facility: "DHCPD", severity: 4, mnemonic: "PING_CONFLICT", text: `Address ${ip} is already in use: it is not handed out (show ip dhcp conflict)`});
+  };
+  // a client may keep an address it is itself the one found using
+  const occupied = (ip, mac) => conflicts.has(ip) && conflicts.get(ip).mac !== mac;
+  const probing = new Map();                                    // chaddr -> the newest DISCOVER, while its address is being checked
+  /** Is the address already in use? Ask for it before offering it, as a real server does: ARP on the server's own network, ping
+   *  behind a relay. An answer from the client itself does not count. */
+  const probe = (ip, mac, relayed, iface, done) => {
+    const probes = node.dhcpProbes ||= new Map(), packets = node.services?.dhcpPing ?? PING_PACKETS;
+    let sent = 0, over = false;
+    const finish = (used, by) => { over = true; probes.delete(ip); done(used, by); };
+    probes.set(ip, by => { if (!over && by !== mac) finish(true, by ?? null); });
+    const tick = () => {
+      if (over) return;
+      if (sent++ >= packets) return finish(false);
+      if (relayed || iface.serial || iface.tunnel) node.sendIp({dst: ip, ttl: 255, proto: "icmp", icmp: {type: 8, code: 0, id: PING_ID, seq: sent}});
+      else node.send(iface.name, {src: iface.mac, dst: BROADCAST_MAC, type: "arp", arp: {op: "request", sha: iface.mac, spa: iface.ip, tha: "00:00:00:00:00:00", tpa: ip}});
+      node.net._after(PING_WAIT, tick);
+    };
+    tick();
+  };
   const taken = (ip, mac) => [...leases].some(([m, a]) => a === ip && m !== mac) || [...offers].some(([m, o]) => m !== mac && o.ip === ip && o.until > now());
   const usable = (q, number) => number >= ipToInt(q.range[0]) && number <= ipToInt(q.range[1]) && !ranges.some(([lo, hi]) => number >= lo && number <= hi);
   const pick = (mac, q) => {
     const start = ipToInt(q.range[0]), end = ipToInt(q.range[1]);
     const previous = leases.get(mac), held = offers.get(mac);
     for (const keep of [previous, held && held.until > now() ? held.ip : undefined])
-      if (keep !== undefined && usable(q, ipToInt(keep)) && !taken(keep, mac)) return keep;
+      if (keep !== undefined && usable(q, ipToInt(keep)) && !taken(keep, mac) && !occupied(keep, mac)) return keep;
     for (let a = start; a <= end; a++) {
       const excludedEnd = ranges.reduce((last, [lo, hi]) => a >= lo && a <= hi ? Math.max(last, hi) : last, a - 1);
       if (excludedEnd >= a) a = excludedEnd;
-      else if (!taken(intToIp(a), mac) && !node.owns(intToIp(a))) return intToIp(a);
+      else if (!taken(intToIp(a), mac) && !node.owns(intToIp(a)) && !occupied(intToIp(a), mac)) return intToIp(a);
     }
     return null;
   };
@@ -91,10 +123,23 @@ export function dhcpServer(node, cfg, excluded = []) {
     if (!q) { node.log("dhcp", `${payload.dhcp.toUpperCase()} ${payload.giaddr ? "via " + payload.giaddr : "on " + ifname}: no pool for that subnet`); return undefined; }
     const srv = payload.giaddr && p && node.owns(p.dst) ? p.dst : iface.ip;
     if (payload.dhcp === "discover") {
-      const ip = pick(payload.chaddr, q);
-      if (!ip) { node.log("dhcp", `DISCOVER from ${payload.chaddr}: no address available`); return undefined; }
-      offers.set(payload.chaddr, {ip, until: now() + OFFER_HOLD});
-      reply("offer", payload, ip, q, srv, iface);
+      const mac = payload.chaddr;
+      if (probing.has(mac)) { probing.set(mac, payload); return undefined; }   // its address is still being checked
+      const offer = () => {
+        const ip = pick(mac, q);
+        if (!ip) { node.log("dhcp", `DISCOVER from ${mac}: no address available`); return; }
+        const held = offers.get(mac), known = leases.get(mac) === ip || (held?.ip === ip && held.until > now());
+        offers.set(mac, {ip, until: now() + OFFER_HOLD});
+        if (known || (node.services?.dhcpPing ?? PING_PACKETS) === 0) return reply("offer", payload, ip, q, srv, iface);
+        probing.set(mac, payload);
+        probe(ip, mac, payload.giaddr, iface, (used, by) => {
+          payload = probing.get(mac); probing.delete(mac);
+          if (used) { record(ip, "Address in use", by); offers.delete(mac); return offer(); }
+          offers.set(mac, {ip, until: now() + OFFER_HOLD});
+          reply("offer", payload, ip, q, srv, iface);
+        });
+      };
+      offer();
     } else if (payload.dhcp === "request") {
       if (payload.server && !node.owns(payload.server)) { offers.delete(payload.chaddr); return undefined; }   // the client took another server's offer
       const wanted = payload.requested ?? payload.ciaddr, ip = pick(payload.chaddr, q);
@@ -104,6 +149,13 @@ export function dhcpServer(node, cfg, excluded = []) {
         return undefined;
       }
       grant(payload.chaddr, ip, q); reply("ack", payload, ip, q, srv, iface);
+    } else if (payload.dhcp === "decline") {
+      const ip = payload.requested, mac = payload.chaddr;
+      if (ip && (!payload.server || node.owns(payload.server)) && (leases.get(mac) === ip || offers.get(mac)?.ip === ip)) {
+        record(ip,"DHCPDECLINE");
+        dhcpClearBindings(node,ip);
+        offers.delete(mac);
+      }
     } else if (payload.dhcp === "release") {
       if (leases.get(payload.chaddr) === payload.ciaddr) {
         leases.delete(payload.chaddr); bindings.delete(payload.chaddr); offers.delete(payload.chaddr);
@@ -142,6 +194,13 @@ export function dhcpClearBindings(node, ip = null) {
   return n;
 }
 
+/** Forget recorded address conflicts (`clear ip dhcp conflict *`), or only the one for an address. Returns how many went. */
+export function dhcpClearConflicts(node, ip = null) {
+  let n = 0;
+  for (const key of [...(node.dhcpConflicts?.keys() || [])]) if (!ip || key === ip) { node.dhcpConflicts.delete(key); n++; }
+  return n;
+}
+
 /**
  * A DHCP relay on a router, modeled on dnsmasq's relay mode (`--dhcp-relay=CLIENT_SIDE_ADDR,SERVER`; Debian and
  * Ubuntu busybox builds leave out `dhcprelay`): services.dhcpRelay = {server: "a.b.c.d", clients?: ["lan", ...]}
@@ -160,12 +219,12 @@ export function dhcpRelay(node, cfg) {
     : cfg.server && !(ifname === towardServer() || (cfg.clients && !cfg.clients.includes(ifname))) ? [cfg.server] : [];
   const relay = (payload, p, ifname) => {
     if (!payload || !payload.dhcp) return undefined;
-    if (["discover", "request"].includes(payload.dhcp)) {
+    if (["discover", "request", "decline"].includes(payload.dhcp)) {
       const to = targets(ifname);
       if (!to.length) return undefined;
       if (distrustsOption82(node, payload, ifname)) { node.log("dhcp-relay", `${payload.dhcp.toUpperCase()} from ${payload.chaddr} on ${ifname}: option 82 with giaddr 0.0.0.0, dropped (ip dhcp relay information trust-all, or ip dhcp relay information trusted on this interface, accepts it)`); return undefined; }
       const giaddr = payload.giaddr || node.ifaces[ifname].ip;
-      pending.set(payload.xid, ifname);
+      if (payload.dhcp !== "decline") pending.set(payload.xid, ifname);   // a DECLINE gets no answer
       for (const server of to) {
         node.log("dhcp-relay", `${payload.dhcp.toUpperCase()} from ${payload.chaddr} on ${ifname} → server ${server} (giaddr ${giaddr})`);
         node.sendIp({src: giaddr, dst: server, ttl: 64, proto: "udp", udp: {sport: 67, dport: 67, payload: {...payload, giaddr}}});
@@ -180,7 +239,7 @@ export function dhcpRelay(node, cfg) {
     return undefined;
   };
   /** Does this message belong to the relay (a client's request heard on a relayed interface, or an answer to one it forwarded)? */
-  relay.handles = (payload, ifname) => !!payload && (["discover", "request"].includes(payload.dhcp) ? targets(ifname).length > 0 : pending.has(payload.xid));
+  relay.handles = (payload, ifname) => !!payload && (["discover", "request", "decline"].includes(payload.dhcp) ? targets(ifname).length > 0 : pending.has(payload.xid));
   return relay;
 }
 
@@ -219,13 +278,16 @@ class Client {
   }
   /** The frame hook: true when the frame was ours (an answer to the transaction this client has open). */
   handle(ifname, f) {
+    if (this.state === "checking" && ifname === this.i.name && f.type === "arp" && f.arp.sha !== this.i.mac &&
+      (f.arp.spa === this.ack.yiaddr || (f.arp.spa === "0.0.0.0" && f.arp.tpa === this.ack.yiaddr))) { this.decline(f.arp.sha); return true; }
     const p = f.type === "ipv4" && f.ip.proto === "udp" && f.ip.udp.dport === 68 && f.ip.udp.payload, i = this.i;
     if (ifname !== i.name || !p || !p.dhcp || p.xid !== this.xid || f.dst !== i.mac && f.dst !== BROADCAST_MAC) return false;
     if (p.dhcp === "offer" && this.state === "discovering") {
       this.state = "requesting"; this.node.log("dhcp", `OFFER ${p.yiaddr} from ${p.server}: requesting it`);
       this.raw({dhcp: "request", xid: this.xid, chaddr: i.mac, requested: p.yiaddr, server: p.server});
       if (this.persistent) this.after(2, () => { if (this.state === "requesting") { this.node.log("dhcp", "no ACK: starting over"); this.start(); } });
-    } else if (p.dhcp === "ack" && ["requesting", "renewing", "rebinding"].includes(this.state)) this.bind(p);
+    } else if (p.dhcp === "ack" && this.state === "requesting") this.check(p);
+    else if (p.dhcp === "ack" && ["renewing", "rebinding"].includes(this.state)) this.bind(p);
     else if (p.dhcp === "nak" && ["requesting", "renewing", "rebinding"].includes(this.state)) {
       this.node.log("dhcp", `NAK from ${p.server}: the server refused the address`);
       if (this.state !== "requesting") { this.deconfigure("refused"); this.persistent = true; this.start(); }
@@ -233,6 +295,20 @@ class Client {
       else this.state = "failed";
     }
     return true;
+  }
+  /** A new address is asked for by ARP before it is used: whoever answers already has it. */
+  check(p) {
+    this.state = "checking"; this.ack = p;
+    this.node.send(this.i.name, {src: this.i.mac, dst: BROADCAST_MAC, type: "arp", arp: {op: "request", sha: this.i.mac, spa: "0.0.0.0", tha: "00:00:00:00:00:00", tpa: p.yiaddr}});
+    const g = this.gen;
+    this.net._after(ARP_CHECK_WAIT, () => { if (g === this.gen && this.state === "checking") { this.state = "requesting"; this.bind(p); } });
+  }
+  decline(mac) {
+    const p = this.ack;
+    this.node.log("dhcp", `${p.yiaddr} is already used by ${mac}: sending DHCPDECLINE and asking again in ${DECLINE_WAIT} s`);
+    this.raw({dhcp: "decline", xid: this.xid, chaddr: this.i.mac, requested: p.yiaddr, server: p.server});
+    this.gen++; this.state = "declined";
+    this.after(DECLINE_WAIT, () => this.start());
   }
   bind(p) {
     const i = this.i, node = this.node, t = this.net.time, prefix = parseCidr(`${p.yiaddr}/${maskLen(p.mask)}`);
@@ -341,7 +417,7 @@ export function dhcpClientInfo(node) {
 /** True when no cabled client is still working toward an address (all bound, failed or released): warm-up loops stop on it. */
 export function dhcpSettled(net) {
   for (const node of net.nodes.values()) for (const n of [node.l3 || node]) for (const c of n.dhcpClients?.values() || [])
-    if (["discovering", "requesting", "init"].includes(c.state) && (c.i.svi || c.i.media === "wireless" ? c.node.linkUp(c.i) : c.i.link && c.i.link.up !== false)) return false;
+    if (["discovering", "requesting", "init", "checking", "declined"].includes(c.state) && (c.i.svi || c.i.media === "wireless" ? c.node.linkUp(c.i) : c.i.link && c.i.link.up !== false)) return false;
   return true;
 }
 
@@ -349,7 +425,11 @@ export function dhcpSettled(net) {
 export function dhcpWarmup(net, {max = 10} = {}) {
   if (!net.autoDhcp || ![...net.nodes.values()].some(n => Object.values((n.l3 || n).ifaces).some(i => i.dhcp))) return;   // (nothing starts a clock on a network that has no client)
   net._start();
-  net.run(net.time + max, () => dhcpSettled(net) && !net.wireless.stations().some(s => ["scanning", "authenticating", "associating", "handshake"].includes(s.state)));
+  const done = () => dhcpSettled(net) && !net.wireless.stations().some(s => ["scanning", "authenticating", "associating", "handshake"].includes(s.state));
+  net.run(net.time + max, done);
+  // a client that found its address in use waits before it asks again: give it that time
+  const waiting = () => [...net.nodes.values()].some(n => [...(n.l3 || n).dhcpClients?.values() || []].some(c => c.state === "declined"));
+  if (waiting()) net.run(net.time + DECLINE_WAIT + 5, done);
 }
 
 /**
@@ -367,6 +447,7 @@ export function dhcp(net, src, {iface, tries = 3, interval = 1} = {}) {
   map.set(i.name, c);
   c.start();
   net.run(net.time + tries * interval + 0.5, () => c.res);
+  if (!c.res && ["checking", "declined"].includes(c.state)) net.run(net.time + DECLINE_WAIT + tries * interval + 2, () => c.res || c.state === "failed");
   return c.res || {ok: false, error: "no offer"};
 }
 

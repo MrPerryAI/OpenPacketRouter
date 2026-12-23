@@ -207,8 +207,9 @@ Access and trunk ports, spanning tree. Common industry syntax.
 | `no switchport access vlan` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `access`: Put the port back in VLAN 1. |
 | `no switchport trunk native vlan` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `native`: Use the default native VLAN again. |
 | `no switchport mode` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `mode`: Forget this port's VLAN settings. |
-| `channel-group NUMBER mode active` | interface | switches | Bundle this port with others into a port-channel (LACP, 802.3ad). With `mode`: How the channel is negotiated; `active`: Send LACPDUs and start the exchange. |
-| `channel-group NUMBER mode passive` | interface | switches | Bundle this port with others into a port-channel (LACP, 802.3ad). With `mode`: How the channel is negotiated; `passive`: Answer LACPDUs but never start the exchange: bundles with an active partner; two passive ends never bundle. |
+| `channel-group NUMBER mode active` | interface | switches | Bundle this port with others into a port-channel. With `mode`: How the channel is negotiated; `active`: Send LACPDUs and start the exchange. |
+| `channel-group NUMBER mode passive` | interface | switches | Bundle this port with others into a port-channel. With `mode`: How the channel is negotiated; `passive`: Answer LACPDUs but never start the exchange: bundles with an active partner; two passive ends never bundle. |
+| `channel-group NUMBER mode on` | interface | switches | Bundle this port with others into a port-channel. With `mode`: How the channel is negotiated; `on`: Bundle without negotiation. Set both ends to on.. |
 | `no channel-group` | interface | switches | Undo a setting. With `channel-group`: Take this port out of its port-channel. |
 | `lacp rate fast` | interface | switches | LACP settings of a port-channel. With `rate`: How often the peer should send LACPDUs; `fast`: Every second (default: every 30 seconds). |
 | `lacp rate slow` | interface | switches | LACP settings of a port-channel. With `rate`: How often the peer should send LACPDUs; `slow`: Every 30 seconds (the default). |
@@ -218,7 +219,7 @@ Access and trunk ports, spanning tree. Common industry syntax.
 | `no ip dhcp snooping` | config | switches | Undo a setting. With `ip`: IP settings; `dhcp`: DHCP; `snooping`: Let DHCP server messages through on every port again. |
 | `ip dhcp snooping trust` | interface | switches | IP settings. With `dhcp`: DHCP; `snooping`: DHCP snooping; `trust`: Accept DHCP server messages on this port (the uplink to the real server). |
 | `no ip dhcp snooping trust` | interface | switches | Undo a setting. With `ip`: IP settings; `dhcp`: DHCP; `snooping`: DHCP snooping; `trust`: Stop trusting this port. |
-| `lldp forward` | config | switches | Link Layer Discovery Protocol. With `forward`: Pass LLDP frames through this switch instead of dropping them (the switch itself does not speak LLDP). |
+| `lldp forward` | config | switches | Link Layer Discovery Protocol. With `forward`: Pass LLDP frames through this switch instead of dropping them. |
 | `no lldp forward` | config | switches | Undo a setting. With `lldp`: Link Layer Discovery Protocol; `forward`: Drop LLDP frames again (the default). |
 | `switchport port-security maximum COUNT` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `port-security`: Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `maximum`: How many different source MAC addresses the port accepts (the first ones heard stay secured). |
 | `switchport port-security violation protect` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `port-security`: Limit which hosts may send through this port (turns the feature on; until then no limit applies). With `violation`: What happens to a frame from an address over the limit; `protect`: Drop it and keep counting. |
@@ -324,6 +325,7 @@ What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo, discard a
 | `service tcp-dialog PORT` | config | routers, hosts, servers | Programs this device runs. With `tcp-dialog`: Listen on a TCP port for a test line protocol: a banner, one numbered answer for each line, and a goodbye for QUIT. |
 | `no service tcp-dialog PORT` | config | routers, hosts, servers | Stop a program. With `tcp-dialog`: Stop the TCP dialog service on a port. |
 | `clear ip dhcp binding TARGET` | privileged | routers, switches, hosts, servers | Reset a table. With `ip`: IPv4; `dhcp`: DHCP server; `binding`: Forget what this server has handed out (clients keep their address until they renew). |
+| `clear ip dhcp conflict TARGET` | privileged | routers, switches, hosts, servers | Reset a table. With `ip`: IPv4; `dhcp`: DHCP server; `conflict`: Forget addresses found in use, so they can be handed out again. |
 | `no network` | DHCP pool | all devices | Undo a setting. With `network`: Remove the pool's address range. |
 | `no range` | DHCP pool | all devices | Undo a setting. With `range`: Remove the pool's address range. |
 | `service tftp` | config | hosts, servers | Programs this device runs. With `tftp`: Serve files over TFTP on UDP port 69. |
@@ -561,6 +563,27 @@ Address translation on routers: mark interfaces ip nat inside / ip nat outside; 
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
+| `no ip nat translation finrst-timeout` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `finrst-timeout`: Closing TCP connections. |
+| `no ip nat translation finrst-timeout SECONDS` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `finrst-timeout`: Closing TCP connections |
+| `ip nat translation finrst-timeout SECONDS` | config | routers | IPv4 settings. With `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `finrst-timeout`: Closing TCP connections. |
+| `no ip nat translation syn-timeout` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `syn-timeout`: TCP connections waiting for a reply. |
+| `no ip nat translation syn-timeout SECONDS` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `syn-timeout`: TCP connections waiting for a reply |
+| `ip nat translation syn-timeout SECONDS` | config | routers | IPv4 settings. With `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `syn-timeout`: TCP connections waiting for a reply. |
+| `no ip nat translation dns-timeout` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `dns-timeout`: DNS queries over UDP. |
+| `no ip nat translation dns-timeout SECONDS` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `dns-timeout`: DNS queries over UDP |
+| `ip nat translation dns-timeout SECONDS` | config | routers | IPv4 settings. With `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `dns-timeout`: DNS queries over UDP. |
+| `no ip nat translation icmp-timeout` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `icmp-timeout`: ICMP exchanges. |
+| `no ip nat translation icmp-timeout SECONDS` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `icmp-timeout`: ICMP exchanges |
+| `ip nat translation icmp-timeout SECONDS` | config | routers | IPv4 settings. With `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `icmp-timeout`: ICMP exchanges. |
+| `no ip nat translation udp-timeout` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `udp-timeout`: UDP flows. |
+| `no ip nat translation udp-timeout SECONDS` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `udp-timeout`: UDP flows |
+| `ip nat translation udp-timeout SECONDS` | config | routers | IPv4 settings. With `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `udp-timeout`: UDP flows. |
+| `no ip nat translation tcp-timeout` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `tcp-timeout`: TCP connections. |
+| `no ip nat translation tcp-timeout SECONDS` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `tcp-timeout`: TCP connections |
+| `ip nat translation tcp-timeout SECONDS` | config | routers | IPv4 settings. With `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `tcp-timeout`: TCP connections. |
+| `no ip nat translation timeout` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `timeout`: Dynamic address mappings. |
+| `no ip nat translation timeout SECONDS` | config | routers | Undo a setting. With `ip`: IPv4 settings; `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `timeout`: Dynamic address mappings |
+| `ip nat translation timeout SECONDS` | config | routers | IPv4 settings. With `nat`: Address translation; `translation`: Set how long idle translations stay in the table; `timeout`: Dynamic address mappings. |
 | `ip nat inside` | interface | routers | IPv4 settings of this interface. With `nat`: Address translation; `inside`: This interface faces the private network (its hosts get translated). |
 | `ip nat outside` | interface | routers | IPv4 settings of this interface. With `nat`: Address translation; `outside`: This interface faces the public side (translated traffic leaves here). |
 | `no ip nat` | interface | routers | Undo a setting. With `ip`: IPv4 settings of this interface; `nat`: Stop treating this interface as inside or outside. |
@@ -619,20 +642,25 @@ A firewall is a router with zones (the FW model has one built in: with no zones 
 
 ### Lldp
 
-LLDP (neighbor discovery) on routers, hosts and servers: `lldp run` turns it on, then timer and hold-multiplier set how often it speaks and how long neighbors are believed. Switches do not take part (a bridge never forwards LLDP).
+LLDP (neighbor discovery) on switches, routers, hosts and servers: `lldp run` turns it on, then timer and hold-multiplier set how often it speaks and how long neighbors are believed. Switches start with LLDP off.
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
-| `lldp run` | config | routers, hosts, servers | Link Layer Discovery Protocol. With `run`: Send and listen for LLDP on every cabled interface. |
-| `no lldp run` | config | routers, hosts, servers | Undo a setting. With `lldp`: Link Layer Discovery Protocol; `run`: Turn LLDP off and forget its settings. |
-| `lldp timer SECONDS` | config | routers, hosts, servers | Seconds between advertisements (default 30) |
-| `no lldp timer` | config | routers, hosts, servers | Undo a setting. With `lldp`: Link Layer Discovery Protocol; `timer`: Back to the default of 30 seconds. |
-| `lldp hold-multiplier COUNT` | config | routers, hosts, servers | How many timer periods a neighbor stays listed after its last advertisement (default 4) |
-| `no lldp hold-multiplier` | config | routers, hosts, servers | Undo a setting. With `lldp`: Link Layer Discovery Protocol; `hold-multiplier`: Back to the default of 4. |
-| `lldp description TEXT` | config | routers, hosts, servers | The system description neighbors see (one word) |
-| `no lldp description` | config | routers, hosts, servers | Undo a setting. With `lldp`: Link Layer Discovery Protocol; `description`: Back to the default description. |
-| `show lldp` | user, privileged | routers, hosts, servers | Show status and settings. With `lldp`: Whether LLDP runs, its timers and neighbor count. |
-| `show lldp neighbors` | user, privileged | routers, hosts, servers | Show status and settings. With `lldp`: Whether LLDP runs, its timers and neighbor count. With `neighbors`: Devices heard on each interface: name, port, capabilities, time left. |
+| `show lldp neighbors detail` | user, privileged | switches, routers, hosts, servers | Show status and settings. With `lldp`: Whether LLDP runs, its timers and neighbor count. With `neighbors`: Devices heard on each interface: name, port, capabilities, time left. With `detail`: Include chassis ID and system description. |
+| `no lldp receive` | interface | switches | Undo a setting. With `lldp`: Link Layer Discovery Protocol; `receive`: Learn neighbors on this port. |
+| `lldp receive` | interface | switches | Link Layer Discovery Protocol. With `receive`: Learn neighbors on this port. |
+| `no lldp transmit` | interface | switches | Undo a setting. With `lldp`: Link Layer Discovery Protocol; `transmit`: Send announcements on this port. |
+| `lldp transmit` | interface | switches | Link Layer Discovery Protocol. With `transmit`: Send announcements on this port. |
+| `lldp run` | config | switches, routers, hosts, servers | Link Layer Discovery Protocol. With `run`: Send and listen for LLDP on every cabled interface. |
+| `no lldp run` | config | switches, routers, hosts, servers | Undo a setting. With `lldp`: Link Layer Discovery Protocol; `run`: Turn LLDP off and forget its settings. |
+| `lldp timer SECONDS` | config | switches, routers, hosts, servers | Seconds between advertisements (default 30) |
+| `no lldp timer` | config | switches, routers, hosts, servers | Undo a setting. With `lldp`: Link Layer Discovery Protocol; `timer`: Back to the default of 30 seconds. |
+| `lldp hold-multiplier COUNT` | config | switches, routers, hosts, servers | How many timer periods a neighbor stays listed after its last advertisement (default 4) |
+| `no lldp hold-multiplier` | config | switches, routers, hosts, servers | Undo a setting. With `lldp`: Link Layer Discovery Protocol; `hold-multiplier`: Back to the default of 4. |
+| `lldp description TEXT` | config | switches, routers, hosts, servers | The system description neighbors see (one word) |
+| `no lldp description` | config | switches, routers, hosts, servers | Undo a setting. With `lldp`: Link Layer Discovery Protocol; `description`: Back to the default description. |
+| `show lldp` | user, privileged | switches, routers, hosts, servers | Show status and settings. With `lldp`: Whether LLDP runs, its timers and neighbor count. |
+| `show lldp neighbors` | user, privileged | switches, routers, hosts, servers | Show status and settings. With `lldp`: Whether LLDP runs, its timers and neighbor count. With `neighbors`: Devices heard on each interface: name, port, capabilities, time left. |
 
 ### Cdp
 
@@ -705,6 +733,7 @@ Show commands. Use | json or filter output with | include, | exclude, | begin an
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
+| `show ip dhcp conflict` | user, privileged | routers, switches, hosts, servers | Show status and settings. With `ip`: IPv4 settings; `dhcp`: Address assignment; `conflict`: Addresses in use or declined by clients. |
 | `show running-config` | privileged | all devices | Show status and settings. With `running-config`: The configuration, as commands that rebuild it. |
 | `show running-config openconfig` | privileged | all devices | Show status and settings. With `running-config`: The configuration, as commands that rebuild it. With `openconfig`: The configuration in OpenConfig's JSON form. |
 | `show version` | user, privileged | all devices | Show status and settings. With `version`: Software and device details. |
@@ -819,6 +848,22 @@ OSPFv2 (several areas, ABRs): router ospf, network (optionally with an area), pe
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
+| `no ip ospf message-digest-key ID` | interface | routers, switches | Undo a setting. With `ip`: IPv4 settings; `ospf`: OSPF settings on this interface; `message-digest-key`: Set a numbered key for this link. |
+| `no ip ospf authentication-key` | interface | routers, switches | Undo a setting. With `ip`: IPv4 settings; `ospf`: OSPF settings on this interface; `authentication-key`: Plain password for this link. |
+| `no ip ospf authentication` | interface | routers, switches | Undo a setting. With `ip`: IPv4 settings; `ospf`: OSPF settings on this interface; `authentication`: Require the same authentication on both ends. |
+| `ip ospf message-digest-key ID md5 KEY` | interface | routers, switches | IPv4 settings. With `ospf`: OSPF settings on this interface; `message-digest-key`: Set a numbered key for this link; `md5`: Use MD5. |
+| `ip ospf authentication-key KEY` | interface | routers, switches | IPv4 settings. With `ospf`: OSPF settings on this interface; `authentication-key`: Plain password for this link. |
+| `ip ospf authentication null` | interface | routers, switches | IPv4 settings. With `ospf`: OSPF settings on this interface; `authentication`: Require the same authentication on both ends. With `null`: Turn off authentication on this interface. |
+| `ip ospf authentication message-digest` | interface | routers, switches | IPv4 settings. With `ospf`: OSPF settings on this interface; `authentication`: Require the same authentication on both ends. With `message-digest`: Use a keyed MD5 digest. |
+| `ip ospf authentication` | interface | routers, switches | IPv4 settings. With `ospf`: OSPF settings on this interface; `authentication`: Require the same authentication on both ends. |
+| `no area AREA authentication` | OSPF routing | routers, switches | Undo a setting. With `area`: Settings for one OSPF area; `authentication`: Require the same authentication on both ends. |
+| `no area AREA stub` | OSPF routing | routers, switches | Undo a setting. With `area`: Settings for one OSPF area; `stub`: Block external routes and use a default route. |
+| `area AREA authentication message-digest` | OSPF routing | routers, switches | Settings for one OSPF area. With `authentication`: Require the same authentication on both ends. With `message-digest`: Use a keyed MD5 digest. |
+| `area AREA authentication` | OSPF routing | routers, switches | Settings for one OSPF area. With `authentication`: Require the same authentication on both ends. |
+| `area AREA stub no-summary` | OSPF routing | routers, switches | Settings for one OSPF area. With `stub`: Block external routes and use a default route. With `no-summary`: Send only a default route into this area. |
+| `area AREA stub` | OSPF routing | routers, switches | Settings for one OSPF area. With `stub`: Block external routes and use a default route. |
+| `no maximum-paths` | OSPF routing | routers, switches | Undo a setting. With `maximum-paths`: Limit how many equal-cost paths carry traffic. |
+| `maximum-paths N` | OSPF routing | routers, switches | Limit how many equal-cost paths carry traffic |
 | `router ospf` | config | routers, switches | Routing protocols. With `ospf`: OSPF: routers learn each other's networks automatically. |
 | `no router ospf` | config | routers, switches | Turn OSPF off and forget its settings |
 | `router-id ADDRESS` | OSPF routing | routers, switches | The name this router uses in OSPF (default: its highest address) |
@@ -931,6 +976,7 @@ What a port is made for and how it connects: the media of a port (copper, fiber,
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
+| `encapsulation dot1q VLAN native` | interface | routers | How this interface frames its packets. With `dot1q`: 802.1Q VLAN tagging, on a subinterface (router on a stick). With `native`: Send and receive this VLAN without a tag. |
 | `media copper` | interface | all devices | What kind of port this is (a cable must match it). With `copper`: A copper port (the default): straight or crossover cables plug into it. |
 | `media fiber` | interface | all devices | A fiber port: only a fiber cable plugs into it (the link runs at 1 Gbit/s unless it is shaped) |
 | `media coax` | interface | all devices | A coax port (BNC): only a coax cable plugs into it, and the link runs at 10 Mb/s |
@@ -991,6 +1037,8 @@ Classic configuration syntax for routing, filtering, switching and interface set
 | `ip access-group NUMBER in` | interface | routers, switches | Numbered access list (1–199) |
 | `ip access-group NUMBER out` | interface | routers, switches | Numbered access list (1–199) |
 | `show access-lists NUMBER` | user, privileged | routers, switches | Packet filters, their rules and where they are applied |
+| `ip dhcp ping packets COUNT` | config | routers, switches, hosts, servers | IPv4 settings. With `dhcp`: DHCP; `ping`: The server's check that an address is free before it offers it; `packets`: How many times it asks. |
+| `no ip dhcp ping packets` | config | routers, switches, hosts, servers | Undo a setting. With `ping`: Check each new address again (2 times); `packets`: The number of checks. |
 | `ip dhcp excluded-address LOW` | config | routers, switches, hosts, servers | Reserve addresses across every DHCP pool |
 | `ip dhcp excluded-address LOW HIGH` | config | routers, switches, hosts, servers | Reserve addresses across every DHCP pool |
 | `no ip dhcp excluded-address LOW` | config | routers, switches, hosts, servers | Reserve addresses across every DHCP pool |
@@ -1190,6 +1238,7 @@ PVST+ and Rapid PVST+ run one spanning tree per VLAN, each with its own root, po
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
+| `spanning-tree guard loop` | interface | switches | Prevent switching loops. With `guard`: Protect this port; `loop`: Block the port if expected BPDUs stop. |
 | `spanning-tree mode pvst` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `mode`: Which spanning tree protocol runs; `pvst`: PVST+: one classic spanning tree per VLAN, so each VLAN can have its own root and its own blocked ports. |
 | `spanning-tree mode rapid-pvst` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `rapid-pvst`: Rapid PVST+: one rapid spanning tree (802.1w) per VLAN. |
 | `spanning-tree vlan VLANS priority PRIORITY` | config | switches | Spanning tree (802.1D): blocks ports that would make a loop. With `vlan`: Settings of the spanning tree of one or more VLANs (PVST+ / Rapid PVST+ modes); `priority`: Bridge priority in these VLANs: lower wins the root election (multiple of 4096, default 32768; the VLAN number is added to it). |
@@ -1210,7 +1259,7 @@ PVST+ and Rapid PVST+ run one spanning tree per VLAN, each with its own root, po
 | `spanning-tree bpduguard enable` | interface | switches | Spanning tree settings of this port. With `bpduguard`: BPDU guard; `enable`: Err-disable this port if a BPDU arrives on it (cause bpduguard). |
 | `no spanning-tree bpduguard` | interface | switches | Undo a setting. With `bpduguard`: BPDUs on this port are processed as usual. |
 | `spanning-tree guard root` | interface | switches | Guard against a wrong root. With `root`: This port may never become the root port: a better root heard here keeps it blocked. |
-| `no spanning-tree guard` | interface | switches | Undo a setting. With `guard`: This port may become the root port again. |
+| `no spanning-tree guard` | interface | switches | Undo a setting. With `guard`: Remove root guard or loop guard from this port. |
 | `show spanning-tree detail` | user, privileged | switches | Root bridge, port roles and states. With `detail`: Per-port detail in every VLAN. |
 | `show spanning-tree summary` | user, privileged | switches | Root bridge, port roles and states. With `summary`: Mode, and how many ports are blocking, listening, learning and forwarding. |
 | `show spanning-tree root` | user, privileged | switches | Root bridge, port roles and states. With `root`: The root bridge of each VLAN and the way to it. |
@@ -2022,9 +2071,9 @@ DHCP#show ip dhcp binding | json
     "ip": "10.0.0.100",
     "pool": "POOL1",
     "lease": 3600,
-    "bound": 0.006,
-    "expires": 3600.006,
-    "remaining": 3599.998
+    "bound": 1.0059999999999996,
+    "expires": 3601.006,
+    "remaining": 3599.498
   }
 ]
 ```

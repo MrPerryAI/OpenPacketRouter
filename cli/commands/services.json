@@ -81,6 +81,8 @@
 
     {"modes": ["priv"], "kinds": ["router", "switch", "host", "server"], "layer3": true, "syntax": "clear ip dhcp binding TARGET", "args": {"TARGET": "dhcp-target"}, "handler": "tools.dhcp-clear",
      "help": {"clear": "Reset a table", "ip": "IPv4", "dhcp": "DHCP server", "binding": "Forget what this server has handed out (clients keep their address until they renew)", "TARGET": "* for every binding, or one address"}},
+    {"modes": ["priv"], "kinds": ["router", "switch", "host", "server"], "layer3": true, "syntax": "clear ip dhcp conflict TARGET", "args": {"TARGET": "dhcp-target"}, "handler": "tools.dhcp-clear:conflict",
+     "help": {"clear": "Reset a table", "ip": "IPv4", "dhcp": "DHCP server", "conflict": "Forget addresses found in use, so they can be handed out again", "TARGET": "* for every address, or one address"}},
     {"modes": ["config-dhcp"], "syntax": "no network", "handler": "undo.dhcp-network", "help": {"no": "Undo a setting", "network": "Remove the pool's address range"}},
     {"modes": ["config-dhcp"], "syntax": "no range", "handler": "undo.dhcp-network", "help": {"no": "Undo a setting", "range": "Remove the pool's address range"}},
     {"modes": ["config"], "kinds": ["host", "server"], "syntax": "service tftp", "handler": "tftp.on", "help": {"service": "Programs this device runs", "tftp": "Serve files over TFTP on UDP port 69"}},

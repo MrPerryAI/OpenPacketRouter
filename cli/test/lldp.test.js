@@ -35,9 +35,9 @@ test("configure: lldp run / timer / hold-multiplier / description change the spe
   assert.equal(b.spec().nodes.find(n => n.name === "R1").lldp, undefined);
 });
 
-test("switches have no lldp commands; linux rendering starts lldpd with the timers", () => {
+test("switches support lldp run; linux rendering starts lldpd with the timers", () => {
   const b = engineBackend(spec());
-  assert.match(run(b, "SW", "conf t", "lldp run")[1].output, /% Invalid input/);
+  assert.equal(run(b, "SW", "conf t", "lldp run")[1].output, "");
   const lines = linuxCommands(b.getConfig("H1"), {kind: "host", ports: b.ports("H1")});
   assert.ok(lines.includes("lldpd") && lines.includes("lldpcli configure lldp tx-interval 10") && lines.includes("lldpcli configure lldp tx-hold 3"));
 });

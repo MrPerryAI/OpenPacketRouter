@@ -77,3 +77,11 @@ test("interface overload checks ACL order while keeping untranslated traffic per
   assert.equal(nat.post(null, "eth0", "eth1", allowed).src, router.ifaces.eth1.split("/")[0]);
   assert.equal(nat.translations().length, 1);
 });
+
+test("UDP timeout expires at the configured second",()=>{
+ const s=lab(); s.nodes.find(n=>n.name==="R").nat.timeouts={udp:5};
+ const net=Network.fromSpec(s), nat=R(net);
+ nat.post(null,"eth0","eth1",udp("10.1.0.11",5000,"203.0.113.50",5001));   // not port 53: DNS has its own timer
+ net.time=4;assert.equal(nat.table().length,1);
+ net.time=5;assert.equal(nat.table().length,0);
+});

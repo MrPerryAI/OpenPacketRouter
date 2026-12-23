@@ -57,7 +57,9 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     // port-channels: a bond in 802.3ad mode is the bridge port; its member cables are enslaved to it (their MAC becomes the bond's)
     const bonds = [...new Set(ports.map(p => ifs[p] && M.lagOf(ifs[p])).filter(Boolean))];
     for (const b of bonds) {
-      out.push(`ip link add ${b} type bond mode 802.3ad lacp_rate ${M.lacpInterval(model, b, false)?.interval === "FAST" ? "fast" : "slow"} xmit_hash_policy layer2 miimon 100`, `ip link set ${b} master br0`, `ip link set ${b} up`);
+      const fixed = Object.values(ifs).some(i => M.lagOf(i) === b && i["openpacketrouter:channel-mode"] === "on");
+      const mode = fixed ? "balance-xor" : `802.3ad lacp_rate ${M.lacpInterval(model, b, false)?.interval === "FAST" ? "fast" : "slow"}`;
+      out.push(`ip link add ${b} type bond mode ${mode} xmit_hash_policy layer2 miimon 100`, `ip link set ${b} master br0`, `ip link set ${b} up`);
       if (labParity) out.push(...parity(b));
     }
     const monDest = new Set(Object.values(M.monitor(model, false)).map(x => x.destination).filter(Boolean));
@@ -103,6 +105,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
       if (labParity) out.push(...parity(p));
     }
     out.push(...M.staticList(model).map(staticRoute));
+    renderLldp(out,M.services(model),ifs);
     return out;
   }
 
@@ -114,6 +117,10 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
   for (const p of [...ports].sort((a, b) => (sub(a) ? 1 : 0) - (sub(b) ? 1 : 0))) {
     const m = sub(p);
     if (m && !ports.includes(m[1]) && !upParents.has(m[1])) { upParents.add(m[1]); out.push(`ip link set ${m[1]} up`); }
+    if (m && ifs[p]?.native) {
+      for (const a of M.addressesOf(ifs[p])) out.push(`ip addr add ${a.ip}/${a.prefixLength} dev ${m[1]}`);
+      continue;
+    }
     if (m) { out.push(`ip link add link ${m[1]} name ${p} type vlan id ${m[2]}`); if (labParity) out.push(...parity(p)); }
     const ifc = ifs[p]; if (!ifc) continue;
     for (const a of M.addressesOf(ifc)) out.push(`ip addr add ${a.ip}/${a.prefixLength} dev ${p}`);
@@ -160,12 +167,7 @@ export function linuxCommands(model, {kind, ports = Object.keys(M.interfaces(mod
     }
     out.push(args.join(" "));
   }
-  if (s.lldp) {   // lldpd, configured the way validate/lldp does
-    out.push("lldpd");
-    if (s.lldp.txInterval !== undefined) out.push(`lldpcli configure lldp tx-interval ${s.lldp.txInterval}`);
-    if (s.lldp.holdMultiplier !== undefined) out.push(`lldpcli configure lldp tx-hold ${s.lldp.holdMultiplier}`);
-    if (typeof s.lldp.description === "string") out.push(`lldpcli configure system description '${s.lldp.description.replace(/'/g, "")}'`);
-  }
+  renderLldp(out,s,ifs);
   const vg = (s.vrrp || []).filter(x => x.ip);
   if (vg.length) {   // keepalived (vrrp only), one instance per group, written the way validate/vrrp does
     const conf = [];
@@ -283,4 +285,17 @@ export function linuxBackend(source) {
     name: "linux",
     render: device => linuxCommands(source.getConfig(device), {kind: source.kind(device), ports: source.ports(device)}),
   };
+}
+
+function renderLldp(out,s,ifs) {
+  if (s.lldp) {   // lldpd, configured the way validate/lldp does
+    out.push("lldpd");
+    if (s.lldp.txInterval !== undefined) out.push(`lldpcli configure lldp tx-interval ${s.lldp.txInterval}`);
+    if (s.lldp.holdMultiplier !== undefined) out.push(`lldpcli configure lldp tx-hold ${s.lldp.holdMultiplier}`);
+    if (typeof s.lldp.description === "string") out.push(`lldpcli configure system description '${s.lldp.description.replace(/'/g, "")}'`);
+    for (const [port,i] of Object.entries(ifs)) {
+      const tx = i["lldp-transmit"], rx = i["lldp-receive"];
+      if (tx || rx) out.push(`lldpcli configure ports ${port} lldp status ${tx && rx ? "disabled" : tx ? "rx-only" : "tx-only"}`);
+    }
+  }
 }

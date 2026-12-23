@@ -266,6 +266,8 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   const cmdsFor = m => available(table, m, kind(), services(backend.getConfig(s.device)).hardware?.model);
   const ambiguous = (r, words) => '% Ambiguous command at "' + words[r.at] + '" (' + r.options.join(", ") + ')';
   const invalid = (raw, at, reason = "unrecognized word") => {
+    const unsupported = /^(?:no +|show +)?(vtp|spanning-tree +(?:mode +)?mst|ppp +(?:authentication|pap|chap)|qos|mls +qos|policy-map|class-map|service-policy)\b/i.exec(raw.trim());
+    if (unsupported) reason = unsupported[1]+" is not supported in this simulator";
     const token = [...raw.matchAll(/\S+/g)][at];
     return " ".repeat(prompt().length + (token?.index ?? raw.length)) + "^\n% Invalid input: " + reason;
   };
@@ -604,9 +606,10 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
         : (r.ok ? `Released ${r.released} on ${r.iface} (the DHCP server at ${r.server} was told)` : `Release failed: ${r.error}`);
       return {out, changed: "actions", json: r};
     },
-    "tools.dhcp-clear": ([target]) => {
-      let r; try { r = backend.run ? backend.run(s.device, {do: "dhcpClear", ...(target === "*" ? {} : {ip: target})}) : null; } catch (e) { return {out: `% ${e.message}`}; }
+    "tools.dhcp-clear": ([target], table) => {
+      let r; try { r = backend.run ? backend.run(s.device, {do: table === "conflict" ? "dhcpClearConflict" : "dhcpClear", ...(target === "*" ? {} : {ip: target})}) : null; } catch (e) { return {out: `% ${e.message}`}; }
       if (!r) return {out: "% Nothing to clear."};
+      if (table === "conflict") return {out: r.cleared || target === "*" ? "" : `% No conflict is recorded for ${target}`, changed: "actions", json: r};
       return {out: r.cleared ? `Cleared ${r.cleared} binding${r.cleared === 1 ? "" : "s"}` : "No matching binding", changed: "actions", json: r};
     },
   };

@@ -97,3 +97,23 @@ test("dynamic NAT with a pool: ip nat pool, ip nat inside source list ACL pool N
   assert.equal(c.exec("no ip nat pool SMALL").output, "");
   assert.equal(b.spec().nodes.find(n => n.name === "R").nat.pools, undefined);
 });
+
+test("NAT timeout commands and DHCP conflict view",()=>{
+ const b=engineBackend(spec()), s=createSession(b,"R",{mode:"config"});
+ assert.equal(s.exec("ip nat translation icmp-timeout 5").output,"");
+ assert.equal(nodeTimeout(),5);
+ function nodeTimeout(){return b.spec().nodes.find(n=>n.name==="R").nat.timeouts.icmp;}
+ s.exec("end");
+ assert.match(s.exec("show running-config").output,/icmp-timeout 5/);
+ assert.deepEqual(s.exec("show ip dhcp conflict | json").json,[]);
+});
+
+test("show ip dhcp conflict lists an address already occupied on the LAN",()=>{
+ const network=JSON.parse(fs.readFileSync(path.join(ROOT,"validate/dhcp/dhcp-lan.json"),"utf8"));
+ network.nodes[1].services.dhcp.range=["10.0.0.9","10.0.0.12"];
+ delete network.nodes[1].services.dhcpPing;   // the validator turns the server's check off; here it is on
+ const b=engineBackend(network), s=createSession(b,"SRV",{mode:"priv"});
+ const rows=s.exec("show ip dhcp conflict | json").json;
+ assert.deepEqual(rows.map(x=>x.ip),["10.0.0.9"]);
+ assert.match(s.exec("show ip dhcp conflict").output,/Address in use/);
+});

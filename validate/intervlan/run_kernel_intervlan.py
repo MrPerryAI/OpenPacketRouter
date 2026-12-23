@@ -26,7 +26,7 @@ sys.path.insert(0, str(ROOT / "validate" / "l3")); sys.path.insert(0, str(ROOT /
 from run_kernel_l3 import sh, nsx, comparable  # noqa: E402
 from run_kernel_l2 import Net  # noqa: E402
 
-SPECS = ["roas", "svi", "routed"]
+SPECS = ["native", "roas", "svi", "routed"]
 PROBE = str(ROOT / "validate" / "l3" / "probe.py")
 
 
@@ -40,6 +40,9 @@ def act(k, a):
 
 def kernel_run(name):
     spec = json.loads((HERE / f"{name}.json").read_text()); acts = json.loads((HERE / f"{name}.actions.json").read_text())
+    for n in spec["nodes"]:
+        for port in n.get("nativeSubinterfaces", []):
+            n["ifaces"][port.rsplit(".", 1)[0]] = n["ifaces"].pop(port)
     k = Net(spec); out = []
     time.sleep(1)   # let the new vlan devices and bridge ports settle: the first ARP sent sooner can be lost, and A retries
     try:

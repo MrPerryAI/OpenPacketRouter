@@ -62,12 +62,25 @@ export class Channel {
   start() {
     this.started = true;
     for (const m of this.members) { const i = this.sw.ifaces[m.name]; if (i.link && i.link.up) this._up(m); }
-    this._tick();
+    if (this.mode === "on") this.refreshStatic();
+    else this._tick();
+  }
+  refreshStatic() {
+    if (this.mode !== "on" || !this.started) return;
+    for (const m of this.members) {
+      m.selected = m.up && !m.suspended;
+      m.actor = m.selected ? COLL | DIST : 0;
+      m.mux = m.selected ? "collecting" : "detached";
+      m.rx = "disabled";
+      m.ntt = false;
+    }
+    this._notifyTree();
   }
   linkChange(p, up) {
     const m = this.byName.get(p); if (!m) return;
     // the kernel notices carrier within a miimon poll (100 ms); the next tick edge is a fair stand-in
     if (up) this._up(m); else this._down(m);
+    this.refreshStatic();
   }
   _up(m) {
     m.up = true; m.enabled = true; m.begin = true; m.rx = "initialize"; m.mux = "detached"; m.selected = false; m.matched = false;
@@ -125,6 +138,7 @@ export class Channel {
     if (m.rxTimer && !--m.rxTimer) {
       if (m.rx === "current") { m.rx = "expired"; m.matched = false; m.partner.state &= ~SYNC; m.partner.state |= TIMEOUT; m.rxTimer = SHORT_TO; m.actor |= EXPIRED; }
       else if (m.rx === "expired") {   // defaulted: forget the partner
+        if (m.heardAt === undefined) this.sw._warn("EC", 5, "L3DONTBNDL2", `${m.name} suspended: LACP currently not enabled on the remote port`);
         m.rx = "defaulted"; m.partner = defaultPartner(this.passive); m.actor |= DEFAULTED; m.actor &= ~EXPIRED; m.selected = false; m.matched = false;
       }
     }
@@ -191,7 +205,7 @@ export class Channel {
     this.sw.send(m.name, f);
   }
   /** A LACPDU came in on member `p`. */
-  receivePdu(p, f) { const m = this.byName.get(p); if (m && m.up) this._rxMachine(m, f.lacpdu); }
+  receivePdu(p, f) { const m = this.byName.get(p); if (this.mode !== "on" && m && m.up) this._rxMachine(m, f.lacpdu); }
   /** Send a frame out the channel: one member, by the transmit hash over the distributing members. */
   transmit(f) {
     const up = this.distributing(); if (!up.length) return false;

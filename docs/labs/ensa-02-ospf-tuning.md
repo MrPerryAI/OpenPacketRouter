@@ -99,9 +99,9 @@ BR> show ip ospf interface
 You should see: The transit interface has cost 25.
 
 ```text
-Interface           State    Type       Cost  Priority  DR          BDR
-GigabitEthernet0/0  DR       broadcast  10    1         10.12.1.1   0.0.0.0
-GigabitEthernet0/1  DROther  broadcast  25    0         10.12.12.2  0.0.0.0
+Interface           State    Type       Cost  Priority  DR          BDR      Area     Authentication
+GigabitEthernet0/0  DR       broadcast  10    1         10.12.1.1   0.0.0.0  0.0.0.0  none
+GigabitEthernet0/1  DROther  broadcast  25    0         10.12.12.2  0.0.0.0  0.0.0.0  none
 ```
 
 ```console
@@ -112,8 +112,8 @@ EDGE> show ip ospf interface
 You should see: The transit interface has cost 10, derived from the reference bandwidth.
 
 ```text
-Interface           State  Type       Cost  Priority  DR          BDR
-GigabitEthernet0/0  DR     broadcast  10    100       10.12.12.2  0.0.0.0
+Interface           State  Type       Cost  Priority  DR          BDR      Area     Authentication
+GigabitEthernet0/0  DR     broadcast  10    100       10.12.12.2  0.0.0.0  0.0.0.0  none
 ```
 
 ```console

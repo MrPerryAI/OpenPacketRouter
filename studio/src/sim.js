@@ -219,10 +219,10 @@ function ipTables(n) {
     ...(n.tunnels?.list().length ? {tunnels: n.tunnels.list().map(i => ({name: i.name, source: i.tunnel.cfg.source ?? "", destination: i.tunnel.cfg.destination ?? "", state: i.tunnel.up ? "up" : `down: ${i.tunnel.reason}`}))} : {}),
     ...(n.ipsec?.enabled ? {ipsec: n.ipsec.ipsecSas().map(f => ({iface: f.iface, peer: f.peer, traffic: `${f.localIdent} to ${f.remoteIdent}${f.proto === "ip" ? "" : ` (${f.proto})`}`, state: f.sas.length ? "up" : "no security association", encaps: f.encaps, decaps: f.decaps})),
       ike: [...n.ipsec.isakmpSas().map(x => ({peer: x.dst === x.src ? x.dst : n.owns(x.dst) ? x.src : x.dst, version: "IKEv1", state: x.state})), ...n.ipsec.ikev2Sas().map(x => ({peer: x.remote, version: "IKEv2", state: x.state}))]} : {}),
-    ifaces: Object.values(n.ifaces).map(i => ({name: i.name, ip: i.ip ? `${i.ip}/${i.prefix}` : i.dhcp ? "dhcp (none yet)" : "", mac: i.mac ?? "", ...(i.dhcp ? {dhcp: dhcpClientInfo(n).find(c => c.iface === i.name) ?? null} : {})})),
+    ifaces: Object.values(n.ifaces).map(i => ({name: i.name, native:i.native, ip: i.ip ? `${i.ip}/${i.prefix}` : i.dhcp ? "dhcp (none yet)" : "", mac: i.mac ?? "", ...(i.dhcp ? {dhcp: dhcpClientInfo(n).find(c => c.iface === i.name) ?? null} : {})})),
     // the DHCP lease each client holds, the resolvers it uses (configured or learned) and the leases a server has handed out, as stateOf reports them
     nameServers: n.nameServers ? n.nameServers().map(address => ({address, source: address === n.nameServer ? "configured" : "dhcp"})) : [],
-    dhcpBindings: dhcpBindings(n),
+    dhcpConflicts: [...(n.dhcpConflicts?.values() || [])], dhcpBindings: dhcpBindings(n),
   };
   if (n.ripng && n.ripng.started) d.ripng = n.ripng.describe();
   if (n.rip && n.rip.started) d.rip = n.rip.describe();

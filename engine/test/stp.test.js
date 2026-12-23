@@ -116,3 +116,15 @@ test("root guard: without the flag SW2 uses p1 as root port", () => {
   const net = line({}); net.run(30);
   assert.equal(net.node("SW2").stp.describe().rootPort, "p1");
 });
+
+for (const mode of ["stp","rstp"]) test(mode+" loop guard blocks a silent root port and recovers",()=>{
+ const net=triangle({stp:{...T,mode,loopGuard:{p2:true},mac:"02:aa:00:00:00:03"}});
+ net.run(20);
+ const sw=net.node("SW3"), receive=sw.receive.bind(sw);
+ sw.receive=(p,f)=>{ if(p!=="p2" || f.type!=="bpdu") receive(p,f); };
+ net.run(45);
+ assert.equal(sw.stp.ports.get("p2").state,"blocking");
+ assert.equal(sw.stp.describe().ports.p2.role,"loop-inconsistent");
+ sw.receive=receive;net.run(70);
+ assert.equal(sw.stp.ports.get("p2").state,"forwarding");
+});

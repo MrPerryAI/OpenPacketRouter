@@ -108,3 +108,12 @@ test("a running configuration that mirrors a port-channel can be pasted into a n
   b("conf t", ...run.split("\n").map(l => l.trim()).filter(l => l && !l.startsWith("!") && l !== "end" && !l.startsWith("hostname")), "end");
   assert.match(b("show running-config"), /monitor session 1 source interface Po1 both/);
 });
+
+test("paste a static channel on the peer without creating LACP neighbors", () => {
+  const [a,b] = pair();
+  a("conf t", "int range fa0/23-24", "channel-group 1 mode on", "end");
+  const run = a("show running-config");
+  b("conf t", ...run.split("\n").map(l => l.trim()).filter(l => l && !l.startsWith("!") && l !== "end" && !l.startsWith("hostname")), "end");
+  assert.match(b("show etherchannel summary"), /Po1\(SU\)\s+-\s+on/);
+  assert.doesNotMatch(b("show lacp neighbor"), /Channel group 1/);
+});

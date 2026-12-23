@@ -14,6 +14,7 @@ CI step: **Inter-VLAN routing (subinterfaces + SVIs) vs real Linux**. Needs root
 
 Namespaces, veth pairs and kernel bridges via `validate/l2`'s `Net`.
 
+- `native` puts the VLAN 10 address on the Linux parent interface. The simulator uses `eth0.10` with `encapsulation dot1q 10 native`. VLAN 20 stays tagged.
 - `roas`: the router's `eth0.10` / `eth0.20` are 802.1Q subinterfaces (`ip link add link eth0 name eth0.10 type vlan id 10`) on one trunk cable; the untagged `eth0` is on the trunk's native VLAN.
 - `svi`: the switch is a `vlan_filtering` bridge whose `vlan10`, `vlan20`, `vlan30` are VLAN devices on `br0` itself (`bridge vlan add dev br0 vid 10 self`), with `ip_forward` on, so the switch routes between its VLANs.
 

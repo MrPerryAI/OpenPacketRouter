@@ -100,3 +100,42 @@ test("ping repeat / size / source, and wait", () => {
   assert.ok(b.network().time >= t0 + 30);
   assert.ok(bytes() >= 0);
 });
+
+test("native VLAN is unique per parent and reversible", () => {
+  const b = engineBackend(load("intervlan-roas")), s = at(b,"R","config");
+  ok(s,"interface eth0.10","encapsulation dot1q 10 native");
+  assert.match(at(b,"R").exec("show running-config").output,/dot1q 10 native/);
+  ok(s,"exit","interface eth0.20");
+  assert.match(s.exec("encapsulation dot1q 20 native").output,/already/);
+  ok(s,"exit","interface eth0.10","encapsulation dot1q 10");
+  assert.equal(node(b,"R").nativeSubinterfaces, undefined);
+});
+
+test("OSPF path limit, stub and area authentication survive edits", () => {
+ const b=engineBackend(load("nat-lab")), s=at(b,"R","config");
+ const port=Object.keys(node(b,"R").ifaces)[0];
+ ok(s,"router ospf 7","maximum-paths 2","area 1 stub no-summary","area 1 authentication message-digest","exit","interface "+port,"ip ospf 7 area 1","ip ospf message-digest-key 1 md5 testkey");
+ const cfg=at(b,"R").exec("show running-config").output;
+ for(const part of ["maximum-paths 2","stub no-summary","authentication message-digest","message-digest-key 1 md5 testkey"]) assert.ok(cfg.includes(part),part);
+});
+
+test("show ip route follows live OSPF path limits",()=>{
+ const spec=JSON.parse(fs.readFileSync(new URL("../../validate/ospf/ospf-equal.net",import.meta.url)));
+ const b=engineBackend(spec), s=at(b,"R1");
+ const paths=()=>s.exec("show ip route | json").json.filter(r=>r.prefix==="10.3.0.0/24").map(r=>r.nextHop);
+ assert.deepEqual(paths(),["10.12.0.2","10.13.0.3"]);
+ ok(s,"configure terminal","router ospf","maximum-paths 1","end");
+ assert.deepEqual(paths(),["10.12.0.2"]);
+ ok(s,"configure terminal","router ospf","no maximum-paths","end");
+ assert.equal(paths().length,2);
+});
+
+test("unsupported protocol commands explain the limit", () => {
+  const b = engineBackend(load("intervlan-roas"));
+  const sw = at(b, b.spec().nodes.find(n => n.kind === "switch").name, "config");
+  for (const c of ["vtp mode transparent","spanning-tree mode mst","mls qos"])
+    assert.match(sw.exec(c).output,/not supported/,c);
+  const r = at(b,"R","config");
+  ok(r,"interface eth0");
+  assert.match(r.exec("ppp authentication chap").output,/not supported/);
+});

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {Network, ping, validateSpec} from "../src/index.js";
+import {Network, ping, validateSpec, applySpec} from "../src/index.js";
 
 // The validator's specs (they carry an `.net` extension so the CLI's round-trip test, which reads every *.json, leaves them alone).
 const load = n => JSON.parse(fs.readFileSync(new URL(`../../validate/ospf/${n}.net`, import.meta.url)));
@@ -386,4 +386,41 @@ test("a reloaded ABR that is cut off for longer than the refresh time still refr
   const routes = () => net.node("R3").ospf.describe().map(r => r.network).sort(), before = routes();
   assert.ok(before.includes("10.45.0.0/24"));
   at(net, 6700); assert.deepEqual(routes(), before);
+});
+
+for (const authentication of ["simple","md5"]) test(authentication+" stub adjacency, default and bad key", () => {
+ const spec=load("ospf-stub");
+ for (const n of spec.nodes.slice(1,3)) {
+   n.ospf.areas["0.0.0.1"].authentication=authentication;
+   n.ospf.interfaces.eth0.authenticationKey="testkey";
+ }
+ const net=Network.fromSpec(spec); at(net,25);
+ assert.deepEqual(net.node("R1").ospf.describe().map(r=>r.network),["0.0.0.0/0"]);
+ Object.assign(spec.nodes[1].ospf.interfaces.eth0,{authenticationKey:"wrong",messageDigestKeys:{1:"wrong"}});
+ const bad=Network.fromSpec(spec); at(bad,25);
+ assert.equal(nbrs(bad,"R1").length,0);
+ assert.ok(bad.trace.some(t=>t.event==="ospf-drop" && /mismatch/.test(t.detail)));
+});
+
+test("OSPF ECMP keeps a flow together and uses both equal paths",()=>{
+ const net=Network.fromSpec(load("ospf-equal"));at(net,25);
+ const r=net.node("R1"), route=r.ospf.routes.find(r=>r.cidr==="10.3.0.0/24");
+ assert.equal(route.hops.length,2);
+ const pick=sport=>r.route(route.cidr.split("/")[0],false,{src:"10.0.0.3",proto:"tcp",tcp:{sport,dport:80}}).iface;
+ const flows=[1,2,3,4,5,6,7,8];
+ assert.equal(pick(1),pick(1));assert.equal(new Set(flows.map(pick)).size,2);
+ r.ospf.maximumPaths=1;assert.equal(new Set(flows.map(pick)).size,1);
+});
+
+test("a live area type mismatch takes down neighbors and records the reason",()=>{
+ const spec=load("ospf-stub"), net=Network.fromSpec(spec);at(net,25);
+ const next=structuredClone(spec);
+ delete next.nodes[1].ospf.areas["0.0.0.1"].type;
+ assert.ok(applySpec(net,next).ok);at(net,55);
+ const fresh=Network.fromSpec(next);at(fresh,30);
+ assert.deepEqual(nbrs(net,"R2"),nbrs(fresh,"R2"));
+ assert.deepEqual(nbrs(net,"R1"),[]);
+ assert.ok(net.trace.some(t=>t.event==="ospf-drop" && /stub area/.test(t.detail)));
+ assert.ok(applySpec(net,spec).ok);at(net,85);
+ assert.deepEqual(nbrs(net,"R1"),["2.2.2.2 Full/-"]);
 });

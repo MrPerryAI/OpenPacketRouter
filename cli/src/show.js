@@ -218,6 +218,11 @@ export const SHOWS = {
     return {json, text: [`LLDP is running: advertisement every ${json.txInterval} s, hold multiplier ${json.holdMultiplier} (neighbors keep us ${json.ttl} s)`,
       ...(live ? [`${live.neighbors.length} neighbor${live.neighbors.length === 1 ? "" : "s"} heard`] : [])].join("\n")};
   },
+  "show.lldp-detail": ctx => {
+    if (!M.services(ctx.model).lldp) return {json: [], text: "LLDP is not running. Use lldp run in configuration mode."};
+    const rows = ctx.state().lldp?.neighbors || [];
+    return {json: rows, text: rows.map(r => `${r.iface}: ${r.sysName}, port ${r.portDescr} (${r.portId}), chassis ${r.chassisId}, ${r.caps.join(", ")}, TTL ${r.ttl} s\n${r.sysDescr}`).join("\n") || "No neighbors heard"};
+  },
   "show.lldp-neighbors": ctx => {
     if (!M.services(ctx.model).lldp) return {json: [], text: "LLDP is not running (use \"lldp run\" in configuration mode)"};
     const rows = ctx.state().lldp?.neighbors || [];
@@ -532,7 +537,7 @@ export const SHOWS = {
       if (svi && ctx.kind === "switch") row.vlan = +svi[1];
       if (sv && sv["interface-mode"]) Object.assign(row, {vlanMode: sv["interface-mode"].toLowerCase(),
         ...(sv["interface-mode"] === "TRUNK" ? {trunkVlans: sv["trunk-vlans"] ?? Array.from({length: 4094}, (_, i) => i + 1), nativeVlan: sv["native-vlan"] ?? (!sv["trunk-vlans"] || sv["trunk-vlans"].length === 4094 ? 1 : null)} : {accessVlan: sv["access-vlan"] ?? 1})});
-      if (sp) row.stp = {cost: sp.cost ?? null, portPriority: sp["port-priority"] ?? null, bpduGuard: !!sp["openpacketrouter:bpdu-guard"], rootGuard: !!sp["openpacketrouter:root-guard"]};
+      if (sp) row.stp = {cost: sp.cost ?? null, portPriority: sp["port-priority"] ?? null, bpduGuard: !!sp["openpacketrouter:bpdu-guard"], ...(sp["openpacketrouter:loop-guard"] ? {loopGuard:true} : {}), rootGuard: !!sp["openpacketrouter:root-guard"]};
       const shaper = ifc && ifc["openpacketrouter:shaper"];
       if (shaper) row.shaper = {rate: shaper.rate, burst: shaper.burst, limit: shaper.limit};
       if (ifc?.["openpacketrouter:delay"] !== undefined) row.delay = ifc["openpacketrouter:delay"];
@@ -630,7 +635,7 @@ export const SHOWS = {
   },
   "show.ospf-interface": ctx => {
     const o = ctx.state().ospf; if (!o) return {json: null, text: "OSPF is not running on this router"};
-    return {json: o.interfaces, text: o.interfaces.length ? table(["Interface", "State", "Type", "Cost", "Priority", "DR", "BDR"], o.interfaces.map(i => [i.iface, i.state, i.type, i.cost, i.priority, i.dr, i.bdr])) : "OSPF is running on no interface yet"};
+    return {json: o.interfaces, text: o.interfaces.length ? table(["Interface", "State", "Type", "Cost", "Priority", "DR", "BDR", "Area", "Authentication"], o.interfaces.map(i => [i.iface, i.state, i.type, i.cost, i.priority, i.dr, i.bdr, i.area + (i.areaType === "stub" ? " stub" : ""), i.authentication === "null" ? "none" : i.authentication])) : "OSPF is running on no interface yet"};
   },
   "show.ospf-route": ctx => {
     const o = ctx.state().ospf; if (!o) return {json: null, text: "OSPF is not running on this router"};
@@ -641,6 +646,10 @@ export const SHOWS = {
     return {json: o.database, text: o.database.length ? table(["Type", "Link ID", "Advertised by", "Seq"], o.database.map(l => [l.type, l.id, l.adv, l.seq])) : "The link-state database is empty"};
   },
 
+  "show.dhcp-conflict": ctx => {
+    const rows = ctx.state().dhcpConflicts || [];
+    return {json:rows,text:rows.length ? table(["IP address","Detection method","Time (s)"],rows.map(r => [r.ip,r.method,+r.time.toFixed(3)])) : "No DHCP conflicts"};
+  },
   "show.dhcp-binding": ctx => {
     const st = ctx.state(), rows = st.dhcpBindings || (st.leases || []).map(r => ({...r, pool: null, lease: null, remaining: null}));
     const left = r => r.remaining === null ? "infinite" : `${Math.round(r.remaining)} s`;

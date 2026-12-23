@@ -12,6 +12,9 @@ function ospfIfLines(oi) {
   if (!oi) return [];
   const c = oi.config, t = oi.timers.config, l = [];
   if (c["network-type"]) l.push(` ip ospf network ${c["network-type"] === "POINT_TO_POINT_NETWORK" ? "point-to-point" : "broadcast"}`);
+  if (c.authentication) l.push(" ip ospf authentication"+({md5:" message-digest",simple:"",null:" null"})[c.authentication]);
+  if (c.authenticationKey) l.push(" ip ospf authentication-key "+c.authenticationKey);
+  for (const [id,key] of Object.entries(c.messageDigestKeys || {})) l.push(` ip ospf message-digest-key ${id} md5 ${key}`);
   if (c.metric !== undefined) l.push(` ip ospf cost ${c.metric}`);
   if (c.priority !== undefined) l.push(` ip ospf priority ${c.priority}`);
   if (t["hello-interval"] !== undefined) l.push(` ip ospf hello-interval ${t["hello-interval"]}`);
@@ -53,6 +56,12 @@ export function frrConfig(model, {ports = Object.keys(M.interfaces(model))} = {}
   for (const r of M.staticList6(model)) out.push(`ipv6 route ${r.prefix} ${r.nextHop}${r.interface ? " " + r.interface : ""}${r.distance ? " " + r.distance : ""}`);
   if (og && og["openpacketrouter:networks"].length) {
     out.push("router ospf");
+    if (og.global.config.maximumPaths) out.push(" maximum-paths "+og.global.config.maximumPaths);
+    for (const [a,c] of Object.entries(og.global.config.areas || {})) {
+      if (c.type === "stub") out.push(" area "+a+" stub"+(c.noSummary ? " no-summary" : ""));
+      if (c.authentication) out.push(" area "+a+" authentication"+(c.authentication === "md5" ? " message-digest" : ""));
+    }
+
     if (og.global.config["router-id"]) out.push(` ospf router-id ${og.global.config["router-id"]}`);
     if (reference) out.push(" auto-cost reference-bandwidth " + reference);
     const def = og.global.config["openpacketrouter:default-originate"];

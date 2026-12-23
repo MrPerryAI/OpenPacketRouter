@@ -89,7 +89,7 @@ You should see: The binding for 10.34.34.100 belongs to VLAN 34 on the client po
 
 ```text
 MAC address        IP address    Lease left (s)  Type           VLAN  Interface
-02:00:00:00:00:0e  10.34.34.100  3563            dhcp-snooping  34    Fa0/1
+02:00:00:00:00:0e  10.34.34.100  3564            dhcp-snooping  34    Fa0/1
 Total number of bindings: 1
 ```
 
@@ -104,7 +104,7 @@ Dynamic ARP inspection is on for VLAN 34. An ARP packet from an untrusted port i
 Rate limit on untrusted ports: 15 packets per second unless set; over it the port is err-disabled (arp-inspection).
 
 VLAN  Forwarded  Dropped
-34    1          12
+34    1          14
 ```
 
 ## If a check fails

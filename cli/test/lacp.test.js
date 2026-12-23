@@ -69,3 +69,20 @@ test("passive/passive: the channel is down and the members show s (suspended)", 
   const ec = p.exec("show etherchannel summary").output;
   assert.match(ec, /Po1\(SD\)\s+LACP\s+passive\s+slow\s+p3\(s\) p4\(s\) p5\(s\)/); assert.match(p.exec("show lacp neighbor").output, /\(no partner heard\)/);
 });
+
+test("static members survive config rendering and show no negotiation protocol", () => {
+  const b = engineBackend(spec());
+  for (const sw of ["SW1", "SW2"]) {
+    const s = createSession(b, sw, {mode: "config"});
+    for (const cmd of ["no channel-group", "channel-group 7 mode on"]) {
+      for (const p of ["p3", "p4", "p5"]) {
+        s.exec("interface " + p);
+        assert.equal(s.exec(cmd).output, "");
+      }
+    }
+    assert.equal(node(b, sw).channels.Po7.mode, "on");
+    const view = createSession(b, sw, {mode: "priv"});
+    assert.match(view.exec("show running-config").output, /channel-group 7 mode on/);
+    assert.match(view.exec("show etherchannel summary").output, /Po7\(SU\)\s+-\s+on\s+-\s+p3\(P\)/);
+  }
+});

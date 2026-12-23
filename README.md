@@ -30,6 +30,7 @@ node cli/bin/opr-cli.mjs examples/routed-lan-dns/spec.json R1          # interac
 
 Add `| json` to a show command for machine-readable output. `--render linux` (or `frr`, `openwrt`) prints the
 same configuration for real Linux, FRRouting or OpenWrt. All commands are in [docs/cli-reference.md](docs/cli-reference.md).
+See [switch and router settings](docs/switch-routing.md) for LLDP, native VLANs, OSPF, spanning tree guards, NAT timers and DHCP conflicts.
 
 **Open Studio** to see the map, play back frames, cut cables, edit the topology and use the consoles. Run these commands from the repository root, then open `http://127.0.0.1:8640/`.
 

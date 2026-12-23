@@ -28,7 +28,7 @@ ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT / "validate" / "l3"))
 import run_kernel_l3 as l3  # noqa: E402
 
-SPECS = ["lldp-direct", "lldp-switch"]
+SPECS = ["lldp-bridge", "lldp-direct", "lldp-switch"]
 CAPS = {0x01: "other", 0x02: "repeater", 0x04: "bridge", 0x08: "wlan", 0x10: "router", 0x20: "phone", 0x40: "docsis", 0x80: "station"}
 CAP_NAMES = {"Other": "other", "Repeater": "repeater", "Bridge": "bridge", "Wlan": "wlan", "Router": "router", "Phone": "phone", "Docsis": "docsis", "Station": "station"}
 
@@ -73,9 +73,9 @@ class LldpNet(l3.KernelNet):
         for n in spec["nodes"]:
             if n["kind"] == "switch":
                 if n.get("forwardLldp"): l3.sh("ip", "-n", self.ns[n["name"]], "link", "set", "br0", "type", "bridge", "group_fwd_mask", "0x4000")
-                continue
+                if n not in self.talkers: continue
             for l in json.loads(l3.sh("ip", "-n", self.ns[n["name"]], "-j", "link", "show")):
-                if l["ifname"] != "lo": self.macs[l["address"]] = f'{n["name"]}:{l["ifname"]}'
+                if l["ifname"] in self.ifaces(n): self.macs[l["address"]] = f'{n["name"]}:{l["ifname"]}'
         for n in self.talkers:
             for ifn in self.ifaces(n):
                 f = f"{self.tmp}/{n['name']}-{ifn}.pcap"
@@ -83,7 +83,7 @@ class LldpNet(l3.KernelNet):
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 self.caps.append((f"{n['name']}:{ifn}>{self.ifmap[(n['name'], ifn)]}", f, p))
         for n in spec["nodes"]:     # and what a forwarding switch sends out of its ports
-            if n["kind"] != "switch": continue
+            if n["kind"] != "switch" or n in self.talkers: continue
             for ifn in self.ifaces(n):
                 f = f"{self.tmp}/{n['name']}-{ifn}.pcap"
                 p = subprocess.Popen(["ip", "netns", "exec", self.ns[n["name"]], "tcpdump", "--immediate-mode", "-i", ifn, "-Q", "out", "-U", "-n", "-s", "0", "-Z", "root", "-w", f, "ether proto 0x88cc"],
@@ -92,10 +92,14 @@ class LldpNet(l3.KernelNet):
         time.sleep(1.5)
         for n in self.talkers:
             ns = self.ns[n["name"]]
-            subprocess.run(["ip", "netns", "exec", ns, "lldpd", "-u", self.sock(n), "-I", ",".join(self.ifaces(n))], check=True)
+            chassis = ["-C", self.ifaces(n)[0]] if n["kind"] == "switch" else []
+            subprocess.run(["ip", "netns", "exec", ns, "lldpd", *chassis, "-u", self.sock(n), "-I", ",".join(self.ifaces(n))], check=True)
         time.sleep(3)
         for n in self.talkers:
             ll = n["lldp"]
+            for port, disabled in n.get("lldpPorts", {}).items():
+                status = "disabled" if len(disabled) == 2 else "rx-only" if "transmit" in disabled else "tx-only"
+                l3.nsx(ns_of(self, n), "lldpcli", "-u", self.sock(n), "configure", "ports", port, "lldp", "status", status)
             for c in (["configure", "system", "hostname", n["name"]],
                       ["configure", "system", "description", ll.get("description", f"OpenPacketRouter {n['kind']}")],
                       ["configure", "lldp", "tx-hold", str(ll.get("holdMultiplier", 4))],
