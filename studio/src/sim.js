@@ -295,18 +295,24 @@ function ipTables(n) {
 
 /** Collision and frame error counts of the ports of one device that share a half-duplex cable: {port: {...}}, or nothing. */
 function portCounters(n) {
-  const rows = Object.values(n.ifaces).filter(i => i.link?.a && (i.errors || isHalf(i.link)))
-    .map(i => [i.name, {duplex: duplexOf(i.link, i), collisions: 0, lateCollisions: 0, excessiveCollisions: 0, crc: 0, runts: 0, ...i.errors}]);
+  const rows = [];
+  for (const name in n.ifaces) {   // every device of every recorded frame: no arrays unless there is something to say
+    const i = n.ifaces[name];
+    if (i.link?.a && (i.errors || isHalf(i.link))) rows.push([i.name, {duplex: duplexOf(i.link, i), collisions: 0, lateCollisions: 0, excessiveCollisions: 0, crc: 0, runts: 0, ...i.errors}]);
+  }
   return rows.length ? {counters: Object.fromEntries(rows)} : {};
 }
 
 /** A frame that collides before it arrives is marked lost on its step. */
 export const markCollided = (net, step, tx) => tx.onLost.push(() => { if (net.time < step.arrive) { step.lost = true; step.collided = true; } });
 
-/** Plain copy of every device's tables (what the side panels show). */
-export function snapshotDevices(net) {
-  const out = {};
+/** Plain copy of every device's tables (what the side panels show). `again` = {prev, names}: only the named devices (and the wireless
+ *  ones) can have changed since `prev` was taken, so the others are not copied anew. */
+export function snapshotDevices(net, again) {
+  const out = {}, stations = net.wireless.stations(), lightweight = net.wireless.lightweightAps(), aps = net.wireless.aps(), controllers = net.wireless.controllers();
+  const changed = again && new Set([...again.names, ...[...stations, ...lightweight, ...aps, ...controllers].map(x => x.node)]);
   for (const n of net.nodes.values()) {
+    if (again?.prev[n.name] && !changed.has(n.name)) { out[n.name] = again.prev[n.name]; continue; }
     if (isPlainBox(n.kind)) { out[n.name] = {}; continue; }   // a hub keeps no tables
     if (n.kind === "switch") {
       const mac = n.macTable().map(({vlan, mac: m, port, age, stale}) => ({vlan, mac: m, port, age, stale}));
@@ -326,12 +332,38 @@ export function snapshotDevices(net) {
       dhcp: v6.dhcp?.status(),
     };
   }
-  for (const station of net.wireless.stations()) out[station.node].wifi = station;
-  for (const ap of net.wireless.lightweightAps()) out[ap.node].controller = ap;
-  for (const ap of net.wireless.aps()) if (!out[ap.node].controller) out[ap.node].wlan = ap;
-  for (const controller of net.wireless.controllers()) out[controller.node].wlc = controller;
-  for (const n of net.nodes.values()) if (n.lldp && out[n.name]) out[n.name].lldp = n.lldp.neighbors();
+  for (const station of stations) out[station.node].wifi = station;
+  for (const ap of lightweight) out[ap.node].controller = ap;
+  for (const ap of aps) if (!out[ap.node].controller) out[ap.node].wlan = ap;
+  for (const controller of controllers) out[controller.node].wlc = controller;
+  for (const n of net.nodes.values()) if (n.lldp && out[n.name] && out[n.name] !== again?.prev[n.name]) out[n.name].lldp = n.lldp.neighbors();
   return out;
+}
+
+const sameData = (a, b) => {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null || Array.isArray(a) !== Array.isArray(b)) return Object.is(a, b);
+  const keys = Object.keys(a), other = Object.keys(b);
+  return keys.length === other.length && keys.every((k, i) => k === other[i] && sameData(a[k], b[k]));
+};
+
+/** A snapshot mostly says what the one before it said. Keep one copy of each table that did not change, and of each device that
+ *  did not change at all, so that the recorded frames do not each hold a whole network. `next` is changed and returned. */
+export function shareTables(prev, next) {
+  if (!prev) return next;
+  for (const name in next) {
+    const was = prev[name], now = next[name];
+    if (!was || was === now) continue;
+    const keys = Object.keys(now), old = Object.keys(was);
+    let same = keys.length === old.length;
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      if (sameData(was[k], now[k])) now[k] = was[k]; else same = false;
+      if (old[i] !== k) same = false;
+    }
+    if (same) next[name] = was;
+  }
+  return next;
 }
 
 /**
@@ -363,8 +395,10 @@ export function routingTable(node) {
 /** Port forwarding state of a switch: "blocked" (spec), STP state, or "forwarding". */
 export function portStates(net) {
   const out = {};
-  for (const n of net.nodes.values()) if (n.kind === "switch") for (const p of Object.keys(n.ifaces))
-    out[`${n.name}:${p}`] = n.blocked.has(p) ? "blocked" : n.stp && n.stp.ports.get(p) ? n.stp.ports.get(p).state : "forwarding";
+  for (const n of net.nodes.values()) if (n.kind === "switch") {
+    const tree = n.stp?.ports;   // per-VLAN spanning tree builds this map anew on each read: read it once
+    for (const p of Object.keys(n.ifaces)) out[`${n.name}:${p}`] = n.blocked.has(p) ? "blocked" : tree?.get(p) ? tree.get(p).state : "forwarding";
+  }
   for (const station of net.wireless.stations()) out[`${station.node}:${station.iface}`] = station.state === "associated" ? "up" : "disabled";
   for (const ap of net.wireless.aps()) out[`${ap.node}:Wlan0`] = ap.state === "up" ? "up" : "disabled";
   return out;

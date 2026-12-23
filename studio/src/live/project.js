@@ -27,9 +27,10 @@ import {LogBus} from "../../../engine/src/logbus.js";
 import {stormAnalysis} from "../../../engine/src/storm.js";
 import {describeResult} from "../../../engine/src/report.js";
 import {dhcpWarmup} from "../../../engine/src/dhcp.js";
+import {isHalf} from "../../../engine/src/duplex.js";
 import {startPdu, canPause} from "../../../engine/src/pdu.js";
 import {frameAddresses} from "../capture.js";
-import {describeFrame, tcpRecovery, httpAware, cloneFrame, attributor, snapshotDevices, routingTable, portStates, countAclHits, convergeTime, markCollided} from "../sim.js";
+import {describeFrame, tcpRecovery, httpAware, cloneFrame, attributor, snapshotDevices, shareTables, routingTable, portStates, countAclHits, convergeTime, markCollided} from "../sim.js";
 
 export const RING = 10000;        // frames kept
 const TRIM = 1000;                // dropped in one go when the ring is full
@@ -40,6 +41,7 @@ const clone = o => JSON.parse(JSON.stringify(o));
 /** One line for an action that has not ended yet. */
 const describePending = a => a.do === "aaa" ? `sign-in check on ${a.src}: in progress` : a.do === "wait" ? `wait ${a.seconds} s (in progress)` : `${a.do} ${a.src} → ${a.dst}${a.port ? ":" + a.port : ""}: in flight`;
 
+const PROBES = new Set(["ping", "traceroute", "udp", "tcp"]);   // their own code touches the source device only
 export const STOPPED = "The simulation stopped because of an error.";
 export class Live {
   /** opts: onChange() after anything the page should redraw; manual: never start the wall-clock driver (tests); ring: frames kept. */
@@ -82,7 +84,7 @@ export class Live {
     countAclHits(net);
     this.net = net; this.rebuilt++;
     this.queue = []; this.items = []; this.tagging = [];
-    this.steps = []; this.streamSeen = new Map(); this.actions = []; this.dropped = 0; this.current = -1; this.tcpState = new Map(); this.httpConns = new Set(); this.lossAt = 0;
+    this.steps = []; this.tables = null; this.streamSeen = new Map(); this.actions = []; this.dropped = 0; this.current = -1; this.tcpState = new Map(); this.httpConns = new Set(); this.lossAt = 0;
     this.bus.attach(net);
     net.taps = new Set([(node, ifname, f, air, tx) => this._tap(node, ifname, f, air, tx)]);
     const cause = this.cause = attributor(net);
@@ -94,6 +96,7 @@ export class Live {
       cause.noted(node, event, detail);
     };
     this.clock = new Clock(net, {scale: this.scale, now: this.now, ...this.timerFns, onTick: () => this._ticked(), onError: e => this.fail(e)});
+    net.touched = new Set(); this.tablesTime = null;
     net._start();   // powered on: the devices' first frames (DHCP discovers, spanning-tree BPDUs, ARP) are on the timeline from t = 0
     this.settleSeconds = convergeTime(spec);   // how long this network needs to be at rest (spanning tree timers, adjacencies, first updates)
     if (warm) {
@@ -160,7 +163,7 @@ export class Live {
     if (action < 0) for (const rec of this.tagging) if (rec.pdu && rec.pdu.matches(f.payload ?? f) && (rec.pending || net.time <= rec.tagUntil)) { action = rec.k; break; }   // a frame of a PDU in flight
     const step = {i: this.steps.length, n: ++this.seq, action, t: net.time, arrive: net.time + (air?.delay ?? i.link.delay), link: i.link?.id,
       from: node.name, fromIf: ifname, to: peer?.node.name ?? `Channel ${f.wifi.channel}`, toIf: peer?.name ?? "", desc: (node.mirrorDest?.has(ifname) ? "Monitor copy · " : "") + describeFrame(f) + tcpRecovery(this.tcpState, f, `${node.name}/${ifname}`),
-      kind: httpAware(f, this.httpConns), vlan: f.vlan, addrs: frameAddresses(f), notes: [], state: busy ? null : snapshotDevices(net), frame: busy ? null : cloneFrame(f)};
+      kind: httpAware(f, this.httpConns), vlan: f.vlan, addrs: frameAddresses(f), notes: [], state: busy ? null : this._tables(node), frame: busy ? null : cloneFrame(f)};
     step.wire = step.frame ?? cloneFrame(f);   // the bytes of a saved capture (kept when the tables and the inspector's copy are dropped)
     if (busy) step.thin = true;
     this.steps.push(step); this.dirty = true;
@@ -175,6 +178,23 @@ export class Live {
     if (old >= 0 && this.steps[old].state) { this.steps[old].state = null; this.steps[old].frame = null; this.steps[old].thin = true; }   // older frames keep their line, not their tables
     if (this.steps.length > this.ring) this._trim(Math.min(TRIM, Math.ceil(this.ring / 2)));
   }
+  /** The devices' tables as a frame leaves `sender`. Many frames leave at one instant, and only the devices whose code has run since
+   *  the frame before (net.touched) can have changed: the rest keep the copy already made. Everything is read when the time has moved
+   *  on (ages count), after anything outside the clock (`tablesTime` is cleared by every tick and publish), while an action runs that
+   *  does more than send from its source (a ping or a traceroute does not), after code that belongs to no one device, and on a shared
+   *  (half duplex) cable, where one station counts another's collisions. */
+  _tables(sender) {
+    const net = this.net, touched = net.touched;
+    const action = this.current < 0 ? null : this.actions[this.current].action;
+    const again = this.tables && this.tablesTime === net.time && (!action || PROBES.has(action.do)) && !touched.has(undefined) && !net.links.some(isHalf)
+      ? {prev: this.tables, names: [sender.name, ...touched, ...(action ? [action.src] : [])]} : null;
+    this.tablesTime = net.time;
+    touched.clear(); touched.add(sender.name); if (net.timerOwner) touched.add(net.timerOwner.name);   // they may change again after this frame
+    return this.tables = shareTables(this.tables, snapshotDevices(net, again));
+  }
+  /** Run something that may change a device without the clock (a console command, a click in a device's window): the next frame reads
+   *  every table anew, also when it leaves at this same instant. */
+  outside(fn) { try { return fn(); } finally { this.tablesTime = null; } }
   _trim(k) {
     this.steps.splice(0, k); this.dropped += k;
     this.steps.forEach((s, j) => { s.i = j; });
@@ -351,6 +371,7 @@ export class Live {
     return captured;
   }
   _ticked() {
+    this.tablesTime = null;
     if (this.net.trace.length > 600) this.net.trace.splice(0, this.net.trace.length - 300);   // notes nobody attached to a frame
     const t = this.now();
     if (this.dirty || t - this.lastPublish > 400) this.publish();
@@ -364,7 +385,7 @@ export class Live {
   /** A new `sim` object every publish (components memoise on it); the arrays inside are the live ones. */
   publish() {
     if (!this.net) return;
-    this.dirty = false; this.lastPublish = this.now();
+    this.dirty = false; this.lastPublish = this.now(); this.tablesTime = null;   // something outside the clock may follow
     const routes = {}; for (const n of this.net.nodes.values()) routes[n.name] = routingTable(n);
     this.sim = {actions: this.actions, steps: this.steps, truncated: false, dropped: this.dropped, routes, final: {}, t: this.net.time, live: true, scheduled: this.queue.length, waiting: this.queue.map(x => ({i: x.i, action: x.a, at: x.a.at ?? null})), scriptStart: this.settleSeconds || 0,
       background: {action: {do: "background"}, summary: "The network running on its own (timers, protocols, DHCP, spanning tree)", first: 0, last: -1}};

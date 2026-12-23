@@ -167,17 +167,22 @@ export function Actions() {
 }
 
 const EVENT_CAP = 1500;
+/** One frame's line. A running network publishes many times a second and most lines stay as they were: only the others are drawn
+ *  again. `i`, `lost` and `collided` are the parts of a recorded step that can change after it is recorded. */
+const Row = memo(function Row({st, i, current, followed}) {
+  return <li><button type="button" className={`event-button ev${current ? " current" : ""}`} data-step={i}
+    aria-current={current ? "step" : undefined}
+    aria-label={`Frame ${i + 1}, ${ms(st.t)}, ${kindName(st.kind)}, ${st.from} → ${st.to}: ${st.desc}${st.lost ? `, ${lostText(st).toLowerCase()}` : ""}`}
+    onClick={() => browse(st.i)}>
+    <span>{i + 1}</span><span>{ms(st.t)}</span>
+    <span>{followed && <TestBadge />}<span className="proto"><i style={{background: pktVar(st.kind)}} />{kindName(st.kind)}</span> {`${st.from} → ${st.to}: ${st.desc}`}{st.lost && ` · ${lostText(st)}`}</span>
+  </button></li>;
+});
 const Rows = memo(function Rows({sim, hidden, current, followedTest, onlyTest, mode, capture}) {
   const view = {hidden, followedTest, onlyTest, mode, capture}, rows = sim.steps.filter(st => shown(view, st));
   return <>
     <div className="ev-head" aria-hidden="true"><span>Frame</span><span>Time</span><span>Summary</span></div>
-    <ul className="event-rows" role="list">{rows.slice(-EVENT_CAP).map(st => <li key={st.i}><button type="button" className={`event-button ev${st.i === current ? " current" : ""}`} data-step={st.i}
-      aria-current={st.i === current ? "step" : undefined}
-      aria-label={`Frame ${st.i + 1}, ${ms(st.t)}, ${kindName(st.kind)}, ${st.from} → ${st.to}: ${st.desc}${st.lost ? `, ${lostText(st).toLowerCase()}` : ""}`}
-      onClick={() => browse(st.i)}>
-      <span>{st.i + 1}</span><span>{ms(st.t)}</span>
-      <span>{isFollowedFrame(view, st) && <TestBadge />}<span className="proto"><i style={{background: pktVar(st.kind)}} />{kindName(st.kind)}</span> {`${st.from} → ${st.to}: ${st.desc}`}{st.lost && ` · ${lostText(st)}`}</span>
-    </button></li>)}</ul>
+    <ul className="event-rows" role="list">{rows.slice(-EVENT_CAP).map(st => <Row key={st.i} st={st} i={st.i} lost={st.lost} collided={st.collided} current={st.i === current} followed={isFollowedFrame(view, st)} />)}</ul>
   </>;
 });
 

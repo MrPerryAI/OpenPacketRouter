@@ -1238,15 +1238,19 @@ subscribe(() => {
   });
   set({deviceWindows: windows});
 });
-export const deviceCli = (name, options) => createSession(backend, name, options);
+export function deviceCli(name, options) {
+  const cli = createSession(backend, name, options), exec = cli.exec;
+  cli.exec = (...line) => live.outside(() => exec.apply(cli, line));
+  return cli;
+}
 /** Event and debug messages go to the console log as they happen. The console's input line is separate from its log, so a message never lands in the middle of what is being typed (what `logging synchronous` does on a terminal). */
 function listenConsole(c) { c.cli.onMessage(m => { c.log += m.text + "\n"; touch(); }); }
 export function runApplication(name, action) {
-  try { return backend.application(name, action); }
+  try { return live.outside(() => backend.application(name, action)); }
   catch (e) { return {ok: false, error: e.message}; }
 }
 
-export const runDeviceAction = (name, action) => backend.run(name, action);
+export const runDeviceAction = (name, action) => live.outside(() => backend.run(name, action));
 /**
  * Send configuration to a device through its CLI, as a student would type it. All or nothing: when a command is refused, the commands that came
  * before it are undone too (the network goes back to how it was), so a form never leaves half of its change behind.
@@ -1659,7 +1663,7 @@ export function answerPower(choice) {
   } catch (e) { showErrors([String(e.message || e)]); }
 }
 function turnOff(name, before) {
-  try { for (const part of caseOf(name)) backend.power(part, false); }
+  try { live.outside(() => { for (const part of caseOf(name)) backend.power(part, false); }); }
   catch (e) { return showErrors([String(e.message || e)]); }
   consoleNote(name, `${name} is off.`);
   syncLive(true); autosave();
@@ -1667,7 +1671,7 @@ function turnOff(name, before) {
   touch();
 }
 function turnOn(name) {
-  try { for (const part of caseOf(name)) backend.power(part, true); }
+  try { live.outside(() => { for (const part of caseOf(name)) backend.power(part, true); }); }
   catch (e) { return showErrors([String(e.message || e)]); }
   consoleNote(name, `${name} is starting.${managed(name) ? " To interrupt the start, type break now." : ""}`);
   syncLive(true);
