@@ -424,7 +424,9 @@ export const SHOWS = {
 
   "show.arp": ctx => {
     const rows = ctx.state().arp || [];
-    return {json: rows, text: rows.length ? table(["Address", "MAC", "Interface"], rows.map(r => [r.ip, r.mac, r.interface]))
+    // a router says how long ago it last heard the address; a computer says how sure it still is of it
+    const router = rows.some(r => r.age !== undefined);
+    return {json: rows, text: rows.length ? table(["Address", "MAC", "Interface", router ? "Age (min)" : "State"], rows.map(r => [r.ip, r.mac, r.interface, router ? Math.floor(r.age / 60) : r.state]))
       : "ARP table is empty (it fills when this device sends or answers traffic: try ping)"};
   },
 

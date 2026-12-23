@@ -1,0 +1,87 @@
+// ARP and IPv6 neighbor entries age: Linux neighbour states on hosts and servers, the 4 hour ARP timeout on routers.
+import test from "node:test";
+import assert from "node:assert/strict";
+import {Network, ping, validateSpec} from "../src/index.js";
+
+const lan = (extra = {}) => ({version: 1, nodes: [
+  {name: "A", kind: "host", ifaces: {eth0: "10.0.0.1/24"}, ifaces6: {eth0: "2001:db8::1/64"}},
+  {name: "B", kind: "host", ifaces: {eth0: "10.0.0.2/24"}, ifaces6: {eth0: "2001:db8::2/64"}},
+  {name: "R", kind: "router", ifaces: {eth0: "10.0.0.254/24"}, ...extra},
+  {name: "S", kind: "switch"},
+], links: [["A:eth0", "S:p1"], ["B:eth0", "S:p2"], ["R:eth0", "S:p3"]]});
+const at = (net, t) => { net.run(t); if (net.time < t) net.time = t; };
+const wait = (net, s) => at(net, net.time + s);
+const arps = net => { const out = []; net.log = ((log) => function (node, event, detail) { if (event === "arp-request" || event === "arp-failed") out.push([node, detail]); return log.call(this, node, event, detail); })(net.log); return out; };
+/** A network card swap: same address, another MAC. */
+const swap = (net, name, mac = "02:00:00:00:00:99") => { net.node(name).ifaces.eth0.mac = mac; net.node(name).flush(); return mac; };
+
+test("a host checks a used entry after 5 seconds with a request to that address only", () => {
+  const net = Network.fromSpec(lan()), seen = arps(net);
+  assert.ok(ping(net, "A", "10.0.0.2").ok);
+  const b = net.node("B");
+  assert.equal(b.neighborState("10.0.0.1"), "delay");   // learned from the request (stale), then used for the echo reply
+  assert.equal(net.node("A").neighborState("10.0.0.2"), "reachable");   // the answer to its own request
+  seen.length = 0; wait(net, 6);
+  assert.equal(seen.length, 1); assert.equal(seen[0][0], "B");
+  assert.equal(b.neighborState("10.0.0.1"), "reachable");
+});
+
+test("a host forgets a neighbor that no longer answers and asks everyone again", () => {
+  const net = Network.fromSpec(lan()), a = net.node("A");
+  assert.ok(ping(net, "A", "10.0.0.2").ok);
+  wait(net, 60);
+  assert.equal(a.neighborState("10.0.0.2"), "stale");
+  const mac = swap(net, "B");
+  assert.equal(ping(net, "A", "10.0.0.2").ok, false, "the old address is still used");
+  wait(net, 9);   // 5 s delay, 3 probes 1 s apart
+  assert.equal(a.arp.has("10.0.0.2"), false);
+  assert.ok(ping(net, "A", "10.0.0.2").ok);
+  assert.equal(a.arp.get("10.0.0.2").mac, mac);
+});
+
+test("an IPv6 neighbor entry is checked and replaced the same way", () => {
+  const net = Network.fromSpec(lan()), a = net.node("A");
+  const p = () => ping(net, "A", "2001:db8::2").ok;
+  assert.ok(p());
+  wait(net, 60);
+  const mac = swap(net, "B");
+  assert.equal(p(), false);
+  wait(net, 9);
+  assert.equal(a.v6.cache.has("eth0|2001:db8::2"), false);
+  assert.ok(p());
+  assert.equal(a.v6.cache.get("eth0|2001:db8::2").mac, mac);
+});
+
+test("a router keeps an entry for 4 hours, or for the interface's arp timeout", () => {
+  for (const [extra, seconds] of [[{}, 14400], [{arpTimeout: {eth0: 120}}, 120]]) {
+    const net = Network.fromSpec(lan(extra)), r = net.node("R");
+    assert.ok(ping(net, "R", "10.0.0.2").ok);
+    wait(net, 6);   // past the host's own check of the router, which the router hears
+    const t = r.arp.get("10.0.0.2").at;
+    at(net, t + seconds - 2);
+    assert.deepEqual(r.arpEntries().map(([ip]) => ip), ["10.0.0.2"]);
+    assert.equal(r.neighborState("10.0.0.2"), undefined);
+    const mac = swap(net, "B");
+    assert.equal(ping(net, "R", "10.0.0.2", {timeout: 1}).ok, false);
+    at(net, t + seconds + 1);
+    assert.deepEqual(r.arpEntries(), []);
+    assert.ok(ping(net, "R", "10.0.0.2").ok);
+    assert.equal(r.arp.get("10.0.0.2").mac, mac);
+  }
+  const net = Network.fromSpec(lan({arpTimeout: {eth0: 0}}));
+  assert.ok(ping(net, "R", "10.0.0.2").ok); at(net, 100000);
+  assert.equal(net.node("R").arpEntries().length, 1, "0 means never");
+});
+
+test("the spec check knows arpTimeout", () => {
+  assert.ok(validateSpec(lan({arpTimeout: {eth0: 60}})).ok);
+  for (const bad of [{eth9: 60}, {eth0: -1}, {eth0: 1.5}, 60]) assert.equal(validateSpec(lan({arpTimeout: bad})).ok, false, JSON.stringify(bad));
+});
+
+test("waiting for a neighbor check does not hold back the clock after an action", () => {
+  const spec = lan(); spec.nodes = spec.nodes.slice(0, 2); spec.links = [["A:eth0", "B:eth0"]];   // no switch: nothing else is pending
+  const net = Network.fromSpec(spec);
+  ping(net, "A", "10.0.0.2");
+  const t = net.time; net.settle(1);
+  assert.equal(net.time, t + 1);
+});

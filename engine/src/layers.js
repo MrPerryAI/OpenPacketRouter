@@ -97,7 +97,8 @@ export function processing(f, {from = "?", to = "?", fromKind = "host", toKind =
     out.push(L(2, "Layer 2 · Data link", [f.type === "lldp" ? "LLDP: the device announces its name and port to its direct neighbour." : "LACP: the port-channel sends its state so the other end can bundle the links.", "Link-local group address: a switch never forwards it on."]));
   } else if (f.type === "arp") {
     const q = f.arp.op === "request";
-    out.push(L(2, "Layer 2 · Data link", [q ? `ARP request: ${from} does not know the MAC address of ${f.arp.tpa}, so it asks everyone on this LAN (destination ${BCAST}).` : `ARP reply: ${from} tells ${f.arp.tha} that ${f.arp.spa} is at ${f.arp.sha} (sent straight back, not broadcast).`,
+    const check = q && f.dst !== BCAST;   // a host checking an address it already has
+    out.push(L(2, "Layer 2 · Data link", [check ? `ARP request: ${from} checks that ${f.arp.tpa} is still at ${f.dst}, so it asks that address only.` : q ? `ARP request: ${from} does not know the MAC address of ${f.arp.tpa}, so it asks everyone on this LAN (destination ${BCAST}).` : `ARP reply: ${from} tells ${f.arp.tha} that ${f.arp.spa} is at ${f.arp.sha} (sent straight back, not broadcast).`,
       `Source MAC ${f.src}.`, f.vlan !== undefined ? `Tagged for VLAN ${f.vlan} (802.1Q).` : ""]));
   } else if (eth && fromKind === "switch" && f.type !== "arp") {
     // a switch passes frames on: it does not build the IP packet inside, so it has nothing to say about layers 3 to 7

@@ -58,6 +58,23 @@ test("ip default-gateway works on a switch that has VLAN interfaces", () => {
   assert.ok(before === undefined || before);
 });
 
+test("arp timeout, clear arp-cache, and the age and state columns of the ARP table", () => {
+  const b = engineBackend(load("nat-lab"));
+  at(b, "B").exec("ping 203.0.113.50");
+  const r = at(b, "R"), port = r.exec("show ip arp | json").json[0].interface;
+  b.advance(150);
+  assert.match(r.exec("show ip arp").output, /Age \(min\)[\s\S]* 2\b/);
+  assert.equal(at(b, "B").exec("show arp | json").json[0].state, "stale");
+  for (const line of ["configure terminal", `interface ${port}`, "arp timeout 100"]) assert.doesNotMatch(r.exec(line).output, /^%/, line);
+  assert.match(r.exec("do show running-config").output, /\n arp timeout 100\n/);
+  assert.equal(r.exec("do show arp | json").json.filter(e => e.interface === port).length, 0, "older than the new timeout");
+  r.exec("no arp timeout"); r.exec("end");
+  assert.doesNotMatch(r.exec("show running-config").output, /arp timeout/);
+  at(b, "B").exec("ping 203.0.113.50");
+  assert.match(r.exec("clear arp-cache").output, /^Cleared \d+ neighbor entr/);
+  assert.equal(r.exec("show ip arp | json").json.length, 0);
+});
+
 test("clear ip nat translation *, clear arp, clear mac address-table dynamic, clear counters", () => {
   const b = engineBackend(load("nat-lab"));
   at(b, "B").exec("ping 203.0.113.50");

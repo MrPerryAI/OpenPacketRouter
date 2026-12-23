@@ -7,6 +7,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- Fixed: a computer whose neighbor was replaced or moved no longer keeps its old MAC address for good. Hosts and servers age ARP and IPv6 neighbor entries as Linux does, so an ARP request sent to one address only can appear about 5 seconds after a conversation. Routers keep an entry for 4 hours; `arp timeout SECONDS` changes that per interface, `clear arp-cache` empties the table, and `show ip arp` shows each entry's age. `show arp` on a computer shows each entry's state.
 - Fixed: large OSPF, EIGRP and RIPng updates are split into packets that fit the link instead of leaving as one oversized frame.
 - Fixed: pasting a configuration back into a device no longer adds access list, firewall or NAT entries a second time or prints errors, and a trunk keeps its native VLAN. `ip dhcp conflict logging` is accepted.
 - Fixed: OSPF, RIP, OSPFv3, RIPng and VRRP now run on a router's 802.1Q subinterfaces (router-on-a-stick), and every protocol follows the cable of the physical port and a `shutdown` of the subinterface.

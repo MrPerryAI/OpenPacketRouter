@@ -104,7 +104,8 @@ def radius_client():
     with socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(3)) as trace:
         trace.bind((LINUX_NIC, 0))
         trace.setblocking(False)
-        for request in requests:
+        began = time.monotonic()
+        for number, request in enumerate(requests, 1):
             start, end, sport, dport = request["ip"]
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
                 udp.bind((start, sport))
@@ -114,6 +115,9 @@ def radius_client():
                     reply = udp.recvfrom(4096)
                 except TimeoutError:
                     reply = None
+            # The engine gives each exchange 3.1 s (engine_probe.mjs): the same here, so that both sides see the ARP check a host makes
+            # 5 s after it first uses an entry (engine/src/neigh.js), in the same exchange.
+            time.sleep(max(began + 3.1 * number - time.monotonic(), 0))
             frames = []
             while True:
                 try:

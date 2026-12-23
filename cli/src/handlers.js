@@ -546,6 +546,8 @@ export const HANDLERS = {
   "media.set": (ctx, args, media) => { curIface(ctx)["openpacketrouter:media"] = media; },
   "media.remove": ctx => { const i = curIface(ctx); delete i["openpacketrouter:media"]; delete i["openpacketrouter:clock-rate"]; delete i["openpacketrouter:encapsulation"]; },
   "serial.clock-rate": (ctx, [bps]) => { need(isSerial(ctx), "That is not a serial port: use \"media serial\" on it first"); curIface(ctx)["openpacketrouter:clock-rate"] = bps; },
+  "line.arp-timeout": (ctx, [seconds]) => { curIface(ctx)["openpacketrouter:arp-timeout"] = +seconds; },
+  "line.no-arp-timeout": ctx => { delete curIface(ctx)["openpacketrouter:arp-timeout"]; },
   "line.bandwidth": (ctx, [kbps]) => { curIface(ctx)["openpacketrouter:bandwidth"] = +kbps; },
   "line.no-bandwidth": ctx => { delete curIface(ctx)["openpacketrouter:bandwidth"]; },
   "serial.no-clock-rate": ctx => { delete curIface(ctx)["openpacketrouter:clock-rate"]; },

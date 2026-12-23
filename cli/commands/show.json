@@ -60,6 +60,8 @@
      "help": {"ip": "IPv4 status", "bgp": "BGP status", "summary": "One line per neighbor: AS, session state, router ID, prefixes received"}},
     {"modes": ["user", "priv"], "kinds": ["router", "host", "server", "switch"], "syntax": "show arp", "handler": "show.arp",
      "help": {"arp": "IPv4 address to MAC address table"}},
+    {"modes": ["user", "priv"], "kinds": ["router", "switch"], "syntax": "show ip arp", "handler": "show.arp",
+     "help": {"ip": "IP information", "arp": "IPv4 address to MAC address table, with the minutes since each address was last heard"}},
     {"modes": ["user", "priv"], "kinds": ["router", "switch"], "syntax": "show access-lists", "handler": "show.access-lists",
      "help": {"access-lists": "Packet filters, their rules and where they are applied"}},
     {"modes": ["user", "priv"], "kinds": ["router", "switch"], "syntax": "show access-lists NAME", "args": {"NAME": "acl-name"}, "handler": "show.access-lists",

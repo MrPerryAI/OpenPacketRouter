@@ -20,12 +20,12 @@ SW1> show mac address-table
 
 ## What to expect
 
-- After the first ping both switches know A and C. After 8 seconds of silence SW1's table is empty but SW2's still lists them.
+- After the first ping both switches know A and C. About 5 seconds later C checks A's address with an ARP request sent only to A, and both switches learn from it. After a 12 second wait SW1's table is empty but SW2's still lists them.
 - The second ping is flooded by SW1, so bystander B also receives a copy. SW2, which still remembers, sends it only toward C.
 
 ## Change something
 
-Set SW1's aging time to 20 with `mac address-table aging-time 20` in configuration mode: now SW1 still remembers after 8 seconds.
+Set SW1's aging time to 20 with `mac address-table aging-time 20` in configuration mode: now SW1 still remembers after the wait.
 
 ## Run it from a terminal
 

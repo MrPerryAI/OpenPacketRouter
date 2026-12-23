@@ -96,8 +96,8 @@ PC1> show arp
 You should see: Layer 2: the PC knows only its gateway's MAC address, not the server's.
 
 ```text
-Address    MAC                Interface
-10.93.1.1  02:00:00:00:00:0c  FastEthernet0
+Address    MAC                Interface      State
+10.93.1.1  02:00:00:00:00:0c  FastEthernet0  reachable
 ```
 
 ```console

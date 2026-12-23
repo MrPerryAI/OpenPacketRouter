@@ -33,7 +33,7 @@ export default {
   tasks: [
     {title: "Address the PCs", text: "Assign each PC its address and mask from the plan. Leave the default gateway unset because all three PCs share one subnet."},
     {title: "Follow an address through both tables", text: "From PC1, ping PC2. Use `show arp` on PC1 to find PC2's MAC address, then use `show mac address-table` on SW1 to find the port associated with that MAC."},
-    {title: "Clear and relearn", text: "In privileged mode, clear PC1's ARP cache with `clear arp` and SW1's learned entries with `clear mac address-table dynamic`. Run both show commands before sending more traffic and check that PC2's entries are gone. Ping PC3 from PC1 and find the new entries for PC3 in both tables."},
+    {title: "Clear and relearn", text: "Wait about 10 seconds after your last ping: a few seconds after talking, the PCs check each other's address once more, and that would put an entry straight back. Then, in privileged mode, clear PC1's ARP cache with `clear arp` and SW1's learned entries with `clear mac address-table dynamic`. Run both show commands before sending more traffic and check that PC2's entries are gone. Ping PC3 from PC1 and find the new entries for PC3 in both tables."},
   ],
   answer: {
     PC1: `
@@ -58,6 +58,7 @@ export default {
     ping("PC1", "192.168.50.12", "PC2 answers PC1 on the local LAN."),
     {device: "PC1", command: "show arp", expect: /192\.168\.50\.12\s+([0-9a-f]{2}:){5}[0-9a-f]{2}/i, says: "PC1 has an IPv4-to-MAC mapping for PC2."},
     {device: "SW1", command: "show mac address-table", expect: [/Fa(?:stEthernet)?0\/1/i, /Fa(?:stEthernet)?0\/2/i], says: "SW1 has learned MAC addresses on the ports facing PC1 and PC2."},
+    ping("PC1", "192.168.50.12", "Time passes, and PC2 finishes its own check of PC1's address."),
     {device: "PC1", command: "clear arp", expect: /Cleared [1-9][0-9]* neighbor entr/, says: "PC1 clears its learned ARP entries."},
     {device: "SW1", command: "clear mac address-table dynamic", expect: /Cleared [1-9][0-9]* MAC address entr/, says: "SW1 clears its dynamic MAC entries."},
     ping("PC1", "192.168.50.13", "PC3 answers and provides new traffic for both tables."),
