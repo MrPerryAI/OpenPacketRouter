@@ -1,0 +1,277 @@
+{
+ "version": 1,
+ "name": "Check an office network against its records",
+ "about": "Compare a working network with its port map, policy and change log, and put right what does not match.",
+ "nodes": [
+  {
+   "name": "R1",
+   "kind": "router",
+   "model": "R2",
+   "management": {
+    "domainName": "ledger.example",
+    "rsa": 2048,
+    "sshVersion": 2,
+    "users": {
+     "admin": {
+      "secret": "f4955a388380450209c0ea81c03d2128f6bc9c53545d5e8853bd4a6ddb7ecfde"
+     },
+     "vendor": {
+      "secret": "55cc834b8cae8b57aca881a24c08d36ccb54e692ae9040397abde9872671ae84"
+     }
+    },
+    "vty": {
+     "last": 4,
+     "login": "local",
+     "transport": "all"
+    }
+   },
+   "shutdown": [
+    "GigabitEthernet0/1",
+    "Serial0/1/0",
+    "Serial0/1/1"
+   ],
+   "ifaces": {
+    "GigabitEthernet0/0": "10.29.10.1/24"
+   }
+  },
+  {
+   "name": "SW1",
+   "kind": "switch",
+   "model": "S8",
+   "descriptions": {
+    "FastEthernet0/1": "ANNA",
+    "FastEthernet0/2": "BEN",
+    "FastEthernet0/3": "PRINTER",
+    "FastEthernet0/4": "FILES",
+    "GigabitEthernet0/1": "R1"
+   },
+   "blocked": [
+    "FastEthernet0/7",
+    "FastEthernet0/8"
+   ],
+   "vlans": {
+    "FastEthernet0/1": {
+     "mode": "access",
+     "access": 10
+    },
+    "FastEthernet0/2": {
+     "mode": "access",
+     "access": 10
+    },
+    "FastEthernet0/3": {
+     "mode": "access",
+     "access": 10
+    },
+    "FastEthernet0/4": {
+     "mode": "access",
+     "access": 10
+    },
+    "FastEthernet0/5": {
+     "mode": "access",
+     "access": 10
+    },
+    "FastEthernet0/6": {
+     "mode": "access",
+     "access": 10
+    },
+    "FastEthernet0/7": {
+     "mode": "access",
+     "access": 999
+    },
+    "FastEthernet0/8": {
+     "mode": "access",
+     "access": 999
+    },
+    "GigabitEthernet0/1": {
+     "mode": "access",
+     "access": 10
+    }
+   },
+   "vlanDb": {
+    "10": {
+     "name": "OFFICE"
+    },
+    "999": {
+     "name": "UNUSED"
+    }
+   },
+   "stp": {
+    "mode": "pvst"
+   }
+  },
+  {
+   "name": "ANNA",
+   "kind": "host",
+   "model": "PC",
+   "ifaces": {
+    "FastEthernet0": "10.29.10.21/24"
+   },
+   "gw": "10.29.10.1"
+  },
+  {
+   "name": "BEN",
+   "kind": "host",
+   "model": "PC",
+   "ifaces": {
+    "FastEthernet0": "10.29.10.22/24"
+   },
+   "gw": "10.29.10.1"
+  },
+  {
+   "name": "PRINTER",
+   "kind": "host",
+   "model": "PC",
+   "ifaces": {
+    "FastEthernet0": "10.29.10.40/24"
+   },
+   "gw": "10.29.10.1"
+  },
+  {
+   "name": "FILES",
+   "kind": "server",
+   "model": "SERVER",
+   "ifaces": {
+    "GigabitEthernet0": "10.29.10.10/24"
+   },
+   "gw": "10.29.10.1"
+  },
+  {
+   "name": "LAPTOP",
+   "kind": "host",
+   "model": "LAPTOP",
+   "ifaces": {
+    "FastEthernet0": "10.29.10.66/24"
+   },
+   "gw": "10.29.10.1"
+  }
+ ],
+ "links": [
+  [
+   "R1:GigabitEthernet0/0",
+   "SW1:GigabitEthernet0/1"
+  ],
+  [
+   "ANNA:FastEthernet0",
+   "SW1:FastEthernet0/1"
+  ],
+  [
+   "BEN:FastEthernet0",
+   "SW1:FastEthernet0/5"
+  ],
+  [
+   "PRINTER:FastEthernet0",
+   "SW1:FastEthernet0/3"
+  ],
+  [
+   "FILES:GigabitEthernet0",
+   "SW1:FastEthernet0/4"
+  ],
+  [
+   "LAPTOP:FastEthernet0",
+   "SW1:FastEthernet0/6"
+  ]
+ ],
+ "checks": [
+  {
+   "type": "config",
+   "task": 3,
+   "text": "Every port not in use is shut down",
+   "device": "SW1",
+   "under": "interface fa0/2, fa0/6, fa0/7, fa0/8",
+   "line": "shutdown",
+   "exact": true,
+   "hint": "Compare this with the port map, the policy and the change log."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "Every port not in use is in VLAN 999",
+   "device": "SW1",
+   "under": "interface fa0/2, fa0/6, fa0/7, fa0/8",
+   "line": "switchport access vlan 999",
+   "exact": true,
+   "hint": "Compare this with the port map, the policy and the change log."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "No port that is not in use has a description",
+   "device": "SW1",
+   "under": "interface fa0/2, fa0/6, fa0/7, fa0/8",
+   "line": "description",
+   "exact": false,
+   "hint": "Compare this with the port map, the policy and the change log.",
+   "absent": true
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "Ben's port is named after his computer",
+   "device": "SW1",
+   "under": "interface fa0/5",
+   "line": "description BEN",
+   "exact": true,
+   "hint": "Compare this with the port map, the policy and the change log."
+  },
+  {
+   "type": "ping",
+   "task": 3,
+   "text": "Ben can still reach the file server",
+   "from": "BEN",
+   "to": "10.29.10.10",
+   "hint": "Ben's cable is where the change log says it is."
+  },
+  {
+   "type": "address",
+   "task": 3,
+   "text": "The printer has the recorded address",
+   "device": "PRINTER",
+   "port": "fa0",
+   "address": "10.29.10.30/24",
+   "hint": "Compare this with the port map, the policy and the change log."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "R1 has no account the policy does not allow",
+   "device": "R1",
+   "line": "username vendor",
+   "exact": false,
+   "hint": "Compare this with the port map, the policy and the change log.",
+   "absent": true
+  },
+  {
+   "type": "connect",
+   "task": 3,
+   "text": "R1 can still be managed over SSH",
+   "from": "FILES",
+   "to": "10.29.10.1",
+   "port": 22,
+   "hint": "The policy still needs a way to manage R1."
+  },
+  {
+   "type": "connect",
+   "task": 3,
+   "text": "R1 accepts no other way in",
+   "from": "FILES",
+   "to": "10.29.10.1",
+   "port": 23,
+   "reach": false,
+   "hint": "Compare this with the port map, the policy and the change log."
+  },
+  {
+   "type": "saved",
+   "task": 4,
+   "text": "R1's configuration is saved",
+   "device": "R1",
+   "hint": "Save after your last change."
+  },
+  {
+   "type": "saved",
+   "task": 4,
+   "text": "SW1's configuration is saved",
+   "device": "SW1",
+   "hint": "Save after your last change."
+  }
+ ]
+}

@@ -99,6 +99,10 @@ These labs are also listed by task in [task-coverage.md](task-coverage.md).
 | [Recover a router whose passwords are lost](net-23-password-recovery.md) | Password recovery |
 | [Build a small IoT network with a rule](net-24-iot.md) | IoT and industrial devices |
 | [Protect a PLC from the office network](net-25-plant-network.md) | IoT and industrial devices |
+| [Fix the Wi-Fi in a vet clinic](net-28-clinic-wifi-faults.md) | Wireless faults |
+| [Check an office network against its records](net-29-check-the-records.md) | Network documentation |
+| [Get a restaurant's phones working](net-30-phone-faults.md) | Voice over IP faults |
+| [Protect an office server with two firewalls](net-31-office-server-firewalls.md) | Firewalls and intrusion prevention |
 
 <!-- ccna-labs:end -->
 

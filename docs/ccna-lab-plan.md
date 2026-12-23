@@ -36,6 +36,9 @@ Each generated lab keeps its solution in `examples/<lab-id>/answer.cfg`. Give st
 | NET | Attacks and defences | net-07-rogue-dhcp-and-arp, net-08-mac-flooding |
 | NET | Firewalls and intrusion detection | net-11-dmz-stateful-firewall, net-12-detect-port-scan |
 | NET | Troubleshooting (broken start) | net-02-fix-address-faults, net-03-fix-vlan-and-dns-faults, net-04-fix-wan-faults |
+| NET | Wireless and phone faults (broken start) | net-28-clinic-wifi-faults, net-30-phone-faults |
+| NET | Documentation audit (broken start) | net-29-check-the-records |
+| NET | Host and network firewalls (broken start) | net-31-office-server-firewalls |
 
 EIGRP configuration is covered in Cisco’s [CCNP ENARSI course](https://www.cisco.com/site/us/en/learn/training-certifications/training/courses/enarsi.html). For practice beyond the CCNA lab set, use [EIGRP failover](labs/eigrp-failover.md) and [EIGRP and OSPF redistribution](labs/eigrp-ospf-border.md).
 

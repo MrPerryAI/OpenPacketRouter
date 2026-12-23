@@ -42,6 +42,10 @@ const NOT_CHECKABLE = {
   "srwe-13-port-security": {3: "The port is err-disabled until task 4 brings it back."},
   "srwe-18-ipv6-link-local": {1: OBSERVE, 2: "The command is refused, so nothing is left."},
   "srwe-19-poe-and-vlans": {1: OBSERVE},
+  "net-28-clinic-wifi-faults": {1: OBSERVE, 2: OBSERVE},
+  "net-29-check-the-records": {1: OBSERVE, 2: PAPER, 5: DRAWN},
+  "net-30-phone-faults": {1: OBSERVE},
+  "net-31-office-server-firewalls": {1: OBSERVE, 5: TRAFFIC},
 };
 
 /** Answer lines that can be left out without a check noticing: [lab (or "" for any), line, why]. */

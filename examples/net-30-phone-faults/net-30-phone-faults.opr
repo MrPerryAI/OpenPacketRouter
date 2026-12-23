@@ -1,0 +1,256 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Get a restaurant's phones working",
+    "about": "Three IP phones cannot make calls. Follow each one from power to line number and fix what stops it.",
+    "nodes": [
+      {
+        "name": "R1",
+        "kind": "router",
+        "hostname": "Router",
+        "model": "R2",
+        "shutdown": [
+          "GigabitEthernet0/1",
+          "Serial0/1/0",
+          "Serial0/1/1"
+        ],
+        "ifaces": {
+          "GigabitEthernet0/0.10": "10.30.10.1/24",
+          "GigabitEthernet0/0.20": "10.30.20.1/24"
+        },
+        "telephony": {
+          "maxEphones": 3,
+          "maxDn": 3,
+          "sourceAddress": "10.30.20.1",
+          "lines": {
+            "1": "1001",
+            "2": "1002",
+            "3": "1003"
+          },
+          "phones": {
+            "1": {
+              "mac": "02:00:00:00:00:0d",
+              "buttons": {
+                "1": 1
+              }
+            },
+            "2": {
+              "mac": "02:00:00:00:00:0f",
+              "buttons": {
+                "1": 2
+              }
+            },
+            "3": {
+              "mac": "00:1a:2f:3c:9b:10",
+              "buttons": {
+                "1": 3
+              }
+            }
+          }
+        },
+        "services": {
+          "dhcp": {
+            "name": "DATA",
+            "range": [
+              "10.30.10.1",
+              "10.30.10.254"
+            ],
+            "router": "10.30.10.1",
+            "pools": [
+              {
+                "name": "VOICE",
+                "range": [
+                  "10.30.20.1",
+                  "10.30.20.254"
+                ],
+                "mask": "255.255.255.0",
+                "router": "10.30.20.1",
+                "option150": "10.30.20.10"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "SW1",
+        "kind": "switch",
+        "hostname": "Switch",
+        "model": "S8-PoE",
+        "vlans": {
+          "FastEthernet0/1": {
+            "mode": "access",
+            "access": 10,
+            "voice": 20
+          },
+          "FastEthernet0/2": {
+            "mode": "access",
+            "access": 10,
+            "voice": 30
+          },
+          "FastEthernet0/3": {
+            "mode": "access",
+            "access": 10,
+            "voice": 20
+          },
+          "GigabitEthernet0/1": {
+            "mode": "trunk"
+          }
+        },
+        "poe": {
+          "FastEthernet0/1": {
+            "mode": "never"
+          }
+        },
+        "vlanDb": {
+          "10": {
+            "name": "DATA"
+          },
+          "20": {
+            "name": "VOICE"
+          },
+          "30": {}
+        },
+        "stp": {
+          "mode": "pvst"
+        }
+      },
+      {
+        "name": "FRONT",
+        "kind": "host",
+        "model": "IP-PHONE",
+        "powerAdapter": false,
+        "mac": "02:00:00:00:00:0d"
+      },
+      {
+        "name": "OFFICE",
+        "kind": "host",
+        "model": "IP-PHONE",
+        "powerAdapter": false,
+        "mac": "02:00:00:00:00:0f"
+      },
+      {
+        "name": "KITCHEN",
+        "kind": "host",
+        "model": "IP-PHONE",
+        "powerAdapter": false,
+        "mac": "02:00:00:00:00:11"
+      }
+    ],
+    "links": [
+      [
+        "R1:GigabitEthernet0/0",
+        "SW1:GigabitEthernet0/1"
+      ],
+      [
+        "FRONT:FastEthernet0",
+        "SW1:FastEthernet0/1"
+      ],
+      [
+        "OFFICE:FastEthernet0",
+        "SW1:FastEthernet0/2"
+      ],
+      [
+        "KITCHEN:FastEthernet0",
+        "SW1:FastEthernet0/3"
+      ]
+    ],
+    "checks": [
+      {
+        "type": "address",
+        "task": 2,
+        "text": "The front desk phone has an address",
+        "device": "FRONT",
+        "dhcp": true,
+        "hint": "Is it powered, and does its port carry the voice VLAN the router serves?"
+      },
+      {
+        "type": "address",
+        "task": 2,
+        "text": "The office phone has an address",
+        "device": "OFFICE",
+        "dhcp": true,
+        "hint": "Is it powered, and does its port carry the voice VLAN the router serves?"
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "SW1 has not been told to keep a phone port without power",
+        "device": "SW1",
+        "under": "interface fa0/1, fa0/2, fa0/3",
+        "line": "power inline never",
+        "absent": true,
+        "exact": true,
+        "hint": "Power for the phones comes from the switch."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "Every phone port carries the voice VLAN in the plan",
+        "device": "SW1",
+        "under": "interface fa0/1, fa0/2, fa0/3",
+        "line": "switchport voice vlan 20",
+        "exact": true,
+        "hint": "A phone that works in the wrong VLAN is still in the wrong VLAN."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "The voice pool gives phones the call manager in the plan",
+        "device": "R1",
+        "under": "ip dhcp pool VOICE",
+        "line": "option 150 ip 10.30.20.1",
+        "exact": true,
+        "hint": "Phones are told where to register when they get an address."
+      },
+      {
+        "type": "call",
+        "task": 5,
+        "text": "The front desk can call the office",
+        "from": "FRONT",
+        "to": "OFFICE",
+        "hint": "Both phones have to be registered with a line number."
+      },
+      {
+        "type": "call",
+        "task": 4,
+        "text": "The front desk can call the kitchen",
+        "from": "FRONT",
+        "to": "KITCHEN",
+        "hint": "Both phones have to be registered with a line number."
+      },
+      {
+        "type": "call",
+        "task": 5,
+        "text": "The kitchen can call the office",
+        "from": "KITCHEN",
+        "to": "OFFICE",
+        "hint": "Both phones have to be registered with a line number."
+      }
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "R1": {
+      "x": 120,
+      "y": 220
+    },
+    "SW1": {
+      "x": 340,
+      "y": 220
+    },
+    "FRONT": {
+      "x": 580,
+      "y": 90
+    },
+    "OFFICE": {
+      "x": 580,
+      "y": 220
+    },
+    "KITCHEN": {
+      "x": 580,
+      "y": 350
+    }
+  }
+}

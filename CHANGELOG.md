@@ -7,6 +7,8 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- Four new labs: [fix the Wi-Fi in a vet clinic](docs/labs/net-28-clinic-wifi-faults.md), [check an office network against its records](docs/labs/net-29-check-the-records.md), [get a restaurant's phones working](docs/labs/net-30-phone-faults.md) and [protect an office server with two firewalls](docs/labs/net-31-office-server-firewalls.md).
+- Fixed: `show wifi` no longer lists a channel and access point address for a network the laptop is out of range of.
 - IoT and industrial devices: a smart lamp, door lock, motion sensor, temperature sensor and camera (cabled or Wi-Fi) that speak MQTT to a broker on a server or router, with rules such as "when movement is detected, switch the lamp on"; a PLC with an operator panel over Modbus TCP, which has no sign-in. Each has a **Device** tab. PCs take `mosquitto_pub`, `mosquitto_sub` and `modbus`, and **Check my work** can test a device's state and a topic's last message. MQTT is compared with mosquitto, Modbus with libmodbus and pymodbus. New labs: [an IoT network with a rule](docs/labs/net-24-iot.md) and [protect a PLC](docs/labs/net-25-plant-network.md).
 - Fixed: the OpenWrt rendering of a trunk with no allowed VLAN list leaves VLAN 1 untagged, as the simulator does, and a long `--render` is no longer cut off when it is piped into another program.
 - Fixed: a device added after another was deleted gets a MAC address of its own, so sticky port security no longer takes it for the old one.
