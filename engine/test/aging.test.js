@@ -10,6 +10,7 @@ function build(aging1 = 5, aging2 = 12) {
   net.link("A:eth0", "SW1:p1"); net.link("B:eth0", "SW1:p2"); net.link("SW1:p3", "SW2:p1"); net.link("C:eth0", "SW2:p2");
   return net;
 }
+// Five seconds after the first ping C checks A's address (neigh.js), and the switches learn from that exchange: ages count from about t = 5.
 const ports = sw => Object.fromEntries(sw.macTable().map(e => [e.mac, e.port]));
 
 test("aging: entries are learned, then expire after the aging time", () => {
@@ -17,11 +18,11 @@ test("aging: entries are learned, then expire after the aging time", () => {
   const sw1 = net.node("SW1");
   assert.equal(sw1.macTable().length, 2);
   net.run(net.time + 3); assert.equal(sw1.macTable().length, 2);
-  net.run(net.time + 3); assert.equal(sw1.macTable().length, 0);
+  net.run(net.time + 8); assert.equal(sw1.macTable().length, 0);
   assert.equal(net.node("SW2").macTable().length, 2);   // 12 s: still there
 });
 test("aging: each switch has its own aging time", () => {
-  const net = build(5, 12); ping(net, "A", "10.0.0.3"); net.settle(1); net.run(net.time + 13);
+  const net = build(5, 12); ping(net, "A", "10.0.0.3"); net.settle(1); net.run(net.time + 18);
   assert.equal(net.node("SW1").macTable().length, 0); assert.equal(net.node("SW2").macTable().length, 0);
 });
 test("aging: traffic refreshes an entry", () => {
@@ -36,7 +37,7 @@ test("aging: after expiry the switch floods instead of forwarding, then relearns
   const b = () => net.counters.get("SW1:p2>B:eth0") || 0;
   const before = b();
   ping(net, "C", "10.0.0.1"); net.settle(1); assert.equal(b(), before, "unicast while the entry is fresh: B sees nothing");
-  net.run(net.time + 6);                           // SW1 forgot A; the hosts' ARP caches still know each other
+  net.run(net.time + 10);                          // SW1 forgot A; the hosts' ARP caches still know each other
   ping(net, "C", "10.0.0.1"); net.settle(1); assert.equal(b(), before + 1, "unknown destination is flooded to B");
   const mid = b();
   ping(net, "C", "10.0.0.1"); net.settle(1); assert.equal(b(), mid, "learned again: unicast");

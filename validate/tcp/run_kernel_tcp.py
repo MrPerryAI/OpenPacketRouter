@@ -44,8 +44,9 @@ class TcpNet(l3.KernelNet):
             for ns in self.ns.values():
                 l3.nsx(ns, "sh", "-c", "echo 0 > /proc/sys/net/ipv4/tcp_sack; echo 0 > /proc/sys/net/ipv4/tcp_recovery")
         if spec["name"] == "TCP half-open connection":
-            # 5 s after first using the ARP entry it learned from the client, Linux checks it with a unicast ARP unless TCP has confirmed it
-            # (here nothing comes back); the engine does not model neighbor reachability
+            # Nothing comes back from the client here, so both sides check its ARP entry again and again over the 70 s. How often depends on
+            # the reachable time, which Linux draws at random (15 to 45 s; the engine uses 30). Both get the same long delay before that check;
+            # validate/aging compares the checks themselves.
             for ns in self.ns.values():
                 l3.nsx(ns, "sh", "-c", 'for f in /proc/sys/net/ipv4/neigh/*/delay_first_probe_time; do echo 600 > "$f"; done')
         for n in spec["nodes"]:
@@ -159,7 +160,8 @@ def main():
     rows, detail = [], {}
     specs = {name: json.loads((HERE / f"{name}.json").read_text()) for name in SPECS}
     for name in SPECS:
-        eng = json.loads(l3.sh("node", str(ROOT / "engine" / "tools" / "run_spec.mjs"), str(HERE / f"{name}.json"), str(HERE / f"{name}.actions.json")))
+        pin = ["env", "OPR_DELAY_FIRST_PROBE=600"] if name == "tcp-synack" else []   # as TcpNet does on the Linux side
+        eng = json.loads(l3.sh(*pin, "node", str(ROOT / "engine" / "tools" / "run_spec.mjs"), str(HERE / f"{name}.json"), str(HERE / f"{name}.actions.json")))
         for e, k in zip(eng, kern[name], strict=True):
             a = e["action"]; delta = fin_ack_delta(comparable(e["result"], name), comparable(k["result"], name)); same = delta is not None
             keys = sorted(set(e["frames"]) | set(k["frames"]))

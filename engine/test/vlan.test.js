@@ -32,7 +32,7 @@ test("VLANs: broadcast stays in its VLAN", () => {
 });
 test("VLANs: native VLAN rides the trunk untagged; a trunk drops VLANs it doesn't allow", () => {
   const net = new Network(); const seen = [];
-  net.addSwitch("S1", {vlans: {p1: {access: 5}, t: {trunk: [10], native: 5}}}); net.addSwitch("S2", {vlans: {p1: {access: 5}, t: {trunk: [10], native: 5}}});
+  net.addSwitch("S1", {vlans: {p1: {access: 5}, t: {trunk: [5, 10], native: 5}}}); net.addSwitch("S2", {vlans: {p1: {access: 5}, t: {trunk: [5, 10], native: 5}}});
   net.addHost("A", {ifaces: {eth0: "10.0.0.1/24"}}); net.addHost("B", {ifaces: {eth0: "10.0.0.2/24"}});
   net.link("A:eth0", "S1:p1"); net.link("B:eth0", "S2:p1"); net.link("S1:t", "S2:t");
   const o = net.node("S2").receive.bind(net.node("S2")); net.node("S2").receive = (i, f) => { if (i === "t") seen.push(f.vlan); o(i, f); };

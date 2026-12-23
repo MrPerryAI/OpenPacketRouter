@@ -73,7 +73,7 @@ export default {
     {device: "SW1", command: "show interfaces status", expect: [/Fa0\/1\s+connected/, /Gi0\/1\s+connected/], says: "Layer 1: both used ports are connected.", sample: false},
     ping("PC1", "10.93.2.10", "Layers 1 to 3 work end to end."),
     {device: "SW1", command: "show mac address-table", expect: [/FastEthernet0\/1/, /GigabitEthernet0\/1/], says: "Layer 2: the switch learned one MAC address on the PC's port and the router's MAC address on the uplink."},
-    {device: "PC1", command: "show arp", expect: /10\.93\.1\.1\s+[\da-f:]{17}/, reject: /10\.93\.2\.10/, says: "Layer 2: the PC knows only its gateway's MAC address, not the server's."},
+    {device: "PC1", command: "show arp", expect: /10\.93\.1\.1\s+[\da-f:]{17}/, reject: /10\.93\.2\.10/, says: "Layer 2: the PC knows only its gateway's MAC address, not the server's. In the State column, `reachable` means the gateway answered recently and `stale` means it has not; the PC still uses it."},
     {device: "PC1", command: "traceroute 10.93.2.10", expect: [/^\s*1\s+10\.93\.1\.1\b/m, /^\s*2\s+10\.93\.2\.10\b/m], says: "Layer 3: the router is hop 1 and the server is hop 2. The switch is not a hop."},
     {device: "R1", command: "show ip route", expect: [/C\s+10\.93\.1\.0\/24/, /C\s+10\.93\.2\.0\/24/], says: "Layer 3: R1 holds a connected route for each subnet."},
     {device: "PC1", command: "nslookup files.lab.test 10.93.2.10", expect: "Address: 10.93.2.10", says: "Layers 4 and 7: DNS answers over UDP port 53."},

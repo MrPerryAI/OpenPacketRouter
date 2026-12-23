@@ -198,7 +198,10 @@ test("a lightweight AP joins over UDP, loses its BSS after three missed echoes, 
   net.run(94);
   assert.equal(ap().state, "lost");
   assert.equal(ap().wlans.length, 0);
-  assert.equal(controlFrames().filter(type => type === "echo").length, 3);
+  // Only the first echo request reaches the wire: the AP then finds the controller's address no longer answers ARP (neigh.js), forgets it,
+  // and the two later requests wait for an answer that does not come. All three still count as missed (lost only after 92 s).
+  assert.equal(controlFrames().filter(type => type === "echo").length, 1);
+  assert.ok(net.trace.some(e => e.node === "LAP1" && e.event === "arp-failed" && e.detail.includes("10.55.0.2")));
   net.setLink("WLC1:GigabitEthernet0", true);
   net.run(100);
   assert.equal(ap().state, "joined");

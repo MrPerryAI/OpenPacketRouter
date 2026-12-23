@@ -176,9 +176,12 @@ test("an IoT device takes its adapter's standard with it between cable and radio
   const s = createSession(b, "Lamp", {mode: "config"}), wifi = () => b.spec().nodes[0].wifi;
   assert.equal(s.exec("no wifi ssid").output, "");
   assert.equal(wifi(), undefined, "a cabled device stays cabled");
-  assert.match(s.exec("wifi standard 802.11n").output, /cable is taken out/);
-  assert.equal(s.exec("wifi ssid Plant").output, "");
-  assert.deepEqual(wifi(), {standard: "802.11n", ssid: "Plant"});
+  assert.match(s.exec("wifi standard 802.11n").output, /Join a wireless network first/);
+  assert.equal(wifi(), undefined, "a standard alone does not unplug the device");
+  assert.equal(b.spec().links.length, 1);
+  assert.match(s.exec("wifi ssid Plant").output, /cable is taken out/);
+  assert.equal(s.exec("wifi standard 802.11n").output, "");
+  assert.deepEqual(wifi(), {ssid: "Plant", standard: "802.11n"});
   s.exec("no wifi ssid");
   assert.deepEqual(wifi(), {standard: "802.11n"});
   s.exec("no wifi radio");

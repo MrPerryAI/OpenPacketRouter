@@ -39,7 +39,7 @@
     {"modes": ["config-if"], "kinds": ["switch"], "syntax": "switchport trunk allowed vlan VLANS", "args": {"VLANS": "vlan-list"}, "handler": "switchport.trunk-allowed",
      "help": {"trunk": "Settings for a trunk port", "allowed": "Which VLANs the trunk carries", "vlan": "VLAN list", "VLANS": "VLANs, like 10,20,30-35"}},
     {"modes": ["config-if"], "kinds": ["switch"], "syntax": "switchport trunk native vlan VLAN", "args": {"VLAN": "vlan-id"}, "handler": "switchport.trunk-native",
-     "help": {"native": "The VLAN sent untagged on this trunk", "VLAN": "VLAN number"}},
+     "help": {"native": "The VLAN sent untagged on this trunk; it must also be on the allowed list", "VLAN": "VLAN number"}},
     {"modes": ["config-if"], "kinds": ["switch"], "syntax": "no switchport access vlan", "handler": "switchport.no-access-vlan",
      "help": {"no": "Undo a setting", "switchport": "VLAN settings of this switch port", "access": "Put the port back in VLAN 1"}},
     {"modes": ["config-if"], "kinds": ["switch"], "syntax": "no switchport trunk native vlan", "handler": "switchport.no-trunk-native",

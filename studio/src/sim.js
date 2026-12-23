@@ -229,7 +229,7 @@ export function countAclHits(net) {
 /** The tables of an IP device (or of a layer 3 switch's routing side). */
 function ipTables(n) {
   const d = {
-    arp: [...n.arp].map(([ip, e]) => ({ip, mac: e.mac, iface: e.iface})),
+    arp: n.arpEntries().map(([ip, e]) => ({ip, mac: e.mac, iface: e.iface})),
     leases: n.dhcpLeases ? [...n.dhcpLeases].map(([mac, ip]) => ({mac, ip})) : [],
     ...(n.tunnels?.list().length ? {tunnels: n.tunnels.list().map(i => ({name: i.name, source: i.tunnel.cfg.source ?? "", destination: i.tunnel.cfg.destination ?? "", state: i.tunnel.up ? "up" : `down: ${i.tunnel.reason}`}))} : {}),
     ...(n.ipsec?.enabled ? {ipsec: n.ipsec.ipsecSas().map(f => ({iface: f.iface, peer: f.peer, traffic: `${f.localIdent} to ${f.remoteIdent}${f.proto === "ip" ? "" : ` (${f.proto})`}`, state: f.sas.length ? "up" : "no security association", encaps: f.encaps, decaps: f.decaps})),

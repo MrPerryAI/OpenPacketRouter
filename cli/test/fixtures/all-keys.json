@@ -136,6 +136,7 @@
    "nameServer": "10.0.10.30",
    "ethernet": {"e0": {"duplex": "half"}},
    "bandwidth": {"e0": 64},
+   "arpTimeout": {"e0": 600},
    "startupConfig": null,
    "management": {"domainName": "lab.test", "rsa": 2048, "sshVersion": 2, "noDomainLookup": true, "passwordEncryption": true, "banner": "Training | console", "enable": {"password": "practice"}, "console": {"login": "password", "password": "console-one", "execTimeout": 600, "loggingSynchronous": true}, "logging": {"console": 4, "buffered": {"size": 8192, "level": 5}, "timestamps": "datetime", "trap": 3, "hosts": ["10.0.0.9", "10.0.0.8"]}},
    "about": "edge router",
@@ -524,7 +525,7 @@
     "p2": {"mode": "trunk", "trunk": [30, 40], "nonegotiate": true},
     "p3": {"access": 30, "voice": 40},
     "p4": {"trunk": "all"},
-    "p5": {"trunk": "all", "strictAllowed": true, "native": 30}
+    "p5": {"trunk": "all", "native": 30}
    },
    "vlanDb": {
     "30": {"name": "data"},
@@ -606,6 +607,7 @@
    "hsrp": [{"iface": "vlan10", "group": 1, "ip": "10.10.0.254", "priority": 120}],
    "vrrp": [{"iface": "vlan10", "vrid": 2, "ip": "10.10.0.253"}],
    "bandwidth": {"vlan10": 50000},
+   "arpTimeout": {"vlan10": 900},
    "ifaces": {
     "vlan10": "10.10.0.1/24"
    }

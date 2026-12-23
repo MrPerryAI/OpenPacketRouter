@@ -3,6 +3,8 @@
 // steps: {"flush": true} forget every MAC table and ARP cache; {"wait": s}; {"ping": [src, dst], "settle": s};
 //        {"table": [switch, ...]} record each switch's learned entries as {"host:iface": port}; with "fresh": true only
 //        the unexpired entries of hosts (see the comment below);
+//        {"count": true} the frames on each cable since the last count; {"neigh": [host, ...]} each ARP entry as [owner of the MAC, state];
+//        {"swap": {"end": "H:eth0", "mac": M}} give the interface another MAC (a replaced network card);
 //        {"gcReset": true} write every switch's aging time again (the kernel then runs its MAC collector at once);
 //        {"link": {"end": "SW:port", "up": bool}}; {"tc": [switch, ...]} record the spanning tree's
 //        {"lacp": [switch, ...]} each channel member's carrier and LACP state bytes;
@@ -18,6 +20,7 @@ const args = process.argv.slice(2), macsOnly = args[0] === "--macs";
 const [specFile, stepsFile] = macsOnly ? args.slice(1) : args;
 const net = Network.fromSpec(JSON.parse(fs.readFileSync(specFile, "utf8")));
 if (process.env.OPR_JIFFY_HOLDS) net.jiffyHolds = +process.env.OPR_JIFFY_HOLDS;   // model Linux's round_jiffies on the STP hold timer (engine/src/stp.js, _holdTime); the validator aligns the kernel to whole seconds
+if (process.env.OPR_DELAY_FIRST_PROBE) net.delayFirstProbe = +process.env.OPR_DELAY_FIRST_PROBE;   // the same sysctl the kernel side was given (validate/tcn, validate/lacp)
 const out = [];
 const owner = new Map();   // MAC -> "node:iface"
 for (const n of net.nodes.values()) for (const i of Object.values(n.ifaces)) if (!i.channel) owner.set(i.mac, `${n.name}:${i.name}`);   // a channel's members share one MAC; the channel is not a cable
@@ -30,9 +33,13 @@ const times = new Map(), sent = new Map(), marks = {ping: new Map(), bpdus: new 
 const kindOf = f => f.type === "lacpdu" ? `lacp-${f.lacpdu.actor.state}-${f.lacpdu.partner.state}` : f.type !== "bpdu" ? "data" : f.bpdu.tcn ? "tcn" : "config" + (f.bpdu.tc ? "+tc" : "") + (f.bpdu.tca ? "+tca" : "");
 net.taps.add((node, ifname, frame) => { const p = node.ifaces[ifname].peer, k = `${node.name}:${ifname}>${p.node.name}:${p.name}`; if (!sent.has(k)) sent.set(k, []); sent.get(k).push(kindOf(frame)); if (kindOf(frame) !== "data") { if (!times.has(k)) times.set(k, []); times.get(k).push([+net.time.toFixed(2), kindOf(frame)]); } });
 const window = who => { const w = {}; for (const [k, v] of sent) { w[k] = v.slice(marks[who].get(k) || 0); marks[who].set(k, v.length); } return w; };
+let counted = new Map();
 for (const s of JSON.parse(fs.readFileSync(stepsFile, "utf8"))) {
   if (s.at !== undefined && s.at > net.time) net.run(s.at);
   if (s.flush) net.flushCaches();
+  else if (s.count) { net._start(); out.push({count: true, frames: net.diff(counted)}); counted = net.snapshot(); }
+  else if (s.neigh) out.push({neigh: s.neigh, entries: Object.fromEntries(s.neigh.map(h => [h, Object.fromEntries(net.node(h).arpEntries().map(([ip, e]) => [ip, [owner.get(e.mac) ?? e.mac, net.node(h).neighborState(ip)]]))]))});
+  else if (s.swap) { const [node, ifn] = s.swap.end.split(":"), d = net.node(node); d.ifaces[ifn].mac = s.swap.mac; d.flush(); owner.set(s.swap.mac, s.swap.end); }
   else if (s.gcReset) { net._start(); for (const n of net.nodes.values()) if (n.kind === "switch") n.setAgingTime(n.agingTime); }
   else if (s.link) net.setLink(s.link.end, !!s.link.up);
   else if (s.tc) {

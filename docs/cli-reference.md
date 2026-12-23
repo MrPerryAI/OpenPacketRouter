@@ -203,7 +203,7 @@ Access and trunk ports, spanning tree. Common industry syntax.
 | `no switchport voice vlan` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `voice`: Voice settings; `vlan`: Remove the voice VLAN. |
 | `switchport access vlan VLAN` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `access`: Settings for an access port; `vlan`: The VLAN this port belongs to. |
 | `switchport trunk allowed vlan VLANS` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `trunk`: Settings for a trunk port; `allowed`: Which VLANs the trunk carries; `vlan`: VLAN list. |
-| `switchport trunk native vlan VLAN` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `native`: The VLAN sent untagged on this trunk. |
+| `switchport trunk native vlan VLAN` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `native`: The VLAN sent untagged on this trunk; it must also be on the allowed list. |
 | `no switchport access vlan` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `access`: Put the port back in VLAN 1. |
 | `no switchport trunk native vlan` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `native`: Use the default native VLAN again. |
 | `no switchport mode` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `mode`: Forget this port's VLAN settings. |
@@ -789,6 +789,7 @@ Show commands. Use | json or filter output with | include, | exclude, | begin an
 | `show ip bgp neighbors` | user, privileged | routers | IPv4 status. With `bgp`: The BGP table: every path with next hop, local preference and AS path (* valid, > best). With `neighbors`: Each neighbor in detail: link type, state, timers, prefixes received and advertised. |
 | `show ip bgp summary` | user, privileged | routers | IPv4 status. With `bgp`: The BGP table: every path with next hop, local preference and AS path (* valid, > best). With `summary`: One line per neighbor: AS, session state, router ID, prefixes received. |
 | `show arp` | user, privileged | routers, hosts, servers, switches | IPv4 address to MAC address table |
+| `show ip arp` | user, privileged | routers, switches | IP information. With `arp`: IPv4 address to MAC address table, with the minutes since each address was last heard. |
 | `show access-lists` | user, privileged | routers, switches | Packet filters, their rules and where they are applied |
 | `show access-lists NAME` | user, privileged | routers, switches | Packet filters, their rules and where they are applied |
 | `show ip nat translations` | user, privileged | routers | Address translation. With `translations`: The fixed mappings and the flows being translated now. |
@@ -841,6 +842,7 @@ Commands that run something on the device now instead of reading or changing con
 | `clear access-list counters` | privileged | routers, switches | Empty a table or counter. With `access-list`: Packet filters; `counters`: Start the match counts of every rule at zero (show access-lists). |
 | `clear access-list counters NAME` | privileged | routers, switches | Empty a table or counter. With `access-list`: Packet filters; `counters`: Start the match counts of every rule at zero (show access-lists) |
 | `clear arp` | privileged | routers, hosts, servers, switches | Empty a table or counter. With `arp`: Forget every learned IPv4 / IPv6 neighbor address (they are learned again as traffic needs them). |
+| `clear arp-cache` | privileged | routers, switches | Empty a table or counter. With `arp-cache`: Forget every learned IPv4 / IPv6 neighbor address (they are learned again as traffic needs them). |
 | `clear mac address-table dynamic` | privileged | switches | Empty a table or counter. With `mac`: MAC addresses; `address-table`: The switch's table of which port each MAC address was seen on; `dynamic`: Every learned entry (they are learned again from the next frames). |
 | `clear counters` | privileged | routers, hosts, servers, switches | Empty a table or counter. With `counters`: Start the frame counts of this device's interfaces (show interfaces) from zero. |
 | `traceroute HOST` | user, privileged | routers, hosts, servers, switches | List the routers on the way to an address, one probe per hop |
@@ -1016,6 +1018,8 @@ What a port is made for and how it connects: the media of a port (copper, fiber,
 | `no mdix auto` | config | all devices | Undo a setting. With `mdix`: Whether this device's ports adapt to the cable; `auto`: Ports do not adapt: the cable must be the right type (the default). |
 | `bandwidth KBPS` | interface | routers, switches | The speed routing protocols assume for this interface when they work out a cost (it does not limit traffic) |
 | `no bandwidth` | interface | routers, switches | Undo a setting. With `bandwidth`: Use the interface's real speed again (1544 for a serial line). |
+| `arp timeout SECONDS` | interface | routers, switches | ARP settings. With `timeout`: How long an address learned on this interface is remembered without being heard again (default 14400, which is 4 hours). |
+| `no arp timeout` | interface | routers, switches | Undo a setting. With `arp`: ARP settings; `timeout`: Back to the default of 4 hours. |
 
 ### Classic
 
@@ -1320,8 +1324,8 @@ Enable DHCP snooping to learn bindings for Dynamic ARP Inspection and IP Source 
 | `ip verify source` | interface | switches | IP settings. With `verify`: Verify packets; `source`: IP source guard: only the addresses bound to this port by DHCP snooping may send IPv4 from it (Teaching model: follows documented behaviour, not compared with real equipment). |
 | `no ip verify source` | interface | switches | Undo a setting. With `ip`: IP settings; `verify`: Verify packets; `source`: Stop checking source addresses on this port. |
 | `show ip dhcp snooping binding` | user, privileged | switches | DHCP. With `snooping`: Whether DHCP snooping is on, which ports are trusted and what was dropped. With `binding`: The binding table: which MAC got which address on which port and VLAN, and for how long. |
-| `show ip arp inspection` | user, privileged | switches | IP information. With `arp`: ARP; `inspection`: Dynamic ARP inspection: the VLANs it covers and how many ARP packets were forwarded and dropped. |
-| `show ip arp inspection interfaces` | user, privileged | switches | IP information. With `arp`: ARP; `inspection`: Dynamic ARP inspection: the VLANs it covers and how many ARP packets were forwarded and dropped. With `interfaces`: Trust state and rate limit of each port. |
+| `show ip arp inspection` | user, privileged | switches | IP information. With `arp`: IPv4 address to MAC address table, with the minutes since each address was last heard. With `inspection`: Dynamic ARP inspection: the VLANs it covers and how many ARP packets were forwarded and dropped. |
+| `show ip arp inspection interfaces` | user, privileged | switches | IP information. With `arp`: IPv4 address to MAC address table, with the minutes since each address was last heard. With `inspection`: Dynamic ARP inspection: the VLANs it covers and how many ARP packets were forwarded and dropped. With `interfaces`: Trust state and rate limit of each port. |
 | `show ip verify source` | user, privileged | switches | IP information. With `verify`: Verification; `source`: IP source guard: what each guarded port permits. |
 | `arp access-list NAME` | config | switches | ARP settings. With `access-list`: A static ARP access list: which sender IP and MAC pairs dynamic ARP inspection lets through even with no DHCP binding (Teaching model: follows documented behaviour, not compared with real equipment). |
 | `no arp access-list NAME` | config | switches | Undo a setting. With `arp`: ARP settings; `access-list`: Delete a static ARP access list (no VLAN may still use it). |
@@ -2106,14 +2110,15 @@ Reply from 10.1.0.53: time 4 ms
 Reply from 10.1.0.53: time 4 ms
 ping 10.1.0.53: 5 sent, 5 answered (100% success)
 R1#show arp
-Address    MAC                Interface
-10.1.0.53  02:00:00:00:00:04  eth1
+Address    MAC                Interface  Age (min)
+10.1.0.53  02:00:00:00:00:04  eth1       0
 R1#show arp | json
 [
   {
     "ip": "10.1.0.53",
     "mac": "02:00:00:00:00:04",
-    "interface": "eth1"
+    "interface": "eth1",
+    "age": 1.012
   }
 ]
 R1#traceroute 10.1.0.53
@@ -2186,7 +2191,7 @@ VLAN  Name                Status  Access ports
 1005  trnet-default       active  -
 
 Trunk  Allowed VLANs  Native
-trunk  10,20          none
+trunk  10,20          1
 SW1#configure terminal
 Configuring from the terminal. Type end or press Ctrl-Z to finish.
 SW1(config)#interface p1
@@ -2203,7 +2208,7 @@ VLAN  Name                Status  Access ports
 1005  trnet-default       active  -
 
 Trunk  Allowed VLANs  Native
-trunk  10,20          none
+trunk  10,20          1
 SW1#show vlan brief | json
 {
   "vlans": [
@@ -2261,7 +2266,7 @@ SW1#show vlan brief | json
         10,
         20
       ],
-      "native": null
+      "native": 1
     }
   ]
 }

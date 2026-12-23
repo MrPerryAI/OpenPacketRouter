@@ -7,6 +7,7 @@ import {Network, ping} from "../src/index.js";
 
 const [specFile, stepsFile] = process.argv.slice(2);
 const net = Network.fromSpec(JSON.parse(fs.readFileSync(specFile, "utf8")));
+net.delayFirstProbe = 100000;   // as the kernel side pins delay_first_probe_time: the steps were not placed around ARP checks (validate/aging compares those)
 const owner = new Map();
 for (const n of net.nodes.values()) for (const i of Object.values(n.ifaces)) owner.set(i.mac, `${n.name}:${i.name}`);
 const out = [];
