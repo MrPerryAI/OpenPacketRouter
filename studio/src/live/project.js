@@ -143,7 +143,11 @@ export class Live {
     // not push everything else out. The counters count every one.
     if (f.ip?.udp?.payload?.traffic) {
       const key = `${node.name}/${ifname}`, second = Math.floor(this.net.time);
-      if ((this.streamSeen ||= new Map()).get(key) === second) return;
+      if ((this.streamSeen ||= new Map()).get(key) === second) {   // its notes say the same thing over and over too: the next listed frame gets each once
+        const said = new Set(), kept = this.net.trace.filter(e => { const line = `${e.node}|${e.event}|${e.detail}`; return !said.has(line) && said.add(line); });
+        this.net.trace.splice(0, this.net.trace.length, ...kept);
+        return;
+      }
       this.streamSeen.set(key, second);
     }
     const net = this.net, i = node.ifaces[ifname], peer = air ? air.peer : i.peer;

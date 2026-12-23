@@ -257,3 +257,11 @@ test("an exception in the simulation stops the run, is reported, and a restart b
   live.advance(5);
   assert.equal(live.failed, "boom");
 });
+
+test("a steady test stream does not pile its notes onto the next listed frame", () => {
+  const {spec} = lab("net-20-network-monitoring"), live = new Live({manual: true});
+  live.build(spec, []); for (let k = 0; k < 30; k++) live.advance(1);
+  const most = Math.max(...live.steps.map(s => s.notes.length));
+  assert.ok(live.steps.some(s => s.frame?.ip?.udp?.payload?.traffic), "the lab has a test stream");
+  assert.ok(most < 25, `a frame carries ${most} notes`);
+});

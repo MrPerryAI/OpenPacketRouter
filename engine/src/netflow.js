@@ -1,7 +1,7 @@
 // NetFlow version 9 (RFC 3954). A router with `ip flow ingress` or `egress` on an interface keeps one cache entry for each conversation it sees
 // (management.flow), and sends finished or long-running entries to the collector over UDP. A server with services.netflow adds them up.
 import {CAPTURE_EPOCH} from "./wire-bytes.js";
-import {frameBytes} from "./link.js";
+import {wireLength} from "./pcap.js";
 import {snmpPorts} from "./snmp.js";
 
 export const FLOW_PORT = 2055;
@@ -51,7 +51,7 @@ export function flowSee(node, inIf, outIf, p) {
     const protocol = PROTOCOLS[p.proto] ?? 255, key = `${direction}|${p.src}|${p.dst}|${protocol}|${sport}|${dport}|${inIf}`;
     let f = (node.flows ||= new Map()).get(key);
     if (!f) node.flows.set(key, f = {src: p.src, dst: p.dst, protocol, proto: protocol, sport, dport, inIf, outIf, direction, packets: 0, bytes: 0, firstAt: node.net.time, lastAt: node.net.time});
-    f.packets++; f.bytes += frameBytes({type: "ipv4", ip: p}) - 14; f.lastAt = node.net.time;
+    f.packets++; f.bytes += wireLength({type: "ipv4", ip: p}) - 14; f.lastAt = node.net.time;
     arm(node);
   }
 }
