@@ -50,9 +50,9 @@ test("pvst: BPDUs on the wire: tagged to the PVST multicast per VLAN, plain IEEE
 
 test("pvst meets a classic bridge: its native-VLAN tree follows the classic tree, per-VLAN BPDUs cross the classic bridge untouched", () => {
   const net = Network.fromSpec({version: 1, nodes: [
-    {name: "P1", kind: "switch", stp: {mode: "pvst", mac: "02:aa:00:00:00:02", vlans: {"20": {priority: 4096}}, ...T}, vlans: {p1: {trunk: [20], native: 1}}},
-    {name: "C", kind: "switch", stp: {mac: "02:aa:00:00:00:01", ...T}, vlans: {p1: {trunk: [20], native: 1}, p2: {trunk: [20], native: 1}}},
-    {name: "P2", kind: "switch", stp: {mode: "pvst", mac: "02:aa:00:00:00:03", ...T}, vlans: {p1: {trunk: [20], native: 1}}}],
+    {name: "P1", kind: "switch", stp: {mode: "pvst", mac: "02:aa:00:00:00:02", vlans: {"20": {priority: 4096}}, ...T}, vlans: {p1: {trunk: [1, 20], native: 1}}},
+    {name: "C", kind: "switch", stp: {mac: "02:aa:00:00:00:01", ...T}, vlans: {p1: {trunk: [1, 20], native: 1}, p2: {trunk: [1, 20], native: 1}}},
+    {name: "P2", kind: "switch", stp: {mode: "pvst", mac: "02:aa:00:00:00:03", ...T}, vlans: {p1: {trunk: [1, 20], native: 1}}}],
     links: [["P1:p1", "C:p1"], ["C:p2", "P2:p1"]]});
   net.run(40);
   assert.equal(net.node("C").stp.describe().root, "8000.02aa00000001", "the classic bridge is root of the single (native) tree");

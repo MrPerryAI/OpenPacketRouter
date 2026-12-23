@@ -6,6 +6,9 @@ import {loadDefs, freshBackend, prepare, applyConfig, answerLines} from "../../t
 import {runPracticeChecks} from "../src/checks.js";
 
 const defs = await loadDefs();
+/** Leaving out every line of every answer takes minutes, so the labs are shared among four test files that run side by side:
+ *  this one (part 0) and ccna-labs-practice-1 to -3.test.js, which set the part and load this file. */
+const PARTS = 4, part = globalThis.practicePart ?? 0;
 
 /** Numbered tasks with nothing to check: {lab: {task number: why}}. */
 const OBSERVE = "It only reads what the network is doing and leaves nothing behind.";
@@ -32,6 +35,8 @@ const NOT_CHECKABLE = {
   "net-14-server-logins": {5: "A sign-in and a look at the log: neither is kept in a configuration.", 6: TRAFFIC, 7: "The server is unplugged for one sign-in and plugged back.",
     8: "It ends with RADIUS in place of TACACS+ at login; the login check accepts either."},
   "net-25-plant-network": {1: OBSERVE, 4: OBSERVE},
+  "net-26-internet-connections": {1: OBSERVE, 2: OBSERVE, 6: TRAFFIC},
+  "net-27-wireless-survey": {1: OBSERVE, 2: TRAFFIC, 3: OBSERVE},
   "net-23-password-recovery": {1: OBSERVE, 2: "It interrupts a start; nothing is left behind.", 3: "The register and the empty start are undone by the later tasks."},
   "net-16-hub-and-switch": {2: OBSERVE, 3: "Two pings are sent at once and the counters are read.", 4: "The student may name the new switch anything; the reachability checks still hold.", 5: OBSERVE},
   "net-17-document-a-network": {2: PAPER, 3: DRAWN, 4: DRAWN},
@@ -90,11 +95,11 @@ const allDone = (def, answer) => {
   return runPracticeChecks(backend.exportSpec(), {layout: metres(def.layout)}).every(r => r.status === "done");
 };
 
-test("every lab has practice checks", () => {
+if (part === 0) test("every lab has practice checks", () => {
   assert.deepEqual(defs.filter(d => !d.practice?.length).map(d => d.id), []);
 });
 
-test("every numbered task has a check, or a stated reason why it cannot have one", () => {
+if (part === 0) test("every numbered task has a check, or a stated reason why it cannot have one", () => {
   const missing = [];
   for (const d of defs) d.tasks.forEach((_, i) => {
     const checked = (d.practice || []).some(c => c.task === i + 1), why = NOT_CHECKABLE[d.id]?.[i + 1];
@@ -105,7 +110,7 @@ test("every numbered task has a check, or a stated reason why it cannot have one
   for (const d of defs) for (const c of d.practice || []) assert.ok(c.task >= 1 && c.task <= d.tasks.length, `${d.id}: "${c.text}" names no task`);
 });
 
-for (const def of defs.filter(d => d.practice)) {
+for (const def of defs.filter(d => d.practice).filter((_, i) => i % PARTS === part)) {
   test(`${def.id}: leaving out any line of the answer is noticed`, () => {
     const unnoticed = [];
     for (const [device, text] of Object.entries(def.answer)) {

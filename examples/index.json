@@ -732,6 +732,32 @@
    "project": "net-25-plant-network/net-25-plant-network.opr"
   },
   {
+   "id": "net-26-internet-connections",
+   "name": "Connect a home and a branch to a provider",
+   "about": "Compare a DSL line and a cable line to the same server, and fix a home router that cannot sign in.",
+   "group": "NET: Internet connections",
+   "tasks": [
+    "wan-technologies"
+   ],
+   "spec": "net-26-internet-connections/spec.json",
+   "actions": "net-26-internet-connections/actions.json",
+   "readme": "net-26-internet-connections/README.md",
+   "project": "net-26-internet-connections/net-26-internet-connections.opr"
+  },
+  {
+   "id": "net-27-wireless-survey",
+   "name": "Survey a floor and fix a slow wireless client",
+   "about": "Read signal strength and speed on a floor with two access points, then choose channels and standards.",
+   "group": "NET: Wireless networks",
+   "tasks": [
+    "wireless-characteristics"
+   ],
+   "spec": "net-27-wireless-survey/spec.json",
+   "actions": "net-27-wireless-survey/actions.json",
+   "readme": "net-27-wireless-survey/README.md",
+   "project": "net-27-wireless-survey/net-27-wireless-survey.opr"
+  },
+  {
    "id": "net-28-clinic-wifi-faults",
    "name": "Fix the Wi-Fi in a vet clinic",
    "about": "Three laptops have stopped reaching the patient records. Find the wireless and wired causes and fix them.",

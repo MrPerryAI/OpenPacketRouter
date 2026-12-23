@@ -21,9 +21,16 @@
 //                 `encapsulation` (hdlc by default, or ppp). Otherwise the line protocol is down, with a reason.
 
 import {nodeModelPorts, autoMdixOf} from "./models.js";
+import {lineProblem} from "./wan-line.js";
 
-export const CABLES = ["auto", "straight", "crossover", "rollover", "fiber", "dac", "coax", "serial"];
-export const MEDIA = ["copper", "fiber", "serial", "coax"];
+export const CABLES = ["auto", "straight", "crossover", "rollover", "fiber", "dac", "coax", "serial", "catv", "phone", "cellular"];
+// catv: coaxial cable with F connectors, as cable television and cable internet use (the "coax" above is the old thin Ethernet with BNC).
+// phone: a telephone line with RJ-11. pon: the single-mode fiber of a provider's shared access network, with SC/APC (ITU-T G.984.2 allows SC).
+// cellular: the radio link between a cellular modem and a tower, drawn as a cable (a teaching model).
+export const MEDIA = ["copper", "fiber", "serial", "coax", "catv", "phone", "pon", "cellular"];
+const MEDIA_NAMES = {copper: "copper Ethernet (RJ-45)", fiber: "fiber", serial: "serial", coax: "thin coax (BNC)", catv: "coaxial (F connector)",
+  phone: "telephone line (RJ-11)", pon: "access fiber (SC)", cellular: "cellular radio"};
+const CABLE_NAMES = {catv: "a coaxial cable with F connectors", phone: "a telephone cable", cellular: "a cellular radio link"};
 export const CATEGORIES = ["cat5e", "cat6", "cat6a", "cat8"];
 export const FIBER_TYPES = ["om3", "om4", "os2"];
 export const CONNECTORS = ["lc", "sc", "st", "mpo"];
@@ -61,7 +68,7 @@ export const FIBER_SHAPE = {rate: 1e9, burst: 125000, limit: 1000000};
 export const SERIAL_QUEUE = 50000;
 export const CLOCK_RATE_RANGE = [1200, 100000000];
 
-const GROUP = {host: "end", server: "end", router: "end", switch: "network", hub: "network"};
+const GROUP = {host: "end", server: "end", router: "end", switch: "network", hub: "network", modem: "network", cloud: "network"};
 const LABEL = {straight: "straight-through", crossover: "crossover"};
 const isObj = x => x !== null && typeof x === "object" && !Array.isArray(x);
 
@@ -81,10 +88,11 @@ export const hasDetail = (opts = {}) => ["rollover", "dac", "coax"].includes(opt
 function detailErrors(opts, cable, media) {
   const errors = [], list = a => a.map(x => `"${x}"`).join(", ");
   const only = (key, ok, where) => { if (opts[key] !== undefined && !ok) errors.push(`${key} only applies to ${where}`); };
+  const fibre = media === "fiber" || media === "pon";
   only("category", media === "copper", "a twisted pair cable");
   only("shielded", media === "copper", "a twisted pair cable");
-  only("plenum", media !== "serial", "a network cable");
-  for (const key of ["fiber", "connector", "transceivers"]) only(key, media === "fiber" && cable !== "dac", "a fiber cable");
+  only("plenum", media !== "serial" && media !== "cellular", "a network cable");
+  for (const key of ["fiber", "connector", "transceivers"]) only(key, fibre && cable !== "dac", "a fiber cable");
   if (errors.length) return errors;
   for (const [key, values] of [["category", CATEGORIES], ["fiber", FIBER_TYPES], ["connector", CONNECTORS]])
     if (opts[key] !== undefined && !values.includes(opts[key])) errors.push(`${key} must be one of ${list(values)}`);
@@ -109,6 +117,11 @@ function reachOf(cable, media, opts) {
 function detailReason(a, b, cable, media, opts) {
   const pair = `${a.ref}–${b.ref}`, refs = [a.ref, b.ref], t = opts.transceivers || [null, null];
   if (cable === "rollover") return `${pair}: a rollover cable is for a console port (PC to router or switch); it cannot carry a network link`;
+  if (media === "pon") {
+    if (opts.connector && opts.connector !== "sc") return `${pair}: an ${opts.connector.toUpperCase()} connector does not fit these ports: access fiber ends in SC`;
+    if (opts.fiber && opts.fiber !== "os2") return `${pair}: access fiber is single-mode; ${NAMES[opts.fiber]} fiber does not work here`;
+    return null;
+  }
   if (opts.connector && opts.connector !== "lc")
     return `${pair}: an ${opts.connector.toUpperCase()} connector does not fit these ports, which take LC` + (opts.connector === "mpo" ? " (MPO is for 40 and 100 Gb/s fiber)" : "");
   if (media === "fiber" && cable !== "dac") {
@@ -139,6 +152,10 @@ function factsOf(cable, media, needs, opts) {
   if (cable === "dac") words.push("Twinax direct attach (DAC)");
   else if (media === "coax") words.push("Coax");
   else if (media === "serial") words.push("Serial");
+  else if (media === "catv") words.push("Coaxial cable");
+  else if (media === "phone") words.push("Telephone line");
+  else if (media === "cellular") words.push("Cellular radio link");
+  else if (media === "pon") words.push("Single-mode access fiber");
   else if (media === "fiber") words.push(opts.fiber ? `${MODE[opts.fiber][0].toUpperCase() + MODE[opts.fiber].slice(1)} fiber (${opts.fiber.toUpperCase()})` : "Fiber");
   else {
     words.push(`${opts.category ? NAMES[opts.category] + " t" : "T"}wisted pair`);
@@ -146,10 +163,38 @@ function factsOf(cable, media, needs, opts) {
   }
   if (opts.shielded) words.push("shielded");
   if (opts.plenum) words.push("plenum");
-  const connector = cable === "dac" ? "SFP" : media === "copper" ? "RJ-45" : media === "coax" ? "BNC" : media === "serial" ? "Serial" : (opts.connector || "lc").toUpperCase();
+  const connector = cable === "dac" ? "SFP" : media === "copper" ? "RJ-45" : media === "coax" ? "BNC" : media === "serial" ? "Serial"
+    : media === "catv" ? "F" : media === "phone" ? "RJ-11" : media === "cellular" ? "Antenna" : media === "pon" ? (opts.connector || "sc").toUpperCase() : (opts.connector || "lc").toUpperCase();
   const reach = cable === "rollover" ? null : reachOf(cable, media, opts);
   const best = reach?.find(([, m]) => opts.length === undefined || opts.length <= m)?.[0] ?? null;
   return {type: words.join(", "), connector, length: opts.length ?? null, best};
+}
+
+/**
+ * PPP authentication on a serial line (RFC 1334 PAP, RFC 1994 CHAP): why `asker` does not accept `other`, or null. The accounts are
+ * each router's `username` entries, used as IOS uses them: for CHAP both ends need the same password, filed under the other end's
+ * name; `ppp chap hostname` and `ppp chap password` stand in when a router signs in under another name or has no entry. Worked out
+ * from the two configurations, without the frames of the exchange (they are simulated for PPPoE only, pppoe.js).
+ */
+function pppProblem(asker, other) {
+  const settings = e => (isObj(e.node?.ppp) && e.node.ppp[e.ref.split(":")[1]]) || {};
+  const name = e => e.node?.hostname ?? e.node?.name;
+  const account = (e, user) => { const users = e.node?.management?.users; return users && Object.hasOwn(users, user) ? users[user] : undefined; };
+  const mine = settings(asker), theirs = settings(other), method = mine.authentication;
+  if (!method) return null;
+  const who = e => e.ref.split(":")[0];
+  const refused = why => `line protocol down: ${who(asker)} did not accept ${who(other)} (${method.toUpperCase()}): ${why}`;
+  const check = (user, sent) => {
+    const entry = account(asker, user);
+    if (!entry) return refused(`${who(asker)} has no "username ${user}" entry`);
+    if (entry.password === undefined) return refused(`"username ${user}" on ${who(asker)} has a secret; this needs a password`);
+    return entry.password === sent ? null : refused(`the password for "${user}" does not match`);
+  };
+  if (method === "pap") return theirs.pap ? check(theirs.pap.username, theirs.pap.password) : refused(`${who(other)} sends no PAP name and password`);
+  if ((theirs.chap?.hostname ?? name(other)) === name(asker)) return refused(`both ends are called "${name(asker)}": give each router its own hostname`);
+  const secret = account(other, name(asker))?.password ?? theirs.chap?.password;
+  if (secret === undefined) return refused(`${who(other)} has no password to answer with`);
+  return check(theirs.chap?.hostname ?? name(other), secret);
 }
 
 /** Which copper cable two kinds of device need. */
@@ -170,15 +215,21 @@ export function analyzeCable(a, b, opts = {}) {
   const ma = mediaOf(a.node, pa), mb = mediaOf(b.node, pb);
   if (!CABLES.includes(cable)) { out.errors.push(`cable "${cable}" is not one of ${CABLES.join(", ")}`); return out; }
   if (ma === "wireless" || mb === "wireless") { out.errors.push("A wireless interface cannot take a cable"); return out; }
-  const wants = {straight: "copper", crossover: "copper", rollover: "copper", fiber: "fiber", dac: "fiber", coax: "coax", serial: "serial"}[cable];
+  const wants = {straight: "copper", crossover: "copper", rollover: "copper", fiber: "fiber", dac: "fiber", coax: "coax", serial: "serial", catv: "catv", phone: "phone", cellular: "cellular"}[cable];
   if (wants) {
-    const what = cable === "dac" ? "a twinax (DAC) cable needs an SFP port" : `a ${cable} cable needs a ${wants} port`;
-    for (const [e, m] of [[a, ma], [b, mb]]) if (m !== wants)
-      out.errors.push(`${what}, but ${e.ref} is ${m}` + (wants === "copper" || cable === "dac" ? "" : ` (set "media": {"${e.ref.split(":")[1]}": "${wants}"} on ${e.ref.split(":")[0]})`));
+    const fits = m => m === wants || (cable === "fiber" && m === "pon");   // access fiber takes the same single-mode fiber
+    const what = cable === "dac" ? "a twinax (DAC) cable needs an SFP port" : CABLE_NAMES[cable] ? `${CABLE_NAMES[cable]} needs a ${MEDIA_NAMES[wants]} port` : `a ${cable} cable needs a ${wants} port`;
+    for (const [e, m] of [[a, ma], [b, mb]]) if (!fits(m))
+      out.errors.push(`${what}, but ${e.ref} is ${["catv", "phone", "pon", "cellular"].includes(m) || CABLE_NAMES[cable] ? MEDIA_NAMES[m] : m}` +
+        (["copper", "fiber", "coax", "serial"].includes(wants) && ["copper", "fiber", "coax", "serial"].includes(m) && wants !== "copper" && cable !== "dac" ? ` (set "media": {"${e.ref.split(":")[1]}": "${wants}"} on ${e.ref.split(":")[0]})` : ""));
     if (out.errors.length) return out;
-    out.media = wants;
+    out.media = ma;
   } else {
-    if (ma !== mb) { out.errors.push(`no cable fits ${a.ref} (${ma}) to ${b.ref} (${mb}): the ports use different media`); return out; }
+    if (ma !== mb) {
+      const names = ["catv", "phone", "pon", "cellular"];
+      out.errors.push(`no cable fits ${a.ref} (${names.includes(ma) || names.includes(mb) ? MEDIA_NAMES[ma] : ma}) to ${b.ref} (${names.includes(ma) || names.includes(mb) ? MEDIA_NAMES[mb] : mb}): the ports use different ${names.includes(ma) || names.includes(mb) ? "connectors" : "media"}`);
+      return out;
+    }
     out.media = ma;
   }
   if (opts.dce !== undefined && out.media !== "serial") out.errors.push(`dce only applies to a serial cable`);
@@ -192,6 +243,7 @@ export function analyzeCable(a, b, opts = {}) {
   }
 
   if (out.media !== "serial") out.reason ??= detailReason(a, b, cable, out.media, opts);
+  out.reason ??= lineProblem(a, b, opts);
   // Power over Ethernet (IEEE 802.3af, at, bt) needs twisted pair that could carry the link: not fiber or coax, not a rollover, not
   // a run over the channel length
   out.noPower = out.media !== "copper" || cable === "rollover" || opts.length > (REACH[opts.category] ?? REACH.cat5e).at(-1)[1];
@@ -208,6 +260,7 @@ export function analyzeCable(a, b, opts = {}) {
     if (!dce) out.reason = `line protocol down: no DCE end chosen for ${a.ref}–${b.ref} (set "dce" on the cable)`;
     else if (clockRate === null) out.reason = `line protocol down: no clock rate on the DCE end ${dce.ref}`;
     else if (enc(a) !== enc(b)) out.reason = `line protocol down: encapsulation mismatch (${a.ref} ${enc(a)}, ${b.ref} ${enc(b)})`;
+    else if (enc(a) === "ppp") out.reason = pppProblem(a, b) ?? pppProblem(b, a);
   }
   return out;
 }

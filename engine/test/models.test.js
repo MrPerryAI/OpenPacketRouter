@@ -16,7 +16,7 @@ const lan = (extra = {}) => ({
 const names = (net, n) => Object.keys(net.node(n).ifaces);
 
 test("the model table: every model has ports with standard names, in order", () => {
-  assert.deepEqual(modelNames().sort(), ["AP", "FW", "HUB", "HUB-100", "IOT-CAMERA", "IOT-HMI", "IOT-LAMP", "IOT-LOCK", "IOT-MOTION", "IOT-PLC", "IOT-TEMP", "IP-PHONE", "L3-24", "L3-24-PoE", "LAP", "LAPTOP", "PC", "R2", "R4", "REPEATER", "S24", "S24-PoE", "S8", "S8-PoE", "SERVER", "WLAPTOP", "WLC", "WPC"]);
+  assert.deepEqual(modelNames().sort(), ["AP", "CABLE-MODEM", "CELL-MODEM", "DSL-MODEM", "FW", "HUB", "HUB-100", "IOT-CAMERA", "IOT-HMI", "IOT-LAMP", "IOT-LOCK", "IOT-MOTION", "IOT-PLC", "IOT-TEMP", "IP-PHONE", "ISP", "L3-24", "L3-24-PoE", "LAP", "LAPTOP", "ONT", "PC", "R2", "R4", "REPEATER", "S24", "S24-PoE", "S8", "S8-PoE", "SERVER", "WLAPTOP", "WLC", "WPC"]);
   const s24 = modelPorts("S24");
   assert.equal(s24.length, 26);
   assert.deepEqual(s24.slice(0, 2).map(p => p.name), ["FastEthernet0/1", "FastEthernet0/2"]);

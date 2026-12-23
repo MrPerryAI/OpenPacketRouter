@@ -1,0 +1,35 @@
+{
+ "version": 1,
+ "name": "ARP entries age",
+ "about": "Two computers on one switch: what each one still believes about the other, and the frames that shows.",
+ "nodes": [
+  {
+   "name": "SW1",
+   "kind": "switch"
+  },
+  {
+   "name": "A",
+   "kind": "host",
+   "ifaces": {
+    "eth0": "10.0.0.1/24"
+   }
+  },
+  {
+   "name": "B",
+   "kind": "host",
+   "ifaces": {
+    "eth0": "10.0.0.2/24"
+   }
+  }
+ ],
+ "links": [
+  [
+   "A:eth0",
+   "SW1:p1"
+  ],
+  [
+   "B:eth0",
+   "SW1:p2"
+  ]
+ ]
+}

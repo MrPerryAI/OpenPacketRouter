@@ -1,0 +1,184 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Survey a floor and fix a slow wireless client",
+    "about": "Read signal strength and speed on a floor with two access points, then choose channels and standards.",
+    "nodes": [
+      {
+        "name": "SW",
+        "kind": "switch",
+        "model": "S24",
+        "hostname": "Switch",
+        "stp": {
+          "mode": "pvst"
+        },
+        "vlanDb": {}
+      },
+      {
+        "name": "SRV",
+        "kind": "server",
+        "model": "SERVER",
+        "ifaces": {
+          "GigabitEthernet0": "10.25.0.10/24"
+        }
+      },
+      {
+        "name": "AP-WEST",
+        "kind": "host",
+        "model": "AP",
+        "pos": [
+          40,
+          30
+        ],
+        "wlan": {
+          "ssid": "Floor",
+          "channel": 6,
+          "security": "open",
+          "standard": "802.11g"
+        }
+      },
+      {
+        "name": "AP-EAST",
+        "kind": "host",
+        "model": "AP",
+        "pos": [
+          110,
+          30
+        ],
+        "wlan": {
+          "ssid": "Floor",
+          "channel": 6,
+          "security": "open",
+          "standard": "802.11n"
+        }
+      },
+      {
+        "name": "LT-WEST",
+        "kind": "host",
+        "model": "WLAPTOP",
+        "pos": [
+          28,
+          42
+        ],
+        "wifi": {
+          "ssid": "Floor",
+          "standard": "802.11ax"
+        },
+        "ifaces": {
+          "Wlan0": "10.25.0.11/24"
+        }
+      },
+      {
+        "name": "LT-ROOM",
+        "kind": "host",
+        "model": "WLAPTOP",
+        "pos": [
+          128,
+          52
+        ],
+        "wifi": {
+          "ssid": "Floor",
+          "standard": "802.11ax"
+        },
+        "ifaces": {
+          "Wlan0": "10.25.0.12/24"
+        }
+      }
+    ],
+    "links": [
+      [
+        "SRV:GigabitEthernet0",
+        "SW:FastEthernet0/3"
+      ],
+      [
+        "AP-WEST:Ethernet0",
+        "SW:FastEthernet0/1"
+      ],
+      [
+        "AP-EAST:Ethernet0",
+        "SW:FastEthernet0/2"
+      ]
+    ],
+    "walls": [
+      {
+        "x": 122,
+        "y": 44,
+        "w": 28,
+        "h": 22,
+        "loss": 8
+      }
+    ],
+    "checks": [
+      {
+        "type": "wifi",
+        "task": 4,
+        "text": "AP-WEST has its channel to itself",
+        "device": "AP-WEST",
+        "alone": true,
+        "hint": "Pick a channel that does not overlap AP-EAST's."
+      },
+      {
+        "type": "wifi",
+        "task": 4,
+        "text": "AP-EAST has its channel to itself",
+        "device": "AP-EAST",
+        "alone": true,
+        "hint": "Pick a channel that does not overlap AP-WEST's."
+      },
+      {
+        "type": "wifi",
+        "task": 5,
+        "text": "LT-WEST is connected at 80 Mb/s or more",
+        "device": "LT-WEST",
+        "rate": 80,
+        "hint": "Move AP-WEST to a newer standard."
+      },
+      {
+        "type": "speed",
+        "task": 5,
+        "text": "LT-WEST downloads from the server at 70 Mb/s or more",
+        "from": "LT-WEST",
+        "to": "10.25.0.10",
+        "down": 70,
+        "hint": "Check AP-WEST's standard."
+      },
+      {
+        "type": "wifi",
+        "task": 6,
+        "text": "LT-ROOM still has a usable connection through the wall",
+        "device": "LT-ROOM",
+        "rate": 30,
+        "hint": "A newer standard helps, and 2.4 GHz passes through walls better than 5 GHz."
+      }
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "SW": {
+      "x": 300,
+      "y": 20
+    },
+    "SRV": {
+      "x": 420,
+      "y": 20
+    },
+    "AP-WEST": {
+      "x": 160,
+      "y": 120
+    },
+    "AP-EAST": {
+      "x": 440,
+      "y": 120
+    },
+    "LT-WEST": {
+      "x": 112,
+      "y": 168
+    },
+    "LT-ROOM": {
+      "x": 512,
+      "y": 208
+    }
+  }
+}

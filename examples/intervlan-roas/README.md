@@ -1,6 +1,6 @@
 # Router on a stick
 
-One router, one cable. R's single link to switch SW1 carries VLANs 10 and 20 tagged (an 802.1Q trunk). R has a *subinterface* for each VLAN, `eth0.10` (10.0.10.1/24) and `eth0.20` (10.0.20.1/24), and each is the default gateway for its VLAN. `eth0` itself is untagged and sits in the native VLAN 1 (host N, 10.0.1.0/24). SW1 and SW2 are joined by a trunk that also carries VLAN 30, but R has no subinterface for VLAN 30.
+One router, one cable. R's single link to switch SW1 carries VLANs 10 and 20 tagged (an 802.1Q trunk) and the native VLAN 1 untagged. R has a *subinterface* for each VLAN, `eth0.10` (10.0.10.1/24) and `eth0.20` (10.0.20.1/24), and each is the default gateway for its VLAN. `eth0` itself is untagged and sits in the native VLAN 1 (host N, 10.0.1.0/24). SW1 and SW2 are joined by a trunk that also carries VLAN 30, but R has no subinterface for VLAN 30.
 
 ```bash
 node engine/bin/openpacketrouter.mjs run examples/intervlan-roas/spec.json examples/intervlan-roas/actions.json --text

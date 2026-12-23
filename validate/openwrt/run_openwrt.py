@@ -68,6 +68,15 @@ def check(spec, node, secs):
             if not g: errs.append(f"{name}: no interface section")
             elif g.get("proto") != "dhcp" or "ipaddr" in g: errs.append(f"{name}: want proto dhcp, got {g.get('proto')} {g.get('ipaddr')}")
             continue
+        if c == "negotiated":                     # a PPPoE dialer: proto=pppoe on the port of its pool, with the account it signs in with
+            dial = (node.get("dialers") or {}).get(name) or {}
+            port = next((p for p, pool in (node.get("pppoeClient") or {}).items() if pool == dial.get("pool")), None)
+            chap, pap = dial.get("chap") or {}, dial.get("pap") or {}
+            want = ("pppoe", port, chap.get("hostname") or pap.get("username"), chap.get("password") or pap.get("password"), str(dial.get("mtu", 1492)))
+            s = secs.get(f"network.{name}") or {}
+            have = (s.get("proto"), s.get("device"), s.get("username"), s.get("password"), s.get("mtu"))
+            if want != have: errs.append(f"{name}: want pppoe {want}, have {have}")
+            continue
         try: ifc = ipaddress.ip_interface(c)
         except ValueError: errs.append(f"{name}: spec value {c!r} is neither CIDR nor dhcp"); continue
         if not g: errs.append(f"{name}: no interface section"); continue
@@ -88,17 +97,12 @@ def check(spec, node, secs):
         want = set()
         every = list(range(1, 4095))
         for p, c in node["vlans"].items():
-            trunk, native = c.get("trunk"), c.get("native")
-            # a trunk with no allowed list (mode trunk without one, or "all") carries every VLAN, with native VLAN 1 unless set
-            if trunk == "all" or (c.get("mode") == "trunk" and trunk is None) or (isinstance(trunk, list) and len(trunk) == len(every)):
-                if native is None: native = 1
-                want.update((v, p, "t") for v in every if v != native)
-                want.add((native, p, "u*"))
-                continue
-            if c.get("access") is not None: want.add((c["access"], p, "u*"))
-            for v in (trunk if isinstance(trunk, list) else []):
-                if v != native: want.add((v, p, "t"))
-            if native is not None: want.add((native, p, "u*"))
+            trunk, native = c.get("trunk"), c.get("native", 1)
+            # a trunk with no allowed list (mode trunk without one, or "all") carries every VLAN
+            if trunk == "all" or (c.get("mode") == "trunk" and trunk is None): trunk = every
+            elif c.get("access") is not None: want.add((c["access"], p, "u*"))
+            # the native VLAN (1 unless set) is untagged, and only if it is allowed
+            for v in (trunk if isinstance(trunk, list) else []): want.add((v, p, "u*" if v == native else "t"))
         have = set()
         for v in secs.values():
             if v.get("_type") == "bridge-vlan":
@@ -150,8 +154,13 @@ def check(spec, node, secs):
     routes = [(v.get("target"), v.get("netmask"), v.get("gateway")) for v in secs.values() if v.get("_type") == "route"]
     wanted = list(node.get("routes") or [])
     if node.get("gw"): wanted.append(["0.0.0.0/0", node["gw"]])      # the default gateway is rendered as a 0.0.0.0/0 route
+    by_port = [(v.get("target"), v.get("netmask"), v.get("interface")) for v in secs.values() if v.get("_type") == "route"]
     for prefix, nh in wanted:
         n = ipaddress.ip_network(prefix)
+        if not re.match(r"[0-9.]+$", nh):   # a route out of an interface, with no gateway
+            want = (str(n.network_address), str(n.netmask), re.sub(r"[^A-Za-z0-9_]", "_", nh))
+            if want not in by_port: errs.append(f"route {prefix} out {nh} missing (have {by_port})")
+            continue
         if (str(n.network_address), str(n.netmask), nh) not in routes:
             errs.append(f"route {prefix} via {nh} missing (have {routes})")
     return errs

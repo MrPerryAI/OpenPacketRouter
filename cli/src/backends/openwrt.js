@@ -1,9 +1,10 @@
 // OpenWrt backend (renderer stub): interface addresses (IPv4 and IPv6) and static routes (IPv4 and IPv6) as UCI batch commands (`uci batch`).
-// Switch VLANs (bridge-vlan sections) DHCP pools (dhcp sections) and NAT (firewall zones and redirects) are rendered; the rest follows with their working proof (docs/cli-design.md).
+// Switch VLANs (bridge-vlan sections) DHCP pools (dhcp sections) and NAT (firewall zones and redirects) are rendered; a PPPoE dialer is rendered as a pppoe interface. The rest follows with their working proof (docs/cli-design.md).
 
 import {isIp} from "../types.js";
 import * as M from "../model.js";
 import {configLines} from "../render.js";
+import {DIALER, PPPOE_CLIENT} from "../wan.js";
 
 const mask = p => { const n = p === 0 ? 0 : (0xffffffff << (32 - p)) >>> 0; return [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join("."); };
 const sec = p => p.replace(/[^A-Za-z0-9_]/g, "_");
@@ -12,6 +13,16 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
   const out = [];
   for (const p of ports) {
     const ifc = M.iface(model, p, false); if (!ifc) continue;
+    // A dialer is OpenWrt's PPPoE interface, on the port that dials through its pool.
+    const dial = ifc[DIALER];
+    if (dial && ifc["openpacketrouter:negotiated"]) {
+      const port = ports.find(x => dial.pool !== undefined && M.iface(model, x, false)?.[PPPOE_CLIENT] === dial.pool);
+      const user = dial.chap ? dial.chap.hostname ?? model.system?.config?.hostname : dial.pap?.username, password = dial.chap?.password ?? dial.pap?.password;
+      out.push(`set network.${sec(p)}=interface`, ...(port ? [`set network.${sec(p)}.device='${port}'`] : []), `set network.${sec(p)}.proto='pppoe'`,
+        ...(user ? [`set network.${sec(p)}.username='${user}'`] : []), ...(password ? [`set network.${sec(p)}.password='${password}'`] : []), `set network.${sec(p)}.mtu='${dial.mtu ?? 1492}'`);
+      if (ifc.config.enabled === false) out.push(`set network.${sec(p)}.disabled='1'`);
+      continue;
+    }
     const a = M.addressesOf(ifc)[0], dhcp = M.dhcpClientOf(ifc), a6 = M.addressesOf6(ifc);
     const auto6 = M.autoconfig6(ifc);
     if (!a && !dhcp && !a6.length && !auto6) continue;
@@ -42,9 +53,9 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
       if (!c["interface-mode"] || c["interface-mode"] === "ACCESS" || c["interface-mode"].startsWith("DYNAMIC")) (byVlan[c["access-vlan"] ?? 1] ||= []).push(`${p}:u*`);   // (no DTP in OpenWrt: a dynamic port is the access port it is when nothing negotiates)
       else {
         const allowed = c["trunk-vlans"] ?? Array.from({length: 4094}, (_, i) => i + 1);   // OpenWrt has no VLAN ranges: one section each
-        const native = c["native-vlan"] ?? (allowed.length === 4094 ? 1 : undefined);   // a trunk that carries every VLAN has native VLAN 1
+        const native = c["native-vlan"] ?? 1;
         for (const v of allowed) if (v !== native) (byVlan[v] ||= []).push(`${p}:t`);
-        if (native !== undefined && (!c["strict-allowed"] || allowed.includes(native))) (byVlan[native] ||= []).push(`${p}:u*`);
+        if (allowed.includes(native)) (byVlan[native] ||= []).push(`${p}:u*`);   // the native VLAN is untagged, and only if it is allowed
       }
     }
     for (const [v, members] of Object.entries(byVlan)) out.push(`set network.bvlan${v}=bridge-vlan`, `set network.bvlan${v}.device='br0'`, `set network.bvlan${v}.vlan='${v}'`, ...members.map(m => `add_list network.bvlan${v}.ports='${m}'`));
@@ -137,7 +148,17 @@ export const CABLE_SKIPPED = [
   [/^(clock rate|encapsulation)\b/, "serial line settings (clock rate, HDLC/PPP encapsulation)", "Linux has no HDLC serial line here; teaching model"],
   [/^mdix\b/, "auto-MDIX", "teaching model: a Linux link is always plugged in the right way"],
 ];
+/** The configuration without a dialer's `encapsulation ppp`: that is part of its PPPoE settings, not a serial line. */
+function portLines(model, opts) {
+  let dialer = false;
+  return configLines(model, opts).join("\n").split("\n").filter(line => {
+    if (/^\S/.test(line)) dialer = /^interface Dialer/i.test(line);
+    return !(dialer && line.trim() === "encapsulation ppp");
+  });
+}
 const SKIPPED = [
+  [/^pppoe-server\b/, "the PPPoE server"],
+  [/^ppp authentication (?:chap|pap)$/, "authentication on serial PPP lines"],
   [/^ip nat inside source list \S+ pool\b/, "NAT to a pool of addresses", "render it with --render linux"],
   [/^ip nat inside source list \S+ interface\b/, "ACL-selected NAT overload", "render it with --render linux"],
   [/^no ip routing$/, "disabled IPv4 forwarding between SVIs"],
@@ -169,7 +190,7 @@ const SKIPPED = [
 
 export function uciNotRendered(model, opts) {
   const found = new Map();
-  for (const raw of configLines(model, opts)) {
+  for (const raw of portLines(model, opts)) {
     const line = raw.trim();
     for (const [re, what, via] of SKIPPED) if (re.test(line) && !(what === "ACL-selected NAT overload" && natNetworks(model)) && !found.has(what)) found.set(what, via);
   }
@@ -185,6 +206,6 @@ export function linuxNotRendered(model, opts) {
 /** Only the cable settings, for the Linux and FRR renderers (which have no other list of skipped parts yet). */
 export function cableNotRendered(model, opts) {
   const found = new Map();
-  for (const raw of configLines(model, opts)) { const line = raw.trim(); for (const [re, what, via] of CABLE_SKIPPED) if (re.test(line) && !found.has(what)) found.set(what, via); }
+  for (const raw of portLines(model, opts)) { const line = raw.trim(); for (const [re, what, via] of CABLE_SKIPPED) if (re.test(line) && !found.has(what)) found.set(what, via); }
   return [...found].map(([what, via]) => ({what, via}));
 }

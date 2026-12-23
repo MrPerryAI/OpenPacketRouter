@@ -44,7 +44,9 @@ function cliEngineModules() {
       if (path.resolve(id.split("?")[0]) !== file) return null;
       const modules = {addr: "addr", addr6: "addr6", spec: "spec", yaml: "yaml", models: "models",
         management: "management", dhcp: "dhcp", logbus: "logbus", clock: "clock", cdp: "cdp",
-        pdu: "pdu", acl: "acl", files: "files", tftp: "tftp", apps: "apps", ftp: "ftp", mail: "mail", deviceClock: "device-clock", poe: "poe", dtp: "dtp", aaaConfig: "aaa-config", duplex: "duplex", socketsMod: "sockets", gre: "gre", ipsec: "ipsec", cable: "cable", hostwall: "hostwall", netmgmt: "netmgmt", snmp: "snmp", pcap: "pcap", dnsrecords: "dnsrecords", things: "things"};
+        pdu: "pdu", acl: "acl", files: "files", tftp: "tftp", apps: "apps", ftp: "ftp", mail: "mail", deviceClock: "device-clock", poe: "poe", dtp: "dtp", aaaConfig: "aaa-config", duplex: "duplex", socketsMod: "sockets", gre: "gre", ipsec: "ipsec", cable: "cable", hostwall: "hostwall", netmgmt: "netmgmt", snmp: "snmp", pcap: "pcap", dnsrecords: "dnsrecords",
+        speed: "speedtest",
+        radio: "radio", things: "things"};
       return Object.entries(modules).map(([name, source]) =>
         `export * as ${name} from ${JSON.stringify(path.join(repo, "engine/src", source + ".js"))};`).join("\n");
     },

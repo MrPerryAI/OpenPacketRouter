@@ -22,7 +22,7 @@ import {management} from "./management.js";
 import {copyRequest, copyQuestion, answerCopy} from "./file-operations.js";
 import {markBoot} from "./inventory.js";
 import {monitorExec, monitorHelp, monitorPrompt} from "./bootloader.js";
-import {management as wire, aaaConfig} from "./engine-modules.js";
+import {management as wire, aaaConfig, speed} from "./engine-modules.js";
 import {TYPES, parseRange} from "./types.js";
 import {models, logbus as logmod} from "./engine-modules.js";
 import {iotTools} from "./iot.js";
@@ -32,6 +32,8 @@ const abbrOf = (w, full, min) => w.length >= min && full.startsWith(w.toLowerCas
 const joinRange = words => words.length > 3 && abbrOf(words[0], "interface", 2) && abbrOf(words[1], "range", 1) ? [words[0], words[1], words.slice(2).join("")] : words;
 /** An interface name typed with a space (`interface port-channel 1`, `int fa 0/1`, `show interfaces g 0/0`) is one word. `interface vlan 1` has its own command. */
 const joinName = words => {
+  const dial = words.findIndex((w, i) => w.toLowerCase() === "dialer" && /^\d+$/.test(words[i + 1] ?? ""));   // "ip route ... dialer 1" names Dialer1
+  if (dial >= 0 && words[dial - 1]?.toLowerCase() !== "interface") words = [...words.slice(0, dial), words[dial] + words[dial + 1], ...words.slice(dial + 2)];
   const at = words.findIndex((w, i) => (abbrOf(w, "interfaces", 3) || w.toLowerCase() === "passive-interface") && /^[a-z][a-z-]*$/i.test(words[i + 1] ?? "") && /^\d+([/.]\d+)*$/.test(words[i + 2] ?? ""));
   return at < 0 || (at === 0 && abbrOf(words[1], "vlan", 1)) ? words : [...words.slice(0, at + 1), words[at + 1] + words[at + 2], ...words.slice(at + 3)];
 };
@@ -125,7 +127,7 @@ const tableFor = defs => { if (!compiled.has(defs)) compiled.set(defs, compile(d
 const registries = new WeakMap();
 
 export function createSession(backend, device, {definitions = DEFINITIONS, mode = "user", authenticate = mode === "user", interactive = false, configurationFile = false, console = false} = {}) {
-  if (backend.kind?.(device) === "hub") throw new Error(`${device} is a hub: it has no console and nothing to configure`);
+  if (models.isPlainBox(backend.kind?.(device))) throw new Error(`${device} is ${{hub: "a hub", modem: "a modem", cloud: "the provider's network"}[backend.kind(device)]}: it has no console and nothing to configure`);
   const table = tableFor(definitions), now = backend.now || Date.now;
   if (!registries.has(backend)) registries.set(backend, new Set());
   const registry = registries.get(backend);
@@ -301,7 +303,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   const cmdsFor = m => available(table, m, kind(), services(backend.getConfig(s.device)).hardware?.model);
   const ambiguous = (r, words) => '% Ambiguous command at "' + words[r.at] + '" (' + r.options.join(", ") + ')';
   const invalid = (raw, at, reason = "unrecognized word") => {
-    const unsupported = /^(?:no +|show +)?(vtp|spanning-tree +(?:mode +)?mst|ppp +(?:authentication|pap|chap)|qos|mls +qos|policy-map|class-map|service-policy)\b/i.exec(raw.trim());
+    const unsupported = /^(?:no +|show +)?(vtp|spanning-tree +(?:mode +)?mst|qos|mls +qos|policy-map|class-map|service-policy)\b/i.exec(raw.trim());
     if (unsupported) reason = unsupported[1]+" is not supported in this simulator";
     const token = [...raw.matchAll(/\S+/g)][at];
     return " ".repeat(prompt().length + (token?.index ?? raw.length)) + "^\n% Invalid input: " + reason;
@@ -581,6 +583,11 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       const answered = results.filter(r => r.ok).length;
       const text = `${named}${results.map(line).join("\n")}\n${summary(results.length, answered)}`;
       return {out: text, changed: "actions", json: results.length === 1 ? results[0] : {ok: answered === results.length, sent: results.length, answered, results}};
+    },
+    "tools.speedtest": ([address]) => {
+      let r; try { r = backend.run ? backend.run(s.device, {do: "speedtest", dst: address}) : null; } catch (e) { return {out: `% ${e.message}`}; }
+      if (!r) return {out: "% speedtest is not available in this session."};
+      return {out: speed.speedText(r, address), changed: "actions", json: r};
     },
     "tools.traceroute": ([ip]) => {
       // a hop is a router that answered "time exceeded" (a normal hop), the destination, or something that refused or could not forward: say which

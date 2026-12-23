@@ -25,5 +25,6 @@ CASES = [("lacp", "lacp.steps"), ("static", "static.steps")]
 
 if __name__ == "__main__":
     A.WATCH = []
+    A.PIN_PROBE = 100000
     if sys.argv[1:] == ["--inner"]: A.inner(HERE, CASES)
     else: sys.exit(A.main(HERE, CASES, __file__))

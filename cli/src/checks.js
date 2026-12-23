@@ -56,12 +56,15 @@ export const CHECK_KINDS = {
   register: {label: "Router starts with its saved configuration", fields: [device()]},
   cable: {label: "Cable between two devices", fields: [device(), device("peer", "Other device"),
     number("length", "Length of the run in metres, at least", 0.1, 100000, {optional: true, decimal: true}),
-    choice("media", "Made of", ["", "twisted pair", "fiber", "twinax", "coax"], {optional: true}),
+    choice("media", "Made of", ["", "twisted pair", "fiber", "twinax", "coax", "coaxial TV", "telephone"], {optional: true}),
     choice("category", "Category", ["", ...cableMod.CATEGORIES], {optional: true, format: cableLabel}),
     choice("fiber", "Fiber type", ["", ...cableMod.FIBER_TYPES], {optional: true, format: cableLabel}),
-    choice("connector", "Connector", ["", "RJ-45", "LC", "SFP", "BNC"], {optional: true}),
+    choice("connector", "Connector", ["", "RJ-45", "LC", "SFP", "BNC", "F", "RJ-11", "SC"], {optional: true}),
     {key: "named", label: "Its category or fiber type must be given", type: "flag"},
     {key: "modules", label: "A fiber transceiver must be given at both ends", type: "flag"}]},
+  speed: {label: "Download speed", fields: [device("from", "From"), toField, number("down", "At least this many Mb/s", 1, 10000)]},
+  wifi: {label: "Wireless connection", fields: [device("device", "Client or access point"), number("rate", "At least this many Mb/s", 1, 10000, {optional: true}),
+    {key: "alone", label: "Its access point shares its channel with no other", type: "flag"}]},
 };
 
 /** A device was renamed: every field of `check` that names it takes the new name. Changes the check in place. */
@@ -91,7 +94,7 @@ const resolvePort = (spec, name, word) => {
   const vlan = nodeOf(spec, name)?.kind === "switch" && /^vlan ?(\d{1,4})$/i.exec(String(word).trim());   // a VLAN interface is there once someone creates it
   return vlan && +vlan[1] >= 1 && +vlan[1] <= 4094 ? `vlan${+vlan[1]}` : models.resolvePortName(portNames(spec, name), word);
 };
-const hasIp = n => !["switch", "hub"].includes(n.kind) || Object.keys(n.ifaces || {}).length || Object.keys(n.ifaces6 || {}).length;
+const hasIp = n => !["switch", "hub", "modem", "cloud"].includes(n.kind) || Object.keys(n.ifaces || {}).length || Object.keys(n.ifaces6 || {}).length;
 const vlanList = value => {
   const parts = String(value).split(",").map(x => x.trim());
   return parts.length <= 64 && parts.every(x => /^\d{1,4}$/.test(x) && +x >= 1 && +x <= 4094) ? parts.map(Number) : null;
@@ -116,7 +119,7 @@ export function checkProblem(check, spec) {
     if (f.type === "device" && !nodeOf(spec, value)) return `There is no device called ${value} in this network.`;
   }
   if (check.type === "cable") {
-    const connectorMedia = {"RJ-45": "twisted pair", LC: "fiber", SFP: "twinax", BNC: "coax"}[check.connector];
+    const connectorMedia = {"RJ-45": "twisted pair", LC: "fiber", SFP: "twinax", BNC: "coax", F: "coaxial TV", "RJ-11": "telephone"}[check.connector];
     if (connectorMedia && check.media && check.media !== connectorMedia)
       return `Choose a connector that fits a ${check.media} cable.`;
     const media = check.media || connectorMedia;
@@ -278,6 +281,25 @@ const TESTS = {
     if (positive && !r.ok && /name server|unknown host/.test(r.error)) return `${k.from} could not look up ${t.to}.`;
     if (positive) return r.ok ? "" : `No reply from ${t.to}${because(r)}.`;
     return r.ok ? `${t.shown} replied.` : blockedBy(c, k, t, (o, dst) => pings(o.net, k.from, dst).ok, r);
+  },
+  speed(c, k) {
+    const t = target(c, k);
+    if (t.seen) return t.seen;
+    const why = noAddress(c, k.from);
+    if (why) return why;
+    pings(c.net, k.from, t.to);   // addresses are resolved before the clock starts
+    const r = act(c.net, {do: "speedtest", src: k.from, dst: t.to});
+    if (!r.ok) return `The speed test from ${k.from} to ${t.shown} failed: ${r.error}.`;
+    return r.down.mbps >= +k.down ? "" : `${k.from} downloads from ${t.shown} at ${r.down.mbps} Mb/s; it needs at least ${+k.down} Mb/s.`;
+  },
+  wifi(c, k) {
+    const radio = c.net.wireless, ap = radio.aps().find(a => a.node === k.device);
+    const station = ap ? null : radio.stations().find(s => s.node === k.device);
+    if (!ap && station?.state !== "associated") return `${k.device} is not connected to a wireless network.`;
+    if (!blank(k.rate) && !ap && !(station.rate >= +k.rate)) return station.rate === undefined ? `${k.device}'s network names no 802.11 standard, so it has no speed to compare.`
+      : `${k.device} is connected at ${station.rate} Mb/s; it needs at least ${+k.rate} Mb/s.`;
+    const its = ap ?? radio.aps().find(a => a.node === station.ap);
+    return k.alone && its?.sharesAirWith?.length ? `${its.node} shares its channel with ${its.sharesAirWith.join(", ")}.` : "";
   },
   call(c, k) {
     const status = name => c.net.node(name).phoneStatus(), names = [k.from, k.to];
@@ -508,7 +530,7 @@ function cableProblem(c, k, l, status, between) {
   const o = isObj(l[3]) ? l[3] : {}, the = `The cable ${between}`, set = "Set it under Type and length on the cable.";
   const [a, b] = l.slice(0, 2).map(ref => ({ref, node: nodeOf(c.spec, ref.slice(0, ref.indexOf(":")))}));
   const info = cableMod.analyzeCable(a, b, o), want = key => !blank(k[key]);
-  const made = o.cable === "dac" ? "twinax" : {copper: "twisted pair", fiber: "fiber", coax: "coax"}[info.media] ?? info.media;
+  const made = o.cable === "dac" ? "twinax" : {copper: "twisted pair", fiber: "fiber", coax: "coax", catv: "coaxial TV", phone: "telephone", pon: "fiber"}[info.media] ?? info.media;
   if (want("media") && made !== k.media) return `${the} is ${made}, not ${k.media}.`;
   if (want("length") && o.length === undefined) return `${the} has no length yet. ${set}`;
   if (want("length") && o.length < +k.length) return `${the} is set to ${o.length} m, and this run is ${+k.length} m.`;

@@ -99,6 +99,8 @@ These labs are also listed by task in [task-coverage.md](task-coverage.md).
 | [Recover a router whose passwords are lost](net-23-password-recovery.md) | Password recovery |
 | [Build a small IoT network with a rule](net-24-iot.md) | IoT and industrial devices |
 | [Protect a PLC from the office network](net-25-plant-network.md) | IoT and industrial devices |
+| [Connect a home and a branch to a provider](net-26-internet-connections.md) | Internet connections |
+| [Survey a floor and fix a slow wireless client](net-27-wireless-survey.md) | Wireless networks |
 | [Fix the Wi-Fi in a vet clinic](net-28-clinic-wifi-faults.md) | Wireless faults |
 | [Check an office network against its records](net-29-check-the-records.md) | Network documentation |
 | [Get a restaurant's phones working](net-30-phone-faults.md) | Voice over IP faults |

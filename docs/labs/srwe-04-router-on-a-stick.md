@@ -73,10 +73,10 @@ Port   Vlans allowed on trunk
 Gi0/1  10,20
 
 Port   Vlans allowed and active in the VLAN database
-Gi0/1  1,10,20
+Gi0/1  10,20
 
 Port   Vlans in spanning tree forwarding state
-Gi0/1  1,10,20
+Gi0/1  10,20
 ```
 
 ```console

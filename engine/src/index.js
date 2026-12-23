@@ -1,6 +1,10 @@
 export {stormAnalysis, stormEdges, stormRates, STORM_DEFAULTS} from "./storm.js";
 export {Network, Switch, IpNode} from "./network.js";
 export {ping, traceroute, udpRequest, dns, resolve, syslogSend, syslogText, ntpQuery} from "./apps.js";
+export {STANDARDS, ALL_WIDTHS, bandOf, bandsOf, widthsOf, commonStandard, signalDbm, rateFor, wallLoss, spectrum, overlaps, DEFAULT_WALL_LOSS} from "./radio.js";
+export {speedTest, speedText} from "./speedtest.js";
+export {modemStatus} from "./wan.js";
+export {MODEM_TYPES, ADSL_REACH, adslDown, modemRates} from "./wan-line.js";
 export {TokenBucket, shape, queueStats, frameBytes, parseRate} from "./link.js";
 export * from "./addr.js";
 export * from "./spec.js";

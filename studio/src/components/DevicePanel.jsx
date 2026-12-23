@@ -1,3 +1,5 @@
+import {isPlainBox} from "../../../engine/src/models.js";
+import ModemPanel from "./ModemPanel.jsx";
 // The device panel: every table a device has, at the current frame (or at rest). Tables are plain data -> <Table>.
 import {switchPower, useStore, currentState, portState, openDeviceWindow, openConsole} from "../store.js";
 import {apJoinState, stationLabel, securityLabel} from "../wireless.js";
@@ -129,6 +131,17 @@ function FeaturePanels({n, d}) {
   </>;
 }
 
+/** A modem, and the provider's network: no tables and no console. */
+function LinePanel({S, n}) {
+  const rows = S.spec.links.flatMap(l => [[l[0], l[1]], [l[1], l[0]]]).filter(([end]) => end.startsWith(n.name + ":")).map(([end, peer]) => [end.slice(n.name.length + 1), peer]);
+  return <>
+    <When>{n.kind === "modem" ? "A modem carries frames between your Ethernet port and the provider's line. It has no address and no console."
+      : "The provider's access network. Customers connect to the ports for their kind of line, and Uplink1 goes to the provider's router."}</When>
+    {n.kind === "modem" && <ModemPanel key={n.name} n={n} />}
+    <Section title="Ports" head={["port", "plugged into"]} rows={rows} />
+  </>;
+}
+
 /** A hub has no tables: say what it does and list what is plugged in. */
 function HubPanel({S, n}) {
   const rows = S.spec.links.flatMap(l => [[l[0], l[1]], [l[1], l[0]]]).filter(([end]) => end.startsWith(n.name + ":")).map(([end, peer]) => [end.slice(n.name.length + 1), peer]);
@@ -189,8 +202,9 @@ export default function DevicePanel() {
     {d.unpowered && !n.powerOff && !n.bootMonitor && <p className="hint">No power. Connect it to a port that supplies power, or plug in its own supply in its Physical tab.</p>}
     {d.counters && <PortCounters counters={d.counters} />}
     {n.kind === "hub" && <HubPanel S={S} n={n} />}
+    {(n.kind === "modem" || n.kind === "cloud") && <LinePanel S={S} n={n} />}
     {n.kind === "switch" && <SwitchPanel S={S} n={n} d={d} />}
-    {n.kind !== "hub" && (n.kind !== "switch" || d.ifaces?.length > 0) && <>
+    {!isPlainBox(n.kind) && (n.kind !== "switch" || d.ifaces?.length > 0) && <>
       <Section title="Interfaces" head={["iface", "address", "MAC"]} rows={(d.ifaces || []).map(i => [i.native ? i.name+" (native)" : i.name, i.ip, i.mac])} />
       {d.tunnels && <Section title="Tunnels" head={["iface", "source", "destination", "line protocol"]} rows={d.tunnels.map(t => [t.name, t.source, t.destination, t.state])} />}
       {d.ike?.length > 0 && <Section title="IKE" head={["peer", "version", "state"]} rows={d.ike.map(x => [x.peer, x.version, x.state])} />}
@@ -201,6 +215,6 @@ export default function DevicePanel() {
     </>}
     <FeaturePanels n={n} d={d} />
     <EditForm n={n} spec={S.spec} />
-    {n.kind !== "hub" && <button className="open-console" data-console={n.name} onClick={e => { e.currentTarget.focus(); openConsole(n.name); }}>Open console on {n.name}</button>}
+    {!isPlainBox(n.kind) && <button className="open-console" data-console={n.name} onClick={e => { e.currentTarget.focus(); openConsole(n.name); }}>Open console on {n.name}</button>}
   </section>;
 }

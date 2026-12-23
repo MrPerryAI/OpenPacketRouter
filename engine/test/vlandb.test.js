@@ -46,9 +46,9 @@ test("VLAN database: a trunk's allowed list does not create a VLAN", () => {
   net.node("M").setVlanDb({10: {}}); assert.equal(ok(net), true);
 });
 test("VLAN database: a native VLAN that is not in the database forwards nothing", () => {
-  const net = build({db1: {}, db2: {}, allowed: [10], native: 99});
+  const net = build({db1: {}, db2: {}, allowed: [10, 99], native: 99});
   assert.equal(net.node("S1").vcfg("t").member.has(99), false);
-  const net2 = build({db1: {99: {}}, db2: {99: {}}, allowed: [10], native: 99});
+  const net2 = build({db1: {99: {}}, db2: {99: {}}, allowed: [10, 99], native: 99});
   assert.equal(net2.node("S1").vcfg("t").member.has(99), true);
 });
 test("VLAN database: VLAN 1 and 1002-1005 always exist; extended range is allowed", () => {

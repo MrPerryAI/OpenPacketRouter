@@ -21,6 +21,9 @@ export const CABLES = [
 export const MORE_CABLES = [
   {id: "dac", label: "Twinax (DAC)", short: "DAC", media: "fiber", hint: "Twinax direct attach: a short, fixed cable between two SFP ports, up to 7 m"},
   {id: "coax", label: "Coax", short: "Coax", media: "coax", hint: "Coax with BNC connectors: needs coax ports, 10 Mb/s up to 185 m"},
+  {id: "catv", label: "Coaxial (TV)", short: "TV coax", media: "catv", hint: "Coaxial cable with F connectors: from a cable modem to the provider"},
+  {id: "phone", label: "Telephone line", short: "Phone", media: "phone", hint: "Telephone wire with RJ-11 plugs: from a DSL modem to the provider"},
+  {id: "cellular", label: "Cellular link", short: "Cellular", media: "cellular", hint: "The radio link from a cellular modem to the provider's tower"},
   {id: "rollover", label: "Rollover", short: "Rollover", media: "copper", hint: "Rollover: for a console port only; it carries no network link"},
 ];
 export const cableInfo = id => [...CABLES, ...MORE_CABLES].find(c => c.id === id) || CABLES[0];
@@ -31,8 +34,12 @@ export const linkCable = l => (l[3] && l[3].cable) || "auto";
 
 // ---------------------------------------------------------------- devices and ports
 
-const GROUP = {host: "A", server: "A", router: "A", switch: "B"};   // the copper rule: same group needs a crossover
-const KIND_WORD = {host: "PC", server: "server", router: "router", switch: "switch"};
+const GROUP = {host: "A", server: "A", router: "A", switch: "B", hub: "B",
+  modem: "B",
+  cloud: "B"};   // the copper rule: same group needs a crossover
+const KIND_WORD = {host: "PC", server: "server", router: "router", switch: "switch",
+  modem: "modem",
+  cloud: "provider"};
 export const kindWord = k => KIND_WORD[k] || k;
 const nodeOf = (spec, name) => spec.nodes.find(n => n.name === name);
 export const splitRef = ref => { const i = ref.indexOf(":"); return {node: ref.slice(0, i), port: ref.slice(i + 1)}; };
@@ -62,10 +69,13 @@ export function nextPortName(spec, name, media = "copper") {
   for (let i = 0; ; i++) if (!used.has(`eth${i}`)) return `eth${i}`;
 }
 
+/** The ports only an internet connection has. */
+export const LINE_MEDIA = ["catv", "phone", "pon", "cellular"];
+
 /** Why `cable` cannot be plugged into a port of this media (null when it fits). */
 export function mediaProblem(cable, media, port) {
   const need = cableInfo(cable).media;
-  if (!need || media === need) return null;
+  if (!need || media === need || cable === "fiber" && media === "pon" || cable === "auto" && LINE_MEDIA.includes(media)) return null;
   return `${port} is a ${media} port; ${cable === "dac" ? "a twinax (DAC) cable needs an SFP port" : `a ${cableInfo(cable).short.toLowerCase()} cable needs a ${need} port`}.`;
 }
 

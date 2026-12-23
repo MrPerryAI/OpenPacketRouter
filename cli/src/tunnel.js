@@ -37,7 +37,7 @@ export const TUNNEL_HANDLERS = {
   "tunnel.no-protection": unset("protection"),
   "tunnel.route": (ctx, args) => {   // ip route ... tunnelN: the route goes into the tunnel, with no next hop address
     const name = args.at(-1), prefix = args.length === 3 ? `${networkOf(args[0], maskToPrefix(args[1]))}/${maskToPrefix(args[1])}` : (([ip, p]) => `${networkOf(ip, +p)}/${p}`)(args[0].split("/"));
-    need(M.interfaces(ctx.model)[name]?.[TUNNEL], `${name} does not exist: create it first (interface ${name.toLowerCase()})`);
+    need(M.interfaces(ctx.model)[name]?.[TUNNEL] || M.interfaces(ctx.model)[name]?.["openpacketrouter:dialer"], `${name} does not exist: create it first (interface ${name.toLowerCase()})`);
     const route = M.statics(ctx.model)[prefix] ||= {prefix, config: {prefix}, "next-hops": {"next-hop": {}}};
     route["next-hops"]["next-hop"][name] = {index: name, config: {index: name, "next-hop": name}};
   },

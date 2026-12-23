@@ -425,7 +425,8 @@ export class Ospf {
   _sendLsr(i, n) {
     if (n.state !== "Loading") return;
     const reqs = [...n.reqList.values()].map(h => ({type: h.type, id: h.id, adv: h.adv}));
-    for (let k = 0; k < reqs.length; k += 100) { const part = reqs.slice(k, k + 100); this._send(i, this._to(i, n), {type: "lsr", requests: part}, 24 + 12 * part.length); }
+    const max = Math.max(1, Math.floor(this._room(i) / 12));   // each request is 12 bytes: fill each packet to the MTU, as ospfd does
+    for (let k = 0; k < reqs.length; k += max) { const part = reqs.slice(k, k + max); this._send(i, this._to(i, n), {type: "lsr", requests: part}, 24 + 12 * part.length); }
     n.tDD = this._off(n.tDD); n.tDD = this._after(i.rxmt, () => this._sendLsr(i, n));
   }
   _onLsr(i, n, r) {

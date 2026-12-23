@@ -2,6 +2,7 @@
 // cli/test/roundtrip.test.js replays this for every device of every spec in the repository.
 
 import {TUNNEL, tunnelLines} from "./tunnel.js";
+import {wanLines} from "./wan.js";
 import {CRYPTO_MAP, cryptoLines} from "./ipsec.js";
 import {wirelessLines} from "./wireless.js";
 import {numberedRuleText} from "./classic.js";
@@ -138,7 +139,7 @@ export function configLines(model, {kind, ports}) {
       if (ifc["openpacketrouter:routed"]) out.push(" no switchport");
       for (const a of M.addressesOf(ifc)) out.push(` ip address ${a.ip} ${prefixToMask(a.prefixLength)}`);   // address and mask, as students type it
       if (M.dhcpClientOf(ifc)) out.push(" ip address dhcp");
-      out.push(...tunnelLines(ifc));
+      out.push(...tunnelLines(ifc), ...wanLines(ifc));
       if (ifc[CRYPTO_MAP]) out.push(` crypto map ${ifc[CRYPTO_MAP]}`);
       for (const a of M.addressesOf6(ifc)) out.push(` ipv6 address ${a.ip}/${a.prefixLength}`);
       const linkLocal = M.linkLocal6(ifc);
@@ -159,6 +160,7 @@ export function configLines(model, {kind, ports}) {
       if (ifc["openpacketrouter:media"]) out.push(` media ${ifc["openpacketrouter:media"]}`);
       if (ifc["openpacketrouter:clock-rate"] !== undefined) out.push(` clock rate ${ifc["openpacketrouter:clock-rate"]}`);
       if (ifc["openpacketrouter:bandwidth"] !== undefined) out.push(` bandwidth ${ifc["openpacketrouter:bandwidth"]}`);
+      if (ifc["openpacketrouter:arp-timeout"] !== undefined) out.push(` arp timeout ${ifc["openpacketrouter:arp-timeout"]}`);
       if (ifc["openpacketrouter:encapsulation"]) out.push(` encapsulation ${ifc["openpacketrouter:encapsulation"]}`);
       for (const [key, value] of Object.entries(ifc["openpacketrouter:ethernet"] || {})) out.push(` ${key} ${value}`);
       for (const h of M.relayHelpers(model, name, false)) out.push(` ip helper-address ${h}`);
@@ -174,12 +176,8 @@ export function configLines(model, {kind, ports}) {
         if (sv["access-vlan"] !== undefined && sv["access-vlan"] !== 1 && (mode !== "TRUNK" || bearing)) out.push(` switchport access vlan ${sv["access-vlan"]}`);
         if (sv["openpacketrouter:voice-vlan"] !== undefined) out.push(` switchport voice vlan ${sv["openpacketrouter:voice-vlan"]}`);
         const allowed = sv["trunk-vlans"];
-        if (allowed && !(allowed.length === 4094 && !sv["strict-allowed"]) && (mode === "TRUNK" || bearing)) {   // the default (every VLAN) is not shown, as on real gear
-          if (sv["strict-allowed"] && allowed.length < 4094) {
-            out.push(" switchport trunk allowed vlan none");
-            if (allowed.length) out.push(" switchport trunk allowed vlan add " + formatVlanList(allowed));
-          } else out.push(" switchport trunk allowed vlan " + (allowed.length === 4094 && sv["strict-allowed"] ? "all" : formatVlanList(allowed) || "none"));
-        }
+        if (allowed && allowed.length < 4094 && (mode === "TRUNK" || bearing))   // the default (every VLAN) is not shown, as on real gear
+          out.push(" switchport trunk allowed vlan " + (formatVlanList(allowed) || "none"));
         if (sv["native-vlan"] !== undefined && (mode === "TRUNK" || bearing)) out.push(` switchport trunk native vlan ${sv["native-vlan"]}`);
         if (sv["openpacketrouter:nonegotiate"]) out.push(" switchport nonegotiate");
       }

@@ -13,6 +13,7 @@ import cloud from "../assets/icons/cloud.svg?raw";
 import firewall from "../assets/icons/firewall.svg?raw";
 import hub from "../assets/icons/hub.svg?raw";
 import phone from "../assets/icons/phone.svg?raw";
+import modem from "../assets/icons/modem.svg?raw";
 import lamp from "../assets/icons/lamp.svg?raw";
 import lock from "../assets/icons/lock.svg?raw";
 import motion from "../assets/icons/motion.svg?raw";
@@ -47,6 +48,7 @@ const ART = {
   plc: {svg: plc, vb: [64, 64], box: [6, 12, 58, 52]},
   hmi: {svg: hmi, vb: [64, 64], box: [4, 10, 60, 54]},
   hub: {svg: hub, vb: [64, 64], box: [8, 23, 56, 46]},
+  modem: {svg: modem, vb: [64, 64], box: [10, 16, 54, 48]},
 };
 
 /** Which art a spec node gets: host → pc (laptop when its name or description says so), a switch with its own addresses or routes → l3switch. */

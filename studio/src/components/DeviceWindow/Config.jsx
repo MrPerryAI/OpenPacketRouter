@@ -63,7 +63,7 @@ function Interface({n, p, run}) {
   const shutdown = n.kind === "switch" ? (n.blocked?.includes(p.name) || (n.shutdown || []).includes(p.name)) : p.state === "admin" || (n.shutdown || []).includes(p.name);
   const isSvi = n.kind === "switch" && p.name in (n.ifaces || {}), switched = n.kind === "switch" && !isSvi;
   const change = (...commands) => run("interface " + p.name, ...commands);
-  const noPeer = !p.peer && n.kind !== "switch" && !p.name.includes(".");
+  const noPeer = !p.peer && n.kind !== "switch" && !p.name.includes(".") && !/^Dialer/.test(p.name);
   const shutOff = p.state === "cut" ? "This cable is unplugged (a physical fault). Replug it on the Physical tab first; shutdown is a separate setting." : p.name.includes(".") ? "A subinterface follows its parent port: shut the parent port down instead." : noPeer ? "Plug a cable into this interface first: with no cable there is nothing to shut down." : "";
   return <>
     {Object.values(n.monitor || {}).some(s => s.destination === p.name) && <p>Monitor destination. Incoming traffic is discarded.</p>}

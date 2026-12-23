@@ -8,7 +8,7 @@ const ICMP_ERR = {11: "time exceeded", 3: {0: "net unreachable", 1: "host unreac
 const errName = i => i.type === 11 ? ICMP_ERR[11] : (ICMP_ERR[3][i.code] || "unreachable");
 
 /** The IP stack of a device: a Layer 3 switch's lives in `l3` (its SVIs); routers and hosts are their own. */
-export const stackOf = (net, name) => { const n = net.node(name); if (n.kind === "hub") throw new Error(`${name} is a hub: it has no IP address and sends nothing of its own`); if (n.l3 !== undefined && !n.l3) throw new Error(`${name} is a switch with no IP interfaces (give it SVIs: "ifaces": {"vlan10": ...})`); return n.l3 || n; };
+export const stackOf = (net, name) => { const n = net.node(name); if (n.kind === "hub") throw new Error(`${name} is a hub: it has no IP address and sends nothing of its own`); if (n.kind === "modem" || n.kind === "cloud") throw new Error(`${name} has no IP address and sends nothing of its own`); if (n.l3 !== undefined && !n.l3) throw new Error(`${name} is a switch with no IP interfaces (give it SVIs: "ifaces": {"vlan10": ...})`); return n.l3 || n; };
 
 export function await_(net, srcName, send, match, timeout, later = null) {
   const node = stackOf(net, srcName); let res = null; const t0 = net.time;
