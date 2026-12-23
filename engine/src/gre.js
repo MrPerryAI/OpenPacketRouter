@@ -14,6 +14,7 @@
 // Not modeled: IPv6 in or around the tunnel, checksum and sequence number fields, path MTU discovery on the outer packet, multipoint tunnels.
 
 import {frameBytes} from "./link.js";
+import {countSent, countReceived, wireOctets} from "./counters.js";
 
 export const GRE_KEEPALIVE = {seconds: 10, retries: 3};
 const GRE_IPV4 = 0x0800, GRE_KEEPALIVE_TYPE = 0, TTL = 255, RECURSION_HOLD = 60, TICK = 1;
@@ -23,6 +24,9 @@ export const greHeader = gre => 4 + (gre.key !== undefined ? 4 : 0);
 /** The largest packet the tunnel carries unfragmented: what is left of 1500 bytes after the new IPv4 and GRE headers, or the configured value. */
 export const tunnelMtu = cfg => cfg.mtu ?? 1500 - 20 - greHeader(cfg);
 /** The IPv4 total length of a packet. */
+/** The priority mark a packet carries, for the header put in front of it: routers copy it, so that the mark still counts on the way. */
+const CONTROL = ["ospf", "eigrp", "vrrp", "hsrp"];   // sent with CS6 (pcap.js)
+export const priority = p => { const dscp = p.dscp ?? (CONTROL.includes(p.proto) ? 48 : undefined); return dscp === undefined ? {} : {dscp}; };
 export const ipLength = p => frameBytes({type: "ipv4", ip: p}) - 14;
 /** The packet a GRE or ESP packet carries (itself otherwise): what a front end follows hop by hop. ESP's is followed, never shown. */
 export const innerPacket = p => p?.proto === "gre" && p.gre.inner ? innerPacket(p.gre.inner) : p?.proto === "esp" ? innerPacket(p.esp.inner) : p;
@@ -120,6 +124,7 @@ export class Tunnels {
     t.missed++;
     const key = t.cfg.key !== undefined ? {key: t.cfg.key} : {};
     const reply = {src: dst, dst: src, ttl: TTL, proto: "gre", gre: {protocol: GRE_KEEPALIVE_TYPE, ...key}};
+    countSent(this.net, this.node, i.name, {type: "tunnel", ip: reply});   // the far end counts it in
     this.node.sendIp({src, dst, ttl: TTL, proto: "gre", gre: {protocol: GRE_IPV4, ...key, inner: reply}});
   }
 
@@ -140,7 +145,8 @@ export class Tunnels {
     const t = i.tunnel, dst = t.cfg.destination;
     if (this._path(i.name, dst) === "recursive") return this._set(i, this._check(i));
     this.node.log("gre", `${inner.src} → ${inner.dst} goes into ${i.name}: a GRE header and a new IPv4 header to ${dst}`);
-    const outer = {src: this.sourceAddress(t.cfg), dst, ttl: TTL, proto: "gre", gre: {protocol: GRE_IPV4, ...(t.cfg.key !== undefined ? {key: t.cfg.key} : {}), inner}};
+    const outer = {src: this.sourceAddress(t.cfg), dst, ttl: TTL, ...priority(inner), proto: "gre", gre: {protocol: GRE_IPV4, ...(t.cfg.key !== undefined ? {key: t.cfg.key} : {}), inner}};
+    countSent(this.net, this.node, i.name, {type: "tunnel", ip: inner});
     if (t.cfg.protection) return this.node.ipsec.tunnel(i.name, t.cfg.protection, outer);
     this.node.sendIp(outer);
   }
@@ -162,6 +168,7 @@ export class Tunnels {
       return this.refresh();
     }
     this.node.log("gre", `GRE from ${p.src}: taken off, ${g.inner.src} → ${g.inner.dst} arrives on ${i.name}`);
+    countReceived(this.net, this.node, i.name, wireOctets({type: "tunnel", ip: g.inner}));
     this.node.onIp(i.name, g.inner);   // the inner packet is new to this interface: its access list applies
   }
 

@@ -1,4 +1,5 @@
-import {streamEvents, runStream} from "./stream.js";
+import {streamEvents, runStream, connectStream} from "./stream.js";
+import {udpRequest, dnsId} from "./apps.js";
 import {servicePassword} from "./ftp.js";
 
 export const mailAddress = value => typeof value === "string" && /^[\w.+-]+@[\w-]+(?:\.[\w-]+)*$/.test(value);
@@ -20,6 +21,8 @@ const inboxes = node => node.mailboxes ??= new Map();
 function smtpServer(s) {
   const users = s.node.services.mail.users;
   let greeted = false, from, recipients = [], body;
+  // Mail for another domain is handed on only for this server's own users, and only when it has a name server to ask where to.
+  const forwards = address => Object.hasOwn(users, from) && !Object.keys(users).some(u => domainOf(u) === domainOf(address)) && s.node.nameServers?.().length > 0;
   const reply = text => s.write(text + "\r\n");
   function reset() { from = undefined; recipients = []; body = undefined; }
   return {
@@ -31,6 +34,7 @@ function smtpServer(s) {
           if (line !== ".") { body.push(undot(line)); continue; }
           const message = body.join("\r\n");
           for (const address of new Set(recipients)) {
+            if (!Object.hasOwn(users, address)) { forwardMail(s.node, from, address, message); continue; }
             const boxes = inboxes(s.node);
             if (!boxes.has(address)) boxes.set(address, []);
             boxes.get(address).push(message);
@@ -52,7 +56,7 @@ function smtpServer(s) {
           case "RCPT": {
             const address = /^TO:<([^>]+)>$/i.exec(arg)?.[1];
             if (!from) reply("503 Set the sender first");
-            else if (!Object.hasOwn(users, address)) reply("550 Mailbox unavailable");
+            else if (!Object.hasOwn(users, address) && !forwards(address)) reply("550 Mailbox unavailable");
             else { recipients.push(address); reply("250 Recipient accepted"); }
             break;
           }
@@ -67,6 +71,57 @@ function smtpServer(s) {
       }
     },
   };
+}
+
+const domainOf = address => address.slice(address.indexOf("@") + 1).toLowerCase();
+
+/** Put a note in the sender's own mailbox: the message they sent did not get there. */
+function returnToSender(node, from, to, message, why) {
+  const boxes = inboxes(node);
+  if (!boxes.has(from)) boxes.set(from, []);
+  const subject = /^Subject: (.*)$/m.exec(message)?.[1]?.trim() ?? "";
+  boxes.get(from).push(wireText(`From: postmaster@${domainOf(from)}\r\nTo: ${from}\r\nSubject: Undelivered: ${decode(subject)}\r\n\r\nYour message to ${to} was not delivered: ${why}.`));
+}
+
+/** Server to server, after the sender has had its "accepted": ask DNS for the domain's mail servers (MX, else the domain's own
+ *  address), then hand the message over with SMTP. It runs on the network's own time, like any other traffic. */
+function forwardMail(node, from, to, message) {
+  const net = node.net, domain = domainOf(to), server = node.nameServers()[0];
+  const fail = why => returnToSender(node, from, to, message, why);
+  const ask = (name, type, then) => {
+    const answer = reply => then(reply.records ?? []);
+    if (node.owns(server) && node.services.dns) return answer(node.dnsAnswer(name, type));
+    udpRequest(net, node.name, server, 53, {id: dnsId(net), message: "query", q: name, type}, {timeout: 2, later: r => r.ok ? answer(r.payload) : fail(`the name server ${server} did not answer`)});
+  };
+  const deliver = hosts => {
+    const [host, ...others] = hosts;
+    if (!host) return fail(`no mail server was found for ${domain}`);
+    ask(host, "A", records => {
+      const address = records.find(r => r.type === "A")?.value;
+      if (!address) return deliver(others);
+      const commands = [`HELO ${domainOf(from)}\r\n`, `MAIL FROM:<${from}>\r\n`, `RCPT TO:<${to}>\r\n`, "DATA\r\n", dotBlock(message), "QUIT\r\n"];
+      const expected = [220, 250, 250, 250, 354, 250, 221];
+      let done = false;
+      const end = why => { if (done) return; done = true; if (why) fail(why); };
+      const stream = connectStream(node, address, 25, {
+        data(s, text) {
+          for (const line of s.lines(text)) {
+            if (done) return;
+            if (+line.slice(0, 3) !== expected.shift()) { end(`${host} refused it (${line})`); return s.close(); }
+            if (commands.length) s.write(commands.shift()); else { end(); s.close(); }
+          }
+        },
+        eof() { end(`${host} closed the connection`); },
+        fail(s, error) { end(`${host}: ${error}`); },
+      });
+      if (!stream) return end(`there is no route to ${host}`);
+      net._after(10, () => { if (!done) { end(`${host} did not answer`); stream.abort(); } }, true);
+    });
+  };
+  net._forDevice(node, () => ask(domain, "MX", records => {
+    const exchangers = records.filter(r => r.type === "MX").map(r => r.value);
+    deliver(exchangers.length ? exchangers : [domain]);
+  }));
 }
 
 function popServer(s) {

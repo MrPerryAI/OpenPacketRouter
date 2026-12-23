@@ -25,7 +25,7 @@
 // Not modeled: certificates, NAT traversal, PFS, anti-replay, IPv6, AH, DMVPN, static and dynamic virtual tunnel interfaces.
 
 import {ipToInt, parseCidr, inSubnet} from "./addr.js";
-import {fragment, ipLength} from "./gre.js";
+import {fragment, ipLength, priority} from "./gre.js";
 
 export const IKE_PORT = 500;
 export const ENCRYPTION = {des: {block: 8, iv: 8}, "3des": {block: 8, iv: 8}, aes: {block: 16, iv: 16}, "aes-192": {block: 16, iv: 16}, "aes-256": {block: 16, iv: 16}};
@@ -193,7 +193,7 @@ export class Ipsec {
     const enc = ENCRYPTION[sa.transform.encryption] || {block: 4, iv: 0};
     this.log("esp", `${p.src} → ${p.dst} is encrypted into ESP to ${sa.peer} (SPI ${spiText(sa.spiOut)})`);
     // transport mode keeps the original IP header, so its TTL too (validate/ipsec); tunnel mode writes a new one
-    this.node.sendIp({src: sa.local, dst: sa.peer, ttl: sa.mode === "transport" ? p.ttl : 64, proto: "esp", ...(p.df ? {df: true} : {}),
+    this.node.sendIp({src: sa.local, dst: sa.peer, ttl: sa.mode === "transport" ? p.ttl : 64, ...priority(p), proto: "esp", ...(p.df ? {df: true} : {}),
       esp: {spi: sa.spiOut, seq: ++sa.seq, mode: sa.mode, block: enc.block, iv: enc.iv, icv: INTEGRITY[sa.transform.integrity] ?? 0, inner: p}});
   }
 
@@ -220,7 +220,8 @@ export class Ipsec {
   // ---- negotiation -----------------------------------------------------------------------------------------------
 
   sendIke(sa, exchange, message, body = {}) {
-    const ike = {version: sa.version, exchange, message, ispi: sa.ispi, ...(sa.rspi ? {rspi: sa.rspi} : {}), ...body};
+    // msgid: the message ID of the header, which is read even on an encrypted message
+    const ike = {version: sa.version, exchange, message, ...(body.id !== undefined && (exchange === "quick" || exchange === "child") ? {msgid: body.id} : {}), ispi: sa.ispi, ...(sa.rspi ? {rspi: sa.rspi} : {}), ...body};
     const size = SIZES[exchange]?.[message - 1] ?? 92;
     const p = {src: sa.local, dst: sa.peer, ttl: 64, proto: "udp", udp: {sport: IKE_PORT, dport: IKE_PORT, size, payload: {ike}}};
     this.log(sa.version === 2 ? "ikev2" : "isakmp", `sent ${ikeName(ike)} to ${sa.peer}`);
@@ -703,7 +704,7 @@ export class Ipsec {
 export const spiText = spi => `0x${spi.toString(16).padStart(8, "0").toUpperCase()}`;
 
 /** An IKE message as someone on the cable reads it: an encrypted one shows its header only. */
-export const onWire = m => !m.encrypted ? m : Object.fromEntries(["version", "exchange", "message", "reply", "ispi", "rspi", "encrypted"].filter(k => m[k] !== undefined).map(k => [k, m[k]]));
+export const onWire = m => !m.encrypted ? m : Object.fromEntries(["version", "exchange", "message", "msgid", "reply", "ispi", "rspi", "encrypted"].filter(k => m[k] !== undefined).map(k => [k, m[k]]));
 
 /** A JSON.stringify replacer that turns a frame into what a capture can show: nothing from inside ESP or an encrypted IKE message.
  *  Every front end copies frames through this before showing them. */

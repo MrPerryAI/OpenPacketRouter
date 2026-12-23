@@ -28,6 +28,7 @@ import {stormAnalysis} from "../../../engine/src/storm.js";
 import {describeResult} from "../../../engine/src/report.js";
 import {dhcpWarmup} from "../../../engine/src/dhcp.js";
 import {startPdu, canPause} from "../../../engine/src/pdu.js";
+import {frameAddresses} from "../capture.js";
 import {describeFrame, tcpRecovery, httpAware, cloneFrame, wireNotes, snapshotDevices, routingTable, portStates, countAclHits, convergeTime, markCollided} from "../sim.js";
 
 export const RING = 10000;        // frames kept
@@ -81,7 +82,7 @@ export class Live {
     countAclHits(net);
     this.net = net; this.rebuilt++;
     this.queue = []; this.items = []; this.tagging = [];
-    this.steps = []; this.actions = []; this.dropped = 0; this.current = -1; this.tcpState = new Map(); this.httpConns = new Set(); this.lossAt = 0;
+    this.steps = []; this.streamSeen = new Map(); this.actions = []; this.dropped = 0; this.current = -1; this.tcpState = new Map(); this.httpConns = new Set(); this.lossAt = 0;
     this.bus.attach(net);
     net.taps = new Set([(node, ifname, f, air, tx) => this._tap(node, ifname, f, air, tx)]);
     const origLog = net.log.bind(net);
@@ -139,6 +140,17 @@ export class Live {
 
   // ---------------------------------------------------------------- recording
   _tap(node, ifname, f, air, tx) {
+    // A steady test stream is the same packet over and over: the list (and a saved capture) keeps one a second on each cable, so that it does
+    // not push everything else out. The counters count every one.
+    if (f.ip?.udp?.payload?.traffic) {
+      const key = `${node.name}/${ifname}`, second = Math.floor(this.net.time);
+      if ((this.streamSeen ||= new Map()).get(key) === second) {   // its notes say the same thing over and over too: the next listed frame gets each once
+        const said = new Set(), kept = this.net.trace.filter(e => { const line = `${e.node}|${e.event}|${e.detail}`; return !said.has(line) && said.add(line); });
+        this.net.trace.splice(0, this.net.trace.length, ...kept);
+        return;
+      }
+      this.streamSeen.set(key, second);
+    }
     const net = this.net, i = node.ifaces[ifname], peer = air ? air.peer : i.peer;
     const notes = net.trace.splice(0, net.trace.length);
     // A burst (a broadcast storm puts thousands of frames on cables in one simulated millisecond) keeps each frame's line but not a copy of every
@@ -150,7 +162,8 @@ export class Live {
     if (action < 0) for (const rec of this.tagging) if (rec.pdu && rec.pdu.matches(f.payload ?? f) && (rec.pending || net.time <= rec.tagUntil)) { action = rec.k; break; }   // a frame of a PDU in flight
     const step = {i: this.steps.length, n: ++this.seq, action, t: net.time, arrive: net.time + (air?.delay ?? i.link.delay), link: i.link?.id,
       from: node.name, fromIf: ifname, to: peer?.node.name ?? `Channel ${f.wifi.channel}`, toIf: peer?.name ?? "", desc: (node.mirrorDest?.has(ifname) ? "Monitor copy · " : "") + describeFrame(f) + tcpRecovery(this.tcpState, f, `${node.name}/${ifname}`),
-      kind: httpAware(f, this.httpConns), vlan: f.vlan, notes: busy ? [] : wireNotes(f, notes), state: busy ? null : snapshotDevices(net), frame: busy ? null : cloneFrame(f)};
+      kind: httpAware(f, this.httpConns), vlan: f.vlan, addrs: frameAddresses(f), notes: busy ? [] : wireNotes(f, notes), state: busy ? null : snapshotDevices(net), frame: busy ? null : cloneFrame(f)};
+    step.wire = step.frame ?? cloneFrame(f);   // the bytes of a saved capture (kept when the tables and the inspector's copy are dropped)
     if (busy) step.thin = true;
     this.steps.push(step); this.dirty = true;
     if (tx) markCollided(net, step, tx);

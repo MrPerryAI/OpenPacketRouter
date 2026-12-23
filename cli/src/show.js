@@ -3,6 +3,7 @@
 
 import {IPSEC_SHOWS} from "./ipsec.js";
 import {tunnelText} from "./tunnel.js";
+import {MONITORING_SHOWS, portCounters, counterLines} from "./monitoring.js";
 import {WIRELESS_SHOWS} from "./wireless.js";
 import * as M from "./model.js";
 import {runningConfig, ruleText, ruleText6} from "./render.js";
@@ -119,6 +120,7 @@ export const SHOWS = {
     return {json: flags, text: flags.length ? ["The following debug output is on:", ...flags.map(f => `  ${logbus.DEBUGS[f].show}`)].join("\n") : "No debug output is on."};
   },
   ...MANAGEMENT_SHOWS,
+  ...Object.fromEntries(Object.entries(MONITORING_SHOWS).map(([name, show]) => [name, ctx => show({...ctx, table})])),
   ...AAA_SHOWS,
   ...INVENTORY_SHOWS,
   ...PORTSEC_SHOWS,
@@ -562,6 +564,8 @@ export const SHOWS = {
         ...(live.operationalSpeed !== undefined ? {operationalSpeed: live.operationalSpeed, duplexMismatch: live.duplexMismatch} : {}),
         ...(live.operationalDuplex ? {operationalDuplex: live.operationalDuplex} : {}), ...(live.errors ? {errors: live.errors} : {}),
       });
+      const counters = portCounters(ctx.backend, ctx.device, p);
+      if (counters) row.counters = counters;
       if (live.reason) row.reason = live.reason;
       if (live.cable) row.cable = live.cable;
       return row;
@@ -575,6 +579,7 @@ export const SHOWS = {
       ...(r.errors ? [`  ${r.errors.collisions} collisions, ${r.errors.lateCollisions} late collisions, ${r.errors.crc} CRC errors, ${r.errors.runts} runts${r.errors.excessiveCollisions ? `, ${r.errors.excessiveCollisions} frames dropped after 16 collisions` : ""}`] : []),
       ...(r.mac ? [`  MAC address ${r.mac}`] : []),
       ...(r.frames ? [`  Frames on the cable: ${r.frames.sent} sent, ${r.frames.received} received`] : []),
+      ...counterLines(r.errors && r.counters ? {...r.counters, collisions: 0, lateCollisions: 0} : r.counters, !r.errors && r.operationalDuplex === "half"),   // collisions are already above
       ...(r.parent ? [`  802.1Q subinterface of ${r.parent}, VLAN ${r.vlan}`] : r.vlan && !r.vlanMode ? [`  Layer 3 interface for VLAN ${r.vlan}`] : []),
       ...r.addresses.map(a => `  IPv4 address ${a}`),
       ...(r.addresses6 || []).map(a => `  IPv6 address ${a}`),
@@ -669,10 +674,11 @@ export const SHOWS = {
   "show.hosts": ctx => {
     const st = ctx.state(), dns = M.services(ctx.model).dns, servers = st.nameServers || [];
     const names = dns && dns.enabled ? {...dns.hosts} : {};
-    const json = {nameServers: servers, dnsService: !!(dns && dns.enabled), names};
+    const records = dns && dns.enabled ? dns.records ?? [] : [];
+    const json = {nameServers: servers, dnsService: !!(dns && dns.enabled), names, ...(records.length ? {records} : {})};
     const text = [servers.length ? "Name servers: " + servers.map(s => `${s.address} (${s.source === "dhcp" ? "from DHCP" : "configured"})`).join(", ")
       : "Name servers: none (ip name-server A.B.C.D, or take one from DHCP)",
-      ...(json.dnsService ? ["This device answers DNS queries for:", ...(Object.keys(names).length ? Object.entries(names).map(([n, a]) => `  ${n}  ${a}`) : ["  (no names yet: ip host NAME ADDRESS)"])] : [])].join("\n");
+      ...(json.dnsService ? ["This device answers DNS queries for:", ...(Object.keys(names).length ? Object.entries(names).map(([n, a]) => `  ${n}  ${a}`) : ["  (no names yet: ip host NAME ADDRESS)"]), ...records.map(r => `  ${r.name}  ${r.type}  ${r.priority !== undefined ? `${r.priority} ` : ""}${r.value}`)] : [])].join("\n");
     return {json, text};
   },
   // The Windows-style IP settings of a PC or server (`ipconfig`, `ipconfig /all`): one block per interface.

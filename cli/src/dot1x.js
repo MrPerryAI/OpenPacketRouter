@@ -119,7 +119,8 @@ export function dot1xLines(model) {
   return out.length ? [...out, "!"] : [];
 }
 export function radiusGrantLines(config) {
-  return [...Object.entries(config.vlan || {}).map(([u, v]) => `radius user ${u} vlan ${v}`), ...Object.keys(config.voice || {}).map(u => `radius user ${u} voice`)];
+  return [...Object.entries(config.vlan || {}).map(([u, v]) => `radius user ${u} vlan ${v}`), ...Object.keys(config.voice || {}).map(u => `radius user ${u} voice`),
+    ...Object.entries(config.privilege || {}).map(([u, level]) => `radius user ${u} privilege ${level}`)];
 }
 
 // ---- show and the exec actions

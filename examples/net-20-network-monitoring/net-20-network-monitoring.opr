@@ -1,0 +1,311 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Find a busy port and a failing link with SNMP",
+    "about": "Set up SNMP and a monitoring server, record what a quiet network looks like, then use the numbers to find what slows it down.",
+    "nodes": [
+      {
+        "name": "R1",
+        "kind": "router",
+        "model": "R2",
+        "ethernet": {
+          "GigabitEthernet0/1": {
+            "speed": 100,
+            "duplex": "full"
+          }
+        },
+        "shutdown": [
+          "Serial0/1/0",
+          "Serial0/1/1"
+        ],
+        "ifaces": {
+          "GigabitEthernet0/0": "10.90.0.1/24",
+          "GigabitEthernet0/1": "10.90.1.1/24"
+        }
+      },
+      {
+        "name": "SW1",
+        "kind": "switch",
+        "model": "S8",
+        "ifaces": {
+          "vlan1": "10.90.0.2/24"
+        },
+        "blocked": [
+          "FastEthernet0/2",
+          "FastEthernet0/3"
+        ],
+        "vlanDb": {},
+        "stp": {
+          "mode": "pvst"
+        }
+      },
+      {
+        "name": "NMS",
+        "kind": "server",
+        "ifaces": {
+          "eth0": "10.90.0.10/24"
+        },
+        "gw": "10.90.0.1"
+      },
+      {
+        "name": "PC1",
+        "kind": "host",
+        "ifaces": {
+          "eth0": "10.90.0.21/24"
+        },
+        "gw": "10.90.0.1"
+      },
+      {
+        "name": "PC2",
+        "kind": "host",
+        "ifaces": {
+          "eth0": "10.90.0.22/24"
+        },
+        "gw": "10.90.0.1",
+        "services": {
+          "traffic": [
+            {
+              "to": "10.90.1.10",
+              "rate": 800000,
+              "size": 1000
+            }
+          ]
+        }
+      },
+      {
+        "name": "FILES",
+        "kind": "server",
+        "ethernet": {
+          "eth0": {
+            "speed": 100,
+            "duplex": "half"
+          }
+        },
+        "ifaces": {
+          "eth0": "10.90.1.10/24"
+        },
+        "gw": "10.90.1.1",
+        "services": {
+          "traffic": [
+            {
+              "to": "10.90.0.10",
+              "rate": 200000,
+              "size": 1000
+            }
+          ]
+        }
+      }
+    ],
+    "links": [
+      [
+        "R1:GigabitEthernet0/0",
+        "SW1:GigabitEthernet0/1"
+      ],
+      [
+        "SW1:FastEthernet0/1",
+        "NMS:eth0"
+      ],
+      [
+        "SW1:FastEthernet0/2",
+        "PC1:eth0"
+      ],
+      [
+        "SW1:FastEthernet0/3",
+        "PC2:eth0"
+      ],
+      [
+        "R1:GigabitEthernet0/1",
+        "FILES:eth0"
+      ]
+    ],
+    "checks": [
+      {
+        "type": "config",
+        "task": 1,
+        "text": "R1 lets NMS read it, through access list 10",
+        "device": "R1",
+        "line": "snmp-server community netops ro 10",
+        "exact": true,
+        "hint": "The access list name or number goes after ro."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "SW1 lets NMS read it, through access list 10",
+        "device": "SW1",
+        "line": "snmp-server community netops ro 10",
+        "exact": true,
+        "hint": "The switch needs the community and the access list too."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "Only NMS is permitted by access list 10 on R1",
+        "device": "R1",
+        "line": "access-list 10 permit host 10.90.0.10",
+        "hint": "Permit the one address of the monitoring server."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "Only NMS is permitted by access list 10 on SW1",
+        "device": "SW1",
+        "line": "access-list 10 permit host 10.90.0.10",
+        "hint": "Each device has its own access lists."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "R1 has its location set",
+        "device": "R1",
+        "line": "snmp-server location",
+        "hint": "snmp-server location, then any words."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "R1 has a contact set",
+        "device": "R1",
+        "line": "snmp-server contact",
+        "hint": "snmp-server contact, then any words."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "R1 sends traps to NMS",
+        "device": "R1",
+        "line": "snmp-server host 10.90.0.10 version 2c netops",
+        "hint": "The trap receiver is the monitoring server."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "R1 sends traps when a link changes",
+        "device": "R1",
+        "line": "snmp-server enable traps snmp",
+        "hint": "snmp-server enable traps turns them on."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "R1 sends traps when its configuration changes",
+        "device": "R1",
+        "line": "snmp-server enable traps config",
+        "hint": "snmp-server enable traps turns on both kinds."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "NMS polls R1",
+        "device": "NMS",
+        "line": "monitor device 10.90.0.1 community netops",
+        "hint": "Add R1 by its address on the office network."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "NMS polls SW1",
+        "device": "NMS",
+        "line": "monitor device 10.90.0.2 community netops",
+        "hint": "The switch is reached at its VLAN 1 address."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "NMS collects flow records",
+        "device": "NMS",
+        "line": "netflow collector",
+        "hint": "The server has to be listening for the records."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "R1 writes flow records as version 9",
+        "device": "R1",
+        "line": "ip flow-export version 9",
+        "hint": "ip flow-export version 9."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "R1 sends flow records to NMS",
+        "device": "R1",
+        "line": "ip flow-export destination 10.90.0.10 2055",
+        "hint": "The address of NMS and port 2055."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "R1 counts what arrives from the office",
+        "device": "R1",
+        "under": "interface GigabitEthernet0/0",
+        "line": "ip flow ingress",
+        "hint": "The command goes under the port that faces the switch."
+      },
+      {
+        "type": "ping",
+        "task": 4,
+        "text": "PC1 reaches the file server",
+        "from": "PC1",
+        "to": "10.90.1.10",
+        "hint": "Both PC ports on SW1 have to be turned on."
+      },
+      {
+        "type": "ping",
+        "task": 4,
+        "text": "PC2 reaches the file server",
+        "from": "PC2",
+        "to": "10.90.1.10",
+        "hint": "Both PC ports on SW1 have to be turned on."
+      },
+      {
+        "type": "config",
+        "task": 5,
+        "text": "PC2 no longer sends the copy",
+        "device": "PC2",
+        "line": "traffic",
+        "absent": true,
+        "hint": "Run show traffic on the PC behind the busy port."
+      },
+      {
+        "type": "config",
+        "task": 6,
+        "text": "The file server's card matches R1's port",
+        "device": "FILES",
+        "under": "interface eth0",
+        "line": "duplex full",
+        "exact": true,
+        "hint": "R1's port is forced to full duplex. The other end has to say the same."
+      }
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "R1": {
+      "x": 450,
+      "y": 180
+    },
+    "SW1": {
+      "x": 300,
+      "y": 320
+    },
+    "FILES": {
+      "x": 640,
+      "y": 320
+    },
+    "NMS": {
+      "x": 150,
+      "y": 450
+    },
+    "PC1": {
+      "x": 300,
+      "y": 450
+    },
+    "PC2": {
+      "x": 450,
+      "y": 450
+    }
+  }
+}

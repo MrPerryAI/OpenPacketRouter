@@ -20,14 +20,17 @@ import {EXAMPLES} from "./examples.js";
 import {renderGuide} from "./guide.js";
 import {validatedAgainst} from "./validated.js";
 import {cableInfo, linkCable, portChoices} from "./cables.js";
+import {pcapFile, leftOut} from "../../engine/src/pcap.js";
+import {lastTrap, trapText} from "../../engine/src/monitor.js";
 import * as M from "../../cli/src/model.js";
 import {reportDirty, reportLoaded, connectDesktop} from "./desktop.js";
+import {cleanCapture, hasCapture, matchesCapture, NO_CAPTURE} from "./capture.js";
 import {cleanAnnotation, cleanAnnotations, MAX_ITEMS} from "./annotations.js";
 
-let state = {hidden: new Set(), sessions: new Map(), console: null, focusTick: 0, tick: 0, spec: null, actions: [], name: "", cut: new Set(), sim: null, an: null, pos: {}, shut: new Set(),
+let state = {capture: {device: "", address: ""}, hidden: new Set(), sessions: new Map(), console: null, focusTick: 0, tick: 0, spec: null, actions: [], name: "", cut: new Set(), sim: null, an: null, pos: {}, shut: new Set(),
   step: -1, playing: false, speedExp: 0, speed: 1, selected: null, errors: [], tool: "select", placing: null, pending: null, cableType: "auto", picker: null, serialAsk: null, selCable: null, cableMsg: "", annotations: [], selNote: null, noteUndo: [], noteRedo: [], noteFocus: null, examples: [], labSections: [], labGrouping: "course", labValue: "", guide: null, badge: [],
-  shareMsg: "", actionsMsg: "", projectMsg: "", dirty: false, savingProject: false,
-  replacement: null, autosaves: [], undoDelete: null, deleteMsg: "", ready: false,
+  shareMsg: "", actionsMsg: "", projectMsg: "", captureMsg: "", dirty: false, savingProject: false,
+  replacement: null, powerAsk: null, autosaves: [], undoDelete: null, deleteMsg: "", ready: false,
   models: {switch: "S24", router: "R2", host: "PC", server: "SERVER", hub: "HUB"},   // the hardware model the palette gives a new device of each kind ("" = generic: ports appear as you cable)
   stopped: false,   // an error stopped the simulation (live/project.js fail)
   follow: false, clock: {running: false, scale: 1, lagging: false, t: 0},   // follow: the frame shown is the newest one as it happens (Realtime)
@@ -68,7 +71,7 @@ export function portState(S, sw, port) {
 }
 
 export const isFollowedFrame = (S, st) => !!S.followedTest && st.action === S.followedTest.k;
-export const shown = (S, st) => !S.hidden.has(st.kind) && (!S.onlyTest || isFollowedFrame(S, st));
+export const shown = (S, st) => !S.hidden.has(st.kind) && (S.mode !== "sim" || matchesCapture(S.capture, st)) && (!S.onlyTest || isFollowedFrame(S, st));
 
 /** The nearest frame after (dir 1) or before (dir -1) the current one whose protocol is not filtered out; -1 / null at the ends. */
 export function nextShown(dir) {
@@ -102,19 +105,19 @@ const specLayout = spec => validLayout(spec.layout, spec) ? Object.fromEntries(O
 
 async function loadExample(ex, index, initial = false) {
   const request = ++replacementRequest;
-  let spec, actions, layout, annotations;
+  let spec, actions, layout, annotations, capture;
   try {
     spec = await fetchJson(ex.spec);
     actions = ex.actions ? await fetchJson(ex.actions).catch(() => []) : [];
     const start = ex.project ? await fetchJson(ex.project).catch(() => null) : null;   // a lab's start project places its devices (wireless labs need the radios in range)
-    layout = start?.layout; annotations = start?.annotations;
+    layout = start?.layout; annotations = start?.annotations; capture = start?.capture;
   } catch (error) {
     if (request === replacementRequest) throw error;
     return;
   }
   if (request !== replacementRequest) return;
   const open = () => {
-    if (!load(spec, actions, ex.id, {id: `lab:${ex.id}`, layout: validLayout(layout, spec) ? layout : specLayout(spec), labValue: String(index), keepHash: initial, annotations})) return;
+    if (!load(spec, actions, ex.id, {id: `lab:${ex.id}`, layout: validLayout(layout, spec) ? layout : specLayout(spec), labValue: String(index), keepHash: initial, annotations, capture})) return;
     return showGuide(ex, spec, loadRevision);
   };
   return initial ? open() : replaceProject("Open example", open);
@@ -171,9 +174,11 @@ export function load(spec, actions = [], name = "", options = {}) {
   projectId = options.id ?? newProjectId();
   for (const console of state.sessions.values()) disposeConsole(console);
   backend.resetManagement();
+  const {hide, ...capture} = cleanCapture(options.capture ?? NO_CAPTURE);
+  set({hidden: new Set(hide), capture});
   set({annotations: withIds(cleanAnnotations(options.annotations)), selNote: null, noteFocus: null, noteUndo: [], noteRedo: []});
   set({spec, actions: errs.length ? [] : actions, actionsMsg: "", name, cut: new Set(), selected: null, selCable: null, pending: null, picker: null, serialAsk: null, cableMsg: "", sessions: new Map(), console: null, guide: null, badge: validatedAgainst(spec),
-    pos: snapParts(spec, options.layout ?? savedLayout(spec) ?? autoLayout(spec)), dirty: false, replacement: null, undoDelete: null, deleteMsg: "", projectMsg: "", shareMsg: "",
+    pos: snapParts(spec, options.layout ?? savedLayout(spec) ?? autoLayout(spec)), dirty: false, replacement: null, undoDelete: null, deleteMsg: "", projectMsg: "", captureMsg: "", shareMsg: "",
     tool: "select", placing: null, labValue: options.labValue ?? "", project: loadRevision, editingChecks: false});   // a guide belongs to the example it came with; loadExample shows it again
   rebuildLive();
   savedProject = projectToFile(currentProject());
@@ -198,10 +203,10 @@ const isRecord = value => value !== null && typeof value === "object" && !Array.
 const validLayout = (layout, spec) => isRecord(layout) && spec.nodes.every(({name}) => Object.hasOwn(layout, name)) &&
   Object.values(layout).every(point => Number.isFinite(point?.x) && Number.isFinite(point?.y));
 
-export function projectToFile({spec, actions = [], layout = null, id, annotations}) {
+export function projectToFile({spec, actions = [], layout = null, id, annotations, capture}) {
   layout ??= autoLayout(spec);
   const drawn = cleanAnnotations(annotations);   // beside `layout`, not in it: versions without notes still open the file
-  return JSON.stringify({format: PROJECT_FORMAT, version: PROJECT_VERSION, spec, actions, layout, ...(drawn.length ? {annotations: drawn} : {}), id}, null, 2) + "\n";
+  return JSON.stringify({format: PROJECT_FORMAT, version: PROJECT_VERSION, spec, actions, layout, ...(drawn.length ? {annotations: drawn} : {}), ...(capture && hasCapture(cleanCapture(capture)) ? {capture: cleanCapture(capture)} : {}), id}, null, 2) + "\n";
 }
 
 export function fileToProject(text, {includeId = false} = {}) {
@@ -228,11 +233,14 @@ export function fileToProject(text, {includeId = false} = {}) {
   const project = {spec, actions, layout};
   const drawn = bundled ? cleanAnnotations(data.annotations) : [];
   if (drawn.length) project.annotations = drawn;
+  const capture = cleanCapture(bundled ? data.capture : null);
+  if (hasCapture(capture)) project.capture = capture;
   if (includeId && bundled && typeof data.id === "string" && /^[\w:-]{1,80}$/.test(data.id)) project.id = data.id;
   return project;
 }
 
-const currentProject = () => ({spec: backend.exportSpec(), actions: state.actions, layout: state.pos, id: projectId, annotations: state.annotations});
+const currentCapture = () => ({hide: [...state.hidden].sort(), ...state.capture});
+const currentProject = () => ({spec: backend.exportSpec(), actions: state.actions, layout: state.pos, id: projectId, annotations: state.annotations, capture: currentCapture()});
 
 export async function saveProject() {
   if (!state.spec || state.savingProject) return;
@@ -256,7 +264,7 @@ export async function saveProject() {
 }
 
 function openProjectContents(text, name, {actionsText, fromFile = false} = {}) {
-  const {spec, actions, layout, id, annotations} = fileToProject(text, {includeId: true});
+  const {spec, actions, layout, id, annotations, capture} = fileToProject(text, {includeId: true});
   let script = actions;
   if (actionsText != null) {   // a plain spec opened together with the actions file that sits beside it
     try { script = JSON.parse(actionsText); }
@@ -264,7 +272,7 @@ function openProjectContents(text, name, {actionsText, fromFile = false} = {}) {
     const v = validateActions(script, spec);
     if (!v.ok) throw new Error(actionsProblem(v.errors[0]));
   }
-  return replaceProject("Open project", () => load(spec, script, name, {layout, id, fromFile, annotations}));
+  return replaceProject("Open project", () => load(spec, script, name, {layout, id, fromFile, annotations, capture}));
 }
 
 /** The desktop hook: `window.oprDesktop.openProject()` resolves to the project file's text, or `{text, name, actionsText?}`
@@ -378,8 +386,8 @@ export function refreshAutosaves() { set({autosaves: recoveryEntries()}); }
 export function restoreAutosave(entry = state.autosaves[0]) {
   if (!entry) return false;
   try {
-    const {spec, actions, layout, annotations} = fileToProject(entry.contents);
-    return replaceProject("Restore autosave", () => load(spec, actions, entry.label, {id: entry.id, layout, annotations, restoredDraft: entry.draft ? entry : null}));
+    const {spec, actions, layout, annotations, capture} = fileToProject(entry.contents);
+    return replaceProject("Restore autosave", () => load(spec, actions, entry.label, {id: entry.id, layout, annotations, capture, restoredDraft: entry.draft ? entry : null}));
   } catch (error) { showErrors([`Could not restore autosave. ${error.message}`]); return false; }
 }
 
@@ -406,7 +414,7 @@ const unb64url = t => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/
 async function pipe(bytes, stream) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()); }
 /** The hash that restores this network: deflated JSON of the spec, actions and map positions. */
 export async function shareHash() {
-  const raw = new TextEncoder().encode(JSON.stringify({v: 1, spec: backend.exportSpec(), actions: state.actions, name: state.name, pos: state.pos, ...(state.annotations.length ? {annotations: cleanAnnotations(state.annotations)} : {})}));
+  const raw = new TextEncoder().encode(JSON.stringify({v: 1, spec: backend.exportSpec(), actions: state.actions, name: state.name, pos: state.pos, ...(state.annotations.length ? {annotations: cleanAnnotations(state.annotations)} : {}), ...(hasCapture(currentCapture()) ? {capture: currentCapture()} : {})}));
   return SHARE_PREFIX + b64url(await pipe(raw, new CompressionStream("deflate-raw")));
 }
 /** Load what a share hash holds. Returns false (and shows why) when it is not a valid share link. */
@@ -415,7 +423,7 @@ export async function loadShareHash(hash) {
     const a = JSON.parse(new TextDecoder().decode(await pipe(unb64url(hash.slice(SHARE_PREFIX.length)), new DecompressionStream("deflate-raw"))));
     if (!a || !a.spec || !Array.isArray(a.spec.nodes)) throw new Error("no network in it");
     return load(a.spec, Array.isArray(a.actions) ? a.actions : [], a.name || "shared",
-      {keepHash: true, layout: validLayout(a.pos, a.spec) ? a.pos : null, annotations: a.annotations});
+      {keepHash: true, layout: validLayout(a.pos, a.spec) ? a.pos : null, annotations: a.annotations, capture: a.capture});
   } catch (e) { showErrors([`The share link could not be opened: ${e.message || e}`]); return false; }
 }
 export async function shareLink() {
@@ -587,12 +595,19 @@ export function setOnlyTest(onlyTest) {
   const current = state.sim.steps[state.step];
   if (onlyTest && (!current || !shown(state, current))) goto(state.sim.steps.findIndex(st => shown(state, st)));
 }
+/** After a filter changed: move off a frame that is now hidden, and keep the change with the project. */
+function filtered() {
+  const st = state.sim && state.sim.steps[state.step];
+  if (state.step >= 0 && st && !shown(state, st)) { stop(); goto(nextShown(-1)); }
+  autosave({keepDelete: true});
+}
 export function setFilter(kind, on) {
   const hidden = new Set(state.hidden); if (on) hidden.delete(kind); else hidden.add(kind);
   set({hidden});
-  const st = state.sim.steps[state.step];
-  if (state.step >= 0 && st && !shown(state, st)) { stop(); goto(nextShown(-1)); }
+  filtered();
 }
+/** The device and address filters of Simulation: {device?, address?}. */
+export function setCapture(patch) { set({capture: {...state.capture, ...patch}}); filtered(); }
 /** Realtime speed: how many simulated seconds pass per real second (1x is real time). */
 export const setSpeed = exp => { const e = +exp; set({speedExp: e, speed: 2 ** e}); live.setScale(2 ** e); };
 const interval = () => state.mode === "sim" ? state.simMs : 900 / state.speed;   // Simulation mode steps at its own interval
@@ -743,6 +758,7 @@ export function edit(spec, actions = state.actions, keepSessions = false, cut) {
   if (!keepSessions) for (const console of state.sessions.values()) disposeConsole(console);
   else for (const [name, console] of state.sessions) if (!spec.nodes.some(n => n.name === name)) { disposeConsole(console); state.sessions.delete(name); }   // a device that was removed takes its console with it
   const old = state.spec, sel = state.selCable;
+  for (const n of old?.nodes ?? []) if (!spec.nodes.some(m => m.name === n.name)) backend.forget(n.name);
   set({pos, spec, actions: kept, cut: cut || remapCut(old, spec, state.cut), pending: null, picker: null, serialAsk: null, selCable: remapSel(old, spec, sel), selected: spec.nodes.some(n => n.name === state.selected) ? state.selected : null,
     ...(keepSessions ? (state.sessions.has(state.console) ? {} : {console: null}) : {sessions: new Map(), console: null})});
   rememberLayout();
@@ -841,7 +857,7 @@ export function setHomeRouterSetup(name, setup) {
 
 function applyDelete(spec, actions, label) {
   commitAnnotations();
-  const undoDelete = {spec: state.spec, actions: state.actions, pos: state.pos, cut: state.cut, seq: ++changeSeq};
+  const undoDelete = {spec: backend.exportSpec(), actions: state.actions, pos: state.pos, cut: state.cut, seq: ++changeSeq};
   if (edit(spec, actions, true)) set({undoDelete, deleteMsg: `${label} deleted.`});
 }
 export function deleteLink(i) {
@@ -855,7 +871,7 @@ export function undoDelete() {
   if (!undo) return false;
   set({pos: undo.pos});
   if (!edit(undo.spec, undo.actions, true, undo.cut)) return false;
-  set({deleteMsg: "Deletion undone."});
+  set({deleteMsg: undo.done ?? "Deletion undone."});
   return true;
 }
 
@@ -981,6 +997,22 @@ export function cliState(dev) {
   try { return JSON.parse(JSON.stringify(backend.state(dev) || {})); } catch { return {}; }   // the live network, now: a plain copy, the engine keeps editing its tables
 }
 
+/** What a monitoring server has gathered and what a computer's traffic streams have sent, on the running network. */
+export function monitoringState(name) {
+  const node = live.net?.node(name), stack = node?.l3 || node, data = stack?.monitorData;
+  const traps = {};
+  if (stack) for (const address of Object.keys(data?.devices || {})) { const t = lastTrap(stack, address); if (t) traps[address] = `${trapText(t)}, at ${Math.round(t.t)} s`; }
+  return {data, traps, top: stack?.flowData?.top, sent: stack?.trafficSent};
+}
+/** Save the recorded frames as a capture file for Wireshark: the chosen cable's, or every cable's (a frame once per cable it crossed). */
+export function saveCapture() {
+  if (!state.sim) return;
+  const chosen = state.sim.steps.filter(st => shown(state, st) && (state.selCable === null || st.link === state.selCable));
+  const made = pcapFile(chosen.map(st => ({t: st.t, frame: st.wire ?? st.frame}))), {bytes, written} = made;
+  const left = leftOut(made, "To save a serial line, click its cable and use Save this cable's capture.");
+  download(`${fileBase()}.pcap`, bytes, "application/vnd.tcpdump.pcap");
+  set({captureMsg: `Capture saved: ${written} frame${written === 1 ? "" : "s"}.${left ? ` ${left}` : ""}`});
+}
 /** What `aaa accounting` has sent to a server device on the running network. */
 export const accountingRecords = name => [...(live.net?.node(name)?.accountingLog || [])];
 /** Wired 802.1X as the running network has it: the devices on a switch's ports, and how a PC's own authentication stands. */
@@ -1134,8 +1166,8 @@ export function servicesOf(name) {
     router: p["default-router"] || null, dns: p["dns-server"] || null, lease: p.lease ?? null}));
   const relay = {};
   for (const [iface, r] of Object.entries(M.relayInterfaces(m))) if ((r.config["helper-address"] || []).length) relay[iface] = [...r.config["helper-address"]];
-  return {pools, excluded: (s.dhcpExcluded || []).map(x => [...x]), dnsOn: !!(s.dns && s.dns.enabled), hosts: {...((s.dns && s.dns.hosts) || {})}, tcp: {...(s.tcp || {})},
-    http: {...(s.http || {})}, tftp: s.tftp, ftp: s.ftp, ftpFileNames: s.ftp ? backend.ftpFileNames(name) : [], mail: s.mail, ntp: s.ntp || 0, syslog: !!s.syslog, relay};
+  return {pools, excluded: (s.dhcpExcluded || []).map(x => [...x]), dnsOn: !!(s.dns && s.dns.enabled), hosts: {...((s.dns && s.dns.hosts) || {})}, records: [...((s.dns && s.dns.records) || [])], tcp: {...(s.tcp || {})},
+    http: {...(s.http || {})}, tftp: s.tftp, ftp: s.ftp, ftpFileNames: s.ftp ? backend.ftpFileNames(name) : [], mail: s.mail, ntp: s.ntp || 0, syslog: !!s.syslog, relay, monitor: s.monitor, netflow: s.netflow, traffic: s.traffic};
 }
 
 function disposeConsole(c) {
@@ -1211,10 +1243,14 @@ export function consoleEnter(line, name = state.console) {
   if (c.cli.busy) return;   // a ping or traceroute is running: the console takes no lines (nothing is run or echoed); Ctrl-Shift-6 stops it
   if (c.more) { moreKey(c, line); touch(); return; }
   c.log += `${c.cli.prompt()}${c.cli.hiddenInput ? "" : line}\n`;
+  const device = c.cli.device;
+  // the line may restart the device (the answer to reload's questions, or the power switch): keep what it held, for Undo
+  const losing = (c.cli.authenticating || /^\s*power\s+off\s*$/i.test(line)) && managed(device) && backend.unsaved(device) ? beforeLoss() : null;
   const r = c.cli.exec(line);
   c.at = c.cli.history.length;
   if (r.output) pageOut(c, r.output);
-  if (r.changed === "spec" || r.changed === "cut") rerun();
+  if (r.changed === "spec" || r.changed === "cut" || r.changed === "reload") rerun();
+  if (r.changed === "reload" && losing) offerUndo(losing, device, `${device} restarted without its unsaved changes.`, "Undo restart");
   if (c.cli.closed && r.output === "Session closed.") { closeTab(c.cli.rootDevice); return; }
   for (const entry of state.sessions.values()) armConsoleIdle(entry);
   touch();
@@ -1408,16 +1444,15 @@ export const inspectStep = i => i === null || i === undefined ? closeInspector()
 export function setAllFilters(on) {
   const hidden = on ? new Set() : new Set(state.sim ? state.sim.steps.map(st => st.kind) : []);
   set({hidden});
-  const st = state.sim && state.sim.steps[state.step];
-  if (state.step >= 0 && st && !shown(state, st)) { stop(); goto(nextShown(-1)); }
+  filtered();
 }
 /** Jump to the next (dir 1) or previous (dir -1) frame of one protocol; a hidden protocol is shown again first. Returns false when there is none. */
 export function jumpToKind(kind, dir = 1) {
   if (!state.sim) return false;
   stop();
   const steps = state.sim.steps;
-  for (let i = state.step + dir; i >= 0 && i < steps.length; i += dir) if (steps[i].kind === kind && (!state.onlyTest || isFollowedFrame(state, steps[i]))) {
-    if (state.hidden.has(kind)) { const hidden = new Set(state.hidden); hidden.delete(kind); set({hidden}); }
+  for (let i = state.step + dir; i >= 0 && i < steps.length; i += dir) if (steps[i].kind === kind && (state.mode !== "sim" || matchesCapture(state.capture, steps[i])) && (!state.onlyTest || isFollowedFrame(state, steps[i]))) {
+    if (state.hidden.has(kind)) { const hidden = new Set(state.hidden); hidden.delete(kind); set({hidden}); autosave({keepDelete: true}); }
     goto(i); return true;
   }
   return false;
@@ -1450,3 +1485,47 @@ export const closeInspector = () => set({inspect: null});
 export const followInspector = () => set({inspect: {pin: null}});
 Object.assign(api, {openInspector, closeInspector});
 // === end map visuals ===
+
+// ---------------------------------------------------------------- the power switch
+/** A home router is three devices in one case: its switch is for all of them. */
+const caseOf = name => isHomeRouter(state.spec, name) ? Object.values(homeRouterParts(name)) : [name];
+const managed = name => ["router", "switch"].includes(node(name)?.kind) && !isHomeRouter(state.spec, name);
+const beforeLoss = () => ({spec: backend.exportSpec(), actions: state.actions, pos: state.pos, cut: state.cut});
+/** Offer the toolbar's Undo after settings that were never written have been dropped. */
+const offerUndo = (before, device, message, button) => set({undoDelete: {...before, seq: ++changeSeq, device, button, done: `${device} has its changes back.`}, deleteMsg: message});
+const consoleNote = (name, text) => { const c = state.sessions.get(name); if (c) c.log += `${c.log.endsWith("\n") || !c.log ? "" : "\n"}${text}\n`; };
+
+/** The power switch in Studio. A router or switch with unwritten changes asks first. */
+export function switchPower(name) {
+  const n = node(name);
+  if (!n) return;
+  if (n.powerOff) return turnOn(name);
+  if (managed(name) && backend.unsaved(name)) return set({powerAsk: name});
+  turnOff(name, null);
+}
+/** The answer to that question: "save", "discard" or nothing (leave the power on). */
+export function answerPower(choice) {
+  const name = state.powerAsk;
+  set({powerAsk: null});
+  if (!name || !choice) return;
+  try {
+    if (choice === "save") backend.saveStartup(name);
+    turnOff(name, choice === "save" ? null : beforeLoss());
+  } catch (e) { showErrors([String(e.message || e)]); }
+}
+function turnOff(name, before) {
+  try { for (const part of caseOf(name)) backend.power(part, false); }
+  catch (e) { return showErrors([String(e.message || e)]); }
+  consoleNote(name, `${name} is off.`);
+  syncLive(true); autosave();
+  if (before) offerUndo(before, name, `${name} turned off without its unsaved changes.`, "Undo power off");
+  touch();
+}
+function turnOn(name) {
+  try { for (const part of caseOf(name)) backend.power(part, true); }
+  catch (e) { return showErrors([String(e.message || e)]); }
+  consoleNote(name, `${name} is starting.${managed(name) ? " To interrupt the start, type break now." : ""}`);
+  syncLive(true);
+  autosave({keepDelete: state.undoDelete?.device === name});   // the Undo for the changes dropped when it went off is still good
+  touch();
+}

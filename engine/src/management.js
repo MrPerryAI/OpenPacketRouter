@@ -4,6 +4,8 @@ import {startNtpClient} from "./apps.js";
 import {Acl} from "./acl.js";
 import {nodeModelPorts} from "./models.js";
 import {AAA_SETTINGS} from "./aaa-config.js";
+import {snmpSettingsOk} from "./snmp.js";
+import {flowSettingsOk} from "./netmgmt.js";
 
 export const toHex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
 export const fromHex = text => Uint8Array.from(text.match(/../g) || [], s => parseInt(s, 16));
@@ -98,7 +100,7 @@ export function attachManagement(node, cfg, acl) {
   if (node.management?.clock !== cfg?.clock) setDeviceClock(node, cfg?.clock);
   node.management = cfg;
   startNtpClient(node, cfg?.ntp);
-  node.managementAcl = cfg?.vty?.accessClass && acl ? node.acl || new Acl(acl) : null;
+  node.managementAcl = (cfg?.vty?.accessClass || cfg?.snmp?.communities?.some(c => c.acl)) && acl ? node.acl || new Acl(acl) : null;
 }
 
 // The snapshot contains one node, the device's directions of cable settings, and the shared delay.
@@ -106,12 +108,16 @@ export function attachManagement(node, cfg, acl) {
 const clone = value => JSON.parse(JSON.stringify(value));
 const localEnd = (ref, name) => ref.startsWith(name + ":");
 const direction = [["shape", "loss"], ["shapeBack", "lossBack"]];
+// What a device keeps apart from its settings: the power switch, the boot monitor, the configuration register and a saved
+// configuration that was renamed aside. None of it belongs to a saved configuration, and a reload leaves it as it is.
+const HARDWARE_STATE = ["powerOff", "bootMonitor", "configRegister", "configOld"];
 // Teaching model for documented router and switch factory settings. Generic
 // switches in existing specs also represent Linux bridges, with STP opt-in.
 export function factoryNode(node, links) {
   const {name, kind, about, model, media, flash, powerAdapter, mac, macs} = node;   // the power adapter and the MAC addresses are hardware, not settings
+  const state = Object.fromEntries(HARDWARE_STATE.filter(key => node[key] !== undefined).map(key => [key, clone(node[key])]));
   const fresh = {name, kind, ...(about !== undefined ? {about} : {}), ...(model !== undefined ? {model} : {}),
-    ...(media !== undefined ? {media: clone(media)} : {}), ...(flash !== undefined ? {flash: clone(flash)} : {}), ...(powerAdapter !== undefined ? {powerAdapter} : {}), ...(mac !== undefined ? {mac} : {}), ...(macs !== undefined ? {macs: clone(macs)} : {})};
+    ...(media !== undefined ? {media: clone(media)} : {}), ...(flash !== undefined ? {flash: clone(flash)} : {}), ...(powerAdapter !== undefined ? {powerAdapter} : {}), ...(mac !== undefined ? {mac} : {}), ...(macs !== undefined ? {macs: clone(macs)} : {}), ...state};
   const fixed = nodeModelPorts(node).map(p => p.name);
   const ports = fixed.length ? fixed : [...new Set([
     ...links.flatMap(link => link.slice(0, 2).filter(ref => localEnd(ref, name)).map(ref => ref.slice(name.length + 1))),
@@ -131,7 +137,7 @@ export function factoryNode(node, links) {
 
 export function isBareModel(node) {
   return (node.kind === "router" || node.kind === "switch") && nodeModelPorts(node).length > 0 &&
-    Object.keys(node).every(key => ["name", "kind", "about", "model", "media", "flash", "macs"].includes(key));
+    Object.keys(node).every(key => ["name", "kind", "about", "model", "media", "flash", "macs", ...HARDWARE_STATE].includes(key));
 }
 
 export function withFactoryDefaults(spec) {
@@ -140,7 +146,7 @@ export function withFactoryDefaults(spec) {
 }
 
 export function captureStartup(spec, name) {
-  const {startupConfig, flash, powerAdapter, macs, ...node} = spec.nodes.find(n => n.name === name);
+  const {startupConfig, flash, powerOff, bootMonitor, configRegister, configOld, powerAdapter, macs, ...node} = spec.nodes.find(n => n.name === name);
   const ports = {};
   for (const link of spec.links) for (const end of [0, 1]) {
     if (!localEnd(link[end], name)) continue;
@@ -152,7 +158,26 @@ export function captureStartup(spec, name) {
   return clone({node, ...(Object.keys(ports).length ? {ports} : {})});
 }
 
-export function bootSpec(spec, name, startup) {
+/** A switch keeps its VLANs in flash (vlan.dat), not in the startup configuration: they stay as they are through a restart or a power cut,
+ *  saved or not, and after the configuration is erased. */
+function keepVlanDatabase(config, old) {
+  const onPorts = node => Object.values(node.vlans || {}).flatMap(p => [p.access ?? p.pvid, ...(Array.isArray(p.trunk) ? p.trunk : []), ...(p.tagged || [])]);
+  const real = ids => [...new Set(ids.map(Number))].filter(id => id > 1 && id < 1002).sort((a, b) => a - b);
+  if (old.vlanDb !== undefined || config.vlanDb !== undefined) {
+    // (starting from factory settings, a switch whose VLANs were only implied by its ports and names gets them written out)
+    config.vlanDb = old.vlanDb !== undefined ? clone(old.vlanDb)
+      : Object.fromEntries(real([...(old.vlanIds || []), ...Object.keys(old.vlanNames || {}), ...onPorts(old)]).map(id => [id, old.vlanNames?.[id] ? {name: old.vlanNames[id]} : {}]));
+    delete config.vlanIds; delete config.vlanNames;
+    return;
+  }
+  const named = Object.keys(old.vlanNames || {}).map(Number), still = new Set(real(onPorts(config)));
+  const ids = real([...(old.vlanIds || []), ...onPorts(old).filter(id => !still.has(Number(id)))]).filter(id => !named.includes(id));
+  if (ids.length) config.vlanIds = ids; else delete config.vlanIds;
+  if (old.vlanNames !== undefined) config.vlanNames = clone(old.vlanNames); else delete config.vlanNames;
+}
+
+/** `vlanDat: false` reads the saved configuration on its own, as it was saved, not as the device would start now. */
+export function bootSpec(spec, name, startup, {vlanDat = true} = {}) {
   if (!startup) return spec;
   const saved = clone(startup);
   const next = clone(spec), index = next.nodes.findIndex(n => n.name === name);
@@ -162,6 +187,8 @@ export function bootSpec(spec, name, startup) {
   // Older snapshots stored the configured hostname as the node name.
   if (!Object.hasOwn(config, "hostname") && previousName !== name) config.hostname = previousName;
   if (old.flash !== undefined) config.flash = old.flash;
+  if (old.kind === "switch" && vlanDat) keepVlanDatabase(config, old);
+  for (const key of HARDWARE_STATE) if (old[key] !== undefined) config[key] = old[key];
   if (old.powerAdapter !== undefined) config.powerAdapter = old.powerAdapter;
   else delete config.powerAdapter;
   for (const hardware of ["mac", "macs"]) {
@@ -215,7 +242,7 @@ export function managementProblems(value, name) {
     logging: v => !objectProblems(v, {console: l => l === "off" || integer(l, 0, 7), buffered: b => b === false || (object(b) && !objectProblems(b, {size: n => integer(n, 4096, 2147483647), level: l => integer(l, 0, 7)}).length),
       timestamps: t => ["uptime", "datetime", "none"].includes(t), trap: l => integer(l, 0, 7), hosts: h => Array.isArray(h) && h.length > 0 && h.length <= 4 && h.every(x => typeof x === "string" && /^(\d{1,3}\.){3}\d{1,3}$/.test(x)) && new Set(h).size === h.length}).length,
     ntp: v => !objectProblems(v, {servers: h => Array.isArray(h) && h.length > 0 && h.length <= 4 && h.every(x => typeof x === "string" && /^(\d{1,3}\.){3}\d{1,3}$/.test(x)) && new Set(h).size === h.length}).length,
-    ...AAA_SETTINGS,
+    ...AAA_SETTINGS, snmp: snmpSettingsOk, flow: flowSettingsOk,
     console: v => !objectProblems(v, line).length,
     vty: v => object(v) && [4, 15].includes(v.last) && !objectProblems(v, {...line,
       last: v => [4, 15].includes(v), transport: v => ["ssh", "telnet", "all", "none"].includes(v),
@@ -226,7 +253,7 @@ export function managementProblems(value, name) {
 
 export function startupProblems(value, kind) {
   if (value === null) return [];
-  if (!object(value) || !object(value.node) || ["startupConfig", "flash"].some(key => Object.hasOwn(value.node, key)) ||
+  if (!object(value) || !object(value.node) || ["startupConfig", "flash", ...HARDWARE_STATE].some(key => Object.hasOwn(value.node, key)) ||
       typeof value.node.name !== "string" || !value.node.name || value.node.name.includes(":") ||
       !["switch", "router", "host", "server"].includes(value.node.kind) || (kind && value.node.kind !== kind))
     return [["node", "expected a saved node of the same kind without startup or flash storage"]];

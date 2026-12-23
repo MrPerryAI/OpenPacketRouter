@@ -12,6 +12,8 @@
 //                                               (--lab-parity with linux: also the settings that make the kernel's
 //                                               frames match the engine's, as the validators use)
 //
+//   opr-cli SPEC DEVICE --pcap FILE             also write every frame the session put on a cable to FILE, for Wireshark
+//                                               (--pcap-at DEVICE:PORT: only the cable on that port)
 // `write` saves the changed spec back to SPEC. Exit code: 0 ok, 1 a command was refused, 2 usage or file error.
 import fs from "node:fs";
 import readline from "node:readline";
@@ -20,19 +22,22 @@ import {createSession} from "../src/index.js";
 import {paged} from "../src/pager.js";
 import {startLive} from "../src/liveconsole.js";
 import {yaml, spec as specMod} from "../src/engine-modules.js";
+import {captureSession} from "../src/capture.js";
 const {parseData, dumpYaml} = yaml;
 import {engineBackend} from "../src/backends/engine.js";
 import {linuxCommands} from "../src/backends/linux.js";
 import {frrConfig} from "../src/backends/frr.js";
 import {uciCommands, uciNotRendered, cableNotRendered, linuxNotRendered} from "../src/backends/openwrt.js";
 
-const USAGE = "usage: opr-cli SPEC DEVICE [-c COMMAND]... [--json] [--render linux|frr|openwrt [--lab-parity]] [--speed N] [--no-clock]\n       opr-cli FILE --check [--json] [--hints]";
+const USAGE = "usage: opr-cli SPEC DEVICE [-c COMMAND]... [--json] [--render linux|frr|openwrt [--lab-parity]] [--speed N] [--no-clock] [--pcap FILE [--pcap-at DEVICE:PORT]]\n       opr-cli FILE --check [--json] [--hints]";
 const argv = process.argv.slice(2), cmds = [], pos = [];
-let check = false, hints = false, json = false, render = null, labParity = false, speed = 1, clock = true;
+let pcap = null, pcapAt = null, check = false, hints = false, json = false, render = null, labParity = false, speed = 1, clock = true;
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a === "-c") cmds.push(argv[++i] ?? "");
   else if (a === "--json") json = true;
+  else if (a === "--pcap") pcap = argv[++i];
+  else if (a === "--pcap-at") pcapAt = argv[++i];
   else if (a === "--check") check = true;
   else if (a === "--hints") hints = true;
   else if (a === "--render") render = argv[++i];
@@ -70,6 +75,13 @@ if (render) {
 // Only a person at a terminal gets paging (terminal length defaults to 24 there); scripts and -c runs are never paged.
 const session = createSession(backend, device, {console: true, interactive: !cmds.length && !!process.stdin.isTTY});
 
+const capture = pcap ? captureSession(backend, pcapAt) : null;
+if (capture) process.on("exit", () => {
+  const made = capture.file(), {bytes, written} = made, left = capture.leftOut(made);
+  try { fs.writeFileSync(pcap, bytes); console.error(`Capture: ${written} frames written to ${pcap}${left ? `\n${left}` : ""}`); }
+  catch (e) { console.error(`opr-cli: Could not write the capture "${pcap}". ${e.message}`); process.exitCode = 2; }
+});
+
 async function batch(lines) {
   const results = [];
   let refused = false;
@@ -80,6 +92,7 @@ async function batch(lines) {
   for (const line of lines) {
     const prompt = session.prompt(), command = session.hiddenInput ? null : line;
     const r = session.exec(line);
+    capture?.attach();
     if (r.delayMs) await wait(r.delayMs);
     if (/^%|\n%/.test(r.output)) refused = true;
     if (json) results.push({command, prompt, output: r.output, ...(r.json !== undefined ? {json: r.json} : {})});

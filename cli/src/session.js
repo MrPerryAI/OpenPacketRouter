@@ -9,6 +9,7 @@
 // Every configuration command is all-or-nothing: the handler edits a copy of the model, the backend applies it,
 // and if the backend refuses, the old configuration stays and the reason is printed.
 
+import {monitoringTools} from "./monitoring.js";
 import {dot1xExec} from "./dot1x.js";
 import {phoneSummary} from "./cdp.js";
 import {compile, available, walk, nextChoices, completions} from "./parser.js";
@@ -20,6 +21,7 @@ import {syncBundles} from "./switchport.js";
 import {management} from "./management.js";
 import {copyRequest, copyQuestion, answerCopy} from "./file-operations.js";
 import {markBoot} from "./inventory.js";
+import {monitorExec, monitorHelp, monitorPrompt} from "./bootloader.js";
 import {management as wire, aaaConfig} from "./engine-modules.js";
 import {TYPES, parseRange} from "./types.js";
 import {models, logbus as logmod} from "./engine-modules.js";
@@ -130,6 +132,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   const terminalDefaults = () => ({length: interactive ? 24 : 0, width: 80, historySize: 10});
   const frame = (name, mode, line, parent = null) => ({
     device: name, mode, lineType: line, parent, history: [], terminal: terminalDefaults(), lastInput: now(), auth: null, invalidate,
+    boot: backend.bootCount?.(name),
   });
   const root = frame(device, mode, "console");
   let s = root, closed = false;
@@ -234,8 +237,12 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     return `Session expired after being idle. ${disconnect()}`;
   };
   const startConsole = enforce => {
-    const cfg = line();
     s.auth = null;
+    s.monitorCount = 1;
+    if (backend.stopped?.(s.device)) return;
+    // a router or switch that started with no configuration asks this first
+    if (enforce && console && !s.parent && backend.bootState?.(s.device).setup) { s.auth = {type: "setup", step: "setup", tries: 0}; return; }
+    const cfg = line();
     if (enforce && cfg?.login === "aaa") {
       const m = settings(), prompt = aaaConfig.loginPrompt(m, s.lineType);
       if (prompt !== "none") { s.auth = {type: "console", login: "aaa", step: prompt, tries: 0}; return; }
@@ -246,6 +253,33 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     } else registry.add(s);
   };
   startConsole(authenticate);
+  /** The device was switched off or on, or restarted from somewhere else: this console begins again, and a session into it ends. */
+  const sync = () => {
+    while (!closed && backend.bootCount && s.boot !== backend.bootCount(s.device)) {
+      if (s.parent) { registry.delete(s); s = s.parent; continue; }
+      registry.delete(s);
+      s.boot = backend.bootCount(s.device);
+      s.mode = "user"; s.username = null; s.accounted = false; s.history.length = 0; s.terminal = terminalDefaults(); s.lastInput = now();
+      clearSelection(); running?.cancel?.(); running = null;
+      startConsole(true);
+    }
+  };
+  const atConsole = () => console && !s.parent;
+  const inMonitor = () => backend.stopped?.(s.device) === "monitor";
+  const switchOn = () => {
+    if (!atConsole()) return {out: "% The power switch is on the device itself: use its console."};
+    if (!backend.power(s.device, true)) return {out: "The power is already on."};
+    sync();
+    return {out: startingText(), changed: "reload"};
+  };
+  const switchOff = () => {
+    backend.power(s.device, false);
+    sync();
+    return {out: `${s.device} is off.`, changed: "reload"};
+  };
+  /** What the console shows as the device starts. */
+  const startingText = () => [`${s.device} is starting.`,
+    backend.bootState?.(s.device).interruptible ? "To interrupt the start, type break now." : "", banners(settings())].filter(Boolean).join("\n");
   const sessionView = {
     history: () => [...s.history],
     get mode() { return s.mode; },
@@ -310,7 +344,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     const notes = [];   // a handler may return {out}: a line to tell the user about what it did on its own ("VLAN 30 does not exist: creating it")
     for (const port of each) {
       if (port) sel.iface = port;
-      try { const r = h({model, s: sel, kind: kind(), device: s.device}, values, param); if (r?.out) notes.push(r.out); } catch (e) { return {out: `% ${port ? port + ": " : ""}${e.message}`}; }
+      try { const r = h({model, s: sel, kind: kind(), device: s.device, state: () => backend.state(s.device) || {}}, values, param); if (r?.out) notes.push(r.out); } catch (e) { return {out: `% ${port ? port + ": " : ""}${e.message}`}; }
     }
     if (each[0]) sel.iface = s.iface;
     if (m === "config-if" && kind() === "switch" && sel.iface) {
@@ -405,6 +439,26 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       s.auth = {type: "confirm", step: modified ? "save" : "proceed", tries: 0};
       return {out: modified ? "System configuration has been modified." : ""};
     },
+    "session.power-on": () => switchOn(),
+    "session.config-register": ([value]) => {
+      backend.setRegister(s.device, value);
+      return {out: `The configuration register is ${value} from the next reload.`, changed: "spec"};
+    },
+    "session.config-register-off": () => { backend.setRegister(s.device, "0x2102"); return {out: "", changed: "spec"}; },
+    "session.rename-config": (values, from) => {
+      const other = from === "old" ? "text" : "old";
+      backend.renameStartup(s.device, `flash:config.${from}`, `flash:config.${other}`);
+      return {out: "", changed: "spec"};
+    },
+    "session.power-off": () => {
+      if (!atConsole()) return {out: "% The power switch is on the device itself: use its console."};
+      if (!backend.power) return {out: "% This device has no power switch here."};
+      if (["router", "switch"].includes(kind()) && backend.unsaved(s.device)) {
+        s.auth = {type: "confirm", then: "power", step: "save", tries: 0};
+        return {out: "System configuration has been modified."};
+      }
+      return switchOff();
+    },
     "session.reload-now": () => {
       const name = backend.reload(s.device);
       markBoot(backend, s.device);
@@ -413,8 +467,9 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
         entry.invalidate(entry);
       if (s.parent) return {out: `Reloaded ${name}. ${disconnect()}`, changed: "reload"};
       s.mode = "user"; s.lastInput = now(); s.username = null; s.history.length = 0; s.terminal = terminalDefaults(); registry.delete(s); clearSelection();
+      s.boot = backend.bootCount?.(s.device);
       startConsole(true);
-      return {out: [`Reloaded ${name}.`, banners(settings())].filter(Boolean).join("\n"), changed: "reload"};
+      return {out: [`Reloaded ${name}.`, banners(settings()), console && backend.bootState?.(s.device).interruptible ? "To interrupt the start, type break now." : ""].filter(Boolean).join("\n"), changed: "reload"};
     },
     "session.remote": (values, protocol) => {
       const [username, dst] = protocol === "ssh" ? values : [undefined, values[0]];
@@ -559,10 +614,14 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       const lines = [`Route to ${ip}${r.name ? ` (${r.address}, from name server ${r.server})` : ""}:`, ...hops.map(hopLine), endLine(hops)];
       return {out: lines.join("\n"), changed: "actions", json: r};
     },
-    "tools.nslookup": ([name, server]) => {
-      let r; try { r = backend.run ? backend.run(s.device, {do: "nslookup", name, ...(server ? {server} : {})}) : null; } catch (e) { return {out: `% ${e.message}`}; }
+    "tools.nslookup": (values, typed) => {
+      const [type, name, server] = typed ? values : [undefined, ...values];
+      let r; try { r = backend.run ? backend.run(s.device, {do: "nslookup", name, ...(type ? {type} : {}), ...(server ? {server} : {})}) : null; } catch (e) { return {out: `% ${e.message}`}; }
       if (!r) return {out: "% nslookup is not available in this session."};
-      const out = r.ok ? [`Server:  ${r.server}`, `Name:    ${r.name}`, `Address: ${r.address}`] : [...(r.server ? [`Server:  ${r.server}`] : []), `*** ${r.error}`];
+      const record = x => x.type === "CNAME" ? `${x.name}  canonical name = ${x.value}` : x.type === "MX" ? `${x.name}  MX preference = ${x.priority}, mail exchanger = ${x.value}`
+        : x.type === "NS" ? `${x.name}  nameserver = ${x.value}` : x.type === "PTR" ? `${x.name}  name = ${x.value}` : x.type === "TXT" ? `${x.name}  text = "${x.value}"` : `Name:    ${x.name}\nAddress: ${x.value}`;
+      const answer = r.records && r.type ? r.records.map(record) : r.canonical ? [`Name:    ${r.canonical}`, `Address: ${r.address}`, `Aliases: ${r.name}`] : [`Name:    ${r.name}`, `Address: ${r.address}`];
+      const out = r.ok ? [`Server:  ${r.server}`, ...answer] : [...(r.server ? [`Server:  ${r.server}`] : []), ...(r.records ?? []).map(record), `*** ${r.error}`];
       return {out: out.join("\n"), changed: "actions", json: r};
     },
     "tools.portscan": ([dst, ports]) => {
@@ -609,6 +668,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       const why = {refused: "the connection was refused", timeout: "no answer", reset: "the connection was reset", "no route": "no route to that address"};
       return {out: r.status ? `HTTP ${r.status}\n${r.body}` : `Could not open the page: ${why[r.error] ?? r.error ?? "no web page came back"}`, changed: "actions", json: r};
     },
+    ...monitoringTools(backend, () => s.device),
     "tools.ipconfig": (values, what) => {
       let r; try { r = backend.run ? backend.run(s.device, {do: what === "renew" ? "dhcpRenew" : "dhcpRelease"}) : null; } catch (e) { return {out: `% ${e.message}`}; }
       if (!r) return {out: `% ipconfig /${what} is not available in this session.`};
@@ -634,9 +694,9 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       return {output: r.out || "", changed: r.changed || null};
     }
     s.auth = null;
-    if (answer !== "" && !["y", "yes", "confirm"].includes(answer)) return {output: "Reload cancelled.", changed: null};
+    if (answer !== "" && !["y", "yes", "confirm"].includes(answer)) return {output: auth.then === "power" ? "The power stays on." : "Reload cancelled.", changed: null};
     try {
-      const r = SESSION["session.reload-now"]();
+      const r = auth.then === "power" ? switchOff() : SESSION["session.reload-now"]();
       return {output: r.out || "", changed: r.changed || null};
     } catch (e) { return {output: `% ${e.message}`, changed: null}; }
   }
@@ -658,6 +718,12 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
 
   function respond(raw) {
     const auth = s.auth;
+    if (auth.type === "setup") {
+      const answer = raw.trim().toLowerCase();
+      if (answer === "no" || answer === "n") { backend.answerSetup(s.device); s.auth = null; registry.add(s); return {output: "", changed: null}; }
+      if (answer === "yes" || answer === "y") return {output: "There is no guided setup here. Answer no and set the device up with commands.", changed: null};
+      return {output: "% Please answer yes or no.", changed: null};
+    }
     if (auth.type === "banner") return respondBanner(raw);
     if (auth.type === "copy") {
       answerCopy(auth.copy, raw.trim());
@@ -749,6 +815,35 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     if (running) return {output: "", changed: null, busy: true};   // a ping or traceroute is running: like a real router's console, the line is not taken (nothing is run, echoed or put in the history)
     const raw = String(input ?? ""), text = raw.trim();
     s.lastInput = now();
+    sync();
+    // The switch is on the case: it works whatever the console is showing.
+    const toggle = atConsole() && /^power\s+(on|off)$/i.exec(text)?.[1].toLowerCase();
+    if (toggle && (s.auth || backend.stopped?.(s.device))) {
+      try {
+        const r = toggle === "on" ? switchOn() : backend.stopped(s.device) === "off" ? {out: "The power is already off."} : (s.auth = null, SESSION["session.power-off"]());
+        return {output: r.out, changed: r.changed || null};
+      } catch (e) { return {output: `% ${e.message}`, changed: null}; }
+    }
+    if (atConsole() && backend.bootState) {
+      const state = backend.bootState(s.device);
+      if (/^break$/i.test(text) && state.interruptible && backend.interrupt(s.device)) {
+        sync();
+        return {output: "The start was interrupted. Type ? to see the boot monitor's commands.", changed: "reload"};
+      }
+      if (text) state.interruptible = false;
+      if (s.auth?.type === "setup" && !state.setup) s.auth = null;
+    }
+    if (inMonitor()) {
+      if (!atConsole()) return {output: `% ${s.device} is in the boot monitor: use its console.`, changed: null};
+      if (!text) return {output: "", changed: null};
+      s.monitorCount++;
+      try {
+        const r = monitorExec(backend, s.device, text);
+        if (r.started) { sync(); r.output = startingText(); }
+        return {output: r.output, changed: r.changed};
+      } catch (e) { return {output: `% ${e.message}`, changed: null}; }
+    }
+    if (backend.stopped?.(s.device) === "off") return {output: `% ${s.device} is turned off.${atConsole() ? " Type power on to start it." : ""}`, changed: null};
     if (console && backend.unpowered?.(s.device)) return {output: `% ${s.device} has no power.`, changed: null};
     if (s.auth) {
       try { return respond(raw); } catch (e) { return {output: `% ${e.message}`, changed: null}; }
@@ -827,6 +922,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
 
   function help(text) {
     if (closed || s.auth) return "";
+    if (inMonitor()) return atConsole() ? monitorHelp(backend.kind(s.device)) : "";
     const body = String(text).replace(/\?$/, ""), trailing = !body.trim() || /\s$/.test(body);
     if (splitPipes(body).length > 1) return PIPE_HELP.map(([name, description]) => "  " + name.padEnd(10) + description).join("\n");
     const all = body.trim() ? body.trim().split(/\s+/) : [];
@@ -851,7 +947,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   }
 
   function complete(line) {
-    if (closed || s.auth) return {line, options: []};
+    if (closed || s.auth || inMonitor()) return {line, options: []};
     const m = /^(.*?)(\S*)$/.exec(String(line)); const head = m[1], word = m[2];
     if (!word) return {line, options: []};
     const all = head.trim() ? head.trim().split(/\s+/) : [];
@@ -863,7 +959,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     return {line: head + (common.length > word.length ? common : word), options: opts};
   }
 
-  const prompt = () => closed ? "" : s.auth ? (s.auth.type === "copy" ? copyQuestion(s.auth.copy) : s.auth.type === "confirm" ? (s.auth.step === "save" ? "Save? [yes/no]: " : "Proceed with reload? [confirm]") : s.auth.type === "banner" ? "" : s.auth.step === "username" ? "Username: " : "Password: ") : hostname(backend.getConfig(s.device)) + (s.range && s.mode === "config-if" ? "(config-if-range)#" : PROMPTS[s.mode]);
+  const prompt = () => (sync(), closed || backend.stopped?.(s.device) === "off") ? "" : inMonitor() ? (atConsole() ? monitorPrompt(backend.kind(s.device), s.monitorCount) : "") : s.auth?.type === "setup" && backend.bootState(s.device).setup ? "Run the guided first-time setup? [yes/no]: " : s.auth && s.auth.type !== "setup" ? (s.auth.type === "copy" ? copyQuestion(s.auth.copy) : s.auth.type === "confirm" ? (s.auth.step === "save" ? "Save? [yes/no]: " : s.auth.then === "power" ? "Turn the power off? [confirm]" : "Proceed with reload? [confirm]") : s.auth.type === "banner" ? "" : s.auth.step === "username" ? "Username: " : "Password: ") : hostname(backend.getConfig(s.device)) + (s.range && s.mode === "config-if" ? "(config-if-range)#" : PROMPTS[s.mode]);
   return {
     exec, help, complete, prompt, close, expire, greeting, endConfig, onMessage, abort, onIdle,
     get busy() { return !!running; },

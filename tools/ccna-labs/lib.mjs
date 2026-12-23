@@ -69,15 +69,16 @@ export function answerFile(def) {
       ...(def.cableFixes ? ["", "! Cables are changed on the map, not in a console:", ...def.cableFixes.map(f => `! - ${f}`)] : [])]
     : [`! ${def.title}: the finished configuration of each device.`,
       `! Type these lines in configuration mode (enable, then configure terminal), or paste them into the device console.`];
+  for (const [device, lines] of Object.entries(def.recover || {})) out.push("", `! First, at the console of ${device} (these are not configuration mode):`, ...lines.map(l => `!   ${l}`));
   for (const [device, text] of Object.entries(def.answer)) out.push("", `! ===== ${device} =====`, ...answerLines(text));
   return out.join("\n") + "\n";
 }
 
 /** Type lines into each device's console in configuration mode: {DEVICE: text}. Returns the refused lines (should be empty) and the sessions. */
-export function applyConfig(config, backend) {
-  const refused = [], sessions = {};
+export function applyConfig(config, backend, sessions = {}) {
+  const refused = [];
   for (const [device, text] of Object.entries(config)) {
-    const s = sessions[device] = createSession(backend, device);
+    const s = sessions[device] ||= createSession(backend, device);
     s.exec("enable"); s.exec("configure terminal");
     for (const line of answerLines(text)) {
       const out = s.exec(line).output;
@@ -88,8 +89,26 @@ export function applyConfig(config, backend) {
   return {refused, sessions};
 }
 
+/** What a lab has the student do before the answer can be typed: change cables (`fixedLinks`), or type at a console outside configuration mode
+ *  (`recover`: {DEVICE: [lines]}, such as password recovery). Returns the refused lines and the console sessions, to type on in. */
+export function prepare(def, backend) {
+  backend.recable?.();
+  const refused = [], sessions = {};
+  for (const [device, lines] of Object.entries(def.recover || {})) {
+    const s = sessions[device] = createSession(backend, device, {console: true});
+    for (const line of lines) {
+      const out = s.exec(line).output;
+      if (/^%|\n%/.test(out)) refused.push(`${device}: ${line} -> ${out}`);
+    }
+  }
+  return {refused, sessions};
+}
+
 /** Type the answer into every device's console (on a broken-start lab, the fixes). */
-export const applyAnswer = (def, backend) => { backend.recable?.(); return applyConfig(def.answer, backend); };
+export const applyAnswer = (def, backend) => {
+  const first = prepare(def, backend), answer = applyConfig(def.answer, backend, first.sessions);
+  return {refused: [...first.refused, ...answer.refused], sessions: answer.sessions};
+};
 
 /** Run every check in order. Returns [{check, output, ok}]. A check with `unplug: "DEVICE:PORT"` pulls that cable first (it stays out for the checks
  *  that follow, until one has `plug`); one with `wait` lets that many seconds pass first; one with `atOnce: [[device, address]...]` first sends those pings at the same instant. */

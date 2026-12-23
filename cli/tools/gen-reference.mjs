@@ -46,6 +46,7 @@ function describe(c) {
     const pw = p.syntax.split(" ");
     if (p === c || pw.length >= words.length || !pw.every((w, i) => w === words[i])) continue;
     if (!p.modes.some(m => c.modes.includes(m))) continue;
+    if (p.kinds && c.kinds && !p.kinds.some(k => c.kinds.includes(k))) continue;   // a command of other devices says nothing about this one
     if (!base || pw.length > base.syntax.split(" ").length) base = p;
   }
   const withExtra = (start) => {

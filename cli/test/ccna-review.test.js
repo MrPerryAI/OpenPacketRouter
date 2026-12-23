@@ -209,6 +209,13 @@ test("conflict: clear one address or all of them, and turn the server's check of
   assert.doesNotMatch(l.exec("R", "show running-config"), /ping packets/);
 });
 
+test("a server set to ping ten times still gives an address to a PC that asks", () => {
+  const l = lab({version: 1, nodes: [dhcpRouter(), {name: "A", kind: "switch"}, host("PC", "dhcp")], links: [["R:g0", "A:p9"], ["PC:e", "A:p2"]]});
+  startPool(l); l.cfg("R", "ip dhcp ping packets 10"); l.run(20);
+  l.exec("PC", "ipconfig /release"); l.exec("R", "clear ip dhcp binding *");
+  assert.match(l.exec("PC", "ipconfig /renew"), /^Renewed: 10\.0\.0\.\d+/);
+});
+
 // ---------------------------------------------------------------- NAT
 
 test("NAT: tcp-timeout and udp-timeout leave the SYN, closing and DNS timers alone", async () => {

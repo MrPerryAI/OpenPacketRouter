@@ -3,7 +3,7 @@ import {groupLabs} from "../labGroups.js";
 import {ms} from "../constants.js";
 import {useEffect, useLayoutEffect, useRef, useState} from "react";
 import {useStore, newBlankProject, chooseLab, openSpecFile, openActionsFile, saveSpec, saveYaml, saveActions,
-  shareLink, openProjectFile, openDesktopProject, saveProject, answerReplacement, refreshAutosaves, restoreAutosave, discardDraft, undoDelete, setLabGrouping, set} from "../store.js";
+  shareLink, openProjectFile, openDesktopProject, saveProject, answerReplacement, refreshAutosaves, restoreAutosave, discardDraft, undoDelete, setLabGrouping, set, answerPower} from "../store.js";
 
 /** What one broadcast would do on the network as cabled now. */
 function Storm({an}) {
@@ -79,6 +79,24 @@ function ProjectDialog({replacement, autosaves, close}) {
   </dialog>;
 }
 
+/** Turning off a router or switch drops what was never written to its startup configuration: ask, and offer to write it. */
+function PowerDialog({name}) {
+  const dialog = useRef(null), cancel = useRef(null);
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    element.showModal(); cancel.current.focus();
+    return () => element.close();
+  }, []);
+  return <dialog ref={dialog} className="project-dialog" role="alertdialog" aria-labelledby="powerDialogTitle" aria-describedby="powerDialogText"
+    onKeyDown={e => e.stopPropagation()} onCancel={e => { e.preventDefault(); answerPower(); }}>
+    <h2 id="powerDialogTitle">Turn off {name}?</h2>
+    <p id="powerDialogText">{name} has changes that are not saved in its startup configuration. Turning it off without saving loses them.</p>
+    <button type="button" ref={cancel} onClick={() => answerPower()}>Cancel</button>{" "}
+    <button type="button" onClick={() => answerPower("save")}>Save and turn off</button>{" "}
+    <button type="button" onClick={() => answerPower("discard")}>Turn off without saving</button>
+  </dialog>;
+}
+
 /** True on phone widths, where the project buttons fold into one "Project" menu so the map starts near the top. */
 function usePhone() {
   const [phone, setPhone] = useState(() => matchMedia("(max-width: 700px)").matches);
@@ -116,7 +134,8 @@ export default function Toolbar() {
     <span className="project-status" role="status">{[S.projectMsg, S.deleteMsg].filter(Boolean).join(" ")}</span>
     {S.undoDelete && <button type="button" aria-keyshortcuts="Control+Z Meta+Z" onClick={() => {
       if (undoDelete()) document.querySelector('[data-tool="delete"]')?.focus();
-    }}>Undo delete</button>}
+    }}>{S.undoDelete.button ?? "Undo delete"}</button>}
+    {S.powerAsk && <PowerDialog name={S.powerAsk}/>}
     <Storm an={S.an} />
     {(showRecovery || S.replacement) && <ProjectDialog replacement={S.replacement} autosaves={S.autosaves}
       close={proceed => { setShowRecovery(false); if (S.replacement) answerReplacement(proceed); }} />}

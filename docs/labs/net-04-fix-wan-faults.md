@@ -74,6 +74,11 @@ You should see: The serial line is up and HQ has the second address of the 10.70
 Serial0/1/0 is up, line protocol is up
   Serial line, point-to-point: no MAC address, no ARP
   Frames on the cable: 0 sent, 0 received
+  30 second input rate 0 bits/sec, 0 packets/sec
+  30 second output rate 0 bits/sec, 0 packets/sec
+  0 packets input, 0 bytes, 0 input drops
+  0 input errors, 0 CRC, 0 runts, 0 giants
+  0 packets output, 0 bytes, 0 output drops
   IPv4 address 10.70.12.2/30
   Encapsulation HDLC, no clock rate set
 ```

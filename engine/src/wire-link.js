@@ -1,0 +1,45 @@
+// The link protocols as their real frames' contents: LACP (IEEE 802.1AX), LLDP (IEEE 802.1AB), CDP and DTP (in an 802.3 frame with
+// LLC and SNAP) and EAPOL (IEEE 802.1X) with its EAP packet (RFC 3748).
+import {be, zeros, textLength, chars, mac, v4, hex, put, checksum, tlv} from "./wire-bytes.js";
+import {encodeEap} from "./eap.js";
+
+const lacpInfo = a => [...be(a?.sysPrio, 2), ...mac(a?.sys), ...be(a?.key, 2), ...be(a?.portPrio, 2), ...be(a?.port, 2), (a?.state ?? 0) & 255, 0, 0, 0];
+export const lacp = m => [1, 1, 1, 20, ...lacpInfo(m.actor), 2, 20, ...lacpInfo(m.partner), 3, 16, ...zeros(14), 0, 0, ...zeros(50)];
+
+const lldpTlv = (type, value) => [...be((type << 9) | (value.length & 511), 2), ...value];
+export function lldp(m) {
+  const caps = (m.caps || []).reduce((v, c) => v | ({repeater: 2, switch: 4, bridge: 4, router: 16, station: 128}[c] || 0), 0);
+  return [...lldpTlv(1, [4, ...mac(m.chassisId)]), ...lldpTlv(2, [3, ...mac(m.portId)]), ...lldpTlv(3, be(m.ttl, 2)), ...lldpTlv(4, chars(m.portDescr).slice(0, 255)),
+    ...lldpTlv(5, chars(m.sysName).slice(0, 255)), ...lldpTlv(6, chars(m.sysDescr).slice(0, 255)), ...lldpTlv(7, [...be(caps, 2), ...be(caps, 2)]), 0, 0];
+}
+
+const snap = pid => [0xaa, 0xaa, 3, 0, 0, 0x0c, ...be(pid, 2)];
+export function cdp(m) {
+  const caps = (m.caps || []).reduce((v, c) => v | ({router: 1, switch: 8, host: 16}[c] || 0), 0);
+  const body = [2, (m.holdtime ?? 180) & 255, 0, 0, ...tlv(1, chars(m.deviceId)),
+    ...(m.address ? tlv(2, [...be(1, 4), 1, 1, 0xcc, 0, 4, ...v4(String(m.address).split("/")[0])]) : []),
+    ...tlv(3, chars(m.portId)), ...tlv(4, be(caps, 4)), ...tlv(5, chars(m.version)), ...tlv(6, chars(m.platform)),
+    ...(m.nativeVlan !== undefined ? tlv(10, be(m.nativeVlan, 2)) : []), ...(m.duplex ? tlv(11, [m.duplex === "full" ? 1 : 0]) : []), ...(m.voiceVlan !== undefined ? tlv(14, [1, ...be(m.voiceVlan, 2)]) : [])];
+  // the checksum of CDP treats a last odd byte as the low half of a word
+  return [...snap(0x2000), ...put(body, 2, checksum(body.length % 2 ? [...body.slice(0, -1), 0, body.at(-1)] : body))];
+}
+const DTP_STATUS = {on: 0x81, desirable: 0x03, auto: 0x04, off: 0x02, access: 0x02, trunk: 0x81};
+export const dtp = m => [...snap(0x2004), 1, ...tlv(1, [...chars(m.domain), 0]), ...tlv(2, [DTP_STATUS[m.status] ?? 0x04]), ...tlv(3, [0xa5]), ...tlv(4, mac(m.sender))];
+
+const EAPOL = {EAP: 0, Start: 1, Logoff: 2};
+export function eapol(m) {
+  const data = m.eap ? [...encodeEap(m.eap)] : [];
+  return [m.version ?? 2, EAPOL[m.type] ?? 0, ...be(data.length, 2), ...data];
+}
+
+// The length of what each function above writes, from what the frame holds.
+export const lacpLength = () => 110;
+export const lldpLength = m => 36 + Math.min(255, textLength(m.portDescr)) + Math.min(255, textLength(m.sysName)) + Math.min(255, textLength(m.sysDescr));
+export const cdpLength = m => 8 + 4 + 8 + 4 * 4 + textLength(m.deviceId) + textLength(m.portId) + textLength(m.version) + textLength(m.platform) +
+  (m.address ? 17 : 0) + (m.nativeVlan !== undefined ? 6 : 0) + (m.duplex ? 5 : 0) + (m.voiceVlan !== undefined ? 7 : 0);
+export const dtpLength = m => 34 + textLength(m.domain);
+export function eapolLength({eap}) {
+  if (!eap) return 4;
+  if (!eap.method) return 8;
+  return 4 + (eap.method === "Identity" ? 5 + textLength(eap.identity) : 6 + Math.floor((eap.challenge ?? eap.response).length / 2));
+}

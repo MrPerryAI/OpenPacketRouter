@@ -22,6 +22,7 @@
 //
 // Every decision is written to `net.trace` with a plain-English reason.
 
+import {respond} from "./dnsrecords.js";
 import {Stp} from "./stp.js";
 import {Rstp} from "./rstp.js";
 import {Pvst, PVST_MODES, PVST_MAC} from "./pvst.js";
@@ -67,6 +68,7 @@ import {phoneClass, PHONE_MODEL} from "./phone.js";
 import {CallManager} from "./telephony.js";
 import {storedMacs, hashedMac, expandMacs} from "./macs.js";
 import {Power} from "./poe.js";
+import {countSent, countReceived, forgetCounters, linkTraps, flowSee, netmgmtService, discarded, startNetmgmtApps} from "./netmgmt.js";
 import {Medium, isHalf, duplexOf} from "./duplex.js";
 import {Tunnels, tunnelState} from "./gre.js";
 import {Ipsec, IKE_PORT, spiText, ikeName, onWire} from "./ipsec.js";
@@ -531,7 +533,7 @@ export class IpNode extends Device {
     this.ripng = ripng && this.v6 ? new RipNg(this, ripng) : null;   // RIPng (ripng.js)
     this.ospf6 = ospf6 && this.v6 ? new Ospf6(this, ospf6) : null;   // OSPFv3 (ospf6.js)
   }
-  start() { if (this.tunnels) this.tunnels.start(); this.supplicant?.start(); if (this.net.autoDhcp) startDhcpClients(this); if (this.ospf) this.ospf.start(); if (this.bgp) this.bgp.start(); if (this.eigrp) this.eigrp.start(); if (this.rip) this.rip.start(); if (this.ripng) this.ripng.start(); if (this.ospf6) this.ospf6.start(); if (this.lldp) this.lldp.start(); if (this.cdp) this.cdp.start(); if (this.vrrp) this.vrrp.start(); if (this.hsrp) this.hsrp.start(); if (this.v6) this.v6.start(); this.balancer?.start(); }
+  start() { if (this.tunnels) this.tunnels.start(); this.supplicant?.start(); if (this.net.autoDhcp) startDhcpClients(this); if (this.ospf) this.ospf.start(); if (this.bgp) this.bgp.start(); if (this.eigrp) this.eigrp.start(); if (this.rip) this.rip.start(); if (this.ripng) this.ripng.start(); if (this.ospf6) this.ospf6.start(); if (this.lldp) this.lldp.start(); if (this.cdp) this.cdp.start(); if (this.vrrp) this.vrrp.start(); if (this.hsrp) this.hsrp.start(); if (this.v6) this.v6.start(); this.balancer?.start(); startNetmgmtApps(this); }
   linkChange(ifname, up) {
     this.supplicant?.linkChange(ifname, up);
     // A configured static route stays configured: it is out of the table while its next hop is unreachable (activeStatic) and
@@ -555,6 +557,7 @@ export class IpNode extends Device {
     }
     dhcpLinkChange(this, ifname, up);
     if (this.ospf) this.ospf.linkChange(ifname, up); if (this.bgp) this.bgp.linkChange(ifname, up); if (this.eigrp) this.eigrp.linkChange(ifname, up); if (this.rip) this.rip.linkChange(ifname, up); if (this.ripng) this.ripng.linkChange(ifname, up); if (this.ospf6) this.ospf6.linkChange(ifname, up); if (this.lldp) this.lldp.linkChange(ifname, up); if (this.cdp) this.cdp.linkChange(ifname, up); if (this.vrrp) this.vrrp.linkChange(ifname, up); if (this.hsrp) this.hsrp.linkChange(ifname, up);
+    for (const i of Object.values(this.ifaces)) if (i.parent === ifname) this.linkChange(i.name, up && this.linkUp(i));   // its subinterfaces share the cable
     if (this.tunnels && !this.ifaces[ifname]?.tunnel) this.tunnels.refresh();   // a tunnel depends on the other interfaces and the routes through them
   }
   /** Add interface n with address cidr ("dhcp": the address comes from DHCP, dhcp.js). "eth0.10" is an
@@ -592,11 +595,11 @@ export class IpNode extends Device {
 
   /** An interface whose cable is down (administratively, on both ends) has no connected route, and the static routes through it are not installed (zebra
    *  withdraws them, they are back with the cable). */
-  /** Does the interface have carrier, as routing protocols and backup gateways see it? A VLAN interface and a routed port of a switch have no cable
-   *  of their own; a switch may also name one of its ports (a tracked interface). */
+  /** Does the interface have carrier, as routing protocols and backup gateways see it? A VLAN interface, a subinterface and a routed port of a switch
+   *  have no cable of their own; a switch may also name one of its ports (a tracked interface). */
   carrier(name) {
     const i = this.ifaces[name];
-    if (i?.svi || i?.routedOf || i?.tunnel) return this.linkUp(i);
+    if (i?.svi || i?.routedOf || i?.tunnel || i?.parent) return this.linkUp(i);
     if (!i && this.bridge) { const p = this.bridge.ifaces[name]; return !!p?.link && p.link.up !== false && !this.bridge.blocked.has(name); }
     return !!(i?.link && i.link.up);
   }
@@ -676,7 +679,7 @@ export class IpNode extends Device {
     }
     if (f.type === "lldp") { if (this.lldp && f.vlan === undefined) this.lldp.receive(ifname, f); return; }   // link-local, untagged only
     if (f.type === "cdp") { if (this.cdp && f.vlan === undefined) this.cdp.receive(ifname, f); return; }
-    if (f.vlan === undefined) ifname = Object.values(this.ifaces).find(s => s.parent === ifname && s.native)?.name ?? ifname;
+    if (f.vlan === undefined && this.nativeSubinterfaces.length) ifname = Object.values(this.ifaces).find(s => s.parent === ifname && s.native)?.name ?? ifname;
     if (f.vlan !== undefined) {                       // 802.1Q tagged: only a subinterface for that VLAN takes it
       const sub = Object.values(this.ifaces).find(s => s.parent === ifname && s.vid === f.vlan);
       if (!sub) { this.log("vlan-drop", `${describe(f)}: tagged VLAN ${f.vlan}, no subinterface ${ifname}.${f.vlan}`); return; }
@@ -749,6 +752,7 @@ export class IpNode extends Device {
     if (this.firewall && !this.firewall.forward(ifname, r.iface, p)) return;
     this.log("route", `${p.src} → ${p.dst}: ${r.why} (TTL ${p.ttl} → ${p.ttl - 1})`);
     if (this.net.logbus) this.net.logbus.packet(this, "fwd", r.iface, p);
+    if (this.management?.flow) flowSee(this, ifname, r.iface, p);
     if (this.nat) { const q = this.nat.post(ct, ifname, r.iface, p); if (!q) return this.icmpError(p, 3, 1); p = q; }   // null: no pool address left for this host (nat.js)
     this.out(r, {...p, ttl: p.ttl - 1}, true);
   }
@@ -785,6 +789,7 @@ export class IpNode extends Device {
       const handler = this.udpHandlers.get(p.udp.dport);
       if (handler) return handler(p.udp.payload, p);
       if (this.sockets.has(p.udp.dport)) return;   // an app is waiting on this port
+      if (discarded(p)) return;
       if (p.udp.dport === RIP_PORT && this.rip) return this.rip.receive(ifname, p);
       const svc = this.udpService(p.udp.dport);
       if (!svc && p.dst === "255.255.255.255") return;                // no ICMP errors for broadcasts
@@ -805,6 +810,7 @@ export class IpNode extends Device {
     return whole;
   }
   udpService(port) {
+    const managed = netmgmtService(this, port); if (managed) return managed;
     if (port === RADIUS_PORT && this.services.radius) return (payload, ip) => {
       const radius = this.owns(ip.dst) && radiusReply(this.services.radius, ip.src, payload?.radius);
       if (radius) return {radius, wireSize: radius.length};
@@ -817,8 +823,8 @@ export class IpNode extends Device {
     };
     if (port === TFTP_PORT && tftpEnabled(this.services.tftp)) return (_, ip) => { if (this.owns(ip.dst)) tftpServerRequest(this, ip); };
     if (port === 67 && (this.services.dhcp || this.services.dhcpRelay)) return dhcpPort67(this);
-    if (port === 53 && this.services.dns) return payload => { const a = this.dnsAnswer(payload.q);
-      this.log("dns", `query ${payload.q} → ${a ?? "not found"}`); return {q: payload.q, a}; };
+    if (port === 53 && this.services.dns) return payload => { const reply = respond(this.services, payload);
+      this.log("dns", `query ${payload.q}${reply.type === "A" ? "" : ` type ${reply.type}`} → ${reply.answers.length ? reply.a ?? reply.answers[0] : "not found"}`); return reply; };
     if (port === 514 && this.services.syslog) return payload => { (this.syslogLog ||= []).push(String(payload)); this.log("syslog", `received: ${payload}`); };
     if (port === 123 && this.services.ntp) return this._ntpd ||= ntpServer(this, this.services.ntp);
     return this.services.udp && this.services.udp[port];
@@ -831,11 +837,8 @@ export class IpNode extends Device {
     if (log.length > 200) log.shift();
   }
 
-  /** The address this node's DNS service has for a name (names are case-insensitive, a trailing dot is ignored), or null. */
-  dnsAnswer(q) {
-    const want = String(q).toLowerCase().replace(/\.$/, ""), hit = Object.keys(this.services.dns).find(k => k.toLowerCase() === want);
-    return hit === undefined ? null : this.services.dns[hit];
-  }
+  /** What this node's DNS service answers for a name and a record type (names are case-insensitive, a trailing dot is ignored). */
+  dnsAnswer(q, type = "A") { return respond(this.services, {q, type}); }
   /** The DNS servers this node asks, in order: the configured one (nameServer), then the ones its DHCP leases named. */
   nameServers() {
     const out = this.nameServer ? [this.nameServer] : [];
@@ -962,7 +965,7 @@ export class Network {
     const [n, i] = aRef.split(":"); const iface = this.node(n).ifaces[i]; const l = iface.link;
     const next = l.reason || l.a.node.unpowered || l.b.node.unpowered ? false : up, was = l.up;
     l.requestedUp = up; l.up = next;
-    if (this.logbus) this.logbus.linkState(l, was);   // logbus.js: link and line-protocol messages   // a link that is down because of its cable or its serial line stays down until the spec changes
+    linkTraps(this, l, was); if (this.logbus) this.logbus.linkState(l, was);   // logbus.js: link and line-protocol messages   // a link that is down because of its cable or its serial line stays down until the spec changes
     for (const e of [iface, iface.peer]) this._forDevice(e.node, () => e.node.linkChange(e.name, l.up));   // switches running STP react to carrier
   }
   /** Hold cables down for what the administrator did: a cable in `cut` (Studio, unplugged), or an end whose interface is `shutdown` in the spec.
@@ -992,7 +995,7 @@ export class Network {
   }
   /** Every cable's state for a front end: [{index, name, a, b, cable, media, up, reason, speed, serial}]. `up` is false for a cut cable and for a
    *  wrong cable (then `reason` says why); `speed` is bits/s when the cable limits it (fiber, serial), else null. */
-  linkStatus() { return this.links.map(l => ({...(isHalf(l) ? {half: true} : {}), index: l.id, name: l.name, a: `${l.a.node.name}:${l.a.name}`, b: `${l.b.node.name}:${l.b.name}`, cable: l.cable, media: l.media, up: l.up !== false, reason: l.reason ?? ([l.a.node, l.b.node].filter(n => n.unpowered).map(n => `${n.name} has no power`)[0] || null), speed: l.speed, serial: l.serial, ...(l.facts ? {facts: l.facts} : {})})); }
+  linkStatus() { return this.links.map(l => ({...(isHalf(l) ? {half: true} : {}), index: l.id, name: l.name, a: `${l.a.node.name}:${l.a.name}`, b: `${l.b.node.name}:${l.b.name}`, cable: l.cable, media: l.media, up: l.up !== false, reason: l.reason ?? ([l.a.node, l.b.node].filter(n => n.unpowered).map(n => this.spec?.nodes.find(x => x.name === n.name)?.bootMonitor ? `${n.name} is in the boot monitor` : `${n.name} has no power`)[0] || null), speed: l.speed, serial: l.serial, ...(l.facts ? {facts: l.facts} : {})})); }
 
   _transmit(node, ifname, frame) {
     const i = node.ifaces[ifname]; const l = i.link;
@@ -1012,6 +1015,7 @@ export class Network {
     const key = `${node.name}:${ifname}>${i.peer.node.name}:${i.peer.name}`;
     this.counters.set(key, (this.counters.get(key) || 0) + 1);
     const peer = i.peer;
+    const octets = countSent(this, node, ifname, frame);   // the far end counts the same frame: measured once
     // Mirror only frames that made it through the egress queue onto a cable.
     if (node.mirrorOut?.size) {
       node._mirror(node.mirrorOut, ifname, frame, "sends");
@@ -1027,6 +1031,7 @@ export class Network {
     // A damaged frame is not delivered. A frame cannot arrive before its last bit has left, which matters only on a slow half-duplex cable.
     this._after(tx && node.kind !== "hub" ? Math.max(l.delay, tx.time) : l.delay, () => {
       if (tx?.lost || l.generation !== generation || peer.node.retired) return;
+      countReceived(this, peer.node, peer.name, octets);
       const before = this.repeating; this.repeating = tx;
       try { this._forDevice(peer.node, () => peer.node.receive(peer.name, frame)); } finally { this.repeating = before; }
     });
@@ -1096,12 +1101,13 @@ export class Network {
     }
     this.wireless.suspend(old);
     this.run(this.time + 1);
+    forgetCounters(this, name);
     old.retired = true;
     if (old.l3) old.l3.retired = true;
 
     next.net = this;
     next.bootTime = this.time;
-    for (const unit of [next.stp, next.guard, next.dtp, next.cdp, next.ospf, next.bgp, next.eigrp, next.rip, next.ripng, next.vrrp, next.hsrp, next.lldp, ...(next.channels?.values() || []), ...l3Units(next)])
+    for (const unit of [next.stp, next.guard, next.dtp, next.cdp, next.ospf, next.bgp, next.eigrp, next.rip, next.ripng, next.ospf6, next.vrrp, next.hsrp, next.lldp, ...(next.channels?.values() || []), ...l3Units(next)])
       if (unit) unit.net = this;
     if (!next.macs && !next.storedMac) for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent)
       iface.mac = (old.ifaces[iface.name]?.bssBlock === iface.bssBlock && (old.ifaces[iface.name]?.ownMac || old.ifaces[iface.name]?.mac)) || this._mac(iface.bssBlock);

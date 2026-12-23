@@ -7,6 +7,14 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- Fixed: OSPF, RIP, OSPFv3, RIPng and VRRP now run on a router's 802.1Q subinterfaces (router-on-a-stick), and every protocol follows the cable of the physical port and a `shutdown` of the subinterface.
+- Fixed: a BGP session across a switch comes back after one end's cable was out. OSPFv3 goes on after a live edit of its router. GRE and ESP headers copy the priority (DSCP) of the packet inside.
+- Power switches. Turn any device off and on in Studio or with `power off` and `power on`. A router or switch starts again from its saved configuration, and Studio warns before unsaved changes are lost. A project opens with everything it held.
+- Password recovery: `break` while a device starts, the configuration register on routers, `flash:config.old` on switches, and the first-start setup question. New lab: [Recover a router whose passwords are lost](docs/labs/net-23-password-recovery.md).
+- DNS servers answer AAAA, CNAME, MX, NS, PTR and TXT records, `nslookup` takes a type, and mail for another domain follows its MX record.
+- Simulation filters the frame list by device, address and protocol together, and the project keeps the filters.
+- IPv6 static routes on routers may name a next hop that another route reaches. Fixed: `show running-config` includes `radius user NAME privilege N`. A port set to static power that the budget cannot hold says so at once.
+- Network monitoring: SNMP version 2c with traps (`snmp-server`, `snmpget`, `snmpwalk`), a monitoring server with per-interface rates, errors and a graph, NetFlow version 9 top talkers, steady test traffic (`traffic`), interface counters in `show interfaces`, and saving captures for Wireshark (Save capture, `opr-cli --pcap`). SNMP version 3 is not simulated. Try the [monitoring lab](docs/labs/net-20-network-monitoring.md).
 - Every port keeps its MAC address in the project. Adding or removing a device or a port no longer changes the others when the project is opened again, so sticky port security and MAC sign-in keep working. Older projects keep the addresses they had
 - Fixed: pasting a Layer 3 switch's configuration back no longer answers "already a routed port"
 - Fixed: Studio waits long enough for OSPF's routes before the first scripted action

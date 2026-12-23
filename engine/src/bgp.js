@@ -24,12 +24,13 @@
 //     preference is carried. A received path that holds our own AS is a loop and is not accepted.
 //   - Installed in the forwarding table: the best path of each prefix that is not locally originated, with its next
 //     hop resolved through the other routes (distance 20 for eBGP, 200 for iBGP).
+import {bgpLength} from "./wire-routing.js";
 import {ipToInt, parseCidr, inSubnet} from "./addr.js";
 import {tcpListen, tcpConnect, tcpWrite, tcpClose, tcpAbort} from "./tcp.js";
 
 const PORT = 179, ORIGIN = {igp: 0, egp: 1, incomplete: 2};
 const cmpIp = (a, b) => ipToInt(a) - ipToInt(b);
-const MSG_LEN = m => ({open: 29 + 20, keepalive: 19, notification: 21, update: 23 + 4 * (m.nlri || []).length + 4 * (m.withdrawn || []).length + (m.attrs ? 20 + 4 * m.attrs.asPath.length : 0)})[m.type];
+const MSG_LEN = bgpLength;
 
 export class Bgp {
   constructor(node, cfg) {
@@ -187,7 +188,8 @@ export class Bgp {
       if (p.cur && p.state !== "OpenSent") return;
       if (m.as !== p.remoteAs) { this._openOn(p, c); this._sendOn(p, c, {type: "notification", code: 2, sub: 2}); p.cur = c; p.conn = c.conn; return this._down(p, true); }
       const other = p.cands.find(o => o !== c);
-      if (other) {
+      if (other && !other.sent) this._kill(p, other, false);   // an attempt that never connected is no competitor
+      else if (other) {
         const winner = ipToInt(this.routerId()) > ipToInt(m.routerId) ? "out" : "in";
         if (c.role !== winner) { this._kill(p, c, true, true); return; }
         this._kill(p, other, true, true);
