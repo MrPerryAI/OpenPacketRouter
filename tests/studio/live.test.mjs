@@ -4,6 +4,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {Live} from "../../studio/src/live/project.js";
+import {validateSpec} from "../../engine/src/spec.js";
+import {removeLink} from "../../studio/src/editor.js";
 
 const lab = id => { const d = new URL(`../../examples/${id}/`, import.meta.url); return {spec: JSON.parse(fs.readFileSync(new URL("spec.json", d))), actions: JSON.parse(fs.readFileSync(new URL("actions.json", d)))}; };
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -43,6 +45,27 @@ test("a configuration edit is applied to the running network: same Network objec
   assert.ok(router.routes.some(x => x.cidr === "192.0.2.0/24"));
   assert.equal(live.net, net); assert.equal(net.time, t);
   assert.deepEqual([...net.nodes.values()].map(n => (n.arp ? n.arp.size : 0)), arp, "ARP caches were not flushed");
+});
+
+test("a scheduled event for a cable that was deleted is passed over and the network keeps running, in every lab that has one", () => {
+  const dir = new URL("../../examples/", import.meta.url), tried = [];
+  for (const {name} of fs.readdirSync(dir, {withFileTypes: true}).filter(d => d.isDirectory() && fs.existsSync(new URL(`${d.name}/actions.json`, dir)))) {
+    const {spec, actions} = lab(name), events = Array.isArray(actions) ? actions.filter(a => a.do === "link") : [];
+    if (!events.length) continue;
+    const ends = new Set(events.map(a => a.end));
+    let next = clone(spec);
+    for (let i; (i = next.links.findIndex(([a, b]) => ends.has(a) || ends.has(b))) >= 0;) next = removeLink(next, i);
+    if (!validateSpec(next).ok) continue;   // Studio refuses this deletion: the cable belongs to a port-channel
+    const live = new Live({manual: true});
+    live.build(spec, actions); live.advance(1);
+    live.reconcile(next, new Set(), actions);
+    for (let i = 0; i < 20; i++) live.advance(60);
+    const ran = live.actions.filter(r => r.action.do === "link");
+    assert.equal(ran.length, events.length, name);
+    assert.ok(ran.every(r => /has no cable, so nothing changed$/.test(r.summary)), `${name}: ${ran.map(r => r.summary)}`);
+    tried.push(name);
+  }
+  assert.ok(tried.length >= 12, `labs tried: ${tried}`);
 });
 
 test("adding a device and a cable is applied live: the clock does not reset, the script is not run again, the new host boots fresh", () => {

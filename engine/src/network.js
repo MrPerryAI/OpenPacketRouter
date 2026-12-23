@@ -877,11 +877,15 @@ export class Network {
     const l = {id: this.links.length, a, b, delay, up: true, name: `${aRef}—${bRef}`, cable: "auto", media: "copper", reason: null, serial: null, speed: null};
     a.link = b.link = l; a.peer = b; b.peer = a; this.links.push(l); return l;
   }
-  /** A cable is pulled or plugged back (or a port taken down and brought back); a PoE port follows. */
+  /** A cable is pulled or plugged back (or a port taken down and brought back); a PoE port follows. Returns false when the port has no
+   *  cable, as when a scripted event names a cable deleted since. */
   setLink(aRef, up) {
-    const [n, i] = aRef.split(":"); this.node(n).ifaces[i].link.pulled = !up;
+    const [n, i] = aRef.split(":"), link = this.node(n).ifaces[i]?.link;
+    if (!link) return false;
+    link.pulled = !up;
     this._setLink(aRef, up);
     this.syncPower();
+    return true;
   }
   /** Power over Ethernet (poe.js): decide again who is powered, when this network has any of it. */
   syncPower() { if (this.power.active) this.syncAdmin(this.cut, true); }

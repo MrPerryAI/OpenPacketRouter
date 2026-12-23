@@ -1452,7 +1452,7 @@ export const ACTIONS = {
 ACTIONS.management = {required: ["src", "dst", "protocol", "stage"], run: managementAction};
 ACTIONS.aaa = {required: ["src", "kind"], run: aaaAction};
 ACTIONS.reload = {required: ["src"], run: (net, a) => net.reload(a.src, a.current ? captureStartup(net.spec, a.src) : undefined, validateSpec)};
-ACTIONS.link = {required: ["end", "up"], run: (net, a) => { net.setLink(a.end, !!a.up); return {end: a.end, up: !!a.up}; }};
+ACTIONS.link = {required: ["end", "up"], run: (net, a) => net.setLink(a.end, !!a.up) ? {end: a.end, up: !!a.up} : {end: a.end, up: !!a.up, missing: true}};
 // A node's LLDP neighbor table: {t, neighbors: [{iface, chassisId, portId, portDescr, sysName, sysDescr, caps, ttl}]}
 ACTIONS.vrrpState = {required: ["src"], run: (net, a) => { const n = net.node(a.src); return {t: net.time, groups: n.vrrp ? n.vrrp.describe() : []}; }};
 ACTIONS.hsrpState = {required: ["src"], run: (net, a) => { const n = net.node(a.src); return {t: net.time, groups: n.hsrp ? n.hsrp.describe() : []}; }};
