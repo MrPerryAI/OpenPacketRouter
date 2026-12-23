@@ -215,7 +215,11 @@ export class Dot1x {
       const voice = this.sw.vlans?.[port]?.voice, domain = mode === "multi-domain" && voice !== undefined && f.vlan === voice ? "voice" : "data";
       if (authorized.some(x => mode === "single-host" || x.domain === domain)) { this.violation(s, f.src); return false; }
     }
-    if (!mine) this.newSession(s, f.src, s.fallback && c.mab);
+    if (!mine) {
+      this.newSession(s, f.src, s.fallback && c.mab);
+      // the requests sent when the link came up are over: a device first seen now (another one behind a hub) is asked by itself
+      if (s.fallback && this.uses8021x(port)) this.sendEap(port, f.src, {code: "Request", id: ++this.nextId & 255, method: "Identity"});
+    }
     return false;
   }
   /** Does the switch take this link protocol's frame itself? */

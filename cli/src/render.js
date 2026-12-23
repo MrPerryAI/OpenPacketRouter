@@ -3,7 +3,7 @@
 
 import {wirelessLines} from "./wireless.js";
 import {numberedRuleText} from "./classic.js";
-import {acl as aclMod} from "./engine-modules.js";
+import {acl as aclMod, models} from "./engine-modules.js";
 import * as M from "./model.js";
 import {formatVlanList, prefixToMask} from "./types.js";
 
@@ -15,6 +15,7 @@ import {l2secGlobalLines, l2secIfaceLines} from "./l2sec.js";
 import {firewallLines} from "./firewall.js";
 import {poeLines, adapterLines} from "./poe.js";
 import {dot1xIfaceLines, dot1xLines} from "./dot1x.js";
+import {layer2Config} from "./layer2.js";
 
 const STP_GLOBAL = [["bridge-priority", "priority"], ["hello-time", "hello-time"], ["max-age", "max-age"],
   ["forwarding-delay", "forward-time"], ["openpacketrouter:bridge-address", "bridge-address"]];
@@ -398,7 +399,7 @@ export function configLines(model, {kind, ports}) {
     out.push("!");
   }
   out.push(...managementLineSections(model), "end");
-  return out;
+  return sw && models.isLayer2({kind: "switch", model: M.services(model).hardware?.model}) ? layer2Config(out) : out;
 }
 
 /** One access-list rule as a command: "permit tcp 10.1.0.0/24 10.2.0.10:80 established". */

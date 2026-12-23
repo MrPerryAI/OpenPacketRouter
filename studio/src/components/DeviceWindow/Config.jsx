@@ -1,10 +1,11 @@
 import {useState} from "react";
-import {configureDevice} from "../../store.js";
+import {configureDevice, getState} from "../../store.js";
 import {protocolOn, route6Command} from "../../editor.js";
 import {PortPower} from "./Power.jsx";
 import {PortAuth, SwitchAuth} from "./Dot1x.jsx";
 import {poePorts} from "../../../../engine/src/poe.js";
 import {isLayer2} from "../../../../engine/src/models.js";
+import {layer2Warning} from "../../../../engine/src/layer2.js";
 
 /** A control the student cannot use right now says why, in words next to it (and as its tooltip). */
 export const Why = ({children}) => children ? <span className="why-off" role="note">{children}</span> : null;
@@ -175,6 +176,7 @@ export default function Config({n, ports}) {
   const sections = ["Device", "Interfaces", ...(n.kind === "switch" ? ["VLAN interfaces", "Static routes", ...(isLayer2(n) ? [] : ["Routing protocols"])] : []), ...(n.kind === "router" ? ["Subinterfaces", "Static routes", "Routing protocols"] : [])];
   return <><div className="dw-layout"><aside>{sections.map(s => <button key={s} aria-pressed={s === section} onClick={() => { choose(s); setError(""); }}>{s}</button>)}</aside>
     <div className="dw-content"><h3>{section}</h3>
+      {layer2Warning(n, getState().spec) && <p className="dw-note">{layer2Warning(n, getState().spec)}</p>}
       {section === "Device" && <><Field label="Hostname" value={n.name} apply={v => run("hostname " + v)}/>{n.kind === "switch" && <SwitchAuth n={n} run={run}/>}</>}
       {section === "Interfaces" && (p ? <><label>Interface<select value={p.name} onChange={e => select(e.target.value)}>{ports.map(i => <option key={i.name}>{i.name}</option>)}</select></label>
         <Interface key={p.name} n={n} p={p} run={run}/></> : <p>No interfaces configured.</p>)}

@@ -43,6 +43,9 @@ const table = (head, rows) => {
 };
 
 /** One row per interface: how it is administratively and on the wire, what it is called and its IPv4 addresses. */
+const layer2 = ctx => models.isLayer2({kind: ctx.kind, model: M.services(ctx.model).hardware?.model});
+const OWN_ROUTES = "This switch works at layer 2 only and routes nothing for other devices. These routes are for traffic it sends itself.";
+
 function interfaceStates(ctx) {
   const live = ctx.state().interfaces || [];
   return ctx.ports().map(p => {
@@ -237,7 +240,7 @@ export const SHOWS = {
     return {json: rows, text: table(["Interface", "Status", "Protocol", "Description"], rows.map(r => [models.shortName(r.interface), r.status, r.protocol, r.description]))};
   },
   "show.protocols-state": ctx => {
-    const rows = interfaceStates(ctx), routing = ctx.kind === "router" || M.services(ctx.model).ipRouting === true;
+    const rows = interfaceStates(ctx), routing = ctx.kind === "router" || M.services(ctx.model).ipRouting === true && !layer2(ctx);
     return {json: rows, text: [`Internet Protocol routing is ${routing ? "enabled" : "disabled"}`, ...rows.flatMap(r => [
       `${r.interface} is ${r.status}, line protocol is ${r.protocol}`, ...r.addresses.map(a => `  Internet address is ${a}`)])].join("\n")};
   },
@@ -267,6 +270,7 @@ export const SHOWS = {
       ? `C  ${r.prefix} on ${r.interface} (directly connected)`
       : `${code(r)}  ${r.prefix} ${r.nextHop ? "via " + r.nextHop : "directly attached"}${r.protocol === "ospf" && r.metric !== undefined ? ` (cost ${r.metric})` : ""}${r.interface ? `, out ${r.interface}` : ", next hop not on any connected network"}${r.protocol === "rip" || r.protocol === "eigrp" ? ` [metric ${r.metric}]` : ""}${r.distance !== undefined ? " [distance " + r.distance + "]" : ""}`);
     if (!rows.length) lines.push("(no routes)");
+    if (layer2(ctx)) lines.unshift(OWN_ROUTES);
     return {json: rows, text: lines.join("\n")};
   },
 
@@ -284,6 +288,7 @@ export const SHOWS = {
     for (const r of rows) lines.push(r.protocol === "connected"
       ? `C  ${r.prefix} on ${r.interface} (directly connected)`
       : `${r.protocol === "ripng" ? "R" : r.protocol === "ospf6" ? "O" : r.protocol === "ra" ? "A" : "S"}  ${r.prefix} via ${r.nextHop}${r.interface ? `, out ${r.interface}` : ", next hop not on any connected network"}${r.distance > 1 ? ` [distance ${r.distance}]` : ""}${r.active === false ? " (inactive)" : ""}${r.protocol === "ripng" || r.protocol === "ospf6" ? ` [metric ${r.metric}]` : ""}`);
+    if (layer2(ctx)) lines.unshift(OWN_ROUTES);
     return {json: rows, text: lines.join("\n")};
   },
 

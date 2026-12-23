@@ -133,6 +133,7 @@ async function showGuide(ex, spec, revision) {
 
 export const showErrors = list => set({errors: list});
 const networkProblem = ({path, message}) => `The network file has a problem at ${path}: ${message}`;
+const networkWarning = w => `Warning: ${w.plain ? w.message : networkProblem(w)}`;
 const actionsProblem = ({path, message}) => `The actions file has a problem at ${path}: ${message}`;
 const fileTypeHelp = "That file is not a project, network file or actions file. Choose a .opr, .json or .yaml file.";
 
@@ -153,7 +154,7 @@ export function load(spec, actions = [], name = "", options = {}) {
   const v = validateSpec(spec);
   const errs = v.errors.map(networkProblem);
   if (v.ok) for (const e of validateActions(actions, spec).errors) errs.push(actionsProblem(e));
-  showErrors(errs.concat(v.warnings.map(w => `Warning: ${networkProblem(w)}`)));
+  showErrors(errs.concat(v.warnings.map(networkWarning)));
   if (!v.ok) return false;
   commitAnnotations();   // a note still being typed belongs to the project that is closing
   stop();
@@ -684,7 +685,7 @@ export function edit(spec, actions = state.actions, keepSessions = false, cut) {
   const v = validateSpec(spec);
   if (!v.ok) { showErrors(v.errors.map(networkProblem)); return false; }
   const kept = actions.filter(a => validateActions([a], spec).ok), dropped = actions.length - kept.length;
-  showErrors(v.warnings.map(w => `Warning: ${networkProblem(w)}`).concat(dropped ? [`${dropped} action(s) no longer fit this network and were removed`] : []));
+  showErrors(v.warnings.map(networkWarning).concat(dropped ? [`${dropped} action(s) no longer fit this network and were removed`] : []));
   let pos = {}; for (const n of spec.nodes) pos[n.name] = state.pos[n.name] || freeSpot();
   pos = snapParts(spec, pos);
   if (!keepSessions) for (const console of state.sessions.values()) disposeConsole(console);

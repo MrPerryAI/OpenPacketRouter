@@ -30,6 +30,7 @@ import {analyzeCable, mediaOf, CABLES, MEDIA, ENCAPSULATIONS, CLOCK_RATE_RANGE} 
 import {isBuiltinVlan, VLAN_STATES} from "./vlandb.js";
 import {DTP_MODES} from "./dtp.js";
 import {MODELS, modelNames, modelPorts, nodeModelPorts, isLayer2} from "./models.js";
+import {layer2Warning} from "./layer2.js";
 import {checkPower} from "./poe.js";
 
 import {CHANNELS, RADIO, textBytes} from "./wireless-frames.js";
@@ -1116,6 +1117,8 @@ export function validateSpec(spec) {
     if (n.acl6 !== undefined) checkAcl(n, p, err, "acl6");
     if (n.nat !== undefined) checkNat(n, p, err);
     if (n.firewall !== undefined) checkFirewall(n, p, err);
+    const leftover = layer2Warning(n, spec);
+    if (leftover) warnings.push({path: p, message: leftover, plain: true});   // plain: already names the device, shown as it is
     if (isLayer2(n)) for (const k of ["ospf", "rip", "eigrp", "hsrp", "vrrp", "services"]) if (n[k] !== undefined && !(k === "services" && !n.services?.dhcp))
       err(`${p}.${k}`, `node "${n.name}": ${n.model} is a switch that works at layer 2 only: routing, backup gateways and DHCP pools need an L3-24 switch or a router`);
     if (n.kind === "switch" && isObj(n.services)) for (const k of Object.keys(n.services)) if (!["dhcpRelay", "dhcp", "dhcpExcluded"].includes(k))

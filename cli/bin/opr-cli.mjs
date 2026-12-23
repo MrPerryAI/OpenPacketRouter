@@ -19,7 +19,7 @@ import {setTimeout as wait} from "node:timers/promises";
 import {createSession} from "../src/index.js";
 import {paged} from "../src/pager.js";
 import {startLive} from "../src/liveconsole.js";
-import {yaml} from "../src/engine-modules.js";
+import {yaml, spec as specMod} from "../src/engine-modules.js";
 const {parseData, dumpYaml} = yaml;
 import {engineBackend} from "../src/backends/engine.js";
 import {linuxCommands} from "../src/backends/linux.js";
@@ -51,6 +51,7 @@ if (pos.length !== 2) { console.error(USAGE); process.exit(2); }
 const [file, device] = pos;
 let spec;
 try { spec = parseData(fs.readFileSync(file, "utf8"), file); } catch (e) { console.error(`opr-cli: Could not read network file "${file}". ${e.message}`); process.exit(2); }
+for (const w of specMod.validateSpec(spec).warnings) if (w.plain) console.error(`Warning: ${w.message}`);
 const backend = engineBackend(spec, {save: s => { fs.writeFileSync(file, /\.ya?ml$/i.test(file) ? dumpYaml(s) : JSON.stringify(s, null, 1) + "\n"); return true; }});
 if (!backend.kind(device)) { console.error(`opr-cli: No device named ${device} in ${file}. Available devices: ${backend.devices().join(", ")}`); process.exit(2); }
 

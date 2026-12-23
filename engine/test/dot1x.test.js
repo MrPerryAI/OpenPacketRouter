@@ -396,3 +396,23 @@ test("a VLAN interface follows the ports 802.1X opens and closes: up when a devi
   run(net, 40);
   assert.equal(svi(), true);
 });
+
+test("a second PC behind a hub whose sign-in was never answered is asked again once the first one logs off", () => {
+  for (const hostMode of ["multi-host", "single-host"]) {
+    const spec = hubbed(lab({ports: {p1: port({hostMode, violation: "restrict"})}, radius: server({vlan: {}})}));
+    Object.assign(spec.nodes.find(n => n.name === "PC2"), {supplicant: {username: "bob", password: "Bob1Pass"}});
+    const net = build(spec);
+    net.setLink("PC2:FastEthernet0", false);
+    run(net, 8);
+    net.setLink("PC2:FastEthernet0", true);
+    run(net, 200);   // its sign-in starts go unanswered or are refused, and it gives up
+    const alone = structuredClone(spec);
+    delete alone.nodes.find(n => n.name === "PC").supplicant;
+    applySpec(net, alone);
+    run(net, 5);
+    pings(net, "PC2", "10.0.10.20");
+    run(net, 10);
+    assert.deepEqual(sessions(net).map(s => `${s.username}:${s.status}`), ["bob:authorized"], hostMode);
+    assert.equal(pings(net, "PC2", "10.0.10.20"), true, hostMode);
+  }
+});
