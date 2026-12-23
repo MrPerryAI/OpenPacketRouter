@@ -73,6 +73,17 @@ test("a layer 2 switch shows its default gateway as a line it accepts, so a save
   assert.match(createSession(engineBackend(old), "S", {mode: "priv"}).exec("show running-config").output, /^ip default-gateway 10\.0\.0\.1$/m);
 });
 
+test("a layer 2 switch takes back the IPv6 default route it shows, and no other route", () => {
+  const spec = {version: 1, nodes: [{name: "S", kind: "switch", model: "S24", ifaces: {vlan1: "10.0.0.2/24"}, ifaces6: {vlan1: "2001:db8::2/64"}}], links: []};
+  const a = createSession(engineBackend(spec), "S", {mode: "priv"});
+  a.exec("configure terminal");
+  assert.equal(a.exec("ipv6 route ::/0 2001:db8::1").output, "");
+  assert.match(a.exec("ipv6 route 2001:db8:9::/64 2001:db8::1").output, /works at layer 2 only/);
+  a.exec("end");
+  assert.match(a.exec("show running-config").output, /^ipv6 route ::\/0 2001:db8::1$/m);
+  assert.doesNotMatch(a.exec("show running-config").output, /2001:db8:9::/);
+});
+
 test("a practice check for the gateway of a layer 2 switch passes however it is written", () => {
   for (const line of ["ip default-gateway 10.0.0.1", "ip route 0.0.0.0 0.0.0.0 10.0.0.1"]) for (const model of ["S24", "L3-24", undefined]) {
     const spec = {version: 1, nodes: [{name: "S", kind: "switch", ...(model ? {model} : {vlans: {p1: {access: 1}}}), ifaces: {vlan1: "10.0.0.2/24"}, gw: "10.0.0.1"}, {name: "PC", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}], links: [["PC:eth0", `S:${model === "S24" ? "FastEthernet0/1" : model ? "GigabitEthernet1/0/1" : "p1"}`]], checks: [{type: "config", text: "S has a gateway", device: "S", line}]};

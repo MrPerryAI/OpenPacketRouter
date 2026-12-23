@@ -34,10 +34,17 @@ test("an older project that routes on a layer 2 switch opens with a plain warnin
 });
 
 test("a management address with a default gateway, or a multilayer switch, is not warned about", () => {
-  assert.deepEqual(warnings(only({ifaces: {vlan1: "10.0.10.1/24"}, gw: "10.0.10.2"})), []);
-  assert.deepEqual(warnings(only({ifaces: {vlan1: "10.0.10.1/24", vlan20: null}, routes: [["0.0.0.0/0", "10.0.10.2", 5]]})), []);
+  // nothing uses the switch as its gateway: 10.0.10.9 is only its own address
+  assert.deepEqual(warnings(only({ifaces: {vlan1: "10.0.10.9/24"}, gw: "10.0.10.1"})), []);
+  assert.deepEqual(warnings(only({ifaces: {vlan1: "10.0.10.9/24", vlan20: null}, routes: [["0.0.0.0/0", "10.0.10.1", 5]]})), []);
+  assert.deepEqual(warnings(only({ifaces: {vlan1: "10.0.10.1/24"}})), [], "with nowhere to send it on, it never forwarded");
   const l3 = old(); l3.nodes[0].model = "L3-24";
   assert.deepEqual(warnings(l3), []);
+});
+
+test("one VLAN interface that devices use as their gateway, with a default route behind it, is warned about", () => {
+  assert.deepEqual(warnings(only({ifaces: {vlan1: "10.0.10.1/24"}, gw: "10.0.10.254"})), [WARNING]);
+  assert.deepEqual(warnings(only({ifaces: {vlan1: "10.0.10.1/24"}, routes: [["0.0.0.0/0", "10.0.10.254"]]})), [WARNING]);
 });
 
 test("two VLAN interfaces count only when something uses one as its gateway", () => {

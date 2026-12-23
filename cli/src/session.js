@@ -282,7 +282,9 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     const cut = c.handler.indexOf(":"), name = cut < 0 ? c.handler : c.handler.slice(0, cut), param = cut < 0 ? undefined : c.handler.slice(cut + 1);
     if (c.layer3 && kind() === "switch") {   // a routing command: not for a layer 2 switch, and the protocols need `ip routing`
       const svc = services(backend.getConfig(s.device));
-      if (models.isLayer2({kind: "switch", model: svc.hardware?.model})) return {out: "% This switch works at layer 2 only. Routing needs an L3-24 switch or a router."};
+      // its own traffic still needs a way out: IPv6 has no default-gateway command, so the default route stands in for it
+      const own = name === "static6.add" && values[0] === "::/0";
+      if (!own && models.isLayer2({kind: "switch", model: svc.hardware?.model})) return {out: "% This switch works at layer 2 only. Routing needs an L3-24 switch or a router."};
       const port = m === "config-if" && /^(hsrp|vrrp|ospf|ip-ospf|eigrp)\./.test(name) && (s.range?.[0] ?? s.iface);
       if (port && !/^vlan\d+$/i.test(port) && !backend.getConfig(s.device).interfaces?.interface?.[port]?.["openpacketrouter:routed"])
         return {out: `% ${port} is a switch port: this goes on a VLAN interface or a routed port (no switchport)`};
