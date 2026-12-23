@@ -1,11 +1,14 @@
 // PPP over Ethernet (RFC 2516) with its PPP inside (RFC 1661): LCP, then PAP (RFC 1334) or CHAP with MD5 (RFC 1994), then IPCP (RFC 1332).
 // A router dials from a dialer interface (the client) or answers on an Ethernet port (the provider's side, the access concentrator).
-// Not modelled: LCP echo keepalives (a session ends when the cable does, or with PADT), compression, IPv6, and several dialers on one port.
-// validate/pppoe/ compares the messages each side sends, the address, the MTU and the CHAP response with Linux pppd and pppoe-server.
+// Each end sends LCP echoes (lcp-echo.js), so a session also ends when the line fails where neither router can see it.
+// Not modelled: compression, IPv6, and several dialers on one port.
+// validate/pppoe/ compares the messages each side sends, the address, the MTU, the CHAP response and the loss of a line with Linux
+// pppd and pppoe-server.
 import {BROADCAST_MAC, parseCidr, intToIp, ipToInt} from "./addr.js";
 import {md5Response} from "./eap.js";
 import {md5} from "./wireless-crypto.js";
 import {fragment, ipLength} from "./gre.js";
+import {lcpEcho} from "./lcp-echo.js";
 
 /** RFC 2516 clause 7: PPPoE and PPP take 8 of an Ethernet frame's 1500 bytes. */
 export const PPPOE_MTU = 1492;
@@ -98,6 +101,8 @@ export class Pppoe {
   clientPpp(d, m) {
     const s = d.iface.ppp, send = ppp => this.control(d.port, s.server, s.session, ppp);
     if (m.protocol === "lcp") {
+      if (m.code === "Echo-Request") return send({...m, code: "Echo-Reply"});
+      if (m.code === "Echo-Reply") { s.lcp.pending = 0; return; }
       if (m.code === "Configure-Request") {
         s.lcp.auth = m.auth || null;
         s.peerMru = m.mru ?? PPPOE_MTU;
@@ -108,6 +113,12 @@ export class Pppoe {
       else return;
       if (s.lcp.mine && s.lcp.theirs && !s.lcp.done) {
         s.lcp.done = true;
+        const lcp = s.lcp;
+        lcpEcho(this.net, lcp, {alive: () => s.lcp === lcp, send, fail: () => {
+          this.node.log("ppp", `${d.name}: the provider stopped answering`);
+          send({protocol: "lcp", code: "Terminate-Request", id: 2});
+          this.hangUp(d, "the provider stopped answering", RETRY);
+        }});
         if (!s.lcp.auth) return this.askAddress(d);
         s.state = "authenticating";
         if (s.lcp.auth === "pap") {
@@ -147,7 +158,7 @@ export class Pppoe {
     const s = d.iface.ppp;
     if (s.session !== null && s.session !== undefined && this.linkUpPort(d.port)) this.discovery(d.port, s.server, {code: "PADT", session: s.session});
     this.down(d.iface);
-    Object.assign(s, {state: "down", reason: why, session: null, server: null});
+    Object.assign(s, {state: "down", reason: why, session: null, server: null, lcp: {}});
     this.dialAfter(d, again);
   }
 
@@ -172,10 +183,22 @@ export class Pppoe {
     };
     const secret = name => Object.hasOwn(cfg.users || {}, name) ? cfg.users[name] : undefined;
     if (m.protocol === "lcp") {
+      if (m.code === "Echo-Request") return send({...m, code: "Echo-Reply"});
+      if (m.code === "Echo-Reply") { session.lcp.pending = 0; return; }
       if (m.code === "Configure-Request") { send({...m, code: "Configure-Ack"}); session.lcp.theirs = true; }
       else if (m.code === "Configure-Ack") session.lcp.mine = true;
       else if (m.code === "Terminate-Request") { send({protocol: "lcp", code: "Terminate-Ack", id: m.id}); return this.drop(`${session.port}|${session.mac}|${session.number}`); }
       else return;
+      if (session.lcp.mine && session.lcp.theirs && !session.lcp.done) {
+        session.lcp.done = true;
+        const key = `${session.port}|${session.mac}|${session.number}`;
+        lcpEcho(this.net, session.lcp, {alive: () => this.sessions.get(key) === session, send, fail: () => {
+          this.node.log("ppp", `${session.iface.name}: the caller stopped answering`);
+          send({protocol: "lcp", code: "Terminate-Request", id: 2});
+          this.discovery(session.port, session.mac, {code: "PADT", session: session.number});
+          this.drop(key);
+        }});
+      }
       if (session.lcp.mine && session.lcp.theirs && !session.challenge && cfg.auth === "chap") {
         session.challenge = toHex(md5(new TextEncoder().encode(`${this.hostname} ${session.mac} ${session.number}`)));
         send({protocol: "chap", code: "Challenge", id: session.number & 255, value: session.challenge, name: this.hostname});
@@ -234,7 +257,7 @@ export class Pppoe {
     for (const [key, x] of [...this.sessions]) if (x.port === port && !up) this.drop(key);
     for (const d of this.dialers.values()) if (d.port === port) {
       if (up) this.dialAfter(d, START);
-      else { d.iface.ppp.session = null; this.down(d.iface); Object.assign(d.iface.ppp, {state: "down", reason: WHY.noCable, server: null, attempt: d.iface.ppp.attempt + 1}); }
+      else { d.iface.ppp.session = null; this.down(d.iface); Object.assign(d.iface.ppp, {state: "down", reason: WHY.noCable, server: null, lcp: {}, attempt: d.iface.ppp.attempt + 1}); }
     }
   }
   mtuOf(iface) {

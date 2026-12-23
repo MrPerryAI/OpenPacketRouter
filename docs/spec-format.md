@@ -228,7 +228,7 @@ A practice check of kind `cable` looks at the cable between two devices: `{"type
 
 ## Internet connections
 
-**Teaching model** (`engine/src/wan.js`, `wan-line.js`, `pppoe.js`). PPPoE is compared with Linux pppd and pppoe-server (`validate/pppoe`); serial PAP/CHAP is not compared, and only PPPoE and PPP carry a protocol; the coaxial, telephone, fiber and cellular lines themselves are Ethernet frames with a speed and a delay.
+**Teaching model** (`engine/src/wan.js`, `wan-line.js`, `pppoe.js`). PPPoE, with its echo on a line that stops delivering, is compared with Linux pppd and pppoe-server (`validate/pppoe`); serial PAP/CHAP and serial keepalives are not compared, and only PPPoE and PPP carry a protocol; the coaxial, telephone, fiber and cellular lines themselves are Ethernet frames with a speed and a delay.
 
 | Key | Meaning |
 |---|---|
@@ -244,7 +244,9 @@ A practice check of kind `cable` looks at the cable between two devices: `{"type
 
 Line speeds are the limits of each standard (DOCSIS 3.1, ADSL by distance from the ADSL Forum's copper access introduction, GPON ITU-T G.984.1, ITU-R M.2410 for cellular). The speeds a new modem gives and all delays are chosen for teaching and are not measurements.
 
-The action `speedtest` `{src, dst, size?}` sends data each way and returns `{ok, delay_ms, down: {mbps, ms}, up: {mbps, ms}}`; on a console it is `speedtest ADDRESS`. PPPoE sessions are shown by `show pppoe session`. A PPPoE session is not checked with echo messages, so it stays up when the modem's line fails.
+The action `speedtest` `{src, dst, size?}` sends data each way and returns `{ok, delay_ms, down: {mbps, ms}, up: {mbps, ms}}`; on a console it is `speedtest ADDRESS`. PPPoE sessions are shown by `show pppoe session`.
+
+**Keepalives.** Both ends of a PPPoE session, and both ends of a serial line with `ppp` encapsulation, send an LCP echo every 10 seconds and give up after 5 with no reply (the router defaults; Linux pppd's `lcp-echo-interval 10` and `lcp-echo-failure 5` behave the same). A PPPoE session then ends on both sides and the dialer dials again; a serial line stays physically up with its line protocol down, and comes back with the first reply. The timers cannot be changed, and HDLC lines send no keepalives.
 
 ## Hardware models
 

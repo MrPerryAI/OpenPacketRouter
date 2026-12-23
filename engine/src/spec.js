@@ -74,7 +74,7 @@ export function registerNodeKeys(kind, keys) { (NODE_KEYS[kind] ||= []).push(...
 registerNodeKeys("host", ["wlan", "wifi", "range", "pos", "controller"]);
 registerNodeKeys("server", ["wlc"]);
 registerNodeKeys("host", ["supplicant"]);
-for (const kind of ["switch", "router", "host", "server"]) registerNodeKeys(kind, ["macs"]);   // the hardware's MAC addresses (macs.js)
+for (const kind of ["switch", "router", "host", "server", "cloud", "modem"]) registerNodeKeys(kind, ["macs"]);   // the hardware's MAC addresses (macs.js)
 
 /** "FastEthernet0/1-FastEthernet0/24, GigabitEthernet0/1-GigabitEthernet0/2" style summary of a model's ports, for messages. */
 const portSummary = model => { const ps = modelPorts(model); return ps.length > 6 ? `${ps.length} ports, ${ps[0].name} to ${ps[ps.length - 1].name}` : ps.map(x => x.name).join(", "); };

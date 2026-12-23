@@ -6,6 +6,8 @@ import {speedTest} from "../src/speedtest.js";
 import {modemStatus} from "../src/wan.js";
 import {adslDown} from "../src/wan-line.js";
 import {encodeFrame, wireLength} from "../src/pcap.js";
+import {lossModel} from "../src/link.js";
+import {pinMacs} from "../src/pinmacs.js";
 
 const site = ({modem = "DSL-MODEM", plug = "Phone1", length, settings, password = "secret", cable, auth = "chap"} = {}) => ({version: 1, nodes: [
   {name: "HOME", kind: "router", model: "R2", ifaces: {Dialer1: "negotiated"}, pppoeClient: {"GigabitEthernet0/1": 1},
@@ -67,4 +69,58 @@ test("PPP on a serial line asks for the password it is told to", () => {
   const refused = loadSpec(spec("other")).linkStatus()[0];
   assert.equal(refused.up, false);
   assert.match(refused.reason, /CHAP/);
+});
+
+// Keepalives (LCP echo): every 10 s, and the link is given up after 5 echoes with no answer (IOS `keepalive`; pppd lcp-echo-failure).
+test("a PPPoE session whose line fails beyond the modem goes down after 5 unanswered echoes, and comes back", () => {
+  const net = up(site()), asked = {HOME: 0, ISPR: 0};
+  net.run(34);
+  assert.equal(session(net).state, "up", "answered echoes keep it up");
+  net.taps.add((node, ifname, f) => { if (f.ppp?.code === "Echo-Request" && node.name in asked) asked[node.name]++; });
+  net.setLink("M:Line0", false);
+  net.run(34 + 45);
+  assert.equal(session(net).state, "up", "the router's own cable is fine, so only the echoes can tell");
+  net.run(34 + 65);
+  assert.notEqual(session(net).state, "up");
+  assert.equal(net.node("HOME").ifaces.Dialer1.ip, undefined);
+  assert.equal(net.node("ISPR").pppoe.describe().length, 0, "the provider drops its side and frees the address");
+  assert.deepEqual(asked, {HOME: 5, ISPR: 5});
+  net.setLink("M:Line0", true);
+  net.run(34 + 90);
+  assert.equal(session(net).state, "up");
+  assert.equal(ping(net, 100).ok, true);
+});
+
+test("PPP on a serial line: line protocol goes down when nothing comes back, and up again when it does", () => {
+  const net = loadSpec({version: 1, nodes: [
+    {name: "A", kind: "router", model: "R2", ifaces: {"Serial0/1/0": "10.0.0.1/30"}, clockRate: {"Serial0/1/0": 64000}, encapsulation: {"Serial0/1/0": "ppp"}},
+    {name: "B", kind: "router", model: "R2", ifaces: {"Serial0/1/0": "10.0.0.2/30"}, encapsulation: {"Serial0/1/0": "ppp"}}],
+    links: [["A:Serial0/1/0", "B:Serial0/1/0", 1, {cable: "serial", dce: "A:Serial0/1/0"}]]});
+  const port = name => net.node(name).ifaces["Serial0/1/0"], state = () => ["A", "B"].map(n => net.node(n).linkUp(port(n)));
+  net.run(35);
+  assert.deepEqual(state(), [true, true]);
+  const line = port("A").shaper;
+  port("A").shaper = null;
+  lossModel(net, "A:Serial0/1/0", {toBad: 0, toGood: 0, inBad: 0, inGood: 1});   // one direction lost: neither end hears an answer
+  net.run(35 + 45);
+  assert.deepEqual(state(), [true, true]);
+  net.run(35 + 65);
+  assert.deepEqual(state(), [false, false]);
+  assert.equal(net.linkStatus()[0].up, false);
+  assert.match(net.linkStatus()[0].reason, /keepalive/);
+  assert.equal(net.node("A").routingTable().some(r => r.cidr === "10.0.0.0/30"), false);
+  port("A").shaper = line;
+  net.run(35 + 80);
+  assert.deepEqual(state(), [true, true]);
+  assert.equal(net.linkStatus()[0].reason, null);
+});
+
+test("modems and the provider keep their MAC addresses in the project; a dialer and a session have none", () => {
+  const kept = pinMacs(site());
+  assert.deepEqual(validateSpec(kept).warnings, []);
+  assert.ok(kept.nodes.find(n => n.name === "M").macs && kept.nodes.find(n => n.name === "ISP").macs);
+  assert.equal(pinMacs(kept), kept, "opening it again changes nothing");
+  const net = up(kept);
+  assert.equal(net.node("HOME").ifaces.Dialer1.mac, null);
+  assert.equal(net.node("ISPR").ifaces["Virtual-Access1"].mac, null);
 });

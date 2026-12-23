@@ -208,9 +208,13 @@ test("serial: frames on the cable are typed hdlc (or ppp) and wrap the IP packet
     net.taps.add((node, ifname, f) => { if (ifname === "s0/0") seen.push(f); });
     net.run(12);
     assert.ok(seen.length > 0);
-    assert.ok(seen.every(f => f.type === enc && f.proto === "ipv4" && f.ip.proto === "ospf" && f.header), `${enc}: ${JSON.stringify(seen[0])}`);
-    assert.equal(seen[0].header.protocol, enc === "ppp" ? "0x0021" : "0x0800");
-    assert.equal(seen[0].header.address, enc === "ppp" ? "0xff" : "0x8f", "the OSPF hello goes to a multicast address");
+    // PPP also asks whether the other end still answers (an LCP echo every 10 s, lcp-echo.js); HDLC sends none here
+    const echoes = seen.filter(f => f.proto === "lcp"), data = seen.filter(f => f.proto !== "lcp");
+    assert.equal(echoes.length > 0, enc === "ppp", enc);
+    assert.ok(echoes.every(f => f.type === "ppp" && f.header.protocol === "0xc021" && /^Echo-(Request|Reply)$/.test(f.ppp.code) && !f.ip), JSON.stringify(echoes[0]));
+    assert.ok(data.length > 0 && data.every(f => f.type === enc && f.proto === "ipv4" && f.ip.proto === "ospf" && f.header), `${enc}: ${JSON.stringify(data[0])}`);
+    assert.equal(data[0].header.protocol, enc === "ppp" ? "0x0021" : "0x0800");
+    assert.equal(data[0].header.address, enc === "ppp" ? "0xff" : "0x8f", "the OSPF hello goes to a multicast address");
   }
 });
 

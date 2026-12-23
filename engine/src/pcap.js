@@ -206,6 +206,7 @@ function ethernet(f) {
   return [...head, 0x88, 0xb5, ...label("Frame of another kind")];   // 0x88B5: IEEE local experimental EtherType
 }
 const serial = f => {
+  if (f.ppp) return [0xff, 3, ...be(PPP_PROTOCOLS[f.ppp.protocol], 2), ...pppBody(f.ppp)];
   const packet = f.ip6 ? packet6(f.ip6) : packet4(f.ip);
   const protocol = f.ip6 ? [0, f.type === "ppp" ? 0x57 : 0] : [0, f.type === "ppp" ? 0x21 : 0];
   return f.type === "ppp" ? [0xff, 3, ...protocol, ...packet] : [f.header?.address === "0x8f" ? 0x8f : 0x0f, 0, ...(f.ip6 ? [0x86, 0xdd] : [8, 0]), ...packet];
@@ -288,7 +289,7 @@ const LENGTHS = {lacpdu: f => link.lacpLength(f.lacpdu), lldp: f => link.lldpLen
 /** encodeFrame(f).length, worked out without encoding. Never throws. */
 export function wireLength(f) {
   try {
-    if (isSerial(f)) return 4 + (f.ip6 ? packet6Length(f.ip6) : packet4Length(f.ip));
+    if (isSerial(f)) return 4 + (f.ppp ? pppBody(f.ppp).length : f.ip6 ? packet6Length(f.ip6) : packet4Length(f.ip));
     const head = f.vlan !== undefined ? 18 : 14;
     if (f.type === "ipv4") return head + packet4Length(f.ip);
     if (f.type === "ipv6") return head + packet6Length(f.ip6);

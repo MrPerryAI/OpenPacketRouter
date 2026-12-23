@@ -8,7 +8,8 @@ import {validateSpec, nodeKeys} from "../src/spec.js";
 const root = new URL("../../", import.meta.url);
 const read = file => JSON.parse(fs.readFileSync(new URL(file, root), "utf8"));
 const schema = read("engine/spec.schema.json");
-const KINDS = ["switch", "router", "host", "server", "hub"];
+const KINDS = ["switch", "router", "host", "server", "hub",
+  "cloud", "modem"];
 const obj = v => v !== null && typeof v === "object" && !Array.isArray(v);
 const kindOf = v => v === null ? "null" : Array.isArray(v) ? "array" : Number.isInteger(v) ? "integer" : typeof v;
 

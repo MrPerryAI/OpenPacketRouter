@@ -11,7 +11,7 @@ export function tagBytes(m) {
 }
 export const pppoeTags = m => tagBytes(m).length;
 
-const CODES = {"Configure-Request": 1, "Configure-Ack": 2, "Configure-Nak": 3, "Terminate-Request": 5, "Terminate-Ack": 6};
+const CODES = {"Configure-Request": 1, "Configure-Ack": 2, "Configure-Nak": 3, "Terminate-Request": 5, "Terminate-Ack": 6, "Echo-Request": 9, "Echo-Reply": 10};
 const withLength = (code, id, data) => [code, id & 255, ...be(data.length + 4, 2), ...data];
 const counted = s => [chars(s).length & 255, ...chars(s)];
 /** One PPP packet, without its protocol number. */
@@ -23,6 +23,8 @@ export function pppBody(p) {
     const value = hex(String(p.value).replace(/(..)(?=.)/g, "$1:"));
     return withLength(p.code === "Challenge" ? 1 : 2, p.id, [value.length, ...value, ...chars(p.name || "")]);
   }
+  // an echo carries a magic number, which is zero until one has been agreed (RFC 1661 clause 5.8)
+  if (p.code === "Echo-Request" || p.code === "Echo-Reply") return withLength(CODES[p.code], p.id, [0, 0, 0, 0]);
   const options = p.protocol === "ipcp" ? (p.address !== undefined ? [3, 6, ...v4(p.address)] : [])
     : [...(p.mru !== undefined ? [1, 4, ...be(p.mru, 2)] : []), ...(p.auth === "pap" ? [3, 4, 0xc0, 0x23] : p.auth === "chap" ? [3, 5, 0xc2, 0x23, 5] : [])];
   return withLength(CODES[p.code] ?? 1, p.id, options);

@@ -8,7 +8,7 @@
 #   validate/docker/run.sh wireless   # RADIUS vs FreeRADIUS and WLAN forwarding vs Linux bridges
 #   validate/docker/run.sh tftp       # TFTP client and server against Linux tools
 #   validate/docker/run.sh ftp        # FTP against vsftpd and ftplib
-#   validate/docker/run.sh pppoe      # PPPoE client and server against pppd and pppoe-server
+#   validate/docker/run.sh pppoe      # PPPoE client and server against pppd and pppoe-server, and a line that stops delivering
 #   validate/docker/run.sh tcp        # just the TCP check (python sockets)
 #   validate/docker/run.sh dhcp       # just the DHCP check (dnsmasq + udhcpc)
 #   validate/docker/run.sh dns        # DNS record types and response codes against dnsmasq

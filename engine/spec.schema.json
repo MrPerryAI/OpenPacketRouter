@@ -334,7 +334,6 @@
         "kind": {"enum": ["switch", "hub", "router", "host", "server",
           "cloud",
           "modem"]},
-        "modem": {"type": "object", "additionalProperties": false, "description": "Modems: line settings. engine/src/wan-line.js", "properties": {"down": {"type": "string"}, "up": {"type": "string"}, "delay": {"type": "number", "minimum": 0, "maximum": 2000}, "telephone": {"type": "boolean"}, "filter": {"type": "boolean"}}},
         "pppoeClient": {"type": "object", "description": "Routers: Ethernet port -> dialer pool number (0: none yet)", "additionalProperties": {"type": "integer", "minimum": 0, "maximum": 255}},
         "dialers": {"type": "object", "description": "Routers: Dialer interface name -> {pool, ppp, mtu, chap, pap}", "propertyNames": {"pattern": "^Dialer[0-9]{1,3}$"}, "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"pool": {"type": "integer", "minimum": 1, "maximum": 255}, "ppp": {"type": "boolean"}, "mtu": {"type": "integer", "minimum": 576, "maximum": 1500}, "chap": {"type": "object"}, "pap": {"type": "object"}}}},
         "pppoeServer": {"type": "object", "description": "Routers: port -> {address, pool: [first, last], auth, users}", "additionalProperties": {"type": "object", "required": ["address", "pool"], "additionalProperties": false, "properties": {"address": {"$ref": "#/$defs/ipv4"}, "pool": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"$ref": "#/$defs/ipv4"}}, "auth": {"enum": ["chap", "pap"]}, "users": {"type": "object", "additionalProperties": {"type": "string"}}}}},
@@ -360,6 +359,7 @@
         "media": {"type": "object", "description": "port -> copper (default), fiber, coax or serial. A cable needs ports of its own media at both ends; serial ports exist on routers only", "additionalProperties": {"enum": ["copper", "fiber", "serial", "coax"]}}
       },
       "allOf": [
+        {"if": {"properties": {"kind": {"const": "modem"}}}, "then": {"properties": {"modem": {"type": "object", "additionalProperties": false, "description": "Modems: line settings. engine/src/wan-line.js", "properties": {"down": {"type": "string"}, "up": {"type": "string"}, "delay": {"type": "number", "minimum": 0, "maximum": 2000}, "telephone": {"type": "boolean"}, "filter": {"type": "boolean"}}}}}},
         {"if": {"properties": {"kind": {"const": "switch"}}}, "then": {"properties": {
           "ipRouting": {"const": false},
           "lldp": {"$ref": "#/$defs/ipNode/properties/lldp"},

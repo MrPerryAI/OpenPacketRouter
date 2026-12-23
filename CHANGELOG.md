@@ -7,7 +7,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
-- Internet connections: a provider cloud, cable, DSL, fiber and cellular modems with their own cables, speeds and lights, PPPoE on routers (dialer interface, CHAP and PAP), PAP and CHAP on serial lines, and `speedtest`. PPPoE is compared with Linux pppd and pppoe-server; the lines, modems and radio are a teaching model. Lab: [Connect a home and a branch to a provider](docs/labs/net-26-internet-connections.md).
+- Internet connections: a provider cloud, cable, DSL, fiber and cellular modems with their own cables, speeds and lights, PPPoE on routers (dialer interface, CHAP and PAP), PAP and CHAP on serial lines, and `speedtest`. A PPPoE session or a PPP serial line that stops getting answers is given up after 5 keepalives, 10 seconds apart, and comes back. PPPoE is compared with Linux pppd and pppoe-server; the lines, modems and radio are a teaching model. Lab: [Connect a home and a branch to a provider](docs/labs/net-26-internet-connections.md).
 - Wireless detail: 802.11 standards and channel widths, signal strength in dBm, speed that follows the signal, access points that share a channel share the air, and walls on the map. Networks that name no standard behave as before. Lab: [Survey a floor and fix a slow wireless client](docs/labs/net-27-wireless-survey.md).
 - Fixed: large OSPF, EIGRP and RIPng updates are split into packets that fit the link instead of leaving as one oversized frame.
 - Fixed: pasting a configuration back into a device no longer adds access list, firewall or NAT entries a second time or prints errors, and a trunk keeps its native VLAN. `ip dhcp conflict logging` is accepted.

@@ -734,7 +734,14 @@ export function addWall() {
   const at = viewCorner(), walls = state.spec.walls || [];
   if (editWalls([...walls, {x: Math.round((at.x + 40) / MAP_UNITS_PER_METRE), y: Math.round((at.y + 40) / MAP_UNITS_PER_METRE), w: 20, h: 15}])) set({selWall: walls.length, selected: null, selCable: null, selNote: null, tool: "select", placing: null});
 }
-export const changeWall = (i, wall) => editWalls(state.spec.walls.map((w, k) => k === i ? wall : w));
+/** Move, resize or retune a wall. Undo goes back to how it was before the run of changes to this wall (arrow keys make many). */
+export function changeWall(i, wall) {
+  if (JSON.stringify(state.spec.walls[i]) === JSON.stringify(wall)) return true;
+  const held = state.undoDelete?.wall === i ? state.undoDelete : {spec: backend.exportSpec(), actions: state.actions, pos: state.pos, cut: state.cut};
+  if (!editWalls(state.spec.walls.map((w, k) => k === i ? wall : w))) return false;
+  set({undoDelete: {...held, seq: ++changeSeq, wall: i, button: "Undo wall change", done: "Wall change undone."}, deleteMsg: "Wall changed."});
+  return true;
+}
 export function removeWall(i) {
   const undoDelete = {spec: backend.exportSpec(), actions: state.actions, pos: state.pos, cut: state.cut, seq: ++changeSeq};
   if (editWalls(state.spec.walls.filter((w, k) => k !== i))) set({selWall: null, undoDelete, deleteMsg: "Wall deleted."});

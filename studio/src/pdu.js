@@ -54,7 +54,7 @@ export function decodeStep(st, spec) {
   if (!f) return out;
   const serial = f.type === "hdlc" || f.type === "ppp";   // a serial line: point-to-point framing, no MAC and no ARP
   const eth = [["Source MAC", f.src], ["Destination MAC", `${f.dst}${macNote(f.dst)}`], ["VLAN tag", f.vlan !== undefined ? `802.1Q, VLAN ${f.vlan}${f.pcp !== undefined ? `, priority ${f.pcp}` : ""}` : "untagged"], ["EtherType", ETHERTYPE[f.type] || String(f.type)]];
-  if (serial) out.push({layer: 2, id: "l2", title: `Layer 2 · ${f.type === "ppp" ? "PPP" : "HDLC"} frame (serial line)`, rows: [["Addressing", "none: a point-to-point line has no MAC"], ...rowsOf(f.header || {}), ["Carries", f.proto === "ipv4" ? "IPv4" : String(f.proto)]]});
+  if (serial) out.push({layer: 2, id: "l2", title: `Layer 2 · ${f.type === "ppp" ? "PPP" : "HDLC"} frame (serial line)`, rows: [["Addressing", "none: a point-to-point line has no MAC"], ...rowsOf(f.header || {}), ...(f.ppp ? rowsOf(f.ppp) : [["Carries", f.proto === "ipv4" ? "IPv4" : String(f.proto)]])]});
   else if (f.type === "pppoed") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, PPPoE discovery", rows: [...eth, ...rowsOf(f.pppoe)]});
   else if (f.type === "pppoes") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, PPPoE session", rows: [...eth, ["Session", String(f.pppoe.session)], ...(f.ip ? [["Carries", "IPv4"]] : rowsOf(f.ppp || {}))]});
   else if (f.type === "bpdu") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, spanning tree BPDU", rows: [...eth, ...rowsOf(f.bpdu)]});
