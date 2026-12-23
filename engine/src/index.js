@@ -4,7 +4,7 @@ export {ping, traceroute, udpRequest, dns, resolve, syslogSend, syslogText, ntpQ
 export {TokenBucket, shape, queueStats, frameBytes, parseRate} from "./link.js";
 export * from "./addr.js";
 export * from "./spec.js";
-export {newPhoneMac} from "./phonemac.js";
+export {newPhoneMac} from "./macs.js";
 export {dhcp, dhcpServer, dhcpRelay, dhcpRelease, dhcpRenew, dhcpBindings, dhcpPoolInfo, dhcpClearBindings, dhcpClearConflicts, dhcpClientInfo, dhcpWarmup} from "./dhcp.js";
 export {tcpRequest, tcpAction} from "./tcp.js";
 export {Ospf, OSPF_DEFAULTS} from "./ospf.js";

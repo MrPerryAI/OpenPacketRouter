@@ -108,6 +108,7 @@ YAML too.
 | `ospfInterfaces` | (routers, Layer 3 switches) `ip ospf` interface settings on a router that runs no OSPF yet: `{"eth0": {"cost": 10}}`, the same keys as `ospf.interfaces`. Kept for when `router ospf` is configured; nothing uses them until then. |
 
 | `autoMdix`, `media`, `clockRate`, `encapsulation`, `consoles` | Cable types: see [Cable types](#cable-types). |
+| `macs` | (switches, routers, PCs, servers) The MAC addresses of the hardware, so that adding or removing devices and ports never changes one: see [MAC addresses](#mac-addresses). Studio and the CLI add them. |
 | `model` | A hardware model with fixed ports (`"S24"`, `"R2"`, `"PC"` ...): see [Hardware models](#hardware-models). |
 
 Unknown keys are **warnings**, not errors, so a spec written for a newer feature still loads (the key is
@@ -156,6 +157,20 @@ All devices may have these keys:
 
 Switches may define `acl.lists` for VTY access classes. Interface ACL bindings are available on routers.
 See [the CLI design](cli-design.md#device-management) for the reboot and remote-access teaching models.
+
+## MAC addresses
+
+An address belongs to the hardware, so the project keeps it: sticky port security, static secure addresses and MAC sign-in know a device by it. IP phones keep `mac` (see [Hardware models](#hardware-models)). Every other device except a hub keeps `macs`, which maps a place on the device to its address:
+
+```json
+"macs": {":stp": "02:00:00:00:00:02", "FastEthernet0/1..24": "02:00:00:00:00:03", "GigabitEthernet0/1..2": "02:00:00:00:00:1b"}
+```
+
+A place is a port name; `"p1..24"` for numbered ports with consecutive addresses; `":bridge"` (a switch's own address, used by its VLAN interfaces); `":stp"` (its spanning tree ID, unless `stp.mac` sets one); `"routed:PORT"` (a switch port with an IP address); or `"radio:PORT"` (an access point radio, which also holds the next 16 addresses).
+
+- A project saved without these keys is numbered in the order of its devices, as earlier versions did. Studio and the CLI write those addresses down when they open it, and from then on they stay.
+- New devices, ports and interfaces get addresses of their own. No two devices may hold the same one; to give a hand-copied device new addresses, delete its `macs` line.
+- Restarting, erasing the saved configuration and password recovery keep them. They are not part of the configuration.
 
 ## Cable types
 

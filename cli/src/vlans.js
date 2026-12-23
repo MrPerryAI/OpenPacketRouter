@@ -83,7 +83,7 @@ export const VLAN_HANDLERS = {
     need(!/^(?:vlan\d+|Po\d+)$|\./.test(name), `${name} is a logical interface: only a physical port can be a routed port`);
     need(i["openpacketrouter:media"] !== "serial", `${name} is not an Ethernet switch port`);
     if (mode === "on") {
-      need(!i["openpacketrouter:routed"], `${name} is already a routed port`);
+      if (i["openpacketrouter:routed"]) return;   // saying it again changes nothing, so a saved configuration can be pasted back
       need(!i["openpacketrouter:dot1x"], `${name} has 802.1X settings: remove its 802.1X settings (\`no dot1x pae authenticator\`, \`no authentication port-control\`) before \`no switchport\``);
       need(!M.lagOf(i), `${name} is in a channel group: remove it with \`no channel-group\` before \`no switchport\``);
       if (i.ethernet) delete i.ethernet["switched-vlan"];

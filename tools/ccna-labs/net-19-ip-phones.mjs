@@ -15,7 +15,7 @@ const links = [
   ["PH2:FastEthernet0", "SW1:FastEthernet0/2"],
   ["PC1:FastEthernet0", "PH1:FastEthernet1"],
 ];
-// A phone's address is fixed by its place in the list of devices until it is written to the project (engine/src/phonemac.js).
+// A phone's address is fixed by its place in the list of devices until it is written to the project (engine/src/macs.js).
 const built = Network.fromSpec({version: 1, nodes: structuredClone(nodes), links: structuredClone(links)});
 const dotted = name => built.node(name).ifaces.FastEthernet0.mac.replace(/:/g, "").match(/.{4}/g).join(".");
 

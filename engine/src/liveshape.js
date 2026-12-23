@@ -30,12 +30,12 @@ const dev = ref => ref.slice(0, ref.indexOf(":"));
 /** The ports a device gained (an interface with no address in the new spec that the old one did not have), or null when anything else about it changed. */
 export function gainedPorts(old, now) {
   if (old.kind === "switch") {
-    const {startupConfig, hostname, management, descriptions, about, shutdown, media, ...a} = old, {startupConfig: s2, hostname: h2, management: m2, descriptions: d2, about: ab2, shutdown: sh2, media: me2, ...b} = now;
+    const {startupConfig, hostname, management, descriptions, about, shutdown, media, macs, ...a} = old, {startupConfig: s2, hostname: h2, management: m2, descriptions: d2, about: ab2, shutdown: sh2, media: me2, macs: ma2, ...b} = now;
     if (!same(a, b)) return null;
     return Object.keys(me2 || {}).filter(p => !Object.hasOwn(media || {}, p));
   }
   const fresh = Object.keys(now.ifaces || {}).filter(p => !Object.hasOwn(old.ifaces || {}, p) && now.ifaces[p] === null);
-  const {startupConfig, hostname, management, descriptions, about, shutdown, ifaces, media, ...a} = old, {startupConfig: s2, hostname: h2, management: m2, descriptions: d2, about: ab2, shutdown: sh2, ifaces: i2, media: me2, ...b} = now;
+  const {startupConfig, hostname, management, descriptions, about, shutdown, ifaces, media, macs, ...a} = old, {startupConfig: s2, hostname: h2, management: m2, descriptions: d2, about: ab2, shutdown: sh2, ifaces: i2, media: me2, macs: ma2, ...b} = now;
   if (!same(a, b)) return null;
   const rest = Object.fromEntries(Object.entries(i2 || {}).filter(([p]) => !fresh.includes(p)));
   if (!same(ifaces || {}, rest)) return null;
@@ -63,12 +63,13 @@ function adopt(net, next, config) {
   next.net = net;
   next.bootTime = net.time;
   for (const unit of [next.stp, next.guard, next.dtp, next.cdp, next.ospf, next.bgp, next.eigrp, next.rip, next.ripng, next.vrrp, next.hsrp, next.lldp, ...(next.channels?.values() || []), ...l3Units(next)]) if (unit) unit.net = net;
-  for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent && !next.storedMac) iface.mac = net._mac(iface.bssBlock);
+  // (a device whose addresses are stored was built with them; the others are numbered on from the running network)
+  if (!next.macs && !next.storedMac) for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent) iface.mac = net._mac(iface.bssBlock);
   for (const iface of Object.values(next.ifaces)) if (iface.parent) iface.mac = next.ifaces[iface.parent].mac;
-  for (const ch of next.channels?.values() || []) ch.adoptMac();
-  if (next.stp && !config.stp.mac) next.stp.mac = net._mac();
-  if (next.l3) {
-    next.l3.net = net;
+  if (!next.macs) for (const ch of next.channels?.values() || []) ch.adoptMac();
+  if (!next.macs && next.stp && !config.stp.mac) next.stp.mac = net._mac();
+  if (next.l3) next.l3.net = net;
+  if (next.l3 && !next.macs) {
     next.l3mac = net._mac();
     for (const iface of Object.values(next.l3.ifaces)) iface.mac = iface.routedOf ? net._mac() : next.l3mac;
   }

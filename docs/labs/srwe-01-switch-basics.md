@@ -107,8 +107,8 @@ You should see: VLAN 1 has dynamic MAC entries on the closet PC port and the rou
 
 ```text
 VLAN  MAC                Port                Age (s)
-1     02:00:00:00:00:0e  FastEthernet0/1     5
-1     02:00:00:00:00:0c  GigabitEthernet0/1  1
+1     02:00:00:00:00:0d  FastEthernet0/1     5
+1     02:00:00:00:00:0b  GigabitEthernet0/1  1
 2 entries
 ```
 

@@ -10,8 +10,8 @@
 // capacity, DHCP …) are reported as warnings, not errors, until they are registered here.
 
 import {checkTelephony} from "./telephony.js";
-import {checkPhoneMacs} from "./phonemac.js";
-export {pinPhoneMacs} from "./pinphones.js";
+import {checkMacs} from "./macs.js";
+export {pinMacs} from "./pinmacs.js";
 import {phoneAction} from "./phonecall.js";
 import {dot1xProblems} from "./dot1x-config.js";
 import {ENCRYPTION, DPD_MODES, INTEGRITY, GROUPS} from "./ipsec.js";
@@ -65,6 +65,7 @@ export function registerNodeKeys(kind, keys) { (NODE_KEYS[kind] ||= []).push(...
 registerNodeKeys("host", ["wlan", "wifi", "range", "pos", "controller"]);
 registerNodeKeys("server", ["wlc"]);
 registerNodeKeys("host", ["supplicant"]);
+for (const kind of ["switch", "router", "host", "server"]) registerNodeKeys(kind, ["macs"]);   // the hardware's MAC addresses (macs.js)
 
 /** "FastEthernet0/1-FastEthernet0/24, GigabitEthernet0/1-GigabitEthernet0/2" style summary of a model's ports, for messages. */
 const portSummary = model => { const ps = modelPorts(model); return ps.length > 6 ? `${ps.length} ports, ${ps[0].name} to ${ps[ps.length - 1].name}` : ps.map(x => x.name).join(", "); };
@@ -898,7 +899,7 @@ export function validateSpec(spec) {
   if (!Array.isArray(spec.nodes)) err("$.nodes", "nodes must be an array");
   if (!Array.isArray(spec.links)) err("$.links", "links must be an array");
 
-  if (Array.isArray(spec.nodes)) checkPhoneMacs(spec.nodes.filter(isObj).length === spec.nodes.length ? spec.nodes : [], err);
+  if (Array.isArray(spec.nodes)) checkMacs(spec.nodes.filter(isObj).length === spec.nodes.length ? spec.nodes : [], err);
   const ifaces = new Map();   // name -> {kind, ifaces:Set}
   (Array.isArray(spec.nodes) ? spec.nodes : []).forEach((n, i) => {
     const p = `$.nodes[${i}]`;

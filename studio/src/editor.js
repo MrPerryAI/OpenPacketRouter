@@ -5,7 +5,7 @@ import {autoPort, cableInfo, mediaOf, mediaProblem} from "./cables.js";
 import {analyzeCable, DETAIL_KEYS} from "../../engine/src/cable.js";
 import {nodeModelPorts, MODELS} from "../../engine/src/models.js";
 import {POWERED} from "../../engine/src/poe.js";
-import {newPhoneMac} from "../../engine/src/phonemac.js";
+import {newPhoneMac} from "../../engine/src/macs.js";
 import {resolveHomePort, isHomeRouter, homeRouterParts} from "./homeRouter.js";
 
 const clone = x => JSON.parse(JSON.stringify(x));

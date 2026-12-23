@@ -7,6 +7,10 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- Every port keeps its MAC address in the project. Adding or removing a device or a port no longer changes the others when the project is opened again, so sticky port security and MAC sign-in keep working. Older projects keep the addresses they had
+- Fixed: pasting a Layer 3 switch's configuration back no longer answers "already a routed port"
+- Fixed: Studio waits long enough for OSPF's routes before the first scripted action
+- Fixed: the OpenWrt export sends a one-to-one static NAT host's own traffic from its outside address, and `--render linux` says when it leaves out IPsec and GRE
 - A firewall on PCs and servers, a load balancer and a web filter. The **Firewall** tab (or `firewall` at the command prompt) turns it on, sets what happens to incoming traffic and keeps ordered rules with packet counts; replies to the computer's own traffic always pass. A server can share web requests among several web servers with health checks and sticky clients (**Services**, Load balancer), or be a web proxy that blocks sites and categories by time of day, shows a block page and logs requests (Web filter). PCs take a proxy address and have `browse`. A new practice check opens a web page. HTTPS is not simulated. Try the [web services lab](docs/labs/net-22-web-services.md).
 - Cable types, connectors and distance. A cable can name its category, shielding, plenum jacket, fiber type, connector, transceivers and length, and there are twinax, coax and rollover cables. A run over its limit, a connector that does not fit, or single-mode against multimode leaves the link down with the reason. Set them under **Type and length** on a cable's card. A new practice check looks at the cable between two devices, so a lab is not passed by leaving its length or type out. New lab: [Choose the right cable for four runs](docs/labs/net-18-cables-and-connectors.md).
 - Fixed: a layer 2 switch shows its gateway as `ip default-gateway`, the way it is typed, so a saved configuration brings it back. Its Config tab has a default gateway instead of static routes.

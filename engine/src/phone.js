@@ -18,7 +18,7 @@ import {BROADCAST_MAC} from "./addr.js";
 import {eapol, PAE_MAC} from "./dot1x.js";
 import {startDhcpClients, dhcpLinkChange} from "./dhcp.js";
 import {PhoneCalls} from "./phonecall.js";
-import {nextMac} from "./phonemac.js";
+import {nextMac} from "./macs.js";
 import {CS3, EF} from "./telephony.js";
 
 export const PHONE_MODEL = "IP-PHONE";
@@ -40,7 +40,7 @@ export function phoneClass(IpNode) {
       net.buildingPhone = false;
       const ports = (opts.ports || []).map(p => p.name);
       this.isPhone = true; this.uplink = ports[0]; this.pcPort = ports[1];
-      if (opts.mac) {                    // the address kept in the project (phonemac.js)
+      if (opts.mac) {                    // the address kept in the project (macs.js)
         const mac = opts.mac.toLowerCase();
         ports.forEach((port, k) => { this.ifaces[port].mac = k ? nextMac(mac) : mac; });
         this.storedMac = true;

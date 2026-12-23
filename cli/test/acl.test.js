@@ -116,7 +116,7 @@ test("routed ports (no switchport): address, show ip interface brief, route, pin
   s.exec("interface p1");
   assert.match(s.exec("ip address 10.0.1.1 255.255.255.0").output, /routed port/, "a switching port takes no address: no switchport first");
   assert.equal(s.exec("no switchport").output, "");
-  assert.match(s.exec("no switchport").output, /already a routed port/);
+  assert.equal(s.exec("no switchport").output, "", "saying it again is silent, so a saved configuration pastes back");
   assert.match(s.exec("switchport mode access").output, /routed port/);
   assert.equal(s.exec("ip address 10.0.1.1 255.255.255.0").output, "");
   s.exec("exit"); s.exec("interface p2"); s.exec("no switchport"); s.exec("ip address 10.0.2.1/24"); s.exec("exit");
