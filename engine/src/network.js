@@ -68,7 +68,7 @@ import {TACACS_PORT, tacacsListener} from "./tacacs.js";
 import {Wireless} from "./wireless.js";
 import {phoneClass, PHONE_MODEL} from "./phone.js";
 import {CallManager} from "./telephony.js";
-import {storedMacs, newMac, expandMacs} from "./macs.js";
+import {reservedMacs, newMac, expandMacs} from "./macs.js";
 import {Power} from "./poe.js";
 import {countSent, countReceived, forgetCounters, linkTraps, flowSee, netmgmtService, discarded, startNetmgmtApps} from "./netmgmt.js";
 import {Medium, isHalf, duplexOf} from "./duplex.js";
@@ -1030,6 +1030,9 @@ export class Network {
       const r = this.dropOnce.find(x => !x.done && x.cable === `${node.name}:${ifname}`);
       if (r && (frame.type === "ipv4" || frame.proto === "ipv4") && frame.ip.proto === "tcp" && frame.ip.tcp.len > 0 && ++r.seen === r.n) { r.done = true; this.log(i.peer.node.name, "drop-once", `TCP segment ${r.n} with payload from ${r.cable} dropped on arrival`); return; }
     }
+    if (this.dropSynAck?.has(`${node.name}:${ifname}`) && frame.ip?.proto === "tcp" && frame.ip.tcp.flags === "SA") {   // the `dropSynAck` action: every one is lost the same way
+      this.log(i.peer.node.name, "drop-synack", `TCP SYN+ACK from ${node.name}:${ifname} dropped on arrival`); return;
+    }
     const generation = l.generation;
     // A damaged frame is not delivered. A frame cannot arrive before its last bit has left, which matters only on a slow half-duplex cable.
     this._after(tx && node.kind !== "hub" ? Math.max(l.delay, tx.time) : l.delay, () => {
@@ -1166,7 +1169,7 @@ export class Network {
     const net = new Network();
     net.spec = spec;
     net.autoDhcp = autoDhcp;   // interfaces in DHCP mode start their client by themselves when the network starts and when carrier returns (dhcp.js)
-    net.reserved = storedMacs(spec.nodes);
+    net.reserved = reservedMacs(spec);
     for (const n of spec.nodes) {
       const opts = {nativeSubinterfaces:n.nativeSubinterfaces, bandwidth: n.bandwidth, ifaces: n.ifaces, ipRouting: isLayer2(n) ? false : n.ipRouting, channels: n.channels, gw: n.gw, routes: ownRoutes(n, n.routes), services: n.services || {}, ospf: n.ospf, rip: n.rip, bgp: n.bgp, eigrp: n.eigrp, ripng: n.ripng, ospf6: n.ospf6, acl: n.acl, acl6: n.acl6, nat: n.nat, firewall: n.firewall ?? (n.model === "FW" ? {} : null), vrrp: n.vrrp, hsrp: n.hsrp, ifaces6: n.ifaces6, linkLocal6: n.linkLocal6, routes6: ownRoutes(n, n.routes6), gw6: n.gw6, ra: n.ra, slaac: n.slaac, dhcp6: n.dhcp6, dad: n.dad, lldp: n.lldp && {...n.lldp, disabled:n.lldpPorts}, forwardLldp: n.forwardLldp, dot1x: n.dot1x && {...n.dot1x, names: {...n.vlanNames, ...Object.fromEntries(Object.entries(n.vlanDb || {}).flatMap(([id, v]) => v.name ? [[id, v.name]] : []))}}, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, vlanDb: n.vlanDb, defaultMode: defaultSwitchportMode(n), cdp: cdpOpts(n), agingTime: n.agingTime, portSecurity: n.portSecurity, errdisable: n.errdisable, stormControl: n.stormControl, dhcpSnooping: n.dhcpSnooping, tunnels: n.tunnels, crypto: n.crypto, media: n.media, encapsulation: n.encapsulation, clockRate: n.clockRate, bandwidth: n.bandwidth, nameServer: n.nameServer,
         ports: nodeModelPorts(n).map(x => ({name: x.name, media: mediaOf(n, x.name), bssBlock: n.model === "LAP" && x.media === "wireless"}))};

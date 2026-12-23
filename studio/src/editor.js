@@ -65,7 +65,7 @@ export function addNode(spec, kind, name, model, wireless = false) {
   if (model === "WPC" || model === "WLAPTOP") n.wifi = {};
   if (wireless && MODELS[model]?.iot) { n.wifi = {}; n.ifaces = {Wlan0: "dhcp"}; }   // a small device that joins by Wi-Fi has a radio in place of its port
   if (POWERED[model]) n.powerAdapter = false;   // as bought: a phone or access point runs on power from the cable until it is given its own supply
-  if (model === "IP-PHONE") n.mac = newPhoneMac(name, s.nodes);
+  if (model === "IP-PHONE") n.mac = newPhoneMac(name, s.nodes, s.macsUsed);
   s.nodes.push(n); return s;
 }
 

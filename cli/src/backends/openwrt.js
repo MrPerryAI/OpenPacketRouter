@@ -41,8 +41,10 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
       const c = M.switchedVlan(M.iface(model, p, false), false) ?? {};
       if (!c["interface-mode"] || c["interface-mode"] === "ACCESS" || c["interface-mode"].startsWith("DYNAMIC")) (byVlan[c["access-vlan"] ?? 1] ||= []).push(`${p}:u*`);   // (no DTP in OpenWrt: a dynamic port is the access port it is when nothing negotiates)
       else {
-        for (const v of c["trunk-vlans"] ?? Array.from({length: 4094}, (_, i) => i + 1)) if (v !== c["native-vlan"]) (byVlan[v] ||= []).push(`${p}:t`);
-        if (c["native-vlan"] !== undefined && (!c["strict-allowed"] || (c["trunk-vlans"] ?? [c["native-vlan"]]).includes(c["native-vlan"]))) (byVlan[c["native-vlan"]] ||= []).push(`${p}:u*`);
+        const allowed = c["trunk-vlans"] ?? Array.from({length: 4094}, (_, i) => i + 1);   // OpenWrt has no VLAN ranges: one section each
+        const native = c["native-vlan"] ?? (allowed.length === 4094 ? 1 : undefined);   // a trunk that carries every VLAN has native VLAN 1
+        for (const v of allowed) if (v !== native) (byVlan[v] ||= []).push(`${p}:t`);
+        if (native !== undefined && (!c["strict-allowed"] || allowed.includes(native))) (byVlan[native] ||= []).push(`${p}:u*`);
       }
     }
     for (const [v, members] of Object.entries(byVlan)) out.push(`set network.bvlan${v}=bridge-vlan`, `set network.bvlan${v}.device='br0'`, `set network.bvlan${v}.vlan='${v}'`, ...members.map(m => `add_list network.bvlan${v}.ports='${m}'`));

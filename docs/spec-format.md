@@ -178,6 +178,7 @@ An address belongs to the hardware, so the project keeps it: sticky port securit
 A place is a port name; `"p1..24"` for numbered ports with consecutive addresses; `":bridge"` (a switch's own address, used by its VLAN interfaces); `":stp"` (its spanning tree ID, unless `stp.mac` sets one); `"routed:PORT"` (a switch port with an IP address); or `"radio:PORT"` (an access point radio, which also holds the next 16 addresses).
 
 - A project saved without these keys is numbered in the order of its devices, as earlier versions did. Studio and the CLI write those addresses down when they open it, and from then on they stay.
+- An address is used once. A device added after another was deleted is a stranger to port security, even with the same name. The top-level key `macsUsed` remembers the addresses nobody holds any more (the highest port and radio address, and each deleted phone's), and is left out when there are none.
 - New devices, ports and interfaces get addresses of their own. No two devices may hold the same one; to give a hand-copied device new addresses, delete its `macs` line.
 - Restarting, erasing the saved configuration and password recovery keep them. They are not part of the configuration.
 
@@ -323,6 +324,7 @@ frame counts don't depend on the order of actions — the same rule the Linux va
 | `scan` | `src`, `dst` | `ports` (a list like `"22,80,1000-1024"`, at most 4096 ports; default `"1-1024"`), `timeout` s (3). A TCP connect scan: tries to open a connection to every port at once and returns `{open, closed, filtered, results: [{port, state}]}`. Open: the connection was accepted (and is closed again); closed: the host refused it; filtered: no answer in time, or an ICMP error that is not a refusal. The Desktop port scanner and the CLI `portscan` run it. |
 | `udpBurst` | `src`, `dst`, `port`, `count`, `size` | sends `count` UDP datagrams of `size` bytes back to back, to load a shaped link |
 | `dropOnce` | `cable`, `dataSegment` | arms one lost segment: the `dataSegment`-th TCP segment with payload leaving `cable` (`"C:eth0"`) reaches the far end of the cable and is lost there; ARP, SYN, ACK and FIN do not count; use before a `tcp` action to make fast retransmit visible |
+| `dropSynAck` | `cable` | every TCP SYN+ACK leaving `cable` from now on is lost at the far end of the cable, so the handshake is never finished; use before a `tcp` action with a long `settle` to see the retransmissions |
 | `wait` | `seconds` | Pauses simulated time, so MAC entries age. Actions flush caches first unless `"keepCaches": true`; put it on the actions around a `wait`. |
 | `macTable` | `switch` | The switch's MAC table now: `{vlan, mac, port, age}` per entry. |
 | `dhcp` | `src` | `iface` (default: the first interface marked `"dhcp"`), `tries` (3), `interval` (1 s). Runs a DHCP client (like `udhcpc -n -q`); the result is the address, server and lease. A run that scripts `dhcp` actions starts no client on its own (the validators compare these exchanges with Linux frame for frame); a run with none starts every interface in DHCP mode by itself and lets it get its lease first. |

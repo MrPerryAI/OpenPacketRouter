@@ -12,6 +12,7 @@
     "layout": {"type": "object", "additionalProperties": {"type": "object", "required": ["x", "y"], "properties": {"x": {"type": "number"}, "y": {"type": "number"}}}},
     "nodes": {"type": "array", "items": {"$ref": "#/$defs/node"}},
     "links": {"type": "array", "items": {"$ref": "#/$defs/link"}},
+    "macsUsed": {"type": "array", "description": "MAC addresses the project has given out that no device holds any more (the highest port and radio address, and each deleted phone's), so that a new device never gets one of them. Studio and the CLI keep it", "items": {"type": "string", "pattern": "^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$"}},
     "checks": {"type": "array", "description": "Practice checks shown in Studio and run by opr-cli --check (cli/src/checks.js): {type, text, hint?, ...}.", "items": {"type": "object"}},
     "consoles": {"type": "array", "description": "Console cables, [from, to]: a PC (host or server) to a router or switch. They carry no frames (engine/src/cable.js).", "items": {"type": "array", "prefixItems": [{"type": "string"}, {"type": "string"}], "minItems": 2, "maxItems": 2}}
   },

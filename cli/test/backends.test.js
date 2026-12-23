@@ -94,6 +94,17 @@ test("openwrt renders switch VLANs as a bridge with bridge-vlan sections", () =>
   assert.match(u, /set network\.bvlan10=bridge-vlan[\s\S]*add_list network\.bvlan10\.ports='p1:u\*'[\s\S]*add_list network\.bvlan10\.ports='trunk:t'/);
 });
 
+test("openwrt: a trunk with no allowed list carries every VLAN, with VLAN 1 untagged unless another native VLAN is set", () => {
+  const b = engineBackend({version: 1, nodes: [{name: "SW", kind: "switch", vlans: {a: {trunk: "all"}, b: {mode: "trunk"}, c: {mode: "trunk", native: 99}, d: {trunk: [10, 20]}}},
+    ...["A", "B", "C", "D"].map((name, i) => ({name, kind: "host", ifaces: {eth0: `10.0.0.${i + 1}/24`}}))], links: [["A:eth0", "SW:a"], ["B:eth0", "SW:b"], ["C:eth0", "SW:c"], ["D:eth0", "SW:d"]]});
+  const u = uciCommands(b.getConfig("SW"), {ports: b.ports("SW")});
+  const vlan = v => u.filter(l => l.startsWith(`add_list network.bvlan${v}.ports=`)).map(l => l.split("'")[1]).sort();
+  assert.deepEqual(vlan(1), ["a:u*", "b:u*", "c:t"]);
+  assert.deepEqual(vlan(99), ["a:t", "b:t", "c:u*"]);
+  assert.deepEqual(vlan(10), ["a:t", "b:t", "c:t", "d:t"]);
+  assert.deepEqual(vlan(4094), ["a:t", "b:t", "c:t"]);
+});
+
 test("openwrt renders a DHCP pool on a local subnet as a dhcp section, and skips a relayed remote pool", () => {
   const b = engineBackend(spec("examples/dhcp-relay/spec.json"));
   const u = uciCommands(b.getConfig("DHCP"), {ports: b.ports("DHCP")}).join("\n");

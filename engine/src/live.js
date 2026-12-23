@@ -9,7 +9,7 @@
 // guessing: a device's kind changed, a device renamed while cables changed, devices reordered.
 // `Network.reload` (network.js) is the same swap for a device restarting from its startup configuration, with carrier loss around it.
 
-import {storedMacs, expandMacs} from "./macs.js";
+import {reservedMacs, expandMacs} from "./macs.js";
 import {withFactoryDefaults, attachManagement} from "./management.js";
 import {setDeviceClock} from "./device-clock.js";
 import {startDhcpClients} from "./dhcp.js";
@@ -389,7 +389,7 @@ function keepMacs(device, node) {
 
 export function applySpec(net, spec, {cut = new Set()} = {}) {
   spec = withFactoryDefaults(spec);
-  net.reserved = storedMacs(spec.nodes);
+  net.reserved = reservedMacs(spec);
   if (!net.spec) return {ok: false, reason: "the devices or cables changed"};
   const shape = reshape(net, spec, {cut});
   if (!shape.ok) return shape;

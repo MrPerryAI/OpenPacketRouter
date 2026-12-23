@@ -20,6 +20,7 @@ export function describeResult(a, r) {
   if (a.do === "stp") return `spanning tree on ${r.switch}: root ${r.root}${r.isRoot ? " (this switch)" : ""}, ` + Object.entries(r.ports).map(([n, p]) => `${n} ${p.role}/${p.state}`).join(" ") + (r.topologyChange ? ", topology change in progress" : "");
   if (a.do === "lacp") return `port-channels on ${r.switch}: ` + (r.channels.map(c => `${c.name} (${c.rate}) ` + c.members.map(m => `${m.port} ${!m.up ? "down" : m.aggregated ? "bundled" : "waiting"}`).join(", ")).join("; ") || "none");
   if (a.do === "dhcpSnooping") return `DHCP snooping on ${r.switch}: trusted ${r.trusted.join(", ") || "none"}; server messages dropped: ` + (Object.entries(r.dropped).map(([p, c]) => `${p} ${c}`).join(", ") || "none");
+  if (a.do === "dropSynAck") return `drop every SYN+ACK on ${r.cable}: armed`;
   if (a.do === "dropOnce") return `drop data segment ${r.dataSegment} on ${r.cable}: armed`;
   if (a.do === "addr6") return `${a.src} adds ${a.address} on ${a.iface}: ` + (!r.added ? "already on this interface" : "added");
   if (a.do === "link") return r.missing ? `${a.end} has no cable, so nothing changed` : `cable at ${a.end} ${r.up ? "restored" : "cut"}`;
