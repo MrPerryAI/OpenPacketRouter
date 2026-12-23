@@ -48,7 +48,7 @@ export class RipNg {
   log(ev, d) { this.node.log(ev, d); }
   _after(dt, fn) { const tok = {}; this.net._after(dt, () => { if (!this.retired && !tok.off) fn(); }, true); return tok; }
   _off(tok) { if (tok) tok.off = true; return null; }
-  _up(ifname) { const i = this.node.ifaces[ifname]; return !!(i && i.link && i.link.up); }
+  _up(ifname) { return this.node.carrier(ifname); }
   enabled(ifname) {
     const own = this.v6.addrs.filter(a => a.iface === ifname);
     if (!own.length) return false;

@@ -548,6 +548,7 @@ export class IpNode extends Device {
     }
     dhcpLinkChange(this, ifname, up);
     if (this.ospf) this.ospf.linkChange(ifname, up); if (this.bgp) this.bgp.linkChange(ifname, up); if (this.eigrp) this.eigrp.linkChange(ifname, up); if (this.rip) this.rip.linkChange(ifname, up); if (this.ripng) this.ripng.linkChange(ifname, up); if (this.ospf6) this.ospf6.linkChange(ifname, up); if (this.lldp) this.lldp.linkChange(ifname, up); if (this.cdp) this.cdp.linkChange(ifname, up); if (this.vrrp) this.vrrp.linkChange(ifname, up); if (this.hsrp) this.hsrp.linkChange(ifname, up);
+    for (const i of Object.values(this.ifaces)) if (i.parent === ifname) this.linkChange(i.name, up && this.linkUp(i));   // its subinterfaces share the cable
     if (this.tunnels && !this.ifaces[ifname]?.tunnel) this.tunnels.refresh();   // a tunnel depends on the other interfaces and the routes through them
   }
   /** Add interface n with address cidr ("dhcp": the address comes from DHCP, dhcp.js). "eth0.10" is an
@@ -585,11 +586,11 @@ export class IpNode extends Device {
 
   /** An interface whose cable is down (administratively, on both ends) has no connected route, and the static routes through it are not installed (zebra
    *  withdraws them, they are back with the cable). */
-  /** Does the interface have carrier, as routing protocols and backup gateways see it? A VLAN interface and a routed port of a switch have no cable
-   *  of their own; a switch may also name one of its ports (a tracked interface). */
+  /** Does the interface have carrier, as routing protocols and backup gateways see it? A VLAN interface, a subinterface and a routed port of a switch
+   *  have no cable of their own; a switch may also name one of its ports (a tracked interface). */
   carrier(name) {
     const i = this.ifaces[name];
-    if (i?.svi || i?.routedOf || i?.tunnel) return this.linkUp(i);
+    if (i?.svi || i?.routedOf || i?.tunnel || i?.parent) return this.linkUp(i);
     if (!i && this.bridge) { const p = this.bridge.ifaces[name]; return !!p?.link && p.link.up !== false && !this.bridge.blocked.has(name); }
     return !!(i?.link && i.link.up);
   }
