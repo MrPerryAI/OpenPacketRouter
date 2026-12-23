@@ -121,6 +121,7 @@ export class Tunnels {
     t.missed++;
     const key = t.cfg.key !== undefined ? {key: t.cfg.key} : {};
     const reply = {src: dst, dst: src, ttl: TTL, proto: "gre", gre: {protocol: GRE_KEEPALIVE_TYPE, ...key}};
+    countSent(this.net, this.node, i.name, {type: "tunnel", ip: reply});   // the far end counts it in
     this.node.sendIp({src, dst, ttl: TTL, proto: "gre", gre: {protocol: GRE_IPV4, ...key, inner: reply}});
   }
 

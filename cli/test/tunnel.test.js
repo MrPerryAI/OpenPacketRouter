@@ -110,3 +110,13 @@ test("SNMP reports a working tunnel as up and counts what crosses it, with and w
   r1.run("configure terminal", "interface tunnel 0", "shutdown", "end");
   assert.match(walk("ifOperStatus"), /down/); assert.match(walk("ifAdminStatus"), /down/);
 });
+
+test("a tunnel counts a packet it splits once, by the size of its pieces", () => {
+  const {r1, h1, backend} = both();
+  const octets = () => [...backend.network()?.ifStats ?? []].find(([key]) => /^R1:tunnel0$/i.test(key))?.[1] ?? {outOctets: 0, outPackets: 0};
+  const before = {...octets()};
+  assert.match(h1.run("ping 10.2.0.10 size 1472"), /4 answered/);
+  const now = octets(), packets = now.outPackets - before.outPackets;
+  assert.equal(packets, 8);   // four pings of 1500 bytes, two pieces each
+  assert.equal(now.outOctets - before.outOctets, 4 * (1500 + 20));
+});
