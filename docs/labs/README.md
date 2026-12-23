@@ -93,6 +93,7 @@ These labs are also listed by task in [task-coverage.md](task-coverage.md).
 | [Compare a hub with a switch](net-16-hub-and-switch.md) | Hubs and switches |
 | [Document a network from CDP](net-17-document-a-network.md) | Network documentation |
 | [Choose the right cable for four runs](net-18-cables-and-connectors.md) | Cables and connectors |
+| [Keep a site online and filter access](net-22-web-services.md) | Web services |
 
 <!-- ccna-labs:end -->
 

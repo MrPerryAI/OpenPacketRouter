@@ -31,6 +31,7 @@ const port = (key = "port", extra) => ({key, label: "Port or interface", type: "
 export const CHECK_KINDS = {
   ping: {label: "Ping", fields: [device("from", "From"), text("to", "To (address or name)"), reach]},
   connect: {label: "Connection to a port", fields: [device("from", "From"), text("to", "To (address or name)"), number("port", "TCP port", 1, 65535), reach]},
+  web: {label: "Web page", fields: [device("from", "From"), text("url", "Page, such as shop.example.com"), choice("result", "Expected result", ["the page loads", "the web filter blocks it"]), text("contains", "Text on the page", {optional: true})]},
   lookup: {label: "Name lookup", fields: [device("from", "From"), text("name", "Name"), text("address", "Expected address", {optional: true}), text("server", "Ask this DNS server", {optional: true})]},
   address: {label: "IP address", fields: [device(), port("port", {optional: true}), text("address", "Address, such as 10.0.0.1/24", {optional: true}), {key: "dhcp", label: "Must come from DHCP", type: "flag"}]},
   vlan: {label: "VLAN exists", fields: [device(), number("vlan", "VLAN", 1, 4094), text("name", "VLAN name", {optional: true})]},
@@ -233,6 +234,19 @@ const TESTS = {
     if (positive && !r.ok && /name server|unknown host/.test(r.error)) return `${k.from} could not look up ${t.to}.`;
     if (positive) return r.ok ? "" : `No reply from ${t.to}${because(r)}.`;
     return r.ok ? `${t.shown} replied.` : blockedBy(c, k, t, (o, dst) => pings(o.net, k.from, dst).ok, r);
+  },
+  web(c, k) {
+    const url = /^(?:http:\/\/)?([A-Za-z0-9._-]+)(?::(\d{1,5}))?(\/[^\s]*)?$/.exec(String(k.url));
+    if (!url || +(url[2] || 80) > 65535) return `"${k.url}" is not a web address.`;
+    const why = noAddress(c, k.from);
+    if (why) return why;
+    const r = act(c.net, {do: "tcp", src: k.from, dst: url[1], port: +(url[2] || 80), http: url[3] || "/", body: true});
+    if (!r.status) return `${k.from} could not open ${k.url}${because(r)}.`;
+    const blocked = r.status === 403 && r.body.startsWith("Page blocked");
+    if (k.result === "the web filter blocks it") return blocked ? "" : `${k.url} is not blocked.`;
+    if (blocked) return `The web filter blocks ${k.url}.`;
+    if (r.status !== 200) return `${k.url} answered with error ${r.status}.`;
+    return !k.contains || r.body.includes(k.contains) ? "" : `${k.url} loads, but it does not say "${k.contains}".`;
   },
   connect(c, k) {
     const positive = k.reach !== false, number = +k.port;
@@ -477,6 +491,7 @@ function withoutRules(spec, flat) {
   for (const n of open.nodes) {
     for (const key of ["portSecurity", "dhcpSnooping", "dot1x", "errdisable", "stormControl", "monitor"]) delete n[key];
     // A firewall forwards nothing without zones, so its ports are all put in one, where traffic passes.
+    if (n.services?.hostFirewall) delete n.services.hostFirewall;
     if (n.model === "FW" || n.firewall) n.firewall = {zones: Object.fromEntries(portNames(spec, n.name).map(p => [p, "open"]))};
     if (isObj(n.acl)) delete n.acl.bind;
     if (isObj(n.acl6)) delete n.acl6.bind;

@@ -2,8 +2,7 @@ import {Email, FtpClient, PortScanner} from "./ApplicationTools.jsx";
 import Wireless from "./Wireless.jsx";
 import {nodeModelPorts} from "../../../../engine/src/models.js";
 import {useEffect, useId, useRef, useState} from "react";
-import {consoleEnter, consoleComplete, consoleHelp, consoleHistory, consolePrompt, windowConsole, runDeviceAction, runCli, cliSupports, cliState, configureDevice, getState} from "../../store.js";
-import {httpResponse} from "../../../../engine/src/tcp.js";
+import {consoleEnter, consoleComplete, consoleHelp, consoleHistory, consolePrompt, windowConsole, runDeviceAction, runCli, cliSupports, cliState, configureDevice} from "../../store.js";
 import {ConsoleBanner} from "../Console.jsx";
 import {Why} from "./Config.jsx";
 import {ipv6Commands, ipv6Problem, ipv6Settings} from "../../ipv6-settings.js";
@@ -12,13 +11,16 @@ import {SupplicantSettings} from "./Dot1x.jsx";
 
 // ---------------------------------------------------------------- the Command Prompt: host commands go to the device's own CLI
 // ipconfig, ping, tracert, nslookup and arp are typed as on a PC and answered by the same CLI the CLI tab uses, so both always agree.
-const HOST_HELP = "Commands: ipconfig [/all|/renew|/release], ipv6config, netstat [-a], ping <name or ip>, tracert <name or ip>, nslookup <name>, portscan <name or ip> [ports], arp -a, telnet <ip>, ssh -l <user> <ip>";
+const HOST_HELP = "Commands: ipconfig [/all|/renew|/release], ipv6config, netstat [-a], ping <name or ip>, tracert <name or ip>, nslookup <name>, portscan <name or ip> [ports], arp -a, telnet <ip>, ssh -l <user> <ip>, browse <page>, proxy [address], firewall";
+// Typed as they are: the device's own CLI knows them (cli/commands/web.json). `no` removes a setting.
+const WEB_COMMANDS = ["browse", "proxy", "firewall", "balancer", "webfilter", "show", "no"];
 const SUPPORT_HINT = "this build's CLI does not have that command yet";
 
 /** Run one Command Prompt line. */
 export function promptCommand(name, line) {
   const text = line.trim().replace(/\s+/g, " "), [word, ...rest] = text.split(" "), cmd = word.toLowerCase();
   if (!text) return "";
+  if (WEB_COMMANDS.includes(cmd)) return runCli(name, text).output;
   if (cmd === "ipconfig") {
     if (cliSupports(name, "ipconfig")) return runCli(name, text).output;
     if (rest.length) return `ipconfig ${rest.join(" ")}: ${SUPPORT_HINT}. Plain "ipconfig" lists the interfaces.`;
@@ -152,28 +154,39 @@ function Ipv6Config({n, S, iface}) {
 const parseUrl = text => { const m = /^(?:http:\/\/)?([^\s/:]+)(?::(\d{1,5}))?(\/[^\s#]*)?$/.exec(text.trim()); return m ? {host: m[1], port: m[2] ? +m[2] : 80, path: m[3] || "/"} : null; };
 const isIp = h => /^\d{1,3}(\.\d{1,3}){3}$/.test(h) && h.split(".").every(x => +x <= 255);
 
+function ProxySetting({n}) {
+  const [message, setMessage] = useState({text: "", bad: false});
+  const submit = e => {
+    e.preventDefault();
+    const address = e.currentTarget.elements.proxy.value.trim();
+    if (address && !isIp(address)) return setMessage({text: "Enter an IPv4 address like 10.0.0.5, or leave the box empty.", bad: true});
+    const refused = address || n.services?.webProxy ? configureDevice(n.name, [address ? `proxy ${address}` : "no proxy"]).error : "";
+    setMessage(refused ? {text: refused, bad: true} : {text: address ? "Pages are now fetched through the proxy." : "Pages are fetched directly.", bad: false});
+  };
+  return <form className="dw-form row" aria-label="Web proxy" onSubmit={submit}>
+    <label>Web proxy address<input key={n.services?.webProxy || ""} name="proxy" size="15" defaultValue={n.services?.webProxy || ""} placeholder="none" spellCheck={false}/></label>
+    <button>Save proxy</button><span role="status" className={message.bad ? "bad" : ""}>{message.text}</span></form>;
+}
+
 function Browser({n}) {
   const [result, show] = useState(null);
+  const proxy = n.services?.webProxy;
   const go = e => {
     e.preventDefault();
     const url = parseUrl(e.currentTarget.elements.address.value);
     if (!url || url.port < 1 || url.port > 65535) return show({error: "Enter an address like http://10.0.0.2/, http://10.0.0.2:8080/page or http://www.school.lan/."});
     let ip = url.host;
-    if (!isIp(ip)) { const r = resolveForBrowser(n.name, url.host); if (r.error) return show({error: r.error}); ip = r.ip; }
+    // With a web proxy set, the proxy looks the name up.
+    if (!proxy && !isIp(ip)) { const r = resolveForBrowser(n.name, url.host); if (r.error) return show({error: r.error}); ip = r.ip; }
     try {
-      const r = runDeviceAction(n.name, {do: "tcp", dst: ip, port: url.port, http: url.path});
+      const r = runDeviceAction(n.name, {do: "tcp", dst: ip, port: url.port, http: url.path, host: url.host, body: true});
       if (!r.ok || !r.status) return show({error: r.error || "No HTTP response received."});
-      // The result carries status and length. Identify the responding server on the wire before reading its served page.
-      const S = getState(), action = S.sim.actions.length - 1;
-      const response = S.sim.steps.find(s => s.action === action && s.desc.includes("(HTTP/1.") && S.spec.nodes.some(d => d.name === s.from && d.services?.tcp?.[String(url.port)] === "http"));
-      const server = S.spec.nodes.find(d => d.name === response?.from);
-      const raw = server && httpResponse(server.services.http, url.path);
-      const body = raw?.slice(raw.indexOf("\r\n\r\n") + 4);
-      show({status: r.status, via: ip !== url.host ? `${url.host} is ${ip}` : "", body: body?.length === r.bytes ? body : "Page text unavailable in this capture."});
+      show({status: r.status, via: proxy ? `through the proxy ${proxy}` : ip !== url.host ? `${url.host} is ${ip}` : "", body: r.body});
     } catch (err) { show({error: err.message}); }
   };
   return <><form className="dw-form" onSubmit={go}><label>Address<input name="address" placeholder="http://10.0.0.2/  or  http://www.school.lan:8080/" required spellCheck={false}/></label><button>Fetch</button></form>
-    {result && <div className="dw-page">{result.error || <><strong>HTTP {result.status}</strong>{result.via && <small> ({result.via})</small>}{/<\/?[a-z][\s\S]*>/i.test(result.body) ? <iframe className="dw-render" title="Page" sandbox="" srcDoc={result.body}/> : <pre>{result.body}</pre>}</>}</div>}</>;
+    {result && <div className="dw-page">{result.error || <><strong>HTTP {result.status}</strong>{result.via && <small> ({result.via})</small>}{/<\/?[a-z][\s\S]*>/i.test(result.body) ? <iframe className="dw-render" title="Page" sandbox="" srcDoc={result.body}/> : <pre>{result.body}</pre>}</>}</div>}
+    <ProxySetting n={n}/></>;
 }
 
 export default function Desktop({n, S}) {
@@ -182,7 +195,7 @@ export default function Desktop({n, S}) {
   // Every port the device has can be given an address: the configured ones first (IPv4 or IPv6), then the model's wired ports and the cabled ones.
   const wired = [...nodeModelPorts(n).filter(p => p.media !== "wireless").map(p => p.name), ...S.spec.links.flatMap(l => l.slice(0, 2)).filter(end => end.startsWith(n.name + ":")).map(end => end.slice(n.name.length + 1))];
   const names = [...new Set([...Object.keys(n.ifaces || {}), ...Object.keys(n.ifaces6 || {}), ...(n.slaac || []), ...(n.model === "IP-PHONE" ? [] : wired), ...(station ? ["Wlan0"] : [])])], iface = names.includes(choice) ? choice : names[0];
-  const anyHttp = S.spec.nodes.some(d => Object.values(d.services?.tcp || {}).includes("http"));
+  const anyHttp = S.spec.nodes.some(d => d.services?.balancer || d.services?.filter || Object.values(d.services?.tcp || {}).includes("http"));
   const consoleTo = (S.spec.consoles || []).find(c => c[0] === n.name)?.[1], target = consoleTo && S.spec.nodes.find(d => d.name === consoleTo);
   const off = t => t === "Web Browser" && !anyHttp ? "No device in this lab serves HTTP. Start an HTTP listener on a server's Services tab first." : t === "Terminal" && !target ? "Connect a console cable from this device to a router or switch to use the Terminal" : undefined;
   return <div className="dw-layout"><aside>{["IP Configuration", ...(station ? ["Wireless"] : []), "Command Prompt", "Web Browser", "FTP", "Email", "Port Scanner", "Terminal"].map(t => <button key={t} data-tool={t} aria-disabled={off(t) ? true : undefined} title={off(t) || (t === "Terminal" ? `Open ${consoleTo}'s command line over the console cable` : undefined)} aria-pressed={t === tool} onClick={() => { if (!off(t)) select(t); }}>{t}</button>)}

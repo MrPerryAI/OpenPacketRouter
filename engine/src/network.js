@@ -29,6 +29,8 @@ import {L2Guard} from "./l2guard.js";
 import {Dot1x, Supplicant, describeEapol} from "./dot1x.js";
 import {Channel, LACP_MAC} from "./lacp.js";
 import {dhcpPort67, startDhcpClients, dhcpClientFrame, dhcpLinkChange} from "./dhcp.js";
+import {hostFirewallPasses} from "./hostwall.js";
+import {Balancer} from "./webservices.js";
 import {tcpInput, tcpIcmpError} from "./tcp.js";
 import {TFTP_PORT, tftpEnabled, tftpServerRequest} from "./tftp.js";
 import {BROADCAST_MAC, ipToInt, intToIp, parseCidr, inSubnet, macFor} from "./addr.js";
@@ -459,6 +461,7 @@ export class IpNode extends Device {
     this.services = services;          // {dns: {"name": "ip"}, udp: {port: fn(payload) -> reply}}
     this.arp = new Map();              // ip -> {mac, iface}
     this.pending = new Map();          // next-hop ip -> {iface, frames: [ip packets], tries}
+    this.balancer = services.balancer ? new Balancer(this) : null;   // load balancer (webservices.js)
     this.nextPort = 33000;
     this.udpHandlers = new Map();
     this.tftpTransfers = new Map();
@@ -481,7 +484,7 @@ export class IpNode extends Device {
     this.ripng = ripng && this.v6 ? new RipNg(this, ripng) : null;   // RIPng (ripng.js)
     this.ospf6 = ospf6 && this.v6 ? new Ospf6(this, ospf6) : null;   // OSPFv3 (ospf6.js)
   }
-  start() { if (this.tunnels) this.tunnels.start(); this.supplicant?.start(); if (this.net.autoDhcp) startDhcpClients(this); if (this.ospf) this.ospf.start(); if (this.bgp) this.bgp.start(); if (this.eigrp) this.eigrp.start(); if (this.rip) this.rip.start(); if (this.ripng) this.ripng.start(); if (this.ospf6) this.ospf6.start(); if (this.lldp) this.lldp.start(); if (this.cdp) this.cdp.start(); if (this.vrrp) this.vrrp.start(); if (this.hsrp) this.hsrp.start(); if (this.v6) this.v6.start(); }
+  start() { if (this.tunnels) this.tunnels.start(); this.supplicant?.start(); if (this.net.autoDhcp) startDhcpClients(this); if (this.ospf) this.ospf.start(); if (this.bgp) this.bgp.start(); if (this.eigrp) this.eigrp.start(); if (this.rip) this.rip.start(); if (this.ripng) this.ripng.start(); if (this.ospf6) this.ospf6.start(); if (this.lldp) this.lldp.start(); if (this.cdp) this.cdp.start(); if (this.vrrp) this.vrrp.start(); if (this.hsrp) this.hsrp.start(); if (this.v6) this.v6.start(); this.balancer?.start(); }
   linkChange(ifname, up) {
     this.supplicant?.linkChange(ifname, up);
     // A configured static route stays configured: it is out of the table while its next hop is unreachable (activeStatic) and
@@ -703,6 +706,7 @@ export class IpNode extends Device {
 
   deliver(ifname, p, decrypted = false) {
     if (p.frag && !(p = this.reassemble(p))) return;
+    if (!hostFirewallPasses(this, p, "in")) return;
     this.net._local(this, p);
     if (p.proto === "icmp" && this.net.logbus) this.net.logbus.packet(this, "icmp-rx", ifname, p);
     if (p.proto === "icmp" && p.icmp.type === 8) {
@@ -796,12 +800,14 @@ export class IpNode extends Device {
     const logged = q => { if (this.net.logbus && !this.net.logbus.silent) { this.net.logbus.packet(this, "sent", null, q); if (q.proto === "icmp") this.net.logbus.packet(this, "icmp-tx", null, q); } };
     if (p.dst === "255.255.255.255") {   // limited broadcast: out the first addressed interface (a Linux socket bound to that device), no route or ARP
       const i = Object.values(this.ifaces).find(x => x.ip && x.link); if (!i) return false;
+      if (!hostFirewallPasses(this, {...p, src: p.src || i.ip}, "out")) return true;   // dropped without a word, not "no route"
       logged({...p, src: p.src || i.ip});
       this.send(i.name, {src: i.mac, dst: BROADCAST_MAC, type: "ipv4", ip: {...p, src: p.src || i.ip}}); return true;
     }
     const r = this.route(p.dst);
     if (!r) { this.log("no-route", `no route to ${p.dst}`); return false; }
     if (!p.src) p = {...p, src: this.ifaces[r.iface].ip};
+    if (!hostFirewallPasses(this, p, "out")) return true;
     logged(p);
     this.out(r, p, false);
     return true;

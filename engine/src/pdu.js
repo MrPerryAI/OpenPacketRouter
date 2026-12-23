@@ -51,7 +51,7 @@ export function startPdu(net, a, onDone) {
     // like the blocking action: the exchange is over a moment later (the closing handshake), then the tap is removed
     r = tcpRequest(net, a.src, a.dst, a.port, {size: a.size ?? 100, timeout: a.timeout ?? 5, discard: a.discard === true, pause: a.pause ?? 0, http: a.http ?? null, body: a.body === true,
       later: res => { net._after(a.settle ?? 1, () => net.taps.delete(tap), true); finish({...res, wire}); }});
-    if (r.pending) h.matches = f => f.type === "ipv4" && !!f.ip && f.ip.proto === "tcp" && pair(f.ip.tcp && {src: f.ip.src, dst: f.ip.dst, sport: f.ip.tcp.sport, dport: f.ip.tcp.dport}, r.lport, a.port, r.laddr, a.dst);
+    if (r.pending) h.matches = f => f.type === "ipv4" && !!f.ip && f.ip.proto === "tcp" && pair(f.ip.tcp && {src: f.ip.src, dst: f.ip.dst, sport: f.ip.tcp.sport, dport: f.ip.tcp.dport}, r.lport, r.rport, r.laddr, r.raddr);
     else { net.taps.delete(tap); finish({...r, wire}); }
   }
   return h;

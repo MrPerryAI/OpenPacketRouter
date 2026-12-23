@@ -1,0 +1,242 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Keep a site online and filter access",
+    "about": "Share a site between two web servers, survive one failing, block a site and close a port.",
+    "nodes": [
+      {
+        "name": "SW1",
+        "kind": "switch",
+        "model": "S8"
+      },
+      {
+        "name": "PC1",
+        "kind": "host",
+        "model": "PC"
+      },
+      {
+        "name": "FRONT",
+        "kind": "server",
+        "model": "SERVER"
+      },
+      {
+        "name": "BLUE",
+        "kind": "server",
+        "model": "SERVER"
+      },
+      {
+        "name": "GREEN",
+        "kind": "server",
+        "model": "SERVER"
+      },
+      {
+        "name": "PROXY",
+        "kind": "server",
+        "model": "SERVER"
+      },
+      {
+        "name": "GAMES",
+        "kind": "server",
+        "model": "SERVER"
+      }
+    ],
+    "links": [
+      [
+        "PC1:FastEthernet0",
+        "SW1:FastEthernet0/1"
+      ],
+      [
+        "FRONT:GigabitEthernet0",
+        "SW1:FastEthernet0/2"
+      ],
+      [
+        "BLUE:GigabitEthernet0",
+        "SW1:FastEthernet0/3"
+      ],
+      [
+        "GREEN:GigabitEthernet0",
+        "SW1:FastEthernet0/4"
+      ],
+      [
+        "PROXY:GigabitEthernet0",
+        "SW1:FastEthernet0/5"
+      ],
+      [
+        "GAMES:GigabitEthernet0",
+        "SW1:FastEthernet0/6"
+      ]
+    ],
+    "checks": [
+      {
+        "type": "web",
+        "task": 1,
+        "from": "PC1",
+        "url": "10.22.0.3",
+        "result": "the page loads",
+        "contains": "Blue",
+        "text": "PC1 can open BLUE's page",
+        "hint": "Check the addresses, then BLUE's web service and its page."
+      },
+      {
+        "type": "web",
+        "task": 1,
+        "from": "PC1",
+        "url": "10.22.0.4",
+        "result": "the page loads",
+        "contains": "Green",
+        "text": "PC1 can open GREEN's page",
+        "hint": "Check GREEN's address, web service and page."
+      },
+      {
+        "type": "web",
+        "task": 1,
+        "from": "PC1",
+        "url": "10.22.0.6",
+        "result": "the page loads",
+        "contains": "Games",
+        "text": "PC1 can open the games page",
+        "hint": "Check the address of GAMES, its web service and its page."
+      },
+      {
+        "type": "lookup",
+        "task": 1,
+        "from": "PC1",
+        "name": "shop.example.com",
+        "address": "10.22.0.2",
+        "text": "shop.example.com is FRONT's address",
+        "hint": "On FRONT turn the DNS server on and add the name. PC1 must use 10.22.0.2 as its DNS server."
+      },
+      {
+        "type": "lookup",
+        "task": 1,
+        "from": "PC1",
+        "name": "play.example.com",
+        "address": "10.22.0.6",
+        "text": "play.example.com is the games server's address",
+        "hint": "On FRONT add ip host play.example.com 10.22.0.6."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "device": "FRONT",
+        "line": "balancer server 10.22.0.3",
+        "exact": true,
+        "text": "BLUE is in the pool",
+        "hint": "On FRONT: balancer server 10.22.0.3"
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "device": "FRONT",
+        "line": "balancer server 10.22.0.4",
+        "exact": true,
+        "text": "GREEN is in the pool",
+        "hint": "On FRONT: balancer server 10.22.0.4"
+      },
+      {
+        "type": "web",
+        "task": 2,
+        "from": "PC1",
+        "url": "shop.example.com",
+        "result": "the page loads",
+        "text": "PC1 can open the shop",
+        "hint": "Is the BLUE cable back in? Look at show balancer on FRONT."
+      },
+      {
+        "type": "ping",
+        "task": 3,
+        "from": "PC1",
+        "to": "10.22.0.3",
+        "text": "BLUE is connected again",
+        "hint": "Plug BLUE's cable back in and give the switch port half a minute."
+      },
+      {
+        "type": "config",
+        "task": 4,
+        "device": "PC1",
+        "line": "proxy 10.22.0.5",
+        "exact": true,
+        "text": "PC1 uses the web proxy",
+        "hint": "On PC1: proxy 10.22.0.5"
+      },
+      {
+        "type": "web",
+        "task": 4,
+        "from": "PC1",
+        "url": "play.example.com",
+        "result": "the web filter blocks it",
+        "text": "The games site is blocked",
+        "hint": "Block play.example.com on PROXY. PROXY needs a DNS server to find the other sites."
+      },
+      {
+        "type": "config",
+        "task": 5,
+        "device": "GREEN",
+        "line": "service tcp-echo 7",
+        "exact": true,
+        "text": "GREEN runs the test echo service",
+        "hint": "On GREEN: service tcp-echo 7"
+      },
+      {
+        "type": "config",
+        "task": 5,
+        "device": "GREEN",
+        "line": "firewall block in tcp port 7",
+        "exact": true,
+        "text": "GREEN has a rule against the echo service",
+        "hint": "On GREEN: firewall block in tcp port 7"
+      },
+      {
+        "type": "config",
+        "task": 5,
+        "device": "GREEN",
+        "line": "firewall on",
+        "exact": true,
+        "text": "GREEN's firewall is on",
+        "hint": "On GREEN: firewall on"
+      },
+      {
+        "type": "connect",
+        "task": 5,
+        "from": "PC1",
+        "to": "10.22.0.4",
+        "port": 80,
+        "text": "GREEN still serves web pages",
+        "hint": "Block only port 7."
+      }
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "SW1": {
+      "x": 450,
+      "y": 280
+    },
+    "PC1": {
+      "x": 560,
+      "y": 89
+    },
+    "FRONT": {
+      "x": 671,
+      "y": 280
+    },
+    "BLUE": {
+      "x": 560,
+      "y": 471
+    },
+    "GREEN": {
+      "x": 340,
+      "y": 471
+    },
+    "PROXY": {
+      "x": 229,
+      "y": 280
+    },
+    "GAMES": {
+      "x": 340,
+      "y": 89
+    }
+  }
+}
