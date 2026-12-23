@@ -32,7 +32,7 @@
 // demand circuits, non-broadcast and point-to-multipoint networks, LSA aging out of the database (only the
 // 30 minute refresh of our own LSAs), checksums (LSAs carry none), multi-packet LSUs, ECMP forwarding.
 
-import {lsaSummary} from "./wire-routing.js";
+import {lsaHeader, copyHeader} from "./wire-routing.js";
 import {intToIp, ipToInt, parseCidr, inSubnet} from "./addr.js";
 
 export const OSPF_ALL_SPF = "224.0.0.5", OSPF_ALL_SPF_MAC = "01:00:5e:00:00:05";
@@ -308,7 +308,7 @@ export class Ospf {
   }
   _emitDD(i, n) {
     const d = n.lastDD;
-    this._send(i, this._to(i, n), {type: "dd", mtu: 1500, options: 2, flags: {...d.flags}, seq: d.seq, headers: d.headers.map(h => ({...h}))}, 24 + 8 + 20 * d.headers.length);
+    this._send(i, this._to(i, n), {type: "dd", mtu: 1500, options: 2, flags: {...d.flags}, seq: d.seq, headers: d.headers.map(copyHeader)}, 24 + 8 + 20 * d.headers.length);
   }
   /** Until the neighbor answers, the initial DD (ExStart) and, on the master, every DD (Exchange) is resent each retransmit interval. */
   _armDD(i, n) {
@@ -318,7 +318,7 @@ export class Ospf {
       if (n.state === "ExStart" || (n.state === "Exchange" && n.iAmMaster)) { this._emitDD(i, n); this._armDD(i, n); }
     });
   }
-  _hdr(l) { return {type: l.type, id: l.id, adv: l.adv, seq: l.seq, age: l.age ?? this._age(l), ...(l.body ? lsaSummary(2, l) : {length: l.length, checksum: l.checksum})}; }   // a received LSA carries its age; a database entry computes it
+  _hdr(l) { return lsaHeader(2, l, l.age ?? this._age(l)); }   // a received LSA carries its age; a database entry computes it
   _nextDD(i, n, ms) {
     const chunk = n.summary.splice(0, MAX_DD_HEADERS);
     n.lastDD = {flags: {i: false, m: n.summary.length > 0, ms}, seq: n.ddSeq, headers: chunk};

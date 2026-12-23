@@ -4,7 +4,7 @@
 // show can get out through a field this module does not know. A frame of a kind not listed here is written as its two addresses and a label.
 import {encodeSnmp} from "./snmp.js";
 import {encodeFlows} from "./netflow.js";
-import {CAPTURE_EPOCH, be, zeros, fit, chars, raw, mac, hex, v4, v6, checksum, put, pseudo4, pseudo6} from "./wire-bytes.js";
+import {CAPTURE_EPOCH, textLength, rawLength, zerosLength, be, zeros, fit, chars, raw, mac, hex, v4, v6, checksum, put, pseudo4, pseudo6} from "./wire-bytes.js";
 import * as routing from "./wire-routing.js";
 import * as link from "./wire-link.js";
 
@@ -171,16 +171,80 @@ export function encodeFrame(f) {
   catch { return Uint8Array.from([...zeros(12), 0x88, 0xb5, ...label("Unreadable frame")]); }
 }
 
-/** encodeFrame(f).length without building the bytes of the data frames, which are most of the traffic. The counters count with this. */
+// ---------------------------------------------------------------- lengths
+// The counters need only how long a frame is, and every frame on every cable is counted, so nothing here builds a packet. Each line follows
+// the encoder of the same name above; engine/test/monitor-length.test.js holds the two together.
+const nameLength = name => String(name).split(".").reduce((n, l) => l ? n + 1 + Math.min(63, textLength(l)) : n, 1);
+const dnsLength = m => {
+  const six = String(m.a || "").includes(":"), found = "a" in m && (six || /^(\d{1,3}\.){3}\d{1,3}$/.test(m.a || ""));
+  return 16 + nameLength(m.q) + (found ? 12 + (six ? 16 : 4) : 0);
+};
+function dhcpLength(m) {
+  const hexes = s => String(s || "").split(":").filter(Boolean).length, info = m.relayInfo;
+  const inner = info ? [info.circuitId, info.remoteId].reduce((n, x) => n + (hexes(x) ? 2 + hexes(x) : 0), 0) : 0;
+  return 244 + 6 * [m.requested, m.server, m.lease, m.mask, m.router, m.dns].filter(Boolean).length + (inner ? 2 + inner : 0);
+}
+const dhcp6Length = m => 4 + (m.clientId ? 14 : 0) + (m.serverId ? 14 : 0) + (m.iaid !== undefined ? 16 + (m.address ? 28 : 0) : 0) + (m.dns ? 20 : 0) +
+  (m.dnsRequested ? 6 : 0) + (m.status ? 6 + textLength(m.status) : 0);
+/** message(udp).length, or null where message() is. SNMP and NetFlow datagrams say their own size (they were encoded to be sent). */
+function messageLength(udp) {
+  const m = udp.payload;
+  if (typeof m === "string") return rawLength(m);
+  if (m?.snmp || m?.netflow) return udp.size ?? message(udp).length;
+  for (const key of ["radius", "tftp", "apJoin"]) if (typeof m?.[key] === "string") return rawLength(m[key]);
+  if (m?.rip) return routing.ripLength(m.rip);
+  if (m?.ripng) return routing.ripLength(m.ripng);
+  if (m?.dhcp6) return dhcp6Length(m.dhcp6);
+  if ((udp.sport === 53 || udp.dport === 53) && typeof m?.q === "string") return dnsLength(m);
+  if (typeof m?.dhcp === "string") return dhcpLength(m);
+  if (m?.ntp) return 48;
+  return null;
+}
+const udpBytes = u => 8 + (messageLength(u) ?? zerosLength(udpLength(u)));
+function tcpBytes(t = {}) {
+  if (t.data?.bgp) return 20 + routing.bgpLength(t.data.bgp);
+  const n = t.len || 0;
+  return 20 + (!n ? 0 : typeof t.data === "string" || (Array.isArray(t.data) && t.data.every(x => Number.isInteger(x))) ? n : zerosLength(n));
+}
+const labelLength = words => words.length + " (contents not exported)".length;   // as label() writes it
+function packet4Length(ip = {}) {
+  if (ip.proto === "udp") return 20 + udpBytes(ip.udp || {});
+  if (ip.proto === "tcp") return 20 + tcpBytes(ip.tcp);
+  if (ip.proto === "icmp") { const i = ip.icmp || {}; return 20 + (i.type === 0 || i.type === 8 ? 8 + zerosLength(i.size ?? 16) : 36); }
+  if (ip.proto === "ospf" && ip.ospf) return 20 + routing.ospf2Length(ip.ospf);
+  if (ip.proto === "eigrp" && ip.eigrp) return 20 + routing.eigrpLength(ip.eigrp);
+  if (ip.proto === "vrrp" && ip.vrrp) return 20 + routing.vrrpLength(ip.vrrp);
+  if (ip.proto === "hsrp" && ip.hsrp) return 28 + routing.hsrpLength(ip.hsrp);
+  if (ip.proto === "esp") return 28 + zerosLength((ip.size ?? 40) - 8);
+  return 20 + labelLength(/^[a-z0-9]{1,8}$/.test(ip.proto) ? ip.proto : "IP protocol");
+}
+function icmp6Length(i = {}) {
+  const t = i.type, option = address => address ? 8 : 0;
+  if (t === 128 || t === 129) return 8 + zerosLength(i.size ?? 16);
+  if (t === 133) return 8 + option(i.slla);
+  if (t === 134) return 16 + option(i.slla) + (i.prefix ? 32 : 0);
+  if (t === 135) return 24 + option(i.slla);
+  if (t === 136) return 24 + option(i.tlla);
+  return 56;
+}
+function packet6Length(ip = {}) {
+  return 40 + (ip.proto === "icmp6" ? icmp6Length(ip.icmp) : ip.proto === "udp" ? udpBytes(ip.udp || {}) : ip.proto === "tcp" ? tcpBytes(ip.tcp)
+    : ip.proto === "ospf6" && ip.ospf6 ? routing.ospf3Length(ip.ospf6) : labelLength("IPv6 payload"));
+}
+const LENGTHS = {lacpdu: f => link.lacpLength(f.lacpdu), lldp: f => link.lldpLength(f.lldp), eapol: f => link.eapolLength(f.eapol), cdp: f => link.cdpLength(f.cdp), dtp: f => link.dtpLength(f.dtp)};
+
+/** encodeFrame(f).length, worked out without encoding. Never throws. */
 export function wireLength(f) {
-  const ip = f.ip, tag = f.vlan !== undefined ? 4 : 0;
-  if (f.type === "ipv4" && ip) {
-    const u = ip.udp, t = ip.tcp;
-    if (ip.proto === "udp" && u && (u.payload?.traffic === true || u.payload === undefined)) return 42 + tag + Math.max(0, Math.min(65535, Math.trunc(udpLength(u)) || 0));
-    if (ip.proto === "tcp" && t && !t.data?.bgp) return 54 + tag + Math.max(0, Math.min(65535, Math.trunc(t.len) || 0));
-    if (ip.proto === "icmp" && (ip.icmp?.type === 0 || ip.icmp?.type === 8)) return 42 + tag + Math.max(0, Math.min(65535, Math.trunc(ip.icmp.size ?? 16) || 0));
-  }
-  return encodeFrame(f).length;
+  try {
+    if (isSerial(f)) return 4 + (f.ip6 ? packet6Length(f.ip6) : packet4Length(f.ip));
+    const head = f.vlan !== undefined ? 18 : 14;
+    if (f.type === "ipv4") return head + packet4Length(f.ip);
+    if (f.type === "ipv6") return head + packet6Length(f.ip6);
+    if (f.type === "arp") return head + 28;
+    if (f.type === "bpdu") return head + (f.bpdu?.tcn ? 7 : f.bpdu?.version === 2 ? 39 : 38);
+    if (Object.hasOwn(LENGTHS, f.type)) return head + LENGTHS[f.type](f);
+    return head + labelLength("Frame of another kind");
+  } catch { return 14 + labelLength("Unreadable frame"); }
 }
 
 /** [{t, frame}] in time order -> {bytes, written, skipped, wireless, serial}. One file holds one kind of link: wireless frames are left out, and serial frames

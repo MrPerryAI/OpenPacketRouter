@@ -8,35 +8,38 @@ import {wireLength} from "./pcap.js";
 
 export const RATE_WINDOW = 30;
 // wireless frames are never in a capture file, so they keep the size the radio model gives them
-const measured = new WeakMap();   // the same frame is counted as it is sent and again as it arrives
 function wireOctets(frame) {
+  // spanning tree and ARP frames are all shorter than the smallest Ethernet frame, and most of what an idle network sends
+  if (frame.type === "bpdu" || frame.type === "arp") return 64;
   if (frame.type === "802.11") return Math.max(frameBytes(frame) + 4, 64);
-  let m = measured.get(frame);
-  if (!m || m.vlan !== frame.vlan) measured.set(frame, m = {vlan: frame.vlan, length: wireLength(frame)});
-  return frame.type === "ppp" || frame.type === "hdlc" ? m.length + 2 : Math.max(m.length + 4, 64);
+  return frame.type === "ppp" || frame.type === "hdlc" ? wireLength(frame) + 2 : Math.max(wireLength(frame) + 4, 64);
 }
 
+// Every frame on every cable is counted twice, so counting is kept to a few additions: the counters of a port are found once, and the last
+// seconds for the rates are a ring of fixed size (one slot a second, more slots than the rate window needs).
+const SLOTS = 32, IN = 0, OUT = 1, FOUND = Symbol("counters");   // an interface remembers its own counters
 function entry(net, device, port) {
   const key = `${device}:${port}`;
   let s = (net.ifStats ||= new Map()).get(key);
-  if (!s) net.ifStats.set(key, s = {since: 0, inOctets: 0, inPackets: 0, outOctets: 0, outPackets: 0, seconds: new Map(), mark: null});
+  if (!s) net.ifStats.set(key, s = {net, gone: false, mark: null, inOctets: 0, inPackets: 0, outOctets: 0, outPackets: 0,
+    ring: new Array(SLOTS * 5).fill(-1)});   // per slot: the second, octets in and out, frames in and out
   return s;
 }
-function add(net, device, port, way, frame) {
-  const s = entry(net, device, port), octets = wireOctets(frame), second = Math.floor(net.time);
-  s[way + "Octets"] += octets; s[way + "Packets"]++;
-  let b = s.seconds.get(second);
-  if (!b) {
-    for (const old of s.seconds.keys()) { if (old >= second - RATE_WINDOW) break; s.seconds.delete(old); }
-    s.seconds.set(second, b = {in: 0, out: 0, inP: 0, outP: 0});
-  }
-  b[way] += octets; b[way + "P"]++;
+function add(net, node, port, way, frame) {
+  const i = node.ifaces[port];
+  let s = i && i[FOUND];
+  if (s === undefined || s.net !== net || s.gone) { s = entry(net, node.name, port); if (i) i[FOUND] = s; }
+  const octets = wireOctets(frame), second = Math.floor(net.time), slot = second % SLOTS;
+  if (way === OUT) { s.outOctets += octets; s.outPackets++; } else { s.inOctets += octets; s.inPackets++; }
+  const ring = s.ring, at = slot * 5;
+  if (ring[at] !== second) { ring[at] = second; ring[at + 1] = ring[at + 2] = ring[at + 3] = ring[at + 4] = 0; }
+  ring[at + 1 + way] += octets; ring[at + 3 + way]++;
 }
-export const countSent = (net, node, port, frame) => add(net, node.name, port, "out", frame);
-export const countReceived = (net, node, port, frame) => add(net, node.name, port, "in", frame);
+export const countSent = (net, node, port, frame) => add(net, node, port, OUT, frame);
+export const countReceived = (net, node, port, frame) => add(net, node, port, IN, frame);
 /** A reload starts the device's counters again. */
 export function forgetCounters(net, device) {
-  for (const key of net.ifStats?.keys() ?? []) if (key.startsWith(device + ":")) net.ifStats.delete(key);
+  for (const [key, s] of net.ifStats ?? []) if (key.startsWith(device + ":")) { s.gone = true; net.ifStats.delete(key); }
   for (const i of Object.values(net.node(device).ifaces)) { delete i.errors; delete i.errorsMark; if (i.shaper) i.shaper.dropped = 0; }
 }
 
@@ -58,7 +61,9 @@ export function portStats(net, device, port, {sinceClear = false} = {}) {
   const now = Math.floor(net.time), from = Math.max(0, now - RATE_WINDOW), span = Math.max(1, now - from);
   const sum = {in: 0, out: 0, inP: 0, outP: 0};
   // only whole seconds, so a rate does not dip while the current second is filling
-  for (const [second, b] of s?.seconds ?? []) if (second >= from && second < now) for (const k in sum) sum[k] += b[k];
+  for (let at = 0; s && at < SLOTS * 5; at += 5) if (s.ring[at] >= from && s.ring[at] < now) {
+    sum.in += s.ring[at + 1 + IN]; sum.out += s.ring[at + 1 + OUT]; sum.inP += s.ring[at + 3 + IN]; sum.outP += s.ring[at + 3 + OUT];
+  }
   return {...out, giants: 0, inDrops: 0, inErrors: out.crc + out.runts,
     inRate: Math.round(sum.in * 8 / span), outRate: Math.round(sum.out * 8 / span), inPps: Math.round(sum.inP / span), outPps: Math.round(sum.outP / span)};
 }
@@ -67,7 +72,7 @@ export function markCounters(net, device) {
   const node = net.node(device), owner = node.bridge || node;
   for (const port of Object.keys(owner.ifaces)) {
     const s = entry(net, owner.name, port);
-    s.mark = raw(net, device, port); s.seconds.clear();
+    s.mark = raw(net, device, port); s.ring.fill(-1);
     const i = owner.ifaces[port]; if (i.errors) i.errorsMark = {...i.errors};
   }
 }

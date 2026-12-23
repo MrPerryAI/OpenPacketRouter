@@ -28,20 +28,39 @@ function body3(type, b = {}) {
   return [...be((b.prefixes || []).length, 2), ...be(b.ref?.type, 2), ...v4(b.ref?.id), ...v4(b.ref?.adv),
     ...(b.prefixes || []).flatMap(p => [p.len, 0, ...be(p.metric, 2), ...prefix6(p)])];
 }
+// Each *Length function is the length of what the encoder beside it writes, from what the packet holds: the interface counters need only that.
+const prefix6Length = p => Math.min(16, 4 * Math.ceil((p.len || 0) / 32));
+const sum = (list, of) => (list || []).reduce((n, x) => n + of(x), 0);
+const count = list => (list || []).length;
+function bodyLength(version, type, b = {}) {
+  if (version === 2) return type === 1 ? 4 + 12 * count(b.links) : type === 2 ? 4 + 4 * count(b.attached) : type === 3 || type === 4 ? 8 : 16;
+  if (type === 0x2001) return 4 + 16 * count(b.links);
+  if (type === 0x2002) return 4 + 4 * count(b.attached);
+  if (type === 0x0008) return 24 + sum(b.prefixes, p => 4 + prefix6Length(p));
+  return 12 + sum(b.prefixes, p => 4 + prefix6Length(p));
+}
+const lsaLength = (version, l) => 20 + bodyLength(version, l.type, l.body);
 /** A whole LSA: header and body, length and checksum filled in. */
 function lsa(version, l) {
   const body = version === 2 ? body2(l.type, l.body) : body3(l.type, l.body);
   const bytes = [...be(l.age, 2), ...(version === 2 ? [2, l.type] : be(l.type, 2)), ...v4(l.id), ...v4(l.adv), ...be(l.seq, 4), 0, 0, ...be(20 + body.length, 2), ...body];
   return put(bytes, 16, fletcher(bytes.slice(2), 14));
 }
-/** What a header says about an LSA besides its own fields: the protocol process keeps these so that headers sent alone are complete. */
 const summaries = new WeakMap();   // an LSA body is replaced, never changed, so one working-out per body and sequence number is enough
-export function lsaSummary(version, l) {
+function lsaChecksum(version, l) {
   const known = summaries.get(l.body);
-  if (known && known.seq === l.seq) return known.summary;
-  const b = lsa(version, l), summary = {length: b.length, checksum: b[16] * 256 + b[17]};
-  summaries.set(l.body, {seq: l.seq, summary});
-  return summary;
+  if (known && known.seq === l.seq) return known.checksum;
+  const b = lsa(version, l), checksum = b[16] * 256 + b[17];
+  summaries.set(l.body, {seq: l.seq, checksum});
+  return checksum;
+}
+/** The header the protocol process sends alone (database descriptions, acknowledgements). It says the LSA's length and checksum, which
+ *  nothing in the protocol reads: they are worked out only when the header is copied or written into a capture. */
+export const copyHeader = h => Object.defineProperties({}, Object.getOwnPropertyDescriptors(h));   // a copy that still has not worked anything out
+export function lsaHeader(version, l, age) {
+  const {type, id, adv, seq, body} = l;
+  if (!body) return {type, id, adv, seq, age, length: l.length, checksum: l.checksum};
+  return {type, id, adv, seq, age, get length() { return lsaLength(version, {type, body}); }, get checksum() { return lsaChecksum(version, {type, id, adv, seq, age, body}); }};
 }
 const header = (version, h) => [...be(h.age, 2), ...(version === 2 ? [2, h.type] : be(h.type, 2)), ...v4(h.id), ...v4(h.adv), ...be(h.seq, 4), ...be(h.checksum, 2), ...be(h.length, 2)];
 const OSPF = {hello: 1, dd: 2, lsr: 3, lsu: 4, ack: 5};
@@ -66,6 +85,15 @@ export function ospf3(o, ip) {
   return put(bytes, 12, checksum([...pseudo6(ip, 89, bytes.length), ...bytes]));
 }
 
+export function ospf2Length(o) {
+  return 24 + (o.type === "hello" ? 20 + 4 * count(o.neighbors) : o.type === "dd" ? 8 + 20 * count(o.headers) : o.type === "lsr" ? 12 * count(o.requests)
+    : o.type === "lsu" ? 4 + sum(o.lsas, l => lsaLength(2, l)) : 20 * count(o.headers));
+}
+export function ospf3Length(o) {
+  return 16 + (o.type === "hello" ? 20 + 4 * count(o.neighbors) : o.type === "dd" ? 12 + 20 * count(o.headers) : o.type === "lsr" ? 12 * count(o.requests)
+    : o.type === "lsu" ? 4 + sum(o.lsas, l => lsaLength(3, l)) : 20 * count(o.headers));
+}
+
 // ---------------------------------------------------------------- EIGRP
 const EIGRP = {update: 1, query: 3, reply: 4, hello: 5, ack: 5};
 const SOURCE = {static: 3, rip: 4, ospf: 6, bgp: 9, connected: 11};   // RFC 7868 external protocol IDs
@@ -86,6 +114,8 @@ export function eigrp(m) {
   return put(bytes, 2, checksum(bytes));
 }
 
+export const eigrpLength = m => 20 + (m.op === "hello" ? 20 : sum(m.entries, e => (e.ext ? 44 : 24) + 1 + Math.min(4, Math.max(1, Math.ceil(e.len / 8)))));
+
 // ---------------------------------------------------------------- HSRP and VRRP
 const HSRP_OP = {hello: 0, coup: 1, resign: 2};
 const HSRP_STATE = {initial: 0, learn: 1, listen: 2, speak: 4, standby: 8, active: 16};
@@ -99,10 +129,15 @@ export function vrrp(v) {
   return put(bytes, 6, checksum(bytes));
 }
 
+export const hsrpLength = h => h.version !== 2 ? 20 : 42;
+export const vrrpLength = v => 16 + 4 * count(v.ips);
+
 // ---------------------------------------------------------------- RIP and RIPng
 const RIP = {request: 1, response: 2};
 export const rip = m => [RIP[m.command] ?? 2, m.version ?? 2, 0, 0, ...(m.entries || []).flatMap(e => [...be(e.family ?? 2, 2), ...be(e.tag, 2), ...v4(e.net), ...v4(m.version === 1 ? 0 : e.mask), ...v4(m.version === 1 ? 0 : e.nextHop), ...be(e.metric, 4)])];
 export const ripng = m => [RIP[m.command] ?? 2, 1, 0, 0, ...(m.entries || []).flatMap(e => [...v6(e.nextHop ?? e.prefix), ...be(e.tag, 2), (e.len ?? 0) & 255, (e.nextHop !== undefined ? 255 : e.metric) & 255])];
+
+export const ripLength = m => 4 + 20 * count(m.entries);   // RIPng entries are 20 bytes too
 
 // ---------------------------------------------------------------- BGP
 const prefixes = list => (list || []).flatMap(cidr => { const [net, len = 32] = String(cidr).split("/"); return [+len, ...v4(net).slice(0, Math.ceil(len / 8))]; });
@@ -123,4 +158,13 @@ export function bgp(m) {
     body = [...be(gone.length, 2), ...gone, ...be(attrs.length, 2), ...attrs, ...prefixes(m.nlri)];
   }
   return [...new Array(16).fill(255), ...be(19 + body.length, 2), BGP[m.type] ?? 4, ...body];
+}
+const prefixesLength = list => sum(list, cidr => { const [, len = 32] = String(cidr).split("/"); return 1 + Math.min(4, Math.ceil(len / 8)); });
+export function bgpLength(m) {
+  if (m.type === "open") return 49;
+  if (m.type === "notification") return 21;
+  if (m.type !== "update") return 19;
+  const a = m.attrs, path = a?.asPath?.length;
+  const attrs = !a ? 0 : 4 + 3 + (path ? 2 + 4 * path : 0) + 7 + (a.med !== undefined ? 7 : 0) + (a.localPref !== undefined ? 7 : 0);
+  return 23 + prefixesLength(m.withdrawn) + attrs + prefixesLength(m.nlri);
 }

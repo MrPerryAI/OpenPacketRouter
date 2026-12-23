@@ -1,6 +1,6 @@
 // The link protocols as their real frames' contents: LACP (IEEE 802.1AX), LLDP (IEEE 802.1AB), CDP and DTP (in an 802.3 frame with
 // LLC and SNAP) and EAPOL (IEEE 802.1X) with its EAP packet (RFC 3748).
-import {be, zeros, chars, mac, v4, hex, put, checksum, tlv} from "./wire-bytes.js";
+import {be, zeros, textLength, chars, mac, v4, hex, put, checksum, tlv} from "./wire-bytes.js";
 import {encodeEap} from "./eap.js";
 
 const lacpInfo = a => [...be(a?.sysPrio, 2), ...mac(a?.sys), ...be(a?.key, 2), ...be(a?.portPrio, 2), ...be(a?.port, 2), (a?.state ?? 0) & 255, 0, 0, 0];
@@ -30,4 +30,16 @@ const EAPOL = {EAP: 0, Start: 1, Logoff: 2};
 export function eapol(m) {
   const data = m.eap ? [...encodeEap(m.eap)] : [];
   return [m.version ?? 2, EAPOL[m.type] ?? 0, ...be(data.length, 2), ...data];
+}
+
+// The length of what each function above writes, from what the frame holds.
+export const lacpLength = () => 110;
+export const lldpLength = m => 36 + Math.min(255, textLength(m.portDescr)) + Math.min(255, textLength(m.sysName)) + Math.min(255, textLength(m.sysDescr));
+export const cdpLength = m => 8 + 4 + 8 + 4 * 4 + textLength(m.deviceId) + textLength(m.portId) + textLength(m.version) + textLength(m.platform) +
+  (m.address ? 17 : 0) + (m.nativeVlan !== undefined ? 6 : 0) + (m.duplex ? 5 : 0) + (m.voiceVlan !== undefined ? 7 : 0);
+export const dtpLength = m => 34 + textLength(m.domain);
+export function eapolLength({eap}) {
+  if (!eap) return 4;
+  if (!eap.method) return 8;
+  return 4 + (eap.method === "Identity" ? 5 + textLength(eap.identity) : 6 + Math.floor((eap.challenge ?? eap.response).length / 2));
 }

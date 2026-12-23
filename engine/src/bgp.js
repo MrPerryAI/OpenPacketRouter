@@ -24,13 +24,13 @@
 //     preference is carried. A received path that holds our own AS is a loop and is not accepted.
 //   - Installed in the forwarding table: the best path of each prefix that is not locally originated, with its next
 //     hop resolved through the other routes (distance 20 for eBGP, 200 for iBGP).
-import {bgp as bgpBytes} from "./wire-routing.js";
+import {bgpLength} from "./wire-routing.js";
 import {ipToInt, parseCidr, inSubnet} from "./addr.js";
 import {tcpListen, tcpConnect, tcpWrite, tcpClose, tcpAbort} from "./tcp.js";
 
 const PORT = 179, ORIGIN = {igp: 0, egp: 1, incomplete: 2};
 const cmpIp = (a, b) => ipToInt(a) - ipToInt(b);
-const MSG_LEN = m => bgpBytes(m).length;
+const MSG_LEN = bgpLength;
 
 export class Bgp {
   constructor(node, cfg) {
