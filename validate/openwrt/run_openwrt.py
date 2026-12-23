@@ -129,6 +129,9 @@ def check(spec, node, secs):
         if bool(nat.get("overload")) != (wanm.get("masq") == "1"): errs.append(f"wan masq: want {bool(nat.get('overload'))}, have {wanm.get('masq')}")
         if nat.get("overload", {}).get("src") and nat["overload"]["src"] not in wanm.get("masq_src", []): errs.append(f"masq_src {nat['overload']['src']} missing")
         have = [(v.get("src_dip"), v.get("dest_ip"), v.get("proto"), v.get("src_dport"), v.get("dest_port")) for v in secs.values() if v.get("_type") == "redirect"]
+        for r in node.get("acl", {}).get("lists", {}).get(nat.get("overload", {}).get("acl"), []):   # networks an access list chooses, and its exceptions
+            key, value = ("masq_src", r["src"]) if r["action"] == "permit" else ("masq_dest", "!" + r["dst"])
+            if value not in wanm.get(key, []): errs.append(f"{key} {value} missing")
         for r in nat.get("static", []):
             w = (r["outside"], r["inside"], r.get("proto", "all"), str(r["outsidePort"]) if r.get("proto") else None, str(r["insidePort"]) if r.get("proto") else None)
             if w not in have: errs.append(f"redirect {w} missing (have {have})")

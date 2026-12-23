@@ -84,7 +84,8 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
     fw = true;
     out.push("set firewall.lan=zone", "set firewall.lan.name='lan'", ...ins.map(p => `add_list firewall.lan.network='${sec(p)}'`),
       "set firewall.wan=zone", "set firewall.wan.name='wan'", ...outs.map(p => `add_list firewall.wan.network='${sec(p)}'`));
-    if (nat.overload && !nat.overload.acl) out.push("set firewall.wan.masq='1'", ...(nat.overload.src ? [`add_list firewall.wan.masq_src='${nat.overload.src}'`] : []));
+    const from = natNetworks(model);
+    if (from) out.push("set firewall.wan.masq='1'", ...from.src.map(n => `add_list firewall.wan.masq_src='${n}'`), ...from.notTo.map(n => `add_list firewall.wan.masq_dest='!${n}'`));
     (nat.static || []).forEach((r, i) => {
       out.push(`set firewall.static${i}=redirect`, `set firewall.static${i}.target='DNAT'`, `set firewall.static${i}.src='wan'`, `set firewall.static${i}.dest='lan'`,
         `set firewall.static${i}.src_dip='${r.outside}'`, `set firewall.static${i}.dest_ip='${r.inside}'`);
@@ -96,6 +97,20 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
   if (np || nra) out.push("commit dhcp");
   if (fw) out.push("commit firewall");
   return out;
+}
+
+/** The networks NAT overload translates, as fw4 can say them ({src, notTo}: from these networks, but not to those), or null when there is no
+ *  overload or its access list says more than that. The list may permit whole networks, or first except where one network sends to (the VPN
+ *  exemption) and then permit it. */
+function natNetworks(model) {
+  const o = M.services(model).nat?.overload;
+  if (!o) return null;
+  if (!o.acl) return {src: o.src ? [o.src] : [], notTo: []};
+  const rules = M.services(model).acl?.lists?.[o.acl] ?? [], plain = r => Object.keys(r).every(k => ["action", "src", "dst"].includes(k));
+  const cut = rules.findIndex(r => r.action === "permit"), except = rules.slice(0, Math.max(cut, 0)), permits = rules.slice(Math.max(cut, 0));
+  if (cut < 0 || !rules.every(plain) || !permits.every(r => r.action === "permit" && r.src && r.src !== "any" && !r.dst)) return null;
+  if (except.length && (permits.length > 1 || !except.every(r => r.src === permits[0].src && r.dst && r.dst !== "any"))) return null;
+  return {src: permits.map(r => r.src), notTo: except.map(r => r.dst)};
 }
 
 export function openwrtBackend(source) {
@@ -116,6 +131,8 @@ const SKIPPED = [
   [/^ip dhcp excluded-address\b/, "DHCP pools with address exclusions", "render them with --render linux"],
   [/^(?:access-list|ip (?:access-list|access-group))\b/, "ACLs (access lists)", "OpenWrt's fw4 has no faithful equivalent of the engine's rules; see docs/cli-design.md"],
   [/^ipv6 nd (valid-lifetime|preferred-lifetime)\b/, "the advertised prefix's valid and preferred lifetimes", "UCI has the router lifetime and the advertisement interval; the advertised prefix is the interface's own IPv6 prefix"],
+  [/^crypto\b/, "IPsec VPNs"],
+  [/^interface Tunnel/i, "GRE tunnels"],
   [/^router ospf\b|^ospf /, "OSPF", "render it with --render frr"],
   [/^router ripng\b/, "RIPng", "render it with --render frr"],
   [/^router rip\b/, "RIP", "render it with --render frr"],
@@ -141,7 +158,7 @@ export function uciNotRendered(model, opts) {
   const found = new Map();
   for (const raw of configLines(model, opts)) {
     const line = raw.trim();
-    for (const [re, what, via] of SKIPPED) if (re.test(line) && !found.has(what)) found.set(what, via);
+    for (const [re, what, via] of SKIPPED) if (re.test(line) && !(what === "ACL-selected NAT overload" && natNetworks(model)) && !found.has(what)) found.set(what, via);
   }
   return [...found].map(([what, via]) => ({what, via}));
 }
