@@ -148,14 +148,19 @@ def real(directory):
     config = directory / "mosquitto.conf"
     me = pwd.getpwuid(os.getuid()).pw_name
     config.write_text(f"listener {port} 127.0.0.1\nallow_anonymous false\npassword_file {passwords}\nuser {me}\n")
-    broker = subprocess.Popen(["mosquitto", "-c", str(config)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    log = directory / "mosquitto.log"
+    with log.open("w") as sink:
+        broker = subprocess.Popen(["mosquitto", "-c", str(config)], stdout=sink, stderr=sink)
     out = []
     try:
-        for _ in range(100):
+        until = time.monotonic() + 60          # a busy machine can take several seconds to start it
+        while True:
             try:
                 socket.create_connection(("127.0.0.1", port), 1).close()
                 break
             except OSError:
+                if broker.poll() is not None or time.monotonic() > until:
+                    raise SystemExit(f"mosquitto did not start listening:\n{log.read_text()}")
                 time.sleep(0.05)
         relay = Relay(port)
         for step in STEPS:
