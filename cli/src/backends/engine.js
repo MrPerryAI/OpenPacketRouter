@@ -974,7 +974,7 @@ export function engineBackend(init, opts = {}) {
   function booted(device, running) {
     const state = bootState(device);
     state.count++;
-    state.interruptible = running;
+    state.interruptible = running && ["router", "switch"].includes(node(device).kind);   // only these have a boot monitor
     state.setup = false;
     if (!running) return;
     state.register = registerOf(node(device));

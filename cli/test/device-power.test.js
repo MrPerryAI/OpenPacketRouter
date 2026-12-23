@@ -136,3 +136,12 @@ test("a project file with a wrong power setting is refused in plain words", () =
   const s = spec(); s.nodes[0].powerOff = "yes";
   assert.match(validateSpec(s).errors[0].message, /powerOff is true or false/);
 });
+
+test("only a router or switch offers to interrupt its start, and break anywhere else is an ordinary unknown command", () => {
+  const b = engineBackend(spec()), pc = console_(b, "PC1");
+  const start = pc.exec("reload").output + pc.exec("").output;
+  assert.doesNotMatch(start, /type break/);
+  assert.doesNotThrow(() => pc.exec("break"));
+  const r = console_(b, "R1"); r.exec("write memory");
+  assert.match(r.exec("reload").output + r.exec("").output, /type break now/);
+});

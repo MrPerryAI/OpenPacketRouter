@@ -104,9 +104,10 @@ export function snmpPorts(node) {
 }
 export function portStatus({iface, owner, name}) {
   const admin = iface.adminDown || owner.blocked?.has(name) ? 2 : 1;
-  return {admin, oper: admin === 1 && iface.link && iface.link.up !== false ? 1 : 2};
+  return {admin, oper: admin === 1 && (iface.tunnel ? iface.tunnel.up : iface.link && iface.link.up !== false) ? 1 : 2};
 }
-export const portSpeed = ({iface}) => Math.min(4294967295, iface.link?.speed ?? (iface.link?.ethernetSpeed ?? 1000) * 1e6);
+const TUNNEL_SPEED = 100000;   // what a tunnel says until it is told otherwise: 100 kbit/s
+export const portSpeed = ({iface}) => Math.min(4294967295, iface.tunnel ? TUNNEL_SPEED : iface.link?.speed ?? (iface.link?.ethernetSpeed ?? 1000) * 1e6);
 const counter = n => n % 4294967296;
 
 /** Every object the agent has, sorted by identifier. */

@@ -14,6 +14,7 @@
 // Not modeled: IPv6 in or around the tunnel, checksum and sequence number fields, path MTU discovery on the outer packet, multipoint tunnels.
 
 import {frameBytes} from "./link.js";
+import {countSent, countReceived} from "./counters.js";
 
 export const GRE_KEEPALIVE = {seconds: 10, retries: 3};
 const GRE_IPV4 = 0x0800, GRE_KEEPALIVE_TYPE = 0, TTL = 255, RECURSION_HOLD = 60, TICK = 1;
@@ -141,6 +142,7 @@ export class Tunnels {
     if (this._path(i.name, dst) === "recursive") return this._set(i, this._check(i));
     this.node.log("gre", `${inner.src} → ${inner.dst} goes into ${i.name}: a GRE header and a new IPv4 header to ${dst}`);
     const outer = {src: this.sourceAddress(t.cfg), dst, ttl: TTL, proto: "gre", gre: {protocol: GRE_IPV4, ...(t.cfg.key !== undefined ? {key: t.cfg.key} : {}), inner}};
+    countSent(this.net, this.node, i.name, {type: "tunnel", ip: inner});
     if (t.cfg.protection) return this.node.ipsec.tunnel(i.name, t.cfg.protection, outer);
     this.node.sendIp(outer);
   }
@@ -162,6 +164,7 @@ export class Tunnels {
       return this.refresh();
     }
     this.node.log("gre", `GRE from ${p.src}: taken off, ${g.inner.src} → ${g.inner.dst} arrives on ${i.name}`);
+    countReceived(this.net, this.node, i.name, {type: "tunnel", ip: g.inner});
     this.node.onIp(i.name, g.inner);   // the inner packet is new to this interface: its access list applies
   }
 

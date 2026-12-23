@@ -96,3 +96,17 @@ test("OSPF over a tunnel, and the recursive routing message", () => {
   const out = r2.run("configure terminal", "router ospf 1", "network 198.51.100.0 0.0.0.3 area 0", "end") + r1.run("show interfaces tunnel0", "show logging");
   assert.match(out, /recursive routing/);
 });
+
+test("SNMP reports a working tunnel as up and counts what crosses it, with and without a shutdown", () => {
+  const {r1, r2, h1} = both();
+  r1.run("configure terminal", "snmp-server community lab ro", "end");
+  const walk = what => { const names = h1.run("snmpwalk -v 2c -c lab 10.1.0.1 ifDescr"), n = /ifDescr\.(\d+) = .*tunnel0/i.exec(names)[1];
+    return new RegExp(`${what}\\.${n} = (.*)`).exec(h1.run(`snmpwalk -v 2c -c lab 10.1.0.1 ${what}`))[1]; };
+  assert.match(walk("ifOperStatus"), /up/);
+  const before = +/\d+$/.exec(walk("ifOutOctets"))[0];
+  assert.match(h1.run("ping 10.2.0.10"), /4 answered/);
+  assert.equal(/\d+$/.exec(walk("ifOutOctets"))[0] - before, +/\d+$/.exec(walk("ifInOctets"))[0] - 0);
+  assert.ok(/\d+$/.exec(walk("ifOutOctets"))[0] - before >= 4 * 28);
+  r1.run("configure terminal", "interface tunnel 0", "shutdown", "end");
+  assert.match(walk("ifOperStatus"), /down/); assert.match(walk("ifAdminStatus"), /down/);
+});

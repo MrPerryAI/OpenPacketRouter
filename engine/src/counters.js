@@ -11,6 +11,7 @@ export const RATE_WINDOW = 30;
 function wireOctets(frame) {
   // spanning tree and ARP frames are all shorter than the smallest Ethernet frame, and most of what an idle network sends
   if (frame.type === "bpdu" || frame.type === "arp") return 64;
+  if (frame.type === "tunnel") return wireLength({type: "ipv4", ip: frame.ip}) - 14;   // a tunnel has no Ethernet header: the packet itself
   if (frame.type === "802.11") return Math.max(frameBytes(frame) + 4, 64);
   return frame.type === "ppp" || frame.type === "hdlc" ? wireLength(frame) + 2 : Math.max(wireLength(frame) + 4, 64);
 }
