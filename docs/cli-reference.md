@@ -1462,6 +1462,7 @@ Configure wireless stations, access points and WLAN controllers. Use double quot
 | `wifi ssid NAME` | config | hosts | Station settings. With `ssid`: Choose a network. |
 | `wifi ssid NAME psk KEY` | config | hosts | Station settings. With `ssid`: Choose a network. With `psk`: Use a WPA2 passphrase. |
 | `wifi disconnect` | config | hosts | Clear the selected network |
+| `no wifi radio` | config | IOT-LAMP, IOT-LOCK, IOT-MOTION, IOT-TEMP, IOT-CAMERA, IOT-PLC, IOT-HMI | Turn the radio off and use the network port |
 | `wireless position X Y` | config | hosts | Radio position. With `position`: Set the device coordinates. |
 | `show wlan` | user, privileged | hosts | Show access point settings |
 | `show wlan clients` | user, privileged | hosts | Show access point settings. With `clients`: List associated stations. |

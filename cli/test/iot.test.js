@@ -159,6 +159,13 @@ test("changing between cable and Wi-Fi moves the address, takes the cable out, k
   assert.equal(macs(), both);
 });
 
+test("no wifi ssid on a cabled device changes nothing", () => {
+  const {backend, ask} = lab(), before = JSON.stringify(backend.exportSpec());
+  ask("Lamp", "configure terminal");
+  assert.doesNotMatch(ask("Lamp", "no wifi ssid"), /cable/);
+  assert.equal(JSON.stringify(backend.exportSpec()), before);
+});
+
 test("starting again with a saved Wi-Fi setting takes out a cable added to the port since", () => {
   const source = spec();
   source.links = source.links.filter(l => l[0] !== "Lamp:FastEthernet0");

@@ -68,7 +68,10 @@ export const WIRELESS_HANDLERS = {
   "wireless.position": (ctx, pos) => { settings(ctx).pos = pos; },
   "wifi.ssid": (ctx, [ssid, psk]) => joinWifi(ctx, {ssid, ...(psk === undefined ? {} : {psk})}),
   "wifi.enterprise": (ctx, [ssid, username, password]) => joinWifi(ctx, {ssid, enterprise: {username, password}}),
-  "wifi.disconnect": ctx => joinWifi(ctx, {}),
+  "wifi.disconnect": ctx => {   // a small device on its cable has no network to leave
+    if (settings(ctx).wifi === undefined && String(settings(ctx).hardware?.model).startsWith("IOT-")) return;
+    return joinWifi(ctx, {});
+  },
   "wifi.wired": ctx => { delete settings(ctx).wifi; },
 };
 
