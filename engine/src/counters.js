@@ -26,18 +26,19 @@ function entry(net, device, port) {
     ring: new Array(SLOTS * 5).fill(-1)});   // per slot: the second, octets in and out, frames in and out
   return s;
 }
-function add(net, node, port, way, frame) {
+function add(net, node, port, way, octets) {
   const i = node.ifaces[port];
   let s = i && i[FOUND];
   if (s === undefined || s.net !== net || s.gone) { s = entry(net, node.name, port); if (i) i[FOUND] = s; }
-  const octets = wireOctets(frame), second = Math.floor(net.time), slot = second % SLOTS;
+  const second = Math.floor(net.time), slot = second % SLOTS;
   if (way === OUT) { s.outOctets += octets; s.outPackets++; } else { s.inOctets += octets; s.inPackets++; }
   const ring = s.ring, at = slot * 5;
   if (ring[at] !== second) { ring[at] = second; ring[at + 1] = ring[at + 2] = ring[at + 3] = ring[at + 4] = 0; }
   ring[at + 1 + way] += octets; ring[at + 3 + way]++;
 }
-export const countSent = (net, node, port, frame) => add(net, node, port, OUT, frame);
-export const countReceived = (net, node, port, frame) => add(net, node, port, IN, frame);
+/** Returns the frame's size on the cable, for the port at the other end to count. */
+export const countSent = (net, node, port, frame) => { const octets = wireOctets(frame); add(net, node, port, OUT, octets); return octets; };
+export const countReceived = (net, node, port, octets) => add(net, node, port, IN, octets);
 /** A reload starts the device's counters again. */
 export function forgetCounters(net, device) {
   for (const [key, s] of net.ifStats ?? []) if (key.startsWith(device + ":")) { s.gone = true; net.ifStats.delete(key); }

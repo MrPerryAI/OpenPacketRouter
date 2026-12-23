@@ -1,6 +1,6 @@
 // Routing and gateway protocols as their real packets: OSPF version 2 (RFC 2328) and 3 (RFC 5340), EIGRP (RFC 7868), HSRP version 0
 // (RFC 2281) and version 2, VRRP version 2 (RFC 3768), RIP (RFC 2453), RIPng (RFC 2080) and BGP-4 (RFC 4271).
-import {be, zeros, v4, v6, mac, checksum, put, tlv, pseudo6} from "./wire-bytes.js";
+import {be, zeros, fit, v4, v6, mac, checksum, put, tlv, pseudo6} from "./wire-bytes.js";
 
 // ---------------------------------------------------------------- OSPF
 /** The Fletcher checksum of an LSA without its age (RFC 2328 12.1.7, computed as RFC 905 annex B says). */
@@ -43,15 +43,15 @@ const lsaLength = (version, l) => 20 + bodyLength(version, l.type, l.body);
 /** A whole LSA: header and body, length and checksum filled in. */
 function lsa(version, l) {
   const body = version === 2 ? body2(l.type, l.body) : body3(l.type, l.body);
-  const bytes = [...be(l.age, 2), ...(version === 2 ? [2, l.type] : be(l.type, 2)), ...v4(l.id), ...v4(l.adv), ...be(l.seq, 4), 0, 0, ...be(20 + body.length, 2), ...body];
+  const bytes = [...be(l.age, 2), ...(version === 2 ? [l.options ?? 2, l.type] : be(l.type, 2)), ...v4(l.id), ...v4(l.adv), ...be(l.seq, 4), 0, 0, ...be(20 + body.length, 2), ...body];
   return put(bytes, 16, fletcher(bytes.slice(2), 14));
 }
 const summaries = new WeakMap();   // an LSA body is replaced, never changed, so one working-out per body and sequence number is enough
 function lsaChecksum(version, l) {
   const known = summaries.get(l.body);
-  if (known && known.seq === l.seq) return known.checksum;
+  if (known && known.seq === l.seq && known.options === l.options) return known.checksum;
   const b = lsa(version, l), checksum = b[16] * 256 + b[17];
-  summaries.set(l.body, {seq: l.seq, checksum});
+  summaries.set(l.body, {seq: l.seq, options: l.options, checksum});
   return checksum;
 }
 /** The header the protocol process sends alone (database descriptions, acknowledgements). It says the LSA's length and checksum, which
@@ -60,10 +60,11 @@ export const copyHeader = h => Object.defineProperties({}, Object.getOwnProperty
 export function lsaHeader(version, l, age) {
   const {type, id, adv, seq, body} = l;
   if (!body) return {type, id, adv, seq, age, length: l.length, checksum: l.checksum};
-  return {type, id, adv, seq, age, get length() { return lsaLength(version, {type, body}); }, get checksum() { return lsaChecksum(version, {type, id, adv, seq, age, body}); }};
+  return {type, id, adv, seq, age, get length() { return lsaLength(version, {type, body}); }, get checksum() { return lsaChecksum(version, {type, id, adv, seq, age, body, options: this.options}); }};
 }
-const header = (version, h) => [...be(h.age, 2), ...(version === 2 ? [2, h.type] : be(h.type, 2)), ...v4(h.id), ...v4(h.adv), ...be(h.seq, 4), ...be(h.checksum, 2), ...be(h.length, 2)];
+const header = (version, h) => [...be(h.age, 2), ...(version === 2 ? [h.options ?? 2, h.type] : be(h.type, 2)), ...v4(h.id), ...v4(h.adv), ...be(h.seq, 4), ...be(h.checksum, 2), ...be(h.length, 2)];
 const OSPF = {hello: 1, dd: 2, lsr: 3, lsu: 4, ack: 5};
+const octets = text => (String(text || "").match(/../g) || []).map(x => parseInt(x, 16) & 255);   // ospf-auth.js keeps them as one run of hex digits
 const ddFlags = f => (f?.i ? 4 : 0) | (f?.m ? 2 : 0) | (f?.ms ? 1 : 0);
 export function ospf2(o) {
   const body = o.type === "hello" ? [...v4(o.mask), ...be(o.helloInterval, 2), o.options & 255, o.priority & 255, ...be(o.deadInterval, 4), ...v4(o.dr), ...v4(o.bdr), ...(o.neighbors || []).flatMap(v4)]
@@ -71,7 +72,11 @@ export function ospf2(o) {
     : o.type === "lsr" ? (o.requests || []).flatMap(q => [...be(q.type, 4), ...v4(q.id), ...v4(q.adv)])
     : o.type === "lsu" ? [...be((o.lsas || []).length, 4), ...(o.lsas || []).flatMap(l => lsa(2, l))]
     : (o.headers || []).flatMap(h => header(2, h));
-  const bytes = [2, OSPF[o.type], ...be(24 + body.length, 2), ...v4(o.routerId), ...v4(o.area), 0, 0, 0, 0, ...zeros(8), ...body];
+  // Authentication (RFC 2328 appendix D). A password travels in the header; with MD5 there is no checksum and the digest follows the packet.
+  const a = o.auth, md5 = a?.type === "md5", password = a?.type === "simple";
+  const field = md5 ? [0, 0, a.keyId & 255, 16, ...be(a.sequence, 4)] : password ? fit(octets(a.password), 8) : zeros(8);
+  const bytes = [2, OSPF[o.type], ...be(24 + body.length, 2), ...v4(o.routerId), ...v4(o.area), 0, 0, 0, md5 ? 2 : password ? 1 : 0, ...field, ...body];
+  if (md5) return [...bytes, ...fit(octets(a.digest), 16)];
   return put(bytes, 12, checksum([...bytes.slice(0, 16), ...bytes.slice(24)]));
 }
 export function ospf3(o, ip) {
@@ -86,7 +91,7 @@ export function ospf3(o, ip) {
 }
 
 export function ospf2Length(o) {
-  return 24 + (o.type === "hello" ? 20 + 4 * count(o.neighbors) : o.type === "dd" ? 8 + 20 * count(o.headers) : o.type === "lsr" ? 12 * count(o.requests)
+  return 24 + (o.auth?.type === "md5" ? 16 : 0) + (o.type === "hello" ? 20 + 4 * count(o.neighbors) : o.type === "dd" ? 8 + 20 * count(o.headers) : o.type === "lsr" ? 12 * count(o.requests)
     : o.type === "lsu" ? 4 + sum(o.lsas, l => lsaLength(2, l)) : 20 * count(o.headers));
 }
 export function ospf3Length(o) {

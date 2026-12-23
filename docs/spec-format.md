@@ -170,7 +170,17 @@ See [the CLI design](cli-design.md#device-management) for the reboot and remote-
 
 `show interfaces` and SNMP count the frames and bytes that really crossed the cable, with rates averaged over the last 30 seconds. CRC errors, runts and collisions come only from half duplex and duplex mismatch; output drops from a full send queue or a loss setting. Nothing in the simulator makes a giant frame or an input drop, so those stay 0. `clear counters` restarts what `show` prints; SNMP values keep counting. A reload starts them again.
 
-A capture can be saved as a `.pcap` file for Wireshark: Save capture on the Simulation tab, or `opr-cli SPEC DEVICE --pcap FILE [--pcap-at DEVICE:PORT]`. The file is built from the recorded frames. Each protocol the simulator models is written as its real packet; fields the simulator does not model are zero, and data that exists only inside the simulator (the contents of test streams and probes) is zeros of the right length. One file holds Ethernet, or one kind of serial line when every frame is one: wireless frames, and serial frames in a mixed capture, are left out and counted in the message. To capture a serial line, save its cable alone. The Studio list keeps one test traffic packet a second on each cable; `opr-cli --pcap` keeps them all.
+A capture can be saved as a `.pcap` file for Wireshark: Save capture on the Simulation tab, or `opr-cli SPEC DEVICE --pcap FILE [--pcap-at DEVICE:PORT]`. The file is built from the recorded frames. Each protocol the simulator models is written as its real packet; fields the simulator does not model are zero, and data that exists only inside the simulator (the contents of test streams and probes, and of call control messages on TCP port 2000) is zeros of the right length. One file holds Ethernet, or one kind of serial line when every frame is one: wireless frames, and serial frames in a mixed capture, are left out and counted in the message. To capture a serial line, save its cable alone. The Studio list keeps one test traffic packet a second on each cable; `opr-cli --pcap` keeps them all.
+
+Where the simulator does not have the real bytes, the headers are real and the rest is a stand-in:
+
+- ESP shows its SPI and sequence number; the encrypted part is zeros of the right length. Nothing from inside it is in the file.
+- IKE and IKEv2 messages have their real header. An encrypted message is zeros after it. An unencrypted one holds any error notification, then a vendor ID payload that says the contents were not exported: the proposals and keys are not there. Cookies are the simulator's 4 bytes followed by zeros, and message IDs are filled in only for quick mode, child SA and IKEv2 authentication messages.
+- Voice is RTP (use Decode As in Wireshark) carrying G.711 silence.
+- The messages between a lightweight access point and its controller are shown as CAPWAP over DTLS with nothing readable inside.
+- An OSPF MD5 digest is the simulator's own: it will not verify against the bytes in the file.
+- TCP timestamps are zero.
+- A capture of every cable holds each packet once per cable it crossed, so Wireshark marks the copies as repeats; save one cable to avoid that.
 
 ## Cable types
 

@@ -1,8 +1,8 @@
 // `opr-cli --pcap FILE`: every frame the session puts on a cable, copied as it is sent (a plain copy, like the one Studio records), then
 // written as a pcap file.
-import {pcap} from "./engine-modules.js";
+import {pcap, ipsec} from "./engine-modules.js";
 
-const copy = f => { try { return JSON.parse(JSON.stringify(f, (_, v) => typeof v === "bigint" ? String(v) : v)); } catch { return null; } };
+const copy = f => { try { return JSON.parse(JSON.stringify(f, (k, v) => ipsec.wireReplacer(k, typeof v === "bigint" ? String(v) : v))); } catch { return null; } };   // nothing from inside encrypted packets
 
 /** `at`: "DEVICE:PORT" keeps only what crosses the cable on that port; without it every cable is recorded (a frame once per cable). */
 export function captureSession(backend, at = null) {

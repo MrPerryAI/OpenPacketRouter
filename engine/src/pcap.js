@@ -1,9 +1,11 @@
 // A capture as a pcap file (https://datatracker.ietf.org/doc/draft-ietf-opsawg-pcap/), built from recorded frames: the plain copies a tap or
 // the Studio keeps, never a live object. Every protocol the simulator models is written as its real packet; a field the simulator does not
-// model is zero where the format allows it. Only the fields written below reach the file, so nothing a capture on a real cable could not
+// model is zero where the format allows it. Where the simulator holds no real bytes (the inside of ESP and of encrypted key exchange,
+// call control, voice samples, the access point's messages) the headers are real and the rest is zeros or says it was not exported. Only the fields written below reach the file, so nothing a capture on a real cable could not
 // show can get out through a field this module does not know. A frame of a kind not listed here is written as its two addresses and a label.
 import {encodeSnmp} from "./snmp.js";
 import {encodeFlows} from "./netflow.js";
+import {espLength} from "./ipsec.js";
 import {CAPTURE_EPOCH, textLength, rawLength, zerosLength, be, zeros, fit, chars, raw, mac, hex, v4, v6, checksum, put, pseudo4, pseudo6} from "./wire-bytes.js";
 import * as routing from "./wire-routing.js";
 import * as link from "./wire-link.js";
@@ -40,12 +42,39 @@ function dhcp6(m) {
 }
 const stamp = t => t ? [...be(Math.floor(t), 4), ...be(Math.floor((t % 1) * 2 ** 32), 4)] : zeros(8);
 const ntp = n => [((n.li ?? 0) << 6) | ((n.vn ?? 4) << 3) | (n.mode ?? 3), n.stratum ?? 0, n.poll ?? 0, 0, ...zeros(12), ...stamp(n.ref), ...stamp(n.orig), ...stamp(n.rx), ...stamp(n.tx)];
+// Key exchange (RFC 2408 and 2409, RFC 7296). The header is real; the simulator has no payload bytes, so what follows it is either
+// hidden (encrypted messages), a notification it did decide on, or a vendor ID payload that says nothing was exported.
+const EXCHANGE = {main: 2, quick: 32, "sa-init": 34, auth: 35, child: 36};
+const NOTIFY = {NO_PROPOSAL_CHOSEN: 14, AUTHENTICATION_FAILED: 24};
+function ike(m, size) {
+  const two = m.version === 2, exchange = m.exchange === "info" ? (two ? 37 : 5) : EXCHANGE[m.exchange] ?? 0, n = size - 28;
+  const filler = count => [0, 0, ...be(count, 2), ...fit(chars("contents not exported"), count - 4)];
+  let first = 0, body = [];
+  if (m.encrypted) {
+    first = two ? 46 : m.exchange === "main" ? 5 : 8;
+    body = two ? [0, 0, ...be(n, 2), ...zeros(n - 4)] : zeros(n);
+  } else if (m.notify && NOTIFY[m.notify]) {
+    const vendor = two ? 43 : 13;
+    const notify = two ? [vendor, 0, 0, 8, 0, 0, ...be(NOTIFY[m.notify], 2)] : [vendor, 0, 0, 12, 0, 0, 0, 1, 1, 0, ...be(NOTIFY[m.notify], 2)];
+    first = two ? 41 : 11;
+    body = [...notify, ...filler(n - notify.length)];
+  } else { first = two ? 43 : 13; body = filler(n); }
+  const flags = two ? (m.reply ? 0x20 : 0x08) : m.encrypted ? 1 : 0;
+  return [...be(m.ispi, 4), ...zeros(4), ...be(m.rspi, 4), ...zeros(4), first, two ? 0x20 : 0x10, exchange, flags, ...be(m.msgid ?? (two && m.exchange === "auth" ? 1 : 0), 4), ...be(28 + body.length, 4), ...body];
+}
+// Voice (RFC 3550): a real RTP header for G.711 mu-law; the phones have no sound, so the samples are mu-law silence.
+const rtp = (m, size) => [0x80, 0, ...be(m.seq & 0xffff, 2), ...be(Math.round((m.sent || 0) * 8000) >>> 0, 4), ...be(m.call, 4), ...zeros(size - 12).map(() => 0xff)];
+// The access point's messages: a CAPWAP DTLS header (RFC 5415 section 4.2) and one DTLS application data record, as an encrypted control channel looks.
+const capwap = size => [1, 0, 0, 0, 23, 0xfe, 0xfd, 0, 1, ...zeros(6), ...be(size - 17, 2), ...zeros(size - 17)];
 /** A UDP datagram's data when it is something this module writes, else null. */
 function message(udp) {
   const m = udp.payload, ports = [udp.sport, udp.dport];
   if (typeof m === "string") return raw(m);
   if (m?.snmp) return [...encodeSnmp(m.snmp)];
   if (m?.netflow) return [...encodeFlows(m.netflow)];
+  if (m?.ike) return ike(m.ike, Math.max(36, udpLength(udp)));
+  if (m?.rtp) return rtp(m.rtp, Math.max(12, udpLength(udp)));
+  if (typeof m?.apJoin === "string" && m.apJoin.length >= 17) return capwap(m.apJoin.length);
   for (const key of ["radius", "tftp", "apJoin"]) if (typeof m?.[key] === "string") return raw(m[key]);
   if (m?.rip) return routing.rip(m.rip);
   if (m?.ripng) return routing.ripng(m.ripng);
@@ -74,9 +103,14 @@ function udp(u, pseudo) {
   return put(bytes, 6, checksum([...pseudo(17, bytes.length), ...bytes]) || 0xffff);
 }
 const FLAGS = {F: 1, S: 2, R: 4, P: 8, A: 16};
+// Linux's options, with zero timestamps: the simulator keeps no TCP clock.
+const tcpHeaderLength = flags => flags === "S" || flags === "SA" ? 40 : String(flags || "")[0] === "R" ? 20 : 32;
+const STAMPS = [8, 10, 0, 0, 0, 0, 0, 0, 0, 0];
+const TCP_OPTIONS = {20: [], 32: [1, 1, ...STAMPS], 40: [2, 4, 5, 180, 4, 2, ...STAMPS, 0, 0, 0, 0]};   // SYN: MSS 1460, SACK permitted, timestamps
 function tcp(t = {}, pseudo) {
   const flags = [...String(t.flags || "")].reduce((v, c) => v | (FLAGS[c] || 0), 0);
-  const bytes = [...be(t.sport, 2), ...be(t.dport, 2), ...be(t.seq, 4), ...be(t.ack, 4), 0x50, flags, ...be(t.win ?? 64240, 2), 0, 0, 0, 0, ...tcpData(t)];
+  const header = tcpHeaderLength(t.flags);
+  const bytes = [...be(t.sport, 2), ...be(t.dport, 2), ...be(t.seq, 4), ...be(t.ack, 4), header << 2, flags, ...be(t.win ?? 64240, 2), 0, 0, 0, 0, ...TCP_OPTIONS[header], ...tcpData(t)];
   return put(bytes, 16, checksum([...pseudo(6, bytes.length), ...bytes]));
 }
 const PROTO = {icmp: 1, tcp: 6, udp: 17, gre: 47, esp: 50, eigrp: 88, ospf: 89, vrrp: 112, hsrp: 17};
@@ -88,9 +122,14 @@ function icmp(i = {}) {
   return put(bytes, 2, checksum(bytes));
 }
 function ipv4(ip, proto, length, control = false) {
-  const h = [0x45, control ? 0xc0 : 0, ...be(20 + length, 2), 0, 0, 0x40, 0, (ip.ttl ?? 64) & 255, proto, 0, 0, ...v4(ip.src), ...v4(ip.dst)];
+  const f = ip.frag, fragment = f ? (f.more ? 0x2000 : 0) | (f.offset >> 3) : ip.df ? 0x4000 : 0;
+  const h = [0x45, ip.dscp !== undefined ? (ip.dscp & 63) << 2 : control ? 0xc0 : 0, ...be(20 + length, 2), ...be(f ? f.id & 0xffff : 0, 2), ...be(fragment, 2), (ip.ttl ?? 64) & 255, proto, 0, 0, ...v4(ip.src), ...v4(ip.dst)];
   return put(h, 10, checksum(h));
 }
+// What ESP hides: a live packet still holds what was wrapped, a recorded one only how many bytes it took (ipsec.js wireReplacer).
+const hiddenLength = (esp = {}) => esp.inner ? espLength(esp) - 8 : (esp.encryptedBytes ?? 0) + (esp.integrityBytes ?? 0);
+// GRE (RFC 2784, the key of RFC 2890), then the packet it carries. The reply to a keepalive carries none.
+const gre = (g, sender) => [g.key !== undefined ? 0x20 : 0, 0, ...be(g.protocol, 2), ...(g.key !== undefined ? be(g.key, 4) : []), ...(g.inner ? packet4(g.inner, sender) : [])];
 function packet4(ip = {}, sender) {
   const pseudo = (proto, n) => pseudo4(ip, proto, n);
   let proto = PROTO[ip.proto] ?? 253, body;
@@ -104,8 +143,10 @@ function packet4(ip = {}, sender) {
     const data = routing.hsrp(ip.hsrp, sender);
     body = [...be(ip.sport ?? 1985, 2), ...be(ip.dport ?? 1985, 2), ...be(8 + data.length, 2), 0, 0, ...data];
     put(body, 6, checksum([...pseudo(17, body.length), ...body]) || 0xffff);
-  } else if (ip.proto === "esp") body = [...be(ip.esp?.spi, 4), ...be(ip.esp?.seq, 4), ...zeros((ip.size ?? 40) - 8)];   // only the two numbers in front of the encrypted part can be read
+  } else if (ip.proto === "esp") body = [...be(ip.esp?.spi, 4), ...be(ip.esp?.seq, 4), ...zeros(hiddenLength(ip.esp))];   // only the two numbers in front of the encrypted part can be read
+  else if (ip.proto === "gre" && ip.gre) body = gre(ip.gre, sender);
   else { proto = 253; body = label(/^[a-z0-9]{1,8}$/.test(ip.proto) ? ip.proto.toUpperCase() : "IP protocol"); }
+  if (ip.frag) body = fit(body.slice(ip.frag.offset, ip.frag.offset + ip.frag.bytes), ip.frag.bytes);   // this piece of the whole datagram
   return [...ipv4(ip, proto, body.length, ["ospf", "eigrp", "vrrp", "hsrp"].includes(ip.proto)), ...body];
 }
 const linkOption = (type, address) => address ? [type, 1, ...mac(address)] : [];
@@ -144,7 +185,7 @@ function bpdu(b = {}) {
 const LINK = {lacpdu: [0x8809], lldp: [0x88cc], eapol: [0x888e], cdp: [], dtp: []};   // an EtherType, or none: an 802.3 length
 const ENCODE = {lacpdu: f => link.lacp(f.lacpdu), lldp: f => link.lldp(f.lldp), eapol: f => link.eapol(f.eapol), cdp: f => link.cdp(f.cdp), dtp: f => link.dtp(f.dtp)};
 function ethernet(f) {
-  const head = [...mac(f.dst), ...mac(f.src), ...(f.vlan !== undefined ? [0x81, 0, ...be(f.vlan, 2)] : [])];
+  const head = [...mac(f.dst), ...mac(f.src), ...(f.vlan !== undefined ? [0x81, 0, ...be(((f.pcp ?? 0) << 13) | f.vlan, 2)] : [])];
   if (f.type === "ipv4") return [...head, 8, 0, ...packet4(f.ip, f.src)];
   if (f.type === "ipv6") return [...head, 0x86, 0xdd, ...packet6(f.ip6)];
   if (f.type === "arp") {
@@ -191,6 +232,8 @@ function messageLength(udp) {
   const m = udp.payload;
   if (typeof m === "string") return rawLength(m);
   if (m?.snmp || m?.netflow) return udp.size ?? message(udp).length;
+  if (m?.ike) return zerosLength(Math.max(36, udpLength(udp)));
+  if (m?.rtp) return zerosLength(Math.max(12, udpLength(udp)));
   for (const key of ["radius", "tftp", "apJoin"]) if (typeof m?.[key] === "string") return rawLength(m[key]);
   if (m?.rip) return routing.ripLength(m.rip);
   if (m?.ripng) return routing.ripLength(m.ripng);
@@ -202,12 +245,16 @@ function messageLength(udp) {
 }
 const udpBytes = u => 8 + (messageLength(u) ?? zerosLength(udpLength(u)));
 function tcpBytes(t = {}) {
-  if (t.data?.bgp) return 20 + routing.bgpLength(t.data.bgp);
+  const header = tcpHeaderLength(t.flags);
+  if (t.data?.bgp) return header + routing.bgpLength(t.data.bgp);
   const n = t.len || 0;
-  return 20 + (!n ? 0 : typeof t.data === "string" || (Array.isArray(t.data) && t.data.every(x => Number.isInteger(x))) ? n : zerosLength(n));
+  return header + (!n ? 0 : typeof t.data === "string" || (Array.isArray(t.data) && t.data.every(x => Number.isInteger(x))) ? n : zerosLength(n));
 }
 const labelLength = words => words.length + " (contents not exported)".length;   // as label() writes it
 function packet4Length(ip = {}) {
+  if (ip.frag) return 20 + zerosLength(ip.frag.bytes);
+  if (ip.proto === "esp") return 28 + zerosLength(hiddenLength(ip.esp));
+  if (ip.proto === "gre" && ip.gre) return 24 + (ip.gre.key !== undefined ? 4 : 0) + (ip.gre.inner ? packet4Length(ip.gre.inner) : 0);
   if (ip.proto === "udp") return 20 + udpBytes(ip.udp || {});
   if (ip.proto === "tcp") return 20 + tcpBytes(ip.tcp);
   if (ip.proto === "icmp") { const i = ip.icmp || {}; return 20 + (i.type === 0 || i.type === 8 ? 8 + zerosLength(i.size ?? 16) : 36); }
@@ -215,7 +262,6 @@ function packet4Length(ip = {}) {
   if (ip.proto === "eigrp" && ip.eigrp) return 20 + routing.eigrpLength(ip.eigrp);
   if (ip.proto === "vrrp" && ip.vrrp) return 20 + routing.vrrpLength(ip.vrrp);
   if (ip.proto === "hsrp" && ip.hsrp) return 28 + routing.hsrpLength(ip.hsrp);
-  if (ip.proto === "esp") return 28 + zerosLength((ip.size ?? 40) - 8);
   return 20 + labelLength(/^[a-z0-9]{1,8}$/.test(ip.proto) ? ip.proto : "IP protocol");
 }
 function icmp6Length(i = {}) {
