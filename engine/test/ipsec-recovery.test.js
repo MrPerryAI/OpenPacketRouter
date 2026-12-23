@@ -143,3 +143,18 @@ test("quick mode recovers a lost third message and stops repeating", () => {
   assert.equal(replies, 2);
   assert.equal(fromH1(net).ok, true);
 });
+test("quick mode recovers four lost third messages with only the initiator sending", () => {
+  const net = Network.fromSpec(spec(1));
+  net._start(); later(net, 1);
+  const r = net.node("R1"), send = r.sendIp.bind(r);
+  let replies = 0;
+  r.sendIp = p => {
+    const m = p.udp?.payload?.ike;
+    if (m?.exchange === "quick" && m.message === 3 && ++replies <= 4) return;
+    return send(p);
+  };
+  fromH1(net); later(net, 45);
+  assert.equal(replies, 4);
+  fromH1(net); later(net, 15);
+  assert.equal(fromH1(net).ok, true);
+});

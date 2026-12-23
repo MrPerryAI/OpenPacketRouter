@@ -121,3 +121,11 @@ test("the address advertised is the one of the port the frame leaves from", () =
 test("an unaddressed router port advertises no address", () => {
   assert.equal(topo().node("R1").cdp.address("e1"), null);
 });
+
+test("a switch reserves its management address for switching ports", () => {
+  const net = new Network();
+  net.addSwitch("S", {ifaces: {vlan10: "10.0.0.1/24", p1: null}, cdp: cdp({hostname: "S"})});
+  const agent = net.node("S").cdp;
+  assert.equal(agent.address("p2"), "10.0.0.1");
+  assert.equal(agent.address("p1"), null);
+});

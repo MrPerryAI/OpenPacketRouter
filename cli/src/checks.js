@@ -95,6 +95,18 @@ export function checkProblem(check, spec) {
     if (f.type === "choice" && !f.options.includes(value)) return `"${f.label}" has a value this version does not know.`;
     if (f.type === "device" && !nodeOf(spec, value)) return `There is no device called ${value} in this network.`;
   }
+  if (check.type === "cable") {
+    const connectorMedia = {"RJ-45": "twisted pair", LC: "fiber", SFP: "twinax", BNC: "coax"}[check.connector];
+    if (connectorMedia && check.media && check.media !== connectorMedia)
+      return `Choose a connector that fits a ${check.media} cable.`;
+    const media = check.media || connectorMedia;
+    if (check.category && (check.fiber || check.modules || media && media !== "twisted pair"))
+      return "Only twisted pair cables have a category. Clear the category or choose twisted pair without fiber options.";
+    if ((check.fiber || check.modules) && media && media !== "fiber")
+      return "Choose fiber for a fiber type or a transceiver at each end.";
+    if (check.named && media && !["fiber", "twisted pair"].includes(media))
+      return "Only twisted pair and fiber cables have a category or fiber type.";
+  }
   const n = check.device === undefined ? null : nodeOf(spec, check.device);
   for (const f of CHECK_KINDS[check.type].fields) if (f.type === "port" && !blank(check[f.key]) && !resolvePort(spec, check.device, check[f.key]))
     return `${check.device} has no port ${check[f.key]}.`;

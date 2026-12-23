@@ -418,7 +418,15 @@ export class Ipsec {
     let tries = 0;
     const again = () => {
       if (!this.ike.includes(sa) || sa.children.get(key) !== pending) return;
-      if (++tries > RETRIES) return this.lost(sa, `no answer from ${sa.peer} after ${RETRIES} retransmissions`);
+      if (++tries > RETRIES) {
+        // The initiator installs before sending Quick Mode message 3. Deleting
+        // IKEv1 alone leaves that IPsec association usable until it expires.
+        if (sa.version === 1 && String(key).startsWith("r")) {
+          this.notify(sa, "delete", {spis: [pending.spiIn]});
+          this.notify(sa, "delete", {ike: true, spis: []});
+        }
+        return this.lost(sa, `no answer from ${sa.peer} after ${RETRIES} retransmissions`);
+      }
       this.log(sa.version === 2 ? "ikev2" : "isakmp", `no answer yet: retransmitting to ${sa.peer} (${tries} of ${RETRIES})`);
       this.node.sendIp(p);
       this.net._after(RETRY, again, true);

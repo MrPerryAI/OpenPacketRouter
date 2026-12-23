@@ -165,6 +165,7 @@ export function load(spec, actions = [], name = "", options = {}) {
   loading = true;
   loadRevision++;
   replacementRequest++;
+  restoredDraft = options.restoredDraft ?? null;
   projectId = options.id ?? newProjectId();
   for (const console of state.sessions.values()) disposeConsole(console);
   backend.resetManagement();
@@ -296,7 +297,7 @@ function recoveryEntries() {
     return Object.keys(localStorage).filter(key => key.startsWith(AUTOSAVE_PREFIX))
       .flatMap(key => {
         const id = key.slice(AUTOSAVE_PREFIX.length);
-        return readHistory(id).map(entry => ({...entry, id: entry.draft ? entry.projectId ?? id : id}));
+        return readHistory(id).map(entry => ({...entry, historyId: id, id: entry.draft ? entry.projectId ?? id : id}));
       }).sort((a, b) => b.time - a.time);
   } catch { return []; }
 }
@@ -317,7 +318,25 @@ function migrateAutosave() {
 
 /** Mark the project changed and keep a recovery copy. `keepDelete`: a change to notes and boxes leaves "Undo delete" on offer.
  *  `draft`: text still being typed; each edit owns a separate key so concurrent tabs cannot overwrite it. */
-let draftKey = null;
+const DRAFT_LIMIT = 10;
+let draftKey = null, restoredDraft = null;
+
+// Another tab may have continued editing since the recovery list was opened.
+export function discardDraft(entry) {
+  if (!entry?.draft || !entry.historyId) return;
+  try {
+    const key = AUTOSAVE_PREFIX + entry.historyId;
+    const history = readHistory(entry.historyId);
+    const index = history.findIndex(a => a.draft && a.time === entry.time && a.contents === entry.contents);
+    if (index >= 0) {
+      history.splice(index, 1);
+      if (history.length) localStorage.setItem(key, JSON.stringify(history));
+      else localStorage.removeItem(key);
+    }
+    refreshAutosaves();
+  } catch { set({projectMsg: "Could not remove the unfinished note."}); }
+}
+
 function autosave({keepDelete = false, draft = false, finishDraft = false} = {}) {
   if (loading || !state.spec) return;
   const contents = projectToFile(currentProject());
@@ -326,20 +345,31 @@ function autosave({keepDelete = false, draft = false, finishDraft = false} = {})
   try {
     const entry = {time: Date.now(), contents, label: state.spec.name || state.name || "Untitled", devices: state.spec.nodes.length};
     if (draft) {
+      if ((!draftKey || !localStorage.getItem(draftKey)) && recoveryEntries().filter(a => a.draft).length >= DRAFT_LIMIT) {
+        set({projectMsg: "There are already 10 unfinished notes. Save the project to keep your changes."});
+        return;
+      }
       draftKey ??= AUTOSAVE_PREFIX + "draft:" + newProjectId();
-      localStorage.setItem(draftKey, JSON.stringify([{...entry, draft: true, projectId}]));
+      const changed = state.annotations.find((a, i) => a.text !== noteBefore[i]?.text);
+      const preview = changed?.text?.trim().slice(0, 60);
+      localStorage.setItem(draftKey, JSON.stringify([{...entry, draft: true, projectId, preview}]));
     } else {
       const history = readHistory(projectId);
-      if (history[0]?.contents !== contents && (dirty || history.length)) {
+      if ((history[0]?.draft || history[0]?.contents !== contents) && (dirty || history.length || finishDraft && (draftKey || restoredDraft))) {
         // Keep drafts written by older versions outside the normal history limit.
         let count = 1;
         const kept = history.filter(a => a.draft || ++count <= RECOVERY_LIMIT);
         localStorage.setItem(AUTOSAVE_PREFIX + projectId, JSON.stringify([entry, ...kept]));
       }
-      if (finishDraft && draftKey) localStorage.removeItem(draftKey);
+      // Only retire unfinished copies after a normal copy is safely stored.
+      if (finishDraft) {
+        if (draftKey) localStorage.removeItem(draftKey);
+        if (restoredDraft) discardDraft(restoredDraft);
+        restoredDraft = null;
+      }
     }
     set({autosaves: recoveryEntries()});
-  } catch { /* A browser can block storage or run out of space. */ }
+  } catch { set({projectMsg: "Could not keep a recovery copy. Save the project before closing."}); }
 }
 
 export function refreshAutosaves() { set({autosaves: recoveryEntries()}); }
@@ -347,7 +377,7 @@ export function restoreAutosave(entry = state.autosaves[0]) {
   if (!entry) return false;
   try {
     const {spec, actions, layout, annotations} = fileToProject(entry.contents);
-    return replaceProject("Restore autosave", () => load(spec, actions, entry.label, {id: entry.id, layout, annotations}));
+    return replaceProject("Restore autosave", () => load(spec, actions, entry.label, {id: entry.id, layout, annotations, restoredDraft: entry.draft ? entry : null}));
   } catch (error) { showErrors([`Could not restore autosave. ${error.message}`]); return false; }
 }
 
@@ -620,6 +650,10 @@ const noteStep = list => ({list, seq: ++changeSeq});
 function keepTyping() {
   clearTimeout(noteTimer);
   if (noteBefore) autosave({keepDelete: true, draft: true});
+}
+export function finishNote() {
+  if (!noteBefore && restoredDraft) autosave({keepDelete: true, finishDraft: true});
+  else commitAnnotations();
 }
 export function commitAnnotations() {
   clearTimeout(noteTimer);

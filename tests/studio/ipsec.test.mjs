@@ -42,3 +42,10 @@ test("ESP notes hide tunnel neighbors and protected networks", async () => {
   const {wireNotes} = await import("../../studio/src/sim.js");
   assert.deepEqual(wireNotes(esp, [{detail: "OSPF neighbor 172.16.1.2"}, {detail: "up for 10.2.0.0/24"}]), []);
 });
+
+test("the sending explanation hides even a repeated ESP decision", async () => {
+  const {sendingFallback, decisions} = await import("../../studio/src/pdu.js");
+  assert.deepEqual(decisions({steps: [{frame: esp, action: 0, notes: []}], actions: [{tail: [{detail: "10.2.0.0/24"}]}]}, 0), []);
+  assert.equal(sendingFallback({frame: esp}, true), "The contents are encrypted, so the simulator does not show what is inside.");
+  assert.equal(sendingFallback({}), "No sending decision was recorded for this frame.");
+});

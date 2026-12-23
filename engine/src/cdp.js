@@ -68,7 +68,7 @@ export class Cdp {
     const n = this.node, ifaces = n.kind === "switch" ? n.l3?.ifaces || {} : n.ifaces;
     const own = [ifaces[port], ...Object.entries(ifaces).filter(([name]) => name.startsWith(port + ".")).map(([, i]) => i)].find(i => i?.ip && !i.adminDown);
     if (own) return own.ip;
-    if (n.kind === "router") return null;
+    if (n.kind === "router" || n.routed?.has(port)) return null;
     const all = Object.values(ifaces);
     return all.find(i => i.ip && !i.adminDown)?.ip ?? null;
   }

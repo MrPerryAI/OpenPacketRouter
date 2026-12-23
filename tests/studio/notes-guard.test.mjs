@@ -163,3 +163,68 @@ test("another tab's draft survives edits and history rotation", async () => {
   }
   assert.ok(autosaved().some(a => a.contents.includes("unfinished in first tab")));
 });
+
+function recoverNote() {
+  open();
+  changeAnnotation(savedNote(), {text: "in progress"});
+  handlers.pagehide[0]();
+  const entry = getState().autosaves.find(a => a.draft);
+  // Simulate reopening with no active editor.
+  const snapshot = new Map(storage);
+  commitAnnotations();
+  for (const [k,v] of snapshot) storage.set(k,v);
+  getState().dirty = false;
+  store.restoreAutosave(entry);
+  return getState().annotations[0].id;
+}
+
+test("restoring a note retires its copy only after a successful write", () => {
+  const id = recoverNote();
+  changeAnnotation(id, {text: "in progress now"});
+  const original = globalThis.localStorage;
+  try {
+    globalThis.localStorage = new Proxy(original, {get: (o,k) => k === "setItem" ? () => { throw Error("full"); } : o[k]});
+    commitAnnotations();
+    assert.ok(autosaved().some(a => a.draft));
+    assert.ok(autosaved().some(a => !a.draft && a.contents.includes("first")));
+    assert.match(getState().projectMsg, /save/i);
+  } finally { globalThis.localStorage = original; }
+  changeAnnotation(id, {text: "in progress done"});
+  commitAnnotations();
+  assert.ok(autosaved().some(a => !a.draft && a.contents.includes("in progress done")));
+  assert.ok(!autosaved().some(a => a.draft));
+});
+
+test("a full draft list protects existing copies", () => {
+  open();
+  const id = savedNote(), entry = autosaved()[0];
+  for (let i = 0; i < 10; i++) storage.set("studio-recovery:draft:" + i, JSON.stringify([{...entry, draft: true, time: i}]));
+  const before = new Map(storage);
+  changeAnnotation(id, {text: "more"});
+  handlers.pagehide[0]();
+  assert.deepEqual(storage, before);
+  assert.match(getState().projectMsg, /save/i);
+});
+
+test("finishing unchanged restored text stores a normal copy", () => {
+  recoverNote();
+  store.finishNote();
+  assert.equal(autosaved().filter(a => a.draft).length, 0);
+  assert.ok(autosaved().some(a => a.contents.includes("in progress")));
+});
+
+test("discard only removes the selected version of an unfinished note", () => {
+  open();
+  const id = savedNote();
+  changeAnnotation(id, {text: "old"});
+  handlers.pagehide[0]();
+  const old = getState().autosaves.find(a => a.draft);
+  changeAnnotation(id, {text: "new"});
+  handlers.pagehide[0]();
+  store.discardDraft(old);
+  const latest = getState().autosaves.find(a => a.draft);
+  assert.equal(latest.preview, "new");
+  store.discardDraft(latest);
+  assert.ok(!autosaved().some(a => a.draft));
+  assert.ok(autosaved().some(a => a.contents.includes("first")));
+});

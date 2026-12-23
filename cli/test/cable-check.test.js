@@ -21,7 +21,7 @@ test("a cable check reads a missing length or type as not done yet", () => {
   not(cable({fiber: "om3", length: 160}), /both ends/, {modules: true});
   not(cable({fiber: "om3", length: 160}), /OM3, not OS2/i, {fiber: "os2"});
   assert.equal(run(cable({fiber: "om3", length: 160}), {connector: "LC", media: "fiber"}).status, "done");
-  not(cable({fiber: "om3", length: 160}), /twinax/, {media: "twinax"});
+  not(cable({fiber: "om3", length: 160}), /twinax/, {media: "twinax", named: false});
   assert.equal(checkProblem({type: "cable", text: "x", device: "A", peer: "Z"}, base(null)), "There is no device called Z in this network.");
 });
 
@@ -58,4 +58,12 @@ test("cable checks require compatible media and explain categories", () => {
 });
 test("fractional cable lengths", () => {
   assert.equal(checkProblem({type: "cable", text: "x", device: "A", peer: "B", length: 2.5}, base(null)), "");
+});
+
+test("cable requirements must describe one possible medium", () => {
+  const problem = fields => checkProblem({type: "cable", text: "run", device: "A", peer: "B", ...fields}, base(null));
+  for (const fields of [{media: "twinax", named: true}, {media: "coax", named: true}, {media: "twinax", modules: true}, {media: "twisted pair", modules: true},
+    {media: "fiber", category: "cat6"}, {category: "cat6", fiber: "om3"}, {connector: "RJ-45", fiber: "os2"}, {media: "coax", connector: "LC"}])
+    assert.match(problem(fields), /cable|fiber|twisted pair/i);
+  assert.equal(problem({connector: "LC", named: true, modules: true}), "");
 });
