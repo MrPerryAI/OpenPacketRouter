@@ -10,6 +10,7 @@ import {validateSpec, ping} from "../../engine/src/index.js";
 const defs = await loadDefs();
 const answered = (def, answer = def.answer) => {
   const backend = freshBackend(def);
+  backend.recable?.();   // the cables a lab has the student change
   applyConfig(answer, backend);
   if (def.finish) applyConfig(def.finish, backend);
   return backend;

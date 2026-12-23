@@ -152,23 +152,30 @@ See [the CLI design](cli-design.md#device-management) for the reboot and remote-
 
 ## Cable types
 
-**Teaching model.** Linux has no equivalent (a veth pair is always plugged in the right way, has no media and no HDLC), so none of this is validated against Linux. Its tests are `engine/test/cables.test.js`. A link with no `cable` key and ports with no `media` behave exactly as before.
+**Teaching model.** Linux has no equivalent (a veth pair is always plugged in the right way, has no media and no HDLC), so none of this is validated against Linux. Its tests are `engine/test/cables.test.js` and `cable-media.test.js`. A link with no `cable` key and ports with no `media` behave exactly as before.
 
 | Key | Meaning |
 |---|---|
-| link `cable` | In the link's options: `"auto"` (default: the right cable for the ends), `"straight"`, `"crossover"`, `"fiber"`, `"serial"`. |
+| link `cable` | In the link's options: `"auto"` (default: the right cable for the ends), `"straight"`, `"crossover"`, `"rollover"`, `"fiber"`, `"dac"` (twinax between SFP ports), `"coax"`, `"serial"`. |
 | link `dce` | Serial cables: which end is the DCE, like `"R1:s0/0/0"`. Without it the line protocol stays down (a warning). |
+| link `category`, `shielded` | Twisted pair: `"cat5e"`, `"cat6"`, `"cat6a"`, `"cat8"`; `true` for shielded. |
+| link `fiber`, `connector` | Fiber: `"om3"`, `"om4"` (multimode) or `"os2"` (single-mode); `"lc"`, `"sc"`, `"st"`, `"mpo"`. |
+| link `transceivers` | Fiber: the SFP module at each end, in the link's order: `["sx", "lx"]`, `null` for unstated. |
+| link `length`, `plenum` | Metres; `true` for a plenum jacket. |
 | node `autoMdix` | `true`: this device's copper ports adapt to the cable. Default `false`. |
-| node `media` | `{"port": "copper" \| "fiber" \| "serial"}`; ports not listed are copper. Serial ports exist on routers only (and need an IPv4 address; IPv6 over serial is not modeled). |
+| node `media` | `{"port": "copper" \| "fiber" \| "coax" \| "serial"}`; ports not listed are copper. Serial ports exist on routers only (and need an IPv4 address; IPv6 over serial is not modeled). |
 | router `clockRate` | `{"s0/0/0": 64000}`: bits per second (1200 to 100000000) the port clocks the line at. Needed on the DCE end; it is the line speed. |
 | router `encapsulation` | `{"s0/0/0": "ppp"}`: `"hdlc"` (default) or `"ppp"`. Both ends must match. |
 | `consoles` | Top-level: `[["PC1", "R1"]]`, a PC (host or server) to a router or switch. Carries no frames; one cable per console port. |
 
 - **Copper rule.** Hosts, servers and routers are one group, switches the other. Different groups need `straight`, the same group `crossover`. `autoMdix: true` on either end makes any copper cable work. A wrong copper cable is **not an error**: the link loads and is down from the start (no frames, port down). `check` warns, and the engine gives the reason in `net.links[i].reason` / `net.linkStatus()`: `wrong cable: R1:eth0–SW1:p1 needs straight-through (router to switch); crossover used`. A cut cable can be restored; a wrong one stays down until the spec changes.
-- **Media.** `straight`/`crossover` need copper ports at both ends, `fiber` fiber ports, `serial` serial ports. A mismatch cannot be plugged in: **spec error**. `auto` needs both ports to have the same media.
+- **Cable runs.** All the settings above are optional. The link stays down with a reason (a warning from `check`) when: a length is over the limit; the connector is not LC (every fiber port here takes LC); one end has an SX module and the other an LX one; an SX module is on single-mode fiber; or the cable is a rollover. SX is for multimode only; LX works on multimode and single-mode (on OM1 and OM2, which are not offered, it would also need a mode-conditioning patch cord). Limits: twisted pair 100 m; multimode fiber 550 m and single-mode 5 km at 1 Gb/s (both SX and LX reach 550 m on OM3 and OM4); twinax 7 m; coax 185 m (10 Mb/s). Category and fiber type give the best speed the run could carry (Cat 6 does 10 Gb/s to 55 m: that is the best case, the one modelled; TSB-155 guarantees only 37 m, and the rest depends on crosstalk from neighbouring cables. The 2.5 and 5 Gb/s of 802.3bz are not modelled); the ports here run at 1 Gb/s at most. A real over-length run may link and lose frames; here it does not come up. Shielded and plenum are recorded and shown, and change nothing. A PoE switch gives no power over fiber, coax, a rollover or a twisted pair run over 100 m. A cable that states any of this has `facts` (`{type, connector, length, best}`) in `linkStatus()`.
+- **Media.** `straight`/`crossover`/`rollover` need copper ports at both ends, `fiber` and `dac` fiber (SFP) ports, `coax` coax ports, `serial` serial ports. A mismatch cannot be plugged in: **spec error**. `auto` needs both ports to have the same media.
 - **Fiber** runs at 1 Gbit/s through the link shaper; an explicit `shape`/`shapeBack` on that end wins (so does a `loss` model).
 - **Serial.** Point-to-point: no MAC, no ARP. The DCE end needs a `clockRate`; HDLC or PPP framing must match, or the line protocol is down (`reason`: `line protocol down: ...`). IPv4, static routes, ping/traceroute, RIP and OSPF work across it; OSPF runs point-to-point by default (no DR election, hello 10 s, dead 40 s as on Ethernet point-to-point; `type: broadcast` on a serial port is an error). Frames on the cable are `{type: "hdlc" | "ppp", proto: "ipv4", header, ip}` (the trace has `HDLC frame out s0/0/0: ...`); a frame costs its IP packet plus 6 bytes of framing, and the line transmits one frame at a time, so serialization delay = bytes x 8 / clockRate.
 - **For a front end** (`Network`): `links[i]` has `cable`, `media`, `up`, `reason` (null when fine), `speed` (bits/s or null) and `serial` (`{dce, dte, clockRate, encapsulation: {a, b}}`); `linkStatus()` lists them; `consoles` is `[{from, to}]`; a serial interface has `serial: {encap, clockRate, dce, line}`.
+
+A practice check of kind `cable` looks at the cable between two devices: `{"type": "cable", "text": "...", "device": "CORE", "peer": "ANNEX", "length": 160, "named": true}`. It passes when a cable between them is up and has everything the check asks for: `length` (the cable must state at least this many metres), `media` (`"twisted pair"`, `"fiber"`, `"twinax"`, `"coax"`), `category`, `fiber`, `connector` (`"RJ-45"`, `"LC"`, `"SFP"`, `"BNC"`), `named` (its category or fiber type is stated) and `modules` (a transceiver is stated at both ends). Use it where a ping alone would pass with the cable left unfinished.
 
 ## Hardware models
 

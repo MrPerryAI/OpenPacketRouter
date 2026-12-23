@@ -1,6 +1,7 @@
 import {useEffect, useLayoutEffect, useRef, useState} from "react";
 import {useStore, portState, currentState, toggleCut, openDeviceWindow, closeDeviceWindow} from "../../store.js";
-import {linkCable, cableInfo, mediaOf} from "../../cables.js";
+import {linkCable, cableInfo, linkFacts, mediaOf} from "../../cables.js";
+import {speedText} from "../../../../engine/src/cable.js";
 import Config from "./Config.jsx";
 import Services from "./Services.jsx";
 import Desktop, {Terminal} from "./Desktop.jsx";
@@ -52,10 +53,13 @@ function Bundles({S, n}) {
     })}</dl>
   </div>;
 }
-const MEDIA_TEXT = {copper: "Copper", fiber: "Fiber", serial: "Serial", wireless: "Wireless"};
+const MEDIA_TEXT = {copper: "Copper", fiber: "Fiber", serial: "Serial", coax: "Coax", wireless: "Wireless"};
 const SPEED = (s, bits) => bits ? (bits >= 1e6 ? `${bits / 1e6} Mbit/s` : `${bits / 1000} kbit/s`) + " (clock rate)" : s ? (s >= 1000 ? `${s / 1000} Gbit/s` : `${s} Mbit/s`) : "-";
 /** Details of the selected port of a hardware model: what `show interfaces status` would say, and what it is plugged into. */
-function PortDetails({n, row, power, counters}) {
+/** A cable's type, connector, length and running speed, from the cable on link `index`. */
+const factsOf = (S, index) => index === null || index === undefined ? null : linkFacts(S.spec, S.spec.links[index], S.an?.links?.[index]);
+const factsLine = f => [f.type, `${f.connector} connector`, ...(f.length === null ? [] : [`${f.length} m`]), f.speed === null ? "not linked" : speedText(f.speed * 1e6)].join(", ");
+function PortDetails({n, row, power, counters, facts}) {
   if (!row) return <p className="fp-hint">Select a port to see its details.</p>;
   const v = n.vlans?.[row.name];
   return <div className="fp-details" data-port={row.name}>
@@ -64,6 +68,7 @@ function PortDetails({n, row, power, counters}) {
       <dt>Status</dt><dd>{row.status}</dd>
       <dt>Plugged into</dt><dd>{row.linkedTo ? <code>{row.linkedTo}</code> : "nothing"}</dd>
       <dt>Cable</dt><dd>{row.linkedTo ? row.cable : "-"}</dd>
+      {row.linkedTo && facts && <><dt>Cable run</dt><dd data-fact="run">{factsLine(facts)}</dd></>}
       <dt>Port type</dt><dd>{row.media}{row.role && n.kind !== "hub" ? `, ${row.role}` : ""}</dd>
       {row.channel && <><dt>Port-channel</dt><dd>part of {row.channel}</dd></>}
       <dt>Speed</dt><dd>{SPEED(row.speed, row.bitrate)}</dd>
@@ -104,7 +109,7 @@ function ModelPhysical({S, n}) {
     <ul className="fp-legend" aria-label="Port lights"><li><i className="led green"/>connected</li>{n.kind !== "hub" && <><li><i className="led amber"/>blocked (spanning tree)</li><li><i className="led red"/>err-disabled or wrong cable</li></>}{n.kind === "hub" && <li><i className="led red"/>wrong cable</li>}<li><i className="led off"/>notconnect (nothing plugged in, or unplugged)</li>{n.kind !== "hub" && <li><i className="led admin"/>disabled (shut down)</li>}</ul>
     <PowerSupply n={n}/>
     {n.model === "IP-PHONE" && <PhoneStatus S={S} n={n}/>}
-    <PortDetails n={n} row={row} power={d?.poe?.ports.find(p => p.port === row?.name)} counters={d?.counters?.[row?.name]}/>
+    <PortDetails n={n} row={row} power={d?.poe?.ports.find(p => p.port === row?.name)} counters={d?.counters?.[row?.name]} facts={factsOf(S, row?.linkIndex)}/>
     <Bundles S={S} n={n}/>
   </>;
 }
@@ -117,6 +122,7 @@ function Physical({n, ports, S}) {
       return <button key={p.name} disabled={!p.peer} title={p.peer ? (p.state === "cut" ? "Replug the cable" : p.state === "admin" && n.kind !== "switch" ? "Undo the shutdown" : "Unplug the cable") : "No cable connected: there is nothing to unplug"} onClick={() => toggleCut(p.index)}>
         <strong>{p.name}</strong><span className={'dw-state '+p.state}>{{cut: "unplugged", admin: "shut down"}[p.state] || p.state}</span><code>{p.peer || "Unconnected"}</code>
         <small className="dw-media" data-media={p.media}>{MEDIA_TEXT[p.media]}{p.cable ? " · " + (p.cable === "auto" ? "Auto cable" : cableInfo(p.cable).label + " cable") : ""}</small>
+        {p.peer && <small className="dw-run">{factsLine(factsOf(S, p.index))}</small>}
         {n.kind === "switch" && <small>{portVlan(vlan).trunk ? 'Trunk · '+(portVlan(vlan).allowedAll ? "all" : portVlan(vlan).list.join(", "))+(vlan.native ? ' · native '+vlan.native : '') : portVlan(vlan).dynamic ? vlanLabel(vlan) : 'Access · VLAN '+portVlan(vlan).access}</small>}</button>;
     })}{consoles.map(c => <div key={c.join()} className="dw-console-port" data-console={c.join(">")}><strong>console</strong><span className="dw-state up">up</span><code>{c[0] === n.name ? c[1] : c[0]}</code>
       <small className="dw-media" data-media="console">Console cable · {c[0] === n.name ? "to" : "from"} {c[0] === n.name ? c[1] : c[0]}</small></div>)}</div>{!ports.length && !consoles.length && <p>No ports configured.</p>}{n.kind === "switch" && <Bundles S={S} n={n}/>}</>;

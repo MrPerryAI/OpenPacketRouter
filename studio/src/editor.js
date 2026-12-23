@@ -1,7 +1,8 @@
 // Pure spec edits for the Studio topology editor (no DOM; Node can import it).
 // Every function returns a new spec and leaves its argument alone. Callers validate the result with validateSpec.
 
-import {autoPort, mediaOf, mediaProblem} from "./cables.js";
+import {autoPort, cableInfo, mediaOf, mediaProblem} from "./cables.js";
+import {analyzeCable, DETAIL_KEYS} from "../../engine/src/cable.js";
 import {nodeModelPorts, MODELS} from "../../engine/src/models.js";
 import {POWERED} from "../../engine/src/poe.js";
 import {resolveHomePort, isHomeRouter, homeRouterParts} from "./homeRouter.js";
@@ -72,7 +73,7 @@ export function addLink(spec, a, b, pa, pb, opts = {}) {
   if (a === b) throw new Error("A cable needs two different devices");
   ({node: a, port: pa} = resolveHomePort(spec, a, pa)); ({node: b, port: pb} = resolveHomePort(spec, b, pb));   // a home router's Internet and LAN1..LAN4 are ports of its parts
   if (a === b) throw new Error("A cable needs two different devices");
-  const s = clone(spec), cable = opts.cable && opts.cable !== "auto" ? opts.cable : null, media = cable === "fiber" ? "fiber" : cable === "serial" ? "serial" : "copper";
+  const s = clone(spec), cable = opts.cable && opts.cable !== "auto" ? opts.cable : null, media = cable ? cableInfo(cable).media : "copper";
   if (!pa && !pb) [pa, pb] = freePortPair(s, a, b, cable ? media : undefined); else { pa = pa || freePort(s, a, media); pb = pb || freePort(s, b, media); }
   for (const [node, port] of [[a, pa], [b, pb]]) {
     const n = s.nodes.find(x => x.name === node);
@@ -105,18 +106,40 @@ export function setCable(spec, i, cable, opts = {}) {
   const s = clone(spec), l = s.links[i], ends = l.slice(0, 2).map(r => ({node: r.slice(0, r.indexOf(":")), port: r.slice(r.indexOf(":") + 1)}));
   for (const e of ends) {
     const n = s.nodes.find(x => x.name === e.node);
+    // a device without a hardware model has whatever ports its cables need: coax makes a coax port, and leaving coax takes it back
+    if (!MODELS[n.model]) {
+      if (cable === "coax" && mediaOf(n, e.port) === "copper") n.media = {...n.media, [e.port]: "coax"};
+      else if (cable !== "coax" && n.media?.[e.port] === "coax") { delete n.media[e.port]; if (!Object.keys(n.media).length) delete n.media; }
+    }
     if (cable === "serial" && n.kind !== "router") throw new Error("Serial cables connect routers");
     const m = mediaProblem(cable, mediaOf(n, e.port), `${e.node}:${e.port}`); if (m && cable !== "auto") throw new Error(m);
   }
   const o = {...(l[3] || {})};
   delete o.cable; delete o.dce;
   if (cable !== "auto") o.cable = cable;
+  // what was said about the old cable stays only where it can be true of the new one
+  const media = cable === "auto" ? mediaOf(s.nodes.find(x => x.name === ends[0].node), ends[0].port) : cableInfo(cable).media;
+  if (media !== "copper") { delete o.category; delete o.shielded; }
+  if (media !== "fiber" || cable === "dac") { delete o.fiber; delete o.connector; delete o.transceivers; }
+  if (media === "serial") { delete o.plenum; delete o.length; }
   if (cable === "serial") {
     o.dce = opts.dce || l[0];
     const dn = o.dce.slice(0, o.dce.indexOf(":")), dp = o.dce.slice(o.dce.indexOf(":") + 1), d = s.nodes.find(x => x.name === dn);
     if (opts.clockRate && d && !(d.clockRate && d.clockRate[dp])) d.clockRate = {...d.clockRate, [dp]: opts.clockRate};
   }
   s.links[i] = Object.keys(o).length ? [l[0], l[1], l[2] ?? 1, o] : l[2] === undefined ? [l[0], l[1]] : [l[0], l[1], l[2]];
+  return s;
+}
+
+/** Set what link i says about its cable run (cable.js DETAIL_KEYS): `details` replaces all of them. */
+export function setCableDetails(spec, i, details) {
+  const s = clone(spec), l = s.links[i], o = {...(l[3] || {})};
+  for (const k of DETAIL_KEYS) delete o[k];
+  for (const k of DETAIL_KEYS) if (details[k] !== undefined) o[k] = details[k];
+  const [a, b] = l.slice(0, 2).map(ref => ({ref, node: s.nodes.find(x => x.name === ref.slice(0, ref.indexOf(":")))}));
+  const errors = analyzeCable(a, b, o).errors;
+  if (errors.length) throw new Error(errors[0]);
+  s.links[i] = Object.keys(o).length ? [l[0], l[1], l[2] ?? 1, o] : l[2] === undefined || l[2] === 1 ? [l[0], l[1]] : [l[0], l[1], l[2]];
   return s;
 }
 

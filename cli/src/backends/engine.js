@@ -731,7 +731,10 @@ export function stateOf(net, device, spec, baseline = new Map()) {
   // the port's media and rated speed (a hardware model says both, models.js): `show interfaces status` reads them
   // (a link runs at the slower of its two ports: a Gigabit port on a Fast Ethernet one gives 100)
   const portInfo = p => { const peer = n.ifaces[p]?.peer, speed = peer ? models.linkSpeed(spec, `${device}:${p}`, `${peer.node.name}:${peer.name}`) : models.ratingOf(spec, `${device}:${p}`);
-    return {media: n.ifaces[p]?.media ?? "copper", ...(speed ? {ratedSpeed: speed} : {})}; };   // ratedSpeed: the hardware's Mb/s (`speed` is the configured speed, ethernetState)
+    const l = n.ifaces[p]?.link;
+    // a cable that says what it is (engine/src/cable.js): its facts and the speed the link runs at, in Mb/s
+    return {media: n.ifaces[p]?.media ?? "copper", ...(speed ? {ratedSpeed: speed} : {}),
+      ...(l?.facts ? {cable: {...l.facts, ...(l.up !== false && l.media !== "serial" ? {speed: Math.min(l.ethernetSpeed, speed ?? Infinity)} : {})}} : {})}; };   // ratedSpeed: the hardware's Mb/s (`speed` is the configured speed, ethernetState)
   if (n.kind === "switch") {
     const svis = n.l3 ? Object.values(n.l3.ifaces) : [], routedState = p => { const i = n.l3.ifaces[p]; return i ? {address: i.ip ? `${i.ip}/${i.prefix}` : null, mac: i.mac, routed: true, ...(i.adminDown ? {} : {})} : {}; };
     // An SVI is up while some cabled, forwarding port carries its VLAN (as a Linux vlan device on a bridge follows its ports).

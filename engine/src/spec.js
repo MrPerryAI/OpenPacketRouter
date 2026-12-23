@@ -27,7 +27,7 @@ import {ping, traceroute, dns, resolve, byName, udpRequest, syslogSend, ntpQuery
 import {parseCidr, inSubnet, ipToInt} from "./addr.js";
 import {isLinkLocal6, ip6ToInt, isIp6, isCidr6, parseCidr6, inSubnet6} from "./addr6.js";
 import {parseRate, queueStats} from "./link.js";
-import {analyzeCable, mediaOf, CABLES, MEDIA, ENCAPSULATIONS, CLOCK_RATE_RANGE} from "./cable.js";
+import {analyzeCable, DETAIL_KEYS, mediaOf, CABLES, MEDIA, ENCAPSULATIONS, CLOCK_RATE_RANGE} from "./cable.js";
 import {isBuiltinVlan, VLAN_STATES} from "./vlandb.js";
 import {DTP_MODES} from "./dtp.js";
 import {MODELS, modelNames, modelPorts, nodeModelPorts, isLayer2} from "./models.js";
@@ -1315,6 +1315,7 @@ export function validateSpec(spec) {
           continue;
         }
         if (k === "cable") { if (!CABLES.includes(v)) err(`${p}[3].cable`, `cable must be one of ${CABLES.map(c => `"${c}"`).join(", ")}, not ${JSON.stringify(v)}`); continue; }
+        if (DETAIL_KEYS.includes(k)) continue;   // checked against the ports below (cable.js)
         if (k === "dce") { if (typeof v !== "string" || v.split(":").length !== 2) err(`${p}[3].dce`, `dce names the DCE end of a serial cable, like "R1:s0/0/0"`); continue; }
         if (!["shape", "shapeBack"].includes(k)) { warn(`${p}[3].${k}`, `unknown link option "${k}" (ignored)`); continue; }
         if (!isObj(v)) { err(`${p}[3].${k}`, `${k} is {rate, burst, limit}`); continue; }

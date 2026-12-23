@@ -133,6 +133,9 @@ const isObj = x => x !== null && typeof x === "object" && !Array.isArray(x);
 /** The model names, optionally only those of one device kind. */
 export const modelNames = kind => Object.keys(MODELS).filter(m => !kind || MODELS[m].kind === kind);
 
+/** 100 -> "100 Mb/s", 1000 -> "1 Gb/s" (from Mb/s). */
+export const speedName = mbps => mbps >= 1000 ? `${mbps / 1000} Gb/s` : `${mbps} Mb/s`;
+
 /** "FastEthernet0/1" -> "Fa0/1", "GigabitEthernet1/0/24" -> "Gi1/0/24". Names of other kinds (eth0, p1, vlan10) come back as they are. */
 export function shortName(name) {
   const m = /^([A-Za-z]+)(\d.*)$/.exec(String(name));
