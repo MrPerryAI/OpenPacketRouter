@@ -54,3 +54,11 @@ test("--render openwrt names every part it does not render, on stderr, and keeps
   assert.equal(run("examples/nat-lab/spec.json", "R").stderr, "", "a fully rendered device prints no note");
   assert.equal(spawnSync("node", [BIN, SPEC, "R1", "--render", "linux"], {encoding: "utf8"}).stderr, "", "other backends are unchanged");
 });
+
+test("a long rendering arrives whole through a pipe", () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "opr-")), "trunk.json");
+  fs.writeFileSync(file, JSON.stringify({version: 1, nodes: [{name: "SW", kind: "switch", vlans: {p: {trunk: "all"}}}, {name: "A", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}], links: [["A:eth0", "SW:p"]]}));
+  const r = spawnSync(process.execPath, [path.join(ROOT, "cli/bin/opr-cli.mjs"), file, "SW", "--render", "openwrt"], {encoding: "utf8", maxBuffer: 1 << 24});
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /bvlan4094\.ports='p:t'\ncommit network\n$/);
+});

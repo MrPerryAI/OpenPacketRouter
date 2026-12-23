@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {Network} from "../src/index.js";
-import {tcpAction} from "../src/tcp.js";
+import {tcpAction, tcpConnect, tcpListen, tcpWrite} from "../src/tcp.js";
 import {shape} from "../src/link.js";
 
 function lan() {
@@ -79,4 +79,30 @@ test("TCP: the third duplicate ACK resends a dropped middle segment before the t
   assert.equal(r.unacked, 0); assert.equal(r.retransmits, 1);
   assert.deepEqual(r.wire, ["out S", "in SA", "out A", "out A 1448", "out A 1448", "out A 1448", "out A 1448", "out PA 1448", "in A", "in A", "in A", "in A", "out A 1448", "in A", "out FA", "in FA", "out A"]);
   assert.ok(t[5] - t[4] < 0.01, "resent at once, not after 200 ms");
+});
+
+// A half-open connection is given up as Linux does it (tcp_synack_retries 5): SYN+ACK again after 1, 2, 4, 8 and 16 s, then gone at 63 s.
+const synAcks = net => { const t = []; net.taps = new Set([(n, i, f) => { if (n.name === "S" && f.ip?.tcp?.flags === "SA") t.push(Math.round(net.time)); }]); return t; };
+const halfOpen = net => [...net.node("S").tcpConns.values()].filter(c => c.state === "SYN_RCVD").length;
+test("TCP: a SYN+ACK that is never answered is sent five more times, then the connection is gone", () => {
+  const net = lan(), times = synAcks(net);
+  net.dropSynAck = new Set(["S:eth0"]);
+  assert.equal(act(net, {timeout: 0.5, settle: 0}).error, "timeout");
+  net.run(62); assert.equal(halfOpen(net), 1);
+  net.run(70); assert.equal(halfOpen(net), 0);
+  assert.deepEqual(times, [0, 1, 3, 7, 15, 31]);
+  net.run(300); assert.equal(times.length, 6);
+});
+test("TCP: a lost last ACK is sent again when the SYN+ACK comes again, and data sent meanwhile completes the handshake", () => {
+  for (const data of [false, true]) {
+    const net = lan(); let lost = 0; const events = [];
+    const deliver = net.node("S").deliver.bind(net.node("S"));
+    net.node("S").deliver = (i, p, ...rest) => p.tcp?.flags === "A" && !lost++ ? undefined : deliver(i, p, ...rest);
+    tcpListen(net.node("S"), 179, conn => { conn.onEvent = (ev, n) => events.push(ev === "data" ? `data ${n}` : ev); return true; });
+    const conn = tcpConnect(net.node("C"), "10.0.0.2", 179, ev => { if (ev === "connected" && data) tcpWrite(conn, 100); });
+    net.run(10);
+    assert.equal(lost > 0, true);
+    assert.deepEqual(events, data ? ["connected", "data 100"] : ["connected"]);
+    assert.equal(halfOpen(net), 0);
+  }
 });

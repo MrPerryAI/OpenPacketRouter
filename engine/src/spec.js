@@ -897,13 +897,13 @@ export function validateSpec(spec) {
   if (!isObj(spec)) { err("$", "a spec must be a JSON object"); return {ok: false, errors, warnings}; }
   if (spec.version !== undefined && spec.version !== SPEC_VERSION)
     err("$.version", `unsupported spec version ${JSON.stringify(spec.version)} (this engine reads version ${SPEC_VERSION})`);
-  for (const k of Object.keys(spec)) if (!["version", "name", "about", "nodes", "links", "consoles", "layout", "checks"].includes(k)) warn(`$.${k}`, `unknown top-level key "${k}" (ignored)`);
+  for (const k of Object.keys(spec)) if (!["version", "name", "about", "nodes", "links", "consoles", "layout", "checks", "macsUsed"].includes(k)) warn(`$.${k}`, `unknown top-level key "${k}" (ignored)`);
   if (spec.layout !== undefined && (!isObj(spec.layout) || Object.values(spec.layout).some(p => !Number.isFinite(p?.x) || !Number.isFinite(p?.y))))
     err("$.layout", "Layout entries need finite x and y coordinates.");
   if (!Array.isArray(spec.nodes)) err("$.nodes", "nodes must be an array");
   if (!Array.isArray(spec.links)) err("$.links", "links must be an array");
 
-  if (Array.isArray(spec.nodes)) checkMacs(spec.nodes.filter(isObj).length === spec.nodes.length ? spec.nodes : [], err);
+  if (Array.isArray(spec.nodes)) checkMacs(spec.nodes.filter(isObj).length === spec.nodes.length ? spec.nodes : [], err, spec.macsUsed);
   const ifaces = new Map();   // name -> {kind, ifaces:Set}
   (Array.isArray(spec.nodes) ? spec.nodes : []).forEach((n, i) => {
     const p = `$.nodes[${i}]`;
@@ -1459,6 +1459,11 @@ export const ACTIONS = {
     const [n, i] = String(a.cable).split(":"); if (!net.nodes.has(n) || !net.node(n).ifaces[i]) throw new Error(`no such cable end: ${a.cable}`);
     if (!Number.isInteger(a.dataSegment) || a.dataSegment < 1 || a.dataSegment > 999) throw new Error("dataSegment is a whole number from 1 to 999");
     (net.dropOnce ||= []).push({cable: a.cable, n: a.dataSegment, seen: 0, done: false}); return {cable: a.cable, dataSegment: a.dataSegment, armed: true};
+  }},
+  // Every TCP SYN+ACK that leaves `cable` is lost at the far end from now on, so the connections it answers stay half open.
+  dropSynAck: {required: ["cable"], run: (net, a) => {
+    const [n, i] = String(a.cable).split(":"); if (!net.nodes.has(n) || !net.node(n).ifaces[i]) throw new Error(`no such cable end: ${a.cable}`);
+    (net.dropSynAck ||= new Set()).add(a.cable); return {cable: a.cable, armed: true};
   }},
   // Pause `seconds` of simulated time (MAC entries age; use "keepCaches": true on the actions around it).
   wait: {required: ["seconds"], run: (net, a) => { const until = net.time + a.seconds; net.run(until); if (net.time < until) net.time = until; return {waited: a.seconds, time: net.time}; }},   // the clock advances even when no event is due (RIP timers)

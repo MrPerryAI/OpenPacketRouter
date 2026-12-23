@@ -62,7 +62,7 @@ export function addNode(spec, kind, name, model) {
   if (model === "AP") n.wlan = {ssid: name, channel: 6, security: "open"};   // a new access point broadcasts straight away; set a passphrase in its Wireless settings
   if (model === "WPC" || model === "WLAPTOP") n.wifi = {};
   if (POWERED[model]) n.powerAdapter = false;   // as bought: a phone or access point runs on power from the cable until it is given its own supply
-  if (model === "IP-PHONE") n.mac = newPhoneMac(name, s.nodes);
+  if (model === "IP-PHONE") n.mac = newPhoneMac(name, s.nodes, s.macsUsed);
   s.nodes.push(n); return s;
 }
 

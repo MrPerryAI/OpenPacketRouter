@@ -6,6 +6,10 @@
 //     stp.mac sets one), "routed:PORT" (a switch port with an IP address) or "radio:PORT" (an access point radio that also holds the next 16).
 // A node with neither (a project from before they were stored, or written by hand) is numbered in the order of the devices (network.js), and
 // pinMacs (pinmacs.js) then writes those addresses into the project.
+//
+// A device put where a deleted one was is a stranger to port security, so an address the project has given out is never given out again.
+// `macsUsed` on the spec remembers those nobody holds any more: the highest port and radio address (new blocks go after it) and every
+// deleted phone's. It is left out when there is nothing to remember.
 
 const MAC = /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i;
 const RANGE = /^(.*?)([1-9]\d*|0)\.\.([1-9]\d*|0)$/;
@@ -53,11 +57,29 @@ export function storedMacs(nodes = []) {
   return all;
 }
 
+/** Every address a spec's new devices must stay clear of: those its nodes hold and those it remembers. */
+export const reservedMacs = spec => new Set([...storedMacs(spec.nodes), ...(Array.isArray(spec.macsUsed) ? spec.macsUsed : [])]);
+
+/** The `macsUsed` of `spec`, an edit of `previous`: undefined when every address this project has given out is still accounted for. */
+export function usedMacs(previous, spec) {
+  const all = new Set([...reservedMacs(previous), ...reservedMacs(spec)]), held = storedMacs(spec.nodes), out = [];
+  const within = (set, base) => [...set].filter(mac => number(mac) >= base && number(mac) < base + PART).sort();
+  for (const base of [NEW, RADIOS]) {   // fixed-width lower-case addresses sort in number order
+    const top = within(all, base).at(-1);
+    if (top && !(within(held, base).at(-1) >= top)) out.push(top);
+  }
+  out.push(...within(all, PHONES).filter(mac => number(mac) % 2 === 0 && !held.has(mac)));
+  return out.length ? out : undefined;
+}
+
 const hash = s => {
   let h = 0x811c9dc5;
   for (const ch of s) h = Math.imul(h ^ ch.codePointAt(0), 0x01000193) >>> 0;
   return h;
 };
+// Addresses given out after a project started keeping them: 02:50:... for phones, 02:60:... for ports, 02:61:... for radios.
+const PHONES = 0x025000000000, NEW = 0x026000000000, RADIOS = 0x026100000000, PART = 2 ** 32, BLOCK = 256, RADIO_BLOCK = 32;
+
 /** The first free address from `start` on, in steps of `step`, with `size` free addresses; they are marked taken. */
 function claim(start, step, size, taken) {
   for (let n = start; ; n += step) {
@@ -68,8 +90,6 @@ function claim(start, step, size, taken) {
   }
 }
 
-// Addresses given out after a project started keeping them: 02:60:... for ports, 02:61:... for radios.
-const NEW = 0x026000000000, RADIOS = 0x026100000000, PART = 2 ** 32, BLOCK = 256, RADIO_BLOCK = 32;
 
 /**
  * An address for a place that has none yet on a device whose addresses are stored (`own`: where -> address). Each new device gets a block
@@ -88,14 +108,15 @@ export function newMac(own, where, taken) {
   return claim(start, radio ? block : 1, sizeOf(where), taken);
 }
 
-/** An address for a phone being created: from its name, moved on until no device holds it or the next one. */
-export function newPhoneMac(name, nodes = []) {
+/** An address for a phone being created: from its name, moved on until neither it nor the next one is taken or was ever used (`used`: macsUsed). */
+export function newPhoneMac(name, nodes = [], used) {
   const h = hash(name);
-  return claim(0x025000000000 + h - h % 2, 2, 2, storedMacs(nodes));
+  return claim(PHONES + h - h % 2, 2, 2, reservedMacs({nodes, macsUsed: used}));
 }
 
 /** Problems with the `mac` and `macs` keys of a spec's nodes, reported with err(path, message). */
-export function checkMacs(nodes, err) {
+export function checkMacs(nodes, err, used) {
+  if (used !== undefined && !(Array.isArray(used) && used.every(mac => typeof mac === "string" && MAC.test(mac)))) err("$.macsUsed", "macsUsed lists MAC addresses the project has used before");
   const owner = new Map();
   nodes.forEach((n, i) => {
     const addressProblem = mac => typeof mac !== "string" || !MAC.test(mac) || /^(00:){5}00$/.test(mac) ? "is a MAC address written like 02:00:00:00:00:01"

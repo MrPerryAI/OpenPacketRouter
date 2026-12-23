@@ -7,6 +7,9 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- Fixed: the OpenWrt rendering of a trunk with no allowed VLAN list leaves VLAN 1 untagged, as the simulator does, and a long `--render` is no longer cut off when it is piped into another program.
+- Fixed: a device added after another was deleted gets a MAC address of its own, so sticky port security no longer takes it for the old one.
+- Fixed: a TCP connection whose handshake is never finished is given up after about a minute, so BGP can no longer stay down for good behind it.
 - Fixed: large OSPF, EIGRP and RIPng updates are split into packets that fit the link instead of leaving as one oversized frame.
 - Fixed: pasting a configuration back into a device no longer adds access list, firewall or NAT entries a second time or prints errors, and a trunk keeps its native VLAN. `ip dhcp conflict logging` is accepted.
 - Fixed: OSPF, RIP, OSPFv3, RIPng and VRRP now run on a router's 802.1Q subinterfaces (router-on-a-stick), and every protocol follows the cable of the physical port and a `shutdown` of the subinterface.

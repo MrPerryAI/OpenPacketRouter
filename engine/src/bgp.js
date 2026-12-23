@@ -164,6 +164,7 @@ export class Bgp {
   }
   _cevent(p, c, ev, data) {
     if (c.dead) return;
+    if (ev === "expired") return this._gone(p, c);   // TCP gave up on a handshake the peer never finished, parked or not
     if (c.parked && ev !== "connected") { c.queue.push([ev, data]); return; }
     if (ev === "connected") {
       if (c.parked) return;
