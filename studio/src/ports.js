@@ -63,7 +63,9 @@ export function portsOf(node, spec, {cut = new Set(), shut = new Set(), portStat
       cable: at ? (isObj(at.link[3]) && at.link[3].cable) || "auto" : null, status: "notconnect", led: "off", reason: null, fault: false, cut: false, admin, ...serialOf(spec, ref, at)};
     if (errDisabled.has(name)) return {...row, status: "err-disabled", led: "red", reason: "port security shut the port down (a second MAC address appeared)"};
     if (admin) return {...row, status: "disabled", reason: "shut down (administratively)"};
-    const dead = [node.name, at?.other.split(":")[0]].find(x => unpowered.has(x));
+    const ends = [node.name, at?.other.split(":")[0]], off = ends.map(x => spec.nodes.find(d => d.name === x)).find(d => d?.powerOff || d?.bootMonitor);
+    if (off && (at || row.media === "wireless")) return {...row, reason: off.powerOff ? `${off.name} is turned off` : `${off.name} is in the boot monitor`};
+    const dead = ends.find(x => unpowered.has(x));
     if (dead && (at || row.media === "wireless")) return {...row, reason: `${dead} has no power`};
     if (row.media === "wireless") {
       const up = portState(name) === "up";

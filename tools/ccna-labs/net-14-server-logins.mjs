@@ -94,6 +94,7 @@ export default {
     {type: "config", task: 2, text: "SRV runs RADIUS", device: "SRV", line: "radius server", hint: "Add this under Services on SRV."},
     {type: "config", task: 2, text: "SRV has R1 as a RADIUS client", device: "SRV", line: "radius client 10.90.1.1", hint: "Add this under Services on SRV."},
     {type: "config", task: 2, text: "SRV has the RADIUS user netadmin", device: "SRV", line: "radius user netadmin password", hint: "Add this under Services on SRV."},
+    {type: "config", task: 2, text: "The RADIUS user has full access", device: "SRV", line: "radius user netadmin privilege 15", hint: "Add this under Services on SRV."},
     {type: "config", task: 1, text: "R1 has its name", device: "R1", line: "hostname R1", hint: "Set the hostname."},
     {type: "config", task: 3, text: "R1 has its domain name", device: "R1", line: "ip domain-name corp.example", hint: "Set the domain name."},
     {type: "config", task: 3, text: "R1 uses SSH version 2", device: "R1", line: "ip ssh version 2", hint: "Select the version."},

@@ -22,6 +22,7 @@
 //
 // Every decision is written to `net.trace` with a plain-English reason.
 
+import {respond} from "./dnsrecords.js";
 import {Stp} from "./stp.js";
 import {Rstp} from "./rstp.js";
 import {Pvst, PVST_MODES, PVST_MAC} from "./pvst.js";
@@ -812,8 +813,8 @@ export class IpNode extends Device {
     };
     if (port === TFTP_PORT && tftpEnabled(this.services.tftp)) return (_, ip) => { if (this.owns(ip.dst)) tftpServerRequest(this, ip); };
     if (port === 67 && (this.services.dhcp || this.services.dhcpRelay)) return dhcpPort67(this);
-    if (port === 53 && this.services.dns) return payload => { const a = this.dnsAnswer(payload.q);
-      this.log("dns", `query ${payload.q} → ${a ?? "not found"}`); return {q: payload.q, a}; };
+    if (port === 53 && this.services.dns) return payload => { const reply = respond(this.services, payload);
+      this.log("dns", `query ${payload.q}${reply.type === "A" ? "" : ` type ${reply.type}`} → ${reply.answers.length ? reply.a ?? reply.answers[0] : "not found"}`); return reply; };
     if (port === 514 && this.services.syslog) return payload => { (this.syslogLog ||= []).push(String(payload)); this.log("syslog", `received: ${payload}`); };
     if (port === 123 && this.services.ntp) return this._ntpd ||= ntpServer(this, this.services.ntp);
     return this.services.udp && this.services.udp[port];
@@ -826,11 +827,8 @@ export class IpNode extends Device {
     if (log.length > 200) log.shift();
   }
 
-  /** The address this node's DNS service has for a name (names are case-insensitive, a trailing dot is ignored), or null. */
-  dnsAnswer(q) {
-    const want = String(q).toLowerCase().replace(/\.$/, ""), hit = Object.keys(this.services.dns).find(k => k.toLowerCase() === want);
-    return hit === undefined ? null : this.services.dns[hit];
-  }
+  /** What this node's DNS service answers for a name and a record type (names are case-insensitive, a trailing dot is ignored). */
+  dnsAnswer(q, type = "A") { return respond(this.services, {q, type}); }
   /** The DNS servers this node asks, in order: the configured one (nameServer), then the ones its DHCP leases named. */
   nameServers() {
     const out = this.nameServer ? [this.nameServer] : [];
@@ -986,7 +984,7 @@ export class Network {
   }
   /** Every cable's state for a front end: [{index, name, a, b, cable, media, up, reason, speed, serial}]. `up` is false for a cut cable and for a
    *  wrong cable (then `reason` says why); `speed` is bits/s when the cable limits it (fiber, serial), else null. */
-  linkStatus() { return this.links.map(l => ({...(isHalf(l) ? {half: true} : {}), index: l.id, name: l.name, a: `${l.a.node.name}:${l.a.name}`, b: `${l.b.node.name}:${l.b.name}`, cable: l.cable, media: l.media, up: l.up !== false, reason: l.reason ?? ([l.a.node, l.b.node].filter(n => n.unpowered).map(n => `${n.name} has no power`)[0] || null), speed: l.speed, serial: l.serial, ...(l.facts ? {facts: l.facts} : {})})); }
+  linkStatus() { return this.links.map(l => ({...(isHalf(l) ? {half: true} : {}), index: l.id, name: l.name, a: `${l.a.node.name}:${l.a.name}`, b: `${l.b.node.name}:${l.b.name}`, cable: l.cable, media: l.media, up: l.up !== false, reason: l.reason ?? ([l.a.node, l.b.node].filter(n => n.unpowered).map(n => this.spec?.nodes.find(x => x.name === n.name)?.bootMonitor ? `${n.name} is in the boot monitor` : `${n.name} has no power`)[0] || null), speed: l.speed, serial: l.serial, ...(l.facts ? {facts: l.facts} : {})})); }
 
   _transmit(node, ifname, frame) {
     const i = node.ifaces[ifname]; const l = i.link;

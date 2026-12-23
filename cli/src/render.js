@@ -289,6 +289,7 @@ export function configLines(model, {kind, ports}) {
   if (s.dns) {
     if (s.dns.enabled) out.push("ip dns server");
     for (const [name, ip] of Object.entries(s.dns.hosts)) out.push(`ip host ${name} ${ip}`);
+    for (const r of s.dns.records || []) out.push(`ip dns record ${r.name} ${r.type.toLowerCase()} ${r.priority !== undefined ? `${r.priority} ` : ""}${r.value}`);
     out.push("!");
   }
   for (const [low, high] of s.dhcpExcluded || []) out.push("ip dhcp excluded-address " + low + (low === high ? "" : " " + high));

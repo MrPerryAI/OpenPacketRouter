@@ -13,11 +13,26 @@ const port = ctx => {
   need(supplying(ctx.model).includes(ctx.s.iface), `${ctx.s.iface} does not supply power`);
   return M.iface(ctx.model, ctx.s.iface);
 };
+/** Static power is set aside at once, so say so when the budget cannot hold it (asking for less than before always can). The other static
+ *  ports count as configured (several may be changing at once), the rest by what they draw now. The setting is kept either way. */
+function overBudget(ctx, amount, was) {
+  const live = ctx.state().poe;
+  if (!live || (was?.mode === "static" && amount <= (was.max ?? poe.PORT_MAX))) return;
+  const used = live.ports.reduce((sum, p) => {
+    if (p.port === ctx.s.iface) return sum;
+    const other = M.iface(ctx.model, p.port)?.[KEY];
+    return sum + (other?.mode === "static" ? other.max ?? poe.PORT_MAX : p.mode === "static" ? 0 : p.watts * 1000);
+  }, 0);
+  const left = Math.max(0, live.budget * 1000 - used), w = mw => `${(mw / 1000).toFixed(1)} W`;
+  if (amount > left) return {out: `${models.shortName(ctx.s.iface)} gets no power: the power budget has ${w(left)} left and static power needs ${w(amount)}.`};
+}
 const set = (ctx, mode, max) => {
   const i = port(ctx);
   if (max === poe.PORT_MAX) max = undefined;
+  const note = mode === "static" ? overBudget(ctx, max === undefined ? poe.PORT_MAX : +max, i[KEY]) : undefined;
   if (mode === "auto" && max === undefined) delete i[KEY];
   else i[KEY] = {mode, ...(max === undefined ? {} : {max: +max})};
+  return note;
 };
 
 export const POE_HANDLERS = {

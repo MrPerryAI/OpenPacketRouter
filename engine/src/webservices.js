@@ -169,6 +169,6 @@ function lookUp(node, name, done) {
   if (IPV4.test(name)) return done(name);
   const server = node.nameServers()[0];
   if (!server) return done(null);
-  if (node.owns(server)) return done(node.services.dns ? node.dnsAnswer(name) : null);
-  udpRequest(node.net, node.name, server, 53, {q: name}, {later: r => done(r.ok ? r.payload.a : null)});
+  if (node.owns(server)) return done(node.services.dns ? node.dnsAnswer(name).a ?? null : null);
+  udpRequest(node.net, node.name, server, 53, {q: name}, {later: r => done(r.ok ? r.payload.a ?? null : null)});
 }

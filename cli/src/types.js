@@ -132,6 +132,11 @@ export const TYPES = {
   "acl-extended": {hint: "<100-199>", help: "Extended access list number", test: s => /^1\d\d$/.test(s)},
   "acl-number": {hint: "<1-199>", help: "Numbered access list", test: s => /^(?:[1-9]\d?|1\d\d)$/.test(s)},
   "acl-name": {hint: "NAME|NUMBER", help: "Access list name or number", test: s => TYPES.word.test(s) || TYPES["acl-number"].test(s)},
+  "config-register": {hint: "VALUE", help: "0x2102 or 0x2142", test: s => /^0x[0-9a-f]{1,4}$/i.test(s), normalize: s => s.toLowerCase()},
+  "dns-preference": {hint: "PREFERENCE", help: "0 to 65535", test: s => /^\d{1,5}$/.test(s) && +s <= 65535},
+  "dns-record-name": {hint: "NAME|ADDRESS", help: "Host name, or the address a PTR record is for", test: s => DNS_NAME(s) || isIp(s) || isIp6(s)},
+  "nslookup-type": {hint: "-type=TYPE", help: "The record to ask for: a, aaaa, cname, mx, ns, ptr or txt", test: s => /^-(type|q|querytype)=(a|aaaa|cname|mx|ns|ptr|txt)$/i.test(s), normalize: s => s.slice(s.indexOf("=") + 1).toUpperCase()},
+  "nslookup-name": {hint: "NAME|ADDRESS", help: "Host name, or an address to look up in reverse", test: s => DNS_NAME(s) || isIp(s) || isIp6(s)},
   "zone-name": {hint: "ZONE", help: "Zone name: lower-case letters, digits and -, starting with a letter", test: s => /^[a-z][a-z0-9-]{0,31}$/i.test(s), normalize: s => s.toLowerCase()},
   "site-name": {hint: "SITE", help: "Site name, like games.example.com", test: s => /^[\w.:\/-]+$/.test(s)},   // the command says what is wrong with it
   "word": {hint: "WORD", help: "Name", test: s => /^[A-Za-z][\w.-]*$/.test(s)},

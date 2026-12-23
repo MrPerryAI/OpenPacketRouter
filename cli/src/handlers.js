@@ -5,7 +5,7 @@
 
 import {TUNNEL, TUNNEL_HANDLERS, isTunnelName} from "./tunnel.js";
 import {IPSEC_HANDLERS} from "./ipsec.js";
-import {files} from "./engine-modules.js";
+import {files, dnsrecords} from "./engine-modules.js";
 import {WIRELESS_HANDLERS} from "./wireless.js";
 import * as M from "./model.js";
 import {addr6, acl as aclModule} from "./engine-modules.js";
@@ -651,8 +651,28 @@ export const HANDLERS = {
   "dns.no-name-server": ctx => { const s = M.services(ctx.model); need(s.nameServer, "No name server is configured"); delete s.nameServer; },
   "dns.server": ctx => { const s = M.services(ctx.model); s.dns ||= {enabled: true, hosts: {}}; s.dns.enabled = true; },
   "dns.no-server": ctx => { const s = M.services(ctx.model); need(s.dns, "There is no DNS server here"); delete s.dns; },
-  "dns.host": (ctx, [name, ip]) => { const s = M.services(ctx.model); s.dns ||= {enabled: false, hosts: {}}; s.dns.hosts[name] = ip; },
+  "dns.host": (ctx, [name, ip]) => {
+    const s = M.services(ctx.model); s.dns ||= {enabled: false, hosts: {}};
+    need(!s.dns.records?.some(r => r.type === "CNAME" && r.name.toLowerCase() === name.toLowerCase()), `${name} has a CNAME record, so it can have no address`);
+    s.dns.hosts[name] = ip;
+  },
   "dns.no-host": (ctx, [name]) => { const d = M.services(ctx.model).dns; need(d && name in d.hosts, `No host entry for ${name}`); delete d.hosts[name]; },
+  // other record types: ip dns record NAME TYPE VALUE (an MX record has its preference first)
+  "dns.record": (ctx, values, type) => {
+    const [name, a, b] = values, record = {name, type, value: type === "MX" ? b : a, ...(type === "MX" ? {priority: +a} : {})};
+    const s = M.services(ctx.model); s.dns ||= {enabled: false, hosts: {}}; s.dns.records ||= [];
+    const same = r => r.name.toLowerCase() === name.toLowerCase() && r.type === type;
+    // a name has one CNAME and one PTR; the others may have several values
+    const next = [...s.dns.records.filter(r => !(same(r) && (["CNAME", "PTR"].includes(type) || r.value === record.value))), record];
+    const problem = dnsrecords.recordProblems(next, {dns: s.dns.hosts})[0];
+    need(!problem, problem && problem[1]);
+    s.dns.records = next;
+  },
+  "dns.no-record": (ctx, [name, value], type) => {
+    const d = M.services(ctx.model).dns, keep = d?.records?.filter(r => !(r.name.toLowerCase() === name.toLowerCase() && r.type === type && (value === undefined || r.value === value)));
+    need(keep && keep.length < d.records.length, `No ${type} record for ${name}`);
+    if (keep.length) d.records = keep; else delete d.records;
+  },
 
 
   // ---- DHCP server pools

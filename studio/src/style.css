@@ -930,3 +930,9 @@ html { scroll-padding-bottom: 7.5rem; }   /* a focused control is never hidden b
 .mon-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12.5px; margin-bottom: 4px; } .mon-legend svg { margin-right: 5px; vertical-align: middle; }
 .dw-content .mon-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .dw-content .mon-collect { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; } .dw-content .mon-collect input { width: auto; margin: 0; }
+
+.power-switch { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
+.power-switch p { margin: 0; }
+.capture-filters label { display: inline-flex; align-items: center; gap: 4px; }
+.capture-filters input { width: 12rem; font: inherit; padding: 3px 6px; border: 1px solid var(--opr-line); border-radius: 6px; background: var(--opr-body); color: inherit; }
+.capture-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 6px 0 0; }

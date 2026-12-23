@@ -66,3 +66,16 @@ test("running-config of a hardware device: bare ports print, defaults do not, a 
   run(createSession(b, router, {mode: "config"}), "interface GigabitEthernet0/1", "ip address 10.9.9.1 255.255.255.0", "no shutdown");
   assert.match(r.exec("show running-config").output, /interface GigabitEthernet0\/1\n ip address 10\.9\.9\.1 255\.255\.255\.0\n no shutdown\n/);
 });
+
+test("after saving and reopening the project, startup and running still differ and reload still asks", () => {
+  const b = engineBackend(example("switch-hardware")), s = createSession(b, "R1", {mode: "priv"});
+  run(s, "configure terminal", "hostname SAVED", "end", "write memory", "configure terminal", "hostname UNSAVED", "end");
+  const again = engineBackend(JSON.parse(JSON.stringify(b.exportSpec()))), t = createSession(again, "R1", {mode: "priv"});
+  assert.match(t.exec("show running-config").output, /^hostname UNSAVED$/m);
+  assert.match(t.exec("show startup-config").output, /^hostname SAVED$/m);
+  t.exec("reload");
+  assert.equal(t.prompt(), "Save? [yes/no]: ");
+  t.exec("no");
+  assert.match(t.exec("").output, /^Reloaded SAVED\./);
+  assert.doesNotMatch(t.exec("show running-config").output, /UNSAVED/);
+});

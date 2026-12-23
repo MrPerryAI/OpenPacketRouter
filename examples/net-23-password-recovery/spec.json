@@ -1,0 +1,134 @@
+{
+ "version": 1,
+ "name": "Recover a router whose passwords are lost",
+ "about": "Get back into a working router without its passwords, keep its configuration, and set new ones.",
+ "nodes": [
+  {
+   "name": "R1",
+   "kind": "router",
+   "model": "R2",
+   "management": {
+    "enable": {
+     "secret": "2734ef1bf892fdad862ff6b358947b533c57cd0bee0d971b50b6de6d10bd8b80"
+    },
+    "console": {
+     "password": "Quill-Ember-31",
+     "login": "password"
+    }
+   },
+   "shutdown": [
+    "Serial0/1/0",
+    "Serial0/1/1"
+   ],
+   "ifaces": {
+    "GigabitEthernet0/0": "10.23.1.1/24",
+    "GigabitEthernet0/1": "10.23.2.1/24"
+   }
+  },
+  {
+   "name": "PC",
+   "kind": "host",
+   "model": "PC",
+   "ifaces": {
+    "FastEthernet0": "10.23.1.10/24"
+   },
+   "gw": "10.23.1.1"
+  },
+  {
+   "name": "SRV",
+   "kind": "server",
+   "model": "SERVER",
+   "ifaces": {
+    "GigabitEthernet0": "10.23.2.10/24"
+   },
+   "gw": "10.23.2.1"
+  }
+ ],
+ "links": [
+  [
+   "PC:FastEthernet0",
+   "R1:GigabitEthernet0/0"
+  ],
+  [
+   "SRV:GigabitEthernet0",
+   "R1:GigabitEthernet0/1"
+  ]
+ ],
+ "checks": [
+  {
+   "type": "config",
+   "task": 4,
+   "text": "R1 has its name again",
+   "device": "R1",
+   "line": "hostname R1",
+   "hint": "Copy the saved configuration back."
+  },
+  {
+   "type": "address",
+   "task": 4,
+   "text": "R1 Gi0/0 has its address",
+   "device": "R1",
+   "port": "g0/0",
+   "address": "10.23.1.1/24",
+   "hint": "Copy the saved configuration back; do not type it again from memory."
+  },
+  {
+   "type": "ping",
+   "task": 4,
+   "text": "PC reaches the file server",
+   "from": "PC",
+   "to": "10.23.2.10",
+   "hint": "R1 needs both of its addresses, and its ports up."
+  },
+  {
+   "type": "config",
+   "task": 5,
+   "text": "R1 has an enable secret",
+   "device": "R1",
+   "line": "enable secret",
+   "hint": "Set one in configuration mode."
+  },
+  {
+   "type": "config",
+   "task": 5,
+   "text": "The lost enable secret is gone",
+   "device": "R1",
+   "line": "enable secret digest 2734ef1bf892fdad862ff6b358947b533c57cd0bee0d971b50b6de6d10bd8b80",
+   "absent": true,
+   "hint": "Set a new enable secret."
+  },
+  {
+   "type": "config",
+   "task": 5,
+   "text": "The console asks for a password",
+   "device": "R1",
+   "under": "line console 0",
+   "line": "login",
+   "hint": "A line password is only asked for with login."
+  },
+  {
+   "type": "config",
+   "task": 5,
+   "text": "The lost console password is gone",
+   "device": "R1",
+   "under": "line console 0",
+   "line": "password Quill-Ember-31",
+   "absent": true,
+   "hint": "Set a new password on line console 0."
+  },
+  {
+   "type": "register",
+   "task": 6,
+   "text": "R1 will use its saved configuration when it starts",
+   "device": "R1",
+   "hint": "Look at the last line of show version."
+  },
+  {
+   "type": "saved",
+   "task": 6,
+   "text": "The new configuration is saved",
+   "device": "R1",
+   "hint": "Use write memory."
+  }
+ ]
+}

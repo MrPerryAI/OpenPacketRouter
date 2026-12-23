@@ -133,7 +133,7 @@ export class Ip6 {
   flush() { this.cache.clear(); this.pending.clear(); }
 
   /** Longest-prefix match over connected prefixes and static routes. */
-  route(dst, maxPrefix = 128) {
+  route(dst, maxPrefix = 128, seen = null) {
     let best = null;
     const v = ip6ToInt(dst);
     for (const a of this.addrs) if (a.prefix <= maxPrefix && this.node.linkUp(this.node.ifaces[a.iface]) && this.usable(a.iface, a.ip) && (v & a.mask) === a.net && (!best || a.prefix > best.prefix))
@@ -143,8 +143,13 @@ export class Ip6 {
     const wins = (prefix, distance) => prefix <= maxPrefix && (!best || prefix > best.prefix ||
       (prefix === best.prefix && distance < (best.distance ?? 0)));
     for (const r of this.routes) if ((v & r.mask) === r.net && wins(r.prefix, r.distance ?? 1)) {
-      const out = r.iface ? {iface: r.iface} : this.addrs.find(a => inSubnet6(r.via, a.net, a.mask));
-      if (out && this.node.linkUp(this.node.ifaces[out.iface])) best = {prefix: r.prefix, iface: out.iface, nextHop: r.via, route: r, distance: r.distance ?? 1, why: `route ${r.cidr} via ${r.via}`};
+      let out = r.iface ? {iface: r.iface} : this.addrs.find(a => inSubnet6(r.via, a.net, a.mask)), hop = r.via;
+      // A router's next hop on no connected prefix is looked up in the other routes, never in the default route.
+      if (!out && this.node.forwarding && !seen?.has(r)) {
+        const to = this.route(r.via, 128, new Set([...(seen || []), r]));
+        if (to && to.prefix > 0) { out = to; hop = to.nextHop; }
+      }
+      if (out && this.node.linkUp(this.node.ifaces[out.iface])) best = {prefix: r.prefix, iface: out.iface, nextHop: hop, route: r, distance: r.distance ?? 1, why: `route ${r.cidr} via ${r.via}`};
     }
     if (this.node.ripng) for (const r of this.node.ripng.fib()) if ((v & r.mask) === r.net && wins(r.len, 120))
       best = {prefix: r.len, iface: r.iface, nextHop: r.gw, distance: 120, why: `RIPng route ${r.cidr} via ${r.gw} (metric ${r.metric})`};
