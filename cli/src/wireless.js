@@ -1,7 +1,12 @@
 import {radiusGrantLines} from "./dot1x.js";
 import * as M from "./model.js";
 import {radio} from "./engine-modules.js";
-const {widthsOf} = radio;
+const {widthsOf, bandsOf, bandOf} = radio;
+/** A standard works in some bands only. Refused here, with the way out: each of the two commands would otherwise block the other. */
+const fits = (standard, channel) => {
+  if (standard && !bandsOf(standard).includes(bandOf(channel)))
+    throw new Error(`${standard} works at ${bandsOf(standard).join(" and ")} GHz: channel ${channel} is in the ${bandOf(channel)} GHz band. To change band, type "no wlan standard" first, then the channel, then the standard.`);
+};
 
 const settings = ctx => M.services(ctx.model);
 function wlan(ctx) {
@@ -54,7 +59,7 @@ export const WIRELESS_HANDLERS = {
   "wlan.ssid": (ctx, [ssid]) => { settings(ctx).wlan = {...(settings(ctx).wlan || {channel: 1, security: "open"}), ssid}; },
   "wlan.no-ssid": ctx => { delete settings(ctx).wlan; },
   "wlan.default-channel": ctx => { wlan(ctx).channel = 1; },
-  "wlan.channel": (ctx, [channel]) => { wlan(ctx).channel = channel; },
+  "wlan.channel": (ctx, [channel]) => { fits(wlan(ctx).standard, channel); wlan(ctx).channel = channel; },
   "wlan.security": (ctx, [passphrase]) => { wlan(ctx).security = passphrase === undefined ? "open" : {wpa2psk: passphrase}; },
   "wlan.vlan": (ctx, [vlan]) => { wlan(ctx).vlan = vlan; },
   "wlan.no-vlan": ctx => { delete wlan(ctx).vlan; },
@@ -68,7 +73,7 @@ export const WIRELESS_HANDLERS = {
   "wifi.disconnect": ctx => { settings(ctx).wifi = adapter(ctx); },
   "wifi.standard": (ctx, args, standard) => { settings(ctx).wifi = {...settings(ctx).wifi, standard}; },
   "wifi.no-standard": ctx => { delete settings(ctx).wifi?.standard; },
-  "wlan.standard": (ctx, args, standard) => { wlan(ctx).standard = standard; if (!widthsOf(standard, wlan(ctx).channel).includes(wlan(ctx).width)) delete wlan(ctx).width; },
+  "wlan.standard": (ctx, args, standard) => { fits(standard, wlan(ctx).channel); wlan(ctx).standard = standard; if (!widthsOf(standard, wlan(ctx).channel).includes(wlan(ctx).width)) delete wlan(ctx).width; },
   "wlan.no-standard": ctx => { delete wlan(ctx).standard; delete wlan(ctx).width; },
   "wlan.width": (ctx, [width]) => { wlan(ctx).width = +width; },
   "wlan.no-width": ctx => { delete wlan(ctx).width; },

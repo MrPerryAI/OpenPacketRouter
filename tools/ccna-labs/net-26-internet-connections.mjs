@@ -6,7 +6,7 @@ export default {
   title: "Connect a home and a branch to a provider",
   about: "Compare a DSL line and a cable line to the same server, and fix a home router that cannot sign in.",
   minutes: 30,
-  goal: "Get both sites to the provider's server, then compare how fast each connection is.",
+  goal: "Get both sites to the provider's server, then compare how fast each connection is. The line speeds and delays are a simplified model of real lines.",
   scenario: "A home and a small branch office buy internet service from the same provider. The home uses a DSL modem on its telephone line and must sign in with PPPoE. The branch uses a cable modem on the coaxial cable and is given an address by DHCP. The home router was set up by someone who mistyped something, and the branch router has not been set up at all.",
   roles: {HOME: "Home router", DSL: "DSL modem, 3000 m from the provider", "HOME-PC": "PC at home", BRANCH: "Branch router", CM: "Cable modem", "BR-PC": "PC at the branch", ISP: "Provider's access network", ISPR: "Provider's router", SRV: "Server on the internet"},
   nodes: [
@@ -103,7 +103,7 @@ export default {
     {title: "Trace both paths", text: "Follow the cables from each PC to the server. Say what kind of cable and connector leaves each modem (select the cable to see them)."},
     {title: "Find out why home is offline", text: "On HOME run `show pppoe session` and `show ip interface brief`. Read what the session says.", hint: "The provider checks the name and the password."},
     {title: "Fix the home router", text: "On the Dialer1 interface of HOME, set the CHAP password from the table. Then run `show pppoe session` again and ping 198.51.100.10 from HOME-PC.", hint: "interface dialer 1, then ppp chap password."},
-    {title: "Set up the branch", text: "On BRANCH, make Gi0/1 take its address by DHCP, translate the inside network to that address (NAT overload) and turn the port on.", hint: "ip address dhcp; access-list 1 permit 192.168.2.0 0.0.0.255; ip nat inside source list 1 interface g0/1 overload."},
+    {title: "Set up the branch", text: "On BRANCH, make Gi0/1 take its address by DHCP, translate the inside network to that address (NAT overload: Gi0/0 is the inside, Gi0/1 the outside) and turn the port on.", hint: "ip nat inside on g0/0, ip nat outside and ip address dhcp on g0/1; access-list 1 permit 192.168.2.0 0.0.0.255; ip nat inside source list 1 interface g0/1 overload."},
     {title: "Compare the two connections", text: "From HOME-PC and then from BR-PC run `speedtest 198.51.100.10`. Write down download, upload and delay for each, and say which you would choose for a branch that sends large files to head office.", hint: "Upload matters for sending."},
     {title: "Look at the packet size limit", text: "From HOME-PC and from BR-PC run `ping 198.51.100.10 size 1472 df-bit`. One works and one does not. Say why PPPoE leaves less room.", hint: "PPPoE and PPP put 8 bytes in front of every packet."},
   ],
@@ -140,7 +140,7 @@ export default {
     {device: "BR-PC", command: "ping 198.51.100.10 size 1472 df-bit", expect: /4 answered/, says: "The same packet fits over the cable line."},
   ],
   troubleshooting: [
-    "If `show pppoe session` says the provider did not answer, check the cables from HOME through the DSL modem, and the modem's lights.",
+    "On HOME, if `show pppoe session` says the provider did not answer, check the cables from HOME through the DSL modem, and the modem's lights.",
     "If the branch port has no address, turn it on with `no shutdown` and wait a few seconds.",
     "If a PC reaches its own router but not the server, look at NAT: the inside port, the outside port and the access list.",
   ],

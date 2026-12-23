@@ -416,7 +416,10 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
     const [a, b, ...rest] = before.links[j], now = spec.links[j];
     if (rn(a) !== now[0] || rn(b) !== now[1]) return {ok: false, reason: "a cable was moved"};
     const mapped = rest.map(x => x && x.dce ? {...x, dce: rn(x.dce)} : x);
-    if (!same([rn(a), rn(b), ...mapped], now)) retuned.push(j);
+    // a PPP serial line also depends on what each router is called and on its accounts (cable.js pppProblem)
+    const accounts = ref => { const [d, port] = ref.split(":"), k = before.nodes.findIndex(n => n.name === d), was = before.nodes[k], is = spec.nodes[k];
+      return is?.encapsulation?.[port] === "ppp" && (was.hostname !== is.hostname || was.name !== is.name || !same(was.management?.users ?? null, is.management?.users ?? null)); };
+    if (!same([rn(a), rn(b), ...mapped], now) || accounts(a) || accounts(b)) retuned.push(j);
   }
   // A device without power takes its new settings without running: nothing it would send leaves it. One that just lost
   // power goes down as it is first, so its neighbours see the carrier drop and nothing else.
@@ -469,6 +472,8 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
   if (template) net.consoles = template.consoles;
   if ((template || shape.shaped) && spec.nodes.some(n => n.kind === "modem")) applyModems(net, spec);   // a modem's speed and delay sit on its ports and its line (wan.js)
   net.syncAdmin(cut, true);
+  // a dialer has no cable: PPPoE hears of its shutdown here
+  if (net.started) for (const name of patched) { const device = net.nodes.get(name) || net.aliases?.get(name); if (device?.pppoe) net._forDevice(device, () => device.pppoe.adminSync()); }
   // a subinterface has no cable to tell its protocols that it went down or came back
   for (const [device, x] of subs) { const ip = device.l3 || device; if (net.started && net.nodes.get(device.name) === device) net._forDevice(device, () => ip.linkChange(x, ip.linkUp(ip.ifaces[x]))); }
   for (const name of patched) net.node(renames.get(name) ?? name).syncSvis?.();

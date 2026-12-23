@@ -1,11 +1,13 @@
 // PPPoE, PPP authentication and the speed test on the command line (engine/src/pppoe.js, speedtest.js): the commands, their
 // configuration lines and `show pppoe session`. In the model the settings live on the interface they are typed on.
 import * as M from "./model.js";
+import {dropTunnelRoutes, isTunnelName, TUNNEL_HANDLERS} from "./tunnel.js";
+import {revealPassword} from "../../engine/src/management.js";
 
-export const DIALER = "openpacketrouter:dialer";                 // {pool?, ppp?, mtu?, chap?, pap?} on a dialer interface
+export const DIALER = "openpacketrouter:dialer";                 // {pool?, ppp?, mtu?, chap?, pap?, callin?} on a dialer interface
 export const PPPOE_CLIENT = "openpacketrouter:pppoe-client";     // the dialer pool of an Ethernet port (0: enabled, no pool yet)
 export const PPPOE_SERVER = "openpacketrouter:pppoe-server";     // {address?, pool?, auth?, users?} on an Ethernet port
-export const PPP_AUTH = "openpacketrouter:ppp";                  // {authentication?, chap?, pap?, peers?} on a serial port
+export const PPP_AUTH = "openpacketrouter:ppp";                  // {authentication?, chap?, pap?} on a serial port
 export const isDialerName = name => /^Dialer\d+$/.test(name);
 
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
@@ -20,6 +22,15 @@ const ethernet = ctx => {
   need(name && !isDialerName(name) && !/^(?:Tunnel|vlan)\d+$|\./.test(name), "This setting belongs on an Ethernet port");
   return current(ctx);
 };
+/** A dialer is going, or being cleared: drop what names it (static routes, the overload rule, its NAT side) and say what went. */
+export function dropDialerUses(model, name) {
+  const gone = [], statics = M.statics(model);
+  if (Object.values(statics).some(r => r["next-hops"]["next-hop"][name])) { dropTunnelRoutes(model, name); gone.push("the static routes through it"); }
+  const nat = M.services(model).nat;
+  if (nat?.overload?.interface === name) { delete nat.overload; if (!Object.keys(nat).length) delete M.services(model).nat; gone.push("the NAT overload rule that used it"); }
+  return gone.length ? `Removed with ${name}: ${gone.join(" and ")}.` : null;
+}
+
 /** CHAP and PAP are typed on a dialer (to prove who you are) or on a serial port. */
 const serial = ctx => {
   const name = ctx.s.iface;
@@ -47,10 +58,32 @@ export const WAN_HANDLERS = {
   "ppp.no-chap-password": ctx => { const h = authHolder(ctx); if (h.chap) { drop(h.chap, "password"); tidy(h, "chap"); } },
   "ppp.pap": (ctx, [username, password]) => { authHolder(ctx).pap = {username, password}; },
   "ppp.no-pap": ctx => drop(authHolder(ctx), "pap"),
-  "ppp.authentication": (ctx, args, method) => { need(!isDialerName(ctx.s.iface || ""), "The provider chooses the method: a dialer only needs its CHAP or PAP name and password"); serial(ctx).authentication = method; },
-  "ppp.no-authentication": ctx => { const i = current(ctx); if (i[PPP_AUTH]) { drop(i[PPP_AUTH], "authentication"); tidy(i, PPP_AUTH); } },
-  "ppp.peer": (ctx, [name, password]) => { const h = serial(ctx); h.peers = {...h.peers, [name]: password}; },
-  "ppp.no-peer": (ctx, [name]) => { const i = current(ctx), h = i[PPP_AUTH]; if (h?.peers) { delete h.peers[name]; tidy(h, "peers"); tidy(i, PPP_AUTH); } },
+  // `callin`: authenticate only a caller. A dialer never takes calls here, so it only keeps the line in the configuration.
+  "ppp.authentication": (ctx, args, method) => {
+    need(!isDialerName(ctx.s.iface || ""), "The provider chooses the method here: give the dialer its CHAP or PAP name and password, or add callin");
+    serial(ctx).authentication = method;
+  },
+  "ppp.callin": (ctx, args, method) => {
+    need(isDialerName(ctx.s.iface || ""), "callin is for a dialled link: on a serial line both ends are treated alike, so leave callin out");
+    dialer(ctx).callin = method;
+  },
+  "ppp.no-authentication": ctx => {
+    if (isDialerName(ctx.s.iface || "")) return drop(dialer(ctx), "callin");
+    const i = current(ctx);
+    if (i[PPP_AUTH]) { drop(i[PPP_AUTH], "authentication"); tidy(i, PPP_AUTH); }
+  },
+  "ppp.chap-password-hidden": (ctx, [value]) => WAN_HANDLERS["ppp.chap-password"](ctx, [revealPassword(value)]),
+  "ppp.pap-hidden": (ctx, [username, value]) => WAN_HANDLERS["ppp.pap"](ctx, [username, revealPassword(value)]),
+  // `ip mtu`: the same setting as `mtu` on a dialer; a tunnel has its own limit.
+  "ip.mtu": (ctx, [bytes]) => {
+    const name = ctx.s.iface || "";
+    need(isDialerName(name) || isTunnelName(name), "ip mtu belongs on a dialer or a tunnel interface: select one first, for example interface dialer 1");
+    if (isDialerName(name)) { need(+bytes >= 576, "A dialer's MTU is 576 to 1500"); dialer(ctx).mtu = +bytes; return; }
+    need(+bytes <= 1476, "A tunnel's MTU is 1476 at most");
+    TUNNEL_HANDLERS["tunnel.mtu"](ctx, [bytes]);
+  },
+  "ip.no-mtu": ctx => isDialerName(ctx.s.iface || "") ? drop(dialer(ctx), "mtu") : TUNNEL_HANDLERS["tunnel.no-mtu"](ctx),
+  "dialer.adjust-mss": () => need(false, "ip tcp adjust-mss is not supported: the simulator does not change the segment size a TCP connection agrees on. Large packets are fragmented at the dialer instead"),
   "pppoe-server.address": (ctx, [address, first, last]) => Object.assign(server(ctx), {address, pool: [first, last]}),
   "pppoe-server.auth": (ctx, args, method) => { server(ctx).auth = method; },
   "pppoe-server.no-auth": ctx => drop(server(ctx), "auth"),
@@ -91,9 +124,8 @@ export function wanLines(ifc) {
   const d = ifc[DIALER], s = ifc[PPPOE_SERVER], a = ifc[PPP_AUTH], pool = ifc[PPPOE_CLIENT], out = [];
   if (pool !== undefined) out.push(" pppoe enable", ...(pool ? [` pppoe-client dial-pool-number ${pool}`] : []));
   if (d) out.push(...(ifc["openpacketrouter:negotiated"] ? [" ip address negotiated"] : []), ...(d.mtu !== undefined ? [` mtu ${d.mtu}`] : []),
-    ...(d.ppp ? [" encapsulation ppp"] : []), ...(d.pool !== undefined ? [` dialer pool ${d.pool}`] : []), ...authLines(d));
-  if (a) out.push(...(a.authentication ? [` ppp authentication ${a.authentication}`] : []), ...authLines(a),
-    ...Object.entries(a.peers || {}).map(([u, p]) => ` ppp peer ${u} password ${p}`));
+    ...(d.ppp ? [" encapsulation ppp"] : []), ...(d.callin ? [` ppp authentication ${d.callin} callin`] : []), ...(d.pool !== undefined ? [` dialer pool ${d.pool}`] : []), ...authLines(d));
+  if (a) out.push(...(a.authentication ? [` ppp authentication ${a.authentication}`] : []), ...authLines(a));
   if (s) out.push(...(s.address ? [` pppoe-server address ${s.address} pool ${s.pool[0]} ${s.pool[1]}`] : []), ...(s.auth ? [` pppoe-server authentication ${s.auth}`] : []),
     ...Object.entries(s.users || {}).map(([u, p]) => ` pppoe-server user ${u} password ${p}`));
   return out;

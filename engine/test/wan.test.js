@@ -7,6 +7,7 @@ import {modemStatus} from "../src/wan.js";
 import {adslDown} from "../src/wan-line.js";
 import {encodeFrame, wireLength} from "../src/pcap.js";
 import {lossModel} from "../src/link.js";
+import {applySpec} from "../src/live.js";
 import {pinMacs} from "../src/pinmacs.js";
 
 const site = ({modem = "DSL-MODEM", plug = "Phone1", length, settings, password = "secret", cable, auth = "chap"} = {}) => ({version: 1, nodes: [
@@ -58,17 +59,67 @@ test("PPPoE frames are the size the capture file writes", () => {
   for (const f of seen) assert.equal(encodeFrame(f).length, wireLength(f));
 });
 
-test("PPP on a serial line asks for the password it is told to", () => {
-  const spec = password => ({version: 1, nodes: [
-    {name: "A", kind: "router", model: "R2", ifaces: {"Serial0/1/0": "10.0.0.1/30"}, clockRate: {"Serial0/1/0": 64000}, encapsulation: {"Serial0/1/0": "ppp"},
-      ppp: {"Serial0/1/0": {authentication: "chap", peers: {B: "secret"}}}},
-    {name: "B", kind: "router", model: "R2", hostname: "B", ifaces: {"Serial0/1/0": "10.0.0.2/30"}, encapsulation: {"Serial0/1/0": "ppp"},
-      ppp: {"Serial0/1/0": {chap: {password}}}}],
-    links: [["A:Serial0/1/0", "B:Serial0/1/0", 1, {cable: "serial", dce: "A:Serial0/1/0"}]]});
-  assert.equal(loadSpec(spec("secret")).linkStatus()[0].up, true);
-  const refused = loadSpec(spec("other")).linkStatus()[0];
-  assert.equal(refused.up, false);
-  assert.match(refused.reason, /CHAP/);
+// The router's own method: each end has a `username` account named after the other's hostname (management.users).
+const line = (a, b) => ({version: 1, nodes: [["A", "10.0.0.1/30", a], ["B", "10.0.0.2/30", b]].map(([name, cidr, x]) => ({name, kind: "router", model: "R2",
+  ifaces: {"Serial0/1/0": cidr}, encapsulation: {"Serial0/1/0": "ppp"}, ...(name === "A" ? {clockRate: {"Serial0/1/0": 64000}} : {}),
+  ...(x.ppp ? {ppp: {"Serial0/1/0": x.ppp}} : {}), ...(x.users ? {management: {users: Object.fromEntries(Object.entries(x.users).map(([u, password]) => [u, {password}]))}} : {})})),
+  links: [["A:Serial0/1/0", "B:Serial0/1/0", 1, {cable: "serial", dce: "A:Serial0/1/0"}]]});
+const status = spec => { assert.deepEqual(validateSpec(spec).errors, []); return loadSpec(spec).linkStatus()[0]; };
+
+test("PPP CHAP and PAP on a serial line use the username accounts", () => {
+  const chap = {authentication: "chap"};
+  assert.equal(status(line({users: {B: "pw"}, ppp: chap}, {users: {A: "pw"}, ppp: chap})).up, true);
+  assert.equal(status(line({users: {B: "pw"}, ppp: chap}, {users: {A: "pw"}})).up, true, "one end asking is enough");
+  assert.match(status(line({users: {B: "pw"}, ppp: chap}, {users: {A: "other"}, ppp: chap})).reason, /CHAP/);
+  assert.match(status(line({users: {B: "pw"}, ppp: chap}, {})).reason, /no password/);
+  assert.match(status(line({ppp: chap}, {users: {A: "pw"}})).reason, /username B/);
+  assert.equal(status(line({users: {HQ: "pw"}, ppp: chap}, {ppp: {chap: {hostname: "HQ", password: "pw"}}})).up, true, "ppp chap hostname and password");
+  assert.match(status(line({users: {B: "pw"}, ppp: chap}, {users: {A: "other"}, ppp: {chap: {password: "pw"}}})).reason, /CHAP/, "a username entry is used before ppp chap password");
+  const pap = {authentication: "pap"}, sends = {pap: {username: "branch", password: "pw"}};
+  assert.equal(status(line({users: {branch: "pw"}, ppp: pap}, {ppp: sends})).up, true);
+  assert.match(status(line({users: {branch: "other"}, ppp: pap}, {ppp: sends})).reason, /PAP/);
+  assert.match(status(line({users: {branch: "pw"}, ppp: pap}, {})).reason, /PAP/);
+});
+
+test("shutdown on a dialer ends the session at both ends, and no shutdown dials again", () => {
+  const net = up(site()), sent = [];
+  net.taps.add((node, ifname, f) => { if (node.name === "HOME" && (f.type === "pppoed" || f.ppp)) sent.push(f.pppoe.code ?? `${f.ppp.protocol} ${f.ppp.code}`); });
+  const shut = {...site(), nodes: site().nodes.map(n => n.name === "HOME" ? {...n, shutdown: ["Dialer1"]} : n)};
+  assert.notEqual(applySpec(net, shut).ok, false);
+  net.run(5);
+  assert.equal(session(net).state, "down");
+  assert.match(session(net).reason, /shut down/);
+  assert.equal(net.node("HOME").ifaces.Dialer1.ip, undefined);
+  assert.equal(net.node("ISPR").pppoe.describe().length, 0);
+  assert.deepEqual(sent.filter(x => x === "lcp Terminate-Request" || x === "PADT"), ["lcp Terminate-Request", "PADT"]);
+  applySpec(net, site());
+  net.run(net.time + 5);
+  assert.equal(session(net).state, "up");
+});
+
+test("a dialer saved shut dials when it is turned on", () => {
+  const shut = {...site(), nodes: site().nodes.map(n => n.name === "HOME" ? {...n, shutdown: ["Dialer1"]} : n)};
+  const net = up(shut);
+  assert.equal(session(net).state, "down");
+  assert.match(session(net).reason, /shut down/);
+  applySpec(net, site());
+  net.run(net.time + 5);
+  assert.equal(session(net).state, "up");
+});
+
+test("the provider can route a caller's LAN at the address it gave the caller", () => {
+  const spec = site(), isp = spec.nodes.find(n => n.name === "ISPR");
+  isp.routes = [["192.168.1.0/24", "203.0.113.10"]];
+  const net = up(spec);
+  const route = net.node("ISPR").routingTable().find(r => r.cidr === "192.168.1.0/24");
+  assert.equal(route?.via, "203.0.113.10");
+});
+
+test("a client whose standard the access point does not speak is told so, not that it is out of range", () => {
+  const net = loadSpec({version: 1, nodes: [{name: "AP", kind: "host", model: "AP", pos: [0, 0], wlan: {ssid: "F", channel: 1, security: "open", standard: "802.11b"}},
+    {name: "LT", kind: "host", model: "WLAPTOP", pos: [10, 0], wifi: {ssid: "F", standard: "802.11a"}}], links: []});
+  net.run(10);
+  assert.equal(net.wireless.stations()[0].state, "no common standard");
 });
 
 // Keepalives (LCP echo): every 10 s, and the link is given up after 5 echoes with no answer (IOS `keepalive`; pppd lcp-echo-failure).

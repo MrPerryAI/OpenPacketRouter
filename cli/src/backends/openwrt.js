@@ -146,9 +146,17 @@ export const CABLE_SKIPPED = [
   [/^(clock rate|encapsulation)\b/, "serial line settings (clock rate, HDLC/PPP encapsulation)", "Linux has no HDLC serial line here; teaching model"],
   [/^mdix\b/, "auto-MDIX", "teaching model: a Linux link is always plugged in the right way"],
 ];
+/** The configuration without a dialer's `encapsulation ppp`: that is part of its PPPoE settings, not a serial line. */
+function portLines(model, opts) {
+  let dialer = false;
+  return configLines(model, opts).join("\n").split("\n").filter(line => {
+    if (/^\S/.test(line)) dialer = /^interface Dialer/i.test(line);
+    return !(dialer && line.trim() === "encapsulation ppp");
+  });
+}
 const SKIPPED = [
   [/^pppoe-server\b/, "the PPPoE server"],
-  [/^ppp (?:authentication|peer)\b/, "authentication on serial PPP lines"],
+  [/^ppp authentication (?:chap|pap)$/, "authentication on serial PPP lines"],
   [/^ip nat inside source list \S+ pool\b/, "NAT to a pool of addresses", "render it with --render linux"],
   [/^ip nat inside source list \S+ interface\b/, "ACL-selected NAT overload", "render it with --render linux"],
   [/^no ip routing$/, "disabled IPv4 forwarding between SVIs"],
@@ -180,7 +188,7 @@ const SKIPPED = [
 
 export function uciNotRendered(model, opts) {
   const found = new Map();
-  for (const raw of configLines(model, opts)) {
+  for (const raw of portLines(model, opts)) {
     const line = raw.trim();
     for (const [re, what, via] of SKIPPED) if (re.test(line) && !(what === "ACL-selected NAT overload" && natNetworks(model)) && !found.has(what)) found.set(what, via);
   }
@@ -196,6 +204,6 @@ export function linuxNotRendered(model, opts) {
 /** Only the cable settings, for the Linux and FRR renderers (which have no other list of skipped parts yet). */
 export function cableNotRendered(model, opts) {
   const found = new Map();
-  for (const raw of configLines(model, opts)) { const line = raw.trim(); for (const [re, what, via] of CABLE_SKIPPED) if (re.test(line) && !found.has(what)) found.set(what, via); }
+  for (const raw of portLines(model, opts)) { const line = raw.trim(); for (const [re, what, via] of CABLE_SKIPPED) if (re.test(line) && !found.has(what)) found.set(what, via); }
   return [...found].map(([what, via]) => ({what, via}));
 }

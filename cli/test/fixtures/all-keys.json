@@ -614,7 +614,7 @@
    "ifaces": {
     "GigabitEthernet0/0": "192.168.7.1/24",
     "Serial0/1/0": "10.9.9.1/30"
-   , "Dialer1": "negotiated"}, "pppoeClient": {"GigabitEthernet0/1": 1}, "dialers": {"Dialer1": {"pool": 1, "ppp": true, "mtu": 1480, "chap": {"hostname": "home", "password": "secret"}, "pap": {"username": "home", "password": "secret"}}}, "pppoeServer": {"GigabitEthernet0/0": {"address": "203.0.113.1", "pool": ["203.0.113.10", "203.0.113.20"], "auth": "pap", "users": {"caller": "secret"}}}, "ppp": {"Serial0/1/0": {"authentication": "chap", "chap": {"hostname": "hq", "password": "secret"}, "pap": {"username": "hq", "password": "secret"}, "peers": {"branch": "secret"}}},
+   , "Dialer1": "negotiated"}, "pppoeClient": {"GigabitEthernet0/1": 1}, "dialers": {"Dialer1": {"pool": 1, "ppp": true, "mtu": 1480, "chap": {"hostname": "home", "password": "secret"}, "pap": {"username": "home", "password": "secret"}}}, "pppoeServer": {"GigabitEthernet0/0": {"address": "203.0.113.1", "pool": ["203.0.113.10", "203.0.113.20"], "auth": "pap", "users": {"caller": "secret"}}}, "ppp": {"Serial0/1/0": {"authentication": "chap", "chap": {"hostname": "hq", "password": "secret"}, "pap": {"username": "hq", "password": "secret"}}},
    "clockRate": {
     "Serial0/1/0": 64000
    },

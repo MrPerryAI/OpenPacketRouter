@@ -633,7 +633,7 @@ export class IpNode extends Device {
   activeStatic() {
     const out = [];
     for (const r of this.routes) {
-      const i = r.exit ? this.ifaces[r.exit] : r.out ? (o => o && o.ip && inSubnet(r.via, o.net, o.mask) ? o : null)(this.ifaces[r.out]) : Object.values(this.ifaces).find(i => i.ip && this.linkUp(i) && inSubnet(r.via, i.net, i.mask));
+      const i = r.exit ? this.ifaces[r.exit] : r.out ? (o => o && o.ip && inSubnet(r.via, o.net, o.mask) ? o : null)(this.ifaces[r.out]) : Object.values(this.ifaces).find(i => i.ip && this.linkUp(i) && (inSubnet(r.via, i.net, i.mask) || i.ppp?.peer === r.via));
       if (i?.ip && this.linkUp(i)) out.push({route: r, iface: i});
     }
     return out;

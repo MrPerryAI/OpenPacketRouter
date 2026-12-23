@@ -2,7 +2,7 @@ import {useState} from "react";
 import {configureDevice, liveNetwork} from "../../store.js";
 import {wirelessWord} from "../../../../cli/src/wireless.js";
 import {CHANNELS} from "../../../../engine/src/wireless-frames.js";
-import {stationLabel} from "../../wireless.js";
+import {stationLabel, apCommands} from "../../wireless.js";
 import {STANDARDS, widthsOf} from "../../../../engine/src/radio.js";
 
 /** Settings of an access point: the same `wlan` commands the CLI takes, entered in a form. */
@@ -22,10 +22,9 @@ export default function AccessPoint({node}) {
   const clients = (radio?.stations() || []).filter(s => s.ap === node.name);
   function apply(event) {
     event.preventDefault();
-    const commands = [`wlan ssid ${wirelessWord(ssid)}`, `wlan channel ${channel}`,
-      ...(standard ? [`wlan standard ${standard}`, widths.includes(Number(width)) && Number(width) > 20 ? `wlan width ${width}` : "no wlan width"] : ["no wlan standard"]),
-      secure ? `wlan security wpa2-psk ${wirelessWord(psk)}` : "wlan security open",
-      vlan.trim() ? `wlan vlan ${vlan.trim()}` : "no wlan vlan"];
+    const made = apCommands({ssid, channel, standard, width, secure, psk, vlan}, wirelessWord);
+    if (made.error) { setError(made.error); setSaved(false); return; }
+    const commands = made.commands;
     const {error} = configureDevice(node.name, commands);
     setError(error ? error.replace(/^%\s*/, "") : "");
     setSaved(!error);

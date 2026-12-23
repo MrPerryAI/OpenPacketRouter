@@ -1728,8 +1728,8 @@ GRE tunnel interfaces of a router: interface tunnel N, where the tunnel starts a
 | `keepalive SECONDS` | interface | routers | Check that the far end of the tunnel answers, and mark the tunnel down when it does not |
 | `keepalive SECONDS RETRIES` | interface | routers | Check that the far end of the tunnel answers, and mark the tunnel down when it does not |
 | `no keepalive` | interface | routers | Send no keepalives |
-| `ip mtu BYTES` | interface | routers | The largest IP packet the tunnel carries without fragmenting it |
-| `no ip mtu` | interface | routers | Back to the largest the tunnel allows |
+| `ip mtu BYTES` | interface | routers | The largest IP packet a tunnel or dialer carries without fragmenting it |
+| `no ip mtu` | interface | routers | Back to the largest the tunnel or dialer allows |
 | `ip route PREFIX TUNNEL` | config | routers | IPv4 settings. With `route`: Add a static route. |
 | `ip route NETWORK MASK TUNNEL` | config | routers | A tunnel interface to send it into, like tunnel0 |
 | `no ip route PREFIX TUNNEL` | config | routers | Remove a static route |
@@ -2009,8 +2009,13 @@ Internet connections: PPPoE from a router's dialer interface, the provider's PPP
 | `ppp authentication chap` | interface | routers | Make the other end of this serial line prove who it is. With `chap`: With a challenge; the password is not sent. |
 | `ppp authentication pap` | interface | routers | With a name and password sent as they are |
 | `no ppp authentication` | interface | routers | Undo a setting. With `authentication`: Ask the other end for nothing. |
-| `ppp peer NAME password PASSWORD` | interface | routers | A router this serial line accepts. With `password`: Its password. |
-| `no ppp peer NAME` | interface | routers | Undo a setting. With `peer`: Stop accepting a router. |
+| `ppp chap password 0 PASSWORD` | interface | routers | The password follows as typed |
+| `ppp chap password 7 VALUE` | interface | routers | The password follows in the form the configuration hides it in |
+| `ppp pap sent-username NAME password 0 PASSWORD` | interface | routers | The password follows as typed |
+| `ppp pap sent-username NAME password 7 VALUE` | interface | routers | The password follows in the form the configuration hides it in |
+| `ppp authentication chap callin` | interface | routers | Make the other end of this serial line prove who it is. With `chap`: With a challenge; the password is not sent. With `callin`: Only when the other end calls in. |
+| `ppp authentication pap callin` | interface | routers | With a name and password sent as they are. With `callin`: Only when the other end calls in. |
+| `ip tcp adjust-mss BYTES` | interface | routers | IP settings. With `tcp`: TCP settings; `adjust-mss`: Lower the segment size of TCP connections (not supported). |
 | `pppoe-server address ADDRESS pool FIRST LAST` | interface | routers | Answer PPPoE callers on this port (the provider's side). With `address`: This router's address on each session; `pool`: Addresses to give to callers. |
 | `pppoe-server authentication chap` | interface | routers | What callers must prove. With `chap`: A CHAP password. |
 | `pppoe-server authentication pap` | interface | routers | A PAP password |

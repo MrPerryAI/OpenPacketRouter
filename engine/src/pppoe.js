@@ -19,6 +19,7 @@ const WHY = {
   noPool: "no interface has this dialer pool number",
   noPpp: "set encapsulation ppp on the dialer",
   noCable: "the interface to the provider is down",
+  shut: "the dialer is shut down",
   looking: "looking for a provider (no answer yet)",
   negotiating: "negotiating",
 };
@@ -36,9 +37,36 @@ export class Pppoe {
   get net() { return this.node.net; }
 
   start() {
+    const taken = new Map();   // one dialer on a port
     for (const d of this.dialers.values()) {
-      if (!d.port || !d.cfg.ppp) { d.iface.ppp.reason = !d.port ? WHY.noPool : WHY.noPpp; continue; }
-      this.dialAfter(d, START);
+      d.shut = !!d.iface.adminDown;
+      d.other = taken.get(d.port) ?? null;
+      if (d.port && !d.other) taken.set(d.port, d.name);
+      if (!this.usable(d)) continue;
+      if (d.shut) d.iface.ppp.reason = WHY.shut;
+      else this.dialAfter(d, START);
+    }
+  }
+  /** Is the dialer set up well enough to dial? If not, say why. */
+  usable(d) {
+    const why = !d.port ? WHY.noPool : !d.cfg.ppp ? WHY.noPpp : d.other ? `${d.other} already dials through ${d.port}: one dialer to a port` : null;
+    if (why) d.iface.ppp.reason = why;
+    return !why;
+  }
+  /** `shutdown` or `no shutdown` on a dialer: end the session as a router does (LCP Terminate-Request, then PADT), or dial again. */
+  adminSync() {
+    for (const d of this.dialers.values()) {
+      const shut = !!d.iface.adminDown, s = d.iface.ppp;
+      if (shut === d.shut) continue;
+      d.shut = shut;
+      if (!this.usable(d)) continue;
+      if (shut) {
+        if (s.session !== null && s.session !== undefined && this.linkUpPort(d.port)) this.control(d.port, s.server, s.session, {protocol: "lcp", code: "Terminate-Request", id: 2});
+        this.hangUp(d, WHY.shut, RETRY);
+      } else {
+        Object.assign(s, {failure: null, reason: WHY.looking});
+        this.dialAfter(d, START);
+      }
     }
   }
   dialAfter(d, delay) {
@@ -72,7 +100,7 @@ export class Pppoe {
   receive(port, f) {
     const i = this.node.ifaces[port];
     if (f.dst !== i.mac && f.dst !== BROADCAST_MAC) return;
-    const server = this.servers[port], dialer = [...this.dialers.values()].find(d => d.port === port);
+    const server = this.servers[port], dialer = [...this.dialers.values()].find(d => d.port === port && !d.other);
     if (f.type === "pppoed") {
       const m = f.pppoe;
       if (server && m.code === "PADI") return this.discovery(port, f.src, {code: "PADO", session: 0, service: m.service, acName: this.hostname, hostUniq: m.hostUniq});
@@ -255,7 +283,7 @@ export class Pppoe {
   /** A cable changed: sessions over that port end, and dialling starts again when it returns. */
   linkChange(port, up) {
     for (const [key, x] of [...this.sessions]) if (x.port === port && !up) this.drop(key);
-    for (const d of this.dialers.values()) if (d.port === port) {
+    for (const d of this.dialers.values()) if (d.port === port && !d.other && !d.shut) {
       if (up) this.dialAfter(d, START);
       else { d.iface.ppp.session = null; this.down(d.iface); Object.assign(d.iface.ppp, {state: "down", reason: WHY.noCable, server: null, lcp: {}, attempt: d.iface.ppp.attempt + 1}); }
     }

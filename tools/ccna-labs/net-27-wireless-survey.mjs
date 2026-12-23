@@ -6,7 +6,7 @@ export default {
   title: "Survey a floor and fix a slow wireless client",
   about: "Read signal strength and speed on a floor with two access points, then choose channels and standards.",
   minutes: 30,
-  goal: "Stop the two access points sharing one channel and make the slow laptop fast.",
+  goal: "Stop the two access points sharing one channel and make the slow laptop fast. Signal strength, speeds and walls are a simplified model of a real floor.",
   scenario: "An office floor has two access points joined by a switch, with a file server on the same switch. A meeting room in the east half has solid walls. People at the west end say the wireless is slow, although their laptops are new. Whoever installed the access points left both on channel 6.",
   roles: {"AP-WEST": "Older access point at the west end", "AP-EAST": "Access point at the east end", SW: "Switch", SRV: "File server", "LT-WEST": "New laptop, west desks", "LT-ROOM": "Laptop in the meeting room"},
   nodes: [
@@ -40,7 +40,7 @@ export default {
     {title: "Survey the floor", text: "On AP-WEST and then AP-EAST run `show wlan clients`. Write down each laptop's signal in dBm, the standard used and the speed. In Studio, select an access point to see its range, and point at a wireless link to read the same figures.", hint: "A signal nearer to 0 is stronger: -50 dBm is stronger than -70 dBm."},
     {title: "Time a transfer", text: "From LT-WEST run `speedtest 10.25.0.10`, then the same from LT-ROOM."},
     {title: "Explain what you see", text: "Run `show wlan` on each access point. Which channel is it on, and who shares its air? Why is LT-WEST slow when its adapter is new?", hint: "A link uses the newest standard that both ends speak."},
-    {title: "Pick channels", text: "Give the two access points channels that do not overlap. At 2.4 GHz only 1, 6 and 11 are clear of each other; the 5 GHz channels 36 and up are separate from all of them.", hint: "wlan channel 11, or wlan channel 36."},
+    {title: "Pick channels", text: "Give the two access points channels that do not overlap. At 2.4 GHz only 1, 6 and 11 are clear of each other; the 5 GHz channels 36 and up are separate from all of them.", hint: "wlan channel 11 stays at 2.4 GHz. For wlan channel 36, give the access point wlan standard 802.11ax first: 802.11g has no 5 GHz."},
     {title: "Pick standards", text: "Move AP-WEST to a newer standard and test the laptop again. A higher frequency and a wider channel carry more, but reach less far and lose more in walls.", hint: "wlan standard 802.11ax. wlan width 40 or 80 on a 5 GHz channel."},
     {title: "Check the meeting room", text: "LT-ROOM needs 30 Mb/s through the wall. Try a newer standard on AP-EAST, at 2.4 GHz and at 5 GHz, and keep the better choice."},
   ],

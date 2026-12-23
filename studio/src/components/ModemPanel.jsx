@@ -2,6 +2,7 @@
 import {useState} from "react";
 import {useStore, edit, liveNetwork, getState} from "../store.js";
 import {modemStatus} from "../../../engine/src/wan.js";
+import {modemProblems} from "../../../engine/src/wan-config.js";
 
 const rate = bits => bits >= 1e6 ? `${+(bits / 1e6).toFixed(1)} Mb/s` : `${Math.round(bits / 1000)} kb/s`;
 const LIGHT = {on: "on", off: "off", blinking: "blinking"};
@@ -11,12 +12,16 @@ export default function ModemPanel({n}) {
   const net = liveNetwork(), status = net?.node(n.name) ? modemStatus(net, n.name) : null, m = n.modem || {};
   const [down, setDown] = useState(m.down || ""), [up, setUp] = useState(m.up || ""), [delay, setDelay] = useState(m.delay === undefined ? "" : String(m.delay));
   const [telephone, setTelephone] = useState(!!m.telephone), [filter, setFilter] = useState(!!m.filter), [done, setDone] = useState(false);
+  const [error, setError] = useState("");
   function apply(event) {
     event.preventDefault();
     const settings = {...(down.trim() ? {down: down.trim()} : {}), ...(up.trim() ? {up: up.trim()} : {}), ...(delay.trim() ? {delay: Number(delay)} : {}),
       ...(telephone ? {telephone, filter} : {})};
     const spec = structuredClone(getState().spec), node = spec.nodes.find(x => x.name === n.name);
     if (Object.keys(settings).length) node.modem = settings; else delete node.modem;
+    const problem = node.modem ? modemProblems(node)[0] : null;
+    setError(problem ? problem.message.replace(/^./, c => c.toUpperCase()) + "." : "");
+    if (problem) return setDone(false);
     setDone(edit(spec, undefined, true));
   }
   return <div className="modem-panel">
@@ -37,6 +42,7 @@ export default function ModemPanel({n}) {
       </>}
       <button type="submit">Apply</button>
     </form>
+    {error && <p role="alert">{error}</p>}
     {done && <p role="status">Settings applied.</p>}
   </div>;
 }

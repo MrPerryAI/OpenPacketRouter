@@ -902,6 +902,9 @@ function checkConsoles(spec, err) {
 }
 
 /** Check a spec. Returns {ok, errors: [{path, message}], warnings: [...]}; never throws. */
+/** A provider's router reaches a PPPoE caller at an address from its own pool: that is a next hop, though on none of its subnets. */
+const callerAddress = (n, via) => Object.values(n.pppoeServer || {}).some(s => Array.isArray(s?.pool) && s.pool.every(isIp) && ipToInt(via) >= ipToInt(s.pool[0]) && ipToInt(via) <= ipToInt(s.pool[1]));
+
 export function validateSpec(spec) {
   const errors = [], warnings = [];
   const err = (path, message) => errors.push({path, message});
@@ -1258,7 +1261,7 @@ export function validateSpec(spec) {
         if (!isCidr(r[0])) err(rp, `node "${n.name}": route destination "${r[0]}" is not like 10.1.0.0/24`);
         if (!isIp(r[1])) {
           if (typeof r[1] !== "string" || !Object.hasOwn(n.ifaces || {}, r[1])) err(rp, "An exit route needs a configured IPv4 interface");
-        } else if (nets.length && !reachable(r[1])) err(rp, `node "${n.name}": next hop ${r[1]} is not on any of its subnets`);
+        } else if (nets.length && !reachable(r[1]) && !callerAddress(n, r[1])) err(rp, `node "${n.name}": next hop ${r[1]} is not on any of its subnets`);
       });
     }
     for (const w of wanProblems(n)) err(`${p}.${w.key}`, `node "${n.name}": ${w.message}`);

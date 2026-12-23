@@ -3,7 +3,7 @@
 
 import {IPSEC_SHOWS} from "./ipsec.js";
 import {tunnelText} from "./tunnel.js";
-import {WAN_SHOWS} from "./wan.js";
+import {WAN_SHOWS, DIALER, isDialerName} from "./wan.js";
 import {MONITORING_SHOWS, portCounters, counterLines} from "./monitoring.js";
 import {WIRELESS_SHOWS} from "./wireless.js";
 import * as M from "./model.js";
@@ -560,7 +560,8 @@ export const SHOWS = {
         row.link = row.serial.line;
       }
       if (live.tunnel) row.tunnel = live.tunnel;
-      if (!row.serial && !row.tunnel && !sub && !svi && !M.isLagName(p)) Object.assign(row, {
+      if (isDialerName(p)) row.dialer = {mtu: ifc?.[DIALER]?.mtu ?? 1492};
+      if (!row.serial && !row.tunnel && !row.dialer && !sub && !svi && !M.isLagName(p)) Object.assign(row, {
         speed: live.speed ?? ifc?.["openpacketrouter:ethernet"]?.speed ?? "auto",
         duplex: live.duplex ?? ifc?.["openpacketrouter:ethernet"]?.duplex ?? "auto",
         ...(live.operationalSpeed !== undefined ? {operationalSpeed: live.operationalSpeed, duplexMismatch: live.duplexMismatch} : {}),
@@ -576,6 +577,7 @@ export const SHOWS = {
       `${r.name} is ${r.admin === "down" ? "administratively down" : r.link}${r.serial && r.admin !== "down" ? `, line protocol is ${r.serial.protocol}` : ""}${r.description ? `, ${r.description}` : ""}`,
       ...(r.serial ? [`  Serial line, point-to-point: no MAC address, no ARP`] : []),
       ...(r.speed !== undefined ? [`  Speed ${r.speed === "auto" ? "auto" : r.speed + " Mb/s"}, duplex ${r.duplex}${r.operationalSpeed ? ", link rate " + r.operationalSpeed + " Mb/s" : ""}`] : []),
+      ...(r.dialer ? [`  MTU ${r.dialer.mtu} bytes`, "  Encapsulation PPP"] : []),
       ...(r.duplexMismatch ? ["  Warning: duplex mismatch with the port at the other end of the cable"] : []),
       ...(r.operationalDuplex === "half" ? ["  Running at half duplex"] : []),
       ...(r.errors ? [`  ${r.errors.collisions} collisions, ${r.errors.lateCollisions} late collisions, ${r.errors.crc} CRC errors, ${r.errors.runts} runts${r.errors.excessiveCollisions ? `, ${r.errors.excessiveCollisions} frames dropped after 16 collisions` : ""}`] : []),

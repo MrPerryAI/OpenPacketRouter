@@ -2,7 +2,7 @@
 
 **Course:** NET, Computer Networking task list. **Topic:** Wireless networks. **Time:** about 30 minutes.
 
-Stop the two access points sharing one channel and make the slow laptop fast.
+Stop the two access points sharing one channel and make the slow laptop fast. Signal strength, speeds and walls are a simplified model of a real floor.
 
 Task list:
 
@@ -55,7 +55,7 @@ node cli/bin/opr-cli.mjs examples/net-27-wireless-survey/spec.json DEVICE
 3. **Explain what you see.** Run `show wlan` on each access point. Which channel is it on, and who shares its air? Why is LT-WEST slow when its adapter is new?
    Hint: A link uses the newest standard that both ends speak.
 4. **Pick channels.** Give the two access points channels that do not overlap. At 2.4 GHz only 1, 6 and 11 are clear of each other; the 5 GHz channels 36 and up are separate from all of them.
-   Hint: wlan channel 11, or wlan channel 36.
+   Hint: wlan channel 11 stays at 2.4 GHz. For wlan channel 36, give the access point wlan standard 802.11ax first: 802.11g has no 5 GHz.
 5. **Pick standards.** Move AP-WEST to a newer standard and test the laptop again. A higher frequency and a wider channel carry more, but reach less far and lose more in walls.
    Hint: wlan standard 802.11ax. wlan width 40 or 80 on a 5 GHz channel.
 6. **Check the meeting room.** LT-ROOM needs 30 Mb/s through the wall. Try a newer standard on AP-EAST, at 2.4 GHz and at 5 GHz, and keep the better choice.

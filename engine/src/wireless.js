@@ -262,7 +262,7 @@ export class Wireless {
         sta.gen++;
       }
       if (targets.includes(sta.failedAp) && ["failed (wrong key)", "credentials rejected"].includes(sta.state)) continue;
-      if (sta.state === "not in range" && !targets.length) continue;
+      if (["not in range", "no common standard"].includes(sta.state) && !targets.length) continue;
       this.scan(sta);
     }
   }
@@ -301,7 +301,9 @@ export class Wireless {
       if (channel === undefined) {
         const ap = [...sta.seen.keys()].find(ap => this.active(ap) && this.inRange(sta, ap));
         if (ap) this.authenticate(sta, ap);
-        else sta.state = "not in range";
+        // near enough, but the two speak no standard in common
+        else sta.state = this.bsses().some(x => this.active(x) && matchesProfile(sta, x) && this.named(sta, x) && !this.radioLink(sta, x).standard &&
+          Math.hypot(sta.pos.x - x.pos.x, sta.pos.y - x.pos.y) <= Math.min(x.range ?? DEFAULT_RANGE, sta.range ?? Infinity)) ? "no common standard" : "not in range";
         return;
       }
       this.emit(sta, null, "Probe Request", probeBody(sta.wifi.ssid, channel), {channel, ssid: sta.wifi.ssid});

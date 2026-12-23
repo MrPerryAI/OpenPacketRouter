@@ -171,23 +171,30 @@ function factsOf(cable, media, needs, opts) {
 }
 
 /**
- * PPP authentication on a serial line (RFC 1334 PAP, RFC 1994 CHAP): why `asker` does not accept `other`, or null. Worked out from the
- * two configurations, without the frames of the exchange (they are simulated for PPPoE only, pppoe.js).
+ * PPP authentication on a serial line (RFC 1334 PAP, RFC 1994 CHAP): why `asker` does not accept `other`, or null. The accounts are
+ * each router's `username` entries, used as IOS uses them: for CHAP both ends need the same password, filed under the other end's
+ * name; `ppp chap hostname` and `ppp chap password` stand in when a router signs in under another name or has no entry. Worked out
+ * from the two configurations, without the frames of the exchange (they are simulated for PPPoE only, pppoe.js).
  */
 function pppProblem(asker, other) {
   const settings = e => (isObj(e.node?.ppp) && e.node.ppp[e.ref.split(":")[1]]) || {};
   const name = e => e.node?.hostname ?? e.node?.name;
+  const account = (e, user) => { const users = e.node?.management?.users; return users && Object.hasOwn(users, user) ? users[user] : undefined; };
   const mine = settings(asker), theirs = settings(other), method = mine.authentication;
   if (!method) return null;
   const who = e => e.ref.split(":")[0];
   const refused = why => `line protocol down: ${who(asker)} did not accept ${who(other)} (${method.toUpperCase()}): ${why}`;
-  if (method === "pap") {
-    if (!theirs.pap) return refused(`${who(other)} sends no PAP name and password`);
-    return (mine.peers || {})[theirs.pap.username] === theirs.pap.password ? null : refused("that name and password are not on its list");
-  }
-  const claimed = theirs.chap?.hostname ?? name(other), secret = theirs.chap?.password ?? (theirs.peers || {})[name(asker)];
+  const check = (user, sent) => {
+    const entry = account(asker, user);
+    if (!entry) return refused(`${who(asker)} has no "username ${user}" entry`);
+    if (entry.password === undefined) return refused(`"username ${user}" on ${who(asker)} has a secret; this needs a password`);
+    return entry.password === sent ? null : refused(`the password for "${user}" does not match`);
+  };
+  if (method === "pap") return theirs.pap ? check(theirs.pap.username, theirs.pap.password) : refused(`${who(other)} sends no PAP name and password`);
+  if ((theirs.chap?.hostname ?? name(other)) === name(asker)) return refused(`both ends are called "${name(asker)}": give each router its own hostname`);
+  const secret = account(other, name(asker))?.password ?? theirs.chap?.password;
   if (secret === undefined) return refused(`${who(other)} has no password to answer with`);
-  return (mine.peers || {})[claimed] === secret ? null : refused(`it has no matching password for "${claimed}"`);
+  return check(theirs.chap?.hostname ?? name(other), secret);
 }
 
 /** Which copper cable two kinds of device need. */

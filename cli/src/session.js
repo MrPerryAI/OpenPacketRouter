@@ -302,7 +302,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
   const cmdsFor = m => available(table, m, kind(), services(backend.getConfig(s.device)).hardware?.model);
   const ambiguous = (r, words) => '% Ambiguous command at "' + words[r.at] + '" (' + r.options.join(", ") + ')';
   const invalid = (raw, at, reason = "unrecognized word") => {
-    const unsupported = /^(?:no +|show +)?(vtp|spanning-tree +(?:mode +)?mst|ppp +(?:authentication|pap|chap)|qos|mls +qos|policy-map|class-map|service-policy)\b/i.exec(raw.trim());
+    const unsupported = /^(?:no +|show +)?(vtp|spanning-tree +(?:mode +)?mst|qos|mls +qos|policy-map|class-map|service-policy)\b/i.exec(raw.trim());
     if (unsupported) reason = unsupported[1]+" is not supported in this simulator";
     const token = [...raw.matchAll(/\S+/g)][at];
     return " ".repeat(prompt().length + (token?.index ?? raw.length)) + "^\n% Invalid input: " + reason;

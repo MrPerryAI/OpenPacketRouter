@@ -38,8 +38,9 @@ export function wanProblems(n) {
       const key = `dialers.${name}`;
       if (!DIALER_NAME.test(name)) bad(key, "a dialer interface is named like Dialer1");
       if (!isObj(d)) { bad(key, "enter the dialer's settings"); continue; }
-      for (const k of only(d, ["pool", "ppp", "mtu", "chap", "pap"])) bad(`${key}.${k}`, `unknown dialer setting "${k}"`);
+      for (const k of only(d, ["pool", "ppp", "mtu", "chap", "pap", "callin"])) bad(`${key}.${k}`, `unknown dialer setting "${k}"`);
       if (d.pool !== undefined && !(Number.isInteger(d.pool) && d.pool >= 1 && d.pool <= 255)) bad(`${key}.pool`, "a dialer pool is 1 to 255");
+      if (d.callin !== undefined && !["chap", "pap"].includes(d.callin)) bad(`${key}.callin`, "callin is \"chap\" or \"pap\"");
       if (d.ppp !== undefined && typeof d.ppp !== "boolean") bad(`${key}.ppp`, "ppp is true or false");
       if (d.mtu !== undefined && !(Number.isInteger(d.mtu) && d.mtu >= 576 && d.mtu <= 1500)) bad(`${key}.mtu`, "the MTU is 576 to 1500");
       if (d.chap !== undefined && !(isObj(d.chap) && !only(d.chap, ["hostname", "password"]).length && ["hostname", "password"].every(k => d.chap[k] === undefined || word(d.chap[k]))))
@@ -65,11 +66,10 @@ export function wanProblems(n) {
     else for (const [port, c] of Object.entries(n.ppp)) {
       const key = `ppp.${port}`;
       if (!isObj(c)) { bad(key, "enter the authentication settings"); continue; }
-      for (const k of only(c, ["authentication", "chap", "pap", "peers"])) bad(`${key}.${k}`, `unknown setting "${k}"`);
+      for (const k of only(c, ["authentication", "chap", "pap"])) bad(`${key}.${k}`, `unknown setting "${k}"`);
       if (c.authentication !== undefined && !["chap", "pap"].includes(c.authentication)) bad(`${key}.authentication`, "authentication is chap or pap");
       if (c.chap !== undefined && !(isObj(c.chap) && ["hostname", "password"].every(k => c.chap[k] === undefined || word(c.chap[k])))) bad(`${key}.chap`, "CHAP takes a name and a password without spaces");
       if (c.pap !== undefined && !(isObj(c.pap) && word(c.pap.username) && word(c.pap.password))) bad(`${key}.pap`, "PAP takes a name and a password without spaces");
-      if (c.peers !== undefined && !(isObj(c.peers) && Object.entries(c.peers).every(([u, p]) => word(u) && word(p)))) bad(`${key}.peers`, "each account is a name and a password without spaces");
     }
   }
   return out;

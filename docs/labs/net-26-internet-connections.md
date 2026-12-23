@@ -2,7 +2,7 @@
 
 **Course:** NET, Computer Networking task list. **Topic:** Internet connections. **Time:** about 30 minutes.
 
-Get both sites to the provider's server, then compare how fast each connection is.
+Get both sites to the provider's server, then compare how fast each connection is. The line speeds and delays are a simplified model of real lines.
 
 Task list:
 
@@ -64,8 +64,8 @@ node cli/bin/opr-cli.mjs examples/net-26-internet-connections/spec.json DEVICE
    Hint: The provider checks the name and the password.
 3. **Fix the home router.** On the Dialer1 interface of HOME, set the CHAP password from the table. Then run `show pppoe session` again and ping 198.51.100.10 from HOME-PC.
    Hint: interface dialer 1, then ppp chap password.
-4. **Set up the branch.** On BRANCH, make Gi0/1 take its address by DHCP, translate the inside network to that address (NAT overload) and turn the port on.
-   Hint: ip address dhcp; access-list 1 permit 192.168.2.0 0.0.0.255; ip nat inside source list 1 interface g0/1 overload.
+4. **Set up the branch.** On BRANCH, make Gi0/1 take its address by DHCP, translate the inside network to that address (NAT overload: Gi0/0 is the inside, Gi0/1 the outside) and turn the port on.
+   Hint: ip nat inside on g0/0, ip nat outside and ip address dhcp on g0/1; access-list 1 permit 192.168.2.0 0.0.0.255; ip nat inside source list 1 interface g0/1 overload.
 5. **Compare the two connections.** From HOME-PC and then from BR-PC run `speedtest 198.51.100.10`. Write down download, upload and delay for each, and say which you would choose for a branch that sends large files to head office.
    Hint: Upload matters for sending.
 6. **Look at the packet size limit.** From HOME-PC and from BR-PC run `ping 198.51.100.10 size 1472 df-bit`. One works and one does not. Say why PPPoE leaves less room.
@@ -145,7 +145,7 @@ You should see: The same packet fits over the cable line.
 
 ## If a check fails
 
-- If `show pppoe session` says the provider did not answer, check the cables from HOME through the DSL modem, and the modem's lights.
+- On HOME, if `show pppoe session` says the provider did not answer, check the cables from HOME through the DSL modem, and the modem's lights.
 - If the branch port has no address, turn it on with `no shutdown` and wait a few seconds.
 - If a PC reaches its own router but not the server, look at NAT: the inside port, the outside port and the access list.
 

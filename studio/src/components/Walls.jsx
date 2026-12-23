@@ -40,7 +40,12 @@ function Wall({w, i, selected}) {
     const d = {ArrowLeft: [-2, 0], ArrowRight: [2, 0], ArrowUp: [0, -2], ArrowDown: [0, 2]}[e.key];
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (d) changeWall(i, e.shiftKey ? {...w, w: Math.max(1, w.w + d[0]), h: Math.max(1, w.h + d[1])} : {...w, x: w.x + d[0], y: w.y + d[1]});
-    else if (e.key === "Delete" || e.key === "Backspace") removeWall(i);
+    else if (e.key === "Delete" || e.key === "Backspace") {
+      // keep the keyboard on the map: the wall that moved into this place, or the map itself
+      const map = e.currentTarget.ownerSVGElement;
+      removeWall(i);
+      requestAnimationFrame(() => (map.querySelector(`[data-wall="${i}"]`) || map.querySelector("[data-wall]") || map.querySelector(".node"))?.focus());
+    }
     else if (e.key === "Enter" || e.key === " ") selectWall(i);
     else if (e.key === "Escape") selectWall(null);
     else return;
