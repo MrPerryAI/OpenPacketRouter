@@ -81,7 +81,7 @@ test("a computer with incoming traffic blocked still gets an address from DHCP",
   assert.equal(net.node("A").ifaces.eth0.ip, "10.0.0.100");
 });
 
-test("rules edited on a running network act like a freshly started one, and their counts start again", () => {
+test("rules edited on a running network act like a freshly started one, and an edited rule counts from nothing", () => {
   const net = lan({}, wall([], {incoming: "allow"}));
   assert.equal(page(net, "A", B).body, "B");
   for (const rules of [[{action: "block", protocol: "tcp", port: 80}], [{action: "allow", protocol: "tcp", port: 80}], [{action: "block"}]]) {
@@ -92,4 +92,18 @@ test("rules edited on a running network act like a freshly started one, and thei
   }
   applySpec(net, spec());
   assert.equal(page(net, "A", B).body, "B");
+});
+
+test("editing the rule list keeps each rule's packet count", () => {
+  const echo = {action: "block", direction: "in", protocol: "tcp", port: 7}, noPing = {action: "block", protocol: "icmp"};
+  const net = lan({}, wall([echo], {incoming: "allow"}));
+  tcpRequest(net, "A", B, 7, {});
+  const [seen] = hits(net, "B");
+  assert.ok(seen > 0);
+  const edit = rules => { applySpec(net, spec({}, wall(rules, {incoming: "allow"}))); return hits(net, "B"); };
+  assert.deepEqual(edit([echo, noPing]), [seen, 0], "added");
+  assert.deepEqual(edit([noPing, echo]), [0, seen], "moved");
+  assert.deepEqual(edit([{action: "block", protocol: "tcp", port: 7}]), [seen], "removed, and the direction left out");
+  assert.deepEqual(edit([noPing]), [0]);
+  assert.deepEqual(edit([noPing, echo]), [0, 0], "a rule typed again starts from nothing");
 });

@@ -16,14 +16,30 @@ function tidy(object) {
   for (const [key, value] of Object.entries(object)) if (value && typeof value === "object" && !Object.keys(value).length) delete object[key];
 }
 
+const IPV6_NOTE = "Only IPv4 is filtered: IPv6 passes.";
 const wall = ctx => (services(ctx).hostFirewall ||= {enabled: false});
 const balancer = ctx => { const b = services(ctx).balancer; need(b, "Add a web server first: balancer server ADDRESS"); return b; };
-const filter = ctx => (services(ctx).filter ||= {});
+/** The filter's settings, starting it if it is off. Its port must be free. */
+function filter(ctx) {
+  const s = services(ctx), taken = s.tcp?.[8080];
+  need(s.filter || !taken, `TCP port 8080 already has this server's ${taken} service, which the web filter would replace. Turn that off first: no service tcp-${taken} 8080`);
+  return (s.filter ||= {});
+}
+/** A site the filter can block: a name, without a final dot. */
+function siteName(text) {
+  const name = text.toLowerCase().replace(/\.$/, "");
+  need(!/^\d{1,3}(\.\d{1,3}){3}$/.test(name), `The web filter matches site names, not addresses. Block the site's name, or block the address on the computer: firewall block out tcp to ${name}`);
+  need(/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/.test(name), "Enter a site name like games.example.com, without http:// or a path");
+  return name;
+}
 const rulesOf = ctx => services(ctx).hostFirewall?.rules || [];
 const ruleNumber = (ctx, n) => { need(+n >= 1 && +n <= rulesOf(ctx).length, `There is no rule ${n}`); return +n - 1; };
 
 export const WEB_HANDLERS = {
-  "hostwall.enable": (ctx, args, on) => { wall(ctx).enabled = on === "on"; },
+  "hostwall.enable": (ctx, args, on) => {
+    wall(ctx).enabled = on === "on";
+    return on === "on" ? {out: IPV6_NOTE} : undefined;
+  },
   "hostwall.default": (ctx, args, incoming) => { wall(ctx).incoming = incoming; },
   "hostwall.rule": (ctx, [protocol, ...rest], spec) => {
     const [action, direction, hasPort] = spec.split("/");
@@ -47,6 +63,8 @@ export const WEB_HANDLERS = {
   "balancer.add": (ctx, [address]) => {
     const own = Object.values(M.interfaces(ctx.model)).some(i => JSON.stringify(i).includes(`"ip":"${address}"`));
     need(!own, `${address} is this server's own address: add the other web servers`);
+    const taken = services(ctx).tcp?.[80];
+    need(!taken, `TCP port 80 already has this server's ${taken} service, which the load balancer would replace. Turn that off first: no service tcp-${taken} 80`);
     const b = services(ctx).balancer ||= {pool: []};
     need(!b.pool.includes(address), `${address} is already in the pool`);
     b.pool.push(address);
@@ -63,13 +81,13 @@ export const WEB_HANDLERS = {
 
   "webfilter.on": ctx => { filter(ctx); },
   "webfilter.site": (ctx, [site], change) => {
-    const f = filter(ctx), name = site.toLowerCase().replace(/\.$/, "");
+    const name = change === "add" ? siteName(site) : site.toLowerCase().replace(/\.$/, ""), f = filter(ctx);
     if (change === "remove") need(f.sites?.includes(name), `${name} is not on the blocked list`);
     f.sites = [...without(f.sites, name), ...(change === "add" ? [name] : [])];
     tidy(f);
   },
   "webfilter.category": (ctx, [category, site], change) => {
-    const f = filter(ctx), name = site.toLowerCase().replace(/\.$/, ""), list = f.categories?.[category];
+    const name = change === "add" ? siteName(site) : site.toLowerCase().replace(/\.$/, ""), f = filter(ctx), list = f.categories?.[category];
     if (change === "add") (f.categories ||= {})[category] = [...without(list, name), name];
     else {
       need(list?.includes(name), `${name} is not in the ${category} category`);
@@ -95,7 +113,7 @@ export const WEB_HANDLERS = {
     need(start !== end, "The two times must be different");
     Object.assign(filter(ctx), {start, end});
   },
-  "webfilter.no-hours": ctx => { const f = filter(ctx); delete f.start; delete f.end; },
+  "webfilter.no-hours": ctx => { need(services(ctx).filter, "The web filter is not on"); const f = filter(ctx); delete f.start; delete f.end; },
   "webfilter.clear": ctx => { need(services(ctx).filter, "The web filter is not on"); delete services(ctx).filter; },
 };
 
@@ -113,7 +131,7 @@ export const WEB_SHOWS = {
     const rules = (config.rules || []).map((r, i) => ({number: i + 1, ...r, packets: hits[i] || 0}));
     const json = {enabled: config.enabled, incoming: config.incoming || "allow", rules};
     const text = [`Firewall: ${config.enabled ? "on" : "off"}`, `Incoming traffic that no rule matches: ${json.incoming === "block" ? "blocked" : "allowed"}`,
-      "Replies to this computer's own traffic are always allowed.",
+      "Replies to this computer's own traffic are always allowed.", IPV6_NOTE,
       rules.length ? table(["Rule", "Action", "Direction", "Protocol", "Port", "Other computer", "Packets"],
         rules.map(r => [r.number, r.action, r.direction || "in", r.protocol || "any", r.port || "any", r.remote || "any", r.packets])) : "No rules."];
     return {json, text: text.join("\n")};
@@ -128,11 +146,11 @@ export const WEB_SHOWS = {
     const live = ctx.state().balancer || [];
     const servers = config.pool.map(address => {
       const m = live.find(x => x.address === address);
-      return {address, state: m?.healthy === true ? "up" : m?.healthy === false ? "down" : "not checked yet", active: m?.active || 0, served: m?.total || 0};
+      return {address, state: m?.healthy === true ? "up" : m?.healthy === false ? "down" : "not checked yet", seen: m?.seen || "-", active: m?.active || 0, served: m?.total || 0};
     });
     const json = {method: config.method === "least" ? "least-connections" : "round-robin", sticky: !!config.sticky, servers};
     const text = [`Method: ${config.method === "least" ? "least connections" : "round robin"}${config.sticky ? ", each client stays on one server" : ""}`,
-      table(["Web server", "State", "In progress", "Served"], servers.map(s => [s.address, s.state, s.active, s.served]))];
+      table(["Web server", "State", "In progress", "Served", "Last test"], servers.map(s => [s.address, s.state, s.active, s.served, s.seen]))];
     return {json, text: text.join("\n")};
   },
   "show.webfilter": ctx => {

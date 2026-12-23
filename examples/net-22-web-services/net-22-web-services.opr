@@ -180,22 +180,24 @@
         "hint": "On GREEN: service tcp-echo 7"
       },
       {
-        "type": "config",
+        "type": "connect",
         "task": 5,
-        "device": "GREEN",
-        "line": "firewall block in tcp port 7",
-        "exact": true,
-        "text": "GREEN has a rule against the echo service",
-        "hint": "On GREEN: firewall block in tcp port 7"
+        "from": "PC1",
+        "to": "10.22.0.4",
+        "port": 7,
+        "reach": false,
+        "text": "PC1 cannot reach GREEN's echo service",
+        "hint": "On GREEN, block incoming TCP port 7 for every computer, with no rule above it that lets it in, and turn the firewall on."
       },
       {
-        "type": "config",
+        "type": "connect",
         "task": 5,
-        "device": "GREEN",
-        "line": "firewall on",
-        "exact": true,
-        "text": "GREEN's firewall is on",
-        "hint": "On GREEN: firewall on"
+        "from": "FRONT",
+        "to": "10.22.0.4",
+        "port": 7,
+        "reach": false,
+        "text": "FRONT cannot reach GREEN's echo service",
+        "hint": "On GREEN, block incoming TCP port 7 for every computer, with no rule above it that lets it in, and turn the firewall on."
       },
       {
         "type": "connect",

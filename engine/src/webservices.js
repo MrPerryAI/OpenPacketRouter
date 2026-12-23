@@ -1,7 +1,8 @@
 // The web services a server can put in front of others, both built on the simulator's own TCP (tcp.js):
 //   - a load balancer (services.balancer: {pool: [address], method: "round" | "least", sticky}) on TCP 80. The server's own address is
 //     the address clients use. It answers each client on one connection and fetches the page from a web server in the pool on a second.
-//     Every HEALTH_SECONDS it fetches / from each of them: one that does not answer 200 gets no clients until it does again.
+//     Every HEALTH_SECONDS it fetches / from each of them: one that does not answer gets no clients until it does
+//     again. Any answer counts, an error page too.
 //   - a web filter (services.filter: {sites, categories, blocked, start, end}), a web proxy on TCP 8080 that refuses listed sites.
 // It is a service of a server, not a device of its own, because it needs only what a server already has: an address, a TCP stack
 // and the Services tab. Plain HTTP only (HTTPS is not simulated). A teaching model, not compared with a real product.
@@ -51,7 +52,7 @@ function fetchPage(node, address, port, path, host, via, timeout, done) {
 export class Balancer {
   constructor(node) {
     this.node = node;
-    this.known = new Map();     // address -> {address, healthy: null (not checked yet) | true | false, active, total}
+    this.known = new Map();     // address -> {address, healthy: null (not checked yet) | true | false, seen (what the last test got), active, total}
     this.clients = new Map();   // client address -> server address (sticky clients)
     this.next = 0;              // where the rotation stands in the pool
     this.settings = JSON.stringify(node.services.balancer);
@@ -70,14 +71,18 @@ export class Balancer {
   check() {
     if (this.retired) return;
     for (const member of this.members()) {
-      fetchPage(this.node, member.address, 80, "/", member.address, `1.0 ${this.node.name}`, HEALTH_TIMEOUT, r => this.mark(member, r.status === 200));
+      fetchPage(this.node, member.address, 80, "/", member.address, `1.0 ${this.node.name}`, HEALTH_TIMEOUT, r => this.mark(member, r));
     }
     this.node.net._after(HEALTH_SECONDS, () => this.check(), true);
   }
-  mark(member, healthy) {
-    if (this.retired || member.healthy === healthy) return;
+  /** Note what a request to a server got: up with any answer, down with none. */
+  mark(member, result) {
+    if (this.retired) return;
+    const healthy = !!result.status;
+    member.seen = healthy ? `answered ${result.status}` : /refused/.test(result.error) ? "refused the connection" : "no answer";
+    if (member.healthy === healthy) return;
     member.healthy = healthy;
-    this.node.log("balancer", `${member.address} is ${healthy ? "up" : "down"}`);
+    this.node.log("balancer", `${member.address} is ${healthy ? "up" : "down"}: ${member.seen}`);
   }
   /** The server for a new request, or null. A server not checked yet counts as usable. */
   choose(client, tried) {
@@ -101,7 +106,7 @@ export class Balancer {
       member.active++;
       fetchPage(this.node, member.address, 80, path, host, via, FORWARD_TIMEOUT, result => {
         member.active--;
-        if (!result.status) { this.mark(member, false); return attempt(); }   // it did not answer: try another
+        if (!result.status) { this.mark(member, result); return attempt(); }   // it did not answer: try another
         member.total++;
         reply(conn, result.status, result.body);
       });

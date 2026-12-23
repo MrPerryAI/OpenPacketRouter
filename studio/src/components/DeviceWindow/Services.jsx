@@ -297,8 +297,8 @@ export default function Services({n}) {
       {section === "Mail" && <Accounts service="mail" config={sv.mail} run={run}/>}
       {section === "RADIUS" && <AaaService key="radius" node={n} type="radius"/>}
       {section === "TACACS+" && <AaaService key="tacacs" node={n} type="tacacs"/>}
-      {section === "Load balancer" && <LoadBalancer n={n} run={run}/>}
-      {section === "Web filter" && <WebFilter n={n} run={run}/>}
+      {section === "Load balancer" && <LoadBalancer n={n} run={run} clear={() => setError("")}/>}
+      {section === "Web filter" && <WebFilter n={n} run={run} clear={() => setError("")}/>}
       {section === "Time and logs" && <Clock n={n} sv={sv} run={run}/>}
       {error && <pre role="alert">{error}</pre>}</div></div>
     <CommandLog log={log}/></>;

@@ -227,3 +227,22 @@ test("wrong settings are refused with a plain reason at the setting", () => {
 test("a key the simulator has never read, such as https, still opens", () => {
   assert.equal(validateSpec({version: 1, nodes: [{kind: "server", name: "S", ifaces: {eth0: "10.0.0.1/24"}, services: {https: true}}], links: []}).ok, true);
 });
+
+test("a web server that answers with an error is up, and only one that does not answer is down", () => {
+  const net = start({blue: {http: {"/other": "x"}}});
+  wait(net, 6);
+  const [blue] = net.node("FRONT").balancer.members();
+  assert.equal(blue.healthy, true);
+  assert.equal(blue.seen, "answered 404");
+  assert.equal(get(net).status, 404, "its answer goes to the client");
+  const off = start({blue: {tcp: {}}});
+  wait(off, 6);
+  const [gone, green] = off.node("FRONT").balancer.members();
+  assert.deepEqual([gone.healthy, gone.seen, green.seen], [false, "refused the connection", "answered 200"]);
+});
+
+test("a project cannot give a balancer or filter a port that the server already uses", () => {
+  const problems = change => { const s = spec({filter: {}}); change(s.nodes); return JSON.stringify(validateSpec(s).errors || []); };
+  assert.match(problems(nodes => { nodes[1].services.tcp = {80: "http"}; }), /port 80 /);
+  assert.match(problems(nodes => { nodes[4].services.tcp = {8080: "echo"}; }), /port 8080 /);
+});

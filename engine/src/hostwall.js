@@ -30,7 +30,10 @@ export function hostFirewallPasses(node, p, direction) {
     const rules = config.rules || [];
     const index = rules.findIndex(r => (r.direction ?? "in") === direction && (!r.protocol || r.protocol === p.proto) &&
       (!r.port || r.port === segment.dport) && (!r.remote || r.remote === remote));
-    if (index >= 0) (node.wallHits ||= new Map()).set(index, (node.wallHits.get(index) || 0) + 1);
+    if (index >= 0) {
+      const counted = ruleKey(rules[index]);
+      (node.wallHits ||= new Map()).set(counted, (node.wallHits.get(counted) || 0) + 1);
+    }
     if ((rules[index]?.action ?? (out ? "allow" : config.incoming)) === "block") {
       node.log("drop", `firewall: ${p.proto.toUpperCase()} ${p.src} → ${p.dst}${segment.dport ? ` port ${segment.dport}` : ""} blocked by ${index >= 0 ? `rule ${index + 1}` : "the default for incoming traffic"}`);
       return false;
@@ -42,5 +45,17 @@ export function hostFirewallPasses(node, p, direction) {
 
 const flowKey = (proto, remote, localPort, remotePort, id) => [proto, remote, localPort, remotePort, id].join("|");
 
-/** Packets matched by each rule, in rule order. */
-export const hostFirewallHits = node => (node.services?.hostFirewall?.rules || []).map((_, i) => node.wallHits?.get(i) || 0);
+// Counts are kept by what a rule says, so they stay with it when other rules are added, removed or moved.
+const ruleKey = r => JSON.stringify([r.action, r.direction ?? "in", r.protocol, r.port, r.remote]);
+
+/** Packets matched by each rule, in rule order. A rule written twice never reaches its second copy, so that one shows 0. */
+export function hostFirewallHits(node) {
+  const keys = (node.services?.hostFirewall?.rules || []).map(ruleKey);
+  return keys.map((key, i) => keys.indexOf(key) === i ? node.wallHits?.get(key) || 0 : 0);
+}
+
+/** Forget the counts of rules that are gone, so a rule typed again starts from nothing. */
+export function pruneHostFirewallHits(node) {
+  const keys = new Set((node.services?.hostFirewall?.rules || []).map(ruleKey));
+  for (const key of node.wallHits?.keys() || []) if (!keys.has(key)) node.wallHits.delete(key);
+}

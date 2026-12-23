@@ -50,7 +50,7 @@ test("the firewall commands add, order and remove rules, and count packets", () 
   assert.deepEqual(backend.spec().nodes.find(n => n.name === "GREEN").services.hostFirewall, {enabled: true, incoming: "block",
     rules: [{action: "block", direction: "in", protocol: "tcp", port: 7}, {action: "block", direction: "out", protocol: "icmp", remote: "10.0.0.1"}]});
   // at the prompt, without entering configuration mode
-  assert.equal(createSession(backend, "PC").exec("firewall on").output, "");
+  assert.equal(createSession(backend, "PC").exec("firewall on").output, "Only IPv4 is filtered: IPv6 passes.");
   assert.match(createSession(backend, "PC").exec("firewall").output, /Firewall: on/);
   run("GREEN", "no firewall");
   assert.equal(ask("GREEN", "show firewall"), "Firewall: off");
@@ -122,4 +122,46 @@ test("practice checks open pages, and tell a blocked page from a broken one", as
   assert.deepEqual(results.map(r => r.status), ["done", "done", "no", "no", "no", "no", "done"], JSON.stringify(results, null, 1));
   assert.match(results[2].seen, /web filter blocks/);
   assert.match(results[3].seen, /is not blocked/);
+});
+
+test("turning the firewall on and showing it say that IPv6 is not filtered", () => {
+  const {ask, run} = lab();
+  assert.match(run("GREEN", "firewall on"), /IPv6 passes/);
+  assert.match(ask("GREEN", "show firewall"), /IPv6 passes/);
+});
+
+test("a balancer or filter and another service cannot take the same port", () => {
+  const {ask} = lab();
+  const typed = (device, line) => { ask(device, "configure terminal"); const out = ask(device, line); ask(device, "end"); return out; };
+  assert.match(typed("FRONT", "service tcp-http 80"), /^% .*load balancer.*no balancer/m);
+  assert.match(typed("BLUE", "balancer server 10.0.0.4"), /^% .*port 80.*no service tcp-http 80/m);
+  assert.doesNotMatch(typed("PROXY", "service tcp-echo 8080"), /^%/m);
+  assert.match(typed("PROXY", "webfilter on"), /^% .*port 8080.*no service tcp-echo 8080/m);
+  typed("PROXY", "no service tcp-echo 8080");
+  assert.doesNotMatch(typed("PROXY", "webfilter block example.org"), /^%/m);
+  assert.match(typed("PROXY", "service tcp-http 8080"), /^% .*web filter.*no webfilter/m);
+});
+
+test("blocking an address says what to do instead", () => {
+  const {ask} = lab();
+  ask("PROXY", "configure terminal");
+  for (const line of ["webfilter block 10.0.0.3", "webfilter category games 10.0.0.3"])
+    assert.match(ask("PROXY", line), /^% The web filter matches site names, not addresses\..*firewall block out tcp to 10\.0\.0\.3/m, line);
+  assert.match(ask("PROXY", "webfilter block http://example.org/"), /^% Enter a site name like games\.example\.com/m);
+});
+
+test("lab net-22 is not done while port 7 on GREEN can be reached", async () => {
+  const {loadDefs, freshBackend, applyConfig} = await import("../../tools/ccna-labs/lib.mjs");
+  const {runPracticeChecks} = await import("../src/checks.js");
+  const def = (await loadDefs()).find(d => d.id === "net-22-web-services");
+  const open = (extra = "") => {
+    const backend = freshBackend(def);
+    applyConfig(def.answer, backend);
+    if (extra) applyConfig({GREEN: extra}, backend);
+    return runPracticeChecks(backend.exportSpec()).filter(r => r.status !== "done").map(r => r.text);
+  };
+  assert.deepEqual(open(), []);
+  assert.deepEqual(open("firewall allow in any\nfirewall move 2 to 1"), ["PC1 cannot reach GREEN's echo service", "FRONT cannot reach GREEN's echo service"]);
+  assert.deepEqual(open("no firewall rule 1\nfirewall block in tcp port 7 from 10.22.0.1"), ["FRONT cannot reach GREEN's echo service"]);
+  assert.deepEqual(open("no firewall rule 1\nfirewall block in any port 7"), [], "another way to write the rule");
 });

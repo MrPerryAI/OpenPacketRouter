@@ -16,6 +16,7 @@ import {Network, IpNode, l3Units} from "./network.js";
 import {inSubnet, parseCidr} from "./addr.js";
 import {isTunnelName} from "./gre.js";
 import {syncBalancer} from "./webservices.js";
+import {pruneHostFirewallHits} from "./hostwall.js";
 import {reshape, retune} from "./liveshape.js";
 
 const canon = v => Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canon(v[k])])) : v;
@@ -101,8 +102,8 @@ function patchSettings(device, plan, was, now) {
     preserveFiles(ip, target);
     for (const key of ["ftpFiles", "mailboxes"]) ip[key] = target[key];
     if (!same(was.services?.ntp, now.services?.ntp)) ip._ntpd = null;
-    if (!same(was.services?.hostFirewall?.rules, now.services?.hostFirewall?.rules)) delete ip.wallHits;   // the counts belong to the rules
     ip.services = target.services;
+    pruneHostFirewallHits(ip);
     syncBalancer(ip);
     ip._dhcpd = ip._dhcpRelay = null;   // built from the old settings; leases and bindings are kept on the device
   }

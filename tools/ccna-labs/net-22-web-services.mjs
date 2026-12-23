@@ -32,8 +32,7 @@ const practice = [
   inConfig(4, "PC1", "proxy 10.22.0.5", "PC1 uses the web proxy", "On PC1: proxy 10.22.0.5"),
   web(4, "play.example.com", blocked, "The games site is blocked", "Block play.example.com on PROXY. PROXY needs a DNS server to find the other sites."),
   inConfig(5, "GREEN", "service tcp-echo 7", "GREEN runs the test echo service", "On GREEN: service tcp-echo 7"),
-  inConfig(5, "GREEN", "firewall block in tcp port 7", "GREEN has a rule against the echo service", "On GREEN: firewall block in tcp port 7"),
-  inConfig(5, "GREEN", "firewall on", "GREEN's firewall is on", "On GREEN: firewall on"),
+  ...["PC1", "FRONT"].map(from => ({type: "connect", task: 5, from, to: "10.22.0.4", port: 7, reach: false, text: `${from} cannot reach GREEN's echo service`, hint: "On GREEN, block incoming TCP port 7 for every computer, with no rule above it that lets it in, and turn the firewall on."})),
   {type: "connect", task: 5, from: "PC1", to: "10.22.0.4", port: 80, text: "GREEN still serves web pages", hint: "Block only port 7."},
 ];
 

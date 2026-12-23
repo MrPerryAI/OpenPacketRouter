@@ -132,6 +132,7 @@ export const TYPES = {
   "acl-number": {hint: "<1-199>", help: "Numbered access list", test: s => /^(?:[1-9]\d?|1\d\d)$/.test(s)},
   "acl-name": {hint: "NAME|NUMBER", help: "Access list name or number", test: s => TYPES.word.test(s) || TYPES["acl-number"].test(s)},
   "zone-name": {hint: "ZONE", help: "Zone name: lower-case letters, digits and -, starting with a letter", test: s => /^[a-z][a-z0-9-]{0,31}$/i.test(s), normalize: s => s.toLowerCase()},
+  "site-name": {hint: "SITE", help: "Site name, like games.example.com", test: s => /^[\w.:\/-]+$/.test(s)},   // the command says what is wrong with it
   "word": {hint: "WORD", help: "Name", test: s => /^[A-Za-z][\w.-]*$/.test(s)},
   "acl-name": {hint: "ACL", help: "Access list name or number", test: s => /^[a-z0-9][\w.-]*$/i.test(s)},
   "credential": {hint: "WORD", help: "One printable word", allowKeywordAtEnd: true, test: s => /^[!-~]{1,128}$/.test(s)},

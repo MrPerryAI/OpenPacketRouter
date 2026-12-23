@@ -104,9 +104,9 @@ You should see: With BLUE's cable out, the balancer has marked it down.
 
 ```text
 Method: round robin
-Web server  State  In progress  Served
-10.22.0.3   down   0            1
-10.22.0.4   up     0            1
+Web server  State  In progress  Served  Last test
+10.22.0.3   down   0            1       no answer
+10.22.0.4   up     0            1       answered 200
 ```
 
 ```console
@@ -143,9 +143,9 @@ You should see: With the cable back, BLUE is up again. The switch needs about ha
 
 ```text
 Method: round robin
-Web server  State  In progress  Served
-10.22.0.3   up     0            1
-10.22.0.4   up     0            3
+Web server  State  In progress  Served  Last test
+10.22.0.3   up     0            1       answered 200
+10.22.0.4   up     0            3       answered 200
 ```
 
 ```console
@@ -217,6 +217,7 @@ You should see: The rule has counted the packets it dropped.
 Firewall: on
 Incoming traffic that no rule matches: allowed
 Replies to this computer's own traffic are always allowed.
+Only IPv4 is filtered: IPv6 passes.
 Rule  Action  Direction  Protocol  Port  Other computer  Packets
 1     block   in         tcp       7     any             3
 ```

@@ -1745,13 +1745,13 @@ IPsec site-to-site VPNs on routers: IKE version 1 or 2 with pre-shared keys, tra
 
 ### Web
 
-A PC or server has its own firewall (firewall on, then ordered allow and block rules; replies to its own traffic always come back). A server can share web requests among several web servers (balancer), or be a web proxy that blocks sites (webfilter). proxy sends a computer's web requests through such a server. Web pages here are plain HTTP: HTTPS is not simulated. The same commands work at a PC's command prompt.
+A PC or server has its own firewall (firewall on, then ordered allow and block rules; replies to its own traffic always come back). Only IPv4 is filtered: IPv6 passes. A server can share web requests among several web servers (balancer), or be a web proxy that blocks sites (webfilter). proxy sends a computer's web requests through such a server. Web pages here are plain HTTP: HTTPS is not simulated. The same commands work at a PC's command prompt.
 
 | Command | Mode | Devices | What it does |
 |---|---|---|---|
 | `firewall` | user, privileged, config | hosts, servers | This computer's own firewall |
 | `show firewall` | user, privileged | hosts, servers | Show information. With `firewall`: This computer's firewall and its rule counts. |
-| `firewall on` | user, privileged, config | hosts, servers | This computer's own firewall. With `on`: Turn the firewall on. |
+| `firewall on` | user, privileged, config | hosts, servers | This computer's own firewall. With `on`: Turn the firewall on (it filters IPv4 only; IPv6 passes). |
 | `firewall off` | user, privileged, config | hosts, servers | This computer's own firewall. With `off`: Turn the firewall off and keep its rules. |
 | `firewall default allow` | user, privileged, config | hosts, servers | This computer's own firewall. With `default`: What happens to incoming traffic that no rule matches; `allow`: Let it in. |
 | `firewall default block` | user, privileged, config | hosts, servers | This computer's own firewall. With `default`: What happens to incoming traffic that no rule matches; `block`: Drop it. |

@@ -60,6 +60,9 @@ export function serviceProblems(n) {
     const message = services[key] === undefined ? null : check(n, services[key]);
     if (message) out.push([key, message]);
   }
+  const tcp = isObj(services.tcp) ? services.tcp : {};
+  for (const [key, port, label] of [["balancer", 80, "load balancer"], ["filter", 8080, "web filter"]])
+    if (services[key] !== undefined && tcp[port] !== undefined) out.push([key, `the ${label} needs TCP port ${port} to itself: remove the "tcp" service on it`]);
   if (services.webProxy !== undefined && !(["host", "server"].includes(n.kind) && address(services.webProxy)))
     out.push(["webProxy", "the web proxy must be an IPv4 address, on a PC or server"]);
   return out;
