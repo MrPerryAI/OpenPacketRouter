@@ -103,7 +103,8 @@ export default function FrontPanel({node, ports, selected, onSelect}) {
   const L = layoutPanel(node, ports), model = MODELS[node.model];
   const [ix, iy, iw, ih] = L.inset, H = L.H, two = L.two;
   const phone = !!model.phone;   // an IP phone: two ports, the first toward the switch and the second for a PC
-  const title = phone ? "IP phone" : node.model.length > 4 ? node.model.slice(0, 1) + node.model.slice(1).toLowerCase() : node.model;
+  const last = model.iot ? model.title.split(" ").pop() : "";   // a small device: what it is, short enough for the face ("Lamp", "Sensor")
+  const title = phone ? "IP phone" : last ? last[0].toUpperCase() + last.slice(1) : node.model.length > 4 ? node.model.slice(0, 1) + node.model.slice(1).toLowerCase() : node.model;
   return <div className="fp-scroll"><div className="fp-wrap" style={{maxWidth: Math.round(L.W * 1.7), minWidth: L.W}}>   {/* minWidth: one SVG unit is at least one CSS px, so a 24-unit port is at least 24 px (the strip scrolls on a phone) */}
     <svg className={`fp fp-${L.kind}`} viewBox={`0 0 ${L.W} ${H + 8}`} role="group" aria-label={`${node.name} front panel: ${model.title}`}>
       <ellipse className="fp-shadow" cx={L.W / 2} cy={H + 5} rx={L.W / 2 - 8} ry={3} />
@@ -126,8 +127,8 @@ export default function FrontPanel({node, ports, selected, onSelect}) {
       {L.divider && L.divider.map((d, k) => <path key={k} className="divider" d={`M${d} ${iy + 4}v${ih - 8}`} />)}
       {L.wan && <text className="zone" x={L.wan[0] + 2} y={iy + ih - 5}>WAN</text>}
       {L.upBox && <><rect className="inset" x={L.upBox[0]} y={iy} width={L.upBox[2]} height={ih} rx={2.5} /></>}
-      {L.nic && <><text className="badge-title" x={20} y={42}>{title}</text><text className="badge-sub" x={20} y={56}>{phone ? "Fa0 switch, Fa1 PC" : "network card"}</text>
-        <text className="badge-sub dim" x={20} y={68}>{ports[0] ? (ports[0].speed === 1000 ? "1 Gbit/s" : "100 Mbit/s") : ""}</text></>}
+      {L.nic && <><text className="badge-title" x={20} y={42}>{title}</text><text className="badge-sub" x={20} y={56}>{phone ? "Fa0 switch, Fa1 PC" : model.iot && node.wifi !== undefined ? "wireless radio" : "network card"}</text>
+        <text className="badge-sub dim" x={20} y={68}>{ports[0] && !(model.iot && node.wifi !== undefined) ? (ports[0].speed === 1000 ? "1 Gbit/s" : "100 Mbit/s") : ""}</text></>}
       {L.console && <g className="console-port"><rect className="console-body" x={L.console[0]} y={L.console[1] + 2} width={26} height={17} rx={2} />
         <path className="sock" d={`M${L.console[0] + 4} ${L.console[1] + 6}h18v9h-18z`} /><text className="num" x={L.console[0] + 13} y={L.console[1] + 32}>CONSOLE</text></g>}
       {L.vents && <g className="vents-dark">{[0, 1, 2, 3].map(k => <path key={k} d={`M${L.vents[0] + 34} ${L.vents[1] + 8 + k * 5}h26`} />)}</g>}

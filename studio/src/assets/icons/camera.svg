@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Camera">
+  <g stroke="var(--opr-line, #1f4e5a)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="8" y="14" width="44" height="24" rx="5" fill="var(--opr-body, #f3efe6)"/>
+    <rect x="48" y="18" width="10" height="16" rx="3" fill="var(--opr-face, #57858a)"/>
+    <circle cx="38" cy="26" r="8" fill="var(--opr-screen, #94c9c6)"/>
+    <circle cx="38" cy="26" r="3" fill="var(--opr-face, #57858a)"/>
+    <path d="M22 38l-4 12M8 54h24v-4H8z" fill="var(--opr-face, #57858a)"/>
+    <circle class="led" cx="16" cy="22" r="2" stroke-width="1" fill="var(--opr-up, #86d65d)"/>
+  </g>
+</svg>

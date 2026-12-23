@@ -936,3 +936,9 @@ html { scroll-padding-bottom: 7.5rem; }   /* a focused control is never hidden b
 .capture-filters label { display: inline-flex; align-items: center; gap: 4px; }
 .capture-filters input { width: 12rem; font: inherit; padding: 3px 6px; border: 1px solid var(--opr-line); border-radius: 6px; background: var(--opr-body); color: inherit; }
 .capture-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 6px 0 0; }
+
+/* The Device tab of the lamp, lock, sensors, camera, PLC and operator panel. */
+.iot-device > button { padding: 7px 14px; }
+.iot-device .iot-state { font-size: 18px; font-weight: 600; margin: 0 0 8px; }
+.iot-device .iot-points { border: 0; padding: 0; margin: 8px 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.iot-device h3 { margin-top: 18px; }

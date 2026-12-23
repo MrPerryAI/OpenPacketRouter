@@ -32,6 +32,8 @@ import {Channel, LACP_MAC} from "./lacp.js";
 import {dhcpPort67, startDhcpClients, dhcpClientFrame, dhcpLinkChange} from "./dhcp.js";
 import {hostFirewallPasses} from "./hostwall.js";
 import {Balancer} from "./webservices.js";
+import {Broker} from "./mqtt.js";
+import {Thing, isThing} from "./things.js";
 import {tcpInput, tcpIcmpError} from "./tcp.js";
 import {TFTP_PORT, tftpEnabled, tftpServerRequest} from "./tftp.js";
 import {BROADCAST_MAC, ipToInt, intToIp, parseCidr, inSubnet, macFor} from "./addr.js";
@@ -502,6 +504,7 @@ export class IpNode extends Device {
     this.arp = new Map();              // ip -> {mac, iface}
     this.pending = new Map();          // next-hop ip -> {iface, frames: [ip packets], tries}
     this.balancer = services.balancer ? new Balancer(this) : null;   // load balancer (webservices.js)
+    this.broker = services.mqtt ? new Broker(this) : null;   // MQTT broker (mqtt.js)
     this.nextPort = 33000;
     this.udpHandlers = new Map();
     this.tftpTransfers = new Map();
@@ -524,7 +527,7 @@ export class IpNode extends Device {
     this.ripng = ripng && this.v6 ? new RipNg(this, ripng) : null;   // RIPng (ripng.js)
     this.ospf6 = ospf6 && this.v6 ? new Ospf6(this, ospf6) : null;   // OSPFv3 (ospf6.js)
   }
-  start() { if (this.tunnels) this.tunnels.start(); this.supplicant?.start(); if (this.net.autoDhcp) startDhcpClients(this); if (this.ospf) this.ospf.start(); if (this.bgp) this.bgp.start(); if (this.eigrp) this.eigrp.start(); if (this.rip) this.rip.start(); if (this.ripng) this.ripng.start(); if (this.ospf6) this.ospf6.start(); if (this.lldp) this.lldp.start(); if (this.cdp) this.cdp.start(); if (this.vrrp) this.vrrp.start(); if (this.hsrp) this.hsrp.start(); if (this.v6) this.v6.start(); this.balancer?.start(); startNetmgmtApps(this); }
+  start() { if (this.tunnels) this.tunnels.start(); this.supplicant?.start(); if (this.net.autoDhcp) startDhcpClients(this); if (this.ospf) this.ospf.start(); if (this.bgp) this.bgp.start(); if (this.eigrp) this.eigrp.start(); if (this.rip) this.rip.start(); if (this.ripng) this.ripng.start(); if (this.ospf6) this.ospf6.start(); if (this.lldp) this.lldp.start(); if (this.cdp) this.cdp.start(); if (this.vrrp) this.vrrp.start(); if (this.hsrp) this.hsrp.start(); if (this.v6) this.v6.start(); this.balancer?.start(); this.broker?.start(); this.thing?.start(); startNetmgmtApps(this); }
   linkChange(ifname, up) {
     this.supplicant?.linkChange(ifname, up);
     // A configured static route stays configured: it is out of the table while its next hop is unreachable (activeStatic) and
@@ -1111,6 +1114,7 @@ export class Network {
     }
     setDeviceClock(next.l3 || next, config.management?.clock);
     next.unpowered = old.unpowered;
+    next.thing?.keep(old.thing, true);   // what a lock or PLC keeps through a restart (things.js)
     this.nodes = new Map([...this.nodes].map(([key, node]) => node === old ? [next.name, next] : [key, node]));
     this.aliases ||= new Map();
     for (const [alias, node] of this.aliases) if (node === old) this.aliases.set(alias, next);
@@ -1159,6 +1163,7 @@ export class Network {
       const device = ({switch: () => net.addSwitch(n.name, opts), router: () => net.addRouter(n.name, opts), hub: () => net.addHub(n.name, opts), host: () => n.model === PHONE_MODEL ? net.addPhone(n.name, {...opts, mac: n.mac, hostname: n.hostname ?? n.name, cdp: n.cdp}) : net.addHost(n.name, opts), server: () => net.addServer(n.name, opts)})[n.kind]();
       attachManagement(device.l3 || device, n.management, n.acl);
       if (n.telephony) device.telephony = new CallManager(device, n.telephony);   // telephony.js
+      if (isThing(n)) device.thing = new Thing(device, n.model, n.iot, n.name);   // things.js
       if (n.supplicant) device.supplicant = new Supplicant(device, n.supplicant);
     }
     const specNode = new Map(spec.nodes.map(n => [n.name, n]));

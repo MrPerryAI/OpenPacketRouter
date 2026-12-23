@@ -1965,6 +1965,51 @@ Network monitoring: SNMP version 2c with traps, NetFlow version 9, a server that
 | `snmpwalk -v 2c -c NAME ADDRESS OID` | user, privileged | hosts, servers | Read every value under a name over SNMP. With `-v`: SNMP version; `2c`: Version 2c; `-c`: Community name |
 | `snmpwalk -v 2c -c NAME ADDRESS` | user, privileged | hosts, servers | Read every value under a name over SNMP. With `-v`: SNMP version; `2c`: Version 2c; `-c`: Community name. |
 
+### Iot
+
+Small devices and their protocols. A server or router can be an MQTT broker with rules; a lamp, lock, sensor or camera reports to it; a PLC answers Modbus TCP, which has no login. A PC has mosquitto_pub, mosquitto_sub and modbus.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `mqtt broker` | config | routers, servers | MQTT broker. With `broker`: Run a broker on TCP port 1883. |
+| `no mqtt broker` | config | routers, servers | Remove a setting. With `mqtt`: MQTT broker; `broker`: Stop the broker and forget its users and rules. |
+| `mqtt user NAME PASSWORD` | config | routers, servers | MQTT broker. With `user`: Let in only the clients that sign in. |
+| `no mqtt user NAME` | config | routers, servers | Remove a setting. With `mqtt`: MQTT broker; `user`: Remove a user. |
+| `mqtt rule TOPIC OPERATOR VALUE send MESSAGE TARGET` | config | routers, servers | MQTT broker. With `rule`: Send a message when another one arrives; `send`: Then send a message. |
+| `no mqtt rule NUMBER` | config | routers, servers | Remove a setting. With `mqtt`: MQTT broker; `rule`: Remove a rule. |
+| `show mqtt` | user, privileged | routers, servers | Show information. With `mqtt`: The broker's clients, topics and rules. |
+| `iot broker ADDRESS` | user, privileged, config | IOT-LAMP, IOT-LOCK, IOT-MOTION, IOT-TEMP, IOT-CAMERA | Settings of this device. With `broker`: The MQTT broker to report to. |
+| `no iot broker` | user, privileged, config | IOT-LAMP, IOT-LOCK, IOT-MOTION, IOT-TEMP, IOT-CAMERA | Remove a setting. With `iot`: Settings of this device; `broker`: Report to no broker. |
+| `iot login NAME PASSWORD` | user, privileged, config | IOT-LAMP, IOT-LOCK, IOT-MOTION, IOT-TEMP, IOT-CAMERA | Settings of this device. With `login`: Sign in to the broker. |
+| `no iot login` | user, privileged, config | IOT-LAMP, IOT-LOCK, IOT-MOTION, IOT-TEMP, IOT-CAMERA | Remove a setting. With `iot`: Settings of this device; `login`: Connect without a user name. |
+| `iot topic TOPIC` | user, privileged, config | IOT-LAMP, IOT-LOCK, IOT-MOTION, IOT-TEMP, IOT-CAMERA | Settings of this device. With `topic`: The start of this device's topics. |
+| `no iot topic` | user, privileged, config | IOT-LAMP, IOT-LOCK, IOT-MOTION, IOT-TEMP, IOT-CAMERA | Remove a setting. With `iot`: Settings of this device; `topic`: Use home/ and the device's name. |
+| `iot plc ADDRESS` | user, privileged, config | IOT-HMI | Settings of this device. With `plc`: The PLC this panel operates. |
+| `no iot plc` | user, privileged, config | IOT-HMI | Remove a setting. With `iot`: Settings of this device; `plc`: Operate no PLC. |
+| `show device` | user, privileged | IOT-LAMP, IOT-LOCK, IOT-MOTION, IOT-TEMP, IOT-CAMERA, IOT-PLC, IOT-HMI | Show information. With `device`: What this device is doing. |
+| `turn on` | user, privileged | IOT-LAMP, IOT-CAMERA | Use the switch on the device. With `on`: Switch on. |
+| `turn off` | user, privileged | IOT-LAMP, IOT-CAMERA | Use the switch on the device. With `off`: Switch off. |
+| `lock` | user, privileged | IOT-LOCK | Turn the knob to lock the door |
+| `unlock` | user, privileged | IOT-LOCK | Turn the knob to unlock the door |
+| `sense motion` | user, privileged | IOT-MOTION | Make something happen around the sensor. With `motion`: Something moves. |
+| `sense temperature DEGREES` | user, privileged | IOT-TEMP | Make something happen around the sensor. With `temperature`: Set the room's temperature. |
+| `sense input NUMBER on` | user, privileged | IOT-PLC | Make something happen around the sensor. With `input`: Change a PLC input; `on`: The signal is present. |
+| `sense input NUMBER off` | user, privileged | IOT-PLC | Make something happen around the sensor. With `input`: Change a PLC input; `off`: The signal is gone. |
+| `write output NUMBER on` | user, privileged | IOT-HMI | Save the configuration. With `output`: An output (coil); `on`: Switch it on. |
+| `write output NUMBER off` | user, privileged | IOT-HMI | Save the configuration. With `output`: An output (coil); `off`: Switch it off. |
+| `write register NUMBER VALUE` | user, privileged | IOT-HMI | Save the configuration. With `register`: A holding register. |
+| `mosquitto_pub OPTIONS` | user, privileged | hosts, servers | Publish one MQTT message |
+| `mosquitto_sub OPTIONS` | user, privileged | hosts, servers | Listen for MQTT messages |
+| `modbus read HOST coils NUMBER` | user, privileged | hosts, servers | Read or write a PLC with Modbus TCP. With `read`: Read values; `coils`: Outputs, on or off. |
+| `modbus read HOST coils NUMBER COUNT` | user, privileged | hosts, servers | Read or write a PLC with Modbus TCP. With `read`: Read values; `coils`: Outputs, on or off |
+| `modbus read HOST inputs NUMBER` | user, privileged | hosts, servers | Read or write a PLC with Modbus TCP. With `read`: Read values; `inputs`: Inputs, on or off. |
+| `modbus read HOST inputs NUMBER COUNT` | user, privileged | hosts, servers | Read or write a PLC with Modbus TCP. With `read`: Read values; `inputs`: Inputs, on or off |
+| `modbus read HOST registers NUMBER` | user, privileged | hosts, servers | Read or write a PLC with Modbus TCP. With `read`: Read values; `registers`: Holding registers, numbers. |
+| `modbus read HOST registers NUMBER COUNT` | user, privileged | hosts, servers | Read or write a PLC with Modbus TCP. With `read`: Read values; `registers`: Holding registers, numbers |
+| `modbus write HOST coil NUMBER on` | user, privileged | hosts, servers | Read or write a PLC with Modbus TCP. With `write`: Write a value; `coil`: An output; `on`: Switch it on. |
+| `modbus write HOST coil NUMBER off` | user, privileged | hosts, servers | Read or write a PLC with Modbus TCP. With `write`: Write a value; `coil`: An output; `off`: Switch it off. |
+| `modbus write HOST register NUMBER VALUES` | user, privileged | hosts, servers | Read or write a PLC with Modbus TCP. With `write`: Write a value; `register`: Holding registers. |
+
 ## Examples
 
 ### Look at a router: addresses, routes, neighbours, `| json`

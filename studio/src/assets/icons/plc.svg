@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="PLC">
+  <g stroke="var(--opr-line, #1f4e5a)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="6" y="12" width="52" height="40" rx="3" fill="var(--opr-body, #f3efe6)"/>
+    <path d="M6 22h52M6 42h52" fill="none"/>
+    <path d="M12 17h2m6 0h2m6 0h2m6 0h2m6 0h2M12 47h2m6 0h2m6 0h2m6 0h2m6 0h2" fill="none" stroke-width="3"/>
+    <rect x="28" y="27" width="24" height="10" rx="1" fill="var(--opr-face, #57858a)"/>
+    <circle class="led" cx="14" cy="32" r="2" stroke-width="1" fill="var(--opr-up, #86d65d)"/>
+    <circle class="led" cx="21" cy="32" r="2" stroke-width="1" fill="var(--opr-up, #86d65d)"/>
+  </g>
+</svg>

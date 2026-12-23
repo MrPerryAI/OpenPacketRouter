@@ -796,12 +796,12 @@ function freeSpot() {
 export const setDeviceModel = (kind, model) => set({models: {...state.models, [kind]: model}});
 
 /** A palette button arms placement: the next click on the map puts the device where it was clicked (Esc cancels). */
-export function armPlace(kind, model = state.models[kind]) { set({tool: "place", placing: {kind, model}, selCable: null, selNote: null, ...reset()}); }
+export function armPlace(kind, model = state.models[kind], wireless = false) { set({tool: "place", placing: {kind, model, wireless}, selCable: null, selNote: null, ...reset()}); }
 /** Put the armed device at the pointer location, or place and focus it at the next free spot. */
 export function placeDevice(at) {
   const p = state.placing; if (!p) return null;
   set({tool: "select", placing: null});
-  const name = addDevice(p.kind, p.model, at);
+  const name = addDevice(p.kind, p.model, at, p.wireless);
   if (name && !at) set({placementFocus: {name}, cableMsg: `${name} placed on the map.`});
   return name;
 }
@@ -815,10 +815,10 @@ export function newBlankProject() {
   });
 }
 
-export function addDevice(kind, model = state.models[kind], at = null) {
+export function addDevice(kind, model = state.models[kind], at = null, wireless = false) {
   const name = ed.freeName(state.spec, kind, model || undefined), oldPos = state.pos;
   set({pos: {...state.pos, [name]: at ? {x: Math.round(at.x), y: Math.round(at.y)} : freeSpot()}});
-  const spec = ed.addNode(state.spec, kind, name, model || undefined);
+  const spec = ed.addNode(state.spec, kind, name, model || undefined, wireless);
   if (kind === "router" || kind === "switch") {
     const index = spec.nodes.length - 1;
     spec.nodes[index] = {...spec.nodes[index], ...factoryNode(spec.nodes[index], spec.links)};

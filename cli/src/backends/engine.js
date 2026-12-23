@@ -104,7 +104,8 @@ function loadServices(m, n) {
     if (sv.dhcpRelay && n.kind !== "switch") relayFromSpec(m, sv.dhcpRelay, Object.keys(n.ifaces || {}));
     if (sv.tcp) out.tcp = {...sv.tcp};
     if (sv.hostFirewall) out.hostFirewall = clone(sv.hostFirewall);
-    for (const key of ["balancer", "filter"]) if (sv[key]) out[key] = clone(sv[key]);
+    for (const key of ["balancer", "filter", "mqtt"]) if (sv[key]) out[key] = clone(sv[key]);
+    if (n.iot) out.iot = clone(n.iot);
     if (sv.webProxy) out.webProxy = sv.webProxy;
     if (sv.http) out.http = {...sv.http};
     if (sv.ntp) out.ntp = sv.ntp;
@@ -363,7 +364,8 @@ function saveServices(m, n, ifs) {
     const relay = relayToSpec(m);
     if (relay) svc.dhcpRelay = relay;
     if (s.tcp) svc.tcp = {...s.tcp};
-    for (const key of ["hostFirewall", "balancer", "filter"]) if (s[key]) svc[key] = clone(s[key]);
+    for (const key of ["hostFirewall", "balancer", "filter", "mqtt"]) if (s[key]) svc[key] = clone(s[key]);
+    if (s.iot) n.iot = clone(s.iot);
     if (s.webProxy) svc.webProxy = s.webProxy;
     if (s.http) svc.http = {...s.http};
     if (s.ntp) svc.ntp = s.ntp;
@@ -425,7 +427,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const old = out.nodes[i], name = M.hostname(m);
   const n = {name: device, kind: old.kind};
   if (name !== device) n.hostname = name;
-  for (const [k, v] of Object.entries(old)) if (!["name", "nativeSubinterfaces", "lldpPorts", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "telephony", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter", "tunnels", "crypto"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "nativeSubinterfaces", "lldpPorts", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "telephony", "iot", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter", "tunnels", "crypto"].includes(k)) n[k] = v;
   if (Object.keys(m[managementKey] || {}).length) n.management = clone(m[managementKey]);
   dot1xToSpec(m, n);
   if (Object.hasOwn(m, startupKey)) n.startupConfig = clone(m[startupKey]);
@@ -664,6 +666,7 @@ export function convergeTime(spec) {
   { const h = (spec.nodes || []).filter(n => n.slaac).length; if (h) t = Math.max(t, h + 2); }   // the hosts ask for a router advertisement 1 s apart and build their address on the answer
   if ((spec.nodes || []).some(n => n.lldp)) t = Math.max(t, 3);   // the first LLDPDU leaves 1 s after start
   if ((spec.nodes || []).some(n => n.model === "IP-PHONE")) t = Math.max(t, 7);
+  if ((spec.nodes || []).some(n => n.iot?.broker || n.iot?.plc)) t = Math.max(t, 12);   // the small devices get an address, then reach their broker or PLC
   if ((spec.nodes || []).some(n => n.telephony)) t = Math.max(t, 10);   // the phones get an address, then register   // a phone hears its voice VLAN 1 s after start, or asks for an address untagged after 5 s (engine/src/phone.js)
   if ((spec.nodes || []).some(n => cdpMod.cdpConfig(n, !!n.model))) t = Math.max(t, 3);   // the first CDP frame leaves 1 s after start
   if ((spec.nodes || []).some(n => n.kind === "switch" && (models.defaultSwitchportMode(n) || Object.values(n.vlans || {}).some(c => c.mode && !c.nonegotiate)))) t = Math.max(t, 6);   // DTP: four frames a second apart settle a negotiation
@@ -807,6 +810,8 @@ export function stateOf(net, device, spec, baseline = new Map()) {
     ...(wlan && !lightweightAp ? {wlan, wlanClients: stations.filter(station => station.ap === n.name && station.state === "associated")} : {}),
     ...(wifi ? {wifi} : {}),
     ...(n.isPhone ? {phone: n.phoneStatus()} : {}),
+    ...(n.thing ? {iot: n.thing.status()} : {}),
+    ...(n.broker ? {mqtt: n.broker.status()} : {}),
     ...(n.telephony ? {telephony: n.telephony.describe()} : {}),
     nameServers: n.nameServers().map(address => ({address, source: address === n.nameServer ? "configured" : "dhcp"})),
     dhcpConflicts: [...(n.dhcpConflicts?.values() || [])], dhcpBindings: dhcpMod.dhcpBindings(n), dhcpPools: dhcpMod.dhcpPoolInfo(n),

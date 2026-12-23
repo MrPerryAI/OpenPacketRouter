@@ -7,6 +7,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- IoT and industrial devices: a smart lamp, door lock, motion sensor, temperature sensor and camera (cabled or Wi-Fi) that speak MQTT to a broker on a server or router, with rules such as "when movement is detected, switch the lamp on"; a PLC with an operator panel over Modbus TCP, which has no sign-in. Each has a **Device** tab. PCs take `mosquitto_pub`, `mosquitto_sub` and `modbus`, and **Check my work** can test a device's state and a topic's last message. MQTT is compared with mosquitto, Modbus with libmodbus and pymodbus. New labs: [an IoT network with a rule](docs/labs/net-24-iot.md) and [protect a PLC](docs/labs/net-25-plant-network.md).
 - Fixed: OSPF, RIP, OSPFv3, RIPng and VRRP now run on a router's 802.1Q subinterfaces (router-on-a-stick), and every protocol follows the cable of the physical port.
 - Power switches. Turn any device off and on in Studio or with `power off` and `power on`. A router or switch starts again from its saved configuration, and Studio warns before unsaved changes are lost. A project opens with everything it held.
 - Password recovery: `break` while a device starts, the configuration register on routers, `flash:config.old` on switches, and the first-start setup question. New lab: [Recover a router whose passwords are lost](docs/labs/net-23-password-recovery.md).

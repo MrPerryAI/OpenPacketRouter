@@ -25,6 +25,7 @@ import {monitorExec, monitorHelp, monitorPrompt} from "./bootloader.js";
 import {management as wire, aaaConfig} from "./engine-modules.js";
 import {TYPES, parseRange} from "./types.js";
 import {models, logbus as logmod} from "./engine-modules.js";
+import {iotTools} from "./iot.js";
 
 /** `interface range fa0/1 - 12` and `interface range g0/1 - 2, fa0/5`: the ranges are typed with spaces, so join everything after "range" into one word. */
 const abbrOf = (w, full, min) => w.length >= min && full.startsWith(w.toLowerCase());
@@ -614,6 +615,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       const lines = [`Route to ${ip}${r.name ? ` (${r.address}, from name server ${r.server})` : ""}:`, ...hops.map(hopLine), endLine(hops)];
       return {out: lines.join("\n"), changed: "actions", json: r};
     },
+    ...iotTools(action => backend.application?.(s.device, action)),
     "tools.nslookup": (values, typed) => {
       const [type, name, server] = typed ? values : [undefined, ...values];
       let r; try { r = backend.run ? backend.run(s.device, {do: "nslookup", name, ...(type ? {type} : {}), ...(server ? {server} : {})}) : null; } catch (e) { return {out: `% ${e.message}`}; }

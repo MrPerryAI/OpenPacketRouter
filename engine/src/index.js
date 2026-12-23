@@ -19,4 +19,7 @@ export {tftpCopy, decodeTftp, describeTftp, TFTP_PORT} from "./tftp.js";
 export {Wireless, BEACON_INTERVAL, CHANNELS, derivePmk, derivePtk, keyMic, prfSha1} from "./wireless.js";
 export {scanAction, parsePorts} from "./scan.js";
 export {Firewall, IDS_DEFAULTS} from "./firewall.js";
+export {DEVICES, POINTS, defaultTopic} from "./things.js";
+export {MQTT_PORT, topicMatches, encode as encodeMqtt, decode as decodeMqtt} from "./mqtt.js";
+export {MODBUS_PORT} from "./modbus.js";
 export {ENCRYPTION, INTEGRITY, GROUPS, transformText, spiText, ikeName, espLength} from "./ipsec.js";

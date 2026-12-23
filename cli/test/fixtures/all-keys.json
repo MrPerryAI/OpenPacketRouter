@@ -3,6 +3,9 @@
  "name": "every node key",
  "about": "Test fixture: every node key at least once, so the CLI round trip covers all of them.",
  "nodes": [
+    {"name": "Lamp1", "kind": "host", "model": "IOT-LAMP", "ifaces": {"FastEthernet0": "10.26.0.21/24"}, "iot": {"broker": "10.26.0.10", "username": "lamp", "password": "bulb42", "topic": "hall/lamp"}},
+    {"name": "Panel1", "kind": "host", "model": "IOT-HMI", "ifaces": {"FastEthernet0": "10.26.0.31/24"}, "iot": {"plc": "10.26.0.30"}},
+    {"name": "Broker1", "kind": "server", "model": "SERVER", "ifaces": {"GigabitEthernet0": "10.26.0.10/24"}, "services": {"mqtt": {"users": {"lamp": "bulb42"}, "rules": [{"topic": "hall/+/state", "is": ">=", "value": "25", "send": "on", "to": "hall/fan/set"}]}}},
     {"name": "AP1", "kind": "host", "model": "AP", "wlan": {"ssid": "Room | 2", "channel": 48, "security": {"wpa2psk": "let me in"}, "hidden": false, "vlan": 10}, "range": 35.5, "pos": [10, -22.5]},
     {"name": "WLC1", "kind": "server", "model": "WLC", "ifaces": {"GigabitEthernet0": "10.25.0.2/24"}, "wlc": {"wlans": {"1": {"ssid": "Staff | 1", "security": {"wpa2psk": "let me in"}, "vlan": 20, "hidden": true, "enabled": false}, "16": {"ssid": "Guest", "security": "open", "hidden": false, "enabled": true}}}},
     {"name": "LAP1", "kind": "host", "model": "LAP", "ifaces": {"Ethernet0": "dhcp"}, "controller": "10.25.0.2", "range": 35, "pos": [0, 1], "powerAdapter": false},

@@ -7,7 +7,8 @@
 // anyone may have written, so each one is validated before use (no patterns or code, only names, addresses and numbers), the list
 // and its texts are bounded, and the copy has an event budget so a broadcast storm ends with a message instead of a frozen page.
 // No node: imports: Studio runs this in the browser.
-import {spec as specMod, models, dhcp as dhcpMod, addr6, cable as cableMod} from "./engine-modules.js";
+import {spec as specMod, models, dhcp as dhcpMod, addr6, cable as cableMod, things} from "./engine-modules.js";
+const {DEVICES} = things;
 import {engineBackend, stateOf, convergeTime} from "./backends/engine.js";
 import {runningConfig} from "./render.js";
 
@@ -33,6 +34,8 @@ export const CHECK_KINDS = {
   call: {label: "Phone call", fields: [device("from", "From phone"), device("to", "To phone")]},
   connect: {label: "Connection to a port", fields: [device("from", "From"), text("to", "To (address or name)"), number("port", "TCP port", 1, 65535), reach]},
   web: {label: "Web page", fields: [device("from", "From"), text("url", "Page, such as shop.example.com"), choice("result", "Expected result", ["the page loads", "the web filter blocks it"]), text("contains", "Text on the page", {optional: true})]},
+  device: {label: "Device state", fields: [device(), text("state", "State, such as on, locked or 21"), {...device("trigger", "First, at this sensor (optional)"), optional: true}, text("event", "this happens, such as motion or temperature 30", {optional: true})]},
+  topic: {label: "Message on an MQTT broker", fields: [device("device", "Broker"), text("topic", "Topic"), text("value", "Last message"), {...device("trigger", "First, at this sensor (optional)"), optional: true}, text("event", "this happens, such as motion or temperature 30", {optional: true})]},
   lookup: {label: "Name lookup", fields: [device("from", "From"), text("name", "Name"), text("address", "Expected address", {optional: true}), text("server", "Ask this DNS server", {optional: true})]},
   address: {label: "IP address", fields: [device(), port("port", {optional: true}), text("address", "Address, such as 10.0.0.1/24", {optional: true}), {key: "dhcp", label: "Must come from DHCP", type: "flag"}]},
   vlan: {label: "VLAN exists", fields: [device(), number("vlan", "VLAN", 1, 4094), text("name", "VLAN name", {optional: true})]},
@@ -114,6 +117,11 @@ export function checkProblem(check, spec) {
   for (const f of CHECK_KINDS[check.type].fields) if (f.type === "port" && !blank(check[f.key]) && !resolvePort(spec, check.device, check[f.key]))
     return `${check.device} has no port ${check[f.key]}.`;
   if (["ping", "connect", "lookup"].includes(check.type) && !hasIp(nodeOf(spec, check.from))) return `${check.from} has no IP interface to send from.`;
+  if (check.type === "device" && !DEVICES[n.model]) return `${check.device} is not one of the small devices.`;
+  if (["device", "topic"].includes(check.type) && !blank(check.trigger)) {
+    if (!DEVICES[nodeOf(spec, check.trigger).model]) return `${check.trigger} is not one of the small devices.`;
+    if (!eventOf(check.event)) return "Write what happens as motion, temperature 30 or input 0 on.";
+  }
   if (check.type === "call") for (const name of [check.from, check.to]) if (nodeOf(spec, name).model !== "IP-PHONE") return `${name} is not an IP phone.`;
   if (check.type === "call" && check.from === check.to) return "A phone cannot call itself.";
   if (["vlan", "access", "trunk", "root"].includes(check.type) && n.kind !== "switch") return `${check.device} is not a switch.`;
@@ -227,6 +235,23 @@ function sameVlans(c, device, port) {
 
 const protocolName = {cdp: "CDP", lldp: "LLDP", ospf: "OSPF", eigrp: "EIGRP", bgp: "BGP"};
 
+/** "motion", "temperature 30" or "input 0 on" -> what the device action takes, or null. */
+function eventOf(text) {
+  const words = String(text ?? "").trim().toLowerCase().split(/\s+/);
+  if (words.length === 1 && words[0] === "motion") return {motion: true};
+  if (words.length === 2 && words[0] === "temperature" && /^-?\d{1,3}(\.\d)?$/.test(words[1])) return {temperature: +words[1]};
+  if (words.length === 3 && words[0] === "input" && /^[0-3]$/.test(words[1]) && ["on", "off"].includes(words[2])) return {input: +words[1], value: words[2] === "on"};
+  return null;
+}
+/** Make the check's event happen at its sensor and let the messages travel; "" or why it could not. */
+function happen(c, k) {
+  if (blank(k.trigger)) return "";
+  const r = act(c.net, {do: "device", src: k.trigger, ...eventOf(k.event)});
+  if (!r.ok) return r.error;
+  c.net.settle(2);
+  return "";
+}
+
 /** One test on the copy: "" when it passes, else what was seen. */
 const TESTS = {
   ping(c, k) {
@@ -259,6 +284,24 @@ const TESTS = {
     if (!connected) return `The call from ${k.from} to ${k.to} did not connect.`;
     const deaf = names.find(n => !status(n).lastCall?.received);
     return deaf ? `The call connected, but ${deaf} heard nothing.` : "";
+  },
+  device(c, k) {
+    const why = happen(c, k);
+    if (why) return why;
+    const thing = c.net.node(k.device).thing;
+    if (!thing) return `${k.device} is not running.`;
+    const seen = thing.value();
+    if (seen === null) return `${k.device} has no single state to test.`;
+    return seen === String(k.state).trim().toLowerCase() ? "" : `${k.device} is ${seen}.`;
+  },
+  topic(c, k) {
+    const why = happen(c, k);
+    if (why) return why;
+    const broker = c.net.node(k.device).broker;
+    if (!broker) return `${k.device} is not running an MQTT broker.`;
+    const seen = broker.last.get(String(k.topic));
+    if (seen === undefined) return `No message on ${k.topic} has reached ${k.device}.`;
+    return seen === String(k.value) ? "" : `The last message on ${k.topic} is "${seen}".`;
   },
   web(c, k) {
     const url = /^(?:http:\/\/)?([A-Za-z0-9._-]+)(?::(\d{1,5}))?(\/[^\s]*)?$/.exec(String(k.url));

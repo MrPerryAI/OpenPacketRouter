@@ -13,6 +13,8 @@ const ICMP = {0: "echo reply", 3: "destination unreachable", 8: "echo request", 
 const isMulticast = m => typeof m === "string" && (parseInt(m.slice(0, 2), 16) & 1) === 1 && m.toLowerCase() !== BCAST;
 import {spiText, ikeName, onWire} from "./ipsec.js";
 import {describeTftp} from "./tftp.js";
+import {describeMqtt, MQTT_PORT} from "./mqtt.js";
+import {describeModbus, MODBUS_PORT} from "./modbus.js";
 const L = (layer, title, lines) => ({layer, title, lines: lines.filter(Boolean)});
 
 /** The protocol the frame carries, for the layer 4 / 7 lines. */
@@ -49,6 +51,10 @@ function appLines(i, side) {
   if (i.app === "netflow") return [side === "out" ? "NetFlow: the router sends what it counted about recent conversations." : "NetFlow: the collector adds the records to its totals."];
   if (i.app === "traffic") return [side === "out" ? "A steady test stream leaves." : "Nothing listens for this test stream, so it is counted and thrown away."];
   if (i.app === "syslog") return [side === "out" ? "Syslog: a log message leaves for the collector." : "Syslog: the collector stores the message."];
+  if (i.l4 === "tcp" && Array.isArray(p.tcp.data) && p.tcp.data.length) {
+    if (p.tcp.sport === MQTT_PORT || p.tcp.dport === MQTT_PORT) return [describeMqtt(p.tcp.data)];
+    if (p.tcp.sport === MODBUS_PORT || p.tcp.dport === MODBUS_PORT) return [describeModbus(p.tcp.data, p.tcp.dport === MODBUS_PORT)].filter(Boolean);
+  }
   if (i.l4 === "tcp" && typeof p.tcp.data === "string" && /^(GET|POST|HEAD) |^HTTP\//.test(p.tcp.data)) return [`HTTP: ${p.tcp.data.split("\r\n")[0]}`];
   return [];
 }

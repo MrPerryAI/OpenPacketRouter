@@ -10,7 +10,8 @@ import {resolveHomePort, isHomeRouter, homeRouterParts} from "./homeRouter.js";
 
 const clone = x => JSON.parse(JSON.stringify(x));
 const PREFIX = {switch: "SW", router: "R", host: "PC", server: "SRV", hub: "HUB"};
-const MODEL_PREFIX = {LAPTOP: "LT", WLAPTOP: "LT", AP: "AP", LAP: "LAP", WLC: "WLC", "IP-PHONE": "PH"};
+const MODEL_PREFIX = {LAPTOP: "LT", WLAPTOP: "LT", AP: "AP", LAP: "LAP", WLC: "WLC", "IP-PHONE": "PH",
+  "IOT-LAMP": "Lamp", "IOT-LOCK": "Lock", "IOT-MOTION": "Motion", "IOT-TEMP": "Temp", "IOT-CAMERA": "Camera", "IOT-PLC": "PLC", "IOT-HMI": "HMI"};
 
 /** A node name not used yet: SW1, SW2, … (a laptop model gets LT1, LT2, …) */
 export function freeName(spec, kind, model) {
@@ -45,7 +46,7 @@ export function freePortPair(spec, a, b, media) {
 }
 
 /** A new device; `model` (engine/src/models.js: "S24", "R2", "PC" ...) gives it that hardware's fixed ports, none gives the old dynamic ports. */
-export function addNode(spec, kind, name, model) {
+export function addNode(spec, kind, name, model, wireless = false) {
   name = name || freeName(spec, kind, model);
   if (model && (!MODELS[model] || MODELS[model].kind !== kind)) throw new Error(`${model} is not a ${kind} model`);
   const s = clone(spec), n = {name, kind, ...(model ? {model} : {})};
@@ -61,6 +62,7 @@ export function addNode(spec, kind, name, model) {
   if (model === "LAP") n.ifaces = {Ethernet0: "dhcp"};
   if (model === "AP") n.wlan = {ssid: name, channel: 6, security: "open"};   // a new access point broadcasts straight away; set a passphrase in its Wireless settings
   if (model === "WPC" || model === "WLAPTOP") n.wifi = {};
+  if (wireless && MODELS[model]?.iot) { n.wifi = {}; n.ifaces = {Wlan0: "dhcp"}; }   // a small device that joins by Wi-Fi has a radio in place of its port
   if (POWERED[model]) n.powerAdapter = false;   // as bought: a phone or access point runs on power from the cable until it is given its own supply
   if (model === "IP-PHONE") n.mac = newPhoneMac(name, s.nodes);
   s.nodes.push(n); return s;

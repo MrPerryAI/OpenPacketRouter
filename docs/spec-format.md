@@ -228,6 +228,7 @@ A node key `"model"` gives a device a real box's fixed set of ports, with indust
 | `R2` | router | `GigabitEthernet0/0-0/1` copper, `Serial0/1/0-0/1/1` serial | true |
 | `R4` | router | `GigabitEthernet0/0-0/3` copper, `Serial0/1/0-0/1/1` serial | true |
 | `FW` | router | `GigabitEthernet0/0-0/3` copper; a firewall for an inside, an outside and a DMZ network (see the `firewall` key) | true |
+| `IOT-LAMP`, `IOT-LOCK`, `IOT-MOTION`, `IOT-TEMP`, `IOT-CAMERA`, `IOT-PLC`, `IOT-HMI` | host | `FastEthernet0` copper, or one `Wlan0` radio when the node has `wifi`; see [IoT and industrial devices](#iot-and-industrial-devices) | true |
 | `PC`, `LAPTOP` | host | `FastEthernet0` copper | false |
 | `SERVER` | server | `GigabitEthernet0` copper | false |
 | `IP-PHONE` | host | `FastEthernet0` (toward the switch) and `FastEthernet1` (the PC behind it), copper | true |
@@ -349,6 +350,24 @@ lists the ones already kept; fixed and sticky addresses together may not exceed 
 On a host or server, set `services.tftp.files` to a map from file name to contents. A string holds UTF-8 text, `{"size": 1536}` holds 1,536 zero bytes, and `{"hex": "ff00"}` holds two binary bytes. Set `services.tftp.enabled` to `false` to stop serving files while keeping them. Names may use letters, digits, dots, underscores and hyphens. The service uses octet mode and accepts uploads under new names.
 
 A router or switch can store the same file map under `flash`. Omit the key for the default practice image, or use an empty map for empty flash. Studio saves this map in the project alongside `startupConfig`. Use `dir flash:`, `copy`, and `delete flash:NAME` to work with it. Saving or restoring device settings leaves flash contents in place.
+
+## IoT and industrial devices
+
+Hosts with one job each. They take `ifaces`, `gw` and `wifi` like any host. What a device is doing (on, locked, movement, degrees) belongs to the running network and is not saved; as on real equipment, a lock stays as it was through a loss of power, a temperature reading stays, and a PLC keeps its inputs and holding registers (its outputs start off).
+
+| Key | Where | Value |
+|---|---|---|
+| `iot` | lamp, lock, motion and temperature sensor, camera | `{"broker": "10.0.0.10", "username": "lamp", "password": "secret", "topic": "home/lamp1"}`, all optional. Without `broker` the device reports to nobody. `topic` is `home/` and the name in small letters when absent |
+| `iot` | `IOT-HMI` | `{"plc": "10.0.0.30"}` |
+| `services.mqtt` | server, router | `{"users": {"lamp": "secret"}, "rules": [{"topic": "home/motion1/state", "is": "=", "value": "on", "send": "on", "to": "home/lamp1/set"}]}`; `{}` is a broker that lets everyone in. `is` is `=`, `!=`, `<`, `<=`, `>` or `>=`; at most 50 rules; user names, passwords, `value` and `send` are one word |
+
+**MQTT 3.1.1** on TCP port 1883: CONNECT with user name, password and will, CONNACK, PUBLISH at QoS 0 and 1, SUBSCRIBE with `+` and `#`, retained messages, keepalive and DISCONNECT. No QoS 2, saved sessions or TLS. A payload is at most 1024 bytes. A device publishes its state (retained) on `<topic>/state`, `online` on `<topic>/status` with the last will `offline`, and a lamp, lock or camera obeys `<topic>/set` (`on`, `off`, `toggle`, `lock`, `unlock`). The rules are the broker's own addition, standing in for a home automation controller. Compared with mosquitto in [validate/mqtt](../validate/mqtt/README.md).
+
+**Modbus TCP** on port 502: the PLC has four inputs, four outputs (coils) and four holding registers, numbered from 0, and offers functions 1, 2, 3, 5, 6 and 16 with exceptions 1, 2 and 3. Like the real protocol it has no sign-in. Compared with libmodbus and pymodbus in [validate/modbus](../validate/modbus/README.md).
+
+Actions: `{"do": "device", "src": "Lamp1", "command": "on"}` (or `"motion": true`, `"temperature": 30`, `"input": 0, "value": true`, or from a panel `"write": {"table": "coils", "address": 0, "value": 1}`); `{"do": "mqttPublish", "src": "PC1", "broker": "10.0.0.10", "topic": "home/lamp1/set", "message": "on", "qos": 1, "retain": false, "username": "u", "password": "p"}`; `{"do": "mqttSubscribe", "src": "PC1", "broker": "10.0.0.10", "topics": ["home/#"], "count": 1, "seconds": 5}`; `{"do": "modbus", "src": "PC1", "dst": "10.0.0.30", "op": "read", "table": "registers", "address": 0, "count": 4}` (`"op": "write"` takes `values`).
+
+Practice checks: `{"type": "device", "device": "Lamp1", "state": "on", "trigger": "Motion1", "event": "motion"}` and `{"type": "topic", "device": "SRV1", "topic": "home/motion1/state", "value": "on"}`; that a device cannot reach another is a `ping` or `connect` check with `"reach": false`. Labs: `examples/net-24-iot`, `examples/net-25-plant-network`.
 
 ## Host firewall, load balancer, web filter and web proxy
 

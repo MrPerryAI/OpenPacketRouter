@@ -121,6 +121,7 @@ import {VLAN_HANDLERS} from "./vlans.js";
 import {CDP_HANDLERS} from "./cdp.js";
 import {FIREWALL_HANDLERS} from "./firewall.js";
 import {WEB_HANDLERS} from "./webservices.js";
+import {IOT_HANDLERS} from "./iot.js";
 import {PVST_HANDLERS} from "./pvst.js";
 import {L2SEC_HANDLERS} from "./l2sec.js";
 import {POE_HANDLERS} from "./poe.js";
@@ -198,7 +199,7 @@ export const HANDLERS = {
   ...WIRELESS_HANDLERS,
   ...CDP_HANDLERS,
   ...FIREWALL_HANDLERS,
-  ...WEB_HANDLERS,
+  ...WEB_HANDLERS, ...IOT_HANDLERS,
   ...PVST_HANDLERS,
   ...L2SEC_HANDLERS,
   ...POE_HANDLERS, ...DOT1X_HANDLERS,

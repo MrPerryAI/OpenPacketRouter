@@ -97,6 +97,8 @@ These labs are also listed by task in [task-coverage.md](task-coverage.md).
 | [Find a busy port and a failing link with SNMP](net-20-network-monitoring.md) | Network monitoring |
 | [Keep a site online and filter access](net-22-web-services.md) | Web services |
 | [Recover a router whose passwords are lost](net-23-password-recovery.md) | Password recovery |
+| [Build a small IoT network with a rule](net-24-iot.md) | IoT and industrial devices |
+| [Protect a PLC from the office network](net-25-plant-network.md) | IoT and industrial devices |
 
 <!-- ccna-labs:end -->
 

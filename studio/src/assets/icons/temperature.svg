@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Temperature sensor">
+  <g stroke="var(--opr-line, #1f4e5a)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="14" y="8" width="36" height="48" rx="5" fill="var(--opr-body, #f3efe6)"/>
+    <rect x="28" y="14" width="8" height="28" rx="4" fill="var(--opr-screen, #94c9c6)"/>
+    <circle cx="32" cy="44" r="7" fill="var(--opr-face, #57858a)"/>
+    <path d="M32 44V26M41 18h4m-4 7h4m-4 7h4" fill="none"/>
+    <circle class="led" cx="20" cy="50" r="2" stroke-width="1" fill="var(--opr-up, #86d65d)"/>
+  </g>
+</svg>
