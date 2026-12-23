@@ -66,7 +66,7 @@ import {TACACS_PORT, tacacsListener} from "./tacacs.js";
 import {Wireless} from "./wireless.js";
 import {phoneClass, PHONE_MODEL} from "./phone.js";
 import {CallManager} from "./telephony.js";
-import {storedMacs, hashedMac, expandMacs} from "./macs.js";
+import {storedMacs, newMac, expandMacs} from "./macs.js";
 import {Power} from "./poe.js";
 import {countSent, countReceived, forgetCounters, linkTraps, flowSee, netmgmtService, discarded, startNetmgmtApps} from "./netmgmt.js";
 import {Medium, isHalf, duplexOf} from "./duplex.js";
@@ -107,7 +107,7 @@ class Device {
   /** The address of one place on this device (macs.js): the stored one, or a new one. A device with none stored is numbered in file order. */
   _mac(where, bssBlock) {
     if (!this.macs) return this.net._mac(bssBlock);
-    return this.macs[where] ??= hashedMac(this.name, where, this.net.reserved ??= new Set());
+    return this.macs[where] ??= newMac(this.macs, where, this.net.reserved ??= new Set());
   }
   /** (an interface with `serial` is point-to-point and gets no MAC) */
   addIface(name, extra = {}) { const i = {name, node: this, link: null, ...extra, mac: extra.mac ?? (extra.serial || extra.tunnel ? null : this._mac(extra.bssBlock ? `radio:${name}` : name, extra.bssBlock))}; this.ifaces[name] = i; return i; }

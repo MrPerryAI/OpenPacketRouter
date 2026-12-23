@@ -47,7 +47,10 @@ if (typeof window !== "undefined") window.addEventListener("beforeunload", event
 });
 
 /** `shut` (the cables with a `shutdown` interface at one end) is read from the spec every time the spec changes: shutdown is a saved setting, not an unplugged cable. */
-export function set(patch) { state = {...state, ...patch}; if ("dirty" in patch) reportDirty(state.dirty); if (patch.spec) state.shut = shutdownLinks(state.spec); for (const l of [...listeners]) l(); }
+export function set(patch) {
+  // Every change to the project goes through here, so no new port or interface is left without a stored address (load() writes its own).
+  if (patch.spec && state.spec && !loading && patch.spec !== state.spec) patch = {...patch, spec: pinMacs(patch.spec, state.spec)};
+  state = {...state, ...patch}; if ("dirty" in patch) reportDirty(state.dirty); if (patch.spec) state.shut = shutdownLinks(state.spec); for (const l of [...listeners]) l(); }
 const subscribe = l => { listeners.add(l); return () => listeners.delete(l); };
 export const useStore = () => useSyncExternalStore(subscribe, getState);
 const touch = () => set({tick: state.tick + 1});
@@ -750,7 +753,6 @@ export function moveNode(name, p, save = true) {
 export function edit(spec, actions = state.actions, keepSessions = false, cut) {
   const v = validateSpec(spec);
   if (!v.ok) { showErrors(v.errors.map(networkProblem)); return false; }
-  spec = pinMacs(spec, state.spec);
   const kept = actions.filter(a => validateActions([a], spec).ok), dropped = actions.length - kept.length;
   showErrors(notices(spec, v.warnings).concat(dropped ? [`${dropped} action(s) no longer fit this network and were removed`] : []));
   let pos = {}; for (const n of spec.nodes) pos[n.name] = state.pos[n.name] || freeSpot();
@@ -1026,7 +1028,7 @@ const backend = engineBackend({
   setSpec(spec) {
     const v = validateSpec(spec); if (!v.ok) return v.errors.map(e => `${e.path}: ${e.message}`);
     set({spec});
-    try { live.setScript(state.actions); const r = live.reconcile(spec, state.cut); if (r.rebuilt) { set({step: -1, inspect: null, followedTest: null, onlyTest: false}); if (state.mode === "realtime") live.start(); } } catch (e) { return [String(e.message || e)]; }
+    try { live.setScript(state.actions); const r = live.reconcile(state.spec, state.cut); if (r.rebuilt) { set({step: -1, inspect: null, followedTest: null, onlyTest: false}); if (state.mode === "realtime") live.start(); } } catch (e) { return [String(e.message || e)]; }
     return [];
   },
   get cut() { return state.cut; },

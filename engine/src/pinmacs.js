@@ -2,7 +2,7 @@
 // spec in, so that the addresses are in the file from the next save.
 import {Network} from "./network.js";
 import {PHONE_MODEL} from "./phone.js";
-import {compressMacs, expandMacs, newPhoneMac} from "./macs.js";
+import {compressMacs, expandMacs, newPhoneMac, storedMacs} from "./macs.js";
 
 const stores = n => n.kind !== "hub" && n.model !== PHONE_MODEL;
 
@@ -31,10 +31,15 @@ export function pinMacs(spec, previous) {
   let nodes = spec.nodes;
   if (previous) {
     const before = new Map((previous.nodes ?? []).map(n => [n.name, n]));
-    const kept = [...spec.nodes];
+    const kept = [...spec.nodes], taken = storedMacs(spec.nodes);
     kept.forEach((n, i) => {
       const old = before.get(n.name);
       if (stores(n) && n.macs === undefined) kept[i] = {...n, macs: old?.macs ?? {}};
+      else if (stores(n) && old?.macs && old.macs !== n.macs) {   // the edit was made on an older copy: what the device has had since stays
+        const table = new Map(expandMacs(n.macs)), size = table.size;
+        for (const [where, mac] of expandMacs(old.macs)) if (!table.has(where) && !taken.has(mac)) table.set(where, mac);
+        if (table.size > size) kept[i] = {...n, macs: compressMacs(table)};
+      }
       else if (n.model === PHONE_MODEL && n.mac === undefined) kept[i] = {...n, mac: old?.mac ?? newPhoneMac(n.name, kept)};
     });
     if (kept.some((n, i) => n !== spec.nodes[i])) nodes = kept;

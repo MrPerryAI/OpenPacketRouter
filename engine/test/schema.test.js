@@ -135,3 +135,8 @@ test("new blocks reject a key or a value the engine would reject", () => {
     assert.ok(errors.length, `the schema takes ${JSON.stringify(extra)}`);
   }
 });
+
+test("a saved configuration's waiting settings are in the schema", () => {
+  const saved = schema.$defs.startupConfig.oneOf[1].properties;
+  assert.deepEqual(Object.keys(saved).sort(), ["node", "pending", "ports"]);
+});

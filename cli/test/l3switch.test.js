@@ -132,3 +132,18 @@ test("show running-config pasted back into a layer 3 switch is silent", () => {
     run(s, ["end"]);
   }
 });
+
+test("a saved project that already has MAC addresses gets the ones a new VLAN interface or routed port brings, and keeps them through a rename", () => {
+  const first = engineBackend({version: 1, nodes: [{name: "D1", kind: "switch", model: "L3-24"}], links: []}).exportSpec();
+  assert.ok(first.nodes[0].macs);
+  let saved;
+  const b = engineBackend(first, {save: s => { saved = s; }});
+  const s = createSession(b, "D1", {mode: "priv"});
+  for (const line of ["configure terminal", "interface vlan 1", "ip address 10.0.0.1 255.255.255.0", "exit",
+    "interface GigabitEthernet1/0/5", "no switchport", "ip address 10.0.5.1 255.255.255.0", "end", "write memory"]) assert.doesNotMatch(s.exec(line).output, /^%/m, line);
+  const macs = saved.nodes[0].macs;
+  assert.ok(macs[":bridge"] && macs["routed:GigabitEthernet1/0/5"], JSON.stringify(macs));
+  assert.deepEqual(b.exportSpec().nodes[0].macs, macs);
+  const renamed = {...saved, nodes: [{...saved.nodes[0], name: "CORE"}]};
+  assert.deepEqual(engineBackend(renamed).exportSpec().nodes[0].macs, macs);
+});

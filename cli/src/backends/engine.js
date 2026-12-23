@@ -865,7 +865,7 @@ export function engineBackend(init, opts = {}) {
     const by = new Map(hardware.nodes.map(n => [n.name, n]));
     return {...s, nodes: s.nodes.map(n => {
       const {mac, macs} = by.get(n.name) ?? {};
-      return mac !== undefined && n.mac === undefined ? {...n, mac} : macs !== undefined && n.macs === undefined ? {...n, macs} : n;
+      return mac !== undefined && n.mac === undefined ? {...n, mac} : macs !== undefined ? {...n, macs} : n;   // (hardware holds all that n.macs does, and what came later)
     })};
   };
   let myCut = new Set();
@@ -1011,7 +1011,7 @@ export function engineBackend(init, opts = {}) {
   function install(next) {
     if (hosted && o.setSpec) return o.setSpec(next) || [];
     mine = next;
-    if (validateSpec(mine).ok) hardware = pinMacs(addressed(mine), hardware ?? undefined);   // a new interface gets its address now
+    if (validateSpec(mine).ok) hardware = pinMacs(mine, hardware ?? undefined);   // a new interface gets its address now
     return [];
   }
   function exportedSpec(current = spec()) {

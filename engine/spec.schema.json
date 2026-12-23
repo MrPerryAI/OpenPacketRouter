@@ -284,7 +284,12 @@
       "oneOf": [{"type": "null"}, {"type": "object", "required": ["node"], "additionalProperties": false,
         "properties": {
           "node": {"allOf": [{"$ref": "#/$defs/node"}, {"not": {"anyOf": [{"required": ["startupConfig"]}, {"required": ["flash"]}]}}]},
-          "ports": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": false,
+          "pending": {
+              "description": "Settings the saved configuration holds that the project format cannot say yet, by model section.",
+              "type": "object",
+              "additionalProperties": {"type": "object"}
+            },
+            "ports": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": false,
             "properties": {"delay": {"type": "number", "minimum": 0}, "shape": {"$ref": "#/$defs/shape"}, "loss": {"type": "object"}}}}
         }
       }]

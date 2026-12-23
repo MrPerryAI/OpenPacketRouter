@@ -68,11 +68,24 @@ function claim(start, step, size, taken) {
   }
 }
 
-/** An address for a place that has none yet on a device whose addresses are stored: from the names, so that the running network and one built
- *  from the edited project choose the same. */
-export function hashedMac(name, where, taken) {
-  const h = hash(`${name}\n${where}`);
-  return sizeOf(where) > 1 ? claim(0x026100000000 + (h - h % 32), 32, RADIO_SIZE, taken) : claim(0x026000000000 + h, 1, 1, taken);
+// Addresses given out after a project started keeping them: 02:60:... for ports, 02:61:... for radios.
+const NEW = 0x026000000000, RADIOS = 0x026100000000, PART = 2 ** 32, BLOCK = 256, RADIO_BLOCK = 32;
+
+/**
+ * An address for a place that has none yet on a device whose addresses are stored (`own`: where -> address). Each new device gets a block
+ * of consecutive addresses after all the blocks in use, so ports of a group follow each other and share one line in the file, and devices
+ * are numbered in the order they were added. A device that already has a block takes the next free address from its start, past the end
+ * of the block if need be; an address another device holds is never given out.
+ */
+export function newMac(own, where, taken) {
+  const radio = sizeOf(where) > 1, base = radio ? RADIOS : NEW, block = radio ? RADIO_BLOCK : BLOCK, inPart = n => n >= base && n < base + PART;
+  let start = Math.min(...Object.entries(own).filter(([w]) => (sizeOf(w) > 1) === radio).map(([, mac]) => number(mac)).filter(inPart));
+  if (start === Infinity) {
+    let last = base - 1;
+    for (const mac of taken) { const n = number(mac); if (n > last && inPart(n)) last = n; }
+    start = base + Math.ceil((last + 1 - base) / block) * block;
+  }
+  return claim(start, radio ? block : 1, sizeOf(where), taken);
 }
 
 /** An address for a phone being created: from its name, moved on until no device holds it or the next one. */

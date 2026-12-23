@@ -141,3 +141,23 @@ test("a radio keeps its address and the ones after it for its network names", ()
   const clash = {...spec, nodes: [...spec.nodes, {name: "PC1", kind: "host", model: "PC", macs: {FastEthernet0: inside}}]};
   assert.match(validateSpec(clash).errors.map(e => e.message).join("\n"), /already AP1's/);
 });
+
+test("each new device gets one block of consecutive addresses, so the file stays small, and blocks never overlap", () => {
+  const empty = {version: 1, nodes: [], links: []};
+  const spec = pinMacs({...empty, nodes: [{name: "SW1", kind: "switch", model: "S24"}, {name: "SW2", kind: "switch", model: "S24"}, {name: "PC1", kind: "host", model: "PC"}]}, empty);
+  assert.deepEqual(node(spec, "SW1").macs, {":stp": "02:60:00:00:00:00", "FastEthernet0/1..24": "02:60:00:00:00:01", "GigabitEthernet0/1..2": "02:60:00:00:00:19"});
+  assert.deepEqual(node(spec, "SW2").macs["FastEthernet0/1..24"], "02:60:00:00:01:01");
+  assert.deepEqual(node(spec, "PC1").macs, {FastEthernet0: "02:60:00:00:02:00"});
+  // a block filled by hand up to the next device's: the next port goes past every address in use
+  const full = {...spec, nodes: spec.nodes.map(n => n.name === "PC1" ? {...n, macs: {FastEthernet0: "02:60:00:00:00:ff"}} : n.name === "SW1"
+    ? {...n, macs: {"FastEthernet0/1..24": "02:60:00:00:00:e7"}} : n)};
+  const grown = pinMacs(full, full);
+  unique(build(grown));
+  assert.deepEqual(validateSpec(grown).errors, []);
+  // many more ports than one block holds
+  const ports = Array.from({length: 300}, (_, i) => i + 1);
+  const big = pinMacs({...spec, nodes: [...spec.nodes, {name: "BIG", kind: "switch"}, ...ports.map(i => ({name: `H${i}`, kind: "host", ifaces: {eth0: "dhcp"}}))],
+    links: ports.map(i => [`H${i}:eth0`, `BIG:p${i}`])}, spec);
+  assert.deepEqual(validateSpec(big).errors, []);
+  unique(build(big));
+});
