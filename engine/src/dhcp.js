@@ -443,6 +443,9 @@ export function dhcp(net, src, {iface, tries = 3, interval = 1} = {}) {
   const i = iface ? node.ifaces[iface] : Object.values(node.ifaces).find(x => x.dhcp) || Object.values(node.ifaces)[0];
   const map = node.dhcpClients ||= new Map(), old = map.get(i.name);
   if (old) { old.gen++; old.leaseGen++; }
+  // a server set to ping an address more often than usual answers later (half a second a ping): keep asking until it can have finished
+  const pings = Math.max(...[...net.nodes.values()].map(n => (n.l3 || n).services?.dhcpPing ?? 0));
+  if (pings > PING_PACKETS) tries += Math.ceil(pings / 2 / interval);
   const c = new Client(node, i, {tries, interval});
   map.set(i.name, c);
   c.start();
