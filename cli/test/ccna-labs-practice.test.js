@@ -6,6 +6,9 @@ import {loadDefs, freshBackend, prepare, applyConfig, answerLines} from "../../t
 import {runPracticeChecks} from "../src/checks.js";
 
 const defs = await loadDefs();
+/** Leaving out every line of every answer takes minutes, so the labs are shared among four test files that run side by side:
+ *  this one (part 0) and ccna-labs-practice-1 to -3.test.js, which set the part and load this file. */
+const PARTS = 4, part = globalThis.practicePart ?? 0;
 
 /** Numbered tasks with nothing to check: {lab: {task number: why}}. */
 const OBSERVE = "It only reads what the network is doing and leaves nothing behind.";
@@ -88,11 +91,11 @@ const allDone = (def, answer) => {
   return runPracticeChecks(backend.exportSpec(), {layout: metres(def.layout)}).every(r => r.status === "done");
 };
 
-test("every lab has practice checks", () => {
+if (part === 0) test("every lab has practice checks", () => {
   assert.deepEqual(defs.filter(d => !d.practice?.length).map(d => d.id), []);
 });
 
-test("every numbered task has a check, or a stated reason why it cannot have one", () => {
+if (part === 0) test("every numbered task has a check, or a stated reason why it cannot have one", () => {
   const missing = [];
   for (const d of defs) d.tasks.forEach((_, i) => {
     const checked = (d.practice || []).some(c => c.task === i + 1), why = NOT_CHECKABLE[d.id]?.[i + 1];
@@ -103,7 +106,7 @@ test("every numbered task has a check, or a stated reason why it cannot have one
   for (const d of defs) for (const c of d.practice || []) assert.ok(c.task >= 1 && c.task <= d.tasks.length, `${d.id}: "${c.text}" names no task`);
 });
 
-for (const def of defs.filter(d => d.practice)) {
+for (const def of defs.filter(d => d.practice).filter((_, i) => i % PARTS === part)) {
   test(`${def.id}: leaving out any line of the answer is noticed`, () => {
     const unnoticed = [];
     for (const [device, text] of Object.entries(def.answer)) {
