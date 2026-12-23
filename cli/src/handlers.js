@@ -283,7 +283,7 @@ export const HANDLERS = {
   "interface.svi": (ctx, [id]) => { const name = "vlan" + id; M.iface(ctx.model, name); ctx.s.iface = name; ctx.s.range = null; },
   "interface.select": (ctx, [name]) => {
     const ifc = M.iface(ctx.model, name);
-    if (ctx.kind === "switch" && M.isLagName(name)) { ifc.config.type = "ieee8023adLag"; ifc.aggregation = {config: {"lag-type": "LACP"}}; }
+    if (ctx.kind === "switch" && M.isLagName(name)) { ifc.config.type = "ieee8023adLag"; ifc.aggregation ??= {config: {"lag-type": "LACP"}}; }
     if (ctx.kind === "router" && isTunnelName(name)) ifc[TUNNEL] ||= {};
     ctx.s.iface = name; ctx.s.range = null;
   },
@@ -451,9 +451,9 @@ export const HANDLERS = {
     const id = `Po${n}`;
     canJoin(ifc, id);
     const others = Object.values(M.interfaces(ctx.model)).filter(i => M.lagOf(i) === id && i !== ifc);
-    need(others.every(i => (i["openpacketrouter:channel-mode"] ?? "active") === mode), `The other members of ${id} use mode ${mode === "active" ? "passive" : "active"}: every member of a channel must use the same mode`);
-    if (mode === "passive") ifc["openpacketrouter:channel-mode"] = "passive"; else delete ifc["openpacketrouter:channel-mode"];
-    const po = M.iface(ctx.model, id); po.config.type = "ieee8023adLag"; po.aggregation = {config: {"lag-type": "LACP"}};
+    need(others.every(i => (i["openpacketrouter:channel-mode"] ?? "active") === mode), `The other members of ${id} use mode ${others[0]?.["openpacketrouter:channel-mode"] ?? "active"}: every member of a channel must use the same mode`);
+    if (mode !== "active") ifc["openpacketrouter:channel-mode"] = mode; else delete ifc["openpacketrouter:channel-mode"];
+    const po = M.iface(ctx.model, id); po.config.type = "ieee8023adLag"; po.aggregation = {config: {"lag-type": mode === "on" ? "STATIC" : "LACP"}};
     M.setLag(ifc, id);
     const out = joinBundle(ctx.model, ifc.config.name, id);
     return out ? {out} : undefined;

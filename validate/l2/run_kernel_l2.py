@@ -51,7 +51,8 @@ class Net:
                 if n.get("agingTime") is not None: cmd += ["ageing_time", str(int(n["agingTime"] * 100))]
                 sh(*cmd)
                 for cn, c in (n.get("channels") or {}).items():   # port-channel: a bond in 802.3ad mode, itself a bridge port (enslaved below, brought up with the bridge)
-                    sh("ip", "-n", ns, "link", "add", cn, "type", "bond", "mode", "802.3ad", "lacp_rate", c.get("rate", "slow"), "xmit_hash_policy", "layer2", "miimon", "100")
+                    mode = ["balance-xor"] if c.get("mode") == "on" else ["802.3ad", "lacp_rate", c.get("rate", "slow")]
+                    sh("ip", "-n", ns, "link", "add", cn, "type", "bond", "mode", *mode, "xmit_hash_policy", "layer2", "miimon", "100")
                     sh("ip", "-n", ns, "link", "set", cn, "master", "br0"); no_ipv6(ns, cn)
                     if not self.DEFER_UP: sh("ip", "-n", ns, "link", "set", cn, "up")
                 if n.get("stp"): sh("ip", "-n", ns, "link", "set", "br0", "address", n["stp"]["mac"])

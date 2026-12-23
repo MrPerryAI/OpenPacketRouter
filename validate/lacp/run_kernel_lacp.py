@@ -21,7 +21,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "aging"))
 import run_kernel_aging as A  # noqa: E402
 
-CASES = [("lacp", "lacp.steps")]
+CASES = [("lacp", "lacp.steps"), ("static", "static.steps")]
 
 if __name__ == "__main__":
     A.WATCH = []

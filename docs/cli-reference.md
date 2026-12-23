@@ -207,8 +207,9 @@ Access and trunk ports, spanning tree. Common industry syntax.
 | `no switchport access vlan` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `access`: Put the port back in VLAN 1. |
 | `no switchport trunk native vlan` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `native`: Use the default native VLAN again. |
 | `no switchport mode` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `mode`: Forget this port's VLAN settings. |
-| `channel-group NUMBER mode active` | interface | switches | Bundle this port with others into a port-channel (LACP, 802.3ad). With `mode`: How the channel is negotiated; `active`: Send LACPDUs and start the exchange. |
-| `channel-group NUMBER mode passive` | interface | switches | Bundle this port with others into a port-channel (LACP, 802.3ad). With `mode`: How the channel is negotiated; `passive`: Answer LACPDUs but never start the exchange: bundles with an active partner; two passive ends never bundle. |
+| `channel-group NUMBER mode active` | interface | switches | Bundle this port with others into a port-channel. With `mode`: How the channel is negotiated; `active`: Send LACPDUs and start the exchange. |
+| `channel-group NUMBER mode passive` | interface | switches | Bundle this port with others into a port-channel. With `mode`: How the channel is negotiated; `passive`: Answer LACPDUs but never start the exchange: bundles with an active partner; two passive ends never bundle. |
+| `channel-group NUMBER mode on` | interface | switches | Bundle this port with others into a port-channel. With `mode`: How the channel is negotiated; `on`: Bundle without negotiation. Set both ends to on.. |
 | `no channel-group` | interface | switches | Undo a setting. With `channel-group`: Take this port out of its port-channel. |
 | `lacp rate fast` | interface | switches | LACP settings of a port-channel. With `rate`: How often the peer should send LACPDUs; `fast`: Every second (default: every 30 seconds). |
 | `lacp rate slow` | interface | switches | LACP settings of a port-channel. With `rate`: How often the peer should send LACPDUs; `slow`: Every 30 seconds (the default). |

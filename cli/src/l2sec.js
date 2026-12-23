@@ -37,15 +37,15 @@ export const L2SEC_SHOWS = {
     if (!ch.length) return {json: [], text: "No port-channels on this switch (channel-group N mode active on two or more ports makes one)"};
     const rows = ch.map(c => {
       const flags = c.members.some(m => m.up && m.aggregated) ? "SU" : "SD";
-      return [poNumber(c.name), `${c.name}(${flags})`, "LACP", c.mode ?? "active", c.rate, c.members.map(m => `${short(m.port)}(${memberFlag(m)})`).join(" ")];
+      return [poNumber(c.name), `${c.name}(${flags})`, c.mode === "on" ? "-" : "LACP", c.mode ?? "active", c.mode === "on" ? "-" : c.rate, c.members.map(m => `${short(m.port)}(${memberFlag(m)})`).join(" ")];
     });
     const json = ch.map(c => ({...c, group: +poNumber(c.name), layer: 2, inUse: c.members.some(m => m.up && m.aggregated), members: c.members.map(m => ({...m, flag: memberFlag(m)}))}));
     return {json, text: ["Flags (port-channel): S Layer 2, U in use, D down", "Flags (member): P bundled, w waiting to be bundled, s suspended (link up, not bundled, carries nothing), D down",
       `Port-channels in use: ${json.filter(c => c.inUse).length} of ${ch.length}`, "", table(["Group", "Port-channel", "Protocol", "Mode", "Rate", "Ports"], rows)].join("\n")};
   },
   "show.lacp-neighbor": ctx => {
-    const ch = ctx.state().lacp || [];
-    if (!ch.length) return {json: [], text: "No port-channels on this switch"};
+    const ch = (ctx.state().lacp || []).filter(c => c.mode !== "on");
+    if (!ch.length) return {json: [], text: "No LACP port-channels on this switch"};
     const out = [], json = [];
     for (const c of ch) {
       out.push(`Channel group ${poNumber(c.name)} (${c.name}), this end ${c.mode ?? "active"}, rate ${c.rate}, system ${mac3(c.mac)}`);

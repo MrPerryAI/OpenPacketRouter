@@ -100,9 +100,10 @@ test("LACP passive: the passive end stays silent until the active end speaks, an
   assert.equal(s1[0].p & 1, 1, "it has by then recorded the active partner");
 });
 
-test("LACP passive: spec validator accepts active/passive only", () => {
+test("Channel validator accepts static and passive modes and rejects unknown modes", () => {
   const bad = f => { const s = spec(); f(s); return validateSpec(s).errors.map(e => e.message).join("\n"); };
-  assert.match(bad(s => { s.nodes[0].channels.Po1.mode = "on"; }), /mode is "active"/);
+  assert.match(bad(s => { s.nodes[0].channels.Po1.mode = "invalid"; }), /mode is "active"/);
+  assert.equal(bad(s => { s.nodes[0].channels.Po1.mode = "on"; }), "");
   assert.equal(bad(s => { s.nodes[0].channels.Po1.mode = "passive"; }), "");
 });
 
@@ -124,4 +125,17 @@ test("monitoring a physical member includes LACP control frames", () => {
   const net = Network.fromSpec(lab);
   net.run(6);
   assert.equal(net.counters.get("S1:p1>A:eth0"), net.counters.get("S1:p3>S2:p3") + net.counters.get("S2:p3>S1:p3"));
+});
+
+test("static channels use local carrier without exchanging LACPDUs", () => {
+  for (const mode of ["on", "active", "passive"]) {
+    const s = spec({mode: "on"});
+    s.nodes[1].channels.Po1.mode = mode;
+    const net = Network.fromSpec(s), seen = pdus(net);
+    net.run(6);
+    assert.ok(members(net).every(m => m.aggregated));
+    assert.ok(members(net, "S2").every(m => m.aggregated === (mode === "on")));
+    assert.equal(seen.some(x => x.cable.startsWith("S1:")), false);
+    assert.equal(ping(net, "A", "10.0.0.2").ok, mode === "on");
+  }
 });

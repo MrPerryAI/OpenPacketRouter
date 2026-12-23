@@ -200,6 +200,7 @@ export class Switch extends Device {
       const own = this.vlans?.[m.name];
       m.suspended = !!own && !bundleCompatible(own, this.vlans[name], this.defaultMode);
     }
+    for (const ch of this.channels.values()) ch.refreshStatic();
   }
   /** Default spanning-tree path cost of port `name`. A port-channel is one logical port whose cost follows its bundle's bandwidth (teaching model: the cost of
    *  one member cable divided by the number of cables in the bundle, never below 1; it is fixed by the configured members, so a member failing does not change it

@@ -235,8 +235,8 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     if (n.errdisable) M.services(m).errdisable = JSON.parse(JSON.stringify(n.errdisable));
     for (const [p, c] of Object.entries(n.stormControl || {})) M.iface(m, p)["openpacketrouter:storm-control"] = {broadcast: {...c.broadcast}};
     for (const [cn, c] of Object.entries(n.channels || {})) {   // port-channels: members point at the channel, the channel is an interface (Po1)
-      const po = M.iface(m, cn); po.config.type = "ieee8023adLag"; po.aggregation = {config: {"lag-type": "LACP"}};
-      for (const p of c.ports) { M.setLag(M.iface(m, p), cn); if (c.mode === "passive") M.iface(m, p)["openpacketrouter:channel-mode"] = "passive"; }
+      const po = M.iface(m, cn); po.config.type = "ieee8023adLag"; po.aggregation = {config: {"lag-type": c.mode === "on" ? "STATIC" : "LACP"}};
+      for (const p of c.ports) { M.setLag(M.iface(m, p), cn); if (c.mode && c.mode !== "active") M.iface(m, p)["openpacketrouter:channel-mode"] = c.mode; }
       if (c.rate === "fast") M.lacpInterval(m, cn).interval = "FAST";
     }
     if (n.stp) {
@@ -475,7 +475,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     for (const [id, c] of Object.entries(channels)) {   // the mode is per member port on the command line; the engine has one per channel
       const modes = new Set(c.ports.map(p => ifs[p]?.["openpacketrouter:channel-mode"] ?? "active"));
       if (modes.size > 1) throw new Error(`The members of ${id} use different LACP modes: every member of a channel must use the same mode`);
-      if (modes.has("passive")) c.mode = "passive";
+      if (modes.size && !modes.has("active")) c.mode = [...modes][0];
     }
     if (Object.keys(channels).length) n.channels = channels;
     const vl = {}, defMode = models.defaultSwitchportMode(old);
