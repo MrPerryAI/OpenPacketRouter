@@ -1,6 +1,7 @@
 // Show handlers. Each returns {text, json}: `| json` prints json, so every show command has a JSON form by
 // construction. ctx: {model, kind, ports, device, backend, state()}.
 
+import {MONITORING_SHOWS, portCounters, counterLines} from "./monitoring.js";
 import {WIRELESS_SHOWS} from "./wireless.js";
 import * as M from "./model.js";
 import {runningConfig, ruleText, ruleText6} from "./render.js";
@@ -105,6 +106,7 @@ export const SHOWS = {
     return {json: flags, text: flags.length ? ["The following debug output is on:", ...flags.map(f => `  ${logbus.DEBUGS[f].show}`)].join("\n") : "No debug output is on."};
   },
   ...MANAGEMENT_SHOWS,
+  ...Object.fromEntries(Object.entries(MONITORING_SHOWS).map(([name, show]) => [name, ctx => show({...ctx, table})])),
   ...AAA_SHOWS,
   ...INVENTORY_SHOWS,
   ...PORTSEC_SHOWS,
@@ -533,6 +535,8 @@ export const SHOWS = {
         ...(live.operationalSpeed !== undefined ? {operationalSpeed: live.operationalSpeed, duplexMismatch: live.duplexMismatch} : {}),
         ...(live.operationalDuplex ? {operationalDuplex: live.operationalDuplex} : {}), ...(live.errors ? {errors: live.errors} : {}),
       });
+      const counters = portCounters(ctx.backend, ctx.device, p);
+      if (counters) row.counters = counters;
       if (live.reason) row.reason = live.reason;
       return row;
     });
@@ -545,6 +549,7 @@ export const SHOWS = {
       ...(r.errors ? [`  ${r.errors.collisions} collisions, ${r.errors.lateCollisions} late collisions, ${r.errors.crc} CRC errors, ${r.errors.runts} runts${r.errors.excessiveCollisions ? `, ${r.errors.excessiveCollisions} frames dropped after 16 collisions` : ""}`] : []),
       ...(r.mac ? [`  MAC address ${r.mac}`] : []),
       ...(r.frames ? [`  Frames on the cable: ${r.frames.sent} sent, ${r.frames.received} received`] : []),
+      ...counterLines(r.counters, r.operationalDuplex === "half"),
       ...(r.parent ? [`  802.1Q subinterface of ${r.parent}, VLAN ${r.vlan}`] : r.vlan && !r.vlanMode ? [`  Layer 3 interface for VLAN ${r.vlan}`] : []),
       ...r.addresses.map(a => `  IPv4 address ${a}`),
       ...(r.addresses6 || []).map(a => `  IPv6 address ${a}`),

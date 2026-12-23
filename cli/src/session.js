@@ -9,6 +9,7 @@
 // Every configuration command is all-or-nothing: the handler edits a copy of the model, the backend applies it,
 // and if the backend refuses, the old configuration stays and the reason is printed.
 
+import {monitoringTools} from "./monitoring.js";
 import {dot1xExec} from "./dot1x.js";
 import {compile, available, walk, nextChoices, completions} from "./parser.js";
 import {HANDLERS} from "./handlers.js";
@@ -582,6 +583,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       return {out, changed: "actions", json: r};
     },
     // ipconfig /renew and /release: the DHCP client of the first interface in DHCP mode
+    ...monitoringTools(backend, () => s.device),
     "tools.ipconfig": (values, what) => {
       let r; try { r = backend.run ? backend.run(s.device, {do: what === "renew" ? "dhcpRenew" : "dhcpRelease"}) : null; } catch (e) { return {out: `% ${e.message}`}; }
       if (!r) return {out: `% ipconfig /${what} is not available in this session.`};

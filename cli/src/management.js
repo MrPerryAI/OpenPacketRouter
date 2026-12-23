@@ -2,6 +2,7 @@
 import {management as wire, spec as format, logbus as bus} from "./engine-modules.js";
 import {clone} from "./model.js";
 import {aaaLines, hideKeys} from "./aaa.js";
+import {monitoringLines} from "./monitoring.js";
 
 const {credentialDigest, defaultHostname, encodeText, decodeText, obscurePassword, revealPassword, sshReady} = wire;
 export const management = model => model["openpacketrouter:management"] || {};
@@ -160,6 +161,7 @@ export function managementLines(model) {
   out.push(...aaaLines(m, password));
   if (m.clock) out.push(clockCommand(m.clock));
   out.push(...loggingLines(m.logging));
+  out.push(...monitoringLines(m));
   for (const h of m.ntp?.servers || []) out.push(`ntp server ${h}`);
   if (m.passwordEncryption) out.push("service password-encryption");
   if (m.enable?.secret) out.push(`enable secret digest ${m.enable.secret}`);

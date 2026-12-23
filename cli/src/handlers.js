@@ -96,6 +96,7 @@ function ospfNoNet(ctx, p) {
   g["openpacketrouter:networks"] = l.filter(x => netName(x) !== p);
 }
 import {MANAGEMENT_HANDLERS} from "./management.js";
+import {MONITORING_HANDLERS} from "./monitoring.js";
 import {AAA_HANDLERS} from "./aaa.js";
 import {UNDO_HANDLERS, aclRule} from "./undo.js";
 import {PORTSEC_HANDLERS} from "./portsec.js";
@@ -160,7 +161,7 @@ export const HANDLERS = {
     need(tftp && Object.hasOwn(tftp.files || {}, name), "File not found");
     delete tftp.files[name];
   },
-  ...MANAGEMENT_HANDLERS,
+  ...MANAGEMENT_HANDLERS, ...MONITORING_HANDLERS,
   ...AAA_HANDLERS,
   ...UNDO_HANDLERS,
   ...PORTSEC_HANDLERS,

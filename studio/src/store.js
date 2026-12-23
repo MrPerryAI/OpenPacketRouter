@@ -18,6 +18,8 @@ import {EXAMPLES} from "./examples.js";
 import {renderGuide} from "./guide.js";
 import {validatedAgainst} from "./validated.js";
 import {cableInfo, linkCable, portChoices} from "./cables.js";
+import {pcapFile} from "../../engine/src/pcap.js";
+import {lastTrap, trapText} from "../../engine/src/monitor.js";
 import * as M from "../../cli/src/model.js";
 import {reportDirty, reportLoaded, connectDesktop} from "./desktop.js";
 import {cleanAnnotation, cleanAnnotations, MAX_ITEMS} from "./annotations.js";
@@ -928,6 +930,21 @@ export function cliState(dev) {
   try { return JSON.parse(JSON.stringify(backend.state(dev) || {})); } catch { return {}; }   // the live network, now: a plain copy, the engine keeps editing its tables
 }
 
+/** What a monitoring server has gathered and what a computer's traffic streams have sent, on the running network. */
+export function monitoringState(name) {
+  const node = live.net?.node(name), stack = node?.l3 || node, data = stack?.monitorData;
+  const traps = {};
+  if (stack) for (const address of Object.keys(data?.devices || {})) { const t = lastTrap(stack, address); if (t) traps[address] = `${trapText(t)}, at ${Math.round(t.t)} s`; }
+  return {data, traps, top: stack?.flowData?.top, sent: stack?.trafficSent};
+}
+/** Save the recorded frames as a capture file for Wireshark: the chosen cable's, or every cable's (a frame once per cable it crossed). */
+export function saveCapture() {
+  if (!state.sim) return;
+  const chosen = state.sim.steps.filter(st => shown(state, st) && (state.selCable === null || st.link === state.selCable));
+  const {bytes, written, skipped} = pcapFile(chosen.map(st => ({t: st.t, frame: st.wire ?? st.frame})));
+  download(`${fileBase()}.pcap`, bytes, "application/vnd.tcpdump.pcap");
+  set({projectMsg: `Capture saved: ${written} frame${written === 1 ? "" : "s"}.${skipped ? ` ${skipped} could not be included (wireless frames, or older frames no longer kept).` : ""}`});
+}
 /** What `aaa accounting` has sent to a server device on the running network. */
 export const accountingRecords = name => [...(live.net?.node(name)?.accountingLog || [])];
 /** Wired 802.1X as the running network has it: the devices on a switch's ports, and how a PC's own authentication stands. */
@@ -1082,7 +1099,7 @@ export function servicesOf(name) {
   const relay = {};
   for (const [iface, r] of Object.entries(M.relayInterfaces(m))) if ((r.config["helper-address"] || []).length) relay[iface] = [...r.config["helper-address"]];
   return {pools, excluded: (s.dhcpExcluded || []).map(x => [...x]), dnsOn: !!(s.dns && s.dns.enabled), hosts: {...((s.dns && s.dns.hosts) || {})}, tcp: {...(s.tcp || {})},
-    http: {...(s.http || {})}, tftp: s.tftp, ftp: s.ftp, ftpFileNames: s.ftp ? backend.ftpFileNames(name) : [], mail: s.mail, ntp: s.ntp || 0, syslog: !!s.syslog, relay};
+    http: {...(s.http || {})}, tftp: s.tftp, ftp: s.ftp, ftpFileNames: s.ftp ? backend.ftpFileNames(name) : [], mail: s.mail, ntp: s.ntp || 0, syslog: !!s.syslog, relay, monitor: s.monitor, netflow: s.netflow, traffic: s.traffic};
 }
 
 function disposeConsole(c) {

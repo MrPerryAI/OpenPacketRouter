@@ -258,8 +258,8 @@ Access and trunk ports, spanning tree. Common industry syntax.
 | `monitor session N source interface IF rx` | config | switches | Copy traffic from some ports to a port where an analyzer listens. With `session`: A numbered mirroring session; `source`: A port whose traffic is copied (both directions); `interface`: A switch port. With `rx`: Only frames the port receives. |
 | `monitor session N source interface IF tx` | config | switches | Copy traffic from some ports to a port where an analyzer listens. With `session`: A numbered mirroring session; `source`: A port whose traffic is copied (both directions); `interface`: A switch port. With `tx`: Only frames the port sends. |
 | `monitor session N source interface IF` | config | switches | Copy traffic from some ports to a port where an analyzer listens. With `session`: A numbered mirroring session; `source`: A port whose traffic is copied (both directions); `interface`: A switch port. |
-| `no monitor session N source interface IF` | config | switches | Undo a setting. With `monitor`: Copy traffic from some ports to a port where an analyzer listens; `session`: A numbered mirroring session. With `source`: Stop copying this port; `interface`: A switch port. |
-| `no monitor session N` | config | switches | Undo a setting. With `monitor`: Copy traffic from some ports to a port where an analyzer listens; `session`: A numbered mirroring session. |
+| `no monitor session N source interface IF` | config | switches | Undo a setting. With `monitor`: Stop monitoring and forget the devices. With `session`: A numbered mirroring session. With `source`: Stop copying this port; `interface`: A switch port. |
+| `no monitor session N` | config | switches | Undo a setting. With `monitor`: Stop monitoring and forget the devices. With `session`: A numbered mirroring session. |
 | `no lacp rate` | interface | switches | Undo a setting. With `lacp`: LACP settings; `rate`: Go back to the slow (30 s) LACP rate. |
 | `switchport port-security` | interface | switches | Make this routed port a switching port again (its IP settings are removed). With `port-security`: Limit which hosts may send through this port (turns the feature on; until then no limit applies). |
 | `no switchport port-security` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `port-security`: Turn port security off and forget this port's limits and secure addresses. |
@@ -1605,6 +1605,59 @@ Wired 802.1X and MAC authentication bypass on switch ports, the supplicant of a 
 | `no radius user USER vlan` | config | servers | Remove a wireless login. With `vlan`: VLAN assignment. |
 | `radius user USER voice` | config | servers | Authentication server settings. With `user`: An account on this server; `voice`: This account is a telephone (voice VLAN). |
 | `no radius user USER voice` | config | servers | Remove a wireless login. With `voice`: Telephone setting. |
+
+### Monitoring
+
+Network monitoring: SNMP version 2c with traps, NetFlow version 9, a server that polls devices, steady traffic for practice, and snmpget / snmpwalk.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `snmp-server community NAME ro` | config | routers, switches | Let a monitoring station read this device over SNMP. With `community`: A name a station must send to read this device (it travels as plain text); `ro`: May read only. |
+| `snmp-server community NAME ro ACL` | config | routers, switches | Let a monitoring station read this device over SNMP. With `community`: A name a station must send to read this device (it travels as plain text); `ro`: May read only |
+| `snmp-server community NAME rw` | config | routers, switches | Let a monitoring station read this device over SNMP. With `community`: A name a station must send to read this device (it travels as plain text); `rw`: May read; writing is not simulated. |
+| `snmp-server community NAME rw ACL` | config | routers, switches | Let a monitoring station read this device over SNMP. With `community`: A name a station must send to read this device (it travels as plain text); `rw`: May read; writing is not simulated |
+| `no snmp-server community NAME` | config | routers, switches | Undo a setting. With `snmp-server`: Let a monitoring station read this device over SNMP; `community`: Remove a community. |
+| `snmp-server location TEXT` | config | routers, switches | Let a monitoring station read this device over SNMP. With `location`: Where the device is. |
+| `no snmp-server location` | config | routers, switches | Undo a setting. With `snmp-server`: Let a monitoring station read this device over SNMP; `location`: Forget: where the device is. |
+| `snmp-server contact TEXT` | config | routers, switches | Let a monitoring station read this device over SNMP. With `contact`: Who looks after it. |
+| `no snmp-server contact` | config | routers, switches | Undo a setting. With `snmp-server`: Let a monitoring station read this device over SNMP; `contact`: Forget: who looks after it. |
+| `snmp-server host ADDRESS version 2c NAME` | config | routers, switches | Let a monitoring station read this device over SNMP. With `host`: Send traps to a monitoring station; `version`: SNMP version; `2c`: Version 2c. |
+| `no snmp-server host ADDRESS` | config | routers, switches | Undo a setting. With `snmp-server`: Let a monitoring station read this device over SNMP; `host`: Stop sending traps to a station. |
+| `snmp-server enable traps` | config | routers, switches | Let a monitoring station read this device over SNMP. With `enable`: Turn on messages the device sends by itself; `traps`: Send a message when something changes. |
+| `no snmp-server enable traps` | config | routers, switches | Undo a setting. With `snmp-server`: Let a monitoring station read this device over SNMP; `enable`: Turn on messages the device sends by itself; `traps`: Send a message when something changes. |
+| `snmp-server enable traps snmp` | config | routers, switches | Let a monitoring station read this device over SNMP. With `enable`: Turn on messages the device sends by itself; `traps`: Send a message when something changes. With `snmp`: When a link goes up or down. |
+| `no snmp-server enable traps snmp` | config | routers, switches | Undo a setting. With `snmp-server`: Let a monitoring station read this device over SNMP; `enable`: Turn on messages the device sends by itself; `traps`: Send a message when something changes. With `snmp`: When a link goes up or down. |
+| `snmp-server enable traps config` | config | routers, switches | Let a monitoring station read this device over SNMP. With `enable`: Turn on messages the device sends by itself; `traps`: Send a message when something changes. With `config`: When the configuration changes. |
+| `no snmp-server enable traps config` | config | routers, switches | Undo a setting. With `snmp-server`: Let a monitoring station read this device over SNMP; `enable`: Turn on messages the device sends by itself; `traps`: Send a message when something changes. With `config`: When the configuration changes. |
+| `snmp-server user TEXT` | config | routers, switches | Let a monitoring station read this device over SNMP. With `user`: Version 3 accounts (not simulated). |
+| `snmp-server group TEXT` | config | routers, switches | Let a monitoring station read this device over SNMP. With `group`: Version 3 accounts (not simulated). |
+| `ip flow-export destination ADDRESS PORT` | config | routers | IP settings. With `flow-export`: Send flow records to a collector; `destination`: Where the records go. |
+| `no ip flow-export destination` | config | routers | Undo a setting. With `ip`: IP settings; `flow-export`: Send flow records to a collector; `destination`: Where the records go. |
+| `ip flow-export version 9` | config | routers | IP settings. With `flow-export`: Send flow records to a collector; `version`: Record format; `9`: NetFlow version 9. |
+| `no ip flow-export version` | config | routers | Undo a setting. With `ip`: IP settings; `flow-export`: Send flow records to a collector; `version`: Record format. |
+| `ip flow ingress` | interface | routers | IP settings. With `flow`: Keep a record of each conversation; `ingress`: Count packets that arrive on this interface. |
+| `no ip flow ingress` | interface | routers | Undo a setting. With `ip`: IP settings; `flow`: Keep a record of each conversation; `ingress`: Count packets that arrive on this interface. |
+| `ip flow egress` | interface | routers | IP settings. With `flow`: Keep a record of each conversation; `egress`: Count packets that leave by this interface. |
+| `no ip flow egress` | interface | routers | Undo a setting. With `ip`: IP settings; `flow`: Keep a record of each conversation; `egress`: Count packets that leave by this interface. |
+| `show snmp` | user, privileged | routers, switches | Display information. With `snmp`: SNMP settings. |
+| `show ip cache flow` | user, privileged | routers | Display information. With `ip`: IP information; `cache`: Cached information; `flow`: Conversations counted by NetFlow. |
+| `monitor device ADDRESS community NAME` | config | hosts, servers | Poll routers and switches over SNMP. With `device`: A device to poll; `community`: The community name it expects. |
+| `no monitor device ADDRESS` | config | hosts, servers | Undo a setting. With `monitor`: Stop monitoring and forget the devices. With `device`: A device to poll. |
+| `monitor interval SECONDS` | config | hosts, servers | Poll routers and switches over SNMP. With `interval`: How often to poll. |
+| `no monitor` | config | hosts, servers | Undo a setting. With `monitor`: Stop monitoring and forget the devices. |
+| `netflow collector` | config | hosts, servers | Flow records from routers. With `collector`: Receive them and list the top talkers. |
+| `netflow collector PORT` | config | hosts, servers | Flow records from routers. With `collector`: Receive them and list the top talkers |
+| `no netflow collector` | config | hosts, servers | Undo a setting. With `netflow`: Flow records from routers; `collector`: Receive them and list the top talkers. |
+| `show monitoring` | user, privileged | hosts, servers | Display information. With `monitoring`: Devices being polled, their interfaces and last traps. |
+| `show netflow` | user, privileged | hosts, servers | Display information. With `netflow`: Top talkers from the flow records received. |
+| `traffic ADDRESS rate RATE` | user, privileged, config | hosts, servers | Send a steady stream of data to another computer. With `rate`: How fast. |
+| `traffic ADDRESS rate RATE size BYTES` | user, privileged, config | hosts, servers | Send a steady stream of data to another computer. With `rate`: How fast. With `size`: Data in each packet. |
+| `no traffic` | user, privileged, config | hosts, servers | Undo a setting. With `traffic`: Stop all the streams. |
+| `no traffic ADDRESS` | user, privileged, config | hosts, servers | Undo a setting. With `traffic`: Stop all the streams |
+| `show traffic` | user, privileged | hosts, servers | Display information. With `traffic`: Streams this computer is sending. |
+| `snmpget -v 2c -c NAME ADDRESS OID` | user, privileged | hosts, servers | Read one value from a device over SNMP. With `-v`: SNMP version; `2c`: Version 2c; `-c`: Community name. |
+| `snmpwalk -v 2c -c NAME ADDRESS OID` | user, privileged | hosts, servers | Read every value under a name over SNMP. With `-v`: SNMP version; `2c`: Version 2c; `-c`: Community name |
+| `snmpwalk -v 2c -c NAME ADDRESS` | user, privileged | hosts, servers | Read every value under a name over SNMP. With `-v`: SNMP version; `2c`: Version 2c; `-c`: Community name. |
 
 ## Examples
 

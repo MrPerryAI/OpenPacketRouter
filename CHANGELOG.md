@@ -7,6 +7,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- Network monitoring: SNMP version 2c with traps (`snmp-server`, `snmpget`, `snmpwalk`), a monitoring server with per-interface rates, errors and a graph, NetFlow version 9 top talkers, steady test traffic (`traffic`), interface counters in `show interfaces`, and saving captures for Wireshark (Save capture, `opr-cli --pcap`). SNMP version 3 is not simulated. Try the [monitoring lab](docs/labs/net-20-network-monitoring.md).
 - Text notes and boxes on the Studio map, saved in projects and share links, with undo and redo. Try the [documentation lab](docs/labs/net-17-document-a-network.md). The older example labs are now listed by task as well.
 - PCs and servers show their IPv6 addresses and gateway in `ipconfig`, and take `ipv6config`, `netstat` (`-a`, `-n`) and `tracert` to IPv6 addresses. A DNS server can answer a name with an IPv6 address. IP Configuration in Studio sets IPv6 automatically or by hand.
 - Practice checks: a project can list things that should work, and **Check my work** tries them on a copy of the network and says what is not done yet and what was seen, with hints. Teachers write them in Studio; `opr-cli FILE --check` runs them from a terminal. The generated course labs come with checks for each task that leaves something to check. A check that something must fail counts only when a rule stops the traffic. Nothing is graded.

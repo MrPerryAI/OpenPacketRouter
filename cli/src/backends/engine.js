@@ -13,7 +13,7 @@
 // vlans, spanning tree <-> stp, shutdown on a switch port <-> blocked, shutdown elsewhere (SVI, port-channel, router/host interface) <-> shutdown, description <-> descriptions, shaping <-> the cable's shape/shapeBack,
 // helper addresses <-> services.dhcpRelay, DNS / DHCP pools / TCP echo <-> services.*.
 
-import {dtp, addr6, spec as specMod, models, management as wire, dhcp as dhcpMod, logbus as logMod, cdp as cdpMod, pdu as pduMod, files, tftp, apps, deviceClock, ftp, duplex as duplexMod, socketsMod} from "../engine-modules.js";
+import {dtp, addr6, spec as specMod, models, management as wire, dhcp as dhcpMod, logbus as logMod, cdp as cdpMod, pdu as pduMod, files, tftp, apps, deviceClock, ftp, duplex as duplexMod, socketsMod, netmgmt} from "../engine-modules.js";
 const {validateSpec, loadSpec, ACTIONS, applySpec} = specMod;   // (applySpec: engine/src/live.js, re-exported by spec.js so a bundler needs no extra module)
 const {parseCidr6, intToIp6, ip6ToInt, inSubnet6} = addr6;
 import {createSession} from "../session.js";
@@ -81,7 +81,7 @@ const linkIndex = (spec, device, port) => spec.links.findIndex(l => l[0] === ref
 /** The services, routing protocols and backup gateways of a router, host, server or Layer 3 switch -> the model. */
 function loadServices(m, n) {
     const sv = n.services || {}, out = M.services(m);
-    for (const key of ["radius", "tacacs", "tftp", "ftp", "mail"]) if (sv[key]) out[key] = clone(sv[key]);
+    for (const key of ["radius", "tacacs", "tftp", "ftp", "mail", "monitor", "netflow", "traffic"]) if (sv[key]) out[key] = clone(sv[key]);
     if (sv.dns) out.dns = {enabled: true, hosts: {...sv.dns}};
     if (sv.dhcpExcluded) out.dhcpExcluded = clone(sv.dhcpExcluded);
     if (sv.dhcpRelayTrustAll) out.dhcpRelayTrustAll = true;
@@ -341,7 +341,7 @@ function saveServices(m, n, ifs) {
     if (s.tcp) svc.tcp = {...s.tcp};
     if (s.http) svc.http = {...s.http};
     if (s.ntp) svc.ntp = s.ntp;
-    for (const key of ["radius", "tacacs", "tftp", "ftp", "mail"]) if (s[key]) svc[key] = clone(s[key]);
+    for (const key of ["radius", "tacacs", "tftp", "ftp", "mail", "monitor", "netflow", "traffic"]) if (s[key]) svc[key] = clone(s[key]);
     if (s.syslog) svc.syslog = true;
     if (s.lldp) n.lldp = {...s.lldp};
     if (s.hsrp?.some(g => g.ip)) n.hsrp = s.hsrp.filter(g => g.ip).map(g => { const {version: v, ...rest} = g; const ver = s.hsrpVersion?.[g.iface]; return {...rest, ...(ver === 2 ? {version: 2} : {}), ...(g.track ? {track: g.track.map(t => ({...t}))} : {})}; });
@@ -1233,6 +1233,7 @@ export function engineBackend(init, opts = {}) {
       if (what === "nat") { if (!n.nat) throw new Error("NAT is not configured on this device"); const k = n.nat.table().length; n.nat.clear(); return k; }
       if (what === "counters") {   // the counters are the network's (the peer's "received" is this device's "sent"): remember where they stood instead of changing them
         for (const i of Object.values(n.ifaces)) delete i.errors;   // collisions and frame errors are this port's own
+        netmgmt.markCounters(running, device);
         let k = 0; for (const [key, v] of running.counters) if (key.startsWith(device + ":") || key.includes(">" + device + ":")) { baseline.set(key, v); k++; }
         if (n.nat) n.nat.hits = n.nat.misses = 0;
         return k;

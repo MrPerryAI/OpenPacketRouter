@@ -3,6 +3,7 @@
 import {wirelessWord} from "../../../../cli/src/wireless.js";
 import {useState} from "react";
 import {fileSize, validFileName} from "../../../../engine/src/files.js";
+import {Monitoring, Traffic} from "./Monitoring.jsx";
 import {configureDevice, servicesOf, cliState, accountingRecords, useStore} from "../../store.js";
 import {Field, Why, useRunner, CommandLog} from "./Config.jsx";
 
@@ -284,7 +285,7 @@ function AaaService({node, type}) {
 }
 
 export default function Services({n}) {
-  const sections = n.kind === "switch" ? ["DHCP"] : ["DHCP", "DNS", "HTTP", ...(n.kind === "router" ? [] : ["TFTP", "FTP", "Mail"]), ...(n.kind === "server" ? ["RADIUS", "TACACS+"] : []), "Time and logs"], [section, choose] = useState("DHCP");
+  const sections = n.kind === "switch" ? ["DHCP"] : ["DHCP", "DNS", "HTTP", ...(n.kind === "router" ? [] : ["TFTP", "FTP", "Mail"]), ...(n.kind === "server" ? ["RADIUS", "TACACS+"] : []), "Time and logs", ...(n.kind === "router" ? [] : ["Traffic", "Monitoring"])], [section, choose] = useState("DHCP");
   const {run, log, error, setError} = useRunner(n), sv = servicesOf(n.name);
   return <><div className="dw-layout"><aside>{sections.map(s => <button key={s} aria-pressed={s === section} onClick={() => { choose(s); setError(""); }}>{s}</button>)}</aside>
     <div className="dw-content"><h3>{section === "DHCP" ? (n.kind === "router" || n.kind === "switch" ? "DHCP pools and relay" : "DHCP server") : section === "DNS" ? "DNS server" : section === "HTTP" ? "HTTP server" : section}</h3>
@@ -297,6 +298,8 @@ export default function Services({n}) {
       {section === "RADIUS" && <AaaService key="radius" node={n} type="radius"/>}
       {section === "TACACS+" && <AaaService key="tacacs" node={n} type="tacacs"/>}
       {section === "Time and logs" && <Clock n={n} sv={sv} run={run}/>}
+      {section === "Traffic" && <Traffic n={n} run={run}/>}
+      {section === "Monitoring" && <Monitoring n={n} run={run}/>}
       {error && <pre role="alert">{error}</pre>}</div></div>
     <CommandLog log={log}/></>;
 }
