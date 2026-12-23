@@ -58,7 +58,7 @@ const KINDS = ["switch", "router", "host", "server", "hub", "cloud", "modem"];
 const NODE_KEYS = {
   common: ["name", "hostname", "kind", "about", "model", "powerOff", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
   switch: ["lldp", "lldpPorts", "flash", "bootMonitor", "configOld", "vlanDatDeleted", "services", "ipRouting", "acl", "acl6", "ifaces6", "linkLocal6", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe", "dot1x"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
-  router: ["nativeSubinterfaces", "flash", "bootMonitor", "configRegister", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "ra", "dhcp6", "dad", "routes", "gw", "services", "ospf", "ospfInterfaces", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "acl", "acl6", "nat", "firewall", "lldp", "cdp", "vrrp", "hsrp", "telephony", "tunnels", "crypto"],      // tunnels: engine/src/gre.js; crypto: engine/src/ipsec.js; firewall: engine/src/firewall.js, ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
+  router: ["nativeSubinterfaces", "flash", "bootMonitor", "configRegister", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "ra", "dhcp6", "dad", "routes", "gw", "services", "ospf", "ospfInterfaces", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "arpTimeout", "acl", "acl6", "nat", "firewall", "lldp", "cdp", "vrrp", "hsrp", "telephony", "tunnels", "crypto"],      // tunnels: engine/src/gre.js; crypto: engine/src/ipsec.js; firewall: engine/src/firewall.js, ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
 
   host: ["iot", "mac", "powerAdapter", "nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "slaac", "dhcp6", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
   hub: [],   // a hub or repeater takes no settings (engine/src/network.js Hub, duplex.js)
@@ -72,7 +72,7 @@ export const nodeKeys = kind => [...NODE_KEYS.common, ...(NODE_KEYS[kind] || [])
 /** Causes that can err-disable a port (and be listed in a node's errdisable.recovery). A feature that err-disables ports adds its cause here. */
 export const ERRDISABLE_CAUSES = ["psecure-violation", "bpduguard", "dhcp-rate-limit", "arp-inspection", "security-violation"];
 registerNodeKeys("router", ["pppoeClient", "dialers", "pppoeServer", "ppp"]);   // pppoe.js, and authentication on serial PPP (cable.js)
-registerNodeKeys("switch", ["ospf", "ospfInterfaces", "rip", "eigrp", "hsrp", "vrrp", "bandwidth"]);   // Layer 3 switches
+registerNodeKeys("switch", ["ospf", "ospfInterfaces", "rip", "eigrp", "hsrp", "vrrp", "bandwidth", "arpTimeout"]);   // Layer 3 switches
 export function registerNodeKeys(kind, keys) { (NODE_KEYS[kind] ||= []).push(...keys); }
 registerNodeKeys("host", ["wlan", "wifi", "range", "pos", "controller"]);
 registerNodeKeys("server", ["wlc"]);
@@ -870,6 +870,14 @@ function checkCableKeys(n, p, err, warn, ports) {
     else for (const [port, v] of Object.entries(n.bandwidth)) {
       if (!ports.has(port) && !(n.kind === "switch" && Object.hasOwn(n.ifaces || {}, port))) err(`${p}.bandwidth.${port}`, `node "${n.name}": ${port} is not one of its interfaces`);
       else if (!(Number.isInteger(v) && v >= 1 && v <= 10000000)) err(`${p}.bandwidth.${port}`, `node "${n.name}": bandwidth of ${port} is a whole number of kilobits per second, 1 to 10000000`);
+    }
+  }
+  if (n.arpTimeout !== undefined) {
+    if (!isObj(n.arpTimeout)) err(`${p}.arpTimeout`, `node "${n.name}": arpTimeout maps an interface to seconds, like {"eth0": 600}`);
+    else for (const [port, v] of Object.entries(n.arpTimeout)) {   // (a subinterface may be set up before it has an address)
+      const known = name => ports.has(name) || Object.hasOwn(n.ifaces || {}, name);
+      if (!known(port) && !(/\.\d+$/.test(port) && known(port.replace(/\.\d+$/, "")))) err(`${p}.arpTimeout.${port}`, `node "${n.name}": ${port} is not one of its interfaces`);
+      else if (!(Number.isInteger(v) && v >= 0 && v <= 2147483)) err(`${p}.arpTimeout.${port}`, `node "${n.name}": the ARP timeout of ${port} is a whole number of seconds, 0 to 2147483`);
     }
   }
   for (const key of ["clockRate", "encapsulation"]) {

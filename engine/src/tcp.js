@@ -128,7 +128,7 @@ function onAck(conn, ack, win, pure) {
     }
   } else if (ack > (conn.una ?? ack)) conn.dup = 0;
   if (win !== undefined) { conn.pwnd = win; conn.maxw = Math.max(conn.maxw || 0, win); if (win > 0) conn.persistRto = RTO; }
-  if (conn.una !== undefined && ack > conn.una) conn.una = ack;
+  if (conn.una !== undefined && ack > conn.una) { conn.una = ack; conn.node.confirmNeighbor?.(conn.raddr); }   // new data acknowledged: the next hop works
   if (conn.unacked && conn.unacked.length) {
     const n = conn.unacked.length; conn.unacked = conn.unacked.filter(u => u.end > ack);
     if (conn.unacked.length !== n) {

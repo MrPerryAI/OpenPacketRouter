@@ -14,7 +14,8 @@
 // Behaviour follows the Linux kernel's defaults where it affects which frames
 // appear on which cable (validated frame-for-frame in validate/l3/):
 //   - ARP: broadcast request, unicast reply; the target learns the sender from
-//     the request; up to 3 requests one second apart before giving up.
+//     the request; up to 3 requests one second apart before giving up. Entries
+//     age (neigh.js): Linux's states on hosts and servers, 4 hours on routers.
 //   - ICMP errors use the address of the interface that routes back to the
 //     sender; no ICMP errors about ICMP errors; no ICMP redirects (Linux:
 //     send_redirects=0 in the validation network).
@@ -37,6 +38,7 @@ import {Thing, isThing} from "./things.js";
 import {tcpInput, tcpIcmpError} from "./tcp.js";
 import {TFTP_PORT, tftpEnabled, tftpServerRequest} from "./tftp.js";
 import {BROADCAST_MAC, ipToInt, intToIp, parseCidr, inSubnet, macFor} from "./addr.js";
+import {ARP_TIMEOUT, nudState, nudUsed} from "./neigh.js";
 import {shape, lineRate, parseRate, Police, lossModel} from "./link.js";
 import {analyzeCable, hasDetail, mediaOf, FIBER_SHAPE, SERIAL_QUEUE} from "./cable.js";
 import {nodeModelPorts, linkSpeed, defaultSwitchportMode, MODELS, isLayer2} from "./models.js";
@@ -134,7 +136,7 @@ export class Switch extends Device {
    *  ifaces: {"vlan10": "10.0.10.1/24"} gives a VLAN-aware switch switched virtual interfaces (SVIs) and makes it
    *  a Layer 3 switch: an IPv4 router whose interfaces sit inside the switch, like Linux vlan devices on a
    *  vlan_filtering bridge (`ip link add link br0 name vlan10 type vlan id 10`). routes/gw as for a router. */
-  constructor(net, name, {blocked = [], stp = null, vlans = null, ifaces = null, ospf = null, rip = null, eigrp = null, vrrp = null, hsrp = null, bandwidth = null, ifaces6 = null, linkLocal6 = null, routes6 = [], gw6 = null, dad = false, acl = null, acl6 = null, routes = [], gw = null, agingTime = 300, lldp = null, forwardLldp = false, portSecurity = null, errdisable = null, stormControl = null, monitor = null, dhcpSnooping = null, ports = [], ipRouting = true, services = {}, vlanDb = null, defaultMode = null, cdp = null, dot1x = null} = {}) {
+  constructor(net, name, {blocked = [], stp = null, vlans = null, ifaces = null, ospf = null, rip = null, eigrp = null, vrrp = null, hsrp = null, bandwidth = null, ifaces6 = null, linkLocal6 = null, routes6 = [], gw6 = null, dad = false, acl = null, acl6 = null, routes = [], gw = null, agingTime = 300, lldp = null, forwardLldp = false, portSecurity = null, errdisable = null, stormControl = null, monitor = null, dhcpSnooping = null, ports = [], ipRouting = true, services = {}, vlanDb = null, defaultMode = null, cdp = null, dot1x = null, arpTimeout = null} = {}) {
     super(net, name, "switch");
     /** portSecurity: {port: {max: N, violation: "protect"|"restrict"|"shutdown"}}. The first N source MACs heard on the port are secured for good
      *  (they never age); a frame from any other MAC is a violation: dropped before the switch learns it (protect, restrict) and counted;
@@ -176,7 +178,7 @@ export class Switch extends Device {
     if (layer3Ports.size || ospf || rip || eigrp || vrrp || hsrp) {
       const mac = this._mac(":bridge");             // every SVI uses the bridge's own MAC, as Linux vlan devices on br0 do
       const routing = ipRouting ? {ospf, rip, eigrp} : {};   // `no ip routing`: the switch runs no routing protocol
-      this.l3 = new IpNode(net, name, "router", {routes, gw, services, acl, acl6, ifaces6, linkLocal6, routes6, gw6, dad, ...routing, vrrp, hsrp, bandwidth});
+      this.l3 = new IpNode(net, name, "router", {routes, gw, services, acl, acl6, ifaces6, linkLocal6, routes6, gw6, dad, ...routing, vrrp, hsrp, bandwidth, arpTimeout});
       this.l3.bridge = this;   // services: dhcp and dhcpRelay; an SVI in DHCP mode runs a client
       this.l3.forwarding = ipRouting;
       this.l3mac = mac;
@@ -498,8 +500,9 @@ function flowHash(text) {
 }
 
 export class IpNode extends Device {
-  constructor(net, name, kind, {nativeSubinterfaces = [], ifaces = {}, gw = null, routes = [], services = {}, ospf = null, rip = null, bgp = null, eigrp = null, ripng = null, ospf6 = null, acl = null, acl6 = null, nat = null, firewall = null, lldp = null, vrrp = null, hsrp = null, ifaces6 = null, routes6 = [], gw6 = null, ra = null, slaac = null, dhcp6 = null, linkLocal6 = null, dad = false, media = null, encapsulation = null, clockRate = null, bandwidth = null, ports = [], nameServer = null, cdp = null, tunnels = null, crypto = null, pppoeClient = null, dialers = null, pppoeServer = null, hostname = null} = {}) {
+  constructor(net, name, kind, {nativeSubinterfaces = [], ifaces = {}, gw = null, routes = [], services = {}, ospf = null, rip = null, bgp = null, eigrp = null, ripng = null, ospf6 = null, acl = null, acl6 = null, nat = null, firewall = null, lldp = null, vrrp = null, hsrp = null, ifaces6 = null, routes6 = [], gw6 = null, ra = null, slaac = null, dhcp6 = null, linkLocal6 = null, dad = false, media = null, encapsulation = null, clockRate = null, bandwidth = null, ports = [], nameServer = null, cdp = null, tunnels = null, crypto = null, pppoeClient = null, dialers = null, pppoeServer = null, hostname = null, arpTimeout = null} = {}) {
     super(net, name, kind);
+    this.arpTimeout = arpTimeout || {};   // routers: {iface: seconds} (`arp timeout`), neigh.js
     this.nameServer = nameServer;      // the resolver (spec key nameServer; `ip name-server`): asked first, before a DNS server learned from DHCP
     this.forwarding = kind === "router";
     // ports: a hardware model's fixed ports (models.js [{name, media}]): they exist cabled or not, in the model's order; a serial one is point-to-point
@@ -515,7 +518,7 @@ export class IpNode extends Device {
     this.routes = routes.map(([dst, target, distance, out]) => ({...parseCidr(dst), ...(/^\d+\.\d+\.\d+\.\d+$/.test(target) ? {via: target, ...(out ? {out} : {})} : {exit: target}), distance: distance ?? undefined}));   // [dst, next hop, distance?, exit interface?]: with an exit interface the route is fully specified and goes away with that interface
     if (gw) this.routes.push({...parseCidr("0.0.0.0/0"), via: gw});
     this.services = services;          // {dns: {"name": "ip"}, udp: {port: fn(payload) -> reply}}
-    this.arp = new Map();              // ip -> {mac, iface}
+    this.arp = new Map();              // ip -> {mac, iface, at: last ARP heard, confirmed?, checking?} (neigh.js)
     this.pending = new Map();          // next-hop ip -> {iface, frames: [ip packets], tries}
     this.balancer = services.balancer ? new Balancer(this) : null;   // load balancer (webservices.js)
     this.broker = services.mqtt ? new Broker(this) : null;   // MQTT broker (mqtt.js)
@@ -736,19 +739,50 @@ export class IpNode extends Device {
         this.log("arp-reply", `${a.spa} asked who has ${a.tpa} (VRRP virtual address): answering with ${mac}`);
         return this.send(ifname, {src: mac, dst: a.sha, type: "arp", arp: {op: "reply", sha: mac, spa: a.tpa, tha: a.sha, tpa: a.spa}});
       }
-      if (a.tpa !== i.ip || a.spa === "0.0.0.0") { if (a.tpa === i.ip) this.send(ifname, {src: i.mac, dst: a.sha, type: "arp", arp: {op: "reply", sha: i.mac, spa: i.ip, tha: a.sha, tpa: a.spa}}); else if (this.arp.has(a.spa)) this.learn(a.spa, a.sha, ifname); return; }
+      if (a.tpa !== i.ip || a.spa === "0.0.0.0") { if (a.tpa === i.ip) this.send(ifname, {src: i.mac, dst: a.sha, type: "arp", arp: {op: "reply", sha: i.mac, spa: i.ip, tha: a.sha, tpa: a.spa}}); else if (this.arpGet(a.spa)) this.learn(a.spa, a.sha, ifname); return; }
       this.learn(a.spa, a.sha, ifname);
       this.log("arp-reply", `${a.spa} asked who has ${i.ip}: answering with ${i.mac}`);
       this.send(ifname, {src: i.mac, dst: a.sha, type: "arp", arp: {op: "reply", sha: i.mac, spa: i.ip, tha: a.sha, tpa: a.spa}});
     } else if (a.op === "reply" && (a.tpa === i.ip || this.owns(a.tpa) || (this.nat && this.nat.proxies(ifname, a.tpa)))) {
       this.dhcpProbes?.get(a.spa)?.(a.sha);   // the DHCP server was asking whether this address is in use (dhcp.js)
-      this.learn(a.spa, a.sha, ifname);
+      this.learn(a.spa, a.sha, ifname, true);   // an answer to our own request
     }
   }
-  learn(ip, mac, ifname) {
-    this.arp.set(ip, {mac, iface: ifname});
+  /** confirmed: the address answered us. Anything else (its own request, an announcement) leaves an unchanged entry in the state it has. */
+  learn(ip, mac, ifname, confirmed = false) {
+    let e = this.arp.get(ip);
+    if (confirmed || !e || e.mac !== mac || e.iface !== ifname) this.arp.set(ip, e = {mac, iface: ifname, ...(confirmed ? {confirmed: this.net.time} : {})});
+    e.at = this.net.time;
     const p = this.pending.get(ip);
-    if (p) { this.pending.delete(ip); for (const pkt of p.frames) this.frameOut(ifname, mac, pkt); }
+    if (p) { this.pending.delete(ip); for (const pkt of p.frames) this.frameOut(ifname, mac, pkt); this.arpUsed(ip, e, p.spa); }
+  }
+  /** The entry for `ip`, or nothing. A router's entries are dropped when the interface's arp timeout runs out. */
+  arpGet(ip) {
+    const e = this.arp.get(ip);
+    if (e && this.kind === "router") {
+      const timeout = this.arpTimeout[e.iface] ?? ARP_TIMEOUT;
+      if (timeout && this.net.time - e.at >= timeout) { this.arp.delete(ip); return undefined; }
+    }
+    return e;
+  }
+  /** The ARP table as it stands: [[ip, entry]]. */
+  arpEntries() { return [...this.arp.keys()].flatMap(ip => { const e = this.arpGet(ip); return e ? [[ip, e]] : []; }); }
+  /** Linux's state of a host's or server's entry ("reachable", "stale", "delay", "probe"); a router has none. */
+  neighborState(ip) { const e = this.arp.get(ip); return e && this.kind !== "router" ? nudState(this.net, e) : undefined; }
+  /** A host or server sent something to this entry: check it if it is old (neigh.js). Routers only age theirs. */
+  arpUsed(ip, e, spa) {
+    if (this.kind === "router") return;
+    nudUsed(this.net, e, () => this.arp.get(ip), () => {
+      const i = this.ifaces[e.iface];
+      this.log("arp-request", `is ${ip} still at ${e.mac}? asking that address only`);
+      this.send(e.iface, {src: i.mac, dst: e.mac, type: "arp", arp: {op: "request", sha: i.mac, spa: spa ?? i.ip, tha: "00:00:00:00:00:00", tpa: ip}});
+    }, () => { this.arp.delete(ip); this.log("arp-failed", `no answer from ${ip} at ${e.mac}: forgetting it`); });
+  }
+  /** Something above ARP showed the way to `ip` still works (TCP acknowledged new data; Linux dst_confirm). */
+  confirmNeighbor(ip) {
+    if (this.kind === "router") return;
+    const r = this.route(ip), e = r && this.arp.get(r.nextHop);
+    if (e && e.iface === r.iface) e.confirmed = this.net.time;
   }
 
   onIp(ifname, p, decrypted = false) {
@@ -903,14 +937,18 @@ export class IpNode extends Device {
   out(r, p, forwarded) {
     if (this.ipsec && this.ipsec.outbound(r, p)) return;   // a crypto map takes it (ipsec.js): after NAT, as on real routers
     if (this.ifaces[r.iface].serial || this.ifaces[r.iface].tunnel || this.ifaces[r.iface].ppp) return this.send(r.iface, {type: "ipv4", ip: p});   // point-to-point: no ARP, the other end is the next hop
-    const e = this.arp.get(r.nextHop);
-    if (e && e.iface === r.iface) return this.frameOut(r.iface, e.mac, p);
-    let q = this.pending.get(r.nextHop);
-    if (q) { q.frames.push(p); return; }
     // The ARP request names the packet's own source address when it is one of ours (Linux arp_announce 0), else the
     // address of the outgoing interface: a relay sending from its client-side address asks "who-has X tell <that address>".
-    const spa = p.src && ((!forwarded && this.owns(p.src)) || (this.nat && this.nat.proxies(r.iface, p.src))) ? p.src : this.ifaces[r.iface].ip;   // a NAT static outside address counts as ours
-    q = {iface: r.iface, frames: [p], tries: 0, forwarded, spa};
+    const spa = () => p.src && ((!forwarded && this.owns(p.src)) || (this.nat && this.nat.proxies(r.iface, p.src))) ? p.src : this.ifaces[r.iface].ip;   // a NAT static outside address counts as ours
+    const e = this.arpGet(r.nextHop);
+    if (e && e.iface === r.iface) {
+      this.frameOut(r.iface, e.mac, p);
+      if (this.kind !== "router") this.arpUsed(r.nextHop, e, spa());
+      return;
+    }
+    let q = this.pending.get(r.nextHop);
+    if (q) { q.frames.push(p); return; }
+    q = {iface: r.iface, frames: [p], tries: 0, forwarded, spa: spa()};
     this.pending.set(r.nextHop, q);
     this.arpRequest(r.nextHop, q);
   }
@@ -942,7 +980,7 @@ export class Network {
     this.nodes = new Map(); this.links = []; this.consoles = []; this.time = 0; this.q = new Heap(); this.seq = 0; this.macN = 0;
     this.wireless = new Wireless(this); this.medium = new Medium(this);
     this.power = new Power(this); this.cut = new Set();
-    this.live = 0; this.started = false; this.counters = new Map(); this.trace = []; this.traceLimit = 50000; this.events = 0; this.listeners = new Set(); this.taps = new Set();
+    this.live = 0; this.quiet = 0; this.started = false; this.counters = new Map(); this.trace = []; this.traceLimit = 50000; this.events = 0; this.listeners = new Set(); this.taps = new Set();
   }
   /** this.consoles: [{from, to}], the spec's console cables (they carry no frames) */
   _mac(bssBlock) {
@@ -1073,9 +1111,11 @@ export class Network {
     const previous = this.timerOwner; this.timerOwner = node;
     try { return fn(); } finally { this.timerOwner = previous; }
   }
-  _after(dt, fn, daemon = false) {
+  /** quiet: a timer that settle() does not count as something still pending (neigh.js). */
+  _after(dt, fn, daemon = false, quiet = false) {
     if (!daemon) this.live++;
-    this.q.push({t: this.time + dt, seq: ++this.seq, fn, daemon, owner: this.timerOwner});
+    if (quiet) this.quiet++;
+    this.q.push({t: this.time + dt, seq: ++this.seq, fn, daemon, quiet, owner: this.timerOwner});
   }
   _start() { if (this.started) return; this.started = true; for (const n of this.nodes.values()) { if (n.unpowered) n.off = true; else this._forDevice(n, () => n.start()); } this.power.flush(); this.wireless.refresh(); }
 
@@ -1086,18 +1126,18 @@ export class Network {
   run(until = Infinity, stop = null, maxEvents = 5e6, pad = true) {
     let n = 0; this._start();
     while (this.q.size && this.q.peek().t <= until && (until !== Infinity || this.live > 0)) {
-      const e = this.q.pop(); this.time = e.t; if (!e.daemon) this.live--; if (!e.owner?.retired) this._forDevice(e.owner, e.fn); this.events++;
+      const e = this.q.pop(); this.time = e.t; if (!e.daemon) this.live--; if (e.quiet) this.quiet--; if (!e.owner?.retired) this._forDevice(e.owner, e.fn); this.events++;
       if (++n >= maxEvents) throw Object.assign(new Error("event limit reached (a loop that never ends?)"), {code: "EVENT_LIMIT"});   // a storm, not a fault in the simulator
       if (stop && stop()) return true;
     }
-    if (until !== Infinity && this.time < until && (pad ? (!this.q.size || this.q.peek().t > until) : !this.q.size)) this.time = until;   // pad: land on `until` even with timers pending (settle() does not: it only lets traffic finish)
+    if (until !== Infinity && this.time < until && (pad ? (!this.q.size || this.q.peek().t > until) : this.q.size === this.quiet)) this.time = until;   // pad: land on `until` even with timers pending (settle() does not: it only lets traffic finish)
     return stop ? !!stop() : true;
   }
   /** Process exactly one pending event (a frame arriving, a protocol timer): what Simulation mode's forward button does. Returns its time, or null when nothing is pending. */
   stepEvent() {
     this._start();
     if (!this.q.size) return null;
-    const e = this.q.pop(); this.time = Math.max(this.time, e.t); if (!e.daemon) this.live--;
+    const e = this.q.pop(); this.time = Math.max(this.time, e.t); if (!e.daemon) this.live--; if (e.quiet) this.quiet--;
     if (!e.owner?.retired) this._forDevice(e.owner, e.fn);
     this.events++; return e.t;
   }
@@ -1197,7 +1237,7 @@ export class Network {
     net.autoDhcp = autoDhcp;   // interfaces in DHCP mode start their client by themselves when the network starts and when carrier returns (dhcp.js)
     net.reserved = reservedMacs(spec);
     for (const n of spec.nodes) {
-      const opts = {pppoeClient: n.pppoeClient, dialers: n.dialers, pppoeServer: n.pppoeServer, hostname: n.hostname, nativeSubinterfaces:n.nativeSubinterfaces, bandwidth: n.bandwidth, ifaces: n.ifaces, ipRouting: isLayer2(n) ? false : n.ipRouting, channels: n.channels, gw: n.gw, routes: ownRoutes(n, n.routes), services: n.services || {}, ospf: n.ospf, rip: n.rip, bgp: n.bgp, eigrp: n.eigrp, ripng: n.ripng, ospf6: n.ospf6, acl: n.acl, acl6: n.acl6, nat: n.nat, firewall: n.firewall ?? (n.model === "FW" ? {} : null), vrrp: n.vrrp, hsrp: n.hsrp, ifaces6: n.ifaces6, linkLocal6: n.linkLocal6, routes6: ownRoutes(n, n.routes6), gw6: n.gw6, ra: n.ra, slaac: n.slaac, dhcp6: n.dhcp6, dad: n.dad, lldp: n.lldp && {...n.lldp, disabled:n.lldpPorts}, forwardLldp: n.forwardLldp, dot1x: n.dot1x && {...n.dot1x, names: {...n.vlanNames, ...Object.fromEntries(Object.entries(n.vlanDb || {}).flatMap(([id, v]) => v.name ? [[id, v.name]] : []))}}, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, vlanDb: n.vlanDb, defaultMode: defaultSwitchportMode(n), cdp: cdpOpts(n), agingTime: n.agingTime, portSecurity: n.portSecurity, errdisable: n.errdisable, stormControl: n.stormControl, dhcpSnooping: n.dhcpSnooping, tunnels: n.tunnels, crypto: n.crypto, media: n.media, encapsulation: n.encapsulation, clockRate: n.clockRate, bandwidth: n.bandwidth, nameServer: n.nameServer,
+      const opts = {pppoeClient: n.pppoeClient, dialers: n.dialers, pppoeServer: n.pppoeServer, hostname: n.hostname, nativeSubinterfaces:n.nativeSubinterfaces, bandwidth: n.bandwidth, arpTimeout: n.arpTimeout, ifaces: n.ifaces, ipRouting: isLayer2(n) ? false : n.ipRouting, channels: n.channels, gw: n.gw, routes: ownRoutes(n, n.routes), services: n.services || {}, ospf: n.ospf, rip: n.rip, bgp: n.bgp, eigrp: n.eigrp, ripng: n.ripng, ospf6: n.ospf6, acl: n.acl, acl6: n.acl6, nat: n.nat, firewall: n.firewall ?? (n.model === "FW" ? {} : null), vrrp: n.vrrp, hsrp: n.hsrp, ifaces6: n.ifaces6, linkLocal6: n.linkLocal6, routes6: ownRoutes(n, n.routes6), gw6: n.gw6, ra: n.ra, slaac: n.slaac, dhcp6: n.dhcp6, dad: n.dad, lldp: n.lldp && {...n.lldp, disabled:n.lldpPorts}, forwardLldp: n.forwardLldp, dot1x: n.dot1x && {...n.dot1x, names: {...n.vlanNames, ...Object.fromEntries(Object.entries(n.vlanDb || {}).flatMap(([id, v]) => v.name ? [[id, v.name]] : []))}}, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, vlanDb: n.vlanDb, defaultMode: defaultSwitchportMode(n), cdp: cdpOpts(n), agingTime: n.agingTime, portSecurity: n.portSecurity, errdisable: n.errdisable, stormControl: n.stormControl, dhcpSnooping: n.dhcpSnooping, tunnels: n.tunnels, crypto: n.crypto, media: n.media, encapsulation: n.encapsulation, clockRate: n.clockRate, bandwidth: n.bandwidth, nameServer: n.nameServer,
         ports: nodeModelPorts(n).map(x => ({name: x.name, media: mediaOf(n, x.name), bssBlock: n.model === "LAP" && x.media === "wireless"}))};
       // the addresses kept in the project (macs.js); a phone takes its own `mac` below
       net.building = n.macs && n.kind !== "hub" && n.model !== PHONE_MODEL ? Object.fromEntries(expandMacs(n.macs)) : null;

@@ -61,7 +61,7 @@ const protocols = ["ospf", "ospf6", "rip", "ripng", "bgp", "eigrp", "lldp", "cdp
 const independent = new Set([
   ...protocols, "lldpPorts", "services", "routes", "gw", "routes6", "gw6", "acl", "acl6", "nat", "firewall", "nameServer",
   "errdisable", "stormControl", "portSecurity", "dhcpSnooping", "blocked", "agingTime", "forwardLldp",
-  "ipRouting", "vlans", "vlanDb", "vlanNames", "vlanIds", "stp", "poe", "powerOff", "bootMonitor", "configRegister", "configOld", "vlanDatDeleted", "powerAdapter", "monitor", "ospfInterfaces", "dot1x", "supplicant", "tunnels", "crypto",
+  "ipRouting", "arpTimeout", "vlans", "vlanDb", "vlanNames", "vlanIds", "stp", "poe", "powerOff", "bootMonitor", "configRegister", "configOld", "vlanDatDeleted", "powerAdapter", "monitor", "ospfInterfaces", "dot1x", "supplicant", "tunnels", "crypto",
 ]);
 
 // A switch takes changes to its VLAN interfaces and routed ports in place too: it keeps its MAC table, spanning tree and protocols.
@@ -127,6 +127,7 @@ function patchSettings(device, plan, was, now) {
     live.acl = next.acl;
   }
   if (changed("acl")) attachManagement(ip, now.management, now.acl);
+  if (changed("arpTimeout")) ip.arpTimeout = now.arpTimeout || {};
   if (changed("nameServer")) ip.nameServer = target.nameServer;
   if (changed("ipRouting") && !sw) ip.forwarding = target.forwarding;
   if (device.ipsec && changed("crypto")) device.ipsec.reconfigure(plan.ipsec.cfg);
@@ -571,7 +572,7 @@ function carry(old, next, oldConfig) {
     if (!from?.arp || !to?.arp) return;
     for (const [ip, e] of from.arp) {
       const a = from.ifaces[e.iface], b = to.ifaces[e.iface];
-      if (a && b && a.ip === b.ip && a.prefix === b.prefix) to.arp.set(ip, e);
+      if (a && b && a.ip === b.ip && a.prefix === b.prefix) { const {checking, ...kept} = e; to.arp.set(ip, kept); }   // (a check in progress was the old device's timer)
     }
   };
   keepArp(old, next); keepArp(old.l3, next.l3);
@@ -600,7 +601,7 @@ function carry(old, next, oldConfig) {
     else setDeviceClock(after, after.management?.clock);
   }
   for (const key of ["ntpLog", "syslogLog", "dhcpLeases", "dhcpConflicts", "webLog", "monitorData", "flowData", "trafficSent"]) if (old[key]) next[key] = old[key];
-  if (old.v6?.cache && next.v6?.cache) for (const [ip, e] of old.v6.cache) if (next.ifaces[e.iface]) next.v6.cache.set(ip, e);
+  if (old.v6?.cache && next.v6?.cache) for (const [key, e] of old.v6.cache) if (next.ifaces[e.iface]) { const {checking, ...kept} = e; next.v6.cache.set(key, kept); }
   if (old.table && next.table) {   // a switch: the MAC table, for the ports it still has
     for (const [k, port] of old.table) if ((next.ifaces[port] || next.channels?.has(port)) && next.vlanActive(+k.split("|")[0])) { next.table.set(k, port); next.seen.set(k, old.seen.get(k)); }
     preserveSecurePorts(old, next);

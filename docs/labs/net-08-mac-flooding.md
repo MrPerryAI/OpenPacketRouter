@@ -122,9 +122,9 @@ You should see: No more than two addresses are on Fa0/1.
 
 ```text
 VLAN  MAC                Port             Age (s)
-1     02:00:00:00:00:15  FastEthernet0/1  29
-1     02:00:00:00:00:19  FastEthernet0/2  25
-1     02:00:00:00:00:16  FastEthernet0/1  25
+1     02:00:00:00:00:15  FastEthernet0/1  27
+1     02:00:00:00:00:19  FastEthernet0/2  23
+1     02:00:00:00:00:16  FastEthernet0/1  23
 3 entries
 ```
 
