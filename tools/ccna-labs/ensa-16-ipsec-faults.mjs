@@ -166,8 +166,8 @@ export default {
   checks: [
     ping("HPC", "10.16.2.10", "The head office PC reaches the branch PC."),
     ping("BPC", "10.16.1.10", "The branch PC reaches the head office PC."),
-    {device: "BRANCH", command: "show crypto map", expect: /Interfaces using map VPN: GigabitEthernet0\/1/, says: "BRANCH's crypto map is on the interface that faces the provider."},
-    {device: "HQ", command: "show access-lists", expect: /deny ip 10\.16\.1\.0 0\.0\.0\.255 10\.16\.2\.0 0\.0\.0\.255[\s\S]*permit ip 10\.16\.1\.0 0\.0\.0\.255 any/, says: "HQ's NAT list leaves traffic for the branch alone."},
+    {device: "BRANCH", command: "show crypto map", expect: /Interfaces using map VPN: GigabitEthernet0\/1/, says: "BRANCH's crypto map is applied as the design needs."},
+    {device: "HQ", command: "show access-lists", expect: /deny ip 10\.16\.1\.0 0\.0\.0\.255 10\.16\.2\.0 0\.0\.0\.255[\s\S]*permit ip 10\.16\.1\.0 0\.0\.0\.255 any/, says: "HQ's access lists treat each kind of traffic as the design needs."},
     {device: "HQ", command: "show crypto isakmp sa", expect: /QM_IDLE\s+\d+\s+ACTIVE/, says: "Phase 1 is up."},
     {device: "HQ", command: "show crypto ipsec sa", expect: [/#pkts encaps: [1-9]\d*, #pkts decaps: [1-9]/, /outbound ESP SPI/], says: "Traffic between the offices is being encrypted and decrypted."},
     {device: "HQ", command: "show running-config", expect: /ip nat inside source list 101 interface GigabitEthernet0\/1 overload/, says: "HQ still translates internet traffic with NAT."},

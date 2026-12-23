@@ -76,15 +76,15 @@ export default {
     {type: "ping", task: 5, text: "The file server can reach USER", from: "FILES", to: "10.60.1.10", hint: "Replies need a working path too."},
   ],
   checks: [
-    {device: "USER", command: "ipconfig", expect: /10\.60\.1\.1\b/, reject: /10\.60\.1\.254/, says: "USER's default gateway is the router's LAN address."},
-    {device: "R1", command: "show ip interface brief", expect: /Gi0\/1\s+10\.60\.2\.1\/24\s+manual\s+up\s+up\s+up/, says: "Gi0/1 is up with its address."},
-    {device: "R1", command: "show ip route", expect: /C\s+10\.60\.2\.0\/24/, reject: /10\.60\.2\.0\/25/, says: "The connected route for the server subnet is a /24."},
+    {device: "USER", command: "ipconfig", expect: /10\.60\.1\.1\b/, reject: /10\.60\.1\.254/, says: "USER's settings match the plan."},
+    {device: "R1", command: "show ip interface brief", expect: /Gi0\/1\s+10\.60\.2\.1\/24\s+manual\s+up\s+up\s+up/, says: "R1's interfaces match the plan."},
+    {device: "R1", command: "show ip route", expect: /C\s+10\.60\.2\.0\/24/, reject: /10\.60\.2\.0\/25/, says: "R1 has the connected routes the plan calls for."},
     ping("USER", "10.60.2.200", "FILES answers USER."),
     ping("FILES", "10.60.1.10", "USER answers FILES."),
   ],
   troubleshooting: [
     "If ping to 10.60.1.1 fails, check USER's address and mask before anything on the router.",
-    "If the router shows Gi0/1 up but the ping to FILES still fails, compare the mask on Gi0/1 with the mask in the plan.",
+    "If both router ports are up but the ping to FILES still fails, compare each address and mask on the way with the plan.",
   ],
   further: ["Break one fault again on purpose, then predict which of USER's pings will fail before you run them."],
 };

@@ -114,7 +114,7 @@ function Editor({S}) {
   };
   const stored = () => drafts.map(({id, ...d}) => cleanCheck(d));
   const change = (id, patch) => {
-    setDrafts(list => list.map(d => d.id !== id ? d : patch.type ? {id, type: patch.type, text: d.text, hint: d.hint, ...starting(patch.type)} : {...d, ...patch}));
+    setDrafts(list => list.map(d => d.id !== id ? d : patch.type ? {id, type: patch.type, text: d.text, hint: d.hint, quiet: d.quiet, ...starting(patch.type)} : {...d, ...patch}));
     setResults(({[id]: _, ...rest}) => rest);
     setMessage("");
   };

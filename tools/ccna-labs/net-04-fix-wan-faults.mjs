@@ -102,16 +102,16 @@ export default {
     {type: "lookup", task: 4, text: "The branch PC can look up www.hq.test", from: "BRPC", name: "www.hq.test", hint: "Test by address first, then by name, and compare the settings with the plan."},
   ],
   checks: [
-    {device: "HQ", command: "show interfaces s0/1/0", expect: [/line protocol is up/i, /IPv4 address 10\.70\.12\.2\/30/], says: "The serial line is up and HQ has the second address of the 10.70.12.0/30 subnet."},
-    {device: "BR", command: "show ip route", expect: /S\s+0\.0\.0\.0\/0 via 10\.70\.12\.2/, reject: /10\.70\.12\.3/, says: "BR's default route uses HQ as the next hop."},
-    {device: "HQ", command: "show ip route", expect: /S\s+10\.70\.1\.0\/24 via 10\.70\.12\.1/, says: "HQ has a route to the branch LAN."},
+    {device: "HQ", command: "show interfaces s0/1/0", expect: [/line protocol is up/i, /IPv4 address 10\.70\.12\.2\/30/], says: "The serial line is up and addressed as the plan says."},
+    {device: "BR", command: "show ip route", expect: /S\s+0\.0\.0\.0\/0 via 10\.70\.12\.2/, reject: /10\.70\.12\.3/, says: "BR's routes match the plan."},
+    {device: "HQ", command: "show ip route", expect: /S\s+10\.70\.1\.0\/24 via 10\.70\.12\.1/, says: "HQ's routes match the plan."},
     ping("BRPC", "10.70.12.2", "BRPC reaches the HQ end of the WAN."),
     ping("BRPC", "10.70.2.53", "BRPC reaches the server across the WAN."),
-    {device: "BRPC", command: "nslookup www.hq.test", expect: "Address: 10.70.2.53", says: "The name resolves through the headquarters DNS server."},
+    {device: "BRPC", command: "nslookup www.hq.test", expect: "Address: 10.70.2.53", says: "The name resolves."},
   ],
   troubleshooting: [
     "If the first hop fails, compare `show interfaces s0/1/0` on both routers: the address, the subnet, the encapsulation and the clock rate.",
-    "If BRPC reaches HQ's serial address but not SRV, HQ probably has no route back to the branch LAN.",
+    "If BRPC reaches HQ's serial address but not SRV, think about the path the reply takes.",
   ],
   further: ["Replace the static routes with OSPF on both routers and repeat the checks."],
 };

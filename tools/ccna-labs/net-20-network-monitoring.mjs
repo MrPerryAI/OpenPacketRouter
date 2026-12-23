@@ -122,8 +122,8 @@ export default {
   checks: [
     ping("PC1", "10.90.1.10", "PC1 reaches the file server."),
     {device: "NMS", command: "show monitoring", expect: /R1 \(10\.90\.0\.1\): answering[\s\S]*SW1 \(10\.90\.0\.2\): answering/, says: "Both devices answer the monitor."},
-    {device: "NMS", command: "show netflow", expect: /Top talkers/, says: "The server has flow records from R1."},
-    {device: "PC2", command: "show traffic", expect: /No traffic/, says: "The copy on PC2 is stopped."},
+    {device: "NMS", command: "show netflow", expect: /Top talkers/, says: "The server has flow records from R1.", sample: false},
+    ...["PC1", "PC2"].map(device => ({device, command: "show traffic", expect: /No traffic/, says: `${device} is sending nothing it should not.`})),
   ],
   troubleshooting: [
     "A device shows no answer: check the community name is the same on both sides, and that access list 10 permits NMS.",

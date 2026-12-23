@@ -64,20 +64,20 @@ USER> enable
 USER> ipconfig
 ```
 
-You should see: USER's default gateway is the router's LAN address.
+You should see: USER's settings match the plan.
 
 ```console
 R1> enable
 R1> show ip interface brief
 ```
 
-You should see: Gi0/1 is up with its address.
+You should see: R1's interfaces match the plan.
 
 ```console
 R1> show ip route
 ```
 
-You should see: The connected route for the server subnet is a /24.
+You should see: R1 has the connected routes the plan calls for.
 
 ```console
 USER> ping 10.60.2.200
@@ -95,7 +95,7 @@ You should see: USER answers FILES.
 ## If a check fails
 
 - If ping to 10.60.1.1 fails, check USER's address and mask before anything on the router.
-- If the router shows Gi0/1 up but the ping to FILES still fails, compare the mask on Gi0/1 with the mask in the plan.
+- If both router ports are up but the ping to FILES still fails, compare each address and mask on the way with the plan.
 
 ## Go further
 

@@ -115,6 +115,8 @@ export default {
       wifi ssid Clinic psk ${PASS}`,
   },
   practice: [
+    // Carrying the trolley to the access point is not a fix: the range that was too short still fails.
+    {type: "config", task: 4, text: "The exam room laptop reaches the records server", device: "AP1", line: "wlan range 20", absent: true, exact: true, hint: "Select an access point on the map to see how far it reaches."},
     ...[["LT1", 3, "The reception laptop", "Check what the laptop says about its network and its address."], ["LT2", 4, "The exam room laptop", "Select an access point on the map to see how far it reaches."], ["LT3", 5, "The treatment room laptop", "Joining a network and getting an address are separate steps. Check both."]].flatMap(([device, task, who, hint]) => [
       {type: "ping", task, text: `${who} reaches the records server`, from: device, to: "10.28.10.10", hint},
       {type: "address", task, text: `${who} reaches the records server`, device, dhcp: true, hint},
@@ -124,7 +126,7 @@ export default {
     ...["fa0/1", "fa0/3", "gi0/1"].map(port => ({type: "access", task: 6, text: PLAN, device: "SW1", port, vlan: 10, set: true, hint: PLAN_HINT})),
   ],
   checks: [
-    {device: "SW1", command: "show power inline", wait: 45, expect: [/Fa0\/1\s+\S+\s+on/, /Fa0\/2\s+\S+\s+on/], says: "Both access points have power."},
+    {device: "SW1", command: "show power inline", wait: 45, expect: [/Fa0\/1\s+\S+\s+on/, /Fa0\/2\s+\S+\s+on/], says: "The access points' switch ports are as the plan needs."},
     {device: "AP1", command: "show wlan clients", expect: [/LT1\s.*associated/, /LT2\s.*associated/], says: "The reception and exam room laptops are associated with AP1.", sample: false},
     {device: "AP2", command: "show wlan clients", expect: /LT3\s.*associated/, says: "The treatment room laptop is associated with AP2.", sample: false},
     ping("LT1", "10.28.10.10", "The reception laptop reaches the records server."),
@@ -135,5 +137,5 @@ export default {
     "A laptop that has joined but has no address: wait half a minute, then look again. If it still has none, follow the VLAN from the access point's switch port to the router's port.",
     "A port that was just turned on or moved takes about half a minute before it forwards frames (spanning tree).",
   ],
-  further: ["Turn AP1's range down again and find the lowest setting that still reaches the exam room. Why would a clinic not simply use the highest setting everywhere?"],
+  further: ["Find the lowest range setting on AP1 that still reaches the exam room. Why would a clinic not simply use the highest setting everywhere?"],
 };

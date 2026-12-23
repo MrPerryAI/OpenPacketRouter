@@ -68,14 +68,14 @@ SW2> enable
 SW2> show vlan brief
 ```
 
-You should see: VLAN 10 includes Fa0/1, the port of DESIGN.
+You should see: Each port with a device on it is in the VLAN the plan gives it.
 
 ```console
 SW1> enable
 SW1> show interfaces trunk
 ```
 
-You should see: The trunk on SW1 allows VLAN 10.
+You should see: The trunk carries what the plan says.
 
 ```console
 COUNTER> enable
@@ -101,7 +101,7 @@ You should see: DESIGN reaches the server.
 COUNTER> nslookup printer.shop.test
 ```
 
-You should see: The name resolves through the correct DNS server.
+You should see: The name resolves.
 
 ## If a check fails
 

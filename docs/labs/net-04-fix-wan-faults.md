@@ -68,20 +68,20 @@ HQ> enable
 HQ> show interfaces s0/1/0
 ```
 
-You should see: The serial line is up and HQ has the second address of the 10.70.12.0/30 subnet.
+You should see: The serial line is up and addressed as the plan says.
 
 ```console
 BR> enable
 BR> show ip route
 ```
 
-You should see: BR's default route uses HQ as the next hop.
+You should see: BR's routes match the plan.
 
 ```console
 HQ> show ip route
 ```
 
-You should see: HQ has a route to the branch LAN.
+You should see: HQ's routes match the plan.
 
 ```console
 BRPC> enable
@@ -100,12 +100,12 @@ You should see: BRPC reaches the server across the WAN.
 BRPC> nslookup www.hq.test
 ```
 
-You should see: The name resolves through the headquarters DNS server.
+You should see: The name resolves.
 
 ## If a check fails
 
 - If the first hop fails, compare `show interfaces s0/1/0` on both routers: the address, the subnet, the encapsulation and the clock rate.
-- If BRPC reaches HQ's serial address but not SRV, HQ probably has no route back to the branch LAN.
+- If BRPC reaches HQ's serial address but not SRV, think about the path the reply takes.
 
 ## Go further
 

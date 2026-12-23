@@ -76,7 +76,7 @@ SW1> enable
 SW1> show power inline
 ```
 
-You should see: Both access points have power.
+You should see: The access points' switch ports are as the plan needs.
 
 ```console
 AP1> enable
@@ -120,4 +120,4 @@ You should see: The treatment room laptop reaches the records server.
 
 ## Go further
 
-- Turn AP1's range down again and find the lowest setting that still reaches the exam room. Why would a clinic not simply use the highest setting everywhere?
+- Find the lowest range setting on AP1 that still reaches the exam room. Why would a clinic not simply use the highest setting everywhere?

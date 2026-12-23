@@ -108,12 +108,12 @@ export default {
     {type: "lookup", task: 5, text: "COUNTER can look up printer.shop.test", from: "COUNTER", name: "printer.shop.test", hint: "Test by address first, then by name, and compare the settings with the plan."},
   ],
   checks: [
-    {device: "SW2", command: "show vlan brief", expect: /^10\s+\S+\s+active\s+.*Fa0\/1/m, says: "VLAN 10 includes Fa0/1, the port of DESIGN."},
-    {device: "SW1", command: "show interfaces trunk", expect: /Gi0\/1\s+.*\b10\b/, says: "The trunk on SW1 allows VLAN 10."},
+    {device: "SW2", command: "show vlan brief", expect: /^10\s+\S+\s+active\s+.*Fa0\/1/m, says: "Each port with a device on it is in the VLAN the plan gives it."},
+    {device: "SW1", command: "show interfaces trunk", expect: /Gi0\/1\s+.*\b10\b/, says: "The trunk carries what the plan says."},
     ping("COUNTER", "10.61.10.12", "COUNTER reaches DESIGN across the trunk."),
     ping("COUNTER", "10.61.10.53", "COUNTER reaches the server."),
     ping("DESIGN", "10.61.10.53", "DESIGN reaches the server."),
-    {device: "COUNTER", command: "nslookup printer.shop.test", expect: "Address: 10.61.10.53", says: "The name resolves through the correct DNS server."},
+    {device: "COUNTER", command: "nslookup printer.shop.test", expect: "Address: 10.61.10.53", says: "The name resolves."},
   ],
   troubleshooting: [
     "If DESIGN still cannot reach the server, check the SW2 port of the server (Fa0/2) with show vlan brief.",

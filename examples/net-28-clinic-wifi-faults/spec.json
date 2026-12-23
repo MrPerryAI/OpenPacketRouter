@@ -177,6 +177,17 @@
  ],
  "checks": [
   {
+   "type": "config",
+   "task": 4,
+   "text": "The exam room laptop reaches the records server",
+   "device": "AP1",
+   "line": "wlan range 20",
+   "absent": true,
+   "exact": true,
+   "hint": "Select an access point on the map to see how far it reaches.",
+   "quiet": true
+  },
+  {
    "type": "ping",
    "task": 3,
    "text": "The reception laptop reaches the records server",

@@ -89,14 +89,14 @@ BRANCH> enable
 BRANCH> show crypto map
 ```
 
-You should see: BRANCH's crypto map is on the interface that faces the provider.
+You should see: BRANCH's crypto map is applied as the design needs.
 
 ```console
 HQ> enable
 HQ> show access-lists
 ```
 
-You should see: HQ's NAT list leaves traffic for the branch alone.
+You should see: HQ's access lists treat each kind of traffic as the design needs.
 
 ```console
 HQ> show crypto isakmp sa

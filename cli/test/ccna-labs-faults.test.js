@@ -7,7 +7,7 @@ import {runPracticeChecks, mergeRows} from "../src/checks.js";
 const defs = await loadDefs();
 const labs = defs.filter(d => d.faultFinding);
 const metres = layout => layout && Object.fromEntries(Object.entries(layout).map(([n, p]) => [n, {x: p.x / 4, y: p.y / 4}]));
-const rowsOf = (def, spec) => mergeRows(spec.checks, runPracticeChecks(spec, {layout: metres(def.layout)}));
+const rowsOf = (def, spec, layout = def.layout) => mergeRows(spec.checks, runPracticeChecks(spec, {layout: metres(layout)}));
 
 /** After the right answer, each of these breaks something. The checks must notice every one. */
 const BROKEN = {
@@ -80,6 +80,31 @@ for (const def of labs) {
     for (const [name, extra] of Object.entries(BROKEN[def.id])) assert.ok(run(extra).some(r => r.status !== "done"), name);
   });
 }
+
+test("net-28: moving the exam room laptop beside the access point is not a fix", () => {
+  const def = defs.find(d => d.id === "net-28-clinic-wifi-faults");
+  const backend = freshBackend(def);
+  const {sessions} = prepare(def, backend);
+  applyConfig({...def.answer, AP1: ""}, backend, sessions);
+  const rows = rowsOf(def, backend.exportSpec(), {...def.layout, LT2: {x: def.layout.AP1.x + 20, y: def.layout.AP1.y}});
+  assert.deepEqual(rows.filter(r => r.status !== "done").map(r => r.text), ["The exam room laptop reaches the records server"]);
+});
+
+test("net-31: a firewall that lets too much through does not pass", () => {
+  const def = defs.find(d => d.id === "net-31-office-server-firewalls");
+  const run = answer => {
+    const backend = freshBackend(def);
+    const {sessions} = prepare(def, backend);
+    assert.deepEqual(applyConfig(answer, backend, sessions).refused, []);
+    return rowsOf(def, backend.exportSpec());
+  };
+  assert.deepEqual(run(def.answer).filter(r => r.status !== "done").map(r => r.text), [], "the answer passes");
+  const wrong = {
+    "web page of every computer open to the internet": {...def.answer, FW: def.answer.FW.replace("any 10.31.1.10:80", "any any:80")},
+    "server allows everything but two ports": {...def.answer, SERVER: "firewall allow in tcp port 21 from 10.31.1.5\nfirewall block in tcp port 7\nfirewall block in tcp port 21\nfirewall on"},
+  };
+  for (const [name, answer] of Object.entries(wrong)) assert.ok(run(answer).some(r => r.status !== "done"), name);
+});
 
 test("quiet checks with the same sentence are one line, done only when all are", () => {
   const list = [{quiet: true}, {quiet: true}, {}, {}];
