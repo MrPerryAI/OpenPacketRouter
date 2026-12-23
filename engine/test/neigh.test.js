@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {Network, ping, validateSpec} from "../src/index.js";
+import {applySpec} from "../src/spec.js";
 
 const lan = (extra = {}) => ({version: 1, nodes: [
   {name: "A", kind: "host", ifaces: {eth0: "10.0.0.1/24"}, ifaces6: {eth0: "2001:db8::1/64"}},
@@ -85,3 +86,25 @@ test("waiting for a neighbor check does not hold back the clock after an action"
   const t = net.time; net.settle(1);
   assert.equal(net.time, t + 1);
 });
+
+// A live edit gives a device a new timer list, so a check that was running must start over at the next use.
+for (const [state, seconds] of [["delay", 1], ["probe", 6]]) for (const address of ["10.0.0.2", "2001:db8::2"])
+  test(`a live edit during the ${state} state does not stop ${address} being checked again`, () => {
+    const spec = lan(), net = Network.fromSpec(spec), v6 = address.includes(":");
+    const a = () => net.node("A"), entry = () => v6 ? a().v6.cache.get(`eth0|${address}`) : a().arp.get(address);
+    assert.ok(ping(net, "A", address).ok);
+    wait(net, 60);
+    const mac = swap(net, "B");
+    ping(net, "A", address, {timeout: 0.5});
+    wait(net, seconds - 0.5);
+    assert.equal(entry().checking, state);
+    const edited = structuredClone(spec);
+    if (v6) edited.nodes[0].ifaces6 = {eth0: "2001:db8::3/64"}; else edited.nodes[0].ifaces6 = {eth0: "2001:db8::1/64", lo1: "2001:db8:1::1/64"};
+    const result = applySpec(net, edited);
+    assert.ok(result.ok, result.reason);
+    assert.deepEqual(result.swapped, ["A"]);
+    ping(net, "A", address);
+    wait(net, 9);
+    ping(net, "A", address);
+    assert.equal(entry().mac, mac);
+  });

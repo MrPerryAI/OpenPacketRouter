@@ -859,8 +859,9 @@ function checkCableKeys(n, p, err, warn, ports) {
   }
   if (n.arpTimeout !== undefined) {
     if (!isObj(n.arpTimeout)) err(`${p}.arpTimeout`, `node "${n.name}": arpTimeout maps an interface to seconds, like {"eth0": 600}`);
-    else for (const [port, v] of Object.entries(n.arpTimeout)) {
-      if (!ports.has(port) && !Object.hasOwn(n.ifaces || {}, port)) err(`${p}.arpTimeout.${port}`, `node "${n.name}": ${port} is not one of its interfaces`);
+    else for (const [port, v] of Object.entries(n.arpTimeout)) {   // (a subinterface may be set up before it has an address)
+      const known = name => ports.has(name) || Object.hasOwn(n.ifaces || {}, name);
+      if (!known(port) && !(/\.\d+$/.test(port) && known(port.replace(/\.\d+$/, "")))) err(`${p}.arpTimeout.${port}`, `node "${n.name}": ${port} is not one of its interfaces`);
       else if (!(Number.isInteger(v) && v >= 0 && v <= 2147483)) err(`${p}.arpTimeout.${port}`, `node "${n.name}": the ARP timeout of ${port} is a whole number of seconds, 0 to 2147483`);
     }
   }

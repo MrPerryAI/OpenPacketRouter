@@ -58,6 +58,12 @@ test("ip default-gateway works on a switch that has VLAN interfaces", () => {
   assert.ok(before === undefined || before);
 });
 
+test("arp timeout is accepted on a subinterface that has no address yet", () => {
+  const r = createSession(engineBackend(load("intervlan-roas")), "R", {mode: "priv"});
+  for (const line of ["configure terminal", "interface eth0.30", "encapsulation dot1q 30", "arp timeout 60"]) assert.doesNotMatch(r.exec(line).output, /^%/, line);
+  assert.match(r.exec("do show running-config").output, /interface eth0\.30\n(?: .*\n)*? arp timeout 60\n/);
+});
+
 test("arp timeout, clear arp-cache, and the age and state columns of the ARP table", () => {
   const b = engineBackend(load("nat-lab"));
   at(b, "B").exec("ping 203.0.113.50");

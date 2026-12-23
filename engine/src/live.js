@@ -590,7 +590,7 @@ function carry(old, next, oldConfig) {
     else setDeviceClock(after, after.management?.clock);
   }
   for (const key of ["ntpLog", "syslogLog", "dhcpLeases", "dhcpConflicts", "webLog", "monitorData", "flowData", "trafficSent"]) if (old[key]) next[key] = old[key];
-  if (old.v6?.cache && next.v6?.cache) for (const [ip, e] of old.v6.cache) if (next.ifaces[e.iface]) next.v6.cache.set(ip, e);
+  if (old.v6?.cache && next.v6?.cache) for (const [key, e] of old.v6.cache) if (next.ifaces[e.iface]) { const {checking, ...kept} = e; next.v6.cache.set(key, kept); }
   if (old.table && next.table) {   // a switch: the MAC table, for the ports it still has
     for (const [k, port] of old.table) if ((next.ifaces[port] || next.channels?.has(port)) && next.vlanActive(+k.split("|")[0])) { next.table.set(k, port); next.seen.set(k, old.seen.get(k)); }
     preserveSecurePorts(old, next);

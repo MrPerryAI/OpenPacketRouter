@@ -93,7 +93,7 @@ VLAN  MAC                Port                Age (s)
 PC1> show arp
 ```
 
-You should see: Layer 2: the PC knows only its gateway's MAC address, not the server's.
+You should see: Layer 2: the PC knows only its gateway's MAC address, not the server's. In the State column, `reachable` means the gateway answered recently and `stale` means it has not; the PC still uses it.
 
 ```text
 Address    MAC                Interface      State

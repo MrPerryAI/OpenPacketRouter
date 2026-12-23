@@ -20,7 +20,7 @@ SW1> show mac address-table
 
 ## What to expect
 
-- After the first ping both switches know A and C. About 5 seconds later C checks A's address with an ARP request sent only to A, and both switches learn from it. After a 12 second wait SW1's table is empty but SW2's still lists them.
+- After the first ping both switches know A and C. About 5 seconds later C checks A's address with an ARP request addressed to A alone (SW1 has just forgotten A, so B gets a copy too), and both switches learn from it. After a 12 second wait SW1's table is empty but SW2's still lists them.
 - The second ping is flooded by SW1, so bystander B also receives a copy. SW2, which still remembers, sends it only toward C.
 
 ## Change something
