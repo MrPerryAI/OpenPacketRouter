@@ -23,7 +23,7 @@ hostname SW1
 !
 interface up0
  switchport mode trunk
- switchport trunk allowed vlan 10,20
+ switchport trunk allowed vlan 1,10,20
  switchport trunk native vlan 1
 !
 interface p1

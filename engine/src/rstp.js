@@ -13,7 +13,7 @@
 // Not modeled: MSTP (regions, instances), BPDU filter, restricted TCN, BA assurance.
 
 import {sharedPort} from "./duplex.js";
-import {STP_MAC, loopGuardLog} from "./stp.js";
+import {STP_MAC, loopGuardLog, unchanged} from "./stp.js";
 
 const BLOCKING = "blocking", LEARNING = "learning", FORWARDING = "forwarding", DISABLED = "disabled";
 const ROLE = {disabled: 0, alternate: 1, backup: 1, root: 2, designated: 3};
@@ -465,6 +465,12 @@ export class Rstp {
 
   /** What an engineer would read off `show spanning-tree`. */
   describe() {
+    const key = [this.bid[0], this.bid[1], this.rootPri.root[0], this.rootPri.root[1], this.tcActive, this.rootPri.cost, this.rootPort];
+    for (const p of this.ports.values()) key.push(p.name, p.loopBlocked, p.role, p.state, p.no, p.id, p.cost, p.operEdge, p.operP2P,
+      p.portPri.root[0], p.portPri.root[1], p.portPri.cost, p.portPri.bridge[0], p.portPri.bridge[1], p.portPri.port);
+    return unchanged(this, key, () => this._describe());
+  }
+  _describe() {
     const state = {blocking: "discarding"};
     return {mode: "rstp", bridgeId: idStr(this.bid), root: idStr(this.rootPri.root), isRoot: this.isRoot(), topologyChange: this.tcActive, rootCost: this.rootPri.cost, rootPort: this.rootPort,
       ports: Object.fromEntries([...this.ports.values()].map(p => [p.name, {role: p.loopBlocked ? "loop-inconsistent" : p.role, state: state[p.state] ?? p.state, no: p.no, id: p.id, cost: p.cost, edge: p.operEdge, pointToPoint: p.operP2P,

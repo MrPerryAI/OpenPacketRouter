@@ -848,12 +848,37 @@ function checkCrypto(n, p, err) {
   for (const [name, x] of each(c.profiles, "profiles", "profiles")) { keys(x, `profiles.${name}`, ["transformSet", "ikev2Profile"]); text(x.transformSet, `profiles.${name}.transformSet`); text(x.ikev2Profile, `profiles.${name}.ikev2Profile`); }
 }
 
+/** A network saved when a trunk carried its native VLAN whether or not the list had it: say so when that VLAN is used on the switch.
+ *  Not in a file with practice checks, where finding this may be the exercise. `onOpen`: said when the file is opened, not after every edit. */
+function nativeNotAllowed(n, p, spec, warnings) {
+  if (n.kind !== "switch" || !isObj(n.vlans) || spec.checks?.length || !Array.isArray(spec.links)) return;
+  const links = spec.links.filter(l => Array.isArray(l) && typeof l[0] === "string" && typeof l[1] === "string");
+  const far = {};   // this switch's cabled ports -> the device at the other end
+  for (const [a, b] of links) for (const [x, y] of [[a, b], [b, a]]) if (x.startsWith(n.name + ":")) far[x.slice(n.name.length + 1)] = y.split(":")[0];
+  const entries = Object.entries(n.vlans).filter(([, e]) => isObj(e)), channels = isObj(n.channels) ? n.channels : {};
+  const wired = port => port in far || !!channels[port]?.ports?.some(x => x in far);
+  const trunk = e => Array.isArray(e.trunk) && (e.mode === undefined || e.mode === "trunk");
+  const bundled = new Set(Object.values(channels).flatMap(c => c?.ports ?? []));
+  // cabled ports left at their default, which is VLAN 1: not a link to another switch, a bundle member or a routed port
+  const untouched = Object.keys(far).some(x => !n.vlans[x] && !bundled.has(x) && n.ifaces?.[x] === undefined && spec.nodes.find(o => o?.name === far[x])?.kind !== "switch");
+  const used = vlan => n.ifaces?.[`vlan${vlan}`] !== undefined || (vlan === 1 && untouched) ||
+    entries.some(([port, e]) => wired(port) && !trunk(e) && (e.mode === undefined || e.mode === "access") && (e.voice === vlan || (e.access ?? 1) === vlan));
+  for (const [port, e] of entries) {
+    if (!trunk(e) || e.strictAllowed || !wired(port)) continue;
+    const native = e.native ?? (e.mode ? 1 : null);   // a fixed trunk with no native setting never carried one untagged
+    if (native === null || e.trunk.includes(native) || !used(native)) continue;
+    warnings.push({path: `${p}.vlans.${port}`, plain: true, onOpen: true,
+      message: `${n.name} port ${port}: VLAN ${native} is this trunk's native VLAN but is not on its allowed list, so data in VLAN ${native} does not cross.`});
+  }
+}
+
 /** Cable keys of a node (cable.js, a teaching model): autoMdix, media, and on routers clockRate and encapsulation. `ports` are the names `media` etc. may mention. */
 function checkCableKeys(n, p, err, warn, ports) {
   if (n.ethernet !== undefined && !isObj(n.ethernet)) err(p + ".ethernet", "Ethernet settings must map port names to speed and duplex");
   for (const [port, settings] of Object.entries(isObj(n.ethernet) ? n.ethernet : {})) {
     const path = p + ".ethernet." + port;
-    if (!ports.has(port) || n.media?.[port] === "serial" || port.includes(".") || /^(?:vlan|Po)\d+$/.test(port)) err(path, "Speed and duplex require a physical Ethernet port");
+    if (n.media?.[port] === "serial" || port.includes(".") || /^(?:vlan|Po)\d+$/.test(port) || (n.model && !ports.has(port))) err(path, "Speed and duplex require a physical Ethernet port");
+    else if (!ports.has(port)) warn(path, `${n.name} port ${port} has a speed or duplex setting but no cable.`, {plain: true});   // without a model, deleting the cable leaves nothing else that names the port
     if (!isObj(settings) || !Object.keys(settings).length || Object.keys(settings).some(k => k !== "speed" && k !== "duplex"))
       err(path, "Use speed, duplex, or both");
     else {
@@ -941,7 +966,7 @@ const callerAddress = (n, via) => Object.values(n.pppoeServer || {}).some(s => A
 export function validateSpec(spec) {
   const errors = [], warnings = [];
   const err = (path, message) => errors.push({path, message});
-  const warn = (path, message) => warnings.push({path, message});
+  const warn = (path, message, extra) => warnings.push({path, message, ...extra});
   if (!isObj(spec)) { err("$", "a spec must be a JSON object"); return {ok: false, errors, warnings}; }
   if (spec.version !== undefined && spec.version !== SPEC_VERSION)
     err("$.version", `unsupported spec version ${JSON.stringify(spec.version)} (this engine reads version ${SPEC_VERSION})`);
@@ -1058,7 +1083,7 @@ export function validateSpec(spec) {
         if (vlan.mode === undefined && (vlan.access === undefined) === (vlan.trunk === undefined)) err(q, `node "${n.name}": ${port} needs "access" or "trunk" (or a "mode")`);
         if (vlan.trunk !== undefined && vlan.trunk !== "all" && !Array.isArray(vlan.trunk)) err(q + ".trunk", `node "${n.name}": ${port}: trunk is a list of VLAN numbers like [10, 20], or "all" (every VLAN, 1-4094)`);
         if (vlan.strictAllowed !== undefined && (vlan.strictAllowed !== true || !(Array.isArray(vlan.trunk) || vlan.trunk === "all")))
-          err(q + ".strictAllowed", "Use true with a trunk VLAN list to prune the native VLAN when absent");
+          err(q + ".strictAllowed", "Use true with a trunk VLAN list, or leave it out");
         if (vlan.nonegotiate !== undefined && (vlan.nonegotiate !== true || !["access", "trunk"].includes(vlan.mode))) err(q + ".nonegotiate", `node "${n.name}": nonegotiate is true on a port whose mode is access or trunk (a dynamic port has to negotiate)`);
         if (vlan.voice !== undefined && (vlan.mode === "trunk" || (vlan.mode === undefined && vlan.access === undefined))) err(q + ".voice", `node "${n.name}": a voice VLAN belongs to an access port, not a trunk`);
         if (vlan.voice !== undefined && vlan.voice === (vlan.access ?? 1)) err(q + ".voice", `node "${n.name}": the voice VLAN must differ from the access VLAN`);
@@ -1253,7 +1278,7 @@ export function validateSpec(spec) {
       // Layer 3 switch: check SVI names and VLAN membership.
 
       const carried = new Set(); for (const c of Object.values(isObj(n.vlans) ? n.vlans : {})) if (isObj(c))
-        for (const v of [c.access, ...(Array.isArray(c.trunk) ? c.trunk : c.trunk === "all" ? Array.from({length: 4094}, (_, i) => i + 1) : []), ...(c.strictAllowed ? [] : [c.native])]) if (v !== undefined && v !== null) carried.add(v);
+        for (const v of [c.access, ...(Array.isArray(c.trunk) ? c.trunk : c.trunk === "all" ? Array.from({length: 4094}, (_, i) => i + 1) : []), ...(c.trunk === undefined ? [c.native] : [])]) if (v !== undefined && v !== null) carried.add(v);
       for (const x of names) {
         const m = x.match(/^vlan(\d+)$/);
         if (!m) {   // a routed port (`no switchport`): a physical port that is an IP interface and no longer a bridge port
@@ -1340,6 +1365,7 @@ export function validateSpec(spec) {
     if (n.firewall !== undefined) checkFirewall(n, p, err);
     const leftover = layer2Warning(n, spec);
     if (leftover) warnings.push({path: p, message: leftover, plain: true});   // plain: already names the device, shown as it is
+    nativeNotAllowed(n, p, spec, warnings);
     if (isLayer2(n)) for (const k of ["ospf", "rip", "eigrp", "hsrp", "vrrp", "services"]) if (n[k] !== undefined && !(k === "services" && !n.services?.dhcp))
       err(`${p}.${k}`, `node "${n.name}": ${n.model} is a switch that works at layer 2 only: routing, backup gateways and DHCP pools need an L3-24 switch or a router`);
     if (n.kind === "switch" && isObj(n.services)) for (const k of Object.keys(n.services)) if (!["dhcpRelay", "dhcp", "dhcpExcluded", "dhcpPing"].includes(k))
@@ -1685,10 +1711,11 @@ for (const kind of ["ping", "traceroute", "dns", "nslookup", "udp", "tcp"]) {
   ACTIONS[kind].run = (net, a) => { const why = notRunning(net, a.src); return why ? {ok: false, error: why} : run(net, a); };
 }
 
-export function runActions(spec, actions, {trace = false} = {}) {
+export function runActions(spec, actions, {trace = false, delayFirstProbe} = {}) {
   // A run that scripts `dhcp` actions is the DHCP client itself (the validators compare those exchanges with Linux, frame for frame), so no client
   // starts on its own; a run with none starts the interfaces in DHCP mode first and lets them get their leases before the first action.
   const net = loadSpec(spec, {autoDhcp: !(Array.isArray(actions) && actions.some(a => a && a.do === "dhcp"))});
+  if (delayFirstProbe) net.delayFirstProbe = delayFirstProbe;   // neigh.js
   const va = validateActions(actions, spec);
   if (!va.ok) throw new SpecError("actions", va.errors);
   if (actions[0]?.at === undefined && net.wireless.stations().some(s => s.ssid)) net.run(0.2);

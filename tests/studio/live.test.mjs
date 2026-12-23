@@ -265,3 +265,18 @@ test("a steady test stream does not pile its notes onto the next listed frame", 
   assert.ok(live.steps.some(s => s.frame?.ip?.udp?.payload?.traffic), "the lab has a test stream");
   assert.ok(most < 25, `a frame carries ${most} notes`);
 });
+
+test("a console command that changes a table without sending shows in the next frame, also at the same instant", async () => {
+  const {createSession} = await import("../../cli/src/index.js"), {engineBackend} = await import("../../cli/src/backends/engine.js");
+  const {spec} = lab("ap-on-vlan"), live = new Live({manual: true});
+  live.build(spec, []); live.advance(live.settleSeconds + 40);
+  let now = live.spec;
+  const backend = engineBackend({spec: () => now, network: () => live.net, setSpec(s) { now = s; live.reconcile(s); return []; }, cut: new Set(), setCut() {}});
+  const type = (device, line) => live.outside(() => createSession(backend, device, {mode: "priv"}).exec(line));
+  type("Desk", "ping 10.0.10.1"); type("Desk", "ipconfig /release");
+  assert.ok(live.steps.at(-1).state.R.arp.length, "the router knows the desk");
+  type("R", "clear arp-cache");
+  const at = live.steps.length;
+  type("Laptop", "ipconfig /renew");
+  assert.deepEqual(live.steps[at].state.R.arp, []);
+});

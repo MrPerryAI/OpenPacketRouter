@@ -19,7 +19,7 @@
 //   - PortFast (`edge`): the port goes straight to forwarding. BPDU guard puts a port that hears any BPDU into err-disable (cause bpduguard).
 //     `bpduGuardDefault` guards every PortFast port (`spanning-tree portfast bpduguard default`); root guard is per port.
 
-import {Stp, STP_MAC, FORWARDING, BLOCKING} from "./stp.js";
+import {Stp, STP_MAC, FORWARDING, BLOCKING, unchanged} from "./stp.js";
 import {Rstp} from "./rstp.js";
 
 export const PVST_MAC = "01:00:0c:cc:cc:cd";
@@ -30,7 +30,7 @@ class VlanView {
   constructor(sw, vid, owner) { this.sw = sw; this.vid = vid; this.owner = owner; this.agingOverride = null; }
   get net() { return this.sw.net; }
   get ifaces() { return this.sw.ifaces; }
-  carries(p) { return this.sw.vlans ? this.sw.vcfg(p).member.has(this.vid) : this.vid === 1; }
+  carries(p) { return this.sw.vlans ? this.sw.vcfg(p).member.has(this.vid) : this.vid === 1; }   // a trunk that does not carry a VLAN, VLAN 1 included, has no tree for it
   bridgePorts() { return this.sw.bridgePorts().filter(p => this.carries(p)); }
   portNumber(name) { return this.sw.bridgePorts().indexOf(name) + 1; }
   portCostFor(name, def) { return this.sw.portCostFor(name, def); }
@@ -147,9 +147,13 @@ export class Pvst {
   }
   /** Port roles and states per VLAN, like `show spanning-tree`: the first VLAN's fields at the top (what single-tree consumers read), every VLAN under `vlans`. */
   describe() {
-    const vlans = Object.fromEntries([...this.inst].map(([v, i]) => [v, {...i.describe(), mode: this.mode, vlan: v, priority: i.priority - v}]));
+    const trees = [...this.inst].map(([v, i]) => [v, i.describe(), i.priority - v]), names = this.sw.bridgePorts(), primary = names.map(n => this._primary(n)?.vid);
+    return unchanged(this, [this.mode, ...trees.flat(), ...names, ...primary], () => this._describe(trees, names, primary));
+  }
+  _describe(trees, names, primary) {
+    const vlans = Object.fromEntries(trees.map(([v, told, priority]) => [v, {...told, mode: this.mode, vlan: v, priority}]));
     const first = vlans[Math.min(...this.inst.keys())] || {};
-    const ports = Object.fromEntries(this.sw.bridgePorts().map(n => [n, vlans[this._primary(n)?.vid]?.ports[n]]).filter(([, x]) => x));
+    const ports = Object.fromEntries(names.map((n, i) => [n, vlans[primary[i]]?.ports[n]]).filter(([, x]) => x));
     return {...first, mode: this.mode, perVlan: true, vlans, ports};
   }
 }

@@ -10,8 +10,8 @@ bridge, root path cost, and per port: state, designated root/cost/bridge/port) a
 port's role (root / designated / blocked). It compares all of it with the engine, plus ping
 reachability. BPDU timing is not compared (the kernel's hello timers are not frame-deterministic).
 
-VLANs (vlan-trunk, vlan-native): switches are bridges with vlan_filtering 1; access ports get
-`pvid untagged`, trunks get tagged VIDs (and a native VID if given). Same actions as the engine,
+VLANs (vlan-trunk, vlan-native, vlan-native-pruned): switches are bridges with vlan_filtering 1; access ports get
+`pvid untagged`, trunks get tagged VIDs (the native VID untagged, if it is on the list). Same actions as the engine,
 results and per-cable frame counts compared, exactly like validate/l3.
 """
 import json, os, shutil, subprocess, sys, time
@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT / "validate" / "l3"))
 from run_kernel_l3 import sh, nsx, sysctl, no_ipv6, comparable  # noqa: E402
 import run_kernel_l3 as l3  # noqa: E402
 
-VLAN = ["vlan-trunk", "vlan-native"]
+VLAN = ["vlan-trunk", "vlan-native", "vlan-native-pruned"]
 STP = [("stp-ring", "stp-ring.steps"), ("stp-tiebreak", "stp-tiebreak.steps"), ("stp-bpduguard", "stp-bpduguard.steps"), ("stp-rootguard", "stp-rootguard.steps")]
 
 
@@ -135,8 +135,8 @@ class Net:
         sh("ip", "netns", "exec", ns, "bridge", "vlan", "del", "dev", ifn, "vid", "1")
         if "access" in c: sh("ip", "netns", "exec", ns, "bridge", "vlan", "add", "dev", ifn, "vid", str(c["access"]), "pvid", "untagged")
         else:
-            for v in c["trunk"]: sh("ip", "netns", "exec", ns, "bridge", "vlan", "add", "dev", ifn, "vid", str(v))
-            if c.get("native") is not None: sh("ip", "netns", "exec", ns, "bridge", "vlan", "add", "dev", ifn, "vid", str(c["native"]), "pvid", "untagged")
+            # the native VLAN is untagged, and crosses only if the allowed list has it
+            for v in c["trunk"]: sh("ip", "netns", "exec", ns, "bridge", "vlan", "add", "dev", ifn, "vid", str(v), *(["pvid", "untagged"] if v == c.get("native", 1) else []))
 
     def flush(self):
         for n in self.spec["nodes"]:

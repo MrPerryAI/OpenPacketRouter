@@ -33,6 +33,16 @@ export const BLOCKING = "blocking", LISTENING = "listening", LEARNING = "learnin
 const cmpId = (a, b) => a[0] !== b[0] ? a[0] - b[0] : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0;
 const idStr = id => `${id[0].toString(16).padStart(4, "0")}.${id[1].replace(/:/g, "")}`;
 
+/** describe() is asked of every switch for every frame Studio records, and the answer seldom changes: `key` holds every value
+ *  `build` reads, and the last answer is given again while they are the same. Callers only read what they get. */
+export function unchanged(owner, key, build) {
+  const last = owner._told;
+  if (last && last.key.length === key.length && last.key.every((v, i) => v === key[i])) return last.value;
+  const value = build();
+  owner._told = {key, value};
+  return value;
+}
+
 export class Stp {
   /** sw: the Switch. opts: {priority, mac, hello, maxAge, forwardDelay, cost: {port: n}, portPriority: {port: n}, bpduGuard: {port: true}, rootGuard: {port: true}} */
   constructor(sw, opts = {}) {
@@ -293,6 +303,11 @@ export class Stp {
 
   /** What an engineer would read off `show spanning-tree`. */
   describe() {
+    const key = [this.bid[0], this.bid[1], this.rootId[0], this.rootId[1], this.tc, this.tcd, this.rootCost, this.rootPort];
+    for (const p of this.ports.values()) key.push(p.name, p.role, p.state, p.no, p.id, p.cost, p.desRoot?.[0], p.desRoot?.[1], p.desCost, p.desBridge?.[0], p.desBridge?.[1], p.desPort);
+    return unchanged(this, key, () => this._describe());
+  }
+  _describe() {
     return {bridgeId: idStr(this.bid), root: idStr(this.rootId), isRoot: this.isRoot(), topologyChange: this.tc, topologyChangeDetected: this.tcd, rootCost: this.rootCost, rootPort: this.rootPort,
       ports: Object.fromEntries([...this.ports.values()].map(p => [p.name, {role: p.role, state: p.state, no: p.no, id: p.id, cost: p.cost,
         designatedRoot: idStr(p.desRoot ?? this.bid), designatedCost: p.desCost, designatedBridge: idStr(p.desBridge ?? this.bid), designatedPort: p.desPort}]))};
