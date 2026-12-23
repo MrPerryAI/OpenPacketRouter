@@ -668,7 +668,7 @@ export class IpNode extends Device {
     }
     if (f.type === "lldp") { if (this.lldp && f.vlan === undefined) this.lldp.receive(ifname, f); return; }   // link-local, untagged only
     if (f.type === "cdp") { if (this.cdp && f.vlan === undefined) this.cdp.receive(ifname, f); return; }
-    if (f.vlan === undefined) ifname = Object.values(this.ifaces).find(s => s.parent === ifname && s.native)?.name ?? ifname;
+    if (f.vlan === undefined && this.nativeSubinterfaces.length) ifname = Object.values(this.ifaces).find(s => s.parent === ifname && s.native)?.name ?? ifname;
     if (f.vlan !== undefined) {                       // 802.1Q tagged: only a subinterface for that VLAN takes it
       const sub = Object.values(this.ifaces).find(s => s.parent === ifname && s.vid === f.vlan);
       if (!sub) { this.log("vlan-drop", `${describe(f)}: tagged VLAN ${f.vlan}, no subinterface ${ifname}.${f.vlan}`); return; }
@@ -1006,7 +1006,7 @@ export class Network {
     const key = `${node.name}:${ifname}>${i.peer.node.name}:${i.peer.name}`;
     this.counters.set(key, (this.counters.get(key) || 0) + 1);
     const peer = i.peer;
-    countSent(this, node, ifname, frame);
+    const octets = countSent(this, node, ifname, frame);   // the far end counts the same frame: measured once
     // Mirror only frames that made it through the egress queue onto a cable.
     if (node.mirrorOut?.size) {
       node._mirror(node.mirrorOut, ifname, frame, "sends");
@@ -1022,7 +1022,7 @@ export class Network {
     // A damaged frame is not delivered. A frame cannot arrive before its last bit has left, which matters only on a slow half-duplex cable.
     this._after(tx && node.kind !== "hub" ? Math.max(l.delay, tx.time) : l.delay, () => {
       if (tx?.lost || l.generation !== generation || peer.node.retired) return;
-      countReceived(this, peer.node, peer.name, frame);
+      countReceived(this, peer.node, peer.name, octets);
       const before = this.repeating; this.repeating = tx;
       try { this._forDevice(peer.node, () => peer.node.receive(peer.name, frame)); } finally { this.repeating = before; }
     });
