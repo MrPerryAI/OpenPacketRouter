@@ -1205,6 +1205,7 @@ Startup configuration, line authentication, device identity, time and remote ter
 | `copy tftp: FILE` | privileged | routers, switches | Copy a file or configuration. With `tftp:`: Source file or configuration. |
 | `copy FILE URL` | privileged | routers, switches | Copy a file or configuration |
 | `copy URL FILE` | privileged | routers, switches | Copy a file or configuration |
+| `delete vlan.dat` | privileged | switches | Remove a file. With `vlan.dat`: The VLAN database. |
 | `delete FILE` | privileged | routers, switches | Remove a file |
 | `ntp server ADDRESS` | config | routers, switches | Time from a network time server. With `server`: Follow this NTP server (asked every 64 seconds, UDP port 123). |
 | `no ntp server ADDRESS` | config | routers, switches | Undo a setting. With `ntp`: Time from a network time server; `server`: Stop following this NTP server. |

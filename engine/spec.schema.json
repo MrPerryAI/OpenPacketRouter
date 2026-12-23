@@ -308,6 +308,7 @@
         "mac": {"type": "string", "pattern": "^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$", "description": "IP phones only: the phone's own MAC address (unicast, no two phones alike). The PC port uses the next one. Studio and the CLI add it when it is absent"},
         "powerOff": {"type": "boolean", "description": "true: the device's power switch is off. Its cables are down and it answers nothing. Absent: it is on."},
         "configRegister": {"enum": ["0x2102", "0x2142"], "description": "Routers: the configuration register. 0x2142 starts without the saved configuration (password recovery). Absent: 0x2102."},
+        "vlanDatDeleted": {"const": true, "description": "Switches: flash:vlan.dat was deleted and the switch has not restarted since. The VLANs run on; the next start has only the default ones."},
         "configOld": {"type": "object", "description": "Switches: a saved configuration renamed to flash:config.old, in the form of startupConfig. It is not read when the switch starts."},
         "bootMonitor": {"type": "boolean", "description": "true: a router or switch whose start was interrupted at the console. It passes nothing until it is told to boot."},
         "powerAdapter": {"type": "boolean", "description": "Phones and access points (models IP-PHONE, AP, LAP): false means no power supply of its own, so it runs only on Power over Ethernet from its cable. Absent or true: it has its own supply."},
