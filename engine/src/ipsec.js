@@ -22,7 +22,7 @@
 //    transformSets: {NAME: {encryption, integrity, mode}},
 //    maps: {NAME: {"10": {peer, transformSet, acl, ikev2Profile}}}, bind: {eth1: NAME},
 //    profiles: {NAME: {transformSet, ikev2Profile}}}              // IPsec profiles, for tunnels: {Tunnel0: {protection: NAME}}
-// Not modeled: certificates, NAT traversal, PFS, dead peer detection, anti-replay, IPv6, AH, DMVPN, static and dynamic virtual tunnel interfaces.
+// Not modeled: certificates, NAT traversal, PFS, anti-replay, IPv6, AH, DMVPN, static and dynamic virtual tunnel interfaces.
 
 import {ipToInt, parseCidr, inSubnet} from "./addr.js";
 import {fragment, ipLength} from "./gre.js";
@@ -410,10 +410,14 @@ export class Ipsec {
 
   /** Quick mode or CREATE_CHILD_SA: send, send again while there is no answer, then give the IKE association up as gone. */
   askChild(sa, exchange, body) {
-    const p = this.sendIke(sa, exchange, 1, body);
+    this.retryChild(sa, body.id, this.sendIke(sa, exchange, 1, body));
+  }
+
+  retryChild(sa, key, p) {
+    const pending = sa.children.get(key);
     let tries = 0;
     const again = () => {
-      if (!this.ike.includes(sa) || !sa.children.has(body.id)) return;
+      if (!this.ike.includes(sa) || sa.children.get(key) !== pending) return;
       if (++tries > RETRIES) return this.lost(sa, `no answer from ${sa.peer} after ${RETRIES} retransmissions`);
       this.log(sa.version === 2 ? "ikev2" : "isakmp", `no answer yet: retransmitting to ${sa.peer} (${tries} of ${RETRIES})`);
       this.node.sendIp(p);
@@ -478,12 +482,18 @@ export class Ipsec {
       const answer = this.accept(sa, m);
       if (answer.refused) return this.notify(sa, answer.refused, {reason: answer.reason});
       sa.children.set(`r${m.id}`, answer);
-      return this.sendIke(sa, "quick", 2, {id: m.id, spi: answer.spiIn, encrypted: true});
+      return this.retryChild(sa, `r${m.id}`, this.sendIke(sa, "quick", 2, {id: m.id, spi: answer.spiIn, encrypted: true}));
     }
     if (m.message === 2) {
-      const child = sa.children.get(m.id); if (!child) return;
-      sa.children.delete(m.id);
-      this.install(sa, child, m.spi);
+      const child = sa.children.get(m.id);
+      if (child) {
+        sa.children.delete(m.id);
+        this.install(sa, child, m.spi);
+        // A repeat of message 2 needs another acknowledgement, never a second install.
+        sa.acks ??= new Map();
+        sa.acks.set(m.id, m.spi);
+        this.net._after(RETRY * (RETRIES + 1), () => sa.acks.delete(m.id), true);
+      } else if (!sa.acks?.has(m.id) || sa.acks.get(m.id) !== m.spi) return;
       return this.sendIke(sa, "quick", 3, {id: m.id, encrypted: true});
     }
     if (m.message === 3) {

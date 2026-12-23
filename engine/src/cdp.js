@@ -3,7 +3,7 @@
 //
 //   - Every cabled, up Ethernet interface of a router or a switch sends a CDP frame (own frame type "cdp", to the multicast 01:00:0c:cc:cc:cc,
 //     untagged) every `timer` seconds (default 60); the first one goes out 1 s after the interface comes up. The frame says: Device ID (the
-//     hostname), the port it left from, the platform, the capabilities (router, switch), the first IPv4 address of the device, the software
+//     hostname), the port it left from, the platform, the capabilities (router, switch), the port’s IPv4 address, the software
 //     version text, the holdtime (default 180 s), and on a switch the native VLAN and the duplex.
 //   - A received frame fills the neighbour table, one entry per (local interface, device, remote port); an entry lives for the holdtime in the
 //     last frame. Carrier loss on an interface empties its entries at once. `clear cdp table` empties the table.
@@ -63,13 +63,13 @@ export class Cdp {
     if (up && this._enabled(port)) this._arm(port, FIRST_GAP);
   }
   _arm(port, dt) { const p = this._p(port); p.timer = this._off(p.timer); p.timer = this._after(dt, () => { this._send(port); this._arm(port, this.timer); }); }
-  /** The address advertised out of `port`: that port's own, else the first of its subinterfaces, else (a switch port, an
-   *  unnumbered port) the device's first. */
+  /** The address advertised out of `port`: that port's own, else the first of its subinterfaces, else a switch's management address. */
   address(port) {
     const n = this.node, ifaces = n.kind === "switch" ? n.l3?.ifaces || {} : n.ifaces;
     const own = [ifaces[port], ...Object.entries(ifaces).filter(([name]) => name.startsWith(port + ".")).map(([, i]) => i)].find(i => i?.ip && !i.adminDown);
     if (own) return own.ip;
-    const all = n.kind === "switch" ? Object.values(n.l3?.ifaces || {}) : Object.values(n.ifaces);
+    if (n.kind === "router") return null;
+    const all = Object.values(ifaces);
     return all.find(i => i.ip && !i.adminDown)?.ip ?? null;
   }
   capabilities() { const n = this.node; return n.kind === "router" ? ["router"] : n.l3 ? ["router", "switch"] : ["switch"]; }

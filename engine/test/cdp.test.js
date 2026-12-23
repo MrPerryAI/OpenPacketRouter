@@ -117,3 +117,7 @@ test("the address advertised is the one of the port the frame leaves from", () =
   net.run(70);
   assert.equal(net.node("BRANCH").cdp.neighbors()[0].address, "10.71.0.1");
 });
+
+test("an unaddressed router port advertises no address", () => {
+  assert.equal(topo().node("R1").cdp.address("e1"), null);
+});

@@ -160,9 +160,10 @@
       {
         "type": "cable",
         "task": 2,
-        "text": "The annex run has a cable that covers 160 m, with its type and both ends given",
+        "text": "The annex run has a fiber cable that covers 160 m, with its type and both ends given",
         "device": "CORE",
         "peer": "ANNEX",
+        "media": "fiber",
         "length": 160,
         "named": true,
         "modules": true,

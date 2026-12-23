@@ -296,7 +296,7 @@ function recoveryEntries() {
     return Object.keys(localStorage).filter(key => key.startsWith(AUTOSAVE_PREFIX))
       .flatMap(key => {
         const id = key.slice(AUTOSAVE_PREFIX.length);
-        return readHistory(id).map(entry => ({...entry, id}));
+        return readHistory(id).map(entry => ({...entry, id: entry.draft ? entry.projectId ?? id : id}));
       }).sort((a, b) => b.time - a.time);
   } catch { return []; }
 }
@@ -316,18 +316,28 @@ function migrateAutosave() {
 }
 
 /** Mark the project changed and keep a recovery copy. `keepDelete`: a change to notes and boxes leaves "Undo delete" on offer.
- *  `draft`: text still being typed; the next copy replaces it instead of pushing older recovery points out. */
-function autosave({keepDelete = false, draft = false} = {}) {
+ *  `draft`: text still being typed; each edit owns a separate key so concurrent tabs cannot overwrite it. */
+let draftKey = null;
+function autosave({keepDelete = false, draft = false, finishDraft = false} = {}) {
   if (loading || !state.spec) return;
   const contents = projectToFile(currentProject());
   const dirty = contents !== savedProject;
   set({dirty, projectMsg: "", ...(keepDelete ? {} : {undoDelete: null, deleteMsg: ""})});
   try {
-    let history = readHistory(projectId);
-    if (!history[0]?.draft && (history[0]?.contents === contents || (!dirty && !history.length))) return;
-    if (history[0]?.draft) history = history.slice(1);
-    const entry = {time: Date.now(), contents, label: state.spec.name || state.name || "Untitled", devices: state.spec.nodes.length, ...(draft ? {draft} : {})};
-    localStorage.setItem(AUTOSAVE_PREFIX + projectId, JSON.stringify([entry, ...history].slice(0, RECOVERY_LIMIT)));
+    const entry = {time: Date.now(), contents, label: state.spec.name || state.name || "Untitled", devices: state.spec.nodes.length};
+    if (draft) {
+      draftKey ??= AUTOSAVE_PREFIX + "draft:" + newProjectId();
+      localStorage.setItem(draftKey, JSON.stringify([{...entry, draft: true, projectId}]));
+    } else {
+      const history = readHistory(projectId);
+      if (history[0]?.contents !== contents && (dirty || history.length)) {
+        // Keep drafts written by older versions outside the normal history limit.
+        let count = 1;
+        const kept = history.filter(a => a.draft || ++count <= RECOVERY_LIMIT);
+        localStorage.setItem(AUTOSAVE_PREFIX + projectId, JSON.stringify([entry, ...kept]));
+      }
+      if (finishDraft && draftKey) localStorage.removeItem(draftKey);
+    }
     set({autosaves: recoveryEntries()});
   } catch { /* A browser can block storage or run out of space. */ }
 }
@@ -617,7 +627,8 @@ export function commitAnnotations() {
   noteBefore = null;
   if (!before) return;
   if (JSON.stringify(before) !== JSON.stringify(state.annotations)) set({noteUndo: [...state.noteUndo, noteStep(before)].slice(-NOTE_HISTORY), noteRedo: []});
-  autosave({keepDelete: true});
+  autosave({keepDelete: true, finishDraft: true});
+  draftKey = null;
 }
 export function changeAnnotation(id, patch) {
   noteBefore ??= state.annotations;

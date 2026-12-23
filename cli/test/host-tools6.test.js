@@ -145,3 +145,20 @@ for (const protocol of ["telnet", "ssh"]) {
     assert.doesNotMatch(createSession(backend, "S").exec("netstat").output, /ESTABLISHED/);
   });
 }
+
+for (const protocol of ["ssh", "telnet"]) test(protocol + " through PAT ends when the client reloads", () => {
+  const {at, backend, config} = lab();
+  config("R", "access-list 1 permit any", "ip nat inside source list 1 interface g0/1 overload",
+    "interface g0/0", "ip nat inside", "interface g0/1", "ip nat outside");
+  config("S", "hostname Files", "ip domain-name lab.test", "crypto key generate rsa modulus 2048", "username ann password pw1", "line vty 0 4", "login local", "transport input all");
+  const pc = createSession(backend, "PC");
+  pc.exec(protocol === "ssh" ? "ssh -l ann 10.0.1.10" : "telnet 10.0.1.10");
+  if (protocol === "telnet") pc.exec("ann");
+  assert.match(pc.exec("pw1").output, /Connected to/);
+  const server = at("S", "netstat");
+  assert.match(at("PC", "reload", "yes", ""), /Reloaded/);
+  assert.doesNotMatch(at("S", "netstat"), /ESTABLISHED/);
+  assert.doesNotMatch(at("PC", "netstat"), /ESTABLISHED/);
+  assert.equal(pc.closed, true);
+  assert.match(server, /10\.0\.1\.1:\d+ +ESTABLISHED/);
+});

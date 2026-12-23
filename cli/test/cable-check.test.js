@@ -49,3 +49,13 @@ test("net-18: LX over 160 m of multimode is a right answer for the annex", () =>
   const s = solved(); between(s, "CORE", "ANNEX")[3].transceivers = ["lx", "lx"];
   assert.deepEqual(unfinished(s), []);
 });
+
+test("cable checks require compatible media and explain categories", () => {
+  not(cable({length: 160, fiber: "om3"}), /fiber, not twisted pair/, {category: "cat6"});
+  const copper = ["A:FastEthernet0/1", "B:FastEthernet0/1", 1, {category: "cat6a", length: 3}];
+  not(copper, /fiber/, {length: 2, modules: true, named: false});
+  not(copper, /Cat 6a, not Cat 6/, {length: 2, category: "cat6"});
+});
+test("fractional cable lengths", () => {
+  assert.equal(checkProblem({type: "cable", text: "x", device: "A", peer: "B", length: 2.5}, base(null)), "");
+});

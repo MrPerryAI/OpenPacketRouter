@@ -249,9 +249,9 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     get mode() { return s.mode; },
     terminal: () => ({...s.terminal}),
     // the open SSH and Telnet connections of a device, from either end
-    connections: name => [...registry].filter(entry => entry.tcp && now() < idleAt(entry)).flatMap(({tcp, device: target, parent}) => [
+    connections: name => [...registry].filter(entry => entry.tcp && now() < idleAt(entry)).flatMap(({tcp, device: target, parent, serverPeer, serverPeerPort}) => [
       ...(parent.device === name ? [{...tcp, state: "ESTABLISHED"}] : []),
-      ...(target === name ? [{localAddress: tcp.remoteAddress, localPort: tcp.remotePort, remoteAddress: tcp.localAddress, remotePort: tcp.localPort, state: "ESTABLISHED"}] : [])]),
+      ...(target === name ? [{localAddress: tcp.remoteAddress, localPort: tcp.remotePort, remoteAddress: serverPeer, remotePort: serverPeerPort, state: "ESTABLISHED"}] : [])]),
     users: name => [...registry].filter(entry => entry.device === name && now() < idleAt(entry)).map(entry => ({
       line: entry.lineType, username: entry.username ?? null,
     })),
@@ -704,6 +704,8 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     if (!result.ok) return {ok: false, changed: "actions", error: result.error};
     s.auth = null;
     s = frame(result.device, "user", "vty", s);
+    s.serverPeer = result.serverPeer ?? result.laddr;
+    s.serverPeerPort = result.serverPeerPort ?? result.lport;
     s.tcp = {localAddress: result.laddr, localPort: result.lport, remoteAddress: dst, remotePort: protocol === "ssh" ? 22 : 23};
     backend.initClock?.(s.device, settings().clock);
     registry.add(s);

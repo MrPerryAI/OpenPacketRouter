@@ -37,3 +37,8 @@ test("IKE messages are named, and the proof of the key is never shown", () => {
 test("following a ping goes into ESP and out again", () => {
   assert.equal(innerPacket(esp.ip), inner);
 });
+
+test("ESP notes hide tunnel neighbors and protected networks", async () => {
+  const {wireNotes} = await import("../../studio/src/sim.js");
+  assert.deepEqual(wireNotes(esp, [{detail: "OSPF neighbor 172.16.1.2"}, {detail: "up for 10.2.0.0/24"}]), []);
+});

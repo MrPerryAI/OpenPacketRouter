@@ -9,7 +9,7 @@ export default {
   about: "Build an IPsec site-to-site VPN across a provider network, keep NAT out of its way, and watch the packets change.",
   minutes: 45,
   goal: "Protect the traffic between two office LANs so that the provider can carry it but not read it.",
-  scenario: "The head office and a branch each have a router connected to the same internet provider. Both offices use NAT to reach the internet. Traffic between the two offices must now cross the provider encrypted. The simulator shows the negotiation and the packet sizes of real IPsec, but it does not actually encrypt anything.",
+  scenario: "The head office and a branch each have a router connected to the same internet provider. Both offices use NAT to reach the internet. The simulator does not support NAT between the two VPN routers. Traffic between the two offices must now cross the provider encrypted. The simulator shows the negotiation and the packet sizes of real IPsec, but it does not actually encrypt anything.",
   roles: {HQ: "Head office router", ISP: "Provider router", BRANCH: "Branch router", HPC: "Head office PC", BPC: "Branch PC"},
   nodes: [
     {name: "HQ", kind: "router", model: "R2"},
@@ -177,7 +177,7 @@ export default {
     "The state stops at MM_NO_STATE: the two ISAKMP policies have nothing in common. It stops at MM_KEY_EXCH: the pre-shared keys differ.",
     "The state is QM_IDLE but `show crypto ipsec sa` has no security association: the transform sets differ, or the two access lists are not mirror images. `debug crypto ipsec` says which.",
     "The same picture for less than a minute, and then `show crypto isakmp sa` is empty: the other router has forgotten this association, for example because it was reloaded. It is given up after three tries, and the next ping negotiates again.",
-    "The other router was reloaded and this one still shows an IPsec security association: nothing has told it. Run `clear crypto sa` here. `crypto isakmp keepalive 10` makes a router notice a silent peer by itself.",
+    "After the other router reloads, traffic may go only one way. While you ping, check `show crypto ipsec sa` here. If encaps rise but decaps stay flat, look for an unknown SPI in `show logging` on the reloaded router. Run `clear crypto sa` and `clear crypto isakmp` here, then ping again. `crypto isakmp keepalive 10` makes a router notice a silent peer by itself.",
   ],
   further: [
     "Turn on `debug crypto isakmp`, run `clear crypto isakmp` and `clear crypto sa` on HQ, and ping again. Match each line with a step of the negotiation.",
