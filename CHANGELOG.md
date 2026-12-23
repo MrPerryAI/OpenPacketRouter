@@ -8,7 +8,7 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 ## Unreleased
 
 - Fixed: large OSPF, EIGRP and RIPng updates are split into packets that fit the link instead of leaving as one oversized frame.
-- Fixed: a trunk carries data of its native VLAN only if that VLAN is on the allowed list, as a real switch does, whatever order the two lines were typed in. This changes saved projects that relied on the old behaviour: add the native VLAN to the list. Spanning tree, CDP, LLDP and LACP still cross. The Linux and OpenWrt exports and the `show` commands agree.
+- Fixed: a trunk carries data of its native VLAN only if that VLAN is on the allowed list, as a real switch does, whatever order the two lines were typed in. This changes saved projects that relied on the old behaviour: add the native VLAN to the list. CDP, LLDP, LACP and the single spanning tree of `stp` and `rstp` still cross; PVST runs no tree for a VLAN, VLAN 1 included, on a trunk that does not carry it. A network that relied on the old behaviour says so when it is opened. The Linux and OpenWrt exports and the `show` commands agree.
 - Fixed: the cable of a port that has speed or duplex set can be deleted on a device without a hardware model. OSPF link state requests fit the link's MTU.
 - Fixed: pasting a configuration back into a device no longer adds access list, firewall or NAT entries a second time or prints errors, and a trunk keeps its native VLAN. `ip dhcp conflict logging` is accepted.
 - Fixed: OSPF, RIP, OSPFv3, RIPng and VRRP now run on a router's 802.1Q subinterfaces (router-on-a-stick), and every protocol follows the cable of the physical port and a `shutdown` of the subinterface.

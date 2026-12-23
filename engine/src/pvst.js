@@ -30,11 +30,7 @@ class VlanView {
   constructor(sw, vid, owner) { this.sw = sw; this.vid = vid; this.owner = owner; this.agingOverride = null; }
   get net() { return this.sw.net; }
   get ifaces() { return this.sw.ifaces; }
-  carries(p) {
-    if (!this.sw.vlans) return this.vid === 1;
-    const c = this.sw.vcfg(p);
-    return c.member.has(this.vid) || (this.vid === 1 && c.pvid === 1);   // VLAN 1's BPDUs cross a trunk whose native VLAN 1 is not allowed, though its data does not
-  }
+  carries(p) { return this.sw.vlans ? this.sw.vcfg(p).member.has(this.vid) : this.vid === 1; }   // a trunk that does not carry a VLAN, VLAN 1 included, has no tree for it
   bridgePorts() { return this.sw.bridgePorts().filter(p => this.carries(p)); }
   portNumber(name) { return this.sw.bridgePorts().indexOf(name) + 1; }
   portCostFor(name, def) { return this.sw.portCostFor(name, def); }

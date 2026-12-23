@@ -45,3 +45,12 @@ test("a list with VLAN 1 and no native setting: VLAN 1 is untagged in both expor
   assert.match(uciCommands(b.getConfig("S1"), {ports: b.ports("S1")}).join("\n"), /bvlan1\.ports='t:u\*'/);
   assert.match(linuxCommands(b.getConfig("S1"), {kind: "switch", ports: b.ports("S1")}).join("\n"), /dev t vid 1 pvid untagged/);
 });
+
+test("show spanning-tree lists a trunk under the VLANs it carries only, so not under a VLAN 1 it has pruned", () => {
+  const node = (n, priority) => ({name: `S${n}`, kind: "switch", stp: {mode: "rapid-pvst", priority, mac: `02:00:00:00:00:0${n}`}, vlans: {p1: {access: 1}, t1: {mode: "trunk", trunk: [10]}, t2: {access: 1}}});
+  const b = engineBackend({nodes: [node(1, 4096), node(2, 32768), ...spec().nodes.slice(2)], links: [["A:eth0", "S1:p1"], ["B:eth0", "S2:p1"], ["S1:t1", "S2:t1"], ["S1:t2", "S2:t2"]]});
+  const show = vlan => createSession(b, "S2", {mode: "priv"}).exec(`show spanning-tree vlan ${vlan}`).output;
+  assert.doesNotMatch(show(1), /^t1\b/m);
+  assert.match(show(1), /^t2\s+Root\s+FWD/m);
+  assert.match(show(10), /^t1\s+Root\s+FWD/m);
+});
