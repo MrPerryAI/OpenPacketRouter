@@ -549,7 +549,7 @@ export const SHOWS = {
       ...(r.errors ? [`  ${r.errors.collisions} collisions, ${r.errors.lateCollisions} late collisions, ${r.errors.crc} CRC errors, ${r.errors.runts} runts${r.errors.excessiveCollisions ? `, ${r.errors.excessiveCollisions} frames dropped after 16 collisions` : ""}`] : []),
       ...(r.mac ? [`  MAC address ${r.mac}`] : []),
       ...(r.frames ? [`  Frames on the cable: ${r.frames.sent} sent, ${r.frames.received} received`] : []),
-      ...counterLines(r.counters, r.operationalDuplex === "half"),
+      ...counterLines(r.errors && r.counters ? {...r.counters, collisions: 0, lateCollisions: 0} : r.counters, !r.errors && r.operationalDuplex === "half"),   // collisions are already above
       ...(r.parent ? [`  802.1Q subinterface of ${r.parent}, VLAN ${r.vlan}`] : r.vlan && !r.vlanMode ? [`  Layer 3 interface for VLAN ${r.vlan}`] : []),
       ...r.addresses.map(a => `  IPv4 address ${a}`),
       ...(r.addresses6 || []).map(a => `  IPv6 address ${a}`),

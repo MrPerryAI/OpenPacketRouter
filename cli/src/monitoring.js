@@ -166,16 +166,18 @@ export const MONITORING_SHOWS = {
     const data = node?.monitorData || {devices: {}, traps: []};
     const devices = cfg.devices.map(d => {
       const s = data.devices[d.address] || {}, trap = node ? netmgmt.lastTrap(node, d.address) : null;
-      return {address: d.address, name: s.sysName ?? null, reachable: s.reachable ?? null, lastTrap: trap ? netmgmt.trapText(trap) : null,
+      const silent = s.reachable === false;   // what it said before is history, not how it stands now
+      return {address: d.address, name: s.sysName ?? null, reachable: s.reachable ?? null, lastAnswerAt: s.lastAnswer === null || s.lastAnswer === undefined ? null : Math.round(s.lastAnswer), lastTrap: trap ? netmgmt.trapText(trap) : null,
         lastTrapAt: trap ? Math.round(trap.t) : null,
         interfaces: Object.values(s.interfaces || {}).map(i => { const last = i.samples.at(-1) || {};
-          return {name: i.name, status: i.oper, inRate: last.in ?? 0, outRate: last.out ?? 0, errors: i.errors ?? 0, drops: i.drops ?? 0}; })};
+          return silent ? {name: i.name, status: "unknown", inRate: null, outRate: null, errors: null, drops: null}
+            : {name: i.name, status: i.oper, inRate: last.in ?? 0, outRate: last.out ?? 0, errors: i.errors ?? 0, drops: i.drops ?? 0}; })};
     });
     const text = devices.map(d => [
-      `${d.name ?? d.address} (${d.address}): ${d.reachable === null ? "not polled yet" : d.reachable ? "answering" : "no answer"}`,
+      `${d.name ?? d.address} (${d.address}): ${d.reachable === null ? "not polled yet" : d.reachable ? "answering" : d.lastAnswerAt === null ? "no answer" : `no answer since ${d.lastAnswerAt} s`}`,
       ...(d.lastTrap ? [`  Last trap: ${d.lastTrap}, at ${d.lastTrapAt} s`] : ["  No trap received"]),
       ...(d.interfaces.length ? [ctx.table(["Interface", "Status", "In", "Out", "Input errors", "Output drops"],
-        d.interfaces.map(i => [i.name, i.status, rateText(i.inRate), rateText(i.outRate), i.errors, i.drops]))] : [])].join("\n")).join("\n\n");
+        d.interfaces.map(i => [i.name, i.status, ...(i.inRate === null ? ["-", "-", "-", "-"] : [rateText(i.inRate), rateText(i.outRate), i.errors, i.drops])]))] : [])].join("\n")).join("\n\n");
     return {json: devices, text: `Polling every ${cfg.interval ?? 10} seconds\n\n${text || "No devices added yet"}`};
   },
   "show.netflow": ctx => {
@@ -205,6 +207,6 @@ export const monitoringTools = (backend, device) => ({
     if (oid !== undefined && !snmpMod.toOid(oid)) return {out: `% ${oid} is not a name this simulator knows. Try sysName, sysUpTime, ifDescr, ifOperStatus, ifInOctets, ifOutOctets or ifInErrors.`};
     let r; try { r = backend.run ? backend.run(device(), {do: "snmp", dst, community, oid: oid ?? "system", walk}) : null; } catch (e) { return {out: `% ${e.message}`}; }
     if (!r) return {out: "% snmpget is not available in this session."};
-    return {out: r.ok ? r.bindings.map(b => `${b.name} = ${valueText(b)}`).join("\n") : `% ${r.error}`, changed: "actions", json: r};
+    return {out: r.ok ? [...r.bindings.map(b => `${b.name} = ${valueText(b)}`), ...(r.stopped ? [r.stopped] : [])].join("\n") : `% ${r.error}`, changed: "actions", json: r};
   },
 });

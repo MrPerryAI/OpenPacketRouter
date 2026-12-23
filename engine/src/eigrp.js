@@ -243,7 +243,7 @@ export class Eigrp {
     for (const r of this.redist) {
       const m = r.metric || this.defaultMetric; if (!m) continue;      // a route with no metric to start from is not redistributed
       const v = {bw: m[0], delay: m[1], hops: 0};
-      const add = (net, len) => { const k = key(net, len); if (!want.has(k) && !this._ownInterface(net, len)) want.set(k, {net, len, v}); };
+      const add = (net, len) => { const k = key(net, len); if (!want.has(k) && !this._ownInterface(net, len)) want.set(k, {net, len, v, source: r.source}); };
       if (r.source === "connected") { for (const [name, a] of Object.entries(this.node.ifaces)) if (a.ip && this.node.linkUp(a) && !this.enabled(name)) add(a.net, a.prefix); }
       else for (const x of table) if (x.protocol === r.source && x.prefix > 0) add(x.net, x.prefix);
     }
@@ -267,7 +267,7 @@ export class Eigrp {
   _own(t) {
     for (const i of this.ifs.values()) if (i.net === t.net && i.prefix === t.len) { const v = {bw: i.bw, delay: i.delay, hops: 0}; return {via: null, iface: i.name, v, rd: 0, d: this.dist(v), connected: true}; }
     const x = this.ext.get(t.cidr);
-    if (x) return {via: null, iface: null, v: x.v, rd: 0, d: this.dist(x.v), connected: true, ext: true};
+    if (x) return {via: null, iface: null, v: x.v, rd: 0, d: this.dist(x.v), connected: true, ext: x.source ?? true};   // the protocol it came from travels with it (RFC 7868 external protocol ID)
     return null;
   }
   _paths(t) {
@@ -305,7 +305,7 @@ export class Eigrp {
     for (const i of this.ifs.values()) for (const n of i.nbrs.values()) if (!asked.has(n.ip)) { any = true; t.replies.add(n.ip); this._send(i, n, {op: "query", entries: [{net: t.net, len: t.len, ...this._vec(t, null)}]}); }
     if (!any) this._maybeFinish(t);
   }
-  _vec(t, pick) { return pick ? {bw: pick.v.bw, delay: pick.v.delay, hops: pick.v.hops, ...(pick.ext ? {ext: true} : {})} : {bw: 1, delay: UNREACHABLE, hops: 255}; }
+  _vec(t, pick) { return pick ? {bw: pick.v.bw, delay: pick.v.delay, hops: pick.v.hops, ...(pick.ext ? {ext: pick.ext} : {})} : {bw: 1, delay: UNREACHABLE, hops: 255}; }
   _maybeFinish(t) {
     if (t.state !== "active" || t.replies.size) return;
     const paths = this._paths(t);
@@ -341,7 +341,7 @@ export class Eigrp {
         if (!prev || d < prev.d) summaries.set(k, {net, len, d, bw: pick.v.bw, delay: pick.v.delay, hops: pick.v.hops});
         continue;
       }
-      out.push({net, len, bw: pick.v.bw, delay: pick.v.delay, hops: pick.v.hops, ...(pick.ext ? {ext: true} : {})});
+      out.push({net, len, bw: pick.v.bw, delay: pick.v.delay, hops: pick.v.hops, ...(pick.ext ? {ext: pick.ext} : {})});
     }
     return [...out, ...[...summaries.values()].map(({d, ...e}) => e)];
   }
@@ -359,7 +359,7 @@ export class Eigrp {
   /** A path through a neighbor: its advertised vector with this interface's bandwidth and delay added. */
   _pathFrom(i, x) {
     const v = {bw: Math.min(x.bw, i.bw), delay: x.delay + i.delay, hops: (x.hops || 0) + 1};
-    return {iface: i.name, v, rd: this.dist(x), d: this.dist(v), ...(x.ext ? {ext: true} : {})};
+    return {iface: i.name, v, rd: this.dist(x), d: this.dist(v), ...(x.ext ? {ext: x.ext} : {})};
   }
   _learn(i, n, entries) {
     for (const x of entries) {

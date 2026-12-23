@@ -1,71 +1,74 @@
 // A capture as a pcap file (https://datatracker.ietf.org/doc/draft-ietf-opsawg-pcap/), built from recorded frames: the plain copies a tap or
-// the Studio keeps, never a live object. Only the fields written below reach the file; anything else is zero filler of the same length, so
-// nothing a capture on a real cable could not show can get out through a field this module does not know.
-// What Wireshark decodes: Ethernet, 802.1Q, ARP, IPv4, IPv6, ICMP, ICMPv6, TCP, UDP, SNMP, NetFlow 9, DNS, DHCP, NTP, syslog, RADIUS and
-// spanning tree. Other protocols are written with a short text in place of their contents.
+// the Studio keeps, never a live object. Every protocol the simulator models is written as its real packet; a field the simulator does not
+// model is zero where the format allows it. Only the fields written below reach the file, so nothing a capture on a real cable could not
+// show can get out through a field this module does not know. A frame of a kind not listed here is written as its two addresses and a label.
 import {encodeSnmp} from "./snmp.js";
 import {encodeFlows} from "./netflow.js";
+import {CAPTURE_EPOCH, be, zeros, fit, chars, raw, mac, hex, v4, v6, checksum, put, pseudo4, pseudo6} from "./wire-bytes.js";
+import * as routing from "./wire-routing.js";
+import * as link from "./wire-link.js";
 
 const ETHERNET = 1, PPP = 9, HDLC = 104;
-const START = Date.UTC(2026, 0, 1) / 1000;   // the simulation's clock counts from here in the file
-const text = new TextEncoder();
-const be = (value, n) => Array.from({length: n}, (_, i) => Math.floor((Number(value) || 0) / 256 ** (n - 1 - i)) % 256);
-const zeros = n => new Array(Math.max(0, Math.min(65535, Math.trunc(n) || 0))).fill(0);
-const fit = (bytes, n) => n === undefined ? bytes : bytes.length >= n ? bytes.slice(0, n) : bytes.concat(zeros(n - bytes.length));
-const mac = s => fit(String(s || "").split(":").map(x => parseInt(x, 16) || 0), 6);
-const v4 = s => fit(String(s || "").split(".").map(x => +x & 255), 4);
-function v6(s) {
-  const [head, tail] = String(s || "::").split("::").map(x => x ? x.split(":") : []);
-  const groups = tail === undefined ? head : [...head, ...zeros(8 - head.length - tail.length), ...tail];
-  return fit(groups.flatMap(g => be(parseInt(g || "0", 16) || 0, 2)), 16);
-}
-function checksum(bytes) {
-  let sum = 0;
-  for (let i = 0; i < bytes.length; i += 2) sum += (bytes[i] << 8) | (bytes[i + 1] ?? 0);
-  while (sum > 0xffff) sum = (sum & 0xffff) + (sum >>> 16);
-  return ~sum & 0xffff;
-}
-const put = (bytes, at, value) => { bytes[at] = value >> 8; bytes[at + 1] = value & 255; return bytes; };
-const label = words => [...text.encode(`${words} (contents not exported)`)];
+export {CAPTURE_EPOCH};
+const label = words => chars(`${words} (contents not exported)`);
 
 // ---------------------------------------------------------------- application data
-function dnsName(name) { return [...String(name).split(".").filter(Boolean).flatMap(l => [l.length & 63, ...text.encode(l).slice(0, 63)]), 0]; }
+function dnsName(name) { return [...String(name).split(".").filter(Boolean).flatMap(l => [chars(l).length & 63, ...chars(l).slice(0, 63)]), 0]; }
 function dns(m) {
-  const reply = "a" in m, found = reply && /^(\d{1,3}\.){3}\d{1,3}$/.test(m.a || "");
-  return [0, 1, ...be(reply ? (found ? 0x8180 : 0x8183) : 0x0100, 2), 0, 1, 0, found ? 1 : 0, 0, 0, 0, 0, ...dnsName(m.q), 0, 1, 0, 1,
-    ...(found ? [0xc0, 12, 0, 1, 0, 1, ...be(300, 4), 0, 4, ...v4(m.a)] : [])];
+  const reply = "a" in m, six = String(m.a || "").includes(":"), found = reply && (six || /^(\d{1,3}\.){3}\d{1,3}$/.test(m.a || ""));
+  const type = six || /AAAA|ip6/i.test(m.type || "") ? 28 : 1;
+  return [0, 1, ...be(reply ? (found ? 0x8180 : 0x8183) : 0x0100, 2), 0, 1, 0, found ? 1 : 0, 0, 0, 0, 0, ...dnsName(m.q), 0, type, 0, 1,
+    ...(found ? [0xc0, 12, 0, type, 0, 1, ...be(300, 4), 0, six ? 16 : 4, ...(six ? v6(m.a) : v4(m.a))] : [])];
 }
 const DHCP = {discover: 1, offer: 2, request: 3, decline: 4, ack: 5, nak: 6, release: 7, inform: 8};
+const option = (code, value) => value.length ? [code, value.length, ...value] : [];
 function dhcp(m) {
-  const reply = ["offer", "ack", "nak"].includes(m.dhcp);
+  const reply = ["offer", "ack", "nak"].includes(m.dhcp), info = m.relayInfo;
   return [reply ? 2 : 1, 1, 6, 0, ...be(m.xid, 4), 0, 0, 0, 0, ...v4(m.ciaddr), ...v4(m.yiaddr), 0, 0, 0, 0, ...v4(m.giaddr), ...fit(mac(m.chaddr), 16), ...zeros(192),
-    99, 130, 83, 99, 53, 1, DHCP[m.dhcp] ?? 0, ...(m.requested ? [50, 4, ...v4(m.requested)] : []), ...(m.mask ? [1, 4, ...v4(m.mask)] : []), ...(m.router ? [3, 4, ...v4(m.router)] : []), ...(m.dns ? [6, 4, ...v4(m.dns)] : []), 255];
+    99, 130, 83, 99, 53, 1, DHCP[m.dhcp] ?? 0, ...(m.requested ? option(50, v4(m.requested)) : []), ...(m.server ? option(54, v4(m.server)) : []), ...(m.lease ? option(51, be(m.lease, 4)) : []),
+    ...(m.mask ? option(1, v4(m.mask)) : []), ...(m.router ? option(3, v4(m.router)) : []), ...(m.dns ? option(6, v4(m.dns)) : []),
+    ...(info ? option(82, [...option(1, hex(info.circuitId)), ...option(2, hex(info.remoteId))]) : []), 255];
 }
-function udpData(udp) {
+const DHCP6 = {solicit: 1, advertise: 2, request: 3, renew: 5, rebind: 6, reply: 7, release: 8, decline: 9, information: 11};
+const option6 = (code, value) => [...be(code, 2), ...be(value.length, 2), ...value];
+const duid = address => [0, 3, 0, 1, ...mac(address)];   // DUID made from the link-layer address
+function dhcp6(m) {
+  const address = m.address ? option6(5, [...v6(m.address), ...be(m.preferredLifetime ?? 0, 4), ...be(m.validLifetime ?? 0, 4)]) : [];
+  return [DHCP6[m.type] ?? 1, ...be(m.xid, 3), ...(m.clientId ? option6(1, duid(m.clientId)) : []), ...(m.serverId ? option6(2, duid(m.serverId)) : []),
+    ...(m.iaid !== undefined ? option6(3, [...be(m.iaid, 4), ...zeros(8), ...address]) : []), ...(m.dns ? option6(23, v6(m.dns)) : []),
+    ...(m.dnsRequested ? option6(6, [0, 23]) : []), ...(m.status ? option6(13, [0, m.status === "NoAddrsAvail" ? 2 : m.status === "NoBinding" ? 3 : 1, ...chars(m.status)]) : [])];
+}
+const stamp = t => t ? [...be(Math.floor(t), 4), ...be(Math.floor((t % 1) * 2 ** 32), 4)] : zeros(8);
+const ntp = n => [((n.li ?? 0) << 6) | ((n.vn ?? 4) << 3) | (n.mode ?? 3), n.stratum ?? 0, n.poll ?? 0, 0, ...zeros(12), ...stamp(n.ref), ...stamp(n.orig), ...stamp(n.rx), ...stamp(n.tx)];
+/** A UDP datagram's data when it is something this module writes, else null. */
+function message(udp) {
   const m = udp.payload, ports = [udp.sport, udp.dport];
+  if (typeof m === "string") return raw(m);
   if (m?.snmp) return [...encodeSnmp(m.snmp)];
   if (m?.netflow) return [...encodeFlows(m.netflow)];
-  if (ports.includes(514) && typeof m === "string") return [...text.encode(m)];
-  if (typeof m?.radius === "string") return [...m.radius].map(c => c.charCodeAt(0) & 255);
+  for (const key of ["radius", "tftp", "apJoin"]) if (typeof m?.[key] === "string") return raw(m[key]);
+  if (m?.rip) return routing.rip(m.rip);
+  if (m?.ripng) return routing.ripng(m.ripng);
+  if (m?.dhcp6) return dhcp6(m.dhcp6);
   if (ports.includes(53) && typeof m?.q === "string") return dns(m);
   if (typeof m?.dhcp === "string") return dhcp(m);
-  if (m?.ntp) return fit([((m.ntp.li ?? 0) << 6) | ((m.ntp.vn ?? 4) << 3) | (m.ntp.mode ?? 3), m.ntp.stratum ?? 0, m.ntp.poll ?? 0], 48);
-  let length = udp.size;
-  if (length === undefined) try { length = JSON.stringify(m ?? null).length; } catch { length = 0; }
-  return zeros(length);
+  if (m?.ntp) return ntp(m.ntp);
+  return null;
 }
-/** TCP data: text and byte arrays are what travels; anything else is the engine's own structure, so only its length is kept. */
+const udpLength = u => { if (u.size !== undefined) return u.size; try { return JSON.stringify(u.payload ?? null).length; } catch { return 0; } };
+const udpData = u => message(u) ?? zeros(udpLength(u));   // probes and test traffic carry nothing of their own
+
+/** TCP data: text and byte arrays are what travels, a BGP message is encoded; anything else is the engine's own structure, so only its length is kept. */
 function tcpData(t) {
+  if (t.data?.bgp) return routing.bgp(t.data.bgp);
   const n = t.len || 0;
   if (!n) return [];
-  if (typeof t.data === "string") return fit([...text.encode(t.data)], n);
+  if (typeof t.data === "string") return fit(raw(t.data), n);
   if (Array.isArray(t.data) && t.data.every(x => Number.isInteger(x))) return fit(t.data.map(x => x & 255), n);
   return zeros(n);
 }
 
 // ---------------------------------------------------------------- transport and network
-const pseudo4 = (ip, proto, length) => [...v4(ip.src), ...v4(ip.dst), 0, proto, ...be(length, 2)];
-const pseudo6 = (ip, proto, length) => [...v6(ip.src), ...v6(ip.dst), ...be(length, 4), 0, 0, 0, proto];
 function udp(u, pseudo) {
   const data = udpData(u || {}), bytes = [...be(u?.sport, 2), ...be(u?.dport, 2), ...be(8 + data.length, 2), 0, 0, ...data];
   return put(bytes, 6, checksum([...pseudo(17, bytes.length), ...bytes]) || 0xffff);
@@ -76,7 +79,7 @@ function tcp(t = {}, pseudo) {
   const bytes = [...be(t.sport, 2), ...be(t.dport, 2), ...be(t.seq, 4), ...be(t.ack, 4), 0x50, flags, ...be(t.win ?? 64240, 2), 0, 0, 0, 0, ...tcpData(t)];
   return put(bytes, 16, checksum([...pseudo(6, bytes.length), ...bytes]));
 }
-const PROTO = {icmp: 1, tcp: 6, udp: 17, gre: 47, esp: 50};
+const PROTO = {icmp: 1, tcp: 6, udp: 17, gre: 47, esp: 50, eigrp: 88, ospf: 89, vrrp: 112, hsrp: 17};
 function icmp(i = {}) {
   const echo = i.type === 0 || i.type === 8, o = i.orig || {};
   const body = echo ? [...be(i.id, 2), ...be(i.seq, 2), ...zeros(i.size ?? 16)]
@@ -84,31 +87,49 @@ function icmp(i = {}) {
   const bytes = [i.type & 255, (i.code ?? 0) & 255, 0, 0, ...body];
   return put(bytes, 2, checksum(bytes));
 }
-function ipv4(ip, proto, length) {
-  const h = [0x45, 0, ...be(20 + length, 2), 0, 0, 0x40, 0, (ip.ttl ?? 64) & 255, proto, 0, 0, ...v4(ip.src), ...v4(ip.dst)];
+function ipv4(ip, proto, length, control = false) {
+  const h = [0x45, control ? 0xc0 : 0, ...be(20 + length, 2), 0, 0, 0x40, 0, (ip.ttl ?? 64) & 255, proto, 0, 0, ...v4(ip.src), ...v4(ip.dst)];
   return put(h, 10, checksum(h));
 }
-function packet4(ip = {}) {
+function packet4(ip = {}, sender) {
   const pseudo = (proto, n) => pseudo4(ip, proto, n);
   let proto = PROTO[ip.proto] ?? 253, body;
   if (ip.proto === "icmp") body = icmp(ip.icmp);
   else if (ip.proto === "udp") body = udp(ip.udp, pseudo);
   else if (ip.proto === "tcp") body = tcp(ip.tcp, pseudo);
-  else if (ip.proto === "esp") body = [...be(ip.esp?.spi, 4), ...be(ip.esp?.seq, 4), ...zeros((ip.size ?? 40) - 8)];   // only the two numbers in front of the encrypted part can be read
+  else if (ip.proto === "ospf" && ip.ospf) body = routing.ospf2(ip.ospf);
+  else if (ip.proto === "eigrp" && ip.eigrp) body = routing.eigrp(ip.eigrp);
+  else if (ip.proto === "vrrp" && ip.vrrp) body = routing.vrrp(ip.vrrp);
+  else if (ip.proto === "hsrp" && ip.hsrp) {
+    const data = routing.hsrp(ip.hsrp, sender);
+    body = [...be(ip.sport ?? 1985, 2), ...be(ip.dport ?? 1985, 2), ...be(8 + data.length, 2), 0, 0, ...data];
+    put(body, 6, checksum([...pseudo(17, body.length), ...body]) || 0xffff);
+  } else if (ip.proto === "esp") body = [...be(ip.esp?.spi, 4), ...be(ip.esp?.seq, 4), ...zeros((ip.size ?? 40) - 8)];   // only the two numbers in front of the encrypted part can be read
   else { proto = 253; body = label(/^[a-z0-9]{1,8}$/.test(ip.proto) ? ip.proto.toUpperCase() : "IP protocol"); }
-  return [...ipv4(ip, proto, body.length), ...body];
+  return [...ipv4(ip, proto, body.length, ["ospf", "eigrp", "vrrp", "hsrp"].includes(ip.proto)), ...body];
+}
+const linkOption = (type, address) => address ? [type, 1, ...mac(address)] : [];
+function neighbours(i) {   // the bodies of router and neighbor discovery (RFC 4861)
+  const t = i.type, f = i.flags || {}, p = i.prefix;
+  if (t === 133) return [0, 0, 0, 0, ...linkOption(1, i.slla)];
+  if (t === 134) return [(i.curHopLimit ?? 64) & 255, (i.managed ? 0x80 : 0) | (i.other ? 0x40 : 0), ...be(i.routerLifetime, 2), ...zeros(8), ...linkOption(1, i.slla),
+    ...(p ? [3, 4, +String(p.cidr).split("/")[1] || 64, (p.onLink ? 0x80 : 0) | (p.autonomous ? 0x40 : 0), ...be(p.validLifetime ?? 0, 4), ...be(p.preferredLifetime ?? 0, 4), 0, 0, 0, 0, ...v6(p.cidr)] : [])];
+  if (t === 135) return [0, 0, 0, 0, ...v6(i.target), ...linkOption(1, i.slla)];
+  return [(f.R ? 0x80 : 0) | (f.S ? 0x40 : 0) | (f.O ? 0x20 : 0), 0, 0, 0, ...v6(i.target), ...linkOption(2, i.tlla)];
 }
 function packet6(ip = {}) {
   const pseudo = (proto, n) => pseudo6(ip, proto, n);
   let next = 253, body;
   if (ip.proto === "icmp6") {
-    const i = ip.icmp || {}, t = i.type;
+    const i = ip.icmp || {}, t = i.type, o = i.orig || {};
+    const inner = o.proto === "udp" ? [...zeros(4), 0, 8, 0, 0] : [128, 0, 0, 0, ...be(o.id, 2), ...be(o.seq, 2)];
     const rest = t === 128 || t === 129 ? [...be(i.id, 2), ...be(i.seq, 2), ...zeros(i.size ?? 16)]
-      : t === 135 || t === 136 ? [0, 0, 0, 0, ...v6(i.target)] : zeros(t === 133 ? 4 : t === 134 ? 12 : 4);
+      : t >= 133 && t <= 136 ? neighbours(i) : [0, 0, 0, 0, 0x60, 0, 0, 0, ...be(inner.length, 2), o.proto === "udp" ? 17 : 58, 1, ...v6(o.src), ...v6(o.dst), ...inner];
     next = 58; body = [t & 255, (i.code ?? 0) & 255, 0, 0, ...rest];
     put(body, 2, checksum([...pseudo(58, body.length), ...body]));
   } else if (ip.proto === "udp") { next = 17; body = udp(ip.udp, pseudo); }
   else if (ip.proto === "tcp") { next = 6; body = tcp(ip.tcp, pseudo); }
+  else if (ip.proto === "ospf6" && ip.ospf6) { next = 89; body = routing.ospf3(ip.ospf6, ip); }
   else body = label("IPv6 payload");
   return [0x60, 0, 0, 0, ...be(body.length, 2), next, (ip.hl ?? 64) & 255, ...v6(ip.src), ...v6(ip.dst), ...body];
 }
@@ -120,33 +141,57 @@ function bpdu(b = {}) {
   return [0x42, 0x42, 3, 0, 0, rapid ? 2 : 0, tcn ? 0x80 : rapid ? 2 : 0, ...(tcn ? [] : [(b.tc ? 1 : 0) | (b.tca ? 0x80 : 0), ...bridge(b.root), ...be(b.cost, 4), ...bridge(b.bridge ?? b.sender ?? b.root),
     ...be(typeof b.port === "number" ? b.port : 0x8001, 2), ...be((b.age ?? 0) * 256, 2), ...be((b.maxAge ?? 20) * 256, 2), ...be((b.hello ?? 2) * 256, 2), ...be((b.fwd ?? 15) * 256, 2), ...(rapid ? [0] : [])])];
 }
-const NAMES = {lacpdu: "LACP", lldp: "LLDP", cdp: "CDP", dtp: "DTP", eapol: "802.1X"};
+const LINK = {lacpdu: [0x8809], lldp: [0x88cc], eapol: [0x888e], cdp: [], dtp: []};   // an EtherType, or none: an 802.3 length
+const ENCODE = {lacpdu: f => link.lacp(f.lacpdu), lldp: f => link.lldp(f.lldp), eapol: f => link.eapol(f.eapol), cdp: f => link.cdp(f.cdp), dtp: f => link.dtp(f.dtp)};
 function ethernet(f) {
   const head = [...mac(f.dst), ...mac(f.src), ...(f.vlan !== undefined ? [0x81, 0, ...be(f.vlan, 2)] : [])];
-  if (f.type === "ipv4") return [...head, 8, 0, ...packet4(f.ip)];
+  if (f.type === "ipv4") return [...head, 8, 0, ...packet4(f.ip, f.src)];
   if (f.type === "ipv6") return [...head, 0x86, 0xdd, ...packet6(f.ip6)];
   if (f.type === "arp") {
     const a = f.arp || {};
     return [...head, 8, 6, 0, 1, 8, 0, 6, 4, 0, a.op === "reply" ? 2 : 1, ...mac(a.sha), ...v4(a.spa), ...mac(a.tha), ...v4(a.tpa)];
   }
   if (f.type === "bpdu") { const body = bpdu(f.bpdu); return [...head, ...be(body.length, 2), ...body]; }
-  return [...head, 0x88, 0xb5, ...label(Object.hasOwn(NAMES, f.type) ? NAMES[f.type] : "Frame of another kind")];   // 0x88B5: IEEE local experimental EtherType
+  if (Object.hasOwn(ENCODE, f.type)) {
+    const body = ENCODE[f.type](f), type = LINK[f.type][0];
+    return [...head, ...be(type ?? body.length, 2), ...body];
+  }
+  return [...head, 0x88, 0xb5, ...label("Frame of another kind")];   // 0x88B5: IEEE local experimental EtherType
 }
-const serial = f => f.type === "ppp" ? [0xff, 3, 0, 0x21, ...packet4(f.ip)] : [f.header?.address === "0x8f" ? 0x8f : 0x0f, 0, 8, 0, ...packet4(f.ip)];
+const serial = f => {
+  const packet = f.ip6 ? packet6(f.ip6) : packet4(f.ip);
+  const protocol = f.ip6 ? [0, f.type === "ppp" ? 0x57 : 0] : [0, f.type === "ppp" ? 0x21 : 0];
+  return f.type === "ppp" ? [0xff, 3, ...protocol, ...packet] : [f.header?.address === "0x8f" ? 0x8f : 0x0f, 0, ...(f.ip6 ? [0x86, 0xdd] : [8, 0]), ...packet];
+};
+const isSerial = f => f.type === "ppp" || f.type === "hdlc";
 
-/** The bytes of one recorded frame (without the frame check sequence). Never throws. */
+/** The bytes of one recorded frame, without padding or the frame check sequence. Never throws. */
 export function encodeFrame(f) {
-  try { return Uint8Array.from(f.type === "ppp" || f.type === "hdlc" ? serial(f) : ethernet(f)); }
+  try { return Uint8Array.from(isSerial(f) ? serial(f) : ethernet(f)); }
   catch { return Uint8Array.from([...zeros(12), 0x88, 0xb5, ...label("Unreadable frame")]); }
 }
 
-/** [{t, frame}] in time order -> {bytes, written, skipped}. One file holds one kind of link: wireless frames are left out, and serial frames
+/** encodeFrame(f).length without building the bytes of the data frames, which are most of the traffic. The counters count with this. */
+export function wireLength(f) {
+  const ip = f.ip, tag = f.vlan !== undefined ? 4 : 0;
+  if (f.type === "ipv4" && ip) {
+    const u = ip.udp, t = ip.tcp;
+    if (ip.proto === "udp" && u && (u.payload?.traffic === true || u.payload === undefined)) return 42 + tag + Math.max(0, Math.min(65535, Math.trunc(udpLength(u)) || 0));
+    if (ip.proto === "tcp" && t && !t.data?.bgp) return 54 + tag + Math.max(0, Math.min(65535, Math.trunc(t.len) || 0));
+    if (ip.proto === "icmp" && (ip.icmp?.type === 0 || ip.icmp?.type === 8)) return 42 + tag + Math.max(0, Math.min(65535, Math.trunc(ip.icmp.size ?? 16) || 0));
+  }
+  return encodeFrame(f).length;
+}
+
+/** [{t, frame}] in time order -> {bytes, written, skipped, wireless, serial}. One file holds one kind of link: wireless frames are left out, and serial frames
  *  are written only when the capture holds nothing but serial frames of one kind. */
 export function pcapFile(records) {
   const usable = records.filter(r => r.frame && r.frame.type !== "802.11");
   const kind = ["ppp", "hdlc"].find(k => usable.length && usable.every(r => r.frame.type === k));
   const kept = kind ? usable : usable.filter(r => r.frame.type !== "ppp" && r.frame.type !== "hdlc");
-  const encoded = kept.map(r => ({t: START + r.t, data: encodeFrame(r.frame)}));
+  // an Ethernet frame is never shorter than 60 bytes before its frame check sequence
+  const padded = f => { const data = encodeFrame(f); if (kind || data.length >= 60) return data; const out = new Uint8Array(60); out.set(data); return out; };
+  const encoded = kept.map(r => ({t: CAPTURE_EPOCH + r.t, data: padded(r.frame)}));
   const out = new Uint8Array(24 + encoded.reduce((n, p) => n + 16 + p.data.length, 0)), view = new DataView(out.buffer);
   view.setUint32(0, 0xa1b2c3d4, true); view.setUint16(4, 2, true); view.setUint16(6, 4, true);
   view.setUint32(16, 262144, true); view.setUint32(20, kind === "ppp" ? PPP : kind === "hdlc" ? HDLC : ETHERNET, true);
@@ -157,5 +202,16 @@ export function pcapFile(records) {
     view.setUint32(at + 8, p.data.length, true); view.setUint32(at + 12, p.data.length, true);
     out.set(p.data, at + 16); at += 16 + p.data.length;
   }
-  return {bytes: out, written: encoded.length, skipped: records.length - encoded.length};
+  const wireless = records.filter(r => r.frame?.type === "802.11").length;
+  return {bytes: out, written: encoded.length, skipped: records.length - encoded.length, wireless, serial: usable.length - kept.length};
+}
+
+/** What a saved capture left out and what to do about it, for a person; "" when nothing was left out. `how` says how to save one cable. */
+export function leftOut({skipped, wireless, serial}, how) {
+  const older = skipped - wireless - serial, count = (n, words) => `${n} ${words}${n === 1 ? "" : "s"}`;
+  return [
+    ...(serial ? [`${count(serial, "frame")} on serial lines ${serial === 1 ? "is" : "are"} not in it, because one file holds either Ethernet or one kind of serial line. ${how}`] : []),
+    ...(wireless ? [`${count(wireless, "wireless frame")} ${wireless === 1 ? "is" : "are"} not in it.`] : []),
+    ...(older > 0 ? [`${count(older, "older frame")} ${older === 1 ? "is" : "are"} no longer kept.`] : []),
+  ].join(" ");
 }

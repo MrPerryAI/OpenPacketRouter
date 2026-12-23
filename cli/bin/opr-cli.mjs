@@ -76,8 +76,8 @@ const session = createSession(backend, device, {console: true, interactive: !cmd
 
 const capture = pcap ? captureSession(backend, pcapAt) : null;
 if (capture) process.on("exit", () => {
-  const {bytes, written} = capture.file();
-  try { fs.writeFileSync(pcap, bytes); console.error(`Capture: ${written} frames written to ${pcap}`); }
+  const made = capture.file(), {bytes, written} = made, left = capture.leftOut(made);
+  try { fs.writeFileSync(pcap, bytes); console.error(`Capture: ${written} frames written to ${pcap}${left ? `\n${left}` : ""}`); }
   catch (e) { console.error(`opr-cli: Could not write the capture "${pcap}". ${e.message}`); process.exitCode = 2; }
 });
 

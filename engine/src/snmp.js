@@ -166,8 +166,16 @@ export function snmpAgent(node) {
 
 // ---------------------------------------------------------------- the manager
 /** Send one request; `done(response | null)` is called when the answer arrives or after `timeout` seconds. */
+const WALK_LIMIT = 5000;   // far past the largest table here; a walk that gets there says so
+/** The next free source port, back to the start of the dynamic range after the last port there is. */
+function sourcePort(node) {
+  if (node.nextPort > 65535) node.nextPort = 33000;
+  const port = node.nextPort;
+  node.nextPort = port === 65535 ? 33000 : port + 1;
+  return port;
+}
 export function snmpRequest(node, dst, message, done, timeout = 2) {
-  const net = node.net, sport = node.nextPort++, requestId = node.snmpRequestId = (node.snmpRequestId ?? 0) + 1;
+  const net = node.net, sport = sourcePort(node), requestId = node.snmpRequestId = (node.snmpRequestId ?? 0) + 1;
   let over = false;
   const finish = r => { if (over) return; over = true; node.udpHandlers.delete(sport); node.sockets.delete(sport); done(r); };
   node.udpHandlers.set(sport, (payload, p) => { const r = payload?.snmp; if (p.src === dst && r?.pdu === "response" && r.requestId === requestId) finish(r); });
@@ -194,13 +202,18 @@ export function snmpAction(net, a) {
     if (r.bindings[0]?.type === "noSuchObject" && !oid.endsWith(".0")) r = ask("get-request", `${oid}.0`) ?? r;
     return r.bindings[0]?.type === "noSuchObject" ? {ok: false, error: `${a.dst} has no value at ${a.oid}`} : {ok: true, bindings: r.bindings.map(named)};
   }
-  const bindings = [];
-  for (let at = oid; bindings.length < 200;) {
+  const bindings = [], cut = why => ({ok: true, bindings, stopped: `The walk stopped after ${bindings.length} values: ${why} To see the rest, walk one name at a time, for example ifDescr or ifInOctets.`});
+  for (let at = oid; ;) {
+    if (bindings.length >= WALK_LIMIT) return cut("that is the most one walk reads.");
     const r = ask("get-next-request", at);
-    if (!r) return silent;
+    if (!r) return bindings.length ? cut(`${a.dst} did not answer the next request.`) : silent;
     const b = r.bindings[0];
     if (!b || b.type === "endOfMibView" || !b.oid.startsWith(oid + ".")) break;
     bindings.push(named(b)); at = b.oid;
+  }
+  if (!bindings.length) {   // the name of one value: print it, as walking a single value does
+    const r = ask("get-request", oid), b = r?.bindings[0];
+    if (b && !["noSuchObject", "noSuchInstance", "endOfMibView"].includes(b.type)) bindings.push(named(b));
   }
   return bindings.length ? {ok: true, bindings} : {ok: false, error: `${a.dst} has no values under ${a.oid}`};
 }
@@ -216,7 +229,7 @@ export function sendTrap(node, trap, extra = []) {
       {oid: `${OID.sysName}.0`, type: "string", value: node.hostname ?? node.name},
       ...extra]};
     node.log("snmp", `trap ${trap} to ${h.address}`);
-    node.sendIp({dst: h.address, ttl: 64, proto: "udp", udp: datagram(node.nextPort++, TRAP_PORT, message)});
+    node.sendIp({dst: h.address, ttl: 64, proto: "udp", udp: datagram(sourcePort(node), TRAP_PORT, message)});
   }
 }
 export function decodeTrap(message) {

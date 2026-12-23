@@ -1,5 +1,6 @@
 // NetFlow version 9 (RFC 3954). A router with `ip flow ingress` or `egress` on an interface keeps one cache entry for each conversation it sees
 // (management.flow), and sends finished or long-running entries to the collector over UDP. A server with services.netflow adds them up.
+import {CAPTURE_EPOCH} from "./wire-bytes.js";
 import {frameBytes} from "./link.js";
 import {snmpPorts} from "./snmp.js";
 
@@ -31,7 +32,7 @@ function exportDue(node) {
   for (let i = 0; i < due.length; i += PER_PACKET) {
     const records = due.slice(i, i + PER_PACKET).map(f => ({src: f.src, dst: f.dst, sport: f.sport, dport: f.dport, proto: f.protocol, direction: f.direction === "egress" ? 1 : 0,
       inIndex: index.get(f.inIf.split(".")[0]) ?? 0, outIndex: index.get(f.outIf.split(".")[0]) ?? 0, packets: f.packets, bytes: f.bytes, first: up(f.firstAt), last: up(f.lastAt)}));
-    const message = {version: 9, upTime: up(net.time), seconds: Math.floor(net.time), sequence: node.flowSequence = (node.flowSequence ?? 0) + 1, records};
+    const message = {version: 9, upTime: up(net.time), seconds: CAPTURE_EPOCH + Math.floor(net.time), sequence: node.flowSequence = (node.flowSequence ?? 0) + 1, records};
     node.sendIp({dst: cfg.destination, ttl: 64, proto: "udp", udp: {sport: 49000, dport: cfg.port ?? FLOW_PORT, size: encodeFlows(message).length, payload: {netflow: message}}});
   }
 }

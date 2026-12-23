@@ -9,7 +9,7 @@ const SERIES = [{key: "in", name: "In", color: "#2a78d6"}, {key: "out", name: "O
 const niceMax = v => { if (v <= 1000) return 1000; const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 4, 5, 10].map(k => k * p).find(k => k >= v); };
 
 /** Rate in and out over time for one interface, from the server's own samples. */
-function Graph({samples, label}) {
+function Graph({samples, label, silent}) {
   const [at, setAt] = useState(null);
   if (samples.length < 2) return <p className="dw-note">The graph starts after two polls.</p>;
   const t0 = samples[0].t, t1 = samples.at(-1).t, max = niceMax(Math.max(...samples.flatMap(s => [s.in, s.out])));
@@ -20,7 +20,7 @@ function Graph({samples, label}) {
   const shown = samples[at ?? samples.length - 1] || samples.at(-1);
   return <figure className="mon-graph">
     <div className="mon-legend">{SERIES.map(s => <span key={s.key}><svg width="22" height="8" aria-hidden="true"><line x1="0" y1="4" x2="22" y2="4" stroke={s.color} strokeWidth="2" strokeDasharray={s.dash}/></svg>{s.name} {rate(shown[s.key])}</span>)}
-      <span>{at === null ? "latest" : `at ${Math.round(shown.t)} s`}</span></div>
+      <span>{at === null && !silent ? "latest" : `at ${Math.round(shown.t)} s`}</span></div>
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${label}: bits per second in and out over time`} onPointerMove={nearest} onPointerLeave={() => setAt(null)}>
       {[0, 0.5, 1].map(f => <g key={f}><line x1={LEFT} x2={W - RIGHT} y1={y(max * f)} y2={y(max * f)} stroke="#e4ecec"/>
         <text x={LEFT - 6} y={y(max * f) + 4} textAnchor="end">{+(max * f / div).toFixed(2)}</text></g>)}
@@ -50,14 +50,18 @@ export function Monitoring({n, run}) {
     {cfg.devices.map(d => {
       const s = data?.devices?.[d.address] || {}, rows = Object.entries(s.interfaces || {}), trap = traps?.[d.address];
       const chosen = rows.find(([k]) => picked === `${d.address}/${k}`);
+      const silent = s.reachable === false, state = s.reachable === undefined || s.reachable === null ? "not polled yet" : s.reachable ? "answering"
+        : s.lastAnswer === null || s.lastAnswer === undefined ? "no answer" : `no answer since ${Math.round(s.lastAnswer)} s`;
       return <section key={d.address}>
-        <h4 className="dw-sub">{s.sysName ? `${s.sysName} (${d.address})` : d.address}: {s.reachable === undefined || s.reachable === null ? "not polled yet" : s.reachable ? "answering" : "no answer"}</h4>
-        <p className="dw-note">{trap ? `Last trap: ${trap}` : "No trap received."} <button type="button" onClick={() => run(`no monitor device ${d.address}`)}>Remove</button></p>
+        <div className="mon-head"><h4 className="dw-sub">{s.sysName ? `${s.sysName} (${d.address})` : d.address}: {state}</h4>
+          <button type="button" onClick={() => run(`no monitor device ${d.address}`)}>Stop monitoring</button></div>
+        <p className="dw-note">{trap ? `Last trap: ${trap}` : "No trap received."}</p>
         {rows.length > 0 && <table className="dw-table"><thead><tr><th>Interface</th><th>Status</th><th>In</th><th>Out</th><th>Input errors</th><th>Output drops</th></tr></thead>
           <tbody>{rows.map(([k, i]) => { const last = i.samples.at(-1) || {}, id = `${d.address}/${k}`;
             return <tr key={k}><td><button type="button" aria-pressed={picked === id} title="Show the graph of this interface" onClick={() => setPicked(picked === id ? null : id)}>{i.name}</button></td>
-              <td>{i.oper}</td><td>{rate(last.in ?? 0)}</td><td>{rate(last.out ?? 0)}</td><td>{i.errors ?? 0}</td><td>{i.drops ?? 0}</td></tr>; })}</tbody></table>}
-        {chosen ? <Graph key={picked} samples={chosen[1].samples} label={`${s.sysName ?? d.address} ${chosen[1].name}`}/> : rows.length > 0 && <p className="dw-note">Choose an interface to see its graph.</p>}
+              {silent ? <><td>unknown</td><td>-</td><td>-</td><td>-</td><td>-</td></>
+                : <><td>{i.oper}</td><td>{rate(last.in ?? 0)}</td><td>{rate(last.out ?? 0)}</td><td>{i.errors ?? 0}</td><td>{i.drops ?? 0}</td></>}</tr>; })}</tbody></table>}
+        {chosen ? <Graph key={picked} silent={silent} samples={chosen[1].samples} label={`${s.sysName ?? d.address} ${chosen[1].name}`}/> : rows.length > 0 && <p className="dw-note">Choose an interface to see its graph.</p>}
       </section>;
     })}
     <h4 className="dw-sub">Top talkers (NetFlow)</h4>
@@ -84,5 +88,6 @@ export function Traffic({n, run}) {
       <tbody>{sv.traffic.map(t => <tr key={t.to}><td>{t.to}</td><td>{rate(t.rate)}</td><td>{t.size ?? 1000}</td><td>{sent?.[t.to]?.packets ?? 0}</td>
         <td><button type="button" onClick={() => run(`no traffic ${t.to}`)}>Stop</button></td></tr>)}</tbody></table>
       : <p className="dw-note">No stream is running. Packets go out while the network runs.</p>}
+    <p className="dw-note">In Simulation mode, the event list and a saved capture show one of these packets a second on each cable. Interface counters count every packet.</p>
   </>;
 }

@@ -51,6 +51,7 @@ export function SimFilters({S}) {
     </label>)}
     <span className="sf-all"><button type="button" id="showAll" onClick={() => setAllFilters(true)}>Show all</button><button type="button" id="showNone" onClick={() => setAllFilters(false)}>Show none</button>
       <button type="button" id="saveCapture" title="A .pcap file for Wireshark: the frames of the protocols shown here. Click a cable first to save only that cable." onClick={saveCapture}>{S.selCable === null ? "Save capture" : "Save this cable's capture"}</button></span>
+    <p className="sf-note" role="status">{S.captureMsg}</p>
   </div>;
 }
 

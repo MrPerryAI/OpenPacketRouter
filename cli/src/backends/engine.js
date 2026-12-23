@@ -666,7 +666,7 @@ function ethernetState(i) {
       duplexMismatch: i.link.duplexMismatch,
     } : {}),
     ...(i.link?.up !== false && i.link && duplexMod.duplexOf(i.link, i) === "half" ? {operationalDuplex: "half"} : {}),
-    ...(i.errors || (i.link && duplexMod.isHalf(i.link)) ? {errors: {collisions: 0, lateCollisions: 0, excessiveCollisions: 0, crc: 0, runts: 0, ...i.errors}} : {})};
+    ...(i.errors || (i.link && duplexMod.isHalf(i.link)) ? {errors: Object.fromEntries(["collisions", "lateCollisions", "excessiveCollisions", "crc", "runts"].map(k => [k, Math.max(0, (i.errors?.[k] ?? 0) - (i.errorsMark?.[k] ?? 0))]))} : {})};
 }
 function routes6Of(n) {
   const v = n.v6, routes = [];
@@ -1232,7 +1232,6 @@ export function engineBackend(init, opts = {}) {
       if (what === "ids") { if (!n.firewall) throw new Error("This device is not a firewall"); return n.firewall.clearAlerts(); }
       if (what === "nat") { if (!n.nat) throw new Error("NAT is not configured on this device"); const k = n.nat.table().length; n.nat.clear(); return k; }
       if (what === "counters") {   // the counters are the network's (the peer's "received" is this device's "sent"): remember where they stood instead of changing them
-        for (const i of Object.values(n.ifaces)) delete i.errors;   // collisions and frame errors are this port's own
         netmgmt.markCounters(running, device);
         let k = 0; for (const [key, v] of running.counters) if (key.startsWith(device + ":") || key.includes(">" + device + ":")) { baseline.set(key, v); k++; }
         if (n.nat) n.nat.hits = n.nat.misses = 0;

@@ -81,7 +81,7 @@ export class Live {
     countAclHits(net);
     this.net = net; this.rebuilt++;
     this.queue = []; this.items = []; this.tagging = [];
-    this.steps = []; this.actions = []; this.dropped = 0; this.current = -1; this.tcpState = new Map(); this.httpConns = new Set(); this.lossAt = 0;
+    this.steps = []; this.streamSeen = new Map(); this.actions = []; this.dropped = 0; this.current = -1; this.tcpState = new Map(); this.httpConns = new Set(); this.lossAt = 0;
     this.bus.attach(net);
     net.taps = new Set([(node, ifname, f, air, tx) => this._tap(node, ifname, f, air, tx)]);
     const origLog = net.log.bind(net);
@@ -139,15 +139,20 @@ export class Live {
 
   // ---------------------------------------------------------------- recording
   _tap(node, ifname, f, air, tx) {
+    // A steady test stream is the same packet over and over: the list (and a saved capture) keeps one a second on each cable, so that it does
+    // not push everything else out. The counters count every one.
+    if (f.ip?.udp?.payload?.traffic) {
+      const key = `${node.name}/${ifname}`, second = Math.floor(this.net.time);
+      if ((this.streamSeen ||= new Map()).get(key) === second) return;
+      this.streamSeen.set(key, second);
+    }
     const net = this.net, i = node.ifaces[ifname], peer = air ? air.peer : i.peer;
     const notes = net.trace.splice(0, net.trace.length);
     // A burst (a broadcast storm puts thousands of frames on cables in one simulated millisecond) keeps each frame's line but not a copy of every
     // device's tables and of the frame: the window is simulated time, so the choice is deterministic.
     const win = Math.floor(net.time * 100);
     if (win !== this.window) { this.window = win; this.inWindow = 0; }
-    // A steady test stream is the same packet over and over: most of them keep their line and bytes only, like a burst.
-    const stream = !!f.ip?.udp?.payload?.traffic && (this.streamed = (this.streamed || 0) + 1) % 50 !== 1;
-    const busy = ++this.inWindow > BURST || stream;
+    const busy = ++this.inWindow > BURST;
     let action = this.current;
     if (action < 0) for (const rec of this.tagging) if (rec.pdu && rec.pdu.matches(f.payload ?? f) && (rec.pending || net.time <= rec.tagUntil)) { action = rec.k; break; }   // a frame of a PDU in flight
     const step = {i: this.steps.length, n: ++this.seq, action, t: net.time, arrive: net.time + (air?.delay ?? i.link.delay), link: i.link?.id,

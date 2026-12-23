@@ -18,5 +18,6 @@ export function captureSession(backend, at = null) {
     });
   };
   attach();
-  return {attach, file: () => pcap.pcapFile(frames)};
+  return {attach, file: () => pcap.pcapFile(frames),
+    leftOut: made => pcap.leftOut(made, "To capture a serial line, run again with --pcap-at DEVICE:PORT, naming a serial port.")};
 }

@@ -157,7 +157,7 @@ See [the CLI design](cli-design.md#device-management) for the reboot and remote-
 
 `show interfaces` and SNMP count the frames and bytes that really crossed the cable, with rates averaged over the last 30 seconds. CRC errors, runts and collisions come only from half duplex and duplex mismatch; output drops from a full send queue or a loss setting. Nothing in the simulator makes a giant frame or an input drop, so those stay 0. `clear counters` restarts what `show` prints; SNMP values keep counting. A reload starts them again.
 
-A capture can be saved as a `.pcap` file for Wireshark: Save capture on the Simulation tab, or `opr-cli SPEC DEVICE --pcap FILE [--pcap-at DEVICE:PORT]`. The file is built from the recorded frames. Wireless frames are left out. Protocols the writer does not encode are written with a short label in place of their contents.
+A capture can be saved as a `.pcap` file for Wireshark: Save capture on the Simulation tab, or `opr-cli SPEC DEVICE --pcap FILE [--pcap-at DEVICE:PORT]`. The file is built from the recorded frames. Each protocol the simulator models is written as its real packet; fields the simulator does not model are zero, and data that exists only inside the simulator (the contents of test streams and probes) is zeros of the right length. One file holds Ethernet, or one kind of serial line when every frame is one: wireless frames, and serial frames in a mixed capture, are left out and counted in the message. To capture a serial line, save its cable alone. The Studio list keeps one test traffic packet a second on each cable; `opr-cli --pcap` keeps them all.
 
 ## Cable types
 

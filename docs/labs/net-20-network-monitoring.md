@@ -45,7 +45,7 @@ node cli/bin/opr-cli.mjs examples/net-20-network-monitoring/spec.json DEVICE
 1. **Let the monitor in.** Allow reading with SNMP, but only from NMS. On R1: `access-list 10 permit host 10.90.0.10`, `snmp-server community netops ro 10`, `snmp-server location Office cupboard`, `snmp-server contact Help desk`, and so that R1 reports changes by itself, `snmp-server host 10.90.0.10 version 2c netops` and `snmp-server enable traps`. The switch needs the first two lines as well.
 2. **Start monitoring.** On NMS: `monitor device 10.90.0.1 community netops`, `monitor device 10.90.0.2 community netops` and `netflow collector` (the first two can also be added under Services, Monitoring). Then have the router count flows: set NetFlow version 9 with ip flow-export version 9, send the records to NMS with ip flow-export destination 10.90.0.10 2055, and type ip flow ingress under interface G0/0.
 3. **Record the baseline.** Let the network run for a minute (+60 s), then on NMS run `show monitoring`. Write down the In and Out rate and the input errors of each port that is up. This is what a quiet network looks like.
-4. **Open the office.** On SW1, turn the PC ports on: `interface range fa0/2 - 3`, `no shutdown`. Let the network run for two minutes and read `show monitoring` again.
+4. **Open the office.** On SW1, turn the PC ports on: `interface range fa0/2 - 3`, `no shutdown`. Let the network run for two minutes, then on NMS read `show monitoring` again.
 5. **Find the busy port.** Which port's rate changed most? Follow it to the device on that cable, and confirm on NMS with `show netflow` which address is sending. Then go to that PC, list its streams with show traffic, and stop the copy that should not be running with no traffic.
 6. **Find the failing link.** On which router port does the input error count keep growing? (A few from start-up may already be in the baseline; what matters is that it rises now.) On R1 read `show interfaces g0/1`, compare the duplex settings at both ends of that cable, and make them match.
 7. **Why the community name matters.** Save a capture while NMS polls (switch to Simulation below the map, then Save capture), or open one SNMP frame there. The community name is written in every SNMP message in plain text: anyone who can capture the traffic can read it, and with a read-write name a real device could be changed. That is why it is limited to NMS by an access list, and why SNMP version 3, which encrypts, is preferred on real networks.
@@ -115,6 +115,7 @@ No traffic is being sent
 
 - A device shows no answer: check the community name is the same on both sides, and that access list 10 permits NMS.
 - No errors appear: they need traffic in both directions, so both PC ports have to be on. Let the network run for a minute.
+- The monitor shows the last trap each device sent. After you change settings on R1 that is often "configuration changed".
 
 ## Go further
 

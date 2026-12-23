@@ -18,7 +18,7 @@ import {EXAMPLES} from "./examples.js";
 import {renderGuide} from "./guide.js";
 import {validatedAgainst} from "./validated.js";
 import {cableInfo, linkCable, portChoices} from "./cables.js";
-import {pcapFile} from "../../engine/src/pcap.js";
+import {pcapFile, leftOut} from "../../engine/src/pcap.js";
 import {lastTrap, trapText} from "../../engine/src/monitor.js";
 import * as M from "../../cli/src/model.js";
 import {reportDirty, reportLoaded, connectDesktop} from "./desktop.js";
@@ -26,7 +26,7 @@ import {cleanAnnotation, cleanAnnotations, MAX_ITEMS} from "./annotations.js";
 
 let state = {hidden: new Set(), sessions: new Map(), console: null, focusTick: 0, tick: 0, spec: null, actions: [], name: "", cut: new Set(), sim: null, an: null, pos: {}, shut: new Set(),
   step: -1, playing: false, speedExp: 0, speed: 1, selected: null, errors: [], tool: "select", placing: null, pending: null, cableType: "auto", picker: null, serialAsk: null, selCable: null, cableMsg: "", annotations: [], selNote: null, noteUndo: [], noteRedo: [], noteFocus: null, examples: [], labSections: [], labGrouping: "course", labValue: "", guide: null, badge: [],
-  shareMsg: "", actionsMsg: "", projectMsg: "", dirty: false, savingProject: false,
+  shareMsg: "", actionsMsg: "", projectMsg: "", captureMsg: "", dirty: false, savingProject: false,
   replacement: null, autosaves: [], undoDelete: null, deleteMsg: "", ready: false,
   models: {switch: "S24", router: "R2", host: "PC", server: "SERVER", hub: "HUB"},   // the hardware model the palette gives a new device of each kind ("" = generic: ports appear as you cable)
   stopped: false,   // an error stopped the simulation (live/project.js fail)
@@ -167,7 +167,7 @@ export function load(spec, actions = [], name = "", options = {}) {
   backend.resetManagement();
   set({annotations: withIds(cleanAnnotations(options.annotations)), selNote: null, noteFocus: null, noteUndo: [], noteRedo: []});
   set({spec, actions: errs.length ? [] : actions, actionsMsg: "", name, cut: new Set(), selected: null, selCable: null, pending: null, picker: null, serialAsk: null, cableMsg: "", sessions: new Map(), console: null, guide: null, badge: validatedAgainst(spec),
-    pos: snapParts(spec, options.layout ?? savedLayout(spec) ?? autoLayout(spec)), dirty: false, replacement: null, undoDelete: null, deleteMsg: "", projectMsg: "", shareMsg: "",
+    pos: snapParts(spec, options.layout ?? savedLayout(spec) ?? autoLayout(spec)), dirty: false, replacement: null, undoDelete: null, deleteMsg: "", projectMsg: "", captureMsg: "", shareMsg: "",
     tool: "select", placing: null, labValue: options.labValue ?? "", project: loadRevision, editingChecks: false});   // a guide belongs to the example it came with; loadExample shows it again
   rebuildLive();
   savedProject = projectToFile(currentProject());
@@ -941,9 +941,10 @@ export function monitoringState(name) {
 export function saveCapture() {
   if (!state.sim) return;
   const chosen = state.sim.steps.filter(st => shown(state, st) && (state.selCable === null || st.link === state.selCable));
-  const {bytes, written, skipped} = pcapFile(chosen.map(st => ({t: st.t, frame: st.wire ?? st.frame})));
+  const made = pcapFile(chosen.map(st => ({t: st.t, frame: st.wire ?? st.frame}))), {bytes, written} = made;
+  const left = leftOut(made, "To save a serial line, click its cable and use Save this cable's capture.");
   download(`${fileBase()}.pcap`, bytes, "application/vnd.tcpdump.pcap");
-  set({projectMsg: `Capture saved: ${written} frame${written === 1 ? "" : "s"}.${skipped ? ` ${skipped} could not be included (wireless frames, or older frames no longer kept).` : ""}`});
+  set({captureMsg: `Capture saved: ${written} frame${written === 1 ? "" : "s"}.${left ? ` ${left}` : ""}`});
 }
 /** What `aaa accounting` has sent to a server device on the running network. */
 export const accountingRecords = name => [...(live.net?.node(name)?.accountingLog || [])];
