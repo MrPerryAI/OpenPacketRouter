@@ -7,7 +7,7 @@ import {model as M} from "../src/index.js";
 import {engineBackend} from "../src/backends/engine.js";
 import {linuxCommands} from "../src/backends/linux.js";
 import {frrConfig} from "../src/backends/frr.js";
-import {uciCommands} from "../src/backends/openwrt.js";
+import {uciCommands, uciNotRendered} from "../src/backends/openwrt.js";
 import {ROOT} from "./helpers.js";
 
 const spec = p => JSON.parse(fs.readFileSync(path.join(ROOT, p), "utf8"));
@@ -118,6 +118,36 @@ test("openwrt renders NAT as firewall zones, masquerade and static redirects", (
   assert.match(u, /set firewall\.static0\.dest_ip='10\.1\.0\.10'/);
   assert.match(u, /set firewall\.static0\.proto='all'/);
   assert.match(u, /commit firewall/);
+});
+
+test("openwrt renders NAT chosen by an access list when the list only names networks and exceptions, and says so when it says more", () => {
+  const lab = spec("examples/ensa-16-ipsec-faults/spec.json");
+  const out = rules => {
+    const s = structuredClone(lab), n = s.nodes.find(x => x.name === "BRANCH");
+    if (rules) n.acl.lists["101"] = rules;
+    const b = engineBackend(s), opts = {kind: "router", ports: b.ports("BRANCH")};
+    return {masq: uciCommands(b.getConfig("BRANCH"), opts).filter(l => l.includes("masq")), skipped: uciNotRendered(b.getConfig("BRANCH"), opts).map(x => x.what)};
+  };
+  const from = "10.16.2.0/24", to = "10.16.1.0/24", on = "set firewall.wan.masq='1'";
+  assert.deepEqual(out().masq, [on, `add_list firewall.wan.masq_src='${from}'`, `add_list firewall.wan.masq_dest='!${to}'`]);
+  assert.ok(!out().skipped.includes("ACL-selected NAT overload"));
+  assert.ok(out().skipped.includes("IPsec VPNs"), "the VPN is not carried over, and that is said");
+  assert.deepEqual(out([{action: "permit", src: from}, {action: "permit", src: to}]).masq, [on, `add_list firewall.wan.masq_src='${from}'`, `add_list firewall.wan.masq_src='${to}'`]);
+  for (const rules of [[{action: "deny", src: from}], [{action: "deny", src: to, dst: from}, {action: "permit", src: from}], [{action: "permit", src: from, dst: to}],
+    [{action: "permit", proto: "tcp", src: from}], [{action: "permit", src: from}, {action: "deny", src: from, dst: to}, {action: "permit", src: to}]]) {
+    assert.deepEqual(out(rules).masq, [], JSON.stringify(rules));
+    assert.ok(out(rules).skipped.includes("ACL-selected NAT overload"), JSON.stringify(rules));
+  }
+  const nat = change => {
+    const s = structuredClone(lab), n = s.nodes.find(x => x.name === "BRANCH"); change(n.nat);
+    const b = engineBackend(s), opts = {kind: "router", ports: b.ports("BRANCH")}, model = b.getConfig("BRANCH");
+    return {masq: uciCommands(model, opts).filter(l => l.includes("masq")).length, skipped: uciNotRendered(model, opts).map(x => x.what)};
+  };
+  const pool = nat(n => { n.pools = {P: {start: "203.0.113.50", end: "203.0.113.52", prefix: 24}}; n.dynamic = [{acl: "101", pool: "P"}]; });
+  assert.ok(pool.skipped.includes("NAT to a pool of addresses"), pool.skipped.join());
+  const inside = nat(n => { n.overload.interface = "GigabitEthernet0/0"; });
+  assert.equal(inside.masq, 0, "tied to an interface that is not the outside one");
+  assert.ok(inside.skipped.includes("ACL-selected NAT overload"));
 });
 
 test("openwrt renders router advertisements as odhcpd's ra server and SLAAC hosts as advertisement-only dhcpv6; lifetimes UCI lacks are named", () => {
