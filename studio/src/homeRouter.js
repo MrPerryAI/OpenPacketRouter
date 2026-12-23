@@ -9,8 +9,9 @@ export const homeRouterParts = name => ({router: name, lan: `${name}-LAN`, ap: `
 
 /** True when `name` is the router of a home router: its switch and access point exist beside it. */
 export function isHomeRouter(spec, name) {
-  const p = homeRouterParts(name), has = n => spec.nodes.some(x => x.name === n);
-  return has(p.router) && has(p.lan) && has(p.ap) && spec.nodes.find(x => x.name === name).kind === "router";
+  const p = homeRouterParts(name), find = n => spec.nodes.find(x => x.name === n);
+  const inside = n => String(find(n)?.about ?? "").startsWith("Home router:");   // names alone could be a student's own devices
+  return find(p.router)?.kind === "router" && inside(p.lan) && inside(p.ap);
 }
 
 const hostPart = (cidr, n) => { const [ip, len] = cidr.split("/"), o = ip.split("."); o[3] = String(n); return `${o.join(".")}`; };

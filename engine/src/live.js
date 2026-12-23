@@ -10,7 +10,7 @@
 // `Network.reload` (network.js) is the same swap for a device restarting from its startup configuration, with carrier loss around it.
 
 import {applyModems} from "./wan.js";
-import {storedPhoneMacs} from "./phonemac.js";
+import {storedMacs, expandMacs} from "./macs.js";
 import {withFactoryDefaults, attachManagement} from "./management.js";
 import {setDeviceClock} from "./device-clock.js";
 import {startDhcpClients} from "./dhcp.js";
@@ -28,7 +28,7 @@ const same = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));   
 const tunnelSettings = n => Object.fromEntries(Object.entries(n.tunnels || {}).map(([name, cfg]) => [name, {...cfg, address: n.ifaces?.[name] ?? null}]));
 /** Settings considered by the live patch planner. File storage, TFTP and controller settings can change on a running device. */
 const core = n => {
-  const {startupConfig, flash, hostname, management, descriptions, about, shutdown, pos, wlc, controller, services, ...rest} = n;
+  const {startupConfig, flash, hostname, management, descriptions, about, shutdown, pos, wlc, controller, services, macs, ...rest} = n;   // (macs: compared by movedMacs)
   const {tftp, ...otherServices} = services || {};
   const channels = Object.entries(rest.channels || {}).filter(([, c]) => c.ports.length);   // a port-channel without members runs nothing
   delete rest.channels;
@@ -60,7 +60,7 @@ const protocols = ["ospf", "ospf6", "rip", "ripng", "bgp", "eigrp", "lldp", "cdp
 const independent = new Set([
   ...protocols, "lldpPorts", "services", "routes", "gw", "routes6", "gw6", "acl", "acl6", "nat", "firewall", "nameServer",
   "errdisable", "stormControl", "portSecurity", "dhcpSnooping", "blocked", "agingTime", "forwardLldp",
-  "ipRouting", "vlans", "vlanDb", "vlanNames", "vlanIds", "stp", "poe", "powerOff", "bootMonitor", "configRegister", "configOld", "powerAdapter", "monitor", "ospfInterfaces", "dot1x", "supplicant", "tunnels", "crypto",
+  "ipRouting", "vlans", "vlanDb", "vlanNames", "vlanIds", "stp", "poe", "powerOff", "bootMonitor", "configRegister", "configOld", "vlanDatDeleted", "powerAdapter", "monitor", "ospfInterfaces", "dot1x", "supplicant", "tunnels", "crypto",
 ]);
 
 // A switch takes changes to its VLAN interfaces and routed ports in place too: it keeps its MAC table, spanning tree and protocols.
@@ -150,7 +150,7 @@ function addL3(device, plan, now) {
   device.l3 = emptyL3(device, now);
   device.l3.bridge = device;
   device.l3.services = plan.l3.services;
-  device.l3mac ||= device.net._mac();
+  device.l3mac ||= device._mac(":bridge");
   attachManagement(device.l3, now.management, now.acl);
   device.sviStarted = device.net.started;
 }
@@ -378,9 +378,17 @@ function preserveFlows(old, next, key) {
   }
 }
 
+/** Hand the running devices the stored addresses of the edited spec. True for one whose address was replaced: it has to be built again. */
+function keepMacs(device, node) {
+  if (!node.macs || node.kind === "hub") return false;
+  const now = new Map(expandMacs(node.macs)), moved = !!device.macs && [...now].some(([where, mac]) => device.macs[where] && device.macs[where] !== mac);
+  device.macs = {...device.macs, ...Object.fromEntries(now)};
+  return moved;
+}
+
 export function applySpec(net, spec, {cut = new Set()} = {}) {
   spec = withFactoryDefaults(spec);
-  net.reserved = storedPhoneMacs(spec.nodes);
+  net.reserved = storedMacs(spec.nodes);
   if (!net.spec) return {ok: false, reason: "the devices or cables changed"};
   const shape = reshape(net, spec, {cut});
   if (!shape.ok) return shape;
@@ -394,6 +402,7 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
   const settings = new Set(), changed = new Set(), light = new Set();
   before.nodes.forEach((n, i) => {
     const now = spec.nodes[i];
+    if (keepMacs(net.nodes.get(n.name) || net.node(now.name), now)) changed.add(n.name);
     const a = core(n), b = core(now);
     if (!same(a, b) || !same(n.descriptions, now.descriptions) || n.hostname !== now.hostname) {
       if (!canPatch(a, b)) changed.add(n.name);
@@ -418,7 +427,7 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
     net.syncAdmin(cut, true);
   }
   const plan = settings.size ? Network.fromSpec(spec) : null;
-  const swapped = [], patched = [];
+  const swapped = [], patched = [], subs = [];   // subs: subinterfaces whose own shutdown changed
   // A device whose only changes are interface shutdowns and management settings keeps running: a shut interface goes down (or comes back) and its
   // neighbours see the carrier change (syncAdmin below), a new banner, password or logging setting just takes effect. Nothing restarts.
   for (const name of light) {
@@ -433,6 +442,7 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
       const patch = shutdownPatch(net, was, now);
       if (!patch) { changed.add(name); continue; }
       for (const x of patch.names) {
+        if (patch.iface(x)?.parent && patch.now.has(x) !== !!patch.iface(x).adminDown) subs.push([patch.device, x]);
         if (!patch.bundle(x)) { if (patch.iface(x)) patch.iface(x).adminDown = patch.now.has(x); }
         else if (patch.now.has(x)) patch.device.blocked.add(x);
         else patch.device.blocked.delete(x);
@@ -459,6 +469,8 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
   if (template) net.consoles = template.consoles;
   if ((template || shape.shaped) && spec.nodes.some(n => n.kind === "modem")) applyModems(net, spec);   // a modem's speed and delay sit on its ports and its line (wan.js)
   net.syncAdmin(cut, true);
+  // a subinterface has no cable to tell its protocols that it went down or came back
+  for (const [device, x] of subs) { const ip = device.l3 || device; if (net.started && net.nodes.get(device.name) === device) net._forDevice(device, () => ip.linkChange(x, ip.linkUp(ip.ifaces[x]))); }
   for (const name of patched) net.node(renames.get(name) ?? name).syncSvis?.();
   for (const name of patched) { const device = net.nodes.get(name) || net.aliases?.get(name); if (device?.tunnels) net._forDevice(device, () => device.tunnels.refresh()); }
   net.wireless.sync(spec);
@@ -501,13 +513,13 @@ export function swap(net, template, name, spec, {fresh = false} = {}) {
   const links = [...new Map(Object.values(old.ifaces).filter(i => i.link && !i.channel).map(i => [i.link.id, i])).values()];   // (a port-channel is not a cable)
 
   next.net = net; next.bootTime = old.bootTime;
-  for (const unit of [next.stp, next.guard, next.dtp, next.cdp, next.ospf, next.bgp, next.eigrp, next.rip, next.ripng, next.vrrp, next.hsrp, next.lldp, ...(next.channels?.values() || []), ...l3Units(next)]) if (unit) unit.net = net;
-  for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent && !next.storedMac) iface.mac = (old.ifaces[iface.name]?.bssBlock === iface.bssBlock && (old.ifaces[iface.name]?.ownMac || old.ifaces[iface.name]?.mac)) || net._mac(iface.bssBlock);
+  for (const unit of [next.stp, next.guard, next.dtp, next.cdp, next.ospf, next.bgp, next.eigrp, next.rip, next.ripng, next.ospf6, next.vrrp, next.hsrp, next.lldp, ...(next.channels?.values() || []), ...l3Units(next)]) if (unit) unit.net = net;
+  if (!next.macs && !next.storedMac) for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent) iface.mac = (old.ifaces[iface.name]?.bssBlock === iface.bssBlock && (old.ifaces[iface.name]?.ownMac || old.ifaces[iface.name]?.mac)) || net._mac(iface.bssBlock);
   for (const iface of Object.values(next.ifaces)) if (iface.parent) iface.mac = next.ifaces[iface.parent].mac;
-  for (const ch of next.channels?.values() || []) ch.adoptMac();
-  if (next.stp && !config.stp.mac) next.stp.mac = old.stp && !net.spec.nodes[index].stp?.mac ? old.stp.mac : net._mac();
-  if (next.l3) {
-    next.l3.net = net;
+  if (!next.macs) for (const ch of next.channels?.values() || []) ch.adoptMac();
+  if (!next.macs && next.stp && !config.stp.mac) next.stp.mac = old.stp && !net.spec.nodes[index].stp?.mac ? old.stp.mac : net._mac();
+  if (next.l3) next.l3.net = net;
+  if (next.l3 && !next.macs) {
     next.l3mac = old.l3mac || net._mac();
     for (const iface of Object.values(next.l3.ifaces)) iface.mac = iface.routedOf ? (old.l3?.ifaces[iface.name]?.mac || net._mac()) : next.l3mac;   // a routed port keeps its own MAC
   }

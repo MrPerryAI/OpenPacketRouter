@@ -39,12 +39,12 @@ Addressing plan:
 
 ## Start
 
-In Studio, choose **Survey a floor and fix a slow wireless client** in the Lab list, or open `examples/net-25-wireless-survey/net-25-wireless-survey.opr` with Open project. Every device is cabled and configured, but the network has faults you must find.
+In Studio, choose **Survey a floor and fix a slow wireless client** in the Lab list, or open `examples/net-27-wireless-survey/net-27-wireless-survey.opr` with Open project. Every device is cabled and configured, but the network has faults you must find.
 
 ## Run it from a terminal
 
 ```bash
-node cli/bin/opr-cli.mjs examples/net-25-wireless-survey/spec.json DEVICE
+node cli/bin/opr-cli.mjs examples/net-27-wireless-survey/spec.json DEVICE
 ```
 
 ## Tasks

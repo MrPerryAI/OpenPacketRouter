@@ -385,8 +385,9 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       s.auth = {type: "copy", copy};
       return {};
     },
-    "session.delete-flash": ([path]) => {
+    "session.delete-flash": ([path], file) => {   // `delete vlan.dat` names its file itself
       if (!backend.deleteFlash) return {out: "% Flash is unavailable in this session."};
+      if ((file ?? path.slice(6)).toLowerCase() === "vlan.dat" && backend.kind(s.device) === "switch") { s.auth = {type: "vlan-dat", step: "name"}; return {}; }
       backend.deleteFlash(s.device, path.slice(6));
       return {out: `Deleted ${path}.`, changed: "spec"};
     },
@@ -740,6 +741,14 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       return {output: result.out, changed: result.changed || null};
     }
     if (auth.type === "confirm") return respondConfirm(raw);
+    if (auth.type === "vlan-dat") {   // two questions, as for any file a switch deletes: its name, then yes
+      const answer = raw.trim().toLowerCase();
+      if (auth.step === "name" && ["", "vlan.dat"].includes(answer)) { auth.step = "confirm"; return {output: "", changed: null}; }
+      s.auth = null;
+      if (auth.step === "name" || !["", "y", "yes", "confirm"].includes(answer)) return {output: "Nothing was deleted.", changed: null};
+      try { backend.deleteVlanDat(s.device); } catch (e) { return {output: `% ${e.message}`, changed: null}; }
+      return {output: "Deleted flash:vlan.dat.", changed: "spec"};
+    }
     if (auth.step === "username") {
       auth.username = raw.trim();
       auth.step = "password";
@@ -833,6 +842,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     }
     if (atConsole() && backend.bootState) {
       const state = backend.bootState(s.device);
+      if (/^break$/i.test(text) && backend.boxed?.(s.device)) return {output: "% A home router has no boot monitor: its start cannot be interrupted.", changed: null};
       if (/^break$/i.test(text) && state.interruptible && backend.interrupt(s.device)) {
         sync();
         return {output: "The start was interrupted. Type ? to see the boot monitor's commands.", changed: "reload"};
@@ -966,7 +976,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     return {line: head + (common.length > word.length ? common : word), options: opts};
   }
 
-  const prompt = () => (sync(), closed || backend.stopped?.(s.device) === "off") ? "" : inMonitor() ? (atConsole() ? monitorPrompt(backend.kind(s.device), s.monitorCount) : "") : s.auth?.type === "setup" && backend.bootState(s.device).setup ? "Run the guided first-time setup? [yes/no]: " : s.auth && s.auth.type !== "setup" ? (s.auth.type === "copy" ? copyQuestion(s.auth.copy) : s.auth.type === "confirm" ? (s.auth.step === "save" ? "Save? [yes/no]: " : s.auth.then === "power" ? "Turn the power off? [confirm]" : "Proceed with reload? [confirm]") : s.auth.type === "banner" ? "" : s.auth.step === "username" ? "Username: " : "Password: ") : hostname(backend.getConfig(s.device)) + (s.range && s.mode === "config-if" ? "(config-if-range)#" : PROMPTS[s.mode]);
+  const prompt = () => (sync(), closed || backend.stopped?.(s.device) === "off") ? "" : inMonitor() ? (atConsole() ? monitorPrompt(backend.kind(s.device), s.monitorCount) : "") : s.auth?.type === "setup" && backend.bootState(s.device).setup ? "Run the guided first-time setup? [yes/no]: " : s.auth && s.auth.type !== "setup" ? (s.auth.type === "copy" ? copyQuestion(s.auth.copy) : s.auth.type === "confirm" ? (s.auth.step === "save" ? "Save? [yes/no]: " : s.auth.then === "power" ? "Turn the power off? [confirm]" : "Proceed with reload? [confirm]") : s.auth.type === "banner" ? "" : s.auth.type === "vlan-dat" ? (s.auth.step === "name" ? "Delete filename [vlan.dat]? " : "Delete flash:vlan.dat? [confirm]") : s.auth.step === "username" ? "Username: " : "Password: ") : hostname(backend.getConfig(s.device)) + (s.range && s.mode === "config-if" ? "(config-if-range)#" : PROMPTS[s.mode]);
   return {
     exec, help, complete, prompt, close, expire, greeting, endConfig, onMessage, abort, onIdle,
     get busy() { return !!running; },

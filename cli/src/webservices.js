@@ -1,5 +1,6 @@
 // The commands of the host firewall, the load balancer, the web filter and the web proxy setting
 // (engine/src/hostwall.js and webservices.js; definitions in commands/web.json).
+import {listed} from "./aclseq.js";
 import * as M from "./model.js";
 
 const pad = (s, w) => String(s).padEnd(w);
@@ -45,7 +46,9 @@ export const WEB_HANDLERS = {
     const [action, direction, hasPort] = spec.split("/");
     const port = hasPort === "1" ? +rest.shift() : undefined, remote = rest[0];
     need(!(port && protocol === "icmp"), "ICMP has no ports");
-    (wall(ctx).rules ||= []).push({action, direction, ...(protocol === "any" ? {} : {protocol}), ...(port ? {port} : {}), ...(remote ? {remote} : {})});
+    const rule = {action, direction, ...(protocol === "any" ? {} : {protocol}), ...(port ? {port} : {}), ...(remote ? {remote} : {})};
+    const list = wall(ctx).rules ||= [];
+    if (!listed(list, rule)) list.push(rule);
   },
   "hostwall.move": (ctx, [from, to]) => {
     const i = ruleNumber(ctx, from), j = ruleNumber(ctx, to), rules = rulesOf(ctx);
@@ -66,8 +69,7 @@ export const WEB_HANDLERS = {
     const taken = services(ctx).tcp?.[80];
     need(!taken, `TCP port 80 already has this server's ${taken} service, which the load balancer would replace. Turn that off first: no service tcp-${taken} 80`);
     const b = services(ctx).balancer ||= {pool: []};
-    need(!b.pool.includes(address), `${address} is already in the pool`);
-    b.pool.push(address);
+    if (!b.pool.includes(address)) b.pool.push(address);
   },
   "balancer.remove": (ctx, [address]) => {
     const b = balancer(ctx);

@@ -116,7 +116,7 @@ test("routed ports (no switchport): address, show ip interface brief, route, pin
   s.exec("interface p1");
   assert.match(s.exec("ip address 10.0.1.1 255.255.255.0").output, /routed port/, "a switching port takes no address: no switchport first");
   assert.equal(s.exec("no switchport").output, "");
-  assert.match(s.exec("no switchport").output, /already a routed port/);
+  assert.equal(s.exec("no switchport").output, "", "saying it again is silent, so a saved configuration pastes back");
   assert.match(s.exec("switchport mode access").output, /routed port/);
   assert.equal(s.exec("ip address 10.0.1.1 255.255.255.0").output, "");
   s.exec("exit"); s.exec("interface p2"); s.exec("no switchport"); s.exec("ip address 10.0.2.1/24"); s.exec("exit");
@@ -131,7 +131,7 @@ test("routed ports (no switchport): address, show ip interface brief, route, pin
   assert.match(createSession(b, "A", {mode: "priv"}).exec("ping 10.0.2.10").output, /administratively prohibited|0 answered/);
   assert.match(p.exec("show access-lists DENY-ICMP").output, /10  deny icmp any any \(\d+ match/);
   s.exec("interface p1"); assert.equal(s.exec("switchport").output, "");
-  assert.match(s.exec("switchport").output, /already a switching port/);
+  assert.equal(s.exec("switchport").output, "");
   assert.equal(s.exec("switchport mode access").output, "");
   assert.equal(b.spec().nodes.find(n => n.name === "SW").ifaces?.p1, undefined);
   assert.equal(b.spec().nodes.find(n => n.name === "SW").acl?.bind?.p1, undefined, "switchport removes the interface's L3 settings, ACL binding included");

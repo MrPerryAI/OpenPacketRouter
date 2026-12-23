@@ -83,7 +83,7 @@ export const VLAN_HANDLERS = {
     need(!/^(?:vlan\d+|Po\d+)$|\./.test(name), `${name} is a logical interface: only a physical port can be a routed port`);
     need(i["openpacketrouter:media"] !== "serial", `${name} is not an Ethernet switch port`);
     if (mode === "on") {
-      need(!i["openpacketrouter:routed"], `${name} is already a routed port`);
+      if (i["openpacketrouter:routed"]) return;   // saying it again changes nothing, so a saved configuration can be pasted back
       need(!i["openpacketrouter:dot1x"], `${name} has 802.1X settings: remove its 802.1X settings (\`no dot1x pae authenticator\`, \`no authentication port-control\`) before \`no switchport\``);
       need(!M.lagOf(i), `${name} is in a channel group: remove it with \`no channel-group\` before \`no switchport\``);
       if (i.ethernet) delete i.ethernet["switched-vlan"];
@@ -91,7 +91,7 @@ export const VLAN_HANDLERS = {
       if (ctx.model.stp?.interfaces?.interface) delete ctx.model.stp.interfaces.interface[name];
       i["openpacketrouter:routed"] = true;
     } else {
-      need(i["openpacketrouter:routed"], `${name} is already a switching port`);
+      if (!i["openpacketrouter:routed"]) return;
       delete i["openpacketrouter:routed"];
       for (const k of ["openpacketrouter:acl", "openpacketrouter:acl6", "openpacketrouter:nat"]) delete i[k];
       delete i.subinterfaces;   // its addresses
@@ -172,6 +172,8 @@ export const VLAN_HANDLERS = {
     const current = c["trunk-vlans"] ?? ALL;
     const wasStrict = c["strict-allowed"];
     const native = c["native-vlan"];
+    // the list it already has, entered again, changes nothing (a port whose native VLAN is not on its list keeps carrying it)
+    if (!op && !wasStrict && c["trunk-vlans"] && String([...list].sort((a, b) => a - b)) === String([...current].sort((a, b) => a - b))) return;
     if (op || (native !== undefined && !list.includes(native))) c["strict-allowed"] = true;
     const allowed = op && !wasStrict && native !== undefined ? [...new Set([...current, native])].sort((a, b) => a - b) : current;
     if (op === "all") c["trunk-vlans"] = [...ALL];

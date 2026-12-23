@@ -51,7 +51,8 @@ export function startSpec(def) {
     if (refused.length) throw new Error(`${def.id}: the starting configuration was refused:\n${refused.join("\n")}`);
     const done = backend.exportSpec();
     // The export adds a blank startupConfig to every device it changed; a device without one boots with the configuration the spec holds.
-    base.nodes = done.nodes.map(({startupConfig, ...n}) => n); base.links = done.links;
+    // It also writes down every MAC address; a lab leaves them out, so that they follow the order of its devices (engine/src/macs.js).
+    base.nodes = done.nodes.map(({startupConfig, macs, ...n}) => n); base.links = done.links;
   }
   if (def.practice) base.checks = structuredClone(def.practice);   // Studio's "Check my work" and `opr-cli --check` (cli/src/checks.js)
   starts.set(def, base);

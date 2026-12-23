@@ -1,5 +1,5 @@
 export default {
-  id: "net-25-wireless-survey",
+  id: "net-27-wireless-survey",
   course: "NET",
   topic: "Wireless networks",
   covers: ["wireless-characteristics"],

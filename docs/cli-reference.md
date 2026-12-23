@@ -1056,6 +1056,7 @@ Classic configuration syntax for routing, filtering, switching and interface set
 | `ip access-group NUMBER out` | interface | routers, switches | Numbered access list (1–199) |
 | `show access-lists NUMBER` | user, privileged | routers, switches | Packet filters, their rules and where they are applied |
 | `ip dhcp ping packets COUNT` | config | routers, switches, hosts, servers | IPv4 settings. With `dhcp`: DHCP; `ping`: The server's check that an address is free before it offers it; `packets`: How many times it asks. |
+| `ip dhcp conflict logging` | config | routers, switches, hosts, servers | IPv4 settings. With `dhcp`: DHCP; `conflict`: Addresses found to be in use; `logging`: Record each one (always on). |
 | `no ip dhcp ping packets` | config | routers, switches, hosts, servers | Undo a setting. With `ping`: Check each new address again (2 times); `packets`: The number of checks. |
 | `ip dhcp excluded-address LOW` | config | routers, switches, hosts, servers | Reserve addresses across every DHCP pool |
 | `ip dhcp excluded-address LOW HIGH` | config | routers, switches, hosts, servers | Reserve addresses across every DHCP pool |
@@ -1205,6 +1206,7 @@ Startup configuration, line authentication, device identity, time and remote ter
 | `copy tftp: FILE` | privileged | routers, switches | Copy a file or configuration. With `tftp:`: Source file or configuration. |
 | `copy FILE URL` | privileged | routers, switches | Copy a file or configuration |
 | `copy URL FILE` | privileged | routers, switches | Copy a file or configuration |
+| `delete vlan.dat` | privileged | switches | Remove a file. With `vlan.dat`: The VLAN database. |
 | `delete FILE` | privileged | routers, switches | Remove a file |
 | `ntp server ADDRESS` | config | routers, switches | Time from a network time server. With `server`: Follow this NTP server (asked every 64 seconds, UDP port 123). |
 | `no ntp server ADDRESS` | config | routers, switches | Undo a setting. With `ntp`: Time from a network time server; `server`: Stop following this NTP server. |
@@ -1498,6 +1500,24 @@ Configure wireless stations, access points and WLAN controllers. Use double quot
 | `no radius client ADDRESS` | config | servers | Remove a RADIUS client |
 | `radius user USER password PASSWORD` | config | servers | Set a login for wireless authentication |
 | `no radius user USER` | config | servers | Remove a wireless login |
+| `wlan standard 802.11a` | config | hosts | Access point settings. With `standard`: The 802.11 standard the radio runs; `802.11a`: 802.11a. |
+| `wifi standard 802.11a` | config | hosts | Wireless client settings. With `standard`: The newest standard this adapter speaks; `802.11a`: 802.11a. |
+| `wlan standard 802.11b` | config | hosts | Access point settings. With `standard`: The 802.11 standard the radio runs; `802.11b`: 802.11b. |
+| `wifi standard 802.11b` | config | hosts | Wireless client settings. With `standard`: The newest standard this adapter speaks; `802.11b`: 802.11b. |
+| `wlan standard 802.11g` | config | hosts | Access point settings. With `standard`: The 802.11 standard the radio runs; `802.11g`: 802.11g. |
+| `wifi standard 802.11g` | config | hosts | Wireless client settings. With `standard`: The newest standard this adapter speaks; `802.11g`: 802.11g. |
+| `wlan standard 802.11n` | config | hosts | Access point settings. With `standard`: The 802.11 standard the radio runs; `802.11n`: 802.11n. |
+| `wifi standard 802.11n` | config | hosts | Wireless client settings. With `standard`: The newest standard this adapter speaks; `802.11n`: 802.11n. |
+| `wlan standard 802.11ac` | config | hosts | Access point settings. With `standard`: The 802.11 standard the radio runs; `802.11ac`: 802.11ac. |
+| `wifi standard 802.11ac` | config | hosts | Wireless client settings. With `standard`: The newest standard this adapter speaks; `802.11ac`: 802.11ac. |
+| `wlan standard 802.11ax` | config | hosts | Access point settings. With `standard`: The 802.11 standard the radio runs; `802.11ax`: 802.11ax. |
+| `wifi standard 802.11ax` | config | hosts | Wireless client settings. With `standard`: The newest standard this adapter speaks; `802.11ax`: 802.11ax. |
+| `wlan standard 802.11be` | config | hosts | Access point settings. With `standard`: The 802.11 standard the radio runs; `802.11be`: 802.11be. |
+| `wifi standard 802.11be` | config | hosts | Wireless client settings. With `standard`: The newest standard this adapter speaks; `802.11be`: 802.11be. |
+| `no wlan standard` | config | hosts | Undo a setting. With `wlan`: Access point settings; `standard`: Leave the standard unstated. |
+| `no wifi standard` | config | hosts | Undo a setting. With `wifi`: Wireless client settings; `standard`: Leave the standard unstated. |
+| `wlan width MHZ` | config | hosts | Channel width |
+| `no wlan width` | config | hosts | Undo a setting. With `width`: Back to 20 MHz. |
 
 ### AAA
 
@@ -1964,6 +1984,42 @@ Network monitoring: SNMP version 2c with traps, NetFlow version 9, a server that
 | `snmpget -v 2c -c NAME ADDRESS OID` | user, privileged | hosts, servers | Read one value from a device over SNMP. With `-v`: SNMP version; `2c`: Version 2c; `-c`: Community name. |
 | `snmpwalk -v 2c -c NAME ADDRESS OID` | user, privileged | hosts, servers | Read every value under a name over SNMP. With `-v`: SNMP version; `2c`: Version 2c; `-c`: Community name |
 | `snmpwalk -v 2c -c NAME ADDRESS` | user, privileged | hosts, servers | Read every value under a name over SNMP. With `-v`: SNMP version; `2c`: Version 2c; `-c`: Community name. |
+
+### Wan
+
+Internet connections: PPPoE from a router's dialer interface, the provider's PPPoE server, PAP and CHAP on serial lines, and a speed test.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `pppoe enable` | interface | routers | PPP over Ethernet. With `enable`: Carry PPPoE on this port. |
+| `no pppoe enable` | interface | routers | Undo a setting. With `pppoe`: PPP over Ethernet; `enable`: Stop carrying PPPoE. |
+| `pppoe-client dial-pool-number NUMBER` | interface | routers | Dial a provider through this port. With `dial-pool-number`: Which dialer uses this port. |
+| `no pppoe-client` | interface | routers | Undo a setting. With `pppoe-client`: Take this port out of its dialer pool. |
+| `dialer pool NUMBER` | interface | routers | Dialer settings. With `pool`: The ports this dialer may dial through. |
+| `no dialer pool` | interface | routers | Undo a setting. With `dialer`: Dialer settings; `pool`: Leave the pool. |
+| `ip address negotiated` | interface | routers | Take the address the provider gives (PPP) |
+| `mtu BYTES` | interface | routers | The largest packet this dialer sends |
+| `no mtu` | interface | routers | Undo a setting. With `mtu`: Back to 1492. |
+| `ppp chap hostname NAME` | interface | routers | Point-to-point protocol settings. With `chap`: Challenge handshake authentication; `hostname`: The name to give. |
+| `no ppp chap hostname` | interface | routers | Undo a setting. With `ppp`: Point-to-point protocol settings; `chap`: Challenge handshake authentication; `hostname`: Use the router's own name. |
+| `ppp chap password PASSWORD` | interface | routers | The secret both ends know (it is never sent) |
+| `no ppp chap password` | interface | routers | Undo a setting. With `password`: Forget the password. |
+| `ppp pap sent-username NAME password PASSWORD` | interface | routers | Password authentication (the password is sent as it is). With `sent-username`: The name and password to send; `password`: Password to send. |
+| `no ppp pap sent-username` | interface | routers | Undo a setting. With `ppp`: Point-to-point protocol settings; `pap`: Password authentication; `sent-username`: Send no name. |
+| `ppp authentication chap` | interface | routers | Make the other end of this serial line prove who it is. With `chap`: With a challenge; the password is not sent. |
+| `ppp authentication pap` | interface | routers | With a name and password sent as they are |
+| `no ppp authentication` | interface | routers | Undo a setting. With `authentication`: Ask the other end for nothing. |
+| `ppp peer NAME password PASSWORD` | interface | routers | A router this serial line accepts. With `password`: Its password. |
+| `no ppp peer NAME` | interface | routers | Undo a setting. With `peer`: Stop accepting a router. |
+| `pppoe-server address ADDRESS pool FIRST LAST` | interface | routers | Answer PPPoE callers on this port (the provider's side). With `address`: This router's address on each session; `pool`: Addresses to give to callers. |
+| `pppoe-server authentication chap` | interface | routers | What callers must prove. With `chap`: A CHAP password. |
+| `pppoe-server authentication pap` | interface | routers | A PAP password |
+| `no pppoe-server authentication` | interface | routers | Undo a setting. With `pppoe-server`: Stop answering PPPoE callers. With `authentication`: Accept callers without a password. |
+| `pppoe-server user NAME password PASSWORD` | interface | routers | A subscriber's account. With `password`: Its password. |
+| `no pppoe-server user NAME` | interface | routers | Undo a setting. With `pppoe-server`: Stop answering PPPoE callers. With `user`: Remove an account. |
+| `no pppoe-server` | interface | routers | Undo a setting. With `pppoe-server`: Stop answering PPPoE callers. |
+| `show pppoe session` | privileged, user | routers | Show information. With `pppoe`: PPP over Ethernet; `session`: Sessions and their state. |
+| `speedtest ADDRESS` | privileged, user | routers, hosts, servers | Time a download from a device and an upload to it |
 
 ## Examples
 

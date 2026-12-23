@@ -1,5 +1,5 @@
 export default {
-  id: "net-24-internet-connections",
+  id: "net-26-internet-connections",
   course: "NET",
   topic: "Internet connections",
   covers: ["wan-technologies"],

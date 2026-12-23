@@ -314,7 +314,7 @@ Renders routing configuration (static routes, RIP, later OSPF) as `frr.conf` tex
 ### (d) OpenWrt backend
 
 Renders `network` (addresses, static routes, bridge-VLANs), `dhcp` (pools on a local subnet) and `firewall`
-(NAT: an inside and an outside zone, masquerade, static redirects) as UCI batch commands (`uci set …`). The proof
+(NAT: an inside and an outside zone, masquerade, static redirects, and for each one-to-one static entry a source NAT rule) as UCI batch commands (`uci set …`). The proof
 (`validate/openwrt`) applies the batch with the real `uci` in an OpenWrt rootfs container and reads it back.
 
 Not proven, and said so: netifd is not booted, so nothing reaches a kernel; fw4 is not run, so we do not show that

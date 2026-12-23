@@ -2,6 +2,7 @@
 // RFC 2328 App. A and D. Serialize the modeled packet to authenticate its wire fields, including its payload.
 import {ipToInt} from "./addr.js";
 import {md5} from "./wireless-crypto.js";
+import {lsaChecksum} from "./wire-routing.js";
 
 const TYPES = {hello: 1, dd: 2, lsr: 3, lsu: 4, ack: 5};
 const LINK_TYPES = {p2p: 1, transit: 2, stub: 3};
@@ -22,7 +23,7 @@ function packetBytes(o, auth) {
   const ip = a => u32(ipToInt(a));
   const header = l => {
     u16(l.age); u8(l.options ?? 2); u8(l.type); ip(l.id); ip(l.adv); u32(l.seq);
-    u16(l.checksum ?? 0); u16(l.length ?? (l.body ? lsaLength(l) : 0));
+    u16(l.checksum ?? (l.body ? lsaChecksum(2, l) : 0)); u16(l.length ?? (l.body ? lsaLength(l) : 0));
   };
   const lsa = l => {
     header(l);

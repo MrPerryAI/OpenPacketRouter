@@ -153,7 +153,7 @@ export const TYPES = {
   "tftp-url": {hint: "tftp://ADDRESS/NAME", help: "TFTP server address and file name", test: s => /^tftp:\/\/[^/]+\/[^/]+$/i.test(s)},
   "file-name": {hint: "NAME", help: "File name", test: s => /^[A-Za-z0-9._-]{1,255}$/.test(s) && s !== "." && s !== ".."},
   "file-data": {hint: "DATA", help: "URL-encoded JSON file contents", test: s => /^\S+$/.test(s)},
-  "flash-path": {hint: "flash:NAME", help: "File in flash", test: s => /^flash:[A-Za-z0-9._-]{1,255}$/i.test(s)},
+  "flash-path": {hint: "flash:NAME", help: "File in flash", test: s => /^flash:\/?[A-Za-z0-9._-]{1,255}$/i.test(s), normalize: s => s.replace(/^(flash:)\//i, "$1")},
   "snapshot": {hint: "DATA", help: "Encoded startup snapshot", test: s => s === "none" || /^(?:[a-f0-9]{2})+$/.test(s)},
   "banner": {hint: "DELIM TEXT DELIM", help: "Text between two copies of a character you choose, over as many lines as you need", tail: true, test: s => s.length >= 1},
   "clock-time": {hint: "HH:MM:SS", help: "Time in UTC", test: s => /^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(s)},

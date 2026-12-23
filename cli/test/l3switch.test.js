@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createSession} from "../src/index.js";
 import {engineBackend} from "../src/backends/engine.js";
-import {blankDevice, reload} from "./helpers.js";
+import {allSpecs, blankDevice, reload} from "./helpers.js";
 
 const trunkIfaces = {"GigabitEthernet1/1/1": {trunk: [10, 20]}, "GigabitEthernet1/0/1": {access: 10}};
 const spec = () => ({version: 1, name: "l3-cli", nodes: [
@@ -118,4 +118,32 @@ test("a switch serves a DHCP pool to each of two VLANs", () => {
   const out = s.exec("show ip dhcp binding").output;
   assert.match(out, /10\.0\.10\.\d+/);
   assert.match(out, /10\.0\.20\.\d+/);
+});
+
+test("show running-config pasted back into a layer 3 switch is silent", () => {
+  const layer3 = n => n.kind === "switch" && (n.model?.startsWith("L3-") || Object.keys(n.ifaces || {}).length > 0);
+  const cases = allSpecs().filter(x => x.file.startsWith("examples")).flatMap(x => x.spec.nodes.filter(layer3).map(n => ({label: `${x.file} ${n.name}`, b: engineBackend(x.spec), name: n.name})));
+  assert.ok(cases.length, "the examples have a layer 3 switch");
+  cases.push({label: "a switch with a routed port", b: configured().b, name: "SW"});
+  for (const {label, b, name} of cases) {
+    const s = session(b, name), text = s.exec("show running-config").output;
+    run(s, ["configure terminal"]);
+    for (const line of text.split("\n")) if (!/^\s*(!|end$)/.test(line)) assert.equal(s.exec(line.trim()).output, "", `${label}: "${line.trim()}"`);
+    run(s, ["end"]);
+  }
+});
+
+test("a saved project that already has MAC addresses gets the ones a new VLAN interface or routed port brings, and keeps them through a rename", () => {
+  const first = engineBackend({version: 1, nodes: [{name: "D1", kind: "switch", model: "L3-24"}], links: []}).exportSpec();
+  assert.ok(first.nodes[0].macs);
+  let saved;
+  const b = engineBackend(first, {save: s => { saved = s; }});
+  const s = createSession(b, "D1", {mode: "priv"});
+  for (const line of ["configure terminal", "interface vlan 1", "ip address 10.0.0.1 255.255.255.0", "exit",
+    "interface GigabitEthernet1/0/5", "no switchport", "ip address 10.0.5.1 255.255.255.0", "end", "write memory"]) assert.doesNotMatch(s.exec(line).output, /^%/m, line);
+  const macs = saved.nodes[0].macs;
+  assert.ok(macs[":bridge"] && macs["routed:GigabitEthernet1/0/5"], JSON.stringify(macs));
+  assert.deepEqual(b.exportSpec().nodes[0].macs, macs);
+  const renamed = {...saved, nodes: [{...saved.nodes[0], name: "CORE"}]};
+  assert.deepEqual(engineBackend(renamed).exportSpec().nodes[0].macs, macs);
 });

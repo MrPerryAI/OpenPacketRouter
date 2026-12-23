@@ -86,7 +86,8 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
     nra++;
   }
   // NAT as UCI firewall: one zone for the inside interfaces, one for the outside (masq when the spec has overload), and a
-  // `redirect` per static entry (DNAT of the outside address, with src_dip so the rule matches only that address).
+  // `redirect` per static entry (DNAT of the outside address, with src_dip so the rule matches only that address)
+  // and a `nat` rule for the other direction of a one-to-one entry.
   const nat = M.services(model).nat;
   const side = w => ports.filter(p => M.iface(model, p, false)?.["openpacketrouter:nat"] === w);
   const ins = side("inside"), outs = side("outside");
@@ -102,6 +103,12 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
         `set firewall.static${i}.src_dip='${r.outside}'`, `set firewall.static${i}.dest_ip='${r.inside}'`);
       if (r.proto) out.push(`set firewall.static${i}.proto='${r.proto}'`, `set firewall.static${i}.src_dport='${r.outsidePort}'`, `set firewall.static${i}.dest_port='${r.insidePort}'`);
       else out.push(`set firewall.static${i}.proto='all'`);
+    });
+    // The other direction of a one-to-one entry: that host's own connections leave with its outside address, not the router's. fw4 runs
+    // these `nat` rules before masquerading. A port forward has no such rule (the simulator translates its host like any other).
+    (nat.static || []).filter(r => !r.proto).forEach((r, i) => {
+      out.push(`set firewall.source${i}=nat`, `set firewall.source${i}.target='SNAT'`, `set firewall.source${i}.src='wan'`, `set firewall.source${i}.proto='all'`,
+        `set firewall.source${i}.src_ip='${r.inside}'`, `set firewall.source${i}.snat_ip='${r.outside}'`);
     });
   }
   out.push("commit network");
@@ -178,6 +185,12 @@ export function uciNotRendered(model, opts) {
     for (const [re, what, via] of SKIPPED) if (re.test(line) && !(what === "ACL-selected NAT overload" && natNetworks(model)) && !found.has(what)) found.set(what, via);
   }
   return [...found].map(([what, via]) => ({what, via}));
+}
+
+/** Parts the Linux renderer leaves out, named as the OpenWrt one names them. */
+export function linuxNotRendered(model, opts) {
+  const vpn = uciNotRendered(model, opts).filter(x => x.what === "IPsec VPNs" || x.what === "GRE tunnels");
+  return [...vpn, ...cableNotRendered(model, opts)];
 }
 
 /** Only the cable settings, for the Linux and FRR renderers (which have no other list of skipped parts yet). */

@@ -36,7 +36,7 @@
       "prefixItems": [
         {"$ref": "#/$defs/ref"}, {"$ref": "#/$defs/ref"},
         {"type": "number", "minimum": 0, "description": "one-way delay, ms (default 1)"},
-        {"type": "object", "properties": {"shape": {"$ref": "#/$defs/shape"}, "shapeBack": {"$ref": "#/$defs/shape"},
+        {"type": "object", "properties": {"shape": {"$ref": "#/$defs/shape"}, "shapeBack": {"$ref": "#/$defs/shape"}, "loss": {"type": "object", "required": ["toBad", "toGood", "inBad", "inGood"], "additionalProperties": false, "properties": {"toBad": {"enum": [0, 1]}, "toGood": {"enum": [0, 1]}, "inBad": {"enum": [0, 1]}, "inGood": {"enum": [0, 1]}}}, "lossBack": {"type": "object", "required": ["toBad", "toGood", "inBad", "inGood"], "additionalProperties": false, "properties": {"toBad": {"enum": [0, 1]}, "toGood": {"enum": [0, 1]}, "inBad": {"enum": [0, 1]}, "inGood": {"enum": [0, 1]}}},
           "cable": {"enum": ["auto", "straight", "crossover", "rollover", "fiber", "dac", "coax", "serial", "catv", "phone", "cellular"], "description": "the cable type (default auto, the right cable for the ends). Teaching model, engine/src/cable.js: a wrong copper cable leaves the link down, a fiber link runs at 1 Gbit/s unless shape says otherwise"},
           "dce": {"$ref": "#/$defs/ref", "description": "serial cables: which end is the DCE (it needs a clockRate, which is the line speed)"},
           "category": {"enum": ["cat5e", "cat6", "cat6a", "cat8"]},
@@ -46,8 +46,29 @@
           "transceivers": {"type": "array", "items": {"enum": ["sx", "lx", null]}, "minItems": 2, "maxItems": 2, "description": "the SFP module at each end"}}}
       ]
     },
+    "macs": {"type": "object", "description": "The hardware's own MAC addresses, where -> address. `where` is a port name, \"FastEthernet0/1..24\" for numbered ports with consecutive addresses, \":bridge\" (a switch's VLAN interfaces), \":stp\" (its spanning tree ID), \"routed:PORT\" (a switch port with an IP address) or \"radio:PORT\" (an access point radio, which also holds the next 16). Studio and the CLI add them; restarting or erasing a device keeps them. IP phones use `mac`", "additionalProperties": {"type": "string", "pattern": "^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$"}},
+    "bandwidth": {"type": "object", "description": "interface -> kilobits per second, used for routing costs", "additionalProperties": {"type": "integer", "minimum": 1, "maximum": 10000000}},
+    "ospfInterface": {"type": "object", "additionalProperties": false, "properties": {"type": {"enum": ["broadcast", "point-to-point"]}, "priority": {"type": "integer", "minimum": 0, "maximum": 255}, "cost": {"type": "integer", "minimum": 1, "maximum": 65535}, "hello": {"type": "integer", "minimum": 1}, "dead": {"type": "integer", "minimum": 1}, "retransmit": {"type": "integer", "minimum": 1}, "authentication": {"enum": ["null", "simple", "md5"]}, "authenticationKey": {"type": "string", "pattern": "^[!-~]{1,8}$"}, "messageDigestKeys": {"type": "object", "additionalProperties": {"type": "string", "pattern": "^[!-~]{1,16}$"}}, "messageDigestYoungest": {"type": "integer", "minimum": 1, "maximum": 255}}},
+    "ospf6": {"type": "object", "required": ["routerId", "interfaces"], "additionalProperties": false, "properties": {"routerId": {"$ref": "#/$defs/ipv4"}, "processId": {"type": "integer", "minimum": 1, "maximum": 65535}, "interfaces": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"passive": {"type": "boolean"}, "priority": {"type": "integer", "minimum": 0, "maximum": 255}, "cost": {"type": "integer", "minimum": 1, "maximum": 65535}, "hello": {"type": "integer", "minimum": 1}, "dead": {"type": "integer", "minimum": 1}, "retransmit": {"type": "integer", "minimum": 1}}}}}},
+    "eigrp": {"type": "object", "required": ["asn", "networks"], "additionalProperties": false, "properties": {"asn": {"type": "integer", "minimum": 1, "maximum": 65535}, "routerId": {"$ref": "#/$defs/ipv4"}, "networks": {"type": "array", "minItems": 1, "items": {"oneOf": [{"type": "string"}, {"type": "object", "required": ["network"], "additionalProperties": false, "properties": {"network": {"$ref": "#/$defs/ipv4"}, "wildcard": {"$ref": "#/$defs/ipv4"}}}]}}, "passive": {"type": "array", "items": {"type": "string"}}, "passiveDefault": {"type": "boolean"}, "noPassive": {"type": "array", "items": {"type": "string"}}, "k": {"type": "array", "minItems": 5, "maxItems": 5, "items": {"type": "integer", "minimum": 0, "maximum": 255}}, "autoSummary": {"type": "boolean"}, "variance": {"type": "integer", "minimum": 1, "maximum": 128}, "maximumPaths": {"type": "integer", "minimum": 1, "maximum": 32}, "interfaces": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"hello": {"type": "integer", "minimum": 1}, "hold": {"type": "integer", "minimum": 1}, "bandwidth": {"type": "integer", "minimum": 1}, "delay": {"type": "integer", "minimum": 1}}}}, "mode": {"const": "named"}, "name": {"type": "string", "minLength": 1}, "redistribute": {"type": "array", "items": {"type": "object", "required": ["source"], "additionalProperties": false, "properties": {"source": {"enum": ["connected", "static", "ospf", "rip", "bgp"]}, "metric": {"type": "array", "minItems": 5, "maxItems": 5, "items": {"type": "integer", "minimum": 0}}}}}, "defaultMetric": {"type": "array", "minItems": 5, "maxItems": 5, "items": {"type": "integer", "minimum": 0}}}},
+    "bgpTimers": {"type": "object", "additionalProperties": false, "properties": {"keepalive": {"type": "integer", "minimum": 1}, "hold": {"type": "integer", "minimum": 3}, "connect": {"type": "integer", "minimum": 1}}},
+    "bgp": {"type": "object", "required": ["asn", "neighbors"], "additionalProperties": false, "properties": {"asn": {"type": "integer", "minimum": 1, "maximum": 65535}, "routerId": {"$ref": "#/$defs/ipv4"}, "networks": {"type": "array", "items": {"$ref": "#/$defs/cidr"}}, "timers": {"$ref": "#/$defs/bgpTimers"}, "neighbors": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["ip", "remoteAs"], "additionalProperties": false, "properties": {"ip": {"$ref": "#/$defs/ipv4"}, "remoteAs": {"type": "integer", "minimum": 1, "maximum": 65535}, "localPref": {"type": "integer"}, "med": {"type": "integer", "minimum": 0}, "nextHopSelf": {"type": "boolean"}, "passive": {"type": "boolean"}, "timers": {"$ref": "#/$defs/bgpTimers"}}}}}},
+    "vrrp": {"type": "array", "items": {"type": "object", "required": ["iface", "vrid", "ip"], "additionalProperties": false, "properties": {"iface": {"type": "string", "minLength": 1}, "vrid": {"type": "integer", "minimum": 1, "maximum": 255}, "ip": {"$ref": "#/$defs/ipv4"}, "priority": {"type": "integer", "minimum": 1, "maximum": 255}, "interval": {"type": "number", "exclusiveMinimum": 0, "maximum": 40}, "preempt": {"type": "boolean"}, "virtualMac": {"type": "boolean"}}}},
+    "hsrp": {"type": "array", "items": {"type": "object", "required": ["iface", "group", "ip"], "additionalProperties": false, "properties": {"iface": {"type": "string", "minLength": 1}, "group": {"type": "integer", "minimum": 0, "maximum": 4095}, "ip": {"$ref": "#/$defs/ipv4"}, "version": {"enum": [1, 2]}, "priority": {"type": "integer", "minimum": 0, "maximum": 255}, "preempt": {"type": "boolean"}, "preemptDelay": {"type": "number", "minimum": 0, "maximum": 3600}, "hello": {"type": "number", "exclusiveMinimum": 0, "maximum": 254}, "hold": {"type": "number", "exclusiveMinimum": 0, "maximum": 255}, "track": {"type": "array", "items": {"type": "object", "required": ["iface"], "additionalProperties": false, "properties": {"iface": {"type": "string", "minLength": 1}, "decrement": {"type": "integer", "minimum": 1, "maximum": 255}}}}, "name": {"type": "string", "minLength": 1}}}},
+    "firewallRule": {"type": "object", "required": ["action"], "additionalProperties": false, "properties": {"action": {"enum": ["permit", "deny"]}, "proto": {"enum": ["ip", "icmp", "tcp", "udp"]}, "src": {"type": "string"}, "dst": {"type": "string"}, "sport": {"type": ["integer", "string"]}, "dport": {"type": ["integer", "string"]}, "icmpType": {"type": "integer", "minimum": 0, "maximum": 255}, "established": {"const": true}}},
+    "firewall": {"type": "object", "additionalProperties": false, "properties": {"zones": {"type": "object", "additionalProperties": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$"}}, "stateful": {"type": "boolean"}, "policy": {"type": "array", "items": {"type": "object", "required": ["from", "to", "rules"], "additionalProperties": false, "properties": {"from": {"type": "string", "minLength": 1}, "to": {"type": "string", "minLength": 1}, "rules": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/firewallRule"}}}}}, "ids": {"type": "object", "additionalProperties": false, "properties": {"threshold": {"type": "integer", "minimum": 2, "maximum": 10000}, "window": {"type": "integer", "minimum": 1, "maximum": 3600}, "mode": {"enum": ["alert", "block"]}, "blockTime": {"type": "integer", "minimum": 1, "maximum": 86400}}}}},
+    "tunnels": {"type": "object", "description": "GRE tunnel interfaces, \"Tunnel0\" -> settings; the address is in ifaces", "propertyNames": {"pattern": "^Tunnel[0-9]+$"}, "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"source": {"type": "string"}, "destination": {"$ref": "#/$defs/ipv4"}, "key": {"type": "integer", "minimum": 0, "maximum": 4294967295}, "mtu": {"type": "integer", "minimum": 68, "maximum": 1476}, "keepalive": {"type": "object", "required": ["seconds", "retries"], "additionalProperties": false, "properties": {"seconds": {"type": "integer", "minimum": 1, "maximum": 32767}, "retries": {"type": "integer", "minimum": 1, "maximum": 255}}}, "protection": {"type": "string", "minLength": 1}}}},
+    "crypto": {"type": "object", "additionalProperties": false, "properties": {"isakmp": {"type": "object", "additionalProperties": false, "properties": {"policies": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"encryption": {"enum": ["des", "3des", "aes", "aes-192", "aes-256"]}, "hash": {"enum": ["md5", "sha", "sha256"]}, "authentication": {"enum": ["pre-share", "rsa-sig"]}, "group": {"enum": [1, 2, 5, 14, 19, 20]}, "lifetime": {"type": "integer", "minimum": 60, "maximum": 86400}}}}, "keys": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1}}, "keepalive": {"type": "object", "required": ["seconds"], "additionalProperties": false, "properties": {"seconds": {"type": "integer", "minimum": 10, "maximum": 3600}, "retry": {"type": "integer", "minimum": 2, "maximum": 60}, "periodic": {"type": "boolean"}}}}}, "ikev2": {"type": "object", "additionalProperties": false, "properties": {"proposals": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"encryption": {"enum": ["des", "3des", "aes", "aes-192", "aes-256"]}, "integrity": {"enum": ["md5", "sha", "sha256"]}, "group": {"enum": [1, 2, 5, 14, 19, 20]}}}}, "policies": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"proposals": {"type": "array", "items": {"type": "string"}}}}}, "keyrings": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"address": {"$ref": "#/$defs/ipv4"}, "key": {"type": "string", "minLength": 1}}}}}, "profiles": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"remote": {"$ref": "#/$defs/ipv4"}, "keyring": {"type": "string", "minLength": 1}, "authLocal": {"type": "boolean"}, "authRemote": {"type": "boolean"}, "dpd": {"type": "object", "required": ["interval"], "additionalProperties": false, "properties": {"interval": {"type": "integer", "minimum": 10, "maximum": 3600}, "retry": {"type": "integer", "minimum": 2, "maximum": 60}, "mode": {"enum": ["on-demand", "periodic"]}}}}}}}}, "transformSets": {"type": "object", "additionalProperties": {"type": "object", "required": ["encryption"], "additionalProperties": false, "properties": {"encryption": {"enum": ["des", "3des", "aes", "aes-192", "aes-256"]}, "integrity": {"enum": ["md5", "sha", "sha256"]}, "mode": {"enum": ["tunnel", "transport"]}}}}, "maps": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"peer": {"$ref": "#/$defs/ipv4"}, "transformSet": {"type": "string", "minLength": 1}, "acl": {"type": "string", "minLength": 1}, "ikev2Profile": {"type": "string", "minLength": 1}}}}}, "bind": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1}}, "profiles": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"transformSet": {"type": "string", "minLength": 1}, "ikev2Profile": {"type": "string", "minLength": 1}}}}}},
+    "telephony": {"type": "object", "additionalProperties": false, "properties": {"maxEphones": {"type": "integer", "minimum": 1, "maximum": 100}, "maxDn": {"type": "integer", "minimum": 1, "maximum": 300}, "sourceAddress": {"$ref": "#/$defs/ipv4"}, "autoReg": {"type": "boolean"}, "lines": {"type": "object", "additionalProperties": {"type": "string", "pattern": "^([0-9]{1,16})?$"}}, "phones": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"mac": {"type": "string", "pattern": "^([0-9a-f]{2}:){5}[0-9a-f]{2}$"}, "buttons": {"type": "object", "additionalProperties": false, "properties": {"1": {"type": "integer", "minimum": 1, "maximum": 300}}}}}}}},
+    "dot1x": {"type": "object", "additionalProperties": false, "properties": {"system": {"type": "boolean"}, "ports": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"control": {"enum": ["auto", "force-authorized", "force-unauthorized"]}, "pae": {"const": "authenticator"}, "mab": {"const": true}, "hostMode": {"enum": ["single-host", "multi-host", "multi-domain"]}, "violation": {"enum": ["shutdown", "restrict", "protect"]}, "reauth": {"const": true}, "reauthPeriod": {"type": "integer", "minimum": 1, "maximum": 65535}, "txPeriod": {"type": "integer", "minimum": 1, "maximum": 65535}, "quiet": {"type": "integer", "minimum": 0, "maximum": 65535}, "guestVlan": {"type": "integer", "minimum": 1, "maximum": 4094}, "authFailVlan": {"type": "integer", "minimum": 1, "maximum": 4094}, "criticalVlan": {"type": "integer", "minimum": 1, "maximum": 4094}, "serverAlive": {"const": true}}}}}},
+    "supplicant": {"type": "object", "required": ["username", "password"], "additionalProperties": false, "properties": {"username": {"type": "string", "minLength": 1, "maxLength": 253}, "password": {"type": "string", "minLength": 1, "maxLength": 128}}},
+    "portSecurity": {"type": "object", "additionalProperties": {"type": "object", "required": ["max"], "additionalProperties": false, "properties": {"max": {"type": "integer", "minimum": 1}, "violation": {"enum": ["protect", "restrict", "shutdown"]}, "enabled": {"type": "boolean"}, "sticky": {"type": "boolean"}, "addresses": {"type": "array", "uniqueItems": true, "items": {"type": "string"}}, "stickyAddresses": {"type": "array", "uniqueItems": true, "items": {"type": "string"}}}}},
+    "errdisable": {"type": "object", "additionalProperties": false, "properties": {"recovery": {"type": "array", "items": {"enum": ["psecure-violation", "bpduguard", "dhcp-rate-limit", "arp-inspection", "security-violation"]}}, "interval": {"type": "integer", "minimum": 30, "maximum": 86400}}},
+    "stormControl": {"type": "object", "additionalProperties": {"type": "object", "required": ["broadcast"], "additionalProperties": false, "properties": {"broadcast": {"type": "object", "required": ["rate", "burst"], "additionalProperties": false, "properties": {"rate": {"type": ["string", "number"]}, "burst": {"type": "number", "exclusiveMinimum": 0}}}}}},
+    "lldpPorts": {"type": "object", "description": "ports where LLDP sending or receiving is turned off", "additionalProperties": {"type": "array", "items": {"enum": ["transmit", "receive"]}}},
     "ipNode": {
       "properties": {
+        "nameServer": {"$ref": "#/$defs/ipv4"},
         "ifaces": {"type": "object", "description": "name → address; \"eth0.10\" is an 802.1Q subinterface of eth0 in VLAN 10", "propertyNames": {"pattern": "^[^.:]+(\\.[0-9]{1,4})?$"}, "additionalProperties": {"oneOf": [{"$ref": "#/$defs/cidr"}, {"const": "dhcp"}, {"const": "negotiated"}]}},
         "ifaces6": {"type": "object", "description": "IPv6: name → address like 2001:db8::1/64 (one per interface)", "additionalProperties": {"$ref": "#/$defs/cidr6"}},
         "linkLocal6": {"type": "object", "description": "IPv6 link-local addresses set by hand: name → address like fe80::1", "additionalProperties": {"$ref": "#/$defs/ipv6"}},
@@ -59,17 +80,19 @@
         "routes6": {"type": "array", "description": "[[prefix/len, next hop, distance?, interface?]]", "items": {"type": "array", "prefixItems": [{"$ref": "#/$defs/cidr6"}, {"$ref": "#/$defs/ipv6"}, {"type": ["integer", "null"], "minimum": 1, "maximum": 254}, {"type": "string", "minLength": 1}], "minItems": 2, "maxItems": 4}},
         "gw": {"$ref": "#/$defs/ipv4"},
         "routes": {"type": "array", "items": {"type": "array", "prefixItems": [{"$ref": "#/$defs/cidr"}, {"anyOf": [{"$ref": "#/$defs/ipv4"}, {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_./-]*$"}]}, {"type": ["integer", "null"], "minimum": 1, "maximum": 254}, {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_./-]*$"}], "minItems": 2, "maxItems": 4}},
-        "ospfInterfaces": {"type": "object", "description": "ip ospf settings on a router that runs no OSPF yet: kept, unused", "additionalProperties": {"type": "object"}},
+        "ospfInterfaces": {"type": "object", "description": "ip ospf settings on a router that runs no OSPF yet: kept, unused", "additionalProperties": {"$ref": "#/$defs/ospfInterface"}},
         "ospf": {"type": "object", "description": "OSPFv2 (engine/src/ospf.js)", "required": ["networks"], "properties": {
           "routerId": {"$ref": "#/$defs/ipv4"},
+          "processId": {"type": "integer", "minimum": 1, "maximum": 65535},
+          "maximumPaths": {"type": "integer", "minimum": 1, "maximum": 32},
+          "areas": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"type": {"const": "stub"}, "noSummary": {"type": "boolean"}, "authentication": {"enum": ["simple", "md5"]}}}},
+          "ranges": {"type": "array", "items": {"type": "object", "required": ["area", "network"], "additionalProperties": false, "properties": {"area": {"type": ["integer", "string"]}, "network": {"$ref": "#/$defs/cidr"}, "notAdvertise": {"type": "boolean"}}}},
+          "redistribute": {"type": "array", "items": {"type": "object", "required": ["source"], "additionalProperties": false, "properties": {"source": {"enum": ["connected", "static", "eigrp", "rip", "bgp"]}, "metric": {"type": "integer", "minimum": 0, "maximum": 16777214}, "metricType": {"enum": [1, 2]}}}},
           "defaultOriginate": {"enum": ["conditional", "always"]},
           "referenceBandwidth": {"type": "integer", "minimum": 0, "maximum": 4294967},
           "networks": {"type": "array", "minItems": 1, "items": {"oneOf": [{"type": "string"}, {"type": "object", "required": ["network"], "properties": {"network": {"type": "string"}, "area": {"type": ["integer", "string"]}}}]}, "description": "interface names or prefixes with an optional area"},
           "passive": {"type": "array", "items": {"type": "string"}, "description": "interfaces whose subnet is advertised but that send and accept no OSPF packets"},
-          "interfaces": {"type": "object", "additionalProperties": {"type": "object", "properties": {
-            "type": {"enum": ["broadcast", "point-to-point"]}, "priority": {"type": "integer", "minimum": 0, "maximum": 255},
-            "cost": {"type": "integer", "minimum": 1, "maximum": 65535}, "hello": {"type": "integer", "minimum": 1},
-            "dead": {"type": "integer", "minimum": 1}, "retransmit": {"type": "integer", "minimum": 1}}}}}},
+          "interfaces": {"type": "object", "additionalProperties": {"$ref": "#/$defs/ospfInterface"}}}},
         "cdp": {"description": "CDP (engine/src/cdp.js, teaching model) on a router or switch: false stops it, true or an object runs it. A device with a hardware model runs it when the key is absent; one without a model does not.", "oneOf": [{"type": "boolean"}, {"type": "object", "additionalProperties": false, "properties": {"timer": {"type": "integer", "minimum": 5, "maximum": 254}, "holdtime": {"type": "integer", "minimum": 10, "maximum": 255}, "disabled": {"type": "array", "items": {"type": "string"}, "description": "interfaces with `no cdp enable`"}}}]},
         "lldp": {"type": "object", "description": "LLDP (engine/src/lldp.js)", "additionalProperties": false, "properties": {"txInterval": {"type": "integer", "minimum": 1, "maximum": 3600}, "holdMultiplier": {"type": "integer", "minimum": 1, "maximum": 100}, "description": {"type": "string"}}},
         "services": {
@@ -112,9 +135,9 @@
             "dhcpRelayTrustAll": {"const": true, "description": "a router (DHCP server or relay) accepts client DHCP messages that carry option 82 with giaddr 0.0.0.0, as a snooping switch's insertion gives; without it they are dropped (teaching model, CLI `ip dhcp relay information trust-all`)"},
             "dhcpRelayTrusted": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string"}, "description": "a router's own interfaces that accept client DHCP messages carrying option 82 with giaddr 0.0.0.0 (teaching model, CLI `ip dhcp relay information trusted` on the interface); services.dhcpRelayTrustAll accepts them on every interface"},
             "dhcpExcluded": {"type": "array", "minItems": 1, "items": {"type": "array", "prefixItems": [{"$ref": "#/$defs/ipv4"}, {"$ref": "#/$defs/ipv4"}], "minItems": 2, "maxItems": 2}},
-            "dhcp": {"type": "object", "required": ["range"], "properties": {
-              "range": {"type": "array", "prefixItems": [{"$ref": "#/$defs/ipv4"}, {"$ref": "#/$defs/ipv4"}], "minItems": 2, "maxItems": 2},
-              "lease": {"type": "integer", "minimum": 1}, "router": {"$ref": "#/$defs/ipv4"}, "dns": {"$ref": "#/$defs/ipv4"}}}
+            "dhcp": {"type": "object", "required": ["range"], "properties": {"range": {"type": "array", "prefixItems": [{"$ref": "#/$defs/ipv4"}, {"$ref": "#/$defs/ipv4"}], "minItems": 2, "maxItems": 2}, "mask": {"$ref": "#/$defs/ipv4"}, "lease": {"type": "integer", "minimum": 1}, "router": {"$ref": "#/$defs/ipv4"}, "dns": {"$ref": "#/$defs/ipv4"}, "option150": {"$ref": "#/$defs/ipv4"}, "name": {"type": "string", "pattern": "^[A-Za-z0-9][\\w.-]*$"}, "pools": {"type": "array", "items": {"type": "object", "required": ["range"], "properties": {"range": {"type": "array", "prefixItems": [{"$ref": "#/$defs/ipv4"}, {"$ref": "#/$defs/ipv4"}], "minItems": 2, "maxItems": 2}, "mask": {"$ref": "#/$defs/ipv4"}, "lease": {"type": "integer", "minimum": 1}, "router": {"$ref": "#/$defs/ipv4"}, "dns": {"$ref": "#/$defs/ipv4"}, "option150": {"$ref": "#/$defs/ipv4"}, "name": {"type": "string", "pattern": "^[A-Za-z0-9][\\w.-]*$"}}}}}},
+            "dhcpRelay": {"type": "object", "additionalProperties": false, "properties": {"server": {"$ref": "#/$defs/ipv4"}, "clients": {"type": "array", "items": {"type": "string"}}, "helpers": {"type": "object", "additionalProperties": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/ipv4"}}}}},
+            "dhcpPing": {"type": "integer", "minimum": 0, "maximum": 10}
           }
         }
       }
@@ -232,6 +255,7 @@
         "aaa": {"type": "object", "additionalProperties": false, "required": ["newModel"], "description": "Routers and switches: aaa new-model and its method lists. A list is tried in order; the next method is used only when one cannot answer. local is the older spelling of login.default [\"local\"].",
           "properties": {"newModel": {"const": true}, "local": {"const": true},
             "login": {"type": "object", "additionalProperties": {"$ref": "#/$defs/loginMethods"}}, "enable": {"$ref": "#/$defs/loginMethods"}, "console": {"const": true},
+            "dot1x": {"type": "object", "additionalProperties": false, "required": ["default"], "properties": {"default": {"type": "array", "minItems": 1, "items": {"const": "radius"}}}},
             "exec": {"type": "object", "additionalProperties": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"enum": ["radius", "tacacs+", "local", "if-authenticated", "none"]}}},
             "acct": {"type": "object", "additionalProperties": false, "properties": {"default": {"type": "object", "additionalProperties": false, "required": ["when", "methods"],
               "properties": {"when": {"enum": ["start-stop", "stop-only"]}, "methods": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"enum": ["radius", "tacacs+"]}}}}}}}},
@@ -261,7 +285,12 @@
       "oneOf": [{"type": "null"}, {"type": "object", "required": ["node"], "additionalProperties": false,
         "properties": {
           "node": {"allOf": [{"$ref": "#/$defs/node"}, {"not": {"anyOf": [{"required": ["startupConfig"]}, {"required": ["flash"]}]}}]},
-          "ports": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": false,
+          "pending": {
+              "description": "Settings the saved configuration holds that the project format cannot say yet, by model section.",
+              "type": "object",
+              "additionalProperties": {"type": "object"}
+            },
+            "ports": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": false,
             "properties": {"delay": {"type": "number", "minimum": 0}, "shape": {"$ref": "#/$defs/shape"}, "loss": {"type": "object"}}}}
         }
       }]
@@ -269,6 +298,7 @@
     "node": {
       "type": "object", "required": ["name", "kind"],
       "properties": {
+        "macs": {"$ref": "#/$defs/macs"},
         "wlan": {"type": "object", "required": ["ssid", "channel", "security"], "additionalProperties": false, "properties": {
           "ssid": {"type": "string", "minLength": 1, "maxLength": 32},
           "channel": {"enum": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 36, 40, 44, 48]},
@@ -319,6 +349,7 @@
         "mac": {"type": "string", "pattern": "^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$", "description": "IP phones only: the phone's own MAC address (unicast, no two phones alike). The PC port uses the next one. Studio and the CLI add it when it is absent"},
         "powerOff": {"type": "boolean", "description": "true: the device's power switch is off. Its cables are down and it answers nothing. Absent: it is on."},
         "configRegister": {"enum": ["0x2102", "0x2142"], "description": "Routers: the configuration register. 0x2142 starts without the saved configuration (password recovery). Absent: 0x2102."},
+        "vlanDatDeleted": {"const": true, "description": "Switches: flash:vlan.dat was deleted and the switch has not restarted since. The VLANs run on; the next start has only the default ones."},
         "configOld": {"type": "object", "description": "Switches: a saved configuration renamed to flash:config.old, in the form of startupConfig. It is not read when the switch starts."},
         "bootMonitor": {"type": "boolean", "description": "true: a router or switch whose start was interrupted at the console. It passes nothing until it is told to boot."},
         "powerAdapter": {"type": "boolean", "description": "Phones and access points (models IP-PHONE, AP, LAP): false means no power supply of its own, so it runs only on Power over Ethernet from its cable. Absent or true: it has its own supply."},
@@ -331,6 +362,20 @@
       "allOf": [
         {"if": {"properties": {"kind": {"const": "switch"}}}, "then": {"properties": {
           "ipRouting": {"const": false},
+          "lldp": {"$ref": "#/$defs/ipNode/properties/lldp"},
+          "lldpPorts": {"$ref": "#/$defs/lldpPorts"},
+          "services": {"$ref": "#/$defs/ipNode/properties/services"},
+          "ospf": {"$ref": "#/$defs/ipNode/properties/ospf"},
+          "ospfInterfaces": {"$ref": "#/$defs/ipNode/properties/ospfInterfaces"},
+          "rip": {"$ref": "#/$defs/rip"},
+          "eigrp": {"$ref": "#/$defs/eigrp"},
+          "hsrp": {"$ref": "#/$defs/hsrp"},
+          "vrrp": {"$ref": "#/$defs/vrrp"},
+          "bandwidth": {"$ref": "#/$defs/bandwidth"},
+          "dot1x": {"$ref": "#/$defs/dot1x"},
+          "portSecurity": {"$ref": "#/$defs/portSecurity"},
+          "errdisable": {"$ref": "#/$defs/errdisable"},
+          "stormControl": {"$ref": "#/$defs/stormControl"},
           "blocked": {"type": "array", "items": {"type": "string"}},
           "vlanIds": {"type": "array", "uniqueItems": false, "items": {"type": "integer", "minimum": 1, "maximum": 4094}, "description": "VLAN numbers that exist without a name"},
           "acl": {"$ref": "#/$defs/acl"},
@@ -352,6 +397,7 @@
             "portfastDefault": {"type": "boolean", "description": "pvst, rapid-pvst: every access port is a PortFast port unless edge says false for it (spanning-tree portfast default)"},
             "bpduGuardDefault": {"type": "boolean", "description": "pvst, rapid-pvst: BPDU guard on every PortFast port (spanning-tree portfast bpduguard default)"},
             "priority": {"type": "integer", "minimum": 0, "maximum": 65535}, "mac": {"type": "string"},
+            "edge": {"type": "object", "additionalProperties": {"type": "boolean"}}, "autoEdge": {"type": "boolean"}, "bpduGuard": {"type": "object", "additionalProperties": {"type": "boolean"}}, "rootGuard": {"type": "object", "additionalProperties": {"type": "boolean"}}, "loopGuard": {"type": "object", "additionalProperties": {"type": "boolean"}},
             "hello": {"type": "number"}, "maxAge": {"type": "number"}, "forwardDelay": {"type": "number"},
             "cost": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}},
             "portPriority": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0, "maximum": 255}}}},
@@ -363,9 +409,25 @@
           "routes": {"$ref": "#/$defs/ipNode/properties/routes"}
         }}},
         {"if": {"properties": {"kind": {"enum": ["router", "host", "server"]}}}, "then": {"$ref": "#/$defs/ipNode"}},
+        {"if": {"properties": {"kind": {"const": "host"}}}, "then": {"properties": {"supplicant": {"$ref": "#/$defs/supplicant"}}}},
         {"if": {"properties": {"kind": {"const": "router"}}}, "then": {"properties": {"clockRate": {"type": "object", "description": "serial port -> bits per second, 1200 to 100000000; needed on the DCE end, and it is the line speed", "additionalProperties": {"type": "integer", "minimum": 1200, "maximum": 100000000}},
           "encapsulation": {"type": "object", "description": "serial port -> hdlc (default) or ppp; both ends must match", "additionalProperties": {"enum": ["hdlc", "ppp"]}},
-          "nat": {"type": "object", "properties": {"overload": {"oneOf": [{"const": true},
+          "bandwidth": {"$ref": "#/$defs/bandwidth"},
+          "bgp": {"$ref": "#/$defs/bgp"},
+          "eigrp": {"$ref": "#/$defs/eigrp"},
+          "ospf6": {"$ref": "#/$defs/ospf6"},
+          "vrrp": {"$ref": "#/$defs/vrrp"},
+          "hsrp": {"$ref": "#/$defs/hsrp"},
+          "firewall": {"$ref": "#/$defs/firewall"},
+          "telephony": {"$ref": "#/$defs/telephony"},
+          "tunnels": {"$ref": "#/$defs/tunnels"},
+          "crypto": {"$ref": "#/$defs/crypto"},
+          "nativeSubinterfaces": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "\\.[0-9]+$"}},
+          "nat": {"type": "object", "properties": {"inside": {"type": "array", "items": {"type": "string"}},
+            "outside": {"type": "array", "items": {"type": "string"}},
+            "static": {"type": "array", "items": {"type": "object", "required": ["inside", "outside"], "additionalProperties": false, "properties": {"inside": {"$ref": "#/$defs/ipv4"}, "outside": {"$ref": "#/$defs/ipv4"}, "proto": {"enum": ["tcp", "udp"]}, "insidePort": {"type": "integer", "minimum": 1, "maximum": 65535}, "outsidePort": {"type": "integer", "minimum": 1, "maximum": 65535}}}},
+            "timeouts": {"type": "object", "additionalProperties": false, "properties": {"timeout": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "icmp": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "udp": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "tcp": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "dns": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "syn": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "finrst": {"type": "integer", "minimum": 1, "maximum": 2147483647}}},
+            "overload": {"oneOf": [{"const": true},
             {"type": "object", "additionalProperties": false, "properties": {"src": {"type": "string"}}},
             {"type": "object", "required": ["acl", "interface"], "additionalProperties": false, "properties": {"acl": {"type": "string"}, "interface": {"type": "string"}}}]},
             "pools": {"type": "object", "additionalProperties": {"type": "object", "required": ["start", "end", "prefix"], "additionalProperties": false, "properties": {"start": {"type": "string"}, "end": {"type": "string"}, "prefix": {"type": "integer", "minimum": 1, "maximum": 32}}}},

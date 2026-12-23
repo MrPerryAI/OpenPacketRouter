@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import {createHash} from "node:crypto";
 import {execFileSync, spawnSync} from "node:child_process";
 import {pcapFile, encodeFrame, wireLength} from "../src/pcap.js";
 import {frameBytes} from "../src/link.js";
@@ -148,5 +149,23 @@ test("TCP headers have the lengths the simulator counts", () => {
   for (const x of of("Load balancer and web filter", ip => ip.tcp)) {
     const b = bytesOf(x), at = ipAt(b) + 20, flags = x.frame.ip.tcp.flags;
     assert.equal((b[at + 12] >> 4) * 4, flags === "S" || flags === "SA" ? 40 : flags[0] === "R" ? 20 : 32);
+  }
+});
+
+test("an OSPF MD5 digest verifies against the bytes in the file, for every packet type", () => {
+  const seen = new Set();
+  for (const {frame} of frames("OSPF with MD5").filter(f => f.frame.ip?.proto === "ospf")) {
+    const b = Buffer.from(encodeFrame(frame)), at = 14 + (b[14] & 15) * 4, end = at + b.readUInt16BE(at + 2), key = Buffer.alloc(16); key.write("pass1234");
+    assert.deepEqual(b.subarray(end, end + 16), createHash("md5").update(Buffer.concat([b.subarray(at, end), key])).digest(), frame.ip.ospf.type);
+    seen.add(frame.ip.ospf.type);
+  }
+  assert.equal(seen.size, 5);
+});
+
+test("a tunnel's outer header carries the priority of the packet inside", () => {
+  for (const [name, proto] of [["GRE with a key and keepalives", "gre"], ["GRE inside IPsec", "esp"]]) {
+    const outer = frames(name).filter(f => f.frame.ip?.proto === proto).map(f => f.live.ip), inside = p => p.gre?.inner ?? p.esp?.inner;
+    const routing = outer.filter(p => { let q = inside(p); while (q && inside(q)) q = inside(q); return q?.proto === "ospf"; });
+    assert.ok(routing.length); assert.ok(routing.every(p => p.dscp === 48), name);
   }
 });

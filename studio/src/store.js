@@ -5,7 +5,7 @@ import {factoryNode} from "../../engine/src/management.js";
 // frames, edit the topology, drive the console. State field names match the old `S` so tests can read window.studio.S.
 import {useSyncExternalStore} from "react";
 import {validateSpec, validateActions} from "../../engine/src/spec.js";
-import {pinPhoneMacs} from "../../engine/src/pinphones.js";
+import {pinMacs} from "../../engine/src/pinmacs.js";
 import {parseData, parseYaml, dumpYaml} from "../../engine/src/yaml.js";
 import {createSession} from "../../cli/src/index.js";
 import {wrapText} from "../../cli/src/pager.js";
@@ -50,7 +50,10 @@ if (typeof window !== "undefined") window.addEventListener("beforeunload", event
 });
 
 /** `shut` (the cables with a `shutdown` interface at one end) is read from the spec every time the spec changes: shutdown is a saved setting, not an unplugged cable. */
-export function set(patch) { state = {...state, ...patch}; if ("dirty" in patch) reportDirty(state.dirty); if (patch.spec) state.shut = shutdownLinks(state.spec); for (const l of [...listeners]) l(); }
+export function set(patch) {
+  // Every change to the project goes through here, so no new port or interface is left without a stored address (load() writes its own).
+  if (patch.spec && state.spec && !loading && patch.spec !== state.spec) patch = {...patch, spec: pinMacs(patch.spec, state.spec)};
+  state = {...state, ...patch}; if ("dirty" in patch) reportDirty(state.dirty); if (patch.spec) state.shut = shutdownLinks(state.spec); for (const l of [...listeners]) l(); }
 const subscribe = l => { listeners.add(l); return () => listeners.delete(l); };
 export const useStore = () => useSyncExternalStore(subscribe, getState);
 const touch = () => set({tick: state.tick + 1});
@@ -168,7 +171,7 @@ export function load(spec, actions = [], name = "", options = {}) {
   showErrors(errs.concat(notices(spec, v.warnings)));
   if (!v.ok) return false;
   commitAnnotations();   // a note still being typed belongs to the project that is closing
-  spec = pinPhoneMacs(spec);   // a project saved before phones kept their address gets the one it had
+  spec = pinMacs(spec);   // a project saved before phones kept their address gets the one it had
   stop();
   loading = true;
   loadRevision++;
@@ -771,7 +774,6 @@ export function moveNode(name, p, save = true) {
 export function edit(spec, actions = state.actions, keepSessions = false, cut) {
   const v = validateSpec(spec);
   if (!v.ok) { showErrors(v.errors.map(networkProblem)); return false; }
-  spec = pinPhoneMacs(spec, state.spec);
   const kept = actions.filter(a => validateActions([a], spec).ok), dropped = actions.length - kept.length;
   showErrors(notices(spec, v.warnings).concat(dropped ? [`${dropped} action(s) no longer fit this network and were removed`] : []));
   let pos = {}; for (const n of spec.nodes) pos[n.name] = state.pos[n.name] || freeSpot();
@@ -996,7 +998,8 @@ export function editField(n, field, value, key) {
   try {
     if (field === "name") {
       const name = value.trim(), r = ed.renameNode(state.spec, n.name, name, state.actions);
-      set({pos: {...state.pos, [name]: state.pos[n.name]}, selected: name});
+      const pos = Object.fromEntries(r.spec.nodes.map((x, i) => [x.name, state.pos[state.spec.nodes[i].name]]).filter(([, at]) => at));   // a home router renames its parts too
+      set({pos: {...state.pos, ...pos}, selected: name});
       if (!edit(r.spec, r.actions, false, state.cut)) { set({selected: n.name}); return false; }
       return true;
     }
@@ -1047,7 +1050,7 @@ const backend = engineBackend({
   setSpec(spec) {
     const v = validateSpec(spec); if (!v.ok) return v.errors.map(e => `${e.path}: ${e.message}`);
     set({spec});
-    try { live.setScript(state.actions); const r = live.reconcile(spec, state.cut); if (r.rebuilt) { set({step: -1, inspect: null, followedTest: null, onlyTest: false}); if (state.mode === "realtime") live.start(); } } catch (e) { return [String(e.message || e)]; }
+    try { live.setScript(state.actions); const r = live.reconcile(state.spec, state.cut); if (r.rebuilt) { set({step: -1, inspect: null, followedTest: null, onlyTest: false}); if (state.mode === "realtime") live.start(); } } catch (e) { return [String(e.message || e)]; }
     return [];
   },
   get cut() { return state.cut; },

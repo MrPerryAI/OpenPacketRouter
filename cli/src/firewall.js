@@ -7,6 +7,7 @@
 //   show firewall policy / sessions, show ids alerts, clear firewall sessions, clear ids alerts
 import * as M from "./model.js";
 import {aclRule} from "./undo.js";
+import {listed} from "./aclseq.js";
 import {ruleText} from "./render.js";
 
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
@@ -39,7 +40,8 @@ export const FIREWALL_HANDLERS = {
     const f = fw(ctx);
     let g = group(ctx, from, to);
     if (!g) { g = {from, to, rules: []}; (f.policy ||= []).push(g); }
-    g.rules.push(aclRule(src, dst, type, leaf));
+    const rule = aclRule(src, dst, type, leaf);
+    if (!listed(g.rules, rule)) g.rules.push(rule);
   },
   "firewall.no-policy": (ctx, [from, to]) => {
     const f = fw(ctx, false); need(group(ctx, from, to), `There is no policy from ${from} to ${to}`);
