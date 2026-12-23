@@ -191,7 +191,7 @@ test("dir flash: lists vlan.dat when there are VLANs", () => {
   assert.match(s.exec("show flash").output, /vlan\.dat/);
 });
 
-for (const erase of ["erase startup-config", "write erase"]) for (const command of ["delete flash:vlan.dat", "delete vlan.dat"])
+for (const erase of ["erase startup-config", "write erase"]) for (const command of ["delete flash:vlan.dat", "delete flash:/vlan.dat", "delete vlan.dat"])
   test(`resetting a switch: ${erase}, ${command}, reload`, () => {
     const {b, s} = made();
     enter(s, erase);
