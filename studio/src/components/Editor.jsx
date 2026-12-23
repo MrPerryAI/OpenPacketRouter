@@ -10,6 +10,15 @@ import {MODELS, modelNames} from "../../../engine/src/models.js";
 import {portVlan} from "../vlanview.js";
 import {LINUX_BRIDGE} from "../constants.js";
 
+/** Undo and Redo: beside Select and Delete, or on a phone with the map's own buttons, so that the map stays on the first screen. */
+export function HistoryButtons() {
+  const S = useStore();
+  return <>
+    <button type="button" data-history="undo" disabled={!S.noteUndo.length && !S.past.length} title="Undo the last change (Ctrl+Z)" onClick={undoLast}>Undo</button>
+    <button type="button" data-history="redo" disabled={!S.noteRedo.length && !S.future.length} title="Redo (Ctrl+Y)" onClick={redoLast}>Redo</button>
+  </>;
+}
+
 export function Toolbar() {
   const S = useStore();
   const [addOpen, setAddOpen] = useState(false), addToggle = useRef(null);
@@ -68,8 +77,7 @@ export function Toolbar() {
     <div className="tool-group map-tools" role="group" aria-label="Map tools">
       {tool("select", "Select a device to edit it or a cable to see its details", "Select")}
       {tool("delete", "Choose a cable or a device to delete it", "Delete")}
-      <button type="button" data-history="undo" disabled={!S.noteUndo.length && !S.past.length} title="Undo the last change (Ctrl+Z)" onClick={undoLast}>Undo</button>
-      <button type="button" data-history="redo" disabled={!S.noteRedo.length && !S.future.length} title="Redo (Ctrl+Y)" onClick={redoLast}>Redo</button>
+      {!phone && <HistoryButtons />}
     </div>
     <div className="cable-tools"><CablePalette /></div>
     {!phone && notes}

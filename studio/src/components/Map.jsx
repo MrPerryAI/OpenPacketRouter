@@ -1,3 +1,5 @@
+import {usePhone} from "../phone.js";
+import {HistoryButtons} from "./Editor.jsx";
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {useStore, placeNote, placeDevice, select, clearSelection, moveNode, saveLayout, deleteLink, deleteConsole, toolClick, selectCable, clearCable, openConsole, openDeviceDefault, liveNetwork, portState, currentState, playbackInterval, shown, selectAnnotation, setViewCorner, selectWall} from "../store.js";
 import Annotations, {AnnotationCard} from "./Notes.jsx";
@@ -189,7 +191,7 @@ function PortEnd({S, g, end, side, labelScale, tag}) {
       <title>{`${end.node} ${end.iface}: ${fault || ls.admin ? label : n && n.kind !== "switch" && !cut ? "up" : label}`}</title></circle>
     {PORT_GLYPH[st] && <path className={`port-glyph ${st}`} d={PORT_GLYPH[st]} transform={`translate(${P.x + u.x * lightD},${P.y + u.y * lightD})`} />}   {/* a mark inside the light, so the state is not told by colour alone */}
     {tag && <g className="port-tag">
-      <line x1={tag.x0} y1={tag.y0} x2={tag.x} y2={tag.y} stroke="var(--map-tag-line)" />
+      <line className="port-lead" x1={tag.x0} y1={tag.y0} x2={tag.x} y2={tag.y} strokeWidth={labelScale * .7} />
       <g transform={`translate(${tag.x},${tag.y}) scale(${labelScale})`}>
         <rect x={-tag.width/2} y={-8} width={tag.width} height={16} rx={4} />
         <text y={4} textAnchor="middle">{tag.text}</text>
@@ -365,6 +367,7 @@ function RubberBand({S, mouse}) {
 }
 
 export default function NetMap() {
+  const phone = usePhone();
   const S = useStore(), svgRef = useRef(null), wrapRef = useRef(null), networkRef = useRef(null), controlsRef = useRef(null);
   const [mouse, setMouse] = useState(null);
   const [size, setSize] = useState({width: W, height: H, inset: 48});
@@ -394,6 +397,19 @@ export default function NetMap() {
     observer.observe(controls);
     return () => observer.disconnect();
   }, [ok]);
+
+  // On a laptop the map takes the height left between the tools and the playback bar, however many lines the bars above it wrap to.
+  useLayoutEffect(() => {
+    if (!ok) return;
+    const svg = svgRef.current, dock = document.querySelector(".play-dock");
+    const fill = () => svg.style.setProperty("--map-room",
+      `${Math.floor(innerHeight - svg.getBoundingClientRect().top - scrollY - dock.offsetHeight - 8)}px`);
+    fill();
+    const observer = new ResizeObserver(fill);
+    for (const el of [document.querySelector(".bar"), svg.closest(".stage"), dock]) if (el) observer.observe(el);
+    window.addEventListener("resize", fill);
+    return () => { observer.disconnect(); window.removeEventListener("resize", fill); };
+  }, [ok, S.mode]);
 
   const labelScale = Math.min(2.8, Math.max(1, 1 / tf.k));
   const G = useGeometry(S), loadKey = `${S.name}|${S.labValue}`;
@@ -518,6 +534,7 @@ export default function NetMap() {
       </g>
     </svg>
     <div className="map-controls" ref={controlsRef} role="group" aria-label="Map view">
+      {phone && <HistoryButtons />}
       <button id="zoomIn" title="Zoom in" aria-label="Zoom in" onClick={() => updateView(t => zoomAt(t, 1.25))}>+</button>
       <button id="zoomOut" title="Zoom out" aria-label="Zoom out" onClick={() => updateView(t => zoomAt(t, 1 / 1.25))}>−</button>
       <button id="fit" title="Fit the network to the view" onClick={() => { manualView.current = false; setTf(fitView(networkRef.current, size)); }}>Fit</button>

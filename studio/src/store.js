@@ -846,7 +846,8 @@ export function pasteDevice() {
     const was = n.name, host = n.hostname;
     n.name = rename.get(was);
     const taken = value => spec.nodes.some(other => other.hostname === value || other.name === value);
-    if (host && !/^(router|switch)$/i.test(host)) for (let suffix = 2; taken(n.hostname);) n.hostname = host + "-" + suffix++;
+    if (host === was) n.hostname = n.name;
+    else if (host && !/^(router|switch)$/i.test(host)) for (let suffix = 2; taken(n.hostname);) n.hostname = host + "-" + suffix++;
     // A restart boots the saved configuration, so that carries the copy's names too and none of the original's addresses.
     for (const own of [n, n.startupConfig?.node, n.configOld?.node]) {
       if (!own) continue;
@@ -864,7 +865,11 @@ export function pasteDevice() {
     for (const i of [0,1]) l[i] = l[i].replace(/^[^:]+/, old => rename.get(old));
     spec.links.push(l);
   }
-  if (!edit(spec, state.actions, true)) return false;
+  if (!edit(spec, state.actions, true)) {
+    // A switch without a model has a port only while a cable is in it, so settings for its ports cannot go on a copy.
+    if (state.errors.some(e => /no cable|physical port/.test(e))) showErrors([`${clipboard.nodes[0].name} cannot be copied: it has port settings that need its cables.`]);
+    return false;
+  }
   set({selected: name, selCable: null, selNote: null, tool: "select", placementFocus: {name}, ...reset()});
   return true;
 }
@@ -1675,6 +1680,7 @@ export function pasteCommands(event, clear, name = state.console, local = null) 
   const text = event.clipboardData.getData("text/plain");
   if (!/[\r\n]/.test(text)) return;
   event.preventDefault();
+  if (!local && state.sessions.get(name)?.cli.busy) return;   // as with typing: a running ping or traceroute takes no lines
   const {value, selectionStart, selectionEnd} = event.currentTarget;
   const lines = (value.slice(0, selectionStart) + text + value.slice(selectionEnd)).split(/\r\n?|\n/);
   if (lines.at(-1) === "") lines.pop();

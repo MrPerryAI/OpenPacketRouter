@@ -17,6 +17,8 @@ function picture() {
       el.style.setProperty(key,style.getPropertyValue(key));
     }
     el.removeAttribute("tabindex");
+    // The colours are on the element now; a program without the page's style sheet cannot read var(...).
+    for (const {name,value} of [...el.attributes]) if (name!=="style" && value.includes("var(")) el.removeAttribute(name);
   });
   drawing.querySelectorAll(".halo,.resize,.resize-hit").forEach(el => el.remove());
   svg.append(drawing);

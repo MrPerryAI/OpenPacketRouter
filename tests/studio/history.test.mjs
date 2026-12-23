@@ -87,3 +87,21 @@ test("New asks first when a change is not saved", () => {
   answerReplacement(false);
   assert.equal(getState().spec.nodes.length, 3);
 });
+
+test("a copy of a device whose hostname is its name is called by its new name", () => {
+  load({...start, nodes: [{...start.nodes[0], hostname: "R1"}, start.nodes[1]]}, [], "history");
+  select("R1");
+  assert.ok(copyDevice());
+  assert.ok(pasteDevice());
+  const {spec, selected} = getState();
+  assert.equal(spec.nodes.at(-1).hostname, selected);
+});
+
+test("a switch whose port settings need its cables is refused in plain words", () => {
+  load({version: 1, name: "plain", nodes: [{name: "SW1", kind: "switch", stormControl: {p1: {broadcast: {rate: "8kbit", burst: 400}}}}, start.nodes[1]], links: [["SW1:p1", "PC1:FastEthernet0"]]}, [], "plain");
+  select("SW1");
+  assert.ok(copyDevice());
+  assert.equal(pasteDevice(), false);
+  assert.deepEqual(getState().errors, ["SW1 cannot be copied: it has port settings that need its cables."]);
+  assert.equal(getState().spec.nodes.length, 2);
+});

@@ -15,12 +15,16 @@ import {Checks, CheckEditor} from "./components/Checks.jsx";
 /** Space, arrows and Home drive playback unless the keystroke belongs to a field, button, device or cable. Escape closes the console. */
 function useShortcuts() {
   useEffect(() => {
+    // Clicking a blank part of a window leaves the focus on the page itself, so remember where the last click was.
+    let clickedMap = true;
+    const down = e => { clickedMap = !!e.target.closest?.(".stage, .bar"); };
+    window.addEventListener("pointerdown", down, true);
     const on = e => {
       const S = getState();
       if (e.defaultPrevented) return;
       const editing = e.target.closest?.('input, select, textarea, [contenteditable]');
       // Delete, copy and paste act on the map only from the map and the bars round it: not from a device window, the console or a dialog.
-      const onMap = !editing && (e.target === document.body || !!e.target.closest?.(".stage, .bar"));
+      const onMap = !editing && !e.target.closest?.("dialog, [role=dialog]") && (e.target === document.body ? clickedMap : !!e.target.closest?.(".stage, .bar"));
       if (onMap && (e.key === "Delete" || e.key === "Backspace") && !S.selNote && (S.selected || S.selCable)) {
         e.preventDefault();
         if (S.selCable) (S.selCable.kind === "console" ? deleteConsole : deleteLink)(S.selCable.i);
@@ -46,7 +50,7 @@ function useShortcuts() {
       else if (e.key === "Home") toStart();
     };
     document.addEventListener("keydown", on);
-    return () => document.removeEventListener("keydown", on);
+    return () => { document.removeEventListener("keydown", on); window.removeEventListener("pointerdown", down, true); };
   }, []);
 }
 

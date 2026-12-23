@@ -96,8 +96,10 @@ try {
   await page.keyboard.press("Escape");
   await page.click('[data-annotate="note"]');
   check(await page.evaluate(()=>studio.S.tool==="note"),"wait for note location");
-  await page.click("#map",{position:{x:100,y:80}});
+  await page.click("#map",{position:{x:300,y:120}});
   check(await page.evaluate(()=>document.activeElement.tagName==="TEXTAREA"),"note ready for typing");
+  const noted = await page.evaluate(()=>{const n=studio.S.annotations.at(-1), at=new DOMPoint(n.x,n.y).matrixTransform(document.querySelector("#map .viewport").getScreenCTM()), m=document.querySelector("#map").getBoundingClientRect(); return [at.x-m.x, at.y-m.y]});
+  check(Math.abs(noted[0]-300)<2 && Math.abs(noted[1]-120)<2, "the note is where the map was clicked", JSON.stringify(noted));
   await page.evaluate(()=>{studio.load({version:1,nodes:[],links:[]},[],"test"); studio.addDevice("router")});
   await page.locator("#newBlank").focus();
   await page.keyboard.press("Control+c");
@@ -113,6 +115,10 @@ try {
   check(await page.evaluate(()=>studio.S.spec.nodes.length===2),"the Undo button");
   await page.click('[data-history="redo"]');
   await page.evaluate(()=>{const name=studio.S.spec.nodes[0].name; studio.select(name); studio.openDeviceWindow(name,"Physical")});
+  const pane = await page.locator(".dw-window").boundingBox();
+  await page.mouse.click(pane.x+pane.width/2, pane.y+pane.height-12);   // a blank part of the window: the focus stays on the page
+  await page.keyboard.press("Delete");
+  check(await page.evaluate(()=>studio.S.spec.nodes.length===1),"Delete after a click in a device window leaves the device");
   await page.locator(".dw-window button, [role=dialog] button").first().focus();
   await page.keyboard.press("Delete");
   check(await page.evaluate(()=>studio.S.spec.nodes.length===1),"Delete inside a device window leaves the device");
@@ -125,6 +131,37 @@ try {
   }, text);
   await paste(page.locator("#consoleInput"), "enable\r\nconf t\nunknowncommand\nend");
   check(/config.*unknowncommand[\s\S]*%[\s\S]*config.*end/.test(await page.textContent("#consoleOut")),"paste continues after an error");
+  await page.setViewportSize({width:1366,height:657});
+  await page.goto(BASE+"?lab=routed-lan-dns"); await page.waitForFunction(()=>document.body.dataset.ready);
+  await page.evaluate(()=>{studio.setMode("sim"); studio.advance(30); studio.goto(1)});
+  await page.locator(".sim-ev.current").first().evaluate(el=>el.scrollIntoView({block:"center"}));
+  await page.waitForTimeout(300);
+  const together = await page.evaluate(()=>[".sim-ev.current","#map .packet-token",".map-event"].map(sel=>{const el=document.querySelector(sel); if(!el) return sel+" missing"; const r=el.getBoundingClientRect(); return r.top>=0 && r.bottom<=innerHeight && r.height>0 ? "seen" : sel+" "+Math.round(r.top)+".."+Math.round(r.bottom)}));
+  check(together.every(x=>x==="seen"), "the moving packet and its row are on the screen together", JSON.stringify(together));
+  // the bars may wrap to more lines (a wide font, the autosave button after a change): the map gives up the height
+  await page.goto(BASE+"?lab=srwe-02-vlans"); await page.waitForFunction(()=>document.body.dataset.ready);
+  await page.addStyleTag({content:'*{font-family:"Liberation Sans","DejaVu Sans"!important;letter-spacing:.02em}'});
+  await page.evaluate(()=>studio.addDevice("host")); await page.waitForTimeout(300);
+  check(await page.evaluate(()=>[...document.querySelectorAll(".map-controls button")].every(b=>{const r=b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})),
+    "the zoom buttons stay clear of the playback bar when the bars above wrap");
+  // a text field keeps Delete and Ctrl+Z to itself
+  await page.goto(BASE+"?lab=net-02-fix-address-faults"); await page.waitForFunction(()=>document.body.dataset.ready);
+  await page.locator("#map .node").first().click();
+  const field = page.locator("input[data-f=name]"), was = await field.inputValue();
+  const devices = () => page.evaluate(()=>studio.S.spec.nodes.map(n=>n.name).join());
+  const all = await devices();
+  await field.click(); await page.keyboard.press("End"); await page.keyboard.type("x");
+  await page.keyboard.press("Home"); await page.keyboard.press("Delete");
+  check(await field.inputValue()===was.slice(1)+"x" && await devices()===all, "Delete in a text field edits the text");
+  await page.keyboard.press("Control+z");
+  check(await field.inputValue()===was+"x" && await devices()===all, "Ctrl+Z in a text field is text undo");
+  // undo while Realtime runs
+  await field.fill(was);
+  await page.goto(BASE+"?lab=net-02-fix-address-faults"); await page.waitForFunction(()=>document.body.dataset.ready);
+  await page.locator("#map .node").first().click();
+  await page.evaluate(()=>studio.setMode("realtime"));
+  await page.keyboard.press("Delete"); await page.keyboard.press("Control+z");
+  check(await devices()===all && await page.evaluate(()=>studio.S.mode==="realtime" && !studio.S.errors.length), "undo while Realtime runs", await devices());
   await page.setViewportSize({width:1440,height:950});
   await page.evaluate(()=>localStorage.clear());
   await page.goto(BASE); await page.waitForFunction(() => document.body.dataset.ready);
@@ -360,6 +397,7 @@ try {
     const cold = await page.evaluate(() => { const S = window.studio.S; return {t: S.clock.t, ran: S.sim.actions.length, scheduled: S.sim.scheduled, want: S.actions.length}; });
     check(cold.t === 0 && cold.ran === 0 && cold.scheduled === cold.want, `${lab}: opens at t = 0 with its ${cold.want} scripted action(s) scheduled, none run yet`, JSON.stringify(cold));
     await page.evaluate(() => window.studio.advance(window.studio.S.sim.scriptStart + 150));   // the lab comes up and its script runs on the live network
+    check(await page.evaluate(()=>studio.S.past.length === 0), lab+": running the network makes no undo step");
     check(await page.evaluate(()=>studio.S.sim.steps.every(st=>st.notes.every(n=>
       (n.node===st.from || n.node===st.to) && (st.kind!=="bpdu" || !/IPv4|IPv6|ARP|ping/.test(n.detail))))), lab+": each frame carries only its own two ends' work on it");
     const r = await page.evaluate(() => { const S = window.studio.S, names = new Set(S.spec.nodes.map(n => n.name));
@@ -1353,7 +1391,7 @@ try {
   }
   const tools = page.locator('#tools button:visible, .map-controls button');
   const toolSizes = await tools.evaluateAll(els => els.map(el => [el.textContent.trim(), el.offsetWidth, el.offsetHeight]));
-  check(toolSizes.length === 12 && toolSizes.every(([, w, h]) => w >= 24 && h >= 24), "the phone selection, cabling, and map controls all meet the 24 px target size", JSON.stringify(toolSizes));
+  check(toolSizes.length === 14 && toolSizes.every(([, w, h]) => w >= 24 && h >= 24), "the phone selection, cabling, and map controls all meet the 24 px target size", JSON.stringify(toolSizes));
   await tabTo(zoomIn);
   for (let i = 0; i < 4; i++) await page.keyboard.press("Enter");
   const zoomed = await viewOf();

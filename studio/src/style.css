@@ -967,6 +967,7 @@ html { scroll-padding-bottom: 7.5rem; }   /* a focused control is never hidden b
 
 #map.tool-note { cursor: crosshair; }
 #map.tool-note .network * { pointer-events: none; }
+.port-lead { stroke: var(--map-cable); }
 .node .name { font-size: 15px; }
 .node .sub { font-size: 12px; }
 .port-tag text { font-size: 12px; fill: var(--map-ink); }
@@ -980,7 +981,7 @@ html { scroll-padding-bottom: 7.5rem; }   /* a focused control is never hidden b
   .tools { margin: 3px 0; }
   .tools button, .tools select { padding-block: 2px; }
   .bar :empty:is(span) { display:none; }
-  #map { height: max(215px, 100vh - 265px); max-height: none; }
+  #map { height: max(215px, var(--map-room, 100vh - 265px)); max-height: none; }
   body[data-mode="sim"] #map { height: 48vh; max-height: none; }
   body[data-mode="sim"] .map-wrap { position: sticky; top: 0; z-index: 3; background: var(--opr-body); }
 }
