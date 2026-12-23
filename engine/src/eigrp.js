@@ -22,6 +22,8 @@
 // paths (variance) appear in the topology table and `describe()` but forwarding uses the best one.
 
 import {intToIp, ipToInt, maskOf, parseCidr, inSubnet} from "./addr.js";
+import {ifaceMtu} from "./gre.js";
+import {eigrpLength} from "./wire-routing.js";
 
 export const EIGRP_GROUP = "224.0.0.10", EIGRP_MAC = "01:00:5e:00:00:0a";
 export const EIGRP_DEFAULTS = {hello: 5, hold: 15, k: [1, 0, 1, 0, 0], variance: 1, maximumPaths: 4, rto: 2, maxTries: 16};
@@ -174,7 +176,7 @@ export class Eigrp {
       n.initSeen = e.initId; n.seqIn = e.seq - 1;
     }
     this._refreshHold(i, n);
-    if (e.ack) this._onAck(n, e.ack);
+    if (e.ack) this._onAck(i, n, e.ack);
     if (e.op === "ack") return;
     this._unicast(i, n.ip, {op: "ack", ack: e.seq});
     if (e.seq <= n.seqIn) return;                       // a retransmission we already handled
@@ -216,9 +218,22 @@ export class Eigrp {
   }
 
   // ----- reliable delivery -----
+  /** One update, query or reply, as as many packets as the interface's MTU needs. */
   _send(i, n, body) {
+    // eigrpd starts a new packet when an internal route of the largest size (29 bytes) might not fit
+    const room = ifaceMtu(this.node.ifaces[i.name]) - 20, sizeOf = e => eigrpLength({entries: [e]}) - 20;
+    const parts = [[]]; let length = 20;
+    for (const e of body.entries) {
+      if (parts.at(-1).length && length + Math.max(29, sizeOf(e)) > room) { parts.push([]); length = 20; }
+      parts.at(-1).push(e); length += sizeOf(e);
+    }
+    const {init, initId, answer, ...rest} = body;                      // only the first packet of a start-up update says it is one
+    parts.forEach((entries, k) => this._queue(i, n, {...(k ? rest : body), entries}));
+  }
+  /** Reliable transport sends one packet to a neighbor at a time: the next goes when the one before it is acknowledged. */
+  _queue(i, n, body) {
     const seq = ++n.sentSeq, pkt = {...body, seq}, o = {seq, pkt, tries: 0, tRto: null, at: 0};
-    n.out.push(o); this._tx(i, n, o);
+    n.out.push(o); if (n.out[0] === o) this._tx(i, n, o);
   }
   _tx(i, n, o) {
     if (n.dead) return;
@@ -227,12 +242,13 @@ export class Eigrp {
     this._unicast(i, n.ip, o.pkt);
     o.tRto = this._after(EIGRP_DEFAULTS.rto, () => this._tx(i, n, o));
   }
-  _onAck(n, seq) {
+  _onAck(i, n, seq) {
     const now = this.net.time;
     for (const o of [...n.out]) if (o.seq <= seq) {
       this._off(o.tRto); n.out.splice(n.out.indexOf(o), 1);
       if (o.tries === 1) { const ms = Math.max(1, Math.round((now - o.at) * 1000)); n.srtt = n.srtt ? Math.round(n.srtt * 7 / 8 + ms / 8) : ms; n.rto = Math.max(200, n.srtt * 6); }
     }
+    if (n.out.length && !n.out[0].tries) this._tx(i, n, n.out[0]);
   }
 
 

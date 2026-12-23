@@ -968,9 +968,9 @@ export function validateSpec(spec) {
       err(`${p}.ifaces.${x}`, `node "${n.name}": "${x}": a name with a dot is a VLAN subinterface, written parent.vid like eth0.10`);
     for (const k of Object.keys(n)) if (![...NODE_KEYS.common, ...NODE_KEYS[n.kind]].includes(k))
       warn(`${p}.${k}`, `node "${n.name}" (${n.kind}): unknown key "${k}" (ignored)`);
-    checkCableKeys(n, p, err, warn, n.kind === "switch"
-      ? new Set([...mp, ...(Array.isArray(spec.links) ? spec.links : []).flatMap(l => Array.isArray(l) ? l.slice(0, 2) : []).filter(e => typeof e === "string" && e.startsWith(n.name + ":")).map(e => e.slice(n.name.length + 1))])
-      : new Set(names.filter(x => !subifs.has(x)).concat(parents, mp)));
+    const cabled = (Array.isArray(spec.links) ? spec.links : []).flatMap(l => Array.isArray(l) ? l.slice(0, 2) : []).filter(e => typeof e === "string" && e.startsWith(n.name + ":")).map(e => e.slice(n.name.length + 1));
+    // a cabled port takes speed and duplex before it has an address (a configuration pasted into an empty router sets them first)
+    checkCableKeys(n, p, err, warn, n.kind === "switch" ? new Set([...mp, ...cabled]) : new Set(names.filter(x => !subifs.has(x)).concat(parents, mp, cabled)));
     {   // shutdown and descriptions: a list / map over the node's own interface names
       const known = pn => hasPort(pn) || names.includes(pn) || (n.kind === "switch" && (/^vlan\d+$/.test(pn) && isObj(n.ifaces) && pn in n.ifaces || (isObj(n.channels) && pn in n.channels)));
       if (n.shutdown !== undefined) {

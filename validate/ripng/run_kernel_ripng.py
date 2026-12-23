@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT / "validate" / "l3")); sys.path.insert(0, str(ROOT /
 import run_kernel_l3 as l3  # noqa: E402
 import run_kernel_ipv6 as v6  # noqa: E402
 
-SPECS = ["ripng-chain"]
+SPECS = ["ripng-chain", "ripng-big"]
 FRR = "/usr/lib/frr"
 DEFAULT_TIMERS = {"update": 30, "timeout": 180, "garbage": 120}
 SPLIT = {"simple": " ipv6 ripng split-horizon", "poisoned": " ipv6 ripng split-horizon poisoned-reverse", "off": " no ipv6 ripng split-horizon"}

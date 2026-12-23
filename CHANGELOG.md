@@ -7,6 +7,8 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- Fixed: large OSPF, EIGRP and RIPng updates are split into packets that fit the link instead of leaving as one oversized frame.
+- Fixed: pasting a configuration back into a device no longer adds access list, firewall or NAT entries a second time or prints errors, and a trunk keeps its native VLAN. `ip dhcp conflict logging` is accepted.
 - Fixed: OSPF, RIP, OSPFv3, RIPng and VRRP now run on a router's 802.1Q subinterfaces (router-on-a-stick), and every protocol follows the cable of the physical port.
 - Power switches. Turn any device off and on in Studio or with `power off` and `power on`. A router or switch starts again from its saved configuration, and Studio warns before unsaved changes are lost. A project opens with everything it held.
 - Password recovery: `break` while a device starts, the configuration register on routers, `flash:config.old` on switches, and the first-start setup question. New lab: [Recover a router whose passwords are lost](docs/labs/net-23-password-recovery.md).

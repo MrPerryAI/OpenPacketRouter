@@ -30,11 +30,12 @@
 //
 // Not modeled: virtual links,
 // demand circuits, non-broadcast and point-to-multipoint networks, LSA aging out of the database (only the
-// 30 minute refresh of our own LSAs), checksums (LSAs carry none), multi-packet LSUs.
+// 30 minute refresh of our own LSAs), checksums (LSAs carry none), fragments of a single LSA larger than the MTU.
 
 import {lsaLength, signOspf, verifyOspf} from "./ospf-auth.js";
 import {lsaHeader, copyHeader} from "./wire-routing.js";
 import {intToIp, ipToInt, parseCidr, inSubnet} from "./addr.js";
+import {ifaceMtu} from "./gre.js";
 
 export const OSPF_ALL_SPF = "224.0.0.5", OSPF_ALL_SPF_MAC = "01:00:5e:00:00:05";
 export const OSPF_ALL_DR = "224.0.0.6", OSPF_ALL_DR_MAC = "01:00:5e:00:00:06";
@@ -42,7 +43,6 @@ export const OSPF_DEFAULTS = {hello: 10, dead: 40, retransmit: 5, priority: 1, c
 const TYPES = ["broadcast", "point-to-point"];
 const MAX_AGE = 3600, MAX_AGE_DIFF = 900, MIN_LS_ARRIVAL = 1, MAXAGE_KEEP = 60, SPF_DELAY = 0.05, SPF_HOLD_INIT = 0.05, SPF_HOLD_MAX = 5, REFRESH = 1800, ABR_TASK_DELAY = 7, INITIAL_SEQ = 0x80000001;
 const ST = {Down: 0, Init: 1, "2-Way": 2, ExStart: 3, Exchange: 4, Loading: 5, Full: 6};
-const MAX_DD_HEADERS = 72;                   // (1500 MTU - 20 IP - 24 OSPF header - 8 DD fields) / 20 bytes per LSA header
 const key = (area, type, id, adv) => `${type === 5 ? "-" : area}|${type}|${id}|${adv}`;       // type 5 (AS external) is flooded in every area; the rest belong to one
 const AREA0 = "0.0.0.0", LS_INFINITY = 0xffffff;
 const normArea = a => { if (typeof a === "number" || /^\d+$/.test(String(a))) { const n = +a; return [n >>> 24, (n >> 16) & 255, (n >> 8) & 255, n & 255].join("."); } return String(a); };
@@ -226,6 +226,9 @@ export class Ospf {
   /** Where an OSPF packet to neighbor n goes: its own address on a broadcast network, 224.0.0.5 on point-to-point. */
   _to(i, n) { return i.type === "point-to-point" ? OSPF_ALL_SPF : n.ip; }
 
+  /** Bytes left for the body of one packet on interface i: its MTU less the IP and OSPF headers and, with MD5, the digest. */
+  _room(i) { return ifaceMtu(this.node.ifaces[i.name]) - 20 - 24 - (i.authType === "md5" ? 16 : 0); }
+
   // ----- receiving -----
   /** An OSPF packet addressed to this router (unicast, 224.0.0.5, or 224.0.0.6 when DR/BDR). */
   receive(ifname, p) {
@@ -367,7 +370,7 @@ export class Ospf {
     return h;
   }   // a received LSA carries its age; a database entry computes it
   _nextDD(i, n, ms) {
-    const chunk = n.summary.splice(0, MAX_DD_HEADERS - (i.authType === "md5" ? 1 : 0));
+    const chunk = n.summary.splice(0, Math.floor((this._room(i) - 8) / 20));
     n.lastDD = {flags: {i: false, m: n.summary.length > 0, ms}, seq: n.ddSeq, headers: chunk};
     this._emitDD(i, n);
     if (ms) this._armDD(i, n);
@@ -435,8 +438,17 @@ export class Ospf {
     }
     this._sendLsu(i, this._to(i, n), out);
   }
+  /** As many Link State Updates as the LSAs need, each filled as far as the MTU allows. */
   _sendLsu(i, dst, lsas) {
-    if (!lsas.length) return;
+    let part = [], size = 4;
+    for (const l of lsas) {
+      const len = lsaLength(l);
+      if (part.length && size + len > this._room(i)) { this._lsuPacket(i, dst, part); part = []; size = 4; }
+      part.push(l); size += len;
+    }
+    if (part.length) this._lsuPacket(i, dst, part);
+  }
+  _lsuPacket(i, dst, lsas) {
     this._send(i, dst, {type: "lsu", lsas: lsas.map(l => ({type: l.type, id: l.id, adv: l.adv, seq: l.seq, age: Math.min(MAX_AGE, this._age(l) + 1), body: l.body,
       ...(i.authType !== "null" ? {options: this._lsaOptions(l)} : {})}))},
       24 + 4 + lsas.reduce((s, l) => s + lsaLength(l), 0));
@@ -516,7 +528,9 @@ export class Ospf {
     if (!i.tAck) i.tAck = this._after(1, () => {
       i.tAck = null; const hs = i.acks; i.acks = [];
       if (!i.running || !hs.length) return;
-      this._send(i, i.type === "point-to-point" || i.state === "DR" || i.state === "Backup" ? OSPF_ALL_SPF : OSPF_ALL_DR, {type: "ack", headers: hs}, 24 + 20 * hs.length);
+      const dst = i.type === "point-to-point" || i.state === "DR" || i.state === "Backup" ? OSPF_ALL_SPF : OSPF_ALL_DR;
+      const max = Math.floor(this._room(i) / 20);
+      for (let k = 0; k < hs.length; k += max) { const part = hs.slice(k, k + max); this._send(i, dst, {type: "ack", headers: part}, 24 + 20 * part.length); }
     });
   }
   _onAck(i, n, a) {

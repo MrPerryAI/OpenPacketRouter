@@ -21,13 +21,22 @@ export function materialize(rules) {
 export function tidy(rules) {
   if (rules.every((r, i) => r.seq === (i + 1) * SEQ_STEP)) for (const r of rules) delete r.seq;
 }
+/** Is this entry in the list already, whatever its number? A real router then changes nothing and says nothing: "If you enter an entry
+ *  that matches an already existing entry (except for the sequence number), then no changes are made" (Cisco, IP access list sequence numbering). */
+export function listed(rules, rule) {
+  const text = ({seq, ...r}) => JSON.stringify(Object.entries(r).sort(([a], [b]) => a < b ? -1 : 1));
+  const want = text(rule);
+  return rules.some(r => text(r) === want);
+}
 /** Append like a line without a number: the next free multiple of 10 after the last entry. */
 export function append(rules, rule) {
+  if (listed(rules, rule)) return;
   const seqs = effectiveSeqs(rules);
   need(seqs && (seqs.length ? seqs[seqs.length - 1] : 0) + SEQ_STEP <= SEQ_MAX, "The sequence numbers of this list are used up: resequence it first");
   rules.push(rule);
 }
 export function insert(rules, seq, rule) {
+  if (listed(rules, rule)) return;
   materialize(rules);
   need(!rules.some(r => r.seq === seq), `Sequence number ${seq} is already used in this list`);
   let at = rules.findIndex(r => r.seq > seq); if (at < 0) at = rules.length;

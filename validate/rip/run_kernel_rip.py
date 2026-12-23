@@ -26,7 +26,7 @@ ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT / "validate" / "l3"))
 import run_kernel_l3 as l3  # noqa: E402
 
-SPECS = ["rip-chain", "rip-lan", "rip-nosplit"]
+SPECS = ["rip-chain", "rip-lan", "rip-nosplit", "rip-big"]
 FRR = "/usr/lib/frr"
 DEFAULT_TIMERS = {"update": 30, "timeout": 180, "garbage": 120}
 SPLIT = {"simple": " ip rip split-horizon", "poisoned": " ip rip split-horizon poisoned-reverse", "off": " no ip rip split-horizon"}

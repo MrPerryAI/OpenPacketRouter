@@ -49,3 +49,19 @@ export function reload(s, {save = false} = {}) {
   if (!s.prompt().startsWith("Proceed")) throw new Error(`reload did not ask to proceed: ${s.prompt()}`);
   return s.exec("").output;
 }
+
+// The CLI prints defaults away: an OSPF area written as 1 or "0.0.0.0", `preempt: true`, split horizon "simple" (the engine's default). A hand-written
+// spec may spell them out. Only spellings the engine reads identically are folded together (engine/src/ospf.js normArea, rip.js `splitHorizon ?? "simple"`);
+// cli/test/roundtrip-nested.test.js pins the forms that matter one by one.
+export function canon(node) {
+  const {flash, ...n} = structuredClone(node);  // Flash contents round-trip with the project, alongside the startup snapshot.
+  if (n.ospf?.networks) n.ospf.networks = n.ospf.networks.map(e => {
+    if (typeof e !== "object") return e;
+    const o = {...e}; if (o.area !== undefined) o.area = dotted(o.area); if (o.area === "0.0.0.0") delete o.area;
+    return Object.keys(o).length === 1 ? o.network : o;
+  });
+  if (n.ospf?.ranges) n.ospf.ranges = n.ospf.ranges.map(r => ({...r, area: dotted(r.area)}));   // `area 1` and `area 0.0.0.1` name the same area
+  for (const g of n.vrrp || []) if (g.preempt === true) delete g.preempt;
+  for (const k of ["rip", "ripng"]) if (n[k]?.splitHorizon === "simple") delete n[k].splitHorizon;
+  return n;
+}

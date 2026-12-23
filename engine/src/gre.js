@@ -23,6 +23,8 @@ export const isTunnelName = name => /^Tunnel\d+$/.test(name);
 export const greHeader = gre => 4 + (gre.key !== undefined ? 4 : 0);
 /** The largest packet the tunnel carries unfragmented: what is left of 1500 bytes after the new IPv4 and GRE headers, or the configured value. */
 export const tunnelMtu = cfg => cfg.mtu ?? 1500 - 20 - greHeader(cfg);
+/** The IP MTU of an interface: 1500 bytes, or what a tunnel carries. Routing protocols split their messages to fit it. */
+export const ifaceMtu = a => a?.tunnel ? tunnelMtu(a.tunnel.cfg) : 1500;
 /** The IPv4 total length of a packet. */
 export const ipLength = p => frameBytes({type: "ipv4", ip: p}) - 14;
 /** The packet a GRE or ESP packet carries (itself otherwise): what a front end follows hop by hop. ESP's is followed, never shown. */
