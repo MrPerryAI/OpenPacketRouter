@@ -2216,6 +2216,40 @@ try {
   check(ph && ph.kind === "host" && ph.name === "PH1" && ph.ifaces === undefined, "the + IP phone button adds a phone with no interfaces", JSON.stringify(ph));
   check(!(await page.$$eval('select[data-model="host"] option', o => o.map(x => x.value))).includes("IP-PHONE"), "the Host model menu does not list the phone (it has its own button)");
 
+  // Calls by keyboard: the focus follows the call, because the button that had it goes away. And a phone's address stays through a share link.
+  await page.goto(BASE + "?lab=net-19-ip-phones"); await page.waitForFunction(() => document.body.dataset.ready === "1");
+  const phoneConfig = {}; let phoneDevice;
+  for (const l of fs.readFileSync(path.join(root, "examples/net-19-ip-phones/answer.cfg"), "utf8").split("\n")) {
+    const m = l.match(/^! ===== (\S+)/);
+    if (m) phoneConfig[phoneDevice = m[1]] = []; else if (phoneDevice && l.trim() && !l.startsWith("!")) phoneConfig[phoneDevice].push(l.trim());
+  }
+  for (const [d, lines] of Object.entries(phoneConfig)) await page.evaluate(([d, lines]) => window.studio.configureDevice(d, lines), [d, lines]);
+  await page.evaluate(() => window.studio.advance(130));
+  const focused = () => page.evaluate(() => `${document.activeElement?.tagName} ${document.activeElement?.getAttribute("aria-label") || document.activeElement?.textContent}`);
+  const dialOn = async name => { await page.evaluate(n => window.studio.openDeviceWindow(n, "Phone"), name); return page.getByRole("dialog", {name: `${name} device window`}); };
+  const ph1 = await dialOn("PH1");
+  await ph1.getByLabel("Number to call").fill("1002"); await page.keyboard.press("Enter");
+  await page.evaluate(() => window.studio.advance(1));
+  check(await focused() === "BUTTON Hang up", "after Enter on a number the focus is on Hang up", await focused());
+  const ph2 = await dialOn("PH2");
+  await ph2.getByRole("button", {name: "Answer"}).focus(); await page.keyboard.press("Enter");
+  await page.evaluate(() => window.studio.advance(2));
+  check(await focused() === "BUTTON Hang up", "after Enter on Answer the focus is on Hang up", await focused());
+  await page.keyboard.press("Enter");
+  await page.evaluate(() => window.studio.advance(2));
+  check(await focused() === "INPUT Number to call", "after Enter on Hang up the focus is on the number", await focused());
+  for (const n of ["PH1", "PH2"]) await page.evaluate(n => window.studio.closeDeviceWindow(n), n);
+  await page.click('[data-add="phone"]'); await page.click("#map", {position: {x: 80, y: 220}});
+  const phoneAddresses = () => page.evaluate(() => window.studio.S.spec.nodes.filter(n => n.model === "IP-PHONE").map(n => [n.name, n.mac, window.studio.S.an.devices[n.name].phone.mac]));
+  const beforeShare = await phoneAddresses();
+  await page.evaluate(async () => window.studio.loadShareHash(await window.studio.shareHash()));
+  check(beforeShare.length === 3 && beforeShare.every(([, stored, live]) => stored === live) && JSON.stringify(await phoneAddresses()) === JSON.stringify(beforeShare),
+    "a phone added to a running network has the same address after a share link", JSON.stringify(beforeShare));
+  const releasedPhones = JSON.parse(fs.readFileSync(path.join(root, "engine/test/fixtures/phones-0.9.0-beta.json"), "utf8"));
+  await page.evaluate(spec => window.studio.load(spec), releasedPhones.project.spec);
+  check(JSON.stringify((await phoneAddresses()).map(([, stored]) => stored)) === JSON.stringify([releasedPhones.macs.PH1[0], releasedPhones.macs.PH2[0]]) &&
+    await page.evaluate(() => /"mac": "02:00:00:00:00:1d"/.test(window.studio.specJson())), "a 0.9.0-beta project opens with its phones' old addresses, and they are saved", JSON.stringify(await phoneAddresses()));
+
   // Layout for laptops and phones (WP7): the controls stay on screen, nothing overflows the page, touch targets are big enough.
   for (const [w, h] of [[1280, 720], [1366, 768]]) {
     const lp = page; await lp.setViewportSize({width: w, height: h});

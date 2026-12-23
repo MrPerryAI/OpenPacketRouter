@@ -4,6 +4,7 @@
 import {autoPort, mediaOf, mediaProblem} from "./cables.js";
 import {nodeModelPorts, MODELS} from "../../engine/src/models.js";
 import {POWERED} from "../../engine/src/poe.js";
+import {newPhoneMac} from "../../engine/src/phonemac.js";
 import {resolveHomePort, isHomeRouter, homeRouterParts} from "./homeRouter.js";
 
 const clone = x => JSON.parse(JSON.stringify(x));
@@ -60,6 +61,7 @@ export function addNode(spec, kind, name, model) {
   if (model === "AP") n.wlan = {ssid: name, channel: 6, security: "open"};   // a new access point broadcasts straight away; set a passphrase in its Wireless settings
   if (model === "WPC" || model === "WLAPTOP") n.wifi = {};
   if (POWERED[model]) n.powerAdapter = false;   // as bought: a phone or access point runs on power from the cable until it is given its own supply
+  if (model === "IP-PHONE") n.mac = newPhoneMac(name, s.nodes);
   s.nodes.push(n); return s;
 }
 

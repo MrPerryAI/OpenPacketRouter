@@ -87,3 +87,10 @@ test("a practice check tries a call on a copy of the network", () => {
   assert.equal(blocked.status, "done", "voice goes straight between phones, not through the router");
   assert.match(checkProblem({...check, to: "R1"}, b.spec()), /R1 is not an IP phone/);
 });
+
+test("the CLI keeps each phone's address in the spec it saves", () => {
+  const b = engineBackend(spec());
+  const stored = b.spec().nodes.filter(n => n.model === "IP-PHONE").map(n => n.mac);
+  assert.deepEqual(stored, ["PH1", "PH2"].map(n => b.network().node(n).ifaces.FastEthernet0.mac));
+  assert.deepEqual(b.exportSpec().nodes.filter(n => n.model === "IP-PHONE").map(n => n.mac), stored);
+});

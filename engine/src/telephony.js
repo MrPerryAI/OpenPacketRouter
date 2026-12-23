@@ -36,6 +36,9 @@ export function checkTelephony(n, p, err) {
   if (t.autoReg !== undefined && typeof t.autoReg !== "boolean") say(`${at}.autoReg`, "autoReg is true or false");
   if (t.lines !== undefined && !(isObj(t.lines) && Object.entries(t.lines).every(([k, v]) => whole(+k, 1, MAX_LINES) && (v === "" || lineNumber(v)))))
     say(`${at}.lines`, "lines maps a line tag to a number of up to 16 digits");
+  const numbers = isObj(t.lines) ? Object.values(t.lines).filter(v => v !== "") : [];
+  const twice = numbers.find((v, i) => numbers.indexOf(v) !== i);
+  if (twice !== undefined) say(`${at}.lines`, `number ${twice} is already on another ephone-dn`);
   if (t.phones !== undefined && !(isObj(t.phones) && Object.entries(t.phones).every(([k, v]) => whole(+k, 1, MAX_PHONES) && isObj(v) &&
       (v.mac === undefined || /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(v.mac)) && (v.buttons === undefined || (isObj(v.buttons) && Object.entries(v.buttons).every(([b, tag]) => b === "1" && whole(tag, 1, MAX_LINES)))))))
     say(`${at}.phones`, "phones maps an ephone tag to {mac, buttons: {\"1\": line tag}}");
@@ -123,6 +126,10 @@ export class CallManager {
   }
   dial(from, number) {
     const refuse = reason => { this.node.log("telephony", `${from.number} dials ${number}: ${reason}`); this.send(from, {type: "released", reason}); };
+    if (from.call?.state === "ringing" && from.call.to === from) {   // it dialled before the ring reached it
+      refuse("Busy");
+      return this.send(from, {type: "ring", call: from.call.id, number: from.call.from.number});
+    }
     if (from.call || !from.number) return;
     if (!Object.values(this.cfg.lines || {}).includes(number)) return refuse("Wrong number: no line has it");
     const to = [...this.phones.values()].find(p => p.number === number);

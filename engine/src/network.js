@@ -62,6 +62,7 @@ import {TACACS_PORT, tacacsListener} from "./tacacs.js";
 import {Wireless} from "./wireless.js";
 import {phoneClass, PHONE_MODEL} from "./phone.js";
 import {CallManager} from "./telephony.js";
+import {storedPhoneMacs} from "./phonemac.js";
 import {Power} from "./poe.js";
 import {Medium, isHalf, duplexOf} from "./duplex.js";
 
@@ -821,7 +822,10 @@ export class Network {
   }
   /** this.consoles: [{from, to}], the spec's console cables (they carry no frames) */
   _mac(bssBlock) {
-    if (!bssBlock) return macFor(++this.macN);
+    if (!bssBlock) {
+      const mac = macFor(++this.macN);
+      return this.reserved?.has(mac) && !this.buildingPhone ? this._mac() : mac;   // a stored phone address is nobody else's
+    }
     let base = this.macN + 1;
     if ((base & 255) > 239) base += 256 - (base & 255);
     this.macN = base + 16;
@@ -1000,7 +1004,7 @@ export class Network {
     next.bootTime = this.time;
     for (const unit of [next.stp, next.guard, next.dtp, next.cdp, next.ospf, next.bgp, next.eigrp, next.rip, next.ripng, next.vrrp, next.hsrp, next.lldp, ...(next.channels?.values() || []), ...l3Units(next)])
       if (unit) unit.net = this;
-    for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent)
+    for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent && !next.storedMac)
       iface.mac = (old.ifaces[iface.name]?.bssBlock === iface.bssBlock && (old.ifaces[iface.name]?.ownMac || old.ifaces[iface.name]?.mac)) || this._mac(iface.bssBlock);
     for (const iface of Object.values(next.ifaces)) if (iface.parent) iface.mac = next.ifaces[iface.parent].mac;
     for (const ch of next.channels?.values() || []) ch.adoptMac();
@@ -1053,10 +1057,11 @@ export class Network {
     const net = new Network();
     net.spec = spec;
     net.autoDhcp = autoDhcp;   // interfaces in DHCP mode start their client by themselves when the network starts and when carrier returns (dhcp.js)
+    net.reserved = storedPhoneMacs(spec.nodes);
     for (const n of spec.nodes) {
       const opts = {bandwidth: n.bandwidth, ifaces: n.ifaces, ipRouting: n.ipRouting, channels: n.channels, gw: n.gw, routes: n.routes || [], services: n.services || {}, ospf: n.ospf, rip: n.rip, bgp: n.bgp, eigrp: n.eigrp, ripng: n.ripng, ospf6: n.ospf6, acl: n.acl, acl6: n.acl6, nat: n.nat, firewall: n.firewall ?? (n.model === "FW" ? {} : null), vrrp: n.vrrp, hsrp: n.hsrp, ifaces6: n.ifaces6, linkLocal6: n.linkLocal6, routes6: n.routes6 || [], gw6: n.gw6, ra: n.ra, slaac: n.slaac, dhcp6: n.dhcp6, dad: n.dad, lldp: n.lldp, forwardLldp: n.forwardLldp, dot1x: n.dot1x && {...n.dot1x, names: {...n.vlanNames, ...Object.fromEntries(Object.entries(n.vlanDb || {}).flatMap(([id, v]) => v.name ? [[id, v.name]] : []))}}, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, vlanDb: n.vlanDb, defaultMode: defaultSwitchportMode(n), cdp: cdpOpts(n), agingTime: n.agingTime, portSecurity: n.portSecurity, errdisable: n.errdisable, stormControl: n.stormControl, dhcpSnooping: n.dhcpSnooping, media: n.media, encapsulation: n.encapsulation, clockRate: n.clockRate, bandwidth: n.bandwidth, nameServer: n.nameServer,
         ports: nodeModelPorts(n).map(x => ({name: x.name, media: mediaOf(n, x.name), bssBlock: n.model === "LAP" && x.media === "wireless"}))};
-      const device = ({switch: () => net.addSwitch(n.name, opts), router: () => net.addRouter(n.name, opts), hub: () => net.addHub(n.name, opts), host: () => n.model === PHONE_MODEL ? net.addPhone(n.name, {...opts, hostname: n.hostname ?? n.name, cdp: n.cdp}) : net.addHost(n.name, opts), server: () => net.addServer(n.name, opts)})[n.kind]();
+      const device = ({switch: () => net.addSwitch(n.name, opts), router: () => net.addRouter(n.name, opts), hub: () => net.addHub(n.name, opts), host: () => n.model === PHONE_MODEL ? net.addPhone(n.name, {...opts, mac: n.mac, hostname: n.hostname ?? n.name, cdp: n.cdp}) : net.addHost(n.name, opts), server: () => net.addServer(n.name, opts)})[n.kind]();
       attachManagement(device.l3 || device, n.management, n.acl);
       if (n.telephony) device.telephony = new CallManager(device, n.telephony);   // telephony.js
       if (n.supplicant) device.supplicant = new Supplicant(device, n.supplicant);

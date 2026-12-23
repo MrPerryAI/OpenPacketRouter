@@ -14,7 +14,7 @@
 // helper addresses <-> services.dhcpRelay, DNS / DHCP pools / TCP echo <-> services.*.
 
 import {dtp, addr6, spec as specMod, models, management as wire, dhcp as dhcpMod, logbus as logMod, cdp as cdpMod, pdu as pduMod, files, tftp, apps, deviceClock, ftp, duplex as duplexMod, socketsMod} from "../engine-modules.js";
-const {validateSpec, loadSpec, ACTIONS, applySpec} = specMod;   // (applySpec: engine/src/live.js, re-exported by spec.js so a bundler needs no extra module)
+const {validateSpec, loadSpec, ACTIONS, applySpec, pinPhoneMacs} = specMod;   // (applySpec: engine/src/live.js, re-exported by spec.js so a bundler needs no extra module)
 const {parseCidr6, intToIp6, ip6ToInt, inSubnet6} = addr6;
 import {createSession} from "../session.js";
 import {runningConfig} from "../render.js";
@@ -799,6 +799,7 @@ export function engineBackend(init, opts = {}) {
   const hosted = typeof init === "object" && typeof init.spec === "function";
   const o = hosted ? init : opts;
   let mine = hosted ? null : withFactoryDefaults(clone(init));
+  if (mine && validateSpec(mine).ok) mine = pinPhoneMacs(mine);   // so that the saved file keeps each phone's address
   let myCut = new Set();
   // The last model applied per device, with the spec it produced: settings the spec can't hold yet (a DHCP pool
   // still without its range, an interface with no address) stay visible until the spec is changed from elsewhere.

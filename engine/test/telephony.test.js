@@ -1,9 +1,9 @@
 // Call manager on a router, phones that register, and calls between them (engine/src/telephony.js, phonecall.js).
 import test from "node:test";
 import assert from "node:assert/strict";
-import {Network, validateSpec, ACTIONS, applySpec} from "../src/index.js";
+import {Network, validateSpec, ACTIONS, applySpec, newPhoneMac} from "../src/index.js";
 
-const phoneMac = name => Network.fromSpec({version: 1, nodes: [{name, kind: "host", model: "IP-PHONE"}], links: []}).node(name).ifaces.FastEthernet0.mac;
+const phoneMac = name => newPhoneMac(name);
 const clone = o => JSON.parse(JSON.stringify(o));
 
 function lab({option150 = "10.0.20.1", macs = ["PH1", "PH2"], acl, voice = 20} = {}) {
@@ -15,9 +15,9 @@ function lab({option150 = "10.0.20.1", macs = ["PH1", "PH2"], acl, voice = 20} =
       {name: "R1", kind: "router", ifaces: {"eth0.20": "10.0.20.1/24"}, ...(acl ? {acl} : {}), services: {dhcp: pool},
         telephony: {maxEphones: 4, maxDn: 8, sourceAddress: "10.0.20.1", lines: {1: "1001", 2: "1002", 3: "1003"},
           phones: Object.fromEntries(macs.map((n, i) => [i + 1, {mac: phoneMac(n), buttons: {1: i + 1}}]))}},
-      {name: "PH1", kind: "host", model: "IP-PHONE"},
-      {name: "PH2", kind: "host", model: "IP-PHONE"},
-      {name: "PH3", kind: "host", model: "IP-PHONE"},
+      {name: "PH1", kind: "host", model: "IP-PHONE", mac: phoneMac("PH1")},
+      {name: "PH2", kind: "host", model: "IP-PHONE", mac: phoneMac("PH2")},
+      {name: "PH3", kind: "host", model: "IP-PHONE", mac: phoneMac("PH3")},
     ],
     links: [["PH1:FastEthernet0", "SW1:p1"], ["PH2:FastEthernet0", "SW1:p2"], ["PH3:FastEthernet0", "SW1:p3"], ["R1:eth0", "SW1:up"]],
   };
@@ -279,4 +279,22 @@ test("a hub between phone and switch, a mirrored port and fiber uplinks carry ca
 test("a saved copy of the network registers the same phones with the same numbers", () => {
   const first = start(lab()), again = start(clone(lab()));
   for (const n of ["PH1", "PH2", "PH3"]) assert.equal(status(again, n).number, status(first, n).number);
+});
+
+test("a phone that dials while it is being rung is told the line is busy, and then sees the call", () => {
+  for (const second of ["1001", "1003"]) {
+    const net = start(lab());
+    for (const [src, number] of [["PH1", "1002"], ["PH2", second]]) ACTIONS.phone.run(net, {do: "phone", src, op: "call", number});
+    after(net, 3);
+    assert.equal(status(net, "PH2").call?.state, "ringing", `PH2 dialled ${second}`);
+    assert.equal(status(net, "PH2").call.number, "1001");
+    assert.equal(status(net, "PH1").call?.state, "calling");
+    after(net, 40);
+    for (const n of ["PH1", "PH2", "PH3"]) assert.equal(status(net, n).call, null, `${n} with ${second}`);
+  }
+});
+
+test("two ephone-dns cannot have the same number", () => {
+  const s = lab(); s.nodes[1].telephony.lines = {1: "1001", 2: "1001", 3: ""};
+  assert.match(validateSpec(s).errors.map(e => e.message).join("; "), /1001.*already/);
 });

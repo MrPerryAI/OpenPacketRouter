@@ -4,6 +4,7 @@ import {factoryNode} from "../../engine/src/management.js";
 // frames, edit the topology, drive the console. State field names match the old `S` so tests can read window.studio.S.
 import {useSyncExternalStore} from "react";
 import {validateSpec, validateActions} from "../../engine/src/spec.js";
+import {pinPhoneMacs} from "../../engine/src/pinphones.js";
 import {parseData, parseYaml, dumpYaml} from "../../engine/src/yaml.js";
 import {createSession} from "../../cli/src/index.js";
 import {wrapText} from "../../cli/src/pager.js";
@@ -152,6 +153,7 @@ export function load(spec, actions = [], name = "", options = {}) {
   if (v.ok) for (const e of validateActions(actions, spec).errors) errs.push(actionsProblem(e));
   showErrors(errs.concat(v.warnings.map(w => `Warning: ${networkProblem(w)}`)));
   if (!v.ok) return false;
+  spec = pinPhoneMacs(spec);   // a project saved before phones kept their address gets the one it had
   stop();
   loading = true;
   loadRevision++;
@@ -654,6 +656,7 @@ export function moveNode(name, p, save = true) {
 export function edit(spec, actions = state.actions, keepSessions = false, cut) {
   const v = validateSpec(spec);
   if (!v.ok) { showErrors(v.errors.map(networkProblem)); return false; }
+  spec = pinPhoneMacs(spec, state.spec);
   const kept = actions.filter(a => validateActions([a], spec).ok), dropped = actions.length - kept.length;
   showErrors(v.warnings.map(w => `Warning: ${networkProblem(w)}`).concat(dropped ? [`${dropped} action(s) no longer fit this network and were removed`] : []));
   let pos = {}; for (const n of spec.nodes) pos[n.name] = state.pos[n.name] || freeSpot();

@@ -69,9 +69,9 @@ You should see: Both phones are registered, each with its number.
 
 ```text
 Call manager at 10.19.20.1 port 2000
-ephone 1  0250.fefa.6a9c  registered
+ephone 1  0200.0000.001e  registered
   Line: 1001  Name: PH1  Address: 10.19.20.2  Call: idle
-ephone 2  0250.01fa.6f55  registered
+ephone 2  0200.0000.0020  registered
   Line: 1002  Name: PH2  Address: 10.19.20.3  Call: idle
 ```
 
@@ -85,7 +85,7 @@ You should see: The reception phone knows its number.
 ```text
 IP phone (teaching model)
   State: ready
-  MAC address: 0250.fefa.6a9c
+  MAC address: 0200.0000.001e
   Call manager: 10.19.20.1
   Registered as 1001
   Voice VLAN: 20 (learned from CDP, frames tagged)
@@ -137,7 +137,7 @@ You should see: PH2 reports how the voice arrived: nothing lost, with its delay 
 ```text
 IP phone (teaching model)
   State: ready
-  MAC address: 0250.01fa.6f55
+  MAC address: 0200.0000.0020
   Call manager: 10.19.20.1
   Registered as 1002
   Voice VLAN: 20 (learned from CDP, frames tagged)
@@ -167,5 +167,5 @@ You should see: The PC behind the phone reaches its own gateway.
 ## Go further
 
 - Start a call, then run `no telephony-service` on R1. Can the two people still hear each other? Can a new call be made?
-- Set the voice VLAN on Fa0/2 to 10. What does PH2 show, and why?
+- Set the voice VLAN on Fa0/2 to 30, wait a minute, and run `show phone` on PH2. Which VLAN is it in, and why does it have no address? Then set it back to 20.
 - Block TCP port 2000 with an access list on Gi0/0.20 and watch what the phones report.

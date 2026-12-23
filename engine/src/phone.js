@@ -18,18 +18,12 @@ import {BROADCAST_MAC} from "./addr.js";
 import {eapol, PAE_MAC} from "./dot1x.js";
 import {startDhcpClients, dhcpLinkChange} from "./dhcp.js";
 import {PhoneCalls} from "./phonecall.js";
+import {nextMac} from "./phonemac.js";
 import {CS3, EF} from "./telephony.js";
 
 export const PHONE_MODEL = "IP-PHONE";
 export const PHONE_GRACE = 5;   // seconds without a voice VLAN in CDP before the phone asks for an address untagged
 const LINK_LOCAL = new Set(["cdp", "lldp", "dtp", "bpdu", "lacpdu"]);
-
-/** A phone's MAC address comes from its name, so that it is the same after the project is edited and reopened: the call manager names phones by it. */
-export function phoneMac(name, port = 0) {
-  let h = 0x811c9dc5;
-  for (const ch of name) h = Math.imul(h ^ ch.codePointAt(0), 0x01000193) >>> 0;
-  return [2, 0x50 + port, h >>> 24, h >>> 16 & 255, h >>> 8 & 255, h & 255].map(x => x.toString(16).padStart(2, "0")).join(":");
-}
 
 class PhoneCdp extends Cdp {
   _ports() { const p = this.node.uplink; return this.node.ifaces[p]?.link ? [p] : []; }
@@ -41,10 +35,16 @@ class PhoneCdp extends Cdp {
 export function phoneClass(IpNode) {
   return class Phone extends IpNode {
     constructor(net, name, opts = {}) {
+      net.buildingPhone = true;          // its own two addresses are counted even where a stored one is the same
       super(net, name, "host", {...opts, ifaces: {}, cdp: null});
+      net.buildingPhone = false;
       const ports = (opts.ports || []).map(p => p.name);
       this.isPhone = true; this.uplink = ports[0]; this.pcPort = ports[1];
-      ports.forEach((port, k) => { this.ifaces[port].mac = phoneMac(name, k); });
+      if (opts.mac) {                    // the address kept in the project (phonemac.js)
+        const mac = opts.mac.toLowerCase();
+        ports.forEach((port, k) => { this.ifaces[port].mac = k ? nextMac(mac) : mac; });
+        this.storedMac = true;
+      }
       this.calls = new PhoneCalls(this);
       this.voice = null;          // the voice VLAN learned from CDP, or null (untagged)
       this.seenSwitch = false;    // has a switch's CDP frame been heard

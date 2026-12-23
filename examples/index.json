@@ -1395,7 +1395,7 @@
   {
    "id": "voice-vlan",
    "name": "Voice VLAN: an IP phone with a PC behind it",
-   "about": "One switch port, two VLANs: the PC behind the phone is untagged in the data VLAN, the phone learns its voice VLAN from the switch's CDP and sits tagged in it. A router gives both an address by DHCP. Teaching model: the phone registers no calls.",
+   "about": "One switch port, two VLANs: the PC behind the phone is untagged in the data VLAN, the phone learns its voice VLAN from the switch's CDP and sits tagged in it. A router gives both an address by DHCP. Teaching model. This lab has no call manager, so no calls are made.",
    "spec": "voice-vlan/spec.json",
    "actions": "voice-vlan/actions.json",
    "readme": "voice-vlan/README.md",

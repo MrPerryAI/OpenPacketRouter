@@ -1,7 +1,7 @@
 {
  "version": 1,
  "name": "Voice VLAN: an IP phone with a PC behind it",
- "about": "One switch port serves two VLANs: the PC behind the phone is untagged in the data VLAN (10), the phone is tagged in the voice VLAN (20). The switch tells the phone its voice VLAN in CDP; the router hands out addresses on both VLANs. Teaching model (the IP phone and CDP have no Linux equivalent); the phone registers no calls and models the network side only.",
+ "about": "One switch port serves two VLANs: the PC behind the phone is untagged in the data VLAN (10), the phone is tagged in the voice VLAN (20). The switch tells the phone its voice VLAN in CDP; the router hands out addresses on both VLANs. Teaching model (the IP phone and CDP have no Linux equivalent); this lab has no call manager, so no calls are made.",
  "nodes": [
   {"name": "SW1", "kind": "switch", "cdp": true, "vlanDb": {"10": {"name": "data"}, "20": {"name": "voice"}},
    "vlans": {"p1": {"access": 10, "voice": 20}, "p2": {"trunk": [10, 20], "native": 1}}},

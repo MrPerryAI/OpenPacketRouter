@@ -9,6 +9,7 @@
 // guessing: a device's kind changed, a device renamed while cables changed, devices reordered.
 // `Network.reload` (network.js) is the same swap for a device restarting from its startup configuration, with carrier loss around it.
 
+import {storedPhoneMacs} from "./phonemac.js";
 import {withFactoryDefaults, attachManagement} from "./management.js";
 import {setDeviceClock} from "./device-clock.js";
 import {startDhcpClients} from "./dhcp.js";
@@ -357,6 +358,7 @@ function preserveFlows(old, next, key) {
 
 export function applySpec(net, spec, {cut = new Set()} = {}) {
   spec = withFactoryDefaults(spec);
+  net.reserved = storedPhoneMacs(spec.nodes);
   if (!net.spec) return {ok: false, reason: "the devices or cables changed"};
   const shape = reshape(net, spec, {cut});
   if (!shape.ok) return shape;
@@ -465,7 +467,7 @@ export function swap(net, template, name, spec, {fresh = false} = {}) {
 
   next.net = net; next.bootTime = old.bootTime;
   for (const unit of [next.stp, next.guard, next.dtp, next.cdp, next.ospf, next.bgp, next.eigrp, next.rip, next.ripng, next.vrrp, next.hsrp, next.lldp, ...(next.channels?.values() || []), ...l3Units(next)]) if (unit) unit.net = net;
-  for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent) iface.mac = (old.ifaces[iface.name]?.bssBlock === iface.bssBlock && (old.ifaces[iface.name]?.ownMac || old.ifaces[iface.name]?.mac)) || net._mac(iface.bssBlock);
+  for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent && !next.storedMac) iface.mac = (old.ifaces[iface.name]?.bssBlock === iface.bssBlock && (old.ifaces[iface.name]?.ownMac || old.ifaces[iface.name]?.mac)) || net._mac(iface.bssBlock);
   for (const iface of Object.values(next.ifaces)) if (iface.parent) iface.mac = next.ifaces[iface.parent].mac;
   for (const ch of next.channels?.values() || []) ch.adoptMac();
   if (next.stp && !config.stp.mac) next.stp.mac = old.stp && !net.spec.nodes[index].stp?.mac ? old.stp.mac : net._mac();

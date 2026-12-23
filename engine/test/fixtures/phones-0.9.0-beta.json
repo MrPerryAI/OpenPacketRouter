@@ -1,0 +1,180 @@
+{
+ "madeBy": "v0.9.0-beta",
+ "macs": {
+  "PH1": [
+   "02:00:00:00:00:1d",
+   "02:00:00:00:00:1e"
+  ],
+  "PH2": [
+   "02:00:00:00:00:1f",
+   "02:00:00:00:00:20"
+  ]
+ },
+ "project": {
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+   "version": 1,
+   "name": "Phones from 0.9.0-beta",
+   "nodes": [
+    {
+     "name": "SW1",
+     "kind": "switch",
+     "model": "S24",
+     "cdp": true,
+     "vlanDb": {
+      "20": {}
+     },
+     "vlans": {
+      "FastEthernet0/1": {
+       "access": 1,
+       "voice": 20
+      },
+      "FastEthernet0/2": {
+       "access": 1,
+       "voice": 20
+      },
+      "FastEthernet0/24": {
+       "access": 20
+      }
+     },
+     "portSecurity": {
+      "FastEthernet0/1": {
+       "max": 2,
+       "violation": "shutdown",
+       "sticky": true,
+       "stickyAddresses": [
+        "02:00:00:00:00:1d"
+       ]
+      },
+      "FastEthernet0/2": {
+       "max": 2,
+       "violation": "shutdown",
+       "sticky": true,
+       "stickyAddresses": [
+        "02:00:00:00:00:1f"
+       ]
+      }
+     },
+     "startupConfig": {
+      "node": {
+       "name": "SW1",
+       "kind": "switch",
+       "model": "S24",
+       "cdp": true,
+       "vlanDb": {
+        "20": {}
+       },
+       "vlans": {
+        "FastEthernet0/1": {
+         "access": 1,
+         "voice": 20
+        },
+        "FastEthernet0/2": {
+         "access": 1,
+         "voice": 20
+        },
+        "FastEthernet0/24": {
+         "access": 20
+        }
+       },
+       "portSecurity": {
+        "FastEthernet0/1": {
+         "max": 2,
+         "violation": "shutdown",
+         "sticky": true,
+         "stickyAddresses": [
+          "02:00:00:00:00:1d"
+         ]
+        },
+        "FastEthernet0/2": {
+         "max": 2,
+         "violation": "shutdown",
+         "sticky": true,
+         "stickyAddresses": [
+          "02:00:00:00:00:1f"
+         ]
+        }
+       }
+      }
+     }
+    },
+    {
+     "name": "R1",
+     "kind": "router",
+     "ifaces": {
+      "eth0": "10.0.20.1/24"
+     },
+     "services": {
+      "dhcp": {
+       "range": [
+        "10.0.20.100",
+        "10.0.20.110"
+       ],
+       "router": "10.0.20.1"
+      }
+     }
+    },
+    {
+     "name": "PC1",
+     "kind": "host",
+     "model": "PC",
+     "ifaces": {
+      "FastEthernet0": "10.0.1.11/24"
+     }
+    },
+    {
+     "name": "PH1",
+     "kind": "host",
+     "model": "IP-PHONE"
+    },
+    {
+     "name": "PH2",
+     "kind": "host",
+     "model": "IP-PHONE"
+    }
+   ],
+   "links": [
+    [
+     "PH1:FastEthernet0",
+     "SW1:FastEthernet0/1"
+    ],
+    [
+     "PH2:FastEthernet0",
+     "SW1:FastEthernet0/2"
+    ],
+    [
+     "PC1:FastEthernet0",
+     "PH1:FastEthernet1"
+    ],
+    [
+     "R1:eth0",
+     "SW1:FastEthernet0/24"
+    ]
+   ]
+  },
+  "actions": [],
+  "layout": {
+   "SW1": {
+    "x": 100,
+    "y": 200
+   },
+   "R1": {
+    "x": 220,
+    "y": 200
+   },
+   "PC1": {
+    "x": 340,
+    "y": 200
+   },
+   "PH1": {
+    "x": 460,
+    "y": 200
+   },
+   "PH2": {
+    "x": 580,
+    "y": 200
+   }
+  }
+ }
+}
