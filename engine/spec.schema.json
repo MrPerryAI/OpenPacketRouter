@@ -283,7 +283,7 @@
         "pos": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}},
         "name": {"type": "string", "pattern": "^[^:]+$"},
         "hostname": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]*$", "description": "Configurable CLI hostname. The node name remains its topology identifier."},
-        "kind": {"enum": ["switch", "router", "host", "server"]},
+        "kind": {"enum": ["switch", "hub", "router", "host", "server"]},
         "about": {"type": "string"},
         "management": {"$ref": "#/$defs/management"},
         "startupConfig": {"$ref": "#/$defs/startupConfig"},
