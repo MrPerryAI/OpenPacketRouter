@@ -13,9 +13,11 @@ Compared at every snapshot, router by router:
   - the topology table: for every prefix, its state, its feasible distance, and every path with its metric and the neighbor's reported distance;
   - the EIGRP routes in the kernel's routing table (network, next hop, interface);
   - ping results at the steps that ask for one.
-Not compared: EIGRP packets. eigrpd's packet formats, sequencing and timing differ from Cisco's in ways the engine does not copy (see README.md).
+Not compared: EIGRP packets, apart from one thing in `eigrp-big`: the size of the largest update on every cable where eigrpd sends routes,
+and no update over 1500 bytes. eigrpd's packet formats, sequencing and
+timing differ from Cisco's in ways the engine does not copy (see README.md).
 """
-import json, os, re, shutil, subprocess, sys, tempfile, time
+import json, os, re, shutil, struct, subprocess, sys, tempfile, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -28,9 +30,15 @@ FRR = "/usr/lib/frr"
 
 
 class EigrpNet(l3.KernelNet):
-    def __init__(self, spec):
+    def __init__(self, spec, capture=False):
         super().__init__(spec)
-        self.tmp = tempfile.mkdtemp(); os.chmod(self.tmp, 0o755); self.frr = {}
+        self.tmp = tempfile.mkdtemp(); os.chmod(self.tmp, 0o755); self.frr = {}; self.ecaps = []
+        for (node, ifn), peer in sorted(self.ifmap.items()) if capture else []:
+            f = f"{self.tmp}/{node}-{ifn}.pcap"
+            p = subprocess.Popen(["ip", "netns", "exec", self.ns[node], "tcpdump", "--immediate-mode", "-i", ifn, "-Q", "out", "-U", "-n", "-s", "0",
+                                  "-Z", "root", "-w", f, "ip proto 88"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self.ecaps.append((f"{node}:{ifn}>{peer}", f, p))
+        if capture: time.sleep(1.5)
         routers = [n for n in spec["nodes"] if n.get("eigrp")]
         for n in routers: self.frr[n["name"]] = self.write_conf(n)
         for n in routers:
@@ -123,9 +131,31 @@ class EigrpNet(l3.KernelNet):
         node, ifn = ref.split(":")
         l3.sh("ip", "-n", self.ns[node], "link", "set", ifn, "up" if up else "down")
 
+    def largest_updates(self):
+        """The largest update datagram on every cable that carried one, in bytes."""
+        out = {}
+        for cable, f, p in self.ecaps:
+            p.terminate(); p.wait()
+            size = largest_update(Path(f).read_bytes())
+            if size: out[cable] = size
+        return out
+
     def close(self):
+        for _, _, p in self.ecaps: p.kill()
         super().close()
         for d in self.frr.values(): shutil.rmtree(d, ignore_errors=True)
+
+
+def largest_update(pcap):
+    """The IP length of the largest EIGRP update (opcode 1) in a capture of Ethernet frames."""
+    if len(pcap) < 24: return 0
+    e = "<" if struct.unpack("<I", pcap[:4])[0] in (0xa1b2c3d4, 0xa1b23c4d) else ">"
+    off, most = 24, 0
+    while off + 16 <= len(pcap):
+        incl = struct.unpack(e + "I", pcap[off + 8:off + 12])[0]; frame = pcap[off + 16:off + 16 + incl]; off += 16 + incl
+        ip = frame[14:]
+        if frame[12:14] == b"\x08\x00" and ip[9] == 88 and ip[(ip[0] & 15) * 4 + 1] == 1: most = max(most, struct.unpack("!H", ip[2:4])[0])
+    return most
 
 
 def parse_neighbors(txt):
@@ -146,7 +176,7 @@ def parse_topology(txt):
 
 def kernel_run(name):
     spec = json.loads((HERE / f"{name}.json").read_text()); steps = json.loads((HERE / f"{name}.steps.json").read_text())
-    k = EigrpNet(spec); out = []; clock = 0.0
+    k = EigrpNet(spec, capture=name.endswith("-big")); out = []; clock = 0.0
     try:
         for s in steps:
             if "wait" in s:
@@ -158,9 +188,10 @@ def kernel_run(name):
                 out.append({"t": time.time() - k.t0, "ping": s["ping"], "result": r}); clock = max(clock, time.time() - k.t0)
             elif "snapshot" in s:
                 out.append({"t": time.time() - k.t0, "snapshot": s["snapshot"], "routers": k.tables()})
+        largest = k.largest_updates()
     finally:
         k.close()
-    return {"steps": out}
+    return {"steps": out, "largestUpdate": largest}
 
 
 def inner():
@@ -203,6 +234,14 @@ def main():
             what = f'ping {ep_["ping"][0]} → {ep_["ping"][1]} at {ep_["t"]:.0f} s'
             rows.append((name, what, ("ok" if e.get("ok") else e.get("error", "?")) + (f' from {e["from"]}' if e.get("from") else ""), "result", "✓" if ok else "✗"))
             if not ok: detail[f"{name}: {what}"] = {"engine": e, "linux": k}
+        if name.endswith("-big"):   # more routes than one update holds: both sides must cut them at the same size
+            e, k = eng["largestUpdate"], kr["largestUpdate"]
+            # where eigrpd sends routes (40 bytes is an empty update): the same size; and nowhere over the MTU. The engine also poisons the routes back to
+            # the router it learned them from, which eigrpd does not, so that direction is only held to the MTU.
+            full = {c: v for c, v in k.items() if v > 40}
+            ok = bool(full) and all(e.get(c) == v for c, v in full.items()) and max(e.values()) <= 1500
+            rows.append((name, "(whole run)", f"largest update: {max(e.values(), default=0)} bytes", "largest update on every cable", "✓" if ok else "✗"))
+            if not ok: detail[f"{name}: largest updates"] = {"engine": e, "linux": k}
     md = ["| Network | Snapshot | Engine (same in eigrpd?) | Checks | Match |", "|---|---|---|---|---|"]
     md += [f"| {a} | {b} | {c} | {d} | {e} |" for a, b, c, d, e in rows]
     (HERE / "results.md").write_text("\n".join(md) + "\n")

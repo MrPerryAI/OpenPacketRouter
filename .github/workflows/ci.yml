@@ -173,6 +173,12 @@ jobs:
       - name: FTP vs vsftpd and ftplib
         if: ${{ !cancelled() }}
         run: validate/docker/run.sh ftp
+      - name: MQTT vs mosquitto (packets byte for byte, and what the clients receive)
+        if: ${{ !cancelled() }}
+        run: validate/docker/run.sh mqtt
+      - name: Modbus TCP vs pymodbus and mbpoll (request and answer frames)
+        if: ${{ !cancelled() }}
+        run: validate/docker/run.sh modbus
       - name: RADIUS vs FreeRADIUS and WLAN VLAN forwarding vs Linux bridges
         if: ${{ !cancelled() }}
         run: validate/docker/run.sh wireless

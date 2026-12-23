@@ -79,7 +79,8 @@ try:
     else:
         c.close(); out = {"ok": True, "from": dst, "bytes": len(got)}
 except ConnectionRefusedError: out = {"ok": False, "error": "refused", "from": dst}
-except (socket.timeout, TimeoutError): out = {"ok": False, "error": "timeout"}
+except (socket.timeout, TimeoutError):
+    c.close(); out = {"ok": False, "error": "timeout"}   # give the connection up, as the engine does: no more SYNs while the sniffer lingers
 except OSError as e: out = {"ok": False, "error": f"os error {e.errno}"}
 time.sleep(0.8); stop.set(); th.join()
 out["wire"] = wire; out["times_s"] = times; out["win"] = [w for w, x in zip(wins, wire) if x.startswith("in ")]   # timing is informational, not compared

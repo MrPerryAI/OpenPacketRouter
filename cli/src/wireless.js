@@ -32,6 +32,13 @@ function wlcWlan(ctx, id) {
   return wlan;
 }
 
+/** Choose (or clear) the wireless network. On a small device the radio takes the place of the network port. */
+function joinWifi(ctx, wifi) {
+  const unplugs = settings(ctx).wifi === undefined && String(settings(ctx).hardware?.model).startsWith("IOT-") && ctx.cabled();
+  settings(ctx).wifi = {...adapter(ctx), ...wifi};
+  if (unplugs) return {out: "The cable is taken out: this device now uses its radio."};
+}
+
 export const WIRELESS_HANDLERS = {
   "wlc.init": ctx => { controller(ctx); },
   "wlc.reset": ctx => { delete settings(ctx).wlc; },
@@ -68,10 +75,14 @@ export const WIRELESS_HANDLERS = {
   "wireless.no-range": ctx => { delete settings(ctx).range; },
   "wireless.no-position": ctx => { delete settings(ctx).pos; },
   "wireless.position": (ctx, pos) => { settings(ctx).pos = pos; },
-  "wifi.ssid": (ctx, [ssid, psk]) => { settings(ctx).wifi = {ssid, ...(psk === undefined ? {} : {psk}), ...adapter(ctx)}; },
-  "wifi.enterprise": (ctx, [ssid, username, password]) => { settings(ctx).wifi = {ssid, enterprise: {username, password}, ...adapter(ctx)}; },
-  "wifi.disconnect": ctx => { settings(ctx).wifi = adapter(ctx); },
-  "wifi.standard": (ctx, args, standard) => { settings(ctx).wifi = {...settings(ctx).wifi, standard}; },
+  "wifi.ssid": (ctx, [ssid, psk]) => joinWifi(ctx, {ssid, ...(psk === undefined ? {} : {psk})}),
+  "wifi.enterprise": (ctx, [ssid, username, password]) => joinWifi(ctx, {ssid, enterprise: {username, password}}),
+  "wifi.disconnect": ctx => {   // a small device on its cable has no network to leave
+    if (settings(ctx).wifi === undefined && String(settings(ctx).hardware?.model).startsWith("IOT-")) return;
+    return joinWifi(ctx, {});
+  },
+  "wifi.wired": ctx => { delete settings(ctx).wifi; },
+  "wifi.standard": (ctx, args, standard) => joinWifi(ctx, {...settings(ctx).wifi, standard}),
   "wifi.no-standard": ctx => { delete settings(ctx).wifi?.standard; },
   "wlan.standard": (ctx, args, standard) => { fits(standard, wlan(ctx).channel); wlan(ctx).standard = standard; if (!widthsOf(standard, wlan(ctx).channel).includes(wlan(ctx).width)) delete wlan(ctx).width; },
   "wlan.no-standard": ctx => { delete wlan(ctx).standard; delete wlan(ctx).width; },

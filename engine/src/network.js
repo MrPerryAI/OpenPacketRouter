@@ -32,6 +32,8 @@ import {Channel, LACP_MAC} from "./lacp.js";
 import {dhcpPort67, startDhcpClients, dhcpClientFrame, dhcpLinkChange} from "./dhcp.js";
 import {hostFirewallPasses} from "./hostwall.js";
 import {Balancer} from "./webservices.js";
+import {Broker} from "./mqtt.js";
+import {Thing, isThing} from "./things.js";
 import {tcpInput, tcpIcmpError} from "./tcp.js";
 import {TFTP_PORT, tftpEnabled, tftpServerRequest} from "./tftp.js";
 import {BROADCAST_MAC, ipToInt, intToIp, parseCidr, inSubnet, macFor} from "./addr.js";
@@ -66,7 +68,7 @@ import {TACACS_PORT, tacacsListener} from "./tacacs.js";
 import {Wireless} from "./wireless.js";
 import {phoneClass, PHONE_MODEL} from "./phone.js";
 import {CallManager} from "./telephony.js";
-import {storedMacs, newMac, expandMacs} from "./macs.js";
+import {reservedMacs, newMac, expandMacs} from "./macs.js";
 import {Power} from "./poe.js";
 import {countSent, countReceived, forgetCounters, linkTraps, flowSee, netmgmtService, discarded, startNetmgmtApps} from "./netmgmt.js";
 import {Medium, isHalf, duplexOf} from "./duplex.js";
@@ -516,6 +518,7 @@ export class IpNode extends Device {
     this.arp = new Map();              // ip -> {mac, iface}
     this.pending = new Map();          // next-hop ip -> {iface, frames: [ip packets], tries}
     this.balancer = services.balancer ? new Balancer(this) : null;   // load balancer (webservices.js)
+    this.broker = services.mqtt ? new Broker(this) : null;   // MQTT broker (mqtt.js)
     this.nextPort = 33000;
     this.udpHandlers = new Map();
     this.tftpTransfers = new Map();
@@ -538,7 +541,7 @@ export class IpNode extends Device {
     this.ripng = ripng && this.v6 ? new RipNg(this, ripng) : null;   // RIPng (ripng.js)
     this.ospf6 = ospf6 && this.v6 ? new Ospf6(this, ospf6) : null;   // OSPFv3 (ospf6.js)
   }
-  start() { for (const i of Object.values(this.ifaces)) if (i.serial) serialKeepalive(this, i); this.pppoe?.start(); if (this.tunnels) this.tunnels.start(); this.supplicant?.start(); if (this.net.autoDhcp) startDhcpClients(this); if (this.ospf) this.ospf.start(); if (this.bgp) this.bgp.start(); if (this.eigrp) this.eigrp.start(); if (this.rip) this.rip.start(); if (this.ripng) this.ripng.start(); if (this.ospf6) this.ospf6.start(); if (this.lldp) this.lldp.start(); if (this.cdp) this.cdp.start(); if (this.vrrp) this.vrrp.start(); if (this.hsrp) this.hsrp.start(); if (this.v6) this.v6.start(); this.balancer?.start(); startNetmgmtApps(this); }
+  start() { for (const i of Object.values(this.ifaces)) if (i.serial) serialKeepalive(this, i); this.pppoe?.start(); if (this.tunnels) this.tunnels.start(); this.supplicant?.start(); if (this.net.autoDhcp) startDhcpClients(this); if (this.ospf) this.ospf.start(); if (this.bgp) this.bgp.start(); if (this.eigrp) this.eigrp.start(); if (this.rip) this.rip.start(); if (this.ripng) this.ripng.start(); if (this.ospf6) this.ospf6.start(); if (this.lldp) this.lldp.start(); if (this.cdp) this.cdp.start(); if (this.vrrp) this.vrrp.start(); if (this.hsrp) this.hsrp.start(); if (this.v6) this.v6.start(); this.balancer?.start(); this.broker?.start(); this.thing?.start(); startNetmgmtApps(this); }
   linkChange(ifname, up) {
     this.supplicant?.linkChange(ifname, up);
     if (!this.ifaces[ifname]?.ppp) this.pppoe?.linkChange(ifname, up);
@@ -1053,6 +1056,9 @@ export class Network {
       const r = this.dropOnce.find(x => !x.done && x.cable === `${node.name}:${ifname}`);
       if (r && (frame.type === "ipv4" || frame.proto === "ipv4") && frame.ip.proto === "tcp" && frame.ip.tcp.len > 0 && ++r.seen === r.n) { r.done = true; this.log(i.peer.node.name, "drop-once", `TCP segment ${r.n} with payload from ${r.cable} dropped on arrival`); return; }
     }
+    if (this.dropSynAck?.has(`${node.name}:${ifname}`) && frame.ip?.proto === "tcp" && frame.ip.tcp.flags === "SA") {   // the `dropSynAck` action: every one is lost the same way
+      this.log(i.peer.node.name, "drop-synack", `TCP SYN+ACK from ${node.name}:${ifname} dropped on arrival`); return;
+    }
     const generation = l.generation;
     // A damaged frame is not delivered. A frame cannot arrive before its last bit has left, which matters only on a slow half-duplex cable.
     this._after(tx && node.kind !== "hub" ? Math.max(l.delay, tx.time) : l.delay, () => {
@@ -1147,6 +1153,7 @@ export class Network {
     }
     setDeviceClock(next.l3 || next, config.management?.clock);
     next.unpowered = old.unpowered;
+    next.thing?.keep(old.thing, true);   // what a lock or PLC keeps through a restart (things.js)
     this.nodes = new Map([...this.nodes].map(([key, node]) => node === old ? [next.name, next] : [key, node]));
     this.aliases ||= new Map();
     for (const [alias, node] of this.aliases) if (node === old) this.aliases.set(alias, next);
@@ -1188,7 +1195,7 @@ export class Network {
     const net = new Network();
     net.spec = spec;
     net.autoDhcp = autoDhcp;   // interfaces in DHCP mode start their client by themselves when the network starts and when carrier returns (dhcp.js)
-    net.reserved = storedMacs(spec.nodes);
+    net.reserved = reservedMacs(spec);
     for (const n of spec.nodes) {
       const opts = {pppoeClient: n.pppoeClient, dialers: n.dialers, pppoeServer: n.pppoeServer, hostname: n.hostname, nativeSubinterfaces:n.nativeSubinterfaces, bandwidth: n.bandwidth, ifaces: n.ifaces, ipRouting: isLayer2(n) ? false : n.ipRouting, channels: n.channels, gw: n.gw, routes: ownRoutes(n, n.routes), services: n.services || {}, ospf: n.ospf, rip: n.rip, bgp: n.bgp, eigrp: n.eigrp, ripng: n.ripng, ospf6: n.ospf6, acl: n.acl, acl6: n.acl6, nat: n.nat, firewall: n.firewall ?? (n.model === "FW" ? {} : null), vrrp: n.vrrp, hsrp: n.hsrp, ifaces6: n.ifaces6, linkLocal6: n.linkLocal6, routes6: ownRoutes(n, n.routes6), gw6: n.gw6, ra: n.ra, slaac: n.slaac, dhcp6: n.dhcp6, dad: n.dad, lldp: n.lldp && {...n.lldp, disabled:n.lldpPorts}, forwardLldp: n.forwardLldp, dot1x: n.dot1x && {...n.dot1x, names: {...n.vlanNames, ...Object.fromEntries(Object.entries(n.vlanDb || {}).flatMap(([id, v]) => v.name ? [[id, v.name]] : []))}}, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, vlanDb: n.vlanDb, defaultMode: defaultSwitchportMode(n), cdp: cdpOpts(n), agingTime: n.agingTime, portSecurity: n.portSecurity, errdisable: n.errdisable, stormControl: n.stormControl, dhcpSnooping: n.dhcpSnooping, tunnels: n.tunnels, crypto: n.crypto, media: n.media, encapsulation: n.encapsulation, clockRate: n.clockRate, bandwidth: n.bandwidth, nameServer: n.nameServer,
         ports: nodeModelPorts(n).map(x => ({name: x.name, media: mediaOf(n, x.name), bssBlock: n.model === "LAP" && x.media === "wireless"}))};
@@ -1197,6 +1204,7 @@ export class Network {
       const device = ({switch: () => net.addSwitch(n.name, opts), router: () => net.addRouter(n.name, opts), hub: () => net.addHub(n.name, opts), modem: () => net.addModem(n.name, {...opts, model: n.model}), cloud: () => net.addCloud(n.name, opts), host: () => n.model === PHONE_MODEL ? net.addPhone(n.name, {...opts, mac: n.mac, hostname: n.hostname ?? n.name, cdp: n.cdp}) : net.addHost(n.name, opts), server: () => net.addServer(n.name, opts)})[n.kind]();
       attachManagement(device.l3 || device, n.management, n.acl);
       if (n.telephony) device.telephony = new CallManager(device, n.telephony);   // telephony.js
+      if (isThing(n)) device.thing = new Thing(device, n.model, n.iot, n.name);   // things.js
       if (n.supplicant) device.supplicant = new Supplicant(device, n.supplicant);
     }
     const specNode = new Map(spec.nodes.map(n => [n.name, n]));

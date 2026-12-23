@@ -2,7 +2,7 @@
 // spec in, so that the addresses are in the file from the next save.
 import {Network} from "./network.js";
 import {PHONE_MODEL} from "./phone.js";
-import {compressMacs, expandMacs, newPhoneMac, storedMacs} from "./macs.js";
+import {compressMacs, expandMacs, newPhoneMac, storedMacs, usedMacs} from "./macs.js";
 
 const stores = n => n.kind !== "hub" && n.model !== PHONE_MODEL;
 
@@ -28,8 +28,9 @@ function held(device, node) {
  */
 export function pinMacs(spec, previous) {
   if (!spec?.nodes) return spec;
-  let nodes = spec.nodes;
+  let nodes = spec.nodes, used = spec.macsUsed;
   if (previous) {
+    used = usedMacs(previous, spec);
     const before = new Map((previous.nodes ?? []).map(n => [n.name, n]));
     const kept = [...spec.nodes], taken = storedMacs(spec.nodes);
     kept.forEach((n, i) => {
@@ -40,11 +41,14 @@ export function pinMacs(spec, previous) {
         for (const [where, mac] of expandMacs(old.macs)) if (!table.has(where) && !taken.has(mac)) table.set(where, mac);
         if (table.size > size) kept[i] = {...n, macs: compressMacs(table)};
       }
-      else if (n.model === PHONE_MODEL && n.mac === undefined) kept[i] = {...n, mac: old?.mac ?? newPhoneMac(n.name, kept)};
+      else if (n.model === PHONE_MODEL && n.mac === undefined) kept[i] = {...n, mac: old?.mac ?? newPhoneMac(n.name, kept, used)};
     });
     if (kept.some((n, i) => n !== spec.nodes[i])) nodes = kept;
   }
-  const built = Network.fromSpec(nodes === spec.nodes ? spec : {...spec, nodes});
+  const same = JSON.stringify(used) === JSON.stringify(spec.macsUsed);
+  const next = nodes === spec.nodes && same ? spec : {...spec, nodes, macsUsed: used};
+  if (next.macsUsed === undefined && next !== spec) delete next.macsUsed;
+  const built = Network.fromSpec(next);
   const out = nodes.map(n => {
     const device = built.node(n.name);
     if (n.model === PHONE_MODEL) return n.mac === undefined ? {...n, mac: device.ifaces[device.uplink].mac} : n;
@@ -53,5 +57,5 @@ export function pinMacs(spec, previous) {
     for (const [where, mac] of held(device, n)) if (!table.has(where)) table.set(where, mac);
     return n.macs !== undefined && table.size === size ? n : {...n, macs: compressMacs(table)};
   });
-  return out.every((n, i) => n === spec.nodes[i]) ? spec : {...spec, nodes: out};
+  return out.every((n, i) => n === spec.nodes[i]) ? next : {...next, nodes: out};
 }

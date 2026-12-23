@@ -95,11 +95,19 @@ def check(spec, node, secs):
         if (d, nh) not in routes6: errs.append(f"route6 {d} via {nh} missing (have {routes6})")
     if node.get("vlans"):
         want = set()
+        every = list(range(1, 4095))
         for p, c in node["vlans"].items():
+            trunk, native = c.get("trunk"), c.get("native")
+            # a trunk with no allowed list (mode trunk without one, or "all") carries every VLAN, with native VLAN 1 unless set
+            if trunk == "all" or (c.get("mode") == "trunk" and trunk is None) or (isinstance(trunk, list) and len(trunk) == len(every)):
+                if native is None: native = 1
+                want.update((v, p, "t") for v in every if v != native)
+                want.add((native, p, "u*"))
+                continue
             if c.get("access") is not None: want.add((c["access"], p, "u*"))
-            for v in (c.get("trunk") if isinstance(c.get("trunk"), list) else []):
-                if v != c.get("native"): want.add((v, p, "t"))
-            if c.get("native") is not None: want.add((c["native"], p, "u*"))
+            for v in (trunk if isinstance(trunk, list) else []):
+                if v != native: want.add((v, p, "t"))
+            if native is not None: want.add((native, p, "u*"))
         have = set()
         for v in secs.values():
             if v.get("_type") == "bridge-vlan":

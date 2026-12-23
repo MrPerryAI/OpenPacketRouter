@@ -161,3 +161,55 @@ test("each new device gets one block of consecutive addresses, so the file stays
   assert.deepEqual(validateSpec(big).errors, []);
   unique(build(big));
 });
+
+// A device that replaces a deleted one is a stranger: an address this project has given out is never given out again.
+const small = () => pinMacs({version: 1, nodes: [{name: "SW1", kind: "switch", model: "S24"}], links: []});
+const added = (spec, n) => pinMacs({...spec, nodes: [...spec.nodes, n]}, spec);
+const removed = (spec, name) => pinMacs({...spec, nodes: spec.nodes.filter(n => n.name !== name)}, spec);
+const reopened = spec => pinMacs(clone(spec));
+const pc = name => ({name, kind: "host", model: "PC"});
+const addresses = (spec, name) => Object.values(node(spec, name).macs ?? {m: node(spec, name).mac});
+const fresh = (spec, name, old) => { for (const mac of addresses(spec, name)) assert.ok(!old.includes(mac), `${name} got ${mac} again`); assert.deepEqual(validateSpec(spec).errors, []); };
+
+test("a device that replaces the one added last gets an address of its own, also after save and reopen", () => {
+  const first = added(small(), pc("PC1")), old = addresses(first, "PC1");
+  const gone = removed(first, "PC1");
+  fresh(added(gone, pc("PC2")), "PC2", old);
+  fresh(added(gone, pc("PC1")), "PC1", old);
+  fresh(added(reopened(gone), pc("PC1")), "PC1", old);
+  const twice = added(gone, pc("PC1"));
+  fresh(added(reopened(removed(twice, "PC1")), pc("PC1")), "PC1", [...old, ...addresses(twice, "PC1")]);
+  assert.deepEqual(build(added(gone, pc("PC1"))).node("PC1").ifaces.FastEthernet0.mac, addresses(added(gone, pc("PC1")), "PC1")[0]);
+});
+
+test("undo does not free an address: the restored device keeps its own, and an undone device's is not given out", () => {
+  const before = small(), after = added(before, pc("PC1")), old = addresses(after, "PC1");
+  const undoneAdd = pinMacs(before, after);
+  fresh(added(undoneAdd, pc("PC2")), "PC2", old);
+  const undoneDelete = pinMacs(after, removed(after, "PC1"));
+  assert.deepEqual(node(undoneDelete, "PC1").macs, node(after, "PC1").macs);
+  assert.equal(undoneDelete.macsUsed, undefined, "nothing to remember while the device is there");
+});
+
+test("a replaced IP phone of the same name is a new phone", () => {
+  const phone = {name: "PH1", kind: "host", model: "IP-PHONE"};
+  const first = added(small(), phone), old = node(first, "PH1").mac;
+  const again = added(reopened(removed(first, "PH1")), phone);
+  assert.notEqual(node(again, "PH1").mac, old);
+  assert.notEqual(node(added(removed(again, "PH1"), phone), "PH1").mac, old);
+  assert.deepEqual(validateSpec(again).errors, []);
+});
+
+test("an older project keeps its addresses, and the list of used addresses is checked", () => {
+  const spec = {version: 1, nodes: [{...pc("PC1")}, {...pc("PC2")}], links: []};
+  const pinned = pinMacs(spec);
+  assert.equal(pinned.macsUsed, undefined);
+  assert.equal(addresses(removed(pinned, "PC2"), "PC1")[0], addresses(pinned, "PC1")[0]);
+  assert.equal(validateSpec({...spec, macsUsed: ["nope"]}).errors[0]?.path, "$.macsUsed");
+});
+
+test("a replaced access point's radio does not take the old radio's addresses", () => {
+  const ap = {name: "AP1", kind: "host", model: "LAP", ifaces: {Ethernet0: "dhcp"}};
+  const first = added(small(), ap), old = addresses(first, "AP1");
+  fresh(added(reopened(removed(first, "AP1")), ap), "AP1", old);
+});

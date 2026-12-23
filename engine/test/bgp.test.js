@@ -138,3 +138,15 @@ test("an iBGP session that expires with the cable out sends nothing when the cab
   assert.deepEqual(sent.filter(m => m.t >= back && m.type === "notification"), []);
   assert.equal(sent.filter(m => m.t >= back && m.type === "update" && m.withdrawn.length && m.cable.endsWith("eth0") && m.cable.startsWith("R1")).length, 0);
 });
+
+test("BGP: a connection whose handshake was never finished does not keep the session down for good", () => {
+  const nb = (ip, remoteAs, more = {}) => ({timers: {keepalive: 1, hold: 3, connect: 5}, neighbors: [{ip, remoteAs, ...more}]});
+  const net = Network.fromSpec({version: 1, nodes: [
+    {name: "A", kind: "router", ifaces: {g0: "10.0.0.1/24"}, bgp: {asn: 65001, routerId: "1.1.1.1", ...nb("10.0.0.2", 65002, {passive: true})}},
+    {name: "B", kind: "router", ifaces: {g0: "10.0.0.2/24"}, bgp: {asn: 65002, routerId: "2.2.2.2", ...nb("10.0.0.1", 65001)}}], links: [["A:g0", "B:g0"]]});
+  net.dropSynAck = new Set(["A:g0"]);
+  net.run(20);
+  net.dropSynAck.clear();
+  net.run(120);
+  for (const name of ["A", "B"]) assert.equal(net.node(name).bgp.neighbors()[0].state, "Established", name);
+});

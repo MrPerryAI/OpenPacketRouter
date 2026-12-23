@@ -25,6 +25,7 @@ Namespaces and veth pairs as in `validate/l3`. A node with `services.tcp = {"7":
 | `tcp-close` | A 2896-byte upload closed at once while the shaped cable drops the FIN: the FIN is retransmitted after the 200 ms RTO (`unacked` is not compared at pause 0: the ACKs race the read) |
 | `tcp-fastrx` | The `dropOnce` action loses the second of five segments of a 7240-byte upload; the receiver keeps the three behind the gap and sends three duplicate ACKs; the sender resends the missing segment on the third (fast retransmit), then one ACK covers everything |
 | `tcp-window` | A 10000-byte upload to a discard server whose receive buffer is pinned, so window sizes and the zero-window handling are visible |
+| `tcp-synack` | The `dropSynAck` action loses every SYN+ACK from the server (nftables ingress on the far end). The client gives up after 0.5 s; over 70 s the server sends the SYN+ACK six times in all (`tcp_synack_retries`, default 5) and forgets the connection. The frame counts per cable show the retransmissions. Linux is pinned to a long `delay_first_probe_time`, so that the server does not check its ARP entry for the client again during the wait (nothing confirms it) |
 
 ## The `dropOnce` action and the pins for `tcp-fastrx`
 

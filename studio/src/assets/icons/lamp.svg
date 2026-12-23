@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Smart lamp">
+  <g stroke="var(--opr-line, #1f4e5a)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M32 8c-10 0-17 7-17 16 0 6 3 9 6 12 2 2 3 4 3 7h16c0-3 1-5 3-7 3-3 6-6 6-12 0-9-7-16-17-16z" fill="var(--opr-body, #f3efe6)"/>
+    <path d="M27 43V30l5 4 5-4v13" fill="none"/>
+    <rect x="24" y="43" width="16" height="11" rx="2" fill="var(--opr-face, #57858a)"/>
+    <path d="M24 48h16M29 58h6" fill="none"/>
+  </g>
+</svg>

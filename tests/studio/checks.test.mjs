@@ -2,9 +2,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {cleanCheck, draftFields, moveCheck, errDisabledNow} from "../../studio/src/checkEdit.js";
-import {renameNode} from "../../studio/src/editor.js";
+import {renameNode, removeNode} from "../../studio/src/editor.js";
 import {fileToProject, getState, load, projectToFile, setChecks, setMode, specJson, configureDevice} from "../../studio/src/store.js";
-import {runPracticeChecks} from "../../cli/src/checks.js";
+import {runPracticeChecks, CHECK_KINDS} from "../../cli/src/checks.js";
 import {dumpYaml} from "../../engine/src/yaml.js";
 
 setMode("sim");   // no clock running under node
@@ -84,4 +84,32 @@ test("ports that are err-disabled now are named beside the results", () => {
   const nodes = [{name: "PC", kind: "host"}, {name: "SW1", kind: "switch"}, {name: "SW2", kind: "switch"}];
   assert.deepEqual(errDisabledNow(nodes, name => live[name] ?? {}), ["SW1 FastEthernet0/8"]);
   assert.deepEqual(errDisabledNow(nodes, () => ({})), []);
+});
+
+// Every field of every kind of check, sorted once: it either names a device (and follows a rename) or it never does.
+const NAMES_NO_DEVICE = new Set(["reach", "refusal", "port", "result", "contains", "state", "event", "topic", "value", "name", "address", "dhcp", "vlan", "set", "vlans", "prefix", "protocol", "via", "group", "under", "line", "exact", "absent", "length", "media", "category", "fiber", "connector", "named", "modules", "down", "rate", "alone"]);
+const naming = () => Object.entries(CHECK_KINDS).flatMap(([type, kind]) => kind.fields.filter(f => f.type === "device" || f.names).map(f => [type, f]));
+const written = (f, name) => f.names === "url" ? `http://${name}:8080/page` : name;
+
+test("every field of a check says whether it names a device", () => {
+  for (const [type, kind] of Object.entries(CHECK_KINDS)) for (const f of kind.fields)
+    assert.notEqual(f.type === "device" || !!f.names, NAMES_NO_DEVICE.has(f.key), `${type}.${f.key}: mark it in cli/src/checks.js, or list it here`);
+  for (const wanted of ["device.trigger", "topic.trigger", "ping.to", "lookup.server", "web.url"]) assert.ok(naming().some(([type, f]) => `${type}.${f.key}` === wanted), wanted);
+});
+
+test("renaming a device changes every check field that names it, and removing it leaves the check saying so", () => {
+  for (const [type, f] of naming()) {
+    const s = {...spec, checks: [{type, text: "t", [f.key]: written(f, "A")}]};
+    assert.equal(renameNode(s, "A", "Door").spec.checks[0][f.key], written(f, "Door"), `${type}.${f.key}`);
+    assert.equal(renameNode(s, "B", "Door").spec.checks[0][f.key], written(f, "A"), `${type}.${f.key}: another device`);
+    if (f.type !== "device") continue;
+    const gone = removeNode(s, "A").spec;
+    assert.equal(gone.checks.length, 1, "the check is kept: a removed device must not make the list shorter");
+    assert.notEqual(runPracticeChecks(gone)[0].status, "done", `${type}.${f.key}`);
+  }
+});
+
+test("the editor adds \"(optional)\" itself, so a field's name does not", () => {
+  for (const [type, kind] of Object.entries(CHECK_KINDS)) for (const f of kind.fields)
+    assert.ok(!/optional/i.test(f.label) && /^[A-Z]/.test(f.label), `${type}.${f.key}: ${f.label}`);
 });

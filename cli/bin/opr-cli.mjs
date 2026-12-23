@@ -69,6 +69,7 @@ if (render) {
   console.log(out());
   if (render !== "openwrt") for (const n of (render === "linux" ? linuxNotRendered : cableNotRendered)(model, opts)) console.error(`opr-cli: --render ${render}: not rendered: ${n.what}${n.via ? ` (${n.via})` : ""}`);
   if (render === "openwrt") for (const n of uciNotRendered(model, opts)) console.error(`opr-cli: --render openwrt: not rendered: ${n.what}${n.via ? ` (${n.via})` : ""}`);
+  await new Promise(done => process.stdout.write("", done));   // a pipe takes a long rendering a piece at a time: exiting now would cut it off
   process.exit(0);
 }
 

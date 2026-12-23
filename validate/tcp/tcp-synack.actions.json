@@ -1,0 +1,4 @@
+[
+  {"do": "dropSynAck", "cable": "S:eth0"},
+  {"do": "tcp", "src": "C", "dst": "10.0.0.2", "port": 7, "timeout": 0.5, "settle": 70}
+]

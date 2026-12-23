@@ -1,0 +1,220 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Protect a PLC from the office network",
+    "about": "A plant's controller can be reached from any office PC. Close that path and get the operator panel working again.",
+    "nodes": [
+      {
+        "name": "R1",
+        "kind": "router",
+        "hostname": "Router",
+        "model": "R2",
+        "shutdown": [
+          "GigabitEthernet0/1",
+          "Serial0/1/0",
+          "Serial0/1/1"
+        ],
+        "ifaces": {
+          "GigabitEthernet0/0.10": "10.25.10.1/24",
+          "GigabitEthernet0/0.20": "10.25.20.1/24"
+        }
+      },
+      {
+        "name": "SW1",
+        "kind": "switch",
+        "hostname": "Switch",
+        "model": "S8",
+        "vlans": {
+          "FastEthernet0/1": {
+            "mode": "access",
+            "access": 20
+          },
+          "FastEthernet0/2": {
+            "mode": "access",
+            "access": 20
+          },
+          "FastEthernet0/3": {
+            "mode": "access",
+            "access": 10
+          },
+          "FastEthernet0/4": {
+            "mode": "access",
+            "access": 10
+          },
+          "GigabitEthernet0/1": {
+            "mode": "trunk",
+            "trunk": [
+              10,
+              20
+            ]
+          }
+        },
+        "vlanDb": {
+          "10": {
+            "name": "OFFICE"
+          },
+          "20": {
+            "name": "PLANT"
+          }
+        },
+        "stp": {
+          "mode": "pvst"
+        }
+      },
+      {
+        "name": "PLC1",
+        "kind": "host",
+        "model": "IOT-PLC",
+        "ifaces": {
+          "FastEthernet0": "10.25.20.10/24"
+        },
+        "gw": "10.25.20.1"
+      },
+      {
+        "name": "HMI1",
+        "kind": "host",
+        "model": "IOT-HMI",
+        "ifaces": {
+          "FastEthernet0": "10.25.20.11/24"
+        },
+        "gw": "10.25.20.1",
+        "iot": {
+          "plc": "10.25.20.100"
+        }
+      },
+      {
+        "name": "OFFICE",
+        "kind": "host",
+        "model": "PC",
+        "ifaces": {
+          "FastEthernet0": "10.25.10.21/24"
+        },
+        "gw": "10.25.10.1"
+      },
+      {
+        "name": "FILES",
+        "kind": "server",
+        "model": "SERVER",
+        "ifaces": {
+          "GigabitEthernet0": "10.25.10.10/24"
+        },
+        "gw": "10.25.10.1"
+      }
+    ],
+    "links": [
+      [
+        "R1:GigabitEthernet0/0",
+        "SW1:GigabitEthernet0/1"
+      ],
+      [
+        "PLC1:FastEthernet0",
+        "SW1:FastEthernet0/1"
+      ],
+      [
+        "HMI1:FastEthernet0",
+        "SW1:FastEthernet0/2"
+      ],
+      [
+        "OFFICE:FastEthernet0",
+        "SW1:FastEthernet0/3"
+      ],
+      [
+        "FILES:GigabitEthernet0",
+        "SW1:FastEthernet0/4"
+      ]
+    ],
+    "checks": [
+      {
+        "type": "connect",
+        "task": 2,
+        "text": "HMI1 can reach the PLC",
+        "from": "HMI1",
+        "to": "10.25.20.10",
+        "port": 502,
+        "hint": "Check the panel's address and its switch port."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "HMI1 operates the PLC at 10.25.20.10",
+        "device": "HMI1",
+        "line": "iot plc 10.25.20.10",
+        "hint": "Set the PLC address on the panel."
+      },
+      {
+        "type": "connect",
+        "task": 3,
+        "text": "OFFICE cannot reach the PLC",
+        "from": "OFFICE",
+        "to": "10.25.20.10",
+        "port": 502,
+        "reach": false,
+        "hint": "Apply the access list where office traffic enters R1."
+      },
+      {
+        "type": "connect",
+        "task": 3,
+        "text": "FILES, also in the office, cannot reach the PLC",
+        "from": "FILES",
+        "to": "10.25.20.10",
+        "port": 502,
+        "reach": false,
+        "hint": "Deny the whole office subnet, not one computer."
+      },
+      {
+        "type": "ping",
+        "task": 3,
+        "text": "OFFICE cannot reach the panel either",
+        "from": "OFFICE",
+        "to": "10.25.20.11",
+        "reach": false,
+        "hint": "The office is to be kept out of the whole plant VLAN, not only one port."
+      },
+      {
+        "type": "ping",
+        "task": 3,
+        "text": "OFFICE still reaches FILES",
+        "from": "OFFICE",
+        "to": "10.25.10.10",
+        "hint": "The file server is in the office VLAN."
+      },
+      {
+        "type": "ping",
+        "task": 3,
+        "text": "OFFICE still reaches its gateway",
+        "from": "OFFICE",
+        "to": "10.25.10.1",
+        "hint": "The access list must still permit other traffic."
+      }
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "R1": {
+      "x": 100,
+      "y": 200
+    },
+    "SW1": {
+      "x": 330,
+      "y": 200
+    },
+    "PLC1": {
+      "x": 560,
+      "y": 90
+    },
+    "HMI1": {
+      "x": 560,
+      "y": 310
+    },
+    "OFFICE": {
+      "x": 230,
+      "y": 340
+    },
+    "FILES": {
+      "x": 230,
+      "y": 60
+    }
+  }
+}

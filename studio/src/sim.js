@@ -202,6 +202,7 @@ export function convergeTime(spec) {
   let t = (spec.nodes || []).some(n => n.wifi?.ssid) ? 3.5 : 0;
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.stp) t = Math.max(t, 2 * (n.stp.forwardDelay ?? 15) + (n.stp.maxAge ?? 20) + 1);
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.channels) t = Math.max(t, 6);   // LACP bundles the cables about 3 s after the switches start
+  if ((spec.nodes || []).some(n => n.iot?.broker || n.iot?.plc)) t = Math.max(t, 12);   // the small devices get an address, then reach their broker or PLC
   if ((spec.nodes || []).some(n => n.telephony)) t = Math.max(t, 10);   // phones get an address, then register with the call manager
   for (const n of spec.nodes || []) { if (n.ospf || n.ospf6) t = Math.max(t, 60); if (n.eigrp) t = Math.max(t, 20); if (n.bgp) t = Math.max(t, 30); if (n.rip || n.ripng) t = Math.max(t, 40); if (n.lldp) t = Math.max(t, 3); if (n.cdp || n.model) t = Math.max(t, n.model === "IP-PHONE" ? 7 : 3); if (n.kind === "switch" && (n.model || Object.values(n.vlans || {}).some(c => c.mode && !c.nonegotiate))) t = Math.max(t, 6); }   // adjacencies, first RIP updates, first LLDPDUs
   // a layer 3 switch's VLAN interfaces come up only once spanning tree forwards, so its protocols start after that
@@ -249,6 +250,8 @@ function ipTables(n) {
   if (n.vrrp) d.vrrp = n.vrrp.describe();
   if (n.hsrp) d.hsrp = n.hsrp.describe();
   if (n.unpowered) d.unpowered = true;
+  if (n.thing) d.iot = n.thing.status();
+  if (n.broker) d.mqtt = n.broker.status();
   if (n.isPhone) d.phone = n.phoneStatus();   // an IP phone: voice VLAN, address, state (engine/src/phone.js)
   if (n.tcpConns && n.tcpConns.size) d.tcp = [...n.tcpConns.values()].map(c => ({local: `${c.laddr}:${c.lport}`, remote: `${c.raddr}:${c.rport}`, state: c.state, unacked: (c.unacked || []).length, pending: c.pend || 0, peerWindow: c.pwnd === undefined ? "" : c.pwnd, retransmits: c.retransmits || 0, fastRetransmits: c.fastRetransmits || 0}));
   if (n.nat) d.nat = n.nat.translations();

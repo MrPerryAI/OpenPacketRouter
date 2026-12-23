@@ -958,3 +958,8 @@ html { scroll-padding-bottom: 7.5rem; }   /* a focused control is never hidden b
 .modem-lights .led.amber { background: #d98a00; }
 @media (prefers-reduced-motion: no-preference) { .modem-lights .led.blink { animation: modem-blink 1s steps(2, start) infinite; } }
 @keyframes modem-blink { to { visibility: hidden; } }
+/* The Device tab of the lamp, lock, sensors, camera, PLC and operator panel. */
+.iot-device > button { padding: 7px 14px; }
+.iot-device .iot-state { font-size: 18px; font-weight: 600; margin: 0 0 8px; }
+.iot-device .iot-points { border: 0; padding: 0; margin: 8px 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.iot-device h3 { margin-top: 18px; }

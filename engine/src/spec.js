@@ -10,6 +10,9 @@
 // capacity, DHCP …) are reported as warnings, not errors, until they are registered here.
 
 import {checkTelephony} from "./telephony.js";
+import {iotProblems, deviceAction} from "./things.js";
+import {publishAction, subscribeAction} from "./mqtt.js";
+import {modbusAction} from "./modbus.js";
 import {checkMacs} from "./macs.js";
 export {pinMacs} from "./pinmacs.js";
 import {phoneAction} from "./phonecall.js";
@@ -57,7 +60,7 @@ const NODE_KEYS = {
   switch: ["lldp", "lldpPorts", "flash", "bootMonitor", "configOld", "vlanDatDeleted", "services", "ipRouting", "acl", "acl6", "ifaces6", "linkLocal6", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe", "dot1x"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
   router: ["nativeSubinterfaces", "flash", "bootMonitor", "configRegister", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "ra", "dhcp6", "dad", "routes", "gw", "services", "ospf", "ospfInterfaces", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "acl", "acl6", "nat", "firewall", "lldp", "cdp", "vrrp", "hsrp", "telephony", "tunnels", "crypto"],      // tunnels: engine/src/gre.js; crypto: engine/src/ipsec.js; firewall: engine/src/firewall.js, ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
 
-  host: ["mac", "powerAdapter", "nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "slaac", "dhcp6", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
+  host: ["iot", "mac", "powerAdapter", "nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "slaac", "dhcp6", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
   hub: [],   // a hub or repeater takes no settings (engine/src/network.js Hub, duplex.js)
   cloud: [],   // the provider's access network (wan.js)
   modem: ["modem"],   // {down?, up?, delay?, telephone?, filter?} (wan-line.js)
@@ -77,7 +80,7 @@ registerNodeKeys("host", ["supplicant"]);
 for (const kind of ["switch", "router", "host", "server", "cloud", "modem"]) registerNodeKeys(kind, ["macs"]);   // the hardware's MAC addresses (macs.js)
 
 /** "FastEthernet0/1-FastEthernet0/24, GigabitEthernet0/1-GigabitEthernet0/2" style summary of a model's ports, for messages. */
-const portSummary = model => { const ps = modelPorts(model); return ps.length > 6 ? `${ps.length} ports, ${ps[0].name} to ${ps[ps.length - 1].name}` : ps.map(x => x.name).join(", "); };
+const portSummary = (model, node) => { const ps = node ? nodeModelPorts(node) : modelPorts(model); return ps.length > 6 ? `${ps.length} ports, ${ps[0].name} to ${ps[ps.length - 1].name}` : ps.map(x => x.name).join(", "); };
 const isObj = x => x !== null && typeof x === "object" && !Array.isArray(x);
 const radiusText = (value, max) => typeof value === "string" && value.length > 0 &&
   textBytes(value).length <= max && !/[\x00-\x1f\x7f]/.test(value);
@@ -912,7 +915,7 @@ export function validateSpec(spec) {
   if (!isObj(spec)) { err("$", "a spec must be a JSON object"); return {ok: false, errors, warnings}; }
   if (spec.version !== undefined && spec.version !== SPEC_VERSION)
     err("$.version", `unsupported spec version ${JSON.stringify(spec.version)} (this engine reads version ${SPEC_VERSION})`);
-  for (const k of Object.keys(spec)) if (!["version", "name", "about", "nodes", "links", "consoles", "layout", "checks", "walls"].includes(k)) warn(`$.${k}`, `unknown top-level key "${k}" (ignored)`);
+  for (const k of Object.keys(spec)) if (!["version", "name", "about", "nodes", "links", "consoles", "layout", "checks", "walls", "macsUsed"].includes(k)) warn(`$.${k}`, `unknown top-level key "${k}" (ignored)`);
   if (spec.walls !== undefined && !(Array.isArray(spec.walls) && spec.walls.length <= 100 && spec.walls.every(w => isObj(w) &&
       Object.keys(w).every(k => ["x", "y", "w", "h", "loss"].includes(k)) && ["x", "y", "w", "h"].every(k => Number.isFinite(w[k])) && w.w > 0 && w.h > 0 &&
       (w.loss === undefined || Number.isFinite(w.loss) && w.loss >= 0 && w.loss <= 60))))
@@ -922,7 +925,7 @@ export function validateSpec(spec) {
   if (!Array.isArray(spec.nodes)) err("$.nodes", "nodes must be an array");
   if (!Array.isArray(spec.links)) err("$.links", "links must be an array");
 
-  if (Array.isArray(spec.nodes)) checkMacs(spec.nodes.filter(isObj).length === spec.nodes.length ? spec.nodes : [], err);
+  if (Array.isArray(spec.nodes)) checkMacs(spec.nodes.filter(isObj).length === spec.nodes.length ? spec.nodes : [], err, spec.macsUsed);
   const ifaces = new Map();   // name -> {kind, ifaces:Set}
   (Array.isArray(spec.nodes) ? spec.nodes : []).forEach((n, i) => {
     const p = `$.nodes[${i}]`;
@@ -965,7 +968,7 @@ export function validateSpec(spec) {
     if (n.model !== undefined) {
       if (typeof n.model !== "string" || !MODELS[n.model]) err(`${p}.model`, `node "${n.name}": model must be one of ${modelNames().map(m => `"${m}"`).join(", ")}, not ${JSON.stringify(n.model)}`);
       else if (MODELS[n.model].kind !== n.kind) err(`${p}.model`, `node "${n.name}": model ${n.model} is a ${MODELS[n.model].kind}, and this node is a ${n.kind} (models for a ${n.kind}: ${modelNames(n.kind).join(", ") || "none"})`);
-      else mp = modelPorts(n.model).map(x => x.name);
+      else mp = nodeModelPorts(n).map(x => x.name);
     }
     const fixed = nodeModelPorts(n).map(port => port.name);
     const hasPort = pn => fixed.includes(pn) || (Array.isArray(spec.links) ? spec.links : []).some(l => Array.isArray(l) && l.slice(0, 2).includes(`${n.name}:${pn}`));
@@ -976,7 +979,7 @@ export function validateSpec(spec) {
     if (!dup) ifaces.set(n.name, {kind: n.kind, ifaces: new Set([...names.filter(x => !subifs.has(x)), ...parents, ...fixed]), virtual: new Set(n.kind === "switch" ? names.filter(x => /^vlan\d+$/.test(x)) : subifs), model: mp.length ? n.model : null});
     const tunnel = x => n.kind === "router" && (isObj(n.tunnels) && x in n.tunnels || isObj(n.dialers) && x in n.dialers);   // no port behind a tunnel or dialer interface
     if (mp.length && n.kind !== "switch") for (const x of [...names.filter(x => !subifs.has(x)), ...parents]) if (!mp.includes(x) && !tunnel(x))
-      err(`${p}.ifaces.${x}`, `node "${n.name}": "${x}" is not a port of model ${n.model} (its ports: ${portSummary(n.model)})`);
+      err(`${p}.ifaces.${x}`, `node "${n.name}": "${x}" is not a port of model ${n.model} (its ports: ${portSummary(n.model, n)})`);
     if (n.supplicant !== undefined) {
       const s = n.supplicant;
       if (!isObj(s) || Object.keys(s).some(k => k !== "username" && k !== "password") || !radiusText(s.username, 253) || !radiusText(s.password, 128))
@@ -1226,7 +1229,7 @@ export function validateSpec(spec) {
         if (!m) {   // a routed port (`no switchport`): a physical port that is an IP interface and no longer a bridge port
           if (isObj(n.vlans) && x in n.vlans) err(`${p}.ifaces.${x}`, `node "${n.name}": ${x} is a routed port (it has an address): it cannot also have a "vlans" access or trunk setting`);
           if (isObj(n.channels) && Object.values(n.channels).some(c => isObj(c) && Array.isArray(c.ports) && c.ports.includes(x))) err(`${p}.ifaces.${x}`, `node "${n.name}": ${x} is a routed port: it cannot be a member of a channel`);
-          if (n.model && !mp.includes(x)) err(`${p}.ifaces.${x}`, `node "${n.name}": "${x}" is not a port of model ${n.model} (its ports: ${portSummary(n.model)})`);
+          if (n.model && !mp.includes(x)) err(`${p}.ifaces.${x}`, `node "${n.name}": "${x}" is not a port of model ${n.model} (its ports: ${portSummary(n.model, n)})`);
           else if (!hasPort(x)) err(`${p}.ifaces.${x}`, `node "${n.name}": "${x}" is neither a VLAN interface (vlanN) nor a cabled port: a routed port needs a cable in links`);
           if (x.length > 15 && !n.model) warn(`${p}.ifaces.${x}`, `node "${n.name}": Linux interface names are at most 15 characters ("${x}")`);
           continue;
@@ -1285,6 +1288,7 @@ export function validateSpec(spec) {
     if (n.cdp !== undefined) checkCdp(n, p, err);
     if (n.vrrp !== undefined) checkVrrp(n, p, err);
     if (n.hsrp !== undefined) checkHsrp(n, p, err);
+    for (const [key, message] of iotProblems(n)) err(`${p}.iot${key && `.${key}`}`, `node "${n.name}": ${message}`);
     if (n.telephony !== undefined) checkTelephony(n, p, err);
     if (n.tunnels !== undefined && n.kind === "router") checkTunnels(n, p, err);
     if (n.kind === "router") checkTunnelLimits(n, p, err);
@@ -1488,6 +1492,11 @@ export const ACTIONS = {
     if (!Number.isInteger(a.dataSegment) || a.dataSegment < 1 || a.dataSegment > 999) throw new Error("dataSegment is a whole number from 1 to 999");
     (net.dropOnce ||= []).push({cable: a.cable, n: a.dataSegment, seen: 0, done: false}); return {cable: a.cable, dataSegment: a.dataSegment, armed: true};
   }},
+  // Every TCP SYN+ACK that leaves `cable` is lost at the far end from now on, so the connections it answers stay half open.
+  dropSynAck: {required: ["cable"], run: (net, a) => {
+    const [n, i] = String(a.cable).split(":"); if (!net.nodes.has(n) || !net.node(n).ifaces[i]) throw new Error(`no such cable end: ${a.cable}`);
+    (net.dropSynAck ||= new Set()).add(a.cable); return {cable: a.cable, armed: true};
+  }},
   // Pause `seconds` of simulated time (MAC entries age; use "keepCaches": true on the actions around it).
   wait: {required: ["seconds"], run: (net, a) => { const until = net.time + a.seconds; net.run(until); if (net.time < until) net.time = until; return {waited: a.seconds, time: net.time}; }},   // the clock advances even when no event is due (RIP timers)
   // The spanning-tree state of a switch right now (root, port roles and states, topology-change flag).
@@ -1548,6 +1557,11 @@ ACTIONS.snmp = {required: ["src", "dst", "community", "oid"], run: snmpAction};
 ACTIONS.management = {required: ["src", "dst", "protocol", "stage"], run: managementAction};
 ACTIONS.aaa = {required: ["src", "kind"], run: aaaAction};
 ACTIONS.phone = {required: ["src", "op"], run: phoneAction};
+// the small devices and their protocols (things.js, mqtt.js, modbus.js)
+ACTIONS.device = {required: ["src"], run: deviceAction};
+ACTIONS.mqttPublish = {required: ["src", "broker", "topic", "message"], run: publishAction};
+ACTIONS.mqttSubscribe = {required: ["src", "broker", "topics"], run: subscribeAction};
+ACTIONS.modbus = {required: ["src", "dst", "op", "table", "address"], run: modbusAction};
 ACTIONS.reload = {required: ["src"], run: (net, a) => net.reload(a.src, a.current ? captureStartup(net.spec, a.src) : undefined, validateSpec)};
 ACTIONS.link = {required: ["end", "up"], run: (net, a) => net.setLink(a.end, !!a.up) ? {end: a.end, up: !!a.up} : {end: a.end, up: !!a.up, missing: true}};
 // A node's LLDP neighbor table: {t, neighbors: [{iface, chassisId, portId, portDescr, sysName, sysDescr, caps, ttl}]}

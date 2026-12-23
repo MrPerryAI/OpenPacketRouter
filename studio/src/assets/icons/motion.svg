@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Motion sensor">
+  <g stroke="var(--opr-line, #1f4e5a)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M12 30h40v8a20 20 0 0 1-40 0z" fill="var(--opr-body, #f3efe6)"/>
+    <rect x="9" y="22" width="46" height="8" rx="2" fill="var(--opr-face, #57858a)"/>
+    <path d="M19 31c2 20 24 20 26 0" fill="var(--opr-screen, #94c9c6)"/>
+    <path d="M32 31v15M24 31l4 13M40 31l-4 13" fill="none"/>
+    <circle class="led" cx="16" cy="26" r="2" stroke-width="1" fill="var(--opr-up, #86d65d)"/>
+  </g>
+</svg>

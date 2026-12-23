@@ -15,6 +15,7 @@ import AccessPointPanel from "./AccessPointPanel.jsx";
 import {isHomeRouter} from "../../homeRouter.js";
 import FrontPanel from "./FrontPanel.jsx";
 import Phone from "./Phone.jsx";
+import IotDevice from "./IotDevice.jsx";
 import {arrowKeys} from "../roving.js";
 import {portsOf, unpoweredNames} from "../../ports.js";
 import {PowerSupply, PowerSwitch} from "./Power.jsx";
@@ -145,7 +146,7 @@ function startPos(slot, big) {
 }
 function DeviceWindow({S, n, w, depth, front}) {
   const home = isHomeRouter(S.spec, n.name);
-  const tabs = isPlainBox(n.kind) ? ["Physical"] : n.model === "IP-PHONE" ? ["Physical", "Phone", "Services", "CLI", "Desktop"] : n.model === "WLC" ? ["Physical", "Config", "Wireless", "CLI"] : n.model === "LAP" ? ["Physical", "Config", "Controller", "CLI"] : home ? ["Physical", "Setup", "CLI"] : n.model === "AP" || n.wlan ? ["Physical", "Wireless", "CLI"] : ["Physical", ...(n.kind === "host" ? [] : ["Config"]), ...(n.kind !== "switch" || (n.model && !isLayer2(n)) ? ["Services"] : []), "CLI", ...(n.kind === "switch" || n.kind === "router" ? [] : ["Desktop", ...(n.model === "IP-PHONE" ? [] : ["Firewall"])])];
+  const tabs = isPlainBox(n.kind) ? ["Physical"] : MODELS[n.model]?.iot ? ["Physical", "Device", "CLI"] : n.model === "IP-PHONE" ? ["Physical", "Phone", "Services", "CLI", "Desktop"] : n.model === "WLC" ? ["Physical", "Config", "Wireless", "CLI"] : n.model === "LAP" ? ["Physical", "Config", "Controller", "CLI"] : home ? ["Physical", "Setup", "CLI"] : n.model === "AP" || n.wlan ? ["Physical", "Wireless", "CLI"] : ["Physical", ...(n.kind === "host" ? [] : ["Config"]), ...(n.kind !== "switch" || (n.model && !isLayer2(n)) ? ["Services"] : []), "CLI", ...(n.kind === "switch" || n.kind === "router" ? [] : ["Desktop", ...(n.model === "IP-PHONE" ? [] : ["Firewall"])])];
   const [tab, setTab] = useState(tabs.includes(w.tab) ? w.tab : "Physical"), box = useRef(null), drag = useRef(null);
   const opener = useRef(null), closeButton = useRef(null);
   useLayoutEffect(() => {
@@ -187,6 +188,7 @@ function DeviceWindow({S, n, w, depth, front}) {
       {tab==="Controller" && !n.powerOff && <LapController node={n}/>}
       {tab==="Setup" && !n.powerOff && <div><HomeRouterSetup node={n}/></div>}
       {tab==="Phone" && !n.powerOff && <Phone n={n}/>}
+      {tab==="Device" && !n.powerOff && <IotDevice n={n}/>}
       {tab==="Services" && !n.powerOff && <div><Services n={n}/></div>}
       {tab==="Firewall" && !n.powerOff && <Firewall n={n}/>}
       {tab==="CLI" && <Terminal n={n} cli/>}

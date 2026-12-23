@@ -703,6 +703,35 @@
    "project": "net-23-password-recovery/net-23-password-recovery.opr"
   },
   {
+   "id": "net-24-iot",
+   "name": "Build a small IoT network with a rule",
+   "about": "Put a motion sensor and a Wi-Fi lamp on their own VLAN and wireless network, and have the lamp light when something moves.",
+   "group": "NET: IoT and industrial devices",
+   "tasks": [
+    "connectivity-devices",
+    "wireless-security-setup",
+    "access-security"
+   ],
+   "spec": "net-24-iot/spec.json",
+   "actions": "net-24-iot/actions.json",
+   "readme": "net-24-iot/README.md",
+   "project": "net-24-iot/net-24-iot.opr"
+  },
+  {
+   "id": "net-25-plant-network",
+   "name": "Protect a PLC from the office network",
+   "about": "A plant's controller can be reached from any office PC. Close that path and get the operator panel working again.",
+   "group": "NET: IoT and industrial devices",
+   "tasks": [
+    "connectivity-devices",
+    "access-security"
+   ],
+   "spec": "net-25-plant-network/spec.json",
+   "actions": "net-25-plant-network/actions.json",
+   "readme": "net-25-plant-network/README.md",
+   "project": "net-25-plant-network/net-25-plant-network.opr"
+  },
+  {
    "id": "net-26-internet-connections",
    "name": "Connect a home and a branch to a provider",
    "about": "Compare a DSL line and a cable line to the same server, and fix a home router that cannot sign in.",

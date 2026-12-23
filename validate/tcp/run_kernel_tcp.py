@@ -17,7 +17,7 @@ ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT / "validate" / "l3"))
 import run_kernel_l3 as l3  # noqa: E402
 
-SPECS = ["tcp-lan", "tcp-loss", "tcp-http", "tcp-http-big", "tcp-window", "tcp-close", "tcp-fastrx", "tcp-dialog"]
+SPECS = ["tcp-lan", "tcp-loss", "tcp-http", "tcp-http-big", "tcp-window", "tcp-close", "tcp-fastrx", "tcp-dialog", "tcp-synack"]
 
 
 class TcpNet(l3.KernelNet):
@@ -43,6 +43,11 @@ class TcpNet(l3.KernelNet):
             # Linux recovers losses with SACK and RACK; the engine models the classic duplicate-ACK rule (RFC 5681) that works without them
             for ns in self.ns.values():
                 l3.nsx(ns, "sh", "-c", "echo 0 > /proc/sys/net/ipv4/tcp_sack; echo 0 > /proc/sys/net/ipv4/tcp_recovery")
+        if spec["name"] == "TCP half-open connection":
+            # 5 s after first using the ARP entry it learned from the client, Linux checks it with a unicast ARP unless TCP has confirmed it
+            # (here nothing comes back); the engine does not model neighbor reachability
+            for ns in self.ns.values():
+                l3.nsx(ns, "sh", "-c", 'for f in /proc/sys/net/ipv4/neigh/*/delay_first_probe_time; do echo 600 > "$f"; done')
         for n in spec["nodes"]:
             ports = (n.get("services") or {}).get("tcp")
             if ports:
@@ -51,6 +56,12 @@ class TcpNet(l3.KernelNet):
         time.sleep(0.5)
 
     def act(self, a):
+        if a["do"] == "dropSynAck":      # lose every SYN+ACK after it crossed the cable, as dropOnce does for one data segment
+            node, ifn = a["cable"].split(":"); peer_node, peer_if = self.ifmap[(node, ifn)].split(":")
+            rule = (f'table netdev dropSynAck {{ chain c {{ type filter hook ingress device "{peer_if}" priority 0; policy accept; '
+                    f'meta protocol ip ip protocol tcp tcp flags & (syn | ack) == (syn | ack) drop; }}; }}')
+            subprocess.run(["ip", "netns", "exec", self.ns[peer_node], "nft", "-f", "-"], input=rule, text=True, check=True)
+            return {"cable": a["cable"], "armed": True}
         if a["do"] == "dropOnce":
             # Lose the Nth payload-carrying TCP segment after it crossed the cable: an nft ingress rule on the far end's device.
             # `ip length > 52` is a segment with payload (20 IP + 32 TCP with timestamps); numgen counts only packets that matched
@@ -162,9 +173,10 @@ def main():
                 fd = {key: v for key, v in fd.items() if v[1] - v[0] != delta[direction(key)]}
             ok = same and not fd
             res = e["result"]
-            if a["do"] == "dropOnce":      # not a TCP action: arms one lost segment (see act)
-                rows.append((name, f'drop segment {a["dataSegment"]} on {a["cable"]}', "armed", "0 frames", "✓" if ok else "✗"))
-                if not ok: detail[f"{name}: dropOnce"] = {"engine": e["result"], "kernel": k["result"], "frame_diffs": fd}
+            if a["do"] in ("dropOnce", "dropSynAck"):      # not a TCP action: arms lost segments (see act)
+                what = f'drop segment {a["dataSegment"]} on {a["cable"]}' if a["do"] == "dropOnce" else f'drop every SYN+ACK on {a["cable"]}'
+                rows.append((name, what, "armed", "0 frames", "✓" if ok else "✗"))
+                if not ok: detail[f"{name}: {a['do']}"] = {"engine": e["result"], "kernel": k["result"], "frame_diffs": fd}
                 continue
             what = f'tcp {a["src"]} → {a["dst"]}:{a["port"]}' + (f' (GET {a["http"]})' if "http" in a and res.get("ok") else f' ({a.get("size", 100)} bytes)' if res.get("ok") else "")
             summary = ((f'HTTP {res["status"]}, {res["bytes"]} body bytes' if "status" in res else f'{len(res["replies"])} answers' if "replies" in res else f'echo of {res["bytes"]} bytes') if res.get("ok") else res.get("error")) + " · " + " ".join(w.replace("out ", ">").replace("in ", "<") for w in res["wire"])

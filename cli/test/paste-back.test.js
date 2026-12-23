@@ -83,3 +83,29 @@ test("every address-server setting the command line accepts is in the running co
     assert.deepEqual(paste(s, text), []);
   }
 });
+
+const small = () => engineBackend({version: 1, name: "s", nodes: [{name: "R", kind: "router"}, {name: "SW", kind: "switch", model: "S8"}], links: [["R:eth0", "SW:FastEthernet0/1", 1]]});
+const type = (s, lines) => { for (const line of lines) assert.equal(s.exec(line).output, "", line); };
+
+// A real router keeps the same remark in front of different entries and refuses it a second time for one entry ("Duplicate remark statement"):
+// reported from IOS in github.com/ansible-collections/cisco.ios/issues/695.
+test("a remark repeated in front of another entry is kept, twice for one entry is not, and both paste back", () => {
+  const backend = small(), s = createSession(backend, "R", {mode: "config"});
+  type(s, ["access-list 10 remark web", "access-list 10 remark web", "access-list 10 permit 10.0.0.1", "access-list 10 remark web", "access-list 10 deny any"]);
+  const rules = () => backend.spec().nodes[0].acl.lists["10"].map(r => r.remark ?? r.action);
+  assert.deepEqual(rules(), ["web", "permit", "web", "deny"]);
+  none(pasteBack(() => backend));
+  type(s, ["access-list 10 remark last words"]);
+  none(pasteBack(() => backend));
+  type(s, ["access-list 10 remark more", "access-list 10 permit 10.0.0.1"]);
+  assert.deepEqual(rules(), ["web", "permit", "web", "deny", "last words", "more"], "a new remark stays when the entry after it is there already");
+});
+
+test("a static secure address and errdisable recovery for every cause paste back", () => {
+  const backend = small(), s = createSession(backend, "SW", {mode: "config"});
+  type(s, ["errdisable recovery cause all", "interface FastEthernet0/1", "switchport mode access", "switchport port-security",
+    "switchport port-security mac-address 02:00:00:00:00:01", "switchport port-security mac-address 02:00:00:00:00:01", "exit"]);
+  assert.match(createSession(backend, "SW", {mode: "priv"}).exec("show running-config").output, /errdisable recovery cause dhcp-rate-limit/);
+  none(pasteBack(() => backend));
+  for (const cause of ["dhcp-rate-limit", "arp-inspection", "security-violation"]) type(s, [`no errdisable recovery cause ${cause}`, `errdisable recovery cause ${cause}`]);
+});

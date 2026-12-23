@@ -10,7 +10,7 @@
 // `Network.reload` (network.js) is the same swap for a device restarting from its startup configuration, with carrier loss around it.
 
 import {applyModems} from "./wan.js";
-import {storedMacs, expandMacs} from "./macs.js";
+import {reservedMacs, expandMacs} from "./macs.js";
 import {withFactoryDefaults, attachManagement} from "./management.js";
 import {setDeviceClock} from "./device-clock.js";
 import {startDhcpClients} from "./dhcp.js";
@@ -19,6 +19,7 @@ import {switchedOff} from "./poe.js";
 import {inSubnet, parseCidr} from "./addr.js";
 import {isTunnelName} from "./gre.js";
 import {syncBalancer} from "./webservices.js";
+import {syncBroker} from "./mqtt.js";
 import {pruneHostFirewallHits} from "./hostwall.js";
 import {reshape, retune} from "./liveshape.js";
 import {configTraps, startNetmgmtApps} from "./netmgmt.js";
@@ -109,6 +110,7 @@ function patchSettings(device, plan, was, now) {
     ip.services = target.services;
     pruneHostFirewallHits(ip);
     syncBalancer(ip);
+    syncBroker(ip);
     ip._dhcpd = ip._dhcpRelay = null;   // built from the old settings; leases and bindings are kept on the device
     if (device.net.started) startNetmgmtApps(ip);
   }
@@ -388,7 +390,7 @@ function keepMacs(device, node) {
 
 export function applySpec(net, spec, {cut = new Set()} = {}) {
   spec = withFactoryDefaults(spec);
-  net.reserved = storedMacs(spec.nodes);
+  net.reserved = reservedMacs(spec);
   if (!net.spec) return {ok: false, reason: "the devices or cables changed"};
   const shape = reshape(net, spec, {cut});
   if (!shape.ok) return shape;
@@ -528,6 +530,7 @@ export function swap(net, template, name, spec, {fresh = false} = {}) {
     next.l3mac = old.l3mac || net._mac();
     for (const iface of Object.values(next.l3.ifaces)) iface.mac = iface.routedOf ? (old.l3?.ifaces[iface.name]?.mac || net._mac()) : next.l3mac;   // a routed port keeps its own MAC
   }
+  next.thing?.keep(old.thing, fresh);   // what a lamp, lock or PLC is doing
   if (fresh) Object.assign(next, {off: true, unpowered: true});
   else carry(old, next, net.spec.nodes[index]);
 
@@ -590,6 +593,7 @@ function carry(old, next, oldConfig) {
   if ((old.l3 || old).acl && (next.l3 || next).acl) (next.l3 || next).acl.carryCounters((old.l3 || old).acl);
   for (const key of ["nat", "firewall"]) preserveFlows(old, next, key);
   preserveFiles(old, next);
+  if (old.broker && next.broker) Object.assign(next.broker, {retained: old.broker.retained, last: old.broker.last});   // the broker's messages outlive a settings change
   for (const [before, after] of [[old, next], [old.l3, next.l3]]) {
     if (!before || !after) continue;
     if (before.management?.clock === after.management?.clock) after.clockOffset = before.clockOffset;

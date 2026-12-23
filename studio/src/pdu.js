@@ -6,6 +6,8 @@ import {describeRadius} from "../../engine/src/radius.js";
 import {describeTacacs} from "../../engine/src/tacacs.js";
 import {decodeApJoin, apJoinLabel} from "../../engine/src/ap-join.js";
 import {decodeTftp} from "../../engine/src/tftp.js";
+import {describeMqtt, MQTT_PORT} from "../../engine/src/mqtt.js";
+import {describeModbus, MODBUS_PORT} from "../../engine/src/modbus.js";
 import {oidName} from "../../engine/src/snmp.js";
 import {dscpName, dhcp6MessageName, frameKind, frameJsonValue, ospf6Name} from "./sim.js";
 import {kindName} from "./constants.js";
@@ -33,6 +35,15 @@ export function rowsOf(o, skip = [], prefix = "") {
 }
 
 const macNote = m => typeof m !== "string" ? "" : m.toLowerCase() === "ff:ff:ff:ff:ff:ff" ? " (broadcast)" : parseInt(m.slice(0, 2), 16) & 1 ? " (multicast)" : "";
+
+/** Title and rows for application data held as bytes: the port says which protocol it is. */
+function bytesCard(data, {sport, dport}) {
+  const on = port => sport === port || dport === port;
+  const card = (name, text) => ({title: `Application · ${name}`, rows: text ? [["Message", text]] : []});
+  if (on(MQTT_PORT)) return card("MQTT", describeMqtt(data));
+  if (on(MODBUS_PORT)) return card("Modbus TCP", describeModbus(data, dport === MODBUS_PORT));
+  return card(on(22) ? "SSH teaching payload" : "data");
+}
 
 /** The layer cards of a step: [{layer: 1..7, id, title, rows, text?}] — only the layers the frame has. */
 export function decodeStep(st, spec) {
@@ -163,7 +174,7 @@ export function decodeStep(st, spec) {
       else if (kind === "bgp") out.push({layer: 7, id: "l7", title: `Application · BGP ${d.bgp.type.toUpperCase()}`, rows: rowsOf(d.bgp)});
       else if (typeof d === "string") { const lines = d.split("\r\n"), http = /^(GET |POST |HEAD |HTTP\/1\.)/.test(d);
         out.push({layer: 7, id: "l7", title: http ? "Application · HTTP" : "Application · data", rows: http ? [[/^HTTP/.test(d) ? "Status line" : "Request line", lines[0]]] : [], text: http ? lines.slice(1).join("\n").trim() : d}); }
-      else if (Array.isArray(d)) out.push({layer: 7, id: "l7", title: "Application · SSH teaching payload", rows: [],
+      else if (Array.isArray(d)) out.push({layer: 7, id: "l7", ...bytesCard(d, ip.tcp),
         text: d.map(byte => byte.toString(16).padStart(2, "0")).join(" ")});
       else out.push({layer: 7, id: "l7", title: "Application · data", rows: rowsOf(d)}); }
   }

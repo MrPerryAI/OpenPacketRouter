@@ -52,3 +52,56 @@ test("RIPng repeats the next hop when a split falls between it and its routes", 
   r._output("eth0", null, "all");
   assert.deepEqual(packets.map(p => p.length), [71, 3], "a next hop is never the last entry of a packet");
 });
+
+test("OSPF still forms an adjacency over a tunnel whose MTU holds less than one header per packet", {timeout: 60000}, () => {
+  for (const [mtu, md5] of [[68, false], [68, true], [76, true], [80, true]]) {
+    const auth = md5 ? {interfaces: {Tunnel0: {authentication: "md5", messageDigestKeys: {1: "k"}}}} : {};
+    const router = (name, k, lan, extra) => ({name, kind: "router", ifaces: {eth0: `192.0.2.${k}/24`, eth1: lan, Tunnel0: `10.9.0.${k}/24`},
+      tunnels: {Tunnel0: {source: "eth0", destination: `192.0.2.${3 - k}`, mtu}}, ospf: {networks: ["10.0.0.0/8"], routerId: `${k}.${k}.${k}.${k}`, ...auth, ...extra}, ...(extra ? {routes: statics.slice(0, 5)} : {})});
+    const net = Network.fromSpec({version: 1, name: "t", nodes: [router("R1", 1, "10.1.0.1/24", {redistribute: [{source: "static"}]}), router("R2", 2, "10.2.0.1/24"),
+      {name: "H1", kind: "host", ifaces: {eth0: "10.1.0.10/24"}, gw: "10.1.0.1"}], links: [["R1:eth0", "R2:eth0", 1], ["R1:eth1", "H1:eth0", 1]]});
+    net.run(120);
+    const learned = net.node("R2").ospf.describe().filter(r => r.network.startsWith("172.16.")).length;
+    assert.equal(learned, 5, `ip mtu ${mtu}${md5 ? " with MD5" : ""}: ${learned} of 5 routes`);
+  }
+});
+
+test("RIPng puts at least one route in a packet however small the MTU", () => {
+  const node = {name: "R", kind: "router", ifaces6: {eth0: "2001:db8::1/64"}, ripng: {networks: ["eth0"]}};
+  const net = Network.fromSpec({version: 1, name: "n", nodes: [node, {name: "H", kind: "host", ifaces6: {eth0: "2001:db8::2/64"}}], links: [["R:eth0", "H:eth0", 1]]});
+  net.run(5);
+  const r = net.node("R").ripng ?? net.node("R").v6.ripng;
+  r.node.ifaces.eth0.tunnel = {cfg: {mtu: 68}};
+  const route = {prefix: "x", len: 64, tag: 0, metric: 2}, hop = {prefix: "fe80::9", len: 0, tag: 0, metric: 255}, packets = [];
+  r._send = (ifname, to, m) => packets.push(m.entries);
+  r.entries = () => [route, hop, route, route];
+  r._output("eth0", null, "all");
+  assert.deepEqual(packets.map(p => p.length), [1, 2, 2]);
+});
+
+/** A ring of four routers with 20 ms links; R1 redistributes `n` static routes that hang off its own LAN. */
+function ring(n) {
+  const e = {asn: 1, networks: ["10.0.0.0/8"]}, r = (name, ifaces, extra = {}) => ({name, kind: "router", ifaces, eigrp: e, ...extra});
+  const routes = Array.from({length: n}, (_, i) => [`172.${16 + (i >> 8)}.${i & 255}.0/24`, "10.1.0.10"]);
+  return Network.fromSpec({version: 1, name: "ring", nodes: [
+    r("R1", {eth0: "10.12.0.1/24", eth1: "10.14.0.1/24", eth2: "10.1.0.1/24"}, {routes, eigrp: {...e, redistribute: [{source: "static", metric: [100000, 100, 255, 1, 1500]}]}}),
+    r("R2", {eth0: "10.12.0.2/24", eth1: "10.23.0.2/24"}), r("R3", {eth0: "10.23.0.3/24", eth1: "10.34.0.3/24"}), r("R4", {eth0: "10.34.0.4/24", eth1: "10.14.0.4/24"}),
+    {name: "H1", kind: "host", ifaces: {eth0: "10.1.0.10/24"}, gw: "10.1.0.1"}],
+    links: [["R1:eth0", "R2:eth0", 20], ["R2:eth1", "R3:eth0", 20], ["R3:eth1", "R4:eth0", 20], ["R4:eth1", "R1:eth1", 20], ["R1:eth2", "H1:eth0", 1]]});
+}
+
+test("EIGRP sends the changes that wait for an acknowledgement together", () => {
+  const net = ring(400), sizes = [];
+  net.taps.add((n, i, f) => { const m = f.ip?.eigrp; if (m?.entries) sizes.push(20 + eigrpLength(m)); });
+  const learned = () => ["R2", "R3", "R4"].map(x => net.node(x).eigrp.fib().filter(r => r.cidr.startsWith("172.")).length);
+  let t = 0;
+  const converge = want => {
+    for (let k = 1; k <= 600; k++) { t += 0.1; net.run(t); if (net.time < t) net.time = t; if (learned().every(c => c === want) && ["R1", "R2", "R3", "R4"].every(x => net.node(x).eigrp.topology().every(e => e.state === "P"))) return k / 10; }
+    return Infinity;
+  };
+  const times = {start: converge(400)};
+  net.setLink("R1:eth2", false); times.gone = converge(0);
+  net.setLink("R1:eth2", true); times.back = converge(400);
+  for (const [event, s] of Object.entries(times)) assert.ok(s <= 5, `${event}: ${s} s`);
+  assert.ok(Math.max(...sizes) <= 1500, `largest datagram ${Math.max(...sizes)}`);
+});

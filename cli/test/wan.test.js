@@ -169,3 +169,18 @@ test("a dialer's PPP encapsulation is not listed as a serial line setting that O
   const {b} = dialled();
   for (const list of [uciNotRendered, cableNotRendered]) assert.deepEqual(list(b.getConfig("A"), {ports: b.ports("A")}).filter(x => /serial line/.test(x.what)), []);
 });
+
+test("an IoT device takes its adapter's standard with it between cable and radio", () => {
+  const b = engineBackend({version: 1, nodes: [{name: "Lamp", kind: "host", model: "IOT-LAMP", ifaces: {FastEthernet0: "10.0.0.2/24"}}, {name: "SW", kind: "switch", model: "S8"}],
+    links: [["Lamp:FastEthernet0", "SW:FastEthernet0/1"]]});
+  const s = createSession(b, "Lamp", {mode: "config"}), wifi = () => b.spec().nodes[0].wifi;
+  assert.equal(s.exec("no wifi ssid").output, "");
+  assert.equal(wifi(), undefined, "a cabled device stays cabled");
+  assert.match(s.exec("wifi standard 802.11n").output, /cable is taken out/);
+  assert.equal(s.exec("wifi ssid Plant").output, "");
+  assert.deepEqual(wifi(), {standard: "802.11n", ssid: "Plant"});
+  s.exec("no wifi ssid");
+  assert.deepEqual(wifi(), {standard: "802.11n"});
+  s.exec("no wifi radio");
+  assert.equal(wifi(), undefined);
+});

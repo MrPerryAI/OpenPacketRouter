@@ -273,6 +273,12 @@ Access and trunk ports, spanning tree. Common industry syntax.
 | `no switchport port-security mac-address sticky` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `sticky`: Stop keeping learned addresses (the ones already kept are forgotten). |
 | `no switchport port-security mac-address sticky MAC` | interface | switches | Undo a setting. With `switchport`: Layer 2 switching on this port. With `port-security`: Turn port security off and forget this port's limits and secure addresses. With `sticky`: Stop keeping learned addresses (the ones already kept are forgotten) |
 | `errdisable recovery cause psecure-violation` | config | switches | Ports a switch feature has taken down (err-disabled). With `recovery`: Bring such ports back by themselves; `cause`: Which cause; `psecure-violation`: A port-security violation in shutdown mode. |
+| `errdisable recovery cause dhcp-rate-limit` | config | switches | Too many DHCP messages on a port with a snooping rate limit |
+| `no errdisable recovery cause dhcp-rate-limit` | config | switches | Stop recovering these by themselves |
+| `errdisable recovery cause arp-inspection` | config | switches | ARP inspection shut the port |
+| `no errdisable recovery cause arp-inspection` | config | switches | Stop recovering these by themselves |
+| `errdisable recovery cause security-violation` | config | switches | An 802.1X security violation |
+| `no errdisable recovery cause security-violation` | config | switches | Stop recovering these by themselves |
 | `errdisable recovery cause all` | config | switches | Every cause this switch knows |
 | `no errdisable recovery cause psecure-violation` | config | switches | Undo a setting. With `errdisable`: Ports a switch feature has taken down; `recovery`: Automatic recovery; `cause`: Which cause; `psecure-violation`: Stop recovering port-security violations by themselves. |
 | `no errdisable recovery cause all` | config | switches | Every cause |
@@ -1462,6 +1468,7 @@ Configure wireless stations, access points and WLAN controllers. Use double quot
 | `wifi ssid NAME` | config | hosts | Station settings. With `ssid`: Choose a network. |
 | `wifi ssid NAME psk KEY` | config | hosts | Station settings. With `ssid`: Choose a network. With `psk`: Use a WPA2 passphrase. |
 | `wifi disconnect` | config | hosts | Clear the selected network |
+| `no wifi radio` | config | IOT-LAMP, IOT-LOCK, IOT-MOTION, IOT-TEMP, IOT-CAMERA, IOT-PLC, IOT-HMI | Turn the radio off and use the network port |
 | `wireless position X Y` | config | hosts | Radio position. With `position`: Set the device coordinates. |
 | `show wlan` | user, privileged | hosts | Show access point settings |
 | `show wlan clients` | user, privileged | hosts | Show access point settings. With `clients`: List associated stations. |
@@ -2025,6 +2032,51 @@ Internet connections: PPPoE from a router's dialer interface, the provider's PPP
 | `no pppoe-server` | interface | routers | Undo a setting. With `pppoe-server`: Stop answering PPPoE callers. |
 | `show pppoe session` | privileged, user | routers | Show information. With `pppoe`: PPP over Ethernet; `session`: Sessions and their state. |
 | `speedtest ADDRESS` | privileged, user | routers, hosts, servers | Time a download from a device and an upload to it |
+
+### Iot
+
+Small devices and their protocols. A server or router can be an MQTT broker with rules; a lamp, lock, sensor or camera reports to it; a PLC answers Modbus TCP, which has no login. A PC has mosquitto_pub, mosquitto_sub and modbus.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `mqtt broker` | config | routers, servers | MQTT broker. With `broker`: Run a broker on TCP port 1883. |
+| `no mqtt broker` | config | routers, servers | Remove a setting. With `mqtt`: MQTT broker; `broker`: Stop the broker and forget its users and rules. |
+| `mqtt user NAME PASSWORD` | config | routers, servers | MQTT broker. With `user`: Let in only the clients that sign in. |
+| `no mqtt user NAME` | config | routers, servers | Remove a setting. With `mqtt`: MQTT broker; `user`: Remove a user. |
+| `mqtt rule TOPIC OPERATOR VALUE send MESSAGE TARGET` | config | routers, servers | MQTT broker. With `rule`: Send a message when another one arrives; `send`: Then send a message. |
+| `no mqtt rule NUMBER` | config | routers, servers | Remove a setting. With `mqtt`: MQTT broker; `rule`: Remove a rule. |
+| `show mqtt` | user, privileged | routers, servers | Show information. With `mqtt`: The broker's clients, topics and rules. |
+| `iot broker ADDRESS` | user, privileged, config | IOT-LAMP, IOT-LOCK, IOT-MOTION, IOT-TEMP, IOT-CAMERA | Settings of this device. With `broker`: The MQTT broker to report to. |
+| `no iot broker` | user, privileged, config | IOT-LAMP, IOT-LOCK, IOT-MOTION, IOT-TEMP, IOT-CAMERA | Remove a setting. With `iot`: Settings of this device; `broker`: Report to no broker. |
+| `iot login NAME PASSWORD` | user, privileged, config | IOT-LAMP, IOT-LOCK, IOT-MOTION, IOT-TEMP, IOT-CAMERA | Settings of this device. With `login`: Sign in to the broker. |
+| `no iot login` | user, privileged, config | IOT-LAMP, IOT-LOCK, IOT-MOTION, IOT-TEMP, IOT-CAMERA | Remove a setting. With `iot`: Settings of this device; `login`: Connect without a user name. |
+| `iot topic TOPIC` | user, privileged, config | IOT-LAMP, IOT-LOCK, IOT-MOTION, IOT-TEMP, IOT-CAMERA | Settings of this device. With `topic`: The start of this device's topics. |
+| `no iot topic` | user, privileged, config | IOT-LAMP, IOT-LOCK, IOT-MOTION, IOT-TEMP, IOT-CAMERA | Remove a setting. With `iot`: Settings of this device; `topic`: Use home/ and the device's name. |
+| `iot plc ADDRESS` | user, privileged, config | IOT-HMI | Settings of this device. With `plc`: The PLC this panel operates. |
+| `no iot plc` | user, privileged, config | IOT-HMI | Remove a setting. With `iot`: Settings of this device; `plc`: Operate no PLC. |
+| `show device` | user, privileged | IOT-LAMP, IOT-LOCK, IOT-MOTION, IOT-TEMP, IOT-CAMERA, IOT-PLC, IOT-HMI | Show information. With `device`: What this device is doing. |
+| `turn on` | user, privileged | IOT-LAMP, IOT-CAMERA | Use the switch on the device. With `on`: Switch on. |
+| `turn off` | user, privileged | IOT-LAMP, IOT-CAMERA | Use the switch on the device. With `off`: Switch off. |
+| `lock` | user, privileged | IOT-LOCK | Turn the knob to lock the door |
+| `unlock` | user, privileged | IOT-LOCK | Turn the knob to unlock the door |
+| `sense motion` | user, privileged | IOT-MOTION | Make something happen around the sensor. With `motion`: Something moves. |
+| `sense temperature DEGREES` | user, privileged | IOT-TEMP | Make something happen around the sensor. With `temperature`: Set the room's temperature. |
+| `sense input NUMBER on` | user, privileged | IOT-PLC | Make something happen around the sensor. With `input`: Change a PLC input; `on`: The signal is present. |
+| `sense input NUMBER off` | user, privileged | IOT-PLC | Make something happen around the sensor. With `input`: Change a PLC input; `off`: The signal is gone. |
+| `write output NUMBER on` | user, privileged | IOT-HMI | Save the configuration. With `output`: An output (coil); `on`: Switch it on. |
+| `write output NUMBER off` | user, privileged | IOT-HMI | Save the configuration. With `output`: An output (coil); `off`: Switch it off. |
+| `write register NUMBER VALUE` | user, privileged | IOT-HMI | Save the configuration. With `register`: A holding register. |
+| `mosquitto_pub OPTIONS` | user, privileged | hosts, servers | Publish one MQTT message |
+| `mosquitto_sub OPTIONS` | user, privileged | hosts, servers | Listen for MQTT messages |
+| `modbus read HOST coils NUMBER` | user, privileged | hosts, servers | Read or write a PLC with Modbus TCP. With `read`: Read values; `coils`: Outputs, on or off. |
+| `modbus read HOST coils NUMBER COUNT` | user, privileged | hosts, servers | Read or write a PLC with Modbus TCP. With `read`: Read values; `coils`: Outputs, on or off |
+| `modbus read HOST inputs NUMBER` | user, privileged | hosts, servers | Read or write a PLC with Modbus TCP. With `read`: Read values; `inputs`: Inputs, on or off. |
+| `modbus read HOST inputs NUMBER COUNT` | user, privileged | hosts, servers | Read or write a PLC with Modbus TCP. With `read`: Read values; `inputs`: Inputs, on or off |
+| `modbus read HOST registers NUMBER` | user, privileged | hosts, servers | Read or write a PLC with Modbus TCP. With `read`: Read values; `registers`: Holding registers, numbers. |
+| `modbus read HOST registers NUMBER COUNT` | user, privileged | hosts, servers | Read or write a PLC with Modbus TCP. With `read`: Read values; `registers`: Holding registers, numbers |
+| `modbus write HOST coil NUMBER on` | user, privileged | hosts, servers | Read or write a PLC with Modbus TCP. With `write`: Write a value; `coil`: An output; `on`: Switch it on. |
+| `modbus write HOST coil NUMBER off` | user, privileged | hosts, servers | Read or write a PLC with Modbus TCP. With `write`: Write a value; `coil`: An output; `off`: Switch it off. |
+| `modbus write HOST register NUMBER VALUES` | user, privileged | hosts, servers | Read or write a PLC with Modbus TCP. With `write`: Write a value; `register`: Holding registers. |
 
 ## Examples
 

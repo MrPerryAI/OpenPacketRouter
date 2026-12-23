@@ -18,3 +18,5 @@
 | tcp-dialog | tcp C → 10.0.0.2:110 (100 bytes) | 4 answers · >S <SA >A <PA 11 >A >PA 8 <A <PA 7 >A >PA 8 <A <PA 7 >A >PA 6 <A <PA 9 <FA >A >FA <A | 44 frames on 4 cable directions | ✓ |
 | tcp-dialog | tcp C → 10.0.0.2:110 (100 bytes) | 9 answers · >S <SA >A <PA 11 >A >PA 8 <A <PA 7 >A >PA 8 <A <PA 7 >A >PA 6 <A <PA 7 >A >PA 8 <A <PA 7 >A >PA 8 <A <PA 7 >A >PA 6 <A <PA 7 >A >PA 6 <A <PA 7 >A >PA 6 <A <PA 9 <FA >A >FA <A | 84 frames on 4 cable directions | ✓ |
 | tcp-dialog | tcp C → 10.0.0.2:110 (100 bytes) | 2 answers · >S <SA >A <PA 11 >A >PA 6 <A <PA 9 <FA >A >FA <A | 28 frames on 4 cable directions | ✓ |
+| tcp-synack | drop every SYN+ACK on S:eth0 | armed | 0 frames | ✓ |
+| tcp-synack | tcp C → 10.0.0.2:7 | timeout · >S | 12 frames on 4 cable directions | ✓ |

@@ -31,6 +31,7 @@ const NOT_CHECKABLE = {
   "net-13-port-mirroring": {4: "It reads captured frames."},
   "net-14-server-logins": {5: "A sign-in and a look at the log: neither is kept in a configuration.", 6: TRAFFIC, 7: "The server is unplugged for one sign-in and plugged back.",
     8: "It ends with RADIUS in place of TACACS+ at login; the login check accepts either."},
+  "net-25-plant-network": {1: OBSERVE, 4: OBSERVE},
   "net-26-internet-connections": {1: OBSERVE, 2: OBSERVE, 6: TRAFFIC},
   "net-27-wireless-survey": {1: OBSERVE, 2: TRAFFIC, 3: OBSERVE},
   "net-23-password-recovery": {1: OBSERVE, 2: "It interrupts a start; nothing is left behind.", 3: "The register and the empty start are undone by the later tasks."},

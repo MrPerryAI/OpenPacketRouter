@@ -21,6 +21,7 @@ import {webLines} from "./webservices.js";
 import {poeLines, adapterLines} from "./poe.js";
 import {dot1xIfaceLines, dot1xLines} from "./dot1x.js";
 import {telephonyLines} from "./telephony.js";
+import {iotLines} from "./iot.js";
 import {layer2Config} from "./layer2.js";
 
 const STP_GLOBAL = [["bridge-priority", "priority"], ["hello-time", "hello-time"], ["max-age", "max-age"],
@@ -276,7 +277,7 @@ export function configLines(model, {kind, ports}) {
   for (const d of nat?.dynamic || []) out.push(`ip nat inside source list ${d.acl} pool ${d.pool}${d.overload ? " overload" : ""}`, "!");
   if (nat?.overload?.acl) out.push(`ip nat inside source list ${nat.overload.acl} interface ${nat.overload.interface} overload`, "!");
   out.push(...firewallLines(model));
-  out.push(...webLines(model));
+  out.push(...webLines(model), ...iotLines(model));
   const routes = M.staticList(model);
   const l2 = models.isLayer2({kind, model: M.services(model).hardware?.model});   // it refuses `ip route`, so its gateway is written the way it is typed
   for (const r of routes) out.push(l2 && r.prefix === "0.0.0.0/0" ? `ip default-gateway ${r.nextHop}` : `ip route ${r.prefix.split("/")[0]} ${prefixToMask(+r.prefix.split("/")[1])} ${r.interface !== undefined ? r.interface + " " : ""}${r.nextHop}${r.distance !== undefined ? " " + r.distance : ""}`);

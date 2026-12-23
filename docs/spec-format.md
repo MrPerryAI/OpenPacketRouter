@@ -178,6 +178,7 @@ An address belongs to the hardware, so the project keeps it: sticky port securit
 A place is a port name; `"p1..24"` for numbered ports with consecutive addresses; `":bridge"` (a switch's own address, used by its VLAN interfaces); `":stp"` (its spanning tree ID, unless `stp.mac` sets one); `"routed:PORT"` (a switch port with an IP address); or `"radio:PORT"` (an access point radio, which also holds the next 16 addresses).
 
 - A project saved without these keys is numbered in the order of its devices, as earlier versions did. Studio and the CLI write those addresses down when they open it, and from then on they stay.
+- An address is used once. A device added after another was deleted is a stranger to port security, even with the same name. The top-level key `macsUsed` remembers the addresses nobody holds any more (the highest port and radio address, and each deleted phone's), and is left out when there are none.
 - New devices, ports and interfaces get addresses of their own. No two devices may hold the same one; to give a hand-copied device new addresses, delete its `macs` line.
 - Restarting, erasing the saved configuration and password recovery keep them. They are not part of the configuration.
 
@@ -265,6 +266,7 @@ A node key `"model"` gives a device a real box's fixed set of ports, with indust
 | `R2` | router | `GigabitEthernet0/0-0/1` copper, `Serial0/1/0-0/1/1` serial | true |
 | `R4` | router | `GigabitEthernet0/0-0/3` copper, `Serial0/1/0-0/1/1` serial | true |
 | `FW` | router | `GigabitEthernet0/0-0/3` copper; a firewall for an inside, an outside and a DMZ network (see the `firewall` key) | true |
+| `IOT-LAMP`, `IOT-LOCK`, `IOT-MOTION`, `IOT-TEMP`, `IOT-CAMERA`, `IOT-PLC`, `IOT-HMI` | host | `FastEthernet0` copper, or one `Wlan0` radio when the node has `wifi`; see [IoT and industrial devices](#iot-and-industrial-devices) | true |
 | `PC`, `LAPTOP` | host | `FastEthernet0` copper | false |
 | `SERVER` | server | `GigabitEthernet0` copper | false |
 | `IP-PHONE` | host | `FastEthernet0` (toward the switch) and `FastEthernet1` (the PC behind it), copper | true |
@@ -355,6 +357,7 @@ frame counts don't depend on the order of actions — the same rule the Linux va
 | `scan` | `src`, `dst` | `ports` (a list like `"22,80,1000-1024"`, at most 4096 ports; default `"1-1024"`), `timeout` s (3). A TCP connect scan: tries to open a connection to every port at once and returns `{open, closed, filtered, results: [{port, state}]}`. Open: the connection was accepted (and is closed again); closed: the host refused it; filtered: no answer in time, or an ICMP error that is not a refusal. The Desktop port scanner and the CLI `portscan` run it. |
 | `udpBurst` | `src`, `dst`, `port`, `count`, `size` | sends `count` UDP datagrams of `size` bytes back to back, to load a shaped link |
 | `dropOnce` | `cable`, `dataSegment` | arms one lost segment: the `dataSegment`-th TCP segment with payload leaving `cable` (`"C:eth0"`) reaches the far end of the cable and is lost there; ARP, SYN, ACK and FIN do not count; use before a `tcp` action to make fast retransmit visible |
+| `dropSynAck` | `cable` | every TCP SYN+ACK leaving `cable` from now on is lost at the far end of the cable, so the handshake is never finished; use before a `tcp` action with a long `settle` to see the retransmissions |
 | `wait` | `seconds` | Pauses simulated time, so MAC entries age. Actions flush caches first unless `"keepCaches": true`; put it on the actions around a `wait`. |
 | `macTable` | `switch` | The switch's MAC table now: `{vlan, mac, port, age}` per entry. |
 | `dhcp` | `src` | `iface` (default: the first interface marked `"dhcp"`), `tries` (3), `interval` (1 s). Runs a DHCP client (like `udhcpc -n -q`); the result is the address, server and lease. A run that scripts `dhcp` actions starts no client on its own (the validators compare these exchanges with Linux frame for frame); a run with none starts every interface in DHCP mode by itself and lets it get its lease first. |
@@ -397,6 +400,24 @@ lists the ones already kept; fixed and sticky addresses together may not exceed 
 On a host or server, set `services.tftp.files` to a map from file name to contents. A string holds UTF-8 text, `{"size": 1536}` holds 1,536 zero bytes, and `{"hex": "ff00"}` holds two binary bytes. Set `services.tftp.enabled` to `false` to stop serving files while keeping them. Names may use letters, digits, dots, underscores and hyphens. The service uses octet mode and accepts uploads under new names.
 
 A router or switch can store the same file map under `flash`. Omit the key for the default practice image, or use an empty map for empty flash. Studio saves this map in the project alongside `startupConfig`. Use `dir flash:`, `copy`, and `delete flash:NAME` to work with it. Saving or restoring device settings leaves flash contents in place.
+
+## IoT and industrial devices
+
+Hosts with one job each. They take `ifaces`, `gw` and `wifi` like any host. What a device is doing (on, locked, movement, degrees) belongs to the running network and is not saved; as on real equipment, a lock stays as it was through a loss of power, a temperature reading stays, and a PLC keeps its inputs and holding registers (its outputs start off).
+
+| Key | Where | Value |
+|---|---|---|
+| `iot` | lamp, lock, motion and temperature sensor, camera | `{"broker": "10.0.0.10", "username": "lamp", "password": "secret", "topic": "home/lamp1"}`, all optional. Without `broker` the device reports to nobody. `topic` is `home/` and the name in small letters when absent |
+| `iot` | `IOT-HMI` | `{"plc": "10.0.0.30"}` |
+| `services.mqtt` | server, router | `{"users": {"lamp": "secret"}, "rules": [{"topic": "home/motion1/state", "is": "=", "value": "on", "send": "on", "to": "home/lamp1/set"}]}`; `{}` is a broker that lets everyone in. `is` is `=`, `!=`, `<`, `<=`, `>` or `>=`; at most 50 rules; user names, passwords, `value` and `send` are one word |
+
+**MQTT 3.1.1** on TCP port 1883: CONNECT with user name, password and will, CONNACK, PUBLISH at QoS 0 and 1, SUBSCRIBE with `+` and `#`, retained messages, keepalive and DISCONNECT. No QoS 2, saved sessions or TLS. A payload is at most 1024 bytes. A device publishes its state (retained) on `<topic>/state`, `online` on `<topic>/status` with the last will `offline`, and a lamp, lock or camera obeys `<topic>/set` (`on`, `off`, `toggle`, `lock`, `unlock`). The rules are the broker's own addition, standing in for a home automation controller. Compared with mosquitto in [validate/mqtt](../validate/mqtt/README.md).
+
+**Modbus TCP** on port 502: the PLC has four inputs, four outputs (coils) and four holding registers, numbered from 0, and offers functions 1, 2, 3, 5, 6 and 16 with exceptions 1, 2 and 3. Like the real protocol it has no sign-in. Compared with libmodbus and pymodbus in [validate/modbus](../validate/modbus/README.md).
+
+Actions: `{"do": "device", "src": "Lamp1", "command": "on"}` (or `"motion": true`, `"temperature": 30`, `"input": 0, "value": true`, or from a panel `"write": {"table": "coils", "address": 0, "value": 1}`); `{"do": "mqttPublish", "src": "PC1", "broker": "10.0.0.10", "topic": "home/lamp1/set", "message": "on", "qos": 1, "retain": false, "username": "u", "password": "p"}`; `{"do": "mqttSubscribe", "src": "PC1", "broker": "10.0.0.10", "topics": ["home/#"], "count": 1, "seconds": 5}`; `{"do": "modbus", "src": "PC1", "dst": "10.0.0.30", "op": "read", "table": "registers", "address": 0, "count": 4}` (`"op": "write"` takes `values`).
+
+Practice checks: `{"type": "device", "device": "Lamp1", "state": "on", "trigger": "Motion1", "event": "motion"}` and `{"type": "topic", "device": "SRV1", "topic": "home/motion1/state", "value": "on"}`; that a device cannot reach another is a `ping` or `connect` check with `"reach": false` (`"refusal": true` on a `connect` check counts a refused connection as reached, so that nothing may get through). Labs: `examples/net-24-iot`, `examples/net-25-plant-network`.
 
 ## Host firewall, load balancer, web filter and web proxy
 

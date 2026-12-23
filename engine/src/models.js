@@ -23,6 +23,9 @@
 // "PC to PC with a straight cable stays down" remains a lesson. A node's own `autoMdix` key overrides it.
 
 const RADIO_NIC = {type: "Wlan", prefix: "", first: 0, count: 1, media: "wireless", speed: null, role: "nic"};
+const DEVICE_NIC = {type: "FastEthernet", prefix: "", first: 0, count: 1, media: "copper", speed: 100, role: "nic"};
+// The small devices (things.js). Each has one network port; with `wifi` settings it has a radio in its place.
+const thing = (title, about) => ({kind: "host", iot: true, title, autoMdix: true, about, groups: [DEVICE_NIC]});
 const AP_ETHERNET = {type: "Ethernet", prefix: "", first: 0, count: 1, media: "copper", speed: 100, role: "uplink"};
 
 export const MODELS = {
@@ -143,6 +146,13 @@ export const MODELS = {
     about: "A radio Line port that links to the provider's tower, and one Ethernet port. The radio link is drawn as a cable.",
     groups: [{type: "Line", prefix: "", first: 0, count: 1, media: "cellular", speed: null, role: "wan"}, {type: "Ethernet", prefix: "", first: 0, count: 1, media: "copper", speed: 1000, role: "nic"}],
   },
+  "IOT-LAMP": thing("Smart lamp", "A lamp with a network connection. It reports whether it is on and switches when an MQTT message tells it to."),
+  "IOT-LOCK": thing("Door lock", "An electric door lock. It reports locked or unlocked and obeys MQTT messages. It stays as it was when the power goes."),
+  "IOT-MOTION": thing("Motion sensor", "Reports movement over MQTT: on when something moves, off again ten seconds later."),
+  "IOT-TEMP": thing("Temperature sensor", "Reports the temperature in degrees Celsius over MQTT."),
+  "IOT-CAMERA": thing("Camera", "A network camera. It reports whether it is recording and starts or stops on an MQTT message. No picture is simulated."),
+  "IOT-PLC": thing("PLC", "A programmable logic controller with four inputs, four outputs and four holding registers, read and written with Modbus TCP, which asks for no password."),
+  "IOT-HMI": thing("Operator panel", "An operator's screen for a PLC: it reads the PLC every five seconds over Modbus TCP and can write an output or a register."),
   SERVER: {
     kind: "server", title: "Server", autoMdix: false,
     about: "One Gigabit Ethernet network card.",
@@ -196,7 +206,8 @@ export const isLayer2 = node => node?.kind === "switch" && !!modelOf(node) && !m
 export const modelOf = node => (isObj(node) && typeof node.model === "string" && MODELS[node.model] ? MODELS[node.model] : null);
 
 /** Model ports and the ports supplied by wireless settings on generic hosts. */
-export const nodeModelPorts = node => modelOf(node) ? modelPorts(node.model)
+export const nodeModelPorts = node => modelOf(node)?.iot && node.wifi !== undefined ? [{...RADIO_NIC, name: "Wlan0", short: "Wlan0", index: 0}]
+  : modelOf(node) ? modelPorts(node.model)
   : node?.kind === "host" && (node.wifi !== undefined || node.wlan !== undefined)
     ? [...(node.wlan !== undefined ? [{...AP_ETHERNET, name: "Ethernet0", short: "Ethernet0", index: 0}] : []),
       {...RADIO_NIC, name: "Wlan0", short: "Wlan0", index: node.wlan === undefined ? 0 : 1}]
