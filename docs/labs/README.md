@@ -97,6 +97,8 @@ These labs are also listed by task in [task-coverage.md](task-coverage.md).
 | [Find a busy port and a failing link with SNMP](net-20-network-monitoring.md) | Network monitoring |
 | [Keep a site online and filter access](net-22-web-services.md) | Web services |
 | [Recover a router whose passwords are lost](net-23-password-recovery.md) | Password recovery |
+| [Connect a home and a branch to a provider](net-24-internet-connections.md) | Internet connections |
+| [Survey a floor and fix a slow wireless client](net-25-wireless-survey.md) | Wireless networks |
 
 <!-- ccna-labs:end -->
 

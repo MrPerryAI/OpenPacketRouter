@@ -7,6 +7,8 @@ real Linux (kernel, FRRouting, dnsmasq, keepalived, …) in CI; see `validate/` 
 
 ## Unreleased
 
+- Internet connections: a provider cloud, cable, DSL, fiber and cellular modems with their own cables, speeds and lights, PPPoE on routers (dialer interface, CHAP and PAP), PAP and CHAP on serial lines, and `speedtest`. PPPoE is compared with Linux pppd and pppoe-server; the lines, modems and radio are a teaching model. Lab: [Connect a home and a branch to a provider](docs/labs/net-24-internet-connections.md).
+- Wireless detail: 802.11 standards and channel widths, signal strength in dBm, speed that follows the signal, access points that share a channel share the air, and walls on the map. Networks that name no standard behave as before. Lab: [Survey a floor and fix a slow wireless client](docs/labs/net-25-wireless-survey.md).
 - Fixed: OSPF, RIP, OSPFv3, RIPng and VRRP now run on a router's 802.1Q subinterfaces (router-on-a-stick), and every protocol follows the cable of the physical port.
 - Power switches. Turn any device off and on in Studio or with `power off` and `power on`. A router or switch starts again from its saved configuration, and Studio warns before unsaved changes are lost. A project opens with everything it held.
 - Password recovery: `break` while a device starts, the configuration register on routers, `flash:config.old` on switches, and the first-start setup question. New lab: [Recover a router whose passwords are lost](docs/labs/net-23-password-recovery.md).

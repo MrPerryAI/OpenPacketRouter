@@ -8,6 +8,8 @@ import {
   advertisement, assocRequest, assocResponse, authBody, BEACON_INTERVAL, bytes, CHANNELS,
   derivePtk, eapIdentity, eapolKey, hex, keyMic, macFrame, probeBody, RADIO, readMic, reasonBody, snap,
 } from "./wireless-frames.js";
+import {FLOOR_DBM, bandOf, commonStandard, overlaps, rateFor, signalDbm, wallLoss, widthsOf} from "./radio.js";
+import {frameBytes} from "./link.js";
 
 export {pmk as derivePmk} from "./wireless-crypto.js";
 export {BEACON_INTERVAL, CHANNELS, derivePtk, keyMic, prfSha1} from "./wireless-frames.js";
@@ -39,6 +41,8 @@ export class Wireless {
     this.radios = new Map();
     this.wlcs = new Map();
     this.layout = null;
+    this.walls = [];
+    this.busy = new Map();   // access point → until when its channel is taken (projects that name a standard)
   }
 
   setLayout(layout) {
@@ -53,6 +57,7 @@ export class Wireless {
   }
 
   sync(spec) {
+    this.walls = spec.walls || [];
     const previous = this.radios;
     const current = new Map();
     const controllers = new Map();
@@ -150,12 +155,48 @@ export class Wireless {
   }
 
   inRange(sta, ap) {
-    return Math.hypot(sta.pos.x - ap.pos.x, sta.pos.y - ap.pos.y) <= Math.min(ap.range ?? DEFAULT_RANGE, sta.range ?? Infinity);
+    const distance = Math.hypot(sta.pos.x - ap.pos.x, sta.pos.y - ap.pos.y);
+    if (distance > Math.min(ap.range ?? DEFAULT_RANGE, sta.range ?? Infinity)) return false;
+    if (this.named(sta, ap)) return !!this.radioLink(sta, ap).rate;
+    return !this.walls.length || signalDbm(distance, ap.wlan.channel, wallLoss(this.walls, sta.pos, ap.pos)) >= FLOOR_DBM;
+  }
+
+  /** Does either end of this pair name a standard? Only then are rates and shared air simulated. */
+  named(sta, ap) { return !!(ap.wlan.standard || sta.wifi?.standard); }
+
+  /** The standard, width, signal and rate between a station and an access point; rate null when they cannot talk. */
+  radioLink(sta, ap) {
+    const {channel} = ap.wlan;
+    const signal = signalDbm(Math.hypot(sta.pos.x - ap.pos.x, sta.pos.y - ap.pos.y), channel, wallLoss(this.walls, sta.pos, ap.pos));
+    const standard = commonStandard(ap.wlan.standard, sta.wifi?.standard, channel);
+    if (!standard) return {standard: null, width: null, signal, rate: null};
+    const allowed = widthsOf(standard, channel), width = Math.max(...allowed.filter(w => w <= (ap.wlan.width ?? 20)), 20);
+    return {standard, width, signal, rate: rateFor(standard, width, signal)};
+  }
+
+  /** The other access points that take turns on the air with this one: their channels overlap and they hear each other. */
+  neighbours(ap) {
+    return this.bsses().filter(other => other.radio !== ap.radio && this.active(other) &&
+      overlaps(ap.wlan.channel, ap.wlan.width ?? 20, other.wlan.channel, other.wlan.width ?? 20) &&
+      signalDbm(Math.hypot(ap.pos.x - other.pos.x, ap.pos.y - other.pos.y), ap.wlan.channel, wallLoss(this.walls, ap.pos, other.pos)) >= FLOOR_DBM);
+  }
+
+  /** How long until this data frame has crossed the air: a fixed short delay, or for a named standard its time at the rate, after
+   *  whatever its own cell and its neighbours are already sending. */
+  airDelay(ap, sta, frame) {
+    if (!this.named(sta, ap)) return AIR_DELAY;
+    const {rate} = this.radioLink(sta, ap), now = this.net.time;
+    const cell = [ap, ...this.neighbours(ap)].map(x => x.radio);
+    const start = Math.max(now, ...cell.map(r => this.busy.get(r) ?? 0));
+    const end = start + frameBytes(frame) * 8 / ((rate ?? 1) * 1e6);
+    this.busy.set(ap.radio, end);
+    return end - now + AIR_DELAY;
   }
 
   describeAp(ap) {
-    const {ssid, channel, vlan, hidden} = ap.wlan;
-    return {node: ap.node.name, ssid, channel, security: securityName(ap.wlan.security),
+    const {ssid, channel, vlan, hidden, standard} = ap.wlan;
+    const shared = standard && this.active(ap) ? [...new Set(this.neighbours(ap).map(x => `${x.node.name} (channel ${x.wlan.channel})`))] : [];
+    return {...(standard ? {standard, band: `${bandOf(channel)} GHz`, width: ap.wlan.width ?? 20, ...(shared.length ? {sharesAirWith: shared} : {})} : {}), node: ap.node.name, ssid, channel, security: securityName(ap.wlan.security),
       bssid: ap.bssid, hidden: !!hidden, vlan: vlan ?? null, range: ap.range ?? DEFAULT_RANGE,
       state: this.active(ap) ? "up" : "down", wiredPort: ap.wire?.name ?? null};
   }
@@ -166,7 +207,9 @@ export class Wireless {
     return [...this.radios.values()].filter(r => !r.wlan && !r.join).map(sta => {
       const ap = sta.ap || sta.target;
       const info = ap && this.describeAp(ap);
-      return {node: sta.node.name, iface: RADIO, mac: sta.iface.mac, state: sta.state, ssid: sta.wifi?.ssid || null,
+      const link = ap && (this.named(sta, ap) || this.walls.length) ? this.radioLink(sta, ap) : null;
+      const named = ap && this.named(sta, ap);
+      return {...(link ? {signal: link.signal} : {}), ...(named ? {standard: link.standard, band: `${bandOf(ap.wlan.channel)} GHz`, width: link.width, rate: link.rate} : {}), node: sta.node.name, iface: RADIO, mac: sta.iface.mac, state: sta.state, ssid: sta.wifi?.ssid || null,
         ap: info?.node ?? null, channel: info?.channel ?? null, bssid: info?.bssid ?? null, security: info?.security ?? null, range: sta.range ?? null};
     });
   }
@@ -393,7 +436,7 @@ export class Wireless {
     if (!this.up(node) || !etherTypes[frame.type] || frame.vlan !== undefined) return;
     const sta = this.radios.get(node), ap = sta.ap;
     this.emit(sta, ap, "Data", snap(etherTypes[frame.type]), {channel: ap.wlan.channel, ds: 1, payload: frame});
-    this.after(sta, AIR_DELAY, () => { if (this.up(node)) this.bridge(ap, sta, frame); });
+    this.after(sta, this.airDelay(ap, sta, frame), () => { if (this.up(node)) this.bridge(ap, sta, frame); });
   }
 
   wired(node, port, frame) {
@@ -426,7 +469,7 @@ export class Wireless {
       if (!recipients.length) continue;
       this.emit(bss, known === recipients[0] ? known : null, "Data",
         snap(etherTypes[frame.type]), {channel: bss.wlan.channel, ds: 2, payload: frame});
-      for (const sta of recipients) this.after(sta, AIR_DELAY, () => {
+      for (const sta of recipients) this.after(sta, this.airDelay(bss, sta, frame), () => {
         if (this.up(sta.node)) sta.node.receive(RADIO, frame);
       });
     }

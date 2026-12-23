@@ -1,9 +1,10 @@
 // OpenWrt backend (renderer stub): interface addresses (IPv4 and IPv6) and static routes (IPv4 and IPv6) as UCI batch commands (`uci batch`).
-// Switch VLANs (bridge-vlan sections) DHCP pools (dhcp sections) and NAT (firewall zones and redirects) are rendered; the rest follows with their working proof (docs/cli-design.md).
+// Switch VLANs (bridge-vlan sections) DHCP pools (dhcp sections) and NAT (firewall zones and redirects) are rendered; a PPPoE dialer is rendered as a pppoe interface. The rest follows with their working proof (docs/cli-design.md).
 
 import {isIp} from "../types.js";
 import * as M from "../model.js";
 import {configLines} from "../render.js";
+import {DIALER, PPPOE_CLIENT} from "../wan.js";
 
 const mask = p => { const n = p === 0 ? 0 : (0xffffffff << (32 - p)) >>> 0; return [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join("."); };
 const sec = p => p.replace(/[^A-Za-z0-9_]/g, "_");
@@ -12,6 +13,16 @@ export function uciCommands(model, {ports = Object.keys(M.interfaces(model))} = 
   const out = [];
   for (const p of ports) {
     const ifc = M.iface(model, p, false); if (!ifc) continue;
+    // A dialer is OpenWrt's PPPoE interface, on the port that dials through its pool.
+    const dial = ifc[DIALER];
+    if (dial && ifc["openpacketrouter:negotiated"]) {
+      const port = ports.find(x => dial.pool !== undefined && M.iface(model, x, false)?.[PPPOE_CLIENT] === dial.pool);
+      const user = dial.chap ? dial.chap.hostname ?? model.system?.config?.hostname : dial.pap?.username, password = dial.chap?.password ?? dial.pap?.password;
+      out.push(`set network.${sec(p)}=interface`, ...(port ? [`set network.${sec(p)}.device='${port}'`] : []), `set network.${sec(p)}.proto='pppoe'`,
+        ...(user ? [`set network.${sec(p)}.username='${user}'`] : []), ...(password ? [`set network.${sec(p)}.password='${password}'`] : []), `set network.${sec(p)}.mtu='${dial.mtu ?? 1492}'`);
+      if (ifc.config.enabled === false) out.push(`set network.${sec(p)}.disabled='1'`);
+      continue;
+    }
     const a = M.addressesOf(ifc)[0], dhcp = M.dhcpClientOf(ifc), a6 = M.addressesOf6(ifc);
     const auto6 = M.autoconfig6(ifc);
     if (!a && !dhcp && !a6.length && !auto6) continue;
@@ -129,6 +140,8 @@ export const CABLE_SKIPPED = [
   [/^mdix\b/, "auto-MDIX", "teaching model: a Linux link is always plugged in the right way"],
 ];
 const SKIPPED = [
+  [/^pppoe-server\b/, "the PPPoE server"],
+  [/^ppp (?:authentication|peer)\b/, "authentication on serial PPP lines"],
   [/^ip nat inside source list \S+ pool\b/, "NAT to a pool of addresses", "render it with --render linux"],
   [/^ip nat inside source list \S+ interface\b/, "ACL-selected NAT overload", "render it with --render linux"],
   [/^no ip routing$/, "disabled IPv4 forwarding between SVIs"],

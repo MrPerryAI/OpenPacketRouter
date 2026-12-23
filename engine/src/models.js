@@ -110,6 +110,39 @@ export const MODELS = {
     about: "Two Ethernet ports: what arrives on one is repeated out of the other, to make a cable run longer. 10 Mb/s, half duplex. No settings and no console.",
     groups: [{type: "Ethernet", prefix: "0/", count: 2, media: "copper", speed: 10, role: "access"}],
   },
+  // ---- the provider's side and the modems (wan.js): a teaching model
+  "ISP": {
+    kind: "cloud", title: "Internet provider", autoMdix: true,
+    about: "A provider's access network: customer ports for coaxial cable, telephone lines, access fiber, Ethernet and cellular radio, and one Uplink to the provider's router. Customers reach the provider's router, not each other. No settings and no console.",
+    groups: [
+      {type: "Coax", prefix: "", count: 2, media: "catv", speed: null, role: "access"},
+      {type: "Phone", prefix: "", count: 2, media: "phone", speed: null, role: "access"},
+      {type: "Fiber", prefix: "", count: 2, media: "pon", speed: null, role: "access"},
+      {type: "Ethernet", prefix: "", count: 2, media: "copper", speed: 1000, role: "access"},
+      {type: "Cellular", prefix: "", count: 2, media: "cellular", speed: null, role: "access"},
+      {type: "Uplink", prefix: "", count: 1, media: "copper", speed: 1000, role: "uplink"},
+    ],
+  },
+  "CABLE-MODEM": {
+    kind: "modem", title: "Cable modem", autoMdix: true, line: "catv",
+    about: "A coaxial Line port with an F connector and one Ethernet port. It passes Ethernet frames between them at the speed of the provider's plan.",
+    groups: [{type: "Line", prefix: "", first: 0, count: 1, media: "catv", speed: null, role: "wan"}, {type: "Ethernet", prefix: "", first: 0, count: 1, media: "copper", speed: 1000, role: "nic"}],
+  },
+  "DSL-MODEM": {
+    kind: "modem", title: "DSL modem", autoMdix: true, line: "phone",
+    about: "A telephone Line port and one Ethernet port. The farther the home is from the provider, the slower it is. A telephone on the same line needs a splitter or filter.",
+    groups: [{type: "Line", prefix: "", first: 0, count: 1, media: "phone", speed: null, role: "wan"}, {type: "Ethernet", prefix: "", first: 0, count: 1, media: "copper", speed: 100, role: "nic"}],
+  },
+  ONT: {
+    kind: "modem", title: "Fiber terminal", autoMdix: true, line: "pon",
+    about: "The box where the provider's fiber ends (an optical network terminal): an access fiber Line port and one Ethernet port.",
+    groups: [{type: "Line", prefix: "", first: 0, count: 1, media: "pon", speed: null, role: "wan"}, {type: "Ethernet", prefix: "", first: 0, count: 1, media: "copper", speed: 1000, role: "nic"}],
+  },
+  "CELL-MODEM": {
+    kind: "modem", title: "Cellular modem", autoMdix: true, line: "cellular",
+    about: "A radio Line port that links to the provider's tower, and one Ethernet port. The radio link is drawn as a cable.",
+    groups: [{type: "Line", prefix: "", first: 0, count: 1, media: "cellular", speed: null, role: "wan"}, {type: "Ethernet", prefix: "", first: 0, count: 1, media: "copper", speed: 1000, role: "nic"}],
+  },
   SERVER: {
     kind: "server", title: "Server", autoMdix: false,
     about: "One Gigabit Ethernet network card.",
@@ -129,6 +162,9 @@ Object.assign(MODELS, {
 const SHORT = {FastEthernet: "Fa", GigabitEthernet: "Gi", Serial: "Se"};
 
 const isObj = x => x !== null && typeof x === "object" && !Array.isArray(x);
+
+/** Devices with no console and no addresses: hubs, the provider's access network and modems. */
+export const isPlainBox = kind => kind === "hub" || kind === "cloud" || kind === "modem";
 
 /** The model names, optionally only those of one device kind. */
 export const modelNames = kind => Object.keys(MODELS).filter(m => !kind || MODELS[m].kind === kind);

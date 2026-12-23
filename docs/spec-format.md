@@ -55,7 +55,7 @@ YAML too.
 | `version` | Format version. Optional; missing means `1`. Any other number is rejected. |
 | `checks` | Practice checks: a list of `{"type": "ping", "text": "PC1 can reach PC2", "from": "PC1", "to": "10.0.0.2", "hint": "..."}`. The engine ignores them; Studio and `opr-cli FILE --check` run them (kinds and fields: `CHECK_KINDS` in `cli/src/checks.js`). |
 | `name`, `about` | Free text. `name` is echoed in CLI results. |
-| `nodes[]` | Devices. `name` is unique and has no `:`. `kind` is `switch`, `router`, `host`, `server` or `hub` (a hub needs a `model` and takes no other keys, see [Hubs and half duplex](#hubs-and-half-duplex)). |
+| `nodes[]` | Devices. `name` is unique and has no `:`. `kind` is `switch`, `router`, `host`, `server`, `hub` (see [Hubs and half duplex](#hubs-and-half-duplex)), `modem` or `cloud` (see [Internet connections](#internet-connections)). A hub, modem or cloud needs a `model` and has no console. |
 | `nativeSubinterfaces` | On a router, list subinterfaces that send and receive untagged traffic, such as `["eth0.10"]`. Choose at most one per parent. |
 | `ifaces` | Routers/hosts/servers: interface name → `"a.b.c.d/len"`, `"dhcp"` for an interface that gets its address from a DHCP server, or `null` for a cabled interface with no address (CLI: `no ip address`). Switch ports are created by `links`. A name like `eth0.10` is an 802.1Q **subinterface** of `eth0` in VLAN 10 (router on a stick): it shares `eth0`'s MAC and cable and sends and receives frames tagged 10; untagged frames stay with `eth0` unless you select a native subinterface. Cable the parent (`R:eth0`), never the subinterface; `eth0` needs no address of its own. **Layer 3 switch:** on a VLAN-aware switch, `ifaces` holds SVIs named `vlanN` (`{"vlan10": "10.0.10.1/24"}`): the switch routes between its VLANs, like Linux vlan devices on a `vlan_filtering` bridge. A switch with SVIs may also have `gw` and `routes`, and can be the `src` of an action. |
 | `gw` | Default gateway. Must be on one of the node's subnets. |
@@ -211,6 +211,26 @@ A practice check of kind `web` opens a page from a computer: `{"type": "web", "t
 
 A practice check of kind `cable` looks at the cable between two devices: `{"type": "cable", "text": "...", "device": "CORE", "peer": "ANNEX", "length": 160, "named": true}`. It passes when a cable between them is up and has everything the check asks for: `length` (the cable must state at least this many metres), `media` (`"twisted pair"`, `"fiber"`, `"twinax"`, `"coax"`), `category`, `fiber`, `connector` (`"RJ-45"`, `"LC"`, `"SFP"`, `"BNC"`), `named` (its category or fiber type is stated) and `modules` (a transceiver is stated at both ends). Use it where a ping alone would pass with the cable left unfinished.
 
+## Internet connections
+
+**Teaching model** (`engine/src/wan.js`, `wan-line.js`, `pppoe.js`). PPPoE is compared with Linux pppd and pppoe-server (`validate/pppoe`); serial PAP/CHAP is not compared, and only PPPoE and PPP carry a protocol; the coaxial, telephone, fiber and cellular lines themselves are Ethernet frames with a speed and a delay.
+
+| Key | Meaning |
+|---|---|
+| node `kind: "cloud"`, `model: "ISP"` | The provider's access network. Customer ports `Coax1-2`, `Phone1-2`, `Fiber1-2`, `Ethernet1-2`, `Cellular1-2`; `Uplink1` goes to the provider's router. Customers reach the uplink only, never each other. |
+| node `kind: "modem"` | `CABLE-MODEM`, `DSL-MODEM`, `ONT` or `CELL-MODEM`: a bridge between `Line0` and `Ethernet0`. |
+| node `modem` | `{down?, up?, delay?, telephone?, filter?}`: speeds such as `"20mbit"` (no more than the kind of line can carry), delay in ms. `telephone` and `filter` are for a DSL modem whose line also has a telephone: without the filter the line does not come up. |
+| link `cable` | Also `"catv"` (coaxial, F connectors), `"phone"` (telephone wire, RJ-11) and `"cellular"`. A fiber terminal's line takes a single-mode SC fiber. A plug that does not fit leaves the link down with the reason. A telephone line's `length` sets a DSL modem's speed. |
+| router `pppoeClient` | `{"GigabitEthernet0/1": 1}`: the port carries PPPoE for the dialers of that pool. |
+| router `dialers` | `{"Dialer1": {pool, ppp: true, mtu?, chap?: {hostname?, password}, pap?: {username, password}}}`. Its address in `ifaces` is `"negotiated"`. The MTU is at most 1492. |
+| router `pppoeServer` | `{"GigabitEthernet0/0": {address, pool: [first, last], auth?: "chap" \| "pap", users?: {name: password}}}`. |
+| router `ppp` | Serial ports with PPP: `{"s0/0/0": {authentication?: "chap" \| "pap", chap?: {hostname?, password?}, pap?: {username, password}, peers?: {name: password}}}`. A refused login leaves the line protocol down. |
+| top-level `walls` | `[{x, y, w, h, loss?}]` in metres, see [Wireless](#wireless). |
+
+Line speeds are the limits of each standard (DOCSIS 3.1, ADSL by distance from the ADSL Forum's copper access introduction, GPON ITU-T G.984.1, ITU-R M.2410 for cellular). The speeds a new modem gives and all delays are chosen for teaching and are not measurements.
+
+The action `speedtest` `{src, dst, size?}` sends data each way and returns `{ok, delay_ms, down: {mbps, ms}, up: {mbps, ms}}`; on a console it is `speedtest ADDRESS`. PPPoE sessions are shown by `show pppoe session`. A PPPoE session is not checked with echo messages, so it stays up when the modem's line fails.
+
 ## Hardware models
 
 **Teaching model.** Linux has no port that exists with no cable, so this is not validated against Linux. Its tests are `engine/test/models.test.js` (engine), `cli/test/hardware.test.js` (CLI) and `tests/studio/ports.test.mjs` (Studio). A node **without** `model` behaves exactly as before: its ports appear when a cable or an address needs them (`p1`, `p2`... on a switch, `eth0`... elsewhere), and every older example gives byte-identical output.
@@ -283,6 +303,17 @@ For WPA2-Enterprise, set `wlc.radius: {address, secret}` on the controller. Set 
 In Studio, the controller's **Wireless** tab manages WLANs and the RADIUS target. The **Controller** tab on a lightweight AP configures its controller address. Configure accounts and client secrets on the server's **Services → RADIUS** page. The equivalent CLI commands are `wlan ID security wpa2-enterprise`, `wlc radius ADDRESS secret SECRET`, `radius client ADDRESS secret SECRET`, `radius user USER password PASSWORD`, and `wifi ssid NAME username USER password PASSWORD`.
 
 Distances are in metres. Set `layout` at the top level with node names mapped to `{x, y}`, or set a node's `pos: [x, y]`. A device without coordinates starts at the origin. In Studio, moving a device sets its position from the map. The AP has a default `range` of 40 m. A station may set its own `range` to limit the connection further.
+
+### 802.11 standards, signal and walls
+
+**Teaching model** (`engine/src/radio.js`). `wlan.standard` and `wifi.standard` are `802.11a`, `b`, `g`, `n`, `ac`, `ax` or `be`; `wlan.width` is 20, 40, 80 or 160 MHz as the standard and band allow. A network that names no standard behaves as before. When one is named:
+
+- the link uses the newest standard both ends speak in the channel's band (a client that names none speaks whatever the access point runs);
+- the signal is 20 dBm transmit power less the ITU-R P.1238 office path loss for the distance and frequency, less walls;
+- the speed is the fastest rate whose IEEE 802.11 minimum sensitivity the signal reaches, for one spatial stream; each doubling of width needs 3 dB more;
+- access points on the same or overlapping channels share the air (at 2.4 GHz channels closer than five apart overlap).
+
+A wall takes `loss` dB (default 10, chosen for teaching) at each side the signal crosses. `show wlan` and `show wlan clients` print the standard, band, width, signal and speed; a practice check of kind `wifi` (`device`, `rate?`, `alone?`) and one of kind `speed` (`from`, `to`, `down`) test them.
 
 ## Actions
 

@@ -45,7 +45,7 @@ const starts = new WeakMap();
  */
 export function startSpec(def) {
   if (starts.has(def)) return structuredClone(starts.get(def));
-  const base = {version: 1, name: def.title, about: def.about, nodes: structuredClone(def.nodes), links: structuredClone(def.links)};
+  const base = {version: 1, name: def.title, about: def.about, nodes: structuredClone(def.nodes), links: structuredClone(def.links), ...(def.walls ? {walls: structuredClone(def.walls)} : {})};
   if (def.start) {
     const backend = engineBackend(base), {refused} = applyConfig(def.start, backend);
     if (refused.length) throw new Error(`${def.id}: the starting configuration was refused:\n${refused.join("\n")}`);

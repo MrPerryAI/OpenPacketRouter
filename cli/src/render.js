@@ -2,6 +2,7 @@
 // cli/test/roundtrip.test.js replays this for every device of every spec in the repository.
 
 import {TUNNEL, tunnelLines} from "./tunnel.js";
+import {wanLines} from "./wan.js";
 import {CRYPTO_MAP, cryptoLines} from "./ipsec.js";
 import {wirelessLines} from "./wireless.js";
 import {numberedRuleText} from "./classic.js";
@@ -137,7 +138,7 @@ export function configLines(model, {kind, ports}) {
       if (ifc["openpacketrouter:routed"]) out.push(" no switchport");
       for (const a of M.addressesOf(ifc)) out.push(` ip address ${a.ip} ${prefixToMask(a.prefixLength)}`);   // address and mask, as students type it
       if (M.dhcpClientOf(ifc)) out.push(" ip address dhcp");
-      out.push(...tunnelLines(ifc));
+      out.push(...tunnelLines(ifc), ...wanLines(ifc));
       if (ifc[CRYPTO_MAP]) out.push(` crypto map ${ifc[CRYPTO_MAP]}`);
       for (const a of M.addressesOf6(ifc)) out.push(` ipv6 address ${a.ip}/${a.prefixLength}`);
       const linkLocal = M.linkLocal6(ifc);

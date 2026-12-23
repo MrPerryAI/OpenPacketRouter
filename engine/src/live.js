@@ -9,6 +9,7 @@
 // guessing: a device's kind changed, a device renamed while cables changed, devices reordered.
 // `Network.reload` (network.js) is the same swap for a device restarting from its startup configuration, with carrier loss around it.
 
+import {applyModems} from "./wan.js";
 import {storedPhoneMacs} from "./phonemac.js";
 import {withFactoryDefaults, attachManagement} from "./management.js";
 import {setDeviceClock} from "./device-clock.js";
@@ -456,6 +457,7 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
   for (const j of retuned) retune(net, net.links[j], template.links[j]);
   net.spec = spec;
   if (template) net.consoles = template.consoles;
+  if ((template || shape.shaped) && spec.nodes.some(n => n.kind === "modem")) applyModems(net, spec);   // a modem's speed and delay sit on its ports and its line (wan.js)
   net.syncAdmin(cut, true);
   for (const name of patched) net.node(renames.get(name) ?? name).syncSvis?.();
   for (const name of patched) { const device = net.nodes.get(name) || net.aliases?.get(name); if (device?.tunnels) net._forDevice(device, () => device.tunnels.refresh()); }

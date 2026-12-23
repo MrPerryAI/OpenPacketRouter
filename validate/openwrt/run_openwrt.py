@@ -68,6 +68,15 @@ def check(spec, node, secs):
             if not g: errs.append(f"{name}: no interface section")
             elif g.get("proto") != "dhcp" or "ipaddr" in g: errs.append(f"{name}: want proto dhcp, got {g.get('proto')} {g.get('ipaddr')}")
             continue
+        if c == "negotiated":                     # a PPPoE dialer: proto=pppoe on the port of its pool, with the account it signs in with
+            dial = (node.get("dialers") or {}).get(name) or {}
+            port = next((p for p, pool in (node.get("pppoeClient") or {}).items() if pool == dial.get("pool")), None)
+            chap, pap = dial.get("chap") or {}, dial.get("pap") or {}
+            want = ("pppoe", port, chap.get("hostname") or pap.get("username"), chap.get("password") or pap.get("password"), str(dial.get("mtu", 1492)))
+            s = secs.get(f"network.{name}") or {}
+            have = (s.get("proto"), s.get("device"), s.get("username"), s.get("password"), s.get("mtu"))
+            if want != have: errs.append(f"{name}: want pppoe {want}, have {have}")
+            continue
         try: ifc = ipaddress.ip_interface(c)
         except ValueError: errs.append(f"{name}: spec value {c!r} is neither CIDR nor dhcp"); continue
         if not g: errs.append(f"{name}: no interface section"); continue
@@ -138,8 +147,13 @@ def check(spec, node, secs):
     routes = [(v.get("target"), v.get("netmask"), v.get("gateway")) for v in secs.values() if v.get("_type") == "route"]
     wanted = list(node.get("routes") or [])
     if node.get("gw"): wanted.append(["0.0.0.0/0", node["gw"]])      # the default gateway is rendered as a 0.0.0.0/0 route
+    by_port = [(v.get("target"), v.get("netmask"), v.get("interface")) for v in secs.values() if v.get("_type") == "route"]
     for prefix, nh in wanted:
         n = ipaddress.ip_network(prefix)
+        if not re.match(r"[0-9.]+$", nh):   # a route out of an interface, with no gateway
+            want = (str(n.network_address), str(n.netmask), re.sub(r"[^A-Za-z0-9_]", "_", nh))
+            if want not in by_port: errs.append(f"route {prefix} out {nh} missing (have {by_port})")
+            continue
         if (str(n.network_address), str(n.netmask), nh) not in routes:
             errs.append(f"route {prefix} via {nh} missing (have {routes})")
     return errs

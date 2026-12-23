@@ -1,6 +1,8 @@
 // Shared names and small helpers for the Studio front end.
-export const KINDS = ["arp", "icmp", "tcp", "udp", "dhcp", "dhcp6", "dns", "ntp", "syslog", "snmp", "netflow", "traffic", "ap-join", "radius", "tacacs", "tftp", "http", "bpdu", "lacp", "rip", "ripng", "ospf", "ospf6", "bgp", "eigrp", "lldp", "cdp", "dtp", "icmp6", "ndp", "ra", "vrrp", "hsrp", "eapol", "gre", "ike", "esp", "802.11", "call-control", "rtp"];
-const KIND_LABEL = {eapol: "802.1X", ike: "IKE", esp: "ESP", ospf6: "OSPFv3", dhcp6: "DHCPv6", "ap-join": "AP join", radius: "RADIUS", tacacs: "TACACS+", bpdu: "STP", icmp6: "ICMPv6", ndp: "IPv6 ND", ra: "IPv6 RA/RS", "call-control": "Call control", rtp: "Voice", netflow: "NetFlow", traffic: "Traffic"};   // the filter and the list say STP for spanning-tree BPDUs
+export const KINDS = ["arp", "icmp", "tcp", "udp", "dhcp", "dhcp6", "dns", "ntp", "syslog", "snmp", "netflow", "traffic", "ap-join", "radius", "tacacs", "tftp", "http", "bpdu", "lacp", "rip", "ripng", "ospf", "ospf6", "bgp", "eigrp", "lldp", "cdp", "dtp", "icmp6", "ndp", "ra", "vrrp", "hsrp", "eapol", "gre", "ike", "esp", "802.11", "call-control", "rtp",
+  "pppoe"];
+const KIND_LABEL = {eapol: "802.1X", ike: "IKE", esp: "ESP", ospf6: "OSPFv3", dhcp6: "DHCPv6", "ap-join": "AP join", radius: "RADIUS", tacacs: "TACACS+", bpdu: "STP", icmp6: "ICMPv6", ndp: "IPv6 ND", ra: "IPv6 RA/RS", "call-control": "Call control", rtp: "Voice", netflow: "NetFlow", traffic: "Traffic",
+  pppoe: "PPPoE"};   // the filter and the list say STP for spanning-tree BPDUs
 export const kindName = k => KIND_LABEL[k] || k.toUpperCase();
 export const pktVar = k => `var(--pkt-${k.replace(".", "-")})`;   // the CSS color of a protocol (see style.css)
 

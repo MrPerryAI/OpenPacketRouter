@@ -8,6 +8,7 @@
 #   validate/docker/run.sh wireless   # RADIUS vs FreeRADIUS and WLAN forwarding vs Linux bridges
 #   validate/docker/run.sh tftp       # TFTP client and server against Linux tools
 #   validate/docker/run.sh ftp        # FTP against vsftpd and ftplib
+#   validate/docker/run.sh pppoe      # PPPoE client and server against pppd and pppoe-server
 #   validate/docker/run.sh tcp        # just the TCP check (python sockets)
 #   validate/docker/run.sh dhcp       # just the DHCP check (dnsmasq + udhcpc)
 #   validate/docker/run.sh dns        # DNS record types and response codes against dnsmasq
@@ -52,6 +53,7 @@ tftp='python3 validate/tftp/run_kernel_tftp.py'
 ftp='python3 validate/ftp/run_kernel_ftp.py'
 wireless='python3 validate/wireless/run_kernel_wireless.py'
 tcp='python3 validate/tcp/run_kernel_tcp.py'
+pppoe='python3 validate/pppoe/run_kernel_pppoe.py'
 services='python3 validate/services/run_kernel_services.py'
 cli='python3 validate/cli/run_kernel_cli.py'
 intervlan='python3 validate/intervlan/run_kernel_intervlan.py'
@@ -88,6 +90,7 @@ case "${1:-all}" in
   dns)   cmd="$dns" ;;
   tftp)  cmd="$tftp" ;;
   wireless) cmd="$wireless" ;;
+  pppoe) cmd="$pppoe" ;;
   tcp)   cmd="$tcp" ;;
   ftp)   cmd="$ftp" ;;
   services) cmd="$services" ;;
@@ -115,10 +118,10 @@ case "${1:-all}" in
   ospf6) cmd="$ospf6" ;;
   frrstatic) cmd="$frrstatic" ;;
   vrrp)  cmd="$vrrp" ;;
-  all)   cmd="set -e; $l3; $l2; $links; $dhcp; $dns; $tcp; $tftp; $ftp; $wireless; $cli; $intervlan; $ospf; $lldp; $aging; $rip; $bgp; $eigrp; $tcn; $acl; $lacp; $nat; $firewall; $span; $hub; $gre; $ipsec; $ipv6; $acl6; $dhcp6; $ospf6; $services; $vrrp; $ripng; $frrstatic; ($storm)" ;;
+  all)   cmd="set -e; $l3; $l2; $links; $dhcp; $dns; $tcp; $tftp; $ftp; $wireless; $cli; $intervlan; $ospf; $lldp; $aging; $rip; $bgp; $eigrp; $tcn; $acl; $lacp; $nat; $firewall; $span; $hub; $pppoe; $gre; $ipsec; $ipv6; $acl6; $dhcp6; $ospf6; $services; $vrrp; $ripng; $frrstatic; ($storm)" ;;
   full)  cmd="$full" ;;
   --)    shift; cmd="$*" ;;
-  *)     echo "usage: $0 [l3|l2|links|dhcp|dns|tcp|ftp|wireless|tftp|cli|intervlan|ospf|lldp|aging|rip|bgp|eigrp|tcn|acl|lacp|nat|firewall|span|hub|gre|ipsec|ipv6|acl6|dhcp6|services|vrrp|ripng|ospf6|frrstatic|storm|all|full|-- CMD...]" >&2; exit 2 ;;
+  *)     echo "usage: $0 [l3|l2|links|dhcp|dns|tcp|ftp|wireless|tftp|cli|intervlan|ospf|lldp|aging|rip|bgp|eigrp|tcn|acl|lacp|nat|firewall|span|hub|pppoe|gre|ipsec|ipv6|acl6|dhcp6|services|vrrp|ripng|ospf6|frrstatic|storm|all|full|-- CMD...]" >&2; exit 2 ;;
 esac
 
 # --privileged: namespaces, veth, bridges, qdiscs and sysctls need CAP_SYS_ADMIN/CAP_NET_ADMIN.

@@ -18,6 +18,7 @@ const {validateSpec, loadSpec, ACTIONS, applySpec, pinPhoneMacs} = specMod;   //
 const {parseCidr6, intToIp6, ip6ToInt, inSubnet6} = addr6;
 import {createSession} from "../session.js";
 import {TUNNEL} from "../tunnel.js";
+import {wanFromSpec, wanToSpec} from "../wan.js";
 import {loadCrypto, cryptoSpec} from "../ipsec.js";
 import {runningConfig} from "../render.js";
 import {publicConfig} from "../management.js";
@@ -185,6 +186,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
   for (const p of n.shutdown || []) M.iface(m, p).config.enabled = false;   // an SVI, a port-channel, a router or host interface (a switch's ports: blocked, below)
   for (const [p, t] of Object.entries(n.tunnels || {})) M.iface(m, p)[TUNNEL] = clone(t);
   loadCrypto(m, n.crypto);
+  wanFromSpec(m, n);
   if (n.dad) M.services(m).dad = true;
   for (const [name, address] of Object.entries(n.ifaces6 || {})) {
     const ifc = M.iface(m, name), c = parseCidr6(address);
@@ -277,7 +279,8 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     for (const [name, a] of Object.entries(n.ifaces || {})) {
       const v4 = M.ipv4(M.iface(m, name));
       if (a === null) continue;   // exists, no address
-      if (a === "dhcp") v4.config["dhcp-client"] = true;
+      if (a === "negotiated") M.iface(m, name)["openpacketrouter:negotiated"] = true;
+      else if (a === "dhcp") v4.config["dhcp-client"] = true;
       else { const [ip, p] = a.split("/"); v4.addresses.address[ip] = {config: {ip, "prefix-length": +p}}; }
     }
     for (const [name, cfg] of Object.entries(n.dhcp6 || {})) M.iface(m, name)["openpacketrouter:dhcp6"] = {...cfg};
@@ -425,7 +428,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const old = out.nodes[i], name = M.hostname(m);
   const n = {name: device, kind: old.kind};
   if (name !== device) n.hostname = name;
-  for (const [k, v] of Object.entries(old)) if (!["name", "nativeSubinterfaces", "lldpPorts", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "telephony", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter", "tunnels", "crypto"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "nativeSubinterfaces", "lldpPorts", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "telephony", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter", "tunnels", "crypto", "pppoeClient", "dialers", "pppoeServer", "ppp"].includes(k)) n[k] = v;
   if (Object.keys(m[managementKey] || {}).length) n.management = clone(m[managementKey]);
   dot1xToSpec(m, n);
   if (Object.hasOwn(m, startupKey)) n.startupConfig = clone(m[startupKey]);
@@ -624,6 +627,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     const v = {}; for (const p of Object.keys(ifs)) if (ifs[p][leaf] !== undefined) v[p] = ifs[p][leaf];
     if (Object.keys(v).length) n[key] = v;
   }
+  wanToSpec(ifs, n);
   if (isBareModel(n)) n.hostname = name;   // an explicitly configured device must not boot as a bare model
   out.nodes[i] = n;
   // shaping on this device's ends of its cables
@@ -651,6 +655,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
 
 export function convergeTime(spec) {
   let t = (spec.nodes || []).some(n => n.wifi?.ssid) ? 3.5 : 0;
+  if ((spec.nodes || []).some(n => n.dialers)) t = Math.max(t, 3);   // PPPoE dials half a second after the start
   if ((spec.nodes || []).some(n => n.model === "LAP" && n.controller)) t = Math.max(t, 7);
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.stp) t = Math.max(t, 2 * (n.stp.forwardDelay ?? 15) + (n.stp.maxAge ?? 20) + 1);
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.channels) t = Math.max(t, 6);   // LACP bundles the cables about 3 s after the switches start
@@ -754,7 +759,7 @@ function routingState(n) {
 }
 
 export function stateOf(net, device, spec, baseline = new Map()) {
-  const n = net.node(device); if (!n || n.kind === "hub") return {};   // a hub has no console, so no state to show
+  const n = net.node(device); if (!n || models.isPlainBox(n.kind)) return {};   // a hub has no console, so no state to show
   // frames each cable end sent and received (the network's own counters, less what `clear counters` last zeroed)
   const frames = i => {
     if (!i.link || !i.peer) return {};
@@ -811,7 +816,7 @@ export function stateOf(net, device, spec, baseline = new Map()) {
     nameServers: n.nameServers().map(address => ({address, source: address === n.nameServer ? "configured" : "dhcp"})),
     dhcpConflicts: [...(n.dhcpConflicts?.values() || [])], dhcpBindings: dhcpMod.dhcpBindings(n), dhcpPools: dhcpMod.dhcpPoolInfo(n),
     interfaces: Object.values(n.ifaces).map(i => ({name: i.name, address: i.ip ? `${i.ip}/${i.prefix}` : null, dhcp: !!i.dhcp, ...(i.dhcp ? {lease: clients.find(c => c.iface === i.name) ?? null} : {}), mac: i.mac, ...portInfo(i.name), ...frames(i),
-      status: i.adminDown || (i.parent && n.ifaces[i.parent]?.adminDown) ? "admin-down" : i.tunnel ? (i.tunnel.up ? "up" : "down") : i.parent || i.media === "wireless" ? (n.linkUp(i) ? "up" : "down") : !i.link ? "down" : i.link.reason ? "down" : i.link.up === false ? "down" : "up",   // a subinterface follows its parent's cable
+      status: i.adminDown || (i.parent && n.ifaces[i.parent]?.adminDown) ? "admin-down" : i.ppp ? (i.ppp.up ? "up" : "down") : i.tunnel ? (i.tunnel.up ? "up" : "down") : i.parent || i.media === "wireless" ? (n.linkUp(i) ? "up" : "down") : !i.link ? "down" : i.link.reason ? "down" : i.link.up === false ? "down" : "up",   // a subinterface follows its parent's cable
       ...(i.link && i.link.reason ? {reason: i.link.reason} : {}), ...ethernetState(i), ...(i.tunnel ? {tunnel: tunnelState(n, i)} : {}),
       ...(i.serial ? {media: "serial", serial: {line: i.link && (i.link.up !== false || i.link.reason) ? "up" : "down", protocol: i.link && i.link.up !== false ? "up" : "down", encapsulation: i.serial.encap, clockRate: i.serial.clockRate, dce: !!i.serial.dce}} : {})})),
     routes,
@@ -821,6 +826,7 @@ export function stateOf(net, device, spec, baseline = new Map()) {
     ...(n.ipsec?.enabled ? {crypto: {isakmp: n.ipsec.isakmpSas(), ikev2: n.ipsec.ikev2Sas(), ipsec: n.ipsec.ipsecSas()}} : {}),
     ...(n.nat ? {nat: {translations: n.nat.translations(), hits: n.nat.hits, misses: n.nat.misses, pools: n.nat.poolStats()}} : {}),
     ...routingState(n),
+    ...(n.pppoe ? {pppoe: n.pppoe.describe()} : {}),
     ...(n.cdp ? {cdp: n.cdp.describe()} : {}),
     ...(n.lldp ? {lldp: {txInterval: n.lldp.txInterval, holdMultiplier: n.lldp.holdMultiplier, description: n.lldp.description, neighbors: n.lldp.neighbors()}} : {}),
     ...(n.ripng ? {ripng: n.ripng.describe()} : {}),
@@ -1320,7 +1326,7 @@ export function engineBackend(init, opts = {}) {
       this.initClock(device, setting);
     },
     kind: device => spec().nodes.find(n => n.name === device)?.kind ?? null,
-    devices: () => spec().nodes.filter(n => n.kind !== "hub").map(n => n.name),   // the devices with a console: a hub has none
+    devices: () => spec().nodes.filter(n => !models.isPlainBox(n.kind)).map(n => n.name),   // the devices with a console: hubs, modems and the provider have none
     ports: device => portsOf(spec(), device),
     /** A PC's or server's open connections and listening ports on the running network (`netstat`). */
     sockets(device) {

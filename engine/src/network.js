@@ -72,6 +72,9 @@ import {countSent, countReceived, forgetCounters, linkTraps, flowSee, netmgmtSer
 import {Medium, isHalf, duplexOf} from "./duplex.js";
 import {Tunnels, tunnelState} from "./gre.js";
 import {Ipsec, IKE_PORT, spiText, ikeName, onWire} from "./ipsec.js";
+import {makeBoxes, applyModems} from "./wan.js";
+import {Pppoe} from "./pppoe.js";
+import {ipLength} from "./gre.js";
 
 /** A layer 2 switch uses only a default route, for its own traffic. */
 const ownRoutes = (n, routes) => (routes || []).filter(r => !isLayer2(n) || isDefaultRoute(r));
@@ -94,7 +97,7 @@ class Heap {
 const tcpName = t => ({S: "SYN", SA: "SYN+ACK", A: "ACK", PA: "PSH+ACK", FA: "FIN+ACK", R: "RST", RA: "RST+ACK"})[t.flags] || t.flags;
 /** The CDP settings of a spec node plus what its frames say about the device (cdp.js), or null when CDP is off. */
 const cdpOpts = n => { const c = cdpConfig(n, !!n.model); return c && {...c, hostname: n.hostname ?? n.name, platform: MODELS[n.model]?.title ?? `OpenPacketRouter ${n.kind}`}; };
-const describe = f => f.type === "eapol" ? describeEapol(f) : f.ip?.tcp?.data?.sccp ? `Call signalling: ${f.ip.tcp.data.sccp.type} ${f.ip.src} → ${f.ip.dst}` : f.ip?.udp?.payload?.rtp ? `Voice (RTP) ${f.ip.src} → ${f.ip.dst}` : f.type === "lacpdu" ? "LACP control frame" : f.type === "hdlc" || f.type === "ppp" ? `${f.type.toUpperCase()} frame carrying ${describe({type: f.proto, ip: f.ip})}` : f.type === "ipv6" ? `IPv6 ${f.ip6.src} → ${f.ip6.dst} ${f.ip6.proto === "icmp6" ? `ICMPv6 type ${f.ip6.icmp.type}` : f.ip6.proto}` : f.type === "lldp" ? `LLDP from ${f.lldp.sysName} (${f.lldp.portDescr})` : f.type === "dtp" ? `DTP ${f.dtp.status} from ${f.src}` : f.type === "cdp" ? `CDP from ${f.cdp.deviceId} (${f.cdp.portId})` : f.type === "bpdu" ? (f.bpdu.tcn ? "STP TCN" : `STP BPDU root ${f.bpdu.root[1]} cost ${f.bpdu.cost}${f.bpdu.tc ? " [topology change]" : ""}${f.bpdu.tca ? " [TC ack]" : ""}`) : f.ip?.udp?.payload?.rip ? `RIP ${f.ip.udp.payload.rip.command} ${f.ip.src} → ${f.ip.dst}` : f.ip?.esp ? `ESP ${f.ip.src} → ${f.ip.dst} SPI ${spiText(f.ip.esp.spi)} sequence ${f.ip.esp.seq}` : f.ip?.udp?.payload?.ike ? `${ikeName(onWire(f.ip.udp.payload.ike))} ${f.ip.src} → ${f.ip.dst}` : f.ip?.gre ? `GRE ${f.ip.src} → ${f.ip.dst} ${f.ip.gre.inner ? `carrying ${describe({type: "ipv4", ip: f.ip.gre.inner})}` : "keepalive"}` : f.ip?.vrrp ? `VRRP vrid ${f.ip.vrrp.vrid} priority ${f.ip.vrrp.priority} ${f.ip.src}` : f.ip?.eigrp ? `EIGRP ${f.ip.eigrp.op} ${f.ip.src} → ${f.ip.dst}` : f.ip?.hsrp ? `HSRP v${f.ip.hsrp.version} ${f.ip.hsrp.op} ${f.ip.hsrp.state} group ${f.ip.hsrp.group} priority ${f.ip.hsrp.priority} ${f.ip.src}` : f.ip?.ospf ? `OSPF ${f.ip.ospf.type} ${f.ip.src} → ${f.ip.dst}` : f.type === "arp"
+const describe = f => f.type === "pppoed" ? `PPPoE ${f.pppoe.code}` : f.type === "pppoes" && f.ppp ? `PPPoE ${f.ppp.protocol.toUpperCase()} ${f.ppp.code}` : f.type === "eapol" ? describeEapol(f) : f.ip?.tcp?.data?.sccp ? `Call signalling: ${f.ip.tcp.data.sccp.type} ${f.ip.src} → ${f.ip.dst}` : f.ip?.udp?.payload?.rtp ? `Voice (RTP) ${f.ip.src} → ${f.ip.dst}` : f.type === "lacpdu" ? "LACP control frame" : f.type === "hdlc" || f.type === "ppp" ? `${f.type.toUpperCase()} frame carrying ${describe({type: f.proto, ip: f.ip})}` : f.type === "ipv6" ? `IPv6 ${f.ip6.src} → ${f.ip6.dst} ${f.ip6.proto === "icmp6" ? `ICMPv6 type ${f.ip6.icmp.type}` : f.ip6.proto}` : f.type === "lldp" ? `LLDP from ${f.lldp.sysName} (${f.lldp.portDescr})` : f.type === "dtp" ? `DTP ${f.dtp.status} from ${f.src}` : f.type === "cdp" ? `CDP from ${f.cdp.deviceId} (${f.cdp.portId})` : f.type === "bpdu" ? (f.bpdu.tcn ? "STP TCN" : `STP BPDU root ${f.bpdu.root[1]} cost ${f.bpdu.cost}${f.bpdu.tc ? " [topology change]" : ""}${f.bpdu.tca ? " [TC ack]" : ""}`) : f.ip?.udp?.payload?.rip ? `RIP ${f.ip.udp.payload.rip.command} ${f.ip.src} → ${f.ip.dst}` : f.ip?.esp ? `ESP ${f.ip.src} → ${f.ip.dst} SPI ${spiText(f.ip.esp.spi)} sequence ${f.ip.esp.seq}` : f.ip?.udp?.payload?.ike ? `${ikeName(onWire(f.ip.udp.payload.ike))} ${f.ip.src} → ${f.ip.dst}` : f.ip?.gre ? `GRE ${f.ip.src} → ${f.ip.dst} ${f.ip.gre.inner ? `carrying ${describe({type: "ipv4", ip: f.ip.gre.inner})}` : "keepalive"}` : f.ip?.vrrp ? `VRRP vrid ${f.ip.vrrp.vrid} priority ${f.ip.vrrp.priority} ${f.ip.src}` : f.ip?.eigrp ? `EIGRP ${f.ip.eigrp.op} ${f.ip.src} → ${f.ip.dst}` : f.ip?.hsrp ? `HSRP v${f.ip.hsrp.version} ${f.ip.hsrp.op} ${f.ip.hsrp.state} group ${f.ip.hsrp.group} priority ${f.ip.hsrp.priority} ${f.ip.src}` : f.ip?.ospf ? `OSPF ${f.ip.ospf.type} ${f.ip.src} → ${f.ip.dst}` : f.type === "arp"
   ? (f.arp.op === "request" ? `ARP who-has ${f.arp.tpa} tell ${f.arp.spa}` : `ARP ${f.arp.spa} is-at ${f.arp.sha}`)
   : `IPv4 ${f.ip.src} → ${f.ip.dst} ttl ${f.ip.ttl} ${f.ip.proto === "icmp" ? icmpName(f.ip.icmp) : f.ip.proto === "tcp" ? `TCP ${f.ip.tcp.sport}→${f.ip.tcp.dport} ${tcpName(f.ip.tcp)}${f.ip.tcp.len ? ` ${f.ip.tcp.len}B` : ""}` : `UDP ${f.ip.udp.sport}→${f.ip.udp.dport}`}`;
 const icmpName = i => ({0: "echo reply", 8: "echo request", 11: "time exceeded", 3: {0: "net unreachable", 1: "host unreachable", 2: "protocol unreachable", 3: "port unreachable", 4: "fragmentation needed", 13: "administratively prohibited"}[i.code] || "unreachable"})[i.type] || `icmp ${i.type}`;
@@ -483,7 +486,7 @@ function flowHash(text) {
 }
 
 export class IpNode extends Device {
-  constructor(net, name, kind, {nativeSubinterfaces = [], ifaces = {}, gw = null, routes = [], services = {}, ospf = null, rip = null, bgp = null, eigrp = null, ripng = null, ospf6 = null, acl = null, acl6 = null, nat = null, firewall = null, lldp = null, vrrp = null, hsrp = null, ifaces6 = null, routes6 = [], gw6 = null, ra = null, slaac = null, dhcp6 = null, linkLocal6 = null, dad = false, media = null, encapsulation = null, clockRate = null, bandwidth = null, ports = [], nameServer = null, cdp = null, tunnels = null, crypto = null} = {}) {
+  constructor(net, name, kind, {nativeSubinterfaces = [], ifaces = {}, gw = null, routes = [], services = {}, ospf = null, rip = null, bgp = null, eigrp = null, ripng = null, ospf6 = null, acl = null, acl6 = null, nat = null, firewall = null, lldp = null, vrrp = null, hsrp = null, ifaces6 = null, routes6 = [], gw6 = null, ra = null, slaac = null, dhcp6 = null, linkLocal6 = null, dad = false, media = null, encapsulation = null, clockRate = null, bandwidth = null, ports = [], nameServer = null, cdp = null, tunnels = null, crypto = null, pppoeClient = null, dialers = null, pppoeServer = null, hostname = null} = {}) {
     super(net, name, kind);
     this.nameServer = nameServer;      // the resolver (spec key nameServer; `ip name-server`): asked first, before a DNS server learned from DHCP
     this.forwarding = kind === "router";
@@ -492,8 +495,9 @@ export class IpNode extends Device {
     // media {"s0/0": "serial"}, encapsulation {"s0/0": "ppp"}, clockRate {"s0/0": 64000}: serial interfaces (cable.js, teaching model)
     if (kind !== "router") tunnels = null;   // only routers have tunnel interfaces
     this.nativeSubinterfaces = nativeSubinterfaces;
-    for (const [n, cidr] of Object.entries(ifaces)) this.addAddr(n, cidr, tunnels?.[n] ? {tunnel: tunnelState(tunnels[n])} : media && media[n] === "serial" ? {serial: {encap: encapsulation?.[n] ?? "hdlc", clockRate: clockRate?.[n] ?? null, dce: false}} : {});
+    for (const [n, cidr] of Object.entries(ifaces)) if (!dialers?.[n]) this.addAddr(n, cidr, tunnels?.[n] ? {tunnel: tunnelState(tunnels[n])} : media && media[n] === "serial" ? {serial: {encap: encapsulation?.[n] ?? "hdlc", clockRate: clockRate?.[n] ?? null, dce: false}} : {});
     for (const n of Object.keys(tunnels || {})) if (!this.ifaces[n]) this.addAddr(n, null, {tunnel: tunnelState(tunnels[n])});
+    this.pppoe = kind === "router" && (dialers || pppoeServer) ? new Pppoe(this, {clients: pppoeClient || {}, dialers: dialers || {}, servers: pppoeServer || {}, hostname: hostname || name}) : null;   // PPPoE (pppoe.js)
     this.tunnels = kind === "router" ? new Tunnels(this) : null;   // GRE tunnel interfaces (gre.js)
     this.ipsec = kind === "router" ? new Ipsec(this, crypto) : null;   // IPsec VPNs (ipsec.js)
     this.routes = routes.map(([dst, target, distance, out]) => ({...parseCidr(dst), ...(/^\d+\.\d+\.\d+\.\d+$/.test(target) ? {via: target, ...(out ? {out} : {})} : {exit: target}), distance: distance ?? undefined}));   // [dst, next hop, distance?, exit interface?]: with an exit interface the route is fully specified and goes away with that interface
@@ -524,9 +528,10 @@ export class IpNode extends Device {
     this.ripng = ripng && this.v6 ? new RipNg(this, ripng) : null;   // RIPng (ripng.js)
     this.ospf6 = ospf6 && this.v6 ? new Ospf6(this, ospf6) : null;   // OSPFv3 (ospf6.js)
   }
-  start() { if (this.tunnels) this.tunnels.start(); this.supplicant?.start(); if (this.net.autoDhcp) startDhcpClients(this); if (this.ospf) this.ospf.start(); if (this.bgp) this.bgp.start(); if (this.eigrp) this.eigrp.start(); if (this.rip) this.rip.start(); if (this.ripng) this.ripng.start(); if (this.ospf6) this.ospf6.start(); if (this.lldp) this.lldp.start(); if (this.cdp) this.cdp.start(); if (this.vrrp) this.vrrp.start(); if (this.hsrp) this.hsrp.start(); if (this.v6) this.v6.start(); this.balancer?.start(); startNetmgmtApps(this); }
+  start() { this.pppoe?.start(); if (this.tunnels) this.tunnels.start(); this.supplicant?.start(); if (this.net.autoDhcp) startDhcpClients(this); if (this.ospf) this.ospf.start(); if (this.bgp) this.bgp.start(); if (this.eigrp) this.eigrp.start(); if (this.rip) this.rip.start(); if (this.ripng) this.ripng.start(); if (this.ospf6) this.ospf6.start(); if (this.lldp) this.lldp.start(); if (this.cdp) this.cdp.start(); if (this.vrrp) this.vrrp.start(); if (this.hsrp) this.hsrp.start(); if (this.v6) this.v6.start(); this.balancer?.start(); startNetmgmtApps(this); }
   linkChange(ifname, up) {
     this.supplicant?.linkChange(ifname, up);
+    if (!this.ifaces[ifname]?.ppp) this.pppoe?.linkChange(ifname, up);
     // A configured static route stays configured: it is out of the table while its next hop is unreachable (activeStatic) and
     // returns with it, as on a real router. The comparison with ospfd is different (net.kernelRoutes, set by tools/run_ospf.mjs):
     // there the Linux kernel deletes the static routes whose next hop is on an interface that loses carrier, and does not bring
@@ -554,7 +559,7 @@ export class IpNode extends Device {
   /** Add interface n with address cidr ("dhcp": the address comes from DHCP, dhcp.js). "eth0.10" is an
    *  802.1Q subinterface: it shares eth0's MAC and cable, and carries VLAN 10, untagged when configured as native. */
   addAddr(n, cidr, extra = {}) {
-    const addr = cidr === null ? {} : cidr === "dhcp" ? {dhcp: true} : (c => ({ip: c.ip, prefix: c.prefix, net: c.net, mask: c.mask}))(parseCidr(cidr));
+    const addr = cidr === null || cidr === "negotiated" ? {} : cidr === "dhcp" ? {dhcp: true} : (c => ({ip: c.ip, prefix: c.prefix, net: c.net, mask: c.mask}))(parseCidr(cidr));
     const m = !extra.svi && n.match(/^([^.]+)\.(\d+)$/);
     if (m) { const parent = this.ifaces[m[1]] || this.addIface(m[1]); extra = {...extra, native: this.nativeSubinterfaces.includes(n), parent: m[1], vid: +m[2], mac: parent.mac}; }
     else if (this.ifaces[n]) return Object.assign(this.ifaces[n], extra, addr);   // a parent created earlier for its subinterface
@@ -565,6 +570,7 @@ export class IpNode extends Device {
     const i = this.ifaces[ifname];
     if (i.adminDown) return;
     if (i.tunnel) { if (f.type === "ipv4") this.tunnels.send(i, f.ip); return; }
+    if (i.ppp) { if (f.type === "ipv4") this.pppoe.send(i, f.ip); return; }
     if (i.svi) return i.svi.fromStack(i.vid, f);
     if (i.routedOf) return i.routedOf.ifaces[ifname] ? i.routedOf.send(ifname, f) : undefined;   // a routed port with no cable yet has nowhere to send
     if (i.parent) return super.send(i.parent, i.native ? f : {...f, vlan: i.vid});
@@ -590,7 +596,7 @@ export class IpNode extends Device {
    *  have no cable of their own; a switch may also name one of its ports (a tracked interface). */
   carrier(name) {
     const i = this.ifaces[name];
-    if (i?.svi || i?.routedOf || i?.tunnel || i?.parent) return this.linkUp(i);
+    if (i?.svi || i?.routedOf || i?.tunnel || i?.ppp || i?.parent) return this.linkUp(i);
     if (!i && this.bridge) { const p = this.bridge.ifaces[name]; return !!p?.link && p.link.up !== false && !this.bridge.blocked.has(name); }
     return !!(i?.link && i.link.up);
   }
@@ -600,6 +606,7 @@ export class IpNode extends Device {
   linkUp(i) {
     if (!i || i.adminDown || (i.parent && this.ifaces[i.parent]?.adminDown)) return false;   // `shutdown` in the spec: down whatever the cable does
     if (i.tunnel) return i.tunnel.up;
+    if (i.ppp) return i.ppp.up;
     if (i.routedOf) { const p = i.routedOf.ifaces[i.name]; return !!p?.link && p.link.up !== false && !i.routedOf.blocked.has(i.name); }
     if (i.svi) return i.svi.bridgePorts().some(p => i.svi.ifaces[p].link?.up && i.svi._fwd(p, i.vid) && i.svi.vcfg(p).member.has(i.vid));
     const port = i.parent ? this.ifaces[i.parent] : i;
@@ -625,6 +632,7 @@ export class IpNode extends Device {
       const cidr = `${intToIp(i.net)}/${i.prefix}`;
       add({cidr, net: i.net, mask: i.mask, prefix: i.prefix, iface: i.name, protocol: "connected", distance: 0,
         why: `connected ${cidr} on ${i.name}`});
+      if (i.ppp?.peer) { const c = parseCidr(`${i.ppp.peer}/32`); add({cidr: `${i.ppp.peer}/32`, net: c.net, mask: c.mask, prefix: 32, iface: i.name, protocol: "connected", distance: 0, why: `the other end of ${i.name}`}); }
     }
     for (const {route: r, iface: i} of this.activeStatic()) {
       add({...r, iface: i.name, nextHop: r.via, protocol: "static", distance: r.distance ?? 1,
@@ -662,6 +670,7 @@ export class IpNode extends Device {
 
   receive(ifname, f) {
     if (this.net.wireless.wired(this, ifname, f)) return;
+    if (f.type === "pppoed" || f.type === "pppoes") { if (this.pppoe && !this.ifaces[ifname].adminDown && f.vlan === undefined) this.pppoe.receive(ifname, f); return; }
     if (f.type === "eapol") return this.supplicant?.receive(ifname, f);
     if (f.type === "hdlc" || f.type === "ppp") {   // a serial frame: no NIC filter (there is no MAC), unwrap and hand the IP packet up
       const i = this.ifaces[ifname];
@@ -744,6 +753,12 @@ export class IpNode extends Device {
     this.log("route", `${p.src} → ${p.dst}: ${r.why} (TTL ${p.ttl} → ${p.ttl - 1})`);
     if (this.net.logbus) this.net.logbus.packet(this, "fwd", r.iface, p);
     if (this.management?.flow) flowSee(this, ifname, r.iface, p);
+    // Linux refuses a packet too big for the way out before it translates it, so the sender hears about its own address
+    const out = this.ifaces[r.iface];
+    if (out?.ppp?.up && p.df && ipLength(p) > this.pppoe.mtuOf(out)) {
+      this.log("drop", `${p.src} → ${p.dst}: ${ipLength(p)} bytes do not fit the ${this.pppoe.mtuOf(out)}-byte MTU of ${r.iface} and the packet may not be fragmented`);
+      return this.icmpError(p, 3, 4, null, {mtu: this.pppoe.mtuOf(out)});
+    }
     if (this.nat) { const q = this.nat.post(ct, ifname, r.iface, p); if (!q) return this.icmpError(p, 3, 1); p = q; }   // null: no pool address left for this host (nat.js)
     this.out(r, {...p, ttl: p.ttl - 1}, true);
   }
@@ -867,7 +882,7 @@ export class IpNode extends Device {
   }
   out(r, p, forwarded) {
     if (this.ipsec && this.ipsec.outbound(r, p)) return;   // a crypto map takes it (ipsec.js): after NAT, as on real routers
-    if (this.ifaces[r.iface].serial || this.ifaces[r.iface].tunnel) return this.send(r.iface, {type: "ipv4", ip: p});   // point-to-point: no ARP, the other end is the next hop
+    if (this.ifaces[r.iface].serial || this.ifaces[r.iface].tunnel || this.ifaces[r.iface].ppp) return this.send(r.iface, {type: "ipv4", ip: p});   // point-to-point: no ARP, the other end is the next hop
     const e = this.arp.get(r.nextHop);
     if (e && e.iface === r.iface) return this.frameOut(r.iface, e.mac, p);
     let q = this.pending.get(r.nextHop);
@@ -896,6 +911,7 @@ export class IpNode extends Device {
 }
 
 const Phone = phoneClass(IpNode);   // phone.js
+const {Modem, Cloud} = makeBoxes(Device);   // wan.js
 
 export class Network {
   streamServices(node, port) {
@@ -924,6 +940,8 @@ export class Network {
   addRouter(name, opts) { return this._add(new IpNode(this, name, "router", opts)); }
   addHost(name, opts) { return this._add(new IpNode(this, name, "host", opts)); }
   addHub(name, opts) { return this._add(new Hub(this, name, opts)); }
+  addModem(name, opts) { return this._add(new Modem(this, name, opts)); }
+  addCloud(name, opts) { return this._add(new Cloud(this, name, opts)); }
   addPhone(name, opts) { return this._add(new Phone(this, name, opts)); }   // an IP phone (phone.js): a host with the model IP-PHONE
   addServer(name, opts) { return this._add(new IpNode(this, name, "server", opts)); }
   node(name) { const n = this.nodes.get(name) || this.aliases?.get(name); if (!n) throw new Error(`no device ${name}`); return n; }
@@ -1154,9 +1172,9 @@ export class Network {
     net.autoDhcp = autoDhcp;   // interfaces in DHCP mode start their client by themselves when the network starts and when carrier returns (dhcp.js)
     net.reserved = storedPhoneMacs(spec.nodes);
     for (const n of spec.nodes) {
-      const opts = {nativeSubinterfaces:n.nativeSubinterfaces, bandwidth: n.bandwidth, ifaces: n.ifaces, ipRouting: isLayer2(n) ? false : n.ipRouting, channels: n.channels, gw: n.gw, routes: ownRoutes(n, n.routes), services: n.services || {}, ospf: n.ospf, rip: n.rip, bgp: n.bgp, eigrp: n.eigrp, ripng: n.ripng, ospf6: n.ospf6, acl: n.acl, acl6: n.acl6, nat: n.nat, firewall: n.firewall ?? (n.model === "FW" ? {} : null), vrrp: n.vrrp, hsrp: n.hsrp, ifaces6: n.ifaces6, linkLocal6: n.linkLocal6, routes6: ownRoutes(n, n.routes6), gw6: n.gw6, ra: n.ra, slaac: n.slaac, dhcp6: n.dhcp6, dad: n.dad, lldp: n.lldp && {...n.lldp, disabled:n.lldpPorts}, forwardLldp: n.forwardLldp, dot1x: n.dot1x && {...n.dot1x, names: {...n.vlanNames, ...Object.fromEntries(Object.entries(n.vlanDb || {}).flatMap(([id, v]) => v.name ? [[id, v.name]] : []))}}, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, vlanDb: n.vlanDb, defaultMode: defaultSwitchportMode(n), cdp: cdpOpts(n), agingTime: n.agingTime, portSecurity: n.portSecurity, errdisable: n.errdisable, stormControl: n.stormControl, dhcpSnooping: n.dhcpSnooping, tunnels: n.tunnels, crypto: n.crypto, media: n.media, encapsulation: n.encapsulation, clockRate: n.clockRate, bandwidth: n.bandwidth, nameServer: n.nameServer,
+      const opts = {pppoeClient: n.pppoeClient, dialers: n.dialers, pppoeServer: n.pppoeServer, hostname: n.hostname, nativeSubinterfaces:n.nativeSubinterfaces, bandwidth: n.bandwidth, ifaces: n.ifaces, ipRouting: isLayer2(n) ? false : n.ipRouting, channels: n.channels, gw: n.gw, routes: ownRoutes(n, n.routes), services: n.services || {}, ospf: n.ospf, rip: n.rip, bgp: n.bgp, eigrp: n.eigrp, ripng: n.ripng, ospf6: n.ospf6, acl: n.acl, acl6: n.acl6, nat: n.nat, firewall: n.firewall ?? (n.model === "FW" ? {} : null), vrrp: n.vrrp, hsrp: n.hsrp, ifaces6: n.ifaces6, linkLocal6: n.linkLocal6, routes6: ownRoutes(n, n.routes6), gw6: n.gw6, ra: n.ra, slaac: n.slaac, dhcp6: n.dhcp6, dad: n.dad, lldp: n.lldp && {...n.lldp, disabled:n.lldpPorts}, forwardLldp: n.forwardLldp, dot1x: n.dot1x && {...n.dot1x, names: {...n.vlanNames, ...Object.fromEntries(Object.entries(n.vlanDb || {}).flatMap(([id, v]) => v.name ? [[id, v.name]] : []))}}, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, vlanDb: n.vlanDb, defaultMode: defaultSwitchportMode(n), cdp: cdpOpts(n), agingTime: n.agingTime, portSecurity: n.portSecurity, errdisable: n.errdisable, stormControl: n.stormControl, dhcpSnooping: n.dhcpSnooping, tunnels: n.tunnels, crypto: n.crypto, media: n.media, encapsulation: n.encapsulation, clockRate: n.clockRate, bandwidth: n.bandwidth, nameServer: n.nameServer,
         ports: nodeModelPorts(n).map(x => ({name: x.name, media: mediaOf(n, x.name), bssBlock: n.model === "LAP" && x.media === "wireless"}))};
-      const device = ({switch: () => net.addSwitch(n.name, opts), router: () => net.addRouter(n.name, opts), hub: () => net.addHub(n.name, opts), host: () => n.model === PHONE_MODEL ? net.addPhone(n.name, {...opts, mac: n.mac, hostname: n.hostname ?? n.name, cdp: n.cdp}) : net.addHost(n.name, opts), server: () => net.addServer(n.name, opts)})[n.kind]();
+      const device = ({switch: () => net.addSwitch(n.name, opts), router: () => net.addRouter(n.name, opts), hub: () => net.addHub(n.name, opts), modem: () => net.addModem(n.name, {...opts, model: n.model}), cloud: () => net.addCloud(n.name, opts), host: () => n.model === PHONE_MODEL ? net.addPhone(n.name, {...opts, mac: n.mac, hostname: n.hostname ?? n.name, cdp: n.cdp}) : net.addHost(n.name, opts), server: () => net.addServer(n.name, opts)})[n.kind]();
       attachManagement(device.l3 || device, n.management, n.acl);
       if (n.telephony) device.telephony = new CallManager(device, n.telephony);   // telephony.js
       if (n.supplicant) device.supplicant = new Supplicant(device, n.supplicant);
@@ -1196,6 +1214,7 @@ export class Network {
       const iface = net.node(n.name).ifaces[port];
       if (iface && !iface.link) iface.ethernet = settings;
     }
+    applyModems(net, spec);
     for (const [from, to] of spec.consoles || []) net.consoles.push({from, to});
     for (const n of spec.nodes) if (n.kind === "switch") for (const [name, c] of Object.entries(n.channels || {})) if (c.ports.length) net.node(n.name).addChannel(name, c.ports, {rate: c.rate, mode: c.mode});   // (an interface port-channel with no members yet has nothing to run)
     // shutdown: an SVI or a router/host/server interface is administratively down; a port-channel drops everything (as a blocked port does)

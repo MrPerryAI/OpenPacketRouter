@@ -13,6 +13,7 @@ import cloud from "../assets/icons/cloud.svg?raw";
 import firewall from "../assets/icons/firewall.svg?raw";
 import hub from "../assets/icons/hub.svg?raw";
 import phone from "../assets/icons/phone.svg?raw";
+import modem from "../assets/icons/modem.svg?raw";
 
 const inner = raw => raw.replace(/^[\s\S]*?<svg[^>]*>/, "").replace(/<\/svg>\s*$/, "");
 const SCALE = 0.94;   // 64 art units → about 60 px
@@ -32,6 +33,7 @@ const ART = {
   firewall: {svg: firewall, vb: [64, 64], box: [5, 14, 59, 49]},
   phone: {svg: phone, vb: [64, 64], box: [5, 11, 59, 53]},
   hub: {svg: hub, vb: [64, 64], box: [8, 23, 56, 46]},
+  modem: {svg: modem, vb: [64, 64], box: [10, 16, 54, 48]},
 };
 
 /** Which art a spec node gets: host → pc (laptop when its name or description says so), a switch with its own addresses or routes → l3switch. */

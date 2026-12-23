@@ -1,6 +1,7 @@
+import {isPlainBox} from "../../../engine/src/models.js";
 // Topology editor: the palette above the map (add / cable / delete) and the per-device edit form used by the device panel.
 import {useEffect, useId, useRef, useState} from "react";
-import {useStore, getState, armPlace, placeDevice, addHomeRouter, setDeviceModel, setTool, toolHint, editField, deleteNode, showErrors, addAnnotationInView, undoAnnotations, redoAnnotations} from "../store.js";
+import {useStore, getState, armPlace, placeDevice, addHomeRouter, setDeviceModel, setTool, toolHint, editField, deleteNode, showErrors, addAnnotationInView, undoAnnotations, redoAnnotations, addWall} from "../store.js";
 import {MAX_ITEMS} from "../annotations.js";
 import {cabledPorts} from "../editor.js";
 import {CablePalette} from "./Cables.jsx";
@@ -33,14 +34,17 @@ export function Toolbar() {
       <button type="button" className="add-toggle" ref={addToggle} aria-expanded={addOpen} aria-controls="add-tools"
         onClick={() => setAddOpen(open => !open)}>Add device</button>
       <div id="add-tools" className="tool-group add-tools" role="group" aria-label="Add devices">
-        {[["switch", "Switch"], ["router", "Router"], ["host", "Host"], ["server", "Server"], ["hub", "Hub"]].map(([kind, label]) => <span className="add-group" key={kind}>
+        {[["switch", "Switch"], ["router", "Router"], ["host", "Host"], ["server", "Server"], ["hub", "Hub"],
+          ["modem", "Modem"],
+          ["cloud", "Provider"]].map(([kind, label]) => <span className="add-group" key={kind}>
           <button data-add={kind} aria-describedby="placement-help" className={S.tool === "place" && S.placing?.kind === kind && S.placing?.model !== "IP-PHONE" ? "on" : ""} onClick={e => add(e, kind)}>+ {label}</button>
           <select className="model-menu" data-model={kind} aria-label={`${label} model`} title={`Which ${label.toLowerCase()} the + ${label} button adds: its model decides the ports${kind === "switch" ? `. ${LINUX_BRIDGE.label}: ${LINUX_BRIDGE.about}` : ""}`} value={S.models[kind]} onChange={e => setDeviceModel(kind, e.target.value)}>
             {modelNames(kind).filter(m => !MODELS[m].phone).map(m => <option key={m} value={m}>{m}</option>)}
-            {kind !== "hub" && <option value="" title={kind === "switch" ? `${LINUX_BRIDGE.label}. ${LINUX_BRIDGE.about}` : undefined}>{kind === "switch" ? LINUX_BRIDGE.short : "Generic"}</option>}
+            {!isPlainBox(kind) && <option value="" title={kind === "switch" ? `${LINUX_BRIDGE.label}. ${LINUX_BRIDGE.about}` : undefined}>{kind === "switch" ? LINUX_BRIDGE.short : "Generic"}</option>}
           </select></span>)}
         <button data-add="homerouter" aria-describedby="placement-help" onClick={() => addHomeRouter()}>+ Home router</button>
         <button data-add="phone" aria-describedby="placement-help" className={S.tool === "place" && S.placing?.model === "IP-PHONE" ? "on" : ""} onClick={e => add(e, "host", "IP-PHONE")}>+ IP phone</button>
+        <button data-add="wall" disabled={!S.spec} title="A box of walls that weakens Wi-Fi" onClick={() => { addWall(); if (addOpen) closeAdd(); }}>+ Wall</button>
         <span className="note-tools" role="group" aria-label="Notes and boxes">
           {[["note", "Note", "Add a text note to the map"], ["box", "Box", "Add a box to the map, to group devices"]].map(([type, label, title]) =>
             <button key={type} type="button" data-annotate={type} disabled={!S.spec || S.annotations.length >= MAX_ITEMS} title={S.annotations.length >= MAX_ITEMS ? `The map holds at most ${MAX_ITEMS} notes and boxes` : title} onClick={() => { if (addOpen) closeAdd(); addAnnotationInView(type); }}>+ {label}</button>)}
@@ -86,8 +90,8 @@ export function EditForm({n, spec}) {
   return <>
     <h4>Edit</h4>
     <div className="edit">
-      <label><span>{n.kind === "hub" ? "Name" : "Hostname"}</span><Field field="name" name={n.name} value={n.name} aria-label={n.kind === "hub" ? "Name" : "Hostname"} onCommit={v => editField(n, "name", v)} /></label>
-      {n.kind === "hub" ? null : n.kind === "switch"
+      <label><span>{isPlainBox(n.kind) ? "Name" : "Hostname"}</span><Field field="name" name={n.name} value={n.name} aria-label={isPlainBox(n.kind) ? "Name" : "Hostname"} onCommit={v => editField(n, "name", v)} /></label>
+      {isPlainBox(n.kind) ? null : n.kind === "switch"
         ? [...new Set(cabledPorts(spec, n.name))].map(p => <label key={p}><span>{p}</span>
           <Field field="vlan" name={n.name + p} value={vlanText(p)} data-port={p} placeholder="VLAN 1 (access)" aria-label={`VLAN of ${p}`} onCommit={v => editField(n, "vlan", v, p)} /></label>)
         : <>

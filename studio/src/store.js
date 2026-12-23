@@ -20,6 +20,7 @@ import {EXAMPLES} from "./examples.js";
 import {renderGuide} from "./guide.js";
 import {validatedAgainst} from "./validated.js";
 import {cableInfo, linkCable, portChoices} from "./cables.js";
+import {isPlainBox} from "../../engine/src/models.js";
 import {pcapFile, leftOut} from "../../engine/src/pcap.js";
 import {lastTrap, trapText} from "../../engine/src/monitor.js";
 import * as M from "../../cli/src/model.js";
@@ -28,10 +29,12 @@ import {cleanCapture, hasCapture, matchesCapture, NO_CAPTURE} from "./capture.js
 import {cleanAnnotation, cleanAnnotations, MAX_ITEMS} from "./annotations.js";
 
 let state = {capture: {device: "", address: ""}, hidden: new Set(), sessions: new Map(), console: null, focusTick: 0, tick: 0, spec: null, actions: [], name: "", cut: new Set(), sim: null, an: null, pos: {}, shut: new Set(),
-  step: -1, playing: false, speedExp: 0, speed: 1, selected: null, errors: [], tool: "select", placing: null, pending: null, cableType: "auto", picker: null, serialAsk: null, selCable: null, cableMsg: "", annotations: [], selNote: null, noteUndo: [], noteRedo: [], noteFocus: null, examples: [], labSections: [], labGrouping: "course", labValue: "", guide: null, badge: [],
+  step: -1, playing: false, speedExp: 0, speed: 1, selected: null, selWall: null, errors: [], tool: "select", placing: null, pending: null, cableType: "auto", picker: null, serialAsk: null, selCable: null, cableMsg: "", annotations: [], selNote: null, noteUndo: [], noteRedo: [], noteFocus: null, examples: [], labSections: [], labGrouping: "course", labValue: "", guide: null, badge: [],
   shareMsg: "", actionsMsg: "", projectMsg: "", captureMsg: "", dirty: false, savingProject: false,
   replacement: null, powerAsk: null, autosaves: [], undoDelete: null, deleteMsg: "", ready: false,
-  models: {switch: "S24", router: "R2", host: "PC", server: "SERVER", hub: "HUB"},   // the hardware model the palette gives a new device of each kind ("" = generic: ports appear as you cable)
+  models: {switch: "S24", router: "R2", host: "PC", server: "SERVER", hub: "HUB",
+    modem: "CABLE-MODEM",
+    cloud: "ISP"},   // the hardware model the palette gives a new device of each kind ("" = generic: ports appear as you cable)
   stopped: false,   // an error stopped the simulation (live/project.js fail)
   follow: false, clock: {running: false, scale: 1, lagging: false, t: 0},   // follow: the frame shown is the newest one as it happens (Realtime)
   followedTest: null, onlyTest: false,
@@ -716,6 +719,24 @@ function stepAnnotations(from, to) {
   autosave({keepDelete: true});
   return true;
 }
+// ---------------------------------------------------------------- walls (part of the network: spec.walls, in metres)
+const editWalls = walls => {
+  const spec = structuredClone(state.spec);
+  if (walls.length) spec.walls = walls; else delete spec.walls;
+  return edit(spec, state.actions, true);
+};
+export const selectWall = i => set({selWall: i, ...(i === null ? {} : {selected: null, selCable: null, selNote: null})});
+export function addWall() {
+  if (!state.spec) return;
+  const at = viewCorner(), walls = state.spec.walls || [];
+  if (editWalls([...walls, {x: Math.round((at.x + 40) / MAP_UNITS_PER_METRE), y: Math.round((at.y + 40) / MAP_UNITS_PER_METRE), w: 20, h: 15}])) set({selWall: walls.length, selected: null, selCable: null, selNote: null, tool: "select", placing: null});
+}
+export const changeWall = (i, wall) => editWalls(state.spec.walls.map((w, k) => k === i ? wall : w));
+export function removeWall(i) {
+  const undoDelete = {spec: backend.exportSpec(), actions: state.actions, pos: state.pos, cut: state.cut, seq: ++changeSeq};
+  if (editWalls(state.spec.walls.filter((w, k) => k !== i))) set({selWall: null, undoDelete, deleteMsg: "Wall deleted."});
+}
+
 /** The toolbar's "+ Note" and "+ Box": placed near the top left of what the map shows now, and ready to type in. */
 let viewCorner = () => ({x: 20, y: 20});
 export const setViewCorner = fn => { viewCorner = fn; };
@@ -827,7 +848,7 @@ export function addDevice(kind, model = state.models[kind], at = null) {
     set({selected: name, cableMsg: kind === "router"
       ? `${name} starts at factory defaults with its ports shut down (teaching model).`
       : spec.nodes.at(-1).powerAdapter === false ? `${name} takes its power from the cable: connect it to a PoE switch, or plug in its own supply in its Physical tab.`
-      : kind === "hub" ? `${name} is on the map. It has nothing to set up.`
+      : isPlainBox(kind) ? `${name} is on the map. ${kind === "modem" ? "Cable its line to the provider and its Ethernet port to your router." : "It has nothing to set up."}`
       : `${name} starts at factory defaults.`});
     return name;
   }
@@ -1082,7 +1103,7 @@ export function openDeviceWindow(name, tab) {
 export function openDeviceDefault(name) {
   const n = node(name); if (!n) return;
   set({selected: name});
-  const preferred = n.kind === "hub" ? "Physical" : {WLC: "Wireless", LAP: "Controller", AP: "Physical"}[n.model];
+  const preferred = isPlainBox(n.kind) ? "Physical" : {WLC: "Wireless", LAP: "Controller", AP: "Physical"}[n.model];
   openDeviceWindow(name, isHomeRouter(state.spec, name) ? "Physical" :
     preferred ?? (n.kind === "router" || n.kind === "switch" ? "CLI" : "Desktop"));
 }
@@ -1199,7 +1220,7 @@ export function windowConsole(name) {
   return state.sessions.get(name);
 }
 export function openConsole(name) {
-  if (node(name)?.kind === "hub") { set({selected: name}); return openDeviceWindow(name, "Physical"); }   // a hub has no console
+  if (isPlainBox(node(name)?.kind)) { set({selected: name}); return openDeviceWindow(name, "Physical"); }   // a hub has no console
   windowConsole(name);
   set({selected: name, console: name, focusTick: state.focusTick + 1});
 }
@@ -1280,7 +1301,7 @@ export function consoleHistory(dir, name = state.console) {
 // === end device windows ===
 /** Type a guide command into a device's console tab and press Enter. */
 export function runInConsole(device, cmd) {
-  if (!state.spec || !state.spec.nodes.some(n => n.name === device && n.kind !== "hub")) return false;   // a hub has no console
+  if (!state.spec || !state.spec.nodes.some(n => n.name === device && !isPlainBox(n.kind))) return false;   // a hub has no console
   openConsole(device); consoleEnter(cmd); return true;
 }
 

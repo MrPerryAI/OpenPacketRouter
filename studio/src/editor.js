@@ -1,7 +1,7 @@
 // Pure spec edits for the Studio topology editor (no DOM; Node can import it).
 // Every function returns a new spec and leaves its argument alone. Callers validate the result with validateSpec.
 
-import {autoPort, cableInfo, mediaOf, mediaProblem} from "./cables.js";
+import {autoPort, cableInfo, mediaOf, mediaProblem, LINE_MEDIA} from "./cables.js";
 import {analyzeCable, DETAIL_KEYS} from "../../engine/src/cable.js";
 import {nodeModelPorts, MODELS} from "../../engine/src/models.js";
 import {POWERED} from "../../engine/src/poe.js";
@@ -9,7 +9,9 @@ import {newPhoneMac} from "../../engine/src/phonemac.js";
 import {resolveHomePort, isHomeRouter, homeRouterParts} from "./homeRouter.js";
 
 const clone = x => JSON.parse(JSON.stringify(x));
-const PREFIX = {switch: "SW", router: "R", host: "PC", server: "SRV", hub: "HUB"};
+const PREFIX = {switch: "SW", router: "R", host: "PC", server: "SRV", hub: "HUB",
+  modem: "MODEM",
+  cloud: "ISP"};
 const MODEL_PREFIX = {LAPTOP: "LT", WLAPTOP: "LT", AP: "AP", LAP: "LAP", WLC: "WLC", "IP-PHONE": "PH"};
 
 /** A node name not used yet: SW1, SW2, … (a laptop model gets LT1, LT2, …) */
@@ -26,7 +28,7 @@ export const cabledPorts = (spec, node) => spec.links.flatMap(l => l.slice(0, 2)
 export function freePort(spec, node, media) {
   const n = spec.nodes.find(x => x.name === node), used = new Set(cabledPorts(spec, node));
   const own = nodeModelPorts(n);
-  if (MODELS[n.model]) { const p = own.find(x => x.media !== "wireless" && !used.has(x.name) && (!media || mediaOf(n, x.name) === media)); if (p) return p.name; if (media) return null; throw new Error(`${node} has no free port left`); }
+  if (MODELS[n.model]) { const p = own.find(x => x.media !== "wireless" && !used.has(x.name) && (!media || mediaOf(n, x.name) === media || media === "fiber" && mediaOf(n, x.name) === "pon")); if (p) return p.name; if (media) return null; throw new Error(`${node} has no free port left`); }
   return autoPort(spec, node, media || "copper");
 }
  
@@ -35,7 +37,8 @@ export function freePort(spec, node, media) {
 export function freePortPair(spec, a, b, media) {
   const na = spec.nodes.find(x => x.name === a), nb = spec.nodes.find(x => x.name === b);
   if (nodeModelPorts(na).length || nodeModelPorts(nb).length) {
-    for (const m of media ? [media] : ["copper", "fiber", "serial"]) {
+    const lines = na.kind !== "router" && nb.kind !== "router" ? LINE_MEDIA : [];   // a modem meets the provider with its line port
+    for (const m of media ? [media] : [...lines, "copper", "fiber", "serial"]) {
       const pa = freePort(spec, a, m), pb = freePort(spec, b, m);
       if (pa && pb) return [pa, pb];
     }
@@ -77,13 +80,15 @@ export function addLink(spec, a, b, pa, pb, opts = {}) {
   if (a === b) throw new Error("A cable needs two different devices");
   const s = clone(spec), cable = opts.cable && opts.cable !== "auto" ? opts.cable : null, media = cable ? cableInfo(cable).media : "copper";
   if (!pa && !pb) [pa, pb] = freePortPair(s, a, b, cable ? media : undefined); else { pa = pa || freePort(s, a, media); pb = pb || freePort(s, b, media); }
+  // a line port (coaxial, telephone, fiber, cellular) on Auto: the engine says on the cable why two connectors do not fit
+  const line = !cable && [[a, pa], [b, pb]].some(([node, port]) => LINE_MEDIA.includes(mediaOf(s.nodes.find(x => x.name === node), port)));
   for (const [node, port] of [[a, pa], [b, pb]]) {
     const n = s.nodes.find(x => x.name === node);
     if (cabledPorts(s, node).includes(port)) throw new Error(`${node}:${port} is already cabled`);
     if (cable === "serial" && n.kind !== "router") throw new Error("Serial cables connect routers");
     const fixed = nodeModelPorts(n).find(x => x.name === port), have = fixed ? fixed.media : n.media && n.media[port];
     const existing = fixed || [n.ifaces, n.ifaces6, n.ra].some(ifaces => Object.hasOwn(ifaces || {}, port)) || n.slaac?.includes(port);
-    if (have && have !== media) throw new Error(mediaProblem(cable, have, `${node}:${port}`));
+    if (have && have !== media && !line && !(cable === "fiber" && have === "pon")) throw new Error(mediaProblem(cable, have, `${node}:${port}`));
     if (!have && media !== "copper") {
       if (existing) throw new Error(`${node}:${port} is a copper port; a ${cable} cable needs a ${media} port.`);
       n.media = {...n.media, [port]: media};

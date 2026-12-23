@@ -14,7 +14,7 @@ const TCP_FLAGS = {S: "SYN", SA: "SYN+ACK", A: "ACK", PA: "PSH+ACK", FA: "FIN+AC
 const ICMP4 = {0: "echo reply", 3: "destination unreachable", 8: "echo request", 11: "time exceeded"};
 const ICMP4_CODE3 = ["net unreachable", "host unreachable", "protocol unreachable", "port unreachable", "fragmentation needed"];
 const ICMP6 = {1: "destination unreachable", 3: "time exceeded", 128: "echo request", 129: "echo reply", 133: "router solicitation", 134: "router advertisement", 135: "neighbor solicitation", 136: "neighbor advertisement"};
-const ETHERTYPE = {ipv4: "0x0800 (IPv4)", ipv6: "0x86DD (IPv6)", arp: "0x0806 (ARP)", eapol: "0x888E (EAPOL)", lacpdu: "0x8809 (slow protocols: LACP)", lldp: "0x88CC (LLDP)", cdp: "802.3 length + LLC/SNAP 0x2000 (CDP)", dtp: "802.3 length + LLC/SNAP 0x2004 (DTP)", bpdu: "802.3 length + LLC (STP BPDU)"};
+const ETHERTYPE = {ipv4: "0x0800 (IPv4)", ipv6: "0x86DD (IPv6)", arp: "0x0806 (ARP)", eapol: "0x888E (EAPOL)", pppoed: "0x8863 (PPPoE discovery)", pppoes: "0x8864 (PPPoE session)", lacpdu: "0x8809 (slow protocols: LACP)", lldp: "0x88CC (LLDP)", cdp: "802.3 length + LLC/SNAP 0x2000 (CDP)", dtp: "802.3 length + LLC/SNAP 0x2004 (DTP)", bpdu: "802.3 length + LLC (STP BPDU)"};
 
 const prim = v => v === null || ["string", "number", "boolean"].includes(typeof v);
 const fmt = v => Array.isArray(v) ? (v.every(prim) ? v.join(" / ") : v.map(x => prim(x) ? String(x) : flatText(x)).join("; ")) : String(v);
@@ -55,6 +55,8 @@ export function decodeStep(st, spec) {
   const serial = f.type === "hdlc" || f.type === "ppp";   // a serial line: point-to-point framing, no MAC and no ARP
   const eth = [["Source MAC", f.src], ["Destination MAC", `${f.dst}${macNote(f.dst)}`], ["VLAN tag", f.vlan !== undefined ? `802.1Q, VLAN ${f.vlan}${f.pcp !== undefined ? `, priority ${f.pcp}` : ""}` : "untagged"], ["EtherType", ETHERTYPE[f.type] || String(f.type)]];
   if (serial) out.push({layer: 2, id: "l2", title: `Layer 2 · ${f.type === "ppp" ? "PPP" : "HDLC"} frame (serial line)`, rows: [["Addressing", "none: a point-to-point line has no MAC"], ...rowsOf(f.header || {}), ["Carries", f.proto === "ipv4" ? "IPv4" : String(f.proto)]]});
+  else if (f.type === "pppoed") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, PPPoE discovery", rows: [...eth, ...rowsOf(f.pppoe)]});
+  else if (f.type === "pppoes") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, PPPoE session", rows: [...eth, ["Session", String(f.pppoe.session)], ...(f.ip ? [["Carries", "IPv4"]] : rowsOf(f.ppp || {}))]});
   else if (f.type === "bpdu") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, spanning tree BPDU", rows: [...eth, ...rowsOf(f.bpdu)]});
   else if (f.type === "lacpdu") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, LACPDU", rows: [...eth, ...rowsOf(f.lacpdu).map(([k, v]) => [k, /state$/.test(k) && /^\d+$/.test(v) ? `${v} (0x${(+v).toString(16)})` : v])]});
   else if (f.type === "eapol") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, 802.1X (EAPOL)", rows: [...eth, ["Version", String(f.eapol.version)], ["Type", f.eapol.type === "EAP" ? "EAP packet" : `EAPOL-${f.eapol.type}`], ...rowsOf(f.eapol.eap || {}).map(([k, v]) => [{code: "EAP code", id: "Identifier", method: "EAP method", identity: "Identity"}[k] || k, v])]});
@@ -65,7 +67,7 @@ export function decodeStep(st, spec) {
 
   if (f.type === "arp") { const a = f.arp, names = {op: "Operation", sha: "Sender MAC", spa: "Sender IP", tha: "Target MAC", tpa: "Target IP"};
     out.push({layer: 3, id: "l3", title: "Layer 3 · ARP", rows: Object.entries(a).filter(([, v]) => v !== undefined).map(([k, v]) => [names[k] || k, fmt(v)])}); }
-  const ip = f.type === "ipv4" || serial ? f.ip : f.type === "ipv6" ? f.ip6 : null, v6 = f.type === "ipv6";
+  const ip = f.type === "ipv4" || f.type === "pppoes" || serial ? f.ip : f.type === "ipv6" ? f.ip6 : null, v6 = f.type === "ipv6";
   const ike = !v6 && ip?.udp?.payload?.ike;
   if (ip?.proto === "esp" && !v6) {
     // what an observer can read: the outer header and the two numbers in front of the encrypted part

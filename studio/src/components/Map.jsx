@@ -1,6 +1,7 @@
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
-import {useStore, placeDevice, select, clearSelection, moveNode, saveLayout, deleteLink, deleteConsole, toolClick, selectCable, clearCable, openConsole, openDeviceDefault, liveNetwork, portState, currentState, playbackInterval, shown, selectAnnotation, setViewCorner} from "../store.js";
+import {useStore, placeDevice, select, clearSelection, moveNode, saveLayout, deleteLink, deleteConsole, toolClick, selectCable, clearCable, openConsole, openDeviceDefault, liveNetwork, portState, currentState, playbackInterval, shown, selectAnnotation, setViewCorner, selectWall} from "../store.js";
 import Annotations, {AnnotationCard} from "./Notes.jsx";
+import Walls, {WallCard} from "./Walls.jsx";
 import {MAP_UNITS_PER_METRE, stationLabel} from "../wireless.js";
 import {vlanColor} from "../constants.js";
 import {homeRouterOfPart, isInternalLink, homePortLabel} from "../homeRouter.js";
@@ -294,7 +295,7 @@ function WirelessLinks({S}) {
     {radio?.stations().map(station => {
       const a = S.pos[station.node], b = S.pos[station.ap];
       if (!a || !b) return null;
-      const label = `${station.node} to ${station.ap} · ${stationLabel(station.state)}`;
+      const label = `${station.node} to ${station.ap} · ${stationLabel(station.state)}${station.signal === undefined ? "" : ` · ${station.signal} dBm`}${station.rate ? ` · ${station.rate} Mb/s` : ""}`;
       return <line key={station.node} className={`wireless-link${station.state === "associated" ? "" : " down"}`}
         x1={a.x} y1={a.y} x2={b.x} y2={b.y} role="img" aria-label={label}><title>{label}</title></line>;
     })}
@@ -425,7 +426,7 @@ export default function NetMap() {
   });
   if (!ok) return <svg id="map" viewBox={viewBox} />;
   const pan = e => {   // drag on empty space moves the view; a plain click places the armed device
-    if (e.button !== 0 || !e.isPrimary || e.target.closest(".node, .cable-hit, .packet-token, .annotation")) return;
+    if (e.button !== 0 || !e.isPrimary || e.target.closest(".node, .cable-hit, .packet-token, .annotation, .wall")) return;
     const svg = svgRef.current, t0 = tfRef.current, sx = e.clientX, sy = e.clientY;
     let moved = false;
     const move = ev => {
@@ -443,7 +444,7 @@ export default function NetMap() {
       if (S.tool === "place" && S.placing) {
         const vp = svg.querySelector(".viewport");
         placeDevice(new DOMPoint(ev.clientX, ev.clientY).matrixTransform(vp.getScreenCTM().inverse()));
-      } else { clearCable(); selectAnnotation(null); }
+      } else { clearCable(); selectAnnotation(null); selectWall(null); }
     };
     svg.classList.add("panning");
     window.addEventListener("pointermove", move);
@@ -465,6 +466,7 @@ export default function NetMap() {
         <rect className="canvas" x={-4000} y={-4000} width={8000} height={8000} fill="url(#mapgrid)" />
         <g ref={networkRef} className="network">
           <Annotations />
+          <Walls />
           <WirelessLinks S={S} />
           <g className="links">{(S.spec.consoles || []).map((c, i) => G.consoles[i] ? <ConsoleCable key={"c" + i} S={S} g={G.consoles[i]} c={c} i={i} /> : null)}
             {S.spec.links.map((l, i) => G[i] ? <Cable key={i} S={S} g={G[i]} l={l} i={i} flight={flight.has(i)} /> : null)}</g>
@@ -482,6 +484,7 @@ export default function NetMap() {
     </div>
     <CableCard tf={tf} wrap={wrapRef} />
     <AnnotationCard tf={tf} />
+    <WallCard tf={tf} />
     <Inspector />
   </div>;
 }

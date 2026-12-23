@@ -12,6 +12,12 @@ export function layoutPanel(node, ports) {
   const model = MODELS[node.model], kind = node.kind;
   if (kind === "host" || kind === "server") return layoutNic(ports);
   const items = [], EAR = 16, BADGE = 104, CELL = 33, GAPG = 10;
+  if (kind === "modem" || kind === "cloud") {   // a few ports of different kinds, each drawn as its own socket
+    const type = {catv: "coax", cellular: "antenna", pon: "sfp"};
+    ports.forEach((p, i) => items.push({p, type: type[p.media] || "rj45", x: EAR + BADGE + 16 + i * 62, y: 31, w: type[p.media] === "sfp" ? 40 : 30, h: 24, label: p.short, uplink: true}));
+    const x = EAR + BADGE + 8 + ports.length * 62 + 8;
+    return {W: x + 10 + EAR, H: 80, items, ears: true, inset: [EAR + BADGE, 10, x - EAR - BADGE, 60], title: model.title, kind, two: false};
+  }
   if (kind === "router") {
     const copper = ports.filter(p => p.media !== "serial"), serial = ports.filter(p => p.media === "serial");
     let x = EAR + BADGE + 8;
@@ -89,6 +95,8 @@ function Port({it, selected, onSelect, onHover}) {
     onMouseEnter={() => onHover({p, x: cx, y: it.flip ? it.y + it.h + 20 : it.y - 14, below: !!it.flip})} onMouseLeave={() => onHover(null)} onFocus={() => onHover({p, x: cx, y: it.flip ? it.y + it.h + 20 : it.y - 14, below: !!it.flip})} onBlur={() => onHover(null)}>
     <rect className="hit" x={it.x - 4} y={Math.min(it.y, ledY) - 6} width={it.w + 8} height={it.h + 24} rx={3} />
     {it.type === "rj45" && <Rj45 it={it} led={text} />}
+    {it.type === "coax" && <g className="round-socket"><circle className="sock" cx={cx} cy={it.y + it.h / 2} r={11} /><circle className="sock-in" cx={cx} cy={it.y + it.h / 2} r={6} /><circle className="contact" cx={cx} cy={it.y + it.h / 2} r={1.5} /></g>}
+    {it.type === "antenna" && <g className="round-socket"><path className="sock" d={`M${it.x + 4} ${it.y + it.h}h${it.w - 8}v-5h${8 - it.w}z`} /><path className="sock-in" d={`M${cx - 2} ${it.y + it.h - 5}l1-19h2l1 19z`} /></g>}
     {it.type === "sfp" && <Sfp it={it} connected={p.status !== "notconnect" && p.status !== "disabled"} />}
     {it.type === "serial" && <Serial it={it} />}
     <circle className={`led ${p.led}${p.admin ? " admin" : ""}`} cx={cx} cy={ledY} r={2.4} />
@@ -115,12 +123,12 @@ export default function FrontPanel({node, ports, selected, onSelect}) {
         <circle className="screw" cx={8} cy={13} r={3} /><circle className="screw" cx={8} cy={H - 17} r={3} />
         <path className="screw-slot" d={`M5.5 13h5M5.5 ${H - 17}h5`} /></g>)}
       {!L.nic && <g className="badge">
-        <text className="badge-title" x={24} y={33}>{node.model}</text>
+        <text className="badge-title" x={24} y={33}>{node.kind === "modem" || node.kind === "cloud" ? model.title.split(" ")[0] : node.model}</text>
         <text className="badge-sub" x={24} y={44}>{shortKind(node)}</text>
         <text className="badge-sub dim" x={24} y={54}>{portsLine(ports)}</text>
         {L.kind !== "router" && two && <g className="vents">{[0, 1, 2].map(k => <path key={k} d={`M24 ${H - 44 + k * 6}h40`} />)}</g>}
         
-        {L.kind !== "router" && L.kind !== "hub" && <g className="console-port"><rect className="console-body" x={66} y={H - 24} width={24} height={14} rx={2} /><path className="sock" d={`M70 ${H - 21}h16v8h-16z`} /><text className="badge-sub tiny" x={78} y={H - 5}>CONSOLE</text></g>}
+        {L.kind !== "router" && L.kind !== "hub" && L.kind !== "modem" && L.kind !== "cloud" && <g className="console-port"><rect className="console-body" x={66} y={H - 24} width={24} height={14} rx={2} /><path className="sock" d={`M70 ${H - 21}h16v8h-16z`} /><text className="badge-sub tiny" x={78} y={H - 5}>CONSOLE</text></g>}
       </g>}
       <rect className="inset" x={ix} y={iy} width={iw} height={ih} rx={2.5} />
       {L.divider && L.divider.map((d, k) => <path key={k} className="divider" d={`M${d} ${iy + 4}v${ih - 8}`} />)}

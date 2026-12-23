@@ -35,7 +35,7 @@ export function stormEdges(net, opts = {}) {
     for (const [t, h] of [[l.a, l.b], [l.b, l.a]]) {
       // capacity of this direction: a token-bucket shaper on the sending interface (link.js) sets it
       const delay = o.frameBits / (t.shaper?.rate ?? l.capacity ?? o.capacity) + l.delay + o.switchLatency;
-      edges.push({link: l.id, tail: t.node.name, head: h.node.name, headIsSwitch: h.node.kind === "switch" || h.node.kind === "hub",
+      edges.push({link: l.id, tail: t.node.name, head: h.node.name, headIsSwitch: h.node.kind === "switch" || h.node.kind === "hub" || h.node.kind === "modem",
         label: `${t.node.name}:${t.name}>${h.node.name}:${h.name}`, delay});
     }
   }
@@ -128,7 +128,7 @@ export function stormAnalysis(net, opts = {}) {
     loopEdges: sortIdx(loopSet).map(i => edges[i].label),
     reachEdges: sortIdx(reach).map(i => edges[i].label),
     devicesReached: [...devices].sort(),
-    hostsReached: [...devices].filter(d => !["switch", "hub"].includes(net.node(d).kind)).sort(),
+    hostsReached: [...devices].filter(d => !["switch", "hub", "modem", "cloud"].includes(net.node(d).kind)).sort(),
     edges: edges.map(({label, delay}) => ({label, delay})),
   };
 }

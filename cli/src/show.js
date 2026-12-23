@@ -3,6 +3,7 @@
 
 import {IPSEC_SHOWS} from "./ipsec.js";
 import {tunnelText} from "./tunnel.js";
+import {WAN_SHOWS} from "./wan.js";
 import {MONITORING_SHOWS, portCounters, counterLines} from "./monitoring.js";
 import {WIRELESS_SHOWS} from "./wireless.js";
 import * as M from "./model.js";
@@ -126,6 +127,7 @@ export const SHOWS = {
   ...PORTSEC_SHOWS,
   ...VLAN_SHOWS,
   ...WIRELESS_SHOWS,
+  ...WAN_SHOWS,
   ...CDP_SHOWS,
   ...FIREWALL_SHOWS,
   ...WEB_SHOWS,
@@ -239,7 +241,7 @@ export const SHOWS = {
     const rows = ctx.ports().map(p => {
       const ifc = M.iface(ctx.model, p, false), live = st.find(x => x.name === p) || {};
       const cfg = ifc ? M.addressesOf(ifc)[0] : null;
-      const method = ifc && M.dhcpClientOf(ifc) ? "dhcp" : cfg ? "manual" : "none";
+      const method = ifc?.["openpacketrouter:negotiated"] ? "PPP" : ifc && M.dhcpClientOf(ifc) ? "dhcp" : cfg ? "manual" : "none";
       const address = live.address || (cfg ? `${cfg.ip}/${cfg.prefixLength}` : null);
       const admin = ifc && ifc.config.enabled === false ? "down" : "up";
       const row = {name: p, address, method, admin, link: live.status ? (live.status === "up" ? "up" : "down") : "unknown"};

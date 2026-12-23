@@ -1,5 +1,7 @@
 import {radiusGrantLines} from "./dot1x.js";
 import * as M from "./model.js";
+import {radio} from "./engine-modules.js";
+const {widthsOf} = radio;
 
 const settings = ctx => M.services(ctx.model);
 function wlan(ctx) {
@@ -8,6 +10,8 @@ function wlan(ctx) {
   return ap;
 }
 
+/** The adapter's standard belongs to the hardware: joining or leaving a network keeps it. */
+const adapter = ctx => settings(ctx).wifi?.standard ? {standard: settings(ctx).wifi.standard} : {};
 const controller = ctx => settings(ctx).wlc ||= {wlans: {}};
 const wlans = ctx => controller(ctx).wlans;
 const radius = ctx => settings(ctx).radius ||= {clients: {}, users: {}};
@@ -59,9 +63,15 @@ export const WIRELESS_HANDLERS = {
   "wireless.no-range": ctx => { delete settings(ctx).range; },
   "wireless.no-position": ctx => { delete settings(ctx).pos; },
   "wireless.position": (ctx, pos) => { settings(ctx).pos = pos; },
-  "wifi.ssid": (ctx, [ssid, psk]) => { settings(ctx).wifi = {ssid, ...(psk === undefined ? {} : {psk})}; },
-  "wifi.enterprise": (ctx, [ssid, username, password]) => { settings(ctx).wifi = {ssid, enterprise: {username, password}}; },
-  "wifi.disconnect": ctx => { settings(ctx).wifi = {}; },
+  "wifi.ssid": (ctx, [ssid, psk]) => { settings(ctx).wifi = {ssid, ...(psk === undefined ? {} : {psk}), ...adapter(ctx)}; },
+  "wifi.enterprise": (ctx, [ssid, username, password]) => { settings(ctx).wifi = {ssid, enterprise: {username, password}, ...adapter(ctx)}; },
+  "wifi.disconnect": ctx => { settings(ctx).wifi = adapter(ctx); },
+  "wifi.standard": (ctx, args, standard) => { settings(ctx).wifi = {...settings(ctx).wifi, standard}; },
+  "wifi.no-standard": ctx => { delete settings(ctx).wifi?.standard; },
+  "wlan.standard": (ctx, args, standard) => { wlan(ctx).standard = standard; if (!widthsOf(standard, wlan(ctx).channel).includes(wlan(ctx).width)) delete wlan(ctx).width; },
+  "wlan.no-standard": ctx => { delete wlan(ctx).standard; delete wlan(ctx).width; },
+  "wlan.width": (ctx, [width]) => { wlan(ctx).width = +width; },
+  "wlan.no-width": ctx => { delete wlan(ctx).width; },
 };
 
 export const wirelessWord = value => /^[!-~]+$/.test(value) && !/["\\|?]/.test(value) ? value : JSON.stringify(value);
@@ -74,6 +84,8 @@ export function wirelessLines(model) {
       wlan.security === "open" ? "wlan security open" : `wlan security wpa2-psk ${wirelessWord(wlan.security.wpa2psk)}`);
     if (wlan.vlan !== undefined) lines.push(`wlan vlan ${wlan.vlan}`);
     if (wlan.hidden !== undefined) lines.push(wlan.hidden ? "wlan hidden" : "no wlan hidden");
+    if (wlan.standard) lines.push(`wlan standard ${wlan.standard}`);
+    if (wlan.width !== undefined) lines.push(`wlan width ${wlan.width}`);
   }
   if (wlc) {
     if (wlc.radius) lines.push(`wlc radius ${wlc.radius.address} secret ${wirelessWord(wlc.radius.secret)}`);
@@ -90,7 +102,9 @@ export function wirelessLines(model) {
   }
   if (controller) lines.push(`controller ${controller}`);
   if (wifi?.enterprise) lines.push(`wifi ssid ${wirelessWord(wifi.ssid)} username ${wirelessWord(wifi.enterprise.username)} password ${wirelessWord(wifi.enterprise.password)}`);
-  else if (wifi) lines.push(wifi.ssid !== undefined ? `wifi ssid ${wirelessWord(wifi.ssid)}${wifi.psk === undefined ? "" : " psk " + wirelessWord(wifi.psk)}` : "wifi disconnect");
+  else if (wifi && wifi.ssid !== undefined) lines.push(`wifi ssid ${wirelessWord(wifi.ssid)}${wifi.psk === undefined ? "" : " psk " + wirelessWord(wifi.psk)}`);
+  else if (wifi && !wifi.standard) lines.push("wifi disconnect");
+  if (wifi?.standard) lines.push(`wifi standard ${wifi.standard}`);
   if (radius) {
     lines.push("radius server");
     for (const [ip, secret] of Object.entries(radius.clients)) lines.push(`radius client ${ip} secret ${wirelessWord(secret)}`);
@@ -103,10 +117,14 @@ export function wirelessLines(model) {
 }
 
 const property = (name, value) => value == null ? null : `${name.padEnd(12)} ${value}`;
-const describe = ({ssid, state, channel, bssid, security, range, vlan, hidden}) => [
+const describe = ({ssid, state, channel, bssid, security, range, vlan, hidden, standard, band, width, signal, rate, sharesAirWith}) => [
   property("State", state), property("SSID", ssid), property("Channel", channel), property("BSSID", bssid),
   property("Security", security), property("Range", range == null ? null : `${range} m`),
   property("VLAN", vlan), property("Hidden", hidden == null ? null : hidden ? "yes" : "no"),
+  property("Standard", standard === undefined ? null : standard ?? "none in common"), property("Band", band),
+  property("Width", width == null ? null : `${width} MHz`), property("Signal", signal == null ? null : `${signal} dBm`),
+  property("Rate", rate === undefined ? null : rate === null ? "too weak to connect" : `${rate} Mb/s`),
+  property("Shares air", sharesAirWith?.join(", ")),
 ].filter(Boolean).join("\n");
 
 export const WIRELESS_SHOWS = {
@@ -132,7 +150,7 @@ export const WIRELESS_SHOWS = {
   },
   "show.wlan-clients": ctx => {
     const json = ctx.state().wlanClients || [];
-    return {json, text: json.length ? json.map(client => `${client.node}  ${client.mac}  ${client.state}`).join("\n") : "No associated stations."};
+    return {json, text: json.length ? json.map(client => `${client.node}  ${client.mac}  ${client.state}${client.signal === undefined ? "" : `  ${client.signal} dBm`}${client.rate ? `  ${client.standard} ${client.rate} Mb/s` : ""}`).join("\n") : "No associated stations."};
   },
   "show.wifi": ctx => {
     const json = ctx.state().wifi || null;
