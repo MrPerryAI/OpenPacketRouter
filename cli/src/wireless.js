@@ -32,9 +32,11 @@ function wlcWlan(ctx, id) {
   return wlan;
 }
 
+/** A small device with one connection that is plugged in and has no wireless settings. */
+const onCable = ctx => settings(ctx).wifi === undefined && String(settings(ctx).hardware?.model).startsWith("IOT-") && ctx.cabled();
 /** Choose (or clear) the wireless network. On a small device the radio takes the place of the network port. */
 function joinWifi(ctx, wifi) {
-  const unplugs = settings(ctx).wifi === undefined && String(settings(ctx).hardware?.model).startsWith("IOT-") && ctx.cabled();
+  const unplugs = onCable(ctx);
   settings(ctx).wifi = {...adapter(ctx), ...wifi};
   if (unplugs) return {out: "The cable is taken out: this device now uses its radio."};
 }
@@ -82,7 +84,10 @@ export const WIRELESS_HANDLERS = {
     return joinWifi(ctx, {});
   },
   "wifi.wired": ctx => { delete settings(ctx).wifi; },
-  "wifi.standard": (ctx, args, standard) => joinWifi(ctx, {...settings(ctx).wifi, standard}),
+  "wifi.standard": (ctx, args, standard) => {
+    if (onCable(ctx)) throw new Error("This device uses its cable. Join a wireless network first with wifi ssid.");
+    return joinWifi(ctx, {...settings(ctx).wifi, standard});
+  },
   "wifi.no-standard": ctx => { delete settings(ctx).wifi?.standard; },
   "wlan.standard": (ctx, args, standard) => { fits(standard, wlan(ctx).channel); wlan(ctx).standard = standard; if (!widthsOf(standard, wlan(ctx).channel).includes(wlan(ctx).width)) delete wlan(ctx).width; },
   "wlan.no-standard": ctx => { delete wlan(ctx).standard; delete wlan(ctx).width; },
