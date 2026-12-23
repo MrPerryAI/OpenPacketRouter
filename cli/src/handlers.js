@@ -4,6 +4,7 @@
 // family of commands.
 
 import {TUNNEL, TUNNEL_HANDLERS, isTunnelName} from "./tunnel.js";
+import {DIALER, WAN_HANDLERS, isDialerName} from "./wan.js";
 import {IPSEC_HANDLERS} from "./ipsec.js";
 import {files, dnsrecords} from "./engine-modules.js";
 import {WIRELESS_HANDLERS} from "./wireless.js";
@@ -121,6 +122,7 @@ import {VLAN_HANDLERS} from "./vlans.js";
 import {CDP_HANDLERS} from "./cdp.js";
 import {FIREWALL_HANDLERS} from "./firewall.js";
 import {WEB_HANDLERS} from "./webservices.js";
+import {IOT_HANDLERS} from "./iot.js";
 import {PVST_HANDLERS} from "./pvst.js";
 import {L2SEC_HANDLERS} from "./l2sec.js";
 import {POE_HANDLERS} from "./poe.js";
@@ -191,6 +193,7 @@ export const HANDLERS = {
   ...MANAGEMENT_HANDLERS, ...MONITORING_HANDLERS,
   ...AAA_HANDLERS,
   ...TUNNEL_HANDLERS,
+  ...WAN_HANDLERS,
   ...IPSEC_HANDLERS,
   ...UNDO_HANDLERS,
   ...PORTSEC_HANDLERS,
@@ -198,7 +201,7 @@ export const HANDLERS = {
   ...WIRELESS_HANDLERS,
   ...CDP_HANDLERS,
   ...FIREWALL_HANDLERS,
-  ...WEB_HANDLERS,
+  ...WEB_HANDLERS, ...IOT_HANDLERS,
   ...PVST_HANDLERS,
   ...L2SEC_HANDLERS,
   ...POE_HANDLERS, ...DOT1X_HANDLERS,
@@ -272,7 +275,7 @@ export const HANDLERS = {
   "classic.nat-overload": (ctx, [acl, iface]) => {
     const service = M.services(ctx.model), target = M.iface(ctx.model, iface, false);
     need(service.acl?.lists[acl], "Create access list " + acl + " before using it for overload");
-    need(target && (M.addressesOf(target).length || M.dhcpClientOf(target)), iface + " needs an IPv4 address before it can supply the overload address");
+    need(target && (M.addressesOf(target).length || M.dhcpClientOf(target) || target["openpacketrouter:negotiated"]), iface + " needs an IPv4 address before it can supply the overload address");
     (service.nat ||= {}).overload = {acl, interface: iface};
   },
   "classic.nat-no-overload": (ctx, [acl, iface]) => {
@@ -316,6 +319,7 @@ export const HANDLERS = {
     const ifc = M.iface(ctx.model, name);
     if (ctx.kind === "switch" && M.isLagName(name)) { ifc.config.type = "ieee8023adLag"; ifc.aggregation ??= {config: {"lag-type": "LACP"}}; }
     if (ctx.kind === "router" && isTunnelName(name)) ifc[TUNNEL] ||= {};
+    if (ctx.kind === "router" && isDialerName(name)) ifc[DIALER] ||= {};
     ctx.s.iface = name; ctx.s.range = null;
   },
   // `interface range fa0/1 - 12`: the session then runs each interface command on every port of the range (cli/src/session.js)
@@ -340,6 +344,7 @@ export const HANDLERS = {
   "interface.no-description": ctx => { delete curIface(ctx).config.description; },
 
   "ipv4.address.set": (ctx, args) => {
+    need(!isDialerName(curIface(ctx).config.name), "A dialer takes its address from the provider: use ip address negotiated");
     const {ip, p} = cidrOf(args);
     need(p !== null, "That is not a valid network mask");
     need(networkOf(ip, p) !== ip || p >= 31, `${ip}/${p} is the network itself, not a host address on it`);
@@ -424,9 +429,10 @@ export const HANDLERS = {
     if (hop) delete hops[index];
     if (!hop || !Object.keys(hops).length) delete all[prefix];
   },
-  "ipv4.address.dhcp": ctx => { const v4 = M.ipv4(curIface(ctx)); v4.addresses.address = {}; v4.config["dhcp-client"] = true; },
+  "ipv4.address.dhcp": ctx => { need(!isDialerName(curIface(ctx).config.name), "A dialer takes its address from the provider: use ip address negotiated"); const v4 = M.ipv4(curIface(ctx)); v4.addresses.address = {}; v4.config["dhcp-client"] = true; },
   "ipv4.address.remove": ctx => {
     const ifc = curIface(ctx), v4 = M.ipv4(ifc, false);
+    if (ifc["openpacketrouter:negotiated"]) { delete ifc["openpacketrouter:negotiated"]; return; }
     need(v4 && (Object.keys(v4.addresses.address).length || v4.config["dhcp-client"]), "This interface has no address");
     v4.addresses.address = {}; v4.config["dhcp-client"] = false;
   },
@@ -546,11 +552,13 @@ export const HANDLERS = {
   "media.set": (ctx, args, media) => { curIface(ctx)["openpacketrouter:media"] = media; },
   "media.remove": ctx => { const i = curIface(ctx); delete i["openpacketrouter:media"]; delete i["openpacketrouter:clock-rate"]; delete i["openpacketrouter:encapsulation"]; },
   "serial.clock-rate": (ctx, [bps]) => { need(isSerial(ctx), "That is not a serial port: use \"media serial\" on it first"); curIface(ctx)["openpacketrouter:clock-rate"] = bps; },
+  "line.arp-timeout": (ctx, [seconds]) => { curIface(ctx)["openpacketrouter:arp-timeout"] = +seconds; },
+  "line.no-arp-timeout": ctx => { delete curIface(ctx)["openpacketrouter:arp-timeout"]; },
   "line.bandwidth": (ctx, [kbps]) => { curIface(ctx)["openpacketrouter:bandwidth"] = +kbps; },
   "line.no-bandwidth": ctx => { delete curIface(ctx)["openpacketrouter:bandwidth"]; },
   "serial.no-clock-rate": ctx => { delete curIface(ctx)["openpacketrouter:clock-rate"]; },
-  "serial.encapsulation": (ctx, args, enc) => { need(isSerial(ctx), "That is not a serial port: use \"media serial\" on it first"); curIface(ctx)["openpacketrouter:encapsulation"] = enc; },
-  "serial.no-encapsulation": ctx => { delete curIface(ctx)["openpacketrouter:encapsulation"]; },
+  "serial.encapsulation": (ctx, args, enc) => { if (isDialerName(ctx.s.iface || "")) { need(enc === "ppp", "A dialer runs PPP: use encapsulation ppp"); (curIface(ctx)[DIALER] ||= {}).ppp = true; return; } need(isSerial(ctx), "That is not a serial port: use \"media serial\" on it first"); curIface(ctx)["openpacketrouter:encapsulation"] = enc; },
+  "serial.no-encapsulation": ctx => { if (curIface(ctx)[DIALER]) { delete curIface(ctx)[DIALER].ppp; return; } delete curIface(ctx)["openpacketrouter:encapsulation"]; },
   "mdix.auto": ctx => { M.services(ctx.model).autoMdix = true; },
   "mdix.no-auto": ctx => { delete M.services(ctx.model).autoMdix; },
   // shaping, delay and loss belong to the cable: an interface with no cable of its own (a subinterface, an SVI, a port-channel) has none to change

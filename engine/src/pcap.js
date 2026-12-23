@@ -9,6 +9,7 @@ import {espLength} from "./ipsec.js";
 import {CAPTURE_EPOCH, textLength, rawLength, zerosLength, be, zeros, fit, chars, raw, mac, hex, v4, v6, checksum, put, pseudo4, pseudo6} from "./wire-bytes.js";
 import * as routing from "./wire-routing.js";
 import * as link from "./wire-link.js";
+import {PPPOE_CODES, PPP_PROTOCOLS, tagBytes, pppBody} from "./wire-ppp.js";
 
 const ETHERNET = 1, PPP = 9, HDLC = 104;
 export {CAPTURE_EPOCH};
@@ -193,6 +194,11 @@ function ethernet(f) {
     return [...head, 8, 6, 0, 1, 8, 0, 6, 4, 0, a.op === "reply" ? 2 : 1, ...mac(a.sha), ...v4(a.spa), ...mac(a.tha), ...v4(a.tpa)];
   }
   if (f.type === "bpdu") { const body = bpdu(f.bpdu); return [...head, ...be(body.length, 2), ...body]; }
+  if (f.type === "pppoed") { const tags = tagBytes(f.pppoe); return [...head, 0x88, 0x63, 0x11, PPPOE_CODES[f.pppoe.code] ?? 0, ...be(f.pppoe.session, 2), ...be(tags.length, 2), ...tags]; }
+  if (f.type === "pppoes") {
+    const protocol = f.ppp ? PPP_PROTOCOLS[f.ppp.protocol] : PPP_PROTOCOLS.ipv4, body = f.ppp ? pppBody(f.ppp) : packet4(f.ip, f.src);
+    return [...head, 0x88, 0x64, 0x11, 0, ...be(f.pppoe.session, 2), ...be(body.length + 2, 2), ...be(protocol, 2), ...body];
+  }
   if (Object.hasOwn(ENCODE, f.type)) {
     const body = ENCODE[f.type](f), type = LINK[f.type][0];
     return [...head, ...be(type ?? body.length, 2), ...body];
@@ -200,6 +206,7 @@ function ethernet(f) {
   return [...head, 0x88, 0xb5, ...label("Frame of another kind")];   // 0x88B5: IEEE local experimental EtherType
 }
 const serial = f => {
+  if (f.ppp) return [0xff, 3, ...be(PPP_PROTOCOLS[f.ppp.protocol], 2), ...pppBody(f.ppp)];
   const packet = f.ip6 ? packet6(f.ip6) : packet4(f.ip);
   const protocol = f.ip6 ? [0, f.type === "ppp" ? 0x57 : 0] : [0, f.type === "ppp" ? 0x21 : 0];
   return f.type === "ppp" ? [0xff, 3, ...protocol, ...packet] : [f.header?.address === "0x8f" ? 0x8f : 0x0f, 0, ...(f.ip6 ? [0x86, 0xdd] : [8, 0]), ...packet];
@@ -282,11 +289,13 @@ const LENGTHS = {lacpdu: f => link.lacpLength(f.lacpdu), lldp: f => link.lldpLen
 /** encodeFrame(f).length, worked out without encoding. Never throws. */
 export function wireLength(f) {
   try {
-    if (isSerial(f)) return 4 + (f.ip6 ? packet6Length(f.ip6) : packet4Length(f.ip));
+    if (isSerial(f)) return 4 + (f.ppp ? pppBody(f.ppp).length : f.ip6 ? packet6Length(f.ip6) : packet4Length(f.ip));
     const head = f.vlan !== undefined ? 18 : 14;
     if (f.type === "ipv4") return head + packet4Length(f.ip);
     if (f.type === "ipv6") return head + packet6Length(f.ip6);
     if (f.type === "arp") return head + 28;
+    if (f.type === "pppoed") return head + 6 + tagBytes(f.pppoe).length;
+    if (f.type === "pppoes") return head + 8 + (f.ppp ? pppBody(f.ppp).length : packet4Length(f.ip));
     if (f.type === "bpdu") return head + (f.bpdu?.tcn ? 7 : f.bpdu?.version === 2 ? 39 : 38);
     if (Object.hasOwn(LENGTHS, f.type)) return head + LENGTHS[f.type](f);
     return head + labelLength("Frame of another kind");

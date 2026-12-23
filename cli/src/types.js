@@ -6,6 +6,7 @@ import {addr6, models, logbus, ftp, mail} from "./engine-modules.js";
 const {isIp6, isCidr6} = addr6;
 // (here and not in tunnel.js, which imports this file)
 export const tunnelName = word => { const m = /^(?:tunnel|tun|tu)(\d+)$/i.exec(word); return m ? `Tunnel${+m[1]}` : null; };
+export const dialerName = word => { const m = /^(?:dialer|di)(\d{1,3})$/i.exec(word); return m ? `Dialer${+m[1]}` : null; };
 const IP_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 export const isIp = s => IP_RE.test(s) && s.split(".").every(o => +o <= 255);
 export const ipToInt = s => s.split(".").reduce((a, o) => a * 256 + +o, 0) >>> 0;
@@ -66,6 +67,7 @@ const matchPort = (word, ctx) => models.resolvePortName(ctx.ports(), word);
 
 function interfaceName(word, ctx) {
   if (ctx.kind === "router" && tunnelName(word)) return tunnelName(word);   // a tunnel is made by naming it
+  if (ctx.kind === "router" && dialerName(word)) return dialerName(word);   // and so is a dialer
   // port-channel1, po1 and Po1 are one interface of a switch, made by naming it
   const bundle = ctx.kind === "switch" && /^(?:port-channel|po)(\d+)$/i.exec(word);
   if (bundle) return +bundle[1] >= 1 && +bundle[1] <= 64 ? `Po${+bundle[1]}` : null;
@@ -123,7 +125,7 @@ export const TYPES = {
   "vlan-id": {...uint(1, 4094), help: "VLAN number"},
   "vlan-list": {hint: "VLAN-LIST", help: "VLANs, like 10,20,30-35", test: s => parseVlanList(s) !== null, normalize: parseVlanList},
   "star": {hint: "*", help: "Everything (type *)", test: s => s === "*"},
-  "tunnel-name": {hint: "TUNNEL", help: "Tunnel interface", test: s => !!tunnelName(s), normalize: s => tunnelName(s)},
+  "tunnel-name": {hint: "TUNNEL", help: "Tunnel or dialer interface", test: s => !!(tunnelName(s) || dialerName(s)), normalize: s => tunnelName(s) || dialerName(s)},
   "ip-protocol": {hint: "gre|esp|47|50", help: "gre (47) or esp (50)", test: s => /^(gre|esp|47|50)$/i.test(s), normalize: s => ({47: "gre", 50: "esp"})[s] ?? s.toLowerCase()},
   "ping-options": {hint: "OPTIONS", help: "repeat COUNT, size BYTES, source ADDRESS|INTERFACE, df-bit, in any order", test: () => true, rest: true},
   "rest": {hint: "TEXT", help: "Text through the end of the command", test: () => true, rest: true},
@@ -157,6 +159,10 @@ export const TYPES = {
   "clock-time": {hint: "HH:MM:SS", help: "Time in UTC", test: s => /^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(s)},
   "hour-minute": {hint: "HH:MM", help: "Time of day", test: s => /^([01]\d|2[0-3]):[0-5]\d$/.test(s)},
   "wall-protocol": {hint: "tcp|udp|icmp|any", help: "Protocol", test: s => ["tcp", "udp", "icmp", "any"].includes(s.toLowerCase()), normalize: s => s.toLowerCase()},
+  "mqtt-topic": {hint: "TOPIC", help: "A topic such as home/lamp1/set: no spaces, + or #", test: s => /^[^\s+#]{1,128}$/.test(s)},
+  "mqtt-filter": {hint: "TOPIC", help: "A topic, where + stands for one level and a final # for the rest", test: s => s.length <= 128 && s.split("/").every((level, i, all) => level === "+" || (level === "#" && i === all.length - 1) || /^[^\s+#]*$/.test(level))},
+  "comparison": {hint: "=|!=|<|<=|>|>=", help: "How to compare", test: s => ["=", "!=", "<", "<=", ">", ">="].includes(s)},
+  "degrees": {hint: "DEGREES", help: "Degrees Celsius, -40 to 125", test: s => /^-?\d{1,3}(\.\d)?$/.test(s) && +s >= -40 && +s <= 125},
   "web-url": {hint: "URL", help: "Site name or address, with an optional port and path", test: s => /^(https?:\/\/)?[A-Za-z0-9._-]+(:\d{1,5})?(\/\S*)?$/i.test(s)},
   "hostname": {hint: "WORD", help: "Device name", test: s => /^[A-Za-z][\w-]*$/.test(s)},
   "rate": {hint: "RATE", help: "Rate, like 1mbit, 500kbit or 1gbit", test: s => /^\d+(\.\d+)?(bit|kbit|mbit|gbit)$/i.test(s), normalize: s => s.toLowerCase()},

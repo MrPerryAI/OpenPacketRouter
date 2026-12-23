@@ -14,6 +14,8 @@
   --pkt-ap-join: #0e7490; --pkt-radius: #216079; --pkt-tacacs: #8a3b12;
   --pkt-802-11: #0e7490;
   --pkt-http: #15803d; --pkt-bpdu: #64748b; --pkt-lacp: #0d9488; --pkt-rip: #b45309; --pkt-ripng: #92400e; --pkt-ospf: #4f46e5; --pkt-ospf6: #4338ca; --pkt-bgp: #7e22ce; --pkt-eigrp: #0f766e; --pkt-lldp: #65a30d; --pkt-cdp: #0e7490; --pkt-dtp: #a21caf; --pkt-eapol: #be185d;
+  --pkt-pppoe: #7c4a03;
+  --pkt-ppp: #7c4a03;
   --pkt-icmp6: #1d4ed8; --pkt-ndp: #c2410c; --pkt-ra: #be123c; --pkt-vrrp: #be185d; --pkt-hsrp: #0369a1; --pkt-gre: #9f580a; --pkt-ike: #6d4c41; --pkt-esp: #475569;
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--opr-ink); background: var(--opr-page);
 }
@@ -617,6 +619,7 @@ button[aria-disabled="true"]:hover { background: inherit; border-color: var(--op
 .add-group { display: inline-flex; align-items: stretch; }
 .add-group > button { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .model-menu { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: 0; padding: 3px 2px; font-size: 12px; color: var(--opr-accent); max-width: 8em; }
+.model-menu[data-model="modem"] { max-width: 10em; }
 .add-tools :is(button, select), .topology :is(button, select, summary) { min-width: 24px; min-height: 24px; border-color: var(--opr-muted); }
 .add-tools :focus-visible, .topology :focus-visible { position: relative; z-index: 1; outline-color: var(--opr-accent); }
 .add-tools button.on:focus-visible { outline-offset: 3px; }
@@ -936,3 +939,28 @@ html { scroll-padding-bottom: 7.5rem; }   /* a focused control is never hidden b
 .capture-filters label { display: inline-flex; align-items: center; gap: 4px; }
 .capture-filters input { width: 12rem; font: inherit; padding: 3px 6px; border: 1px solid var(--opr-line); border-radius: 6px; background: var(--opr-body); color: inherit; }
 .capture-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 6px 0 0; }
+
+/* Walls (Wi-Fi) */
+.wall { outline: none; cursor: move; }
+.wall-line { fill: none; stroke: var(--opr-ink); stroke-width: 6; stroke-opacity: .55; pointer-events: none; }
+.wall-hit { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; }
+.wall .resize-hit { fill: transparent; }
+.wall .resize { fill: var(--opr-body); stroke: var(--opr-ink); opacity: 0; }
+.wall.selected .resize, .wall:hover .resize { opacity: 1; }
+.wall.selected .wall-line, .wall:focus-visible .wall-line { stroke-opacity: 1; }
+.modem-panel .dw-form { flex-direction: column; align-items: stretch; }
+.modem-panel .dw-form label { display: flex; flex-direction: column; gap: 2px; }
+.modem-panel .dw-form label.check { flex-direction: row; gap: 6px; align-items: center; }
+.modem-panel .dw-form button { align-self: flex-start; }
+.modem-lights { list-style: none; padding: 0; display: flex; gap: 1rem; flex-wrap: wrap; }
+.modem-lights .led { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; margin-right: .3rem; }
+.modem-lights .led.off { background: var(--opr-muted); }
+.modem-lights .led.green { background: #2a9d4b; }
+.modem-lights .led.amber { background: #d98a00; }
+@media (prefers-reduced-motion: no-preference) { .modem-lights .led.blink { animation: modem-blink 1s steps(2, start) infinite; } }
+@keyframes modem-blink { to { visibility: hidden; } }
+/* The Device tab of the lamp, lock, sensors, camera, PLC and operator panel. */
+.iot-device > button { padding: 7px 14px; }
+.iot-device .iot-state { font-size: 18px; font-weight: 600; margin: 0 0 8px; }
+.iot-device .iot-points { border: 0; padding: 0; margin: 8px 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.iot-device h3 { margin-top: 18px; }

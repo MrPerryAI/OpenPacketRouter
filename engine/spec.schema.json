@@ -12,8 +12,10 @@
     "layout": {"type": "object", "additionalProperties": {"type": "object", "required": ["x", "y"], "properties": {"x": {"type": "number"}, "y": {"type": "number"}}}},
     "nodes": {"type": "array", "items": {"$ref": "#/$defs/node"}},
     "links": {"type": "array", "items": {"$ref": "#/$defs/link"}},
+    "macsUsed": {"type": "array", "description": "MAC addresses the project has given out that no device holds any more (the highest port and radio address, and each deleted phone's), so that a new device never gets one of them. Studio and the CLI keep it", "items": {"type": "string", "pattern": "^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$"}},
     "checks": {"type": "array", "description": "Practice checks shown in Studio and run by opr-cli --check (cli/src/checks.js): {type, text, hint?, ...}.", "items": {"type": "object"}},
-    "consoles": {"type": "array", "description": "Console cables, [from, to]: a PC (host or server) to a router or switch. They carry no frames (engine/src/cable.js).", "items": {"type": "array", "prefixItems": [{"type": "string"}, {"type": "string"}], "minItems": 2, "maxItems": 2}}
+    "consoles": {"type": "array", "description": "Console cables, [from, to]: a PC (host or server) to a router or switch. They carry no frames (engine/src/cable.js).", "items": {"type": "array", "prefixItems": [{"type": "string"}, {"type": "string"}], "minItems": 2, "maxItems": 2}},
+    "walls": {"type": "array", "maxItems": 100, "description": "Boxes of wall on the floor, in metres. Each side a Wi-Fi signal passes through takes `loss` dB off it (default 10, a teaching figure).", "items": {"type": "object", "required": ["x", "y", "w", "h"], "additionalProperties": false, "properties": {"x": {"type": "number"}, "y": {"type": "number"}, "w": {"type": "number", "exclusiveMinimum": 0}, "h": {"type": "number", "exclusiveMinimum": 0}, "loss": {"type": "number", "minimum": 0, "maximum": 60}}}}
   },
   "$defs": {
     "servicePassword": {"type": "string", "pattern": "^[!-~]{1,128}$"},
@@ -36,7 +38,7 @@
         {"$ref": "#/$defs/ref"}, {"$ref": "#/$defs/ref"},
         {"type": "number", "minimum": 0, "description": "one-way delay, ms (default 1)"},
         {"type": "object", "properties": {"shape": {"$ref": "#/$defs/shape"}, "shapeBack": {"$ref": "#/$defs/shape"}, "loss": {"type": "object", "required": ["toBad", "toGood", "inBad", "inGood"], "additionalProperties": false, "properties": {"toBad": {"enum": [0, 1]}, "toGood": {"enum": [0, 1]}, "inBad": {"enum": [0, 1]}, "inGood": {"enum": [0, 1]}}}, "lossBack": {"type": "object", "required": ["toBad", "toGood", "inBad", "inGood"], "additionalProperties": false, "properties": {"toBad": {"enum": [0, 1]}, "toGood": {"enum": [0, 1]}, "inBad": {"enum": [0, 1]}, "inGood": {"enum": [0, 1]}}},
-          "cable": {"enum": ["auto", "straight", "crossover", "rollover", "fiber", "dac", "coax", "serial"], "description": "the cable type (default auto, the right cable for the ends). Teaching model, engine/src/cable.js: a wrong copper cable leaves the link down, a fiber link runs at 1 Gbit/s unless shape says otherwise"},
+          "cable": {"enum": ["auto", "straight", "crossover", "rollover", "fiber", "dac", "coax", "serial", "catv", "phone", "cellular"], "description": "the cable type (default auto, the right cable for the ends). Teaching model, engine/src/cable.js: a wrong copper cable leaves the link down, a fiber link runs at 1 Gbit/s unless shape says otherwise"},
           "dce": {"$ref": "#/$defs/ref", "description": "serial cables: which end is the DCE (it needs a clockRate, which is the line speed)"},
           "category": {"enum": ["cat5e", "cat6", "cat6a", "cat8"]},
           "shielded": {"type": "boolean"}, "plenum": {"type": "boolean"},
@@ -47,6 +49,7 @@
     },
     "macs": {"type": "object", "description": "The hardware's own MAC addresses, where -> address. `where` is a port name, \"FastEthernet0/1..24\" for numbered ports with consecutive addresses, \":bridge\" (a switch's VLAN interfaces), \":stp\" (its spanning tree ID), \"routed:PORT\" (a switch port with an IP address) or \"radio:PORT\" (an access point radio, which also holds the next 16). Studio and the CLI add them; restarting or erasing a device keeps them. IP phones use `mac`", "additionalProperties": {"type": "string", "pattern": "^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$"}},
     "bandwidth": {"type": "object", "description": "interface -> kilobits per second, used for routing costs", "additionalProperties": {"type": "integer", "minimum": 1, "maximum": 10000000}},
+    "arpTimeout": {"type": "object", "description": "interface -> seconds a router keeps an ARP entry heard there (default 14400, 0 = never dropped)", "additionalProperties": {"type": "integer", "minimum": 0, "maximum": 2147483}},
     "ospfInterface": {"type": "object", "additionalProperties": false, "properties": {"type": {"enum": ["broadcast", "point-to-point"]}, "priority": {"type": "integer", "minimum": 0, "maximum": 255}, "cost": {"type": "integer", "minimum": 1, "maximum": 65535}, "hello": {"type": "integer", "minimum": 1}, "dead": {"type": "integer", "minimum": 1}, "retransmit": {"type": "integer", "minimum": 1}, "authentication": {"enum": ["null", "simple", "md5"]}, "authenticationKey": {"type": "string", "pattern": "^[!-~]{1,8}$"}, "messageDigestKeys": {"type": "object", "additionalProperties": {"type": "string", "pattern": "^[!-~]{1,16}$"}}, "messageDigestYoungest": {"type": "integer", "minimum": 1, "maximum": 255}}},
     "ospf6": {"type": "object", "required": ["routerId", "interfaces"], "additionalProperties": false, "properties": {"routerId": {"$ref": "#/$defs/ipv4"}, "processId": {"type": "integer", "minimum": 1, "maximum": 65535}, "interfaces": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"passive": {"type": "boolean"}, "priority": {"type": "integer", "minimum": 0, "maximum": 255}, "cost": {"type": "integer", "minimum": 1, "maximum": 65535}, "hello": {"type": "integer", "minimum": 1}, "dead": {"type": "integer", "minimum": 1}, "retransmit": {"type": "integer", "minimum": 1}}}}}},
     "eigrp": {"type": "object", "required": ["asn", "networks"], "additionalProperties": false, "properties": {"asn": {"type": "integer", "minimum": 1, "maximum": 65535}, "routerId": {"$ref": "#/$defs/ipv4"}, "networks": {"type": "array", "minItems": 1, "items": {"oneOf": [{"type": "string"}, {"type": "object", "required": ["network"], "additionalProperties": false, "properties": {"network": {"$ref": "#/$defs/ipv4"}, "wildcard": {"$ref": "#/$defs/ipv4"}}}]}}, "passive": {"type": "array", "items": {"type": "string"}}, "passiveDefault": {"type": "boolean"}, "noPassive": {"type": "array", "items": {"type": "string"}}, "k": {"type": "array", "minItems": 5, "maxItems": 5, "items": {"type": "integer", "minimum": 0, "maximum": 255}}, "autoSummary": {"type": "boolean"}, "variance": {"type": "integer", "minimum": 1, "maximum": 128}, "maximumPaths": {"type": "integer", "minimum": 1, "maximum": 32}, "interfaces": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"hello": {"type": "integer", "minimum": 1}, "hold": {"type": "integer", "minimum": 1}, "bandwidth": {"type": "integer", "minimum": 1}, "delay": {"type": "integer", "minimum": 1}}}}, "mode": {"const": "named"}, "name": {"type": "string", "minLength": 1}, "redistribute": {"type": "array", "items": {"type": "object", "required": ["source"], "additionalProperties": false, "properties": {"source": {"enum": ["connected", "static", "ospf", "rip", "bgp"]}, "metric": {"type": "array", "minItems": 5, "maxItems": 5, "items": {"type": "integer", "minimum": 0}}}}}, "defaultMetric": {"type": "array", "minItems": 5, "maxItems": 5, "items": {"type": "integer", "minimum": 0}}}},
@@ -68,7 +71,7 @@
     "ipNode": {
       "properties": {
         "nameServer": {"$ref": "#/$defs/ipv4"},
-        "ifaces": {"type": "object", "description": "name → address; \"eth0.10\" is an 802.1Q subinterface of eth0 in VLAN 10", "propertyNames": {"pattern": "^[^.:]+(\\.[0-9]{1,4})?$"}, "additionalProperties": {"oneOf": [{"$ref": "#/$defs/cidr"}, {"const": "dhcp"}]}},
+        "ifaces": {"type": "object", "description": "name → address; \"eth0.10\" is an 802.1Q subinterface of eth0 in VLAN 10", "propertyNames": {"pattern": "^[^.:]+(\\.[0-9]{1,4})?$"}, "additionalProperties": {"oneOf": [{"$ref": "#/$defs/cidr"}, {"const": "dhcp"}, {"const": "negotiated"}]}},
         "ifaces6": {"type": "object", "description": "IPv6: name → address like 2001:db8::1/64 (one per interface)", "additionalProperties": {"$ref": "#/$defs/cidr6"}},
         "linkLocal6": {"type": "object", "description": "IPv6 link-local addresses set by hand: name → address like fe80::1", "additionalProperties": {"$ref": "#/$defs/ipv6"}},
         "gw6": {"$ref": "#/$defs/ipv6"},
@@ -98,6 +101,7 @@
           "type": "object",
           "properties": {
             "hostFirewall": {"type": "object", "additionalProperties": false, "description": "firewall of a PC or server; first matching rule decides", "properties": {"enabled": {"type": "boolean"}, "incoming": {"enum": ["allow", "block"]}, "rules": {"type": "array", "items": {"type": "object", "additionalProperties": false, "properties": {"action": {"enum": ["allow", "block"]}, "direction": {"enum": ["in", "out"]}, "protocol": {"enum": ["tcp", "udp", "icmp"]}, "port": {"type": "integer", "minimum": 1, "maximum": 65535}, "remote": {"$ref": "#/$defs/ipv4"}}, "required": ["action"]}}}, "required": ["enabled"]},
+            "mqtt": {"type": "object", "additionalProperties": false, "description": "MQTT broker on a server or router, TCP 1883; {} lets everyone in", "properties": {"users": {"type": "object", "additionalProperties": {"type": "string", "pattern": "^[!-~]{1,64}$"}}, "rules": {"type": "array", "maxItems": 50, "items": {"type": "object", "additionalProperties": false, "properties": {"topic": {"type": "string"}, "is": {"enum": ["=", "!=", "<", "<=", ">", ">="]}, "value": {"type": "string"}, "send": {"type": "string"}, "to": {"type": "string"}}, "required": ["topic", "is", "value", "send", "to"]}}}},
             "balancer": {"type": "object", "additionalProperties": false, "description": "load balancer on a server, TCP 80", "properties": {"pool": {"type": "array", "items": {"$ref": "#/$defs/ipv4"}, "minItems": 1, "uniqueItems": true}, "method": {"enum": ["round", "least"]}, "sticky": {"type": "boolean"}}, "required": ["pool"]},
             "filter": {"type": "object", "additionalProperties": false, "description": "web filter and proxy on a server, TCP 8080", "properties": {"sites": {"type": "array", "items": {"type": "string"}}, "categories": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}}, "blocked": {"type": "array", "items": {"type": "string"}}, "start": {"type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"}, "end": {"type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"}}},
             "webProxy": {"$ref": "#/$defs/ipv4", "description": "web proxy a PC or server sends its page requests to"},
@@ -301,6 +305,8 @@
         "wlan": {"type": "object", "required": ["ssid", "channel", "security"], "additionalProperties": false, "properties": {
           "ssid": {"type": "string", "minLength": 1, "maxLength": 32},
           "channel": {"enum": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 36, 40, 44, 48]},
+          "standard": {"enum": ["802.11a", "802.11b", "802.11g", "802.11n", "802.11ac", "802.11ax", "802.11be"]},
+          "width": {"enum": [20, 40, 80, 160]},
           "security": {"oneOf": [{"const": "open"}, {"type": "object", "required": ["wpa2psk"], "additionalProperties": false, "properties": {"wpa2psk": {"type": "string", "pattern": "^[ -~]{8,63}$"}}}]},
           "hidden": {"type": "boolean"}, "vlan": {"type": "integer", "minimum": 1, "maximum": 4094}
         }},
@@ -319,6 +325,7 @@
         }},
         "wifi": {"type": "object", "additionalProperties": false, "properties": {
           "ssid": {"type": "string", "maxLength": 32}, "psk": {"type": "string"},
+          "standard": {"enum": ["802.11a", "802.11b", "802.11g", "802.11n", "802.11ac", "802.11ax", "802.11be"]},
           "enterprise": {"type": "object", "required": ["username", "password"], "additionalProperties": false, "properties": {
             "username": {"type": "string", "minLength": 1, "maxLength": 253}, "password": {"type": "string", "minLength": 1, "maxLength": 128}
           }}
@@ -327,14 +334,21 @@
         "pos": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}},
         "name": {"type": "string", "pattern": "^[^:]+$"},
         "hostname": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]*$", "description": "Configurable CLI hostname. The node name remains its topology identifier."},
-        "kind": {"enum": ["switch", "hub", "router", "host", "server"]},
+        "kind": {"enum": ["switch", "hub", "router", "host", "server",
+          "cloud",
+          "modem"]},
+        "pppoeClient": {"type": "object", "description": "Routers: Ethernet port -> dialer pool number (0: none yet)", "additionalProperties": {"type": "integer", "minimum": 0, "maximum": 255}},
+        "dialers": {"type": "object", "description": "Routers: Dialer interface name -> {pool, ppp, mtu, chap, pap, callin}", "propertyNames": {"pattern": "^Dialer[0-9]{1,3}$"}, "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"pool": {"type": "integer", "minimum": 1, "maximum": 255}, "ppp": {"type": "boolean"}, "mtu": {"type": "integer", "minimum": 576, "maximum": 1500}, "chap": {"type": "object"}, "pap": {"type": "object"}, "callin": {"enum": ["chap", "pap"]}}}},
+        "pppoeServer": {"type": "object", "description": "Routers: port -> {address, pool: [first, last], auth, users}", "additionalProperties": {"type": "object", "required": ["address", "pool"], "additionalProperties": false, "properties": {"address": {"$ref": "#/$defs/ipv4"}, "pool": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"$ref": "#/$defs/ipv4"}}, "auth": {"enum": ["chap", "pap"]}, "users": {"type": "object", "additionalProperties": {"type": "string"}}}}},
+        "ppp": {"type": "object", "description": "Routers: serial port -> {authentication, chap, pap}", "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"authentication": {"enum": ["chap", "pap"]}, "chap": {"type": "object"}, "pap": {"type": "object"}}}},
         "about": {"type": "string"},
         "management": {"$ref": "#/$defs/management"},
         "startupConfig": {"$ref": "#/$defs/startupConfig"},
         "flash": {"$ref": "#/$defs/files", "description": "Router or switch flash contents. An empty map means the drive is empty."},
         "shutdown": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}, "description": "interfaces turned off by the administrator (a switch: VLAN interfaces and port-channels; a switch's ports use blocked)"},
         "descriptions": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1, "pattern": "^[^\\r\\n]+$"}, "description": "one-line notes per interface; no behaviour"},
-        "model": {"type": "string", "description": "A hardware model with fixed ports (S8, S24, L3-24, R2, R4, PC, LAPTOP, WPC, WLAPTOP, AP, LAP, WLC, SERVER, IP-PHONE; the switches also as S8-PoE, S24-PoE, L3-24-PoE; engine/src/models.js). Its ports exist from the start, cabled or not, with the standard names (FastEthernet0/1, GigabitEthernet0/1, Serial0/1/0); an uncabled port is notconnect. Its autoMdix default applies unless the node says otherwise"},
+        "model": {"type": "string", "description": "A hardware model with fixed ports (S8, S24, L3-24, R2, R4, PC, LAPTOP, WPC, WLAPTOP, AP, LAP, WLC, SERVER, IP-PHONE, IOT-LAMP, IOT-LOCK, IOT-MOTION, IOT-TEMP, IOT-CAMERA, IOT-PLC, IOT-HMI; the switches also as S8-PoE, S24-PoE, L3-24-PoE; engine/src/models.js). Its ports exist from the start, cabled or not, with the standard names (FastEthernet0/1, GigabitEthernet0/1, Serial0/1/0); an uncabled port is notconnect. Its autoMdix default applies unless the node says otherwise"},
+        "iot": {"type": "object", "additionalProperties": false, "description": "settings of the IOT- models: broker, username, password and topic for the lamp, lock, sensors and camera; plc for the operator panel", "properties": {"broker": {"$ref": "#/$defs/ipv4"}, "username": {"type": "string", "pattern": "^[!-~]{1,64}$"}, "password": {"type": "string", "pattern": "^[!-~]{1,64}$"}, "topic": {"type": "string", "pattern": "^[^\\s+#]{0,127}[^\\s+#/]$"}, "plc": {"$ref": "#/$defs/ipv4"}}},
         "mac": {"type": "string", "pattern": "^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$", "description": "IP phones only: the phone's own MAC address (unicast, no two phones alike). The PC port uses the next one. Studio and the CLI add it when it is absent"},
         "powerOff": {"type": "boolean", "description": "true: the device's power switch is off. Its cables are down and it answers nothing. Absent: it is on."},
         "configRegister": {"enum": ["0x2102", "0x2142"], "description": "Routers: the configuration register. 0x2142 starts without the saved configuration (password recovery). Absent: 0x2102."},
@@ -349,6 +363,7 @@
         "media": {"type": "object", "description": "port -> copper (default), fiber, coax or serial. A cable needs ports of its own media at both ends; serial ports exist on routers only", "additionalProperties": {"enum": ["copper", "fiber", "serial", "coax"]}}
       },
       "allOf": [
+        {"if": {"properties": {"kind": {"const": "modem"}}}, "then": {"properties": {"modem": {"type": "object", "additionalProperties": false, "description": "Modems: line settings. engine/src/wan-line.js", "properties": {"down": {"type": "string"}, "up": {"type": "string"}, "delay": {"type": "number", "minimum": 0, "maximum": 2000}, "telephone": {"type": "boolean"}, "filter": {"type": "boolean"}}}}}},
         {"if": {"properties": {"kind": {"const": "switch"}}}, "then": {"properties": {
           "ipRouting": {"const": false},
           "lldp": {"$ref": "#/$defs/ipNode/properties/lldp"},
@@ -361,6 +376,7 @@
           "hsrp": {"$ref": "#/$defs/hsrp"},
           "vrrp": {"$ref": "#/$defs/vrrp"},
           "bandwidth": {"$ref": "#/$defs/bandwidth"},
+          "arpTimeout": {"$ref": "#/$defs/arpTimeout"},
           "dot1x": {"$ref": "#/$defs/dot1x"},
           "portSecurity": {"$ref": "#/$defs/portSecurity"},
           "errdisable": {"$ref": "#/$defs/errdisable"},
@@ -402,6 +418,7 @@
         {"if": {"properties": {"kind": {"const": "router"}}}, "then": {"properties": {"clockRate": {"type": "object", "description": "serial port -> bits per second, 1200 to 100000000; needed on the DCE end, and it is the line speed", "additionalProperties": {"type": "integer", "minimum": 1200, "maximum": 100000000}},
           "encapsulation": {"type": "object", "description": "serial port -> hdlc (default) or ppp; both ends must match", "additionalProperties": {"enum": ["hdlc", "ppp"]}},
           "bandwidth": {"$ref": "#/$defs/bandwidth"},
+          "arpTimeout": {"$ref": "#/$defs/arpTimeout"},
           "bgp": {"$ref": "#/$defs/bgp"},
           "eigrp": {"$ref": "#/$defs/eigrp"},
           "ospf6": {"$ref": "#/$defs/ospf6"},

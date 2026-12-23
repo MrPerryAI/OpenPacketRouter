@@ -1,4 +1,6 @@
 import {useState} from "react";
+import {useRunner, CommandLog} from "./Config.jsx";
+import {MqttBroker} from "./IotDevice.jsx";
 import {useStore, setHomeRouterSetup} from "../../store.js";
 import {readSetup} from "../../homeRouter.js";
 import {CHANNELS} from "../../../../engine/src/wireless-frames.js";
@@ -14,7 +16,7 @@ export default function HomeRouterSetup({node}) {
     const message = setHomeRouterSetup(node.name, f);
     setError(message); setSaved(!message);
   };
-  return <form className="home-setup" onSubmit={submit}>
+  return <><form className="home-setup" onSubmit={submit}>
     <h3>Internet</h3>
     <label>Connection type<select value={f.wanType} onChange={set("wanType")}><option value="dhcp">Automatic (DHCP)</option><option value="static">Static address</option></select></label>
     {f.wanType === "static" && <>
@@ -36,5 +38,16 @@ export default function HomeRouterSetup({node}) {
     {error && <p role="alert">{error}</p>}
     {saved && <p role="status">Settings saved.</p>}
     <p className="hint">Plug wired devices into LAN1 to LAN4. The cable to the Internet goes to the Internet socket.</p>
-  </form>;
+  </form>
+  <Broker n={node}/></>;
+}
+
+/** The router's own MQTT broker, for the small devices at home: the same section a server has on its Services tab. */
+function Broker({n}) {
+  const {run, log, error} = useRunner(n);
+  return <section className="home-broker" aria-label="MQTT broker"><h3>MQTT broker</h3>
+    <MqttBroker n={n} run={run}/>
+    {error && <p role="alert">{error}</p>}
+    {log.length > 0 && <CommandLog log={log}/>}
+  </section>;
 }

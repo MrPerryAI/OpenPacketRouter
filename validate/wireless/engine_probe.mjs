@@ -36,7 +36,9 @@ for (const [username, password, secret] of cases) {
 
 const traffic = vlan.actions.map(({src, dst}) => {
   const network = loadSpec(vlan.engine);
-  network.run(1);
+  // Long enough for the access point and the controller to join and to check each other's ARP entry 5 s later (engine/src/neigh.js):
+  // that exchange has no Linux side here (the Linux AP is a plain bridge), so it must be over before frames are counted.
+  network.run(10);
   const stations = network.wireless.stations();
   assert.ok(stations.every(station => station.state === "associated"));
   const bssStation = new Map(stations.map(station => [station.bssid, station.node]));

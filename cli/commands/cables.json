@@ -34,6 +34,10 @@
     {"modes": ["config-if"], "kinds": ["router", "switch"], "layer3": true, "syntax": "bandwidth KBPS", "args": {"KBPS": "uint:1-10000000"}, "handler": "line.bandwidth",
      "help": {"bandwidth": "The speed routing protocols assume for this interface when they work out a cost (it does not limit traffic)", "KBPS": "Kilobits per second, like 64 for a 64 kb/s line"}},
     {"modes": ["config-if"], "kinds": ["router", "switch"], "layer3": true, "syntax": "no bandwidth", "handler": "line.no-bandwidth",
-     "help": {"no": "Undo a setting", "bandwidth": "Use the interface's real speed again (1544 for a serial line)"}}
+     "help": {"no": "Undo a setting", "bandwidth": "Use the interface's real speed again (1544 for a serial line)"}},
+    {"modes": ["config-if"], "kinds": ["router", "switch"], "layer3": true, "syntax": "arp timeout SECONDS", "args": {"SECONDS": "uint:0-2147483"}, "handler": "line.arp-timeout",
+     "help": {"arp": "ARP settings", "timeout": "How long an address learned on this interface is remembered without being heard again (default 14400, which is 4 hours)", "SECONDS": "Seconds; 0 keeps every address"}},
+    {"modes": ["config-if"], "kinds": ["router", "switch"], "layer3": true, "syntax": "no arp timeout", "handler": "line.no-arp-timeout",
+     "help": {"no": "Undo a setting", "arp": "ARP settings", "timeout": "Back to the default of 4 hours"}}
   ]
 }

@@ -173,9 +173,20 @@ jobs:
       - name: FTP vs vsftpd and ftplib
         if: ${{ !cancelled() }}
         run: validate/docker/run.sh ftp
+      - name: MQTT vs mosquitto (packets byte for byte, and what the clients receive)
+        if: ${{ !cancelled() }}
+        run: validate/docker/run.sh mqtt
+      - name: Modbus TCP vs pymodbus and mbpoll (request and answer frames)
+        if: ${{ !cancelled() }}
+        run: validate/docker/run.sh modbus
       - name: RADIUS vs FreeRADIUS and WLAN VLAN forwarding vs Linux bridges
         if: ${{ !cancelled() }}
         run: validate/docker/run.sh wireless
+      - name: PPPoE client and server vs pppd and pppoe-server (discovery, PAP and CHAP, MTU, LCP echo on a lost line)
+        if: ${{ !cancelled() }}
+        run: |
+          sudo modprobe pppoe || true
+          validate/docker/run.sh pppoe
       - name: NAT vs Linux nftables (masquerade, snat and dnat; frames, pings, TCP and UDP)
         if: ${{ !cancelled() }}   # a failed step must not hide the results of the later ones; the job still fails
         run: validate/docker/run.sh nat

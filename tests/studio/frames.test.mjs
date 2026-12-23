@@ -4,6 +4,7 @@ import fs from "node:fs";
 import {loadSpec, ACTIONS} from "../../engine/src/spec.js";
 import {cloneFrame, describeFrame, frameKind, snapshotDevices} from "../../studio/src/sim.js";
 import {decodeStep} from "../../studio/src/pdu.js";
+import {encode} from "../../engine/src/mqtt.js";
 
 const read = path => JSON.parse(fs.readFileSync(new URL("../../" + path, import.meta.url)));
 const chain = () => read("validate/ospf6/ospf6-chain.net");
@@ -81,4 +82,20 @@ test("unhandled IPv6 protocols use their own name", () => {
   const desc = describeFrame({type: "ipv6", ip6: {proto: "gre", src: "::1", dst: "::2", hl: 64}});
   assert.match(desc, /GRE/);
   assert.doesNotMatch(desc, /ICMP|undefined|NaN/);
+});
+
+test("data sent as bytes is named after its port: MQTT, Modbus, SSH, or plain data", () => {
+  const layer = (dport, data, sport = 40000) => decodeStep({kind: "PA", frame: {src: "02:00:00:00:00:01", dst: "02:00:00:00:00:02", type: "ipv4", size: 100,
+    ip: {src: "10.0.0.1", dst: "10.0.0.2", ttl: 64, proto: "tcp", tcp: {sport, dport, flags: "PA", seq: 1, ack: 1, data}}}}, {nodes: [], links: []}).find(l => l.id === "l7");
+  const connect = [...encode({type: "CONNECT", clientId: "Motion1", username: "workshop", password: "Lamp-Light-24", keepAlive: 60, clean: true})];
+  const mqtt = layer(1883, connect);
+  assert.equal(mqtt.title, "Application · MQTT");
+  assert.match(JSON.stringify(mqtt.rows), /CONNECT.*password sent in the clear/);
+  const read = [0, 1, 0, 0, 0, 6, 1, 3, 0, 0, 0, 2];
+  assert.equal(layer(502, read).title, "Application · Modbus TCP");
+  assert.match(JSON.stringify(layer(502, read).rows), /Modbus request 1 to unit 1/);
+  assert.match(JSON.stringify(layer(40000, [0, 1, 0, 0, 0, 7, 1, 3, 4, 0, 1, 0, 2], 502).rows), /Modbus reply 1/);
+  assert.equal(layer(22, [1, 2]).title, "Application · SSH teaching payload");
+  assert.equal(layer(9999, [1, 2]).title, "Application · data");
+  assert.equal(layer(1883, [0]).text, "00");
 });

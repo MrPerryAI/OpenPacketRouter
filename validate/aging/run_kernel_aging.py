@@ -7,9 +7,12 @@ The network (aging.json) has two switches with different aging times. The same s
 run on the engine and on kernel bridges in network namespaces: pings (flooding vs unicast shows in the
 per-cable frame counts), real waits, and snapshots of every switch's learned MAC table. All of it must
 match exactly. The waits are chosen away from an expiry instant, because the kernel removes expired
-entries from a garbage-collection timer, not at the exact instant. The whole run stays under 5 s because
-a Linux host re-probes an ARP entry 5 s after first using it (a unicast ARP pair the engine does not model), so the
-harness pins delay_first_probe_time high on every interface, like the other pinned settings.
+entries from a garbage-collection timer, not at the exact instant.
+
+The neigh case compares how ARP entries age on hosts (engine/src/neigh.js): the state of every entry and the frames
+on each cable through reachable, stale, delay, probe and failed, with the kernel's own timers. The kernel draws an
+entry's reachable time at random from 15 to 45 s (the engine uses 30), so no step uses an entry 10 to 45 s after
+it was confirmed.
 """
 import json, math, os, re, shutil, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
@@ -22,8 +25,9 @@ from run_kernel_l3 import sh, nsx  # noqa: E402
 import run_kernel_l3 as l3  # noqa: E402
 from run_kernel_l2 import Net  # noqa: E402
 
-CASES = [("aging", "aging.steps")]
+CASES = [("aging", "aging.steps"), ("neigh", "neigh.steps")]
 ALIGN = None   # seconds after a jiffies-second boundary at which the bridges start and every step runs (validate/tcn sets 0.5); see below
+PIN_PROBE = None   # delay_first_probe_time (s) for both sides; validate/tcn and validate/lacp set it high: their waits and pings were not placed around ARP checks, which this validator compares
 WATCH = [("SW1", "p3")]   # (set to [] by validators that do not need the sniffer)
 
 
@@ -89,10 +93,10 @@ def kernel(name, steps_name, here=HERE):
     k = Net(spec); out = []; sniffers = []
     try:
         owner = macs(k)
-        for n in spec["nodes"]:
+        for n in spec["nodes"] if PIN_PROBE else []:
             for l in json.loads(sh("ip", "-n", k.ns[n["name"]], "-j", "link", "show")):
-                if l["ifname"] != "lo": nsx(k.ns[n["name"]], "sh", "-c", f"echo 100000 > /proc/sys/net/ipv4/neigh/{l['ifname']}/delay_first_probe_time")
-        time.sleep(1.0); cum = 0.0
+                if l["ifname"] != "lo": nsx(k.ns[n["name"]], "sh", "-c", f"echo {PIN_PROBE} > /proc/sys/net/ipv4/neigh/{l['ifname']}/delay_first_probe_time")
+        time.sleep(1.0); cum = 0.0; counted = {}
         if ALIGN is not None:
             # The kernel arms the spanning-tree hold timer with round_jiffies(), which rounds to whole jiffies seconds, so
             # a pending BPDU leaves on a second boundary. Start the bridges ALIGN seconds after one and keep every step on
@@ -146,6 +150,14 @@ def kernel(name, steps_name, here=HERE):
                 acts.append(None if "wait" in s else round(time.monotonic() - m_base, 4))
             if "wait" in s: cum += s["wait"]
             if s.get("flush"): k.flush()
+            elif "count" in s:   # frames on each cable since the last count
+                now = k.counters(); out.append({"count": True, "frames": {x: now[x] - counted.get(x, 0) for x in now if now[x] - counted.get(x, 0)}}); counted = now
+            elif "neigh" in s:   # each host's ARP entries and their state (a failed one is as good as gone)
+                out.append({"neigh": s["neigh"], "entries": {h: {e["dst"]: [owner.get(e["lladdr"], e["lladdr"]), e["state"][0].lower()]
+                            for e in json.loads(sh("ip", "-n", k.ns[h], "-4", "-j", "neigh", "show")) if "lladdr" in e and "FAILED" not in e["state"]} for h in s["neigh"]}})
+            elif "swap" in s:   # a new network card: the same interface with another MAC address
+                node, ifn = s["swap"]["end"].split(":")
+                sh("ip", "-n", k.ns[node], "link", "set", ifn, "address", s["swap"]["mac"]); owner[s["swap"]["mac"]] = s["swap"]["end"]
             elif s.get("gcReset"):
                 for n in spec["nodes"]:
                     if n["kind"] == "switch": sh("ip", "-n", k.ns[n["name"]], "link", "set", "br0", "type", "bridge", "ageing_time", str(int(n.get("agingTime", 300) * 100)))
@@ -255,6 +267,7 @@ def main(here=HERE, cases=CASES, script=__file__):
             sched = schedule(here / f"{steps_name}.json"); began = [a[0] if isinstance(a, list) else a for a in acts[name]]
             late = {f"step {i + 1} ({sched[i]:g} s)": round(b - sched[i], 3) for i, b in enumerate(began) if b is not None and b - sched[i] > 0.1}
             if late: print("kernel side did these steps later than scheduled (s; a cable step moved to the next whole second shows as a whole number more); the engine does them at the same instants:", json.dumps(late))
+        if PIN_PROBE: os.environ["OPR_DELAY_FIRST_PROBE"] = str(PIN_PROBE)
         eng = json.loads(sh("node", str(ROOT / "engine/tools/run_aging.mjs"), str(here / f"{name}.json"), steps_file))
         etl = json.loads(open(tlf).read()) if os.path.exists(tlf) else {}
         for i, (e, k) in enumerate(zip(eng, kern[name])):
@@ -268,6 +281,10 @@ def main(here=HERE, cases=CASES, script=__file__):
                 label = "LACP " + ", ".join(e["lacp"]); res = " · ".join(f'{sw}/{cn}: ' + ",".join(f'{p}={m["state"]}' for p, m in mem.items()) for sw, chs in e["channels"].items() for cn, mem in chs.items())
             elif "tc" in e:
                 label = "topology change " + ", ".join(e["tc"]); res = " · ".join(f'{sw}: tc={b["topologyChange"]} aging={b["agingTime"]:g}s' for sw, b in e["bridges"].items())
+            elif "count" in e:
+                label = "frames since the last count"; res = f'{sum(e["frames"].values())} frames on {len(e["frames"])} cable directions'
+            elif "neigh" in e:
+                label = "ARP entries"; res = " · ".join(f'{h}: ' + (", ".join(f'{ip} {st}' for ip, (_, st) in t.items()) or "none") for h, t in e["entries"].items())
             else:
                 label = "MAC tables " + ", ".join(e["table"]); res = " · ".join(f'{sw}: {len(t)} entries' for sw, t in e["tables"].items())
             md.append(f'| {name} | {i + 1}. {label} | {res} | {"✓" if ok else "✗"} |')

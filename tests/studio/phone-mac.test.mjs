@@ -16,3 +16,10 @@ test("each placed phone has its own address, which stays through a rename and re
   assert.deepEqual(validateSpec(spec).errors, []);
   assert.equal(removeNode(spec, "PH2").spec.nodes.find(n => n.name === "Desk").mac, a);
 });
+
+test("a phone placed where a deleted one was is a new phone", async () => {
+  const {pinMacs} = await import("../../engine/src/pinmacs.js");
+  const first = addNode({version: 1, nodes: [], links: []}, "host", "PH1", "IP-PHONE");
+  const gone = pinMacs(removeNode(first, "PH1").spec, first);
+  assert.notEqual(addNode(gone, "host", "PH1", "IP-PHONE").nodes[0].mac, first.nodes[0].mac);
+});

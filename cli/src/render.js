@@ -2,6 +2,7 @@
 // cli/test/roundtrip.test.js replays this for every device of every spec in the repository.
 
 import {TUNNEL, tunnelLines} from "./tunnel.js";
+import {wanLines} from "./wan.js";
 import {CRYPTO_MAP, cryptoLines} from "./ipsec.js";
 import {wirelessLines} from "./wireless.js";
 import {numberedRuleText} from "./classic.js";
@@ -20,6 +21,7 @@ import {webLines} from "./webservices.js";
 import {poeLines, adapterLines} from "./poe.js";
 import {dot1xIfaceLines, dot1xLines} from "./dot1x.js";
 import {telephonyLines} from "./telephony.js";
+import {iotLines} from "./iot.js";
 import {layer2Config} from "./layer2.js";
 
 const STP_GLOBAL = [["bridge-priority", "priority"], ["hello-time", "hello-time"], ["max-age", "max-age"],
@@ -137,7 +139,7 @@ export function configLines(model, {kind, ports}) {
       if (ifc["openpacketrouter:routed"]) out.push(" no switchport");
       for (const a of M.addressesOf(ifc)) out.push(` ip address ${a.ip} ${prefixToMask(a.prefixLength)}`);   // address and mask, as students type it
       if (M.dhcpClientOf(ifc)) out.push(" ip address dhcp");
-      out.push(...tunnelLines(ifc));
+      out.push(...tunnelLines(ifc), ...wanLines(ifc));
       if (ifc[CRYPTO_MAP]) out.push(` crypto map ${ifc[CRYPTO_MAP]}`);
       for (const a of M.addressesOf6(ifc)) out.push(` ipv6 address ${a.ip}/${a.prefixLength}`);
       const linkLocal = M.linkLocal6(ifc);
@@ -158,6 +160,7 @@ export function configLines(model, {kind, ports}) {
       if (ifc["openpacketrouter:media"]) out.push(` media ${ifc["openpacketrouter:media"]}`);
       if (ifc["openpacketrouter:clock-rate"] !== undefined) out.push(` clock rate ${ifc["openpacketrouter:clock-rate"]}`);
       if (ifc["openpacketrouter:bandwidth"] !== undefined) out.push(` bandwidth ${ifc["openpacketrouter:bandwidth"]}`);
+      if (ifc["openpacketrouter:arp-timeout"] !== undefined) out.push(` arp timeout ${ifc["openpacketrouter:arp-timeout"]}`);
       if (ifc["openpacketrouter:encapsulation"]) out.push(` encapsulation ${ifc["openpacketrouter:encapsulation"]}`);
       for (const [key, value] of Object.entries(ifc["openpacketrouter:ethernet"] || {})) out.push(` ${key} ${value}`);
       for (const h of M.relayHelpers(model, name, false)) out.push(` ip helper-address ${h}`);
@@ -271,7 +274,7 @@ export function configLines(model, {kind, ports}) {
   for (const d of nat?.dynamic || []) out.push(`ip nat inside source list ${d.acl} pool ${d.pool}${d.overload ? " overload" : ""}`, "!");
   if (nat?.overload?.acl) out.push(`ip nat inside source list ${nat.overload.acl} interface ${nat.overload.interface} overload`, "!");
   out.push(...firewallLines(model));
-  out.push(...webLines(model));
+  out.push(...webLines(model), ...iotLines(model));
   const routes = M.staticList(model);
   const l2 = models.isLayer2({kind, model: M.services(model).hardware?.model});   // it refuses `ip route`, so its gateway is written the way it is typed
   for (const r of routes) out.push(l2 && r.prefix === "0.0.0.0/0" ? `ip default-gateway ${r.nextHop}` : `ip route ${r.prefix.split("/")[0]} ${prefixToMask(+r.prefix.split("/")[1])} ${r.interface !== undefined ? r.interface + " " : ""}${r.nextHop}${r.distance !== undefined ? " " + r.distance : ""}`);

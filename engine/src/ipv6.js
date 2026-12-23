@@ -5,6 +5,7 @@
 //     up to 3 of them one second apart; the target answers with a unicast neighbor advertisement and learns the asker
 //     from the solicitation's source link-layer option, so the echo reply needs no solicitation of its own.
 //   - A packet the router cannot deliver after 3 solicitations gets "address unreachable" (ICMPv6 type 1 code 3) back.
+//   - Neighbor entries have the states of neigh.js: a used stale entry is checked with solicitations to that address only, and removed if none is answered.
 //   - Hop limit is decremented when forwarding; at 1 the router answers "time exceeded" (type 3); no route: type 1 code 0.
 //   - No ICMPv6 errors about ICMPv6 errors.
 //   - A solicitation for a forwarded packet is sent from the interface's link-local address (the packet's source is not ours), so the
@@ -21,6 +22,7 @@ import {ip6ToInt, intToIp6, parseCidr6, inSubnet6, solicitedNode, multicastMac} 
 
 import {Dhcp6, DHCP6_MAC, DHCP6_GROUP, DHCP6_SERVER, DHCP6_CLIENT} from "./dhcp6.js";
 import {Acl} from "./acl.js";
+import {nudState, nudUsed} from "./neigh.js";
 
 export const ICMP6 = {unreach: 1, timeExceeded: 3, echoRequest: 128, echoReply: 129, rs: 133, ra: 134, ns: 135, na: 136};
 const SLOT = 3.0;       // seconds between autoconfigured hosts coming up (the kernel's probe timing varies by about a second, so the next host must be clear of it)
@@ -45,7 +47,7 @@ export class Ip6 {
     this.routes = routes6.map(([dst, via, distance, iface]) => ({...parseCidr6(dst), via: intToIp6(ip6ToInt(via)), distance: distance ?? 1, iface, born: 0}));
     if (gw6) this.routes.push({...parseCidr6("::/0"), via: gw6, born: 0});
     this.onLink = new Map();  // prefix information from advertisements without SLAAC
-    this.cache = new Map();     // iface|address -> {ip, mac, iface}
+    this.cache = new Map();     // iface|address -> {ip, mac, iface, confirmed?, checking?} (neigh.js)
     this.pending = new Map();   // iface|address -> {iface, packets, tries, forwarded}
   }
   /** Every interface this node uses IPv6 on (addresses, advertisements sent, or addresses learned from advertisements). */
@@ -129,7 +131,25 @@ export class Ip6 {
     if (mac === multicastMac(ALL_ROUTERS_GROUP) && this.node.forwarding) return true;
     return [...this.addrs.filter(a => a.iface === iface).map(a => a.ip), this.linkLocal(iface)].some(ip => multicastMac(solicitedNode(ip)) === mac);
   }
-  remember(iface, ip, mac) { this.cache.set(`${iface}|${ip}`, {ip, mac, iface}); }
+  /** confirmed: a solicited advertisement. Anything else leaves an unchanged entry in the state it has. */
+  remember(iface, ip, mac, confirmed = false) {
+    const key = `${iface}|${ip}`, old = this.cache.get(key);
+    if (!confirmed && old?.mac === mac) return old;
+    const e = {ip, mac, iface, ...(confirmed ? {confirmed: this.node.net.time} : {})};
+    this.cache.set(key, e);
+    return e;
+  }
+  neighborState(iface, ip) { const e = this.cache.get(`${iface}|${ip}`); return e && nudState(this.node.net, e); }
+  /** Something was sent to this entry: check it if it is old, asking that address only (neigh.js). */
+  used(e, src) {
+    const key = `${e.iface}|${e.ip}`;
+    nudUsed(this.node.net, e, () => this.cache.get(key), () => {
+      const i = this.node.ifaces[e.iface], spa = src && this.ownsOn(e.iface, src) ? src : this.linkLocal(e.iface);
+      this.node.log("ns", `is ${e.ip} still at ${e.mac}? asking that address only`);
+      this.node.send(e.iface, {src: i.mac, dst: e.mac, type: "ipv6",
+        ip6: {src: spa, dst: e.ip, hl: 255, proto: "icmp6", icmp: {type: ICMP6.ns, code: 0, target: e.ip, slla: i.mac}}});
+    }, () => { this.cache.delete(key); this.node.log("ndp-failed", `no answer from ${e.ip} at ${e.mac}: forgetting it`); });
+  }
   flush() { this.cache.clear(); this.pending.clear(); }
 
   /** Longest-prefix match over connected prefixes and static routes. */
@@ -178,7 +198,7 @@ export class Ip6 {
   }
   out(r, p, forwarded) {
     const e = this.cache.get(`${r.iface}|${r.nextHop}`);
-    if (e) return this.frameOut(r.iface, e.mac, p);
+    if (e) { this.frameOut(r.iface, e.mac, p); this.used(e, p.src); return; }
     let q = this.pending.get(`${r.iface}|${r.nextHop}`);
     if (q) { q.packets.push(p); return; }
     q = {iface: r.iface, packets: [p], tries: 0, forwarded, probe: this.routeProbeDue(r, p) ? r.nextHop : null};
@@ -228,10 +248,10 @@ export class Ip6 {
       ip6: {src: spa, dst: group, hl: 255, proto: "icmp6", icmp: {type: ICMP6.ns, code: 0, target, slla: i.mac}}});
     this.node.net._after(1.0, () => this.solicit(target, q));
   }
-  learn(ip, mac, iface) {
-    this.remember(iface, ip, mac);
+  learn(ip, mac, iface, confirmed = false) {
+    const e = this.remember(iface, ip, mac, confirmed);
     const q = this.pending.get(`${iface}|${ip}`);
-    if (q) { this.pending.delete(`${iface}|${ip}`); for (const p of q.packets) this.frameOut(iface, mac, p); if (q.probe) this.sendProbe(iface, q.probe); }
+    if (q) { this.pending.delete(`${iface}|${ip}`); for (const p of q.packets) this.frameOut(iface, mac, p); this.used(e, q.packets[0]?.src); if (q.probe) this.sendProbe(iface, q.probe); }
   }
 
   aclAllows(dir, iface, packet) {
@@ -342,13 +362,14 @@ export class Ip6 {
     if (c.slla && p.src !== "::") this.remember(iface, p.src, c.slla);   // the asker is learned from the solicitation
     this.node.log("na", `${p.src} asked who has ${c.target}: answering with ${i.mac}`);
     this.node.send(iface, {src: i.mac, dst: c.slla, type: "ipv6",
-      ip6: {src: c.target, dst: p.src, hl: 255, proto: "icmp6", icmp: {type: ICMP6.na, code: 0, target: c.target, tlla: i.mac, flags: {R: this.node.forwarding, S: true, O: true}}}});
+      ip6: {src: c.target, dst: p.src, hl: 255, proto: "icmp6", icmp: {type: ICMP6.na, code: 0, target: c.target, ...(p.dst.startsWith("ff") ? {tlla: i.mac} : {}), flags: {R: this.node.forwarding, S: true, O: true}}}});
   }
   onNa(iface, p) {
     const c = p.icmp;
     if (this.dadState.get(`${iface}|${c.target}`) === "tentative") return this.dadFail(iface, c.target);   // someone answers for the address we are probing
-    if (!this.ownsOn(iface, p.dst) || !c.tlla) return;
-    if (this.pending.has(`${iface}|${c.target}`) || this.cache.has(`${iface}|${c.target}`)) this.learn(c.target, c.tlla, iface);
+    if (!this.ownsOn(iface, p.dst)) return;
+    const mac = c.tlla || this.cache.get(`${iface}|${c.target}`)?.mac;   // the answer to a solicitation sent to the address alone carries no address option
+    if (mac && (this.pending.has(`${iface}|${c.target}`) || this.cache.has(`${iface}|${c.target}`))) this.learn(c.target, mac, iface, !!c.flags?.S);
   }
   deliver(iface, p) {
     this.node.net._local(this.node, p);

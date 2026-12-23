@@ -669,6 +669,20 @@ try {
   check(await wrt.getByRole("status").filter({hasText: "Settings saved"}).count() === 1 && await page.evaluate(() => { const n = window.studio.S.spec.nodes; return n.find(x => x.name === "WRT1-AP").wlan.ssid === "Flat 2" && n.find(x => x.name === "WRT1").ifaces["GigabitEthernet0/1"] === "10.5.5.1/24"; }), "the home router Setup page changes the LAN address, DHCP range and wireless network");
   await wrt.getByLabel("First address").fill("192.168.9.50"); await wrt.getByRole("button", {name: "Save settings"}).click();
   check(await wrt.getByRole("alert").count() === 1, "a DHCP range outside the LAN is refused with a message");
+  // the router's MQTT broker is on its Setup page too, and saving the other settings keeps it
+  const brokerOf = () => page.evaluate(() => window.studio.S.spec.nodes.find(x => x.name === "WRT1").services?.mqtt ?? null);
+  const turnOn = wrt.getByRole("button", {name: "Turn on the broker"});
+  check(await turnOn.count() === 1, "the home router Setup page offers the MQTT broker");
+  if (await turnOn.count()) {
+    await turnOn.click();
+    const users = wrt.getByRole("form", {name: "Add a user"});
+    await users.getByLabel("User name").fill("lamp"); await users.getByLabel("Password").fill("Zz9-hidden"); await users.getByRole("button", {name: "Save user"}).click();
+    await wrt.getByLabel("First address").fill("10.5.5.50"); await wrt.getByRole("button", {name: "Save settings"}).click();
+    check((await brokerOf())?.users?.lamp === "Zz9-hidden", "a broker and its user added on the home router stay when the other settings are saved", JSON.stringify(await brokerOf()));
+    check(/mqtt user lamp ••••/.test(await wrt.innerText()) && !/Zz9-hidden/.test(await wrt.innerText()), "the commands shown for the broker hide the password");
+    await wrt.getByRole("button", {name: "Turn off the broker"}).click();
+    check(await brokerOf() === null, "the home router's broker can be turned off");
+  }
   await page.goto(BASE + "?lab=home-wireless-router"); await page.waitForFunction(() => document.body.dataset.ready === "1");
   await page.evaluate(() => window.studio.advance(8));
   check(await page.locator('#map .node[data-node="WRT1-LAN"], #map .node[data-node="WRT1-AP"]').count() === 0 && await page.locator('#map .node[data-node="WRT1"]').count() === 1, "a home router is one device on the map");

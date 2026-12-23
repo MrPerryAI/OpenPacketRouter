@@ -65,3 +65,21 @@ test("console, dialogs, editor, rename, delete, undo and import keep the running
   step("a change made on an older copy", change(s => ({...s, nodes: s.nodes.map(n => n.name === "CORE" ? {...n, macs: start.nodes[0].macs ?? {}} : n)})));
   step("import", () => load(reopened(), [], "again"));
 });
+
+test("a small device that changes between cable and Wi-Fi: the toolbar's Undo puts the cable and address back, with the same addresses", () => {
+  const spec = {version: 1, name: "iot", nodes: [{name: "SW1", kind: "switch"}, {name: "Lamp1", kind: "host", model: "IOT-LAMP", ifaces: {FastEthernet0: "10.0.0.9/24"}}],
+    links: [["Lamp1:FastEthernet0", "SW1:p1"]]};
+  assert.equal(load(spec, [], "iot"), true);
+  const lamp = () => getState().spec.nodes.find(n => n.name === "Lamp1"), wired = table(liveNetwork(), getState().spec)["Lamp1 FastEthernet0"];
+  assert.equal(configureDevice("Lamp1", ["wifi ssid Shop psk bright-porch-24"]).error, "");
+  assert.deepEqual([lamp().ifaces, getState().spec.links.length], [{Wlan0: "10.0.0.9/24"}, 0]);
+  assert.equal(getState().deleteMsg, "Lamp1 now uses Wi-Fi: its cable was removed.");
+  const radio = table(liveNetwork(), getState().spec)["Lamp1 Wlan0"];
+  assert.ok(radio && radio !== wired);
+  assert.equal(table(Network.fromSpec(reopened()), reopened())["Lamp1 Wlan0"], radio);
+  assert.equal(undoDelete(), true);
+  assert.deepEqual([lamp().ifaces, lamp().wifi, getState().spec.links.length], [{FastEthernet0: "10.0.0.9/24"}, undefined, 1]);
+  assert.equal(table(liveNetwork(), getState().spec)["Lamp1 FastEthernet0"], wired);
+  assert.equal(configureDevice("Lamp1", ["wifi ssid Shop psk bright-porch-24"]).error, "");
+  assert.equal(table(liveNetwork(), getState().spec)["Lamp1 Wlan0"], radio);
+});

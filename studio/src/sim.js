@@ -1,3 +1,4 @@
+import {isPlainBox} from "../../engine/src/models.js";
 // Studio simulation layer: runs a spec + actions on the engine and records what the page plays back.
 // No DOM here, so Node can import it too (tests/studio/sim.test.mjs).
 //
@@ -42,6 +43,8 @@ export function frameKind(f) {
   if (f.type === "bpdu") return "bpdu";
   if (f.type === "lacpdu") return "lacp";
   if (f.type === "eapol") return "eapol";
+  if (f.type === "pppoed" || f.type === "pppoes" && !f.ip) return "pppoe";   // a session frame with an IP packet inside is that packet
+  if (f.type === "ppp" && f.ppp) return "ppp";   // a serial line's own message, with no packet inside
   if (f.type === "arp") return "arp";
   if (f.type === "lldp" || f.type === "802.11") return f.type;
   if (f.type === "cdp" || f.type === "dtp") return f.type;   // neighbour discovery and trunk negotiation (engine/src/cdp.js, dtp.js)
@@ -115,6 +118,9 @@ export const dscpName = d => d === 46 ? "DSCP EF (46)" : d === 24 ? "DSCP CS3 (2
 export function describeFrame(f) {
   if (f.type === "802.11") return f.payload ? `Data · ${describeFrame(f.payload)}` : f.wifi.summary;
   const tag = f.vlan !== undefined ? ` [VLAN ${f.vlan}${f.pcp ? `, priority ${f.pcp}` : ""}]` : "";
+  if (f.type === "pppoed") return `PPPoE discovery ${f.pppoe.code}${tag}`;
+  if (f.type === "pppoes" && !f.ip) return `PPPoE session ${f.pppoe.session}: ${f.ppp.protocol.toUpperCase()} ${f.ppp.code}${tag}`;
+  if (f.type === "ppp" && f.ppp) return `PPP LCP ${f.ppp.code} (serial line)`;
   if (f.type === "bpdu") return f.bpdu.tcn ? `STP topology change notice${tag}` : `STP BPDU: root ${f.bpdu.root[1]}, cost ${f.bpdu.cost}${f.bpdu.tc ? ", topology change" : ""}${f.bpdu.tca ? ", change acknowledged" : ""}${tag}`;
   if (f.type === "lacpdu") return `LACPDU: port ${f.lacpdu.actor.port} state 0x${f.lacpdu.actor.state.toString(16)}, partner state 0x${f.lacpdu.partner.state.toString(16)}${tag}`;
   if (f.type === "lldp") return `LLDP: ${f.lldp.sysName} port ${f.lldp.portDescr}, TTL ${f.lldp.ttl} s${tag}`;
@@ -196,6 +202,7 @@ export function convergeTime(spec) {
   let t = (spec.nodes || []).some(n => n.wifi?.ssid) ? 3.5 : 0;
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.stp) t = Math.max(t, 2 * (n.stp.forwardDelay ?? 15) + (n.stp.maxAge ?? 20) + 1);
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.channels) t = Math.max(t, 6);   // LACP bundles the cables about 3 s after the switches start
+  if ((spec.nodes || []).some(n => n.iot?.broker || n.iot?.plc)) t = Math.max(t, 12);   // the small devices get an address, then reach their broker or PLC
   if ((spec.nodes || []).some(n => n.telephony)) t = Math.max(t, 10);   // phones get an address, then register with the call manager
   for (const n of spec.nodes || []) { if (n.ospf || n.ospf6) t = Math.max(t, 60); if (n.eigrp) t = Math.max(t, 20); if (n.bgp) t = Math.max(t, 30); if (n.rip || n.ripng) t = Math.max(t, 40); if (n.lldp) t = Math.max(t, 3); if (n.cdp || n.model) t = Math.max(t, n.model === "IP-PHONE" ? 7 : 3); if (n.kind === "switch" && (n.model || Object.values(n.vlans || {}).some(c => c.mode && !c.nonegotiate))) t = Math.max(t, 6); }   // adjacencies, first RIP updates, first LLDPDUs
   // a layer 3 switch's VLAN interfaces come up only once spanning tree forwards, so its protocols start after that
@@ -222,7 +229,7 @@ export function countAclHits(net) {
 /** The tables of an IP device (or of a layer 3 switch's routing side). */
 function ipTables(n) {
   const d = {
-    arp: [...n.arp].map(([ip, e]) => ({ip, mac: e.mac, iface: e.iface})),
+    arp: n.arpEntries().map(([ip, e]) => ({ip, mac: e.mac, iface: e.iface})),
     leases: n.dhcpLeases ? [...n.dhcpLeases].map(([mac, ip]) => ({mac, ip})) : [],
     ...(n.tunnels?.list().length ? {tunnels: n.tunnels.list().map(i => ({name: i.name, source: i.tunnel.cfg.source ?? "", destination: i.tunnel.cfg.destination ?? "", state: i.tunnel.up ? "up" : `down: ${i.tunnel.reason}`}))} : {}),
     ...(n.ipsec?.enabled ? {ipsec: n.ipsec.ipsecSas().map(f => ({iface: f.iface, peer: f.peer, traffic: `${f.localIdent} to ${f.remoteIdent}${f.proto === "ip" ? "" : ` (${f.proto})`}`, state: f.sas.length ? "up" : "no security association", encaps: f.encaps, decaps: f.decaps})),
@@ -243,6 +250,8 @@ function ipTables(n) {
   if (n.vrrp) d.vrrp = n.vrrp.describe();
   if (n.hsrp) d.hsrp = n.hsrp.describe();
   if (n.unpowered) d.unpowered = true;
+  if (n.thing) d.iot = n.thing.status();
+  if (n.broker) d.mqtt = n.broker.status();
   if (n.isPhone) d.phone = n.phoneStatus();   // an IP phone: voice VLAN, address, state (engine/src/phone.js)
   if (n.tcpConns && n.tcpConns.size) d.tcp = [...n.tcpConns.values()].map(c => ({local: `${c.laddr}:${c.lport}`, remote: `${c.raddr}:${c.rport}`, state: c.state, unacked: (c.unacked || []).length, pending: c.pend || 0, peerWindow: c.pwnd === undefined ? "" : c.pwnd, retransmits: c.retransmits || 0, fastRetransmits: c.fastRetransmits || 0}));
   if (n.nat) d.nat = n.nat.translations();
@@ -265,7 +274,7 @@ export const markCollided = (net, step, tx) => tx.onLost.push(() => { if (net.ti
 export function snapshotDevices(net) {
   const out = {};
   for (const n of net.nodes.values()) {
-    if (n.kind === "hub") { out[n.name] = {}; continue; }   // a hub keeps no tables
+    if (isPlainBox(n.kind)) { out[n.name] = {}; continue; }   // a hub keeps no tables
     if (n.kind === "switch") {
       const mac = n.macTable().map(({vlan, mac: m, port, age, stale}) => ({vlan, mac: m, port, age, stale}));
       out[n.name] = {mac, stp: n.stp && n.stp.started ? n.stp.describe() : null, aging: {time: n.agingTime, hold: n.holdTime()},
@@ -305,7 +314,7 @@ export function cliSnapshot(net, spec) {
 
 /** Routing table of an IP node: connected subnets, then static routes (the default route last). */
 export function routingTable(node) {
-  if (node.kind === "hub") return [];
+  if (isPlainBox(node.kind)) return [];
   if (node.kind === "switch") { if (!node.l3) return []; node = node.l3; }
   const rows = [];
   for (const i of Object.values(node.ifaces)) if (i.ip && (!i.tunnel || i.tunnel.up)) rows.push({dst: `${intToIp(i.net)}/${i.prefix}`, via: "connected", iface: i.name});

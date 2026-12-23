@@ -3,6 +3,7 @@
 
 import {IPSEC_SHOWS} from "./ipsec.js";
 import {tunnelText} from "./tunnel.js";
+import {WAN_SHOWS, DIALER, isDialerName} from "./wan.js";
 import {MONITORING_SHOWS, portCounters, counterLines} from "./monitoring.js";
 import {WIRELESS_SHOWS} from "./wireless.js";
 import * as M from "./model.js";
@@ -19,6 +20,7 @@ import {VLAN_SHOWS, portView, vlanStatus} from "./vlans.js";
 import {CDP_SHOWS} from "./cdp.js";
 import {FIREWALL_SHOWS} from "./firewall.js";
 import {WEB_SHOWS} from "./webservices.js";
+import {IOT_SHOWS} from "./iot.js";
 import {PVST_SHOWS, pvstInterfaceText} from "./pvst.js";
 import {L2SEC_SHOWS} from "./l2sec.js";
 import {POE_SHOWS} from "./poe.js";
@@ -126,9 +128,10 @@ export const SHOWS = {
   ...PORTSEC_SHOWS,
   ...VLAN_SHOWS,
   ...WIRELESS_SHOWS,
+  ...WAN_SHOWS,
   ...CDP_SHOWS,
   ...FIREWALL_SHOWS,
-  ...WEB_SHOWS,
+  ...WEB_SHOWS, ...IOT_SHOWS,
   ...PVST_SHOWS,
   ...L2SEC_SHOWS,
   ...POE_SHOWS, ...DOT1X_SHOWS,
@@ -239,7 +242,7 @@ export const SHOWS = {
     const rows = ctx.ports().map(p => {
       const ifc = M.iface(ctx.model, p, false), live = st.find(x => x.name === p) || {};
       const cfg = ifc ? M.addressesOf(ifc)[0] : null;
-      const method = ifc && M.dhcpClientOf(ifc) ? "dhcp" : cfg ? "manual" : "none";
+      const method = ifc?.["openpacketrouter:negotiated"] ? "PPP" : ifc && M.dhcpClientOf(ifc) ? "dhcp" : cfg ? "manual" : "none";
       const address = live.address || (cfg ? `${cfg.ip}/${cfg.prefixLength}` : null);
       const admin = ifc && ifc.config.enabled === false ? "down" : "up";
       const row = {name: p, address, method, admin, link: live.status ? (live.status === "up" ? "up" : "down") : "unknown"};
@@ -424,7 +427,9 @@ export const SHOWS = {
 
   "show.arp": ctx => {
     const rows = ctx.state().arp || [];
-    return {json: rows, text: rows.length ? table(["Address", "MAC", "Interface"], rows.map(r => [r.ip, r.mac, r.interface]))
+    // a router says how long ago it last heard the address; a computer says how sure it still is of it
+    const router = rows.some(r => r.age !== undefined);
+    return {json: rows, text: rows.length ? table(["Address", "MAC", "Interface", router ? "Age (min)" : "State"], rows.map(r => [r.ip, r.mac, r.interface, router ? Math.floor(r.age / 60) : r.state]))
       : "ARP table is empty (it fills when this device sends or answers traffic: try ping)"};
   },
 
@@ -558,7 +563,8 @@ export const SHOWS = {
         row.link = row.serial.line;
       }
       if (live.tunnel) row.tunnel = live.tunnel;
-      if (!row.serial && !row.tunnel && !sub && !svi && !M.isLagName(p)) Object.assign(row, {
+      if (isDialerName(p)) row.dialer = {mtu: ifc?.[DIALER]?.mtu ?? 1492};
+      if (!row.serial && !row.tunnel && !row.dialer && !sub && !svi && !M.isLagName(p)) Object.assign(row, {
         speed: live.speed ?? ifc?.["openpacketrouter:ethernet"]?.speed ?? "auto",
         duplex: live.duplex ?? ifc?.["openpacketrouter:ethernet"]?.duplex ?? "auto",
         ...(live.operationalSpeed !== undefined ? {operationalSpeed: live.operationalSpeed, duplexMismatch: live.duplexMismatch} : {}),
@@ -574,6 +580,7 @@ export const SHOWS = {
       `${r.name} is ${r.admin === "down" ? "administratively down" : r.link}${r.serial && r.admin !== "down" ? `, line protocol is ${r.serial.protocol}` : ""}${r.description ? `, ${r.description}` : ""}`,
       ...(r.serial ? [`  Serial line, point-to-point: no MAC address, no ARP`] : []),
       ...(r.speed !== undefined ? [`  Speed ${r.speed === "auto" ? "auto" : r.speed + " Mb/s"}, duplex ${r.duplex}${r.operationalSpeed ? ", link rate " + r.operationalSpeed + " Mb/s" : ""}`] : []),
+      ...(r.dialer ? [`  MTU ${r.dialer.mtu} bytes`, "  Encapsulation PPP"] : []),
       ...(r.duplexMismatch ? ["  Warning: duplex mismatch with the port at the other end of the cable"] : []),
       ...(r.operationalDuplex === "half" ? ["  Running at half duplex"] : []),
       ...(r.errors ? [`  ${r.errors.collisions} collisions, ${r.errors.lateCollisions} late collisions, ${r.errors.crc} CRC errors, ${r.errors.runts} runts${r.errors.excessiveCollisions ? `, ${r.errors.excessiveCollisions} frames dropped after 16 collisions` : ""}`] : []),

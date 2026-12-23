@@ -7,7 +7,8 @@
 // anyone may have written, so each one is validated before use (no patterns or code, only names, addresses and numbers), the list
 // and its texts are bounded, and the copy has an event budget so a broadcast storm ends with a message instead of a frozen page.
 // No node: imports: Studio runs this in the browser.
-import {spec as specMod, models, dhcp as dhcpMod, addr6, cable as cableMod} from "./engine-modules.js";
+import {spec as specMod, models, dhcp as dhcpMod, addr6, cable as cableMod, things} from "./engine-modules.js";
+const {DEVICES} = things;
 import {engineBackend, stateOf, convergeTime} from "./backends/engine.js";
 import {runningConfig} from "./render.js";
 
@@ -28,12 +29,18 @@ export const validNumberText = (field, value) => (field.decimal ? /^\d+(?:\.\d+)
 const reach = {key: "reach", label: "Expected result", type: "reach"};
 const port = (key = "port", extra) => ({key, label: "Port or interface", type: "port", ...extra});
 
+// A field that names a device has type "device", or `names` when it may also hold an address or a page. renamedInCheck goes by
+// these marks, so a new field needs one (tests/studio/checks.test.mjs fails until it has, or is listed there as naming none).
+const toField = {...text("to", "To (address or name)"), names: "device"};
+
 export const CHECK_KINDS = {
-  ping: {label: "Ping", fields: [device("from", "From"), text("to", "To (address or name)"), reach]},
+  ping: {label: "Ping", fields: [device("from", "From"), toField, reach]},
   call: {label: "Phone call", fields: [device("from", "From phone"), device("to", "To phone")]},
-  connect: {label: "Connection to a port", fields: [device("from", "From"), text("to", "To (address or name)"), number("port", "TCP port", 1, 65535), reach]},
-  web: {label: "Web page", fields: [device("from", "From"), text("url", "Page, such as shop.example.com"), choice("result", "Expected result", ["the page loads", "the web filter blocks it"]), text("contains", "Text on the page", {optional: true})]},
-  lookup: {label: "Name lookup", fields: [device("from", "From"), text("name", "Name"), text("address", "Expected address", {optional: true}), text("server", "Ask this DNS server", {optional: true})]},
+  connect: {label: "Connection to a port", fields: [device("from", "From"), toField, number("port", "TCP port", 1, 65535), reach, {key: "refusal", label: "A refusal also counts as reached", type: "flag"}]},
+  web: {label: "Web page", fields: [device("from", "From"), text("url", "Page, such as shop.example.com", {names: "url"}), choice("result", "Expected result", ["the page loads", "the web filter blocks it"]), text("contains", "Text on the page", {optional: true})]},
+  device: {label: "Device state", fields: [device(), text("state", "State, such as on, locked or 21"), {...device("trigger", "First, at this sensor"), optional: true}, text("event", "This happens, such as motion or temperature 30", {optional: true})]},
+  topic: {label: "Message on an MQTT broker", fields: [device("device", "Broker"), text("topic", "Topic"), text("value", "Last message"), {...device("trigger", "First, at this sensor"), optional: true}, text("event", "This happens, such as motion or temperature 30", {optional: true})]},
+  lookup: {label: "Name lookup", fields: [device("from", "From"), text("name", "Name"), text("address", "Expected address", {optional: true}), text("server", "Ask this DNS server", {optional: true, names: "device"})]},
   address: {label: "IP address", fields: [device(), port("port", {optional: true}), text("address", "Address, such as 10.0.0.1/24", {optional: true}), {key: "dhcp", label: "Must come from DHCP", type: "flag"}]},
   vlan: {label: "VLAN exists", fields: [device(), number("vlan", "VLAN", 1, 4094), text("name", "VLAN name", {optional: true})]},
   access: {label: "Port in a VLAN", fields: [device(), port(), number("vlan", "VLAN", 1, 4094), {key: "set", label: "Must be set with switchport mode access", type: "flag"}]},
@@ -49,13 +56,26 @@ export const CHECK_KINDS = {
   register: {label: "Router starts with its saved configuration", fields: [device()]},
   cable: {label: "Cable between two devices", fields: [device(), device("peer", "Other device"),
     number("length", "Length of the run in metres, at least", 0.1, 100000, {optional: true, decimal: true}),
-    choice("media", "Made of", ["", "twisted pair", "fiber", "twinax", "coax"], {optional: true}),
+    choice("media", "Made of", ["", "twisted pair", "fiber", "twinax", "coax", "coaxial TV", "telephone"], {optional: true}),
     choice("category", "Category", ["", ...cableMod.CATEGORIES], {optional: true, format: cableLabel}),
     choice("fiber", "Fiber type", ["", ...cableMod.FIBER_TYPES], {optional: true, format: cableLabel}),
-    choice("connector", "Connector", ["", "RJ-45", "LC", "SFP", "BNC"], {optional: true}),
+    choice("connector", "Connector", ["", "RJ-45", "LC", "SFP", "BNC", "F", "RJ-11", "SC"], {optional: true}),
     {key: "named", label: "Its category or fiber type must be given", type: "flag"},
     {key: "modules", label: "A fiber transceiver must be given at both ends", type: "flag"}]},
+  speed: {label: "Download speed", fields: [device("from", "From"), toField, number("down", "At least this many Mb/s", 1, 10000)]},
+  wifi: {label: "Wireless connection", fields: [device("device", "Client or access point"), number("rate", "At least this many Mb/s", 1, 10000, {optional: true}),
+    {key: "alone", label: "Its access point shares its channel with no other", type: "flag"}]},
 };
+
+/** A device was renamed: every field of `check` that names it takes the new name. Changes the check in place. */
+export function renamedInCheck(check, old, name) {
+  if (!isObj(check) || !own(CHECK_KINDS, check.type)) return;
+  for (const f of CHECK_KINDS[check.type].fields) {
+    const value = check[f.key];
+    if ((f.type === "device" || f.names === "device") && value === old) check[f.key] = name;
+    else if (f.names === "url" && typeof value === "string") check[f.key] = value.replace(/^((?:http:\/\/)?)([^:/]*)/, (all, scheme, host) => host === old ? scheme + name : all);
+  }
+}
 
 const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 const isObj = x => x !== null && typeof x === "object" && !Array.isArray(x);
@@ -74,7 +94,7 @@ const resolvePort = (spec, name, word) => {
   const vlan = nodeOf(spec, name)?.kind === "switch" && /^vlan ?(\d{1,4})$/i.exec(String(word).trim());   // a VLAN interface is there once someone creates it
   return vlan && +vlan[1] >= 1 && +vlan[1] <= 4094 ? `vlan${+vlan[1]}` : models.resolvePortName(portNames(spec, name), word);
 };
-const hasIp = n => !["switch", "hub"].includes(n.kind) || Object.keys(n.ifaces || {}).length || Object.keys(n.ifaces6 || {}).length;
+const hasIp = n => !["switch", "hub", "modem", "cloud"].includes(n.kind) || Object.keys(n.ifaces || {}).length || Object.keys(n.ifaces6 || {}).length;
 const vlanList = value => {
   const parts = String(value).split(",").map(x => x.trim());
   return parts.length <= 64 && parts.every(x => /^\d{1,4}$/.test(x) && +x >= 1 && +x <= 4094) ? parts.map(Number) : null;
@@ -99,7 +119,7 @@ export function checkProblem(check, spec) {
     if (f.type === "device" && !nodeOf(spec, value)) return `There is no device called ${value} in this network.`;
   }
   if (check.type === "cable") {
-    const connectorMedia = {"RJ-45": "twisted pair", LC: "fiber", SFP: "twinax", BNC: "coax"}[check.connector];
+    const connectorMedia = {"RJ-45": "twisted pair", LC: "fiber", SFP: "twinax", BNC: "coax", F: "coaxial TV", "RJ-11": "telephone"}[check.connector];
     if (connectorMedia && check.media && check.media !== connectorMedia)
       return `Choose a connector that fits a ${check.media} cable.`;
     const media = check.media || connectorMedia;
@@ -114,6 +134,11 @@ export function checkProblem(check, spec) {
   for (const f of CHECK_KINDS[check.type].fields) if (f.type === "port" && !blank(check[f.key]) && !resolvePort(spec, check.device, check[f.key]))
     return `${check.device} has no port ${check[f.key]}.`;
   if (["ping", "connect", "lookup"].includes(check.type) && !hasIp(nodeOf(spec, check.from))) return `${check.from} has no IP interface to send from.`;
+  if (check.type === "device" && !DEVICES[n.model]) return `${check.device} is not one of the small devices.`;
+  if (["device", "topic"].includes(check.type) && !blank(check.trigger)) {
+    if (!DEVICES[nodeOf(spec, check.trigger).model]) return `${check.trigger} is not one of the small devices.`;
+    if (!eventOf(check.event)) return "Write what happens as motion, temperature 30 or input 0 on.";
+  }
   if (check.type === "call") for (const name of [check.from, check.to]) if (nodeOf(spec, name).model !== "IP-PHONE") return `${name} is not an IP phone.`;
   if (check.type === "call" && check.from === check.to) return "A phone cannot call itself.";
   if (["vlan", "access", "trunk", "root"].includes(check.type) && n.kind !== "switch") return `${check.device} is not a switch.`;
@@ -227,6 +252,23 @@ function sameVlans(c, device, port) {
 
 const protocolName = {cdp: "CDP", lldp: "LLDP", ospf: "OSPF", eigrp: "EIGRP", bgp: "BGP"};
 
+/** "motion", "temperature 30" or "input 0 on" -> what the device action takes, or null. */
+function eventOf(text) {
+  const words = String(text ?? "").trim().toLowerCase().split(/\s+/);
+  if (words.length === 1 && words[0] === "motion") return {motion: true};
+  if (words.length === 2 && words[0] === "temperature" && /^-?\d{1,3}(\.\d)?$/.test(words[1])) return {temperature: +words[1]};
+  if (words.length === 3 && words[0] === "input" && /^[0-3]$/.test(words[1]) && ["on", "off"].includes(words[2])) return {input: +words[1], value: words[2] === "on"};
+  return null;
+}
+/** Make the check's event happen at its sensor and let the messages travel; "" or why it could not. */
+function happen(c, k) {
+  if (blank(k.trigger)) return "";
+  const r = act(c.net, {do: "device", src: k.trigger, ...eventOf(k.event)});
+  if (!r.ok) return r.error;
+  c.net.settle(2);
+  return "";
+}
+
 /** One test on the copy: "" when it passes, else what was seen. */
 const TESTS = {
   ping(c, k) {
@@ -239,6 +281,25 @@ const TESTS = {
     if (positive && !r.ok && /name server|unknown host/.test(r.error)) return `${k.from} could not look up ${t.to}.`;
     if (positive) return r.ok ? "" : `No reply from ${t.to}${because(r)}.`;
     return r.ok ? `${t.shown} replied.` : blockedBy(c, k, t, (o, dst) => pings(o.net, k.from, dst).ok, r);
+  },
+  speed(c, k) {
+    const t = target(c, k);
+    if (t.seen) return t.seen;
+    const why = noAddress(c, k.from);
+    if (why) return why;
+    pings(c.net, k.from, t.to);   // addresses are resolved before the clock starts
+    const r = act(c.net, {do: "speedtest", src: k.from, dst: t.to});
+    if (!r.ok) return `The speed test from ${k.from} to ${t.shown} failed: ${r.error}.`;
+    return r.down.mbps >= +k.down ? "" : `${k.from} downloads from ${t.shown} at ${r.down.mbps} Mb/s; it needs at least ${+k.down} Mb/s.`;
+  },
+  wifi(c, k) {
+    const radio = c.net.wireless, ap = radio.aps().find(a => a.node === k.device);
+    const station = ap ? null : radio.stations().find(s => s.node === k.device);
+    if (!ap && station?.state !== "associated") return `${k.device} is not connected to a wireless network.`;
+    if (!blank(k.rate) && !ap && !(station.rate >= +k.rate)) return station.rate === undefined ? `${k.device}'s network names no 802.11 standard, so it has no speed to compare.`
+      : `${k.device} is connected at ${station.rate} Mb/s; it needs at least ${+k.rate} Mb/s.`;
+    const its = ap ?? radio.aps().find(a => a.node === station.ap);
+    return k.alone && its?.sharesAirWith?.length ? `${its.node} shares its channel with ${its.sharesAirWith.join(", ")}.` : "";
   },
   call(c, k) {
     const status = name => c.net.node(name).phoneStatus(), names = [k.from, k.to];
@@ -259,6 +320,24 @@ const TESTS = {
     if (!connected) return `The call from ${k.from} to ${k.to} did not connect.`;
     const deaf = names.find(n => !status(n).lastCall?.received);
     return deaf ? `The call connected, but ${deaf} heard nothing.` : "";
+  },
+  device(c, k) {
+    const why = happen(c, k);
+    if (why) return why;
+    const thing = c.net.node(k.device).thing;
+    if (!thing) return `${k.device} is not running.`;
+    const seen = thing.value();
+    if (seen === null) return `${k.device} has no single state to test.`;
+    return seen === String(k.state).trim().toLowerCase() ? "" : `${k.device} is ${seen}.`;
+  },
+  topic(c, k) {
+    const why = happen(c, k);
+    if (why) return why;
+    const broker = c.net.node(k.device).broker;
+    if (!broker) return `${k.device} is not running an MQTT broker.`;
+    const seen = broker.last.get(String(k.topic));
+    if (seen === undefined) return `No message on ${k.topic} has reached ${k.device}.`;
+    return seen === String(k.value) ? "" : `The last message on ${k.topic} is "${seen}".`;
   },
   web(c, k) {
     const url = /^(?:http:\/\/)?([A-Za-z0-9._-]+)(?::(\d{1,5}))?(\/[^\s]*)?$/.exec(String(k.url));
@@ -287,7 +366,8 @@ const TESTS = {
     }
     if (found === "open") return `${t.shown} accepted the connection on port ${number}.`;
     // A refusal comes from the far end, so the path to it works.
-    return found === "closed" ? "" : blockedBy(c, k, t, (o, dst) => { const again = scan(o.net, dst); return again.ok && again.results[0].state !== "filtered"; }, r);
+    if (found === "closed") return k.refusal ? `${t.shown} answered on port ${number}, so traffic gets through to it.` : "";
+    return blockedBy(c, k, t, (o, dst) => { const again = scan(o.net, dst); return again.ok && again.results[0].state !== "filtered"; }, r);
   },
   lookup(c, k) {
     const r = act(c.net, {do: "nslookup", src: k.from, name: String(k.name), ...(blank(k.server) ? {} : {server: String(k.server)})});
@@ -449,7 +529,7 @@ function cableProblem(c, k, l, status, between) {
   const o = isObj(l[3]) ? l[3] : {}, the = `The cable ${between}`, set = "Set it under Type and length on the cable.";
   const [a, b] = l.slice(0, 2).map(ref => ({ref, node: nodeOf(c.spec, ref.slice(0, ref.indexOf(":")))}));
   const info = cableMod.analyzeCable(a, b, o), want = key => !blank(k[key]);
-  const made = o.cable === "dac" ? "twinax" : {copper: "twisted pair", fiber: "fiber", coax: "coax"}[info.media] ?? info.media;
+  const made = o.cable === "dac" ? "twinax" : {copper: "twisted pair", fiber: "fiber", coax: "coax", catv: "coaxial TV", phone: "telephone", pon: "fiber"}[info.media] ?? info.media;
   if (want("media") && made !== k.media) return `${the} is ${made}, not ${k.media}.`;
   if (want("length") && o.length === undefined) return `${the} has no length yet. ${set}`;
   if (want("length") && o.length < +k.length) return `${the} is set to ${o.length} m, and this run is ${+k.length} m.`;

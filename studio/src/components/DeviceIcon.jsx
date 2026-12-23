@@ -13,6 +13,15 @@ import cloud from "../assets/icons/cloud.svg?raw";
 import firewall from "../assets/icons/firewall.svg?raw";
 import hub from "../assets/icons/hub.svg?raw";
 import phone from "../assets/icons/phone.svg?raw";
+import modem from "../assets/icons/modem.svg?raw";
+import lamp from "../assets/icons/lamp.svg?raw";
+import lock from "../assets/icons/lock.svg?raw";
+import motion from "../assets/icons/motion.svg?raw";
+import temperature from "../assets/icons/temperature.svg?raw";
+import camera from "../assets/icons/camera.svg?raw";
+import plc from "../assets/icons/plc.svg?raw";
+import hmi from "../assets/icons/hmi.svg?raw";
+import {DEVICES} from "../../../engine/src/things.js";
 
 const inner = raw => raw.replace(/^[\s\S]*?<svg[^>]*>/, "").replace(/<\/svg>\s*$/, "");
 const SCALE = 0.94;   // 64 art units → about 60 px
@@ -31,7 +40,15 @@ const ART = {
   cloud: {svg: cloud, vb: [80, 64], box: [2, 6, 78, 56]},
   firewall: {svg: firewall, vb: [64, 64], box: [5, 14, 59, 49]},
   phone: {svg: phone, vb: [64, 64], box: [5, 11, 59, 53]},
+  lamp: {svg: lamp, vb: [64, 64], box: [15, 8, 49, 59]},
+  lock: {svg: lock, vb: [64, 64], box: [13, 8, 51, 57]},
+  motion: {svg: motion, vb: [64, 64], box: [9, 22, 55, 58]},
+  temperature: {svg: temperature, vb: [64, 64], box: [14, 8, 50, 56]},
+  camera: {svg: camera, vb: [64, 64], box: [8, 14, 58, 54]},
+  plc: {svg: plc, vb: [64, 64], box: [6, 12, 58, 52]},
+  hmi: {svg: hmi, vb: [64, 64], box: [4, 10, 60, 54]},
   hub: {svg: hub, vb: [64, 64], box: [8, 23, 56, 46]},
+  modem: {svg: modem, vb: [64, 64], box: [10, 16, 54, 48]},
 };
 
 /** Which art a spec node gets: host → pc (laptop when its name or description says so), a switch with its own addresses or routes → l3switch. */
@@ -42,6 +59,7 @@ export function iconKind(n) {
   if (typeof n === "object" && ["L3-24", "L3-24-PoE"].includes(n.model)) return "l3switch";   // hardware models (engine/src/models.js) pick their own art
   if (typeof n === "object" && ["LAPTOP", "WLAPTOP"].includes(n.model)) return "laptop";
   if (typeof n === "object" && n.model === "IP-PHONE") return "phone";
+  if (typeof n === "object" && DEVICES[n.model]) return DEVICES[n.model].type;
   if (typeof n === "object" && n.model === "WLC") return "wlc";
   if (typeof n === "object" && (["AP", "LAP"].includes(n.model) || n.wlan)) return "ap";
   if (typeof n === "object" && n.kind === "router" && /^Home router: router part/.test(n.about || "")) return "wrt";

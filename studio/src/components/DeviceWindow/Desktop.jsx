@@ -11,9 +11,9 @@ import {SupplicantSettings} from "./Dot1x.jsx";
 
 // ---------------------------------------------------------------- the Command Prompt: host commands go to the device's own CLI
 // ipconfig, ping, tracert, nslookup and arp are typed as on a PC and answered by the same CLI the CLI tab uses, so both always agree.
-const HOST_HELP = "Commands: ipconfig [/all|/renew|/release], ipv6config, netstat [-a], ping <name or ip>, tracert <name or ip>, nslookup <name>, portscan <name or ip> [ports], arp -a, telnet <ip>, ssh -l <user> <ip>, browse <page>, proxy [address], firewall";
+const HOST_HELP = "Commands: ipconfig [/all|/renew|/release], ipv6config, netstat [-a], ping <name or ip>, tracert <name or ip>, nslookup <name>, portscan <name or ip> [ports], arp -a, telnet <ip>, ssh -l <user> <ip>, browse <page>, proxy [address], firewall, mosquitto_pub, mosquitto_sub, modbus";
 // Typed as they are: the device's own CLI knows them (cli/commands/web.json). `no` removes a setting.
-const WEB_COMMANDS = ["browse", "proxy", "firewall", "balancer", "webfilter", "show", "no"];
+const WEB_COMMANDS = ["browse", "proxy", "firewall", "balancer", "webfilter", "show", "no", "mosquitto_pub", "mosquitto_sub", "modbus"];
 const SUPPORT_HINT = "this build's CLI does not have that command yet";
 
 /** Run one Command Prompt line. */

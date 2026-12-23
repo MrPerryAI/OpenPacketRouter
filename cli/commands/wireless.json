@@ -215,6 +215,20 @@
       "kinds": [
         "host"
       ],
+      "models": ["IOT-LAMP", "IOT-LOCK", "IOT-MOTION", "IOT-TEMP", "IOT-CAMERA", "IOT-PLC", "IOT-HMI"],
+      "syntax": "no wifi radio",
+      "handler": "wifi.wired",
+      "help": {
+        "radio": "Turn the radio off and use the network port"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "host"
+      ],
       "syntax": "wireless position X Y",
       "handler": "wireless.position",
       "help": {
@@ -853,6 +867,24 @@
       "args": {
         "USER": "wireless-text"
       }
-    }
+    },
+    {"modes": ["config"], "kinds": ["host"], "syntax": "wlan standard 802.11a", "handler": "wlan.standard:802.11a", "help": {"wlan": "Access point settings", "standard": "The 802.11 standard the radio runs", "802.11a": "802.11a"}},
+    {"modes": ["config"], "kinds": ["host"], "syntax": "wifi standard 802.11a", "handler": "wifi.standard:802.11a", "help": {"wifi": "Wireless client settings", "standard": "The newest standard this adapter speaks", "802.11a": "802.11a"}},
+    {"modes": ["config"], "kinds": ["host"], "syntax": "wlan standard 802.11b", "handler": "wlan.standard:802.11b", "help": {"wlan": "Access point settings", "standard": "The 802.11 standard the radio runs", "802.11b": "802.11b"}},
+    {"modes": ["config"], "kinds": ["host"], "syntax": "wifi standard 802.11b", "handler": "wifi.standard:802.11b", "help": {"wifi": "Wireless client settings", "standard": "The newest standard this adapter speaks", "802.11b": "802.11b"}},
+    {"modes": ["config"], "kinds": ["host"], "syntax": "wlan standard 802.11g", "handler": "wlan.standard:802.11g", "help": {"wlan": "Access point settings", "standard": "The 802.11 standard the radio runs", "802.11g": "802.11g"}},
+    {"modes": ["config"], "kinds": ["host"], "syntax": "wifi standard 802.11g", "handler": "wifi.standard:802.11g", "help": {"wifi": "Wireless client settings", "standard": "The newest standard this adapter speaks", "802.11g": "802.11g"}},
+    {"modes": ["config"], "kinds": ["host"], "syntax": "wlan standard 802.11n", "handler": "wlan.standard:802.11n", "help": {"wlan": "Access point settings", "standard": "The 802.11 standard the radio runs", "802.11n": "802.11n"}},
+    {"modes": ["config"], "kinds": ["host"], "syntax": "wifi standard 802.11n", "handler": "wifi.standard:802.11n", "help": {"wifi": "Wireless client settings", "standard": "The newest standard this adapter speaks", "802.11n": "802.11n"}},
+    {"modes": ["config"], "kinds": ["host"], "syntax": "wlan standard 802.11ac", "handler": "wlan.standard:802.11ac", "help": {"wlan": "Access point settings", "standard": "The 802.11 standard the radio runs", "802.11ac": "802.11ac"}},
+    {"modes": ["config"], "kinds": ["host"], "syntax": "wifi standard 802.11ac", "handler": "wifi.standard:802.11ac", "help": {"wifi": "Wireless client settings", "standard": "The newest standard this adapter speaks", "802.11ac": "802.11ac"}},
+    {"modes": ["config"], "kinds": ["host"], "syntax": "wlan standard 802.11ax", "handler": "wlan.standard:802.11ax", "help": {"wlan": "Access point settings", "standard": "The 802.11 standard the radio runs", "802.11ax": "802.11ax"}},
+    {"modes": ["config"], "kinds": ["host"], "syntax": "wifi standard 802.11ax", "handler": "wifi.standard:802.11ax", "help": {"wifi": "Wireless client settings", "standard": "The newest standard this adapter speaks", "802.11ax": "802.11ax"}},
+    {"modes": ["config"], "kinds": ["host"], "syntax": "wlan standard 802.11be", "handler": "wlan.standard:802.11be", "help": {"wlan": "Access point settings", "standard": "The 802.11 standard the radio runs", "802.11be": "802.11be"}},
+    {"modes": ["config"], "kinds": ["host"], "syntax": "wifi standard 802.11be", "handler": "wifi.standard:802.11be", "help": {"wifi": "Wireless client settings", "standard": "The newest standard this adapter speaks", "802.11be": "802.11be"}},
+    {"modes": ["config"], "kinds": ["host"], "syntax": "no wlan standard", "handler": "wlan.no-standard", "help": {"no": "Undo a setting", "wlan": "Access point settings", "standard": "Leave the standard unstated"}},
+    {"modes": ["config"], "kinds": ["host"], "syntax": "no wifi standard", "handler": "wifi.no-standard", "help": {"no": "Undo a setting", "wifi": "Wireless client settings", "standard": "Leave the standard unstated"}},
+    {"modes": ["config"], "kinds": ["host"], "syntax": "wlan width MHZ", "handler": "wlan.width", "args": {"MHZ": "uint:20-160"}, "help": {"width": "Channel width", "MHZ": "20, 40, 80 or 160, as the standard allows"}},
+    {"modes": ["config"], "kinds": ["host"], "syntax": "no wlan width", "handler": "wlan.no-width", "help": {"no": "Undo a setting", "width": "Back to 20 MHz"}}
   ]
 }

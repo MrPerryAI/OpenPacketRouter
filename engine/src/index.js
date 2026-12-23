@@ -1,6 +1,10 @@
 export {stormAnalysis, stormEdges, stormRates, STORM_DEFAULTS} from "./storm.js";
 export {Network, Switch, IpNode} from "./network.js";
 export {ping, traceroute, udpRequest, dns, resolve, syslogSend, syslogText, ntpQuery} from "./apps.js";
+export {STANDARDS, ALL_WIDTHS, bandOf, bandsOf, widthsOf, commonStandard, signalDbm, rateFor, wallLoss, spectrum, overlaps, DEFAULT_WALL_LOSS} from "./radio.js";
+export {speedTest, speedText} from "./speedtest.js";
+export {modemStatus} from "./wan.js";
+export {MODEM_TYPES, ADSL_REACH, adslDown, modemRates} from "./wan-line.js";
 export {TokenBucket, shape, queueStats, frameBytes, parseRate} from "./link.js";
 export * from "./addr.js";
 export * from "./spec.js";
@@ -19,4 +23,7 @@ export {tftpCopy, decodeTftp, describeTftp, TFTP_PORT} from "./tftp.js";
 export {Wireless, BEACON_INTERVAL, CHANNELS, derivePmk, derivePtk, keyMic, prfSha1} from "./wireless.js";
 export {scanAction, parsePorts} from "./scan.js";
 export {Firewall, IDS_DEFAULTS} from "./firewall.js";
+export {DEVICES, POINTS, defaultTopic} from "./things.js";
+export {MQTT_PORT, topicMatches, encode as encodeMqtt, decode as decodeMqtt} from "./mqtt.js";
+export {MODBUS_PORT} from "./modbus.js";
 export {ENCRYPTION, INTEGRITY, GROUPS, transformText, spiText, ikeName, espLength} from "./ipsec.js";

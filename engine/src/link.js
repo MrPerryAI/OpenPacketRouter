@@ -11,14 +11,17 @@
 // queue is drained in order while the bucket has tokens for the head frame; otherwise a timer fires when it
 // will. Tokens are kept as time (seconds of transmission at `rate`), capped at burst/rate.
 import {espLength} from "./ipsec.js";
+import {pppoeTags, pppBody} from "./wire-ppp.js";
 
 // Non-IP protocols. Linux hands the qdisc an skb of Ethernet header + (802.3 LLC for spanning tree) + PDU, no FCS.
 // Every frame type that can be on a cable has an entry here (test/link.test.js checks the sources against it).
 const tagOf = f => f.vlan !== undefined ? 4 : 0;
-const serialBytes = f => frameBytes({type: f.proto, ip: f.ip}) - 14 + 6;   // serial framing (a teaching model, network.js): 4 header bytes + the IP packet + 2 FCS, no Ethernet header
+const serialBytes = f => f.ppp ? pppBody(f.ppp).length + 6 : frameBytes({type: f.proto, ip: f.ip}) - 14 + 6;   // serial framing (a teaching model, network.js): 4 header bytes + the IP packet + 2 FCS, no Ethernet header
 const SIZES = {
   "802.11": f => f.wifi.bytes.length / 2 + (f.payload ? frameBytes(f.payload) - 14 : 0),
   hdlc: serialBytes, ppp: serialBytes,
+  pppoed: f => 14 + 6 + pppoeTags(f.pppoe),
+  pppoes: f => f.ppp ? 14 + 8 + pppBody(f.ppp).length : ipv4Bytes(f) + 8,
   arp: () => 42,
   eapol: f => f.size ?? 60,
   bpdu: f => 14 + tagOf(f) + 3 + (f.bpdu.tcn ? 4 : f.bpdu.version === 2 ? 36 : 35),   // 3 LLC + BPDU: config 35, RSTP 36, TCN 4 bytes

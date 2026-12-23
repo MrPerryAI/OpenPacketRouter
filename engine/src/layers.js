@@ -13,11 +13,18 @@ const ICMP = {0: "echo reply", 3: "destination unreachable", 8: "echo request", 
 const isMulticast = m => typeof m === "string" && (parseInt(m.slice(0, 2), 16) & 1) === 1 && m.toLowerCase() !== BCAST;
 import {spiText, ikeName, onWire} from "./ipsec.js";
 import {describeTftp} from "./tftp.js";
+import {describeMqtt, MQTT_PORT} from "./mqtt.js";
+import {describeModbus, MODBUS_PORT} from "./modbus.js";
+const PASSES = {modem: "A modem passes the frame between its Ethernet port and the provider's line. It reads no addresses.",
+  cloud: "The provider's network carries the frame between the customer's line and the provider's router. It reads no IP addresses."};
+/** What the PPPoE header of this frame is for. */
+const pppoeLine = f => f.type === "pppoed" ? `PPPoE discovery (${f.pppoe.code}): finding the provider's server and starting a session, before any IP packet can be sent.`
+  : `PPPoE session ${f.pppoe.session}: 8 bytes of PPPoE and PPP headers go in front of ${f.ip ? "the IP packet, which is why it may be at most 1492 bytes" : /^Echo/.test(f.ppp?.code) ? "an LCP echo, asking whether the other end still answers" : `a ${String(f.ppp?.protocol ?? "PPP").toUpperCase()} message that sets the session up`}.`;
 const L = (layer, title, lines) => ({layer, title, lines: lines.filter(Boolean)});
 
 /** The protocol the frame carries, for the layer 4 / 7 lines. */
 function inner(f) {
-  if (f.type === "hdlc" || f.type === "ppp") return inner({type: f.proto, ip: f.ip, src: "", dst: ""});
+  if ((f.type === "hdlc" || f.type === "ppp" || f.type === "pppoes") && f.ip) return inner({type: f.proto, ip: f.ip, src: "", dst: ""});
   if (f.type !== "ipv4" || !f.ip) return null;
   const p = f.ip;
   if (p.proto === "icmp") return {name: `ICMP ${ICMP[p.icmp.type] || "type " + p.icmp.type}`, l4: "icmp", p};
@@ -49,6 +56,10 @@ function appLines(i, side) {
   if (i.app === "netflow") return [side === "out" ? "NetFlow: the router sends what it counted about recent conversations." : "NetFlow: the collector adds the records to its totals."];
   if (i.app === "traffic") return [side === "out" ? "A steady test stream leaves." : "Nothing listens for this test stream, so it is counted and thrown away."];
   if (i.app === "syslog") return [side === "out" ? "Syslog: a log message leaves for the collector." : "Syslog: the collector stores the message."];
+  if (i.l4 === "tcp" && Array.isArray(p.tcp.data) && p.tcp.data.length) {
+    if (p.tcp.sport === MQTT_PORT || p.tcp.dport === MQTT_PORT) return [describeMqtt(p.tcp.data)];
+    if (p.tcp.sport === MODBUS_PORT || p.tcp.dport === MODBUS_PORT) return [describeModbus(p.tcp.data, p.tcp.dport === MODBUS_PORT)].filter(Boolean);
+  }
   if (i.l4 === "tcp" && typeof p.tcp.data === "string" && /^(GET|POST|HEAD) |^HTTP\//.test(p.tcp.data)) return [`HTTP: ${p.tcp.data.split("\r\n")[0]}`];
   return [];
 }
@@ -83,7 +94,8 @@ export function processing(f, {from = "?", to = "?", fromKind = "host", toKind =
   const eth = f && f.type !== "hdlc" && f.type !== "ppp";
   const kindName = k => ({switch: "switch", router: "router", host: "host", server: "server"})[k] || "device";
 
-  if (fromKind === "hub") out.push(L(1, "Layer 1 · Physical", ["A hub repeats the signal out of every other port. It reads no addresses and keeps no table, so it cannot choose a port."]));
+  if (PASSES[fromKind]) out.push(L(1, "Layer 1 · Physical", [PASSES[fromKind]]));
+  else if (fromKind === "hub") out.push(L(1, "Layer 1 · Physical", ["A hub repeats the signal out of every other port. It reads no addresses and keeps no table, so it cannot choose a port."]));
   else {
   // ---------------- sender
   out.push(L(1, "Layer 1 · Physical", [`${from} turns the frame into a signal on ${fromIf || "its port"}.`, "The link is up, so the signal travels the cable to the far end."]));
@@ -95,9 +107,12 @@ export function processing(f, {from = "?", to = "?", fromKind = "host", toKind =
     out.push(L(2, "Layer 2 · Data link", ["802.1X: the device and the switch port talk directly in EAPOL frames, before the port passes anything else.", "A switch never forwards them; it turns the EAP message into RADIUS for the server."]));
   } else if (f.type === "lacpdu" || f.type === "lldp") {
     out.push(L(2, "Layer 2 · Data link", [f.type === "lldp" ? "LLDP: the device announces its name and port to its direct neighbour." : "LACP: the port-channel sends its state so the other end can bundle the links.", "Link-local group address: a switch never forwards it on."]));
+  } else if (f.type === "pppoed" || f.type === "pppoes") {
+    out.push(L(2, "Layer 2 · Data link", [pppoeLine(f), `Source MAC ${f.src}, destination ${f.dst}${f.dst === BCAST ? " (broadcast)" : ""}.`]));
   } else if (f.type === "arp") {
     const q = f.arp.op === "request";
-    out.push(L(2, "Layer 2 · Data link", [q ? `ARP request: ${from} does not know the MAC address of ${f.arp.tpa}, so it asks everyone on this LAN (destination ${BCAST}).` : `ARP reply: ${from} tells ${f.arp.tha} that ${f.arp.spa} is at ${f.arp.sha} (sent straight back, not broadcast).`,
+    const check = q && f.dst !== BCAST;   // a host checking an address it already has
+    out.push(L(2, "Layer 2 · Data link", [check ? `ARP request: ${from} checks that ${f.arp.tpa} is still at ${f.dst}, so it asks that address only.` : q ? `ARP request: ${from} does not know the MAC address of ${f.arp.tpa}, so it asks everyone on this LAN (destination ${BCAST}).` : `ARP reply: ${from} tells ${f.arp.tha} that ${f.arp.spa} is at ${f.arp.sha} (sent straight back, not broadcast).`,
       `Source MAC ${f.src}.`, f.vlan !== undefined ? `Tagged for VLAN ${f.vlan} (802.1Q).` : ""]));
   } else if (eth && fromKind === "switch" && f.type !== "arp") {
     // a switch passes frames on: it does not build the IP packet inside, so it has nothing to say about layers 3 to 7
@@ -108,8 +123,8 @@ export function processing(f, {from = "?", to = "?", fromKind = "host", toKind =
     out.push(L(2, "Layer 2 · Data link", [`Ethernet header: source ${f.src}, destination ${f.dst}${f.dst === BCAST ? " (broadcast)" : isMulticast(f.dst) ? " (multicast)" : ""}.`,
       f.dst === BCAST ? "" : fromKind === "switch" ? "The switch looked this destination up in its MAC table." : "The destination MAC is the next hop's, found with ARP (the cache already had it, or ARP ran just before).",
       f.vlan !== undefined ? `Tagged for VLAN ${f.vlan} (802.1Q).` : ""]));
-  } else out.push(L(2, "Layer 2 · Data link", [`${f.type.toUpperCase()} framing on a point-to-point serial line: no MAC addresses, no ARP.`]));
-  if ((f.type === "ipv4" || f.type === "hdlc" || f.type === "ppp") && fromKind !== "switch") {
+  } else out.push(L(2, "Layer 2 · Data link", [`${f.type.toUpperCase()} framing on a point-to-point serial line: no MAC addresses, no ARP.`, f.ppp ? "An LCP echo: this end asks whether the other still answers. After 5 with no reply the line protocol goes down." : ""]));
+  if ((f.type === "ipv4" || f.type === "hdlc" || f.type === "ppp" && f.ip || f.type === "pppoes" && f.ip) && fromKind !== "switch") {
     const p = f.ip;
     out.push(L(3, "Layer 3 · Network", [`IPv4 ${p.src} → ${p.dst}, TTL ${p.ttl}.`, fromKind === "router" ? "The router chose the outgoing interface by longest-prefix match in its routing table." : fromKind === "switch" ? "" : "The host sends directly if the destination is on its subnet, otherwise to its default gateway."]));
     out.push(L(4, "Layer 4 · Transport", l4Lines(i, "out")));
@@ -122,6 +137,7 @@ export function processing(f, {from = "?", to = "?", fromKind = "host", toKind =
   if (!f) return {out, in: inn};
 
   // ---------------- receiver
+  if (PASSES[toKind]) { inn.push(L(1, "Layer 1 · Physical", [PASSES[toKind]])); return {out, in: inn}; }
   if (toKind === "hub") {
     inn.push(L(1, "Layer 1 · Physical", collided ? ["The frame collided with another one, so only a damaged signal arrives."] : [`${to} receives the signal on ${toIf || "its port"} and passes it on to every other port. It reads nothing in the frame.`]));
     return {out, in: inn};
@@ -139,14 +155,16 @@ export function processing(f, {from = "?", to = "?", fromKind = "host", toKind =
     inn.push(L(2, "Layer 2 · Data link", [toKind === "switch" ? "The port reads the EAP message: it asks the RADIUS server, and opens or keeps closed accordingly." : "The device's 802.1X client answers, using its user name and a hash made from its password."]));
   } else if (f.type === "lacpdu" || f.type === "lldp") {
     inn.push(L(2, "Layer 2 · Data link", [f.type === "lldp" ? "Link-local multicast: the device records the neighbour (name, port) and does not forward it." : "The port-channel process updates its view of the partner and the port's state."]));
+  } else if (f.type === "pppoed" || f.type === "pppoes") {
+    inn.push(L(2, "Layer 2 · Data link", toKind === "switch" ? [`The switch learns ${f.src} and passes the frame on. It does not read the PPPoE header.`] : [pppoeLine(f)]));
   } else if (f.type === "arp") {
     inn.push(L(2, "Layer 2 · Data link", toKind === "switch" ? [`The switch learns ${f.src} on ${toIf || "this port"}, then ${f.dst === BCAST ? "floods the broadcast out every other port in the VLAN" : "forwards it out the port where the destination MAC was learned"}. It does not read the ARP payload.`]
       : [f.dst === BCAST ? "Broadcast: every NIC on the LAN accepts it." : "Addressed to this NIC: accepted.", f.arp.op === "request" ? (toKind === "switch" ? "" : `ARP: if ${f.arp.tpa} is mine, I answer and remember ${f.arp.spa} → ${f.arp.sha}; if not, I stay silent.`) : `ARP: ${f.arp.spa} → ${f.arp.sha} is stored in the ARP cache, and the packets that were waiting are sent.`]));
   } else if (eth) {
     if (toKind === "switch") inn.push(L(2, "Layer 2 · Data link", [`The switch learns that ${f.src} is reachable through ${toIf || "this port"}.`, f.dst === BCAST ? "Broadcast: flooded out every other port in the VLAN." : "It looks the destination MAC up: a known port gets the frame alone, an unknown one makes the switch flood it.", "A switch decides here, at layer 2: it never looks at the IP header (unless the frame is for its own address)."]));
     else inn.push(L(2, "Layer 2 · Data link", [`The NIC compares the destination MAC ${f.dst} with its own address${f.dst === BCAST ? ": a broadcast is always accepted" : ""}.`, "Accepted frames go up to the next layer; others are dropped here."]));
-  } else inn.push(L(2, "Layer 2 · Data link", ["The serial interface strips the framing and hands the IP packet up."]));
-  if ((f.type === "ipv4" || f.type === "hdlc" || f.type === "ppp") && toKind !== "switch") {
+  } else inn.push(L(2, "Layer 2 · Data link", [f.ppp ? (f.ppp.code === "Echo-Request" ? "The serial interface answers the echo with a reply." : "The reply arrived, so the line protocol stays up.") : "The serial interface strips the framing and hands the IP packet up."]));
+  if ((f.type === "ipv4" || f.type === "hdlc" || f.type === "ppp" && f.ip || f.type === "pppoes" && f.ip) && toKind !== "switch") {
     const p = f.ip;
     const group = /^224\.0\.0\./.test(p.dst);
     inn.push(L(3, "Layer 3 · Network", group ? [`${p.dst} is a link-local multicast group: it is never routed (TTL ${p.ttl}). A ${toKind} that runs a protocol listening to that group hands it up, any other device ignores it.`]

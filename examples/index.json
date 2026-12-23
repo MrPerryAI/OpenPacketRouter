@@ -703,6 +703,61 @@
    "project": "net-23-password-recovery/net-23-password-recovery.opr"
   },
   {
+   "id": "net-24-iot",
+   "name": "Build a small IoT network with a rule",
+   "about": "Put a motion sensor and a Wi-Fi lamp on their own VLAN and wireless network, and have the lamp light when something moves.",
+   "group": "NET: IoT and industrial devices",
+   "tasks": [
+    "connectivity-devices",
+    "wireless-security-setup",
+    "access-security"
+   ],
+   "spec": "net-24-iot/spec.json",
+   "actions": "net-24-iot/actions.json",
+   "readme": "net-24-iot/README.md",
+   "project": "net-24-iot/net-24-iot.opr"
+  },
+  {
+   "id": "net-25-plant-network",
+   "name": "Protect a PLC from the office network",
+   "about": "A plant's controller can be reached from any office PC. Close that path and get the operator panel working again.",
+   "group": "NET: IoT and industrial devices",
+   "tasks": [
+    "connectivity-devices",
+    "access-security"
+   ],
+   "spec": "net-25-plant-network/spec.json",
+   "actions": "net-25-plant-network/actions.json",
+   "readme": "net-25-plant-network/README.md",
+   "project": "net-25-plant-network/net-25-plant-network.opr"
+  },
+  {
+   "id": "net-26-internet-connections",
+   "name": "Connect a home and a branch to a provider",
+   "about": "Compare a DSL line and a cable line to the same server, and fix a home router that cannot sign in.",
+   "group": "NET: Internet connections",
+   "tasks": [
+    "wan-technologies"
+   ],
+   "spec": "net-26-internet-connections/spec.json",
+   "actions": "net-26-internet-connections/actions.json",
+   "readme": "net-26-internet-connections/README.md",
+   "project": "net-26-internet-connections/net-26-internet-connections.opr"
+  },
+  {
+   "id": "net-27-wireless-survey",
+   "name": "Survey a floor and fix a slow wireless client",
+   "about": "Read signal strength and speed on a floor with two access points, then choose channels and standards.",
+   "group": "NET: Wireless networks",
+   "tasks": [
+    "wireless-characteristics"
+   ],
+   "spec": "net-27-wireless-survey/spec.json",
+   "actions": "net-27-wireless-survey/actions.json",
+   "readme": "net-27-wireless-survey/README.md",
+   "project": "net-27-wireless-survey/net-27-wireless-survey.opr"
+  },
+  {
    "id": "srwe-01-switch-basics",
    "name": "Set up a switch for remote management",
    "about": "Configure switch ports and verify that the switch answers a PC on another subnet.",

@@ -1,6 +1,8 @@
 // What a project may hold for the host firewall, the load balancer, the web filter and the web proxy setting.
 // serviceProblems(node) returns [[key, message]] for spec.js, one plain message for each setting that is wrong.
 
+import {validTopic, validFilter, COMPARISONS} from "./mqtt.js";
+
 const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 const SITE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/i;
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -54,14 +56,33 @@ function filterProblem(n, filter) {
     : "\"start\" and \"end\" must both be given, as two different times like 08:00 and 15:00";
 }
 
+const word = v => typeof v === "string" && /^[!-~]{1,64}$/.test(v);
+function mqttProblem(n, config) {
+  if (!["server", "router"].includes(n.kind)) return "only a server or router can be an MQTT broker";
+  if (!isObj(config) || !only(config, ["users", "rules"])) return "a broker may have \"users\" and \"rules\"";
+  if (config.users !== undefined && !(isObj(config.users) && Object.entries(config.users).every(([name, password]) => word(name) && word(password))))
+    return "\"users\" must give each user name a password, each one word";
+  if (config.rules === undefined) return null;
+  if (!Array.isArray(config.rules) || config.rules.length > 50) return "\"rules\" must be a list of at most 50 rules";
+  for (const [i, r] of config.rules.entries()) {
+    const bad = what => `rule ${i + 1}: ${what}`;
+    if (!isObj(r) || !only(r, ["topic", "is", "value", "send", "to"])) return bad("a rule has a topic, is, value, send and to");
+    if (!validFilter(r.topic)) return bad("the topic to watch has no spaces; + stands for one level and a final # for the rest");
+    if (!COMPARISONS.includes(r.is)) return bad(`"is" must be one of ${COMPARISONS.join(" ")}`);
+    if (!word(r.value) || !word(r.send)) return bad("the value to compare and the value to send are one word each");
+    if (!validTopic(r.to)) return bad("the topic to send to has no spaces, + or #");
+  }
+  return null;
+}
+
 export function serviceProblems(n) {
   const services = isObj(n.services) ? n.services : {}, out = [];
-  for (const [key, check] of [["hostFirewall", firewallProblem], ["balancer", balancerProblem], ["filter", filterProblem]]) {
+  for (const [key, check] of [["hostFirewall", firewallProblem], ["balancer", balancerProblem], ["filter", filterProblem], ["mqtt", mqttProblem]]) {
     const message = services[key] === undefined ? null : check(n, services[key]);
     if (message) out.push([key, message]);
   }
   const tcp = isObj(services.tcp) ? services.tcp : {};
-  for (const [key, port, label] of [["balancer", 80, "load balancer"], ["filter", 8080, "web filter"]])
+  for (const [key, port, label] of [["balancer", 80, "load balancer"], ["filter", 8080, "web filter"], ["mqtt", 1883, "MQTT broker"]])
     if (services[key] !== undefined && tcp[port] !== undefined) out.push([key, `the ${label} needs TCP port ${port} to itself: remove the "tcp" service on it`]);
   if (services.webProxy !== undefined && !(["host", "server"].includes(n.kind) && address(services.webProxy)))
     out.push(["webProxy", "the web proxy must be an IPv4 address, on a PC or server"]);

@@ -18,6 +18,7 @@ const {validateSpec, loadSpec, ACTIONS, applySpec, pinMacs} = specMod;   // (app
 const {parseCidr6, intToIp6, ip6ToInt, inSubnet6} = addr6;
 import {createSession} from "../session.js";
 import {TUNNEL} from "../tunnel.js";
+import {wanFromSpec, wanToSpec} from "../wan.js";
 import {loadCrypto, cryptoSpec} from "../ipsec.js";
 import {runningConfig} from "../render.js";
 import {publicConfig} from "../management.js";
@@ -104,7 +105,8 @@ function loadServices(m, n) {
     if (sv.dhcpRelay && n.kind !== "switch") relayFromSpec(m, sv.dhcpRelay, Object.keys(n.ifaces || {}));
     if (sv.tcp) out.tcp = {...sv.tcp};
     if (sv.hostFirewall) out.hostFirewall = clone(sv.hostFirewall);
-    for (const key of ["balancer", "filter"]) if (sv[key]) out[key] = clone(sv[key]);
+    for (const key of ["balancer", "filter", "mqtt"]) if (sv[key]) out[key] = clone(sv[key]);
+    if (n.iot) out.iot = clone(n.iot);
     if (sv.webProxy) out.webProxy = sv.webProxy;
     if (sv.http) out.http = {...sv.http};
     if (sv.ntp) out.ntp = sv.ntp;
@@ -185,6 +187,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
   for (const p of n.shutdown || []) M.iface(m, p).config.enabled = false;   // an SVI, a port-channel, a router or host interface (a switch's ports: blocked, below)
   for (const [p, t] of Object.entries(n.tunnels || {})) M.iface(m, p)[TUNNEL] = clone(t);
   loadCrypto(m, n.crypto);
+  wanFromSpec(m, n);
   if (n.dad) M.services(m).dad = true;
   for (const [name, address] of Object.entries(n.ifaces6 || {})) {
     const ifc = M.iface(m, name), c = parseCidr6(address);
@@ -275,7 +278,8 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
     for (const [name, a] of Object.entries(n.ifaces || {})) {
       const v4 = M.ipv4(M.iface(m, name));
       if (a === null) continue;   // exists, no address
-      if (a === "dhcp") v4.config["dhcp-client"] = true;
+      if (a === "negotiated") M.iface(m, name)["openpacketrouter:negotiated"] = true;
+      else if (a === "dhcp") v4.config["dhcp-client"] = true;
       else { const [ip, p] = a.split("/"); v4.addresses.address[ip] = {config: {ip, "prefix-length": +p}}; }
     }
     for (const [name, cfg] of Object.entries(n.dhcp6 || {})) M.iface(m, name)["openpacketrouter:dhcp6"] = {...cfg};
@@ -309,6 +313,7 @@ export function modelFromSpec(spec, device, {cut = new Set()} = {}) {
   for (const [p, v] of Object.entries(n.media || {})) M.iface(m, p)["openpacketrouter:media"] = v;
   for (const [p, v] of Object.entries(n.clockRate || {})) M.iface(m, p)["openpacketrouter:clock-rate"] = v;
   for (const [p, v] of Object.entries(n.bandwidth || {})) M.iface(m, p)["openpacketrouter:bandwidth"] = v;
+  for (const [p, v] of Object.entries(n.arpTimeout || {})) M.iface(m, p)["openpacketrouter:arp-timeout"] = v;
   for (const [p, v] of Object.entries(n.encapsulation || {})) M.iface(m, p)["openpacketrouter:encapsulation"] = v;
   spec.links.forEach(l => {
     const o = l[3] || {};
@@ -361,7 +366,8 @@ function saveServices(m, n, ifs) {
     const relay = relayToSpec(m);
     if (relay) svc.dhcpRelay = relay;
     if (s.tcp) svc.tcp = {...s.tcp};
-    for (const key of ["hostFirewall", "balancer", "filter"]) if (s[key]) svc[key] = clone(s[key]);
+    for (const key of ["hostFirewall", "balancer", "filter", "mqtt"]) if (s[key]) svc[key] = clone(s[key]);
+    if (s.iot) n.iot = clone(s.iot);
     if (s.webProxy) svc.webProxy = s.webProxy;
     if (s.http) svc.http = {...s.http};
     if (s.ntp) svc.ntp = s.ntp;
@@ -415,6 +421,28 @@ function saveServices(m, n, ifs) {
     }
 }
 
+/**
+ * A small device has one network connection: its port, or a radio in the port's place. After a change between the two, what was set for the
+ * old one (address, description, shutdown) moves to the new one, a cable left in the old port comes out, and `cut` is renumbered to match.
+ */
+function fitIotPort(spec, device, cut) {
+  const node = spec.nodes.find(x => x.name === device);
+  if (!models.modelOf(node)?.iot) return {spec, cut};
+  const wired = models.modelPorts(node.model)[0].name, [port, gone] = node.wifi !== undefined ? ["Wlan0", wired] : [wired, "Wlan0"];
+  const n = {...node};
+  for (const key of ["ifaces", "ifaces6", "linkLocal6", "dhcp6", "ra", "descriptions", "ethernet", "media", "autoMdix"]) {
+    if (!n[key] || typeof n[key] !== "object" || !(gone in n[key])) continue;
+    const {[gone]: moved, ...rest} = n[key];
+    if (!["ethernet", "media", "autoMdix"].includes(key)) rest[port] ??= moved;   // (speed, duplex and connector belong to a cable's port)
+    if (Object.keys(rest).length) n[key] = rest; else delete n[key];
+  }
+  for (const key of ["slaac", "shutdown"]) if (n[key]?.includes?.(gone)) n[key] = [...new Set(n[key].map(p => p === gone ? port : p))];
+  const end = `${device}:${gone}`, dropped = (spec.links || []).flatMap((l, i) => l.slice(0, 2).includes(end) ? [i] : []);
+  if (!dropped.length && JSON.stringify(n) === JSON.stringify(node)) return {spec, cut};
+  return {spec: {...spec, nodes: spec.nodes.map(x => x === node ? n : x), links: (spec.links || []).filter((l, i) => !dropped.includes(i))},
+    cut: new Set([...cut].filter(i => !dropped.includes(i)).map(i => i - dropped.filter(d => d < i).length))};
+}
+
 /** A new spec with the device's configuration replaced by the model, and the cut set to apply. Throws on what the spec can't say. */
 export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const out = clone(spec), newCut = new Set(cut);
@@ -423,7 +451,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const old = out.nodes[i], name = M.hostname(m);
   const n = {name: device, kind: old.kind};
   if (name !== device) n.hostname = name;
-  for (const [k, v] of Object.entries(old)) if (!["name", "nativeSubinterfaces", "lldpPorts", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "telephony", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter", "tunnels", "crypto"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "nativeSubinterfaces", "lldpPorts", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "arpTimeout", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "telephony", "iot", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter", "tunnels", "crypto", "pppoeClient", "dialers", "pppoeServer", "ppp"].includes(k)) n[k] = v;
   if (Object.keys(m[managementKey] || {}).length) n.management = clone(m[managementKey]);
   dot1xToSpec(m, n);
   if (Object.hasOwn(m, startupKey)) n.startupConfig = clone(m[startupKey]);
@@ -618,10 +646,11 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
     const eff = !!M.services(m).autoMdix, mdl = models.modelOf(old);
     if (mdl) { if (eff !== mdl.autoMdix || old.autoMdix === eff) n.autoMdix = eff; } else if (eff) n.autoMdix = true;
   }
-  for (const [key, leaf] of [["media", "openpacketrouter:media"], ["clockRate", "openpacketrouter:clock-rate"], ["bandwidth", "openpacketrouter:bandwidth"], ["encapsulation", "openpacketrouter:encapsulation"]]) {
+  for (const [key, leaf] of [["media", "openpacketrouter:media"], ["clockRate", "openpacketrouter:clock-rate"], ["bandwidth", "openpacketrouter:bandwidth"], ["arpTimeout", "openpacketrouter:arp-timeout"], ["encapsulation", "openpacketrouter:encapsulation"]]) {
     const v = {}; for (const p of Object.keys(ifs)) if (ifs[p][leaf] !== undefined) v[p] = ifs[p][leaf];
     if (Object.keys(v).length) n[key] = v;
   }
+  wanToSpec(ifs, n);
   if (isBareModel(n)) n.hostname = name;   // an explicitly configured device must not boot as a bare model
   out.nodes[i] = n;
   // shaping on this device's ends of its cables
@@ -649,6 +678,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
 
 export function convergeTime(spec) {
   let t = (spec.nodes || []).some(n => n.wifi?.ssid) ? 3.5 : 0;
+  if ((spec.nodes || []).some(n => n.dialers)) t = Math.max(t, 3);   // PPPoE dials half a second after the start
   if ((spec.nodes || []).some(n => n.model === "LAP" && n.controller)) t = Math.max(t, 7);
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.stp) t = Math.max(t, 2 * (n.stp.forwardDelay ?? 15) + (n.stp.maxAge ?? 20) + 1);
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.channels) t = Math.max(t, 6);   // LACP bundles the cables about 3 s after the switches start
@@ -662,6 +692,7 @@ export function convergeTime(spec) {
   { const h = (spec.nodes || []).filter(n => n.slaac).length; if (h) t = Math.max(t, h + 2); }   // the hosts ask for a router advertisement 1 s apart and build their address on the answer
   if ((spec.nodes || []).some(n => n.lldp)) t = Math.max(t, 3);   // the first LLDPDU leaves 1 s after start
   if ((spec.nodes || []).some(n => n.model === "IP-PHONE")) t = Math.max(t, 7);
+  if ((spec.nodes || []).some(n => n.iot?.broker || n.iot?.plc)) t = Math.max(t, 12);   // the small devices get an address, then reach their broker or PLC
   if ((spec.nodes || []).some(n => n.telephony)) t = Math.max(t, 10);   // the phones get an address, then register   // a phone hears its voice VLAN 1 s after start, or asks for an address untagged after 5 s (engine/src/phone.js)
   if ((spec.nodes || []).some(n => cdpMod.cdpConfig(n, !!n.model))) t = Math.max(t, 3);   // the first CDP frame leaves 1 s after start
   if ((spec.nodes || []).some(n => n.kind === "switch" && (models.defaultSwitchportMode(n) || Object.values(n.vlans || {}).some(c => c.mode && !c.nonegotiate)))) t = Math.max(t, 6);   // DTP: four frames a second apart settle a negotiation
@@ -692,6 +723,11 @@ function freshNet(spec, cut, bus = null) {
 }
 
 /** Operational state of one device from a running network: interfaces, routes, ARP, MAC table, spanning tree, leases. */
+/** The ARP table as show commands read it: a router's entries carry their age in seconds, a computer's carry their state. */
+function arpRows(n) {
+  return n.arpEntries().map(([ip, e]) => ({ip, mac: e.mac, interface: e.iface, ...(n.kind === "router" ? {age: n.net.time - e.at} : {state: n.neighborState(ip)})}));
+}
+
 function routesOf(n) {
   return n.routingTable().flatMap(r => r.paths?.map(h => ({...r,iface:h.iface,nextHop:h.gw})) ?? [r]).map(r => ({prefix: r.cidr, protocol: r.protocol, interface: r.iface,
     ...(r.nextHop ? {nextHop: r.nextHop} : {}),
@@ -752,7 +788,7 @@ function routingState(n) {
 }
 
 export function stateOf(net, device, spec, baseline = new Map()) {
-  const n = net.node(device); if (!n || n.kind === "hub") return {};   // a hub has no console, so no state to show
+  const n = net.node(device); if (!n || models.isPlainBox(n.kind)) return {};   // a hub has no console, so no state to show
   // frames each cable end sent and received (the network's own counters, less what `clear counters` last zeroed)
   const frames = i => {
     if (!i.link || !i.peer) return {};
@@ -790,7 +826,7 @@ export function stateOf(net, device, spec, baseline = new Map()) {
     if (!n.l3) return base;
     return {...base, ...(n.l3.ntpClient ? {ntpClient: apps.ntpClientState(n.l3)} : {}), ...ipv6State(n.l3), ...(n.l3.acl ? {aclCounters: n.l3.acl.counters()} : {}), ...routingState(n.l3),
       ...(n.l3.services.dhcp ? {dhcpConflicts: [...(n.l3.dhcpConflicts?.values() || [])], dhcpBindings: dhcpMod.dhcpBindings(n.l3), dhcpPools: dhcpMod.dhcpPoolInfo(n.l3)} : {}),
-      routes: routesOf(n.l3), arp: [...n.l3.arp].map(([ip, e]) => ({ip, mac: e.mac, interface: e.iface}))};
+      routes: routesOf(n.l3), arp: arpRows(n.l3)};
   }
   const routes = routesOf(n), clients = dhcpMod.dhcpClientInfo(n);
   const wlc = net.wireless.controllers().find(controller => controller.node === n.name);
@@ -805,20 +841,23 @@ export function stateOf(net, device, spec, baseline = new Map()) {
     ...(wlan && !lightweightAp ? {wlan, wlanClients: stations.filter(station => station.ap === n.name && station.state === "associated")} : {}),
     ...(wifi ? {wifi} : {}),
     ...(n.isPhone ? {phone: n.phoneStatus()} : {}),
+    ...(n.thing ? {iot: n.thing.status()} : {}),
+    ...(n.broker ? {mqtt: n.broker.status()} : {}),
     ...(n.telephony ? {telephony: n.telephony.describe()} : {}),
     nameServers: n.nameServers().map(address => ({address, source: address === n.nameServer ? "configured" : "dhcp"})),
     dhcpConflicts: [...(n.dhcpConflicts?.values() || [])], dhcpBindings: dhcpMod.dhcpBindings(n), dhcpPools: dhcpMod.dhcpPoolInfo(n),
     interfaces: Object.values(n.ifaces).map(i => ({name: i.name, address: i.ip ? `${i.ip}/${i.prefix}` : null, dhcp: !!i.dhcp, ...(i.dhcp ? {lease: clients.find(c => c.iface === i.name) ?? null} : {}), mac: i.mac, ...portInfo(i.name), ...frames(i),
-      status: i.adminDown || (i.parent && n.ifaces[i.parent]?.adminDown) ? "admin-down" : i.tunnel ? (i.tunnel.up ? "up" : "down") : i.parent || i.media === "wireless" ? (n.linkUp(i) ? "up" : "down") : !i.link ? "down" : i.link.reason ? "down" : i.link.up === false ? "down" : "up",   // a subinterface follows its parent's cable
+      status: i.adminDown || (i.parent && n.ifaces[i.parent]?.adminDown) ? "admin-down" : i.ppp ? (i.ppp.up ? "up" : "down") : i.tunnel ? (i.tunnel.up ? "up" : "down") : i.parent || i.media === "wireless" ? (n.linkUp(i) ? "up" : "down") : !i.link ? "down" : i.link.reason ? "down" : i.link.up === false ? "down" : "up",   // a subinterface follows its parent's cable
       ...(i.link && i.link.reason ? {reason: i.link.reason} : {}), ...ethernetState(i), ...(i.tunnel ? {tunnel: tunnelState(n, i)} : {}),
-      ...(i.serial ? {media: "serial", serial: {line: i.link && (i.link.up !== false || i.link.reason) ? "up" : "down", protocol: i.link && i.link.up !== false ? "up" : "down", encapsulation: i.serial.encap, clockRate: i.serial.clockRate, dce: !!i.serial.dce}} : {})})),
+      ...(i.serial ? {media: "serial", serial: {line: i.link && (i.link.up !== false || i.link.reason) ? "up" : "down", protocol: i.link && i.link.up !== false && !i.serial.dead ? "up" : "down", encapsulation: i.serial.encap, clockRate: i.serial.clockRate, dce: !!i.serial.dce}} : {})})),
     routes,
-    arp: [...n.arp].map(([ip, e]) => ({ip, mac: e.mac, interface: e.iface})),
+    arp: arpRows(n),
     ...(n.acl ? {aclCounters: n.acl.counters()} : {}),
     ...(n.firewall ? {firewall: {...n.firewall.describe(), sessions: n.firewall.sessions(), ids: n.firewall.alertState()}} : {}),
     ...(n.ipsec?.enabled ? {crypto: {isakmp: n.ipsec.isakmpSas(), ikev2: n.ipsec.ikev2Sas(), ipsec: n.ipsec.ipsecSas()}} : {}),
     ...(n.nat ? {nat: {translations: n.nat.translations(), hits: n.nat.hits, misses: n.nat.misses, pools: n.nat.poolStats()}} : {}),
     ...routingState(n),
+    ...(n.pppoe ? {pppoe: n.pppoe.describe()} : {}),
     ...(n.cdp ? {cdp: n.cdp.describe()} : {}),
     ...(n.lldp ? {lldp: {txInterval: n.lldp.txInterval, holdMultiplier: n.lldp.holdMultiplier, description: n.lldp.description, neighbors: n.lldp.neighbors()}} : {}),
     ...(n.ripng ? {ripng: n.ripng.describe()} : {}),
@@ -970,11 +1009,12 @@ export function engineBackend(init, opts = {}) {
   const registerOf = n => n.configRegister ?? "0x2102";
   /** Change what a device keeps beside its settings (the power switch, the register, a file in flash): `change(node)` returns the new node. */
   function changeNode(device, change) {
-    const current = exportedSpec(), next = {...current, nodes: current.nodes.map(x => x.name === device ? change(x) : x)};
+    const current = exportedSpec(), {spec: next, cut: kept} = fitIotPort({...current, nodes: current.nodes.map(x => x.name === device ? change(x) : x)}, device, cut());
     const errors = validateSpec(next).errors;
     if (errors.length) throw new Error(plain(errors[0].message, device));
     const issues = install(next);
     if (issues.length) throw new Error(issues.join("\n"));
+    if (o.setCut) o.setCut(kept); else myCut = kept;
     cache.delete(device);
   }
   /** Boot the device from here: the same for the boot monitor's `reset` and `boot`. */
@@ -1299,13 +1339,14 @@ export function engineBackend(init, opts = {}) {
     reload(device) {
       const saved = startup(device), used = skipsStartup(node(device)) ? null : saved;
       if (used === null && saved !== null) storeStartup(device, saved);   // the saved settings stay where they are
-      const boot = used ?? {node: factoryNode(node(device), spec().links)}, next = bootSpec(spec(), device, boot);
+      const boot = used ?? {node: factoryNode(node(device), spec().links)}, asSaved = bootSpec(spec(), device, boot);
+      const {spec: next, cut: kept} = fitIotPort(asSaved, device, cut()), unplugs = next.links.length !== asSaved.links.length;
       const errors = validateSpec(next).errors;
       if (errors.length) throw new Error(`Cannot boot the saved configuration: ${plain(errors[0].message, device)}`);
-      if (o.onReload) {
+      if (o.onReload || unplugs) {   // (a cable that comes out is an edit of the network, not only a restart)
         const errs = install(next);
         if (errs.length) throw new Error(errs.join("\n"));
-        o.onReload(device);
+        o.onReload?.(device);
       } else {
         const running = network();
         if (running) {
@@ -1315,6 +1356,7 @@ export function engineBackend(init, opts = {}) {
           pendingSettle = Math.max(pendingSettle, reconvergeTime(next));
         } else install(next);
       }
+      if (o.setCut) o.setCut(kept); else myCut = kept;
       this.resetClock(device);
       cache.delete(device);
       booted(device, true);
@@ -1342,7 +1384,7 @@ export function engineBackend(init, opts = {}) {
       this.initClock(device, setting);
     },
     kind: device => spec().nodes.find(n => n.name === device)?.kind ?? null,
-    devices: () => spec().nodes.filter(n => n.kind !== "hub").map(n => n.name),   // the devices with a console: a hub has none
+    devices: () => spec().nodes.filter(n => !models.isPlainBox(n.kind)).map(n => n.name),   // the devices with a console: hubs, modems and the provider have none
     ports: device => portsOf(spec(), device),
     /** A PC's or server's open connections and listening ports on the running network (`netstat`). */
     sockets(device) {
@@ -1350,6 +1392,7 @@ export function engineBackend(init, opts = {}) {
       return n ? socketsMod.sockets(n) : {connections: [], tcp: [], udp: []};
     },
     canCreatePorts: () => false,   // a device's interfaces are the spec's: its ifaces and its cables
+    cabled: device => (spec().links || []).some(l => l.slice(0, 2).some(end => end.startsWith(`${device}:`))),
     getConfig(device) {
       const c = cache.get(device);
       return c && c.key === keyOf() ? clone(c.model) : modelFromSpec(spec(), device, {cut: cut()});
@@ -1367,6 +1410,8 @@ export function engineBackend(init, opts = {}) {
           }
           next = {spec: {...current, nodes: current.nodes.map(n => n.name === device ? revised : n)}, cut: cut()};
         } else next = specWithModel(current, device, model, {cut: cut()});
+        var rewired = (current.nodes.find(x => x.name === device)?.wifi === undefined) !== (next.spec.nodes.find(x => x.name === device)?.wifi === undefined);
+        if (rewired) next = fitIotPort(next.spec, device, next.cut);
       } catch (e) { return [e.message]; }
       // Refuse only problems the spec did not have before (a half-built device may already have some).
       const sig = e => `${e.path} ${e.message.replace(/\s*\(.*\)$/, "")}`;   // "(it has eth0)" changes as interfaces are added
@@ -1378,7 +1423,8 @@ export function engineBackend(init, opts = {}) {
       if (errs.length) return errs;
       Object.assign(bootState(device), {interruptible: false, setup: false});
       if (o.setCut) o.setCut(next.cut); else myCut = next.cut;
-      cache.set(device, {key: keyOf(), model: clone(model)});
+      // A device that changed between cable and radio has other ports now: the model is read afresh.
+      if (rewired && models.modelOf(node(device))?.iot) cache.delete(device); else cache.set(device, {key: keyOf(), model: clone(model)});
       // A switch running port security or holding err-disabled ports sees each change at once: `shutdown` then `no shutdown` typed back to back is a
       // recovery (the port forgets what it learned dynamically), and the network must see both.
       { const sw = net?.nodes.get(device); if (sw?.errdisabled?.size || sw?.portSec?.size) network(); }
@@ -1443,7 +1489,7 @@ export function engineBackend(init, opts = {}) {
       const running = network();
       if (!running) throw new Error("The network has configuration errors");
       const n = running.node(device), stack = n.l3 || n;
-      if (what === "arp") { const k = stack.arp?.size || 0; stack.arp?.clear(); stack.pending?.clear(); n.v6?.cache?.clear(); return k; }
+      if (what === "arp") { const k = stack.arpEntries?.().length || 0; stack.arp?.clear(); stack.pending?.clear(); stack.v6?.cache?.clear(); return k; }
       if (what === "mac") { if (n.kind !== "switch") throw new Error("Only a switch has a MAC address table"); const k = n.table.size; n.table.clear(); n.seen.clear(); return k; }
       if (what === "cdp" || what === "cdp-counters") { if (!n.cdp) throw new Error("CDP is not running on this device"); if (what === "cdp") { const k = n.cdp.neighbors().length; n.cdp.clearTable(); return k; } n.cdp.clearCounters(); return 1; }
       if (what === "bgp") { if (!n.bgp) throw new Error("BGP is not running on this device"); const k = n.bgp.reset(arg === "*" ? null : arg); if (k === null) throw new Error(`No BGP neighbor ${arg}`); return k; }

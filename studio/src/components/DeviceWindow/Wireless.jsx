@@ -2,6 +2,7 @@ import {useState} from "react";
 import {configureDevice, liveNetwork} from "../../store.js";
 import {wirelessWord} from "../../../../cli/src/wireless.js";
 import {securityLabel, stationLabel} from "../../wireless.js";
+import {STANDARDS} from "../../../../engine/src/radio.js";
 
 export default function Wireless({node}) {
   const radio = liveNetwork()?.wireless;
@@ -19,7 +20,9 @@ export default function Wireless({node}) {
   }
   return <>
     <h3>Wireless</h3>
-    <p role="status">{stationLabel(station?.state)}{station?.ssid ? ` · ${station.ssid}` : ""}</p>
+    <p role="status">{stationLabel(station?.state)}{station?.ssid ? ` · ${station.ssid}` : ""}{station?.signal === undefined ? "" : ` · ${station.signal} dBm`}{station?.rate ? ` · ${station.standard}, ${station.rate} Mb/s` : ""}</p>
+    <div className="dw-form"><label>Adapter standard<select value={node.wifi?.standard || ""} onChange={event => change(event.target.value ? `wifi standard ${event.target.value}` : "no wifi standard")}>
+      <option value="">Not set</option>{STANDARDS.map(s => <option key={s} value={s}>{s}</option>)}</select></label></div>
     <h4>Networks in range</h4>
     {networks.length ? <table className="dw-table"><thead><tr><th scope="col">SSID</th><th scope="col">Channel</th><th scope="col">Security</th></tr></thead>
       <tbody>{networks.map(network => <tr key={network.bssid}>

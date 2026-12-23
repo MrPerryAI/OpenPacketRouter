@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "TCP half-open connection",
+  "about": "Every SYN+ACK that leaves S is lost at the far end of its cable (action dropSynAck). C gives up after half a second; S sends the SYN+ACK again after 1, 2, 4, 8 and 16 s and then forgets the connection.",
+  "nodes": [
+    {"name": "SW", "kind": "switch"},
+    {"name": "C", "kind": "host", "ifaces": {"eth0": "10.0.0.1/24"}},
+    {"name": "S", "kind": "server", "ifaces": {"eth0": "10.0.0.2/24"}, "services": {"tcp": {"7": "echo"}}}
+  ],
+  "links": [
+    ["C:eth0", "SW:p1", 0],
+    ["SW:p2", "S:eth0", 0]
+  ]
+}

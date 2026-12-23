@@ -6,6 +6,7 @@ import {management} from "./management.js";
 import {aclEndpoint} from "./types.js";
 import {removeAt} from "./aclseq.js";
 import {TUNNEL, dropTunnelRoutes} from "./tunnel.js";
+import {isDialerName, dropDialerUses} from "./wan.js";
 
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
 const mgmt = model => model["openpacketrouter:management"];
@@ -20,7 +21,7 @@ export function aclRule(src, dst, type, leaf) {
     ...(shape === "icmp-type" ? {icmpType: +type} : {}), ...(shape === "tcp-est" ? {established: true} : {})};
 }
 
-const logical = name => /^(vlan\d+|Po\d+|lo\d*|loopback\d*|Tunnel\d+|.+\.\d+)$/i.test(name);
+const logical = name => /^(vlan\d+|Po\d+|lo\d*|loopback\d*|Tunnel\d+|Dialer\d+|.+\.\d+)$/i.test(name);
 
 /** Forget everything configured on one interface except what the hardware gives it (its media), and every table keyed by its name. */
 function resetInterface(model, name) {
@@ -82,13 +83,20 @@ export const UNDO_HANDLERS = {
     need(logical(name), `${name} is a physical port and cannot be deleted. "default interface ${name}" clears its settings instead.`);
     const all = M.interfaces(ctx.model); need(all[name], `${name} is not configured`);
     if (all[name][TUNNEL]) dropTunnelRoutes(ctx.model, name);
+    const used = isDialerName(name) ? dropDialerUses(ctx.model, name) : null;
     for (const ifc of Object.values(all)) if (M.lagOf(ifc) === name) M.clearLag(ifc);
     resetInterface(ctx.model, name); delete all[name];
     if (ctx.s.iface === name) ctx.s.iface = null;
     // a mirroring session that reads this interface would name something that is gone
     const read = Object.entries(M.monitor(ctx.model, false)).filter(([, s]) => name in s.sources);
     for (const [, s] of read) delete s.sources[name];
-    if (read.length) return {out: `${name} is no longer a source of monitor session ${read.map(([n]) => n).join(", ")}`};
+    const notes = [used, read.length ? `${name} is no longer a source of monitor session ${read.map(([n]) => n).join(", ")}` : null].filter(Boolean);
+    if (notes.length) return {out: notes.join("\n")};
   },
-  "interface.default": (ctx, [name]) => { M.iface(ctx.model, name); resetInterface(ctx.model, name); },
+  "interface.default": (ctx, [name]) => {
+    M.iface(ctx.model, name);
+    const used = isDialerName(name) ? dropDialerUses(ctx.model, name) : null;
+    resetInterface(ctx.model, name);
+    if (used) return {out: used};
+  },
 };

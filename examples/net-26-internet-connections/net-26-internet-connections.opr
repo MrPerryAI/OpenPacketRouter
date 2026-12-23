@@ -1,0 +1,287 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Connect a home and a branch to a provider",
+    "about": "Compare a DSL line and a cable line to the same server, and fix a home router that cannot sign in.",
+    "nodes": [
+      {
+        "name": "HOME-PC",
+        "kind": "host",
+        "model": "PC",
+        "ifaces": {
+          "FastEthernet0": "192.168.1.10/24"
+        },
+        "gw": "192.168.1.1"
+      },
+      {
+        "name": "HOME",
+        "kind": "router",
+        "model": "R2",
+        "shutdown": [
+          "Serial0/1/0",
+          "Serial0/1/1"
+        ],
+        "ifaces": {
+          "GigabitEthernet0/0": "192.168.1.1/24",
+          "Dialer1": "negotiated"
+        },
+        "routes": [
+          [
+            "0.0.0.0/0",
+            "Dialer1"
+          ]
+        ],
+        "nat": {
+          "inside": [
+            "GigabitEthernet0/0"
+          ],
+          "outside": [
+            "Dialer1"
+          ],
+          "overload": {
+            "acl": "1",
+            "interface": "Dialer1"
+          }
+        },
+        "acl": {
+          "lists": {
+            "1": [
+              {
+                "action": "permit",
+                "src": "192.168.1.0/24"
+              }
+            ]
+          }
+        },
+        "pppoeClient": {
+          "GigabitEthernet0/1": 1
+        },
+        "dialers": {
+          "Dialer1": {
+            "mtu": 1492,
+            "ppp": true,
+            "pool": 1,
+            "chap": {
+              "hostname": "home",
+              "password": "Maple-Drive-1"
+            }
+          }
+        }
+      },
+      {
+        "name": "DSL",
+        "kind": "modem",
+        "model": "DSL-MODEM"
+      },
+      {
+        "name": "BR-PC",
+        "kind": "host",
+        "model": "PC",
+        "ifaces": {
+          "FastEthernet0": "192.168.2.10/24"
+        },
+        "gw": "192.168.2.1"
+      },
+      {
+        "name": "BRANCH",
+        "kind": "router",
+        "model": "R2",
+        "shutdown": [
+          "GigabitEthernet0/1",
+          "Serial0/1/0",
+          "Serial0/1/1"
+        ],
+        "ifaces": {
+          "GigabitEthernet0/0": "192.168.2.1/24"
+        }
+      },
+      {
+        "name": "CM",
+        "kind": "modem",
+        "model": "CABLE-MODEM"
+      },
+      {
+        "name": "ISP",
+        "kind": "cloud",
+        "model": "ISP"
+      },
+      {
+        "name": "ISPR",
+        "kind": "router",
+        "model": "R2",
+        "shutdown": [
+          "Serial0/1/0",
+          "Serial0/1/1"
+        ],
+        "ifaces": {
+          "GigabitEthernet0/0": "100.64.0.1/24",
+          "GigabitEthernet0/1": "198.51.100.1/24"
+        },
+        "services": {
+          "dhcp": {
+            "name": "CABLE",
+            "range": [
+              "100.64.0.1",
+              "100.64.0.254"
+            ],
+            "router": "100.64.0.1"
+          }
+        },
+        "pppoeServer": {
+          "GigabitEthernet0/0": {
+            "address": "203.0.113.1",
+            "pool": [
+              "203.0.113.100",
+              "203.0.113.150"
+            ],
+            "auth": "chap",
+            "users": {
+              "home": "Maple-Drive-7"
+            }
+          }
+        }
+      },
+      {
+        "name": "SRV",
+        "kind": "server",
+        "model": "SERVER",
+        "ifaces": {
+          "GigabitEthernet0": "198.51.100.10/24"
+        },
+        "gw": "198.51.100.1"
+      }
+    ],
+    "links": [
+      [
+        "HOME-PC:FastEthernet0",
+        "HOME:GigabitEthernet0/0"
+      ],
+      [
+        "HOME:GigabitEthernet0/1",
+        "DSL:Ethernet0"
+      ],
+      [
+        "DSL:Line0",
+        "ISP:Phone1",
+        1,
+        {
+          "length": 3000
+        }
+      ],
+      [
+        "BR-PC:FastEthernet0",
+        "BRANCH:GigabitEthernet0/0"
+      ],
+      [
+        "BRANCH:GigabitEthernet0/1",
+        "CM:Ethernet0"
+      ],
+      [
+        "CM:Line0",
+        "ISP:Coax1"
+      ],
+      [
+        "ISP:Uplink1",
+        "ISPR:GigabitEthernet0/0"
+      ],
+      [
+        "ISPR:GigabitEthernet0/1",
+        "SRV:GigabitEthernet0"
+      ]
+    ],
+    "checks": [
+      {
+        "type": "address",
+        "task": 3,
+        "text": "HOME's dialer has an address from the provider",
+        "device": "HOME",
+        "port": "Dialer1",
+        "hint": "Look at show pppoe session."
+      },
+      {
+        "type": "ping",
+        "task": 3,
+        "text": "The home PC reaches the server",
+        "from": "HOME-PC",
+        "to": "198.51.100.10",
+        "hint": "The dialer must be up."
+      },
+      {
+        "type": "address",
+        "task": 4,
+        "text": "BRANCH Gi0/1 has an address by DHCP",
+        "device": "BRANCH",
+        "port": "g0/1",
+        "dhcp": true,
+        "hint": "ip address dhcp, and turn the port on."
+      },
+      {
+        "type": "ping",
+        "task": 4,
+        "text": "The branch PC reaches the server",
+        "from": "BR-PC",
+        "to": "198.51.100.10",
+        "hint": "Check NAT on both of BRANCH's ports."
+      },
+      {
+        "type": "speed",
+        "task": 5,
+        "text": "The home connection downloads at its line speed",
+        "from": "HOME-PC",
+        "to": "198.51.100.10",
+        "down": 5,
+        "hint": "The home PC must reach the server."
+      },
+      {
+        "type": "speed",
+        "task": 5,
+        "text": "The branch connection downloads faster than the home one can",
+        "from": "BR-PC",
+        "to": "198.51.100.10",
+        "down": 20,
+        "hint": "The branch PC must reach the server."
+      }
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "HOME-PC": {
+      "x": 80,
+      "y": 100
+    },
+    "HOME": {
+      "x": 230,
+      "y": 100
+    },
+    "DSL": {
+      "x": 380,
+      "y": 100
+    },
+    "BR-PC": {
+      "x": 80,
+      "y": 320
+    },
+    "BRANCH": {
+      "x": 230,
+      "y": 320
+    },
+    "CM": {
+      "x": 380,
+      "y": 320
+    },
+    "ISP": {
+      "x": 540,
+      "y": 210
+    },
+    "ISPR": {
+      "x": 690,
+      "y": 210
+    },
+    "SRV": {
+      "x": 840,
+      "y": 210
+    }
+  }
+}

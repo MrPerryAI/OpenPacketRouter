@@ -15,10 +15,12 @@ import AccessPointPanel from "./AccessPointPanel.jsx";
 import {isHomeRouter} from "../../homeRouter.js";
 import FrontPanel from "./FrontPanel.jsx";
 import Phone from "./Phone.jsx";
+import IotDevice from "./IotDevice.jsx";
 import {arrowKeys} from "../roving.js";
 import {portsOf, unpoweredNames} from "../../ports.js";
 import {PowerSupply, PowerSwitch} from "./Power.jsx";
-import {MODELS, nodeModelPorts, isLayer2} from "../../../../engine/src/models.js";
+import ModemPanel from "../ModemPanel.jsx";
+import {MODELS, nodeModelPorts, isLayer2, isPlainBox} from "../../../../engine/src/models.js";
 import {portVlan, vlanLabel} from "../../vlanview.js";
 import {LINUX_BRIDGE} from "../../constants.js";
 import {dottedMac} from "../../../../cli/src/telephony.js";
@@ -56,7 +58,11 @@ function Bundles({S, n}) {
     })}</dl>
   </div>;
 }
-const MEDIA_TEXT = {copper: "Copper", fiber: "Fiber", serial: "Serial", coax: "Coax", wireless: "Wireless"};
+const MEDIA_TEXT = {copper: "Copper", fiber: "Fiber", serial: "Serial", coax: "Coax", wireless: "Wireless",
+  catv: "TV coax",
+  phone: "Telephone",
+  pon: "Fiber",
+  cellular: "Cellular"};
 const SPEED = (s, bits) => bits ? (bits >= 1e6 ? `${bits / 1e6} Mbit/s` : `${bits / 1000} kbit/s`) + " (clock rate)" : s ? (s >= 1000 ? `${s / 1000} Gbit/s` : `${s} Mbit/s`) : "-";
 /** Details of the selected port of a hardware model: what `show interfaces status` would say, and what it is plugged into. */
 /** A cable's type, connector, length and running speed, from the cable on link `index`. */
@@ -110,8 +116,9 @@ function ModelPhysical({S, n}) {
   return <>
     <div className="dw-device compact"><p className="dw-summary">{up} of {rows.length} port{rows.length === 1 ? "" : "s"} connected</p>{n.model !== "IP-PHONE" && <p>{m.about}</p>}</div>
     <FrontPanel node={n} ports={rows} selected={sel} onSelect={name => setSel(sel === name ? null : name)} />
-    <ul className="fp-legend" aria-label="Port lights"><li><i className="led green"/>connected</li>{n.kind !== "hub" && <><li><i className="led amber"/>blocked (spanning tree)</li><li><i className="led red"/>err-disabled or wrong cable</li></>}{n.kind === "hub" && <li><i className="led red"/>wrong cable</li>}<li><i className="led off"/>notconnect (nothing plugged in, or unplugged)</li>{n.kind !== "hub" && <li><i className="led admin"/>disabled (shut down)</li>}</ul>
+    <ul className="fp-legend" aria-label="Port lights"><li><i className="led green"/>connected</li>{!isPlainBox(n.kind) && <><li><i className="led amber"/>blocked (spanning tree)</li><li><i className="led red"/>err-disabled or wrong cable</li></>}{n.kind === "hub" && <li><i className="led red"/>wrong cable</li>}<li><i className="led off"/>notconnect (nothing plugged in, or unplugged)</li>{n.kind !== "hub" && <li><i className="led admin"/>disabled (shut down)</li>}</ul>
     <PowerSupply n={n}/>
+    {n.kind === "modem" && <ModemPanel key={n.name} n={n}/>}
     {n.model === "IP-PHONE" && <PhoneStatus S={S} n={n}/>}
     <PortDetails n={n} row={row} power={d?.poe?.ports.find(p => p.port === row?.name)} counters={d?.counters?.[row?.name]} facts={factsOf(S, row?.linkIndex)}/>
     <Bundles S={S} n={n}/>
@@ -139,7 +146,7 @@ function startPos(slot, big) {
 }
 function DeviceWindow({S, n, w, depth, front}) {
   const home = isHomeRouter(S.spec, n.name);
-  const tabs = n.kind === "hub" ? ["Physical"] : n.model === "IP-PHONE" ? ["Physical", "Phone", "Services", "CLI", "Desktop"] : n.model === "WLC" ? ["Physical", "Config", "Wireless", "CLI"] : n.model === "LAP" ? ["Physical", "Config", "Controller", "CLI"] : home ? ["Physical", "Setup", "CLI"] : n.model === "AP" || n.wlan ? ["Physical", "Wireless", "CLI"] : ["Physical", ...(n.kind === "host" ? [] : ["Config"]), ...(n.kind !== "switch" || (n.model && !isLayer2(n)) ? ["Services"] : []), "CLI", ...(n.kind === "switch" || n.kind === "router" ? [] : ["Desktop", ...(n.model === "IP-PHONE" ? [] : ["Firewall"])])];
+  const tabs = isPlainBox(n.kind) ? ["Physical"] : MODELS[n.model]?.iot ? ["Physical", "Device", "CLI"] : n.model === "IP-PHONE" ? ["Physical", "Phone", "Services", "CLI", "Desktop"] : n.model === "WLC" ? ["Physical", "Config", "Wireless", "CLI"] : n.model === "LAP" ? ["Physical", "Config", "Controller", "CLI"] : home ? ["Physical", "Setup", "CLI"] : n.model === "AP" || n.wlan ? ["Physical", "Wireless", "CLI"] : ["Physical", ...(n.kind === "host" ? [] : ["Config"]), ...(n.kind !== "switch" || (n.model && !isLayer2(n)) ? ["Services"] : []), "CLI", ...(n.kind === "switch" || n.kind === "router" ? [] : ["Desktop", ...(n.model === "IP-PHONE" ? [] : ["Firewall"])])];
   const [tab, setTab] = useState(tabs.includes(w.tab) ? w.tab : "Physical"), box = useRef(null), drag = useRef(null);
   const opener = useRef(null), closeButton = useRef(null);
   useLayoutEffect(() => {
@@ -181,6 +188,7 @@ function DeviceWindow({S, n, w, depth, front}) {
       {tab==="Controller" && !n.powerOff && <LapController node={n}/>}
       {tab==="Setup" && !n.powerOff && <div><HomeRouterSetup node={n}/></div>}
       {tab==="Phone" && !n.powerOff && <Phone n={n}/>}
+      {tab==="Device" && !n.powerOff && <IotDevice n={n}/>}
       {tab==="Services" && !n.powerOff && <div><Services n={n}/></div>}
       {tab==="Firewall" && !n.powerOff && <Firewall n={n}/>}
       {tab==="CLI" && <Terminal n={n} cli/>}

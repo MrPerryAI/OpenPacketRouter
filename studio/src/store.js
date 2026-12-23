@@ -20,6 +20,7 @@ import {EXAMPLES} from "./examples.js";
 import {renderGuide} from "./guide.js";
 import {validatedAgainst} from "./validated.js";
 import {cableInfo, linkCable, portChoices} from "./cables.js";
+import {isPlainBox} from "../../engine/src/models.js";
 import {pcapFile, leftOut} from "../../engine/src/pcap.js";
 import {lastTrap, trapText} from "../../engine/src/monitor.js";
 import * as M from "../../cli/src/model.js";
@@ -28,10 +29,12 @@ import {cleanCapture, hasCapture, matchesCapture, NO_CAPTURE} from "./capture.js
 import {cleanAnnotation, cleanAnnotations, MAX_ITEMS} from "./annotations.js";
 
 let state = {capture: {device: "", address: ""}, hidden: new Set(), sessions: new Map(), console: null, focusTick: 0, tick: 0, spec: null, actions: [], name: "", cut: new Set(), sim: null, an: null, pos: {}, shut: new Set(),
-  step: -1, playing: false, speedExp: 0, speed: 1, selected: null, errors: [], tool: "select", placing: null, pending: null, cableType: "auto", picker: null, serialAsk: null, selCable: null, cableMsg: "", annotations: [], selNote: null, noteUndo: [], noteRedo: [], noteFocus: null, examples: [], labSections: [], labGrouping: "course", labValue: "", guide: null, badge: [],
+  step: -1, playing: false, speedExp: 0, speed: 1, selected: null, selWall: null, errors: [], tool: "select", placing: null, pending: null, cableType: "auto", picker: null, serialAsk: null, selCable: null, cableMsg: "", annotations: [], selNote: null, noteUndo: [], noteRedo: [], noteFocus: null, examples: [], labSections: [], labGrouping: "course", labValue: "", guide: null, badge: [],
   shareMsg: "", actionsMsg: "", projectMsg: "", captureMsg: "", dirty: false, savingProject: false,
   replacement: null, powerAsk: null, autosaves: [], undoDelete: null, deleteMsg: "", ready: false,
-  models: {switch: "S24", router: "R2", host: "PC", server: "SERVER", hub: "HUB"},   // the hardware model the palette gives a new device of each kind ("" = generic: ports appear as you cable)
+  models: {switch: "S24", router: "R2", host: "PC", server: "SERVER", hub: "HUB",
+    modem: "CABLE-MODEM",
+    cloud: "ISP"},   // the hardware model the palette gives a new device of each kind ("" = generic: ports appear as you cable)
   stopped: false,   // an error stopped the simulation (live/project.js fail)
   follow: false, clock: {running: false, scale: 1, lagging: false, t: 0},   // follow: the frame shown is the newest one as it happens (Realtime)
   followedTest: null, onlyTest: false,
@@ -719,6 +722,31 @@ function stepAnnotations(from, to) {
   autosave({keepDelete: true});
   return true;
 }
+// ---------------------------------------------------------------- walls (part of the network: spec.walls, in metres)
+const editWalls = walls => {
+  const spec = structuredClone(state.spec);
+  if (walls.length) spec.walls = walls; else delete spec.walls;
+  return edit(spec, state.actions, true);
+};
+export const selectWall = i => set({selWall: i, ...(i === null ? {} : {selected: null, selCable: null, selNote: null})});
+export function addWall() {
+  if (!state.spec) return;
+  const at = viewCorner(), walls = state.spec.walls || [];
+  if (editWalls([...walls, {x: Math.round((at.x + 40) / MAP_UNITS_PER_METRE), y: Math.round((at.y + 40) / MAP_UNITS_PER_METRE), w: 20, h: 15}])) set({selWall: walls.length, selected: null, selCable: null, selNote: null, tool: "select", placing: null});
+}
+/** Move, resize or retune a wall. Undo goes back to how it was before the run of changes to this wall (arrow keys make many). */
+export function changeWall(i, wall) {
+  if (JSON.stringify(state.spec.walls[i]) === JSON.stringify(wall)) return true;
+  const held = state.undoDelete?.wall === i ? state.undoDelete : {spec: backend.exportSpec(), actions: state.actions, pos: state.pos, cut: state.cut};
+  if (!editWalls(state.spec.walls.map((w, k) => k === i ? wall : w))) return false;
+  set({undoDelete: {...held, seq: ++changeSeq, wall: i, button: "Undo wall change", done: "Wall change undone."}, deleteMsg: "Wall changed."});
+  return true;
+}
+export function removeWall(i) {
+  const undoDelete = {spec: backend.exportSpec(), actions: state.actions, pos: state.pos, cut: state.cut, seq: ++changeSeq};
+  if (editWalls(state.spec.walls.filter((w, k) => k !== i))) set({selWall: null, undoDelete, deleteMsg: "Wall deleted."});
+}
+
 /** The toolbar's "+ Note" and "+ Box": placed near the top left of what the map shows now, and ready to type in. */
 let viewCorner = () => ({x: 20, y: 20});
 export const setViewCorner = fn => { viewCorner = fn; };
@@ -798,12 +826,12 @@ function freeSpot() {
 export const setDeviceModel = (kind, model) => set({models: {...state.models, [kind]: model}});
 
 /** A palette button arms placement: the next click on the map puts the device where it was clicked (Esc cancels). */
-export function armPlace(kind, model = state.models[kind]) { set({tool: "place", placing: {kind, model}, selCable: null, selNote: null, ...reset()}); }
+export function armPlace(kind, model = state.models[kind], wireless = false) { set({tool: "place", placing: {kind, model, wireless}, selCable: null, selNote: null, ...reset()}); }
 /** Put the armed device at the pointer location, or place and focus it at the next free spot. */
 export function placeDevice(at) {
   const p = state.placing; if (!p) return null;
   set({tool: "select", placing: null});
-  const name = addDevice(p.kind, p.model, at);
+  const name = addDevice(p.kind, p.model, at, p.wireless);
   if (name && !at) set({placementFocus: {name}, cableMsg: `${name} placed on the map.`});
   return name;
 }
@@ -817,10 +845,10 @@ export function newBlankProject() {
   });
 }
 
-export function addDevice(kind, model = state.models[kind], at = null) {
+export function addDevice(kind, model = state.models[kind], at = null, wireless = false) {
   const name = ed.freeName(state.spec, kind, model || undefined), oldPos = state.pos;
   set({pos: {...state.pos, [name]: at ? {x: Math.round(at.x), y: Math.round(at.y)} : freeSpot()}});
-  const spec = ed.addNode(state.spec, kind, name, model || undefined);
+  const spec = ed.addNode(state.spec, kind, name, model || undefined, wireless);
   if (kind === "router" || kind === "switch") {
     const index = spec.nodes.length - 1;
     spec.nodes[index] = {...spec.nodes[index], ...factoryNode(spec.nodes[index], spec.links)};
@@ -829,7 +857,7 @@ export function addDevice(kind, model = state.models[kind], at = null) {
     set({selected: name, cableMsg: kind === "router"
       ? `${name} starts at factory defaults with its ports shut down (teaching model).`
       : spec.nodes.at(-1).powerAdapter === false ? `${name} takes its power from the cable: connect it to a PoE switch, or plug in its own supply in its Physical tab.`
-      : kind === "hub" ? `${name} is on the map. It has nothing to set up.`
+      : isPlainBox(kind) ? `${name} is on the map. ${kind === "modem" ? "Cable its line to the provider and its Ethernet port to your router." : "It has nothing to set up."}`
       : `${name} starts at factory defaults.`});
     return name;
   }
@@ -1085,7 +1113,7 @@ export function openDeviceWindow(name, tab) {
 export function openDeviceDefault(name) {
   const n = node(name); if (!n) return;
   set({selected: name});
-  const preferred = n.kind === "hub" ? "Physical" : {WLC: "Wireless", LAP: "Controller", AP: "Physical"}[n.model];
+  const preferred = isPlainBox(n.kind) ? "Physical" : {WLC: "Wireless", LAP: "Controller", AP: "Physical"}[n.model];
   openDeviceWindow(name, isHomeRouter(state.spec, name) ? "Physical" :
     preferred ?? (n.kind === "router" || n.kind === "switch" ? "CLI" : "Desktop"));
 }
@@ -1121,7 +1149,7 @@ export const runDeviceAction = (name, action) => backend.run(name, action);
  * Returns {sent, error}; `sent` is what was typed (up to and including the refused line).
  */
 export function configureDevice(name, commands) {
-  const cli = deviceCli(name), sent = [], before = {spec: state.spec, cut: state.cut};
+  const cli = deviceCli(name), sent = [], before = {spec: state.spec, cut: state.cut}, undo = beforeLoss();
   let changed = false;
   try {
     for (const line of ["enable", "configure terminal", ...commands, "end"]) {
@@ -1134,7 +1162,7 @@ export function configureDevice(name, commands) {
       }
       if (r.changed === "spec" || r.changed === "cut") { changed = true; rerun(false); }
     }
-    if (changed) autosave();
+    if (changed) { autosave(); offerRewire(undo); }
     return {sent, error: ""};
   } finally { cli.close(); }
 }
@@ -1202,7 +1230,7 @@ export function windowConsole(name) {
   return state.sessions.get(name);
 }
 export function openConsole(name) {
-  if (node(name)?.kind === "hub") { set({selected: name}); return openDeviceWindow(name, "Physical"); }   // a hub has no console
+  if (isPlainBox(node(name)?.kind)) { set({selected: name}); return openDeviceWindow(name, "Physical"); }   // a hub has no console
   windowConsole(name);
   set({selected: name, console: name, focusTick: state.focusTick + 1});
 }
@@ -1249,10 +1277,12 @@ export function consoleEnter(line, name = state.console) {
   const device = c.cli.device;
   // the line may restart the device (the answer to reload's questions, or the power switch): keep what it held, for Undo
   const losing = (c.cli.authenticating || /^\s*power\s+off\s*$/i.test(line)) && managed(device) && backend.unsaved(device) ? beforeLoss() : null;
+  const unwired = state.spec.nodes.some(n => n.model?.startsWith("IOT-")) ? beforeLoss() : null;
   const r = c.cli.exec(line);
   c.at = c.cli.history.length;
   if (r.output) pageOut(c, r.output);
   if (r.changed === "spec" || r.changed === "cut" || r.changed === "reload") rerun();
+  if (unwired && r.changed) offerRewire(unwired);
   if (r.changed === "reload" && losing) offerUndo(losing, device, `${device} restarted without its unsaved changes.`, "Undo restart");
   if (c.cli.closed && r.output === "Session closed.") { closeTab(c.cli.rootDevice); return; }
   for (const entry of state.sessions.values()) armConsoleIdle(entry);
@@ -1283,7 +1313,7 @@ export function consoleHistory(dir, name = state.console) {
 // === end device windows ===
 /** Type a guide command into a device's console tab and press Enter. */
 export function runInConsole(device, cmd) {
-  if (!state.spec || !state.spec.nodes.some(n => n.name === device && n.kind !== "hub")) return false;   // a hub has no console
+  if (!state.spec || !state.spec.nodes.some(n => n.name === device && !isPlainBox(n.kind))) return false;   // a hub has no console
   openConsole(device); consoleEnter(cmd); return true;
 }
 
@@ -1497,6 +1527,14 @@ const beforeLoss = () => ({spec: backend.exportSpec(), actions: state.actions, p
 /** Offer the toolbar's Undo after settings that were never written have been dropped. */
 const offerUndo = (before, device, message, button) => set({undoDelete: {...before, seq: ++changeSeq, device, button, done: `${device} has its changes back.`}, deleteMsg: message});
 const consoleNote = (name, text) => { const c = state.sessions.get(name); if (c) c.log += `${c.log.endsWith("\n") || !c.log ? "" : "\n"}${text}\n`; };
+
+/** A small device that changed between cable and Wi-Fi changed its port, and may have lost its cable: the toolbar's Undo puts both back. */
+function offerRewire(before) {
+  const changed = state.spec.nodes.find(n => n.model?.startsWith("IOT-") && before.spec.nodes.some(m => m.name === n.name && (m.wifi === undefined) !== (n.wifi === undefined)));
+  if (!changed) return;
+  const {name} = changed, unplugged = state.spec.links.length < before.spec.links.length;
+  offerUndo(before, name, `${name} now uses ${changed.wifi === undefined ? "its network port" : "Wi-Fi"}${unplugged ? ": its cable was removed" : ""}.`, "Undo");
+}
 
 /** The power switch in Studio. A router or switch with unwritten changes asks first. */
 export function switchPower(name) {

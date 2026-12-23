@@ -5,6 +5,7 @@ import path from "node:path";
 import assert from "node:assert/strict";
 import {createSession} from "../src/index.js";
 import {engineBackend} from "../src/backends/engine.js";
+import {isPlainBox} from "../../engine/src/models.js";
 import {allSpecs, canon, ROOT} from "./helpers.js";
 
 /** Paste `text` into the device from configuration mode; returns the refused lines. */
@@ -29,7 +30,7 @@ function changes(a, b, path = "") {
 function pasteBack(fresh) {
   const problems = [];
   for (const node of fresh().spec().nodes) {
-    if (node.kind === "hub") continue;
+    if (isPlainBox(node.kind)) continue;   // a hub, a modem or the provider's network has no console to paste into
     const backend = fresh();
     const show = () => createSession(backend, node.name, {mode: "priv"}).exec("show running-config").output;
     const text = show(), before = backend.spec();   // after show: it is what writes down the sticky addresses a port has learned

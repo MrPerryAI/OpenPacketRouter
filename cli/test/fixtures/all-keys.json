@@ -3,10 +3,13 @@
  "name": "every node key",
  "about": "Test fixture: every node key at least once, so the CLI round trip covers all of them.",
  "nodes": [
-    {"name": "AP1", "kind": "host", "model": "AP", "wlan": {"ssid": "Room | 2", "channel": 48, "security": {"wpa2psk": "let me in"}, "hidden": false, "vlan": 10}, "range": 35.5, "pos": [10, -22.5]},
+    {"name": "Lamp1", "kind": "host", "model": "IOT-LAMP", "ifaces": {"FastEthernet0": "10.26.0.21/24"}, "iot": {"broker": "10.26.0.10", "username": "lamp", "password": "bulb42", "topic": "hall/lamp"}},
+    {"name": "Panel1", "kind": "host", "model": "IOT-HMI", "ifaces": {"FastEthernet0": "10.26.0.31/24"}, "iot": {"plc": "10.26.0.30"}},
+    {"name": "Broker1", "kind": "server", "model": "SERVER", "ifaces": {"GigabitEthernet0": "10.26.0.10/24"}, "services": {"mqtt": {"users": {"lamp": "bulb42"}, "rules": [{"topic": "hall/+/state", "is": ">=", "value": "25", "send": "on", "to": "hall/fan/set"}]}}},
+    {"name": "AP1", "kind": "host", "model": "AP", "wlan": {"ssid": "Room | 2", "channel": 48, "standard": "802.11ax", "width": 40, "security": {"wpa2psk": "let me in"}, "hidden": false, "vlan": 10}, "range": 35.5, "pos": [10, -22.5]},
     {"name": "WLC1", "kind": "server", "model": "WLC", "ifaces": {"GigabitEthernet0": "10.25.0.2/24"}, "wlc": {"wlans": {"1": {"ssid": "Staff | 1", "security": {"wpa2psk": "let me in"}, "vlan": 20, "hidden": true, "enabled": false}, "16": {"ssid": "Guest", "security": "open", "hidden": false, "enabled": true}}}},
     {"name": "LAP1", "kind": "host", "model": "LAP", "ifaces": {"Ethernet0": "dhcp"}, "controller": "10.25.0.2", "range": 35, "pos": [0, 1], "powerAdapter": false},
-    {"name": "Station", "kind": "host", "wifi": {"ssid": "Room | 2", "psk": "let me in"}, "ifaces": {"Wlan0": "dhcp"}, "range": 40},
+    {"name": "Station", "kind": "host", "wifi": {"standard": "802.11n", "ssid": "Room | 2", "psk": "let me in"}, "ifaces": {"Wlan0": "dhcp"}, "range": 40},
   {
    "name": "SW",
    "hostname": "Access-A",
@@ -133,6 +136,7 @@
    "nameServer": "10.0.10.30",
    "ethernet": {"e0": {"duplex": "half"}},
    "bandwidth": {"e0": 64},
+   "arpTimeout": {"e0": 600},
    "startupConfig": null,
    "management": {"domainName": "lab.test", "rsa": 2048, "sshVersion": 2, "noDomainLookup": true, "passwordEncryption": true, "banner": "Training | console", "enable": {"password": "practice"}, "console": {"login": "password", "password": "console-one", "execTimeout": 600, "loggingSynchronous": true}, "logging": {"console": 4, "buffered": {"size": 8192, "level": 5}, "timestamps": "datetime", "trap": 3, "hosts": ["10.0.0.9", "10.0.0.8"]}},
    "about": "edge router",
@@ -603,6 +607,7 @@
    "hsrp": [{"iface": "vlan10", "group": 1, "ip": "10.10.0.254", "priority": 120}],
    "vrrp": [{"iface": "vlan10", "vrid": 2, "ip": "10.10.0.253"}],
    "bandwidth": {"vlan10": 50000},
+   "arpTimeout": {"vlan10": 900},
    "ifaces": {
     "vlan10": "10.10.0.1/24"
    }
@@ -614,7 +619,7 @@
    "ifaces": {
     "GigabitEthernet0/0": "192.168.7.1/24",
     "Serial0/1/0": "10.9.9.1/30"
-   },
+   , "Dialer1": "negotiated"}, "pppoeClient": {"GigabitEthernet0/1": 1}, "dialers": {"Dialer1": {"pool": 1, "ppp": true, "mtu": 1480, "chap": {"hostname": "home", "password": "secret"}, "pap": {"username": "home", "password": "secret"}}}, "pppoeServer": {"GigabitEthernet0/0": {"address": "203.0.113.1", "pool": ["203.0.113.10", "203.0.113.20"], "auth": "pap", "users": {"caller": "secret"}}}, "ppp": {"Serial0/1/0": {"authentication": "chap", "chap": {"hostname": "hq", "password": "secret"}, "pap": {"username": "hq", "password": "secret"}}},
    "clockRate": {
     "Serial0/1/0": 64000
    },

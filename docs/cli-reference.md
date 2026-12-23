@@ -789,6 +789,7 @@ Show commands. Use | json or filter output with | include, | exclude, | begin an
 | `show ip bgp neighbors` | user, privileged | routers | IPv4 status. With `bgp`: The BGP table: every path with next hop, local preference and AS path (* valid, > best). With `neighbors`: Each neighbor in detail: link type, state, timers, prefixes received and advertised. |
 | `show ip bgp summary` | user, privileged | routers | IPv4 status. With `bgp`: The BGP table: every path with next hop, local preference and AS path (* valid, > best). With `summary`: One line per neighbor: AS, session state, router ID, prefixes received. |
 | `show arp` | user, privileged | routers, hosts, servers, switches | IPv4 address to MAC address table |
+| `show ip arp` | user, privileged | routers, switches | IP information. With `arp`: IPv4 address to MAC address table, with the minutes since each address was last heard. |
 | `show access-lists` | user, privileged | routers, switches | Packet filters, their rules and where they are applied |
 | `show access-lists NAME` | user, privileged | routers, switches | Packet filters, their rules and where they are applied |
 | `show ip nat translations` | user, privileged | routers | Address translation. With `translations`: The fixed mappings and the flows being translated now. |
@@ -841,6 +842,7 @@ Commands that run something on the device now instead of reading or changing con
 | `clear access-list counters` | privileged | routers, switches | Empty a table or counter. With `access-list`: Packet filters; `counters`: Start the match counts of every rule at zero (show access-lists). |
 | `clear access-list counters NAME` | privileged | routers, switches | Empty a table or counter. With `access-list`: Packet filters; `counters`: Start the match counts of every rule at zero (show access-lists) |
 | `clear arp` | privileged | routers, hosts, servers, switches | Empty a table or counter. With `arp`: Forget every learned IPv4 / IPv6 neighbor address (they are learned again as traffic needs them). |
+| `clear arp-cache` | privileged | routers, switches | Empty a table or counter. With `arp-cache`: Forget every learned IPv4 / IPv6 neighbor address (they are learned again as traffic needs them). |
 | `clear mac address-table dynamic` | privileged | switches | Empty a table or counter. With `mac`: MAC addresses; `address-table`: The switch's table of which port each MAC address was seen on; `dynamic`: Every learned entry (they are learned again from the next frames). |
 | `clear counters` | privileged | routers, hosts, servers, switches | Empty a table or counter. With `counters`: Start the frame counts of this device's interfaces (show interfaces) from zero. |
 | `traceroute HOST` | user, privileged | routers, hosts, servers, switches | List the routers on the way to an address, one probe per hop |
@@ -1016,6 +1018,8 @@ What a port is made for and how it connects: the media of a port (copper, fiber,
 | `no mdix auto` | config | all devices | Undo a setting. With `mdix`: Whether this device's ports adapt to the cable; `auto`: Ports do not adapt: the cable must be the right type (the default). |
 | `bandwidth KBPS` | interface | routers, switches | The speed routing protocols assume for this interface when they work out a cost (it does not limit traffic) |
 | `no bandwidth` | interface | routers, switches | Undo a setting. With `bandwidth`: Use the interface's real speed again (1544 for a serial line). |
+| `arp timeout SECONDS` | interface | routers, switches | ARP settings. With `timeout`: How long an address learned on this interface is remembered without being heard again (default 14400, which is 4 hours). |
+| `no arp timeout` | interface | routers, switches | Undo a setting. With `arp`: ARP settings; `timeout`: Back to the default of 4 hours. |
 
 ### Classic
 
@@ -1320,8 +1324,8 @@ Enable DHCP snooping to learn bindings for Dynamic ARP Inspection and IP Source 
 | `ip verify source` | interface | switches | IP settings. With `verify`: Verify packets; `source`: IP source guard: only the addresses bound to this port by DHCP snooping may send IPv4 from it (Teaching model: follows documented behaviour, not compared with real equipment). |
 | `no ip verify source` | interface | switches | Undo a setting. With `ip`: IP settings; `verify`: Verify packets; `source`: Stop checking source addresses on this port. |
 | `show ip dhcp snooping binding` | user, privileged | switches | DHCP. With `snooping`: Whether DHCP snooping is on, which ports are trusted and what was dropped. With `binding`: The binding table: which MAC got which address on which port and VLAN, and for how long. |
-| `show ip arp inspection` | user, privileged | switches | IP information. With `arp`: ARP; `inspection`: Dynamic ARP inspection: the VLANs it covers and how many ARP packets were forwarded and dropped. |
-| `show ip arp inspection interfaces` | user, privileged | switches | IP information. With `arp`: ARP; `inspection`: Dynamic ARP inspection: the VLANs it covers and how many ARP packets were forwarded and dropped. With `interfaces`: Trust state and rate limit of each port. |
+| `show ip arp inspection` | user, privileged | switches | IP information. With `arp`: IPv4 address to MAC address table, with the minutes since each address was last heard. With `inspection`: Dynamic ARP inspection: the VLANs it covers and how many ARP packets were forwarded and dropped. |
+| `show ip arp inspection interfaces` | user, privileged | switches | IP information. With `arp`: IPv4 address to MAC address table, with the minutes since each address was last heard. With `inspection`: Dynamic ARP inspection: the VLANs it covers and how many ARP packets were forwarded and dropped. With `interfaces`: Trust state and rate limit of each port. |
 | `show ip verify source` | user, privileged | switches | IP information. With `verify`: Verification; `source`: IP source guard: what each guarded port permits. |
 | `arp access-list NAME` | config | switches | ARP settings. With `access-list`: A static ARP access list: which sender IP and MAC pairs dynamic ARP inspection lets through even with no DHCP binding (Teaching model: follows documented behaviour, not compared with real equipment). |
 | `no arp access-list NAME` | config | switches | Undo a setting. With `arp`: ARP settings; `access-list`: Delete a static ARP access list (no VLAN may still use it). |
@@ -1468,6 +1472,7 @@ Configure wireless stations, access points and WLAN controllers. Use double quot
 | `wifi ssid NAME` | config | hosts | Station settings. With `ssid`: Choose a network. |
 | `wifi ssid NAME psk KEY` | config | hosts | Station settings. With `ssid`: Choose a network. With `psk`: Use a WPA2 passphrase. |
 | `wifi disconnect` | config | hosts | Clear the selected network |
+| `no wifi radio` | config | IOT-LAMP, IOT-LOCK, IOT-MOTION, IOT-TEMP, IOT-CAMERA, IOT-PLC, IOT-HMI | Turn the radio off and use the network port |
 | `wireless position X Y` | config | hosts | Radio position. With `position`: Set the device coordinates. |
 | `show wlan` | user, privileged | hosts | Show access point settings |
 | `show wlan clients` | user, privileged | hosts | Show access point settings. With `clients`: List associated stations. |
@@ -1506,6 +1511,24 @@ Configure wireless stations, access points and WLAN controllers. Use double quot
 | `no radius client ADDRESS` | config | servers | Remove a RADIUS client |
 | `radius user USER password PASSWORD` | config | servers | Set a login for wireless authentication |
 | `no radius user USER` | config | servers | Remove a wireless login |
+| `wlan standard 802.11a` | config | hosts | Access point settings. With `standard`: The 802.11 standard the radio runs; `802.11a`: 802.11a. |
+| `wifi standard 802.11a` | config | hosts | Wireless client settings. With `standard`: The newest standard this adapter speaks; `802.11a`: 802.11a. |
+| `wlan standard 802.11b` | config | hosts | Access point settings. With `standard`: The 802.11 standard the radio runs; `802.11b`: 802.11b. |
+| `wifi standard 802.11b` | config | hosts | Wireless client settings. With `standard`: The newest standard this adapter speaks; `802.11b`: 802.11b. |
+| `wlan standard 802.11g` | config | hosts | Access point settings. With `standard`: The 802.11 standard the radio runs; `802.11g`: 802.11g. |
+| `wifi standard 802.11g` | config | hosts | Wireless client settings. With `standard`: The newest standard this adapter speaks; `802.11g`: 802.11g. |
+| `wlan standard 802.11n` | config | hosts | Access point settings. With `standard`: The 802.11 standard the radio runs; `802.11n`: 802.11n. |
+| `wifi standard 802.11n` | config | hosts | Wireless client settings. With `standard`: The newest standard this adapter speaks; `802.11n`: 802.11n. |
+| `wlan standard 802.11ac` | config | hosts | Access point settings. With `standard`: The 802.11 standard the radio runs; `802.11ac`: 802.11ac. |
+| `wifi standard 802.11ac` | config | hosts | Wireless client settings. With `standard`: The newest standard this adapter speaks; `802.11ac`: 802.11ac. |
+| `wlan standard 802.11ax` | config | hosts | Access point settings. With `standard`: The 802.11 standard the radio runs; `802.11ax`: 802.11ax. |
+| `wifi standard 802.11ax` | config | hosts | Wireless client settings. With `standard`: The newest standard this adapter speaks; `802.11ax`: 802.11ax. |
+| `wlan standard 802.11be` | config | hosts | Access point settings. With `standard`: The 802.11 standard the radio runs; `802.11be`: 802.11be. |
+| `wifi standard 802.11be` | config | hosts | Wireless client settings. With `standard`: The newest standard this adapter speaks; `802.11be`: 802.11be. |
+| `no wlan standard` | config | hosts | Undo a setting. With `wlan`: Access point settings; `standard`: Leave the standard unstated. |
+| `no wifi standard` | config | hosts | Undo a setting. With `wifi`: Wireless client settings; `standard`: Leave the standard unstated. |
+| `wlan width MHZ` | config | hosts | Channel width |
+| `no wlan width` | config | hosts | Undo a setting. With `width`: Back to 20 MHz. |
 
 ### AAA
 
@@ -1716,8 +1739,8 @@ GRE tunnel interfaces of a router: interface tunnel N, where the tunnel starts a
 | `keepalive SECONDS` | interface | routers | Check that the far end of the tunnel answers, and mark the tunnel down when it does not |
 | `keepalive SECONDS RETRIES` | interface | routers | Check that the far end of the tunnel answers, and mark the tunnel down when it does not |
 | `no keepalive` | interface | routers | Send no keepalives |
-| `ip mtu BYTES` | interface | routers | The largest IP packet the tunnel carries without fragmenting it |
-| `no ip mtu` | interface | routers | Back to the largest the tunnel allows |
+| `ip mtu BYTES` | interface | routers | The largest IP packet a tunnel or dialer carries without fragmenting it |
+| `no ip mtu` | interface | routers | Back to the largest the tunnel or dialer allows |
 | `ip route PREFIX TUNNEL` | config | routers | IPv4 settings. With `route`: Add a static route. |
 | `ip route NETWORK MASK TUNNEL` | config | routers | A tunnel interface to send it into, like tunnel0 |
 | `no ip route PREFIX TUNNEL` | config | routers | Remove a static route |
@@ -1973,6 +1996,92 @@ Network monitoring: SNMP version 2c with traps, NetFlow version 9, a server that
 | `snmpwalk -v 2c -c NAME ADDRESS OID` | user, privileged | hosts, servers | Read every value under a name over SNMP. With `-v`: SNMP version; `2c`: Version 2c; `-c`: Community name |
 | `snmpwalk -v 2c -c NAME ADDRESS` | user, privileged | hosts, servers | Read every value under a name over SNMP. With `-v`: SNMP version; `2c`: Version 2c; `-c`: Community name. |
 
+### Wan
+
+Internet connections: PPPoE from a router's dialer interface, the provider's PPPoE server, PAP and CHAP on serial lines, and a speed test.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `pppoe enable` | interface | routers | PPP over Ethernet. With `enable`: Carry PPPoE on this port. |
+| `no pppoe enable` | interface | routers | Undo a setting. With `pppoe`: PPP over Ethernet; `enable`: Stop carrying PPPoE. |
+| `pppoe-client dial-pool-number NUMBER` | interface | routers | Dial a provider through this port. With `dial-pool-number`: Which dialer uses this port. |
+| `no pppoe-client` | interface | routers | Undo a setting. With `pppoe-client`: Take this port out of its dialer pool. |
+| `dialer pool NUMBER` | interface | routers | Dialer settings. With `pool`: The ports this dialer may dial through. |
+| `no dialer pool` | interface | routers | Undo a setting. With `dialer`: Dialer settings; `pool`: Leave the pool. |
+| `ip address negotiated` | interface | routers | Take the address the provider gives (PPP) |
+| `mtu BYTES` | interface | routers | The largest packet this dialer sends |
+| `no mtu` | interface | routers | Undo a setting. With `mtu`: Back to 1492. |
+| `ppp chap hostname NAME` | interface | routers | Point-to-point protocol settings. With `chap`: Challenge handshake authentication; `hostname`: The name to give. |
+| `no ppp chap hostname` | interface | routers | Undo a setting. With `ppp`: Point-to-point protocol settings; `chap`: Challenge handshake authentication; `hostname`: Use the router's own name. |
+| `ppp chap password PASSWORD` | interface | routers | The secret both ends know (it is never sent) |
+| `no ppp chap password` | interface | routers | Undo a setting. With `password`: Forget the password. |
+| `ppp pap sent-username NAME password PASSWORD` | interface | routers | Password authentication (the password is sent as it is). With `sent-username`: The name and password to send; `password`: Password to send. |
+| `no ppp pap sent-username` | interface | routers | Undo a setting. With `ppp`: Point-to-point protocol settings; `pap`: Password authentication; `sent-username`: Send no name. |
+| `ppp authentication chap` | interface | routers | Make the other end of this serial line prove who it is. With `chap`: With a challenge; the password is not sent. |
+| `ppp authentication pap` | interface | routers | With a name and password sent as they are |
+| `no ppp authentication` | interface | routers | Undo a setting. With `authentication`: Ask the other end for nothing. |
+| `ppp chap password 0 PASSWORD` | interface | routers | The password follows as typed |
+| `ppp chap password 7 VALUE` | interface | routers | The password follows in the form the configuration hides it in |
+| `ppp pap sent-username NAME password 0 PASSWORD` | interface | routers | The password follows as typed |
+| `ppp pap sent-username NAME password 7 VALUE` | interface | routers | The password follows in the form the configuration hides it in |
+| `ppp authentication chap callin` | interface | routers | Make the other end of this serial line prove who it is. With `chap`: With a challenge; the password is not sent. With `callin`: Only when the other end calls in. |
+| `ppp authentication pap callin` | interface | routers | With a name and password sent as they are. With `callin`: Only when the other end calls in. |
+| `ip tcp adjust-mss BYTES` | interface | routers | IP settings. With `tcp`: TCP settings; `adjust-mss`: Lower the segment size of TCP connections (not supported). |
+| `pppoe-server address ADDRESS pool FIRST LAST` | interface | routers | Answer PPPoE callers on this port (the provider's side). With `address`: This router's address on each session; `pool`: Addresses to give to callers. |
+| `pppoe-server authentication chap` | interface | routers | What callers must prove. With `chap`: A CHAP password. |
+| `pppoe-server authentication pap` | interface | routers | A PAP password |
+| `no pppoe-server authentication` | interface | routers | Undo a setting. With `pppoe-server`: Stop answering PPPoE callers. With `authentication`: Accept callers without a password. |
+| `pppoe-server user NAME password PASSWORD` | interface | routers | A subscriber's account. With `password`: Its password. |
+| `no pppoe-server user NAME` | interface | routers | Undo a setting. With `pppoe-server`: Stop answering PPPoE callers. With `user`: Remove an account. |
+| `no pppoe-server` | interface | routers | Undo a setting. With `pppoe-server`: Stop answering PPPoE callers. |
+| `show pppoe session` | privileged, user | routers | Show information. With `pppoe`: PPP over Ethernet; `session`: Sessions and their state. |
+| `speedtest ADDRESS` | privileged, user | routers, hosts, servers | Time a download from a device and an upload to it |
+
+### Iot
+
+Small devices and their protocols. A server or router can be an MQTT broker with rules; a lamp, lock, sensor or camera reports to it; a PLC answers Modbus TCP, which has no login. A PC has mosquitto_pub, mosquitto_sub and modbus.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `mqtt broker` | config | routers, servers | MQTT broker. With `broker`: Run a broker on TCP port 1883. |
+| `no mqtt broker` | config | routers, servers | Remove a setting. With `mqtt`: MQTT broker; `broker`: Stop the broker and forget its users and rules. |
+| `mqtt user NAME PASSWORD` | config | routers, servers | MQTT broker. With `user`: Let in only the clients that sign in. |
+| `no mqtt user NAME` | config | routers, servers | Remove a setting. With `mqtt`: MQTT broker; `user`: Remove a user. |
+| `mqtt rule TOPIC OPERATOR VALUE send MESSAGE TARGET` | config | routers, servers | MQTT broker. With `rule`: Send a message when another one arrives; `send`: Then send a message. |
+| `no mqtt rule NUMBER` | config | routers, servers | Remove a setting. With `mqtt`: MQTT broker; `rule`: Remove a rule. |
+| `show mqtt` | user, privileged | routers, servers | Show information. With `mqtt`: The broker's clients, topics and rules. |
+| `iot broker ADDRESS` | user, privileged, config | IOT-LAMP, IOT-LOCK, IOT-MOTION, IOT-TEMP, IOT-CAMERA | Settings of this device. With `broker`: The MQTT broker to report to. |
+| `no iot broker` | user, privileged, config | IOT-LAMP, IOT-LOCK, IOT-MOTION, IOT-TEMP, IOT-CAMERA | Remove a setting. With `iot`: Settings of this device; `broker`: Report to no broker. |
+| `iot login NAME PASSWORD` | user, privileged, config | IOT-LAMP, IOT-LOCK, IOT-MOTION, IOT-TEMP, IOT-CAMERA | Settings of this device. With `login`: Sign in to the broker. |
+| `no iot login` | user, privileged, config | IOT-LAMP, IOT-LOCK, IOT-MOTION, IOT-TEMP, IOT-CAMERA | Remove a setting. With `iot`: Settings of this device; `login`: Connect without a user name. |
+| `iot topic TOPIC` | user, privileged, config | IOT-LAMP, IOT-LOCK, IOT-MOTION, IOT-TEMP, IOT-CAMERA | Settings of this device. With `topic`: The start of this device's topics. |
+| `no iot topic` | user, privileged, config | IOT-LAMP, IOT-LOCK, IOT-MOTION, IOT-TEMP, IOT-CAMERA | Remove a setting. With `iot`: Settings of this device; `topic`: Use home/ and the device's name. |
+| `iot plc ADDRESS` | user, privileged, config | IOT-HMI | Settings of this device. With `plc`: The PLC this panel operates. |
+| `no iot plc` | user, privileged, config | IOT-HMI | Remove a setting. With `iot`: Settings of this device; `plc`: Operate no PLC. |
+| `show device` | user, privileged | IOT-LAMP, IOT-LOCK, IOT-MOTION, IOT-TEMP, IOT-CAMERA, IOT-PLC, IOT-HMI | Show information. With `device`: What this device is doing. |
+| `turn on` | user, privileged | IOT-LAMP, IOT-CAMERA | Use the switch on the device. With `on`: Switch on. |
+| `turn off` | user, privileged | IOT-LAMP, IOT-CAMERA | Use the switch on the device. With `off`: Switch off. |
+| `lock` | user, privileged | IOT-LOCK | Turn the knob to lock the door |
+| `unlock` | user, privileged | IOT-LOCK | Turn the knob to unlock the door |
+| `sense motion` | user, privileged | IOT-MOTION | Make something happen around the sensor. With `motion`: Something moves. |
+| `sense temperature DEGREES` | user, privileged | IOT-TEMP | Make something happen around the sensor. With `temperature`: Set the room's temperature. |
+| `sense input NUMBER on` | user, privileged | IOT-PLC | Make something happen around the sensor. With `input`: Change a PLC input; `on`: The signal is present. |
+| `sense input NUMBER off` | user, privileged | IOT-PLC | Make something happen around the sensor. With `input`: Change a PLC input; `off`: The signal is gone. |
+| `write output NUMBER on` | user, privileged | IOT-HMI | Save the configuration. With `output`: An output (coil); `on`: Switch it on. |
+| `write output NUMBER off` | user, privileged | IOT-HMI | Save the configuration. With `output`: An output (coil); `off`: Switch it off. |
+| `write register NUMBER VALUE` | user, privileged | IOT-HMI | Save the configuration. With `register`: A holding register. |
+| `mosquitto_pub OPTIONS` | user, privileged | hosts, servers | Publish one MQTT message |
+| `mosquitto_sub OPTIONS` | user, privileged | hosts, servers | Listen for MQTT messages |
+| `modbus read HOST coils NUMBER` | user, privileged | hosts, servers | Read or write a PLC with Modbus TCP. With `read`: Read values; `coils`: Outputs, on or off. |
+| `modbus read HOST coils NUMBER COUNT` | user, privileged | hosts, servers | Read or write a PLC with Modbus TCP. With `read`: Read values; `coils`: Outputs, on or off |
+| `modbus read HOST inputs NUMBER` | user, privileged | hosts, servers | Read or write a PLC with Modbus TCP. With `read`: Read values; `inputs`: Inputs, on or off. |
+| `modbus read HOST inputs NUMBER COUNT` | user, privileged | hosts, servers | Read or write a PLC with Modbus TCP. With `read`: Read values; `inputs`: Inputs, on or off |
+| `modbus read HOST registers NUMBER` | user, privileged | hosts, servers | Read or write a PLC with Modbus TCP. With `read`: Read values; `registers`: Holding registers, numbers. |
+| `modbus read HOST registers NUMBER COUNT` | user, privileged | hosts, servers | Read or write a PLC with Modbus TCP. With `read`: Read values; `registers`: Holding registers, numbers |
+| `modbus write HOST coil NUMBER on` | user, privileged | hosts, servers | Read or write a PLC with Modbus TCP. With `write`: Write a value; `coil`: An output; `on`: Switch it on. |
+| `modbus write HOST coil NUMBER off` | user, privileged | hosts, servers | Read or write a PLC with Modbus TCP. With `write`: Write a value; `coil`: An output; `off`: Switch it off. |
+| `modbus write HOST register NUMBER VALUES` | user, privileged | hosts, servers | Read or write a PLC with Modbus TCP. With `write`: Write a value; `register`: Holding registers. |
+
 ## Examples
 
 ### Look at a router: addresses, routes, neighbours, `| json`
@@ -2001,14 +2110,15 @@ Reply from 10.1.0.53: time 4 ms
 Reply from 10.1.0.53: time 4 ms
 ping 10.1.0.53: 5 sent, 5 answered (100% success)
 R1#show arp
-Address    MAC                Interface
-10.1.0.53  02:00:00:00:00:04  eth1
+Address    MAC                Interface  Age (min)
+10.1.0.53  02:00:00:00:00:04  eth1       0
 R1#show arp | json
 [
   {
     "ip": "10.1.0.53",
     "mac": "02:00:00:00:00:04",
-    "interface": "eth1"
+    "interface": "eth1",
+    "age": 1.012
   }
 ]
 R1#traceroute 10.1.0.53

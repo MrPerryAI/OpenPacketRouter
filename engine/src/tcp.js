@@ -3,6 +3,8 @@
 //   - three-way handshake SYN → SYN+ACK → ACK; the client's ACK goes out at once, before any data;
 //   - SYN retransmission with a 1 s initial timeout that doubles (1, 3, 7 s after the first SYN). Linux 6.7+
 //     defaults to four linear 1 s retries first (tcp_syn_linear_timeouts); validation pins that to 0;
+//   - an unanswered SYN+ACK is sent again after 1, 2, 4, 8 and 16 s (tcp_synack_retries = 5); 32 s after the last, the half-open
+//     connection is forgotten. A client that gets the SYN+ACK again acknowledges it again, and any later ACK completes the handshake;
 //   - a segment to a closed port is answered with RST+ACK; the client sees "connection refused";
 //   - every data segment and every FIN is acknowledged at once (Linux "quick ack" mode, which covers the
 //     first segments of a connection); no delayed ACKs, no window or congestion modeling yet;
@@ -47,6 +49,7 @@ function ackData(conn) {
 }
 
 export const MSS = 1448, RTO = 0.2, MAX_WRITE = 10 * MSS;
+const SYNACK_RETRIES = 5;
 /** The "slow" service reads nothing for SLOW_DELAY seconds after the connection opens (its receive buffer holds SLOW_BUF bytes), then everything at once. */
 export const SLOW_BUF = 4344, SLOW_WND = 2896, SLOW_DELAY = 1, DELAYED_ACK = 0.04, DUPACK_LIMIT = 0.5;
 /** The window a receiver with a limited buffer advertises: free space in whole segments (Linux's receiver silly-window avoidance). */
@@ -125,7 +128,7 @@ function onAck(conn, ack, win, pure) {
     }
   } else if (ack > (conn.una ?? ack)) conn.dup = 0;
   if (win !== undefined) { conn.pwnd = win; conn.maxw = Math.max(conn.maxw || 0, win); if (win > 0) conn.persistRto = RTO; }
-  if (conn.una !== undefined && ack > conn.una) conn.una = ack;
+  if (conn.una !== undefined && ack > conn.una) { conn.una = ack; conn.node.confirmNeighbor?.(conn.raddr); }   // new data acknowledged: the next hop works
   if (conn.unacked && conn.unacked.length) {
     const n = conn.unacked.length; conn.unacked = conn.unacked.filter(u => u.end > ack);
     if (conn.unacked.length !== n) {
@@ -157,7 +160,7 @@ export function tcpInput(node, p) {
   if (t.flags === "S" && app) {                                      // an in-engine application (BGP): it decides whether to accept
     const c = newConn(node, p.dst, t.dport, p.src, t.sport, "SYN_RCVD");
     c.rcv = t.seq + 1;
-    if (app(c)) { node.log("tcp", `SYN to port ${t.dport}: answering SYN+ACK`); return seg(c, "SA"); }
+    if (app(c)) { node.log("tcp", `SYN to port ${t.dport}: answering SYN+ACK`); return answerSyn(c); }
     drop(c);
   }
   const request = node.net.managementRequests?.get(key(t.sport, p.dst, t.dport));
@@ -169,13 +172,25 @@ export function tcpInput(node, p) {
     c.rcv = t.seq + 1; c.server = listener; if (listener === "slow") { c.rcap = SLOW_BUF; c.rbuf = 0; }
     if (line && request) c.onEvent = managementServer(c, request, line);
     node.log("tcp", `SYN to port ${t.dport} (${listener}): answering SYN+ACK`);
-    return seg(c, "SA");
+    return answerSyn(c);
   }
   if (t.flags.includes("R")) return;                                  // never answer a reset
   if (t.flags === "S") { node.log("tcp", `nothing listens on TCP ${t.dport}: RST+ACK`);
     return node.sendIp({src: p.dst, dst: p.src, ttl: 64, proto: "tcp", tcp: {sport: t.dport, dport: t.sport, flags: "RA", seq: 0, ack: t.seq + 1, len: 0}}); }
   node.log("tcp", `segment for no connection: RST`);
   node.sendIp({src: p.dst, dst: p.src, ttl: 64, proto: "tcp", tcp: {sport: t.dport, dport: t.sport, flags: "R", seq: t.ack, ack: 0, len: 0}});
+}
+
+/** Send the SYN+ACK and keep the half-open connection only as long as Linux does (SYNACK_RETRIES, doubling from 1 s). */
+function answerSyn(conn, rto = 1, sent = 0) {
+  if (!sent) seg(conn, "SA");
+  conn.node.net._after(rto, () => {
+    if (conn.dead || conn.state !== "SYN_RCVD") return;
+    if (sent < SYNACK_RETRIES) { seg(conn, "SA"); return answerSyn(conn, rto * 2, sent + 1); }
+    conn.node.log("tcp", `no answer to SYN+ACK from ${conn.raddr}:${conn.rport}: connection forgotten`);
+    drop(conn);
+    conn.onEvent?.("expired");   // for an application that was told of the SYN (BGP)
+  }, true);
 }
 
 /** An ICMP "destination unreachable" about one of our segments: a connection still in SYN_SENT fails at once, like
@@ -257,9 +272,13 @@ function onSegment(conn, t) {
       return;
     case "SYN_RCVD":
       if (f === "S") return seg(conn, "SA");
-      if (f === "A") { conn.snd += 1; setState(conn, "ESTABLISHED"); if (conn.server === "slow") slowReader(conn); if (conn.onEvent) conn.onEvent("connected"); }
+      if (f.includes("A") && !f.includes("S")) {   // any ACK completes the handshake, also one that carries data or a FIN
+        conn.snd += 1; setState(conn, "ESTABLISHED"); if (conn.server === "slow") slowReader(conn); if (conn.onEvent) conn.onEvent("connected");
+        if ((t.len > 0 || f.includes("F")) && !conn.dead) onSegment(conn, t);
+      }
       return;
     case "ESTABLISHED": case "FIN_WAIT_1": case "FIN_WAIT_2": {
+      if (f === "SA") return seg(conn, "A");   // our ACK of the handshake was lost: say it again
       if (f.includes("A") && t.ack !== undefined) onAck(conn, t.ack, t.win, t.len === 0 && f === "A");
       if (f === "A" && conn.state === "FIN_WAIT_1" && conn.finSent && !conn.unacked.length) { setState(conn, "FIN_WAIT_2"); return; }
       if (t.len === 0 && f === "A" && t.seq < conn.rcv) {                        // a window probe: answer with the current window

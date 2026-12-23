@@ -9,7 +9,8 @@
 // guessing: a device's kind changed, a device renamed while cables changed, devices reordered.
 // `Network.reload` (network.js) is the same swap for a device restarting from its startup configuration, with carrier loss around it.
 
-import {storedMacs, expandMacs} from "./macs.js";
+import {applyModems} from "./wan.js";
+import {reservedMacs, expandMacs} from "./macs.js";
 import {withFactoryDefaults, attachManagement} from "./management.js";
 import {setDeviceClock} from "./device-clock.js";
 import {startDhcpClients} from "./dhcp.js";
@@ -18,6 +19,7 @@ import {switchedOff} from "./poe.js";
 import {inSubnet, parseCidr} from "./addr.js";
 import {isTunnelName} from "./gre.js";
 import {syncBalancer} from "./webservices.js";
+import {syncBroker} from "./mqtt.js";
 import {pruneHostFirewallHits} from "./hostwall.js";
 import {reshape, retune} from "./liveshape.js";
 import {configTraps, startNetmgmtApps} from "./netmgmt.js";
@@ -59,7 +61,7 @@ const protocols = ["ospf", "ospf6", "rip", "ripng", "bgp", "eigrp", "lldp", "cdp
 const independent = new Set([
   ...protocols, "lldpPorts", "services", "routes", "gw", "routes6", "gw6", "acl", "acl6", "nat", "firewall", "nameServer",
   "errdisable", "stormControl", "portSecurity", "dhcpSnooping", "blocked", "agingTime", "forwardLldp",
-  "ipRouting", "vlans", "vlanDb", "vlanNames", "vlanIds", "stp", "poe", "powerOff", "bootMonitor", "configRegister", "configOld", "vlanDatDeleted", "powerAdapter", "monitor", "ospfInterfaces", "dot1x", "supplicant", "tunnels", "crypto",
+  "ipRouting", "arpTimeout", "vlans", "vlanDb", "vlanNames", "vlanIds", "stp", "poe", "powerOff", "bootMonitor", "configRegister", "configOld", "vlanDatDeleted", "powerAdapter", "monitor", "ospfInterfaces", "dot1x", "supplicant", "tunnels", "crypto",
 ]);
 
 // A switch takes changes to its VLAN interfaces and routed ports in place too: it keeps its MAC table, spanning tree and protocols.
@@ -108,6 +110,7 @@ function patchSettings(device, plan, was, now) {
     ip.services = target.services;
     pruneHostFirewallHits(ip);
     syncBalancer(ip);
+    syncBroker(ip);
     ip._dhcpd = ip._dhcpRelay = null;   // built from the old settings; leases and bindings are kept on the device
     if (device.net.started) startNetmgmtApps(ip);
   }
@@ -124,6 +127,7 @@ function patchSettings(device, plan, was, now) {
     live.acl = next.acl;
   }
   if (changed("acl")) attachManagement(ip, now.management, now.acl);
+  if (changed("arpTimeout")) ip.arpTimeout = now.arpTimeout || {};
   if (changed("nameServer")) ip.nameServer = target.nameServer;
   if (changed("ipRouting") && !sw) ip.forwarding = target.forwarding;
   if (device.ipsec && changed("crypto")) device.ipsec.reconfigure(plan.ipsec.cfg);
@@ -387,7 +391,7 @@ function keepMacs(device, node) {
 
 export function applySpec(net, spec, {cut = new Set()} = {}) {
   spec = withFactoryDefaults(spec);
-  net.reserved = storedMacs(spec.nodes);
+  net.reserved = reservedMacs(spec);
   if (!net.spec) return {ok: false, reason: "the devices or cables changed"};
   const shape = reshape(net, spec, {cut});
   if (!shape.ok) return shape;
@@ -415,7 +419,10 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
     const [a, b, ...rest] = before.links[j], now = spec.links[j];
     if (rn(a) !== now[0] || rn(b) !== now[1]) return {ok: false, reason: "a cable was moved"};
     const mapped = rest.map(x => x && x.dce ? {...x, dce: rn(x.dce)} : x);
-    if (!same([rn(a), rn(b), ...mapped], now)) retuned.push(j);
+    // a PPP serial line also depends on what each router is called and on its accounts (cable.js pppProblem)
+    const accounts = ref => { const [d, port] = ref.split(":"), k = before.nodes.findIndex(n => n.name === d), was = before.nodes[k], is = spec.nodes[k];
+      return is?.encapsulation?.[port] === "ppp" && (was.hostname !== is.hostname || was.name !== is.name || !same(was.management?.users ?? null, is.management?.users ?? null)); };
+    if (!same([rn(a), rn(b), ...mapped], now) || accounts(a) || accounts(b)) retuned.push(j);
   }
   // A device without power takes its new settings without running: nothing it would send leaves it. One that just lost
   // power goes down as it is first, so its neighbours see the carrier drop and nothing else.
@@ -466,7 +473,10 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
   for (const j of retuned) retune(net, net.links[j], template.links[j]);
   net.spec = spec;
   if (template) net.consoles = template.consoles;
+  if ((template || shape.shaped) && spec.nodes.some(n => n.kind === "modem")) applyModems(net, spec);   // a modem's speed and delay sit on its ports and its line (wan.js)
   net.syncAdmin(cut, true);
+  // a dialer has no cable: PPPoE hears of its shutdown here
+  if (net.started) for (const name of patched) { const device = net.nodes.get(name) || net.aliases?.get(name); if (device?.pppoe) net._forDevice(device, () => device.pppoe.adminSync()); }
   // a subinterface has no cable to tell its protocols that it went down or came back
   for (const [device, x] of subs) { const ip = device.l3 || device; if (net.started && net.nodes.get(device.name) === device) net._forDevice(device, () => ip.linkChange(x, ip.linkUp(ip.ifaces[x]))); }
   for (const name of patched) net.node(renames.get(name) ?? name).syncSvis?.();
@@ -521,6 +531,7 @@ export function swap(net, template, name, spec, {fresh = false} = {}) {
     next.l3mac = old.l3mac || net._mac();
     for (const iface of Object.values(next.l3.ifaces)) iface.mac = iface.routedOf ? (old.l3?.ifaces[iface.name]?.mac || net._mac()) : next.l3mac;   // a routed port keeps its own MAC
   }
+  next.thing?.keep(old.thing, fresh);   // what a lamp, lock or PLC is doing
   if (fresh) Object.assign(next, {off: true, unpowered: true});
   else carry(old, next, net.spec.nodes[index]);
 
@@ -561,7 +572,7 @@ function carry(old, next, oldConfig) {
     if (!from?.arp || !to?.arp) return;
     for (const [ip, e] of from.arp) {
       const a = from.ifaces[e.iface], b = to.ifaces[e.iface];
-      if (a && b && a.ip === b.ip && a.prefix === b.prefix) to.arp.set(ip, e);
+      if (a && b && a.ip === b.ip && a.prefix === b.prefix) { const {checking, ...kept} = e; to.arp.set(ip, kept); }   // (a check in progress was the old device's timer)
     }
   };
   keepArp(old, next); keepArp(old.l3, next.l3);
@@ -583,13 +594,14 @@ function carry(old, next, oldConfig) {
   if ((old.l3 || old).acl && (next.l3 || next).acl) (next.l3 || next).acl.carryCounters((old.l3 || old).acl);
   for (const key of ["nat", "firewall"]) preserveFlows(old, next, key);
   preserveFiles(old, next);
+  if (old.broker && next.broker) Object.assign(next.broker, {retained: old.broker.retained, last: old.broker.last});   // the broker's messages outlive a settings change
   for (const [before, after] of [[old, next], [old.l3, next.l3]]) {
     if (!before || !after) continue;
     if (before.management?.clock === after.management?.clock) after.clockOffset = before.clockOffset;
     else setDeviceClock(after, after.management?.clock);
   }
   for (const key of ["ntpLog", "syslogLog", "dhcpLeases", "dhcpConflicts", "webLog", "monitorData", "flowData", "trafficSent"]) if (old[key]) next[key] = old[key];
-  if (old.v6?.cache && next.v6?.cache) for (const [ip, e] of old.v6.cache) if (next.ifaces[e.iface]) next.v6.cache.set(ip, e);
+  if (old.v6?.cache && next.v6?.cache) for (const [key, e] of old.v6.cache) if (next.ifaces[e.iface]) { const {checking, ...kept} = e; next.v6.cache.set(key, kept); }
   if (old.table && next.table) {   // a switch: the MAC table, for the ports it still has
     for (const [k, port] of old.table) if ((next.ifaces[port] || next.channels?.has(port)) && next.vlanActive(+k.split("|")[0])) { next.table.set(k, port); next.seen.set(k, old.seen.get(k)); }
     preserveSecurePorts(old, next);
