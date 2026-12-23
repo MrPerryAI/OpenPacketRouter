@@ -115,8 +115,9 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap:
 .side h2 { font-size: 14px; font-weight: 600; color: var(--opr-ink); margin: 0 0 6px; }
 .actions, .event-rows { margin: 0; padding: 0; list-style: none; }
 .actions li, .event-rows li { border-bottom: 1px solid var(--opr-line); }
-/* up to 1500 lines in a short box: the browser skips the ones out of view (the height is a first guess, then each line's own) */
-.event-rows li { content-visibility: auto; contain-intrinsic-block-size: auto 34px; }
+/* up to 1500 lines in a short box: the browser skips the ones out of view (the height is a first guess, then each line's own).
+   Not the newest ones: following them scrolls to where they are, which a guess gets wrong. */
+.event-rows li:not(:nth-last-child(-n+30)) { content-visibility: auto; contain-intrinsic-block-size: auto 34px; }
 .actions small { color: #475467; display: block; }
 .action-jump { display: grid; grid-template-columns: 3ch minmax(0, 1fr); gap: 8px; width: 100%; padding: 6px 4px; text-align: start; overflow-wrap: anywhere; }
 .action-number { font-variant-numeric: tabular-nums; font-weight: 600; }

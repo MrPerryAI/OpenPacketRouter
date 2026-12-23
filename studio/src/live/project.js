@@ -193,6 +193,9 @@ export class Live {
     touched.clear(); touched.add(sender.name); if (net.timerOwner) touched.add(net.timerOwner.name);   // they may change again after this frame
     return this.tables = shareTables(this.tables, snapshotDevices(net, again));
   }
+  /** Run something that may change a device without the clock (a console command, a click in a device's window): the next frame reads
+   *  every table anew, also when it leaves at this same instant. */
+  outside(fn) { try { return fn(); } finally { this.tablesTime = null; } }
   _trim(k) {
     this.steps.splice(0, k); this.dropped += k;
     this.steps.forEach((s, j) => { s.i = j; });
