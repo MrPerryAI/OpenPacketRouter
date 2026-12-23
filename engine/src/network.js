@@ -300,7 +300,9 @@ export class Switch extends Device {
   /** The MAC address table: [{vlan, mac, port, age}] with age in seconds since the entry was last refreshed
    *  (entries past their aging time stay listed, marked `stale`, until the collector removes them, as `bridge fdb show` does). */
   macTable() {
-    return [...this.table].map(([k, port]) => { const [vid, mac] = k.split("|"); return {vlan: +vid, mac, port, age: Math.round((this.net.time - this.seen.get(k)) * 1000) / 1000, stale: this.net.time - this.seen.get(k) >= this.holdTime()}; });
+    const out = [], now = this.net.time, hold = this.holdTime();
+    for (const [k, port] of this.table) { const at = k.indexOf("|"), idle = now - this.seen.get(k); out.push({vlan: +k.slice(0, at), mac: k.slice(at + 1), port, age: Math.round(idle * 1000) / 1000, stale: idle >= hold}); }
+    return out;
   }
   /** Send `f` out port p in VLAN vid, tagged or untagged as the port is configured. False if p isn't in vid. */
   _emit(p, f, vid) {
@@ -1068,10 +1070,16 @@ export class Network {
       try { this._forDevice(peer.node, () => peer.node.receive(peer.name, frame)); } finally { this.repeating = before; }
     });
   }
-  /** daemon events (protocol timers) don't keep run() going when nothing else is pending. */
+  /** `touched`, when a front end sets it to a Set, collects the names of the devices whose code has run (undefined: code of no one device).
+   *  daemon events (protocol timers) don't keep run() going when nothing else is pending. */
   _forDevice(node, fn) {
     const previous = this.timerOwner; this.timerOwner = node;
-    try { return fn(); } finally { this.timerOwner = previous; }
+    this.touched?.add(node?.name);
+    try { return fn(); } finally {   // and again after: a handler may change its own tables after the last frame it sent
+      this.timerOwner = previous;
+      this.touched?.add(node?.name);
+      if (previous) this.touched?.add(previous.name);
+    }
   }
   _after(dt, fn, daemon = false) {
     if (!daemon) this.live++;

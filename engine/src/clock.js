@@ -53,7 +53,7 @@ export class Clock {
         const next = net.nextEventTime();
         if (next === null || next > target) break;
         net.stepEvent();
-        if (n >= this.maxEvents || ((n & 31) === 31 && this.now() - t > this.budgetMs)) { this.lagging = true; break; }
+        if (n >= this.maxEvents || this.now() - t > this.budgetMs) { this.lagging = true; break; }
       }
       if (!this.lagging && net.time < target) net.time = target;
     }
