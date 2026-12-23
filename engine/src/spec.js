@@ -9,6 +9,8 @@
 // an agent editing a spec can fix them all in one pass. Keys a later engine feature adds (VLANs, link
 // capacity, DHCP …) are reported as warnings, not errors, until they are registered here.
 
+import {checkTelephony} from "./telephony.js";
+import {phoneAction} from "./phonecall.js";
 import {dot1xProblems} from "./dot1x-config.js";
 import {DHCP6_TYPE} from "./dhcp6.js";
 import {effectiveSeqs} from "./acl.js";
@@ -41,7 +43,7 @@ const KINDS = ["switch", "router", "host", "server", "hub"];
 const NODE_KEYS = {
   common: ["name", "hostname", "kind", "about", "model", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
   switch: ["flash", "services", "ipRouting", "acl", "acl6", "ifaces6", "linkLocal6", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe", "dot1x"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
-  router: ["flash", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "ra", "dhcp6", "dad", "routes", "gw", "services", "ospf", "ospfInterfaces", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "acl", "acl6", "nat", "firewall", "lldp", "cdp", "vrrp", "hsrp"],      // firewall: engine/src/firewall.js, ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
+  router: ["flash", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "ra", "dhcp6", "dad", "routes", "gw", "services", "ospf", "ospfInterfaces", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "acl", "acl6", "nat", "firewall", "lldp", "cdp", "vrrp", "hsrp", "telephony"],      // firewall: engine/src/firewall.js, ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
 
   host: ["powerAdapter", "nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "slaac", "dhcp6", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
   hub: [],   // a hub or repeater takes no settings (engine/src/network.js Hub, duplex.js)
@@ -1112,6 +1114,7 @@ export function validateSpec(spec) {
     if (n.cdp !== undefined) checkCdp(n, p, err);
     if (n.vrrp !== undefined) checkVrrp(n, p, err);
     if (n.hsrp !== undefined) checkHsrp(n, p, err);
+    if (n.telephony !== undefined) checkTelephony(n, p, err);
     if (n.acl !== undefined) checkAcl(n, p, err);
     if (n.acl6 !== undefined) checkAcl(n, p, err, "acl6");
     if (n.nat !== undefined) checkNat(n, p, err);
@@ -1170,7 +1173,7 @@ export function validateSpec(spec) {
             if (ipToInt(q.range[0]) > ipToInt(q.range[1])) err(`${qp}.range`, `node "${n.name}": the first address of a DHCP range must not come after the last`);
             if (q.mask !== undefined && !(isIp(q.mask) && /^1*0*$/.test(ipToInt(q.mask).toString(2).padStart(32, "0")))) err(`${qp}.mask`, `node "${n.name}": mask must be a contiguous netmask like 255.255.255.0`);
             if (q.lease !== undefined && !(Number.isInteger(q.lease) && q.lease >= 1 && q.lease <= 4294967295)) err(`${qp}.lease`, `node "${n.name}": lease is a whole number of seconds, 1 or more`);
-            for (const f of ["router", "dns"]) if (q[f] !== undefined && !isIp(q[f])) err(`${qp}.${f}`, `node "${n.name}": ${f} must be an IPv4 address`);
+            for (const f of ["router", "dns", "option150"]) if (q[f] !== undefined && !isIp(q[f])) err(`${qp}.${f}`, `node "${n.name}": ${f} must be an IPv4 address`);
             if (q.name !== undefined) {
               if (typeof q.name !== "string" || !/^[A-Za-z0-9][\w.-]*$/.test(q.name)) err(`${qp}.name`, `node "${n.name}": a pool name is letters, digits, "-", "_" or "."`);
               else if (names.has(q.name)) err(`${qp}.name`, `node "${n.name}": two DHCP pools are named "${q.name}"`);
@@ -1340,6 +1343,7 @@ export const ACTIONS = {
 // carrier); read a router's RIP table.
 ACTIONS.management = {required: ["src", "dst", "protocol", "stage"], run: managementAction};
 ACTIONS.aaa = {required: ["src", "kind"], run: aaaAction};
+ACTIONS.phone = {required: ["src", "op"], run: phoneAction};
 ACTIONS.reload = {required: ["src"], run: (net, a) => net.reload(a.src, a.current ? captureStartup(net.spec, a.src) : undefined, validateSpec)};
 ACTIONS.link = {required: ["end", "up"], run: (net, a) => { net.setLink(a.end, !!a.up); return {end: a.end, up: !!a.up}; }};
 // A node's LLDP neighbor table: {t, neighbors: [{iface, chassisId, portId, portDescr, sysName, sysDescr, caps, ttl}]}

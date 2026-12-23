@@ -4,6 +4,7 @@
 //   cdp timer N (5-254, default 60), cdp holdtime N (10-255, default 180)
 //   show cdp, show cdp neighbors [detail], show cdp interface [IF], show cdp traffic, clear cdp table, clear cdp counters
 import * as M from "./model.js";
+import {dottedMac} from "./telephony.js";
 import {models} from "./engine-modules.js";
 
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
@@ -33,6 +34,17 @@ const table = (head, rows) => {
   return [head.map((h, i) => pad(h, w[i])).join("").trimEnd(), ...rows.map(r => r.map((c, i) => pad(c, w[i])).join("").trimEnd())].join("\n");
 };
 
+/** The call state of a phone in one or two lines: what it is doing, and how the last call sounded. */
+export function phoneSummary(p) {
+  const c = p.call, l = p.lastCall, out = [];
+  out.push(!c ? "No call" : c.state === "calling" ? `Calling ${c.number}` : c.state === "ringing" ? `Ringing: call from ${c.number}` : `Connected to ${c.number}, ${c.seconds} s, ${c.received} voice packets received`);
+  if (l) {
+    out.push(`Last call: ${l.number}, ${l.reason} after ${l.seconds} s`);
+    if (l.expected !== undefined) out.push(`  Voice received ${l.received} of ${l.expected} packets, loss ${l.lossPercent} %, delay ${l.delayMs === null ? "-" : `${l.delayMs} ms`}, jitter ${l.jitterMs === null ? "-" : `${l.jitterMs} ms`}${l.silentSeconds ? `, silent for the last ${l.silentSeconds} s` : ""}`);
+  }
+  return out.join("\n");
+}
+
 export const CDP_SHOWS = {
   "show.cdp": ctx => {
     const c = running(ctx), live = ctx.state().cdp;
@@ -57,11 +69,12 @@ export const CDP_SHOWS = {
   "show.phone": ctx => {
     const p = ctx.state().phone;
     if (!p) return {json: null, text: "This device is not an IP phone"};
-    const lines = ["IP phone (teaching model: registers no calls; models the network side only)", `  State: ${p.state}`,
+    const lines = ["IP phone (teaching model)", `  State: ${p.state}`, `  MAC address: ${dottedMac(p.mac)}`, ...(p.callManager ? [`  Call manager: ${p.callManager}`, `  ${p.registration}`] : [`  Calls: not available. ${p.registration}`]),
       `  Voice VLAN: ${p.voiceVlan === null ? "none learned (untagged)" : `${p.voiceVlan} (learned from CDP, frames tagged)`}`,
       `  IPv4 address: ${p.ip ? `${p.ip}/${p.prefix} (DHCP)` : "none yet"}`,
       `  Switch: ${p.switch ? `${p.switch}, port ${p.switchPort}` : "not heard (no CDP)"}`,
       `  Ports: ${short(p.uplink)} to the switch, ${short(p.pcPort)} to the PC (passes the PC's traffic through untagged)`];
+    if (p.registered || p.call || p.lastCall) lines.push(phoneSummary(p));
     return {json: p, text: lines.join("\n")};
   },
   "show.cdp-interface": (ctx, [port]) => {

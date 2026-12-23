@@ -15,6 +15,7 @@ import {l2secGlobalLines, l2secIfaceLines} from "./l2sec.js";
 import {firewallLines} from "./firewall.js";
 import {poeLines, adapterLines} from "./poe.js";
 import {dot1xIfaceLines, dot1xLines} from "./dot1x.js";
+import {telephonyLines} from "./telephony.js";
 
 const STP_GLOBAL = [["bridge-priority", "priority"], ["hello-time", "hello-time"], ["max-age", "max-age"],
   ["forwarding-delay", "forward-time"], ["openpacketrouter:bridge-address", "bridge-address"]];
@@ -276,8 +277,10 @@ export function configLines(model, {kind, ports}) {
     if (p["default-router"]) out.push(` default-router ${p["default-router"]}`);
     if (p["dns-server"]) out.push(` dns-server ${p["dns-server"]}`);
     if (p.lease !== undefined) out.push(` lease ${p.lease}`);
+    if (p.option150) out.push(` option 150 ip ${p.option150}`);
     out.push("!");
   }
+  out.push(...telephonyLines(model));
   if (s.ripng) {
     out.push("router ripng");
     for (const n of s.ripng.networks) out.push(` network ${n}`);

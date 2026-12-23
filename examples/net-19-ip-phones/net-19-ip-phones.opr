@@ -1,0 +1,239 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Set up IP phones and make a call",
+    "about": "Give two IP phones a voice VLAN and addresses, make a router their call manager, then call from one to the other and read the capture.",
+    "nodes": [
+      {
+        "name": "R1",
+        "kind": "router",
+        "model": "R2"
+      },
+      {
+        "name": "SW1",
+        "kind": "switch",
+        "model": "S24-PoE"
+      },
+      {
+        "name": "PH1",
+        "kind": "host",
+        "model": "IP-PHONE",
+        "powerAdapter": false
+      },
+      {
+        "name": "PH2",
+        "kind": "host",
+        "model": "IP-PHONE",
+        "powerAdapter": false
+      },
+      {
+        "name": "PC1",
+        "kind": "host",
+        "model": "PC"
+      }
+    ],
+    "links": [
+      [
+        "R1:GigabitEthernet0/0",
+        "SW1:FastEthernet0/24"
+      ],
+      [
+        "PH1:FastEthernet0",
+        "SW1:FastEthernet0/1"
+      ],
+      [
+        "PH2:FastEthernet0",
+        "SW1:FastEthernet0/2"
+      ],
+      [
+        "PC1:FastEthernet0",
+        "PH1:FastEthernet1"
+      ]
+    ],
+    "checks": [
+      {
+        "type": "vlan",
+        "task": 1,
+        "text": "SW1 has VLAN 10 named DATA",
+        "device": "SW1",
+        "vlan": 10,
+        "name": "DATA",
+        "hint": "Create the VLAN and give it its name."
+      },
+      {
+        "type": "vlan",
+        "task": 1,
+        "text": "SW1 has VLAN 20 named VOICE",
+        "device": "SW1",
+        "vlan": 20,
+        "name": "VOICE",
+        "hint": "Create the VLAN and give it its name."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "The phone ports are access ports",
+        "device": "SW1",
+        "under": "interface fa0/1, fa0/2",
+        "line": "switchport mode access",
+        "hint": "Set the port mode."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "The phone ports are in VLAN 10 for computers",
+        "device": "SW1",
+        "under": "interface fa0/1, fa0/2",
+        "line": "switchport access vlan 10",
+        "hint": "Set the access VLAN."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "The phone ports carry voice VLAN 20",
+        "device": "SW1",
+        "under": "interface fa0/1, fa0/2",
+        "line": "switchport voice vlan 20",
+        "hint": "Set the voice VLAN."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "SW1 Fa0/24 is set as a trunk",
+        "device": "SW1",
+        "under": "interface fa0/24",
+        "line": "switchport mode trunk",
+        "hint": "The router needs both VLANs."
+      },
+      {
+        "type": "address",
+        "task": 2,
+        "text": "PC1 has an address from DHCP",
+        "device": "PC1",
+        "dhcp": true,
+        "hint": "Check the DATA pool and Gi0/0.10."
+      },
+      {
+        "type": "address",
+        "task": 2,
+        "text": "PH1 has an address from DHCP",
+        "device": "PH1",
+        "dhcp": true,
+        "hint": "Check the voice VLAN, Gi0/0.20 and the VOICE pool."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "The DATA pool gives out its gateway",
+        "device": "R1",
+        "under": "ip dhcp pool DATA",
+        "line": "default-router 10.19.10.1",
+        "hint": "Set the default router."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "The VOICE pool gives out its gateway",
+        "device": "R1",
+        "under": "ip dhcp pool VOICE",
+        "line": "default-router 10.19.20.1",
+        "hint": "Set the default router."
+      },
+      {
+        "type": "config",
+        "task": 2,
+        "text": "The VOICE pool gives out option 150",
+        "device": "R1",
+        "under": "ip dhcp pool VOICE",
+        "line": "option 150 ip 10.19.20.1",
+        "hint": "Phones need to be told where the call manager is."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "The call manager allows two phones",
+        "device": "R1",
+        "under": "telephony-service",
+        "line": "max-ephones 2",
+        "hint": "Set the number of phones."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "The call manager allows two numbers",
+        "device": "R1",
+        "under": "telephony-service",
+        "line": "max-dn 2",
+        "hint": "Set the number of ephone-dns."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "The call manager listens on 10.19.20.1",
+        "device": "R1",
+        "under": "telephony-service",
+        "line": "ip source-address 10.19.20.1",
+        "hint": "Set the source address."
+      },
+      {
+        "type": "config",
+        "task": 4,
+        "text": "ephone 1 is tied to ephone-dn 1",
+        "device": "R1",
+        "under": "ephone 1",
+        "line": "button 1:1",
+        "hint": "Tie the button to the number."
+      },
+      {
+        "type": "config",
+        "task": 4,
+        "text": "ephone 2 is tied to ephone-dn 2",
+        "device": "R1",
+        "under": "ephone 2",
+        "line": "button 1:2",
+        "hint": "Tie the button to the number."
+      },
+      {
+        "type": "call",
+        "task": 5,
+        "text": "PH1 can call PH2",
+        "from": "PH1",
+        "to": "PH2",
+        "hint": "Both phones must show as registered with a number in `show ephone`."
+      },
+      {
+        "type": "call",
+        "task": 5,
+        "text": "PH2 can call PH1",
+        "from": "PH2",
+        "to": "PH1",
+        "hint": "Both phones must show as registered with a number in `show ephone`."
+      }
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "R1": {
+      "x": 120,
+      "y": 160
+    },
+    "SW1": {
+      "x": 340,
+      "y": 160
+    },
+    "PH1": {
+      "x": 560,
+      "y": 80
+    },
+    "PH2": {
+      "x": 560,
+      "y": 260
+    },
+    "PC1": {
+      "x": 760,
+      "y": 80
+    }
+  }
+}

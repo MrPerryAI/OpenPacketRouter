@@ -131,8 +131,10 @@ PH1> show phone
 You should see: The office phone learned voice VLAN 20 and has an address in it.
 
 ```text
-IP phone (teaching model: registers no calls; models the network side only)
+IP phone (teaching model)
   State: ready
+  MAC address: 0250.fefa.6a9c
+  Calls: not available. No call manager address: the DHCP server sent no option 150
   Voice VLAN: 20 (learned from CDP, frames tagged)
   IPv4 address: 10.6.20.10/24 (DHCP)
   Switch: Switch, port FastEthernet0/1
@@ -147,8 +149,10 @@ PH2> show phone
 You should see: The front desk phone is working too.
 
 ```text
-IP phone (teaching model: registers no calls; models the network side only)
+IP phone (teaching model)
   State: ready
+  MAC address: 0250.01fa.6f55
+  Calls: not available. No call manager address: the DHCP server sent no option 150
   Voice VLAN: 20 (learned from CDP, frames tagged)
   IPv4 address: 10.6.20.11/24 (DHCP)
   Switch: Switch, port FastEthernet0/6

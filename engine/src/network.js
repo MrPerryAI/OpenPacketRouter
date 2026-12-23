@@ -61,6 +61,7 @@ import {RADIUS_PORT, RADIUS_ACCT_PORT, radiusReply, radiusAccounting} from "./ra
 import {TACACS_PORT, tacacsListener} from "./tacacs.js";
 import {Wireless} from "./wireless.js";
 import {phoneClass, PHONE_MODEL} from "./phone.js";
+import {CallManager} from "./telephony.js";
 import {Power} from "./poe.js";
 import {Medium, isHalf, duplexOf} from "./duplex.js";
 
@@ -82,7 +83,7 @@ class Heap {
 const tcpName = t => ({S: "SYN", SA: "SYN+ACK", A: "ACK", PA: "PSH+ACK", FA: "FIN+ACK", R: "RST", RA: "RST+ACK"})[t.flags] || t.flags;
 /** The CDP settings of a spec node plus what its frames say about the device (cdp.js), or null when CDP is off. */
 const cdpOpts = n => { const c = cdpConfig(n, !!n.model); return c && {...c, hostname: n.hostname ?? n.name, platform: MODELS[n.model]?.title ?? `OpenPacketRouter ${n.kind}`}; };
-const describe = f => f.type === "eapol" ? describeEapol(f) : f.type === "lacpdu" ? "LACP control frame" : f.type === "hdlc" || f.type === "ppp" ? `${f.type.toUpperCase()} frame carrying ${describe({type: f.proto, ip: f.ip})}` : f.type === "ipv6" ? `IPv6 ${f.ip6.src} → ${f.ip6.dst} ${f.ip6.proto === "icmp6" ? `ICMPv6 type ${f.ip6.icmp.type}` : f.ip6.proto}` : f.type === "lldp" ? `LLDP from ${f.lldp.sysName} (${f.lldp.portDescr})` : f.type === "dtp" ? `DTP ${f.dtp.status} from ${f.src}` : f.type === "cdp" ? `CDP from ${f.cdp.deviceId} (${f.cdp.portId})` : f.type === "bpdu" ? (f.bpdu.tcn ? "STP TCN" : `STP BPDU root ${f.bpdu.root[1]} cost ${f.bpdu.cost}${f.bpdu.tc ? " [topology change]" : ""}${f.bpdu.tca ? " [TC ack]" : ""}`) : f.ip?.udp?.payload?.rip ? `RIP ${f.ip.udp.payload.rip.command} ${f.ip.src} → ${f.ip.dst}` : f.ip?.vrrp ? `VRRP vrid ${f.ip.vrrp.vrid} priority ${f.ip.vrrp.priority} ${f.ip.src}` : f.ip?.eigrp ? `EIGRP ${f.ip.eigrp.op} ${f.ip.src} → ${f.ip.dst}` : f.ip?.hsrp ? `HSRP v${f.ip.hsrp.version} ${f.ip.hsrp.op} ${f.ip.hsrp.state} group ${f.ip.hsrp.group} priority ${f.ip.hsrp.priority} ${f.ip.src}` : f.ip?.ospf ? `OSPF ${f.ip.ospf.type} ${f.ip.src} → ${f.ip.dst}` : f.type === "arp"
+const describe = f => f.type === "eapol" ? describeEapol(f) : f.ip?.tcp?.data?.sccp ? `Call signalling: ${f.ip.tcp.data.sccp.type} ${f.ip.src} → ${f.ip.dst}` : f.ip?.udp?.payload?.rtp ? `Voice (RTP) ${f.ip.src} → ${f.ip.dst}` : f.type === "lacpdu" ? "LACP control frame" : f.type === "hdlc" || f.type === "ppp" ? `${f.type.toUpperCase()} frame carrying ${describe({type: f.proto, ip: f.ip})}` : f.type === "ipv6" ? `IPv6 ${f.ip6.src} → ${f.ip6.dst} ${f.ip6.proto === "icmp6" ? `ICMPv6 type ${f.ip6.icmp.type}` : f.ip6.proto}` : f.type === "lldp" ? `LLDP from ${f.lldp.sysName} (${f.lldp.portDescr})` : f.type === "dtp" ? `DTP ${f.dtp.status} from ${f.src}` : f.type === "cdp" ? `CDP from ${f.cdp.deviceId} (${f.cdp.portId})` : f.type === "bpdu" ? (f.bpdu.tcn ? "STP TCN" : `STP BPDU root ${f.bpdu.root[1]} cost ${f.bpdu.cost}${f.bpdu.tc ? " [topology change]" : ""}${f.bpdu.tca ? " [TC ack]" : ""}`) : f.ip?.udp?.payload?.rip ? `RIP ${f.ip.udp.payload.rip.command} ${f.ip.src} → ${f.ip.dst}` : f.ip?.vrrp ? `VRRP vrid ${f.ip.vrrp.vrid} priority ${f.ip.vrrp.priority} ${f.ip.src}` : f.ip?.eigrp ? `EIGRP ${f.ip.eigrp.op} ${f.ip.src} → ${f.ip.dst}` : f.ip?.hsrp ? `HSRP v${f.ip.hsrp.version} ${f.ip.hsrp.op} ${f.ip.hsrp.state} group ${f.ip.hsrp.group} priority ${f.ip.hsrp.priority} ${f.ip.src}` : f.ip?.ospf ? `OSPF ${f.ip.ospf.type} ${f.ip.src} → ${f.ip.dst}` : f.type === "arp"
   ? (f.arp.op === "request" ? `ARP who-has ${f.arp.tpa} tell ${f.arp.spa}` : `ARP ${f.arp.spa} is-at ${f.arp.sha}`)
   : `IPv4 ${f.ip.src} → ${f.ip.dst} ttl ${f.ip.ttl} ${f.ip.proto === "icmp" ? icmpName(f.ip.icmp) : f.ip.proto === "tcp" ? `TCP ${f.ip.tcp.sport}→${f.ip.tcp.dport} ${tcpName(f.ip.tcp)}${f.ip.tcp.len ? ` ${f.ip.tcp.len}B` : ""}` : `UDP ${f.ip.udp.sport}→${f.ip.udp.dport}`}`;
 const icmpName = i => ({0: "echo reply", 8: "echo request", 11: "time exceeded", 3: {0: "net unreachable", 1: "host unreachable", 2: "protocol unreachable", 3: "port unreachable", 13: "administratively prohibited"}[i.code] || "unreachable"})[i.type] || `icmp ${i.type}`;
@@ -1057,6 +1058,7 @@ export class Network {
         ports: nodeModelPorts(n).map(x => ({name: x.name, media: mediaOf(n, x.name), bssBlock: n.model === "LAP" && x.media === "wireless"}))};
       const device = ({switch: () => net.addSwitch(n.name, opts), router: () => net.addRouter(n.name, opts), hub: () => net.addHub(n.name, opts), host: () => n.model === PHONE_MODEL ? net.addPhone(n.name, {...opts, hostname: n.hostname ?? n.name, cdp: n.cdp}) : net.addHost(n.name, opts), server: () => net.addServer(n.name, opts)})[n.kind]();
       attachManagement(device.l3 || device, n.management, n.acl);
+      if (n.telephony) device.telephony = new CallManager(device, n.telephony);   // telephony.js
       if (n.supplicant) device.supplicant = new Supplicant(device, n.supplicant);
     }
     const specNode = new Map(spec.nodes.map(n => [n.name, n]));

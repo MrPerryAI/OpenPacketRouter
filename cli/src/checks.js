@@ -28,6 +28,7 @@ const port = (key = "port", extra) => ({key, label: "Port or interface", type: "
 
 export const CHECK_KINDS = {
   ping: {label: "Ping", fields: [device("from", "From"), text("to", "To (address or name)"), reach]},
+  call: {label: "Phone call", fields: [device("from", "From phone"), device("to", "To phone")]},
   connect: {label: "Connection to a port", fields: [device("from", "From"), text("to", "To (address or name)"), number("port", "TCP port", 1, 65535), reach]},
   lookup: {label: "Name lookup", fields: [device("from", "From"), text("name", "Name"), text("address", "Expected address", {optional: true}), text("server", "Ask this DNS server", {optional: true})]},
   address: {label: "IP address", fields: [device(), port("port", {optional: true}), text("address", "Address, such as 10.0.0.1/24", {optional: true}), {key: "dhcp", label: "Must come from DHCP", type: "flag"}]},
@@ -87,6 +88,8 @@ export function checkProblem(check, spec) {
   for (const f of CHECK_KINDS[check.type].fields) if (f.type === "port" && !blank(check[f.key]) && !resolvePort(spec, check.device, check[f.key]))
     return `${check.device} has no port ${check[f.key]}.`;
   if (["ping", "connect", "lookup"].includes(check.type) && !hasIp(nodeOf(spec, check.from))) return `${check.from} has no IP interface to send from.`;
+  if (check.type === "call") for (const name of [check.from, check.to]) if (nodeOf(spec, name).model !== "IP-PHONE") return `${name} is not an IP phone.`;
+  if (check.type === "call" && check.from === check.to) return "A phone cannot call itself.";
   if (["vlan", "access", "trunk", "root"].includes(check.type) && n.kind !== "switch") return `${check.device} is not a switch.`;
   if (check.type === "trunk" && !blank(check.vlans) && !vlanList(check.vlans)) return "List the VLANs as numbers, such as 10,20.";
   if (check.type === "route" && !isPrefix(String(check.prefix))) return "Write the network with its prefix length, such as 10.2.0.0/24.";
@@ -209,6 +212,26 @@ const TESTS = {
     if (positive && !r.ok && /name server|unknown host/.test(r.error)) return `${k.from} could not look up ${t.to}.`;
     if (positive) return r.ok ? "" : `No reply from ${t.to}${because(r)}.`;
     return r.ok ? `${t.shown} replied.` : blockedBy(c, k, t, (o, dst) => pings(o.net, k.from, dst).ok, r);
+  },
+  call(c, k) {
+    const status = name => c.net.node(name).phoneStatus(), names = [k.from, k.to];
+    for (let i = 0; i < 8 && !names.every(n => status(n).registered); i++) c.net.settle(5);
+    for (const n of names) if (!status(n).registered) return `${n} is not registered with a call manager. ${status(n).registration}`;
+    const number = status(k.to).number;
+    if (!number) return `${k.to} has no line number.`;
+    const press = (src, op) => act(c.net, {do: "phone", src, op, ...(op === "call" ? {number} : {})});
+    const dialled = press(k.from, "call");
+    if (!dialled.ok) return `${k.from} could not call ${number}: ${dialled.error}.`;
+    c.net.settle(1);
+    if (status(k.to).call?.state !== "ringing") return `${k.to} did not ring when ${k.from} dialled ${number}.${status(k.from).lastCall ? ` ${k.from} heard: ${status(k.from).lastCall.reason}.` : ""}`;
+    press(k.to, "answer");
+    c.net.settle(3);
+    const connected = names.every(n => status(n).call?.state === "connected");
+    if (status(k.from).call) press(k.from, "hangup");
+    c.net.settle(2);
+    if (!connected) return `The call from ${k.from} to ${k.to} did not connect.`;
+    const deaf = names.find(n => !status(n).lastCall?.received);
+    return deaf ? `The call connected, but ${deaf} heard nothing.` : "";
   },
   connect(c, k) {
     const positive = k.reach !== false, number = +k.port;

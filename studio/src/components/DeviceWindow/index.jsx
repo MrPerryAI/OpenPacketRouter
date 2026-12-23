@@ -12,12 +12,14 @@ import HomeRouterPanel from "./HomeRouterPanel.jsx";
 import AccessPointPanel from "./AccessPointPanel.jsx";
 import {isHomeRouter} from "../../homeRouter.js";
 import FrontPanel from "./FrontPanel.jsx";
+import Phone from "./Phone.jsx";
 import {arrowKeys} from "../roving.js";
 import {portsOf, unpoweredNames} from "../../ports.js";
 import {PowerSupply} from "./Power.jsx";
 import {MODELS, nodeModelPorts, isLayer2} from "../../../../engine/src/models.js";
 import {portVlan, vlanLabel} from "../../vlanview.js";
 import {LINUX_BRIDGE} from "../../constants.js";
+import {dottedMac} from "../../../../cli/src/telephony.js";
 
 const icons = import.meta.glob("../../assets/icons/*.svg", {eager: true, import: "default"});
 function DeviceImage({n, home}) {
@@ -76,14 +78,15 @@ function PortDetails({n, row, power, counters}) {
     {row.linkedTo && <button onClick={() => toggleCut(row.linkIndex)} title={row.cut ? "Plug the cable back in" : row.admin && n.kind !== "switch" ? "Undo the shutdown on this cable" : "Unplug the cable (a physical fault, separate from shutdown)"}>{row.cut ? "Replug cable" : row.admin && n.kind !== "switch" ? "Bring up (undo shutdown)" : "Unplug cable"}</button>}
   </div>;
 }
-/** An IP phone's own state (engine/src/phone.js, teaching model): address, voice VLAN, what it hears. It registers no calls. */
+/** An IP phone's own state (engine/src/phone.js, teaching model): address, voice VLAN, what it hears. Calls are in the Phone tab. */
 function PhoneStatus({S, n}) {
   const p = (currentState(S) || {})[n.name]?.phone;
   return <div className="fp-details phone-status" data-phone>
     <h3>Phone</h3>
-    <p className="fp-hint">The phone learns its voice VLAN and IP address and passes PC traffic through. It cannot register or make calls.</p>
+    <p className="fp-hint">The phone learns its voice VLAN and IP address and passes PC traffic through. Make calls in the Phone tab.</p>
     <dl>
       <dt>State:</dt><dd>{p?.state ?? "not running"}</dd>
+      <dt>MAC address</dt><dd>{p?.mac ? <code>{dottedMac(p.mac)}</code> : "-"}</dd>
       <dt>IPv4 address</dt><dd>{p?.ip ? <code>{p.ip}/{p.prefix}</code> : "none yet"}</dd>
       <dt>Voice VLAN</dt><dd>{p ? (p.voiceVlan === null ? "none learned (untagged)" : `${p.voiceVlan}, learned from CDP (frames tagged)`) : "-"}</dd>
       <dt>Switch</dt><dd>{p?.switch ? `${p.switch}, port ${p.switchPort}` : "not heard (no CDP)"}</dd>
@@ -129,7 +132,7 @@ function startPos(slot, big) {
 }
 function DeviceWindow({S, n, w, depth, front}) {
   const home = isHomeRouter(S.spec, n.name);
-  const tabs = n.kind === "hub" ? ["Physical"] : n.model === "WLC" ? ["Physical", "Config", "Wireless", "CLI"] : n.model === "LAP" ? ["Physical", "Config", "Controller", "CLI"] : home ? ["Physical", "Setup", "CLI"] : n.model === "AP" || n.wlan ? ["Physical", "Wireless", "CLI"] : ["Physical", ...(n.kind === "host" ? [] : ["Config"]), ...(n.kind !== "switch" || (n.model && !isLayer2(n)) ? ["Services"] : []), "CLI", ...(n.kind === "switch" || n.kind === "router" ? [] : ["Desktop"])];
+  const tabs = n.kind === "hub" ? ["Physical"] : n.model === "IP-PHONE" ? ["Physical", "Phone", "Services", "CLI", "Desktop"] : n.model === "WLC" ? ["Physical", "Config", "Wireless", "CLI"] : n.model === "LAP" ? ["Physical", "Config", "Controller", "CLI"] : home ? ["Physical", "Setup", "CLI"] : n.model === "AP" || n.wlan ? ["Physical", "Wireless", "CLI"] : ["Physical", ...(n.kind === "host" ? [] : ["Config"]), ...(n.kind !== "switch" || (n.model && !isLayer2(n)) ? ["Services"] : []), "CLI", ...(n.kind === "switch" || n.kind === "router" ? [] : ["Desktop"])];
   const [tab, setTab] = useState(tabs.includes(w.tab) ? w.tab : "Physical"), box = useRef(null), drag = useRef(null);
   const opener = useRef(null), closeButton = useRef(null);
   useLayoutEffect(() => {
@@ -169,6 +172,7 @@ function DeviceWindow({S, n, w, depth, front}) {
       {tab==="Wireless" && (n.model === "WLC" ? <WlanController node={n}/> : <AccessPoint node={n}/>)}
       {tab==="Controller" && <LapController node={n}/>}
       {tab==="Setup" && <div><HomeRouterSetup node={n}/></div>}
+      {tab==="Phone" && <Phone n={n}/>}
       {tab==="Services" && <div><Services n={n}/></div>}
       {tab==="CLI" && <Terminal n={n} cli/>}
       {tabs.includes("Desktop") && <div hidden={tab!=="Desktop"}><Desktop n={n} S={S}/></div>}

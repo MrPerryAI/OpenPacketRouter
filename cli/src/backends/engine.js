@@ -89,7 +89,7 @@ function loadServices(m, n) {
     if (n.nameServer) out.nameServer = n.nameServer;
     if (sv.dhcp) {
       const pool = p => ({...(p.range ? {range: [...p.range]} : {}), ...(p.mask ? {netmask: p.mask} : {}),
-        ...(p.router ? {"default-router": p.router} : {}), ...(p.dns ? {"dns-server": p.dns} : {}), ...(p.lease !== undefined ? {lease: p.lease} : {})});
+        ...(p.router ? {"default-router": p.router} : {}), ...(p.dns ? {"dns-server": p.dns} : {}), ...(p.lease !== undefined ? {lease: p.lease} : {}), ...(p.option150 ? {option150: p.option150} : {})});
       const pools = {}, all = [sv.dhcp, ...(sv.dhcp.pools || [])];
       all.forEach((p, i) => {   // a pool without a name is POOL<position>; a given name that another pool's default would take makes that one POOL<position>-<n>
         let name = p.name ?? `POOL${i + 1}`; for (let k = 2; name in pools; k++) name = `${p.name ?? `POOL${i + 1}`}-${k}`;
@@ -102,6 +102,7 @@ function loadServices(m, n) {
     if (sv.http) out.http = {...sv.http};
     if (sv.ntp) out.ntp = sv.ntp;
     if (sv.syslog) out.syslog = true;
+    if (n.telephony) out.telephony = clone(n.telephony);
     if (n.lldp) out.lldp = {...n.lldp};
     if (n.vrrp) out.vrrp = n.vrrp.map(g => ({...g}));
     if (n.hsrp) { out.hsrp = n.hsrp.map(g => ({...g, ...(g.track ? {track: g.track.map(t => ({...t}))} : {})})); for (const g of n.hsrp) if (g.version === 2) (out.hsrpVersion ||= {})[g.iface] = 2; }
@@ -328,7 +329,7 @@ function saveServices(m, n, ifs) {
       // The spec keeps a pool's name only when it is not the default for its position (POOL1, POOL2 ...): `ip dhcp pool LAN-A` survives a rebuild.
       const complete = pools.filter(([, p]) => p.range);
       const conv = ([name, p], at) => ({...(name !== `POOL${at + 1}` ? {name} : {}), range: [...p.range], ...(p.netmask ? {mask: p.netmask} : {}), ...(p.lease !== undefined ? {lease: p.lease} : {}),
-          ...(p["default-router"] ? {router: p["default-router"]} : {}), ...(p["dns-server"] ? {dns: p["dns-server"]} : {})});
+          ...(p["default-router"] ? {router: p["default-router"]} : {}), ...(p["dns-server"] ? {dns: p["dns-server"]} : {}), ...(p.option150 ? {option150: p.option150} : {})});
       // A pool reaches the spec once it has a range (the mask is optional: the attached interface's, or /24 for a relayed network); until then it is pending.
       if (complete.length) {
         const [first, ...rest] = complete.map(conv);
@@ -343,6 +344,7 @@ function saveServices(m, n, ifs) {
     if (s.ntp) svc.ntp = s.ntp;
     for (const key of ["radius", "tacacs", "tftp", "ftp", "mail"]) if (s[key]) svc[key] = clone(s[key]);
     if (s.syslog) svc.syslog = true;
+    if (s.telephony) n.telephony = clone(s.telephony);
     if (s.lldp) n.lldp = {...s.lldp};
     if (s.hsrp?.some(g => g.ip)) n.hsrp = s.hsrp.filter(g => g.ip).map(g => { const {version: v, ...rest} = g; const ver = s.hsrpVersion?.[g.iface]; return {...rest, ...(ver === 2 ? {version: 2} : {}), ...(g.track ? {track: g.track.map(t => ({...t}))} : {})}; });
     if (s.vrrp?.some(g => g.ip)) n.vrrp = s.vrrp.filter(g => g.ip).map(g => ({...g}));
@@ -397,7 +399,7 @@ export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const old = out.nodes[i], name = M.hostname(m);
   const n = {name: device, kind: old.kind};
   if (name !== device) n.hostname = name;
-  for (const [k, v] of Object.entries(old)) if (!["name", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter"].includes(k)) n[k] = v;
+  for (const [k, v] of Object.entries(old)) if (!["name", "dot1x", "supplicant", "hostname", "kind", "management", "startupConfig", "ifaces", "ifaces6", "linkLocal6", "ra", "slaac", "dhcp6", "gw", "gw6", "routes", "routes6", "services", "nameServer", "lldp", "vrrp", "rip", "ripng", "bgp", "eigrp", "ospf6", "hsrp", "acl", "acl6", "nat", "firewall", "ospf", "ospfInterfaces", "blocked", "stp", "vlans", "agingTime", "forwardLldp", "dad", "vlanNames", "channels", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "autoMdix", "media", "clockRate", "bandwidth", "encapsulation", "ethernet", "ipRouting", "shutdown", "descriptions", "vlanIds", "vlanDb", "cdp", "telephony", "wlan", "wifi", "range", "pos", "wlc", "controller", "poe", "powerAdapter"].includes(k)) n[k] = v;
   if (Object.keys(m[managementKey] || {}).length) n.management = clone(m[managementKey]);
   dot1xToSpec(m, n);
   if (Object.hasOwn(m, startupKey)) n.startupConfig = clone(m[startupKey]);
@@ -617,7 +619,8 @@ export function convergeTime(spec) {
   for (const n of spec.nodes || []) for (const g of n.vrrp || []) t = Math.max(t, 3 * (g.interval ?? 1) + (g.interval ?? 1) + 1);   // the master-down timer runs 3 intervals + skew, then the winner speaks
   { const h = (spec.nodes || []).filter(n => n.slaac).length; if (h) t = Math.max(t, h + 2); }   // the hosts ask for a router advertisement 1 s apart and build their address on the answer
   if ((spec.nodes || []).some(n => n.lldp)) t = Math.max(t, 3);   // the first LLDPDU leaves 1 s after start
-  if ((spec.nodes || []).some(n => n.model === "IP-PHONE")) t = Math.max(t, 7);   // a phone hears its voice VLAN 1 s after start, or asks for an address untagged after 5 s (engine/src/phone.js)
+  if ((spec.nodes || []).some(n => n.model === "IP-PHONE")) t = Math.max(t, 7);
+  if ((spec.nodes || []).some(n => n.telephony)) t = Math.max(t, 10);   // the phones get an address, then register   // a phone hears its voice VLAN 1 s after start, or asks for an address untagged after 5 s (engine/src/phone.js)
   if ((spec.nodes || []).some(n => cdpMod.cdpConfig(n, !!n.model))) t = Math.max(t, 3);   // the first CDP frame leaves 1 s after start
   if ((spec.nodes || []).some(n => n.kind === "switch" && (models.defaultSwitchportMode(n) || Object.values(n.vlans || {}).some(c => c.mode && !c.nonegotiate)))) t = Math.max(t, 6);   // DTP: four frames a second apart settle a negotiation
   // RIP learns routes over a few update periods
@@ -752,6 +755,7 @@ export function stateOf(net, device, spec, baseline = new Map()) {
     ...(wlan && !lightweightAp ? {wlan, wlanClients: stations.filter(station => station.ap === n.name && station.state === "associated")} : {}),
     ...(wifi ? {wifi} : {}),
     ...(n.isPhone ? {phone: n.phoneStatus()} : {}),
+    ...(n.telephony ? {telephony: n.telephony.describe()} : {}),
     nameServers: n.nameServers().map(address => ({address, source: address === n.nameServer ? "configured" : "dhcp"})),
     dhcpBindings: dhcpMod.dhcpBindings(n), dhcpPools: dhcpMod.dhcpPoolInfo(n),
     interfaces: Object.values(n.ifaces).map(i => ({name: i.name, address: i.ip ? `${i.ip}/${i.prefix}` : null, dhcp: !!i.dhcp, ...(i.dhcp ? {lease: clients.find(c => c.iface === i.name) ?? null} : {}), mac: i.mac, ...portInfo(i.name), ...frames(i),

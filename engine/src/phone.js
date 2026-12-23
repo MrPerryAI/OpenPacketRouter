@@ -1,5 +1,5 @@
 // IP phone (teaching model: follows documented behaviour of a desk IP phone, not compared frame-for-frame with real equipment; Linux has no such device,
-// so validate/ has nothing to check it against, and no existing scenario contains one). It registers no calls: it models the network side only.
+// so validate/ has nothing to check it against, and no existing scenario contains one). It registers with a call manager and places calls (phonecall.js).
 //
 // A phone is a host with the model "IP-PHONE" (models.js) and two ports: FastEthernet0 toward the switch, FastEthernet1 for a PC behind it
 // (an internal three-port switch: the uplink, the PC port, and the phone itself).
@@ -17,10 +17,19 @@ import {Cdp} from "./cdp.js";
 import {BROADCAST_MAC} from "./addr.js";
 import {eapol, PAE_MAC} from "./dot1x.js";
 import {startDhcpClients, dhcpLinkChange} from "./dhcp.js";
+import {PhoneCalls} from "./phonecall.js";
+import {CS3, EF} from "./telephony.js";
 
 export const PHONE_MODEL = "IP-PHONE";
 export const PHONE_GRACE = 5;   // seconds without a voice VLAN in CDP before the phone asks for an address untagged
 const LINK_LOCAL = new Set(["cdp", "lldp", "dtp", "bpdu", "lacpdu"]);
+
+/** A phone's MAC address comes from its name, so that it is the same after the project is edited and reopened: the call manager names phones by it. */
+export function phoneMac(name, port = 0) {
+  let h = 0x811c9dc5;
+  for (const ch of name) h = Math.imul(h ^ ch.codePointAt(0), 0x01000193) >>> 0;
+  return [2, 0x50 + port, h >>> 24, h >>> 16 & 255, h >>> 8 & 255, h & 255].map(x => x.toString(16).padStart(2, "0")).join(":");
+}
 
 class PhoneCdp extends Cdp {
   _ports() { const p = this.node.uplink; return this.node.ifaces[p]?.link ? [p] : []; }
@@ -35,9 +44,11 @@ export function phoneClass(IpNode) {
       super(net, name, "host", {...opts, ifaces: {}, cdp: null});
       const ports = (opts.ports || []).map(p => p.name);
       this.isPhone = true; this.uplink = ports[0]; this.pcPort = ports[1];
+      ports.forEach((port, k) => { this.ifaces[port].mac = phoneMac(name, k); });
+      this.calls = new PhoneCalls(this);
       this.voice = null;          // the voice VLAN learned from CDP, or null (untagged)
       this.seenSwitch = false;    // has a switch's CDP frame been heard
-      this.cdp = new PhoneCdp(this, {timer: 60, holdtime: 180, hostname: opts.hostname ?? name, platform: "IP phone (OpenPacketRouter teaching model)", version: "OpenPacketRouter IP phone, teaching model: registers no calls", ...(opts.cdp && typeof opts.cdp === "object" ? opts.cdp : {})});
+      this.cdp = new PhoneCdp(this, {timer: 60, holdtime: 180, hostname: opts.hostname ?? name, platform: "IP phone (OpenPacketRouter teaching model)", version: "OpenPacketRouter IP phone, teaching model", ...(opts.cdp && typeof opts.cdp === "object" ? opts.cdp : {})});
       this.cdp.onFrame = (port, d) => this._heard(d);
     }
     /** The interface the phone's own traffic uses: the voice VLAN subinterface, or the uplink while untagged. */
@@ -45,6 +56,7 @@ export function phoneClass(IpNode) {
     ownAddress() { return this.ownIface()?.ip ?? null; }
     start() {
       super.start();
+      this.calls.start();
       if (this.net.autoDhcp) this.net._after(PHONE_GRACE, () => { if (this.voice === null && !this.untaggedStarted) this._useIface(this.uplink); }, true);
     }
     /** CDP from the switch: the voice VLAN it advertises (null: none). */
@@ -82,7 +94,13 @@ export function phoneClass(IpNode) {
       // 802.1X: the phone logs off the PC behind it when that cable goes (the switch cannot see it happen)
       if (ifname === this.pcPort && !up && this.pcMac) super.send(this.uplink, eapol(this.pcMac, PAE_MAC, "Logoff"));
       super.linkChange(ifname, up);
+      if (ifname === this.uplink && !up) this.calls.linkDown();
       if (ifname === this.uplink && this.voice !== null) dhcpLinkChange(this, `${this.uplink}.${this.voice}`, up);
+    }
+    /** The phone's own tagged frames carry a priority (802.1p): 5 for voice, 3 for signalling. */
+    send(ifname, f) {
+      if (f.type === "ipv4" && f.ip.dscp !== undefined && this.ifaces[ifname]?.parent) f = {...f, pcp: f.ip.dscp === EF ? 5 : f.ip.dscp === CS3 ? 3 : 0};
+      super.send(ifname, f);
     }
     /** Out the PC port (carrier permitting). */
     _toPc(f) { const g = {...f}; delete g.vlan; super.send(this.pcPort, g); }
@@ -105,14 +123,14 @@ export function phoneClass(IpNode) {
       this._toPc(f);                                                   // data VLAN traffic goes to the PC
       if (f.dst === BROADCAST_MAC && this.voice === null) super.receive(this.uplink, f);
     }
-    /** {model, ip, voiceVlan, state, learned, uplink, pcPort, switch: deviceId|null, lease} for the CLI and Studio. */
+    /** {model, ip, voiceVlan, state, uplink, pcPort, switch, mac, registered, registration, number, call, lastCall} for the CLI and Studio. */
     phoneStatus() {
       const up = this.ifaces[this.uplink], i = this.ownIface();
       const nb = this.cdp.neighbors()[0] || null;
       const linked = !!(up?.link && up.link.up !== false);
       const state = this.unpowered ? "no power" : !linked ? "no link" : i?.ip ? "ready" : this.voice !== null ? "requesting an address in the voice VLAN" : this.untaggedStarted ? "requesting an address (untagged)" : "waiting for a voice VLAN from CDP";
       return {model: PHONE_MODEL, state, ip: i?.ip ?? null, prefix: i?.prefix ?? null, voiceVlan: this.voice, tagged: this.voice !== null, uplink: this.uplink, pcPort: this.pcPort,
-        switch: nb?.deviceId ?? null, switchPort: nb?.portId ?? null, registered: false, note: "registers no calls; models the network side only"};
+        switch: nb?.deviceId ?? null, switchPort: nb?.portId ?? null, mac: up?.mac ?? null, ...this.calls.status()};
     }
   };
 }

@@ -89,7 +89,7 @@ export const MODELS = {
     groups: [{type: "GigabitEthernet", prefix: "", first: 0, count: 1, media: "copper", speed: 1000, role: "nic"}]},
   "IP-PHONE": {
     kind: "host", title: "IP phone", autoMdix: true, phone: true,
-    about: "A desk IP phone (teaching model): FastEthernet0 goes to the switch, FastEthernet1 to a PC behind it. It learns its voice VLAN from the switch's CDP, gets an address by DHCP in that VLAN, and passes the PC's traffic through untagged. It registers no calls; it models the network side only.",
+    about: "A desk IP phone (teaching model): FastEthernet0 goes to the switch, FastEthernet1 to a PC behind it. It learns its voice VLAN from the switch's CDP, gets an address by DHCP in that VLAN, and passes the PC's traffic through untagged. It registers with a call manager (option 150 gives the address) and calls other phones; there is no sound.",
     groups: [
       {type: "FastEthernet", prefix: "", first: 0, count: 1, media: "copper", speed: 100, role: "uplink"},
       {type: "FastEthernet", prefix: "", first: 1, count: 1, media: "copper", speed: 100, role: "pc"},

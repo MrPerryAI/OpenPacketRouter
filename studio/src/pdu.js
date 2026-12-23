@@ -5,7 +5,7 @@ import {describeRadius} from "../../engine/src/radius.js";
 import {describeTacacs} from "../../engine/src/tacacs.js";
 import {decodeApJoin, apJoinLabel} from "../../engine/src/ap-join.js";
 import {decodeTftp} from "../../engine/src/tftp.js";
-import {dhcp6MessageName, frameKind, frameJsonValue, ospf6Name} from "./sim.js";
+import {dscpName, dhcp6MessageName, frameKind, frameJsonValue, ospf6Name} from "./sim.js";
 import {kindName} from "./constants.js";
 
 const TCP_FLAGS = {S: "SYN", SA: "SYN+ACK", A: "ACK", PA: "PSH+ACK", FA: "FIN+ACK", R: "RST", RA: "RST+ACK"};
@@ -51,7 +51,7 @@ export function decodeStep(st, spec) {
   out.push({layer: 1, id: "l1", title: "Layer 1 · Cable and port", rows: l1});
   if (!f) return out;
   const serial = f.type === "hdlc" || f.type === "ppp";   // a serial line: point-to-point framing, no MAC and no ARP
-  const eth = [["Source MAC", f.src], ["Destination MAC", `${f.dst}${macNote(f.dst)}`], ["VLAN tag", f.vlan !== undefined ? `802.1Q, VLAN ${f.vlan}` : "untagged"], ["EtherType", ETHERTYPE[f.type] || String(f.type)]];
+  const eth = [["Source MAC", f.src], ["Destination MAC", `${f.dst}${macNote(f.dst)}`], ["VLAN tag", f.vlan !== undefined ? `802.1Q, VLAN ${f.vlan}${f.pcp !== undefined ? `, priority ${f.pcp}` : ""}` : "untagged"], ["EtherType", ETHERTYPE[f.type] || String(f.type)]];
   if (serial) out.push({layer: 2, id: "l2", title: `Layer 2 · ${f.type === "ppp" ? "PPP" : "HDLC"} frame (serial line)`, rows: [["Addressing", "none: a point-to-point line has no MAC"], ...rowsOf(f.header || {}), ["Carries", f.proto === "ipv4" ? "IPv4" : String(f.proto)]]});
   else if (f.type === "bpdu") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, spanning tree BPDU", rows: [...eth, ...rowsOf(f.bpdu)]});
   else if (f.type === "lacpdu") out.push({layer: 2, id: "l2", title: "Layer 2 · Ethernet, LACPDU", rows: [...eth, ...rowsOf(f.lacpdu).map(([k, v]) => [k, /state$/.test(k) && /^\d+$/.test(v) ? `${v} (0x${(+v).toString(16)})` : v])]});
@@ -65,11 +65,11 @@ export function decodeStep(st, spec) {
     out.push({layer: 3, id: "l3", title: "Layer 3 · ARP", rows: Object.entries(a).filter(([, v]) => v !== undefined).map(([k, v]) => [names[k] || k, fmt(v)])}); }
   const ip = f.type === "ipv4" || serial ? f.ip : f.type === "ipv6" ? f.ip6 : null, v6 = f.type === "ipv6";
   if (ip) {
-    const names = v6 ? {src: "Source IPv6", dst: "Destination IPv6", hl: "Hop limit", proto: "Next header"} : {src: "Source IP", dst: "Destination IP", ttl: "TTL", proto: "Protocol"};
+    const names = v6 ? {src: "Source IPv6", dst: "Destination IPv6", hl: "Hop limit", proto: "Next header"} : {src: "Source IP", dst: "Destination IP", ttl: "TTL", proto: "Protocol", dscp: "Priority marking"};
     const sub = ["tcp", "udp", "icmp", "ospf", "eigrp", "vrrp", "hsrp"];
     const order = (v6 ? ["src", "dst", "hl", "proto"] : ["src", "dst", "ttl", "proto"]).filter(k => ip[k] !== undefined);
     const rest = Object.keys(ip).filter(k => !order.includes(k) && !sub.includes(k) && prim(ip[k]));
-    out.push({layer: 3, id: "l3", title: v6 ? "Layer 3 · IPv6" : "Layer 3 · IPv4", rows: [...order, ...rest].map(k => [names[k] || k, fmt(ip[k])])});
+    out.push({layer: 3, id: "l3", title: v6 ? "Layer 3 · IPv6" : "Layer 3 · IPv4", rows: [...order, ...rest].map(k => [names[k] || k, k === "dscp" ? dscpName(ip[k]) : fmt(ip[k])])});
     if (ip.tcp) { const t = ip.tcp, rows = rowsOf(t, ["data", "flags"]);
       rows.unshift(["flags", t.flags === undefined ? "" : `${t.flags}${TCP_FLAGS[t.flags] ? ` (${TCP_FLAGS[t.flags]})` : ""}`]); const rank = k => { const i = ["sport", "dport", "flags", "seq", "ack"].indexOf(k); return i < 0 ? 9 : i; }; rows.sort((a, b) => rank(a[0]) - rank(b[0]));
       out.push({layer: 4, id: "l4", title: "Layer 4 · TCP", rows: rows.filter(r => r[1] !== "")}); }
@@ -103,6 +103,9 @@ export function decodeStep(st, spec) {
           "Error code": packet.code, "Message": packet.message,
         })] : [["Packet", "Malformed"]];
         out.push({layer: 7, id: "l7", title: "Application · TFTP", rows});
+      } else if (kind === "rtp") {
+        const v = pl.rtp;
+        out.push({layer: 7, id: "l7", title: "Application · Voice (RTP)", rows: rowsOf({"Call": v.call, "Packet number": v.seq, "Sent at (s)": +v.sent.toFixed(3), "Bytes": ip.udp.size})});
       } else if (kind === "dhcp6") {
         const d = pl.dhcp6;
         out.push({layer: 7, id: "l7", title: "Application · DHCPv6", rows: [
@@ -119,7 +122,8 @@ export function decodeStep(st, spec) {
         const t = describeTacacs(d);
         out.push({layer: 7, id: "l7", title: "Application · TACACS+", rows: rowsOf({"Packet": t.type, "Sequence": t.sequence, "Session ID": t.session,
           "Body": `${t.bodyBytes} bytes, encrypted with the shared key`})});
-      } else if (kind === "bgp") out.push({layer: 7, id: "l7", title: `Application · BGP ${d.bgp.type.toUpperCase()}`, rows: rowsOf(d.bgp)});
+      } else if (d.sccp) out.push({layer: 7, id: "l7", title: "Application · Call control", rows: rowsOf({"Message": d.sccp.type, ...d.sccp, type: undefined})});
+      else if (kind === "bgp") out.push({layer: 7, id: "l7", title: `Application · BGP ${d.bgp.type.toUpperCase()}`, rows: rowsOf(d.bgp)});
       else if (typeof d === "string") { const lines = d.split("\r\n"), http = /^(GET |POST |HEAD |HTTP\/1\.)/.test(d);
         out.push({layer: 7, id: "l7", title: http ? "Application · HTTP" : "Application · data", rows: http ? [[/^HTTP/.test(d) ? "Status line" : "Request line", lines[0]]] : [], text: http ? lines.slice(1).join("\n").trim() : d}); }
       else if (Array.isArray(d)) out.push({layer: 7, id: "l7", title: "Application · SSH teaching payload", rows: [],

@@ -101,8 +101,8 @@ Moving between modes, the device name, saving.
 | `enable` | user | all devices | Go to privileged mode (configuration and every show command) |
 | `disable` | privileged | all devices | Go back to user mode |
 | `configure terminal` | privileged | all devices | Change the configuration. With `terminal`: Type the changes here, one command per line. |
-| `exit` | user, privileged, config, interface, routing, OSPF routing, config-ripng, vlan, DHCP pool, config-acl, config-acl6, line, config-eigrp-named, config-eigrp-af, config-eigrp-afi, config-eigrp-topo | all devices | Leave this mode (in user or privileged mode: close the session) |
-| `end` | config, interface, routing, OSPF routing, config-ripng, vlan, DHCP pool, config-acl, config-acl6, line, config-eigrp-named, config-eigrp-af, config-eigrp-afi, config-eigrp-topo | all devices | Finish configuring and go back to privileged mode |
+| `exit` | user, privileged, config, interface, routing, OSPF routing, config-ripng, vlan, DHCP pool, config-acl, config-acl6, line, config-eigrp-named, config-eigrp-af, config-eigrp-afi, config-eigrp-topo, config-telephony, config-ephone-dn, config-ephone | all devices | Leave this mode (in user or privileged mode: close the session) |
+| `end` | config, interface, routing, OSPF routing, config-ripng, vlan, DHCP pool, config-acl, config-acl6, line, config-eigrp-named, config-eigrp-af, config-eigrp-afi, config-eigrp-topo, config-telephony, config-ephone-dn, config-ephone | all devices | Finish configuring and go back to privileged mode |
 | `write` | privileged | all devices | Save the configuration |
 | `write memory` | privileged | all devices | Save the configuration. With `memory`: Save it where it is loaded from at start. |
 | `hostname NAME` | config | all devices | Rename this device |
@@ -298,6 +298,8 @@ What an IP device serves: DNS names, DHCP pools, DHCP relay, TCP echo, discard a
 | `default-router ADDRESS` | DHCP pool | all devices | Gateway to tell clients about |
 | `dns-server ADDRESS` | DHCP pool | all devices | DNS server to tell clients about |
 | `lease SECONDS` | DHCP pool | all devices | How long a client may keep its address |
+| `option 150 ip ADDRESS` | DHCP pool | all devices | Extra information for clients. With `150`: TFTP server address: how IP phones find their call manager; `ip`: An IPv4 address. |
+| `no option 150` | DHCP pool | all devices | Undo a setting. With `option`: Extra information for clients; `150`: Tell clients no TFTP server address. |
 | `no netmask` | DHCP pool | all devices | Undo a setting. With `netmask`: Remove the mask. |
 | `no default-router` | DHCP pool | all devices | Tell clients no gateway |
 | `no dns-server` | DHCP pool | all devices | Tell clients no DNS server |
@@ -648,7 +650,7 @@ CDP discovers neighbors on routers and switches. It starts automatically on devi
 | `show cdp traffic` | user, privileged | routers, switches | Show status and settings. With `cdp`: Whether CDP runs, its timers and neighbor count. With `traffic`: Counts of CDP packets sent and received. |
 | `clear cdp table` | privileged | routers, switches | Empty a table or counter. With `cdp`: Cisco Discovery Protocol; `table`: Forget every CDP neighbor (the next advertisements fill the table again). |
 | `clear cdp counters` | privileged | routers, switches | Empty a table or counter. With `cdp`: Cisco Discovery Protocol; `counters`: Start the CDP packet counts from zero. |
-| `show phone` | user, privileged | hosts | Show status and settings. With `phone`: Voice VLAN, IP address, and switch the phone has learned. The teaching model registers no calls. |
+| `show phone` | user, privileged | hosts | Show status and settings. With `phone`: Line number, registration, call state, voice VLAN and IP address of the phone. |
 
 ### Vrrp
 
@@ -1603,6 +1605,41 @@ Wired 802.1X and MAC authentication bypass on switch ports, the supplicant of a 
 | `no radius user USER vlan` | config | servers | Remove a wireless login. With `vlan`: VLAN assignment. |
 | `radius user USER voice` | config | servers | Authentication server settings. With `user`: An account on this server; `voice`: This account is a telephone (voice VLAN). |
 | `no radius user USER voice` | config | servers | Remove a wireless login. With `voice`: Telephone setting. |
+
+### Telephony
+
+A router as the call manager for IP phones (teaching model). Phones find it through DHCP option 150, connect to the source address on TCP port 2000 and are matched to an ephone by MAC address. One line per phone. Voice goes straight between the phones as RTP, marked DSCP EF; call signalling is marked CS3. The phones send 5 voice packets a second, a tenth of a real G.711 call, so that large networks stay fast. Routers give voice no priority queue.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `telephony-service` | config, config-telephony, config-ephone-dn, config-ephone | routers | Make this router the call manager for IP phones |
+| `no telephony-service` | config, config-telephony, config-ephone-dn, config-ephone | routers | Undo a setting. With `telephony-service`: Stop being the call manager and drop its phone settings. |
+| `max-ephones COUNT` | config-telephony | all devices | How many phones may register |
+| `no max-ephones` | config-telephony | all devices | Undo a setting. With `max-ephones`: Allow no phones. |
+| `max-dn COUNT` | config-telephony | all devices | How many line numbers may be set up |
+| `no max-dn` | config-telephony | all devices | Undo a setting. With `max-dn`: Allow no line numbers. |
+| `ip source-address ADDRESS` | config-telephony | all devices | IPv4 settings. With `source-address`: The router address that phones connect to. |
+| `ip source-address ADDRESS port PORT` | config-telephony | all devices | IPv4 settings. With `source-address`: The router address that phones connect to. With `port`: TCP port for call signalling. |
+| `no ip source-address` | config-telephony | all devices | Undo a setting. With `ip`: IPv4 settings; `source-address`: Stop accepting phones. |
+| `auto-reg-ephone` | config-telephony | all devices | Let a phone with no ephone entry register, without a line (the default) |
+| `no auto-reg-ephone` | config-telephony | all devices | Undo a setting. With `auto-reg-ephone`: Refuse a phone with no ephone entry. |
+| `ephone-dn TAG` | config, config-telephony, config-ephone-dn, config-ephone | routers | A line number that can be put on a phone |
+| `ephone-dn TAG dual-line` | config, config-telephony, config-ephone-dn, config-ephone | routers | A line number that can be put on a phone. With `dual-line`: Two calls on one line (not available). |
+| `no ephone-dn TAG` | config, config-telephony, config-ephone-dn, config-ephone | routers | Undo a setting. With `ephone-dn`: Remove a line number. |
+| `number NUMBER` | config-ephone-dn | all devices | The number people dial |
+| `no number` | config-ephone-dn | all devices | Undo a setting. With `number`: Remove the number. |
+| `ephone TAG` | config, config-telephony, config-ephone-dn, config-ephone | routers | A phone, known by its MAC address |
+| `no ephone TAG` | config, config-telephony, config-ephone-dn, config-ephone | routers | Undo a setting. With `ephone`: Remove a phone entry. |
+| `mac-address MAC` | config-ephone | all devices | The phone's MAC address (show phone on the phone) |
+| `no mac-address` | config-ephone | all devices | Undo a setting. With `mac-address`: Forget the MAC address. |
+| `button MAP` | config-ephone | all devices | Put a line on the phone |
+| `no button MAP` | config-ephone | all devices | Undo a setting. With `button`: Take the line off the phone. |
+| `show ephone` | user, privileged | routers | Show information. With `ephone`: Phones of the call manager. |
+| `show ephone registered` | user, privileged | routers | Show information. With `ephone`: Phones of the call manager. With `registered`: Only the phones that are registered now. |
+| `call NUMBER` | user, privileged | IP-PHONE | Dial a number |
+| `answer` | user, privileged | IP-PHONE | Pick up a ringing call |
+| `decline` | user, privileged | IP-PHONE | Turn a ringing call away |
+| `hangup` | user, privileged | IP-PHONE | End the call |
 
 ## Examples
 

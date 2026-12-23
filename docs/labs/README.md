@@ -89,6 +89,7 @@ These labs are also listed by task in [task-coverage.md](task-coverage.md).
 | [Let only known devices use a switch port](net-15-port-authentication.md) | Port authentication (802.1X) |
 | [Compare a hub with a switch](net-16-hub-and-switch.md) | Hubs and switches |
 | [Document a network from CDP](net-17-document-a-network.md) | Network documentation |
+| [Set up IP phones and make a call](net-19-ip-phones.md) | Voice over IP |
 
 <!-- ccna-labs:end -->
 

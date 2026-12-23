@@ -1,6 +1,6 @@
 # Voice VLAN: an IP phone with a PC behind it
 
-**What it shows:** Offices put a desk phone and a PC on one wall socket. The phone has a second port for the PC. The switch port carries two VLANs: the PC's data VLAN (untagged) and a separate voice VLAN (tagged, used only by the phone). The switch tells the phone which voice VLAN to use with CDP, so nobody types it into the phone. The phone learns its voice VLAN and address and passes the PC's traffic through. It cannot register or make calls.
+**What it shows:** Offices put a desk phone and a PC on one wall socket. The phone has a second port for the PC. The switch port carries two VLANs: the PC's data VLAN (untagged) and a separate voice VLAN (tagged, used only by the phone). The switch tells the phone which voice VLAN to use with CDP, so nobody types it into the phone. The phone learns its voice VLAN and address and passes the PC's traffic through. This lab has no call manager, so no calls are made; see [Set up IP phones and make a call](net-19-ip-phones.md).
 
 **The network:**
 

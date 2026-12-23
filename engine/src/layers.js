@@ -23,7 +23,7 @@ function inner(f) {
   if (p.proto === "tcp") return {name: `TCP ${p.tcp.sport} → ${p.tcp.dport} ${TCP_FLAGS[p.tcp.flags] || p.tcp.flags}`, l4: "tcp", p};
   if (p.proto === "udp") {
     const ports = [p.udp.sport, p.udp.dport];
-    const app = typeof p.udp.payload?.tftp === "string" ? "tftp" : ports.includes(67) || ports.includes(68) ? "dhcp" : ports.includes(53) ? "dns" : ports.includes(520) ? "rip" : ports.includes(514) ? "syslog" : ports.includes(123) ? "ntp" : null;
+    const app = typeof p.udp.payload?.tftp === "string" ? "tftp" : ports.includes(67) || ports.includes(68) ? "dhcp" : ports.includes(53) ? "dns" : ports.includes(520) ? "rip" : ports.includes(514) ? "syslog" : ports.includes(123) ? "ntp" : p.udp.payload?.rtp ? "rtp" : null;
     return {name: `UDP ${p.udp.sport} → ${p.udp.dport}`, l4: "udp", app, p};
   }
   return {name: p.proto, l4: p.proto, p};
@@ -38,6 +38,8 @@ function appLines(i, side) {
   if (i.app === "dns") return [side === "out" ? "DNS: the resolver asks the name server about a name." : "DNS: the name server looks the name up in its records and answers."];
   if (i.app === "rip") return [side === "out" ? "RIP: the routing process puts its table into a response." : "RIP: the routing process merges the advertised routes into its table."];
   if (i.app === "tftp") return [describeTftp(p.udp.payload.tftp)];
+  if (i.app === "rtp") return [side === "out" ? `Voice: the phone puts a piece of sound in an RTP packet, marked DSCP EF so that it can be given priority.` : "Voice: the phone plays the sound, and uses the time each packet took to report delay and jitter."];
+  if (i.l4 === "tcp" && p.tcp.data?.sccp) return [`Call control: ${p.tcp.data.sccp.type}, between a phone and its call manager, marked DSCP CS3.`];
   if (i.app === "syslog") return [side === "out" ? "Syslog: a log message leaves for the collector." : "Syslog: the collector stores the message."];
   if (i.l4 === "tcp" && typeof p.tcp.data === "string" && /^(GET|POST|HEAD) |^HTTP\//.test(p.tcp.data)) return [`HTTP: ${p.tcp.data.split("\r\n")[0]}`];
   return [];

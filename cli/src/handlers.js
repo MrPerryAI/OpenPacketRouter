@@ -107,6 +107,7 @@ import {L2SEC_HANDLERS} from "./l2sec.js";
 import {POE_HANDLERS} from "./poe.js";
 import {DOT1X_HANDLERS} from "./dot1x.js";
 import {ACLSEQ_HANDLERS, append, removeAt} from "./aclseq.js";
+import {TELEPHONY_HANDLERS} from "./telephony.js";
 const numberedList = (ctx, number) => {
   const service = M.services(ctx.model);
   return ((service.acl ||= {lists: {}}).lists[number] ||= []);
@@ -172,6 +173,7 @@ export const HANDLERS = {
   ...L2SEC_HANDLERS,
   ...POE_HANDLERS, ...DOT1X_HANDLERS,
   ...ACLSEQ_HANDLERS,
+  ...TELEPHONY_HANDLERS,
   "classic.ospf-network": (ctx, [address, wildcard, area], mode) => {
     const prefix = wildcardPrefix(address, wildcard);
     if (mode === "remove") {

@@ -48,6 +48,8 @@ export function frameKind(f) {
   if (p.proto === "eigrp") return "eigrp";
   if (p.proto === "vrrp" || p.vrrp) return "vrrp";
   if (p.proto === "hsrp" || p.hsrp) return "hsrp";
+  if (p.proto === "udp" && p.udp.payload?.rtp) return "rtp";   // a phone's voice
+  if (p.proto === "tcp" && p.tcp.data?.sccp) return "call-control";
   if (p.proto === "udp" && typeof p.udp.payload?.apJoin === "string") return "ap-join";
   if (p.proto === "udp" && typeof p.udp.payload?.radius === "string") return "radius";
   if (p.proto === "udp" && typeof p.udp.payload?.tftp === "string") return "tftp";
@@ -91,10 +93,12 @@ function bgpSummary(m) {
   return name;
 }
 
+export const dscpName = d => d === 46 ? "DSCP EF (46)" : d === 24 ? "DSCP CS3 (24)" : `DSCP ${d ?? 0}`;
+
 /** One line for a frame, in the engine's trace wording. */
 export function describeFrame(f) {
   if (f.type === "802.11") return f.payload ? `Data · ${describeFrame(f.payload)}` : f.wifi.summary;
-  const tag = f.vlan !== undefined ? ` [VLAN ${f.vlan}]` : "";
+  const tag = f.vlan !== undefined ? ` [VLAN ${f.vlan}${f.pcp ? `, priority ${f.pcp}` : ""}]` : "";
   if (f.type === "bpdu") return f.bpdu.tcn ? `STP topology change notice${tag}` : `STP BPDU: root ${f.bpdu.root[1]}, cost ${f.bpdu.cost}${f.bpdu.tc ? ", topology change" : ""}${f.bpdu.tca ? ", change acknowledged" : ""}${tag}`;
   if (f.type === "lacpdu") return `LACPDU: port ${f.lacpdu.actor.port} state 0x${f.lacpdu.actor.state.toString(16)}, partner state 0x${f.lacpdu.partner.state.toString(16)}${tag}`;
   if (f.type === "lldp") return `LLDP: ${f.lldp.sysName} port ${f.lldp.portDescr}, TTL ${f.lldp.ttl} s${tag}`;
@@ -130,6 +134,8 @@ export function describeFrame(f) {
     const summary = message ? `AP ${apJoinLabel(message.type).toLowerCase()}` : "Malformed AP join message";
     return `IPv4 ${p.src} → ${p.dst} UDP ${p.udp.sport}→${p.udp.dport} ${summary}, TTL ${p.ttl}${tag}`;
   }
+  if (frameKind(f) === "rtp") return `IPv4 ${p.src} → ${p.dst} voice (RTP) UDP ${p.udp.sport}→${p.udp.dport}, packet ${p.udp.payload.rtp.seq}, ${dscpName(p.dscp)}${tag}`;
+  if (frameKind(f) === "call-control") return `IPv4 ${p.src} → ${p.dst} call control: ${p.tcp.data.sccp.type}, TCP ${p.tcp.sport}→${p.tcp.dport}, ${dscpName(p.dscp)}${tag}`;
   if (frameKind(f) === "radius") return `IPv4 ${p.src} → ${p.dst} RADIUS ${describeRadius(p.udp.payload.radius)?.message ?? "malformed packet"}${tag}`;
   if (frameKind(f) === "tftp") return `IPv4 ${p.src} → ${p.dst} UDP ${p.udp.sport}→${p.udp.dport} ${describeTftp(p.udp.payload.tftp)}, TTL ${p.ttl}${tag}`;
   if (frameKind(f) === "tacacs") { const t = describeTacacs(p.tcp.data); return `IPv4 ${p.src} → ${p.dst} TACACS+ ${t.type} ${t.sequence} (body encrypted), TTL ${p.ttl}${tag}`; }
@@ -164,6 +170,7 @@ export function convergeTime(spec) {
   let t = (spec.nodes || []).some(n => n.wifi?.ssid) ? 3.5 : 0;
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.stp) t = Math.max(t, 2 * (n.stp.forwardDelay ?? 15) + (n.stp.maxAge ?? 20) + 1);
   for (const n of spec.nodes || []) if (n.kind === "switch" && n.channels) t = Math.max(t, 6);   // LACP bundles the cables about 3 s after the switches start
+  if ((spec.nodes || []).some(n => n.telephony)) t = Math.max(t, 10);   // phones get an address, then register with the call manager
   for (const n of spec.nodes || []) { if (n.ospf || n.ospf6) t = Math.max(t, 50); if (n.eigrp) t = Math.max(t, 20); if (n.bgp) t = Math.max(t, 30); if (n.rip || n.ripng) t = Math.max(t, 40); if (n.lldp) t = Math.max(t, 3); if (n.cdp || n.model) t = Math.max(t, n.model === "IP-PHONE" ? 7 : 3); if (n.kind === "switch" && (n.model || Object.values(n.vlans || {}).some(c => c.mode && !c.nonegotiate))) t = Math.max(t, 6); }   // adjacencies, first RIP updates, first LLDPDUs
   // a layer 3 switch's VLAN interfaces come up only once spanning tree forwards, so its protocols start after that
   const stp = (spec.nodes || []).filter(n => n.kind === "switch" && n.stp);

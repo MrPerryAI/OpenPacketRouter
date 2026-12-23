@@ -41,7 +41,7 @@ const shutdownPatch = (net, before, now) => {
 
 // Use the same parsers and defaults as a cold boot, but install only the changed settings.
 // Protocol objects own timers and references to live interfaces, so leave those objects alone.
-const protocols = ["ospf", "ospf6", "rip", "ripng", "bgp", "eigrp", "lldp", "cdp", "hsrp", "vrrp"];
+const protocols = ["ospf", "ospf6", "rip", "ripng", "bgp", "eigrp", "lldp", "cdp", "hsrp", "vrrp", "telephony"];
 const independent = new Set([
   ...protocols, "services", "routes", "gw", "routes6", "gw6", "acl", "acl6", "nat", "firewall", "nameServer",
   "errdisable", "stormControl", "portSecurity", "dhcpSnooping", "blocked", "agingTime", "forwardLldp",

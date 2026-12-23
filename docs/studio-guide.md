@@ -179,6 +179,10 @@ rogue switch SW3.
 
 ![SW1 with its guard column](img/studio/8-stp-guard.png)
 
+### Phone calls
+
+Double-click an IP phone and choose the **Phone** tab to see its line number, dial on the keypad, answer, decline or hang up. After a call it shows how many voice packets arrived and their delay and jitter. In Simulation mode, open a voice or call control packet to see its priority marking. The phones need a call manager on a router and DHCP option 150: see [Set up IP phones and make a call](labs/net-19-ip-phones.md).
+
 ## Keyboard and phones
 
 Use the skip link to jump to **Network map**. Tab moves between devices and cables and brings the focused item into view. On a device,

@@ -128,6 +128,7 @@
       "flash": {"test.bin": {"size": 512}},
    "shutdown": ["e1"],
    "descriptions": {"e0": "to the switch", "s0": "serial line to R2"},
+   "telephony": {"maxEphones": 4, "maxDn": 6, "sourceAddress": "10.0.10.1", "autoReg": false, "lines": {"1": "1001", "2": ""}, "phones": {"1": {"mac": "02:50:00:00:00:01", "buttons": {"1": 1}}, "2": {}}},
    "nameServer": "10.0.10.30",
    "ethernet": {"e0": {"duplex": "half"}},
    "bandwidth": {"e0": 64},

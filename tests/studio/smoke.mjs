@@ -2208,7 +2208,7 @@ try {
   await page.goto(BASE + "?lab=voice-vlan"); await page.waitForFunction(() => document.body.dataset.ready === "1");
   await page.evaluate(() => window.studio.openDeviceWindow("PHONE1", "Physical"));
   const phoneWin = page.getByRole("dialog", {name: "PHONE1 device window"}), phoneText = await phoneWin.locator("[data-phone]").textContent();
-  check(/State:ready/.test(phoneText) && /10\.0\.20\.100\/24/.test(phoneText) && /20, learned from CDP/.test(phoneText) && /SW1, port p1/.test(phoneText) && /cannot register or make calls/.test(phoneText), "IP phone window: state, address, voice VLAN learned from CDP, switch, and the no-calls note", phoneText.slice(0, 120));
+  check(/State:ready/.test(phoneText) && /10\.0\.20\.100\/24/.test(phoneText) && /20, learned from CDP/.test(phoneText) && /SW1, port p1/.test(phoneText) && /MAC address[0-9a-f.]{14}/.test(phoneText), "IP phone window: state, address, voice VLAN learned from CDP, switch, and the MAC address", phoneText.slice(0, 120));
   check(await page.evaluate(() => document.querySelector('#map .node[data-node="PHONE1"] svg.device-icon')?.dataset.icon) === "phone", "the IP phone has its own icon on the map");
   await page.goto(BASE); await page.waitForFunction(() => document.body.dataset.ready === "1");
   await page.click('[data-add="phone"]'); await page.click("#map", {position: {x: 300, y: 250}});

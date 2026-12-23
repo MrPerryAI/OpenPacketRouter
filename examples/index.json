@@ -587,6 +587,19 @@
    "project": "net-17-document-a-network/net-17-document-a-network.opr"
   },
   {
+   "id": "net-19-ip-phones",
+   "name": "Set up IP phones and make a call",
+   "about": "Give two IP phones a voice VLAN and addresses, make a router their call manager, then call from one to the other and read the capture.",
+   "group": "NET: Voice over IP",
+   "tasks": [
+    "unified-communications"
+   ],
+   "spec": "net-19-ip-phones/spec.json",
+   "actions": "net-19-ip-phones/actions.json",
+   "readme": "net-19-ip-phones/README.md",
+   "project": "net-19-ip-phones/net-19-ip-phones.opr"
+  },
+  {
    "id": "srwe-01-switch-basics",
    "name": "Set up a switch for remote management",
    "about": "Configure switch ports and verify that the switch answers a PC on another subnet.",

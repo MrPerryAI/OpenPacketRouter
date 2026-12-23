@@ -19,6 +19,7 @@ import {PVST_SHOWS, pvstInterfaceText} from "./pvst.js";
 import {L2SEC_SHOWS} from "./l2sec.js";
 import {POE_SHOWS} from "./poe.js";
 import {DOT1X_SHOWS} from "./dot1x.js";
+import {TELEPHONY_SHOWS} from "./telephony.js";
 
 const cap = s => s[0].toUpperCase() + s.slice(1);
 const macDots = m => m.replace(/:/g, "").replace(/(.{4})(?=.)/g, "$1.");
@@ -115,6 +116,7 @@ export const SHOWS = {
   ...PVST_SHOWS,
   ...L2SEC_SHOWS,
   ...POE_SHOWS, ...DOT1X_SHOWS,
+  ...TELEPHONY_SHOWS,
   "show.ospf": ctx => {
     const state = ctx.state().ospf;
     const config = M.ospf(ctx.model)?.global.config;

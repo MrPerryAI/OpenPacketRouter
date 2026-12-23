@@ -75,6 +75,7 @@ export function dhcpServer(node, cfg, excluded = []) {
     const nak = kind === "nak";
     const payload = {dhcp: kind, xid: req.xid, chaddr: req.chaddr, yiaddr, server: srv, giaddr: req.giaddr ?? null,
       mask: nak ? null : intToIp(q.mask), router: nak ? null : q.router ?? null, dns: nak ? null : q.dns ?? null, lease: nak ? null : q.lease,
+      ...(!nak && q.option150 ? {option150: q.option150} : {}),   // the TFTP server address (RFC 5859), which IP phones use to find their call manager
       ...(req.relayInfo ? {relayInfo: req.relayInfo} : {})};   // a server echoes the relay agent information option back (RFC 3046)
     node.log("dhcp", `${kind.toUpperCase()} ${nak ? "to" : yiaddr + " to"} ${req.chaddr}${q.name ? ` (pool ${q.name})` : ""}${req.giaddr ? ` via relay ${req.giaddr}` : ""}`);
     if (req.giaddr) return node.sendIp({dst: req.giaddr, ttl: 64, proto: "udp", udp: {sport: 67, dport: 67, payload}});
@@ -241,7 +242,7 @@ class Client {
     node.routes = node.routes.filter(r => r.dhcp !== i.name);
     if (p.router) node.routes.push({...parseCidr("0.0.0.0/0"), via: p.router, dhcp: i.name});
     const lease = p.lease ?? 3600, finite = lease < INFINITE;
-    i.dhcpLease = {state: "bound", server: p.server, ip: p.yiaddr, mask: p.mask, router: p.router ?? null, dns: p.dns ?? null, lease, bound: t,
+    i.dhcpLease = {state: "bound", server: p.server, ip: p.yiaddr, mask: p.mask, router: p.router ?? null, dns: p.dns ?? null, lease, bound: t, ...(p.option150 ? {tftp: p.option150} : {}),
       t1: finite ? t + lease / 2 : null, t2: finite ? t + lease * 0.875 : null, expires: finite ? t + lease : null};
     node.log("dhcp", `ACK: ${p.yiaddr}/${prefix.prefix} from ${p.server}, lease ${p.lease} s${renewed ? " (renewed)" : ""}`);
     this.res = {ok: true, ip: p.yiaddr, server: p.server, lease: p.lease};

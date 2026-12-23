@@ -145,6 +145,8 @@ export const TYPES = {
   "clock-time": {hint: "HH:MM:SS", help: "Time in UTC", test: s => /^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(s)},
   "hostname": {hint: "WORD", help: "Device name", test: s => /^[A-Za-z][\w-]*$/.test(s)},
   "rate": {hint: "RATE", help: "Rate, like 1mbit, 500kbit or 1gbit", test: s => /^\d+(\.\d+)?(bit|kbit|mbit|gbit)$/i.test(s), normalize: s => s.toLowerCase()},
+  "phone-number": {hint: "DIGITS", help: "Phone number: up to 16 digits", test: s => /^\d{1,16}$/.test(s)},
+  "button-map": {hint: "1:N", help: "Button and ephone-dn, like 1:1", test: s => /^\d+[a-z:]\d+(,\d+)*$/i.test(s)},
   "mac-dotted": {hint: "HHHH.HHHH.HHHH", help: "MAC address, like 0000.0c11.2233 (aa:bb:cc:dd:ee:ff is accepted too)", test: s => /^[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4}$/i.test(s) || /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(s),
     normalize: s => { const h = s.toLowerCase().replace(/[.:]/g, ""); return h.match(/../g).join(":"); }},
   "mac": {hint: "H:H:H:H:H:H", help: "MAC address", test: s => /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(s), normalize: s => s.toLowerCase()},

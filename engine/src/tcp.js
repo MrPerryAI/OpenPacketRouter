@@ -29,6 +29,7 @@ import {account, authenticate} from "./aaa.js";
 import {loginPrompt} from "./aaa-config.js";
 
 const seg = (conn, flags, len = 0, extra = {}) => { conn.ackPending = null; return conn.node.sendIp({src: conn.laddr, dst: conn.raddr, ttl: 64, proto: "tcp",
+  ...(conn.dscp ? {dscp: conn.dscp} : {}),
   tcp: {sport: conn.lport, dport: conn.rport, flags, seq: conn.snd, ack: conn.rcv, len, ...(conn.rcap ? {win: advWindow(conn)} : {}), ...extra}}); };
 
 // Interactive streams (stream.js, `conn.stream`): Linux acknowledges the first data it receives at once, but once the application has sent data
@@ -486,7 +487,7 @@ export function tcpListen(node, port, accept) { (node.tcpApps ||= new Map()).set
 export function tcpConnect(node, dst, port, onEvent, source = {}) {
   const route = node.route(dst); if (!route) return null;
   const conn = newConn(node, source.address ?? node.ifaces[route.iface].ip, source.port ?? node.nextPort++, dst, port, "SYN_SENT");
-  conn.onEvent = onEvent;
+  conn.onEvent = onEvent; if (source.dscp) conn.dscp = source.dscp;
   const syn = (rto, gen) => {
     if (conn.dead || conn.state !== "SYN_SENT" || gen !== conn.rtoGen) return;
     seg(conn, "S", 0, {seq: 1000}); conn.snd = 1000;

@@ -271,7 +271,7 @@
       "handler": "show.phone",
       "help": {
         "show": "Show status and settings",
-        "phone": "Voice VLAN, IP address, and switch the phone has learned. The teaching model registers no calls"
+        "phone": "Line number, registration, call state, voice VLAN and IP address of the phone"
       }
     }
   ]
