@@ -27,6 +27,7 @@ import {resolve} from "./apps.js";
 import {credentialDigest, lineCredential, managementPort, matchesCredential, remoteLine, revealPassword} from "./management.js";
 import {account, authenticate} from "./aaa.js";
 import {loginPrompt} from "./aaa-config.js";
+import {serveWeb, webListener} from "./webservices.js";
 
 const seg = (conn, flags, len = 0, extra = {}) => { conn.ackPending = null; return conn.node.sendIp({src: conn.laddr, dst: conn.raddr, ttl: 64, proto: "tcp",
   ...(conn.dscp ? {dscp: conn.dscp} : {}),
@@ -53,7 +54,7 @@ const advWindow = conn => { const free = Math.min(conn.rcap - conn.rbuf, SLOW_WN
    return free >= MSS ? Math.floor(free / MSS) * MSS : 0; };
 
 /** Queue `total` bytes and send what the peer's advertised window allows. */
-function sendData(conn, total, payload) {
+export function sendData(conn, total, payload) {
   if (!total) return;
   (conn.writes ||= []).push({remaining: total, offset: 0, payload});
   conn.pend = (conn.pend || 0) + total;
@@ -88,7 +89,7 @@ function pump(conn) {
   else if (conn.pend > 0) armPersist(conn, conn.persistRto || RTO);
 }
 /** The application closes: queued data still goes out first, then the FIN (kept until acknowledged). */
-function closeConn(conn) { setState(conn, "FIN_WAIT_1"); conn.finQueued = true; pump(conn); }
+export function closeConn(conn) { setState(conn, "FIN_WAIT_1"); conn.finQueued = true; pump(conn); }
 /** Window closed and nothing in flight: probe it (an empty ACK with an old sequence number) with doubling timeouts. */
 function armPersist(conn, rto) {
   const gen = conn.persist = (conn.persist || 0) + 1; conn.persistRto = rto;
@@ -162,7 +163,7 @@ export function tcpInput(node, p) {
   const request = node.net.managementRequests?.get(key(t.sport, p.dst, t.dport));
   const protocol = t.dport === 22 ? "ssh" : t.dport === 23 ? "telnet" : null;
   const line = protocol && remoteLine(node, protocol, p);
-  const listener = line ? protocol : (request ? null : node.services.tcp?.[t.dport]);
+  const listener = line ? protocol : (request ? null : webListener(node, t.dport) ? "http" : node.services.tcp?.[t.dport]);
   if (t.flags === "S" && listener) {
     const c = newConn(node, p.dst, t.dport, p.src, t.sport, "SYN_RCVD");
     c.rcv = t.seq + 1; c.server = listener; if (listener === "slow") { c.rcap = SLOW_BUF; c.rbuf = 0; }
@@ -315,11 +316,14 @@ export function httpResponse(pages, path) {
   const text = body === null ? "not found\n" : body;
   return `HTTP/1.0 ${body === null ? "404 Not Found" : "200 OK"}\r\nContent-Type: text/plain\r\nContent-Length: ${text.length}\r\n\r\n${text}`;
 }
-export const httpRequest = (path, host) => `GET ${path} HTTP/1.0\r\nHost: ${host}\r\n\r\n`;
+export const httpRequest = (path, host, via) => `GET ${path} HTTP/1.0\r\nHost: ${host}\r\n${via ? `Via: ${via}\r\n` : ""}\r\n`;
+/** The port a web proxy listens on (services.filter, webservices.js). */
+export const PROXY_PORT = 8080;
 function httpServe(conn, t) {
   conn.rx = (conn.rx || "") + (t.data || "");
   if (conn.answered || !conn.rx.includes("\r\n\r\n")) return;
   conn.answered = true;
+  if (serveWeb(conn, conn.rx)) return;
   const path = (conn.rx.split(" ")[1] || "/"), resp = httpResponse(conn.node.services.http, path);
   conn.node.log("tcp", `HTTP GET ${path}: answering ${resp.length} bytes, then closing`);
   sendData(conn, resp.length, resp);
@@ -327,10 +331,16 @@ function httpServe(conn, t) {
 }
 
 /** Client side: connect, send `size` bytes, read the echo, close. Returns the result object. */
-export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, discard = false, pause = 0, http = null, exchange = null, host = null, body = false, later = null} = {}) {
+export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, discard = false, pause = 0, http = null, via = null, direct = false, exchange = null, host = null, body = false, later = null} = {}) {
   const device = net.node(srcName), node = device.kind === "switch" ? device.l3 : device;
   if (!node) return {ok: false, error: "no IP interface"};
-  const req = exchange?.wire ?? (http === null ? null : httpRequest(http, host ?? dst)); if (req) size = req.length;
+  if (http !== null && !direct && node.services.webProxy) {   // the web proxy setting: ask the proxy for the whole address
+    host ??= dst;
+    if (port !== 80) host += `:${port}`;
+    http = `http://${host}${http}`;
+    dst = node.services.webProxy; port = PROXY_PORT;
+  }
+  const req = exchange?.wire ?? (http === null ? null : httpRequest(http, host ?? dst, via)); if (req) size = req.length;
   if (size > MAX_WRITE) return {ok: false, error: `a write is limited to ${MAX_WRITE} bytes (ten segments)`};
   const route = node.route(dst); if (!route) return {ok: false, error: "no route"};
   const laddr = node.ifaces[route.iface].ip, lport = node.nextPort++;
@@ -352,7 +362,7 @@ export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, di
       if (received >= exchange.responseLength) { done(exchange.result); closeConn(conn); }
     }
     else if (!exchange && req !== null && ev === "data") conn.rx = (conn.rx || "") + (d || "");
-    else if (!exchange && req !== null && ev === "eof") { const i = (conn.rx || "").indexOf("\r\n\r\n"); done({ok: true, from: dst, status: +(conn.rx.split(" ")[1]), bytes: i < 0 ? 0 : conn.rx.length - i - 4, ...(body ? {body: i < 0 ? "" : conn.rx.slice(i + 4)} : {})}); }
+    else if (!exchange && req !== null && ev === "eof") { const i = (conn.rx || "").indexOf("\r\n\r\n"); done({ok: true, from: dst, status: +((conn.rx || "").split(" ")[1]), bytes: i < 0 ? 0 : conn.rx.length - i - 4, ...(body ? {body: i < 0 ? "" : conn.rx.slice(i + 4)} : {})}); }
     else if (ev === "data") { done({ok: true, from: dst, bytes: n}); closeConn(conn); }
     else if (ev === "refused") done({ok: false, error: "refused", from: dst});
     else if (ev === "reset") done({ok: false, error: "reset", from: dst});
@@ -367,7 +377,7 @@ export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, di
   conn.rtoGen = 1; syn(1, 1);
   if (later) {   // Simulation mode's paused PDU (engine/src/pdu.js): the connection proceeds as the network is stepped; `later(result)` fires when it ends or times out
     net._after(timeout, () => { if (!res) { done({ok: false, error: "timeout"}); conn.rtoGen = -1; drop(conn); } }, true);
-    return {pending: true, lport, laddr};
+    return {pending: true, lport, laddr, raddr: dst, rport: port};
   }
   try {
     net.run(net.time + timeout, () => res);
@@ -382,7 +392,8 @@ export function tcpRequest(net, srcName, dst, port, {size = 100, timeout = 5, di
 export function tcpAction(net, a) {
   const client = net.node(a.src), wire = [], inWin = [];
   let dst = a.dst, named = {};
-  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(dst) && !String(dst).includes(":")) {   // a host name: a DNS query first (UDP 53), then the connection to what it answered
+  const proxied = a.http != null && !!(client.l3 || client).services.webProxy;   // the proxy looks the name up itself
+  if (!proxied && !/^\d{1,3}(\.\d{1,3}){3}$/.test(dst) && !String(dst).includes(":")) {   // a host name: a DNS query first (UDP 53), then the connection to what it answered
     const r = resolve(net, a.src, dst);
     if (!r.ok) { net.settle(a.settle ?? 1); return {ok: false, error: r.error, wire: [], name: dst, ...(r.server ? {server: r.server} : {})}; }
     if (r.address.includes(":")) { net.settle(a.settle ?? 1); return {ok: false, error: `${dst} has an IPv6 address, and TCP over IPv6 is not simulated`, wire: [], name: dst, server: r.server}; }
@@ -395,7 +406,7 @@ export function tcpAction(net, a) {
     if (inn && f.ip.tcp.win !== undefined) inWin.push(f.ip.tcp.win);   // the receiver's advertised window, only on a limited-buffer service
   };
   (net.taps ||= new Set()).add(tap);
-  const r = tcpRequest(net, a.src, dst, a.port, {host: named.name, size: a.size ?? 100, timeout: a.timeout ?? 5, discard: a.discard === true, pause: a.pause ?? 0, http: a.http ?? null, body: a.body === true});
+  const r = tcpRequest(net, a.src, dst, a.port, {host: a.host ?? named.name, size: a.size ?? 100, timeout: a.timeout ?? 5, discard: a.discard === true, pause: a.pause ?? 0, http: a.http ?? null, body: a.body === true});
   net.settle(a.settle ?? 1); net.taps.delete(tap);
   return {...r, ...named, wire, ...(inWin.length ? {win: inWin} : {})};   // `win`: advertised windows of the segments arriving at the client
 }

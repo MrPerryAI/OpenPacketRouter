@@ -611,8 +611,8 @@ A firewall is a router with zones (the FW model has one built in: with no zones 
 |---|---|---|---|
 | `zone ZONE` | interface | routers | The firewall zone this interface belongs to (inside, outside, dmz or a name of your own) |
 | `no zone` | interface | routers | Undo a setting. With `zone`: Take this interface out of its zone. |
-| `firewall stateless` | config | routers | Firewall behaviour. With `stateless`: Judge every packet on its own: replies need rules of their own. |
-| `no firewall stateless` | config | routers | Undo a setting. With `firewall`: Firewall behaviour; `stateless`: Go back to remembering permitted connections, so their replies pass by themselves (the default). |
+| `firewall stateless` | config | routers | This computer's own firewall. With `stateless`: Judge every packet on its own: replies need rules of their own. |
+| `no firewall stateless` | config | routers | Remove or undo a setting. With `firewall`: Turn the firewall off and remove its rules. With `stateless`: Go back to remembering permitted connections, so their replies pass by themselves (the default). |
 | `policy FROM to TO permit ip SRC DST` | config | routers | Rules for traffic from one zone to another (anything not permitted is dropped). With `to`: Towards this zone; `permit`: Let matching packets through; `ip`: Any IPv4 packet. |
 | `policy FROM to TO permit icmp SRC DST` | config | routers | Rules for traffic from one zone to another (anything not permitted is dropped). With `to`: Towards this zone; `permit`: Let matching packets through; `icmp`: ICMP (ping and errors). |
 | `policy FROM to TO permit icmp SRC DST type TYPE` | config | routers | Rules for traffic from one zone to another (anything not permitted is dropped). With `to`: Towards this zone; `permit`: Let matching packets through; `icmp`: ICMP (ping and errors). With `type`: ICMP type number (8 is an echo request). |
@@ -634,8 +634,8 @@ A firewall is a router with zones (the FW model has one built in: with no zones 
 | `ids mode alert` | config | routers | Intrusion detector: raises an alert when one source probes many ports or hosts. With `mode`: What to do about a detected source; `alert`: Log an alert and let the traffic through (the default). |
 | `ids mode block` | config | routers | Intrusion detector: raises an alert when one source probes many ports or hosts. With `mode`: What to do about a detected source; `block`: Also drop everything from that source for a while (intrusion prevention). |
 | `ids block-time SECONDS` | config | routers | Intrusion detector: raises an alert when one source probes many ports or hosts. With `block-time`: How long a blocked source stays blocked (default 60). |
-| `show firewall policy` | user, privileged | routers | Show device state. With `firewall`: The firewall; `policy`: Zones, the rules between them and how many packets each decided. |
-| `show firewall sessions` | user, privileged | routers | Show device state. With `firewall`: The firewall; `sessions`: The connections it remembers. |
+| `show firewall policy` | user, privileged | routers | Show information. With `firewall`: This computer's firewall and its rule counts. With `policy`: Zones, the rules between them and how many packets each decided. |
+| `show firewall sessions` | user, privileged | routers | Show information. With `firewall`: This computer's firewall and its rule counts. With `sessions`: The connections it remembers. |
 | `show ids alerts` | user, privileged | routers | Show device state. With `ids`: Intrusion detector; `alerts`: What it noticed, and which sources are blocked. |
 | `clear firewall sessions` | privileged | routers | Empty a table or counter. With `firewall`: The firewall; `sessions`: Forget every tracked connection. |
 | `clear ids alerts` | privileged | routers | Empty a table or counter. With `ids`: Intrusion detector; `alerts`: Forget the alerts and release blocked sources. |
@@ -1828,6 +1828,65 @@ A router as the call manager for IP phones (teaching model). Phones find it thro
 | `answer` | user, privileged | IP-PHONE | Pick up a ringing call |
 | `decline` | user, privileged | IP-PHONE | Turn a ringing call away |
 | `hangup` | user, privileged | IP-PHONE | End the call |
+
+### Web
+
+A PC or server has its own firewall (firewall on, then ordered allow and block rules; replies to its own traffic always come back). Only IPv4 is filtered: IPv6 passes. A server can share web requests among several web servers (balancer), or be a web proxy that blocks sites (webfilter). proxy sends a computer's web requests through such a server. Web pages here are plain HTTP: HTTPS is not simulated. The same commands work at a PC's command prompt.
+
+| Command | Mode | Devices | What it does |
+|---|---|---|---|
+| `firewall` | user, privileged, config | hosts, servers | This computer's own firewall |
+| `show firewall` | user, privileged | hosts, servers | Show information. With `firewall`: This computer's firewall and its rule counts. |
+| `firewall on` | user, privileged, config | hosts, servers | This computer's own firewall. With `on`: Turn the firewall on (it filters IPv4 only; IPv6 passes). |
+| `firewall off` | user, privileged, config | hosts, servers | This computer's own firewall. With `off`: Turn the firewall off and keep its rules. |
+| `firewall default allow` | user, privileged, config | hosts, servers | This computer's own firewall. With `default`: What happens to incoming traffic that no rule matches; `allow`: Let it in. |
+| `firewall default block` | user, privileged, config | hosts, servers | This computer's own firewall. With `default`: What happens to incoming traffic that no rule matches; `block`: Drop it. |
+| `firewall allow in PROTOCOL` | user, privileged, config | hosts, servers | This computer's own firewall. With `allow`: Add a rule that lets traffic through; `in`: Traffic arriving at this computer. |
+| `firewall allow in PROTOCOL from ADDRESS` | user, privileged, config | hosts, servers | This computer's own firewall. With `allow`: Add a rule that lets traffic through; `in`: Traffic arriving at this computer. With `from`: Match one other computer. |
+| `firewall allow in PROTOCOL port PORT` | user, privileged, config | hosts, servers | This computer's own firewall. With `allow`: Add a rule that lets traffic through; `in`: Traffic arriving at this computer. With `port`: Match one destination port. |
+| `firewall allow in PROTOCOL port PORT from ADDRESS` | user, privileged, config | hosts, servers | This computer's own firewall. With `allow`: Add a rule that lets traffic through; `in`: Traffic arriving at this computer. With `port`: Match one destination port. With `from`: Match one other computer. |
+| `firewall allow out PROTOCOL` | user, privileged, config | hosts, servers | This computer's own firewall. With `allow`: Add a rule that lets traffic through; `out`: Traffic leaving this computer. |
+| `firewall allow out PROTOCOL to ADDRESS` | user, privileged, config | hosts, servers | This computer's own firewall. With `allow`: Add a rule that lets traffic through; `out`: Traffic leaving this computer. With `to`: Match one other computer. |
+| `firewall allow out PROTOCOL port PORT` | user, privileged, config | hosts, servers | This computer's own firewall. With `allow`: Add a rule that lets traffic through; `out`: Traffic leaving this computer. With `port`: Match one destination port. |
+| `firewall allow out PROTOCOL port PORT to ADDRESS` | user, privileged, config | hosts, servers | This computer's own firewall. With `allow`: Add a rule that lets traffic through; `out`: Traffic leaving this computer. With `port`: Match one destination port. With `to`: Match one other computer. |
+| `firewall block in PROTOCOL` | user, privileged, config | hosts, servers | This computer's own firewall. With `block`: Add a rule that drops traffic; `in`: Traffic arriving at this computer. |
+| `firewall block in PROTOCOL from ADDRESS` | user, privileged, config | hosts, servers | This computer's own firewall. With `block`: Add a rule that drops traffic; `in`: Traffic arriving at this computer. With `from`: Match one other computer. |
+| `firewall block in PROTOCOL port PORT` | user, privileged, config | hosts, servers | This computer's own firewall. With `block`: Add a rule that drops traffic; `in`: Traffic arriving at this computer. With `port`: Match one destination port. |
+| `firewall block in PROTOCOL port PORT from ADDRESS` | user, privileged, config | hosts, servers | This computer's own firewall. With `block`: Add a rule that drops traffic; `in`: Traffic arriving at this computer. With `port`: Match one destination port. With `from`: Match one other computer. |
+| `firewall block out PROTOCOL` | user, privileged, config | hosts, servers | This computer's own firewall. With `block`: Add a rule that drops traffic; `out`: Traffic leaving this computer. |
+| `firewall block out PROTOCOL to ADDRESS` | user, privileged, config | hosts, servers | This computer's own firewall. With `block`: Add a rule that drops traffic; `out`: Traffic leaving this computer. With `to`: Match one other computer. |
+| `firewall block out PROTOCOL port PORT` | user, privileged, config | hosts, servers | This computer's own firewall. With `block`: Add a rule that drops traffic; `out`: Traffic leaving this computer. With `port`: Match one destination port. |
+| `firewall block out PROTOCOL port PORT to ADDRESS` | user, privileged, config | hosts, servers | This computer's own firewall. With `block`: Add a rule that drops traffic; `out`: Traffic leaving this computer. With `port`: Match one destination port. With `to`: Match one other computer. |
+| `firewall move NUMBER to PLACE` | user, privileged, config | hosts, servers | This computer's own firewall. With `move`: Change the order of the rules; `to`: Where to put it. |
+| `no firewall rule NUMBER` | user, privileged, config | hosts, servers | Remove or undo a setting. With `firewall`: Turn the firewall off and remove its rules. With `rule`: Remove one rule. |
+| `no firewall` | user, privileged, config | hosts, servers | Remove or undo a setting. With `firewall`: Turn the firewall off and remove its rules. |
+| `proxy` | user, privileged, config | hosts, servers | The web proxy this computer asks for pages |
+| `show proxy` | user, privileged | hosts, servers | Show information. With `proxy`: The web proxy this computer asks for pages. |
+| `proxy ADDRESS` | user, privileged, config | hosts, servers | The web proxy this computer asks for pages |
+| `no proxy` | user, privileged, config | hosts, servers | Remove or undo a setting. With `proxy`: Fetch pages directly. |
+| `browse URL` | user, privileged | hosts, servers | Fetch a web page |
+| `balancer` | user, privileged, config | servers | Share web requests among several web servers |
+| `show balancer` | user, privileged | servers | Show information. With `balancer`: Web servers, their health and connections. |
+| `balancer server ADDRESS` | user, privileged, config | servers | Share web requests among several web servers. With `server`: Add a web server. |
+| `no balancer server ADDRESS` | user, privileged, config | servers | Remove or undo a setting. With `balancer`: Stop sharing requests. With `server`: Take a web server out. |
+| `balancer method round-robin` | user, privileged, config | servers | Share web requests among several web servers. With `method`: How a server is chosen; `round-robin`: Each server in turn. |
+| `balancer method least-connections` | user, privileged, config | servers | Share web requests among several web servers. With `method`: How a server is chosen; `least-connections`: The server with the fewest requests in progress. |
+| `balancer sticky` | user, privileged, config | servers | Share web requests among several web servers. With `sticky`: Keep each client on the same server. |
+| `no balancer sticky` | user, privileged, config | servers | Remove or undo a setting. With `balancer`: Stop sharing requests. With `sticky`: Choose a server for every request. |
+| `no balancer` | user, privileged, config | servers | Remove or undo a setting. With `balancer`: Stop sharing requests. |
+| `webfilter` | user, privileged, config | servers | Web proxy that blocks sites |
+| `show webfilter` | user, privileged | servers | Show information. With `webfilter`: Blocked sites and who asked for what. |
+| `webfilter on` | user, privileged, config | servers | Web proxy that blocks sites. With `on`: Start the web proxy on TCP port 8080. |
+| `webfilter block SITE` | user, privileged, config | servers | Web proxy that blocks sites. With `block`: Block a site. |
+| `webfilter category CATEGORY SITE` | user, privileged, config | servers | Web proxy that blocks sites. With `category`: Lists of sites under one name. |
+| `webfilter block-category CATEGORY` | user, privileged, config | servers | Web proxy that blocks sites. With `block-category`: Block every site in a category. |
+| `no webfilter block SITE` | user, privileged, config | servers | Remove or undo a setting. With `webfilter`: Stop the web proxy and forget its lists. With `block`: Unblock a site. |
+| `no webfilter category CATEGORY SITE` | user, privileged, config | servers | Remove or undo a setting. With `webfilter`: Stop the web proxy and forget its lists. With `category`: Remove a whole category |
+| `no webfilter block-category CATEGORY` | user, privileged, config | servers | Remove or undo a setting. With `webfilter`: Stop the web proxy and forget its lists. With `block-category`: Unblock a category. |
+| `no webfilter category CATEGORY` | user, privileged, config | servers | Remove or undo a setting. With `webfilter`: Stop the web proxy and forget its lists. With `category`: Remove a whole category. |
+| `webfilter hours START END` | user, privileged, config | servers | Web proxy that blocks sites. With `hours`: Block only between two times of this server's clock. |
+| `no webfilter hours` | user, privileged, config | servers | Remove or undo a setting. With `webfilter`: Stop the web proxy and forget its lists. With `hours`: Block all day. |
+| `no webfilter` | user, privileged, config | servers | Remove or undo a setting. With `webfilter`: Stop the web proxy and forget its lists. |
 
 ## Examples
 

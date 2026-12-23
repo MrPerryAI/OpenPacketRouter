@@ -182,6 +182,8 @@ See [the CLI design](cli-design.md#device-management) for the reboot and remote-
 - **Serial.** Point-to-point: no MAC, no ARP. The DCE end needs a `clockRate`; HDLC or PPP framing must match, or the line protocol is down (`reason`: `line protocol down: ...`). IPv4, static routes, ping/traceroute, RIP and OSPF work across it; OSPF runs point-to-point by default (no DR election, hello 10 s, dead 40 s as on Ethernet point-to-point; `type: broadcast` on a serial port is an error). Frames on the cable are `{type: "hdlc" | "ppp", proto: "ipv4", header, ip}` (the trace has `HDLC frame out s0/0/0: ...`); a frame costs its IP packet plus 6 bytes of framing, and the line transmits one frame at a time, so serialization delay = bytes x 8 / clockRate.
 - **For a front end** (`Network`): `links[i]` has `cable`, `media`, `up`, `reason` (null when fine), `speed` (bits/s or null) and `serial` (`{dce, dte, clockRate, encapsulation: {a, b}}`); `linkStatus()` lists them; `consoles` is `[{from, to}]`; a serial interface has `serial: {encap, clockRate, dce, line}`.
 
+A practice check of kind `web` opens a page from a computer: `{"type": "web", "text": "...", "from": "PC1", "url": "shop.example.com", "result": "the page loads", "contains": "Blue"}`. `result` may also be `"the web filter blocks it"`.
+
 A practice check of kind `cable` looks at the cable between two devices: `{"type": "cable", "text": "...", "device": "CORE", "peer": "ANNEX", "length": 160, "named": true}`. It passes when a cable between them is up and has everything the check asks for: `length` (the cable must state at least this many metres), `media` (`"twisted pair"`, `"fiber"`, `"twinax"`, `"coax"`), `category`, `fiber`, `connector` (`"RJ-45"`, `"LC"`, `"SFP"`, `"BNC"`), `named` (its category or fiber type is stated) and `modules` (a transceiver is stated at both ends). Use it where a ping alone would pass with the cable left unfinished.
 
 ## Hardware models
@@ -322,3 +324,24 @@ lists the ones already kept; fixed and sticky addresses together may not exceed 
 On a host or server, set `services.tftp.files` to a map from file name to contents. A string holds UTF-8 text, `{"size": 1536}` holds 1,536 zero bytes, and `{"hex": "ff00"}` holds two binary bytes. Set `services.tftp.enabled` to `false` to stop serving files while keeping them. Names may use letters, digits, dots, underscores and hyphens. The service uses octet mode and accepts uploads under new names.
 
 A router or switch can store the same file map under `flash`. Omit the key for the default practice image, or use an empty map for empty flash. Studio saves this map in the project alongside `startupConfig`. Use `dir flash:`, `copy`, and `delete flash:NAME` to work with it. Saving or restoring device settings leaves flash contents in place.
+
+## Host firewall, load balancer, web filter and web proxy
+
+Studio and the CLI write these keys under `services`. The commands work in configuration mode and at a PC's command prompt, `no` removes a setting, and `show firewall`, `show balancer`, `show webfilter` and `show proxy` report what is running.
+
+| Key | Where | Value |
+|---|---|---|
+| `services.hostFirewall` | host, server | `{"enabled": true, "incoming": "block", "rules": [{"action": "allow", "direction": "in", "protocol": "tcp", "port": 80, "remote": "10.0.0.1"}]}` |
+| `services.balancer` | server | `{"pool": ["10.0.0.3", "10.0.0.4"], "method": "round", "sticky": false}` |
+| `services.filter` | server | `{"sites": ["example.com"], "categories": {"games": ["play.example.org"]}, "blocked": ["games"], "start": "08:00", "end": "15:00"}` |
+| `services.webProxy` | host, server | `"10.0.0.5"` |
+
+**Host firewall.** Off unless `enabled` is true. Rules are read in order and the first match decides. `protocol` is `tcp`, `udp` or `icmp` (leave it out for any), `port` is the destination port, `remote` is the other computer (the sender of incoming traffic, the destination of outgoing), and `direction` is `in` (the default) or `out`. With no match, incoming traffic takes `incoming` (`allow` unless set) and outgoing traffic passes. Replies of a connection it let through, and the ICMP errors about its packets, pass without a rule; a connection is remembered for an hour (TCP) or two minutes (UDP and ICMP) after its last packet. Only IPv4 is filtered: IPv6 passes. Addresses from DHCP still arrive.
+
+**Load balancer.** The server's own address is the address clients use, on TCP port 80. It answers each client on one connection and fetches the page from a web server on a second, so the web servers see the balancer's address, not the client's. Every five seconds it fetches `/` from each server; one that does not answer is down until it does. Any answer counts, an error page such as 404 too, and the status shows what the last test got. A balancer needs port 80 to itself, and a web filter port 8080. `method` is `round` (in turn, the default) or `least` (fewest requests in progress). `sticky` keeps a client on its server while that server is up. It is a service of a server, not a separate device, because it needs only what a server already has.
+
+**Web filter and proxy.** `services.filter` starts a web proxy on TCP port 8080; `{}` blocks nothing. A listed site also blocks the names under it. `categories` are your own lists and `blocked` names those in force. With `start` and `end` it blocks only between those times of the server's clock (`clock set`), and may run over midnight; a simulation starts at 00:00. A computer with `services.webProxy` sends its web requests to port 8080 of that address, and the proxy looks up the site's name with its own DNS server. It answers a blocked request with status 403 and a page that names the site and the reason, and keeps the last 200 requests.
+
+**What a filter cannot see.** A filter goes by the name in the request, so a site reached by its address is not matched by its name, and a computer without the proxy setting goes past the filter altogether. HTTPS is not simulated. On a real network a filter sees only the name of an HTTPS site, not the pages or their contents, unless the computers are set up to let it decrypt the traffic.
+
+These are teaching models, not compared with real products.

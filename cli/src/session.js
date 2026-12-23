@@ -599,6 +599,16 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       return {out, changed: "actions", json: r};
     },
     // ipconfig /renew and /release: the DHCP client of the first interface in DHCP mode
+    "tools.browse": ([url]) => {
+      const m = /^(https?:\/\/)?([A-Za-z0-9._-]+)(?::(\d{1,5}))?(\/\S*)?$/i.exec(url);
+      if (/^https:/i.test(url)) return {out: "% HTTPS is not simulated: use an http:// address"};
+      const port = +(m[3] || 80);
+      if (port < 1 || port > 65535) return {out: "% A port is a number from 1 to 65535"};
+      let r; try { r = backend.run ? backend.run(s.device, {do: "tcp", dst: m[2], port, http: m[4] || "/", body: true}) : null; } catch (e) { return {out: `% ${e.message}`}; }
+      if (!r) return {out: "% browse is not available in this session."};
+      const why = {refused: "the connection was refused", timeout: "no answer", reset: "the connection was reset", "no route": "no route to that address"};
+      return {out: r.status ? `HTTP ${r.status}\n${r.body}` : `Could not open the page: ${why[r.error] ?? r.error ?? "no web page came back"}`, changed: "actions", json: r};
+    },
     "tools.ipconfig": (values, what) => {
       let r; try { r = backend.run ? backend.run(s.device, {do: what === "renew" ? "dhcpRenew" : "dhcpRelease"}) : null; } catch (e) { return {out: `% ${e.message}`}; }
       if (!r) return {out: `% ipconfig /${what} is not available in this session.`};

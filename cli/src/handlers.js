@@ -119,6 +119,7 @@ import {PORTSEC_HANDLERS} from "./portsec.js";
 import {VLAN_HANDLERS} from "./vlans.js";
 import {CDP_HANDLERS} from "./cdp.js";
 import {FIREWALL_HANDLERS} from "./firewall.js";
+import {WEB_HANDLERS} from "./webservices.js";
 import {PVST_HANDLERS} from "./pvst.js";
 import {L2SEC_HANDLERS} from "./l2sec.js";
 import {POE_HANDLERS} from "./poe.js";
@@ -129,6 +130,14 @@ const numberedList = (ctx, number) => {
   const service = M.services(ctx.model);
   return ((service.acl ||= {lists: {}}).lists[number] ||= []);
 };
+
+/** Run a program on a TCP port, unless the load balancer or web filter is there (engine/src/webservices.js). */
+function addTcp(ctx, port, program) {
+  const s = M.services(ctx.model);
+  need(!(+port === 80 && s.balancer), "The load balancer uses TCP port 80. Turn it off first: no balancer");
+  need(!(+port === 8080 && s.filter), "The web filter uses TCP port 8080. Turn it off first: no webfilter (this clears its lists)");
+  (s.tcp ||= {})[port] = program;
+}
 
 export const HANDLERS = {
   "application.start": ({model}, _, service) => { M.services(model)[service] ||= {users: {}}; },
@@ -188,6 +197,7 @@ export const HANDLERS = {
   ...WIRELESS_HANDLERS,
   ...CDP_HANDLERS,
   ...FIREWALL_HANDLERS,
+  ...WEB_HANDLERS,
   ...PVST_HANDLERS,
   ...L2SEC_HANDLERS,
   ...POE_HANDLERS, ...DOT1X_HANDLERS,
@@ -952,17 +962,17 @@ export const HANDLERS = {
   "nat.no-static-port": (ctx, [inside, insidePort, outside, outsidePort], proto) => { natUnstatic(ctx, {proto, inside, insidePort, outside, outsidePort}); },
 
   // ---- TCP services
-  "tcp.echo": (ctx, [port]) => { const s = M.services(ctx.model); s.tcp ||= {}; s.tcp[port] = "echo"; },
-  "tcp.discard": (ctx, [port]) => { const s = M.services(ctx.model); s.tcp ||= {}; s.tcp[port] = "discard"; },
-  "tcp.http": (ctx, [port]) => { const s = M.services(ctx.model); s.tcp ||= {}; s.tcp[port] = "http"; },
+  "tcp.echo": (ctx, [port]) => { addTcp(ctx, port, "echo"); },
+  "tcp.discard": (ctx, [port]) => { addTcp(ctx, port, "discard"); },
+  "tcp.http": (ctx, [port]) => { addTcp(ctx, port, "http"); },
   "http.page": (ctx, [path, text]) => { const s = M.services(ctx.model); s.http ||= {}; s.http[path] = decodeURIComponent(text); },
   "http.no-page": (ctx, [path]) => { const s = M.services(ctx.model); need(s.http && path in s.http, `There is no page ${path}`); delete s.http[path]; if (!Object.keys(s.http).length) delete s.http; },
   "ntp.on": (ctx, [stratum]) => { M.services(ctx.model).ntp = Number(stratum); },
   "ntp.off": ctx => { const s = M.services(ctx.model); need(s.ntp, "The NTP service is not running"); delete s.ntp; },
   "syslog.on": ctx => { M.services(ctx.model).syslog = true; },
   "syslog.off": ctx => { const s = M.services(ctx.model); need(s.syslog, "The syslog service is not running"); delete s.syslog; },
-  "tcp.dialog": (ctx, [port]) => { const s = M.services(ctx.model); s.tcp ||= {}; s.tcp[port] = "dialog"; },
-  "tcp.slow": (ctx, [port]) => { const s = M.services(ctx.model); s.tcp ||= {}; s.tcp[port] = "slow"; },
+  "tcp.dialog": (ctx, [port]) => { addTcp(ctx, port, "dialog"); },
+  "tcp.slow": (ctx, [port]) => { addTcp(ctx, port, "slow"); },
   "tcp.no-echo": (ctx, [port]) => { const t = M.services(ctx.model).tcp; need(t && t[port], `Nothing listens on TCP port ${port}`); delete t[port]; if (!Object.keys(t).length) delete M.services(ctx.model).tcp; },
 };
 

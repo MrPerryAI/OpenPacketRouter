@@ -13,7 +13,7 @@
 // vlans, spanning tree <-> stp, shutdown on a switch port <-> blocked, shutdown elsewhere (SVI, port-channel, router/host interface) <-> shutdown, description <-> descriptions, shaping <-> the cable's shape/shapeBack,
 // helper addresses <-> services.dhcpRelay, DNS / DHCP pools / TCP echo <-> services.*.
 
-import {dtp, addr6, spec as specMod, models, management as wire, dhcp as dhcpMod, logbus as logMod, cdp as cdpMod, pdu as pduMod, files, tftp, apps, deviceClock, ftp, duplex as duplexMod, socketsMod, gre as greMod} from "../engine-modules.js";
+import {dtp, addr6, spec as specMod, models, management as wire, dhcp as dhcpMod, logbus as logMod, cdp as cdpMod, pdu as pduMod, files, tftp, apps, deviceClock, ftp, duplex as duplexMod, socketsMod, gre as greMod, hostwall} from "../engine-modules.js";
 const {validateSpec, loadSpec, ACTIONS, applySpec, pinPhoneMacs} = specMod;   // (applySpec: engine/src/live.js, re-exported by spec.js so a bundler needs no extra module)
 const {parseCidr6, intToIp6, ip6ToInt, inSubnet6} = addr6;
 import {createSession} from "../session.js";
@@ -103,6 +103,9 @@ function loadServices(m, n) {
     }
     if (sv.dhcpRelay && n.kind !== "switch") relayFromSpec(m, sv.dhcpRelay, Object.keys(n.ifaces || {}));
     if (sv.tcp) out.tcp = {...sv.tcp};
+    if (sv.hostFirewall) out.hostFirewall = clone(sv.hostFirewall);
+    for (const key of ["balancer", "filter"]) if (sv[key]) out[key] = clone(sv[key]);
+    if (sv.webProxy) out.webProxy = sv.webProxy;
     if (sv.http) out.http = {...sv.http};
     if (sv.ntp) out.ntp = sv.ntp;
     if (sv.syslog) out.syslog = true;
@@ -360,6 +363,8 @@ function saveServices(m, n, ifs) {
     const relay = relayToSpec(m);
     if (relay) svc.dhcpRelay = relay;
     if (s.tcp) svc.tcp = {...s.tcp};
+    for (const key of ["hostFirewall", "balancer", "filter"]) if (s[key]) svc[key] = clone(s[key]);
+    if (s.webProxy) svc.webProxy = s.webProxy;
     if (s.http) svc.http = {...s.http};
     if (s.ntp) svc.ntp = s.ntp;
     for (const key of ["radius", "tacacs", "tftp", "ftp", "mail"]) if (s[key]) svc[key] = clone(s[key]);
@@ -820,6 +825,9 @@ export function stateOf(net, device, spec, baseline = new Map()) {
     ...(n.lldp ? {lldp: {txInterval: n.lldp.txInterval, holdMultiplier: n.lldp.holdMultiplier, description: n.lldp.description, neighbors: n.lldp.neighbors()}} : {}),
     ...(n.ripng ? {ripng: n.ripng.describe()} : {}),
     ...ipv6State(n),
+    ...(n.services.hostFirewall ? {firewallHits: hostwall.hostFirewallHits(n)} : {}),
+    ...(n.balancer ? {balancer: n.balancer.members().map(m => ({...m}))} : {}),
+    ...(n.services.filter ? {webLog: [...(n.webLog || [])]} : {}),
     ...(n.services.ntp ? {ntp: {stratum: n.services.ntp, requests: [...(n.ntpLog || [])]}} : {}),
     ...(n.ntpClient ? {ntpClient: apps.ntpClientState(n)} : {}),
     ...(n.services.syslog ? {syslog: [...(n.syslogLog || [])]} : {}),

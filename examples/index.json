@@ -660,6 +660,21 @@
    "project": "net-19-ip-phones/net-19-ip-phones.opr"
   },
   {
+   "id": "net-22-web-services",
+   "name": "Keep a site online and filter access",
+   "about": "Share a site between two web servers, survive one failing, block a site and close a port.",
+   "group": "NET: Web services",
+   "tasks": [
+    "specialized-devices",
+    "security-devices",
+    "firewall-features"
+   ],
+   "spec": "net-22-web-services/spec.json",
+   "actions": "net-22-web-services/actions.json",
+   "readme": "net-22-web-services/README.md",
+   "project": "net-22-web-services/net-22-web-services.opr"
+  },
+  {
    "id": "srwe-01-switch-basics",
    "name": "Set up a switch for remote management",
    "about": "Configure switch ports and verify that the switch answers a PC on another subnet.",

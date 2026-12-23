@@ -18,6 +18,7 @@ import telephony from "./telephony.json" with {type: "json"};
 import nat from "./nat.json" with {type: "json"};
 import firewall from "./firewall.json" with {type: "json"};
 import exec from "./exec.json" with {type: "json"};
+import web from "./web.json" with {type: "json"};
 import ospf from "./ospf.json" with {type: "json"};
 import ospf6 from "./ospf6.json" with {type: "json"};
 import cables from "./cables.json" with {type: "json"};
@@ -37,4 +38,4 @@ import dot1x from "./dot1x.json" with {type: "json"};
 import tunnel from "./tunnel.json" with {type: "json"};
 import vpn from "./vpn.json" with {type: "json"};
 
-export const DEFINITIONS = [base, interfaces, ipRouting, switching, services, rip, ripng, acl, acl6, nat, firewall, lldp, cdp, vrrp, hsrp, show, exec, ospf, ospf6, cables, classic, management, logging, pvst, l2sec, bgp, eigrp, wireless, aaa, poe, dot1x, tunnel, vpn, telephony];
+export const DEFINITIONS = [base, interfaces, ipRouting, switching, services, rip, ripng, acl, acl6, nat, firewall, lldp, cdp, vrrp, hsrp, show, exec, ospf, ospf6, cables, classic, management, logging, pvst, l2sec, bgp, eigrp, wireless, aaa, poe, dot1x, tunnel, vpn, telephony, web];

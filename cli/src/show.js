@@ -17,6 +17,7 @@ import {PORTSEC_SHOWS, withLearnedSticky} from "./portsec.js";
 import {VLAN_SHOWS, portView, vlanStatus} from "./vlans.js";
 import {CDP_SHOWS} from "./cdp.js";
 import {FIREWALL_SHOWS} from "./firewall.js";
+import {WEB_SHOWS} from "./webservices.js";
 import {PVST_SHOWS, pvstInterfaceText} from "./pvst.js";
 import {L2SEC_SHOWS} from "./l2sec.js";
 import {POE_SHOWS} from "./poe.js";
@@ -125,6 +126,7 @@ export const SHOWS = {
   ...WIRELESS_SHOWS,
   ...CDP_SHOWS,
   ...FIREWALL_SHOWS,
+  ...WEB_SHOWS,
   ...PVST_SHOWS,
   ...L2SEC_SHOWS,
   ...POE_SHOWS, ...DOT1X_SHOWS,

@@ -132,6 +132,7 @@ export const TYPES = {
   "acl-number": {hint: "<1-199>", help: "Numbered access list", test: s => /^(?:[1-9]\d?|1\d\d)$/.test(s)},
   "acl-name": {hint: "NAME|NUMBER", help: "Access list name or number", test: s => TYPES.word.test(s) || TYPES["acl-number"].test(s)},
   "zone-name": {hint: "ZONE", help: "Zone name: lower-case letters, digits and -, starting with a letter", test: s => /^[a-z][a-z0-9-]{0,31}$/i.test(s), normalize: s => s.toLowerCase()},
+  "site-name": {hint: "SITE", help: "Site name, like games.example.com", test: s => /^[\w.:\/-]+$/.test(s)},   // the command says what is wrong with it
   "word": {hint: "WORD", help: "Name", test: s => /^[A-Za-z][\w.-]*$/.test(s)},
   "acl-name": {hint: "ACL", help: "Access list name or number", test: s => /^[a-z0-9][\w.-]*$/i.test(s)},
   "credential": {hint: "WORD", help: "One printable word", allowKeywordAtEnd: true, test: s => /^[!-~]{1,128}$/.test(s)},
@@ -148,6 +149,9 @@ export const TYPES = {
   "snapshot": {hint: "DATA", help: "Encoded startup snapshot", test: s => s === "none" || /^(?:[a-f0-9]{2})+$/.test(s)},
   "banner": {hint: "DELIM TEXT DELIM", help: "Text between two copies of a character you choose, over as many lines as you need", tail: true, test: s => s.length >= 1},
   "clock-time": {hint: "HH:MM:SS", help: "Time in UTC", test: s => /^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(s)},
+  "hour-minute": {hint: "HH:MM", help: "Time of day", test: s => /^([01]\d|2[0-3]):[0-5]\d$/.test(s)},
+  "wall-protocol": {hint: "tcp|udp|icmp|any", help: "Protocol", test: s => ["tcp", "udp", "icmp", "any"].includes(s.toLowerCase()), normalize: s => s.toLowerCase()},
+  "web-url": {hint: "URL", help: "Site name or address, with an optional port and path", test: s => /^(https?:\/\/)?[A-Za-z0-9._-]+(:\d{1,5})?(\/\S*)?$/i.test(s)},
   "hostname": {hint: "WORD", help: "Device name", test: s => /^[A-Za-z][\w-]*$/.test(s)},
   "rate": {hint: "RATE", help: "Rate, like 1mbit, 500kbit or 1gbit", test: s => /^\d+(\.\d+)?(bit|kbit|mbit|gbit)$/i.test(s), normalize: s => s.toLowerCase()},
   "phone-number": {hint: "DIGITS", help: "Phone number: up to 16 digits", test: s => /^\d{1,16}$/.test(s)},

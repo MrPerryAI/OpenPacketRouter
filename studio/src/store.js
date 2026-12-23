@@ -1122,7 +1122,7 @@ export function runCli(name, line) {
   try {
     if (cli.authenticating) return {output: "Sign in through the device console first.", ok: false};
     const r = cli.exec(line);
-    if (r.changed === "spec" || r.changed === "cut") rerun();
+    if (r.changed === "spec" || r.changed === "cut") { rerun(); autosave(); }
     return {output: r.output || "", ok: !/^%|Unknown word/m.test(r.output || ""), changed: r.changed};
   } finally { cli.close(); }
 }

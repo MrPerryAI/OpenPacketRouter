@@ -91,13 +91,14 @@ export function applyConfig(config, backend) {
 export const applyAnswer = (def, backend) => { backend.recable?.(); return applyConfig(def.answer, backend); };
 
 /** Run every check in order. Returns [{check, output, ok}]. A check with `unplug: "DEVICE:PORT"` pulls that cable first (it stays out for the checks
- *  that follow); one with `wait` lets that many seconds pass first; one with `atOnce: [[device, address]...]` first sends those pings at the same instant. */
+ *  that follow, until one has `plug`); one with `wait` lets that many seconds pass first; one with `atOnce: [[device, address]...]` first sends those pings at the same instant. */
 export function runChecks(def, backend, sessions = {}) {
   const results = [];
   const session = d => { if (!sessions[d]) { sessions[d] = createSession(backend, d); sessions[d].exec("enable"); } return sessions[d]; };
   for (const c of def.checks) {
     const s = session(c.device);
     if (c.unplug) backend.unplugged.add(def.links.findIndex(l => l[0] === c.unplug || l[1] === c.unplug));
+    if (c.plug) backend.unplugged.delete(def.links.findIndex(l => l[0] === c.plug || l[1] === c.plug));
     if (c.wait) s.exec(`wait ${c.wait}`);
     if (c.atOnce) {
       const net = backend.network();

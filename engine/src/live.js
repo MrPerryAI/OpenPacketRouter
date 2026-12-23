@@ -16,6 +16,8 @@ import {startDhcpClients} from "./dhcp.js";
 import {Network, IpNode, l3Units} from "./network.js";
 import {inSubnet, parseCidr} from "./addr.js";
 import {isTunnelName} from "./gre.js";
+import {syncBalancer} from "./webservices.js";
+import {pruneHostFirewallHits} from "./hostwall.js";
 import {reshape, retune} from "./liveshape.js";
 
 const canon = v => Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canon(v[k])])) : v;
@@ -102,6 +104,8 @@ function patchSettings(device, plan, was, now) {
     for (const key of ["ftpFiles", "mailboxes"]) ip[key] = target[key];
     if (!same(was.services?.ntp, now.services?.ntp)) ip._ntpd = null;
     ip.services = target.services;
+    pruneHostFirewallHits(ip);
+    syncBalancer(ip);
     ip._dhcpd = ip._dhcpRelay = null;   // built from the old settings; leases and bindings are kept on the device
   }
   if (changed("routes") || changed("gw")) {
@@ -558,7 +562,7 @@ function carry(old, next, oldConfig) {
     if (before.management?.clock === after.management?.clock) after.clockOffset = before.clockOffset;
     else setDeviceClock(after, after.management?.clock);
   }
-  for (const key of ["ntpLog", "syslogLog", "dhcpLeases", "dhcpConflicts"]) if (old[key]) next[key] = old[key];
+  for (const key of ["ntpLog", "syslogLog", "dhcpLeases", "dhcpConflicts", "webLog"]) if (old[key]) next[key] = old[key];
   if (old.v6?.cache && next.v6?.cache) for (const [ip, e] of old.v6.cache) if (next.ifaces[e.iface]) next.v6.cache.set(ip, e);
   if (old.table && next.table) {   // a switch: the MAC table, for the ports it still has
     for (const [k, port] of old.table) if ((next.ifaces[port] || next.channels?.has(port)) && next.vlanActive(+k.split("|")[0])) { next.table.set(k, port); next.seen.set(k, old.seen.get(k)); }

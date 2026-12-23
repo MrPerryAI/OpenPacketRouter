@@ -1,3 +1,4 @@
+import Firewall from "./Firewall.jsx";
 import {useEffect, useLayoutEffect, useRef, useState} from "react";
 import {useStore, portState, currentState, toggleCut, openDeviceWindow, closeDeviceWindow} from "../../store.js";
 import {linkCable, cableInfo, linkFacts, mediaOf} from "../../cables.js";
@@ -138,7 +139,7 @@ function startPos(slot, big) {
 }
 function DeviceWindow({S, n, w, depth, front}) {
   const home = isHomeRouter(S.spec, n.name);
-  const tabs = n.kind === "hub" ? ["Physical"] : n.model === "IP-PHONE" ? ["Physical", "Phone", "Services", "CLI", "Desktop"] : n.model === "WLC" ? ["Physical", "Config", "Wireless", "CLI"] : n.model === "LAP" ? ["Physical", "Config", "Controller", "CLI"] : home ? ["Physical", "Setup", "CLI"] : n.model === "AP" || n.wlan ? ["Physical", "Wireless", "CLI"] : ["Physical", ...(n.kind === "host" ? [] : ["Config"]), ...(n.kind !== "switch" || (n.model && !isLayer2(n)) ? ["Services"] : []), "CLI", ...(n.kind === "switch" || n.kind === "router" ? [] : ["Desktop"])];
+  const tabs = n.kind === "hub" ? ["Physical"] : n.model === "IP-PHONE" ? ["Physical", "Phone", "Services", "CLI", "Desktop"] : n.model === "WLC" ? ["Physical", "Config", "Wireless", "CLI"] : n.model === "LAP" ? ["Physical", "Config", "Controller", "CLI"] : home ? ["Physical", "Setup", "CLI"] : n.model === "AP" || n.wlan ? ["Physical", "Wireless", "CLI"] : ["Physical", ...(n.kind === "host" ? [] : ["Config"]), ...(n.kind !== "switch" || (n.model && !isLayer2(n)) ? ["Services"] : []), "CLI", ...(n.kind === "switch" || n.kind === "router" ? [] : ["Desktop", ...(n.model === "IP-PHONE" ? [] : ["Firewall"])])];
   const [tab, setTab] = useState(tabs.includes(w.tab) ? w.tab : "Physical"), box = useRef(null), drag = useRef(null);
   const opener = useRef(null), closeButton = useRef(null);
   useLayoutEffect(() => {
@@ -180,6 +181,7 @@ function DeviceWindow({S, n, w, depth, front}) {
       {tab==="Setup" && <div><HomeRouterSetup node={n}/></div>}
       {tab==="Phone" && <Phone n={n}/>}
       {tab==="Services" && <div><Services n={n}/></div>}
+      {tab==="Firewall" && <Firewall n={n}/>}
       {tab==="CLI" && <Terminal n={n} cli/>}
       {tabs.includes("Desktop") && <div hidden={tab!=="Desktop"}><Desktop n={n} S={S}/></div>}
     </div></section>;
