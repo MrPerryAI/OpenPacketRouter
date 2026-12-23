@@ -659,17 +659,19 @@ export const HANDLERS = {
   "dns.no-host": (ctx, [name]) => { const d = M.services(ctx.model).dns; need(d && name in d.hosts, `No host entry for ${name}`); delete d.hosts[name]; },
   // other record types: ip dns record NAME TYPE VALUE (an MX record has its preference first)
   "dns.record": (ctx, values, type) => {
-    const [name, a, b] = values, record = {name, type, value: type === "MX" ? b : a, ...(type === "MX" ? {priority: +a} : {})};
+    const [typed, a, b] = values, name = undotted(typed), value = type === "MX" ? b : a;
+    const record = {name, type, value: type === "TXT" ? value : undotted(value), ...(type === "MX" ? {priority: +a} : {})};
     const s = M.services(ctx.model); s.dns ||= {enabled: false, hosts: {}}; s.dns.records ||= [];
-    const same = r => r.name.toLowerCase() === name.toLowerCase() && r.type === type;
+    const same = r => undotted(r.name).toLowerCase() === name.toLowerCase() && r.type === type;
     // a name has one CNAME and one PTR; the others may have several values
     const next = [...s.dns.records.filter(r => !(same(r) && (["CNAME", "PTR"].includes(type) || r.value === record.value))), record];
     const problem = dnsrecords.recordProblems(next, {dns: s.dns.hosts})[0];
     need(!problem, problem && problem[1]);
     s.dns.records = next;
   },
-  "dns.no-record": (ctx, [name, value], type) => {
-    const d = M.services(ctx.model).dns, keep = d?.records?.filter(r => !(r.name.toLowerCase() === name.toLowerCase() && r.type === type && (value === undefined || r.value === value)));
+  "dns.no-record": (ctx, [name, typed], type) => {
+    const value = typed === undefined || type === "TXT" ? typed : undotted(typed);
+    const d = M.services(ctx.model).dns, keep = d?.records?.filter(r => !(undotted(r.name).toLowerCase() === undotted(name).toLowerCase() && r.type === type && (value === undefined || r.value === value)));
     need(keep && keep.length < d.records.length, `No ${type} record for ${name}`);
     if (keep.length) d.records = keep; else delete d.records;
   },
@@ -997,6 +999,8 @@ export const HANDLERS = {
   "tcp.no-echo": (ctx, [port]) => { const t = M.services(ctx.model).tcp; need(t && t[port], `Nothing listens on TCP port ${port}`); delete t[port]; if (!Object.keys(t).length) delete M.services(ctx.model).tcp; },
 };
 
+/** DNS names with and without the final dot are the same name. */
+function undotted(name) { return name.replace(/\.$/, ""); }
 function static6Args([prefix, first, second, third]) {
   const out = typeof second === "string" ? first : undefined;
   const via = out ? second : first;

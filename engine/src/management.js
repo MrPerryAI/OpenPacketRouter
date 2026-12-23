@@ -158,7 +158,26 @@ export function captureStartup(spec, name) {
   return clone({node, ...(Object.keys(ports).length ? {ports} : {})});
 }
 
-export function bootSpec(spec, name, startup) {
+/** A switch keeps its VLANs in flash (vlan.dat), not in the startup configuration: they stay as they are through a restart or a power cut,
+ *  saved or not, and after the configuration is erased. */
+function keepVlanDatabase(config, old) {
+  const onPorts = node => Object.values(node.vlans || {}).flatMap(p => [p.access ?? p.pvid, ...(Array.isArray(p.trunk) ? p.trunk : []), ...(p.tagged || [])]);
+  const real = ids => [...new Set(ids.map(Number))].filter(id => id > 1 && id < 1002).sort((a, b) => a - b);
+  if (old.vlanDb !== undefined || config.vlanDb !== undefined) {
+    // (starting from factory settings, a switch whose VLANs were only implied by its ports and names gets them written out)
+    config.vlanDb = old.vlanDb !== undefined ? clone(old.vlanDb)
+      : Object.fromEntries(real([...(old.vlanIds || []), ...Object.keys(old.vlanNames || {}), ...onPorts(old)]).map(id => [id, old.vlanNames?.[id] ? {name: old.vlanNames[id]} : {}]));
+    delete config.vlanIds; delete config.vlanNames;
+    return;
+  }
+  const named = Object.keys(old.vlanNames || {}).map(Number), still = new Set(real(onPorts(config)));
+  const ids = real([...(old.vlanIds || []), ...onPorts(old).filter(id => !still.has(Number(id)))]).filter(id => !named.includes(id));
+  if (ids.length) config.vlanIds = ids; else delete config.vlanIds;
+  if (old.vlanNames !== undefined) config.vlanNames = clone(old.vlanNames); else delete config.vlanNames;
+}
+
+/** `vlanDat: false` reads the saved configuration on its own, as it was saved, not as the device would start now. */
+export function bootSpec(spec, name, startup, {vlanDat = true} = {}) {
   if (!startup) return spec;
   const saved = clone(startup);
   const next = clone(spec), index = next.nodes.findIndex(n => n.name === name);
@@ -168,6 +187,7 @@ export function bootSpec(spec, name, startup) {
   // Older snapshots stored the configured hostname as the node name.
   if (!Object.hasOwn(config, "hostname") && previousName !== name) config.hostname = previousName;
   if (old.flash !== undefined) config.flash = old.flash;
+  if (old.kind === "switch" && vlanDat) keepVlanDatabase(config, old);
   for (const key of HARDWARE_STATE) if (old[key] !== undefined) config[key] = old[key];
   if (old.powerAdapter !== undefined) config.powerAdapter = old.powerAdapter;
   else delete config.powerAdapter;

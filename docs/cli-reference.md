@@ -1124,7 +1124,7 @@ Startup configuration, line authentication, device identity, time and remote ter
 |---|---|---|---|
 | `copy running-config startup-config` | privileged | all devices | Copy a configuration. With `running-config`: Use the current settings; `startup-config`: Keep a copy for the next boot. |
 | `copy startup-config running-config` | privileged | all devices | Copy a configuration. With `startup-config`: The saved settings; `running-config`: Load the saved settings as the running ones (replacing them; the device does not restart). |
-| `write erase` | privileged | all devices | Save the configuration. With `erase`: Discard the saved settings (the device keeps running as it is; the next reload boots with no settings). |
+| `write erase` | privileged | all devices | Save the configuration. With `erase`: Discard the saved settings (the device keeps running as it is; the next reload boots with no settings, and a switch keeps its VLANs). |
 | `show startup-config` | privileged | all devices | Show the saved settings used at boot |
 | `erase startup-config` | privileged | all devices | Remove a stored configuration. With `startup-config`: Discard the saved settings. |
 | `reload` | privileged | all devices | Restart this device and load its saved settings (offers to save changes, then asks to confirm) |

@@ -68,7 +68,7 @@ export const INVENTORY_SHOWS = {
   "show.flash": (ctx, values, where = "flash") => {
     const startup = startupFile(ctx);
     const files = where === "nvram" ? (startup ? [startup] : []) : Object.entries(ctx.backend.flashFiles?.(ctx.device) || storage.flashFiles({kind: ctx.kind, model: platformOf(ctx).model})).map(([name, file]) => ({name, bytes: storage.fileSize(file)}));
-    if (where === "flash" && ctx.backend.configFiles?.(ctx.device).includes("config.old")) files.push({name: "config.old", bytes: 0});
+    if (where === "flash" && ctx.kind === "switch") for (const name of ctx.backend.configFiles?.(ctx.device) || []) if (name === "config.text" || name === "config.old") files.unshift({name, bytes: name === "config.text" ? startup?.bytes ?? 0 : 0});
     const total = where === "nvram" ? 256 * 1024 : SIM_FLASH_BYTES, used = files.reduce((n, f) => n + f.bytes, 0);
     const json = {filesystem: `${where}:`, files, totalBytes: total, freeBytes: total - used};
     const rows = files.map((f, i) => `  ${String(i + 1).padStart(2)}  ${String(f.bytes).padStart(10)}  ${f.name}`);

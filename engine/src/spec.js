@@ -40,7 +40,7 @@ import {isBuiltinVlan, VLAN_STATES} from "./vlandb.js";
 import {DTP_MODES} from "./dtp.js";
 import {MODELS, modelNames, modelPorts, nodeModelPorts, isLayer2} from "./models.js";
 import {layer2Warning} from "./layer2.js";
-import {checkPower} from "./poe.js";
+import {checkPower, notRunning} from "./poe.js";
 import {isTunnelName} from "./gre.js";
 
 import {CHANNELS, RADIO, textBytes} from "./wireless-frames.js";
@@ -1593,6 +1593,12 @@ export function loadSpec(spec, opts) {
  * and its frame counts don't depend on the order. Returns one entry per action:
  * {action, result, frames: {"A:if>B:if": n}, trace?: [{t, node, event, detail}]}.
  */
+// Traffic from a device that is not running fails with that reason, not with "no route".
+for (const kind of ["ping", "traceroute", "dns", "nslookup", "udp", "tcp"]) {
+  const run = ACTIONS[kind].run;
+  ACTIONS[kind].run = (net, a) => { const why = notRunning(net, a.src); return why ? {ok: false, error: why} : run(net, a); };
+}
+
 export function runActions(spec, actions, {trace = false} = {}) {
   // A run that scripts `dhcp` actions is the DHCP client itself (the validators compare those exchanges with Linux, frame for frame), so no client
   // starts on its own; a run with none starts the interfaces in DHCP mode first and lets them get their leases before the first action.

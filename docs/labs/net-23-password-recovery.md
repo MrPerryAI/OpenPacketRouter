@@ -105,4 +105,5 @@ You should see: The saved configuration has R1's settings and only your new pass
 ## Go further
 
 - Run `reload` and sign in with your new passwords.
+- While the console is locked, the map and the Config tab still show R1's addresses, and a downloaded network file holds the console password as readable text. Say what a real router would protect differently.
 - Say why anyone who can reach a router's console and power switch can take it over, and what that means for where routers are kept.
