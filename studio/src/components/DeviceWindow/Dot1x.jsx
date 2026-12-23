@@ -46,7 +46,7 @@ export function PortAuth({n, port, run}) {
     </form>
     {c.control === "auto" && !n.dot1x?.system && <p className="dw-note">802.1X is off for the whole switch: turn it on under Device.</p>}
     {!!sessions.length && <table className="dw-table" aria-label="Devices on this port"><thead><tr><th>MAC address</th><th>User</th><th>Status</th><th>VLAN</th></tr></thead>
-      <tbody>{sessions.map(s => <tr key={s.mac}><td><code>{s.mac}</code></td><td>{s.username ?? "-"}</td><td>{STATUS[s.status]}</td><td>{s.vlan ?? "-"}</td></tr>)}</tbody></table>}
+      <tbody>{sessions.map(s => <tr key={s.mac}><td><code>{s.mac}</code></td><td>{s.username ?? "-"}</td><td>{s.noServer ? "No server" : STATUS[s.status]}</td><td>{s.vlan ?? "-"}</td></tr>)}</tbody></table>}
   </>;
 }
 

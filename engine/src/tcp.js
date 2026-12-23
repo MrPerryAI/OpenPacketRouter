@@ -422,7 +422,8 @@ function managementServer(conn, request, line) {
     const m = conn.node.management;
     const respond = (result, reply) => {
       const payload = action.protocol === "ssh" ? opaqueBytes(32, conn.rport + 1) : reply;
-      request.result = result;
+      request.result = result.ok && action.stage === "authenticate"
+        ? {...result, serverPeer: conn.raddr, serverPeerPort: conn.rport} : result;
       request.responseLength = payload.length;
       sendData(conn, payload.length, payload);
     };
@@ -463,7 +464,9 @@ export function managementAction(net, a) {
   const wire = a.protocol === "ssh" ? opaqueBytes(32 + (a.length ?? 0), stack.nextPort) :
     a.stage === "probe" ? "\r\n" : `${a.username === undefined ? "" : a.username + "\r\n"}${a.password}\r\n`;
   // A login may wait through several silent servers before the device answers.
-  return tcpRequest(net, a.src, a.dst, managementPort(a.protocol), {exchange: {action: a, wire}, ...(a.stage === "authenticate" ? {timeout: 600} : {})});
+  const lport = stack.nextPort, laddr = stack.ifaces[stack.route(a.dst)?.iface]?.ip;   // the connection's own end, for `netstat`
+  const r = tcpRequest(net, a.src, a.dst, managementPort(a.protocol), {exchange: {action: a, wire}, ...(a.stage === "authenticate" ? {timeout: 600} : {})});
+  return r.ok && a.stage === "authenticate" ? {...r, laddr, lport} : r;
 }
 
 

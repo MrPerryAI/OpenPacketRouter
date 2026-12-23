@@ -28,7 +28,7 @@ import {stormAnalysis} from "../../../engine/src/storm.js";
 import {describeResult} from "../../../engine/src/report.js";
 import {dhcpWarmup} from "../../../engine/src/dhcp.js";
 import {startPdu, canPause} from "../../../engine/src/pdu.js";
-import {describeFrame, tcpRecovery, httpAware, cloneFrame, snapshotDevices, routingTable, portStates, countAclHits, convergeTime, markCollided} from "../sim.js";
+import {describeFrame, tcpRecovery, httpAware, cloneFrame, wireNotes, snapshotDevices, routingTable, portStates, countAclHits, convergeTime, markCollided} from "../sim.js";
 
 export const RING = 10000;        // frames kept
 const TRIM = 1000;                // dropped in one go when the ring is full
@@ -39,6 +39,7 @@ const clone = o => JSON.parse(JSON.stringify(o));
 /** One line for an action that has not ended yet. */
 const describePending = a => a.do === "aaa" ? `sign-in check on ${a.src}: in progress` : a.do === "wait" ? `wait ${a.seconds} s (in progress)` : `${a.do} ${a.src} → ${a.dst}${a.port ? ":" + a.port : ""}: in flight`;
 
+export const STOPPED = "The simulation stopped because of an error.";
 export class Live {
   /** opts: onChange() after anything the page should redraw; manual: never start the wall-clock driver (tests); ring: frames kept. */
   constructor({onChange = () => {}, manual = false, ring = RING, now = () => Date.now(), setTimer, clearTimer} = {}) {
@@ -49,6 +50,20 @@ export class Live {
     this.steps = []; this.actions = []; this.dropped = 0; this.seq = 0; this.sim = null; this.listeners = new Set();
     this.queue = []; this.items = []; this.tagging = []; this.script = null;
     this.current = -1; this.rebuilt = 0; this.window = -1; this.inWindow = 0; this.lastPublish = 0; this.dirty = false;
+    this.failed = null;   // the message of an exception that stopped the simulation; only a rebuild clears it
+  }
+  /** The simulator hit an error: stop, keep what was recorded and tell the page, instead of leaving a clock that looks like it runs. */
+  fail(error) {
+    this.failed = String(error?.message || error);
+    if (this.clock) this.clock.running = false;
+    console.error(error);
+    try { this.publish(); } catch { this.onChange(); }
+  }
+  /** Run a piece of the simulation; an exception stops it (see `fail`) and `otherwise` is returned. */
+  _guard(work, otherwise) {
+    if (this.failed) return otherwise;
+    try { return work(); }
+    catch (error) { this.fail(error); return otherwise; }
   }
 
   // ---------------------------------------------------------------- building and reconciling
@@ -57,6 +72,7 @@ export class Live {
    *  timeline like any other) and run the actions at once, one after the other, each to completion. */
   build(spec, actions = [], cut = new Set(), {warm = false, layout = this.layout} = {}) {
     this.stop();
+    this.failed = null;
     this.spec = spec; this.cut = new Set(cut);
     const net = loadSpec(spec, {autoDhcp: !actions.some(a => a && a.do === "dhcp")});
     this.layout = layout;
@@ -74,7 +90,7 @@ export class Live {
       if (event === "netem-loss") this.lossAt++;
       origLog(node, event, detail);
     };
-    this.clock = new Clock(net, {scale: this.scale, now: this.now, ...this.timerFns, onTick: () => this._ticked()});
+    this.clock = new Clock(net, {scale: this.scale, now: this.now, ...this.timerFns, onTick: () => this._ticked(), onError: e => this.fail(e)});
     net._start();   // powered on: the devices' first frames (DHCP discovers, spanning-tree BPDUs, ARP) are on the timeline from t = 0
     this.settleSeconds = convergeTime(spec);   // how long this network needs to be at rest (spanning tree timers, adjacencies, first updates)
     if (warm) {
@@ -97,6 +113,7 @@ export class Live {
   reconcile(spec, cut = this.cut, actions = null) {
     this.cut = new Set(cut);
     if (!this.net) return {rebuilt: true, swapped: []};
+    if (this.failed) { this.build(spec, actions || this.script || [], this.cut); return {rebuilt: true, swapped: []}; }
     if (spec === this.spec && !actions) { this.net.syncAdmin(this.cut, true); this.publish(); return {rebuilt: false, swapped: []}; }
     const r = applySpec(this.net, clone(spec), {cut: this.cut});
     this.spec = spec;
@@ -133,7 +150,7 @@ export class Live {
     if (action < 0) for (const rec of this.tagging) if (rec.pdu && rec.pdu.matches(f.payload ?? f) && (rec.pending || net.time <= rec.tagUntil)) { action = rec.k; break; }   // a frame of a PDU in flight
     const step = {i: this.steps.length, n: ++this.seq, action, t: net.time, arrive: net.time + (air?.delay ?? i.link.delay), link: i.link?.id,
       from: node.name, fromIf: ifname, to: peer?.node.name ?? `Channel ${f.wifi.channel}`, toIf: peer?.name ?? "", desc: (node.mirrorDest?.has(ifname) ? "Monitor copy · " : "") + describeFrame(f) + tcpRecovery(this.tcpState, f, `${node.name}/${ifname}`),
-      kind: httpAware(f, this.httpConns), vlan: f.vlan, notes: busy ? [] : notes, state: busy ? null : snapshotDevices(net), frame: busy ? null : cloneFrame(f)};
+      kind: httpAware(f, this.httpConns), vlan: f.vlan, notes: busy ? [] : wireNotes(f, notes), state: busy ? null : snapshotDevices(net), frame: busy ? null : cloneFrame(f)};
     if (busy) step.thin = true;
     this.steps.push(step); this.dirty = true;
     if (tx) markCollided(net, step, tx);
@@ -163,6 +180,9 @@ export class Live {
     try {
       rec.result = ACTIONS[a.do].run(net, a);
       net.settle(a.settle ?? 1);
+    } catch (e) {
+      if (e.code === "EVENT_LIMIT") throw e;   // a storm that never settles: the caller says so and the network keeps running
+      this.actions.pop(); this.fail(e); throw new Error(STOPPED);
     } finally { this.current = -1; }
     rec.summary = describeResult(a, rec.result); rec.end = net.time; rec.last = this.steps.length - 1;
     rec.frames = net.diff(before); rec.tail = net.trace.splice(0, net.trace.length); rec.lost = this.lossAt - loss0;
@@ -189,7 +209,8 @@ export class Live {
         this.publish();
         if (onEnd) onEnd(rec);
       });
-    } finally { this.current = -1; }
+    } catch (e) { this.actions.pop(); this.tagging.pop(); this.fail(e); throw new Error(STOPPED); }
+    finally { this.current = -1; }
     if (rec.pdu.error) { this.actions.pop(); this.tagging.pop(); throw new Error(rec.pdu.error); }
     this.publish();
     return rec;
@@ -287,12 +308,13 @@ export class Live {
 
   // ---------------------------------------------------------------- time
   setScale(scale) { this.scale = scale; this.clock?.setScale(scale); this.publish(); }
-  start() { if (this.manual || !this.clock) return; this.clock.start(); this.publish(); }
+  start() { if (this.manual || !this.clock || this.failed) return; this.clock.start(); this.publish(); }
   pause() { if (!this.clock) return; this.clock.pause(); this.publish(); }
   stop() { this.clock?.pause(); }
   get running() { return !!this.clock?.running; }
   /** Move `seconds` of simulated time at once (fast forward; also what tests and the validated path use). */
-  advance(seconds, maxEvents = 60000) {
+  advance(seconds, maxEvents = 60000) { return this._guard(() => this._advance(seconds, maxEvents), this.net.time); }
+  _advance(seconds, maxEvents) {
     const net = this.net, target = net.time + seconds; net._start();
     let n = 0;
     while (n < maxEvents) { const t = net.nextEventTime(); if (t === null || t > target) break; net.stepEvent(); n++; }
@@ -301,7 +323,8 @@ export class Live {
     this.publish(); return net.time;
   }
   /** Simulation mode's forward at the live edge: process events until one more frame is on a cable. Returns true when there is a new frame. */
-  stepToNextFrame({maxSeconds = 60, maxEvents = 50000, action = null, accepts = () => true} = {}) {
+  stepToNextFrame(options = {}) { return this._guard(() => this._stepToNextFrame(options), false); }
+  _stepToNextFrame({maxSeconds = 60, maxEvents = 50000, action = null, accepts = () => true} = {}) {
     const net = this.net, limit = net.time + maxSeconds;
     let captured = false;
     for (let n = 0; n < maxEvents && !captured && (action === null || action.pending); n++) {

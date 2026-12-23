@@ -1,0 +1,128 @@
+{
+ "version": 1,
+ "about": "ESP tunnel mode, AES-256 with HMAC-SHA256 (validate/ipsec).",
+ "nodes": [
+  {
+   "name": "H1",
+   "kind": "host",
+   "ifaces": {
+    "eth0": "10.1.0.10/24"
+   },
+   "gw": "10.1.0.1"
+  },
+  {
+   "name": "R1",
+   "kind": "router",
+   "ifaces": {
+    "eth0": "10.1.0.1/24",
+    "eth1": "203.0.113.1/30"
+   },
+   "gw": "203.0.113.2",
+   "crypto": {
+    "transformSets": {
+     "TS": {
+      "encryption": "aes-256",
+      "integrity": "sha256"
+     }
+    },
+    "maps": {
+     "VPN": {
+      "10": {
+       "peer": "198.51.100.1",
+       "transformSet": "TS",
+       "acl": "VPN"
+      }
+     }
+    },
+    "bind": {
+     "eth1": "VPN"
+    }
+   },
+   "acl": {
+    "lists": {
+     "VPN": [
+      {
+       "action": "permit",
+       "src": "10.1.0.0/24",
+       "dst": "10.2.0.0/24"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "ISP",
+   "kind": "router",
+   "ifaces": {
+    "eth0": "203.0.113.2/30",
+    "eth1": "198.51.100.2/30"
+   }
+  },
+  {
+   "name": "R2",
+   "kind": "router",
+   "ifaces": {
+    "eth0": "198.51.100.1/30",
+    "eth1": "10.2.0.1/24"
+   },
+   "gw": "198.51.100.2",
+   "crypto": {
+    "transformSets": {
+     "TS": {
+      "encryption": "aes-256",
+      "integrity": "sha256"
+     }
+    },
+    "maps": {
+     "VPN": {
+      "10": {
+       "peer": "203.0.113.1",
+       "transformSet": "TS",
+       "acl": "VPN"
+      }
+     }
+    },
+    "bind": {
+     "eth0": "VPN"
+    }
+   },
+   "acl": {
+    "lists": {
+     "VPN": [
+      {
+       "action": "permit",
+       "src": "10.2.0.0/24",
+       "dst": "10.1.0.0/24"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "H2",
+   "kind": "host",
+   "ifaces": {
+    "eth0": "10.2.0.10/24"
+   },
+   "gw": "10.2.0.1"
+  }
+ ],
+ "links": [
+  [
+   "H1:eth0",
+   "R1:eth0"
+  ],
+  [
+   "R1:eth1",
+   "ISP:eth0"
+  ],
+  [
+   "ISP:eth1",
+   "R2:eth0"
+  ],
+  [
+   "R2:eth1",
+   "H2:eth0"
+  ]
+ ]
+}

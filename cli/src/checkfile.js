@@ -14,6 +14,7 @@ export function checkFile(file, {json = false, hints = false} = {}) {
   const project = data?.format === "opr-project";
   const spec = project ? data.spec : data;
   if (!specMod.validateSpec(spec).ok) return fail(`"${file}" is not a network this version can open: ${specMod.validateSpec(spec).errors[0].message}`);
+  for (const w of specMod.validateSpec(spec).warnings) if (w.plain) console.error(`Warning: ${w.message}`);
   if (spec.checks === undefined || (Array.isArray(spec.checks) && !spec.checks.length)) return fail(`"${file}" has no checks.`);
   // A project keeps where the devices stand on the map, which decides what a wireless radio can hear.
   const layout = project && data.layout ? Object.fromEntries(Object.entries(data.layout).map(([name, p]) => [name, {x: p?.x / MAP_UNITS_PER_METRE, y: p?.y / MAP_UNITS_PER_METRE}])) : null;

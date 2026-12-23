@@ -19,7 +19,7 @@
 // Multicast (224.0.0.0/4) and the limited broadcast 255.255.255.255 are never filtered, so routing protocols,
 // DHCP and similar keep working whatever the lists say.
 //
-// Rule fields: action ("permit" | "deny"), proto ("ip" = any, default; "icmp" | "tcp" | "udp"), src and dst
+// Rule fields: action ("permit" | "deny"), proto ("ip" = any, default; "icmp" | "tcp" | "udp" | "gre" (47) | "esp" (50)), src and dst
 // ("any", an address, or a prefix like 10.0.0.0/24; default any), sport and dport (a port number or "lo-hi";
 // tcp and udp only), icmpType (a number; icmp only), established (true: tcp segments with ACK or RST set),
 // seq (the entry's sequence number, 1 to 2147483647, strictly increasing down the list; an entry without one takes the

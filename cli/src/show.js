@@ -1,6 +1,8 @@
 // Show handlers. Each returns {text, json}: `| json` prints json, so every show command has a JSON form by
 // construction. ctx: {model, kind, ports, device, backend, state()}.
 
+import {IPSEC_SHOWS} from "./ipsec.js";
+import {tunnelText} from "./tunnel.js";
 import {WIRELESS_SHOWS} from "./wireless.js";
 import * as M from "./model.js";
 import {runningConfig, ruleText, ruleText6} from "./render.js";
@@ -44,6 +46,9 @@ const table = (head, rows) => {
 };
 
 /** One row per interface: how it is administratively and on the wire, what it is called and its IPv4 addresses. */
+const layer2 = ctx => models.isLayer2({kind: ctx.kind, model: M.services(ctx.model).hardware?.model});
+const OWN_ROUTES = "This switch works at layer 2 only and routes nothing for other devices. These routes are for traffic it sends itself.";
+
 function interfaceStates(ctx) {
   const live = ctx.state().interfaces || [];
   return ctx.ports().map(p => {
@@ -51,7 +56,7 @@ function interfaceStates(ctx) {
     const up = !shut && l.status === "up" ? "up" : "down";
     const addresses = M.addressesOf(ifc || {}).map(a => `${a.ip}/${a.prefixLength}`);
     if (!addresses.length && l.address) addresses.push(l.address);
-    return {interface: p, status: shut ? "administratively down" : up, protocol: up, description: ifc?.config.description ?? "", addresses};
+    return {interface: p, status: shut ? "administratively down" : l.tunnel ? "up" : up, protocol: up, description: ifc?.config.description ?? "", addresses};
   });
 }
 
@@ -67,7 +72,14 @@ function gatewayRows(row, a) {
   return [row("Default gateway ", first), ...rest.map(g => `${" ".repeat(21)}${g}`)];
 }
 
+/** Where an access list is applied as a filter, and what else chooses traffic with it. */
+function listUse(l) {
+  const use = [...(l.applied.length ? [`applied ${l.applied.map(a => `${a.direction} on ${a.interface}`).join(", ")}`] : []), ...(l.usedBy ? [`used by ${l.usedBy.join(" and ")}`] : [])];
+  return ` (${use.join("; ") || "not applied"})`;
+}
+
 export const SHOWS = {
+  ...IPSEC_SHOWS,
   "show.dhcp6": ctx => {
     const rows = ctx.state().dhcp6 || [];
     const phases = {waiting: "Waiting for a router advertisement", solicit: "Looking for a server", request: "Requesting an address",
@@ -224,6 +236,7 @@ export const SHOWS = {
       const row = {name: p, address, method, admin, link: live.status ? (live.status === "up" ? "up" : "down") : "unknown"};
       // a serial port has a line protocol of its own (cable.js, teaching model); a link that is down from its cable says why
       if (live.serial) { row.line = live.serial.line; row.protocol = live.serial.protocol; row.link = live.serial.line; }
+      if (live.tunnel) { row.line = "up"; row.protocol = live.tunnel.protocol; row.link = "up"; }
       if (live.reason) row.reason = live.reason;
       return row;
     });
@@ -239,7 +252,7 @@ export const SHOWS = {
     return {json: rows, text: table(["Interface", "Status", "Protocol", "Description"], rows.map(r => [models.shortName(r.interface), r.status, r.protocol, r.description]))};
   },
   "show.protocols-state": ctx => {
-    const rows = interfaceStates(ctx), routing = ctx.kind === "router" || M.services(ctx.model).ipRouting === true;
+    const rows = interfaceStates(ctx), routing = ctx.kind === "router" || M.services(ctx.model).ipRouting === true && !layer2(ctx);
     return {json: rows, text: [`Internet Protocol routing is ${routing ? "enabled" : "disabled"}`, ...rows.flatMap(r => [
       `${r.interface} is ${r.status}, line protocol is ${r.protocol}`, ...r.addresses.map(a => `  Internet address is ${a}`)])].join("\n")};
   },
@@ -269,6 +282,7 @@ export const SHOWS = {
       ? `C  ${r.prefix} on ${r.interface} (directly connected)`
       : `${code(r)}  ${r.prefix} ${r.nextHop ? "via " + r.nextHop : "directly attached"}${r.protocol === "ospf" && r.metric !== undefined ? ` (cost ${r.metric})` : ""}${r.interface ? `, out ${r.interface}` : ", next hop not on any connected network"}${r.protocol === "rip" || r.protocol === "eigrp" ? ` [metric ${r.metric}]` : ""}${r.distance !== undefined ? " [distance " + r.distance + "]" : ""}`);
     if (!rows.length) lines.push("(no routes)");
+    if (layer2(ctx)) lines.unshift(OWN_ROUTES);
     return {json: rows, text: lines.join("\n")};
   },
 
@@ -286,6 +300,7 @@ export const SHOWS = {
     for (const r of rows) lines.push(r.protocol === "connected"
       ? `C  ${r.prefix} on ${r.interface} (directly connected)`
       : `${r.protocol === "ripng" ? "R" : r.protocol === "ospf6" ? "O" : r.protocol === "ra" ? "A" : "S"}  ${r.prefix} via ${r.nextHop}${r.interface ? `, out ${r.interface}` : ", next hop not on any connected network"}${r.distance > 1 ? ` [distance ${r.distance}]` : ""}${r.active === false ? " (inactive)" : ""}${r.protocol === "ripng" || r.protocol === "ospf6" ? ` [metric ${r.metric}]` : ""}`);
+    if (layer2(ctx)) lines.unshift(OWN_ROUTES);
     return {json: rows, text: lines.join("\n")};
   },
 
@@ -460,12 +475,16 @@ export const SHOWS = {
     for (const [ifn, ifc] of Object.entries(M.interfaces(ctx.model))) for (const d of ["in", "out"]) {
       const n = ifc["openpacketrouter:acl"]?.[d]; if (n) (applied[n] ||= []).push({interface: ifn, direction: d});
     }
+    // lists that choose traffic for something else than a filter
+    const node = ctx.backend.spec().nodes.find(n => n.name === ctx.device) || {}, usedBy = {};
+    for (const [name, map] of Object.entries(node.crypto?.maps || {})) for (const [seq, e] of Object.entries(map)) if (e.acl) (usedBy[e.acl] ||= []).push(`crypto map ${name} ${seq}`);
+    for (const x of new Set([node.nat?.overload?.acl, ...(node.nat?.dynamic || []).map(d => d.acl)])) if (x) (usedBy[x] ||= []).push("NAT");
     const counts = (ctx.state() || {}).aclCounters || {}, live = (ctx.state() || {}).aclCounters !== undefined;
     const lists = Object.entries(acl ? acl.lists : {}).filter(([n]) => !only || n === only).map(([name, rules]) => {
       const seqs = aclMod.effectiveSeqs(rules) || rules.map((r, i) => (i + 1) * 10), matches = new Map((counts[name] || []).map(c => [c.seq, c.matches]));
-      return {name, applied: applied[name] || [], implicitDeny: true, rules: rules.map((r, i) => ({number: i + 1, seq: seqs[i], ...r, ...(r.remark === undefined && live ? {matches: matches.get(seqs[i]) ?? 0} : {}), text: /^\d+$/.test(name) ? numberedRuleText(name, r) : ruleText(r)}))};
+      return {name, applied: applied[name] || [], ...(usedBy[name] ? {usedBy: usedBy[name]} : {}), implicitDeny: true, rules: rules.map((r, i) => ({number: i + 1, seq: seqs[i], ...r, ...(r.remark === undefined && live ? {matches: matches.get(seqs[i]) ?? 0} : {}), text: /^\d+$/.test(name) ? numberedRuleText(name, r) : ruleText(r)}))};
     });
-    const text = lists.length ? lists.map(l => [`Access list ${l.name}${l.applied.length ? ` (applied ${l.applied.map(a => `${a.direction} on ${a.interface}`).join(", ")})` : " (not applied)"}`,
+    const text = lists.length ? lists.map(l => [`Access list ${l.name}${listUse(l)}`,
       ...l.rules.map(r => `  ${r.seq}  ${r.text}${r.matches ? ` (${r.matches} match${r.matches === 1 ? "" : "es"})` : ""}`), "  (implicit deny: anything else is dropped)"].join("\n")).join("\n\n") : "No access lists";
     return {json: {accessLists: lists}, text};
   },
@@ -529,16 +548,18 @@ export const SHOWS = {
           clockRate: ifc?.["openpacketrouter:clock-rate"] ?? ser.clockRate ?? null, dce: ser.dce ?? false};
         row.link = row.serial.line;
       }
-      if (!row.serial && !sub && !svi && !M.isLagName(p)) Object.assign(row, {
+      if (live.tunnel) row.tunnel = live.tunnel;
+      if (!row.serial && !row.tunnel && !sub && !svi && !M.isLagName(p)) Object.assign(row, {
         speed: live.speed ?? ifc?.["openpacketrouter:ethernet"]?.speed ?? "auto",
         duplex: live.duplex ?? ifc?.["openpacketrouter:ethernet"]?.duplex ?? "auto",
         ...(live.operationalSpeed !== undefined ? {operationalSpeed: live.operationalSpeed, duplexMismatch: live.duplexMismatch} : {}),
         ...(live.operationalDuplex ? {operationalDuplex: live.operationalDuplex} : {}), ...(live.errors ? {errors: live.errors} : {}),
       });
       if (live.reason) row.reason = live.reason;
+      if (live.cable) row.cable = live.cable;
       return row;
     });
-    const text = rows.map(r => [
+    const text = rows.map(r => r.tunnel ? tunnelText(r) : [
       `${r.name} is ${r.admin === "down" ? "administratively down" : r.link}${r.serial && r.admin !== "down" ? `, line protocol is ${r.serial.protocol}` : ""}${r.description ? `, ${r.description}` : ""}`,
       ...(r.serial ? [`  Serial line, point-to-point: no MAC address, no ARP`] : []),
       ...(r.speed !== undefined ? [`  Speed ${r.speed === "auto" ? "auto" : r.speed + " Mb/s"}, duplex ${r.duplex}${r.operationalSpeed ? ", link rate " + r.operationalSpeed + " Mb/s" : ""}`] : []),
@@ -561,6 +582,7 @@ export const SHOWS = {
       ...(r.dhcpRelayTrusted ? ["  DHCP relay information: trusted (accepts option 82 with giaddr 0.0.0.0)"] : []),
       ...(r.media && r.media !== "serial" ? [`  Port media: ${r.media}`] : []),
       ...(r.serial ? [`  Encapsulation ${r.serial.encapsulation.toUpperCase()}, ${r.serial.clockRate === null ? "no clock rate set" : `clock rate ${r.serial.clockRate} bit/s`}${r.serial.dce ? " (this end is the DCE: it supplies the clock)" : ""}`] : []),
+      ...(r.cable ? [`  Cable: ${r.cable.type}, ${r.cable.connector} connector${r.cable.length === null ? "" : `, ${r.cable.length} m`}, ${r.cable.speed ? `running at ${models.speedName(r.cable.speed)}` : "not linked"}`] : []),
       ...(r.reason ? [`  Down because: ${r.reason}`] : []),
     ].join("\n")).join("\n\n");
     return {json: values && values[0] ? rows[0] : rows, text};
@@ -657,7 +679,7 @@ export const SHOWS = {
       const d = a.dhcp, row = (k, v) => `  ${k.padEnd(18, ".")} ${v}`;
       return ["", `Adapter ${a.name}${a.status === "up" ? "" : ` (${a.status})`}`,
         ...(all ? [row("Address source ", a.source === "dhcp" ? "DHCP" : "static"), ...(a.mac ? [row("MAC address ", a.mac)] : [])] : []),
-        ...(a.ipv6 ? [row("Link-local IPv6 ", a.ipv6.linkLocal), ...a.ipv6.addresses.map(x => row("IPv6 address ", x))] : []),
+        ...(a.ipv6 ? [row("Link-local IPv6 ", a.ipv6.linkLocal), ...a.ipv6.addresses.map(x => row("IPv6 address ", x.split("/")[0]))] : []),
         row("IPv4 address ", a.address ?? (d ? `none yet (DHCP ${d.state})` : "none")), ...(a.mask ? [row("Subnet mask ", a.mask)] : []), ...gatewayRows(row, a),
         ...(all && d && d.state !== "idle" && d.server ? [row("DHCP state ", d.state), row("DHCP server ", d.server), row("Lease time ", d.leaseSeconds === null ? "" : `${d.leaseSeconds} s`),
           row("Lease expires in ", left(d.expiresIn)), row("Renew in (T1) ", left(d.renewIn)), row("Rebind in (T2) ", left(d.rebindIn))] : all && d ? [row("DHCP state ", d.state)] : [])];
@@ -671,13 +693,14 @@ export const SHOWS = {
       ...a.addresses.map(x => row("IPv6 address ", x)), row("Default gateway ", a.gateway ?? "")])].join("\n") : "IPv6 is not set up on this computer.";
     return {json: {host: ctx.device, adapters}, text};
   },
-  "show.netstat": (ctx, values, all) => {
-    const open = ctx.backend.sockets?.(ctx.device) ?? {connections: [], tcp: [], udp: []};
-    const rows = [...open.connections.map(c => ["TCP", `${c.localAddress}:${c.localPort}`, `${c.remoteAddress}:${c.remotePort}`, c.state]),
+  "show.netstat": (ctx, values, param) => {
+    const all = !!param, open = ctx.backend.sockets?.(ctx.device) ?? {connections: [], tcp: [], udp: []};
+    const connections = [...open.connections, ...(ctx.session?.connections?.(ctx.device) ?? [])];
+    const rows = [...connections.map(c => ["TCP", `${c.localAddress}:${c.localPort}`, `${c.remoteAddress}:${c.remotePort}`, c.state]),
       ...(all ? [...open.tcp.map(p => ["TCP", `0.0.0.0:${p}`, "0.0.0.0:0", "LISTENING"]), ...open.udp.map(p => ["UDP", `0.0.0.0:${p}`, "*:*", ""])] : [])];
     const lines = [["Proto", "Local address", "Foreign address", "State"], ...rows];
     const wide = [1, 2].map(k => Math.max(...lines.map(r => r[k].length)) + 3);
-    const json = {connections: open.connections, ...(all ? {listening: {tcp: open.tcp, udp: open.udp}} : {})};
-    return {json, text: ["Active connections", "", ...lines.map(([p, l, f, st]) => `  ${p.padEnd(7)}${l.padEnd(wide[0])}${f.padEnd(wide[1])}${st}`.trimEnd())].join("\n")};
+    const json = {connections, ...(all ? {listening: {tcp: open.tcp, udp: open.udp}} : {})};
+    return {json, text: ["Active connections", "", ...lines.map(([p, l, f, st]) => `  ${p.padEnd(7)}${l.padEnd(wide[0])}${f.padEnd(wide[1])}${st}`.trimEnd()), ...(param === "ids" ? ["", "Process numbers are not simulated."] : [])].join("\n")};
   },
 };

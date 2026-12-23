@@ -1,7 +1,7 @@
 // Text notes and boxes on the map, drawn behind the cables and devices, and the small card that edits the selected one.
 // Text is only ever rendered as text. Changes become one undo step when a drag ends or a field is left (store.js).
 import {useEffect, useRef} from "react";
-import {useStore, getState, set, changeAnnotation, commitAnnotations, removeAnnotation, selectAnnotation} from "../store.js";
+import {useStore, getState, set, changeAnnotation, finishNote, commitAnnotations, removeAnnotation, selectAnnotation} from "../store.js";
 import {COLORS, MAX_LABEL, MAX_TEXT, noteLines} from "../annotations.js";
 
 const CHAR = 6.6, LINE = 16, PAD = 8;
@@ -78,7 +78,10 @@ function Item({a, selected}) {
     <rect className="area" width={a.w} height={a.h} rx={6} />
     <rect className="edge" width={a.w} height={a.h} rx={6} onPointerDown={e => startDrag(e, a)} />
     {a.label && <text className="label" x={PAD} y={LINE} onPointerDown={e => startDrag(e, a)}>{a.label}</text>}
-    <rect className="resize" x={a.w - 6} y={a.h - 6} width={12} height={12} rx={2} onPointerDown={e => startDrag(e, a, true)} />
+    <g onPointerDown={e => startDrag(e, a, true)}>
+      <rect className="resize-hit" x={a.w - 16} y={a.h - 16} width={32} height={32} />
+      <rect className="resize" x={a.w - 6} y={a.h - 6} width={12} height={12} rx={2} />
+    </g>
   </g>;
 }
 
@@ -103,13 +106,13 @@ export function AnnotationCard({tf}) {
     if (e.key !== "Escape") return;
     e.preventDefault();
     e.stopPropagation();
-    commitAnnotations();
+    finishNote();
     focusItem(a.id);
   };
   return <div className={`note-card ${side}`} role="group" aria-label={`${kindOf(a)} settings`} onKeyDown={escape}>
     <label>{text ? "Text" : "Label"}
       <Field ref={field} key={a.id} value={text ? a.text : a.label} maxLength={text ? MAX_TEXT : MAX_LABEL} {...(text ? {rows: 4} : {})}
-        onChange={e => changeAnnotation(a.id, {[text ? "text" : "label"]: e.target.value})} onBlur={commitAnnotations} />
+        onChange={e => changeAnnotation(a.id, {[text ? "text" : "label"]: e.target.value})} onBlur={finishNote} />
     </label>
     <label>Color
       <select value={a.color || ""} onChange={e => { changeAnnotation(a.id, {color: e.target.value}); commitAnnotations(); }}>

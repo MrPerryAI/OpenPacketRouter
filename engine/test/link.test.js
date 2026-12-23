@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import {runActions, validateSpec, parseRate, frameBytes} from "../src/index.js";
+import {SIZED_FRAMES} from "../src/link.js";
 
 const spec = shape => ({nodes: [{name: "SW", kind: "switch"},
   {name: "A", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}, {name: "B", kind: "host", ifaces: {eth0: "10.0.0.2/24"}}],
@@ -52,4 +54,19 @@ test("queued frames leave at the shaped rate", () => {
 test("bad shaping is a spec error", () => {
   const v = validateSpec(spec({rate: "fast", burst: 0}));
   assert.deepEqual(v.errors.map(e => e.path).sort(), ["$.links[0][3].shape.burst", "$.links[0][3].shape.limit", "$.links[0][3].shape.rate"]);
+});
+
+test("every frame type the engine puts on a cable has a size, and an unknown one does not stop the simulation", () => {
+  const dir = new URL("../src/", import.meta.url), types = new Set(["hdlc", "ppp"]);
+  for (const file of fs.readdirSync(dir).filter(f => f.endsWith(".js")))
+    for (const line of fs.readFileSync(new URL(file, dir), "utf8").split("\n"))
+      if (/\b(src|dst|frame)\b/.test(line)) for (const m of line.matchAll(/\{(?:[^{}]|\{[^{}]*\})*\bdst\b[^{}]*(?:\{[^{}]*\})?[^{}]*?\btype: "([a-z0-9.]+)"/g)) types.add(m[1]);
+  for (const t of ["802.11", "arp", "bpdu", "cdp", "dtp", "eapol", "ipv4", "ipv6", "lacpdu", "lldp", ...types]) assert.ok(SIZED_FRAMES.includes(t), `${t} has no size in link.js`);
+  assert.equal(frameBytes({type: "eapol", size: 60, eapol: {}}), 60);
+  assert.equal(frameBytes({type: "something-new"}), 60);
+  assert.equal(frameBytes({type: "ipv4", ip: {proto: "something-new"}}) > 0, true);
+  const inner = {proto: "icmp", icmp: {type: 8, size: 16}};   // 20 + 8 + 16 bytes
+  assert.equal(frameBytes({type: "ipv4", ip: {proto: "gre", gre: {inner}}}), 14 + 20 + 4 + 44);
+  assert.equal(frameBytes({type: "ipv4", ip: {proto: "gre", gre: {key: 5}}}), 14 + 20 + 8);   // a keepalive with a key
+  assert.equal(frameBytes({type: "ipv4", vlan: 10, ip: {proto: "udp", frag: {bytes: 100}}}), 14 + 4 + 20 + 100);
 });

@@ -112,3 +112,10 @@ test("every lab in the Lab list, hand-made ones included, is tagged and listed u
   }
   for (const line of coverage) for (const [, target] of line.matchAll(/\]\(([^)]+\.md)\)/g)) assert.ok(fs.existsSync(path.join(ROOT, "docs/labs", target)), target);
 });
+
+test("the lab counts in docs/STATUS.md are the generator's", () => {
+  const labs = JSON.parse(fs.readFileSync(path.join(ROOT, "examples/index.json"), "utf8")).labs;
+  const course = defs.filter(d => d.course !== "NET").length, net = defs.length - course;
+  const status = fs.readFileSync(path.join(ROOT, "docs/STATUS.md"), "utf8");
+  assert.ok(status.includes(`${defs.length} generated labs (${course} in CCNA course order, ${net} for the PA 11.0901 task list) and ${labs.length - defs.length} hand-made ones, ${labs.length} in all`), "run node tools/gen-ccna-labs.mjs");
+});

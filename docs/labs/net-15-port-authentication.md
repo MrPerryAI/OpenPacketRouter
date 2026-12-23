@@ -61,7 +61,7 @@ node cli/bin/opr-cli.mjs examples/net-15-port-authentication/spec.json DEVICE
    Hint: The switch asks for a sign-in three times before it tries the MAC address.
 5. **Sign the laptop in.** On LAPTOP, open **Desktop**, **IP Configuration**, and save the account under **802.1X sign-in on the cable**. Then look at `show authentication sessions` on SW1 and ping FILES from the laptop. In Simulation mode you can watch the EAPOL frames and the RADIUS messages.
 6. **Let the printer in.** The printer cannot sign in, so the switch offers its MAC address to the server, which refuses it. Read the MAC address in `show authentication sessions`, then add a RADIUS user whose name and password are both that address, written as twelve characters with no colons. On SW1, run `clear authentication sessions interface FastEthernet0/3`.
-7. **Keep staff working without the server.** On Fa0/1 add `authentication event server dead action authorize vlan 20`. Unplug SRV, run `clear authentication sessions interface FastEthernet0/1`, wait about half a minute and look at the sessions again. The laptop is let in without being checked, and the visitor is still refused. Plug SRV back in when you are done.
+7. **Keep staff working without the server.** On Fa0/1 add `authentication event server dead action authorize vlan 20`. Unplug SRV, run `clear authentication sessions interface FastEthernet0/1`, wait about half a minute and look at the sessions again. The laptop is let in without being checked, and the visitor is still refused. Plug SRV back in before you use Check my work: the server has to be reachable again for every check to pass.
 
 ## Check your work
 
@@ -117,18 +117,6 @@ SW1> show authentication sessions interface FastEthernet0/1 details
 ```
 
 You should see: No server answers, so the port gives the laptop critical access in VLAN 20.
-
-```text
-Interface      FastEthernet0/1
-MAC address    02:00:00:00:00:03
-User name      alice
-Status         Authorized
-Method         dot1x
-Domain         data
-VLAN           20
-Authorized by  critical access (no server answered)
-Session ID     00000004
-```
 
 ```console
 LAPTOP> ping 10.15.20.10

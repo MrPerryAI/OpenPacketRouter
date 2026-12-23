@@ -21,6 +21,8 @@
 #   validate/docker/run.sh firewall   # just the firewall check (nftables zones, conntrack, a port scan)
 #   validate/docker/run.sh span       # just the port-mirroring check (tc mirred)
 #   validate/docker/run.sh hub        # just the hub check (a Linux bridge that floods everything)
+#   validate/docker/run.sh gre        # just the GRE tunnel check (ip link type gre)
+#   validate/docker/run.sh ipsec      # just the ESP check (ip xfrm)
 #   validate/docker/run.sh ripng      # just the RIPng check (FRRouting ripngd)
 #   validate/docker/run.sh ospf6      # just the OSPFv3 check (FRRouting ospf6d)
 #   validate/docker/run.sh frrstatic  # just the static-route proof of the FRR rendering (zebra + staticd)
@@ -64,6 +66,8 @@ nat='python3 validate/nat/run_kernel_nat.py'
 firewall='python3 validate/firewall/run_kernel_firewall.py'
 span='python3 validate/span/run_kernel_span.py'
 hub='python3 validate/hub/run_kernel_hub.py'
+gre='python3 validate/gre/run_kernel_gre.py'
+ipsec='python3 validate/ipsec/run_kernel_ipsec.py'
 ipv6='python3 validate/ipv6/run_kernel_ipv6.py'
 vrrp='python3 validate/vrrp/run_kernel_vrrp.py'
 ripng='python3 validate/ripng/run_kernel_ripng.py'
@@ -71,7 +75,7 @@ acl6='python3 validate/ipv6/run_routing6.py ipv6-switch-acl'
 dhcp6='python3 validate/ipv6/run_routing6.py ipv6-dhcp'
 ospf6='python3 validate/ospf6/run_kernel_ospf6.py'
 frrstatic='python3 validate/frr-static/run_frr_static.py'
-full='set -e; python3 tools/build_web.py --check; (cd poc/storm-math && python3 -m pytest -q); python3 -m pytest -q tests; (cd engine && npm test); (cd cli && npm test); '"$l3"'; '"$l2"'; '"$links"'; '"$dhcp"'; '"$tcp"'; '"$tftp"'; '"$ftp"'; '"$wireless"'; '"$cli"'; '"$intervlan"'; '"$ospf"'; '"$lldp"'; '"$aging"'; '"$rip"'; '"$bgp"'; '"$eigrp"'; '"$tcn"'; '"$acl"'; '"$lacp"'; '"$nat"'; '"$firewall"'; '"$span"'; '"$hub"'; '"$ipv6"'; '"$acl6"'; '"$dhcp6"'; '"$ospf6"'; '"$services"'; '"$vrrp"'; '"$ripng"'; '"$frrstatic"'; ('"$storm"')'
+full='set -e; python3 tools/build_web.py --check; (cd poc/storm-math && python3 -m pytest -q); python3 -m pytest -q tests; (cd engine && npm test); (cd cli && npm test); '"$l3"'; '"$l2"'; '"$links"'; '"$dhcp"'; '"$tcp"'; '"$tftp"'; '"$ftp"'; '"$wireless"'; '"$cli"'; '"$intervlan"'; '"$ospf"'; '"$lldp"'; '"$aging"'; '"$rip"'; '"$bgp"'; '"$eigrp"'; '"$tcn"'; '"$acl"'; '"$lacp"'; '"$nat"'; '"$firewall"'; '"$span"'; '"$hub"'; '"$gre"'; '"$ipsec"'; '"$ipv6"'; '"$acl6"'; '"$dhcp6"'; '"$ospf6"'; '"$services"'; '"$vrrp"'; '"$ripng"'; '"$frrstatic"'; ('"$storm"')'
 
 case "${1:-all}" in
   l3)    cmd="$l3" ;;
@@ -99,6 +103,8 @@ case "${1:-all}" in
   firewall) cmd="$firewall" ;;
   span)  cmd="$span" ;;
   hub)   cmd="$hub" ;;
+  gre)   cmd="$gre" ;;
+  ipsec) cmd="$ipsec" ;;
   ipv6)  cmd="$ipv6" ;;
   ripng) cmd="$ripng" ;;
   acl6)  cmd="$acl6" ;;
@@ -106,10 +112,10 @@ case "${1:-all}" in
   ospf6) cmd="$ospf6" ;;
   frrstatic) cmd="$frrstatic" ;;
   vrrp)  cmd="$vrrp" ;;
-  all)   cmd="set -e; $l3; $l2; $links; $dhcp; $tcp; $tftp; $ftp; $wireless; $cli; $intervlan; $ospf; $lldp; $aging; $rip; $bgp; $eigrp; $tcn; $acl; $lacp; $nat; $firewall; $span; $hub; $ipv6; $acl6; $dhcp6; $ospf6; $services; $vrrp; $ripng; $frrstatic; ($storm)" ;;
+  all)   cmd="set -e; $l3; $l2; $links; $dhcp; $tcp; $tftp; $ftp; $wireless; $cli; $intervlan; $ospf; $lldp; $aging; $rip; $bgp; $eigrp; $tcn; $acl; $lacp; $nat; $firewall; $span; $hub; $gre; $ipsec; $ipv6; $acl6; $dhcp6; $ospf6; $services; $vrrp; $ripng; $frrstatic; ($storm)" ;;
   full)  cmd="$full" ;;
   --)    shift; cmd="$*" ;;
-  *)     echo "usage: $0 [l3|l2|links|dhcp|tcp|ftp|wireless|tftp|cli|intervlan|ospf|lldp|aging|rip|bgp|eigrp|tcn|acl|lacp|nat|firewall|span|hub|ipv6|acl6|dhcp6|services|vrrp|ripng|ospf6|frrstatic|storm|all|full|-- CMD...]" >&2; exit 2 ;;
+  *)     echo "usage: $0 [l3|l2|links|dhcp|tcp|ftp|wireless|tftp|cli|intervlan|ospf|lldp|aging|rip|bgp|eigrp|tcn|acl|lacp|nat|firewall|span|hub|gre|ipsec|ipv6|acl6|dhcp6|services|vrrp|ripng|ospf6|frrstatic|storm|all|full|-- CMD...]" >&2; exit 2 ;;
 esac
 
 # --privileged: namespaces, veth, bridges, qdiscs and sysctls need CAP_SYS_ADMIN/CAP_NET_ADMIN.

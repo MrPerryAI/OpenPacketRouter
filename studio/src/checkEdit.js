@@ -1,5 +1,5 @@
 // The check editor's pure parts: what a draft becomes when it is saved, and moving a check in the list.
-import {CHECK_KINDS} from "../../cli/src/checks.js";
+import {CHECK_KINDS, validNumberText} from "../../cli/src/checks.js";
 
 /** A draft as it is stored: the sentence, the fields its kind uses and the hint; nothing empty, numbers as numbers. */
 export function cleanCheck(draft) {
@@ -10,7 +10,7 @@ export function cleanCheck(draft) {
     if (f.type === "flag") { if (value === true) out[f.key] = true; continue; }
     if (typeof value === "string") value = value.trim();
     if (value === undefined || value === "") continue;
-    out[f.key] = f.type === "number" && /^\d+$/.test(value) ? Number(value) : value;
+    out[f.key] = f.type === "number" && validNumberText(f, value) ? Number(value) : value;
   }
   const hint = String(draft.hint ?? "").trim();
   if (hint) out.hint = hint;

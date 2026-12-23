@@ -3,8 +3,8 @@
 //   links[i] = [a, b, delayMs?, {cable: "straight"|"crossover"|"fiber"|"serial"|"auto", dce: "R1:s0/0/0"}]
 //   node.media {port: "copper"|"fiber"|"serial"}, node.clockRate {port: bps}, node.autoMdix, top-level consoles [[pc, device]].
 
-import {mediaOf as engineMediaOf} from "../../engine/src/cable.js";
-import {modelOf, nodeModelPorts, shortName} from "../../engine/src/models.js";
+import {analyzeCable, mediaOf as engineMediaOf} from "../../engine/src/cable.js";
+import {linkSpeed, modelOf, nodeModelPorts, shortName} from "../../engine/src/models.js";
 import {portsOf} from "./ports.js";
 import {isHomeRouter, homePorts} from "./homeRouter.js";
 
@@ -15,9 +15,17 @@ export const CABLES = [
   {id: "crossover", label: "Crossover", short: "Crossover", media: "copper", hint: "Copper crossover: like devices (switch to switch, PC to PC, router to router)"},
   {id: "fiber", label: "Fiber", short: "Fiber", media: "fiber", hint: "Fiber optic: needs a fiber port at both ends"},
   {id: "serial", label: "Serial", short: "Serial", media: "serial", hint: "Serial WAN cable between two routers: one end is the DCE (it sets the clock rate)"},
-  {id: "console", label: "Console", short: "Console", media: null, hint: "Console cable from a PC to a router or switch; opens the Terminal on the PC's Desktop"},
+  {id: "console", label: "Console", short: "Console", media: null, hint: "Console (rollover) cable from a PC to a router or switch; opens the Terminal on the PC's Desktop"},
 ];
-export const cableInfo = id => CABLES.find(c => c.id === id) || CABLES[0];
+/** Cables that are not in the palette: chosen on a cable already there ("Change cable type"). */
+export const MORE_CABLES = [
+  {id: "dac", label: "Twinax (DAC)", short: "DAC", media: "fiber", hint: "Twinax direct attach: a short, fixed cable between two SFP ports, up to 7 m"},
+  {id: "coax", label: "Coax", short: "Coax", media: "coax", hint: "Coax with BNC connectors: needs coax ports, 10 Mb/s up to 185 m"},
+  {id: "rollover", label: "Rollover", short: "Rollover", media: "copper", hint: "Rollover: for a console port only; it carries no network link"},
+];
+export const cableInfo = id => [...CABLES, ...MORE_CABLES].find(c => c.id === id) || CABLES[0];
+/** The cables a link can be changed to. */
+export const LINK_CABLES = [...CABLES.filter(c => c.id !== "console"), ...MORE_CABLES];
 /** The cable written on a link ("auto" when the spec has none). */
 export const linkCable = l => (l[3] && l[3].cable) || "auto";
 
@@ -58,8 +66,7 @@ export function nextPortName(spec, name, media = "copper") {
 export function mediaProblem(cable, media, port) {
   const need = cableInfo(cable).media;
   if (!need || media === need) return null;
-  const noun = {copper: "copper", fiber: "fiber", serial: "serial"};
-  return `${port} is a ${noun[media]} port; a ${cableInfo(cable).short.toLowerCase()} cable needs a ${noun[need]} port.`;
+  return `${port} is a ${media} port; ${cable === "dac" ? "a twinax (DAC) cable needs an SFP port" : `a ${cableInfo(cable).short.toLowerCase()} cable needs a ${need} port`}.`;
 }
 
 /**
@@ -139,10 +146,21 @@ export function linkState(link) {
   return {state: /^wrong cable/.test(reason) ? "wrong-cable" : /^line protocol/.test(reason) ? "line-down" : "down", up: false, reason};
 }
 
+/** The type, connector and length of the cable `l`, its best speed (bits/s) and what it runs at now (Mb/s, null when down). */
+export function linkFacts(spec, l, status) {
+  const [a, b] = l.slice(0, 2).map(ref => ({ref, node: nodeOf(spec, splitRef(ref).node)}));
+  const facts = analyzeCable(a, b, l[3] || {}).facts;
+  if (!facts) return null;
+  const serial = status && status.serial, set = [a, b].map(e => e.node.ethernet?.[splitRef(e.ref).port]?.speed ?? Infinity);
+  const speed = status && !status.up ? null : serial ? (serial.clockRate ? serial.clockRate / 1e6 : null)
+    : Math.min(linkSpeed(spec, l[0], l[1]) ?? 1000, ...set, engineMediaOf(a.node, splitRef(a.ref).port) === "coax" ? 10 : Infinity);
+  return {...facts, speed};
+}
+
 /** "Auto (straight-through)", "Fiber", … for the info card. */
 export function cableName(link) {
   if (link.cable !== "auto") return cableInfo(link.cable).label;
   const A = nodeOf(link.spec, link.a.node), B = nodeOf(link.spec, link.b.node);
   return A && B && mediaOf(A, link.a.port) === "copper" ? `Auto (${autoCable(A.kind, B.kind) === "straight" ? "straight-through" : "crossover"})` : "Auto";
 }
-export const linkMedia = link => { const A = nodeOf(link.spec, link.a.node); return link.cable === "fiber" ? "fiber" : link.cable === "serial" ? "serial" : mediaOf(A, link.a.port); };
+export const linkMedia = link => mediaOf(nodeOf(link.spec, link.a.node), link.a.port);

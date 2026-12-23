@@ -1,3 +1,4 @@
+import {hasDetail} from "../../engine/src/cable.js";
 import {factoryNode} from "../../engine/src/management.js";
 // The Studio's state and everything that changes it: one small external store (no library), read in components with
 // useStore(). The logic is the old app.js, unchanged in behaviour: load a spec, run it on the engine (sim.js), play the
@@ -28,12 +29,15 @@ let state = {hidden: new Set(), sessions: new Map(), console: null, focusTick: 0
   shareMsg: "", actionsMsg: "", projectMsg: "", dirty: false, savingProject: false,
   replacement: null, autosaves: [], undoDelete: null, deleteMsg: "", ready: false,
   models: {switch: "S24", router: "R2", host: "PC", server: "SERVER", hub: "HUB"},   // the hardware model the palette gives a new device of each kind ("" = generic: ports appear as you cable)
+  stopped: false,   // an error stopped the simulation (live/project.js fail)
   follow: false, clock: {running: false, scale: 1, lagging: false, t: 0},   // follow: the frame shown is the newest one as it happens (Realtime)
   followedTest: null, onlyTest: false,
   ...simInit()};   // simulation mode: mode, simMs, inspect
 const listeners = new Set();
 export const getState = () => state;
+if (typeof window !== "undefined") window.addEventListener("pagehide", () => keepTyping());
 if (typeof window !== "undefined") window.addEventListener("beforeunload", event => {
+  keepTyping();
   if (!state.dirty) return;
   event.preventDefault();
   event.returnValue = true;
@@ -131,6 +135,10 @@ async function showGuide(ex, spec, revision) {
 
 export const showErrors = list => set({errors: list});
 const networkProblem = ({path, message}) => `The network file has a problem at ${path}: ${message}`;
+// A cable run that cannot work (too long, wrong connector or fiber) is something to find on the map, where the cable shows why: not a
+// problem with the file, so it gets no notice.
+const notices = (spec, warnings) => warnings.filter(({path, message}) => { const i = /^\$\.links\[(\d+)\]/.exec(path); return !(i && message.endsWith("stays down)") && hasDetail(spec.links[+i[1]][3])); })
+  .map(w => `Warning: ${w.plain ? w.message : networkProblem(w)}`);
 const actionsProblem = ({path, message}) => `The actions file has a problem at ${path}: ${message}`;
 const fileTypeHelp = "That file is not a project, network file or actions file. Choose a .opr, .json or .yaml file.";
 
@@ -151,17 +159,18 @@ export function load(spec, actions = [], name = "", options = {}) {
   const v = validateSpec(spec);
   const errs = v.errors.map(networkProblem);
   if (v.ok) for (const e of validateActions(actions, spec).errors) errs.push(actionsProblem(e));
-  showErrors(errs.concat(v.warnings.map(w => `Warning: ${networkProblem(w)}`)));
+  showErrors(errs.concat(notices(spec, v.warnings)));
   if (!v.ok) return false;
+  commitAnnotations();   // a note still being typed belongs to the project that is closing
   spec = pinPhoneMacs(spec);   // a project saved before phones kept their address gets the one it had
   stop();
   loading = true;
   loadRevision++;
   replacementRequest++;
+  restoredDraft = options.restoredDraft ?? null;
   projectId = options.id ?? newProjectId();
   for (const console of state.sessions.values()) disposeConsole(console);
   backend.resetManagement();
-  noteBefore = null;
   set({annotations: withIds(cleanAnnotations(options.annotations)), selNote: null, noteFocus: null, noteUndo: [], noteRedo: []});
   set({spec, actions: errs.length ? [] : actions, actionsMsg: "", name, cut: new Set(), selected: null, selCable: null, pending: null, picker: null, serialAsk: null, cableMsg: "", sessions: new Map(), console: null, guide: null, badge: validatedAgainst(spec),
     pos: snapParts(spec, options.layout ?? savedLayout(spec) ?? autoLayout(spec)), dirty: false, replacement: null, undoDelete: null, deleteMsg: "", projectMsg: "", shareMsg: "",
@@ -290,7 +299,7 @@ function recoveryEntries() {
     return Object.keys(localStorage).filter(key => key.startsWith(AUTOSAVE_PREFIX))
       .flatMap(key => {
         const id = key.slice(AUTOSAVE_PREFIX.length);
-        return readHistory(id).map(entry => ({...entry, id}));
+        return readHistory(id).map(entry => ({...entry, historyId: id, id: entry.draft ? entry.projectId ?? id : id}));
       }).sort((a, b) => b.time - a.time);
   } catch { return []; }
 }
@@ -309,18 +318,60 @@ function migrateAutosave() {
   } catch { /* Keep recovery available when this browser allows it. */ }
 }
 
-function autosave() {
+/** Mark the project changed and keep a recovery copy. `keepDelete`: a change to notes and boxes leaves "Undo delete" on offer.
+ *  `draft`: text still being typed; each edit owns a separate key so concurrent tabs cannot overwrite it. */
+const DRAFT_LIMIT = 10;
+let draftKey = null, restoredDraft = null;
+
+// Another tab may have continued editing since the recovery list was opened.
+export function discardDraft(entry) {
+  if (!entry?.draft || !entry.historyId) return;
+  try {
+    const key = AUTOSAVE_PREFIX + entry.historyId;
+    const history = readHistory(entry.historyId);
+    const index = history.findIndex(a => a.draft && a.time === entry.time && a.contents === entry.contents);
+    if (index >= 0) {
+      history.splice(index, 1);
+      if (history.length) localStorage.setItem(key, JSON.stringify(history));
+      else localStorage.removeItem(key);
+    }
+    refreshAutosaves();
+  } catch { set({projectMsg: "Could not remove the unfinished note."}); }
+}
+
+function autosave({keepDelete = false, draft = false, finishDraft = false} = {}) {
   if (loading || !state.spec) return;
   const contents = projectToFile(currentProject());
   const dirty = contents !== savedProject;
-  set({dirty, undoDelete: null, deleteMsg: "", projectMsg: ""});
+  set({dirty, projectMsg: "", ...(keepDelete ? {} : {undoDelete: null, deleteMsg: ""})});
   try {
-    const history = readHistory(projectId);
-    if (history[0]?.contents === contents || (!dirty && !history.length)) return;
     const entry = {time: Date.now(), contents, label: state.spec.name || state.name || "Untitled", devices: state.spec.nodes.length};
-    localStorage.setItem(AUTOSAVE_PREFIX + projectId, JSON.stringify([entry, ...history].slice(0, RECOVERY_LIMIT)));
+    if (draft) {
+      if ((!draftKey || !localStorage.getItem(draftKey)) && recoveryEntries().filter(a => a.draft).length >= DRAFT_LIMIT) {
+        set({projectMsg: "There are already 10 unfinished notes. Save the project to keep your changes."});
+        return;
+      }
+      draftKey ??= AUTOSAVE_PREFIX + "draft:" + newProjectId();
+      const changed = state.annotations.find((a, i) => a.text !== noteBefore[i]?.text);
+      const preview = changed?.text?.trim().slice(0, 60);
+      localStorage.setItem(draftKey, JSON.stringify([{...entry, draft: true, projectId, preview}]));
+    } else {
+      const history = readHistory(projectId);
+      if ((history[0]?.draft || history[0]?.contents !== contents) && (dirty || history.length || finishDraft && (draftKey || restoredDraft))) {
+        // Keep drafts written by older versions outside the normal history limit.
+        let count = 1;
+        const kept = history.filter(a => a.draft || ++count <= RECOVERY_LIMIT);
+        localStorage.setItem(AUTOSAVE_PREFIX + projectId, JSON.stringify([entry, ...kept]));
+      }
+      // Only retire unfinished copies after a normal copy is safely stored.
+      if (finishDraft) {
+        if (draftKey) localStorage.removeItem(draftKey);
+        if (restoredDraft) discardDraft(restoredDraft);
+        restoredDraft = null;
+      }
+    }
     set({autosaves: recoveryEntries()});
-  } catch { /* A browser can block storage or run out of space. */ }
+  } catch { set({projectMsg: "Could not keep a recovery copy. Save the project before closing."}); }
 }
 
 export function refreshAutosaves() { set({autosaves: recoveryEntries()}); }
@@ -328,7 +379,7 @@ export function restoreAutosave(entry = state.autosaves[0]) {
   if (!entry) return false;
   try {
     const {spec, actions, layout, annotations} = fileToProject(entry.contents);
-    return replaceProject("Restore autosave", () => load(spec, actions, entry.label, {id: entry.id, layout, annotations}));
+    return replaceProject("Restore autosave", () => load(spec, actions, entry.label, {id: entry.id, layout, annotations, restoredDraft: entry.draft ? entry : null}));
   } catch (error) { showErrors([`Could not restore autosave. ${error.message}`]); return false; }
 }
 
@@ -438,9 +489,9 @@ let lastAnalysis = 0;
 /** Copy what the live network published into the page state (the analysis at most 4 times a second: it walks every device). */
 function syncLive(force = false) {
   if (!live.net || !live.sim) return;
-  const t = Date.now(), patch = {sim: live.sim, clock: {running: live.running, scale: live.scale, lagging: !!live.clock?.lagging, t: live.net.time}};
-  if (force || t - lastAnalysis > 250 || !state.an) { patch.an = live.analysis(); lastAnalysis = t; }
-  if (state.mode === "realtime") patch.playing = live.running;
+  const t = Date.now(), patch = {sim: live.sim, stopped: !!live.failed, clock: {running: live.running, scale: live.scale, lagging: !!live.clock?.lagging, t: live.net.time}};
+  if (!live.failed && (force || t - lastAnalysis > 250 || !state.an)) { patch.an = live.analysis(); lastAnalysis = t; }
+  if (state.mode === "realtime" || live.failed) patch.playing = live.running;
   if (state.follow && state.mode === "realtime") { const n = newestShown(live.sim.steps); if (n !== state.step) patch.step = n; }
   set(patch);
 }
@@ -576,6 +627,8 @@ export const toStart = () => { stop(); set({follow: false}); goto(-1); };
 export const playbackInterval = interval;
 /** Fast forward: move the network `seconds` of simulated time at once (its frames are recorded like any other). */
 export function fastForward(seconds) { live.advance(+seconds || 0); syncLive(true); }
+/** Start the network again after an error stopped it (the project's configuration is kept; the network powers on anew). */
+export const restartSimulation = () => rebuildLive();
 /** The live network (the console, the tests and the logging layer attach to it). */
 export const liveNetwork = () => live.net;
 export const liveBus = () => live.bus;
@@ -590,19 +643,34 @@ export const clearSelection = () => set({selected: null});
 // a drag or the typing of a note is one step. The network is never touched.
 
 const NOTE_HISTORY = 100;
-let noteId = 0, noteBefore = null;
+let noteId = 0, noteBefore = null, noteTimer = null;
+let changeSeq = 0;   // orders note changes against a delete, so that undo takes back the newest first
 const withIds = list => list.map(a => ({...a, id: ++noteId}));
 
+const noteStep = list => ({list, seq: ++changeSeq});
+/** A recovery copy of what is being typed now, without ending the edit. */
+function keepTyping() {
+  clearTimeout(noteTimer);
+  if (noteBefore) autosave({keepDelete: true, draft: true});
+}
+export function finishNote() {
+  if (!noteBefore && restoredDraft) autosave({keepDelete: true, finishDraft: true});
+  else commitAnnotations();
+}
 export function commitAnnotations() {
+  clearTimeout(noteTimer);
   const before = noteBefore;
   noteBefore = null;
-  if (!before || JSON.stringify(before) === JSON.stringify(state.annotations)) return;
-  set({noteUndo: [...state.noteUndo, before].slice(-NOTE_HISTORY), noteRedo: []});
-  autosave();
+  if (!before) return;
+  if (JSON.stringify(before) !== JSON.stringify(state.annotations)) set({noteUndo: [...state.noteUndo, noteStep(before)].slice(-NOTE_HISTORY), noteRedo: []});
+  autosave({keepDelete: true, finishDraft: true});
+  draftKey = null;
 }
 export function changeAnnotation(id, patch) {
   noteBefore ??= state.annotations;
-  set({annotations: state.annotations.map(a => a.id === id ? {...cleanAnnotation({...a, ...patch}) ?? a, id} : a)});
+  set({annotations: state.annotations.map(a => a.id === id ? {...cleanAnnotation({...a, ...patch}) ?? a, id} : a), dirty: true});
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(keepTyping, 500);
 }
 /** Add a note or a box with its top left corner at `at`. Returns its id, or null when the map is full. */
 export function addAnnotation(type, at) {
@@ -626,10 +694,11 @@ export function removeAnnotation(id) {
 }
 function stepAnnotations(from, to) {
   commitAnnotations();
-  const list = state[from].at(-1);
-  if (!list) return false;
-  set({[from]: state[from].slice(0, -1), [to]: [...state[to], state.annotations], annotations: list, selNote: list.some(a => a.id === state.selNote) ? state.selNote : null});
-  autosave();
+  const step = state[from].at(-1);
+  if (!step) return false;
+  const {list} = step;
+  set({[from]: state[from].slice(0, -1), [to]: [...state[to], noteStep(state.annotations)], annotations: list, selNote: list.some(a => a.id === state.selNote) ? state.selNote : null});
+  autosave({keepDelete: true});
   return true;
 }
 /** The toolbar's "+ Note" and "+ Box": placed near the top left of what the map shows now, and ready to type in. */
@@ -637,13 +706,23 @@ let viewCorner = () => ({x: 20, y: 20});
 export const setViewCorner = fn => { viewCorner = fn; };
 export function addAnnotationInView(type) {
   let {x, y} = viewCorner();
-  while (state.annotations.some(a => a.type === type && Math.abs(a.x - x) < 60 && Math.abs(a.y - y) < 36))
-    if (type === "box") x += 280; else y += 40;   // a new box goes beside the last one, a new note under it
+  if (type === "note") while (state.annotations.some(a => a.type === type && Math.abs(a.x - x) < 60 && Math.abs(a.y - y) < 36)) y += 40;
+  else {   // a box goes where its label is clear of the other boxes and of the devices, which are drawn above it
+    const taken = () => state.annotations.some(a => a.type === "box" && Math.abs(a.x - x) < 240 && Math.abs(a.y - y) < 36) ||
+      Object.values(state.pos).some(p => p.x > x - 40 && p.x < x + 140 && p.y > y - 50 && p.y < y + 52);
+    for (let k = 0, left = x; k < 200 && taken(); k++) { x += 40; if (x > left + 800) { x = left; y += 40; } }
+  }
   const id = addAnnotation(type, {x, y});
   if (id !== null) set({noteFocus: {id}});
 }
 export const undoAnnotations = () => stepAnnotations("noteUndo", "noteRedo");
 export const redoAnnotations = () => stepAnnotations("noteRedo", "noteUndo");
+/** Ctrl+Z: the newer of the last delete and the last note or box change. */
+export function undoLast() {
+  commitAnnotations();
+  const note = state.noteUndo.at(-1);
+  return state.undoDelete && !(note && note.seq > state.undoDelete.seq) ? undoDelete() : undoAnnotations();
+}
 
 export function moveNode(name, p, save = true) {
   const parts = state.spec && isHomeRouter(state.spec, name) ? Object.values(homeRouterParts(name)) : [];   // a home router's switch and radio sit under its icon
@@ -658,7 +737,7 @@ export function edit(spec, actions = state.actions, keepSessions = false, cut) {
   if (!v.ok) { showErrors(v.errors.map(networkProblem)); return false; }
   spec = pinPhoneMacs(spec, state.spec);
   const kept = actions.filter(a => validateActions([a], spec).ok), dropped = actions.length - kept.length;
-  showErrors(v.warnings.map(w => `Warning: ${networkProblem(w)}`).concat(dropped ? [`${dropped} action(s) no longer fit this network and were removed`] : []));
+  showErrors(notices(spec, v.warnings).concat(dropped ? [`${dropped} action(s) no longer fit this network and were removed`] : []));
   let pos = {}; for (const n of spec.nodes) pos[n.name] = state.pos[n.name] || freeSpot();
   pos = snapParts(spec, pos);
   if (!keepSessions) for (const console of state.sessions.values()) disposeConsole(console);
@@ -761,7 +840,8 @@ export function setHomeRouterSetup(name, setup) {
 }
 
 function applyDelete(spec, actions, label) {
-  const undoDelete = {spec: state.spec, actions: state.actions, pos: state.pos, cut: state.cut};
+  commitAnnotations();
+  const undoDelete = {spec: state.spec, actions: state.actions, pos: state.pos, cut: state.cut, seq: ++changeSeq};
   if (edit(spec, actions, true)) set({undoDelete, deleteMsg: `${label} deleted.`});
 }
 export function deleteLink(i) {
@@ -1297,6 +1377,11 @@ export const hasTcpAction = (S = state) => S.actions.some(a => a.do === "tcp");
 /** Change the propagation delay of cable i (ms). */
 export function setCableDelay(i, text) {
   try { return edit(ed.setLinkDelay(state.spec, i, Number(text)), state.actions, true); } catch (e) { showErrors([e.message]); return false; }
+}
+
+/** Set what cable i says about its run: category, length, fiber type and so on (editor.setCableDetails). */
+export function setCableDetails(i, details) {
+  try { return edit(ed.setCableDetails(state.spec, i, details), state.actions, true); } catch (e) { showErrors([e.message]); return false; }
 }
 
 // === simulation mode (store) =================================================================================================

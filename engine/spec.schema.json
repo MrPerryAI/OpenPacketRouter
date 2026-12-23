@@ -36,8 +36,13 @@
         {"$ref": "#/$defs/ref"}, {"$ref": "#/$defs/ref"},
         {"type": "number", "minimum": 0, "description": "one-way delay, ms (default 1)"},
         {"type": "object", "properties": {"shape": {"$ref": "#/$defs/shape"}, "shapeBack": {"$ref": "#/$defs/shape"},
-          "cable": {"enum": ["auto", "straight", "crossover", "fiber", "serial"], "description": "the cable type (default auto, the right cable for the ends). Teaching model, engine/src/cable.js: a wrong copper cable leaves the link down, a fiber link runs at 1 Gbit/s unless shape says otherwise"},
-          "dce": {"$ref": "#/$defs/ref", "description": "serial cables: which end is the DCE (it needs a clockRate, which is the line speed)"}}}
+          "cable": {"enum": ["auto", "straight", "crossover", "rollover", "fiber", "dac", "coax", "serial"], "description": "the cable type (default auto, the right cable for the ends). Teaching model, engine/src/cable.js: a wrong copper cable leaves the link down, a fiber link runs at 1 Gbit/s unless shape says otherwise"},
+          "dce": {"$ref": "#/$defs/ref", "description": "serial cables: which end is the DCE (it needs a clockRate, which is the line speed)"},
+          "category": {"enum": ["cat5e", "cat6", "cat6a", "cat8"]},
+          "shielded": {"type": "boolean"}, "plenum": {"type": "boolean"},
+          "length": {"type": "number", "exclusiveMinimum": 0, "maximum": 100000, "description": "metres; over the limit of the cable the link stays down"},
+          "fiber": {"enum": ["om3", "om4", "os2"]}, "connector": {"enum": ["lc", "sc", "st", "mpo"]},
+          "transceivers": {"type": "array", "items": {"enum": ["sx", "lx", null]}, "minItems": 2, "maxItems": 2, "description": "the SFP module at each end"}}}
       ]
     },
     "ipNode": {
@@ -292,7 +297,7 @@
         "autoMdix": {"type": "boolean", "description": "true: this device's ports adapt to the cable, so a straight or crossover copper cable works either way (default false; for a node with a model, the model's default: true on switches and routers)"},
         "ethernet": {"type": "object", "additionalProperties": {"type": "object", "minProperties": 1, "additionalProperties": false,
           "properties": {"speed": {"enum": [10, 100, 1000]}, "duplex": {"enum": ["half", "full"]}}}},
-        "media": {"type": "object", "description": "port -> copper (default), fiber or serial. A cable needs ports of its own media at both ends; serial ports exist on routers only", "additionalProperties": {"enum": ["copper", "fiber", "serial"]}}
+        "media": {"type": "object", "description": "port -> copper (default), fiber, coax or serial. A cable needs ports of its own media at both ends; serial ports exist on routers only", "additionalProperties": {"enum": ["copper", "fiber", "serial", "coax"]}}
       },
       "allOf": [
         {"if": {"properties": {"kind": {"const": "switch"}}}, "then": {"properties": {

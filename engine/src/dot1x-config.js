@@ -21,6 +21,7 @@ export function dot1xProblems(n, hasPort, fail) {
     if (!object(c) || !Object.entries(c).every(([k, v]) => Object.hasOwn(PORT, k) && PORT[k](v))) { fail(key, `${port}: a setting of 802.1X is not valid`); continue; }
     if (Object.values(n.channels || {}).some(ch => ch.ports?.includes(port)) || n.channels?.[port]) { fail(key, `${port}: 802.1X cannot run on a port-channel or one of its member ports`); continue; }
     if (!hasPort(port)) { fail(key, `${port}: no cable or port of that name`); continue; }
+    if ([n.ifaces, n.ifaces6, n.linkLocal6].some(o => o && Object.hasOwn(o, port))) { fail(key, `${port}: 802.1X works on a switched port, and this one is an IP interface`); continue; }
     const v = n.vlans?.[port], mode = v?.mode ?? (v?.trunk ? "trunk" : v?.access !== undefined ? "access" : defaultSwitchportMode(n) ?? "access");
     if (mode === "trunk") fail(key, `${port}: 802.1X works on an access port, and this one is a trunk`);
     else if (mode !== "access") fail(key, `${port}: 802.1X works on an access port: type "switchport mode access" first`);

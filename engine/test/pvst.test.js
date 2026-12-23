@@ -109,3 +109,17 @@ test("spec: per-VLAN keys are checked", () => {
   assert.match(bad(s => { s.nodes[0].stp.mode = "rstp"; }), /need "mode": "pvst"/);
   assert.equal(bad(s => { s.nodes[0].stp.mode = "rstp"; delete s.nodes[0].stp.vlans; s.nodes[0].stp.bpduGuard = {p3: true}; s.nodes[0].stp.rootGuard = {p1: true}; }), "", "guards are allowed under rstp now");
 });
+
+for (const mode of ["pvst", "rapid-pvst"]) for (const vlans of [undefined, trunk]) {
+  test(`${mode}: a link that goes down takes its learned addresses with it (${vlans ? "VLANs" : "no VLAN settings"})`, () => {
+    const sw = name => ({name, kind: "switch", stp: {mode, ...T}, ...(vlans ? {vlans: {p1: vlans, p2: vlans, p3: {access: 10}}} : {})});
+    const net = Network.fromSpec({nodes: [sw("S"), sw("U"), {name: "A", kind: "host", ifaces: {eth0: "10.0.0.1/24"}}, {name: "B", kind: "host", ifaces: {eth0: "10.0.0.2/24"}}],
+      links: [["S:p1", "U:p1"], ["S:p2", "U:p2"], ["A:eth0", "S:p3"], ["B:eth0", "U:p3"]]});
+    net.run(60);
+    assert.equal(ping(net, "A", "10.0.0.2").ok, true);
+    net.setLink("S:p1", false);
+    assert.equal(net.node("S").macTable().some(e => e.port === "p1"), false);
+    net.run(net.time + 40);
+    assert.equal(ping(net, "A", "10.0.0.2").ok, true);
+  });
+}

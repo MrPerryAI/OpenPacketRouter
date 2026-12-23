@@ -5,6 +5,7 @@ import * as M from "./model.js";
 import {management} from "./management.js";
 import {aclEndpoint} from "./types.js";
 import {removeAt} from "./aclseq.js";
+import {TUNNEL, dropTunnelRoutes} from "./tunnel.js";
 
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
 const mgmt = model => model["openpacketrouter:management"];
@@ -19,14 +20,14 @@ export function aclRule(src, dst, type, leaf) {
     ...(shape === "icmp-type" ? {icmpType: +type} : {}), ...(shape === "tcp-est" ? {established: true} : {})};
 }
 
-const logical = name => /^(vlan\d+|Po\d+|lo\d*|loopback\d*|.+\.\d+)$/i.test(name);
+const logical = name => /^(vlan\d+|Po\d+|lo\d*|loopback\d*|Tunnel\d+|.+\.\d+)$/i.test(name);
 
 /** Forget everything configured on one interface except what the hardware gives it (its media), and every table keyed by its name. */
 function resetInterface(model, name) {
   const all = M.interfaces(model), ifc = all[name];
   if (!ifc) return;
   const lag = M.lagOf(ifc), media = ifc["openpacketrouter:media"];
-  all[name] = {config: {name, enabled: true}, ...(media ? {"openpacketrouter:media": media} : {})};
+  all[name] = {config: {name, enabled: true}, ...(media ? {"openpacketrouter:media": media} : {}), ...(ifc[TUNNEL] ? {[TUNNEL]: {}} : {})};
   if (lag && !Object.values(all).some(i => M.lagOf(i) === lag)) { delete all[lag]; if (model.lacp) delete model.lacp.interfaces.interface[lag]; }
   delete model.stp?.interfaces?.interface?.[name];
   delete model["relay-agent"]?.dhcp?.interfaces?.interface?.[name];
@@ -72,13 +73,15 @@ export const UNDO_HANDLERS = {
   "undo.acl-rule": (ctx, [src, dst, type], leaf) => {
     need(ctx.s.acl, "Not in access-list configuration");
     const list = M.services(ctx.model).acl?.lists[ctx.s.acl] || [], rule = JSON.stringify(aclRule(src, dst, type, leaf));
-    const at = list.findIndex(r => JSON.stringify(r) === rule);
+    const at = list.findIndex(({seq, ...r}) => JSON.stringify(r) === rule);   // a rule written by its text matches whatever number it has
     need(at >= 0, "No rule like that in this list");
     removeAt(list, at);
   },
+  "undo.acl-rule-proto": (ctx, [proto, src, dst], action) => UNDO_HANDLERS["undo.acl-rule"](ctx, [src, dst], `${action}/${proto}`),
   "interface.delete": (ctx, [name]) => {
     need(logical(name), `${name} is a physical port and cannot be deleted. "default interface ${name}" clears its settings instead.`);
     const all = M.interfaces(ctx.model); need(all[name], `${name} is not configured`);
+    if (all[name][TUNNEL]) dropTunnelRoutes(ctx.model, name);
     for (const ifc of Object.values(all)) if (M.lagOf(ifc) === name) M.clearLag(ifc);
     resetInterface(ctx.model, name); delete all[name];
     if (ctx.s.iface === name) ctx.s.iface = null;

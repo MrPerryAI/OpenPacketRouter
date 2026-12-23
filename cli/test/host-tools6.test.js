@@ -35,7 +35,7 @@ test("ipconfig shows the link-local address, the IPv6 address and both gateways"
   for (const cmd of ["ipconfig", "ipconfig /all"]) {
     const out = at("PC", cmd);
     assert.match(out, /Link-local IPv6 \.* fe80::ff:fe00:1\n/);
-    assert.match(out, /IPv6 address \.* 2001:db8:1::10\/64\n/);
+    assert.match(out, /IPv6 address \.* 2001:db8:1::10\n/);
     assert.match(out, /IPv4 address \.* 10\.0\.0\.10\n/);
     assert.match(out, /Default gateway \.* 2001:db8:1::1\n +10\.0\.0\.1/);
   }
@@ -64,7 +64,7 @@ test("an address learned from a router advertisement and its link-local gateway 
   config("S", "no ipv6 route ::/0 2001:db8:2::1", "interface gi0", "no ipv6 address", "ipv6 address autoconfig");
   at("S", "wait 10");
   const out = at("S", "ipconfig");
-  assert.match(out, /IPv6 address \.* 2001:db8:2:0:[0-9a-f:]+\/64|IPv6 address \.* 2001:db8:2::[0-9a-f:]+\/64/);
+  assert.match(out, /IPv6 address \.* 2001:db8:2:[0-9a-f:]+\n/);
   assert.match(out, /Default gateway \.* fe80::/);
 });
 
@@ -97,4 +97,68 @@ test("netstat lists open connections, and -a adds the listening ports", () => {
   assert.match(at("S", "netstat -a"), /TCP +0\.0\.0\.0:7 +0\.0\.0\.0:0 +LISTENING/);
   net.node("PC").tcpConns = new Map([["x", {laddr: "10.0.0.10", lport: 49152, raddr: "10.0.1.10", rport: 7, state: "ESTABLISHED"}]]);
   assert.match(at("PC", "netstat"), /TCP +10\.0\.0\.10:49152 +10\.0\.1\.10:7 +ESTABLISHED/);
+});
+
+test("ipconfig writes IPv6 addresses without the prefix length, as Windows does", () => {
+  const out = lab().at("PC", "ipconfig");
+  assert.match(out, /IPv6 address \.* 2001:db8:1::10\n/);
+  assert.doesNotMatch(out, /\/64/);
+});
+
+test("an IPv6 address may be typed or named in capitals", () => {
+  const {at} = lab({server: ["ip dns server", "ip host up.lan 2001:DB8:2::10"], pc: ["ip name-server 10.0.1.10"]});
+  for (const dst of ["up.lan", "2001:DB8:2::10"]) {
+    assert.match(at("PC", `ping ${dst}`), /4 sent, 4 answered/, dst);
+    assert.match(at("PC", `tracert ${dst}`), /destination reached/, dst);
+  }
+});
+
+test("portscan of a name with an IPv6 address says it is not simulated", () => {
+  const {at} = lab({server: ["ip dns server", "ip host six.lan 2001:db8:2::10"], pc: ["ip name-server 10.0.1.10"]});
+  const out = at("PC", "portscan six.lan");
+  assert.match(out, /six\.lan has an IPv6 address, and TCP over IPv6 is not simulated/);
+  assert.doesNotMatch(out, /bad IPv4/);
+});
+
+test("netstat takes -na and -ano", () => {
+  const {at} = lab({server: ["ip dns server"]});
+  assert.match(at("S", "netstat -na"), /UDP +0\.0\.0\.0:53/);
+  assert.match(at("S", "netstat -ano"), /UDP +0\.0\.0\.0:53[\s\S]*Process numbers are not simulated/);
+});
+
+for (const protocol of ["telnet", "ssh"]) {
+  test(`netstat lists an open ${protocol} session on both ends, and drops it at sign out`, () => {
+    const {at, backend, config} = lab();
+    const port = protocol === "ssh" ? 22 : 23;
+    const vty = protocol === "ssh" ? ["hostname Files", "ip domain-name lab.test", "crypto key generate rsa modulus 2048", "username ann password pw1", "line vty 0 4", "login local", "transport input ssh"]
+      : ["line vty 0 4", "password pw1", "login", "transport input telnet"];
+    config("S", ...vty);
+    const pc = createSession(backend, "PC");
+    pc.exec(protocol === "ssh" ? "ssh -l ann 10.0.1.10" : "telnet 10.0.1.10");
+    assert.match(pc.exec("pw1").output, /Connected to/);
+    const client = at("PC", "netstat"), server = createSession(backend, "S").exec("netstat").output;
+    const lport = client.match(new RegExp(`TCP +10\\.0\\.0\\.10:(\\d+) +10\\.0\\.1\\.10:${port} +ESTABLISHED`))?.[1];
+    assert.ok(lport, client);
+    assert.match(server, new RegExp(`TCP +10\\.0\\.1\\.10:${port} +10\\.0\\.0\\.10:${lport} +ESTABLISHED`));
+    pc.exec("exit");
+    assert.doesNotMatch(at("PC", "netstat"), /ESTABLISHED/);
+    assert.doesNotMatch(createSession(backend, "S").exec("netstat").output, /ESTABLISHED/);
+  });
+}
+
+for (const protocol of ["ssh", "telnet"]) test(protocol + " through PAT ends when the client reloads", () => {
+  const {at, backend, config} = lab();
+  config("R", "access-list 1 permit any", "ip nat inside source list 1 interface g0/1 overload",
+    "interface g0/0", "ip nat inside", "interface g0/1", "ip nat outside");
+  config("S", "hostname Files", "ip domain-name lab.test", "crypto key generate rsa modulus 2048", "username ann password pw1", "line vty 0 4", "login local", "transport input all");
+  const pc = createSession(backend, "PC");
+  pc.exec(protocol === "ssh" ? "ssh -l ann 10.0.1.10" : "telnet 10.0.1.10");
+  if (protocol === "telnet") pc.exec("ann");
+  assert.match(pc.exec("pw1").output, /Connected to/);
+  const server = at("S", "netstat");
+  assert.match(at("PC", "reload", "yes", ""), /Reloaded/);
+  assert.doesNotMatch(at("S", "netstat"), /ESTABLISHED/);
+  assert.doesNotMatch(at("PC", "netstat"), /ESTABLISHED/);
+  assert.equal(pc.closed, true);
+  assert.match(server, /10\.0\.1\.1:\d+ +ESTABLISHED/);
 });

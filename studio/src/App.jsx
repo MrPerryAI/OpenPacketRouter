@@ -1,5 +1,5 @@
 import {useEffect} from "react";
-import {useStore, getState, closeConsole, escape as escapeCable, togglePlay, stepForward, stepBack, toStart, undoDelete, undoAnnotations, redoAnnotations} from "./store.js";
+import {useStore, getState, closeConsole, escape as escapeCable, togglePlay, stepForward, stepBack, toStart, undoLast, redoAnnotations, restartSimulation} from "./store.js";
 import Toolbar from "./components/Toolbar.jsx";
 import {Toolbar as EditorBar} from "./components/Editor.jsx";
 import NetMap from "./components/Map.jsx";
@@ -18,7 +18,7 @@ function useShortcuts() {
     const on = e => {
       if (!e.defaultPrevented && (e.ctrlKey || e.metaKey) && !e.altKey && !e.target.closest?.('input, select, textarea, [contenteditable]')) {
         const key = e.key.toLowerCase(), redo = key === "y" || (key === "z" && e.shiftKey);
-        if (redo ? redoAnnotations() : key === "z" && (undoDelete() || undoAnnotations())) { e.preventDefault(); return; }
+        if (redo ? redoAnnotations() : key === "z" && undoLast()) { e.preventDefault(); return; }
       }
       if (e.defaultPrevented) return;
       if (e.key === "Escape" && (getState().tool === "cable" || getState().tool === "place" || getState().picker || getState().serialAsk) && escapeCable()) return;   // cable mode: Esc closes the picker, then leaves the mode
@@ -48,6 +48,8 @@ export default function App() {
       <section className="stage">
         <div id="title" className="title">{spec ? (spec.name || S.name || "Untitled network") : ""}{spec?.about && !S.guide && <small>{spec.about}</small>}</div>
         <div id="errors" className="errors" role="alert" hidden={!S.errors.length}>{S.errors.join("\n")}</div>
+        {S.stopped && <div id="simStopped" className="errors sim-stopped" role="alert"><span>The simulation stopped because of an error. Your devices and their settings are kept.</span>
+          <button type="button" onClick={restartSimulation}>Restart the simulation</button></div>}
         <EditorBar />
         <NetMap />
         <Playback />

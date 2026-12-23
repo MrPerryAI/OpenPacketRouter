@@ -47,7 +47,7 @@ export function gainedPorts(old, now) {
 /** Copy what a planned cable (from a network built from the new spec) says onto a live cable, keeping the live devices. */
 export function retune(net, link, planned) {
   const hadReason = link.reason;
-  for (const k of ["name", "delay", "cable", "media", "reason", "serial", "speed", "ethernetSpeed", "duplexMismatch"]) link[k] = planned[k];
+  for (const k of ["name", "delay", "cable", "media", "reason", "serial", "speed", "ethernetSpeed", "duplexMismatch", "facts", "noPower"]) link[k] = planned[k];
   for (const end of ["a", "b"]) {
     const live = link[end], want = planned[end];
     live.shaper = want.shaper;
@@ -164,7 +164,7 @@ export function reshape(net, spec, {cut = new Set()} = {}) {
     if (!addedLinks.includes(key(a, b))) return;
     const l = net.link(a, b, {delay: (ms ?? 1) / 1000}), planned = template.links[j];
     l.up = false; l.requestedUp = undefined; l.held = false;
-    for (const k of ["name", "cable", "media", "reason", "serial", "speed", "ethernetSpeed", "duplexMismatch"]) l[k] = planned[k];
+    for (const k of ["name", "cable", "media", "reason", "serial", "speed", "ethernetSpeed", "duplexMismatch", "facts", "noPower"]) l[k] = planned[k];
     for (const [end, want, ref] of [["a", planned.a, a], ["b", planned.b, b]]) {
       const live = l[end];
       live.shaper = want.shaper; live.ethernet = want.ethernet;

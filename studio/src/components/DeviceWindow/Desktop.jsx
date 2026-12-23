@@ -6,7 +6,8 @@ import {consoleEnter, consoleComplete, consoleHelp, consoleHistory, consolePromp
 import {httpResponse} from "../../../../engine/src/tcp.js";
 import {ConsoleBanner} from "../Console.jsx";
 import {Why} from "./Config.jsx";
-import {ipv6Commands, ipv6Settings} from "../../ipv6-settings.js";
+import {ipv6Commands, ipv6Problem, ipv6Settings} from "../../ipv6-settings.js";
+import {resolveForBrowser} from "../../web-address.js";
 import {SupplicantSettings} from "./Dot1x.jsx";
 
 // ---------------------------------------------------------------- the Command Prompt: host commands go to the device's own CLI
@@ -118,7 +119,7 @@ function IpConfig({n, S, iface}) {
     setMessage({text: mode === "DHCP" ? "Still on DHCP; nothing changed." : `Static address ${f.addr.value.trim()} saved.`, bad: false});
   };
   return <><form onSubmit={submit}><label>Address assignment<select value={mode} onChange={e => setMode(e.target.value)}><option>Static</option><option>DHCP</option></select></label>
-    <label>IPv4 address / prefix<input required disabled={mode === "DHCP"} name="addr" defaultValue={value === "dhcp" ? "" : value} placeholder="10.0.0.10/24"/></label>
+    <label>IPv4 address / prefix<input required disabled={mode === "DHCP"} name="addr" defaultValue={value === "dhcp" ? "" : value ?? ""} placeholder="10.0.0.10/24"/></label>
     <label>Default gateway<input name="gateway" disabled={mode === "DHCP"} defaultValue={n.gw || ""} placeholder={mode === "DHCP" ? "given by DHCP" : "10.0.0.1"}/></label>
     <label>DNS server<input name="dns" disabled={!dnsCmd} defaultValue={dnsNow || ""} placeholder={dnsCmd ? "10.0.0.53" : ""}/></label>
     {!dnsCmd && <Why>The DNS server field is off: {SUPPORT_HINT}.</Why>}
@@ -134,8 +135,8 @@ function Ipv6Config({n, S, iface}) {
   const submit = e => {
     e.preventDefault(); const f = e.currentTarget.elements;
     const next = {mode, address: mode === "static" ? f.address6.value.trim() : "", gateway: mode === "static" ? f.gateway6.value.trim() : ""};
-    const r = configureDevice(n.name, ipv6Commands(n, iface, next));
-    setMessage(r.error ? {text: r.error, bad: true} : {text: "IPv6 settings saved.", bad: false});
+    const problem = ipv6Problem(n, iface, next), refused = !problem && configureDevice(n.name, ipv6Commands(n, iface, next)).error;
+    setMessage(problem || refused ? {text: problem || "These settings were not applied. Check the address and gateway, and any routes added on this computer.", bad: true} : {text: "IPv6 settings saved.", bad: false});
   };
   return <form onSubmit={submit} data-form="ipv6"><h4>IPv6</h4><label>IPv6 assignment<select value={mode} onChange={e => setMode(e.target.value)}><option value="off">Off</option><option value="auto">Automatic</option><option value="static">Static</option></select></label>
     {mode === "static" && <><label>IPv6 address / prefix<input required name="address6" defaultValue={now.address} placeholder="2001:db8:1::10/64" spellCheck={false}/></label>
@@ -151,14 +152,6 @@ function Ipv6Config({n, S, iface}) {
 const parseUrl = text => { const m = /^(?:http:\/\/)?([^\s/:]+)(?::(\d{1,5}))?(\/[^\s#]*)?$/.exec(text.trim()); return m ? {host: m[1], port: m[2] ? +m[2] : 80, path: m[3] || "/"} : null; };
 const isIp = h => /^\d{1,3}(\.\d{1,3}){3}$/.test(h) && h.split(".").every(x => +x <= 255);
 
-/** A name's address, asked of the device through its own `nslookup` (the engine's DNS exchange). */
-function resolve(name, host) {
-  if (!cliSupports(name, "nslookup")) return {error: `Names need the DNS client: ${SUPPORT_HINT}. Use an IPv4 address (http://10.0.0.2/) for now.`};
-  const out = runCli(name, "nslookup " + host).output, ips = [...out.matchAll(/\b(\d{1,3}(?:\.\d{1,3}){3})\b/g)].map(m => m[1]);
-  const answer = ips.find(ip => !new RegExp(`(server|resolver)[^\\n]*${ip.replace(/\./g, "\\.")}`, "i").test(out)) || ips.at(-1);
-  return answer ? {ip: answer} : {error: `Could not resolve ${host}: ${out.split("\n").find(l => l.trim()) || "no answer"}`};
-}
-
 function Browser({n}) {
   const [result, show] = useState(null);
   const go = e => {
@@ -166,7 +159,7 @@ function Browser({n}) {
     const url = parseUrl(e.currentTarget.elements.address.value);
     if (!url || url.port < 1 || url.port > 65535) return show({error: "Enter an address like http://10.0.0.2/, http://10.0.0.2:8080/page or http://www.school.lan/."});
     let ip = url.host;
-    if (!isIp(ip)) { const r = resolve(n.name, url.host); if (r.error) return show({error: r.error}); ip = r.ip; }
+    if (!isIp(ip)) { const r = resolveForBrowser(n.name, url.host); if (r.error) return show({error: r.error}); ip = r.ip; }
     try {
       const r = runDeviceAction(n.name, {do: "tcp", dst: ip, port: url.port, http: url.path});
       if (!r.ok || !r.status) return show({error: r.error || "No HTTP response received."});
@@ -186,9 +179,9 @@ function Browser({n}) {
 export default function Desktop({n, S}) {
   const [tool, select] = useState("IP Configuration"), [choice, choose] = useState("");
   const station = !["AP", "LAP"].includes(n.model) && !n.wlan && nodeModelPorts(n).some(p => p.media === "wireless");
-  const cabled = S.spec.links.flatMap(l => l.slice(0, 2)).filter(end => end.startsWith(n.name + ":")).map(end => end.slice(n.name.length + 1));
-  // A port with only IPv6, or none yet on a cabled port, is still one to configure.
-  const names = [...new Set([...Object.keys(n.ifaces || {}), ...Object.keys(n.ifaces6 || {}), ...(n.slaac || []), ...cabled, ...(station ? ["Wlan0"] : [])])], iface = names.includes(choice) ? choice : names[0];
+  // Every port the device has can be given an address: the configured ones first (IPv4 or IPv6), then the model's wired ports and the cabled ones.
+  const wired = [...nodeModelPorts(n).filter(p => p.media !== "wireless").map(p => p.name), ...S.spec.links.flatMap(l => l.slice(0, 2)).filter(end => end.startsWith(n.name + ":")).map(end => end.slice(n.name.length + 1))];
+  const names = [...new Set([...Object.keys(n.ifaces || {}), ...Object.keys(n.ifaces6 || {}), ...(n.slaac || []), ...(n.model === "IP-PHONE" ? [] : wired), ...(station ? ["Wlan0"] : [])])], iface = names.includes(choice) ? choice : names[0];
   const anyHttp = S.spec.nodes.some(d => Object.values(d.services?.tcp || {}).includes("http"));
   const consoleTo = (S.spec.consoles || []).find(c => c[0] === n.name)?.[1], target = consoleTo && S.spec.nodes.find(d => d.name === consoleTo);
   const off = t => t === "Web Browser" && !anyHttp ? "No device in this lab serves HTTP. Start an HTTP listener on a server's Services tab first." : t === "Terminal" && !target ? "Connect a console cable from this device to a router or switch to use the Terminal" : undefined;

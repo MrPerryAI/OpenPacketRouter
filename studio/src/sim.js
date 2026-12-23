@@ -13,6 +13,7 @@ import {describeEapol} from "../../engine/src/dot1x.js";
 import {describeTacacs} from "../../engine/src/tacacs.js";
 import {decodeApJoin, apJoinLabel} from "../../engine/src/ap-join.js";
 import {describeTftp} from "../../engine/src/tftp.js";
+import {spiText, ikeName, onWire, wireReplacer} from "../../engine/src/ipsec.js";
 import {describeResult} from "../../engine/src/report.js";
 import {dhcpWarmup, dhcpClientInfo, dhcpBindings} from "../../engine/src/dhcp.js";
 import {intToIp, inSubnet} from "../../engine/src/addr.js";
@@ -26,7 +27,7 @@ export const dhcp6MessageName = type => ({
 export const MAX_STEPS = 4000;
 
 const tcpName = t => ({S: "SYN", SA: "SYN+ACK", A: "ACK", PA: "PSH+ACK", FA: "FIN+ACK", R: "RST", RA: "RST+ACK"})[t.flags] || t.flags;
-const icmpName = i => ({0: "echo reply", 8: "echo request", 11: "time exceeded", 3: ["net unreachable", "host unreachable", "protocol unreachable", "port unreachable"][i.code] || "unreachable"})[i.type] || `icmp ${i.type}`;
+const icmpName = i => ({0: "echo reply", 8: "echo request", 11: "time exceeded", 3: ["net unreachable", "host unreachable", "protocol unreachable", "port unreachable", "fragmentation needed"][i.code] || "unreachable"})[i.type] || `icmp ${i.type}`;
 
 /** True when a TCP segment's data is an HTTP request or response (its first line says so). */
 export const isHttpPayload = d => typeof d === "string" && /^(GET|POST|HEAD|PUT|DELETE|OPTIONS) |^HTTP\/1\.\d /.test(d);
@@ -46,6 +47,9 @@ export function frameKind(f) {
   const p = f.ip;
   if (p.proto === "ospf") return "ospf";
   if (p.proto === "eigrp") return "eigrp";
+  if (p.proto === "gre") return "gre";
+  if (p.proto === "esp") return "esp";
+  if (p.proto === "udp" && p.udp.payload?.ike) return "ike";
   if (p.proto === "vrrp" || p.vrrp) return "vrrp";
   if (p.proto === "hsrp" || p.hsrp) return "hsrp";
   if (p.proto === "udp" && p.udp.payload?.rtp) return "rtp";   // a phone's voice
@@ -63,7 +67,15 @@ export function frameKind(f) {
 /* === map visuals === the PDU inspector decodes the frame itself: keep a plain copy (the engine reuses and edits frame objects as they travel) */
 // IPv6 prefixes in OSPFv3 LSAs contain BigInts. Preserve all digits in recorded frames.
 export const frameJsonValue = (_, value) => typeof value === "bigint" ? String(value) : value;
-export const cloneFrame = f => { try { return JSON.parse(JSON.stringify(f, frameJsonValue)); } catch { return null; } };
+// The copy holds only what a capture could show: nothing from inside ESP or an encrypted IKE message (engine/src/ipsec.js).
+export const cloneFrame = f => { try { return JSON.parse(JSON.stringify(f, (k, v) => wireReplacer(k, frameJsonValue(k, v)))); } catch { return null; } };
+
+/** The notes recorded with a frame. With hidden contents, lines that name the addresses inside are left out. */
+export function wireNotes(f, notes) {
+  const esp = f.ip?.esp, ike = f.ip?.udp?.payload?.ike;
+  if (esp) return [];   // Nearby events can identify protected routes and tunnel neighbors.
+  return ike?.encrypted ? notes.filter(n => !/\d+\.\d+\.\d+\.\d+\/\d+/.test(n.detail)) : notes;
+}
 
 /** frameKind, plus: later data segments of a connection that has carried an HTTP request or response are HTTP too (a long page spans segments). */
 export function httpAware(f, conns) {
@@ -124,6 +136,12 @@ export function describeFrame(f) {
     return `IPv6 ${p.src} → ${p.dst} ICMPv6 ${what}, hop limit ${p.hl}${tag}`;
   }
   const p = f.ip;
+  if (p.proto === "gre") {
+    const inner = p.gre.inner && p.gre.protocol === 0x0800 ? describeFrame({type: "ipv4", ip: p.gre.inner}).replace(/^IPv4 /, "").replace(/, TTL \d+$/, "").replace(/^(\S+ → \S+) (.*)$/, "$2 $1") : null;
+    return `GRE ${p.src} → ${p.dst} ${inner ? `carrying ${inner}` : "keepalive"}, TTL ${p.ttl}${tag}`;
+  }
+  if (p.proto === "esp") return `ESP ${p.src} → ${p.dst}, SPI ${spiText(p.esp.spi)}, sequence ${p.esp.seq}, encrypted, TTL ${p.ttl}${tag}`;
+  if (p.proto === "udp" && p.udp.payload?.ike) return `${ikeName(onWire(p.udp.payload.ike))}: ${p.src} → ${p.dst}, TTL ${p.ttl}${tag}`;
   if (p.proto === "eigrp") return `EIGRP ${p.eigrp.op}${p.eigrp.entries ? `, ${p.eigrp.entries.length} route(s)` : ""}: ${p.src} → ${p.dst}${tag}`;
   if (p.proto === "ospf") return `OSPF ${p.ospf.type} from ${p.ospf.routerId}: ${p.src} → ${p.dst}${p.ospf.neighbors ? `, ${p.ospf.neighbors.length} neighbor(s) listed` : ""}${tag}`;
   if (frameKind(f) === "hsrp") return `HSRP v${p.hsrp.version} ${p.hsrp.op} (${p.hsrp.state}) group ${p.hsrp.group} priority ${p.hsrp.priority}: ${p.src} → ${p.dst}${tag}`;
@@ -198,7 +216,10 @@ function ipTables(n) {
   const d = {
     arp: [...n.arp].map(([ip, e]) => ({ip, mac: e.mac, iface: e.iface})),
     leases: n.dhcpLeases ? [...n.dhcpLeases].map(([mac, ip]) => ({mac, ip})) : [],
-    ifaces: Object.values(n.ifaces).map(i => ({name: i.name, ip: i.ip ? `${i.ip}/${i.prefix}` : i.dhcp ? "dhcp (none yet)" : "", mac: i.mac, ...(i.dhcp ? {dhcp: dhcpClientInfo(n).find(c => c.iface === i.name) ?? null} : {})})),
+    ...(n.tunnels?.list().length ? {tunnels: n.tunnels.list().map(i => ({name: i.name, source: i.tunnel.cfg.source ?? "", destination: i.tunnel.cfg.destination ?? "", state: i.tunnel.up ? "up" : `down: ${i.tunnel.reason}`}))} : {}),
+    ...(n.ipsec?.enabled ? {ipsec: n.ipsec.ipsecSas().map(f => ({iface: f.iface, peer: f.peer, traffic: `${f.localIdent} to ${f.remoteIdent}${f.proto === "ip" ? "" : ` (${f.proto})`}`, state: f.sas.length ? "up" : "no security association", encaps: f.encaps, decaps: f.decaps})),
+      ike: [...n.ipsec.isakmpSas().map(x => ({peer: x.dst === x.src ? x.dst : n.owns(x.dst) ? x.src : x.dst, version: "IKEv1", state: x.state})), ...n.ipsec.ikev2Sas().map(x => ({peer: x.remote, version: "IKEv2", state: x.state}))]} : {}),
+    ifaces: Object.values(n.ifaces).map(i => ({name: i.name, ip: i.ip ? `${i.ip}/${i.prefix}` : i.dhcp ? "dhcp (none yet)" : "", mac: i.mac ?? "", ...(i.dhcp ? {dhcp: dhcpClientInfo(n).find(c => c.iface === i.name) ?? null} : {})})),
     // the DHCP lease each client holds, the resolvers it uses (configured or learned) and the leases a server has handed out, as stateOf reports them
     nameServers: n.nameServers ? n.nameServers().map(address => ({address, source: address === n.nameServer ? "configured" : "dhcp"})) : [],
     dhcpBindings: dhcpBindings(n),
@@ -279,10 +300,12 @@ export function routingTable(node) {
   if (node.kind === "hub") return [];
   if (node.kind === "switch") { if (!node.l3) return []; node = node.l3; }
   const rows = [];
-  for (const i of Object.values(node.ifaces)) if (i.ip) rows.push({dst: `${intToIp(i.net)}/${i.prefix}`, via: "connected", iface: i.name});
+  for (const i of Object.values(node.ifaces)) if (i.ip && (!i.tunnel || i.tunnel.up)) rows.push({dst: `${intToIp(i.net)}/${i.prefix}`, via: "connected", iface: i.name});
   for (const r of node.routes) {
-    const out = Object.values(node.ifaces).find(i => i.ip && inSubnet(r.via, i.net, i.mask));
-    rows.push({dst: r.cidr, via: r.via, iface: out ? out.name : "?"});
+    // a route with only an exit interface (`exit`) has no next hop address; one into a tunnel that is down is not in the table
+    const out = r.exit ? node.ifaces[r.exit] : Object.values(node.ifaces).find(i => i.ip && (!i.tunnel || i.tunnel.up) && inSubnet(r.via, i.net, i.mask));
+    if (out?.tunnel && !out.tunnel.up) continue;
+    rows.push({dst: r.cidr, via: r.exit ? "directly attached" : r.via, iface: out ? out.name : "?"});
   }
   return rows;
 }
@@ -332,7 +355,7 @@ export function simulate(spec, actions, {cut = [], maxSteps = MAX_STEPS} = {}) {
     const i = node.ifaces[ifname], peer = air ? air.peer : i.peer;
     steps.push({i: steps.length, action: current, t: net.time, arrive: net.time + (air?.delay ?? i.link.delay), link: i.link?.id,
       from: node.name, fromIf: ifname, to: peer?.node.name ?? `Channel ${f.wifi.channel}`, toIf: peer?.name ?? "", desc: (node.mirrorDest?.has(ifname) ? "Monitor copy · " : "") + describeFrame(f) + tcpRecovery(tcpState, f, `${node.name}/${ifname}`), kind: httpAware(f, httpConns),
-      vlan: f.vlan, notes: notes(), state: snapshotDevices(net), cli: cliSnapshot(net, spec),
+      vlan: f.vlan, notes: wireNotes(f, notes()), state: snapshotDevices(net), cli: cliSnapshot(net, spec),
       /* === map visuals === */ frame: cloneFrame(f)});   // tables as they are when the frame leaves
     if (tx) markCollided(net, steps.at(-1), tx);
   }]);

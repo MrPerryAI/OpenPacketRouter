@@ -15,16 +15,24 @@ import {setDeviceClock} from "./device-clock.js";
 import {startDhcpClients} from "./dhcp.js";
 import {Network, IpNode, l3Units} from "./network.js";
 import {inSubnet, parseCidr} from "./addr.js";
+import {isTunnelName} from "./gre.js";
 import {reshape, retune} from "./liveshape.js";
 
 const canon = v => Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canon(v[k])])) : v;
 const same = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));   // key order is not a change
+const tunnelSettings = n => Object.fromEntries(Object.entries(n.tunnels || {}).map(([name, cfg]) => [name, {...cfg, address: n.ifaces?.[name] ?? null}]));
 /** Settings considered by the live patch planner. File storage, TFTP and controller settings can change on a running device. */
 const core = n => {
   const {startupConfig, flash, hostname, management, descriptions, about, shutdown, pos, wlc, controller, services, ...rest} = n;
   const {tftp, ...otherServices} = services || {};
   const channels = Object.entries(rest.channels || {}).filter(([, c]) => c.ports.length);   // a port-channel without members runs nothing
   delete rest.channels;
+  if (rest.tunnels) {   // a tunnel's address travels with its settings: a change to either is patched in place (gre.js)
+    const ifaces = {...rest.ifaces};
+    rest.tunnels = tunnelSettings(n);
+    for (const name of Object.keys(rest.tunnels)) delete ifaces[name];
+    rest.ifaces = ifaces;
+  }
   return {...rest, ...(channels.length ? {channels: Object.fromEntries(channels)} : {}), ...(Object.keys(otherServices).length ? {services: otherServices} : {})};
 };
 /** Where `shutdown` / `no shutdown` of a router, host or server interface (or an SVI) can be applied in place: {device, names, iface} or null (a port-channel: restart). */
@@ -37,7 +45,8 @@ const shutdownPatch = (net, before, now) => {
   const iface = x => before.kind === "switch" ? device.l3?.ifaces[x] : device.ifaces[x];
   // a port-channel carries no address: shut, it drops what it is given (its member ports are shut separately, in `blocked`); one without members does not run
   const bundle = x => before.kind === "switch" && (device.channels.has(x) || [before, now].some(n => n.channels?.[x]));
-  return [...names].every(x => bundle(x) || iface(x)) ? {device, names, now: new Set(now.shutdown || []), iface, bundle} : null;
+  const later = x => before.kind === "router" && isTunnelName(x) && !iface(x);   // a new tunnel takes its shutdown state when it is made
+  return [...names].every(x => bundle(x) || later(x) || iface(x)) ? {device, names, now: new Set(now.shutdown || []), iface, bundle} : null;
 };
 
 // Use the same parsers and defaults as a cold boot, but install only the changed settings.
@@ -46,7 +55,7 @@ const protocols = ["ospf", "ospf6", "rip", "ripng", "bgp", "eigrp", "lldp", "cdp
 const independent = new Set([
   ...protocols, "services", "routes", "gw", "routes6", "gw6", "acl", "acl6", "nat", "firewall", "nameServer",
   "errdisable", "stormControl", "portSecurity", "dhcpSnooping", "blocked", "agingTime", "forwardLldp",
-  "ipRouting", "vlans", "vlanDb", "vlanNames", "vlanIds", "stp", "poe", "powerAdapter", "monitor", "ospfInterfaces", "dot1x", "supplicant",
+  "ipRouting", "vlans", "vlanDb", "vlanNames", "vlanIds", "stp", "poe", "powerAdapter", "monitor", "ospfInterfaces", "dot1x", "supplicant", "tunnels", "crypto",
 ]);
 
 // A switch takes changes to its VLAN interfaces and routed ports in place too: it keeps its MAC table, spanning tree and protocols.
@@ -68,6 +77,7 @@ function patchSettings(device, plan, was, now) {
     if (changed("ipRouting")) ip.forwarding = now.ipRouting ?? true;
   }
   if (device.cdp && changed("hostname")) device.cdp.hostname = now.hostname ?? now.name;
+  if (device.tunnels && !same(tunnelSettings(was), tunnelSettings(now))) device.tunnels.reconfigure(plan.tunnels);   // first: the protocols below may run over them
   for (const key of protocols) {
     const routed = sw && (key === "ospf" || key === "rip" || key === "eigrp");
     if (!changed(key) && !(routed && (changed("ipRouting") || changed("bandwidth")))) continue;
@@ -109,6 +119,8 @@ function patchSettings(device, plan, was, now) {
   if (changed("acl")) attachManagement(ip, now.management, now.acl);
   if (changed("nameServer")) ip.nameServer = target.nameServer;
   if (changed("ipRouting") && !sw) ip.forwarding = target.forwarding;
+  if (device.ipsec && changed("crypto")) device.ipsec.reconfigure(plan.ipsec.cfg);
+  else if (device.ipsec && (changed("acl") || changed("tunnels"))) device.ipsec.check();   // a list or tunnel an SA was agreed for may be gone
   for (const key of ["nat", "firewall"]) if (changed(key)) {
     preserveFlows(ip, target, key);
     ip[key] = target[key];
@@ -260,6 +272,7 @@ function patchDot1x(device, plan) {
     device.dot1x = plan.dot1x;
     device.dot1x.sw = device;
     for (const port of Object.keys(plan.dot1x.config.ports || {})) if (device.dot1x.enforced(port)) device.flushPort(port);
+    device.syncSvis();
     if (device.net.started) device.dot1x.start();
   }
 }
@@ -346,6 +359,7 @@ function patchVlans(device, plan, was, now) {
       device.table.delete(key); device.seen.delete(key);
     }
   }
+  device.dot1x?.checkVlans();
 }
 
 function preserveFlows(old, next, key) {
@@ -403,7 +417,7 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
       const patch = shutdownPatch(net, was, now);
       if (!patch) { changed.add(name); continue; }
       for (const x of patch.names) {
-        if (!patch.bundle(x)) patch.iface(x).adminDown = patch.now.has(x);
+        if (!patch.bundle(x)) { if (patch.iface(x)) patch.iface(x).adminDown = patch.now.has(x); }
         else if (patch.now.has(x)) patch.device.blocked.add(x);
         else patch.device.blocked.delete(x);
       }
@@ -427,13 +441,14 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
   if (template) net.consoles = template.consoles;
   net.syncAdmin(cut, true);
   for (const name of patched) net.node(renames.get(name) ?? name).syncSvis?.();
+  for (const name of patched) { const device = net.nodes.get(name) || net.aliases?.get(name); if (device?.tunnels) net._forDevice(device, () => device.tunnels.refresh()); }
   net.wireless.sync(spec);
   bounceMoved(net, before.nodes, spec.nodes);
   // Batch consoles settle topology or protocol changes, never fast-forward a policy edit.
   const settle = [...light].some(name => {
     const i = before.nodes.findIndex(n => n.name === name);
     const a = before.nodes[i], b = spec.nodes[i];
-    return [...protocols, ...switchIndependent, "ipRouting", "forwardLldp", "blocked", "shutdown", "vlans", "poe", "powerAdapter", "monitor"].some(k => !same(a[k], b[k])) ||
+    return [...protocols, ...switchIndependent, "ipRouting", "tunnels", "forwardLldp", "blocked", "shutdown", "vlans", "poe", "powerAdapter", "monitor"].some(k => !same(a[k], b[k])) ||
       !same({...a.stp, edge:null}, {...b.stp, edge:null});
   });
   return {ok: true, swapped, patched, settle, ...(shape.shaped ? {shaped: true, added: shape.added, removed: shape.removed, linkMap: shape.linkMap} : {})};
@@ -500,7 +515,7 @@ export function swap(net, template, name, spec, {fresh = false} = {}) {
     }
     link[end] = replacement; replacement.link = link;
     const hadReason = link.reason;
-    for (const k of ["name", "delay", "cable", "media", "reason", "serial", "speed", "ethernetSpeed", "duplexMismatch"]) link[k] = planned[k];
+    for (const k of ["name", "delay", "cable", "media", "reason", "serial", "speed", "ethernetSpeed", "duplexMismatch", "facts", "noPower"]) link[k] = planned[k];
     if (peer.node !== old && peer.serial && planned[other].serial) Object.assign(peer.serial, planned[other].serial);
     if (!!hadReason !== !!link.reason) cableChanged.push(link);
   }
@@ -520,6 +535,10 @@ function carry(old, next, oldConfig) {
     }
   };
   keepArp(old, next); keepArp(old.l3, next.l3);
+  for (const i of next.tunnels?.list() || []) {   // a tunnel that was up stays up, so the routing protocols over it start at once
+    const t = old.ifaces[i.name]?.tunnel;
+    if (t && same(t.cfg, i.tunnel.cfg)) Object.assign(i.tunnel, {up: t.up, reason: t.reason, missed: t.missed, holdUntil: t.holdUntil});
+  }
   // a DHCP client keeps the address (and the routes) it was given while the interface is still a DHCP client
   const own = new Set([...(oldConfig.routes || []).map(([dst, via]) => `${parseCidr(dst).cidr}|${via}`), ...(oldConfig.gw ? [`0.0.0.0/0|${oldConfig.gw}`] : [])]);
   if (next.routes) for (const [name, i] of Object.entries(next.ifaces)) {

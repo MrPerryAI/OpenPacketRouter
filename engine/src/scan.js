@@ -30,6 +30,7 @@ export function scanAction(net, a) {
   if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(dst)) {
     const r = resolve(net, a.src, dst);
     if (!r.ok) { net.settle(1); return {ok: false, error: r.error, name: dst}; }
+    if (r.address.includes(":")) { net.settle(1); return {ok: false, error: `${dst} has an IPv6 address, and TCP over IPv6 is not simulated`, name: dst}; }
     named = {name: dst, address: r.address}; dst = r.address;
   }
   if (!node.route(dst)) return {ok: false, error: "no route"};

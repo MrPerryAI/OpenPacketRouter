@@ -79,7 +79,7 @@ export default {
     {type: "ping", task: 7, text: "ADMIN can reach the switch", from: "ADMIN", to: "192.168.1.2", hint: "A switch gets its address on a VLAN interface, which also has to be turned on."},
     {type: "config", task: 2, text: "SW1 asks for a secret before privileged mode", device: "SW1", line: "enable secret", hint: "Use the form of the command that hides the secret."},
     {type: "config", task: 5, text: "BR1 shows a banner at login", device: "BR1", line: "banner motd", hint: "Look up the banner command with ?."},
-    {type: "config", task: 7, text: "SW1 has a default gateway", device: "SW1", line: "ip route 0.0.0.0 0.0.0.0", hint: "A switch needs one to answer devices on other networks."},
+    {type: "config", task: 7, text: "SW1 has a default gateway", device: "SW1", line: "ip default-gateway", hint: "A switch needs one to answer devices on other networks."},
     {type: "config", task: 2, text: "BR1 has an enable secret", device: "BR1", line: "enable secret", hint: "Set the enable secret."},
     {type: "config", task: 3, text: "BR1's console has a password", device: "BR1", under: "line console 0", line: "password", hint: "Set it on line console 0."},
     {type: "config", task: 3, text: "BR1's console asks for the password", device: "BR1", under: "line console 0", line: "login", hint: "A password alone is not asked for."},

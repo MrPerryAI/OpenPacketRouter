@@ -3,7 +3,7 @@ import {groupLabs} from "../labGroups.js";
 import {ms} from "../constants.js";
 import {useEffect, useLayoutEffect, useRef, useState} from "react";
 import {useStore, newBlankProject, chooseLab, openSpecFile, openActionsFile, saveSpec, saveYaml, saveActions,
-  shareLink, openProjectFile, openDesktopProject, saveProject, answerReplacement, refreshAutosaves, restoreAutosave, undoDelete, setLabGrouping, set} from "../store.js";
+  shareLink, openProjectFile, openDesktopProject, saveProject, answerReplacement, refreshAutosaves, restoreAutosave, discardDraft, undoDelete, setLabGrouping, set} from "../store.js";
 
 /** What one broadcast would do on the network as cabled now. */
 function Storm({an}) {
@@ -68,8 +68,11 @@ function ProjectDialog({replacement, autosaves, close}) {
     {replacement ? <p id="projectDialogDescription">Changes since your last save will be lost.</p> :
       autosaves.length ? <ul>{autosaves.map((entry, i) => <li key={`${entry.id}:${entry.time}:${i}`}>
         <button type="button" onClick={() => { restoreAutosave(entry); close(false); }}>
-          {entry.label} · {new Date(entry.time).toLocaleString()} · {entry.devices} {entry.devices === 1 ? "device" : "devices"}
+          {entry.label} · {entry.draft && <>Unfinished note{entry.preview && ` “${entry.preview}”`} · </>} {new Date(entry.time).toLocaleString()} · {entry.devices} {entry.devices === 1 ? "device" : "devices"}
         </button>
+        {entry.draft && <button type="button" onClick={() => {
+          if (window.confirm("Discard this unfinished note? This recovery copy will be lost.")) discardDraft(entry);
+        }}>Discard</button>}
       </li>)}</ul> : <p>No autosaves are available.</p>}
     <button type="button" ref={cancel} onClick={() => close()}>Cancel</button>{" "}
     {replacement && <button type="button" onClick={() => close(true)}>{replacement.label}</button>}

@@ -1,10 +1,11 @@
 import {useState} from "react";
-import {configureDevice} from "../../store.js";
+import {configureDevice, getState} from "../../store.js";
 import {protocolOn, route6Command} from "../../editor.js";
 import {PortPower} from "./Power.jsx";
 import {PortAuth, SwitchAuth} from "./Dot1x.jsx";
 import {poePorts} from "../../../../engine/src/poe.js";
 import {isLayer2} from "../../../../engine/src/models.js";
+import {layer2Warning} from "../../../../engine/src/layer2.js";
 
 /** A control the student cannot use right now says why, in words next to it (and as its tooltip). */
 export const Why = ({children}) => children ? <span className="why-off" role="note">{children}</span> : null;
@@ -83,7 +84,8 @@ function Interface({n, p, run}) {
 function Svis({n, run}) {
   const svis = Object.entries(n.ifaces || {}), [msg, setMsg] = useState("");
   return <>
-    <p className="dw-note">A multilayer switch routes between VLANs through VLAN interfaces (SVIs): one per VLAN, holding the gateway address of that VLAN.</p>
+    <p className="dw-note">{isLayer2(n) ? "This switch does not route. A VLAN interface gives the switch itself an address, so you can manage it over the network."
+      : "A multilayer switch routes between VLANs through VLAN interfaces (SVIs): one per VLAN, holding the gateway address of that VLAN."}</p>
     {svis.length ? <table className="dw-table"><thead><tr><th>Interface</th><th>Address</th></tr></thead><tbody>{svis.map(([name, ip]) => <tr key={name}><td><code>{name}</code></td><td>{ip}</td></tr>)}</tbody></table> : <p>No VLAN interfaces yet.</p>}
     <h4 className="dw-sub">New VLAN interface</h4>
     <form className="dw-form row" onSubmit={e => { e.preventDefault(); const f = e.currentTarget.elements; setMsg("");
@@ -134,6 +136,12 @@ function Routes6({n, run}) {
   </>;
 }
 
+/** The gateway a layer 2 switch uses for its own traffic. An older project may hold it as a default route. */
+function Gateway({n, run}) {
+  const gateway = n.gw || (n.routes || []).find(r => r[0] === "0.0.0.0/0")?.[1] || "", off = gateway || Object.keys(n.ifaces || {}).length ? "" : "Give a VLAN interface an address first: the gateway must be in the same network.";
+  return off ? <p>{off}</p> : <Field label="IPv4 address" value={gateway} placeholder="10.0.0.1" apply={v => run(v ? `ip default-gateway ${v}` : "no ip default-gateway")}/>;
+}
+
 /** Static routes with their administrative distance; on a switch they point out of its VLAN interfaces. */
 function Routes({n, run}) {
   const routes = [...(n.gw ? [["0.0.0.0/0", n.gw]] : []), ...(n.routes || [])], [msg, setMsg] = useState("");
@@ -172,9 +180,10 @@ export default function Config({n, ports}) {
   const p = ports.find(p => p.name === iface) || ports[0];
   // routing protocols run on a switch's VLAN interfaces and routed ports
   const routed = n.kind === "switch" ? Object.keys(n.ifaces || {}).map(name => ({name})) : ports, q = routed.find(i => i.name === iface) || routed[0];
-  const sections = ["Device", "Interfaces", ...(n.kind === "switch" ? ["VLAN interfaces", "Static routes", ...(isLayer2(n) ? [] : ["Routing protocols"])] : []), ...(n.kind === "router" ? ["Subinterfaces", "Static routes", "Routing protocols"] : [])];
+  const sections = ["Device", "Interfaces", ...(n.kind === "switch" ? ["VLAN interfaces", ...(isLayer2(n) ? ["Default gateway"] : ["Static routes", "Routing protocols"])] : []), ...(n.kind === "router" ? ["Subinterfaces", "Static routes", "Routing protocols"] : [])];
   return <><div className="dw-layout"><aside>{sections.map(s => <button key={s} aria-pressed={s === section} onClick={() => { choose(s); setError(""); }}>{s}</button>)}</aside>
     <div className="dw-content"><h3>{section}</h3>
+      {layer2Warning(n, getState().spec) && <p className="dw-note">{layer2Warning(n, getState().spec)}</p>}
       {section === "Device" && <><Field label="Hostname" value={n.name} apply={v => run("hostname " + v)}/>{n.kind === "switch" && <SwitchAuth n={n} run={run}/>}</>}
       {section === "Interfaces" && (p ? <><label>Interface<select value={p.name} onChange={e => select(e.target.value)}>{ports.map(i => <option key={i.name}>{i.name}</option>)}</select></label>
         <Interface key={p.name} n={n} p={p} run={run}/></> : <p>No interfaces configured.</p>)}
@@ -182,6 +191,7 @@ export default function Config({n, ports}) {
         <Protocols n={n} p={q} run={run}/></> : <p>{n.kind === "switch" ? "Give a VLAN interface or a routed port an address first." : "No interfaces configured."}</p>)}
       {section === "VLAN interfaces" && <Svis n={n} run={run}/>}
       {section === "Subinterfaces" && <Subinterfaces n={n} ports={ports} run={run}/>}
+      {section === "Default gateway" && <Gateway n={n} run={run}/>}
       {section === "Static routes" && <Routes n={n} run={run}/>}
       {error && <pre role="alert">{error}</pre>}</div></div>
     <CommandLog log={log}/></>;

@@ -10,7 +10,8 @@
 // enters, and it is optional, so every validated `run` path stays byte-identical. Tests pass their own `now` / `setTimer`.
 
 export class Clock {
-  constructor(net, {scale = 1, tickMs = 100, now = () => Date.now(), setTimer = (f, ms) => setTimeout(f, ms), clearTimer = t => clearTimeout(t), maxWallStep = 2, onTick = null, budgetMs = 60, maxEvents = 200000} = {}) {
+  constructor(net, {scale = 1, tickMs = 100, now = () => Date.now(), setTimer = (f, ms) => setTimeout(f, ms), clearTimer = t => clearTimeout(t), maxWallStep = 2, onTick = null, budgetMs = 60, maxEvents = 200000, onError = null} = {}) {
+    this.onError = onError;   // an exception from the network stops the clock and comes here (without it, it is thrown)
     this.net = net; this.scale = scale; this.tickMs = tickMs; this.now = now; this.setTimer = setTimer; this.clearTimer = clearTimer;
     this.maxWallStep = maxWallStep;   // seconds of wall time one tick may account for (a throttled background tab must not leap far ahead)
     this.onTick = onTick; this.budgetMs = budgetMs; this.maxEvents = maxEvents; this.lagging = false; this.running = false; this._timer = null; this._last = 0;
@@ -34,6 +35,16 @@ export class Clock {
    *  off after `budgetMs` of real time: the simulation then runs slower than real time (`lagging`) instead of freezing the page. Returns the seconds advanced. */
   tick() {
     if (!this.running) return 0;
+    try { return this._tick(); }
+    catch (e) {
+      this.running = false;
+      if (this._timer !== null) { this.clearTimer(this._timer); this._timer = null; }
+      if (!this.onError) throw e;
+      this.onError(e);
+      return 0;
+    }
+  }
+  _tick() {
     const t = this.now(), wall = Math.min(this.maxWallStep, Math.max(0, (t - this._last) / 1000)); this._last = t;
     const net = this.net, from = net.time, target = from + wall * this.scale;
     if (target > from) {

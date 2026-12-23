@@ -110,7 +110,7 @@ export class Ospf {
     if (this.redist.some(r => ["eigrp", "rip", "bgp"].includes(r.source))) this._after(0.5, () => { this._originateExternals(); this._gcMaxAge(); });
   }
   linkChange(ifname, up) {
-    if (this.started && this.node.routes.some(r => r.distance !== undefined || r.exit)) this._spf();
+    if (this.started && this.node.routes.length) this._spf();   // a static route coming or going can cover or uncover an OSPF one
     if (this.started && (this.defaultOriginate || this.redist.length) && !this.enabled(ifname)) this._after(0, () => { this._originateExternals(); this._gcMaxAge(); });   // a redistributed connected or static route may come or go
     if (!this.started || !this.enabled(ifname)) return;
     if (up) { if (!this.ifs.has(ifname)) { this.log("ospf", `${ifname} is up: OSPF starts on it again`); this._ifUp(ifname); this._lsas(); } return; }
@@ -124,9 +124,9 @@ export class Ospf {
     const parent = a.parent ? this.node.ifaces[a.parent] : a;
     // Mb/s: the `bandwidth` setting, else 1.544 for a serial line (as real routers: the clock rate does not matter) or the Ethernet speed
     const kbps = this.node.bandwidth?.[ifname] ?? this.node.bandwidth?.[a.parent];
-    const bandwidth = kbps ? kbps / 1000 : a.serial ? 1.544 : parent.ethernet?.speed ?? 1000;
+    const bandwidth = kbps ? kbps / 1000 : a.tunnel ? 0.1 : a.serial ? 1.544 : parent.ethernet?.speed ?? 1000;
     const cost = this.referenceBandwidth ? Math.min(65535, Math.max(1, Math.round(this.referenceBandwidth / bandwidth))) : OSPF_DEFAULTS.cost;
-    return {name: ifname, area: this.areaOf(ifname), ip: a.ip, mask: intToIp(a.mask), net: a.net, prefix: a.prefix, type: o.type || (a.serial ? "point-to-point" : "broadcast"),   // a serial line is point-to-point (cable.js)
+    return {name: ifname, area: this.areaOf(ifname), ip: a.ip, mask: intToIp(a.mask), net: a.net, prefix: a.prefix, type: o.type || (a.serial || a.tunnel ? "point-to-point" : "broadcast"),   // a serial line (cable.js) and a tunnel (gre.js) are point-to-point
       priority: o.priority ?? OSPF_DEFAULTS.priority, cost: o.cost ?? cost,
       hello: o.hello ?? OSPF_DEFAULTS.hello, dead: o.dead ?? (o.hello ? o.hello * 4 : OSPF_DEFAULTS.dead), rxmt: o.retransmit ?? OSPF_DEFAULTS.retransmit,
       passive: this.passive.has(ifname)};

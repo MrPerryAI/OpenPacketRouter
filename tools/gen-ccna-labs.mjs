@@ -12,6 +12,8 @@ import fs from "node:fs";
 import path from "node:path";
 import {ROOT, COURSES, loadDefs, loadTasks, startSpec, answerFile, freshBackend, applyAnswer, runChecks} from "./ccna-labs/lib.mjs";
 import {autoLayout} from "../studio/src/layout.js";
+import {linkFacts} from "../studio/src/cables.js";
+import {hasDetail} from "../engine/src/cable.js";
 
 const check = process.argv.includes("--check");
 let stale = 0;
@@ -34,7 +36,10 @@ function guide(def, results) {
   L.push("| Device | Model | Role |", "|---|---|---|");
   for (const n of spec.nodes) L.push(`| ${n.name} | ${n.model || n.kind} | ${def.roles?.[n.name] || n.kind} |`);
   L.push("", "Cables:", "");
-  for (const [a, b, , o] of spec.links) L.push(`- ${a} to ${b}${o?.cable ? ` (${o.cable} cable)` : ""}`);
+  for (const l of spec.links) {
+    const [a, b, , o] = l, f = o && hasDetail(o) ? linkFacts(spec, l) : null;
+    L.push(`- ${a} to ${b}${f ? ` (${f.type}, ${f.connector}, ${f.length} m)` : o?.cable ? ` (${o.cable} cable)` : ""}`);
+  }
   if (def.plan) {
     L.push("", "Addressing plan:", "", `| ${def.plan.columns.join(" | ")} |`, `|${def.plan.columns.map(() => "---").join("|")}|`);
     for (const r of def.plan.rows) L.push(`| ${r.join(" | ")} |`);
@@ -134,5 +139,13 @@ const re = /<!-- ccna-labs:start[\s\S]*?<!-- ccna-labs:end -->/;
 if (!re.test(text)) throw new Error("docs/labs/README.md lost its ccna-labs markers");
 text = text.replace(re, () => block.join("\n"));
 write("docs/labs/README.md", text);
+
+// docs/STATUS.md: the lab counts.
+{
+  const file = path.join(ROOT, "docs/STATUS.md"), net = defs.filter(d => d.course === "NET").length;
+  const marks = /(<!-- lab-counts -->)[\s\S]*?(<!-- \/lab-counts -->)/, status = fs.readFileSync(file, "utf8");
+  if (!marks.test(status)) throw new Error("docs/STATUS.md lost its lab-counts markers");
+  write("docs/STATUS.md", status.replace(marks, `$1${defs.length} generated labs (${defs.length - net} in CCNA course order, ${net} for the PA 11.0901 task list) and ${handMade.length} hand-made ones, ${index.labs.length} in all$2`));
+}
 
 if (stale) { console.error("run node tools/gen-ccna-labs.mjs"); process.exit(1); }

@@ -39,6 +39,7 @@ export function eigrpMetric(v, k = EIGRP_DEFAULTS.k) {
 }
 /** Default interface bandwidth (kbit/s) and delay (microseconds) as Cisco reports them. */
 export function eigrpInterfaceDefaults(a, link) {
+  if (a.tunnel) return {bw: 100, delay: 50000};
   if (a.serial) return {bw: Math.floor((link?.serial?.clockRate ?? a.serial.clockRate ?? 1544000) / 1000), delay: 20000};
   const mbit = a.ethernet?.speed ?? 1000;
   return {bw: mbit * 1000, delay: mbit <= 10 ? 1000 : mbit <= 100 ? 100 : 10};

@@ -1,0 +1,386 @@
+{
+ "version": 1,
+ "name": "Encrypt the link between two offices with IPsec",
+ "about": "Build an IPsec site-to-site VPN across a provider network, keep NAT out of its way, and watch the packets change.",
+ "nodes": [
+  {
+   "name": "HQ",
+   "kind": "router",
+   "model": "R2"
+  },
+  {
+   "name": "ISP",
+   "kind": "router",
+   "model": "R2"
+  },
+  {
+   "name": "BRANCH",
+   "kind": "router",
+   "model": "R2"
+  },
+  {
+   "name": "HPC",
+   "kind": "host",
+   "model": "PC"
+  },
+  {
+   "name": "BPC",
+   "kind": "host",
+   "model": "PC"
+  }
+ ],
+ "links": [
+  [
+   "HPC:FastEthernet0",
+   "HQ:GigabitEthernet0/0"
+  ],
+  [
+   "HQ:GigabitEthernet0/1",
+   "ISP:GigabitEthernet0/0"
+  ],
+  [
+   "ISP:GigabitEthernet0/1",
+   "BRANCH:GigabitEthernet0/1"
+  ],
+  [
+   "BRANCH:GigabitEthernet0/0",
+   "BPC:FastEthernet0"
+  ]
+ ],
+ "checks": [
+  {
+   "type": "address",
+   "task": 1,
+   "text": "HQ Gi0/0 has its address",
+   "device": "HQ",
+   "port": "g0/0",
+   "address": "10.15.1.1/24",
+   "hint": "Compare it with the plan, and bring the interface up."
+  },
+  {
+   "type": "address",
+   "task": 1,
+   "text": "HQ Gi0/1 has its address",
+   "device": "HQ",
+   "port": "g0/1",
+   "address": "203.0.113.1/30",
+   "hint": "Compare it with the plan, and bring the interface up."
+  },
+  {
+   "type": "address",
+   "task": 1,
+   "text": "ISP Gi0/0 has its address",
+   "device": "ISP",
+   "port": "g0/0",
+   "address": "203.0.113.2/30",
+   "hint": "Compare it with the plan, and bring the interface up."
+  },
+  {
+   "type": "address",
+   "task": 1,
+   "text": "ISP Gi0/1 has its address",
+   "device": "ISP",
+   "port": "g0/1",
+   "address": "198.51.100.2/30",
+   "hint": "Compare it with the plan, and bring the interface up."
+  },
+  {
+   "type": "address",
+   "task": 1,
+   "text": "BRANCH Gi0/0 has its address",
+   "device": "BRANCH",
+   "port": "g0/0",
+   "address": "10.15.2.1/24",
+   "hint": "Compare it with the plan, and bring the interface up."
+  },
+  {
+   "type": "address",
+   "task": 1,
+   "text": "BRANCH Gi0/1 has its address",
+   "device": "BRANCH",
+   "port": "g0/1",
+   "address": "198.51.100.1/30",
+   "hint": "Compare it with the plan, and bring the interface up."
+  },
+  {
+   "type": "address",
+   "task": 1,
+   "text": "HPC Fa0 has its address",
+   "device": "HPC",
+   "port": "fa0",
+   "address": "10.15.1.10/24",
+   "hint": "Compare it with the plan, and bring the interface up."
+  },
+  {
+   "type": "address",
+   "task": 1,
+   "text": "BPC Fa0 has its address",
+   "device": "BPC",
+   "port": "fa0",
+   "address": "10.15.2.10/24",
+   "hint": "Compare it with the plan, and bring the interface up."
+  },
+  {
+   "type": "ping",
+   "task": 1,
+   "text": "HPC can reach its own router",
+   "from": "HPC",
+   "to": "10.15.1.1",
+   "hint": "Check the PC's address and that the router's port is up."
+  },
+  {
+   "type": "config",
+   "task": 1,
+   "text": "HPC has its default gateway",
+   "device": "HPC",
+   "line": "ip default-gateway 10.15.1.1",
+   "exact": true,
+   "hint": "It is the router's address on the same LAN."
+  },
+  {
+   "type": "ping",
+   "task": 1,
+   "text": "BPC can reach its own router",
+   "from": "BPC",
+   "to": "10.15.2.1",
+   "hint": "Check the PC's address and that the router's port is up."
+  },
+  {
+   "type": "config",
+   "task": 1,
+   "text": "BPC has its default gateway",
+   "device": "BPC",
+   "line": "ip default-gateway 10.15.2.1",
+   "exact": true,
+   "hint": "It is the router's address on the same LAN."
+  },
+  {
+   "type": "route",
+   "task": 1,
+   "text": "HQ has a default route to the provider",
+   "device": "HQ",
+   "prefix": "0.0.0.0/0",
+   "protocol": "static",
+   "via": "203.0.113.2",
+   "hint": "The next hop is the provider's end of the link."
+  },
+  {
+   "type": "route",
+   "task": 1,
+   "text": "BRANCH has a default route to the provider",
+   "device": "BRANCH",
+   "prefix": "0.0.0.0/0",
+   "protocol": "static",
+   "via": "198.51.100.2",
+   "hint": "The next hop is the provider's end of the link."
+  },
+  {
+   "type": "ping",
+   "task": 2,
+   "text": "HPC can reach the provider",
+   "from": "HPC",
+   "to": "203.0.113.2",
+   "hint": "The provider only knows the router's own address, so the LAN has to be translated."
+  },
+  {
+   "type": "ping",
+   "task": 2,
+   "text": "BPC can reach the provider",
+   "from": "BPC",
+   "to": "198.51.100.2",
+   "hint": "The provider only knows the router's own address, so the LAN has to be translated."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "HQ's policy uses AES 256",
+   "device": "HQ",
+   "under": "crypto isakmp policy 10",
+   "line": "encryption aes 256",
+   "hint": "Set it inside ISAKMP policy 10."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "HQ's policy uses SHA-256",
+   "device": "HQ",
+   "under": "crypto isakmp policy 10",
+   "line": "hash sha256",
+   "hint": "Set it inside ISAKMP policy 10."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "HQ's policy uses a pre-shared key",
+   "device": "HQ",
+   "under": "crypto isakmp policy 10",
+   "line": "authentication pre-share",
+   "hint": "Set it inside ISAKMP policy 10."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "HQ's policy uses group 14",
+   "device": "HQ",
+   "under": "crypto isakmp policy 10",
+   "line": "group 14",
+   "hint": "Set it inside ISAKMP policy 10."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "HQ has the key for the other router",
+   "device": "HQ",
+   "line": "crypto isakmp key Office-Link-15 address 198.51.100.1",
+   "hint": "The key is the same on both routers. The address is the other router's."
+  },
+  {
+   "type": "config",
+   "task": 4,
+   "text": "HQ has transform set SITE",
+   "device": "HQ",
+   "line": "crypto ipsec transform-set SITE esp-aes 256 esp-sha256-hmac",
+   "hint": "Both routers need the same one."
+  },
+  {
+   "type": "config",
+   "task": 5,
+   "text": "HQ's crypto map names the other router as peer",
+   "device": "HQ",
+   "under": "crypto map VPN 10 ipsec-isakmp",
+   "line": "set peer 198.51.100.1",
+   "hint": "Set it inside crypto map VPN, entry 10."
+  },
+  {
+   "type": "config",
+   "task": 5,
+   "text": "HQ's crypto map uses transform set SITE",
+   "device": "HQ",
+   "under": "crypto map VPN 10 ipsec-isakmp",
+   "line": "set transform-set SITE",
+   "hint": "Set it inside crypto map VPN, entry 10."
+  },
+  {
+   "type": "config",
+   "task": 5,
+   "text": "HQ's crypto map uses access list 110",
+   "device": "HQ",
+   "under": "crypto map VPN 10 ipsec-isakmp",
+   "line": "match address 110",
+   "hint": "Set it inside crypto map VPN, entry 10."
+  },
+  {
+   "type": "config",
+   "task": 5,
+   "text": "HQ's crypto map is on the port that faces the provider",
+   "device": "HQ",
+   "under": "interface g0/1",
+   "line": "crypto map VPN",
+   "hint": "Apply it to the interface."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "BRANCH's policy uses AES 256",
+   "device": "BRANCH",
+   "under": "crypto isakmp policy 10",
+   "line": "encryption aes 256",
+   "hint": "Set it inside ISAKMP policy 10."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "BRANCH's policy uses SHA-256",
+   "device": "BRANCH",
+   "under": "crypto isakmp policy 10",
+   "line": "hash sha256",
+   "hint": "Set it inside ISAKMP policy 10."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "BRANCH's policy uses a pre-shared key",
+   "device": "BRANCH",
+   "under": "crypto isakmp policy 10",
+   "line": "authentication pre-share",
+   "hint": "Set it inside ISAKMP policy 10."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "BRANCH's policy uses group 14",
+   "device": "BRANCH",
+   "under": "crypto isakmp policy 10",
+   "line": "group 14",
+   "hint": "Set it inside ISAKMP policy 10."
+  },
+  {
+   "type": "config",
+   "task": 3,
+   "text": "BRANCH has the key for the other router",
+   "device": "BRANCH",
+   "line": "crypto isakmp key Office-Link-15 address 203.0.113.1",
+   "hint": "The key is the same on both routers. The address is the other router's."
+  },
+  {
+   "type": "config",
+   "task": 4,
+   "text": "BRANCH has transform set SITE",
+   "device": "BRANCH",
+   "line": "crypto ipsec transform-set SITE esp-aes 256 esp-sha256-hmac",
+   "hint": "Both routers need the same one."
+  },
+  {
+   "type": "config",
+   "task": 5,
+   "text": "BRANCH's crypto map names the other router as peer",
+   "device": "BRANCH",
+   "under": "crypto map VPN 10 ipsec-isakmp",
+   "line": "set peer 203.0.113.1",
+   "hint": "Set it inside crypto map VPN, entry 10."
+  },
+  {
+   "type": "config",
+   "task": 5,
+   "text": "BRANCH's crypto map uses transform set SITE",
+   "device": "BRANCH",
+   "under": "crypto map VPN 10 ipsec-isakmp",
+   "line": "set transform-set SITE",
+   "hint": "Set it inside crypto map VPN, entry 10."
+  },
+  {
+   "type": "config",
+   "task": 5,
+   "text": "BRANCH's crypto map uses access list 110",
+   "device": "BRANCH",
+   "under": "crypto map VPN 10 ipsec-isakmp",
+   "line": "match address 110",
+   "hint": "Set it inside crypto map VPN, entry 10."
+  },
+  {
+   "type": "config",
+   "task": 5,
+   "text": "BRANCH's crypto map is on the port that faces the provider",
+   "device": "BRANCH",
+   "under": "interface g0/1",
+   "line": "crypto map VPN",
+   "hint": "Apply it to the interface."
+  },
+  {
+   "type": "ping",
+   "task": 6,
+   "text": "HPC can reach BPC through the tunnel",
+   "from": "HPC",
+   "to": "10.15.2.10",
+   "hint": "`show crypto isakmp sa` says how far the routers got."
+  },
+  {
+   "type": "ping",
+   "task": 6,
+   "text": "BPC can reach HPC through the tunnel",
+   "from": "BPC",
+   "to": "10.15.1.10",
+   "hint": "`show crypto isakmp sa` says how far the routers got."
+  }
+ ]
+}

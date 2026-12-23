@@ -3,7 +3,8 @@
 
 import {deviceOffset, ntpTime} from "./device-clock.js";
 import {ICMP6, errName6} from "./ipv6.js";
-const ICMP_ERR = {11: "time exceeded", 3: {0: "net unreachable", 1: "host unreachable", 2: "protocol unreachable", 3: "port unreachable", 13: "administratively prohibited"}};
+import {intToIp6, ip6ToInt, isIp6} from "./addr6.js";
+const ICMP_ERR = {11: "time exceeded", 3: {0: "net unreachable", 1: "host unreachable", 2: "protocol unreachable", 3: "port unreachable", 4: "fragmentation needed", 13: "administratively prohibited"}};
 const errName = i => i.type === 11 ? ICMP_ERR[11] : (ICMP_ERR[3][i.code] || "unreachable");
 
 /** The IP stack of a device: a Layer 3 switch's lives in `l3` (its SVIs); routers and hosts are their own. */
@@ -28,11 +29,11 @@ export function await_(net, srcName, send, match, timeout, later = null) {
 
 /** One echo request and its answer. Options: ttl, timeout (s), `size` (payload bytes, default 16: it only changes how many bytes the frames occupy on the cables, so shaping
  *  sees it; there is no MTU or fragmentation) and `source` (an IPv4 address of this device to send from; the reply comes back to it). */
-export function ping(net, src, dst, {ttl = 64, timeout = 2, size, source, later = null} = {}) {
+export function ping(net, src, dst, {ttl = 64, timeout = 2, size, source, df, later = null} = {}) {
   if (dst.includes(":")) return ping6(net, src, dst, {ttl, timeout, size, later});
   if (source !== undefined && !stackOf(net, src).owns(source)) return {ok: false, error: `${source} is not an address of ${src}`};
   const id = net._pingId = ((net._pingId || 0) + 1) & 0xffff;
-  const r = await_(net, src, n => n.sendIp({dst, ttl, proto: "icmp", ...(source !== undefined ? {src: source} : {}), icmp: {type: 8, code: 0, id, seq: 1, ...(size !== undefined ? {size} : {})}}), p => {
+  const r = await_(net, src, n => n.sendIp({dst, ttl, proto: "icmp", ...(source !== undefined ? {src: source} : {}), ...(df ? {df: true} : {}), icmp: {type: 8, code: 0, id, seq: 1, ...(size !== undefined ? {size} : {})}}), p => {
     if (p.proto !== "icmp") return null;
     if (p.icmp.type === 0 && p.icmp.id === id) return {ok: true, from: p.src};
     if ((p.icmp.type === 3 || p.icmp.type === 11) && p.icmp.orig && p.icmp.orig.id === id) return {ok: false, from: p.src, error: errName(p.icmp)};
@@ -81,7 +82,12 @@ const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
  * configured one, then the one DHCP gave it) with a real DNS query, UDP 53, sent on the wire before anything else happens.
  * Returns {ok, name, address, server} or {ok: false, name, error, server?}. With no name server the error says so (no query is sent).
  */
-export function resolve(net, src, name, {timeout = 1, tries = 2} = {}) {
+export function resolve(net, src, name, opts) {
+  const r = lookUp(net, src, name, opts);
+  // An IPv6 address may be written in capitals or long form; the network compares the short form.
+  return r.ok && isIp6(r.address) ? {...r, address: intToIp6(ip6ToInt(r.address))} : r;
+}
+function lookUp(net, src, name, {timeout = 1, tries = 2} = {}) {
   if (IPV4.test(name) || name.includes(":")) return {ok: true, name, address: name, server: null};   // an address (IPv4 or IPv6) is used as it is
   const node = stackOf(net, src), servers = node.nameServers ? node.nameServers() : [];
   if (!servers.length) return {ok: false, name, error: "no name server configured (ip name-server A.B.C.D, or take one from DHCP)"};

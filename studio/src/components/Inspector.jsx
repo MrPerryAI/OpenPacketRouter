@@ -3,7 +3,7 @@
 import {useEffect, useLayoutEffect, useRef, useState} from "react";
 import {useStore, getState, closeInspector, followInspector, toggleTestFollow, isFollowedFrame} from "../store.js";
 import {kindName, pktVar, ms} from "../constants.js";
-import {decodeStep, decisions} from "../pdu.js";
+import {decodeStep, decisions, sendingFallback} from "../pdu.js";
 import {processing} from "../../../engine/src/layers.js";
 import {TestBadge} from "./ActionsPanel.jsx";
 import {lostText} from "../pdu.js";
@@ -79,7 +79,7 @@ export default function Inspector() {
       <Processing st={st} spec={S.spec} />
       <h3>Why it was sent</h3>
       <div className="pdu-why">{notes.length ? <ul>{notes.map((e, i) => <li key={i} className={e.node === st.from ? "mine" : ""}><span className="who">{e.node}</span> {e.detail}</li>)}</ul>
-        : <p>{prev && prev.t === st.t && prev.from === st.from ? "Same decision as the frame before: the device sent it out of another port at the same moment." : "No sending decision was recorded for this frame."}</p>}</div>
+        : <p>{sendingFallback(st, prev && prev.t === st.t && prev.from === st.from)}</p>}</div>
       <details className="pdu-raw"><summary>Raw frame (JSON)</summary>
         <pre>{st.frame ? JSON.stringify(st.frame, null, 2) : "(no frame recorded)"}</pre></details>
     </div>

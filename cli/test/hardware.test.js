@@ -157,7 +157,7 @@ for (const dev of ["SW1", "SW2", "L3"]) for (const first of [true, false]) test(
     assert.equal(s.exec(line).output, "", line);
   assert.match(s.exec("show ip interface brief").output, /vlan99.*down/i);
   assert.equal(engineBackend(b.spec()).spec().nodes.find(n => n.name === dev).gw, "10.0.0.254");
-  assert.match(createSession(engineBackend(b.spec()), dev, {mode:"priv"}).exec("show run").output, /ip route 0\.0\.0\.0 0\.0\.0\.0 10\.0\.0\.254/);
+  assert.match(createSession(engineBackend(b.spec()), dev, {mode:"priv"}).exec("show run").output, dev === "L3" ? /^ip route 0\.0\.0\.0 0\.0\.0\.0 10\.0\.0\.254$/m : /^ip default-gateway 10\.0\.0\.254$/m);
   if (dev === "SW1") assert.match(createSession(b,"PC1",{mode:"priv"}).exec("ping 10.0.0.3").output, /100 percent|Reply from/i);
 });
 

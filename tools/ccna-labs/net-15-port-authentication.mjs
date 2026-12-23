@@ -51,7 +51,7 @@ export default {
     {title: "Close the three user ports", text: "On Fa0/1, Fa0/2 and Fa0/3 set `switchport mode access`, VLAN 10, `dot1x pae authenticator`, `mab` and `authentication port-control auto`. Set `dot1x timeout tx-period 5` so you do not wait long for devices that cannot sign in.", hint: "The switch asks for a sign-in three times before it tries the MAC address."},
     {title: "Sign the laptop in", text: "On LAPTOP, open **Desktop**, **IP Configuration**, and save the account under **802.1X sign-in on the cable**. Then look at `show authentication sessions` on SW1 and ping FILES from the laptop. In Simulation mode you can watch the EAPOL frames and the RADIUS messages."},
     {title: "Let the printer in", text: "The printer cannot sign in, so the switch offers its MAC address to the server, which refuses it. Read the MAC address in `show authentication sessions`, then add a RADIUS user whose name and password are both that address, written as twelve characters with no colons. On SW1, run `clear authentication sessions interface FastEthernet0/3`."},
-    {title: "Keep staff working without the server", text: "On Fa0/1 add `authentication event server dead action authorize vlan 20`. Unplug SRV, run `clear authentication sessions interface FastEthernet0/1`, wait about half a minute and look at the sessions again. The laptop is let in without being checked, and the visitor is still refused. Plug SRV back in when you are done."},
+    {title: "Keep staff working without the server", text: "On Fa0/1 add `authentication event server dead action authorize vlan 20`. Unplug SRV, run `clear authentication sessions interface FastEthernet0/1`, wait about half a minute and look at the sessions again. The laptop is let in without being checked, and the visitor is still refused. Plug SRV back in before you use Check my work: the server has to be reachable again for every check to pass."},
   ],
   answer: {
     SRV: `
@@ -159,7 +159,7 @@ export default {
     ping("PRINTER", "10.15.10.2", "The printer reaches the switch's address in VLAN 10."),
     noPing("VISITOR", "10.15.10.2", "The visitor's laptop gets no answer."),
     {device: "SW1", unplug: "SRV:GigabitEthernet0", command: "clear authentication sessions interface FastEthernet0/1", expect: "cleared", says: "With the server unplugged, the laptop's port starts over.", sample: false},
-    {device: "SW1", wait: 60, command: "show authentication sessions interface FastEthernet0/1 details", expect: [/Status\s+Authorized/, /critical access/, /VLAN\s+20/], says: "No server answers, so the port gives the laptop critical access in VLAN 20."},
+    {device: "SW1", wait: 60, command: "show authentication sessions interface FastEthernet0/1 details", expect: [/Status\s+Authorized/, /critical access/, /VLAN\s+20/], says: "No server answers, so the port gives the laptop critical access in VLAN 20.", sample: false},
     ping("LAPTOP", "10.15.20.10", "Staff can still work."),
   ],
   troubleshooting: [
