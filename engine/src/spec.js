@@ -1416,7 +1416,10 @@ export const ACTIONS = {
   // One DNS query; `server` defaults to the client's own name server (nameServer, else the one DHCP gave it)
   dns: {required: ["src", "name"], run: (net, a) => {
     const server = a.server ?? stackOf(net, a.src).nameServers?.()[0];
-    return server ? dns(net, a.src, server, a.name, a.type ? {type: a.type} : {}) : {ok: false, error: "no name server configured (ip name-server A.B.C.D, or take one from DHCP)"};
+    if (!server) return {ok: false, error: "no name server configured (ip name-server A.B.C.D, or take one from DHCP)"};
+    if (a.type) return dns(net, a.src, server, a.name, {type: a.type});
+    const r = dns(net, a.src, server, a.name);   // a plain lookup answers with the address alone; asking for a type brings the records
+    return r.ok ? {ok: true, from: r.from, answer: r.answer ?? null} : r;
   }},
   // nslookup: the same query as a lookup result {ok, name, address, server, error?}; with `server` it asks that one, else the client's name servers
   nslookup: {required: ["src", "name"], run: (net, a) => {
