@@ -78,7 +78,7 @@
         "task": 7,
         "text": "SW1 has a default gateway",
         "device": "SW1",
-        "line": "ip route 0.0.0.0 0.0.0.0",
+        "line": "ip default-gateway",
         "hint": "A switch needs one to answer devices on other networks."
       },
       {

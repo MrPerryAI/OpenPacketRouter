@@ -14,6 +14,8 @@ const DRAWN = "It is drawn on the map, and there is more than one right drawing.
 const TRAFFIC = "It sends test traffic; what it shows is tried by the other checks.";
 const NOT_CHECKABLE = {
   "ensa-07-ntp-and-syslog": {5: OBSERVE},
+  "ensa-14-gre-tunnel": {5: "It looks inside captured packets.", 6: TRAFFIC},
+  "ensa-15-ipsec-vpn": {7: "It looks inside captured packets."},
   "itn-04-subnetting": {1: PAPER, 2: PAPER},
   "itn-06-ipv6-addressing": {2: OBSERVE},
   "itn-08-ping-and-traceroute": {4: OBSERVE},
@@ -50,6 +52,7 @@ const NOT_NOTICED = [
   ["ensa-07-ntp-and-syslog", "logging trap informational", DEFAULT],
   ["ensa-09-wan-serial-and-ospf", "encapsulation hdlc", DEFAULT],
   ["ensa-10-tftp-backup", /^do copy tftp:\/\/\S+\/site-confg running-config$/, "Merging the saved file back leaves the settings as they were."],
+  ["ensa-16-ipsec-faults", /^no crypto isakmp key /, "The right key for the same address takes the place of the wrong one."],
   ["ensa-08-device-hardening", "no shutdown", DEFAULT],
   ["itn-01-first-config", "no shutdown", DEFAULT],
   ["net-15-port-authentication", "no shutdown", DEFAULT],
@@ -74,6 +77,7 @@ const PLACE = /^(interface |line |router |ipv6 router |vlan \d+$|exit$|end$|ip d
 const metres = layout => layout && Object.fromEntries(Object.entries(layout).map(([n, p]) => [n, {x: p.x / 4, y: p.y / 4}]));
 const allDone = (def, answer) => {
   const backend = freshBackend(def);
+  backend.recable?.();   // the cables a lab has the student change
   applyConfig(answer, backend);
   if (def.finish) applyConfig(def.finish, backend);
   return runPracticeChecks(backend.exportSpec(), {layout: metres(def.layout)}).every(r => r.status === "done");

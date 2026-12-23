@@ -321,7 +321,7 @@ test("serial errors: serial only on router ports, serial cable needs serial port
   assert.match(errs(bcast), /OSPF cannot run it as a broadcast network/);
   const notRouter = wan(); notRouter.nodes[0].media = {eth0: "serial"};
   assert.match(errs(notRouter), /\$\.nodes\[0\]\.media\.eth0 .*serial ports exist on routers only/);
-  const nonsense = wan(); nonsense.links[1][3].cable = "coax";
+  const nonsense = wan(); nonsense.links[1][3].cable = "string-and-cups";
   assert.match(errs(nonsense), /cable must be one of "auto", "straight"/);
   assert.match(errs({nodes: [host("A", "10.0.0.1/24", {autoMdix: "yes"})], links: []}), /autoMdix is true or false/);
 });

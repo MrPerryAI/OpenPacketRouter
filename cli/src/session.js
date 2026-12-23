@@ -33,9 +33,12 @@ const joinName = words => {
 };
 
 export const PROMPTS = {user: ">", priv: "#", config: "(config)#", "config-if": "(config-if)#", "config-router": "(config-router)#", "config-ospf": "(config-router)#", "config-ripng": "(config-router)#", "config-ospf6": "(config-router)#", "config-bgp": "(config-router)#", "config-eigrp": "(config-router)#", "config-eigrp-named": "(config-router)#", "config-eigrp-af": "(config-router-af)#", "config-eigrp-afi": "(config-router-af-interface)#", "config-eigrp-topo": "(config-router-af-topology)#",
-  "config-vlan": "(config-vlan)#", "config-dhcp": "(config-dhcp)#", "config-acl6": "(config-ipv6-acl)#", "config-acl": "(config-acl)#", "config-arp-nacl": "(config-arp-nacl)#", "config-line": "(config-line)#", "config-radius": "(config-radius-server)#", "config-tacacs": "(config-server-tacacs)#"};
-const CONFIG_MODES = new Set(["config", "config-if", "config-router", "config-ospf", "config-ripng", "config-ospf6", "config-bgp", "config-eigrp", "config-eigrp-named", "config-eigrp-af", "config-eigrp-afi", "config-eigrp-topo", "config-vlan", "config-dhcp", "config-acl", "config-acl6", "config-arp-nacl", "config-line", "config-radius", "config-tacacs"]);
-const SELECTION = ["iface", "range", "pool", "vlan", "router", "acl", "acl6", "arpAcl", "line", "eigrpIf", "aaaServer"];
+  "config-vlan": "(config-vlan)#", "config-dhcp": "(config-dhcp)#", "config-acl6": "(config-ipv6-acl)#", "config-acl": "(config-acl)#", "config-arp-nacl": "(config-arp-nacl)#", "config-line": "(config-line)#", "config-radius": "(config-radius-server)#", "config-tacacs": "(config-server-tacacs)#",
+  "config-isakmp": "(config-isakmp)#", "config-crypto-trans": "(cfg-crypto-trans)#", "config-crypto-map": "(config-crypto-map)#", "config-ipsec-profile": "(ipsec-profile)#", "config-ikev2-proposal": "(config-ikev2-proposal)#",
+  "config-ikev2-policy": "(config-ikev2-policy)#", "config-ikev2-keyring": "(config-ikev2-keyring)#", "config-ikev2-keyring-peer": "(config-ikev2-keyring-peer)#", "config-ikev2-profile": "(config-ikev2-profile)#"};
+const CONFIG_MODES = new Set(["config", "config-if", "config-router", "config-ospf", "config-ripng", "config-ospf6", "config-bgp", "config-eigrp", "config-eigrp-named", "config-eigrp-af", "config-eigrp-afi", "config-eigrp-topo", "config-vlan", "config-dhcp", "config-acl", "config-acl6", "config-arp-nacl", "config-line", "config-radius", "config-tacacs",
+  "config-isakmp", "config-crypto-trans", "config-crypto-map", "config-ipsec-profile", "config-ikev2-proposal", "config-ikev2-policy", "config-ikev2-keyring", "config-ikev2-keyring-peer", "config-ikev2-profile"]);
+const SELECTION = ["iface", "range", "pool", "vlan", "router", "acl", "acl6", "arpAcl", "line", "eigrpIf", "aaaServer", "crypto"];
 const PIPE_HELP = [
   ["json", "Format the original data as JSON"],
   ["include", "Keep lines matching a regular expression"],
@@ -292,6 +295,8 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     if (name.startsWith("session.") || name.startsWith("tools.")) return SESSION[name](values, param, m);
     const h = HANDLERS[name];
     if (!h) return {out: `% No handler ${name} (a bug in the command definitions)`};
+    if (m === "config-if" && /^(ipv6|ospf6|acl6|dhcp6)\./.test(name) && c.tokens[0]?.word !== "no" && [s.iface, ...(s.range || [])].some(x => /^Tunnel\d+$/.test(x || "")))
+      return {out: "% IPv6 over a tunnel is not modeled yet"};
     const before = backend.getConfig(s.device), model = clone(before);
     const sel = Object.fromEntries(SELECTION.map(key => [key, m === "config" && s.mode !== m ? null : s[key]]));
     // In `interface range`, every interface command runs once per port, on the same copy of the model: all of them or none.
@@ -359,7 +364,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     "session.configure": () => { s.mode = "config"; return {out: "Configuring from the terminal. Type end or press Ctrl-Z to finish."}; },
     "session.exit": () => {
       if (s.mode === "user" || s.mode === "priv") return {out: disconnect()};
-      const up = {"config-eigrp-af": "config-eigrp-named", "config-eigrp-afi": "config-eigrp-af", "config-eigrp-topo": "config-eigrp-af"}[s.mode];   // EIGRP named mode nests three levels
+      const up = {"config-eigrp-af": "config-eigrp-named", "config-eigrp-afi": "config-eigrp-af", "config-eigrp-topo": "config-eigrp-af", "config-ikev2-keyring-peer": "config-ikev2-keyring"}[s.mode];   // EIGRP named mode nests three levels
       if (up) { s.mode = up; return {}; }
       if (s.mode === "config") { s.mode = "priv"; announceConfig(); } else { s.mode = "config"; clearSelection(); }
       return {};
@@ -437,7 +442,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     "session.clear": (values, what) => {
       if (!backend.clear) return {out: "% Nothing to clear."};
       const n = backend.clear(s.device, what, values[0]);
-      const words = {nat: ["NAT translation", "NAT translations"], arp: ["neighbor entry", "neighbor entries"], mac: ["MAC address entry", "MAC address entries"], counters: ["counter", "counters"], cdp: ["CDP neighbor", "CDP neighbors"], firewall: ["firewall connection", "firewall connections"], ids: ["intrusion alert or block", "intrusion alerts and blocks"], bgp: ["BGP session", "BGP sessions"], "cdp-counters": ["CDP counter set", "CDP counter sets"]}[what];
+      const words = {nat: ["NAT translation", "NAT translations"], arp: ["neighbor entry", "neighbor entries"], mac: ["MAC address entry", "MAC address entries"], counters: ["counter", "counters"], cdp: ["CDP neighbor", "CDP neighbors"], firewall: ["firewall connection", "firewall connections"], ids: ["intrusion alert or block", "intrusion alerts and blocks"], bgp: ["BGP session", "BGP sessions"], "crypto-sa": ["IPsec security association", "IPsec security associations"], "crypto-isakmp": ["ISAKMP security association", "ISAKMP security associations"], "crypto-ikev2": ["IKEv2 security association", "IKEv2 security associations"], "crypto-counters": ["set of counters", "sets of counters"], "cdp-counters": ["CDP counter set", "CDP counter sets"]}[what];
       return {out: `Cleared ${n} ${words[n === 1 ? 0 : 1]}.`, changed: "actions"};
     },
     "session.clear-acl": ([name]) => {
@@ -448,8 +453,9 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
     "tools.ping": ([ip, options = ""]) => {
       const opt = {repeat: ["router", "switch"].includes(kind()) ? 5 : 4}, seen = new Set(), w = options.split(/\s+/).filter(Boolean);
       for (let k = 0; k < w.length; k += 2) {
+        if (w[k].length >= 2 && "df-bit".startsWith(w[k].toLowerCase())) { opt.df = true; k--; continue; }   // a flag: no value after it
         const key = ["repeat", "size", "source"].find(x => x.startsWith(w[k].toLowerCase())), val = w[k + 1];
-        if (!key) return {out: `% Unknown ping option "${w[k]}": use repeat COUNT, size BYTES, source ADDRESS|INTERFACE`};
+        if (!key) return {out: `% Unknown ping option "${w[k]}": use repeat COUNT, size BYTES, source ADDRESS|INTERFACE, df-bit`};
         if (val === undefined) return {out: `% ${key} needs a value`};
         if (seen.has(key)) return {out: `% ${key} was given twice`};
         seen.add(key);
@@ -482,7 +488,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
             run.cancel = () => inflight?.cancel?.();
             const probe = () => {
               waiting = true; inflight = null; let ended = false;
-              const h = backend.stream(device, {do: "ping", dst: ip, ...(opt.size !== undefined ? {size: opt.size} : {}), ...(opt.source !== undefined ? {source: opt.source} : {})}, r => {
+              const h = backend.stream(device, {do: "ping", dst: ip, ...(opt.size !== undefined ? {size: opt.size} : {}), ...(opt.source !== undefined ? {source: opt.source} : {}), ...(opt.df ? {df: true} : {})}, r => {
                 ended = true; if (running !== run) return;   // aborted: a late answer is dropped
                 waiting = false; got.push(r); say(line(r));
                 if (got.length < opt.repeat) probe(); else finish(summary(got.length, got.filter(x => x.ok).length));
@@ -496,7 +502,7 @@ export function createSession(backend, device, {definitions = DEFINITIONS, mode 
       }
       const results = [];
       for (let k = 0; k < opt.repeat; k++) {
-        let r; try { r = backend.run ? backend.run(s.device, {do: "ping", dst: ip, ...(opt.size !== undefined ? {size: opt.size} : {}), ...(opt.source !== undefined ? {source: opt.source} : {})}) : null; } catch (e) { return {out: `% ${e.message}`}; }
+        let r; try { r = backend.run ? backend.run(s.device, {do: "ping", dst: ip, ...(opt.size !== undefined ? {size: opt.size} : {}), ...(opt.source !== undefined ? {source: opt.source} : {}), ...(opt.df ? {df: true} : {})}) : null; } catch (e) { return {out: `% ${e.message}`}; }
         if (!r) return {out: "% ping is not available in this session."};
         if (r.error && !r.from && /is not an address of/.test(r.error)) return {out: `% ${r.error}`};
         // a host name is asked of the name server first (a real DNS query); a lookup that fails says why and ends the command

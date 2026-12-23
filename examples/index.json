@@ -184,6 +184,52 @@
    "project": "ensa-13-ebgp-basics/ensa-13-ebgp-basics.opr"
   },
   {
+   "id": "ensa-14-gre-tunnel",
+   "name": "Join two offices with a GRE tunnel",
+   "about": "Build a tunnel across a provider network and run OSPF through it.",
+   "group": "ENSA: Site-to-site VPN",
+   "tasks": [
+    "wan-technologies",
+    "access-security",
+    "routing-protocols"
+   ],
+   "spec": "ensa-14-gre-tunnel/spec.json",
+   "actions": "ensa-14-gre-tunnel/actions.json",
+   "readme": "ensa-14-gre-tunnel/README.md",
+   "project": "ensa-14-gre-tunnel/ensa-14-gre-tunnel.opr"
+  },
+  {
+   "id": "ensa-15-ipsec-vpn",
+   "name": "Encrypt the link between two offices with IPsec",
+   "about": "Build an IPsec site-to-site VPN across a provider network, keep NAT out of its way, and watch the packets change.",
+   "group": "ENSA: Site-to-site VPN",
+   "tasks": [
+    "encryption",
+    "access-security",
+    "wan-technologies"
+   ],
+   "spec": "ensa-15-ipsec-vpn/spec.json",
+   "actions": "ensa-15-ipsec-vpn/actions.json",
+   "readme": "ensa-15-ipsec-vpn/README.md",
+   "project": "ensa-15-ipsec-vpn/ensa-15-ipsec-vpn.opr"
+  },
+  {
+   "id": "ensa-16-ipsec-faults",
+   "name": "Repair a broken IPsec VPN",
+   "about": "Two offices should be joined by an encrypted link. Five faults stop it.",
+   "group": "ENSA: Troubleshooting",
+   "tasks": [
+    "encryption",
+    "access-security",
+    "wan-technologies",
+    "troubleshooting-methodology"
+   ],
+   "spec": "ensa-16-ipsec-faults/spec.json",
+   "actions": "ensa-16-ipsec-faults/actions.json",
+   "readme": "ensa-16-ipsec-faults/README.md",
+   "project": "ensa-16-ipsec-faults/ensa-16-ipsec-faults.opr"
+  },
+  {
    "id": "itn-01-first-config",
    "name": "First configuration of a switch and a router",
    "about": "Name two devices, lock them with passwords and a banner, address them and save the result.",
@@ -585,6 +631,20 @@
    "actions": "net-17-document-a-network/actions.json",
    "readme": "net-17-document-a-network/README.md",
    "project": "net-17-document-a-network/net-17-document-a-network.opr"
+  },
+  {
+   "id": "net-18-cables-and-connectors",
+   "name": "Choose the right cable for four runs",
+   "about": "Read the type, connector and length of four cable runs, find the two that cannot work and replace them.",
+   "group": "NET: Cables and connectors",
+   "tasks": [
+    "cable-types",
+    "connector-types"
+   ],
+   "spec": "net-18-cables-and-connectors/spec.json",
+   "actions": "net-18-cables-and-connectors/actions.json",
+   "readme": "net-18-cables-and-connectors/README.md",
+   "project": "net-18-cables-and-connectors/net-18-cables-and-connectors.opr"
   },
   {
    "id": "srwe-01-switch-basics",

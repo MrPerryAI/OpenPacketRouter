@@ -64,5 +64,9 @@ test("every frame type the engine puts on a cable has a size, and an unknown one
   for (const t of ["802.11", "arp", "bpdu", "cdp", "dtp", "eapol", "ipv4", "ipv6", "lacpdu", "lldp", ...types]) assert.ok(SIZED_FRAMES.includes(t), `${t} has no size in link.js`);
   assert.equal(frameBytes({type: "eapol", size: 60, eapol: {}}), 60);
   assert.equal(frameBytes({type: "something-new"}), 60);
-  assert.equal(frameBytes({type: "ipv4", ip: {proto: "gre"}}) > 0, true);
+  assert.equal(frameBytes({type: "ipv4", ip: {proto: "something-new"}}) > 0, true);
+  const inner = {proto: "icmp", icmp: {type: 8, size: 16}};   // 20 + 8 + 16 bytes
+  assert.equal(frameBytes({type: "ipv4", ip: {proto: "gre", gre: {inner}}}), 14 + 20 + 4 + 44);
+  assert.equal(frameBytes({type: "ipv4", ip: {proto: "gre", gre: {key: 5}}}), 14 + 20 + 8);   // a keepalive with a key
+  assert.equal(frameBytes({type: "ipv4", vlan: 10, ip: {proto: "udp", frag: {bytes: 100}}}), 14 + 4 + 20 + 100);
 });

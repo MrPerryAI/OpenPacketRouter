@@ -91,7 +91,7 @@ function useGeometry(S) {
   }, [S.spec, S.pos]);
 }
 
-const TYPE_TEXT = {straight: "straight-through", crossover: "crossover", fiber: "fiber", serial: "serial"};
+const TYPE_TEXT = {straight: "straight-through", crossover: "crossover", fiber: "fiber", serial: "serial", rollover: "rollover", coax: "coax", dac: "twinax"};
 function Cable({S, g, l, i, flight}) {
   const {info, path} = g, at = g.at(0.5), type = linkCable(l), typed = type !== "auto";
   const cut = S.cut.has(i), st = S.sim.steps[S.step], active = !!st && st.link === i, selected = !!S.selCable && S.selCable.kind === "link" && S.selCable.i === i;

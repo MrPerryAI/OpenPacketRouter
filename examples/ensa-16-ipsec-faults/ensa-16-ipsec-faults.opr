@@ -1,0 +1,314 @@
+{
+  "format": "opr-project",
+  "version": 1,
+  "spec": {
+    "version": 1,
+    "name": "Repair a broken IPsec VPN",
+    "about": "Two offices should be joined by an encrypted link. Five faults stop it.",
+    "nodes": [
+      {
+        "name": "HQ",
+        "kind": "router",
+        "hostname": "Router",
+        "model": "R2",
+        "shutdown": [
+          "Serial0/1/0",
+          "Serial0/1/1"
+        ],
+        "crypto": {
+          "isakmp": {
+            "policies": {
+              "10": {
+                "encryption": "aes-256",
+                "hash": "sha256",
+                "authentication": "pre-share",
+                "group": 14
+              }
+            },
+            "keys": {
+              "198.51.100.1": "Office-Link-16"
+            }
+          },
+          "transformSets": {
+            "SITE": {
+              "encryption": "aes-256",
+              "integrity": "sha256"
+            }
+          },
+          "maps": {
+            "VPN": {
+              "10": {
+                "peer": "198.51.100.1",
+                "transformSet": "SITE",
+                "acl": "110"
+              }
+            }
+          },
+          "bind": {
+            "GigabitEthernet0/1": "VPN"
+          }
+        },
+        "ifaces": {
+          "GigabitEthernet0/0": "10.16.1.1/24",
+          "GigabitEthernet0/1": "203.0.113.1/30"
+        },
+        "gw": "203.0.113.2",
+        "nat": {
+          "inside": [
+            "GigabitEthernet0/0"
+          ],
+          "outside": [
+            "GigabitEthernet0/1"
+          ],
+          "overload": {
+            "acl": "101",
+            "interface": "GigabitEthernet0/1"
+          }
+        },
+        "acl": {
+          "lists": {
+            "101": [
+              {
+                "action": "permit",
+                "src": "10.16.1.0/24"
+              }
+            ],
+            "110": [
+              {
+                "action": "permit",
+                "src": "10.16.1.0/24",
+                "dst": "10.16.2.0/24"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "ISP",
+        "kind": "router",
+        "hostname": "Router",
+        "model": "R2",
+        "shutdown": [
+          "Serial0/1/0",
+          "Serial0/1/1"
+        ],
+        "ifaces": {
+          "GigabitEthernet0/0": "203.0.113.2/30",
+          "GigabitEthernet0/1": "198.51.100.2/30"
+        }
+      },
+      {
+        "name": "BRANCH",
+        "kind": "router",
+        "hostname": "Router",
+        "model": "R2",
+        "shutdown": [
+          "Serial0/1/0",
+          "Serial0/1/1"
+        ],
+        "crypto": {
+          "isakmp": {
+            "policies": {
+              "10": {
+                "encryption": "aes-256",
+                "hash": "sha256",
+                "authentication": "pre-share",
+                "group": 5
+              }
+            },
+            "keys": {
+              "203.0.113.1": "Office-Link-61"
+            }
+          },
+          "transformSets": {
+            "SITE": {
+              "encryption": "aes-256",
+              "integrity": "sha256"
+            }
+          },
+          "maps": {
+            "VPN": {
+              "10": {
+                "peer": "203.0.113.1",
+                "transformSet": "SITE",
+                "acl": "110"
+              }
+            }
+          },
+          "bind": {
+            "GigabitEthernet0/0": "VPN"
+          }
+        },
+        "ifaces": {
+          "GigabitEthernet0/0": "10.16.2.1/24",
+          "GigabitEthernet0/1": "198.51.100.1/30"
+        },
+        "gw": "198.51.100.2",
+        "nat": {
+          "inside": [
+            "GigabitEthernet0/0"
+          ],
+          "outside": [
+            "GigabitEthernet0/1"
+          ],
+          "overload": {
+            "acl": "101",
+            "interface": "GigabitEthernet0/1"
+          }
+        },
+        "acl": {
+          "lists": {
+            "101": [
+              {
+                "action": "deny",
+                "src": "10.16.2.0/24",
+                "dst": "10.16.1.0/24"
+              },
+              {
+                "action": "permit",
+                "src": "10.16.2.0/24"
+              }
+            ],
+            "110": [
+              {
+                "action": "permit",
+                "src": "10.16.2.0/24",
+                "dst": "10.16.11.0/24"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "HPC",
+        "kind": "host",
+        "model": "PC",
+        "ifaces": {
+          "FastEthernet0": "10.16.1.10/24"
+        },
+        "gw": "10.16.1.1"
+      },
+      {
+        "name": "BPC",
+        "kind": "host",
+        "model": "PC",
+        "ifaces": {
+          "FastEthernet0": "10.16.2.10/24"
+        },
+        "gw": "10.16.2.1"
+      }
+    ],
+    "links": [
+      [
+        "HPC:FastEthernet0",
+        "HQ:GigabitEthernet0/0"
+      ],
+      [
+        "HQ:GigabitEthernet0/1",
+        "ISP:GigabitEthernet0/0"
+      ],
+      [
+        "ISP:GigabitEthernet0/1",
+        "BRANCH:GigabitEthernet0/1"
+      ],
+      [
+        "BRANCH:GigabitEthernet0/0",
+        "BPC:FastEthernet0"
+      ]
+    ],
+    "checks": [
+      {
+        "type": "config",
+        "task": 1,
+        "text": "BRANCH's crypto map is on the port that faces the provider",
+        "device": "BRANCH",
+        "under": "interface g0/1",
+        "line": "crypto map VPN",
+        "hint": "`show crypto map` names the interface each map is on."
+      },
+      {
+        "type": "config",
+        "task": 1,
+        "text": "BRANCH's LAN port has no crypto map",
+        "device": "BRANCH",
+        "under": "interface g0/0",
+        "line": "crypto map",
+        "absent": true,
+        "hint": "Take the map off the port that faces the PC."
+      },
+      {
+        "type": "ping",
+        "task": 2,
+        "text": "HPC can still reach the provider",
+        "from": "HPC",
+        "to": "203.0.113.2",
+        "hint": "The rest of the LAN's traffic must still be translated."
+      },
+      {
+        "type": "config",
+        "task": 3,
+        "text": "BRANCH's policy uses the same group as HQ's",
+        "device": "BRANCH",
+        "under": "crypto isakmp policy 10",
+        "line": "group 14",
+        "hint": "Compare `show crypto isakmp policy` on both routers."
+      },
+      {
+        "type": "config",
+        "task": 4,
+        "text": "BRANCH has the right key for HQ",
+        "device": "BRANCH",
+        "line": "crypto isakmp key Office-Link-16 address 203.0.113.1",
+        "hint": "Remove the wrong key, then set the one HQ has."
+      },
+      {
+        "type": "config",
+        "task": 5,
+        "text": "BRANCH's list 110 no longer names a network that is not HQ's",
+        "device": "BRANCH",
+        "line": "access-list 110 permit ip 10.16.2.0 0.0.0.255 10.16.11.0 0.0.0.255",
+        "absent": true,
+        "hint": "Remove the wrong line, not only add the right one."
+      },
+      {
+        "type": "ping",
+        "task": 5,
+        "text": "HPC can reach BPC through the tunnel",
+        "from": "HPC",
+        "to": "10.16.2.10",
+        "hint": "Each router's access list 110 must be the mirror image of the other's."
+      },
+      {
+        "type": "ping",
+        "task": 6,
+        "text": "BPC can reach HPC through the tunnel",
+        "from": "BPC",
+        "to": "10.16.1.10",
+        "hint": "Fix one thing, ping again, and read the state again."
+      }
+    ]
+  },
+  "actions": [],
+  "layout": {
+    "HQ": {
+      "x": 497,
+      "y": 261
+    },
+    "ISP": {
+      "x": 639,
+      "y": 401
+    },
+    "BRANCH": {
+      "x": 446,
+      "y": 390
+    },
+    "HPC": {
+      "x": 595,
+      "y": 76
+    },
+    "BPC": {
+      "x": 261,
+      "y": 484
+    }
+  }
+}

@@ -22,6 +22,7 @@ test("there are at least five labs, each with a README and checking clean", () =
     assert.equal(r.status, 0, `${l}: ${r.stderr}`);
     if (l === "cables-lab") assert.match(r.stderr, /^warning: spec \$\.links\[1\]\[3\]\.cable: wrong cable: PC2:eth0–SW1:p2 needs straight-through/, "the lab ships one wrong cable, on purpose");
     else if (l === "ensa-09-wan-serial-and-ospf") assert.match(r.stderr, /^warning: spec \$\.links\[1\]\[3\]\.cable: line protocol down: no clock rate on the DCE end DISPATCH:Serial0\/1\/0 \(the link loads and stays down\)\n$/, "the start network has no clock rate: setting it is the first task");
+    else if (l === "net-18-cables-and-connectors") assert.match(r.stderr, /^warning: spec \$\.links\[2\]: [^\n]*160 m of Cat 6 is over the 100 m limit[^\n]*\nwarning: spec \$\.links\[3\]\[3\]\.cable: [^\n]*900 m of multimode fiber is over the 550 m limit[^\n]*\n$/, "the lab ships two runs that are too long, on purpose");
     else assert.equal(r.stderr, "", `${l} has warnings`);
   }
 });

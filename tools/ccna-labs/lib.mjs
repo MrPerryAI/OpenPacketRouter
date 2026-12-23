@@ -64,7 +64,8 @@ export const answerLines = text => text.split("\n").map(l => l.trim()).filter(l 
 export function answerFile(def) {
   const out = def.start
     ? [`! ${def.title}: the fixes for each device.`, ...(def.faults || []).map((f, i) => `! Fault ${i + 1}: ${f}`),
-      `! Type these lines in configuration mode (enable, then configure terminal), or paste them into the device console.`]
+      `! Type these lines in configuration mode (enable, then configure terminal), or paste them into the device console.`,
+      ...(def.cableFixes ? ["", "! Cables are changed on the map, not in a console:", ...def.cableFixes.map(f => `! - ${f}`)] : [])]
     : [`! ${def.title}: the finished configuration of each device.`,
       `! Type these lines in configuration mode (enable, then configure terminal), or paste them into the device console.`];
   for (const [device, text] of Object.entries(def.answer)) out.push("", `! ===== ${device} =====`, ...answerLines(text));
@@ -87,7 +88,7 @@ export function applyConfig(config, backend) {
 }
 
 /** Type the answer into every device's console (on a broken-start lab, the fixes). */
-export const applyAnswer = (def, backend) => applyConfig(def.answer, backend);
+export const applyAnswer = (def, backend) => { backend.recable?.(); return applyConfig(def.answer, backend); };
 
 /** Run every check in order. Returns [{check, output, ok}]. A check with `unplug: "DEVICE:PORT"` pulls that cable first (it stays out for the checks
  *  that follow); one with `wait` lets that many seconds pass first; one with `atOnce: [[device, address]...]` first sends those pings at the same instant. */
@@ -113,5 +114,10 @@ export function runChecks(def, backend, sessions = {}) {
 
 export const freshBackend = def => {
   const unplugged = new Set();   // cable numbers pulled by a check
-  return Object.assign(engineBackend(startSpec(def), {cut: () => unplugged}), {unplugged});
+  let spec = startSpec(def);
+  // a lab whose faults are in the cables (`fixedLinks`) holds its own spec, so the fix can change them: no console command moves a cable
+  const host = def.fixedLinks ? {spec: () => spec, setSpec: next => { spec = next; return []; }, cut: () => unplugged} : null;
+  const backend = host ? engineBackend(host) : engineBackend(spec, {cut: () => unplugged});
+  if (host) backend.recable = () => { spec = {...spec, links: structuredClone(def.fixedLinks)}; };
+  return Object.assign(backend, {unplugged});
 };

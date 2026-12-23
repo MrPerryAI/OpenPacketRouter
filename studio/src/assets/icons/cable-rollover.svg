@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 32" role="img" aria-label="Rollover cable">
+  <g stroke="var(--opr-line, #1f4e5a)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M12 16h24" stroke-width="6.4" fill="none"/>
+    <path d="M12 16h24" stroke="#62b0e6" stroke-width="3" fill="none"/>
+    <path d="M2 10h10v12H2z" fill="var(--opr-body, #f3efe6)"/><path d="M36 10h10v12H36z" fill="var(--opr-body, #f3efe6)"/><path d="M4 10v4M7 10v4M10 10v4M38 22v-4M41 22v-4M44 22v-4" fill="none"/>
+  </g>
+</svg>

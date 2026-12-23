@@ -67,6 +67,9 @@ These labs are also listed by task in [task-coverage.md](task-coverage.md).
 | [Translate inside hosts with a NAT pool](ensa-11-dynamic-nat-pool.md) | IPv4 address translation |
 | [Route IPv6 with single-area OSPFv3](ensa-12-ospfv3.md) | OSPFv3 |
 | [Exchange routes between two networks with eBGP](ensa-13-ebgp-basics.md) | WAN routing |
+| [Join two offices with a GRE tunnel](ensa-14-gre-tunnel.md) | Site-to-site VPN |
+| [Encrypt the link between two offices with IPsec](ensa-15-ipsec-vpn.md) | Site-to-site VPN |
+| [Repair a broken IPsec VPN](ensa-16-ipsec-faults.md) | Troubleshooting |
 
 ### NET: Computer Networking task list
 
@@ -89,6 +92,7 @@ These labs are also listed by task in [task-coverage.md](task-coverage.md).
 | [Let only known devices use a switch port](net-15-port-authentication.md) | Port authentication (802.1X) |
 | [Compare a hub with a switch](net-16-hub-and-switch.md) | Hubs and switches |
 | [Document a network from CDP](net-17-document-a-network.md) | Network documentation |
+| [Choose the right cable for four runs](net-18-cables-and-connectors.md) | Cables and connectors |
 
 <!-- ccna-labs:end -->
 

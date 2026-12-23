@@ -1,0 +1,79 @@
+{
+ "version": 1,
+ "about": "GRE tunnel between two routers across a provider that knows nothing of their LANs (validate/gre).",
+ "nodes": [
+  {
+   "name": "H1",
+   "kind": "host",
+   "ifaces": {
+    "eth0": "10.1.0.10/24"
+   },
+   "gw": "10.1.0.1"
+  },
+  {
+   "name": "R1",
+   "kind": "router",
+   "ifaces": {
+    "eth0": "10.1.0.1/24",
+    "eth1": "203.0.113.1/30",
+    "Tunnel0": "172.16.0.1/30"
+   },
+   "routes": [
+    [
+     "10.2.0.0/24",
+     "172.16.0.2"
+    ]
+   ],
+   "tunnels": {
+    "Tunnel0": {
+     "source": "eth1",
+     "destination": "198.51.100.1"
+    }
+   },
+   "gw": "203.0.113.2"
+  },
+  {
+   "name": "ISP",
+   "kind": "router",
+   "ifaces": {
+    "eth0": "203.0.113.2/30",
+    "eth1": "198.51.100.2/30"
+   }
+  },
+  {
+   "name": "R2",
+   "kind": "router",
+   "ifaces": {
+    "eth0": "198.51.100.1/30",
+    "eth1": "10.2.0.1/24"
+   },
+   "gw": "198.51.100.2"
+  },
+  {
+   "name": "H2",
+   "kind": "host",
+   "ifaces": {
+    "eth0": "10.2.0.10/24"
+   },
+   "gw": "10.2.0.1"
+  }
+ ],
+ "links": [
+  [
+   "H1:eth0",
+   "R1:eth0"
+  ],
+  [
+   "R1:eth1",
+   "ISP:eth0"
+  ],
+  [
+   "ISP:eth1",
+   "R2:eth0"
+  ],
+  [
+   "R2:eth1",
+   "H2:eth0"
+  ]
+ ]
+}

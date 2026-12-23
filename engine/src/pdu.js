@@ -14,6 +14,7 @@
 
 import {ping, udpRequest} from "./apps.js";
 import {tcpRequest} from "./tcp.js";
+import {innerPacket} from "./gre.js";
 
 const V4 = /^\d{1,3}(\.\d{1,3}){3}$/;
 export const PAUSABLE = ["ping", "udp", "tcp"];
@@ -31,8 +32,8 @@ export function startPdu(net, a, onDone) {
   const finish = r => { if (h.done) return; h.done = true; onDone(r); };
   let r;
   if (a.do === "ping") {
-    r = ping(net, a.src, a.dst, {ttl: a.ttl ?? 64, timeout: a.timeout ?? 2, size: a.size, source: a.source, later: finish});
-    if (r.pending) h.matches = f => { const i = f.type === "ipv6" ? f.ip6 && f.ip6.icmp : f.type === "ipv4" ? f.ip && f.ip.icmp : null; return !!i && (i.id === r.id || (!!i.orig && i.orig.id === r.id)); };
+    r = ping(net, a.src, a.dst, {ttl: a.ttl ?? 64, timeout: a.timeout ?? 2, size: a.size, source: a.source, df: a.df, later: finish});
+    if (r.pending) h.matches = f => { const i = f.type === "ipv6" ? f.ip6 && f.ip6.icmp : f.type === "ipv4" ? f.ip && innerPacket(f.ip).icmp : null; return !!i && (i.id === r.id || (!!i.orig && i.orig.id === r.id)); };
     else finish(r);
   } else if (a.do === "udp") {
     r = udpRequest(net, a.src, a.dst, a.port, {probe: true}, {later: finish});   // the same datagram the blocking `udp` action sends

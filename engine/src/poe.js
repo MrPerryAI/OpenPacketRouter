@@ -59,7 +59,7 @@ export class Power {
     const ports = poePorts(n.model).map(name => {
       const set = n.poe?.[name], mode = set?.mode ?? "auto", max = set?.max ?? PORT_MAX, i = sw.ifaces[name], link = i?.link;
       let device = null, pd = null;
-      if (link && mode !== "never" && !cut.has(link.id) && !link.pulled && !i.adminDown && !sw.errdisabled.has(name)) {
+      if (link && mode !== "never" && !cut.has(link.id) && !link.pulled && !link.noPower && !i.adminDown && !sw.errdisabled.has(name)) {
         const far = config.get(i.peer.node.name);
         if (needsPower(far) && POWERED[far.model].port === i.peer.name) { device = far.name; pd = POWERED[far.model]; }
       }
