@@ -215,6 +215,20 @@
       "kinds": [
         "host"
       ],
+      "models": ["IOT-LAMP", "IOT-LOCK", "IOT-MOTION", "IOT-TEMP", "IOT-CAMERA", "IOT-PLC", "IOT-HMI"],
+      "syntax": "no wifi radio",
+      "handler": "wifi.wired",
+      "help": {
+        "radio": "Turn the radio off and use the network port"
+      }
+    },
+    {
+      "modes": [
+        "config"
+      ],
+      "kinds": [
+        "host"
+      ],
       "syntax": "wireless position X Y",
       "handler": "wireless.position",
       "help": {

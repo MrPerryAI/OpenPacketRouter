@@ -133,3 +133,41 @@ test("an operator panel with no PLC set says so", () => {
   const {ask} = lab(source);
   assert.match(ask("Panel", "show device"), /no PLC address is set/);
 });
+
+test("changing between cable and Wi-Fi moves the address, takes the cable out, keeps each port's MAC address and can be reversed", () => {
+  const {backend, ask, set} = lab();
+  const lamp = () => backend.spec().nodes.find(n => n.name === "Lamp");
+  const cabled = () => backend.spec().links.some(l => l[0].startsWith("Lamp:"));
+  const macs = () => JSON.stringify(backend.exportSpec().nodes.find(n => n.name === "Lamp").macs);
+  ask("Lamp", "write memory");
+  ask("Lamp", "configure terminal");
+  assert.match(ask("Lamp", "wifi ssid Shop psk bright-porch-24"), /cable is taken out/);
+  ask("Lamp", "end");
+  assert.deepEqual(lamp().ifaces, {Wlan0: "192.168.20.21/24"});
+  assert.equal(cabled(), false);
+  assert.doesNotMatch(ask("Lamp", "show running-config"), /FastEthernet0/);
+  assert.match(macs(), /FastEthernet0/);
+  assert.match(macs(), /Wlan0/);
+  assert.deepEqual(validateSpec(backend.exportSpec()).errors, []);
+  const both = macs();
+  set("Lamp", "no wifi radio");
+  assert.deepEqual(lamp().ifaces, {FastEthernet0: "192.168.20.21/24"});
+  assert.equal(lamp().wifi, undefined);
+  assert.doesNotMatch(ask("Lamp", "show running-config"), /Wlan0|wifi/);
+  assert.equal(macs(), both);
+  set("Lamp", "wifi ssid Shop psk bright-porch-24");
+  assert.equal(macs(), both);
+});
+
+test("starting again with a saved Wi-Fi setting takes out a cable added to the port since", () => {
+  const source = spec();
+  source.links = source.links.filter(l => l[0] !== "Lamp:FastEthernet0");
+  Object.assign(source.nodes.find(n => n.name === "Lamp"), {ifaces: {Wlan0: "192.168.20.21/24"}, wifi: {ssid: "Shop"}});
+  const {backend, ask, set} = lab(source);
+  ask("Lamp", "write memory");
+  set("Lamp", "no wifi radio");
+  backend.spec().links.push(["Lamp:FastEthernet0", "SW:p3"]);
+  backend.reload("Lamp");
+  assert.equal(backend.spec().nodes.find(n => n.name === "Lamp").wifi.ssid, "Shop");
+  assert.equal(backend.spec().links.some(l => l[0].startsWith("Lamp:")), false);
+});

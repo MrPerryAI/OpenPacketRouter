@@ -419,6 +419,28 @@ function saveServices(m, n, ifs) {
     }
 }
 
+/**
+ * A small device has one network connection: its port, or a radio in the port's place. After a change between the two, what was set for the
+ * old one (address, description, shutdown) moves to the new one, a cable left in the old port comes out, and `cut` is renumbered to match.
+ */
+function fitIotPort(spec, device, cut) {
+  const node = spec.nodes.find(x => x.name === device);
+  if (!models.modelOf(node)?.iot) return {spec, cut};
+  const wired = models.modelPorts(node.model)[0].name, [port, gone] = node.wifi !== undefined ? ["Wlan0", wired] : [wired, "Wlan0"];
+  const n = {...node};
+  for (const key of ["ifaces", "ifaces6", "linkLocal6", "dhcp6", "ra", "descriptions", "ethernet", "media", "autoMdix"]) {
+    if (!n[key] || typeof n[key] !== "object" || !(gone in n[key])) continue;
+    const {[gone]: moved, ...rest} = n[key];
+    if (!["ethernet", "media", "autoMdix"].includes(key)) rest[port] ??= moved;   // (speed, duplex and connector belong to a cable's port)
+    if (Object.keys(rest).length) n[key] = rest; else delete n[key];
+  }
+  for (const key of ["slaac", "shutdown"]) if (n[key]?.includes?.(gone)) n[key] = [...new Set(n[key].map(p => p === gone ? port : p))];
+  const end = `${device}:${gone}`, dropped = (spec.links || []).flatMap((l, i) => l.slice(0, 2).includes(end) ? [i] : []);
+  if (!dropped.length && JSON.stringify(n) === JSON.stringify(node)) return {spec, cut};
+  return {spec: {...spec, nodes: spec.nodes.map(x => x === node ? n : x), links: (spec.links || []).filter((l, i) => !dropped.includes(i))},
+    cut: new Set([...cut].filter(i => !dropped.includes(i)).map(i => i - dropped.filter(d => d < i).length))};
+}
+
 /** A new spec with the device's configuration replaced by the model, and the cut set to apply. Throws on what the spec can't say. */
 export function specWithModel(spec, device, m, {cut = new Set()} = {}) {
   const out = clone(spec), newCut = new Set(cut);
@@ -977,11 +999,12 @@ export function engineBackend(init, opts = {}) {
   const registerOf = n => n.configRegister ?? "0x2102";
   /** Change what a device keeps beside its settings (the power switch, the register, a file in flash): `change(node)` returns the new node. */
   function changeNode(device, change) {
-    const current = exportedSpec(), next = {...current, nodes: current.nodes.map(x => x.name === device ? change(x) : x)};
+    const current = exportedSpec(), {spec: next, cut: kept} = fitIotPort({...current, nodes: current.nodes.map(x => x.name === device ? change(x) : x)}, device, cut());
     const errors = validateSpec(next).errors;
     if (errors.length) throw new Error(plain(errors[0].message, device));
     const issues = install(next);
     if (issues.length) throw new Error(issues.join("\n"));
+    if (o.setCut) o.setCut(kept); else myCut = kept;
     cache.delete(device);
   }
   /** Boot the device from here: the same for the boot monitor's `reset` and `boot`. */
@@ -1306,13 +1329,14 @@ export function engineBackend(init, opts = {}) {
     reload(device) {
       const saved = startup(device), used = skipsStartup(node(device)) ? null : saved;
       if (used === null && saved !== null) storeStartup(device, saved);   // the saved settings stay where they are
-      const boot = used ?? {node: factoryNode(node(device), spec().links)}, next = bootSpec(spec(), device, boot);
+      const boot = used ?? {node: factoryNode(node(device), spec().links)}, asSaved = bootSpec(spec(), device, boot);
+      const {spec: next, cut: kept} = fitIotPort(asSaved, device, cut()), unplugs = next.links.length !== asSaved.links.length;
       const errors = validateSpec(next).errors;
       if (errors.length) throw new Error(`Cannot boot the saved configuration: ${plain(errors[0].message, device)}`);
-      if (o.onReload) {
+      if (o.onReload || unplugs) {   // (a cable that comes out is an edit of the network, not only a restart)
         const errs = install(next);
         if (errs.length) throw new Error(errs.join("\n"));
-        o.onReload(device);
+        o.onReload?.(device);
       } else {
         const running = network();
         if (running) {
@@ -1322,6 +1346,7 @@ export function engineBackend(init, opts = {}) {
           pendingSettle = Math.max(pendingSettle, reconvergeTime(next));
         } else install(next);
       }
+      if (o.setCut) o.setCut(kept); else myCut = kept;
       this.resetClock(device);
       cache.delete(device);
       booted(device, true);
@@ -1357,6 +1382,7 @@ export function engineBackend(init, opts = {}) {
       return n ? socketsMod.sockets(n) : {connections: [], tcp: [], udp: []};
     },
     canCreatePorts: () => false,   // a device's interfaces are the spec's: its ifaces and its cables
+    cabled: device => (spec().links || []).some(l => l.slice(0, 2).some(end => end.startsWith(`${device}:`))),
     getConfig(device) {
       const c = cache.get(device);
       return c && c.key === keyOf() ? clone(c.model) : modelFromSpec(spec(), device, {cut: cut()});
@@ -1374,6 +1400,8 @@ export function engineBackend(init, opts = {}) {
           }
           next = {spec: {...current, nodes: current.nodes.map(n => n.name === device ? revised : n)}, cut: cut()};
         } else next = specWithModel(current, device, model, {cut: cut()});
+        var rewired = (current.nodes.find(x => x.name === device)?.wifi === undefined) !== (next.spec.nodes.find(x => x.name === device)?.wifi === undefined);
+        if (rewired) next = fitIotPort(next.spec, device, next.cut);
       } catch (e) { return [e.message]; }
       // Refuse only problems the spec did not have before (a half-built device may already have some).
       const sig = e => `${e.path} ${e.message.replace(/\s*\(.*\)$/, "")}`;   // "(it has eth0)" changes as interfaces are added
@@ -1385,7 +1413,8 @@ export function engineBackend(init, opts = {}) {
       if (errs.length) return errs;
       Object.assign(bootState(device), {interruptible: false, setup: false});
       if (o.setCut) o.setCut(next.cut); else myCut = next.cut;
-      cache.set(device, {key: keyOf(), model: clone(model)});
+      // A device that changed between cable and radio has other ports now: the model is read afresh.
+      if (rewired && models.modelOf(node(device))?.iot) cache.delete(device); else cache.set(device, {key: keyOf(), model: clone(model)});
       // A switch running port security or holding err-disabled ports sees each change at once: `shutdown` then `no shutdown` typed back to back is a
       // recovery (the port forgets what it learned dynamically), and the network must see both.
       { const sw = net?.nodes.get(device); if (sw?.errdisabled?.size || sw?.portSec?.size) network(); }

@@ -1121,7 +1121,7 @@ export const runDeviceAction = (name, action) => backend.run(name, action);
  * Returns {sent, error}; `sent` is what was typed (up to and including the refused line).
  */
 export function configureDevice(name, commands) {
-  const cli = deviceCli(name), sent = [], before = {spec: state.spec, cut: state.cut};
+  const cli = deviceCli(name), sent = [], before = {spec: state.spec, cut: state.cut}, undo = beforeLoss();
   let changed = false;
   try {
     for (const line of ["enable", "configure terminal", ...commands, "end"]) {
@@ -1134,7 +1134,7 @@ export function configureDevice(name, commands) {
       }
       if (r.changed === "spec" || r.changed === "cut") { changed = true; rerun(false); }
     }
-    if (changed) autosave();
+    if (changed) { autosave(); offerRewire(undo); }
     return {sent, error: ""};
   } finally { cli.close(); }
 }
@@ -1249,10 +1249,12 @@ export function consoleEnter(line, name = state.console) {
   const device = c.cli.device;
   // the line may restart the device (the answer to reload's questions, or the power switch): keep what it held, for Undo
   const losing = (c.cli.authenticating || /^\s*power\s+off\s*$/i.test(line)) && managed(device) && backend.unsaved(device) ? beforeLoss() : null;
+  const unwired = state.spec.nodes.some(n => n.model?.startsWith("IOT-")) ? beforeLoss() : null;
   const r = c.cli.exec(line);
   c.at = c.cli.history.length;
   if (r.output) pageOut(c, r.output);
   if (r.changed === "spec" || r.changed === "cut" || r.changed === "reload") rerun();
+  if (unwired && r.changed) offerRewire(unwired);
   if (r.changed === "reload" && losing) offerUndo(losing, device, `${device} restarted without its unsaved changes.`, "Undo restart");
   if (c.cli.closed && r.output === "Session closed.") { closeTab(c.cli.rootDevice); return; }
   for (const entry of state.sessions.values()) armConsoleIdle(entry);
@@ -1497,6 +1499,14 @@ const beforeLoss = () => ({spec: backend.exportSpec(), actions: state.actions, p
 /** Offer the toolbar's Undo after settings that were never written have been dropped. */
 const offerUndo = (before, device, message, button) => set({undoDelete: {...before, seq: ++changeSeq, device, button, done: `${device} has its changes back.`}, deleteMsg: message});
 const consoleNote = (name, text) => { const c = state.sessions.get(name); if (c) c.log += `${c.log.endsWith("\n") || !c.log ? "" : "\n"}${text}\n`; };
+
+/** A small device that changed between cable and Wi-Fi changed its port, and may have lost its cable: the toolbar's Undo puts both back. */
+function offerRewire(before) {
+  const changed = state.spec.nodes.find(n => n.model?.startsWith("IOT-") && before.spec.nodes.some(m => m.name === n.name && (m.wifi === undefined) !== (n.wifi === undefined)));
+  if (!changed) return;
+  const {name} = changed, unplugged = state.spec.links.length < before.spec.links.length;
+  offerUndo(before, name, `${name} now uses ${changed.wifi === undefined ? "its network port" : "Wi-Fi"}${unplugged ? ": its cable was removed" : ""}.`, "Undo");
+}
 
 /** The power switch in Studio. A router or switch with unwritten changes asks first. */
 export function switchPower(name) {

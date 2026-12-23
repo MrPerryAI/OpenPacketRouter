@@ -34,8 +34,8 @@ export default function IotDevice({n}) {
   const act = what => { const r = runApplication(n.name, {do: "device", ...what}); setFailed(r.ok ? "" : r.error); return r.ok; };
   if (!s) return <p className="fp-hint">The device is not running.</p>;
   const iot = n.iot || {}, wireless = n.wifi !== undefined;
-  // A device with no cable can join a wireless network instead: its radio takes the port's place.
-  const radio = wireless || !(links || []).some(l => l.slice(0, 2).some(end => end.startsWith(`${n.name}:`)));
+  // Joining a wireless network puts a radio in the port's place, and a cable in the port comes out.
+  const cabled = (links || []).some(l => l.slice(0, 2).some(end => end.startsWith(`${n.name}:`)));
   const state = s.type === "lamp" ? `The lamp is ${s.on ? "on" : "off"}.` : s.type === "lock" ? `The door is ${s.locked ? "locked" : "unlocked"}.`
     : s.type === "motion" ? (s.motion ? "Movement detected." : "No movement.") : s.type === "temperature" ? `${s.temperature} degrees Celsius`
     : s.type === "camera" ? (s.recording ? "Recording." : "Not recording.") : "";
@@ -70,13 +70,13 @@ export default function IotDevice({n}) {
     </>}
     {failed && <p role="alert">{failed}</p>}
 
-    {radio && <>
-      <h3>Wi-Fi</h3>
-      <Settings label="Wi-Fi network" button="Connect" keep run={run} key={`${n.wifi?.ssid}/${n.wifi?.psk}`}
-        commands={f => !f.ssid || /\s/.test(f.ssid + f.psk) ? "Enter the network name and passphrase without spaces." : f.psk && f.psk.length < 8 ? "A passphrase has at least 8 characters." : [f.psk ? `wifi ssid ${f.ssid} psk ${f.psk}` : `wifi ssid ${f.ssid}`]}>
-        <label>Network name (SSID)<input name="ssid" defaultValue={n.wifi?.ssid || ""} spellCheck={false}/></label>
-        <label>Passphrase<input name="psk" type="password" defaultValue={n.wifi?.psk || ""}/></label></Settings>
-    </>}
+    <h3>Wi-Fi</h3>
+    {cabled && <p className="dw-note">Connecting takes the cable out of this device.</p>}
+    <Settings label="Wi-Fi network" button="Connect" keep run={run} key={`${n.wifi?.ssid}/${n.wifi?.psk}`}
+      commands={f => !f.ssid || /\s/.test(f.ssid + f.psk) ? "Enter the network name and passphrase without spaces." : f.psk && f.psk.length < 8 ? "A passphrase has at least 8 characters." : [f.psk ? `wifi ssid ${f.ssid} psk ${f.psk}` : `wifi ssid ${f.ssid}`]}>
+      <label>Network name (SSID)<input name="ssid" defaultValue={n.wifi?.ssid || ""} spellCheck={false}/></label>
+      <label>Passphrase<input name="psk" type="password" defaultValue={n.wifi?.psk || ""}/></label></Settings>
+    {wireless && <button onClick={() => run("no wifi radio")}>Use a cable instead</button>}
     {device.mqtt && <>
       <h3>MQTT</h3>
       <p>{!iot.broker ? "No broker set." : s.connected ? "Connected to the broker." : `Not connected: ${s.problem}.`}</p>
