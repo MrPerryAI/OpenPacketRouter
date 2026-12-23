@@ -1,9 +1,9 @@
-// A phone's MAC address is kept in the project (engine/src/phonemac.js): adding, renaming and removing devices never changes it,
+// A phone's MAC address is kept in the project (engine/src/macs.js): adding, renaming and removing devices never changes it,
 // and a running network and a freshly built one agree. Projects saved by 0.9.0-beta keep the addresses that release gave them.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {Network, validateSpec, applySpec, pinPhoneMacs, newPhoneMac} from "../src/index.js";
+import {Network, validateSpec, applySpec, pinMacs, newPhoneMac} from "../src/index.js";
 import {bootSpec, captureStartup, factoryNode} from "../src/management.js";
 
 const released = () => JSON.parse(fs.readFileSync(new URL("fixtures/phones-0.9.0-beta.json", import.meta.url), "utf8"));
@@ -21,7 +21,7 @@ const agree = (net, spec) => {
 const phone = (spec, name) => ({name, kind: "host", model: "IP-PHONE", mac: newPhoneMac(name, spec.nodes)});
 
 test("a project from 0.9.0-beta: its phones keep the released addresses, which are then stored", () => {
-  const {project, macs: then} = released(), spec = pinPhoneMacs(project.spec);
+  const {project, macs: then} = released(), spec = pinMacs(project.spec);
   assert.deepEqual([node(spec, "PH1").mac, node(spec, "PH2").mac], [then.PH1[0], then.PH2[0]]);
   assert.equal(node(project.spec, "PH1").mac, undefined, "the file given in is not changed");
   for (const s of [project.spec, spec]) {
@@ -34,7 +34,7 @@ test("a project from 0.9.0-beta: its phones keep the released addresses, which a
 });
 
 test("stored addresses do not move when devices around the phone are removed or added", () => {
-  const {project, macs: then} = released(), spec = pinPhoneMacs(project.spec);
+  const {project, macs: then} = released(), spec = pinMacs(project.spec);
   const net = build(spec);
   const without = clone(spec);
   without.nodes = without.nodes.filter(n => n.name !== "PC1");
@@ -49,7 +49,7 @@ test("stored addresses do not move when devices around the phone are removed or 
 });
 
 test("a phone added to a running network, then renamed, has the same address as after reopening", () => {
-  const spec = pinPhoneMacs(released().project.spec), net = build(spec);
+  const spec = pinMacs(released().project.spec), net = build(spec);
   const added = clone(spec); added.nodes.push(phone(added, "PH3"));
   live(net, added); agree(net, added);
   const before = macs(net, "PH1");
@@ -64,18 +64,18 @@ test("a phone added to a running network, then renamed, has the same address as 
 });
 
 test("an edit that leaves a phone's address out keeps it; a new phone without one gets one", () => {
-  const spec = pinPhoneMacs(released().project.spec), edited = clone(spec);
+  const spec = pinMacs(released().project.spec), edited = clone(spec);
   delete node(edited, "PH2").mac;
   edited.nodes.push({name: "PH9", kind: "host", model: "IP-PHONE"});
-  const pinned = pinPhoneMacs(edited, spec);
+  const pinned = pinMacs(edited, spec);
   assert.equal(node(pinned, "PH2").mac, node(spec, "PH2").mac);
   assert.ok(node(pinned, "PH9").mac);
   build(pinned);
-  assert.equal(pinPhoneMacs(pinned), pinned, "nothing to do");
+  assert.equal(pinMacs(pinned), pinned, "nothing to do");
 });
 
 test("a stored address is checked", () => {
-  const base = pinPhoneMacs(released().project.spec);
+  const base = pinMacs(released().project.spec);
   const problem = change => { const s = clone(base); change(s); return validateSpec(s).errors.map(e => e.message).join("; "); };
   assert.match(problem(s => { node(s, "PH1").mac = "0250.fefa.6a9c"; }), /PH1.*MAC address.*02:00:00:00:00:01/);
   assert.match(problem(s => { node(s, "PH1").mac = "01:00:5e:00:00:01"; }), /group address/);
@@ -87,7 +87,7 @@ test("a stored address is checked", () => {
 });
 
 test("restarting a phone keeps its address: with its configuration erased, and from one saved before addresses were stored", () => {
-  const spec = pinPhoneMacs(released().project.spec), mac = node(spec, "PH1").mac;
+  const spec = pinMacs(released().project.spec), mac = node(spec, "PH1").mac;
   const erased = {node: factoryNode(node(spec, "PH1"), spec.links)};
   assert.equal(node(bootSpec(spec, "PH1", erased), "PH1").mac, mac);
   const old = captureStartup(spec, "PH1");
@@ -101,7 +101,7 @@ test("restarting a phone keeps its address: with its configuration erased, and f
 test("a phone without a stored address never takes one that another phone holds", () => {
   const spec = {version: 1, nodes: [{name: "PH1", kind: "host", model: "IP-PHONE"}, {name: "PH2", kind: "host", model: "IP-PHONE", mac: "02:00:00:00:00:01"}], links: []};
   agree(build(spec), spec);
-  const pinned = pinPhoneMacs(spec);
+  const pinned = pinMacs(spec);
   assert.equal(node(pinned, "PH2").mac, "02:00:00:00:00:01");
   agree(build(pinned), pinned);
 });

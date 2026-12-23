@@ -9,7 +9,7 @@ For every device of every example lab that has addresses or static routes, this 
 
 feeds it to `uci batch` inside the official OpenWrt rootfs container (an empty /etc/config/network), then reads
 the result back with `uci show network` and compares it with the spec: every interface address and mask, and
-every static route (target, mask, gateway), for IPv4 and IPv6, every NAT zone, masquerade and static redirect, and every DHCP pool on a local subnet (start, limit, lease) (ip6addr lists and route6 sections). This proves OpenWrt itself accepts what the CLI renders and stores
+every static route (target, mask, gateway), for IPv4 and IPv6, every NAT zone, masquerade, static redirect and source rule, and every DHCP pool on a local subnet (start, limit, lease) (ip6addr lists and route6 sections). This proves OpenWrt itself accepts what the CLI renders and stores
 exactly the engine's configuration. It does not boot netifd (no kernel configuration is applied here).
 """
 import glob, ipaddress, json, os, re, subprocess, sys
@@ -135,6 +135,10 @@ def check(spec, node, secs):
         for r in nat.get("static", []):
             w = (r["outside"], r["inside"], r.get("proto", "all"), str(r["outsidePort"]) if r.get("proto") else None, str(r["insidePort"]) if r.get("proto") else None)
             if w not in have: errs.append(f"redirect {w} missing (have {have})")
+        # a one-to-one entry also sends that host's own connections out from its outside address
+        have = sorted((v.get("src"), v.get("target"), v.get("src_ip"), v.get("snat_ip")) for v in secs.values() if v.get("_type") == "nat")
+        want = sorted(("wan", "SNAT", r["inside"], r["outside"]) for r in nat.get("static", []) if not r.get("proto"))
+        if have != want: errs.append(f"source rules: want {want}, have {have}")
     routes = [(v.get("target"), v.get("netmask"), v.get("gateway")) for v in secs.values() if v.get("_type") == "route"]
     wanted = list(node.get("routes") or [])
     if node.get("gw"): wanted.append(["0.0.0.0/0", node["gw"]])      # the default gateway is rendered as a 0.0.0.0/0 route

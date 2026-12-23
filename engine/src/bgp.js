@@ -178,7 +178,10 @@ export class Bgp {
     this._kill(p, c, false);
     if (!p.cur && !p.cands.length && p.state !== "Established") { this._setState(p, "Active"); this._retry(p, p.t.connect); }
   }
-  _openOn(p, c) { if (c.sent) return; c.sent = true; this._sendOn(p, c, {type: "open", as: this.asn, hold: p.t.hold, routerId: this.routerId()}); if (p.state !== "OpenConfirm") this._setState(p, "OpenSent"); }
+  // RFC 4271 section 8.2.2: a connection waiting for the peer's OPEN has a large hold timer (4 minutes), so one the peer has forgotten does not wait for ever
+  _openOn(p, c) { if (c.sent) return; c.sent = true;
+    this._after(240, () => { if (c.dead || p.cur === c || !p.cands.includes(c)) return; this.log("bgp", `neighbor ${p.ip}: no OPEN within 4 minutes`); this._sendOn(p, c, {type: "notification", code: 4, sub: 0}); this._gone(p, c); });
+    this._sendOn(p, c, {type: "open", as: this.asn, hold: p.t.hold, routerId: this.routerId()}); if (p.state !== "OpenConfirm") this._setState(p, "OpenSent"); }
   _sendOn(p, c, m) { if (!c || !c.conn) return; this.log("bgp", `to ${p.ip}: ${m.type}${m.nlri && m.nlri.length ? " " + m.nlri.join(",") : ""}${m.withdrawn && m.withdrawn.length ? " withdraw " + m.withdrawn.join(",") : ""}`); m.sentAt = this.net.time; tcpWrite(c.conn, MSG_LEN(m), {bgp: m}); }
   _send(p, m) { this._sendOn(p, p.cur, m); }
   _recv(p, c, m) {
@@ -188,7 +191,8 @@ export class Bgp {
       if (p.cur && p.state !== "OpenSent") return;
       if (m.as !== p.remoteAs) { this._openOn(p, c); this._sendOn(p, c, {type: "notification", code: 2, sub: 2}); p.cur = c; p.conn = c.conn; return this._down(p, true); }
       const other = p.cands.find(o => o !== c);
-      if (other) {
+      if (other && !other.sent) this._kill(p, other, false);   // an attempt that never connected is no competitor
+      else if (other) {
         const winner = ipToInt(this.routerId()) > ipToInt(m.routerId) ? "out" : "in";
         if (c.role !== winner) { this._kill(p, c, true, true); return; }
         this._kill(p, other, true, true);

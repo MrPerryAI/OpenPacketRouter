@@ -1,4 +1,4 @@
-// A phone placed in Studio gets its own MAC address, written into the project (engine/src/phonemac.js).
+// A phone placed in Studio gets its own MAC address, written into the project (engine/src/macs.js).
 import test from "node:test";
 import assert from "node:assert/strict";
 import {addNode, renameNode, removeNode} from "../../studio/src/editor.js";

@@ -2,6 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
+import {spawnSync} from "node:child_process";
 import path from "node:path";
 import {model as M} from "../src/index.js";
 import {engineBackend} from "../src/backends/engine.js";
@@ -181,4 +183,25 @@ test("linux: without `dad`, lab parity adds the address with nodad and turns det
   const r = linuxCommands(b.getConfig("R"), {kind: "router", ports: b.ports("R"), labParity: true}).join("\n");
   assert.match(r, /ip -6 addr add 2001:db8:1::1\/64 dev eth0 nodad/);
   assert.match(r, /sysctl -w net\.ipv6\.conf\.eth0\.accept_dad=0/);
+});
+
+test("openwrt gives a one-to-one static NAT host its own outside address for its own traffic, as the simulator does", () => {
+  const b = engineBackend(spec("examples/nat-lab/spec.json"));
+  const u = uciCommands(b.getConfig("R"), {ports: b.ports("R")});
+  const section = u.filter(l => l.startsWith("set firewall.source0"));
+  assert.deepEqual(section, ["set firewall.source0=nat", "set firewall.source0.target='SNAT'", "set firewall.source0.src='wan'", "set firewall.source0.proto='all'",
+    "set firewall.source0.src_ip='10.1.0.10'", "set firewall.source0.snat_ip='203.0.113.10'"]);
+  assert.equal(u.filter(l => /=nat$/.test(l)).length, 1, "a port forward takes no source rule: the simulator translates that host's own connections like any other's");
+});
+
+test("--render linux says that IPsec and GRE are left out", () => {
+  const network = {version: 1, nodes: [{name: "R", kind: "router", ifaces: {eth0: "198.51.100.1/24", Tunnel0: "10.0.0.1/30"},
+    tunnels: {Tunnel0: {source: "eth0", destination: "198.51.100.2", protection: "P"}}, crypto: {transformSets: {T: {encryption: "aes", integrity: "sha"}}, profiles: {P: {transformSet: "T"}}}}], links: []};
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "opr-render-")), "vpn.json");
+  fs.writeFileSync(file, JSON.stringify(network));
+  const run = spawnSync(process.execPath, [path.join(ROOT, "cli/bin/opr-cli.mjs"), file, "R", "--render", "linux"], {encoding: "utf8"});
+  fs.rmSync(path.dirname(file), {recursive: true});
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stderr, /--render linux: not rendered: IPsec VPNs$/m);
+  assert.match(run.stderr, /--render linux: not rendered: GRE tunnels$/m);
 });

@@ -115,6 +115,7 @@ YAML too.
 | `ospfInterfaces` | (routers, Layer 3 switches) `ip ospf` interface settings on a router that runs no OSPF yet: `{"eth0": {"cost": 10}}`, the same keys as `ospf.interfaces`. Kept for when `router ospf` is configured; nothing uses them until then. |
 
 | `autoMdix`, `media`, `clockRate`, `encapsulation`, `consoles` | Cable types: see [Cable types](#cable-types). |
+| `macs` | (switches, routers, PCs, servers) The MAC addresses of the hardware, so that adding or removing devices and ports never changes one: see [MAC addresses](#mac-addresses). Studio and the CLI add them. |
 | `model` | A hardware model with fixed ports (`"S24"`, `"R2"`, `"PC"` ...): see [Hardware models](#hardware-models). |
 
 Unknown keys are **warnings**, not errors, so a spec written for a newer feature still loads (the key is
@@ -166,6 +167,20 @@ All devices may have these keys:
 Switches may define `acl.lists` for VTY access classes. Interface ACL bindings are available on routers.
 See [the CLI design](cli-design.md#device-management) for the reboot and remote-access teaching models.
 
+## MAC addresses
+
+An address belongs to the hardware, so the project keeps it: sticky port security, static secure addresses and MAC sign-in know a device by it. IP phones keep `mac` (see [Hardware models](#hardware-models)). Every other device except a hub keeps `macs`, which maps a place on the device to its address:
+
+```json
+"macs": {":stp": "02:00:00:00:00:02", "FastEthernet0/1..24": "02:00:00:00:00:03", "GigabitEthernet0/1..2": "02:00:00:00:00:1b"}
+```
+
+A place is a port name; `"p1..24"` for numbered ports with consecutive addresses; `":bridge"` (a switch's own address, used by its VLAN interfaces); `":stp"` (its spanning tree ID, unless `stp.mac` sets one); `"routed:PORT"` (a switch port with an IP address); or `"radio:PORT"` (an access point radio, which also holds the next 16 addresses).
+
+- A project saved without these keys is numbered in the order of its devices, as earlier versions did. Studio and the CLI write those addresses down when they open it, and from then on they stay.
+- New devices, ports and interfaces get addresses of their own. No two devices may hold the same one; to give a hand-copied device new addresses, delete its `macs` line.
+- Restarting, erasing the saved configuration and password recovery keep them. They are not part of the configuration.
+
 ## Interface counters and captures
 
 `show interfaces` and SNMP count the frames and bytes that really crossed the cable, with rates averaged over the last 30 seconds. CRC errors, runts and collisions come only from half duplex and duplex mismatch; output drops from a full send queue or a loss setting. Nothing in the simulator makes a giant frame or an input drop, so those stay 0. `clear counters` restarts what `show` prints; SNMP values keep counting. A reload starts them again.
@@ -178,7 +193,7 @@ Where the simulator does not have the real bytes, the headers are real and the r
 - IKE and IKEv2 messages have their real header. An encrypted message is zeros after it. An unencrypted one holds any error notification, then a vendor ID payload that says the contents were not exported: the proposals and keys are not there. Cookies are the simulator's 4 bytes followed by zeros, and message IDs are filled in only for quick mode, child SA and IKEv2 authentication messages.
 - Voice is RTP (use Decode As in Wireshark) carrying G.711 silence.
 - The messages between a lightweight access point and its controller are shown as CAPWAP over DTLS with nothing readable inside.
-- An OSPF MD5 digest is the simulator's own: it will not verify against the bytes in the file.
+- An OSPF MD5 digest verifies against the bytes in the file with the key that the routers use.
 - TCP timestamps are zero.
 - A capture of every cable holds each packet once per cable it crossed, so Wireshark marks the copies as repeats; save one cable to avoid that.
 

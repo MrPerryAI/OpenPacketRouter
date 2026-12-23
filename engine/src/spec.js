@@ -10,8 +10,8 @@
 // capacity, DHCP …) are reported as warnings, not errors, until they are registered here.
 
 import {checkTelephony} from "./telephony.js";
-import {checkPhoneMacs} from "./phonemac.js";
-export {pinPhoneMacs} from "./pinphones.js";
+import {checkMacs} from "./macs.js";
+export {pinMacs} from "./pinmacs.js";
 import {phoneAction} from "./phonecall.js";
 import {dot1xProblems} from "./dot1x-config.js";
 import {ENCRYPTION, DPD_MODES, INTEGRITY, GROUPS} from "./ipsec.js";
@@ -51,7 +51,7 @@ export const RESULT_FORMAT = "openpacketrouter.result/1";
 const KINDS = ["switch", "router", "host", "server", "hub"];
 const NODE_KEYS = {
   common: ["name", "hostname", "kind", "about", "model", "powerOff", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
-  switch: ["lldp", "lldpPorts", "flash", "bootMonitor", "configOld", "services", "ipRouting", "acl", "acl6", "ifaces6", "linkLocal6", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe", "dot1x"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
+  switch: ["lldp", "lldpPorts", "flash", "bootMonitor", "configOld", "vlanDatDeleted", "services", "ipRouting", "acl", "acl6", "ifaces6", "linkLocal6", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe", "dot1x"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
   router: ["nativeSubinterfaces", "flash", "bootMonitor", "configRegister", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "ra", "dhcp6", "dad", "routes", "gw", "services", "ospf", "ospfInterfaces", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "acl", "acl6", "nat", "firewall", "lldp", "cdp", "vrrp", "hsrp", "telephony", "tunnels", "crypto"],      // tunnels: engine/src/gre.js; crypto: engine/src/ipsec.js; firewall: engine/src/firewall.js, ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
 
   host: ["mac", "powerAdapter", "nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "slaac", "dhcp6", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
@@ -68,6 +68,7 @@ export function registerNodeKeys(kind, keys) { (NODE_KEYS[kind] ||= []).push(...
 registerNodeKeys("host", ["wlan", "wifi", "range", "pos", "controller"]);
 registerNodeKeys("server", ["wlc"]);
 registerNodeKeys("host", ["supplicant"]);
+for (const kind of ["switch", "router", "host", "server"]) registerNodeKeys(kind, ["macs"]);   // the hardware's MAC addresses (macs.js)
 
 /** "FastEthernet0/1-FastEthernet0/24, GigabitEthernet0/1-GigabitEthernet0/2" style summary of a model's ports, for messages. */
 const portSummary = model => { const ps = modelPorts(model); return ps.length > 6 ? `${ps.length} ports, ${ps[0].name} to ${ps[ps.length - 1].name}` : ps.map(x => x.name).join(", "); };
@@ -902,7 +903,7 @@ export function validateSpec(spec) {
   if (!Array.isArray(spec.nodes)) err("$.nodes", "nodes must be an array");
   if (!Array.isArray(spec.links)) err("$.links", "links must be an array");
 
-  if (Array.isArray(spec.nodes)) checkPhoneMacs(spec.nodes.filter(isObj).length === spec.nodes.length ? spec.nodes : [], err);
+  if (Array.isArray(spec.nodes)) checkMacs(spec.nodes.filter(isObj).length === spec.nodes.length ? spec.nodes : [], err);
   const ifaces = new Map();   // name -> {kind, ifaces:Set}
   (Array.isArray(spec.nodes) ? spec.nodes : []).forEach((n, i) => {
     const p = `$.nodes[${i}]`;
@@ -920,6 +921,7 @@ export function validateSpec(spec) {
     if (n.bootMonitor !== undefined && !["router", "switch"].includes(n.kind)) err(`${p}.bootMonitor`, `node "${n.name}": only a router or switch has a boot monitor`);
     if (n.configRegister !== undefined && (n.kind !== "router" || !["0x2102", "0x2142"].includes(n.configRegister)))
       err(`${p}.configRegister`, `node "${n.name}": the configuration register is 0x2102 or 0x2142, on a router`);
+    if (n.vlanDatDeleted !== undefined && (n.kind !== "switch" || n.vlanDatDeleted !== true)) err(`${p}.vlanDatDeleted`, `node "${n.name}": vlanDatDeleted is true on a switch whose vlan.dat was deleted`);
     if (n.configOld !== undefined) {
       if (n.kind !== "switch" || n.configOld === null) err(`${p}.configOld`, `node "${n.name}": configOld is a switch's saved configuration set aside`);
       else for (const [key, msg] of startupProblems(n.configOld, "switch")) err(`${p}.configOld${key ? "." + key : ""}`, msg);

@@ -66,7 +66,7 @@ import {TACACS_PORT, tacacsListener} from "./tacacs.js";
 import {Wireless} from "./wireless.js";
 import {phoneClass, PHONE_MODEL} from "./phone.js";
 import {CallManager} from "./telephony.js";
-import {storedPhoneMacs} from "./phonemac.js";
+import {storedMacs, newMac, expandMacs} from "./macs.js";
 import {Power} from "./poe.js";
 import {countSent, countReceived, forgetCounters, linkTraps, flowSee, netmgmtService, discarded, startNetmgmtApps} from "./netmgmt.js";
 import {Medium, isHalf, duplexOf} from "./duplex.js";
@@ -100,9 +100,17 @@ const describe = f => f.type === "eapol" ? describeEapol(f) : f.ip?.tcp?.data?.s
 const icmpName = i => ({0: "echo reply", 8: "echo request", 11: "time exceeded", 3: {0: "net unreachable", 1: "host unreachable", 2: "protocol unreachable", 3: "port unreachable", 4: "fragmentation needed", 13: "administratively prohibited"}[i.code] || "unreachable"})[i.type] || `icmp ${i.type}`;
 
 class Device {
-  constructor(net, name, kind) { this.net = net; this.bootTime = net.time; this.name = name; this.kind = kind; this.ifaces = {}; }
+  constructor(net, name, kind) {
+    this.net = net; this.bootTime = net.time; this.name = name; this.kind = kind; this.ifaces = {};
+    this.macs = net.building; net.building = null;   // where -> address, when the project keeps this device's (macs.js)
+  }
+  /** The address of one place on this device (macs.js): the stored one, or a new one. A device with none stored is numbered in file order. */
+  _mac(where, bssBlock) {
+    if (!this.macs) return this.net._mac(bssBlock);
+    return this.macs[where] ??= newMac(this.macs, where, this.net.reserved ??= new Set());
+  }
   /** (an interface with `serial` is point-to-point and gets no MAC) */
-  addIface(name, extra = {}) { const i = {name, node: this, link: null, ...extra, mac: extra.mac ?? (extra.serial || extra.tunnel ? null : this.net._mac(extra.bssBlock))}; this.ifaces[name] = i; return i; }
+  addIface(name, extra = {}) { const i = {name, node: this, link: null, ...extra, mac: extra.mac ?? (extra.serial || extra.tunnel ? null : this._mac(extra.bssBlock ? `radio:${name}` : name, extra.bssBlock))}; this.ifaces[name] = i; return i; }
   send(ifname, frame) { this.net._transmit(this, ifname, frame); }
   log(event, detail) { this.net.log(this.name, event, detail); }
   flush() {}
@@ -146,7 +154,8 @@ export class Switch extends Device {
     this.guard = dhcpSnooping ? new L2Guard(this, dhcpSnooping) : null;   // bindings, dynamic ARP inspection, IP source guard (l2guard.js): they only act when configured
     this.lldp = lldp ? new Lldp(this, lldp) : null;
     this.forwardLldp = forwardLldp; this._setupMonitor(monitor); /* true: group_fwd_mask 0x4000, LLDP frames are forwarded like other multicast */ this.channels = new Map(); this.memberOf = new Map(); /* port-channels (lacp.js): name -> Channel, member port -> Channel */ this.table = new Map(); this.seen = new Map(); this.agingTime = agingTime; this.agingOverride = null; this.blocked = new Set(blocked);   // agingOverride: set while spanning tree has the topology-change flag
-    this.stp = stp ? new (PVST_MODES.includes(stp.mode) ? Pvst : stp.mode === "rstp" ? Rstp : Stp)(this, {mac: net._mac(), ...stp}) : null;
+    if (stp) this.ownStpMac = this._mac(":stp");   // (taken even when stp.mac replaces it, as earlier versions numbered it)
+    this.stp = stp ? new (PVST_MODES.includes(stp.mode) ? Pvst : stp.mode === "rstp" ? Rstp : Stp)(this, {mac: this.ownStpMac, ...stp}) : null;
     this.vlanDb = vlanDb ? new VlanDb(vlanDb) : null;   // vlandb.js: null = implicit database (every VLAN a port, SVI or label mentions exists and is active)
     this.defaultMode = defaultMode;                // the port mode a port with no setting has (a hardware model's, models.js: "dynamic-auto"); null = access, no DTP
     this.vlans = vlans ?? (vlanDb || defaultMode ? {} : null);   // an explicit VLAN database, or dynamic ports, make the switch VLAN-aware even when no port is configured
@@ -159,7 +168,7 @@ export class Switch extends Device {
     this.routed = new Set();                        // routed ports (`no switchport`): physical ports that are interfaces of the Layer 3 side, not bridge ports
     const layer3Ports = new Set([...Object.keys(ifaces || {}), ...Object.keys(ifaces6 || {}), ...Object.keys(linkLocal6 || {})]);
     if (layer3Ports.size || ospf || rip || eigrp || vrrp || hsrp) {
-      const mac = net._mac();                       // every SVI uses the bridge's own MAC, as Linux vlan devices on br0 do
+      const mac = this._mac(":bridge");             // every SVI uses the bridge's own MAC, as Linux vlan devices on br0 do
       const routing = ipRouting ? {ospf, rip, eigrp} : {};   // `no ip routing`: the switch runs no routing protocol
       this.l3 = new IpNode(net, name, "router", {routes, gw, services, acl, acl6, ifaces6, linkLocal6, routes6, gw6, dad, ...routing, vrrp, hsrp, bandwidth});
       this.l3.bridge = this;   // services: dhcp and dhcpRelay; an SVI in DHCP mode runs a client
@@ -175,7 +184,7 @@ export class Switch extends Device {
   addL3Iface(n, cidr) {
     if (/^vlan\d+$/.test(n)) return this.l3.addAddr(n, cidr, {svi: this, vid: +n.slice(4), mac: this.l3mac});
     this.routed.add(n);
-    const i = this.l3.addAddr(n, cidr, {routedOf: this, mac: this.net._mac()});
+    const i = this.l3.addAddr(n, cidr, {routedOf: this, mac: this._mac(`routed:${n}`)});
     Object.defineProperty(i, "ethernet", {get: () => this.ifaces[n]?.ethernet, set() {}, enumerable: false, configurable: true});   // the port's speed, for routing costs
     return i;
   }
@@ -912,10 +921,11 @@ export class Network {
   _mac(bssBlock) {
     if (!bssBlock) {
       const mac = macFor(++this.macN);
-      return this.reserved?.has(mac) && !this.buildingPhone ? this._mac() : mac;   // a stored phone address is nobody else's
+      return this.reserved?.has(mac) && !this.buildingPhone ? this._mac() : mac;   // a stored address is nobody else's
     }
     let base = this.macN + 1;
     if ((base & 255) > 239) base += 256 - (base & 255);
+    while (this.reserved && Array.from({length: 17}, (_, i) => macFor(base + i)).some(mac => this.reserved.has(mac))) base += 32 - (base & 31);
     this.macN = base + 16;
     return macFor(base);
   }
@@ -1097,15 +1107,15 @@ export class Network {
 
     next.net = this;
     next.bootTime = this.time;
-    for (const unit of [next.stp, next.guard, next.dtp, next.cdp, next.ospf, next.bgp, next.eigrp, next.rip, next.ripng, next.vrrp, next.hsrp, next.lldp, ...(next.channels?.values() || []), ...l3Units(next)])
+    for (const unit of [next.stp, next.guard, next.dtp, next.cdp, next.ospf, next.bgp, next.eigrp, next.rip, next.ripng, next.ospf6, next.vrrp, next.hsrp, next.lldp, ...(next.channels?.values() || []), ...l3Units(next)])
       if (unit) unit.net = this;
-    for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent && !next.storedMac)
+    if (!next.macs && !next.storedMac) for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent)
       iface.mac = (old.ifaces[iface.name]?.bssBlock === iface.bssBlock && (old.ifaces[iface.name]?.ownMac || old.ifaces[iface.name]?.mac)) || this._mac(iface.bssBlock);
     for (const iface of Object.values(next.ifaces)) if (iface.parent) iface.mac = next.ifaces[iface.parent].mac;
-    for (const ch of next.channels?.values() || []) ch.adoptMac();
-    if (next.stp && !config.stp.mac) next.stp.mac = old.stp && !running.stp.mac ? old.stp.mac : this._mac();
-    if (next.l3) {
-      next.l3.net = this;
+    if (!next.macs) for (const ch of next.channels?.values() || []) ch.adoptMac();
+    if (!next.macs && next.stp && !config.stp.mac) next.stp.mac = old.stp && !running.stp.mac ? old.stp.mac : this._mac();
+    if (next.l3) next.l3.net = this;
+    if (next.l3 && !next.macs) {
       next.l3mac = old.l3mac || this._mac();
       for (const iface of Object.values(next.l3.ifaces)) iface.mac = iface.routedOf ? (old.l3?.ifaces[iface.name]?.mac || this._mac()) : next.l3mac;   // a routed port keeps its own MAC
     }
@@ -1152,10 +1162,12 @@ export class Network {
     const net = new Network();
     net.spec = spec;
     net.autoDhcp = autoDhcp;   // interfaces in DHCP mode start their client by themselves when the network starts and when carrier returns (dhcp.js)
-    net.reserved = storedPhoneMacs(spec.nodes);
+    net.reserved = storedMacs(spec.nodes);
     for (const n of spec.nodes) {
       const opts = {nativeSubinterfaces:n.nativeSubinterfaces, bandwidth: n.bandwidth, ifaces: n.ifaces, ipRouting: isLayer2(n) ? false : n.ipRouting, channels: n.channels, gw: n.gw, routes: ownRoutes(n, n.routes), services: n.services || {}, ospf: n.ospf, rip: n.rip, bgp: n.bgp, eigrp: n.eigrp, ripng: n.ripng, ospf6: n.ospf6, acl: n.acl, acl6: n.acl6, nat: n.nat, firewall: n.firewall ?? (n.model === "FW" ? {} : null), vrrp: n.vrrp, hsrp: n.hsrp, ifaces6: n.ifaces6, linkLocal6: n.linkLocal6, routes6: ownRoutes(n, n.routes6), gw6: n.gw6, ra: n.ra, slaac: n.slaac, dhcp6: n.dhcp6, dad: n.dad, lldp: n.lldp && {...n.lldp, disabled:n.lldpPorts}, forwardLldp: n.forwardLldp, dot1x: n.dot1x && {...n.dot1x, names: {...n.vlanNames, ...Object.fromEntries(Object.entries(n.vlanDb || {}).flatMap(([id, v]) => v.name ? [[id, v.name]] : []))}}, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, vlanDb: n.vlanDb, defaultMode: defaultSwitchportMode(n), cdp: cdpOpts(n), agingTime: n.agingTime, portSecurity: n.portSecurity, errdisable: n.errdisable, stormControl: n.stormControl, dhcpSnooping: n.dhcpSnooping, tunnels: n.tunnels, crypto: n.crypto, media: n.media, encapsulation: n.encapsulation, clockRate: n.clockRate, bandwidth: n.bandwidth, nameServer: n.nameServer,
         ports: nodeModelPorts(n).map(x => ({name: x.name, media: mediaOf(n, x.name), bssBlock: n.model === "LAP" && x.media === "wireless"}))};
+      // the addresses kept in the project (macs.js); a phone takes its own `mac` below
+      net.building = n.macs && n.kind !== "hub" && n.model !== PHONE_MODEL ? Object.fromEntries(expandMacs(n.macs)) : null;
       const device = ({switch: () => net.addSwitch(n.name, opts), router: () => net.addRouter(n.name, opts), hub: () => net.addHub(n.name, opts), host: () => n.model === PHONE_MODEL ? net.addPhone(n.name, {...opts, mac: n.mac, hostname: n.hostname ?? n.name, cdp: n.cdp}) : net.addHost(n.name, opts), server: () => net.addServer(n.name, opts)})[n.kind]();
       attachManagement(device.l3 || device, n.management, n.acl);
       if (n.telephony) device.telephony = new CallManager(device, n.telephony);   // telephony.js

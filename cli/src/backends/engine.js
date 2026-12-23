@@ -14,7 +14,7 @@
 // helper addresses <-> services.dhcpRelay, DNS / DHCP pools / TCP echo <-> services.*.
 
 import {dtp, addr6, spec as specMod, models, management as wire, dhcp as dhcpMod, logbus as logMod, cdp as cdpMod, pdu as pduMod, files, tftp, apps, deviceClock, ftp, duplex as duplexMod, socketsMod, gre as greMod, hostwall, netmgmt} from "../engine-modules.js";
-const {validateSpec, loadSpec, ACTIONS, applySpec, pinPhoneMacs} = specMod;   // (applySpec: engine/src/live.js, re-exported by spec.js so a bundler needs no extra module)
+const {validateSpec, loadSpec, ACTIONS, applySpec, pinMacs} = specMod;   // (applySpec: engine/src/live.js, re-exported by spec.js so a bundler needs no extra module)
 const {parseCidr6, intToIp6, ip6ToInt, inSubnet6} = addr6;
 import {createSession} from "../session.js";
 import {TUNNEL} from "../tunnel.js";
@@ -23,7 +23,7 @@ import {runningConfig} from "../render.js";
 import {publicConfig} from "../management.js";
 import {dot1xFromSpec, dot1xToSpec} from "../dot1x.js";
 import {snoopingSpec, snoopingModel} from "../l2sec.js";
-const {captureStartup, bootSpec, factoryNode, hostnameOf, isBareModel, withFactoryDefaults} = wire;
+const {captureStartup, bootSpec, factoryNode, hostnameOf, isBareModel, withFactoryDefaults, hasVlanDat, rewriteVlanDat} = wire;
 // Port security in the CLI model: {enabled, max, violation, sticky, addresses: [mac], stickyAddresses: [mac]}; in the spec the same keys, with
 // `enabled` only written when false (a spec written before the feature existed has no `enabled`: it is on), and a violation mode only when it is not the
 // engine's own default ("protect" in a spec; the CLI default for a port that enables the feature is "shutdown", written out).
@@ -855,7 +855,19 @@ export function engineBackend(init, opts = {}) {
   const hosted = typeof init === "object" && typeof init.spec === "function";
   const o = hosted ? init : opts;
   let mine = hosted ? null : withFactoryDefaults(clone(init));
-  if (mine && validateSpec(mine).ok) mine = pinPhoneMacs(mine);   // so that the saved file keeps each phone's address
+  // MAC addresses belong to the hardware (engine/src/macs.js), not to the configuration that spec() holds and `show running-config` prints.
+  // The standalone CLI remembers them beside it: the running network and every saved file get them. (A host keeps them in its own spec.)
+  let hardware = mine && validateSpec(mine).ok ? pinMacs(mine) : null;
+  // A phone's address is in spec() as well: the call manager and its settings name the phone by it.
+  if (hardware) mine = {...mine, nodes: mine.nodes.map((n, i) => n.mac === undefined && hardware.nodes[i].mac !== undefined ? {...n, mac: hardware.nodes[i].mac} : n)};
+  const addressed = s => {
+    if (!hardware || !s) return s;
+    const by = new Map(hardware.nodes.map(n => [n.name, n]));
+    return {...s, nodes: s.nodes.map(n => {
+      const {mac, macs} = by.get(n.name) ?? {};
+      return mac !== undefined && n.mac === undefined ? {...n, mac} : macs !== undefined ? {...n, macs} : n;   // (hardware holds all that n.macs does, and what came later)
+    })};
+  };
   let myCut = new Set();
   // The last model applied per device, with the spec it produced: settings the spec can't hold yet (a DHCP pool
   // still without its range, an interface with no address) stay visible until the spec is changed from elsewhere.
@@ -878,7 +890,7 @@ export function engineBackend(init, opts = {}) {
   const notes = [], baseline = new Map();   // baseline: frame counts at the last `clear counters`, per cable direction
   function network() {
     if (o.network) return o.network();
-    const sp = spec(), key = JSON.stringify(sp);
+    const sp = addressed(spec()), key = JSON.stringify(sp);
     if (net && key === appliedKey) { net.syncAdmin(cut(), true); return settleLive(); }
     if (!validateSpec(sp).ok) return null;
     const rebuild = why => {
@@ -949,8 +961,9 @@ export function engineBackend(init, opts = {}) {
   }
   /** A home router is one box holding a router NAME, a switch NAME-LAN and an access point NAME-AP (studio/src/homeRouter.js). */
   const boxOf = name => {
-    const nodes = spec().nodes, kind = n => nodes.find(x => x.name === n)?.kind, base = name.replace(/-(LAN|AP)$/, "");
-    for (const b of [name, base]) if (kind(b) === "router" && kind(`${b}-LAN`) === "switch" && kind(`${b}-AP`) === "host") return [b, `${b}-LAN`, `${b}-AP`].includes(name) ? [b, `${b}-LAN`, `${b}-AP`] : [name];
+    const nodes = spec().nodes, find = n => nodes.find(x => x.name === n), base = name.replace(/-(LAN|AP)$/, "");
+    const inside = (n, kind) => find(n)?.kind === kind && String(find(n).about ?? "").startsWith("Home router:");   // names alone could be a student's own devices
+    for (const b of [name, base]) if (find(b)?.kind === "router" && inside(`${b}-LAN`, "switch") && inside(`${b}-AP`, "host")) return [b, `${b}-LAN`, `${b}-AP`].includes(name) ? [b, `${b}-LAN`, `${b}-AP`] : [name];
     return [name];
   };
   // A home router keeps its settings as they are changed, so it has no unwritten configuration to lose.
@@ -978,7 +991,7 @@ export function engineBackend(init, opts = {}) {
   function bootPlan(device) {
     const saved = startup(device), n = node(device), used = skipsStartup(n) ? null : saved;
     let current = exportedSpec();
-    if (used !== null && !backend.unsaved(device)) return {next: current, used};   // it runs what it would boot: nothing changes
+    if (used !== null && !n.vlanDatDeleted && !backend.unsaved(device)) return {next: current, used};   // it runs what it would boot: nothing changes
     if (saved !== null) current = {...current, nodes: current.nodes.map(x => x.name === device ? {...x, startupConfig: clone(saved)} : x)};
     return {next: bootSpec(current, device, used ?? {node: factoryNode(node(device), current.links)}), used};
   }
@@ -986,7 +999,7 @@ export function engineBackend(init, opts = {}) {
   function booted(device, running) {
     const state = bootState(device);
     state.count++;
-    state.interruptible = running && ["router", "switch"].includes(node(device).kind);   // only these have a boot monitor
+    state.interruptible = running && ["router", "switch"].includes(node(device).kind) && boxOf(device).length === 1;   // only these have a boot monitor
     state.setup = false;
     if (!running) return;
     state.register = registerOf(node(device));
@@ -997,8 +1010,13 @@ export function engineBackend(init, opts = {}) {
     if (used && Object.keys(used.pending || {}).length) cache.set(device, {key: keyOf(), model: bootModel(spec(), device, used)});
   }
   function install(next) {
+    if (next.nodes.some(n => n.vlanDatDeleted)) {
+      const before = new Map(spec().nodes.map(n => [n.name, n]));
+      next = {...next, nodes: next.nodes.map(n => before.get(n.name)?.vlanDatDeleted ? rewriteVlanDat(before.get(n.name), n) : n)};
+    }
     if (hosted && o.setSpec) return o.setSpec(next) || [];
     mine = next;
+    if (validateSpec(mine).ok) hardware = pinMacs(mine, hardware ?? undefined);   // a new interface gets its address now
     return [];
   }
   function exportedSpec(current = spec()) {
@@ -1025,7 +1043,7 @@ export function engineBackend(init, opts = {}) {
   function storeStartup(device, value) {
     const next = clone(spec());
     next.nodes.find(n => n.name === device).startupConfig = value;
-    if (o.save && o.save(exportedSpec(next)) === false) throw new Error("Saving failed.");
+    if (o.save && o.save(addressed(exportedSpec(next))) === false) throw new Error("Saving failed.");
     const errs = install(next);
     if (errs.length) throw new Error(errs.join("\n"));
     cache.delete(device);
@@ -1100,7 +1118,7 @@ export function engineBackend(init, opts = {}) {
     logbus: bus,
     /** A host that moves simulated time itself (a clock) turns this on: configuration changes are then applied as they are, and the protocols take their real time. */
     setRealtime(on) { realtime = !!on; },
-    exportSpec: exportedSpec,
+    exportSpec: current => addressed(exportedSpec(current)),
     resetManagement() { initial.clear(); clocks.clear(); cache.clear(); baseline.clear(); boots.clear(); dropNetwork(); },
     /** A device was removed from the project: what was remembered about its saved settings goes with it. */
     forget(device) { initial.delete(device); cache.delete(device); boots.delete(device); },
@@ -1249,6 +1267,8 @@ export function engineBackend(init, opts = {}) {
       changeNode(device, ({configRegister, ...rest}) => value === "0x2142" ? {...rest, configRegister: value} : rest);
     },
     /** `break` right after a start: the device stops in its boot monitor. False when it is too late for that. */
+    /** True for the router or a part of a home router. */
+    boxed: device => boxOf(device).length > 1,
     interrupt(device) {
       if (!bootState(device).interruptible || backend.unsaved(device)) return false;
       changeNode(device, x => ({...x, bootMonitor: true}));
@@ -1259,8 +1279,12 @@ export function engineBackend(init, opts = {}) {
     resume: startUp,
     answerSetup(device) { bootState(device).setup = false; },
     /** The configuration files a switch shows in flash. */
+    deleteVlanDat(device) {
+      if (!hasVlanDat(node(device))) throw new Error("File not found in flash");
+      changeNode(device, n => ({...n, vlanDatDeleted: true}));
+    },
     configFiles(device) {
-      return [...(startup(device) ? ["config.text"] : []), ...(node(device).configOld ? ["config.old"] : []), ...Object.keys(files.flashFiles(node(device)))];
+      return [...(hasVlanDat(node(device)) ? ["vlan.dat"] : []), ...(startup(device) ? ["config.text"] : []), ...(node(device).configOld ? ["config.old"] : []), ...Object.keys(files.flashFiles(node(device)))];
     },
     /** A switch's saved configuration is the file config.text: renamed to config.old it is not read at the next start, and is kept. */
     renameStartup(device, from, to) {
@@ -1445,7 +1469,7 @@ export function engineBackend(init, opts = {}) {
     },
     /** What the backend did on its own since the last call (the network was rebuilt, and why): lines to show the user. */
     notes() { return notes.splice(0); },
-    save: o.save ? () => o.save(exportedSpec()) : undefined,
+    save: o.save ? () => o.save(addressed(exportedSpec())) : undefined,
     spec,
   };
   return backend;
