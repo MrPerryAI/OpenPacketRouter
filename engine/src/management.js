@@ -89,11 +89,23 @@ export function remoteLineOpen(node, protocol) {
 export function remoteLine(node, protocol, packet) {
   const line = remoteLineOpen(node, protocol);
   if (!line) return null;
+  if (node.management?.loginBlock && node.loginBlockedUntil > node.net.time) return null;
   if (line.accessClass) {
     const rules = node.managementAcl?.lists[line.accessClass];
     if (!rules?.find(rule => node.managementAcl.matches(rule, packet))?.permit) return null;
   }
   return line;
+}
+
+/** login block-for: `attempts` refused remote sign-ins inside `within` seconds close the remote lines for `seconds`. */
+export function loginFailed(node) {
+  const rule = node.management?.loginBlock;
+  if (!rule) return;
+  const now = node.net.time;
+  node.loginFails = [...(node.loginFails || []).filter(t => now - t < rule.within), now];
+  if (node.loginFails.length < rule.attempts) return;
+  node.loginFails = []; node.loginBlockedUntil = now + rule.seconds;
+  node.log("tcp", `${rule.attempts} remote sign-ins refused within ${rule.within} s: remote sign-in is off for ${rule.seconds} s`);
 }
 
 export function attachManagement(node, cfg, acl) {
@@ -257,6 +269,8 @@ export function managementProblems(value, name) {
     logging: v => !objectProblems(v, {console: l => l === "off" || integer(l, 0, 7), buffered: b => b === false || (object(b) && !objectProblems(b, {size: n => integer(n, 4096, 2147483647), level: l => integer(l, 0, 7)}).length),
       timestamps: t => ["uptime", "datetime", "none"].includes(t), trap: l => integer(l, 0, 7), hosts: h => Array.isArray(h) && h.length > 0 && h.length <= 4 && h.every(x => typeof x === "string" && /^(\d{1,3}\.){3}\d{1,3}$/.test(x)) && new Set(h).size === h.length}).length,
     ntp: v => !objectProblems(v, {servers: h => Array.isArray(h) && h.length > 0 && h.length <= 4 && h.every(x => typeof x === "string" && /^(\d{1,3}\.){3}\d{1,3}$/.test(x)) && new Set(h).size === h.length}).length,
+    passwordMinLength: v => integer(v, 0, 16), ntpUpdateCalendar: v => v === true,
+    loginBlock: v => !objectProblems(v, {seconds: x => integer(x, 1, 65535), attempts: x => integer(x, 1, 65535), within: x => integer(x, 1, 65535)}).length,
     ...AAA_SETTINGS, snmp: snmpSettingsOk, flow: flowSettingsOk,
     console: v => !objectProblems(v, line).length,
     vty: v => object(v) && [4, 15].includes(v.last) && !objectProblems(v, {...line,

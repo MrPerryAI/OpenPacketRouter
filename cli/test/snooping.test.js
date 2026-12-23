@@ -30,7 +30,9 @@ test("configure: snooping and trust change the spec; trust needs snooping on", (
   const b = engineBackend({...spec(), nodes: spec().nodes.map(n => { if (n.name === "SW") { const {dhcpSnooping, ...r} = n; return r; } return n; })});
   const s = createSession(b, "SW");
   for (const c of ["enable", "configure terminal", "interface p1"]) s.exec(c);
-  assert.match(s.exec("ip dhcp snooping trust").output, /Turn DHCP snooping on first/);
+  assert.equal(s.exec("ip dhcp snooping trust").output, "");   // kept until snooping is on
+  assert.deepEqual(b.spec().nodes.find(n => n.name === "SW").dhcpSnooping, {off: true, trusted: ["p1"], option82: true});
+  s.exec("no ip dhcp snooping trust");
   s.exec("exit"); s.exec("ip dhcp snooping"); s.exec("interface p1"); s.exec("ip dhcp snooping trust");
   assert.deepEqual(b.spec().nodes.find(n => n.name === "SW").dhcpSnooping, {trusted: ["p1"], option82: true});   // turned on from the CLI: option 82 insertion is on by default, as on real gear
   s.exec("no ip dhcp snooping trust");

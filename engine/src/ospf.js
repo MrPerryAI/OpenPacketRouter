@@ -58,7 +58,7 @@ export class Ospf {
   constructor(node, cfg = {}) {
     this.node = node; this.net = node.net;
     // networks: an interface name or prefix (area 0), or {network, area}
-    this.networks = (cfg.networks || []).map(x => { const m = typeof x === "object" ? x.network : x; return {m: m.includes("/") ? parseCidr(m) : m, area: typeof x === "object" && x.area !== undefined ? normArea(x.area) : AREA0}; });
+    this.networks = (cfg.networks || []).map(x => { const m = typeof x === "object" ? x.network : x; return {m: /^\d+\./.test(m) ? parseCidr(m) : m, area: typeof x === "object" && x.area !== undefined ? normArea(x.area) : AREA0}; });
     this.opts = cfg.interfaces || {};
     this.maximumPaths = cfg.maximumPaths ?? 4;
     this.areaConfig = new Map(Object.entries(cfg.areas || {}).map(([a,c]) => [normArea(a),c]));
@@ -120,6 +120,14 @@ export class Ospf {
     for (const ifname of Object.keys(this.node.ifaces).sort()) if (this.enabled(ifname) && this._linkUp(ifname)) this._ifUp(ifname);
     this._lsas();
     if (this.redist.some(r => ["eigrp", "rip", "bgp"].includes(r.source))) this._after(0.5, () => { this._originateExternals(); this._gcMaxAge(); });
+  }
+  /** End every adjacency and start the process again (clear ip ospf process). */
+  restart() {
+    if (!this.started) return;
+    for (const i of [...this.ifs.values()]) this._ifDown(i);
+    for (const [k, l] of this.lsdb) { this._off(l.tRefresh); this.lsdb.delete(k); }
+    this.tRedist = this._off(this.tRedist);
+    this.started = false; this.start(); this._spf();
   }
   linkChange(ifname, up) {
     if (this.started && this.node.routes.length) this._spf();   // a static route coming or going can cover or uncover an OSPF one

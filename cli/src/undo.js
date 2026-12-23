@@ -4,14 +4,14 @@
 import * as M from "./model.js";
 import {management} from "./management.js";
 import {aclEndpoint} from "./types.js";
-import {removeAt} from "./aclseq.js";
+import {removeAt, typedRule} from "./aclseq.js";
 import {TUNNEL, dropTunnelRoutes} from "./tunnel.js";
 import {isDialerName, dropDialerUses} from "./wan.js";
 
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
 const mgmt = model => model["openpacketrouter:management"];
 
-/** The rule an `acl.rule` line makes: one shape for adding and for deleting by text. */
+/** The rule a firewall zone-policy line makes (SRC and DST as any, address or prefix, with :PORT). */
 export function aclRule(src, dst, type, leaf) {
   const [action, shape] = leaf.split("/"), proto = shape.split("-")[0];
   const s = aclEndpoint(src), d = aclEndpoint(dst);
@@ -20,7 +20,6 @@ export function aclRule(src, dst, type, leaf) {
     ...(s.port !== undefined ? {sport: s.port} : {}), ...(d.port !== undefined ? {dport: d.port} : {}),
     ...(shape === "icmp-type" ? {icmpType: +type} : {}), ...(shape === "tcp-est" ? {established: true} : {})};
 }
-
 const logical = name => /^(vlan\d+|Po\d+|lo\d*|loopback\d*|Tunnel\d+|Dialer\d+|.+\.\d+)$/i.test(name);
 
 /** Forget everything configured on one interface except what the hardware gives it (its media), and every table keyed by its name. */
@@ -71,14 +70,14 @@ export const UNDO_HANDLERS = {
     const r = M.services(ctx.model)[proto]; need(r, "Not in routing configuration");
     delete r.passive;
   },
-  "undo.acl-rule": (ctx, [src, dst, type], leaf) => {
-    need(ctx.s.acl, "Not in access-list configuration");
-    const list = M.services(ctx.model).acl?.lists[ctx.s.acl] || [], rule = JSON.stringify(aclRule(src, dst, type, leaf));
-    const at = list.findIndex(({seq, ...r}) => JSON.stringify(r) === rule);   // a rule written by its text matches whatever number it has
+  "undo.acl-ios": (ctx, [match], leaf) => {
+    const list = M.services(ctx.model).acl?.lists[ctx.s.acl] || [];
+    // a rule written by its text matches whatever number it has, with or without log
+    const text = ({seq, log, ...r}) => JSON.stringify(r);
+    const rule = text(typedRule(ctx, match, leaf)), at = list.findIndex(r => text(r) === rule);
     need(at >= 0, "No rule like that in this list");
     removeAt(list, at);
   },
-  "undo.acl-rule-proto": (ctx, [proto, src, dst], action) => UNDO_HANDLERS["undo.acl-rule"](ctx, [src, dst], `${action}/${proto}`),
   "interface.delete": (ctx, [name]) => {
     need(logical(name), `${name} is a physical port and cannot be deleted. "default interface ${name}" clears its settings instead.`);
     const all = M.interfaces(ctx.model); need(all[name], `${name} is not configured`);

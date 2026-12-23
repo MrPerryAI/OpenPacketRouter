@@ -15,7 +15,7 @@ test("named lists take gre and esp by name or number and write the name", () => 
   const l = lab();
   assert.doesNotMatch(l.run("enable", "configure terminal", "ip access-list VPN", "permit gre 203.0.113.1 198.51.100.1", "deny 50 any any", "5 permit esp any any", "permit 47 any any"), /%/);
   assert.deepEqual(rules(l, "VPN").map(r => [r.action, r.proto]), [["permit", "esp"], ["permit", "gre"], ["deny", "esp"], ["permit", "gre"]]);
-  assert.match(l.run("end", "show running-config"), /5 permit esp any any\n \d+ permit gre 203\.0\.113\.1 198\.51\.100\.1/);
+  assert.match(l.run("end", "show running-config"), /5 permit esp any any\n \d+ permit gre host 203\.0\.113\.1 host 198\.51\.100\.1/);
   assert.doesNotMatch(l.run("configure terminal", "ip access-list VPN", "no deny esp any any", "no permit 47 any any"), /%/);
   assert.equal(rules(l, "VPN").length, 2);
 });

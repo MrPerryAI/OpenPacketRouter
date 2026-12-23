@@ -420,8 +420,8 @@ try {
     await page.evaluate(id => window.studio.S.spec.nodes.some(n => n.name === id && n.hostname === "CORE"), coreId), "hostname relabels the device on the map and keeps its id");
   await type("ip route 10.9.0.0 255.255.255.0 10.1.0.99"); await type("do show ip route");
   check(/S  10\.9\.0\.0\/24 via 10\.1\.0\.99/.test(await page.textContent("#consoleOut")), "static route added and shown");
-  await type("ip route 10.9.0.0 255.255.255.0 10.7.7.7");
-  check(/not on any of its subnets/.test(await page.textContent("#consoleOut")), "an invalid change is refused with the engine's reason");
+  await type("interface eth1"); await type("ip address 10.1.0.0 255.255.255.0"); await type("exit");
+  check(/is the network itself, not a host address/.test(await page.textContent("#consoleOut")), "an invalid change is refused with the engine's reason");
   await type("do show ip interface brief | json");
   check(/"address": "10\.0\.0\.1\/24"/.test(await page.textContent("#consoleOut")), "| json prints the show output as JSON");
   await page.evaluate(() => window.studio.goto(window.studio.S.sim.actions[0].last)); await type("do show arp");

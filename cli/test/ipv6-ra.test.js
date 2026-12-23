@@ -13,7 +13,7 @@ const node = (b, n) => b.spec().nodes.find(x => x.name === n);
 
 test("ipv6 nd on a router builds the ra key; ipv6 address autoconfig on a host builds slaac; undo removes them", () => {
   const b = engineBackend(lab()), r = createSession(b, "R", {mode: "config"}), h = createSession(b, "A", {mode: "config"});
-  r.exec("interface eth1"); assert.equal(r.exec("ipv6 nd interval 30").output.startsWith("%"), true);   // needs a prefix first
+  r.exec("interface eth1"); assert.equal(r.exec("ipv6 nd interval 30").output, "");   // may be typed before the prefix
   assert.equal(r.exec("ipv6 nd prefix 2001:db8:2::/64").output, "");
   for (const c of ["ipv6 nd interval 30", "ipv6 nd router-lifetime 0", "ipv6 nd valid-lifetime 7200", "ipv6 nd preferred-lifetime 3600"]) assert.equal(r.exec(c).output, "", c);
   assert.deepEqual(node(b, "R").ra.eth1, {prefix: "2001:db8:2::/64", interval: 30, routerLifetime: 0, validLifetime: 7200, preferredLifetime: 3600});

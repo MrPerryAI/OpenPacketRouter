@@ -60,6 +60,7 @@ export const DEBUGS = {
   "crypto-isakmp": {show: "IKEv1 (ISAKMP) debugging is on", events: ["isakmp"], tag: "ISAKMP"},
   "crypto-ikev2": {show: "IKEv2 debugging is on", events: ["ikev2"], tag: "IKEv2"},
   "crypto-ipsec": {show: "IPsec debugging is on", events: ["ipsec"], tag: "IPSEC"},
+  "ip-nat": {show: "IP NAT debugging is on", events: ["nat"], tag: "NAT"},
   "arp": {show: "ARP packet debugging is on", events: ["arp-request", "arp-reply", "arp-failed"], tag: "ARP"},
 };
 const FLAG_OF = {}; for (const [flag, d] of Object.entries(DEBUGS)) for (const e of d.events) (FLAG_OF[e] ||= []).push(flag);
@@ -225,6 +226,7 @@ export class LogBus {
   _event(device, event, detail) {
     if (!this.logs(device)) return;
     let m;
+    if (event === "acl-log") return void this.emit(device, {facility: "ACL", severity: 6, mnemonic: "MATCH", text: detail});
     if (event === "firewall-drop") return void this.emit(device, {facility: "FIREWALL", severity: 6, mnemonic: "DROP", text: detail});
     if (event === "ids-alert") return void this.emit(device, {facility: "IDS", severity: 4, mnemonic: /blocked for/.test(detail) ? "BLOCKED" : "ALERT", text: detail});
     if (event === "port-security") {

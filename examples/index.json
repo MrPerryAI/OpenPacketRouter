@@ -1036,6 +1036,20 @@
    "project": "srwe-20-layer3-switch-gateways/srwe-20-layer3-switch-gateways.opr"
   },
   {
+   "id": "srwe-21-dhcpv6",
+   "name": "Hand out IPv6 settings with DHCPv6",
+   "about": "Run a stateless and a stateful DHCPv6 pool on one router and relay requests from a second router.",
+   "group": "SRWE: DHCPv6",
+   "tasks": [
+    "addressing-schemes",
+    "tcpip-suite"
+   ],
+   "spec": "srwe-21-dhcpv6/spec.json",
+   "actions": "srwe-21-dhcpv6/actions.json",
+   "readme": "srwe-21-dhcpv6/README.md",
+   "project": "srwe-21-dhcpv6/srwe-21-dhcpv6.opr"
+  },
+  {
    "id": "tftp-backup",
    "name": "Back up a router with TFTP",
    "about": "Back up and restore a configuration and copy an image to flash.",

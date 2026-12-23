@@ -158,6 +158,7 @@ export class Switch extends Device {
     /** dhcpSnooping: {trusted: [ports]} turns DHCP snooping on: a DHCP server message (UDP source port 67, destination port 68) arriving on any port not
      *  listed as trusted is dropped before the switch learns or forwards it, and counted. Not modeled: the binding table, dynamic ARP inspection and IP
      *  source guard (Linux has no equivalent to validate against). Linux reference: nftables bridge prerouting `udp sport 67 udp dport 68 drop` (validate/dhcp-snooping). */
+    if (dhcpSnooping?.off) dhcpSnooping = null;   // settings typed before `ip dhcp snooping`: kept in the spec, not in force
     this.snooping = dhcpSnooping ? {trusted: new Set(dhcpSnooping.trusted || []), dropped: new Map()} : null;
     this.guard = dhcpSnooping ? new L2Guard(this, dhcpSnooping) : null;   // bindings, dynamic ARP inspection, IP source guard (l2guard.js): they only act when configured
     this.lldp = lldp ? new Lldp(this, lldp) : null;
@@ -500,7 +501,7 @@ function flowHash(text) {
 }
 
 export class IpNode extends Device {
-  constructor(net, name, kind, {nativeSubinterfaces = [], ifaces = {}, gw = null, routes = [], services = {}, ospf = null, rip = null, bgp = null, eigrp = null, ripng = null, ospf6 = null, acl = null, acl6 = null, nat = null, firewall = null, lldp = null, vrrp = null, hsrp = null, ifaces6 = null, routes6 = [], gw6 = null, ra = null, slaac = null, dhcp6 = null, linkLocal6 = null, dad = false, media = null, encapsulation = null, clockRate = null, bandwidth = null, ports = [], nameServer = null, cdp = null, tunnels = null, crypto = null, pppoeClient = null, dialers = null, pppoeServer = null, hostname = null, arpTimeout = null} = {}) {
+  constructor(net, name, kind, {nativeSubinterfaces = [], subifVlan = {}, ifaces = {}, gw = null, routes = [], services = {}, ospf = null, rip = null, bgp = null, eigrp = null, ripng = null, ospf6 = null, acl = null, acl6 = null, nat = null, firewall = null, lldp = null, vrrp = null, hsrp = null, ifaces6 = null, routes6 = [], gw6 = null, ra = null, slaac = null, dhcp6 = null, dhcp6Pools = {}, linkLocal6 = null, dad = false, media = null, encapsulation = null, clockRate = null, bandwidth = null, ports = [], nameServer = null, cdp = null, tunnels = null, crypto = null, pppoeClient = null, dialers = null, pppoeServer = null, hostname = null, arpTimeout = null} = {}) {
     super(net, name, kind);
     this.arpTimeout = arpTimeout || {};   // routers: {iface: seconds} (`arp timeout`), neigh.js
     this.nameServer = nameServer;      // the resolver (spec key nameServer; `ip name-server`): asked first, before a DNS server learned from DHCP
@@ -510,6 +511,7 @@ export class IpNode extends Device {
     // media {"s0/0": "serial"}, encapsulation {"s0/0": "ppp"}, clockRate {"s0/0": 64000}: serial interfaces (cable.js, teaching model)
     if (kind !== "router") tunnels = null;   // only routers have tunnel interfaces
     this.nativeSubinterfaces = nativeSubinterfaces;
+    this.subifVlan = subifVlan;
     for (const [n, cidr] of Object.entries(ifaces)) if (!dialers?.[n]) this.addAddr(n, cidr, tunnels?.[n] ? {tunnel: tunnelState(tunnels[n])} : media && media[n] === "serial" ? {serial: {encap: encapsulation?.[n] ?? "hdlc", clockRate: clockRate?.[n] ?? null, dce: false}} : {});
     for (const n of Object.keys(tunnels || {})) if (!this.ifaces[n]) this.addAddr(n, null, {tunnel: tunnelState(tunnels[n])});
     this.pppoe = kind === "router" && (dialers || pppoeServer) ? new Pppoe(this, {clients: pppoeClient || {}, dialers: dialers || {}, servers: pppoeServer || {}, hostname: hostname || name}) : null;   // PPPoE (pppoe.js)
@@ -536,7 +538,7 @@ export class IpNode extends Device {
     this.firewall = firewall ? new Firewall(this, firewall) : null;   // zones, connection tracking, intrusion detection (firewall.js)
     this.lldp = lldp ? new Lldp(this, lldp) : null;   // LLDP (lldp.js)
     this.cdp = cdp ? new Cdp(this, cdp) : null;       // CDP (cdp.js; routers only)
-    this.v6 = ifaces6 || linkLocal6 || slaac || dhcp6 ? new Ip6(this, {ifaces6: ifaces6 || {}, linkLocal6, routes6, gw6, ra, slaac, dhcp6, dad, acl6}) : null;   // IPv6 (ipv6.js)
+    this.v6 = ifaces6 || linkLocal6 || slaac || dhcp6 ? new Ip6(this, {ifaces6: ifaces6 || {}, linkLocal6, routes6, gw6, ra, slaac, dhcp6, dhcp6Pools, dad, acl6}) : null;   // IPv6 (ipv6.js)
     if (this.v6) for (const name of this.v6.ifaceNames()) if (!this.ifaces[name]) this.addAddr(name, null);
     this.vrrp = vrrp ? new Vrrp(this, vrrp) : null;   // VRRP (vrrp.js)
     this.hsrp = hsrp ? new Hsrp(this, hsrp) : null;   // HSRP (hsrp.js)
@@ -577,7 +579,7 @@ export class IpNode extends Device {
   addAddr(n, cidr, extra = {}) {
     const addr = cidr === null || cidr === "negotiated" ? {} : cidr === "dhcp" ? {dhcp: true} : (c => ({ip: c.ip, prefix: c.prefix, net: c.net, mask: c.mask}))(parseCidr(cidr));
     const m = !extra.svi && n.match(/^([^.]+)\.(\d+)$/);
-    if (m) { const parent = this.ifaces[m[1]] || this.addIface(m[1]); extra = {...extra, native: this.nativeSubinterfaces.includes(n), parent: m[1], vid: +m[2], mac: parent.mac}; }
+    if (m) { const parent = this.ifaces[m[1]] || this.addIface(m[1]); extra = {...extra, native: this.nativeSubinterfaces.includes(n), parent: m[1], vid: this.subifVlan[n] ?? +m[2], mac: parent.mac}; }
     else if (this.ifaces[n]) return Object.assign(this.ifaces[n], extra, addr);   // a parent created earlier for its subinterface
     return this.addIface(n, {...extra, ...addr});
   }
@@ -642,6 +644,21 @@ export class IpNode extends Device {
       const i = r.exit ? this.ifaces[r.exit] : r.out ? (o => o && o.ip && inSubnet(r.via, o.net, o.mask) ? o : null)(this.ifaces[r.out]) : Object.values(this.ifaces).find(i => i.ip && this.linkUp(i) && (inSubnet(r.via, i.net, i.mask) || i.ppp?.peer === r.via));
       if (i?.ip && this.linkUp(i)) out.push({route: r, iface: i});
     }
+    // A router's next hop that is on no connected network is looked up in the other routes (IOS "recursive static route").
+    if (this.kind === "router" || this.svis) {
+      const waiting = this.routes.filter(r => r.via && !r.exit && !r.out && !out.some(x => x.route === r));
+      for (let found = true; found && waiting.length;) {
+        found = false;
+        for (const r of [...waiting]) {
+          const via = ipToInt(r.via);
+          const by = out.filter(x => x.route.mask && ((via & x.route.mask) >>> 0) === x.route.net && !(x.route.net === r.net && x.route.mask === r.mask))
+            .sort((a, b) => b.route.prefix - a.route.prefix)[0];
+          if (!by) continue;
+          out.push({route: r, iface: by.iface, gw: by.gw ?? by.route.via ?? r.via});
+          waiting.splice(waiting.indexOf(r), 1); found = true;
+        }
+      }
+    }
     return out;
   }
   /** One installed route per prefix. Administrative distance breaks ties between route sources. */
@@ -656,8 +673,8 @@ export class IpNode extends Device {
         why: `connected ${cidr} on ${i.name}`});
       if (i.ppp?.peer) { const c = parseCidr(`${i.ppp.peer}/32`); add({cidr: `${i.ppp.peer}/32`, net: c.net, mask: c.mask, prefix: 32, iface: i.name, protocol: "connected", distance: 0, why: `the other end of ${i.name}`}); }
     }
-    for (const {route: r, iface: i} of this.activeStatic()) {
-      add({...r, iface: i.name, nextHop: r.via, protocol: "static", distance: r.distance ?? 1,
+    for (const {route: r, iface: i, gw} of this.activeStatic()) {
+      add({...r, iface: i.name, nextHop: gw ?? r.via, protocol: "static", distance: r.distance ?? 1,
         why: r.exit ? `route ${r.cidr} out ${r.exit}` : r.out ? `route ${r.cidr} via ${r.via} out ${r.out}` : `route ${r.cidr} via ${r.via}`});
     }
     if (!noBgp) for (const r of this.bgp?.fib() || []) {
@@ -820,10 +837,21 @@ export class IpNode extends Device {
   /** Access lists (acl.js): false after dropping the packet and answering the sender with ICMP administratively prohibited. */
   aclAllows(dir, ifname, p) {
     const v = this.acl.check(dir, ifname, p);
+    if (v.log) this.logAclMatch(v, p);
     if (v.permit) return true;
     this.log("acl-deny", `${describe({type: "ipv4", ip: p})}: ${v.list} ${dir} on ${ifname} ${v.rule === -1 ? "implicit deny" : `denied by rule ${v.seq}`}`);
     this.icmpError(p, ACL_REJECT.type, ACL_REJECT.code);
     return false;
+  }
+
+  /** A rule with `log` matched: one message for each new conversation, and again when it is still going five minutes later. */
+  logAclMatch(v, p) {
+    const port = p.tcp || p.udp, end = (ip, n) => `${ip}${n === undefined ? "" : "(" + n + ")"}`;
+    const what = `list ${v.list} ${v.permit ? "permitted" : "denied"} ${p.proto} ${end(p.src, port?.sport)} -> ${end(p.dst, port?.dport)}${p.proto === "icmp" ? ` (type ${p.icmp.type}, code ${p.icmp.code})` : ""}`;
+    const seen = this.aclLogged ||= new Map();
+    if (seen.has(what) && this.net.time - seen.get(what) < 300) return;
+    seen.set(what, this.net.time);
+    this.log("acl-log", what);
   }
 
   deliver(ifname, p, decrypted = false) {
@@ -1237,7 +1265,7 @@ export class Network {
     net.autoDhcp = autoDhcp;   // interfaces in DHCP mode start their client by themselves when the network starts and when carrier returns (dhcp.js)
     net.reserved = reservedMacs(spec);
     for (const n of spec.nodes) {
-      const opts = {pppoeClient: n.pppoeClient, dialers: n.dialers, pppoeServer: n.pppoeServer, hostname: n.hostname, nativeSubinterfaces:n.nativeSubinterfaces, bandwidth: n.bandwidth, arpTimeout: n.arpTimeout, ifaces: n.ifaces, ipRouting: isLayer2(n) ? false : n.ipRouting, channels: n.channels, gw: n.gw, routes: ownRoutes(n, n.routes), services: n.services || {}, ospf: n.ospf, rip: n.rip, bgp: n.bgp, eigrp: n.eigrp, ripng: n.ripng, ospf6: n.ospf6, acl: n.acl, acl6: n.acl6, nat: n.nat, firewall: n.firewall ?? (n.model === "FW" ? {} : null), vrrp: n.vrrp, hsrp: n.hsrp, ifaces6: n.ifaces6, linkLocal6: n.linkLocal6, routes6: ownRoutes(n, n.routes6), gw6: n.gw6, ra: n.ra, slaac: n.slaac, dhcp6: n.dhcp6, dad: n.dad, lldp: n.lldp && {...n.lldp, disabled:n.lldpPorts}, forwardLldp: n.forwardLldp, dot1x: n.dot1x && {...n.dot1x, names: {...n.vlanNames, ...Object.fromEntries(Object.entries(n.vlanDb || {}).flatMap(([id, v]) => v.name ? [[id, v.name]] : []))}}, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, vlanDb: n.vlanDb, defaultMode: defaultSwitchportMode(n), cdp: cdpOpts(n), agingTime: n.agingTime, portSecurity: n.portSecurity, errdisable: n.errdisable, stormControl: n.stormControl, dhcpSnooping: n.dhcpSnooping, tunnels: n.tunnels, crypto: n.crypto, media: n.media, encapsulation: n.encapsulation, clockRate: n.clockRate, bandwidth: n.bandwidth, nameServer: n.nameServer,
+      const opts = {pppoeClient: n.pppoeClient, dialers: n.dialers, pppoeServer: n.pppoeServer, hostname: n.hostname, nativeSubinterfaces:n.nativeSubinterfaces, subifVlan: n.subifVlan, bandwidth: n.bandwidth, arpTimeout: n.arpTimeout, ifaces: n.ifaces, ipRouting: isLayer2(n) ? false : n.ipRouting, channels: n.channels, gw: n.gw, routes: ownRoutes(n, n.routes), services: n.services || {}, ospf: n.ospf, rip: n.rip, bgp: n.bgp, eigrp: n.eigrp, ripng: n.ripng, ospf6: n.ospf6, acl: n.acl, acl6: n.acl6, nat: n.nat, firewall: n.firewall ?? (n.model === "FW" ? {} : null), vrrp: n.vrrp, hsrp: n.hsrp, ifaces6: n.ifaces6, linkLocal6: n.linkLocal6, routes6: ownRoutes(n, n.routes6), gw6: n.gw6, ra: n.ra, slaac: n.slaac, dhcp6: n.dhcp6, dhcp6Pools: n.dhcp6Pools, dad: n.dad, lldp: n.lldp && {...n.lldp, disabled:n.lldpPorts}, forwardLldp: n.forwardLldp, dot1x: n.dot1x && {...n.dot1x, names: {...n.vlanNames, ...Object.fromEntries(Object.entries(n.vlanDb || {}).flatMap(([id, v]) => v.name ? [[id, v.name]] : []))}}, monitor: n.monitor, blocked: n.blocked, stp: n.stp, vlans: n.vlans, vlanDb: n.vlanDb, defaultMode: defaultSwitchportMode(n), cdp: cdpOpts(n), agingTime: n.agingTime, portSecurity: n.portSecurity, errdisable: n.errdisable, stormControl: n.stormControl, dhcpSnooping: n.dhcpSnooping, tunnels: n.tunnels, crypto: n.crypto, media: n.media, encapsulation: n.encapsulation, clockRate: n.clockRate, bandwidth: n.bandwidth, nameServer: n.nameServer,
         ports: nodeModelPorts(n).map(x => ({name: x.name, media: mediaOf(n, x.name), bssBlock: n.model === "LAP" && x.media === "wireless"}))};
       // the addresses kept in the project (macs.js); a phone takes its own `mac` below
       net.building = n.macs && n.kind !== "hub" && n.model !== PHONE_MODEL ? Object.fromEntries(expandMacs(n.macs)) : null;

@@ -92,7 +92,9 @@ test("dynamic NAT with a pool: ip nat pool, ip nat inside source list ACL pool N
   assert.match(p.exec("show ip nat statistics").output, /2 addresses, 0 in use \(0%\), 1 miss/);
   const c = createSession(b, "R", {mode: "config"});
   assert.match(c.exec("no ip nat pool SMALL").output, /used by an `ip nat inside source` rule/);
-  assert.match(c.exec("no access-list LAN").output, /./); assert.match(c.exec("no ip access-list LAN").output, /still used by an `ip nat inside source/);
+  assert.match(c.exec("no access-list LAN").output, /./);   // not a numbered list
+  assert.equal(c.exec("no ip access-list LAN").output, "");   // the rule that names it waits for it
+  assert.match(p.exec("show ip nat statistics").output, /Waiting: .*LAN/);
   assert.equal(c.exec("no ip nat inside source list LAN pool SMALL").output, "");
   assert.equal(c.exec("no ip nat pool SMALL").output, "");
   assert.equal(b.spec().nodes.find(n => n.name === "R").nat.pools, undefined);

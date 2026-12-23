@@ -53,14 +53,14 @@ test("access lists take the isakmp port names", () => {
   assert.doesNotMatch(l.run("HQ", "configure terminal", "ip access-list extended OUTSIDE", "permit udp any any:isakmp", "permit udp any any:non500-isakmp", "exit",
     "access-list 120 permit udp any any eq isakmp", "access-list 120 permit udp any eq non500-isakmp any", "end"), /%/);
   const shown = l.run("HQ", "show access-lists");
-  assert.match(shown, /any:500\b/); assert.match(shown, /any:4500\b/); assert.match(shown, /eq 500\b/); assert.match(shown, /eq 4500\b/);
+  assert.match(shown, /permit udp any any eq 500\b/); assert.match(shown, /permit udp any any eq 4500\b/); assert.match(shown, /permit udp any eq 4500 any\b/);
 });
 
 test("show access-lists says which crypto map or NAT rule uses a list", () => {
   const l = lab();
   const shown = l.run("HQ", "show access-lists");
-  assert.match(shown, /^Access list 110 \(used by crypto map VPN 10\)$/m);
-  assert.match(shown, /^Access list \S+ \(used by NAT\)$/m);
+  assert.match(shown, /^Extended access list 110 \(used by crypto map VPN 10\)$/m);
+  assert.match(shown, /^Extended access list \S+ \(used by NAT\)$/m);
 });
 
 test("a crypto map and NAT are accepted on a port that has no address yet", () => {

@@ -53,6 +53,8 @@ test("the spec check catches bad pools and dynamic rules", () => {
   assert.match(msgs(setNat(lab(), n => { n.pools.X = {start: "203.0.113.20", end: "203.0.113.10", prefix: 24}; })), /start is above end/);
   assert.match(msgs(setNat(lab(), n => { n.pools.X = {start: "203.0.113.20", end: "203.0.114.30", prefix: 24}; })), /not in one/);
   assert.match(msgs(setNat(lab(), n => { n.pools.X = {start: "203.0.113.1", end: "203.0.113.3", prefix: 24}; })), /contains the address of eth1/);
-  assert.match(msgs(setNat(lab(), n => { n.dynamic = [{acl: "NOPE", pool: "SMALL"}]; })), /configured access list/);
-  assert.match(msgs(setNat(lab(), n => { n.dynamic = [{acl: "LAN", pool: "NOPE"}]; })), /pool in nat.pools/);
+  // a rule may be typed before its list or pool: the spec is accepted, with a warning, and the rule selects nothing
+  const warned = s => { const v = validateSpec(s); assert.ok(v.ok, msgs(s)); return v.warnings.map(e => e.message).join("\n"); };
+  assert.match(warned(setNat(lab(), n => { n.dynamic = [{acl: "NOPE", pool: "SMALL"}]; })), /configured access list/);
+  assert.match(warned(setNat(lab(), n => { n.dynamic = [{acl: "LAN", pool: "NOPE"}]; })), /pool in nat.pools/);
 });

@@ -73,12 +73,14 @@ const NOT_NOTICED = [
   ["srwe-13-port-security", "switchport port-security violation shutdown", DEFAULT],
   ["", /^encapsulation dot1q /, "A subinterface's number is already its VLAN."],
   ["srwe-16-wlc-wlans", "wlan 2 security open", DEFAULT],
+  ["srwe-21-dhcpv6", "ipv6 unicast-routing", "Routers here always forward IPv6."],
+  ["srwe-21-dhcpv6", "no shutdown", DEFAULT],
   ["", /^service (ftp|mail)$/, ACCOUNT],
   ["", /^(tacacs service|radius server)$/, ACCOUNT],
 ];
 
 /** Lines that only say where the next lines go; without one the lines after it mean something else. */
-const PLACE = /^(interface |line |router |ipv6 router |vlan \d+$|exit$|end$|ip dhcp pool |ip access-list |radius server \S|tacacs server )/;
+const PLACE = /^(interface |line |router |ipv6 router |vlan \d+$|exit$|end$|ip dhcp pool |ipv6 dhcp pool |ip access-list |radius server \S|tacacs server )/;
 const metres = layout => layout && Object.fromEntries(Object.entries(layout).map(([n, p]) => [n, {x: p.x / 4, y: p.y / 4}]));
 const allDone = (def, answer) => {
   const backend = freshBackend(def);

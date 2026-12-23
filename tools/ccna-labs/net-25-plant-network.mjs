@@ -119,7 +119,7 @@ export default {
     {device: "HMI1", command: "show device", wait: 15, expect: [/PLC: 10\.25\.20\.10/, /Outputs: 0=/], says: "The panel reads the PLC's values."},
     {device: "OFFICE", command: "modbus read 10.25.20.10 coils 0 4", expect: /cannot be reached|no answer/i, says: "The office PC gets no values from the PLC."},
     noPing("OFFICE", "10.25.20.10", "The office cannot reach the PLC."),
-    {device: "R1", command: "show access-lists", expect: [/deny ip 10\.25\.10\.0\/24 10\.25\.20\.0\/24/, /permit ip any any/], says: "The list stops office traffic to the plant and lets the rest through."},
+    {device: "R1", command: "show access-lists", expect: [/deny ip 10\.25\.10\.0 0\.0\.0\.255 10\.25\.20\.0 0\.0\.0\.255/, /permit ip any any/], says: "The list stops office traffic to the plant and lets the rest through."},
   ],
   troubleshooting: [
     "If the panel still shows nothing after the address is right, check that the access list does not stop traffic inside the plant VLAN.",

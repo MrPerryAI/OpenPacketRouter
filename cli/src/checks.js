@@ -11,6 +11,7 @@ import {spec as specMod, models, dhcp as dhcpMod, addr6, cable as cableMod, thin
 const {DEVICES} = things;
 import {engineBackend, stateOf, convergeTime} from "./backends/engine.js";
 import {runningConfig} from "./render.js";
+import {iosRuleText, listRule} from "./classic.js";
 
 export const MAX_CHECKS = 50;
 const MAX_TEXT = 200, MAX_HINT = 500, MAX_VALUE = 200;
@@ -471,16 +472,28 @@ const TESTS = {
     return [n.flash, n.services?.tftp?.files, n.services?.ftp?.files].some(files => own(files || {}, name)) ? "" : `${k.device} has no file called ${name}.`;
   },
   config(c, k) {
+    const iosForm = line => {
+      const m = /^((?:access-list \d+ |\d+ )?)(permit|deny) (.+)$/.exec(line);
+      if (!m) return line;
+      const [, head, action, match] = m, number = /^access-list (\d+)/.exec(head)?.[1];
+      try {
+        const standard = number ? +number < 100 : !/^(ip|icmp|tcp|udp|gre|esp) /.test(match);
+        return (head + iosRuleText(listRule(action, match, standard), standard)).toLowerCase();
+      } catch { return line; }
+    };
     const b = c.backend, ports = b.ports(k.device), kind = b.kind(k.device);
     // Spacing, capital letters, "int" for "interface" and the way an IPv6 address is written do not matter.
     const squash = s => String(s).trim().replace(/\s+/g, " ").toLowerCase().split(" ")
-      .map((word, i) => i === 0 && word.length >= 3 && "interface".startsWith(word) ? "interface" : word.includes(":") ? canonAddress(word) : word).join(" ");
+      .map((word, i) => i === 0 && word.length >= 3 && "interface".startsWith(word) ? "interface" : word.includes(":") ? canonAddress(word) : word).join(" ")
+      .replace(/^interface (?:po|port-channel) ?(?=\d+$)/, "interface port-channel");
     const lines = runningConfig(b.getConfig(k.device), {kind, ports}).split("\n").map(line => ({line, text: squash(line)}));
     let want = squash(k.line);
     // A layer 2 switch prints its gateway as `ip default-gateway`; every other device but a router prints it as a default route.
     if (models.isLayer2(nodeOf(c.spec, k.device))) want = want.replace(/^ip route 0\.0\.0\.0 0\.0\.0\.0(?= |$)/, "ip default-gateway");
     else if (kind !== "router") want = want.replace(/^ip default-gateway(?= |$)/, "ip route 0.0.0.0 0.0.0.0");
-    const has = block => block.some(l => l.text === want || !k.exact && l.text.startsWith(want + " "));
+    // An access-list line may be written in any form the command line takes (port names, a prefix in place of a wildcard).
+    const wants = [want, iosForm(want)];
+    const has = block => block.some(l => wants.some(w => l.text === w || !k.exact && l.text.startsWith(w + " ")));
     const where = under => blank(under) ? "" : ` under ${under}`;
     const verdict = (block, under) => has(block) === !k.absent ? ""
       : k.absent ? `The setting is still in ${k.device}'s configuration${where(under)}.` : `The setting is not in ${k.device}'s configuration${where(under)}.`;
@@ -488,14 +501,15 @@ const TESTS = {
     const heading = squash(k.under), names = /^interface (.+)$/.exec(heading);
     // "interface fa0/1, fa0/2" means each of those interfaces.
     const headings = !names ? [{text: heading}] : names[1].split(",").map(x => x.replace(/^\s*interface /, "").replace(/ /g, ""))
-      .filter(Boolean).map(x => ({written: x, text: `interface ${(resolvePort(c.spec, k.device, x) || x).toLowerCase()}`}));
+      .filter(Boolean).map(x => ({written: x, text: squash(`interface ${(resolvePort(c.spec, k.device, x) || x).toLowerCase()}`)}));
     for (const {text: one, written} of headings) {
+      const list = /^ip access-list (?:(?:standard|extended) )?(\S+)$/.exec(one);
       // A heading can appear more than once (router settings are printed in two places), so every block under it counts.
       let inside = false, found = false;
       const block = lines.filter(l => {
         if (/^\s/.test(l.line)) return inside;
         // Remote lines 0 to 4 are among lines 0 to 15.
-        inside = l.text === one || l.text.replace(/ /g, "") === one.replace(/ /g, "") || one === "line vty 0 4" && l.text === "line vty 0 15" || one === "router ospf" && /^router ospf \d+$/.test(l.text);
+        inside = l.text === one || !!list && [`ip access-list standard ${list[1]}`, `ip access-list extended ${list[1]}`].includes(l.text) || l.text.replace(/ /g, "") === one.replace(/ /g, "") || one === "line vty 0 4" && l.text === "line vty 0 15" || one === "router ospf" && /^router ospf \d+$/.test(l.text);
         found ||= inside;
         return false;
       });

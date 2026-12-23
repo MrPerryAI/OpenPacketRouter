@@ -85,6 +85,8 @@ export const MANAGEMENT_HANDLERS = {
   "management.credential": (ctx, values, param) => {
     const [where, kind, encoded] = param.split(":");
     const raw = values.at(-1);
+    const shortest = ctx.model["openpacketrouter:management"]?.passwordMinLength;
+    need(encoded || !shortest || raw.length >= shortest, `That password is too short: this device needs at least ${shortest} characters`);
     const value = kind === "secret" ? (encoded ? raw : credentialDigest(raw)) : (encoded ? revealPassword(raw) : raw);
     if (where === "line") { lineSettings(ctx).password = value; return; }
     const m = ensure(ctx.model);
@@ -109,7 +111,8 @@ export const MANAGEMENT_HANDLERS = {
     lineSettings(ctx).accessClass = list;
   },
   "management.clock": ({model}, [time, day, month, year]) => {
-    const m = months.findIndex(value => [value.toLowerCase(), value.slice(0, 3).toLowerCase()].includes(month.toLowerCase()));
+    const typed = month.toLowerCase().replace(/^sept$/, "sep");
+    const m = months.findIndex(value => [value.toLowerCase(), value.slice(0, 3).toLowerCase()].includes(typed));
     if (m < 0) throw new Error("Use an English month name or its three-letter abbreviation.");
     const stamp = `${year}-${String(m + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}T${time}Z`;
     const date = new Date(stamp);
@@ -163,6 +166,9 @@ export function managementLines(model) {
   out.push(...loggingLines(m.logging));
   out.push(...monitoringLines(m));
   for (const h of m.ntp?.servers || []) out.push(`ntp server ${h}`);
+  if (m.ntpUpdateCalendar) out.push("ntp update-calendar");
+  if (m.passwordMinLength !== undefined) out.push(`security passwords min-length ${m.passwordMinLength}`);
+  if (m.loginBlock) out.push(`login block-for ${m.loginBlock.seconds} attempts ${m.loginBlock.attempts} within ${m.loginBlock.within}`);
   if (m.passwordEncryption) out.push("service password-encryption");
   if (m.enable?.secret) out.push(`enable secret digest ${m.enable.secret}`);
   if (m.enable?.password) out.push(`enable password ${password(m.enable.password)}`);
@@ -229,6 +235,17 @@ export const MANAGEMENT_SHOWS = {
     const t = session.terminal();
     return {json: t, text: [`Length: ${t.length === 0 ? "0 lines (paging off)" : t.length + " lines"}, width: ${t.width} columns`,
       `History size: ${t.historySize} commands`, "Applies to this session only."].join("\n")};
+  },
+  "show.clock-detail": ({backend, device, model}) => {
+    const time = backend.clock(device, management(model).clock), source = management(model).ntp?.servers?.length ? "Time source: NTP" : "Time source: the device's own clock (clock set)";
+    return {json: {time, source}, text: `${time}\n${source}`};
+  },
+  "show.login": ({model, backend, device}) => {
+    const m = management(model), rule = m.loginBlock, live = backend.loginState?.(device) || {};
+    const lines = [rule ? `Remote sign-in closes for ${rule.seconds} s after ${rule.attempts} failures within ${rule.within} s` : "No limit on failed sign-ins (login block-for sets one)",
+      `Shortest password accepted: ${m.passwordMinLength ?? "any"}`,
+      ...(rule ? [live.blockedFor > 0 ? `Remote sign-in is closed for another ${Math.ceil(live.blockedFor)} s` : `Recent failed sign-ins: ${live.failures || 0}`] : [])];
+    return {json: {...(rule ? {blockFor: rule} : {}), passwordMinLength: m.passwordMinLength ?? null, ...live}, text: lines.join("\n")};
   },
   "show.clock": ({backend, device, model}) => {
     const time = backend.clock(device, management(model).clock);

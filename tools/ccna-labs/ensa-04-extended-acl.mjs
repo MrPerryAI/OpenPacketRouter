@@ -36,7 +36,7 @@ export default {
   },
   tasks: [
     {title: "Address the devices and start the services", text: "Use the addressing plan and bring up both routed ports. On WEB, enable TCP echo on port 7 and HTTP on port 80. Serve the text `Reading room` at path `/`. Write the space as %20 in the page command."},
-    {title: "Filter client requests", text: "On R1, create CLIENT-IN. Permit TCP from the client subnet to WEB port 80, TCP from ADMIN to WEB port 7, ICMP from ADMIN to WEB, and TCP from the client subnet to the router’s own port 22. Apply it inbound on Gi0/0 and let the implicit deny cover other traffic.", hint: "Write a destination port as part of the endpoint, for example `10.14.2.10:80`."},
+    {title: "Filter client requests", text: "On R1, create CLIENT-IN. Permit TCP from the client subnet to WEB port 80, TCP from ADMIN to WEB port 7, ICMP from ADMIN to WEB, and TCP from the client subnet to the router’s own port 22. Apply it inbound on Gi0/0 and let the implicit deny cover other traffic.", hint: "Name the port after the destination, for example `permit tcp 10.14.1.0 0.0.0.255 host 10.14.2.10 eq 80`."},
     {title: "Filter server replies", text: "Create CLIENT-OUT and apply it outbound on Gi0/0. Permit TCP from WEB to the client subnet only when the ACK or RST flag is set, permit ICMP from WEB to ADMIN, and permit established TCP from the router’s port 22 to the client subnet.", hint: "Add `established` after the TCP endpoints."},
     {title: "Restrict remote logins", text: "On R1, create the local user `operator` with password `ops14lab`, set the domain to `lab.example`, generate an RSA identity and select SSH version 2. Set vty lines 0 through 15 to use local login and SSH. Apply a numbered standard ACL 14 with `access-class` to allow only ADMIN to open a session. Try `ssh -l operator 10.14.1.1` from both PCs and sign in from ADMIN."},
     {title: "Test the ports in Studio", text: "Use Add PDU to send HTTP GET requests for `/` from both PCs to WEB on port 80. Both should succeed. Send a TCP connection to WEB port 7 from each PC and confirm that only ADMIN gets an echo."},
@@ -111,7 +111,7 @@ export default {
   checks: [
     ping("ADMIN", "10.14.2.10", "ADMIN can ping WEB."),
     noPing("READER", "10.14.2.10", "READER cannot ping WEB."),
-    {device: "R1", command: "show access-lists", expect: [/CLIENT-IN \(applied in on GigabitEthernet0\/0\)/, /10\.14\.2\.10:80/, /10\.14\.2\.10:7/, /CLIENT-OUT \(applied out on GigabitEthernet0\/0\)/, /established/], says: "The client port has both directional filters, including the web and echo port rules and the TCP return rule."},
+    {device: "R1", command: "show access-lists", expect: [/CLIENT-IN \(applied in on GigabitEthernet0\/0\)/, /host 10\.14\.2\.10 eq 80/, /host 10\.14\.2\.10 eq 7/, /CLIENT-OUT \(applied out on GigabitEthernet0\/0\)/, /established/], says: "The client port has both directional filters, including the web and echo port rules and the TCP return rule."},
     {device: "WEB", command: "show running-config", expect: [/service tcp-http 80/, /service tcp-echo 7/, /http page \/ Reading%20room/], says: "WEB has both services configured."},
     {device: "READER", command: "ssh -l operator 10.14.1.1", expect: /SSH connection failed: refused/, says: "The router refuses the reader's SSH connection."},
     {device: "R1", command: "show running-config", expect: [/line vty 0 15/, /access-class 14 in/], says: "The vty configuration applies list 14 to incoming sessions."},

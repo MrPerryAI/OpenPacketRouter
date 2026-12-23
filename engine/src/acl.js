@@ -21,7 +21,7 @@
 //
 // Rule fields: action ("permit" | "deny"), proto ("ip" = any, default; "icmp" | "tcp" | "udp" | "gre" (47) | "esp" (50)), src and dst
 // ("any", an address, or a prefix like 10.0.0.0/24; default any), sport and dport (a port number or "lo-hi";
-// tcp and udp only), icmpType (a number; icmp only), established (true: tcp segments with ACK or RST set),
+// tcp and udp only), icmpType and icmpCode (numbers; icmp only), log (true: say so in the log when a packet matches), established (true: tcp segments with ACK or RST set),
 // seq (the entry's sequence number, 1 to 2147483647, strictly increasing down the list; an entry without one takes the
 // previous number plus 10, so an unnumbered list is 10, 20, 30, ...). Every explicit rule counts the packets it matched.
 import {ipToInt, parseCidr, inSubnet} from "./addr.js";
@@ -75,7 +75,7 @@ export class Acl {
       this.seqs[name] = effectiveSeqs(rules) || rules.map((r, i) => (i + 1) * SEQ_STEP);
       this.lists[name] = rules.map(r => r.remark !== undefined ? null : ({
         permit: r.action === "permit", proto: r.proto || "ip", src: address(r.src), dst: address(r.dst),
-        sport: parsePort(r.sport), dport: parsePort(r.dport), icmpType: r.icmpType, established: !!r.established, hits: 0,
+        sport: parsePort(r.sport), dport: parsePort(r.dport), icmpType: r.icmpType, icmpCode: r.icmpCode, established: !!r.established, log: !!r.log, hits: 0,
       }));
     }
     this.bind = cfg.bind || {};
@@ -115,7 +115,7 @@ export class Acl {
     if (rule.proto === "tcp" && (!inRange(rule.sport, p.tcp.sport) || !inRange(rule.dport, p.tcp.dport))) return false;
     if (rule.proto === "tcp" && rule.established && !/[AR]/.test(p.tcp.flags)) return false;
     if (rule.proto === "udp" && (!inRange(rule.sport, p.udp.sport) || !inRange(rule.dport, p.udp.dport))) return false;
-    if ((rule.proto === "icmp" || rule.proto === "icmp6") && rule.icmpType !== undefined && p.icmp.type !== rule.icmpType) return false;
+    if ((rule.proto === "icmp" || rule.proto === "icmp6") && rule.icmpType !== undefined && (p.icmp.type !== rule.icmpType || (rule.icmpCode !== undefined && p.icmp.code !== rule.icmpCode))) return false;
     return true;
   }
 
@@ -130,7 +130,7 @@ export class Acl {
   /** Match a list without binding it to an interface (for NAT selection). */
   checkList(name, p) {
     const rules = this.lists[name] || [];
-    for (let i = 0; i < rules.length; i++) if (rules[i] && this.matches(rules[i], p)) { rules[i].hits++; return {permit: rules[i].permit, list: name, rule: i, seq: this.seqs[name][i]}; }
+    for (let i = 0; i < rules.length; i++) if (rules[i] && this.matches(rules[i], p)) { rules[i].hits++; return {permit: rules[i].permit, list: name, rule: i, seq: this.seqs[name][i], ...(rules[i].log ? {log: true} : {})}; }
     return {permit: false, list: name, rule: -1};
   }
 }

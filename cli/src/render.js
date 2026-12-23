@@ -5,7 +5,7 @@ import {TUNNEL, tunnelLines} from "./tunnel.js";
 import {wanLines} from "./wan.js";
 import {CRYPTO_MAP, cryptoLines} from "./ipsec.js";
 import {wirelessLines} from "./wireless.js";
-import {numberedRuleText} from "./classic.js";
+import {numberedRuleText, iosRuleText, isStandardList} from "./classic.js";
 import {acl as aclMod, models} from "./engine-modules.js";
 import * as M from "./model.js";
 import {formatVlanList, prefixToMask} from "./types.js";
@@ -56,8 +56,8 @@ export function configLines(model, {kind, ports}) {
   }
   if (M.services(model).dad) out.push("ipv6 dad", "!");
   if (sw && M.services(model).ipRouting !== undefined) out.push(M.services(model).ipRouting ? "ip routing" : "no ip routing", "!");
-  if (sw && M.services(model).dhcpSnooping) out.push("ip dhcp snooping", ...l2secGlobalLines(model), "!");
-  else if (sw && M.services(model).arpInspectionVlans?.length) out.push(...l2secGlobalLines(model), "!");
+  const snooping = sw ? [...(M.services(model).dhcpSnooping ? ["ip dhcp snooping"] : []), ...l2secGlobalLines(model)] : [];
+  if (snooping.length) out.push(...snooping, "!");
   if (sw && M.services(model).errdisable) {
     const e = M.services(model).errdisable;
     for (const c of e.recovery || []) out.push(`errdisable recovery cause ${c}`);
@@ -133,9 +133,9 @@ export function configLines(model, {kind, ports}) {
   for (const name of names) {
     const ifc = M.iface(model, name, false);
     const start = out.length;
-    out.push(`interface ${name}`);
+    out.push(`interface ${name.replace(/^Po(?=\d+$)/, "Port-channel")}`);
     if (ifc) {
-      if (kind !== "switch" && /^.+\.\d+$/.test(name)) out.push(` encapsulation dot1q ${name.split(".").pop()}${ifc.native ? " native" : ""}`);   // the VLAN is in the name here; the line is what a student trained on IOS looks for
+      if (kind !== "switch" && /^.+\.\d+$/.test(name)) out.push(` encapsulation dot1q ${ifc["openpacketrouter:vlan"] ?? name.split(".").pop()}${ifc.native ? " native" : ""}`);   // by default the VLAN is the number in the name; the line is what a student trained on IOS looks for
       if (ifc["openpacketrouter:routed"]) out.push(" no switchport");
       for (const a of M.addressesOf(ifc)) out.push(` ip address ${a.ip} ${prefixToMask(a.prefixLength)}`);   // address and mask, as students type it
       if (M.dhcpClientOf(ifc)) out.push(" ip address dhcp");
@@ -147,13 +147,15 @@ export function configLines(model, {kind, ports}) {
       if (M.autoconfig6(ifc)) out.push(" ipv6 address autoconfig");
       const ra = M.raOf(ifc);
       if (ra) {
-        out.push(` ipv6 nd prefix ${ra.prefix}`);
+        if (ra.prefix) out.push(` ipv6 nd prefix ${ra.prefix}`);
         for (const [key, word] of [["managed", "managed-config-flag"], ["other", "other-config-flag"], ["autonomous", "autonomous"]])
           if (ra[key] !== undefined) out.push(` ${ra[key] ? "" : "no "}ipv6 nd ${word}`);
         for (const [cmd, key] of [["interval", "interval"], ["router-lifetime", "routerLifetime"], ["valid-lifetime", "validLifetime"], ["preferred-lifetime", "preferredLifetime"]]) if (ra[key] !== undefined) out.push(` ipv6 nd ${cmd} ${ra[key]}`);
       }
       const dhcp6 = ifc["openpacketrouter:dhcp6"];
       if (dhcp6?.mode === "client") out.push(" ipv6 dhcp client");
+      if (dhcp6?.mode === "pool") out.push(` ipv6 dhcp server ${dhcp6.pool}`);
+      if (dhcp6?.mode === "relay") out.push(` ipv6 dhcp relay destination ${dhcp6.destination}${dhcp6.out ? ` ${dhcp6.out}` : ""}`);
       if (dhcp6?.mode === "information") out.push(` ipv6 dhcp server information dns-server ${dhcp6.dns}`);
       if (dhcp6?.mode === "address") out.push(` ipv6 dhcp server address ${dhcp6.start} ${dhcp6.end} dns-server ${dhcp6.dns}`);
       // media comes after the address (a serial port needs its address before the spec can name it), then its serial settings
@@ -269,7 +271,10 @@ export function configLines(model, {kind, ports}) {
     // which replays to the same list; a numbered list in that state uses the block form too.
     const seqs = aclMod.effectiveSeqs(rules) || [], plain = !rules.some(r => r.seq !== undefined) || seqs.every((n, i) => n === (i + 1) * 10);
     if (/^\d+$/.test(name) && plain) out.push(...(rules.length ? rules.map(r => `access-list ${name} ${numberedRuleText(name, r)}`) : [`access-list ${name}`]), "!");
-    else out.push(`ip access-list ${/^\d+$/.test(name) ? "extended " : ""}${name}`, ...rules.map((r, i) => ` ${plain ? "" : seqs[i] + " "}${r.remark !== undefined ? "remark " + r.remark : ruleText(r)}`), "!");
+    else {
+      const standard = isStandardList(acls, name);
+      out.push(`ip access-list ${standard ? "standard" : "extended"} ${name}`, ...rules.map((r, i) => ` ${plain ? "" : seqs[i] + " "}${r.remark !== undefined ? "remark " + r.remark : iosRuleText(r, standard)}`), "!");
+    }
   }
 
   for (const [name, rules] of Object.entries(M.services(model).acl6?.lists || {})) {
@@ -298,6 +303,13 @@ export function configLines(model, {kind, ports}) {
   for (const [low, high] of s.dhcpExcluded || []) out.push("ip dhcp excluded-address " + low + (low === high ? "" : " " + high));
   if (s.dhcpPing !== undefined) out.push("ip dhcp ping packets " + s.dhcpPing);
   if (s.dhcpRelayTrustAll) out.push("ip dhcp relay information trust-all");
+  for (const [name, p] of Object.entries(s.dhcp6Pools || {})) {
+    out.push(`ipv6 dhcp pool ${name}`);
+    if (p.prefix) out.push(` address prefix ${p.prefix}`);
+    if (p.dns) out.push(` dns-server ${p.dns}`);
+    if (p.domain) out.push(` domain-name ${p.domain}`);
+    out.push(" exit", "!");
+  }
   if (s["dhcp-server"]) for (const [name, p] of Object.entries(s["dhcp-server"].pools)) {
     out.push(`ip dhcp pool ${name}`);
     if (p.range) out.push(` range ${p.range[0]} ${p.range[1]}`);
@@ -306,6 +318,7 @@ export function configLines(model, {kind, ports}) {
     if (p["dns-server"]) out.push(` dns-server ${p["dns-server"]}`);
     if (p.lease !== undefined) out.push(` lease ${p.lease}`);
     if (p.option150) out.push(` option 150 ip ${p.option150}`);
+    if (p.domain) out.push(` domain-name ${p.domain}`);
     out.push("!");
   }
   out.push(...telephonyLines(model));

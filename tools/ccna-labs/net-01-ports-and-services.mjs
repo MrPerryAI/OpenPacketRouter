@@ -88,7 +88,7 @@ export default {
     {device: "OFFICE", command: "mail receive 10.50.2.10 bob@lab.test mail50", expect: ["Subject: Ports", "Open."], says: "POP3 is accepted on TCP 110."},
     {device: "OFFICE", command: "ftp 10.50.2.10 passive staff lab50 ls", expect: "unreachable", says: "The router drops the FTP request on TCP 21, though the FTP service is running."},
     noPing("OFFICE", "10.50.2.10", "ICMP is not in the list, so ping is dropped."),
-    {device: "R1", command: "show access-lists", expect: [/udp 10\.50\.1\.0\/24 10\.50\.2\.10:53 \([1-9]\d* match/, /udp 10\.50\.1\.0\/24 10\.50\.2\.10:123 \([1-9]\d* match/, /tcp 10\.50\.1\.0\/24 10\.50\.2\.10:25 \([1-9]\d* match/, /tcp 10\.50\.1\.0\/24 10\.50\.2\.10:110 \([1-9]\d* match/], says: "Each of the four rules has counted matches; FTP has no rule.", sample: false},
+    {device: "R1", command: "show access-lists", expect: [/udp 10\.50\.1\.0 0\.0\.0\.255 host 10\.50\.2\.10 eq 53 \([1-9]\d* match/, /udp 10\.50\.1\.0 0\.0\.0\.255 host 10\.50\.2\.10 eq 123 \([1-9]\d* match/, /tcp 10\.50\.1\.0 0\.0\.0\.255 host 10\.50\.2\.10 eq 25 \([1-9]\d* match/, /tcp 10\.50\.1\.0 0\.0\.0\.255 host 10\.50\.2\.10 eq 110 \([1-9]\d* match/], says: "Each of the four rules has counted matches; FTP has no rule.", sample: false},
   ],
   troubleshooting: [
     "If a service fails, ping is not a useful test here because the list drops it. Check the port in that service's rule and the address of SRV.",

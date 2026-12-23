@@ -53,5 +53,5 @@ test("DHCP snooping and ARP inspection trust on the port-channel let traffic cro
   assert.equal(run(A, "ip arp inspection trust"), "");
   net.run(net.time + 10);
   assert.equal(ping(b.network(), "H1", "10.0.0.2").ok, true);
-  assert.match(run(A, "do show running-config"), /interface Po1\n(?: .*\n)*? ip arp inspection trust/);
+  assert.match(run(A, "do show running-config"), /interface Port-channel1\n(?: .*\n)*? ip arp inspection trust/);
 });

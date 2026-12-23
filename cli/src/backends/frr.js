@@ -68,7 +68,7 @@ export function frrConfig(model, {ports = Object.keys(M.interfaces(model))} = {}
     if (def) out.push(" default-information originate" + (def === "always" ? " always" : ""));
     for (const e of ospfPerInterface ? [] : og["openpacketrouter:networks"]) {
       const x = typeof e === "object" ? e.network : e, area = typeof e === "object" ? e.area ?? 0 : 0;
-      if (x.includes("/")) { out.push(` network ${x} area ${area}`); continue; }       // an interface name: its own network
+      if (/^\d+\./.test(x)) { out.push(` network ${x} area ${area}`); continue; }       // a prefix: its own network
       const ifc = M.iface(model, x, false);
       for (const a of ifc ? M.addressesOf(ifc) : []) out.push(` network ${networkOf(a.ip, a.prefixLength)}/${a.prefixLength} area ${area}`);
     }

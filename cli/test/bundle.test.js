@@ -34,7 +34,7 @@ test("bundle aliases, inheritance and incompatible member", () => {
   // the VLAN settings and shutdown are pushed to the members; the description labels the port-channel interface only, as on real switches
   for (const re of [/native vlan 10/g,/allowed vlan 10,20/g,/^ shutdown/gm]) assert.equal(run.match(re)?.length,3,run);
   assert.equal(run.match(/description uplink/g)?.length,1,run);
-  assert.match(block(run,"Po1"),/description uplink/);
+  assert.match(block(run,"Port-channel1"),/description uplink/);
   const trunks = a("conf t","int po1","no shut","end","wait 60","show interfaces trunk");
   assert.match(trunks,/Po1.*trunking/);
   assert.doesNotMatch(trunks,/0\/2[34]/);
@@ -46,7 +46,7 @@ test("every spelling selects the port-channel, and it exists before it has membe
   const [a] = pair();
   for (const name of ["port-channel 1","port-channel1","po1","Po 1","Port-channel1"]) a("conf t","interface "+name,"end");
   a("conf t","int po1","switchport mode trunk","switchport trunk allowed vlan 10,20","end");
-  assert.match(a("show run"),/interface Po1\n switchport mode trunk\n switchport trunk allowed vlan 10,20/);
+  assert.match(a("show run"),/interface Port-channel1\n switchport mode trunk\n switchport trunk allowed vlan 10,20/);
   a("conf t","no interface port-channel 1","end");
   assert.doesNotMatch(a("show run"),/Po1/);
 });

@@ -88,6 +88,7 @@ export default {
   practice: [
     {type: "route", task: 3, text: "TICKET has a static route to the operations LAN", device: "TICKET", prefix: "10.32.20.0/24", protocol: "static", via: "10.32.0.2", hint: "Point it at the direct link."},
     {type: "route", task: 3, text: "TICKET has a default route through HUB", device: "TICKET", prefix: "0.0.0.0/0", via: "10.32.0.6", hint: "It matches anything with no better route."},
+    {type: "address", task: 1, text: "OPS has its address on the link to HUB", device: "OPS", port: "g0/1", address: "10.32.0.10/30", hint: "Use the address in the plan."},
     {type: "config", task: 3, text: "OPS keeps a backup route through HUB", device: "OPS", line: "ip route 10.32.10.0 255.255.255.0 10.32.0.9 20", hint: "A larger distance makes it wait until the first route is gone."},
     {type: "ping", task: 4, text: "DESK can reach HELP", from: "DESK", to: "10.32.20.10", hint: "Check the routes in both directions."},
     {type: "ping", task: 4, text: "DESK can reach the far side of HUB", from: "DESK", to: "10.32.0.9", hint: "HUB needs a route back to DESK's network."},

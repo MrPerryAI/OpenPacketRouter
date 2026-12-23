@@ -101,13 +101,13 @@ R1> show access-lists
 You should see: List 10 and HELP-CLIENTS are attached to the two server-facing ports.
 
 ```text
-Access list 10 (applied out on GigabitEthernet0/1)
+Standard access list 10 (applied out on GigabitEthernet0/1)
   10  deny host 10.13.1.20 (4 matches)
   20  permit 10.13.1.0 0.0.0.255 (4 matches)
   (implicit deny: anything else is dropped)
 
-Access list HELP-CLIENTS (applied out on GigabitEthernet0/2)
-  10  permit ip 10.13.1.0/24 any (8 matches)
+Extended access list HELP-CLIENTS (applied out on GigabitEthernet0/2)
+  10  permit ip 10.13.1.0 0.0.0.255 any (8 matches)
   (implicit deny: anything else is dropped)
 ```
 
