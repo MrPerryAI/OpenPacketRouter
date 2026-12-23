@@ -178,7 +178,7 @@ Where the simulator does not have the real bytes, the headers are real and the r
 - IKE and IKEv2 messages have their real header. An encrypted message is zeros after it. An unencrypted one holds any error notification, then a vendor ID payload that says the contents were not exported: the proposals and keys are not there. Cookies are the simulator's 4 bytes followed by zeros, and message IDs are filled in only for quick mode, child SA and IKEv2 authentication messages.
 - Voice is RTP (use Decode As in Wireshark) carrying G.711 silence.
 - The messages between a lightweight access point and its controller are shown as CAPWAP over DTLS with nothing readable inside.
-- An OSPF MD5 digest is the simulator's own: it will not verify against the bytes in the file.
+- An OSPF MD5 digest verifies against the bytes in the file with the key that the routers use.
 - TCP timestamps are zero.
 - A capture of every cable holds each packet once per cable it crossed, so Wireshark marks the copies as repeats; save one cable to avoid that.
 

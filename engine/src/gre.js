@@ -24,6 +24,9 @@ export const greHeader = gre => 4 + (gre.key !== undefined ? 4 : 0);
 /** The largest packet the tunnel carries unfragmented: what is left of 1500 bytes after the new IPv4 and GRE headers, or the configured value. */
 export const tunnelMtu = cfg => cfg.mtu ?? 1500 - 20 - greHeader(cfg);
 /** The IPv4 total length of a packet. */
+/** The priority mark a packet carries, for the header put in front of it: routers copy it, so that the mark still counts on the way. */
+const CONTROL = ["ospf", "eigrp", "vrrp", "hsrp"];   // sent with CS6 (pcap.js)
+export const priority = p => { const dscp = p.dscp ?? (CONTROL.includes(p.proto) ? 48 : undefined); return dscp === undefined ? {} : {dscp}; };
 export const ipLength = p => frameBytes({type: "ipv4", ip: p}) - 14;
 /** The packet a GRE or ESP packet carries (itself otherwise): what a front end follows hop by hop. ESP's is followed, never shown. */
 export const innerPacket = p => p?.proto === "gre" && p.gre.inner ? innerPacket(p.gre.inner) : p?.proto === "esp" ? innerPacket(p.esp.inner) : p;
@@ -142,7 +145,7 @@ export class Tunnels {
     const t = i.tunnel, dst = t.cfg.destination;
     if (this._path(i.name, dst) === "recursive") return this._set(i, this._check(i));
     this.node.log("gre", `${inner.src} → ${inner.dst} goes into ${i.name}: a GRE header and a new IPv4 header to ${dst}`);
-    const outer = {src: this.sourceAddress(t.cfg), dst, ttl: TTL, proto: "gre", gre: {protocol: GRE_IPV4, ...(t.cfg.key !== undefined ? {key: t.cfg.key} : {}), inner}};
+    const outer = {src: this.sourceAddress(t.cfg), dst, ttl: TTL, ...priority(inner), proto: "gre", gre: {protocol: GRE_IPV4, ...(t.cfg.key !== undefined ? {key: t.cfg.key} : {}), inner}};
     countSent(this.net, this.node, i.name, {type: "tunnel", ip: inner});
     if (t.cfg.protection) return this.node.ipsec.tunnel(i.name, t.cfg.protection, outer);
     this.node.sendIp(outer);

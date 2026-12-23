@@ -417,7 +417,7 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
     net.syncAdmin(cut, true);
   }
   const plan = settings.size ? Network.fromSpec(spec) : null;
-  const swapped = [], patched = [];
+  const swapped = [], patched = [], subs = [];   // subs: subinterfaces whose own shutdown changed
   // A device whose only changes are interface shutdowns and management settings keeps running: a shut interface goes down (or comes back) and its
   // neighbours see the carrier change (syncAdmin below), a new banner, password or logging setting just takes effect. Nothing restarts.
   for (const name of light) {
@@ -432,6 +432,7 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
       const patch = shutdownPatch(net, was, now);
       if (!patch) { changed.add(name); continue; }
       for (const x of patch.names) {
+        if (patch.iface(x)?.parent && patch.now.has(x) !== !!patch.iface(x).adminDown) subs.push([patch.device, x]);
         if (!patch.bundle(x)) { if (patch.iface(x)) patch.iface(x).adminDown = patch.now.has(x); }
         else if (patch.now.has(x)) patch.device.blocked.add(x);
         else patch.device.blocked.delete(x);
@@ -457,6 +458,8 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
   net.spec = spec;
   if (template) net.consoles = template.consoles;
   net.syncAdmin(cut, true);
+  // a subinterface has no cable to tell its protocols that it went down or came back
+  for (const [device, x] of subs) { const ip = device.l3 || device; if (net.started && net.nodes.get(device.name) === device) net._forDevice(device, () => ip.linkChange(x, ip.linkUp(ip.ifaces[x]))); }
   for (const name of patched) net.node(renames.get(name) ?? name).syncSvis?.();
   for (const name of patched) { const device = net.nodes.get(name) || net.aliases?.get(name); if (device?.tunnels) net._forDevice(device, () => device.tunnels.refresh()); }
   net.wireless.sync(spec);
@@ -499,7 +502,7 @@ export function swap(net, template, name, spec, {fresh = false} = {}) {
   const links = [...new Map(Object.values(old.ifaces).filter(i => i.link && !i.channel).map(i => [i.link.id, i])).values()];   // (a port-channel is not a cable)
 
   next.net = net; next.bootTime = old.bootTime;
-  for (const unit of [next.stp, next.guard, next.dtp, next.cdp, next.ospf, next.bgp, next.eigrp, next.rip, next.ripng, next.vrrp, next.hsrp, next.lldp, ...(next.channels?.values() || []), ...l3Units(next)]) if (unit) unit.net = net;
+  for (const unit of [next.stp, next.guard, next.dtp, next.cdp, next.ospf, next.bgp, next.eigrp, next.rip, next.ripng, next.ospf6, next.vrrp, next.hsrp, next.lldp, ...(next.channels?.values() || []), ...l3Units(next)]) if (unit) unit.net = net;
   for (const iface of Object.values(next.ifaces)) if (iface.mac && !iface.parent && !next.storedMac) iface.mac = (old.ifaces[iface.name]?.bssBlock === iface.bssBlock && (old.ifaces[iface.name]?.ownMac || old.ifaces[iface.name]?.mac)) || net._mac(iface.bssBlock);
   for (const iface of Object.values(next.ifaces)) if (iface.parent) iface.mac = next.ifaces[iface.parent].mac;
   for (const ch of next.channels?.values() || []) ch.adoptMac();

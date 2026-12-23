@@ -188,7 +188,8 @@ export class Bgp {
       if (p.cur && p.state !== "OpenSent") return;
       if (m.as !== p.remoteAs) { this._openOn(p, c); this._sendOn(p, c, {type: "notification", code: 2, sub: 2}); p.cur = c; p.conn = c.conn; return this._down(p, true); }
       const other = p.cands.find(o => o !== c);
-      if (other) {
+      if (other && !other.sent) this._kill(p, other, false);   // an attempt that never connected is no competitor
+      else if (other) {
         const winner = ipToInt(this.routerId()) > ipToInt(m.routerId) ? "out" : "in";
         if (c.role !== winner) { this._kill(p, c, true, true); return; }
         this._kill(p, other, true, true);
