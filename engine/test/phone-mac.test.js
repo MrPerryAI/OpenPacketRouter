@@ -4,6 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {Network, validateSpec, applySpec, pinPhoneMacs, newPhoneMac} from "../src/index.js";
+import {bootSpec, captureStartup, factoryNode} from "../src/management.js";
 
 const released = () => JSON.parse(fs.readFileSync(new URL("fixtures/phones-0.9.0-beta.json", import.meta.url), "utf8"));
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -83,4 +84,24 @@ test("a stored address is checked", () => {
   const next = node(base, "PH1").mac.replace(/..$/, x => (parseInt(x, 16) + 1).toString(16).padStart(2, "0"));
   assert.match(problem(s => { node(s, "PH2").mac = next; }), /already.*PH1/, "the PC port's address counts too");
   assert.match(problem(s => { node(s, "PC1").mac = "02:00:00:00:00:99"; }), /only.*IP phone/);
+});
+
+test("restarting a phone keeps its address: with its configuration erased, and from one saved before addresses were stored", () => {
+  const spec = pinPhoneMacs(released().project.spec), mac = node(spec, "PH1").mac;
+  const erased = {node: factoryNode(node(spec, "PH1"), spec.links)};
+  assert.equal(node(bootSpec(spec, "PH1", erased), "PH1").mac, mac);
+  const old = captureStartup(spec, "PH1");
+  delete old.node.mac;
+  assert.equal(node(bootSpec(spec, "PH1", old), "PH1").mac, mac);
+  const other = captureStartup(spec, "PH1");
+  other.node.mac = "02:50:00:00:00:10";
+  assert.equal(node(bootSpec(spec, "PH1", other), "PH1").mac, mac, "the address belongs to the phone, not to the saved configuration");
+});
+
+test("a phone without a stored address never takes one that another phone holds", () => {
+  const spec = {version: 1, nodes: [{name: "PH1", kind: "host", model: "IP-PHONE"}, {name: "PH2", kind: "host", model: "IP-PHONE", mac: "02:00:00:00:00:01"}], links: []};
+  agree(build(spec), spec);
+  const pinned = pinPhoneMacs(spec);
+  assert.equal(node(pinned, "PH2").mac, "02:00:00:00:00:01");
+  agree(build(pinned), pinned);
 });

@@ -109,9 +109,9 @@ const direction = [["shape", "loss"], ["shapeBack", "lossBack"]];
 // Teaching model for documented router and switch factory settings. Generic
 // switches in existing specs also represent Linux bridges, with STP opt-in.
 export function factoryNode(node, links) {
-  const {name, kind, about, model, media, flash, powerAdapter} = node;   // the power adapter is hardware, not a setting
+  const {name, kind, about, model, media, flash, powerAdapter, mac} = node;   // the power adapter and a phone's address are hardware, not settings
   const fresh = {name, kind, ...(about !== undefined ? {about} : {}), ...(model !== undefined ? {model} : {}),
-    ...(media !== undefined ? {media: clone(media)} : {}), ...(flash !== undefined ? {flash: clone(flash)} : {}), ...(powerAdapter !== undefined ? {powerAdapter} : {})};
+    ...(media !== undefined ? {media: clone(media)} : {}), ...(flash !== undefined ? {flash: clone(flash)} : {}), ...(powerAdapter !== undefined ? {powerAdapter} : {}), ...(mac !== undefined ? {mac} : {})};
   const fixed = nodeModelPorts(node).map(p => p.name);
   const ports = fixed.length ? fixed : [...new Set([
     ...links.flatMap(link => link.slice(0, 2).filter(ref => localEnd(ref, name)).map(ref => ref.slice(name.length + 1))),
@@ -164,6 +164,8 @@ export function bootSpec(spec, name, startup) {
   if (old.flash !== undefined) config.flash = old.flash;
   if (old.powerAdapter !== undefined) config.powerAdapter = old.powerAdapter;
   else delete config.powerAdapter;
+  if (old.mac !== undefined) config.mac = old.mac;
+  else delete config.mac;
   if (old.model !== undefined) config.model = old.model;
   if (old.media !== undefined) config.media = {...config.media, ...old.media};
   next.nodes[index] = {name, ...config, ...(Object.hasOwn(old, "startupConfig") ? {startupConfig: old.startupConfig} : {})};

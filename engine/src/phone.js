@@ -35,7 +35,7 @@ class PhoneCdp extends Cdp {
 export function phoneClass(IpNode) {
   return class Phone extends IpNode {
     constructor(net, name, opts = {}) {
-      net.buildingPhone = true;          // its own two addresses are counted even where a stored one is the same
+      net.buildingPhone = !!opts.mac;    // its own two addresses are counted even where a stored one is the same; a phone without one takes neither
       super(net, name, "host", {...opts, ifaces: {}, cdp: null});
       net.buildingPhone = false;
       const ports = (opts.ports || []).map(p => p.name);
