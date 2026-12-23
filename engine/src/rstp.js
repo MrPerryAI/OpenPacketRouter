@@ -34,7 +34,7 @@ export class Rstp {
     this.sw = sw; this.net = sw.net; this.rstp = true;
     this.priority = opts.priority ?? 0x8000; this.mac = opts.mac;
     this.hello = opts.hello ?? 2; this.maxAge = opts.maxAge ?? 20; this.forwardDelay = opts.forwardDelay ?? 15;
-    this.costOf = opts.cost || {}; this.prioOf = opts.portPriority || {}; this.edgeOf = opts.edge || {}; this.autoEdge = opts.autoEdge ?? true; this.bpduGuard = opts.bpduGuard || {}; this.rootGuard = opts.rootGuard || {};
+    this.costOf = opts.cost || {}; this.prioOf = opts.portPriority || {}; this.edgeOf = opts.edge || {}; this.autoEdge = opts.autoEdge ?? true; this.bpduGuard = opts.bpduGuard || {}; this.loopGuard = opts.loopGuard || {}; this.rootGuard = opts.rootGuard || {};
     this.started = false; this.ports = new Map(); this.running = false; this.again = false;
     this.tc = false; this.curFwd = this.forwardDelay;   // (`tc` stays false: classic STP shortens MAC ageing while a topology change is in force, RSTP flushes the ports instead)
     this.tcActive = false;
@@ -146,6 +146,7 @@ export class Rstp {
     // our own BPDU back: loop or reflection, unless it came over a shared cable (a hub) from a lower-numbered port, which makes this one a backup port
     if (!b.tcn && cmpId(b.bridge, this.bid) === 0 && !(sharedPort(this.sw, ifname) && b.port < p.id)) return;
     if (!b.tcn && b.age >= b.maxAge) return;                        // message age reached max age
+    if (!b.tcn && p.loopBlocked) { p.loopBlocked = false; p.reselect = true; p.selected = false; }
     p.bpdu = b; p.rcvdBpdu = true; this._run();
   }
   _prx(p) {
@@ -217,7 +218,7 @@ export class Rstp {
   _updtRcvdInfoWhile(p) { p.rcvdInfoWhile = p.portTimes.age + 1 <= p.portTimes.maxAge ? 3 * p.portTimes.hello : 0; }
   _pim(p) {
     if (!p.portEnabled && p.infoIs !== "disabled") {
-      p.pim = "DISABLED"; p.rcvdMsg = false; p.proposing = p.proposed = p.agree = p.agreed = false; p.rcvdInfoWhile = 0; p.infoIs = "disabled"; p.reselect = true; p.selected = false; return true;
+      p.loopBlocked = false; p.pim = "DISABLED"; p.rcvdMsg = false; p.proposing = p.proposed = p.agree = p.agreed = false; p.rcvdInfoWhile = 0; p.infoIs = "disabled"; p.reselect = true; p.selected = false; return true;
     }
     switch (p.pim) {
       case "DISABLED":
@@ -230,7 +231,9 @@ export class Rstp {
       case "UPDATE": case "SUPERIOR_DESIGNATED": case "REPEATED_DESIGNATED": case "INFERIOR_DESIGNATED": case "NOT_DESIGNATED": case "OTHER": p.pim = "CURRENT"; return true;
       case "CURRENT":
         if (p.rcvdMsg && !p.updtInfo) { p.pim = "RECEIVE"; p.rcvdInfo = this._rcvInfo(p); return true; }
-        if (p.infoIs === "received" && p.rcvdInfoWhile === 0 && !p.updtInfo && !p.rcvdMsg) { p.pim = "AGED"; p.infoIs = "aged"; p.reselect = true; p.selected = false; return true; }
+        if (p.infoIs === "received" && p.rcvdInfoWhile === 0 && !p.updtInfo && !p.rcvdMsg) {
+          if (this.loopGuard[p.name]) { p.loopBlocked = true; this.sw.flushPort(p.name); this.sw.log("stp","Loop guard blocked "+p.name); }
+          p.pim = "AGED"; p.infoIs = "aged"; p.reselect = true; p.selected = false; return true; }
         if (p.selected && p.updtInfo) return this._toUpdate(p);
         return false;
       case "RECEIVE": {
@@ -283,6 +286,7 @@ export class Rstp {
     }
     for (const p of this.ports.values()) {
       if (p.infoIs === "disabled") { p.selectedRole = "disabled"; continue; }
+      if (p.loopBlocked) { p.selectedRole = "alternate"; p.updtInfo = false; continue; }
       if (p.infoIs === "aged") { p.selectedRole = "designated"; p.updtInfo = true; continue; }
       if (p.infoIs === "mine") {
         p.selectedRole = "designated";
@@ -463,7 +467,7 @@ export class Rstp {
   describe() {
     const state = {blocking: "discarding"};
     return {mode: "rstp", bridgeId: idStr(this.bid), root: idStr(this.rootPri.root), isRoot: this.isRoot(), topologyChange: this.tcActive, rootCost: this.rootPri.cost, rootPort: this.rootPort,
-      ports: Object.fromEntries([...this.ports.values()].map(p => [p.name, {role: p.role, state: state[p.state] ?? p.state, no: p.no, id: p.id, cost: p.cost, edge: p.operEdge, pointToPoint: p.operP2P,
+      ports: Object.fromEntries([...this.ports.values()].map(p => [p.name, {role: p.loopBlocked ? "loop-inconsistent" : p.role, state: state[p.state] ?? p.state, no: p.no, id: p.id, cost: p.cost, edge: p.operEdge, pointToPoint: p.operP2P,
         designatedRoot: idStr(p.portPri.root), designatedCost: p.portPri.cost, designatedBridge: idStr(p.portPri.bridge), designatedPort: p.portPri.port}]))};
   }
 }

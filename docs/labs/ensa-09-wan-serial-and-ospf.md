@@ -82,9 +82,9 @@ DISPATCH> show ip ospf interface
 You should see: OSPF treats the serial interface as point-to-point.
 
 ```text
-Interface           State           Type            Cost  Priority  DR         BDR
-GigabitEthernet0/0  DR              broadcast       1     1         10.19.1.1  0.0.0.0
-Serial0/1/0         Point-To-Point  point-to-point  65    1         0.0.0.0    0.0.0.0
+Interface           State           Type            Cost  Priority  DR         BDR      Area     Authentication
+GigabitEthernet0/0  DR              broadcast       1     1         10.19.1.1  0.0.0.0  0.0.0.0  none
+Serial0/1/0         Point-To-Point  point-to-point  65    1         0.0.0.0    0.0.0.0  0.0.0.0  none
 ```
 
 ```console

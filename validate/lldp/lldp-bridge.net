@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "name": "Switch LLDP",
+  "about": "SW2 advertises on both ports and learns its two neighbors.",
+  "nodes": [
+    {
+      "name": "R1",
+      "kind": "router",
+      "ifaces": {
+        "eth0": "10.1.0.1/24"
+      },
+      "lldp": {
+        "txInterval": 5,
+        "holdMultiplier": 2
+      }
+    },
+    {
+      "name": "R2",
+      "kind": "router",
+      "ifaces": {
+        "eth0": "10.1.0.2/24"
+      },
+      "lldp": {
+        "txInterval": 5,
+        "holdMultiplier": 2
+      }
+    },
+    {
+      "name": "SW1",
+      "kind": "switch",
+      "forwardLldp": true
+    },
+    {
+      "name": "R4",
+      "kind": "router",
+      "ifaces": {
+        "eth0": "10.4.0.4/24"
+      },
+      "lldp": {
+        "txInterval": 5,
+        "holdMultiplier": 2
+      }
+    },
+    {
+      "name": "R5",
+      "kind": "router",
+      "ifaces": {
+        "eth0": "10.4.0.5/24"
+      },
+      "lldp": {
+        "txInterval": 5,
+        "holdMultiplier": 2
+      }
+    },
+    {
+      "name": "SW2",
+      "kind": "switch",
+      "lldp": {
+        "txInterval": 5,
+        "holdMultiplier": 2
+      }
+    }
+  ],
+  "links": [
+    [
+      "R1:eth0",
+      "SW1:p1",
+      1
+    ],
+    [
+      "R2:eth0",
+      "SW1:p2",
+      1
+    ],
+    [
+      "R4:eth0",
+      "SW2:p1",
+      1
+    ],
+    [
+      "R5:eth0",
+      "SW2:p2",
+      1
+    ]
+  ]
+}

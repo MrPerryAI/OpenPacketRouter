@@ -49,3 +49,18 @@ test("DHCP skips inclusive exclusions for both local and relayed pools", () => {
   assert.equal(first.result.ip, "10.0.0.102");
   assert.deepEqual(second.result, {ok: false, error: "no offer"});
 });
+
+test("DHCP skips an occupied address and records the conflict",()=>{
+ const s=structuredClone(spec);s.nodes[1].services.dhcp.range=["10.0.0.9","10.0.0.10"];
+ const [r]=runActions(s,[{do:"dhcp",src:"PC1"}],{trace:true});
+ assert.equal(r.result.ip,"10.0.0.10");
+ assert.ok(r.trace.some(t=>t.event==="dhcp" && /conflict/.test(t.detail)));
+});
+
+test("an address in another VLAN is not a local DHCP conflict",()=>{
+ const s=structuredClone(spec);
+ s.nodes[0].vlans={p1:{access:10},p2:{access:10},p4:{access:20}};
+ s.nodes[1].services.dhcp.range=["10.0.0.9","10.0.0.10"];
+ const [r]=runActions(s,[{do:"dhcp",src:"PC1"}]);
+ assert.equal(r.result.ip,"10.0.0.9");
+});

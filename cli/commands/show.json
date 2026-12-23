@@ -2,6 +2,7 @@
   "feature": "show",
   "about": "Show commands. Use | json or filter output with | include, | exclude, | begin and | section.",
   "commands": [
+    {"modes": ["user", "priv"], "kinds": ["router", "switch", "host", "server"], "syntax": "show ip dhcp conflict", "handler": "show.dhcp-conflict", "args": {}, "help": {"show": "Show status and settings", "ip": "IPv4 settings", "dhcp": "Address assignment", "conflict": "Addresses in use or declined by clients"}, "layer3": true},
     {"modes": ["priv"], "syntax": "show running-config", "handler": "show.running-config",
      "help": {"show": "Show status and settings", "running-config": "The configuration, as commands that rebuild it"}},
     {"modes": ["priv"], "syntax": "show running-config openconfig", "handler": "show.running-config-openconfig",

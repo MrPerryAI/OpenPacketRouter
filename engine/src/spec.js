@@ -42,8 +42,8 @@ export const RESULT_FORMAT = "openpacketrouter.result/1";
 const KINDS = ["switch", "router", "host", "server", "hub"];
 const NODE_KEYS = {
   common: ["name", "hostname", "kind", "about", "model", "startupConfig", "management", "shutdown", "descriptions"],   // shutdown: interfaces turned off by the administrator (an SVI, a port-channel, a router/host interface); descriptions: {iface: "text"}, notes only   // model: a hardware model with fixed ports (engine/src/models.js)
-  switch: ["flash", "services", "ipRouting", "acl", "acl6", "ifaces6", "linkLocal6", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe", "dot1x"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
-  router: ["flash", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "ra", "dhcp6", "dad", "routes", "gw", "services", "ospf", "ospfInterfaces", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "acl", "acl6", "nat", "firewall", "lldp", "cdp", "vrrp", "hsrp", "tunnels", "crypto"],      // tunnels: engine/src/gre.js; crypto: engine/src/ipsec.js; firewall: engine/src/firewall.js, ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
+  switch: ["lldp", "lldpPorts", "flash", "services", "ipRouting", "acl", "acl6", "ifaces6", "linkLocal6", "routes6", "gw6", "dad", "autoMdix", "media", "ethernet", "blocked", "stp", "vlans", "vlanNames", "vlanIds", "vlanDb", "cdp", "ifaces", "routes", "gw", "agingTime", "channels", "forwardLldp", "portSecurity", "errdisable", "stormControl", "monitor", "dhcpSnooping", "poe", "dot1x"],   // forwardLldp: true lets LLDP frames through (bridge group_fwd_mask 0x4000);   // vlanNames: {"10": "sales"} (labels only); stp/vlans: engine/src/stp.js; ifaces = SVIs (Layer 3 switch)
+  router: ["nativeSubinterfaces", "flash", "nameServer", "autoMdix", "media", "ethernet", "clockRate", "encapsulation", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "ra", "dhcp6", "dad", "routes", "gw", "services", "ospf", "ospfInterfaces", "rip", "bgp", "eigrp", "ripng", "ospf6", "bandwidth", "acl", "acl6", "nat", "firewall", "lldp", "cdp", "vrrp", "hsrp", "tunnels", "crypto"],      // tunnels: engine/src/gre.js; crypto: engine/src/ipsec.js; firewall: engine/src/firewall.js, ospf: engine/src/ospf.js, rip: engine/src/rip.js, acl: engine/src/acl.js, nat: engine/src/nat.js
 
   host: ["powerAdapter", "nameServer", "autoMdix", "media", "ethernet", "ifaces", "ifaces6", "linkLocal6", "routes6", "gw6", "slaac", "dhcp6", "dad", "routes", "gw", "services", "lldp"],         // lldp: engine/src/lldp.js
   hub: [],   // a hub or repeater takes no settings (engine/src/network.js Hub, duplex.js)
@@ -247,7 +247,11 @@ function checkIpv6(n, p, err) {
   }
 }
 
-const OSPF_IF_KEYS = {type: v => ["broadcast", "point-to-point"].includes(v), priority: v => Number.isInteger(v) && v >= 0 && v <= 255,
+const OSPF_IF_KEYS = {
+  authentication: v => ["null","simple","md5"].includes(v),
+  authenticationKey: v => typeof v === "string" && /^[!-~]{1,8}$/.test(v),
+  messageDigestKeys: v => isObj(v) && Object.entries(v).every(([id,k]) => /^[1-9]\d*$/.test(id) && +id <= 255 && typeof k === "string" && /^[!-~]{1,16}$/.test(k)),
+  type: v => ["broadcast", "point-to-point"].includes(v), priority: v => Number.isInteger(v) && v >= 0 && v <= 255,
   cost: v => Number.isInteger(v) && v >= 1 && v <= 65535, hello: v => Number.isInteger(v) && v >= 1, dead: v => Number.isInteger(v) && v >= 1, retransmit: v => Number.isInteger(v) && v >= 1};
 /** ospfInterfaces: `ip ospf` settings typed while the router runs no OSPF, or on an interface with no address yet. They are kept and nothing uses them. */
 function checkOspfWaiting(n, p, err) {
@@ -257,7 +261,7 @@ function checkOspfWaiting(n, p, err) {
 function checkOspf(n, p, err) {
   const o = n.ospf, names = Object.keys(isObj(n.ifaces) ? n.ifaces : {});
   if (!isObj(o)) return err(`${p}.ospf`, `node "${n.name}": ospf must be an object like {"networks": ["10.0.0.0/8"]}`);
-  for (const k of Object.keys(o)) if (!["routerId", "processId", "networks", "passive", "interfaces", "redistribute", "ranges", "defaultOriginate", "referenceBandwidth"].includes(k)) err(`${p}.ospf.${k}`, `node "${n.name}": unknown ospf key "${k}" (routerId, processId, networks, passive, interfaces, redistribute, ranges, defaultOriginate, referenceBandwidth)`);
+  for (const k of Object.keys(o)) if (!["routerId", "processId", "networks", "passive", "interfaces", "redistribute", "ranges", "defaultOriginate", "referenceBandwidth","maximumPaths","areas"].includes(k)) err(`${p}.ospf.${k}`, `node "${n.name}": unknown ospf key "${k}" (routerId, processId, networks, passive, interfaces, redistribute, ranges, defaultOriginate, referenceBandwidth)`);
   if (o.processId !== undefined && !(Number.isInteger(o.processId) && o.processId >= 1 && o.processId <= 65535)) err(`${p}.ospf.processId`, `node "${n.name}": processId is a whole number from 1 to 65535 (a label: a router runs one OSPF process)`);
   if (o.ranges !== undefined) {
     if (!Array.isArray(o.ranges)) err(`${p}.ospf.ranges`, `node "${n.name}": ospf.ranges is a list like [{"area": 1, "network": "10.1.0.0/16"}]`);
@@ -283,6 +287,13 @@ function checkOspf(n, p, err) {
   }
   if (o.defaultOriginate !== undefined && !["conditional", "always"].includes(o.defaultOriginate))
     err(p + ".ospf.defaultOriginate", 'OSPF defaultOriginate is "conditional" or "always"');
+  if (o.maximumPaths !== undefined && !(Number.isInteger(o.maximumPaths) && o.maximumPaths >= 1 && o.maximumPaths <= 32)) err(p+".ospf.maximumPaths","Choose 1 to 32 paths");
+  if (o.areas !== undefined && (!isObj(o.areas) || Object.entries(o.areas).some(([a,c]) =>
+    !(/^[0-9]+$/.test(a) && +a <= 4294967295 || /^\d+(\.\d+){3}$/.test(a) && a.split(".").every(v => +v <= 255)) ||
+    !isObj(c) || Object.keys(c).some(k => !["type","noSummary","authentication"].includes(k)) ||
+    c.type !== undefined && (c.type !== "stub" || !a.split(".").some(Number)) ||
+    c.noSummary !== undefined && (typeof c.noSummary !== "boolean" || c.type !== "stub") ||
+    c.authentication !== undefined && !["simple","md5"].includes(c.authentication)))) err(p+".ospf.areas","Check area number, stub type and authentication");
   if (o.referenceBandwidth !== undefined && !(Number.isInteger(o.referenceBandwidth) && o.referenceBandwidth >= 0 && o.referenceBandwidth <= 4294967))
     err(p + ".ospf.referenceBandwidth", "OSPF reference bandwidth must be 1 to 4294967 Mb/s (0 keeps a fixed cost of 10)");
   if (o.routerId !== undefined && !isIp(o.routerId)) err(`${p}.ospf.routerId`, `node "${n.name}": routerId "${o.routerId}" is not like 1.1.1.1`);
@@ -456,7 +467,10 @@ const NAT_STATIC_KEYS = ["proto", "inside", "outside", "insidePort", "outsidePor
 function checkNat(n, p, err) {
   const a = n.nat, names = Object.keys(isObj(n.ifaces) ? n.ifaces : {});
   if (!isObj(a)) return err(`${p}.nat`, `node "${n.name}": nat must be an object like {"inside": ["eth0"], "outside": ["eth1"], "overload": true}`);
-  for (const k of Object.keys(a)) if (!["inside", "outside", "overload", "static", "pools", "dynamic"].includes(k)) err(`${p}.nat.${k}`, `node "${n.name}": unknown nat key "${k}" (inside, outside, overload, static, pools, dynamic)`);
+  if (a.timeouts !== undefined && (!isObj(a.timeouts) || Object.entries(a.timeouts).some(([k,v]) =>
+    !["timeout","icmp","udp","tcp","dns","syn","finrst"].includes(k) || !Number.isInteger(v) || v < 1 || v > 2147483647)))
+    err(p+".nat.timeouts","Choose an idle timeout from 1 to 2147483647 seconds");
+  for (const k of Object.keys(a)) if (!["inside", "outside", "overload", "static", "pools", "dynamic", "timeouts"].includes(k)) err(`${p}.nat.${k}`, `node "${n.name}": unknown nat key "${k}" (inside, outside, overload, static, pools, dynamic)`);
   const ports = [...new Set([...names, ...nodeModelPorts(n).map(x => x.name)])];   // inside and outside may be set before the address
   for (const side of ["inside", "outside"]) {
     if (!Array.isArray(a[side]) || !a[side].every(x => ports.includes(x))) err(`${p}.nat.${side}`, `node "${n.name}": nat.${side} lists some of its interfaces (it may be empty) (${ports.join(", ")})`);
@@ -1066,7 +1080,7 @@ export function validateSpec(spec) {
           }
         }
       }
-      for (const k of ["bpduGuard", "rootGuard"]) if (isObj(n.stp) && n.stp[k] !== undefined) {   // stp.bpduGuard / stp.rootGuard: {"p1": true}; the bridge port flags guard and root_block (stp.js)
+      for (const k of ["bpduGuard", "rootGuard", "loopGuard"]) if (isObj(n.stp) && n.stp[k] !== undefined) {   // stp.bpduGuard / stp.rootGuard: {"p1": true}; the bridge port flags guard and root_block (stp.js)
         const q = `${p}.stp.${k}`;
         if (!isObj(n.stp[k]) || !Object.values(n.stp[k]).every(v => typeof v === "boolean")) err(q, `node "${n.name}": stp.${k} must be an object like {"p1": true}`);
         else {
@@ -1211,6 +1225,12 @@ export function validateSpec(spec) {
     if (n.rip !== undefined) checkRip(n, p, err);
     if (n.ripng !== undefined) checkRipng(n, p, err);
     if (n.ospf6 !== undefined) checkOspf6(n, p, err);
+    if (n.nativeSubinterfaces !== undefined) {
+      const a = n.nativeSubinterfaces;
+      if (!Array.isArray(a) || a.some(x => typeof x !== "string" || !/\.\d+$/.test(x) || !Object.hasOwn(n.ifaces || {},x)) || new Set(a.map(x => x.slice(0,x.lastIndexOf(".")))).size !== a.length)
+        err(p+".nativeSubinterfaces","Choose one native subinterface per physical interface");
+    }
+    if (n.lldpPorts !== undefined && (!isObj(n.lldpPorts) || Object.entries(n.lldpPorts).some(([port,v]) => !hasPort(port) || !Array.isArray(v) || v.some(d => !["transmit","receive"].includes(d))))) err(p+".lldpPorts","List disabled LLDP directions per port");
     if (n.lldp !== undefined) checkLldp(n, p, err);
     if (n.cdp !== undefined) checkCdp(n, p, err);
     if (n.vrrp !== undefined) checkVrrp(n, p, err);

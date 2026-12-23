@@ -21,3 +21,16 @@ test("lldp forward on a switch lets routers see each other; round-trips; linux g
   createSession(b, "SW", {mode: "config"}).exec("no lldp forward");
   assert.equal(b.spec().nodes.find(n => n.name === "SW").forwardLldp, undefined);
 });
+
+test("switch LLDP can listen on just one port", () => {
+  const b = engineBackend(spec()), s = createSession(b,"SW",{mode:"config"});
+  for (const c of ["lldp run","interface p2","no lldp receive","no lldp transmit","end"]) assert.equal(s.exec(c).output,"");
+  assert.deepEqual(s.exec("show lldp neighbors detail | json").json.map(x=>x.sysName),["R1"]);
+  assert.match(s.exec("show running-config").output,/no lldp transmit/);
+  const router = createSession(b,"R2",{mode:"priv"});
+  assert.deepEqual(router.exec("show lldp neighbors | json").json,[]);
+  assert.match(s.exec("configure terminal").output,/Configuring/);
+  for (const c of ["interface p2","lldp transmit","end"]) assert.equal(s.exec(c).output,"");
+  assert.equal(router.exec("show lldp neighbors | json").json[0].sysName,"SW");
+  assert.equal(s.exec("show lldp neighbors | json").json.length,1);
+});

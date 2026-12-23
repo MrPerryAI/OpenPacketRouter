@@ -127,5 +127,37 @@
    "10.0.0.1"
   ],
   "frames": "data"
+ },
+ {
+  "link": {
+   "end": "SW1:p3",
+   "up": false
+  }
+ },
+ {
+  "link": {
+   "end": "SW1:p4",
+   "up": false
+  }
+ },
+ {
+  "wait": 6
+ },
+ {
+  "flush": true
+ },
+ {
+  "ping": [
+   "A",
+   "10.0.0.2"
+  ],
+  "frames": "data"
+ },
+ {
+  "ping": [
+   "D",
+   "10.0.0.3"
+  ],
+  "frames": "data"
  }
 ]

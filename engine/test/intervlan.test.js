@@ -133,3 +133,10 @@ test("spec: the inter-VLAN validation networks give the expected results in the 
   const s = runActions(spec("svi"), spec("svi.actions")).map(e => e.result);
   assert.deepEqual(s.map(x => x.ok ?? x.reached), [true, true, true, true, true, true, true, true, false, false]);
 });
+
+test("native traffic crosses the router cable untagged, VLAN 20 retains its tag", () => {
+  const net = Network.fromSpec(spec("native")), tags = [];
+  net.taps.add((n,p,f) => { if (n.name === "R" && f.type === "ipv4") tags.push(f.vlan); });
+  assert.ok(ping(net,"A","10.0.20.12").ok);
+  assert.deepEqual(tags,[20,undefined]);
+});

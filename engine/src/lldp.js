@@ -1,4 +1,4 @@
-// LLDP (IEEE 802.1AB) on routers, hosts and servers, modeled on what lldpd sends and keeps (validate/lldp/ runs
+// LLDP (IEEE 802.1AB) on switches, routers, hosts and servers, modeled on what lldpd sends and keeps (validate/lldp/ runs
 // lldpd in Linux namespaces to check it).
 //
 //   - Every cabled interface with carrier sends an LLDPDU to the nearest-bridge address 01:80:c2:00:00:0e every
@@ -31,12 +31,12 @@ export class Lldp {
     this.holdMultiplier = cfg.holdMultiplier ?? LLDP_DEFAULTS.holdMultiplier;
     this.description = cfg.description ?? `${SYS_DESCR} ${node.kind}`;
     this.ports = new Map();            // ifname -> {timer, nbr: {..., expires, token}}
-    this.started = false;
+    this.disabled = cfg.disabled || {}; this.started = false;
   }
   log(ev, d) { this.node.log(ev, d); }
   _after(dt, fn) { const tok = {}; this.net._after(dt, () => { if (!this.retired && !tok.off) fn(); }, true); return tok; }
   _off(tok) { if (tok) tok.off = true; return null; }
-  _physical() { return Object.values(this.node.ifaces).filter(i => !i.parent && i.link); }
+  _physical() { return Object.values(this.node.ifaces).filter(i => !i.parent && i.link && !i.link.serial && !this.node.channels?.has(i.name)); }
   _up(i) { return !!(i && i.link && i.link.up); }
   chassisId() { return Object.values(this.node.ifaces).find(i => !i.parent && i.mac)?.mac ?? null; }
   ttl() { return Math.min(65535, this.txInterval * this.holdMultiplier); }
@@ -53,18 +53,23 @@ export class Lldp {
     if (up) this._arm(ifname, FIRST_GAP);
   }
   _arm(ifname, dt) {
+    if (this.disabled[ifname]?.includes("transmit")) return;
     const p = this.ports.get(ifname) || {timer: null, nbr: null}; this.ports.set(ifname, p);
     p.timer = this._off(p.timer);
     p.timer = this._after(dt, () => { this._send(ifname); this._arm(ifname, this.txInterval); });
   }
-  _send(ifname) {
+  shutdown() {
+    for (const i of this._physical()) if (!this.disabled[i.name]?.includes("transmit")) this._send(i.name,0);
+  }
+  _send(ifname, ttl = this.ttl()) {
     const i = this.node.ifaces[ifname]; if (!this._up(i)) return;
     this.node.send(ifname, {type: "lldp", src: i.mac, dst: LLDP_MAC, lldp: {
-      chassisId: this.chassisId(), portId: i.mac, portDescr: ifname, ttl: this.ttl(), sysName: this.node.name,
-      sysDescr: this.description, caps: this.node.kind === "router" ? ["router"] : ["station"]}});
+      chassisId: this.chassisId(), portId: i.mac, portDescr: ifname, ttl, sysName: this.node.name,
+      sysDescr: this.description, caps: this.node.kind === "router" ? ["router"] : this.node.kind === "switch" ? ["bridge"] : ["station"]}});
   }
 
   receive(ifname, f) {
+    if (this.disabled[ifname]?.includes("receive")) return;
     const l = f.lldp, p = this.ports.get(ifname) || {timer: null, nbr: null}; this.ports.set(ifname, p);
     if (!l || l.chassisId === this.chassisId()) return;   // our own frame looped back
     if (p.nbr) p.nbr.token && (p.nbr.token.off = true);

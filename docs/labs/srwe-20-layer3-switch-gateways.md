@@ -128,6 +128,8 @@ C  10.50.0.0/30 on GigabitEthernet1/0/24 (directly connected)
 C  10.50.10.0/24 on vlan10 (directly connected)
 C  10.50.20.0/24 on vlan20 (directly connected)
 O  10.50.0.4/30 via 10.50.0.1 (cost 2), out GigabitEthernet1/0/24
+O  10.50.0.4/30 via 10.50.10.3 (cost 2), out vlan10
+O  10.50.0.4/30 via 10.50.20.3 (cost 2), out vlan20
 O  10.50.99.0/24 via 10.50.0.1 (cost 2), out GigabitEthernet1/0/24
 ```
 

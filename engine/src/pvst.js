@@ -66,7 +66,7 @@ export class Pvst {
   constructor(sw, opts = {}) {
     this.sw = sw; this.net = sw.net; this.opts = opts; this.mac = opts.mac; this.mode = opts.mode; this.rapid = opts.mode === "rapid-pvst";
     this.perVlan = true; this.started = false; this.inst = new Map();
-    this.bpduGuard = opts.bpduGuard || {}; this.rootGuard = opts.rootGuard || {}; this.edgeOf = {...(opts.edge || {})};
+    this.bpduGuard = opts.bpduGuard || {}; this.loopGuard = opts.loopGuard || {}; this.rootGuard = opts.rootGuard || {}; this.edgeOf = {...(opts.edge || {})};
   }
   /** The VLANs that get an instance: every VLAN some port carries (a switch without VLAN configuration has only VLAN 1). */
   vlanIds() {
@@ -79,7 +79,7 @@ export class Pvst {
   _vopts(vid) {
     const o = this.opts, v = o.vlans?.[vid] || {};
     return {...o, priority: (v.priority ?? o.priority ?? 0x8000) + vid, cost: {...(o.cost || {}), ...(v.cost || {})}, portPriority: {...(o.portPriority || {}), ...(v.portPriority || {})}, mac: this.mac,
-      bpduGuard: {}, rootGuard: this.rootGuard, edge: this.edgeOf};   // (BPDU guard acts in receive() below, before any instance sees the frame)
+      bpduGuard: {}, loopGuard:this.loopGuard, rootGuard: this.rootGuard, edge: this.edgeOf};   // (BPDU guard acts in receive() below, before any instance sees the frame)
   }
   start() {
     if (this.started) return; this.started = true;

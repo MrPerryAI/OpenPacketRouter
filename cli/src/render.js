@@ -89,6 +89,11 @@ export function configLines(model, {kind, ports}) {
     out.push(`router ospf${og.global.config["openpacketrouter:process-id"] !== undefined ? " " + og.global.config["openpacketrouter:process-id"] : ""}`);
     if (og.global.config["router-id"]) out.push(` router-id ${og.global.config["router-id"]}`);
     const def = og.global.config["openpacketrouter:default-originate"];
+    if (og.global.config.maximumPaths) out.push(" maximum-paths "+og.global.config.maximumPaths);
+    for (const [a,c] of Object.entries(og.global.config.areas || {})) {
+      if (c.type === "stub") out.push(" area "+a+" stub"+(c.noSummary ? " no-summary" : ""));
+      if (c.authentication) out.push(" area "+a+" authentication"+(c.authentication === "md5" ? " message-digest" : ""));
+    }
     const ref = og.global.config["openpacketrouter:reference-bandwidth"];
     if (def) out.push(" default-information originate" + (def === "always" ? " always" : ""));
     if (ref !== undefined) out.push(" auto-cost reference-bandwidth " + ref);
@@ -104,6 +109,7 @@ export function configLines(model, {kind, ports}) {
 
   const nat = M.services(model).nat;
   if (nat) {
+    for (const [k,v] of Object.entries(nat.timeouts || {})) out.push(`ip nat translation ${k === "timeout" ? k : k+"-timeout"} ${v}`);
     for (const [pn, pl] of Object.entries(nat.pools || {})) out.push(`ip nat pool ${pn} ${pl.start} ${pl.end} netmask ${prefixToMask(pl.prefix)}`);
     if (nat.overload && !nat.overload.acl) out.push(`ip nat inside source overload${nat.overload.src ? " " + nat.overload.src : ""}`);
     for (const s of nat.static || []) out.push(`ip nat inside source static ${s.proto ? `${s.proto} ${s.inside} ${s.insidePort !== undefined ? `${s.insidePort} ` : ""}${s.outside}${s.outsidePort !== undefined ? ` ${s.outsidePort}` : ""}` : `${s.inside} ${s.outside}`}`);
@@ -123,7 +129,7 @@ export function configLines(model, {kind, ports}) {
     const start = out.length;
     out.push(`interface ${name}`);
     if (ifc) {
-      if (kind !== "switch" && /^.+\.\d+$/.test(name)) out.push(` encapsulation dot1q ${name.split(".").pop()}`);   // the VLAN is in the name here; the line is what a student trained on IOS looks for
+      if (kind !== "switch" && /^.+\.\d+$/.test(name)) out.push(` encapsulation dot1q ${name.split(".").pop()}${ifc.native ? " native" : ""}`);   // the VLAN is in the name here; the line is what a student trained on IOS looks for
       if (ifc["openpacketrouter:routed"]) out.push(" no switchport");
       for (const a of M.addressesOf(ifc)) out.push(` ip address ${a.ip} ${prefixToMask(a.prefixLength)}`);   // address and mask, as students type it
       if (M.dhcpClientOf(ifc)) out.push(" ip address dhcp");
@@ -173,6 +179,7 @@ export function configLines(model, {kind, ports}) {
         if (sv["openpacketrouter:nonegotiate"]) out.push(" switchport nonegotiate");
       }
       if (M.lagOf(ifc)) out.push(` channel-group ${M.lagOf(ifc).slice(2)} mode ${ifc["openpacketrouter:channel-mode"] ?? "active"}`);   // after the VLAN settings, so a matching port joins as itself
+      for (const d of ["transmit","receive"]) if (ifc["lldp-"+d]) out.push(" no lldp "+d);
       if (ifc["openpacketrouter:cdp-disabled"] && (kind === "router" || kind === "switch")) out.push(" no cdp enable");
       const ps = ifc["openpacketrouter:port-security"];
       if (ps) out.push(...portSecurityLines(ps));
@@ -188,6 +195,7 @@ export function configLines(model, {kind, ports}) {
       out.push(...pvstIfaceLines(model, name));
       if (sp && sp["openpacketrouter:bpdu-guard"]) out.push(" spanning-tree bpdu-guard");
       if (sp && sp["openpacketrouter:root-guard"]) out.push(" spanning-tree root-guard");
+      if (sp && sp["openpacketrouter:loop-guard"]) out.push(" spanning-tree guard loop");
       if (ifc["openpacketrouter:nat"]) out.push(` ip nat ${ifc["openpacketrouter:nat"]}`);
       if (ifc["openpacketrouter:zone"]) out.push(` zone ${ifc["openpacketrouter:zone"]}`);
       for (const d of ["in", "out"]) if (ifc["openpacketrouter:acl6"]?.[d]) out.push(` ipv6 traffic-filter ${ifc["openpacketrouter:acl6"][d]} ${d}`);
@@ -215,6 +223,9 @@ export function configLines(model, {kind, ports}) {
       if (oi) {
         const c = oi.config, t = oi.timers.config;
         if (c["network-type"]) out.push(` ip ospf network ${c["network-type"] === "POINT_TO_POINT_NETWORK" ? "point-to-point" : "broadcast"}`);
+        if (c.authentication) out.push(" ip ospf authentication"+({md5:" message-digest",simple:"",null:" null"})[c.authentication]);
+        if (c.authenticationKey) out.push(" ip ospf authentication-key "+c.authenticationKey);
+        for (const [id,key] of Object.entries(c.messageDigestKeys || {})) out.push(` ip ospf message-digest-key ${id} md5 ${key}`);
         if (c.metric !== undefined) out.push(` ip ospf cost ${c.metric}`);
         if (c.priority !== undefined) out.push(` ip ospf priority ${c.priority}`);
         if (t["hello-interval"] !== undefined) out.push(` ip ospf hello-interval ${t["hello-interval"]}`);

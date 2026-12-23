@@ -1,0 +1,1 @@
+[{"wait": 25}, {"snapshot": "converged: R2 and R4 are ABRs"}, {"ping": ["H1", "10.5.0.10"]}, {"ping": ["H3", "10.1.0.10"]}]

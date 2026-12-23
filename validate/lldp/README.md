@@ -28,5 +28,7 @@ What was measured with lldpd 1.0.16, and what the engine copies:
 - The settings are applied in the order TX hold, then TX interval: lldpd sends one frame when the interval changes
   and only then uses the new hold multiplier, so setting the hold first gets the right TTL into that frame.
 
-The specs end in `.net`, not `.json`, because `cli/test/roundtrip.test.js` reads every `*.json` spec and needs a CLI command for every key;
-LLDP gets its CLI commands in a later change.
+In `lldp-bridge`, SW2 runs LLDP on its bridge ports. SW2 learns R4 and R5,
+and each router learns SW2. SW1 still forwards LLDP between R1 and R2.
+The validator captures each bridge port once and compares the bridge capability
+and both port IDs along with the other TLVs.

@@ -52,7 +52,7 @@ const shutdownPatch = (net, before, now) => {
 // Protocol objects own timers and references to live interfaces, so leave those objects alone.
 const protocols = ["ospf", "ospf6", "rip", "ripng", "bgp", "eigrp", "lldp", "cdp", "hsrp", "vrrp"];
 const independent = new Set([
-  ...protocols, "services", "routes", "gw", "routes6", "gw6", "acl", "acl6", "nat", "firewall", "nameServer",
+  ...protocols, "lldpPorts", "services", "routes", "gw", "routes6", "gw6", "acl", "acl6", "nat", "firewall", "nameServer",
   "errdisable", "stormControl", "portSecurity", "dhcpSnooping", "blocked", "agingTime", "forwardLldp",
   "ipRouting", "vlans", "vlanDb", "vlanNames", "vlanIds", "stp", "poe", "powerAdapter", "monitor", "ospfInterfaces", "dot1x", "supplicant", "tunnels", "crypto",
 ]);
@@ -79,7 +79,7 @@ function patchSettings(device, plan, was, now) {
   if (device.tunnels && !same(tunnelSettings(was), tunnelSettings(now))) device.tunnels.reconfigure(plan.tunnels);   // first: the protocols below may run over them
   for (const key of protocols) {
     const routed = sw && (key === "ospf" || key === "rip" || key === "eigrp");
-    if (!changed(key) && !(routed && (changed("ipRouting") || changed("bandwidth")))) continue;
+    if (!(key === "lldp" && changed("lldpPorts")) && !changed(key) && !(routed && (changed("ipRouting") || changed("bandwidth")))) continue;
     // on a switch the routing protocols and backup gateways live on its Layer 3 side
     const own = sw && key !== "cdp" && key !== "lldp";
     const host = own ? device.l3 : device, next = own ? plan.l3 : plan;
@@ -446,7 +446,7 @@ export function applySpec(net, spec, {cut = new Set()} = {}) {
   const settle = [...light].some(name => {
     const i = before.nodes.findIndex(n => n.name === name);
     const a = before.nodes[i], b = spec.nodes[i];
-    return [...protocols, ...switchIndependent, "ipRouting", "tunnels", "forwardLldp", "blocked", "shutdown", "vlans", "poe", "powerAdapter", "monitor"].some(k => !same(a[k], b[k])) ||
+    return [...protocols, "lldpPorts", ...switchIndependent, "ipRouting", "tunnels", "forwardLldp", "blocked", "shutdown", "vlans", "poe", "powerAdapter", "monitor"].some(k => !same(a[k], b[k])) ||
       !same({...a.stp, edge:null}, {...b.stp, edge:null});
   });
   return {ok: true, swapped, patched, settle, ...(shape.shaped ? {shaped: true, added: shape.added, removed: shape.removed, linkMap: shape.linkMap} : {})};
@@ -556,7 +556,7 @@ function carry(old, next, oldConfig) {
     if (before.management?.clock === after.management?.clock) after.clockOffset = before.clockOffset;
     else setDeviceClock(after, after.management?.clock);
   }
-  for (const key of ["ntpLog", "syslogLog", "dhcpLeases"]) if (old[key]) next[key] = old[key];
+  for (const key of ["ntpLog", "syslogLog", "dhcpLeases", "dhcpConflicts"]) if (old[key]) next[key] = old[key];
   if (old.v6?.cache && next.v6?.cache) for (const [ip, e] of old.v6.cache) if (next.ifaces[e.iface]) next.v6.cache.set(ip, e);
   if (old.table && next.table) {   // a switch: the MAC table, for the ports it still has
     for (const [k, port] of old.table) if ((next.ifaces[port] || next.channels?.has(port)) && next.vlanActive(+k.split("|")[0])) { next.table.set(k, port); next.seen.set(k, old.seen.get(k)); }

@@ -31,7 +31,7 @@ ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT / "validate" / "l3"))
 import run_kernel_l3 as l3  # noqa: E402
 
-SPECS = ["ospf-p2p", "ospf-defaultcost", "ospf-timers", "ospf-lan", "ospf-priority", "ospf-mixed", "ospf-areas", "ospf-redist", "ospf-ranges", "ospf-svi"]
+SPECS = ["ospf-equal", "ospf-stub", "ospf-p2p", "ospf-defaultcost", "ospf-timers", "ospf-lan", "ospf-priority", "ospf-mixed", "ospf-areas", "ospf-redist", "ospf-ranges", "ospf-svi"]
 FRR = "/usr/lib/frr"
 DEFAULTS = {"type": "broadcast", "priority": 1, "cost": 10, "hello": 10, "retransmit": 5}
 PTYPES = {1: "hello", 2: "dd", 3: "lsr", 4: "lsu", 5: "ack"}
@@ -121,8 +121,18 @@ class OspfNet(l3.KernelNet):
             else:
                 bandwidth = n.get("ethernet", {}).get(ifn, {}).get("speed", 1000)
                 zebra += [f"interface {ifn}", f" bandwidth {bandwidth}", "!"]
+            if c.get("authentication") == "simple":
+                conf += [" ip ospf authentication", " ip ospf authentication-key " + c["authenticationKey"]]
+            for key, value in c.get("messageDigestKeys", {}).items():
+                conf.append(f" ip ospf message-digest-key {key} md5 {value}")
             conf.append("!")
         conf += ["router ospf"]
+        if "maximumPaths" in o: conf.append(f" maximum-paths {o['maximumPaths']}")
+        for area, settings in o.get("areas", {}).items():
+            if settings.get("type") == "stub":
+                conf.append(f" area {area} stub" + (" no-summary" if settings.get("noSummary") else ""))
+            if settings.get("authentication") == "md5":
+                conf.append(f" area {area} authentication message-digest")
         if o.get("referenceBandwidth", 100): conf.append(f" auto-cost reference-bandwidth {o.get('referenceBandwidth', 100)}")
         if o.get("defaultOriginate"):
             conf.append(" default-information originate" + (" always" if o["defaultOriginate"] == "always" else ""))
@@ -321,7 +331,16 @@ def read_pcap(path):
         if ip[9] != 89: continue
         o = ip[ihl:]; typ = PTYPES.get(o[1], o[1])
         pk = {"t": sec + frac * scale, "src": ip4(ip[12:16]), "dst": ip4(ip[16:20]), "ttl": ip[8], "type": typ, "routerId": ip4(o[4:8])}
+        # The MD5 trailer follows the OSPF packet. It is not a list of
+        # neighbors or LSA headers. Check its length and compare the key ID.
+        auth_type = struct.unpack("!H", o[14:16])[0]
+        if auth_type == 2:
+            length = struct.unpack("!H", o[2:4])[0]
+            if o[19] != 16 or len(o) != length + 16:
+                raise ValueError("Invalid OSPF MD5 trailer length")
+            o = o[:length]
         if typ == "hello":
+            pk.update(authType=auth_type, keyId=o[18] if auth_type == 2 else None)
             b = o[24:]
             pk.update({"mask": ip4(b[0:4]), "helloInterval": struct.unpack("!H", b[4:6])[0], "options": b[6], "priority": b[7],
                        "deadInterval": struct.unpack("!I", b[8:12])[0], "dr": ip4(b[12:16]), "bdr": ip4(b[16:20]),
@@ -425,7 +444,7 @@ def inner():
     print(json.dumps({name: kernel_run(name) for name in sys.argv[2:] or SPECS}))
 
 
-HELLO_KEYS = ("src", "dst", "ttl", "routerId", "mask", "helloInterval", "deadInterval", "options", "priority", "dr", "bdr", "neighbors")
+HELLO_KEYS = ("authType", "keyId", "src", "dst", "ttl", "routerId", "mask", "helloInterval", "deadInterval", "options", "priority", "dr", "bdr", "neighbors")
 
 
 def phases(run, steps_spec):

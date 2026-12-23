@@ -70,3 +70,13 @@ Run the classic OSPF scenario with `validate/docker/run.sh -- python3 validate/o
 It compares interface and LSA costs using the configured reference bandwidth and checks the external
 default originated by a router without an installed default. The namespace config sets the port
 bandwidth in zebra so ospfd derives the cost from the same rate the engine uses.
+
+## Authentication, equal paths and stub areas
+
+- `ospf-equal` uses plain authentication on the point-to-point links.
+  R1 has two paths to the R3 LAN with cost 30. Both must appear in the routing table.
+- `ospf-stub` uses MD5 in area 1. R2 advertises only a default into that
+  area. Hosts on both sides must still reach one another.
+
+The last Hello comparison includes authentication type and MD5 key ID.
+The parser checks the MD5 trailer length separately from the OSPF body.

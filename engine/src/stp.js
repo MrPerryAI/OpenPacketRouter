@@ -34,7 +34,7 @@ export class Stp {
     this.mac = opts.mac;
     this.hello = opts.hello ?? 2; this.maxAge = opts.maxAge ?? 20; this.forwardDelay = opts.forwardDelay ?? 15;
     this.costOf = opts.cost || {}; this.prioOf = opts.portPriority || {};
-    this.bpduGuard = opts.bpduGuard || {}; this.rootGuard = opts.rootGuard || {};   // the bridge port flags `guard` (BR_BPDU_GUARD) and `root_block` (BR_ROOT_BLOCK)
+    this.bpduGuard = opts.bpduGuard || {}; this.loopGuard = opts.loopGuard || {}; this.rootGuard = opts.rootGuard || {};   // the bridge port flags `guard` (BR_BPDU_GUARD) and `root_block` (BR_ROOT_BLOCK)
     this.started = false; this.ports = new Map(); this.gen = {};
     this.tc = false; this.tcd = false;       // topology_change flag (in force) and topology_change_detected (our TCN not yet acknowledged)
   }
@@ -93,6 +93,7 @@ export class Stp {
     if (!quiet) { this._configUpdate(); this._portStateSelection(); this._maybeRootHello(); }
   }
   _disable(p) {
+    p.loopBlocked = false;
     const wasRoot = this.isRoot();
     this._becomeDesignated(p); this._setState(p, DISABLED); p.role = "disabled";
     this._cancel("fd:" + p.name); this._cancel("age:" + p.name); this._cancel("hold:" + p.name); p.hold = false; p.configPending = false; p.tcAck = false;
@@ -176,6 +177,12 @@ export class Stp {
   _portStateSelection() {
     for (const p of this.ports.values()) {
       if (p.state === DISABLED) continue;
+      if (p.loopBlocked) {
+        p.role = "loop-inconsistent";
+        this._cancel("fd:" + p.name);
+        this._setState(p,BLOCKING);
+        continue;
+      }
       if (p.name === this.rootPort) { p.role = "root"; p.tcAck = false; p.configPending = false; this._makeForwarding(p); }
       else if (this._isDesignated(p)) { p.role = "designated"; this._cancel("age:" + p.name); this._makeForwarding(p); }
       else {
@@ -249,6 +256,7 @@ export class Stp {
     }
     // My own BPDU back. On a shared cable (a hub) the port with the lower number wins and the other blocks, as 802.1D says; otherwise it is a reflection.
     if (cmpId(b.bridge, this.bid) === 0 && !(sharedPort(this.sw, ifname) && b.port < p.id)) { this.sw.log("stp", `BPDU from myself on ${ifname}: loop or reflection, ignored`); return; }
+    if (p.loopBlocked) { p.loopBlocked = false; this._portStateSelection(); }
     if (this._supersedes(p, b)) {
       const wasRoot = this.isRoot();
       p.desRoot = b.root; p.desCost = b.cost; p.desBridge = b.bridge; p.desPort = b.port;
@@ -269,6 +277,7 @@ export class Stp {
   }
   _ageExpired(p) {
     if (p.state === DISABLED || this._isDesignated(p)) return;
+    if (this.loopGuard[p.name]) { p.loopBlocked = true; this.sw.flushPort(p.name); this.sw.log("stp", "Loop guard blocked "+p.name); }
     this.sw.log("stp", `no BPDU on ${p.name} for max-age: its information expired`);
     const wasRoot = this.isRoot();
     this._becomeDesignated(p); this._configUpdate(); this._portStateSelection();

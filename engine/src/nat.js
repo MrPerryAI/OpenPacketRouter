@@ -58,7 +58,10 @@ function rewrite(p, t, part) {
 }
 
 /** Idle timeout in seconds for a connection in its current state. */
-export function timeoutOf(c) {
+export function timeoutOf(c, settings = {}) {
+  const state = c.proto === "tcp" ? c.closing ? "finrst" : !c.replied ? "syn" : null : c.proto === "udp" && c.orig?.dport === 53 ? "dns" : null;
+  const configured = settings[state] ?? settings[c.proto];
+  if (configured !== undefined) return configured;
   if (c.proto === "icmp") return 30;
   if (c.proto === "udp") return c.replied ? 120 : 30;
   if (c.closing) return c.closing === "R" ? 10 : 120;
@@ -71,6 +74,8 @@ const addrOf = n => `${n >>> 24}.${(n >>> 16) & 255}.${(n >>> 8) & 255}.${n & 25
 export class Nat {
   constructor(node, cfg) {
     this.node = node;
+    this.timeouts = cfg.timeouts || {};
+    this.simpleTimeout = this.timeouts.timeout ?? SIMPLE_TIMEOUT;
     this.inside = new Set(cfg.inside || []);
     this.outside = new Set(cfg.outside || []);
     const ov = cfg.overload === true ? {} : cfg.overload;
@@ -89,11 +94,11 @@ export class Nat {
   }
 
   now() { return this.node.net.time; }
-  alive(c) { return !c.dead && this.now() - c.last < timeoutOf(c); }
+  alive(c) { return !c.dead && this.now() - c.last < timeoutOf(c,this.timeouts); }
   /** Live entries, oldest first (expired ones are dropped here). */
   table() {
     this.conns = this.conns.filter(c => this.alive(c));
-    if (this.simple.length) this.simple = this.simple.filter(x => this.now() - x.last < SIMPLE_TIMEOUT || this.conns.some(c => c.simple === x));
+    if (this.simple.length) this.simple = this.simple.filter(x => this.now() - x.last < this.simpleTimeout || this.conns.some(c => c.simple === x));
     return this.conns;
   }
   clear() { this.conns = []; this.simple = []; }
@@ -228,10 +233,10 @@ export class Nat {
     for (const s of this.static.filter(x => x.proto)) rows.push({proto: s.proto, insideGlobal: `${s.outside}:${s.outsidePort ?? "*"}`, insideLocal: `${s.inside}:${s.insidePort ?? "*"}`, outsideLocal: "---", outsideGlobal: "---", static: true});
     const ep = (ip, port) => `${ip}:${port}`;
     const flows = this.table();
-    for (const x of this.simple) rows.push({proto: "---", insideGlobal: x.global, insideLocal: x.local, outsideLocal: "---", outsideGlobal: "---", secondsLeft: Math.max(0, Math.round(SIMPLE_TIMEOUT - (this.now() - x.last)))});
+    for (const x of this.simple) rows.push({proto: "---", insideGlobal: x.global, insideLocal: x.local, outsideLocal: "---", outsideGlobal: "---", secondsLeft: Math.max(0, Math.round(this.simpleTimeout - (this.now() - x.last)))});
     for (const c of flows) {
       const o = c.orig, r = c.reply;
-      const left = Math.max(0, Math.round(timeoutOf(c) - (this.now() - c.last)));
+      const left = Math.max(0, Math.round(timeoutOf(c,this.timeouts) - (this.now() - c.last)));
       if (c.kind === "snat") rows.push({proto: c.proto, insideGlobal: ep(r.dst, r.dport), insideLocal: ep(o.src, o.sport), outsideLocal: ep(o.dst, o.dport), outsideGlobal: ep(r.src, r.sport), secondsLeft: left});
       else rows.push({proto: c.proto, insideGlobal: ep(o.dst, o.dport), insideLocal: ep(r.src, r.sport), outsideLocal: ep(o.src, o.sport), outsideGlobal: ep(o.src, o.sport), secondsLeft: left});
     }

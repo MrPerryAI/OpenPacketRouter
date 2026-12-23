@@ -52,7 +52,7 @@ function OspfPanel({d}) {
   return <>
     <When>{o.areas.length > 1 ? `Area border router (ABR) between areas ${o.areas.join(", ")}.` : `Area ${o.areas.join(", ") || "none"}.`}</When>
     <Section title="OSPF neighbors" head={["router ID", "address", "iface", "state", "role"]} rows={o.neighbors.map(x => [x.routerId, x.address, x.iface, x.state, x.role])} />
-    <Section title="OSPF interfaces" head={["iface", "area", "state", "type", "cost", "DR", "BDR"]} rows={o.interfaces.map(x => [x.iface, x.area, x.state, x.type, x.cost, x.dr, x.bdr])} />
+    <Section title="OSPF interfaces" head={["iface", "area", "authentication", "state", "type", "cost", "DR", "BDR"]} rows={o.interfaces.map(x => [x.iface, x.areaType === "stub" ? x.area+" stub" : x.area, x.authentication === "null" ? "none" : x.authentication, x.state, x.type, x.cost, x.dr, x.bdr])} />
     {o.asbr && <When>Autonomous system boundary router (ASBR): redistributes routes into OSPF.</When>}
     <Section title="OSPF routes" head={["network", "kind", "cost", "via"]}
       rows={o.routes.map(x => [x.network, OSPF_KIND[x.type] || x.type, x.cost, x.type === "discard" ? "discard (blackhole for the summarised range)" : x.via.map(v => `${v.gw} (${v.iface})`).join(", ")])} />
@@ -99,6 +99,7 @@ function FeaturePanels({n, d}) {
       <Section title="BGP table" head={["", "prefix", "from", "next hop", "AS path", "local pref", "MED"]}
         rows={d.bgp.routes.map(r => [(r.valid ? "*" : " ") + (r.best ? ">" : " "), r.prefix, r.from, r.nextHop, r.asPath || "(local)", r.localPref, r.med])} />
     </>}
+    {d.dhcpConflicts?.length > 0 && <Section title="DHCP conflicts" head={["IP address","Method","Time (s)"]} rows={d.dhcpConflicts.map(x => [x.ip,x.method,x.time])} />}
     {d.nat && <Section title="NAT translations" head={["proto", "inside global", "inside local", "outside global", "left"]}
       rows={d.nat.map(x => [x.proto, x.insideGlobal, x.insideLocal, x.outsideGlobal, x.static ? "static" : x.secondsLeft === undefined ? "" : `${x.secondsLeft} s`])} />}
     {d.firewall && <FirewallPanel n={n} fw={d.firewall} />}
@@ -123,6 +124,7 @@ function FeaturePanels({n, d}) {
       {d.services.syslog && <><When>{`Syslog receiver (UDP 514): ${d.services.syslog.length} message${d.services.syslog.length === 1 ? "" : "s"} stored.`}</When>
         <Table head={["message"]} rows={d.services.syslog.map(m => [m])} /></>}
     </>}
+    {n.lldpPorts && <Section title="LLDP port settings" head={["Port", "Disabled"]} rows={Object.entries(n.lldpPorts).map(([port,dirs]) => [port,dirs.join(", ")])} />}
     {d.lldp && <Section title="LLDP neighbors" head={["iface", "system", "port", "description"]} rows={d.lldp.map(x => [x.iface, x.sysName, x.portId, x.portDescr])} />}
   </>;
 }
@@ -145,8 +147,8 @@ function SwitchPanel({S, n, d}) {
   const ports0 = S.spec.links.flat().filter(r => typeof r === "string" && r.startsWith(n.name + ":")).map(r => r.split(":")[1]);
   const vlanCell = p => vlanLabel(n.vlans[p]);
   const bg = (n.stp && n.stp.bpduGuard) || {}, rg = (n.stp && n.stp.rootGuard) || {};
-  const guard = (p, x) => bg[p] ? (x.state === "disabled" ? "BPDU guard: port disabled" : "BPDU guard") : rg[p] ? (x.state === "listening" ? "root guard: blocked" : "root guard") : "";
-  const guarded = d.stp && Object.keys(d.stp.ports).some(p => bg[p] || rg[p]);
+  const guard = (p, x) => bg[p] ? (x.state === "disabled" ? "BPDU guard: port disabled" : "BPDU guard") : rg[p] ? (x.state === "listening" ? "root guard: blocked" : "root guard") : n.stp?.loopGuard?.[p] ? "loop guard" : "";
+  const guarded = d.stp && Object.keys(d.stp.ports).some(p => bg[p] || rg[p] || n.stp?.loopGuard?.[p]);
   return <>
     <h4>MAC address table</h4>
     {d.aging && <When>{`Aging time ${d.aging.time} s${d.aging.hold !== d.aging.time ? ` (shortened to ${d.aging.hold} s by a topology change)` : ""}.`}</When>}
@@ -186,7 +188,7 @@ export default function DevicePanel() {
     {n.kind === "hub" && <HubPanel S={S} n={n} />}
     {n.kind === "switch" && <SwitchPanel S={S} n={n} d={d} />}
     {n.kind !== "hub" && (n.kind !== "switch" || d.ifaces?.length > 0) && <>
-      <Section title="Interfaces" head={["iface", "address", "MAC"]} rows={(d.ifaces || []).map(i => [i.name, i.ip, i.mac])} />
+      <Section title="Interfaces" head={["iface", "address", "MAC"]} rows={(d.ifaces || []).map(i => [i.native ? i.name+" (native)" : i.name, i.ip, i.mac])} />
       {d.tunnels && <Section title="Tunnels" head={["iface", "source", "destination", "line protocol"]} rows={d.tunnels.map(t => [t.name, t.source, t.destination, t.state])} />}
       {d.ike?.length > 0 && <Section title="IKE" head={["peer", "version", "state"]} rows={d.ike.map(x => [x.peer, x.version, x.state])} />}
       {d.ipsec?.length > 0 && <Section title="IPsec" head={["iface", "peer", "traffic", "state", "encrypted / decrypted"]} rows={d.ipsec.map(f => [f.iface, f.peer, f.traffic, f.state, `${f.encaps} / ${f.decaps}`])} />}

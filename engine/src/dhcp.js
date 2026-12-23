@@ -29,6 +29,47 @@ const maskLen = m => ipToInt(m).toString(2).replace(/0/g, "").length;
 export const distrustsOption82 = (node, payload, ifname) => node.kind === "router" && !!payload.relayInfo && !payload.giaddr && !node.services?.dhcpRelayTrustAll
   && !(ifname && node.services?.dhcpRelayTrusted?.includes(ifname));
 
+// Follow the client's broadcast domain without adding a probe frame to every
+// DHCP exchange. A relay supplies the starting interface for remote pools.
+function addressInUse(origin, ip) {
+  if (!origin) return false;
+  const seen = new Set(), queue = [];
+  const send = (port, tag) => {
+    if (!port?.link?.up || !port.peer) return;
+    const key = JSON.stringify([port.node.name,port.name,tag]);
+    if (seen.has(key)) return;
+    seen.add(key);
+    queue.push([port.peer,tag]);
+  };
+  const flood = (sw, vid, input) => {
+    for (const name of sw.bridgePorts()) {
+      if (name === input || !sw._fwd(name,vid)) continue;
+      const cfg = sw.vlans && sw.vcfg(name);
+      if (!cfg || cfg.member.has(vid)) send(sw.ifaces[name], cfg?.untagged.has(vid) ? undefined : vid);
+    }
+  };
+  if (origin.svi) flood(origin.svi,origin.vid);
+  else send(origin.routedOf?.ifaces[origin.name] ?? origin.node.ifaces[origin.parent] ?? origin, origin.native ? undefined : origin.vid);
+  const owns = i => i?.ip === ip && !i.dhcp && !i.adminDown;
+  for (const [port, tag] of queue) {
+    const {node, name} = port;
+    if (node.kind === "hub") {
+      for (const p of Object.values(node.ifaces)) if (p !== port) send(p,tag);
+    } else if (node.kind === "switch" && !node.routed.has(name)) {
+      const input = node.memberOf.get(name)?.name ?? name;
+      const cfg = node.vlans && node.vcfg(input), vid = cfg ? tag ?? cfg.pvid : tag;
+      if ((cfg && !cfg.member.has(vid)) || !node._fwd(input,vid ?? 0)) continue;
+      if (vid != null && owns(node.svi(vid))) return true;
+      flood(node,vid,input);
+    } else {
+      const host = node.l3 || node;
+      if (tag === undefined && owns(host.ifaces[name])) return true;
+      if (Object.values(host.ifaces).some(i => i.parent === name && (i.native ? tag === undefined : i.vid === tag) && owns(i))) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * The DHCP server service on a node: services.dhcp = {range: [first, last], lease?: s, router?, dns?, name?, mask?} for the
  * first pool, plus optional `pools: [{range, mask?, router?, dns?, lease?, name?}]`. A pool serves the subnet its range is in:
@@ -46,17 +87,27 @@ export function dhcpServer(node, cfg, excluded = []) {
   const bindings = node.dhcpBindings || (node.dhcpBindings = new Map());   // chaddr -> {mac, ip, pool, lease, bound, expires}
   const offers = node.dhcpOffers || (node.dhcpOffers = new Map());         // chaddr -> {ip, until}: an address held for a client between OFFER and REQUEST
   const now = () => node.net.time;
+  const conflicts = node.dhcpConflicts ||= new Map();
+  const record = (ip,method) => {
+    conflicts.set(ip,{ip,method,time:now()});
+    node.log("dhcp",`Address conflict at ${ip} (${method})`);
+  };
+  const occupied = (ip,origin) => {
+    if (!conflicts.has(ip) && addressInUse(origin,ip)) record(ip,"Address in use");
+    return conflicts.has(ip);
+  };
   const taken = (ip, mac) => [...leases].some(([m, a]) => a === ip && m !== mac) || [...offers].some(([m, o]) => m !== mac && o.ip === ip && o.until > now());
   const usable = (q, number) => number >= ipToInt(q.range[0]) && number <= ipToInt(q.range[1]) && !ranges.some(([lo, hi]) => number >= lo && number <= hi);
-  const pick = (mac, q) => {
+  const pick = (mac, q, relay) => {
+    const origin = relay ? [...node.net.nodes.values()].flatMap(n => Object.values((n.l3 || n).ifaces)).find(i => i.ip === relay) : home(q.range);
     const start = ipToInt(q.range[0]), end = ipToInt(q.range[1]);
     const previous = leases.get(mac), held = offers.get(mac);
     for (const keep of [previous, held && held.until > now() ? held.ip : undefined])
-      if (keep !== undefined && usable(q, ipToInt(keep)) && !taken(keep, mac)) return keep;
+      if (keep !== undefined && usable(q, ipToInt(keep)) && !taken(keep, mac) && !occupied(keep,origin)) return keep;
     for (let a = start; a <= end; a++) {
       const excludedEnd = ranges.reduce((last, [lo, hi]) => a >= lo && a <= hi ? Math.max(last, hi) : last, a - 1);
       if (excludedEnd >= a) a = excludedEnd;
-      else if (!taken(intToIp(a), mac) && !node.owns(intToIp(a))) return intToIp(a);
+      else if (!taken(intToIp(a), mac) && !node.owns(intToIp(a)) && !occupied(intToIp(a),origin)) return intToIp(a);
     }
     return null;
   };
@@ -90,19 +141,26 @@ export function dhcpServer(node, cfg, excluded = []) {
     if (!q) { node.log("dhcp", `${payload.dhcp.toUpperCase()} ${payload.giaddr ? "via " + payload.giaddr : "on " + ifname}: no pool for that subnet`); return undefined; }
     const srv = payload.giaddr && p && node.owns(p.dst) ? p.dst : iface.ip;
     if (payload.dhcp === "discover") {
-      const ip = pick(payload.chaddr, q);
+      const ip = pick(payload.chaddr, q, payload.giaddr);
       if (!ip) { node.log("dhcp", `DISCOVER from ${payload.chaddr}: no address available`); return undefined; }
       offers.set(payload.chaddr, {ip, until: now() + OFFER_HOLD});
       reply("offer", payload, ip, q, srv, iface);
     } else if (payload.dhcp === "request") {
       if (payload.server && !node.owns(payload.server)) { offers.delete(payload.chaddr); return undefined; }   // the client took another server's offer
-      const wanted = payload.requested ?? payload.ciaddr, ip = pick(payload.chaddr, q);
+      const wanted = payload.requested ?? payload.ciaddr, ip = pick(payload.chaddr, q, payload.giaddr);
       if (ip !== wanted) {
         node.log("dhcp", `REQUEST for ${wanted} from ${payload.chaddr}: not available`);
         if (wanted && usable(q, ipToInt(wanted))) reply("nak", payload, "0.0.0.0", q, srv, iface);   // ours to refuse: the client starts over
         return undefined;
       }
       grant(payload.chaddr, ip, q); reply("ack", payload, ip, q, srv, iface);
+    } else if (payload.dhcp === "decline") {
+      const ip = payload.requested, mac = payload.chaddr;
+      if (ip && (!payload.server || node.owns(payload.server)) && (leases.get(mac) === ip || offers.get(mac)?.ip === ip)) {
+        record(ip,"DHCPDECLINE");
+        dhcpClearBindings(node,ip);
+        offers.delete(mac);
+      }
     } else if (payload.dhcp === "release") {
       if (leases.get(payload.chaddr) === payload.ciaddr) {
         leases.delete(payload.chaddr); bindings.delete(payload.chaddr); offers.delete(payload.chaddr);

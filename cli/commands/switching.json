@@ -73,7 +73,7 @@
     {"modes": ["config-if"], "kinds": ["switch"], "syntax": "no ip dhcp snooping trust", "handler": "snoop.untrust",
      "help": {"no": "Undo a setting", "ip": "IP settings", "dhcp": "DHCP", "snooping": "DHCP snooping", "trust": "Stop trusting this port"}},
     {"modes": ["config"], "kinds": ["switch"], "syntax": "lldp forward", "handler": "bridge.lldp-forward",
-     "help": {"lldp": "Link Layer Discovery Protocol", "forward": "Pass LLDP frames through this switch instead of dropping them (the switch itself does not speak LLDP)"}},
+     "help": {"lldp": "Link Layer Discovery Protocol", "forward": "Pass LLDP frames through this switch instead of dropping them"}},
     {"modes": ["config"], "kinds": ["switch"], "syntax": "no lldp forward", "handler": "bridge.no-lldp-forward",
      "help": {"no": "Undo a setting", "lldp": "Link Layer Discovery Protocol", "forward": "Drop LLDP frames again (the default)"}},
     {"modes": ["config-if"], "kinds": ["switch"], "syntax": "switchport port-security maximum COUNT", "args": {"COUNT": "uint:1-4096"}, "handler": "portsec.max",
